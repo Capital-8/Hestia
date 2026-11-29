@@ -6,7 +6,7 @@
  * e aparecem desabilitados com motivo (`T-V1-051`).
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EDGES,
   DEFAULT_RENDER_IDLE_REFINEMENT,
@@ -116,7 +116,7 @@ export interface QualitySectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function QualitySection({
+export const QualitySection = memo(function QualitySection({
   session,
   advanced,
   edges,
@@ -335,4 +335,4 @@ export function QualitySection({
       ) : null}
     </div>
   );
-}
+});

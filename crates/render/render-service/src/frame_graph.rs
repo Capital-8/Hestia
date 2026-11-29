@@ -1084,6 +1084,8 @@ pub struct FrameGraph {
     taa_custom_input: bool,
     /// Hash da cena do último frame (corte de cena reinicia o histórico).
     taa_scene: Option<SceneHash>,
+    /// Fold dos materiais ativos em `upload.materials` para detectar edição ao vivo (`scene.materials.update`).
+    last_materials_fold: Option<u64>,
     /// Posição da câmera do último frame (salto maior que `TAA_CAMERA_JUMP_M` reinicia o histórico).
     taa_camera: Option<Vec3>,
     /// Índice de jitter do próximo frame de prévia com TAA (cicla em `TAA_HALTON_SAMPLES`).
@@ -1557,6 +1559,7 @@ impl FrameGraph {
             taa_valid: false,
             taa_custom_input: false,
             taa_scene: None,
+            last_materials_fold: None,
             taa_camera: None,
             jitter_frame: 0,
             taa_warmup: 0,
@@ -2429,6 +2432,26 @@ impl FrameGraph {
         let upload = self
             .uploader
             .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+        let materials_fold = {
+            let mut h = 0xcbf2_9ce4_8422_2325_u64;
+            for entry in &upload.materials {
+                for &b in bytemuck::bytes_of(&entry.gpu) {
+                    h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                h = (h ^ u64::from(entry.transparent)).wrapping_mul(0x0000_0100_0000_01b3);
+                h = (h ^ u64::from(entry.double_sided)).wrapping_mul(0x0000_0100_0000_01b3);
+            }
+            h
+        };
+        let materials_changed = self.last_materials_fold.is_some_and(|prev| prev != materials_fold);
+        self.last_materials_fold = Some(materials_fold);
+        if materials_changed {
+            self.shadow_cache_key = None;
+            if let Some(pt) = self.path_tracer.as_mut() {
+                pt.reset();
+            }
+            self.path_tracer_state_key = None;
+        }
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
         let culling = cull(&upload.entities, &frustum);
         // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
@@ -2678,7 +2701,7 @@ impl FrameGraph {
             || self.prev_unjittered_vp.is_some_and(|prev_vp| prev_vp != view_projection);
         let camera_jump = self.taa_camera.is_some_and(|previous| distance(previous, camera.position) > TAA_CAMERA_JUMP_M);
         let scene_cut = self.taa_scene.as_ref() != Some(&scene.scene_hash);
-        let reset = !self.taa_valid || camera_jump || scene_cut || repouso.limpar_acumulacao || ddgi_just_locked;
+        let reset = !self.taa_valid || camera_jump || scene_cut || materials_changed || repouso.limpar_acumulacao || ddgi_just_locked;
         // W32: aquecimento do histórico temporal. Conta o frame do reset como o primeiro de
         // `TAA_HALTON_SAMPLES`; sem TAA (draft/still) não há histórico a aquecer.
         self.taa_warmup = if taa_on {

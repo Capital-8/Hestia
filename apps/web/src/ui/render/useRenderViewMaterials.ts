@@ -5,6 +5,7 @@ import {
   DEFAULT_RENDER_OUTPUT,
   DEFAULT_RENDER_SHARPNESS,
   comandosAplicarMaterialNoElemento,
+  comandosEditarMaterialNaInstancia,
   comandosTornarMaterialUnico,
   hashCacheEsferaMaterial,
   listarMateriaisNaCena,
@@ -28,6 +29,7 @@ import type { IntegracaoRenderView } from '../../render/integracao/sessaoView.ts
 import { criarLimitadorEsferaEditor, type PedidoEsferaMaterial } from '../../render/materiais/filaEsferas.ts';
 import { converterMaterialParaScene } from '../../render/materiais/paraSceneMaterial.ts';
 import type { RenderPanelMaterialsProps } from './panel/MaterialsTab.tsx';
+import { resolverMaterialParaEdicao } from './panel/materialTarget.ts';
 import type { RenderPanelResetSectionId } from './panel/RenderPanel.tsx';
 import { tabFromShortcut } from './panel/panelTabs.ts';
 import { sectionResetPatch } from './panel/projectSettings.ts';
@@ -111,13 +113,14 @@ export function useRenderViewMaterials(opts: {
     eyedropperActive: boolean;
     panel: { advanced: boolean };
   };
+  materialsTabAtiva?: boolean;
   somenteLeitura: boolean;
 }): {
   handlePickPixel: (nx: number, ny: number) => Promise<void>;
   handleDropMaterial: (materialId: string, nx: number, ny: number) => Promise<void>;
   panelMaterials: RenderPanelMaterialsProps;
 } {
-  const { integracao, projeto, lang, s, somenteLeitura } = opts;
+  const { integracao, projeto, lang, s, somenteLeitura, materialsTabAtiva = true } = opts;
   const [sphereUrls, setSphereUrls] = useState<ReadonlyMap<string, string>>(() =>
     integracao.filaEsferas().snapshotUrls(),
   );
@@ -129,15 +132,36 @@ export function useRenderViewMaterials(opts: {
   }
   useEffect(() => {
     const fila = integracao.filaEsferas();
+    if (!materialsTabAtiva) {
+      return () => {
+        limitadorEsferaRef.current?.descartar();
+      };
+    }
+    setSphereUrls(fila.snapshotUrls());
     const unsub = fila.assinar(() => setSphereUrls(fila.snapshotUrls()));
     return () => {
       unsub();
       limitadorEsferaRef.current?.descartar();
     };
-  }, [integracao]);
+  }, [integracao, materialsTabAtiva]);
 
   const sceneMaterials = useMemo(() => listarMateriaisNaCena(projeto), [projeto]);
   const catalogMaterials = useMemo(() => catalogMaterialsOf(lang), [lang]);
+
+  const stateRef = useRef({
+    selectedMaterialId: s.selectedMaterialId,
+    pickedTarget: s.pickedTarget,
+    somenteLeitura,
+    sceneMaterials,
+    catalogMaterials,
+  });
+  stateRef.current = {
+    selectedMaterialId: s.selectedMaterialId,
+    pickedTarget: s.pickedTarget,
+    somenteLeitura,
+    sceneMaterials,
+    catalogMaterials,
+  };
 
   const requestSphere = useCallback(
     (mat: Material, size: 96 | 256): void => {
@@ -159,88 +183,179 @@ export function useRenderViewMaterials(opts: {
     [integracao],
   );
 
-  const applyMaterialToTarget = (mat: Material, alvo: AlvoMaterialElemento): void => {
-    if (somenteLeitura) return;
+  const applyMaterialToTarget = useCallback((mat: Material, alvo: AlvoMaterialElemento): void => {
+    if (stateRef.current.somenteLeitura) return;
     const cmds = comandosAplicarMaterialNoElemento(editor.project, alvo, mat);
     if (cmds.length === 0) return;
     editor.store.exec({ type: 'batch', commands: cmds }, 'render.materials.apply');
     selecionarMaterialRender(mat.id, { ...alvo, materialId: mat.id });
     definirAbaPainelRender('materials');
-  };
+  }, []);
 
-  const handlePickPixel = async (nx: number, ny: number): Promise<void> => {
+  const handlePickPixel = useCallback(async (nx: number, ny: number): Promise<void> => {
     alternarContaGotasRender(false);
     const hit = await integracao.escolherMaterialNoPalco(nx, ny);
     if (!hit) return;
-    const matId = hit.materialId;
+    const matId = hit.materialId ?? hit.rawMaterialId ?? null;
     const alvo: AlvoMaterialElemento = {
       entityId: hit.entityId,
       materialId: matId ?? '',
+      ...(hit.rawMaterialId ? { sceneMaterialId: hit.rawMaterialId } : {}),
       origem: hit.origem,
       ...(hit.resolved ? { slotId: hit.resolved } : {}),
     };
     definirAbaPainelRender('materials');
     selecionarMaterialRender(matId, alvo);
-  };
+  }, [integracao]);
 
-  const handleDropMaterial = async (materialId: string, nx: number, ny: number): Promise<void> => {
-    if (somenteLeitura) return;
+  const handleDropMaterial = useCallback(async (materialId: string, nx: number, ny: number): Promise<void> => {
+    if (stateRef.current.somenteLeitura) return;
     const mat =
       editor.project.materials[materialId] ??
-      catalogMaterials.find((m) => m.id === materialId);
+      stateRef.current.catalogMaterials.find((m) => m.id === materialId);
     if (!mat) return;
     const hit = await integracao.escolherMaterialNoPalco(nx, ny);
     if (!hit) return;
-    const matId = hit.materialId ?? '';
+    const matId = hit.materialId ?? hit.rawMaterialId ?? '';
     const alvo: AlvoMaterialElemento = {
       entityId: hit.entityId,
       materialId: matId,
+      ...(hit.rawMaterialId ? { sceneMaterialId: hit.rawMaterialId } : {}),
       origem: hit.origem,
       ...(hit.resolved ? { slotId: hit.resolved } : {}),
     };
     applyMaterialToTarget(mat, alvo);
-  };
+  }, [applyMaterialToTarget, integracao]);
 
-  const panelMaterials: RenderPanelMaterialsProps = {
-    materialsMap: projeto.materials,
-    sceneMaterials,
-    catalogMaterials,
-    sphereUrls,
-    selectedMaterialId: s.selectedMaterialId,
-    pickedTarget: s.pickedTarget,
-    eyedropperActive: s.eyedropperActive,
-    readOnly: somenteLeitura,
-    advanced: s.panel.advanced,
-    onToggleEyedropper: () => alternarContaGotasRender(),
-    onSelectMaterial: (id, target) => selecionarMaterialRender(id, target ?? null),
-    onLiveChange: (mat) => {
-      integracao.atualizarMaterialAoVivo(mat, false);
+  const onToggleEyedropper = useCallback(() => alternarContaGotasRender(), []);
+  const onSelectMaterial = useCallback(
+    (id: string | null, target?: AlvoMaterialElemento | null) => selecionarMaterialRender(id, target ?? null),
+    [],
+  );
+  const onLiveChange = useCallback(
+    (mat: Material) => {
+      const target = stateRef.current.pickedTarget;
+      const alvos = [target?.sceneMaterialId, target?.materialId, mat.id].filter(
+        (x): x is string => Boolean(x),
+      );
+      integracao.atualizarMaterialAoVivo(mat, false, alvos);
       requestSphere(mat, 256);
     },
-    onCommit: (mat) => {
-      if (somenteLeitura) return;
+    [integracao, requestSphere],
+  );
+  const onCommit = useCallback(
+    (mat: Material) => {
+      const cur = stateRef.current;
+      if (cur.somenteLeitura) return;
       const clean = normalizarMaterial(mat);
-      editor.store.exec({ type: 'upsertMaterial', material: clean }, 'render.materials.edit');
-      integracao.atualizarMaterialAoVivo(clean, true);
-      limitadorEsferaRef.current?.finalizar();
-      requestSphere(clean, 256);
-    },
-    onMakeUnique: () => {
-      if (somenteLeitura || !s.pickedTarget) return;
-      const res = comandosTornarMaterialUnico(editor.project, s.pickedTarget);
-      if (!res) return;
-      editor.store.exec({ type: 'batch', commands: res.commands }, 'render.materials.makeUnique');
-      selecionarMaterialRender(res.novoMaterial.id, {
-        ...s.pickedTarget,
-        materialId: res.novoMaterial.id,
+      const baseFallback = resolverMaterialParaEdicao({
+        project: editor.project,
+        materialsMap: editor.project.materials,
+        sceneMaterials: cur.sceneMaterials,
+        catalog: cur.catalogMaterials,
+        selectedId: cur.selectedMaterialId ?? clean.id,
+        pickedTarget: cur.pickedTarget,
       });
+      const res = comandosEditarMaterialNaInstancia(
+        editor.project,
+        cur.pickedTarget,
+        clean,
+        baseFallback,
+      );
+      if (res.commands.length === 1) {
+        editor.store.exec(res.commands[0]!, 'render.materials.edit');
+      } else if (res.commands.length > 1) {
+        editor.store.exec({ type: 'batch', commands: res.commands }, 'render.materials.edit');
+      }
+      if (
+        cur.pickedTarget &&
+        (res.material.id !== cur.selectedMaterialId ||
+          (res.slotId && res.slotId !== cur.pickedTarget.slotId))
+      ) {
+        selecionarMaterialRender(res.material.id, {
+          ...cur.pickedTarget,
+          materialId: res.material.id,
+          ...(res.slotId ? { slotId: res.slotId } : {}),
+        });
+      }
+      const alvos = [cur.pickedTarget?.sceneMaterialId, cur.pickedTarget?.materialId, res.material.id].filter(
+        (x): x is string => Boolean(x),
+      );
+      integracao.atualizarMaterialAoVivo(res.material, true, alvos);
+      limitadorEsferaRef.current?.finalizar();
+      requestSphere(res.material, 256);
     },
-    onApplyCatalogMaterial: (mat) => {
-      if (!s.pickedTarget) return;
-      applyMaterialToTarget(mat, s.pickedTarget);
-    },
-    onRequestSphere: requestSphere,
-  };
+    [integracao, requestSphere],
+  );
+  const onMakeUnique = useCallback(() => {
+    const cur = stateRef.current;
+    if (cur.somenteLeitura || !cur.pickedTarget) return;
+    const baseFallback = resolverMaterialParaEdicao({
+      project: editor.project,
+      materialsMap: editor.project.materials,
+      sceneMaterials: cur.sceneMaterials,
+      catalog: cur.catalogMaterials,
+      selectedId: cur.selectedMaterialId ?? cur.pickedTarget.materialId,
+      pickedTarget: cur.pickedTarget,
+    });
+    const res = comandosTornarMaterialUnico(editor.project, cur.pickedTarget, {}, baseFallback);
+    if (!res) return;
+    editor.store.exec({ type: 'batch', commands: res.commands }, 'render.materials.makeUnique');
+    selecionarMaterialRender(res.novoMaterial.id, {
+      ...cur.pickedTarget,
+      materialId: res.novoMaterial.id,
+    });
+  }, []);
+  const onApplyCatalogMaterial = useCallback((mat: Material) => {
+    const target = stateRef.current.pickedTarget;
+    if (!target) return;
+    applyMaterialToTarget(mat, target);
+  }, [applyMaterialToTarget]);
+  const onScrollActivity = useCallback(() => {
+    integracao.filaEsferas().notificarRolagem();
+  }, [integracao]);
+
+  const panelMaterials: RenderPanelMaterialsProps = useMemo(
+    () => ({
+      project: projeto,
+      materialsMap: projeto.materials,
+      sceneMaterials,
+      catalogMaterials,
+      sphereUrls,
+      selectedMaterialId: s.selectedMaterialId,
+      pickedTarget: s.pickedTarget,
+      eyedropperActive: s.eyedropperActive,
+      readOnly: somenteLeitura,
+      advanced: s.panel.advanced,
+      onToggleEyedropper,
+      onSelectMaterial,
+      onLiveChange,
+      onCommit,
+      onMakeUnique,
+      onApplyCatalogMaterial,
+      onRequestSphere: requestSphere,
+      onScrollActivity,
+    }),
+    [
+      projeto,
+      sceneMaterials,
+      catalogMaterials,
+      sphereUrls,
+      s.selectedMaterialId,
+      s.pickedTarget,
+      s.eyedropperActive,
+      somenteLeitura,
+      s.panel.advanced,
+      onToggleEyedropper,
+      onSelectMaterial,
+      onLiveChange,
+      onCommit,
+      onMakeUnique,
+      onApplyCatalogMaterial,
+      requestSphere,
+      onScrollActivity,
+    ],
+  );
 
   return { handlePickPixel, handleDropMaterial, panelMaterials };
 }

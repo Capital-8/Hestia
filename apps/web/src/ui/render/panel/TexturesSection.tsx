@@ -5,7 +5,7 @@
  * `Project.render.textures` (intensidade global do mapa normal e anti-repetição).
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_PROJECT_RENDER_QUALITY,
   DEFAULT_RENDER_TEXTURES,
@@ -60,7 +60,7 @@ export interface TexturesSectionProps {
   onPreview: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function TexturesSection({
+export const TexturesSection = memo(function TexturesSection({
   textureQuality,
   textures,
   disabled,
@@ -112,4 +112,4 @@ export function TexturesSection({
       />
     </div>
   );
-}
+});

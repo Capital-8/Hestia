@@ -26,6 +26,7 @@ pub struct PickHit {
     pub hit: bool,
     pub entity_id: Option<String>,
     pub material_id: Option<String>,
+    pub raw_material_id: Option<String>,
     pub origem: Option<PickOrigem>,
     pub slot_id: Option<String>,
 }
@@ -37,6 +38,7 @@ impl PickHit {
             hit: false,
             entity_id: None,
             material_id: None,
+            raw_material_id: None,
             origem: None,
             slot_id: None,
         }
@@ -64,7 +66,7 @@ pub fn strip_suffix_id(id: &str) -> &str {
 pub fn classify_entity_origin(entity: &SceneEntity, material_id: Option<&str>) -> PickOrigem {
     match entity.kind.as_str() {
         "furniture" => return PickOrigem::Bloco,
-        "component" => return PickOrigem::Componente,
+        "component" | "luminaire" | "lamp" | "lighting" | "decor" => return PickOrigem::Componente,
         _ => {}
     }
     if entity.id.starts_with("furn:") || entity.id.contains("#part") {
@@ -224,13 +226,19 @@ pub fn pick_scene_pixel(scene: &SceneSnapshot, camera: &Camera, norm_x: f32, nor
     };
     let entity = &scene.entities[e_idx];
     let origem = classify_entity_origin(entity, mat_opt.as_deref());
-    let material_id = mat_opt.map(|m| strip_suffix_id(&m).to_owned());
+    let raw_material_id = mat_opt.clone();
+    let material_id = mat_opt.as_deref().map(|m| strip_suffix_id(m).to_owned());
+    let slot_id = match (origem, material_id.as_deref()) {
+        (PickOrigem::Componente, Some(mid)) if mid.starts_with("comp_") => Some(format!("c:{mid}")),
+        _ => None,
+    };
     PickHit {
         hit: true,
         entity_id: Some(strip_suffix_id(&entity.id).to_owned()),
         material_id,
+        raw_material_id,
         origem: Some(origem),
-        slot_id: None,
+        slot_id,
     }
 }
 
@@ -334,11 +342,41 @@ mod tests {
 
         scene.entities[0].id = "comp_armario_1".to_owned();
         scene.entities[0].kind = "component".to_owned();
+        if let Some(mesh) = scene.entities[0].mesh.as_mut() {
+            mesh.groups[0].material_id = Some("comp_vidro_incolor~lum_ffffff_18.00".to_owned());
+        }
         let hit_comp = pick_scene_pixel(&scene, &cam, 0.5, 0.5, 16.0 / 9.0);
         assert_eq!(hit_comp.origem, Some(PickOrigem::Componente));
+        assert_eq!(hit_comp.material_id.as_deref(), Some("comp_vidro_incolor"));
+        assert_eq!(hit_comp.raw_material_id.as_deref(), Some("comp_vidro_incolor~lum_ffffff_18.00"));
+        assert_eq!(hit_comp.slot_id.as_deref(), Some("c:comp_vidro_incolor"));
 
         // Miss no canto fora do quad
         let miss = pick_scene_pixel(&scene, &cam, 0.02, 0.02, 16.0 / 9.0);
         assert!(!miss.hit);
+    }
+
+    #[test]
+    fn pixel_pick_preserva_sufixo_vidro_e_bloco_importado() {
+        let mut scene = quad_scene();
+        let cam = scene.camera;
+        if let Some(mesh) = scene.entities[0].mesh.as_mut() {
+            mesh.groups[0].material_id = Some("mat_vidro#smoke".to_owned());
+        }
+        let hit_vidro = pick_scene_pixel(&scene, &cam, 0.5, 0.5, 16.0 / 9.0);
+        assert_eq!(hit_vidro.material_id.as_deref(), Some("mat_vidro"));
+        assert_eq!(hit_vidro.raw_material_id.as_deref(), Some("mat_vidro#smoke"));
+        assert_eq!(hit_vidro.origem, Some(PickOrigem::Projeto));
+
+        scene.entities[0].id = "furn_sofa#2".to_owned();
+        scene.entities[0].kind = "furniture".to_owned();
+        if let Some(mesh) = scene.entities[0].mesh.as_mut() {
+            mesh.groups[0].material_id = Some("mat_bloco_tecido#ds".to_owned());
+        }
+        let hit_bloco = pick_scene_pixel(&scene, &cam, 0.5, 0.5, 16.0 / 9.0);
+        assert_eq!(hit_bloco.entity_id.as_deref(), Some("furn_sofa"));
+        assert_eq!(hit_bloco.material_id.as_deref(), Some("mat_bloco_tecido"));
+        assert_eq!(hit_bloco.raw_material_id.as_deref(), Some("mat_bloco_tecido#ds"));
+        assert_eq!(hit_bloco.origem, Some(PickOrigem::Bloco));
     }
 }

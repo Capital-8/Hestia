@@ -7,7 +7,7 @@
  * `Project.render.lens`. FOV, lens flare e aberração cromática continuam desabilitados (F7).
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_EXPOSURE,
   DEFAULT_RENDER_GRADE,
@@ -51,7 +51,7 @@ export interface CameraSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit, onPreview }: CameraSectionProps): ReactElement {
+export const CameraSection = memo(function CameraSection({ atmosphere, lens, advanced, disabled, disabledReason, onCommit, onPreview }: CameraSectionProps): ReactElement {
   const { t: tr } = useT();
   const { exposure, grade } = atmosphere;
   const exposureMode = exposureModeOf(exposure);
@@ -247,4 +247,4 @@ export function CameraSection({ atmosphere, lens, advanced, disabled, disabledRe
       ) : null}
     </div>
   );
-}
+});

@@ -681,6 +681,7 @@ fn material_signature(material: Option<&SceneMaterial>, config: MaterialUploadCo
                 emissive.intensity.to_bits().hash(&mut hasher);
             }
             material.alpha_cutoff.map(f32::to_bits).hash(&mut hasher);
+            material.ior.map(f32::to_bits).hash(&mut hasher);
         }
     }
     hasher.finish()

@@ -9,7 +9,7 @@
  * seção (desmonta) ou ao esconder a aba.
  */
 
-import { useEffect, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_ATMOSPHERE,
   DEFAULT_RENDER_SUN,
@@ -109,7 +109,7 @@ export function localizacaoEhSaoPaulo(atmosphere: SunAtmosphere): boolean {
   );
 }
 
-export function SunSection({ atmosphere, disabled, disabledReason, localizacaoNaoDefinida, onCommit, onPreview }: SunSectionProps): ReactElement {
+export const SunSection = memo(function SunSection({ atmosphere, disabled, disabledReason, localizacaoNaoDefinida, onCommit, onPreview }: SunSectionProps): ReactElement {
   const { t: tr } = useT();
   const [playing, setPlaying] = useState(false);
   const [loop, setLoop] = useState(false);
@@ -401,4 +401,4 @@ export function SunSection({ atmosphere, disabled, disabledReason, localizacaoNa
       </div>
     </div>
   );
-}
+});

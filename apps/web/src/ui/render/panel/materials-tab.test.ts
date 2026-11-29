@@ -1,6 +1,7 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
+import { createEmptyProject } from '@hestia/model';
 import { DEFAULT_MATERIALS } from '@hestia/model';
 import { definirAbaPainelRender, useRenderView } from '../../../editor/renderView.ts';
 import { MaterialLiveEditor } from './MaterialLiveEditor.tsx';
@@ -105,10 +106,66 @@ describe('MaterialSphereThumb, MaterialsTab e MaterialLiveEditor', () => {
     expect(markup).not.toMatch(/<button(?![^>]*type="button")/);
     expect(markup).toContain('rp-mat-eyedropper');
     expect(markup).toContain('aria-pressed="true"');
+    expect(markup).toContain('<svg');
     expect(markup).toContain('Usado em 3 elementos');
     expect(markup).toContain('Arquitetura');
     expect(markup).toContain('Componentes');
     expect(markup).toContain('Blocos');
+  });
+
+  it('MaterialsTab resolve e abre editor ao vivo para componente da biblioteca e bloco importado', () => {
+    const p = createEmptyProject('ResolveBloco');
+    const levelId = Object.keys(p.levels)[0] ?? 'lv_0';
+    p.furniture = {
+      assets: {
+        fa_cad: {
+          id: 'fa_cad',
+          name: 'Cadeira',
+          sourceFileName: 'cadeira.glb',
+          sourceFormat: 'glb',
+          contentHash: '0123456789abcdef0123456789abcdef',
+          defs: [],
+          materials: [{ id: 'fm_tecido', name: 'Linho Bege', color: '#d8cbb8', opacity: 1, category: 'fabric', useEmbeddedTexture: true }],
+          textures: [],
+          bbox: { min: [0, 0, 0], max: [0.6, 0.6, 0.8] },
+          stats: { vertices: 8, triangles: 4, definitions: 1, textures: 0, sourceBytes: 100, assetBytes: 100 },
+        },
+      },
+    };
+    p.elements.f1 = {
+      id: 'f1',
+      kind: 'furniture',
+      assetId: 'fa_cad',
+      levelId,
+      x: 0,
+      y: 0,
+      z: 0,
+      rotation: 0,
+      scale: 1,
+      mirrored: false,
+      name: 'Cadeira',
+      order: 1,
+    };
+
+    const markup = renderToStaticMarkup(
+      createElement(MaterialsTab, {
+        project: p,
+        materialsMap: p.materials,
+        sceneMaterials: [],
+        sphereUrls: new Map(),
+        selectedMaterialId: 'fm_tecido',
+        pickedTarget: { entityId: 'f1', materialId: 'fm_tecido', origem: 'bloco', slotId: 'b:fa_cad:0' },
+        eyedropperActive: false,
+        onToggleEyedropper: vi.fn(),
+        onSelectMaterial: vi.fn(),
+        onLiveChange: vi.fn(),
+        onCommit: vi.fn(),
+        onMakeUnique: vi.fn(),
+      }),
+    );
+    expect(markup).toContain('material-live-editor');
+    expect(markup).toContain('Linho Bege');
+    expect(markup).toContain('Tornar único');
   });
 
   it('MaterialLiveEditor mostra esfera grande, contagem de elementos e Tornar único para bloco/compartilhado', () => {

@@ -352,7 +352,7 @@ export function projectRenderMessage(raw: unknown): WireObject {
     case 'render.pick':
       return withEnvelope(raw, pick(raw, ['x', 'y']));
     case 'render.pick.result':
-      return withEnvelope(raw, pick(raw, ['hit', 'entityId', 'materialId', 'origem', 'slotId']));
+      return withEnvelope(raw, pick(raw, ['hit', 'entityId', 'materialId', 'rawMaterialId', 'origem', 'slotId']));
     case 'render.materialPreview':
       return withEnvelope(raw, pick(raw, ['hash', 'size', 'material', 'textures']));
     case 'render.materialPreview.result':

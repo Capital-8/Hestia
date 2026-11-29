@@ -9,7 +9,7 @@
  * camada de nuvens e a névoa, como na §7.2 da spec.
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_CLOUDS,
   DEFAULT_RENDER_FOG,
@@ -61,7 +61,7 @@ export interface CeuSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
+export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disabled, disabledReason, onCommit, onPreview }: CeuSectionProps): ReactElement {
   const { t: tr } = useT();
   const { clouds, wind, fog, sun, volumetric } = atmosphere;
   const volumetricEnabled = volumetric?.enabled ?? DEFAULT_RENDER_VOLUMETRIC.enabled;
@@ -403,4 +403,4 @@ export function CeuSection({ atmosphere, advanced, disabled, disabledReason, onC
       />
     </div>
   );
-}
+});

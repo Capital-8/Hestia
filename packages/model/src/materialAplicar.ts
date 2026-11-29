@@ -162,9 +162,14 @@ function comandosReatribuirElemento(
   return [];
 }
 
-function clonarMaterialBase(project: Project, alvo: AlvoMaterialElemento, novoNome?: string): Material {
+function clonarMaterialBase(
+  project: Project,
+  alvo: AlvoMaterialElemento,
+  novoNome?: string,
+  materialBaseFallback?: Material | null,
+): Material {
   const baseId = baseMaterialIdDe(alvo.materialId);
-  const existente = project.materials[baseId];
+  const existente = project.materials[baseId] ?? materialBaseFallback ?? undefined;
   const novoId = novoIdSemColisao(baseId || 'mat', project.materials, '_unico');
   if (existente) {
     const clonado = structuredClone(existente);
@@ -184,6 +189,21 @@ function clonarMaterialBase(project: Project, alvo: AlvoMaterialElemento, novoNo
   });
 }
 
+function usosSobreposicaoRef(project: Project, materialId: Id): number {
+  let count = 0;
+  for (const el of Object.values(project.elements)) {
+    const sobs = (el as { sobreposicoes?: Record<string, { tipo: string; materialId?: string }> }).sobreposicoes;
+    if (!sobs) continue;
+    for (const sob of Object.values(sobs)) {
+      if (sob.tipo === 'ref' && sob.materialId === materialId) {
+        count += 1;
+        break;
+      }
+    }
+  }
+  return count;
+}
+
 /**
  * **"Tornar único"** (v0.2.7): clona o material alvo em `Project.materials` e reatribui **somente o
  * elemento clicado** (preservando os demais elementos e nunca mutando assets de blocos nem famílias).
@@ -192,15 +212,89 @@ export function comandosTornarMaterialUnico(
   project: Project,
   alvo: AlvoMaterialElemento,
   opcoes: OpcoesEscopoMaterial = {},
+  materialBaseFallback?: Material | null,
 ): { novoMaterial: Material; commands: Command[] } | null {
   const baseEl = baseEntityIdDe(alvo.entityId);
   if (!project.elements[baseEl]) return null;
-  const novoMaterial = clonarMaterialBase(project, alvo, opcoes.novoNome);
+  const novoMaterial = clonarMaterialBase(project, alvo, opcoes.novoNome, materialBaseFallback);
   const reatribuir = comandosReatribuirElemento(project, alvo, novoMaterial.id);
   if (reatribuir.length === 0) return null;
   return {
     novoMaterial,
     commands: [{ type: 'upsertMaterial', material: novoMaterial }, ...reatribuir],
+  };
+}
+
+/**
+ * Aplica edição ao vivo/commit respeitando o escopo de instância: em componentes da biblioteca e
+ * blocos importados, grava sempre uma sobreposição por instância (`setSobreposicao`) sem alterar a
+ * família/asset original nem outras instâncias que compartilhem o mesmo material base.
+ */
+export function comandosEditarMaterialNaInstancia(
+  project: Project,
+  alvo: AlvoMaterialElemento | null,
+  materialEditado: Material,
+  materialBaseFallback?: Material | null,
+): { material: Material; commands: Command[]; slotId?: string } {
+  const limpo = normalizarMaterial(materialEditado);
+  if (!alvo || alvo.origem === 'projeto') {
+    return {
+      material: limpo,
+      commands: [{ type: 'upsertMaterial', material: limpo }],
+    };
+  }
+  const baseEl = baseEntityIdDe(alvo.entityId);
+  const el = project.elements[baseEl];
+  if (!el || (el.kind !== 'furniture' && !isComponent(el))) {
+    return {
+      material: limpo,
+      commands: [{ type: 'upsertMaterial', material: limpo }],
+    };
+  }
+  const slot = alvo.slotId ?? resolverSlotInstancia(project, baseEl, alvo.materialId);
+  if (!slot) {
+    return {
+      material: limpo,
+      commands: [{ type: 'upsertMaterial', material: limpo }],
+    };
+  }
+
+  const sobs = (el as { sobreposicoes?: Record<string, { tipo: string; materialId?: string }> }).sobreposicoes;
+  const existente = sobs?.[slot];
+  if (
+    existente?.tipo === 'ref' &&
+    existente.materialId &&
+    project.materials[existente.materialId] &&
+    usosSobreposicaoRef(project, existente.materialId) <= 1
+  ) {
+    const atualizado = normalizarMaterial({ ...limpo, id: existente.materialId });
+    return {
+      material: atualizado,
+      slotId: slot,
+      commands: [{ type: 'upsertMaterial', material: atualizado }],
+    };
+  }
+
+  const baseId = baseMaterialIdDe(limpo.id || alvo.materialId);
+  const novoId = novoIdSemColisao(baseId || 'mat', project.materials, '_inst');
+  const baseNome = limpo.name?.trim() || materialBaseFallback?.name?.trim() || baseId || 'Material';
+  const unico = normalizarMaterial({
+    ...limpo,
+    id: novoId,
+    name: baseNome.endsWith('(único)') ? baseNome : `${baseNome} (único)`,
+  });
+  return {
+    material: unico,
+    slotId: slot,
+    commands: [
+      { type: 'upsertMaterial', material: unico },
+      {
+        type: 'setSobreposicao',
+        alvo: { kind: el.kind === 'furniture' ? 'furniture' : 'component', id: el.id },
+        slot,
+        valor: { tipo: 'ref', materialId: unico.id },
+      },
+    ],
   };
 }
 

@@ -1613,6 +1613,8 @@ pub struct RenderPickResultMsg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub material_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub raw_material_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origem: Option<PickOrigem>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub slot_id: Option<String>,

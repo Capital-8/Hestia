@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { memo, useEffect, useState, type ReactElement } from 'react';
 import {
   TEXTURAS_BASICAS_MAPAS,
   normalizarMaterial,
@@ -34,7 +34,7 @@ function patchMaterial(base: Material, updater: (cur: Material) => Material): Ma
  * Editor ao vivo de um material com prévia de esfera PBR (~256 px), edição imediata
  * na cena durante arraste e 1 passo de desfazer ao soltar.
  */
-export function MaterialLiveEditor({
+export const MaterialLiveEditor = memo(function MaterialLiveEditor({
   material,
   sphereUrl,
   usageCount,
@@ -438,4 +438,4 @@ export function MaterialLiveEditor({
       </div>
     </div>
   );
-}
+});

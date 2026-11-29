@@ -930,6 +930,9 @@ fn validate_material(report: &mut ValidationReport, material: &SceneMaterial, li
     check_range(report, "materials.gloss", material.gloss, 0.0, 1.0, Some(id));
     check_range(report, "materials.opacity", material.opacity, 0.0, 1.0, Some(id));
     check_range(report, "materials.metalness", material.metalness, 0.0, 1.0, Some(id));
+    if let Some(ior) = material.ior {
+        check_range(report, "materials.ior", ior, 1.0, 3.0, Some(id));
+    }
     finite_f32(report, "materials.normalScale", material.normal_scale, Some(id));
     // 1.3: `alphaMode` aceita opaque|blend|mask (serde recusa outro valor); o limiar do mask é validado aqui.
     if let Some(cutoff) = material.alpha_cutoff {

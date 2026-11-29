@@ -5,7 +5,7 @@
  * desabilitadas com motivo, e no modo `project` a seção lembra que a ausência de terreno cai no plano.
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_GROUND,
   RENDER_GROUND_MODES,
@@ -53,7 +53,7 @@ export interface GroundSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function GroundSection({ ground, advanced, disabled, disabledReason, onCommit, onPreview }: GroundSectionProps): ReactElement {
+export const GroundSection = memo(function GroundSection({ ground, advanced, disabled, disabledReason, onCommit, onPreview }: GroundSectionProps): ReactElement {
   const { t: tr } = useT();
   const plane = ground.mode === 'plane';
   const onlyPlaneReason = disabled ? disabledReason : plane ? undefined : tr('render.ground.onlyPlane');
@@ -103,4 +103,4 @@ export function GroundSection({ ground, advanced, disabled, disabledReason, onCo
       ) : null}
     </div>
   );
-}
+});

@@ -5,6 +5,7 @@
 
 import { useEffect, type ReactElement } from 'react';
 import {
+  chaveErroComponenteOpcional,
   formatComponentMb,
   useOptionalComponents,
   type OidnComponentStatus,
@@ -25,13 +26,26 @@ interface CardProps {
   defaultVersion: string;
   status: OidnComponentStatus;
   onInstall: () => void;
+  onInstallFromFile: () => void;
   onCancel: () => void;
   onRemove: () => void;
 }
 
 function ComponentCard(props: CardProps): ReactElement {
-  const { dataAttr, domPrefix, titleKey, descKey, defaultVersion, status, onInstall, onCancel, onRemove } = props;
+  const {
+    dataAttr,
+    domPrefix,
+    titleKey,
+    descKey,
+    defaultVersion,
+    status,
+    onInstall,
+    onInstallFromFile,
+    onCancel,
+    onRemove,
+  } = props;
   const { t, lang } = useT();
+  const errorKey = chaveErroComponenteOpcional(status.error);
   const statusText = status.busy
     ? status.phase === 'verifying'
       ? t('comp_oidn_verifying')
@@ -58,12 +72,12 @@ function ComponentCard(props: CardProps): ReactElement {
           <progress value={status.percent} max={100} style={{ width: '100%' }} />
         </div>
       ) : null}
-      {status.error ? (
+      {errorKey ? (
         <p role="alert" style={{ color: '#c62828', margin: '6px 0' }}>
-          {status.error}
+          {t(errorKey)}
         </p>
       ) : null}
-      <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
+      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
         {status.busy ? (
           <button type="button" id={`${domPrefix}-cancel`} className="btn" onClick={onCancel}>
             {t('comp_btn_cancel')}
@@ -73,15 +87,26 @@ function ComponentCard(props: CardProps): ReactElement {
             {t('comp_btn_remove')}
           </button>
         ) : (
-          <button
-            type="button"
-            id={`${domPrefix}-download`}
-            className="btn primary"
-            disabled={!status.supported}
-            onClick={onInstall}
-          >
-            {t('comp_btn_download', { mb: status.sizeEstimateMb })}
-          </button>
+          <>
+            <button
+              type="button"
+              id={`${domPrefix}-download`}
+              className="btn primary"
+              disabled={!status.supported}
+              onClick={onInstall}
+            >
+              {t('comp_btn_download', { mb: status.sizeEstimateMb })}
+            </button>
+            <button
+              type="button"
+              id={`${domPrefix}-install-file`}
+              className="btn"
+              disabled={!status.supported}
+              onClick={onInstallFromFile}
+            >
+              {t('comp_btn_install_file')}
+            </button>
+          </>
         )}
       </div>
     </div>
@@ -97,6 +122,7 @@ export function OptionalComponentsDialog(): ReactElement {
   const ffmpeg = typeof document === 'undefined' ? useOptionalComponents.getState().ffmpeg : hookFfmpeg;
   const refresh = useOptionalComponents((s) => s.refresh);
   const installComponent = useOptionalComponents((s) => s.installComponent);
+  const installComponentFromFile = useOptionalComponents((s) => s.installComponentFromFile);
   const cancelComponent = useOptionalComponents((s) => s.cancelComponent);
   const removeComponent = useOptionalComponents((s) => s.removeComponent);
 
@@ -128,6 +154,7 @@ export function OptionalComponentsDialog(): ReactElement {
         defaultVersion="2.3.3"
         status={oidn}
         onInstall={() => void installComponent('oidn', 'hestia')}
+        onInstallFromFile={() => void installComponentFromFile('oidn')}
         onCancel={() => void cancelComponent('oidn')}
         onRemove={() => void removeComponent('oidn')}
       />
@@ -140,6 +167,7 @@ export function OptionalComponentsDialog(): ReactElement {
         defaultVersion="7.1"
         status={ffmpeg}
         onInstall={() => void installComponent('ffmpeg', 'hestia')}
+        onInstallFromFile={() => void installComponentFromFile('ffmpeg')}
         onCancel={() => void cancelComponent('ffmpeg')}
         onRemove={() => void removeComponent('ffmpeg')}
       />

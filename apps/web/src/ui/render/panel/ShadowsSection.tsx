@@ -6,7 +6,7 @@
  * esconder o campo. A sombra das nuvens é da atmosfera física (F3) e aparece desabilitada com selo.
  */
 
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_SHADOWS,
   RENDER_QUALITY_LEVELS,
@@ -52,7 +52,7 @@ export interface ShadowsSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
-export function ShadowsSection({ shadows, advanced, disabled, disabledReason, onCommit, onPreview }: ShadowsSectionProps): ReactElement {
+export const ShadowsSection = memo(function ShadowsSection({ shadows, advanced, disabled, disabledReason, onCommit, onPreview }: ShadowsSectionProps): ReactElement {
   const { t: tr } = useT();
   const off = !shadows.enabled;
   const offReason = disabled ? disabledReason : off ? tr('render.shadows.off') : undefined;
@@ -111,4 +111,4 @@ export function ShadowsSection({ shadows, advanced, disabled, disabledReason, on
       ) : null}
     </div>
   );
-}
+});

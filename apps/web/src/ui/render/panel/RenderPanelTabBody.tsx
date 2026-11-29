@@ -1,4 +1,4 @@
-import type { ReactElement, ReactNode } from 'react';
+import { memo, useCallback, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../../../editor/i18n.ts';
 import {
   DEFAULT_RENDER_EDGES,
@@ -27,7 +27,35 @@ import { ScenesPanelSection, type RenderPanelScenesProps } from './ScenesPanelSe
 import type { RenderPanelLuminarias, RenderPanelRender, RenderPanelUiState } from './RenderPanel.tsx';
 import type { RenderPanelTabId } from './panelTabs.ts';
 
-function TabSubSection({
+const noop = (): void => undefined;
+const EMPTY_MATERIALS: RenderPanelMaterialsProps = {
+  materialsMap: {},
+  sceneMaterials: [],
+  sphereUrls: new Map<string, string>(),
+  selectedMaterialId: null,
+  pickedTarget: null,
+  eyedropperActive: false,
+  readOnly: true,
+  advanced: false,
+  onToggleEyedropper: noop,
+  onSelectMaterial: noop,
+  onLiveChange: noop,
+  onCommit: noop,
+  onMakeUnique: noop,
+};
+const EMPTY_SCENES: RenderPanelScenesProps = {
+  cenas: [],
+  stripOpen: false,
+  stripMode: 'scenes',
+  readOnly: true,
+  onGoTo: noop,
+  onSaveNew: noop,
+  onToggleStrip: noop,
+  onSetStripMode: noop,
+  onGenerateVideo: noop,
+};
+
+const TabSubSection = memo(function TabSubSection({
   id,
   title,
   summary,
@@ -47,7 +75,7 @@ function TabSubSection({
       <div className="rp-sec-body">{children}</div>
     </section>
   );
-}
+});
 
 export interface RenderPanelTabBodyProps {
   activeTab: RenderPanelTabId;
@@ -66,7 +94,7 @@ export interface RenderPanelTabBodyProps {
   scheduler: PreviewScheduler<RenderDeepPartial<ProjectRender>>;
 }
 
-export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement {
+export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement {
   const {
     activeTab,
     render,
@@ -84,6 +112,10 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
     scheduler,
   } = props;
   const { t } = useT();
+  const pushPreview = useCallback(
+    (patch: RenderDeepPartial<ProjectRender>): void => scheduler.push(patch),
+    [scheduler],
+  );
 
   return (
     <div className="rp-sections">
@@ -104,7 +136,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabledReason={blockReason ?? undefined}
               onChange={onSession}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
 
@@ -119,7 +151,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
 
@@ -137,7 +169,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
                   disabled={!!blockReason}
                   disabledReason={blockReason ?? undefined}
                   onCommit={commitProject}
-                  onPreview={(patch) => scheduler.push(patch)}
+                  onPreview={pushPreview}
                 />
               </TabSubSection>
 
@@ -152,7 +184,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
                   disabled={!!blockReason}
                   disabledReason={blockReason ?? undefined}
                   onCommit={commitProject}
-                  onPreview={(patch) => scheduler.push(patch)}
+                  onPreview={pushPreview}
                 />
               </TabSubSection>
             </>
@@ -173,7 +205,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
 
@@ -188,7 +220,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
 
@@ -203,7 +235,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
 
@@ -218,7 +250,7 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}
-              onPreview={(patch) => scheduler.push(patch)}
+              onPreview={pushPreview}
             />
           </TabSubSection>
         </>
@@ -236,46 +268,18 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
-            onPreview={(patch) => scheduler.push(patch)}
+            onPreview={pushPreview}
             onGrupoLuz={luminarias?.onGrupoLuz}
           />
         </TabSubSection>
       ) : null}
 
       {activeTab === 'materials' ? (
-        <MaterialsTab
-          {...(materials ?? {
-            materialsMap: {},
-            sceneMaterials: [],
-            sphereUrls: new Map<string, string>(),
-            selectedMaterialId: null,
-            pickedTarget: null,
-            eyedropperActive: false,
-            readOnly: !!blockReason,
-            advanced: ui.advanced,
-            onToggleEyedropper: () => undefined,
-            onSelectMaterial: () => undefined,
-            onLiveChange: () => undefined,
-            onCommit: () => undefined,
-            onMakeUnique: () => undefined,
-          })}
-        />
+        <MaterialsTab {...(materials ?? { ...EMPTY_MATERIALS, readOnly: !!blockReason, advanced: ui.advanced })} />
       ) : null}
 
       {activeTab === 'scenes' ? (
-        <ScenesPanelSection
-          {...(scenes ?? {
-            cenas: [],
-            stripOpen: false,
-            stripMode: 'scenes',
-            readOnly: true,
-            onGoTo: () => undefined,
-            onSaveNew: () => undefined,
-            onToggleStrip: () => undefined,
-            onSetStripMode: () => undefined,
-            onGenerateVideo: () => undefined,
-          })}
-        />
+        <ScenesPanelSection {...(scenes ?? EMPTY_SCENES)} />
       ) : null}
 
       {activeTab === 'output' ? (
@@ -290,11 +294,11 @@ export function RenderPanelTabBody(props: RenderPanelTabBodyProps): ReactElement
             disabled={!!blockReason}
             disabledReason={blockReason ?? undefined}
             onCommit={commitProject}
-            onPreview={(patch) => scheduler.push(patch)}
+            onPreview={pushPreview}
             onResetField={commitProject}
           />
         </TabSubSection>
       ) : null}
     </div>
   );
-}
+});

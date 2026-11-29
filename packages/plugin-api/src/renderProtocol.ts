@@ -511,6 +511,7 @@ export interface RenderPickResultMsg extends Envelope {
   hit: boolean;
   entityId?: string;
   materialId?: string;
+  rawMaterialId?: string;
   origem?: PickOrigem;
   slotId?: string;
 }

@@ -25,6 +25,69 @@ export interface MaterialSceneBundle {
   textures: SceneTexture[];
 }
 
+export interface MaterialSceneBatch {
+  materials: SceneMaterial[];
+  textures: SceneTexture[];
+}
+
+function clonarVarianteSceneMaterial(base: SceneMaterial, idVariante: string, existente?: SceneMaterial): SceneMaterial {
+  const sufixo = idVariante.slice(base.id.length);
+  const semUv = sufixo.includes('#nu');
+  const duplaFace = sufixo.includes('#ds') || existente?.doubleSided === true || base.doubleSided === true;
+  const semTexturasUv = semUv ? base.textures?.filter((t) => {
+    const tex = t.textureId;
+    return !tex.startsWith('bloco-');
+  }) : base.textures;
+  return {
+    ...base,
+    id: idVariante,
+    ...(duplaFace ? { doubleSided: true } : {}),
+    ...(semUv ? {
+      ...(semTexturasUv && semTexturasUv.length > 0 ? { textures: semTexturasUv } : {}),
+      ...(semTexturasUv && semTexturasUv.length === 0 ? { textures: undefined, textureMapping: undefined } : {}),
+    } : {}),
+  };
+}
+
+/**
+ * Expande um `Material` editado para o lote de `SceneMaterial` necessário em `scene.materials.update`:
+ * inclui o id base, quaisquer variantes geradas na cena (`<id>#nu`, `<id>#ds`, `<id>#<vidro>`) e
+ * ids explícitos de instância/alvo repassados pelo conta-gotas (`alvosExtras`).
+ */
+export function expandirMateriaisParaScene(
+  projeto: Project,
+  material: Material,
+  cenaAtual: SceneSnapshot | null,
+  opcoes: { desktop?: boolean; idsAlvo?: Iterable<string> } = {},
+): MaterialSceneBatch | null {
+  const bundle = converterMaterialParaScene(projeto, material, opcoes);
+  if (!bundle) return null;
+  const saida = new Map<string, SceneMaterial>();
+  saida.set(bundle.material.id, bundle.material);
+
+  const prefixo = `${material.id}#`;
+  if (cenaAtual) {
+    for (const sm of cenaAtual.materials) {
+      if (sm.id === material.id || sm.id.startsWith(prefixo)) {
+        saida.set(sm.id, clonarVarianteSceneMaterial(bundle.material, sm.id, sm));
+      }
+    }
+  }
+  if (opcoes.idsAlvo) {
+    for (const idAlvo of opcoes.idsAlvo) {
+      if (!idAlvo) continue;
+      const existente = cenaAtual?.materials.find((sm) => sm.id === idAlvo);
+      saida.set(idAlvo, idAlvo === bundle.material.id
+        ? bundle.material
+        : clonarVarianteSceneMaterial(bundle.material, idAlvo, existente));
+    }
+  }
+  return {
+    materials: [...saida.values()],
+    textures: bundle.textures,
+  };
+}
+
 /**
  * Converte um `Material` do projeto para `{ material, textures }` do contrato
  * usando o mesmo caminho único de `buildSceneContent` + `completarMapasDaBiblioteca`,

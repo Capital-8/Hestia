@@ -25,10 +25,13 @@ export interface OpcoesFilaEsferas {
   verificarPresetEmbutido?: boolean;
   relogio?: RelogioDeEnvio;
   atrasoRetomadaMs?: number;
+  atrasoNotificacaoMs?: number;
 }
 
 export const CHAVE_ESFERA = (hash: string, size: 96 | 256): string => `${hash}_${size}`;
 export const ATRASO_RETOMADA_ESFERAS_MS = 250;
+export const ATRASO_ROLAGEM_ESFERAS_MS = 180;
+export const ATRASO_NOTIFICACAO_ESFERAS_MS = 32;
 export const INTERVALO_ESFERA_EDITOR_MS = 200; // ~5 Hz durante arraste no editor
 
 export class FilaEsferasMaterial {
@@ -39,14 +42,18 @@ export class FilaEsferasMaterial {
   private readonly emVoo = new Set<string>();
   private readonly ouvintes = new Set<() => void>();
   private cameraMovendo = false;
+  private rolagemPausada = false;
   private processando = false;
   private timerRetomada: unknown = null;
+  private timerRolagem: unknown = null;
+  private timerNotificacao: unknown = null;
 
   private readonly lerDisco?: OpcoesFilaEsferas['lerDisco'];
   private readonly gravarDisco?: OpcoesFilaEsferas['gravarDisco'];
   private readonly renderizar?: OpcoesFilaEsferas['renderizar'];
   private readonly relogio: RelogioDeEnvio;
   private readonly atrasoRetomadaMs: number;
+  private readonly atrasoNotificacaoMs: number;
 
   constructor(opcoes: OpcoesFilaEsferas = {}) {
     this.lerDisco = opcoes.lerDisco;
@@ -54,6 +61,7 @@ export class FilaEsferasMaterial {
     this.renderizar = opcoes.renderizar;
     this.relogio = opcoes.relogio ?? relogioDeEnvioPadrao;
     this.atrasoRetomadaMs = opcoes.atrasoRetomadaMs ?? ATRASO_RETOMADA_ESFERAS_MS;
+    this.atrasoNotificacaoMs = opcoes.atrasoNotificacaoMs ?? ATRASO_NOTIFICACAO_ESFERAS_MS;
   }
 
   /** URL pronta (ou `null` quando a UI deve desenhar a esfera CSS leve de espera). */
@@ -71,7 +79,20 @@ export class FilaEsferasMaterial {
   }
 
   pausada(): boolean {
-    return this.cameraMovendo;
+    return this.cameraMovendo || this.rolagemPausada;
+  }
+
+  /** Pausa brevemente o consumo da fila durante rolagem/entrada na lateral sem descartar cache. */
+  notificarRolagem(ms = ATRASO_ROLAGEM_ESFERAS_MS): void {
+    this.rolagemPausada = true;
+    if (this.timerRolagem !== null) {
+      this.relogio.cancelar(this.timerRolagem);
+    }
+    this.timerRolagem = this.relogio.agendar(() => {
+      this.timerRolagem = null;
+      this.rolagemPausada = false;
+      void this.drenar();
+    }, ms);
   }
 
   assinar(ouvinte: () => void): () => void {
@@ -124,10 +145,10 @@ export class FilaEsferasMaterial {
   }
 
   async drenar(): Promise<void> {
-    if (this.processando || this.cameraMovendo) return;
+    if (this.processando || this.pausada()) return;
     this.processando = true;
     try {
-      while (!this.cameraMovendo) {
+      while (!this.pausada()) {
         const prox = this.filaAlta.shift() ?? this.filaBaixa.shift();
         if (!prox) break;
         const key = CHAVE_ESFERA(prox.hash, prox.size);
@@ -140,11 +161,11 @@ export class FilaEsferasMaterial {
             const cached = await this.lerDisco(prox.hash, prox.size);
             if (cached) {
               this.urls.set(key, cached);
-              this.notificar();
+              this.agendarNotificacao();
               continue;
             }
           }
-          if (this.cameraMovendo) {
+          if (this.pausada()) {
             this.enfileirados.add(key);
             if (prox.size >= 256) this.filaAlta.unshift(prox);
             else this.filaBaixa.unshift(prox);
@@ -154,7 +175,7 @@ export class FilaEsferasMaterial {
             const url = await this.renderizar(prox);
             if (url) {
               this.urls.set(key, url);
-              this.notificar();
+              this.agendarNotificacao();
               if (this.gravarDisco) {
                 void this.gravarDisco(prox.hash, prox.size, url).catch(() => undefined);
               }
@@ -175,10 +196,32 @@ export class FilaEsferasMaterial {
       this.relogio.cancelar(this.timerRetomada);
       this.timerRetomada = null;
     }
+    if (this.timerRolagem !== null) {
+      this.relogio.cancelar(this.timerRolagem);
+      this.timerRolagem = null;
+    }
+    if (this.timerNotificacao !== null) {
+      this.relogio.cancelar(this.timerNotificacao);
+      this.timerNotificacao = null;
+    }
     this.cameraMovendo = false;
+    this.rolagemPausada = false;
     this.filaAlta.length = 0;
     this.filaBaixa.length = 0;
     this.enfileirados.clear();
+  }
+
+  private agendarNotificacao(): void {
+    if (this.ouvintes.size === 0) return;
+    if (this.atrasoNotificacaoMs <= 0) {
+      this.notificar();
+      return;
+    }
+    if (this.timerNotificacao !== null) return;
+    this.timerNotificacao = this.relogio.agendar(() => {
+      this.timerNotificacao = null;
+      this.notificar();
+    }, this.atrasoNotificacaoMs);
   }
 
   private notificar(): void {

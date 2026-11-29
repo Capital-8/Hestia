@@ -1254,10 +1254,43 @@
   gap: 6px;
 }
 
+.rp-mat-eyedropper {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 26px;
+  padding: 0;
+  flex-shrink: 0;
+}
+
 .rp-mat-eyedropper[aria-pressed='true'] {
   border-color: var(--accent);
   background: var(--accent);
   color: var(--accent-fg);
+}
+
+.rp-mat-vgrid-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-gutter: stable;
+}
+
+.rp-mat-vgrid-canvas {
+  position: relative;
+  width: 100%;
+}
+
+.rp-mat-vgrid-row {
+  position: absolute;
+  left: 0;
+  right: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding-bottom: 8px;
+  box-sizing: border-box;
 }
 
 .rp-mat-search {

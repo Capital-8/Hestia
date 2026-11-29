@@ -1,4 +1,4 @@
-import type { CSSProperties, DragEvent, ReactElement } from 'react';
+import { memo, type CSSProperties, type DragEvent, type ReactElement } from 'react';
 import type { Material } from '@hestia/model';
 
 export interface MaterialSphereThumbProps {
@@ -18,7 +18,7 @@ export interface MaterialSphereThumbProps {
  * Enquanto o renderizador ainda não devolveu a imagem PNG em cache, mostra uma esfera CSS
  * sombreada leve (zero pixel readback de canvas).
  */
-export function MaterialSphereThumb({
+export const MaterialSphereThumb = memo(function MaterialSphereThumb({
   material,
   size,
   url,
@@ -84,4 +84,4 @@ export function MaterialSphereThumb({
       ) : null}
     </div>
   );
-}
+});

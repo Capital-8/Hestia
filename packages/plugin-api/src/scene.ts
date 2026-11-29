@@ -79,6 +79,8 @@ export interface SceneMaterial {
   /** 0 fosco … 1 espelhado (campo `gloss` do Hestia). */
   gloss: number;
   opacity: number;
+  /** Índice de refração dielétrico (aditivo; ausente = 1,5). */
+  ior?: number;
   /** 0 dielétrico … 1 metal (glTF); ausente = 0. */
   metalness?: number;
   /** Desenhar as duas faces (chapas, tecidos, faces do .skp com frente e verso iguais). Ausente = um lado só. */

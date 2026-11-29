@@ -83,7 +83,7 @@ pub struct MaterialGpu {
     pub params: [f32; 4],
     /// `x`: 1/escala (1/m); `y`: cos θ; `z`: sen θ; `w`: 1 = coordenada vem dos `uvs` da malha (W9), 0 = planar em metros.
     pub mapping: [f32; 4],
-    /// `xy`: offset do mapeamento (m); `z`: limiar do `mask`; `w`: reservado (0).
+    /// `xy`: offset do mapeamento (m); `z`: limiar do `mask`; `w`: índice de refração dielétrico (1,0..=3,0; 0 = padrão 1,5).
     pub offset: [f32; 4],
     /// `x`: `mask` (1 = descarta); `y`: há normal map; `z`: há textura de roughness;
     /// `w`: bitfield — bit 0 = `repeat`, bit 1 = metalness, bit 2 = AO, bit 3 = emissivo (W20d).
@@ -105,7 +105,7 @@ impl MaterialGpu {
             color: [NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ALBEDO_LINEAR, 1.0],
             params: [NEUTRAL_ROUGHNESS, 0.0, crate::params::GBUFFER_SPECULAR_DEFAULT, 1.0],
             mapping: [1.0, 1.0, 0.0, 0.0],
-            offset: [0.0, 0.0, ALPHA_MASK_CUTOFF_DEFAULT, 0.0],
+            offset: [0.0, 0.0, ALPHA_MASK_CUTOFF_DEFAULT, 1.5],
             flags: [0, 0, 0, MATERIAL_FLAG_REPEAT],
             emissive: [0.0; 4],
             ext: [
@@ -166,7 +166,10 @@ impl MaterialGpu {
                 material.texture_mapping.offset_meters[0],
                 material.texture_mapping.offset_meters[1],
                 ALPHA_MASK_CUTOFF_DEFAULT,
-                0.0,
+                material
+                    .ior
+                    .filter(|v| v.is_finite() && *v > 0.5)
+                    .map_or(1.5, |v| v.clamp(1.0, 3.0)),
             ],
             flags: [
                 u32::from(material.alpha_mode == AlphaMode::Mask),

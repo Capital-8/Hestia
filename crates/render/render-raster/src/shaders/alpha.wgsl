@@ -207,6 +207,12 @@ fn thin_slab_fresnel(n_dot_v: f32, f0: f32) -> f32 {
     return clamp(2.0 * f1 / (1.0 + f1), 0.0, 1.0);
 }
 
+fn dielectric_f0_from_ior(ior_raw: f32) -> f32 {
+    let ior = select(1.5, clamp(ior_raw, 1.0, 3.0), ior_raw > 0.5);
+    let r = (ior - 1.0) / (ior + 1.0);
+    return clamp(r * r, 0.0, 1.0);
+}
+
 struct GlassSurface {
     n: vec3<f32>,
     view: vec3<f32>,
@@ -271,9 +277,10 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
 
     let albedo = clamp(color_s.rgb * m.color.rgb, vec3<f32>(0.0), vec3<f32>(1.0));
     let opacity = clamp(m.color.a * color_s.a, 0.0, 1.0);
-    let f0 = mix(vec3<f32>(GLASS_F0_DIELECTRIC), albedo, metalness);
-    let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), GLASS_F0_DIELECTRIC, 1.0);
-    let f_slab = mix(thin_slab_fresnel(n_dot_v, GLASS_F0_DIELECTRIC), f0_scalar, metalness * 0.5) * ao_factor;
+    let f0_diel = dielectric_f0_from_ior(m.offset.w);
+    let f0 = mix(vec3<f32>(f0_diel), albedo, metalness);
+    let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), f0_diel, 1.0);
+    let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
     let emissive = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
 
     return GlassSurface(n, view, n_dot_v, albedo, opacity, roughness, r_refl, frost, metalness, f0, f_slab, emissive);
@@ -282,8 +289,10 @@ fn eval_glass_surface(in: VsOut, front: bool) -> GlassSurface {
 @fragment
 fn fs_alpha_transmit(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surf = eval_glass_surface(in, front);
-    let pass_direct = (1.0 - surf.f_slab) * (1.0 - surf.frost * GLASS_FROST_TRANSMIT_CUT);
-    let tint = mix(vec3<f32>(1.0), surf.albedo, surf.opacity);
+    let opacity_pass = 1.0 - smoothstep(0.35, 1.0, surf.opacity) * 0.94;
+    let pass_direct = (1.0 - surf.f_slab) * (1.0 - surf.frost * GLASS_FROST_TRANSMIT_CUT) * opacity_pass;
+    let tint_mix = pow(clamp(surf.opacity, 0.0, 1.0), 0.65);
+    let tint = mix(vec3<f32>(1.0), surf.albedo, tint_mix);
     let transmittance = clamp(tint * pass_direct, vec3<f32>(0.0), vec3<f32>(1.0));
     return vec4<f32>(transmittance, 1.0);
 }
@@ -303,9 +312,10 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let env_tint = mix(vec3<f32>(1.0), surf.albedo, surf.metalness);
     var out = env * env_tint * surf.f_slab * horizon_weight;
 
-    // 2. Realce especular do sol + espalhamento difuso em vidros foscos/sujos.
+    // 2. Realce especular do sol + espalhamento difuso em vidros foscos/sujos ou mais opacos.
     let alpha = max(surf.r_refl * surf.r_refl, ROUGHNESS_FLOOR * ROUGHNESS_FLOOR);
-    let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * surf.frost, 0.0, 1.0)
+    let op_diffuse = smoothstep(0.35, 0.98, surf.opacity);
+    let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * max(surf.frost, op_diffuse), 0.0, 1.0)
         * surf.opacity * (1.0 - surf.f_slab);
     let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight;
 
@@ -372,7 +382,8 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
 fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4<f32> {
     let surf = eval_glass_surface(in, front);
     let alpha = max(surf.r_refl * surf.r_refl, ROUGHNESS_FLOOR * ROUGHNESS_FLOOR);
-    let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * surf.frost, 0.0, 1.0)
+    let op_diffuse = smoothstep(0.35, 0.98, surf.opacity);
+    let diffuse_weight = clamp(GLASS_DIFFUSE_BASE + (1.0 - GLASS_DIFFUSE_BASE) * max(surf.frost, op_diffuse), 0.0, 1.0)
         * surf.opacity * (1.0 - surf.f_slab);
     let diffuse_color = surf.albedo * (1.0 - surf.metalness) * diffuse_weight;
 
