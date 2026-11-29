@@ -1,6 +1,10 @@
 import { diagnosticoDeGeometria, type PecaResolvida } from '@hestia/engine';
 import {
+  cortesDaFachada,
   definirTampoCaixaria,
+  encontrarVao,
+  parteNaPosicao,
+  retanguloDaParteMm,
   definirTamponamentosCaixaria,
   dividirVao,
   dividirVaoNaCota,
@@ -12,7 +16,7 @@ import {
 } from '@hestia/model';
 import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { useT } from '../../editor/i18n.ts';
+import { useT, type Dict } from '../../editor/i18n.ts';
 import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
@@ -25,8 +29,11 @@ import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
+import { useFachadaGesto } from './useFachadaGesto.ts';
+import { decidirSelecao } from './selecaoClique.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
 import { Familia3DCota } from './Familia3DCota.tsx';
+import type { AlvoSelecao3D } from '@hestia/render';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -193,6 +200,8 @@ export function Familia3D({
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const vaosMarcados = useFamilia((s) => s.vaosMarcados);
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
+  const alvoSelecao = useFamilia((s) => s.alvoSelecao);
+  const parteSel = useFamilia((s) => s.parteSel);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
@@ -253,17 +262,45 @@ export function Familia3D({
       return;
     }
     visualizadorRef.current = visualizador;
-    const cancelarSelecao = visualizador.aoSelecionar((indice, somar) => {
-      const peca = indice === null ? undefined : pecasRef.current[indice];
-      if (peca === undefined) {
+    const cancelarSelecao = visualizador.aoSondar((sonda) => {
+      const st = useFamilia.getState();
+      const fam = st.familia();
+      const cx = fam.caixaria;
+      const medidas = medidasParaGrade(envRef.current, fam.parametros ?? []);
+      const peca = sonda.indicePeca === null ? undefined : pecasRef.current[sonda.indicePeca];
+      const decisao = decidirSelecao({
+        alvo: st.alvoSelecao,
+        peca: peca === undefined ? null : { id: peca.id, papel: peca.papel, grupo: peca.grupo ?? undefined, distanciaM: sonda.distanciaPeca ?? 0 },
+        espaco: sonda.espaco === null ? null : { vaoId: sonda.espaco.vaoId, distanciaM: sonda.espaco.distancia ?? 0 },
+        fachada: sonda.fachada,
+        alt: sonda.alt,
+        vaoSelecionado: st.vaoSel,
+        paiDoEspaco: (id) => (cx === undefined ? null : encontrarVao(cx.raiz, id)?.pai?.id ?? null),
+        parteNoPonto: (x, z) => {
+          if (cx === undefined) return null;
+          const parte = parteNaPosicao(cx, x, z, medidas);
+          return parte === null ? null : (parte.frente?.id ?? parte.area.id);
+        },
+      });
+      const vaoClique = sonda.espaco?.vaoId ?? null;
+      if (decisao.tipo === 'peca' && peca !== undefined) {
+        const acao = acaoDoClique(peca, sonda.somar);
+        if (acao.tipo === 'aninhado') st.selecionarAninhado(acao.id, acao.somar);
+        else onSelRef.current(acao.id);
+        st.set({ vaoSel: null, parteSel: decisao.parteId, vaoDoUltimoClique: vaoClique });
+      } else if (decisao.tipo === 'espaco') {
         onSelRef.current(null);
-        useFamilia.getState().selecionarAninhado(null);
-        return;
+        st.selecionarAninhado(null);
+        st.set({ vaoSel: decisao.vaoId, parteSel: null, vaoDoUltimoClique: vaoClique });
+      } else if (decisao.tipo === 'parte') {
+        onSelRef.current(null);
+        st.selecionarAninhado(null);
+        st.set({ vaoSel: null, parteSel: decisao.id, vaoDoUltimoClique: null });
+      } else {
+        onSelRef.current(null);
+        st.selecionarAninhado(null);
+        st.set({ vaoSel: null, parteSel: null, vaoDoUltimoClique: null });
       }
-      const acao = acaoDoClique(peca, somar);
-      if (acao.tipo === 'aninhado') useFamilia.getState().selecionarAninhado(acao.id, acao.somar);
-      else onSelRef.current(acao.id);
-      useFamilia.getState().set({ vaoSel: null });
     });
     const cancelarHoverVao = visualizador.aoPassarVao((hover) => {
       useFamilia.getState().set({ hoverVao: hover });
@@ -311,6 +348,40 @@ export function Familia3D({
   useEffect(() => {
     visualizadorRef.current?.definirVaosMarcados(vaosMarcados);
   }, [vaosMarcados]);
+
+  useEffect(() => {
+    visualizadorRef.current?.definirAlvoSelecao(alvoSelecao);
+  }, [alvoSelecao]);
+
+  // Linhas da fachada (grade e cortes) e a parte selecionada: do mesmo registro de frentes.
+  useEffect(() => {
+    const cx = familia.caixaria;
+    if (cx === undefined || gradeFrentes === null) {
+      visualizadorRef.current?.definirGradeFachada(null);
+      return;
+    }
+    const medidas = medidasParaGrade(env, familia.parametros ?? []);
+    const cortes = cortesDaFachada(cx, medidas);
+    visualizadorRef.current?.definirGradeFachada({
+      xs: gradeFrentes.xs,
+      zs: gradeFrentes.zs,
+      cortesX: cortes.filter((c) => c.eixo === 'x').map((c) => c.posMm),
+      cortesZ: cortes.filter((c) => c.eixo === 'z').map((c) => c.posMm),
+    });
+  }, [familia, env, gradeFrentes]);
+
+  useEffect(() => {
+    const cx = familia.caixaria;
+    if (cx === undefined || parteSel === null) {
+      visualizadorRef.current?.definirParteFachadaSelecionada(null);
+      return;
+    }
+    const celula = /^area-c(\d+)-r(\d+)$/.exec(parteSel);
+    const area = cx.frentes?.frentes.find((f) => f.id === parteSel)?.area
+      ?? (celula === null ? null : { id: parteSel, c0: Number(celula[1]), c1: Number(celula[1]), r0: Number(celula[2]), r1: Number(celula[2]) });
+    const ret = area === null ? null : retanguloDaParteMm(cx, area, medidasParaGrade(env, familia.parametros ?? []));
+    visualizadorRef.current?.definirParteFachadaSelecionada(ret);
+  }, [familia, env, parteSel]);
 
   // Sair do modo Frente limpa a marcação (ela só existe nesse modo).
   useEffect(() => {
@@ -361,6 +432,7 @@ export function Familia3D({
 
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
   const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, pecas, vaos, explodir);
+  const gesto = useFachadaGesto(visualizadorRef, canvasRef, familia, env);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
@@ -389,6 +461,21 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          {gesto.texto !== null && (
+            <div className={`fam3d-badge fam3d-badge-cota${gesto.invalido ? ' fam3d-badge-aviso' : ''}`} role="status" aria-live="polite">
+              <span className="fam3d-badge-medida">{gesto.texto}</span>
+            </div>
+          )}
+          {modo3d === 'selecionar' && (
+            <div className="fam3d-alvo" role="group" aria-label={t('famf_sel_alvo')}>
+              <span>{t('famf_sel_alvo')}</span>
+              {(['peca', 'espaco', 'fachada'] as AlvoSelecao3D[]).map((a) => (
+                <button key={a} type="button" className={alvoSelecao === a ? 'on' : ''} aria-pressed={alvoSelecao === a}
+                  title={t(`famf_sel_alvo_${a}_dica` as keyof Dict)}
+                  onClick={() => useFamilia.getState().set({ alvoSelecao: a })}>{t(`famf_sel_alvo_${a}` as keyof Dict)}</button>
+              ))}
+            </div>
+          )}
           {avisoMarcas !== null && (
             <div className="fam3d-badge fam3d-badge-aviso" role="alert">
               <span className="fam3d-badge-medida">{avisoMarcas}</span>

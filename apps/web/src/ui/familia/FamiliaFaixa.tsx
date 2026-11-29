@@ -7,6 +7,8 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { familiaComLuzResolvida } from './familiaLuz.ts';
 import { novoIdDeCaixaria } from './familiaProjeto.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
@@ -27,7 +29,7 @@ interface Item {
   variantes?: string[];
   abre?: Exclude<DialogoFamilia, null>;
   /** Botões de desfazer/refazer, carregar no projeto ou criar nova caixaria. */
-  acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria' | 'base_modulo';
+  acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria' | 'salvar_modelo';
   /** Modo de interação 3D ativado por este botão. */
   modo3d?: ModoInteracao3DFamilia;
   dica?: string;
@@ -78,12 +80,9 @@ const PAINEIS: Painel[] = [
       I('Selecionar', 'select', { modo3d: 'selecionar', chave: 'famf_rb_selecionar', dicaChave: 'famf_rb_selecionar_dica' }),
       I('Prateleira', 'beam', { modo3d: 'prateleira', chave: 'famf_rb_prateleira', dicaChave: 'famf_rb_prateleira_dica' }),
       I('Divisória', 'column', { modo3d: 'divisoria', chave: 'famf_rb_divisoria', dicaChave: 'famf_rb_divisoria_dica' }),
-      I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }),
-      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'N folhas', 'Basculante', 'Correr'], chave: 'famf_rb_porta', dicaChave: 'famf_rb_porta_dica' }),
       I('Gavetas', 'schedule', { modo3d: 'gavetas', chave: 'famf_rb_gavetas', dicaChave: 'famf_rb_gavetas_dica' }),
       I('Tampo', 'slab', { modo3d: 'tampo', chave: 'famf_rb_tampo', dicaChave: 'famf_rb_tampo_dica' }),
       I('Lateral de acabamento', 'wall', { modo3d: 'tamponamento', chave: 'famf_rb_acabamento', dicaChave: 'famf_rb_acabamento_dica' }),
-      I('Base do módulo', 'footing', { acao: 'base_modulo', chave: 'famf_rb_base', dicaChave: 'famf_rb_base_dica' }),
       [
         I('Cabideiro', 'beam', { modo3d: 'cabideiro', chave: 'famf_rb_cabideiro', dicaChave: 'famf_rb_cabideiro_dica' }),
         I('Ripado', 'curtain', { modo3d: 'ripado', chave: 'famf_rb_ripado', dicaChave: 'famf_rb_ripado_dica' }),
@@ -94,11 +93,21 @@ const PAINEIS: Painel[] = [
       ],
     ],
   },
+  {
+    id: 'fachada',
+    titulo: 'Fachada',
+    chave: 'famf_painel_fachada',
+    itens: [
+      I('Desenhar porta', 'door', { modo3d: 'fachada_porta', chave: 'famf_rb_fachada_porta', dicaChave: 'famf_rb_fachada_porta_dica' }),
+      I('Dividir frente', 'front', { modo3d: 'fachada_dividir', chave: 'famf_rb_fachada_dividir', dicaChave: 'famf_rb_fachada_dividir_dica' }),
+      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'N folhas', 'Basculante', 'Correr'], chave: 'famf_rb_porta', dicaChave: 'famf_rb_porta_dica' }),
+    ],
+  },
   { id: 'referencia', titulo: 'Referência', itens: [I('Módulo aninhado', 'component', { dica: 'Família dentro de família (guarda-roupa, cozinha)' })] },
   { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
-  { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
+  { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }), I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
   { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
-  { id: 'editor', titulo: 'Editor de família', itens: [I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
+  { id: 'editor', titulo: 'Editor de família', itens: [I('Salvar como meu modelo', 'sheet', { acao: 'salvar_modelo', chave: 'famf_salvar_modelo', dicaChave: 'famf_salvar_modelo_dica' }), I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
 ];
 
 function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: string[]; fechar: () => void; escolher: (s: string) => void }): ReactElement {
@@ -113,15 +122,18 @@ function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: str
   );
 }
 
-/** Tira a seleção de peça/vão e leva o foco ao painel da base (`fam-base-painel`), depois que ele for renderizado. */
-function mostrarBaseDoModulo(): void {
-  useFamilia.getState().set({ sel: null, vaoSel: null, ferramenta: null });
-  window.setTimeout(() => {
-    const painel = document.getElementById('fam-base-painel');
-    if (painel === null) return;
-    if (typeof painel.scrollIntoView === 'function') painel.scrollIntoView({ block: 'start', behavior: 'smooth' });
-    painel.focus({ preventScroll: true });
-  }, 0);
+/** Guarda a família corrente em "Meus modelos" num clique; a faixa de aviso oferece desfazer (tira o modelo da lista). */
+function salvarComoMeuModelo(t: (k: keyof Dict, a?: Record<string, string | number>) => string): void {
+  const familia = useFamilia.getState().familia();
+  const storage = armazenamentoDoNavegador();
+  const aviso = useAvisoDesfazer.getState();
+  if (storage === null) {
+    aviso.mostrar(t('famf_modelo_erro'), () => undefined, 5000);
+    return;
+  }
+  guardarModelo(storage, familia);
+  const guardou = lerMeusModelos(storage).some((f) => f.id === familia.id);
+  aviso.mostrar(guardou ? t('famf_modelo_salvo', { nome: familia.nome }) : t('famf_modelo_erro'), () => { removerModelo(storage, familia.id); }, 8000);
 }
 
 function aplicarFerramenta(it: Item, nomeVariante?: string): void {
@@ -187,7 +199,7 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
     if (it.acao === 'desfazer') { useFamilia.getState().desfazer(); return; }
     if (it.acao === 'refazer') { useFamilia.getState().refazer(); return; }
     if (it.acao === 'carregar') { aoCarregar?.(); return; }
-    if (it.acao === 'base_modulo') { mostrarBaseDoModulo(); return; }
+    if (it.acao === 'salvar_modelo') { salvarComoMeuModelo(t); return; }
     if (it.acao === 'nova_caixaria') {
       const nova = criarFamiliaCaixaria({ id: novoIdDeCaixaria() });
       const estado = useFamilia.getState();

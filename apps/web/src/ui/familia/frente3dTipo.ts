@@ -17,9 +17,14 @@ import { medidasParaGrade } from './frentesTela.ts';
  * (`preencherVao`), sem mudança.
  */
 
-/** A família tem registro de frentes (mesmo vazio): o 3D passa a ser por frente, não por vão. */
+/**
+ * A família tem registro de frentes ativado pela grade (mesmo vazio): o 3D passa a ser por frente, não por vão. O registro
+ * criado pelas ferramentas da fachada (`origem: 'fachada'`) não conta: Porta e Gavetas por espaço seguem valendo, com a gaveta
+ * completa (caixa e corrediça).
+ */
 export function temFrentesNaFamilia(f: Familia): boolean {
-  return f.caixaria?.frentes !== undefined;
+  const registro = f.caixaria?.frentes;
+  return registro !== undefined && registro.origem !== 'fachada';
 }
 
 /** Clique de Porta ou Gavetas no 3D: grava na frente (com frentes) ou preenche o vão (sem frentes). */

@@ -8,10 +8,11 @@ import {
   type EstiloPorta,
   type Familia,
   type MontagemFrente,
+  type SobreposicaoFrente,
   type Valor,
 } from '@hestia/model';
 import { resolverFamilia, type ResolucaoFamilia } from '@hestia/engine';
-import type { HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
+import type { AlvoSelecao3D, HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { create } from 'zustand';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
@@ -68,6 +69,19 @@ export interface FamiliaState {
   limparMarcados: () => void;
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
+  /** Ferramenta Selecionar: o que o clique seleciona (Peça, Espaço ou Fachada; Tab alterna). */
+  alvoSelecao: AlvoSelecao3D;
+  /** Parte da fachada selecionada (id da frente ou da célula aberta). */
+  parteSel: string | null;
+  /** Espaço sob o último clique do Selecionar: para onde a peça selecionada sobe com Esc. */
+  vaoDoUltimoClique: string | null;
+  /** Desenhar porta: folhas (1 a 12), lado da dobradiça (1 folha), sobreposição e folga; `null` = padrão do móvel. */
+  folhasDesenho: number;
+  ladoDesenho: 'esquerda' | 'direita';
+  sobreposicaoDesenho: SobreposicaoFrente | null;
+  folgaDesenho: number | null;
+  /** Dividir frente: linha do corte (`z` horizontal, `x` vertical). */
+  eixoCorte: 'x' | 'z';
   estiloPorta: EstiloPorta;
   /** Folhas da porta que o botão Porta põe na frente (família com frentes): 1 a 12 no giro, 2 a 4 no correr. */
   folhasPorta: number;
@@ -180,6 +194,14 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     limparMarcados: () => set({ vaosMarcados: [] }),
     vaoSel: null,
     hoverVao: null,
+    alvoSelecao: 'peca',
+    parteSel: null,
+    vaoDoUltimoClique: null,
+    folhasDesenho: 1,
+    ladoDesenho: 'esquerda',
+    sobreposicaoDesenho: null,
+    folgaDesenho: null,
+    eixoCorte: 'z',
     estiloPorta: 'giro_2',
     folhasPorta: 1,
     nPortas: 3,
@@ -240,6 +262,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         aninhadosSel: [],
         vaoSel: null,
         hoverVao: null,
+        parteSel: null,
+        vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
       }));
     },

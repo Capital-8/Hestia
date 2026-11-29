@@ -389,6 +389,44 @@ export function desenharPortaNaFachada(cx: Caixaria, ret: RetanguloMm, opcoes: O
   return { erro: null, id };
 }
 
+/**
+ * Muda os ajustes de uma porta da fachada: folhas, lado da dobradiça, sobreposição e folga. Campos ausentes em `opcoes`
+ * ficam como estão; `limpar` volta a sobreposição ou a folga ao padrão do móvel. Recusa folha estreita demais. Em erro,
+ * a caixa não muda.
+ */
+export function ajustarPortaDaFachada(
+  cx: Caixaria,
+  frenteId: string,
+  opcoes: OpcoesPorta,
+  medidas: MedidasFrentes,
+  limpar: ReadonlyArray<'sobreposicao' | 'folga'> = [],
+): string | null {
+  const m = medidasDe(medidas);
+  const atual = cx.frentes?.frentes.find((f) => f.id === frenteId);
+  if (atual === undefined) return 'frente não existe';
+  if (atual.tipo !== 'porta') return 'a parte não é uma porta';
+  if (opcoes.folga !== undefined && !(opcoes.folga >= 0 && opcoes.folga <= FOLGA_FRENTES_MAX)) return 'folga inválida';
+  const trabalho = copiaDoRegistro(cx);
+  const alvo = trabalho.frentes!.frentes.find((f) => f.id === frenteId)!;
+  const correr = opcoes.correr ?? alvo.correr === true;
+  const folhas = opcoes.folhas ?? alvo.folhas ?? (correr ? 2 : 1);
+  const novo: FrenteModulo = { id: alvo.id, area: alvo.area, tipo: 'porta', folhas };
+  if (correr) novo.correr = true;
+  else if (folhas === 1) novo.abre = opcoes.abre ?? (alvo.abre === 'direita' ? 'direita' : 'esquerda');
+  else novo.correr = false;
+  const sobreposicao = limpar.includes('sobreposicao') ? undefined : (opcoes.sobreposicao ?? alvo.sobreposicao);
+  const folga = limpar.includes('folga') ? undefined : (opcoes.folga ?? alvo.folga);
+  if (sobreposicao !== undefined) novo.sobreposicao = sobreposicao;
+  if (folga !== undefined) novo.folga = folga;
+  const g = gradeMm(trabalho, m);
+  const erro = definirFrente(trabalho, novo, g.xs.length - 1, g.zs.length - 1);
+  if (erro !== null) return erro;
+  const erroLarg = erroDeLargura(trabalho, novo, m);
+  if (erroLarg !== null) return erroLarg;
+  cx.frentes = trabalho.frentes;
+  return null;
+}
+
 /** Parte da fachada sob um ponto (mm): a frente que cobre a célula, ou a célula aberta quando não há frente. */
 export interface ParteDaFachada {
   /** Frente existente (porta, gavetas ou nenhuma) que cobre o ponto; `null` = célula aberta (nicho). */

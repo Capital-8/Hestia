@@ -24,6 +24,7 @@ import {
 import { AvisoGavetaFrentes, DividirEmN, EditorItemDivisao, PartesNoClique, PortasNoEspaco, QuantidadeDePortas } from './FamiliaCaixariaFacil.tsx';
 import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
+import { SecaoFachada } from './FamiliaFachada.tsx';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -166,6 +167,12 @@ function SecaoVaoSelecionado({ vao, pai, extensaoXMm, extensaoZMm, espMm, baseMm
         </div>
       </div>
       <DividirEmN vaoId={vao.id} />
+      {preenchimento !== null && (
+        <div className="fam-cx-acoes-lin">
+          <button type="button" className="fam-bt" title={t('famf_esvaziar_dica')}
+            onClick={() => executarPeca('Esvaziar o espaço', (f) => preencherVao(f, vao.id, { tipo: 'nenhum' }))}>{t('famf_esvaziar_espaco')}</button>
+        </div>
+      )}
       <PortasNoEspaco vaoId={vao.id} />
       {vao.divisao && (
         <>
@@ -221,6 +228,7 @@ export function FamiliaCaixariaPainel(): ReactElement {
     <div className="fam-grp">
       <div className="fam-gh">{t('famf_painel_montar')}</div>
       <OpcoesFerramentaAtiva />
+      <SecaoFachada cx={cx} medidas={medidasGrade} />
       <SecaoCaixariaBase cx={cx} />
       <details className="fam-avancado-frentes" open={cx.frentes !== undefined}>
         <summary style={{ cursor: 'pointer', fontSize: 11 }}>{t('famf_avancado')}</summary>

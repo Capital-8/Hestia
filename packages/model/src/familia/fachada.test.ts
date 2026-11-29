@@ -5,6 +5,7 @@ import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { compilarFrentes } from './caixariaFrentesCompilar.ts';
 import { tentar } from './expressao.ts';
 import {
+  ajustarPortaDaFachada,
   apagarParteFachada,
   cortesDaFachada,
   desenharPortaNaFachada,
@@ -303,5 +304,29 @@ describe('gaveta por espaço atrás da porta da fachada', () => {
     expect(gavetasAtrasDePortas(cx, m)).toEqual([]);
     expect(desenharPortaNaFachada(cx, { x0: 0, x1: 800, z0: 0, z1: 720 }, {}, m).erro).toBeNull();
     expect(gavetasAtrasDePortas(cx, m)).toEqual([baixo]);
+  });
+});
+
+describe('ajustar a porta da fachada', () => {
+  it('troca sobreposição e folga da porta (embutida com 3 mm: x 21) e limpar volta ao padrão do móvel (x 2)', () => {
+    const { f, cx, m } = armario();
+    const { id } = desenharPortaNaFachada(cx, { x0: 0, x1: 800, z0: 0, z1: 720 }, {}, m);
+    expect(ajustarPortaDaFachada(cx, id!, { sobreposicao: 'embutida', folga: 3 }, m)).toBeNull();
+    sincronizarCaixaria(f);
+    expect(valores(doBloco(f.pecas)[0]!.origem, 800, 720)).toEqual([21, 0, 21]);
+    expect(ajustarPortaDaFachada(cx, id!, {}, m, ['sobreposicao', 'folga'])).toBeNull();
+    sincronizarCaixaria(f);
+    expect(valores(doBloco(f.pecas)[0]!.origem, 800, 720)).toEqual([2, -18, 2]);
+  });
+  it('1 → 2 folhas mantém o lado nas de 1 e recusa folha estreita demais; id inexistente é recusado', () => {
+    const { cx, m } = armario();
+    const { id } = desenharPortaNaFachada(cx, { x0: 0, x1: 391, z0: 0, z1: 720 }, { abre: 'direita' }, m);
+    expect(cx.frentes!.frentes[0]!.abre).toBe('direita');
+    expect(ajustarPortaDaFachada(cx, id!, { folhas: 2 }, m)).toBeNull();
+    expect(cx.frentes!.frentes[0]).toMatchObject({ folhas: 2, correr: false });
+    expect(cx.frentes!.frentes[0]!.abre).toBeUndefined();
+    expect(ajustarPortaDaFachada(cx, id!, { folhas: 3 }, m)).toMatch(/cada folha precisa/);
+    expect(cx.frentes!.frentes[0]!.folhas).toBe(2);
+    expect(ajustarPortaDaFachada(cx, 'nada', {}, m)).toBe('frente não existe');
   });
 });

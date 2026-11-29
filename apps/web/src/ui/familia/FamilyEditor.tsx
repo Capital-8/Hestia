@@ -1,6 +1,7 @@
 import { useEffect, type ReactElement } from 'react';
+import { encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
+import { useT, type Dict } from '../../editor/i18n.ts';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
@@ -9,6 +10,8 @@ import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
 import { chaveDicaDoModo3d } from './modo3dRotulo.ts';
 import { FamiliaVista } from './FamiliaVista.tsx';
 import { confirmarFrente } from './frente3dClique.ts';
+import { executarPeca } from './familiaPecaAviso.ts';
+import { proximoAlvoSelecao, subirNivelSelecao } from './selecaoClique.ts';
 import { resolucaoCorrente, useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
 import './familia.css';
 
@@ -18,7 +21,7 @@ import './familia.css';
  * da faixa traz a aba de volta com a família como foi deixada.
  */
 
-const VISTAS: Array<[VistaFamilia, string]> = [['3d', 'Vista 3D'], ['frente', 'Frente'], ['lateral', 'Lateral'], ['planta', 'Planta']];
+const VISTAS: Array<[VistaFamilia, string]> = [['3d', 'Vista 3D'], ['frente', 'Frontal'], ['lateral', 'Lateral'], ['planta', 'Planta']];
 const DETALHES: DetalheFamilia[] = ['grosso', 'medio', 'fino'];
 
 /** Atalhos de teclado no editor (Ctrl+Z/Y e ferramentas 3D Esc/H/V); ignora quando o foco está em campo editável. */
@@ -44,6 +47,45 @@ function useAtalhos(): void {
       }
 
       if (e.altKey || s.dialogo !== null) return;
+      const noFoco = alvo === null || alvo === document.body || alvo.tagName === 'CANVAS';
+      if (e.key === 'Tab' && !e.shiftKey && s.modo3d === 'selecionar' && noFoco) {
+        e.preventDefault();
+        s.set({ alvoSelecao: proximoAlvoSelecao(s.alvoSelecao) });
+        return;
+      }
+      if (s.modo3d === 'selecionar' && (e.key === 'Delete' || e.key === 'Backspace') && s.sel === null && noFoco) {
+        if (s.parteSel !== null) {
+          const id = s.parteSel;
+          e.preventDefault();
+          executarPeca('Apagar parte da frente', (f) => {
+            if (f.caixaria === undefined) return 'família sem caixaria';
+            const erro = apagarParteFachada(f.caixaria, id);
+            if (erro === null) sincronizarCaixaria(f);
+            return erro;
+          });
+          s.set({ parteSel: null });
+          return;
+        }
+        if (s.vaoSel !== null) {
+          const id = s.vaoSel;
+          e.preventDefault();
+          executarPeca('Esvaziar o espaço', (f) => preencherVao(f, id, { tipo: 'nenhum' }));
+          return;
+        }
+      }
+      if (e.key === 'Escape' && s.modo3d === 'selecionar') {
+        const cx = s.familia().caixaria;
+        const proximo = subirNivelSelecao(
+          { sel: s.sel, parteSel: s.parteSel, vaoSel: s.vaoSel, vaoDoUltimoClique: s.vaoDoUltimoClique },
+          (id) => (cx === undefined ? null : encontrarVao(cx.raiz, id)?.pai?.id ?? null),
+        );
+        if (proximo !== null) {
+          e.preventDefault();
+          s.set({ vaoSel: proximo.vaoSel, parteSel: proximo.parteSel });
+          s.selecionarPeca(proximo.sel);
+          return;
+        }
+      }
       if (e.key === 'Escape') {
         if (s.modo3d === 'frente' && s.vaosMarcados.length > 0) {
           e.preventDefault();
@@ -58,6 +100,12 @@ function useAtalhos(): void {
       } else if (e.key === 'Enter' && s.modo3d === 'frente') {
         e.preventDefault();
         confirmarFrente(resolucaoCorrente().env);
+      } else if (tecla === 'p') {
+        e.preventDefault();
+        s.set({ modo3d: 'fachada_porta', ferramenta: null, vaosMarcados: [] });
+      } else if (tecla === 'd') {
+        e.preventDefault();
+        s.set({ modo3d: 'fachada_dividir', ferramenta: null, vaosMarcados: [] });
       } else if (tecla === 'h') {
         e.preventDefault();
         s.set({ modo3d: 'prateleira', ferramenta: null, vaosMarcados: [] });
@@ -83,7 +131,7 @@ export function FamilyEditor(): ReactElement | null {
   const detalhe = useFamilia((s) => s.detalhe);
   const sel = useFamilia((s) => s.sel);
   const tipoId = useFamilia((s) => s.tipoId);
-  const ferramenta = useFamilia((s) => s.ferramenta);
+  const alvoSelecao = useFamilia((s) => s.alvoSelecao);
   const modo3d = useFamilia((s) => s.modo3d);
   const res = useResolucao();
   const projeto = useProject();
@@ -96,7 +144,6 @@ export function FamilyEditor(): ReactElement | null {
     <div className="fam-root" role="region" aria-label="Editor de família">
       <div className="fam-doctabs">
         <button onClick={() => useFamilia.getState().ocultar()} title="Voltar ao projeto (a família fica guardada)">{projeto.name}</button>
-        <span className="on fam-aba">Família: {familia.nome}</span>
         <button className="fam-novo-btn" onClick={() => set({ dialogo: 'novo' })}>+ Novo módulo…</button>
         <span className="fam-selo-exp" title={t('fam_exp_dica')}>{t('fam_exp_selo')}</span>
         <span className="fam-aviso">{t('fam_exp_aviso')}</span>
@@ -123,9 +170,7 @@ export function FamilyEditor(): ReactElement | null {
       </div>
       <div className="fam-status">
         <span><span className="fam-dot" />Peças: {res.pecas.length}</span>
-        <span>{t(chaveDicaDoModo3d(modo3d) ?? 'famf_rb_selecionar_dica')}</span>
-        {ferramenta && <span>Ferramenta: {ferramenta}</span>}
-        <span style={{ flex: 1 }} /><span>Alterações não carregadas no projeto</span>
+        <span>{modo3d === 'selecionar' ? t(`famf_sel_dica_${alvoSelecao}` as keyof Dict) : t(chaveDicaDoModo3d(modo3d) ?? 'famf_rb_selecionar_dica')}</span>
       </div>
       {dialogo === null && <FamiliaAvisoDesfazer flutuante />}
       <FamiliaDialogos />
