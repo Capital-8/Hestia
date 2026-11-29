@@ -224,7 +224,7 @@ function snapshot(lights: SceneLight[], revision: number): SceneSnapshot {
 }
 
 describe('delta no canal de cena do render', () => {
-  it('mover a luminária manda scene.delta com só light.update; mudar a geometria volta ao snapshot', () => {
+  it('mover a luminária manda scene.delta com só light.update; mudar a geometria vai como delta de entidade; salto de revisão volta ao snapshot', () => {
     const enviados: Array<Record<string, unknown>> = [];
     const canal = new CanalCena({
       estado: () => 'preview',
@@ -232,6 +232,10 @@ describe('delta no canal de cena do render', () => {
       notificar: () => undefined,
     });
     canal.substituir(snapshot(luzesDaCena(projeto()), 1));
+    // A preparação da sessão publica o snapshot-base (o canal só diffa contra o que foi ao fio).
+    canal.enviarSnapshot();
+    expect(enviados.map((m) => m['t'])).toEqual(['scene.snapshot']);
+    enviados.length = 0;
 
     const movido = luzesDaCena(projeto(spot(), [componente({ x: 5 })]));
     canal.definir(snapshot(movido, 2));
@@ -247,7 +251,14 @@ describe('delta no canal de cena do render', () => {
       { id: 'w1', kind: 'wall', transform: [...IDENTITY_MATRIX], mesh: null, visible: true },
     ];
     canal.definir(comParede);
-    expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.snapshot']);
+    // Envio incremental: a geometria nova também vai como delta (entity.add), nunca como snapshot inteiro.
+    expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta']);
+    const deltaParede = enviados[1]!['delta'] as { ops: Array<{ op: string }> };
+    expect(deltaParede.ops.map((o) => o.op)).toEqual(['entity.add']);
+
+    // Salto de revisão (fora de `baseRevision + 1`): volta ao snapshot.
+    canal.definir(snapshot(movido, 9));
+    expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta', 'scene.snapshot']);
   });
 });
 
