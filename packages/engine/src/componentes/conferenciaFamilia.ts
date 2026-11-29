@@ -411,6 +411,7 @@ export function conferirFamilia(entrada: EntradaConferencia): ResultadoConferenc
       indices: chaveFrente === undefined ? [] : indicesDe(indicePorChave, [chaveFrente]),
       pecaId: frente?.id ?? m[1]!,
       ...(frente?.grupo ? { vaoId: vaoDoGrupo(frente.grupo) } : {}),
+      mm: 0,
     });
   }
 
@@ -423,6 +424,8 @@ export function conferirFamilia(entrada: EntradaConferencia): ResultadoConferenc
     for (const folha of folhas) {
       for (const peca of pecas) {
         if (peca.vazio || idsDeFolhas.has(chaveDaPeca(peca))) continue;
+        // Ferragens de superfície/folga (puxador acompanha a porta/gaveta; corrediça fica no interior).
+        if (peca.id.startsWith('cx_pux_') || peca.id.startsWith('cx_cor_')) continue;
         // Frente de gaveta tem o seu próprio achado (porta cobre gaveta). Porta de correr/basculante não gira: entra
         // como peça parada, porque pode estar no caminho da folha de giro.
         if (ehFrenteGaveta(peca)) continue;

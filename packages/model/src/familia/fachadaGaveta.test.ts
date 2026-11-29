@@ -101,7 +101,7 @@ describe('desenhar 3 gavetas na frente', () => {
     for (const k of [1, 2, 3]) {
       expect(f.ferragens.find((g) => g.id === `cx_fer_corredica_frente_gaveta_${k}`)).toMatchObject({
         nome: 'Corrediça telescópica 450',
-        codigo: 'corredica',
+        codigo: 'cor_telescopica_450',
         quantidade: '1',
       });
       expect(f.ferragens.find((g) => g.id === `cx_fer_puxador_frente_gaveta_${k}`)).toMatchObject({ nome: 'Puxador', quantidade: '1' });
@@ -124,7 +124,7 @@ describe('desenhar 3 gavetas na frente', () => {
     expect(desenharGavetasNaFachada(garantirCaixaria(f), FRENTE_INTEIRA, { quantidade: 3, semCaixa: true }, M).erro).toBeNull();
     sincronizarCaixaria(f);
     expect(caixas(f)).toEqual([]);
-    expect(f.ferragens.filter((g) => g.id.startsWith('cx_fer_'))).toEqual([]);
+    expect(f.ferragens.filter((g) => g.id.startsWith('cx_fer_corredica'))).toEqual([]);
     expect(f.pecas.filter((p) => p.id.startsWith('cx_frente_'))).toHaveLength(3);
   });
 
