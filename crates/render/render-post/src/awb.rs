@@ -5,6 +5,7 @@
 //! `TonemapPass::copy_awb_from`, sem readback na CPU.
 
 use bytemuck::{Pod, Zeroable};
+use wgpu::util::DeviceExt;
 
 use crate::photo_cpu::{AWB_CHANNEL_MAX, AWB_LUMA_MAX};
 
@@ -123,17 +124,15 @@ impl AwbPass {
             usage: wgpu::BufferUsages::STORAGE,
             mapped_at_creation: false,
         });
-        let state = device.create_buffer(&wgpu::BufferDescriptor {
+        let state = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.awb.state"),
-            size: 16,
+            contents: bytemuck::cast_slice(&[1.0_f32, 1.0, 1.0, 0.0]),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
         });
-        let result = device.create_buffer(&wgpu::BufferDescriptor {
+        let result = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.awb.result"),
-            size: 16,
+            contents: bytemuck::cast_slice(&[1.0_f32, 1.0, 1.0, 1.0]),
             usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
-            mapped_at_creation: false,
         });
         let group0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.awb.buffers.bind"),

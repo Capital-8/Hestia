@@ -49,7 +49,9 @@ use render_post::params::{
 };
 use render_post::sharpen::{SharpenInputs, SharpenOutputs, SharpenParams, SharpenPass};
 use render_post::taa_cpu::{jitter_ndc, sample_index, sample_index_progressive};
-use render_post::{ExposureParams, ExposurePass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES};
+use render_post::{
+    awb::AwbPass, ExposureParams, ExposurePass, LocalTonemapPass, SvgfPass, TaaParams, TaaPass, ToneParams, TonemapPass, CAPTURE_JITTER_SAMPLES,
+};
 use render_raster::ddgi::DdgiTraceInputs;
 use render_raster::light_shadow_cpu::{light_shadow_filter_radius, light_shadow_samples_for};
 use render_raster::params::{
@@ -1023,6 +1025,11 @@ pub struct FrameGraph {
     lamp_materials: Vec<render_core::scene::SceneMaterial>,
     tonemap: TonemapPass,
     tonemap_uniform_bind: wgpu::BindGroup,
+    /// Tonemap local HDR em ¼ de resolução (`G-foto`).
+    local_tonemap: LocalTonemapPass,
+    /// Balanço de branco automático gray-world (`G-foto`).
+    awb: AwbPass,
+    awb_has_result: bool,
     /// Auto-exposição (F2.6b): histograma e solução; o multiplicador vai para o uniform do tonemap.
     exposure: ExposurePass,
     exposure_texture_bind: wgpu::BindGroup,
@@ -1476,6 +1483,8 @@ impl FrameGraph {
         let lights = FrameLights::new(&mut gpu, FRAME_LIGHTS_CAPACITY, &pipelines.frame_lights_layout, width, height);
         let tonemap = TonemapPass::new(&gpu.device, ToneParams::from_settings(&RenderSettings::default()));
         let tonemap_uniform_bind = tonemap.uniform_bind_group(&gpu.device);
+        let local_tonemap = LocalTonemapPass::new(&gpu.device);
+        let awb = AwbPass::new(&gpu.device);
         let exposure = ExposurePass::new(&gpu.device);
         let exposure_texture_bind = exposure.texture_bind_group(&gpu.device, &targets);
         let readback = create_readback(&gpu.device, width, height);
@@ -1501,6 +1510,9 @@ impl FrameGraph {
             lamp_materials: Vec::new(),
             tonemap,
             tonemap_uniform_bind,
+            local_tonemap,
+            awb,
+            awb_has_result: false,
             exposure,
             exposure_texture_bind,
             readback,
@@ -2613,6 +2625,13 @@ impl FrameGraph {
         // reduzida (`upscale`), ativa o RCAS leve direto no tonemap (sem passada extra).
         // fonte: ficha W36 / ficha G-repouso-2 / ficha G-upscale.
         let upscaling_hdr = taa_on && (self.width < self.display_width || self.height < self.display_height) && !still && !repouso.acumulando;
+        let photo = settings.effective_photo();
+        self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
+        let grain_seed = if still || repouso.use_capture_plan || repouso.acumulando {
+            0.0
+        } else {
+            (self.jitter_frame % 64) as f32
+        };
         let tone = if still || repouso.use_capture_plan {
             ToneParams {
                 dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, 0.0, 0.0],
@@ -2623,6 +2642,7 @@ impl FrameGraph {
         } else {
             tone
         };
+        let tone = tone.with_grain_seed(grain_seed);
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -3685,16 +3705,53 @@ impl FrameGraph {
             ));
         }
 
-        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36). Com bloom ligado o uniform
-        // soma `bloom·k` ao HDR (`SPEC-POST-AA-LENTE §2.4`); sem bloom o binding 1 aponta para a
-        // própria cor (não lida).
+        // 10. tonemap (HDR → ldr.linear, sRGB com dither desde a W36 + efeitos G-foto sob demanda).
         let color_view = grade_view.or(cas_view).unwrap_or(scene_view);
+        if photo.auto_white_balance {
+            let freeze_awb = if still {
+                sample.unwrap_or(1) > 1 && self.awb_has_result
+            } else {
+                repouso.congelar_exposicao && self.idle_frozen_ev.is_some() && self.awb_has_result
+            };
+            if !freeze_awb {
+                let fresh = still || !self.awb_has_result;
+                self.awb.encode(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    color_view,
+                    &self.targets.depth.view,
+                    self.display_width,
+                    self.display_height,
+                    fresh,
+                );
+                self.awb_has_result = true;
+            }
+            self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
+        } else {
+            self.awb_has_result = false;
+        }
+        let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
+            let _ = self.local_tonemap.encode(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                color_view,
+                self.display_width,
+                self.display_height,
+            );
+            Some(self.local_tonemap.output_view())
+        } else {
+            None
+        };
         let bloom_view = if bloom_active {
             &self.post.bloom.as_ref().expect("bloom ativo").view
         } else {
             color_view
         };
-        let tonemap_input = self.tonemap.texture_bind_group_for_views(&self.gpu.device, color_view, bloom_view);
+        let tonemap_input = self
+            .tonemap
+            .texture_bind_group_for_photo_views(&self.gpu.device, color_view, bloom_view, base_luma_view);
         self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
         passes.push(PassRun::new("tonemap", PassStatus::Executed));
 

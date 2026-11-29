@@ -217,6 +217,16 @@ mod tests {
         depois.lens = Some(render_core::settings::LensSettings::default());
         depois.lighting = Some(render_core::settings::LightingSettings::default());
         depois.textures = Some(render_core::settings::TextureSettings::default());
+        depois.photo = Some(render_core::settings::PhotoSettings {
+            local_tonemap: 0.5,
+            auto_white_balance: true,
+            tone_curve: render_core::settings::ToneCurve::Agx,
+            color_look: render_core::settings::ColorLook::Architectural,
+            color_look_strength: 0.65,
+            film_grain: 0.08,
+            lens_flare: 0.15,
+            chromatic_aberration: 0.12,
+        });
         assert_eq!(classificar_settings(&antes, &depois), SettingsClass::Uniforme);
         assert_eq!(classificar_settings(&antes, &depois).resumo(), "uniforme");
     }
