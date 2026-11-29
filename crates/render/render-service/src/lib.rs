@@ -35,6 +35,7 @@ pub mod params;
 pub mod pick;
 pub mod post_plan;
 pub mod repouso;
+pub mod rt_bvh_async;
 pub mod scene_channel;
 pub mod settings;
 pub mod settings_class;

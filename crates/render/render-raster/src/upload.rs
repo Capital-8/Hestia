@@ -15,7 +15,7 @@
 //! opacidade, metalness, alpha, double-sided, normal scale, texturas e mapeamento): editar qualquer
 //! um desses campos com o mesmo id muda a entrada e nunca reutiliza um valor velho (A1/F1.10).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use bytemuck::{Pod, Zeroable};
@@ -100,6 +100,10 @@ pub struct SceneUpload {
     pub skipped_binary: usize,
     /// Entidades visíveis sem malha.
     pub skipped_meshless: usize,
+    /// Entidades reutilizadas diretamente do cache da GPU (evitou vértices/buffers duplicados).
+    pub cache_hits: usize,
+    /// Malhas efetivamente enviadas à GPU nesta chamada.
+    pub uploaded_meshes: usize,
     /// Grupos de material `uvSource = mesh` desenhados em malha sem `uvs`: caíram no fator de cor (W9).
     pub uv_fallback_groups: usize,
     pub upload_bytes: u64,
@@ -107,9 +111,20 @@ pub struct SceneUpload {
     pub materials: Vec<MaterialEntry>,
 }
 
+struct CachedMesh {
+    gpu: Arc<GpuMesh>,
+    has_uvs: bool,
+}
+
+/// Chave determinística de cache de malha na GPU (`mesh.hash` + matriz em mundo).
+#[must_use]
+pub fn mesh_cache_key(hash: &str, transform: &[f32; 16]) -> String {
+    format!("{hash}:{transform:?}")
+}
+
 /// Cache de malhas por `hash + transform`, texturas decodificadas e texturas da GPU com LRU.
 pub struct MeshUploader {
-    cache: HashMap<String, Arc<GpuMesh>>,
+    cache: HashMap<String, CachedMesh>,
     bytes: u64,
     /// Bytes decodificados das texturas registradas (fonte; não é evictada).
     images: HashMap<String, Arc<CpuImage>>,
@@ -300,8 +315,11 @@ impl MeshUploader {
         let mut entities = Vec::new();
         let mut skipped_binary = 0;
         let mut skipped_meshless = 0;
+        let mut cache_hits = 0;
+        let mut uploaded_meshes = 0;
         let mut uv_fallback_groups = 0;
         let mut upload_bytes = 0;
+        let mut active_keys: HashSet<String> = HashSet::new();
         // Tabela de materiais: a ordem é a da primeira aparição (determinística). Índice 0 = neutro.
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
@@ -314,27 +332,38 @@ impl MeshUploader {
                 skipped_meshless += 1;
                 continue;
             };
-            if mesh.positions.is_empty() || mesh.indices.is_empty() {
-                skipped_binary += 1;
-                continue;
-            }
-            let key = format!("{}:{:?}", mesh.hash, entity.transform.0);
-            let gpu_mesh = if let Some(cached) = self.cache.get(&key) {
-                Arc::clone(cached)
+            let key = mesh_cache_key(&mesh.hash, &entity.transform.0);
+            let (gpu_mesh, mesh_has_uvs) = if let Some(cached) = self.cache.get(&key) {
+                cache_hits += 1;
+                active_keys.insert(key);
+                (Arc::clone(&cached.gpu), cached.has_uvs)
             } else {
+                if mesh.positions.is_empty() || mesh.indices.is_empty() {
+                    skipped_binary += 1;
+                    continue;
+                }
                 let (created, bytes) = upload_mesh(gpu, mesh, entity.transform);
                 let created = Arc::new(created);
-                self.cache.insert(key, Arc::clone(&created));
+                let has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
+                self.cache.insert(
+                    key.clone(),
+                    CachedMesh {
+                        gpu: Arc::clone(&created),
+                        has_uvs,
+                    },
+                );
+                active_keys.insert(key);
                 self.bytes += bytes;
                 upload_bytes += bytes;
-                created
+                uploaded_meshes += 1;
+                (created, has_uvs)
             };
             // W74: extensões de mundo da malha (uma por entidade) orientam o veio da projeção planar.
             let extents = world_extents(gpu_mesh.bounds);
 
             // Um draw por grupo com o material do grupo; sem grupos, um draw com o material da entidade.
             let fallback = effective_material(scene, extra_materials, entity);
-            let index_total = mesh.indices.len() as u32;
+            let index_total = gpu_mesh.index_count;
             let mut ranges: Vec<(u32, u32, Option<&SceneMaterial>)> = Vec::new();
             if mesh.groups.is_empty() {
                 ranges.push((0, index_total, fallback));
@@ -354,7 +383,6 @@ impl MeshUploader {
                 }
             }
             let mut draws = Vec::with_capacity(ranges.len());
-            let mesh_has_uvs = mesh.uvs.len() >= (mesh.positions.len() / 3) * 2;
             for (first_index, index_count, material) in ranges {
                 // `uvSource = mesh` sem UVs na malha: usa o fator de cor, sem textura (W9).
                 let uv_fallback = material.is_some_and(|m| m.uv_source == UvSource::Mesh && !m.textures.is_empty()) && !mesh_has_uvs;
@@ -395,14 +423,27 @@ impl MeshUploader {
             });
         }
 
+        // Poda malhas que saíram da cena para liberar buffers na GPU em edições incrementais.
+        self.prune_unused_meshes(&active_keys);
+
         SceneUpload {
             entities,
             skipped_binary,
             skipped_meshless,
+            cache_hits,
+            uploaded_meshes,
             uv_fallback_groups,
             upload_bytes,
             materials,
         }
+    }
+
+    fn prune_unused_meshes(&mut self, active_keys: &HashSet<String>) {
+        if self.cache.len() == active_keys.len() {
+            return;
+        }
+        self.cache.retain(|key, _| active_keys.contains(key));
+        self.bytes = self.cache.values().map(|entry| entry.gpu.bytes).sum();
     }
 }
 
@@ -815,5 +856,19 @@ mod tests {
         // Sem mudança de campo, a assinatura é estável (cache continua valendo).
         assert_eq!(base, material_signature(Some(&material.clone()), cfg, ext));
         assert_ne!(base, material_signature(None, cfg, ext));
+    }
+
+    #[test]
+    fn chave_cache_malha_depende_do_hash_e_transform() {
+        let m_id = Mat4::IDENTITY.0;
+        let mut m_move = Mat4::IDENTITY.0;
+        m_move[12] = 2.5;
+        let k1 = mesh_cache_key("blake3:abc", &m_id);
+        let k2 = mesh_cache_key("blake3:abc", &m_id);
+        let k3 = mesh_cache_key("blake3:def", &m_id);
+        let k4 = mesh_cache_key("blake3:abc", &m_move);
+        assert_eq!(k1, k2);
+        assert_ne!(k1, k3);
+        assert_ne!(k1, k4);
     }
 }

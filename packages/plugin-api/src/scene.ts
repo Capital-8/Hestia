@@ -17,6 +17,24 @@ export interface SceneAxes { up: 'z'; handedness: 'right'; east: 'x'; north: 'y'
 export const SCENE_UNITS: SceneUnits = { length: 'm', angle: 'rad' };
 export const SCENE_AXES: SceneAxes = { up: 'z', handedness: 'right', east: 'x', north: 'y' };
 
+export interface SceneMeshBinaryAttr {
+  offset: number;
+  type: 'f32x3' | 'f32x2' | 'u32';
+}
+
+export interface SceneMeshBinaryLayout {
+  positions?: SceneMeshBinaryAttr;
+  normals?: SceneMeshBinaryAttr;
+  uvs?: SceneMeshBinaryAttr;
+  indices?: SceneMeshBinaryAttr;
+}
+
+export interface SceneMeshBinary {
+  blobId: number;
+  byteLength: number;
+  layout: SceneMeshBinaryLayout;
+}
+
 /** Malha triangulada. `groups` divide o índice por material (um grupo = uma chamada de desenho). */
 export interface SceneMesh {
   /** Nº de vértices (obrigatório no fio: o Rust recusa malha inline com 0). */
@@ -32,7 +50,9 @@ export interface SceneMesh {
   groups: Array<{ start: number; count: number; materialId: MaterialId | null }>;
   /** Hash de conteúdo: igual = geometria igual, o plugin pode reaproveitar o que já tem. */
   hash: string;
-  /** `true` = só o hash (arrays vazios): a geometria já veio, completa, em outra entidade da mesma mensagem (`CONTRATO-CENA §3.3`). */
+  /** Payload binário empacotado em `blobs[]` (`CONTRATO-CENA §3.3`). */
+  binary?: SceneMeshBinary;
+  /** `true` = só o hash (arrays vazios): a geometria já veio, completa, em outra entidade ou na sessão (`CONTRATO-CENA §3.3`). */
   shared?: boolean;
 }
 
@@ -238,8 +258,9 @@ export type SceneOp =
   | { op: 'material.update'; material: SceneMaterial }
   | { op: 'material.remove'; id: MaterialId }
   | { op: 'texture.add'; texture: SceneTexture }
+  | { op: 'texture.update'; texture: SceneTexture }
   | { op: 'texture.remove'; id: TextureId }
-  // spec: CONTRATO-CENA §4.1 (light.*, 1.3: aceitas e guardadas; o render ainda não as usa)
+  // spec: CONTRATO-CENA §4.1 (light.*, 1.3: aceitas e guardadas)
   | { op: 'light.add'; light: SceneLight }
   | { op: 'light.update'; light: SceneLight }
   | { op: 'light.remove'; id: string };

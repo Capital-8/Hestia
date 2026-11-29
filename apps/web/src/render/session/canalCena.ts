@@ -1,38 +1,22 @@
 /**
  * Canal de cena da sessão (F1.12; `FLUXO §4.4/§4.6/§3.8`).
  *
- * Reutiliza a projeção existente (`applyDelta` de `@hestia/plugin-api`) e envia `scene.snapshot`/
- * `scene.delta`/`scene.resync`. Durante o still e em `done` nada é aplicado no fio: deltas e snapshot
- * ficam pendentes e são aplicados quando a sessão volta à prévia.
+ * Emite diffs incrementais (`diffSceneIncremental`) com empacotamento binário `HSR1` e deduplicação
+ * de malhas residentes na sessão (`mesh.shared`), aguardando `ack` enquanto um blob estiver em voo
+ * (`PROTOCOLO §1.5`) e recuando para JSON inline automaticamente em qualquer erro.
  */
 
-import { applyDelta, type SceneDelta, type SceneEntity, type SceneOp, type SceneSnapshot } from '@hestia/plugin-api';
+import { applyDelta, patchBlobHeaderSeq, type SceneDelta, type SceneSnapshot } from '@hestia/plugin-api';
 import { CacheCaixas, caixaDaCena, type Caixa3 } from '../camera/orbit.ts';
-import { diffLuzes } from '../../plugins/luzesDaCena.ts';
+import { codificarEnvioCena, decidirEnvioCena, type DecisaoEnvioCena } from './envioCenaBinario.ts';
 import { snapshotParaOFio } from './malhasCompartilhadas.ts';
 import type { RenderSessionState } from './types.ts';
 
-/** Entidade igual sem serializar a geometria: id, `mesh.hash` e o resto por valor (o mesmo critério do `diffScene`). */
-function mesmaEntidade(a: SceneEntity, b: SceneEntity): boolean {
-  if ((a.mesh?.hash ?? null) !== (b.mesh?.hash ?? null)) return false;
-  return JSON.stringify({ ...a, mesh: null }) === JSON.stringify({ ...b, mesh: null });
-}
-
-/**
- * A cena fora das luzes é idêntica? Guarda do atalho de delta: o `diffScene` do contrato não emite
- * `texture.update` (§4.1), então uma mudança de textura (hash/uri) não pode ser mascarada por um delta só de luz.
- */
-function mesmaCenaSemLuzes(a: SceneSnapshot, b: SceneSnapshot): boolean {
-  if (a.entities.length !== b.entities.length) return false;
-  for (let i = 0; i < a.entities.length; i++) if (!mesmaEntidade(a.entities[i]!, b.entities[i]!)) return false;
-  return (
-    JSON.stringify(a.materials) === JSON.stringify(b.materials) && JSON.stringify(a.textures) === JSON.stringify(b.textures)
-  );
-}
-
 export interface AcoesCanalCena {
   estado(): RenderSessionState;
-  enviar(mensagem: Record<string, unknown>): void;
+  enviar(mensagem: Record<string, unknown>): number | void;
+  enviarBinario?(dados: Uint8Array): boolean;
+  aoAviso?(mensagem: string): void;
   notificar(): void;
 }
 
@@ -42,6 +26,13 @@ export class CanalCena {
   private deltas: SceneDelta[] = [];
   private caixa: Caixa3 | null = null;
   private readonly caixas = new CacheCaixas();
+
+  private binarioAtivo = false;
+  private readonly hashesNoBackend = new Set<string>();
+  private hashesEmVoo: string[] = [];
+  private seqEmVoo: number | null = null;
+  private cenaPublicada: SceneSnapshot | null = null;
+  private cenaAguardandoAck: SceneSnapshot | null = null;
 
   constructor(private readonly acoes: AcoesCanalCena) {}
 
@@ -57,9 +48,24 @@ export class CanalCena {
     return this.pendente !== null || this.deltas.length > 0;
   }
 
+  binarioHabilitado(): boolean {
+    return this.binarioAtivo;
+  }
+
   /** Contadores do cache de caixas (diagnóstico/teste do R2). */
   estatisticasCaixas(): { acertos: number; faltas: number } {
     return { acertos: this.caixas.acertos, faltas: this.caixas.faltas };
+  }
+
+  /** Configura envio binário e registra hashes já presentes após `prepararSessao`. */
+  configurarBinario(ativo: boolean, hashesIniciais: readonly string[] = []): void {
+    this.binarioAtivo = ativo && Boolean(this.acoes.enviarBinario);
+    this.hashesNoBackend.clear();
+    for (const h of hashesIniciais) this.hashesNoBackend.add(h);
+    this.hashesEmVoo = [];
+    this.seqEmVoo = null;
+    this.cenaAguardandoAck = null;
+    this.cenaPublicada = this.cena;
   }
 
   /** Abrir a sessão: a cena do host entra sem enviar nada (a preparação envia o snapshot). */
@@ -67,6 +73,11 @@ export class CanalCena {
     this.cena = cena;
     this.pendente = null;
     this.deltas = [];
+    this.cenaPublicada = null;
+    this.cenaAguardandoAck = null;
+    this.seqEmVoo = null;
+    this.hashesEmVoo = [];
+    this.hashesNoBackend.clear();
     this.caixa = caixaDaCena(cena, this.caixas);
   }
 
@@ -75,6 +86,12 @@ export class CanalCena {
     this.pendente = null;
     this.deltas = [];
     this.caixa = null;
+    this.binarioAtivo = false;
+    this.hashesNoBackend.clear();
+    this.hashesEmVoo = [];
+    this.seqEmVoo = null;
+    this.cenaPublicada = null;
+    this.cenaAguardandoAck = null;
     this.caixas.limpar();
   }
 
@@ -95,31 +112,82 @@ export class CanalCena {
       this.acoes.notificar();
       return;
     }
-    const anterior = this.cena;
+    const anterior = this.cenaPublicada;
     this.cena = cena;
     this.caixa = caixaDaCena(cena, this.caixas);
-    // L2b: quando só as luzes mudam (ex.: Fotometria, mover/editar sem tocar na malha), o fio leva
-    // `light.add|update|remove` em vez do snapshot inteiro. Mudança de geometria/material/textura continua indo como
-    // snapshot — o delta genérico do contrato não cobre `texture.update` e valida refs op a op (§4.1/§4.4).
-    const delta = anterior ? this.deltaSoDeLuzes(anterior, cena) : null;
-    if (delta) {
-      this.acoes.enviar({ t: 'scene.delta', delta: { baseRevision: anterior!.revision, revision: cena.revision, ops: delta } });
-    } else {
-      this.enviarSnapshot();
+    if (this.seqEmVoo !== null) {
+      // `PROTOCOLO §1.5`: outra mensagem de cena com blobs aguarda ack — coalescer até liberar.
+      this.cenaAguardandoAck = cena;
+      this.acoes.notificar();
+      return;
     }
+    this.publicarEntre(anterior, cena);
     this.acoes.notificar();
   }
 
-  /** Delta com só operações `light.*`, ou `null` quando algo além das luzes mudou (aí vale o snapshot inteiro). */
-  private deltaSoDeLuzes(anterior: SceneSnapshot, cena: SceneSnapshot): SceneOp[] | null {
-    // `CONTRATO-CENA §4.2`: delta publicado tem `revision = baseRevision + 1`.
-    if (cena.revision !== anterior.revision + 1) return null;
-    const ops = diffLuzes(anterior.lights, cena.lights);
-    if (ops.length === 0) return null;
-    return mesmaCenaSemLuzes(anterior, cena) ? ops : null;
+  /** Confirmação de mensagem numerada do backend; libera coalescimento e consolida hashes enviados. */
+  aoAck(mensagem: Record<string, unknown>): void {
+    if (this.seqEmVoo === null) return;
+    if (mensagem.re !== this.seqEmVoo) return;
+    for (const h of this.hashesEmVoo) this.hashesNoBackend.add(h);
+    this.hashesEmVoo = [];
+    this.seqEmVoo = null;
+    const proxima = this.cenaAguardandoAck;
+    this.cenaAguardandoAck = null;
+    if (proxima && (this.acoes.estado() === 'preview' || this.acoes.estado() === 'paused')) {
+      this.publicarEntre(this.cenaPublicada, proxima);
+      this.acoes.notificar();
+    }
   }
 
-  /** Delta de cena; revisão fora de ordem pede `scene.resync`. */
+  /** Trata `scene.resync`: limpa estado em voo/cache remoto e reenvia snapshot válido. */
+  aoResync(mensagem: Record<string, unknown>): void {
+    const reason = typeof mensagem.reason === 'string' ? mensagem.reason : '';
+    this.seqEmVoo = null;
+    this.hashesEmVoo = [];
+    this.hashesNoBackend.clear();
+    this.cenaAguardandoAck = null;
+    if (reason === 'blob_hash' || reason === 'blob_timeout') {
+      this.binarioAtivo = false;
+      this.acoes.aoAviso?.(`Envio binário recuado para JSON (${reason})`);
+      this.enviarSnapshot(true);
+      return;
+    }
+    this.enviarSnapshot(false);
+  }
+
+  /** Desativa caminho binário após erro não fatal de blob e reenvia snapshot JSON inline. */
+  recusarBinario(motivo: string): void {
+    this.binarioAtivo = false;
+    this.seqEmVoo = null;
+    this.hashesEmVoo = [];
+    this.hashesNoBackend.clear();
+    this.cenaAguardandoAck = null;
+    this.acoes.aoAviso?.(`Envio binário desativado (${motivo}); mantendo modo JSON`);
+    this.enviarSnapshot(true);
+  }
+
+  /** Consome mensagens de controle de cena vindas do backend (`ack`, `scene.resync`, blob errors). */
+  consumirMensagem(mensagem: Record<string, unknown>): boolean {
+    if (mensagem.t === 'ack') {
+      this.aoAck(mensagem);
+      return true;
+    }
+    if (mensagem.t === 'scene.resync') {
+      this.aoResync(mensagem);
+      return true;
+    }
+    if (mensagem.t === 'error') {
+      const err = mensagem.error as Record<string, unknown> | undefined;
+      if (err && (err.code === 'bad_blob' || err.code === 'blob_timeout') && err.fatal !== true) {
+        this.recusarBinario(String(err.code));
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Delta de cena explícito; revisão fora de ordem pede `scene.resync`. */
   aplicarDelta(delta: SceneDelta): void {
     const estado = this.acoes.estado();
     if (estado === 'idle') {
@@ -142,7 +210,7 @@ export class CanalCena {
     }
     this.cena = proximo;
     this.caixa = caixaDaCena(proximo, this.caixas);
-    this.acoes.enviar({ t: 'scene.delta', delta });
+    this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
     this.acoes.notificar();
   }
 
@@ -161,10 +229,10 @@ export class CanalCena {
     const snapshot = this.pendente;
     this.pendente = null;
     if (snapshot) {
+      const anterior = this.cenaPublicada;
       this.cena = snapshot;
-      // R2: o snapshot pendente também usa o `CacheCaixas`; só malhas novas são varridas.
       this.caixa = caixaDaCena(snapshot, this.caixas);
-      this.enviarSnapshot();
+      this.publicarEntre(anterior, snapshot);
     } else if (this.cena) {
       for (const delta of this.deltas) {
         const proximo = applyDelta(this.cena, delta);
@@ -174,16 +242,74 @@ export class CanalCena {
         }
         this.cena = proximo;
         this.caixa = caixaDaCena(proximo, this.caixas);
-        this.acoes.enviar({ t: 'scene.delta', delta });
+        this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
       }
     }
     this.deltas = [];
     this.acoes.notificar();
   }
 
-  enviarSnapshot(): void {
+  enviarSnapshot(forcarJson = false): void {
     if (!this.cena) return;
-    this.acoes.enviar({ t: 'scene.snapshot', snapshot: snapshotParaOFio(this.cena) });
+    if (forcarJson) {
+      this.hashesNoBackend.clear();
+      this.acoes.enviar({ t: 'scene.snapshot', snapshot: snapshotParaOFio(this.cena) });
+      this.cenaPublicada = this.cena;
+      return;
+    }
+    this.despacharDecisao({ modo: 'snapshot', snapshot: this.cena }, this.cena, false);
+  }
+
+  private publicarEntre(anterior: SceneSnapshot | null, cena: SceneSnapshot): void {
+    const decisao = decidirEnvioCena(anterior, cena);
+    if (decisao.modo === 'noop') {
+      this.cenaPublicada = cena;
+      return;
+    }
+    this.despacharDecisao(decisao, cena, false);
+  }
+
+  private despacharDecisao(
+    decisao: Exclude<DecisaoEnvioCena, { modo: 'noop' }>,
+    cenaAlvo: SceneSnapshot,
+    forcarJson: boolean,
+  ): void {
+    const usarBinario = !forcarJson && this.binarioAtivo && Boolean(this.acoes.enviarBinario);
+    const pacote = codificarEnvioCena(decisao, usarBinario, this.hashesNoBackend);
+    if (pacote.fallbackJson) {
+      this.binarioAtivo = false;
+      this.hashesNoBackend.clear();
+      this.acoes.aoAviso?.(`Codificação binária falhou (${pacote.motivoFallback ?? 'erro'}); usando JSON`);
+    }
+
+    const seq = this.acoes.enviar(pacote.mensagem);
+    if (pacote.frames.length === 0) {
+      this.cenaPublicada = cenaAlvo;
+      return;
+    }
+
+    const enviarBin = this.acoes.enviarBinario;
+    if (typeof seq !== 'number' || seq <= 0 || !enviarBin) {
+      this.binarioAtivo = false;
+      this.hashesNoBackend.clear();
+      this.acoes.aoAviso?.('Envio binário sem seq/transporte; aguardando recuo para JSON');
+      return;
+    }
+
+    for (const frame of pacote.frames) {
+      patchBlobHeaderSeq(frame, seq);
+      if (!enviarBin(frame)) {
+        this.binarioAtivo = false;
+        this.seqEmVoo = seq;
+        this.hashesEmVoo = [];
+        this.acoes.aoAviso?.('Falha ao enviar quadro HSR1; desativando envio binário');
+        return;
+      }
+    }
+
+    this.seqEmVoo = seq;
+    this.hashesEmVoo = pacote.packedHashes;
+    this.cenaPublicada = cenaAlvo;
   }
 
   private enviarResync(): void {

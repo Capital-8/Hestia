@@ -254,6 +254,12 @@ export class SupervisorRender {
     this.transporte.enviar(mensagem);
   }
 
+  /** Envia um quadro binário (`HSR1`); exige conexão pronta. */
+  enviarBinario(dados: Uint8Array): void {
+    if (!this.transporte?.enviarBinario) throw new ErroSupervisor('sem_conexao', 'o transporte não aceita binário');
+    this.transporte.enviarBinario(dados);
+  }
+
   /** Bytes crus de um slot de prévia — o formato do slot é de quem registrou a fonte (F1.9). */
   async quadroPrevia(nome: string): Promise<Uint8Array | null> {
     return this.porta.quadroPrevia(nome);
