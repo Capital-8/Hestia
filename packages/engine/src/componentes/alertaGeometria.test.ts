@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   caixasDeResolucao,
+  diagnosticoDeGeometria,
   excessoForaDe,
   problemasDeGeometria,
   sobreposicao,
@@ -105,5 +106,24 @@ describe('caixasDeResolucao', () => {
     expect(porta!.id).toBe('porta#2');
     expect(porta!.folga).toBe(40);
     expect(sem!.vazio).toBe(true);
+  });
+});
+
+describe('diagnóstico para o editor', () => {
+  const peca = (id: string, origem: [number, number, number], extensao: [number, number, number], papel = 'prateleira'): PecaResolvida => ({
+    id, nome: id, indice: 1, papel, eixo: 'z', vazio: false, origem, tamanho: [extensao[0], extensao[1]], espessura: extensao[2],
+    extensao, contorno: null, material: null, fita: null, veio: null,
+  } as PecaResolvida);
+
+  it('sem L, A e P válidos não há diagnóstico', () => {
+    expect(diagnosticoDeGeometria([peca('pr', [0, 0, 0], [1, 1, 1])], { L: 1000 }).problemas).toEqual([]);
+  });
+
+  it('prateleira fixada fora de um móvel de 1000 mm aparece com o índice da peça e o nome', () => {
+    const pecas = [peca('lat', [0, 0, 0], [0.018, 0.6, 2.1], 'lateral'), peca('pr', [0.672, 0, 1.0], [0.71, 0.58, 0.018])];
+    const r = diagnosticoDeGeometria(pecas, { L: 1000, A: 2100, P: 600 });
+    expect(r.problemas.map((p) => p.ids)).toEqual([['pr']]);
+    expect(r.indices).toEqual([1]);
+    expect(r.nomes['pr']).toBe('pr');
   });
 });

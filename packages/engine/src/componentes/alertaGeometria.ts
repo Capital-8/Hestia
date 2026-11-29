@@ -121,3 +121,32 @@ export function tamanhoTotalDasCaixas(caixas: readonly CaixaAlerta[]): { x: numb
   const dim = (i: number): number => Math.round((max[i]! - min[i]!) * 10) / 10;
   return { x: dim(0), y: dim(1), z: dim(2) };
 }
+
+/** Envelope do móvel (mm) a partir das medidas finais L, A e P: x em [0, L], y (profundidade) em [0, P], z (altura) em [0, A]. */
+export function envelopeDoMovel(env: Readonly<Record<string, unknown>>): { min: Vetor3; max: Vetor3 } | null {
+  const L = env['L'];
+  const A = env['A'];
+  const P = env['P'];
+  if (typeof L !== 'number' || typeof A !== 'number' || typeof P !== 'number') return null;
+  if (!(L > 0 && A > 0 && P > 0)) return null;
+  return { min: [0, 0, 0], max: [L, P, A] };
+}
+
+/**
+ * Diagnóstico da resolução para o editor: problemas de geometria, índices (na ordem de `pecas`) das peças envolvidas e
+ * o nome de cada peça. Sem medidas válidas no ambiente, não há diagnóstico.
+ */
+export function diagnosticoDeGeometria(
+  pecas: readonly PecaResolvida[],
+  env: Readonly<Record<string, unknown>>,
+): { problemas: ProblemaGeometria[]; indices: number[]; nomes: Record<string, string> } {
+  const envelope = envelopeDoMovel(env);
+  const caixas = caixasDeResolucao(pecas);
+  const nomes: Record<string, string> = {};
+  for (const c of caixas) nomes[c.id] = c.nome;
+  if (envelope === null) return { problemas: [], indices: [], nomes };
+  const problemas = problemasDeGeometria(caixas, envelope);
+  const indices = new Set<number>();
+  for (const pr of problemas) for (const id of pr.ids) indices.add(caixas.findIndex((c) => c.id === id));
+  return { problemas, indices: [...indices].filter((i) => i >= 0).sort((a, b) => a - b), nomes };
+}
