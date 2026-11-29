@@ -30,7 +30,7 @@ Projetos antigos abrem iguais: nada muda sem a fachada. As portas por espaço co
 ## Fica para a 0.2.8
 
 - Gaveta completa na fachada (caixa e corrediça atrás da frente, evitando colisão com prateleiras).
-- Vista frontal 2D editável; fantasma da fachada com folgas e sobreposição aplicadas; unificar totalmente as portas por espaço com a fachada.
+- Fantasma da fachada com folgas e sobreposição aplicadas; unificar totalmente as portas por espaço com a fachada.
 
 ## Camadas e painel contextual (E3)
 
@@ -43,3 +43,17 @@ A faixa do editor tem cinco abas de camada; cada uma mostra só as suas ferramen
 - **Montagem**: Aninhar módulo, Lista de peças, Salvar como meu modelo, Abrir e salvar, Carregar no projeto; no Avançado, Parâmetros, Tipos e Encaixe.
 
 O painel de propriedades responde ao que está selecionado: peça, espaço, parte da frente, módulo aninhado, ou o móvel inteiro (então, o da camada ativa). Com uma ferramenta ativa, as opções dela vêm primeiro. O interruptor **Básico/Avançado** (guardado no navegador) esconde fórmulas, ids, usinagens, vínculo com a caixaria, linhas de corte, registro de frentes, prévia e detalhes dos pés, do fundo e do tampo; o Avançado reabre tudo. Os atalhos H, V, P e D levam a faixa à camada da ferramenta.
+
+## Vista frontal 2D editável (E5)
+
+A aba **Frontal** (antes só leitura) agora edita o móvel de frente, com cotas. **F** alterna entre o 3D e a Frontal; a caixa "3D e Frontal lado a lado" mostra as duas. A seleção, as ferramentas ativas, o painel de propriedades e o desfazer são os mesmos nas duas vistas: o que se faz numa aparece na outra.
+
+- **Desenho**: a caixa (laterais, base, topo, fundo, tampo), o interior como referência (prateleiras e divisórias; sólidas na camada Interior, pontilhadas nas outras), a fachada (portas e frentes em azul, rótulos "Porta · 2 folhas", linhas de corte em laranja, a grade completa na camada Fachada). Cotas: largura e altura totais e as alturas do chão das prateleiras (mais a base e o topo da parte da frente selecionada).
+- **Desenhar porta** (P): arrasta o retângulo, com o fantasma verde (vermelho com o motivo) e as cotas largura, altura e distância das bordas. Mesmo snap (faces, bordas, cortes, grade de 10 mm; Alt sem encaixe; Shift 1 mm) e mesma gravação do 3D. Clique sem arrastar põe a porta na parte sob o mouse.
+- **Dividir frente** (D): guia que segue o mouse, Shift troca horizontal e vertical, arrastar o corte o move, Delete apaga o corte sob o mouse.
+- **Prateleira** (H) e **Divisória** (V): clique num espaço; a prévia mostra a chapa e as cotas; com "partes" maior que 1 divide em partes iguais.
+- **Selecionar**: peça, espaço ou parte da frente, pela mesma decisão do 3D (Tab troca o alvo; Esc sobe um nível; Delete apaga a parte). Só o que a camada mostra em destaque é clicável: Fachada só as partes da frente, Interior só o interior.
+- **Mover prateleira ou divisória**: na camada Interior, arrastar a chapa (a face de baixo ou de cima gruda em faces, meios e bordas de espaço; grade de 10 mm; Shift 1 mm; Alt sem encaixe). Um passo de desfazer, com o aviso "Divisão movida".
+- As ferramentas que só agem no 3D (Gavetas, Cabideiro, Ripado, Sapateira, Tampo, Recorte, Lateral de acabamento, Porta e Frente por espaço) mostram a dica e não fazem nada na Frontal.
+
+Código: gestos puros em `fachadaGestoNucleo.ts` (compartilhado com `useFachadaGesto`, o 3D) e `frontalGesto.ts`; quadro tela↔mm, peças e cotas em `frontalVista.ts`; sonda de seleção em `frontalSelecao.ts`; tela em `FamiliaFrontal.tsx`.
