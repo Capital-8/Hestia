@@ -1,6 +1,6 @@
 //! Registro unificado de **Componentes opcionais** (`G-ia-denoise` + `G-video`):
-//! - `oidn`: Intel Open Image Denoise v2.3.3 (~120 MB, Apache-2.0)
-//! - `ffmpeg`: Codificador de vídeo MP4 · FFmpeg LGPL v7.1 (~35 MB, LGPL-2.1-or-later)
+//! - `oidn`: Intel Open Image Denoise v2.3.3 (~48 MB de download, Apache-2.0)
+//! - `ffmpeg`: Codificador de vídeo MP4 · FFmpeg LGPL v7.1 (~47 MB de download, LGPL-3.0-or-later)
 //!
 //! Todos são baixados sob demanda para `<app_data_dir>/components/<id>` (fora da pasta de
 //! instalação do Hestia, preservados entre atualizações), conferidos por **SHA-256** antes da
@@ -56,17 +56,17 @@ const REGISTRY: &[ComponentSpec] = &[
         id: "oidn",
         display_name: "Intel Open Image Denoise (OIDN)",
         version: "2.3.3",
-        size_estimate_mb: 120,
+        size_estimate_mb: 48,
         license: "Apache-2.0",
         subdir: "oidn",
         url_hestia_linux: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-linux-x86_64.tar.gz",
         url_hestia_windows: "https://github.com/hestia-bim/hestia/releases/download/oidn-v2.3.3/hestia-oidn-2.3.3-windows-x86_64.zip",
         url_alt_linux: "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.linux.tar.gz",
-        url_alt_windows: "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x86_64.windows.zip",
-        sha256_hestia_linux: PLACEHOLDER_SHA256,
-        sha256_hestia_windows: PLACEHOLDER_SHA256,
-        sha256_alt_linux: PLACEHOLDER_SHA256,
-        sha256_alt_windows: PLACEHOLDER_SHA256,
+        url_alt_windows: "https://github.com/RenderKit/oidn/releases/download/v2.3.3/oidn-2.3.3.x64.windows.zip",
+        sha256_hestia_linux: "b408bdf57db8e2455ab21d11f5502d872be387e1586018c076c746217fa842fe",
+        sha256_hestia_windows: "5afc68b10b54f5e5de6c9813075f0387339e553eb91d73ebb8d82c4144b743ec",
+        sha256_alt_linux: "3c385230d9e6f63527ba72f2229594dbac5051674219d72e0044b5d0b841796f",
+        sha256_alt_windows: "30e41f6fe648536ef5657b45bccd2b27c6caed6461c832bde4949b0f965be0e0",
         url_env: "HESTIA_OIDN_URL",
         sha256_env: "HESTIA_OIDN_SHA256",
     },
@@ -74,17 +74,17 @@ const REGISTRY: &[ComponentSpec] = &[
         id: "ffmpeg",
         display_name: "Codificador de vídeo MP4 (FFmpeg LGPL)",
         version: "7.1",
-        size_estimate_mb: 35,
-        license: "LGPL-2.1-or-later",
+        size_estimate_mb: 47,
+        license: "LGPL-3.0-or-later",
         subdir: "ffmpeg",
         url_hestia_linux: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-linux-x86_64.tar.gz",
         url_hestia_windows: "https://github.com/hestia-bim/hestia/releases/download/ffmpeg-v7.1/hestia-ffmpeg-7.1-lgpl-windows-x86_64.zip",
-        url_alt_linux: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-linux64-lgpl-7.1.tar.xz",
-        url_alt_windows: "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n7.1-latest-win64-lgpl-7.1.zip",
-        sha256_hestia_linux: PLACEHOLDER_SHA256,
-        sha256_hestia_windows: PLACEHOLDER_SHA256,
-        sha256_alt_linux: PLACEHOLDER_SHA256,
-        sha256_alt_windows: PLACEHOLDER_SHA256,
+        url_alt_linux: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n7.1.5-12-g1fdbca85aa-linux64-lgpl-7.1.tar.xz",
+        url_alt_windows: "https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-07-31-14-10/ffmpeg-n7.1.5-12-g1fdbca85aa-win64-lgpl-7.1.zip",
+        sha256_hestia_linux: "4167e2f6ec7618b32a9a9168299b9032510836aa27f1a6d2a4b5f11b71939bc2",
+        sha256_hestia_windows: "ddbde9038b1240429cf118240bad316e2b78633ef4cfd341b784d5cb6d820922",
+        sha256_alt_linux: "58057a52db17bd2fefa87f271956f04aa2277d55efc13f288594cc2c65c59479",
+        sha256_alt_windows: "b7c1c846dacca68ee4ebf5c390742c973b3d5d14a6d44b061f500d8e4ac74fc0",
         url_env: "HESTIA_FFMPEG_URL",
         sha256_env: "HESTIA_FFMPEG_SHA256",
     },
@@ -942,7 +942,7 @@ mod tests {
     fn registro_tem_oidn_e_ffmpeg() {
         let ids: Vec<&str> = registry().iter().map(|s| s.id).collect();
         assert_eq!(ids, vec!["oidn", "ffmpeg"]);
-        assert_eq!(find_spec("ffmpeg").unwrap().license, "LGPL-2.1-or-later");
+        assert_eq!(find_spec("ffmpeg").unwrap().license, "LGPL-3.0-or-later");
         assert_eq!(find_spec("oidn").unwrap().license, "Apache-2.0");
     }
 
@@ -1020,7 +1020,7 @@ mod tests {
     }
 
     #[test]
-    fn instalar_de_arquivo_local_tar_gz_valida_e_rejeita_extensao() {
+    fn instalar_de_arquivo_local_rejeita_hash_e_extensao() {
         let spec = find_spec("oidn").unwrap();
         let tmp = unique_tmp("local_pkg");
         let root = tmp.join("installed");
@@ -1048,11 +1048,11 @@ mod tests {
             builder.into_inner().expect("finish tar").finish().expect("finish gz");
         }
 
+        // O registro fixa o SHA-256 do pacote oficial: um tar.gz de teste deve ser recusado por checksum.
         let cancel = AtomicBool::new(false);
-        let sha = install_component_from_local_file(spec, &archive_path, &root, &cancel).expect("local install ok");
-        assert_eq!(sha.len(), 64);
-        let detected = detect_installed_dir("oidn", &root).expect("detected installed");
-        assert!(detected.license_present);
+        let err = install_component_from_local_file(spec, &archive_path, &root, &cancel).unwrap_err();
+        assert_eq!(classify_component_error_code(&err), "err:checksum");
+        assert!(!root.exists(), "nada deve ser ativado quando o hash não confere");
 
         let bad_file = tmp.join("nao_suportado.txt");
         fs::write(&bad_file, b"invalid").expect("write txt");
@@ -1060,5 +1060,49 @@ mod tests {
         assert_eq!(classify_component_error_code(&err), "err:archive");
 
         let _ = fs::remove_dir_all(&tmp);
+    }
+
+    /// Pacotes reais (opcional): `HESTIA_TEST_OIDN_PKG` / `HESTIA_TEST_FFMPEG_PKG` apontam para os `.tar.gz`
+    /// montados. Sem a variável o teste é ignorado. Usa o caminho de código de "Instalar de arquivo".
+    #[test]
+    fn instala_pacotes_reais_de_arquivo_local() {
+        for (id, env_var) in [("oidn", "HESTIA_TEST_OIDN_PKG"), ("ffmpeg", "HESTIA_TEST_FFMPEG_PKG")] {
+            let Ok(pkg) = std::env::var(env_var) else {
+                continue;
+            };
+            let spec = find_spec(id).unwrap();
+            let tmp = unique_tmp(&format!("real_{id}"));
+            let root = tmp.join("installed");
+            fs::create_dir_all(&tmp).expect("mkdir tmp");
+            let cancel = AtomicBool::new(false);
+            let sha = install_component_from_local_file(spec, Path::new(&pkg), &root, &cancel)
+                .expect("pacote real deve instalar");
+            assert_eq!(sha, spec.sha256_hestia_linux, "SHA-256 do pacote deve bater com o registro");
+            let detected = detect_installed_dir(id, &root).expect("componente detectado");
+            assert!(detected.license_present, "{id}: LICENSE.txt deve ser extraído");
+            assert_eq!(detected.main_lib.as_str(), expected_main_filenames(id)[0]);
+            let _ = fs::remove_dir_all(&tmp);
+        }
+    }
+
+    /// Extrator ZIP contra os pacotes Windows reais (`HESTIA_TEST_OIDN_WIN_PKG` / `HESTIA_TEST_FFMPEG_WIN_PKG`).
+    #[test]
+    fn extrai_zips_reais_windows() {
+        let cases = [
+            ("oidn", "HESTIA_TEST_OIDN_WIN_PKG", "OpenImageDenoise.dll"),
+            ("ffmpeg", "HESTIA_TEST_FFMPEG_WIN_PKG", "ffmpeg.exe"),
+        ];
+        for (id, env_var, main) in cases {
+            let Ok(pkg) = std::env::var(env_var) else {
+                continue;
+            };
+            let dir = unique_tmp(&format!("zipwin_{id}"));
+            fs::create_dir_all(&dir).expect("mkdir");
+            let cancel = AtomicBool::new(false);
+            extract_zip(id, Path::new(&pkg), &dir, &cancel).expect("zip real deve extrair");
+            assert!(dir.join(main).is_file(), "{id}: {main} extraído");
+            assert!(dir.join("LICENSE.txt").is_file(), "{id}: LICENSE.txt extraído");
+            let _ = fs::remove_dir_all(&dir);
+        }
     }
 }
