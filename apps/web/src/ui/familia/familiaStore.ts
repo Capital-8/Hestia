@@ -15,7 +15,19 @@ import { resolverFamilia, type ResolucaoFamilia } from '@hestia/engine';
 import type { AlvoSelecao3D, HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { create } from 'zustand';
+import {
+  alvoPadraoDaCamada,
+  camadaDoModo,
+  CAMADA_INICIAL,
+  guardarNivel,
+  lerNivelGuardado,
+  modoAoTrocarDeCamada,
+  modoVisivelNoNivel,
+  type CamadaFamilia,
+  type NivelFamilia,
+} from './camadas.ts';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
+import { armazenamentoDoNavegador } from './meusModelos.ts';
 
 /**
  * Estado do editor de famílias. Fica FORA do projeto: abrir ou ocultar a aba não mexe no projeto aberto, e a família em
@@ -61,6 +73,14 @@ export interface FamiliaState {
   /** Última ação de ferramenta clicada na faixa (a faixa ainda não executa nada). */
   ferramenta: string | null;
   modo3d: ModoInteracao3DFamilia;
+  /** Camada da faixa à frente (Caixa, Interior, Fachada, Acabamento, Montagem): decide as ferramentas e o painel do móvel. */
+  camadaAtiva: CamadaFamilia;
+  /** Básico (só o essencial) ou Avançado (números, fórmulas, ids): guardado no navegador, fora da família. */
+  nivel: NivelFamilia;
+  /** Troca de camada: ferramenta de outra camada volta a Selecionar e o Selecionar passa ao alvo da camada. */
+  selecionarCamada: (camada: CamadaFamilia) => void;
+  /** Troca Básico/Avançado; ao voltar ao Básico, um modo que só existe no Avançado volta a Selecionar. */
+  definirNivel: (nivel: NivelFamilia) => void;
   /** Vãos marcados no modo Frente, na ordem da marcação; Enter cria a frente que os cobre, Escape limpa. */
   vaosMarcados: string[];
   /** Marca ou desmarca um vão do modo Frente (acumula). */
@@ -189,6 +209,21 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     cavilhas: false,
     ferramenta: null,
     modo3d: 'selecionar',
+    camadaAtiva: CAMADA_INICIAL,
+    nivel: lerNivelGuardado(armazenamentoDoNavegador()),
+    selecionarCamada: (camada) => set((s) => {
+      const modo = modoAoTrocarDeCamada(s.modo3d, camada);
+      return {
+        camadaAtiva: camada,
+        modo3d: modo,
+        vaosMarcados: modo === s.modo3d ? s.vaosMarcados : [],
+        ...(modo === 'selecionar' ? { alvoSelecao: alvoPadraoDaCamada(camada) } : {}),
+      };
+    }),
+    definirNivel: (nivel) => {
+      guardarNivel(armazenamentoDoNavegador(), nivel);
+      set((s) => (modoVisivelNoNivel(s.modo3d, nivel) ? { nivel } : { nivel, modo3d: 'selecionar', vaosMarcados: [] }));
+    },
     vaosMarcados: [],
     marcarVao: (id) => set((s) => ({ vaosMarcados: marcarOuDesmarcar(s.vaosMarcados, id) })),
     limparMarcados: () => set({ vaosMarcados: [] }),
@@ -275,7 +310,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         set({ ...patch, ferramenta: null, dialogo: 'aninhado', aninhadoEmEdicao: null });
         return;
       }
-      set(patch);
+      // Escolher um modo 3D (botão, atalho H/V/P/D, tela) leva a faixa à camada dessa ferramenta.
+      const camadaDoNovoModo = patch.modo3d === undefined || patch.camadaAtiva !== undefined ? null : camadaDoModo(patch.modo3d);
+      set(camadaDoNovoModo === null ? patch : { ...patch, camadaAtiva: camadaDoNovoModo });
     },
   };
 });
