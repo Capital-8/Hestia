@@ -38,7 +38,9 @@ import { flatEnd } from './joinSides.ts';
 import { layerCoreFlags } from './junctionPlanar.ts';
 import { makeReturnClipper } from './clipReturn.ts';
 import { endReturns, insertMode, insertReturns } from './wrap.ts';
-import { cutHalfOf, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
+import { cutHalfOf, formaDoVao, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
+import { breakpoints, type ZRange } from './resolveQuebras.ts';
+import { acumularRecortes, contornoDoGrupo, furoDePlanta, furosComRecorte, type ContornoDoCluster } from './resolveContorno.ts';
 import { attachTargets } from './attachTargets.ts';
 import { resolveAllRoofs } from './roofs.ts';
 import { wallZRange, type WallZ } from './wallZ.ts';
@@ -252,13 +254,13 @@ export function openingGeometry(p: Project, o: Opening, f: WallFrame): OpeningGe
     flipHand: o.flipHand,
     flipFacing: o.flipFacing,
     offset: o.offset,
-    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width),
+    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width), ...formaDoVao(t, height),
   };
 }
 
 function clusterKey(items: Item[], opens: OpeningGeometry[]): string {
   const it = items.map((i) => `${i.wallId}|${i.layerIndex}|${i.materialId}|${i.priority}|${i.order}|${i.through ? 1 : 0}|${round(i.z0)}:${round(i.z1)}:${i.inPlan ? 1 : 0}:${i.outline ? 1 : 0}|${ringsOfShape(i.shape)}`);
-  const op = opens.map((g) => `${g.openingId}|${g.hostId}|${round(g.center.x)},${round(g.center.y)}|${round(g.width)}|${round(g.height)}|${round(g.roughWidth)}|${round(g.roughHeight)}|${round(g.sill)}|${round(g.u.x)},${round(g.u.y)}|${round(g.thickness)}|${round(g.cutHalf ?? 0)}`);
+  const op = opens.map((g) => `${g.openingId}|${g.hostId}|${round(g.center.x)},${round(g.center.y)}|${round(g.width)}|${round(g.height)}|${round(g.roughWidth)}|${round(g.roughHeight)}|${round(g.sill)}|${round(g.u.x)},${round(g.u.y)}|${round(g.thickness)}|${round(g.cutHalf ?? 0)}${g.forma ? `|f:${JSON.stringify(g.forma)}` : ''}`);
   return `${it.join('\n')}\n--\n${op.join('\n')}`;
 }
 
@@ -266,33 +268,8 @@ interface ClusterCore {
   layers: Map<Id, ResolvedLayer[]>;
   regions: Region[];
   silhouette: MultiPolygon;
-}
-
-/** Altura absoluta (m) ocupada por uma parede. */
-interface ZRange {
-  z0: number;
-  z1: number;
-}
-
-
-/** Pontos de quebra vertical: bases, topos, limites das faixas e dos vãos de todas as paredes do cluster. */
-function breakpoints(items: Item[], zr: Map<Id, ZRange>, opens: OpeningGeometry[]): number[] {
-  const set = new Set<number>();
-  const add = (z: number): void => void set.add(Math.round(z / EPS_Z) * EPS_Z);
-  for (const r of zr.values()) {
-    add(r.z0);
-    add(r.z1);
-  }
-  for (const i of items) {
-    add(i.z0);
-    add(i.z1);
-  }
-  for (const g of opens) {
-    const w = zr.get(g.hostId);
-    if (!w) continue;
-    for (const z of [w.z0 + g.sill, w.z0 + g.sill + g.roughHeight]) if (z > w.z0 + EPS_Z && z < w.z1 - EPS_Z) add(z);
-  }
-  return [...set].sort((a, b) => a - b);
+  /** Retorno em canto: região onde cada retorno de contorno pode existir (ver `acumularRecortes`). Vazio sem vão por contorno. */
+  recortes: Map<string, MultiPolygon>;
 }
 
 /** Perfis derivados da parede (topo e base por trecho), relativos à base, só quando existem (decisão 0023 §6, P9). */
@@ -304,7 +281,9 @@ const perfisDoResolvido = (z: WallZ): Pick<ResolvedWall, 'profileTop' | 'profile
 
 type Returns = Map<string, Array<{ openingId: Id; poly: MultiPolygon }>>;
 
-function solveCluster(items: Item[], opens: OpeningGeometry[], zr: Map<Id, ZRange>, returns: Returns, planOpen: (id: Id) => boolean, semRegioes = false, isentos?: ReadonlySet<string>): ClusterCore {
+function solveCluster(items: Item[], todos: OpeningGeometry[], zr: Map<Id, ZRange>, returns: Returns, planOpen: (id: Id) => boolean, semRegioes = false, isentos?: ReadonlySet<string>, contorno?: ContornoDoCluster): ClusterCore {
+  // Vão por contorno não corta as faixas (a camada fica inteira; o 3D fura por booleana): só a planta o abre, na cota do corte.
+  const opens = contorno ? todos.filter((g) => !contorno.ids.has(g.openingId)) : todos;
   const compartilhadas = pinturasDoCluster(items, isentos?.size ? [...isentos].sort().join(',') : ''), pintar = (its: Item[]): Map<Item, MultiPolygon> => paint(its, isentos);
   const paintCache = new Map<string, Map<Item, MultiPolygon>>();
   const paintFor = (active: Item[]): Map<Item, MultiPolygon> => {
@@ -324,6 +303,7 @@ function solveCluster(items: Item[], opens: OpeningGeometry[], zr: Map<Id, ZRang
   const layers = new Map<Id, ResolvedLayer[]>();
   const byMaterial = new Map<Id, MultiPolygon[]>();
   const bandsOf = new Map<Item, LayerBand[]>();
+  const recortes = new Map<string, MultiPolygon>();
 
   // Faixas verticais: cada uma resolve a prioridade só entre os itens que existem naquela altura.
   const zs = breakpoints(items, zr, opens);
@@ -335,6 +315,7 @@ function solveCluster(items: Item[], opens: OpeningGeometry[], zr: Map<Id, ZRang
     const active = items.filter((i) => i.z0 <= za + EPS_Z && i.z1 >= zb - EPS_Z);
     if (active.length === 0) continue;
     const painted = paintFor(active);
+    if (contorno) acumularRecortes(contorno, recortes, (id) => zr.get(id)!.z0, mid, (piece, wallId) => clipReturn(piece, wallId, painted));
     for (const it of active) {
       const frag = painted.get(it);
       if (!frag || frag.length === 0) continue;
@@ -365,7 +346,7 @@ function solveCluster(items: Item[], opens: OpeningGeometry[], zr: Map<Id, ZRang
     let cut = fragment;
     if (it.inPlan && fragment.length) {
       // Só as aberturas que furam a parede na planta; o retorno do vão sai junto com o seu vão.
-      const rects = opens.filter((g) => g.hostId === it.wallId && planOpen(g.openingId)).map(openingHole);
+      const rects = todos.filter((g) => g.hostId === it.wallId && planOpen(g.openingId)).map((g) => furoDePlanta(g, contorno, zr.get(it.wallId)!.z0)).filter((m) => m.length > 0);
       cut = rects.length ? difference(fragment, ...rects) : fragment;
       for (const r of returns.get(`${it.wallId}|${it.layerIndex}`) ?? []) if (planOpen(r.openingId)) cut = [...cut, ...clipReturn(r, it.wallId, plan)];
     }
@@ -378,14 +359,14 @@ function solveCluster(items: Item[], opens: OpeningGeometry[], zr: Map<Id, ZRang
     if (cut.length) byMaterial.set(it.materialId, [...(byMaterial.get(it.materialId) ?? []), cut]);
   }
   // D4: cluster inclinado: `applyTiltToPlan` refaz regiões e silhueta (cortes deslocados); as verticais (~250 ms) seriam descartadas.
-  if (semRegioes) { for (const arr of layers.values()) arr.sort((a, b) => a.layerIndex - b.layerIndex); return { layers, regions: [], silhouette: [] }; }
+  if (semRegioes) { for (const arr of layers.values()) arr.sort((a, b) => a.layerIndex - b.layerIndex); return { layers, regions: [], silhouette: [], recortes }; }
   const regions: Region[] = [...byMaterial.entries()].map(([materialId, parts]) => ({ materialId, polygons: parts.length === 1 && parts[0]!.length <= 1 ? parts[0]! : closeGapsSafe(unionClipper(...parts)) }));
   // Silhueta pela união das regiões por material. Unir todos os cortes numa só operação do Clipper foi tentado (semente 18
   // dos testes de propriedade: um bolsão fechado de 0,029 metros quadrados entre três paredes que se cruzam fica preenchido nesta união),
   // mas em outras sementes essa união única preencheu ambientes inteiros (até 8,9 metros quadrados a mais): o erro de 0,1% é o menor.
   const silhouette = regions.length <= 1 ? (regions[0]?.polygons ?? []) : closeGapsSafe(unionClipper(...regions.map((r) => r.polygons)));
   for (const arr of layers.values()) arr.sort((a, b) => a.layerIndex - b.layerIndex);
-  return { layers, regions, silhouette };
+  return { layers, regions, silhouette, recortes };
 }
 
 export type ResolveCache = Map<string, ClusterCore>;
@@ -439,10 +420,23 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
       const planCut = opts.cutZ ?? z0 + PLAN_CUT;
       return buildItems(f, estrutura.ends.get(f.wall.id)!, freeOf(f), { z0, z1: z0 + height }, throughIds.has(f.wall.id), planCut, opts.outlineWalls?.has(f.wall.id) === true);
     });
-    items.forEach((it, i) => { it.uid = i; });
+    items.forEach((it, i) => {
+      it.uid = i;
+    });
+    const opens = group.flatMap((f) => openingsOfWall(p, f.wall.id).map((o) => openingGeometry(p, o, f)));
+    const semRegioes = group.some((f) => !!f.wall.tilt), isentos = paresQueSeCruzam(group, estrutura.status);
+    // Junção inclinada DE FATO (parede inclinada ligada a outra; `tiltRelations` em wallTiltJoinLevel): só ela bloqueia o
+    // contorno numa inclinada. A inclinada isolada (pontas livres) não tem junção e vai por contorno (docs/esquadrias/FURO-INCLINADO).
+    const ligada = (f: WallFrame): boolean => (['a', 'b'] as const).some((w) => {
+      const k = estrutura.status(f.wall.id, w).kind;
+      return k === 'pair' || k === 'node' || k === 'tee';
+    });
+    const juncaoInclinada = group.some((f) => !!f.wall.tilt && ligada(f));
+    const contorno = contornoDoGrupo(p, group, opens, wz, juncaoInclinada, (id) => opts.cutZ ?? wz.get(id)!.z0 + PLAN_CUT);
     const returns: Returns = new Map();
     for (const f of group) {
       for (const o of openingsOfWall(p, f.wall.id)) {
+        if (contorno?.ids.has(o.id)) continue; // o retorno do vão por contorno segue a forma (3D e quantitativo)
         const ot = openingType(p, o);
         const mode = insertMode(f.type, ot);
         for (const r of insertReturns(f, o.offset, ot.width, mode, { ot, side: o.flipFacing ? -1 : 1 })) {
@@ -451,15 +445,13 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
         }
       }
     }
-    const opens = group.flatMap((f) => openingsOfWall(p, f.wall.id).map((o) => openingGeometry(p, o, f)));
     const heights = new Map(group.map((f) => [f.wall.id, wz.get(f.wall.id)!.height] as const));
     const zr = new Map(group.map((f) => { const { z0, height } = wz.get(f.wall.id)!; return [f.wall.id, { z0, z1: z0 + height }] as const; }));
     const retSig = [...returns].map(([k, v]) => `${k}=${v.map((x) => `${x.openingId}:${ringsOfShape(x.poly)}`).join('+')}`).join('\n');
-    const semRegioes = group.some((f) => !!f.wall.tilt), isentos = paresQueSeCruzam(group, estrutura.status);
-    const key = `${clusterKey(items, opens)}\n--\n${[...zr].map(([k, v]) => `${k}:${round(v.z0)}:${round(v.z1)}`).join(',')}\n--\n${retSig}\n--\n${planSig}${semRegioes ? '\n--\ninclinada' : ''}${isentos.size ? `\n--\ncruza:${[...isentos].sort().join(',')}` : ''}`;
+    const key = `${clusterKey(items, opens)}\n--\n${[...zr].map(([k, v]) => `${k}:${round(v.z0)}:${round(v.z1)}`).join(',')}\n--\n${retSig}\n--\n${planSig}${semRegioes ? '\n--\ninclinada' : ''}${isentos.size ? `\n--\ncruza:${[...isentos].sort().join(',')}` : ''}${contorno ? `\n--\ncontorno:${[...contorno.ids].sort().join(',')}@${[...contorno.furos.keys()].sort().map((id) => round(contorno.cutZ(id))).join(',')}` : ''}`;
     let core = cache.get(key);
     if (!core) {
-      core = solveCluster(items, opens, zr, returns, planOpen, semRegioes, isentos);
+      core = solveCluster(items, opens, zr, returns, planOpen, semRegioes, isentos, contorno);
       if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value as string);
       cache.set(key, core);
     }
@@ -485,6 +477,7 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
         layers,
         membranes: membranesOf(f, estrutura.ends.get(f.wall.id)!),
         ...perfisDoResolvido(z),
+        ...(contorno?.furos.has(f.wall.id) ? { furosContorno: furosComRecorte(contorno.furos.get(f.wall.id)!, contorno, core.recortes) } : {}),
       };
       out.walls[f.wall.id] = rw;
     }

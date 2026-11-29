@@ -116,7 +116,9 @@ function openingPartsOf(p: Project, o: Opening, g: OpeningGeometry, t: OpeningTy
     if (part.role === 'pocket' || part.dashed || part.role === 'lintel' || part.role === 'sillBeam') continue;
     const b = part.box;
     if (!(b.t1 - b.t0 > 1e-6 && b.s1 - b.s0 > 1e-6 && b.z1 - b.z0 > 1e-6)) continue;
-    out.push({ ...b, materialId: partMaterialId(p, t, part.material), role: part.role });
+    // Vão com forma: a peça recortada pelo contorno sai com a seção real. Vão retangular fica como caixa, como sempre.
+    const profile = g.forma && part.profile ? { plane: part.profile.plane, pts: part.profile.pts } : undefined;
+    out.push({ ...b, materialId: partMaterialId(p, t, part.material), role: part.role, ...(profile ? { profile } : {}) });
   }
   return out;
 }
@@ -141,10 +143,11 @@ function openingsOf(p: Project): IfcGeometry['openings'] {
       height: g.height,
       roughWidth: g.roughWidth,
       roughHeight: g.roughHeight,
-      roughBottomZ: sillZ - (g.roughHeight - g.height) / 2,
+      roughBottomZ: sillZ, // a folga de altura cresce só para cima (resolve.ts: sill..sill+roughHeight)
       sillZ,
       thickness: g.thickness,
       parts: openingPartsOf(p, o, g, t, frame),
+      ...(g.forma ? { forma: g.forma } : {}),
     });
   }
   return out;

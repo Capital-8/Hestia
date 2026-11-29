@@ -36,6 +36,8 @@ const lerArquivos = (rels: string[]) => rels.map((rel) => [rel, readFileSync(joi
 const PONTOS_PERMITIDOS_LAYERS = new Set([
   // Falso positivo: lê `r.layers[0]` de lajes e pisos JÁ RESOLVIDOS (não as camadas de um tipo de parede); só cita wallTypes ao montar o projeto de teste.
   'tests/termino-camada-matriz.ts',
+  // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.
+  'tests/helpers/varreduraFuro.ts',
   // Núcleo do tipo de parede e o próprio tipo cortina (camada-sombra e validação).
   'packages/model/src/wallType.ts',
   'packages/model/src/wallCurtain.ts',

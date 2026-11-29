@@ -59,11 +59,12 @@ describe('IFC: PlanViewsJSON (plantas de disciplina)', () => {
     const texto = exportIfc(p, VAZIA, { timestamp: TS });
     expect(texto).not.toContain('PlanViewsJSON');
     // O arquivo é o de antes (SchemaVersion 33) mais o que os projetos NOVOS passaram a trazer por padrão: 10 materiais
-    // (+ a hachura nova de lã mineral, gesso e aço). Conferido: sem esses materiais e hachuras o resultado volta exatamente
-    // a [95531, 'f059b474'].
-    // Re-medido na integração 0.2.7: o render trouxe materiais e blocos novos no projeto padrão (catálogo de materiais
-    // extras, blocos de luz), que entram no pset do projeto. Antes da mescla com o render o valor era [96981, '2cee9bda'].
-    expect([texto.length, fnv(texto)]).toEqual([99489, 'b1cc6b76']);
+    // O arquivo é o de antes (SchemaVersion 33) mais o que os projetos NOVOS passaram a trazer por padrão: 10 materiais
+    // (+ a hachura nova de lã mineral, gesso e aço; sem eles era [95531, 'f059b474']) e os tipos de vão com forma do
+    // catálogo (`catalogoFormas`: arco, abatido, ogival, círculo).
+    // Re-medido na integração 0.2.7 (render + esquadrias com forma): o render trouxe materiais e blocos novos no projeto
+    // padrão (catálogo de materiais extras, blocos de luz) e as esquadrias trouxeram os tipos com forma.
+    expect([texto.length, fnv(texto)]).toEqual([102919, '06848cf6']);
   });
 
   it('importar IFC sem PlanViewsJSON continua igual: abre só com as plantas padrão', () => {

@@ -1,4 +1,4 @@
-import type { Opening, Project } from '@hestia/model';
+import { openingMuntinPattern, type Opening, type Project } from '@hestia/model';
 import type { WallFrame } from './frame.ts';
 import type { OpeningGeometry } from './types.ts';
 import type { OpeningModel } from './openingModelTypes.ts';
@@ -7,6 +7,8 @@ import { buildDoor } from './openingModelDoors.ts';
 import { buildWindow, buildVoid } from './openingModelWindows.ts';
 import { buildCompositionModel, usesComposition } from './openingModelComposition.ts';
 import { buildCasing } from './openingModelCasing.ts';
+import { contornoDoModelo } from './openingModelContorno.ts';
+import { congelar, esquadriaIncompativel, projetoComTipoFixo } from './openingModelFixa.ts';
 import {
   buildLintelBeams,
   buildSidelights,
@@ -20,9 +22,21 @@ export * from './openingModelWindows.ts';
 export * from './openingModelDetails.ts';
 export * from './openingModelComposition.ts';
 export * from './openingModelCasing.ts';
+export * from './openingModelContorno.ts';
 export * from './openingModelTransforms.ts';
 
+/**
+ * Modelo único da esquadria. Com forma e operação incompatível (`shapeCompat`, docs/estudo-esquadrias/39) a esquadria sai FIXA
+ * dentro do contorno: ver `openingModelFixa.ts`. O resto é o caminho de sempre.
+ */
 export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame): OpeningModel {
+  if (esquadriaIncompativel(p.openingTypes[o.typeId], g)) {
+    return congelar(montar(projetoComTipoFixo(p, o.typeId), o, { ...g, leaves: 1 }, f, false));
+  }
+  return montar(p, o, g, f, true);
+}
+
+function montar(p: Project, o: Opening, g: OpeningGeometry, f: WallFrame, composicao: boolean): OpeningModel {
   const c = makeCtx(p, o, g, f);
   if (!c) {
     return {
@@ -36,11 +50,12 @@ export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f:
       void: g.leaves === 0,
     };
   }
+  const padrao = openingMuntinPattern(p.openingTypes[o.typeId] ?? c.t); // divisões decorativas (só valem em vão com forma)
   // Composição de várias células (bandeira, laterais, combinada): quadro único e células (spec F1 §3).
-  const comp = usesComposition(p.openingTypes[o.typeId] ?? c.t, g); // tipo bruto: `c.t` já vem normalizado para o vão
+  const comp = composicao ? usesComposition(p.openingTypes[o.typeId] ?? c.t, g) : null; // tipo bruto: `c.t` já vem normalizado para o vão
   if (comp) {
     const m = buildCompositionModel(p, o, g, f, comp);
-    if (m) return m;
+    if (m) return contornoDoModelo(m, g.forma, padrao);
   }
   if (g.leaves === 0) {
     // Vão livre: sem batente, folha ou vidro; só o acabamento que existir.
@@ -57,7 +72,7 @@ export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f:
   buildCasing(c);
   buildSillBoard(c);
   buildLintelBeams(c);
-  return {
+  return contornoDoModelo({
     kind: c.t.kind,
     width: c.hw * 2,
     height: c.H,
@@ -66,5 +81,5 @@ export function buildOpeningModel(p: Project, o: Opening, g: OpeningGeometry, f:
     parts: c.parts,
     openings: c.openings,
     void: g.leaves === 0,
-  };
+  }, g.forma, padrao);
 }

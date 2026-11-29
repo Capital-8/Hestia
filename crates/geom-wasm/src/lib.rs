@@ -154,6 +154,26 @@ mod massa_testes_r2;
 #[cfg(test)]
 mod massa_testes_r2_fuzz;
 pub mod volume_sobreposicao;
+// Spike do furo por contorno (docs/estudo-esquadrias/19).
+pub mod furo_contorno;
+#[cfg(test)]
+mod furo_contorno_testes;
+// Quantitativo do furo por contorno, retorno que segue o contorno (docs/estudo-esquadrias/22).
+pub mod furo_contorno_quant;
+#[cfg(test)]
+mod furo_contorno_quant_testes;
+pub mod furo_contorno_abi;
+#[cfg(test)] mod furo_contorno_abi_testes;
+// Furo por contorno sobre o prisma em planta da camada pos-juncao (docs/estudo-esquadrias/25).
+pub mod furo_contorno_prisma;
+#[cfg(test)] mod furo_contorno_prisma_testes;
+// ABI do quantitativo e do retorno do vão por contorno (docs/estudo-esquadrias/27).
+pub mod furo_contorno_quant_abi;
+#[cfg(test)] mod furo_contorno_quant_abi_testes;
+// Retorno com base livre e recorte em planta; furo com topo inclinado (docs/estudo-esquadrias/33).
+pub mod furo_contorno_retorno_ext;
+#[cfg(test)] mod furo_contorno_ext_testes;
+#[cfg(test)] mod furo_contorno_curvo_testes;
 #[cfg(test)]
 mod teste_util;
 

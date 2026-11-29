@@ -303,3 +303,4 @@ function ghostOps(p0: Project, levelId: Id, view: PlanView, ids: Id[], theme: Pl
   return out;
 }
 export { simboloNaCotaDoCorte, tiltProjectionStrokes } from './tiltOps.ts';
+export { simboloDoVaoComContorno } from './simboloContorno.ts';

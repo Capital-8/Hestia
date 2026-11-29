@@ -76,6 +76,15 @@ const PT = {
   egb_issue_tilt_infeasible: 'Parede inclinada "{id}": a inclinação não cabe na junção com a altura real (o canto sai da parede); o topo usa corte simples.',
   egb_issue_tilt_continuation: 'Inclinações diferentes em parede contínua "{id}": degrau de {valor} no topo.',
   egb_issue_opening_plane_arc: 'Abertura "{id}" em parede de arco inclinada: o vão é largo demais para o plano inclinado; o corte usa o plano vertical.',
+  egb_issue_opening_shape_invalid: 'Abertura "{id}": forma de vão inválida ({problems}); o vão é recortado como retângulo.',
+  egb_issue_opening_shape_host: 'Abertura "{id}": a forma do vão não é aplicada na parede curva "{wall}"; o vão é recortado como retângulo.',
+  egb_issue_opening_shape_host_tilt: 'Abertura "{id}": a forma do vão não é aplicada na parede inclinada "{wall}"; o vão é recortado como retângulo.',
+  egb_issue_opening_shape_envelope: 'Abertura "{id}": a forma do vão sai {excess} m do envelope da parede "{wall}"; o furo remove só a parte que cabe na parede.',
+  egb_issue_opening_shape_frame: 'Abertura "{id}": a flecha do arco não cabe na esquadria menor que o vão bruto ({problems}); as peças ficam retangulares (o furo na parede segue a forma).',
+  egb_issue_opening_shape_concave: 'Abertura "{id}": polígono de vão côncavo; o recuo das peças pode ser recusado nas reentrâncias (a peça fica como caixa). O furo na parede segue o polígono.',
+  egb_issue_opening_shape_operation: 'Abertura "{id}": a operação "{op}" não é construtiva na forma "{shape}" do vão; a esquadria é gerada FIXA (aro e vidro) dentro do contorno. Troque a operação ou a forma.',
+  egb_issue_opening_hinges: 'Abertura "{id}": na forma do vão a folha "{leaf}" só comporta {placed} de {wanted} dobradiças presas (a aresta de articulação é curta); as demais saem para nenhuma ficar solta da folha. Aumente a altura ou use uma forma menos aguda.',
+  egb_issue_opening_handle: 'Abertura "{id}": na forma do vão a maçaneta da folha "{leaf}" não tem onde ficar sobre a folha; ela sai para não ficar solta. Aumente a largura ou use uma forma menos aguda.',
   egb_issue_wall_roof_over:
     'Parede "{id}" passa {length} da face inferior do telhado; ative o topo ajustado ao telhado ou baixe a parede.',
   egb_issue_termino_camada_sem_funcao:
@@ -349,6 +358,15 @@ const EN: Record<DictKey, string> = {
   egb_issue_tilt_infeasible: 'Tilted wall "{id}": the tilt does not fit the joint at the real height (the corner leaves the wall); the top uses a simple cut.',
   egb_issue_tilt_continuation: 'Different tilts in a continuous wall "{id}": {valor} step at the top.',
   egb_issue_opening_plane_arc: 'Opening "{id}" in a tilted curved wall: the opening is too wide for the inclined plane; the cut uses the vertical plane.',
+  egb_issue_opening_shape_invalid: 'Opening "{id}": invalid opening shape ({problems}); the opening is cut as a rectangle.',
+  egb_issue_opening_shape_host: 'Opening "{id}": the opening shape is not applied in the curved wall "{wall}"; the opening is cut as a rectangle.',
+  egb_issue_opening_shape_host_tilt: 'Opening "{id}": the opening shape is not applied in the tilted wall "{wall}"; the opening is cut as a rectangle.',
+  egb_issue_opening_shape_envelope: 'Opening "{id}": the opening shape extends {excess} m beyond the envelope of wall "{wall}"; the hole removes only the part that fits in the wall.',
+  egb_issue_opening_shape_frame: 'Opening "{id}": the arch rise does not fit the frame, which is smaller than the rough opening ({problems}); the parts stay rectangular (the wall hole keeps the shape).',
+  egb_issue_opening_shape_concave: 'Opening "{id}": concave polygon opening; the inset of the parts may be refused at the notches (the part stays a box). The wall hole keeps the polygon.',
+  egb_issue_opening_shape_operation: 'Opening "{id}": the operation "{op}" is not constructible in the "{shape}" opening shape; the unit is generated FIXED (frame and glass) inside the outline. Change the operation or the shape.',
+  egb_issue_opening_hinges: 'Opening "{id}": in the opening shape leaf "{leaf}" only takes {placed} of {wanted} attached hinges (the hinge edge is short); the rest are removed so none floats off the leaf. Increase the height or use a less sharp shape.',
+  egb_issue_opening_handle: 'Opening "{id}": in the opening shape the handle of leaf "{leaf}" has nowhere to sit on the leaf; it is removed so it does not float. Increase the width or use a less sharp shape.',
   egb_issue_wall_roof_over:
     'Wall "{id}" extends {length} past the roof underside; enable the roof-adjusted top or lower the wall.',
   egb_issue_termino_camada_sem_funcao:

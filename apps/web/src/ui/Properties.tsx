@@ -92,6 +92,7 @@ import { LabelScroll } from './LabelScroll.tsx';
 import { PanelHead } from './PanelHead.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { CurtainSubelementPanel } from './CurtainSubelementPanel.tsx';
+import { OpeningShapeWarnings } from './OpeningShapeWarnings.tsx';
 import { openingOptions, wallOptions } from './typeOptions.ts';
 import { ToolTypeProps, isToolTypeKind } from './ToolTypeProps.tsx';
 import { changeOpeningType } from '../editor/openingTypeActions.ts';
@@ -328,6 +329,7 @@ function OpeningProps({ items }: { items: Opening[] }): ReactElement {
         onSelect={(id) => changeOpeningType(editor.store, ids, id, (m) => useUi.setState({ status: m }))}
         onEdit={() => useUi.setState({ dialog: 'openingType', dialogArg: typeId.value })}
       />
+      {single ? <OpeningShapeWarnings p={p} openingId={single.id} /> : null}
       <Group title={t('prc_pgrp_constraints')} stateKey="constraints">
         {single && (
           <>

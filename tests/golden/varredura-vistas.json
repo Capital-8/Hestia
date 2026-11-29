@@ -1,0 +1,149 @@
+[
+  {
+    "forma": "arco abatido",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "círculo",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "empena",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ferradura",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ogival",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "curva +1",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "círculo",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "empena",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ferradura",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ogival",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "inclinada +10",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "arco abatido",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "círculo",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "empena",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ferradura",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "meia-lua",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "ogival",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  },
+  {
+    "forma": "polígono côncavo (L)",
+    "parede": "reta",
+    "elevacao": "OK",
+    "corte": "OK",
+    "dxf": "OK"
+  }
+]
