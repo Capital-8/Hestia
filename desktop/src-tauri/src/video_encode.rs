@@ -92,6 +92,19 @@ pub fn resolve_ffmpeg_binary(component_dir: Option<&Path>, path_env: Option<&OsS
     FfmpegResolution::Missing
 }
 
+/// Qualidade constante do `h264_videotoolbox` (escala 1-100). Estimativa para ficar perto do CRF 18 do x264;
+/// validar visualmente em Mac real antes de fechar a 0.2.7.
+pub const VIDEOTOOLBOX_QUALITY: u32 = 65;
+
+/// Encoders H.264 tentados em ordem, por SO. Todos LGPL-compatíveis: o build do Hestia não inclui x264 (GPL).
+#[must_use]
+pub fn encoder_candidates(os: &str) -> &'static [&'static str] {
+    match os {
+        "macos" => &["h264_videotoolbox", "libopenh264"],
+        _ => &["libx264", "libopenh264"],
+    }
+}
+
 /// Monta os argumentos fixos do `ffmpeg` (H.264, `yuv420p`, CRF 18) sem envolver shell.
 #[must_use]
 pub fn build_ffmpeg_mp4_args(frames_dir: &Path, output_mp4: &Path, fps: u32, encoder: &str) -> Vec<String> {
@@ -111,6 +124,13 @@ pub fn build_ffmpeg_mp4_args(frames_dir: &Path, output_mp4: &Path, fps: u32, enc
     if encoder == "libx264" {
         args.push("-crf".to_owned());
         args.push("18".to_owned());
+    } else if encoder == "h264_videotoolbox" {
+        // macOS (LGPL-compatível, encoder nativo do sistema): qualidade constante (escala 1-100, maior = melhor).
+        // allow_sw permite o encoder de software do macOS quando não há bloco de hardware disponível.
+        args.push("-q:v".to_owned());
+        args.push(VIDEOTOOLBOX_QUALITY.to_string());
+        args.push("-allow_sw".to_owned());
+        args.push("1".to_owned());
     } else {
         // Fallback LGPL (ex.: libopenh264 sem x264 GPL).
         args.push("-b:v".to_owned());
@@ -177,7 +197,7 @@ pub async fn render_encode_video_mp4(
 
     tauri::async_runtime::spawn_blocking(move || {
         let mut last_err = String::new();
-        for encoder in ["libx264", "libopenh264"] {
+        for encoder in encoder_candidates(std::env::consts::OS) {
             let args = build_ffmpeg_mp4_args(&frames_path, &mp4_path, fps, encoder);
             let output = Command::new(&bin)
                 .args(&args)
@@ -265,5 +285,26 @@ mod tests {
         let lgpl = build_ffmpeg_mp4_args(Path::new("/tmp/frames"), Path::new("/tmp/out.mp4"), 60, "libopenh264");
         assert!(lgpl.windows(2).any(|w| w == ["-c:v", "libopenh264"]));
         assert!(!lgpl.contains(&"-crf".to_owned()));
+    }
+
+    #[test]
+    fn argumentos_videotoolbox_no_macos() {
+        let args = build_ffmpeg_mp4_args(Path::new("/tmp/frames"), Path::new("/tmp/out.mp4"), 30, "h264_videotoolbox");
+        assert!(args.windows(2).any(|w| w == ["-c:v", "h264_videotoolbox"]));
+        assert!(args.windows(2).any(|w| w == ["-q:v", "65"]));
+        assert!(args.windows(2).any(|w| w == ["-allow_sw", "1"]));
+        assert!(args.windows(2).any(|w| w == ["-pix_fmt", "yuv420p"]));
+        assert!(!args.contains(&"-crf".to_owned()));
+        assert!(!args.contains(&"-b:v".to_owned()));
+        assert_eq!(args.last().map(String::as_str), Some("/tmp/out.mp4"));
+    }
+
+    #[test]
+    fn ordem_de_encoders_por_so() {
+        assert_eq!(encoder_candidates("macos"), &["h264_videotoolbox", "libopenh264"][..]);
+        assert_eq!(encoder_candidates("linux"), &["libx264", "libopenh264"][..]);
+        assert_eq!(encoder_candidates("windows"), &["libx264", "libopenh264"][..]);
+        // Nenhum SO tenta o x264 (GPL) antes do encoder LGPL do build do Hestia.
+        assert!(encoder_candidates("macos").iter().all(|e| *e != "libx264"));
     }
 }

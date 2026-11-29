@@ -200,6 +200,62 @@ export function formatComponentMb(bytes: number, lang: Lang): string {
   return `${fmtNum(mb, 1, lang)} MB`;
 }
 
+/**
+ * Pacotes macOS dos componentes (espelham `select_package` em `desktop/src-tauri/src/optional_components.rs`;
+ * o teste `optionalComponents.plataforma.test.ts` confere que os SHA-256 batem com o Rust).
+ * O macOS usa o universal do app: a fatia (arm64 ou x86_64) é escolhida pela arquitetura do processo.
+ */
+export type PlataformaMacos = 'macos-aarch64' | 'macos-x86_64';
+
+export interface PacoteComponente {
+  arquivo: string;
+  sha256: string;
+}
+
+/**
+ * SHA-256 do ffmpeg macOS: marcador não-hex até o primeiro build do CI (`build-componentes.yml`).
+ * A verificação do Rust recusa instalar com esse valor.
+ */
+export const SHA256_FFMPEG_MACOS_PENDENTE_ARM64 = 'PENDENTE: preenchido após o build do CI (ffmpeg macOS arm64)';
+export const SHA256_FFMPEG_MACOS_PENDENTE_X86_64 = 'PENDENTE: preenchido após o build do CI (ffmpeg macOS x86_64)';
+
+export const PACOTES_MACOS_COMPONENTES: Record<OptionalComponentId, Partial<Record<PlataformaMacos, PacoteComponente>>> = {
+  oidn: {
+    'macos-aarch64': {
+      arquivo: 'hestia-oidn-2.3.3-macos-arm64.tar.gz',
+      sha256: 'aae10eb4cb04e16236e2f105c557948da6a22b452f0e654a3111b5a152907ad2',
+    },
+    'macos-x86_64': {
+      arquivo: 'hestia-oidn-2.3.3-macos-x86_64.tar.gz',
+      sha256: 'a1f3951ba44e43cbd9c850a4601a8483b08b5a2be2a27a27f7130f6fc89ace15',
+    },
+  },
+  ffmpeg: {
+    'macos-aarch64': {
+      arquivo: 'hestia-ffmpeg-7.1-lgpl-macos-arm64.tar.gz',
+      sha256: SHA256_FFMPEG_MACOS_PENDENTE_ARM64,
+    },
+    'macos-x86_64': {
+      arquivo: 'hestia-ffmpeg-7.1-lgpl-macos-x86_64.tar.gz',
+      sha256: SHA256_FFMPEG_MACOS_PENDENTE_X86_64,
+    },
+  },
+};
+
+/** Plataforma macOS a partir de `os`/`arch` (`std::env::consts`: "macos", "aarch64" | "x86_64"); `null` fora do macOS. */
+export function plataformaMacos(os: string, arch: string): PlataformaMacos | null {
+  if (os !== 'macos') return null;
+  if (arch === 'aarch64' || arch === 'arm64') return 'macos-aarch64';
+  if (arch === 'x86_64') return 'macos-x86_64';
+  return null;
+}
+
+/** Pacote macOS do componente para a plataforma, ou `null` quando não há build para ela. */
+export function pacoteMacosComponente(id: OptionalComponentId, plataforma: PlataformaMacos | null): PacoteComponente | null {
+  if (!plataforma) return null;
+  return PACOTES_MACOS_COMPONENTES[id][plataforma] ?? null;
+}
+
 export const useOptionalComponents = create<OptionalComponentsState>((set, get) => ({
   oidn: { ...DEFAULT_OIDN_STATUS },
   ffmpeg: { ...DEFAULT_FFMPEG_STATUS },

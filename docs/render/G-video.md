@@ -43,6 +43,9 @@ Implementação empilhada na branch `render/g-video` (sobre `render/g-ia-denoise
   2. Binário `'ffmpeg'` no `PATH` do sistema;
   3. Caso ausente, preserva os PNGs intactos e retorna `warning: "ffmpeg_missing"` para a UI exibir o atalho de instalação.
 - Argumentos fixos: `-framerate <fps> -i frame_%05d.png -c:v libx264 -pix_fmt yuv420p -crf 18 -movflags +faststart <saida>.mp4` (com fallback automático para `libopenh264` LGPL caso `libx264` não esteja compilado).
+- macOS: a ordem de encoders é `h264_videotoolbox` (nativo do sistema, LGPL-compatível) e depois `libopenh264`, sem `libx264`
+  (GPL). Argumentos: `-c:v h264_videotoolbox -q:v 65 -allow_sw 1 -pix_fmt yuv420p -movflags +faststart`. O pacote macOS do
+  componente é gerado por `.github/workflows/build-componentes.yml`.
 
 ---
 
