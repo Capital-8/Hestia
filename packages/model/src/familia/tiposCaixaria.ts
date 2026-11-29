@@ -81,7 +81,12 @@ export interface DivisaoItem {
   recuoFrente?: number;
 }
 
-export type EstiloPorta = 'giro_1' | 'giro_2' | 'basculante' | 'correr';
+/** `giro_n`: N folhas de giro lado a lado cobrindo o vão (`folhas`, de 2 a 12). */
+export type EstiloPorta = 'giro_1' | 'giro_2' | 'giro_n' | 'basculante' | 'correr';
+
+/** Limites de folhas de giro lado a lado (N portas num vão). */
+export const FOLHAS_GIRO_MIN = 2;
+export const FOLHAS_GIRO_MAX = 12;
 export type MontagemFrente = 'sobreposta' | 'embutida';
 
 export type PreenchimentoVao =
@@ -93,6 +98,8 @@ export type PreenchimentoVao =
       dobradicaLado?: 'esquerda' | 'direita';
       folga?: number;
       folhasCorrer?: number;
+      /** Só com `estilo: 'giro_n'`: quantas folhas de giro lado a lado (2 a 12). */
+      folhas?: number;
     }
   | {
       tipo: 'gavetas';
@@ -118,6 +125,22 @@ export interface Vao {
   preenchimento?: PreenchimentoVao;
 }
 
+/**
+ * Ajuste de uma peça `cx_*` feito ao arrastá-la no 3D (empurrar/puxar uma face). É RELATIVO à medida paramétrica da peça:
+ * os milímetros somam à fórmula gerada, então a peça continua acompanhando o módulo quando L, A ou P mudam. `fixa*`
+ * grava a medida absoluta (substitui a fórmula e o ajuste relativo do eixo). Vetores em ordem X, Y, Z da família.
+ */
+export interface AjustePecaCaixaria {
+  /** Deslocamento (mm) somado à origem (canto mínimo) em X, Y, Z. */
+  origem?: [number, number, number];
+  /** Variação (mm) da extensão da peça em X, Y, Z (soma ao tamanho ou à espessura daquele eixo). */
+  extensao?: [number, number, number];
+  /** Origem absoluta (mm) por eixo; `null` = segue a fórmula (mais o ajuste relativo). */
+  fixaOrigem?: [number | null, number | null, number | null];
+  /** Extensão absoluta (mm) por eixo; `null` = segue a fórmula (mais o ajuste relativo). */
+  fixaExtensao?: [number | null, number | null, number | null];
+}
+
 export interface Caixaria {
   versao: 1;
   estrutura: EstruturaCaixa;
@@ -128,6 +151,8 @@ export interface Caixaria {
   raiz: Vao;
   /** Ids de peças geradas (`cx_*`) cujas fórmulas foram editadas manualmente e não devem ser sobrescritas ao sincronizar. */
   pecasDesvinculadas?: string[];
+  /** Ajustes por peça `cx_*` (id da peça → ajuste). Ausente = nenhuma peça redimensionada à mão. */
+  ajustes?: Record<string, AjustePecaCaixaria>;
   /** Registro de frentes do módulo (linhas extras da grade e frentes por área). Ausente = sem frentes. */
   frentes?: RegistroFrentes;
 }

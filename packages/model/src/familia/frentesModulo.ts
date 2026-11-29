@@ -19,7 +19,7 @@ import {
   type PosicaoGrade,
 } from './frentesGrade.ts';
 import type { Familia } from './tipos.ts';
-import type { Caixaria, Vao } from './tiposCaixaria.ts';
+import { FOLHAS_GIRO_MAX, type Caixaria, type Vao } from './tiposCaixaria.ts';
 
 /** Grade de frentes em fórmulas: posições de `xs` (x) e `zs` (z), em ordem crescente. */
 export interface GradeAfim {
@@ -42,7 +42,7 @@ export interface FrenteModulo {
   id: string;
   area: AreaFrente;
   tipo: 'porta' | 'gavetas' | 'nenhuma';
-  /** Porta: 1 (padrão) ou 2 (giro duplo). Porta de correr: 2 a 4 folhas. */
+  /** Porta de giro: 1 (padrão) a 12 folhas lado a lado (2 = giro duplo). Porta de correr: 2 a 4 folhas. */
   folhas?: number;
   /** Porta de folha única: lado de abertura (padrão 'esquerda'). Dobradiça fica nesse lado. */
   abre?: AberturaFolha;
@@ -254,7 +254,7 @@ function erroDosCamposDaFrente(frente: FrenteModulo): string | null {
     if (frente.abre !== undefined) return 'porta de correr não tem lado de abertura';
     return null;
   }
-  if (!(folhas === 1 || folhas === 2)) return 'porta de giro tem 1 ou 2 folhas';
+  if (!(Number.isInteger(folhas) && folhas >= 1 && folhas <= FOLHAS_GIRO_MAX)) return `porta de giro tem de 1 a ${FOLHAS_GIRO_MAX} folhas`;
   if (folhas === 1 && frente.abre === 'ambos') return 'folha única não abre dos dois lados';
   return null;
 }
@@ -553,9 +553,9 @@ export function larguraDasFolhas(frente: FrenteModulo, util: Afim): Afim[] {
   if (frente.correr === true) {
     return Array<Afim>(folhas).fill(scaleAfim(addAfim(util, afim(0, 0, (folhas - 1) * SOBREPOSICAO_CORRER)), 1 / folhas));
   }
-  if (folhas !== 2) return [util];
-  const meia = scaleAfim(subAfim(util, afim(0, 0, FOLGA_CENTRAL_GIRO)), 0.5);
-  return [meia, meia];
+  if (!(folhas >= 2)) return [util];
+  const cada = scaleAfim(subAfim(util, afim(0, 0, (folhas - 1) * FOLGA_CENTRAL_GIRO)), 1 / folhas);
+  return Array<Afim>(folhas).fill(cada);
 }
 
 /**

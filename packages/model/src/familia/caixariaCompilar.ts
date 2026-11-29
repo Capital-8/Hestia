@@ -13,6 +13,7 @@ import {
   type BordasExternas,
   type CaixaAfim,
 } from './caixariaAfim.ts';
+import { aplicarAjustesDePecas } from './caixariaAjustesAplicar.ts';
 import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
 import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
@@ -343,7 +344,8 @@ export function sincronizarCaixaria(f: Familia): void {
   garantirParametro(f, { id: 'mat_fundo', nome: 'Material do fundo', tipo: 'material', escopo: 'tipo', padrao: 'mdf6', grupo: 'Material' });
 
   normalizarPreenchimentosDivididos(f.caixaria);
-  const { pecas: compiladas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
+  const { pecas: compiladasBrutas, ferragens: ferragensCompiladas } = compilarCaixaria(f);
+  const compiladas = aplicarAjustesDePecas(compiladasBrutas, f.caixaria.ajustes);
   const desvinculadas = new Set(f.caixaria.pecasDesvinculadas ?? []);
 
   const existentesDesvinculadas = new Map<string, Peca>();

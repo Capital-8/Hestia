@@ -165,15 +165,27 @@ function compilarPorta(
     return;
   }
 
-  // Giro: folha única (dobradiça em `abre`) ou dupla (uma folha de cada lado, dobradiças nas bordas externas).
-  const [meia] = larguraDasFolhas(frente, util);
-  const folhasGiro: { sufixo: string; nome: string; x: Afim; w: Afim; lado: Lado }[] =
+  // Giro: folha única (dobradiça em `abre`), dupla (uma de cada lado) ou N folhas lado a lado (dobradiças nas bordas
+  // externas: a primeira metade abre para a esquerda, a segunda para a direita).
+  const larguras = larguraDasFolhas(frente, util);
+  const [meia] = larguras;
+  const passoGiro = addAfim(meia!, afim(0, 0, FOLGA_CENTRAL_GIRO));
+  const folhasGiro: { sufixo: string; nome: string; x: Afim; w: Afim; lado: Lado; interna: boolean }[] =
     folhas === 2
       ? [
-          { sufixo: '_1', nome: 'Porta esquerda', x: x0, w: meia!, lado: 'esquerda' },
-          { sufixo: '_2', nome: 'Porta direita', x: addAfim(x0, addAfim(meia!, afim(0, 0, FOLGA_CENTRAL_GIRO))), w: meia!, lado: 'direita' },
+          { sufixo: '_1', nome: 'Porta esquerda', x: x0, w: meia!, lado: 'esquerda', interna: false },
+          { sufixo: '_2', nome: 'Porta direita', x: addAfim(x0, addAfim(meia!, afim(0, 0, FOLGA_CENTRAL_GIRO))), w: meia!, lado: 'direita', interna: false },
         ]
-      : [{ sufixo: '', nome: 'Porta', x: x0, w: util, lado: frente.abre === 'direita' ? 'direita' : 'esquerda' }];
+      : folhas > 2
+        ? Array.from({ length: folhas }, (_, k) => ({
+            sufixo: `_${k + 1}`,
+            nome: `Porta ${k + 1}`,
+            x: addAfim(x0, scaleAfim(passoGiro, k)),
+            w: meia!,
+            lado: (k < folhas / 2 ? 'esquerda' : 'direita') as Lado,
+            interna: true,
+          }))
+        : [{ sufixo: '', nome: 'Porta', x: x0, w: util, lado: frente.abre === 'direita' ? 'direita' : 'esquerda', interna: false }];
 
   for (const f of folhasGiro) {
     pecas.push(
@@ -191,6 +203,11 @@ function compilarPorta(
       }),
     );
     const vizinhos = vizinhancaDaFolha(portas, frente, f.lado);
+    // Folha de uma porta de N folhas: a vizinha da própria porta, do outro lado da junta, conta como vizinha oposta.
+    if (f.interna) {
+      const k = Number(f.sufixo.slice(1)) - 1;
+      if ((f.lado === 'esquerda' && k > 0) || (f.lado === 'direita' && k < folhas - 1)) vizinhos.oposta = true;
+    }
     const tipo = tipoDeDobradica(vizinhos.mesmo, vizinhos.oposta);
     ferragens.push(
       novaFerragem(`cx_fer_dobradica_frente_${id}${f.sufixo}`, `Dobradiça ${tipo}`, formulaDobradicas(hTexto), ferragensUsadas),
