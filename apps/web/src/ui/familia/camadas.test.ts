@@ -22,7 +22,7 @@ import {
 } from './camadas.ts';
 
 const TODOS_OS_MODOS: ModoInteracao3DFamilia[] = [
-  'selecionar', 'prateleira', 'divisoria', 'frente', 'fachada_dividir', 'fachada_porta', 'porta', 'gavetas', 'cabideiro',
+  'selecionar', 'prateleira', 'divisoria', 'frente', 'fachada_dividir', 'fachada_porta', 'fachada_gaveta', 'porta', 'gavetas', 'gaveta_interna', 'cabideiro',
   'ripado', 'sapateira', 'tampo', 'tamponamento', 'recorte',
 ];
 const nada: SelecaoDoPainel = { sel: null, aninhadosSel: [], parteSel: null, vaoSel: null };
@@ -48,24 +48,25 @@ describe('ferramentas por camada', () => {
     expect(camadaDoModo('selecionar')).toBeNull();
   });
 
-  it('Caixa tem tampo e recorte; Interior tem prateleira, divisória, gavetas, cabideiro, ripado e sapateira', () => {
+  it('Caixa tem tampo e recorte; Interior tem prateleira, divisória, gavetas, gaveta interna, cabideiro, ripado e sapateira', () => {
     expect(ferramentasDaCamada('caixa', 'basico').map((f) => f.modo3d)).toEqual(['selecionar', 'tampo', 'recorte']);
-    expect(ferramentasDaCamada('interior', 'basico').map((f) => f.modo3d)).toEqual(['selecionar', 'prateleira', 'divisoria', 'gavetas', 'cabideiro', 'ripado', 'sapateira']);
+    expect(ferramentasDaCamada('interior', 'basico').map((f) => f.modo3d)).toEqual(['selecionar', 'prateleira', 'divisoria', 'gavetas', 'gaveta_interna', 'cabideiro', 'ripado', 'sapateira']);
   });
 
-  it('as ferramentas de porta ficam só na Fachada: um caminho por camada (Desenhar porta, Dividir frente)', () => {
+  it('as ferramentas de porta ficam só na Fachada: um caminho por camada (Desenhar porta, Desenhar gaveta, Dividir frente)', () => {
     expect(camadaDoModo('fachada_porta')).toBe('fachada');
+    expect(camadaDoModo('fachada_gaveta')).toBe('fachada');
     expect(camadaDoModo('fachada_dividir')).toBe('fachada');
     expect(camadaDoModo('porta')).toBe('fachada');
     expect(camadaDoModo('frente')).toBe('fachada');
     for (const c of CAMADAS.filter((x) => x !== 'fachada')) {
       expect(ferramentasDaCamada(c, 'avancado').some((f) => f.modo3d === 'porta' || f.modo3d === 'fachada_porta'), c).toBe(false);
     }
-    expect(ferramentasDaCamada('fachada', 'basico').map((f) => f.modo3d)).toEqual(['selecionar', 'fachada_porta', 'fachada_dividir']);
+    expect(ferramentasDaCamada('fachada', 'basico').map((f) => f.modo3d)).toEqual(['selecionar', 'fachada_porta', 'fachada_gaveta', 'fachada_dividir']);
   });
 
   it('no Básico os modos antigos da fachada somem; no Avançado voltam', () => {
-    expect(ferramentasDaCamada('fachada', 'avancado').map((f) => f.modo3d)).toEqual(['selecionar', 'fachada_porta', 'fachada_dividir', 'porta', 'frente']);
+    expect(ferramentasDaCamada('fachada', 'avancado').map((f) => f.modo3d)).toEqual(['selecionar', 'fachada_porta', 'fachada_gaveta', 'fachada_dividir', 'porta', 'frente']);
     expect(modoVisivelNoNivel('porta', 'basico')).toBe(false);
     expect(modoVisivelNoNivel('frente', 'basico')).toBe(false);
     expect(modoVisivelNoNivel('porta', 'avancado')).toBe(true);

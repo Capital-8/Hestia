@@ -17,14 +17,18 @@ import {
   contextoDaFachada,
   corteSobPonto,
   eixoDoCorteNovo,
+  opcoesDaGaveta,
   opcoesDaPorta,
   opcoesDoGesto,
   receitaCriarCorte,
+  receitaDesenharGavetas,
   receitaDesenharPorta,
   receitaMoverCorte,
   receitaRemoverCorte,
+  retanguloDaGavetaNoGesto,
   retanguloDaPortaNoGesto,
   textoCotaCorte,
+  textoCotaGavetas,
   textoCotaPorta,
   type EstadoDaPorta,
   type Tradutor,
@@ -43,13 +47,14 @@ import { decidirSelecao, type DecisaoSelecao } from './selecaoClique.ts';
  * (`fachadaGestoNucleo.ts`, `pecaArrasto.ts`): o mesmo arraste dá o mesmo resultado nas duas vistas.
  */
 
-export type FerramentaFrontal = 'selecionar' | 'porta' | 'dividir' | 'prateleira' | 'divisoria' | 'so3d';
+export type FerramentaFrontal = 'selecionar' | 'porta' | 'gaveta' | 'dividir' | 'prateleira' | 'divisoria' | 'so3d';
 
 /** Que gesto a vista frontal faz para o modo da ferramenta ativa (as ferramentas só do 3D viram `so3d`). */
 export function ferramentaDoModo(modo: ModoInteracao3DFamilia): FerramentaFrontal {
   switch (modo) {
     case 'selecionar': return 'selecionar';
     case 'fachada_porta': return 'porta';
+    case 'fachada_gaveta': return 'gaveta';
     case 'fachada_dividir': return 'dividir';
     case 'prateleira': return 'prateleira';
     case 'divisoria': return 'divisoria';
@@ -58,10 +63,11 @@ export function ferramentaDoModo(modo: ModoInteracao3DFamilia): FerramentaFronta
 }
 
 /** Chave do texto de ajuda de cada ferramenta na vista frontal. */
-export function chaveDaDicaFrontal(f: FerramentaFrontal, camada: CamadaFamilia): 'famv_dica_selecionar' | 'famv_dica_selecionar_interior' | 'famv_dica_porta' | 'famv_dica_dividir' | 'famv_dica_prateleira' | 'famv_dica_divisoria' | 'famv_dica_so_3d' {
+export function chaveDaDicaFrontal(f: FerramentaFrontal, camada: CamadaFamilia): 'famv_dica_selecionar' | 'famv_dica_selecionar_interior' | 'famv_dica_porta' | 'famg_dica_frontal' | 'famv_dica_dividir' | 'famv_dica_prateleira' | 'famv_dica_divisoria' | 'famv_dica_so_3d' {
   switch (f) {
     case 'selecionar': return camada === 'interior' ? 'famv_dica_selecionar_interior' : 'famv_dica_selecionar';
     case 'porta': return 'famv_dica_porta';
+    case 'gaveta': return 'famg_dica_frontal';
     case 'dividir': return 'famv_dica_dividir';
     case 'prateleira': return 'famv_dica_prateleira';
     case 'divisoria': return 'famv_dica_divisoria';
@@ -314,7 +320,7 @@ export class ControleFrontal {
     }
     const c = contextoDaFachada(e.familia, e.env);
     if (c === null) return VISUAL_VAZIO;
-    if (ferr === 'porta') {
+    if (ferr === 'porta' || ferr === 'gaveta') {
       const sn = pontoComSnap(p, c.grade, opcoesDoGesto(tec, 'fachada_porta'));
       this.gesto = { tipo: 'porta', inicio: { xMm: sn.xMm, zMm: sn.zMm }, tela: t };
       return this.mover(e, p, x, y, tec);
@@ -349,23 +355,27 @@ export class ControleFrontal {
     }
     const c = contextoDaFachada(e.familia, e.env);
     if (c === null) return VISUAL_VAZIO;
-    if (ferr === 'porta') {
+    if (ferr === 'porta' || ferr === 'gaveta') {
+      const gaveta = ferr === 'gaveta';
       if (g !== null && g.tipo === 'porta') {
-        const r = retanguloDaPortaNoGesto(c, g.inicio, p, tec, opcoesDaPorta(e.porta));
+        const ogav = opcoesDaGaveta(e.porta);
+        const r = gaveta
+          ? retanguloDaGavetaNoGesto(c, g.inicio, p, tec, ogav)
+          : retanguloDaPortaNoGesto(c, g.inicio, p, tec, opcoesDaPorta(e.porta));
         if (foiClique(g.tela, tela(x, y))) {
           const parte = parteNaPosicao(c.cx, p.xMm, p.zMm, c.medidas);
-          return { ...VISUAL_VAZIO, destaque: parte?.retangulo ?? null, texto: e.tt('famf_fach_clique_parte'), cursor: 'crosshair' };
+          return { ...VISUAL_VAZIO, destaque: parte?.retangulo ?? null, texto: e.tt(gaveta ? 'famg_clique_parte' : 'famf_fach_clique_parte'), cursor: 'crosshair' };
         }
         return {
           ...VISUAL_VAZIO,
           fantasma: { ret: r.ret, valido: r.erro === null },
-          texto: r.erro ?? textoCotaPorta(e.tt, r.ret, c.grade),
+          texto: r.erro ?? (gaveta ? textoCotaGavetas(e.tt, r.ret, c.grade, ogav.quantidade ?? 1) : textoCotaPorta(e.tt, r.ret, c.grade)),
           invalido: r.erro !== null,
           cursor: 'crosshair',
         };
       }
       const parte = parteNaPosicao(c.cx, p.xMm, p.zMm, c.medidas);
-      return { ...VISUAL_VAZIO, destaque: parte?.retangulo ?? null, texto: e.tt('famf_fach_dica_porta'), cursor: 'crosshair' };
+      return { ...VISUAL_VAZIO, destaque: parte?.retangulo ?? null, texto: e.tt(gaveta ? 'famg_dica_desenhar' : 'famf_fach_dica_porta'), cursor: 'crosshair' };
     }
     // Dividir frente.
     if (g !== null && (g.tipo === 'criar' || g.tipo === 'mover_corte')) {
@@ -429,12 +439,15 @@ export class ControleFrontal {
         : retanguloDoArrasto(g.inicio, p, c.grade, opcoesDoGesto(tec, 'fachada_porta'));
       if (ret === null) return vazio;
       let criada: string | undefined;
+      const gaveta = ferramentaDoModo(e.modo) === 'gaveta';
       return {
         visual: VISUAL_VAZIO,
         efeito: {
           tipo: 'receita',
-          rotulo: e.tt('famf_fach_acao_porta'),
-          receita: receitaDesenharPorta(ret, opcoesDaPorta(e.porta), c.medidas, (id) => { criada = id; }),
+          rotulo: e.tt(gaveta ? 'famg_acao_gavetas' : 'famf_fach_acao_porta'),
+          receita: gaveta
+            ? receitaDesenharGavetas(ret, opcoesDaGaveta(e.porta), c.medidas, (id) => { criada = id; })
+            : receitaDesenharPorta(ret, opcoesDaPorta(e.porta), c.medidas, (id) => { criada = id; }),
           parteCriada: () => criada,
         },
       };

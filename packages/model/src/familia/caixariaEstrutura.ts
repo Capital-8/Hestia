@@ -1,5 +1,6 @@
 import { garantirCaixaria } from './caixaria.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
+import { clonarSeguro } from './dependencias.ts';
 import { LADOS_SAPATA } from './caixariaSapataCompilar.ts';
 import { RECUO_GAVETA_INTERNA_MAX_MM } from './gavetaCaixa.ts';
 import type { Familia } from './tipos.ts';
@@ -121,7 +122,7 @@ export function preencherVao(f: Familia, vaoId: string, preenchimento: Preenchim
   if (preenchimento.tipo === 'nenhum') {
     delete achado.vao.preenchimento;
   } else {
-    achado.vao.preenchimento = structuredClone(preenchimento);
+    achado.vao.preenchimento = clonarSeguro(preenchimento);
   }
   sincronizarCaixaria(f);
   return null;
@@ -200,7 +201,7 @@ export function definirTampoCaixaria(f: Familia, tampo: TampoCaixa | null): stri
 
   const cx = garantirCaixaria(f);
   if (tampo === null) delete cx.tampo;
-  else cx.tampo = structuredClone(tampo);
+  else cx.tampo = clonarSeguro(tampo);
   sincronizarCaixaria(f);
   return null;
 }
@@ -219,7 +220,7 @@ export function definirTamponamentosCaixaria(f: Familia, tamponamentos: Tamponam
 
   const cx = garantirCaixaria(f);
   if (tamponamentos === null) delete cx.tamponamentos;
-  else cx.tamponamentos = structuredClone(tamponamentos);
+  else cx.tamponamentos = clonarSeguro(tamponamentos);
   sincronizarCaixaria(f);
   return null;
 }

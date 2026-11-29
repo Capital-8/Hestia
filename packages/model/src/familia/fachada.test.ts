@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { criarFamiliaCaixaria, dividirVaoEmIguais, garantirCaixaria } from './caixaria.ts';
 import { preencherVao } from './caixariaEstrutura.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
-import { compilarFrentes } from './caixariaFrentesCompilar.ts';
 import { tentar } from './expressao.ts';
 import {
   ajustarPortaDaFachada,

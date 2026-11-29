@@ -29,6 +29,8 @@ export function FerramentaAtiva(): ReactElement | null {
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const montagemFrente = useFamilia((s) => s.montagemFrente);
   const qtdGavetas = useFamilia((s) => s.qtdGavetas);
+  const recuoGavetaInterna = useFamilia((s) => s.recuoGavetaInterna);
+  const frenteInternaBaixa = useFamilia((s) => s.frenteInternaBaixa);
   /** Com frentes, a inclusão é pela faixa: o painel não põe porta no módulo inteiro nem usa o estilo por vão. */
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const set = useFamilia.getState().set;
@@ -76,7 +78,7 @@ export function FerramentaAtiva(): ReactElement | null {
           </div>
         </>
       )}
-      {modo3d === 'gavetas' && (
+      {(modo3d === 'gavetas' || modo3d === 'gaveta_interna') && (
         <>
           <div className="fam-row">
             <label>{t('famf_qtd_rapida')}</label>
@@ -88,8 +90,19 @@ export function FerramentaAtiva(): ReactElement | null {
           </div>
           <LinhaNumero id="cx-tool-gav-qtd" rotulo={t('famf_quantidade')} valor={qtdGavetas} min={1} max={24}
             onChange={(v) => Number.isInteger(v) && set({ qtdGavetas: v })} />
-          {!temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
-          {temFrentes && <AvisoGavetaFrentes quantidade={qtdGavetas} />}
+          {modo3d === 'gavetas' && !temFrentes && <LinhaSelect id="cx-tool-gav-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />}
+          {modo3d === 'gavetas' && temFrentes && <AvisoGavetaFrentes quantidade={qtdGavetas} />}
+          {modo3d === 'gaveta_interna' && (
+            <>
+              <LinhaNumero id="cx-tool-gavint-recuo" rotulo={t('famg_interna_recuo')} valor={recuoGavetaInterna} min={0} max={200} step={5}
+                onChange={(v) => set({ recuoGavetaInterna: v })} />
+              <div className="fam-row">
+                <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={frenteInternaBaixa} onChange={(e) => set({ frenteInternaBaixa: e.target.checked })} /> {t('famg_interna_baixa')}
+                </label>
+              </div>
+            </>
+          )}
         </>
       )}
       <OpcoesFerramentaFachada />

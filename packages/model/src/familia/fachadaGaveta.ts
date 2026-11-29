@@ -1,6 +1,7 @@
 import { avaliarAfim } from './caixariaAfim.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { removerItemDivisao } from './caixariaRemocao.ts';
+import { clonarSeguro } from './dependencias.ts';
 import { LADO_MINIMO_PARTE_MM, fachadaInterno, retanguloFinalDaFrente, type ResultadoFachada, type RetanguloMm } from './fachada.ts';
 import { validarAreas, type AreaFrente } from './frentesGrade.ts';
 import {
@@ -278,7 +279,7 @@ export function removerPrateleiraQueColide(f: Familia, vaoId: string, itemId: st
   const m = medidasDe(medidas);
   const d = arvoreDaCaixaria(cx, { L: m.L, A: m.A, P: medidas.P ?? 0, esp: m.esp }).divisoes.find((x) => x.eixo === 'z' && x.vaoId === vaoId && x.itemId === itemId);
   if (d === undefined) return 'a prateleira não existe';
-  const trabalho: Familia = { ...f, caixaria: structuredClone(cx) };
+  const trabalho: Familia = { ...f, caixaria: clonarSeguro(cx) };
   const cx2 = trabalho.caixaria!;
   const antes: Array<{ frente: FrenteModulo; ret: RetanguloMm }> = [];
   const grade0 = gradeMm(cx2, m);

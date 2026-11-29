@@ -75,6 +75,19 @@ function tratarCliqueVao(clique: CliqueVao3D, env: Record<string, unknown>): voi
     return;
   }
 
+  if (s.modo3d === 'gaveta_interna') {
+    const erro = executarPeca('Inserir gaveta interna no vão', (f) =>
+      preencherVao(f, clique.vaoId, {
+        tipo: 'gavetas',
+        quantidade: s.qtdGavetas,
+        montagem: 'embutida',
+        interna: { recuo: s.recuoGavetaInterna, frenteBaixa: s.frenteInternaBaixa },
+      }),
+    );
+    if (erro === null) s.set({ vaoSel: clique.vaoId });
+    return;
+  }
+
   if (s.modo3d === 'cabideiro') {
     const erro = executarPeca('Inserir cabideiro no vão', (f) =>
       preencherVao(f, clique.vaoId, { tipo: 'cabideiro' }),

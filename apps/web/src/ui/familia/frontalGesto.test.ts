@@ -170,7 +170,8 @@ describe('mover prateleira na frontal: a mesma regra do arraste no 3D', () => {
     const mov = divisaoMovelNoPonto(e, { xMm: 400, zMm: 360 })!;
     const alvos = alvosDeSnap(e.pecas, e.vaos, 2, mov.peca.id);
     const r = moverDivisaoAte(mov.ctx, alvos, 360, { xMm: 400, zMm: 5000 }, { altKey: true, shiftKey: false });
-    expect(r.espacoMm).toBe(666);
+    // span 684 - esp 18 - ESPACO_MINIMO_MM (20) = 646 mm máximo abaixo da chapa
+    expect(r.espacoMm).toBe(646);
   });
 
   it('retângulo deslocado anda só no eixo da divisão', () => {

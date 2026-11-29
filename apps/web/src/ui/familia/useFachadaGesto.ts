@@ -12,15 +12,20 @@ import { foiClique, pontoComSnap, posicaoDoCorte, retanguloDoArrasto, type Grade
 import {
   contextoDaFachada,
   corteSobPonto,
+  ehModoDeDesenho,
   eixoDoCorteNovo,
+  opcoesDaGaveta,
   opcoesDaPorta,
   opcoesDoGesto,
   receitaCriarCorte,
+  receitaDesenharGavetas,
   receitaDesenharPorta,
   receitaMoverCorte,
   receitaRemoverCorte,
+  retanguloDaGavetaNoGesto,
   retanguloDaPortaNoGesto,
   textoCotaCorte,
+  textoCotaGavetas,
   textoCotaPorta,
   type ContextoFachada,
 } from './fachadaGestoNucleo.ts';
@@ -28,9 +33,10 @@ import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /*
- * Gestos da fachada no 3D, nas ferramentas "Dividir frente" e "Desenhar porta". Tudo em mm no plano da frente.
+ * Gestos da fachada no 3D, nas ferramentas "Dividir frente", "Desenhar porta" e "Desenhar gaveta(s)". Tudo em mm no plano da frente.
  * - Desenhar porta: arrastar um retângulo (fantasma verde com cotas; vermelho se não vale); soltar cria os cortes que
  *   faltam e a porta, num passo de desfazer. Um clique sem arrastar põe a porta na parte da frente sob o clique.
+ * - Desenhar gaveta(s): o mesmo arraste; o retângulo vira N gavetas empilhadas, cada uma com caixa e corrediça.
  * - Dividir frente: a guia segue o mouse com snap; clicar cria o corte (horizontal ou vertical; Shift inverte); arrastar
  *   um corte existente (de qualquer eixo) o move; Delete apaga o corte sob o mouse. Alt desliga o snap; Shift (no
  *   desenho) usa 1 mm. Esc cancela o gesto. A órbita fica travada só durante o gesto; botão direito move a câmera.
@@ -76,19 +82,22 @@ export function useFachadaGesto(
     let ultimoCorteSob: CorteDaFachada | null = null;
 
     const tt = (k: Chave, a?: Record<string, string | number>): string => tRef.current(k, a);
-    const modo = (): 'fachada_porta' | 'fachada_dividir' | null => {
+    const modo = (): 'fachada_porta' | 'fachada_gaveta' | 'fachada_dividir' | null => {
       const m = useFamilia.getState().modo3d;
-      return m === 'fachada_porta' || m === 'fachada_dividir' ? m : null;
+      return m === 'fachada_porta' || m === 'fachada_gaveta' || m === 'fachada_dividir' ? m : null;
     };
     const contexto = (): ContextoFachada | null => contextoDaFachada(familiaRef.current, envRef.current);
     const opcoesDoEvento = opcoesDoGesto;
     const opcoesDaPortaAtual = () => opcoesDaPorta(useFamilia.getState());
+    const opcoesDaGavetaAtual = () => opcoesDaGaveta(useFamilia.getState());
 
-    /** Retângulo (mm) que a porta vai ocupar para o gesto atual, e o motivo se não vale. */
-    const retanguloDaPorta = (g: Gesto, fim: { xMm: number; zMm: number }, e: { altKey: boolean; shiftKey: boolean }): { ret: RetanguloMm; erro: string | null } | null => {
+    /** Retângulo (mm) que a porta (ou as gavetas) vai ocupar para o gesto atual, e o motivo se não vale. */
+    const retanguloDaPorta = (g: Gesto, fim: { xMm: number; zMm: number }, e: { altKey: boolean; shiftKey: boolean }, m: 'fachada_porta' | 'fachada_gaveta'): { ret: RetanguloMm; erro: string | null } | null => {
       const c = contexto();
       if (c === null) return null;
-      return retanguloDaPortaNoGesto(c, g.inicio, fim, e, opcoesDaPortaAtual());
+      return m === 'fachada_gaveta'
+        ? retanguloDaGavetaNoGesto(c, g.inicio, fim, e, opcoesDaGavetaAtual())
+        : retanguloDaPortaNoGesto(c, g.inicio, fim, e, opcoesDaPortaAtual());
     };
 
     const limparVisual = (): void => {
@@ -100,7 +109,8 @@ export function useFachadaGesto(
       setEstado(SEM_GESTO);
     };
 
-    const textoRetangulo = (ret: RetanguloMm, grade: GradeFachadaMm): string => textoCotaPorta(tt, ret, grade);
+    const textoRetangulo = (ret: RetanguloMm, grade: GradeFachadaMm, m: 'fachada_porta' | 'fachada_gaveta'): string =>
+      m === 'fachada_gaveta' ? textoCotaGavetas(tt, ret, grade, opcoesDaGavetaAtual().quantidade ?? 1) : textoCotaPorta(tt, ret, grade);
 
     const mostrarGuia = (eixo: 'x' | 'z', pos: number, grade: GradeFachadaMm, existente: boolean): void => {
       visualizadorRef.current?.definirGuiaFachada(eixo, pos);
@@ -121,7 +131,7 @@ export function useFachadaGesto(
       canvas.setPointerCapture(e.pointerId);
       v.bloquearOrbita(true);
       const base = { pid: e.pointerId, tela: { x: e.clientX, y: e.clientY } };
-      if (m === 'fachada_porta') {
+      if (ehModoDeDesenho(m)) {
         const sn = pontoComSnap(p, c.grade, opcoesDoEvento(e, m));
         gesto = { tipo: 'porta', ...base, inicio: { xMm: sn.xMm, zMm: sn.zMm } };
         return;
@@ -145,23 +155,23 @@ export function useFachadaGesto(
       if (c === null) return;
       const p = v.pontoNaFachada(e.clientX, e.clientY);
       if (p === null) return;
-      if (m === 'fachada_porta') {
+      if (ehModoDeDesenho(m)) {
         if (gesto !== null) {
-          const r = retanguloDaPorta(gesto, p, e);
+          const r = retanguloDaPorta(gesto, p, e, m);
           if (r === null) return;
           const pequeno = foiClique(gesto.tela, { x: e.clientX, y: e.clientY });
           if (pequeno) {
             const parte = parteNaPosicao(c.cx, p.xMm, p.zMm, c.medidas);
             v.definirFantasmaFachada(parte?.retangulo ?? null, parte !== null);
-            setEstado({ texto: tt('famf_fach_clique_parte'), invalido: false });
+            setEstado({ texto: tt(m === 'fachada_gaveta' ? 'famg_clique_parte' : 'famf_fach_clique_parte'), invalido: false });
             return;
           }
           v.definirFantasmaFachada(r.ret, r.erro === null);
-          setEstado({ texto: r.erro ?? textoRetangulo(r.ret, c.grade), invalido: r.erro !== null });
+          setEstado({ texto: r.erro ?? textoRetangulo(r.ret, c.grade, m), invalido: r.erro !== null });
         } else {
           const parte = parteNaPosicao(c.cx, p.xMm, p.zMm, c.medidas);
           v.definirFantasmaFachada(parte?.retangulo ?? null, true);
-          setEstado({ texto: tt('famf_fach_dica_porta'), invalido: false });
+          setEstado({ texto: tt(m === 'fachada_gaveta' ? 'famg_dica_desenhar' : 'famf_fach_dica_porta'), invalido: false });
         }
         return;
       }
@@ -201,7 +211,10 @@ export function useFachadaGesto(
         if (ret === null) return;
         const retFinal = ret;
         let id: string | undefined;
-        const erro = executarPeca(tt('famf_fach_acao_porta'), receitaDesenharPorta(retFinal, opcoesDaPortaAtual(), c.medidas, (novo) => { id = novo; }));
+        const capturar = (novo: string): void => { id = novo; };
+        const erro = m === 'fachada_gaveta'
+          ? executarPeca(tt('famg_acao_gavetas'), receitaDesenharGavetas(retFinal, opcoesDaGavetaAtual(), c.medidas, capturar))
+          : executarPeca(tt('famf_fach_acao_porta'), receitaDesenharPorta(retFinal, opcoesDaPortaAtual(), c.medidas, capturar));
         if (erro === null && id !== undefined) useFamilia.getState().set({ parteSel: id });
         return;
       }
@@ -271,7 +284,7 @@ export function useFachadaGesto(
   // Trocar de ferramenta limpa o que sobrou na tela.
   const modo3d = useFamilia((s) => s.modo3d);
   useEffect(() => {
-    if (modo3d === 'fachada_porta' || modo3d === 'fachada_dividir') return;
+    if (modo3d === 'fachada_porta' || modo3d === 'fachada_gaveta' || modo3d === 'fachada_dividir') return;
     visualizadorRef.current?.definirFantasmaFachada(null);
     visualizadorRef.current?.definirGuiaFachada(null, null);
     setEstado(SEM_GESTO);

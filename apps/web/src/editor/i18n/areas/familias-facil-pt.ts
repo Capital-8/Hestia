@@ -183,7 +183,7 @@ export const PT_FAMILIAS_FACIL = {
   famf_fach_sobre: "Sobreposição",
   famf_sobre_sobreposta: "Sobreposta (cobre a lateral)",
   famf_sobre_meia: "Meia sobreposição",
-  famf_sobre_embutida: "Embutida (dentro do vão)",
+  famf_sobre_embutida: "Embutida (dentro do espaço)",
   famf_sobre_padrao: "Padrão do móvel",
   famf_fach_folga: "Folga (mm)",
   famf_fach_folhas: "Folhas",

@@ -91,7 +91,7 @@ export function EditorPreenchimentoVao({
       {p.tipo === 'gavetas' && (
         <>
           <div className="fam-row">
-            <label>Qtd. gavetas</label>
+            <label>{t('famg_qtd_gavetas')}</label>
             <div className="fam-cx-pills" style={{ padding: 0 }}>
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <button key={n} type="button" className={`fam-cx-pill${p.quantidade === n ? ' on' : ''}`}
@@ -99,9 +99,33 @@ export function EditorPreenchimentoVao({
               ))}
             </div>
           </div>
-          <LinhaNumero id="cx-vao-gav-qtd" rotulo="Quantidade" valor={p.quantidade} min={1} max={24}
+          <LinhaNumero id="cx-vao-gav-qtd" rotulo={t('famf_quantidade')} valor={p.quantidade} min={1} max={24}
             onChange={(quantidade) => Number.isInteger(quantidade) && atualizar({ ...p, quantidade })} />
-          <LinhaSelect id="cx-vao-gav-mont" rotulo="Montagem" valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
+          <div className="fam-row">
+            <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
+              <input type="checkbox" checked={p.interna !== undefined} onChange={(e) => {
+                if (e.target.checked) atualizar({ ...p, interna: p.interna ?? { recuo: 20, frenteBaixa: false } });
+                else {
+                  const { interna: _rm, ...resto } = p;
+                  atualizar(resto);
+                }
+              }} /> {t('famg_interna_toggle')}
+            </label>
+          </div>
+          {p.interna !== undefined ? (
+            <>
+              <LinhaNumero id="cx-vao-gavint-recuo" rotulo={t('famg_interna_recuo')} valor={p.interna.recuo ?? 20} min={0} max={200} step={5}
+                onChange={(recuo) => atualizar({ ...p, interna: { ...p.interna, recuo } })} />
+              <div className="fam-row">
+                <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
+                  <input type="checkbox" checked={p.interna.frenteBaixa === true}
+                    onChange={(e) => atualizar({ ...p, interna: { ...p.interna, frenteBaixa: e.target.checked } })} /> {t('famg_interna_baixa')}
+                </label>
+              </div>
+            </>
+          ) : (
+            <LinhaSelect id="cx-vao-gav-mont" rotulo={t('famf_montagem')} valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
+          )}
         </>
       )}
       {p.tipo === 'cabideiro' && (

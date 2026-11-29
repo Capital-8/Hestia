@@ -1,5 +1,7 @@
 import {
+  conferirGavetasDaFachada,
   cortesDaFachada,
+  desenharGavetasNaFachada,
   desenharPortaNaFachada,
   dividirFachada,
   gradeDaCaixaria,
@@ -9,6 +11,7 @@ import {
   type Caixaria,
   type CorteDaFachada,
   type Familia,
+  type OpcoesGavetas,
   type OpcoesPorta,
   type RetanguloMm,
   type SobreposicaoFrente,
@@ -33,7 +36,10 @@ import { medidasParaGrade } from './frentesTela.ts';
  * de gravação (um passo de desfazer cada).
  */
 
-export type ModoFachada = 'fachada_porta' | 'fachada_dividir';
+export type ModoFachada = 'fachada_porta' | 'fachada_gaveta' | 'fachada_dividir';
+
+/** Os dois modos que desenham um retângulo na frente (porta ou gavetas); Dividir frente é o outro. */
+export const ehModoDeDesenho = (m: ModoFachada | string): m is 'fachada_porta' | 'fachada_gaveta' => m === 'fachada_porta' || m === 'fachada_gaveta';
 export type EixoCorteFachada = 'x' | 'z';
 export type Tradutor = (chave: keyof Dict, args?: Record<string, string | number>) => string;
 
@@ -65,7 +71,7 @@ export interface TeclasGesto {
 
 /** Alt desliga o encaixe; Shift usa grade de 1 mm só no desenho da porta (no corte, Shift troca o eixo). */
 export function opcoesDoGesto(e: TeclasGesto, modo: ModoFachada): OpcoesGesto {
-  return { snap: !e.altKey, fino: modo === 'fachada_porta' && e.shiftKey };
+  return { snap: !e.altKey, fino: ehModoDeDesenho(modo) && e.shiftKey };
 }
 
 /** Campos do estado do editor que valem para a próxima porta desenhada. */
@@ -74,12 +80,23 @@ export interface EstadoDaPorta {
   ladoDesenho: 'esquerda' | 'direita';
   sobreposicaoDesenho: SobreposicaoFrente | null;
   folgaDesenho: number | null;
+  /** Quantas gavetas a ferramenta Desenhar gaveta(s) empilha no retângulo (padrão 3). */
+  gavetasDesenho?: number;
 }
 
 export function opcoesDaPorta(s: EstadoDaPorta): OpcoesPorta {
   return {
     folhas: s.folhasDesenho,
     abre: s.ladoDesenho,
+    ...(s.sobreposicaoDesenho !== null ? { sobreposicao: s.sobreposicaoDesenho } : {}),
+    ...(s.folgaDesenho !== null ? { folga: s.folgaDesenho } : {}),
+  };
+}
+
+/** Opções das gavetas desenhadas: quantidade, sobreposição e folga (as mesmas da porta) e caixa completa. */
+export function opcoesDaGaveta(s: EstadoDaPorta): OpcoesGavetas {
+  return {
+    quantidade: s.gavetasDesenho ?? 3,
     ...(s.sobreposicaoDesenho !== null ? { sobreposicao: s.sobreposicaoDesenho } : {}),
     ...(s.folgaDesenho !== null ? { folga: s.folgaDesenho } : {}),
   };
@@ -115,7 +132,30 @@ export function retanguloDaPortaNoGesto(
   return { ret, erro: r.erro };
 }
 
+/**
+ * Retângulo (mm) que as gavetas vão ocupar para um arraste de `inicio` (já com snap) até `fim`, e o motivo se não vale.
+ * Testa numa cópia: a caixaria não muda.
+ */
+export function retanguloDaGavetaNoGesto(
+  c: ContextoFachada,
+  inicio: PontoMm,
+  fim: PontoMm,
+  e: TeclasGesto,
+  opcoes: OpcoesGavetas,
+): { ret: RetanguloMm; erro: string | null } {
+  const ret = retanguloDoArrasto(inicio, fim, c.grade, opcoesDoGesto(e, 'fachada_gaveta'));
+  const copia = structuredClone(c.cx);
+  const r = desenharGavetasNaFachada(copia, ret, opcoes, c.medidas);
+  return { ret, erro: r.erro };
+}
+
 const n1 = (v: number): number => Math.round(v * 10) / 10;
+
+/** Texto da cota ao vivo das gavetas: quantas, altura de cada uma (iguais), largura e distâncias da esquerda e da base. */
+export function textoCotaGavetas(tt: Tradutor, ret: RetanguloMm, grade: GradeFachadaMm, n: number): string {
+  const c = cotasDoRetangulo(ret, grade);
+  return tt('famg_cota_gavetas', { n, h: n1(c.alturaMm / Math.max(1, n)), l: n1(c.larguraMm), x: n1(c.daEsquerdaMm), z: n1(c.daBaseMm) });
+}
 
 /** Texto da cota ao vivo da porta (largura, altura e distâncias das bordas). */
 export function textoCotaPorta(tt: Tradutor, ret: RetanguloMm, grade: GradeFachadaMm): string {
@@ -140,6 +180,23 @@ export function receitaDesenharPorta(
   return (f) => {
     if (f.caixaria === undefined) return 'família sem caixaria';
     const r = desenharPortaNaFachada(f.caixaria, ret, opcoes, medidas);
+    if (r.erro !== null) return r.erro;
+    if (r.id !== undefined) capturar?.(r.id);
+    sincronizarCaixaria(f);
+    return null;
+  };
+}
+
+/** Receita (um passo de desfazer) que grava as gavetas sobre `ret`; `capturar` recebe o id da primeira (a de baixo). */
+export function receitaDesenharGavetas(
+  ret: RetanguloMm,
+  opcoes: OpcoesGavetas,
+  medidas: MedidasDaFachada,
+  capturar?: (id: string) => void,
+): (f: Familia) => string | null {
+  return (f) => {
+    if (f.caixaria === undefined) return 'família sem caixaria';
+    const r = desenharGavetasNaFachada(f.caixaria, ret, opcoes, medidas);
     if (r.erro !== null) return r.erro;
     if (r.id !== undefined) capturar?.(r.id);
     sincronizarCaixaria(f);
@@ -172,6 +229,11 @@ export function receitaRemoverCorte(corteId: string, medidas: MedidasDaFachada):
     if (erro === null) sincronizarCaixaria(f);
     return erro;
   };
+}
+
+/** Conferência das caixas de gaveta da fachada nas medidas do contexto (P vem do ambiente). */
+export function conferenciaDasGavetas(c: ContextoFachada, profundidadeMm: number) {
+  return conferirGavetasDaFachada(c.cx, { ...c.medidas, P: profundidadeMm });
 }
 
 /** Cortes da fachada com a posição em mm (atalho para o contexto). */

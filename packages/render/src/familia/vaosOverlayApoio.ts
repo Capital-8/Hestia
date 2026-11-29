@@ -62,7 +62,7 @@ export function modoUsaFaceExterna(modo: ModoInteracao3DFamilia): boolean {
 
 /** Ferramentas da fachada: o 3D mostra a grade da frente e o picking de espaços fica desligado. */
 export function modoFachada(modo: ModoInteracao3DFamilia): boolean {
-  return modo === 'fachada_dividir' || modo === 'fachada_porta';
+  return modo === 'fachada_dividir' || modo === 'fachada_porta' || modo === 'fachada_gaveta';
 }
 
 export function modoUsaChapaFantasma(modo: ModoInteracao3DFamilia): boolean {

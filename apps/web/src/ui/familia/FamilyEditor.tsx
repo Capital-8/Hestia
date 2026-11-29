@@ -106,6 +106,9 @@ function useAtalhos(): void {
       } else if (tecla === 'p') {
         e.preventDefault();
         s.set({ modo3d: 'fachada_porta', ferramenta: null, vaosMarcados: [] });
+      } else if (tecla === 'g') {
+        e.preventDefault();
+        s.set({ modo3d: 'fachada_gaveta', ferramenta: null, vaosMarcados: [] });
       } else if (tecla === 'd') {
         e.preventDefault();
         s.set({ modo3d: 'fachada_dividir', ferramenta: null, vaosMarcados: [] });

@@ -75,7 +75,7 @@ function estiloDaPeca(p: PecaFrontal, camada: string, selecionada: boolean): { f
   return { fill, fillOpacity: p.papel === 'fundo' ? 0.7 : 1, stroke: 'var(--line-strong)', strokeWidth: 0.8, ...sel };
 }
 
-type PropsRetangulo = Omit<SVGProps<SVGRectElement>, 'x' | 'y' | 'width' | 'height'> & { q: QuadroFrontal; r: RetanguloMm; 'data-id'?: string };
+type PropsRetangulo = Omit<SVGProps<SVGRectElement>, 'x' | 'y' | 'width' | 'height' | 'r'> & { q: QuadroFrontal; r: RetanguloMm; 'data-id'?: string };
 
 function Retangulo({ q, r, ...resto }: PropsRetangulo): ReactElement {
   const t = retanguloEmTela(q, r);
@@ -100,6 +100,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalPr
   const ladoDesenho = useFamilia((s) => s.ladoDesenho);
   const sobreposicaoDesenho = useFamilia((s) => s.sobreposicaoDesenho);
   const folgaDesenho = useFamilia((s) => s.folgaDesenho);
+  const gavetasDesenho = useFamilia((s) => s.gavetasDesenho);
   const eixoCorte = useFamilia((s) => s.eixoCorte);
   const partesDivisao = useFamilia((s) => s.partesDivisao);
   const recuoFrente = useFamilia((s) => s.recuoFrentePadrao);
@@ -134,7 +135,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalPr
 
   const entrada = (): EntradaFrontal => ({
     familia, env, pecas, pecasF, vaos, modo, camada, alvoSelecao, vaoSel,
-    porta: { folhasDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho },
+    porta: { folhasDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho, gavetasDesenho },
     eixoCorte, partesDivisao, recuoFrente,
     tolMm: q === null ? 5 : toleranciaEmMm(q, TOL_PX),
     tt: t,
@@ -230,7 +231,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalPr
   const canto1 = pos(limites.x1, limites.z1);
   const larguraMm = r0(limites.x1 - limites.x0);
   const alturaMm = r0(limites.z1 - limites.z0);
-  const mostrarGrade = camada === 'fachada' || ferramenta === 'porta' || ferramenta === 'dividir';
+  const mostrarGrade = camada === 'fachada' || ferramenta === 'porta' || ferramenta === 'gaveta' || ferramenta === 'dividir';
   const g = ctxF?.grade ?? null;
   // Cotas do chão à direita, sem empilhar texto: pula a que ficaria a menos de 12 px da anterior.
   const cotasChao: Array<{ zMm: number; y: number }> = [];

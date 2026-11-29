@@ -1,4 +1,5 @@
 import { avaliarAfim } from './caixariaCompilar.ts';
+import { clonarSeguro } from './dependencias.ts';
 import { areasSeSobrepoem, validarAreas, type AreaFrente, type EixoLinha } from './frentesGrade.ts';
 import {
   FOLGA_FRENTES_MAX,
@@ -167,7 +168,7 @@ function gradeMm(cx: Caixaria, m: Required<MedidasFrentes>): GradeMm {
 
 /** Cópia profunda do que a fachada altera (o registro de frentes), para recusar sem sujar a caixa. */
 function copiaDoRegistro(cx: Caixaria): Caixaria {
-  return { ...cx, frentes: structuredClone(cx.frentes ?? { linhasExtras: [], frentes: [], origem: 'fachada' as const }) };
+  return { ...cx, frentes: clonarSeguro(cx.frentes ?? { linhasExtras: [], frentes: [], origem: 'fachada' as const }) };
 }
 
 function idLivre(usados: readonly string[], base: string): string {
@@ -499,7 +500,7 @@ export function dividirParteFachada(cx: Caixaria, frenteId: string, eixo: EixoLi
   const direita: AreaFrente = eixo === 'x' ? { ...a, c0: ini } : { ...a, r0: ini };
   const idNovo = idLivre(reg.frentes.map((x) => x.id), original.tipo === 'gavetas' ? 'gavetas' : original.tipo === 'porta' ? 'porta' : 'parte');
   f.area = { ...esquerda };
-  reg.frentes.push({ ...structuredClone(f), id: idNovo, area: { ...direita, id: idNovo } });
+  reg.frentes.push({ ...clonarSeguro(f), id: idNovo, area: { ...direita, id: idNovo } });
   const erro = validarAreas(reg.frentes.map((x) => x.area), g.xs.length - 1, g.zs.length - 1);
   if (erro !== null) return falha(erro);
   for (const x of [f, reg.frentes[reg.frentes.length - 1]!]) {
@@ -565,7 +566,7 @@ export function espacosComPortaPropria(cx: Caixaria): string[] {
 export function migrarPortasDosEspacos(cx: Caixaria, medidas: MedidasFrentes): { migradas: number; ignoradas: number } {
   const m = medidasDe(medidas);
   const trabalho = copiaDoRegistro(cx);
-  const raiz = structuredClone(cx.raiz);
+  const raiz = clonarSeguro(cx.raiz);
   const vistos: Vao[] = [];
   vaosComPorta(raiz, vistos);
   const folhas = folhasDaCaixaria({ ...cx, raiz }, m.L, m.A, m.esp);

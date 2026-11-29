@@ -102,6 +102,11 @@ export interface FamiliaState {
   ladoDesenho: 'esquerda' | 'direita';
   sobreposicaoDesenho: SobreposicaoFrente | null;
   folgaDesenho: number | null;
+  /** Desenhar gaveta(s): quantas gavetas de alturas iguais o retângulo recebe (1 a 12); depois se ajusta arrastando os cortes. */
+  gavetasDesenho: number;
+  /** Gaveta interna (sem frente): recuo (mm) da frente do espaço e frente interna baixa em vez de alta. */
+  recuoGavetaInterna: number;
+  frenteInternaBaixa: boolean;
   /** Dividir frente: linha do corte (`z` horizontal, `x` vertical). */
   eixoCorte: 'x' | 'z';
   estiloPorta: EstiloPorta;
@@ -239,6 +244,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     ladoDesenho: 'esquerda',
     sobreposicaoDesenho: null,
     folgaDesenho: null,
+    gavetasDesenho: 3,
+    recuoGavetaInterna: 20,
+    frenteInternaBaixa: false,
     eixoCorte: 'z',
     estiloPorta: 'giro_2',
     folhasPorta: 1,

@@ -69,12 +69,14 @@ export const FERRAMENTAS: readonly FerramentaCamada[] = [
   { id: 'prateleira', camada: 'interior', icone: 'beam', chave: 'famf_rb_prateleira', dicaChave: 'famf_rb_prateleira_dica', modo3d: 'prateleira', grupo: 'dividir' },
   { id: 'divisoria', camada: 'interior', icone: 'column', chave: 'famf_rb_divisoria', dicaChave: 'famf_rb_divisoria_dica', modo3d: 'divisoria', grupo: 'dividir' },
   { id: 'gavetas', camada: 'interior', icone: 'schedule', chave: 'famf_rb_gavetas', dicaChave: 'famf_rb_gavetas_dica', modo3d: 'gavetas', grupo: 'conteudo' },
+  { id: 'gaveta_interna', camada: 'interior', icone: 'layers', chave: 'famg_rb_interna', dicaChave: 'famg_rb_interna_dica', modo3d: 'gaveta_interna', grupo: 'conteudo' },
   { id: 'cabideiro', camada: 'interior', icone: 'railing', chave: 'famf_rb_cabideiro', dicaChave: 'famf_rb_cabideiro_dica', modo3d: 'cabideiro', grupo: 'conteudo' },
   { id: 'ripado', camada: 'interior', icone: 'curtain', chave: 'famf_rb_ripado', dicaChave: 'famf_rb_ripado_dica', modo3d: 'ripado', grupo: 'conteudo' },
   { id: 'sapateira', camada: 'interior', icone: 'layers', chave: 'famf_rb_sapateira', dicaChave: 'famf_rb_sapateira_dica', modo3d: 'sapateira', grupo: 'conteudo' },
-  // Fachada: a frente. Um caminho só para a porta (Desenhar porta); os modos antigos ficam no Avançado.
+  // Fachada: a frente. Um caminho só para a porta (Desenhar porta) e gaveta completa (Desenhar gaveta); os modos antigos ficam no Avançado.
   selecionar('fachada', 'fachada'),
   { id: 'fachada_porta', camada: 'fachada', icone: 'door', chave: 'famf_rb_fachada_porta', dicaChave: 'famf_rb_fachada_porta_dica', modo3d: 'fachada_porta', grupo: 'frente' },
+  { id: 'fachada_gaveta', camada: 'fachada', icone: 'schedule', chave: 'famg_rb_desenhar', dicaChave: 'famg_rb_desenhar_dica', modo3d: 'fachada_gaveta', grupo: 'frente' },
   { id: 'fachada_dividir', camada: 'fachada', icone: 'split', chave: 'famf_rb_fachada_dividir', dicaChave: 'famf_rb_fachada_dividir_dica', modo3d: 'fachada_dividir', grupo: 'frente' },
   { id: 'porta_espaco', camada: 'fachada', icone: 'opening', chave: 'famc_ferr_porta_espaco', dicaChave: 'famc_ferr_porta_espaco_dica', modo3d: 'porta', menuPorta: true, avancado: true, grupo: 'antigo' },
   { id: 'frente_espacos', camada: 'fachada', icone: 'front', chave: 'famc_ferr_frente_espacos', dicaChave: 'famc_ferr_frente_espacos_dica', modo3d: 'frente', avancado: true, grupo: 'antigo' },
