@@ -68,7 +68,7 @@ describe('exportarCenaDoProjeto', () => {
     const e = exportarCenaDoProjeto(projetoDaFixture(), { revision: 7 });
     expect(e.resumo.entidades).toBe(3);
     expect(e.resumo.luzes).toBe(0);
-    expect(e.resumo.materiais).toBe(52); // G-materiais: catálogo padrão ganhou os materiais CC0 texturizados
+    expect(e.resumo.materiais).toBe(62); // catálogo padrão com os materiais CC0 texturizados (2565a43a: 52 -> 62 medidos)
     expect(e.resumo.triangulos).toBe(240); // a parede tem malha (antes saía vazia: níveis vinham do editor, não do projeto)
     expect(e.resumo.bytes).toBeGreaterThan(0);
     expect(e.cena.revision).toBe(7);
