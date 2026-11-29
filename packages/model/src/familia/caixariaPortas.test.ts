@@ -135,9 +135,9 @@ describe('compilarFrentesCompleto: portas', () => {
     expect(nomes.filter((n) => n === 'Dobradiça supercurva')).toHaveLength(2);
   });
 
-  it('validação: giro com 3 folhas, correr com 1 folha, gavetas com 13 e folha única que abre dos dois lados são recusados', () => {
+  it('validação: giro com 13 folhas, correr com 1 folha, gavetas com 13 e folha única que abre dos dois lados são recusados', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
-    expect(definirFrente(cx, frente('a', 0, 0, 0, 0, { folhas: 3 }), 1, 1)).toBe('porta de giro tem 1 ou 2 folhas');
+    expect(definirFrente(cx, frente('a', 0, 0, 0, 0, { folhas: 13 }), 1, 1)).toBe('porta de giro tem de 1 a 12 folhas');
     expect(definirFrente(cx, frente('b', 0, 0, 0, 0, { folhas: 1, correr: true }), 1, 1)).toBe('porta de correr tem de 2 a 4 folhas');
     expect(definirFrente(cx, frente('c', 0, 0, 0, 0, { tipo: 'gavetas', quantidade: 13 }), 1, 1)).toBe('quantidade de gavetas de 1 a 12');
     expect(definirFrente(cx, frente('d', 0, 0, 0, 0, { abre: 'ambos' }), 1, 1)).toBe('folha única não abre dos dois lados');

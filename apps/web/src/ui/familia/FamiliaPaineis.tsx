@@ -12,13 +12,14 @@ import {
 } from '@hestia/model';
 import type { ReactElement, ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { useT } from '../../editor/i18n.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
 import { FamiliaCaixariaPainel } from './FamiliaCaixariaPainel.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
 import { FamiliaCaixariaPecaCtrl } from './FamiliaCaixariaPecaCtrl.tsx';
-import { mm } from './familiaDesenho.ts';
 import { FamiliaFabricacao } from './FamiliaFabricacao.tsx';
 import { FamiliaUsinagens } from './FamiliaUsinagens.tsx';
+import { FamiliaPecaMedidas } from './FamiliaPecaMedidas.tsx';
 import { FamiliaPecaAcoes } from './FamiliaPecaAcoes.tsx';
 import { FamiliaPecaArranjo } from './FamiliaPecaArranjo.tsx';
 import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
@@ -41,6 +42,7 @@ const Li = ({ cls = '', id, children, onClick }: { cls?: string; id?: string; ch
 };
 
 export function NavegadorFamilia(): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const tipoId = useFamilia((s) => s.tipoId);
   const escolherTipo = useFamilia((s) => s.escolherTipo);
@@ -53,11 +55,18 @@ export function NavegadorFamilia(): ReactElement {
   const nomes = familia.parametros.slice(0, 6).map((p) => p.id).join(' · ');
   return (
     <ul className="fam-tree">
-      <Li cls="h">▾ Parâmetros ({familia.parametros.length})</Li>
-      <Li cls="l2">{nomes}{familia.parametros.length > 6 ? '…' : ''}</Li>
-      <Li cls="l2"><span className="fam-sig">Σ</span> {derivados} derivados</Li>
-      <Li cls="h">▾ Planos de referência ({familia.planos.length})</Li>
-      <Li cls="l2">{familia.planos.map((p) => p.nome).join(' · ') || '—'}</Li>
+      <li className="fam-avancado-li">
+        <details>
+          <summary>{t('famf_avancado')}</summary>
+          <ul className="fam-tree">
+            <Li cls="h">▾ Parâmetros ({familia.parametros.length})</Li>
+            <Li cls="l2">{nomes}{familia.parametros.length > 6 ? '…' : ''}</Li>
+            <Li cls="l2"><span className="fam-sig">Σ</span> {derivados} derivados</Li>
+            <Li cls="h">▾ Planos de referência ({familia.planos.length})</Li>
+            <Li cls="l2">{familia.planos.map((p) => p.nome).join(' · ') || '—'}</Li>
+          </ul>
+        </details>
+      </li>
       <Li cls="h">▾ Peças ({familia.pecas.length} definidas, {res.pecas.length} resolvidas)</Li>
       <li className="fam-peca-acoes-li"><FamiliaPecaAcoes /></li>
       {familia.pecas.map((p) => {
@@ -147,6 +156,7 @@ const Linha = ({ rotulo, valor }: { rotulo: string; valor: ReactNode }): ReactEl
 );
 
 export function PropriedadesFamilia(): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const sel = useFamilia((s) => s.sel);
   const modo3d = useFamilia((s) => s.modo3d);
@@ -154,8 +164,6 @@ export function PropriedadesFamilia(): ReactElement {
   const res = useResolucao();
   const erro = useAvisoPeca((s) => s.erro);
   const p = sel === null ? undefined : familia.pecas.find((x) => x.id === sel);
-  const repetidas = sel === null ? [] : res.pecas.filter((x) => x.id === sel);
-  const r = repetidas[0];
   const somentePeca = p !== undefined && modo3d === 'selecionar';
 
   const renomear = (nome: string): void => {
@@ -216,40 +224,40 @@ export function PropriedadesFamilia(): ReactElement {
               </button>
             </div>
           )}
-          <div className="fam-grp"><div className="fam-gh">Identidade</div>
-            <div className="fam-row"><label htmlFor={`pc-${p.id}-nome`}>Nome</label>
+          <div className="fam-grp"><div className="fam-gh">{t('famf_peca_nome')}</div>
+            <div className="fam-row"><label htmlFor={`pc-${p.id}-nome`}>{t('famf_peca_nome')}</label>
               <input id={`pc-${p.id}-nome`} className="fam-f" value={p.nome} onChange={(e) => renomear(e.target.value)} />
             </div>
-            <div className="fam-row"><label htmlFor={`pc-${p.id}-papel`}>Papel</label>
-              <select id={`pc-${p.id}-papel`} className="fam-f" value={p.papel} onChange={(e) => trocarPapel(e.target.value as PapelPeca)}>
-                {PAPEIS.map((papel) => <option key={papel} value={papel}>{rotuloDoPapel(papel)}</option>)}
-              </select>
-            </div>
-            <Linha rotulo="Eixo da espessura" valor={p.eixo.toUpperCase()} />
           </div>
-          <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Origem (canto mínimo)</div>
-            <Campo peca={p} campo="origem0" rotulo="Origem X" promover />
-            <Campo peca={p} campo="origem1" rotulo="Origem Y" promover />
-            <Campo peca={p} campo="origem2" rotulo="Origem Z" promover />
-          </div>
-          <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Tamanho</div>
-            <Campo peca={p} campo="tamanho0" rotulo="Tamanho a" promover />
-            <Campo peca={p} campo="tamanho1" rotulo="Tamanho b" promover />
-            <Campo peca={p} campo="espessura" rotulo="Espessura" promover />
-          </div>
-          <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Repetição e condição</div>
-            <Campo peca={p} campo="repetir" rotulo="Repetir (n)" />
-            <Campo peca={p} campo="quando" rotulo="Existe se" />
-          </div>
+          <FamiliaPecaMedidas familia={familia} peca={p} resolvidas={res.pecas} />
           <FamiliaFabricacao peca={p} />
           <FamiliaUsinagens peca={p} />
           <div className="fam-grp"><div className="fam-gh">Ações</div><FamiliaPecaArranjo peca={p} /></div>
-          <div className="fam-hint">
-            {r === undefined
-              ? 'Esta peça não aparece com os valores atuais.'
-              // units-ok: medida resolvida em mm (o motor devolve metros) para a inspeção do protótipo
-              : `Resolvida: ${mm(r.tamanho[0])} × ${mm(r.tamanho[1])} × ${mm(r.espessura)} mm em (${mm(r.origem[0])}, ${mm(r.origem[1])}, ${mm(r.origem[2])})${repetidas.length > 1 ? ` · ${repetidas.length} peças` : ''}.`}
-          </div>
+          <details className="fam-avancado">
+            <summary>{t('famf_avancado')}</summary>
+            <div className="fam-grp"><div className="fam-gh">Identidade</div>
+              <div className="fam-row"><label htmlFor={`pc-${p.id}-papel`}>Papel</label>
+                <select id={`pc-${p.id}-papel`} className="fam-f" value={p.papel} onChange={(e) => trocarPapel(e.target.value as PapelPeca)}>
+                  {PAPEIS.map((papel) => <option key={papel} value={papel}>{rotuloDoPapel(papel)}</option>)}
+                </select>
+              </div>
+              <Linha rotulo="Eixo da espessura" valor={p.eixo.toUpperCase()} />
+            </div>
+            <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Origem (canto mínimo)</div>
+              <Campo peca={p} campo="origem0" rotulo="Origem X" promover />
+              <Campo peca={p} campo="origem1" rotulo="Origem Y" promover />
+              <Campo peca={p} campo="origem2" rotulo="Origem Z" promover />
+            </div>
+            <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Tamanho</div>
+              <Campo peca={p} campo="tamanho0" rotulo="Tamanho a" promover />
+              <Campo peca={p} campo="tamanho1" rotulo="Tamanho b" promover />
+              <Campo peca={p} campo="espessura" rotulo="Espessura" promover />
+            </div>
+            <div className="fam-grp"><div className="fam-gh"><span className="fam-sig">Σ</span> Repetição e condição</div>
+              <Campo peca={p} campo="repetir" rotulo="Repetir (n)" />
+              <Campo peca={p} campo="quando" rotulo="Existe se" />
+            </div>
+          </details>
         </>
       )}
     </>

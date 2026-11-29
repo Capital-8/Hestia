@@ -2,11 +2,12 @@ import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
-import { deslocamentoDeExplosao, distanciaDeEnquadramento, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
+import { deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
 import { marcadoresVisiveis } from './usinagensMarcadores.ts';
 import type { CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, VaoResolvido } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
+import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
 import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
@@ -27,7 +28,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { DIRECOES_DE_VISTA, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, type PecaNaCena } from './visualizadorPecas.ts';
+import { criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
@@ -37,6 +38,7 @@ export class VisualizadorFamilia {
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
+  private readonly alcasPeca: AlcasPeca;
   private readonly raiz = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly geoDisco = new THREE.CylinderGeometry(1, 1, 1, 24);
@@ -78,6 +80,7 @@ export class VisualizadorFamilia {
     this.canvas = canvas;
     this.materiais = opcoes.materiais ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
+    this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
@@ -246,15 +249,8 @@ export class VisualizadorFamilia {
   /** Opacidade 0.1..1 das peças sólidas (1 = opaco). */
   definirOpacidade(opacidade: number): void {
     if (this.destruido) return;
-    const valor = Number.isFinite(opacidade) ? opacidade : 1;
-    this.opacidade = Math.max(0.1, Math.min(1, valor));
-    for (const visual of this.visuais) {
-      if (visual.peca.vazio) continue;
-      visual.material.opacity = this.opacidade;
-      visual.material.transparent = this.opacidade < 1;
-      visual.material.depthWrite = this.opacidade >= 1;
-      visual.material.needsUpdate = true;
-    }
+    this.opacidade = Math.max(0.1, Math.min(1, Number.isFinite(opacidade) ? opacidade : 1));
+    aplicarOpacidadeNasPecas(this.visuais, this.opacidade);
     this.agendarDesenho();
   }
 
@@ -276,6 +272,34 @@ export class VisualizadorFamilia {
   /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
   definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
 
+  /** Alças de redimensionar da peça selecionada (caixa em metros); `null` esconde. Não inicia arrasto: quem decide é a web. */
+  definirAlcasPeca(alvo: AlvoAlcasPeca | null): void { this.alcasPeca.definirAlvo(alvo); }
+  /** Id da alça da peça sob o pixel (CSS), ou null. Não altera nada. */
+  pickAlcaPeca(clientX: number, clientY: number): IdAlcaPeca | null { return this.alcasPeca.pick(clientX, clientY); }
+  /** Realça a alça da peça sob o pixel e devolve o id dela. */
+  hoverAlcaPeca(clientX: number, clientY: number): IdAlcaPeca | null { return this.alcasPeca.hover(clientX, clientY); }
+  /** Realça a alça `id` (ou nenhuma). */
+  realcarAlcaPeca(id: IdAlcaPeca | null): void { this.alcasPeca.definirRealce(id); }
+  /** Prévia do arrasto de uma face: estica a peça `indice` no `eixo` para [`minM`, `maxM`] (m), face oposta fixa. Só visual. */
+  previewFacePeca(indice: number, eixo: 0 | 1 | 2, minM: number, maxM: number): void {
+    const visual = this.visuais[indice];
+    if (this.destruido || visual === undefined) return;
+    previewFaceDaPeca(visual.mesh, visual.peca, eixo, minM, maxM, deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro));
+    this.agendarDesenho();
+  }
+  /** Prévia do arrasto de mover: soma `dM` (m) à posição do mesh da peça `indice`. */
+  previewMoverPeca(indice: number, dM: [number, number, number]): void {
+    const visual = this.visuais[indice];
+    if (this.destruido || visual === undefined) return;
+    visual.mesh.position.fromArray(deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro)).add(new THREE.Vector3(...dM));
+    this.agendarDesenho();
+  }
+  /** Volta escala e posição normais dos meshes (fim ou cancelamento de uma prévia de peça). */
+  limparPreviewPeca(): void {
+    for (const v of this.visuais) v.mesh.scale.set(1, 1, 1);
+    this.definirExplodir(this.fatorExplosao);
+  }
+
   definirDetalhe(detalhe: NivelDetalhe3d, portas: boolean): void {
     if (this.destruido) return;
     this.detalhe = detalhe;
@@ -288,26 +312,14 @@ export class VisualizadorFamilia {
   definirCorte(corte: CortePlano): void {
     if (this.destruido) return;
     this.renderer.localClippingEnabled = true;
-    if (!corte.ativo) {
-      this.renderer.clippingPlanes = [];
-    } else {
-      const normal = new THREE.Vector3(corte.eixo === 'x' ? -1 : 0, corte.eixo === 'y' ? -1 : 0, corte.eixo === 'z' ? -1 : 0);
-      this.renderer.clippingPlanes = [new THREE.Plane(normal, corte.posicao)];
-    }
+    this.renderer.clippingPlanes = planosDeCorte(corte);
     this.agendarDesenho();
   }
 
   /** Vistas rápidas: 'iso' (3/4 frontal), 'frente', 'lateral', 'planta'. Enquadra a esfera das peças. */
   vista(nome: 'iso' | 'frente' | 'lateral' | 'planta'): void {
     if (this.destruido) return;
-    const [x, y, z] = this.esfera.centro;
-    const centro = new THREE.Vector3(x, y, z);
-    const direcao = DIRECOES_DE_VISTA[nome];
-    const distancia = distanciaDeEnquadramento(this.esfera.raio, this.cameraVista.fov, this.cameraVista.aspect);
-    this.cameraVista.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
-    this.cameraVista.position.copy(centro).addScaledVector(direcao, distancia);
-    this.cameraVista.lookAt(centro);
-    this.cameraVista.updateMatrixWorld();
+    const centro = posicionarVista(this.cameraVista, this.esfera, nome);
     this.controles.target.copy(centro);
     this.controles.update();
     this.agendarDesenho();
@@ -339,6 +351,7 @@ export class VisualizadorFamilia {
     this.controles.removeEventListener('change', this.aoMudarControles);
     this.controles.dispose();
     this.gizmoAninhado.destruir();
+    this.alcasPeca.destruir();
     this.limparPecas();
     this.vaosOverlay.destruir();
     this.raiz.remove(this.vaosOverlay.grupo);
@@ -422,6 +435,7 @@ export class VisualizadorFamilia {
 
   private readonly aoMudarControles = (): void => {
     this.gizmoAninhado.atualizar();
+    this.alcasPeca.atualizar();
     this.agendarDesenho();
   };
 

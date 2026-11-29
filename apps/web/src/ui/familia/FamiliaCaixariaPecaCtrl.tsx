@@ -10,6 +10,7 @@ import {
   type PreenchimentoVao,
 } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import {
   ESTILOS_PORTA,
   LinhaNumero,
@@ -40,6 +41,7 @@ export function EditorPreenchimentoVao({
   vaoId: string;
   p: Exclude<PreenchimentoVao, { tipo: 'nenhum' }>;
 }): ReactElement {
+  const { t } = useT();
   const atualizar = (proximo: PreenchimentoVao): void => {
     executarPeca('Alterar preenchimento do vão', (f) => preencherVao(f, vaoId, proximo));
   };
@@ -49,7 +51,15 @@ export function EditorPreenchimentoVao({
       <div className="fam-cx-sub">Preenchimento: {p.tipo} ({vaoId})</div>
       {p.tipo === 'porta' && (
         <>
-          <LinhaSelect id="cx-vao-porta-est" rotulo="Estilo" valor={p.estilo} opcoes={ESTILOS_PORTA} onChange={(estilo) => atualizar({ ...p, estilo })} />
+          <LinhaSelect id="cx-vao-porta-est" rotulo="Estilo" valor={p.estilo} opcoes={ESTILOS_PORTA.map(([v, r]): [typeof p.estilo, string] => [v, v === 'giro_n' ? t('famf_porta_n_folhas') : r])}
+            onChange={(estilo) => {
+              const { folhas: folhasAntes, ...resto } = p;
+              atualizar(estilo === 'giro_n' ? { ...resto, estilo, folhas: folhasAntes ?? 3 } : { ...resto, estilo });
+            }} />
+          {p.estilo === 'giro_n' && (
+            <LinhaNumero id="cx-vao-porta-folhas" rotulo={t('famf_porta_quantidade')} valor={p.folhas ?? 3} min={2} max={12}
+              onChange={(folhas) => Number.isInteger(folhas) && atualizar({ ...p, folhas })} />
+          )}
           <LinhaSelect id="cx-vao-porta-mont" rotulo="Montagem" valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
           {p.estilo === 'giro_1' && (
             <LinhaSelect
@@ -71,7 +81,7 @@ export function EditorPreenchimentoVao({
                   return preencherVao(f, 'raiz', p);
                 })}
               >
-                Cobrir módulo inteiro
+                {t('famf_aplicar_porta_movel')}
               </button>
             </div>
           )}

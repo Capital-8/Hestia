@@ -2,6 +2,7 @@ import {
   ativarFrentesPorArea,
   celulasSemFrenteReais,
   definirFrente,
+  gavetasSemCaixaEmFrentes,
   gradeDaCaixaria,
   type AberturaFolha,
   type Caixaria,
@@ -9,6 +10,7 @@ import {
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
+import { AvisoGavetaFrentes } from './FamiliaCaixariaFacil.tsx';
 import { SecaoLinhas, SecaoMesclar } from './FamiliaFrentesGrade.tsx';
 import { executarNaCaixaria, gravarFolgaFrentes } from './frentesEscrita.ts';
 import {
@@ -158,6 +160,7 @@ export function SecaoFrentes({ cx, medidas }: { cx: Caixaria; medidas: MedidasGr
   return (
     <>
       <CampoFolga cx={cx} />
+      <AvisoGavetaFrentes quantidade={gavetasSemCaixaEmFrentes(cx)} />
       <SecaoFrentesAtivas cx={cx} grade={grade} medidas={medidas} />
     </>
   );

@@ -1,5 +1,7 @@
 import { definirMedidaFinal, faixaDaMedida } from '@hestia/model';
 import { useEffect, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { medidasPadraoDe } from './familiaMedidasPadrao.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /** Medidas finais (L, A, P): o `padrao` que o módulo tem ao ser inserido. Cada edição confirmada é um passo de desfazer. */
@@ -7,6 +9,7 @@ import { useFamilia } from './familiaStore.ts';
 const CAMPOS = [['L', 'Largura'], ['A', 'Altura'], ['P', 'Profundidade']] as const;
 
 function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): ReactElement | null {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const executar = useFamilia((s) => s.executar);
   const faixa = faixaDaMedida(familia, id);
@@ -15,12 +18,16 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => { setTexto(padrao); }, [padrao]);
   if (faixa === null) return null;
-  const confirmar = (): void => {
-    const n = Number(texto);
-    if (texto.trim() === '' || n === faixa.padrao) { setTexto(padrao); setErro(null); return; }
+  const aplicar = (n: number): void => {
+    if (n === faixa.padrao) { setTexto(padrao); setErro(null); return; }
     const motivo = executar('Medidas finais', (f) => definirMedidaFinal(f, id, n));
     setErro(motivo);
     if (motivo !== null) setTexto(padrao);
+  };
+  const confirmar = (): void => {
+    const n = Number(texto);
+    if (texto.trim() === '') { setTexto(padrao); setErro(null); return; }
+    aplicar(n);
   };
   return (
     <div className="fam-ctl">
@@ -37,6 +44,12 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
           onBlur={confirmar}
           onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
         />
+      </div>
+      <div className="fam-cx-pills fam-medidas-padrao" role="group" aria-label={rotulo}>
+        {medidasPadraoDe(id).map((mm) => (
+          <button key={mm} type="button" className={`fam-cx-pill${faixa.padrao === mm ? ' on' : ''}`} title={t('famf_preset_dica', { mm })}
+            onClick={() => aplicar(mm)}>{mm}</button>
+        ))}
       </div>
       {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
     </div>

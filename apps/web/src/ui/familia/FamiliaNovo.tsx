@@ -1,10 +1,10 @@
-import { BIBLIOTECA_BASE, criarFamiliaCaixaria, exportarFamilias, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
+import { BIBLIOTECA_BASE, criarFamiliaCaixaria, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
 import { useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaNovoCartao } from './FamiliaNovoCartao.tsx';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
-import { CATEGORIAS, criarCopiaDeFamilia, filtrarFamilias, type CategoriaGaleria } from './familiaNovo.ts';
+import { CATEGORIAS, criarCopiaDeFamilia, ehModeloDeCaixaria, filtrarFamilias, fonteDaGaleria, type CategoriaGaleria } from './familiaNovo.ts';
 import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
 import { useFamilia } from './familiaStore.ts';
 import { Janela } from './FamiliaJanela.tsx';
@@ -24,6 +24,7 @@ function contarPorCategoria(familias: readonly Familia[]): Record<CategoriaGaler
     generico: 0,
     iluminacao: 0,
     meus: 0,
+    partida: 0,
   };
   for (const f of familias) contagem[f.categoria] += 1;
   return contagem;
@@ -39,8 +40,12 @@ export function FamiliaNovo(): ReactElement {
   const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
   const { t } = useT();
 
-  const contagem = useMemo(() => ({ ...contarPorCategoria(BIBLIOTECA_BASE), meus: meus.length }), [meus.length]);
-  const fonte = categoria === 'meus' ? meus : BIBLIOTECA_BASE;
+  const partidas = useMemo(() => modelosDePartida(), []);
+  const contagem = useMemo(() => {
+    const c = contarPorCategoria(BIBLIOTECA_BASE);
+    return { ...c, todas: c.todas + partidas.length, marcenaria: c.marcenaria + partidas.length, partida: partidas.length, meus: meus.length };
+  }, [meus.length, partidas.length]);
+  const fonte = useMemo(() => fonteDaGaleria(categoria, BIBLIOTECA_BASE, partidas, meus), [categoria, partidas, meus]);
   const lista = useMemo(() => filtrarFamilias(fonte, categoria, busca), [fonte, categoria, busca]);
   const selecionada = lista.find((f) => f.id === sel) ?? null;
 
@@ -104,6 +109,11 @@ export function FamiliaNovo(): ReactElement {
     const nova = criarCopiaDeFamilia(familia);
     const estado = useFamilia.getState();
     estado.novaFamilia(nova);
+    if (ehModeloDeCaixaria(nova)) {
+      estado.selecionarPeca(null);
+      estado.set({ dialogo: null, modo3d: 'selecionar', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+      return;
+    }
     estado.selecionarPeca(nova.pecas[0]?.id ?? null);
     estado.set({ dialogo: null });
   };
@@ -145,7 +155,7 @@ export function FamiliaNovo(): ReactElement {
         <>
           <button type="button" className="fam-bt pri" disabled={selecionada === null} onClick={criar}>Criar</button>
           <button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>
-          <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : `Cópia de “${selecionada.nome}”`}</span>
+          <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : (selecionada.id.startsWith('fam_partida_') ? t('famf_partida_dica') : `Cópia de “${selecionada.nome}”`)}</span>
         </>
       }
     >
@@ -157,7 +167,7 @@ export function FamiliaNovo(): ReactElement {
           </li>
           {CATEGORIAS.map((c) => (
             <li key={c.id} className={categoria === c.id ? 'sel' : ''}>
-              <button type="button" onClick={() => escolherCategoria(c.id)}>{c.rotulo} <span className="fam-novo-cont">{contagem[c.id]}</span></button>
+              <button type="button" onClick={() => escolherCategoria(c.id)}>{c.id === 'partida' ? t('famf_cat_partida') : c.rotulo} <span className="fam-novo-cont">{contagem[c.id]}</span></button>
             </li>
           ))}
         </ul>

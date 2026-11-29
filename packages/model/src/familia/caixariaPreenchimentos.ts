@@ -13,7 +13,7 @@ import {
   type CaixaAfim,
 } from './caixariaAfim.ts';
 import type { Ferragem, Peca } from './tipos.ts';
-import type { PreenchimentoVao, Vao } from './tiposCaixaria.ts';
+import { FOLHAS_GIRO_MAX, FOLHAS_GIRO_MIN, type PreenchimentoVao, type Vao } from './tiposCaixaria.ts';
 
 function bordasDaFrente(
   caixa: CaixaAfim,
@@ -103,6 +103,31 @@ export function compilarPreenchimento(
         ferragens.push(
           { id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * 2` },
           { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: '2' },
+        );
+      } else if (p.estilo === 'giro_n') {
+        // N folhas de giro lado a lado: larguras iguais, com `folga` entre elas (fórmulas em L e esp, como as demais).
+        const n = Math.max(FOLHAS_GIRO_MIN, Math.min(FOLHAS_GIRO_MAX, Math.round(p.folhas ?? FOLHAS_GIRO_MIN)));
+        const wFolha = subAfim(scaleAfim(pw, 1 / n), afim(0, 0, (folga * (n - 1)) / n));
+        const wStr = formatarAfim(wFolha, 'L');
+        const passo = addAfim(wFolha, afim(0, 0, folga));
+        for (let k = 0; k < n; k++) {
+          pecas.push({
+            id: idUnico(`cx_porta_${vid}_${k + 1}`, pecasUsadas),
+            nome: `Porta ${k + 1}`,
+            papel: 'porta',
+            eixo: 'y',
+            origem: [formatarAfim(addAfim(fr.x0, scaleAfim(passo, k)), 'L'), fr.y, zStr],
+            tamanho: [wStr, hStr],
+            espessura: '18',
+            material: 'mat_porta',
+            fita: fita4,
+            veio: 'b',
+            grupo: vao.id,
+          });
+        }
+        ferragens.push(
+          { id: idUnico(`cx_fer_dobradica_${vid}`, ferragensUsadas), nome: 'Dobradiça', quantidade: `(${formulaDobradicasPorAltura(hStr)}) * ${n}` },
+          { id: idUnico(`cx_fer_puxador_${vid}`, ferragensUsadas), nome: 'Puxador', quantidade: String(n) },
         );
       } else {
         const nFolhas = Math.max(2, Math.min(8, Math.round(p.folhasCorrer ?? 2)));

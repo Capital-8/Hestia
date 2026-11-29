@@ -115,3 +115,9 @@
   padding-top: 6px;
   border-top: 1px solid var(--line);
 }
+
+/* Avançado: fórmulas e identidade técnica ficam recolhidas. */
+.fam-avancado { margin: 6px 0; border-top: 1px solid var(--line); }
+.fam-avancado > summary, .fam-avancado-li > details > summary { cursor: pointer; padding: 4px 8px; font-size: 11.5px; color: var(--fg-soft); }
+.fam-avancado-li { list-style: none; }
+.fam-medidas-padrao { padding: 0 8px 4px; flex-wrap: wrap; gap: 3px; }

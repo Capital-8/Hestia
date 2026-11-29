@@ -1,6 +1,6 @@
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
-import { corDaPeca } from './logica.ts';
+import { corDaPeca, distanciaDeEnquadramento } from './logica.ts';
 import { marcadoresDaPeca } from './usinagensMarcadores.ts';
 
 export interface PecaNaCena {
@@ -79,4 +79,59 @@ export function criarMaterialPeca(
     opacity: opacidade,
     depthWrite: !vazio,
   });
+}
+
+/**
+ * Prévia do arrasto de uma face: escala o mesh da peça no `eixo` para a faixa [`minM`, `maxM`] (m), mantendo a face oposta.
+ * A malha tem as posições absolutas da família, então a escala é em torno da origem do mundo: x' = s·x + t, com t levando a
+ * face mínima de `min0` para `minM`. `base` é o deslocamento de explosão do mesh.
+ */
+export function previewFaceDaPeca(
+  mesh: THREE.Object3D,
+  peca: Pick<PecaResolvida, 'origem' | 'extensao'>,
+  eixo: 0 | 1 | 2,
+  minM: number,
+  maxM: number,
+  base: readonly number[],
+): void {
+  const min0 = peca.origem[eixo]!;
+  const ext0 = peca.extensao[eixo]!;
+  if (ext0 <= 1e-9) return;
+  const escala = Math.max(1e-6, (maxM - minM) / ext0);
+  mesh.scale.setComponent(eixo, escala);
+  mesh.position.fromArray(base as number[]);
+  mesh.position.setComponent(eixo, base[eixo]! + (minM - escala * min0));
+}
+
+/** Opacidade das peças sólidas (as vazias não mudam). */
+export function aplicarOpacidadeNasPecas(visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[], opacidade: number): void {
+  for (const visual of visuais) {
+    if (visual.peca.vazio) continue;
+    visual.material.opacity = opacidade;
+    visual.material.transparent = opacidade < 1;
+    visual.material.depthWrite = opacidade >= 1;
+    visual.material.needsUpdate = true;
+  }
+}
+
+/** Plano de corte do editor (fica visível o lado de MENOR coordenada); sem corte ativo, nenhum plano. */
+export function planosDeCorte(corte: { ativo: boolean; eixo: 'x' | 'y' | 'z'; posicao: number }): THREE.Plane[] {
+  if (!corte.ativo) return [];
+  const normal = new THREE.Vector3(corte.eixo === 'x' ? -1 : 0, corte.eixo === 'y' ? -1 : 0, corte.eixo === 'z' ? -1 : 0);
+  return [new THREE.Plane(normal, corte.posicao)];
+}
+
+/** Posiciona a câmera numa vista rápida enquadrando a esfera das peças; devolve o centro (alvo da órbita). */
+export function posicionarVista(
+  camera: THREE.PerspectiveCamera,
+  esfera: { centro: readonly [number, number, number]; raio: number },
+  nome: keyof typeof DIRECOES_DE_VISTA,
+): THREE.Vector3 {
+  const centro = new THREE.Vector3(esfera.centro[0], esfera.centro[1], esfera.centro[2]);
+  const distancia = distanciaDeEnquadramento(esfera.raio, camera.fov, camera.aspect);
+  camera.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
+  camera.position.copy(centro).addScaledVector(DIRECOES_DE_VISTA[nome], distancia);
+  camera.lookAt(centro);
+  camera.updateMatrixWorld();
+  return centro;
 }

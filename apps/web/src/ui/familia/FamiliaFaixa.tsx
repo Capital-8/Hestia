@@ -30,20 +30,19 @@ interface Item {
   acao?: 'desfazer' | 'refazer' | 'carregar' | 'nova_caixaria' | 'base_modulo';
   /** Modo de interação 3D ativado por este botão. */
   modo3d?: ModoInteracao3DFamilia;
-  novo?: boolean;
-  desligado?: boolean;
   dica?: string;
   /** Dica traduzida (tem precedência sobre `dica`). */
   dicaChave?: keyof Dict;
 }
 type Slot = Item | Item[];
-interface Painel { id: string; titulo: string; itens: Slot[] }
+interface Painel { id: string; titulo: string; /** Chave do título traduzido (tem precedência sobre `titulo`). */ chave?: keyof Dict; itens: Slot[] }
 
 const I = (rotulo: string, icone: string, o: Partial<Item> = {}): Item => ({ rotulo, icone, ...o });
 
 const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
   '1 folha': 'giro_1',
   '2 folhas': 'giro_2',
+  'N folhas': 'giro_n',
   Basculante: 'basculante',
   Correr: 'correr',
 };
@@ -52,42 +51,52 @@ const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
  * Estilos da porta quando a família tem frentes: o botão põe folhas e correr na frente do vão. Sem basculante, que não
  * existe no registro de frentes (fica só no sistema antigo, por vão).
  */
-const VARIANTES_PORTA_FRENTES: Readonly<Record<string, { folhas: 1 | 2 | 3; correr: boolean }>> = {
+const VARIANTES_PORTA_FRENTES: Readonly<Record<string, { folhas: number; correr: boolean }>> = {
   'Giro (1 folha)': { folhas: 1, correr: false },
   'Giro duplo (2 folhas)': { folhas: 2, correr: false },
+  'Giro (N folhas)': { folhas: 0, correr: false },
   'Correr (2 folhas)': { folhas: 2, correr: true },
   'Correr (3 folhas)': { folhas: 3, correr: true },
 };
 const NOMES_PORTA_FRENTES = Object.keys(VARIANTES_PORTA_FRENTES);
+/** Estilo do painel de Porta que cada variante de frente deixa ativo (o campo de quantidade só aparece em "N folhas"). */
+const ESTILO_DA_VARIANTE_FRENTE: Readonly<Record<string, EstiloPorta>> = {
+  'Giro (1 folha)': 'giro_1',
+  'Giro duplo (2 folhas)': 'giro_2',
+  'Giro (N folhas)': 'giro_n',
+  'Correr (2 folhas)': 'correr',
+  'Correr (3 folhas)': 'correr',
+};
 
 const PAINEIS: Painel[] = [
   {
     id: 'caixaria',
-    titulo: 'Caixaria 3D',
+    titulo: 'Montar o móvel',
+    chave: 'famf_painel_montar',
     itens: [
-      I('Nova caixaria', 'component', { acao: 'nova_caixaria', novo: true, dica: 'Cria uma caixaria paramétrica do zero pronta para modelar por vãos no 3D' }),
-      I('Selecionar', 'select', { modo3d: 'selecionar', dica: 'Seleciona peças ou vãos no 3D (Esc)' }),
-      I('Prateleira', 'beam', { modo3d: 'prateleira', dica: 'Clique em um vão no 3D para inserir prateleira horizontal (H)' }),
-      I('Divisória', 'column', { modo3d: 'divisoria', dica: 'Clique em um vão no 3D para inserir divisória vertical (V)' }),
-      I('Frente', 'front', { modo3d: 'frente', dica: 'Clique nos vãos para marcar (clique de novo desmarca). Enter cria a frente; Esc limpa; Alt+clique cria linha.' }),
-      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'Basculante', 'Correr'], dica: 'Escolhe o estilo da porta. Com frentes, define a frente do vão clicado no 3D; sem frentes, preenche o vão' }),
-      I('Gavetas', 'schedule', { modo3d: 'gavetas', dica: 'Insere conjunto de gavetas no vão clicado no 3D' }),
-      I('Tampo', 'slab', { modo3d: 'tampo', dica: 'Clique na face superior no 3D para alternar tampo' }),
-      I('Tamponamento', 'wall', { modo3d: 'tamponamento', dica: 'Clique numa face externa no 3D para alternar tamponamento' }),
-      I('Base do módulo', 'footing', { acao: 'base_modulo', dica: 'Mostra o painel da base do módulo (rodapé e pés) nas propriedades' }),
+      I('Novo móvel', 'component', { acao: 'nova_caixaria', chave: 'famf_novo_movel', dicaChave: 'famf_novo_movel_dica' }),
+      I('Selecionar', 'select', { modo3d: 'selecionar', chave: 'famf_rb_selecionar', dicaChave: 'famf_rb_selecionar_dica' }),
+      I('Prateleira', 'beam', { modo3d: 'prateleira', chave: 'famf_rb_prateleira', dicaChave: 'famf_rb_prateleira_dica' }),
+      I('Divisória', 'column', { modo3d: 'divisoria', chave: 'famf_rb_divisoria', dicaChave: 'famf_rb_divisoria_dica' }),
+      I('Frente', 'front', { modo3d: 'frente', chave: 'famf_rb_frente', dicaChave: 'famf_rb_frente_dica' }),
+      I('Porta', 'door', { modo3d: 'porta', variantes: ['1 folha', '2 folhas', 'N folhas', 'Basculante', 'Correr'], chave: 'famf_rb_porta', dicaChave: 'famf_rb_porta_dica' }),
+      I('Gavetas', 'schedule', { modo3d: 'gavetas', chave: 'famf_rb_gavetas', dicaChave: 'famf_rb_gavetas_dica' }),
+      I('Tampo', 'slab', { modo3d: 'tampo', chave: 'famf_rb_tampo', dicaChave: 'famf_rb_tampo_dica' }),
+      I('Lateral de acabamento', 'wall', { modo3d: 'tamponamento', chave: 'famf_rb_acabamento', dicaChave: 'famf_rb_acabamento_dica' }),
+      I('Base do módulo', 'footing', { acao: 'base_modulo', chave: 'famf_rb_base', dicaChave: 'famf_rb_base_dica' }),
       [
-        I('Cabideiro', 'beam', { modo3d: 'cabideiro', dica: 'Insere cabideiro no vão clicado no 3D' }),
-        I('Ripado', 'curtain', { modo3d: 'ripado', dica: 'Insere ripado no vão clicado no 3D' }),
+        I('Cabideiro', 'beam', { modo3d: 'cabideiro', chave: 'famf_rb_cabideiro', dicaChave: 'famf_rb_cabideiro_dica' }),
+        I('Ripado', 'curtain', { modo3d: 'ripado', chave: 'famf_rb_ripado', dicaChave: 'famf_rb_ripado_dica' }),
       ],
       [
-        I('Sapateira', 'layers', { modo3d: 'sapateira', dica: 'Insere sapateira no vão clicado no 3D' }),
-        I('Recorte', 'trim', { modo3d: 'recorte', dica: 'Clique no tampo no 3D para alternar recorte de pia/cooktop' }),
+        I('Sapateira', 'layers', { modo3d: 'sapateira', chave: 'famf_rb_sapateira', dicaChave: 'famf_rb_sapateira_dica' }),
+        I('Recorte', 'trim', { modo3d: 'recorte', chave: 'famf_rb_recorte', dicaChave: 'famf_rb_recorte_dica' }),
       ],
     ],
   },
   { id: 'referencia', titulo: 'Referência', itens: [I('Módulo aninhado', 'component', { dica: 'Família dentro de família (guarda-roupa, cozinha)' })] },
   { id: 'luz', titulo: 'Luz', itens: [I('Fonte de luz', 'sun', { abre: 'luz', chave: 'fam_luz_ferramenta', dicaChave: 'fam_luz_dica' })] },
-  { id: 'propriedades', titulo: 'Propriedades', itens: [I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
+  { id: 'propriedades', titulo: 'Avançado', chave: 'famf_painel_avancado', itens: [I('Parâmetros', 'type', { abre: 'parametros' }), I('Tipos', 'layers', { abre: 'tipos' }), I('Encaixe', 'joins', { abre: 'encaixe', dica: 'Conectores e escolhas do módulo' }), I('Catálogo', 'style', { abre: 'catalogo', dica: 'Chapas, fitas de borda e ferragens' })] },
   { id: 'testar', titulo: 'Testar', itens: [I('Lista de peças', 'schedule', { abre: 'pecas' })] },
   { id: 'editor', titulo: 'Editor de família', itens: [I('Abrir e salvar', 'sheet', { abre: 'arquivo', dica: 'Abre e salva famílias em arquivo hestia-familia' }), I('Carregar no projeto', 'paste', { acao: 'carregar', dica: 'Grava a família no projeto num único passo de desfazer e abre a ferramenta Componente' }), I('Desfazer', 'undo', { acao: 'desfazer' }), I('Refazer', 'redo', { acao: 'refazer' })] },
 ];
@@ -127,7 +136,7 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
       ferramenta: null;
       vaosMarcados: never[];
       estiloPorta?: EstiloPorta;
-      folhasPorta?: 1 | 2 | 3;
+      folhasPorta?: number;
       correrPorta?: boolean;
     } = {
       modo3d: it.modo3d,
@@ -137,11 +146,16 @@ function aplicarFerramenta(it: Item, nomeVariante?: string): void {
     if (it.modo3d === 'porta' && nomeVariante !== undefined) {
       const porFrente = VARIANTES_PORTA_FRENTES[nomeVariante];
       if (porFrente !== undefined) {
-        patch.folhasPorta = porFrente.folhas;
+        patch.folhasPorta = porFrente.folhas > 0 ? porFrente.folhas : s.nPortas;
         patch.correrPorta = porFrente.correr;
+        const estiloFrente = ESTILO_DA_VARIANTE_FRENTE[nomeVariante];
+        if (estiloFrente !== undefined) patch.estiloPorta = estiloFrente;
       }
       const estilo = ESTILOS_PORTA_POR_VARIANTE[nomeVariante];
-      if (estilo !== undefined) patch.estiloPorta = estilo;
+      if (estilo !== undefined) {
+        patch.estiloPorta = estilo;
+        if (estilo === 'giro_n') patch.folhasPorta = s.nPortas;
+      }
     }
     s.set(patch);
     return;
@@ -167,8 +181,8 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
     : ferramenta === it.rotulo || (it.variantes?.includes(ferramenta ?? '') ?? false);
   const rotuloHistorico = it.acao === 'desfazer' ? rotuloDesfazer : it.acao === 'refazer' ? rotuloRefazer : null;
   const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
-  const dica = [rotulo, it.acao === 'desfazer' || it.acao === 'refazer' ? (rotuloHistorico ?? (it.acao === 'desfazer' ? 'Nada para desfazer' : 'Nada para refazer')) : '', it.dicaChave === undefined ? it.dica : t(it.dicaChave), it.novo ? 'Novo nesta proposta (ampliar ADR 0049)' : '', it.desligado ? 'Fora do v1' : ''].filter(Boolean).join('\n— ');
-  const desabilitado = it.desligado === true || (it.acao === 'desfazer' && !podeDesfazer) || (it.acao === 'refazer' && !podeRefazer);
+  const dica = [rotulo, it.acao === 'desfazer' || it.acao === 'refazer' ? (rotuloHistorico ?? (it.acao === 'desfazer' ? 'Nada para desfazer' : 'Nada para refazer')) : '', it.dicaChave === undefined ? it.dica : t(it.dicaChave)].filter(Boolean).join('\n— ');
+  const desabilitado = (it.acao === 'desfazer' && !podeDesfazer) || (it.acao === 'refazer' && !podeRefazer);
   const click = (e: React.MouseEvent<HTMLButtonElement>): void => {
     if (it.acao === 'desfazer') { useFamilia.getState().desfazer(); return; }
     if (it.acao === 'refazer') { useFamilia.getState().refazer(); return; }
@@ -186,18 +200,17 @@ function Botao({ it, grande, aoCarregar }: { it: Item; grande: boolean; aoCarreg
   };
   return (
     <>
-      <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`} title={dica} aria-label={rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
+      <button className={`rb-btn ${grande ? 'rb-large' : 'rb-small rb-iconly'}${on ? ' on' : ''}`} title={dica} aria-label={rotulo} aria-pressed={on || undefined} disabled={desabilitado} onClick={click}>
         <Icon name={it.icone} size={grande ? 28 : 16} />
-        {grande && <span className="rb-lbl">{rotulo}{variantes ? ' ▾' : ''}{it.novo ? <em className="fam-novo">novo</em> : null}</span>}
+        {grande && <span className="rb-lbl">{rotulo}{variantes ? ' ▾' : ''}</span>}
       </button>
       {ancora && variantes && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(it, v)} />}
     </>
   );
 }
 
-const ABAS = ['Criar', 'Inserir', 'Modificar', 'Vista', 'Gerenciar'];
-
 export function FamiliaFaixa(): ReactElement {
+  const { t } = useT();
   const [mensagem, setMensagem] = useState<string | null>(null);
   /** Recusa por id já usado no projeto por outra família: o botão Substituir repete o carregamento com `substituir`. */
   const [substituivel, setSubstituivel] = useState(false);
@@ -221,9 +234,6 @@ export function FamiliaFaixa(): ReactElement {
   };
   return (
     <>
-      <nav className="ribbon-tabs" aria-label="Abas do editor de família">
-        {ABAS.map((a, i) => <button key={a} className={`rtab${i === 0 ? ' on' : ''}`} disabled={i !== 0} title={i === 0 ? undefined : 'Aba ainda sem painéis'}>{a}</button>)}
-      </nav>
       {mensagem && (
         <div className="fam-msg erro" role="alert">
           {mensagem}
@@ -232,13 +242,13 @@ export function FamiliaFaixa(): ReactElement {
       )}
       <div className="ribbon" role="toolbar" aria-label="Ferramentas da família">
         {PAINEIS.map((p) => (
-          <div key={p.id} className="rb-panel" role="group" aria-label={p.titulo}>
+          <div key={p.id} className="rb-panel" role="group" aria-label={p.chave === undefined ? p.titulo : t(p.chave)}>
             <div className="rb-cols">
               {p.itens.map((slot, i) => Array.isArray(slot)
                 ? <div key={i} className="rb-stack">{slot.map((it) => <PequenoComRotulo key={`${p.id}-${it.rotulo}`} it={it} />)}</div>
                 : <Botao key={`${p.id}-${slot.rotulo}`} it={slot} grande aoCarregar={carregar} />)}
             </div>
-            <div className="rb-title">{p.titulo}</div>
+            <div className="rb-title">{p.chave === undefined ? p.titulo : t(p.chave)}</div>
           </div>
         ))}
       </div>
@@ -255,10 +265,9 @@ function PequenoComRotulo({ it }: { it: Item }): ReactElement {
   const rotulo = it.chave === undefined ? it.rotulo : t(it.chave);
   return (
     <button
-      className={`rb-btn rb-small fam-pequeno${on ? ' on' : ''}${it.desligado ? ' soon' : ''}`}
+      className={`rb-btn rb-small fam-pequeno${on ? ' on' : ''}`}
       title={it.dicaChave === undefined ? (it.dica ?? rotulo) : t(it.dicaChave)}
       aria-pressed={on || undefined}
-      disabled={it.desligado}
       onClick={() => aplicarFerramenta(it)}
     >
       <Icon name={it.icone} size={16} /><span>{rotulo}</span>
