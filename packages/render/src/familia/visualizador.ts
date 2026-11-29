@@ -2,7 +2,7 @@ import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
-import { deslocamentoDeExplosao, distanciaDeEnquadramento, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
+import { deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
 import { marcadoresVisiveis } from './usinagensMarcadores.ts';
 import type { CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, VaoResolvido } from './tiposVisualizador.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
@@ -28,7 +28,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { DIRECOES_DE_VISTA, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, type PecaNaCena } from './visualizadorPecas.ts';
+import { criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
@@ -249,15 +249,8 @@ export class VisualizadorFamilia {
   /** Opacidade 0.1..1 das peças sólidas (1 = opaco). */
   definirOpacidade(opacidade: number): void {
     if (this.destruido) return;
-    const valor = Number.isFinite(opacidade) ? opacidade : 1;
-    this.opacidade = Math.max(0.1, Math.min(1, valor));
-    for (const visual of this.visuais) {
-      if (visual.peca.vazio) continue;
-      visual.material.opacity = this.opacidade;
-      visual.material.transparent = this.opacidade < 1;
-      visual.material.depthWrite = this.opacidade >= 1;
-      visual.material.needsUpdate = true;
-    }
+    this.opacidade = Math.max(0.1, Math.min(1, Number.isFinite(opacidade) ? opacidade : 1));
+    aplicarOpacidadeNasPecas(this.visuais, this.opacidade);
     this.agendarDesenho();
   }
 
@@ -298,8 +291,7 @@ export class VisualizadorFamilia {
   previewMoverPeca(indice: number, dM: [number, number, number]): void {
     const visual = this.visuais[indice];
     if (this.destruido || visual === undefined) return;
-    const base = deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro);
-    visual.mesh.position.set(base[0]! + dM[0], base[1]! + dM[1], base[2]! + dM[2]);
+    visual.mesh.position.fromArray(deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro)).add(new THREE.Vector3(...dM));
     this.agendarDesenho();
   }
   /** Volta escala e posição normais dos meshes (fim ou cancelamento de uma prévia de peça). */
@@ -320,26 +312,14 @@ export class VisualizadorFamilia {
   definirCorte(corte: CortePlano): void {
     if (this.destruido) return;
     this.renderer.localClippingEnabled = true;
-    if (!corte.ativo) {
-      this.renderer.clippingPlanes = [];
-    } else {
-      const normal = new THREE.Vector3(corte.eixo === 'x' ? -1 : 0, corte.eixo === 'y' ? -1 : 0, corte.eixo === 'z' ? -1 : 0);
-      this.renderer.clippingPlanes = [new THREE.Plane(normal, corte.posicao)];
-    }
+    this.renderer.clippingPlanes = planosDeCorte(corte);
     this.agendarDesenho();
   }
 
   /** Vistas rápidas: 'iso' (3/4 frontal), 'frente', 'lateral', 'planta'. Enquadra a esfera das peças. */
   vista(nome: 'iso' | 'frente' | 'lateral' | 'planta'): void {
     if (this.destruido) return;
-    const [x, y, z] = this.esfera.centro;
-    const centro = new THREE.Vector3(x, y, z);
-    const direcao = DIRECOES_DE_VISTA[nome];
-    const distancia = distanciaDeEnquadramento(this.esfera.raio, this.cameraVista.fov, this.cameraVista.aspect);
-    this.cameraVista.up.set(0, nome === 'planta' ? 1 : 0, nome === 'planta' ? 0 : 1);
-    this.cameraVista.position.copy(centro).addScaledVector(direcao, distancia);
-    this.cameraVista.lookAt(centro);
-    this.cameraVista.updateMatrixWorld();
+    const centro = posicionarVista(this.cameraVista, this.esfera, nome);
     this.controles.target.copy(centro);
     this.controles.update();
     this.agendarDesenho();

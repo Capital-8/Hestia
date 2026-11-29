@@ -10,7 +10,7 @@ import {
   resolverVaosCaixaria,
   type Familia,
 } from '@hestia/model';
-import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D, type ModoInteracao3DFamilia } from '@hestia/render';
+import { VisualizadorFamilia, type CliqueFace3D, type CliqueVao3D } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { chaveDoModo3d } from './modo3dRotulo.ts';

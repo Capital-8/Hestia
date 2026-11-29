@@ -1,5 +1,5 @@
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
-import { campoDaExtensao, type EixoPeca } from './caixariaAjustesAplicar.ts';
+import type { EixoPeca } from './caixariaAjustesAplicar.ts';
 import type { Familia } from './tipos.ts';
 import type { AjustePecaCaixaria } from './tiposCaixaria.ts';
 

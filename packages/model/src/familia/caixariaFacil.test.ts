@@ -34,12 +34,6 @@ const av = (src: string, L: number, A: number, P: number): number => {
   return Number(r.valor);
 };
 
-const peca = (f: Familia, id: string): Peca => {
-  const p = f.pecas.find((x) => x.id === id);
-  if (p === undefined) throw new Error(`peça ${id} não existe`);
-  return p;
-};
-
 /** Caixa [x0, x1, z0, z1] (mm) de uma peça de eixo y (frente). */
 const caixaFrente = (p: Peca, L: number, A: number, P: number): [number, number, number, number] => {
   const x0 = av(p.origem[0], L, A, P);
