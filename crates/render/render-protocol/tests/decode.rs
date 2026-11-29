@@ -244,8 +244,9 @@ fn settings_fora_da_faixa_vira_invalid_settings_sem_clamp() {
 
 #[test]
 fn output_invalido_segue_o_schema() {
+    // Amostras sem limite (48809d19): 1 é válido; inválido é acima de MAX_STILL_SAMPLES (65 536).
     let mut value = request_value();
-    value["output"]["samples"] = json!(1);
+    value["output"]["samples"] = json!(65_537);
     assert_eq!(decode_value(&value).unwrap_err().code, ErrorCode::InvalidSettings);
 
     let mut value = request_value();
