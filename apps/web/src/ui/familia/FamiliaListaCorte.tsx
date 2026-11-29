@@ -40,6 +40,12 @@ interface PropsCorte {
   catalogo: Catalogo;
   /** Base do nome dos arquivos exportados (limpa antes de usar). */
   nomeBase?: string;
+  /**
+   * Ajustes das chapas guardados por quem usa a aba (para sobreviverem à troca de aba). Sem eles a aba guarda os seus,
+   * e perde ao ser desmontada.
+   */
+  ajustes?: AjustesPorChapa;
+  aoMudarAjustes?: (ajustes: AjustesPorChapa) => void;
 }
 
 const ERRO_DA_CONFIG = {
@@ -229,8 +235,13 @@ function SecaoDaChapa({ item, ajustes, aoMudar, nomeBase }: PropsConfig & { nome
   );
 }
 
-export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto' }: PropsCorte): ReactElement {
-  const [ajustes, setAjustes] = useState<AjustesPorChapa>({});
+export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto', ajustes: ajustesDeFora, aoMudarAjustes }: PropsCorte): ReactElement {
+  const [interno, setInterno] = useState<AjustesPorChapa>({});
+  const ajustes = ajustesDeFora ?? interno;
+  const mudar = (proximo: (atual: AjustesPorChapa) => AjustesPorChapa): void => {
+    if (aoMudarAjustes === undefined) setInterno(proximo);
+    else aoMudarAjustes(proximo(ajustes));
+  };
   const plano = useMemo(() => planoDeChapas(linhas, catalogo, ajustes), [linhas, catalogo, ajustes]);
   const semChapa = linhasSemChapa(linhas, catalogo);
 
@@ -259,7 +270,7 @@ export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto' }: Pr
       {semChapa > 0 && <p className="fam-hint">{tm('famc_sem_chapa', { n: semChapa })}</p>}
 
       {plano.porChapa.map((item) => (
-        <SecaoDaChapa key={item.chapaId} item={item} ajustes={ajustes} aoMudar={(proximo) => setAjustes(proximo)} nomeBase={nomeBase} />
+        <SecaoDaChapa key={item.chapaId} item={item} ajustes={ajustes} aoMudar={mudar} nomeBase={nomeBase} />
       ))}
     </div>
   );

@@ -8,6 +8,7 @@ import { FamiliaListaCusto } from './FamiliaListaCusto.tsx';
 import { FamiliaListaEtiquetas } from './FamiliaListaEtiquetas.tsx';
 import { FamiliaListaTabela } from './FamiliaListaTabela.tsx';
 import { nomeDoArquivo, pecasEfetivas, textoDimensoesEnv } from './familiaLista.ts';
+import type { AjustesPorChapa } from './familiaPlanoChapa.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import { tm } from '../moveisTextos.ts';
 import './familiaLista.css';
@@ -48,6 +49,7 @@ export function FamiliaLista(): ReactElement {
   const resolucao = useResolucao();
   const [aba, setAba] = useState<AbaLista>('lista');
   const [mensagem, setMensagem] = useState<string | null>(null);
+  const [ajustesChapa, setAjustesChapa] = useState<AjustesPorChapa>({});
 
   const tipo = familia.tipos.find((t) => t.id === tipoId);
   const efetivas = useMemo(() => pecasEfetivas(resolucao.pecas, cavilhas), [resolucao.pecas, cavilhas]);
@@ -121,7 +123,7 @@ export function FamiliaLista(): ReactElement {
           {aba === 'listacorte' && (
             <FamiliaListaCortePainel linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} aoVerPlano={() => setAba('corte')} />
           )}
-          {aba === 'corte' && <FamiliaListaCorte linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} />}
+          {aba === 'corte' && <FamiliaListaCorte linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} ajustes={ajustesChapa} aoMudarAjustes={setAjustesChapa} />}
           {aba === 'custo' && <FamiliaListaCusto resumo={resumo} catalogo={catalogo} ferragens={resolucao.ferragens} />}
           {aba === 'etiquetas' && <FamiliaListaEtiquetas linhas={linhas} />}
         </div>
