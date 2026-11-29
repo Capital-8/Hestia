@@ -80,3 +80,25 @@ export function criarMaterialPeca(
     depthWrite: !vazio,
   });
 }
+
+/**
+ * Prévia do arrasto de uma face: escala o mesh da peça no `eixo` para a faixa [`minM`, `maxM`] (m), mantendo a face oposta.
+ * A malha tem as posições absolutas da família, então a escala é em torno da origem do mundo: x' = s·x + t, com t levando a
+ * face mínima de `min0` para `minM`. `base` é o deslocamento de explosão do mesh.
+ */
+export function previewFaceDaPeca(
+  mesh: THREE.Object3D,
+  peca: Pick<PecaResolvida, 'origem' | 'extensao'>,
+  eixo: 0 | 1 | 2,
+  minM: number,
+  maxM: number,
+  base: readonly number[],
+): void {
+  const min0 = peca.origem[eixo]!;
+  const ext0 = peca.extensao[eixo]!;
+  if (ext0 <= 1e-9) return;
+  const escala = Math.max(1e-6, (maxM - minM) / ext0);
+  mesh.scale.setComponent(eixo, escala);
+  mesh.position.fromArray(base as number[]);
+  mesh.position.setComponent(eixo, base[eixo]! + (minM - escala * min0));
+}

@@ -112,6 +112,22 @@ describe('N portas neste vão', () => {
   });
 });
 
+describe('N partes sem o teto de 4', () => {
+  it('divide em 5, 12 e 32 partes iguais e recusa 1 e 33', () => {
+    for (const n of [5, 12, 32]) {
+      const f = criarFamiliaCaixaria({ L: 1800, A: 720, P: 560 });
+      expect(dividirVaoEmIguais(f, 'raiz', 'x', n)).toBeNull();
+      expect(f.caixaria!.raiz.divisao!.itens).toHaveLength(n - 1);
+      expect(f.caixaria!.raiz.filhos).toHaveLength(n);
+      expect(f.pecas.filter((p) => p.id.startsWith('cx_div_'))).toHaveLength(n - 1);
+      expect(validarFamilia(f).filter((p) => p.nivel === 'erro')).toEqual([]);
+    }
+    const g = criarFamiliaCaixaria();
+    expect(dividirVaoEmIguais(g, 'raiz', 'x', 1)).not.toBeNull();
+    expect(dividirVaoEmIguais(g, 'raiz', 'x', 33)).not.toBeNull();
+  });
+});
+
 describe('mover divisória ou prateleira já criada', () => {
   const montar = (): Familia => {
     const f = criarFamiliaCaixaria({ L: 800, A: 720, P: 560 });

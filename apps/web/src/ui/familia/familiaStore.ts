@@ -184,7 +184,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     folhasPorta: 1,
     nPortas: 3,
     correrPorta: false,
-    alvoPorta: 'inteiro',
+    alvoPorta: 'vao',
     montagemFrente: 'sobreposta',
     qtdGavetas: 1,
     partesDivisao: 1,

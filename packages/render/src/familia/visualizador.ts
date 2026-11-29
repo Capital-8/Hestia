@@ -28,7 +28,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { DIRECOES_DE_VISTA, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, type PecaNaCena } from './visualizadorPecas.ts';
+import { DIRECOES_DE_VISTA, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, type PecaNaCena } from './visualizadorPecas.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
@@ -287,24 +287,11 @@ export class VisualizadorFamilia {
   hoverAlcaPeca(clientX: number, clientY: number): IdAlcaPeca | null { return this.alcasPeca.hover(clientX, clientY); }
   /** Realça a alça `id` (ou nenhuma). */
   realcarAlcaPeca(id: IdAlcaPeca | null): void { this.alcasPeca.definirRealce(id); }
-  /**
-   * Prévia do arrasto de uma face: estica a peça `indice` no `eixo` para a faixa [`minM`, `maxM`] (metros) mantendo a face
-   * oposta. Só visual (escala o mesh); `limparPreviewPeca` desfaz.
-   */
+  /** Prévia do arrasto de uma face: estica a peça `indice` no `eixo` para [`minM`, `maxM`] (m), face oposta fixa. Só visual. */
   previewFacePeca(indice: number, eixo: 0 | 1 | 2, minM: number, maxM: number): void {
     const visual = this.visuais[indice];
     if (this.destruido || visual === undefined) return;
-    const p = visual.peca;
-    const min0 = p.origem[eixo]!;
-    const ext0 = p.extensao[eixo]!;
-    if (ext0 <= 1e-9) return;
-    const escala = Math.max(1e-6, (maxM - minM) / ext0);
-    // Escala em torno da origem do mundo: x' = s·x + t, com t levando a face mínima de min0 para minM.
-    const t = minM - escala * min0;
-    visual.mesh.scale.setComponent(eixo, escala);
-    const base = deslocamentoDeExplosao(p, this.fatorExplosao, this.esfera.centro);
-    visual.mesh.position.fromArray(base);
-    visual.mesh.position.setComponent(eixo, base[eixo]! + t);
+    previewFaceDaPeca(visual.mesh, visual.peca, eixo, minM, maxM, deslocamentoDeExplosao(visual.peca, this.fatorExplosao, this.esfera.centro));
     this.agendarDesenho();
   }
   /** Prévia do arrasto de mover: soma `dM` (m) à posição do mesh da peça `indice`. */
