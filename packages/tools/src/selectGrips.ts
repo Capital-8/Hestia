@@ -22,6 +22,7 @@ import { stairFreeGripAt, stairFreeHold } from './stairFreeGrips.ts';
 import { rampGripAt, rampHold } from './rampGrips.ts';
 import { railingGripAt, railingHandlePreview, railingHold } from './guardaCorpoGrips.ts';
 import { spiralGripAt, spiralHold } from './stairSpiralGrips.ts';
+import { sectionMarkGripAt, sectionMarkHandlePreview, sectionMarkHold } from './sectionMarkGrips.ts';
 import { gridGripProvider } from './gridGripHold.ts';
 import type { PointerInfo, PreviewItem, ToolEnv } from './types.ts';
 import { execWithHostedLoss } from './hostedGuard.ts';
@@ -252,6 +253,12 @@ const roomSeparatorGrip: GripProvider = (env, at) => {
   return g ? roomSeparatorHold(env, g) : null;
 };
 
+/** Extremidade de linha de corte/elevação selecionada (`sectionMarkGrips.ts`). Vem antes das paredes: a vista é a seleção. */
+const sectionMarkGrip: GripProvider = (env, at) => {
+  const g = sectionMarkGripAt(env.project(), env.selection(), at, env.metersPerPixel());
+  return g ? sectionMarkHold(env, g) : null;
+};
+
 const wallGrip: GripProvider = (env, at) => {
   const g = gripAt(env.project(), env.selection(), at, env.metersPerPixel());
   return g ? wallHold(env, g) : null;
@@ -311,7 +318,7 @@ const railingGrip: GripProvider = (env, at) => {
 import { beamGrip, columnGrip, columnRotationHandle, footingGrip, footingRotationHandle } from './structuralPick.ts';
 
 /** Registro de provedores de alça, em ordem de prioridade (o primeiro que acerta vence). */
-export const gripProviders: GripProvider[] = [roomSeparatorGrip, gridGripProvider, wallGrip, columnGrip, beamGrip, footingGrip, spiralGrip, stairFreeGrip, stairGrip, rampGrip, railingGrip, floorGrip, slabGrip, roofGrip, ceilingGrip];
+export const gripProviders: GripProvider[] = [roomSeparatorGrip, sectionMarkGrip, gridGripProvider, wallGrip, columnGrip, beamGrip, footingGrip, spiralGrip, stairFreeGrip, stairGrip, rampGrip, railingGrip, floorGrip, slabGrip, roofGrip, ceilingGrip];
 
 /** Prévias extras das alças (cada uma devolve os itens desenhados quando a seleção está ociosa), acrescentadas pelo app. */
 export const previasDeAlcas: Array<(env: ToolEnv) => PreviewItem[]> = [];
@@ -332,18 +339,18 @@ export function gripHoldAt(env: ToolEnv, at: Vec2): GripHold | null {
 }
 
 /**
- * Alça de anotação sob o cursor (hoje só a extremidade da linha de separação). A planta de área desliga as alças de
+ * Alça de anotação sob o cursor (extremidade da linha de separação e da linha de corte/elevação). A planta de área desliga as alças de
  * modelo, mas esta continua: a linha de separação é anotação e a vista permite editá-la.
  */
 export function annotationGripHoldAt(env: ToolEnv, at: Vec2): GripHold | null {
-  return roomSeparatorGrip(env, at);
+  return roomSeparatorGrip(env, at) ?? sectionMarkGrip(env, at);
 }
 
 /** Alças desenhadas no elemento selecionado, com o foco e a seta de caimento. */
 export function ringHandlePreview(p: Project, sel: Id[], focus: GripFocus | null, grips = true): PreviewItem[] {
   // Extremidades das linhas de separação selecionadas (uma alça em cada ponta). Elas são anotação: continuam na planta
   // de área, mesmo quando as alças de modelo estão desligadas.
-  const items: PreviewItem[] = [];
+  const items: PreviewItem[] = [...sectionMarkHandlePreview(p, sel)];
   for (const level of p.levels) {
     for (const r of level.roomSeparators ?? []) {
       if (sel.includes(r.id)) items.push({ kind: 'point', at: r.a }, { kind: 'point', at: r.b });
