@@ -22,6 +22,8 @@ export abstract class ToolBase implements Tool {
   protected raw: Vec2 = { x: 0, y: 0 };
   /** Último ponteiro entregue à captura: `refreshPreviewAtPointer()` reexecuta a prévia nele quando a vista muda. */
   protected ultimoPonteiro: PointerInfo | null = null;
+  /** Contexto de inferência do último `snap` (as arestas visíveis da vista, para o ângulo dinâmico no corte). */
+  protected ultimoCtx: InferContext | null = null;
 
   constructor(protected env: ToolEnv) {}
 
@@ -161,6 +163,7 @@ export abstract class ToolBase implements Tool {
     this.raw = p.raw;
     this.ultimoPonteiro = p;
     const ctx = this.ctx({ previous: this.inf, ...extra });
+    this.ultimoCtx = ctx;
     if (p.shift) ctx.orthoLock = true;
     this.inf = infer(p.raw, ctx);
     return this.inf;

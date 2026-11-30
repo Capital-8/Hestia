@@ -1,7 +1,7 @@
 import { angleOf, dist, sub, type Vec2 } from '@hestia/geom';
 import { newId, unitsOf, type DetailLine } from '@hestia/model';
 import { addSectionDetailLine, ToolBase, viewPlanId } from './base.ts';
-import { draftAngleItemsForConnection } from './anglePreview.ts';
+import { connectedSegmentAmong, draftAngleItems, draftAngleItemsForConnection } from './anglePreview.ts';
 import { detailLinePreviewDim } from './dims/providers/line.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 import { contextoDeTraco, lerComprimentoDigitado, pontoPorComprimento } from './desenhoPolilinha.ts';
@@ -39,6 +39,7 @@ export class DetailLineTool extends ToolBase {
   private flags: Record<string, boolean> = {};
   private last: Vec2 | null = null;
   private lastPointer: PointerInfo | null = null;
+  private alignmentCycle = 0;
   /** Início da cadeia de linhas em andamento (para fechar o circuito) e a sessão que junta os traços num só desfazer. */
   private chainStart: Vec2 | null = null;
   private session: object | null = null;
@@ -48,6 +49,7 @@ export class DetailLineTool extends ToolBase {
     this.flags = {};
     this.last = null;
     this.lastPointer = null;
+    this.alignmentCycle = 0;
     this.chainStart = null;
     this.session = null;
     this.items = [];
@@ -73,7 +75,12 @@ export class DetailLineTool extends ToolBase {
 
   override tab(): void {
     const flag = kindOf(DETAIL_SHAPE_KIND[this.shape()]).inputs.find((i) => i.kind === 'flag');
-    if (!flag) return;
+    if (!flag) {
+      // Sem opção Tab na forma: Tab percorre os candidatos de captura, como na Parede.
+      this.alignmentCycle += 1;
+      if (this.lastPointer) this.move(this.lastPointer);
+      return;
+    }
     this.flags[flag.key] = !this.flags[flag.key];
     this.env.say(this.t('tl_msg_flag_toggle', {
       label: shapeInputLabel(flag.label, this.uiLang()),
@@ -92,11 +99,15 @@ export class DetailLineTool extends ToolBase {
     const shape = this.shape();
     const st = this.current();
     const a = anchorOf(st);
-    const q = this.snap(p, contextoDeTraco(this.deRetangulo() ? null : a)).point;
+    const q = this.snap(p, contextoDeTraco(this.deRetangulo() ? null : a, { cycle: this.alignmentCycle })).point;
     this.last = q;
     if (!a) { this.items = []; return; }
     this.items = previewDetailShapeStep(st, q, this.flags);
-    if (shape === 'line') {
+    if (shape === 'line' && this.env.section?.()) {
+      // Corte/elevação: a referência do ângulo (e do 90°) é a aresta visível da vista, em (t, z), não a planta do nível.
+      const previous = connectedSegmentAmong(this.ultimoCtx?.extraSegments, a, this.env.metersPerPixel());
+      this.items.push(...draftAngleItems({ previous, joint: a, current: q, mpp: this.env.metersPerPixel(), units: unitsOf(this.env.project()), avoid: [q] }));
+    } else if (shape === 'line') {
       this.items.push(...draftAngleItemsForConnection(this.env.project(), this.env.levelId(), viewPlanId(this.env), a, q, this.env.metersPerPixel(), unitsOf(this.env.project())));
     }
   }
@@ -137,7 +148,8 @@ export class DetailLineTool extends ToolBase {
     const input = stepsOf(st.shape)[st.idx];
     if (!input) return;
     const a = anchorOf(st);
-    const q = this.snap(p, contextoDeTraco(this.deRetangulo() ? null : a)).point;
+    const q = this.snap(p, contextoDeTraco(this.deRetangulo() ? null : a, { cycle: this.alignmentCycle })).point;
+    this.alignmentCycle = 0;
     if (input.kind === 'point') {
       if (a && dist(q, a) < 1e-9) { this.env.say(this.t('tl_msg_point_repeated')); return; }
       this.setInput(st, input.key, q);
