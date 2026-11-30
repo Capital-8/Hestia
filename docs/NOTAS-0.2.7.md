@@ -97,6 +97,17 @@ Crie móveis do seu jeito, clicando e arrastando direto no móvel.
 - **Idioma automático.** O programa abre no idioma do seu sistema.
 - **3D fluido.** A vista 3D gira a 60 quadros por segundo em projetos comuns.
 
+## Cortes, elevações e desenho
+
+- **Pontas do corte.** Na planta, selecione o corte e arraste uma das pontas para mover só ela, esticar ou encurtar a linha (Shift trava ortogonal).
+- **Níveis editáveis no corte e na elevação.** Clique na linha do nível para selecioná-lo: aparecem cotas até os níveis vizinhos, que você edita digitando. Também dá para arrastar a linha e ajustar o comprimento dela pelas pontas. Passar o mouse destaca o nível antes do clique.
+- **Quebra do texto do nível.** O símbolo de raio ao lado do nível desloca a cabeça e o texto, e a bolinha leva o texto para onde quiser, acima ou abaixo da linha, como no Revit.
+- **Linha de detalhe com rastreamento.** Mostra o ângulo e o 90° também no corte, com as mesmas guias e formas das paredes; Tab alterna as opções de captura.
+- **Cotas arrastáveis.** Pegue qualquer cota, mesmo sem selecionar, e arraste a linha ou o texto para outro lugar.
+- **Anexar topo em telhado, laje ou piso.** O botão também fica na aba Arquitetura.
+- **Área do ambiente.** Ambientes novos já mostram a área abaixo do nome.
+- **Importação.** Móveis de até 500 MB e textos de atributos de blocos DXF.
+
 ## Para experimentar
 
 Recursos já disponíveis, ainda em fase de teste:
