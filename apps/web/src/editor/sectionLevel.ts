@@ -34,6 +34,15 @@ export function resolveSectionClick(hit: SectionHit | null, levelId: Id | null, 
   return { kind: 'element', id: hit?.id ?? null };
 }
 
+/**
+ * Nível sob o cursor para o realce de hover (antes do clique): a mesma prioridade do clique — elemento ou anotação
+ * vence a linha; o nível vence o terreno (`site`) e o vazio. O nível já selecionado não ganha destaque extra.
+ */
+export function resolveSectionLevelHover(hit: SectionHit | null, levelId: Id | null, selectedLevel: Id | null): Id | null {
+  if (hit && hit.kind !== 'site') return null;
+  return levelId && levelId !== selectedLevel ? levelId : null;
+}
+
 /** Cota do nível durante o arraste: desloca a cota de partida pelo movimento vertical, arredondada ao centímetro. */
 export function levelDragElevation(startElevation: number, startY: number, currentY: number): number {
   return Math.round((startElevation + (currentY - startY)) * 100) / 100;

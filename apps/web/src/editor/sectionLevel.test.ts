@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject } from '@hestia/model';
-import { levelDragElevation, levelExtentAfterGrip, resolveSectionClick, sectionLevelExtentCommand } from './sectionLevel.ts';
+import { levelDragElevation, levelExtentAfterGrip, resolveSectionClick, resolveSectionLevelHover, sectionLevelExtentCommand } from './sectionLevel.ts';
 
 describe('clique no corte: nível, elemento ou vazio', () => {
   it('o elemento vence a linha de nível', () => {
@@ -14,6 +14,19 @@ describe('clique no corte: nível, elemento ou vazio', () => {
     expect(resolveSectionClick(null, null, false)).toEqual({ kind: 'element', id: null });
     expect(resolveSectionClick({ id: 't1', kind: 'site' }, null, false)).toEqual({ kind: 'element', id: 't1' });
     expect(resolveSectionClick({ id: 't1', kind: 'site' }, 'lv_0', true)).toEqual({ kind: 'element', id: 't1' });
+  });
+});
+
+describe('hover do nível no corte', () => {
+  it('devolve o nível sob o cursor quando nada de prioridade está por cima', () => {
+    expect(resolveSectionLevelHover(null, 'lv_1', null)).toBe('lv_1');
+    expect(resolveSectionLevelHover({ id: 't1', kind: 'site' }, 'lv_1', null)).toBe('lv_1');
+  });
+  it('elemento e anotação vencem a linha; o nível selecionado não ganha destaque extra', () => {
+    expect(resolveSectionLevelHover({ id: 'w1', kind: 'wall' }, 'lv_1', null)).toBeNull();
+    expect(resolveSectionLevelHover({ id: 'd1', kind: 'dimension' }, 'lv_1', null)).toBeNull();
+    expect(resolveSectionLevelHover(null, 'lv_1', 'lv_1')).toBeNull();
+    expect(resolveSectionLevelHover(null, null, null)).toBeNull();
   });
 });
 

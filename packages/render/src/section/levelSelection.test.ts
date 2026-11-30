@@ -62,6 +62,14 @@ describe('linha de nível no corte', () => {
     expect(sectionLevelHighlightOps(result, undefined, 'zz', 100, '#00f')).toEqual([]);
   });
 
+  it('realce em modo hover: só a linha e a cabeça, mais finas e translúcidas, sem as alças da seleção', () => {
+    const ops = sectionLevelHighlightOps(result, undefined, 'lv_1', 100, '#5b9bf0', { style: 'hover' });
+    expect(ops).toHaveLength(2);
+    expect(ops.every((o) => o.color === '#5b9bf0' && o.alpha === 0.55)).toBe(true);
+    expect(ops[0]!.widthPx).toBe(1.5);
+    expect(ops[1]!.widthPx).toBe(1);
+  });
+
   it('vizinhos pela cota, não pela ordem da lista', () => {
     const n = sectionLevelNeighbors(result.levels, 'lv_1');
     expect(n.below?.levelId).toBe('lv_0');
