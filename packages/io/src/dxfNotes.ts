@@ -1,4 +1,4 @@
-import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, detailLineSegments } from '@hestia/model';
+import { angularDimensionGeometry, dimensionFormatStyle, dimensionGeometry, dimensionLeaderPath, dimensionPoints, dimensionStyleFor, dimensionText, elementTagText, isOpening, isWall, levelDimensions, levelTexts, planViewAnnotationsOf, planViewFor, unitsOf, type Dimension, type DimensionStyle, type DimTick, type ElementTag, type Id, type Project, detailLineSegments } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfTextEntity } from './dxfDoc.ts';
@@ -84,8 +84,12 @@ export function dimensionLinesDxfOf(
       readConvention: style.readConvention,
     });
     out.lines.push(g.line, ...g.extensions, ...dimensionMarks(g.line[0], g.line[1], g.ticks, d.tickStyle ?? style.tick, mPerMm));
-    if (d.textAt && Math.hypot(d.textAt.x - g.textAt.x, d.textAt.y - g.textAt.y) > 0.002) {
-      out.otherLines!.push({ a: { x: (g.line[0].x + g.line[1].x) / 2, y: (g.line[0].y + g.line[1].y) / 2 }, b: d.textAt, layer: DXF_LAYER_COTAS });
+    if (d.textAt && d.leader !== false && Math.hypot(d.textAt.x - g.textAt.x, d.textAt.y - g.textAt.y) > 0.002) {
+      // Chamada do valor: origem no meio da linha de cota, cotovelo (se houver) e trecho reto junto ao texto (mesma regra do desenho).
+      const origem = { x: (g.line[0].x + g.line[1].x) / 2, y: (g.line[0].y + g.line[1].y) / 2 };
+      const hw = (Math.max(1, value.length) * textMm * 0.6 * mPerMm) / 2;
+      const caminho = dimensionLeaderPath({ c: d.textAt, hw, rot: g.textRotation }, origem, style, mPerMm, d.leaderElbow);
+      for (let i = 0; i + 1 < caminho.length; i++) out.otherLines!.push({ a: caminho[i]!, b: caminho[i + 1]!, layer: DXF_LAYER_COTAS });
     }
     out.texts.push({ at: d.textAt ?? g.textAt, text: value, height: textMm * mPerMm, rotation: g.textRotation, layer: DXF_LAYER_COTAS });
   }

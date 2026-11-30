@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import {
+  DEFAULT_DIMENSION_STYLE,
   DIM_FAMILY_PADRAO,
   defaultDimensionFamilyIdOf,
   dimensionFamiliesOf,
@@ -14,6 +15,7 @@ import { Dialog } from './Dialog.tsx';
 import { Check, NumField, Row, TextField } from '../fields.tsx';
 import {
   DIM_TICK_OPTIONS,
+  LEADER_ORIGIN_OPTIONS,
   PRECISION_OPTIONS,
   READ_CONVENTION_OPTIONS,
   STYLE_TEXT_MAX,
@@ -93,11 +95,11 @@ export function DimensionFamiliesDialog(): ReactElement {
     close();
   };
 
-  const numRow = (key: 'tickSize' | 'textHeight' | 'extensionGap' | 'extensionOvershoot' | 'textGap' | 'stackSpacing', label: string): ReactElement => (
+  const numRow = (key: 'tickSize' | 'textHeight' | 'extensionGap' | 'extensionOvershoot' | 'textGap' | 'stackSpacing' | 'leaderWeight' | 'leaderLanding', label: string): ReactElement => (
     <Row label={label} htmlFor={`dfam-${key}`}>
       <NumField
         id={`dfam-${key}`}
-        value={atual[key]}
+        value={atual[key] ?? DEFAULT_DIMENSION_STYLE[key]!}
         decimals={1}
         unit={PAPER_UNIT}
         min={0}
@@ -182,6 +184,9 @@ export function DimensionFamiliesDialog(): ReactElement {
           {numRow('extensionGap', t('dlt_fld_ext_gap'))}
           {numRow('extensionOvershoot', t('dlt_fld_ext_overshoot'))}
           {numRow('stackSpacing', t('dlt_fld_stack_spacing'))}
+          {numRow('leaderWeight', t('dlt_fld_leader_weight'))}
+          {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
+          {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
           {selectRow('textFit', t('dlt_fld_text_fit'), TEXT_FIT_OPTIONS)}
           {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
           {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}

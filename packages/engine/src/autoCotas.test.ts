@@ -40,7 +40,8 @@ const comprimento = (d: { a: { x: number; y: number }; b: { x: number; y: number
 const medidas = (cotas: Array<{ a: { x: number; y: number }; b: { x: number; y: number } }>): number[] =>
   cotas.map((c) => Math.round(comprimento(c) * 1000) / 1000).sort((a, b) => a - b);
 
-const SUL: AutoCotaOptions = { lados: 'sul' };
+/** Regressão do comportamento anterior: cada espessura de parede aparece como trecho (`espessura: 'completa'`). */
+const SUL: AutoCotaOptions = { lados: 'sul', espessura: 'completa' };
 
 describe('cotas automáticas', () => {
   it('sem parede no nível, nenhuma cota', () => {
@@ -150,13 +151,19 @@ describe('cotas automáticas', () => {
     expect(medidas(cotas)).toEqual([6.184]);
   });
 
-  it('os quatro lados só geram cota onde há parede paralela', () => {
-    const cotas = cotasAutomaticas(sala(false), 'lv_0');
+  it('os quatro lados só geram cota onde há parede paralela (espessura completa: cada espessura é um trecho)', () => {
+    const cotas = cotasAutomaticas(sala(false), 'lv_0', { espessura: 'completa' });
     // por lado: 2 espessuras + vão livre (estruturas) + total (geometria); o geral coincide e não entra
     expect(cotas.length).toBe(16);
     expect(medidas(cotas)).toEqual([
       0.184, 0.184, 0.184, 0.184, 0.184, 0.184, 0.184, 0.184,
       3.816, 3.816, 4.184, 4.184, 5.816, 5.816, 6.184, 6.184,
     ]);
+  });
+
+  it('padrão (vão livre): por lado, o vão face a face e o total; nenhum trecho de espessura', () => {
+    const cotas = cotasAutomaticas(sala(false), 'lv_0');
+    expect(cotas.length).toBe(8);
+    expect(medidas(cotas)).toEqual([3.816, 3.816, 4.184, 4.184, 5.816, 5.816, 6.184, 6.184]);
   });
 });

@@ -174,7 +174,7 @@ export function sectionDimensionPoints(d: Dimension): { a: Vec2; b: Vec2 } {
  */
 export interface SectionDimensionGrip {
   id: Id;
-  kind: 'offset' | 'text' | 'noteText';
+  kind: 'offset' | 'text' | 'noteText' | 'elbow';
   at: Vec2;
   /** Pegou pelo corpo (linha de cota/extensões), não pela alça: o clique sem arrasto não altera a cota. */
   body?: true;

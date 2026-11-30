@@ -381,6 +381,14 @@ export function alcasDaCotaSelecionadaOps(
   const losango = [{ x: 0, y: -ALCA_LOSANGO_PX }, { x: ALCA_LOSANGO_PX, y: 0 }, { x: 0, y: ALCA_LOSANGO_PX }, { x: -ALCA_LOSANGO_PX, y: 0 }];
   out.fills.push({ ...poligonoEm(l.textAt, losango), color: '#ffffff', alpha: 1 });
   out.strokes.push({ ...tracoEm(l.textAt, losango, true), widthPx: 1.5, color: look.select, alpha: 1 });
+  // Cotovelo da linha de chamada (índice 1 do caminho): bolinha vazada; arrastá-la move o cotovelo.
+  const cotovelo = l.leaderPath?.[1];
+  if (cotovelo) {
+    const r = ALCA_LOSANGO_PX * 0.8;
+    const circulo = Array.from({ length: 12 }, (_, i) => ({ x: Math.cos((i * Math.PI) / 6) * r, y: Math.sin((i * Math.PI) / 6) * r }));
+    out.fills.push({ ...poligonoEm(cotovelo, circulo), color: '#ffffff', alpha: 1 });
+    out.strokes.push({ ...tracoEm(cotovelo, circulo, true), widthPx: 1.5, color: look.select, alpha: 1 });
+  }
   return out;
 }
 

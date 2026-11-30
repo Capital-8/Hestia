@@ -159,7 +159,8 @@ describe('alças da cota selecionada: função compartilhada com o corte', () =>
     expect(naCota(2, 1)).toHaveLength(1);
     expect(naCota(2, 1)[0]!.deslocamentoPx).toEqual([{ x: -4.5, y: -4.5 }, { x: 4.5, y: -4.5 }, { x: 4.5, y: 4.5 }, { x: -4.5, y: 4.5 }]);
     expect(naCota(2, 1.5)).toHaveLength(1);
-    expect(ops.fills.filter((f) => f.deslocamentoPx)).toHaveLength(2);
+    // Com o texto puxado há linha de chamada: a terceira alça é a bolinha do cotovelo (a mesma na planta e no corte).
+    expect(ops.fills.filter((f) => f.deslocamentoPx)).toHaveLength(3);
   });
 
   it('sem cota única selecionada (vazia ou duas), nada é desenhado', () => {

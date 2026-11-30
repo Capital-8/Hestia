@@ -37,7 +37,7 @@ import { refuseMoveOverlap } from './wallOverlapGuard.ts';
 import { gripHoldAt, annotationGripHoldAt, previasDeAlcas, ringHandlePreview, type GripFocus, type GripHold } from './selectGrips.ts';
 import { pickStairAt, stairEndpoints, stairIdsInBox } from './stairPick.ts';
 import { pickRampAt, rampEndpoints, rampIdsInBox } from './rampPick.ts';
-import { annotationAt, annotationIdsInBox, detailItemAt, dimBodyAt, dimGripAt, dimTextGripAt, elementTagGripAt, overlayAnnotationAt, roomTagAt, roomTagIdsInBox, roomTagRing, signedOffset, spotGripAt, symbolGripAt, textAtAcompanhando, textGripAt, viewAnnotationsOf } from './annotationPick.ts';
+import { annotationAt, annotationIdsInBox, detailItemAt, dimBodyAt, dimElbowGripAt, dimGripAt, dimLeaderPath, dimTextGripAt, distToSegment, elementTagGripAt, overlayAnnotationAt, roomTagAt, roomTagIdsInBox, roomTagRing, signedOffset, spotGripAt, symbolGripAt, textAtAcompanhando, textGripAt, viewAnnotationsOf } from './annotationPick.ts';
 import { itemDeTerrenoNoPonto, itensDeTerrenoNaJanela, geometriaDoItemDeTerreno } from './terrainItensPick.ts';
 import { sectionMarkAt, sectionMarkIdsInBox } from './sectionMarkPick.ts';
 import { DIM_MIN_LENGTH, dimensionGeometry, dimensionPoints, sectionPoints } from '@hestia/model';
@@ -54,7 +54,7 @@ registrarAlcasDaRegiao();
 // As alças de vértice do lote (mover, inserir e remover vértice) entram na seleção do mesmo jeito.
 registrarAlcasDoLote();
 
-type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove';
+type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'opening' | 'dimgrip' | 'dimtext' | 'dimelbow' | 'textmove' | 'tagmove' | 'eltagmove' | 'spotmove' | 'symbolmove';
 
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
@@ -124,6 +124,9 @@ export class SelectTool extends ToolBase {
   private dimOffset: number | null = null;
   private dimTextGrip: Id | null = null;
   private dimTextAt: Vec2 | null = null;
+  /** Alça do cotovelo da linha de chamada da cota selecionada e o ponto que ela assume ao soltar. */
+  private dimElbowGrip: Id | null = null;
+  private dimElbowAt: Vec2 | null = null;
   /** Texto selecionado cuja âncora foi pressionada: arrastar move o texto inteiro. */
   private textGrip: Id | null = null;
   private textAt: Vec2 | null = null;
@@ -246,6 +249,8 @@ export class SelectTool extends ToolBase {
     this.openingId = null;
     this.dimTextGrip = null;
     this.dimTextAt = null;
+    this.dimElbowGrip = null;
+    this.dimElbowAt = null;
     this.textGrip = null;
     this.textAt = null;
     this.tagGrip = null;
@@ -571,6 +576,8 @@ export class SelectTool extends ToolBase {
       this.mode = 'grip';
       return;
     }
+    const de = dimElbowGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
+    if (de) { this.dimElbowGrip = de; this.dimElbowAt = null; this.dimBody = false; this.dimBodyMoved = false; this.mode = 'dimelbow'; return; }
     const dt = dimTextGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
     this.dimBody = false;
     this.dimBodyMoved = false;
@@ -647,6 +654,13 @@ export class SelectTool extends ToolBase {
           const pts = dimensionPoints(pr, d); const g = dimensionGeometry(pts.a, pts.b, d.offset, mpp * 4); this.items = [{ kind: 'line', a: { x: (g.line[0].x + g.line[1].x) / 2, y: (g.line[0].y + g.line[1].y) / 2 }, b: p.raw, dashed: true }];
         }
       }
+    }
+    if (this.mode === 'dimelbow') {
+      this.dimElbowAt = p.raw;
+      const d = viewAnnotationsOf(pr, this.env.levelId(), this.planId()).dimensions.find((x) => x.id === this.dimElbowGrip);
+      const pts = d ? dimensionPoints(pr, d) : null;
+      const cam = d && pts ? dimLeaderPath(pr, { ...d, leaderElbow: p.raw }, pts.a, pts.b, viewAnnotationsOf(pr, this.env.levelId(), this.planId()).scale) : null;
+      if (cam) for (let i = 0; i + 1 < cam.length; i++) this.items.push({ kind: 'line', a: cam[i]!, b: cam[i + 1]!, dashed: true });
     }
     switch (this.mode) {
       case 'window': {
@@ -754,8 +768,23 @@ export class SelectTool extends ToolBase {
           const d = viewAnnotationsOf(pr, this.env.levelId(), planId).dimensions.find((x) => x.id === this.dimGrip);
           const pts = d && !d.angular ? dimensionPoints(pr, d) : null;
           const ta = pts && d ? textAtAcompanhando(pts.a, pts.b, d.offset, this.dimOffset, d.textAt) : undefined;
-          this.env.exec({ type: 'updateDimension', levelId: this.env.levelId(), id: this.dimGrip, patch: ta ? { offset: this.dimOffset, textAt: ta } : { offset: this.dimOffset }, ...(planId ? { planId } : {}) });
+          const cot = pts && d ? textAtAcompanhando(pts.a, pts.b, d.offset, this.dimOffset, d.leaderElbow) : undefined;
+          this.env.exec({ type: 'updateDimension', levelId: this.env.levelId(), id: this.dimGrip, patch: { offset: this.dimOffset, ...(ta ? { textAt: ta } : {}), ...(cot ? { leaderElbow: cot } : {}) }, ...(planId ? { planId } : {}) });
         }
+        break;
+      }
+      case 'dimelbow': {
+        const planId = this.planId();
+        if (this.dimElbowGrip && this.dimElbowAt) {
+          const d = viewAnnotationsOf(pr, this.env.levelId(), planId).dimensions.find((x) => x.id === this.dimElbowGrip);
+          const pts = d ? dimensionPoints(pr, d) : null;
+          // Solto sobre a chamada reta (origem → início do trecho reto): o cotovelo some e a chamada volta a ser reta.
+          const reta = d && pts ? dimLeaderPath(pr, { ...d, leaderElbow: undefined }, pts.a, pts.b, viewAnnotationsOf(pr, this.env.levelId(), planId).scale) : null;
+          const sobreReta = reta ? distToSegment(this.dimElbowAt, reta[0]!, reta[1]!) <= 6 * this.env.metersPerPixel() : false;
+          this.env.exec({ type: 'updateDimension', levelId: this.env.levelId(), id: this.dimElbowGrip, patch: { leaderElbow: sobreReta ? undefined : this.dimElbowAt }, ...(planId ? { planId } : {}) });
+        }
+        this.dimElbowGrip = null;
+        this.dimElbowAt = null;
         break;
       }
       case 'dimtext': {

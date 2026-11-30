@@ -42,7 +42,7 @@ export function moveSectionAnnotations(env: ToolEnv, selection: readonly string[
   const sectionId = sec.id;
   for (const dim of a.dimensions) {
     if (!want.has(dim.id)) continue;
-    out.push({ type: 'updateDimension', levelId, sectionId, id: dim.id, patch: { a: move(dim.a), b: move(dim.b), ...(dim.textAt ? { textAt: move(dim.textAt) } : {}), refs: undefined } });
+    out.push({ type: 'updateDimension', levelId, sectionId, id: dim.id, patch: { a: move(dim.a), b: move(dim.b), ...(dim.textAt ? { textAt: move(dim.textAt) } : {}), ...(dim.leaderElbow ? { leaderElbow: move(dim.leaderElbow) } : {}), refs: undefined } });
   }
   for (const t of a.texts) {
     if (!want.has(t.id)) continue;

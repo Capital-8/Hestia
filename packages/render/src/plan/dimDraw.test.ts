@@ -1,4 +1,4 @@
-import { DEFAULT_DIMENSION_STYLE, angularDimensionData, angularDimensionGeometry, type Dimension, type DimensionStyle } from '@hestia/model';
+import { DEFAULT_DIMENSION_STYLE, leaderStyleOf, angularDimensionData, angularDimensionGeometry, type Dimension, type DimensionStyle } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { describe, expect, it } from 'vitest';
 import { MASCARA_MM, boxCorners, dimensionLaneOffsetMm, drawDimension, layoutDimensions, type DimItem, type DimLook } from './dimDraw.ts';
@@ -115,14 +115,55 @@ describe('cotas: família de cotas', () => {
 });
 
 describe('cotas: não cabe e anti-sobreposição', () => {
-  it('trecho curto: texto sai com linha de chamada até o meio da cota', () => {
+  it('trecho curto isolado: o texto sai logo fora, junto à linha de chamada, sem linha de chamada', () => {
     const [l] = layoutDimensions([item('a', 0, 0.2)], { scale: SCALE });
     expect(l!.fits).toBe(false);
     expect(l!.moved).toBe(true);
-    expect(l!.leader![0]).toEqual({ x: 0.1, y: 0.6 });
-    const ops = drawDimension(l!, SCALE, LOOK);
-    expect(ops.strokes.some((s) => s.pts.length === 2 && s.pts[0]!.x === 0.1 && s.pts[0]!.y === 0.6 && s.pts[1] !== undefined && s.pts[1].y > 0.6)).toBe(true);
-    expect(ops.labels[0]!.rotation).toBe(0);
+    expect(l!.placement).toBe('beside');
+    expect(l!.leader).toBeUndefined();
+    // Fora do trecho [0; 0,2] e do mesmo lado do texto padrão (acima da linha, y = 0,6).
+    expect(l!.box.c.x < 0 - l!.box.hw || l!.box.c.x > 0.2 + l!.box.hw).toBe(true);
+    expect(l!.textAt.y).toBeGreaterThan(0.6);
+    expect(drawDimension(l!, SCALE, LOOK).labels[0]!.rotation).toBe(0);
+  });
+
+  it('parede de 0,18 entre dois vãos: o texto vai ao lado da chamada, sem cruzar nenhuma linha vizinha', () => {
+    const itens = [item('a', 0, 3), item('p', 3, 3.18), item('b', 3.18, 5.68)];
+    const ls = layoutDimensions(itens, { scale: SCALE });
+    const p = ls.find((x) => x.item.d.id === 'p')!;
+    expect(p.placement).toBe('beside');
+    expect(p.leader).toBeUndefined();
+    for (const o of ls.filter((x) => x !== p)) {
+      expect(sobrepoe(boxCorners(p.box), boxCorners(o.box))).toBe(false);
+      for (const seg of [o.g!.line, ...o.g!.extensions]) {
+        const xs = [seg[0]!.x, seg[1]!.x];
+        const cruza = Math.min(...xs) === Math.max(...xs) && xs[0]! > p.box.c.x - p.box.hw && xs[0]! < p.box.c.x + p.box.hw && Math.max(seg[0]!.y, seg[1]!.y) > p.box.c.y - p.box.hh && Math.min(seg[0]!.y, seg[1]!.y) < p.box.c.y + p.box.hh;
+        expect(cruza).toBe(false);
+      }
+    }
+  });
+
+  it('trechos curtos consecutivos alternam acima e abaixo da linha de cota', () => {
+    const itens = [item('a', 0, 6), item('p1', 6, 6.18), item('p2', 6.18, 6.36), item('b', 6.36, 12.36)];
+    const ls = layoutDimensions(itens, { scale: SCALE });
+    const p1 = ls.find((x) => x.item.d.id === 'p1')!;
+    const p2 = ls.find((x) => x.item.d.id === 'p2')!;
+    expect(p1.placement).toBe('beside');
+    expect(p2.placement).toBe('beside');
+    expect(Math.sign(p1.textAt.y - 0.6)).toBe(-Math.sign(p2.textAt.y - 0.6));
+    expect(sobrepoe(boxCorners(p1.box), boxCorners(p2.box))).toBe(false);
+  });
+
+  it('a linha de chamada é o último recurso: só quando nenhuma posição ao lado está livre', () => {
+    // Cadeia densa de trechos de 0,1 m entre dois vãos: não há como todos ficarem ao lado.
+    const densos = Array.from({ length: 8 }, (_, i) => item(`d${i}`, 3 + i * 0.1, 3.1 + i * 0.1));
+    const ls = layoutDimensions([item('a', 0, 3), ...densos, item('b', 3.8, 6.8)], { scale: SCALE });
+    const modos = new Set(ls.filter((x) => x.item.d.id.startsWith('d')).map((x) => x.placement));
+    expect(modos.has('beside')).toBe(true);
+    expect(modos.has('leader')).toBe(true);
+    for (const l of ls.filter((x) => x.placement === 'beside')) expect(l.leader).toBeUndefined();
+    for (const l of ls.filter((x) => x.placement === 'leader')) expect(l.leader).toBeDefined();
+    for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) expect(sobrepoe(boxCorners(ls[i]!.box), boxCorners(ls[j]!.box))).toBe(false);
   });
 
   it('cadeia de trechos curtos: nenhum par de textos se sobrepõe, e é determinístico', () => {
@@ -141,6 +182,98 @@ describe('cotas: não cabe e anti-sobreposição', () => {
     const [l] = layoutDimensions([item('a', 0, 0.2)], { scale: SCALE, style: { ...DEFAULT_DIMENSION_STYLE, leaderWhenNoFit: false } });
     expect(l!.moved).toBe(false);
     expect(l!.leader).toBeUndefined();
+  });
+});
+
+describe('cotas: estilo da linha de chamada', () => {
+  const fora = (extra: Partial<DimensionStyle> = {}): DimItem => ({ ...item('a', 0, 4), style: { ...DEFAULT_DIMENSION_STYLE, textFit: 'outside', ...extra } });
+  const FINA = { widthPx: 2, papel: { mm: 0.25, escala: SCALE } };
+  const LOOK2: DimLook = { color: '#000', fina: FINA, marcador: { widthPx: 3 } };
+
+  it('a chamada é mais fina que a linha de cota, com ponto na origem (meio do trecho) e trecho reto até o texto', () => {
+    const [l] = layoutDimensions([fora()], { scale: SCALE });
+    expect(l!.placement).toBe('leader');
+    const caminho = l!.leaderPath!;
+    expect(caminho[0]).toEqual({ x: 2, y: 0.6 });
+    // Último trecho: na direção do texto (horizontal), com o comprimento de `leaderLanding` (3 mm = 0,3 m) mais a folga da borda.
+    const [pen, fim] = [caminho[caminho.length - 2]!, caminho[caminho.length - 1]!];
+    expect(pen.y).toBeCloseTo(fim.y, 9);
+    expect(Math.abs(pen.x - fim.x)).toBeCloseTo(0.3, 6);
+    const ops = drawDimension(l!, SCALE, LOOK2);
+    const linhaCota = ops.strokes.find((x) => x.pts.length === 2 && x.pts[0]!.y === 0.6 && x.pts[1]!.y === 0.6 && x.pts[0]!.x < 0)!;
+    const chamada = ops.strokes.find((x) => x.pts.length === caminho.length && x.pts[0]!.x === 2 && x.pts[0]!.y === 0.6)!;
+    expect(chamada.papel!.fator!).toBeLessThan(linhaCota.papel?.fator ?? 1);
+    expect(chamada.papel!.fator).toBeCloseTo(0.5, 9);
+    // Ponto cheio na origem.
+    expect(ops.fills.some((f) => f.polygons[0]![0]!.every((q) => Math.hypot(q.x - 2, q.y - 0.6) < 0.1))).toBe(true);
+  });
+
+  it('o símbolo da origem e a espessura vêm do estilo (traço, seta, nenhum; peso e trecho reto)', () => {
+    const nenhum = drawDimension(layoutDimensions([fora({ leaderOrigin: 'none' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const ponto = drawDimension(layoutDimensions([fora({ leaderOrigin: 'dot' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const traco = drawDimension(layoutDimensions([fora({ leaderOrigin: 'tick' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const seta = drawDimension(layoutDimensions([fora({ leaderOrigin: 'arrow' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    expect(nenhum.fills).toHaveLength(0);
+    expect(ponto.fills).toHaveLength(1);
+    expect(seta.fills).toHaveLength(1);
+    expect(traco.fills).toHaveLength(0);
+    expect(traco.strokes.length).toBe(nenhum.strokes.length + 1);
+    const fino = drawDimension(layoutDimensions([fora({ leaderWeight: 0.25, leaderLanding: 6 })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const l = layoutDimensions([fora({ leaderWeight: 0.25, leaderLanding: 6 })], { scale: SCALE })[0]!;
+    expect(fino.strokes.find((x) => x.pts.length === l.leaderPath!.length && x.pts[0]!.x === 2)!.papel!.fator).toBeCloseTo(0.25, 9);
+    const c = l.leaderPath!;
+    expect(Math.abs(c[c.length - 2]!.x - c[c.length - 1]!.x)).toBeCloseTo(0.6, 6);
+  });
+
+  it('estilo sem os campos novos (arquivo antigo) lê o padrão e desenha igual ao padrão explícito', () => {
+    const { leaderWeight: _w, leaderLanding: _l, leaderOrigin: _o, ...antigo } = DEFAULT_DIMENSION_STYLE;
+    void _w; void _l; void _o;
+    expect(leaderStyleOf(antigo)).toEqual({ weight: 0.5, landingMm: 3, origin: 'dot' });
+    expect(leaderStyleOf(undefined)).toEqual({ weight: 0.5, landingMm: 3, origin: 'dot' });
+    const velho = drawDimension(layoutDimensions([{ ...item('a', 0, 4), style: { ...antigo, textFit: 'outside' } }], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const novo = drawDimension(layoutDimensions([fora()], { scale: SCALE })[0]!, SCALE, LOOK2);
+    expect(velho).toEqual(novo);
+  });
+
+  it('texto puxado à mão (textAt) também sai com a chamada fina, o ponto e o trecho reto', () => {
+    const it0: DimItem = { ...item('a', 0, 4), d: { id: 'a', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 0.6, textAt: { x: 3, y: 2 } } };
+    const [l] = layoutDimensions([it0], { scale: SCALE });
+    expect(l!.leaderPath![0]).toEqual({ x: 2, y: 0.6 });
+    expect(l!.leader![1]).toEqual(l!.leaderPath![l!.leaderPath!.length - 1]);
+    const ops = drawDimension(l!, SCALE, LOOK2);
+    expect(ops.fills).toHaveLength(1);
+  });
+});
+
+describe('cotas: cotovelo e chamada opcional', () => {
+  const LOOK3: DimLook = { color: '#000', fina: { widthPx: 2, papel: { mm: 0.25, escala: SCALE } }, marcador: { widthPx: 3 } };
+  const com = (extra: Partial<Dimension>): DimItem => ({ ...item('a', 0, 4), d: { id: 'a', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 0.6, textAt: { x: 3, y: 2 }, ...extra } });
+
+  it('com cotovelo, o caminho passa por ele (índice 1) e termina no trecho reto junto ao texto', () => {
+    const [l] = layoutDimensions([com({ leaderElbow: { x: 3.4, y: 1.1 } })], { scale: SCALE });
+    expect(l!.leaderPath).toHaveLength(4);
+    expect(l!.leaderPath![0]).toEqual({ x: 2, y: 0.6 });
+    expect(l!.leaderPath![1]).toEqual({ x: 3.4, y: 1.1 });
+    const c = l!.leaderPath!;
+    expect(c[2]!.y).toBeCloseTo(c[3]!.y, 9);
+    const ops = drawDimension(l!, SCALE, LOOK3);
+    expect(ops.strokes.some((s) => s.pts.length === 4 && s.pts[1]!.x === 3.4)).toBe(true);
+  });
+
+  it('sem cotovelo (cota antiga) a chamada é reta e igual à de sempre', () => {
+    const [l] = layoutDimensions([com({})], { scale: SCALE });
+    expect(l!.leaderPath).toHaveLength(3);
+    expect(l!.leader![0]).toEqual({ x: 2, y: 0.6 });
+  });
+
+  it('leader: false desenha o texto afastado sem linha de chamada nem símbolo de origem', () => {
+    const sem = drawDimension(layoutDimensions([com({ leader: false })], { scale: SCALE })[0]!, SCALE, LOOK3);
+    const comCh = drawDimension(layoutDimensions([com({})], { scale: SCALE })[0]!, SCALE, LOOK3);
+    expect(layoutDimensions([com({ leader: false })], { scale: SCALE })[0]!.leaderPath).toBeUndefined();
+    expect(sem.fills).toHaveLength(0);
+    expect(comCh.fills).toHaveLength(1);
+    expect(comCh.strokes.length).toBeGreaterThan(sem.strokes.length);
+    expect(sem.labels[0]!.at).toEqual({ x: 3, y: 2 });
   });
 });
 

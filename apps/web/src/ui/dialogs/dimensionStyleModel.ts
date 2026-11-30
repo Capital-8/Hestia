@@ -2,13 +2,13 @@ import { DEFAULT_DIMENSION_STYLE, dimensionStyleOf, type DimensionStyle, type Di
 import { fmtNum, t as translate, type Dict, type Lang } from '../../editor/i18n.ts';
 
 /** Rascunho do estilo global de cotas (todos os campos, já resolvidos contra o padrão). */
-export type StyleDraft = DimensionStyle;
+export type StyleDraft = Required<DimensionStyle>;
 export type StyleKey = keyof DimensionStyle;
 /** Erro por campo; ausente = válido. */
 export type StyleErrors = Partial<Record<StyleKey, string>>;
 
 /** Campos numéricos (medidas em mm de papel). */
-export type StyleNumKey = 'tickSize' | 'textHeight' | 'extensionGap' | 'extensionOvershoot' | 'textGap' | 'stackSpacing';
+export type StyleNumKey = 'tickSize' | 'textHeight' | 'extensionGap' | 'extensionOvershoot' | 'textGap' | 'stackSpacing' | 'leaderWeight' | 'leaderLanding';
 
 export const STYLE_KEYS: ReadonlyArray<StyleKey> = Object.keys(DEFAULT_DIMENSION_STYLE) as StyleKey[];
 
@@ -20,6 +20,8 @@ export const STYLE_LIMITS: Readonly<Record<StyleNumKey, { min: number; max: numb
   extensionOvershoot: { min: 0, max: 10 },
   textGap: { min: 0, max: 10 },
   stackSpacing: { min: 1, max: 50 },
+  leaderWeight: { min: 0.1, max: 1 },
+  leaderLanding: { min: 0, max: 20 },
 };
 
 export const STYLE_TEXT_MAX = 12;
@@ -51,6 +53,14 @@ export const TEXT_FIT_OPTIONS: ReadonlyArray<{ value: DimensionStyle['textFit'];
   { value: 'outside', label: 'dlt_dim_fit_outside' },
 ];
 
+/** Símbolo na origem da linha de chamada do valor. */
+export const LEADER_ORIGIN_OPTIONS: ReadonlyArray<{ value: DimensionStyle['leaderOrigin']; label: keyof Dict }> = [
+  { value: 'dot', label: 'dlt_dim_leader_origin_dot' },
+  { value: 'tick', label: 'dlt_dim_leader_origin_tick' },
+  { value: 'arrow', label: 'dlt_dim_leader_origin_arrow' },
+  { value: 'none', label: 'dlt_dim_leader_origin_none' },
+];
+
 export const UNIT_OPTIONS: ReadonlyArray<{ value: DimensionStyle['unit']; label: keyof Dict }> = [
   { value: 'project', label: 'dlt_dim_unit_project' },
   { value: 'm', label: 'dlt_dim_unit_m' },
@@ -79,10 +89,10 @@ export function fontOptions(current: string): string[] {
 }
 
 /** Estilo efetivo do projeto (padrão + o que o projeto gravou) como ponto de partida do rascunho. */
-export const styleDraftFromProject = (p: { settings: { dimensionStyle?: Partial<DimensionStyle> } }): StyleDraft => dimensionStyleOf(p.settings);
+export const styleDraftFromProject = (p: { settings: { dimensionStyle?: Partial<DimensionStyle> } }): StyleDraft => dimensionStyleOf(p.settings) as StyleDraft;
 
 /** Restaurar padrão: rascunho com DEFAULT_DIMENSION_STYLE (cópia, para não compartilhar referência). */
-export const defaultStyleDraft = (): StyleDraft => ({ ...DEFAULT_DIMENSION_STYLE });
+export const defaultStyleDraft = (): StyleDraft => ({ ...DEFAULT_DIMENSION_STYLE } as StyleDraft);
 
 /**
  * Converte o texto digitado em número. Aceita vírgula ou ponto decimal (pt-BR). Vazio ou inválido = NaN,
@@ -124,6 +134,7 @@ export function validateStyleDraft(d: StyleDraft, lang: Lang = 'pt'): StyleError
   if (!TEXT_PLACEMENT_OPTIONS.some((o) => o.value === d.textPlacement)) e.textPlacement = translate(lang, 'dlt_dim_err_position');
   if (!READ_CONVENTION_OPTIONS.some((o) => o.value === d.readConvention)) e.readConvention = translate(lang, 'dlt_dim_err_convention');
   if (!TEXT_FIT_OPTIONS.some((o) => o.value === d.textFit)) e.textFit = translate(lang, 'dlt_dim_err_behavior');
+  if (!LEADER_ORIGIN_OPTIONS.some((o) => o.value === d.leaderOrigin)) e.leaderOrigin = translate(lang, 'dlt_dim_err_position');
   if (!UNIT_OPTIONS.some((o) => o.value === d.unit)) e.unit = translate(lang, 'dlt_dim_err_unit');
   if (!PRECISION_OPTIONS.some((o) => o.value === d.precision)) e.precision = translate(lang, 'dlt_dim_err_precision');
   if (d.font.trim() === '') e.font = translate(lang, 'dlt_dim_err_font');

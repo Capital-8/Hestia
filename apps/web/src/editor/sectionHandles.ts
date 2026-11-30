@@ -2,6 +2,7 @@ import { dot, len, sub, type Vec2 } from '@hestia/geom';
 import {
   DIM_MIN_LENGTH,
   type Command,
+  type Dimension,
   type Id,
   type Project,
   type ProjectStore,
@@ -14,7 +15,7 @@ import {
   wallBaseElevation,
 } from '@hestia/model';
 import type { SectionResult } from '@hestia/engine';
-import { textAtAcompanhando } from '@hestia/tools';
+import { dimLeaderPath, distToSegment, textAtAcompanhando } from '@hestia/tools';
 import { pickSectionDimensionGrip, pickSectionHandle, sectionDimensionPoints, type SectionDimensionGrip, type SectionHandle } from '@hestia/render';
 import { useUi } from './state.ts';
 
@@ -81,10 +82,23 @@ export function sectionAnnotationIdsIn(p: Project): Set<Id> {
   return ids;
 }
 
+/** Cotovelo da linha de chamada da cota do corte (sem `refs`, que a seção não resolve) para a escala da vista. */
+function caminhoDaChamadaNoCorte(p: Project, d: Dimension, scale: number): Vec2[] | null {
+  if (d.angular) return null;
+  const sd = { ...d, refs: undefined };
+  const { a, b } = sectionDimensionPoints(sd);
+  return dimLeaderPath(p, sd, a, b, scale);
+}
+
 /** Alça de anotação (cota ou texto) no corte sob o ponto (só com uma anotação selecionada), na escala da vista. */
 export function sectionDimensionGripAt(p: Project, sectionId: Id | null, selected: readonly Id[], point: Vec2, tolerance: number, textTolerance: number, viewScale = 100): SectionDimensionGrip | null {
   const view = p.views.find((v) => v.id === sectionId);
-  return pickSectionDimensionGrip(sectionAnnotationsOf(view), selected, point, tolerance, textTolerance, viewScale);
+  const annotations = sectionAnnotationsOf(view);
+  // Cotovelo da chamada: tem prioridade sobre o texto e o meio da linha (fica entre os dois).
+  const dim = selected.length === 1 ? annotations.dimensions.find((x) => x.id === selected[0]) : undefined;
+  const cotovelo = dim && !dim.locked ? caminhoDaChamadaNoCorte(p, dim, viewScale)?.[1] : undefined;
+  if (dim && cotovelo && Math.hypot(point.x - cotovelo.x, point.y - cotovelo.y) <= textTolerance) return { id: dim.id, kind: 'elbow', at: cotovelo };
+  return pickSectionDimensionGrip(annotations, selected, point, tolerance, textTolerance, viewScale);
 }
 
 /**
@@ -93,7 +107,7 @@ export function sectionDimensionGripAt(p: Project, sectionId: Id | null, selecte
  * MESMO comando por item da planta, com `sectionId` — validação e rótulo de desfazer iguais aos da planta. Null quando o
  * arrasto não altera nada (cota degenerada ou offset nulo).
  */
-export function sectionDimensionGripCommand(p: Project, sectionId: Id, grip: SectionDimensionGrip, point: Vec2): Command | null {
+export function sectionDimensionGripCommand(p: Project, sectionId: Id, grip: SectionDimensionGrip, point: Vec2, viewScale = 100): Command | null {
   const view = p.views.find((v) => v.id === sectionId);
   if (!view) return null;
   const annotations = sectionAnnotationsOf(view);
@@ -105,6 +119,12 @@ export function sectionDimensionGripCommand(p: Project, sectionId: Id, grip: Sec
   }
   const d = annotations.dimensions.find((x) => x.id === grip.id);
   if (!d) return null;
+  if (grip.kind === 'elbow') {
+    // Solto sobre a chamada reta (a menos de 2 mm de papel), o cotovelo some; senão, vira o cotovelo da chamada.
+    const reta = caminhoDaChamadaNoCorte(p, { ...d, leaderElbow: undefined }, viewScale);
+    const sobreReta = reta ? distToSegment(point, reta[0]!, reta[1]!) <= (2 * viewScale) / 1000 : false;
+    return { type: 'updateDimension', levelId, sectionId, id: d.id, patch: { leaderElbow: sobreReta ? undefined : { x: point.x, y: point.y } } };
+  }
   if (grip.kind === 'text') return { type: 'updateDimension', levelId, sectionId, id: d.id, patch: { textAt: { x: point.x, y: point.y } } };
   if (d.angular) return null;
   const { a, b } = sectionDimensionPoints(d);
@@ -116,7 +136,8 @@ export function sectionDimensionGripCommand(p: Project, sectionId: Id, grip: Sec
   if (Math.abs(offset) < DIM_MIN_LENGTH) return null;
   // O texto puxado (`textAt`) acompanha o afastamento no mesmo comando (um só desfazer), como na planta.
   const ta = textAtAcompanhando(a, b, d.offset, offset, d.textAt);
-  return { type: 'updateDimension', levelId, sectionId, id: d.id, patch: ta ? { offset, textAt: ta } : { offset } };
+  const cot = textAtAcompanhando(a, b, d.offset, offset, d.leaderElbow);
+  return { type: 'updateDimension', levelId, sectionId, id: d.id, patch: { offset, ...(ta ? { textAt: ta } : {}), ...(cot ? { leaderElbow: cot } : {}) } };
 }
 
 /**

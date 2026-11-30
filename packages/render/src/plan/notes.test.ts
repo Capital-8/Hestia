@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolverRotulo } from './zoomOps.ts';
 import { ProjectStore, createEmptyProject, angularDimensionData, makeWall, paperMmToPx } from '@hestia/model';
-import { noteOps } from './notes.ts';
+import { alcasDaCotaSelecionadaOps, noteOps } from './notes.ts';
 import { defaultPaint } from './style.ts';
 import { Limiares, type VistaComLimiares } from './limiares.ts';
 import { valorCabeNoTrecho } from './dimLabels.ts';
@@ -46,17 +46,18 @@ describe('anotações na planta', () => {
     for (const st of ops.strokes) expect(st.widthPx).toBe(pt.cutPx);
   });
 
-  it('cota curta (valor maior que o trecho): rótulo afastado com linha de chamada, alternando alturas entre vizinhos', () => {
+  it('cota curta (valor maior que o trecho): rótulo logo fora, junto à chamada, alternando acima e abaixo entre vizinhos (sem linha de chamada)', () => {
     const s = new ProjectStore(createEmptyProject());
     s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'c1', a: { x: 0, y: 0 }, b: { x: 0.12, y: 0 }, offset: 1 } });
     s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'c2', a: { x: 0.12, y: 0 }, b: { x: 0.3, y: 0 }, offset: 1 } });
     const ops = noteOps(s.project, LV0, defaultPaint('annotation', ZOOM), LOOK, SCALE, VISTA);
     const [r1, r2] = [ops.labels[0]!, ops.labels[1]!];
-    // Trecho de 0,12 m a 40 px/m (~4,8 px) não cabe o texto "0,12 m": o rótulo sai fora da linha (acima do centro, em y negativo do desenho)
+    // Trecho de 0,12 m a 40 px/m (~4,8 px) não cabe o texto "0,12 m": o rótulo sai ao lado do trecho, acima da linha (y = 1)
+    // no primeiro e abaixo no vizinho; sem linha de chamada (só os 5 traços de cada cota).
     expect(r1.text).toBe('0,12 m');
-    expect(r1.at.y).toBeGreaterThan(1.5);
-    expect(r2.at.y).toBeGreaterThan(r1.at.y);
-    expect(ops.strokes.filter((st) => st.pts.length === 2 && st.widthPx === defaultPaint('annotation', ZOOM).cutPx)).toHaveLength(2 * 5 + 2);
+    expect(r1.at.y).toBeGreaterThan(1);
+    expect(r2.at.y).toBeLessThan(1);
+    expect(ops.strokes.filter((st) => st.pts.length === 2 && st.widthPx === defaultPaint('annotation', ZOOM).cutPx)).toHaveLength(2 * 5);
   });
 
   it('texto livre: valor, altura em mm de papel e rotação do próprio texto', () => {
@@ -185,5 +186,16 @@ describe('cota com texto suprimido (campo de valor aberto no canvas)', () => {
     const p = comCota().project;
     const ops = noteOps(p, LV0, defaultPaint('annotation', ZOOM), { ...LOOK, textoOculto: new Set(['d1']) }, SCALE);
     expect(ops.labels.some((l) => l.text === 'Sala')).toBe(true);
+  });
+});
+
+describe('alças da cota selecionada: cotovelo da chamada', () => {
+  it('com o texto puxado, a alça do cotovelo (círculo) aparece além do quadrado e do losango; sem chamada, não', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'd1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 1, textAt: { x: 3, y: 3 } } });
+    s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'd2', a: { x: 0, y: 5 }, b: { x: 4, y: 5 }, offset: 1 } });
+    const anot = { dimensions: s.project.levels[0]!.dimensions ?? [], texts: [], detailLines: [], detailRegions: [], tags: [] };
+    const alcas = (id: string) => alcasDaCotaSelecionadaOps(s.project, LV0, SCALE, { select: '#f00' }, new Set([id]), anot);
+    expect(alcas('d1').fills.length).toBe(alcas('d2').fills.length + 1);
   });
 });
