@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cotasAutomaticas } from '@hestia/engine';
-import { createEmptyProject, dimensionValue, levelDimensions, makeWall, ProjectStore, type Project, type Wall } from '@hestia/model';
+import { createEmptyProject, DEFAULT_AREA_GRAPHICS, dimensionValue, levelDimensions, makeWall, ProjectStore, type Project, type Wall } from '@hestia/model';
 import { registerBuiltinDimProviders, selectionDims } from './registry.ts';
 import type { DimContext, TempDim } from './types.ts';
 
@@ -128,5 +128,29 @@ describe('cotas automáticas vinculadas às paredes', () => {
     // A ponta b de "s" estica; "s2" não se mexe.
     expect(wall(s.project, 's').b.x).toBeCloseTo(2.5, 6);
     expect(wall(s.project, 's2').a.x).toBe(4);
+  });
+
+  it('cota gravada numa planta de área prende a parede só nessa planta (não no nível nem em outra planta)', () => {
+    const s = new ProjectStore(createEmptyProject());
+    for (const [id, x0, y0, x1, y1] of RECT) {
+      s.exec({ type: 'addWall', wall: makeWall({ id, typeId: 'wt_alv14', levelId: 'lv_0', a: { x: x0, y: y0 }, b: { x: x1, y: y1 }, flipped: true }) });
+    }
+    s.exec({ type: 'addWall', wall: makeWall({ id: 'div', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 3, y: 0 }, b: { x: 3, y: 4 }, flipped: true }) });
+    for (const id of ['ap1', 'ap2']) {
+      s.exec({ type: 'addAreaPlan', plan: { id, name: id, levelId: 'lv_0', scale: 50, graphics: DEFAULT_AREA_GRAPHICS, tags: [], annotations: { dimensions: [], texts: [], detailLines: [], detailRegions: [], tags: [] } } } as never);
+    }
+    for (const dimension of cotasAutomaticas(s.project, 'lv_0')) s.exec({ type: 'addDimension', levelId: 'lv_0', planId: 'ap1', dimension });
+    const com = (planId?: string): TempDim[] =>
+      selectionDims({ ...ctx(s.project), ...(planId ? { planId } : {}) }, ['div']).filter((d) => d.key.includes(':attached:'));
+    const naPlanta = com('ap1');
+    expect(naPlanta.length).toBeGreaterThanOrEqual(4);
+    expect(com('ap2')).toHaveLength(0);
+    expect(com()).toHaveLength(0);
+    // Editar pela cota da planta translada a parede.
+    const dim = naPlanta[0]!;
+    const r = dim.edit!(dim.value + 0.2);
+    if (!('commands' in r)) throw new Error('error' in r ? r.error : 'sem comandos');
+    r.commands.forEach((c) => s.exec(c));
+    expect(Math.abs(wall(s.project, 'div').a.x - 3)).toBeCloseTo(0.2, 6);
   });
 });

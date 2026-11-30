@@ -15,7 +15,15 @@ export function useDimContext(): DimContext {
   const levelId = useUi((s) => s.levelId);
   const overrides = useUi((s) => s.dimOverrides);
   const customTargets = useUi((s) => s.dimTargets);
-  return useMemo(() => ({ project, levelId, settings: dimensionSettingsOf(project), overrides, customTargets }), [project, levelId, overrides, customTargets]);
+  // Planta dona das anotações da vista (a mesma regra da ferramenta de cota): as cotas dela é que se prendem à seleção.
+  const planViewId = useUi((s) => s.planViewId);
+  const areaPlanId = useUi((s) => s.areaPlanId);
+  const planKind = useUi((s) => s.planKind);
+  return useMemo(() => {
+    const planId = editor.plantaDonaDasAnotacoes();
+    return { project, levelId, ...(planId ? { planId } : {}), settings: dimensionSettingsOf(project), overrides, customTargets };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a planta dona vem do estado da interface (planViewId/areaPlanId/planKind)
+  }, [project, levelId, overrides, customTargets, planViewId, areaPlanId, planKind]);
 }
 
 /**

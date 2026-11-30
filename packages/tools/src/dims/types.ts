@@ -90,6 +90,8 @@ export interface TempDim {
 export interface DimContext {
   project: Project;
   levelId: Id;
+  /** Planta (de área ou de disciplina) dona das anotações da vista; ausente = planta padrão do nível. */
+  planId?: Id;
   settings: ResolvedDimensionSettings;
   /** `${providerId}:${slot}` (ou chave global do provedor) → referência escolhida na sessão. */
   overrides: Readonly<Record<string, DimRef>>;

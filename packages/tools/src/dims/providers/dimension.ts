@@ -9,6 +9,7 @@ import {
   isOpening,
   levelDimensions,
   planAnnotationsOf,
+  planViewById,
   type Command,
   type Dimension,
   type DimensionElementRef,
@@ -29,7 +30,7 @@ export interface CotaVista {
 /** Cotas da vista: as do nível, ou as da planta de área. */
 function dimsDaVista(p: Project, v: CotaVista): Dimension[] {
   if (!v.planId) return levelDimensions(p, v.levelId);
-  const plan = areaPlanOf(p, v.planId);
+  const plan = areaPlanOf(p, v.planId) ?? planViewById(p, v.planId);
   return plan ? planAnnotationsOf(plan).dimensions : [];
 }
 
@@ -149,13 +150,13 @@ function buildPermanentTempDim(
 }
 
 /**
- * Cotas permanentes do nível que estão amarradas por exatamente uma ponta a `selectedId`: no estilo Revit, ao
+ * Cotas permanentes da vista (planta dona das anotações, ou o nível) que estão amarradas por exatamente uma ponta a `selectedId`: no estilo Revit, ao
  * selecionar o elemento elas ficam azuis/editáveis e editar o texto move o elemento mantendo a outra ponta fixa.
  */
 export function attachedPermanentDims(ctx: DimContext, selectedId: Id): TempDim[] {
   const out: TempDim[] = [];
-  const vista: CotaVista = { levelId: ctx.levelId };
-  for (const d of levelDimensions(ctx.project, ctx.levelId)) {
+  const vista: CotaVista = ctx.planId ? { levelId: ctx.levelId, planId: ctx.planId } : { levelId: ctx.levelId };
+  for (const d of dimsDaVista(ctx.project, vista)) {
     const onA = refTargetsId(d.refs?.a, selectedId);
     const onB = refTargetsId(d.refs?.b, selectedId);
     if (onA === onB) continue;
