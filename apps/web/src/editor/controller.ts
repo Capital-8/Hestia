@@ -1396,7 +1396,8 @@ export class Editor {
     const st = useUi.getState();
     const levelId = st.levelId;
     const plan = st.view === 'plan' && st.planKind === 'area' && st.areaPlanId ? areaPlanOf(this.store.project, st.areaPlanId) : undefined;
-    const cotas = cotasAutomaticas(this.store.project, levelId, opts);
+    // Os afastamentos vão em mm de papel e dependem da escala da vista em que as cotas nascem.
+    const cotas = cotasAutomaticas(this.store.project, levelId, { escala: this.viewScale(), ...opts });
     // Na planta de área e na de disciplina, as cotas são anotações da vista (`annotations` da planta): entram com `planId`, não no nível.
     // Todas as cotas geradas entram num só passo de desfazer (Ctrl+Z desfaz o lote inteiro).
     const dona = plan ? plan.id : this.planViewIdNow();

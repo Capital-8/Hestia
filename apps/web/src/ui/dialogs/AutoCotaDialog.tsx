@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import type { AutoCotaOptions, LadoCota } from '@hestia/engine';
+import type { AutoCotaOptions, EspessuraCota, LadoCota } from '@hestia/engine';
 import {
   OPENING_DIM_REFS,
   OPENING_DIM_REF_LABELS,
@@ -27,8 +27,10 @@ export function AutoCotaDialog(): ReactElement {
   const [referencia, setReferencia] = useState<WallDimRef>(padroes.wallRef);
   const [lados, setLados] = useState<'todos' | LadoCota>('todos');
   const [somenteExternas, setSomenteExternas] = useState(true);
-  const [offset, setOffset] = useState(0.6);
-  const [espacamento, setEspacamento] = useState(0.45);
+  // Medidas em mm de PAPEL: valem em qualquer escala (a escala da vista converte para o desenho).
+  const [offsetMm, setOffsetMm] = useState(10);
+  const [espacamentoMm, setEspacamentoMm] = useState(7);
+  const [espessura, setEspessura] = useState<EspessuraCota>('vaoLivre');
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const gerar = (): void => {
     const opts: AutoCotaOptions = {
@@ -40,8 +42,9 @@ export function AutoCotaDialog(): ReactElement {
       openingRef: modo,
       wallRef: referencia,
       somenteExternas,
-      offset,
-      espacamento,
+      offsetMm,
+      espacamentoMm,
+      espessura,
     };
     editor.cotasAutomaticasDaPlanta(opts);
     close();
@@ -80,6 +83,14 @@ export function AutoCotaDialog(): ReactElement {
         </select>
       </Row>
 
+      <Row label={t('dlm_autocota_thickness')} htmlFor="ac-espessura">
+        <select id="ac-espessura" className="select" value={espessura} onChange={(e) => setEspessura(e.target.value as EspessuraCota)}>
+          <option value="vaoLivre">{t('dlm_autocota_thick_clear')}</option>
+          <option value="eixo">{t('dlm_autocota_thick_axis')}</option>
+          <option value="completa">{t('dlm_autocota_thick_full')}</option>
+        </select>
+      </Row>
+
       <h3 style={{ fontSize: 12, margin: '12px 0 6px' }}>{t('dlm_autocota_sides')}</h3>
       <Row label={t('dlm_autocota_dimension')} htmlFor="ac-lados">
         <select id="ac-lados" className="select" value={lados} onChange={(e) => setLados(e.target.value as 'todos' | LadoCota)}>
@@ -90,11 +101,13 @@ export function AutoCotaDialog(): ReactElement {
           <option value="leste">{t('dlm_autocota_side_east')}</option>
         </select>
       </Row>
-      <Row label={t('dlm_autocota_offset')} htmlFor="ac-offset">
-        <NumField id="ac-offset" value={offset} min={0.1} quantity="length" onCommit={setOffset} />
+      <Row label={t('dlm_autocota_offset_mm')} htmlFor="ac-offset">
+        {/* units-ok: milímetros de papel, não medida do modelo */}
+        <NumField id="ac-offset" value={offsetMm} min={1} decimals={1} unit="mm" onCommit={setOffsetMm} />
       </Row>
-      <Row label={t('dlm_autocota_spacing')} htmlFor="ac-espaco">
-        <NumField id="ac-espaco" value={espacamento} min={0.1} quantity="length" onCommit={setEspacamento} />
+      <Row label={t('dlm_autocota_spacing_mm')} htmlFor="ac-espaco">
+        {/* units-ok: milímetros de papel, não medida do modelo */}
+        <NumField id="ac-espaco" value={espacamentoMm} min={1} decimals={1} unit="mm" onCommit={setEspacamentoMm} />
       </Row>
       <div style={{ marginTop: 6 }}>
         <Check id="ac-externas" checked={somenteExternas} onChange={setSomenteExternas}>{t('dlm_autocota_exterior')}</Check>

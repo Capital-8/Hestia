@@ -241,6 +241,9 @@ export function layoutDimensions(items: readonly DimItem[], ctx: DimLayoutCtx): 
         if (!livre(box)) continue;
         const g2 = grow(box, RESPIRO_MM * mPerMm);
         if (obst.some(([p, q]) => segmentHitsBox(p, q, g2))) continue;
+        // A própria chamada (da origem ao texto) também não pode cortar as linhas de outras cotas.
+        const trilha = dimensionLeaderPath(box, mid, l.style, mPerMm, l.item.d.leaderElbow);
+        if (trilha.some((t, i) => i + 1 < trilha.length && obst.some(([p, q]) => cruzaSegmentos(t, trilha[i + 1]!, p, q)))) continue;
         escolhida = box;
         break;
       }
@@ -263,6 +266,17 @@ function definirChamada(l: DimLayout, origem: Vec2, mPerMm: number): void {
   const caminho = dimensionLeaderPath(l.box, origem, l.style, mPerMm, l.item.d.leaderElbow);
   l.leaderPath = caminho;
   l.leader = [origem, caminho[caminho.length - 1]!];
+}
+
+/** Os segmentos a–b e c–d se cruzam (cruzamento próprio, sem contar o encosto nas pontas)? */
+function cruzaSegmentos(a: Vec2, b: Vec2, c: Vec2, d: Vec2): boolean {
+  const o = (p: Vec2, q: Vec2, r: Vec2): number => (q.x - p.x) * (r.y - p.y) - (q.y - p.y) * (r.x - p.x);
+  const e = 1e-9;
+  const d1 = o(a, b, c);
+  const d2 = o(a, b, d);
+  const d3 = o(c, d, a);
+  const d4 = o(c, d, b);
+  return ((d1 > e && d2 < -e) || (d1 < -e && d2 > e)) && ((d3 > e && d4 < -e) || (d3 < -e && d4 > e));
 }
 
 /** Direção unitária da linha de cota (de `ta` para `tb`). */
@@ -353,7 +367,7 @@ function baseLayout(item: DimItem, ctx: DimLayoutCtx, mPerMm: number): DimLayout
   };
   const base = dimensionGeometry(item.a, item.b, d.offset, mPerMm, textMm, undefined, geomOpts);
   const g = d.textAt ? dimensionGeometry(item.a, item.b, d.offset, mPerMm, textMm, d.textAt, geomOpts) : base;
-  const nominal = w + (centered ? 2 * MASCARA_MM * mPerMm : 0) <= g.length;
+  const nominal = w + (centered ? 2 * MASCARA_MM * mPerMm : 0) <= g.length + 1e-6;
   let fits = nominal;
   if (ctx.v) {
     const medida = valorCabeNoTrecho(item.text, g.length, textMm, ctx.scale, ctx.v.zoom);

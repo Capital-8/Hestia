@@ -31,11 +31,12 @@ export function dimensionLaneOffsetMm(k: number, textMm: number, stackSpacing: n
 export const DIM_TEXT_BOX_EM = 1.25;
 
 /**
- * Faixa, em mm de papel a partir da linha de cota (para fora), ocupada pelos valores puxados com linha de chamada na
- * primeira pista: da linha até o topo da caixa do texto. A cota seguinte da pilha parte daqui (mais a folga).
+ * Faixa, em mm de papel a partir da linha de cota (para fora), ocupada pelos valores puxados com linha de chamada em
+ * `lanes` pistas (padrão 1): da linha até o topo da caixa do texto da última pista. A cota seguinte da pilha parte daqui
+ * (mais a folga).
  */
-export function dimensionLeaderBandMm(textMm: number, stackSpacing: number): number {
-  return dimensionLaneOffsetMm(0, textMm, stackSpacing) + (textMm * DIM_TEXT_BOX_EM) / 2;
+export function dimensionLeaderBandMm(textMm: number, stackSpacing: number, lanes = 1): number {
+  return dimensionLaneOffsetMm(Math.max(0, lanes - 1), textMm, stackSpacing) + (textMm * DIM_TEXT_BOX_EM) / 2;
 }
 
 /** Caixa do texto do valor que a linha de chamada alcança: centro, meia largura (ao longo do texto) e rotação em graus. */

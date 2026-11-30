@@ -1,7 +1,12 @@
 import type { Vec2 } from '@hestia/geom';
 import {
+  dimensionLeaderBandMm,
   dimensionSettingsOf,
+  dimensionStyleFor,
+  dimensionFormatStyle,
+  formatDimension,
   isWall,
+  unitsOf,
   type Dimension,
   type DimensionElementRef,
   type DimensionRef,
@@ -14,7 +19,10 @@ import {
 } from '@hestia/model';
 import { buildFrame, type WallFrame } from './frame.ts';
 import { openingEdge, openingExtents } from './openingExtents.ts';
+import { chamadasPrevistas } from './autoCotasTexto.ts';
 import { wallPlanes } from './wallPlanes.ts';
+
+export { chamadasPrevistas } from './autoCotasTexto.ts';
 
 /**
  * Cotas automáticas de planta (inspirado no `generateAutoDimensions` do ArquiFácil). O gerador monta **camadas** de
@@ -36,6 +44,8 @@ const TOL_JUNCAO = 0.05;
 const TOL_SOMBRA = 0.05;
 
 export type LadoCota = 'sul' | 'norte' | 'oeste' | 'leste';
+/** Como as cadeias de aberturas e paredes tratam a espessura da parede. */
+export type EspessuraCota = 'vaoLivre' | 'eixo' | 'completa';
 /** @deprecated Vocabulário antigo; use `WallDimRef` (`externa`→`finish`, `nucleo`→`coreFace`, `eixo`→`axis`). */
 export type ReferenciaParede = 'externa' | 'nucleo' | 'eixo';
 
@@ -47,10 +57,23 @@ export interface AutoCotaOptions {
   lados?: 'todos' | LadoCota | 'maisProximo';
   /** Ponto do clique na planta, usado por `lados: 'maisProximo'`. */
   clique?: Vec2;
-  /** Distância da primeira camada à face de referência (m). Padrão 0,60. */
+  /** Distância fixa da primeira camada à face mais saliente do lado (m). Ausente: `offsetMm` na escala da vista. */
   offset?: number;
-  /** Espaçamento entre camadas (m). Padrão 0,45. */
+  /** Espaçamento fixo entre camadas (m). Ausente: `espacamentoMm` na escala da vista, mais a faixa das chamadas. */
   espacamento?: number;
+  /** Escala da vista (denominador 1:N) que converte os mm de papel em metros. Padrão 100. */
+  escala?: number;
+  /** Distância da primeira linha de cota ao elemento mais saliente do lado, em mm de PAPEL. Padrão 10. */
+  offsetMm?: number;
+  /** Espaçamento entre linhas de cota, em mm de PAPEL. Padrão 7. */
+  espacamentoMm?: number;
+  /** Altura do texto do valor, em mm de papel, para prever as chamadas. Padrão: a do estilo de cotas do projeto. */
+  textoMm?: number;
+  /**
+   * Espessura da parede nas cadeias de aberturas e paredes: `vaoLivre` (padrão) mede face a face, sem trechos de
+   * espessura na cadeia principal; `eixo` mede de eixo a eixo; `completa` mede também cada espessura (trechos curtos).
+   */
+  espessura?: EspessuraCota;
   /** Cotagem geral: o total do lado. Padrão `true`. */
   geral?: boolean;
   /** Geometria exterior: degraus do contorno, uma face por parede. Padrão `true`. */
@@ -77,6 +100,8 @@ interface Trecho {
   /** Coordenada ao longo do lado (x para sul/norte, y para oeste/leste). */
   t: number;
   ref?: DimensionRef | DimensionElementRef;
+  /** Face de uma parede perpendicular: duas faces da mesma parede delimitam o trecho de espessura (que o vão livre omite). */
+  esp?: Id;
 }
 
 interface Lado {
@@ -102,7 +127,10 @@ function ordenar(trechos: readonly Trecho[]): Trecho[] {
   const out: Trecho[] = [];
   for (const t of [...trechos].sort((a, b) => a.t - b.t)) {
     if (out.length && igual(out[out.length - 1]!.t, t.t)) {
-      if (!out[out.length - 1]!.ref && t.ref) out[out.length - 1] = { t: out[out.length - 1]!.t, ref: t.ref };
+      const u = out[out.length - 1]!;
+      const ref = u.ref ?? t.ref;
+      const esp = u.esp ?? t.esp;
+      out[out.length - 1] = { t: u.t, ...(ref ? { ref } : {}), ...(esp ? { esp } : {}) };
       continue;
     }
     out.push(t);
@@ -110,8 +138,32 @@ function ordenar(trechos: readonly Trecho[]): Trecho[] {
   return out;
 }
 
-const mesmaLista = (a: readonly Trecho[], b: readonly Trecho[]): boolean =>
-  a.length === b.length && a.every((x, i) => igual(x.t, b[i]!.t));
+/** Trecho de espessura de parede (entre as duas faces da mesma parede) que o vão livre deixa de cotar. */
+const ehEspessura = (a: Trecho, b: Trecho): boolean => a.esp !== undefined && a.esp === b.esp;
+
+interface Segmento {
+  /** Índice do primeiro trecho (compõe o id da cota). */
+  i: number;
+  t0: number;
+  t1: number;
+}
+
+/** Segmentos medidos de uma cadeia: um por par de coordenadas vizinhas, sem os de espessura quando `pular`. */
+function segmentos(trechos: readonly Trecho[], pular: boolean): Segmento[] {
+  const out: Segmento[] = [];
+  for (let i = 0; i + 1 < trechos.length; i++) {
+    const t0 = trechos[i]!.t;
+    const t1 = trechos[i + 1]!.t;
+    if (t1 - t0 < MIN_TRECHO) continue;
+    if (pular && ehEspessura(trechos[i]!, trechos[i + 1]!)) continue;
+    out.push({ i, t0, t1 });
+  }
+  return out;
+}
+
+/** Duas cadeias medem exatamente os mesmos segmentos (a segunda é redundante)? */
+const mesmosSegmentos = (a: readonly Segmento[], b: readonly Segmento[]): boolean =>
+  a.length === b.length && a.every((x, i) => igual(x.t0, b[i]!.t0) && igual(x.t1, b[i]!.t1));
 
 /**
  * Referência associativa de um plano da parede na normal `s` (o mesmo vocabulário da cota manual, `DimensionElementRef`):
@@ -127,12 +179,9 @@ function refPlano(w: Wall, f: WallFrame, ref: WallDimRef, s: number): DimensionE
 }
 
 /** Uma cota por trecho entre coordenadas vizinhas, na linha de referência do lado. */
-function cadeia(trechos: readonly Trecho[], lado: Lado, dist: number, pre: string): Dimension[] {
+function cadeia(trechos: readonly Trecho[], segs: readonly Segmento[], lado: Lado, dist: number, pre: string): Dimension[] {
   const out: Dimension[] = [];
-  for (let i = 0; i + 1 < trechos.length; i++) {
-    const t0 = trechos[i]!.t;
-    const t1 = trechos[i + 1]!.t;
-    if (t1 - t0 < MIN_TRECHO) continue;
+  for (const { i, t0, t1 } of segs) {
     const a: Vec2 = lado.horizontal ? { x: t0, y: lado.base } : { x: lado.base, y: t0 };
     const b: Vec2 = lado.horizontal ? { x: t1, y: lado.base } : { x: lado.base, y: t1 };
     // `dist` é medido na normal esquerda de a→b: +x pede −dist para descer, +y pede +dist para ir à esquerda.
@@ -290,20 +339,30 @@ function paredesDoLado(
   return { paralelas: mantidas, perpendiculares: perpendiculares.filter((w) => mantidas.some((par) => toca(w, par, frame))) };
 }
 
-/** Coordenada perpendicular da face de referência mais externa do lado (independente do `flipped`). */
-function baseDoLado(paralelas: readonly Wall[], lado: LadoCota, ref: WallDimRef, frame: FrameDe): number {
+/**
+ * Coordenada perpendicular do elemento MAIS SALIENTE do lado: a face acabada mais externa das paredes paralelas e a ponta
+ * (eixo) das perpendiculares que avançam além delas. A primeira linha de cota parte daqui, qualquer que seja a referência
+ * de medida das camadas (independente do `flipped`).
+ */
+function baseDoLado(paralelas: readonly Wall[], perpendiculares: readonly Wall[], lado: LadoCota, frame: FrameDe): number {
   const horizontal = lado === 'sul' || lado === 'norte';
   const paraFora = lado === 'norte' || lado === 'leste';
   let base = paraFora ? Number.NEGATIVE_INFINITY : Number.POSITIVE_INFINITY;
+  const acumula = (c: number): void => {
+    base = paraFora ? Math.max(base, c) : Math.min(base, c);
+  };
   for (const w of paralelas) {
     const f = frame(w);
     if (!f) continue;
-    const [s1, s2] = facesS(f, ref);
+    const [s1, s2] = facesS(f, 'finish');
     const normal = horizontal ? f.n.y : f.n.x;
-    const c1 = (horizontal ? w.a.y : w.a.x) + normal * s1;
-    const c2 = (horizontal ? w.a.y : w.a.x) + normal * s2;
-    const c = paraFora ? Math.max(c1, c2) : Math.min(c1, c2);
-    base = paraFora ? Math.max(base, c) : Math.min(base, c);
+    acumula((horizontal ? w.a.y : w.a.x) + normal * s1);
+    acumula((horizontal ? w.a.y : w.a.x) + normal * s2);
+  }
+  if (!Number.isFinite(base)) return base;
+  for (const w of perpendiculares) {
+    acumula(horizontal ? w.a.y : w.a.x);
+    acumula(horizontal ? w.b.y : w.b.x);
   }
   return base;
 }
@@ -318,8 +377,9 @@ function camadasDoLado(
   aberturas: readonly Opening[],
   opts: AutoCotaOptions,
   frame: FrameDe,
-): Trecho[][] {
-  const ref = refParede(p, opts);
+): Camada[] {
+  const espessura = opts.espessura ?? 'vaoLivre';
+  const ref: WallDimRef = espessura === 'eixo' ? 'axis' : espessura === 'vaoLivre' && refParede(p, opts) === 'axis' ? 'finish' : refParede(p, opts);
   const refVao = refAbertura(p, opts);
   const coord = (v: Vec2): number => (lado.horizontal ? v.x : v.y);
   const ponta = (w: Wall, fim: 'a' | 'b'): Trecho => ({
@@ -344,8 +404,8 @@ function camadasDoLado(
     const c1 = coord(w.a) + normal * s1;
     const c2 = coord(w.a) + normal * s2;
     // A face do contorno é a que fica mais longe do centro da planta (o canto externo do degrau).
-    const t1: Trecho = { t: c1, ref: refPlano(w, f, ref, s1) };
-    const t2: Trecho = { t: c2, ref: refPlano(w, f, ref, s2) };
+    const t1: Trecho = { t: c1, ref: refPlano(w, f, ref, s1), esp: w.id };
+    const t2: Trecho = { t: c2, ref: refPlano(w, f, ref, s2), esp: w.id };
     contornoPerp.push(Math.abs(c1 - mid) >= Math.abs(c2 - mid) ? t1 : t2);
     facesPerp.push(t1, t2);
   }
@@ -368,10 +428,13 @@ function camadasDoLado(
     for (const d of pos) vaos.push({ t: coord({ x: host.a.x + ux * d, y: host.a.y + uy * d }) });
   }
 
-  const camadas: Array<{ trechos: Trecho[]; ativa: boolean }> = [
-    { trechos: [...contorno, ...vaos], ativa: opts.aberturas !== false && vaos.length > 0 },
-    { trechos: [...livres, ...facesPerp], ativa: opts.paredes !== false },
-    { trechos: contorno, ativa: opts.geometria !== false },
+  // Vão livre: as cadeias de aberturas e paredes medem face a face, com as duas faces de cada parede perpendicular, e o
+  // trecho de espessura (entre as duas faces da mesma parede) não entra na cadeia principal.
+  const livre = espessura === 'vaoLivre';
+  const camadas: Array<{ trechos: Trecho[]; ativa: boolean; pular: boolean }> = [
+    { trechos: livre ? [...livres, ...facesPerp, ...vaos] : [...contorno, ...vaos], ativa: opts.aberturas !== false && vaos.length > 0, pular: livre },
+    { trechos: [...livres, ...facesPerp], ativa: opts.paredes !== false, pular: livre },
+    { trechos: contorno, ativa: opts.geometria !== false, pular: false },
     {
       trechos: contorno.length >= 2
         ? [
@@ -380,10 +443,24 @@ function camadasDoLado(
           ].map((x) => ({ ...x }))
         : [],
       ativa: opts.geral !== false,
+      pular: false,
     },
   ];
-  const ativas = camadas.filter((c) => c.ativa).map((c) => ordenar(c.trechos)).filter((c) => c.length >= 2);
-  return ativas.filter((c, i) => !ativas.slice(0, i).some((prev) => mesmaLista(prev, c)));
+  const ativas: Camada[] = camadas
+    .filter((c) => c.ativa)
+    .map((c) => {
+      const trechos = ordenar(c.trechos);
+      return { trechos, pular: c.pular, segs: segmentos(trechos, c.pular) };
+    })
+    .filter((c) => c.segs.length >= 1);
+  return ativas.filter((c, i) => !ativas.slice(0, i).some((prev) => mesmosSegmentos(prev.segs, c.segs)));
+}
+
+/** Camada de cotas de um lado: as coordenadas, o que cotar delas e se os trechos de espessura ficam de fora. */
+interface Camada {
+  trechos: Trecho[];
+  pular: boolean;
+  segs: Segmento[];
 }
 
 /**
@@ -391,8 +468,22 @@ function camadasDoLado(
  * camadas por lado, sem repetir camada de coordenadas iguais.
  */
 export function cotasAutomaticas(p: Project, levelId: Id, opts: AutoCotaOptions = {}): Dimension[] {
-  const offset = opts.offset ?? 0.6;
-  const espacamento = opts.espacamento ?? 0.45;
+  // Medidas em mm de PAPEL na escala da vista (padrão 1:100): 10 mm até o elemento mais saliente e 7 mm entre linhas. Os
+  // metros fixos (`offset`/`espacamento`) continuam valendo quando dados, e nesse caso não há faixa de chamadas.
+  const escala = Number.isFinite(opts.escala) && (opts.escala ?? 0) > 0 ? opts.escala! : 100;
+  const mPorMm = escala / 1000;
+  const fixo = opts.offset !== undefined || opts.espacamento !== undefined;
+  const offset = opts.offset ?? (opts.offsetMm ?? 10) * mPorMm;
+  const espacamento = opts.espacamento ?? (opts.espacamentoMm ?? 7) * mPorMm;
+  const estilo = dimensionStyleFor(p.settings, {});
+  const textoMm = opts.textoMm ?? (estilo.textHeight > 0 ? estilo.textHeight : 2.5);
+  const unidades = unitsOf(p);
+  const formato = dimensionFormatStyle(estilo);
+  // Faixa das chamadas: da linha de cota ao topo do texto afastado da última pista, mais a folga e a altura do texto da
+  // cota seguinte (que pode ficar do lado da faixa) e 1 mm de respiro.
+  const faixa = (pistas: number): number => (dimensionLeaderBandMm(textoMm, estilo.stackSpacing, pistas) + estilo.textGap + textoMm * 1.25 + 1) * mPorMm;
+  const largura = (t0: number, t1: number): number =>
+    Math.max(1, formatDimension({ id: 'auto', a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, offset: 0 }, Math.round((t1 - t0) * 1000) / 1000, unidades, formato).length) * textoMm * 0.6 * mPorMm;
   const somenteExternas = opts.somenteExternas ?? true;
   const so = opts.apenasParedes ? new Set(opts.apenasParedes) : null;
   const frames = new Map<Id, WallFrame | null>();
@@ -416,13 +507,19 @@ export function cotasAutomaticas(p: Project, levelId: Id, opts: AutoCotaOptions 
   for (const nome of ladosDe(opts, caixa)) {
     const { paralelas, perpendiculares } = paredesDoLado(paredes, nome, caixa, somenteExternas, frame);
     if (paralelas.length === 0) continue;
-    const base = baseDoLado(paralelas, nome, refParede(p, opts), frame);
+    const base = baseDoLado(paralelas, perpendiculares, nome, frame);
     if (!Number.isFinite(base)) continue;
     const lado: Lado = { nome, horizontal: nome === 'sul' || nome === 'norte', base };
     const mid = lado.horizontal ? (caixa.x0 + caixa.x1) / 2 : (caixa.y0 + caixa.y1) / 2;
     const camadas = camadasDoLado(p, lado, mid, paralelas, perpendiculares, aberturas, opts, frame);
+    // A cadeia seguinte parte da faixa de texto da anterior quando esta tem valores com chamada (e não da linha dela),
+    // para que nenhuma chamada cruze a cota vizinha.
+    let dist = offset;
     camadas.forEach((c, i) => {
-      out.push(...cadeia(c, lado, offset + i * espacamento, `${levelId}-${nome}-${i}`));
+      out.push(...cadeia(c.trechos, c.segs, lado, dist, `${levelId}-${nome}-${i}`));
+      const chamadas = fixo ? 0 : chamadasPrevistas(c.segs, largura, estilo.textGap * mPorMm, 0.4 * mPorMm);
+      // Uma pista leva até dois valores (um de cada lado); mais chamadas pedem mais pistas, todas dentro da faixa.
+      dist += chamadas > 0 ? Math.max(espacamento, faixa(Math.ceil(chamadas / 2))) : espacamento;
     });
   }
   return out;

@@ -26,7 +26,7 @@ function sala(dimensions?: Project['settings']['dimensions']): Project {
 }
 
 const medidas = (p: Project, o: AutoCotaOptions): number[] =>
-  cotasAutomaticas(p, 'lv_0', { lados: 'sul', paredes: false, geometria: false, geral: false, ...o })
+  cotasAutomaticas(p, 'lv_0', { lados: 'sul', paredes: false, geometria: false, geral: false, espessura: 'completa', ...o })
     .map((c) => Math.round(Math.hypot(c.b.x - c.a.x, c.b.y - c.a.y) * 1000) / 1000)
     .sort((a, b) => a - b);
 
@@ -75,7 +75,7 @@ function salaComDivisoria(wallRef?: AutoCotaOptions['wallRef']): Project {
   return wallRef ? { ...s.project, settings: { ...s.project.settings, dimensions: { wallRef } } } : s.project;
 }
 
-const SUL = { lados: 'sul' as const, aberturas: false, geometria: false, geral: false };
+const SUL = { lados: 'sul' as const, aberturas: false, geometria: false, geral: false, espessura: 'completa' as const };
 const elementRefs = (cotas: Dimension[]): DimensionElementRef[] =>
   cotas.flatMap((c) => [c.refs?.a, c.refs?.b]).filter((r): r is DimensionElementRef => !!r && 'elementId' in r);
 
@@ -135,7 +135,7 @@ describe('autoCotas: referências de faces de parede (cota automática vinculada
   });
 
   it('o total (geral) também carrega as refs das pontas extremas', () => {
-    const cotas = cotasAutomaticas(salaComDivisoria('finish'), 'lv_0', { lados: 'sul', aberturas: false, paredes: false, geometria: false });
+    const cotas = cotasAutomaticas(salaComDivisoria('finish'), 'lv_0', { lados: 'sul', aberturas: false, paredes: false, geometria: false, espessura: 'completa' });
     expect(cotas).toHaveLength(1);
     expect(cotas[0]!.refs?.a).toMatchObject({ elementId: 'o' });
     expect(cotas[0]!.refs?.b).toMatchObject({ elementId: 'l' });
