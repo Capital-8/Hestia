@@ -22,9 +22,9 @@ const frente = (id: string, tipo: FrenteModulo['tipo'], c0: number, c1: number, 
 });
 
 /** Avalia uma lista de fórmulas da frente com as medidas dadas (mm). */
-const valores = (formulas: readonly string[], largura: number, altura: number): number[] =>
+const valores = (formulas: readonly string[], largura: number, altura: number, i = 1): number[] =>
   formulas.map((src) => {
-    const r = tentar(src, { L: largura, A: altura, P, esp: ESP });
+    const r = tentar(src, { L: largura, A: altura, P, esp: ESP, i });
     if (!r.ok) throw new Error(r.erro.message);
     return Number(r.valor);
   });
@@ -36,11 +36,11 @@ const peca = (pecas: readonly Peca[], id: string): Peca => {
 };
 
 describe('caixariaFrentesCompilar: compilarFrentes', () => {
-  it('porta de área única: 1 peça, origem (2, -esp, 2), tamanho 796 × 716, espessura esp, papel porta', () => {
+  it('porta de área única: peça de frente + puxador com forma (E10); origem (2, -esp, 2), tamanho 796 × 716', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('p1', 'porta', 0, 0, 0, 0), 1, 1)).toBeNull();
     const pecas = compilarFrentes(cx, L, A, P, ESP);
-    expect(pecas).toHaveLength(1);
+    expect(pecas.map((p) => p.id)).toEqual(['cx_frente_p1', 'cx_pux_p1']);
     const porta = pecas[0]!;
     expect(porta.id).toBe('cx_frente_p1');
     expect(valores(porta.origem, L, A)).toEqual([2, -18, 2]);
@@ -49,22 +49,34 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     expect(porta.papel).toBe('porta');
     expect(porta.material).toBe('mat_porta');
     expect(porta.grupo).toBe('a-p1');
+    // Puxador barra 160 na vertical, borda livre à direita (abre pela esquerda): a 60 mm da borda, centrado na altura.
+    const pux = pecas[1]!;
+    expect(valores(pux.origem, L, A)).toEqual([733, -50, 280]);
+    expect(valores(pux.tamanho, L, A)).toEqual([10, 160]);
+    expect(pux.espessura).toBe('32');
+    expect(pux.grupo).toBe('ferragens');
   });
 
-  it('gavetas na mesma área (folga 2): 3 peças, largura 796 com x 2, altura 237,333 e z 2, 241,333, 480,667', () => {
+  it('gavetas na mesma área (folga 2): 3 peças + 1 puxador repetido, largura 796 com x 2, altura 237,333 e z 2, 241,333, 480,667', () => {
     const cx = garantirCaixaria(criarFamiliaCaixaria());
     expect(definirFrente(cx, frente('g1', 'gavetas', 0, 0, 0, 0), 1, 1)).toBeNull();
     const pecas = compilarFrentes(cx, L, A, P, ESP);
-    expect(pecas.map((p) => p.id)).toEqual(['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3']);
-    for (const p of pecas) {
+    expect(pecas.map((p) => p.id)).toEqual(['cx_frente_g1_1', 'cx_frente_g1_2', 'cx_frente_g1_3', 'cx_pux_g1']);
+    const frentes = pecas.slice(0, 3);
+    for (const p of frentes) {
       expect(valores(p.tamanho, L, A)[0]).toBe(796);
       expect(valores(p.tamanho, L, A)[1]).toBeCloseTo(237.333, 3);
       expect(valores(p.origem, L, A)[0]).toBe(2);
       expect(valores(p.origem, L, A)[1]).toBe(-18);
     }
-    const zs = pecas.map((p) => valores(p.origem, L, A)[2]!);
+    const zs = frentes.map((p) => valores(p.origem, L, A)[2]!);
     [2, 241.333, 480.667].forEach((esperado, k) => expect(zs[k]).toBeCloseTo(esperado, 3));
-    expect(pecas.every((p) => p.papel === 'frente_gaveta' && p.espessura === 'esp')).toBe(true);
+    expect(frentes.every((p) => p.papel === 'frente_gaveta' && p.espessura === 'esp')).toBe(true);
+    // Puxador de gaveta: horizontal centrado, repetido 3 (mesma fórmula de altura das frentes).
+    const pux = pecas[3]!;
+    expect(pux.repetir).toBe('3');
+    expect(valores([pux.tamanho[0]!], L, A)[0]).toBe(160);
+    expect(valores(pux.origem, L, A)[0]).toBe(320);
   });
 
   it('área da coluna direita com divisória no meio: faixa 391..409, largura 397, origem x 401', () => {
@@ -74,7 +86,7 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     const cx = garantirCaixaria(f);
     expect(definirFrente(cx, frente('d1', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
     const pecas = compilarFrentes(cx, L, A, P, ESP);
-    expect(pecas).toHaveLength(1);
+    expect(pecas).toHaveLength(2);
     expect(valores(pecas[0]!.tamanho, L, A)[0]).toBe(397);
     expect(valores(pecas[0]!.origem, L, A)[0]).toBe(401);
   });
@@ -86,7 +98,7 @@ describe('caixariaFrentesCompilar: compilarFrentes', () => {
     const cx = garantirCaixaria(f);
     expect(definirFrente(cx, frente('d1', 'porta', 2, 2, 0, 0), 3, 1)).toBeNull();
     const pecas = compilarFrentes(cx, 1200, A, P, ESP);
-    expect(pecas).toHaveLength(1);
+    expect(pecas).toHaveLength(2);
     expect(valores(pecas[0]!.tamanho, 1200, A)[0]).toBe(597);
     expect(valores(pecas[0]!.origem, 1200, A)[0]).toBe(601);
   });

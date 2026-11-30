@@ -26,6 +26,7 @@ import {
   limitesDasPecas,
   limitesDosVaos,
   modoUsaChapaFantasma,
+  modoFachada,
   modoUsaFaceExterna,
   selecionarCandidatoVao,
   volumeVao,
@@ -35,6 +36,7 @@ import {
   type HitVao,
 } from './vaosOverlayApoio.ts';
 import { MarcasFrenteOverlay } from './vaosMarcadosOverlay.ts';
+import { FachadaOverlay } from './fachadaOverlay.ts';
 
 /**
  * Gerencia overlays 3D interativos para Caixaria por Vãos: caixas de picking de vãos, highlight de hover/seleção,
@@ -83,6 +85,8 @@ export class VaosOverlay {
   /** Realces e fantasma das marcas do modo Frente (só aparecem nesse modo). */
   private readonly marcas = new MarcasFrenteOverlay(this.geoCaixa, this.geoArestas);
   private vaosMarcados: readonly string[] = [];
+  /** Linhas, fantasma, guia e parte selecionada da fachada (ferramentas Dividir e Desenhar porta; a parte aparece em Selecionar). */
+  readonly fachada = new FachadaOverlay(this.geoCaixa, this.geoArestas);
 
   private readonly highlightHoverVao: BlocoVisual;
   private readonly highlightSelVao: BlocoVisual;
@@ -114,7 +118,7 @@ export class VaosOverlay {
     this.grupoFacesExternas.visible = false;
 
     this.highlightHoverVao = criarBlocoVisual(this.geoCaixa, this.geoArestas, 'vao_hover', COR_HOVER_VAO, 0.14, COR_HOVER_VAO, 0.85);
-    this.highlightSelVao = criarBlocoVisual(this.geoCaixa, this.geoArestas, 'vao_selecionado', COR_SEL_VAO, 0.18, COR_SEL_VAO, 0.95);
+    this.highlightSelVao = criarBlocoVisual(this.geoCaixa, this.geoArestas, 'vao_selecionado', COR_SEL_VAO, 0.3, COR_SEL_VAO, 1);
     this.chapaFantasma = criarBlocoVisual(this.geoCaixa, this.geoArestas, 'chapa_fantasma', COR_FANTASMA, 0.48, COR_FANTASMA_ARESTA, 0.95);
     this.highlightFaceHover = criarBlocoVisual(this.geoCaixa, this.geoArestas, 'face_externa_hover', COR_FACE_HOVER, 0.3, COR_FACE_HOVER, 0.95);
 
@@ -141,6 +145,7 @@ export class VaosOverlay {
       this.highlightFaceHover.grupo,
       this.setaFrente,
       this.marcas.grupo,
+      this.fachada.grupo,
     );
   }
 
@@ -212,6 +217,16 @@ export class VaosOverlay {
     const usaFace = modoUsaFaceExterna(modo);
     this.grupoFacesExternas.visible = usaFace && this.obterLimitesEfetivos() !== null;
     this.grupoPickingVaos.visible = !usaFace;
+    this.fachada.definirEspessura(this.espessuraPadraoMm);
+    this.fachada.definirGradeVisivel(modoFachada(modo));
+    if (!modoFachada(modo)) {
+      this.fachada.definirFantasma(null);
+      this.fachada.definirGuia(null, null);
+    } else {
+      this.hoverVaoAtual = null;
+      this.highlightHoverVao.grupo.visible = false;
+      this.chapaFantasma.grupo.visible = false;
+    }
 
     if (usaFace) {
       this.hoverVaoAtual = null;
@@ -248,6 +263,7 @@ export class VaosOverlay {
     bloqueadoPorPecaNoModoSelecionar: boolean,
   ): { mudouHoverVao: boolean; hoverVao: HoverVao3D | null; mudouVisual: boolean } {
     if (this.destruido) return { mudouHoverVao: false, hoverVao: null, mudouVisual: false };
+    if (modoFachada(this.modo)) return { mudouHoverVao: false, hoverVao: null, mudouVisual: false };
 
     const hoverVaoAnterior = this.hoverVaoAtual;
     const hoverFaceAnterior = this.hoverFaceAtual;
@@ -318,18 +334,28 @@ export class VaosOverlay {
 
   /** Resolve o clique em vão no ponto atual do raycaster. */
   clicarVao(raycaster: THREE.Raycaster, clientX: number, clientY: number): CliqueVao3D | null {
-    if (this.destruido || modoUsaFaceExterna(this.modo)) return null;
+    if (this.destruido || modoUsaFaceExterna(this.modo) || modoFachada(this.modo)) return null;
     const resultado = this.resolverVaoSob(raycaster, clientX, clientY);
     if (resultado === null) return null;
     const centroX = (resultado.vao.min[0] + resultado.vao.max[0]) / 2;
     const ladoHorizontal = resultado.pontoLocal.x < centroX ? 'esquerda' : 'direita';
-    return { ...resultado.hover, ladoHorizontal };
+    return { ...resultado.hover, ladoHorizontal, distancia: resultado.distancia };
   }
 
   /** Resolve o clique em uma das 6 faces externas da caixa envolvente. */
   clicarFaceExterna(raycaster: THREE.Raycaster): FaceExternaCaixa | null {
     if (this.destruido || !modoUsaFaceExterna(this.modo)) return null;
     return this.escolherFaceSob(raycaster);
+  }
+
+  /** Espaço sob o clique em qualquer ferramenta (usado pela sonda do Selecionar); não depende do modo. */
+  sondarVao(raycaster: THREE.Raycaster, clientX: number, clientY: number): CliqueVao3D | null {
+    if (this.destruido) return null;
+    const resultado = this.resolverVaoSob(raycaster, clientX, clientY);
+    if (resultado === null) return null;
+    const centroX = (resultado.vao.min[0] + resultado.vao.max[0]) / 2;
+    const ladoHorizontal = resultado.pontoLocal.x < centroX ? 'esquerda' : 'direita';
+    return { ...resultado.hover, ladoHorizontal, distancia: resultado.distancia };
   }
 
   /** Libera geometrias, materiais e objetos internos. Idempotente. */
@@ -341,6 +367,7 @@ export class VaosOverlay {
     descartarBlocoVisual(this.chapaFantasma);
     descartarBlocoVisual(this.highlightFaceHover);
     this.marcas.descartar();
+    this.fachada.destruir();
     this.geoCaixa.dispose();
     this.geoArestas.dispose();
     this.geoSeta.dispose();
@@ -454,7 +481,7 @@ export class VaosOverlay {
     raycaster: THREE.Raycaster,
     clientX: number,
     clientY: number,
-  ): { vao: VaoResolvido; pontoLocal: THREE.Vector3; hover: HoverVao3D } | null {
+  ): { vao: VaoResolvido; pontoLocal: THREE.Vector3; hover: HoverVao3D; distancia: number } | null {
     if (this.meshesVaos.length === 0) return null;
     this.grupo.updateMatrixWorld(true);
     const intersecoes = raycaster.intersectObjects(this.meshesVaos, false);
@@ -481,6 +508,7 @@ export class VaosOverlay {
 
     return {
       vao: escolhido.vao,
+      distancia: escolhido.hit.distance,
       pontoLocal,
       hover: {
         vaoId: escolhido.vao.id,

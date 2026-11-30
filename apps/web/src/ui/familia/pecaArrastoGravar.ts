@@ -1,6 +1,8 @@
 import type { PecaResolvida } from '@hestia/engine';
 import {
   ajustarPecaCaixaria,
+  alternarCadeadoDaDivisao,
+  alternarCadeadoDaPeca,
   definirEspacoDaDivisao,
   definirMedidaDaPeca,
   encontrarDivisaoPorPecaId,
@@ -43,6 +45,25 @@ export function gravarFixarMedida(peca: Pick<PecaResolvida, 'id' | 'origem' | 'e
 /** "Voltar ao automático": apaga o ajuste da peça. */
 export function gravarSoltarAjuste(pecaId: string): string | null {
   return executarPeca('Voltar ao automático', (f) => soltarAjusteDaPeca(f, pecaId));
+}
+
+/** Cadeado "acompanhar o tamanho" (E8): um clique fixa a cota na medida atual; outro volta a acompanhar o móvel. */
+export function gravarCadeadoDaPeca(peca: Pick<PecaResolvida, 'id' | 'origem' | 'extensao'>, eixo: EixoPeca3): string | null {
+  const m = (v: number): number => Math.round(v * 1e6) / 1e3;
+  return executarPeca('Travar/soltar medida', (f) =>
+    alternarCadeadoDaPeca(
+      f,
+      peca.id,
+      eixo,
+      [m(peca.origem[0]!), m(peca.origem[1]!), m(peca.origem[2]!)],
+      [m(peca.extensao[0]!), m(peca.extensao[1]!), m(peca.extensao[2]!)],
+    ),
+  );
+}
+
+/** Cadeado da divisão (E8): proporcional (acompanha o espaço) ↔ cota fixa na posição atual. */
+export function gravarCadeadoDaDivisao(vaoId: string, itemId: string, espacoMm: number, spanMm: number, espMm: number): string | null {
+  return executarPeca('Travar/soltar posição da divisão', (f) => alternarCadeadoDaDivisao(f, vaoId, itemId, espacoMm, spanMm, espMm));
 }
 
 /** Contexto de uma divisão: o vão, o item, a posição dele na lista e as medidas do espaço (mm). */

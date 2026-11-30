@@ -8,13 +8,26 @@ import {
   type EstiloPorta,
   type Familia,
   type MontagemFrente,
+  type SobreposicaoFrente,
   type Valor,
 } from '@hestia/model';
 import { resolverFamilia, type ResolucaoFamilia } from '@hestia/engine';
-import type { HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
+import type { AlvoSelecao3D, HoverVao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import { editor } from '../../editor/controller.ts';
 import { create } from 'zustand';
+import {
+  alvoPadraoDaCamada,
+  camadaDoModo,
+  CAMADA_INICIAL,
+  guardarNivel,
+  lerNivelGuardado,
+  modoAoTrocarDeCamada,
+  modoVisivelNoNivel,
+  type CamadaFamilia,
+  type NivelFamilia,
+} from './camadas.ts';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
+import { armazenamentoDoNavegador } from './meusModelos.ts';
 
 /**
  * Estado do editor de famílias. Fica FORA do projeto: abrir ou ocultar a aba não mexe no projeto aberto, e a família em
@@ -44,6 +57,8 @@ export interface FamiliaState {
   /** Ids dos módulos aninhados selecionados (vários com Shift/Ctrl); a seleção de aninhado não usa `sel`. */
   aninhadosSel: string[];
   vista: VistaFamilia;
+  /** 3D e Frontal lado a lado (vale com a vista 3D ou a Frontal; a seleção e o desfazer são os mesmos). */
+  frontalLado: boolean;
   /** 0..1. */
   explodir: number;
   portas: boolean;
@@ -60,6 +75,14 @@ export interface FamiliaState {
   /** Última ação de ferramenta clicada na faixa (a faixa ainda não executa nada). */
   ferramenta: string | null;
   modo3d: ModoInteracao3DFamilia;
+  /** Camada da faixa à frente (Caixa, Interior, Fachada, Acabamento, Montagem): decide as ferramentas e o painel do móvel. */
+  camadaAtiva: CamadaFamilia;
+  /** Básico (só o essencial) ou Avançado (números, fórmulas, ids): guardado no navegador, fora da família. */
+  nivel: NivelFamilia;
+  /** Troca de camada: ferramenta de outra camada volta a Selecionar e o Selecionar passa ao alvo da camada. */
+  selecionarCamada: (camada: CamadaFamilia) => void;
+  /** Troca Básico/Avançado; ao voltar ao Básico, um modo que só existe no Avançado volta a Selecionar. */
+  definirNivel: (nivel: NivelFamilia) => void;
   /** Vãos marcados no modo Frente, na ordem da marcação; Enter cria a frente que os cobre, Escape limpa. */
   vaosMarcados: string[];
   /** Marca ou desmarca um vão do modo Frente (acumula). */
@@ -68,6 +91,26 @@ export interface FamiliaState {
   limparMarcados: () => void;
   vaoSel: string | null;
   hoverVao: HoverVao3D | null;
+  /** Ferramenta Selecionar: o que o clique seleciona (Peça, Espaço ou Fachada; Tab alterna). */
+  alvoSelecao: AlvoSelecao3D;
+  /** Parte da fachada selecionada (id da frente ou da célula aberta). */
+  parteSel: string | null;
+  /** Conferência automática aberta na barra lateral (a faixa mostra a contagem). */
+  conferenciaAberta: boolean;
+  /** Espaço sob o último clique do Selecionar: para onde a peça selecionada sobe com Esc. */
+  vaoDoUltimoClique: string | null;
+  /** Desenhar porta: folhas (1 a 12), lado da dobradiça (1 folha), sobreposição e folga; `null` = padrão do móvel. */
+  folhasDesenho: number;
+  ladoDesenho: 'esquerda' | 'direita';
+  sobreposicaoDesenho: SobreposicaoFrente | null;
+  folgaDesenho: number | null;
+  /** Desenhar gaveta(s): quantas gavetas de alturas iguais o retângulo recebe (1 a 12); depois se ajusta arrastando os cortes. */
+  gavetasDesenho: number;
+  /** Gaveta interna (sem frente): recuo (mm) da frente do espaço e frente interna baixa em vez de alta. */
+  recuoGavetaInterna: number;
+  frenteInternaBaixa: boolean;
+  /** Dividir frente: linha do corte (`z` horizontal, `x` vertical). */
+  eixoCorte: 'x' | 'z';
   estiloPorta: EstiloPorta;
   /** Folhas da porta que o botão Porta põe na frente (família com frentes): 1 a 12 no giro, 2 a 4 no correr. */
   folhasPorta: number;
@@ -80,6 +123,10 @@ export interface FamiliaState {
   qtdGavetas: number;
   partesDivisao: number;
   recuoFrentePadrao: number;
+  /** Material ativo selecionado para pintura / conta-gotas no 3D (E9). */
+  materialAtivo: string;
+  /** Fita de borda ativa para aplicação por clique no 3D (E9). */
+  fitaAtiva: string;
   abrir: () => void;
   ocultar: () => void;
   familia: () => Familia;
@@ -164,6 +211,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     sel: null,
     aninhadosSel: [],
     vista: '3d',
+    frontalLado: false,
     explodir: 0,
     portas: true,
     detalhe: 'fino',
@@ -175,11 +223,38 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     cavilhas: false,
     ferramenta: null,
     modo3d: 'selecionar',
+    camadaAtiva: CAMADA_INICIAL,
+    nivel: lerNivelGuardado(armazenamentoDoNavegador()),
+    selecionarCamada: (camada) => set((s) => {
+      const modo = modoAoTrocarDeCamada(s.modo3d, camada);
+      return {
+        camadaAtiva: camada,
+        modo3d: modo,
+        vaosMarcados: modo === s.modo3d ? s.vaosMarcados : [],
+        ...(modo === 'selecionar' ? { alvoSelecao: alvoPadraoDaCamada(camada) } : {}),
+      };
+    }),
+    definirNivel: (nivel) => {
+      guardarNivel(armazenamentoDoNavegador(), nivel);
+      set((s) => (modoVisivelNoNivel(s.modo3d, nivel) ? { nivel } : { nivel, modo3d: 'selecionar', vaosMarcados: [] }));
+    },
     vaosMarcados: [],
     marcarVao: (id) => set((s) => ({ vaosMarcados: marcarOuDesmarcar(s.vaosMarcados, id) })),
     limparMarcados: () => set({ vaosMarcados: [] }),
     vaoSel: null,
     hoverVao: null,
+    alvoSelecao: 'peca',
+    parteSel: null,
+    conferenciaAberta: true,
+    vaoDoUltimoClique: null,
+    folhasDesenho: 1,
+    ladoDesenho: 'esquerda',
+    sobreposicaoDesenho: null,
+    folgaDesenho: null,
+    gavetasDesenho: 3,
+    recuoGavetaInterna: 20,
+    frenteInternaBaixa: false,
+    eixoCorte: 'z',
     estiloPorta: 'giro_2',
     folhasPorta: 1,
     nPortas: 3,
@@ -189,6 +264,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     qtdGavetas: 1,
     partesDivisao: 1,
     recuoFrentePadrao: 0,
+    materialAtivo: 'comp_carvalho',
+    fitaAtiva: 'fita_pvc_1',
     abrir: () => set({ aberta: true }),
     ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),
     familia: () => get().historico.atual,
@@ -240,6 +317,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         aninhadosSel: [],
         vaoSel: null,
         hoverVao: null,
+        parteSel: null,
+        vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
       }));
     },
@@ -251,7 +330,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         set({ ...patch, ferramenta: null, dialogo: 'aninhado', aninhadoEmEdicao: null });
         return;
       }
-      set(patch);
+      // Escolher um modo 3D (botão, atalho H/V/P/D, tela) leva a faixa à camada dessa ferramenta.
+      const camadaDoNovoModo = patch.modo3d === undefined || patch.camadaAtiva !== undefined ? null : camadaDoModo(patch.modo3d);
+      set(camadaDoNovoModo === null ? patch : { ...patch, camadaAtiva: camadaDoNovoModo });
     },
   };
 });

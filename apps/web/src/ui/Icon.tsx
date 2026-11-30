@@ -40,6 +40,9 @@ const R: Record<string, string> = {
   roomsep: p('s1', 'M3 3H29V29H3Z') + p('bl', 'M7 11H25V25H7Z') + p('ln', 'M1 18H31'),
   // Seleção e edição
   select: p('s1', 'M8 3V24L13 19L16.5 27L19.8 25.6L16.5 18.2L23 18Z'),
+  // Conferência (E6) e cadeado "acompanhar o tamanho" (E8): traço laranja, legível em 14–28 px.
+  check: p('ac', 'M5 17L12 24L27 7'),
+  lock: p('s2', 'M9 14H23V28H9Z') + p('s3', 'M12 14V10A4 4 0 0 1 20 10V14H18V10A2 2 0 0 0 14 10V14Z') + p('ln', 'M9 21H23'),
   // Câmera (aba Render): corpo com viewfinder, lente e clarão.
   render:
     p('s2', 'M3 10H11L13.5 6.5H18.5L21 10H29V27H3Z') +

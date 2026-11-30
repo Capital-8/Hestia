@@ -79,11 +79,11 @@ describe('modelos de partida na galeria', () => {
     const { modelosDePartida } = await import('@hestia/model');
     const { fonteDaGaleria } = await import('./familiaNovo.ts');
     const partidas = modelosDePartida();
-    expect(fonteDaGaleria('partida', BIBLIOTECA_BASE, partidas, [])).toHaveLength(4);
+    expect(fonteDaGaleria('partida', BIBLIOTECA_BASE, partidas, [])).toHaveLength(8);
     const todas = fonteDaGaleria('todas', BIBLIOTECA_BASE, partidas, []);
-    expect(todas).toHaveLength(BIBLIOTECA_BASE.length + 4);
-    expect(todas.slice(0, 4).map((f) => f.id)).toEqual(partidas.map((f) => f.id));
-    expect(filtrarFamilias(partidas, 'partida', '')).toHaveLength(4);
+    expect(todas).toHaveLength(BIBLIOTECA_BASE.length + 8);
+    expect(todas.slice(0, 8).map((f) => f.id)).toEqual(partidas.map((f) => f.id));
+    expect(filtrarFamilias(partidas, 'partida', '')).toHaveLength(8);
     expect(filtrarFamilias(todas, 'todas', 'balcao').some((f) => f.id === 'fam_partida_balcao')).toBe(true);
   });
 

@@ -2,8 +2,9 @@ import { malhaDasPecas, type PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
-import { deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
-import type { CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, VaoResolvido } from './tiposVisualizador.ts';
+import { corDaPeca, deslocamentoDeExplosao, esferaDeEnquadramento, geometriaDaMalha, pecaVisivel, type NivelDetalhe3d } from './logica.ts';
+import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
+import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
 import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
@@ -28,10 +29,11 @@ export interface CortePlano {
 }
 
 import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
+import { prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
-  private readonly materiais: Readonly<Record<string, string>>;
+  private materiais: Readonly<Record<string, string>>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
@@ -55,6 +57,9 @@ export class VisualizadorFamilia {
   private readonly ouvintesPassarVao = new Set<(hover: HoverVao3D | null) => void>();
   private readonly ouvintesClicarVao = new Set<(clique: CliqueVao3D) => void>();
   private readonly ouvintesClicarFace = new Set<(clique: CliqueFace3D) => void>();
+  private readonly ouvintesSonda = new Set<(sonda: SondaClique3D) => void>();
+  /** Alvo do clique na ferramenta Selecionar (muda o que bloqueia o hover do espaço). */
+  private alvoSelecao: AlvoSelecao3D = 'peca';
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
   private readonly vaosOverlay = new VaosOverlay();
   private auxiliarLuz: THREE.Group | null = null;
@@ -157,6 +162,17 @@ export class VisualizadorFamilia {
     if (!this.destruido) { this.alertaPecas = conjuntoDoRealce(indices, this.visuais.length); this.aplicarSelecao(); }
   }
 
+  /** Atualiza o mapa id de material → `#rrggbb` ao vivo e repinta as peças existentes na cena. */
+  definirMateriais(materiais: Readonly<Record<string, string>>): void {
+    if (this.destruido) return;
+    this.materiais = materiais;
+    for (const v of this.visuais) {
+      v.material.color.setHex(corDaPeca(v.peca, this.materiais));
+    }
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
   definirRealceGrupo(indices: readonly number[]): void {
     if (this.destruido) return;
     this.grupoRealce = conjuntoDoRealce(indices, this.visuais.length);
@@ -170,6 +186,57 @@ export class VisualizadorFamilia {
     return () => {
       this.ouvintes.delete(cb);
     };
+  }
+
+  /**
+   * Ferramenta Selecionar: cada clique sem arrasto entrega uma `SondaClique3D` (peça, espaço e ponto da fachada sob o
+   * clique) em vez de decidir aqui; a web escolhe o alvo. Com ouvintes de sonda, `aoSelecionar` e `aoClicarVao` não
+   * disparam no modo Selecionar. Devolve a função que cancela.
+   */
+  aoSondar(cb: (sonda: SondaClique3D) => void): () => void {
+    this.ouvintesSonda.add(cb);
+    return () => {
+      this.ouvintesSonda.delete(cb);
+    };
+  }
+
+  /** Alvo do Selecionar: com `espaco` o hover do espaço nunca é bloqueado por peça; com `fachada` não há hover de espaço. */
+  definirAlvoSelecao(alvo: AlvoSelecao3D): void {
+    this.alvoSelecao = alvo;
+  }
+
+  /** Linhas da grade da fachada (mm); só aparecem nas ferramentas da fachada. `null` limpa. */
+  definirGradeFachada(grade: GradeFachada | null): void {
+    if (this.destruido) return;
+    this.vaosOverlay.fachada.definirGrade(grade);
+    this.agendarDesenho();
+  }
+
+  /** Fantasma do retângulo que está sendo desenhado (mm), verde se vale e vermelho se não. */
+  definirFantasmaFachada(retangulo: RetanguloFachadaMm | null, valido = true): void {
+    if (this.destruido) return;
+    this.vaosOverlay.fachada.definirFantasma(retangulo, valido);
+    this.agendarDesenho();
+  }
+
+  /** Realce da parte da fachada selecionada (mm). */
+  definirParteFachadaSelecionada(retangulo: RetanguloFachadaMm | null): void {
+    if (this.destruido) return;
+    this.vaosOverlay.fachada.definirParteSelecionada(retangulo);
+    this.agendarDesenho();
+  }
+
+  /** Guia do corte sob o mouse na ferramenta Dividir. */
+  definirGuiaFachada(eixo: 'x' | 'z' | null, posMm: number | null): void {
+    if (this.destruido) return;
+    this.vaosOverlay.fachada.definirGuia(eixo, posMm);
+    this.agendarDesenho();
+  }
+
+  /** Ponto (mm) do plano da fachada sob o ponteiro (x da esquerda, z do início da grade); `null` fora do plano. */
+  pontoNaFachada(clientX: number, clientY: number): { xMm: number; zMm: number } | null {
+    if (this.destruido || !this.prepararRaycaster(clientX, clientY)) return null;
+    return pontoNoPlanoDaFachada(this.raycaster.ray, 0);
   }
 
   /** Define os vãos resolvidos da caixaria para picking, destaque e chapa fantasma no 3D. */
@@ -368,6 +435,7 @@ export class VisualizadorFamilia {
     this.ouvintesPassarVao.clear();
     this.ouvintesClicarVao.clear();
     this.ouvintesClicarFace.clear();
+    this.ouvintesSonda.clear();
     this.cena.clear();
     this.renderer.dispose();
   }
@@ -392,36 +460,14 @@ export class VisualizadorFamilia {
 
   /** Prepara o raycaster a partir da posição do ponteiro em coordenadas CSS; devolve falso se o canvas não tem área. */
   private prepararRaycaster(clientX: number, clientY: number): boolean {
-    const retangulo = this.canvas.getBoundingClientRect();
-    if (retangulo.width <= 0 || retangulo.height <= 0) return false;
-    const ndc = new THREE.Vector2(
-      ((clientX - retangulo.left) / retangulo.width) * 2 - 1,
-      -((clientY - retangulo.top) / retangulo.height) * 2 + 1,
-    );
-    this.raycaster.setFromCamera(ndc, this.cameraVista);
-    return true;
+    return prepararRaycasterCanvas(this.raycaster, this.cameraVista, this.canvas, clientX, clientY);
   }
 
-  /** Índice da peça visível sob o pixel (CSS), ou null. */
-  private pecaSob(clientX: number, clientY: number): number | null {
-    if (!this.prepararRaycaster(clientX, clientY)) return null;
-    const alvos = this.visuais.filter((visual) => visual.mesh.visible).map((visual) => visual.mesh);
-    const primeiro = this.raycaster.intersectObjects(alvos, false)[0];
-    if (!primeiro) return null;
-    return this.indiceDoObjeto.get(primeiro.object) ?? null;
+  private notificar<T>(ouvintes: Set<(v: T) => void>, valor: T): void {
+    for (const cb of Array.from(ouvintes)) cb(valor);
   }
 
-  private notificarPassarVao(hover: HoverVao3D | null): void {
-    for (const cb of Array.from(this.ouvintesPassarVao)) cb(hover);
-  }
-
-  private notificarClicarVao(clique: CliqueVao3D): void {
-    for (const cb of Array.from(this.ouvintesClicarVao)) cb(clique);
-  }
-
-  private notificarClicarFace(clique: CliqueFace3D): void {
-    for (const cb of Array.from(this.ouvintesClicarFace)) cb(clique);
-  }
+  private notificarPassarVao(hover: HoverVao3D | null): void { this.notificar(this.ouvintesPassarVao, hover); }
 
   private agendarDesenho(): void {
     if (this.destruido || this.quadro !== null) return;
@@ -443,17 +489,13 @@ export class VisualizadorFamilia {
   };
 
   private readonly aoPointerMove = (evento: PointerEvent): void => {
-    if (this.destruido || evento.buttons !== 0) return;
-    if (!this.prepararRaycaster(evento.clientX, evento.clientY)) return;
-    const bloqueadoPorPeca = this.modoInteracao === 'selecionar' && this.pecaSob(evento.clientX, evento.clientY) !== null;
-    const resultado = this.vaosOverlay.atualizarHover(
-      this.raycaster,
-      evento.clientX,
-      evento.clientY,
-      bloqueadoPorPeca,
-    );
-    if (resultado.mudouHoverVao) this.notificarPassarVao(resultado.hoverVao);
-    if (resultado.mudouVisual) this.agendarDesenho();
+    if (this.destruido) return;
+    tratarPointerMoveVisualizador({
+      evento, modoInteracao: this.modoInteracao, alvoSelecao: this.alvoSelecao, raycaster: this.raycaster,
+      camera: this.cameraVista, canvas: this.canvas, visuais: this.visuais, pecas: this.pecas,
+      indiceDoObjeto: this.indiceDoObjeto, vaosOverlay: this.vaosOverlay,
+      notificarPassarVao: (h) => this.notificarPassarVao(h), agendarDesenho: () => this.agendarDesenho(),
+    });
   };
 
   private readonly aoPointerLeave = (): void => {
@@ -468,45 +510,17 @@ export class VisualizadorFamilia {
     this.inicioToque = null;
     if (this.destruido || inicio === null || evento.button !== 0) return;
     if (Math.hypot(evento.clientX - inicio.x, evento.clientY - inicio.y) > 4) return;
-
-    if (this.modoInteracao === 'tampo' || this.modoInteracao === 'tamponamento' || this.modoInteracao === 'recorte') {
-      if (!this.prepararRaycaster(evento.clientX, evento.clientY)) return;
-      let face = this.vaosOverlay.clicarFaceExterna(this.raycaster);
-      if (face === null) {
-        const indice = this.pecaSob(evento.clientX, evento.clientY);
-        const peca = indice === null ? undefined : this.pecas[indice];
-        if (peca !== undefined && (peca.papel === 'tampo' || peca.papel === 'topo')) {
-          face = 'topo';
-        }
-      }
-      if (face !== null) {
-        this.notificarClicarFace({ face, clientX: evento.clientX, clientY: evento.clientY });
-      }
-      return;
-    }
-
-    if (this.modoInteracao === 'selecionar') {
-      const indice = this.pecaSob(evento.clientX, evento.clientY);
-      this.selecionar(indice);
-      const somar = evento.shiftKey || evento.ctrlKey || evento.metaKey;
-      for (const cb of Array.from(this.ouvintes)) cb(indice, somar);
-      if (indice === null && this.prepararRaycaster(evento.clientX, evento.clientY)) {
-        const clique = this.vaosOverlay.clicarVao(this.raycaster, evento.clientX, evento.clientY);
-        this.selecionarVao(clique?.vaoId ?? null);
-        if (clique !== null) this.notificarClicarVao(clique);
-      } else {
-        this.selecionarVao(null);
-      }
-      return;
-    }
-
-    if (!this.prepararRaycaster(evento.clientX, evento.clientY)) return;
-    const clique = this.vaosOverlay.clicarVao(this.raycaster, evento.clientX, evento.clientY);
-    if (clique !== null) {
-      // No modo Frente a marcação (vaosOverlay) é o realce: o vão clicado não vira "selecionado" por cima dela.
-      this.selecionarVao(this.modoInteracao === 'frente' ? null : clique.vaoId);
-      this.notificarClicarVao({ ...clique, alt: evento.altKey });
-    }
+    tratarPointerUpVisualizador({
+      evento, modoInteracao: this.modoInteracao, raycaster: this.raycaster, camera: this.cameraVista,
+      canvas: this.canvas, visuais: this.visuais, pecas: this.pecas, indiceDoObjeto: this.indiceDoObjeto,
+      vaosOverlay: this.vaosOverlay, temOuvintesSonda: this.ouvintesSonda.size > 0,
+      emitirSonda: (s) => this.notificar(this.ouvintesSonda, s),
+      selecionar: (i) => this.selecionar(i),
+      emitirSelecionar: (i, somar) => { for (const cb of Array.from(this.ouvintes)) cb(i, somar); },
+      selecionarVao: (id) => this.selecionarVao(id),
+      notificarClicarVao: (c) => this.notificar(this.ouvintesClicarVao, c),
+      notificarClicarFace: (c) => this.notificar(this.ouvintesClicarFace, c),
+    });
   };
 
   private readonly aoPointerCancel = (): void => {

@@ -51,6 +51,7 @@ const CAMPOS_FAMILIA = [
   'pecas',
   'aninhados',
   'ferragens',
+  'caixaria',
   'conectores',
   'escolhas',
   'luz',

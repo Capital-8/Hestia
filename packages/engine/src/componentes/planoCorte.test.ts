@@ -132,3 +132,34 @@ describe('pecasParaCorte', () => {
     expect(pecasParaCorte([])).toEqual([]);
   });
 });
+
+describe('planoDeCorte: variantes de divisão e ordem', () => {
+  // Chapa com veio: a peça `a` fica deitada (400 × 300) e a `b` em pé (300 × 700), sem escolha de rotação.
+  const chapa: ChapaParaCorte = { largura: 1000, altura: 1000, refilo: 0, veio: true, kerf: 0 };
+  const pecas = [p('a', 400, 300, 'comprimento'), p('b', 700, 300, 'largura')];
+
+  it('divisão à direita (padrão): a sobra de cima tem a largura toda e recebe a peça menor', () => {
+    const plano = planoDeCorte(pecas, chapa, { divisao: 'direita' });
+    const a = plano.chapas[0]!.posicoes.find((q) => q.peca === 0)!;
+    expect([a.x, a.y]).toEqual([0, 700]);
+    verificar(pecas, chapa, plano);
+  });
+
+  it('divisão acima: a sobra da direita tem a altura toda e recebe a peça menor', () => {
+    const plano = planoDeCorte(pecas, chapa, { divisao: 'acima' });
+    const a = plano.chapas[0]!.posicoes.find((q) => q.peca === 0)!;
+    expect([a.x, a.y]).toEqual([300, 0]);
+    verificar(pecas, chapa, plano);
+  });
+
+  it('todas as ordens e divisões respeitam as invariantes e são determinísticas', () => {
+    const muitas = [p('a', 700, 400), p('b', 300, 300), p('c', 450, 200), p('d', 600, 150), p('e', 380, 380), p('f', 250, 120)];
+    for (const ordem of ['area', 'comprimento', 'largura', 'perimetro'] as const) {
+      for (const divisao of ['direita', 'acima', 'curta', 'longa'] as const) {
+        const plano = planoDeCorte(muitas, { ...chapa, kerf: 4 }, { ordem, divisao });
+        verificar(muitas, { ...chapa, kerf: 4 }, plano);
+        expect(planoDeCorte(muitas, { ...chapa, kerf: 4 }, { ordem, divisao })).toEqual(plano);
+      }
+    }
+  });
+});

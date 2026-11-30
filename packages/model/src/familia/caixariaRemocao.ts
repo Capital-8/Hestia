@@ -99,6 +99,8 @@ export function removerPecaCaixaria(f: Familia, pecaId: string): string | null {
   if (/^cx_(porta|gav|cabideiro|ripado|sapateira)_/.test(pecaId)) {
     return peca.grupo ? preencherVao(f, peca.grupo, { tipo: 'nenhum' }) : desconhecida;
   }
+  // Ferragens com forma (E10): não são decisão própria — são atributo da porta/gaveta (apagar ou trocar o modelo).
+  if (/^cx_(pux|cor)_/.test(pecaId)) return 'é ferragem da porta ou gaveta: apague a porta/gaveta ou escolha outro modelo';
   if (/^cx_(prat|div)_/.test(pecaId)) {
     const div = encontrarDivisaoPorPecaId(cx.raiz, pecaId);
     return div ? removerItemDivisao(f, div.vaoId, div.item.id) : desconhecida;

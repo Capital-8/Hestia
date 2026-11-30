@@ -3,6 +3,7 @@ import {
   definirEspacoDaDivisao,
   dividirVaoEmIguais,
   espacosAntesDasDivisoes,
+  estadoCadeadoDaDivisao,
   moverDivisao,
   cotaDoChao,
   espacoDeChao,
@@ -13,8 +14,10 @@ import {
 } from '@hestia/model';
 import { useEffect, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Icon } from '../Icon.tsx';
 import { LinhaNumero, MODOS_DIVISAO } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
+import { gravarCadeadoDaDivisao } from './pecaArrastoGravar.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /*
@@ -182,11 +185,13 @@ export interface PropsEditorDivisao {
  */
 export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, baseMm = 0 }: PropsEditorDivisao): ReactElement {
   const { t } = useT();
+  const familia = useFamilia((s) => s.historico.atual);
   const [doChao, setDoChao] = useState(false);
   const item = itens[indice]!;
   const espaco = espacosAntesDasDivisoes(itens, spanMm, espMm)[indice]!;
   const medirChao = eixo === 'z' && doChao;
   const nome = eixo === 'z' ? t('famf_prateleira_n', { n: indice + 1 }) : t('famf_divisoria_n', { n: indice + 1 });
+  const fixa = estadoCadeadoDaDivisao(familia, vaoId, item.id) === 'fixa';
   const mover = (delta: number): void => {
     executarPeca('Mover divisão', (f) => moverDivisao(f, vaoId, item.id, delta, spanMm, espMm));
   };
@@ -204,7 +209,19 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, b
   const exibido = item.modo === 'proporcional' ? Math.round(item.valor * 100) : Math.round(item.valor);
   return (
     <div style={{ padding: '4px 8px', borderTop: '1px solid var(--line)', display: 'grid', gap: 4 }}>
-      <strong style={{ fontSize: 11.5 }}>{nome}</strong>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+        <strong style={{ fontSize: 11.5 }}>{nome}</strong>
+        <button
+          type="button"
+          className={`fam-cadeado${fixa ? ' on' : ''}`}
+          aria-pressed={fixa}
+          title={fixa ? t('famf_cadeado_divisao_fixa') : t('famf_cadeado_divisao_acompanha')}
+          aria-label={fixa ? t('famf_cadeado_divisao_fixa') : t('famf_cadeado_divisao_acompanha')}
+          onClick={() => gravarCadeadoDaDivisao(vaoId, item.id, espaco, spanMm, espMm)}
+        >
+          <Icon name="lock" size={13} />
+        </button>
+      </div>
       {eixo === 'z' && (
         <div className="fam-row" style={{ padding: 0 }}>
           <span>{t('famf_medir_de')}</span>

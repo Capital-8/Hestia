@@ -121,6 +121,26 @@ function validarCamposOpcionaisFerragem(bruto: Record<string, unknown>, id: stri
   if (ilustrativo !== undefined && typeof ilustrativo !== 'boolean') {
     problemas.push(problema('valor', 'ilustrativo deve ser verdadeiro ou falso', ondeDe('ferragem', id, 'ilustrativo')));
   }
+
+  // Campos de ferragem de móvel (E10): família, tipo, amortecedor e medidas.
+  const familia = bruto['familia'];
+  if (familia !== undefined && familia !== 'puxador' && familia !== 'dobradica' && familia !== 'corredica') {
+    problemas.push(problema('valor', 'família fora de puxador, dobradica ou corredica', ondeDe('ferragem', id, 'familia')));
+  }
+  const tipo = bruto['tipo'];
+  if (tipo !== undefined && typeof tipo !== 'string') {
+    problemas.push(problema('valor', 'tipo inválido (texto)', ondeDe('ferragem', id, 'tipo')));
+  }
+  const amortecedor = bruto['amortecedor'];
+  if (amortecedor !== undefined && typeof amortecedor !== 'boolean') {
+    problemas.push(problema('valor', 'amortecedor deve ser verdadeiro ou falso', ondeDe('ferragem', id, 'amortecedor')));
+  }
+  for (const campo of ['comprimento', 'secao', 'furos', 'saliencia'] as const) {
+    const v = bruto[campo];
+    if (v !== undefined && !positivoFinito(v)) {
+      problemas.push(problema('valor', `${campo} inválido (número maior que 0, em mm)`, ondeDe('ferragem', id, campo)));
+    }
+  }
 }
 
 type TipoItem = 'chapa' | 'fita' | 'ferragem';

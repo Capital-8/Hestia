@@ -36,6 +36,7 @@ export function tipoDoArquivo(nome: string): string {
   if (ext === 'json') return 'application/json';
   if (ext === 'pdf') return 'application/pdf';
   if (ext === 'zip') return 'application/zip';
+  if (ext === 'svg') return 'image/svg+xml;charset=utf-8';
   return 'text/plain;charset=utf-8';
 }
 
