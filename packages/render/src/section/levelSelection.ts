@@ -166,28 +166,37 @@ export function pickSectionLevelHeadHandle(result: Pick<SectionResult, 'length' 
  * Realce do nível selecionado: linha cheia (com a quebra), contorno da cabeça, quadradinhos das pontas, bolinha de
  * arraste e raio da quebra, na cor de seleção. As sobrescritas (`zOverride`, `extentOverride`, `headOverride`) levam o
  * realce para a prévia de um arraste; `heads` são as cabeças gravadas na vista.
+ *
+ * `style: 'hover'` é o destaque antes do clique: só a linha e o contorno da cabeça, mais finos e translúcidos, sem as
+ * alças (que só existem no nível selecionado).
  */
-export function sectionLevelHighlightOps(result: Pick<SectionResult, 'length' | 'levels'>, extents: Readonly<Record<Id, SectionLevelExtent>> | undefined, levelId: Id, scale: number, color: string, opts: { zOverride?: number; extentOverride?: SectionLevelExtent; heads?: Readonly<Record<Id, SectionLevelHead>>; headOverride?: SectionLevelHead | null; zoom?: number } = {}): StrokeOp[] {
+export function sectionLevelHighlightOps(result: Pick<SectionResult, 'length' | 'levels'>, extents: Readonly<Record<Id, SectionLevelExtent>> | undefined, levelId: Id, scale: number, color: string, opts: { zOverride?: number; extentOverride?: SectionLevelExtent; heads?: Readonly<Record<Id, SectionLevelHead>>; headOverride?: SectionLevelHead | null; zoom?: number; style?: 'select' | 'hover' } = {}): StrokeOp[] {
   const mark = result.levels.find((l) => l.levelId === levelId);
   if (!mark) return [];
+  const hover = opts.style === 'hover';
   const z = opts.zOverride ?? mark.z;
   const eff = opts.extentOverride ? { ...extents, [levelId]: opts.extentOverride } : extents;
   const { x0, x1 } = sectionLevelLine(result.length, eff, levelId);
   const head = opts.headOverride !== undefined ? opts.headOverride ?? undefined : opts.heads?.[levelId];
   const { line, tip } = sectionLevelHeadLayout(x0, x1, z, head);
   const outline = sectionLevelHeadShape(tip, scale).outline.slice(0, 3);
+  const alpha = hover ? 0.55 : 1;
+  const ops: StrokeOp[] = [
+    { pts: line, closed: false, widthPx: hover ? 1.5 : 2, color, alpha },
+    { pts: outline, closed: true, widthPx: hover ? 1 : 1.5, color, alpha },
+  ];
+  if (hover) return ops;
   const r = 3 / Math.max(opts.zoom ?? 1, 1);
-  const square = (at: Vec2): StrokeOp => ({ pts: [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y - r }, { x: at.x + r, y: at.y + r }, { x: at.x - r, y: at.y + r }], closed: true, widthPx: 1, color, alpha: 1 });
+  const square = (at: Vec2): StrokeOp => ({ pts: [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y - r }, { x: at.x + r, y: at.y + r }, { x: at.x - r, y: at.y + r }], closed: true, widthPx: 1, color, alpha });
   const grip = sectionLevelHeadGrip(tip, scale);
   const circle: Vec2[] = Array.from({ length: 12 }, (_, i) => ({ x: grip.x + r * Math.cos((i * Math.PI) / 6), y: grip.y + r * Math.sin((i * Math.PI) / 6) }));
-  return [
-    { pts: line, closed: false, widthPx: 2, color, alpha: 1 },
-    { pts: outline, closed: true, widthPx: 1.5, color, alpha: 1 },
+  ops.push(
     square({ x: x0, y: z }),
     square({ x: x1, y: z }),
-    { pts: circle, closed: true, widthPx: 1.5, color, alpha: 1 },
-    { pts: breakGlyph(sectionLevelBreakButton(tip, scale), scale), closed: false, widthPx: 1.5, color, alpha: 1 },
-  ];
+    { pts: circle, closed: true, widthPx: 1.5, color, alpha },
+    { pts: breakGlyph(sectionLevelBreakButton(tip, scale), scale), closed: false, widthPx: 1.5, color, alpha },
+  );
+  return ops;
 }
 
 /**

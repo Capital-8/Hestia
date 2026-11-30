@@ -15,7 +15,7 @@ import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, mon
 import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, sectionPickAt } from '../editor/sectionPick.ts';
-import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
+import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
 import { anotacoesNaCaixaDoCorte, gestoDoBotaoNoCorte, guardaCorposNaCaixaDoCorteDoProjeto, idsNaCaixaDoCorte, massasNaCaixaDoCorteDoProjeto, modoDaCaixa, selecaoComCaixa, terrenosNaCaixaDoCorteDoProjeto } from '../editor/sectionBoxSelect.ts';
 import { sectionDimensionGripAt, sectionDimensionGripCommand, sectionHandleAt, sectionHandleCommand, sectionOpeningValues } from '../editor/sectionHandles.ts';
@@ -716,6 +716,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           liveStrokes.push({ pts: [a, b], closed: false, widthPx: 1, color: theme.select, alpha: 0.8, dash: [3, 2] });
           liveLabels.push({ at: { x: a.x, y: a.y }, text: t('cvv_preview_sill', { value: formatQuantity(unitsOf(p), 'length', values.sill, { lang }) }), dx: 6, dy: -8, tone: 'info' });
           liveLabels.push({ at: { x: b.x, y: b.y }, text: t('cvv_preview_height', { value: formatQuantity(unitsOf(p), 'length', values.height, { lang }) }), dx: 6, dy: -8, tone: 'info' });
+        }
+      }
+      if (secResult && st.hover && st.hover !== st.selectedLevel) {
+        // Nível sob o cursor (antes do clique): traço leve na cor de hover, sem as alças da seleção.
+        if (secResult.levels.some((l) => l.levelId === st.hover)) {
+          const view = p.views.find((x) => x.id === st.sectionId);
+          liveStrokes.push(...sectionLevelHighlightOps(secResult, view?.levelExtents, st.hover, editor.viewScale(st), theme.selectHover, { heads: view?.levelHeads, zoom: v.zoom, style: 'hover' }));
         }
       }
       if (secResult && st.selectedLevel) {
@@ -1714,7 +1721,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const nivelSel = stH.selection.length === 0 ? stH.selectedLevel : null;
           const cabecaSel = nivelSel ? sectionLevelHeadHandleAt(s, nivelSel) : null;
           const cursorNivel = cabecaSel ? (cabecaSel === 'break' ? 'pointer' : 'move') : nivelSel ? (sectionLevelGripAt(s, nivelSel) ? 'ew-resize' : sectionLevelAt(s, nivelSel, LEVEL_GRIP_PX) ? 'ns-resize' : null) : null;
-          host.current.style.cursor = cursorNivel ?? (sobre ? 'move' : 'default');
+          // Nível sob o cursor (ou não selecionado): ponteiro, como no hover dos elementos do corte.
+          const nivelHover = resolveSectionLevelHover(sectionPickAt(s), sectionLevelAt(s), stH.selectedLevel);
+          host.current.style.cursor = cursorNivel ?? (nivelHover ? 'pointer' : sobre ? 'move' : 'default');
         }
       }
       return;

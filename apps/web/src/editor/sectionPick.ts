@@ -2,6 +2,7 @@ import type { SectionResult } from '@hestia/engine';
 import { pickGuardaCorpoNoCorte, pickMassaNoCorte, pickSection, pickSectionAnnotation, pickTerrenoNoCorte, screenToWorld, sectionStyleOf, type SectionAnnotationPick, type SectionPick } from '@hestia/render';
 import { sectionAnnotationsOf, type Id, type Project } from '@hestia/model';
 import { editor } from './controller.ts';
+import { resolveSectionLevelHover, sectionLevelAt } from './sectionLevel.ts';
 import { useUi } from './state.ts';
 import { anotacoesSemOcultas } from './viewAnnotations.ts';
 import { visibilityOf } from './viewVisibility.ts';
@@ -71,9 +72,13 @@ export function hoverSectionAt(s: ScreenPt): void {
   frame = requestAnimationFrame(() => {
     frame = 0;
     if (!last || useUi.getState().view !== 'section') return;
-    const bruto = sectionPickAt(last)?.id ?? null;
+    const hit = sectionPickAt(last);
+    const bruto = hit?.id ?? null;
     // Bloqueado por disciplina continua desenhado, mas não é alvo de realce nem de clique no corte.
     const id = bruto && visibilityOf(editor.project, useUi.getState()).bloqueados.has(bruto) ? null : bruto;
-    if (useUi.getState().hover !== id) useUi.setState({ hover: id });
+    // A linha de nível vence o terreno e o vazio; elemento/anotação com prioridade mantém o realce dele.
+    const nivel = resolveSectionLevelHover(hit, sectionLevelAt(last), useUi.getState().selectedLevel);
+    const alvo = nivel ?? id;
+    if (useUi.getState().hover !== alvo) useUi.setState({ hover: alvo });
   });
 }
