@@ -9,13 +9,17 @@ import { SETTINGS_TESTE, cenaDeTeste } from '../session/testkit.ts';
 import type { Relogio } from '../supervisor.ts';
 
 class RelogioFalso implements Relogio {
-  agora = 0;
+  private tempo = 0;
   private prox = 1;
   private tarefas = new Map<number, { quando: number; fn: () => void }>();
 
+  agora(): number {
+    return this.tempo;
+  }
+
   setTimeout(fn: () => void, ms: number): ReturnType<typeof setTimeout> {
     const id = this.prox++;
-    this.tarefas.set(id, { quando: this.agora + ms, fn });
+    this.tarefas.set(id, { quando: this.tempo + ms, fn });
     return id as unknown as ReturnType<typeof setTimeout>;
   }
 
@@ -24,7 +28,7 @@ class RelogioFalso implements Relogio {
   }
 
   async avancar(ms: number): Promise<void> {
-    const alvo = this.agora + ms;
+    const alvo = this.tempo + ms;
     for (;;) {
       let prox: [number, { quando: number; fn: () => void }] | null = null;
       for (const item of this.tarefas) {
@@ -32,17 +36,17 @@ class RelogioFalso implements Relogio {
       }
       if (!prox) break;
       this.tarefas.delete(prox[0]);
-      this.agora = prox[1].quando;
+      this.tempo = prox[1].quando;
       prox[1].fn();
       for (let i = 0; i < 10; i += 1) await Promise.resolve();
     }
-    this.agora = alvo;
+    this.tempo = alvo;
   }
 }
 
 describe('estabilidadePreparo (Pilar 3: avanço de etapas do sidecar e telemetria)', () => {
   afterEach(() => {
-    editor.load(createEmptyProject());
+    editor.load(createEmptyProject(), 'estabilidade-preparo');
   });
 
   it('avança prepareStep quando recebe render.prepare.stage do sidecar e limpa no 1º frame', async () => {
