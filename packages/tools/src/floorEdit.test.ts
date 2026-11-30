@@ -57,12 +57,15 @@ describe('piso: mover, copiar e seleção (F1, F3)', () => {
     expect(f.boundary[0]!.x).toBeCloseTo(20);
   });
 
-  it('clique no interior do piso (sem parede) seleciona o piso', () => {
+  it('piso só se seleciona pela borda (como no Revit): o interior não seleciona', () => {
     const ctx = withFloor();
     ctx.env.setSelection([]);
     const s = selectTool(ctx);
     s.down(P(2, 1.5));
     s.up(P(2, 1.5));
+    expect(ctx.sel()).toEqual([]);
+    s.down(P(2, 0));
+    s.up(P(2, 0));
     expect(ctx.sel()).toEqual(['f1']);
   });
 

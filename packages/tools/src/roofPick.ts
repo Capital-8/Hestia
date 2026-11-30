@@ -26,13 +26,15 @@ function onBoundary(r: Roof, at: Vec2, tol: number): boolean {
 /**
  * Telhado sob o cursor: dentro do beiral (menos furos) ou sobre a borda. O mais recente vence. Chamada só depois de
  * aberturas, paredes, pisos e lajes: o telhado é o último da prioridade de seleção.
+ * Com `soBorda` (ferramenta de seleção, como no Revit) só a borda conta: clicar dentro da área não seleciona.
  */
-export function pickRoofAt(p: Project, levelId: Id, at: Vec2, mpp: number): Id | null {
+export function pickRoofAt(p: Project, levelId: Id, at: Vec2, mpp: number, soBorda = false): Id | null {
   const tol = 4 * mpp;
   const roofs = roofsOnLevel(p, levelId);
   for (let i = roofs.length - 1; i >= 0; i--) {
     const r = roofs[i]!;
     if (onBoundary(r, at, tol)) return r.id;
+    if (soBorda) continue;
     if (pointInRing(at, roofOutline(r)) && !r.holes.some((h) => pointInRing(at, h))) return r.id;
   }
   return null;

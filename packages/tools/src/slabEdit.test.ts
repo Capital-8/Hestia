@@ -44,12 +44,15 @@ describe('laje: pick, janela e alças (F1)', () => {
     expect(slabGripAt(ctx.store.project, [], { x: 4, y: 0 }, 0.01)).toBeNull();
   });
 
-  it('clique no interior da laje (sem parede) a seleciona', () => {
+  it('laje só se seleciona pela borda (como no Revit): o interior não seleciona', () => {
     const ctx = withSlab();
     ctx.env.setSelection([]);
     const s = selectTool(ctx);
     s.down(P(2, 1.5));
     s.up(P(2, 1.5));
+    expect(ctx.sel()).toEqual([]);
+    s.down(P(2, 0));
+    s.up(P(2, 0));
     expect(ctx.sel()).toEqual(['s1']);
   });
 

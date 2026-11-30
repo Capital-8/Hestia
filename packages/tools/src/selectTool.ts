@@ -312,13 +312,14 @@ export class SelectTool extends ToolBase {
     if (st) return { id: st, kind: 'stair' };
     const rp = pickRampAt(vp, lv, at, mpp);
     if (rp) return { id: rp, kind: 'ramp' };
-    const f = pickFloorAt(vp, lv, at, mpp);
+    // Piso, laje e telhado só pela borda (como no Revit): o interior cobre a planta e não pode roubar o clique do resto.
+    const f = pickFloorAt(vp, lv, at, mpp, true);
     if (f) return { id: f, kind: 'floor' };
-    const sl = pickSlabAt(vp, lv, at, mpp);
+    const sl = pickSlabAt(vp, lv, at, mpp, true);
     if (sl) return { id: sl, kind: 'slab' };
     const cl = pickCeilingAt(vp, lv, at, mpp);
     if (cl) return { id: cl, kind: 'ceiling' };
-    const rf = pickRoofAt(vp, lv, at, mpp);
+    const rf = pickRoofAt(vp, lv, at, mpp, true);
     if (rf) return { id: rf, kind: 'roof' };
     const ft = pickFootingAt(vp, lv, at, mpp);
     if (ft) return { id: ft, kind: 'footing' };

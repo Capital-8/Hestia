@@ -23,14 +23,16 @@ function onBoundary(s: Slab, at: Vec2, tol: number): boolean {
 /**
  * Laje sob o cursor: dentro da geometria resolvida (contorno menos furos e aberturas de escada) ou sobre a borda do
  * contorno cru. A mais recente vence.
+ * Com `soBorda` (ferramenta de seleção, como no Revit) só a borda conta: clicar dentro da área não seleciona.
  */
-export function pickSlabAt(p: Project, levelId: Id, at: Vec2, mpp: number): Id | null {
+export function pickSlabAt(p: Project, levelId: Id, at: Vec2, mpp: number, soBorda = false): Id | null {
   const tol = 4 * mpp;
   const slabs = slabsOnLevel(p, levelId);
   const shape = formasDoNivel(p, levelId, 'laje');
   for (let i = slabs.length - 1; i >= 0; i--) {
     const s = slabs[i]!;
     if (onBoundary(s, at, tol)) return s.id;
+    if (soBorda) continue;
     const poly = shape.get(s.id);
     if (poly && pointInMulti(at, poly)) return s.id;
   }

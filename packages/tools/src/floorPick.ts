@@ -17,14 +17,16 @@ export interface FloorGrip {
 /**
  * Piso sob o cursor: dentro da geometria resolvida (contorno menos furos e aberturas de escada) ou sobre a borda do
  * contorno cru. O mais recente vence.
+ * Com `soBorda` (ferramenta de seleção, como no Revit) só a borda conta: clicar dentro da área não seleciona.
  */
-export function pickFloorAt(p: Project, levelId: Id, at: Vec2, mpp: number): Id | null {
+export function pickFloorAt(p: Project, levelId: Id, at: Vec2, mpp: number, soBorda = false): Id | null {
   const tol = 4 * mpp;
   const floors = floorsOnLevel(p, levelId);
   const shape = formasDoNivel(p, levelId, 'piso');
   for (let i = floors.length - 1; i >= 0; i--) {
     const f = floors[i]!;
     if (onBoundary(f, at, tol)) return f.id;
+    if (soBorda) continue;
     const poly = shape.get(f.id);
     if (poly && pointInMulti(at, poly)) return f.id;
   }

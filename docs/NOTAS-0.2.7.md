@@ -92,6 +92,7 @@ Crie móveis do seu jeito, clicando e arrastando direto no móvel.
 - **13 tipos de parede novos.** Entre eles, o wood frame (madeira, lã mineral e gesso acartonado).
 - **Plantas por disciplina.** Cada disciplina com sua própria apresentação na planta e no corte.
 - **Prancha base.** Comece um projeto com a prancha já no estilo.
+- **Seleção pela borda.** Na planta, piso, laje e telhado se selecionam clicando no contorno, como no Revit. Clicar dentro da área fica livre para paredes, móveis e o resto do desenho.
 - **Nome dos ambientes.** O nome de cada ambiente aparece na planta.
 - **Idioma automático.** O programa abre no idioma do seu sistema.
 - **3D fluido.** A vista 3D gira a 60 quadros por segundo em projetos comuns.
