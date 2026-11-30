@@ -36,6 +36,13 @@ describe('ferramenta Ambiente (A4, F2)', () => {
     expect(roomsOnLevel(ctx.store.project, 'lv_0')).toHaveLength(0);
   });
 
+  it('ambiente novo nasce com o rótulo de nome e área (labelFields), sem mudar o padrão de quem já existe', () => {
+    const ctx = box();
+    clickAt(tool('room', ctx.env), 2, 1.5);
+    const [novo] = roomsOnLevel(ctx.store.project, 'lv_0');
+    expect(novo!.labelFields).toEqual(['name', 'area']);
+  });
+
   it('segundo clique no mesmo circuito cria outro ambiente e avisa que o circuito já tinha um', () => {
     const ctx = box();
     const t = tool('room', ctx.env);
