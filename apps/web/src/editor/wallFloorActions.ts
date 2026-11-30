@@ -1,13 +1,8 @@
-import { isWall, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { isWall, proximoNivelAcima, type Id, type ProjectStore } from '@hestia/model';
 import { useUi } from './state.ts';
 
-/** Nível logo acima do nível `levelId` (a menor cota maior que a dele); null se ele é o mais alto. */
-export function proximoNivelAcima(p: Project, levelId: Id): Id | null {
-  const cota = p.levels.find((l) => l.id === levelId)?.elevation;
-  if (cota === undefined) return null;
-  const acima = p.levels.filter((l) => l.elevation > cota).sort((a, b) => a.elevation - b.elevation);
-  return acima[0]?.id ?? null;
-}
+/** Mesma regra usada pela ferramenta Anexar topo (pacote de modelo). */
+export { proximoNivelAcima };
 
 /** Liga ou desliga a base anexada ao piso ou laje do nível (uma passagem de desfazer). */
 export function setBaseNoPiso(store: ProjectStore, ids: Id[], on: boolean): void {
