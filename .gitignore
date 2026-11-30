@@ -15,3 +15,7 @@ tmp-*
 
 # Saída gerada do benchmark de render (docs/render/BENCHMARK.md §6): relatórios/JSONs de run, fora do git.
 tests/render/out/
+
+# Scripts Python auxiliares ficam apenas na maquina local, fora do repositorio.
+scripts/dev/*.py
+docs/handoff/componentes/gerar-fichas-*.py
