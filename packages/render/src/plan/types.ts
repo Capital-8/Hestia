@@ -29,6 +29,8 @@ export interface FillOp {
   hatch?: { kind: HatchKind; color: string; alpha?: number; zoomMin?: number; papel?: HachuraPapel; fina?: boolean };
   /** Faixa de contorno do elemento (não é superfície): fica no estilo arame e não sofre a transparência da categoria. */
   contour?: boolean;
+  /** Quadrante cheio de um símbolo de anotação (nível no corte): não é superfície do modelo nem sofre o estilo gráfico dele. */
+  simbolo?: boolean;
   /**
    * Faixa de contorno em papel: `polygons` é a região do elemento, e a faixa (que `contour` marca) é a região menos o
    * recuo dela pela espessura corrente (`larguraEmPx`), calculada com o zoom por quem consome (`resolverZoom`, ou a

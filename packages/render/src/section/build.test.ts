@@ -105,7 +105,7 @@ describe('desenho do corte com linha oculta', () => {
   it('o corte é pintado por último, sobre o que está além', () => {
     const input = stairCut();
     const draw = buildSectionDrawList(input);
-    const last = draw.fills.slice(-input.section.cut.length).map((f) => f.polygons);
+    const last = draw.fills.filter((f) => !f.simbolo).slice(-input.section.cut.length).map((f) => f.polygons);
     expect(last).toEqual(input.section.cut.map((c) => c.polygons));
   });
 });
@@ -468,9 +468,9 @@ describe('gráficos do corte/elevação (decisão 0015)', () => {
 
   it('arame não preenche (nem hachura); grosso fica só com os contornos', () => {
     const arame = buildSectionDrawList(styledBox({ style: 'wireframe' }));
-    expect(arame.fills).toHaveLength(0);
+    expect(arame.fills.filter((f) => !f.simbolo)).toHaveLength(0);
     const grosso = buildSectionDrawList(styledBox({ detail: 'coarse' }));
-    expect(grosso.fills).toHaveLength(0);
+    expect(grosso.fills.filter((f) => !f.simbolo)).toHaveLength(0);
   });
 
   it('sem gráficos salvos o hiddenLine já usa os pesos de pena (silhueta externa com o papel do corte da parede)', () => {

@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
+  LEVEL_HEAD_RADIUS_MM,
+  sectionLevelHeadShape,
   pickSectionLevel,
   pickSectionLevelGrip,
   sectionLevelGrips,
@@ -60,6 +62,20 @@ describe('linha de nível no corte', () => {
     expect(ops[0]!.pts.every((p) => p.y === 3.2)).toBe(true);
     expect(ops[0]!.dash).toBeUndefined();
     expect(sectionLevelHighlightOps(result, undefined, 'zz', 100, '#00f')).toEqual([]);
+  });
+
+  it('o realce desenha o círculo do símbolo centrado na ponta da linha, e a forma reutiliza o alvo da planta', () => {
+    const ops = sectionLevelHighlightOps(result, undefined, 'lv_1', 100, '#00f');
+    const circulo = ops[1]!;
+    const tip = { x: 6.5, y: 3 };
+    const r = LEVEL_HEAD_RADIUS_MM * 0.1;
+    expect(circulo.closed).toBe(true);
+    for (const p of circulo.pts) expect(Math.hypot(p.x - tip.x, p.y - tip.y)).toBeCloseTo(r, 9);
+    const forma = sectionLevelHeadShape(tip, 100);
+    expect(forma.circle).toEqual(circulo.pts);
+    expect(forma.quadrants).toHaveLength(2);
+    expect(forma.quadrants[0]![0]).toEqual(tip);
+    expect(forma.quadrants[1]![0]).toEqual(tip);
   });
 
   it('realce em modo hover: só a linha e a cabeça, mais finas e translúcidas, sem as alças da seleção', () => {

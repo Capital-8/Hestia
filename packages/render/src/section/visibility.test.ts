@@ -205,7 +205,7 @@ describe('Hide in View com o motor real', () => {
     const normal = buildSectionDrawList(base);
     expect(normal.fills.length).toBeGreaterThan(0);
     const semNada = buildSectionDrawList({ ...base, hidden: new Set(['frente', 'j1']) });
-    expect(semNada.fills).toHaveLength(0);
+    expect(semNada.fills.filter((f) => !f.simbolo)).toHaveLength(0);
   });
 });
 
@@ -228,7 +228,7 @@ describe('Elemento hospedado tem visibilidade própria (corte/elevação)', () =
     const soJanela = buildSectionDrawList({ ...base, hidden: new Set(['frente']) });
     const soParede = buildSectionDrawList({ ...base, hidden: new Set(['j1']) });
     const nada = buildSectionDrawList({ ...base, hidden: new Set(['frente', 'j1']) });
-    expect(nada.fills).toHaveLength(0);
+    expect(nada.fills.filter((f) => !f.simbolo)).toHaveLength(0);
     expect(soJanela.strokes.length + soJanela.fills.length).toBeGreaterThan(0);
     expect(soParede.fills.length).toBeGreaterThan(0);
     expect(soJanela.strokes).not.toEqual(soParede.strokes);
