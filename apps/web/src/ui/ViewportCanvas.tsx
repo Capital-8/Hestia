@@ -1345,10 +1345,19 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const stNow = paneState();
       const vNow = editor.viewport();
       const result = stNow.sectionId ? editor.sectionOf(stNow.sectionId) : null;
-      if (vNow && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && stNow.selection.length > 0) {
+      // Cota ainda não selecionada (Revit): pegar pela linha ou pelo texto e arrastar seleciona e move; sem arrasto só seleciona.
+      let selecaoDaCota = stNow.selection;
+      if (vNow && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && !e.shiftKey && !e.ctrlKey && !e.metaKey && editor.activeTool.id === 'select') {
+        const sob = sectionPickAt(s);
+        if (sob?.kind === 'dimension' && !stNow.selection.includes(sob.id) && sectionDimensionGripAt(editor.project, stNow.sectionId, [sob.id], screenToWorld(vNow, s), 8 / vNow.zoom, 10 / vNow.zoom, editor.viewScale())) {
+          selecaoDaCota = [sob.id];
+          useUi.setState({ selection: selecaoDaCota, selectedLevel: null });
+        }
+      }
+      if (vNow && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && selecaoDaCota.length > 0) {
         // A alça da cota selecionada tem prioridade sobre a abertura, a caixa de seleção e o pick de elementos.
         const w = screenToWorld(vNow, s);
-        const grip = sectionDimensionGripAt(editor.project, stNow.sectionId, stNow.selection, w, 8 / vNow.zoom, 10 / vNow.zoom, editor.viewScale());
+        const grip = sectionDimensionGripAt(editor.project, stNow.sectionId, selecaoDaCota, w, 8 / vNow.zoom, 10 / vNow.zoom, editor.viewScale());
         if (grip) {
           sectionDimDrag.current = { grip, at: w, start: s };
           drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
@@ -1755,7 +1764,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const v = editor.viewport();
       const sid = paneState().sectionId;
       // Corpo da cota: clique sem arrasto (até 4 px) só seleciona, não grava nada.
-      const clique = grip.body === true && Math.hypot(s.x - start.x, s.y - start.y) <= 4;
+      const clique = (grip.body === true || grip.kind === 'text') && Math.hypot(s.x - start.x, s.y - start.y) <= 4;
       const cmd = v && sid && !clique ? sectionDimensionGripCommand(editor.project, sid, grip, screenToWorld(v, s)) : null;
       if (cmd) {
         editor.applyCommand(cmd);

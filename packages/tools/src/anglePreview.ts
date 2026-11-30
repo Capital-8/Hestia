@@ -17,6 +17,7 @@ import {
   type ResolvedUnits,
 } from '@hestia/model';
 import { gridPath } from './gridGeom.ts';
+import { arestasPerto } from './snapAccel.ts';
 import type { PreviewItem } from './types.ts';
 
 export interface DraftLine {
@@ -129,6 +130,21 @@ export function connectedLineAt(p: Project, levelId: Id, at: Vec2, mpp: number, 
     if (!segmentNear(at, line, candidate.tolerance)) continue;
     const d = distToSegment(at, line.a, line.b);
     if (!best || d < best.d) best = { line, d };
+  }
+  return best?.line ?? null;
+}
+
+/**
+ * Aresta de uma lista de captura (as arestas visíveis do corte, em (t, z)) mais próxima do ponto, dentro da tolerância:
+ * a linha existente conectada ao ponto quando a vista não é a planta.
+ */
+export function connectedSegmentAmong(segs: ReadonlyArray<{ a: Vec2; b: Vec2 }> | undefined, at: Vec2, mpp: number): DraftLine | null {
+  const tol = Math.max(0.02, 12 * mpp);
+  let best: { line: DraftLine; d: number } | null = null;
+  for (const e of arestasPerto(segs, at, tol)) {
+    if (dist(e.a, e.b) < 1e-9) continue;
+    const d = distToSegment(at, e.a, e.b);
+    if (d <= tol && (!best || d < best.d)) best = { line: { a: e.a, b: e.b }, d };
   }
   return best?.line ?? null;
 }
