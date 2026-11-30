@@ -144,6 +144,7 @@ export interface StillResult {
   seed: number;
   frameIndex: number;
   outputs: OutputFile[];
+  thumbnail?: OutputFile;
   stats: JobStats;
   finishedAt: number;
 }

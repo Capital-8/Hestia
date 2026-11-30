@@ -473,13 +473,15 @@ export interface OutputFile {
   colorSpace?: string; icc?: string; fps?: number; frames?: number; durationMs?: number;
 }
 export interface JobStats {
-  ms: number; wallMs?: number; gpuMs?: number; samples?: number; triangles?: number;
+  ms: number; wallMs?: number; gpuMs?: number;
+  oidnMs?: number; encodeMs?: number; writeMs?: number; thumbnailMs?: number;
+  samples?: number; triangles?: number;
   drawCalls?: number; peakVramMb?: number; backend: Backend; preset?: CapturePreset;
 }
 export interface JobDoneMsg extends Envelope {
   t: 'render.job.done';
   jobId: string; kind: JobKind; sceneRevision: number; settingsHash: string; seed: number;
-  frameIndex: number; exposureEv?: number; outputs: OutputFile[]; stats: JobStats;
+  frameIndex: number; exposureEv?: number; outputs: OutputFile[]; thumbnail?: OutputFile; stats: JobStats;
 }
 export interface JobErrorMsg extends Envelope {
   t: 'render.job.error';

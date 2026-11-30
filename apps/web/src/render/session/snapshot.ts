@@ -45,7 +45,13 @@ export function criarSnapshot(dados: DadosSnapshot): RenderSessionSnapshot {
     ...resto,
     camera: { ...camera, position: { ...camera.position }, target: { ...camera.target }, up: { ...camera.up } },
     job: job ? { ...job, camera: { ...job.camera, position: { ...job.camera.position }, target: { ...job.camera.target }, up: { ...job.camera.up } }, output: { ...job.output } } : null,
-    result: result ? { ...result, outputs: [...result.outputs] } : null,
+    result: result
+      ? {
+          ...result,
+          outputs: [...result.outputs],
+          ...(result.thumbnail ? { thumbnail: { ...result.thumbnail } } : {}),
+        }
+      : null,
     error: error ? { ...error } : null,
     captureDraft: { ...captureDraft, formats: [...captureDraft.formats] },
     backend: { ...backend },

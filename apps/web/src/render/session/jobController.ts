@@ -282,6 +282,10 @@ export class ControladorStill {
     job.terminal = 'done';
     job.phase = 'done';
     job.fraction = 1;
+    const thumb =
+      mensagem.thumbnail && typeof mensagem.thumbnail === 'object'
+        ? (mensagem.thumbnail as StillResult['thumbnail'])
+        : undefined;
     const resultado: StillResult = {
       jobId: job.jobId,
       sceneRevision: job.sceneRevision,
@@ -289,6 +293,7 @@ export class ControladorStill {
       seed: Number(mensagem.seed ?? 0),
       frameIndex: Number(mensagem.frameIndex ?? 0),
       outputs: Array.isArray(mensagem.outputs) ? (mensagem.outputs as StillResult['outputs']) : [],
+      ...(thumb ? { thumbnail: thumb } : {}),
       stats: mensagem.stats as StillResult['stats'],
       finishedAt: this.acoes.relogio.agora(),
     };

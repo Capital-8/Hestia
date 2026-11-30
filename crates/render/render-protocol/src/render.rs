@@ -1145,6 +1145,14 @@ pub struct Stats {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gpu_ms: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oidn_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub encode_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub write_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail_ms: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub samples: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub triangles: Option<u64>,
@@ -1173,6 +1181,8 @@ pub struct JobDoneMsg {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exposure_ev: Option<f64>,
     pub outputs: Vec<OutputFile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub thumbnail: Option<OutputFile>,
     pub stats: Stats,
 }
 

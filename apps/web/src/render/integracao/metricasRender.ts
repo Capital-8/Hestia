@@ -59,3 +59,27 @@ export function contarPreviaCoalescida(): void {
 export function contadoresDeControles(): Readonly<ContadoresDeControles> {
   return { ...contadores };
 }
+
+/** Telemetria detalhada do fim da captura (G-estabilidade, sem travar a UI). */
+export interface TelemetriaFimCaptura {
+  jobId: string;
+  oidnMs: number | null;
+  encodeMs: number | null;
+  writeMs: number | null;
+  thumbnailMs: number | null;
+  webviewTransferMs: number;
+  galleryUpdateMs: number;
+  maxUiFrameMs: number;
+}
+
+let ultimoFim: TelemetriaFimCaptura | null = null;
+
+/** Registra os tempos medidos ao concluir uma captura. */
+export function registrarFimCaptura(dados: TelemetriaFimCaptura): void {
+  ultimoFim = { ...dados };
+}
+
+/** Última telemetria de conclusão de captura registrada nesta sessão. */
+export function ultimoFimCaptura(): TelemetriaFimCaptura | null {
+  return ultimoFim ? { ...ultimoFim } : null;
+}
