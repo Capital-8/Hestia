@@ -23,6 +23,11 @@ export interface DimensionElementRef {
   index?: number;
   /** Nome do ponto de apoio quando `feature` é 'part' (ex.: `d0.t3.v1` = vértice 1 do degrau 3 do lance 0). */
   key?: string;
+  /**
+   * Plano da parede: ausente = faces acabadas e eixo da espessura total; `core` = faces do núcleo (`wall-face-lo|hi`) ou
+   * eixo do núcleo (`wall-axis-a` com `key: 'line'`). É o que as cotas automáticas usam com a referência `coreFace`/`coreCenter`.
+   */
+  plane?: 'core';
 }
 
 /** Marcador de ponta de cota. */

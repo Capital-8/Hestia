@@ -1,11 +1,11 @@
 /* eslint-disable max-lines */
 import { useSyncExternalStore } from 'react';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { cotasAutomaticas, cotasAutomaticasSubstituidas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
-  annotationIdsIn, projectGrids, areaPlanOf, areaPlansOfLevel, DEFAULT_AREA_GRAPHICS, isRoom,
+  annotationIdsIn, projectGrids, areaPlanOf, levelDimensions, planAnnotationsOf, planViewById, areaPlansOfLevel, DEFAULT_AREA_GRAPHICS, isRoom,
   planAnnotationIds,
   levelRoomSeparators,
   planGraphicsOf,
@@ -1388,7 +1388,9 @@ export class Editor {
 
   /**
    * Cotas automáticas da planta (camadas por lado: aberturas → paredes → contorno → total). As cotas entram como
-   * qualquer cota manual, com `refs` nas pontas de parede (associativas e projetadas no eixo do lado).
+   * qualquer cota manual, com `refs` nas pontas e nas faces de parede (associativas e projetadas no eixo do lado).
+   * Gerar de novo SUBSTITUI as cotas automáticas (`auto-…`) anteriores dos lados regenerados na mesma planta, no mesmo
+   * passo de desfazer; cotas manuais e de outros lados ficam como estão.
    */
   cotasAutomaticasDaPlanta(opts: AutoCotaOptions = {}): void {
     const st = useUi.getState();
@@ -1398,7 +1400,11 @@ export class Editor {
     // Na planta de área e na de disciplina, as cotas são anotações da vista (`annotations` da planta): entram com `planId`, não no nível.
     // Todas as cotas geradas entram num só passo de desfazer (Ctrl+Z desfaz o lote inteiro).
     const dona = plan ? plan.id : this.planViewIdNow();
+    const donaPlan = dona ? areaPlanOf(this.store.project, dona) ?? planViewById(this.store.project, dona) : undefined;
+    const existentes = donaPlan ? planAnnotationsOf(donaPlan).dimensions : levelDimensions(this.store.project, levelId);
+    const antigas = cotasAutomaticasSubstituidas(existentes, levelId, cotas, opts);
     this.store.transaction('eds_undo_auto_dimensions', () => {
+      for (const id of antigas) this.store.exec({ type: 'removeDimension', levelId, ...(dona ? { planId: dona } : {}), id });
       for (const dimension of cotas) this.store.exec({ type: 'addDimension', levelId, ...(dona ? { planId: dona } : {}), dimension });
     });
     useUi.setState({
