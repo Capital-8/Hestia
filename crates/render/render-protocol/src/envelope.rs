@@ -17,8 +17,8 @@ use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
     CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings,
-    SettingsSetMsg, StillRequest, VideoRequest,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings, SettingsSetMsg,
+    StillRequest, VideoRequest,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 

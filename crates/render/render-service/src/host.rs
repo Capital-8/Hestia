@@ -313,7 +313,8 @@ impl Host {
         if !warmup.pendente() {
             let iniciado = warmup.iniciar(move || crate::frame_graph::FrameGraph::new(width, height).ok());
             if iniciado {
-                self.logger.info("preview", &format!("pré-aquecimento GPU iniciado em segundo plano ({width}×{height})"));
+                self.logger
+                    .info("preview", &format!("pré-aquecimento GPU iniciado em segundo plano ({width}×{height})"));
             }
         }
     }

@@ -216,7 +216,12 @@ fn run_connection_inner(
     state.authenticated = false;
     logger.set_session(None);
 
-    let Retained { session_id, scene, dispatch, preview_warmup } = retained;
+    let Retained {
+        session_id,
+        scene,
+        dispatch,
+        preview_warmup,
+    } = retained;
     if let Some(outcome) = dispatch.begin_connection(scene, 0) {
         log_job_released(logger, "início da conexão", &outcome);
     }
