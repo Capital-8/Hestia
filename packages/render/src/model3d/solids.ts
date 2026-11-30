@@ -1,5 +1,5 @@
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, wallLayerBandsAfterJunction, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
+import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
 import type { GraphicsCategory, Id, Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
 import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
@@ -7,7 +7,7 @@ import { buildPaintedFloorSolids, buildPaintedSlabSolids } from './facePaintPlan
 import { buildPaintedLevelSolids, facePaintWallKey, hasFacePaintIn } from './facePaintSolids.ts';
 import { extrudeLayerTilted, tiltJoinOf, tiltLevelsSignature } from './wallTiltSolid.ts';
 import { splitTJunctions, weldBands } from './layerTopology.ts';
-import { paredesComSeloDeTelhado } from './seloTelhado3d.ts';
+import { faixas3dDaCamada } from './seloTelhado3d.ts';
 
 /**
  * Faixa de `indices` de um lote que pertence a um elemento: `indices[start .. start + count)`, sempre múltiplo de 3
@@ -378,15 +378,16 @@ function estimatedCacheEntryBytes(key: string, batch: SolidBatch): number {
  * Chave de conteúdo de uma camada: o que a extrusão lê (id da parede, material, cota da base e faixas). Parede que não
  * mudou (sem anexo de telhado, sem edição) dá a mesma chave e reaproveita o sólido, em vez de refazer as uniões.
  */
-function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): string {
+function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], faixas: LayerBand[], jl?: JunctionLevel, p?: Project): string {
   const tj = tiltJoinOf(rw, l, jl);
   const tilt = (rw.tilt ? `|tilt=${rw.tilt}|${rw.sag ?? 0}` : '') + (tj ? `|tj=${tj.all.H}:${JSON.stringify(tj.layer)}:${tiltLevelsSignature(tj, !!rw.sag)}${tj.all.nodes ? `:n=${JSON.stringify(tj.all.nodes)}` : ''}${tj.all.vizinhas?.length ? `:v=${tj.all.vizinhas.map((nj) => nj.layers.map((nl) => `${nl.raw.length}/${tiltLevelsSignature({ all: nj, layer: nl }, true)}`).join(',')).join(';')}` : ''}` : '') + (rw.tiltCuts ? `|tc=${JSON.stringify(rw.tiltCuts)}` : '');
-  return `${rw.wallId}|${l.materialId}|${rw.baseZ}|${JSON.stringify(wallLayerBandsAfterJunction(jl, rw, l))}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
+  return `${rw.wallId}|${l.materialId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
 }
 
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
 export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): SolidBatch {
-  const key = wallLayerKey(rw, l, jl, p);
+  const faixas = faixas3dDaCamada(jl, rw, l);
+  const key = wallLayerKey(rw, l, faixas, jl, p);
   const hit = wallLayerCache.get(key);
   if (hit) {
     wallLayerStats.hits++;
@@ -396,7 +397,7 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
   }
   wallLayerStats.misses++;
   const local: SolidBatch = { materialId: l.materialId, category: 'wall', positions: [], normals: [], indices: [], ids: [] };
-  const fused = fuseBands(wallLayerBandsAfterJunction(jl, rw, l));
+  const fused = fuseBands(faixas);
   const tj = tiltJoinOf(rw, l, jl);
   const tilted = (!!rw.tilt || !!tj) && !fused.some((x) => x.slope);
   // Vão por contorno (docs/estudo-esquadrias/26): a malha furada do cliente no lugar da extrusão com furo retangular em faixas.
@@ -459,7 +460,6 @@ export function filtrarParedesDoNivel(lv: ResolvedLevel, manter: (id: Id) => boo
  * conteúdo): ao anexar uma parede ao telhado, só as camadas dela são extrudadas de novo (decisão 0016, desempenho).
  */
 export function buildLevelSolids(r: ResolvedLevel, jl?: JunctionLevel, p?: Project): LevelSolids {
-  r = paredesComSeloDeTelhado(r);
   if (p && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {
