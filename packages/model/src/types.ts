@@ -1073,6 +1073,12 @@ export interface SectionView {
    * Ausente = a linha do nível atravessa a vista inteira, como antes.
    */
   levelExtents?: Record<Id, { a: number; b: number }>;
+  /**
+   * Cabeça e texto da linha de nível nesta vista (quebra/cotovelo e posição livre), por nível. `dx`/`dy` (m) deslocam a
+   * cabeça em relação à ponta da linha, em `t` e `z`: `dy` ≠ 0 faz a linha dobrar até ela (a quebra) e o texto pode ficar
+   * acima ou abaixo da linha. Ausente = cabeça na ponta, sem quebra, como antes (sem versão nova de esquema: é aditivo).
+   */
+  levelHeads?: Record<Id, { dx: number; dy: number }>;
 }
 
 /** Vista alvo de uma ocultação permanente (Hide in View). */

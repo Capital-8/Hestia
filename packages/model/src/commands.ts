@@ -86,6 +86,7 @@ import { applyViewHidden } from './viewHiddenCommands.ts';
 import { applySectionAnnotations } from './sectionAnnotationCommands.ts';
 import type { SectionAnnotations } from './sectionAnnotations.ts';
 import { applySectionLevelExtent, type SectionLevelExtent } from './sectionLevelExtents.ts';
+import { applySectionLevelHead, type SectionLevelHead } from './sectionLevelHeads.ts';
 import {
   applyLevelDiscipline,
   applyDeletePenSet,
@@ -290,6 +291,7 @@ export type Command =
   | { type: 'setViewHidden'; target: ViewHiddenTarget; hidden: ViewHidden | undefined }
   | { type: 'setSectionAnnotations'; sectionId: Id; annotations: SectionAnnotations | undefined }
   | { type: 'setSectionLevelExtent'; sectionId: Id; levelId: Id; extent: SectionLevelExtent | undefined }
+  | { type: 'setSectionLevelHead'; sectionId: Id; levelId: Id; head: SectionLevelHead | undefined }
   | { type: 'setSectionGraphics'; patch: DeepPartial<ViewGraphics> }
   | { type: 'resetSectionGraphics' }
   | { type: 'setProjectName'; name: string }
@@ -897,6 +899,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     case 'setSectionLevelExtent':
       applySectionLevelExtent(p, c.sectionId, c.levelId, c.extent, lang);
+      break;
+    case 'setSectionLevelHead':
+      applySectionLevelHead(p, c.sectionId, c.levelId, c.head, lang);
       break;
     case 'setSectionGraphics':
       applySectionGraphics(p, c.patch, lang);

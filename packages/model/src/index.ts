@@ -161,6 +161,7 @@ export * from './viewHiddenCommands.ts';
 export * from './sectionAnnotations.ts';
 export * from './sectionAnnotationCommands.ts';
 export * from './sectionLevelExtents.ts';
+export * from './sectionLevelHeads.ts';
 export * from './column.ts';
 export * from './beam.ts';
 export * from './footing.ts';
