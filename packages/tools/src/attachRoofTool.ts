@@ -1,4 +1,4 @@
-import { formatQuantity, isFloor, isOpening, isRoof, isSlab, isWall, unitsOf, type Element, type Id, type Project, type ResolvedUnits, type Wall } from '@hestia/model';
+import { formatQuantity, isFloor, isOpening, isRoof, isSlab, isWall, proximoNivelAcima, unitsOf, type Command, type Element, type Id, type Project, type ResolvedUnits, type Wall } from '@hestia/model';
 import { resolveAllRoofs, roofAxisReport } from '@hestia/engine';
 import { ToolBase } from './base.ts';
 import { pickAt } from './pick.ts';
@@ -29,6 +29,17 @@ function wallUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number, env?
   const e = p.elements[hit.id];
   if (isWall(e)) return e.id;
   return isOpening(e) ? e.hostId : null;
+}
+
+/**
+ * Nível de topo de uma parede de base `base` quando o alvo é laje/piso do nível `alvo`, pela mesma regra do "Topo no piso"
+ * (`proximoNivelAcima`): no nível da base, o nível acima; acima da base, o próprio nível do elemento; abaixo, inválido.
+ */
+export function nivelDeTopoPiso(p: Project, base: Id, alvo: Id): Id | 'abaixo' | 'semNivelAcima' {
+  if (alvo === base) return proximoNivelAcima(p, base) ?? 'semNivelAcima';
+  const cb = p.levels.find((l) => l.id === base)?.elevation;
+  const ca = p.levels.find((l) => l.id === alvo)?.elevation;
+  return cb === undefined || ca === undefined || ca <= cb ? 'abaixo' : alvo;
 }
 
 /** Alvo do topo: telhado (`attachTopToRoof`) ou laje/piso (`attachTopToFloor`, no nível do elemento). */
@@ -191,18 +202,38 @@ export class AttachRoofTool extends ToolBase {
       this.env.say(this.t('tl_msg_walls_gone'));
       return;
     }
-    const notes = alvo.kind === 'roof'
-      ? ids.flatMap((id) => {
+    let notes: string[] = [];
+    if (alvo.kind === 'roof') {
+      notes = ids.flatMap((id) => {
         const w = pr.elements[id];
         const note = isWall(w) ? roofCoverNote(pr, w, alvo.id, this.uiLang()) : null;
         return note ? [note] : [];
-      })
-      : [];
-    // Laje/piso: o topo da parede segue o nível do elemento (como "Topo no piso"). Desliga o telhado, que tem prioridade.
-    const patch = alvo.kind === 'roof'
-      ? { attachTopToRoof: true, attachTopRoofId: alvo.id, attachTopRoofFull: true, attachTopToFloor: false }
-      : { attachTopToFloor: true, topLevelId: alvo.levelId, attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined };
-    this.env.exec({ type: 'updateElements', ids, patch });
+      });
+      this.env.exec({ type: 'updateElements', ids, patch: { attachTopToRoof: true, attachTopRoofId: alvo.id, attachTopRoofFull: true, attachTopToFloor: false } });
+    } else {
+      // Laje/piso: o topo segue o nível que o botão "Topo no piso" usaria (nível acima da base, ou o do próprio elemento
+      // quando ele está acima da base). Abaixo da base, ou sem nível acima, não grava nada.
+      const grupos = new Map<Id, Id[]>();
+      let erro: 'tl_msg_attach_floor_below_base' | 'tl_msg_attach_floor_no_level_above' | null = null;
+      for (const id of ids) {
+        const w = pr.elements[id];
+        if (!isWall(w)) continue;
+        const r = nivelDeTopoPiso(pr, w.levelId, alvo.levelId);
+        if (r === 'abaixo') erro = 'tl_msg_attach_floor_below_base';
+        else if (r === 'semNivelAcima') erro ??= 'tl_msg_attach_floor_no_level_above';
+        else grupos.set(r, [...(grupos.get(r) ?? []), id]);
+      }
+      if (erro) {
+        this.env.say(this.t(erro));
+        return;
+      }
+      const cmds: Command[] = [...grupos].map(([topLevelId, wids]) => ({
+        type: 'updateElements',
+        ids: wids,
+        patch: { attachTopToFloor: true, topLevelId, attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined },
+      }));
+      this.env.exec(cmds.length === 1 ? cmds[0]! : { type: 'batch', commands: cmds });
+    }
     this.reset();
     const done = this.t('tl_msg_top_attached', { n: ids.length });
     const more = notes.length > 1 ? this.t('tl_msg_and_more', { n: notes.length - 1 }) : '';

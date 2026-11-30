@@ -1,5 +1,13 @@
-import type { Id, Level } from './types.ts';
+import type { Id, Level, Project } from './types.ts';
 import { DEFAULT_VIEW_RANGE, type ViewRange } from './viewRange.ts';
+
+/** Nível logo acima do nível `levelId` (a menor cota maior que a dele); null se ele é o mais alto. */
+export function proximoNivelAcima(p: Project, levelId: Id): Id | null {
+  const cota = p.levels.find((l) => l.id === levelId)?.elevation;
+  if (cota === undefined) return null;
+  const acima = p.levels.filter((l) => l.elevation > cota).sort((a, b) => a.elevation - b.elevation);
+  return acima[0]?.id ?? null;
+}
 
 export interface LevelInput {
   id: Id;

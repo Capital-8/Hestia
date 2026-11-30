@@ -297,7 +297,7 @@ describe('Anexar topo: laje e piso como alvo', () => {
   /** Laje (x 0..6, y 2..4) no nível lv_0, sob a parede em y = 1 e o clique em (3, 2.5). */
   const SLAB_BOX = [{ x: 0, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
 
-  it('laje sob o cursor: o topo da parede vai ao nível da laje (topLevelId), como o "Topo no piso"', () => {
+  it('laje do nível da base, clicada na planta: o topo vai ao nível acima, como o "Topo no piso"', () => {
     const ctx = ctxWithSay();
     drawWall(ctx.env, [1, 1], [5, 1]);
     const w = walls(ctx.store.project)[0]!;
@@ -306,7 +306,7 @@ describe('Anexar topo: laje e piso como alvo', () => {
     clickAt(tool('attachroof', ctx.env), 3, 2.5);
     const after = wallById(ctx.store.project, w.id);
     expect(after.attachTopToFloor).toBe(true);
-    expect(after.topLevelId).toBe('lv_0');
+    expect(after.topLevelId).toBe('lv_1');
     expect(after.attachTopToRoof).toBe(false);
     expect(ctx.last()).toBe('Topo anexado a 1 parede(s). Ctrl+Z desfaz.');
   });
@@ -321,7 +321,7 @@ describe('Anexar topo: laje e piso como alvo', () => {
     clickAt(tool('attachroof', ctx.env), 3, 3.5);
     for (const id of [w1!.id, w2!.id]) {
       expect(wallById(ctx.store.project, id).attachTopToFloor).toBe(true);
-      expect(wallById(ctx.store.project, id).topLevelId).toBe('lv_0');
+      expect(wallById(ctx.store.project, id).topLevelId).toBe('lv_1');
     }
     expect(ctx.last()).toBe('Topo anexado a 2 parede(s). Ctrl+Z desfaz.');
     ctx.store.undo();
@@ -370,6 +370,43 @@ describe('Anexar topo: laje e piso como alvo', () => {
     tool('detachroof', ctx.env);
     expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(false);
     expect(ctx.last()).toBe('Topo desanexado de 1 parede(s). Ctrl+Z desfaz.');
+  });
+});
+
+describe('Anexar topo: nível de topo da laje ou piso (regra do "Topo no piso")', () => {
+  const BOX = [{ x: 0, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+
+  it('laje acima da base (3D): o topo vai ao nível da própria laje', () => {
+    const ctx = ctxWithSay();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_lv1', typeId: 'ls_mac12', levelId: 'lv_1', boundary: BOX }) });
+    ctx.env.setSelection([w.id]);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5, { hit3d: 'sl_lv1' });
+    expect(wallById(ctx.store.project, w.id).topLevelId).toBe('lv_1');
+    expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(true);
+    expect(ctx.last()).toBe('Topo anexado a 1 parede(s). Ctrl+Z desfaz.');
+  });
+
+  it('laje abaixo da base (3D): aviso na barra, e nada muda', () => {
+    const ctx = ctxWithSay();
+    ctx.store.exec({ type: 'addWall', wall: makeWall({ id: 'alta', typeId: 'wt_alv14', levelId: 'lv_1', a: { x: 1, y: 6 }, b: { x: 5, y: 6 } }) });
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_lv0', typeId: 'ls_mac12', levelId: 'lv_0', boundary: BOX }) });
+    ctx.env.setSelection(['alta']);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5, { hit3d: 'sl_lv0' });
+    expect(wallById(ctx.store.project, 'alta').attachTopToFloor).toBe(false);
+    expect(wallById(ctx.store.project, 'alta').topLevelId).toBeNull();
+    expect(ctx.last()).toBe('Essa laje ou piso está abaixo da base da parede. Nada foi alterado. Enter volta às paredes.');
+  });
+
+  it('laje no nível mais alto (sem nível acima da base): aviso, e nada muda', () => {
+    const ctx = ctxWithSay();
+    ctx.store.exec({ type: 'addWall', wall: makeWall({ id: 'alta', typeId: 'wt_alv14', levelId: 'lv_1', a: { x: 1, y: 6 }, b: { x: 5, y: 6 } }) });
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_lv1', typeId: 'ls_mac12', levelId: 'lv_1', boundary: BOX }) });
+    ctx.env.setSelection(['alta']);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5, { hit3d: 'sl_lv1' });
+    expect(wallById(ctx.store.project, 'alta').attachTopToFloor).toBe(false);
+    expect(ctx.last()).toBe('Não há nível acima da base da parede para usar como topo. Nada foi alterado. Enter volta às paredes.');
   });
 });
 
