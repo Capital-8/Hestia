@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use render_service::auth;
+use render_service::frame_graph::FrameGraph;
 use render_service::preview::ws;
 use serde_json::{json, Value};
 use tungstenite::client::IntoClientRequest;
@@ -24,6 +25,18 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
 type Ws = WebSocket<MaybeTlsStream<TcpStream>>;
+
+/// Sonda de GPU compartilhada para pular captura real do sidecar quando o CI não tem adaptador wgpu.
+fn gpu_available(teste: &str) -> bool {
+    static AVAILABLE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    match AVAILABLE.get_or_init(|| FrameGraph::new(64, 48).map(|_| ()).map_err(|e| e.to_string())) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("sidecar ({teste}): teste ignorado — sem GPU/wgpu nesta máquina ({error})");
+            false
+        }
+    }
+}
 
 struct Sidecar {
     child: Child,
@@ -1051,6 +1064,9 @@ fn still_request_do_protocolo(seq: u32, job: &str, scene_revision: u64) -> Value
 #[test]
 fn still_job_busy_delta_bufferizado_e_cancel_pelo_fio() {
     use render_core::scene::DeltaOp;
+    if !gpu_available("still_job_busy_delta_bufferizado_e_cancel_pelo_fio") {
+        return;
+    }
 
     let mut sidecar = Sidecar::start("still-job", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
@@ -1401,6 +1417,9 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
 /// #10–#14` como smoke).
 #[test]
 fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
+    if !gpu_available("still_completo_pelo_fio_responde_done_com_png_e_sem_pixels") {
+        return;
+    }
     let mut sidecar = Sidecar::start("still-done", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
     recv_json(&mut ws);
@@ -1474,6 +1493,9 @@ fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
 /// conexão recebe `unknown_job` (`PROTOCOLO §3.12`).
 #[test]
 fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
+    if !gpu_available("cancel_depois_do_done_preserva_o_png_e_e_idempotente") {
+        return;
+    }
     let mut sidecar = Sidecar::start("cancel-after-done", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
     recv_json(&mut ws);
@@ -1560,6 +1582,9 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
 #[test]
 fn done_vence_delta_bufferizado_invalido_no_terminal() {
     use render_core::scene::DeltaOp;
+    if !gpu_available("done_vence_delta_bufferizado_invalido_no_terminal") {
+        return;
+    }
 
     let mut sidecar = Sidecar::start("done-buffer", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
