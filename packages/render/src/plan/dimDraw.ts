@@ -86,6 +86,8 @@ export interface DimLayout {
   /** O texto foi afastado da posição padrão (linha de chamada). */
   moved: boolean;
   leader?: [Vec2, Vec2];
+  /** Como o valor foi colocado: `beside` = logo fora, junto à linha de chamada da ponta; `leader` = com linha de chamada. */
+  placement?: 'beside' | 'leader';
   box: TextBox;
 }
 
@@ -212,10 +214,30 @@ export function layoutDimensions(items: readonly DimItem[], ctx: DimLayoutCtx): 
     if (fit !== 'outside' && l.fits && livre(l.box)) placed.push(l.box);
     else deferred.push(l);
   }
+  const decididas: Array<{ l: DimLayout; chave: string; lado: 0 | 1 }> = [];
   for (const l of deferred) {
     const g = l.g!;
     const sempreFora = l.style.textFit === 'outside';
     if (!sempreFora && !l.style.leaderWhenNoFit) { placed.push(l.box); continue; }
+    // Regra de colocação do valor que não cabe: 1) dentro (já tentado acima); 2) logo fora, junto à linha de chamada da
+    // ponta, do lado que tem espaço; 3) trechos curtos consecutivos alternam acima/abaixo da linha; 4) só então a linha
+    // de chamada (abaixo).
+    if (!sempreFora) {
+      const chave = chaveDaCadeia(l);
+      const anterior = [...decididas].reverse().find((x) => x.chave === chave && encosta(x.l, l));
+      const preferido: 0 | 1 = anterior ? (anterior.lado === 0 ? 1 : 0) : 0;
+      const obst = layouts.filter((o) => o !== l && o.g).flatMap((o) => [o.g!.line, ...o.g!.extensions]);
+      const achou = ladoDoTrecho(l, preferido, mPerMm, (b) => livre(b) && !obst.some(([p, q]) => segmentHitsBox(p, q, grow(b, RESPIRO_MM * mPerMm))), placed);
+      if (achou) {
+        l.box = achou.box;
+        l.textAt = achou.box.c;
+        l.moved = true;
+        l.placement = 'beside';
+        placed.push(achou.box);
+        decididas.push({ l, chave, lado: achou.lado });
+        continue;
+      }
+    }
     const th = l.textMm * mPerMm;
     const gap = 1.5 * mPerMm;
     const [ta, tb] = g.line;
@@ -242,10 +264,71 @@ export function layoutDimensions(items: readonly DimItem[], ctx: DimLayoutCtx): 
     l.box = box;
     l.textAt = box.c;
     l.moved = true;
+    l.placement = 'leader';
     l.leader = [mid, pontoNoContorno(box, mid)];
     placed.push(box);
   }
   return layouts;
+}
+
+/** Direção unitária da linha de cota (de `ta` para `tb`). */
+const direcaoDaLinha = (l: DimLayout): Vec2 => norm(sub(l.g!.line[1], l.g!.line[0]));
+
+/** Cotas da mesma cadeia: mesma direção e mesmo afastamento da linha (para alternar os textos curtos vizinhos). */
+function chaveDaCadeia(l: DimLayout): string {
+  const u = direcaoDaLinha(l);
+  const s = u.x < -1e-9 || (Math.abs(u.x) <= 1e-9 && u.y < 0) ? -1 : 1;
+  const d = { x: u.x * s, y: u.y * s };
+  const c = d.x * l.g!.line[0].y - d.y * l.g!.line[0].x;
+  return `${Math.round(d.x * 1000)}:${Math.round(d.y * 1000)}:${Math.round(c * 1000)}`;
+}
+
+/** Os trechos são consecutivos na mesma cadeia (uma ponta de um é ponta do outro)? */
+function encosta(a: DimLayout, b: DimLayout): boolean {
+  const pa = a.g!.line;
+  const pb = b.g!.line;
+  const perto = (p: Vec2, q: Vec2): boolean => Math.hypot(p.x - q.x, p.y - q.y) < 2e-3;
+  return perto(pa[0], pb[0]) || perto(pa[0], pb[1]) || perto(pa[1], pb[0]) || perto(pa[1], pb[1]);
+}
+
+/** Meia extensão do retângulo orientado na direção `dir` (unitária). */
+function meiaExtensao(b: TextBox, dir: Vec2): number {
+  const r = (b.rot * Math.PI) / 180;
+  const ex = { x: Math.cos(r), y: Math.sin(r) };
+  const ey = { x: -Math.sin(r), y: Math.cos(r) };
+  return b.hw * Math.abs(dir.x * ex.x + dir.y * ex.y) + b.hh * Math.abs(dir.x * ey.x + dir.y * ey.y);
+}
+
+/**
+ * Posições "logo fora do trecho": o texto encostado na linha de chamada da ponta (à esquerda ou à direita do trecho), acima
+ * ou abaixo da linha de cota. Tenta primeiro o lado `preferido` (0 = o lado padrão do texto, 1 = o oposto) e, nele, a ponta
+ * que tem mais folga em relação aos textos já colocados; só depois o outro lado. `ok` diz se a posição está livre.
+ */
+function ladoDoTrecho(l: DimLayout, preferido: 0 | 1, mPerMm: number, ok: (b: TextBox) => boolean, placed: readonly TextBox[]): { box: TextBox; lado: 0 | 1 } | null {
+  const [ta, tb] = l.g!.line;
+  const u = norm(sub(tb, ta));
+  const compr = Math.hypot(tb.x - ta.x, tb.y - ta.y);
+  const r = (l.box.rot * Math.PI) / 180;
+  const cima = { x: -Math.sin(r), y: Math.cos(r) };
+  let n = perp(u);
+  const dot = n.x * cima.x + n.y * cima.y;
+  if (Math.abs(dot) < 1e-6) n = mul(perp(u), l.item.d.offset >= 0 ? 1 : -1);
+  else if (dot < 0) n = mul(n, -1);
+  const mid = mul(add(ta, tb), 0.5);
+  const folga = l.style.textGap * mPerMm;
+  const centrado = l.style.textPlacement === 'centered';
+  const meioU = meiaExtensao(l.box, u);
+  const meioN = meiaExtensao(l.box, n);
+  const lados: Array<0 | 1> = preferido === 0 ? [0, 1] : [1, 0];
+  const dist = (b: TextBox): number => placed.reduce((m, o) => Math.min(m, Math.hypot(o.c.x - b.c.x, o.c.y - b.c.y)), Infinity);
+  for (const lado of lados) {
+    const sinal = lado === 0 ? 1 : -1;
+    const across = centrado && lado === 0 ? 0 : sinal * (folga + meioN);
+    const candidatos = ([-1, 1] as const).map((ponta): TextBox => ({ ...l.box, c: add(add(mid, mul(u, ponta * (compr / 2 + folga + meioU))), mul(n, across)) }));
+    const livres = candidatos.filter(ok).sort((p, q) => dist(q) - dist(p));
+    if (livres[0]) return { box: livres[0], lado };
+  }
+  return null;
 }
 
 const grow = (b: TextBox, by: number): TextBox => ({ ...b, hw: b.hw + by, hh: b.hh + by });

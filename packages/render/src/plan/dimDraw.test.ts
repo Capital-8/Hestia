@@ -115,14 +115,55 @@ describe('cotas: família de cotas', () => {
 });
 
 describe('cotas: não cabe e anti-sobreposição', () => {
-  it('trecho curto: texto sai com linha de chamada até o meio da cota', () => {
+  it('trecho curto isolado: o texto sai logo fora, junto à linha de chamada, sem linha de chamada', () => {
     const [l] = layoutDimensions([item('a', 0, 0.2)], { scale: SCALE });
     expect(l!.fits).toBe(false);
     expect(l!.moved).toBe(true);
-    expect(l!.leader![0]).toEqual({ x: 0.1, y: 0.6 });
-    const ops = drawDimension(l!, SCALE, LOOK);
-    expect(ops.strokes.some((s) => s.pts.length === 2 && s.pts[0]!.x === 0.1 && s.pts[0]!.y === 0.6 && s.pts[1] !== undefined && s.pts[1].y > 0.6)).toBe(true);
-    expect(ops.labels[0]!.rotation).toBe(0);
+    expect(l!.placement).toBe('beside');
+    expect(l!.leader).toBeUndefined();
+    // Fora do trecho [0; 0,2] e do mesmo lado do texto padrão (acima da linha, y = 0,6).
+    expect(l!.box.c.x < 0 - l!.box.hw || l!.box.c.x > 0.2 + l!.box.hw).toBe(true);
+    expect(l!.textAt.y).toBeGreaterThan(0.6);
+    expect(drawDimension(l!, SCALE, LOOK).labels[0]!.rotation).toBe(0);
+  });
+
+  it('parede de 0,18 entre dois vãos: o texto vai ao lado da chamada, sem cruzar nenhuma linha vizinha', () => {
+    const itens = [item('a', 0, 3), item('p', 3, 3.18), item('b', 3.18, 5.68)];
+    const ls = layoutDimensions(itens, { scale: SCALE });
+    const p = ls.find((x) => x.item.d.id === 'p')!;
+    expect(p.placement).toBe('beside');
+    expect(p.leader).toBeUndefined();
+    for (const o of ls.filter((x) => x !== p)) {
+      expect(sobrepoe(boxCorners(p.box), boxCorners(o.box))).toBe(false);
+      for (const seg of [o.g!.line, ...o.g!.extensions]) {
+        const xs = [seg[0]!.x, seg[1]!.x];
+        const cruza = Math.min(...xs) === Math.max(...xs) && xs[0]! > p.box.c.x - p.box.hw && xs[0]! < p.box.c.x + p.box.hw && Math.max(seg[0]!.y, seg[1]!.y) > p.box.c.y - p.box.hh && Math.min(seg[0]!.y, seg[1]!.y) < p.box.c.y + p.box.hh;
+        expect(cruza).toBe(false);
+      }
+    }
+  });
+
+  it('trechos curtos consecutivos alternam acima e abaixo da linha de cota', () => {
+    const itens = [item('a', 0, 6), item('p1', 6, 6.18), item('p2', 6.18, 6.36), item('b', 6.36, 12.36)];
+    const ls = layoutDimensions(itens, { scale: SCALE });
+    const p1 = ls.find((x) => x.item.d.id === 'p1')!;
+    const p2 = ls.find((x) => x.item.d.id === 'p2')!;
+    expect(p1.placement).toBe('beside');
+    expect(p2.placement).toBe('beside');
+    expect(Math.sign(p1.textAt.y - 0.6)).toBe(-Math.sign(p2.textAt.y - 0.6));
+    expect(sobrepoe(boxCorners(p1.box), boxCorners(p2.box))).toBe(false);
+  });
+
+  it('a linha de chamada é o último recurso: só quando nenhuma posição ao lado está livre', () => {
+    // Cadeia densa de trechos de 0,1 m entre dois vãos: não há como todos ficarem ao lado.
+    const densos = Array.from({ length: 8 }, (_, i) => item(`d${i}`, 3 + i * 0.1, 3.1 + i * 0.1));
+    const ls = layoutDimensions([item('a', 0, 3), ...densos, item('b', 3.8, 6.8)], { scale: SCALE });
+    const modos = new Set(ls.filter((x) => x.item.d.id.startsWith('d')).map((x) => x.placement));
+    expect(modos.has('beside')).toBe(true);
+    expect(modos.has('leader')).toBe(true);
+    for (const l of ls.filter((x) => x.placement === 'beside')) expect(l.leader).toBeUndefined();
+    for (const l of ls.filter((x) => x.placement === 'leader')) expect(l.leader).toBeDefined();
+    for (let i = 0; i < ls.length; i++) for (let j = i + 1; j < ls.length; j++) expect(sobrepoe(boxCorners(ls[i]!.box), boxCorners(ls[j]!.box))).toBe(false);
   });
 
   it('cadeia de trechos curtos: nenhum par de textos se sobrepõe, e é determinístico', () => {
