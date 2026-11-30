@@ -464,6 +464,9 @@ fn render_preview(
 ) -> Option<End> {
     *busy = false;
     if *off || announced == PreviewChannel::None {
+        if announced == PreviewChannel::None {
+            *preview_warmup = None;
+        }
         return None;
     }
     if preview.is_none() {

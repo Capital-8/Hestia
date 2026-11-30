@@ -44,6 +44,8 @@ const TOKEN_MIN_CHARS: usize = 32;
 const CONTRATO_PADRAO: &str = "render-scene/1.2";
 /// W8: raiz de texturas entregue ao sidecar por ambiente (nunca por `argv`).
 const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
+/// Pilar 3: ativa pré-compilação de pipelines GPU em segundo plano assim que o sidecar sobe.
+const PREWARM_GPU_ENV: &str = "HESTIA_PREWARM_GPU";
 /// W8: nome de arquivo de textura aceito (sem separadores, sem `..`).
 const TEXTURE_NOME_MAX_CHARS: usize = 120;
 /// W8: teto do arquivo gravado pelo app (o mesmo teto do download no front).
@@ -355,6 +357,8 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
     // só lê arquivos sob as raízes desta variável. Só ambiente: nunca `argv` (visível em `ps`).
     comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    // Pilar 3: pré-compila pipelines GPU em segundo plano enquanto o usuário ainda navega no editor.
+    comando.env(PREWARM_GPU_ENV, "1");
     // G-ia-denoise: quando o componente opcional Intel OIDN estiver instalado, entrega o caminho ao sidecar.
     if let Some(oidn_dir) = crate::oidn_component::installed_lib_dir(app) {
         comando.env(crate::oidn_component::OIDN_DIR_ENV, oidn_dir);

@@ -303,9 +303,9 @@ fn recv_json(ws: &mut Ws) -> Value {
 fn recv_control(ws: &mut Ws) -> Value {
     loop {
         let value = recv_json(ws);
-        // `render.job.progress` (F1.11) é transiente e pode chegar entre o `accepted` e o
-        // `ack`; os testes desta suíte esperam os frames numerados/terminais.
-        if !matches!(value["t"].as_str(), Some("ping" | "pong" | "render.job.progress")) {
+        // `render.job.progress` (F1.11) e `render.prepare.stage` (Pilar 3) são transientes e podem
+        // chegar entre o `accepted` e o `ack`; os testes desta suíte esperam os frames numerados/terminais.
+        if !matches!(value["t"].as_str(), Some("ping" | "pong" | "render.job.progress" | "render.prepare.stage")) {
             return value;
         }
     }
@@ -1720,4 +1720,52 @@ fn still_sem_output_roots_e_bad_output() {
 
     send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
     assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+}
+
+/// Pilar 3: com `HESTIA_PREWARM_GPU=1`, o sidecar pré-compila o `FrameGraph` antes da vista abrir,
+/// emite `render.prepare.stage` com `materiais-shaders` -> `iluminacao` (`warmupHit=true`) e `pronto`.
+#[test]
+fn prewarm_gpu_emite_etapas_e_reaproveita_grafo_na_previa() {
+    if !gpu_available("prewarm_gpu_emite_etapas_e_reaproveita_grafo_na_previa") {
+        return;
+    }
+    let mut sidecar = Sidecar::start_with_env("prewarm-gpu", &["--no-require-token"], &[("HESTIA_PREWARM_GPU", "1")]);
+    sidecar.wait_log("pré-aquecimento GPU iniciado");
+    std::thread::sleep(Duration::from_millis(600));
+
+    let mut ws = sidecar.connect_ok();
+    recv_json(&mut ws);
+    send(&mut ws, welcome(1, "s_prewarm"));
+    assert_eq!(recv_control(&mut ws)["ack"], 1);
+    send(&mut ws, snapshot_message(2, 7));
+    assert_eq!(recv_control(&mut ws)["ack"], 2);
+    send(
+        &mut ws,
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
+    );
+    assert_eq!(recv_control(&mut ws)["ack"], 3);
+    send(
+        &mut ws,
+        json!({"t": "camera.update", "seq": 4, "cameraRev": 1, "origin": "hestia", "camera": camera_value()}),
+    );
+    assert_eq!(recv_control(&mut ws)["ack"], 4);
+
+    let frames = recv_until(&mut ws, Duration::from_secs(12), |frame| {
+        frame["t"] == "render.prepare.stage" && frame["stage"] == "pronto"
+    });
+    let etapas: Vec<&str> = frames
+        .iter()
+        .filter(|f| f["t"] == "render.prepare.stage")
+        .filter_map(|f| f["stage"].as_str())
+        .collect();
+    assert!(etapas.contains(&"materiais-shaders"), "sem materiais-shaders: {frames:?}");
+    assert!(etapas.contains(&"iluminacao"), "sem iluminacao: {frames:?}");
+    assert!(etapas.contains(&"pronto"), "sem pronto: {frames:?}");
+    let ilum = frames
+        .iter()
+        .find(|f| f["t"] == "render.prepare.stage" && f["stage"] == "iluminacao")
+        .expect("iluminacao");
+    assert_eq!(ilum["warmupHit"], true, "grafo pré-compilado não foi reaproveitado: {ilum:?}");
+
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }

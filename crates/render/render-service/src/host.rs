@@ -301,7 +301,7 @@ impl Host {
         if self.args.headless || self.args.bench || self.hello.preview == PreviewChannel::None {
             return;
         }
-        if std::env::var("HESTIA_NO_PREWARM_GPU").as_deref() == Ok("1") {
+        if std::env::var("HESTIA_PREWARM_GPU").as_deref() != Ok("1") {
             return;
         }
         let geom = crate::preview::header::Geometry::preview_1080p();
