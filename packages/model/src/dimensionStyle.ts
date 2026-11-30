@@ -1,4 +1,4 @@
-import type { DimensionStyle } from './dimensionContract.ts';
+import type { DimLeaderOrigin, DimensionStyle } from './dimensionContract.ts';
 
 /** Estilo padrão (aparência CAD técnica). Medidas em mm de papel. */
 export const DEFAULT_DIMENSION_STYLE: DimensionStyle = {
@@ -14,6 +14,9 @@ export const DEFAULT_DIMENSION_STYLE: DimensionStyle = {
   textFit: 'leader',
   leaderWhenNoFit: true,
   stackSpacing: 7,
+  leaderWeight: 0.5,
+  leaderLanding: 3,
+  leaderOrigin: 'dot',
   unit: 'project',
   precision: 2,
   prefix: '',
@@ -38,5 +41,16 @@ export function dimensionFormatStyle(style: DimensionStyle | undefined): Partial
     ...(style.precision !== D.precision ? { precision: style.precision } : {}),
     ...(style.prefix !== D.prefix ? { prefix: style.prefix } : {}),
     ...(style.suffix !== D.suffix ? { suffix: style.suffix } : {}),
+  };
+}
+
+/** Aparência da linha de chamada já resolvida (campos ausentes de arquivo antigo caem no padrão). */
+export function leaderStyleOf(style: Partial<DimensionStyle> | undefined): { weight: number; landingMm: number; origin: DimLeaderOrigin } {
+  const D = DEFAULT_DIMENSION_STYLE;
+  const ok = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
+  return {
+    weight: ok(style?.leaderWeight) ? Math.max(0.1, Math.min(1, style.leaderWeight)) : D.leaderWeight!,
+    landingMm: ok(style?.leaderLanding) ? Math.max(0, Math.min(20, style.leaderLanding)) : D.leaderLanding!,
+    origin: style?.leaderOrigin === 'dot' || style?.leaderOrigin === 'tick' || style?.leaderOrigin === 'arrow' || style?.leaderOrigin === 'none' ? style.leaderOrigin : D.leaderOrigin!,
   };
 }

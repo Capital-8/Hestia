@@ -153,6 +153,18 @@ export function dimensionFamilyIssue(family: Partial<DimensionFamily>, others: r
     if (!finite(v)) return t(lang, 'md_dim_value_mm', { label });
     if (v < min || v > max) return t(lang, 'md_dim_value_range', { label, min, max });
   }
+  // Campos da linha de chamada são opcionais (família de arquivo antigo não os tem), mas valem só dentro da faixa.
+  const optNums: Array<['leaderWeight' | 'leaderLanding', string, number, number]> = [
+    ['leaderWeight', t(lang, 'md_dim_leader_weight'), 0.1, 1],
+    ['leaderLanding', t(lang, 'md_dim_leader_landing'), 0, 20],
+  ];
+  for (const [key, label, min, max] of optNums) {
+    const v = family[key];
+    if (v === undefined) continue;
+    if (!finite(v)) return t(lang, 'md_dim_value_mm', { label });
+    if (v < min || v > max) return t(lang, 'md_dim_value_range', { label, min, max });
+  }
+  if (family.leaderOrigin !== undefined && !['dot', 'tick', 'arrow', 'none'].includes(family.leaderOrigin)) return t(lang, 'md_dim_leader_origin_unknown');
   if (typeof family.font !== 'string' || family.font.trim() === '') return t(lang, 'md_dim_font_required');
   if (family.tick !== undefined && !['slash', 'arrow', 'dot', 'arrow-open', 'arrow-filled'].includes(family.tick)) return t(lang, 'md_dim_tick_unknown');
   if (family.textPlacement !== undefined && family.textPlacement !== 'above' && family.textPlacement !== 'centered') return t(lang, 'md_dim_placement_unknown');

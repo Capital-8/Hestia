@@ -6,6 +6,7 @@ import { Dialog } from './Dialog.tsx';
 import { applyDraft, defaultDraft, draftFromProject, openingOptions, wallOptions, type DimensionDraft } from './dimensionSettingsModel.ts';
 import {
   DIM_TICK_OPTIONS,
+  LEADER_ORIGIN_OPTIONS,
   PRECISION_OPTIONS,
   READ_CONVENTION_OPTIONS,
   TEXT_FIT_OPTIONS,
@@ -226,6 +227,9 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
               />
             </div>
             {numRow('stackSpacing', t('dlt_fld_stack_spacing_mm'))}
+            {numRow('leaderWeight', t('dlt_fld_leader_weight'))}
+            {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
+            {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
             {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
             {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}
             {textRow('prefix', t('dlt_fld_prefix'))}

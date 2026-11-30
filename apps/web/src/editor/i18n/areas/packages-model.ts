@@ -286,6 +286,9 @@ export const PT_PACKAGES_MODEL = {
   md_dim_extension_overshoot: 'ultrapassagem da linha de extensão',
   md_dim_text_gap: 'folga do texto',
   md_dim_stack_spacing: 'espaçamento entre cotas empilhadas',
+  md_dim_leader_weight: 'espessura da chamada',
+  md_dim_leader_landing: 'trecho reto da chamada',
+  md_dim_leader_origin_unknown: 'Símbolo de origem da chamada desconhecido.',
 
   // ---- tipos de abertura ----------------------------------------------------------------------------------
   md_ot_not_found: 'Tipo de abertura inexistente',
@@ -561,6 +564,9 @@ export const EN_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'extension line overshoot',
   md_dim_text_gap: 'text gap',
   md_dim_stack_spacing: 'spacing between stacked dimensions',
+  md_dim_leader_weight: 'leader weight',
+  md_dim_leader_landing: 'leader landing length',
+  md_dim_leader_origin_unknown: 'Unknown leader origin symbol.',
 
   md_ot_not_found: 'Opening type not found',
   md_ot_not_found_id: 'Opening type not found: {id}',
@@ -835,6 +841,9 @@ export const ES_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'sobrepaso de la línea de extensión',
   md_dim_text_gap: 'holgura del texto',
   md_dim_stack_spacing: 'espaciado entre cotas apiladas',
+  md_dim_leader_weight: 'grosor de la llamada',
+  md_dim_leader_landing: 'tramo recto de la llamada',
+  md_dim_leader_origin_unknown: 'Símbolo de origen de la llamada desconocido.',
 
   md_ot_not_found: 'Tipo de abertura inexistente',
   md_ot_not_found_id: 'Tipo de abertura inexistente: {id}',
@@ -1109,6 +1118,9 @@ export const DE_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'Überstand der Hilfslinie',
   md_dim_text_gap: 'Textabstand',
   md_dim_stack_spacing: 'Abstand zwischen gestapelten Maßen',
+  md_dim_leader_weight: 'Linienstärke der Hinweislinie',
+  md_dim_leader_landing: 'gerader Abschnitt der Hinweislinie',
+  md_dim_leader_origin_unknown: 'Unbekanntes Ursprungssymbol der Hinweislinie.',
 
   md_ot_not_found: 'Öffnungstyp nicht vorhanden',
   md_ot_not_found_id: 'Öffnungstyp nicht vorhanden: {id}',
@@ -1383,6 +1395,9 @@ export const FR_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'dépassement de la ligne d\'extension',
   md_dim_text_gap: 'espace du texte',
   md_dim_stack_spacing: 'espacement entre cotes empilées',
+  md_dim_leader_weight: 'épaisseur de la ligne d\'appel',
+  md_dim_leader_landing: 'segment droit de la ligne d\'appel',
+  md_dim_leader_origin_unknown: 'Symbole d\'origine de la ligne d\'appel inconnu.',
 
   md_ot_not_found: 'Type de baie inexistant',
   md_ot_not_found_id: 'Type de baie inexistant : {id}',
@@ -1657,6 +1672,9 @@ export const IT_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'superamento della linea di estensione',
   md_dim_text_gap: 'spazio del testo',
   md_dim_stack_spacing: 'spaziatura tra quote impilate',
+  md_dim_leader_weight: 'spessore della linea di richiamo',
+  md_dim_leader_landing: 'tratto retto del richiamo',
+  md_dim_leader_origin_unknown: 'Simbolo di origine del richiamo sconosciuto.',
 
   md_ot_not_found: 'Tipo di apertura inesistente',
   md_ot_not_found_id: 'Tipo di apertura inesistente: {id}',
@@ -1931,6 +1949,9 @@ export const PL_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_extension_overshoot: 'przedłużenie linii pomocniczej',
   md_dim_text_gap: 'odstęp tekstu',
   md_dim_stack_spacing: 'odstęp między wymiarami warstwowymi',
+  md_dim_leader_weight: 'grubość linii odniesienia',
+  md_dim_leader_landing: 'prosty odcinek linii odniesienia',
+  md_dim_leader_origin_unknown: 'Nieznany symbol początku linii odniesienia.',
 
   md_ot_not_found: 'Typ otworu nie istnieje',
   md_ot_not_found_id: 'Typ otworu nie istnieje: {id}',

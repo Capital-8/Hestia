@@ -1,5 +1,5 @@
 import { add, mul, norm, perp, sub, type Vec2 } from '@hestia/geom';
-import { DEFAULT_DIMENSION_STYLE, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, type AngularDimensionGeometry, type Dimension, type DimensionGeometry, type DimensionStyle, type DimTick } from '@hestia/model';
+import { DEFAULT_DIMENSION_STYLE, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionLaneOffsetMm, leaderStyleOf, type AngularDimensionGeometry, type Dimension, type DimensionGeometry, type DimensionStyle, type DimTick } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { valorCabeNoTrecho } from './dimLabels.ts';
 import { zoomAtinge } from './limiares.ts';
@@ -86,6 +86,8 @@ export interface DimLayout {
   /** O texto foi afastado da posição padrão (linha de chamada). */
   moved: boolean;
   leader?: [Vec2, Vec2];
+  /** Polilinha da linha de chamada: da origem (meio do trecho medido) até a borda do texto, com o trecho reto final. */
+  leaderPath?: Vec2[];
   /** Como o valor foi colocado: `beside` = logo fora, junto à linha de chamada da ponta; `leader` = com linha de chamada. */
   placement?: 'beside' | 'leader';
   box: TextBox;
@@ -166,29 +168,9 @@ function segmentosForaDaCaixa(p: Vec2, q: Vec2, b: TextBox): Array<[Vec2, Vec2]>
   return out;
 }
 
-/**
- * Distância, em mm de papel, do centro do texto da pista `k` até a linha de cota. Primeira pista colada na linha
- * (1,6 alturas de texto, como sempre); as seguintes usam o espaçamento de cotas empilhadas do estilo (mínimo de 1,4
- * altura de texto para os rótulos não se encostarem).
- */
-export function dimensionLaneOffsetMm(k: number, textMm: number, stackSpacing: number): number {
-  const first = textMm * 1.6;
-  const pitch = Math.max(textMm * 1.4, stackSpacing);
-  return k <= 0 ? first : first + k * pitch;
-}
+export { dimensionLaneOffsetMm };
 
 const laneHeight = dimensionLaneOffsetMm;
-
-/** Ponto do contorno do retângulo mais próximo de `p` (a ponta da linha de chamada junto ao texto). */
-function pontoNoContorno(b: TextBox, p: Vec2): Vec2 {
-  const l = toLocal(b, p);
-  const x = Math.max(-b.hw, Math.min(b.hw, l.x));
-  const y = Math.max(-b.hh, Math.min(b.hh, l.y));
-  const r = (b.rot * Math.PI) / 180;
-  const c = Math.cos(r);
-  const s = Math.sin(r);
-  return { x: b.c.x + x * c - y * s, y: b.c.y + x * s + y * c };
-}
 
 /**
  * Disposição das cotas de uma vista: posição do texto de cada uma, com linha de chamada quando o valor não cabe e
@@ -238,37 +220,62 @@ export function layoutDimensions(items: readonly DimItem[], ctx: DimLayoutCtx): 
         continue;
       }
     }
-    const th = l.textMm * mPerMm;
-    const gap = 1.5 * mPerMm;
     const [ta, tb] = g.line;
     const u = norm(sub(tb, ta));
     const out = mul(perp(u), l.item.d.offset >= 0 ? 1 : -1);
     const mid = mul(add(ta, tb), 0.5);
-    const obstaculos = layouts.filter((o) => o !== l && o.g).map((o) => o.g!.line);
-    const step = l.w / 2 + th;
+    const ex = { x: Math.cos((l.box.rot * Math.PI) / 180), y: Math.sin((l.box.rot * Math.PI) / 180) };
+    // Deslocamento lateral do texto: a folga junto ao valor, o trecho reto da chamada e meio texto.
+    const recuo = l.style.textGap * mPerMm * 0.5 + leaderStyleOf(l.style).landingMm * mPerMm + l.box.hw;
+    const linhas = layouts.filter((o) => o !== l && o.g).map((o) => o.g!.line);
+    const chamadas = layouts.filter((o) => o !== l && o.g).flatMap((o) => o.g!.extensions);
+    // Pistas de fora, uma por vez: o texto sai em cima da origem, deslocado de lado para o trecho reto da chamada caber;
+    // primeiro sem cruzar linhas de cota nem de chamada, depois só sem cruzar as linhas de cota.
     const tentativas: Array<[number, number]> = [];
-    for (let k = 0; k < PISTAS; k++) tentativas.push([k, 0]);
-    for (const m of [1, -1, 2, -2]) for (let k = 0; k < PISTAS; k++) tentativas.push([k, m]);
-    for (let k = PISTAS; k < PISTAS + 4; k++) tentativas.push([k, 0]);
+    for (let k = 0; k < PISTAS + 4; k++) for (const lado of [1, -1]) tentativas.push([k, lado]);
+    const caixaEm = (k: number, lado: number): TextBox => ({ ...l.box, c: add(add(mid, mul(out, laneHeight(k, l.textMm, l.style.stackSpacing) * mPerMm)), mul(ex, lado * recuo)) });
     let escolhida: TextBox | null = null;
-    for (const [k, m] of tentativas) {
-      const c = add(add(mid, mul(out, gap + th * laneHeight(k, l.textMm, l.style.stackSpacing))), mul(u, m * step));
-      const box: TextBox = { ...l.box, c };
-      if (!livre(box)) continue;
-      const g2 = grow(box, RESPIRO_MM * mPerMm);
-      if (obstaculos.some(([p, q]) => segmentHitsBox(p, q, g2))) continue;
-      escolhida = box;
-      break;
+    for (const obst of [[...linhas, ...chamadas], linhas]) {
+      for (const [k, lado] of tentativas) {
+        const box = caixaEm(k, lado);
+        if (!livre(box)) continue;
+        const g2 = grow(box, RESPIRO_MM * mPerMm);
+        if (obst.some(([p, q]) => segmentHitsBox(p, q, g2))) continue;
+        escolhida = box;
+        break;
+      }
+      if (escolhida) break;
     }
-    const box = escolhida ?? { ...l.box, c: add(mid, mul(out, gap + th * laneHeight(PISTAS, l.textMm, l.style.stackSpacing))) };
+    const box = escolhida ?? caixaEm(PISTAS, 1);
     l.box = box;
     l.textAt = box.c;
     l.moved = true;
     l.placement = 'leader';
-    l.leader = [mid, pontoNoContorno(box, mid)];
+    definirChamada(l, mid, mPerMm);
     placed.push(box);
   }
   return layouts;
+}
+
+/**
+ * Linha de chamada do valor: da origem até a borda do texto, terminando num trecho reto (`landing`) na direção do texto.
+ * Sem cotovelo, o traço sobe da origem à altura do texto e entra reto; com cotovelo do usuário, passa por ele.
+ */
+export function caminhoDaChamada(box: TextBox, origem: Vec2, style: DimensionStyle, mPerMm: number, cotovelo?: Vec2): Vec2[] {
+  const lider = leaderStyleOf(style);
+  const r = (box.rot * Math.PI) / 180;
+  const ex = { x: Math.cos(r), y: Math.sin(r) };
+  const d = (origem.x - box.c.x) * ex.x + (origem.y - box.c.y) * ex.y;
+  const s = d >= 0 ? 1 : -1;
+  const borda = add(box.c, mul(ex, s * (box.hw + style.textGap * mPerMm * 0.5)));
+  const longe = add(borda, mul(ex, s * lider.landingMm * mPerMm));
+  return cotovelo ? [origem, cotovelo, longe, borda] : [origem, longe, borda];
+}
+
+function definirChamada(l: DimLayout, origem: Vec2, mPerMm: number): void {
+  const caminho = caminhoDaChamada(l.box, origem, l.style, mPerMm, undefined);
+  l.leaderPath = caminho;
+  l.leader = [origem, caminho[caminho.length - 1]!];
 }
 
 /** Direção unitária da linha de cota (de `ta` para `tb`). */
@@ -366,7 +373,9 @@ function baseLayout(item: DimItem, ctx: DimLayoutCtx, mPerMm: number): DimLayout
     if (Number.isFinite(medida.limiar)) zoomAtinge(ctx.v, medida.limiar);
     fits = medida.cabe && nominal;
   }
-  return { item, style, textMm, g, textAt: g.textAt, rotation: g.textRotation, w, h, fits, moved: false, box: { c: g.textAt, hw: w / 2, hh: h / 2, rot: g.textRotation }, ...(d.textAt && Math.hypot(d.textAt.x - base.textAt.x, d.textAt.y - base.textAt.y) > 0.002 ? { leader: [mul(add(g.line[0], g.line[1]), 0.5), d.textAt] as [Vec2, Vec2] } : {}) };
+  const layout: DimLayout = { item, style, textMm, g, textAt: g.textAt, rotation: g.textRotation, w, h, fits, moved: false, box: { c: g.textAt, hw: w / 2, hh: h / 2, rot: g.textRotation } };
+  if (d.textAt && Math.hypot(d.textAt.x - base.textAt.x, d.textAt.y - base.textAt.y) > 0.002) definirChamada(layout, mul(add(g.line[0], g.line[1]), 0.5), mPerMm);
+  return layout;
 }
 
 /** Aparência de uma cota no desenho. */
@@ -401,6 +410,38 @@ function markerOps(tick: DimTick, tip: Vec2, inward: Vec2, tickMm: number, mPerM
   }
 }
 
+/**
+ * Linha de chamada do valor: traço mais fino que a linha de cota (`leaderWeight`), símbolo na origem (ponto, traço ou
+ * seta, `leaderOrigin`) e o trecho reto final até o texto. Visualmente distinta da linha de cota.
+ */
+function leaderOps(l: DimLayout, u: Vec2, mPerMm: number, look: DimLook, fina: Espessura, out: DimOps): void {
+  const pts = l.leaderPath!;
+  const lider = leaderStyleOf(l.style);
+  const fino = espessuraVezes(fina, lider.weight);
+  const stroke = (p: Vec2[], closed = false): StrokeOp => ({ pts: p, closed, ...fino, color: look.color, alpha: 1 });
+  out.strokes.push(stroke([...pts]));
+  const o = pts[0]!;
+  const tam = l.style.tickSize * mPerMm;
+  if (lider.origin === 'dot') {
+    const r = tam * 0.18;
+    const c = Array.from({ length: 16 }, (_, i) => ({ x: o.x + Math.cos((i * Math.PI) / 8) * r, y: o.y + Math.sin((i * Math.PI) / 8) * r }));
+    out.fills.push({ polygons: [[c]], color: look.color, alpha: 1 });
+    out.strokes.push(stroke(c, true));
+  } else if (lider.origin === 'tick') {
+    const n = perp(u);
+    const t = mul({ x: u.x + n.x, y: u.y + n.y }, (tam * 0.5) / Math.SQRT2);
+    out.strokes.push(stroke([sub(o, t), add(o, t)]));
+  } else if (lider.origin === 'arrow') {
+    const d = norm(sub(pts[1]!, o));
+    const n = perp(d);
+    const sz = tam * 0.7;
+    const p1 = add(o, add(mul(d, sz), mul(n, sz * 0.17)));
+    const p2 = add(o, add(mul(d, sz), mul(n, -sz * 0.17)));
+    out.fills.push({ polygons: [[[o, p1, p2]]], color: look.color, alpha: 1 });
+    out.strokes.push(stroke([o, p1, p2], true));
+  }
+}
+
 /** Desenha uma cota disposta por `layoutDimensions`. */
 export function drawDimension(l: DimLayout, scale: number, look: DimLook): DimOps {
   const out: DimOps = { fills: [], strokes: [], labels: [] };
@@ -428,7 +469,7 @@ export function drawDimension(l: DimLayout, scale: number, look: DimLook): DimOp
       markerOps(tick, ta, u, style.tickSize, mPerMm, look, mk, out);
       markerOps(tick, tb, mul(u, -1), style.tickSize, mPerMm, look, mk, out);
     }
-    if (l.leader) out.strokes.push(st([...l.leader]));
+    if (l.leaderPath && l.leaderPath.length >= 2) leaderOps(l, u, mPerMm, look, fina, out);
   } else if (l.ang) {
     const g = l.ang;
     // Arco: os subtrechos que passam por baixo do valor são omitidos e os vizinhos contíguos voltam a formar uma polilinha

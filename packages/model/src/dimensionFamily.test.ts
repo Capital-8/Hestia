@@ -129,3 +129,28 @@ describe('famílias de cotas: comandos e validação', () => {
     expect(outro.name).toBe('Nova família');
   });
 });
+
+describe('famílias de cotas: estilo da linha de chamada', () => {
+  it('a família guarda espessura, trecho reto e símbolo da origem; ida e volta pelo projeto', () => {
+    const s = store();
+    s.exec({ type: 'upsertDimensionFamily', family: family({ leaderWeight: 0.3, leaderLanding: 5, leaderOrigin: 'arrow' }) });
+    const salvo = JSON.parse(JSON.stringify(s.project)) as typeof s.project;
+    expect(dimensionFamilyStyleOf(salvo.settings, 'fam_a')).toMatchObject({ leaderWeight: 0.3, leaderLanding: 5, leaderOrigin: 'arrow' });
+  });
+
+  it('família gravada sem os campos novos (arquivo antigo) lê o padrão e continua válida', () => {
+    const { leaderWeight: _w, leaderLanding: _l, leaderOrigin: _o, ...antiga } = family();
+    void _w; void _l; void _o;
+    const s = store();
+    s.exec({ type: 'upsertDimensionFamily', family: antiga as DimensionFamily });
+    expect(dimensionFamilyStyleOf(s.project.settings, 'fam_a')).toMatchObject({ leaderWeight: 0.5, leaderLanding: 3, leaderOrigin: 'dot' });
+    expect(dimensionFamilyIssue(antiga)).toBeNull();
+  });
+
+  it('valores fora da faixa ou símbolo desconhecido são recusados', () => {
+    expect(dimensionFamilyIssue(family({ leaderWeight: 3 }))).not.toBeNull();
+    expect(dimensionFamilyIssue(family({ leaderLanding: -1 }))).not.toBeNull();
+    expect(dimensionFamilyIssue(family({ leaderOrigin: 'x' as never }))).not.toBeNull();
+    expect(dimensionFamilyIssue(family({ leaderOrigin: 'tick', leaderWeight: 0.4 }))).toBeNull();
+  });
+});

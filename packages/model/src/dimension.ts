@@ -15,6 +15,28 @@ export const DIM_TEXT_MM = 2.5;
 /** Comprimento mínimo de uma cota (m): abaixo disso os dois pontos são o mesmo. */
 export const DIM_MIN_LENGTH = 0.001;
 
+/**
+ * Distância, em mm de papel, do centro do texto da pista `k` até a linha de cota. Primeira pista colada na linha
+ * (1,6 alturas de texto, como sempre); as seguintes usam o espaçamento de cotas empilhadas do estilo (mínimo de 1,4
+ * altura de texto para os rótulos não se encostarem).
+ */
+export function dimensionLaneOffsetMm(k: number, textMm: number, stackSpacing: number): number {
+  const first = textMm * 1.6;
+  const pitch = Math.max(textMm * 1.4, stackSpacing);
+  return k <= 0 ? first : first + k * pitch;
+}
+
+/** Altura da caixa do texto, em corpos da fonte (a mesma do desenho e da seleção). */
+export const DIM_TEXT_BOX_EM = 1.25;
+
+/**
+ * Faixa, em mm de papel a partir da linha de cota (para fora), ocupada pelos valores puxados com linha de chamada na
+ * primeira pista: da linha até o topo da caixa do texto. A cota seguinte da pilha parte daqui (mais a folga).
+ */
+export function dimensionLeaderBandMm(textMm: number, stackSpacing: number): number {
+  return dimensionLaneOffsetMm(0, textMm, stackSpacing) + (textMm * DIM_TEXT_BOX_EM) / 2;
+}
+
 /** Arredonda a 1 mm, como o valor exibido pela cota. */
 export const roundMm = (m: number): number => Math.round(m * 1000) / 1000;
 

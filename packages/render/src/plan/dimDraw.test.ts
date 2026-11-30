@@ -1,4 +1,4 @@
-import { DEFAULT_DIMENSION_STYLE, angularDimensionData, angularDimensionGeometry, type Dimension, type DimensionStyle } from '@hestia/model';
+import { DEFAULT_DIMENSION_STYLE, leaderStyleOf, angularDimensionData, angularDimensionGeometry, type Dimension, type DimensionStyle } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { describe, expect, it } from 'vitest';
 import { MASCARA_MM, boxCorners, dimensionLaneOffsetMm, drawDimension, layoutDimensions, type DimItem, type DimLook } from './dimDraw.ts';
@@ -182,6 +182,66 @@ describe('cotas: não cabe e anti-sobreposição', () => {
     const [l] = layoutDimensions([item('a', 0, 0.2)], { scale: SCALE, style: { ...DEFAULT_DIMENSION_STYLE, leaderWhenNoFit: false } });
     expect(l!.moved).toBe(false);
     expect(l!.leader).toBeUndefined();
+  });
+});
+
+describe('cotas: estilo da linha de chamada', () => {
+  const fora = (extra: Partial<DimensionStyle> = {}): DimItem => ({ ...item('a', 0, 4), style: { ...DEFAULT_DIMENSION_STYLE, textFit: 'outside', ...extra } });
+  const FINA = { widthPx: 2, papel: { mm: 0.25, escala: SCALE } };
+  const LOOK2: DimLook = { color: '#000', fina: FINA, marcador: { widthPx: 3 } };
+
+  it('a chamada é mais fina que a linha de cota, com ponto na origem (meio do trecho) e trecho reto até o texto', () => {
+    const [l] = layoutDimensions([fora()], { scale: SCALE });
+    expect(l!.placement).toBe('leader');
+    const caminho = l!.leaderPath!;
+    expect(caminho[0]).toEqual({ x: 2, y: 0.6 });
+    // Último trecho: na direção do texto (horizontal), com o comprimento de `leaderLanding` (3 mm = 0,3 m) mais a folga da borda.
+    const [pen, fim] = [caminho[caminho.length - 2]!, caminho[caminho.length - 1]!];
+    expect(pen.y).toBeCloseTo(fim.y, 9);
+    expect(Math.abs(pen.x - fim.x)).toBeCloseTo(0.3, 6);
+    const ops = drawDimension(l!, SCALE, LOOK2);
+    const linhaCota = ops.strokes.find((x) => x.pts.length === 2 && x.pts[0]!.y === 0.6 && x.pts[1]!.y === 0.6 && x.pts[0]!.x < 0)!;
+    const chamada = ops.strokes.find((x) => x.pts.length === caminho.length && x.pts[0]!.x === 2 && x.pts[0]!.y === 0.6)!;
+    expect(chamada.papel!.fator!).toBeLessThan(linhaCota.papel?.fator ?? 1);
+    expect(chamada.papel!.fator).toBeCloseTo(0.5, 9);
+    // Ponto cheio na origem.
+    expect(ops.fills.some((f) => f.polygons[0]![0]!.every((q) => Math.hypot(q.x - 2, q.y - 0.6) < 0.1))).toBe(true);
+  });
+
+  it('o símbolo da origem e a espessura vêm do estilo (traço, seta, nenhum; peso e trecho reto)', () => {
+    const nenhum = drawDimension(layoutDimensions([fora({ leaderOrigin: 'none' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const ponto = drawDimension(layoutDimensions([fora({ leaderOrigin: 'dot' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const traco = drawDimension(layoutDimensions([fora({ leaderOrigin: 'tick' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const seta = drawDimension(layoutDimensions([fora({ leaderOrigin: 'arrow' })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    expect(nenhum.fills).toHaveLength(0);
+    expect(ponto.fills).toHaveLength(1);
+    expect(seta.fills).toHaveLength(1);
+    expect(traco.fills).toHaveLength(0);
+    expect(traco.strokes.length).toBe(nenhum.strokes.length + 1);
+    const fino = drawDimension(layoutDimensions([fora({ leaderWeight: 0.25, leaderLanding: 6 })], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const l = layoutDimensions([fora({ leaderWeight: 0.25, leaderLanding: 6 })], { scale: SCALE })[0]!;
+    expect(fino.strokes.find((x) => x.pts.length === l.leaderPath!.length && x.pts[0]!.x === 2)!.papel!.fator).toBeCloseTo(0.25, 9);
+    const c = l.leaderPath!;
+    expect(Math.abs(c[c.length - 2]!.x - c[c.length - 1]!.x)).toBeCloseTo(0.6, 6);
+  });
+
+  it('estilo sem os campos novos (arquivo antigo) lê o padrão e desenha igual ao padrão explícito', () => {
+    const { leaderWeight: _w, leaderLanding: _l, leaderOrigin: _o, ...antigo } = DEFAULT_DIMENSION_STYLE;
+    void _w; void _l; void _o;
+    expect(leaderStyleOf(antigo)).toEqual({ weight: 0.5, landingMm: 3, origin: 'dot' });
+    expect(leaderStyleOf(undefined)).toEqual({ weight: 0.5, landingMm: 3, origin: 'dot' });
+    const velho = drawDimension(layoutDimensions([{ ...item('a', 0, 4), style: { ...antigo, textFit: 'outside' } }], { scale: SCALE })[0]!, SCALE, LOOK2);
+    const novo = drawDimension(layoutDimensions([fora()], { scale: SCALE })[0]!, SCALE, LOOK2);
+    expect(velho).toEqual(novo);
+  });
+
+  it('texto puxado à mão (textAt) também sai com a chamada fina, o ponto e o trecho reto', () => {
+    const it0: DimItem = { ...item('a', 0, 4), d: { id: 'a', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 0.6, textAt: { x: 3, y: 2 } } };
+    const [l] = layoutDimensions([it0], { scale: SCALE });
+    expect(l!.leaderPath![0]).toEqual({ x: 2, y: 0.6 });
+    expect(l!.leader![1]).toEqual(l!.leaderPath![l!.leaderPath!.length - 1]);
+    const ops = drawDimension(l!, SCALE, LOOK2);
+    expect(ops.fills).toHaveLength(1);
   });
 });
 

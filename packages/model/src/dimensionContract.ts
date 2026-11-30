@@ -49,6 +49,9 @@ export type DimReadConvention = 'aligned' | 'upright' | 'horizontal';
  */
 export type DimTextFit = 'leader' | 'inside' | 'outside';
 
+/** Símbolo na origem (no meio do trecho medido) da linha de chamada do valor. */
+export type DimLeaderOrigin = 'dot' | 'tick' | 'arrow' | 'none';
+
 /**
  * Estilo de cotas (aparência). Medidas em mm de PAPEL (a escala da vista converte para o modelo).
  * É o corpo de uma **família de cotas** (`DimensionFamily`) e, no projeto antigo, o estilo global
@@ -77,6 +80,15 @@ export interface DimensionStyle {
   leaderWhenNoFit: boolean;
   /** Distância mínima entre linhas de cota empilhadas (mm de papel). */
   stackSpacing: number;
+  /**
+   * Linha de chamada do valor (quando ele não cabe e é puxado para longe): espessura como fração da linha de cota
+   * (padrão 0,5, mais fina). Opcional: arquivo antigo, sem o campo, lê o padrão.
+   */
+  leaderWeight?: number;
+  /** Trecho reto (na direção do texto) antes do valor, em mm de papel (padrão 3). */
+  leaderLanding?: number;
+  /** Símbolo na origem da chamada, no meio do trecho medido (padrão ponto). */
+  leaderOrigin?: DimLeaderOrigin;
   unit: 'project' | 'm' | 'cm' | 'mm';
   precision: 0 | 1 | 2 | 3;
   prefix: string;
