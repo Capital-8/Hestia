@@ -3,6 +3,7 @@ import type { Command } from './commands.ts';
 import { newId } from './ids.ts';
 import { t, type Lang } from './i18n.ts';
 import { sectionLevelExtentIssue } from './sectionLevelExtents.ts';
+import { sectionLevelHeadIssue } from './sectionLevelHeads.ts';
 import {
   isWall,
   type Id,
@@ -57,6 +58,14 @@ export function sectionViewIssue(v: SectionView): string | null {
     for (const [levelId, extent] of Object.entries(v.levelExtents)) {
       if (clean(levelId) === '') return 'A extensão da linha de nível aponta para um nível vazio.';
       const issue = sectionLevelExtentIssue(extent);
+      if (issue) return `Nível "${levelId}": ${issue}`;
+    }
+  }
+  if (v.levelHeads !== undefined) {
+    if (!v.levelHeads || typeof v.levelHeads !== 'object') return 'As cabeças das linhas de nível são inválidas.';
+    for (const [levelId, head] of Object.entries(v.levelHeads)) {
+      if (clean(levelId) === '') return 'A cabeça da linha de nível aponta para um nível vazio.';
+      const issue = sectionLevelHeadIssue(head);
       if (issue) return `Nível "${levelId}": ${issue}`;
     }
   }

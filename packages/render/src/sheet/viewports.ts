@@ -168,6 +168,7 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport): Vi
     // Cotas, textos e detalhes da vista entram na prancha/PDF (antes a seção saía sem as anotações dela).
     annotations: sectionAnnotationsOf(view),
     levelExtents: view.levelExtents,
+    levelHeads: view.levelHeads,
   });
   return partsOf(list, toPaper(vp, m), LIGHT);
 }

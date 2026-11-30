@@ -189,6 +189,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Anotar no corte';
     case 'setSectionLevelExtent':
       return 'Criar/editar nível';
+    case 'setSectionLevelHead':
+      return 'Mover cabeça do nível';
     case 'setSectionGraphics':
       return 'Alterar gráficos do corte';
     case 'resetSectionGraphics':

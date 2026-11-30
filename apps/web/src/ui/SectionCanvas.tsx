@@ -41,6 +41,7 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
     revealed,
     annotations: view ? anotacoesSemOcultas(sectionAnnotationsOf(view), hidden) : undefined,
     levelExtents: view?.levelExtents,
+    levelHeads: view?.levelHeads,
     highlight: { selection: st.selection, hover: st.hover, aviso: st.avisoParede ? [st.avisoParede] : [] },
     thinLines: thinLinesOn(projeto ?? editor.project, 'section'),
     toneCategories,

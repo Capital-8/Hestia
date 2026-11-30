@@ -1,6 +1,6 @@
 import type { SectionResult } from '@hestia/engine';
-import { pickSectionLevel, pickSectionLevelGrip, screenToWorld, sectionLevelLine } from '@hestia/render';
-import type { Command, Id, Project, SectionLevelExtent } from '@hestia/model';
+import { pickSectionLevel, pickSectionLevelGrip, pickSectionLevelHeadHandle, screenToWorld, sectionLevelLine } from '@hestia/render';
+import { sectionLevelHeadIsZero, type Command, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
 import type { ScreenPt, SectionHit } from './sectionPick.ts';
@@ -9,9 +9,9 @@ import type { ScreenPt, SectionHit } from './sectionPick.ts';
  * Seleção e edição da linha de nível no corte e na elevação (issue #46). O nível não é elemento do modelo: a seleção usa
  * `useUi.selectedLevel` (a mesma do 3D, que o painel Propriedades já mostra) e a geometria vem do `SectionResult`.
  *
- * Pontos de extensão para as alças da cabeça (issue #47): o pick de alça (`sectionLevelGripAt`) e o comando de gravação
- * (`sectionLevelExtentCommand`) ficam aqui; a cabeça nova entra como outro tipo de alça no mesmo fluxo de arraste de
- * `ViewportCanvas` (`sectionLevelDrag` e `sectionLevelGripDrag`).
+ * Cabeça do nível (issue #47): `sectionLevelHeadHandleAt` acha a bolinha de arraste e o botão de quebra,
+ * `levelHeadAfterDrag` e `levelBreakToggleHead` calculam a cabeça nova e `sectionLevelHeadCommand` a grava
+ * (`setSectionLevelHead`, um passo de desfazer). O arraste vive em `ViewportCanvas` (`sectionLevelHeadDrag`).
  */
 
 /** Tolerância de clique na linha de nível, em pixels de tela. */
@@ -57,8 +57,35 @@ export function sectionLevelExtentCommand(p: Project, sectionId: Id, levelId: Id
   return { type: 'setSectionLevelExtent', sectionId, levelId, extent };
 }
 
+/** Cabeça padrão da quebra, em mm de papel: trecho horizontal e desnível (a cabeça sobe). */
+const BREAK_DX_MM = 3;
+const BREAK_DY_MM = 6;
+
+const cm = (v: number): number => Math.round(v * 100) / 100;
+
+/** Cabeça nova ao arrastar a bolinha: o deslocamento de partida mais o movimento do cursor, no centímetro. */
+export function levelHeadAfterDrag(start: SectionLevelHead | undefined, from: { x: number; y: number }, to: { x: number; y: number }): SectionLevelHead {
+  return { dx: cm((start?.dx ?? 0) + to.x - from.x), dy: cm((start?.dy ?? 0) + to.y - from.y) };
+}
+
+/** Liga ou desliga a quebra: com cabeça deslocada, volta à ponta (`undefined`); sem ela, sobe um desnível padrão em mm de papel. */
+export function levelBreakToggleHead(current: SectionLevelHead | undefined, scale: number): SectionLevelHead | undefined {
+  if (!sectionLevelHeadIsZero(current)) return undefined;
+  const m = (Number.isFinite(scale) && scale > 0 ? scale : 100) / 1000;
+  return { dx: cm(BREAK_DX_MM * m), dy: Math.max(0.01, cm(BREAK_DY_MM * m)) };
+}
+
+/** Comando que grava a cabeça do nível na vista; `null` quando nada muda. */
+export function sectionLevelHeadCommand(p: Project, sectionId: Id, levelId: Id, head: SectionLevelHead | undefined): Command | null {
+  const atual = p.views.find((v) => v.id === sectionId)?.levelHeads?.[levelId];
+  const zero = sectionLevelHeadIsZero(head);
+  if (zero ? sectionLevelHeadIsZero(atual) : atual?.dx === head!.dx && atual?.dy === head!.dy) return null;
+  return { type: 'setSectionLevelHead', sectionId, levelId, head: zero ? undefined : head };
+}
+
 interface Contexto {
   result: SectionResult;
+  heads: Readonly<Record<Id, SectionLevelHead>> | undefined;
   extents: Readonly<Record<Id, SectionLevelExtent>> | undefined;
   zoom: number;
   point: { x: number; y: number };
@@ -70,18 +97,24 @@ function contexto(s: ScreenPt): Contexto | null {
   const sectionId = useUi.getState().sectionId;
   const result = sectionId ? editor.sectionOf(sectionId) : null;
   if (!v || !result || !sectionId) return null;
-  const extents = editor.project.views.find((x) => x.id === sectionId)?.levelExtents;
-  return { result, extents, zoom: v.zoom, point: screenToWorld(v, s), sectionId };
+  const view = editor.project.views.find((x) => x.id === sectionId);
+  return { result, extents: view?.levelExtents, heads: view?.levelHeads, zoom: v.zoom, point: screenToWorld(v, s), sectionId };
 }
 
 /** Nível sob o ponto da tela na vista de corte aberta (ou só o `onlyLevelId`, com a tolerância dada em pixels). */
 export function sectionLevelAt(s: ScreenPt, onlyLevelId?: Id, tolerancePx = LEVEL_PICK_PX): Id | null {
   const c = contexto(s);
-  return c ? pickSectionLevel(c.result, c.extents, c.point, tolerancePx / c.zoom, editor.viewScale(), onlyLevelId) : null;
+  return c ? pickSectionLevel(c.result, c.extents, c.point, tolerancePx / c.zoom, editor.viewScale(), onlyLevelId, c.heads) : null;
 }
 
 /** Alça da ponta da linha do nível sob o ponto da tela. */
 export function sectionLevelGripAt(s: ScreenPt, levelId: Id): 'min' | 'max' | null {
   const c = contexto(s);
   return c ? pickSectionLevelGrip(c.result, c.extents, levelId, c.point, LEVEL_GRIP_PX / c.zoom) : null;
+}
+
+/** Bolinha de arraste ou botão de quebra da cabeça do nível sob o ponto da tela. */
+export function sectionLevelHeadHandleAt(s: ScreenPt, levelId: Id): 'grip' | 'break' | null {
+  const c = contexto(s);
+  return c ? pickSectionLevelHeadHandle(c.result, c.extents, c.heads, levelId, c.point, LEVEL_GRIP_PX / c.zoom, editor.viewScale()) : null;
 }

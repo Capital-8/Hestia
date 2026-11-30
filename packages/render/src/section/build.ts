@@ -17,7 +17,7 @@ import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { ownerOf, sectionItems, type SectionItem } from './pick.ts';
 import { sectionStyleOf } from './style.ts';
-import { sectionLevelLine } from './levelSelection.ts';
+import { sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 
 export interface SectionInput {
   project: Project;
@@ -34,6 +34,8 @@ export interface SectionInput {
   annotations?: import('@hestia/model').SectionAnnotations;
   /** Extensões 2D das linhas de nível nesta vista, em `t`. */
   levelExtents?: Record<Id, { a: number; b: number }>;
+  /** Cabeça (quebra e posição do texto) das linhas de nível nesta vista, em metros relativos à ponta da linha. */
+  levelHeads?: Record<Id, { dx: number; dy: number }>;
   /** Seleção e cursor (decisão 0016): realçados por cima do desenho. Sem ele, o desenho é o de sempre. */
   highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
   /** Linhas finas só na tela (decisão 0015): todo traço do modelo sai com 1 px. Padrão desligado; a prancha não passa. */
@@ -158,27 +160,18 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // (mm × escala da vista), sem a caixa do rótulo de interface: é anotação de nível, como a marca de corte na planta.
   for (const l of s.levels) {
     const { x0, x1 } = sectionLevelLine(s.length, input.levelExtents, l.levelId);
-    const edge = [
-      { x: x0, y: l.z },
-      { x: x1, y: l.z },
-    ];
+    // Linha (reta, ou quebrada até a cabeça deslocada da vista) e cabeça: a geometria é a de `levelSelection.ts`, a mesma do pick e do realce.
+    const { line: edge, tip } = sectionLevelHeadLayout(x0, x1, l.z, input.levelHeads?.[l.levelId]);
     strokes.push({ pts: edge, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9, dash: [10, 5] });
-    // Símbolo NBR/Revit de nível no corte: triângulo invertido meio-preenchido (P&B) na extremidade direita da linha.
-    const mPerMm = style.scale / 1000;
-    const triH = 3.2 * mPerMm;
-    const triW = 2.4 * mPerMm;
-    const tip = edge[1]!;
-    const topL = { x: tip.x - triW, y: tip.y + triH };
-    const topM = { x: tip.x, y: tip.y + triH };
-    const topR = { x: tip.x + triW, y: tip.y + triH };
+    // Símbolo NBR/Revit de nível no corte: triângulo invertido meio-preenchido (P&B) na ponta da linha (ou da cabeça deslocada).
     // Contorno aberto (fecha na ponta) e metade esquerda "preenchida" por traços horizontais: só traços, sem `fills` nem contorno
     // fechado, para o símbolo não contar como elemento do modelo (nada visível = nenhum preenchimento).
-    strokes.push({ pts: [tip, topL, topR, tip], closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
-    // Uma só linha em serpentina: sobe pelo eixo e vai e volta até a aresta esquerda (hachura da metade), sem traços soltos de 2 pontos.
-    const em = (f: number, fx: number): Vec2 => ({ x: tip.x - triW * fx, y: tip.y + triH * f });
-    strokes.push({ pts: [tip, em(0.25, 0), em(0.25, 0.25), em(0.5, 0.5), em(0.5, 0), em(0.75, 0), em(0.75, 0.75), em(0.75, 0), topM], closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
+    // A serpentina é uma só linha: sobe pelo eixo e vai e volta até a aresta esquerda (hachura da metade), sem traços soltos de 2 pontos.
+    const head = sectionLevelHeadShape(tip, style.scale);
+    strokes.push({ pts: head.outline, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
+    strokes.push({ pts: head.hatch, closed: false, ...strokeWidth(projWidth('annotation')), color: theme.inkSoft, alpha: 0.9 });
     labels.push({
-      at: edge[1]!,
+      at: tip,
       text: `${l.name} ${fmt(unitsOf(input.project), cotaExibida(input.project, l.z))}`,
       papel: { escala: style.scale, fontMm: SECTION_TEXT_MM, desvio: { mm: 4.5, ux: -1, uy: -1.1 } },
       // Alinhado à direita: o texto termina depois da ponta da linha de nível e cresce para dentro do desenho (não
