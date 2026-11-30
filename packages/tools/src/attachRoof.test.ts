@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeRoof, makeSlab, makeWall, roofsOnLevel, wallsOnLevel, type Project, type Roof, type Wall } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeFloor, makeRoof, makeSlab, makeWall, roofsOnLevel, wallsOnLevel, type Project, type Roof, type Wall } from '@hestia/model';
 import { roofWallIssues, wallZRange } from '@hestia/engine';
 import { TOOL_LABEL, TOOL_GROUPS, createTool, type ToolEnv } from './index.ts';
 import { commitPerimeter } from './perimeterCommit.ts';
@@ -59,7 +59,7 @@ describe('Anexar topo: fluxo de dois passos (planta)', () => {
     clickAt(t, 3, 3);
     expect(ctx.last()).toBe('2 parede(s) escolhida(s). Enter escolhe o telhado.');
     t.confirm();
-    expect(ctx.last()).toMatch(/^2 parede\(s\) escolhida\(s\)\. Selecione o telhado/);
+    expect(ctx.last()).toMatch(/^2 parede\(s\) escolhida\(s\)\. Clique no telhado, laje ou piso/);
     clickAt(t, 3, 2);
     expect(walls(ctx.store.project).every((w) => w.attachTopRoofId === ctx.roofId)).toBe(true);
   });
@@ -92,7 +92,7 @@ describe('Anexar topo: fluxo de dois passos (planta)', () => {
     ctx.env.setSelection([w.id]);
     const t = tool('attachroof', ctx.env);
     clickAt(t, 9, 9);
-    expect(ctx.last()).toBe('Clique sobre um telhado do nível atual. Enter volta às paredes.');
+    expect(ctx.last()).toBe('Clique num telhado, laje ou piso do nível atual. Enter volta às paredes.');
     expect(wallById(ctx.store.project, w.id).attachTopToRoof).toBe(false);
   });
 
@@ -293,18 +293,87 @@ describe('Anexar topo na 3D: escolhe o elemento que a vista destaca', () => {
   });
 });
 
-describe('Anexar topo: aviso quando o clique não acha telhado neste nível', () => {
-  it('laje sob o cursor: avisa para usar o "Topo no piso" das propriedades da parede', () => {
+describe('Anexar topo: laje e piso como alvo', () => {
+  /** Laje (x 0..6, y 2..4) no nível lv_0, sob a parede em y = 1 e o clique em (3, 2.5). */
+  const SLAB_BOX = [{ x: 0, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+
+  it('laje sob o cursor: o topo da parede vai ao nível da laje (topLevelId), como o "Topo no piso"', () => {
     const ctx = ctxWithSay();
     drawWall(ctx.env, [1, 1], [5, 1]);
     const w = walls(ctx.store.project)[0]!;
-    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 4 }, { x: 0, y: 4 }] }) });
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: SLAB_BOX }) });
     ctx.env.setSelection([w.id]);
-    const t = tool('attachroof', ctx.env);
-    clickAt(t, 3, 2.5);
-    expect(ctx.last()).toBe('Nenhum telhado neste nível; para laje ou piso use "Topo no piso" nas Propriedades da parede. Enter volta às paredes.');
-    expect(wallById(ctx.store.project, w.id).attachTopToRoof).toBe(false);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5);
+    const after = wallById(ctx.store.project, w.id);
+    expect(after.attachTopToFloor).toBe(true);
+    expect(after.topLevelId).toBe('lv_0');
+    expect(after.attachTopToRoof).toBe(false);
+    expect(ctx.last()).toBe('Topo anexado a 1 parede(s). Ctrl+Z desfaz.');
   });
+
+  it('piso sob o cursor (sem laje): anexa ao nível do piso, num só passo de desfazer', () => {
+    const ctx = ctxWithSay();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    drawWall(ctx.env, [1, 3], [5, 3]);
+    const [w1, w2] = walls(ctx.store.project);
+    ctx.store.exec({ type: 'addFloor', floor: makeFloor({ id: 'fl_teste', typeId: 'ft_ceram', levelId: 'lv_0', boundary: SLAB_BOX }) });
+    ctx.env.setSelection([w1!.id, w2!.id]);
+    clickAt(tool('attachroof', ctx.env), 3, 3.5);
+    for (const id of [w1!.id, w2!.id]) {
+      expect(wallById(ctx.store.project, id).attachTopToFloor).toBe(true);
+      expect(wallById(ctx.store.project, id).topLevelId).toBe('lv_0');
+    }
+    expect(ctx.last()).toBe('Topo anexado a 2 parede(s). Ctrl+Z desfaz.');
+    ctx.store.undo();
+    for (const w of walls(ctx.store.project)) {
+      expect(w.attachTopToFloor).toBe(false);
+      expect(w.topLevelId).toBeNull();
+    }
+  });
+
+  it('telhado e laje sob o cursor: o telhado vence e a laje não é gravada', () => {
+    const ctx = withRoof();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }] }) });
+    ctx.env.setSelection([w.id]);
+    clickAt(tool('attachroof', ctx.env), 3, 2);
+    const after = wallById(ctx.store.project, w.id);
+    expect(after.attachTopToRoof).toBe(true);
+    expect(after.attachTopRoofId).toBe(ctx.roofId);
+    expect(after.attachTopToFloor).toBe(false);
+  });
+
+  it('desfazer restaura a parede depois de anexar à laje', () => {
+    const ctx = ctxWithSay();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: SLAB_BOX }) });
+    ctx.env.setSelection([w.id]);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5);
+    expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(true);
+    ctx.store.undo();
+    expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(false);
+    expect(wallById(ctx.store.project, w.id).topLevelId).toBeNull();
+    ctx.store.redo();
+    expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(true);
+  });
+
+  it('Desanexar topo solta também a ligação com laje/piso', () => {
+    const ctx = ctxWithSay();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: SLAB_BOX }) });
+    ctx.env.setSelection([w.id]);
+    clickAt(tool('attachroof', ctx.env), 3, 2.5);
+    ctx.env.setSelection([w.id]);
+    tool('detachroof', ctx.env);
+    expect(wallById(ctx.store.project, w.id).attachTopToFloor).toBe(false);
+    expect(ctx.last()).toBe('Topo desanexado de 1 parede(s). Ctrl+Z desfaz.');
+  });
+});
+
+describe('Anexar topo: aviso quando o clique não acha telhado, laje nem piso neste nível', () => {
 
   it('telhado só em outro nível: avisa que o telhado não é deste nível', () => {
     const ctx = ctxWithSay();
