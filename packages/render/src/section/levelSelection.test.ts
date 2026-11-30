@@ -54,9 +54,9 @@ describe('linha de nível no corte', () => {
     expect(pickSectionLevelGrip(result, undefined, 'lv_1', { x: 3, y: 3 }, 0.1)).toBeNull();
   });
 
-  it('realce: linha cheia na cota (ou na prévia), cabeça e duas alças', () => {
+  it('realce: linha cheia na cota (ou na prévia), cabeça, duas alças de ponta, bolinha e raio da quebra', () => {
     const ops = sectionLevelHighlightOps(result, undefined, 'lv_1', 100, '#00f', { zOverride: 3.2 });
-    expect(ops).toHaveLength(4);
+    expect(ops).toHaveLength(6);
     expect(ops[0]!.pts.every((p) => p.y === 3.2)).toBe(true);
     expect(ops[0]!.dash).toBeUndefined();
     expect(sectionLevelHighlightOps(result, undefined, 'zz', 100, '#00f')).toEqual([]);

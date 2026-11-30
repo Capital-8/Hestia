@@ -29,6 +29,7 @@ export interface SectionFrameInput {
   revealed?: ReadonlySet<Id>;
   annotations?: import('@hestia/model').SectionAnnotations;
   levelExtents?: Record<Id, { a: number; b: number }>;
+  levelHeads?: Record<Id, { dx: number; dy: number }>;
   highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
   thinLines?: boolean;
   /** Tom por categoria da disciplina de trabalho: muda as cores/visibilidade do desenho, então entra na chave. */
@@ -102,7 +103,7 @@ export class SectionFrame {
     const hid = i.hidden?.size ? `h:${[...i.hidden].sort().join(',')}` : '';
     const rev = i.revealed?.size ? `r:${[...i.revealed].sort().join(',')}` : '';
     const ann = i.annotations ? JSON.stringify(i.annotations) : '';
-    const ext = i.levelExtents ? JSON.stringify(i.levelExtents) : '';
+    const ext = (i.levelExtents ? JSON.stringify(i.levelExtents) : '') + (i.levelHeads ? `|${JSON.stringify(i.levelHeads)}` : '');
     // O mapa de tons é objeto novo a cada quadro: a chave é a forma estável (categoria:tom em ordem).
     const tons = i.toneCategories ? Object.entries(i.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',') : '';
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
@@ -132,6 +133,7 @@ export class SectionFrame {
         revealed: input.revealed,
         annotations: input.annotations,
         levelExtents: input.levelExtents,
+        levelHeads: input.levelHeads,
         highlight: input.highlight,
         thinLines: input.thinLines,
         toneCategories: input.toneCategories,
