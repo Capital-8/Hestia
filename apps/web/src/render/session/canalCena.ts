@@ -40,6 +40,16 @@ export class CanalCena {
     return this.cena;
   }
 
+  /**
+   * Revisão de cena que o backend realmente aplicou (a do último snapshot/delta enviado). É ela que o `still`/vídeo pina:
+   * a revisão local (`cenaAtual().revision`) anda mesmo quando a edição não muda nada visível (`noop`), quando a cena está
+   * coalescida esperando `ack` ou pendente em `preparing`, e o backend recusa o pedido com `stale_scene` se os números divergirem.
+   * Sem nada publicado ainda, cai na revisão local (a que a preparação envia).
+   */
+  revisaoNoBackend(): number | null {
+    return this.cenaPublicada?.revision ?? this.cena?.revision ?? null;
+  }
+
   caixaAtual(): Caixa3 | null {
     return this.caixa;
   }
@@ -156,6 +166,19 @@ export class CanalCena {
     this.enviarSnapshot(false);
   }
 
+  /**
+   * Rede de segurança do still (`stale_scene`): reenvia a cena local inteira em JSON inline, sem depender de ack, de hashes
+   * já conhecidos nem de delta anterior. Depois disto `revisaoNoBackend()` é a revisão local. `false` sem cena.
+   */
+  reenviarSnapshotCompleto(): boolean {
+    if (!this.cena) return false;
+    this.seqEmVoo = null;
+    this.hashesEmVoo = [];
+    this.cenaAguardandoAck = null;
+    this.enviarSnapshot(true);
+    return true;
+  }
+
   /** Desativa caminho binário após erro não fatal de blob e reenvia snapshot JSON inline. */
   recusarBinario(motivo: string): void {
     this.binarioAtivo = false;
@@ -203,6 +226,7 @@ export class CanalCena {
       this.enviarResync();
       return;
     }
+    const divergiu = this.cenaPublicada !== null && this.cenaPublicada.revision !== this.cena.revision;
     const proximo = applyDelta(this.cena, delta);
     if (proximo === 'resync') {
       this.enviarResync();
@@ -210,7 +234,9 @@ export class CanalCena {
     }
     this.cena = proximo;
     this.caixa = caixaDaCena(proximo, this.caixas);
-    this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
+    // O backend está noutra revisão que a local (edições `noop`/coalescidas): o delta explícito não parte do que ele tem.
+    if (divergiu) this.enviarSnapshot(true);
+    else this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
     this.acoes.notificar();
   }
 
@@ -240,9 +266,11 @@ export class CanalCena {
           this.enviarResync();
           break;
         }
+        const divergiu = this.cenaPublicada !== null && this.cenaPublicada.revision !== this.cena.revision;
         this.cena = proximo;
         this.caixa = caixaDaCena(proximo, this.caixas);
-        this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
+        if (divergiu) this.enviarSnapshot(true);
+        else this.despacharDecisao({ modo: 'delta', delta }, proximo, !this.binarioAtivo);
       }
     }
     this.deltas = [];
@@ -262,11 +290,12 @@ export class CanalCena {
 
   private publicarEntre(anterior: SceneSnapshot | null, cena: SceneSnapshot): void {
     const decisao = decidirEnvioCena(anterior, cena);
-    if (decisao.modo === 'noop') {
-      this.cenaPublicada = cena;
-      return;
-    }
-    this.despacharDecisao(decisao, cena, false);
+    // `noop`: conteúdo idêntico ao que o backend já tem. Nada vai ao fio (delta vazio é proibido) e a revisão aplicada
+    // continua a do backend — antes `cenaPublicada` avançava aqui e o still pinava uma revisão que o backend nunca viu.
+    if (decisao.modo === 'noop') return;
+    // O delta sai como `base + 1`; a cena "publicada" carrega a revisão do fio, não a local.
+    const alvo = decisao.modo === 'delta' && decisao.delta.revision !== cena.revision ? { ...cena, revision: decisao.delta.revision } : cena;
+    this.despacharDecisao(decisao, alvo, false);
   }
 
   private despacharDecisao(

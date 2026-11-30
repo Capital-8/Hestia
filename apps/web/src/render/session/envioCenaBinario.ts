@@ -33,13 +33,18 @@ export interface PacoteEnvioCena {
 const LIMIAR_RAZAO_ENTIDADES_DELTA = 0.6;
 const MIN_ENTIDADES_DELTA = 32;
 
-function mesmaRevisaoDelta(anterior: SceneSnapshot, cena: SceneSnapshot): boolean {
-  return anterior.projectId === cena.projectId && cena.revision === anterior.revision + 1;
+/**
+ * O delta parte do que o backend TEM (`anterior`). A revisão local pode ter andado mais que a do fio (edições sem efeito
+ * visível viram `noop` e nunca chegam ao backend); o delta sai sempre como `anterior + 1` (contrato: `revision = base + 1`),
+ * e quem publica passa a tratar essa revisão do fio como a revisão aplicada (`CanalCena.revisaoNoBackend`).
+ */
+function podeEnviarDelta(anterior: SceneSnapshot, cena: SceneSnapshot): boolean {
+  return anterior.projectId === cena.projectId && cena.revision > anterior.revision;
 }
 
 /** Decide entre não enviar (`noop`), delta incremental (`scene.delta`) ou snapshot completo (`scene.snapshot`). */
 export function decidirEnvioCena(anterior: SceneSnapshot | null, cena: SceneSnapshot): DecisaoEnvioCena {
-  if (!anterior || !mesmaRevisaoDelta(anterior, cena)) {
+  if (!anterior || !podeEnviarDelta(anterior, cena)) {
     return { modo: 'snapshot', snapshot: cena };
   }
   const opsEstrutura = diffSceneIncremental(anterior, cena);
@@ -55,7 +60,7 @@ export function decidirEnvioCena(anterior: SceneSnapshot | null, cena: SceneSnap
   if (entidadesAlteradas <= limiteDelta || anterior.entities.length === 0) {
     return {
       modo: 'delta',
-      delta: { baseRevision: anterior.revision, revision: cena.revision, ops },
+      delta: { baseRevision: anterior.revision, revision: anterior.revision + 1, ops },
     };
   }
   return { modo: 'snapshot', snapshot: cena };

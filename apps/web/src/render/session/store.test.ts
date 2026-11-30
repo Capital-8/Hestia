@@ -128,6 +128,12 @@ async function abrirPronta(opcoes: { deadlineMs?: number; dicaCena?: number; dir
   return { store, backend, relogio };
 }
 
+/** Cena com uma parede a mais (edição real); o `diffSceneIncremental` gera um delta. */
+function cenaComParedeExtra(revisao: number): ReturnType<typeof cenaDeTeste> {
+  const base = cenaDeTeste(revisao);
+  return { ...base, entities: [...base.entities, { ...base.entities[0]!, id: 'parede-extra' }] };
+}
+
 const arquivo = (): Record<string, unknown> => ({
   kind: 'image',
   format: 'png',
@@ -367,14 +373,17 @@ describe('RenderSessionStore — still (T-V1-008/T-V1-010)', () => {
   it('delta de cena durante o still é enfileirado e aplicado ao voltar', async () => {
     const { store, backend } = await abrirPronta();
     const id = store.iniciarStill()!;
-    store.definirCena(cenaDeTeste(9));
+    store.definirCena(cenaComParedeExtra(9));
     expect(store.snapshot()).toMatchObject({ pendingDeltas: true, sceneRevision: 3 });
     expect(backend.de('scene.snapshot')).toHaveLength(1);
+    expect(backend.de('scene.delta')).toHaveLength(0);
     backend.emitir({ t: 'render.job.error', jobId: id, code: 'cancelled', message: 'cancelado', retryable: false });
     await assentar();
     expect(store.estado()).toBe('preview');
     expect(store.snapshot().sceneRevision).toBe(9);
-    expect(backend.de('scene.snapshot')).toHaveLength(2);
+    // Revisão do fio = base + 1 (o delta parte do que o backend aplicou); a revisão local segue 9.
+    expect(backend.de('scene.delta')).toHaveLength(1);
+    expect(backend.de('scene.delta')[0]).toMatchObject({ delta: { baseRevision: 3, revision: 4 } });
   });
 
   it('erro de job vira error com escopo job; retry cria novo job e dismiss volta à prévia', async () => {
@@ -514,13 +523,14 @@ describe('RenderSessionStore — delta em estados que não desenham (A1)', () =>
     const id = store.iniciarStill()!;
     backend.emitir({ t: 'render.job.error', jobId: id, code: 'io', message: 'disco cheio', retryable: true });
     await assentar();
-    store.definirCena(cenaDeTeste(9));
+    store.definirCena(cenaComParedeExtra(9));
     expect(store.snapshot()).toMatchObject({ pendingDeltas: true, sceneRevision: 3 });
     expect(backend.de('scene.snapshot')).toHaveLength(1);
+    expect(backend.de('scene.delta')).toHaveLength(0);
     store.dispensarErro();
     await assentar();
     expect(store.snapshot().sceneRevision).toBe(9);
-    expect(backend.de('scene.snapshot')).toHaveLength(2);
+    expect(backend.de('scene.delta')).toHaveLength(1);
   });
 });
 
@@ -582,7 +592,14 @@ describe('RenderSessionStore — T-V1-008 no fio (pins, stale_*, busy)', () => {
     '%s vira error de escopo job e preserva a cena',
     async (code) => {
       const { store, backend } = await abrirPronta();
-      const id = store.iniciarStill()!;
+      const primeiro = store.iniciarStill()!;
+      backend.emitir({ t: 'render.job.error', jobId: primeiro, code, message: `pin fora de ordem: ${code}`, retryable: true });
+      await assentar();
+      // Rede de segurança: a 1ª recusa de pins refaz o pedido sem mostrar erro; só a 2ª aparece.
+      expect(store.estado()).toBe('rendering-still');
+      expect(store.snapshot().error).toBeNull();
+      const id = store.snapshot().job!.jobId;
+      expect(id).not.toBe(primeiro);
       backend.emitir({ t: 'render.job.error', jobId: id, code, message: `pin fora de ordem: ${code}`, retryable: true });
       await assentar();
       expect(store.estado()).toBe('error');

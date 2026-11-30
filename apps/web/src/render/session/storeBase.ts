@@ -30,6 +30,7 @@ import {
   type PastaSaidaPreparada,
 } from './pastaCaptura.ts';
 import { etapaDoPreparoDeMensagem, prepararDaSessao } from './preparo.ts';
+import { RecuperadorDePins } from './pinsVelhos.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
 import { transitar, type ContextoTransicao, type EfeitoSessao, type EventoSessao } from './machine.ts';
@@ -79,6 +80,8 @@ export class RenderSessionBase {
   protected backendInfo: RenderBackendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
   protected captureDraft: RenderCaptureDraft = rascunhoPadrao();
   protected videoDraft: import('./types.ts').VideoDraftSpec | null = null;
+  private videoEmCurso: import('./types.ts').VideoDraftSpec | null = null; // o rascunho é consumido no pedido
+  private readonly recuperadorPins: RecuperadorDePins;
   /** Raízes canonicalizadas do `welcome.render.outputRoots` (R1); a troca de pasta confere aqui. */
   protected outputRoots: string[] = [];
   protected frames = 0;
@@ -119,6 +122,10 @@ export class RenderSessionBase {
       },
       forcarCamera: () => this.envioCamera.forcar(),
     });
+    this.recuperadorPins = new RecuperadorDePins({
+      canal: this.canal, enviar: (mensagem) => this.transporte.enviar(mensagem), camera: () => this.camera, settings: () => this.settings,
+      novaCameraRev: () => ++this.cameraRev, novaSettingsRev: () => ++this.settingsRev,
+    });
     this.controle = new ControladorStill({
       relogio: this.relogio,
       perfil: this.perfil,
@@ -126,7 +133,7 @@ export class RenderSessionBase {
       criarJobId: opcoes.criarJobId,
       enviar: (mensagem) => this.transporte.enviar(mensagem),
       notificar: () => this.notificar(),
-      aoFalhar: (falha) => this.definirFalha(falha),
+      aoFalhar: (falha) => (this.tentarRecuperarPinVelho(falha) ? undefined : this.definirFalha(falha)),
       aoConcluir: (resultado) => {
         this.resultado = resultado;
         this.erro = null;
@@ -279,7 +286,10 @@ export class RenderSessionBase {
       else if (efeito === 'encerrar-backend') await this.desligarBackend();
       else if (efeito === 'enviar-cancelamento') this.controle.cancelar();
       else if (efeito === 'aplicar-deltas') this.canal.aplicarPendentes();
-      else if (efeito === 'novo-job') this.iniciarPedidoStill();
+      else if (efeito === 'novo-job') {
+        this.recuperadorPins.novoPedido();
+        this.iniciarPedidoStill();
+      }
     }
   }
 
@@ -383,43 +393,39 @@ export class RenderSessionBase {
     return { promessa, resolver };
   }
 
+  /** Rede de segurança de `stale_*`: reenvia o pin recusado e refaz o pedido UMA vez; na 2ª falha o erro aparece. */
+  private tentarRecuperarPinVelho(falha: RenderFailure): boolean {
+    if (this.estadoAtual !== 'rendering-still' || this.backendInfo.estado !== 'pronta' || !this.recuperadorPins.tentar(falha)) return false;
+    this.videoDraft = this.videoEmCurso;
+    this.iniciarPedidoStill();
+    return true;
+  }
+
   private iniciarPedidoStill(): void {
     const cena = this.canal.cenaAtual();
     const settings = this.settings;
     if (!cena || !settings || !this.settingsHash) return;
-    if (this.videoDraft !== null) {
-      const spec = this.videoDraft;
-      this.videoDraft = null;
-      this.controle.iniciarVideo({
-        sceneRevision: cena.revision,
-        cameraRev: Math.max(this.cameraRev, 1),
-        settingsRev: Math.max(this.settingsRev, 1),
-        settingsHash: this.settingsHash,
-        camera: copiarCamera(this.camera),
-        settings,
-        path: spec.path,
-        output: spec.output,
-        deadlineMs: spec.deadlineMs,
-      });
-      return;
-    }
-    let output: ReturnType<typeof montarOutputSpec>;
-    try {
-      output = montarOutputSpec(this.captureDraft, this.perfil);
-    } catch (erro) {
-      this.definirFalha(falhaDe(erro, 'job'));
-      return;
-    }
-    this.controle.iniciar({
-      sceneRevision: cena.revision,
+    // O still pina a revisão que o backend aplicou (a local anda com edições `noop`/cena coalescida: `stale_scene`).
+    const pins = {
+      sceneRevision: this.canal.revisaoNoBackend() ?? cena.revision,
       cameraRev: Math.max(this.cameraRev, 1),
       settingsRev: Math.max(this.settingsRev, 1),
       settingsHash: this.settingsHash,
       camera: copiarCamera(this.camera),
       settings,
-      output,
-      deadlineMs: undefined,
-    });
+    };
+    const spec = this.videoDraft;
+    this.videoDraft = null;
+    this.videoEmCurso = spec;
+    if (spec !== null) {
+      this.controle.iniciarVideo({ ...pins, path: spec.path, output: spec.output, deadlineMs: spec.deadlineMs });
+      return;
+    }
+    try {
+      this.controle.iniciar({ ...pins, output: montarOutputSpec(this.captureDraft, this.perfil), deadlineMs: undefined });
+    } catch (erro) {
+      this.definirFalha(falhaDe(erro, 'job'));
+    }
   }
 
   /**
