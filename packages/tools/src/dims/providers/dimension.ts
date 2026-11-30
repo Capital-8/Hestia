@@ -81,7 +81,7 @@ export function dimElementRefLabel(r: DimensionElementRef, lang: Lang = 'pt'): s
 const normKey = (k: string | undefined): string | undefined => (k === 'line' ? undefined : k);
 
 const sameRef = (x: DimensionElementRef, y: DimensionElementRef): boolean =>
-  x.elementId === y.elementId && x.feature === y.feature && (x.index ?? 0) === (y.index ?? 0) && normKey(x.key) === normKey(y.key);
+  x.elementId === y.elementId && x.feature === y.feature && (x.index ?? 0) === (y.index ?? 0) && normKey(x.key) === normKey(y.key) && x.plane === y.plane;
 
 /**
  * Alternativas de referência de uma ponta permanente: as feições do próprio elemento da ponta (de parede, a parede

@@ -60,7 +60,7 @@ function exteriorOffset(type: WallType, loc: LocationLine): number {
   }
 }
 
-interface WallGeo { a: Vec2; b: Vec2; u: Vec2; n: Vec2; length: number; sHi: number; sLo: number; sMid: number }
+interface WallGeo { a: Vec2; b: Vec2; u: Vec2; n: Vec2; length: number; sHi: number; sLo: number; sMid: number; sCoreHi: number; sCoreLo: number; sCoreMid: number }
 
 function wallGeo(p: Pick<Project, 'wallTypes' | 'defaults'>, w: Wall): WallGeo | null {
   const dx = w.b.x - w.a.x;
@@ -77,7 +77,20 @@ function wallGeo(p: Pick<Project, 'wallTypes' | 'defaults'>, w: Wall): WallGeo |
   const sInt = sign * (ext - thickness);
   const sHi = Math.max(sExt, sInt);
   const sLo = Math.min(sExt, sInt);
-  return { a: w.a, b: w.b, u, n: { x: -u.y, y: u.x }, length, sHi, sLo, sMid: (sHi + sLo) / 2 };
+  const core = coreSpan(type);
+  const sCore0 = sign * (ext - core.from);
+  const sCore1 = sign * (ext - core.to);
+  const sCoreHi = Math.max(sCore0, sCore1);
+  const sCoreLo = Math.min(sCore0, sCore1);
+  return { a: w.a, b: w.b, u, n: { x: -u.y, y: u.x }, length, sHi, sLo, sMid: (sHi + sLo) / 2, sCoreHi, sCoreLo, sCoreMid: (sCoreHi + sCoreLo) / 2 };
+}
+
+/** Posição na normal do plano de parede da ref (`wall-face-lo|hi` ou o eixo `line`), respeitando `plane: 'core'`. */
+function planeS(g: WallGeo, ref: DimensionElementRef): number {
+  const core = ref.plane === 'core';
+  if (ref.feature === 'wall-face-hi') return core ? g.sCoreHi : g.sHi;
+  if (ref.feature === 'wall-face-lo') return core ? g.sCoreLo : g.sLo;
+  return core ? g.sCoreMid : g.sMid;
 }
 
 const at = (g: WallGeo, t: number, s: number): Vec2 => ({ x: g.a.x + g.u.x * t + g.n.x * s, y: g.a.y + g.u.y * t + g.n.y * s });
@@ -155,7 +168,7 @@ export function resolveDimRef(p: Project, ref: DimensionElementRef | DimensionRe
       if (!isWall(el)) return null;
       const g = wallGeo(p, el);
       if (!g) return null;
-      return at(g, ref.index === 1 ? g.length : 0, ref.feature === 'wall-face-hi' ? g.sHi : g.sLo);
+      return at(g, ref.index === 1 ? g.length : 0, planeS(g, ref));
     }
     case 'opening-edge-a':
     case 'opening-edge-b':
@@ -321,7 +334,7 @@ export function resolveDimEnd(p: Project, ref: DimensionRef | DimensionElementRe
     if ((ref.feature === 'wall-face-lo' || ref.feature === 'wall-face-hi' || (ref.feature === 'wall-axis-a' && ref.key === 'line')) && isWall(el)) {
       const g = wallGeo(p, el);
       if (!g) return fallback;
-      const s = ref.feature === 'wall-face-hi' ? g.sHi : ref.feature === 'wall-face-lo' ? g.sLo : g.sMid;
+      const s = planeS(g, ref);
       return projectOnLine(fallback, at(g, 0, s), g.u);
     }
     if (ref.feature === 'edge') {

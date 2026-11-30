@@ -1,5 +1,5 @@
 import { add, dist, dot, len, mul, norm, sub, type Vec2 } from '@hestia/geom';
-import { frameOfWall, openingExtents, type WallFrame } from '@hestia/engine';
+import { frameOfWall, openingExtents, wallPlanes, type WallFrame } from '@hestia/engine';
 import {
   applyCommand,
   elementRing,
@@ -83,6 +83,8 @@ interface LooseRef {
   index?: number;
   /** Nome do ponto de apoio (feição part). */
   key?: string;
+  /** Plano do núcleo da parede (faces do núcleo / eixo do núcleo). */
+  plane?: 'core';
   wallId?: Id;
   end?: 'a' | 'b';
   axis?: 'x' | 'y';
@@ -120,7 +122,9 @@ function featureInfo(p: Project, ref: LooseRef, fallback: Vec2, lang: Lang = 'pt
     if (f === 'wall-face-lo' || f === 'wall-face-hi' || (f === 'wall-axis-a' && ref.key === 'line')) {
       const fr = frameOfWall(p, el.id);
       if (!fr) return { error: 'Parede inválida.' };
-      const s = f === 'wall-face-lo' ? fr.sLo : f === 'wall-face-hi' ? fr.sHi : fr.sMid;
+      const pl = wallPlanes(fr);
+      const core = ref.plane === 'core';
+      const s = f === 'wall-face-lo' ? (core ? pl.coreLo : pl.faceLo) : f === 'wall-face-hi' ? (core ? pl.coreHi : pl.faceHi) : core ? pl.coreCenter : pl.axis;
       const point = projectOnLine(fallback, add(fr.a, mul(fr.n, s)), fr.u);
       return { point, mover: { t: 'wallFace', w: el }, elementId: el.id };
     }

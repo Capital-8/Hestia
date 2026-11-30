@@ -3,6 +3,7 @@ import {
   dimensionSettingsOf,
   isWall,
   type Dimension,
+  type DimensionElementRef,
   type DimensionRef,
   type Id,
   type Opening,
@@ -75,7 +76,7 @@ export interface AutoCotaOptions {
 interface Trecho {
   /** Coordenada ao longo do lado (x para sul/norte, y para oeste/leste). */
   t: number;
-  ref?: DimensionRef;
+  ref?: DimensionRef | DimensionElementRef;
 }
 
 interface Lado {
@@ -111,6 +112,19 @@ function ordenar(trechos: readonly Trecho[]): Trecho[] {
 
 const mesmaLista = (a: readonly Trecho[], b: readonly Trecho[]): boolean =>
   a.length === b.length && a.every((x, i) => igual(x.t, b[i]!.t));
+
+/**
+ * Referência associativa de um plano da parede na normal `s` (o mesmo vocabulário da cota manual, `DimensionElementRef`):
+ * face acabada ou do núcleo (`wall-face-lo|hi`, `plane: 'core'` no núcleo) e eixo (`wall-axis-a` com `key: 'line'`).
+ * Cota que mede esta coordenada acompanha a parede e, ao editar o valor, a translada.
+ */
+function refPlano(w: Wall, f: WallFrame, ref: WallDimRef, s: number): DimensionElementRef {
+  const pl = wallPlanes(f);
+  const nucleo = ref === 'coreFace' || ref === 'coreCenter';
+  if (ref === 'axis' || ref === 'coreCenter') return { elementId: w.id, feature: 'wall-axis-a', key: 'line', ...(nucleo ? { plane: 'core' as const } : {}) };
+  const hi = ref === 'finish' ? pl.faceHi : pl.coreHi;
+  return { elementId: w.id, feature: Math.abs(s - hi) < 1e-9 ? 'wall-face-hi' : 'wall-face-lo', index: 0, ...(nucleo ? { plane: 'core' as const } : {}) };
+}
 
 /** Uma cota por trecho entre coordenadas vizinhas, na linha de referência do lado. */
 function cadeia(trechos: readonly Trecho[], lado: Lado, dist: number, pre: string): Dimension[] {
@@ -330,8 +344,10 @@ function camadasDoLado(
     const c1 = coord(w.a) + normal * s1;
     const c2 = coord(w.a) + normal * s2;
     // A face do contorno é a que fica mais longe do centro da planta (o canto externo do degrau).
-    contornoPerp.push({ t: Math.abs(c1 - mid) >= Math.abs(c2 - mid) ? c1 : c2 });
-    facesPerp.push({ t: c1 }, { t: c2 });
+    const t1: Trecho = { t: c1, ref: refPlano(w, f, ref, s1) };
+    const t2: Trecho = { t: c2, ref: refPlano(w, f, ref, s2) };
+    contornoPerp.push(Math.abs(c1 - mid) >= Math.abs(c2 - mid) ? t1 : t2);
+    facesPerp.push(t1, t2);
   }
   const contorno = [...livres, ...contornoPerp];
 
@@ -358,7 +374,10 @@ function camadasDoLado(
     { trechos: contorno, ativa: opts.geometria !== false },
     {
       trechos: contorno.length >= 2
-        ? [{ t: Math.min(...contorno.map((x) => x.t)) }, { t: Math.max(...contorno.map((x) => x.t)) }]
+        ? [
+            contorno.reduce((m, x) => (x.t < m.t ? x : m)),
+            contorno.reduce((m, x) => (x.t > m.t ? x : m)),
+          ].map((x) => ({ ...x }))
         : [],
       ativa: opts.geral !== false,
     },
