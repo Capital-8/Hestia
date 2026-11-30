@@ -17,6 +17,7 @@ import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { ownerOf, sectionItems, type SectionItem } from './pick.ts';
 import { sectionStyleOf } from './style.ts';
+import { sectionLevelLine } from './levelSelection.ts';
 
 export interface SectionInput {
   project: Project;
@@ -156,9 +157,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   // Solo e níveis: linhas finas tracejadas ao longo de todo o comprimento. O nome/cota do nível sai como texto de papel
   // (mm × escala da vista), sem a caixa do rótulo de interface: é anotação de nível, como a marca de corte na planta.
   for (const l of s.levels) {
-    const extent = input.levelExtents?.[l.levelId];
-    const x0 = extent ? Math.min(extent.a, extent.b) : -0.5;
-    const x1 = extent ? Math.max(extent.a, extent.b) : s.length + 0.5;
+    const { x0, x1 } = sectionLevelLine(s.length, input.levelExtents, l.levelId);
     const edge = [
       { x: x0, y: l.z },
       { x: x1, y: l.z },
