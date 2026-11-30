@@ -59,6 +59,7 @@ export * from './section/clip.ts';
 export * from './section/frame.ts';
 export * from './section/pick.ts';
 export * from './section/handles.ts';
+export * from './section/levelSelection.ts';
 // Camada viva do corte/elevação: marcador de captura, guias/trilhas e tooltip de snap em (t,z), sem refazer a lista.
 export * from './section/live.ts';
 export { previewOverlay } from './plan/overlay.ts';

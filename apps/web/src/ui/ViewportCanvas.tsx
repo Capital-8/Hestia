@@ -4,8 +4,8 @@ import { vperf } from '../editor/vperf.ts';
 import { corposDoNivel, idDoProjetoDoPick, pegadaDoComponente, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
-import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt } from '@hestia/render';
-import { findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project } from '@hestia/model';
+import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps, sectionLevelLine } from '@hestia/render';
+import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
@@ -15,6 +15,8 @@ import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, mon
 import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, sectionPickAt } from '../editor/sectionPick.ts';
+import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelDragElevation, levelExtentAfterGrip, resolveSectionClick, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt } from '../editor/sectionLevel.ts';
+import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
 import { anotacoesNaCaixaDoCorte, gestoDoBotaoNoCorte, guardaCorposNaCaixaDoCorteDoProjeto, idsNaCaixaDoCorte, massasNaCaixaDoCorteDoProjeto, modoDaCaixa, selecaoComCaixa, terrenosNaCaixaDoCorteDoProjeto } from '../editor/sectionBoxSelect.ts';
 import { sectionDimensionGripAt, sectionDimensionGripCommand, sectionHandleAt, sectionHandleCommand, sectionOpeningValues } from '../editor/sectionHandles.ts';
 import { cotaParaEditar, ehDuploClique, type CliqueAnterior } from '../editor/dimDoubleClick.ts';
@@ -23,7 +25,7 @@ import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
-import { clickSelect3d, useUi } from '../editor/state.ts';
+import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
 import { estiloDoPainelAgora } from './paneEstilo.ts';
 import { projetoDoPainel } from '../editor/paneStyle.ts';
@@ -269,7 +271,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     [perim.active, perim.draft, perim.result, perim.hoverId, perim.selectionBox],
   );
   // Só o que a própria tela lê: a mudança de outros campos não re-renderiza a planta (o redesenho sai do agendamento abaixo).
-  const uiBase = useUi(useShallow((s) => ({ gpu: s.gpu, prompt: s.prompt, typed: s.typed, hover: s.hover, tool: s.tool })));
+  const uiBase = useUi(useShallow((s) => ({ gpu: s.gpu, prompt: s.prompt, typed: s.typed, hover: s.hover, tool: s.tool, selectedLevel: s.selectedLevel })));
   const ui = useMemo(() => ({ ...uiBase, view: pane.fields.view }), [uiBase, pane.fields.view]);
   const selection = useUi((s) => s.selection);
   const facePaintMode = useUi((s) => (s.facePaint.active ? s.facePaint.mode : null));
@@ -716,6 +718,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           liveLabels.push({ at: { x: b.x, y: b.y }, text: t('cvv_preview_height', { value: formatQuantity(unitsOf(p), 'length', values.height, { lang }) }), dx: 6, dy: -8, tone: 'info' });
         }
       }
+      if (secResult && st.selectedLevel) {
+        // Nível selecionado: linha cheia, cabeça e alças das pontas na cor de seleção (na cota/extensão da prévia, se arrastando).
+        const ld = sectionLevelDrag.current;
+        const gd = sectionLevelGripDrag.current;
+        const view = p.views.find((x) => x.id === st.sectionId);
+        liveStrokes.push(...sectionLevelHighlightOps(secResult, view?.levelExtents, st.selectedLevel, editor.viewScale(st), theme.select, { ...(ld ? { zOverride: ld.z } : {}), ...(gd?.extent ? { extentOverride: gd.extent } : {}), zoom: v.zoom }));
+        const nome = p.levels.find((l) => l.id === st.selectedLevel)?.name ?? '';
+        if (ld) liveLabels.push({ at: { x: sectionLevelLine(secResult.length, view?.levelExtents, ld.levelId).x1, y: ld.z }, text: `${nome} ${formatQuantity(unitsOf(p), 'length', cotaExibida(p, ld.z), { lang })}`, dx: -6, dy: -8, tone: 'info' });
+      }
       const dimDrag = sectionDimDrag.current;
       if (dimDrag && st.sectionId) {
         const cmd = sectionDimensionGripCommand(p, st.sectionId, dimDrag.grip, dimDrag.at);
@@ -918,6 +929,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const sectionHandlePreview = useRef<number | null>(null);
   /** Alça de cota do corte em arraste e o ponto atual (prévia ao vivo; só grava ao soltar). */
   const sectionDimDrag = useRef<{ grip: SectionDimensionGrip; at: Pt; start: Pt } | null>(null);
+  /** Linha de nível do corte em arraste vertical (cota de partida, y de partida no desenho e cota da prévia; só grava ao soltar). */
+  const sectionLevelDrag = useRef<{ levelId: Id; startZ: number; startY: number; z: number; start: Pt } | null>(null);
+  /** Ponta da linha de nível em arraste (extensão da prévia; só grava ao soltar). */
+  const sectionLevelGripDrag = useRef<{ levelId: Id; grip: 'min' | 'max'; extent: SectionLevelExtent | null; start: Pt } | null>(null);
   /** Último clique sem arrasto da Selecionar, para o duplo clique em cota. */
   const ultimoCliqueSel = useRef<CliqueAnterior | null>(null);
   /** Down adiado até a vista existir (D1): `load`/`newProject` limpam o mapa de viewports até o quadro seguinte. */
@@ -958,7 +973,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       };
       if (cancelarArrastoComEsc(e, arrastoComp.current, encerrar)) return;
-      if (e.key === 'Escape' && sectionDimDrag.current) { sectionDimDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+      if (e.key === 'Escape' && (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current)) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     };
     const up = (e: KeyboardEvent): void => {
       if (e.code === 'Space') spaceDown.current = false;
@@ -1348,6 +1363,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           return;
         }
       }
+      if (vNow && result && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && stNow.selectedLevel && stNow.selection.length === 0) {
+        // Nível selecionado: as alças das pontas e a própria linha arrastam (cota na vertical, extensão na horizontal).
+        const nivel = stNow.selectedLevel;
+        const ponta = sectionLevelGripAt(s, nivel);
+        if (ponta) {
+          sectionLevelGripDrag.current = { levelId: nivel, grip: ponta, extent: null, start: s };
+          drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          if (paneState().hover) useUi.setState({ hover: null });
+          return;
+        }
+        const mark = result.levels.find((l) => l.levelId === nivel);
+        const hit = mark && sectionLevelAt(s, nivel, LEVEL_GRIP_PX) === nivel ? sectionPickAt(s) : undefined;
+        if (mark && hit !== undefined && (hit === null || hit.kind === 'site')) {
+          const y = screenToWorld(vNow, s).y;
+          sectionLevelDrag.current = { levelId: nivel, startZ: mark.z, startY: y, z: mark.z, start: s };
+          drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          if (paneState().hover) useUi.setState({ hover: null });
+          return;
+        }
+      }
       const sectionTool = editor.activeTool.id !== 'select';
       if (sectionTool && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn) {
         // A vista pode ainda estar no primeiro quadro depois de abrir o corte; não entregue ponto sem viewport.
@@ -1578,6 +1613,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
         return;
       }
+      if (sectionLevelDrag.current) {
+        const v = editor.viewport();
+        const ld = sectionLevelDrag.current;
+        if (v) {
+          if (Math.hypot(s.x - ld.start.x, s.y - ld.start.y) >= LEVEL_DRAG_MIN_PX) ld.z = levelDragElevation(ld.startZ, ld.startY, screenToWorld(v, s).y);
+          useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        }
+        return;
+      }
+      if (sectionLevelGripDrag.current) {
+        const v = editor.viewport();
+        const gd = sectionLevelGripDrag.current;
+        const result = paneState().sectionId ? editor.sectionOf(paneState().sectionId) : null;
+        if (v && result && Math.hypot(s.x - gd.start.x, s.y - gd.start.y) >= LEVEL_DRAG_MIN_PX) {
+          const ext = editor.project.views.find((x) => x.id === paneState().sectionId)?.levelExtents;
+          gd.extent = levelExtentAfterGrip(result.length, ext, gd.levelId, gd.grip, screenToWorld(v, s).x);
+          useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        }
+        return;
+      }
       if (sectionHandleDrag.current) {
         const v = editor.viewport();
         if (v) {
@@ -1613,7 +1668,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (host.current && vh && !ferramentaAtiva) {
           const stH = paneState();
           const sobre = stH.selection.length > 0 && !!sectionDimensionGripAt(editor.project, stH.sectionId, stH.selection, screenToWorld(vh, s), 8 / vh.zoom, 10 / vh.zoom, editor.viewScale());
-          host.current.style.cursor = sobre ? 'move' : 'default';
+          // Nível selecionado: alça da ponta (horizontal) e linha (vertical) pedem o cursor do eixo em que arrastam.
+          const nivelSel = stH.selection.length === 0 ? stH.selectedLevel : null;
+          const cursorNivel = nivelSel ? (sectionLevelGripAt(s, nivelSel) ? 'ew-resize' : sectionLevelAt(s, nivelSel, LEVEL_GRIP_PX) ? 'ns-resize' : null) : null;
+          host.current.style.cursor = cursorNivel ?? (sobre ? 'move' : 'default');
         }
       }
       return;
@@ -1669,6 +1727,28 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         editor.applyCommand(cmd);
         const msg = grip.kind === 'noteText' ? t('cvv_note_moved') : grip.kind === 'text' ? t('cvv_dim_text_moved') : t('cvv_dim_offset_updated');
         useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg } } });
+      }
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      return;
+    }
+    if (sectionLevelDrag.current) {
+      const ld = sectionLevelDrag.current;
+      sectionLevelDrag.current = null;
+      // Soltar grava pelo mesmo caminho do painel (reajusta escadas/rampas; conflito abre o diálogo): um passo de desfazer.
+      if (Math.hypot(s.x - ld.start.x, s.y - ld.start.y) >= LEVEL_DRAG_MIN_PX && ld.z !== ld.startZ) commitLevelElevation(ld.levelId, ld.z);
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      return;
+    }
+    if (sectionLevelGripDrag.current) {
+      const gd = sectionLevelGripDrag.current;
+      sectionLevelGripDrag.current = null;
+      const sid = paneState().sectionId;
+      const cmd = sid ? sectionLevelExtentCommand(editor.project, sid, gd.levelId, gd.extent) : null;
+      if (cmd) {
+        editor.applyCommand(cmd);
+        useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t('cvv_level_extent_updated') } } });
       }
       useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
@@ -1820,7 +1900,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
     }
     // Clique sem arrasto no corte ou na elevação: o mesmo caminho da 3D (clickSelect3d, que usa selectionAfterClick).
-    if (!d.moved && d.pick && paneState().view === 'section') editor.selecionarNaVista(sectionPickAt(s)?.id ?? null, e.shiftKey || e.ctrlKey || e.metaKey);
+    if (!d.moved && d.pick && paneState().view === 'section') {
+      const aditivo = e.shiftKey || e.ctrlKey || e.metaKey;
+      // Elementos vencem a linha de nível; o nível vence o terreno e o vazio e vai para o painel de Propriedades.
+      const alvo = resolveSectionClick(sectionPickAt(s), sectionLevelAt(s), aditivo);
+      if (alvo.kind === 'level') selectLevel(alvo.id);
+      else editor.selecionarNaVista(alvo.id, aditivo);
+    }
     // Duplo clique em cota permanente (Selecionar, planta ou corte): abre o editor de valor (dimEditId, frente I3).
     if (!d.moved && e.button === 0 && editor.activeTool.id === 'select' && paneState().view !== '3d') {
       const agora: CliqueAnterior = { t: performance.now(), x: s.x, y: s.y };
@@ -1862,7 +1948,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     pointers.current.delete(e.pointerId);
     gesture.current = null;
     rightPress.current = null;
-    if (sectionDimDrag.current) { sectionDimDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+    if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     const d = drag.current;
     if (d.mode === 'marquee') ocultarCaixa();
     if (d.mode === 'gizmo') {
@@ -1945,7 +2031,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Uma única política para as três vistas (cursor.ts): Selecionar é sempre a seta, a mão só existe durante pan/orbit,
   // alças do corte pedem o eixo e as ferramentas de desenho usam texto/mover/mira.
   const handleKind = sectionHandleDrag.current?.handle.kind;
-  const handleAxis = handleKind ? (handleKind === 'sill' || handleKind === 'head' ? 'vertical' : 'horizontal') : null;
+  const handleAxis = sectionLevelDrag.current ? 'vertical' : sectionLevelGripDrag.current ? 'horizontal' : handleKind ? (handleKind === 'sill' || handleKind === 'head' ? 'vertical' : 'horizontal') : null;
   const cursorCss =
     ui.view === '3d' && drag.current.mode === 'none' && hover3d.current.gizmo !== null
       ? 'grab'
