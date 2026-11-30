@@ -13,6 +13,7 @@ export const TAB_ARQUITETURA: RibbonTab = {
       'construir',
       t('Construir', 'Build'),
       tool('wall'),
+      stack(tool('attachroof', 'small'), tool('detachroof', 'small')),
       // Porta e janela na cortina ficam no menu das esquadrias, com ícone próprio de cortina (distinto da porta e da janela comuns).
       split(tool('door'), [tool('curtainDoor', 'small', { icon: 'curtain' })]),
       split(tool('window'), [tool('curtainWindow', 'small', { icon: 'curtain' }), tool('curtainGridLine', 'small', { icon: 'grid' })]),

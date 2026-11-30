@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeRoof, makeWall, roofsOnLevel, wallsOnLevel, type Project, type Roof, type Wall } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeRoof, makeSlab, makeWall, roofsOnLevel, wallsOnLevel, type Project, type Roof, type Wall } from '@hestia/model';
 import { roofWallIssues, wallZRange } from '@hestia/engine';
 import { TOOL_LABEL, TOOL_GROUPS, createTool, type ToolEnv } from './index.ts';
 import { commitPerimeter } from './perimeterCommit.ts';
@@ -290,5 +290,34 @@ describe('Anexar topo na 3D: escolhe o elemento que a vista destaca', () => {
     clickAt(t, 40, 40, { hit3d: ctx.roofId });
     expect(wallById(ctx.store.project, w2!.id).attachTopRoofId).toBe(ctx.roofId);
     expect(wallById(ctx.store.project, w2!.id).attachTopToRoof).toBe(true);
+  });
+});
+
+describe('Anexar topo: aviso quando o clique não acha telhado neste nível', () => {
+  it('laje sob o cursor: avisa para usar o "Topo no piso" das propriedades da parede', () => {
+    const ctx = ctxWithSay();
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.store.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl_teste', typeId: 'ls_mac12', levelId: 'lv_0', boundary: [{ x: 0, y: 2 }, { x: 6, y: 2 }, { x: 6, y: 4 }, { x: 0, y: 4 }] }) });
+    ctx.env.setSelection([w.id]);
+    const t = tool('attachroof', ctx.env);
+    clickAt(t, 3, 2.5);
+    expect(ctx.last()).toBe('Nenhum telhado neste nível; para laje ou piso use "Topo no piso" nas Propriedades da parede. Enter volta às paredes.');
+    expect(wallById(ctx.store.project, w.id).attachTopToRoof).toBe(false);
+  });
+
+  it('telhado só em outro nível: avisa que o telhado não é deste nível', () => {
+    const ctx = ctxWithSay();
+    const cantos = [{ x: 0, y: 0 }, { x: 6, y: 0 }, { x: 6, y: 4 }, { x: 0, y: 4 }];
+    const res = commitPerimeter(ctx.store.project, addSegs(newDraft('roof'), cantos.map((a, i) => ({ a, b: cantos[(i + 1) % 4]! }))), { typeId: 'rt_ceramica', levelId: 'lv_1', overhang: 0 });
+    if (!res.ok) throw new Error(res.message);
+    for (const c of res.commands) ctx.store.exec(c);
+    drawWall(ctx.env, [1, 1], [5, 1]);
+    const w = walls(ctx.store.project)[0]!;
+    ctx.env.setSelection([w.id]);
+    const t = tool('attachroof', ctx.env);
+    clickAt(t, 3, 2);
+    expect(ctx.last()).toBe('Nenhum telhado neste nível: há telhado em outro nível. Clique sobre um telhado do nível atual. Enter volta às paredes.');
+    expect(wallById(ctx.store.project, w.id).attachTopToRoof).toBe(false);
   });
 });
