@@ -123,6 +123,10 @@ export interface FamiliaState {
   qtdGavetas: number;
   partesDivisao: number;
   recuoFrentePadrao: number;
+  /** Material ativo selecionado para pintura / conta-gotas no 3D (E9). */
+  materialAtivo: string;
+  /** Fita de borda ativa para aplicação por clique no 3D (E9). */
+  fitaAtiva: string;
   abrir: () => void;
   ocultar: () => void;
   familia: () => Familia;
@@ -260,6 +264,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     qtdGavetas: 1,
     partesDivisao: 1,
     recuoFrentePadrao: 0,
+    materialAtivo: 'comp_carvalho',
+    fitaAtiva: 'fita_pvc_1',
     abrir: () => set({ aberta: true }),
     ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),
     familia: () => get().historico.atual,

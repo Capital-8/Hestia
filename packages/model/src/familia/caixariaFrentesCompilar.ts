@@ -104,6 +104,7 @@ interface PecaFrente {
   w: string;
   h: string;
   veio: 'a' | 'b';
+  material?: string;
 }
 
 function pecaDeFrente(p: PecaFrente): Peca {
@@ -115,7 +116,7 @@ function pecaDeFrente(p: PecaFrente): Peca {
     origem: [p.x, p.y, p.z],
     tamanho: [p.w, p.h],
     espessura: 'esp',
-    material: 'mat_porta',
+    material: p.material ?? 'mat_porta',
     fita: FITA4,
     veio: p.veio,
     grupo: p.grupo,
@@ -170,6 +171,7 @@ function compilarPorta(
           w,
           h: hTexto,
           veio: 'b',
+          ...(frente.material !== undefined ? { material: frente.material } : {}),
         }),
       );
       puxadorPecas(`_${k + 1}`, { x: addAfim(x0, scaleAfim(passo, k)), w: folha!, y: yK }, 'centro');
@@ -215,6 +217,7 @@ function compilarPorta(
         w: texto(f.w, 'L'),
         h: hTexto,
         veio: 'b',
+        ...(frente.material !== undefined ? { material: frente.material } : {}),
       }),
     );
     const vizinhos = vizinhancaDaFolha(portas, frente, f.lado);
@@ -250,6 +253,7 @@ function pecasGavetas(
   yFrente: string,
   escolha: EscolhaPuxadorTela,
   pecasUsadas: Set<string>,
+  material?: string,
 ): Peca[] {
   const largura = subAfim(r.x1, r.x0);
   // Altura de cada gaveta: (altura útil − (n − 1) folgas) / n. Em fórmula, para acompanhar A e L.
@@ -275,6 +279,7 @@ function pecasGavetas(
         w: wTexto,
         h: altura,
         veio: 'a',
+        ...(material !== undefined ? { material } : {}),
       }),
     );
   }
@@ -323,7 +328,7 @@ export function compilarFrentesCompleto(
       const n = frente.quantidade ?? GAVETAS_PADRAO;
       const efG = ferragensDaGaveta(frente, padrao);
       const antes = pecas.length;
-      const frentesDaGaveta = pecasGavetas(id, frente.area.id, r, ref, n, folga, y, { modelo: efG.puxador, sentido: efG.sentido, distancia: efG.distancia, ladoLivre: 'centro' }, pecasUsadas);
+      const frentesDaGaveta = pecasGavetas(id, frente.area.id, r, ref, n, folga, y, { modelo: efG.puxador, sentido: efG.sentido, distancia: efG.distancia, ladoLivre: 'centro' }, pecasUsadas, frente.material);
       pecas.push(...frentesDaGaveta);
       // Só há puxador se a gaveta coube (peças geradas) e a escolha não é frente lisa.
       if (pecas.length > antes) {

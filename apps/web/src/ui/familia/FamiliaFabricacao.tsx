@@ -1,25 +1,25 @@
-import type { Familia, Fita, Peca } from '@hestia/model';
+import {
+  definirFitaDaPeca,
+  definirFitaQuatroLados,
+  definirMaterialDaPeca,
+  type Familia,
+  type Fita,
+  type LadoFitaPeca,
+  type Peca,
+} from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { FamiliaMaterialPicker, SeletorFitaQuatroLados } from './FamiliaMaterialPicker.tsx';
+import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 
-/** Grupo Fabricação das propriedades da peça: veio, material (id livre ou parâmetro de chapa/material) e fita nos 4 lados. */
+/*
+ * Grupo Fabricação das propriedades da peça (E9): no Básico mostra esferas de material + diagrama dos 4 lados da fita;
+ * no Avançado mantém também o veio, o id livre e os selects por lado.
+ */
 
-type LadoFita = 'n' | 's' | 'l' | 'o';
-
-const LADOS: ReadonlyArray<{ lado: LadoFita; rotulo: string }> = [
-  { lado: 'n', rotulo: 'Norte' },
-  { lado: 's', rotulo: 'Sul' },
-  { lado: 'l', rotulo: 'Leste' },
-  { lado: 'o', rotulo: 'Oeste' },
-];
-
-const VEIOS: ReadonlyArray<{ valor: '' | 'a' | 'b' | 'livre'; rotulo: string }> = [
-  { valor: '', rotulo: '—' },
-  { valor: 'a', rotulo: 'A' },
-  { valor: 'b', rotulo: 'B' },
-  { valor: 'livre', rotulo: 'Livre' },
-];
+type LadoFita = LadoFitaPeca;
 
 function alterar(pecaId: string, fn: (p: Peca) => void): (f: Familia) => string | null {
   return (f) => {
@@ -30,88 +30,111 @@ function alterar(pecaId: string, fn: (p: Peca) => void): (f: Familia) => string 
   };
 }
 
-function limparFita(p: Peca, lado: LadoFita): void {
-  if (p.fita === undefined) return;
-  delete p.fita[lado];
-  if (p.fita.n === undefined && p.fita.s === undefined && p.fita.l === undefined && p.fita.o === undefined) delete p.fita;
-}
-
 export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const catalogo = useFamilia((s) => s.catalogo);
-  const materiais = familia.parametros.filter((p) => p.tipo === 'chapa' || p.tipo === 'material');
+  const nivel = useFamilia((s) => s.nivel);
+  const fitaAtiva = useFamilia((s) => s.fitaAtiva);
+  const materiaisVisuais = useMateriaisFamilia();
+  const materiaisParam = familia.parametros.filter((p) => p.tipo === 'chapa' || p.tipo === 'material');
   const fitas = catalogo.fitas;
 
+  const lados: ReadonlyArray<{ lado: LadoFita; rotulo: string }> = [
+    { lado: 'n', rotulo: t('fame_fita_n') },
+    { lado: 's', rotulo: t('fame_fita_s') },
+    { lado: 'l', rotulo: t('fame_fita_l') },
+    { lado: 'o', rotulo: t('fame_fita_o') },
+  ];
+
+  const veios: ReadonlyArray<{ valor: '' | 'a' | 'b' | 'livre'; rotulo: string }> = [
+    { valor: '', rotulo: '—' },
+    { valor: 'a', rotulo: 'A' },
+    { valor: 'b', rotulo: 'B' },
+    { valor: 'livre', rotulo: t('fame_fab_veio_livre') },
+  ];
+
   const trocarVeio = (valor: string): void => {
-    executarPeca('Alterar veio', alterar(peca.id, (p) => {
+    executarPeca(t('fame_fab_veio'), alterar(peca.id, (p) => {
       if (valor === '') delete p.veio;
       else p.veio = valor as 'a' | 'b' | 'livre';
     }));
   };
 
-  const trocarMaterial = (valor: string): void => {
-    executarPeca('Alterar material', alterar(peca.id, (p) => {
-      if (valor === '') delete p.material;
-      else p.material = valor;
-    }));
+  const trocarMaterial = (valor: string | undefined): void => {
+    executarPeca(t('fame_mat_peca'), (f) => definirMaterialDaPeca(f, peca.id, valor));
   };
 
-  const trocarFita = (lado: LadoFita, valor: string): void => {
-    executarPeca('Alterar fita', alterar(peca.id, (p) => {
-      const limpo = valor.trim();
-      if (limpo === '') {
-        limparFita(p, lado);
-        return;
-      }
-      const fita = p.fita ?? {};
-      fita[lado] = limpo;
-      p.fita = fita;
-    }));
+  const trocarFita = (lado: LadoFita, valor: string | undefined): void => {
+    executarPeca(t('fame_ferr_fita'), (f) => definirFitaDaPeca(f, peca.id, lado, valor));
+  };
+
+  const aplicarQuatroLados = (valor: string | undefined): void => {
+    executarPeca(t('fame_fita_4lados'), (f) => definirFitaQuatroLados(f, peca.id, valor));
   };
 
   return (
     <div className="fam-grp">
-      <div className="fam-gh">Fabricação</div>
-      <div className="fam-row"><label htmlFor={`fab-${peca.id}-veio`}>Veio</label>
-        <select id={`fab-${peca.id}-veio`} className="fam-f" value={peca.veio ?? ''} onChange={(e) => trocarVeio(e.target.value)}>
-          {VEIOS.map((v) => <option key={v.valor} value={v.valor}>{v.rotulo}</option>)}
-        </select>
-      </div>
-      <div className="fam-row"><label htmlFor={`fab-${peca.id}-material`}>Material</label>
-        <input
-          id={`fab-${peca.id}-material`}
-          className="fam-f mono"
-          value={peca.material ?? ''}
-          placeholder="id de material ou parâmetro"
-          onChange={(e) => trocarMaterial(e.target.value)}
-        />
-      </div>
-      {materiais.length > 0 && (
-        <div className="fam-row"><label htmlFor={`fab-${peca.id}-material-sel`}>Parâmetro</label>
-          <select
-            id={`fab-${peca.id}-material-sel`}
-            className="fam-f"
-            value={materiais.some((m) => m.id === peca.material) ? peca.material : ''}
-            onChange={(e) => trocarMaterial(e.target.value)}
-          >
-            <option value="">—</option>
-            {materiais.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-          </select>
-        </div>
+      <div className="fam-gh">{t('fame_fab_titulo')}</div>
+      <FamiliaMaterialPicker
+        materiais={materiaisVisuais.lista}
+        atual={peca.material}
+        rotulo={t('fame_mat_peca')}
+        permitirPadrao={peca.id.startsWith('cx_')}
+        aoEscolher={trocarMaterial}
+      />
+      <SeletorFitaQuatroLados
+        fita={peca.fita}
+        fitaAtiva={fitaAtiva}
+        aoAlternarLado={trocarFita}
+        aoAplicarTodas={() => aplicarQuatroLados(fitaAtiva)}
+        aoLimparTodas={() => aplicarQuatroLados(undefined)}
+      />
+      {nivel === 'avancado' && (
+        <>
+          <div className="fam-row"><label htmlFor={`fab-${peca.id}-veio`}>{t('fame_fab_veio')}</label>
+            <select id={`fab-${peca.id}-veio`} className="fam-f" value={peca.veio ?? ''} onChange={(e) => trocarVeio(e.target.value)}>
+              {veios.map((v) => <option key={v.valor} value={v.valor}>{v.rotulo}</option>)}
+            </select>
+          </div>
+          <div className="fam-row"><label htmlFor={`fab-${peca.id}-material`}>{t('fame_ferr_material')}</label>
+            <input
+              id={`fab-${peca.id}-material`}
+              className="fam-f mono"
+              value={peca.material ?? ''}
+              placeholder={t('fame_fab_id_hint')}
+              onChange={(e) => trocarMaterial(e.target.value)}
+            />
+          </div>
+          {materiaisParam.length > 0 && (
+            <div className="fam-row"><label htmlFor={`fab-${peca.id}-material-sel`}>{t('fame_fab_param')}</label>
+              <select
+                id={`fab-${peca.id}-material-sel`}
+                className="fam-f"
+                value={materiaisParam.some((m) => m.id === peca.material) ? peca.material : ''}
+                onChange={(e) => trocarMaterial(e.target.value)}
+              >
+                <option value="">—</option>
+                {materiaisParam.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+              </select>
+            </div>
+          )}
+          <div className="fam-fita">
+            {lados.map(({ lado, rotulo }) => (
+              <SeletorFita
+                key={lado}
+                pecaId={peca.id}
+                lado={lado}
+                rotulo={rotulo}
+                valor={peca.fita?.[lado] ?? ''}
+                fitas={fitas}
+                semFitaRotulo={t('fame_fita_limpar')}
+                aoTrocar={(ld, v) => trocarFita(ld, v === '' ? undefined : v)}
+              />
+            ))}
+          </div>
+        </>
       )}
-      <div className="fam-fita">
-        {LADOS.map(({ lado, rotulo }) => (
-          <SeletorFita
-            key={lado}
-            pecaId={peca.id}
-            lado={lado}
-            rotulo={rotulo}
-            valor={peca.fita?.[lado] ?? ''}
-            fitas={fitas}
-            aoTrocar={trocarFita}
-          />
-        ))}
-      </div>
     </div>
   );
 }
@@ -122,11 +145,11 @@ interface PropsSeletorFita {
   rotulo: string;
   valor: string;
   fitas: readonly Fita[];
+  semFitaRotulo: string;
   aoTrocar: (lado: LadoFita, valor: string) => void;
 }
 
-/** Select de fita por lado: “Sem fita”, as fitas do catálogo e o valor atual mesmo que tenha saído do catálogo. */
-function SeletorFita({ pecaId, lado, rotulo, valor, fitas, aoTrocar }: PropsSeletorFita): ReactElement {
+function SeletorFita({ pecaId, lado, rotulo, valor, fitas, semFitaRotulo, aoTrocar }: PropsSeletorFita): ReactElement {
   const atual = valor === 'nenhuma' ? '' : valor;
   const foraDoCatalogo = atual !== '' && !fitas.some((f) => f.id === atual);
   const id = `fab-${pecaId}-fita-${lado}`;
@@ -134,8 +157,8 @@ function SeletorFita({ pecaId, lado, rotulo, valor, fitas, aoTrocar }: PropsSele
     <div className="fam-fita-lado">
       <label htmlFor={id}>{rotulo}</label>
       <select id={id} className="fam-f" value={atual} onChange={(e) => aoTrocar(lado, e.target.value)}>
-        <option value="">Sem fita</option>
-        {foraDoCatalogo && <option value={atual}>{atual} (fora do catálogo)</option>}
+        <option value="">{semFitaRotulo}</option>
+        {foraDoCatalogo && <option value={atual}>{atual}</option>}
         {fitas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
       </select>
     </div>

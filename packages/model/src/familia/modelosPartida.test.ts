@@ -5,8 +5,17 @@ import { MODELOS_PARTIDA, modelosDePartida } from './modelosPartida.ts';
 import { validarFamilia } from './validar.ts';
 
 describe('modelos de partida da galeria', () => {
-  it('são quatro: balcão, aéreo, torre e nicho', () => {
-    expect(MODELOS_PARTIDA.map((m) => m.id)).toEqual(['fam_partida_balcao', 'fam_partida_aereo', 'fam_partida_torre', 'fam_partida_nicho']);
+  it('são oito: balcão, aéreo, torre, nicho, roupeiro, gaveteiro, painel de TV e torre de forno', () => {
+    expect(MODELOS_PARTIDA.map((m) => m.id)).toEqual([
+      'fam_partida_balcao',
+      'fam_partida_aereo',
+      'fam_partida_torre',
+      'fam_partida_nicho',
+      'fam_partida_roupeiro',
+      'fam_partida_gaveteiro',
+      'fam_partida_painel_tv',
+      'fam_partida_torre_forno',
+    ]);
   });
 
   it('todos validam em validarFamilia', () => {

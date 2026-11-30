@@ -14,6 +14,7 @@ import {
   type CaixaAfim,
 } from './caixariaAfim.ts';
 import { aplicarAjustesDePecas } from './caixariaAjustesAplicar.ts';
+import { aplicarAcabamentosDePecas } from './caixariaAcabamento.ts';
 import { compilarPes, ferragemDePes } from './caixariaPesCompilar.ts';
 import { compilarSapata } from './caixariaSapataCompilar.ts';
 import { compilarPreenchimento } from './caixariaPreenchimentos.ts';
@@ -319,7 +320,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const ferPes = ferragemDePes(cx);
   if (ferPes) ferragens.push({ ...ferPes, id: idUnico(ferPes.id, ferragensUsadas) });
 
-  return { pecas, ferragens };
+  return { pecas: aplicarAcabamentosDePecas(pecas, cx), ferragens };
 }
 
 function garantirParametro(f: Familia, p: Parametro): void {

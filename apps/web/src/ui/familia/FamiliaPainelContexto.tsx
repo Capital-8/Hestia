@@ -1,7 +1,15 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
-import { garantirCaixaria, sincronizarCaixaria, type Caixaria, type Familia } from '@hestia/model';
-import type { ReactElement, ReactNode } from 'react';
+import {
+  espelharCaixariaEmX,
+  garantirCaixaria,
+  repetirModuloAninhado,
+  sincronizarCaixaria,
+  type Caixaria,
+  type Familia,
+} from '@hestia/model';
+import { useState, type ReactElement, type ReactNode } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { armazenamentoDoNavegador, guardarModelo } from './meusModelos.ts';
 import { contextoDoPainel, secoesDoPainel, type ContextoPainel, type SecaoPainel } from './camadas.ts';
 import {
   SecaoEstrutura,
@@ -17,6 +25,7 @@ import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
 import { Conferencia } from './FamiliaConferencia.tsx';
 import { SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
+import { SecaoAcabFita, SecaoAcabMaterial } from './FamiliaSecoesAcabamento.tsx';
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
@@ -57,24 +66,48 @@ function SemCaixaria(): ReactElement {
   );
 }
 
-/** Resumo dos módulos aninhados do móvel; a lista para selecionar fica no navegador da esquerda (e no 3D). */
+/** Resumo dos módulos aninhados do móvel + ações rápidas de espelhar o móvel e salvar como modelo. */
 function SecaoModulos({ familia }: { familia: Familia }): ReactElement {
   const { t } = useT();
+  const [salvoMsg, setSalvoMsg] = useState<string | null>(null);
   const n = Array.isArray(familia.aninhados) ? familia.aninhados.length : 0;
+  const salvarComoModelo = (): void => {
+    const storage = armazenamentoDoNavegador();
+    if (storage === null) return;
+    guardarModelo(storage, familia);
+    setSalvoMsg(t('fame_modelo_salvo', { nome: familia.nome }));
+  };
   return (
     <div className="fam-grp">
       <div className="fam-gh">{t('famc_mont_modulos', { n })}</div>
       <div className="fam-hint">{t(n === 0 ? 'famc_mont_modulos_vazio' : 'famc_mont_modulos_dica')}</div>
+      <div className="fam-cx-acoes-lin">
+        {familia.caixaria !== undefined && (
+          <button
+            type="button"
+            className="fam-bt"
+            title={t('fame_espelhar_dica')}
+            onClick={() => executarPeca(t('fame_espelhar'), (f) => espelharCaixariaEmX(f))}
+          >
+            {t('fame_espelhar')}
+          </button>
+        )}
+        <button type="button" className="fam-bt" onClick={salvarComoModelo}>
+          {t('fame_salvar_modelo')}
+        </button>
+      </div>
+      {salvoMsg !== null && <div className="fam-hint">{salvoMsg}</div>}
     </div>
   );
 }
 
-/** Painel do módulo aninhado selecionado: quem é, editar, excluir e (com 2 ou mais) alinhar e distribuir. */
+/** Painel do módulo aninhado selecionado: quem é, editar, repetir, excluir e (com 2 ou mais) alinhar e distribuir. */
 function PainelAninhado({ familia, secoes }: { familia: Familia; secoes: readonly SecaoPainel[] }): ReactElement {
   const { t } = useT();
   const ids = useFamilia((s) => s.aninhadosSel);
   const lista = Array.isArray(familia.aninhados) ? familia.aninhados : [];
   const nomes = ids.map((id) => lista.find((a) => a.id === id)?.nome ?? id);
+  const passoPadraoMm = 600;
   return (
     <>
       {secoes.map((id) => {
@@ -85,7 +118,11 @@ function PainelAninhado({ familia, secoes }: { familia: Familia; secoes: readonl
               <div className="fam-hint">{t('famc_anin_dica')}</div>
               <div className="fam-cx-acoes-lin">
                 {ids.length === 1 && (
-                  <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ aninhadoEmEdicao: ids[0]!, dialogo: 'aninhado' })}>{t('famc_anin_editar')}</button>
+                  <>
+                    <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ aninhadoEmEdicao: ids[0]!, dialogo: 'aninhado' })}>{t('famc_anin_editar')}</button>
+                    <button type="button" className="fam-bt" onClick={() => executarPeca(t('fame_repetir_2'), (f) => repetirModuloAninhado(f, ids[0]!, 2, passoPadraoMm))}>{t('fame_repetir_2')}</button>
+                    <button type="button" className="fam-bt" onClick={() => executarPeca(t('fame_repetir_3'), (f) => repetirModuloAninhado(f, ids[0]!, 3, passoPadraoMm))}>{t('fame_repetir_3')}</button>
+                  </>
                 )}
                 <button type="button" className="fam-bt" onClick={() => executarPeca(t('famc_anin_excluir'), (f) => {
                   for (const x of ids) {
@@ -151,8 +188,8 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
                 <SecaoLateraisAcabamento cx={cx!} />
               </div>
             );
-          case 'acab_material': return <EmBreve key={id} titulo={t('famc_acab_material')} texto={t('famc_acab_material_dica')} />;
-          case 'acab_fita': return <EmBreve key={id} titulo={t('famc_acab_fita')} texto={t('famc_acab_fita_dica')} />;
+          case 'acab_material': return <SecaoAcabMaterial key={id} cx={cx} />;
+          case 'acab_fita': return <SecaoAcabFita key={id} />;
           case 'acab_ferragens':
             return (
               <div key={id} className="fam-grp">
@@ -170,22 +207,6 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
         }
       })}
     </>
-  );
-}
-
-/** Espaço reservado das etapas de Acabamento que ainda não existem (material, fita e ferragens por clique). */
-function EmBreve({ titulo, texto, catalogo = false }: { titulo: string; texto: string; catalogo?: boolean }): ReactElement {
-  const { t } = useT();
-  return (
-    <div className="fam-grp">
-      <div className="fam-gh">{titulo}</div>
-      <div className="fam-em-breve">{texto}</div>
-      {catalogo && (
-        <div className="fam-cx-acoes-lin">
-          <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ dialogo: 'catalogo' })}>{t('famc_acab_abrir_catalogo')}</button>
-        </div>
-      )}
-    </div>
   );
 }
 

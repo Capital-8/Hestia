@@ -1,0 +1,90 @@
+import { definirMaterialDoCorpo, type Caixaria } from '@hestia/model';
+import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
+import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
+import { useMateriaisFamilia } from './familiaMateriais3d.ts';
+import { executarPeca } from './familiaPecaAviso.ts';
+import { useFamilia } from './familiaStore.ts';
+
+/*
+ * Blocos de Acabamento (E9): material padrão do corpo, ferramenta Material (esferas + conta-gotas no 3D) e ferramenta
+ * Fita de borda por clique.
+ */
+
+export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
+  const { t } = useT();
+  const materiais = useMateriaisFamilia();
+  const materialAtivo = useFamilia((s) => s.materialAtivo);
+  const modo3d = useFamilia((s) => s.modo3d);
+  const set = useFamilia.getState().set;
+
+  return (
+    <div className="fam-grp">
+      <div className="fam-gh">{t('famc_acab_material')}</div>
+      <div className="fam-hint">{t('fame_mat_dica')}</div>
+      {cx !== undefined && (
+        <FamiliaMaterialPicker
+          materiais={materiais.lista}
+          atual={cx.materialCorpo}
+          rotulo={t('fame_mat_corpo')}
+          permitirPadrao
+          aoEscolher={(mat) => executarPeca(t('fame_mat_corpo'), (f) => definirMaterialDoCorpo(f, mat))}
+        />
+      )}
+      <FamiliaMaterialPicker
+        materiais={materiais.lista}
+        atual={materialAtivo}
+        rotulo={t('fame_mat_ativo')}
+        permitirPadrao={false}
+        aoEscolher={(mat) => {
+          if (mat !== undefined) set({ materialAtivo: mat });
+        }}
+      />
+      <div className="fam-cx-acoes-lin">
+        <button
+          type="button"
+          className={`fam-bt${modo3d === 'material_conta_gotas' ? ' on' : ''}`}
+          title={t('fame_ferr_material_dica')}
+          onClick={() => set({ modo3d: modo3d === 'material_conta_gotas' ? 'selecionar' : 'material_conta_gotas' })}
+        >
+          {t('fame_ferr_material')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+export function SecaoAcabFita(): ReactElement {
+  const { t } = useT();
+  const fitas = useFamilia((s) => s.catalogo.fitas);
+  const fitaAtiva = useFamilia((s) => s.fitaAtiva);
+  const modo3d = useFamilia((s) => s.modo3d);
+  const set = useFamilia.getState().set;
+
+  return (
+    <div className="fam-grp">
+      <div className="fam-gh">{t('famc_acab_fita')}</div>
+      <div className="fam-hint">{t('fame_fita_dica')}</div>
+      {fitas.length > 0 && (
+        <LinhaSelect
+          id="acab-fita-ativa"
+          rotulo={t('fame_fita_ativa')}
+          valor={fitaAtiva}
+          opcoes={fitas.map((f): [string, string] => [f.id, f.nome])}
+          onChange={(v) => set({ fitaAtiva: v })}
+        />
+      )}
+      <div className="fam-cx-acoes-lin">
+        <button
+          type="button"
+          className={`fam-bt${modo3d === 'fita_borda' ? ' on' : ''}`}
+          title={t('fame_ferr_fita_dica')}
+          onClick={() => set({ modo3d: modo3d === 'fita_borda' ? 'selecionar' : 'fita_borda' })}
+        >
+          {t('fame_ferr_fita')}
+        </button>
+      </div>
+    </div>
+  );
+}

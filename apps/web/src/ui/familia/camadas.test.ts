@@ -23,7 +23,7 @@ import {
 
 const TODOS_OS_MODOS: ModoInteracao3DFamilia[] = [
   'selecionar', 'prateleira', 'divisoria', 'frente', 'fachada_dividir', 'fachada_porta', 'fachada_gaveta', 'porta', 'gavetas', 'gaveta_interna', 'cabideiro',
-  'ripado', 'sapateira', 'tampo', 'tamponamento', 'recorte',
+  'ripado', 'sapateira', 'tampo', 'tamponamento', 'recorte', 'material_conta_gotas', 'fita_borda',
 ];
 const nada: SelecaoDoPainel = { sel: null, aninhadosSel: [], parteSel: null, vaoSel: null };
 
@@ -74,8 +74,10 @@ describe('ferramentas por camada', () => {
     expect(modoVisivelNoNivel('prateleira', 'basico')).toBe(true);
   });
 
-  it('Acabamento reúne laterais de acabamento, catálogo e luz; Montagem, os módulos, a lista e a entrega', () => {
-    expect(ferramentasDaCamada('acabamento', 'basico').map((f) => f.id)).toEqual(['selecionar_acabamento', 'tamponamento', 'catalogo', 'luz']);
+  it('Acabamento reúne laterais de acabamento, material, fita, catálogo e luz; Montagem, os módulos, a lista e a entrega', () => {
+    expect(ferramentasDaCamada('acabamento', 'basico').map((f) => f.id)).toEqual([
+      'selecionar_acabamento', 'tamponamento', 'material', 'fita_borda', 'catalogo', 'luz',
+    ]);
     expect(ferramentasDaCamada('montagem', 'basico').map((f) => f.id)).toEqual(['selecionar_montagem', 'aninhar', 'lista', 'salvar_modelo', 'arquivo', 'carregar']);
   });
 

@@ -16,7 +16,9 @@ export type ModoInteracao3DFamilia =
   | 'sapateira'
   | 'tampo'
   | 'tamponamento'
-  | 'recorte';
+  | 'recorte'
+  | 'material_conta_gotas'
+  | 'fita_borda';
 
 export interface HoverVao3D {
   vaoId: string;

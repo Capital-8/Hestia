@@ -257,3 +257,89 @@
   border-radius: 6px;
   color: var(--fg-soft);
 }
+
+/* Seletor visual de materiais (esferas PBR) e diagrama dos 4 lados da fita de borda (E9). */
+.fam-mat-bloco {
+  padding: 2px 0 4px;
+}
+.fam-mat-grade {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(38px, 1fr));
+  gap: 5px;
+  padding: 2px 0;
+}
+.fam-mat-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px;
+  border: 1px solid transparent;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+.fam-mat-btn:hover {
+  border-color: var(--accent);
+}
+.fam-mat-btn.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+.fam-mat-btn .rp-sphere-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  width: 32px;
+  height: 32px;
+}
+.fam-mat-btn .rp-sphere-css {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  opacity: var(--rp-mat-alpha, 1);
+  background:
+    radial-gradient(circle at 32% 28%, rgb(255 255 255 / calc(0.25 + var(--rp-mat-spec, 0.4) * 0.65)) 0%, rgb(255 255 255 / 0) 38%),
+    radial-gradient(circle at 68% 72%, rgb(0 0 0 / calc(0.35 + var(--rp-mat-metal, 0) * 0.25)) 0%, transparent 58%),
+    var(--rp-mat-color, #9aa0a6);
+  box-shadow: inset -4px -5px 10px rgb(0 0 0 / 38%), 0 2px 5px rgb(0 0 0 / 22%);
+}
+.fam-fita-cruz {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin: 4px 0 6px;
+}
+.fam-fita-top,
+.fam-fita-bot {
+  display: flex;
+  justify-content: center;
+}
+.fam-fita-meio {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.fam-fita-miolo {
+  width: 56px;
+  height: 32px;
+  border: 1px dashed var(--line-strong);
+  border-radius: 4px;
+}
+.fam-fita-borda {
+  padding: 2px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--fg);
+  font-size: 10.5px;
+  cursor: pointer;
+}
+.fam-fita-borda.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}

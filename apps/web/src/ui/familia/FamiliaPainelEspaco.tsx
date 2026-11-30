@@ -1,11 +1,12 @@
 import {
+  copiarConteudoEspaco,
   encontrarVao,
   preencherVao,
   removerDivisao,
   resolverVaosCaixaria,
   type Vao,
 } from '@hestia/model';
-import { useMemo, type ReactElement } from 'react';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import type { SecaoPainel } from './camadas.ts';
 import { DividirEmN, EditorItemDivisao, PortasNoEspaco } from './FamiliaCaixariaFacil.tsx';
@@ -48,13 +49,31 @@ function useDadosDoVao(vaoId: string): DadosDoVao | null {
   };
 }
 
+function contemIdNoVao(vao: Vao, alvoId: string): boolean {
+  if (vao.id === alvoId) return true;
+  return (vao.filhos ?? []).some((x) => x !== undefined && contemIdNoVao(x, alvoId));
+}
+
+function coletarDestinos(raiz: Vao, origem: Vao, out: string[] = []): string[] {
+  if (raiz.id !== origem.id && !contemIdNoVao(origem, raiz.id)) out.push(raiz.id);
+  for (const filho of raiz.filhos ?? []) if (filho !== undefined) coletarDestinos(filho, origem, out);
+  return out;
+}
+
 export function PainelEspaco({ vaoId, secoes }: { vaoId: string; secoes: readonly SecaoPainel[] }): ReactElement | null {
   const { t } = useT();
+  const raiz = useFamilia((s) => s.historico.atual.caixaria?.raiz);
+  const [destinoCopia, setDestinoCopia] = useState('');
   const dados = useDadosDoVao(vaoId);
+  const destinos = useMemo(() => {
+    if (raiz === undefined || dados === null) return [];
+    return coletarDestinos(raiz, dados.vao);
+  }, [raiz, dados]);
   if (dados === null) return null;
   const { vao, pai } = dados;
   const preenchimento = vao.preenchimento && vao.preenchimento.tipo !== 'nenhum' ? vao.preenchimento : null;
   const extensaoDiv = vao.divisao?.eixo === 'x' ? dados.extensaoXMm : dados.extensaoZMm;
+  const destinoAtual = destinos.includes(destinoCopia) ? destinoCopia : (destinos[0] ?? '');
   return (
     <>
       {secoes.map((id) => {
@@ -98,7 +117,31 @@ export function PainelEspaco({ vaoId, secoes }: { vaoId: string; secoes: readonl
               </div>
             );
           case 'espaco_conteudo':
-            return preenchimento === null ? null : <EditorPreenchimentoVao key={id} vaoId={vao.id} p={preenchimento} />;
+            return (
+              <div key={id}>
+                {preenchimento !== null && <EditorPreenchimentoVao vaoId={vao.id} p={preenchimento} />}
+                {destinos.length > 0 && (
+                  <div className="fam-cx-acoes-lin" style={{ marginTop: 4 }}>
+                    <select
+                      className="fam-f"
+                      aria-label={t('fame_copiar_espaco')}
+                      value={destinoAtual}
+                      onChange={(e) => setDestinoCopia(e.target.value)}
+                    >
+                      {destinos.map((d) => <option key={d} value={d}>{nomeDoVao(d, t)}</option>)}
+                    </select>
+                    <button
+                      type="button"
+                      className="fam-bt"
+                      disabled={destinoAtual === ''}
+                      onClick={() => executarPeca(t('fame_copiar_btn'), (f) => copiarConteudoEspaco(f, vao.id, destinoAtual))}
+                    >
+                      {t('fame_copiar_btn')}
+                    </button>
+                  </div>
+                )}
+              </div>
+            );
           default:
             return null;
         }

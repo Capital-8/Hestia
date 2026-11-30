@@ -1,8 +1,10 @@
 /*
  * Textos da etapa E3 do editor de famílias de móveis (0.2.7): camadas (Caixa, Interior, Fachada, Acabamento, Montagem),
- * Básico/Avançado e painel de propriedades contextual. Chaves `famc_*`. Só português e inglês por enquanto: os outros cinco
- * idiomas usam o texto em inglês até a etapa de tradução (ver `familias.ts`).
+ * Básico/Avançado e painel de propriedades contextual. Chaves `famc_*`. Sete idiomas completos.
  */
+
+export { ES_FAMILIAS_CAMADAS, DE_FAMILIAS_CAMADAS } from './familias-facil-camadas-es-de.ts';
+export { FR_FAMILIAS_CAMADAS, IT_FAMILIAS_CAMADAS, PL_FAMILIAS_CAMADAS } from './familias-facil-camadas-fr-it-pl.ts';
 
 export const PT_FAMILIAS_CAMADAS = {
   famc_cam_caixa: 'Caixa',

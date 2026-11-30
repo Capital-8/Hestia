@@ -1,7 +1,10 @@
-import { useEffect, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import { encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
+import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
-import { useT } from '../../editor/i18n.ts';
+import { useT, type Dict } from '../../editor/i18n.ts';
+import { camadaDoModo } from './camadas.ts';
+import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaDialogos } from './FamiliaDialogos.tsx';
@@ -15,17 +18,31 @@ import { proximoAlvoSelecao, subirNivelSelecao } from './selecaoClique.ts';
 import { resolucaoCorrente, useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
 import './familia.css';
 
-/**
- * Editor de famílias (ADR 0049 §4.2): uma aba ao lado do projeto, no mesmo programa. O projeto continua montado por
- * baixo (nada fecha, nada é salvo, a vista e a seleção ficam como estavam); "Projeto" volta a ele e o botão Componente
- * da faixa traz a aba de volta com a família como foi deixada.
+/*
+ * Editor de famílias (ADR 0049 §4.2): uma aba ao lado do projeto, no mesmo programa.
  */
 
-const VISTAS: Array<[VistaFamilia, string]> = [['3d', 'Vista 3D'], ['frente', 'Frontal'], ['lateral', 'Lateral'], ['planta', 'Planta']];
-const DETALHES: DetalheFamilia[] = ['grosso', 'medio', 'fino'];
+const VISTAS: ReadonlyArray<[VistaFamilia, keyof Dict]> = [
+  ['3d', 'fame_vista_3d'],
+  ['frente', 'famv_aba'],
+  ['lateral', 'fame_vista_lateral'],
+  ['planta', 'fame_vista_planta'],
+];
+const DETALHES: ReadonlyArray<[DetalheFamilia, keyof Dict]> = [
+  ['grosso', 'fame_detalhe_grosso'],
+  ['medio', 'fame_detalhe_medio'],
+  ['fino', 'fame_detalhe_fino'],
+];
 
-/** Atalhos de teclado no editor (Ctrl+Z/Y e ferramentas 3D Esc/H/V); ignora quando o foco está em campo editável. */
-function useAtalhos(): void {
+function ativarModoPeloTeclado(modo: ModoInteracao3DFamilia): void {
+  const s = useFamilia.getState();
+  const camada = camadaDoModo(modo);
+  if (camada !== null && s.camadaAtiva !== camada) s.selecionarCamada(camada);
+  s.set({ modo3d: modo, ferramenta: null, vaosMarcados: [] });
+}
+
+/** Atalhos de teclado no editor (S/P/G/D/H/V/F/?/Tab/Esc/Del/Ctrl+Z/Y); ignora campos editáveis. */
+function useAtalhos(aoAlternarAjuda: () => void): void {
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = useFamilia.getState();
@@ -36,17 +53,17 @@ function useAtalhos(): void {
       const tecla = e.key.toLowerCase();
 
       if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-        if (tecla === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          s.desfazer();
-        } else if (tecla === 'y' || (tecla === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          s.refazer();
-        }
+        if (tecla === 'z' && !e.shiftKey) { e.preventDefault(); s.desfazer(); }
+        else if (tecla === 'y' || (tecla === 'z' && e.shiftKey)) { e.preventDefault(); s.refazer(); }
         return;
       }
 
       if (e.altKey || s.dialogo !== null) return;
+      if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        e.preventDefault();
+        aoAlternarAjuda();
+        return;
+      }
       const noFoco = alvo === null || alvo === document.body || alvo.tagName === 'CANVAS';
       if (e.key === 'Tab' && !e.shiftKey && s.modo3d === 'selecionar' && noFoco) {
         e.preventDefault();
@@ -87,15 +104,8 @@ function useAtalhos(): void {
         }
       }
       if (e.key === 'Escape') {
-        if (s.modo3d === 'frente' && s.vaosMarcados.length > 0) {
-          e.preventDefault();
-          s.limparMarcados();
-          return;
-        }
-        if (s.modo3d !== 'selecionar') {
-          e.preventDefault();
-          s.set({ modo3d: 'selecionar', vaosMarcados: [] });
-        }
+        if (s.modo3d === 'frente' && s.vaosMarcados.length > 0) { e.preventDefault(); s.limparMarcados(); return; }
+        if (s.modo3d !== 'selecionar') { e.preventDefault(); s.set({ modo3d: 'selecionar', vaosMarcados: [] }); }
         if (s.aninhadosSel.length > 0) s.selecionarAninhado(null);
       } else if (e.key === 'Enter' && s.modo3d === 'frente') {
         e.preventDefault();
@@ -103,29 +113,20 @@ function useAtalhos(): void {
       } else if (tecla === 'f' && !e.ctrlKey && !e.metaKey && (s.vista === '3d' || s.vista === 'frente') && noFoco) {
         e.preventDefault();
         s.set({ vista: s.vista === '3d' ? 'frente' : '3d' });
-      } else if (tecla === 'p') {
-        e.preventDefault();
-        s.set({ modo3d: 'fachada_porta', ferramenta: null, vaosMarcados: [] });
-      } else if (tecla === 'g') {
-        e.preventDefault();
-        s.set({ modo3d: 'fachada_gaveta', ferramenta: null, vaosMarcados: [] });
-      } else if (tecla === 'd') {
-        e.preventDefault();
-        s.set({ modo3d: 'fachada_dividir', ferramenta: null, vaosMarcados: [] });
-      } else if (tecla === 'h') {
-        e.preventDefault();
-        s.set({ modo3d: 'prateleira', ferramenta: null, vaosMarcados: [] });
-      } else if (tecla === 'v') {
-        e.preventDefault();
-        s.set({ modo3d: 'divisoria', ferramenta: null, vaosMarcados: [] });
-      }
+      } else if (tecla === 's') { e.preventDefault(); ativarModoPeloTeclado('selecionar'); }
+      else if (tecla === 'p') { e.preventDefault(); ativarModoPeloTeclado('fachada_porta'); }
+      else if (tecla === 'g') { e.preventDefault(); ativarModoPeloTeclado('fachada_gaveta'); }
+      else if (tecla === 'd') { e.preventDefault(); ativarModoPeloTeclado('fachada_dividir'); }
+      else if (tecla === 'h') { e.preventDefault(); ativarModoPeloTeclado('prateleira'); }
+      else if (tecla === 'v') { e.preventDefault(); ativarModoPeloTeclado('divisoria'); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [aoAlternarAjuda]);
 }
 
 export function FamilyEditor(): ReactElement | null {
+  const [ajudaAberta, setAjudaAberta] = useState(false);
   const aberta = useFamilia((s) => s.aberta);
   const dialogo = useFamilia((s) => s.dialogo);
   const familia = useFamilia((s) => s.historico.atual);
@@ -140,18 +141,19 @@ export function FamilyEditor(): ReactElement | null {
   const tipoId = useFamilia((s) => s.tipoId);
   const res = useResolucao();
   const projeto = useProject();
-  useAtalhos();
+  useAtalhos(() => setAjudaAberta((a) => !a));
   const { t } = useT();
   if (!aberta) return null;
   const set = useFamilia.getState().set;
-  const tipo = familia.tipos.find((t) => t.id === tipoId);
+  const tipo = familia.tipos.find((x) => x.id === tipoId);
   const dividida = frontalLado && (vista === '3d' || vista === 'frente');
   const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
   const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} />;
+  const detChave = DETALHES.find(([d]) => d === detalhe)?.[1] ?? 'fame_detalhe_fino';
   return (
-    <div className="fam-root" role="region" aria-label="Editor de família">
+    <div className="fam-root" role="region" aria-label={t('famc_nav_titulo')}>
       <div className="fam-doctabs">
-        <button onClick={() => useFamilia.getState().ocultar()} title="Voltar ao projeto (a família fica guardada)">{projeto.name}</button>
+        <button onClick={() => useFamilia.getState().ocultar()} title={t('fame_voltar_projeto_dica')}>{projeto.name}</button>
         <button className="fam-novo-btn" title={t('famc_novo_dica')} onClick={() => set({ dialogo: 'novo' })}>+ {t('famc_novo')}</button>
         <span className="fam-selo-exp" title={t('fam_exp_dica')}>{t('fam_exp_selo')}</span>
         <span className="fam-aviso">{t('fam_exp_aviso')}</span>
@@ -161,15 +163,16 @@ export function FamilyEditor(): ReactElement | null {
         <aside className="fam-dock"><div className="fam-ph">{t('famc_nav_titulo')}</div><div className="fam-pb"><NavegadorFamilia /></div></aside>
         <div className="fam-work">
           <div className="fam-vtabs">
-            {VISTAS.map(([v, nome]) => (
-              <button key={v} className={vista === v ? 'on' : ''} title={v === 'frente' ? t('famv_aba_dica') : v === '3d' ? t('famv_aba_3d_dica') : undefined} onClick={() => set({ vista: v })}>{v === 'frente' ? t('famv_aba') : nome}</button>
+            {VISTAS.map(([v, chave]) => (
+              <button key={v} className={vista === v ? 'on' : ''} title={v === 'frente' ? t('famv_aba_dica') : v === '3d' ? t('famv_aba_3d_dica') : undefined} onClick={() => set({ vista: v })}>{t(chave)}</button>
             ))}
             <div className="fam-vopts">
               {(vista === '3d' || vista === 'frente') && (
                 <label title={t('famv_lado_dica')}><input type="checkbox" checked={frontalLado} onChange={(e) => set({ frontalLado: e.target.checked })} /> {t('famv_lado')}</label>
               )}
-              <label><input type="checkbox" checked={portas} onChange={(e) => set({ portas: e.target.checked })} /> Mostrar portas</label>
-              <label>Detalhe <select className="fam-f" value={detalhe} onChange={(e) => set({ detalhe: e.target.value as DetalheFamilia })} style={{ width: 78 }}>{DETALHES.map((d) => <option key={d} value={d}>{d}</option>)}</select></label>
+              <label><input type="checkbox" checked={portas} onChange={(e) => set({ portas: e.target.checked })} /> {t('fame_mostrar_portas')}</label>
+              <label>{t('fame_detalhe')} <select className="fam-f" value={detalhe} onChange={(e) => set({ detalhe: e.target.value as DetalheFamilia })} style={{ width: 82 }}>{DETALHES.map(([d, ch]) => <option key={d} value={d}>{t(ch)}</option>)}</select></label>
+              <button type="button" className="fam-bt" title={t('fame_ajuda_btn')} onClick={() => setAjudaAberta((a) => !a)}>?</button>
             </div>
           </div>
           <div className={`fam-canvas${dividida ? ' fam-canvas-lado' : ''}`}>
@@ -179,14 +182,15 @@ export function FamilyEditor(): ReactElement | null {
                 : vista === 'frente' ? frontal
                   : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
           </div>
-          <div className="fam-vcb"><span>Detalhe: {detalhe}</span><span style={{ marginLeft: 'auto' }}>Tipo: {tipo?.nome}</span></div>
+          <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span style={{ marginLeft: 'auto' }}>{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
         </div>
         <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
       </div>
       <div className="fam-status">
-        <span><span className="fam-dot" />Peças: {res.pecas.length}</span>
+        <span><span className="fam-dot" />{t('fame_pecas_lbl', { n: res.pecas.length })}</span>
       </div>
       {dialogo === null && <FamiliaAvisoDesfazer flutuante />}
+      {ajudaAberta && <FamAjudaAtalhos aoFechar={() => setAjudaAberta(false)} />}
       <FamiliaDialogos />
     </div>
   );

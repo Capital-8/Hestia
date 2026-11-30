@@ -12,6 +12,7 @@ import { AvisoGavetaFrentes, PartesNoClique, QuantidadeDePortas } from './Famili
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { OpcoesFerramentaFachada } from './FamiliaFachada.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
+import { SecaoAcabFita, SecaoAcabMaterial } from './FamiliaSecoesAcabamento.tsx';
 import { useFamilia } from './familiaStore.ts';
 import './familiaCaixaria.css';
 
@@ -106,6 +107,8 @@ export function FerramentaAtiva(): ReactElement | null {
         </>
       )}
       <OpcoesFerramentaFachada />
+      {modo3d === 'material_conta_gotas' && <SecaoAcabMaterial />}
+      {modo3d === 'fita_borda' && <SecaoAcabFita />}
     </>
   );
 }

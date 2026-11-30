@@ -8,6 +8,7 @@ export function chaveDoModo3d(modo: ModoInteracao3DFamilia): keyof Dict | null {
     selecionar: 'famf_rb_selecionar', prateleira: 'famf_rb_prateleira', divisoria: 'famf_rb_divisoria', frente: 'famf_rb_frente',
     porta: 'famf_rb_porta', gavetas: 'famf_rb_gavetas', gaveta_interna: 'famg_rb_interna', cabideiro: 'famf_rb_cabideiro', ripado: 'famf_rb_ripado',
     sapateira: 'famf_rb_sapateira', tampo: 'famf_rb_tampo', tamponamento: 'famf_rb_acabamento', recorte: 'famf_rb_recorte',
+    material_conta_gotas: 'fame_ferr_material', fita_borda: 'fame_ferr_fita',
   };
   return mapa[modo] ?? null;
 }

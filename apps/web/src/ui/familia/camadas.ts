@@ -80,9 +80,11 @@ export const FERRAMENTAS: readonly FerramentaCamada[] = [
   { id: 'fachada_dividir', camada: 'fachada', icone: 'split', chave: 'famf_rb_fachada_dividir', dicaChave: 'famf_rb_fachada_dividir_dica', modo3d: 'fachada_dividir', grupo: 'frente' },
   { id: 'porta_espaco', camada: 'fachada', icone: 'opening', chave: 'famc_ferr_porta_espaco', dicaChave: 'famc_ferr_porta_espaco_dica', modo3d: 'porta', menuPorta: true, avancado: true, grupo: 'antigo' },
   { id: 'frente_espacos', camada: 'fachada', icone: 'front', chave: 'famc_ferr_frente_espacos', dicaChave: 'famc_ferr_frente_espacos_dica', modo3d: 'frente', avancado: true, grupo: 'antigo' },
-  // Acabamento: laterais, luz e o catálogo de chapas, fitas e ferragens (material, fita e ferragem por clique vêm depois).
+  // Acabamento: laterais, materiais/conta-gotas, fita de borda, luz e catálogo de chapas, fitas e ferragens.
   selecionar('acabamento', 'peca'),
   { id: 'tamponamento', camada: 'acabamento', icone: 'wall', chave: 'famf_rb_acabamento', dicaChave: 'famf_rb_acabamento_dica', modo3d: 'tamponamento', grupo: 'acabar' },
+  { id: 'material', camada: 'acabamento', icone: 'style', chave: 'fame_ferr_material', dicaChave: 'fame_ferr_material_dica', modo3d: 'material_conta_gotas', grupo: 'acabar' },
+  { id: 'fita_borda', camada: 'acabamento', icone: 'trim', chave: 'fame_ferr_fita', dicaChave: 'fame_ferr_fita_dica', modo3d: 'fita_borda', grupo: 'acabar' },
   { id: 'catalogo', camada: 'acabamento', icone: 'sheet', chave: 'famc_ferr_catalogo', dicaChave: 'famc_ferr_catalogo_dica', abre: 'catalogo', grupo: 'acabar' },
   { id: 'luz', camada: 'acabamento', icone: 'sun', chave: 'famc_ferr_luz', dicaChave: 'fam_luz_dica', abre: 'luz', grupo: 'luz' },
   // Montagem: módulos aninhados, lista, "salvar como meu modelo" e entrega ao projeto.

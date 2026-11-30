@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { t } from '../../editor/i18n.ts';
 import { chaveDicaDoModo3d, chaveDoModo3d } from './modo3dRotulo.ts';
 
-const MODOS = ['selecionar', 'prateleira', 'divisoria', 'frente', 'porta', 'gavetas', 'gaveta_interna', 'cabideiro', 'ripado', 'sapateira', 'tampo', 'tamponamento', 'recorte', 'fachada_porta', 'fachada_gaveta', 'fachada_dividir'] as const;
+const MODOS = [
+  'selecionar', 'prateleira', 'divisoria', 'frente', 'porta', 'gavetas', 'gaveta_interna',
+  'cabideiro', 'ripado', 'sapateira', 'tampo', 'tamponamento', 'recorte',
+  'fachada_porta', 'fachada_gaveta', 'fachada_dividir', 'material_conta_gotas', 'fita_borda',
+] as const;
 
 describe('rótulos dos modos 3D (nomes de oficina)', () => {
   it('todo modo tem nome e dica traduzidos nos 7 idiomas', () => {
