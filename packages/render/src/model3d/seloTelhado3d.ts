@@ -1,5 +1,17 @@
-import { extendBandsToProfile } from '@hestia/engine';
-import type { ResolvedLevel, ResolvedWall } from '@hestia/engine';
+import { extendBandsToProfile, wallLayerBandsAfterJunction } from '@hestia/engine';
+import type { JunctionLevel, LayerBand, ResolvedLayer, ResolvedLevel, ResolvedWall } from '@hestia/engine';
+
+/**
+ * Faixas da camada já recortadas pela junção (piso/laje) e, no 3D, estendidas até o **perfil de selo** do telhado
+ * (ficha W73) apenas nos trechos cujo topo realmente encosta no perfil de corte (`profileTop`): o que foi rebaixado
+ * pela laje ou por um vão fica intacto, evitando sobreposição.
+ */
+export function faixas3dDaCamada(jl: JunctionLevel | undefined, rw: ResolvedWall, l: ResolvedLayer): LayerBand[] {
+  const faixas = wallLayerBandsAfterJunction(jl, rw, l);
+  const selo = rw.profileTopSeal;
+  if (!selo || rw.layers === rw.layersSeal) return faixas;
+  return extendBandsToProfile(faixas, rw.a, rw.u, rw.length, selo, rw.profileTop);
+}
 
 /**
  * Estende o topo das camadas da parede anexada ao telhado até o **perfil de selo** (ficha W73): a face inferior mais
@@ -18,7 +30,7 @@ export function paredesComSeloDeTelhado(r: ResolvedLevel): ResolvedLevel {
       walls[id] = rw;
       continue;
     }
-    const layers = rw.layers.map((l) => ({ ...l, bands: extendBandsToProfile(l.bands, rw.a, rw.u, rw.length, selo) }));
+    const layers = rw.layers.map((l) => ({ ...l, bands: extendBandsToProfile(l.bands, rw.a, rw.u, rw.length, selo, rw.profileTop) }));
     walls[id] = { ...rw, layers, layersSeal: layers } satisfies ResolvedWall;
     mudou = true;
   }

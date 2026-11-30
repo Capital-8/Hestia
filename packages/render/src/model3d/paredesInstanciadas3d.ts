@@ -1,11 +1,11 @@
-import { fuseBands, wallLayerBandsAfterJunction, type JunctionLevel, type LayerBand, type ResolvedLevel } from '@hestia/engine';
+import { fuseBands, type JunctionLevel, type LayerBand, type ResolvedLevel } from '@hestia/engine';
 import { isWall, type Id, type Project } from '@hestia/model';
 import { arestasDasCaixas, folgaEntreCaixas, matrizDaCaixa, retanguloDoAnel, TOLERANCIA_CAIXA, type CaixaPlanta, type MatrizCaixa } from './caixas3d.ts';
 import { arestasDaUniao } from './arestasDaUniao3d.ts';
 import { appendFaceExtrusionSolids } from './facePaintExtrusions.ts';
 import { appendPaintedWallLayer, wallBoundaryLayerIndices, wallLayerHasFacePaint } from './facePaintSolids.ts';
 import { tiltJoinOf } from './wallTiltSolid.ts';
-import { paredesComSeloDeTelhado } from './seloTelhado3d.ts';
+import { faixas3dDaCamada } from './seloTelhado3d.ts';
 import { appendCunhas, appendSolid, batchOf, wallLayerSolid, type SolidBatch } from './solids.ts';
 
 /**
@@ -83,7 +83,6 @@ export function caixasDaCamada(bands: readonly LayerBand[], baseZ: number, comAr
  * as outras são extrudadas (e entram no cache de camadas).
  */
 export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | undefined, comArestas: boolean, p?: Project): ParedesDoNivel {
-  r = paredesComSeloDeTelhado(r);
   const byMat = new Map<Id, SolidBatch>();
   const caixas: CaixaDeParede[] = [];
   const arestas: number[] = [];
@@ -100,7 +99,7 @@ export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | 
       // Parede inclinada (ou com faixa de junção inclinada) nunca vira caixa vertical: o sólido inclinado e os vãos 'inclinado' (F2.8) vêm da geometria.
       // Parede com vão por contorno (docs/estudo-esquadrias/36): o vão não corta as faixas (o furo é a malha do cliente), então a camada parece uma
       // caixa cheia; como caixa ela sairia SEM o furo. Fica como geometria (`wallLayerSolid` → `camadaFurada`).
-      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) ? null : caixasDaCamada(fuseBands(wallLayerBandsAfterJunction(jl, rw, l)), rw.baseZ, comArestas);
+      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) ? null : caixasDaCamada(fuseBands(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
       if (camada) {
         for (const matriz of camada.matrizes) caixas.push({ wallId: rw.wallId, materialId: l.materialId, matriz });
         for (const x of camada.arestas) arestas.push(x);

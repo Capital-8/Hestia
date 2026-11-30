@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { resolveLevel, type ResolvedLevel } from '@hestia/engine';
+import { quantifyLevel, resolveLevel, type ResolvedLevel } from '@hestia/engine';
 import { view3dOf, type Project } from '@hestia/model';
 import { projetoParedeSobLaje } from '../../../../tests/termino-camada-casos.ts';
 import { ModelScene } from './scene3d.ts';
@@ -35,5 +35,25 @@ describe('3D: a laje com término por camada não se sobrepõe à parede, reta o
     // sem a junção a parede ocuparia 0,014 m³ a mais (valor medido antes da correção, parede x = 6 de 4 m): o volume da parede fica abaixo do bruto
     expect(w1.volA).toBeLessThan(2.3728);
     expect(w1.volA).toBeGreaterThan(2.35);
+  });
+
+  it('W73 preservado: as paredes paralelas à cumeeira alcançam o selo no 3D sem alterar quantitativos', () => {
+    const projeto = projetoParedeSobLaje(true);
+    const lv = resolveLevel(projeto, 'lv_0');
+    const tris = trianguloDaCena(cena(projeto));
+    for (const id of ['w0', 'w2']) {
+      const rw = lv.walls[id]!;
+      expect(rw.profileTopSeal).toBeDefined();
+      const maxSeal = Math.max(...rw.profileTopSeal!.map((pt) => rw.baseZ + pt.h));
+      const maxCut = Math.max(...rw.profileTop!.map((pt) => rw.baseZ + pt.h));
+      const maxBand = Math.max(...rw.layers.flatMap((l) => l.bands.map((b) => rw.baseZ + b.z1)));
+      expect(maxSeal).toBeGreaterThan(maxCut + 0.01);
+      expect(maxBand).toBeCloseTo(maxCut, 5);
+      const maxMeshZ = tris.reduce((m, t) => (t.id === id ? Math.max(m, t.v[2], t.v[5], t.v[8]) : m), -Infinity);
+      expect(maxMeshZ).toBeCloseTo(maxSeal, 4);
+    }
+    const q = quantifyLevel(projeto, lv);
+    expect(q.walls.find((w) => w.wallId === 'w0')!.volume).toBeGreaterThan(0);
+    expect(q.walls.find((w) => w.wallId === 'w2')!.volume).toBeGreaterThan(0);
   });
 });
