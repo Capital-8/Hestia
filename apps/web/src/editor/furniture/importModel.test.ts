@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { assetParts, createEmptyProject, ProjectStore, newId, type Furniture } from '@hestia/model';
 import { furnitureViewBudget, AVISO_TRIANGULOS_MOVEIS } from '@hestia/render';
 import { assetTriangles, saveSizeWarningMb } from './budget.ts';
-import { buildAssetFromModel, FURNITURE_CATEGORIES, hexToRgb, initialMaterialEdits, modelDims, rgbToHex, summarizeModel, toFurnitureInput, UNIT_FACTOR, vertexLevel, fileTooBig } from './importModel.ts';
+import { buildAssetFromModel, FURNITURE_CATEGORIES, hexToRgb, initialMaterialEdits, modelDims, rgbToHex, summarizeModel, toFurnitureInput, UNIT_FACTOR, vertexLevel, fileBigWarn, fileTooBig } from './importModel.ts';
 import { boxModel } from './testFixtures.ts';
 
 const opts = (model = boxModel()) => ({ name: 'Mesa', factor: 1, materials: initialMaterialEdits(model) });
@@ -62,9 +62,11 @@ describe('ImportedModel -> asset -> comando', () => {
     expect(s.project.furniture?.assets[a.id]).toBeDefined();
   });
 
-  it('limites: arquivo acima de 50 MB e vértices (aviso 300 mil, recusa 600 mil)', () => {
-    expect(fileTooBig(50 * 1024 * 1024)).toBe(false);
-    expect(fileTooBig(50 * 1024 * 1024 + 1)).toBe(true);
+  it('limites: arquivo acima de 500 MB (aviso acima de 100 MB) e vértices (aviso 300 mil, recusa 600 mil)', () => {
+    expect(fileTooBig(500 * 1024 * 1024)).toBe(false);
+    expect(fileTooBig(500 * 1024 * 1024 + 1)).toBe(true);
+    expect(fileBigWarn(100 * 1024 * 1024)).toBe(false);
+    expect(fileBigWarn(100 * 1024 * 1024 + 1)).toBe(true);
     expect(vertexLevel(300_000)).toBe('ok');
     expect(vertexLevel(300_001)).toBe('warn');
     expect(vertexLevel(600_001)).toBe('refuse');

@@ -137,9 +137,14 @@ export function summarizeModel(model: FurnitureImportedModel, factor = 1, up: Up
   };
 }
 
-/** Recusa por tamanho do ARQUIVO antes de ler (50 MB). */
+/** Recusa por tamanho do ARQUIVO antes de ler (acima de `IMPORT_LIMITS.refuseFileBytes`). */
 export function fileTooBig(bytes: number): boolean {
   return bytes > IMPORT_LIMITS.refuseFileBytes;
+}
+
+/** Aviso, sem bloquear, por tamanho do ARQUIVO grande (acima de `IMPORT_LIMITS.warnFileBytes`). */
+export function fileBigWarn(bytes: number): boolean {
+  return bytes > IMPORT_LIMITS.warnFileBytes;
 }
 
 /** Classificação por vértices: `ok`, `warn` (acima de 300 mil) ou `refuse` (acima de 600 mil). */

@@ -1,5 +1,5 @@
 import type { FurnitureImportedModel, ImportInWorkerOptions } from '@hestia/io';
-import { fileTooBig } from './importModel.ts';
+import { fileBigWarn, fileTooBig } from './importModel.ts';
 
 /** Extensões aceitas pelo seletor e pela área de soltar. */
 export const FURNITURE_ACCEPT = ['.skp', '.glb', '.gltf', '.obj', '.dae', '.fbx', '.zip'] as const;
@@ -23,14 +23,21 @@ export type FlowError =
   | { kind: 'cancelled' }
   | { kind: 'generic'; msg: string };
 
+/** Aviso que não impede a importação (arquivo grande). */
+export interface FlowWarning {
+  kind: 'big_file';
+  mb: number;
+}
+
 export interface FlowState {
   phase: FlowPhase;
   progress: { fraction: number; label: string };
   model: FurnitureImportedModel | null;
   error: FlowError | null;
+  warning: FlowWarning | null;
 }
 
-export const FLOW_IDLE: FlowState = { phase: 'idle', progress: { fraction: 0, label: '' }, model: null, error: null };
+export const FLOW_IDLE: FlowState = { phase: 'idle', progress: { fraction: 0, label: '' }, model: null, error: null, warning: null };
 
 const extOf = (n: string): string => /\.([a-z0-9]+)$/i.exec(n)?.[1]?.toLowerCase() ?? '';
 
@@ -85,7 +92,8 @@ export class ImportFlow {
     }
     const ac = new AbortController();
     this.abort = ac;
-    this.set({ ...FLOW_IDLE, phase: 'reading' });
+    const warning: FlowWarning | null = fileBigWarn(file.size) ? { kind: 'big_file', mb: Math.round(file.size / 1048576) } : null; // units-ok: MB de arquivo
+    this.set({ ...FLOW_IDLE, phase: 'reading', warning });
     try {
       const bytes = new Uint8Array(await file.arrayBuffer());
       if (id !== this.run) return;

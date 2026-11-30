@@ -105,8 +105,9 @@ export interface ImportedModel {
 export const IMPORT_LIMITS = {
   warnVerticesPerBlock: 300_000,
   refuseVerticesPerBlock: 600_000,
-  refuseFileBytes: 50 * 1024 * 1024,
-  maxEntityJsonBytes: 8 * 1024 * 1024,
+  /** Aviso (não bloqueia) acima deste tamanho de arquivo: pode demorar e usar muita memória. */
+  warnFileBytes: 100 * 1024 * 1024,
+  refuseFileBytes: 500 * 1024 * 1024,
 } as const;
 
 export interface ImportOptions {

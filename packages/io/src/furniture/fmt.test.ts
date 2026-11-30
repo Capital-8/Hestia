@@ -276,8 +276,10 @@ describe('ZIP e leitura por extensao', () => {
     expect(m.warnings.some((w) => /peca\.gltf/.test(w))).toBe(true);
   });
 
-  it('recusa arquivo acima de 50 MB antes de ler', async () => {
-    await expect(importFurnitureFile({ name: 'grande.obj', bytes: new Uint8Array(51 * 1024 * 1024) })).rejects.toThrow(/50 MB/);
+  it('recusa arquivo acima de 500 MB antes de ler', async () => {
+    // Só o tamanho importa para a recusa: não aloca 500 MB de verdade.
+    const grande = { length: 501 * 1024 * 1024 } as unknown as Uint8Array;
+    await expect(importFurnitureFile({ name: 'grande.obj', bytes: grande })).rejects.toThrow(/500 MB/);
   });
 
   it('extensao desconhecida vira erro em portugues', async () => {

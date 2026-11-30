@@ -7,15 +7,15 @@ import { importFbx } from './fbx.ts';
 import { checkAbort, extensionOf, ImportError, progress } from './fmtCommon.ts';
 import { importGltf } from './gltf.ts';
 import { importObj } from './obj.ts';
-import { readZip, ZIP_MAX_BYTES } from './zip.ts';
-import type { ImportedModel, ImportOptions } from './types.ts';
+import { readZip } from './zip.ts';
+import { IMPORT_LIMITS, type ImportedModel, type ImportOptions } from './types.ts';
 
 export const FURNITURE_EXTENSIONS = ['glb', 'gltf', 'obj', 'dae', 'fbx', 'zip'] as const;
 
 /** Importa um arquivo de mobiliario pelo nome (extensao). Erros saem como `ImportError` em portugues. */
 export async function importFurnitureFile(file: { name: string; bytes: Uint8Array }, opts?: ImportOptions): Promise<ImportedModel> {
   checkAbort(opts);
-  if (file.bytes.length > ZIP_MAX_BYTES) throw new ImportError('Arquivo acima de 50 MB: recusado por limite de memória.');
+  if (file.bytes.length > IMPORT_LIMITS.refuseFileBytes) throw new ImportError(`Arquivo acima de ${IMPORT_LIMITS.refuseFileBytes / (1024 * 1024)} MB: recusado por limite de memória.`); // units-ok: MB de arquivo
   const ext = extensionOf(file.name);
   progress(opts, 0, 'Iniciando importação');
   let model: ImportedModel;

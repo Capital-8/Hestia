@@ -40,9 +40,9 @@ function worldBox(m: ImportedModel) {
 }
 
 describe('importSkp: erros', () => {
-  it('recusa arquivo acima de 50 MB sem ler', async () => {
+  it('recusa arquivo acima de 500 MB sem ler', async () => {
     const big = { name: 'g.skp', bytes: { byteLength: IMPORT_LIMITS.refuseFileBytes + 1 } as unknown as Uint8Array };
-    await expect(importSkp(big)).rejects.toThrow(/50 MB/);
+    await expect(importSkp(big)).rejects.toThrow(/500 MB/);
   });
   it('arquivo invalido: erro claro em portugues', async () => {
     await expect(importSkp({ name: 'x.skp', bytes: new Uint8Array(500).fill(7) })).rejects.toThrow(/\.skp/);
