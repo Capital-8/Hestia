@@ -480,6 +480,10 @@ pub const GLASS_FROST_TRANSMIT_CUT: f32 = 0.85;
 pub const GLASS_DIFFUSE_BASE: f32 = 0.04;
 // fonte: calibre visual W47 — piso do atenuador direcional do reflexo IBL no vidro arquitetônico.
 pub const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
+// fonte: ficha G-profissional (item f) — teto por termo especular no vidro para suprimir fireflies em bordas de janela.
+pub const GLASS_SPECULAR_MAX_RADIANCE: f32 = 32.0;
+// fonte: ficha G-profissional (item f) — atenuação mínima do IBL de céu em vidros internos quando `sky_visibility` < 1 (evita salto binário SSR × céu).
+pub const GLASS_INTERIOR_IBL_FLOOR: f32 = 0.35;
 
 // --- Reflexos da cena: SSR hierárquico e reflexo planar (W51) ---------------------------------
 
@@ -493,8 +497,8 @@ pub const SSR_HIZ_MAX_LEVEL: u32 = 5;
 pub const SSR_MAX_STEPS_PREVIEW: u32 = 64;
 // fonte: captura still G-reflexos — teto de passos na travessia Hi-Z da captura em resolução cheia.
 pub const SSR_MAX_STEPS_CAPTURE: u32 = 128;
-// fonte: orçamento G-reflexos — passos Hi-Z por fragmento no reflexo de vidro (`alpha-pass`).
-pub const SSR_GLASS_MAX_STEPS: u32 = 32;
+// fonte: calibre G-profissional (item f) — passos Hi-Z por fragmento no reflexo de vidro em captura 1:1 (era 32, insuficiente sem pular misses na borda).
+pub const SSR_GLASS_MAX_STEPS: u32 = 64;
 // fonte: calibre arquitetônico W51 — alcance máximo do raio SSR em metros.
 pub const SSR_MAX_DISTANCE_M: f32 = 40.0;
 // fonte: calibre G-reflexos — fração do alcance máximo onde começa o fade de distância do SSR.

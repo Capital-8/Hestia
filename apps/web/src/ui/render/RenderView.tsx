@@ -44,6 +44,7 @@ import type { RenderPanelCapabilities } from './panel/OutputSection.tsx';
 import { GaleriaRender } from './galeria/GaleriaRender.tsx';
 import { resetarSecaoRender, useRenderViewAtalhos, useRenderViewMaterials } from './useRenderViewMaterials.ts';
 import { useRenderViewCenasCeu } from './useRenderViewCenasCeu.ts';
+import { useRenderViewVideoPath } from './useRenderViewVideoPath.ts';
 import './renderView.css';
 
 /** O que a composição aceita de fora (teste/override); em produção a integração fornece tudo. */
@@ -266,6 +267,15 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     [s.panel.advanced, activeTab, s.panel.openSections],
   );
   const videoBlocked = somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still';
+  const { selectedVideoKfId, setSelectedVideoKfId, stageCameraPath } = useRenderViewVideoPath({
+    render,
+    scenesStripOpen: s.scenesStripOpen,
+    scenesStripMode: s.scenesStripMode,
+    somenteLeitura,
+    irParaCenaSuave,
+    previaSettings: integracao.previaSettings,
+  });
+
   const panelScenes = useMemo(
     () => montarPanelScenesProps({
       views: render.views,
@@ -305,6 +315,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           onDropMaterial={(materialId, nx, ny) => {
             void handleDropMaterial(materialId, nx, ny);
           }}
+          cameraPath={stageCameraPath}
           acoes={acoesPalco}
           hud={{
             modo: s.navMode,
@@ -337,6 +348,20 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           salvarVistaSlot={salvarVistaSlot}
           onDefinirCamera={(camera) => (sessaoEfetiva ?? SESSAO_PENDENTE).definirCamera(camera)}
           onPreverAtmosphereHour={(timeOfDay) => integracao.previaSettings({ atmosphere: { timeOfDay } })}
+          onPreverFocusDof={(focusDistanceM, apertureFStop) =>
+            integracao.previaSettings({
+              lens: {
+                dofEnabled: true,
+                ...(focusDistanceM !== undefined ? { focusDistance: focusDistanceM } : {}),
+                ...(apertureFStop !== undefined ? { aperture: apertureFStop } : {}),
+              },
+            })
+          }
+          cameraAtual={() => (sessaoEfetiva ?? SESSAO_PENDENTE).cameraAtual()}
+          horaAtual={render.atmosphere.timeOfDay}
+          focoAtual={render.lens?.focusDistance ?? 10}
+          selectedKeyframeId={selectedVideoKfId}
+          onSelectKeyframe={setSelectedVideoKfId}
           onAbrirComponentes={() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null })}
         />
       </div>

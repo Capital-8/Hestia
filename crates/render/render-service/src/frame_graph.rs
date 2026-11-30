@@ -1444,6 +1444,17 @@ struct RtScene {
     tri_surfaces: Option<(wgpu::Buffer, u64)>,
 }
 
+/// Buffers HDR + GBuffer lidos da GPU para filtragem Intel OIDN em thread de CPU paralela (`G-profissional`).
+#[derive(Debug, Clone)]
+pub struct OidnRawBuffers {
+    pub width: u32,
+    pub height: u32,
+    pub hdr_bytes: Vec<u8>,
+    pub albedo_bytes: Vec<u8>,
+    pub normal_bytes: Vec<u8>,
+    pub awb_bytes: Option<[u8; 16]>,
+}
+
 impl FrameGraph {
     /// Cria o grafo assíncrono (usado pelo worker web).
     pub async fn new_async(width: u32, height: u32) -> Result<Self, FrameError> {
@@ -4237,38 +4248,157 @@ impl FrameGraph {
         Ok(out)
     }
 
+    fn read_awb_bytes(&self) -> Result<[u8; 16], FrameError> {
+        let staging = create_readback_sized(&self.gpu.device, 16, "hestia.oidn.awb_readback");
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.oidn.awb_copy"),
+        });
+        encoder.copy_buffer_to_buffer(self.awb.result_buffer(), 0, &staging, 0, 16);
+        self.gpu.queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        self.gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+        receiver
+            .recv()
+            .map_err(|error| FrameError::Gpu(error.to_string()))?
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+
+        let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
+        let mut out = [0_u8; 16];
+        out.copy_from_slice(&data[..16]);
+        drop(data);
+        staging.unmap();
+        Ok(out)
+    }
+
+    /// Lê HDR + GBuffer (albedo/normal) e opcionalmente o estado AWB para executar Intel OIDN em CPU paralela.
+    pub fn read_oidn_raw_buffers(&self, include_awb: bool) -> Result<OidnRawBuffers, FrameError> {
+        let width = self.width;
+        let height = self.height;
+        let hdr_bytes = self.read_texture_tight(&self.targets.hdr.texture, width, height, 8)?;
+        let albedo_bytes = self.read_texture_tight(&self.targets.gbuffer_albedo.texture, width, height, 4)?;
+        let normal_bytes = self.read_texture_tight(&self.targets.gbuffer_normal_rough.texture, width, height, 8)?;
+        let awb_bytes = if include_awb && self.awb_has_result {
+            Some(self.read_awb_bytes()?)
+        } else {
+            None
+        };
+        Ok(OidnRawBuffers {
+            width,
+            height,
+            hdr_bytes,
+            albedo_bytes,
+            normal_bytes,
+            awb_bytes,
+        })
+    }
+
+    /// Executa o Intel OIDN apenas na CPU sobre buffers previamente lidos (`Send`-seguro para linha de montagem).
+    #[must_use]
+    pub fn run_oidn_on_raw_buffers(raw: &OidnRawBuffers) -> Option<Vec<u8>> {
+        if !render_post::oidn::is_oidn_available() {
+            return None;
+        }
+        let color_rgb = render_post::oidn::unpack_rgba16f_to_rgb32(&raw.hdr_bytes, raw.width, raw.height).ok()?;
+        let albedo_rgb = render_post::oidn::unpack_rgba8_srgb_to_rgb32(&raw.albedo_bytes, raw.width, raw.height).ok();
+        let normal_rgb = render_post::oidn::unpack_normal_rgba16f_to_rgb32(&raw.normal_bytes, raw.width, raw.height).ok();
+
+        let mut bufs = render_post::oidn::OidnBuffers {
+            width: raw.width,
+            height: raw.height,
+            color_rgb,
+            albedo_rgb,
+            normal_rgb,
+        };
+        if !matches!(render_post::oidn::try_denoise_hdr_optional(&mut bufs), Ok(true)) {
+            return None;
+        }
+        render_post::oidn::pack_rgb32_into_rgba16f(&bufs.color_rgb, &raw.hdr_bytes).ok()
+    }
+
+    /// Reenvia o HDR limpo pelo OIDN para a GPU e executa exatamente o mesmo passe de tonemap da captura still.
+    pub fn tonemap_denoised_hdr_to_ldr(
+        &mut self,
+        packed_hdr: &[u8],
+        settings: &RenderSettings,
+        frozen_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+    ) -> Result<Vec<u8>, FrameError> {
+        let w = self.width;
+        let h = self.height;
+        self.gpu.queue.write_texture(
+            wgpu::TexelCopyTextureInfo {
+                texture: &self.targets.hdr.texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            packed_hdr,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(w * 8),
+                rows_per_image: Some(h),
+            },
+            wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+        );
+        let exposure_mode = settings.atmosphere.exposure.effective_mode();
+        let auto_exposure = exposure_mode.is_auto();
+        let tone = match frozen_ev {
+            Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
+            _ => ToneParams::from_settings(settings),
+        };
+        let photo = settings.effective_photo();
+        self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
+        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
+        if let Some(bytes) = awb_bytes {
+            self.awb.write_result_bytes(&self.gpu.queue, bytes);
+            self.awb_has_result = true;
+        }
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.still.oidn_tonemap"),
+        });
+        if photo.auto_white_balance && self.awb_has_result {
+            self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
+        }
+        let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
+            let _ = self
+                .local_tonemap
+                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, &self.targets.hdr.view, self.width, self.height);
+            Some(self.local_tonemap.output_view())
+        } else {
+            None
+        };
+        let tonemap_input = self
+            .tonemap
+            .texture_bind_group_for_photo_views(&self.gpu.device, &self.targets.hdr.view, &self.targets.hdr.view, base_luma_view);
+        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
+        self.gpu.queue.submit(Some(encoder.finish()));
+        self.read_ldr()
+    }
+
     /// Aplica Intel OIDN em runtime sobre `targets.hdr` usando `gbuffer.albedo` e `gbuffer.normalRough`
     /// como guias. Recua silenciosamente (`Ok(false)`) quando a biblioteca opcional não está presente.
     pub fn apply_ai_denoise_hdr(&mut self) -> Result<bool, FrameError> {
         if !render_post::oidn::is_oidn_available() {
             return Ok(false);
         }
+        let raw = self.read_oidn_raw_buffers(false)?;
+        let Some(packed) = Self::run_oidn_on_raw_buffers(&raw) else {
+            return Ok(false);
+        };
         let w = self.width;
         let h = self.height;
-        let hdr_bytes = self.read_texture_tight(&self.targets.hdr.texture, w, h, 8)?;
-        let albedo_bytes = self.read_texture_tight(&self.targets.gbuffer_albedo.texture, w, h, 4)?;
-        let normal_bytes = self.read_texture_tight(&self.targets.gbuffer_normal_rough.texture, w, h, 8)?;
-
-        let color_rgb = match render_post::oidn::unpack_rgba16f_to_rgb32(&hdr_bytes, w, h) {
-            Ok(v) => v,
-            Err(_) => return Ok(false),
-        };
-        let albedo_rgb = render_post::oidn::unpack_rgba8_srgb_to_rgb32(&albedo_bytes, w, h).ok();
-        let normal_rgb = render_post::oidn::unpack_normal_rgba16f_to_rgb32(&normal_bytes, w, h).ok();
-
-        let mut bufs = render_post::oidn::OidnBuffers {
-            width: w,
-            height: h,
-            color_rgb,
-            albedo_rgb,
-            normal_rgb,
-        };
-        let Ok(true) = render_post::oidn::try_denoise_hdr_optional(&mut bufs) else {
-            return Ok(false);
-        };
-        let Ok(packed) = render_post::oidn::pack_rgb32_into_rgba16f(&bufs.color_rgb, &hdr_bytes) else {
-            return Ok(false);
-        };
         self.gpu.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
                 texture: &self.targets.hdr.texture,
@@ -4297,39 +4427,11 @@ impl FrameGraph {
         if !settings.quality.ai_denoise_enabled() || !render_post::oidn::is_oidn_available() {
             return Ok(None);
         }
-        if !self.apply_ai_denoise_hdr()? {
+        let raw = self.read_oidn_raw_buffers(false)?;
+        let Some(packed) = Self::run_oidn_on_raw_buffers(&raw) else {
             return Ok(None);
-        }
-        let exposure_mode = settings.atmosphere.exposure.effective_mode();
-        let auto_exposure = exposure_mode.is_auto();
-        let tone = match frozen_ev {
-            Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
-            _ => ToneParams::from_settings(settings),
         };
-        let photo = settings.effective_photo();
-        self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
-        self.tonemap.update(&self.gpu.queue, tone.with_grain_seed(0.0));
-        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-            label: Some("hestia.still.oidn_tonemap"),
-        });
-        if photo.auto_white_balance && self.awb_has_result {
-            self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
-        }
-        let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
-            let _ = self
-                .local_tonemap
-                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, &self.targets.hdr.view, self.width, self.height);
-            Some(self.local_tonemap.output_view())
-        } else {
-            None
-        };
-        let tonemap_input = self
-            .tonemap
-            .texture_bind_group_for_photo_views(&self.gpu.device, &self.targets.hdr.view, &self.targets.hdr.view, base_luma_view);
-        self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
-        self.gpu.queue.submit(Some(encoder.finish()));
-        let pixels = self.read_ldr()?;
-        Ok(Some(pixels))
+        self.tonemap_denoised_hdr_to_ldr(&packed, settings, frozen_ev, None).map(Some)
     }
 }
 

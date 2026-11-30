@@ -276,6 +276,7 @@ export class RenderSessionStore extends RenderSessionBase {
     material: Record<string, unknown>,
     textures?: Array<Record<string, unknown>>,
     timeoutMs = 10_000,
+    studio?: 'neutral' | 'light' | 'dark',
   ): Promise<RenderMaterialPreviewResultMsg | null> {
     if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return Promise.resolve(null);
     if (this.backendInfo.estado !== 'pronta') return Promise.resolve(null);
@@ -298,6 +299,7 @@ export class RenderSessionStore extends RenderSessionBase {
         size,
         material,
         ...(textures && textures.length > 0 ? { textures } : {}),
+        ...(studio && studio !== 'neutral' ? { studio } : {}),
       });
     });
   }

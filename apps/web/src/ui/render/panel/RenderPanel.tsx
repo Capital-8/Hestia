@@ -257,7 +257,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
           disabled={!!blockReason}
           onClick={resetAll}
         >
-          {t('rv_panel_reset_all_short')}
+          <Icon name="reset" size={14} />
         </button>
       </header>
 
@@ -322,7 +322,7 @@ export const RenderPanel = memo(function RenderPanel(props: RenderPanelProps): R
                 disabled={!!blockReason}
                 onClick={resetActiveTab}
               >
-                ↺
+                <Icon name="reset" size={14} />
               </button>
             ) : null}
           </div>

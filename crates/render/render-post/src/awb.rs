@@ -142,7 +142,7 @@ impl AwbPass {
         let result = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("hestia.awb.result"),
             contents: bytemuck::cast_slice(&[1.0_f32, 1.0, 1.0, 1.0]),
-            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC,
+            usage: wgpu::BufferUsages::STORAGE | wgpu::BufferUsages::COPY_SRC | wgpu::BufferUsages::COPY_DST,
         });
         let group0 = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.awb.buffers.bind"),
@@ -241,5 +241,10 @@ impl AwbPass {
     #[must_use]
     pub fn result_buffer(&self) -> &wgpu::Buffer {
         &self.result
+    }
+
+    /// Restaura os 16 bytes do ganho AWB no buffer GPU (usado no estágio de tonemap da linha de montagem).
+    pub fn write_result_bytes(&self, queue: &wgpu::Queue, bytes: &[u8; 16]) {
+        queue.write_buffer(&self.result, 0, bytes);
     }
 }

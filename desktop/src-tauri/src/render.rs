@@ -1345,20 +1345,20 @@ pub async fn render_salvar_captura_como(app: AppHandle, projeto: Option<PastaPro
     let arquivo_prefs = arquivo_preferencias(&app)?;
     let prefs = ler_preferencias_em(&arquivo_prefs);
     let inicial = pasta_inicial_salvar(prefs.ultima_pasta.as_deref(), Some(&pasta_origem));
-    let destino = if prefs.salvar_sem_perguntar && inicial.is_some() {
-        let pasta = inicial.expect("verificado acima");
-        Some(pasta.join(imagem.clone()))
-    } else {
-        let mut dialogo = app_dialogo.dialog().file().set_file_name(&imagem);
-        if let Some(pasta) = inicial {
-            dialogo = dialogo.set_directory(pasta);
-        }
-        match tauri::async_runtime::spawn_blocking(move || dialogo.blocking_save_file())
-            .await
-            .map_err(|e| format!("diálogo de salvar falhou: {e}"))?
-        {
-            Some(caminho) => Some(caminho.into_path().map_err(|e| format!("caminho inválido: {e}"))?),
-            None => None,
+    let destino = match (prefs.salvar_sem_perguntar, inicial) {
+        (true, Some(pasta)) => Some(pasta.join(imagem.clone())),
+        (_, inicial) => {
+            let mut dialogo = app_dialogo.dialog().file().set_file_name(&imagem);
+            if let Some(pasta) = inicial {
+                dialogo = dialogo.set_directory(pasta);
+            }
+            match tauri::async_runtime::spawn_blocking(move || dialogo.blocking_save_file())
+                .await
+                .map_err(|e| format!("diálogo de salvar falhou: {e}"))?
+            {
+                Some(caminho) => Some(caminho.into_path().map_err(|e| format!("caminho inválido: {e}"))?),
+                None => None,
+            }
         }
     };
     let Some(destino) = destino else {

@@ -44,7 +44,8 @@ export const ScenesPanelSection = memo(function ScenesPanelSection(props?: Rende
             disabled={disabled}
             onClick={() => props?.onSaveNew()}
           >
-            {t('rv_cenas_nova')}
+            <Icon name="plus" size={13} />
+            <span>{t('rv_cenas_nova').replace(/^\+\s*/, '')}</span>
           </button>
           <button
             type="button"
@@ -76,7 +77,8 @@ export const ScenesPanelSection = memo(function ScenesPanelSection(props?: Rende
             disabled={!props}
             onClick={() => props?.onSetStripMode('video')}
           >
-            {t('rv_video_mode')}
+            <Icon name="film" size={13} />
+            <span>{t('rv_video_mode')}</span>
           </button>
         </div>
 
@@ -116,7 +118,8 @@ export const ScenesPanelSection = memo(function ScenesPanelSection(props?: Rende
             disabled={!props || props.videoBlocked === true}
             onClick={() => props?.onGenerateVideo()}
           >
-            {t('rv_video_generate')}
+            <Icon name="film" size={13} />
+            <span>{t('rv_video_generate')}</span>
           </button>
           {props && props.ffmpegAvailable === false ? (
             <p className="rp-warn-msg">{t('rv_video_missing_ffmpeg_hint')}</p>

@@ -6,15 +6,34 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RENDER_ATMOSPHERE, DEFAULT_RENDER_VIDEO, type RenderSavedView } from '@hestia/model';
 import type { SceneCamera } from '@hestia/plugin-api';
 import {
+  adicionarKeyframeDaCamera,
+  aplicarEasing,
+  atualizarDuracaoTrecho,
   catmullRomVec3,
   construirKeyframesDeVideo,
+  construirKeyframesDiretos,
+  converterCenasParaKeyframes,
+  duplicarKeyframe,
+  duracaoTotalKeyframes,
   duracaoTotalVideo,
+  estimarTempoExportacaoVideo,
   interpolarCameraEmTempo,
   interpolarHora,
   interpolarTransicaoCamera,
+  interpolarTrilhaFoco,
+  interpolarTrilhaHora,
+  moverTempoKeyframe,
   nomeQuadroPng,
+  removerKeyframe,
+  reordenarKeyframe,
+  resolverKeyframesAtivos,
   totalQuadrosVideo,
 } from './interpolacao.ts';
+import {
+  amostrarCurvaCamera3D,
+  deslocarPontoNoPlanoDaCamera,
+  projetarPonto3D,
+} from './cameraPath.ts';
 
 const cam = (x: number, y = -6, z = 2, lookX = 0): SceneCamera => ({
   projection: 'perspective',
@@ -89,5 +108,108 @@ describe('video/interpolacao — Catmull-Rom, SLERP, hora e quadros PNG', () => 
     const corte = interpolarCameraEmTempo(keys, 5.5);
     expect(corte?.camera.position.x).toBeCloseTo(10, 4);
     expect(corte?.hour).toBe(12);
+  });
+
+  it('aplicarEasing respeita monotonicidade, extremidades e curvas linear / ease-in / ease-out / ease-in-out', () => {
+    for (const easing of ['linear', 'ease-in', 'ease-out', 'ease-in-out'] as const) {
+      expect(aplicarEasing(0, easing)).toBe(0);
+      expect(aplicarEasing(1, easing)).toBe(1);
+      expect(aplicarEasing(0.5, easing)).toBeGreaterThan(0);
+      expect(aplicarEasing(0.5, easing)).toBeLessThan(1);
+    }
+    expect(aplicarEasing(0.25, 'ease-in')).toBeLessThan(aplicarEasing(0.25, 'linear'));
+    expect(aplicarEasing(0.25, 'ease-out')).toBeGreaterThan(aplicarEasing(0.25, 'linear'));
+    expect(aplicarEasing(0.5, 'ease-in-out')).toBeCloseTo(0.5, 6);
+  });
+
+  it('trilhas de hora e foco interpolam suavemente entre 3 pontos sem salto brusco e cruzam meia-noite', () => {
+    const kfs = construirKeyframesDiretos(
+      [
+        { id: 'k1', timeS: 0, camera: cam(0), hour: 22, focusDistanceM: 4, apertureFStop: 2.8, easing: 'ease-in-out' },
+        { id: 'k2', timeS: 4, camera: cam(6), hour: 2, focusDistanceM: 12, apertureFStop: 5.6, easing: 'linear' },
+        { id: 'k3', timeS: 8, camera: cam(12), hour: 8, focusDistanceM: 8, apertureFStop: 4.0, easing: 'ease-out' },
+      ],
+      { hourTrackEnabled: true, dofTrackEnabled: true },
+    );
+
+    const t1 = interpolarTrilhaHora(kfs, 2);
+    expect(t1).toBeCloseTo(0, 4);
+    const t2 = interpolarTrilhaHora(kfs, 6);
+    expect(t2).toBeGreaterThan(4.5);
+    expect(t2).toBeLessThan(5.5);
+
+    const foco = interpolarTrilhaFoco(kfs, 2);
+    expect(foco.focusDistanceM).toBeCloseTo(8, 4);
+    expect(foco.apertureFStop).toBeCloseTo(4.2, 3);
+  });
+
+  it('edita keyframes diretos (adicionar, mover, duracao, duplicar, reordenar, remover), importa cenas e estima exportacao', () => {
+    const views: RenderSavedView[] = [
+      { slot: 1, name: 'Sala', camera: cam(0), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 10 } },
+      { slot: 2, name: 'Varanda', camera: cam(10), atmosphere: { ...DEFAULT_RENDER_ATMOSPHERE, timeOfDay: 15 } },
+    ];
+    let list = converterCenasParaKeyframes(views, 4);
+    expect(list).toHaveLength(2);
+    expect(list[1]!.timeS).toBe(4);
+
+    list = adicionarKeyframeDaCamera(list, cam(20), { name: 'Fundo', hour: 18, duracaoPadraoS: 3 });
+    expect(list).toHaveLength(3);
+    expect(list[2]!.timeS).toBe(7);
+
+    // Tentar mover o ponto do meio para além dos vizinhos respeita margem mínima de 0,25 s
+    list = moverTempoKeyframe(list, list[1]!.id, 99);
+    expect(list[1]!.timeS).toBeCloseTo(6.75, 2);
+
+    list = atualizarDuracaoTrecho(list, 0, 5);
+    expect(list[1]!.timeS).toBeCloseTo(5, 2);
+
+    list = duplicarKeyframe(list, list[1]!.id);
+    expect(list).toHaveLength(4);
+
+    const reord = reordenarKeyframe(list, 0, 1);
+    expect(reord[0]!.name).toBe('Varanda');
+    expect(reord[0]!.timeS).toBe(0);
+
+    const removido = removerKeyframe(reord, reord[3]!.id);
+    expect(removido).toHaveLength(3);
+
+    const resolvidosDiretos = resolverKeyframesAtivos(views, { ...DEFAULT_RENDER_VIDEO, keyframes: removido });
+    expect(resolvidosDiretos).toHaveLength(3);
+    expect(duracaoTotalKeyframes(resolvidosDiretos)).toBeGreaterThan(0);
+
+    const resolvidosLegado = resolverKeyframesAtivos(views, { ...DEFAULT_RENDER_VIDEO });
+    expect(resolvidosLegado).toHaveLength(2);
+
+    const est = estimarTempoExportacaoVideo({
+      width: 1920,
+      height: 1080,
+      fps: 30,
+      durationS: 8,
+      quality: 'fast',
+    });
+    expect(est.totalFrames).toBe(240);
+    expect(est.estimatedSeconds).toBeGreaterThan(0);
+  });
+
+  it('cameraPath projeta pontos 3D visiveis e oculta pontos atras da camera, amostra curva e desloca no plano da camera', () => {
+    const viewCam = cam(0, -10, 2, 0);
+    const frente = projetarPonto3D({ x: 0, y: 0, z: 2 }, viewCam, 800, 600);
+    expect(frente.visible).toBe(true);
+    expect(frente.x).toBeCloseTo(400, 1);
+    expect(frente.y).toBeCloseTo(300, 1);
+
+    const atras = projetarPonto3D({ x: 0, y: -20, z: 2 }, viewCam, 800, 600);
+    expect(atras.visible).toBe(false);
+
+    const kfs = construirKeyframesDiretos([
+      { id: 'a', timeS: 0, camera: cam(0) },
+      { id: 'b', timeS: 4, camera: cam(8) },
+    ]);
+    const amostras = amostrarCurvaCamera3D(kfs, 8);
+    expect(amostras.length).toBeGreaterThanOrEqual(8);
+
+    const movido = deslocarPontoNoPlanoDaCamera({ x: 0, y: 0, z: 2 }, 100, -50, viewCam, 800, 600);
+    expect(movido.x).toBeGreaterThan(0);
+    expect(movido.z).toBeGreaterThan(2);
   });
 });

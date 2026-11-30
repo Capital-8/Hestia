@@ -375,10 +375,29 @@ export interface RenderSavedView {
 
 /** Tipo de transição entre pontos-chave de vídeo (`G-video`). */
 export type RenderVideoTransition = 'smooth' | 'cut' | 'hold';
+/** Curva de suavização por trecho na linha do tempo de vídeo (`G-profissional`). */
+export type RenderVideoEasing = 'ease-in-out' | 'ease-in' | 'ease-out' | 'linear';
+/** Formato de saída do vídeo (`mp4` com ffmpeg ou sequência `png`). Aditivo (`G-profissional`). */
+export type RenderVideoOutputFormat = 'mp4' | 'png';
 /** Modo de qualidade do vídeo (`G-video`): `fast` = prévia (poucas amostras), `final` = captura. */
 export type RenderVideoQuality = 'fast' | 'final';
 /** Taxa de quadros suportada na UI do vídeo por cenas (`G-video`). */
 export type RenderVideoFps = 24 | 30 | 60;
+
+/** Ponto-chave de câmera/hora/foco direto na linha do tempo de vídeo (`G-profissional`). */
+export interface RenderVideoKeyframe {
+  id: string;
+  timeS: number;
+  camera: RenderSavedViewPose;
+  name?: string;
+  sourceSlot?: number;
+  easing?: RenderVideoEasing;
+  transition?: RenderVideoTransition;
+  hour?: number;
+  focusDistanceM?: number;
+  apertureFStop?: number;
+  thumb?: string;
+}
 
 /** Ponto-chave de cena na linha do tempo do vídeo (`G-video`). */
 export interface RenderVideoClip {
@@ -388,7 +407,7 @@ export interface RenderVideoClip {
   animateHour?: boolean;
 }
 
-/** Configuração aditiva de vídeo por cenas no projeto (`Project.render.video`, fora do `settingsHash`). */
+/** Configuração aditiva de vídeo por cenas/keyframes no projeto (`Project.render.video`, fora do `settingsHash`). */
 export interface RenderVideoSettings {
   clips: RenderVideoClip[];
   fps: RenderVideoFps;
@@ -397,6 +416,16 @@ export interface RenderVideoSettings {
   quality: RenderVideoQuality;
   samplesPerFrame?: number;
   name: string;
+  /** Keyframes diretos editáveis na timeline profissional (`G-profissional`, aditivo). */
+  keyframes?: RenderVideoKeyframe[];
+  /** Formato de exportação: `mp4` (padrão quando ausente) ou sequência `png` (`G-profissional`, aditivo). */
+  outputFormat?: RenderVideoOutputFormat;
+  /** Trilha de hora do dia na linha do tempo (`G-profissional`, aditivo). */
+  hourTrackEnabled?: boolean;
+  /** Trilha opcional de foco / profundidade de campo (`G-profissional`, aditivo). */
+  dofTrackEnabled?: boolean;
+  /** Exibir caminho da câmera 3D no palco (`G-profissional`, aditivo). */
+  showCameraPath?: boolean;
 }
 
 /** Bloco persistido do projeto. */
@@ -680,6 +709,8 @@ export const RECOMMENDED_RENDER_PHOTO: RenderPhotoSettings = {
 export const DEFAULT_RENDER_OUTPUT: RenderOutputDefaults = { width: 1920, height: 1080, formats: ['png', 'exr'], samples: 64, alpha: true };
 /** Constantes e padrões aditivos de vídeo por cenas (`G-video`). */
 export const RENDER_VIDEO_TRANSITIONS: readonly RenderVideoTransition[] = ['smooth', 'cut', 'hold'];
+export const RENDER_VIDEO_EASINGS: readonly RenderVideoEasing[] = ['ease-in-out', 'ease-in', 'ease-out', 'linear'];
+export const RENDER_VIDEO_OUTPUT_FORMATS: readonly RenderVideoOutputFormat[] = ['mp4', 'png'];
 export const RENDER_VIDEO_QUALITIES: readonly RenderVideoQuality[] = ['fast', 'final'];
 export const RENDER_VIDEO_FPS: readonly RenderVideoFps[] = [24, 30, 60];
 export const RENDER_VIDEO_LIMITS = {
@@ -1667,7 +1698,7 @@ function normalizeVideo(raw: unknown, path: string, ctx: NormalizeCtx): RenderVi
       markInvalid(ctx, `${path}.name`);
     }
   }
-  return {
+  const outVideo: RenderVideoSettings = {
     ...raw,
     clips,
     fps,
@@ -1677,6 +1708,109 @@ function normalizeVideo(raw: unknown, path: string, ctx: NormalizeCtx): RenderVi
     samplesPerFrame,
     name,
   };
+  if (raw.outputFormat !== undefined) {
+    outVideo.outputFormat = enumOf(raw.outputFormat, RENDER_VIDEO_OUTPUT_FORMATS, 'mp4', `${path}.outputFormat`, ctx);
+  }
+  if (raw.hourTrackEnabled !== undefined) {
+    outVideo.hourTrackEnabled = boolOf(raw.hourTrackEnabled, true, `${path}.hourTrackEnabled`, ctx);
+  }
+  if (raw.dofTrackEnabled !== undefined) {
+    outVideo.dofTrackEnabled = boolOf(raw.dofTrackEnabled, false, `${path}.dofTrackEnabled`, ctx);
+  }
+  if (raw.showCameraPath !== undefined) {
+    outVideo.showCameraPath = boolOf(raw.showCameraPath, true, `${path}.showCameraPath`, ctx);
+  }
+  if (raw.keyframes !== undefined) {
+    if (!Array.isArray(raw.keyframes)) {
+      markInvalid(ctx, `${path}.keyframes`);
+      delete outVideo.keyframes;
+    } else {
+      const kfs: RenderVideoKeyframe[] = [];
+      const isVec3 = (v: unknown): v is { x: number; y: number; z: number } =>
+        isObject(v) &&
+        typeof v.x === 'number' && Number.isFinite(v.x) &&
+        typeof v.y === 'number' && Number.isFinite(v.y) &&
+        typeof v.z === 'number' && Number.isFinite(v.z);
+      raw.keyframes.forEach((entrada, indice) => {
+        const kPath = `${path}.keyframes[${indice}]`;
+        if (!isObject(entrada)) {
+          markInvalid(ctx, kPath);
+          return;
+        }
+        const id = typeof entrada.id === 'string' && entrada.id.trim().length > 0 ? entrada.id.trim().slice(0, 64) : `kf-${indice + 1}`;
+        const timeS = numOf(entrada.timeS, indice * 4, 0, 3600, `${kPath}.timeS`, ctx);
+        const cam = entrada.camera;
+        if (
+          !isObject(cam) ||
+          !isVec3(cam.position) ||
+          !isVec3(cam.target) ||
+          !isVec3(cam.up) ||
+          typeof cam.fovY !== 'number' || !Number.isFinite(cam.fovY) || cam.fovY <= 0 ||
+          typeof cam.near !== 'number' || !Number.isFinite(cam.near) || cam.near <= 0 ||
+          typeof cam.far !== 'number' || !Number.isFinite(cam.far) || cam.far <= cam.near
+        ) {
+          markInvalid(ctx, `${kPath}.camera`);
+          return;
+        }
+        const projection = cam.projection === 'orthographic' ? 'orthographic' : 'perspective';
+        const orthoHeight = typeof cam.orthoHeight === 'number' && Number.isFinite(cam.orthoHeight) && cam.orthoHeight >= 0 ? cam.orthoHeight : 0;
+        const kf: RenderVideoKeyframe = {
+          id,
+          timeS,
+          camera: {
+            projection,
+            position: { x: cam.position.x, y: cam.position.y, z: cam.position.z },
+            target: { x: cam.target.x, y: cam.target.y, z: cam.target.z },
+            up: { x: cam.up.x, y: cam.up.y, z: cam.up.z },
+            fovY: cam.fovY,
+            orthoHeight,
+            near: cam.near,
+            far: cam.far,
+          },
+        };
+        if (typeof entrada.name === 'string' && entrada.name.trim().length > 0) kf.name = entrada.name.trim().slice(0, 80);
+        if (entrada.sourceSlot !== undefined) {
+          kf.sourceSlot = intOf(entrada.sourceSlot, 1, 1, RENDER_MAX_SAVED_VIEWS, `${kPath}.sourceSlot`, ctx);
+        }
+        if (entrada.easing !== undefined) {
+          kf.easing = enumOf(entrada.easing, RENDER_VIDEO_EASINGS, 'ease-in-out', `${kPath}.easing`, ctx);
+        }
+        if (entrada.transition !== undefined) {
+          kf.transition = enumOf(entrada.transition, RENDER_VIDEO_TRANSITIONS, 'smooth', `${kPath}.transition`, ctx);
+        }
+        if (entrada.hour !== undefined) {
+          kf.hour = numOf(entrada.hour, 14, 0, 24, `${kPath}.hour`, ctx);
+        }
+        if (entrada.focusDistanceM !== undefined) {
+          if (
+            typeof entrada.focusDistanceM === 'number' &&
+            Number.isFinite(entrada.focusDistanceM) &&
+            (entrada.focusDistanceM === 0 || (entrada.focusDistanceM >= RENDER_LENS_LIMITS.focusDistanceMin && entrada.focusDistanceM <= RENDER_LENS_LIMITS.focusDistanceMax))
+          ) {
+            kf.focusDistanceM = entrada.focusDistanceM;
+          } else {
+            markInvalid(ctx, `${kPath}.focusDistanceM`);
+          }
+        }
+        if (entrada.apertureFStop !== undefined) {
+          kf.apertureFStop = numOf(
+            entrada.apertureFStop,
+            DEFAULT_RENDER_LENS.aperture,
+            RENDER_LENS_LIMITS.apertureMin,
+            RENDER_LENS_LIMITS.apertureMax,
+            `${kPath}.apertureFStop`,
+            ctx,
+          );
+        }
+        if (typeof entrada.thumb === 'string' && entrada.thumb.length <= SAVED_VIEW_THUMB_MAX && SAVED_VIEW_THUMB_RE.test(entrada.thumb)) {
+          kf.thumb = entrada.thumb;
+        }
+        kfs.push(kf);
+      });
+      outVideo.keyframes = kfs.sort((a, b) => a.timeS - b.timeS);
+    }
+  }
+  return outVideo;
 }
 
 /** Resultado da normalização de um bloco cru: o bloco efetivo e os caminhos inválidos (para aviso/recusa). */

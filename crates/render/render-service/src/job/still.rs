@@ -387,16 +387,41 @@ impl StillRenderer for GpuStillRenderer {
             seed: self.seed.as_ref(),
             progressive_latest: settings.quality.pathtrace_enabled(),
         };
+        let preview_oidn_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let mut preview_oidn_handle: Option<std::thread::JoinHandle<()>> = None;
+        let async_preview_oidn = acc_opts.progressive_latest && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available();
+
         let frame = accumulate_capture_with_options(
             acc_opts,
-            |_index| {
-                graph
+            |index| {
+                let sample = graph
                     .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
-                    .map_err(map_frame_error)
+                    .map_err(map_frame_error)?;
+                let done_count = index + 1;
+                if async_preview_oidn && done_count >= 4 && done_count.is_power_of_two() && !preview_oidn_busy.swap(true, std::sync::atomic::Ordering::AcqRel) {
+                    if let Some(prev) = preview_oidn_handle.take() {
+                        let _ = prev.join();
+                    }
+                    if let Ok(raw) = graph.read_oidn_raw_buffers(false) {
+                        let ev = state.frozen_ev().unwrap_or(0.0);
+                        let scale = 2.0_f32.powf(ev);
+                        preview_oidn_handle = Some(spawn_async_preview_oidn(
+                            raw,
+                            geometry.width,
+                            geometry.height,
+                            scale,
+                            live.clone(),
+                            std::sync::Arc::clone(&preview_oidn_busy),
+                        ));
+                    } else {
+                        preview_oidn_busy.store(false, std::sync::atomic::Ordering::Release);
+                    }
+                }
+                Ok(sample)
             },
             |accumulated, tick| {
                 let due = last_preview.is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
-                if due {
+                if due && !preview_oidn_busy.load(std::sync::atomic::Ordering::Acquire) {
                     let pixels = accumulated.downsample(geometry.width, geometry.height);
                     live.store(LiveFrame {
                         width: geometry.width,
@@ -409,6 +434,9 @@ impl StillRenderer for GpuStillRenderer {
                 Ok(())
             },
         );
+        if let Some(prev) = preview_oidn_handle.take() {
+            let _ = prev.join();
+        }
         // O grafo volta ao renderer (um novo `render` reusa os pipelines); a acumulação não.
         let frozen_ev = state.frozen_ev();
         self.state = None;
@@ -429,6 +457,41 @@ impl StillRenderer for GpuStillRenderer {
         self.graph = Some(graph);
         Ok(frame)
     }
+}
+
+fn spawn_async_preview_oidn(
+    raw: crate::frame_graph::OidnRawBuffers,
+    preview_w: u32,
+    preview_h: u32,
+    exposure_scale: f32,
+    live: LiveOutput,
+    busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
+) -> std::thread::JoinHandle<()> {
+    std::thread::spawn(move || {
+        if let Some(packed) = FrameGraph::run_oidn_on_raw_buffers(&raw) {
+            if let Ok(rgb) = render_post::oidn::unpack_rgba16f_to_rgb32(&packed, raw.width, raw.height) {
+                let tw = preview_w.min(raw.width).max(1);
+                let th = preview_h.min(raw.height).max(1);
+                let mut pixels = vec![255_u8; (tw as usize) * (th as usize) * 4];
+                for y in 0..th {
+                    let sy = ((u64::from(y) * u64::from(raw.height)) / u64::from(th)) as usize;
+                    for x in 0..tw {
+                        let sx = ((u64::from(x) * u64::from(raw.width)) / u64::from(tw)) as usize;
+                        let si = (sy * (raw.width as usize) + sx) * 3;
+                        let di = ((y as usize) * (tw as usize) + (x as usize)) * 4;
+                        let hdr = [rgb[si].max(0.0), rgb[si + 1].max(0.0), rgb[si + 2].max(0.0)];
+                        let mapped = render_post::tonemap_cpu::aces_hill(hdr, exposure_scale);
+                        let q = render_post::quantize_srgb(mapped, x, y, 0);
+                        pixels[di] = q[0];
+                        pixels[di + 1] = q[1];
+                        pixels[di + 2] = q[2];
+                    }
+                }
+                live.store(LiveFrame { width: tw, height: th, pixels });
+            }
+        }
+        busy.store(false, std::sync::atomic::Ordering::Release);
+    })
 }
 
 fn map_frame_error(error: FrameError) -> StillError {

@@ -231,7 +231,11 @@ fn preload_companions(dir: &Path) -> Vec<Library> {
     // imagens já carregadas (sem reescrever os binários, que têm assinatura de código). A validar em
     // macOS real (LEIA-ME do componente, pendência G).
     #[cfg(target_os = "macos")]
-    let candidates = ["libtbb.12.dylib", "libOpenImageDenoise_core.2.3.3.dylib", "libOpenImageDenoise_device_cpu.2.3.3.dylib"];
+    let candidates = [
+        "libtbb.12.dylib",
+        "libOpenImageDenoise_core.2.3.3.dylib",
+        "libOpenImageDenoise_device_cpu.2.3.3.dylib",
+    ];
     #[cfg(target_os = "windows")]
     let candidates = ["tbb12.dll", "OpenImageDenoise_core.dll"];
     #[cfg(not(any(target_os = "windows", target_os = "macos")))]

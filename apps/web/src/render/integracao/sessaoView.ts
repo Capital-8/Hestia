@@ -33,9 +33,8 @@ import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
 import { vistasDoProjeto } from '../camera/vistas.ts';
 import {
-  construirKeyframesDeVideo,
-  duracaoTotalVideo,
-  resolverClipesPadrao,
+  duracaoTotalKeyframes,
+  resolverKeyframesAtivos,
 } from '../video/interpolacao.ts';
 import {
   perfilDoHost,
@@ -167,7 +166,14 @@ export class IntegracaoRenderView {
       gravarDisco: (hash, size, data) =>
         this.perfil === 'desktop' ? gravarCacheEsferaHost(hash, size, data) : Promise.resolve(false),
       renderizar: async (pedido) => {
-        const res = await this.store?.pedirEsferaMaterial(pedido.hash, pedido.size, pedido.material, pedido.textures);
+        const res = await this.store?.pedirEsferaMaterial(
+          pedido.hash,
+          pedido.size,
+          pedido.material,
+          pedido.textures,
+          10_000,
+          pedido.studio,
+        );
         return res?.thumbBase64 ? `data:image/png;base64,${res.thumbBase64}` : null;
       },
     });
@@ -602,8 +608,7 @@ export class IntegracaoRenderView {
     const render = renderOf(editor.project);
     const views = vistasDoProjeto(render.views);
     const videoCfg = render.video ?? DEFAULT_RENDER_VIDEO;
-    const clipes = resolverClipesPadrao(views, videoCfg);
-    const keyframes = construirKeyframesDeVideo(views, clipes);
+    const keyframes = resolverKeyframesAtivos(views, videoCfg);
     if (keyframes.length === 0) return;
     // Garante pelo menos 2 pontos-chave no fio (`job-request.schema.json` minItems=2).
     const kfWire = keyframes.map((k) => ({
@@ -613,12 +618,14 @@ export class IntegracaoRenderView {
       up: { ...k.camera.up },
       fovY: k.camera.fovY,
       ...(k.hour !== undefined ? { hour: k.hour } : {}),
-      easing: 'smooth' as const,
+      easing: (k.easing ?? 'ease-in-out') as 'ease-in-out' | 'ease-in' | 'ease-out' | 'linear',
       smoothStartStop: true,
       transition: k.transition,
       animateHour: k.animateHour,
+      ...(k.focusDistanceM !== undefined ? { focusDistanceM: k.focusDistanceM } : {}),
+      ...(k.apertureFStop !== undefined ? { apertureFStop: k.apertureFStop } : {}),
     }));
-    const duracao = Math.max(0.25, duracaoTotalVideo(clipes));
+    const duracao = Math.max(0.25, duracaoTotalKeyframes(keyframes));
     if (kfWire.length === 1) {
       const k0 = kfWire[0]!;
       kfWire.push({ ...k0, timestampSeconds: duracao });
@@ -642,13 +649,14 @@ export class IntegracaoRenderView {
     if (!this.aberto || this.store !== store) return;
     const limpo = (videoCfg.name || 'video').replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'video';
     const samplesPerFrame = videoCfg.quality === 'fast' ? 2 : Math.max(1, videoCfg.samplesPerFrame ?? 16);
+    const outFormat = videoCfg.outputFormat ?? 'mp4';
     useRenderView.setState({ videoNotice: null });
     store.iniciarVideo({
       path: {
         fps: videoCfg.fps,
         durationSeconds: duracao,
         bitrate: 'maximum',
-        format: 'mp4',
+        format: outFormat,
         codec: 'auto',
         keyframes: kfWire,
         qualityMode: videoCfg.quality,
@@ -659,7 +667,7 @@ export class IntegracaoRenderView {
         basename: limpo,
         width: videoCfg.width,
         height: videoCfg.height,
-        format: 'mp4',
+        format: outFormat,
         alpha: false,
       },
     });
@@ -835,20 +843,25 @@ export class IntegracaoRenderView {
         const framesDir = snap.result.outputs[0]?.path;
         const fps = snap.result.outputs[0]?.fps ?? videoCfg.fps;
         if (framesDir && this.perfil === 'desktop') {
-          const cleanDir = framesDir.replace(/[\\/]+$/, '');
-          const mp4Path = `${cleanDir}.mp4`;
-          void codificarVideoMp4Host(framesDir, mp4Path, fps)
-            .then((res) => {
-              const lang = useI18n.getState().lang;
-              if (res.encoded && res.mp4Path) {
-                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
-              } else if (res.warning === 'ffmpeg_missing') {
-                useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
-              } else {
-                useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
-              }
-            })
-            .catch(() => undefined);
+          if (videoCfg.outputFormat === 'png') {
+            const lang = useI18n.getState().lang;
+            useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_png', { dir: framesDir }) });
+          } else {
+            const cleanDir = framesDir.replace(/[\\/]+$/, '');
+            const mp4Path = `${cleanDir}.mp4`;
+            void codificarVideoMp4Host(framesDir, mp4Path, fps)
+              .then((res) => {
+                const lang = useI18n.getState().lang;
+                if (res.encoded && res.mp4Path) {
+                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_done_mp4', { path: res.mp4Path }) });
+                } else if (res.warning === 'ffmpeg_missing') {
+                  useRenderView.setState({ videoNotice: traduzirI18n(lang, 'rv_video_no_ffmpeg', { dir: res.framesDir }) });
+                } else {
+                  useRenderView.setState({ videoNotice: res.error ?? traduzirI18n(lang, 'rv_video_done_png', { dir: res.framesDir }) });
+                }
+              })
+              .catch(() => undefined);
+          }
         }
       } else {
         void gravarMetadadosDoResultado(snap);

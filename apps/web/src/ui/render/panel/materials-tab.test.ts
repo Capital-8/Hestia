@@ -187,4 +187,37 @@ describe('MaterialSphereThumb, MaterialsTab e MaterialLiveEditor', () => {
     expect(markup).toContain('v0.2.7:');
     expect(markup).toContain('Usado em 2 elementos');
   });
+
+  it('MaterialLiveEditor organiza canais recolhiveis, 7 tipos, pre-ajuste de estudio e botao restaurar', () => {
+    const vidro = {
+      ...DEFAULT_MATERIALS[0]!,
+      id: 'm_vidro',
+      name: 'Vidro Claro',
+      opacity: 0.2,
+      aparencia: { tipo: 'vidro' as const, opacidade: 0.2, ior: 1.52, espessuraMm: 8 },
+    };
+    const markup = renderToStaticMarkup(
+      createElement(MaterialLiveEditor, {
+        material: vidro,
+        usageCount: 1,
+        studio: 'dark',
+        advanced: true,
+        onChangeStudio: vi.fn(),
+        onLiveChange: vi.fn(),
+        onCommit: vi.fn(),
+      }),
+    );
+    expect(markup).not.toMatch(/<button(?![^>]*type="button")/);
+    expect(markup).toContain('id="rp-mat-type"');
+    expect(markup).toContain('id="rp-mat-reset"');
+    expect(markup).toContain('data-studio="dark"');
+    expect(markup).toContain('data-channel="albedo"');
+    expect(markup).toContain('data-channel="roughness"');
+    expect(markup).toContain('data-channel="relief"');
+    expect(markup).toContain('data-channel="transparency"');
+    expect(markup).toContain('data-channel="emissive"');
+    expect(markup).toContain('data-channel="reflection"');
+    expect(markup).toContain('Vidro');
+    expect(markup).toContain('Metal');
+  });
 });

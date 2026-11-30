@@ -143,6 +143,10 @@ where
     let texel = params.texel_world;
     let cos_t = dot(normal, sun).clamp(0.0, 1.0);
     let tan_t = slope_tan_capped(cos_t, params.slope_tan_max);
+    // G-profissional (item e): inclinação direcional nos eixos da luz (sem flip de Y neste espelho,
+    // pois `uv_v = dot(p, up) / texel` cresce ao longo de `+up`).
+    let slope_u = -dot(right, normal) / cos_t.max(1e-3);
+    let slope_v = -dot(up, normal) / cos_t.max(1e-3);
     let normal_offset_m = (texel * params.normal_offset_texels * tan_t).min(SHADOW_NORMAL_OFFSET_MAX_M);
     let p = add_scaled(world, normal, normal_offset_m);
     let uv_u = dot(p, right) / texel;
@@ -161,13 +165,20 @@ where
     };
     let mut blocker_sum = 0.0;
     let mut blocker_count = 0.0;
+    let q_center = map(uv_u.floor() as i32, uv_v.floor() as i32);
+    if q_center < q_rec {
+        blocker_sum += q_rec - q_center;
+        blocker_count += 1.0;
+    }
     for i in 0..blocker_steps {
         let (ox, oy) = spiral_offset(i, blocker_steps, rot);
         let offset_u = ox * search_texels;
         let offset_v = oy * search_texels;
         let q_s = map((uv_u + offset_u).floor() as i32, (uv_v + offset_v).floor() as i32);
         let distance_texels = (offset_u * offset_u + offset_v * offset_v).sqrt();
-        let q_plane = q_rec - distance_texels * texel * tan_t;
+        let iso_gap_m = distance_texels * texel * tan_t;
+        let dir_gap_m = ((offset_u * slope_u + offset_v * slope_v) * texel).clamp(0.0, iso_gap_m);
+        let q_plane = q_rec - dir_gap_m;
         if q_s < q_plane {
             blocker_sum += q_plane - q_s;
             blocker_count += 1.0;
@@ -195,8 +206,11 @@ where
         let offset_u = ox * penumbra_texels;
         let offset_v = oy * penumbra_texels;
         let distance_texels = (offset_u * offset_u + offset_v * offset_v).sqrt();
-        // `+ 1` texel cobre os quatro texels do PCF bilinear ao redor do tap.
-        let q_tap = q_rec - (distance_texels + 1.0) * texel * tan_t;
+        // `+0,5` texel cobre a vizinhança bilinear sobre a inclinação direcional, limitado pelo gap isotrópico.
+        let iso_gap_m = (distance_texels + 1.0) * texel * tan_t;
+        let bil_pad_m = 0.5 * texel * tan_t;
+        let dir_gap_m = (((offset_u * slope_u + offset_v * slope_v) * texel).max(0.0) + bil_pad_m).min(iso_gap_m);
+        let q_tap = q_rec - dir_gap_m;
         lit += lit_bilinear(&map, uv_u + offset_u, uv_v + offset_v, q_tap);
     }
     lit / filter_steps as f32
@@ -380,5 +394,62 @@ mod tests {
         assert_eq!(a, b);
         assert_eq!(b, c);
         assert_eq!(a, 0.0);
+    }
+
+    #[test]
+    fn juncao_parede_telhado_em_previa_1024_nao_vaza_sol() {
+        // Simula a geometria típica da prévia `balanced` (1024², texel ~15 mm) sob cobertura fina:
+        // parede vertical em x = 0 (n = (-1, 0, 0)) sob laje/telhado fino com face superior em z = 0,08 m.
+        // Antes da correção (sem texel central e com plane_gap isotrópico em todos os taps da espiral),
+        // o topo da parede imediatamente abaixo do telhado recebia sol direto como faixa branca fina.
+        let raw_sun = [-0.549_f32, -0.036, 0.835];
+        let len = (raw_sun[0] * raw_sun[0] + raw_sun[1] * raw_sun[1] + raw_sun[2] * raw_sun[2]).sqrt();
+        let sun = [raw_sun[0] / len, raw_sun[1] / len, raw_sun[2] / len];
+        let basis = crate::shadow::light_basis(sun).expect("base solar válida");
+        let to_f32 = |v: [f64; 3]| [v[0] as f32, v[1] as f32, v[2] as f32];
+        let frame = (to_f32(basis.right), to_f32(basis.up), to_f32(basis.forward));
+        let (right, up, forward) = frame;
+
+        let texel = 0.015_f32;
+        let params = ReceiverParams {
+            blocker_taps: 4,
+            filter_taps: 4,
+            ..ReceiverParams::high(texel, crate::shadow::light_tan(0.5))
+        };
+        let wall_normal = [-1.0_f32, 0.0, 0.0];
+        let tan_roof = (1.0 - sun[2] * sun[2]).max(0.0).sqrt() / sun[2];
+        let tan_wall = tan_capped(dot(wall_normal, sun), SHADOW_SLOPE_TAN_MAX);
+
+        let roof_and_wall = |i: i32, j: i32| {
+            let u = (i as f32 + 0.5) * texel;
+            let v = (j as f32 + 0.5) * texel;
+            let q_roof = (0.08 - (u * right[2] + v * up[2])) / forward[2];
+            let x_roof = u * right[0] + v * up[0] + q_roof * forward[0];
+            let q_wall = -(u * right[0] + v * up[0]) / forward[0];
+            let z_wall = u * right[2] + v * up[2] + q_wall * forward[2];
+            let mut best = 100.0_f32;
+            if x_roof <= 0.5 {
+                best = best.min(caster_depth_m(q_roof, texel, texel * tan_roof));
+            }
+            if z_wall <= 0.0 {
+                best = best.min(caster_depth_m(q_wall, texel, texel * tan_wall));
+            }
+            best
+        };
+
+        for z in [-0.02_f32, -0.04, -0.08] {
+            let vis = cascade_visibility([0.0, 0.0, z], wall_normal, sun, frame, 0.4, &params, roof_and_wall);
+            assert_eq!(vis, 0.0, "vazamento de sol na junção parede/teto em z={z} ({vis})");
+        }
+
+        // Controle positivo: a mesma parede sem cobertura acima segue iluminada sem auto-sombra.
+        let bare_wall = |i: i32, j: i32| {
+            let u = (i as f32 + 0.5) * texel;
+            let v = (j as f32 + 0.5) * texel;
+            let q_wall = -(u * right[0] + v * up[0]) / forward[0];
+            caster_depth_m(q_wall, texel, texel * tan_wall)
+        };
+        let vis_lit = cascade_visibility([0.0, 0.0, -1.0], wall_normal, sun, frame, 0.4, &params, bare_wall);
+        assert_eq!(vis_lit, 1.0, "parede exposta ao sol não pode gerar acne ({vis_lit})");
     }
 }

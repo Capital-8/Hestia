@@ -122,7 +122,7 @@ export function categoriaFiltroDoMaterial(m: Material): CategoriaFiltroBibliotec
 }
 
 /** Chave determinística (16 hex BLAKE3) de cache das esferas PBR (ignora `id`/`name`). */
-export function hashCacheEsferaMaterial(material: Material): string {
+export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' | 'light' | 'dark'): string {
   const norm = normalizarMaterial(material);
   const payload = {
     color: norm.color.toLowerCase(),
@@ -130,6 +130,7 @@ export function hashCacheEsferaMaterial(material: Material): string {
     opacity: Math.round(norm.opacity * 1e4) / 1e4,
     category: norm.category ?? '',
     aparencia: norm.aparencia ?? null,
+    ...(studio && studio !== 'neutral' ? { studio } : {}),
   };
   return blake3OfText(JSON.stringify(payload)).slice(0, 16);
 }

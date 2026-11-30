@@ -67,15 +67,18 @@ const IBL_GGX_MIP_MAX: f32 = 5.0;
 const HDR_F16_MAX: f32 = 65504.0;
 const GLASS_F0_DIELECTRIC: f32 = 0.04;
 const GLASS_ENV_HORIZON_MIN: f32 = 0.65;
-// fonte: orçamento G-reflexos — teto de passos Hi-Z por fragmento no reflexo de vidro (`params.rs::SSR_GLASS_MAX_STEPS`).
-const SSR_GLASS_MAX_STEPS: u32 = 32u;
+// fonte: calibre G-profissional (item f) — teto de passos Hi-Z por fragmento no reflexo de vidro (`params.rs::SSR_GLASS_MAX_STEPS`).
+const SSR_GLASS_MAX_STEPS: u32 = 64u;
 const SSR_DIST_FADE_START: f32 = 0.60;
 const SSR_THICKNESS_BASE_M: f32 = 0.04;
 const SSR_THICKNESS_PER_DEPTH: f32 = 0.012;
+const SSR_THICKNESS_FADE_START: f32 = 0.40;
 const SSR_ORIGIN_OFFSET_M: f32 = 0.008;
 const SSR_ORIGIN_OFFSET_PER_DEPTH: f32 = 0.0015;
 const SSR_EDGE_FADE: f32 = 0.14;
 const SSR_MAX_RADIANCE: f32 = 32.0;
+// fonte: ficha G-profissional (item f) — atenuação mínima do IBL de céu em vidros internos (`params.rs::GLASS_INTERIOR_IBL_FLOOR`).
+const GLASS_INTERIOR_IBL_FLOOR: f32 = 0.35;
 const SSR_FAR_LINEAR_M: f32 = 1.0e30;
 const SSR_BIG: f32 = 1.0e30;
 const SSR_EPS_U: f32 = 1.0e-5;
@@ -182,6 +185,23 @@ fn ssr_distance_fade(hit_dist: f32, max_dist: f32) -> f32 {
     return clamp(1.0 - smoothstep(start, max_dist, hit_dist), 0.0, 1.0);
 }
 
+fn ssr_thickness_fade(penetration: f32, thick: f32) -> f32 {
+    if (penetration >= thick) {
+        return 0.0;
+    }
+    let start = thick * SSR_THICKNESS_FADE_START;
+    return clamp(1.0 - smoothstep(start, thick, max(penetration, 0.0)), 0.0, 1.0);
+}
+
+fn sanitize_hdr(c: vec3<f32>, max_val: f32) -> vec3<f32> {
+    let finite = vec3<f32>(
+        select(c.x, 0.0, c.x != c.x),
+        select(c.y, 0.0, c.y != c.y),
+        select(c.z, 0.0, c.z != c.z),
+    );
+    return clamp(finite, vec3<f32>(0.0), vec3<f32>(max_val));
+}
+
 fn ssr_cone_mip(roughness: f32, hit_dist: f32, max_mip: f32) -> f32 {
     let r = clamp(roughness, 0.0, 1.0);
     let d = max(hit_dist, 0.0);
@@ -197,9 +217,11 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
     if (c0.w <= near_w) {
         return vec4<f32>(0.0);
     }
+    var ray_len = ssr.params.x;
     if (c1.w < near_w) {
         let t = (c0.w - near_w) / max(c0.w - c1.w, 1e-6);
         c1 = mix(c0, c1, t);
+        ray_len = ray_len * clamp(t, 0.0, 1.0);
     }
     let s0 = trace_px(c0);
     let s1 = trace_px(c1);
@@ -280,9 +302,17 @@ fn trace_glass_ssr(origin: vec3<f32>, dir: vec3<f32>) -> vec4<f32> {
                 u = un;
                 continue;
             }
+            let u_mid = 0.5 * (u + un);
+            let z_ray = depth_at_u(w0, w1, u_mid);
+            let thick = thickness_at(hz.g);
+            let thick_conf = ssr_thickness_fade(max(z_ray - hz.r, 0.0), thick);
+            if (thick_conf <= 1e-4) {
+                u = un;
+                continue;
+            }
             let hit_uv = (vec2<f32>(cc) + vec2<f32>(0.5)) * ssr.trace_screen.zw;
-            let hit_dist = max(za - w0, 0.0);
-            return vec4<f32>(hit_uv, hit_dist, 1.0);
+            let hit_dist = clamp(u_mid * ray_len, 0.0, ssr.params.x);
+            return vec4<f32>(hit_uv, hit_dist, thick_conf);
         }
         u = un;
         if (level < max_level) {
@@ -343,12 +373,14 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     let f0_scalar = clamp(max(f0.r, max(f0.g, f0.b)), f0_diel, 1.0);
     let f_slab = mix(thin_slab_fresnel(n_dot_v, f0_diel), f0_scalar, metalness * 0.5) * ao_factor;
 
-    // Fallback IBL/céu do vidro.
+    // Fallback IBL/céu do vidro com teto anti-vagalume e modulação por visibilidade de céu (sem salto brusco SSR × céu em interiores).
     var ibl_env = sky_radiance_sem_sol(refl_dir);
     if (frame.lighting.z > 0.5) {
         let mip = clamp(sqrt(r_refl) * IBL_GGX_MIP_MAX, 0.0, IBL_GGX_MIP_MAX);
         ibl_env = textureSampleLevel(ibl_prefiltered, ibl_sampler, dir_to_uv(refl_dir), mip).rgb;
     }
+    let sky_scale = mix(GLASS_INTERIOR_IBL_FLOOR, 1.0, clamp(frame.lighting.y, 0.0, 1.0));
+    ibl_env = sanitize_hdr(ibl_env, SSR_MAX_RADIANCE) * sky_scale;
 
     // Reflexo da própria cena via Hi-Z + pirâmide HDR já montadas pelo passe SSR.
     var env = ibl_env;
@@ -356,15 +388,14 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
     if (back_fade > 1e-4) {
         let origin = in.world + n * (SSR_ORIGIN_OFFSET_M + SSR_ORIGIN_OFFSET_PER_DEPTH * cam_dist);
         let hit = trace_glass_ssr(origin, refl_dir);
-        if (hit.w > 0.5) {
+        if (hit.w > 1e-4) {
             let edge_fade = ssr_edge_fade_2d(hit.xy);
             let dist_fade = ssr_distance_fade(hit.z, ssr.params.x);
-            let conf = clamp(edge_fade * back_fade * dist_fade, 0.0, 1.0);
+            let conf = clamp(edge_fade * back_fade * dist_fade * hit.w, 0.0, 1.0);
             let mip = ssr_cone_mip(r_refl, hit.z, ssr.params.w);
-            let ssr_rgb = clamp(
+            let ssr_rgb = sanitize_hdr(
                 textureSampleLevel(ssr_color_pyr, ssr_sampler, hit.xy, mip).rgb,
-                vec3<f32>(0.0),
-                vec3<f32>(SSR_MAX_RADIANCE),
+                SSR_MAX_RADIANCE,
             );
             env = mix(ibl_env, ssr_rgb, conf);
         }
@@ -372,6 +403,6 @@ fn fs_alpha_env_ssr(in: VsOut, @builtin(front_facing) front: bool) -> @location(
 
     let horizon_weight = mix(GLASS_ENV_HORIZON_MIN, 1.0, smoothstep(-0.25, 0.25, refl_dir.z));
     let env_tint = mix(vec3<f32>(1.0), albedo, metalness);
-    let out = min(env * env_tint * f_slab * horizon_weight, vec3<f32>(HDR_F16_MAX));
+    let out = sanitize_hdr(env * env_tint * f_slab * horizon_weight, HDR_F16_MAX);
     return vec4<f32>(out, 1.0);
 }

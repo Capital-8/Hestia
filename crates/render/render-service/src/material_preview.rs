@@ -18,6 +18,7 @@ use render_core::scene::{
 };
 use render_core::settings::{GroundMode, RenderSettings};
 use render_core::Camera;
+use render_protocol::render::StudioPreset;
 
 use crate::frame_graph::FrameGraph;
 
@@ -104,6 +105,16 @@ pub fn build_uv_sphere_mesh(radius: f32, center: Vec3, stacks: u32, slices: u32,
 /// Constrói a cena fixa "estúdio" (esfera central + piso neutro + luz de destaque) para um material.
 #[must_use]
 pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTexture>) -> (SceneSnapshot, Camera, RenderSettings) {
+    build_studio_sphere_scene_with_studio(material, textures, StudioPreset::Neutral)
+}
+
+/// Constrói a cena fixa "estúdio" com fundo/iluminação configurável (`neutral`, `light`, `dark`).
+#[must_use]
+pub fn build_studio_sphere_scene_with_studio(
+    material: SceneMaterial,
+    textures: Vec<SceneTexture>,
+    studio: StudioPreset,
+) -> (SceneSnapshot, Camera, RenderSettings) {
     let mat_id = material.id.clone();
     let mesh = build_uv_sphere_mesh(0.50, Vec3::new(0.0, 0.0, 0.55), 24, 48, &mat_id);
     let camera = Camera::look_at(Vec3::new(0.0, -1.65, 0.72), Vec3::new(0.0, 0.0, 0.54), Vec3::new(0.0, 0.0, 1.0));
@@ -120,13 +131,19 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
         aabb: None,
     };
 
+    let (time_of_day, sun_intensity, ground_color, ground_roughness, key_intensity, key_color, rim) = match studio {
+        StudioPreset::Neutral => (10.5, 1.15, "#d6d8dc", 0.85, 45.0, "#fff8ee", false),
+        StudioPreset::Light => (12.0, 1.35, "#eef0f4", 0.78, 65.0, "#ffffff", false),
+        StudioPreset::Dark => (20.5, 0.25, "#1c2028", 0.45, 55.0, "#fff6ea", true),
+    };
+
     let key_light = SceneLight {
         id: "studio_key".to_owned(),
         kind: LightKind::Point,
         position: Vec3::new(1.4, -1.8, 2.2),
         direction: None,
-        color: "#fff8ee".to_owned(),
-        intensity: 45.0,
+        color: key_color.to_owned(),
+        intensity: key_intensity,
         unit: "cd".to_owned(),
         range: Some(12.0),
         inner_cone_deg: None,
@@ -138,13 +155,34 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
         ..SceneLight::default()
     };
 
+    let mut lights = vec![key_light];
+    if rim {
+        lights.push(SceneLight {
+            id: "studio_rim".to_owned(),
+            kind: LightKind::Point,
+            position: Vec3::new(-1.6, 1.2, 1.8),
+            direction: None,
+            color: "#dbeafe".to_owned(),
+            intensity: 35.0,
+            unit: "cd".to_owned(),
+            range: Some(12.0),
+            inner_cone_deg: None,
+            outer_cone_deg: None,
+            width: Some(0.4),
+            height: Some(0.4),
+            cast_shadow: false,
+            ies: None,
+            ..SceneLight::default()
+        });
+    }
+
     let mut settings = RenderSettings::default();
-    settings.atmosphere.time_of_day = 10.5;
-    settings.atmosphere.sun.intensity = 1.15;
+    settings.atmosphere.time_of_day = time_of_day;
+    settings.atmosphere.sun.intensity = sun_intensity;
     settings.atmosphere.clouds.density = 0.0;
     settings.ground.mode = GroundMode::Plane;
-    settings.ground.color = "#d6d8dc".to_owned();
-    settings.ground.roughness = 0.85;
+    settings.ground.color = ground_color.to_owned();
+    settings.ground.roughness = ground_roughness;
     settings.quality.temporal_aa = false;
 
     let mut snapshot = SceneSnapshot {
@@ -158,14 +196,15 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
         entities: vec![sphere],
         materials: vec![material],
         textures,
-        lights: vec![key_light],
+        lights,
         camera,
         terrain: Terrain {
             entity_id: None,
             mesh_hash: None,
             plane_fallback: PlaneFallback {
-                color: "#d6d8dc".to_owned(),
-                roughness: 0.85,
+                color: ground_color.to_owned(),
+                #[allow(clippy::cast_possible_truncation)]
+                roughness: ground_roughness as f32,
             },
         },
         visibility: Visibility::default(),
@@ -177,13 +216,24 @@ pub fn build_studio_sphere_scene(material: SceneMaterial, textures: Vec<SceneTex
 
 /// Renderiza a esfera de estúdio em `size × size` pelo `FrameGraph` e devolve os bytes PNG.
 pub fn render_studio_sphere_png(graph: &mut FrameGraph, material: SceneMaterial, textures: Vec<SceneTexture>, size: u32) -> Result<Vec<u8>, String> {
+    render_studio_sphere_png_with_studio(graph, material, textures, size, StudioPreset::Neutral)
+}
+
+/// Renderiza a esfera de estúdio em `size × size` com iluminação/fundo selecionados.
+pub fn render_studio_sphere_png_with_studio(
+    graph: &mut FrameGraph,
+    material: SceneMaterial,
+    textures: Vec<SceneTexture>,
+    size: u32,
+    studio: StudioPreset,
+) -> Result<Vec<u8>, String> {
     if size != 96 && size != 256 {
         return Err(format!("tamanho de esfera não suportado: {size}"));
     }
     if graph.width() != size || graph.height() != size {
         graph.resize(size, size);
     }
-    let (scene, camera, settings) = build_studio_sphere_scene(material, textures);
+    let (scene, camera, settings) = build_studio_sphere_scene_with_studio(material, textures, studio);
     let mut frame = None;
     for _ in 0..2 {
         frame = Some(graph.run_frame(&scene, &camera, &settings).map_err(|e| e.to_string())?);
@@ -200,6 +250,7 @@ pub struct MaterialPreviewJob {
     pub material: SceneMaterial,
     pub textures: Vec<SceneTexture>,
     pub reply_id: Option<String>,
+    pub studio: StudioPreset,
 }
 
 /// Fila de baixa prioridade para renderização de esferas sem derrubar o FPS da prévia:
@@ -340,6 +391,7 @@ mod tests {
             material: mat.clone(),
             textures: Vec::new(),
             reply_id: None,
+            studio: StudioPreset::Neutral,
         }));
         // Duplicado é ignorado
         assert!(!q.enqueue(MaterialPreviewJob {
@@ -348,6 +400,7 @@ mod tests {
             material: mat.clone(),
             textures: Vec::new(),
             reply_id: None,
+            studio: StudioPreset::Neutral,
         }));
         assert!(q.enqueue(MaterialPreviewJob {
             hash: "bbbb2222".to_owned(),
@@ -355,6 +408,7 @@ mod tests {
             material: mat,
             textures: Vec::new(),
             reply_id: None,
+            studio: StudioPreset::Dark,
         }));
 
         q.set_camera_moving(true);
@@ -380,5 +434,15 @@ mod tests {
         cache.put("abcd1234", 96, b"PNG_BYTES").expect("put ok");
         assert_eq!(cache.get("abcd1234", 96).as_deref(), Some(b"PNG_BYTES".as_slice()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn studio_presets_diferenciam_cenas() {
+        let (_sn, _cn, set_neutral) = build_studio_sphere_scene_with_studio(mat_amostra(), Vec::new(), StudioPreset::Neutral);
+        let (_sl, _cl, set_light) = build_studio_sphere_scene_with_studio(mat_amostra(), Vec::new(), StudioPreset::Light);
+        let (sd, _cd, set_dark) = build_studio_sphere_scene_with_studio(mat_amostra(), Vec::new(), StudioPreset::Dark);
+        assert_ne!(set_neutral.ground.color, set_light.ground.color);
+        assert_ne!(set_light.ground.color, set_dark.ground.color);
+        assert_eq!(sd.lights.len(), 2);
     }
 }

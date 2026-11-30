@@ -13,9 +13,11 @@ import {
 } from '../../editor/optionalComponents.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
+const VC_REDIST_URL = 'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist';
 
 interface CardProps {
   id: OptionalComponentId;
@@ -23,6 +25,7 @@ interface CardProps {
   domPrefix: string;
   titleKey: 'comp_oidn_name' | 'comp_ffmpeg_name';
   descKey: 'comp_oidn_desc' | 'comp_ffmpeg_desc';
+  note?: ReactElement;
   defaultVersion: string;
   status: OidnComponentStatus;
   onInstall: () => void;
@@ -37,6 +40,7 @@ function ComponentCard(props: CardProps): ReactElement {
     domPrefix,
     titleKey,
     descKey,
+    note,
     defaultVersion,
     status,
     onInstall,
@@ -61,30 +65,33 @@ function ComponentCard(props: CardProps): ReactElement {
         : t('comp_desktop_only');
 
   return (
-    <div className="hint" style={{ marginBottom: 10 }} data-component={dataAttr}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-        <strong>{t(titleKey, { mb: status.sizeEstimateMb })}</strong>
+    <div className="hint oc-card" data-component={dataAttr}>
+      <div className="oc-card-head">
+        <strong className="oc-card-title">{t(titleKey, { mb: status.sizeEstimateMb })}</strong>
         <span className="badge">{statusText}</span>
       </div>
-      <p style={{ margin: '6px 0' }}>{t(descKey)}</p>
+      <p className="oc-card-desc">{t(descKey)}</p>
+      {note ? <p className="oc-card-note">{note}</p> : null}
       {status.busy ? (
-        <div style={{ margin: '8px 0' }}>
-          <progress value={status.percent} max={100} style={{ width: '100%' }} />
+        <div className="oc-card-progress">
+          <progress value={status.percent} max={100} />
         </div>
       ) : null}
       {errorKey ? (
-        <p role="alert" style={{ color: '#c62828', margin: '6px 0' }}>
+        <p role="alert" className="oc-card-error">
           {t(errorKey)}
         </p>
       ) : null}
-      <div style={{ display: 'flex', gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
+      <div className="oc-card-actions">
         {status.busy ? (
           <button type="button" id={`${domPrefix}-cancel`} className="btn" onClick={onCancel}>
-            {t('comp_btn_cancel')}
+            <Icon name="close" size={14} />
+            <span>{t('comp_btn_cancel')}</span>
           </button>
         ) : status.installed ? (
           <button type="button" id={`${domPrefix}-remove`} className="btn" onClick={onRemove}>
-            {t('comp_btn_remove')}
+            <Icon name="trash" size={14} />
+            <span>{t('comp_btn_remove')}</span>
           </button>
         ) : (
           <>
@@ -95,7 +102,8 @@ function ComponentCard(props: CardProps): ReactElement {
               disabled={!status.supported}
               onClick={onInstall}
             >
-              {t('comp_btn_download', { mb: status.sizeEstimateMb })}
+              <Icon name="download" size={14} />
+              <span>{t('comp_btn_download', { mb: status.sizeEstimateMb })}</span>
             </button>
             <button
               type="button"
@@ -104,7 +112,8 @@ function ComponentCard(props: CardProps): ReactElement {
               disabled={!status.supported}
               onClick={onInstallFromFile}
             >
-              {t('comp_btn_install_file')}
+              <Icon name="folder" size={14} />
+              <span>{t('comp_btn_install_file')}</span>
             </button>
           </>
         )}
@@ -138,7 +147,7 @@ export function OptionalComponentsDialog(): ReactElement {
       onClose={fechar}
       footer={
         <>
-          <span style={{ flex: 1 }} />
+          <span className="oc-spacer" />
           <button type="button" className="btn primary" onClick={fechar}>
             {t('dlm_btn_close')}
           </button>
@@ -151,6 +160,14 @@ export function OptionalComponentsDialog(): ReactElement {
         domPrefix="comp-oidn"
         titleKey="comp_oidn_name"
         descKey="comp_oidn_desc"
+        note={
+          <>
+            {t('comp_oidn_win_vcredist')}{' '}
+            <a href={VC_REDIST_URL} target="_blank" rel="noopener noreferrer">
+              {t('comp_oidn_win_vcredist_link')}
+            </a>
+          </>
+        }
         defaultVersion="2.3.3"
         status={oidn}
         onInstall={() => void installComponent('oidn', 'hestia')}

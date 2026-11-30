@@ -94,6 +94,16 @@ const COINCIDENCIAS: ReadonlySet<string> = new Set([
   'es/render.materials.filter.all', // "Todos"
   'es/render.materials.filter.components', // "Componentes"
   'es/render.materials.cat.paint', // "Pinturas"
+  'en/render.materials.type.metal', // "Metal"
+  'es/render.materials.type.label', // "Tipo de material"
+  'es/render.materials.type.generic', // "Genérico"
+  'es/render.materials.type.metal', // "Metal"
+  'es/render.materials.contrast', // "Contraste"
+  'es/render.materials.reliefNormal', // "Mapa normal"
+  'es/render.materials.reliefHeight', // "Mapa de altura"
+  'fr/render.materials.contrast', // "Contraste"
+  'it/render.materials.anisotropy', // "Anisotropia"
+  'pl/render.materials.type.metal', // "Metal"
 ]);
 
 const marcadores = (texto: string): string => (texto.match(/\{\w+\}/g) ?? []).sort().join(' ');

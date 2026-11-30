@@ -16,6 +16,8 @@ export interface PedidoEsferaMaterial {
   textures?: Array<Record<string, unknown>>;
   /** Id do material no catálogo padrão quando ainda não foi editado (permite pré-gerada embutida). */
   catalogPresetId?: string;
+  /** Fundo/iluminação de estúdio (`G-profissional`, aditivo). */
+  studio?: 'neutral' | 'light' | 'dark';
 }
 
 export interface OpcoesFilaEsferas {

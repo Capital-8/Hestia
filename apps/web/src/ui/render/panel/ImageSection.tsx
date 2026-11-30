@@ -19,6 +19,7 @@ import {
   type RenderToneCurve,
 } from '@hestia/model';
 import { fmtNum, t, useI18n, useT, type Dict } from '../../../editor/i18n.ts';
+import { Icon } from '../../Icon.tsx';
 import { DecimalField } from './DecimalField.tsx';
 import { SelectField, ToggleField } from './fields.tsx';
 import { GRADE_LIMITS, type Choice } from './limits.ts';
@@ -102,7 +103,8 @@ export const ImageSection = memo(function ImageSection({
           title={disabledReason ?? tr('render.image.preset.hint')}
           onClick={() => onCommit(photoPatch({ ...RECOMMENDED_RENDER_PHOTO }), 'render.undo.photoPreset')}
         >
-          {tr('render.image.preset.label')}
+          <Icon name="sparkles" size={14} />
+          <span>{tr('render.image.preset.label')}</span>
         </button>
       </div>
 

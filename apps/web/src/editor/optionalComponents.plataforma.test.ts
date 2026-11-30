@@ -26,8 +26,9 @@ function shaRust(id: 'oidn' | 'ffmpeg', arch: 'arm64' | 'x86_64'): string {
   expect(inicio).toBeGreaterThan(-1);
   const bloco = fonte.slice(inicio, fonte.indexOf('url_env', inicio));
   const m = bloco.match(new RegExp(`sha256_hestia_macos_${arch}: "([^"]+)"`));
-  expect(m, `${id} ${arch} no registro Rust`).not.toBeNull();
-  return m![1];
+  const val = m?.[1];
+  expect(val, `${id} ${arch} no registro Rust`).toBeTruthy();
+  return val ?? '';
 }
 
 describe('plataformaMacos', () => {

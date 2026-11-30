@@ -9,21 +9,18 @@
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use render_core::hash::blake3_tagged;
 use render_core::scene::SceneSnapshot;
 use render_core::settings::RenderSettings as CoreSettings;
 use render_core::{Camera as CoreCamera, Vec3 as CoreVec3};
-use render_protocol::render::{JobDoneMsg, OutputFile, Stats, VideoKeyframe, VideoPath, VideoQualityMode, VideoTransition};
-use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, VideoRequest};
+use render_protocol::render::{VideoKeyframe, VideoPath, VideoTransition};
+use render_protocol::VideoRequest;
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
-use crate::frame_graph::{Frame, FrameError, FrameGraph};
-use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
-use crate::job::state::{JobPhase, JobState};
-use crate::job::still::{
-    accumulate_capture_with_options, check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings, AccumulateOptions, CaptureTarget,
-    StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS,
-};
+use crate::frame_graph::{Frame, FrameError, FrameGraph, OidnRawBuffers};
+use crate::job::output::OutputPolicy;
+use crate::job::state::JobState;
+use crate::job::still::{accumulate_capture_with_options, AccumulateOptions, CaptureTarget, StillRenderer, CAPTURE_PREVIEW_INTERVAL_MS};
+use crate::job::video_pipeline::{run_video_with_mode, OidnCpuDenoiser, VideoExecutionMode};
 use crate::job::{CancelToken, LiveFrame, LiveOutput, PauseToken, StillError, StillOutcome, StopToken};
 use crate::preview::header::Geometry;
 
@@ -35,15 +32,17 @@ pub const VIDEO_FAST_DEFAULT_SAMPLES: u32 = 2;
 pub const VIDEO_FINAL_DEFAULT_SAMPLES: u32 = 16;
 
 // spec: G-video — fração ao entrar na fase rendering do vídeo (alinhado ao still).
-const VIDEO_RENDER_START_FRAC: f64 = 0.20;
+pub(crate) const VIDEO_RENDER_START_FRAC: f64 = 0.20;
 // spec: G-video — teto da fração de rendering antes do empacotamento final.
-const VIDEO_RENDER_END_FRAC: f64 = 0.96;
+pub(crate) const VIDEO_RENDER_END_FRAC: f64 = 0.96;
 
 /// Estado interpolado de um quadro do vídeo.
 #[derive(Debug, Clone, PartialEq)]
 pub struct VideoSampleState {
     pub camera: CoreCamera,
     pub hour: Option<f64>,
+    pub focus_distance_m: Option<f64>,
+    pub aperture_f_stop: Option<f64>,
 }
 
 /// Total de quadros do vídeo (`max(1, round(duration * fps))`).
@@ -61,6 +60,23 @@ pub fn frame_count(duration_seconds: f64, fps: u32) -> u32 {
 fn smoothstep(t: f64) -> f64 {
     let u = t.clamp(0.0, 1.0);
     u * u * (3.0 - 2.0 * u)
+}
+
+/// Curva de velocidade por trecho (`ease-in-out`, `ease-in`, `ease-out`, `linear`, `smooth`).
+#[must_use]
+pub fn apply_easing(easing: &str, smooth_start_stop: bool, u: f64) -> f64 {
+    let t = u.clamp(0.0, 1.0);
+    match easing {
+        "linear" => t,
+        "ease-in" => t * t * t,
+        "ease-out" => {
+            let inv = 1.0 - t;
+            1.0 - inv * inv * inv
+        }
+        "ease-in-out" => smoothstep(t),
+        _ if !smooth_start_stop => t,
+        _ => smoothstep(t),
+    }
 }
 
 fn sub(a: [f64; 3], b: [f64; 3]) -> [f64; 3] {
@@ -201,7 +217,70 @@ fn key_up(k: &VideoKeyframe, base: &CoreCamera) -> [f64; 3] {
     }
 }
 
-/// Avalia câmera e hora interpoladas no instante `time_s` a partir dos pontos-chave do pedido.
+fn interpolate_hour_track(keys: &[VideoKeyframe], idx: usize, time_s: f64, s: f64) -> Option<f64> {
+    let k1 = &keys[idx];
+    let transition = k1.transition.unwrap_or_default();
+    if matches!(transition, VideoTransition::Cut | VideoTransition::Hold) && k1.animate_hour == Some(false) {
+        return k1.hour;
+    }
+    if k1.animate_hour == Some(false) && transition == VideoTransition::Smooth {
+        // Projeto legado que optou explicitamente por não animar hora mantém k1.hour,
+        // exceto se nenhum keyframe vizinho declarar animate_hour = Some(false) com horas distintas?
+        // Para manter compatibilidade estrita com contratos legados, respeitamos Some(false).
+        return k1.hour;
+    }
+    let mut prev: Option<(f64, f64)> = None;
+    for k in &keys[..=idx] {
+        if let Some(h) = k.hour {
+            prev = Some((k.timestamp_seconds, h));
+        }
+    }
+    let mut next: Option<(f64, f64)> = None;
+    for k in &keys[(idx + 1)..] {
+        if let Some(h) = k.hour {
+            next = Some((k.timestamp_seconds, h));
+            break;
+        }
+    }
+    match (prev, next) {
+        (Some((t0, h0)), Some((t1, h1))) if t1 > t0 => {
+            let u = if idx < keys.len() - 1 && (t0 - k1.timestamp_seconds).abs() < 1e-6 && (t1 - keys[idx + 1].timestamp_seconds).abs() < 1e-6 {
+                s
+            } else {
+                smoothstep((time_s - t0) / (t1 - t0))
+            };
+            Some(interpolate_hour(h0, h1, u))
+        }
+        (Some((_, h0)), _) => Some(h0),
+        (None, Some((_, h1))) => Some(h1),
+        (None, None) => None,
+    }
+}
+
+fn interpolate_optional_scalar(keys: &[VideoKeyframe], time_s: f64, pick: fn(&VideoKeyframe) -> Option<f64>) -> Option<f64> {
+    let mut prev: Option<(f64, f64)> = None;
+    let mut next: Option<(f64, f64)> = None;
+    for k in keys {
+        let Some(val) = pick(k) else { continue };
+        if k.timestamp_seconds <= time_s {
+            prev = Some((k.timestamp_seconds, val));
+        } else if next.is_none() {
+            next = Some((k.timestamp_seconds, val));
+            break;
+        }
+    }
+    match (prev, next) {
+        (Some((t0, v0)), Some((t1, v1))) if t1 > t0 => {
+            let u = smoothstep((time_s - t0) / (t1 - t0));
+            Some(v0 + (v1 - v0) * u)
+        }
+        (Some((_, v0)), _) => Some(v0),
+        (None, Some((_, v1))) => Some(v1),
+        (None, None) => None,
+    }
+}
+
+/// Avalia câmera, hora e foco/abertura interpolados no instante `time_s` a partir dos pontos-chave do pedido.
 #[must_use]
 pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_s: f64) -> VideoSampleState {
     let keys = &path.keyframes;
@@ -209,6 +288,8 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         return VideoSampleState {
             camera: *base_camera,
             hour: None,
+            focus_distance_m: None,
+            aperture_f_stop: None,
         };
     }
     if keys.len() == 1 {
@@ -221,7 +302,12 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         {
             cam.fov_y = k.fov_y as f32;
         }
-        return VideoSampleState { camera: cam, hour: k.hour };
+        return VideoSampleState {
+            camera: cam,
+            hour: k.hour,
+            focus_distance_m: k.focus_distance_m,
+            aperture_f_stop: k.aperture_f_stop,
+        };
     }
     let t = time_s.max(0.0);
     let mut idx = keys.len() - 1;
@@ -241,7 +327,12 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         {
             cam.fov_y = k.fov_y as f32;
         }
-        return VideoSampleState { camera: cam, hour: k.hour };
+        return VideoSampleState {
+            camera: cam,
+            hour: k.hour,
+            focus_distance_m: k.focus_distance_m,
+            aperture_f_stop: k.aperture_f_stop,
+        };
     }
     let k1 = &keys[idx];
     let k2 = &keys[idx + 1];
@@ -260,11 +351,13 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
         }
         return VideoSampleState {
             camera: cam,
-            hour: chosen.hour,
+            hour: interpolate_hour_track(keys, idx, t, u),
+            focus_distance_m: interpolate_optional_scalar(keys, t, |k| k.focus_distance_m),
+            aperture_f_stop: interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop),
         };
     }
 
-    let s = if k1.easing == "linear" { u } else { smoothstep(u) };
+    let s = apply_easing(&k1.easing, k1.smooth_start_stop, u);
     let k0 = &keys[idx.saturating_sub(1)];
     let k3 = &keys[(idx + 2).min(keys.len() - 1)];
     let p0 = key_pos(k0);
@@ -289,11 +382,15 @@ pub fn interpolate_video_frame(path: &VideoPath, base_camera: &CoreCamera, time_
     {
         cam.fov_y = (k1.fov_y + (k2.fov_y - k1.fov_y) * s) as f32;
     }
-    let hour = match (k1.animate_hour.unwrap_or(false), k1.hour, k2.hour) {
-        (true, Some(h0), Some(h1)) => Some(interpolate_hour(h0, h1, s)),
-        _ => k1.hour,
-    };
-    VideoSampleState { camera: cam, hour }
+    let hour = interpolate_hour_track(keys, idx, t, s);
+    let focus_distance_m = interpolate_optional_scalar(keys, t, |k| k.focus_distance_m);
+    let aperture_f_stop = interpolate_optional_scalar(keys, t, |k| k.aperture_f_stop);
+    VideoSampleState {
+        camera: cam,
+        hour,
+        focus_distance_m,
+        aperture_f_stop,
+    }
 }
 
 /// Especificação de um quadro do vídeo offline (`VideoFrameRenderer`).
@@ -317,6 +414,34 @@ pub trait VideoFrameRenderer {
         live: &LiveOutput,
         cancel: &CancelToken,
     ) -> Result<Frame, StillError>;
+
+    /// Indica se o renderer suporta leitura HDR para executar OIDN em thread de CPU separada.
+    fn supports_async_oidn(&self, _fast_plan: bool, _settings: &CoreSettings) -> bool {
+        false
+    }
+
+    /// Renderiza o quadro na GPU e lê os buffers brutos HDR/GBuffer sem rodar OIDN sincronamente.
+    fn render_video_frame_for_oidn(
+        &mut self,
+        req: VideoFrameRequest<'_>,
+        locked_ev: &mut Option<f32>,
+        live: &LiveOutput,
+        cancel: &CancelToken,
+    ) -> Result<(Frame, Option<OidnRawBuffers>), StillError> {
+        let frame = self.render_video_frame(req, locked_ev, live, cancel)?;
+        Ok((frame, None))
+    }
+
+    /// Reenvia HDR filtrado pelo OIDN para a GPU e produz o LDR final com o mesmo tonemap.
+    fn tonemap_oidn_frame(
+        &mut self,
+        _packed_hdr: &[u8],
+        _settings: &CoreSettings,
+        _locked_ev: Option<f32>,
+        _awb_bytes: Option<&[u8; 16]>,
+    ) -> Result<Vec<u8>, StillError> {
+        Err(StillError::Internal("renderer não suporta tonemap OIDN assíncrono".to_owned()))
+    }
 }
 
 impl<T: StillRenderer> VideoFrameRenderer for T {
@@ -353,16 +478,15 @@ impl GpuVideoRenderer {
     pub fn take_graph(&mut self) -> Option<FrameGraph> {
         self.graph.take()
     }
-}
 
-impl VideoFrameRenderer for GpuVideoRenderer {
-    fn render_video_frame(
+    fn render_gpu_only(
         &mut self,
         req: VideoFrameRequest<'_>,
         locked_ev: &mut Option<f32>,
         live: &LiveOutput,
         cancel: &CancelToken,
-    ) -> Result<Frame, StillError> {
+        read_oidn_buffers: bool,
+    ) -> Result<(Frame, Option<OidnRawBuffers>), StillError> {
         let VideoFrameRequest {
             width,
             height,
@@ -465,13 +589,61 @@ impl VideoFrameRenderer for GpuVideoRenderer {
                 return Err(err);
             }
         };
-        if !fast_plan {
-            if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, *locked_ev) {
+
+        let mut raw_buffers = None;
+        if !fast_plan && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available() {
+            if read_oidn_buffers {
+                let include_awb = settings.effective_photo().auto_white_balance;
+                raw_buffers = graph.read_oidn_raw_buffers(include_awb).ok();
+            } else if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, *locked_ev) {
                 frame.pixels = denoised;
             }
         }
         self.graph = Some(graph);
+        Ok((frame, raw_buffers))
+    }
+}
+
+impl VideoFrameRenderer for GpuVideoRenderer {
+    fn render_video_frame(
+        &mut self,
+        req: VideoFrameRequest<'_>,
+        locked_ev: &mut Option<f32>,
+        live: &LiveOutput,
+        cancel: &CancelToken,
+    ) -> Result<Frame, StillError> {
+        let (frame, _) = self.render_gpu_only(req, locked_ev, live, cancel, false)?;
         Ok(frame)
+    }
+
+    fn supports_async_oidn(&self, fast_plan: bool, settings: &CoreSettings) -> bool {
+        !fast_plan && settings.quality.ai_denoise_enabled()
+    }
+
+    fn render_video_frame_for_oidn(
+        &mut self,
+        req: VideoFrameRequest<'_>,
+        locked_ev: &mut Option<f32>,
+        live: &LiveOutput,
+        cancel: &CancelToken,
+    ) -> Result<(Frame, Option<OidnRawBuffers>), StillError> {
+        self.render_gpu_only(req, locked_ev, live, cancel, true)
+    }
+
+    fn tonemap_oidn_frame(
+        &mut self,
+        packed_hdr: &[u8],
+        settings: &CoreSettings,
+        locked_ev: Option<f32>,
+        awb_bytes: Option<&[u8; 16]>,
+    ) -> Result<Vec<u8>, StillError> {
+        let graph = self
+            .graph
+            .as_mut()
+            .ok_or_else(|| StillError::Internal("grafo de vídeo ausente no tonemap OIDN".to_owned()))?;
+        graph
+            .tonemap_denoised_hdr_to_ldr(packed_hdr, settings, locked_ev, awb_bytes)
+            .map_err(|e| StillError::from_gpu(e.to_string()))
     }
 }
 
@@ -480,7 +652,7 @@ pub fn preflight_video(request: &VideoRequest, policy: &OutputPolicy) -> Result<
     policy.resolve_video_dir(request.output.dir.as_deref(), &request.output.basename)
 }
 
-/// Executa o job de vídeo offline gravando `frame_00001.png … frame_NNNNN.png`.
+/// Executa o job de vídeo offline em linha de montagem (GPU quadro N / CPU OIDN N-1 / PNG N-2).
 #[allow(clippy::too_many_arguments)]
 pub fn run_video_with(
     request: &VideoRequest,
@@ -492,194 +664,25 @@ pub fn run_video_with(
     live: &LiveOutput,
     progress: &mut dyn FnMut(&JobState),
 ) -> StillOutcome {
-    let started = Instant::now();
-    let mut state = JobState::new(request.job_id.clone());
-    progress(&state);
-    let deadline = Duration::from_millis(u64::from(request.deadline_ms));
-    let mut active_part: Option<PathBuf> = None;
-
-    let result = (|| -> Result<JobDoneMsg, StillError> {
-        let frames_dir = preflight_video(request, policy)?;
-        let base_settings = to_core_settings(&request.settings)?;
-        let base_camera = to_core_camera(&request.camera)?;
-        if let Some(issue) = base_settings.validate().into_iter().next() {
-            return Err(StillError::InvalidSettings(format!("{}: {}", issue.field, issue.message)));
-        }
-        base_camera.validate().map_err(|error| StillError::InvalidScene(format!("camera: {error}")))?;
-        let total = frame_count(request.path.duration_seconds, request.path.fps);
-        if total == 0 {
-            return Err(StillError::InvalidSettings("video has zero frames".to_owned()));
-        }
-
-        enter(&mut state, JobPhase::Preparing, 0.08, progress)?;
-        check_deadline(started, deadline)?;
-        if cancel.is_cancelled() {
-            return Err(StillError::Cancelled);
-        }
-
-        let fast_plan = request.path.quality_mode.unwrap_or_default() == VideoQualityMode::Fast;
-        let samples_per_frame = request
-            .path
-            .samples_per_frame
-            .unwrap_or(if fast_plan { VIDEO_FAST_DEFAULT_SAMPLES } else { VIDEO_FINAL_DEFAULT_SAMPLES });
-        let mut locked_ev: Option<f32> = None;
-        let mut total_bytes = 0_u64;
-        let mut first_hash: Option<String> = None;
-        let mut last_frame: Option<Frame> = None;
-
-        state.set_video_frame(0, total, None);
-        enter(&mut state, JobPhase::Rendering, VIDEO_RENDER_START_FRAC, progress)?;
-
-        for frame_idx in 0..total {
-            if !pause.wait_while_paused(cancel) {
-                return Err(StillError::Cancelled);
-            }
-            check_deadline(started, deadline)?;
-
-            let time_s = if total <= 1 {
-                0.0
-            } else {
-                (f64::from(frame_idx) / f64::from(request.path.fps)).min(request.path.duration_seconds)
-            };
-            let sample_state = interpolate_video_frame(&request.path, &base_camera, time_s);
-            let mut frame_settings = base_settings.clone();
-            if let Some(hour) = sample_state.hour {
-                frame_settings.atmosphere.time_of_day = hour;
-            }
-
-            let frame = renderer.render_video_frame(
-                VideoFrameRequest {
-                    width: request.output.width,
-                    height: request.output.height,
-                    frame_index: frame_idx,
-                    samples_per_frame,
-                    fast_plan,
-                    scene,
-                    camera: &sample_state.camera,
-                    settings: &frame_settings,
-                },
-                &mut locked_ev,
-                live,
-                cancel,
-            )?;
-            if frame.width != request.output.width || frame.height != request.output.height {
-                return Err(StillError::Internal(format!(
-                    "frame {}×{} diverge do pedido {}×{}",
-                    frame.width, frame.height, request.output.width, request.output.height
-                )));
-            }
-
-            let png =
-                render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, false).map_err(|error| StillError::Png(error.to_string()))?;
-            let filename = video_frame_filename(frame_idx + 1);
-            let path = frames_dir.join(&filename);
-            let part = frames_dir.join(format!("{filename}.part"));
-            active_part = Some(part.clone());
-            let target = OutputTarget {
-                dir: frames_dir.clone(),
-                path,
-                part,
-            };
-            let bytes = write_png_cancellable(&target, &png, cancel)?;
-            active_part = None;
-            total_bytes = total_bytes.saturating_add(bytes);
-            if first_hash.is_none() {
-                first_hash = Some(blake3_tagged(&png));
-            }
-            last_frame = Some(frame);
-
-            let done_frames = frame_idx + 1;
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-            let eta_ms = Some((elapsed_ms * f64::from(total.saturating_sub(done_frames)) / f64::from(done_frames)).round() as u64);
-            state.set_video_frame(done_frames, total, eta_ms);
-            let frac = VIDEO_RENDER_START_FRAC + (VIDEO_RENDER_END_FRAC - VIDEO_RENDER_START_FRAC) * (f64::from(done_frames) / f64::from(total));
-            let _ = state.set_fraction(frac.min(VIDEO_RENDER_END_FRAC));
-            progress(&state);
-        }
-
-        let frame = last_frame.ok_or_else(|| StillError::Internal("nenhum quadro gerado".to_owned()))?;
-        enter(&mut state, JobPhase::Writing, 0.98, progress)?;
-        let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
-        #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
-        let duration_ms = (request.path.duration_seconds * 1000.0).round() as u64;
-
-        state.finish_done().map_err(StillError::State)?;
-        progress(&state);
-
-        Ok(JobDoneMsg {
-            envelope: Envelope {
-                seq: None,
-                id: Some(request.job_id.clone()),
-                re: request.envelope.id.clone(),
-            },
-            job_id: request.job_id.clone(),
-            kind: JobKind::Video,
-            scene_revision: request.scene_revision,
-            settings_hash: base_settings.settings_hash(),
-            seed: request.seed,
-            frame_index: total.saturating_sub(1),
-            exposure_ev: locked_ev.map(f64::from).or(frame.stats.exposure_ev),
-            outputs: vec![OutputFile {
-                kind: "video".to_owned(),
-                format: "png".to_owned(),
-                path: Some(frames_dir.display().to_string()),
-                handle: None,
-                mime: Some("image/png".to_owned()),
-                width: request.output.width,
-                height: request.output.height,
-                bytes: total_bytes,
-                hash: first_hash.unwrap_or_else(|| blake3_tagged(b"video")),
-                color_space: Some("srgb".to_owned()),
-                icc: Some("sRGB2014".to_owned()),
-                fps: Some(request.path.fps),
-                frames: Some(u64::from(total)),
-                duration_ms: Some(duration_ms),
-            }],
-            stats: Stats {
-                ms: wall_ms,
-                wall_ms: Some(wall_ms),
-                gpu_ms: None,
-                samples: Some(u64::from(samples_per_frame)),
-                triangles: Some(frame.stats.vertices / 3),
-                draw_calls: Some(u64::from(frame.stats.draw_calls)),
-                peak_vram_mb: Some(frame.stats.working_set_mib as f64),
-                backend: map_backend(&frame.stats.adapter.backend),
-                preset: Some(map_preset(base_settings.quality.capture)),
-            },
-        })
-    })();
-
-    match result {
-        Ok(done) => StillOutcome::Done(Box::new(done)),
-        Err(error) => {
-            if let Some(part) = &active_part {
-                remove_part(part);
-            }
-            let code = error.code();
-            let failed_phase = state.phase();
-            let retryable = code != JobErrorCode::Cancelled && code.default_retryable();
-            StillOutcome::Failed(Box::new(JobErrorMsg {
-                envelope: Envelope {
-                    seq: None,
-                    id: Some(request.job_id.clone()),
-                    re: request.envelope.id.clone(),
-                },
-                job_id: Some(request.job_id.clone()),
-                phase: Some(Phase::new(failed_phase.as_str())),
-                code,
-                message: error.to_string(),
-                retryable,
-                detail: error.detail(),
-            }))
-        }
-    }
+    run_video_with_mode(
+        request,
+        scene,
+        policy,
+        renderer,
+        &OidnCpuDenoiser,
+        VideoExecutionMode::Pipeline,
+        cancel,
+        pause,
+        live,
+        progress,
+    )
 }
 
 #[cfg(test)]
 mod tests {
+    use super::super::output::video_frame_filename;
     use super::*;
-    use render_protocol::render::{Vec3, VideoKeyframe, VideoTransition};
+    use render_protocol::render::{Vec3, VideoKeyframe, VideoQualityMode, VideoTransition};
 
     fn make_key(ts: f64, pos: [f64; 3], target: [f64; 3], hour: f64, animate_hour: bool, transition: VideoTransition) -> VideoKeyframe {
         VideoKeyframe {
@@ -701,6 +704,8 @@ mod tests {
             smooth_start_stop: true,
             transition: Some(transition),
             animate_hour: Some(animate_hour),
+            focus_distance_m: None,
+            aperture_f_stop: None,
         }
     }
 
@@ -739,5 +744,65 @@ mod tests {
 
         // Wrap meia-noite: 22 -> 02 passa pela meia-noite em 00h.
         assert!((interpolate_hour(22.0, 2.0, 0.5) - 0.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn easing_curvas_linear_ease_in_out() {
+        assert!((apply_easing("linear", true, 0.25) - 0.25).abs() < 1e-9);
+        assert!((apply_easing("ease-in", true, 0.5) - 0.125).abs() < 1e-9);
+        assert!((apply_easing("ease-out", true, 0.5) - 0.875).abs() < 1e-9);
+        assert!((apply_easing("ease-in-out", true, 0.5) - 0.5).abs() < 1e-9);
+        assert!(apply_easing("ease-in-out", true, 0.25) < 0.25);
+        assert!(apply_easing("ease-in-out", true, 0.75) > 0.75);
+    }
+
+    #[test]
+    fn trilha_hora_suave_sem_salto_em_tres_pontos() {
+        let base = CoreCamera::default();
+        let path = VideoPath {
+            fps: 30,
+            duration_seconds: 6.0,
+            bitrate: "maximum".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![
+                make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 8.0, true, VideoTransition::Smooth),
+                make_key(3.0, [5.0, 2.0, 10.0], [0.0, 1.0, 0.0], 13.0, true, VideoTransition::Smooth),
+                make_key(6.0, [10.0, 2.0, 10.0], [0.0, 1.0, 0.0], 18.0, true, VideoTransition::Smooth),
+            ],
+            quality_mode: Some(VideoQualityMode::Fast),
+            samples_per_frame: Some(2),
+        };
+        let mut prev_h = interpolate_video_frame(&path, &base, 0.0).hour.unwrap();
+        for i in 1..=90 {
+            let t = f64::from(i) * 6.0 / 90.0;
+            let cur_h = interpolate_video_frame(&path, &base, t).hour.unwrap();
+            assert!((cur_h - prev_h).abs() < 0.2, "salto brusco em t={t}: {prev_h} -> {cur_h}");
+            prev_h = cur_h;
+        }
+    }
+
+    #[test]
+    fn trilha_foco_dof_interpola_suavemente() {
+        let base = CoreCamera::default();
+        let mut k0 = make_key(0.0, [0.0, 2.0, 10.0], [0.0, 1.0, 0.0], 12.0, true, VideoTransition::Smooth);
+        k0.focus_distance_m = Some(3.0);
+        k0.aperture_f_stop = Some(2.8);
+        let mut k1 = make_key(4.0, [4.0, 2.0, 10.0], [0.0, 1.0, 0.0], 12.0, true, VideoTransition::Smooth);
+        k1.focus_distance_m = Some(11.0);
+        k1.aperture_f_stop = Some(8.0);
+        let path = VideoPath {
+            fps: 30,
+            duration_seconds: 4.0,
+            bitrate: "mp4".to_owned(),
+            format: "mp4".to_owned(),
+            codec: "auto".to_owned(),
+            keyframes: vec![k0, k1],
+            quality_mode: Some(VideoQualityMode::Final),
+            samples_per_frame: Some(4),
+        };
+        let mid = interpolate_video_frame(&path, &base, 2.0);
+        assert!((mid.focus_distance_m.unwrap() - 7.0).abs() < 1e-6);
+        assert!((mid.aperture_f_stop.unwrap() - 5.4).abs() < 1e-6);
     }
 }
