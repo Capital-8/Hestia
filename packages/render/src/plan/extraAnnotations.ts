@@ -35,7 +35,7 @@ function formatMeasure(p: Project, valM: number, unit: 'project' | 'm' | 'cm' | 
   return `${sign}${(Math.abs(valM) * factor).toFixed(precision)} ${unit}`;
 }
 
-function circlePts(c: Vec2, r: number, sides = 24): Vec2[] {
+export function circlePts(c: Vec2, r: number, sides = 24): Vec2[] {
   const pts: Vec2[] = [];
   for (let i = 0; i < sides; i++) {
     const a = (i / sides) * Math.PI * 2;
@@ -44,13 +44,21 @@ function circlePts(c: Vec2, r: number, sides = 24): Vec2[] {
   return pts;
 }
 
-function quadrantPts(c: Vec2, r: number, startAng: number): Vec2[] {
+export function quadrantPts(c: Vec2, r: number, startAng: number): Vec2[] {
   const pts: Vec2[] = [c];
   for (let i = 0; i <= 8; i++) {
     const a = startAng + (i / 8) * (Math.PI / 2);
     pts.push({ x: c.x + Math.cos(a) * r, y: c.y + Math.sin(a) * r });
   }
   return pts;
+}
+
+/**
+ * Geometria do alvo P&B (círculo com dois quadrantes opostos cheios, NBR 6492 / Revit) centrado em `c`: a mesma da cota de
+ * elevação em planta. Reaproveitada pelo símbolo de nível do corte e da elevação.
+ */
+export function targetBwGeometry(c: Vec2, r: number): { circle: Vec2[]; quadrants: [Vec2[], Vec2[]] } {
+  return { circle: circlePts(c, r), quadrants: [quadrantPts(c, r, 0), quadrantPts(c, r, Math.PI)] };
 }
 
 /**

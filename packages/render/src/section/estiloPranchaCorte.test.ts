@@ -22,8 +22,9 @@ const oculto = (extra: DeepPartial<ViewGraphics> = {}): DeepPartial<ViewGraphics
 describe('corte em estilo de prancha (linha oculta)', () => {
   it('todo preenchimento fica no papel e toda hachura fica em cinza neutro', () => {
     const d = buildSectionDrawList(corte(oculto({ estiloPrancha: true })));
-    expect(d.fills.length).toBeGreaterThan(0);
-    for (const f of d.fills) expect(f.color).toBe(PAPER);
+    const modelo = d.fills.filter((f) => !f.simbolo);
+    expect(modelo.length).toBeGreaterThan(0);
+    for (const f of modelo) expect(f.color).toBe(PAPER);
     const comHachura = d.fills.filter((f) => f.hatch);
     expect(comHachura.length).toBeGreaterThan(0);
     for (const f of comHachura) {
@@ -35,8 +36,9 @@ describe('corte em estilo de prancha (linha oculta)', () => {
 
   it('sem o campo, o corte já sai em papel e hachura cinza: o campo antigo é ignorado', () => {
     const semCampo = buildSectionDrawList(corte(oculto()));
-    expect(semCampo.fills.length).toBeGreaterThan(0);
-    for (const f of semCampo.fills) expect(f.color).toBe(PAPER);
+    const modelo = semCampo.fills.filter((f) => !f.simbolo);
+    expect(modelo.length).toBeGreaterThan(0);
+    for (const f of modelo) expect(f.color).toBe(PAPER);
     const comHachura = semCampo.fills.filter((f) => f.hatch);
     expect(comHachura.length).toBeGreaterThan(0);
     for (const f of comHachura) expect(f.hatch!.color).toBe('#454649');
