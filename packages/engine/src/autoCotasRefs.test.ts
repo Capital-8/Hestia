@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, dimensionPoints, dimensionValue, makeWall, type Dimension, type DimensionElementRef, type Project } from '@hestia/model';
-import { cotasAutomaticas, type AutoCotaOptions } from './autoCotas.ts';
+import { cotasAutomaticas, cotasAutomaticasSubstituidas, type AutoCotaOptions } from './autoCotas.ts';
 
 /**
  * Referências unificadas das cotas automáticas (vocabulário de `WallDimRef`/`OpeningDimRef`). Mesma sala de 6 × 4 m do
@@ -139,5 +139,20 @@ describe('autoCotas: referências de faces de parede (cota automática vinculada
     expect(cotas).toHaveLength(1);
     expect(cotas[0]!.refs?.a).toMatchObject({ elementId: 'o' });
     expect(cotas[0]!.refs?.b).toMatchObject({ elementId: 'l' });
+  });
+});
+
+describe('cotasAutomaticasSubstituidas', () => {
+  const d = (id: string): Dimension => ({ id, a: { x: 0, y: 0 }, b: { x: 1, y: 0 }, offset: 0.5 });
+  const existentes = [d('auto-lv_0-sul-0-0'), d('auto-lv_0-norte-0-0'), d('auto-lv_1-sul-0-0'), d('manual')];
+
+  it('todos os lados: leva as automáticas do nível e poupa manuais e outros níveis', () => {
+    expect(cotasAutomaticasSubstituidas(existentes, 'lv_0', [d('auto-lv_0-sul-0-0')])).toEqual(['auto-lv_0-sul-0-0', 'auto-lv_0-norte-0-0']);
+  });
+
+  it('um lado só, ou o mais próximo, leva só os lados regenerados; sem cota nova nada é removido', () => {
+    expect(cotasAutomaticasSubstituidas(existentes, 'lv_0', [d('auto-lv_0-sul-0-0')], { lados: 'sul' })).toEqual(['auto-lv_0-sul-0-0']);
+    expect(cotasAutomaticasSubstituidas(existentes, 'lv_0', [d('auto-lv_0-norte-1-0')], { lados: 'maisProximo' })).toEqual(['auto-lv_0-norte-0-0']);
+    expect(cotasAutomaticasSubstituidas(existentes, 'lv_0', [], {})).toEqual([]);
   });
 });

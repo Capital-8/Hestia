@@ -427,3 +427,25 @@ export function cotasAutomaticas(p: Project, levelId: Id, opts: AutoCotaOptions 
   }
   return out;
 }
+
+const LADOS: readonly LadoCota[] = ['sul', 'norte', 'oeste', 'leste'];
+
+/**
+ * Cotas automáticas antigas que uma nova geração substitui (ids `auto-<nível>-<lado>-…`): as dos lados regenerados. Lado
+ * pedido explicitamente conta mesmo sem cota nova; `todos` conta os quatro; `maisProximo` conta os lados das novas cotas.
+ * Cota manual (id sem o prefixo) nunca entra. Sem cota nova, nada é substituído (o usuário não perde o que tinha).
+ */
+export function cotasAutomaticasSubstituidas(
+  existentes: readonly Dimension[],
+  levelId: Id,
+  novas: readonly Dimension[],
+  opts: Pick<AutoCotaOptions, 'lados'> = {},
+): Id[] {
+  if (novas.length === 0) return [];
+  const escolha = opts.lados ?? 'todos';
+  const lados = new Set<LadoCota>(escolha === 'todos' ? LADOS : escolha === 'maisProximo' ? [] : [escolha]);
+  for (const n of novas) {
+    for (const l of LADOS) if (n.id.startsWith(`auto-${levelId}-${l}-`)) lados.add(l);
+  }
+  return existentes.filter((d) => [...lados].some((l) => d.id.startsWith(`auto-${levelId}-${l}-`))).map((d) => d.id);
+}
