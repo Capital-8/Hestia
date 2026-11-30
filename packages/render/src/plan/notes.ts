@@ -24,6 +24,11 @@ export interface NoteLook {
   hover?: Id | null;
   /** Verdadeiro quando o chamador é uma vista de corte/elevação. */
   isSection?: boolean;
+  /**
+   * Cotas cujo TEXTO não sai (linha, chamadas e marcadores ficam). O canvas ao vivo passa a cota que tem o campo de valor
+   * aberto (a caixa editável do overlay desenha o texto por cima); impressão e PDF não passam, então não mudam.
+   */
+  textoOculto?: ReadonlySet<Id>;
 }
 
 /** Espessura relativa das linhas de separação selecionadas (um pouco maior que a normal, traço mantido). */
@@ -243,7 +248,7 @@ export function noteOps(p: Project, levelId: Id, pt: PlanPaint, look: NoteLook, 
     const d = drawDimension(l, scale, { color: c, fina: projecao, marcador: corte, fator: estado ? DIM_ESTADO_FATOR : 1 });
     out.fills.push(...d.fills);
     out.strokes.push(...d.strokes);
-    out.labels.push(...d.labels);
+    if (!look.textoOculto?.has(id)) out.labels.push(...d.labels);
   }
   for (const t of texts) {
     const tf = textFamilyFor(p.settings, t.familyId);

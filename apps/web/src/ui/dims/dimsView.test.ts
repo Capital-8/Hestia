@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultUnits, formatQuantity } from '@hestia/model';
 import type { DimEnd, TempDim } from '@hestia/tools';
-import { dimAcionavel, dimText, ehPermanenteAnexada, gripOf, nextRef, ocultaDesenhoPermanente, podeConverter, providerOf, refLabel, viewOfDim } from './dimsView.ts';
+import { cotasComTextoOculto, dimAcionavel, dimText, ehPermanenteAnexada, gripOf, nextRef, ocultaDesenhoPermanente, podeConverter, providerOf, refLabel, viewOfDim } from './dimsView.ts';
 
 const end = (slot: string, current: DimEnd['current'], options: DimEnd['options'], x = 0): DimEnd => ({ at: { x, y: 0 }, slot, kind: 'wall', current, options });
 const dim = (over: Partial<TempDim> = {}): TempDim => ({
@@ -104,5 +104,29 @@ describe('dimsView', () => {
     const v = viewOfDim(attached, toScreen, 0.01, null);
     expect(v.textAt.x).toBeCloseTo(150, 6);
     expect(v.textAt.y).toBeCloseTo(-40, 6);
+  });
+});
+
+describe('cotasComTextoOculto (texto da cota permanente some enquanto o campo de valor está aberto)', () => {
+  it('sem campo aberto: nenhuma cota perde o texto', () => {
+    expect(cotasComTextoOculto(null, null).size).toBe(0);
+  });
+
+  it('cota permanente anexada ao elemento selecionado em edição: o id dela (sem o sufixo de anexo)', () => {
+    expect([...cotasComTextoOculto('dimension:dim_7:attached:wall_2', null)]).toEqual(['dim_7']);
+  });
+
+  it('cota permanente selecionada em edição: o id dela', () => {
+    expect([...cotasComTextoOculto('dimension:dim_7:a', null)]).toEqual(['dim_7']);
+  });
+
+  it('cota dinâmica em edição não suprime nada (o texto dela é do overlay)', () => {
+    expect(cotasComTextoOculto('wall:wall_2:b', null).size).toBe(0);
+    expect(cotasComTextoOculto('opening:op_1', null).size).toBe(0);
+  });
+
+  it('editor de duplo clique (dimEditId) entra no conjunto, junto com o campo do overlay', () => {
+    expect([...cotasComTextoOculto('dimension:dim_7:a', 'dim_9')].sort()).toEqual(['dim_7', 'dim_9']);
+    expect([...cotasComTextoOculto(null, 'dim_9')]).toEqual(['dim_9']);
   });
 });

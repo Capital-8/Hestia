@@ -161,3 +161,29 @@ describe('anotações na planta', () => {
     expect(end.x * Math.sin(angle) - end.y * Math.cos(angle)).toBeCloseTo(0, 8);
   });
 });
+
+describe('cota com texto suprimido (campo de valor aberto no canvas)', () => {
+  it('id no conjunto: sai sem texto, mas linha, chamadas e marcas ficam', () => {
+    const p = comCota().project;
+    const pt = defaultPaint('annotation', ZOOM);
+    const normal = noteOps(p, LV0, pt, LOOK, SCALE);
+    const oculto = noteOps(p, LV0, pt, { ...LOOK, textoOculto: new Set(['d1']) }, SCALE);
+    expect(oculto.labels.some((l) => l.text === '4,00 m')).toBe(false);
+    expect(oculto.labels.map((l) => l.text)).toEqual(['Sala']);
+    expect(oculto.strokes).toEqual(normal.strokes);
+    expect(oculto.fills).toEqual(normal.fills);
+  });
+
+  it('id fora do conjunto ou conjunto ausente: o texto da cota continua saindo', () => {
+    const p = comCota().project;
+    const pt = defaultPaint('annotation', ZOOM);
+    expect(noteOps(p, LV0, pt, { ...LOOK, textoOculto: new Set(['outra']) }, SCALE).labels[0]!.text).toBe('4,00 m');
+    expect(noteOps(p, LV0, pt, LOOK, SCALE).labels[0]!.text).toBe('4,00 m');
+  });
+
+  it('o texto livre do mesmo nível não é afetado pelo conjunto de cotas', () => {
+    const p = comCota().project;
+    const ops = noteOps(p, LV0, defaultPaint('annotation', ZOOM), { ...LOOK, textoOculto: new Set(['d1']) }, SCALE);
+    expect(ops.labels.some((l) => l.text === 'Sala')).toBe(true);
+  });
+});

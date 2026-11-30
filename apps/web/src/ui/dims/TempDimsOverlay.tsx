@@ -130,6 +130,12 @@ export function TempDimsOverlay(): ReactElement | null {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const viewport = useMemo(() => editor.viewport(), [tick, tool, ctx.project]);
 
+  // A planta tira o texto da cota com o campo aberto (a caixa daqui mostra o valor por cima): o estado vai para a interface.
+  useEffect(() => {
+    useUi.setState({ dimValorEditandoKey: editing?.key ?? null });
+  }, [editing?.key]);
+  useEffect(() => () => useUi.setState({ dimValorEditandoKey: null }), []);
+
   useEffect(() => {
     if (!invalidKey) return undefined;
     const tm = setTimeout(() => setInvalidKey(null), INVALID_FLASH_MS);

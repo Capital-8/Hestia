@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { dimensionGeometry, isWallDimRef, openingDimRefLabels, wallDimRefLabels, type Command, type FormatOptions, type OpeningDimRef, type Quantity, type WallDimRef } from '@hestia/model';
+import { dimensionGeometry, isWallDimRef, openingDimRefLabels, wallDimRefLabels, type Command, type FormatOptions, type Id, type OpeningDimRef, type Quantity, type WallDimRef } from '@hestia/model';
 import { dimElementRefLabel, type DimEnd, type DimRef, type TempDim } from '@hestia/tools';
 import { t, type Lang } from '../../editor/i18n.ts';
 
@@ -69,6 +69,18 @@ export const ocultaDesenhoPermanente = (dim: TempDim, editingKey: string | null)
 
 /** O provedor é o primeiro trecho da chave da cota (`${provedor}:${sujeito}:${ponta}`). */
 export const providerOf = (dim: TempDim): string => dim.key.split(':')[0] ?? '';
+
+/**
+ * Ids das cotas permanentes cujo TEXTO a planta não desenha enquanto a caixa de valor delas está aberta: a do overlay
+ * (chave `dimension:<id>...`, da cota selecionada ou anexada ao elemento selecionado) e a do editor de duplo clique
+ * (`dimEditId`). Sem campo aberto, o conjunto é vazio e o texto volta. Só o canvas ao vivo usa o resultado.
+ */
+export function cotasComTextoOculto(valorEditandoKey: string | null, dimEditId: string | null): Set<Id> {
+  const ids = new Set<Id>();
+  if (valorEditandoKey && valorEditandoKey.split(':')[0] === 'dimension' && valorEditandoKey.split(':')[1]) ids.add(valorEditandoKey.split(':')[1]!);
+  if (dimEditId) ids.add(dimEditId);
+  return ids;
+}
 
 /**
  * A cota oferece ação ao clique (editar o valor)? Sem `edit` é de leitura — caso dos rascunhos das ferramentas
