@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /* Textos das ferramentas, diálogos e painéis de suplementos (ADR 0057, fase H). Chaves supui_*. */
 export const PT_SUPUI = {
   'tool_plugin': 'Suplemento',

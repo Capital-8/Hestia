@@ -83,7 +83,6 @@ describe.skipIf(!bytes)('guarda-corpo: tempo e não recálculo', () => {
         const mediana = (k: string): number => rodadas.map((r) => r[k]!).sort((a, b) => a - b)[1]!;
         const linhas = Object.keys(rodadas[0]!).map((k) => `${k} ${mediana(k).toFixed(1)}`);
         const total = Object.keys(rodadas[0]!).reduce((a, k) => a + mediana(k), 0);
-        // eslint-disable-next-line no-console
         console.log(`[GC-TEMPO] ${nome}: montarCenaGC ${tMontar.toFixed(1)} | ${linhas.join(' | ')} | TOTAL ${total.toFixed(1)} ms`);
         srv.encerrar();
       }, 120_000);

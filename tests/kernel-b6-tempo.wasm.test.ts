@@ -63,7 +63,6 @@ describe.skipIf(!bytes || !process.env['KERNEL_TEMPO'])('tempo das quantidades',
       removerDespachoKernel();
       ts.shift();
       rs.shift();
-      // eslint-disable-next-line no-console
       console.log(`[TEMPO] semente ${semente}: ${ids.length} níveis, TS ${mediana(ts).toFixed(1)} ms, Rust ${mediana(rs).toFixed(1)} ms, razão ${(mediana(rs) / mediana(ts)).toFixed(2)}`);
     }, 600_000);
   }

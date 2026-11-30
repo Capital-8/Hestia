@@ -1,4 +1,3 @@
-/* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /* Textos do gerenciador unificado e da atualização de suplementos (ADR 0057, fase J). Chaves supj_*; entram em `suplementos.ts`. */
 export const PT_SUP_J = {
   'supj_search': 'Buscar suplementos',
