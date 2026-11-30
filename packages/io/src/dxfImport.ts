@@ -117,7 +117,7 @@ interface Polilinha {
 
 /**
  * Lê o texto de um DXF (R12 ou R2000) e devolve o desenho em metros. Entidades suportadas na v1: LINE, LWPOLYLINE,
- * POLYLINE/VERTEX/SEQEND, ARC, CIRCLE, TEXT, MTEXT e INSERT (blocos expandidos, sem atributos). `name` vira o nome do
+ * POLYLINE/VERTEX/SEQEND, ARC, CIRCLE, TEXT, MTEXT e INSERT (blocos expandidos, com os ATTRIB viram textos). `name` vira o nome do
  * desenho; ausente = "CAD".
  */
 export function parseDxfText(text: string, name = 'CAD', lang: Lang = 'pt'): DxfImportResult {
@@ -396,6 +396,37 @@ function decodificarControle(texto: string): string {
   );
 }
 
+/**
+ * Importa um ATTRIB (atributo de bloco) como TEXTO, igual ao TEXT do DXF: valor (1), ponto de inserção (10/20) ou de
+ * alinhamento (11/21, quando 72/74 justifica), altura (40), rotação (50) e camada (8). O ATTRIB invisível (70 bit 1) é
+ * pulado; dentro da definição do bloco o ATTDEF é o modelo, não o valor, e continua sendo ignorado pela estrutura.
+ *
+ * Os ATTRIB já vêm em coordenadas do desenho (WCS): NÃO se aplica de novo a transformação do INSERT a que pertencem
+ * (o texto sairia deslocado duas vezes). Só a matriz herdada do bloco externo (`xf`, identidade no nível do desenho) é
+ * aplicada, como nas demais entidades da mesma lista.
+ */
+function importarAtributo(registro: Registro, camadaDoInsert: string, xf: Matriz, out: Coletor): void {
+  if (((numero(registro, 70) ?? 0) & 1) === 1) return;
+  const base = ponto(registro, 10, 20) ?? { x: 0, y: 0 };
+  const alinhamento = ponto(registro, 11, 21);
+  const justificado = (numero(registro, 72) ?? 0) !== 0 || (numero(registro, 74) ?? 0) !== 0;
+  const at = justificado && alinhamento !== undefined ? alinhamento : base;
+  const texto = decodificarControle(campo(registro, 1) ?? '');
+  if (texto.trim() === '') return;
+  const nome = (campo(registro, 8) ?? '').trim();
+  const layer = nome === '' || nome === '0' ? camadaDoInsert : nome;
+  const altura = numero(registro, 40);
+  const cor = corDe(registro);
+  out.texts.push({
+    layer,
+    at: aplicar(xf, at),
+    text: texto,
+    height: altura !== undefined && altura > 0 ? altura : ALTURA_PADRAO,
+    rotation: numero(registro, 50) ?? 0,
+    ...(cor === undefined ? {} : { color: cor }),
+  });
+}
+
 /** Tira a formatação do MTEXT (`\P`, `\f...;`, chaves, `\~`) e decodifica `\U+XXXX`. */
 function limparMtext(texto: string): string {
   const semFormatacao = texto
@@ -586,6 +617,14 @@ function expandir(
         f: posicao.y - (c * bloco.base.x + d * bloco.base.y),
       };
       expandir(bloco.registros, compor(xf, local), profundidade + 1, camadaDe(registro), out, ctx);
+      // Os ATTRIB do INSERT vêm logo depois dele, até o SEQEND (o 66 = 1 avisa que "atributos seguem"; alguns
+      // escritores omitem a flag, então basta a sequência ATTRIB...SEQEND).
+      let j = i + 1;
+      for (; j < regs.length && regs[j]!.tipo === 'ATTRIB'; j++) {
+        importarAtributo(regs[j]!, camadaDe(registro), xf, out);
+      }
+      if (regs[j]?.tipo === 'SEQEND') j++;
+      i = j - 1;
       continue;
     }
 
