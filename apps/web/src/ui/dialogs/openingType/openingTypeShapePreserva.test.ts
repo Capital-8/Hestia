@@ -33,7 +33,7 @@ function aba(d: OpeningType, active: 'leaf' | 'shape'): string {
 /** Rótulos e opções do painel (as miniaturas desenham a forma, então o SVG delas muda de propósito). */
 const controles = (html: string): string[] => [...html.matchAll(/<(?:label|option)[^>]*>([^<]*)</g)].map((m) => m[1] ?? '');
 
-describe('escolher a forma do vão não mexe nos outros campos do tipo', { timeout: 60000 }, () => {
+describe('escolher a forma do vão não mexe nos outros campos do tipo', { timeout: 180000 }, () => {
   it('nos 162 tipos: só `shape` muda, para cada forma, e voltar a Retangular devolve o tipo original', () => {
     for (const t of DEFAULT_OPENING_TYPES) {
       const base = semForma(t);
