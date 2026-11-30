@@ -52,48 +52,39 @@ Esta versão reúne o trabalho de render, iluminação, materiais e cenas, o edi
 - **Veio da madeira.** O veio segue o comprimento da peça, sem listras atravessadas, inclusive em painéis finos como estantes e armários.
 - **Edição de materiais ao vivo.** Ao mudar cor, textura ou brilho de um material, a mudança aparece na hora. Há esferas de prévia e conta-gotas para pegar a cor de qualquer ponto da cena.
 - **Tornar único.** Transforma o material usado por um objeto em uma cópia própria, para ajustar esse objeto sem afetar os outros.
-
-<!-- TODO: redesenho profissional -->
+- **Editor de materiais por canais.** Organização em canais recolhíveis (Cor/Albedo, Rugosidade, Relevo, Reflexão/Metal, Transparência/Vidro e Emissão), cada mapa com miniatura, troca/remoção, escolha da biblioteca CC0 ou arquivo local, escala/deslocamento/rotação (em mm e graus) e trava de proporção.
+- **Tipos de material adaptativos.** Alternar entre Genérico, Vidro, Água, Carpete/Tecido, Vegetação/folhagem, Emissivo (difusor/LED) e Metal mostra apenas os controles pertinentes no modo Básico e abre os ajustes detalhados no modo Avançado, com esfera de prévia em estúdio claro/neutro/escuro e botão de restaurar.
 
 ## 6. Cenas e vídeo
 
 - **Faixa de cenas com miniaturas.** Cada cena salva guarda uma miniatura da vista. A faixa aparece abaixo da imagem e pode ser recolhida.
 - **Até 24 cenas.** Cada cena guarda o ângulo da câmera e a hora do sol. Dá para ir para uma cena, renomear, regravar com a vista atual ou excluir. As cenas continuam salvas ao fechar e abrir o projeto. Os atalhos Ctrl+1 a Ctrl+9 vão para as nove primeiras.
-- **Vídeo por cenas.** Gera uma sequência de imagens (PNG) passando pelas cenas salvas, em ordem.
-- **MP4 com codificador opcional.** Para gerar um arquivo de vídeo MP4, instale o codificador opcional (veja a seção 7).
-
-<!-- TODO: redesenho profissional -->
+- **Linha do tempo de vídeo.** Adicione pontos de câmera direto da vista atual, converta cenas salvas em pontos da linha do tempo com um clique, arraste para ajustar tempos e edite duração, suavização (`linear`, `ease-in`, `ease-out`, `ease-in-out`), duplicação e ordem por trecho.
+- **Caminho da câmera no palco 3D e trilhas extras.** Visualize e ajuste a curva e os pontos da câmera direto sobre o palco, anime a hora do dia suavemente entre pontos (sem cortes bruscos) e, se desejar, anime foco e abertura (profundidade de campo), com prévia ao vivo na própria barra (`play/pause` e *scrub*).
+- **Exportação em linha de montagem (MP4 ou PNG).** Exporta PNG ou MP4 (com o codificador opcional instalado) mantendo a exposição travada entre quadros e processando GPU, remoção de ruído (OIDN) e codificação em paralelo com estimativa de tempo.
 
 ## 7. Componentes opcionais baixáveis
 
-O Hestia continua leve. Dois recursos pesados são instalados sob demanda, pelo próprio programa, e ficam guardados fora da pasta de instalação, para sobreviverem às atualizações:
+O Hestia continua leve. Dois recursos pesados são instalados sob demanda, pelo próprio programa, e ficam guardados fora da pasta de instalação, para sobreviverem às atualizações (também é possível instalar a partir de um arquivo local baixado antes):
 
-- **Remoção de ruído com IA (Intel Open Image Denoise).** Deixa as imagens do render mais limpas com menos amostras. Ocupa cerca de 120 MB. Sem ele, o render funciona normalmente, só sem a remoção de ruído por IA.
-- **Codificador de vídeo (ffmpeg).** Necessário apenas para exportar vídeo em MP4. Ocupa cerca de 35 MB.
+- **Remoção de ruído com IA (Intel Open Image Denoise).** Deixa as imagens do render mais limpas com menos amostras. Ocupa cerca de 48 MB no download (~120 MB extraído). No Linux, o extrator lida diretamente com links simbólicos internos de bibliotecas versionadas. No Windows, requer o Microsoft Visual C++ Redistributable (x64) — o diálogo inclui o aviso e link oficial da Microsoft. Sem ele, o render funciona normalmente, só sem a remoção de ruído por IA.
+- **Codificador de vídeo (ffmpeg).** Necessário apenas para exportar vídeo em MP4 (cerca de 47 MB no download); sem ele, o Hestia continua salvando as sequências de quadros PNG.
 
 ## 8. Editor de móveis
 
-**Montagem e modelagem**
+**Montagem, camadas e vistas**
 
-- **Caixaria completa.** Laterais, fundo, tampos, divisórias, prateleiras, gavetas, frentes e pés.
-- **Divisórias.** Divida um vão em partes iguais ou por medida, e mova as divisórias depois.
-- **Gavetas e frentes.** Gaveteiros com a quantidade de gavetas escolhida; frentes de porta, gaveta e nicho.
-- **Pés.** Escolha a quantidade de pés (4, 6, 8) em um clique.
-- **Medidas finais.** Defina a medida final do móvel, com as peças ajustadas a ela.
-- **Alinhar e distribuir.** Alinhe e distribua peças entre si.
-- **Modo Frente.** Visualização de frente para conferir as fachadas.
+- **Cinco camadas de trabalho.** Alternância clara entre Caixaria, Divisão, Frente/Portas, Gavetas e Acabamento, com painel contextual enxuto no modo Básico e detalhes no Avançado.
+- **Vista frontal 2D editável.** Confira e edite vãos, portas, gavetas e cotas direto na elevação frontal do móvel.
+- **Caixaria, gavetas completas e internas.** Laterais, fundo, tampos, divisórias, prateleiras, nichos, pés (4, 6 ou 8), gaveteiros externos completos na fachada e gavetas internas com frentes de porta, gaveta ou nicho e folga/sobreposição configurável.
+- **Módulos, espelhamento e repetição.** Copie conteúdos entre espaços, espelhe em X, repita módulos aninhados e comece de 8 modelos de partida prontos (balcão, aéreo, torre, roupeiro, painel de TV, nicho, gaveteiro e outros) ou salve os seus.
 
-**Facilidade de uso**
+**Conferência, ferragens, acabamento e medidas finais**
 
-- **N portas por espaço.** Escolha quantas portas quer num vão, sem desenhar uma a uma.
-- **Mover prateleiras e divisórias.** Pelas setas, pela cota digitada ou arrastando.
-- **Empurrar e puxar peças.** Arraste uma peça para aumentar ou diminuir, com encaixe (snap) nas peças vizinhas, ou digite a medida.
-- **Medidas usuais.** Atalhos para medidas comuns de largura, altura e profundidade.
-- **Modelos de partida.** Comece de um modelo pronto (balcão, estante, gaveteiro e outros) e ajuste.
-- **Nicho.** Crie um nicho aberto em um clique, com opção de esvaziar o espaço.
-- **Alerta de peça fora do móvel.** Uma peça que sai do volume do móvel ou atravessa outra é sinalizada.
-- **Tamanho total e cota do chão.** O tamanho total do móvel aparece no painel, com a cota do piso.
-- **Nomes de marcenaria.** As peças usam o vocabulário da marcenaria na lista e nos textos.
+- **Alças L/A/P no 3D e medidas finais.** Alças interativas de largura, altura e profundidade no próprio 3D, medidas usuais em um clique e cadeado de proporção/acompanhamento de tamanho.
+- **Conferência automática e lista de corte.** Alerta peças fora do móvel ou em colisão e gera lista de corte com plano de chapa para corte das peças.
+- **Ferragens e acabamento completo.** Seleção visual de ferragens por imagem (dobradiças, corrediças, puxadores), conta-gotas/esferas de material por peça ou região integrados ao editor de materiais e configuração de fita de borda por lado.
+- **Atalhos e 7 idiomas.** Atalhos de teclado dedicados (incluindo ajuda rápida `?`) e tradução completa nos 7 idiomas suportados (`pt`, `en`, `es`, `de`, `fr`, `it`, `pl`).
 
 ## 9. Esquadrias
 

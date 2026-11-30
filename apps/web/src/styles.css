@@ -1080,6 +1080,16 @@ svg { display: block; }
   font-size: 12px;
   line-height: 1.4;
 }
+.oc-card-note {
+  margin: 4px 0 6px;
+  color: var(--fg-soft);
+  font-size: 11px;
+  line-height: 1.4;
+}
+.oc-card-note a {
+  color: var(--accent, #2563eb);
+  text-decoration: underline;
+}
 .oc-card-progress {
   margin: 8px 0;
 }

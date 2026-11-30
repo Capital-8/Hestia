@@ -17,6 +17,7 @@ import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
+const VC_REDIST_URL = 'https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist';
 
 interface CardProps {
   id: OptionalComponentId;
@@ -24,6 +25,7 @@ interface CardProps {
   domPrefix: string;
   titleKey: 'comp_oidn_name' | 'comp_ffmpeg_name';
   descKey: 'comp_oidn_desc' | 'comp_ffmpeg_desc';
+  note?: ReactElement;
   defaultVersion: string;
   status: OidnComponentStatus;
   onInstall: () => void;
@@ -38,6 +40,7 @@ function ComponentCard(props: CardProps): ReactElement {
     domPrefix,
     titleKey,
     descKey,
+    note,
     defaultVersion,
     status,
     onInstall,
@@ -68,6 +71,7 @@ function ComponentCard(props: CardProps): ReactElement {
         <span className="badge">{statusText}</span>
       </div>
       <p className="oc-card-desc">{t(descKey)}</p>
+      {note ? <p className="oc-card-note">{note}</p> : null}
       {status.busy ? (
         <div className="oc-card-progress">
           <progress value={status.percent} max={100} />
@@ -156,6 +160,14 @@ export function OptionalComponentsDialog(): ReactElement {
         domPrefix="comp-oidn"
         titleKey="comp_oidn_name"
         descKey="comp_oidn_desc"
+        note={
+          <>
+            {t('comp_oidn_win_vcredist')}{' '}
+            <a href={VC_REDIST_URL} target="_blank" rel="noopener noreferrer">
+              {t('comp_oidn_win_vcredist_link')}
+            </a>
+          </>
+        }
         defaultVersion="2.3.3"
         status={oidn}
         onInstall={() => void installComponent('oidn', 'hestia')}

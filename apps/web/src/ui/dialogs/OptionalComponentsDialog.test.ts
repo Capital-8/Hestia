@@ -72,6 +72,8 @@ describe('OptionalComponentsDialog (erros amigáveis e instalação local)', () 
     const langs: Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
     const keys = [
       'comp_btn_install_file',
+      'comp_oidn_win_vcredist',
+      'comp_oidn_win_vcredist_link',
       'comp_err_unavailable',
       'comp_err_network',
       'comp_err_checksum',
@@ -79,6 +81,9 @@ describe('OptionalComponentsDialog (erros amigáveis e instalação local)', () 
       'comp_err_cancelled',
       'comp_err_generic',
     ] as const;
+    expect(html).toContain('https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist');
+    expect(html).toContain(CHROME_BY_LANG.pt.comp_oidn_win_vcredist);
+    expect(html).toContain(CHROME_BY_LANG.pt.comp_oidn_win_vcredist_link);
     for (const lang of langs) {
       for (const key of keys) {
         const localized = t(lang, key);
