@@ -70,11 +70,62 @@ describe('arrastar cota pelo corpo (planta)', () => {
     expect(cmds).toHaveLength(0);
   });
 
-  it('(c) cota NÃO selecionada: pressionar e arrastar sobre ela não altera o offset', () => {
-    const { t, cmds, dim } = cena({}, false);
+  it('(c) cota NÃO selecionada: pegar pela linha e arrastar seleciona e muda só o offset (como no Revit)', () => {
+    const { ctx, t, cmds, dim } = cena({}, false);
+    const antes = { a: dim().a, b: dim().b };
     arrasta(t, [0.5, 0.5], [0.5, 1.2]);
+    const u = atualizacoes(cmds);
+    expect(u).toHaveLength(1);
+    expect(Object.keys(u[0]!.patch)).toEqual(['offset']);
+    expect(dim().offset).toBeCloseTo(1.2, 9);
+    expect({ a: dim().a, b: dim().b }).toEqual(antes);
+    expect(ctx.env.selection()).toEqual(['d1']);
+  });
+
+  it('(c2) cota NÃO selecionada: clique sem arrasto só seleciona, sem comando', () => {
+    const { ctx, t, cmds, dim } = cena({}, false);
+    t.down!(P(0.5, 0.5));
+    t.up!(P(0.5, 0.5));
     expect(atualizacoes(cmds)).toHaveLength(0);
     expect(dim().offset).toBe(0.5);
+    expect(ctx.env.selection()).toEqual(['d1']);
+  });
+
+  it('(c3) um arrasto = um passo de desfazer; refs e valor medido intactos', () => {
+    const { ctx, t, dim } = cena();
+    arrasta(t, [0.5, 0.5], [0.5, 1.2]);
+    expect(dim().offset).toBeCloseTo(1.2, 9);
+    ctx.store.undo();
+    expect(dim().offset).toBe(0.5);
+    expect(dim().a).toEqual({ x: 0, y: 0 });
+    expect(dim().b).toEqual({ x: 4, y: 0 });
+  });
+
+  it('(c4) prévia viva durante o arrasto e Esc cancela sem gravar', () => {
+    const { ctx, t, cmds, dim } = cena();
+    t.down!(P(0.5, 0.5));
+    t.drag!(P(0.5, 0.9));
+    t.drag!(P(0.5, 1.2));
+    const prev = t.preview();
+    // Linha de cota na posição nova (y = 1,2) e as linhas de chamada.
+    expect(prev.some((i) => i.kind === 'line' && Math.abs(i.a.y - 1.2) < 1e-9 && Math.abs(i.b.y - 1.2) < 1e-9)).toBe(true);
+    expect(prev.length).toBeGreaterThan(1);
+    t.cancel();
+    t.up!(P(0.5, 1.2));
+    expect(atualizacoes(cmds)).toHaveLength(0);
+    expect(dim().offset).toBe(0.5);
+    expect(ctx.env.selection()).toEqual(['d1']);
+  });
+
+  it('(c5) cota de modo horizontal com pontos inclinados: o offset é medido pela direção medida', () => {
+    const ctx = makeEnv();
+    ctx.store.exec({ type: 'addDimension', levelId: 'lv_0', dimension: { id: 'd1', a: { x: 0, y: 0 }, b: { x: 4, y: 1 }, offset: 0.5, mode: 'horizontal' } });
+    ctx.env.setSelection(['d1']);
+    const t = tool('select', ctx.env);
+    arrasta(t, [2, 0.5], [2, 1.5]);
+    const d = levelDimensions(ctx.store.project, 'lv_0')[0]!;
+    expect(d.offset).toBeCloseTo(1.5, 9);
+    expect(d.b).toEqual({ x: 4, y: 1 });
   });
 
   it('(d) cota travada (locked) não arrasta pelo corpo', () => {

@@ -119,6 +119,8 @@ export class SelectTool extends ToolBase {
   /** Arrasto pelo corpo da cota: só vale depois de passar da folga de 4 px (o clique simples não altera a cota). */
   private dimBody = false;
   private dimBodyMoved = false;
+  /** Cota ainda NÃO selecionada pega pelo corpo: o arrasto seleciona e move; o clique sem arrasto só seleciona. */
+  private dimPreselect: Id | null = null;
   private dimOffset: number | null = null;
   private dimTextGrip: Id | null = null;
   private dimTextAt: Vec2 | null = null;
@@ -229,13 +231,15 @@ export class SelectTool extends ToolBase {
     if (Math.abs(off) < DIM_MIN_LENGTH) return;
     this.dimOffset = off;
     const g = dimensionGeometry(pts.a, pts.b, off, this.env.metersPerPixel() * 4);
-    this.items = [{ kind: 'line', a: g.line[0], b: g.line[1] }];
+    // Prévia viva: a linha de cota na posição nova e as linhas de chamada que a ligam aos pontos medidos.
+    this.items = [{ kind: 'line', a: g.line[0], b: g.line[1] }, ...g.extensions.map(([a, b]) => ({ kind: 'line' as const, a, b, dashed: true }))];
   }
 
   protected reset(): void {
     this.mode = 'idle';
     this.dimBody = false;
     this.dimBodyMoved = false;
+    this.dimPreselect = null;
     this.items = [];
     this.hold = null;
     this.delta = { x: 0, y: 0 };
@@ -574,8 +578,12 @@ export class SelectTool extends ToolBase {
     const dg = dimGripAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
     if (dg) { this.dimGrip = dg; this.dimOffset = null; this.mode = 'dimgrip'; return; }
     // Corpo da cota já selecionada: texto => como a alça do texto; linha/extensões => como a alça do afastamento.
-    const body = dimBodyAt(pr, this.env.levelId(), sel, p.raw, mpp, planId);
+    // Cota ainda não selecionada (Revit): pegar pelo corpo e arrastar seleciona e move; o clique sem arrasto só seleciona.
+    this.dimPreselect = null;
+    const naoSel = !soma(p) && hit?.kind === 'annotation' && !sel.includes(hit.id) && viewAnnotationsOf(pr, this.env.levelId(), planId).dimensions.some((d) => d.id === hit.id) ? hit.id : null;
+    const body = dimBodyAt(pr, this.env.levelId(), sel, p.raw, mpp, planId) ?? (naoSel ? dimBodyAt(pr, this.env.levelId(), [naoSel], p.raw, mpp, planId) : null);
     if (body) {
+      if (!sel.includes(body.id)) this.dimPreselect = body.id;
       this.dimBody = true;
       if (body.part === 'text') { this.dimTextGrip = body.id; this.dimTextAt = null; this.mode = 'dimtext'; } else { this.dimGrip = body.id; this.dimOffset = null; this.mode = 'dimgrip'; }
       return;
@@ -624,6 +632,7 @@ export class SelectTool extends ToolBase {
     if (this.dimBody && (this.mode === 'dimgrip' || this.mode === 'dimtext')) {
       if (moved) this.dimBodyMoved = true;
       if (!this.dimBodyMoved) return;
+      if (this.dimPreselect) { this.env.setSelection([this.dimPreselect]); this.dimPreselect = null; }
     }
     this.items = [];
     if (this.mode === 'dimgrip') this.dragDimGrip(p);
@@ -729,6 +738,8 @@ export class SelectTool extends ToolBase {
     const mode = this.mode;
     const hold = this.hold;
     if (mode !== 'grip' || !hold?.keepsFocus) this.focus = null;
+    // Clique (sem arrasto) no corpo de uma cota não selecionada: só seleciona.
+    if (this.dimPreselect && (mode === 'dimgrip' || mode === 'dimtext')) this.env.setSelection([this.dimPreselect]);
     switch (mode) {
       case 'grip': {
         hold?.release(p, (f) => {
