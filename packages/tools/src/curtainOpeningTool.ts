@@ -145,7 +145,7 @@ export class CurtainOpeningTool extends ToolBase {
     const sob = this.paredeSob(p);
     const wall = sob ? pr.elements[sob.wallId] : undefined;
     if (!sob || !wall || !isWall(wall) || !isCurtainType(pr.wallTypes[wall.typeId])) {
-      const msg = this.t('tl_msg_curtain_only');
+      const msg = this.t('tl_msg_curtain_only_opening');
       const nome = this.t(this.id === 'curtainDoor' ? 'tl_tool_curtain_door' : 'tl_tool_curtain_window');
       this.recusar(p, msg, `${nome}: ${msg}`);
       return;
