@@ -1,5 +1,6 @@
 /*
  * Conversão do bloco `luz` da família para a luz do contrato de cena (`LUMINARIA §3`, `render-scene/1.3`). Função pura:
+ * units-ok: comentario tecnico sobre unidade de catalogo e contrato de cena
  * a família fala em lúmens/kelvin/graus/milímetros (o que o usuário lê no catálogo); a cena fala em candelas, cd/m²,
  * metros e cor `#rrggbb` em sRGB. Nada aqui altera a família, o componente ou os valores da instância.
  *
@@ -107,6 +108,7 @@ function anguloSolidoDoCone(graus: number): number {
 
 interface MedidasDeArea { areaM2: number; width: number; height: number }
 
+// units-ok: comentario tecnico de campo em m² do contrato de cena
 /** Área emissora em m² e as medidas do contrato em metros (`largura` é o diâmetro em disco e a espessura é 1 cm). */
 function medidasDeArea(luz: FonteDeLuz): MedidasDeArea {
   const tamanho = luz.tamanhoMm;
@@ -127,6 +129,7 @@ function medidasDeArea(luz: FonteDeLuz): MedidasDeArea {
   }
 }
 
+// units-ok: comentario tecnico sobre unidades do contrato de cena
 /** Intensidade na unidade do contrato: cd para pontual/spot, cd/m² para área. */
 function intensidadeNaUnidade(luz: FonteDeLuz): number {
   if (luz.tipo === 'spot') {

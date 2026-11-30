@@ -200,6 +200,7 @@ export const CameraSection = memo(function CameraSection({ atmosphere, lens, adv
             min={LENS_LIMITS.focusDistanceMin}
             max={LENS_LIMITS.focusDistanceMax}
             step={LENS_LIMITS.focusDistanceStep}
+            // units-ok: distancia focal do painel de render exibida em metros
             unit="m"
             hint={tr('render.camera.dof.focus.hint')}
             disabled={disabled}

@@ -98,6 +98,7 @@ export const MaterialOpticsChannels = memo(function MaterialOpticsChannels({
                 max={180}
                 step={1}
                 precision={0}
+                // units-ok: angulo de anisotropia em graus (-180 a 180)
                 unit="°"
                 disabled={readOnly}
                 onLiveChange={(v) =>
@@ -249,6 +250,7 @@ export const MaterialOpticsChannels = memo(function MaterialOpticsChannels({
               max={200}
               step={1}
               precision={0}
+              // units-ok: espessura otica de vidro/agua em mm conforme editor de materiais
               unit="mm"
               disabled={readOnly}
               onLiveChange={(v) =>
@@ -266,6 +268,7 @@ export const MaterialOpticsChannels = memo(function MaterialOpticsChannels({
         <MaterialChannelAccordion
           id="emissive"
           title={t('render.materials.ch.emissive')}
+          // units-ok: multiplicador adimensional de emissao
           summary={emissivoForca > 0 ? emissivoForca.toFixed(1) : undefined}
           defaultOpen={tipo === 'emissivo' || emissivoForca > 0}
         >

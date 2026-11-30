@@ -2,6 +2,7 @@
  * Luzes artificiais das instâncias de família na cena do render (`LUMINARIA §3`, contrato `render-scene/1.3`).
  *
  * A família guarda o bloco `luz` (lm, K, cones em graus, mm) e a instância pode sobrescrever fluxo, cor, cone e sombra
+ * // units-ok: comentario tecnico sobre conversao para o contrato de cena
  * em `Component.values` (`luz.*`). A conversão para o contrato (`cd`/`cd/m²`, cor `#rrggbb`, metros) é
  * `luzParaCena.ts` no modelo; aqui só se decide QUAIS instâncias entram (visibilidade da vista, A5), o id estável do
  * contrato e a validação `validateSceneLight` (1.3). Uma luz que não passa é descartada com aviso estruturado uma vez

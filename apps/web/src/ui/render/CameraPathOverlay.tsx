@@ -39,6 +39,7 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
     let lastSig = '';
     const tick = (): void => {
       const c = cameraAtual();
+      // units-ok: chave de cache da camera para comparacao de quadro
       const sig = `${c.position.x.toFixed(2)},${c.position.y.toFixed(2)},${c.position.z.toFixed(2)}|${c.target.x.toFixed(2)},${c.target.y.toFixed(2)},${c.target.z.toFixed(2)}|${c.fovY.toFixed(3)}`;
       if (sig !== lastSig) {
         lastSig = sig;
@@ -57,6 +58,7 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
     .map((s) => projetarPonto3D(s.point, camSnapshot, width, height))
     .filter((p) => p.visible);
 
+  // units-ok: coordenadas de tela SVG em pixels
   const polyline = pathPoints.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(' ');
 
   const onNodePointerDown = (e: ReactPointerEvent<SVGGElement>, kf: KeyframeVideo): void => {
@@ -111,6 +113,7 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
           <g
             key={id}
             className={`rv-cam-path-node${selected ? ' is-selected' : ''}`}
+            // units-ok: coordenada SVG em pixels
             transform={`translate(${proj.x.toFixed(1)}, ${proj.y.toFixed(1)})`}
             role="button"
             tabIndex={0}

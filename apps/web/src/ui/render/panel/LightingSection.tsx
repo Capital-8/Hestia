@@ -246,6 +246,7 @@ export const LightingSection = memo(function LightingSection({
                 min={0}
                 max={100}
                 step={1}
+                // units-ok: dimmer em porcentagem na interface; o projeto grava fracao 0..1
                 unit="%"
                 hint={tr('render.lighting.fixtures.dimmer.hint')}
                 disabled={disabled || !onGrupoLuz}

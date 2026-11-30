@@ -31,6 +31,7 @@ const decimalsOf = (n: number): number => {
 /** Arredonda só o ruído de ponto flutuante; nunca muda a faixa. */
 export function roundSliderValue(value: number, decimals = MAX_SLIDER_DECIMALS): number {
   if (!Number.isFinite(value)) return value;
+  // units-ok: arredondamento interno do controle deslizante adimensional
   return Number(value.toFixed(Math.min(Math.max(decimals, 0), MAX_SLIDER_DECIMALS)));
 }
 

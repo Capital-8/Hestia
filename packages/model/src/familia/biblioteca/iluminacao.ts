@@ -5,6 +5,7 @@ import { bloco, chapaZ, comprimento, contornoElipse, enumerado } from './novosAp
 /*
  * Grupo ILUMINAÇÃO da Biblioteca (LUMINARIA §4): oito famílias AUTORAIS do Hestia (ADR 0049), sem ativo de terceiros.
  * Medidas em mm; corpo em `mat_metal` e difusor em `mat_vidro_incolor`. O bloco `luz` fala em lm, K, graus e mm
+ * units-ok: comentario tecnico sobre unidade de catalogo e contrato de cena
  * (`LUMINARIA §2`); a conversão para cd/cd/m² é da exportação (`luzParaCena.ts`).
  *
  * O motor de famílias NÃO avalia fórmulas dentro de `luz` (o bloco é dado literal; só `Component.values.luz.*`

@@ -55,6 +55,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
     <div className="rv-tl-inspector" data-testid="video-keyframe-inspector">
       <div className="rv-tl-insp-title">
         <strong>{selectedKf.name ?? t('rv_video_keyframe_default', { n: String(selectedIdx + 1) })}</strong>
+        {/* units-ok: tempo de video em segundos */}
         <span className="rv-tl-insp-time">{selectedKf.timeS.toFixed(2)}s</span>
       </div>
 
@@ -67,6 +68,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               min={RENDER_VIDEO_LIMITS.minDurationS}
               max={RENDER_VIDEO_LIMITS.maxDurationS}
               step={0.5}
+              // units-ok: duracao de trecho em segundos para input type="number"
               value={Number((directKeyframes[selectedIdx + 1]!.timeS - selectedKf.timeS).toFixed(2))}
               onChange={(e) => {
                 const dur = Number(e.target.value);
@@ -118,6 +120,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               min={0}
               max={24}
               step={0.25}
+              // units-ok: hora decimal do dia para input type="number"
               value={Number((selectedKf.hour ?? horaAtual).toFixed(2))}
               onChange={(e) => {
                 const h = Math.max(0, Math.min(24, Number(e.target.value) || 0));
@@ -135,6 +138,7 @@ export const VideoKeyframeInspector = memo(function VideoKeyframeInspector({
               min={0.1}
               max={1000}
               step={0.5}
+              // units-ok: valor numerico de entrada de foco em metros para input type="number"
               value={Number((selectedKf.focusDistanceM ?? focoAtual).toFixed(1))}
               onChange={(e) => {
                 const dist = Math.max(0.1, Math.min(1000, Number(e.target.value) || 1));

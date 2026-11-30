@@ -1,5 +1,7 @@
 import { memo, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import {
+  defaultUnits,
+  formatQuantity,
   type RenderSavedView,
   type RenderVideoKeyframe,
   type RenderVideoOutputFormat,
@@ -70,7 +72,7 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
     onOpenOptionalComponents,
     onDismissNotice,
   } = props;
-  const { t } = useT();
+  const { t, lang } = useT();
 
   const keyframesResolvidos: KeyframeVideo[] = useMemo(
     () => resolverKeyframesAtivos(cenas, video),
@@ -237,6 +239,7 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
             <Icon name="stop" size={14} />
           </button>
           <span className="rv-video-readout">
+            {/* units-ok: tempo de reproducao da timeline de video em segundos */}
             {cursorS.toFixed(1)}s / {duracaoTotal.toFixed(1)}s · {estimativa.totalFrames} q
           </span>
         </div>
@@ -336,7 +339,9 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
                       type="button"
                       className={`rv-tl-key${active ? ' is-selected' : ''}`}
                       style={{ left: `${Math.min(100, Math.max(0, pct))}%` }}
+                      // units-ok: tempo do ponto de camera em segundos no titulo
                       title={`${label} (${kf.timeS.toFixed(1)}s)`}
+                      // units-ok: tempo do ponto de camera em segundos na acessibilidade
                       aria-label={`${label} (${kf.timeS.toFixed(1)}s)`}
                       aria-pressed={active}
                       onPointerDown={(e) => startDragKey(e, kf)}
@@ -392,7 +397,7 @@ export const VideoTimeline = memo(function VideoTimeline(props: VideoTimelinePro
                         className="rv-tl-hour-chip"
                         style={{ left: `${Math.min(96, Math.max(0, pct))}%` }}
                       >
-                        {d.toFixed(1)}m
+                        {formatQuantity(defaultUnits(lang), 'length', d, { decimals: 1 })}
                       </span>
                     );
                   })}

@@ -278,6 +278,7 @@ export interface SceneContentComLuzes extends SceneContent {
  * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
  * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
  * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
+ * // units-ok: comentario tecnico sobre unidade do contrato de cena
  * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
  */
 export function buildSceneContent(
@@ -370,6 +371,7 @@ export function buildSceneContent(
         materialId === 'mat_vidro_incolor' ||
         (fam?.id === 'fam_luz_fita_led' && (materialId === 'comp_branco' || materialId === 'mat_eletro'));
       if (brilhoDifusor > 0 && ehDifusor) {
+        // units-ok: identificador interno de material emissivo
         const emissiveId = `${materialId}~lum_${corDifusor.slice(1).toLowerCase()}_${brilhoDifusor.toFixed(2)}`;
         difusoresEmissivos.set(emissiveId, { baseId: materialId, color: corDifusor, intensity: brilhoDifusor });
         mudou = true;

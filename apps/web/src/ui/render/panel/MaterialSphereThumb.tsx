@@ -37,8 +37,11 @@ export const MaterialSphereThumb = memo(function MaterialSphereThumb({
   const specAlpha = Math.max(0.08, Math.min(0.95, 1 - rough * 0.85));
   const style = {
     '--rp-mat-color': material.color,
+    // units-ok: variaveis CSS adimensionais de reflexo, metal e alfa
     '--rp-mat-spec': `${specAlpha.toFixed(2)}`,
+    // units-ok: variavel CSS adimensional de metalicidade
     '--rp-mat-metal': `${metal.toFixed(2)}`,
+    // units-ok: variavel CSS adimensional de opacidade
     '--rp-mat-alpha': `${Math.max(0.25, material.opacity).toFixed(2)}`,
     '--rp-mat-emissive': emissive && emissive.forca > 0 ? emissive.cor : 'transparent',
   } as CSSProperties;

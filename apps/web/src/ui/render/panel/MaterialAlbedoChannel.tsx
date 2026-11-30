@@ -140,9 +140,12 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
         max={100}
         step={2}
         precision={0}
+        // units-ok: ajuste relativo de brilho em porcentagem (-100 a +100)
         unit="%"
         disabled={readOnly}
+        // units-ok: fator normalizado -1..1 de ajuste de cor
         onLiveChange={(v) => preview(patchCorAjuste(draft, { brilho: Number((v / 100).toFixed(3)) }))}
+        // units-ok: fator normalizado -1..1 de ajuste de cor
         onCommit={(v) => commit(patchCorAjuste(draft, { brilho: Number((v / 100).toFixed(3)) }))}
       />
 
@@ -154,9 +157,12 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
         max={100}
         step={2}
         precision={0}
+        // units-ok: ajuste relativo de contraste em porcentagem (-100 a +100)
         unit="%"
         disabled={readOnly}
+        // units-ok: fator normalizado -1..1 de ajuste de cor
         onLiveChange={(v) => preview(patchCorAjuste(draft, { contraste: Number((v / 100).toFixed(3)) }))}
+        // units-ok: fator normalizado -1..1 de ajuste de cor
         onCommit={(v) => commit(patchCorAjuste(draft, { contraste: Number((v / 100).toFixed(3)) }))}
       />
 
@@ -171,6 +177,7 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
               max={10000}
               step={50}
               precision={0}
+              // units-ok: escala UV do material exibida em mm conforme especificacao
               unit="mm"
               disabled={readOnly || !tex}
               onLiveChange={(v) => preview(patchTexturaMm(draft, { escalaXMm: v }))}
@@ -197,6 +204,7 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
             max={10000}
             step={50}
             precision={0}
+            // units-ok: escala UV do material exibida em mm conforme especificacao
             unit="mm"
             disabled={readOnly || !tex}
             onLiveChange={(v) => preview(patchTexturaMm(draft, { escalaYMm: v }))}
@@ -212,6 +220,7 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
               max={5000}
               step={10}
               precision={0}
+              // units-ok: deslocamento UV do material em mm conforme especificacao
               unit="mm"
               disabled={readOnly || !tex}
               onLiveChange={(v) => preview(patchTexturaMm(draft, { deslocXMm: v }))}
@@ -225,6 +234,7 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
               max={5000}
               step={10}
               precision={0}
+              // units-ok: deslocamento UV do material em mm conforme especificacao
               unit="mm"
               disabled={readOnly || !tex}
               onLiveChange={(v) => preview(patchTexturaMm(draft, { deslocYMm: v }))}
@@ -240,6 +250,7 @@ export const MaterialAlbedoChannel = memo(function MaterialAlbedoChannel({
             max={180}
             step={1}
             precision={0}
+            // units-ok: rotacao UV do material em graus (-180 a 180)
             unit="°"
             disabled={readOnly || !tex}
             onLiveChange={(v) => preview(patchTexturaMm(draft, { rotacaoGraus: v }))}

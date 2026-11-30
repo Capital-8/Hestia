@@ -155,6 +155,7 @@ export function aplicarTipoMaterial(m: Material, tipo: MaterialTipoRender): Mate
     ap.rugosidade = Math.min(roughCur, 0.08);
     ap.metal = 0;
     ap.espessuraMm = ap.espessuraMm ?? 8;
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     base.gloss = Number((1 - ap.rugosidade).toFixed(4));
   } else if (tipo === 'agua') {
     const op = base.opacity > 0.85 ? 0.35 : base.opacity;
@@ -164,12 +165,14 @@ export function aplicarTipoMaterial(m: Material, tipo: MaterialTipoRender): Mate
     ap.rugosidade = Math.min(roughCur, 0.05);
     ap.metal = 0;
     ap.espessuraMm = ap.espessuraMm ?? 50;
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     base.gloss = Number((1 - ap.rugosidade).toFixed(4));
   } else if (tipo === 'metal') {
     ap.metal = Math.max(0.85, ap.metal ?? 0.92);
     ap.rugosidade = Math.min(0.45, roughCur);
     base.opacity = 1;
     ap.opacidade = 1;
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     base.gloss = Number((1 - ap.rugosidade).toFixed(4));
   } else if (tipo === 'emissivo') {
     ap.emissivo = {
@@ -184,10 +187,12 @@ export function aplicarTipoMaterial(m: Material, tipo: MaterialTipoRender): Mate
       rugosidade: ap.sheen?.rugosidade ?? 0.65,
       intensidade: ap.sheen?.intensidade ?? 0.6,
     };
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     base.gloss = Number((1 - ap.rugosidade).toFixed(4));
   } else if (tipo === 'vegetacao') {
     ap.metal = 0;
     ap.rugosidade = clamp(roughCur, 0.55, 0.8);
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     base.gloss = Number((1 - ap.rugosidade).toFixed(4));
   }
 
@@ -276,16 +281,21 @@ export function atualizarTransformacaoMapaMm(
 
   const out: MaterialTextura = {
     ...tex,
+    // units-ok: arredondamento interno de escala de textura em metros
     escalaMetros: Number((escalaXMm / 1000).toFixed(4)),
+    // units-ok: arredondamento interno de rotacao em graus no modelo
     rotacao: Number(rotacao.toFixed(1)),
+    // units-ok: arredondamento interno de deslocamento de textura em metros
     deslocamento: [Number((deslocXMm / 1000).toFixed(4)), Number((deslocYMm / 1000).toFixed(4))],
   };
   if (travar) {
     delete out.travarEscala;
     if (Math.abs(escalaYMm - escalaXMm) < 1) delete out.escalaMetrosY;
+    // units-ok: arredondamento interno de escala secundaria em metros
     else out.escalaMetrosY = Number((escalaYMm / 1000).toFixed(4));
   } else {
     out.travarEscala = false;
+    // units-ok: arredondamento interno de escala secundaria em metros
     out.escalaMetrosY = Number((escalaYMm / 1000).toFixed(4));
   }
   return out;

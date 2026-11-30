@@ -30,19 +30,23 @@ export const SliderNumberField = memo(function SliderNumberField({
   onLiveChange,
   onCommit,
 }: SliderNumberFieldProps): ReactElement {
+  // units-ok: texto canonico de controle input type="number"
   const [text, setText] = useState(() => value.toFixed(precision));
 
   useEffect(() => {
+    // units-ok: texto canonico de controle input type="number"
     setText(value.toFixed(precision));
   }, [value, precision]);
 
   const commitText = (): void => {
     const parsed = Number(text.replace(',', '.'));
     if (!Number.isFinite(parsed)) {
+      // units-ok: texto canonico de controle input type="number"
       setText(value.toFixed(precision));
       return;
     }
     const clamped = clamp(parsed, min, max);
+    // units-ok: texto canonico de controle input type="number"
     setText(clamped.toFixed(precision));
     onCommit(clamped);
   };
@@ -90,6 +94,7 @@ export const SliderNumberField = memo(function SliderNumberField({
         disabled={disabled}
         onChange={(e) => {
           const v = clamp(Number(e.target.value), min, max);
+          // units-ok: texto canonico de controle input type="number"
           setText(v.toFixed(precision));
           onLiveChange(v);
         }}

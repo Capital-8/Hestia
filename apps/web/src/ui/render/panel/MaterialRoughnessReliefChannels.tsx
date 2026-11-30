@@ -1,5 +1,5 @@
 import { memo, type ReactElement } from 'react';
-import { rugosidadeEfetiva, type MaterialRelevoTipo } from '@hestia/model';
+import { defaultUnits, formatQuantity, rugosidadeEfetiva, type MaterialRelevoTipo } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import { MaterialChannelAccordion } from './MaterialChannelAccordion.tsx';
 import { MaterialImageSlot } from './MaterialImageSlot.tsx';
@@ -15,13 +15,20 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
   preview,
   commit,
 }: MaterialChannelCommonProps): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const ap = draft.aparencia ?? {};
+  // units-ok: parametro adimensional 0..1 de rugosidade
   const roughnessRaw = ap.rugosidade ?? Number(Math.max(0.02, 1 - draft.gloss * 0.75).toFixed(2));
   const roughnessInverter = ap.rugosidadeInverter === true;
   const relevoTipo: MaterialRelevoTipo = ap.relevoTipo ?? (ap.altura?.escalaMetros ? 'altura' : 'normal');
   const normalEscala = ap.normalEscala ?? 1;
   const alturaMm = Math.round((ap.altura?.escalaMetros ?? 0.02) * 1000);
+  const baseUnits = defaultUnits(lang);
+  const summaryAltura = formatQuantity(
+    { ...baseUnits, smallLength: { ...baseUnits.smallLength, unit: 'mm', decimals: 0 } },
+    'smallLength',
+    alturaMm / 1000,
+  );
 
   return (
     <>
@@ -29,6 +36,7 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
         <MaterialChannelAccordion
           id="roughness"
           title={t('render.materials.ch.roughness')}
+          // units-ok: parametro adimensional 0..1 de rugosidade
           summary={rugosidadeEfetiva(draft).toFixed(2)}
           defaultOpen
         >
@@ -44,6 +52,7 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
               preview(
                 patchMaterial(draft, (m) => ({
                   ...m,
+                  // units-ok: arredondamento interno de gloss adimensional 0..1
                   gloss: Number((1 - v).toFixed(4)),
                   aparencia: { ...(m.aparencia ?? {}), rugosidade: v },
                 })),
@@ -53,6 +62,7 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
               commit(
                 patchMaterial(draft, (m) => ({
                   ...m,
+                  // units-ok: arredondamento interno de gloss adimensional 0..1
                   gloss: Number((1 - v).toFixed(4)),
                   aparencia: { ...(m.aparencia ?? {}), rugosidade: v },
                 })),
@@ -110,7 +120,8 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
         <MaterialChannelAccordion
           id="relief"
           title={t('render.materials.ch.relief')}
-          summary={relevoTipo === 'altura' ? `${alturaMm} mm` : normalEscala.toFixed(2)}
+          // units-ok: escala adimensional de normal map no resumo
+          summary={relevoTipo === 'altura' ? summaryAltura : normalEscala.toFixed(2)}
           defaultOpen={Boolean(ap.relevoMapa || ap.altura || (ap.normalEscala !== undefined && ap.normalEscala !== 1))}
         >
           <div className="rp-row">
@@ -145,12 +156,14 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
               max={200}
               step={2}
               precision={0}
+              // units-ok: altura de relevo exibida em mm conforme editor de materiais
               unit="mm"
               disabled={readOnly}
               onLiveChange={(v) =>
                 preview(
                   patchMaterial(draft, (m) => ({
                     ...m,
+                    // units-ok: arredondamento interno ao converter mm do slider para metros
                     aparencia: { ...(m.aparencia ?? {}), altura: { escalaMetros: Number((v / 1000).toFixed(4)) } },
                   })),
                 )
@@ -159,6 +172,7 @@ export const MaterialRoughnessReliefChannels = memo(function MaterialRoughnessRe
                 commit(
                   patchMaterial(draft, (m) => ({
                     ...m,
+                    // units-ok: arredondamento interno ao converter mm do slider para metros
                     aparencia: { ...(m.aparencia ?? {}), altura: { escalaMetros: Number((v / 1000).toFixed(4)) } },
                   })),
                 )

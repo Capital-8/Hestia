@@ -44,6 +44,7 @@ export function converterCenasParaKeyframes(
   const step = Math.max(0.25, duracaoPadraoS);
   return views.map((v, i) => ({
     id: `kf-scene-${v.slot}-${i + 1}`,
+    // units-ok: tempo de video em segundos
     timeS: Number((i * step).toFixed(2)),
     sourceSlot: v.slot,
     ...(v.name ? { name: v.name } : {}),
@@ -71,6 +72,7 @@ export function adicionarKeyframeDaCamera(
   const sorted = [...keyframes].sort((a, b) => a.timeS - b.timeS);
   const last = sorted[sorted.length - 1];
   const step = Math.max(0.25, opts.duracaoPadraoS ?? 4);
+  // units-ok: tempo de video em segundos
   const nextTime = last ? Number((last.timeS + step).toFixed(2)) : 0;
   const idx = sorted.length + 1;
   const novo: RenderVideoKeyframe = {
@@ -99,6 +101,7 @@ export function moverTempoKeyframe(
   if (idx < 0) return sorted;
   const minT = idx === 0 ? 0 : sorted[idx - 1]!.timeS + 0.25;
   const maxT = idx === sorted.length - 1 ? 3600 : Math.max(minT, sorted[idx + 1]!.timeS - 0.25);
+  // units-ok: tempo de video em segundos
   const clamped = Number(clamp(novoTempoS, minT, maxT).toFixed(2));
   return sorted.map((k, i) => (i === idx ? { ...k, timeS: clamped } : k));
 }
@@ -115,6 +118,7 @@ export function atualizarDuracaoTrecho(
   const prox = sorted[index + 1]!;
   const novaDur = clamp(duracaoS, 0.25, 120);
   const delta = novaDur - (prox.timeS - atual.timeS);
+  // units-ok: tempo de video em segundos
   return sorted.map((k, i) => (i > index ? { ...k, timeS: Number(Math.max(0, k.timeS + delta).toFixed(2)) } : k));
 }
 
@@ -128,6 +132,7 @@ export function duplicarKeyframe(keyframes: readonly RenderVideoKeyframe[], id: 
   const clone: RenderVideoKeyframe = {
     ...structuredClone(orig),
     id: `${orig.id}-copy-${sorted.length + 1}`,
+    // units-ok: tempo de video em segundos
     timeS: Number((orig.timeS + step).toFixed(2)),
     ...(orig.name ? { name: `${orig.name} (2)` } : {}),
   };
@@ -136,6 +141,7 @@ export function duplicarKeyframe(keyframes: readonly RenderVideoKeyframe[], id: 
     const cur = sorted[i]!;
     if (i <= idx) next.push(cur);
     if (i === idx) next.push(clone);
+    // units-ok: tempo de video em segundos
     if (i > idx) next.push({ ...cur, timeS: Number((cur.timeS + step).toFixed(2)) });
   }
   return next;
