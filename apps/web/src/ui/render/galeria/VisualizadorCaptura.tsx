@@ -33,7 +33,7 @@ export function VisualizadorCaptura({ captura, host, onFechar }: VisualizadorCap
       </header>
       <div className="rv-gal-overlay-corpo">
         {imagem.url ? (
-          <img className="rv-gal-ampliada" src={imagem.url} alt={captura.nome} draggable={false} />
+          <img className="rv-gal-ampliada" src={imagem.url} alt={captura.nome} decoding="async" draggable={false} />
         ) : (
           <p className="rv-gal-overlay-estado" role="status">
             {imagem.falhou ? t('rv_gallery_missing') : t('rv_gallery_loading_image')}

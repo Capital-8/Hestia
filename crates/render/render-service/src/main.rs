@@ -68,7 +68,7 @@ fn run() -> i32 {
     let preview_name = std::env::var(PREVIEW_SHM_ENV).ok();
     let preview = init_preview(args.headless, preview_name.as_deref());
     let shutdown = Shutdown::new();
-    let host = Host::new(
+    let mut host = Host::new(
         args.clone(),
         mode,
         preview.clone(),
@@ -104,6 +104,7 @@ fn run() -> i32 {
         "headless": args.headless,
     }));
     logger.info("lifecycle", &format!("ready em {local} (pid {})", std::process::id()));
+    host.start_preview_warmup();
     if let Some(path) = &args.state_file {
         write_state(
             path,

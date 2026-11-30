@@ -20,6 +20,9 @@ export interface CapturaDoHost {
   nome: string;
   tamanhoBytes: number;
   modificadoEpochMs: number;
+  largura?: number;
+  altura?: number;
+  temMiniatura?: boolean;
   metadados?: MetadadosCaptura | null;
 }
 
@@ -36,6 +39,10 @@ export interface GaleriaHost {
   listar(): Promise<CapturaDoHost[]>;
   /** Bytes crus da captura (`Response` do Tauri chega como `ArrayBuffer`). */
   ler(nome: string): Promise<Uint8Array>;
+  /** Bytes da miniatura ≤ 256 px (`.thumbs/<nome>`), gerada sob demanda no host. */
+  lerMiniatura?(nome: string): Promise<Uint8Array>;
+  /** Preenche em segundo plano miniaturas ausentes de capturas antigas. */
+  gerarMiniaturasFaltantes?(limite?: number): Promise<number>;
   excluir(nome: string): Promise<void>;
   /** Pasta de capturas efetiva (projeto ou fallback), já criada. */
   pastaAtual?(): Promise<string | null>;
@@ -79,11 +86,15 @@ function normalizarLista(valor: unknown): CapturaDoHost[] {
     const bruto = item as Record<string, unknown>;
     if (typeof bruto.nome !== 'string' || bruto.nome === '') return [];
     const metadados = normalizarMetadados(bruto.metadados);
+    const largura = numero(bruto.largura);
+    const altura = numero(bruto.altura);
     return [
       {
         nome: bruto.nome,
         tamanhoBytes: numero(bruto.tamanhoBytes),
         modificadoEpochMs: numero(bruto.modificadoEpochMs),
+        ...(largura > 0 && altura > 0 ? { largura, altura } : {}),
+        ...(typeof bruto.temMiniatura === 'boolean' ? { temMiniatura: bruto.temMiniatura } : {}),
         ...(metadados ? { metadados } : {}),
       },
     ];
@@ -137,6 +148,15 @@ export function criarHostGaleria(invoke: Invoke | null = invokeDoTauri(), contex
       const bytes = bytesDe(await invoke('render_ler_captura', comProjeto({ nome })));
       if (!bytes) throw new Error(`render_ler_captura não devolveu bytes para ${nome}`);
       return bytes;
+    },
+    async lerMiniatura(nome) {
+      const bytes = bytesDe(await invoke('render_ler_miniatura', comProjeto({ nome })));
+      if (!bytes) throw new Error(`render_ler_miniatura não devolveu bytes para ${nome}`);
+      return bytes;
+    },
+    async gerarMiniaturasFaltantes(limite = 24) {
+      const resposta = await invoke('render_gerar_miniaturas_faltantes', comProjeto({ limite }));
+      return typeof resposta === 'number' && Number.isFinite(resposta) ? resposta : 0;
     },
     async excluir(nome) {
       await invoke('render_excluir_captura', comProjeto({ nome }));

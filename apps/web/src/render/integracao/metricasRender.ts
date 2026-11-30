@@ -59,3 +59,46 @@ export function contarPreviaCoalescida(): void {
 export function contadoresDeControles(): Readonly<ContadoresDeControles> {
   return { ...contadores };
 }
+
+/** Telemetria detalhada do fim da captura (G-estabilidade, sem travar a UI). */
+export interface TelemetriaFimCaptura {
+  jobId: string;
+  oidnMs: number | null;
+  encodeMs: number | null;
+  writeMs: number | null;
+  thumbnailMs: number | null;
+  webviewTransferMs: number;
+  galleryUpdateMs: number;
+  maxUiFrameMs: number;
+}
+
+let ultimoFim: TelemetriaFimCaptura | null = null;
+
+/** Registra os tempos medidos ao concluir uma captura. */
+export function registrarFimCaptura(dados: TelemetriaFimCaptura): void {
+  ultimoFim = { ...dados };
+}
+
+/** Última telemetria de conclusão de captura registrada nesta sessão. */
+export function ultimoFimCaptura(): TelemetriaFimCaptura | null {
+  return ultimoFim ? { ...ultimoFim } : null;
+}
+
+/** Telemetria do preparo até o primeiro quadro estável da view Render (Pilar 3). */
+export interface TelemetriaPreparoRender {
+  totalMs: number;
+  etapas: string[];
+  cenaPreAquecida: boolean;
+}
+
+let ultimoPreparo: TelemetriaPreparoRender | null = null;
+
+/** Registra o tempo até o primeiro quadro pronto. */
+export function registrarPreparoRender(dados: TelemetriaPreparoRender): void {
+  ultimoPreparo = { ...dados, etapas: [...dados.etapas] };
+}
+
+/** Cópia imutável da última telemetria de estabilização do render. */
+export function ultimoPreparoRender(): TelemetriaPreparoRender | null {
+  return ultimoPreparo ? { ...ultimoPreparo, etapas: [...ultimoPreparo.etapas] } : null;
+}

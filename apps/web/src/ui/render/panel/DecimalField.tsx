@@ -91,6 +91,7 @@ export function DecimalField(props: DecimalFieldProps): ReactElement {
     if (disabled) return;
     const base = parseDecimal(text) ?? value;
     const decimals = Math.max(decimalsOf(step), decimalsOf(base));
+    // units-ok: arredondamento numerico de passo decimal
     const next = Number((base + direction * step).toFixed(Math.min(decimals, 6)));
     if (min !== undefined && next < min) return;
     if (max !== undefined && next > max) return;

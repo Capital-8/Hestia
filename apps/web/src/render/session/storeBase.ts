@@ -29,7 +29,7 @@ import {
   type OpcoesSessaoRender,
   type PastaSaidaPreparada,
 } from './pastaCaptura.ts';
-import { prepararDaSessao } from './preparo.ts';
+import { etapaDoPreparoDeMensagem, prepararDaSessao } from './preparo.ts';
 import { criarSnapshot } from './snapshot.ts';
 import { TransporteSessao } from './transporteSessao.ts';
 import { transitar, type ContextoTransicao, type EfeitoSessao, type EventoSessao } from './machine.ts';
@@ -207,8 +207,14 @@ export class RenderSessionBase {
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
     if (despacharRespostaRpcMaterial(mensagem, this.picksPendentes, this.esferasPendentes)) return;
+    const etapaPreparo = etapaDoPreparoDeMensagem(mensagem, this.estadoAtual);
+    if (etapaPreparo) {
+      this.etapa = etapaPreparo;
+      this.notificar();
+      return;
+    }
     if (this.canal.consumirMensagem(mensagem)) return;
-    if (mensagem.t !== 'error') return; // `stats`/prévia/eco de câmera não mudam a sessão.
+    if (mensagem.t !== 'error') return;
     const falha = falhaFatalDeMensagem(mensagem);
     if (falha) this.definirFalha(falha);
   }
@@ -422,12 +428,7 @@ export class RenderSessionBase {
    * aviso (`fallback`). Sem o host, mantém o caminho antigo (`pastaSaidaPadrao`).
    */
   private async aplicarPastaPadrao(): Promise<RenderFailure | null> {
-    return resolverPastaPadraoCaptura({
-      perfil: this.perfil,
-      captureDraft: this.captureDraft,
-      prepararPastaSaida: this.prepararPastaSaida,
-      resolverPastaPadrao: this.resolverPastaPadrao,
-    });
+    return resolverPastaPadraoCaptura({ perfil: this.perfil, captureDraft: this.captureDraft, prepararPastaSaida: this.prepararPastaSaida, resolverPastaPadrao: this.resolverPastaPadrao });
   }
 
   /** W71: pasta de captura atual (canonicalizada pelo host na abertura/preparação). */

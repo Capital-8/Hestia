@@ -141,6 +141,7 @@ export function aplicarAjustesEditorNoMaterial(material: Material): Material {
   if (nextAp.rugosidadeInverter || nextAp.rugosidade !== undefined) {
     const rough = rugosidadeEfetiva(copy);
     nextAp.rugosidade = rough;
+    // units-ok: arredondamento interno de gloss adimensional 0..1
     copy.gloss = Number(clamp01(1 - rough).toFixed(4));
   }
 

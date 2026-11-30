@@ -3,6 +3,7 @@
  * existem) continua idêntica ao abrir e salvar — nada é gravado, nada é validado.
  *
  * Unidades na família, como o usuário lê no catálogo: fluxo em lúmens (lm), temperatura de cor em kelvin (K), ângulos do
+ * units-ok: comentario tecnico sobre unidade de catalogo e contrato de cena
  * cone em graus (°) e tamanhos em milímetros (mm). A conversão para o contrato de cena (`cd`, `cd/m²`) é da exportação
  * (`LUMINARIA §3`), não daqui.
  *

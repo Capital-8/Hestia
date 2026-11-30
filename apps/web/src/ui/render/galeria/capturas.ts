@@ -18,6 +18,12 @@ export interface Captura {
   nome: string;
   tamanhoBytes: number;
   modificadoEpochMs: number;
+  /** Largura lida apenas dos 24 bytes de IHDR pelo host (PNG). */
+  largura?: number;
+  /** Altura lida apenas dos 24 bytes de IHDR pelo host (PNG). */
+  altura?: number;
+  /** `true` quando `.thumbs/<nome>` já existe em disco. */
+  temMiniatura?: boolean;
   /** W35b: `<nome>.json` ao lado (pose, sol, nuvens, qualidade); ausente em capturas antigas. */
   metadados?: MetadadosCaptura | null;
 }
@@ -112,6 +118,23 @@ export function formatarData(epochMs: number, lang: Lang, fuso?: string): string
   const opcoes: Intl.DateTimeFormatOptions = { dateStyle: 'short', timeStyle: 'short' };
   if (fuso) opcoes.timeZone = fuso;
   return new Intl.DateTimeFormat(BCP47[lang], opcoes).format(new Date(epochMs));
+}
+
+/** Resolução conhecida pelos metadados de listagem (IHDR do host ou `.json` lateral), sem ler o PNG cheio. */
+export function medidaDaCaptura(captura: Captura): MedidaCaptura | null {
+  if (
+    typeof captura.largura === 'number'
+    && typeof captura.altura === 'number'
+    && captura.largura > 0
+    && captura.altura > 0
+  ) {
+    return { largura: captura.largura, altura: captura.altura };
+  }
+  const res = captura.metadados?.resolucao;
+  if (res && res.largura > 0 && res.altura > 0) {
+    return { largura: res.largura, altura: res.altura };
+  }
+  return null;
 }
 
 /** Resolução no formato da UI (`3840 × 2160`); `null` quando ainda não foi lida do arquivo. */

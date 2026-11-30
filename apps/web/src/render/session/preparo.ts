@@ -54,3 +54,13 @@ export async function prepararDaSessao(opcoes: OpcoesPrepararStore): Promise<voi
     if (opcoes.aindaValido()) opcoes.aoFalhar(erro);
   }
 }
+
+/** Extrai etapa de preparo em tempo real de mensagens `render.prepare.stage` enquanto preparing. */
+export function etapaDoPreparoDeMensagem(
+  mensagem: Record<string, unknown>,
+  estadoAtual: string,
+): RenderPrepareStep | null {
+  if (mensagem.t !== 'render.prepare.stage' || estadoAtual !== 'preparing') return null;
+  const stage = mensagem.stage;
+  return stage === 'materiais-shaders' || stage === 'iluminacao' ? stage : null;
+}

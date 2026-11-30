@@ -44,6 +44,8 @@ const TOKEN_MIN_CHARS: usize = 32;
 const CONTRATO_PADRAO: &str = "render-scene/1.2";
 /// W8: raiz de texturas entregue ao sidecar por ambiente (nunca por `argv`).
 const TEXTURE_ROOTS_ENV: &str = "HESTIA_TEXTURE_ROOTS";
+/// Pilar 3: ativa pré-compilação de pipelines GPU em segundo plano assim que o sidecar sobe.
+const PREWARM_GPU_ENV: &str = "HESTIA_PREWARM_GPU";
 /// W8: nome de arquivo de textura aceito (sem separadores, sem `..`).
 const TEXTURE_NOME_MAX_CHARS: usize = 120;
 /// W8: teto do arquivo gravado pelo app (o mesmo teto do download no front).
@@ -54,6 +56,14 @@ const CAPTURA_NOME_MAX_CHARS: usize = 120;
 const CAPTURA_BYTES_MAX: u64 = 64 * 1024 * 1024;
 /// W10c: a galeria recebe no máximo 500 capturas por listagem (mais novas primeiro).
 const CAPTURAS_LISTA_MAX: usize = 500;
+/// Pasta interna de miniaturas (256 px max) dentro da pasta de capturas.
+const THUMB_DIR: &str = ".thumbs";
+/// Lado máximo das miniaturas gravadas em `.thumbs/`.
+const THUMB_MAX_SIDE: u32 = 256;
+/// Teto de leitura de uma miniatura servida à galeria.
+const THUMB_BYTES_MAX: u64 = 2 * 1024 * 1024;
+/// Limite padrão de miniaturas antigas geradas por lote em segundo plano.
+const THUMB_BACKFILL_MAX: usize = 100;
 /// W35b: subpasta de capturas dentro da pasta do projeto (`<pasta do projeto>/Renders`).
 const PASTA_RENDERS: &str = "Renders";
 /// W35b: sufixo do arquivo de metadados ao lado da imagem (`<imagem>.json`).
@@ -347,6 +357,8 @@ fn iniciar(app: &AppHandle) -> Result<ProntoSidecar, String> {
     // W8: as texturas do catálogo são baixadas pelo front para `<app_cache_dir>/texturas`; o sidecar
     // só lê arquivos sob as raízes desta variável. Só ambiente: nunca `argv` (visível em `ps`).
     comando.env(TEXTURE_ROOTS_ENV, pasta_texturas(app)?);
+    // Pilar 3: pré-compila pipelines GPU em segundo plano enquanto o usuário ainda navega no editor.
+    comando.env(PREWARM_GPU_ENV, "1");
     // G-ia-denoise: quando o componente opcional Intel OIDN estiver instalado, entrega o caminho ao sidecar.
     if let Some(oidn_dir) = crate::oidn_component::installed_lib_dir(app) {
         comando.env(crate::oidn_component::OIDN_DIR_ENV, oidn_dir);
@@ -954,6 +966,15 @@ pub struct CapturaInfo {
     pub nome: String,
     pub tamanho_bytes: u64,
     pub modificado_epoch_ms: u64,
+    /// Largura do PNG lida apenas dos primeiros 24 bytes (IHDR), sem decodificar a imagem.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub largura: Option<u32>,
+    /// Altura do PNG lida apenas dos primeiros 24 bytes (IHDR), sem decodificar a imagem.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub altura: Option<u32>,
+    /// `true` quando `.thumbs/<nome>` já existe em disco.
+    #[serde(default)]
+    pub tem_miniatura: bool,
     /// W35b: metadados gravados ao lado (`<nome>.json`), quando existem e são válidos.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub metadados: Option<CapturaMetadados>,
@@ -1132,10 +1153,201 @@ fn captura_no_disco(pasta_canonica: &std::path::Path, nome: &str) -> Result<Path
     Ok(resolvido)
 }
 
+/// Lê largura/altura nos primeiros 24 bytes do PNG (assinatura + chunk `IHDR`), sem decodificar pixels.
+fn ler_dimensoes_ihdr_png(caminho: &Path) -> Option<(u32, u32)> {
+    use std::io::Read as _;
+    let mut file = std::fs::File::open(caminho).ok()?;
+    let mut cabecalho = [0_u8; 24];
+    file.read_exact(&mut cabecalho).ok()?;
+    if cabecalho[..8] != [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a] {
+        return None;
+    }
+    if &cabecalho[12..16] != b"IHDR" {
+        return None;
+    }
+    let largura = u32::from_be_bytes([cabecalho[16], cabecalho[17], cabecalho[18], cabecalho[19]]);
+    let altura = u32::from_be_bytes([cabecalho[20], cabecalho[21], cabecalho[22], cabecalho[23]]);
+    if largura == 0 || altura == 0 {
+        return None;
+    }
+    Some((largura, altura))
+}
+
+fn expandir_para_rgba8(bytes: &[u8], color_type: png::ColorType, width: u32, height: u32) -> Result<Vec<u8>, String> {
+    let pixels = usize::try_from(width.saturating_mul(height)).map_err(|_| "dimensão inválida".to_owned())?;
+    let mut out = Vec::with_capacity(pixels.saturating_mul(4));
+    match color_type {
+        png::ColorType::Rgba => {
+            if bytes.len() < pixels.saturating_mul(4) {
+                return Err("buffer RGBA truncado".to_owned());
+            }
+            out.extend_from_slice(&bytes[..pixels * 4]);
+        }
+        png::ColorType::Rgb => {
+            if bytes.len() < pixels.saturating_mul(3) {
+                return Err("buffer RGB truncado".to_owned());
+            }
+            for rgb in bytes[..pixels * 3].chunks_exact(3) {
+                out.extend_from_slice(&[rgb[0], rgb[1], rgb[2], 255]);
+            }
+        }
+        png::ColorType::GrayscaleAlpha => {
+            if bytes.len() < pixels.saturating_mul(2) {
+                return Err("buffer cinza+alfa truncado".to_owned());
+            }
+            for ga in bytes[..pixels * 2].chunks_exact(2) {
+                out.extend_from_slice(&[ga[0], ga[0], ga[0], ga[1]]);
+            }
+        }
+        png::ColorType::Grayscale => {
+            if bytes.len() < pixels {
+                return Err("buffer cinza truncado".to_owned());
+            }
+            for &g in &bytes[..pixels] {
+                out.extend_from_slice(&[g, g, g, 255]);
+            }
+        }
+        png::ColorType::Indexed => {
+            return Err("PNG indexado inesperado após EXPAND".to_owned());
+        }
+    }
+    Ok(out)
+}
+
+fn downsample_rgba_max_side(src: &[u8], src_w: u32, src_h: u32, max_side: u32) -> (u32, u32, Vec<u8>) {
+    if src_w == 0 || src_h == 0 || src_w.max(src_h) <= max_side {
+        return (src_w, src_h, src.to_vec());
+    }
+    let scale = f64::from(max_side) / f64::from(src_w.max(src_h));
+    let dst_w = ((f64::from(src_w) * scale).round() as u32).max(1);
+    let dst_h = ((f64::from(src_h) * scale).round() as u32).max(1);
+    let mut out = vec![0_u8; usize::try_from(dst_w.saturating_mul(dst_h).saturating_mul(4)).unwrap_or(0)];
+    for dy in 0..dst_h {
+        let y0 = (u64::from(dy) * u64::from(src_h) / u64::from(dst_h)) as u32;
+        let y1 = (((u64::from(dy) + 1) * u64::from(src_h)).div_ceil(u64::from(dst_h)) as u32).clamp(y0 + 1, src_h);
+        for dx in 0..dst_w {
+            let x0 = (u64::from(dx) * u64::from(src_w) / u64::from(dst_w)) as u32;
+            let x1 = (((u64::from(dx) + 1) * u64::from(src_w)).div_ceil(u64::from(dst_w)) as u32).clamp(x0 + 1, src_w);
+            let mut sum = [0_u64; 4];
+            let mut count = 0_u64;
+            for sy in y0..y1 {
+                for sx in x0..x1 {
+                    let idx = ((sy as usize * src_w as usize) + sx as usize) * 4;
+                    if idx + 3 < src.len() {
+                        sum[0] += u64::from(src[idx]);
+                        sum[1] += u64::from(src[idx + 1]);
+                        sum[2] += u64::from(src[idx + 2]);
+                        sum[3] += u64::from(src[idx + 3]);
+                        count += 1;
+                    }
+                }
+            }
+            let out_idx = ((dy as usize * dst_w as usize) + dx as usize) * 4;
+            if count > 0 && out_idx + 3 < out.len() {
+                out[out_idx] = (sum[0] / count) as u8;
+                out[out_idx + 1] = (sum[1] / count) as u8;
+                out[out_idx + 2] = (sum[2] / count) as u8;
+                out[out_idx + 3] = (sum[3] / count) as u8;
+            }
+        }
+    }
+    (dst_w, dst_h, out)
+}
+
+fn gerar_miniatura_png_bytes(bytes: &[u8]) -> Result<Vec<u8>, String> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::STRIP_16);
+    let mut reader = decoder.read_info().map_err(|e| format!("falha ao abrir PNG da captura: {e}"))?;
+    let buffer_size = reader.output_buffer_size().ok_or_else(|| "PNG grande demais".to_owned())?;
+    let mut decoded = vec![0_u8; buffer_size];
+    let info = reader.next_frame(&mut decoded).map_err(|e| format!("falha ao decodificar PNG: {e}"))?;
+    let rgba = expandir_para_rgba8(&decoded[..info.buffer_size()], info.color_type, info.width, info.height)?;
+    let (tw, th, thumb_rgba) = downsample_rgba_max_side(&rgba, info.width, info.height, THUMB_MAX_SIDE);
+    let mut out = Vec::new();
+    {
+        let mut encoder = png::Encoder::new(&mut out, tw, th);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        encoder.set_compression(png::Compression::Fast);
+        let mut writer = encoder.write_header().map_err(|e| format!("falha no cabeçalho da miniatura: {e}"))?;
+        writer.write_image_data(&thumb_rgba).map_err(|e| format!("falha ao gravar pixels da miniatura: {e}"))?;
+    }
+    Ok(out)
+}
+
+fn caminho_miniatura(pasta_canonica: &Path, nome: &str) -> Result<PathBuf, String> {
+    validar_nome_captura(nome)?;
+    Ok(pasta_canonica.join(THUMB_DIR).join(nome))
+}
+
+fn gravar_miniatura_atomica(destino: &Path, bytes: &[u8]) -> Result<(), String> {
+    let Some(pai) = destino.parent() else {
+        return Err("caminho de miniatura inválido".to_owned());
+    };
+    std::fs::create_dir_all(pai).map_err(|e| format!("não foi possível criar pasta de miniaturas: {e}"))?;
+    let nome_arq = destino.file_name().and_then(|n| n.to_str()).unwrap_or("thumb");
+    let parcial = pai.join(format!("{nome_arq}.part.{}", std::process::id()));
+    if let Err(erro) = std::fs::write(&parcial, bytes) {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(format!("não foi possível gravar miniatura: {erro}"));
+    }
+    let _ = std::fs::remove_file(destino);
+    if let Err(erro) = std::fs::rename(&parcial, destino) {
+        let _ = std::fs::remove_file(&parcial);
+        return Err(format!("não foi possível finalizar miniatura: {erro}"));
+    }
+    Ok(())
+}
+
+/// Lê `.thumbs/<nome>` se já existir; para `.png` legado sem miniatura, gera uma de até 256 px e salva em `.thumbs/`.
+fn ler_ou_gerar_miniatura_em(dir: &Path, nome: &str) -> Result<Vec<u8>, String> {
+    let pasta = pasta_de_capturas(dir)?;
+    let orig_caminho = captura_no_disco(&pasta, nome)?;
+    let thumb_caminho = caminho_miniatura(&pasta, nome)?;
+    if let Ok(meta) = std::fs::symlink_metadata(&thumb_caminho) {
+        if meta.file_type().is_file() && !meta.file_type().is_symlink() && meta.len() > 0 && meta.len() <= THUMB_BYTES_MAX {
+            if let Ok(bytes) = std::fs::read(&thumb_caminho) {
+                return Ok(bytes);
+            }
+        }
+    }
+    if extensao_captura(nome) != Some("png") {
+        return Err(format!("{nome} não possui miniatura em imagem"));
+    }
+    let meta_orig = std::fs::metadata(&orig_caminho).map_err(|e| format!("não foi possível medir {nome}: {e}"))?;
+    if !meta_orig.is_file() || meta_orig.len() > CAPTURA_BYTES_MAX {
+        return Err(format!("captura {nome} inválida para gerar miniatura"));
+    }
+    let orig_bytes = std::fs::read(&orig_caminho).map_err(|e| format!("não foi possível ler {nome}: {e}"))?;
+    let thumb_bytes = gerar_miniatura_png_bytes(&orig_bytes)?;
+    let _ = gravar_miniatura_atomica(&thumb_caminho, &thumb_bytes);
+    Ok(thumb_bytes)
+}
+
+/// Preenche em segundo plano `.thumbs/<nome>` para capturas PNG antigas sem miniatura (até `limite`).
+fn gerar_miniaturas_faltantes_em(dir: &Path, limite: usize) -> Result<usize, String> {
+    let teto = limite.clamp(1, THUMB_BACKFILL_MAX);
+    let capturas = listar_capturas_em(dir)?;
+    let mut geradas = 0_usize;
+    for captura in capturas {
+        if geradas >= teto {
+            break;
+        }
+        if captura.tem_miniatura || extensao_captura(&captura.nome) != Some("png") {
+            continue;
+        }
+        if ler_ou_gerar_miniatura_em(dir, &captura.nome).is_ok() {
+            geradas += 1;
+        }
+    }
+    Ok(geradas)
+}
+
 /// Lista as capturas da pasta: só `.png`/`.exr` com nome válido, mais novas primeiro, no máximo
 /// `CAPTURAS_LISTA_MAX`. O desempate por nome mantém a saída determinística (regra 10).
 fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String> {
     let pasta = pasta_de_capturas(dir)?;
+    let thumbs_dir = pasta.join(THUMB_DIR);
     let entradas = std::fs::read_dir(&pasta).map_err(|e| format!("não foi possível listar {}: {e}", pasta.display()))?;
     let mut capturas = Vec::new();
     for entrada in entradas {
@@ -1153,10 +1365,16 @@ fn listar_capturas_em(dir: &std::path::Path) -> Result<Vec<CapturaInfo>, String>
         if !meta.is_file() {
             continue;
         }
+        let eh_png = extensao_captura(&nome) == Some("png");
+        let dims = if eh_png { ler_dimensoes_ihdr_png(&entrada.path()) } else { None };
+        let tem_miniatura = eh_png && thumbs_dir.join(&nome).is_file();
         capturas.push(CapturaInfo {
             nome,
             tamanho_bytes: meta.len(),
             modificado_epoch_ms: modificado_epoch_ms(&meta),
+            largura: dims.map(|(w, _)| w),
+            altura: dims.map(|(_, h)| h),
+            tem_miniatura,
             metadados: None,
         });
     }
@@ -1193,7 +1411,12 @@ fn excluir_captura_em(dir: &std::path::Path, nome: &str) -> Result<(), String> {
     if !meta.is_file() {
         return Err(format!("{nome} não é um arquivo de captura"));
     }
-    std::fs::remove_file(&caminho).map_err(|e| format!("não foi possível excluir {nome}: {e}"))
+    std::fs::remove_file(&caminho).map_err(|e| format!("não foi possível excluir {nome}: {e}"))?;
+    let thumb = pasta.join(THUMB_DIR).join(nome);
+    if thumb.is_file() {
+        let _ = std::fs::remove_file(thumb);
+    }
+    Ok(())
 }
 
 /// Caminho do `.json` de metadados de uma captura dentro da pasta canônica.
@@ -1465,6 +1688,13 @@ fn mover_capturas_entre(origem: &Path, destino: &Path) -> Result<u32, String> {
                 let _ = std::fs::rename(&meta_de, &meta_para);
             }
         }
+        let thumb_de = origem.join(THUMB_DIR).join(&nome);
+        if thumb_de.is_file() {
+            let thumb_dir_dest = destino.join(THUMB_DIR);
+            if std::fs::create_dir_all(&thumb_dir_dest).is_ok() {
+                let _ = std::fs::rename(&thumb_de, thumb_dir_dest.join(&novo_nome));
+            }
+        }
         movidas += 1;
     }
     Ok(movidas)
@@ -1507,6 +1737,29 @@ pub async fn render_ler_captura(app: AppHandle, nome: String, projeto: Option<Pa
     .await
     .map_err(|e| format!("falha interna ao ler a captura: {e}"))?
     .map(Response::new)
+}
+
+/// Bytes crus da miniatura PNG (≤ 256 px em `.thumbs/<nome>`), gerando sob demanda para capturas antigas.
+#[tauri::command]
+pub async fn render_ler_miniatura(app: AppHandle, nome: String, projeto: Option<PastaProjeto>) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        ler_ou_gerar_miniatura_em(&pasta, &nome)
+    })
+    .await
+    .map_err(|e| format!("falha interna ao ler a miniatura: {e}"))?
+    .map(Response::new)
+}
+
+/// Gera miniaturas ausentes em `.thumbs/` para capturas PNG antigas sem bloquear a listagem da galeria.
+#[tauri::command]
+pub async fn render_gerar_miniaturas_faltantes(app: AppHandle, projeto: Option<PastaProjeto>, limite: Option<usize>) -> Result<usize, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let pasta = resolver_pasta_capturas(&app, projeto.as_ref())?;
+        gerar_miniaturas_faltantes_em(&pasta, limite.unwrap_or(24))
+    })
+    .await
+    .map_err(|e| format!("falha interna ao gerar miniaturas: {e}"))?
 }
 
 /// Exclui uma captura do disco (o front confirma antes; W10c). Nome validado e contido na pasta.
@@ -1948,5 +2201,50 @@ mod tests {
         assert!(!origem.join("a.png").exists());
         let _ = std::fs::remove_dir_all(&origem);
         let _ = std::fs::remove_dir_all(&destino);
+    }
+
+    fn criar_png_rgb(largura: u32, altura: u32) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut encoder = png::Encoder::new(&mut out, largura, altura);
+            encoder.set_color(png::ColorType::Rgba);
+            encoder.set_depth(png::BitDepth::Eight);
+            let mut writer = encoder.write_header().expect("cabeçalho png");
+            let pixels = vec![180_u8; usize::try_from(largura * altura * 4).expect("pixels")];
+            writer.write_image_data(&pixels).expect("pixels png");
+        }
+        out
+    }
+
+    #[test]
+    fn listagem_de_100_pngs_le_dimensoes_ihdr_e_gera_miniaturas_em_thumbs() {
+        let dir = pasta_temporaria("estabilidade-100-thumbs");
+        let png_bytes = criar_png_rgb(640, 360);
+        for i in 0..100_u32 {
+            gravar_captura(&dir, &format!("cap_{i:03}.png"), &png_bytes, 1_000 + u64::from(i));
+        }
+
+        let lista = listar_capturas_em(&dir).expect("lista 100");
+        assert_eq!(lista.len(), 100);
+        assert_eq!(lista[0].largura, Some(640));
+        assert_eq!(lista[0].altura, Some(360));
+        assert!(!lista[0].tem_miniatura);
+
+        let thumb = ler_ou_gerar_miniatura_em(&dir, "cap_099.png").expect("gera miniatura");
+        assert!(dir.join(THUMB_DIR).join("cap_099.png").is_file());
+        let (tw, th) = ler_dimensoes_ihdr_png(&dir.join(THUMB_DIR).join("cap_099.png")).expect("ihdr thumb");
+        assert_eq!(tw, 256);
+        assert_eq!(th, 144);
+        assert_eq!(ler_ou_gerar_miniatura_em(&dir, "cap_099.png").expect("reusa cache"), thumb);
+
+        let geradas = gerar_miniaturas_faltantes_em(&dir, 5).expect("backfill 5");
+        assert_eq!(geradas, 5);
+        let lista_depois = listar_capturas_em(&dir).expect("lista depois");
+        assert_eq!(lista_depois.iter().filter(|c| c.tem_miniatura).count(), 6);
+
+        excluir_captura_em(&dir, "cap_099.png").expect("exclui captura + thumb");
+        assert!(!dir.join(THUMB_DIR).join("cap_099.png").exists());
+
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -105,6 +105,7 @@ export function luminanciaLinear(hex: string): number | null {
   return 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5);
 }
 
+// units-ok: formatacao de detalhe tecnico adimensional na auditoria
 const tresCasas = (x: number): string => (Number.isFinite(x) ? x.toFixed(3) : String(x));
 
 /** Ordem determinística: id crescente (o fio já vem ordenado, mas a regra não depende disso). */

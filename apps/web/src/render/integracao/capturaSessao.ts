@@ -59,6 +59,7 @@ export async function gravarMetadadosDoResultado(snap: RenderSessionSnapshot): P
   const views = renderOf(editor.project).views;
   const slot = slotDeVistaDaCamera(views, job.camera);
   for (const saida of resultado.outputs) {
+    if (saida.kind === 'thumbnail') continue;
     const arquivo = saida.path ? partesDoCaminho(saida.path).arquivo : '';
     if (!/\.(png|exr)$/i.test(arquivo)) continue;
     const formato = arquivo.slice(arquivo.lastIndexOf('.') + 1).toLowerCase();

@@ -155,36 +155,52 @@ pub fn remove_part(part: &Path) {
 /// Recusa sobrescrever o destino (M6): o still nunca troca um arquivo existente por acidente.
 /// Em erro ou cancelamento, o `.part` é removido antes de devolver.
 pub fn write_png_cancellable(target: &OutputTarget, bytes: &[u8], cancel: &CancelToken) -> Result<u64, StillError> {
+    write_png_atomic_bytes(&target.dir, &target.path, &target.part, bytes, cancel, false)
+}
+
+/// Escrita atômica e cancelável compartilhada entre a imagem final (sem overwrite) e a miniatura.
+pub(crate) fn write_png_atomic_bytes(
+    dir: &Path,
+    path: &Path,
+    part: &Path,
+    bytes: &[u8],
+    cancel: &CancelToken,
+    allow_overwrite: bool,
+) -> Result<u64, StillError> {
     use std::io::Write;
 
     if cancel.is_cancelled() {
-        remove_part(&target.part);
+        remove_part(part);
         return Err(StillError::Cancelled);
     }
-    if target.path.exists() {
-        return Err(StillError::BadOutput(format!("destination already exists: {}", target.path.display())));
+    if !allow_overwrite && path.exists() {
+        return Err(StillError::BadOutput(format!("destination already exists: {}", path.display())));
     }
     // `.part` órfão de uma execução anterior não vira o arquivo novo.
-    remove_part(&target.part);
+    remove_part(part);
     let written = (|| -> std::io::Result<()> {
-        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(&target.part)?;
+        let mut file = std::fs::OpenOptions::new().write(true).create_new(true).open(part)?;
         file.write_all(bytes)?;
         file.sync_all()?;
         Ok(())
     })();
     if let Err(error) = written {
-        remove_part(&target.part);
+        remove_part(part);
         return Err(StillError::Io(error.to_string()));
     }
     if cancel.is_cancelled() {
-        remove_part(&target.part);
+        remove_part(part);
         return Err(StillError::Cancelled);
     }
-    if let Err(error) = std::fs::rename(&target.part, &target.path) {
-        remove_part(&target.part);
+    #[cfg(windows)]
+    if allow_overwrite {
+        let _ = std::fs::remove_file(path);
+    }
+    if let Err(error) = std::fs::rename(part, path) {
+        remove_part(part);
         return Err(StillError::Io(error.to_string()));
     }
-    if let Err(error) = std::fs::File::open(&target.dir).and_then(|dir| dir.sync_all()) {
+    if let Err(error) = std::fs::File::open(dir).and_then(|d| d.sync_all()) {
         // O arquivo final já está no lugar; a falha de fsync do diretório é diagnóstico, não
         // transforma o arquivo válido em sucesso parcial.
         return Err(StillError::Io(format!("fsync of output directory failed: {error}")));

@@ -34,7 +34,7 @@ import {
 import type { QuadroPrevia } from '../../render/preview/channel.ts';
 import { tamanhoDaExibicao } from '../../render/preview/resolucao.ts';
 import type { AcoesCeuPalco, FaseCeu, TipoCeu } from '../../render/camera/atalhosCeu.ts';
-import type { RenderNavMode } from '../../render/session/types.ts';
+import type { RenderNavMode, RenderPrepareStep } from '../../render/session/types.ts';
 import { supervisorDaView } from '../../render/supervisor.ts';
 import { criarApresentacaoDesktop } from '../../render/present/desktop.ts';
 import { criarApresentacaoWeb } from '../../render/present/web.ts';
@@ -43,6 +43,7 @@ import type { ApresentadorPrevia, CanvasDesenho } from '../../render/present/fra
 import { criarApresentadorPrevia } from '../../render/present/apresentador.ts';
 import { useT } from '../../editor/i18n.ts';
 import { RenderHud, type RenderHudBackend, type RenderHudProps } from './RenderHud.tsx';
+import { RenderPrepareOverlay } from './RenderPrepareOverlay.tsx';
 import { CaptureProgressBar, type CaptureProgressState } from './CaptureProgressBar.tsx';
 import { CameraPathOverlay } from './CameraPathOverlay.tsx';
 import type { KeyframeVideo, Vec3 } from '../../render/video/interpolacao.ts';
@@ -184,6 +185,10 @@ export interface RenderStageProps {
     onJumpToKeyframe?: (kf: KeyframeVideo) => void;
     onMoveKeyframePosition?: (id: string, position: Vec3, commit: boolean) => void;
   } | null;
+  /** Pilar 3: bloqueia câmera enquanto o primeiro quadro estável não chega. */
+  preparando?: boolean;
+  /** Etapa atual exibida na sobreposição de preparo. */
+  etapaPreparo?: RenderPrepareStep | null;
   /** Ganchos para F1.13/F1.17; React 19 aceita `ref` como prop comum. */
   ref?: Ref<RenderStageGanchos>;
 }
@@ -244,6 +249,8 @@ export function RenderStage({
   onPickPixel,
   onDropMaterial,
   cameraPath = null,
+  preparando = false,
+  etapaPreparo = null,
   viewId = 'render',
   deps,
   ref,
@@ -658,6 +665,7 @@ export function RenderStage({
       data-ceu={ceuAtivo ?? undefined}
       data-eyedropper={eyedropperActive ? 'true' : undefined}
       data-mat-drop={matDropHover ? 'true' : undefined}
+      data-preparing={preparando ? 'true' : undefined}
       onDragOver={(e) => {
         if (!onDropMaterial) return;
         const types = e.dataTransfer?.types;
@@ -691,6 +699,11 @@ export function RenderStage({
         tabIndex={0}
         aria-label={hud.textos?.canvas ?? t('rv_aria_canvas')}
         onPointerDownCapture={(e) => {
+          if (preparando) {
+            e.preventDefault();
+            e.stopPropagation();
+            return;
+          }
           if (!eyedropperActive || !onPickPixel || e.button !== 0) return;
           const coords = normCoords(e.clientX, e.clientY);
           if (!coords) return;
@@ -699,6 +712,7 @@ export function RenderStage({
           onPickPixel(coords.nx, coords.ny);
         }}
       />
+      {preparando ? <RenderPrepareOverlay step={etapaPreparo} /> : null}
       {cameraPath && cameraPath.keyframes.length > 0 ? (
         <CameraPathOverlay
           keyframes={cameraPath.keyframes}

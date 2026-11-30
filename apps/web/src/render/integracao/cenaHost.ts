@@ -181,6 +181,7 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     entities: conteudo.entities,
     materials: conteudo.materials,
     textures: conteudo.textures,
+    // units-ok: comentario tecnico sobre unidade do contrato 1.3
     // 1.3: luzes artificiais (cd/cd/m²) já convertidas; ausente sem luminária, como nos snapshots anteriores.
     ...(luzes.length > 0 ? { lights: luzes } : {}),
     camera: opcoes.camera,

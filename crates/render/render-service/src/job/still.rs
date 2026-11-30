@@ -20,7 +20,7 @@ use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Message, Pha
 
 use crate::atmosphere_link::CloudPreviewSnapshot;
 use crate::frame_graph::{CaptureAccumulation, CapturePrepStage, Frame, FrameError, FrameGraph};
-use crate::job::output::{write_png_cancellable, OutputPolicy, OutputTarget};
+use crate::job::output::{write_png_atomic_bytes, write_png_cancellable, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::{CancelToken, LiveFrame, LiveOutput, StillError, StopToken};
 use crate::preview::header::Geometry;
@@ -451,8 +451,10 @@ impl StillRenderer for GpuStillRenderer {
             self.graph = Some(graph);
             return Err(StillError::Cancelled);
         }
+        let oidn_started = Instant::now();
         if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, frozen_ev) {
             frame.pixels = denoised;
+            frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
         }
         self.graph = Some(graph);
         Ok(frame)
@@ -872,18 +874,26 @@ pub fn run_still_with(
         // 3. `encoding`: PNG 8-bit sRGB fora do frame time. O tonemap já entregou sRGB com dither
         // (W36); o encode só empacota — nada de OETF aplicada duas vezes.
         enter(&mut state, JobPhase::Encoding, 0.92, progress)?;
+        let encode_started = Instant::now();
         let png = render_post::encode_png_srgb_with_alpha(frame.width, frame.height, &frame.pixels, request.output.alpha)
             .map_err(|error| StillError::Png(error.to_string()))?;
+        let encode_ms = encode_started.elapsed().as_secs_f64() * 1000.0;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
 
-        // 4. `writing`: `.part` → fsync → rename; hash do arquivo final.
+        // 4. `writing`: `.part` → fsync → rename; hash do arquivo final e miniatura ≤ 256 px.
         enter(&mut state, JobPhase::Writing, 0.97, progress)?;
         check_deadline(started, deadline)?;
         let target = target.as_ref().expect("alvo resolvido na preparação");
+        let write_started = Instant::now();
         let bytes = write_png_cancellable(target, &png, cancel)?;
         let hash = blake3_tagged(&png);
+        let write_ms = write_started.elapsed().as_secs_f64() * 1000.0;
+
+        let thumb_started = Instant::now();
+        let thumbnail = write_still_thumbnail(target, &frame, request.output.alpha, cancel);
+        let thumbnail_ms = thumb_started.elapsed().as_secs_f64() * 1000.0;
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
 
         state.finish_done().map_err(StillError::State)?;
@@ -918,10 +928,15 @@ pub fn run_still_with(
                 frames: None,
                 duration_ms: None,
             }],
+            thumbnail,
             stats: Stats {
                 ms: wall_ms,
                 wall_ms: Some(wall_ms),
                 gpu_ms: None,
+                oidn_ms: frame.stats.oidn_ms,
+                encode_ms: Some(encode_ms),
+                write_ms: Some(write_ms),
+                thumbnail_ms: Some(thumbnail_ms),
                 // F4.5: o still acumula N frames jitterados (média em LDR). O campo reporta o
                 // valor efetivo (N), não o pedido.
                 samples: Some(u64::from(frame.stats.samples)),
@@ -1017,6 +1032,87 @@ fn format_still(format: StillFormat) -> String {
         StillFormat::Png => "png".to_owned(),
         StillFormat::Exr => "exr".to_owned(),
     }
+}
+
+/// Lado máximo (px) da miniatura gerada junto à captura pelo sidecar (G-estabilidade).
+pub const STILL_THUMB_MAX_SIDE: u32 = 256;
+const STILL_THUMB_DIR: &str = ".thumbs";
+
+/// Reduz RGBA8 sRGB por filtro de caixa preservando a proporção com o maior lado em `max_side`.
+#[must_use]
+pub fn downsample_rgba_max_side(pixels: &[u8], width: u32, height: u32, max_side: u32) -> (u32, u32, Vec<u8>) {
+    let w = width.max(1);
+    let h = height.max(1);
+    let max_side = max_side.max(1);
+    if w <= max_side && h <= max_side && pixels.len() == (w as usize) * (h as usize) * 4 {
+        return (w, h, pixels.to_vec());
+    }
+    let (tw, th) = if w >= h {
+        let th = ((u64::from(h) * u64::from(max_side) + u64::from(w) / 2) / u64::from(w)).max(1) as u32;
+        (max_side, th)
+    } else {
+        let tw = ((u64::from(w) * u64::from(max_side) + u64::from(h) / 2) / u64::from(h)).max(1) as u32;
+        (tw, max_side)
+    };
+    let mut out = vec![0_u8; (tw as usize) * (th as usize) * 4];
+    for y in 0..th {
+        let y0 = (u64::from(y) * u64::from(h) / u64::from(th)) as u32;
+        let y1 = (((u64::from(y) + 1) * u64::from(h) / u64::from(th)) as u32).max(y0 + 1).min(h);
+        for x in 0..tw {
+            let x0 = (u64::from(x) * u64::from(w) / u64::from(tw)) as u32;
+            let x1 = (((u64::from(x) + 1) * u64::from(w) / u64::from(tw)) as u32).max(x0 + 1).min(w);
+            let count = u64::from(x1 - x0) * u64::from(y1 - y0);
+            let mut sum = [0_u64; 4];
+            for sy in y0..y1 {
+                let row = (sy as usize) * (w as usize) * 4;
+                for sx in x0..x1 {
+                    let base = row + (sx as usize) * 4;
+                    if base + 3 < pixels.len() {
+                        for c in 0..4 {
+                            sum[c] += u64::from(pixels[base + c]);
+                        }
+                    }
+                }
+            }
+            let dst = ((y as usize) * (tw as usize) + (x as usize)) * 4;
+            for c in 0..4 {
+                out[dst + c] = ((sum[c] * 2 + count) / (2 * count.max(1))) as u8;
+            }
+        }
+    }
+    (tw, th, out)
+}
+
+fn write_still_thumbnail(target: &OutputTarget, frame: &Frame, alpha: bool, cancel: &CancelToken) -> Option<OutputFile> {
+    if cancel.is_cancelled() {
+        return None;
+    }
+    let file_name = target.path.file_name()?.to_str()?;
+    let thumb_dir = target.dir.join(STILL_THUMB_DIR);
+    if std::fs::create_dir_all(&thumb_dir).is_err() {
+        return None;
+    }
+    let thumb_path = thumb_dir.join(file_name);
+    let thumb_part = thumb_dir.join(format!(".{file_name}.part"));
+    let (tw, th, thumb_pixels) = downsample_rgba_max_side(&frame.pixels, frame.width, frame.height, STILL_THUMB_MAX_SIDE);
+    let thumb_png = render_post::encode_png_srgb_with_alpha(tw, th, &thumb_pixels, alpha).ok()?;
+    let bytes = write_png_atomic_bytes(&thumb_dir, &thumb_path, &thumb_part, &thumb_png, cancel, true).ok()?;
+    Some(OutputFile {
+        kind: "thumbnail".to_owned(),
+        format: format_still(StillFormat::Png),
+        path: Some(thumb_path.display().to_string()),
+        handle: None,
+        mime: Some("image/png".to_owned()),
+        width: tw,
+        height: th,
+        bytes,
+        hash: blake3_tagged(&thumb_png),
+        color_space: Some("srgb".to_owned()),
+        icc: Some("sRGB2014".to_owned()),
+        fps: None,
+        frames: None,
+        duration_ms: None,
+    })
 }
 
 pub(crate) fn map_backend(backend: &str) -> Backend {
@@ -1470,6 +1566,60 @@ mod tests {
         assert_eq!(renderer.alvo, Some(CaptureTarget::UntilStopped));
         // Sem alvo, o mock para em 2 amostras e o progresso não inventa total.
         assert_eq!(renderer.progresso, vec![(1, None), (2, None)]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn still_gera_miniatura_256px_e_tempos_sem_pixels_no_fio() {
+        struct HiResStub;
+        impl StillRenderer for HiResStub {
+            fn render(
+                &mut self,
+                width: u32,
+                height: u32,
+                _scene: &SceneSnapshot,
+                _camera: &CoreCamera,
+                _settings: &CoreSettings,
+                _cancel: &CancelToken,
+            ) -> Result<Frame, StillError> {
+                Ok(Frame::test(width, height, vec![140_u8; (width as usize) * (height as usize) * 4]))
+            }
+        }
+
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("thumb-stats");
+        let mut req = request(&dir.display().to_string(), 1, false);
+        req.output.width = 1024;
+        req.output.height = 512;
+        let policy = OutputPolicy::new([dir.clone()]);
+        let outcome = run_still_with(
+            &req,
+            &snapshot,
+            &policy,
+            &mut HiResStub,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |_| {},
+        );
+        let StillOutcome::Done(done) = outcome else {
+            panic!("esperava done: {:?}", outcome.to_value());
+        };
+        assert_eq!(done.outputs.len(), 1);
+        let thumb = done.thumbnail.as_ref().expect("miniatura gravada no done");
+        assert_eq!(thumb.kind, "thumbnail");
+        assert_eq!((thumb.width, thumb.height), (256, 128));
+        let thumb_path = std::path::Path::new(thumb.path.as_deref().expect("caminho da miniatura"));
+        assert!(thumb_path.is_file());
+        let thumb_bytes = std::fs::read(thumb_path).expect("bytes da miniatura");
+        assert_eq!(thumb.hash, blake3_tagged(&thumb_bytes));
+        assert!(done.stats.encode_ms.is_some());
+        assert!(done.stats.write_ms.is_some());
+        assert!(done.stats.thumbnail_ms.is_some());
+        let wire = serde_json::to_string(&*done).expect("serializa done");
+        for forbidden in ["pixels", "data:image", "base64"] {
+            assert!(!wire.contains(forbidden), "nao pode vazar {forbidden}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 }

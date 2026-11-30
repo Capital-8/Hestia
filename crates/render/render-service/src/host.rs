@@ -295,6 +295,29 @@ impl Host {
         Ok(listener)
     }
 
+    /// Inicia em segundo plano a pré-compilação dos pipelines da GPU (usando o cache em disco)
+    /// assim que o sidecar termina o `ready`, antes mesmo de o usuário abrir a view Render.
+    pub fn start_preview_warmup(&mut self) {
+        if self.args.headless || self.args.bench || self.hello.preview == PreviewChannel::None {
+            return;
+        }
+        if std::env::var("HESTIA_PREWARM_GPU").as_deref() != Ok("1") {
+            return;
+        }
+        let geom = crate::preview::header::Geometry::preview_1080p();
+        let (width, height) = (geom.width, geom.height);
+        let warmup = self
+            .retained
+            .preview_warmup
+            .get_or_insert_with(|| crate::capture_warmup::Aquecimento::novo("preview-gpu"));
+        if !warmup.pendente() {
+            let iniciado = warmup.iniciar(move || crate::frame_graph::FrameGraph::new(width, height).ok());
+            if iniciado {
+                self.logger.info("preview", &format!("pré-aquecimento GPU iniciado em segundo plano ({width}×{height})"));
+            }
+        }
+    }
+
     /// Laço de aceitação: uma conexão por vez, `403` antes do `hello` e bloqueio após 3 falhas.
     pub fn run(mut self, listener: TcpListener) -> i32 {
         let Ok(local) = listener.local_addr() else {

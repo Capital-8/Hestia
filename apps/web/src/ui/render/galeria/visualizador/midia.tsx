@@ -10,6 +10,7 @@ import { useEffect, useRef, useState, type ReactElement, type RefObject } from '
 import { useT } from '../../../../editor/i18n.ts';
 import { extensaoDaCaptura, lerIhdrPng, type MedidaCaptura } from '../capturas.ts';
 import type { GaleriaHost } from '../host.ts';
+import { decodificarImagemForaDaThreadPrincipal } from '../imagens.ts';
 import { QUADROS_POR_SEGUNDO, type InfoVisualizador, type ItemVisualizador } from './nucleo.ts';
 
 /** Resultado do carregamento de um item (imagem ou vídeo). */
@@ -60,7 +61,7 @@ export function useMidia(host: GaleriaHost | null, item: ItemVisualizador | null
     setEstado({ chave, midia: { url: null, medida: medidaDoItem(item), carregando: true, falhou: false } });
     host
       .ler(nome)
-      .then((bytes) => {
+      .then(async (bytes) => {
         if (!vivo) return;
         const medida = lerIhdrPng(bytes) ?? medidaDoItem(item);
         if (typeof URL.createObjectURL !== 'function') {
@@ -68,6 +69,12 @@ export function useMidia(host: GaleriaHost | null, item: ItemVisualizador | null
           return;
         }
         url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], { type: 'image/png' }));
+        await decodificarImagemForaDaThreadPrincipal(url);
+        if (!vivo) {
+          if (url) URL.revokeObjectURL(url);
+          url = null;
+          return;
+        }
         setEstado({ chave, midia: { url, medida, carregando: false, falhou: false } });
       })
       .catch(() => {

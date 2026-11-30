@@ -214,6 +214,7 @@ export const QualitySection = memo(function QualitySection({
         min={RENDER_EDGES_LIMITS.radiusMmMin}
         max={RENDER_EDGES_LIMITS.radiusMmMax}
         step={0.5}
+        // units-ok: raio de chanfro de bordas do render em milimetros
         unit="mm"
         hint={tr('render.quality.edges.radius.hint')}
         disabled={disabled || !edges.enabled}
@@ -232,6 +233,7 @@ export const QualitySection = memo(function QualitySection({
         min={RENDER_MOVING_SCALE_LIMITS.min}
         max={RENDER_MOVING_SCALE_LIMITS.max}
         step={1}
+        // units-ok: fator de escala de resolucao em movimento em porcentagem
         unit="%"
         hint={tr('render.quality.movingRenderScale.hint')}
         disabled={disabled}

@@ -2148,3 +2148,100 @@
   font: 700 9.5px var(--font-sans, sans-serif);
   user-select: none;
 }
+
+/* Pilar 3: sobreposição "Preparando render…" e bloqueio de controles até o primeiro quadro estável. */
+.rv-prepare-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgb(11 14 20 / 68%);
+  backdrop-filter: blur(4px);
+  pointer-events: all;
+  cursor: progress;
+}
+
+.rv-prepare-card {
+  display: flex;
+  min-width: 260px;
+  max-width: min(360px, calc(100% - 32px));
+  flex-direction: column;
+  gap: 12px;
+  padding: 16px 20px;
+  border: 1px solid rgb(255 255 255 / 16%);
+  border-radius: 10px;
+  background: rgb(18 22 30 / 94%);
+  color: #f4f7fa;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 45%);
+}
+
+.rv-prepare-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rv-prepare-spinner {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 2px solid rgb(255 255 255 / 24%);
+  border-top-color: var(--accent, #2f6feb);
+  border-radius: 50%;
+  animation: rv-prepare-spin 0.8s linear infinite;
+}
+
+@keyframes rv-prepare-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.rv-prepare-title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.rv-prepare-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rv-prepare-step {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: rgb(244 247 250 / 55%);
+}
+
+.rv-prepare-step[data-state='active'] {
+  color: #f4f7fa;
+  font-weight: 600;
+}
+
+.rv-prepare-step[data-state='done'] {
+  color: rgb(134 239 172 / 90%);
+}
+
+.rv-prepare-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.rv-root[data-preparing='true'] .rp-root,
+.rv-root[data-preparing='true'] .rp-resizer,
+.rv-root[data-preparing='true'] .rv-cenas-dock {
+  pointer-events: none;
+  opacity: 0.6;
+}
+

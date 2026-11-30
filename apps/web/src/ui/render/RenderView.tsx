@@ -295,11 +295,18 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
     return <GaleriaRender />;
   }
 
+  const preparando = !galeriaAberta && s.state === 'preparing';
   const dicaModo = { livre: 'rv_hud_tip_livre', fly: 'rv_hud_tip_fly', caminhada: 'rv_hud_tip_caminhada', orbit: 'rv_hud_tip_orbit' } as const;
   const dicas = { contexto: t(dicaModo[s.navMode] ?? 'rv_hud_tip_orbit'), atalhos: t('rv_hud_shortcuts') };
 
   return (
-    <section className="rv-root" style={estiloRaiz} aria-label={t('rv_aria_stage')} role="region">
+    <section
+      className={preparando ? 'rv-root rv-preparing-locked' : 'rv-root'}
+      style={estiloRaiz}
+      data-preparing={preparando ? 'true' : undefined}
+      aria-label={t('rv_aria_stage')}
+      role="region"
+    >
       <div className="rv-main">
         <RenderStage
           sessao={sessaoEfetiva ?? SESSAO_PENDENTE}
@@ -308,7 +315,9 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           previa={integracao.previa()}
           ceu={ceu}
           captura={s.capture}
-          eyedropperActive={s.eyedropperActive}
+          preparando={preparando}
+          etapaPreparo={s.prepareStep}
+          eyedropperActive={s.eyedropperActive && !preparando}
           onPickPixel={(nx, ny) => {
             void handlePickPixel(nx, ny);
           }}
@@ -337,10 +346,10 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
           render={render}
           scenesStripMode={s.scenesStripMode}
           scenesStripOpen={s.scenesStripOpen}
-          videoBloqueado={somenteLeitura || s.backend !== 'ready' || s.state === 'rendering-still'}
+          videoBloqueado={somenteLeitura || preparando || s.backend !== 'ready' || s.state === 'rendering-still'}
           ffmpegAvailable={ffmpegAvailable}
           videoNotice={s.videoNotice}
-          somenteLeitura={somenteLeitura}
+          somenteLeitura={somenteLeitura || preparando}
           transicaoSuave={transicaoSuave}
           setTransicaoSuave={setTransicaoSuave}
           lerVistaSlot={lerVistaSlot}
@@ -390,7 +399,7 @@ export function RenderView({ sessao, capacidades: capacidadesProp, painelStatus,
         status={status}
         capabilities={capabilities}
         ui={ui}
-        readOnly={somenteLeitura}
+        readOnly={somenteLeitura || preparando}
         luminarias={luminarias}
         materials={panelMaterials}
         scenes={panelScenes}

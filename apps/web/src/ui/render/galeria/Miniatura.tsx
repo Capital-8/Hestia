@@ -7,9 +7,9 @@
 
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../../editor/i18n.ts';
-import { formatarResolucao, previsualizavel, type Captura } from './capturas.ts';
+import { formatarResolucao, medidaDaCaptura, previsualizavel, type Captura } from './capturas.ts';
 import type { GaleriaHost } from './host.ts';
-import { useImagemCaptura } from './imagens.ts';
+import { useMiniaturaCaptura } from './imagens.ts';
 
 /** Margem do observador: carrega um pouco antes de o cartão aparecer na rolagem. */
 const MARGEM_OBSERVADOR = '300px';
@@ -39,16 +39,17 @@ export function Miniatura({ captura, host }: MiniaturaProps): ReactElement {
   }, [visivel]);
 
   const exr = !previsualizavel(captura.nome);
-  const imagem = useImagemCaptura(host, captura.nome, visivel && !exr);
+  const imagem = useMiniaturaCaptura(host, captura, visivel && !exr);
+  const medida = imagem.medida ?? medidaDaCaptura(captura);
 
   return (
     <span className="rv-gal-thumb" ref={alvo}>
       {imagem.url ? (
-        <img className="rv-gal-thumb-img" src={imagem.url} alt="" draggable={false} />
+        <img className="rv-gal-thumb-img" src={imagem.url} alt="" loading="lazy" decoding="async" draggable={false} />
       ) : (
         <span className={exr ? 'rv-gal-thumb-vazia rv-gal-thumb-exr' : 'rv-gal-thumb-vazia'} aria-hidden="true" />
       )}
-      {imagem.medida ? <span className="rv-gal-selo">{formatarResolucao(imagem.medida)}</span> : null}
+      {medida ? <span className="rv-gal-selo">{formatarResolucao(medida)}</span> : null}
       {imagem.falhou ? <span className="rv-gal-selo rv-gal-selo-falha">{t('rv_gallery_missing')}</span> : null}
     </span>
   );

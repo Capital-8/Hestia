@@ -7,9 +7,8 @@
 
 import type { ReactElement } from 'react';
 import { useT } from '../../../editor/i18n.ts';
-import { extensaoDaCaptura, formatarData, formatarResolucao, formatarTamanho, type Captura } from './capturas.ts';
+import { extensaoDaCaptura, formatarData, formatarResolucao, formatarTamanho, medidaDaCaptura, type Captura } from './capturas.ts';
 import type { GaleriaHost } from './host.ts';
-import { useImagemCaptura } from './imagens.ts';
 
 export interface DetalheCapturaProps {
   captura: Captura;
@@ -27,7 +26,7 @@ export interface DetalheCapturaProps {
 
 export function DetalheCaptura({
   captura,
-  host,
+  host: _host,
   erroExclusao,
   onAbrir,
   onExcluir,
@@ -40,7 +39,7 @@ export function DetalheCaptura({
 }: DetalheCapturaProps): ReactElement {
   const { t, lang } = useT();
   const exr = extensaoDaCaptura(captura.nome) === 'exr';
-  const imagem = useImagemCaptura(host, captura.nome, !exr);
+  const medida = medidaDaCaptura(captura);
   const meta = captura.metadados ?? null;
   return (
     <section className="rv-gal-detalhe" aria-label={t('rv_gallery_detail_aria')}>
@@ -59,7 +58,7 @@ export function DetalheCaptura({
         </div>
         <div>
           <dt>{t('rv_gallery_meta_resolution')}</dt>
-          <dd>{formatarResolucao(imagem.medida)}</dd>
+          <dd>{formatarResolucao(medida)}</dd>
         </div>
         {meta ? (
           <div>

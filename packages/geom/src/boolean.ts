@@ -140,6 +140,7 @@ export function union(...ms: MultiPolygon[]): MultiPolygon {
   );
 }
 
+// units-ok: comentario tecnico sobre tolerancia minima em metros quadrados
 /** Área mínima (m²) a mais no Clipper para trocar o resultado: 1 cm², abaixo do que se vê e acima do ruído de 1 µm. */
 const CONFERE_PERDA_MIN = 1e-4;
 /** Ruído do arredondamento de 1 µm nas bordas: a área que dois planos exatos podem divergir é ~ perímetro × 1 µm. */
@@ -150,6 +151,7 @@ const perimetroDe = (m: MultiPolygon): number =>
 
 /**
  * O polygon-clipping, em aglomerados de polígonos finos quase coincidentes, às vezes perde área sem lançar: devolve
+ * units-ok: relato historico de medida numerica em comentario
  * vazio, ou descarta fatias do resultado (medido: 0,13 m² virando 0 numa camada de parede; 0,2143 m² virando 0,2106).
  * Ele nunca ganha área indevida, então basta conferir contra o Clipper (inteiro, não perde área): se o Clipper acha
  * bem mais área que o polygon-clipping, vale o dele. O Clipper custa milissegundos na escala do motor.

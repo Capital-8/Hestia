@@ -9,8 +9,9 @@
 //! pronto, o job cria o grafo no caminho antigo — o aquecimento é uma otimização, nunca um
 //! pré-requisito. Falha (sem GPU, OOM, thread que não sobe) devolve `None` e a captura continua.
 
-use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::thread;
+use std::time::Duration;
 
 /// Um trabalho opcional em segundo plano com resultado de profundidade 1.
 ///
@@ -73,6 +74,16 @@ impl<T: Send + 'static> Aquecimento<T> {
             Err(TryRecvError::Empty) => None,
         }
     }
+
+    /// Consome o resultado esperando no máximo `timeout` se já houver um trabalho em andamento,
+    /// evitando compilar um segundo `FrameGraph` duplicado quando o pré-aquecimento quase terminou.
+    pub fn take_or_wait(&mut self, timeout: Duration) -> Option<T> {
+        let receptor = self.receptor.take()?;
+        match receptor.recv_timeout(timeout) {
+            Ok(Some(valor)) => Some(valor),
+            Ok(None) | Err(RecvTimeoutError::Disconnected | RecvTimeoutError::Timeout) => None,
+        }
+    }
 }
 
 #[cfg(test)]
@@ -133,5 +144,19 @@ mod tests {
         assert!(!aquecimento.iniciar(|| Some(2_u8)), "já havia um trabalho");
         liberar.send(()).expect("sinaliza o gerador");
         assert_eq!(esperar(&mut aquecimento, Duration::from_secs(2)), Some(1));
+    }
+
+    #[test]
+    fn take_or_wait_reaproveita_trabalho_em_andamento_sem_duplicar() {
+        let (tx, rx) = mpsc::channel::<()>();
+        let mut aquecimento = Aquecimento::novo("espera");
+        assert!(aquecimento.iniciar(move || {
+            let _ = rx.recv_timeout(Duration::from_secs(1));
+            Some(99_u32)
+        }));
+        tx.send(()).expect("sinaliza");
+        assert_eq!(aquecimento.take_or_wait(Duration::from_secs(2)), Some(99));
+        assert!(!aquecimento.pendente());
+        assert_eq!(aquecimento.take_or_wait(Duration::from_millis(10)), None);
     }
 }

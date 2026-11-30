@@ -3,7 +3,9 @@ import type { MultiPolygon } from '../polygon.ts';
 /**
  * Operandos `[a, ...bs]` de chamadas reais de `difference()` do motor de paredes (camadas finas de paredes
  * sobrepostas, semente 55 do teste de propriedades, com os 13 tipos novos de parede) em que o polygon-clipping devolvia
+ * // units-ok: valores literais documentados de fixture de geometria
  * VAZIO sem lançar, apesar de a maior parte de `a` ficar livre (o Clipper e uma amostragem de pontos dão 0,39 m² e
+ * // units-ok: valores literais documentados de fixture de geometria
  * 0,07 m²). Os números saem de JSON.stringify do valor original, sem perda decimal.
  */
 export const perdaSilenciosa: Array<{ nome: string; operandos: MultiPolygon[] }> = [

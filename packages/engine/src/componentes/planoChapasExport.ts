@@ -119,6 +119,7 @@ function numeroSvg(n: number): string {
 }
 
 function porCento(fracao: number): string {
+  // units-ok: percentual de aproveitamento no rotulo SVG sem zeros finais
   return `${(Math.round(fracao * 1000) / 10).toString().replace('.', ',')}%`;
 }
 

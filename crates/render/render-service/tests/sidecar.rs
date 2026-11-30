@@ -16,6 +16,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use render_service::auth;
+use render_service::frame_graph::FrameGraph;
 use render_service::preview::ws;
 use serde_json::{json, Value};
 use tungstenite::client::IntoClientRequest;
@@ -24,6 +25,18 @@ use tungstenite::stream::MaybeTlsStream;
 use tungstenite::{Message, WebSocket};
 
 type Ws = WebSocket<MaybeTlsStream<TcpStream>>;
+
+/// Sonda de GPU compartilhada para pular captura real do sidecar quando o CI não tem adaptador wgpu.
+fn gpu_available(teste: &str) -> bool {
+    static AVAILABLE: std::sync::OnceLock<Result<(), String>> = std::sync::OnceLock::new();
+    match AVAILABLE.get_or_init(|| FrameGraph::new(64, 48).map(|_| ()).map_err(|e| e.to_string())) {
+        Ok(()) => true,
+        Err(error) => {
+            eprintln!("sidecar ({teste}): teste ignorado — sem GPU/wgpu nesta máquina ({error})");
+            false
+        }
+    }
+}
 
 struct Sidecar {
     child: Child,
@@ -290,9 +303,9 @@ fn recv_json(ws: &mut Ws) -> Value {
 fn recv_control(ws: &mut Ws) -> Value {
     loop {
         let value = recv_json(ws);
-        // `render.job.progress` (F1.11) é transiente e pode chegar entre o `accepted` e o
-        // `ack`; os testes desta suíte esperam os frames numerados/terminais.
-        if !matches!(value["t"].as_str(), Some("ping" | "pong" | "render.job.progress")) {
+        // `render.job.progress` (F1.11) e `render.prepare.stage` (Pilar 3) são transientes e podem
+        // chegar entre o `accepted` e o `ack`; os testes desta suíte esperam os frames numerados/terminais.
+        if !matches!(value["t"].as_str(), Some("ping" | "pong" | "render.job.progress" | "render.prepare.stage")) {
             return value;
         }
     }
@@ -1051,6 +1064,9 @@ fn still_request_do_protocolo(seq: u32, job: &str, scene_revision: u64) -> Value
 #[test]
 fn still_job_busy_delta_bufferizado_e_cancel_pelo_fio() {
     use render_core::scene::DeltaOp;
+    if !gpu_available("still_job_busy_delta_bufferizado_e_cancel_pelo_fio") {
+        return;
+    }
 
     let mut sidecar = Sidecar::start("still-job", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
@@ -1401,6 +1417,9 @@ fn terminal_com_delta_invalido_propaga_erro_no_fio() {
 /// #10–#14` como smoke).
 #[test]
 fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
+    if !gpu_available("still_completo_pelo_fio_responde_done_com_png_e_sem_pixels") {
+        return;
+    }
     let mut sidecar = Sidecar::start("still-done", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
     recv_json(&mut ws);
@@ -1474,6 +1493,9 @@ fn still_completo_pelo_fio_responde_done_com_png_e_sem_pixels() {
 /// conexão recebe `unknown_job` (`PROTOCOLO §3.12`).
 #[test]
 fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
+    if !gpu_available("cancel_depois_do_done_preserva_o_png_e_e_idempotente") {
+        return;
+    }
     let mut sidecar = Sidecar::start("cancel-after-done", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
     recv_json(&mut ws);
@@ -1560,6 +1582,9 @@ fn cancel_depois_do_done_preserva_o_png_e_e_idempotente() {
 #[test]
 fn done_vence_delta_bufferizado_invalido_no_terminal() {
     use render_core::scene::DeltaOp;
+    if !gpu_available("done_vence_delta_bufferizado_invalido_no_terminal") {
+        return;
+    }
 
     let mut sidecar = Sidecar::start("done-buffer", &["--no-require-token"]);
     let mut ws = sidecar.connect_ok();
@@ -1695,4 +1720,52 @@ fn still_sem_output_roots_e_bad_output() {
 
     send(&mut ws, json!({"t": "bye", "reason": "test_done"}));
     assert_eq!(sidecar.wait_exit(Duration::from_secs(2)).code(), Some(0));
+}
+
+/// Pilar 3: com `HESTIA_PREWARM_GPU=1`, o sidecar pré-compila o `FrameGraph` antes da vista abrir,
+/// emite `render.prepare.stage` com `materiais-shaders` -> `iluminacao` (`warmupHit=true`) e `pronto`.
+#[test]
+fn prewarm_gpu_emite_etapas_e_reaproveita_grafo_na_previa() {
+    if !gpu_available("prewarm_gpu_emite_etapas_e_reaproveita_grafo_na_previa") {
+        return;
+    }
+    let mut sidecar = Sidecar::start_with_env("prewarm-gpu", &["--no-require-token"], &[("HESTIA_PREWARM_GPU", "1")]);
+    sidecar.wait_log("pré-aquecimento GPU iniciado");
+    std::thread::sleep(Duration::from_millis(600));
+
+    let mut ws = sidecar.connect_ok();
+    recv_json(&mut ws);
+    send(&mut ws, welcome(1, "s_prewarm"));
+    assert_eq!(recv_control(&mut ws)["ack"], 1);
+    send(&mut ws, snapshot_message(2, 7));
+    assert_eq!(recv_control(&mut ws)["ack"], 2);
+    send(
+        &mut ws,
+        json!({"t": "render.settings.set", "seq": 3, "settingsRev": 1, "settings": settings_do_protocolo()}),
+    );
+    assert_eq!(recv_control(&mut ws)["ack"], 3);
+    send(
+        &mut ws,
+        json!({"t": "camera.update", "seq": 4, "cameraRev": 1, "origin": "hestia", "camera": camera_value()}),
+    );
+    assert_eq!(recv_control(&mut ws)["ack"], 4);
+
+    let frames = recv_until(&mut ws, Duration::from_secs(12), |frame| {
+        frame["t"] == "render.prepare.stage" && frame["stage"] == "pronto"
+    });
+    let etapas: Vec<&str> = frames
+        .iter()
+        .filter(|f| f["t"] == "render.prepare.stage")
+        .filter_map(|f| f["stage"].as_str())
+        .collect();
+    assert!(etapas.contains(&"materiais-shaders"), "sem materiais-shaders: {frames:?}");
+    assert!(etapas.contains(&"iluminacao"), "sem iluminacao: {frames:?}");
+    assert!(etapas.contains(&"pronto"), "sem pronto: {frames:?}");
+    let ilum = frames
+        .iter()
+        .find(|f| f["t"] == "render.prepare.stage" && f["stage"] == "iluminacao")
+        .expect("iluminacao");
+    assert_eq!(ilum["warmupHit"], true, "grafo pré-compilado não foi reaproveitado: {ilum:?}");
+
+    encerra_pelo_bye(&mut sidecar, &mut ws);
 }

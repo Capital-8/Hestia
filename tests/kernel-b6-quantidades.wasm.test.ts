@@ -244,11 +244,8 @@ describe.skipIf(!bytes)('B6: quantidades de paredes, pisos, lajes e forros calcu
   }, 60_000);
 
   afterAll(() => {
-    // eslint-disable-next-line no-console
     console.log('[B6] maiores diferenças absolutas Rust x TS:', JSON.stringify(maiores));
-    // eslint-disable-next-line no-console
     console.log('[B6] maior fração do limite derivado usada (1 = no limite):', JSON.stringify(usoDoLimite));
-    // eslint-disable-next-line no-console
     console.log('[B6] áreas de face de membrana que diferem do TS:', membranas.length, membranas.slice(0, 12).join(' | '));
   });
 });
