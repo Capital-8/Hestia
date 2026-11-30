@@ -54,6 +54,16 @@
 }
 
 /* Grade responsiva de `UI §8.1`: 4 colunas ≥1200, 3 ≥900, 2 ≥600, 1 no estreito. */
+.rv-gal-virtual {
+  display: flex;
+  flex-direction: column;
+}
+
+.rv-gal-spacer {
+  flex: 0 0 auto;
+  pointer-events: none;
+}
+
 .rv-gal-grade {
   display: grid;
   grid-template-columns: minmax(0, 1fr);

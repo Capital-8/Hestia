@@ -8,7 +8,7 @@
  * Render (`UI §6.4`). A prévia fica pausada enquanto a galeria está aberta (`renderView.ts`).
  */
 
-import { useCallback, useEffect, useMemo, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../../editor/i18n.ts';
 import { capturarRender, fecharGaleriaRender, refazerRender } from '../../../editor/renderView.ts';
 import {
@@ -16,6 +16,7 @@ import {
   formatarData,
   formatarResolucao,
   formatarTamanho,
+  medidaDaCaptura,
   ordenarCapturas,
   previsualizavel,
   type Captura,
@@ -25,7 +26,6 @@ import { alvoDoEsc, alternarSelecao } from './estado.ts';
 import { GaleriaCabecalho, type FiltroVista } from './GaleriaCabecalho.tsx';
 import { GaleriaGrade } from './GaleriaGrade.tsx';
 import { hostDaGaleria, type GaleriaHost, type PreferenciasSaida } from './host.ts';
-import { useImagemCaptura } from './imagens.ts';
 import { ComparadorLadoALado } from './ComparadorLadoALado.tsx';
 import { filtrarPorVista, vistasDisponiveis } from '../../../render/captura/metadados.ts';
 import { VisualizadorCaptura } from './VisualizadorCaptura.tsx';
@@ -59,7 +59,7 @@ function confirmarNativo(mensagem: string): boolean {
 /** Detalhe da captura selecionada: metadados, resolução do IHDR e ações `UI §8.2`/W35b. */
 export function DetalheCaptura({
   captura,
-  host,
+  host: _host,
   erroExclusao,
   onAbrir,
   onExcluir,
@@ -86,7 +86,7 @@ export function DetalheCaptura({
 }): ReactElement {
   const { t, lang } = useT();
   const exr = extensaoDaCaptura(captura.nome) === 'exr';
-  const imagem = useImagemCaptura(host, captura.nome, !exr);
+  const medida = medidaDaCaptura(captura);
   const meta = captura.metadados ?? null;
   return (
     <section className="rv-gal-detalhe" aria-label={t('rv_gallery_detail_aria')}>
@@ -105,7 +105,7 @@ export function DetalheCaptura({
         </div>
         <div>
           <dt>{t('rv_gallery_meta_resolution')}</dt>
-          <dd>{formatarResolucao(imagem.medida)}</dd>
+          <dd>{formatarResolucao(medida)}</dd>
         </div>
         {meta ? (
           <div>
@@ -215,6 +215,18 @@ export function GaleriaRender({
     if (capturasIniciais) return;
     void carregar();
   }, [carregar, capturasIniciais]);
+
+  const backfillDisparado = useRef(false);
+  useEffect(() => {
+    if (backfillDisparado.current || !host.disponivel() || !host.gerarMiniaturasFaltantes) return;
+    const temAntigas = capturas.some((c) => previsualizavel(c.nome) && c.temMiniatura === false);
+    if (!temAntigas) return;
+    backfillDisparado.current = true;
+    const timer = setTimeout(() => {
+      void host.gerarMiniaturasFaltantes?.(24).catch(() => undefined);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [capturas, host]);
 
   // W35b: caminho, preferências e capturas antigas em Documentos (oferta de mover ao projeto).
   useEffect(() => {

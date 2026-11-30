@@ -1362,6 +1362,7 @@ dependencies = [
  "flate2",
  "hmac",
  "libc",
+ "png",
  "reqwest",
  "serde",
  "serde_json",
