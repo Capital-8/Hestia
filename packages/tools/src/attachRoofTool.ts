@@ -1,5 +1,6 @@
-import { formatQuantity, isOpening, isRoof, isWall, unitsOf, type Id, type Project, type ResolvedUnits, type Roof, type Wall } from '@hestia/model';
+import { formatQuantity, isFloor, isOpening, isRoof, isSlab, isWall, unitsOf, type Element, type Id, type Project, type ResolvedUnits, type Roof, type Wall } from '@hestia/model';
 import { resolveAllRoofs, roofAxisReport } from '@hestia/engine';
+import { pointInRing } from '@hestia/geom';
 import { ToolBase } from './base.ts';
 import { pickAt } from './pick.ts';
 import { pickRoofAt } from './roofPick.ts';
@@ -140,7 +141,7 @@ export class AttachRoofTool extends ToolBase {
         this.env.say(this.t('tl_msg_wall_changed'));
         return;
       }
-      this.env.say(this.t('tl_msg_attach_pick_roof'));
+      this.env.say(this.t(this.avisoSemTelhado(p, levelId, mpp)));
       return;
     }
     this.apply(roof);
@@ -153,6 +154,21 @@ export class AttachRoofTool extends ToolBase {
 
   override tab(): void {
     this.confirm();
+  }
+
+  /**
+   * Aviso do clique sem telhado no nível: laje ou piso sob o cursor indica o "Topo no piso" da parede; telhado só em outro
+   * nível diz isso; no resto, o aviso padrão.
+   */
+  private avisoSemTelhado(p: PointerInfo, levelId: Id, mpp: number): 'tl_msg_attach_floor_use_props' | 'tl_msg_attach_roof_other_level' | 'tl_msg_attach_pick_roof' {
+    const pr = this.env.project();
+    const alvo3d: Element | undefined = p.hit3d ? pr.elements[p.hit3d] : undefined;
+    const sobLaje = p.hit3d !== undefined
+      ? isSlab(alvo3d) || isFloor(alvo3d)
+      : Object.values(pr.elements).some((e) => (isSlab(e) || isFloor(e)) && e.levelId === levelId && pointInRing(p.raw, e.boundary) && !e.holes.some((h) => pointInRing(p.raw, h)));
+    if (sobLaje) return 'tl_msg_attach_floor_use_props';
+    const outroNivel = Object.values(pr.elements).some((e) => isRoof(e) && e.levelId !== levelId && pickRoofAt(pr, e.levelId, p.raw, mpp) !== null);
+    return outroNivel ? 'tl_msg_attach_roof_other_level' : 'tl_msg_attach_pick_roof';
   }
 
   /** Grava o telhado nas paredes escolhidas, em um único comando (um passo de desfazer). Conclui a ferramenta. */

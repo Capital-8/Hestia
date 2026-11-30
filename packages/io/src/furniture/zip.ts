@@ -1,8 +1,8 @@
 /**
  * Leitor de ZIP com modelo de mobiliario (leitura com `fflate`, ja no repo).
  *
- * - Recusa: ZIP acima de 50 MB, mais de 500 entradas, caminhos com `..` ou absolutos (zip-slip), ZIP dentro de ZIP e
- *   descompactacao total acima de 200 MB (bomba de descompactacao).
+ * - Recusa: ZIP acima de 500 MB, mais de 500 entradas, caminhos com `..` ou absolutos (zip-slip), ZIP dentro de ZIP e
+ *   descompactacao total acima de 1 GB (bomba de descompactacao).
  * - Escolhe o modelo principal: glb > gltf > dae > obj > fbx; entre iguais, o de caminho mais raso e depois o maior.
  * - Arquivos vizinhos (.bin, .mtl, imagens) sao resolvidos a partir da pasta do modelo principal.
  * - O resultado sai com `sourceFormat: 'zip'`; o formato interno aparece em um aviso.
@@ -15,9 +15,9 @@ import { readObj } from './obj.ts';
 import { baseName, buildModel, checkAbort, extensionOf, ImportError, normalizeRelPath, progress, type FileMap, type ReaderContext } from './fmtCommon.ts';
 import type { ImportedModel, ImportOptions } from './types.ts';
 
-export const ZIP_MAX_BYTES = 50 * 1024 * 1024;
+export const ZIP_MAX_BYTES = 500 * 1024 * 1024;
 export const ZIP_MAX_ENTRIES = 500;
-export const ZIP_MAX_UNPACKED_BYTES = 200 * 1024 * 1024;
+export const ZIP_MAX_UNPACKED_BYTES = 1024 * 1024 * 1024;
 
 const PRIORITY = ['glb', 'gltf', 'dae', 'obj', 'fbx'];
 
@@ -25,7 +25,7 @@ const PRIORITY = ['glb', 'gltf', 'dae', 'obj', 'fbx'];
 export async function readZip(file: { name: string; bytes: Uint8Array }, opts: ImportOptions | undefined): Promise<ImportedModel> {
   const startedAt = Date.now();
   checkAbort(opts);
-  if (file.bytes.length > ZIP_MAX_BYTES) throw new ImportError('ZIP acima de 50 MB: recusado por limite de memória. Separe o modelo.');
+  if (file.bytes.length > ZIP_MAX_BYTES) throw new ImportError('ZIP acima de 500 MB: recusado por limite de memória. Separe o modelo.');
   progress(opts, 0.05, 'Abrindo ZIP');
 
   let entryCount = 0;
@@ -39,7 +39,7 @@ export async function readZip(file: { name: string; bytes: Uint8Array }, opts: I
         throw new ImportError(`ZIP recusado: caminho inseguro "${info.name}" (absoluto ou com "..").`);
       }
       unpacked += info.originalSize ?? 0;
-      if (unpacked > ZIP_MAX_UNPACKED_BYTES) throw new ImportError('ZIP descompacta para mais de 200 MB: recusado.');
+      if (unpacked > ZIP_MAX_UNPACKED_BYTES) throw new ImportError('ZIP descompacta para mais de 1 GB: recusado.');
       return true;
     },
   });

@@ -1,6 +1,6 @@
 import { dist, pointInPolygon, polygonArea, type Vec2 } from '@hestia/geom';
 import { roomRegionAt, type RoomProblem } from '@hestia/engine';
-import { formatQuantity, roomsOnLevel, unitsOf, type ResolvedUnits } from '@hestia/model';
+import { formatQuantity, roomsOnLevel, unitsOf, type ResolvedUnits, type TagField } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { interiorPoint, nextRoomNumber, roomDraft } from './roomCreate.ts';
 import type { PointerInfo } from './types.ts';
@@ -70,6 +70,8 @@ export class RoomTool extends ToolBase {
       floorFinish: options.roomFloorFinish ?? '',
       wallFinish: options.roomWallFinish ?? '',
       ceilingFinish: options.roomCeilingFinish ?? '',
+      // Ambiente novo já nasce com nome e área no rótulo (#42); o ambiente salvo sem campo mantém o padrão antigo (só o nome).
+      labelFields: ['name', 'area'] as TagField[],
       ...(options.roomColor ? { color: options.roomColor } : {}),
     };
     this.env.exec({ type: 'addRoom', room });

@@ -53,19 +53,27 @@ describe('fluxo de importação de móvel', () => {
     expect(chamou).toBe(false);
   });
 
-  it('arquivo acima de 50 MB é recusado antes de ler', async () => {
+  it('arquivo acima de 500 MB é recusado antes de ler', async () => {
     let leu = false;
     const flow = new ImportFlow(async () => boxModel());
     await flow.start({
       name: 'grande.skp',
-      size: 60 * 1048576,
+      size: 600 * 1048576,
       arrayBuffer: async () => {
         leu = true;
         return new ArrayBuffer(0);
       },
     });
-    expect(flow.state.error).toEqual({ kind: 'too_big', mb: 60 });
+    expect(flow.state.error).toEqual({ kind: 'too_big', mb: 600 });
     expect(leu).toBe(false);
+  });
+
+  it('arquivo acima de 100 MB segue com aviso (não bloqueia a importação)', async () => {
+    const flow = new ImportFlow(async () => boxModel());
+    await flow.start({ name: 'medio.glb', size: 150 * 1048576, arrayBuffer: async () => new ArrayBuffer(8) });
+    expect(flow.state.warning).toEqual({ kind: 'big_file', mb: 150 });
+    expect(flow.state.error).toBeNull();
+    expect(flow.state.phase).toBe('ready');
   });
 
   it('recusa do importador por vértices (modo leve) vira erro "refused"; outro erro vira "generic"', async () => {

@@ -79,6 +79,8 @@ const SOBRE_CORTINA = P(1, 0.02);
 const FORA = P(20, 20);
 
 const MENSAGEM_PT = tr('pt', 'tl_msg_curtain_only');
+/** Aviso da porta e da janela na cortina: além do motivo, indica a porta/janela comum (DR / WN). */
+const MENSAGEM_ABERTURA_PT = tr('pt', 'tl_msg_curtain_only_opening');
 
 /** Fotografia do projeto (para provar que o clique não mudou nada). */
 const fotografia = (p: Project): string => JSON.stringify(p);
@@ -90,8 +92,8 @@ describe('parede comum: as ferramentas de cortina avisam e não gravam nada', ()
     const antes = fotografia(c.store.project);
     t.move(SOBRE_PAREDE_COMUM);
     t.click(SOBRE_PAREDE_COMUM);
-    expect(c.sala.say.at(-1)).toBe(`Porta na cortina: ${MENSAGEM_PT}`);
-    expect(t.preview()).toEqual([{ kind: 'label', at: SOBRE_PAREDE_COMUM.raw, text: MENSAGEM_PT }]);
+    expect(c.sala.say.at(-1)).toBe(`Porta na cortina: ${MENSAGEM_ABERTURA_PT}`);
+    expect(t.preview()).toEqual([{ kind: 'label', at: SOBRE_PAREDE_COMUM.raw, text: MENSAGEM_ABERTURA_PT }]);
     expect(t.blocked?.()).toBe(true);
     expect(c.comandos).toEqual([]);
     expect(fotografia(c.store.project)).toBe(antes);
@@ -101,9 +103,19 @@ describe('parede comum: as ferramentas de cortina avisam e não gravam nada', ()
     const c = ambiente();
     const t = ferramenta(c.env, 'curtainWindow');
     t.click(SOBRE_PAREDE_COMUM);
-    expect(c.sala.say.at(-1)).toBe(`Janela na cortina: ${MENSAGEM_PT}`);
+    expect(c.sala.say.at(-1)).toBe(`Janela na cortina: ${MENSAGEM_ABERTURA_PT}`);
     expect(t.blocked?.()).toBe(true);
     expect(c.comandos).toEqual([]);
+  });
+
+  it('porta e janela na cortina: o aviso indica a porta e a janela comuns (DR / WN)', () => {
+    for (const id of ['curtainDoor', 'curtainWindow'] as const) {
+      const c = ambiente();
+      const t = ferramenta(c.env, id);
+      t.click(SOBRE_PAREDE_COMUM);
+      expect(c.sala.say.at(-1)).toContain('Porta (DR) ou Janela (WN)');
+      expect(t.blocked?.()).toBe(true);
+    }
   });
 
   it('linha de grade: clique em parede comum gera o aviso e não cria linha', () => {

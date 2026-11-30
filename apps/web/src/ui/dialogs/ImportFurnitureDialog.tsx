@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, useSyncExternalStore, type DragEvent, type ReactElement } from 'react';
-import { importInWorker } from '@hestia/io';
+import { IMPORT_LIMITS, importInWorker } from '@hestia/io';
 import { assetUsage } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { addAssetToProject, deleteUnusedAsset, startPlacing } from '../../editor/furniture/actions.ts';
@@ -22,7 +22,7 @@ const nextTick = (): Promise<void> => new Promise((r) => requestAnimationFrame((
 export function flowErrorText(e: FlowError, t: Tr): string {
   switch (e.kind) {
     case 'format': return t('fur_err_format', { ext: e.ext });
-    case 'too_big': return t('fur_err_too_big', { mb: e.mb });
+    case 'too_big': return t('fur_err_too_big', { mb: e.mb, limit: Math.round(IMPORT_LIMITS.refuseFileBytes / 1048576) }); // units-ok: MB de arquivo
     case 'refused': return t('fur_err_refused');
     case 'cancelled': return t('fur_cancelled');
     case 'generic': return t('fur_err_generic', { msg: e.msg });
@@ -174,6 +174,7 @@ export function ImportPanel({
           {flowErrorText(state.error, t)}
         </p>
       ) : null}
+      {state.warning ? <p role="status" style={{ opacity: 0.8, margin: '0 0 10px' }}>{t('fur_warn_big_file', { mb: state.warning.mb })}</p> : null}
 
       {state.model ? <ReviewForm key={`${state.model.sourceFileName}:${state.model.stats.ms}`} model={state.model} adding={state.phase === 'adding'} onAdd={onAdd} /> : null}
     </>
