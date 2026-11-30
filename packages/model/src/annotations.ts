@@ -78,6 +78,7 @@ export function dimensionIssue(d: Dimension, lang: Lang = 'pt'): string | null {
   if (!finite(d.a) || !finite(d.b)) return translate(lang, 'md_cmd_dim_coords');
   if (!Number.isFinite(d.offset)) return translate(lang, 'md_cmd_dim_offset');
   if (d.textAt && !finite(d.textAt)) return translate(lang, 'md_cmd_dim_text_position');
+  if (d.leaderElbow && !finite(d.leaderElbow)) return translate(lang, 'md_cmd_dim_text_position');
   if (d.textHeight !== undefined && !(Number.isFinite(d.textHeight) && d.textHeight > 0)) return translate(lang, 'md_cmd_dim_text_height');
   if (d.precision !== undefined && ![0, 1, 2, 3].includes(d.precision)) return translate(lang, 'md_cmd_dim_precision');
   if (len(sub(d.b, d.a)) < DIM_MIN_LENGTH) return translate(lang, 'md_cmd_dim_two_points');
@@ -454,7 +455,7 @@ function moveCommandsOf(a: MovableLists, levelId: Id, planId: Id | undefined, wa
   const shift = (v: Vec2): Vec2 => ({ x: v.x + d.x, y: v.y + d.y });
   for (const dim of a.dimensions) {
     if (!want.has(dim.id)) continue;
-    const moved = { ...dim, a: shift(dim.a), b: shift(dim.b), ...(dim.textAt ? { textAt: shift(dim.textAt) } : {}), ...(dim.angular ? { angular: { ...dim.angular, center: shift(dim.angular.center) } } : {}) };
+    const moved = { ...dim, a: shift(dim.a), b: shift(dim.b), ...(dim.textAt ? { textAt: shift(dim.textAt) } : {}), ...(dim.leaderElbow ? { leaderElbow: shift(dim.leaderElbow) } : {}), ...(dim.angular ? { angular: { ...dim.angular, center: shift(dim.angular.center) } } : {}) };
     if (copy) out.push({ type: 'addDimension', ...at, dimension: { ...moved, id: newId('dim'), refs: undefined } });
     else out.push({ type: 'updateDimension', ...at, id: dim.id, patch: { ...moved, refs: undefined } });
   }

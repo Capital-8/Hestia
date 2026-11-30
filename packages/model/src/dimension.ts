@@ -2,6 +2,7 @@ import { add, len, mul, sub, type Vec2 } from '@hestia/geom';
 import type { AngularDimension, AngularDimensionSide, Dimension, Project } from './types.ts';
 import type { DimensionStyle } from './dimensionContract.ts';
 import { resolveDimEnd } from './dimensionRefs.ts';
+import { leaderStyleOf } from './dimensionStyle.ts';
 import { defaultUnits, type ResolvedUnits } from './units.ts';
 import { formatQuantity } from './unitsFormat.ts';
 
@@ -35,6 +36,37 @@ export const DIM_TEXT_BOX_EM = 1.25;
  */
 export function dimensionLeaderBandMm(textMm: number, stackSpacing: number): number {
   return dimensionLaneOffsetMm(0, textMm, stackSpacing) + (textMm * DIM_TEXT_BOX_EM) / 2;
+}
+
+/** Caixa do texto do valor que a linha de chamada alcança: centro, meia largura (ao longo do texto) e rotação em graus. */
+export interface LeaderTextBox {
+  c: Vec2;
+  hw: number;
+  rot: number;
+}
+
+/**
+ * Linha de chamada do valor: da origem (meio do trecho medido) até a borda do texto, terminando num trecho reto
+ * (`leaderLanding`) na direção do texto. Sem cotovelo, o traço vai da origem direto ao início do trecho reto (que sobe à
+ * altura do texto quando o texto fica sobre a origem); com cotovelo do usuário, passa por ele. O índice 1 do caminho é
+ * sempre o cotovelo (o do usuário ou o automático). Uma regra só para o desenho, a seleção e as alças.
+ */
+export function dimensionLeaderPath(
+  box: LeaderTextBox,
+  origin: Vec2,
+  style: { textGap?: number; leaderLanding?: number },
+  mPerMm: number,
+  elbow?: Vec2,
+): Vec2[] {
+  const landing = leaderStyleOf(style).landingMm * mPerMm;
+  const gap = (style.textGap ?? DIM_GAP_MM) * mPerMm * 0.5;
+  const r = (box.rot * Math.PI) / 180;
+  const ex: Vec2 = { x: Math.cos(r), y: Math.sin(r) };
+  const d = (origin.x - box.c.x) * ex.x + (origin.y - box.c.y) * ex.y;
+  const s = d >= 0 ? 1 : -1;
+  const edge = add(box.c, mul(ex, s * (box.hw + gap)));
+  const far = add(edge, mul(ex, s * landing));
+  return elbow ? [origin, elbow, far, edge] : [origin, far, edge];
 }
 
 /** Arredonda a 1 mm, como o valor exibido pela cota. */

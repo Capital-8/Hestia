@@ -245,6 +245,38 @@ describe('cotas: estilo da linha de chamada', () => {
   });
 });
 
+describe('cotas: cotovelo e chamada opcional', () => {
+  const LOOK3: DimLook = { color: '#000', fina: { widthPx: 2, papel: { mm: 0.25, escala: SCALE } }, marcador: { widthPx: 3 } };
+  const com = (extra: Partial<Dimension>): DimItem => ({ ...item('a', 0, 4), d: { id: 'a', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 0.6, textAt: { x: 3, y: 2 }, ...extra } });
+
+  it('com cotovelo, o caminho passa por ele (índice 1) e termina no trecho reto junto ao texto', () => {
+    const [l] = layoutDimensions([com({ leaderElbow: { x: 3.4, y: 1.1 } })], { scale: SCALE });
+    expect(l!.leaderPath).toHaveLength(4);
+    expect(l!.leaderPath![0]).toEqual({ x: 2, y: 0.6 });
+    expect(l!.leaderPath![1]).toEqual({ x: 3.4, y: 1.1 });
+    const c = l!.leaderPath!;
+    expect(c[2]!.y).toBeCloseTo(c[3]!.y, 9);
+    const ops = drawDimension(l!, SCALE, LOOK3);
+    expect(ops.strokes.some((s) => s.pts.length === 4 && s.pts[1]!.x === 3.4)).toBe(true);
+  });
+
+  it('sem cotovelo (cota antiga) a chamada é reta e igual à de sempre', () => {
+    const [l] = layoutDimensions([com({})], { scale: SCALE });
+    expect(l!.leaderPath).toHaveLength(3);
+    expect(l!.leader![0]).toEqual({ x: 2, y: 0.6 });
+  });
+
+  it('leader: false desenha o texto afastado sem linha de chamada nem símbolo de origem', () => {
+    const sem = drawDimension(layoutDimensions([com({ leader: false })], { scale: SCALE })[0]!, SCALE, LOOK3);
+    const comCh = drawDimension(layoutDimensions([com({})], { scale: SCALE })[0]!, SCALE, LOOK3);
+    expect(layoutDimensions([com({ leader: false })], { scale: SCALE })[0]!.leaderPath).toBeUndefined();
+    expect(sem.fills).toHaveLength(0);
+    expect(comCh.fills).toHaveLength(1);
+    expect(comCh.strokes.length).toBeGreaterThan(sem.strokes.length);
+    expect(sem.labels[0]!.at).toEqual({ x: 3, y: 2 });
+  });
+});
+
 describe('cotas: hover e seleção', () => {
   const store = new ProjectStore(createEmptyProject());
   const dim: Dimension = { id: 'dv', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 1 };

@@ -347,6 +347,13 @@ export interface Dimension {
   familyId?: Id;
   /** Posição manual do texto em coordenadas do modelo. */
   textAt?: Vec2;
+  /**
+   * Cotovelo da linha de chamada do valor (modelo/vista): a chamada vai da origem (meio do trecho medido) ao cotovelo e
+   * dele ao trecho reto junto ao texto. Ausente = chamada reta (sobe da origem à altura do texto).
+   */
+  leaderElbow?: Vec2;
+  /** `false` = sem linha de chamada (o texto afastado fica solto); ausente ou `true` = com chamada, como sempre. */
+  leader?: boolean;
   /** Cota travada: editar o valor não move os elementos associados (a medida fica como está). Ausente = destravada. */
   locked?: boolean;
 }

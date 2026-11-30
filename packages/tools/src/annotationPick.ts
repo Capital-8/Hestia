@@ -1,5 +1,5 @@
 import { boxOf, boxesOverlap, dist, dot, intersectSegments, len, sub, type Vec2 } from '@hestia/geom';
-import { detailLineSegments, areaPlanOf, angularDimensionGeometry, dimensionGeometry, dimensionStyleFor, DIM_TEXT_MM, type DimensionGeometry, dimensionPoints, levelDimensions, levelTexts, planAnnotationsOf, planGraphicsOf, planViewById, resolveViewProfile, wallsOfPlan, type DetailLine, type DetailRegion, type Dimension, type DimensionRef, type ElementTag, type Id, type Project, type RevisionCloud, type RoomTag, type SpotAnnotation, type SymbolAnnotation, type TextNote } from '@hestia/model';
+import { detailLineSegments, areaPlanOf, angularDimensionGeometry, dimensionGeometry, dimensionLeaderPath, dimensionStyleFor, dimensionText, dimensionFormatStyle, unitsOf, DIM_TEXT_MM, type DimensionGeometry, dimensionPoints, levelDimensions, levelTexts, planAnnotationsOf, planGraphicsOf, planViewById, resolveViewProfile, wallsOfPlan, type DetailLine, type DetailRegion, type Dimension, type DimensionRef, type ElementTag, type Id, type Project, type RevisionCloud, type RoomTag, type SpotAnnotation, type SymbolAnnotation, type TextNote } from '@hestia/model';
 import { resolveAngularDimension } from '@hestia/engine';
 
 /** Tolerância (m) para dizer que um ponto é a extremidade de uma parede. */
@@ -51,7 +51,7 @@ export function textAtAcompanhando(a: Vec2, b: Vec2, offsetAntigo: number, offse
 }
 
 /** Distância de `q` ao segmento p–r. */
-function distToSegment(q: Vec2, p: Vec2, r: Vec2): number {
+export function distToSegment(q: Vec2, p: Vec2, r: Vec2): number {
   const d = sub(r, p);
   const l2 = dot(d, d);
   const t = l2 > 0 ? Math.max(0, Math.min(1, dot(sub(q, p), d) / l2)) : 0;
@@ -96,6 +96,43 @@ export function dimHitGeometry(p: Project, d: Dimension, a: Vec2, b: Vec2, scale
     centered: st.textPlacement === 'centered',
     readConvention: st.readConvention,
   });
+}
+
+/** Distância mínima entre o texto puxado e a posição padrão para existir linha de chamada (a mesma do desenho). */
+const CHAMADA_MIN = 0.002;
+
+/**
+ * Linha de chamada do valor de uma cota com o texto puxado (`textAt`): o caminho da origem (meio da linha de cota) até o
+ * texto, com a MESMA regra do desenho (`dimensionLeaderPath`); o índice 1 é o cotovelo, onde fica a alça. `null` quando
+ * não há chamada: cota angular, sem `textAt`, texto na posição padrão ou `leader: false`. Limite: a chamada automática de
+ * valor que não cabe (sem `textAt`) só existe no layout do render.
+ */
+export function dimLeaderPath(p: Project, d: Dimension, a: Vec2, b: Vec2, scale: number): Vec2[] | null {
+  if (d.angular || !d.textAt || d.leader === false) return null;
+  const base = dimHitGeometry(p, { ...d, textAt: undefined }, a, b, scale);
+  if (dist(d.textAt, base.textAt) <= CHAMADA_MIN) return null;
+  const g = dimHitGeometry(p, d, a, b, scale);
+  const st = dimensionStyleFor(p.settings, d);
+  const textMm = (d.textHeight ?? st.textHeight) > 0 ? (d.textHeight ?? st.textHeight) : DIM_TEXT_MM;
+  const texto = dimensionText(p, d, unitsOf(p), dimensionFormatStyle(st));
+  const mPerMm = scale / 1000;
+  const hw = (Math.max(1, texto.length) * textMm * 0.6 * mPerMm) / 2;
+  return dimensionLeaderPath({ c: g.textAt, hw, rot: g.textRotation }, mid(g.line[0], g.line[1]), st, mPerMm, d.leaderElbow);
+}
+
+/**
+ * Alça do cotovelo da linha de chamada da cota selecionada: o ponto de índice 1 do caminho (o cotovelo do usuário ou o
+ * automático). Arrastá-la grava `leaderElbow`. Devolve o id da cota, ou null.
+ */
+export function dimElbowGripAt(p: Project, levelId: Id, sel: Id[], at: Vec2, mpp: number, planId?: Id): Id | null {
+  if (sel.length !== 1) return null;
+  const va = viewAnnotationsOf(p, levelId, planId);
+  const d = va.dimensions.find((x) => x.id === sel[0]);
+  if (!d || d.angular || d.locked) return null;
+  const pts = dimensionPoints(p, d);
+  const caminho = dimLeaderPath(p, d, pts.a, pts.b, va.scale);
+  const cotovelo = caminho?.[1];
+  return cotovelo && dist(at, cotovelo) <= DIM_TEXT_GRIP_PX * mpp ? d.id : null;
 }
 
 /** Anotações que a vista mostra, com a escala dela: as do nível (planta de piso) ou as da planta de área. */

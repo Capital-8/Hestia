@@ -39,6 +39,7 @@ export function annotationsFromLevel(p: Pick<Project, 'levels'>, levelId: Id): A
       a: { ...d.a },
       b: { ...d.b },
       ...(d.textAt ? { textAt: { ...d.textAt } } : {}),
+      ...(d.leaderElbow ? { leaderElbow: { ...d.leaderElbow } } : {}),
       ...(d.refs ? { refs: { ...(d.refs.a ? { a: { ...d.refs.a } } : {}), ...(d.refs.b ? { b: { ...d.refs.b } } : {}) } } : {}),
     })),
     texts: (level?.texts ?? []).map((t) => ({

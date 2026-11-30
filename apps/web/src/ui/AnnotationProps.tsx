@@ -274,6 +274,7 @@ export function AnnotationProps({ dim, text, line, region, tag, spot, revisionCl
             <NumField id="p-doff" value={dim.offset} onCommit={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { offset: v } }))} quantity="length" />
           </Row>
           <Check id="p-dlock" checked={dim.locked === true} onChange={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { locked: v } }))}>{t('pra_fld_locked')}</Check>
+          <Check id="p-dleader" checked={dim.leader !== false} onChange={(v) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { leader: v ? undefined : false } }))}>{t('pra_fld_leader_line')}</Check>
           <Row label={t('pra_fld_direction')}><select className="select" value={dim.mode ?? 'aligned'} onChange={(e) => edit(() => nota({ type: 'updateDimension', levelId, id: dim.id, patch: { mode: e.target.value as Dimension['mode'] } }))}><option value="aligned">{t('pra_opt_aligned')}</option><option value="horizontal">{t('pra_opt_horizontal')}</option><option value="vertical">{t('pra_opt_vertical')}</option></select></Row>
           <details className="prow">
             <summary className="soft">{t('pra_msg_dim_advanced')}</summary>

@@ -1,5 +1,5 @@
 import { add, mul, norm, perp, sub, type Vec2 } from '@hestia/geom';
-import { DEFAULT_DIMENSION_STYLE, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionLaneOffsetMm, leaderStyleOf, type AngularDimensionGeometry, type Dimension, type DimensionGeometry, type DimensionStyle, type DimTick } from '@hestia/model';
+import { DEFAULT_DIMENSION_STYLE, DIM_TEXT_MM, dimensionFormatStyle, dimensionGeometry, dimensionLaneOffsetMm, dimensionLeaderPath, leaderStyleOf, type AngularDimensionGeometry, type Dimension, type DimensionGeometry, type DimensionStyle, type DimTick } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { valorCabeNoTrecho } from './dimLabels.ts';
 import { zoomAtinge } from './limiares.ts';
@@ -257,23 +257,10 @@ export function layoutDimensions(items: readonly DimItem[], ctx: DimLayoutCtx): 
   return layouts;
 }
 
-/**
- * Linha de chamada do valor: da origem até a borda do texto, terminando num trecho reto (`landing`) na direção do texto.
- * Sem cotovelo, o traço sobe da origem à altura do texto e entra reto; com cotovelo do usuário, passa por ele.
- */
-export function caminhoDaChamada(box: TextBox, origem: Vec2, style: DimensionStyle, mPerMm: number, cotovelo?: Vec2): Vec2[] {
-  const lider = leaderStyleOf(style);
-  const r = (box.rot * Math.PI) / 180;
-  const ex = { x: Math.cos(r), y: Math.sin(r) };
-  const d = (origem.x - box.c.x) * ex.x + (origem.y - box.c.y) * ex.y;
-  const s = d >= 0 ? 1 : -1;
-  const borda = add(box.c, mul(ex, s * (box.hw + style.textGap * mPerMm * 0.5)));
-  const longe = add(borda, mul(ex, s * lider.landingMm * mPerMm));
-  return cotovelo ? [origem, cotovelo, longe, borda] : [origem, longe, borda];
-}
-
 function definirChamada(l: DimLayout, origem: Vec2, mPerMm: number): void {
-  const caminho = caminhoDaChamada(l.box, origem, l.style, mPerMm, undefined);
+  // `leader: false` na cota: o valor afastado fica sem linha de chamada.
+  if (l.item.d.leader === false) return;
+  const caminho = dimensionLeaderPath(l.box, origem, l.style, mPerMm, l.item.d.leaderElbow);
   l.leaderPath = caminho;
   l.leader = [origem, caminho[caminho.length - 1]!];
 }

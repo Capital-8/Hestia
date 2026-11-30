@@ -24,6 +24,7 @@ import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../e
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
+import { dimLeaderPath } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
@@ -737,7 +738,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       const dimDrag = sectionDimDrag.current;
       if (dimDrag && st.sectionId) {
-        const cmd = sectionDimensionGripCommand(p, st.sectionId, dimDrag.grip, dimDrag.at);
+        const cmd = sectionDimensionGripCommand(p, st.sectionId, dimDrag.grip, dimDrag.at, editor.viewScale(st));
         const ann = sectionAnnotationsOf(p.views.find((x) => x.id === st.sectionId));
         const r = 3 / Math.max(v.zoom, 1);
         if (dimDrag.grip.kind === 'noteText') {
@@ -765,6 +766,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
             });
             for (const [a1, b1] of [gd.line, ...gd.extensions]) liveStrokes.push({ pts: [a1, b1], closed: false, widthPx: 1, color: theme.select, alpha: 0.9, dash: [4, 3] });
             liveLabels.push({ at: gd.textAt, text: dimensionText(p, next, unitsOf(p), dimensionFormatStyle(style)), tone: 'info' });
+            // Chamada do valor na posição nova (com o cotovelo arrastado).
+            const cam = dimLeaderPath(p, { ...next, refs: undefined }, pts.a, pts.b, editor.viewScale(st));
+            if (cam) for (let i = 0; i + 1 < cam.length; i++) liveStrokes.push({ pts: [cam[i]!, cam[i + 1]!], closed: false, widthPx: 1, color: theme.select, alpha: 0.9, dash: [4, 3] });
           }
         }
       }
@@ -1773,11 +1777,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const v = editor.viewport();
       const sid = paneState().sectionId;
       // Corpo da cota: clique sem arrasto (até 4 px) só seleciona, não grava nada.
-      const clique = (grip.body === true || grip.kind === 'text') && Math.hypot(s.x - start.x, s.y - start.y) <= 4;
-      const cmd = v && sid && !clique ? sectionDimensionGripCommand(editor.project, sid, grip, screenToWorld(v, s)) : null;
+      const clique = (grip.body === true || grip.kind === 'text' || grip.kind === 'elbow') && Math.hypot(s.x - start.x, s.y - start.y) <= 4;
+      const cmd = v && sid && !clique ? sectionDimensionGripCommand(editor.project, sid, grip, screenToWorld(v, s), editor.viewScale()) : null;
       if (cmd) {
         editor.applyCommand(cmd);
-        const msg = grip.kind === 'noteText' ? t('cvv_note_moved') : grip.kind === 'text' ? t('cvv_dim_text_moved') : t('cvv_dim_offset_updated');
+        const msg = grip.kind === 'noteText' ? t('cvv_note_moved') : grip.kind === 'text' || grip.kind === 'elbow' ? t('cvv_dim_text_moved') : t('cvv_dim_offset_updated');
         useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg } } });
       }
       useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));

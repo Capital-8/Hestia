@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolverRotulo } from './zoomOps.ts';
 import { ProjectStore, createEmptyProject, angularDimensionData, makeWall, paperMmToPx } from '@hestia/model';
-import { noteOps } from './notes.ts';
+import { alcasDaCotaSelecionadaOps, noteOps } from './notes.ts';
 import { defaultPaint } from './style.ts';
 import { Limiares, type VistaComLimiares } from './limiares.ts';
 import { valorCabeNoTrecho } from './dimLabels.ts';
@@ -160,5 +160,16 @@ describe('anotações na planta', () => {
     const end = arcos.at(-1)!.pts.at(-1)!;
     expect(start.y).toBeCloseTo(0, 8);
     expect(end.x * Math.sin(angle) - end.y * Math.cos(angle)).toBeCloseTo(0, 8);
+  });
+});
+
+describe('alças da cota selecionada: cotovelo da chamada', () => {
+  it('com o texto puxado, a alça do cotovelo (círculo) aparece além do quadrado e do losango; sem chamada, não', () => {
+    const s = new ProjectStore(createEmptyProject());
+    s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'd1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, offset: 1, textAt: { x: 3, y: 3 } } });
+    s.exec({ type: 'addDimension', levelId: LV0, dimension: { id: 'd2', a: { x: 0, y: 5 }, b: { x: 4, y: 5 }, offset: 1 } });
+    const anot = { dimensions: s.project.levels[0]!.dimensions ?? [], texts: [], detailLines: [], detailRegions: [], tags: [] };
+    const alcas = (id: string) => alcasDaCotaSelecionadaOps(s.project, LV0, SCALE, { select: '#f00' }, new Set([id]), anot);
+    expect(alcas('d1').fills.length).toBe(alcas('d2').fills.length + 1);
   });
 });
