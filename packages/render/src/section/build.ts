@@ -32,6 +32,8 @@ export interface SectionInput {
   revealed?: ReadonlySet<Id>;
   /** Cotas, textos e detalhes pertencentes à vista de corte/elevação. */
   annotations?: import('@hestia/model').SectionAnnotations;
+  /** Cotas cujo texto não sai nesta vista (campo de valor aberto no canvas ao vivo); impressão e PDF não passam. */
+  textoCotaOculto?: ReadonlySet<Id>;
   /** Extensões 2D das linhas de nível nesta vista, em `t`. */
   levelExtents?: Record<Id, { a: number; b: number }>;
   /** Cabeça (quebra e posição do texto) das linhas de nível nesta vista, em metros relativos à ponta da linha. */
@@ -447,6 +449,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       paint: style.paint.annotation,
       hoverId: input.highlight?.hover ?? null,
       selectedIds: input.highlight?.selection ?? [],
+      textoOculto: input.textoCotaOculto,
     });
     fills.push(...notes.fills);
     strokes.push(...notes.strokes);

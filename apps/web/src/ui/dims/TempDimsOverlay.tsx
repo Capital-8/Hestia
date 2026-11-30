@@ -12,7 +12,7 @@ import { capturaCota, holdsLastPreview, rectAround, swallowsPointerButton, type 
 import { commitLevelElevation } from '../../editor/commitLevelElevation.ts';
 import { ehCotaDeNivel, resolveSectionLevelDimEdit } from './sectionLevelDims.ts';
 import { placeConvertButton, valueRect } from './dimsLayout.ts';
-import { dimAcionavel, dimText, ehPermanente, ehPermanenteAnexada, ocultaDesenhoPermanente, podeConverter, viewOfDim, type GripView } from './dimsView.ts';
+import { chaveValorEditando, dimAcionavel, dimText, ehPermanente, ehPermanenteAnexada, ocultaDesenhoPermanente, podeConverter, viewOfDim, type GripView } from './dimsView.ts';
 import { toolDims, useDimContext, useSelectionDims } from './useSelectionDims.ts';
 
 const DANGER = 'var(--danger, #d33)';
@@ -130,11 +130,6 @@ export function TempDimsOverlay(): ReactElement | null {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const viewport = useMemo(() => editor.viewport(), [tick, tool, ctx.project]);
 
-  // A planta tira o texto da cota com o campo aberto (a caixa daqui mostra o valor por cima): o estado vai para a interface.
-  useEffect(() => {
-    useUi.setState({ dimValorEditandoKey: editing?.key ?? null });
-  }, [editing?.key]);
-  useEffect(() => () => useUi.setState({ dimValorEditandoKey: null }), []);
 
   useEffect(() => {
     if (!invalidKey) return undefined;
@@ -207,6 +202,16 @@ export function TempDimsOverlay(): ReactElement | null {
   const previewing = tool !== 'select';
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const fresh: TempDim[] = useMemo(() => (previewing ? (ctx.settings.showOnPlacement ? toolDims(ctx.overrides) : []) : selDims), [previewing, ctx, selDims, tick]);
+  // A planta tira o texto da cota com o campo aberto (a caixa daqui mostra o valor por cima): o estado vai para a interface.
+  // Some com a cota da lista, com a mudança de seleção (que encerra a edição) e ao desmontar, para não ficar preso.
+  const freshKeys = fresh.map((d) => d.key).join('|');
+  useEffect(() => {
+    useUi.setState({ dimValorEditandoKey: chaveValorEditando(editing?.key ?? null, freshKeys ? freshKeys.split('|') : []) });
+  }, [editing?.key, freshKeys]);
+  // Mudança de seleção encerra a edição de valor em curso.
+  const selecaoKey = useUi((s) => s.selection).join(',');
+  useEffect(() => { setEditing(null); }, [selecaoKey]);
+  useEffect(() => () => useUi.setState({ dimValorEditandoKey: null }), []);
   if (!viewport) return null;
 
   const toScreen = (p: { x: number; y: number }): { x: number; y: number } => worldToScreen(viewport, p);

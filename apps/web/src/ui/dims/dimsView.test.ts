@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { defaultUnits, formatQuantity } from '@hestia/model';
 import type { DimEnd, TempDim } from '@hestia/tools';
-import { cotasComTextoOculto, dimAcionavel, dimText, ehPermanenteAnexada, gripOf, nextRef, ocultaDesenhoPermanente, podeConverter, providerOf, refLabel, viewOfDim } from './dimsView.ts';
+import { chaveValorEditando, cotasComTextoOculto, dimAcionavel, dimText, ehPermanenteAnexada, gripOf, nextRef, ocultaDesenhoPermanente, podeConverter, providerOf, refLabel, viewOfDim } from './dimsView.ts';
 
 const end = (slot: string, current: DimEnd['current'], options: DimEnd['options'], x = 0): DimEnd => ({ at: { x, y: 0 }, slot, kind: 'wall', current, options });
 const dim = (over: Partial<TempDim> = {}): TempDim => ({
@@ -128,5 +128,20 @@ describe('cotasComTextoOculto (texto da cota permanente some enquanto o campo de
   it('editor de duplo clique (dimEditId) entra no conjunto, junto com o campo do overlay', () => {
     expect([...cotasComTextoOculto('dimension:dim_7:a', 'dim_9')].sort()).toEqual(['dim_7', 'dim_9']);
     expect([...cotasComTextoOculto(null, 'dim_9')]).toEqual(['dim_9']);
+  });
+});
+
+describe('chaveValorEditando (edição de valor que ficou para trás não suprime o texto)', () => {
+  it('sem edição: null', () => {
+    expect(chaveValorEditando(null, ['dimension:d1:a'])).toBeNull();
+  });
+
+  it('edição de uma cota ainda mostrada: a chave dela', () => {
+    expect(chaveValorEditando('dimension:d1:a', ['wall:w1:a', 'dimension:d1:a'])).toBe('dimension:d1:a');
+  });
+
+  it('cota que saiu da lista (seleção mudou): null, o texto volta', () => {
+    expect(chaveValorEditando('dimension:d1:a', ['dimension:d2:a'])).toBeNull();
+    expect(chaveValorEditando('dimension:d1:a', [])).toBeNull();
   });
 });

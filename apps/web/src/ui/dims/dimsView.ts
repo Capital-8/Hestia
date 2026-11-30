@@ -71,6 +71,14 @@ export const ocultaDesenhoPermanente = (dim: TempDim, editingKey: string | null)
 export const providerOf = (dim: TempDim): string => dim.key.split(':')[0] ?? '';
 
 /**
+ * Chave da cota cujo campo de valor fica aberto, se ela ainda é mostrada. Uma edição que ficou para trás (a seleção
+ * mudou e a cota saiu da lista) não vale mais e vira null, então a planta não some com o texto de uma cota sem campo.
+ */
+export function chaveValorEditando(editandoKey: string | null, mostradas: readonly string[]): string | null {
+  return editandoKey !== null && mostradas.includes(editandoKey) ? editandoKey : null;
+}
+
+/**
  * Ids das cotas permanentes cujo TEXTO a planta não desenha enquanto a caixa de valor delas está aberta: a do overlay
  * (chave `dimension:<id>...`, da cota selecionada ou anexada ao elemento selecionado) e a do editor de duplo clique
  * (`dimEditId`). Sem campo aberto, o conjunto é vazio e o texto volta. Só o canvas ao vivo usa o resultado.

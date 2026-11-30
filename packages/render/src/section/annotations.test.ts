@@ -195,3 +195,24 @@ describe('alças da cota selecionada no corte (as mesmas da planta)', () => {
     expect(sectionAnnotationOps(input, { selectedIds: [] }).strokes.some((s) => s.deslocamentoPx)).toBe(false);
   });
 });
+
+describe('cota da seção com texto suprimido (campo de valor aberto)', () => {
+  it('id no conjunto: o valor não sai, mas a linha e as marcas da cota continuam', () => {
+    const input = baseInput(true, { dimensions: [{ id: 'd1', a: v(0, 0.2), b: v(3, 0.2), offset: 0.4 }] });
+    const d = input.annotations!.dimensions[0] as Dimension;
+    const expected = dimensionText(input.project, d, unitsOf(input.project));
+    const normal = buildSectionDrawList(input);
+    const oculto = buildSectionDrawList({ ...input, textoCotaOculto: new Set(['d1']) });
+    expect(normal.labels.some((l) => l.text === expected)).toBe(true);
+    expect(oculto.labels.some((l) => l.text === expected)).toBe(false);
+    expect(oculto.strokes).toEqual(normal.strokes);
+  });
+
+  it('a chave do quadro muda com o conjunto: sem isso a lista antiga reaproveitava o texto', () => {
+    const input = baseInput(true, { dimensions: [{ id: 'd1', a: v(0, 0.2), b: v(3, 0.2), offset: 0.4 }] });
+    const sem = SectionFrame.keyOf(input as unknown as SectionFrameInput);
+    const com = SectionFrame.keyOf({ ...input, textoCotaOculto: new Set(['d1']) } as unknown as SectionFrameInput);
+    expect(com).not.toBe(sem);
+    expect(SectionFrame.keyOf({ ...input, textoCotaOculto: new Set() } as unknown as SectionFrameInput)).toBe(sem);
+  });
+});
