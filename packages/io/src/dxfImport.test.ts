@@ -185,3 +185,50 @@ describe('entidades não suportadas e MTEXT', () => {
     expect(resultado.texts[0]!.height).toBeCloseTo(0.3);
   });
 });
+
+describe('atributos de bloco (ATTRIB)', () => {
+  const dxf = montar([
+    [0, 'SECTION'], [2, 'HEADER'],
+    [9, '$INSUNITS'], [70, 6],
+    [0, 'ENDSEC'],
+    [0, 'SECTION'], [2, 'BLOCKS'],
+    [0, 'BLOCK'], [8, '0'], [2, 'PORTA'], [70, 0], [10, 0], [20, 0], [30, 0],
+    [0, 'LINE'], [8, '0'], [10, 0], [20, 0], [11, 1], [21, 0],
+    // ATTDEF é o modelo do atributo dentro da definição do bloco: não vira texto.
+    [0, 'ATTDEF'], [8, '0'], [10, 0], [20, 0], [40, 0.2], [1, 'MODELO'], [2, 'TAG'], [70, 0], [72, 0],
+    [0, 'ENDBLK'],
+    [0, 'ENDSEC'],
+    [0, 'SECTION'], [2, 'ENTITIES'],
+    [0, 'INSERT'], [8, 'PORTA'], [2, 'PORTA'], [10, 10], [20, 5], [41, 1], [42, 1], [50, 0], [66, 1],
+    // Visível: já vem em WCS, então fica exatamente em (10,5), sem a transformação do INSERT de novo.
+    [0, 'ATTRIB'], [8, 'PORTA'], [10, 10], [20, 5], [40, 0.5], [50, 90], [70, 0], [1, 'P1'], [2, 'TAG'],
+    // Invisível (70 bit 1): não vira texto.
+    [0, 'ATTRIB'], [8, 'PORTA'], [10, 12], [20, 5], [40, 0.5], [50, 0], [70, 1], [1, 'OCULTO'], [2, 'TAG'],
+    [0, 'SEQEND'], [8, 'PORTA'],
+    [0, 'LINE'], [8, 'DESENHO'], [10, 0], [20, 0], [11, 1], [21, 0],
+    [0, 'ENDSEC'], [0, 'EOF'],
+  ]);
+
+  const resultado = parseDxfText(dxf);
+
+  it('importa só o ATTRIB visível como texto, com valor, posição, altura e rotação', () => {
+    expect(resultado.texts).toHaveLength(1);
+    expect(resultado.texts[0]!.text).toBe('P1');
+    expect(resultado.texts[0]!.at).toEqual({ x: 10, y: 5 });
+    expect(resultado.texts[0]!.height).toBeCloseTo(0.5);
+    expect(resultado.texts[0]!.rotation).toBe(90);
+    expect(resultado.texts[0]!.layer).toBe('PORTA');
+  });
+
+  it('não importa o ATTRIB invisível nem o ATTDEF do bloco', () => {
+    expect(resultado.texts.some((t) => t.text === 'OCULTO' || t.text === 'MODELO')).toBe(false);
+  });
+
+  it('continua expandindo o bloco e o resto das entidades', () => {
+    const linhaDoBloco = resultado.paths.find((p) => p.pts.length === 2 && p.pts[0]!.x === 10 && p.pts[0]!.y === 5)!;
+    expect(linhaDoBloco.layer).toBe('PORTA');
+    expect(linhaDoBloco.pts[1]).toEqual({ x: 11, y: 5 });
+    expect(resultado.paths.filter((p) => p.layer === 'DESENHO')).toHaveLength(1);
+    expect(resultado.warnings).toEqual([]);
+  });
+});
