@@ -23,13 +23,12 @@ import type { SceneContent } from '@hestia/plugin-api';
 import { buildSceneContent, extractElementMeshes, materialDaCena } from './sceneExport.ts';
 import { carregarNoProjeto } from '../ui/familia/carregarNoProjeto.ts';
 
-const CATEGORIAS = ['marcenaria', 'mobiliario', 'decoracao', 'loucas', 'equipamento', 'generico', 'iluminacao'] as const;
+const CATEGORIAS = ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico', 'iluminacao'] as const;
 
 /** Uma família representativa de cada categoria da biblioteca (ids reais de `BIBLIOTECA_BASE`). */
 const REPRESENTANTES = [
   { familiaId: 'fam_armario_baixo', categoria: 'marcenaria', grupos: ['comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
   { familiaId: 'fam_comoda', categoria: 'mobiliario', grupos: ['comp_aluminio', 'comp_corpo', 'comp_fundo', 'comp_porta', 'comp_rodape', 'comp_tampo'] },
-  { familiaId: 'fam_planta_vaso', categoria: 'decoracao', grupos: ['comp_carvalho', 'comp_cobre', 'comp_sage'] },
   { familiaId: 'fam_cuba_inox', categoria: 'loucas', grupos: ['comp_aluminio'] },
   { familiaId: 'fam_geladeira', categoria: 'equipamento', grupos: ['comp_aluminio', 'comp_branco', 'comp_grafite'] },
   { familiaId: 'fam_modulo_branco', categoria: 'generico', grupos: ['comp_corpo', 'comp_fundo'] },
@@ -152,7 +151,7 @@ describe('W9e — uma família de cada categoria chega com geometria e material 
       }
     }
     // 5 + 6 + 3 + 1 + 3 + 2 + 1 grupos dos representantes (nada a mais: sem móveis importados no projeto).
-    expect(grupos).toBe(21);
+    expect(grupos).toBe(18);
   });
 
   it('família/peça ⇒ cor literal no material do grupo (armário baixo, uma cor por papel)', () => {

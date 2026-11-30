@@ -1,6 +1,6 @@
 # Hestia 0.2.7: notas de versão
 
-A 0.2.7 traz um render novo, com aparência de foto, iluminação, materiais e vídeo. Traz também um editor de móveis completo, esquadrias com forma, o estilo de prancha e a biblioteca de decoração.
+A 0.2.7 traz um render novo, com aparência de foto, iluminação, materiais e vídeo. Traz também um editor de móveis completo, esquadrias com forma e o estilo de prancha.
 
 ## Destaques
 
@@ -11,7 +11,6 @@ A 0.2.7 traz um render novo, com aparência de foto, iluminação, materiais e v
 - **Editor de móveis completo.** Monte armários, roupeiros e balcões livremente: portas, gavetas, nichos, ferragens, acabamento e lista de corte.
 - **Esquadrias com forma.** Janelas redondas, arcos e trapézios, inclusive em paredes inclinadas ou curvas.
 - **Estilo de prancha.** Hachuras de materiais, conjuntos de penas, 13 tipos de parede novos e plantas por disciplina.
-- **Biblioteca de decoração.** 20 objetos prontos para cozinha, banheiro, sala e quarto.
 
 ## Render
 
@@ -96,14 +95,6 @@ Crie móveis do seu jeito, clicando e arrastando direto no móvel.
 - **Nome dos ambientes.** O nome de cada ambiente aparece na planta.
 - **Idioma automático.** O programa abre no idioma do seu sistema.
 - **3D fluido.** A vista 3D gira a 60 quadros por segundo em projetos comuns.
-
-## Biblioteca de decoração
-
-20 objetos novos, visíveis no 3D e no render:
-
-- **Cozinha:** tábua de corte, fruteira, porta-temperos, chaleira, cafeteira, pratos, copos na bandeja e vaso com erva.
-- **Banheiro:** toalhas dobrada e pendurada, tapete, kit de bancada e cesto.
-- **Sala e quarto:** planta em vaso, quadro, tapete, almofadas, manta, livros e cortina.
 
 ## Para experimentar
 

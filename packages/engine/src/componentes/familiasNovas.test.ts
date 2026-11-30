@@ -137,15 +137,6 @@ const CAIXAS: ReadonlyArray<readonly [string, string | undefined, Record<string,
   ['fam_box_canto', undefined, {}, 0.9, 0.9, 1.9],
   ['fam_prateleira_banheiro', undefined, {}, 0.6, 0.12, 0.1],
   ['fam_espelho_moldura', undefined, {}, 0.6, 0.04, 0.9],
-  ['fam_planta_vaso', 'mesa', {}, 0.34, 0.34, 0.48],
-  ['fam_planta_vaso', 'grande', {}, 0.95, 0.95, 1.7],
-  ['fam_quadro', 'medio', {}, 0.5, 0.04, 0.7],
-  ['fam_tapete', 'sala', {}, 2.0, 1.4, 0.01],
-  ['fam_tapete', 'redondo200', {}, 2.0, 2.0, 0.01],
-  ['fam_almofadas', 'duas', {}, 0.9, 0.14, 0.45],
-  ['fam_manta', 'sofa', {}, 1.2, 0.6, 0.12],
-  ['fam_livros', 'prateleira600', {}, 0.6, 0.2, 0.24],
-  ['fam_cortina', 'janela', {}, 1.4, 0.12, 2.2],
 ];
 
 describe('famílias novas: caixa total nominal (± 1 mm)', () => {
@@ -270,7 +261,7 @@ describe('famílias novas: categorias da paleta', () => {
     for (const f of BIBLIOTECA_BASE) cont[f.categoria] = (cont[f.categoria] ?? 0) + 1;
     for (const c of ['marcenaria', 'mobiliario', 'loucas', 'equipamento', 'generico']) expect(cont[c] ?? 0, c).toBeGreaterThanOrEqual(3);
     // 16 = 11 de antes + 5 de exemplo por disciplina (ficha 3.4b: tomada, interruptor, luminária, quadro e difusor).
-    expect(cont.mobiliario).toBe(43);
+    expect(cont.mobiliario).toBe(30);
     expect(cont.equipamento).toBe(16);
     // 10 = 7 de antes + 3 de exemplo por disciplina (ficha 3.4b: vaso sanitário, lavatório e ralo).
     expect(cont.loucas).toBe(10);
