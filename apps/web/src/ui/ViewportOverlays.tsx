@@ -26,7 +26,7 @@ export function ViewportOverlays({
   model: ModelScene;
   selection: Id[];
   paneId?: PaneId;
-  ui: { view: ViewKind; gpu: Backend | 'cpu' | 'pending'; prompt: string | null; typed: string; tool?: string };
+  ui: { view: ViewKind; gpu: Backend | 'cpu' | 'pending'; prompt: string | null; typed: string; tool?: string; selectedLevel?: string | null };
 }): ReactElement {
   const { t } = useT();
   const only = selection.length === 1 ? editor.project.elements[selection[0]!] : undefined;
@@ -39,8 +39,8 @@ export function ViewportOverlays({
     <>
       {ui.view === 'plan' && selectedOpeningId ? <OpeningFlipGrips openingId={selectedOpeningId} /> : null}
       {ui.view === 'plan' ? <FurniturePlanOverlay /> : null}
-      {/* No corte e na elevação só o Mover e o Copiar mostram a cota dinâmica do deslocamento (as cotas da seleção são de planta). */}
-      {ui.view === 'plan' || (ui.view === 'section' && (ui.tool === 'move' || ui.tool === 'copy')) ? <TempDimsOverlay /> : null}
+      {/* No corte e na elevação, o Mover e o Copiar mostram a cota dinâmica do deslocamento e o nível selecionado mostra as cotas até os vizinhos (as cotas da seleção de elementos são de planta). */}
+      {ui.view === 'plan' || (ui.view === 'section' && (ui.tool === 'move' || ui.tool === 'copy' || (ui.tool === 'select' && !!ui.selectedLevel))) ? <TempDimsOverlay /> : null}
       {ui.view === 'plan' || ui.view === 'section' ? <DimValueEditor /> : null}
       {ui.gpu === 'cpu' && <div className="cpu-note">{t('cvv_cpu_note')}</div>}
       {ui.gpu === 'cpu' && ui.view === '3d' && (

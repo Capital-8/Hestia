@@ -9,6 +9,8 @@ import { currentUnits, useFormat } from '../useUnits.ts';
 import { INVALID_FLASH_MS, resolveDimEdit, suspensionAfterConversion } from './dimsActions.ts';
 import { larguraDoCampo } from './dimsBox.ts';
 import { capturaCota, holdsLastPreview, rectAround, swallowsPointerButton, type ScreenRect } from './dimsHit.ts';
+import { commitLevelElevation } from '../../editor/commitLevelElevation.ts';
+import { ehCotaDeNivel, resolveSectionLevelDimEdit } from './sectionLevelDims.ts';
 import { placeConvertButton, valueRect } from './dimsLayout.ts';
 import { dimAcionavel, dimText, ehPermanente, ehPermanenteAnexada, ocultaDesenhoPermanente, podeConverter, viewOfDim, type GripView } from './dimsView.ts';
 import { toolDims, useDimContext, useSelectionDims } from './useSelectionDims.ts';
@@ -224,6 +226,18 @@ export function TempDimsOverlay(): ReactElement | null {
   const views = dims.map((d) => ({ dim: d, view: viewOfDim(d, toScreen, 1 / viewport.zoom, invalidKey, lang) }));
 
   const commit = (dim: TempDim, text: string): void => {
+    if (ehCotaDeNivel(dim)) {
+      // Cota do nível selecionado no corte: move o nível pelo mesmo caminho do painel (conflitos de escada/rampa incluídos).
+      const n = resolveSectionLevelDimEdit(ctx.project, dim, text, currentUnits(), lang);
+      setEditing(null);
+      if (n.kind === 'error') {
+        useUi.setState({ status: n.message });
+        setInvalidKey(dim.key);
+        return;
+      }
+      commitLevelElevation(n.levelId, n.elevation);
+      return;
+    }
     const r = resolveDimEdit(dim, text, currentUnits(), lang);
     setEditing(null);
     if (r.kind === 'error') {

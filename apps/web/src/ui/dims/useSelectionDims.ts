@@ -4,6 +4,7 @@ import { registerBuiltinDimProviders, selectionDims, type DimContext, type TempD
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { selectionDimsSuspended } from './dimsActions.ts';
+import { sectionLevelDims } from './sectionLevelDims.ts';
 
 // Inicialização do editor: liga os provedores que acompanham o Hestia (idempotente).
 registerBuiltinDimProviders();
@@ -28,9 +29,13 @@ export function useSelectionDims(): TempDim[] {
   const suspendedVersion = useUi((s) => s.dimsSuspendedVersion);
   // `useDimContext` assina a versão do projeto; ler aqui mantém a memo coerente com o desfazer/alteração.
   const version = editor.store.version;
+  const view = useUi((s) => s.view);
+  const sectionId = useUi((s) => s.sectionId);
+  const selectedLevel = useUi((s) => s.selectedLevel);
   return useMemo(
-    () => (selectionDimsSuspended(suspendedVersion, version) ? [] : selectionDims(ctx, selection)),
-    [ctx, selection, suspendedVersion, version],
+    // No corte, o nível selecionado traz as cotas até os vizinhos (as cotas da seleção de elementos são de planta).
+    () => (view === 'section' ? sectionLevelDims(ctx.project, sectionId, selectedLevel) : selectionDimsSuspended(suspendedVersion, version) ? [] : selectionDims(ctx, selection)),
+    [ctx, selection, suspendedVersion, version, view, sectionId, selectedLevel],
   );
 }
 
