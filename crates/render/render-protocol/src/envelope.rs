@@ -17,7 +17,8 @@ use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
     CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderSettings, SettingsSetMsg, StillRequest, VideoRequest,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings,
+    SettingsSetMsg, StillRequest, VideoRequest,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -56,6 +57,7 @@ pub enum MessageKind {
     RenderPickResult,
     RenderMaterialPreview,
     RenderMaterialPreviewResult,
+    RenderPrepareStage,
     JobAccepted,
     JobProgress,
     JobDone,
@@ -88,6 +90,7 @@ impl MessageKind {
             Self::RenderPickResult => "render.pick.result",
             Self::RenderMaterialPreview => "render.materialPreview",
             Self::RenderMaterialPreviewResult => "render.materialPreview.result",
+            Self::RenderPrepareStage => "render.prepare.stage",
             Self::JobAccepted => "render.job.accepted",
             Self::JobProgress => "render.job.progress",
             Self::JobDone => "render.job.done",
@@ -107,11 +110,14 @@ impl MessageKind {
 
     /// `true` quando a mensagem consome `seq` e exige `ack` (`PROTOCOLO §1.1`, `§1.6`).
     pub fn requires_ack(self) -> bool {
-        !matches!(self, Self::JobProgress | Self::Ack | Self::Ping | Self::Pong | Self::Bye | Self::Error)
+        !matches!(
+            self,
+            Self::JobProgress | Self::RenderPrepareStage | Self::Ack | Self::Ping | Self::Pong | Self::Bye | Self::Error
+        )
     }
 
     pub fn is_transient(self) -> bool {
-        self == Self::JobProgress
+        matches!(self, Self::JobProgress | Self::RenderPrepareStage)
     }
 }
 
@@ -144,6 +150,7 @@ impl FromStr for MessageKind {
             "render.pick.result" => Self::RenderPickResult,
             "render.materialPreview" => Self::RenderMaterialPreview,
             "render.materialPreview.result" => Self::RenderMaterialPreviewResult,
+            "render.prepare.stage" => Self::RenderPrepareStage,
             "render.job.accepted" => Self::JobAccepted,
             "render.job.progress" => Self::JobProgress,
             "render.job.done" => Self::JobDone,
@@ -244,6 +251,8 @@ pub enum Message {
     RenderMaterialPreview(RenderMaterialPreviewMsg),
     #[serde(rename = "render.materialPreview.result")]
     RenderMaterialPreviewResult(RenderMaterialPreviewResultMsg),
+    #[serde(rename = "render.prepare.stage")]
+    RenderPrepareStage(RenderPrepareStageMsg),
     #[serde(rename = "render.job.accepted")]
     JobAccepted(JobAcceptedMsg),
     #[serde(rename = "render.job.progress")]
@@ -285,6 +294,7 @@ impl Message {
             Self::RenderPickResult(_) => MessageKind::RenderPickResult,
             Self::RenderMaterialPreview(_) => MessageKind::RenderMaterialPreview,
             Self::RenderMaterialPreviewResult(_) => MessageKind::RenderMaterialPreviewResult,
+            Self::RenderPrepareStage(_) => MessageKind::RenderPrepareStage,
             Self::JobAccepted(_) => MessageKind::JobAccepted,
             Self::JobProgress(_) => MessageKind::JobProgress,
             Self::JobDone(_) => MessageKind::JobDone,
@@ -317,6 +327,7 @@ impl Message {
             Self::RenderPickResult(m) => &m.envelope,
             Self::RenderMaterialPreview(m) => &m.envelope,
             Self::RenderMaterialPreviewResult(m) => &m.envelope,
+            Self::RenderPrepareStage(m) => &m.envelope,
             Self::JobAccepted(m) => &m.envelope,
             Self::JobProgress(m) => &m.envelope,
             Self::JobDone(m) => &m.envelope,
@@ -349,6 +360,7 @@ impl Message {
             Self::RenderPickResult(m) => &mut m.envelope,
             Self::RenderMaterialPreview(m) => &mut m.envelope,
             Self::RenderMaterialPreviewResult(m) => &mut m.envelope,
+            Self::RenderPrepareStage(m) => &mut m.envelope,
             Self::JobAccepted(m) => &mut m.envelope,
             Self::JobProgress(m) => &mut m.envelope,
             Self::JobDone(m) => &mut m.envelope,
@@ -459,6 +471,7 @@ impl Message {
             Self::RenderPickResult(m) => m.validate(),
             Self::RenderMaterialPreview(m) => m.validate(),
             Self::RenderMaterialPreviewResult(m) => m.validate(),
+            Self::RenderPrepareStage(m) => m.validate(),
             Self::JobAccepted(m) => m.validate(),
             Self::JobProgress(m) => m.validate(),
             Self::JobDone(m) => m.validate(),

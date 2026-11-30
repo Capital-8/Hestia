@@ -1717,6 +1717,39 @@ impl RenderMaterialPreviewResultMsg {
     }
 }
 
+/// Etapas reais de preparo no servidor até o primeiro quadro estabilizar (Pilar 3 / G-estabilidade).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PrepareStage {
+    MateriaisShaders,
+    Iluminacao,
+    Pronto,
+}
+
+/// Notificação aditiva de progresso do preparo da prévia (`t = "render.prepare.stage"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPrepareStageMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub stage: PrepareStage,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub warmup_hit: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<f64>,
+}
+
+impl RenderPrepareStageMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if let Some(ms) = self.elapsed_ms {
+            if !ms.is_finite() || ms < 0.0 {
+                return Err(ProtocolError::bad_request("render.prepare.stage.elapsedMs invalid"));
+            }
+        }
+        Ok(())
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;
@@ -1795,6 +1828,21 @@ mod samples_tests {
         assert_eq!(antigo.stage, None);
         // Omitido no fio: um consumidor antigo não vê o campo.
         assert!(serde_json::to_value(&antigo).unwrap().get("stage").is_none());
+    }
+
+    #[test]
+    fn render_prepare_stage_round_trips_com_etapas_reais() {
+        let msg = crate::envelope::Message::RenderPrepareStage(RenderPrepareStageMsg {
+            envelope: Envelope::default(),
+            stage: PrepareStage::MateriaisShaders,
+            warmup_hit: Some(true),
+            elapsed_ms: Some(12.5),
+        });
+        let raw = serde_json::to_string(&msg).unwrap();
+        assert!(raw.contains("\"render.prepare.stage\""));
+        assert!(raw.contains("\"materiais-shaders\""));
+        let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(decoded.kind(), crate::envelope::MessageKind::RenderPrepareStage);
     }
 
     #[test]

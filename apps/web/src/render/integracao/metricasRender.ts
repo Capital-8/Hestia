@@ -83,3 +83,22 @@ export function registrarFimCaptura(dados: TelemetriaFimCaptura): void {
 export function ultimoFimCaptura(): TelemetriaFimCaptura | null {
   return ultimoFim ? { ...ultimoFim } : null;
 }
+
+/** Telemetria do preparo até o primeiro quadro estável da view Render (Pilar 3). */
+export interface TelemetriaPreparoRender {
+  totalMs: number;
+  etapas: string[];
+  cenaPreAquecida: boolean;
+}
+
+let ultimoPreparo: TelemetriaPreparoRender | null = null;
+
+/** Registra o tempo até o primeiro quadro pronto. */
+export function registrarPreparoRender(dados: TelemetriaPreparoRender): void {
+  ultimoPreparo = { ...dados, etapas: [...dados.etapas] };
+}
+
+/** Cópia imutável da última telemetria de estabilização do render. */
+export function ultimoPreparoRender(): TelemetriaPreparoRender | null {
+  return ultimoPreparo ? { ...ultimoPreparo, etapas: [...ultimoPreparo.etapas] } : null;
+}

@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { PreviewChannel } from '@hestia/plugin-api';
 import type { AlvoMaterialElemento } from '@hestia/model';
-import type { RenderNavMode } from '../render/session/types.ts';
+import type { RenderNavMode, RenderPrepareStep } from '../render/session/types.ts';
 import type { MetadadosCaptura } from '../render/captura/metadados.ts';
 import { t, useI18n } from './i18n.ts';
 import type { OpenView } from './openViews.ts';
@@ -131,6 +131,7 @@ export interface RenderViewShellState {
   navMode: RenderNavMode;
   paused: boolean;
   state: RenderViewStateId;
+  prepareStep: RenderPrepareStep | null;
   backend: RenderViewBackendId;
   /** Mensagem curta da barra de status; só erro/estado real, nunca um "pendente" que gruda. */
   message: string | null;
@@ -237,6 +238,7 @@ export const useRenderView = create<RenderViewShellState>((set) => ({
   navMode: 'livre',
   paused: false,
   state: 'idle',
+  prepareStep: null,
   backend: 'absent',
   message: null,
   captureError: null,

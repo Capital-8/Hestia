@@ -540,3 +540,13 @@ export interface RenderMaterialPreviewResultMsg extends Envelope {
   cached?: boolean;
   error?: string;
 }
+
+export type PrepareStage = 'materiais-shaders' | 'iluminacao' | 'pronto';
+
+/** Etapas reais da estabilização no servidor até o primeiro quadro estável (Pilar 3). */
+export interface RenderPrepareStageMsg extends Envelope {
+  t: 'render.prepare.stage';
+  stage: PrepareStage;
+  warmupHit?: boolean;
+  elapsedMs?: number;
+}

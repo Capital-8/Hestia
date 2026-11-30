@@ -18,13 +18,14 @@ use std::time::Instant;
 use base64::Engine as _;
 use render_core::scene::{SceneMaterial, SceneTexture};
 use render_protocol::{
-    decode_str, find_image_payload, Envelope, ErrorCode, HelloRender, JobAcceptedMsg, JobErrorCode, JobKind, Message, PreviewChannel, ProtocolError,
-    ProtocolLimits, RenderMaterialPreviewResultMsg, RenderPickResultMsg, ResyncReason,
+    decode_str, find_image_payload, Envelope, ErrorCode, HelloRender, JobAcceptedMsg, JobErrorCode, JobKind, Message, PrepareStage, PreviewChannel,
+    ProtocolError, ProtocolLimits, RenderMaterialPreviewResultMsg, RenderPickResultMsg, RenderPrepareStageMsg, ResyncReason,
 };
 use serde_json::{json, Value};
 use tungstenite::{Error as WsError, Message as WsMessage, WebSocket};
 
 use crate::auth::{self, AuthMode, Lockout};
+use crate::capture_warmup::Aquecimento;
 use crate::dispatch::{CameraDecision, Dispatch, Inbound, JobPins, LegacyKind, PinError, SessionPhase};
 use crate::frame_graph::FrameGraph;
 use crate::heartbeat::HeartbeatAction;
@@ -44,11 +45,24 @@ use crate::state::{ApplyError, JobOutcome, SceneState};
 ///
 /// A cena e o estado de sessão (settings/overrides/câmera/fase) sobrevivem à queda do socket;
 /// numeração, janela e heartbeat são por conexão e voltam em [`Dispatch::begin_connection`].
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct Retained {
     pub session_id: Option<String>,
     pub scene: SceneState,
     pub dispatch: Dispatch,
+    /// Pipelines pré-compilados no arranque do sidecar antes mesmo de a view Render abrir.
+    pub preview_warmup: Option<Aquecimento<FrameGraph>>,
+}
+
+impl std::fmt::Debug for Retained {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Retained")
+            .field("session_id", &self.session_id)
+            .field("scene", &self.scene)
+            .field("dispatch", &self.dispatch)
+            .field("preview_warmup", &self.preview_warmup.as_ref().map(Aquecimento::pendente))
+            .finish()
+    }
 }
 
 /// Fim de uma conexão.
@@ -202,7 +216,7 @@ fn run_connection_inner(
     state.authenticated = false;
     logger.set_session(None);
 
-    let Retained { session_id, scene, dispatch } = retained;
+    let Retained { session_id, scene, dispatch, preview_warmup } = retained;
     if let Some(outcome) = dispatch.begin_connection(scene, 0) {
         log_job_released(logger, "início da conexão", &outcome);
     }
@@ -398,6 +412,7 @@ fn run_connection_inner(
                 &mut preview_busy,
                 &mut peer,
                 &mut preview,
+                preview_warmup,
                 &mut preview_off,
                 &mut preview_errors,
                 scene,
@@ -421,12 +436,25 @@ fn run_connection_inner(
     }
 }
 
+fn emit_prepare_stage(peer: &mut Peer, stage: PrepareStage, warmup_hit: Option<bool>, elapsed_ms: Option<f64>) {
+    let msg = Message::RenderPrepareStage(RenderPrepareStageMsg {
+        envelope: Envelope::default(),
+        stage,
+        warmup_hit,
+        elapsed_ms,
+    });
+    if let Ok(value) = serde_json::to_value(msg) {
+        let _ = peer.send_value(value);
+    }
+}
+
 /// Um tique do loop de prévia: abre o renderer sob demanda, escolhe a câmera corrente e publica.
 #[allow(clippy::too_many_arguments)]
 fn render_preview(
     busy: &mut bool,
     peer: &mut Peer,
     preview: &mut Option<PreviewRenderer>,
+    preview_warmup: &mut Option<Aquecimento<FrameGraph>>,
     off: &mut bool,
     errors: &mut u64,
     scene: &SceneState,
@@ -439,16 +467,19 @@ fn render_preview(
         return None;
     }
     if preview.is_none() {
-        match PreviewRenderer::open() {
+        emit_prepare_stage(peer, PrepareStage::MateriaisShaders, None, None);
+        match PreviewRenderer::open_with_warmup(preview_warmup.as_mut()) {
             Ok(renderer) => {
                 let (width, height) = renderer.base_dimensions();
+                let hit = renderer.warmup_hit();
                 logger.info(
                     "preview",
                     &format!(
-                        "prévia ativa: {width}×{height} a 30 Hz (canal {}; 0,5 durante a interação)",
+                        "prévia ativa: {width}×{height} a 30 Hz (canal {}; 0,5 durante a interação; warmup_hit={hit})",
                         crate::preview::canal_nome(renderer.channel())
                     ),
                 );
+                emit_prepare_stage(peer, PrepareStage::Iluminacao, Some(hit), None);
                 *preview = Some(renderer);
             }
             Err(reason) => {
@@ -462,6 +493,7 @@ fn render_preview(
     }
     let renderer = preview.as_mut()?;
     let applied = dispatch.settings.current()?;
+    let era_primeiro_quadro = renderer.rendered() == 0;
     // A pose aplicada da câmera vence; sem `camera.update` ainda, o snapshot é a câmera da cena
     // (`CONTRATO-CENA §3.7`) e o primeiro frame não espera o host.
     let (camera, camera_revision) = match dispatch.camera.pose() {
@@ -513,6 +545,9 @@ fn render_preview(
                 );
             }
             renderer.note_ws_sent(len);
+            if era_primeiro_quadro && renderer.rendered() > 0 {
+                emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms + send_ms));
+            }
             *busy = true;
         }
         Ok(None) => {
@@ -1547,7 +1582,8 @@ fn dispatch_message(
         | Message::JobError(_)
         | Message::SceneResync(_)
         | Message::RenderPickResult(_)
-        | Message::RenderMaterialPreviewResult(_) => {
+        | Message::RenderMaterialPreviewResult(_)
+        | Message::RenderPrepareStage(_) => {
             logger.debug("session", &format!("mensagem fora de contexto ignorada: {}", message.kind()));
         }
         Message::SceneSnapshot(_) | Message::SceneDelta(_) => unreachable!("scene is routed before dispatch_message"),

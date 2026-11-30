@@ -354,6 +354,8 @@ pub struct PreviewRenderer {
     /// W75: o próximo quadro publicado pode armar um novo aquecimento (fica `false` depois de
     /// armar e volta a `true` quando a captura termina).
     aquecimento_armado: bool,
+    /// `true` quando a abertura reutilizou um `FrameGraph` pré-compilado na subida do sidecar.
+    warmup_hit: bool,
 }
 
 impl PreviewRenderer {
@@ -400,6 +402,11 @@ impl PreviewRenderer {
     /// chamador loga e segue sem prévia. O `Sink` já cai para `ws` com motivo quando o segmento é
     /// inválido.
     pub fn open() -> Result<Self, String> {
+        Self::open_with_warmup(None)
+    }
+
+    /// Abre o canal de prévia reaproveitando um `FrameGraph` pré-compilado em segundo plano quando existir.
+    pub fn open_with_warmup(warmup: Option<&mut Aquecimento<FrameGraph>>) -> Result<Self, String> {
         // Teto do perfil; no `shm` o segmento anexado manda e pode ter o tamanho real da
         // exibição (o app o cria antes do spawn — `§3.5` #1). O `ws` usa este teto porque o
         // quadro do fallback não carrega `width`/`height` no fio (`§6.5`).
@@ -410,7 +417,17 @@ impl PreviewRenderer {
             return Err("canal de prévia desligado (headless ou HESTIA_PREVIEW=none)".to_owned());
         }
         let base = sink.geometry();
-        let graph = FrameGraph::new(base.width, base.height).map_err(|error| format!("frame graph da prévia: {error}"))?;
+        let mut warmup_hit = false;
+        let graph = if let Some(prewarm) = warmup.and_then(|w| w.take_or_wait(std::time::Duration::from_secs(6))) {
+            if prewarm.width() == base.width && prewarm.height() == base.height {
+                warmup_hit = true;
+                prewarm
+            } else {
+                FrameGraph::new(base.width, base.height).map_err(|error| format!("frame graph da prévia: {error}"))?
+            }
+        } else {
+            FrameGraph::new(base.width, base.height).map_err(|error| format!("frame graph da prévia: {error}"))?
+        };
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
         Ok(Self {
@@ -437,7 +454,13 @@ impl PreviewRenderer {
             failed: 0,
             aquecimento: Aquecimento::novo("captura"),
             aquecimento_armado: true,
+            warmup_hit,
         })
+    }
+
+    #[must_use]
+    pub const fn warmup_hit(&self) -> bool {
+        self.warmup_hit
     }
 
     /// W75: grafo da captura já pré-aquecido (pipelines + mapa de sombra + DDGI), se a thread de

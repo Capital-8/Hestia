@@ -78,6 +78,7 @@ import {
   contarPreviaEnviada,
   contarSettingsEnviado,
   registrarFimCaptura,
+  registrarPreparoRender,
 } from './metricasRender.ts';
 import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
@@ -121,6 +122,9 @@ export class IntegracaoRenderView {
   private readonly prepararPastaSaida: (dir: string | null) => Promise<PastaSaidaPreparada | null>;
   /** W35b: último job cujo `.json` já foi gravado (evita reescrever a cada snapshot `done`). */
   private jobMetadadosGravado: string | null = null;
+  private preparoInicioMs: number | null = null;
+  private preparoEtapas: string[] = [];
+  private cenaPreAquecidaNaAbertura = false;
   /** W10: sidecar/cena aquecidos no ocioso e cache da cena (abertura reaproveita em vez de pagar a `ModelScene`). */
   private readonly abertura: AberturaQuente;
   private readonly perfil: RenderPerfil;
@@ -252,6 +256,10 @@ export class IntegracaoRenderView {
       useRenderView.setState({ state: 'error', message: erro instanceof Error ? erro.message : String(erro) });
       return;
     }
+    const preAquecida = this.abertura.cenaPreAquecida(editor.project);
+    this.cenaPreAquecidaNaAbertura = preAquecida;
+    this.preparoInicioMs = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    this.preparoEtapas = [];
     const cena = this.abertura.cenaDaAbertura(editor.project, {
       camera: camera ?? cameraInicial(null),
       revision: this.revisao,
@@ -814,12 +822,30 @@ export class IntegracaoRenderView {
   private espelhar(snap: RenderSessionSnapshot): void {
     const tMirror0 = typeof performance !== 'undefined' ? performance.now() : Date.now();
     const s = useRenderView.getState();
+    const agora = typeof performance !== 'undefined' ? performance.now() : Date.now();
+    if (snap.state === 'preparing') {
+      this.preparoInicioMs ??= agora;
+      const etapaAtual = snap.etapa ?? 'backend';
+      if (this.preparoEtapas[this.preparoEtapas.length - 1] !== etapaAtual) {
+        this.preparoEtapas.push(etapaAtual);
+      }
+    } else if (snap.state === 'preview' && this.preparoInicioMs !== null) {
+      registrarPreparoRender({
+        totalMs: Math.max(0, agora - this.preparoInicioMs),
+        etapas: [...this.preparoEtapas],
+        cenaPreAquecida: this.cenaPreAquecidaNaAbertura,
+      });
+      this.preparoInicioMs = null;
+    } else if (snap.state === 'idle' || snap.state === 'error') {
+      this.preparoInicioMs = null;
+    }
     const etapa = snap.state === 'preparing' ? `Preparando: ${snap.etapa ?? '...'}` : null;
     // W71: falha de captura (`scope === 'job'`) é traduzida; falha de sessão mantém o texto do backend.
     const falhaDeJob = snap.error?.scope === 'job';
     const falha = snap.error && falhaDeJob ? mensagemDeFalhaDeCaptura(snap.error) : null;
     useRenderView.setState({
       state: snap.state,
+      prepareStep: snap.state === 'preparing' ? snap.etapa : null,
       backend: backendDaCasca(snap.backend.estado),
       paused: snap.state === 'paused',
       // M9: o teclado muda o modo direto na sessão; o snapshot é o único caminho de volta à casca

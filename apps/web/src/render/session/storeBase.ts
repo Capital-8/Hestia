@@ -207,6 +207,14 @@ export class RenderSessionBase {
   private aoMensagem(mensagem: Record<string, unknown>): void {
     if (this.controle.aoMensagem(mensagem)) return;
     if (despacharRespostaRpcMaterial(mensagem, this.picksPendentes, this.esferasPendentes)) return;
+    if (mensagem.t === 'render.prepare.stage' && this.estadoAtual === 'preparing') {
+      const stage = mensagem.stage;
+      if (stage === 'materiais-shaders' || stage === 'iluminacao') {
+        this.etapa = stage;
+        this.notificar();
+      }
+      return;
+    }
     if (this.canal.consumirMensagem(mensagem)) return;
     if (mensagem.t !== 'error') return; // `stats`/prévia/eco de câmera não mudam a sessão.
     const falha = falhaFatalDeMensagem(mensagem);

@@ -37,7 +37,14 @@ export type RenderPauseReason = 'user' | 'hidden' | 'inactive' | 'gallery';
 export type RenderNavMode = 'livre' | 'orbit' | 'fly' | 'caminhada';
 
 /** Etapas nomeadas da preparação (`FLUXO §3.2`; `E2` — sem % inventado). */
-export type RenderPrepareStep = 'backend' | 'handshake' | 'cena' | 'settings' | 'primeiro-frame';
+export type RenderPrepareStep =
+  | 'backend'
+  | 'handshake'
+  | 'cena'
+  | 'settings'
+  | 'materiais-shaders'
+  | 'iluminacao'
+  | 'primeiro-frame';
 
 /** O que a sessão sabe do backend; o supervisor é dono do ciclo de vida. */
 export interface RenderBackendInfo {

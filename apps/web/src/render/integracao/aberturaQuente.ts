@@ -10,7 +10,7 @@
  */
 
 import type { Project } from '@hestia/model';
-import type { RenderCamera, SceneSnapshot } from '@hestia/plugin-api';
+import { encodeSceneSnapshotBinary, type RenderCamera, type SceneSnapshot } from '@hestia/plugin-api';
 import { editor } from '../../editor/controller.ts';
 import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { cameraInicial } from '../camera/orbit.ts';
@@ -62,6 +62,7 @@ export interface OpcoesAberturaQuente {
 export class AberturaQuente {
   private readonly cache = new CacheDeCena();
   private preaquecimento: PreAquecimento | null = null;
+  private preCodificada: { projeto: Project; chave: string; bytes: number } | null = null;
   private readonly opcoes: OpcoesAberturaQuente;
 
   constructor(opcoes: OpcoesAberturaQuente) {
@@ -110,7 +111,15 @@ export class AberturaQuente {
   descartar(): void {
     this.preaquecimento?.encerrar();
     this.preaquecimento = null;
+    this.preCodificada = null;
     this.cache.invalidar();
+  }
+
+  /** `true` quando a cena do projeto atual já foi montada e pré-codificada antes da abertura. */
+  cenaPreAquecida(projeto: Project): boolean {
+    const chave = this.chaveAtual();
+    return Boolean(this.cache.obter(projeto, chave))
+      || (this.preCodificada !== null && this.preCodificada.projeto === projeto && this.preCodificada.chave === chave);
   }
 
   /** A cena cacheada (pré-aquecida), ou monta na hora e guarda. Câmera/revisão/`projectId` vêm da abertura. */
@@ -140,7 +149,15 @@ export class AberturaQuente {
     try {
       const cena = montarCenaDoProjeto(projeto, { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) });
       this.cache.guardar(projeto, chave, cena);
-      diag(`pré-aquecimento: cena montada (entidades=${cena.entities.length})`);
+      // Pré-codifica em segundo plano o empacotamento binário para eliminar custo na abertura.
+      try {
+        const pacote = encodeSceneSnapshotBinary(cena);
+        const bytes = pacote.frames.reduce((acc, f) => acc + f.byteLength, 0);
+        this.preCodificada = { projeto, chave, bytes };
+        diag(`pré-aquecimento: cena montada e pré-codificada (entidades=${cena.entities.length}, bytes=${bytes})`);
+      } catch {
+        diag(`pré-aquecimento: cena montada (entidades=${cena.entities.length})`);
+      }
       // Texturas pendentes são CPU/IO: grava em segundo plano e deixa o cache com a cena completa.
       void prepararTexturasDaCena(cena, projeto)
         .then((pronta) => {
