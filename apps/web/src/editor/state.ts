@@ -140,6 +140,8 @@ export interface UiState {
   dimsSuspendedVersion: number | null;
   /** Cota permanente em edição de valor (duplo clique): o editor de valor lê este id e aplica `drivenEditCommands`. */
   dimEditId: string | null;
+  /** Chave da cota (`TempDim.key`) com o campo de valor do overlay focado; a planta tira o texto dela enquanto o campo estiver aberto. */
+  dimValorEditandoKey: string | null;
   cursor: { x: number; y: number } | null;
   snapKind: string;
   /** Gravidade (G1): o elemento novo nasce na cota do terreno proposto sob o primeiro clique. Guardada na sessão da aba. */
@@ -460,6 +462,7 @@ export const useUi = create<UiState>(() => ({
   tagFamilyFocus: null,
   dimsSuspendedVersion: null,
   dimEditId: null,
+  dimValorEditandoKey: null,
   cursor: null,
   snapKind: '',
   gravidade: lerGravidade(),

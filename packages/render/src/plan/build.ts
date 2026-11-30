@@ -132,6 +132,11 @@ export interface PlanInput {
   thinLines?: boolean;
   /** Idioma dos textos fixos da planta (nome padrão de ambiente, "SOBE", cabeçalhos e tooltip de captura). Padrão `'pt'`. */
   lang?: Lang;
+  /**
+   * Cotas permanentes cujo texto não sai na planta (linhas, chamadas e marcadores ficam). Só o canvas ao vivo passa; a
+   * caixa de valor aberta por cima já mostra o texto. Impressão, PDF e captura não passam, então não mudam.
+   */
+  textoCotaOculto?: ReadonlySet<Id>;
 }
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
@@ -564,7 +569,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const annotations = areaPlan
     ? anotacoesSemOcultos(drawnAnnotations(p, input.levelId, areaPlan), hidden)
     : planView ? anotacoesDePlantaSemOcultos(drawnAnnotations(p, input.levelId, undefined, planView.id), hidden) : undefined;
-  const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings) }, scale, v, annotations);
+  const notes = noteOps(pNotas, input.levelId, paint.annotation, { ink: theme.ink, select: theme.select, paper: theme.bg, selection: input.selection, dimStyle: dimensionStyleOf(p.settings), textoOculto: input.textoCotaOculto }, scale, v, annotations);
   fills.push(...notes.fills);
   strokes.push(...notes.strokes);
   labels.push(...notes.labels);

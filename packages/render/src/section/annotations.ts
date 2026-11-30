@@ -91,6 +91,8 @@ export interface SectionAnnotationOptions {
   hoverId?: Id | null;
   /** Anotações selecionadas (ausente usa `input.highlight.selection`). */
   selectedIds?: readonly Id[];
+  /** Cotas cujo texto não sai (campo de valor aberto no canvas ao vivo); linhas e marcas ficam. */
+  textoOculto?: ReadonlySet<Id>;
 }
 
 export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotationOptions = {}): NoteOps {
@@ -134,6 +136,7 @@ export function sectionAnnotationOps(input: SectionInput, opts: SectionAnnotatio
     hover: opts.hoverId === undefined ? (input.highlight?.hover ?? null) : opts.hoverId,
     dimStyle: opts.style ?? dimensionStyleOf(input.project.settings),
     isSection: true,
+    textoOculto: opts.textoOculto,
   };
   // `annotations` sempre definido: além de substituir as do nível, impede as linhas de separação de ambiente (que são da
   // planta) de entrarem no corte. Sem nível de referência (projeto sem níveis), as cotas/textos/detalhes ainda saem;

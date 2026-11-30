@@ -28,6 +28,8 @@ export interface SectionFrameInput {
   hidden?: ReadonlySet<Id>;
   revealed?: ReadonlySet<Id>;
   annotations?: import('@hestia/model').SectionAnnotations;
+  /** Cotas com o texto suprimido (campo de valor aberto); entra na chave, então mudar o conjunto refaz a lista. */
+  textoCotaOculto?: ReadonlySet<Id>;
   levelExtents?: Record<Id, { a: number; b: number }>;
   levelHeads?: Record<Id, { dx: number; dy: number }>;
   highlight?: { selection: Id[]; hover: Id | null; aviso?: Id[] };
@@ -103,12 +105,13 @@ export class SectionFrame {
     const hid = i.hidden?.size ? `h:${[...i.hidden].sort().join(',')}` : '';
     const rev = i.revealed?.size ? `r:${[...i.revealed].sort().join(',')}` : '';
     const ann = i.annotations ? JSON.stringify(i.annotations) : '';
+    const txt = i.textoCotaOculto?.size ? `t:${[...i.textoCotaOculto].sort().join(',')}` : '';
     const ext = (i.levelExtents ? JSON.stringify(i.levelExtents) : '') + (i.levelHeads ? `|${JSON.stringify(i.levelHeads)}` : '');
     // O mapa de tons é objeto novo a cada quadro: a chave é a forma estável (categoria:tom em ordem).
     const tons = i.toneCategories ? Object.entries(i.toneCategories).sort(([a], [b]) => a.localeCompare(b)).map(([c, tom]) => `${c}:${tom}`).join(',') : '';
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, hid, rev, ann, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(',')].join('|');
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(',')].join('|');
   }
 
   /**
@@ -132,6 +135,7 @@ export class SectionFrame {
         hidden: input.hidden,
         revealed: input.revealed,
         annotations: input.annotations,
+        textoCotaOculto: input.textoCotaOculto,
         levelExtents: input.levelExtents,
         levelHeads: input.levelHeads,
         highlight: input.highlight,
