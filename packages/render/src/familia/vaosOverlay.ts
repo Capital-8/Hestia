@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- camada única da fachada do editor de móveis (sonda, hover, grade, fantasma, guia); dividir na 0.2.8. */
 import type { PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import type {
