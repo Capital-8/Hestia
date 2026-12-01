@@ -173,3 +173,97 @@ describe('planRampFree', () => {
     expect(planos).toBeGreaterThan(50);
   });
 });
+
+describe('equilíbrio do lance final (rampa não termina com lance minúsculo)', () => {
+  const MAX = 0.8;
+  const MIN = 0.25 * MAX;
+
+  it('reta (um trecho): lances iguais, nenhum curto, inclinação da norma', () => {
+    const f = ok(free([v(0, 0), v(40, 0)], 1.65));
+    expect(f.flights).toBe(3);
+    for (const r of f.rises) expect(r).toBeCloseTo(0.55, 9);
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+    expect(f.slope).toBeCloseTo(S, 9);
+  });
+
+  it('livre fechando no 1º trecho: 0,80 + 0,80 + 0,05 vira 3 x 0,55 (mesmo comprimento)', () => {
+    const f = ok(free([v(0, 0), v(30, 0), v(30, 10)], 1.65));
+    expect(f.rises).toHaveLength(3);
+    for (const r of f.rises) expect(r).toBeCloseTo(0.55, 9);
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+    expect(f.pathLength).toBeCloseTo(1.65 * 12 + 2 * 1.2, 6);
+    f.flightLengths.forEach((l, i) => expect(f.rises[i]! / l).toBeCloseTo(S, 6));
+    expect(f.note).toContain('equilibrados');
+  });
+
+  it('em L, depois do giro: lances do último trecho equilibrados', () => {
+    // 1º trecho: 0,80 inteiro (9,6 m) até o giro; 2º: 0,80 + patamar + 0,05.
+    const f = ok(free([v(0, 0), v(10.35, 0), v(10.35, 14)], 1.65));
+    expect(f.rises).toHaveLength(3);
+    expect(f.rises[0]).toBeCloseTo(0.8, 6);
+    expect(f.rises[1]).toBeCloseTo(0.425, 6);
+    expect(f.rises[2]).toBeCloseTo(0.425, 6);
+    for (const r of f.rises) {
+      expect(r).toBeGreaterThanOrEqual(MIN);
+      expect(r).toBeLessThanOrEqual(MAX + 1e-9);
+    }
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+  });
+
+  it('em U (3 trechos): desnível total e máximo por lance respeitados, sem lance abaixo do mínimo', () => {
+    const f = ok(free([v(0, 0), v(10.35, 0), v(10.35, 4), v(0, 4)], 1.65));
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+    for (const r of f.rises) {
+      expect(r).toBeLessThanOrEqual(MAX + 1e-9);
+    }
+    const tail = f.rises[f.rises.length - 1]!;
+    expect(tail).toBeGreaterThanOrEqual(MIN - 1e-9);
+  });
+
+  it('extensão do trajeto (acabou antes do topo): último trecho equilibrado', () => {
+    // Trajeto de 20 m: 0,80 + patamar + 0,80 cabem em 20,4 m; faltam 0,05 -> estende e equilibra.
+    const f = ok(free([v(0, 0), v(10.35, 0), v(10.35, 21.6)], 1.65));
+    expect(f.rises.slice(1).every((r) => r >= MIN - 1e-9)).toBe(true);
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+  });
+
+  it('modo length: último trecho equilibrado, soma das elevações = H', () => {
+    const f = ok(free([v(0, 0), v(10.35, 0), v(10.35, 13)], 1.65, { mode: 'length' }));
+    expect(sum(f.rises)).toBeCloseTo(1.65, 9);
+    f.flightLengths.forEach((l, i) => expect(f.rises[i]! / l).toBeCloseTo(f.slope, 6));
+  });
+
+  it('lance curto antes do giro (depois de um patamar em linha) também é equilibrado', () => {
+    // 1º trecho: 0,80 + patamar + 0,45 m de rampa (0,0375) antes do giro -> 2 x 0,41875.
+    const f = ok(free([v(0, 0), v(12, 0), v(12, 20)], 1.5));
+    expect(f.rises[0]).toBeCloseTo(0.41875, 6);
+    expect(f.rises[1]).toBeCloseTo(0.41875, 6);
+    expect(sum(f.rises)).toBeCloseTo(1.5, 9);
+    expect(f.note).toContain('equilibrados');
+  });
+
+  it('regressão: sem resto minúsculo o layout é o de sempre (sem nota de equilíbrio)', () => {
+    const f = ok(free([v(0, 0), v(16, 0), v(16, 20)], 1.5));
+    expect(f.note ?? '').not.toContain('equilibrados');
+    expect(f.rises[0]).toBeCloseTo(0.8, 9);
+  });
+});
+
+describe('rampas paramétricas (reta, L, U): lances já equilibrados', () => {
+  const plan = (shape: 'straight' | 'lshape' | 'ushape', H: number) => {
+    const r = planRamp({ start: v(0, 0), dir: v(1, 0), H, type, shape, turn: 'left', width: 1.5, mode: 'slope', slope: S });
+    if ('error' in r) throw new Error(r.error);
+    return r;
+  };
+  it('reta com resto pequeno: 3 lances iguais', () => {
+    const r = plan('straight', 1.65);
+    expect(r.rises.map((x) => +x.toFixed(9))).toEqual([0.55, 0.55, 0.55]);
+  });
+  it('L e U: 2 lances iguais', () => {
+    for (const shape of ['lshape', 'ushape'] as const) {
+      const r = plan(shape, 1.25);
+      expect(r.rises[0]).toBeCloseTo(r.rises[1]!, 9);
+      expect(sum(r.rises)).toBeCloseTo(1.25, 9);
+    }
+  });
+});

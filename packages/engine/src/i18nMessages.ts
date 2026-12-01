@@ -267,6 +267,8 @@ const PT = {
   egb_err_length_positive: 'O comprimento deve ser positivo.',
   egb_err_path_short_flight: 'O trajeto é curto demais para gerar um lance.',
   egb_note_path_extended: 'Trajeto estendido em {d} m para vencer o desnível.',
+  egb_note_ramp_balanced: 'Lances equilibrados: o último ficaria curto demais depois do patamar.',
+  egb_note_ramp_short_flight: 'O último lance ficou curto: não há como equilibrar sem passar do desnível máximo por lance.',
   egb_note_path_shortened: 'Trajeto encurtado: o desnível fecha antes do último ponto.',
 
   // ---- rampas: ajuste e regeneração ------------------------------------------------------------------------
@@ -535,6 +537,8 @@ const EN: Record<DictKey, string> = {
   egb_err_length_positive: 'The length must be positive.',
   egb_err_path_short_flight: 'The path is too short to generate a flight.',
   egb_note_path_extended: 'Path extended by {d} m to overcome the rise.',
+  egb_note_ramp_balanced: 'Flights balanced: the last one would be too short after the landing.',
+  egb_note_ramp_short_flight: 'The last flight is short: it cannot be balanced without exceeding the maximum rise per flight.',
   egb_note_path_shortened: 'Path shortened: the rise closes before the last point.',
 
   egb_live_ramp_slope: 'Slope {slope} % above the maximum of {max} %.',

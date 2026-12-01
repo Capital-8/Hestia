@@ -22,8 +22,27 @@ export interface LayoutPiece {
   rise: number;
 }
 
+/** Fração mínima de `maxRise` que o último lance (logo após um patamar) deve ter: abaixo disso, equilibra os lances. */
+export const RAMP_MIN_FLIGHT_FRACTION = 0.25;
+
+/** Opções do layout de trecho (aditivas: sem elas o resultado é o de sempre). */
+export interface LayoutOptions {
+  /**
+   * Equilibra o fim: se o último lance, logo depois de um patamar, vence menos que `minFlightFraction` x `maxRise`,
+   * reparte o desnível igualmente entre os lances do trecho (nunca acima de `maxRise`). Padrão: `layoutUntilRise` liga,
+   * `layoutSegment` desliga (só o trecho final do percurso liga).
+   */
+  balanceTail?: boolean;
+  /** Fração mínima do lance final (padrão `RAMP_MIN_FLIGHT_FRACTION`). */
+  minFlightFraction?: number;
+}
+
 export interface SegmentLayout {
   pieces: LayoutPiece[];
+  /** Os lances do trecho foram equilibrados (o lance final era menor que o mínimo). */
+  balanced?: boolean;
+  /** O lance final continua menor que o mínimo e não havia como equilibrar sem violar a norma (lance único no trecho). */
+  leftover?: boolean;
   /** Desnível acumulado no lance corrente ao fim do trecho (zera no patamar). */
   carry: number;
   /** Desnível total vencido no trecho. */
@@ -32,7 +51,36 @@ export interface SegmentLayout {
   length: number;
 }
 
-function core(limit: number, riseLimit: number, c: number, s: number, maxRise: number, P: number): SegmentLayout {
+/**
+ * Equilibra o fim do trecho no próprio vetor `pieces`: lances do grupo (todos menos o 1º se ele continua um lance de
+ * trecho anterior, `c0 > 0`) passam a vencer o mesmo desnível. Comprimento total e desnível total não mudam.
+ */
+function balanceTailPieces(pieces: LayoutPiece[], c0: number, s: number, cap: number, frac: number): { balanced: boolean; leftover: boolean; carry?: number } {
+  const n = pieces.length;
+  const last = pieces[n - 1];
+  const none = { balanced: false, leftover: false };
+  if (!last || last.kind !== 'flight' || !Number.isFinite(cap) || !(frac > 0)) return none;
+  if (last.rise >= frac * cap - EPS) return none;
+  if (n < 2 || pieces[n - 2]!.kind !== 'landing') return none;
+  const g = c0 > EPS && pieces[0]!.kind === 'flight' ? 1 : 0;
+  const flights = pieces.slice(g).filter((p) => p.kind === 'flight');
+  if (flights.length < 2) return { balanced: false, leftover: true };
+  const r = flights.reduce((a, p) => a + p.rise, 0) / flights.length;
+  if (r > cap + EPS) return { balanced: false, leftover: true };
+  let pos = pieces[g]!.at;
+  for (let i = g; i < n; i++) {
+    const p = pieces[i]!;
+    p.at = pos;
+    if (p.kind === 'flight') {
+      p.rise = r;
+      p.length = r / s;
+    }
+    pos += p.length;
+  }
+  return { balanced: true, leftover: false, carry: r };
+}
+
+function core(limit: number, riseLimit: number, c: number, s: number, maxRise: number, P: number, opts: LayoutOptions = {}): SegmentLayout {
   const pieces: LayoutPiece[] = [];
   let rem = limit;
   let need = riseLimit;
@@ -67,20 +115,28 @@ function core(limit: number, riseLimit: number, c: number, s: number, maxRise: n
     rise += r;
     need -= r;
   }
-  return { pieces, carry: cur, rise, length: pos };
+  const lay: SegmentLayout = { pieces, carry: cur, rise, length: pos };
+  if (opts.balanceTail) {
+    const b = balanceTailPieces(pieces, c, s, cap, opts.minFlightFraction ?? RAMP_MIN_FLIGHT_FRACTION);
+    if (b.balanced) {
+      lay.balanced = true;
+      lay.carry = b.carry!;
+    } else if (b.leftover) lay.leftover = true;
+  }
+  return lay;
 }
 
 /**
  * Layout de `d` metros de trecho à inclinação `s` (fração): lance até `maxRise` de desnível acumulado (`c` = já
  * acumulado no lance corrente), depois patamar de `P` m, e repete. Não emite patamar sem distância sobrando.
  */
-export function layoutSegment(d: number, c: number, s: number, maxRise: number, P: number): SegmentLayout {
-  return core(Math.max(0, d), Infinity, c, s, maxRise, P);
+export function layoutSegment(d: number, c: number, s: number, maxRise: number, P: number, opts?: LayoutOptions): SegmentLayout {
+  return core(Math.max(0, d), Infinity, c, s, maxRise, P, opts);
 }
 
-/** Como `layoutSegment`, mas pára exatamente quando vencer `riseNeeded` de desnível (sem patamar no fim). */
-export function layoutUntilRise(riseNeeded: number, c: number, s: number, maxRise: number, P: number): SegmentLayout {
-  return core(Infinity, Math.max(0, riseNeeded), c, s, maxRise, P);
+/** Como `layoutSegment`, mas pára exatamente quando vencer `riseNeeded` de desnível (sem patamar no fim). Equilibra o lance final por padrão (ver `LayoutOptions`). */
+export function layoutUntilRise(riseNeeded: number, c: number, s: number, maxRise: number, P: number, opts?: LayoutOptions): SegmentLayout {
+  return core(Infinity, Math.max(0, riseNeeded), c, s, maxRise, P, { balanceTail: true, ...opts });
 }
 
 // ---------------------------------------------------------------------------------------------------------------
