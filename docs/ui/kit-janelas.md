@@ -76,9 +76,16 @@ Botões comuns têm UMA chave de tradução (7 idiomas): `kit_cancelar`, `kit_fe
 | `<button className="btn primary|danger|small">`, `fam-bt`, `btn pri` (bug) | `<Botao variante="primary|danger|small">` |
 | `t('x_cancel')`, `t('x_close')`, `t('x_ok')`, `'Cancelar'` fixo | `Rodape` (ou `t('kit_cancelar')` etc.) |
 | `.hint`, `.error`, `.vr-error`, `.fam-mut`, `.empty` | `<Dica>`, `<Aviso nivel="erro">`, `<Vazio>` |
-| `style={{ ... }}` | classe CSS com tokens (`var(--accent)`, `var(--line)`, `var(--fg-soft)`); medidas em `rem`/classe utilitária |
+| `style={{ ... }}` | classe CSS com tokens (`var(--accent)`, `var(--line)`, `var(--fg-soft)`); medidas em `rem`/classe utilitária. Valor que vem de DADO (cor do material, posição de linha virtual): `style={vars({ '--cor': c })}` e a classe usa `var(--cor)`; helper que devolve `CSSProperties` não vale |
 | `#rrggbb`, `rgb(...)` no código | token do tema (`var(--...)`) |
 
 Passos por arquivo: (1) troque o padrão; (2) apague o CSS que ficou sem uso; (3) rode `npx vitest run apps/web/src/ui/kit/kitAdocao.test.ts`;
 (4) se o teste disser "remova de kitNaoMigrados.ts", tire a linha e baixe `TETO_PENDENTES` em `kitAdocao.test.ts`.
 Mantenha a mesma funcionalidade e as mesmas chaves de tradução; só troque a estrutura. Arquivo novo já nasce limpo (não entra na lista).
+
+## Testes que seguram o padrão
+
+- `kit/kitAdocao.test.ts`: regras de código (sem input number/checkbox/select cru, sem style inline, sem cor fixa, rodapé só pelo `<Rodape>`) em dialogs, familia, camadas, kit e em qualquer arquivo que importe o kit ou use o `Dialog`.
+- `kit/janelasTodas.test.tsx`: renderiza TODA janela do `switch` do App (e as do editor de famílias) em PT e EN e confere uma moldura `kit-janela` com tamanho, ordem do rodapé, sem style inline além de variáveis, sem controle cru e sem português nos botões do rodapé em inglês. Janela nova entra na lista `casos()`.
+- `kit/kit.test.ts`: geometria (arrastar, redimensionar, limites), persistência por `id`, teclado (`kit/teclado.ts`: Esc, Ctrl+Enter, trap de foco).
+- `kit/kitIdiomas.test.ts`: chaves `kit_*` e `fam_ui_*` nos 7 idiomas, sem português esquecido.
