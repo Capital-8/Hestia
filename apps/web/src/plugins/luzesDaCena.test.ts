@@ -256,9 +256,11 @@ describe('delta no canal de cena do render', () => {
     const deltaParede = enviados[1]!['delta'] as { ops: Array<{ op: string }> };
     expect(deltaParede.ops.map((o) => o.op)).toEqual(['entity.add']);
 
-    // Salto de revisão (fora de `baseRevision + 1`): volta ao snapshot.
+    // Salto da revisão local: o fio continua numerado pelo que o render aplicou (base 3 → 4), sem snapshot inteiro.
     canal.definir(snapshot(movido, 9));
-    expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta', 'scene.snapshot']);
+    expect(enviados.map((m) => m['t'])).toEqual(['scene.delta', 'scene.delta', 'scene.delta']);
+    const salto = enviados[2]!['delta'] as { baseRevision: number; revision: number };
+    expect([salto.baseRevision, salto.revision]).toEqual([3, 4]);
   });
 });
 
