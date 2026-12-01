@@ -7,7 +7,7 @@ import { saveStairType, stairTypeDeleteBlock, tryDeleteStairType } from '../../e
 import { dictOf, useI18n } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { Dialog } from './Dialog.tsx';
-import { Rodape } from '../kit/index.ts';
+import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { FamilyHint, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { StairSectionPreview } from './StairSectionPreview.tsx';
@@ -244,7 +244,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
       onDuplicate={duplicate}
       onSelectType={selectType}
       name={{ id: 'stt-name', value: draft.name, onCommit: (v) => set({ name: v }), error: nameMsg, autofocus: true }}
-      footer={{
+      rodapeConfig={{
         onDelete: del,
         deleteDisabled: blocked !== null,
         deleteTitle: blocked ?? t.stt_delete_type_tip,
@@ -252,7 +252,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         beforeCancel: (
           <>
             {errors.length > 0 ? (
-              <button className="btn small" onClick={focusFirstError} title={disabledReason}>{count}</button>
+              <Botao variante="small" onClick={focusFirstError} title={disabledReason}>{count}</Botao>
             ) : (
               <span className="stt-ref">{count}</span>
             )}
@@ -266,7 +266,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         end: <span className="stt-ref">{t.stt_kbd_hint}</span>,
       }}
     >
-      {saveError ? <div className="vr-error" role="alert">{saveError}</div> : null}
+      {saveError ? <Aviso nivel="erro">{saveError}</Aviso> : null}
       {impact ? <FamilyHint warn role="status">{fill(t.stt_impact, { n: String(usage) })}</FamilyHint> : null}
       <PreviaConfig
         minConfig={360}

@@ -38,12 +38,12 @@ export function SupplementCard({ r, rt, onReview, onContent, onUpdate }: Props):
     <section className="prow-card sup-card" aria-label={r.name}>
       <div className="sup-card-head">
         <strong>{r.name}</strong>
-        <span className="hint">{r.version} · {t(`sup_runtime_${r.runtime}` as keyof Dict)}{r.author ? ` · ${t('supj_by', { author: r.author })}` : ''}</span>
+        <span className="kit-dica">{r.version} · {t(`sup_runtime_${r.runtime}` as keyof Dict)}{r.author ? ` · ${t('supj_by', { author: r.author })}` : ''}</span>
         <span role="status" data-state={r.state} className="sup-state">● {t(`sup_state_${r.state}` as keyof Dict)}</span>
       </div>
       <Dica>{r.id}</Dica>
       {r.description ? <div>{r.description}</div> : null}
-      <p role="note" className="hint sup-warn">{t(r.source === 'folder' ? 'supj_badge_folder' : 'supj_badge_unsigned')}</p>
+      <p role="note" className="kit-dica sup-warn">{t(r.source === 'folder' ? 'supj_badge_folder' : 'supj_badge_unsigned')}</p>
       {r.state === 'failed' ? (
         <Aviso nivel="erro">
           {t('supj_fail_reason', { detail: r.detail ?? '?' })}

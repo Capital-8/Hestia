@@ -83,7 +83,7 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'ct-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{
+      rodapeConfig={{
         onDelete: del,
         deleteDisabled: blocked !== null,
         deleteTitle: blocked ?? undefined,

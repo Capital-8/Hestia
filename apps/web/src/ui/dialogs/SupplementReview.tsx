@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { requiresOf, withDeps, withoutDependents } from '../../plugins/supDeps.ts';
 import type { SupplementRow } from '../../plugins/supRuntime.ts';
-import { Alternar, Aviso, Botao, Secao } from '../kit/index.ts';
+import { Alternar, Aviso, Botao, Dica, Secao } from '../kit/index.ts';
 import './kitMigrados.css';
 
 /** Rótulo traduzido de uma permissão (`scene.read` -> chave `sup_cap_scene_read`); desconhecida mostra o próprio nome. */
@@ -39,8 +39,8 @@ export function SupplementReview({ row, warnings, readme, busy, error, onGrant, 
     <div role="group" aria-label={t('sup_review_title')} className="sup-review">
       <Secao titulo={t('sup_review_title')}>
         <p>{t('sup_review_intro', { name: row.name, version: row.version })}</p>
-        {warnings.map((w) => <p key={w} role="note" className="hint sup-warn">{t(w === 'unsigned' ? 'sup_warn_unsigned' : w === 'folder' ? 'sup_warn_folder' : 'sup_warn_replace')}</p>)}
-        {row.requested.length === 0 ? <p className="hint">{t('sup_review_none')}</p> : (
+        {warnings.map((w) => <p key={w} role="note" className="kit-dica sup-warn">{t(w === 'unsigned' ? 'sup_warn_unsigned' : w === 'folder' ? 'sup_warn_folder' : 'sup_warn_replace')}</p>)}
+        {row.requested.length === 0 ? <Dica>{t('sup_review_none')}</Dica> : (
           <fieldset className="sup-review-fieldset">
             {row.requested.map((cap) => {
               const deps = requiresOf(cap).filter((d) => row.requested.includes(d));
@@ -48,7 +48,7 @@ export function SupplementReview({ row, warnings, readme, busy, error, onGrant, 
                 <div key={cap} className="sup-grant">
                   <Alternar checked={sel.has(cap)} onChange={() => toggle(cap)} disabled={busy}>
                     {capLabel(cap)}{' '}
-                    <span className="hint">({cap}{row.grants.includes(cap) ? ` · ${t('sup_review_granted')}` : ''}{deps.length ? ` · ${t('sup_review_requires', { dep: deps.join(', ') })}` : ''})</span>
+                    <span className="kit-dica">({cap}{row.grants.includes(cap) ? ` · ${t('sup_review_granted')}` : ''}{deps.length ? ` · ${t('sup_review_requires', { dep: deps.join(', ') })}` : ''})</span>
                   </Alternar>
                 </div>
               );

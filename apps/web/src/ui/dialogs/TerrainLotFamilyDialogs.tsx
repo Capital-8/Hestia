@@ -20,6 +20,8 @@ import './kitMigrados.css';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+/** Cor do tema para o valor de apoio do seletor de cor (o campo `input` não aceita `var(--...)`). */
+const corToken = (nome: string): string => (typeof document === 'undefined' ? '' : getComputedStyle(document.documentElement).getPropertyValue(nome).trim());
 
 /** Campos comuns de texto: fonte, cor, unidade e casas. `value` é a família em edição e `patch` grava o rascunho. */
 export function TextoFields<T extends { font: string; unit: FamilyLengthUnit; precision?: 0 | 1 | 2 | 3; textMm: number; bold?: boolean; italic?: boolean }>({ pre, value, color, onColor, patch }: { pre: string; value: T; color: string | undefined; onColor: (c: string | undefined) => void; patch: (k: Partial<T>) => void }): ReactElement {
@@ -71,7 +73,7 @@ export function TextoFields<T extends { font: string; unit: FamilyLengthUnit; pr
       </FamilyRow>
       <FamilyRow label={t('ui_fam_color')} htmlFor={`${pre}-color`}>
         <div className="km-row-tight">
-          <input id={`${pre}-color`} type="color" value={color ?? '#16181c'} onChange={(e) => onColor(e.target.value)} />
+          <input id={`${pre}-color`} type="color" value={color ?? corToken('--fg')} onChange={(e) => onColor(e.target.value)} />
           <Botao variante="small" onClick={() => onColor(undefined)}>{t('ui_fam_color_theme')}</Botao>
         </div>
       </FamilyRow>
@@ -123,7 +125,7 @@ export function TerrainTextFamiliesDialog({ kind }: { kind: TerrainTextKind }): 
       onSelectType={setSelId}
       onDuplicate={duplicate}
       name={{ id: 'tt-name', value: draft.name, onCommit: (v) => patch({ name: v }) }}
-      footer={{ onDelete: del, deleteDisabled: mine.length <= 1, onApply: apply, onOk: () => { apply(); close(); } }}
+      rodapeConfig={{ onDelete: del, deleteDisabled: mine.length <= 1, onApply: apply, onOk: () => { apply(); close(); } }}
     >
       <TextoFields pre="tt" value={draft} color={draft.color} onColor={(c) => patch({ color: c })} patch={patch} />
       <FamilyRow label={t('ui_fam_prefix')} htmlFor="tt-pre"><TextField id="tt-pre" value={draft.prefix} onCommit={(v) => patch({ prefix: v })} /></FamilyRow>
@@ -171,7 +173,7 @@ export function LotFamiliesDialog(): ReactElement {
       onSelectType={setSelId}
       onDuplicate={duplicate}
       name={{ id: 'lf-name', value: draft.name, onCommit: (v) => patch({ name: v }) }}
-      footer={{ onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); } }}
+      rodapeConfig={{ onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); } }}
     >
       <FamilyRow label={t('ui_fam_line_style')} htmlFor="lf-style">
         <Lista
@@ -188,7 +190,7 @@ export function LotFamiliesDialog(): ReactElement {
       <FamilyRow label={t('ui_fam_line_weight')} htmlFor="lf-weight"><NumField id="lf-weight" value={draft.lineWeight} decimals={1} min={0.5} onCommit={(v) => patch({ lineWeight: v })} /></FamilyRow>
       <FamilyRow label={t('ui_fam_line_color')} htmlFor="lf-lcolor">
         <div className="km-row-tight">
-          <input id="lf-lcolor" type="color" value={draft.lineColor ?? '#ff0000'} onChange={(e) => patch({ lineColor: e.target.value })} />
+          <input id="lf-lcolor" type="color" value={draft.lineColor ?? corToken('--danger')} onChange={(e) => patch({ lineColor: e.target.value })} />
           <Botao variante="small" onClick={() => patch({ lineColor: undefined })}>{t('ui_fam_color_theme')}</Botao>
         </div>
       </FamilyRow>

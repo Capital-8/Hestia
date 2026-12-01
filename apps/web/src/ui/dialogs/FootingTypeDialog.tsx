@@ -83,7 +83,7 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'ft-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{
+      rodapeConfig={{
         onDelete: del,
         deleteDisabled: blocked !== null,
         deleteTitle: blocked ?? undefined,
