@@ -100,7 +100,7 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'rt-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t.stt_delete_type_tip, onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
+      rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t.stt_delete_type_tip, onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
     >
       <PreviaConfig
         minConfig={320}

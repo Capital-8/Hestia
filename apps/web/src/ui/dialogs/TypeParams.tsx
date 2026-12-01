@@ -26,7 +26,7 @@ function OptionalNum({ id, label, value, decimals, suffix, min, onChange }: Opti
       {value !== null ? (
         <NumField id={id} value={value} decimals={decimals} suffix={suffix} min={min} onCommit={(v) => onChange(v)} />
       ) : (
-        <span className="hint">{t('dlt_value_not_set')}</span>
+        <span className="kit-dica">{t('dlt_value_not_set')}</span>
       )}
     </FamilyRow>
   );

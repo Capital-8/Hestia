@@ -107,7 +107,7 @@ export function TerrainTypeDialog(): ReactElement {
       onSelectType={setSelId}
       onDuplicate={duplicate}
       name={{ id: 'tt-tipo-name', value: draft.name, onCommit: (v) => patch({ name: v }) }}
-      footer={{ onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); }, saveDisabled: invalido }}
+      rodapeConfig={{ onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); }, saveDisabled: invalido }}
     >
       <FamilySection title={t('ui_tn_tipo_superficie')}>
         <FamilyRow label={t('ui_tn_p_material')} htmlFor="tt-sup-mat"><MaterialOpcional id="tt-sup-mat" value={draft.superficieMaterialId} onChange={(v) => patch({ superficieMaterialId: v })} /></FamilyRow>

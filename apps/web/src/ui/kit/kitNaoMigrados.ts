@@ -6,19 +6,6 @@
  * entra limpo (não vai para esta lista). Caminhos relativos a `ui/`.
  */
 export const NAO_MIGRADOS: readonly string[] = [
-  'dialogs/BeamTypeDialog.tsx',
-  'dialogs/CeilingTypeDialog.tsx',
-  'dialogs/ColumnTypeDialog.tsx',
-  'dialogs/FloorTypeDialog.tsx',
-  'dialogs/FootingTypeDialog.tsx',
-  'dialogs/RampTypeDialog.tsx',
-  'dialogs/RoofTypeDialog.tsx',
-  'dialogs/SlabTypeDialog.tsx',
-  'dialogs/StairTypeDialog.tsx',
-  'dialogs/TagFamilyPreview.tsx',
-  'dialogs/TerrainLotFamilyDialogs.tsx',
-  'dialogs/TerrainTypeDialog.tsx',
-  'dialogs/WallTypeDialog.tsx',
   'familia/FamiliaFaixa.tsx',
   'familia/FamiliaPecaPopover.tsx',
 ];

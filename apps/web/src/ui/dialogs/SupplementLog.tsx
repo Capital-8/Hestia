@@ -2,7 +2,7 @@ import { useEffect, useId, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import type { PluginLog, PluginLogLevel } from '../../plugins/pluginLog.ts';
 import { filterLog, formatLog } from '../../plugins/supManage.ts';
-import { Botao, Lista } from '../kit/index.ts';
+import { Botao, Dica, Lista } from '../kit/index.ts';
 import './kitMigrados.css';
 
 /** Copia para a área de transferência; `false` quando o ambiente não deixa (nunca lança). */
@@ -49,11 +49,11 @@ export function SupplementLog({ log, pluginId }: { log: PluginLog; pluginId: str
         <Botao disabled={shown.length === 0} onClick={() => void copiar(formatLog(shown)).then((ok) => setMsg(t(ok ? 'supj_log_copied' : 'supj_log_copy_fail')))}>{t('supj_log_copy')}</Botao>
         <Botao disabled={all.length === 0} onClick={() => { log.clear(pluginId); setMsg(null); }}>{t('supj_log_clear')}</Botao>
       </div>
-      <div className="hint" role="status" aria-live="polite">{msg ?? t('supj_log_count', { n: shown.length, total: all.length })}</div>
+      <div role="status" aria-live="polite"><Dica>{msg ?? t('supj_log_count', { n: shown.length, total: all.length })}</Dica></div>
       <div role="log" tabIndex={0} aria-label={t('sup_log_title')} className="sup-log">
         {shown.length === 0 ? t('sup_log_empty') : shown.map((e, i) => <div key={i} className={`sup-log-${e.level}`}>{new Date(e.at).toLocaleTimeString()} [{e.level}] {e.text}</div>)}
       </div>
-      <p className="hint">{t('supj_log_note')}</p>
+      <Dica>{t('supj_log_note')}</Dica>
     </div>
   );
 }

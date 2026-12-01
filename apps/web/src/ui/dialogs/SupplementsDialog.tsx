@@ -128,7 +128,7 @@ export function SupplementsDialog(): ReactElement {
         />
         <Botao onClick={() => useUi.setState({ dialog: 'externalTools', dialogArg: null })}>{t('supj_external_open')}</Botao>
       </div>
-      <div className="hint" role="status" aria-live="polite">{t('supj_count', { n: shown.length, total: items.length })}</div>
+      <div role="status" aria-live="polite"><Dica>{t('supj_count', { n: shown.length, total: items.length })}</Dica></div>
       {items.length === 0 ? <Vazio>{t('sup_none')}</Vazio> : shown.length === 0 ? <Dica>{t('supj_none_match')}</Dica> : (
         <ul aria-label={t('sup_sub')} className="sup-list">
           {shown.map((it) => (

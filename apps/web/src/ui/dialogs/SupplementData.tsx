@@ -18,7 +18,7 @@ export function SupplementData({ read, schema }: { read: () => DataSpaceInfo; sc
       {info.readOnly ? <p role="alert" className="km-warn-text">{t('supj_data_readonly', { schema })}</p> : null}
       {info.entries.length === 0 ? <Vazio>{t('supj_data_empty')}</Vazio> : (
         <table className="sup-table">
-          <caption className="hint">{t('supj_data_note')}</caption>
+          <caption><Dica>{t('supj_data_note')}</Dica></caption>
           <thead><tr><th scope="col" className="left">{t('supj_data_key')}</th><th scope="col" className="right">{t('supj_data_bytes')}</th><th scope="col" className="left">{t('supj_data_value')}</th></tr></thead>
           <tbody>
             {info.entries.map((e) => (

@@ -42,7 +42,7 @@ export function SupplementGrants({ requested, granted, busy = false, onApply }: 
     <div role="group" aria-label={t('supj_perm_title')} className="sup-grants">
       {requested.length === 0 ? <Dica>{t('supj_perm_none')}</Dica> : (
         <fieldset>
-          <legend><b>{t('supj_perm_title')}</b> <span className="hint">{t('supj_perm_count', { n: granted.filter((g) => requested.includes(g)).length, total: requested.length })}</span></legend>
+          <legend><b>{t('supj_perm_title')}</b> <span className="kit-dica">{t('supj_perm_count', { n: granted.filter((g) => requested.includes(g)).length, total: requested.length })}</span></legend>
           {requested.map((cap) => {
             const deps = requiresOf(cap).filter((d) => requested.includes(d));
             const id = `${uid}-${cap}`;
@@ -50,7 +50,7 @@ export function SupplementGrants({ requested, granted, busy = false, onApply }: 
               <div key={cap} className="sup-grant">
                 <Alternar id={id} checked={sel.has(cap)} disabled={busy} onChange={() => toggle(cap)} />{' '}
                 <label htmlFor={id}>{capLabel(cap)}</label>{' '}
-                <span id={`${id}-d`} className="hint">({cap}{deps.length ? ` · ${t('sup_review_requires', { dep: deps.join(', ') })}` : ''})</span>
+                <span id={`${id}-d`} className="kit-dica">({cap}{deps.length ? ` · ${t('sup_review_requires', { dep: deps.join(', ') })}` : ''})</span>
               </div>
             );
           })}

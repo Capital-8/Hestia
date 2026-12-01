@@ -3,7 +3,7 @@ import { CURTAIN_PRESET_ID, curtainPresetType, formatQuantity, functionLabels, i
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { TextField } from '../fields.tsx';
-import { Dica, Lista } from '../kit/index.ts';
+import { Botao, Dica, Lista } from '../kit/index.ts';
 import { FamilyRow, FamilyTabs, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -107,7 +107,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         currentId={draft.id}
         onDuplicate={duplicate}
         name={{ id: 'wt-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
-        footer={{
+        rodapeConfig={{
           onDelete: del,
           deleteDisabled: usage > 0 || draft.id === p.defaults.wallTypeId,
           deleteTitle: usage > 0 ? t('dlt_wall_in_use') : t('dlt_tt_delete_type'),
@@ -115,7 +115,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
           onOk: ok,
           saveDisabled: stripsInvalid,
           saveTitle: stripsInvalid ? t('dlt_wall_fix_strips') : undefined,
-          afterDelete: curtainDraft ? undefined : <button className="btn" onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</button>,
+          afterDelete: curtainDraft ? undefined : <Botao onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</Botao>,
         }}
       >
         <FamilyTabs
