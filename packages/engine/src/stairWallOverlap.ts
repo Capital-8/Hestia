@@ -55,14 +55,26 @@ function calcularCorpos(p: Project, levelId: Id): WallSolid[] {
   return out;
 }
 
+/** Corpos em planta das paredes de cada nível do projeto (o que `stairWallOverlapIssues` compara com a escada). */
+export type CorposDasParedes = ReadonlyMap<Id, WallSolid[]>;
+
+/**
+ * Corpos das paredes de todos os níveis. Não dependem das escadas: quem testa várias escadas candidatas sobre o mesmo
+ * projeto (o reajuste da cota de um nível) calcula uma vez e passa a `stairWallOverlapIssues`, em vez de refazer as paredes
+ * a cada candidata.
+ */
+export function corposDasParedes(p: Project): CorposDasParedes {
+  return new Map<Id, WallSolid[]>(p.levels.map((l) => [l.id, wallSolids(p, l.id)] as const));
+}
+
 /**
  * Avisos de invasão entre cada escada resolvida e as paredes que ela atravessa. `resolved` evita repetir `resolveStairs`
  * quando quem chama já tem a lista (é o caso de `stairIssueList`).
  */
-export function stairWallOverlapIssues(p: Project, resolved?: ResolvedStair[], lang: Lang = 'pt'): StairIssueItem[] {
+export function stairWallOverlapIssues(p: Project, resolved?: ResolvedStair[], lang: Lang = 'pt', corpos?: CorposDasParedes): StairIssueItem[] {
   const list = resolved ?? resolveStairs(p, lang);
   if (list.length === 0) return [];
-  const solidsByLevel = new Map<Id, WallSolid[]>(p.levels.map((l) => [l.id, wallSolids(p, l.id)] as const));
+  const solidsByLevel = corpos ?? corposDasParedes(p);
   const out: StairIssueItem[] = [];
   for (const r of list) {
     if (r.footprint.length === 0) continue;
