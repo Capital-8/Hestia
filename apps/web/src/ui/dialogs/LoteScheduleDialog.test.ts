@@ -68,7 +68,7 @@ describe('diálogo Índices do lote', () => {
     abrirLoteSchedule();
     const h = html();
     expect(h).toContain('Nenhum lote no projeto.');
-    expect(h).toContain('<button class="btn primary" disabled');
+    expect(h).toMatch(/<button[^>]*data-acao="ok"[^>]*disabled/);
   });
 });
 

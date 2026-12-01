@@ -7,6 +7,7 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang
 import { saveText } from '../../editor/saveText.ts';
 import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
+import { Alternar, Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader, scheduleNumber } from './scheduleUnits.ts';
 import { useUnits } from '../useUnits.ts';
 
@@ -200,38 +201,36 @@ export function OpeningScheduleDialog(): ReactElement {
       sub={translate(lang, schedule.rows.length === 1 ? 'scx_sub_opening_one' : 'scx_sub_opening_many', { shown: visible.length, total: schedule.rows.length })}
       onClose={close}
       footer={
-        <>
-          <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
-          <button className="btn primary" onClick={() => void exportCsv()} disabled={visible.length === 0} title={t.sched_export_tip}>
-            {t.sched_export_csv}
-          </button>
-          <button className="btn" onClick={close}>{t.sched_close}</button>
-        </>
+        <Rodape
+          extras={
+            <>
+              <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
+              <Botao onClick={close}>{t.kit_fechar}</Botao>
+            </>
+          }
+          onOk={() => void exportCsv()}
+          rotuloOk={t.kit_exportar_csv}
+          okDesabilitado={visible.length === 0}
+        />
       }
     >
       <div className="wsched-bar">
         <label htmlFor="osc-kind">{t.col_category}</label>
-        <select id="osc-kind" className="select" value={kind} onChange={(e) => setKind(e.target.value as '' | 'door' | 'window')}>
-          <option value="">{t.sched_cat_both}</option>
-          <option value="door">{t.sched_cat_door}</option>
-          <option value="window">{t.sched_cat_window}</option>
-        </select>
-        <button type="button" className="btn" aria-pressed={executivo} onClick={() => setExecutivo((v) => !v)}>
+        <Lista id="osc-kind" value={kind} opcoes={[{ valor: '', rotulo: t.sched_cat_both }, { valor: 'door', rotulo: t.sched_cat_door }, { valor: 'window', rotulo: t.sched_cat_window }]} onChange={(v) => setKind(v as '' | 'door' | 'window')} />
+        <Botao ligado={executivo} onClick={() => setExecutivo((v) => !v)}>
           {t.sched_exec_toggle}
-        </button>
+        </Botao>
       </div>
-      <fieldset className="wsched-opt">
-        <legend>{t.sched_optional_cols}</legend>
+      <Secao titulo={t.sched_optional_cols}>
         {OPTIONAL_COLS.map((c) => (
-          <label key={c.key}>
-            <input type="checkbox" checked={extras.has(c.key)} onChange={() => toggleExtra(c.key)} />
+          <Alternar key={c.key} checked={extras.has(c.key)} onChange={() => toggleExtra(c.key)}>
             {t[c.labelKey]}
-          </label>
+          </Alternar>
         ))}
-      </fieldset>
+      </Secao>
 
       {visible.length === 0 ? (
-        <p className="hint">{schedule.rows.length === 0 ? t.sched_empty_opening : t.sched_none_opening}</p>
+        schedule.rows.length === 0 ? <Vazio>{t.sched_empty_opening}</Vazio> : <Dica>{t.sched_none_opening}</Dica>
       ) : (
         <>
           <div className="wsched-scroll">
