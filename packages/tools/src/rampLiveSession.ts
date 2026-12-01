@@ -266,7 +266,8 @@ export class RampLiveSession {
       out.push({ kind: 'line', a: ev.end, b: p, dashed: true, tone: 'path' });
       out.push({ kind: 'point', at: ev.end });
     }
-    out.push({ kind: 'label', at: p, text: this.labelFor(ev.r) });
+    const note = ev.lay.balanced ? translate(this.lang(), 'tl_msg_ramp_balanced') : ev.lay.leftover ? translate(this.lang(), 'tl_msg_ramp_short_flight') : '';
+    out.push({ kind: 'label', at: p, text: this.labelFor(ev.r) + note });
     this.items = out;
     return out;
   }
@@ -353,9 +354,10 @@ export class RampLiveSession {
     return this.cfg.mode === 'slope' ? (slope ?? type.defaultSlope) : (slope ?? rampMaxSlope(type) ?? type.defaultSlope);
   }
 
-  private layout(d: number, carry: number): SegmentLayout {
+  /** `balance`: equilibra o lance de ponta (trecho que acaba num giro, ou o vivo no modo 'length': possível fim do percurso). */
+  private layout(d: number, carry: number, balance = false): SegmentLayout {
     const s = this.slopeWork;
-    return layoutSegment(d, carry, s, maxRiseFor(this.cfg.type, s) ?? 0, this.cfg.type.landingMinLength);
+    return layoutSegment(d, carry, s, maxRiseFor(this.cfg.type, s) ?? 0, this.cfg.type.landingMinLength, { balanceTail: balance });
   }
 
   /** Recuo do patamar de giro (m) para o ângulo de giro `theta`: área >= D x D e sem autointerseção. */
@@ -391,7 +393,7 @@ export class RampLiveSession {
         return { ok: false, message: translate(this.lang(), 'tl_msg_prev_segment_short') };
       }
       const prevEff = prev.len - prev.tStart - tStart;
-      prevLay = on ? this.layout(prevEff, prev.carryBefore) : prev.lay;
+      prevLay = on ? this.layout(prevEff, prev.carryBefore, true) : prev.lay;
       riseBefore = prev.riseBefore + prevLay.rise;
       carryBefore = on ? 0 : prevLay.carry;
       effBefore = prev.effBefore + prevEff;
@@ -408,7 +410,7 @@ export class RampLiveSession {
     if (eff < MIN_SEGMENT) {
       return { ok: true, short: true, v, dir, L, tStart, ring, prevLay, riseBefore, carryBefore, effBefore, landBefore, lay: empty, end: c, truncated: false, r: null };
     }
-    let lay = this.layout(eff, carryBefore);
+    let lay = this.layout(eff, carryBefore, mode === 'length');
     let truncated = false;
     let r: LiveRemaining;
     if (mode === 'slope') {

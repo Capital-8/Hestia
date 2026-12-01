@@ -12,6 +12,40 @@ const labelOf = (items: PreviewItem[]): string => {
   return l && l.kind === 'label' ? l.text : '';
 };
 
+const treads = (items: PreviewItem[]): number[] =>
+  items.flatMap((i) => (i.kind === 'polygon' && i.tone === 'tread' ? [Math.max(...i.ring.map((p) => p.x)) - Math.min(...i.ring.map((p) => p.x))] : []));
+
+describe('sessão da rampa livre: equilíbrio do lance final', () => {
+  it('modo inclinação: o resto minúsculo depois do patamar vira lances iguais, com aviso no rótulo', () => {
+    const s = new RampLiveSession(cfg({ H: 1.65 }));
+    s.click(v(0, 0));
+    const items = s.move(v(30, 0));
+    const t = treads(items);
+    expect(t).toHaveLength(3);
+    for (const l of t) expect(l).toBeCloseTo(0.55 * 12, 6);
+    expect(labelOf(items)).toContain('lances equilibrados');
+    expect(labelOf(items)).toContain('passou');
+  });
+
+  it('modo comprimento: o lance de ponta curto é equilibrado com o anterior', () => {
+    const s = new RampLiveSession(cfg({ H: 0.85, mode: 'length', slope: 1 / 12 }));
+    s.click(v(0, 0));
+    const items = s.move(v(11.4, 0));
+    const t = treads(items);
+    expect(t).toHaveLength(2);
+    expect(t[0]).toBeCloseTo(t[1]!, 6);
+    expect(labelOf(items)).toContain('lances equilibrados');
+  });
+
+  it('sem resto minúsculo: rótulo e lances como antes', () => {
+    const s = new RampLiveSession(cfg({ H: 1.5 }));
+    s.click(v(0, 0));
+    const items = s.move(v(30, 0));
+    expect(treads(items)[0]).toBeCloseTo(9.6, 6);
+    expect(labelOf(items)).not.toContain('equilibrados');
+  });
+});
+
 describe('sessão da rampa livre: transições', () => {
   it('IDLE → ORIGIN: o 1º clique fixa o ponto inicial', () => {
     const s = new RampLiveSession(cfg());
