@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
 import type { MenuEntry } from '../editor/contextMenu.ts';
+import { ehItemDeLista, fecharNoBlurDaJanela } from '../editor/seletorNativo.ts';
 
 export interface PopupMenuProps {
   x: number;
@@ -116,10 +117,11 @@ export function PopupMenu({ x, y, items, onPick, onClose }: PopupMenuProps): Rea
 
   // Fecha ao clicar fora de qualquer nível do menu ou ao perder o foco da janela.
   useEffect(() => {
-    const fora = (e: PointerEvent): void => { if (!(e.target as Element | null)?.closest?.('[data-ctx-menu]')) onClose(); };
+    const fora = (e: PointerEvent): void => { if (!ehItemDeLista(e.target) && !(e.target as Element | null)?.closest?.('[data-ctx-menu]')) onClose(); };
     window.addEventListener('pointerdown', fora, true);
-    window.addEventListener('blur', onClose);
-    return () => { window.removeEventListener('pointerdown', fora, true); window.removeEventListener('blur', onClose); };
+    const noBlur = fecharNoBlurDaJanela(onClose);
+    window.addEventListener('blur', noBlur);
+    return () => { window.removeEventListener('pointerdown', fora, true); window.removeEventListener('blur', noBlur); };
   }, [onClose]);
 
   /** Mouse sobre um item habilitado: ele fica ativo e fecha os submenus de nível mais fundo; com submenu, abre-o. */

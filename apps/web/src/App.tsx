@@ -2,6 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactElement } from 'react';
 import { editor } from './editor/controller.ts';
 import { transfer } from './editor/transfer.ts';
+import { teclaOperaSeletor } from './editor/seletorNativo.ts';
 import { useProjetoDerivado } from './editor/projetoDerivado.ts';
 import { useUi } from './editor/state.ts';
 import { chromeDoEditorVisivel, renderViewAtiva, teclaDaViewRender } from './editor/renderView.ts';
@@ -488,6 +489,8 @@ export function App(): ReactElement {
       }
       if (typing) return;
       if (t?.tagName === 'BUTTON' && e.key === 'Enter') return;
+      // Setas/Enter/Espaço com um <select> em foco operam a lista nativa: blur() fecharia a lista e o atalho comeria a tecla.
+      if (teclaOperaSeletor(e, t)) return;
       if (t?.tagName === 'SELECT' || t?.tagName === 'BUTTON') {
         t.blur();
         if (e.key === ' ') e.preventDefault();

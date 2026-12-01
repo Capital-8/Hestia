@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { Icon } from '../Icon.tsx';
+import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /**
  * Árvore do Navegador de projeto no padrão Revit: nós com caixa ⊞/⊟, ícone pequeno, nome (negrito = vista ativa ou tipo em uso)
@@ -80,12 +81,13 @@ function ContextMenu({ x, y, items, onClose }: { x: number; y: number; items: Me
     if (r) setPos({ left: Math.max(4, Math.min(x, window.innerWidth - r.width - 4)), top: Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) });
   }, [x, y]);
   useEffect(() => {
-    const down = (e: PointerEvent): void => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const down = (e: PointerEvent): void => { if (!ehItemDeLista(e.target) && !ref.current?.contains(e.target as Node)) onClose(); };
     const key = (e: globalThis.KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
-    window.addEventListener('blur', onClose);
-    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', onClose); };
+    const noBlur = fecharNoBlurDaJanela(onClose);
+    window.addEventListener('blur', noBlur);
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', noBlur); };
   }, [onClose]);
   return createPortal(
     <div ref={ref} className="rb-menu" role="menu" style={pos}>

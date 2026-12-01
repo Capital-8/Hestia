@@ -10,6 +10,7 @@ import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
 import { txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
 
 /** Tudo que um botão da faixa precisa para se desenhar e reagir; vem de `useFace` a partir do item do modelo. */
 interface Face {
@@ -139,12 +140,13 @@ function Menu({ anchor, onClose, children }: { anchor: DOMRect; onClose: () => v
     setPos({ left: Math.max(4, Math.min(anchor.left, window.innerWidth - r.width - 4)), top: Math.min(anchor.bottom + 1, window.innerHeight - r.height - 4) });
   }, [anchor]);
   useEffect(() => {
-    const down = (e: PointerEvent): void => { if (!ref.current?.contains(e.target as Node)) onClose(); };
+    const down = (e: PointerEvent): void => { if (!ehItemDeLista(e.target) && !ref.current?.contains(e.target as Node)) onClose(); };
     const key = (e: KeyboardEvent): void => { if (e.key === 'Escape') { e.stopPropagation(); onClose(); } };
     document.addEventListener('pointerdown', down, true);
     document.addEventListener('keydown', key, true);
-    window.addEventListener('blur', onClose);
-    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', onClose); };
+    const noBlur = fecharNoBlurDaJanela(onClose);
+    window.addEventListener('blur', noBlur);
+    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('keydown', key, true); window.removeEventListener('blur', noBlur); };
   }, [onClose]);
   return createPortal(<div ref={ref} className="rb-menu" role="menu" style={pos}>{children}</div>, document.body);
 }

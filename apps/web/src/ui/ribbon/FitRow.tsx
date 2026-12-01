@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { fitMask } from './fitCount.ts';
+import { ehItemDeLista } from '../../editor/seletorNativo.ts';
 
 /**
  * Item recolhível de uma linha (painel da faixa ou aba). `node` aparece na linha; `menu`, se houver, é como ele aparece
@@ -97,7 +98,7 @@ export function FitRow({ items, className, role, ariaLabel, moreLabel, moreConte
     if (!open) return undefined;
     const down = (e: PointerEvent): void => {
       const t = e.target as Element;
-      if (pop.current?.contains(t) || more.current?.contains(t) || t.closest?.('.rb-menu')) return;
+      if (ehItemDeLista(t) || pop.current?.contains(t) || more.current?.contains(t) || t.closest?.('.rb-menu')) return;
       setOpen(false);
     };
     const key = (e: KeyboardEvent): void => {

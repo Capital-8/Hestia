@@ -1,3 +1,5 @@
+import { instalarSelectedSemEscritaRedundante } from './seletorNativo.ts';
+
 /**
  * Comportamento de aplicativo de desktop: sem menu de contexto do navegador, sem arrastar imagens, sem zoom da página
  * e sem seleção de texto na interface. Campos de texto, tabelas de dados e o que tem `.selectable` continuam normais.
@@ -89,6 +91,8 @@ let instalado = false;
 export function installAppShell(): void {
   if (instalado || typeof document === 'undefined') return;
   instalado = true;
+  // Lista nativa do <select> (WebKitGTK) fecha com qualquer escrita em option.selected, até a redundante do React.
+  instalarSelectedSemEscritaRedundante();
 
   document.addEventListener('contextmenu', (e) => {
     if (deveBloquearContextMenu(alvoDoEvento(e.target))) e.preventDefault();
