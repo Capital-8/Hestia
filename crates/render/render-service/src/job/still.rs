@@ -349,6 +349,9 @@ impl StillRenderer for GpuStillRenderer {
                 return Err(map_frame_error(error));
             }
         };
+        if let Some(seed) = self.seed.as_ref() {
+            graph.seed_still_hdr_accum(seed.samples, settings);
+        }
         self.graph = Some(graph);
         self.state = Some(state);
         Ok(())
@@ -443,11 +446,13 @@ impl StillRenderer for GpuStillRenderer {
         let mut frame = match frame {
             Ok(frame) => frame,
             Err(err) => {
+                graph.clear_still_hdr_accum();
                 self.graph = Some(graph);
                 return Err(err);
             }
         };
         if cancel.is_cancelled() {
+            graph.clear_still_hdr_accum();
             self.graph = Some(graph);
             return Err(StillError::Cancelled);
         }
