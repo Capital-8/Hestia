@@ -4,6 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateRoofType, roofTypeDeleteBlock, roofTypeError, roofTypeUsage, tryDeleteRoofType } from '../../editor/roofTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Dica } from '../kit/index.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { RoofSectionPreview } from './RoofSectionPreview.tsx';
@@ -81,13 +82,13 @@ export function RoofTypeDialog({ typeId }: { typeId: string }): ReactElement | n
               <TabelaCamadas key={draft.id} tipo="roof" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="rt-layer" faceTopo={t('dlt_roof_top')} faceFundo={t('dlt_col_face')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', roofTypeThickness(draft))}</strong></div>
               </TabelaCamadas>
-              {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+              {error && <Aviso nivel="erro">{error}</Aviso>}
             </>
           }
           previa={
             <>
               <RoofSectionPreview type={draft} materials={p.materials} />
-              <p className="hint" style={{ padding: '8px 2px' }}>{t('dlt_roof_help')}</p>
+              <Dica>{t('dlt_roof_help')}</Dica>
             </>
           }
         />

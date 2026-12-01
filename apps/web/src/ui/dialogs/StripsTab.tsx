@@ -1,12 +1,21 @@
 import { Fragment, type ReactElement } from 'react';
 import { newId, type Material, type WallStrip } from '@hestia/model';
 import { NumField, TextField } from '../fields.tsx';
-import { Icon } from '../Icon.tsx';
+import { Botao, Dica, Lista } from '../kit/index.ts';
 import { t as translate, useT, type Lang } from '../../editor/i18n.ts';
 
 type Draft = Omit<WallStrip, 'id'>;
 
 type Preset = { label: string; strip: Draft };
+
+/** Amostra da cor do material (SVG: a cor vem dos dados, sem estilo inline). */
+function Swatch({ cor }: { cor?: string }): ReactElement {
+  return (
+    <svg className="swatch" viewBox="0 0 14 14" aria-hidden="true">
+      <rect width="14" height="14" rx="2" fill={cor ?? 'var(--fg-faint)'} />
+    </svg>
+  );
+}
 
 /** Mensagem de erro de uma faixa, ou `null` quando ela é válida. Usada também pelo diálogo para bloquear o OK. */
 export function stripError(s: WallStrip, lang: Lang = 'pt'): string | null {
@@ -43,12 +52,12 @@ export function StripsTab({ strips, materials, onChange, onPickMaterial }: Strip
   const addBlank = (): void => add({ name: t('dlt_strip_new'), side: 'interior', materialId: Object.keys(materials)[0] ?? '', thickness: 0.01, z0: 0, z1: 0.1 });
   return (
     <div>
-      <p className="hint strips-help">
+      <Dica>
         {t('dlt_strip_help')}
-      </p>
+      </Dica>
       <div className="strips-presets" role="group" aria-label={t('dlt_a11y_strip_presets')}>
         {PRESETS.map((p, k) => (
-          <button key={p.label} id={`st-preset-${k}`} className="btn small" onClick={() => add(p.strip)}>{p.label}</button>
+          <Botao key={p.label} id={`st-preset-${k}`} variante="small" onClick={() => add(p.strip)}>{p.label}</Botao>
         ))}
       </div>
       <div className="strips-scroll">
@@ -68,22 +77,28 @@ export function StripsTab({ strips, materials, onChange, onPickMaterial }: Strip
                   <tr>
                     <td><TextField id={`st-${s.id}-nome`} value={s.name} onCommit={(v) => update(i, { name: v })} /></td>
                     <td>
-                      <select id={`st-${s.id}-lado`} className="select" aria-label={t('dlt_a11y_strip_side', { n: i + 1 })} value={s.side} onChange={(e) => update(i, { side: e.target.value as WallStrip['side'] })}>
-                        {SIDES.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                      </select>
+                      <Lista
+                        id={`st-${s.id}-lado`}
+                        ariaLabel={t('dlt_a11y_strip_side', { n: i + 1 })}
+                        value={s.side}
+                        opcoes={SIDES.map(([k, l]) => ({ valor: k, rotulo: l }))}
+                        onChange={(v) => update(i, { side: v as WallStrip['side'] })}
+                      />
                     </td>
                     <td>
-                      <button id={`st-${s.id}-mat`} className="btn small strip-mat" onClick={() => onPickMaterial(i)} title={t('dlt_tt_pick_material')}>
-                        <span className="swatch" style={{ background: m?.color }} />
-                        <span className="strip-mat-name">{m?.name ?? '—'}</span>
-                      </button>
+                      <span className="strip-mat">
+                        <Botao id={`st-${s.id}-mat`} variante="small" onClick={() => onPickMaterial(i)} title={t('dlt_tt_pick_material')}>
+                          <Swatch cor={m?.color} />
+                          <span className="strip-mat-name">{m?.name ?? '—'}</span>
+                        </Botao>
+                      </span>
                     </td>
                     {/* min em metros: 0,001 m = 0,1 cm */}
                     <td><NumField id={`st-${s.id}-esp`} value={s.thickness} quantity="smallLength" min={0.001} onCommit={(v) => update(i, { thickness: v })} /></td>
                     <td><NumField id={`st-${s.id}-de`} value={s.z0} quantity="smallLength" min={0} onCommit={(v) => update(i, { z0: v })} /></td>
                     <td><NumField id={`st-${s.id}-ate`} value={s.z1} quantity="smallLength" min={0} onCommit={(v) => update(i, { z1: v })} /></td>
                     <td>
-                      <button id={`st-${s.id}-del`} className="ibtn" onClick={() => remove(i)} aria-label={t('dlt_a11y_strip_remove', { n: i + 1 })}><Icon name="close" size={14} /></button>
+                      <Botao id={`st-${s.id}-del`} variante="icon" icone="close" onClick={() => remove(i)} aria-label={t('dlt_a11y_strip_remove', { n: i + 1 })} />
                     </td>
                   </tr>
                   {err && (
@@ -98,7 +113,7 @@ export function StripsTab({ strips, materials, onChange, onPickMaterial }: Strip
         </table>
       </div>
       <div className="strips-foot">
-        <button id="st-add" className="btn small" onClick={addBlank}>{t('dlt_strip_add')}</button>
+        <Botao id="st-add" variante="small" onClick={addBlank}>{t('dlt_strip_add')}</Botao>
       </div>
     </div>
   );

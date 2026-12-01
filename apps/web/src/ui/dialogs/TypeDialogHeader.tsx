@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
+import { Botao, Lista } from '../kit/index.ts';
 
 interface TypeDialogHeaderProps {
   /** Família do tipo editado (só leitura). */
@@ -35,14 +36,15 @@ export function TypeDialogHeader({ family, types, currentId, nameFieldId, onDupl
       <div className="in" title={family}>{family}</div>
       <span />
       <label htmlFor="tdlg-type-pick">{t('dlt_fld_type')}</label>
-      <select id="tdlg-type-pick" className="select" value={currentId} onChange={(e) => (onSelect ? onSelect(e.target.value) : useUi.setState({ dialogArg: e.target.value }))}>
-        {types.map((tp) => (
-          <option key={tp.id} value={tp.id}>{tp.name}</option>
-        ))}
-      </select>
+      <Lista
+        id="tdlg-type-pick"
+        value={currentId}
+        opcoes={types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))}
+        onChange={(v) => (onSelect ? onSelect(v) : useUi.setState({ dialogArg: v }))}
+      />
       <div className="btns">
-        <button type="button" className="btn small" onClick={onDuplicate}>{t('dlt_btn_duplicate')}</button>
-        <button type="button" className="btn small" onClick={rename}>{t('dlt_btn_rename')}</button>
+        <Botao variante="small" onClick={onDuplicate}>{t('dlt_btn_duplicate')}</Botao>
+        <Botao variante="small" onClick={rename}>{t('dlt_btn_rename')}</Botao>
       </div>
     </div>
   );

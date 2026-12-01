@@ -12,6 +12,7 @@ import { useI18n, dictOf } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateRampType, rampTypeDeleteBlock, rampTypeError, tryDeleteRampType } from '../../editor/rampTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Botao, Dica, Lista } from '../kit/index.ts';
 import { Icon } from '../Icon.tsx';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
@@ -118,27 +119,33 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             <FamilyRow label={t.stt_f_minHeadroom} htmlFor="rt-head"><NumField id="rt-head" value={draft.minHeadroom} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minHeadroom: v })} /></FamilyRow>
             <FamilyRow label={t.dlt_ramp_default_slope} htmlFor="rt-slope"><NumField id="rt-slope" value={draft.defaultSlope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => set({ defaultSlope: v })} /></FamilyRow>
             <FamilyRow label={t.stt_f_materialId} htmlFor="rt-mat">
-              <select id="rt-mat" className="select" value={draft.materialId} onChange={(e) => set({ materialId: e.target.value })}>
-                {Object.values(p.materials).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-              </select>
+              <Lista
+                id="rt-mat"
+                value={draft.materialId}
+                opcoes={Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                onChange={(v) => set({ materialId: v })}
+              />
             </FamilyRow>
-            {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+            {error && <Aviso nivel="erro">{error}</Aviso>}
           </>
         }
         previa={
           <div className="rtt-side">
             <RampSectionPreview type={draft} />
-            <p className="hint" style={{ padding: '0 2px' }}>
+            <Dica>
               {t.dlt_ramp_help}
-            </p>
+            </Dica>
           </div>
         }
       />
       <div className="rtt-norm">
         <FamilyRow label={t.dlt_ramp_norm_profile} htmlFor="rt-profile">
-          <select id="rt-profile" className="select" value={draft.normProfile} onChange={(e) => setProfile(e.target.value as RampNormProfile)}>
-            {PROFILES.map((k) => <option key={k} value={k}>{profileLabel(k)}</option>)}
-          </select>
+          <Lista
+            id="rt-profile"
+            value={draft.normProfile}
+            opcoes={PROFILES.map((k) => ({ valor: k, rotulo: profileLabel(k) }))}
+            onChange={(v) => setProfile(v as RampNormProfile)}
+          />
         </FamilyRow>
         <FamilyCheck
           id="rt-normchecked"
@@ -177,16 +184,16 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                     onClear={() => setRow(i, { maxFlights: null })}
                   />
                 </td>
-                <td><button type="button" className="ibtn" aria-label={fill(t.dlt_a11y_remove_row, { n: String(i + 1) })} onClick={() => removeRow(i)}><Icon name="close" size={14} /></button></td>
+                <td><Botao variante="icon" icone="close" aria-label={fill(t.dlt_a11y_remove_row, { n: String(i + 1) })} onClick={() => removeRow(i)} /></td>
               </tr>
             ))}
           </tbody>
           </table>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn small" onClick={addRow}>{t.dlt_ramp_add_row}</button>
-          <button type="button" className="btn small" onClick={() => removeRow(draft.normTable.length - 1)} disabled={draft.normTable.length === 0}>{t.dlt_ramp_remove_row}</button>
+        <div className="rtt-actions">
+          <Botao variante="small" onClick={addRow}>{t.dlt_ramp_add_row}</Botao>
+          <Botao variante="small" onClick={() => removeRow(draft.normTable.length - 1)} disabled={draft.normTable.length === 0}>{t.dlt_ramp_remove_row}</Botao>
         </div>
-        <p className="hint" style={{ marginTop: 8 }}>{t.dlt_ramp_norm_footnote}</p>
+        <Dica>{t.dlt_ramp_norm_footnote}</Dica>
       </div>
     </FamilyTypeDialog>
   );

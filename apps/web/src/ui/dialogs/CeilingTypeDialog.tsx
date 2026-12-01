@@ -4,6 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateCeilingType, ceilingTypeDeleteBlock, ceilingTypeError, ceilingTypeUsage, tryDeleteCeilingType } from '../../editor/ceilingTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Dica } from '../kit/index.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { SlabSectionPreview } from './SlabSectionPreview.tsx';
@@ -81,13 +82,13 @@ export function CeilingTypeDialog({ typeId }: { typeId: string }): ReactElement 
               <TabelaCamadas key={draft.id} tipo="ceiling" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="lt-layer" faceTopo={t('dlt_ceiling_top')} faceFundo={t('dlt_col_face')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', ceilingTypeThickness(draft))}</strong></div>
               </TabelaCamadas>
-              {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+              {error && <Aviso nivel="erro">{error}</Aviso>}
             </>
           }
           previa={
             <>
               <SlabSectionPreview type={draft} materials={p.materials} />
-              <p className="hint" style={{ padding: '8px 2px' }}>{t('dlt_ceiling_help')}</p>
+              <Dica>{t('dlt_ceiling_help')}</Dica>
             </>
           }
         />

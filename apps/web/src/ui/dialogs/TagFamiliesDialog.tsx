@@ -12,7 +12,8 @@ import {
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Check, NumField, Row, TextField } from '../fields.tsx';
+import { NumField, Row, TextField } from '../fields.tsx';
+import { Alternar, Aviso, Botao, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { TagFamilyPreview } from './TagFamilyPreview.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -85,26 +86,23 @@ export function TagFamiliesDialog(): ReactElement {
       onClose={close}
       onSubmit={aplicar}
       footer={
-        <>
-          <button className="btn" onClick={() => { const nova = tagFamilyDraft(p.settings, atual, lang); setDrafts((l) => [...l, nova]); setSelecionada(nova.id); }}>{t('tg_btn_duplicate')}</button>
-          <button className="btn" onClick={() => { const nova = tagFamilyDraft(p.settings, undefined, lang); setDrafts((l) => [...l, nova]); setSelecionada(nova.id); }}>{t('tg_btn_new')}</button>
-          <button
-            className="btn danger"
-            disabled={drafts.length <= 1}
-            onClick={() => {
-              const rest = drafts.filter((f) => f.id !== atual.id);
-              setDrafts(rest);
-              const nextId = rest[0]!.id;
-              setSelecionada(nextId);
-              if (padrao === atual.id) setPadrao(nextId);
-            }}
-          >
-            {t('tg_btn_delete')}
-          </button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('stt_cancel')}</button>
-          <button className="btn primary" onClick={aplicar}>{t('stt_ok')}</button>
-        </>
+        <Rodape
+          esquerda={
+            <>
+              <Botao variante="danger" disabled={drafts.length <= 1} onClick={() => {
+                const rest = drafts.filter((f) => f.id !== atual.id);
+                setDrafts(rest);
+                const nextId = rest[0]!.id;
+                setSelecionada(nextId);
+                if (padrao === atual.id) setPadrao(nextId);
+              }}>{t('kit_excluir')}</Botao>
+              <Botao onClick={() => { const nova = tagFamilyDraft(p.settings, atual, lang); setDrafts((l) => [...l, nova]); setSelecionada(nova.id); }}>{t('kit_duplicar')}</Botao>
+              <Botao onClick={() => { const nova = tagFamilyDraft(p.settings, undefined, lang); setDrafts((l) => [...l, nova]); setSelecionada(nova.id); }}>{t('kit_novo')}</Botao>
+            </>
+          }
+          onCancelar={close}
+          onOk={aplicar}
+        />
       }
     >
       <PreviaConfig
@@ -113,14 +111,13 @@ export function TagFamiliesDialog(): ReactElement {
         minConfig={300}
         proporcao={3.5}
         previa={
-          <div role="listbox" aria-label={t('tg_families_title')} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
+          <div role="listbox" aria-label={t('tg_families_title')} className="fam-lista">
             {drafts.map((f) => (
               <button
                 key={f.id}
                 role="option"
                 aria-selected={f.id === atual.id}
-                className={`rb-menuitem${f.id === atual.id ? ' on' : ''}`}
-                style={{ textAlign: 'left', border: 'none', background: f.id === atual.id ? 'var(--accent-soft)' : 'transparent', padding: '5px 8px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', gap: 6 }}
+                className={`rb-menuitem fam-lista-item${f.id === atual.id ? ' on' : ''}`}
                 onClick={() => { setSelecionada(f.id); setErro(null); }}
               >
                 <span>{f.name || t('tg_unnamed')}</span>
@@ -131,50 +128,51 @@ export function TagFamiliesDialog(): ReactElement {
         }
         config={
           <>
-            {erro ? <div className="error" role="alert" style={{ marginBottom: 8 }}>{erro}</div> : null}
+            {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
             <TagFamilyPreview family={atual} />
-            <div style={{ height: 8 }} />
+            <div className="fam-gap" />
             <Row label={t('tg_fld_name')} htmlFor="tfam-name">
               <TextField id="tfam-name" value={atual.name} onCommit={(v) => trocar({ name: v })} />
             </Row>
             <Row label={t('tg_fld_default')}>
-              <Check id="tfam-default" checked={padrao === atual.id} onChange={() => setPadrao(atual.id)}>{t('tg_use_for_new')}</Check>
+              <Alternar id="tfam-default" checked={padrao === atual.id} onChange={() => setPadrao(atual.id)}>{t('tg_use_for_new')}</Alternar>
             </Row>
             <Row label={t('tg_fld_format')} htmlFor="tfam-format">
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
+              <div className="fam-form-col">
                 <textarea
                   id="tfam-format"
-                  className="input wide"
+                  className="input wide fam-textarea"
                   rows={2}
                   value={atual.format}
-                  style={{ resize: 'vertical', minHeight: 42, fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}
                   onChange={(e) => trocar({ format: e.target.value })}
                 />
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                <div className="fam-form-row">
                   {TAG_TOKENS.map((tok) => (
-                    <button
+                    <Botao
                       key={tok}
-                      type="button"
-                      className="btn small"
+                      variante="small"
                       onClick={() => trocar({ format: `${atual.format}{${tok}}` })}
                     >
                       {`{${tok}}`}
-                    </button>
+                    </Botao>
                   ))}
                 </div>
-                <span className="soft" style={{ fontSize: 11 }}>{t('tg_tokens_hint')}</span>
+                <span className="soft fam-token-hint">{t('tg_tokens_hint')}</span>
               </div>
             </Row>
             <Row label={t('tg_fld_shape')} htmlFor="tfam-shape">
-              <select id="tfam-shape" className="select" value={atual.shape} onChange={(e) => trocar({ shape: e.target.value as TagShape })}>
-                {TAG_SHAPES.map((s) => <option key={s} value={s}>{t(SHAPE_KEY[s])}</option>)}
-              </select>
+              <Lista
+                id="tfam-shape"
+                value={atual.shape}
+                opcoes={TAG_SHAPES.map((s) => ({ valor: s, rotulo: t(SHAPE_KEY[s]) }))}
+                onChange={(v) => trocar({ shape: v as TagShape })}
+              />
             </Row>
             <Row label={t('tg_fld_text_size')} htmlFor="tfam-mm">
               <NumField id="tfam-mm" value={atual.textMm} decimals={1} unit="mm" min={1} max={6} onCommit={(v) => trocar({ textMm: v })} />
             </Row>
             <Row label={t('tg_fld_fill')} htmlFor="tfam-fill">
-              <Check id="tfam-fill" checked={atual.fill === true} onChange={(v) => trocar({ fill: v })}>{t('tg_fld_fill_hint')}</Check>
+              <Alternar id="tfam-fill" checked={atual.fill === true} onChange={(v) => trocar({ fill: v })}>{t('tg_fld_fill_hint')}</Alternar>
             </Row>
           </>
         }

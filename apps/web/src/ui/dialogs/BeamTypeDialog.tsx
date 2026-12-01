@@ -11,6 +11,7 @@ import {
   duplicateBeamType,
 } from '../../editor/structuralTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Lista } from '../kit/index.ts';
 import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
@@ -105,16 +106,16 @@ export function BeamTypeDialog({ typeId: propTypeId }: { typeId?: string } = {})
               <TextField id="bt-desc" value={draft.description} onCommit={(v) => set({ description: v })} />
             </FamilyRow>
             <FamilyRow label={t('str_fld_section_shape')} htmlFor="bt-shape">
-              <select
+              <Lista
                 id="bt-shape"
-                className="select"
                 value={draft.shape}
-                onChange={(e) => set({ shape: e.target.value as BeamShape })}
-              >
-                <option value="rect">{t('str_shape_rect')}</option>
-                <option value="t-section">{t('str_shape_tsection')}</option>
-                <option value="i-section">{t('str_shape_isection')}</option>
-              </select>
+                opcoes={[
+                  { valor: 'rect', rotulo: t('str_shape_rect') },
+                  { valor: 't-section', rotulo: t('str_shape_tsection') },
+                  { valor: 'i-section', rotulo: t('str_shape_isection') },
+                ]}
+                onChange={(v) => set({ shape: v as BeamShape })}
+              />
             </FamilyRow>
 
             <FamilyRow label={t('str_fld_section_width')} htmlFor="bt-w">
@@ -157,21 +158,17 @@ export function BeamTypeDialog({ typeId: propTypeId }: { typeId?: string } = {})
             )}
 
             <FamilyRow label={t('stt_f_materialId')} htmlFor="bt-mat">
-              <select
+              <Lista
                 id="bt-mat"
-                className="select"
                 value={draft.materialId}
-                onChange={(e) => set({ materialId: e.target.value })}
-              >
-                {Object.values(p.materials).map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
+                opcoes={Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                onChange={(v) => set({ materialId: v })}
+              />
             </FamilyRow>
             <FamilyRow label={t('str_fld_cost_m3')} htmlFor="bt-cost">
               <NumField id="bt-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
             </FamilyRow>
-            {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+            {error && <Aviso nivel="erro">{error}</Aviso>}
           </>
         }
         previa={

@@ -4,6 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateFloorType, floorTypeDeleteBlock, floorTypeError, floorTypeUsage, tryDeleteFloorType } from '../../editor/typeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Dica } from '../kit/index.ts';
 import { coreHint } from './coreHint.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
@@ -82,16 +83,16 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
             <>
               <TabelaCamadas key={draft.id} tipo="floor" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="ft-layer" faceTopo={t('dlt_floor_top')} faceFundo={t('dlt_col_face')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', floorTypeThickness(draft))}</strong></div>
-                <p className="hint">{nucleo.text}</p>
-                {temPrioridadeEmpatada(draft.layers) && <p className="hint">{t('dlt_layers_tied_priority')}</p>}
+                <Dica>{nucleo.text}</Dica>
+                {temPrioridadeEmpatada(draft.layers) && <Dica>{t('dlt_layers_tied_priority')}</Dica>}
               </TabelaCamadas>
-              {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+              {error && <Aviso nivel="erro">{error}</Aviso>}
             </>
           }
           previa={
             <>
               <FloorSectionPreview type={draft} materials={p.materials} />
-              <p className="hint" style={{ padding: '8px 2px' }}>{t('dlt_floor_help')}</p>
+              <Dica>{t('dlt_floor_help')}</Dica>
             </>
           }
         />
