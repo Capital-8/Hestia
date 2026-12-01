@@ -440,9 +440,10 @@ fn constantes_da_sombra_rasante_batem_com_params_rs() {
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_SLOPE_TAN_MAX"), SHADOW_SLOPE_TAN_MAX);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_NORMAL_OFFSET_MAX_M"), SHADOW_NORMAL_OFFSET_MAX_M);
     assert_eq!(wgsl_const_f32(SCREEN_SHADER, "SHADOW_GRAZING_FADE_COS"), SHADOW_GRAZING_FADE_COS);
-    // A terminação suave entra no termo do sol e o PCSS usa o gap de plano por tap.
+    // A terminação suave entra no termo do sol e o PCSS usa o gap de plano direcional por centro de texel.
     assert!(SCREEN_SHADER.contains("visibility * cloud_visibility * termination"));
-    assert!(SCREEN_SHADER.contains("shadow_plane_gap(length(offset)"));
+    assert!(SCREEN_SHADER.contains("shadow_plane_gap(length(delta)"));
+    assert!(SCREEN_SHADER.contains("caster_slope"));
 }
 
 /// W63: o passe do CSM grava o bias do caster em `frag_depth` (constante + `slopeScale` do

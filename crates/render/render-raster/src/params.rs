@@ -36,8 +36,12 @@ pub const SHADOW_DEPTH_PADDING_M: f32 = 1.0;
 pub const SHADOW_NORMAL_OFFSET_TEXELS: f32 = 1.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — bias constante (forma `constBias`), em texels da cascata; calibrado por imagem no F2.4.
 pub const SHADOW_CONST_BIAS_TEXELS: f32 = 1.0;
-// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias de inclinação (forma `slopeBias`), em texels × tan(θ); calibrado por imagem no F2.4.
-pub const SHADOW_SLOPE_BIAS_TEXELS: f32 = 1.0;
+// spec: SPEC-GI-RT-SOMBRAS §1.2 — bias de inclinação do receptor; em `shadow.wgsl` o caster já grava
+// `SHADOW_CASTER_SLOPE_SCALE = 1.0 * max(|dpdx|, |dpdy|)` afastando do sol e `screen.wgsl` compensa o
+// plano por texel via `slope_xy` direcional (`delta = q + 0.5 - uv_texel`). Somar `texel * tan_t` aqui
+// duplicava o viés sem teto em metros e fazia o sol da prévia 1024² atravessar telhados de 9,5 cm e
+// paredes de 14 cm nas junções.
+pub const SHADOW_SLOPE_BIAS_TEXELS: f32 = 0.0;
 // spec: SPEC-GI-RT-SOMBRAS §1.2 — teto do `tan θ` (normal geométrica ao sol) no viés por inclinação; com o
 // sol quase paralelo à face o `tan` cresce sem limite e o teto evita bias infinito (a luz já é esmaecida).
 pub const SHADOW_SLOPE_TAN_MAX: f32 = 64.0;

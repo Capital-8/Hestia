@@ -13,9 +13,10 @@
 //! de 0° a 85° sem acne e painel de 18 mm com sombra contínua, sem vazamento.
 
 use crate::params::{
-    SHADOW_BLOCKER_MIN_TEXELS, SHADOW_BLOCKER_SEARCH_DEPTH_M, SHADOW_CASTER_CONST_TEXELS, SHADOW_CASTER_SLOPE_SCALE, SHADOW_CONST_BIAS_TEXELS,
-    SHADOW_CONTACT_HARDENING, SHADOW_GEOM_FACING_FADE, SHADOW_LIGHT_TAN_MAX, SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_NORMAL_OFFSET_TEXELS,
-    SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_SLOPE_BIAS_TEXELS, SHADOW_SLOPE_TAN_MAX,
+    SHADOW_BLOCKER_DIST_WEIGHT, SHADOW_BLOCKER_MIN_TEXELS, SHADOW_BLOCKER_SEARCH_DEPTH_M, SHADOW_CASTER_CONST_TEXELS, SHADOW_CASTER_SLOPE_SCALE,
+    SHADOW_CONST_BIAS_TEXELS, SHADOW_CONTACT_FAST_TEXELS, SHADOW_CONTACT_HARDENING, SHADOW_GEOM_FACING_FADE, SHADOW_LIGHT_TAN_MAX,
+    SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_NORMAL_OFFSET_TEXELS, SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_PENUMBRA_MIN_TEXELS, SHADOW_SLOPE_BIAS_TEXELS,
+    SHADOW_SLOPE_TAN_MAX,
 };
 use crate::shadow_bias::{slope_tan_capped, smoothstep};
 
@@ -111,8 +112,29 @@ fn mix(a: f32, b: f32, t: f32) -> f32 {
     a + (b - a) * t
 }
 
-/// PCF bilinear: pondera 4 texels pela posição fracionária (espelho de `lit_bilinear`).
-fn lit_bilinear<F: Fn(i32, i32) -> f32>(map: &F, texel_u: f32, texel_v: f32, q_tap: f32) -> f32 {
+struct PlaneEval {
+    uv_ref_u: f32,
+    uv_ref_v: f32,
+    q_rec: f32,
+    slope_u: f32,
+    slope_v: f32,
+    caster_slope: f32,
+    texel: f32,
+    tan_t: f32,
+}
+
+impl PlaneEval {
+    fn q_plane(&self, qu: i32, qv: i32) -> f32 {
+        let delta_u = qu as f32 + 0.5 - self.uv_ref_u;
+        let delta_v = qv as f32 + 0.5 - self.uv_ref_v;
+        let iso_gap_m = (delta_u * delta_u + delta_v * delta_v).sqrt() * self.texel * self.tan_t;
+        let dir_gap_m = ((delta_u * self.slope_u + delta_v * self.slope_v - self.caster_slope) * self.texel).clamp(0.0, iso_gap_m);
+        self.q_rec - dir_gap_m
+    }
+}
+
+/// PCF bilinear com compensação direcional por texel (`delta = q + 0.5 - uv_ref`).
+fn lit_bilinear_plane<F: Fn(i32, i32) -> f32>(map: &F, texel_u: f32, texel_v: f32, plane: &PlaneEval) -> f32 {
     let base_fu = texel_u - 0.5;
     let base_fv = texel_v - 0.5;
     let base_u = base_fu.floor();
@@ -120,7 +142,11 @@ fn lit_bilinear<F: Fn(i32, i32) -> f32>(map: &F, texel_u: f32, texel_v: f32, q_t
     let fu = base_fu - base_u;
     let fv = base_fv - base_v;
     let (bu, bv) = (base_u as i32, base_v as i32);
-    let lit = |du: i32, dv: i32| if map(bu + du, bv + dv) >= q_tap { 1.0 } else { 0.0 };
+    let lit = |du: i32, dv: i32| {
+        let qu = bu + du;
+        let qv = bv + dv;
+        if map(qu, qv) >= plane.q_plane(qu, qv) { 1.0 } else { 0.0 }
+    };
     let s00 = lit(0, 0);
     let s10 = lit(1, 0);
     let s01 = lit(0, 1);
@@ -158,60 +184,76 @@ where
     let tan_light = params.light_tan;
     let search_texels = (tan_light * params.blocker_search_depth_m / texel).clamp(params.blocker_min_texels, params.penumbra_max_texels);
     let blockers = params.blocker_taps;
-    let blocker_steps = if blockers > 0 && search_texels > 3.0 {
-        (blockers * 2).max(16)
+    let blocker_steps = if blockers > 0 && search_texels > 6.0 {
+        (blockers + 4).min(16)
     } else {
         blockers
     };
     let mut blocker_sum = 0.0;
-    let mut blocker_count = 0.0;
-    let q_center = map(uv_u.floor() as i32, uv_v.floor() as i32);
-    if q_center < q_rec {
-        blocker_sum += q_rec - q_center;
-        blocker_count += 1.0;
+    let mut blocker_weight = 0.0;
+    let mut blocker_hits = 0_u32;
+    let plane = PlaneEval {
+        uv_ref_u: uv_u,
+        uv_ref_v: uv_v,
+        q_rec,
+        slope_u,
+        slope_v,
+        caster_slope: slope_u.abs().max(slope_v.abs()).min(tan_t),
+        texel,
+        tan_t,
+    };
+    let qu_c = uv_u.floor() as i32;
+    let qv_c = uv_v.floor() as i32;
+    let q_plane_c = plane.q_plane(qu_c, qv_c);
+    let q_center = map(qu_c, qv_c);
+    if q_center < q_plane_c {
+        blocker_sum += q_plane_c - q_center;
+        blocker_weight += 1.0;
+        blocker_hits += 1;
     }
     for i in 0..blocker_steps {
+        let u_norm = ((i as f32 + 0.5) / blocker_steps as f32).sqrt();
         let (ox, oy) = spiral_offset(i, blocker_steps, rot);
         let offset_u = ox * search_texels;
         let offset_v = oy * search_texels;
-        let q_s = map((uv_u + offset_u).floor() as i32, (uv_v + offset_v).floor() as i32);
-        let distance_texels = (offset_u * offset_u + offset_v * offset_v).sqrt();
-        let iso_gap_m = distance_texels * texel * tan_t;
-        let dir_gap_m = ((offset_u * slope_u + offset_v * slope_v) * texel).clamp(0.0, iso_gap_m);
-        let q_plane = q_rec - dir_gap_m;
+        let qu = (uv_u + offset_u).floor() as i32;
+        let qv = (uv_v + offset_v).floor() as i32;
+        let q_s = map(qu, qv);
+        let q_plane = plane.q_plane(qu, qv);
         if q_s < q_plane {
-            blocker_sum += q_plane - q_s;
-            blocker_count += 1.0;
+            let w = 1.0 / (1.0 + SHADOW_BLOCKER_DIST_WEIGHT * u_norm * u_norm);
+            blocker_sum += w * (q_plane - q_s);
+            blocker_weight += w;
+            blocker_hits += 1;
         }
     }
-    if blocker_count < 0.5 {
+    if blocker_hits == 0 {
         return 1.0;
     }
-    let mean_gap_m = blocker_sum / blocker_count;
+    let mean_gap_m = blocker_sum / blocker_weight.max(1e-6);
     let penumbra_m = params.contact * mean_gap_m * tan_light;
-    let penumbra_texels = (penumbra_m / texel).clamp(1.0, params.penumbra_max_texels);
+    let penumbra_texels = (penumbra_m / texel).clamp(SHADOW_PENUMBRA_MIN_TEXELS, params.penumbra_max_texels);
     let filters = params.filter_taps;
     if filters == 0 {
         return 1.0;
     }
-    let long_penumbra = if penumbra_texels > 8.0 {
-        (filters * 6).max(48)
-    } else {
-        (filters * 4).max(32)
-    };
+    if blocker_hits == blocker_steps + 1 && penumbra_texels <= search_texels * 0.75 {
+        return 0.0;
+    }
+    if penumbra_texels <= SHADOW_CONTACT_FAST_TEXELS {
+        return lit_bilinear_plane(&map, uv_u, uv_v, &plane);
+    }
+    let mid_steps = (filters + 4).min(32);
+    let wide_steps = (filters + 8).min(32);
+    let long_penumbra = if penumbra_texels > 6.0 { wide_steps } else { mid_steps };
     let filter_steps = if penumbra_texels > 1.5 { long_penumbra } else { filters };
+    let rot_filter = rot + std::f32::consts::FRAC_PI_3;
     let mut lit = 0.0;
     for i in 0..filter_steps {
-        let (ox, oy) = spiral_offset(i, filter_steps, rot);
+        let (ox, oy) = spiral_offset(i, filter_steps, rot_filter);
         let offset_u = ox * penumbra_texels;
         let offset_v = oy * penumbra_texels;
-        let distance_texels = (offset_u * offset_u + offset_v * offset_v).sqrt();
-        // `+0,5` texel cobre a vizinhança bilinear sobre a inclinação direcional, limitado pelo gap isotrópico.
-        let iso_gap_m = (distance_texels + 1.0) * texel * tan_t;
-        let bil_pad_m = 0.5 * texel * tan_t;
-        let dir_gap_m = (((offset_u * slope_u + offset_v * slope_v) * texel).max(0.0) + bil_pad_m).min(iso_gap_m);
-        let q_tap = q_rec - dir_gap_m;
-        lit += lit_bilinear(&map, uv_u + offset_u, uv_v + offset_v, q_tap);
+        lit += lit_bilinear_plane(&map, uv_u + offset_u, uv_v + offset_v, &plane);
     }
     lit / filter_steps as f32
 }
@@ -451,5 +493,104 @@ mod tests {
         };
         let vis_lit = cascade_visibility([0.0, 0.0, -1.0], wall_normal, sun, frame, 0.4, &params, bare_wall);
         assert_eq!(vis_lit, 1.0, "parede exposta ao sol não pode gerar acne ({vis_lit})");
+    }
+
+    #[test]
+    fn juncao_parede_telhado_e_canto_rasante_em_previa_1024_nao_vaza_sol() {
+        // Reproduz a geometria de `previa_juncoes` (prévia balanced 1024², texel ~2,25 cm):
+        // parede interna `wN` em y = 0 (n = (0, -1, 0)) recebe sol oblíquo rasante vindo de
+        // [-0,85, -0,15, 0,50] (cos_t ≈ 0,15), ocluída por telhado fino (9,5 cm, z_topo = 0,095) e
+        // parede perpendicular wW (14 cm, x_ext = -0,14). Sem o teto ao slope_bias e sem bilinear
+        // direcional por texel, a prévia vaza sol nas duas junções.
+        let raw_sun = [-0.85_f32, -0.15, 0.50];
+        let len = (raw_sun[0] * raw_sun[0] + raw_sun[1] * raw_sun[1] + raw_sun[2] * raw_sun[2]).sqrt();
+        let sun = [raw_sun[0] / len, raw_sun[1] / len, raw_sun[2] / len];
+        let basis = crate::shadow::light_basis(sun).expect("base solar válida");
+        let to_f32 = |v: [f64; 3]| [v[0] as f32, v[1] as f32, v[2] as f32];
+        let frame = (to_f32(basis.right), to_f32(basis.up), to_f32(basis.forward));
+        let (right, up, forward) = frame;
+
+        let texel = 0.0225_f32;
+        let params = ReceiverParams::high(texel, crate::shadow::light_tan(0.5));
+        let wall_normal = [0.0_f32, -1.0, 0.0];
+        let tan_roof = (1.0 - sun[2] * sun[2]).max(0.0).sqrt() / sun[2];
+        let tan_ww = (1.0 - sun[0] * sun[0]).max(0.0).sqrt() / (-sun[0]);
+        let tan_wn = tan_capped(dot(wall_normal, sun), SHADOW_SLOPE_TAN_MAX);
+
+        let room = |i: i32, j: i32| {
+            let u = (i as f32 + 0.5) * texel;
+            let v = (j as f32 + 0.5) * texel;
+            let mut best = 100.0_f32;
+            // Telhado fino contínuo acima (topo em z = 0,095 m, beiral y <= 0,5, x >= -0,5).
+            let q_roof = (0.095 - (u * right[2] + v * up[2])) / forward[2];
+            let x_roof = u * right[0] + v * up[0] + q_roof * forward[0];
+            let y_roof = u * right[1] + v * up[1] + q_roof * forward[1];
+            if y_roof <= 0.5 && x_roof >= -0.5 {
+                best = best.min(caster_depth_m(q_roof, texel, texel * tan_roof));
+            }
+            // Parede oeste `wW` de 14 cm (face externa ao sol em x = -0,14, y <= 0,14, z <= 0,095).
+            let q_ww = (-0.14 - (u * right[0] + v * up[0])) / forward[0];
+            let y_ww = u * right[1] + v * up[1] + q_ww * forward[1];
+            let z_ww = u * right[2] + v * up[2] + q_ww * forward[2];
+            if y_ww <= 0.14 && z_ww <= 0.095 {
+                best = best.min(caster_depth_m(q_ww, texel, texel * tan_ww));
+            }
+            // Própria parede `wN` (y = 0, x >= -0,14, z <= 0).
+            let q_wn = -(u * right[1] + v * up[1]) / forward[1];
+            let x_wn = u * right[0] + v * up[0] + q_wn * forward[0];
+            let z_wn = u * right[2] + v * up[2] + q_wn * forward[2];
+            if x_wn >= -0.14 && z_wn <= 0.0 {
+                best = best.min(caster_depth_m(q_wn, texel, texel * tan_wn));
+            }
+            best
+        };
+
+        // Junção parede-telhado (x = 1,0 m, perto do encontro z = 0): zero vazamento de sol.
+        for z in [-0.01_f32, -0.04, -0.08] {
+            let vis = cascade_visibility([1.0, 0.0, z], wall_normal, sun, frame, 0.4, &params, room);
+            assert_eq!(vis, 0.0, "vazamento na junção parede-telhado em z={z} ({vis})");
+        }
+        // Junção parede-parede (z = -1,5 m, perto da quina x = 0): zero vazamento de sol.
+        for x in [0.01_f32, 0.04, 0.08] {
+            let vis = cascade_visibility([x, 0.0, -1.5], wall_normal, sun, frame, 0.4, &params, room);
+            assert_eq!(vis, 0.0, "vazamento na junção parede-parede em x={x} ({vis})");
+        }
+
+        // Controle positivo: mesma parede sem cobertura nem parede lateral segue 100% iluminada.
+        let bare_wall = |i: i32, j: i32| {
+            let u = (i as f32 + 0.5) * texel;
+            let v = (j as f32 + 0.5) * texel;
+            let q_wn = -(u * right[1] + v * up[1]) / forward[1];
+            caster_depth_m(q_wn, texel, texel * tan_wn)
+        };
+        let vis_lit = cascade_visibility([1.0, 0.0, -1.5], wall_normal, sun, frame, 0.4, &params, bare_wall);
+        assert_eq!(vis_lit, 1.0, "parede exposta ao sol não pode gerar acne ({vis_lit})");
+
+        // Verificação diagonal em 45° e 80° com o bilinear direcional (zero acne sub-texel).
+        for degrees in [45.0_f32, 80.0] {
+            let theta = degrees.to_radians();
+            let (sin, cos) = theta.sin_cos();
+            let inv_s2 = std::f32::consts::FRAC_1_SQRT_2;
+            let normal = [sin * inv_s2, sin * inv_s2, cos];
+            let z_sun = [0.0_f32, 0.0, 1.0];
+            let z_frame = zenith_frame();
+            let slope = texel * tan_capped(cos, SHADOW_SLOPE_TAN_MAX);
+            let diag_map = PlaneMap {
+                q0: 0.0,
+                du: slope * inv_s2,
+                dv: slope * inv_s2,
+                texel,
+            };
+            let stored = |i, j| diag_map.stored(i, j);
+            for fu in [0.0_f32, 0.35, 0.75, 0.99] {
+                for fv in [0.0_f32, 0.5, 0.99] {
+                    let um = (2.0 + fu) * texel;
+                    let vm = (3.0 + fv) * texel;
+                    let z = -(um + vm) * (sin / cos) * inv_s2;
+                    let v = cascade_visibility([um, vm, z], normal, z_sun, z_frame, 0.7, &params, stored);
+                    assert_eq!(v, 1.0, "acne diagonal em {degrees}° f=({fu},{fv}) -> {v}");
+                }
+            }
+        }
     }
 }
