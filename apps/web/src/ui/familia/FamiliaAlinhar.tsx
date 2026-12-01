@@ -1,5 +1,7 @@
 import type { ModoAlinhar, ReferenciaAlinhar } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Aviso, Botao, Lista, Secao } from '../kit/index.ts';
 import { alinharAninhadosSelecionados, distribuirAninhadosSelecionados } from './aninhadoAlinhar.ts';
 import { useFamilia } from './familiaStore.ts';
 import './familiaAninhado.css';
@@ -28,6 +30,7 @@ interface Recusa {
 }
 
 export function FamiliaAlinhar(): ReactElement | null {
+  const { t } = useT();
   const ids = useFamilia((s) => s.aninhadosSel);
   const [referencia, setReferencia] = useState<ReferenciaAlinhar>('conjunto');
   const [recusa, setRecusa] = useState<Recusa | null>(null);
@@ -39,48 +42,46 @@ export function FamiliaAlinhar(): ReactElement | null {
 
   return (
     <li className="l2 fam-alinhar">
-      <div className="fam-alinhar-titulo">Alinhar e distribuir ({ids.length} módulos)</div>
-      {GRUPOS.map((g) => (
-        <div key={g.eixo} className="fam-alinhar-linha" role="group" aria-label={`Alinhar no eixo ${g.eixo}`}>
-          <span className="fam-alinhar-eixo">{g.eixo}</span>
-          {g.itens.map((it) => (
-            <button
-              key={it.modo}
-              type="button"
-              className="fam-alinhar-btn"
-              title={`Alinhar ${it.rotulo.toLowerCase()} no eixo ${g.eixo}`}
-              onClick={() => registrar(alinharAninhadosSelecionados(ids, it.modo, referencia))}
+      <Secao titulo={t('fam_ui_alinhar_titulo', { n: ids.length })}>
+        {GRUPOS.map((g) => (
+          <div key={g.eixo} className="fam-alinhar-linha" role="group" aria-label={t('fam_ui_alinhar_eixo', { eixo: g.eixo })}>
+            <span className="fam-alinhar-eixo">{g.eixo}</span>
+            {g.itens.map((it) => (
+              <Botao
+                key={it.modo}
+                variante="small"
+                title={t('fam_ui_alinhar_eixo', { eixo: g.eixo })}
+                onClick={() => registrar(alinharAninhadosSelecionados(ids, it.modo, referencia))}
+              >
+                {it.rotulo}
+              </Botao>
+            ))}
+          </div>
+        ))}
+        <label className="fam-alinhar-linha">
+          <span className="fam-alinhar-eixo">{t('fam_ui_ref')}</span>
+          <Lista
+            value={referencia}
+            ariaLabel={t('fam_ui_ref')}
+            opcoes={REFERENCIAS.map((r) => ({ valor: r.valor, rotulo: r.rotulo }))}
+            onChange={(v) => setReferencia(v as ReferenciaAlinhar)}
+          />
+        </label>
+        <div className="fam-alinhar-linha">
+          {(['X', 'Y', 'Z'] as const).map((eixo) => (
+            <Botao
+              key={eixo}
+              variante="small"
+              disabled={ids.length < 3}
+              title={ids.length < 3 ? t('fam_ui_distribuir_min') : t('fam_ui_distribuir_eixo', { eixo })}
+              onClick={() => registrar(distribuirAninhadosSelecionados(ids, eixo.toLowerCase() as 'x' | 'y' | 'z', 'espacos_iguais'))}
             >
-              {it.rotulo}
-            </button>
+              {t('fam_ui_distribuir_botao', { eixo })}
+            </Botao>
           ))}
         </div>
-      ))}
-      <label className="fam-alinhar-linha">
-        <span className="fam-alinhar-eixo">Ref.</span>
-        <select
-          className="fam-alinhar-select"
-          value={referencia}
-          onChange={(e) => setReferencia(e.target.value as ReferenciaAlinhar)}
-        >
-          {REFERENCIAS.map((r) => <option key={r.valor} value={r.valor}>{r.rotulo}</option>)}
-        </select>
-      </label>
-      <div className="fam-alinhar-linha">
-        {(['X', 'Y', 'Z'] as const).map((eixo) => (
-          <button
-            key={eixo}
-            type="button"
-            className="fam-alinhar-btn"
-            disabled={ids.length < 3}
-            title={ids.length < 3 ? 'Distribuir exige três ou mais módulos' : `Distribuir em espaços iguais no eixo ${eixo}`}
-            onClick={() => registrar(distribuirAninhadosSelecionados(ids, eixo.toLowerCase() as 'x' | 'y' | 'z', 'espacos_iguais'))}
-          >
-            Distribuir em {eixo}
-          </button>
-        ))}
-      </div>
-      {motivo !== null && <p role="alert" className="fam-alinhar-erro">{motivo}</p>}
+        {motivo !== null && <Aviso nivel="erro">{motivo}</Aviso>}
+      </Secao>
     </li>
   );
 }
