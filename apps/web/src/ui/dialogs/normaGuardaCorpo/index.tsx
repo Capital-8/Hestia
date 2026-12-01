@@ -1,4 +1,4 @@
-import { useState, type ReactElement, type ReactNode } from 'react';
+import { useState, type ReactElement } from 'react';
 import {
   NORMA_GC_PADRAO_ID,
   newId,
@@ -12,7 +12,8 @@ import {
 import { editor, useProject } from '../../../editor/controller.ts';
 import { useI18n, useT, type Dict } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
-import { Check, NumField, Row, TextField } from '../../fields.tsx';
+import { NumField, TextField } from '../../fields.tsx';
+import { Alternar, Aviso, Dica, LinhaCampo, Lista, Rodape, Secao } from '../../kit/index.ts';
 import { Dialog } from '../Dialog.tsx';
 
 type Chave = keyof Dict;
@@ -114,67 +115,87 @@ export function NormaGuardaCorpoDialog(): ReactElement | null {
     run(() => editor.store.exec({ type: 'setNormaGuardaCorpo', id: draft.id }, t('gc6c_norm_use_project')));
   };
 
-  const footer: ReactNode = (
-    <>
-      {draft.id !== projetoId && salvo && <button type="button" className="link" onClick={remove}>{t('gc6c_delete_type')}</button>}
-      <button type="button" className="link" onClick={duplicate}>{t('gc6c_duplicate')}</button>
-      {preset && <button type="button" className="link" onClick={() => setDraft(structuredClone(preset))}>{t('gc6c_norm_restore')}</button>}
-      <span style={{ flex: 1 }} />
-      <button type="button" onClick={close}>{t('gc6c_cancel')}</button>
-      <button type="button" onClick={save} disabled={!!issue}>{t('gc6c_save')}</button>
-      <button type="button" className="apply" disabled={!salvo || draft.id === projetoId} onClick={useInProject}>{t('gc6c_norm_use_project')}</button>
-    </>
-  );
-
   return (
-    <Dialog title={t('gc6c_norm_title')} sub={t('gc6c_norm_in_project')} onClose={close} footer={footer} size="wide">
-      <Row label={t('gc6c_norm_profile')} htmlFor="gc-norm-sel">
-        <select id="gc-norm-sel" className="select" value={sel} onChange={(e) => setSel(e.target.value)}>
-          {Object.values(perfis).map((pf) => (
-            <option key={pf.id} value={pf.id}>{pf.name}{pf.id === projetoId ? ` (${t('gc6c_norm_in_project')})` : ''}</option>
-          ))}
-        </select>
-      </Row>
-      <p className="hint">{t('gc6c_norm_hint')}</p>
-      {(issue || erro) && <p className="hint" role="alert">{erro ?? issue}</p>}
-      <Row label={t('gc6c_norm_name')} htmlFor="gc-norm-name"><TextField id="gc-norm-name" value={draft.name} onCommit={(v) => set({ name: v })} /></Row>
-      <Row label={t('gc6c_norm_country')} htmlFor="gc-norm-pais"><TextField id="gc-norm-pais" value={draft.pais} onCommit={(v) => set({ pais: v.toUpperCase().slice(0, 2) })} /></Row>
-      <Row label={t('gc6c_norm_use')} htmlFor="gc-norm-uso">
-        <select id="gc-norm-uso" className="select" value={draft.uso} onChange={(e) => set({ uso: e.target.value as PerfilNorma['uso'] })}>
-          <option value="geral">{t('gc6c_nu_general')}</option>
-          <option value="residencial">{t('gc6c_nu_residential')}</option>
-          <option value="publico">{t('gc6c_nu_public')}</option>
-          <option value="saida-emergencia">{t('gc6c_nu_exit')}</option>
-        </select>
-      </Row>
-      <Check id="gc-norm-verif" checked={draft.verificado} onChange={(v) => set({ verificado: v })}>{t('gc6c_norm_verified')}</Check>
-      <h3>{t('gc6c_norm_limits')}</h3>
-      {NUMERICOS.map(([k, label]) => (
-        <Row key={k} label={t(label)} htmlFor={`gc-lim-${k}`}>
-          <span>
-            <NumField id={`gc-lim-${k}`} value={(limites[k] as number | undefined) ?? null} decimals={3} min={0} onCommit={(v) => setLim(k, v)} onClear={() => setLim(k, undefined)} />
-            <small className="hint"> {fonteTexto(draft.fontes[k], t('gc6c_norm_pending'))}</small>
-          </span>
-        </Row>
-      ))}
-      <Row label={t('gc6c_lim_alta_acima')} htmlFor="gc-lim-alta-acima">
-        <NumField id="gc-lim-alta-acima" value={limites.alturaMinimaAlta?.acimaDe ?? null} decimals={3} min={0} onCommit={(v) => setLim('alturaMinimaAlta', { acimaDe: v, altura: limites.alturaMinimaAlta?.altura ?? v })} onClear={() => setLim('alturaMinimaAlta', undefined)} />
-      </Row>
-      <Row label={t('gc6c_lim_alta_altura')} htmlFor="gc-lim-alta-altura">
-        <NumField id="gc-lim-alta-altura" value={limites.alturaMinimaAlta?.altura ?? null} decimals={3} min={0} onCommit={(v) => setLim('alturaMinimaAlta', { acimaDe: limites.alturaMinimaAlta?.acimaDe ?? v, altura: v })} onClear={() => setLim('alturaMinimaAlta', undefined)} />
-      </Row>
-      <Row label={t('gc6c_lim_cor_extra')} htmlFor="gc-lim-extra">
-        <TextField
-          id="gc-lim-extra"
-          value={(limites.corrimaoAlturasAdicionais ?? []).join('; ')}
-          onCommit={(v) => {
-            const lista = v.split(';').map((x) => Number(x.trim().replace(',', '.'))).filter((x) => Number.isFinite(x) && x > 0);
-            setLim('corrimaoAlturasAdicionais', lista.length > 0 ? lista : undefined);
-          }}
+    <Dialog
+      title={t('gc6c_norm_title')}
+      sub={t('gc6c_norm_in_project')}
+      onClose={close}
+      size="wide"
+      footer={
+        <Rodape
+          esquerda={
+            <>
+              {draft.id !== projetoId && salvo && <button type="button" className="link" onClick={remove}>{t('gc6c_delete_type')}</button>}
+              <button type="button" className="link" onClick={duplicate}>{t('gc6c_duplicate')}</button>
+              {preset && <button type="button" className="link" onClick={() => setDraft(structuredClone(preset))}>{t('gc6c_norm_restore')}</button>}
+            </>
+          }
+          onCancelar={close}
+          onAplicar={useInProject}
+          onOk={save}
+          aplicarDesabilitado={!salvo || draft.id === projetoId}
+          okDesabilitado={!!issue}
         />
-      </Row>
-      <Check id="gc-lim-dois" checked={limites.corrimaoDoisLados === true} onChange={(v) => setLim('corrimaoDoisLados', v)}>{t('gc6c_lim_cor_dois')}</Check>
-      <Check id="gc-lim-cont" checked={limites.corrimaoContinuo === true} onChange={(v) => setLim('corrimaoContinuo', v)}>{t('gc6c_lim_cor_cont')}</Check>
+      }
+    >
+      <LinhaCampo rotulo={t('gc6c_norm_profile')} id="gc-norm-sel">
+        <Lista
+          id="gc-norm-sel"
+          value={sel}
+          onChange={setSel}
+          opcoes={Object.values(perfis).map((pf) => ({
+            valor: pf.id,
+            rotulo: `${pf.name}${pf.id === projetoId ? ` (${t('gc6c_norm_in_project')})` : ''}`,
+          }))}
+        />
+      </LinhaCampo>
+      <Dica>{t('gc6c_norm_hint')}</Dica>
+      {(issue || erro) && <Aviso nivel="erro">{erro ?? issue}</Aviso>}
+      <LinhaCampo rotulo={t('gc6c_norm_name')} id="gc-norm-name">
+        <TextField id="gc-norm-name" value={draft.name} onCommit={(v) => set({ name: v })} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('gc6c_norm_country')} id="gc-norm-pais">
+        <TextField id="gc-norm-pais" value={draft.pais} onCommit={(v) => set({ pais: v.toUpperCase().slice(0, 2) })} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('gc6c_norm_use')} id="gc-norm-uso">
+        <Lista
+          id="gc-norm-uso"
+          value={draft.uso}
+          onChange={(v) => set({ uso: v as PerfilNorma['uso'] })}
+          opcoes={[
+            { valor: 'geral', rotulo: t('gc6c_nu_general') },
+            { valor: 'residencial', rotulo: t('gc6c_nu_residential') },
+            { valor: 'publico', rotulo: t('gc6c_nu_public') },
+            { valor: 'saida-emergencia', rotulo: t('gc6c_nu_exit') },
+          ]}
+        />
+      </LinhaCampo>
+      <Alternar id="gc-norm-verif" checked={draft.verificado} onChange={(v) => set({ verificado: v })}>{t('gc6c_norm_verified')}</Alternar>
+      <Secao titulo={t('gc6c_norm_limits')}>
+        {NUMERICOS.map(([k, label]) => (
+          <LinhaCampo key={k} rotulo={t(label)} id={`gc-lim-${k}`} dica={fonteTexto(draft.fontes[k], t('gc6c_norm_pending'))}>
+            <NumField id={`gc-lim-${k}`} value={(limites[k] as number | undefined) ?? null} decimals={3} min={0} onCommit={(v) => setLim(k, v)} onClear={() => setLim(k, undefined)} />
+          </LinhaCampo>
+        ))}
+        <LinhaCampo rotulo={t('gc6c_lim_alta_acima')} id="gc-lim-alta-acima">
+          <NumField id="gc-lim-alta-acima" value={limites.alturaMinimaAlta?.acimaDe ?? null} decimals={3} min={0} onCommit={(v) => setLim('alturaMinimaAlta', { acimaDe: v, altura: limites.alturaMinimaAlta?.altura ?? v })} onClear={() => setLim('alturaMinimaAlta', undefined)} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('gc6c_lim_alta_altura')} id="gc-lim-alta-altura">
+          <NumField id="gc-lim-alta-altura" value={limites.alturaMinimaAlta?.altura ?? null} decimals={3} min={0} onCommit={(v) => setLim('alturaMinimaAlta', { acimaDe: limites.alturaMinimaAlta?.acimaDe ?? v, altura: v })} onClear={() => setLim('alturaMinimaAlta', undefined)} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('gc6c_lim_cor_extra')} id="gc-lim-extra">
+          <TextField
+            id="gc-lim-extra"
+            value={(limites.corrimaoAlturasAdicionais ?? []).join('; ')}
+            onCommit={(v) => {
+              const lista = v.split(';').map((x) => Number(x.trim().replace(',', '.'))).filter((x) => Number.isFinite(x) && x > 0);
+              setLim('corrimaoAlturasAdicionais', lista.length > 0 ? lista : undefined);
+            }}
+          />
+        </LinhaCampo>
+        <Alternar id="gc-lim-dois" checked={limites.corrimaoDoisLados === true} onChange={(v) => setLim('corrimaoDoisLados', v)}>{t('gc6c_lim_cor_dois')}</Alternar>
+        <Alternar id="gc-lim-cont" checked={limites.corrimaoContinuo === true} onChange={(v) => setLim('corrimaoContinuo', v)}>{t('gc6c_lim_cor_cont')}</Alternar>
+      </Secao>
     </Dialog>
   );
 }

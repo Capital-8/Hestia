@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { OpeningCheck } from '@hestia/engine';
 import type { OpeningLineConvention, OpeningType } from '@hestia/model';
 import { useT, type Dict, type Lang } from '../../../editor/i18n.ts';
-import { NumField } from '../../fields.tsx';
+import { Abas, Botao, CampoNumero, Dica } from '../../kit/index.ts';
 import { Preview3D } from './Preview3D.tsx';
 import { previewElevationSvg, previewPlanSvg, previewSectionFrames } from './previewViews.ts';
 
@@ -128,21 +128,12 @@ export function OpeningTypePreview({
   }, [debounced, tab, flipHand, flipFacing, openingLine, lang]);
   return (
     <aside className="op-preview" aria-label={t('dlo_prev_aria')}>
-      <div className="op-tabs" role="tablist" aria-label={t('dlo_prev_tabs_aria')}>
-        {TABS.map(([id, labelKey]) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            className={`op-tab${id === tab ? ' on' : ''}`}
-            aria-selected={id === tab}
-            title={t(labelKey)}
-            onClick={() => onTab(id)}
-          >
-            {t(labelKey)}
-          </button>
-        ))}
-      </div>
+      <Abas
+        abas={TABS.map(([id, labelKey]) => ({ id, rotulo: t(labelKey) }))}
+        ativa={tab}
+        onChange={(id) => onTab(id as PreviewTab)}
+        ariaLabel={t('dlo_prev_tabs_aria')}
+      />
       <div className="op-pv-box" role="tabpanel" aria-label={TABS.find(([id]) => id === tab) ? t(TABS.find(([id]) => id === tab)![1]) : t('dlo_prev_fallback')}>
         {is3d ? (
           noWebgl ? (
@@ -174,16 +165,16 @@ export function OpeningTypePreview({
             </div>
           </div>
         ) : svg ? (
-          <div style={{ width: '100%', height: '100%', minHeight: 0 }} dangerouslySetInnerHTML={{ __html: svg }} />
+          <div className="op-pv-svg" dangerouslySetInnerHTML={{ __html: svg }} />
         ) : (
           <div className="op-pv-soon">{t('dlo_prev_unavailable')}</div>
         )}
       </div>
       <div className="op-pv-actions">
-        <button type="button" className="btn small" aria-pressed={flipHand} onClick={onFlipHand}>{t('dlo_prev_flip_hand')}</button>
-        <button type="button" className="btn small" aria-pressed={flipFacing} onClick={onFlipFacing}>{t('dlo_prev_flip_facing')}</button>
+        <Botao variante="small" ligado={flipHand} onClick={onFlipHand}>{t('dlo_prev_flip_hand')}</Botao>
+        <Botao variante="small" ligado={flipFacing} onClick={onFlipFacing}>{t('dlo_prev_flip_facing')}</Botao>
         <label htmlFor="op-pv-angle">{t('dlo_prev_angle')}</label>
-        <NumField id="op-pv-angle" value={(angle * Math.PI) / 180} quantity="angle" onCommit={(v) => onAngle((v * 180) / Math.PI)} />
+        <CampoNumero id="op-pv-angle" value={(angle * Math.PI) / 180} quantity="angle" onCommit={(v) => onAngle((v * 180) / Math.PI)} />
       </div>
       <div className="op-pv-state">
         <span>{t('dlo_prev_hinge_state', { side: t(flipHand ? 'dlo_prev_right' : 'dlo_prev_left') })}</span>
@@ -191,7 +182,7 @@ export function OpeningTypePreview({
       </div>
       <div className="op-checks" aria-label={t('dlo_checks_aria')}>
         <div className="op-checks-title">{t('dlo_checks_title')}</div>
-        {checks.length === 0 ? <p className="hint">{t('dlo_checks_empty')}</p> : (
+        {checks.length === 0 ? <Dica>{t('dlo_checks_empty')}</Dica> : (
           <ul>
             {checks.map((c, i) => (
               <li key={`${c.level}-${i}`} className={c.level}>

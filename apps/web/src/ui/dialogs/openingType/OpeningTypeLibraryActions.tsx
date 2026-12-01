@@ -11,6 +11,7 @@ import { editor, useProject } from '../../../editor/controller.ts';
 import { saveText } from '../../../editor/saveText.ts';
 import { useUi } from '../../../editor/state.ts';
 import { resolveText, useT, type Dict, type Lang, type TextLike } from '../../../editor/i18n.ts';
+import { Botao } from '../../kit/index.ts';
 import { comRascunho, copiaDoRascunho } from './duplicaTipo.ts';
 
 /** Nome do arquivo de tipos de esquadria gerado pela biblioteca (muda com o idioma). */
@@ -26,8 +27,6 @@ function resumoDaImportacao(r: ImportOpeningTypesResult, tr: Traduzir): string {
     : '';
   return tr(r.imported.length === 1 ? 'dlo_msg_import_done_one' : 'dlo_msg_import_done_many', { n: r.imported.length, skipped: pulados });
 }
-
-const linha = { display: 'flex', flexWrap: 'wrap', gap: 4, padding: '4px 8px' } as const;
 
 /**
  * Ações da biblioteca sobre o tipo em edição: duplicar, exportar (o tipo, ou os favoritos) e importar um arquivo.
@@ -95,15 +94,15 @@ export function OpeningTypeLibraryActions({ type, onDuplicated }: { type: Openin
   return (
     <div className="op-lib-actions">
       <div className="op-lib-title">{t('col_type')}</div>
-      <div style={linha}>
-        <button type="button" className="btn small" onClick={duplica}>{t('dlo_btn_duplicate_short')}</button>
-        <button type="button" className="btn small" onClick={() => void exporta([type.id])}>{t('dlo_btn_export')}</button>
+      <div className="op-lib-acoes">
+        <Botao variante="small" onClick={duplica}>{t('dlo_btn_duplicate_short')}</Botao>
+        <Botao variante="small" onClick={() => void exporta([type.id])}>{t('dlo_btn_export')}</Botao>
         {favoritos.length > 0 ? (
-          <button type="button" className="btn small" onClick={() => void exporta(favoritos)}>
+          <Botao variante="small" onClick={() => void exporta(favoritos)}>
             {t('dlo_btn_export_favorites', { n: favoritos.length })}
-          </button>
+          </Botao>
         ) : null}
-        <button type="button" className="btn small" onClick={() => entrada.current?.click()}>{t('dlo_btn_import')}</button>
+        <Botao variante="small" onClick={() => entrada.current?.click()}>{t('dlo_btn_import')}</Botao>
         <input
           ref={entrada}
           type="file"
@@ -115,9 +114,9 @@ export function OpeningTypeLibraryActions({ type, onDuplicated }: { type: Openin
           }}
         />
       </div>
-      {msg ? <p role="status" style={{ margin: '2px 8px 6px', fontSize: 11, color: 'var(--fg-soft)' }}>{resolveText(msg, lang)}</p> : null}
+      {msg ? <p role="status" className="op-lib-msg">{resolveText(msg, lang)}</p> : null}
       {resultado && resultado.skipped.length > 0 ? (
-        <ul aria-label={t('dlo_aria_skipped')} style={{ margin: '0 8px 8px', paddingLeft: 16, fontSize: 11, color: 'var(--fg-soft)' }}>
+        <ul aria-label={t('dlo_aria_skipped')} className="op-lib-pulados">
           {resultado.skipped.map((s, i) => (
             <li key={`${i}-${s.name}`}>
               <b>{s.name}</b>: {s.reason}

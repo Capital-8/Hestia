@@ -17,6 +17,7 @@ import {
   type OpeningType,
 } from '@hestia/model';
 import { useT, type Dict } from '../../../../editor/i18n.ts';
+import { LinhaCampo, Lista } from '../../../kit/index.ts';
 import { OpeningTypeThumb } from '../OpeningTypeThumb.tsx';
 import { withOpeningField } from '../openingTypeFields.ts';
 
@@ -134,11 +135,9 @@ export function MaterialSelect({ id, labelKey, value, materials, onPick, travado
   const { t } = useT();
   const aviso = travado ? t('dlo_h_defined_by_composition') : undefined;
   return (
-    <div className="field-row">
-      <label htmlFor={id} title={aviso}>{t(labelKey)}</label>
-      <select id={id} className="select" value={value} disabled={travado} title={aviso} onChange={(e) => onPick(e.target.value)}>
-        {Object.values(materials).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
-    </div>
+    <LinhaCampo rotulo={t(labelKey)} id={id}>
+      <Lista id={id} value={value} disabled={travado} onChange={onPick} opcoes={Object.values(materials).map((m) => ({ valor: m.id, rotulo: m.name }))} />
+      {aviso ? <span className="kit-dica">{aviso}</span> : null}
+    </LinhaCampo>
   );
 }

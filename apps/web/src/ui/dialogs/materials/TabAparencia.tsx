@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { Material } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
+import { Alternar, CampoNumero, Dica, LinhaCampo } from '../../kit/index.ts';
 import type { Editar } from './materialsLogic.ts';
 
 /**
@@ -14,72 +15,56 @@ export function TabAparencia({ m, editar }: { m: Material; editar: Editar }): Re
   const rugosidadeReserva = 1 - m.gloss * 0.75;
   return (
     <>
-      <div className="field-row">
-        <label htmlFor="mat-ap-cor">{t('dlt_fld_color')}</label>
+      <LinhaCampo rotulo={t('dlt_fld_color')} id="mat-ap-cor">
         <input
           id="mat-ap-cor"
           type="color"
+          className="mat-cor"
           value={a?.cor ?? m.color}
           onChange={(e) => editar('aparencia', ['cor'], e.target.value)}
-          style={{ width: 54, height: 28, padding: 0, border: '1px solid var(--line-strong)', background: 'none' }}
         />
-      </div>
-      <div className="field-row">
-        <label htmlFor="mat-ap-rug">{t('dlt_mat_fld_roughness')}</label>
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlt_mat_fld_roughness')} id="mat-ap-rug">
         <input id="mat-ap-rug" type="range" min={0} max={1} step={0.05} value={a?.rugosidade ?? rugosidadeReserva} onChange={(e) => editar('aparencia', ['rugosidade'], parseFloat(e.target.value))} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="mat-ap-metal">{t('dlt_mat_fld_metal')}</label>
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlt_mat_fld_metal')} id="mat-ap-metal">
         <input id="mat-ap-metal" type="range" min={0} max={1} step={0.05} value={a?.metal ?? 0} onChange={(e) => editar('aparencia', ['metal'], parseFloat(e.target.value))} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="mat-ap-op">{t('dlt_fld_opacity')}</label>
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlt_fld_opacity')} id="mat-ap-op">
         <input id="mat-ap-op" type="range" min={0.05} max={1} step={0.05} value={a?.opacidade ?? m.opacity} onChange={(e) => editar('aparencia', ['opacidade'], parseFloat(e.target.value))} />
-      </div>
+      </LinhaCampo>
       {tex ? (
         <>
-          <div className="field-row">
-            <label htmlFor="mat-ap-tex-escala">{t('dlt_mat_tex_scale')}</label>
-            <input
+          <LinhaCampo rotulo={t('dlt_mat_tex_scale')} id="mat-ap-tex-escala">
+            <CampoNumero
               id="mat-ap-tex-escala"
-              type="number"
+              value={tex.escalaMetros}
+              decimals={2}
               min={0.05}
               max={50}
-              step={0.05}
-              value={tex.escalaMetros}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (Number.isFinite(v) && v > 0) editar('aparencia', ['textura', 'escalaMetros'], v);
-              }}
+              onCommit={(v) => editar('aparencia', ['textura', 'escalaMetros'], v)}
             />
-          </div>
-          <div className="field-row">
-            <label htmlFor="mat-ap-tex-rot">{t('dlt_mat_tex_rotation')}</label>
-            <input
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlt_mat_tex_rotation')} id="mat-ap-tex-rot">
+            <CampoNumero
               id="mat-ap-tex-rot"
-              type="number"
+              value={tex.rotacao}
+              decimals={1}
               min={-360}
               max={360}
-              step={5}
-              value={tex.rotacao}
-              onChange={(e) => {
-                const v = parseFloat(e.target.value);
-                if (Number.isFinite(v)) editar('aparencia', ['textura', 'rotacao'], v);
-              }}
+              onCommit={(v) => editar('aparencia', ['textura', 'rotacao'], v)}
             />
-          </div>
-          <div className="field-row">
-            <label htmlFor="mat-ap-tex-var">{t('dlt_mat_tex_variation')}</label>
-            <input
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlt_mat_tex_variation')} id="mat-ap-tex-var">
+            <Alternar
               id="mat-ap-tex-var"
-              type="checkbox"
               checked={tex.variacao ?? false}
-              onChange={(e) => editar('aparencia', ['textura', 'variacao'], e.target.checked ? true : undefined)}
+              onChange={(v) => editar('aparencia', ['textura', 'variacao'], v ? true : undefined)}
             />
-          </div>
+          </LinhaCampo>
         </>
       ) : (
-        <p className="hint" style={{ padding: '6px 0' }}>{t('dlt_mat_texture_soon')}</p>
+        <Dica>{t('dlt_mat_texture_soon')}</Dica>
       )}
     </>
   );

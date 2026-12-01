@@ -17,7 +17,7 @@ import {
 import { useProject } from '../../../../editor/controller.ts';
 import { useT, type Dict } from '../../../../editor/i18n.ts';
 import { useUnits } from '../../../useUnits.ts';
-import { NumField } from '../../../fields.tsx';
+import { Aviso, CampoNumero, Dica, LinhaCampo, Lista } from '../../../kit/index.ts';
 import type { PanelProps } from '../panels/panelKit.tsx';
 import { ajustarCampo, aValidar, comBatente, comDivisor, divisores, fonteDaRef, presetsParaPapel, trocarPreset, type Profiles } from './profileControls.ts';
 
@@ -40,7 +40,7 @@ export function useOpeningProfiles(): Profiles {
 /** Marca "a validar" ao lado do campo que o preset não confirma (R2). */
 export function Validar({ on }: { on: boolean }): ReactElement | null {
   const { t } = useT();
-  return on ? <span className="hint">{t('dlo_to_validate')}</span> : null;
+  return on ? <span className="kit-dica">{t('dlo_to_validate')}</span> : null;
 }
 
 interface PerfilRowsProps {
@@ -64,43 +64,41 @@ function PerfilRows({ id, titulo, papel, valor, perfis, units, onChange, comPadr
   const select = valor === undefined ? '' : 'presetId' in valor ? valor.presetId : 'inline';
   return (
     <>
-      <div className="field-row">
-        <label htmlFor={`${id}-preset`} title={t('dlo_prof_tip', { title: titulo.toLowerCase() })}>{titulo}</label>
-        <select
+      <LinhaCampo rotulo={titulo} id={`${id}-preset`}>
+        <Lista
           id={`${id}-preset`}
-          className="select"
           value={select}
-          onChange={(e) => onChange(e.target.value === '' ? undefined : trocarPreset(e.target.value))}
-        >
-          {comPadrao ? <option value="">{t('dlo_prof_divider_default')}</option> : null}
-          {valor && 'inline' in valor ? <option value="inline">{t('dlo_prof_inline')}</option> : null}
-          {presets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
-        </select>
-      </div>
+          onChange={(v) => onChange(v === '' ? undefined : trocarPreset(v))}
+          opcoes={[
+            ...(comPadrao ? [{ valor: '', rotulo: t('dlo_prof_divider_default') }] : []),
+            ...(valor && 'inline' in valor ? [{ valor: 'inline', rotulo: t('dlo_prof_inline') }] : []),
+            ...presets.map((p) => ({ valor: p.id, rotulo: p.name })),
+          ]}
+        />
+      </LinhaCampo>
       {valor === undefined ? (
-        <p className="hint">{t('dlo_h_divider_default', { w: formatQuantity(units, 'smallLength', DIVIDER_WIDTH_DEFAULT, { decimals: 1, trim: true }) })}</p>
+        <Dica>{t('dlo_h_divider_default', { w: formatQuantity(units, 'smallLength', DIVIDER_WIDTH_DEFAULT, { decimals: 1, trim: true }) })}</Dica>
       ) : (
         <>
-          <div className="field-row">
-            <label htmlFor={`${id}-w`} title={t('dlo_prof_visible_width_tip')}>{t('dlo_prof_visible_width')}<Validar on={aValidar(valor, perfis, 'visibleWidth')} /></label>
-            <NumField id={`${id}-w`} value={resolveProfile(valor, perfis).visibleWidth} quantity="smallLength" min={0} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'visibleWidth', v))} />
-          </div>
-          <div className="field-row">
-            <label htmlFor={`${id}-d`} title={t('dlo_prof_depth_tip')}>{t('dlo_prof_depth')}<Validar on={aValidar(valor, perfis, 'depth')} /></label>
-            <NumField id={`${id}-d`} value={resolveProfile(valor, perfis).depth} quantity="smallLength" min={0} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'depth', v))} />
-          </div>
-          <div className="field-row">
-            <label htmlFor={`${id}-s`} title={t('dlo_prof_stop_tip')}>{t('dlo_prof_stop')}<Validar on={aValidar(valor, perfis, 'stopWidth')} /></label>
-            <NumField id={`${id}-s`} value={resolveProfile(valor, perfis).stopWidth ?? STOP_WIDTH_DEFAULT} quantity="smallLength" min={0} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'stopWidth', v))} />
-          </div>
-          <div className="field-row">
-            <label>{t('dlo_prof_material_section')}</label>
+          <LinhaCampo rotulo={t('dlo_prof_visible_width')} id={`${id}-w`}>
+            <CampoNumero id={`${id}-w`} value={resolveProfile(valor, perfis).visibleWidth} quantity="smallLength" min={0} title={t('dlo_prof_visible_width_tip')} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'visibleWidth', v))} />
+            <Validar on={aValidar(valor, perfis, 'visibleWidth')} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_prof_depth')} id={`${id}-d`}>
+            <CampoNumero id={`${id}-d`} value={resolveProfile(valor, perfis).depth} quantity="smallLength" min={0} title={t('dlo_prof_depth_tip')} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'depth', v))} />
+            <Validar on={aValidar(valor, perfis, 'depth')} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_prof_stop')} id={`${id}-s`}>
+            <CampoNumero id={`${id}-s`} value={resolveProfile(valor, perfis).stopWidth ?? STOP_WIDTH_DEFAULT} quantity="smallLength" min={0} title={t('dlo_prof_stop_tip')} onCommit={(v) => onChange(ajustarCampo(valor, perfis, 'stopWidth', v))} />
+            <Validar on={aValidar(valor, perfis, 'stopWidth')} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_prof_material_section')}>
             <span>
               {t(MATERIAIS[resolveProfile(valor, perfis).material])} · {t(SECOES[resolveProfile(valor, perfis).section])}
               <Validar on={aValidar(valor, perfis, 'section')} />
             </span>
-          </div>
-          <p className="hint">{t('dlo_prof_source', { source: fonteDaRef(valor, perfis, lang) })}</p>
+          </LinhaCampo>
+          <Dica>{t('dlo_prof_source', { source: fonteDaRef(valor, perfis, lang) })}</Dica>
         </>
       )}
     </>
@@ -131,7 +129,7 @@ export function ProfilePanel({ d, onChange }: PanelProps): ReactElement {
           onChange={(r) => grava(comDivisor(c, s.id, r))}
         />
       ))}
-      {erro ? <p className="error" role="alert">{erro}</p> : null}
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
     </>
   );
 }

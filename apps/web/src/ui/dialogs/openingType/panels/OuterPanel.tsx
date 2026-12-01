@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { openingSillBoard } from '@hestia/model';
-import { Check, NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { Alternar, CampoNumero, LinhaCampo, Lista } from '../../../kit/index.ts';
 import { alternarAcabamento } from '../../openingTypeForm.ts';
 import { THRESHOLD_KINDS, setThresholdKind, setThresholdThickness, thresholdKind, type OpeningThresholdKind } from '../openingTypeControls.ts';
 import { usePanelKit, type PanelProps } from './panelKit.tsx';
@@ -19,24 +19,29 @@ export function OuterPanel(props: PanelProps): ReactElement {
       <CasingRows {...props} />
       {support.threshold ? (
         <>
-          <div className="field-row">
-            <label htmlFor="op-threshold" title={t('dlo_f_threshold_tip')}>{t('dlo_f_threshold')}</label>
-            <select id="op-threshold" className="select" value={thresholdKind(d)} onChange={(e) => onChange(setThresholdKind(d, e.target.value as OpeningThresholdKind))}>
-              {THRESHOLD_KINDS.map(([v, labelKey]) => <option key={v} value={v}>{t(labelKey)}</option>)}
-            </select>
-          </div>
+          <LinhaCampo rotulo={t('dlo_f_threshold')} id="op-threshold">
+            <Lista id="op-threshold" value={thresholdKind(d)} onChange={(v) => onChange(setThresholdKind(d, v as OpeningThresholdKind))} opcoes={THRESHOLD_KINDS.map(([v, labelKey]) => ({ valor: v, rotulo: t(labelKey) }))} />
+          </LinhaCampo>
           {d.threshold ? (
-            <div className="field-row"><label htmlFor="op-threshold-h">{t('dlo_f_threshold_height')}</label><NumField id="op-threshold-h" value={d.threshold.thickness} quantity="smallLength" min={0.005} max={0.08} onCommit={(v) => onChange(setThresholdThickness(d, v))} /></div>
+            <LinhaCampo rotulo={t('dlo_f_threshold_height')} id="op-threshold-h">
+              <CampoNumero id="op-threshold-h" value={d.threshold.thickness} quantity="smallLength" min={0.005} max={0.08} onCommit={(v) => onChange(setThresholdThickness(d, v))} />
+            </LinhaCampo>
           ) : null}
         </>
       ) : null}
       {support.sillBoard ? (
         <>
-          <div className="field-row"><label htmlFor="ot-ac-sb" title={t('dlo_f_sill_board_tip')}>{t('dlo_f_sill_board')}</label><Check id="ot-ac-sb" checked={sb !== null} onChange={(v) => onChange(alternarAcabamento(d, 'sillBoard', v))} /></div>
+          <LinhaCampo rotulo={t('dlo_f_sill_board')} id="ot-ac-sb">
+            <Alternar id="ot-ac-sb" checked={sb !== null} onChange={(v) => onChange(alternarAcabamento(d, 'sillBoard', v))} />
+          </LinhaCampo>
           {sb ? (
             <>
-              <div className="field-row"><label htmlFor="ot-ac-sbp">{t('dlo_f_sill_projection')}</label><NumField id="ot-ac-sbp" value={sb.projection} quantity="smallLength" onCommit={(v) => set({ sillBoard: { ...sb, projection: v } })} /></div>
-              <div className="field-row"><label htmlFor="ot-ac-sbe">{t('dlo_f_sill_thickness')}</label><NumField id="ot-ac-sbe" value={sb.thickness} quantity="smallLength" onCommit={(v) => set({ sillBoard: { ...sb, thickness: v } })} /></div>
+              <LinhaCampo rotulo={t('dlo_f_sill_projection')} id="ot-ac-sbp">
+                <CampoNumero id="ot-ac-sbp" value={sb.projection} quantity="smallLength" onCommit={(v) => set({ sillBoard: { ...sb, projection: v } })} />
+              </LinhaCampo>
+              <LinhaCampo rotulo={t('dlo_f_sill_thickness')} id="ot-ac-sbe">
+                <CampoNumero id="ot-ac-sbe" value={sb.thickness} quantity="smallLength" onCommit={(v) => set({ sillBoard: { ...sb, thickness: v } })} />
+              </LinhaCampo>
             </>
           ) : null}
         </>

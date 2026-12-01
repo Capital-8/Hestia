@@ -127,7 +127,7 @@ export function MaterialPreview({ material, shape, size = 220, low = false, cena
       role="img"
       aria-label={`Prévia 3D do material (${shape === 'sphere' ? 'esfera' : shape === 'cube' ? 'cubo' : 'plano'}). Use as setas para girar.`}
       tabIndex={low ? -1 : 0}
-      style={{ width: size, height: size, display: 'block', touchAction: 'none', cursor: low ? 'default' : 'grab' }}
+      className={`mat-previa-canvas${low ? ' low' : ''}`}
       onKeyDown={onTecla}
       onPointerDown={(e) => {
         if (low || e.button !== 0) return;

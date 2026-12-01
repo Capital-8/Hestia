@@ -11,3 +11,17 @@
 @media (max-width: 640px) {
   .mat-nav { grid-template-columns: minmax(0, 1fr); }
 }
+/* Lista de materiais e miniaturas. */
+.mat-lista-rolagem { margin-top: 6px; }
+.mat-lista-botoes { display: flex; gap: 6px; margin-top: 8px; }
+.mat-previa-canvas { display: block; touch-action: none; cursor: grab; }
+.mat-previa-canvas.low { cursor: default; }
+.mat-cor { width: 54px; height: 28px; padding: 0; border: 1px solid var(--line-strong); background: none; }
+.mat-cor-modo { display: flex; gap: 6px; align-items: center; }
+/* Hachura: fundo de papel e traço na cor do texto. */
+.hatch-swatch { display: block; }
+.hatch-swatch-fundo { fill: var(--sheet); }
+.mat-padrao-grade { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
+.mat-padrao-op { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 3px; background: var(--sheet); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 3px; cursor: pointer; min-width: 0; }
+.mat-padrao-op.on { border-color: var(--accent); }
+.mat-padrao-legenda { font-size: 9px; line-height: 1.1; text-align: center; }

@@ -18,7 +18,7 @@ export function OpeningTypeThumb({
   return (
     <span
       aria-hidden="true"
-      style={{ display: 'block', width: '100%', height: '100%', overflow: 'hidden' }}
+      className="op-thumb"
       dangerouslySetInnerHTML={{ __html: svg }}
     />
   );
