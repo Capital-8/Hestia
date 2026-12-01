@@ -67,7 +67,7 @@ describe('diálogo Terreno: corte e aterro', () => {
     const h = html();
     expect(h).toContain('kernel de geometria não está ligado');
     expect(h).not.toContain('<table');
-    expect(h).toContain('<button class="btn primary" disabled');
+    expect(h).toMatch(/<button[^>]*data-acao="ok"[^>]*disabled/);
     expect(h).not.toContain('Total do projeto');
   });
 

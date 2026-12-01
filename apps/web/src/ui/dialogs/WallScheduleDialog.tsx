@@ -7,6 +7,7 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang
 import { saveText } from '../../editor/saveText.ts';
 import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
+import { Botao, Dica, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
 import { useUnits } from '../useUnits.ts';
 
@@ -96,30 +97,28 @@ export function WallScheduleDialog(): ReactElement {
       sub={translate(lang, schedule.rows.length === 1 ? 'scx_sub_wall_one' : 'scx_sub_wall_many', { shown: visible.length, total: schedule.rows.length })}
       onClose={close}
       footer={
-        <>
-          <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
-          <button className="btn primary" onClick={() => void exportCsv()} disabled={visible.length === 0} title={t.sched_export_tip}>
-            {t.sched_export_csv}
-          </button>
-          <button className="btn" onClick={close}>{t.sched_close}</button>
-        </>
+        <Rodape
+          extras={
+            <>
+              <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
+              <Botao onClick={close}>{t.kit_fechar}</Botao>
+            </>
+          }
+          onOk={() => void exportCsv()}
+          rotuloOk={t.kit_exportar_csv}
+          okDesabilitado={visible.length === 0}
+        />
       }
     >
       <div className="wsched-bar">
         <label htmlFor="wsc-level">{t.col_level}</label>
-        <select id="wsc-level" className="select" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-          <option value="">{t.sched_all_levels}</option>
-          {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        <Lista id="wsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="wsc-type">{t.col_type}</label>
-        <select id="wsc-type" className="select" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-          <option value="">{t.sched_all_types}</option>
-          {types.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
-        </select>
+        <Lista id="wsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
       </div>
 
       {visible.length === 0 ? (
-        <p className="hint">{schedule.rows.length === 0 ? t.sched_empty_wall : t.sched_none_wall}</p>
+        schedule.rows.length === 0 ? <Vazio>{t.sched_empty_wall}</Vazio> : <Dica>{t.sched_none_wall}</Dica>
       ) : (
         <>
           <div className="wsched-scroll">
@@ -167,23 +166,24 @@ export function WallScheduleDialog(): ReactElement {
         <CurtainSection rows={curtain.rows} pronto={curtain.pronto} totals={curtain.totals} lang={lang} units={units} />
       )}
 
-      <h3 className="wsched-h">{t.sched_material_volume}</h3>
-      <table className="layers">
-        <thead>
-          <tr>
-            <th>{t.sched_material}</th>
-            <th className="num">{t.col_volume}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {schedule.volumeByMaterial.map((m) => (
-            <tr key={m.materialId}>
-              <td>{m.name}</td>
-              <td className="num">{formatQuantity(units, 'volume', m.volume, { decimals: 3 })}</td>
+      <Secao titulo={t.sched_material_volume}>
+        <table className="layers">
+          <thead>
+            <tr>
+              <th>{t.sched_material}</th>
+              <th className="num">{t.col_volume}</th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {schedule.volumeByMaterial.map((m) => (
+              <tr key={m.materialId}>
+                <td>{m.name}</td>
+                <td className="num">{formatQuantity(units, 'volume', m.volume, { decimals: 3 })}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Secao>
     </Dialog>
   );
 }
@@ -198,57 +198,58 @@ function CurtainSection({ rows, pronto, totals, lang, units }: { rows: CurtainSc
   const dinheiro = (v: number | null): string => (v === null ? '—' : formatQuantity(units, 'currency', v, { decimals: 2 }));
   return (
     <>
-      <h3 className="wsched-h">{tr('pct_sch_title')}</h3>
-      {!pronto && <p className="hint" role="status">{tr('pct_sch_kernel_off')}</p>}
-      <div className="wsched-scroll">
-        <table className="layers wsched">
-          <thead>
-            <tr>
-              <th>{translate(lang, 'col_mark')}</th>
-              <th>{translate(lang, 'col_type')}</th>
-              <th>{translate(lang, 'col_level')}</th>
-              <th className="num">{tr('pct_sch_length')}</th>
-              <th className="num">{tr('pct_sch_height')}</th>
-              <th className="num">{tr('pct_sch_area')}</th>
-              <th className="num">{tr('pct_sch_glass_gross')}</th>
-              <th className="num">{tr('pct_sch_glass_net')}</th>
-              <th className="num">{tr('pct_sch_solid')}</th>
-              <th className="num">{tr('pct_sch_mullion_m')}</th>
-              <th className="num">{tr('pct_sch_mullion_n')}</th>
-              <th className="num">{tr('pct_sch_panel_n')}</th>
-              <th className="num">{tr('pct_sch_cost')}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.wallId}>
-                <td>{r.mark}</td>
-                <td>{r.typeName}</td>
-                <td>{r.levelName}</td>
-                <td className="num">{q(r.comprimento, 'length', 2)}</td>
-                <td className="num">{q(r.altura, 'length', 2)}</td>
-                <td className="num">{q(r.areaBruta, 'area', 2)}</td>
-                <td className="num">{q(r.vidroBruta, 'area', 2)}</td>
-                <td className="num">{q(r.vidroVisivel, 'area', 2)}</td>
-                <td className="num">{q(r.areaSolida, 'area', 2)}</td>
-                <td className="num">{q(r.metrosMontante, 'length', 2)}</td>
-                <td className="num">{n(r.quantidadeMontantes)}</td>
-                <td className="num">{n(r.quantidadePaineis)}</td>
-                <td className="num">{dinheiro(r.custo)}</td>
+      <Secao titulo={tr('pct_sch_title')}>
+        {!pronto && <Dica>{tr('pct_sch_kernel_off')}</Dica>}
+        <div className="wsched-scroll">
+          <table className="layers wsched">
+            <thead>
+              <tr>
+                <th>{translate(lang, 'col_mark')}</th>
+                <th>{translate(lang, 'col_type')}</th>
+                <th>{translate(lang, 'col_level')}</th>
+                <th className="num">{tr('pct_sch_length')}</th>
+                <th className="num">{tr('pct_sch_height')}</th>
+                <th className="num">{tr('pct_sch_area')}</th>
+                <th className="num">{tr('pct_sch_glass_gross')}</th>
+                <th className="num">{tr('pct_sch_glass_net')}</th>
+                <th className="num">{tr('pct_sch_solid')}</th>
+                <th className="num">{tr('pct_sch_mullion_m')}</th>
+                <th className="num">{tr('pct_sch_mullion_n')}</th>
+                <th className="num">{tr('pct_sch_panel_n')}</th>
+                <th className="num">{tr('pct_sch_cost')}</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      {pronto && (
-        <div className="total">
-          <span>{totals.count}</span>
-          <span>{formatQuantity(units, 'length', totals.comprimento, { decimals: 2 })}</span>
-          <span>{formatQuantity(units, 'area', totals.vidroBruta, { decimals: 2 })}</span>
-          <span>{formatQuantity(units, 'length', totals.metrosMontante, { decimals: 2 })}</span>
-          <span>{formatQuantity(units, 'currency', totals.custo, { decimals: 2 })}</span>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={r.wallId}>
+                  <td>{r.mark}</td>
+                  <td>{r.typeName}</td>
+                  <td>{r.levelName}</td>
+                  <td className="num">{q(r.comprimento, 'length', 2)}</td>
+                  <td className="num">{q(r.altura, 'length', 2)}</td>
+                  <td className="num">{q(r.areaBruta, 'area', 2)}</td>
+                  <td className="num">{q(r.vidroBruta, 'area', 2)}</td>
+                  <td className="num">{q(r.vidroVisivel, 'area', 2)}</td>
+                  <td className="num">{q(r.areaSolida, 'area', 2)}</td>
+                  <td className="num">{q(r.metrosMontante, 'length', 2)}</td>
+                  <td className="num">{n(r.quantidadeMontantes)}</td>
+                  <td className="num">{n(r.quantidadePaineis)}</td>
+                  <td className="num">{dinheiro(r.custo)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+        {pronto && (
+          <div className="total">
+            <span>{totals.count}</span>
+            <span>{formatQuantity(units, 'length', totals.comprimento, { decimals: 2 })}</span>
+            <span>{formatQuantity(units, 'area', totals.vidroBruta, { decimals: 2 })}</span>
+            <span>{formatQuantity(units, 'length', totals.metrosMontante, { decimals: 2 })}</span>
+            <span>{formatQuantity(units, 'currency', totals.custo, { decimals: 2 })}</span>
+          </div>
+        )}
+      </Secao>
     </>
   );
 }

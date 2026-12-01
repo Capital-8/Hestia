@@ -7,6 +7,7 @@ import { saveText } from '../../editor/saveText.ts';
 import { useUi } from '../../editor/state.ts';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
+import { Botao, Dica, Rodape, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
 
 /**
@@ -43,19 +44,23 @@ export function MassScheduleDialog(): ReactElement {
       title={t.edc_mass_sched_title}
       onClose={close}
       footer={
-        <>
-          <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
-          <button className="btn primary" onClick={() => void exportCsv()} disabled={!sch || sch.rows.length === 0} title={t.sched_export_tip}>
-            {t.sched_export_csv}
-          </button>
-          <button className="btn" onClick={close}>{t.sched_close}</button>
-        </>
+        <Rodape
+          extras={
+            <>
+              <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
+              <Botao onClick={close}>{t.kit_fechar}</Botao>
+            </>
+          }
+          onOk={() => void exportCsv()}
+          rotuloOk={t.kit_exportar_csv}
+          okDesabilitado={!sch || sch.rows.length === 0}
+        />
       }
     >
       {!sch ? (
-        <p className="hint">{t.edc_mass_sched_no_kernel}</p>
+        <Dica>{t.edc_mass_sched_no_kernel}</Dica>
       ) : sch.rows.length === 0 ? (
-        <p className="hint">{t.edc_mass_sched_empty}</p>
+        <Vazio>{t.edc_mass_sched_empty}</Vazio>
       ) : (
         <>
           <div className="wsched-scroll">

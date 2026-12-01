@@ -6,6 +6,7 @@ import { useI18n } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
+import { Dica, Rodape, Vazio } from '../kit/index.ts';
 
 const TXT = {
   pt: { title: 'Tabela de guarda-corpos', cols: ['Tipo', 'Nível', 'Hospedeiro', 'Eixo', 'Desenvolvido', 'Corrimão', 'Trilhos', 'Balaústres', 'Postes', 'Painéis', 'Volume'], total: 'Total', empty: 'Nenhum guarda-corpo no projeto.', wait: 'Calculando no kernel Rust…', close: 'Fechar', host: { escada: 'Escada', rampa: 'Rampa', manual: 'Manual' } },
@@ -29,11 +30,11 @@ export function GuardaCorpoScheduleDialog(): ReactElement {
   );
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   return (
-    <Dialog title={t.title} onClose={close} footer={<button className="btn" onClick={close}>{t.close}</button>}>
+    <Dialog title={t.title} onClose={close} footer={<Rodape onFechar={close} />}>
       {!sch.pronto ? (
-        <p className="hint">{t.wait}</p>
+        <Dica>{t.wait}</Dica>
       ) : sch.rows.length === 0 ? (
-        <p className="hint">{t.empty}</p>
+        <Vazio>{t.empty}</Vazio>
       ) : (
         <div className="wsched-scroll">
           <table className="layers wsched">

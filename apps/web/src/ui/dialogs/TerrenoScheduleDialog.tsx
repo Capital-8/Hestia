@@ -7,6 +7,7 @@ import { dictOf, t as translate, useI18n, type Lang } from '../../editor/i18n.ts
 import { saveText } from '../../editor/saveText.ts';
 import { useUnits } from '../useUnits.ts';
 import { Dialog } from './Dialog.tsx';
+import { Aviso, Botao, Rodape, Vazio } from '../kit/index.ts';
 import { fecharTerrenoSchedule, useTerrenoScheduleAberta } from './terrenoScheduleAberta.ts';
 
 /**
@@ -93,19 +94,23 @@ function TerrenoScheduleCorpo(): ReactElement {
       sub={t.ui_tn_tab_sub}
       onClose={fecharTerrenoSchedule}
       footer={
-        <>
-          <span className="wsched-msg" role="status">{msg}</span>
-          <button className="btn primary" onClick={() => void exportar()} disabled={schedule.rows.length === 0} title={t.sched_export_tip}>
-            {t.sched_export_csv}
-          </button>
-          <button className="btn" onClick={fecharTerrenoSchedule}>{t.sched_close}</button>
-        </>
+        <Rodape
+          extras={
+            <>
+              <span className="wsched-msg" role="status">{msg}</span>
+              <Botao onClick={fecharTerrenoSchedule}>{t.kit_fechar}</Botao>
+            </>
+          }
+          onOk={() => void exportar()}
+          rotuloOk={t.kit_exportar_csv}
+          okDesabilitado={schedule.rows.length === 0}
+        />
       }
     >
       {!schedule.pronto ? (
-        <p className="hint" role="alert">{schedule.mensagem}</p>
+        <Aviso nivel="erro">{schedule.mensagem}</Aviso>
       ) : schedule.rows.length === 0 ? (
-        <p className="hint">{t.ui_tn_tab_vazio}</p>
+        <Vazio>{t.ui_tn_tab_vazio}</Vazio>
       ) : (
         <div className="wsched-scroll">
           <table className="layers wsched">
