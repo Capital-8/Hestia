@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeRoof, makeWall, type Project, type Roof, type Wall } from '@hestia/model';
-import { extendBandsToProfile, quantifyLevel, resolveLevel, wallZRange } from './index.ts';
+import { extendBandsToProfile, quantifyLevel, resolveLevel, wallLayerBandsAfterJunction, wallZRange } from './index.ts';
 
 /**
  * Telhado de 8 x 10 m (x −1..7, y −1..9) com beiral em 3 m (heightOffset 3), 30 %, tipo rt_ceramica (espessura 0,095 m).
@@ -182,5 +182,86 @@ describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)
     const p = build([wall()], [{ dir: { x: 0, y: 1 } }]);
     const z = zOf(p);
     expect(z.profileSeal).toBeUndefined();
+  });
+
+  it('W73 · perfil em degrau (dois telhados ou borda) e pontas em meia-esquadria mantêm o selo sem perder trecho nem invadir laje', () => {
+    const s = new ProjectStore(createEmptyProject('w73-degrau-canto'));
+    s.exec({
+      type: 'addRoof',
+      roof: makeRoof({ id: 'r1', typeId: 'rt_ceramica', levelId: 'lv_0', boundary: rect(-1, -1, 3, 6), shape: 'shed', slopePercent: 30, dir: { x: 0, y: 1 }, heightOffset: 3 }),
+    });
+    s.exec({
+      type: 'addRoof',
+      roof: makeRoof({ id: 'r2', typeId: 'rt_ceramica', levelId: 'lv_0', boundary: rect(3, -1, 7, 6), shape: 'shed', slopePercent: 30, dir: { x: 0, y: 1 }, heightOffset: 3.4 }),
+    });
+    // Paredes em L com cantos em meia-esquadria estendidos para fora do eixo e parede sob degrau em x = 3.
+    s.exec({
+      type: 'addWall',
+      wall: makeWall({
+        id: 'wS',
+        typeId: 'wt_alv14',
+        levelId: 'lv_0',
+        a: { x: 0, y: 0 },
+        b: { x: 6, y: 0 },
+        height: 3,
+        attachTopToRoof: true,
+        joinStart: { kind: 'miter', flip: false },
+        joinEnd: { kind: 'miter', flip: false },
+      }),
+    });
+    s.exec({
+      type: 'addWall',
+      wall: makeWall({
+        id: 'wW',
+        typeId: 'wt_alv14',
+        levelId: 'lv_0',
+        a: { x: 0, y: 0 },
+        b: { x: 0, y: 4 },
+        height: 3,
+        attachTopToRoof: true,
+        joinStart: { kind: 'miter', flip: false },
+        joinEnd: { kind: 'miter', flip: false },
+      }),
+    });
+    const lv = resolveLevel(s.project, 'lv_0');
+    const rw = lv.walls.wS!;
+    expect(rw.profileTop).toBeDefined();
+    expect(rw.profileTopSeal).toBeDefined();
+
+    // Sem laje rebaixando o trecho do degrau (x = 0..4), tanto a metade esquerda (x=0..3) quanto x=3..4 devem ganhar selo!
+    const seladas = rw.layers.map((l) => ({
+      ...l,
+      bands: extendBandsToProfile(wallLayerBandsAfterJunction(lv.junctions, rw, l), rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop),
+    }));
+    const topoEm = (x: number): number => {
+      let maxZ = -Infinity;
+      for (const l of seladas) {
+        for (const b of l.bands) {
+          for (const poly of b.poly) {
+            for (const ring of poly) {
+              const xs = ring.map((pt) => pt.x);
+              if (Math.min(...xs) <= x + 1e-4 && Math.max(...xs) >= x - 1e-4) {
+                maxZ = Math.max(maxZ, rw.baseZ + b.z1);
+              }
+            }
+          }
+        }
+      }
+      return maxZ;
+    };
+    // Esquerda do degrau (x = 1,5): selo = 3,2326 (face +0,092 sobe +0,0276 acima do corte 3,205).
+    expect(topoEm(1.5)).toBeCloseTo(3.2326, 4);
+    // Direita do degrau antes da laje (x = 3,5): selo = 3,6326 (não perdeu o selo no degrau x = 3!).
+    expect(topoEm(3.5)).toBeCloseTo(3.6326, 4);
+
+    // Faixa explicitamente rebaixada por laje ou verga abaixo do corte (z1 = 3,0 < 3,205) NÃO recebe o selo.
+    const faixaRebaixada = {
+      z0: 0,
+      z1: 3.0,
+      poly: [[[{ x: 4, y: -0.092 }, { x: 6, y: -0.092 }, { x: 6, y: 0.092 }, { x: 4, y: 0.092 }]]],
+    };
+    const preservada = extendBandsToProfile([faixaRebaixada], rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop);
+    expect(preservada).toHaveLength(1);
+    expect(preservada[0]!.z1).toBeCloseTo(3.0, 9);
   });
 });
