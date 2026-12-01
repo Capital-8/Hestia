@@ -151,9 +151,11 @@ export function FamiliaNovo(): ReactElement {
     <Janela
       titulo="Novo ▸ Família ▸ Escolha o modelo"
       larga
+      aoOk={criar}
+      rotuloOk={t('mov_criar')}
+      okDesabilitado={selecionada === null}
       rodape={
         <>
-          <button type="button" className="fam-bt pri" disabled={selecionada === null} onClick={criar}>Criar</button>
           <button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>
           <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : (selecionada.id.startsWith('fam_partida_') ? t('famf_partida_dica') : `Cópia de “${selecionada.nome}”`)}</span>
         </>

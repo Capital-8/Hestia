@@ -6,6 +6,7 @@ import { useUi } from '../editor/state.ts';
 import { useUnits } from './useUnits.ts';
 import { LEVEL_KEEP_LABEL, levelBearingIds, moveToLevel, readLevelKeep, writeLevelKeep } from '../editor/levelActions.ts';
 import { Dialog } from './dialogs/Dialog.tsx';
+import { Dica, LinhaCampo, Lista, Rodape } from './kit/index.ts';
 
 /** Diálogo "Mover para o nível" (aba Modificar ▸ Seleção e nível). */
 export function MoveLevelDialog({ onClose }: { onClose: () => void }): ReactElement {
@@ -23,36 +24,22 @@ export function MoveLevelDialog({ onClose }: { onClose: () => void }): ReactElem
     useUi.setState({ status: moveToLevel(editor.store, st.selection, levelId, keep, st.levelId).message });
     onClose();
   };
+  const niveis = p.levels.map((l) => ({ valor: l.id, rotulo: `${l.name} · ${formatQuantity(units, 'length', l.elevation)}` }));
+  const modos = (Object.keys(LEVEL_KEEP_LABEL) as LevelKeep[]).map((k) => ({ valor: k, rotulo: LEVEL_KEEP_LABEL[k] }));
   return (
     <Dialog
       title={t('dlm_move_level')}
       sub={movable.length === 1 ? t('dlm_elements_one', { n: movable.length }) : t('dlm_elements_many', { n: movable.length })}
       onClose={onClose}
+      onSubmit={apply}
       size="narrow"
-      footer={
-        <>
-          <button className="btn" onClick={onClose}>{t('dlm_btn_cancel')}</button>
-          <button className="btn primary" onClick={apply} disabled={movable.length === 0 || !levelId}>{t('dlm_btn_move')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={onClose} onOk={apply} rotuloOk={t('dlm_btn_move')} okDesabilitado={movable.length === 0 || !levelId} />}
     >
-      <div className="prow">
-        <label htmlFor="move-level-to">{t('col_level')}</label>
-        <select id="move-level-to" className="select" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-          {p.levels.map((l) => (
-            <option key={l.id} value={l.id}>{`${l.name} · ${formatQuantity(units, 'length', l.elevation)}`}</option>
-          ))}
-        </select>
-      </div>
-      <div className="prow">
-        <label htmlFor="move-level-keep">{t('dlm_move_level_keep')}</label>
-        <select id="move-level-keep" className="select" value={keep} onChange={(e) => setKeep(e.target.value === 'offset' ? 'offset' : 'elevation')}>
-          {(Object.keys(LEVEL_KEEP_LABEL) as LevelKeep[]).map((k) => (
-            <option key={k} value={k}>{LEVEL_KEEP_LABEL[k]}</option>
-          ))}
-        </select>
-      </div>
-      <div className="hint">{t('dlm_move_level_hint')}</div>
+      <LinhaCampo rotulo={t('col_level')}>{(id) => <Lista id={id} value={levelId} opcoes={niveis} onChange={setLevelId} />}</LinhaCampo>
+      <LinhaCampo rotulo={t('dlm_move_level_keep')}>
+        {(id) => <Lista id={id} value={keep} opcoes={modos} onChange={(v) => setKeep(v === 'offset' ? 'offset' : 'elevation')} />}
+      </LinhaCampo>
+      <Dica>{t('dlm_move_level_hint')}</Dica>
     </Dialog>
   );
 }

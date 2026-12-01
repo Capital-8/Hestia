@@ -60,11 +60,9 @@ export function DialogoTipos(): ReactElement {
     <Janela
       titulo={`Tipos da família · ${familia.nome}`}
       larga
-      rodape={<>
-        <button className="fam-bt" onClick={novoTipo}>Novo tipo</button>
-        <button className="fam-bt" onClick={duplicar} disabled={familia.tipos.length === 0}>Duplicar</button>
-        <button className="fam-bt" onClick={excluir} disabled={familia.tipos.length === 0}>Excluir</button>
-      </>}
+      onNovo={novoTipo}
+      onDuplicar={familia.tipos.length === 0 ? undefined : duplicar}
+      onExcluir={familia.tipos.length === 0 ? undefined : excluir}
     >
       {mensagem !== null && <div className="fam-dlg-erro" role="alert">{mensagem}</div>}
       <div className="fam-dlg-scroll">
