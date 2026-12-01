@@ -7,6 +7,7 @@ import { useUi } from '../editor/state.ts';
 import { checkForm, type FormErrors } from '../plugins/fieldForm.ts';
 import { pluginRegistry, runPluginAction, usePluginRegistryVersion } from '../plugins/registry.ts';
 import { Dialog } from './dialogs/Dialog.tsx';
+import { Botao, Rodape } from './kit/index.ts';
 import { PluginField } from './PluginField.tsx';
 import { txt } from './ribbon/model.ts';
 
@@ -23,6 +24,7 @@ function PluginDialogBody({ d }: { d: RegisteredDialog }): ReactElement {
   const units = useMemo(() => unitsOf(editor.project, lang), [lang]);
   const [valores, setValores] = useState<Valores>(() => Object.fromEntries(d.fields.map((f) => [f.key, initialFieldValue(f)])));
   const [erros, setErros] = useState<FormErrors>({});
+  const principal = d.actions[0];
   const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const rodar = (run: RegisteredDialog['actions'][number]['run']): void => {
     const r = checkForm(d.fields, valores);
@@ -36,14 +38,16 @@ function PluginDialogBody({ d }: { d: RegisteredDialog }): ReactElement {
       sub={d.pluginName}
       size="narrow"
       onClose={fechar}
-      footer={(
-        <>
-          <button className="btn" onClick={fechar}>{t('dlm_btn_close')}</button>
-          {d.actions.map((a, i) => (
-            <button key={a.id} className={i === 0 ? 'btn primary' : 'btn'} onClick={() => rodar(a.run)}>{txt(a.label as PluginText, lang)}</button>
-          ))}
-        </>
-      )}
+      onSubmit={principal ? () => rodar(principal.run) : undefined}
+      footer={
+        <Rodape
+          extras={d.actions.slice(1).map((a) => <Botao key={a.id} onClick={() => rodar(a.run)}>{txt(a.label as PluginText, lang)}</Botao>)}
+          onCancelar={principal ? fechar : undefined}
+          onOk={principal ? () => rodar(principal.run) : undefined}
+          rotuloOk={principal ? txt(principal.label as PluginText, lang) : undefined}
+          onFechar={principal ? undefined : fechar}
+        />
+      }
     >
       {Object.keys(erros).length > 0 && <p className="plugin-field-error" role="alert">{t('supui_dialog_fix')}</p>}
       {d.fields.map((f) => (

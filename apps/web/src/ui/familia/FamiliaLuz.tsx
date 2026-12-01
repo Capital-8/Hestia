@@ -23,7 +23,7 @@ import {
   type FonteDeLuzComFormulas,
   type MotivoLuz,
 } from './familiaLuz.ts';
-import { Lista } from '../kit/index.ts';
+import { Lista, vars } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import './familiaLuz.css';
@@ -49,10 +49,6 @@ const ROTULO_FORMA: Readonly<Record<FormaFonteDeLuz, keyof Dict>> = {
 const TIPOS: readonly TipoFonteDeLuz[] = ['pontual', 'spot', 'hemisferica', 'area'];
 const FORMAS_AREA: readonly FormaFonteDeLuz[] = ['retangulo', 'linha', 'disco', 'esfera'];
 
-/** Cor do selo do modo RGB: a cor guardada no modelo (dado do usuário, por isso não cabe em classe). */
-function estiloCorSelo(rgb: string | undefined): { background: string } {
-  return { background: rgb ?? 'black' };
-}
 
 /** Entrada de fórmula com rascunho local (grava no blur, não a cada tecla). */
 function CampoFormula({ valor, aoGravar, rotulo, dica, invalido }: { valor: string; aoGravar: (texto: string) => void; rotulo: string; dica: string; invalido?: boolean }): ReactElement {
@@ -251,7 +247,7 @@ export function DialogoLuz(): ReactElement {
             campoNumerico('kelvin', t('fam_luz_kelvin'), luz.cor.kelvin ?? 3000, 'K', LUZ_LIMITES.kelvinMin, LUZ_LIMITES.kelvinMax)
           ) : (
             <Row label={t('fam_luz_rgb')}>
-              <span className="fam-luz-cor" style={estiloCorSelo(luz.cor.rgb)} />
+              <span className="fam-luz-cor" style={vars({ '--cor': luz.cor.rgb ?? 'black' })} />
               <TextField
                 value={luz.cor.rgb ?? ''}
                 placeholder="#rrggbb"

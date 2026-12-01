@@ -7,7 +7,7 @@
 .tex-item { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px; min-width: 0; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--chrome); color: inherit; font: inherit; cursor: pointer; }
 .tex-item.on { outline: 2px solid var(--accent); outline-offset: 1px; }
 .tex-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-.tex-icone { display: block; border: 1px solid var(--line-strong); background-color: #bdb6aa; background-repeat: no-repeat; }
+.tex-icone { width: var(--tex-lado); height: var(--tex-lado); background-image: var(--tex-img, none); background-size: var(--tex-tam, auto); background-position: var(--tex-pos, 0 0); display: block; border: 1px solid var(--line-strong); background-color: #bdb6aa; background-repeat: no-repeat; }
 .tex-nome { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .tex-mb { font-size: 11px; color: var(--fg-soft); }
 .tex-rodape { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 8px; flex-wrap: wrap; }

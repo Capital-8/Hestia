@@ -4,6 +4,8 @@ import { editor } from '../editor/controller.ts';
 import { applyLevelMove, planLevelMove, type LevelMoveDecision } from '../editor/levelActions.ts';
 import { useUi } from '../editor/state.ts';
 import { Dialog } from './dialogs/Dialog.tsx';
+import { Aviso, Botao, Dica, Rodape } from './kit/index.ts';
+import './dialogs/kitDialogos.css';
 import { useFormat } from './useUnits.ts';
 
 /**
@@ -42,10 +44,16 @@ export function LevelMoveConflictDialog({ onClose }: { onClose: () => void }): R
     useUi.setState({ status: r.message, dialog: null, dialogArg: null });
   };
 
+  const apagarEscadas = (): void => {
+    if (!plan || 'error' in plan) return;
+    const quais = plan.stairs.filter((s) => s.status === 'conflict').map((s) => s.label).join(', ');
+    if (quais && window.confirm(t('dlm_lmc_delete_confirm', { names: quais }))) decide('delete');
+  };
+
   if (!plan || 'error' in plan) {
     return (
-      <Dialog title={t('col_level')} onClose={onClose} size="narrow" footer={<button className="btn primary" onClick={onClose}>{t('dlm_btn_close')}</button>}>
-        <p className="error" role="alert">{plan && 'error' in plan ? plan.error : t('dlm_err_plan_level')}</p>
+      <Dialog title={t('col_level')} onClose={onClose} size="narrow" footer={<Rodape onFechar={onClose} />}>
+        <Aviso nivel="erro">{plan && 'error' in plan ? plan.error : t('dlm_err_plan_level')}</Aviso>
       </Dialog>
     );
   }
@@ -56,25 +64,21 @@ export function LevelMoveConflictDialog({ onClose }: { onClose: () => void }): R
       sub={`${plan.levelName} → ${fmt('length', plan.elevation)}`}
       onClose={() => decide('cancel')}
       size="wide"
+      onSubmit={() => canAdd && decide('add')}
       footer={
-        <>
-          <button className="btn" onClick={() => decide('cancel')}>{t('dlm_lmc_cancel')}</button>
-          <span style={{ flex: 1 }} />
-          {conflicts > 0 && (
-            <button
-              className="btn danger"
-              onClick={() => {
-                const quais = plan.stairs.filter((s) => s.status === 'conflict').map((s) => s.label).join(', ');
-                if (quais && window.confirm(t('dlm_lmc_delete_confirm', { names: quais }))) decide('delete');
-              }}
-            >
-              {t('dlm_lmc_delete')}
-            </button>
-          )}
-          <button className="btn primary" disabled={!canAdd} onClick={() => decide('add')} title={canAdd ? t('dlm_lmc_apply_tip') : t('dlm_lmc_apply_tip_disabled')}>
-            {t('dlm_btn_apply')}
-          </button>
-        </>
+        <Rodape
+          esquerda={
+            conflicts > 0 ? (
+              <Botao variante="danger" onClick={apagarEscadas}>
+                {t('dlm_lmc_delete')}
+              </Botao>
+            ) : null
+          }
+          onCancelar={() => decide('cancel')}
+          onOk={() => decide('add')}
+          rotuloOk={t('dlm_btn_apply')}
+          okDesabilitado={!canAdd}
+        />
       }
     >
       <p>
@@ -91,7 +95,7 @@ export function LevelMoveConflictDialog({ onClose }: { onClose: () => void }): R
               <tr key={s.id}>
                 <td>{s.label}</td>
                 <td>{s.summary}</td>
-                <td style={s.status === 'conflict' ? { color: 'var(--danger, #b42318)' } : undefined}>
+                <td className={s.status === 'conflict' ? 'lmc-conflito' : undefined}>
                   {s.status === 'conflict' ? s.reason ?? t('dlm_status_no_fit') : s.warning ?? (s.needsConfirm ? t('dlm_status_confirm') : t('dlm_status_ok'))}
                 </td>
               </tr>
@@ -100,21 +104,19 @@ export function LevelMoveConflictDialog({ onClose }: { onClose: () => void }): R
         </table>
       )}
       {plan.ramps.length > 0 && (
-        <table className="layers" style={{ marginTop: 8 }}>
+        <table className="layers lmc-rampas">
           <thead><tr><th>{t('dlm_col_ramp')}</th><th>{t('dlm_col_status')}</th></tr></thead>
           <tbody>
             {plan.ramps.map((r) => (
               <tr key={r.id}>
                 <td>{r.label}</td>
-                <td style={r.status === 'conflict' ? { color: 'var(--danger, #b42318)' } : undefined}>{r.status === 'conflict' ? r.reason ?? t('dlm_status_no_fit') : t('dlm_status_ok')}</td>
+                <td className={r.status === 'conflict' ? 'lmc-conflito' : undefined}>{r.status === 'conflict' ? r.reason ?? t('dlm_status_no_fit') : t('dlm_status_ok')}</td>
               </tr>
             ))}
           </tbody>
         </table>
       )}
-      <p className="hint">
-        {t('dlm_lmc_hint')}
-      </p>
+      <Dica>{t('dlm_lmc_hint')}</Dica>
     </Dialog>
   );
 }

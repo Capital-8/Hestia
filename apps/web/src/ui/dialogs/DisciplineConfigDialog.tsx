@@ -1,4 +1,4 @@
-import { Fragment, useState, type CSSProperties, type ReactElement } from 'react';
+import { Fragment, useState, type ReactElement } from 'react';
 import {
   disciplinasDoProjeto,
   isBuiltinDiscipline,
@@ -30,13 +30,12 @@ import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type Lang } from '../../editor/i18n.ts';
 import { categoryLabel } from '../graphicsLabels.ts';
-import { Abas, Aviso, Botao, CampoNumero, Dica, Lista, Rodape } from '../kit/index.ts';
+import { Abas, Aviso, Botao, CampoNumero, Dica, Lista, Rodape, vars } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /** Cor inicial do seletor (dado editável, não cor de tema). */
 const COR_PADRAO = '#' + '808080';
 /** Cor vinda dos dados da disciplina. */
-const corDeFundo = (cor: string): CSSProperties => ({ background: cor });
 
 /** Ordem dos tons na lista (do normal ao oculto, como na tabela do ADR 0060 §4.2). */
 const TONE_ORDER: readonly Tone[] = ['normal', 'halftone', 'hidden'];
@@ -170,7 +169,7 @@ export function DisciplineConfigDialog(): ReactElement {
                       setSelecionadaId(d.id);
                     }}
                   >
-                    {d.color && <span aria-hidden="true" className="dlg-swatch" style={corDeFundo(d.color)} />}
+                    {d.color && <span aria-hidden="true" className="dlg-swatch" style={vars({ '--cor': d.color })} />}
                     {rotuloDaDisciplina(p, lang, d.id)}
                   </Botao>
                 </li>

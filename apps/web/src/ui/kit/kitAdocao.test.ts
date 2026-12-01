@@ -20,7 +20,7 @@ function tsx(dir: string): string[] {
   for (const e of readdirSync(dir, { withFileTypes: true })) {
     const p = join(dir, e.name);
     if (e.isDirectory()) out.push(...tsx(p));
-    else if (e.name.endsWith('.tsx')) out.push(p);
+    else if (e.name.endsWith('.tsx') && !e.name.endsWith('.test.tsx')) out.push(p);
   }
   return out;
 }
@@ -28,8 +28,10 @@ function tsx(dir: string): string[] {
 const fonte = (r: string): string => readFileSync(join(ui, r), 'utf8');
 const todos = tsx(ui).map(rel);
 const importaKit = (r: string): boolean => /from\s+'[^']*\/kit\/[^']*'/.test(fonte(r));
-/** Em escopo: janelas (dialogs, familia), o kit e quem importa o kit. */
-const emEscopo = todos.filter((r) => r.startsWith('dialogs/') || r.startsWith('familia/') || r.startsWith('kit/') || importaKit(r));
+/** Quem usa a moldura `Dialog` é janela mesmo sem importar o kit (MoveLevel, HomeCollabJoin...). */
+const usaDialog = (r: string): boolean => /from\s+'[^']*\/Dialog\.tsx'/.test(fonte(r));
+/** Em escopo: janelas (dialogs, familia, camadas), o kit, quem importa o kit e quem usa o `Dialog`. */
+const emEscopo = todos.filter((r) => r.startsWith('dialogs/') || r.startsWith('familia/') || r.startsWith('camadas/') || r.startsWith('kit/') || importaKit(r) || usaDialog(r));
 const lista = new Set(NAO_MIGRADOS);
 
 /** Teto da lista de pendentes. Ao migrar arquivos, abaixe este número para o novo tamanho da lista. */
@@ -85,6 +87,9 @@ describe('kit: regras gerais do app', () => {
     expect(violacoes("<input type='checkbox' />")).toEqual(['checkbox-cru']);
     expect(violacoes('<select><option/></select>')).toEqual(['select-cru']);
     expect(violacoes('<i style={{ width: 3 }} />')).toEqual(['style-inline']);
+    expect(violacoes('<i style={corDeFundo(c)} />')).toEqual(['style-inline']);
+    expect(violacoes("<i style={vars({ '--cor': c })} />")).toEqual([]);
+    expect(violacoes("<i style={{ '--cor': c }} />")).toEqual([]);
     expect(violacoes("const c = '#ff0000';")).toEqual(['cor-fixa']);
     expect(violacoes('const c = `rgba(0,0,0,.5)`;')).toEqual(['cor-fixa']);
     expect(violacoes('<Dialog footer={<div className="x" />} />')).toEqual(['rodape-fora-do-padrao']);

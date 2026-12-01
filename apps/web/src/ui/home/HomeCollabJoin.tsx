@@ -1,16 +1,13 @@
-import { useState, type CSSProperties, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { collabManager, useCollab } from '../../collab/session.ts';
 import { parseInviteInput } from '../../collab/tokens.ts';
 import { isRtcOfferCode } from '../../collab/webrtc.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Dialog } from '../dialogs/Dialog.tsx';
+import { Aviso, LinhaCampo, Rodape } from '../kit/index.ts';
+import '../dialogs/kitDialogos.css';
 import { P2pErrorText } from '../dialogs/CollabP2pPanel.tsx';
-
-const COL: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 10 };
-const FIELD: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 4 };
-const LBL: CSSProperties = { fontSize: 11.5, color: 'var(--fg-soft)' };
-const ALERT: CSSProperties = { color: 'var(--danger)', fontSize: 12 };
 
 interface HomeCollabJoinProps {
   onClose: () => void;
@@ -66,32 +63,19 @@ export function HomeCollabJoin({ onClose }: HomeCollabJoinProps): ReactElement {
       onClose={onClose}
       onSubmit={handleConnect}
       footer={
-        <>
-          <span className="badge" style={{ color: 'var(--warn)', borderColor: 'var(--warn)', fontWeight: 600, flexShrink: 0 }}>
-            Experimental
-          </span>
-          <span style={{ flex: 1 }} />
-          <button type="button" className="btn" onClick={onClose}>
-            {t('collab_close')}
-          </button>
-          <button type="button" className="btn primary" onClick={handleConnect}>
-            {t('collab_join_btn')}
-          </button>
-        </>
+        <Rodape
+          esquerda={<span className="badge kit-selo-exp">Experimental</span>}
+          onCancelar={onClose}
+          onOk={handleConnect}
+          rotuloOk={t('collab_join_btn')}
+        />
       }
     >
-      <div style={COL}>
-        <label style={FIELD}>
-          <span style={LBL}>{t('collab_your_name')}</span>
+      <LinhaCampo rotulo={t('collab_your_name')}>{(id) => <input id={id} className="input wide" value={nameInput} onChange={(e) => commitName(e.target.value)} />}</LinhaCampo>
+      <LinhaCampo rotulo={t('collab_join_input_label')}>
+        {(id) => (
           <input
-            className="input wide"
-            value={nameInput}
-            onChange={(e) => commitName(e.target.value)}
-          />
-        </label>
-        <label style={FIELD}>
-          <span style={LBL}>{t('collab_join_input_label')}</span>
-          <input
+            id={id}
             className="input wide"
             data-autofocus
             placeholder={t('collab_join_input_placeholder')}
@@ -107,14 +91,10 @@ export function HomeCollabJoin({ onClose }: HomeCollabJoinProps): ReactElement {
               }
             }}
           />
-        </label>
-        {joinError ? (
-          <div role="alert" style={ALERT}>
-            {joinError}
-          </div>
-        ) : null}
-        <P2pErrorText t={t} />
-      </div>
+        )}
+      </LinhaCampo>
+      {joinError ? <Aviso nivel="erro">{joinError}</Aviso> : null}
+      <P2pErrorText t={t} />
     </Dialog>
   );
 }

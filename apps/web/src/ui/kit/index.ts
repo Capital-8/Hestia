@@ -2,6 +2,7 @@
  * Kit de janelas do Hestia: UMA moldura, UM rodapé, UM jeito de cada controle. Documentação e receita de migração em
  * `docs/ui/kit-janelas.md`. Teste-guarda: `kitAdocao.test.ts`.
  */
+export { vars } from './vars.ts';
 export { Janela, type JanelaProps } from './Janela.tsx';
 export { Rodape, type RodapeProps } from './Rodape.tsx';
 export { Botao, type BotaoProps, type VarianteBotao } from './Botao.tsx';

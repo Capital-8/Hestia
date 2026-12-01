@@ -16,7 +16,7 @@
 .camadas-c-fn .fn-cell .select { width: auto; }
 .camadas-mat { width: 100%; text-align: left; display: flex; align-items: center; gap: 6px; min-width: 0; }
 .camadas-mat-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-.camadas .swatch { width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--line-strong); display: inline-block; flex: none; }
+.camadas .swatch { background: var(--cor); width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--line-strong); display: inline-block; flex: none; }
 .camadas-c-esp .input.num, .camadas-c-esp .numwrap { width: 100%; }
 .camadas-c-env { display: flex; align-items: center; justify-content: center; }
 .camadas-c-acoes { justify-self: end; white-space: nowrap; }

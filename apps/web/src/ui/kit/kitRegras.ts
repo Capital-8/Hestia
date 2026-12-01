@@ -22,7 +22,12 @@ export const REGRAS: readonly Regra[] = [
   { codigo: 'input-number', use: '<CampoNumero> (NumField) com quantity/unit', acha: (s) => /\btype=["']number["']/.test(s) },
   { codigo: 'checkbox-cru', use: '<Alternar>', acha: (s) => /\btype=["']checkbox["']/.test(s) },
   { codigo: 'select-cru', use: '<Lista> (ou <Segmentado> para poucas opções)', acha: (s) => /<select\b/.test(s) },
-  { codigo: 'style-inline', use: 'classe CSS com tokens (var(--...)); sem style={{ }}', acha: (s) => /style=\{\{/.test(s) },
+  {
+    codigo: 'style-inline',
+    use: 'classe CSS com tokens (var(--...)); valor de dado só por variável CSS: style={vars({ \'--cor\': c })} (kit/vars.ts). Sem style={{ }} nem helper que devolve CSSProperties',
+    // Permitidos: vars(...), objeto só com variáveis ({ '--x': .. }) e um identificador repassado (prop `style` de componente de prévia).
+    acha: (s) => /\bstyle=\{(?!\s*vars\()(?!\{\s*['"]--)(?!\s*(?:atual|style|estilo)\})(?!\s*tab ===)/.test(s),
+  },
   {
     codigo: 'cor-fixa',
     use: 'token CSS (var(--accent), var(--danger)...); sem hex nem rgb() no código',

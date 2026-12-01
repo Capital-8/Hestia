@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import type { CollabLinkRole, CollabPeer, CollabPresence } from '@hestia/model';
 import { collabManager, useCollab } from '../../collab/session.ts';
 import { parseInviteInput } from '../../collab/tokens.ts';
@@ -6,7 +6,7 @@ import { isRtcOfferCode } from '../../collab/webrtc.ts';
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Abas, Aviso, Botao, Lista, Rodape, Secao, Vazio } from '../kit/index.ts';
+import { Abas, Aviso, Botao, Lista, Rodape, Secao, Vazio, vars } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { PendingRequestsCard, ShareLinkCard, roleLabel, type TFunc } from './collabDialogParts.tsx';
 import { P2pErrorText, P2pGuestAnswer, P2pHostPanel, P2pModeSelect, P2pRestrictedWarning, type P2pHostMode } from './CollabP2pPanel.tsx';
@@ -18,8 +18,6 @@ const resolveTab = (arg: string | null): CollabTab =>
   arg === 'join' || arg === 'peers' || arg === 'activity' || arg === 'worksets' ? arg : 'session';
 
 /** Cor vinda dos dados (presença do par), não uma cor fixa do tema. */
-const corDeFundo = (cor: string): CSSProperties => ({ background: cor });
-const corDoAutor = (cor: string): CSSProperties => ({ borderColor: cor, color: cor, fontWeight: 600 });
 
 const viewLabel = (view: CollabPresence['view'], t: TFunc): string =>
   t(view === 'plan' ? 'collab_view_plan' : view === '3d' ? 'collab_view_3d' : view === 'section' ? 'collab_view_section' : view === 'sheet' ? 'collab_view_sheet' : 'collab_view_face');
@@ -241,7 +239,7 @@ export function CollabDialog(): ReactElement {
                       const selCount = peer.presence?.selection.length ?? 0;
                       return (
                         <div key={peer.id} className="dlg-card dlg-row">
-                          <span className="dlg-dot" style={corDeFundo(peer.color)} />
+                          <span className="dlg-dot" style={vars({ '--cor': peer.color })} />
                           <strong>{peer.name}</strong>
                           {isSelf ? <span className="badge">{t('collab_you_tag')}</span> : null}
                           <span className="badge">{roleLabel(peer.role, t)}</span>
@@ -289,7 +287,7 @@ export function CollabDialog(): ReactElement {
                   <div className="dlg-col-4">
                     {[...activity].reverse().map((item) => (
                       <div key={item.id} className="dlg-card dlg-row">
-                        <span className="badge" style={corDoAutor(item.authorColor)}>{item.authorName}</span>
+                        <span className="badge dlg-autor" style={vars({ '--cor': item.authorColor })}>{item.authorName}</span>
                         <span className="dlg-grow dlg-ellipsis">{item.label}</span>
                         <span className="dlg-mono dlg-small dlg-muted">{new Date(item.timestamp).toLocaleTimeString()}</span>
                       </div>
@@ -305,7 +303,7 @@ export function CollabDialog(): ReactElement {
                   <div className="dlg-col">
                     {locks.map(({ elementId, peer }) => (
                       <div key={elementId} className="dlg-card dlg-row">
-                        <span className="dlg-dot" style={corDeFundo(peer.color)} />
+                        <span className="dlg-dot" style={vars({ '--cor': peer.color })} />
                         <span className="dlg-mono dlg-small">{elementId}</span>
                         <span className="dlg-spacer" />
                         <span className="dlg-small dlg-muted">

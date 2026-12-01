@@ -37,7 +37,7 @@ export default tseslint.config(
       'no-restricted-syntax': ['error', { selector: "CallExpression[callee.name='eval']", message: 'eval é proibido.' }],
     },
   },
-  { files: ['**/*.test.ts'], rules: { 'max-lines': 'off' } },
+  { files: ['**/*.test.{ts,tsx}'], rules: { 'max-lines': 'off' } },
   // Ferramental de benchmark do render roda em Node (Buffer/process/console).
   { files: ['tests/render/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
   { files: ['scripts/render-benchmark/**/*.mjs'], languageOptions: { globals: { ...globals.node } } },
