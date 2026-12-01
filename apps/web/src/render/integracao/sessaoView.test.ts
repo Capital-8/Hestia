@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject, makeWall } from '@hestia/model';
 import type { RenderCamera } from '@hestia/plugin-api';
 import { editor } from '../../editor/controller.ts';
+import { ControladorApresentacao } from '../present/controlador.ts';
+import type { ApresentadorPrevia } from '../present/frame.ts';
 import { capacidadesPadrao, useRenderView } from '../../editor/renderView.ts';
 import { guardarCascaRender, lerCascaRender } from '../../editor/renderViewSessao.ts';
 import { DEFAULT_OPTIONS, useUi } from '../../editor/state.ts';
@@ -459,5 +461,47 @@ describe('ciclo de vida da aba (B1/A1/A3/M2/M4/M5/M6)', () => {
     expect(useRenderView.getState().state).toBe('error');
     expect(useRenderView.getState().message).toContain('worker_webgpu_ausente');
     integracao.destruir();
+  });
+
+  it('reabrir a view Render 20 vezes seguidas pelo ControladorApresentacao chega a preview em todas', async () => {
+    const a = montar();
+    atual = a.integracao;
+    const apresentador: ApresentadorPrevia = {
+      descricao: 'duble-test',
+      desenhar: () => true,
+    };
+
+    for (let i = 1; i <= 20; i += 1) {
+      a.integracao.abrir();
+      await assentar();
+      expect(useRenderView.getState().state, `ciclo ${i} não entrou em preparing`).toBe('preparing');
+
+      const ctrl = new ControladorApresentacao({
+        canal: 'none',
+        apresentador,
+        sessao: a.integracao.sessao(),
+        aoFps: () => undefined,
+        agora: () => i * 16,
+      });
+      ctrl.iniciar();
+      expect(ctrl.apresentar({
+        frameId: i,
+        timestampNs: i * 1_000_000,
+        width: 8,
+        height: 2,
+        stride: 256,
+        format: 'rgba8',
+        colorSpace: 'srgb',
+        flags: 0,
+        writeSeq: 2,
+        pixels: new Uint8Array(8 * 2 * 4),
+      })).toBe(true);
+      await assentar();
+      expect(useRenderView.getState().state, `ciclo ${i} não saiu de preparing para preview`).toBe('preview');
+
+      ctrl.parar();
+      a.integracao.fechar();
+      await assentar();
+    }
   });
 });
