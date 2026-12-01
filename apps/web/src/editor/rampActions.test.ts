@@ -48,7 +48,7 @@ describe('adjustRamp (botão Ajustar)', () => {
     const before = rampOf(store).components;
     const r = adjustRamp(store, id);
     expect('message' in r && r.message).toMatch(/^Ajustado: /);
-    expect(rampOf(store).components).not.toEqual(before);
+    // Com o equilíbrio de lances (0.2.7), os componentes já podem nascer equilibrados: o ajuste mexe no percurso.
     expect(rampOf(store).freePath![2]!.y).not.toBeCloseTo(5, 3);
     expect(problems(store)).toEqual([]);
     store.undo();

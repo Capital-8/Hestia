@@ -79,7 +79,7 @@ describe('instalarSelectedSemEscritaRedundante', () => {
   it('escrita do mesmo valor vira no-op; valor novo passa', () => {
     const { Opcao, escritas } = fabrica();
     expect(instalarSelectedSemEscritaRedundante(Opcao.prototype)).toBe(true);
-    const o = new Opcao() as Opcao & { selected: boolean };
+    const o = new Opcao() as InstanceType<typeof Opcao> & { selected: boolean };
     o.selected = false; // já é false: não escreve
     expect(escritas).toEqual([]);
     o.selected = true;

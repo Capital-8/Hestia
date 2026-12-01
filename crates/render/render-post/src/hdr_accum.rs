@@ -321,13 +321,7 @@ impl StillHdrAccumPass {
     }
 
     /// Resolve a média ponderada acumulada para `dst_hdr` (`rgba16float` storage write).
-    pub fn resolve_to_hdr(
-        &self,
-        device: &wgpu::Device,
-        queue: &wgpu::Queue,
-        encoder: &mut wgpu::CommandEncoder,
-        dst_hdr: &wgpu::TextureView,
-    ) {
+    pub fn resolve_to_hdr(&self, device: &wgpu::Device, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, dst_hdr: &wgpu::TextureView) {
         let _ = HDR_F16_MAX;
         let params = HdrAccumUniform {
             width: self.width,

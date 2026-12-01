@@ -372,14 +372,7 @@ impl StillRenderer for GpuStillRenderer {
         let mut report = |stage: CapturePrepStage, progress: f64| {
             (control.on_prepare)(CapturePrepTick { stage, progress });
         };
-        let begun = graph.begin_capture_with_progress_and_deadline(
-            scene,
-            camera,
-            settings,
-            &|| cancel.is_cancelled(),
-            control.deadline_at,
-            &mut report,
-        );
+        let begun = graph.begin_capture_with_progress_and_deadline(scene, camera, settings, &|| cancel.is_cancelled(), control.deadline_at, &mut report);
         let state = match begun {
             Ok(state) => state.seeded(self.seed.as_ref().map_or(0, |seed| seed.samples)),
             Err(error) => {
@@ -479,13 +472,7 @@ impl StillRenderer for GpuStillRenderer {
         settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available()
     }
 
-    fn denoise_capture(
-        &mut self,
-        settings: &CoreSettings,
-        frame: &mut Frame,
-        cancel: &CancelToken,
-        deadline_at: Option<Instant>,
-    ) -> Result<bool, StillError> {
+    fn denoise_capture(&mut self, settings: &CoreSettings, frame: &mut Frame, cancel: &CancelToken, deadline_at: Option<Instant>) -> Result<bool, StillError> {
         if !self.will_denoise_capture(settings) {
             if let Some(graph) = self.graph.as_mut() {
                 graph.clear_still_hdr_accum();
@@ -1718,10 +1705,7 @@ mod tests {
         let req = request(&dir.display().to_string(), 2, false);
         let policy = OutputPolicy::new([dir.clone()]);
         let mut phases = Vec::new();
-        let mut renderer = DenoisingStub {
-            denoise_calls: 0,
-            sleep_ms: 0,
-        };
+        let mut renderer = DenoisingStub { denoise_calls: 0, sleep_ms: 0 };
         let outcome = run_still_with(
             &req,
             &snapshot,

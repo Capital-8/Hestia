@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ProjectStore, createEmptyProject, makeRoof, makeWall, type Project, type Roof, type Wall } from '@hestia/model';
-import { extendBandsToProfile, quantifyLevel, resolveLevel, wallLayerBandsAfterJunction, wallZRange } from './index.ts';
+import { extendBandsToProfile, quantifyLevel, resolveLevel, wallLayerBandsAfterJunction, wallZRange, junctionLevel } from './index.ts';
 
 /**
  * Telhado de 8 x 10 m (x −1..7, y −1..9) com beiral em 3 m (heightOffset 3), 30 %, tipo rt_ceramica (espessura 0,095 m).
@@ -231,7 +231,7 @@ describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)
     // Sem laje rebaixando o trecho do degrau (x = 0..4), tanto a metade esquerda (x=0..3) quanto x=3..4 devem ganhar selo!
     const seladas = rw.layers.map((l) => ({
       ...l,
-      bands: extendBandsToProfile(wallLayerBandsAfterJunction(lv.junctions, rw, l), rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop),
+      bands: extendBandsToProfile(wallLayerBandsAfterJunction(junctionLevel(s.project, 'lv_0'), rw, l), rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop),
     }));
     const topoEm = (x: number): number => {
       let maxZ = -Infinity;

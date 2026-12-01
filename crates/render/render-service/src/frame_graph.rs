@@ -1929,6 +1929,7 @@ impl FrameGraph {
     }
 
     /// Garante múltiplos passes completos do DDGI em captura still antes das amostras jitteradas (W37).
+    #[allow(clippy::too_many_arguments)]
     fn prepare_capture_gi(
         &mut self,
         scene: &SceneSnapshot,
@@ -2191,10 +2192,7 @@ impl FrameGraph {
         {
             return;
         }
-        let recreate = self
-            .still_hdr_accum
-            .as_ref()
-            .is_none_or(|a| a.dimensions() != (self.width, self.height));
+        let recreate = self.still_hdr_accum.as_ref().is_none_or(|a| a.dimensions() != (self.width, self.height));
         if recreate {
             self.still_hdr_accum = Some(StillHdrAccumPass::new(&self.gpu.device, self.width, self.height));
         }
@@ -2295,6 +2293,7 @@ impl FrameGraph {
 
     /// Roda quadros de preparo até o cache de direção das nuvens fechar, no mesmo relógio do
     /// still (o do projeto). Sem nuvens ligadas ou sem céu GPU, não há cache a esperar.
+    #[allow(clippy::too_many_arguments)]
     fn prepare_capture_clouds(
         &mut self,
         scene: &SceneSnapshot,
@@ -3933,10 +3932,7 @@ impl FrameGraph {
         if still && sample.is_some() {
             self.still_last_pt_ready = pt_ready;
             if !pt_ready && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available() {
-                let recreate = self
-                    .still_hdr_accum
-                    .as_ref()
-                    .is_none_or(|a| a.dimensions() != (self.width, self.height));
+                let recreate = self.still_hdr_accum.as_ref().is_none_or(|a| a.dimensions() != (self.width, self.height));
                 if recreate {
                     self.still_hdr_accum = Some(StillHdrAccumPass::new(&self.gpu.device, self.width, self.height));
                 }
@@ -4690,9 +4686,14 @@ impl FrameGraph {
             self.tonemap.copy_awb_from(&mut encoder, self.awb.result_buffer());
         }
         let base_luma_view: Option<&wgpu::TextureView> = if photo.local_tonemap > 0.0 {
-            let _ = self
-                .local_tonemap
-                .encode(&self.gpu.device, &self.gpu.queue, &mut encoder, color_view, self.display_width, self.display_height);
+            let _ = self.local_tonemap.encode(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                color_view,
+                self.display_width,
+                self.display_height,
+            );
             Some(self.local_tonemap.output_view())
         } else {
             None
@@ -4759,7 +4760,8 @@ impl FrameGraph {
         let Some(packed) = Self::run_oidn_on_raw_buffers(&raw) else {
             return Ok(None);
         };
-        self.tonemap_denoised_hdr_to_ldr_with_chain(&packed, settings, frozen_ev, None, pt_ready).map(Some)
+        self.tonemap_denoised_hdr_to_ldr_with_chain(&packed, settings, frozen_ev, None, pt_ready)
+            .map(Some)
     }
 }
 
