@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeRoof, makeWall, type Project, type Roof, type Wall } from '@hestia/model';
-import { extendBandsToProfile, quantifyLevel, resolveLevel, wallLayerBandsAfterJunction, wallZRange } from './index.ts';
+import { ProjectStore, createEmptyProject, makeRoof, makeSlab, makeWall, type Project, type Roof, type Wall } from '@hestia/model';
+import { extendBandsToProfile, junctionLevel, quantifyLevel, resolveLevel, wallLayerBandsAfterJunction, wallZRange } from './index.ts';
 
 /**
  * Telhado de 8 x 10 m (x −1..7, y −1..9) com beiral em 3 m (heightOffset 3), 30 %, tipo rt_ceramica (espessura 0,095 m).
@@ -223,7 +223,13 @@ describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)
         joinEnd: { kind: 'miter', flip: false },
       }),
     });
+    // Laje (espessura 0,12 m) cobre x = 4..6 com topo em 3,66 m (face inferior 3,54 m < face inferior do telhado 3,605 m): rebaixa o topo da parede para 3,54 m ali.
+    s.exec({
+      type: 'addSlab',
+      slab: makeSlab({ id: 's1', typeId: 'ls_mac12', levelId: 'lv_0', boundary: rect(4, -0.5, 6.2, 0.5), heightOffset: 3.66 }),
+    });
     const lv = resolveLevel(s.project, 'lv_0');
+    const jl = junctionLevel(s.project, 'lv_0');
     const rw = lv.walls.wS!;
     expect(rw.profileTop).toBeDefined();
     expect(rw.profileTopSeal).toBeDefined();
@@ -231,7 +237,7 @@ describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)
     // Sem laje rebaixando o trecho do degrau (x = 0..4), tanto a metade esquerda (x=0..3) quanto x=3..4 devem ganhar selo!
     const seladas = rw.layers.map((l) => ({
       ...l,
-      bands: extendBandsToProfile(wallLayerBandsAfterJunction(lv.junctions, rw, l), rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop),
+      bands: extendBandsToProfile(wallLayerBandsAfterJunction(jl, rw, l), rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop),
     }));
     const topoEm = (x: number): number => {
       let maxZ = -Infinity;
@@ -253,15 +259,7 @@ describe('W73 · perfil de selo do 3D (face mais alta fecha a cunha da junção)
     expect(topoEm(1.5)).toBeCloseTo(3.2326, 4);
     // Direita do degrau antes da laje (x = 3,5): selo = 3,6326 (não perdeu o selo no degrau x = 3!).
     expect(topoEm(3.5)).toBeCloseTo(3.6326, 4);
-
-    // Faixa explicitamente rebaixada por laje ou verga abaixo do corte (z1 = 3,0 < 3,205) NÃO recebe o selo.
-    const faixaRebaixada = {
-      z0: 0,
-      z1: 3.0,
-      poly: [[[{ x: 4, y: -0.092 }, { x: 6, y: -0.092 }, { x: 6, y: 0.092 }, { x: 4, y: 0.092 }]]],
-    };
-    const preservada = extendBandsToProfile([faixaRebaixada], rw.a, rw.u, rw.length, rw.profileTopSeal!, rw.profileTop);
-    expect(preservada).toHaveLength(1);
-    expect(preservada[0]!.z1).toBeCloseTo(3.0, 9);
+    // Sob a laje (x = 5): rebaixado pela laje até 3,54 m, NÃO recebe o selo do telhado (sem sobreposição com laje).
+    expect(topoEm(5.0)).toBeCloseTo(3.54, 4);
   });
 });
