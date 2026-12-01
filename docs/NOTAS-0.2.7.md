@@ -22,6 +22,10 @@ A 0.2.7 traz um render novo, com aparência de foto, iluminação, materiais e v
 - **Sombras suaves e reflexos.** As sombras ficam nítidas perto do objeto e suaves longe dele. Vidro, metal e piso polido refletem o ambiente.
 - **Interiores de dia.** A luz do sol entra pela janela e desenha a mancha de sol no piso.
 - **Edição ao vivo.** As mudanças feitas no projeto aparecem na prévia na hora.
+- **Render pronto mais rápido.** Ao abrir, a vista mostra "Preparando render…" e fica pronta em menos da metade do tempo.
+- **Captura sem travar.** Ao terminar uma captura, o programa continua livre na hora; a galeria abre rápido, mesmo com centenas de imagens.
+- **Fotorrealista confiável.** A captura mostra o progresso e o tempo estimado, e sempre termina ou avisa com clareza.
+- **Remoção de ruído por IA na captura.** Com o componente instalado, a imagem final fica mais limpa sem perder nitidez nem os efeitos de lente.
 
 ## Aparência de foto
 
@@ -100,11 +104,17 @@ Crie móveis do seu jeito, clicando e arrastando direto no móvel.
 ## Cortes, elevações e desenho
 
 - **Pontas do corte.** Na planta, selecione o corte e arraste uma das pontas para mover só ela, esticar ou encurtar a linha (Shift trava ortogonal).
-- **Níveis editáveis no corte e na elevação.** Clique na linha do nível para selecioná-lo: aparecem cotas até os níveis vizinhos, que você edita digitando. Também dá para arrastar a linha e ajustar o comprimento dela pelas pontas. Passar o mouse destaca o nível antes do clique.
+- **Símbolo de nível.** No corte e na elevação, o nível usa o alvo com dois quadrantes preenchidos, centrado na linha, com o texto do lado de fora.
+- **Níveis editáveis no corte e na elevação.** Clique na linha do nível para selecioná-lo: aparecem cotas até os níveis vizinhos, que você edita digitando. Também dá para arrastar a linha e ajustar o comprimento dela pelas pontas. Passar o mouse destaca o nível antes do clique, e a mudança aparece na hora.
 - **Quebra do texto do nível.** O símbolo de raio ao lado do nível desloca a cabeça e o texto, e a bolinha leva o texto para onde quiser, acima ou abaixo da linha, como no Revit.
 - **Linha de detalhe com rastreamento.** Mostra o ângulo e o 90° também no corte, com as mesmas guias e formas das paredes; Tab alterna as opções de captura.
+- **Cotas com cara de prancha.** O valor que não cabe fica logo fora ou alterna acima e abaixo; a linha de chamada tem estilo próprio e cotovelo ajustável.
+- **Cotas automáticas melhores.** Afastamentos em milímetros de papel, opção de vão livre ou eixo a eixo, presas às paredes: selecione a parede e edite a cota para movê-la. Gerar de novo substitui as anteriores.
 - **Cotas arrastáveis.** Pegue qualquer cota, mesmo sem selecionar, e arraste a linha ou o texto para outro lugar.
 - **Anexar topo em telhado, laje ou piso.** O botão também fica na aba Arquitetura.
+- **Escadas e rampas em traçado livre.** As ferramentas abrem no traçado livre e lembram a última forma escolhida, mostrada em botões na barra de opções.
+- **Rampas equilibradas.** Quando sobraria um lance curtinho no fim, a rampa reparte o desnível por igual entre os lances.
+- **Portas e janelas na parede cortina** com nome claro; na parede comum, o programa troca para a ferramenta certa.
 - **Área do ambiente.** Ambientes novos já mostram a área abaixo do nome.
 - **Importação.** Móveis de até 500 MB e textos de atributos de blocos DXF.
 
