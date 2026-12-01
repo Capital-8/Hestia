@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { camposTravadosPelaComposicao, openingOptionSupport, type Material, type OpeningFamily, type OpeningType } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
+import { Dica, Lista, Secao } from '../../kit/index.ts';
 import { OPENING_COMPONENTS, componentToShow, rememberComponent, visibleComponents, type OpeningComponentId } from './components.ts';
 
 interface OpeningTypeSectionsProps {
@@ -33,14 +34,15 @@ export function OpeningTypeSections({ d, onChange, family, leaves, materials, ac
   const Panel = comp.Panel;
   return (
     <div className="op-comps">
-      <select
-        className="select op-nav-select"
-        aria-label={t('oc_list')}
-        value={atual}
-        onChange={(e) => pick(e.target.value as OpeningComponentId)}
-      >
-        {visiveis.map((c) => <option key={c.id} value={c.id}>{t(c.labelKey)}</option>)}
-      </select>
+      <div className="op-nav-select">
+        <Lista
+          id="op-nav"
+          ariaLabel={t('oc_list')}
+          value={atual}
+          onChange={(v) => pick(v as OpeningComponentId)}
+          opcoes={visiveis.map((c) => ({ valor: c.id, rotulo: t(c.labelKey) }))}
+        />
+      </div>
       <nav className="op-nav" aria-label={t('oc_list')}>
         {visiveis.map((c) => (
           <button
@@ -57,9 +59,10 @@ export function OpeningTypeSections({ d, onChange, family, leaves, materials, ac
         ))}
       </nav>
       <section className="op-panel" aria-label={t(comp.labelKey)}>
-        <h3 className="op-panel-title">{t(comp.labelKey)}</h3>
-        {travados.size > 0 ? <p className="hint" style={{ padding: '0 0 8px' }}>{t('dlo_h_authored_top')}</p> : null}
-        <Panel d={d} onChange={onChange} family={family} support={openingOptionSupport(family?.id)} leaves={leaves} materials={materials} travados={travados} />
+        <Secao titulo={t(comp.labelKey)}>
+          {travados.size > 0 ? <Dica>{t('dlo_h_authored_top')}</Dica> : null}
+          <Panel d={d} onChange={onChange} family={family} support={openingOptionSupport(family?.id)} leaves={leaves} materials={materials} travados={travados} />
+        </Secao>
       </section>
     </div>
   );

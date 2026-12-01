@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import type { TexturaItem } from '@hestia/io';
 import { useT, type Lang } from '../../../editor/i18n.ts';
 import { urlDoMapa } from '../../../editor/texturasOnline.ts';
+import { Botao, Dica, Secao } from '../../kit/index.ts';
 import { rotuloCategoria } from './texturasLogic.ts';
 
 interface Props {
@@ -38,28 +39,29 @@ export function TexturasPrevia({ item, base, lang, mb, podeAplicar, semMaterial,
       {disponiveis.length > 1 ? (
         <div className="tex-mapas" role="group" aria-label={t('dlt_tex_map_label')}>
           {disponiveis.map((m) => (
-            <button key={m.chave} className={chave === m.chave ? 'btn small primary' : 'btn small'} aria-pressed={chave === m.chave} onClick={() => setMapa(m.chave)}>
+            <Botao key={m.chave} variante="small" ligado={chave === m.chave} aria-pressed={chave === m.chave} onClick={() => setMapa(m.chave)}>
               {t(m.rotulo)}
-            </button>
+            </Botao>
           ))}
         </div>
       ) : null}
       {/* `key` recria o estado de carregamento quando a textura ou o mapa muda. O mapa vem inteiro, em tamanho original. */}
       <PreviaImagem key={src} src={src} alt={item.nome} />
-      <a className="hint" href={src} target="_blank" rel="noopener noreferrer">{t('dlt_tex_open_original')}</a>
-      <h3 className="tex-titulo">{item.nome}</h3>
-      <p className="hint" title={t('dlt_tex_size_tip')}>
-        {rotuloCategoria(item.categoria, lang)} · {t('dlt_tex_size', { mb })}
-      </p>
-      <p className="hint">{t('dlt_tex_future_note')}</p>
-      <div className="tex-acoes" role="group" aria-label={t('dlt_tex_actions_label')}>
-        <button className="btn primary" onClick={onCriar}>{t('dlt_tex_create')}</button>
-        <button className="btn" disabled={!podeAplicar} aria-describedby={semMaterial ? 'tex-sem-material' : undefined} onClick={onAplicar}>
-          {t('dlt_tex_apply')}
-        </button>
-        {semMaterial ? <p id="tex-sem-material" className="hint">{t('dlt_tex_apply_none')}</p> : null}
-      </div>
-      {atual ? <p className="tex-atual">✓ {t('dlt_tex_current')}</p> : null}
+      <a className="kit-dica" href={src} target="_blank" rel="noopener noreferrer">{t('dlt_tex_open_original')}</a>
+      <Secao titulo={item.nome}>
+        <Dica>
+          {rotuloCategoria(item.categoria, lang)} · {t('dlt_tex_size', { mb })}
+        </Dica>
+        <Dica>{t('dlt_tex_future_note')}</Dica>
+        <div className="tex-acoes" role="group" aria-label={t('dlt_tex_actions_label')}>
+          <Botao variante="primary" onClick={onCriar}>{t('dlt_tex_create')}</Botao>
+          <Botao disabled={!podeAplicar} aria-describedby={semMaterial ? 'tex-sem-material' : undefined} onClick={onAplicar}>
+            {t('dlt_tex_apply')}
+          </Botao>
+          {semMaterial ? <Dica><span id="tex-sem-material">{t('dlt_tex_apply_none')}</span></Dica> : null}
+        </div>
+        {atual ? <p className="tex-atual">✓ {t('dlt_tex_current')}</p> : null}
+      </Secao>
     </>
   );
 }
@@ -69,13 +71,13 @@ function PreviaImagem({ src, alt }: { src: string; alt: string }): ReactElement 
   const [fase, setFase] = useState<'carregando' | 'ok' | 'erro'>('carregando');
   return (
     <div className="tex-previa-img">
-      {fase !== 'ok' ? <p className="hint">{fase === 'erro' ? t('dlt_tex_preview_error') : t('dlt_tex_preview_loading')}</p> : null}
+      {fase !== 'ok' ? <Dica>{fase === 'erro' ? t('dlt_tex_preview_error') : t('dlt_tex_preview_loading')}</Dica> : null}
       <img
         src={src}
         alt={alt}
+        className={fase === 'ok' ? 'tex-previa-on' : 'tex-previa-off'}
         onLoad={() => setFase('ok')}
         onError={() => setFase('erro')}
-        style={{ display: fase === 'ok' ? 'block' : 'none' }}
       />
     </div>
   );

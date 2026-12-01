@@ -33,7 +33,7 @@ const emEscopo = todos.filter((r) => r.startsWith('dialogs/') || r.startsWith('f
 const lista = new Set(NAO_MIGRADOS);
 
 /** Teto da lista de pendentes. Ao migrar arquivos, abaixe este número para o novo tamanho da lista. */
-const TETO_PENDENTES = 120;
+const TETO_PENDENTES = 83;
 
 describe('kit: regras de adoção nos arquivos de janela', () => {
   it('há regras e arquivos em escopo', () => {

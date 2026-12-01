@@ -9,8 +9,8 @@ import {
   type OpeningComposition,
   type OpeningGlassKind,
 } from '@hestia/model';
-import { NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { Aviso, CampoNumero, Dica, LinhaCampo, Lista, Secao } from '../../../kit/index.ts';
 import { GLASS_KINDS } from '../openingTypeControls.ts';
 import type { PanelProps } from '../panels/panelKit.tsx';
 import { aValidar, ajustarRebaixo, comBatente, comVidro, vidros } from './profileControls.ts';
@@ -33,8 +33,8 @@ export function GlassPanel({ d, onChange }: PanelProps): ReactElement {
   if (!cel || !vidro) {
     return (
       <>
-        <p className="hint">{t('dlo_glass_no_cell')}</p>
-        {erro ? <p className="error" role="alert">{erro}</p> : null}
+        <Dica>{t('dlo_glass_no_cell')}</Dica>
+        {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
       </>
     );
   }
@@ -45,49 +45,41 @@ export function GlassPanel({ d, onChange }: PanelProps): ReactElement {
   return (
     <>
       {celulas.length > 1 ? (
-        <div className="field-row">
-          <label htmlFor="op-gl-cell">{t('dlo_glass_cell')}</label>
-          <select id="op-gl-cell" className="select" value={cel.id} onChange={(e) => setEscolhida(e.target.value)}>
-            {celulas.map((x, i) => <option key={x.id} value={x.id}>{t('dlo_glass_cell_n', { i: i + 1 })}</option>)}
-          </select>
-        </div>
+        <LinhaCampo rotulo={t('dlo_glass_cell')} id="op-gl-cell">
+          <Lista id="op-gl-cell" value={cel.id} onChange={setEscolhida} opcoes={celulas.map((x, i) => ({ valor: x.id, rotulo: t('dlo_glass_cell_n', { i: i + 1 }) }))} />
+        </LinhaCampo>
       ) : null}
-      <div className="field-row">
-        <label htmlFor="op-gl-kind">{t('dlo_f_glass_kind')}</label>
-        <select id="op-gl-kind" className="select" value={vidro.kind} onChange={(e) => grava(comVidro(c, cel.id, { kind: e.target.value as OpeningGlassKind }))}>
-          {GLASS_KINDS.map(([v, labelKey]) => <option key={v} value={v}>{t(labelKey)}</option>)}
-        </select>
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-gl-t">{t('dlo_f_glass_thickness')}</label>
-        <NumField id="op-gl-t" value={vidro.thickness} quantity="smallLength" min={0.001} onCommit={(v) => grava(comVidro(c, cel.id, { thickness: v }))} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-gl-mount" title={t('dlo_glass_mounting_tip')}>{t('dlo_glass_mounting')}</label>
-        <select id="op-gl-mount" className="select" value={vidro.mounting} onChange={(e) => grava(comVidro(c, cel.id, { mounting: e.target.value as GlassSpec['mounting'] }))}>
-          <option value="rebate">{t('dlo_o_glass_rebate')}</option>
-          <option value="frameless">{t('dlo_o_glass_frameless')}</option>
-        </select>
-      </div>
-      <h4 className="op-subtitle">{t('dlo_glass_rebate_title')}</h4>
-      <div className="field-row">
-        <label htmlFor="op-gl-rd" title={t('dlo_glass_rebate_depth_tip')}>{t('dlo_glass_rebate_depth')}<Validar on={aValidar(batente, perfis, 'glassRebate')} /></label>
-        <NumField id="op-gl-rd" value={rebaixo.depth} quantity="smallLength" min={0} disabled={semPerfil} onCommit={(v) => comRebaixo({ depth: v })} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-gl-rc" title={t('dlo_glass_rebate_clearance_tip')}>{t('dlo_glass_rebate_clearance')}<Validar on={aValidar(batente, perfis, 'glassRebate')} /></label>
-        <NumField id="op-gl-rc" value={rebaixo.clearance} quantity="smallLength" min={0} disabled={semPerfil} onCommit={(v) => comRebaixo({ clearance: v })} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-gl-bead" title={t('dlo_glass_bead_tip')}>{t('dlo_glass_bead')}<Validar on={aValidar(batente, perfis, 'glassRebate')} /></label>
-        <NumField id="op-gl-bead" value={rebaixo.bead} quantity="smallLength" min={0} disabled={semPerfil} onCommit={(v) => comRebaixo({ bead: v })} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-gl-free" title={t('dlo_glass_frameless_clearance_tip')}>{t('dlo_glass_frameless_clearance')}</label>
-        <NumField id="op-gl-free" value={FRAMELESS_CLEARANCE_DEFAULT} quantity="smallLength" disabled onCommit={() => undefined} />
-      </div>
-      <p className="hint">{t('dlo_h_glass_to_validate')}</p>
-      {erro ? <p className="error" role="alert">{erro}</p> : null}
+      <LinhaCampo rotulo={t('dlo_f_glass_kind')} id="op-gl-kind">
+        <Lista id="op-gl-kind" value={vidro.kind} onChange={(v) => grava(comVidro(c, cel.id, { kind: v as OpeningGlassKind }))} opcoes={GLASS_KINDS.map(([v, labelKey]) => ({ valor: v, rotulo: t(labelKey) }))} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlo_f_glass_thickness')} id="op-gl-t">
+        <CampoNumero id="op-gl-t" value={vidro.thickness} quantity="smallLength" min={0.001} onCommit={(v) => grava(comVidro(c, cel.id, { thickness: v }))} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlo_glass_mounting')} id="op-gl-mount">
+        <Lista id="op-gl-mount" value={vidro.mounting} onChange={(v) => grava(comVidro(c, cel.id, { mounting: v as GlassSpec['mounting'] }))} opcoes={[
+          { valor: 'rebate', rotulo: t('dlo_o_glass_rebate') },
+          { valor: 'frameless', rotulo: t('dlo_o_glass_frameless') },
+        ]} />
+      </LinhaCampo>
+      <Secao titulo={t('dlo_glass_rebate_title')}>
+        <LinhaCampo rotulo={t('dlo_glass_rebate_depth')} id="op-gl-rd">
+          <CampoNumero id="op-gl-rd" value={rebaixo.depth} quantity="smallLength" min={0} disabled={semPerfil} title={t('dlo_glass_rebate_depth_tip')} onCommit={(v) => comRebaixo({ depth: v })} />
+          <Validar on={aValidar(batente, perfis, 'glassRebate')} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('dlo_glass_rebate_clearance')} id="op-gl-rc">
+          <CampoNumero id="op-gl-rc" value={rebaixo.clearance} quantity="smallLength" min={0} disabled={semPerfil} title={t('dlo_glass_rebate_clearance_tip')} onCommit={(v) => comRebaixo({ clearance: v })} />
+          <Validar on={aValidar(batente, perfis, 'glassRebate')} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('dlo_glass_bead')} id="op-gl-bead">
+          <CampoNumero id="op-gl-bead" value={rebaixo.bead} quantity="smallLength" min={0} disabled={semPerfil} title={t('dlo_glass_bead_tip')} onCommit={(v) => comRebaixo({ bead: v })} />
+          <Validar on={aValidar(batente, perfis, 'glassRebate')} />
+        </LinhaCampo>
+      </Secao>
+      <LinhaCampo rotulo={t('dlo_glass_frameless_clearance')} id="op-gl-free">
+        <CampoNumero id="op-gl-free" value={FRAMELESS_CLEARANCE_DEFAULT} quantity="smallLength" disabled title={t('dlo_glass_frameless_clearance_tip')} onCommit={() => undefined} />
+      </LinhaCampo>
+      <Dica>{t('dlo_h_glass_to_validate')}</Dica>
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
     </>
   );
 }

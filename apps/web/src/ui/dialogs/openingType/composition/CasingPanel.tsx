@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { CASING_RULES, compositionIssue, openingCompositionOf, type CasingFaces, type OpeningComposition } from '@hestia/model';
-import { NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { Aviso, CampoNumero, Dica, LinhaCampo, Lista } from '../../../kit/index.ts';
 import type { PanelProps } from '../panels/panelKit.tsx';
 import { ALIZAR_FACES, alizarLigado, comAlizar } from './profileControls.ts';
 import { useOpeningProfiles } from './ProfilePanel.tsx';
@@ -20,37 +20,28 @@ export function CasingPanel({ d, onChange }: PanelProps): ReactElement {
   const erro = compositionIssue(c, perfis);
   return (
     <>
-      <div className="field-row">
-        <label htmlFor="op-cas-faces" title={t('dlo_f_casing_faces_tip')}>{t('dlo_f_casing_faces')}</label>
-        <select id="op-cas-faces" className="select" value={k?.faces ?? 'none'} onChange={(e) => grava(comAlizar(c, { faces: e.target.value as CasingFaces }))}>
-          {ALIZAR_FACES.map(([v, labelKey]) => <option key={v} value={v}>{t(labelKey)}</option>)}
-        </select>
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-cas-w" title={t('dlo_tip_casing_width')}>{t('col_width')}</label>
-        <NumField id="op-cas-w" value={k?.width ?? CASING_RULES.defaultWidth} quantity="smallLength" min={0.001} disabled={!ligado} onCommit={(v) => grava(comAlizar(c, { width: v }))} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-cas-t" title={t('dlo_tip_casing_thickness')}>{t('col_thickness')}</label>
-        <NumField id="op-cas-t" value={k?.thickness ?? CASING_RULES.defaultThickness} quantity="smallLength" min={0.001} disabled={!ligado} onCommit={(v) => grava(comAlizar(c, { thickness: v }))} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="op-cas-sb" title={t('dlo_f_casing_setback_tip')}>{t('dlo_f_casing_setback')}</label>
-        <NumField id="op-cas-sb" value={k?.setback ?? CASING_RULES.defaultSetback} quantity="smallLength" min={0} disabled={!ligado} onCommit={(v) => grava(comAlizar(c, { setback: v }))} />
-      </div>
+      <LinhaCampo rotulo={t('dlo_f_casing_faces')} id="op-cas-faces">
+        <Lista id="op-cas-faces" value={k?.faces ?? 'none'} onChange={(v) => grava(comAlizar(c, { faces: v as CasingFaces }))} opcoes={ALIZAR_FACES.map(([v, labelKey]) => ({ valor: v, rotulo: t(labelKey) }))} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('col_width')} id="op-cas-w">
+        <CampoNumero id="op-cas-w" value={k?.width ?? CASING_RULES.defaultWidth} quantity="smallLength" min={0.001} disabled={!ligado} title={t('dlo_tip_casing_width')} onCommit={(v) => grava(comAlizar(c, { width: v }))} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('col_thickness')} id="op-cas-t">
+        <CampoNumero id="op-cas-t" value={k?.thickness ?? CASING_RULES.defaultThickness} quantity="smallLength" min={0.001} disabled={!ligado} title={t('dlo_tip_casing_thickness')} onCommit={(v) => grava(comAlizar(c, { thickness: v }))} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlo_f_casing_setback')} id="op-cas-sb">
+        <CampoNumero id="op-cas-sb" value={k?.setback ?? CASING_RULES.defaultSetback} quantity="smallLength" min={0} disabled={!ligado} title={t('dlo_f_casing_setback_tip')} onCommit={(v) => grava(comAlizar(c, { setback: v }))} />
+      </LinhaCampo>
       {ligado ? (
         <>
-          <div className="field-row">
-            <label htmlFor="op-cas-closure" title={t('dlo_f_casing_closure_tip')}>{t('dlo_f_closure')}</label>
-            <select id="op-cas-closure" className="select" value="off" disabled>
-              <option value="off">{t('dlo_o_closure_off')}</option>
-            </select>
-          </div>
-          <p className="hint">{t('dlo_h_casing_no_closure')}</p>
+          <LinhaCampo rotulo={t('dlo_f_closure')} id="op-cas-closure">
+            <Lista id="op-cas-closure" value="off" disabled opcoes={[{ valor: 'off', rotulo: t('dlo_o_closure_off') }]} onChange={() => undefined} />
+          </LinhaCampo>
+          <Dica>{t('dlo_h_casing_no_closure')}</Dica>
         </>
       ) : null}
-      <p className="hint">{t('dlo_h_casing_outline')}</p>
-      {erro ? <p className="error" role="alert">{erro}</p> : null}
+      <Dica>{t('dlo_h_casing_outline')}</Dica>
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
     </>
   );
 }

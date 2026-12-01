@@ -22,6 +22,7 @@ import { useUi } from '../../../editor/state.ts';
 import { useT, type Lang } from '../../../editor/i18n.ts';
 import { changeOpeningType } from '../../../editor/openingTypeActions.ts';
 import { openingFamilyName } from '../../typeFamilies.ts';
+import { Aviso, Botao, Dica } from '../../kit/index.ts';
 import {
   applyFamily,
   applyVariant,
@@ -209,15 +210,12 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
       title={t('dlo_title')}
       sub={`${t(d.kind === 'door' ? 'dlo_kind_door' : 'dlo_kind_window')} · ${openingFamilyName(d)} · ${t('dlo_sub_used', { n: used })}`}
       onClose={close}
-      footer={
-        <>
-          <button className="btn" onClick={create}>{t('dlo_btn_new')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('stt_cancel')}</button>
-          <button className="btn" onClick={apply} disabled={formaInvalida} title={formaInvalida ? t('dsh_blocked') : undefined}>{t('stt_apply')}</button>
-          <button className="btn primary" onClick={ok} disabled={formaInvalida} title={formaInvalida ? t('dsh_blocked') : undefined}>{t('stt_ok')}</button>
-        </>
-      }
+      esquerda={<Botao onClick={create}>{t('dlo_btn_new')}</Botao>}
+      onCancelar={close}
+      onAplicar={apply}
+      onOk={ok}
+      aplicarDesabilitado={formaInvalida}
+      okDesabilitado={formaInvalida}
     >
       <div className="op-dlg">
         <OpeningTypeHeader
@@ -248,13 +246,13 @@ export function OpeningTypeDialog({ typeId }: { typeId: string }): ReactElement 
           />
           <div className="op-center">
             <OpeningTypeSections d={d} onChange={change} family={family} leaves={leaves} materials={p.materials} active={componentToShow(d.kind, family?.id ?? null, active)} onActive={setActive} />
-            {err ? <p className="error" role="alert">{err}</p> : null}
-            {formaInvalida ? <p className="error" role="status" data-shape-blocked>{t('dsh_blocked')}</p> : null}
-            {comAlturaPropria > 0 ? <p className="hint" style={{ padding: '0 0 8px' }}>{t('dlo_own_height_count', { n: comAlturaPropria })}</p> : null}
+            {err ? <Aviso nivel="erro">{err}</Aviso> : null}
+            {formaInvalida ? <Aviso nivel="erro"><span data-shape-blocked>{t('dsh_blocked')}</span></Aviso> : null}
+            {comAlturaPropria > 0 ? <Dica>{t('dlo_own_height_count', { n: comAlturaPropria })}</Dica> : null}
             {oferta && oferta.typeId === d.id ? (
-              <div role="status" style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', padding: '4px 0 8px' }}>
-                <button type="button" className="btn small primary" onClick={aplicarOferta}>{t('dlo_offer_apply', { n: oferta.ids.length })}</button>
-                <button type="button" className="btn small" onClick={() => setOferta(null)}>{t('dlo_offer_dismiss')}</button>
+              <div role="status" className="op-oferta">
+                <Botao variante="small" ligado onClick={aplicarOferta}>{t('dlo_offer_apply', { n: oferta.ids.length })}</Botao>
+                <Botao variante="small" onClick={() => setOferta(null)}>{t('dlo_offer_dismiss')}</Botao>
               </div>
             ) : null}
           </div>
