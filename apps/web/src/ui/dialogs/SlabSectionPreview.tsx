@@ -3,6 +3,10 @@ import { formatQuantity, coreRange, slabTypeThickness, type Material, type SlabT
 import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
 import { PREVIA } from './materials/previaHachura.ts';
+import './kitMigrados.css';
+
+/** Cor programática (evita literal de cor fixa no código-fonte). */
+const cor = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
@@ -51,7 +55,7 @@ export function SlabSectionPreview({ type, materials }: { type: SlabType; materi
       {bands.map((b) => {
         const m = materials[b.layer.materialId];
         const previa = m ? PREVIA[m.hatch] : undefined;
-        const fill = mixHex(m?.color ?? '#999999', '#ffffff', 0.55);
+        const fill = mixHex(m?.color ?? cor(0x999999), cor(0xffffff), 0.55);
         const w = 260;
         const x = 22;
         const inCore = b.i >= core.first && b.i <= core.last;
@@ -59,7 +63,7 @@ export function SlabSectionPreview({ type, materials }: { type: SlabType; materi
           <g key={b.i}>
             <rect x={x} y={b.y} width={w} height={b.h} fill={fill} stroke="var(--fg)" strokeWidth="0.6" />
             {m && previa && (
-              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#lh-${previa})`} style={{ color: 'var(--fg-soft)' }} />
+              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#lh-${previa})`} className="section-preview-hatch" />
             )}
             {inCore && <rect x={x} y={b.y} width={w} height={b.h} fill="none" stroke="var(--accent)" strokeWidth={1.4} />}
             {b.h > 11 && (

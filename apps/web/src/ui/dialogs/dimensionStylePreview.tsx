@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { DimensionStyle } from '@hestia/model';
 import { formatDimValue } from './dimensionStyleModel.ts';
 import { useT } from '../../editor/i18n.ts';
+import './kitMigrados.css';
 
 /** Pixels por milímetro de papel na prévia (só para o desenho caber; não é a escala de impressão). */
 const PX_PER_MM = 4;
@@ -46,9 +47,8 @@ export function DimensionStylePreview({ style }: { style: DimensionStyle }): Rea
       viewBox="0 0 240 110"
       role="img"
       aria-label={t('dlt_a11y_dim_preview', { value: label })}
-      style={{ width: '100%', maxWidth: 420, height: 'auto', background: 'var(--panel, #fff)', border: '1px solid var(--line)', borderRadius: 4 }}
     >
-      <g stroke="currentColor" strokeWidth={1} fill="none" color="#1f2937">
+      <g stroke="currentColor" strokeWidth={1} fill="none" color="var(--fg)">
         {/* linhas de extensão: folga junto ao objeto, ultrapassagem além da linha de cota */}
         <line x1={X0} y1={extStart} x2={X0} y2={extEnd} />
         <line x1={X1} y1={extStart} x2={X1} y2={extEnd} />
@@ -70,7 +70,7 @@ export function DimensionStylePreview({ style }: { style: DimensionStyle }): Rea
         textAnchor="middle"
         fontSize={fs}
         fontFamily={style.font}
-        fill="#1f2937"
+        fill="var(--fg)"
       >
         {label}
       </text>

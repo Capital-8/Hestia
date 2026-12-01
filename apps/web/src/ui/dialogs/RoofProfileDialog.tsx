@@ -18,7 +18,7 @@ import { machineNumber } from '@hestia/geom';
 import { editor, useProject } from '../../editor/controller.ts';
 import { applyRoofPatch } from '../../editor/roofEdgeActions.ts';
 import { NumField } from '../fields.tsx';
-import { Icon } from '../Icon.tsx';
+import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -110,26 +110,20 @@ export function RoofProfileDialog({ roofId, onClose }: { roofId: Id; onClose: ()
       sub={t('dlt_roof_profile_sub', { L: formatQuantity(units, 'length', width) })}
       size="mid"
       onClose={onClose}
-      footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>{t('stt_cancel')}</button>
-          <button className="btn primary" onClick={ok} disabled={!!err} title={err ?? undefined}>{t('stt_ok')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={onClose} onOk={ok} rotuloOk={t('stt_ok')} okDesabilitado={!!err} />}
     >
       <div className="profile-presets" role="group" aria-label={t('dlt_prof_presets')}>
-        <button id="rp-arco" className="btn small" onClick={() => applyPreset(presetArco(width, h))}>{t('dlt_roof_preset_arch')}</button>
-        <button id="rp-mansarda" className="btn small" onClick={() => applyPreset(presetMansarda(width, h * 0.6, width / 5, h))}>{t('dlt_roof_preset_mansard')}</button>
-        <button id="rp-serra" className="btn small" onClick={() => applyPreset(presetDenteSerra(width, dentes, h))}>{t('dlt_roof_preset_sawtooth')}</button>
-        <button id="rp-borboleta" className="btn small" onClick={() => applyPreset(presetBorboleta(width, h))}>{t('dlt_roof_preset_butterfly')}</button>
-        <button id="rp-agua" className="btn small" onClick={() => applyPreset(presetUmaAgua(width, h))}>{t('dlt_roof_preset_shed')}</button>
-        <button id="rp-duas" className="btn small" onClick={() => applyPreset(presetDuasAguas(width, h))}>{t('dlt_roof_preset_gable')}</button>
+        <Botao variante="small" id="rp-arco" onClick={() => applyPreset(presetArco(width, h))}>{t('dlt_roof_preset_arch')}</Botao>
+        <Botao variante="small" id="rp-mansarda" onClick={() => applyPreset(presetMansarda(width, h * 0.6, width / 5, h))}>{t('dlt_roof_preset_mansard')}</Botao>
+        <Botao variante="small" id="rp-serra" onClick={() => applyPreset(presetDenteSerra(width, dentes, h))}>{t('dlt_roof_preset_sawtooth')}</Botao>
+        <Botao variante="small" id="rp-borboleta" onClick={() => applyPreset(presetBorboleta(width, h))}>{t('dlt_roof_preset_butterfly')}</Botao>
+        <Botao variante="small" id="rp-agua" onClick={() => applyPreset(presetUmaAgua(width, h))}>{t('dlt_roof_preset_shed')}</Botao>
+        <Botao variante="small" id="rp-duas" onClick={() => applyPreset(presetDuasAguas(width, h))}>{t('dlt_roof_preset_gable')}</Botao>
       </div>
       <div className="profile-actions">
-        <span className="hint">{t('dlt_fld_height')}</span>
+        <span className="kit-dica">{t('dlt_fld_height')}</span>
         <NumField id="rp-h" value={h} onCommit={(v) => setH(Math.max(0, v))} quantity="length" min={0} />
-        <span className="hint">{t('dlt_fld_teeth')}</span>
+        <span className="kit-dica">{t('dlt_fld_teeth')}</span>
         <NumField id="rp-dentes" value={dentes} decimals={0} onCommit={(v) => setDentes(Math.max(1, Math.round(v)))} min={1} />
       </div>
       <PreviaConfig
@@ -149,19 +143,17 @@ export function RoofProfileDialog({ roofId, onClose }: { roofId: Id; onClose: ()
                       <td><NumField id={`rp-t-${i}`} value={q.t} quantity="length" onCommit={(v) => edit(i, { t: v + base })} /></td>
                       <td><NumField id={`rp-z-${i}`} value={q.z} quantity="length" onCommit={(v) => edit(i, { z: v })} /></td>
                       <td>
-                        <button id={`rp-del-${i}`} className="ibtn" onClick={() => removeAt(i)} disabled={draft.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={draft.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')}>
-                          <Icon name="close" size={14} />
-                        </button>
+                        <Botao variante="icon" icone="close" id={`rp-del-${i}`} onClick={() => removeAt(i)} disabled={draft.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={draft.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <div className="profile-actions">
-                <button id="rp-add" className="btn small" onClick={() => setPts(insertRoofProfilePoint(draft, frame.tMin, frame.tMax))}>{t('dlt_profile_add_point')}</button>
+                <Botao variante="small" id="rp-add" onClick={() => setPts(insertRoofProfilePoint(draft, frame.tMin, frame.tMax))}>{t('dlt_profile_add_point')}</Botao>
               </div>
-              {err ? <p className="error profile-error" role="alert">{err}</p> : null}
-              <p className="hint profile-hint">{t('dlt_roof_profile_hint')}</p>
+              {err ? <Aviso nivel="erro">{err}</Aviso> : null}
+              <Dica>{t('dlt_roof_profile_hint')}</Dica>
             </div>
           </>
         }

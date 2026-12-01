@@ -15,6 +15,8 @@ import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Botao, Lista } from '../kit/index.ts';
+import './kitMigrados.css';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
@@ -25,37 +27,52 @@ export function TextoFields<T extends { font: string; unit: FamilyLengthUnit; pr
   return (
     <>
       <FamilyRow label={t('ui_fam_font')} htmlFor={`${pre}-font`}>
-        <select id={`${pre}-font`} className="select" value={value.font} onChange={(e) => patch({ font: e.target.value } as Partial<T>)}>
-          <option value={FAMILY_FONT_PADRAO}>{t('ui_fam_font_narrow')}</option>
-          <option value="monospace">{t('ui_fam_font_mono')}</option>
-          <option value="serif">{t('ui_fam_font_serif')}</option>
-        </select>
+        <Lista
+          id={`${pre}-font`}
+          value={value.font}
+          opcoes={[
+            { valor: FAMILY_FONT_PADRAO, rotulo: t('ui_fam_font_narrow') },
+            { valor: 'monospace', rotulo: t('ui_fam_font_mono') },
+            { valor: 'serif', rotulo: t('ui_fam_font_serif') },
+          ]}
+          onChange={(v) => patch({ font: v } as Partial<T>)}
+        />
       </FamilyRow>
       <FamilyRow label={t('ui_fam_text_mm')} htmlFor={`${pre}-h`}>
         {/* units-ok: mm de papel (corpo do texto), não unidade do modelo */}
         <NumField id={`${pre}-h`} value={value.textMm} decimals={1} unit="mm" min={0.5} onCommit={(v) => patch({ textMm: v } as Partial<T>)} />
       </FamilyRow>
       <FamilyRow label={t('ui_fam_unit')} htmlFor={`${pre}-unit`}>
-        <select id={`${pre}-unit`} className="select" value={value.unit} onChange={(e) => patch({ unit: e.target.value as FamilyLengthUnit } as Partial<T>)}>
-          <option value="project">{t('ui_fam_unit_project')}</option>
-          <option value="m">m</option>
-          <option value="cm">cm</option>
-          <option value="mm">mm</option>
-        </select>
+        <Lista
+          id={`${pre}-unit`}
+          value={value.unit}
+          opcoes={[
+            { valor: 'project', rotulo: t('ui_fam_unit_project') },
+            { valor: 'm', rotulo: 'm' },
+            { valor: 'cm', rotulo: 'cm' },
+            { valor: 'mm', rotulo: 'mm' },
+          ]}
+          onChange={(v) => patch({ unit: v as FamilyLengthUnit } as Partial<T>)}
+        />
       </FamilyRow>
       <FamilyRow label={t('ui_fam_precision')} htmlFor={`${pre}-prec`}>
-        <select id={`${pre}-prec`} className="select" value={value.precision === undefined ? '' : String(value.precision)} onChange={(e) => patch({ precision: e.target.value === '' ? undefined : (Number(e.target.value) as 0 | 1 | 2 | 3) } as Partial<T>)}>
-          <option value="">{t('ui_fam_prec_project')}</option>
-          <option value="0">0</option>
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="3">3</option>
-        </select>
+        <Lista
+          id={`${pre}-prec`}
+          value={value.precision === undefined ? '' : String(value.precision)}
+          opcoes={[
+            { valor: '', rotulo: t('ui_fam_prec_project') },
+            { valor: '0', rotulo: '0' },
+            { valor: '1', rotulo: '1' },
+            { valor: '2', rotulo: '2' },
+            { valor: '3', rotulo: '3' },
+          ]}
+          onChange={(v) => patch({ precision: v === '' ? undefined : (Number(v) as 0 | 1 | 2 | 3) } as Partial<T>)}
+        />
       </FamilyRow>
       <FamilyRow label={t('ui_fam_color')} htmlFor={`${pre}-color`}>
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div className="km-row-tight">
           <input id={`${pre}-color`} type="color" value={color ?? '#16181c'} onChange={(e) => onColor(e.target.value)} />
-          <button type="button" className="btn small" onClick={() => onColor(undefined)}>{t('ui_fam_color_theme')}</button>
+          <Botao variante="small" onClick={() => onColor(undefined)}>{t('ui_fam_color_theme')}</Botao>
         </div>
       </FamilyRow>
       <FamilyCheck id={`${pre}-bold`} checked={value.bold === true} onChange={(v) => patch({ bold: v } as Partial<T>)}>{t('ui_fam_bold')}</FamilyCheck>
@@ -157,17 +174,22 @@ export function LotFamiliesDialog(): ReactElement {
       footer={{ onDelete: del, deleteDisabled: list.length <= 1, onApply: apply, onOk: () => { apply(); close(); } }}
     >
       <FamilyRow label={t('ui_fam_line_style')} htmlFor="lf-style">
-        <select id="lf-style" className="select" value={draft.lineStyle} onChange={(e) => patch({ lineStyle: e.target.value as LotFamily['lineStyle'] })}>
-          <option value="dashed">{t('ui_fam_line_dashed')}</option>
-          <option value="solid">{t('ui_fam_line_solid')}</option>
-          <option value="dash-dot">{t('ui_fam_line_dashdot')}</option>
-        </select>
+        <Lista
+          id="lf-style"
+          value={draft.lineStyle}
+          opcoes={[
+            { valor: 'dashed', rotulo: t('ui_fam_line_dashed') },
+            { valor: 'solid', rotulo: t('ui_fam_line_solid') },
+            { valor: 'dash-dot', rotulo: t('ui_fam_line_dashdot') },
+          ]}
+          onChange={(v) => patch({ lineStyle: v as LotFamily['lineStyle'] })}
+        />
       </FamilyRow>
       <FamilyRow label={t('ui_fam_line_weight')} htmlFor="lf-weight"><NumField id="lf-weight" value={draft.lineWeight} decimals={1} min={0.5} onCommit={(v) => patch({ lineWeight: v })} /></FamilyRow>
       <FamilyRow label={t('ui_fam_line_color')} htmlFor="lf-lcolor">
-        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+        <div className="km-row-tight">
           <input id="lf-lcolor" type="color" value={draft.lineColor ?? '#ff0000'} onChange={(e) => patch({ lineColor: e.target.value })} />
-          <button type="button" className="btn small" onClick={() => patch({ lineColor: undefined })}>{t('ui_fam_color_theme')}</button>
+          <Botao variante="small" onClick={() => patch({ lineColor: undefined })}>{t('ui_fam_color_theme')}</Botao>
         </div>
       </FamilyRow>
       <TextoFields pre="lf" value={draft} color={draft.textColor} onColor={(c) => patch({ textColor: c })} patch={patch} />

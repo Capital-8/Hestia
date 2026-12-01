@@ -9,7 +9,9 @@ import { hasAutosave } from '../../editor/storage.ts';
 import { useUi } from '../../editor/state.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
+import './kitMigrados.css';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -32,12 +34,12 @@ export function LevelsDialog(): ReactElement {
     }
   };
   return (
-    <Dialog title={t('dlm_levels')} sub={t('dlm_levels_sub')} size="narrow" onClose={close} footer={<button className="btn primary" onClick={close}>{t('dlm_btn_close')}</button>}>
+    <Dialog title={t('dlm_levels')} sub={t('dlm_levels_sub')} size="narrow" onClose={close} footer={<Rodape onFechar={close} />}>
       <table className="layers">
         <thead><tr><th>{t('col_name')}</th><th>{t('dlm_col_elevation')}</th><th /></tr></thead>
         <tbody>
           {p.levels.map((l) => (
-            <tr key={l.id} style={l.id === destaque ? { background: 'var(--sel-bg, rgba(0,0,0,0.06))' } : undefined} data-selected={l.id === destaque ? 'true' : undefined}>
+            <tr key={l.id} className={l.id === destaque ? 'lv-row-sel' : undefined} data-selected={l.id === destaque ? 'true' : undefined}>
               <td><TextField value={l.name} onCommit={(v) => run(() => editor.store.exec({ type: 'upsertLevel', level: { ...l, name: v || l.name } }))} /></td>
               <td><NumField value={l.elevation} quantity="length" onCommit={(v) => run(() => {
                 if (!commitLevelElevation(l.id, v)) {
@@ -45,20 +47,20 @@ export function LevelsDialog(): ReactElement {
                   throw new Error(typeof st === 'string' ? st : st.key);
                 }
               })} /></td>
-              <td><button className="btn small danger" onClick={() => run(() => editor.store.exec({ type: 'deleteLevel', id: l.id }))}>{t('dlm_btn_delete')}</button></td>
+              <td><Botao variante="danger" onClick={() => run(() => editor.store.exec({ type: 'deleteLevel', id: l.id }))}>{t('dlm_btn_delete')}</Botao></td>
             </tr>
           ))}
         </tbody>
       </table>
-      {err ? <p className="error" role="alert">{err}</p> : null}
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
       <p>
-        <button className="btn small" onClick={() => run(() => {
+        <Botao variante="small" onClick={() => run(() => {
           // Inserir um nível no meio não pode trocar o topo automático das escadas que já existem: fixa antes.
           editor.store.transaction(t('dlm_undo_level_new'), () => {
             pinAutoTops(editor.store);
             editor.store.exec({ type: 'upsertLevel', level: makeLevel({ id: newId('lv'), name: t('dlm_default_level', { n: p.levels.length + 1 }), elevation: (p.levels[p.levels.length - 1]?.elevation ?? 0) + 3 }) });
           });
-        })}>{t('dlm_levels_new')}</button>
+        })}>{t('dlm_levels_new')}</Botao>
       </p>
     </Dialog>
   );
@@ -93,12 +95,7 @@ export function StartDialog(): ReactElement {
     </span>
   );
   return (
-    <Dialog title={t('dlm_new_project')} sub={t('dlm_new_project_sub')} onClose={close} footer={
-      <>
-        <span style={{ flex: 1 }} />
-        <button className="btn" onClick={close}>{t('dlm_btn_cancel')}</button>
-      </>
-    }>
+    <Dialog title={t('dlm_new_project')} sub={t('dlm_new_project_sub')} onClose={close} footer={<Rodape onCancelar={close} />}>
       <div className="tplgrid">
         <button className="tpl" onClick={emBranco}>
           {icone('M5 3h9l5 5v13H5z M14 3v5h5')}
@@ -169,16 +166,19 @@ export function ShortcutsDialog(): ReactElement {
       title={t('dlm_shortcuts')}
       size="mid"
       onClose={close}
-      footer={<><button className="btn" onClick={() => useUi.setState({ dialog: 'shortcutsConfig', dialogArg: null })}>{t('dlm_shortcuts_customize')}</button><button className="btn primary" onClick={close}>{t('dlm_btn_close')}</button></>}
+      footer={<Rodape
+        extras={<Botao onClick={() => useUi.setState({ dialog: 'shortcutsConfig', dialogArg: null })}>{t('dlm_shortcuts_customize')}</Botao>}
+        onFechar={close}
+      />}
     >
       <table className="kbtable">
         <tbody>
-          <tr><td><span style={{ color: 'var(--fg-faint)' }}>{t('dlm_kb_none')}</span></td><td>{t('dlm_kb_select')}</td></tr>
+          <tr><td><span className="km-faint">{t('dlm_kb_none')}</span></td><td>{t('dlm_kb_select')}</td></tr>
           {ordem.map((cmd) => {
             const desc = DESCRICAO_COMANDO[cmd];
             return (
               <tr key={cmd}>
-                <td>{mapa[cmd] ? <kbd>{mapa[cmd]}</kbd> : <span style={{ color: 'var(--fg-faint)' }}>{t('dlm_kb_unassigned')}</span>}</td>
+                <td>{mapa[cmd] ? <kbd>{mapa[cmd]}</kbd> : <span className="km-faint">{t('dlm_kb_unassigned')}</span>}</td>
                 <td title={desc ? t(desc) : undefined}>{nomeComandoLang(cmd, lang)}</td>
               </tr>
             );

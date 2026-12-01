@@ -4,7 +4,9 @@ import { nomeComandoLang, useT, type Lang } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { atribuirAtalho, exportaAtalhos, importaAtalhos, removerAtalho, restaurarAtalho, restaurarTodos, trocarPerfil, useAtalhos } from '../../editor/shortcutConfig.ts';
 import { saveText } from '../../editor/saveText.ts';
+import { Botao, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
+import './kitMigrados.css';
 
 /** Tamanho máximo de uma sequência digitada na tela. */
 const TAMANHO_MAX = 4;
@@ -87,48 +89,48 @@ export function ShortcutsConfigDialog(): ReactElement {
     setMsg(r.ok ? r.mensagem : r.erro);
   };
 
-  const faint = { color: 'var(--fg-faint)' } as const;
-
   return (
-    <Dialog title={t('dlm_keyboard_shortcuts')} sub={t('dlm_keyboard_shortcuts_sub')} size="mid" onClose={fechar} footer={<button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 10 }}>
-        <label>
+    <Dialog title={t('dlm_keyboard_shortcuts')} sub={t('dlm_keyboard_shortcuts_sub')} size="mid" onClose={fechar} footer={<Rodape onFechar={fechar} />}>
+      <div className="shortcuts-toolbar">
+        <label className="km-field">
           {t('dlm_lbl_profile')}{' '}
-          <select className="input" value={perfil} onChange={(e) => { trocarPerfil(e.target.value as ShortcutProfile); setMsg(t('dlm_msg_profile_changed')); }}>
-            {(Object.keys(PERFIL_NOMES) as ShortcutProfile[]).map((p) => <option key={p} value={p}>{perfilNome(p, lang)}</option>)}
-          </select>
+          <Lista
+            value={perfil}
+            opcoes={(Object.keys(PERFIL_NOMES) as ShortcutProfile[]).map((p) => ({ valor: p, rotulo: perfilNome(p, lang) }))}
+            onChange={(v) => { trocarPerfil(v as ShortcutProfile); setMsg(t('dlm_msg_profile_changed')); }}
+          />
         </label>
         <input className="input" placeholder={t('dlm_ph_filter_name')} aria-label={t('dlm_aria_filter_commands')} value={filtro} onChange={(e) => setFiltro(e.target.value)} />
-        <span style={{ flex: 1 }} />
-        <button className="btn small" onClick={() => void exporta()}>{t('dlm_btn_export_json')}</button>
-        <label className="btn small" style={{ cursor: 'pointer' }}>
+        <span className="kit-grow" />
+        <Botao variante="small" onClick={() => void exporta()}>{t('dlm_btn_export_json')}</Botao>
+        <label className="btn small shortcuts-import">
           {t('dlm_btn_import_json')}
           <input type="file" accept=".json,application/json" hidden onChange={(e) => { void importa(e.target.files?.[0]); e.target.value = ''; }} />
         </label>
-        <button className="btn small" onClick={() => { encerraCaptura(); restaurarTodos(); setMsg(t('dlm_msg_restore_all')); }}>{t('dlm_btn_restore_all')}</button>
+        <Botao variante="small" onClick={() => { encerraCaptura(); restaurarTodos(); setMsg(t('dlm_msg_restore_all')); }}>{t('dlm_btn_restore_all')}</Botao>
       </div>
       {ativo ? (
-        <p role="status" style={{ margin: '4px 0 10px' }}>
-          {t('dlm_press_keys_prefix')} <b>{nomeComandoLang(ativo, lang)}</b>: {rascunho ? <kbd>{rascunho}</kbd> : <span style={faint}>…</span>} {t('dlm_press_keys_suffix')}
+        <p role="status" className="shortcuts-status">
+          {t('dlm_press_keys_prefix')} <b>{nomeComandoLang(ativo, lang)}</b>: {rascunho ? <kbd>{rascunho}</kbd> : <span className="km-faint">…</span>} {t('dlm_press_keys_suffix')}
         </p>
       ) : null}
-      {msg && !ativo ? <p role="status" style={{ margin: '4px 0 10px', color: 'var(--fg-soft)' }}>{msg}</p> : null}
+      {msg && !ativo ? <p role="status" className="shortcuts-status km-soft">{msg}</p> : null}
       <table className="kbtable">
         <tbody>
           {visiveis.map((g) => (
             <Fragment key={g.titulo}>
-              <tr><th colSpan={3} style={{ textAlign: 'left', ...faint }}>{g.titulo}</th></tr>
+              <tr><th colSpan={3} className="shortcuts-group-head km-faint">{g.titulo}</th></tr>
               {g.comandos.map((cmd) => {
                 const seq = mapa[cmd];
                 const editando = ativo === cmd;
                 return (
-                  <tr key={cmd} onClick={() => inicia(cmd)} style={{ cursor: 'pointer', background: editando ? 'var(--chrome)' : undefined }}>
+                  <tr key={cmd} onClick={() => inicia(cmd)} className={`shortcuts-row${editando ? ' editando' : ''}`}>
                     <td>{nomeComandoLang(cmd, lang)}</td>
-                    <td>{editando ? <kbd>{rascunho || '…'}</kbd> : seq ? <kbd>{seq}</kbd> : <span style={faint}>{t('dlm_kb_unassigned')}</span>}</td>
-                    <td style={{ whiteSpace: 'nowrap' }}>
-                      <button className="btn small" onClick={(e) => { e.stopPropagation(); inicia(cmd); }}>{t('dlm_btn_assign')}</button>{' '}
-                      <button className="btn small" disabled={!seq} onClick={(e) => { e.stopPropagation(); encerraCaptura(); removerAtalho(cmd); setMsg(t('dlm_msg_shortcut_removed', { command: nomeComandoLang(cmd, lang) })); }}>{t('dlm_btn_remove')}</button>{' '}
-                      <button className="btn small" onClick={(e) => { e.stopPropagation(); encerraCaptura(); restaurarAtalho(cmd); setMsg(t('dlm_msg_shortcut_restored', { command: nomeComandoLang(cmd, lang) })); }}>{t('dlm_btn_restore')}</button>
+                    <td>{editando ? <kbd>{rascunho || '…'}</kbd> : seq ? <kbd>{seq}</kbd> : <span className="km-faint">{t('dlm_kb_unassigned')}</span>}</td>
+                    <td className="shortcuts-cell">
+                      <Botao variante="small" onClick={(e) => { e.stopPropagation(); inicia(cmd); }}>{t('dlm_btn_assign')}</Botao>{' '}
+                      <Botao variante="small" disabled={!seq} onClick={(e) => { e.stopPropagation(); encerraCaptura(); removerAtalho(cmd); setMsg(t('dlm_msg_shortcut_removed', { command: nomeComandoLang(cmd, lang) })); }}>{t('dlm_btn_remove')}</Botao>{' '}
+                      <Botao variante="small" onClick={(e) => { e.stopPropagation(); encerraCaptura(); restaurarAtalho(cmd); setMsg(t('dlm_msg_shortcut_restored', { command: nomeComandoLang(cmd, lang) })); }}>{t('dlm_btn_restore')}</Botao>
                     </td>
                   </tr>
                 );
@@ -137,7 +139,7 @@ export function ShortcutsConfigDialog(): ReactElement {
           ))}
         </tbody>
       </table>
-      {visiveis.length === 0 ? <p style={faint}>{t('dlm_no_command')}</p> : null}
+      {visiveis.length === 0 ? <p className="km-faint">{t('dlm_no_command')}</p> : null}
     </Dialog>
   );
 }
