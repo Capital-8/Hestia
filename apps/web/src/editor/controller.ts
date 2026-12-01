@@ -1,5 +1,6 @@
 /* eslint-disable max-lines */
 import { useSyncExternalStore } from 'react';
+import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
 import { cotasAutomaticas, cotasAutomaticasSubstituidas, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
@@ -191,6 +192,7 @@ export class Editor {
   /** Corte por vista: o último resultado válido (pode ser de um projeto anterior, ver `sectionOf`) e o projeto para o qual há pedido em andamento. */
   private sectionCache = new Map<Id, { project: Project; value: SectionResult }>();
   private sectionPending = new Map<Id, Project>();
+  private corteProvisorio = new CorteProvisorio();
   private sectionClient: ClienteResolucao | null = null;
   /** Vistas de corte abertas antes de o primeiro resultado chegar: ao chegar, enquadram a vista (como se a caixa existisse na criação). */
   private sectionToFrame = new Set<Id>();
@@ -543,7 +545,8 @@ export class Editor {
     const hit = this.sectionCache.get(id);
     if (hit && hit.project === this.project) return hit.value;
     this.requestSection(id);
-    return hit?.value ?? null;
+    // Enquanto o exato não chega, a cota nova de um nível já aparece (ver `CorteProvisorio`); qualquer outra edição segue mostrando o anterior.
+    return hit ? this.corteProvisorio.de(hit.value, hit.project, this.project) : null;
   }
 
   /** Último corte calculado da vista (do projeto atual ou de um anterior), sem pedir cálculo. */
