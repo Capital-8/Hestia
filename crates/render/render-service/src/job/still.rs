@@ -154,6 +154,22 @@ pub trait StillRenderer {
     ) -> Result<Frame, StillError> {
         self.render(width, height, scene, camera, settings, control.cancel)
     }
+
+    /// Verdadeiro quando o pós-filtro IA (OIDN) vai rodar na fase `denoising` ao fim das amostras.
+    fn will_denoise_capture(&self, _settings: &CoreSettings) -> bool {
+        false
+    }
+
+    /// Executa o filtro IA único sobre o resultado acumulado respeitando `cancel` e `deadline_at`.
+    fn denoise_capture(
+        &mut self,
+        _settings: &CoreSettings,
+        _frame: &mut Frame,
+        _cancel: &CancelToken,
+        _deadline_at: Option<Instant>,
+    ) -> Result<bool, StillError> {
+        Ok(false)
+    }
 }
 
 /// Amostras já acumuladas pelo repouso estacionário na mesma resolução do pedido (G-repouso-2).
@@ -191,6 +207,8 @@ pub struct GpuStillRenderer {
     graph: Option<FrameGraph>,
     /// Acumulação em andamento entre [`StillRenderer::prepare_capture`] e `render_capture`.
     state: Option<CaptureAccumulation>,
+    /// EV congelado da última captura para a fase final `denoising`.
+    last_frozen_ev: Option<f32>,
 }
 
 impl std::fmt::Debug for GpuStillRenderer {
@@ -231,6 +249,7 @@ impl GpuStillRenderer {
             warm_graph,
             graph: None,
             state: None,
+            last_frozen_ev: None,
         }
     }
 
@@ -255,6 +274,7 @@ impl GpuStillRenderer {
             warm_graph,
             graph: None,
             state: None,
+            last_frozen_ev: None,
         }
     }
 
@@ -285,7 +305,11 @@ impl StillRenderer for GpuStillRenderer {
             on_sample: &mut on_sample,
             on_prepare: &mut on_prepare,
         };
-        self.render_capture(width, height, scene, camera, settings, &mut control)
+        let mut frame = self.render_capture(width, height, scene, camera, settings, &mut control)?;
+        if self.will_denoise_capture(settings) {
+            let _ = self.denoise_capture(settings, &mut frame, cancel, None)?;
+        }
+        Ok(frame)
     }
 
     fn prepare_capture(
@@ -304,6 +328,10 @@ impl StillRenderer for GpuStillRenderer {
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
         }
+        if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(StillError::Timeout);
+        }
+        self.last_frozen_ev = None;
         (control.on_prepare)(CapturePrepTick {
             stage: CapturePrepStage::Pipelines,
             progress: 0.0,
@@ -319,6 +347,10 @@ impl StillRenderer for GpuStillRenderer {
             }
             None => FrameGraph::new(width, height).map_err(|error| StillError::from_gpu(error.to_string()))?,
         };
+        if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
+            self.graph = Some(graph);
+            return Err(StillError::Timeout);
+        }
         // Semente do repouso: só vale na resolução exata do pedido e fora do path tracing (que
         // acumula linearmente na GPU). O repouso já invalida a semente se câmera/cena/settings mudaram.
         self.seed = if settings.quality.pathtrace_enabled() {
@@ -340,7 +372,14 @@ impl StillRenderer for GpuStillRenderer {
         let mut report = |stage: CapturePrepStage, progress: f64| {
             (control.on_prepare)(CapturePrepTick { stage, progress });
         };
-        let begun = graph.begin_capture_with_progress(scene, camera, settings, &|| cancel.is_cancelled(), &mut report);
+        let begun = graph.begin_capture_with_progress_and_deadline(
+            scene,
+            camera,
+            settings,
+            &|| cancel.is_cancelled(),
+            control.deadline_at,
+            &mut report,
+        );
         let state = match begun {
             Ok(state) => state.seeded(self.seed.as_ref().map_or(0, |seed| seed.samples)),
             Err(error) => {
@@ -349,6 +388,9 @@ impl StillRenderer for GpuStillRenderer {
                 return Err(map_frame_error(error));
             }
         };
+        if let Some(seed) = self.seed.as_ref() {
+            graph.seed_still_hdr_accum(seed.samples, settings);
+        }
         self.graph = Some(graph);
         self.state = Some(state);
         Ok(())
@@ -366,6 +408,9 @@ impl StillRenderer for GpuStillRenderer {
         let cancel = control.cancel;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
+        }
+        if control.deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(StillError::Timeout);
         }
         if self.state.is_none() {
             self.prepare_capture(width, height, scene, camera, settings, control)?;
@@ -387,41 +432,17 @@ impl StillRenderer for GpuStillRenderer {
             seed: self.seed.as_ref(),
             progressive_latest: settings.quality.pathtrace_enabled(),
         };
-        let preview_oidn_busy = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
-        let mut preview_oidn_handle: Option<std::thread::JoinHandle<()>> = None;
-        let async_preview_oidn = acc_opts.progressive_latest && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available();
 
         let frame = accumulate_capture_with_options(
             acc_opts,
-            |index| {
-                let sample = graph
-                    .capture_sample(scene, camera, settings, &mut state, &|| cancel.is_cancelled())
-                    .map_err(map_frame_error)?;
-                let done_count = index + 1;
-                if async_preview_oidn && done_count >= 4 && done_count.is_power_of_two() && !preview_oidn_busy.swap(true, std::sync::atomic::Ordering::AcqRel) {
-                    if let Some(prev) = preview_oidn_handle.take() {
-                        let _ = prev.join();
-                    }
-                    if let Ok(raw) = graph.read_oidn_raw_buffers(false) {
-                        let ev = state.frozen_ev().unwrap_or(0.0);
-                        let scale = 2.0_f32.powf(ev);
-                        preview_oidn_handle = Some(spawn_async_preview_oidn(
-                            raw,
-                            geometry.width,
-                            geometry.height,
-                            scale,
-                            live.clone(),
-                            std::sync::Arc::clone(&preview_oidn_busy),
-                        ));
-                    } else {
-                        preview_oidn_busy.store(false, std::sync::atomic::Ordering::Release);
-                    }
-                }
-                Ok(sample)
+            |_index| {
+                graph
+                    .capture_sample_with_deadline(scene, camera, settings, &mut state, &|| cancel.is_cancelled(), control.deadline_at)
+                    .map_err(map_frame_error)
             },
             |accumulated, tick| {
                 let due = last_preview.is_none_or(|at| at.elapsed() >= Duration::from_millis(CAPTURE_PREVIEW_INTERVAL_MS));
-                if due && !preview_oidn_busy.load(std::sync::atomic::Ordering::Acquire) {
+                if due {
                     let pixels = accumulated.downsample(geometry.width, geometry.height);
                     live.store(LiveFrame {
                         width: geometry.width,
@@ -434,66 +455,76 @@ impl StillRenderer for GpuStillRenderer {
                 Ok(())
             },
         );
-        if let Some(prev) = preview_oidn_handle.take() {
-            let _ = prev.join();
-        }
         // O grafo volta ao renderer (um novo `render` reusa os pipelines); a acumulação não.
-        let frozen_ev = state.frozen_ev();
+        self.last_frozen_ev = state.frozen_ev();
         self.state = None;
-        let mut frame = match frame {
+        let frame = match frame {
             Ok(frame) => frame,
             Err(err) => {
+                graph.clear_still_hdr_accum();
                 self.graph = Some(graph);
                 return Err(err);
             }
         };
         if cancel.is_cancelled() {
+            graph.clear_still_hdr_accum();
             self.graph = Some(graph);
             return Err(StillError::Cancelled);
-        }
-        let oidn_started = Instant::now();
-        if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, frozen_ev) {
-            frame.pixels = denoised;
-            frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
         }
         self.graph = Some(graph);
         Ok(frame)
     }
-}
 
-fn spawn_async_preview_oidn(
-    raw: crate::frame_graph::OidnRawBuffers,
-    preview_w: u32,
-    preview_h: u32,
-    exposure_scale: f32,
-    live: LiveOutput,
-    busy: std::sync::Arc<std::sync::atomic::AtomicBool>,
-) -> std::thread::JoinHandle<()> {
-    std::thread::spawn(move || {
-        if let Some(packed) = FrameGraph::run_oidn_on_raw_buffers(&raw) {
-            if let Ok(rgb) = render_post::oidn::unpack_rgba16f_to_rgb32(&packed, raw.width, raw.height) {
-                let tw = preview_w.min(raw.width).max(1);
-                let th = preview_h.min(raw.height).max(1);
-                let mut pixels = vec![255_u8; (tw as usize) * (th as usize) * 4];
-                for y in 0..th {
-                    let sy = ((u64::from(y) * u64::from(raw.height)) / u64::from(th)) as usize;
-                    for x in 0..tw {
-                        let sx = ((u64::from(x) * u64::from(raw.width)) / u64::from(tw)) as usize;
-                        let si = (sy * (raw.width as usize) + sx) * 3;
-                        let di = ((y as usize) * (tw as usize) + (x as usize)) * 4;
-                        let hdr = [rgb[si].max(0.0), rgb[si + 1].max(0.0), rgb[si + 2].max(0.0)];
-                        let mapped = render_post::tonemap_cpu::aces_hill(hdr, exposure_scale);
-                        let q = render_post::quantize_srgb(mapped, x, y, 0);
-                        pixels[di] = q[0];
-                        pixels[di + 1] = q[1];
-                        pixels[di + 2] = q[2];
-                    }
-                }
-                live.store(LiveFrame { width: tw, height: th, pixels });
+    fn will_denoise_capture(&self, settings: &CoreSettings) -> bool {
+        settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available()
+    }
+
+    fn denoise_capture(
+        &mut self,
+        settings: &CoreSettings,
+        frame: &mut Frame,
+        cancel: &CancelToken,
+        deadline_at: Option<Instant>,
+    ) -> Result<bool, StillError> {
+        if !self.will_denoise_capture(settings) {
+            if let Some(graph) = self.graph.as_mut() {
+                graph.clear_still_hdr_accum();
             }
+            return Ok(false);
         }
-        busy.store(false, std::sync::atomic::Ordering::Release);
-    })
+        if cancel.is_cancelled() {
+            if let Some(graph) = self.graph.as_mut() {
+                graph.clear_still_hdr_accum();
+            }
+            return Err(StillError::Cancelled);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+            if let Some(graph) = self.graph.as_mut() {
+                graph.clear_still_hdr_accum();
+            }
+            return Err(StillError::Timeout);
+        }
+        let mut graph = self.graph.take().ok_or_else(|| StillError::Internal("grafo da captura ausente".to_owned()))?;
+        let oidn_started = Instant::now();
+        let res = graph.finalize_still_with_ai_denoise(settings, self.last_frozen_ev);
+        graph.clear_still_hdr_accum();
+        self.graph = Some(graph);
+        if cancel.is_cancelled() {
+            return Err(StillError::Cancelled);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(StillError::Timeout);
+        }
+        match res {
+            Ok(Some(denoised)) => {
+                frame.pixels = denoised;
+                frame.stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
+                Ok(true)
+            }
+            Ok(None) => Ok(false),
+            Err(err) => Err(map_frame_error(err)),
+        }
+    }
 }
 
 fn map_frame_error(error: FrameError) -> StillError {
@@ -830,15 +861,23 @@ pub fn run_still_with(
             renderer.prepare_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control_prep)?;
         }
         state.set_stage(None);
+        check_deadline(started, deadline)?;
+        if cancel.is_cancelled() {
+            return Err(StillError::Cancelled);
+        }
 
         // 3. `rendering`: alvo no tamanho do request (nunca o canvas da prévia). O número vem do
         // pedido (`output.samples`/`untilStopped`); `CAPTURE_JITTER_SAMPLES` é só o default do auto.
         enter(&mut state, JobPhase::Rendering, CAPTURE_PREP_GI_END, progress)?;
+        let render_started = Instant::now();
+        let mut seed_base_done: Option<u32> = None;
         let mut on_sample = |tick: CaptureTick| {
-            let elapsed_ms = started.elapsed().as_secs_f64() * 1000.0;
-            let eta_ms = tick.samples_total.filter(|_| tick.samples_done > 0).map(|total| {
-                let done = f64::from(tick.samples_done);
-                (elapsed_ms * f64::from(total.saturating_sub(tick.samples_done)) / done).round() as u64
+            let base = *seed_base_done.get_or_insert_with(|| tick.samples_done.saturating_sub(1));
+            let new_done = tick.samples_done.saturating_sub(base);
+            let elapsed_ms = render_started.elapsed().as_secs_f64() * 1000.0;
+            let eta_ms = tick.samples_total.filter(|_| new_done > 0).map(|total| {
+                let remaining = total.saturating_sub(tick.samples_done);
+                (elapsed_ms * f64::from(remaining) / f64::from(new_done)).round() as u64
             });
             state.set_samples(tick.samples_done, tick.samples_total, eta_ms);
             let fraction = match tick.samples_total {
@@ -858,7 +897,7 @@ pub fn run_still_with(
             on_sample: &mut on_sample,
             on_prepare: &mut ignora_preparo,
         };
-        let frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
+        let mut frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
         if frame.width != request.output.width || frame.height != request.output.height {
             return Err(StillError::Internal(format!(
                 "frame {}×{} diverge do pedido {}×{}",
@@ -869,6 +908,17 @@ pub fn run_still_with(
         check_deadline(started, deadline)?;
         if cancel.is_cancelled() {
             return Err(StillError::Cancelled);
+        }
+
+        // 3b. `denoising`: pós-filtro IA (OIDN) uma única vez sobre a imagem acumulada.
+        if renderer.will_denoise_capture(&settings) {
+            enter(&mut state, JobPhase::Denoising, 0.86, progress)?;
+            let _ = renderer.denoise_capture(&settings, &mut frame, cancel, deadline_at)?;
+            check_deadline(started, deadline)?;
+            if cancel.is_cancelled() {
+                return Err(StillError::Cancelled);
+            }
+            enter(&mut state, JobPhase::Denoising, 0.91, progress)?;
         }
 
         // 3. `encoding`: PNG 8-bit sRGB fora do frame time. O tonemap já entregou sRGB com dither
@@ -1620,6 +1670,98 @@ mod tests {
         for forbidden in ["pixels", "data:image", "base64"] {
             assert!(!wire.contains(forbidden), "nao pode vazar {forbidden}");
         }
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn still_emite_fase_denoising_uma_vez_e_respeita_deadline_no_denoise() {
+        struct DenoisingStub {
+            denoise_calls: u32,
+            sleep_ms: u64,
+        }
+        impl StillRenderer for DenoisingStub {
+            fn render(
+                &mut self,
+                width: u32,
+                height: u32,
+                _scene: &SceneSnapshot,
+                _camera: &CoreCamera,
+                _settings: &CoreSettings,
+                _cancel: &CancelToken,
+            ) -> Result<Frame, StillError> {
+                Ok(Frame::test(width, height, vec![128_u8; (width as usize) * (height as usize) * 4]))
+            }
+            fn will_denoise_capture(&self, _settings: &CoreSettings) -> bool {
+                true
+            }
+            fn denoise_capture(
+                &mut self,
+                _settings: &CoreSettings,
+                frame: &mut Frame,
+                _cancel: &CancelToken,
+                deadline_at: Option<Instant>,
+            ) -> Result<bool, StillError> {
+                self.denoise_calls += 1;
+                if self.sleep_ms > 0 {
+                    std::thread::sleep(Duration::from_millis(self.sleep_ms));
+                }
+                if deadline_at.is_some_and(|at| Instant::now() >= at) {
+                    return Err(StillError::Timeout);
+                }
+                frame.stats.oidn_ms = Some(12.5);
+                Ok(true)
+            }
+        }
+
+        let (snapshot, _, _) = reference();
+        let dir = temp_dir("denoising-phase");
+        let req = request(&dir.display().to_string(), 2, false);
+        let policy = OutputPolicy::new([dir.clone()]);
+        let mut phases = Vec::new();
+        let mut renderer = DenoisingStub {
+            denoise_calls: 0,
+            sleep_ms: 0,
+        };
+        let outcome = run_still_with(
+            &req,
+            &snapshot,
+            &policy,
+            &mut renderer,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |state| {
+                phases.push(state.phase().as_str());
+            },
+        );
+        assert_eq!(renderer.denoise_calls, 1, "OIDN roda uma única vez no fim");
+        let StillOutcome::Done(done) = outcome else {
+            panic!("esperava done: {:?}", outcome.to_value());
+        };
+        assert_eq!(done.stats.oidn_ms, Some(12.5));
+        assert!(phases.contains(&"denoising"), "fases={phases:?}");
+
+        // Deadline expirado durante denoise retorna Timeout limpo.
+        let mut slow = DenoisingStub {
+            denoise_calls: 0,
+            sleep_ms: 40,
+        };
+        let mut short_req = request(&dir.display().to_string(), 1, false);
+        short_req.deadline_ms = 20;
+        let timeout_out = run_still_with(
+            &short_req,
+            &snapshot,
+            &policy,
+            &mut slow,
+            &CancelToken::new(),
+            &StopToken::new(),
+            &LiveOutput::default(),
+            &mut |_| {},
+        );
+        let StillOutcome::Failed(err) = timeout_out else {
+            panic!("esperava timeout");
+        };
+        assert_eq!(err.code, JobErrorCode::Timeout);
         let _ = std::fs::remove_dir_all(dir);
     }
 }

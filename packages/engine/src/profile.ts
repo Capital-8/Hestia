@@ -142,19 +142,45 @@ export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length:
   return out;
 }
 
-/** Verdadeiro quando todos os vértices do topo da faixa `b` tocam o perfil de corte `pts`. */
+/** Verdadeiro quando o topo da faixa `b` acompanha o perfil de corte `pts` (inclusive em degraus e pontas em meia-esquadria). */
 function bandTouchesProfile(b: LayerBand, a: Vec2, u: Vec2, pts: ProfilePoint[]): boolean {
-  let hasVertex = false;
+  let tMin = Infinity;
+  let tMax = -Infinity;
   for (const poly of b.poly) {
     for (const ring of poly) {
       for (const p of ring) {
-        hasVertex = true;
         const t = dot({ x: p.x - a.x, y: p.y - a.y }, u);
-        if (Math.abs(bandTopAt(b, p) - profileHeightAt(pts, t)) >= 1e-4) return false;
+        if (t < tMin) tMin = t;
+        if (t > tMax) tMax = t;
       }
     }
   }
-  return hasVertex;
+  if (!Number.isFinite(tMin) || !Number.isFinite(tMax)) return false;
+
+  const pLo = pts[0]!.t;
+  const pHi = pts[pts.length - 1]!.t;
+  const span = Math.max(0, tMax - tMin);
+  // Recua ligeiramente dos extremos da faixa para evitar ambiguidade numérica nos degraus verticais do perfil.
+  const inset = span > 1e-6 ? Math.min(5e-4, span * 0.25) : 0;
+  const tMid = (tMin + tMax) / 2;
+  const spansProfileInterior = tMax > pLo + 1e-6 && tMin < pHi - 1e-6;
+
+  for (const poly of b.poly) {
+    for (const ring of poly) {
+      for (const p of ring) {
+        const t = dot({ x: p.x - a.x, y: p.y - a.y }, u);
+        const dt = t < tMid ? inset : t > tMid ? -inset : 0;
+        let tEval = t + dt;
+        if (spansProfileInterior) {
+          tEval = Math.min(Math.max(pHi - inset, pLo), Math.max(Math.min(pLo + inset, pHi), tEval));
+        }
+        const shift = tEval - t;
+        const pEval = shift === 0 ? p : { x: p.x + u.x * shift, y: p.y + u.y * shift };
+        if (Math.abs(bandTopAt(b, pEval) - profileHeightAt(pts, tEval)) >= 1e-3) return false;
+      }
+    }
+  }
+  return true;
 }
 
 /**

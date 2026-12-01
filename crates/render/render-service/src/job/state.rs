@@ -1,15 +1,16 @@
 //! Máquina de estados do job still (`PROTOCOLO §5.1/§5.2`).
 //!
-//! `idle → queued → preparing → rendering → encoding → writing → done`, com `cancelled`/`error`
-//! terminais. `building_bvh` e `denoising` são pulados na v1. A fração é **monotônica** e a fase
-//! nunca regride; terminal não aceita novo avanço. Os pesos de `PROTOCOLO §5.3` ficam aqui para
-//! que o progresso não dependa da UI.
+//! `idle → queued → preparing → rendering → denoising → encoding → writing → done`, com
+//! `cancelled`/`error` terminais. `building_bvh` é pulado na v1; `denoising` entra quando o OIDN
+//! executa ao fim da captura. A fração é **monotônica** e a fase nunca regride; terminal não aceita
+//! novo avanço. Os pesos de `PROTOCOLO §5.3` ficam aqui para que o progresso não dependa da UI.
 
 /// Fase observável de `render.job.progress` (`PROTOCOLO §5.1`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum JobPhase {
     Preparing,
     Rendering,
+    Denoising,
     Encoding,
     Writing,
     Done,
@@ -23,6 +24,7 @@ impl JobPhase {
         match self {
             Self::Preparing => "preparing",
             Self::Rendering => "rendering",
+            Self::Denoising => "denoising",
             Self::Encoding => "encoding",
             Self::Writing => "writing",
             Self::Done => "done",
@@ -36,13 +38,14 @@ impl JobPhase {
         matches!(self, Self::Done | Self::Cancelled | Self::Error)
     }
 
-    /// Piso da faixa de `PROTOCOLO §5.3` (still): `building_bvh`/`denoising` são pulados na v1,
-    /// então `rendering` já começa em 20 %.
+    /// Piso da faixa de `PROTOCOLO §5.3` (still): `building_bvh` é pulado na v1, então `rendering`
+    /// começa em 20 %, `denoising` em 86 % e `encoding` em 92 %.
     #[must_use]
     pub const fn floor(self) -> f64 {
         match self {
             Self::Preparing => 0.08,
             Self::Rendering => 0.20,
+            Self::Denoising => 0.86,
             Self::Encoding => 0.92,
             Self::Writing => 0.97,
             Self::Done | Self::Cancelled | Self::Error => 1.0,
@@ -53,9 +56,10 @@ impl JobPhase {
         match self {
             Self::Preparing => 0,
             Self::Rendering => 1,
-            Self::Encoding => 2,
-            Self::Writing => 3,
-            Self::Done | Self::Cancelled | Self::Error => 4,
+            Self::Denoising => 2,
+            Self::Encoding => 3,
+            Self::Writing => 4,
+            Self::Done | Self::Cancelled | Self::Error => 5,
         }
     }
 }
@@ -257,10 +261,16 @@ mod tests {
         let mut state = JobState::new("job_1");
         assert_eq!(state.enter(JobPhase::Rendering, 0.20), Ok(0.20));
         assert_eq!(state.enter(JobPhase::Rendering, 0.10), Ok(0.20), "fração nunca regride");
+        assert_eq!(state.enter(JobPhase::Denoising, 0.86), Ok(0.86));
         assert_eq!(state.enter(JobPhase::Encoding, 0.92), Ok(0.92));
         assert_eq!(state.enter(JobPhase::Writing, 0.97), Ok(0.97));
         assert_eq!(state.finish_done(), Ok(1.0));
         assert!(state.is_terminal());
+
+        let mut without_denoise = JobState::new("job_no_oidn");
+        assert_eq!(without_denoise.enter(JobPhase::Rendering, 0.20), Ok(0.20));
+        assert_eq!(without_denoise.enter(JobPhase::Encoding, 0.92), Ok(0.92));
+        assert_eq!(without_denoise.finish_done(), Ok(1.0));
     }
 
     #[test]

@@ -202,6 +202,53 @@ pub fn surface_f0(albedo: [f32; 3], metalness: f32, specular: f32) -> [f32; 3] {
     ]
 }
 
+/// Limite de caminhos primários por submissão compute no path tracing para evitar TDR da GPU e manter cancelamento ágil (`G-027-final`).
+// spec: G-027-final — orçamento ≤ ~524k caminhos/dispatch (~150–300 ms em GPU média a 4K).
+pub const PATHTRACE_MAX_PATHS_PER_SUBMIT: u64 = 524_288;
+
+/// Plano de fatiamento em faixas horizontais de um quadro do path tracer (`offset_x, offset_y, w, h`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PathTraceTilePlan {
+    pub spp: u32,
+    pub tiles: Vec<[u32; 4]>,
+}
+
+/// Divide `(width × height)` em faixas alinhadas ao grupo de trabalho (`PATHTRACE_WORKGROUP_SIZE = 8`)
+/// garantindo que cada submissão à GPU fique abaixo de [`PATHTRACE_MAX_PATHS_PER_SUBMIT`].
+#[must_use]
+pub fn pathtrace_capture_dispatch_plan(width: u32, height: u32, still: bool) -> PathTraceTilePlan {
+    let w = width.max(1);
+    let h = height.max(1);
+    let spp = if !still {
+        1
+    } else if u64::from(w) * u64::from(h) <= 1_048_576 {
+        // spec: G-027-final — até ~1 MP usa 2 spp por passo; acima disso (1080p/4K) 1 spp mantém tiles curtos.
+        2
+    } else {
+        1
+    };
+    let row_paths = u64::from(w).saturating_mul(u64::from(spp)).max(1);
+    let total_paths = row_paths.saturating_mul(u64::from(h));
+    if total_paths <= PATHTRACE_MAX_PATHS_PER_SUBMIT {
+        return PathTraceTilePlan {
+            spp,
+            tiles: vec![[0, 0, w, h]],
+        };
+    }
+    let max_rows = (PATHTRACE_MAX_PATHS_PER_SUBMIT / row_paths) as u32;
+    let rows_per_tile = (max_rows / PATHTRACE_WORKGROUP_SIZE)
+        .saturating_mul(PATHTRACE_WORKGROUP_SIZE)
+        .max(PATHTRACE_WORKGROUP_SIZE);
+    let mut tiles = Vec::new();
+    let mut y = 0_u32;
+    while y < h {
+        let th = (h - y).min(rows_per_tile);
+        tiles.push([0, y, w, th]);
+        y = y.saturating_add(th);
+    }
+    PathTraceTilePlan { spp, tiles }
+}
+
 fn normalize3(v: [f32; 3]) -> [f32; 3] {
     let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
     if len > 1e-12 {
@@ -277,5 +324,31 @@ mod tests {
         assert!((reservoir_nee_scale(10.0, 2.5) - 4.0).abs() < 1e-6);
         assert!(pathtrace_denoise_strength(8, false) > pathtrace_denoise_strength(96, false));
         assert!(pathtrace_denoise_strength(0, true) < pathtrace_denoise_strength(0, false));
+    }
+
+    #[test]
+    fn fatiamento_pathtrace_cobre_resolucao_sem_sobreposicao_e_respeita_teto() {
+        let small = pathtrace_capture_dispatch_plan(640, 480, false);
+        assert_eq!(small.spp, 1);
+        assert_eq!(small.tiles, vec![[0, 0, 640, 480]]);
+
+        for (w, h, still) in [(1280, 720, true), (1920, 1080, true), (3840, 2160, true), (3840, 2160, false)] {
+            let plan = pathtrace_capture_dispatch_plan(w, h, still);
+            assert!(plan.tiles.len() > 1, "{w}x{h} still={still} deve fatiar");
+            let mut next_y = 0_u32;
+            for &[tx, ty, tw, th] in &plan.tiles {
+                assert_eq!(tx, 0);
+                assert_eq!(ty, next_y);
+                assert_eq!(tw, w);
+                assert!(th > 0);
+                next_y += th;
+                if next_y < h {
+                    assert_eq!(th % PATHTRACE_WORKGROUP_SIZE, 0);
+                }
+                let paths = u64::from(tw) * u64::from(th) * u64::from(plan.spp);
+                assert!(paths <= PATHTRACE_MAX_PATHS_PER_SUBMIT, "{w}x{h}: paths={paths}");
+            }
+            assert_eq!(next_y, h);
+        }
     }
 }

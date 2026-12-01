@@ -10,7 +10,7 @@
 use std::ffi::{c_char, c_int, c_void, CStr, CString};
 use std::fmt;
 use std::path::{Path, PathBuf};
-use std::sync::{Mutex, Once, OnceLock};
+use std::sync::{Mutex, Once, OnceLock, RwLock};
 
 use libloading::Library;
 
@@ -30,6 +30,40 @@ const OIDN_ERROR_NONE: c_int = 0;
 /// Bytes por pixel de imagem Float3 (`3 × f32 = 12`).
 // spec: G-ia-denoise §Parte B.2 — stride de pixel Float3 do OIDN.
 const OIDN_FLOAT3_PIXEL_BYTES: usize = 12;
+
+/// Variável de ambiente opcional para limitar threads do OIDN em CPU.
+pub const OIDN_THREADS_ENV: &str = "HESTIA_OIDN_THREADS";
+/// Variável de ambiente opcional para limitar memória de scratch do filtro OIDN (MB).
+pub const OIDN_MAX_MEMORY_MB_ENV: &str = "HESTIA_OIDN_MAX_MEMORY_MB";
+/// Teto padrão de memória scratch do filtro Intel OIDN (MB) para máquinas de 8 GB RAM (`G-027-final`).
+// spec: OIDN C99 API (`maxMemoryMB`) — evita OOM ao filtrar 4K em máquinas com 7,7 GB de RAM.
+pub const OIDN_DEFAULT_MAX_MEMORY_MB: i32 = 512;
+// spec: limite mínimo razoável de scratch para não inviabilizar o RT filter em resoluções altas.
+const OIDN_MIN_MEMORY_MB: i32 = 128;
+// spec: teto máximo aceito pela sobrescrita de ambiente para manter o processo limitado.
+const OIDN_MAX_MEMORY_MB: i32 = 4096;
+/// Teto padrão de threads de CPU entregues ao OIDN para preservar fluidez do sistema/UI.
+// spec: G-027-final — metade dos núcleos até 4 threads no máximo.
+pub const OIDN_MAX_THREADS_CAP: i32 = 4;
+
+/// Calcula o limite seguro de threads para o dispositivo Intel OIDN (`1..=max`).
+#[must_use]
+pub fn oidn_thread_limit(available_cores: usize, env_override: Option<&str>) -> i32 {
+    if let Some(parsed) = env_override.and_then(|s| s.trim().parse::<i32>().ok()).filter(|&n| n > 0) {
+        let cap = i32::try_from(available_cores.max(1)).unwrap_or(OIDN_MAX_THREADS_CAP).max(1);
+        return parsed.min(cap);
+    }
+    let half = (available_cores / 2).max(1);
+    i32::try_from(half).unwrap_or(OIDN_MAX_THREADS_CAP).clamp(1, OIDN_MAX_THREADS_CAP)
+}
+
+/// Calcula o limite de memória scratch (`maxMemoryMB`) para o filtro OIDN.
+#[must_use]
+pub fn oidn_memory_limit_mb(env_override: Option<&str>) -> i32 {
+    env_override
+        .and_then(|s| s.trim().parse::<i32>().ok())
+        .map_or(OIDN_DEFAULT_MAX_MEMORY_MB, |mb| mb.clamp(OIDN_MIN_MEMORY_MB, OIDN_MAX_MEMORY_MB))
+}
 
 /// Bits de sinal/expoente/mantissa para conversão IEEE-754 half (`f16`) <-> `f32`.
 // fonte: IEEE 754-2008 binary16 interchange format.
@@ -104,24 +138,28 @@ impl OidnBuffers {
 }
 
 type FnNewDevice = unsafe extern "C" fn(c_int) -> *mut c_void;
+type FnSetDeviceInt = unsafe extern "C" fn(*mut c_void, *const c_char, c_int);
 type FnCommitDevice = unsafe extern "C" fn(*mut c_void);
 type FnReleaseDevice = unsafe extern "C" fn(*mut c_void);
 type FnGetDeviceError = unsafe extern "C" fn(*mut c_void, *mut *const c_char) -> c_int;
 type FnNewFilter = unsafe extern "C" fn(*mut c_void, *const c_char) -> *mut c_void;
 type FnSetSharedFilterImage = unsafe extern "C" fn(*mut c_void, *const c_char, *mut c_void, c_int, usize, usize, usize, usize, usize);
 type FnSetFilterBool = unsafe extern "C" fn(*mut c_void, *const c_char, bool);
+type FnSetFilterInt = unsafe extern "C" fn(*mut c_void, *const c_char, c_int);
 type FnCommitFilter = unsafe extern "C" fn(*mut c_void);
 type FnExecuteFilter = unsafe extern "C" fn(*mut c_void);
 type FnReleaseFilter = unsafe extern "C" fn(*mut c_void);
 
 struct OidnSymbols {
     new_device: FnNewDevice,
+    set_device_int: Option<FnSetDeviceInt>,
     commit_device: FnCommitDevice,
     release_device: FnReleaseDevice,
     get_device_error: FnGetDeviceError,
     new_filter: FnNewFilter,
     set_shared_filter_image: FnSetSharedFilterImage,
     set_filter_bool: FnSetFilterBool,
+    set_filter_int: Option<FnSetFilterInt>,
     commit_filter: FnCommitFilter,
     execute_filter: FnExecuteFilter,
     release_filter: FnReleaseFilter,
@@ -217,6 +255,11 @@ pub fn default_search_dirs(explicit_dir: Option<&Path>) -> Vec<PathBuf> {
     dirs
 }
 
+fn load_optional_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Option<T> {
+    // SAFETY: assinatura opcional da ABI C pública do Intel OIDN 2.x.
+    unsafe { lib.get::<T>(name) }.ok().map(|sym| *sym)
+}
+
 fn load_symbol<T: Copy>(lib: &Library, name: &[u8]) -> Result<T, OidnError> {
     // SAFETY: assinaturas correspondem exatamente à ABI C pública do Intel OIDN 2.x.
     let sym = unsafe { lib.get::<T>(name) }.map_err(|_| OidnError::SymbolMissing(String::from_utf8_lossy(name).trim_end_matches('\0').to_owned()))?;
@@ -263,12 +306,14 @@ impl OidnLibrary {
         let lib = unsafe { Library::new(path) }.map_err(|e| OidnError::LoadFailed(e.to_string()))?;
         let syms = OidnSymbols {
             new_device: load_symbol(&lib, b"oidnNewDevice\0")?,
+            set_device_int: load_optional_symbol(&lib, b"oidnSetDeviceInt\0"),
             commit_device: load_symbol(&lib, b"oidnCommitDevice\0")?,
             release_device: load_symbol(&lib, b"oidnReleaseDevice\0")?,
             get_device_error: load_symbol(&lib, b"oidnGetDeviceError\0")?,
             new_filter: load_symbol(&lib, b"oidnNewFilter\0")?,
             set_shared_filter_image: load_symbol(&lib, b"oidnSetSharedFilterImage\0")?,
             set_filter_bool: load_symbol(&lib, b"oidnSetFilterBool\0")?,
+            set_filter_int: load_optional_symbol(&lib, b"oidnSetFilterInt\0"),
             commit_filter: load_symbol(&lib, b"oidnCommitFilter\0")?,
             execute_filter: load_symbol(&lib, b"oidnExecuteFilter\0")?,
             release_filter: load_symbol(&lib, b"oidnReleaseFilter\0")?,
@@ -334,6 +379,14 @@ impl OidnLibrary {
             ptr: device_ptr,
             release: self.syms.release_device,
         };
+        if let Some(set_device_int) = self.syms.set_device_int {
+            let cores = std::thread::available_parallelism().map(std::num::NonZeroUsize::get).unwrap_or(2);
+            let env_threads = std::env::var(OIDN_THREADS_ENV).ok();
+            let threads = oidn_thread_limit(cores, env_threads.as_deref());
+            let num_threads_name = CString::new("numThreads").expect("numThreads");
+            // SAFETY: `device.ptr` válido antes de `oidnCommitDevice`.
+            unsafe { (set_device_int)(device.ptr, num_threads_name.as_ptr(), threads) };
+        }
         // SAFETY: `device.ptr` é um dispositivo válido.
         unsafe { (self.syms.commit_device)(device.ptr) };
         self.check_device_error(device.ptr).map_err(OidnError::DeviceFailed)?;
@@ -409,6 +462,12 @@ impl OidnLibrary {
             );
             (self.syms.set_filter_bool)(filter.ptr, hdr_flag.as_ptr(), true);
             (self.syms.set_filter_bool)(filter.ptr, clean_aux_flag.as_ptr(), false);
+            if let Some(set_filter_int) = self.syms.set_filter_int {
+                let env_mem = std::env::var(OIDN_MAX_MEMORY_MB_ENV).ok();
+                let max_mem = oidn_memory_limit_mb(env_mem.as_deref());
+                let max_mem_name = CString::new("maxMemoryMB").expect("maxMemoryMB");
+                (set_filter_int)(filter.ptr, max_mem_name.as_ptr(), max_mem);
+            }
             (self.syms.commit_filter)(filter.ptr);
             (self.syms.execute_filter)(filter.ptr);
         }
@@ -434,9 +493,27 @@ impl OidnLibrary {
     }
 }
 
-fn global_cache() -> &'static Mutex<Option<Result<OidnLibrary, OidnError>>> {
-    static CACHE: OnceLock<Mutex<Option<Result<OidnLibrary, OidnError>>>> = OnceLock::new();
-    CACHE.get_or_init(|| Mutex::new(None))
+fn global_cache() -> &'static RwLock<Option<Result<OidnLibrary, OidnError>>> {
+    static CACHE: OnceLock<RwLock<Option<Result<OidnLibrary, OidnError>>>> = OnceLock::new();
+    CACHE.get_or_init(|| RwLock::new(None))
+}
+
+fn denoise_exec_lock() -> &'static Mutex<()> {
+    static LOCK: OnceLock<Mutex<()>> = OnceLock::new();
+    LOCK.get_or_init(|| Mutex::new(()))
+}
+
+fn ensure_global_loaded() {
+    {
+        let read_guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+        if read_guard.is_some() {
+            return;
+        }
+    }
+    let mut write_guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
+    if write_guard.is_none() {
+        *write_guard = Some(OidnLibrary::load_from_dir(None));
+    }
 }
 
 fn warn_once(msg: &str) {
@@ -448,37 +525,39 @@ fn warn_once(msg: &str) {
 
 /// Força reconsulta de `HESTIA_OIDN_DIR`/caminhos padrão (útil após instalação em runtime/testes).
 pub fn refresh_global_oidn() {
-    let mut guard = global_cache().lock().unwrap_or_else(|e| e.into_inner());
+    let mut guard = global_cache().write().unwrap_or_else(|e| e.into_inner());
     *guard = Some(OidnLibrary::load_from_dir(None));
 }
 
 /// `true` quando a biblioteca dinâmica Intel OIDN pôde ser carregada neste processo.
+/// Não bloqueia enquanto outro denoise estiver em andamento.
 #[must_use]
 pub fn is_oidn_available() -> bool {
-    let mut guard = global_cache().lock().unwrap_or_else(|e| e.into_inner());
-    let entry = guard.get_or_insert_with(|| OidnLibrary::load_from_dir(None));
-    entry.is_ok()
+    ensure_global_loaded();
+    let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+    guard.as_ref().is_some_and(Result::is_ok)
 }
 
 /// Executa o denoiser IA caso a biblioteca esteja disponível; quando ausente ou falhar, registra
 /// apenas um aviso discreto e devolve `Ok(false)` preservando `buf` intacto.
 pub fn try_denoise_hdr_optional(buf: &mut OidnBuffers) -> Result<bool, OidnError> {
     let _ = buf.validate()?;
-    let mut guard = global_cache().lock().unwrap_or_else(|e| e.into_inner());
-    let entry = guard.get_or_insert_with(|| OidnLibrary::load_from_dir(None));
-    match entry {
-        Ok(lib) => match lib.denoise_hdr(buf) {
+    ensure_global_loaded();
+    let _exec = denoise_exec_lock().lock().unwrap_or_else(|e| e.into_inner());
+    let guard = global_cache().read().unwrap_or_else(|e| e.into_inner());
+    match guard.as_ref() {
+        Some(Ok(lib)) => match lib.denoise_hdr(buf) {
             Ok(()) => Ok(true),
             Err(err) => {
                 warn_once(&format!("denoiser IA falhou ({err}); mantendo saída padrão"));
                 Ok(false)
             }
         },
-        Err(OidnError::NotInstalled) => {
+        Some(Err(OidnError::NotInstalled)) | None => {
             warn_once("componente opcional Intel OIDN não instalado; usando caminho sem IA");
             Ok(false)
         }
-        Err(err) => {
+        Some(Err(err)) => {
             warn_once(&format!("não foi possível carregar Intel OIDN ({err}); usando caminho sem IA"));
             Ok(false)
         }
@@ -696,5 +775,22 @@ mod tests {
         let unpacked = unpack_rgba16f_to_rgb32(&orig, 1, 1).expect("unpack");
         let packed = pack_rgb32_into_rgba16f(&unpacked, &orig).expect("pack");
         assert_eq!(packed, orig);
+    }
+
+    #[test]
+    fn limites_de_threads_e_memoria_do_oidn_respeitam_tetos_e_env() {
+        assert_eq!(oidn_thread_limit(1, None), 1);
+        assert_eq!(oidn_thread_limit(4, None), 2);
+        assert_eq!(oidn_thread_limit(8, None), 4);
+        assert_eq!(oidn_thread_limit(16, None), 4);
+        assert_eq!(oidn_thread_limit(8, Some("6")), 6);
+        assert_eq!(oidn_thread_limit(8, Some("99")), 8);
+        assert_eq!(oidn_thread_limit(8, Some("invalido")), 4);
+
+        assert_eq!(oidn_memory_limit_mb(None), OIDN_DEFAULT_MAX_MEMORY_MB);
+        assert_eq!(oidn_memory_limit_mb(Some("32")), 128);
+        assert_eq!(oidn_memory_limit_mb(Some("1024")), 1024);
+        assert_eq!(oidn_memory_limit_mb(Some("99999")), 4096);
+        assert_eq!(oidn_memory_limit_mb(Some("abc")), OIDN_DEFAULT_MAX_MEMORY_MB);
     }
 }

@@ -100,6 +100,8 @@ export function mensagemDeFalhaDeCaptura(falha: RenderFailure): string {
   }
   if (falha.code === 'bad_output') return t(lang, 'rv_capture_error_bad_output');
   if (falha.code === 'timeout') return t(lang, 'rv_capture_error_timeout');
+  if (falha.code === 'out_of_memory') return t(lang, 'rv_capture_error_oom');
+  if (falha.code === 'gpu_lost') return t(lang, 'rv_capture_error_gpu');
   // O front já tentou ressincronizar cena/câmera/settings uma vez; o texto cru do protocolo não ajuda o usuário.
   if (falha.code === 'stale_scene' || falha.code === 'stale_camera' || falha.code === 'stale_settings') return t(lang, 'rv_capture_error_stale');
   return t(lang, 'rv_capture_error', { detail: falha.message });

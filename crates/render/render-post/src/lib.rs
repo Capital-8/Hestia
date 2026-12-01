@@ -25,6 +25,7 @@ pub mod exposure;
 pub mod exposure_cpu;
 pub mod grade;
 pub mod grade_cpu;
+pub mod hdr_accum;
 pub mod local_tonemap;
 pub mod motion_blur;
 pub mod motion_blur_cpu;

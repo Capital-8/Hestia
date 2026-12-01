@@ -593,12 +593,14 @@ impl GpuVideoRenderer {
         let mut raw_buffers = None;
         if !fast_plan && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available() {
             if read_oidn_buffers {
+                let _ = graph.resolve_still_hdr_accum();
                 let include_awb = settings.effective_photo().auto_white_balance;
                 raw_buffers = graph.read_oidn_raw_buffers(include_awb).ok();
             } else if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(settings, *locked_ev) {
                 frame.pixels = denoised;
             }
         }
+        graph.clear_still_hdr_accum();
         self.graph = Some(graph);
         Ok((frame, raw_buffers))
     }

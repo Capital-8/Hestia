@@ -19,6 +19,7 @@ struct PathTraceUniform {
     lighting: vec4<f32>,
     counts: vec4<u32>,
     flags: vec4<u32>,
+    tile: vec4<u32>,
 };
 
 @group(0) @binding(0) var<uniform> pt: PathTraceUniform;
@@ -323,11 +324,17 @@ fn pt_eval_direct_nee(
 fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let w = pt.counts.x;
     let h = pt.counts.y;
-    if (gid.x >= w || gid.y >= h) {
+    let tile_w = select(pt.tile.z, w, pt.tile.z == 0u);
+    let tile_h = select(pt.tile.w, h, pt.tile.w == 0u);
+    if (gid.x >= tile_w || gid.y >= tile_h) {
         return;
     }
-    let coord = vec2<i32>(i32(gid.x), i32(gid.y));
-    let px_idx = gid.y * w + gid.x;
+    let px = vec2<u32>(pt.tile.x + gid.x, pt.tile.y + gid.y);
+    if (px.x >= w || px.y >= h) {
+        return;
+    }
+    let coord = vec2<i32>(i32(px.x), i32(px.y));
+    let px_idx = px.y * w + px.x;
     let sample_idx = pt.counts.z;
     let max_bounces = max(pt.counts.w, 1u);
     let spp = max(pt.flags.x, 1u);
@@ -347,7 +354,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
 
     // Decodificação fiel do GBuffer PBR (bounce 0 com texturas reais, normal map, anti-tiling e arestas).
-    let uv = (vec2<f32>(f32(gid.x) + 0.5, f32(gid.y) + 0.5)) / vec2<f32>(f32(w), f32(h));
+    let uv = (vec2<f32>(f32(px.x) + 0.5, f32(px.y) + 0.5)) / vec2<f32>(f32(w), f32(h));
     let ndc = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
     let clip_w = pt.inv_view_proj * vec4<f32>(ndc, depth, 1.0);
     let p0 = clip_w.xyz / clip_w.w;

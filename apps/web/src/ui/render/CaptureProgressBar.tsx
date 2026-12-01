@@ -69,9 +69,8 @@ export function CaptureProgressBar({
   const feitas = captura.samplesDone === null ? '—' : String(captura.samplesDone);
   const quadroFeito = captura.frame ?? 0;
   const quadroTotal = captura.totalFrames ?? 0;
-  // W75: durante a preparação a linha mostra a etapa (nuvens/luz indireta/pipelines); com o
-  // backend antigo, a fase `preparing` ainda rende a mensagem genérica.
-  const preparando = captura.stage !== null || captura.phase === 'preparing';
+  // W75: durante a preparação ou denoising por IA a linha mostra a etapa correspondente.
+  const preparando = captura.stage !== null || captura.phase === 'preparing' || captura.phase === 'denoising';
   const etapa =
     captura.stage === 'pipelines'
       ? t('rv_capture_stage_pipelines')
@@ -79,13 +78,15 @@ export function CaptureProgressBar({
         ? t('rv_capture_stage_clouds')
         : captura.stage === 'gi'
           ? t('rv_capture_stage_gi')
-          : t('rv_capture_stage');
+          : captura.phase === 'denoising'
+            ? t('rv_capture_stage_denoising')
+            : t('rv_capture_stage');
   return (
     <div className="rv-capture" role="status" aria-live="polite" data-job={captura.jobId} data-phase={captura.phase} data-kind={captura.kind ?? 'still'}>
       <p className="rv-capture-title">{t(isVideo ? 'rv_video_progress_title' : 'rv_capture_progress_title')}</p>
       <progress className="rv-capture-progress" value={Math.max(0, Math.min(1, captura.fraction))} max={1} />
       {preparando ? (
-        <p className="rv-capture-line" data-testid="capture-stage" data-stage={captura.stage ?? 'preparing'}>
+        <p className="rv-capture-line" data-testid="capture-stage" data-stage={captura.stage ?? captura.phase}>
           {etapa}
         </p>
       ) : null}

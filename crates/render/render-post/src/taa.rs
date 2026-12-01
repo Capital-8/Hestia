@@ -264,6 +264,12 @@ impl TaaPass {
         self.newest
     }
 
+    /// Dimensões de saída do histórico do TAA (`display_width × display_height`).
+    #[must_use]
+    pub const fn dimensions(&self) -> (u32, u32) {
+        (self.display_width, self.display_height)
+    }
+
     /// Executa o nó `taa`.
     pub fn render(&mut self, encoder: &mut wgpu::CommandEncoder) {
         let read = self.newest;
