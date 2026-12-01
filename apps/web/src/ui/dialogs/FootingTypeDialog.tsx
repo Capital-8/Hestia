@@ -11,6 +11,7 @@ import {
   footingTypeUsage,
 } from '../../editor/structuralTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Lista } from '../kit/index.ts';
 import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
@@ -114,21 +115,17 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
               <NumField id="ft-th" value={draft.thickness} quantity="smallLength" min={0.05} onCommit={(v) => set({ thickness: v })} />
             </FamilyRow>
             <FamilyRow label={t('stt_f_materialId')} htmlFor="ft-mat">
-              <select
+              <Lista
                 id="ft-mat"
-                className="select"
                 value={draft.materialId}
-                onChange={(e) => set({ materialId: e.target.value })}
-              >
-                {Object.values(p.materials).map((m) => (
-                  <option key={m.id} value={m.id}>{m.name}</option>
-                ))}
-              </select>
+                opcoes={Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                onChange={(v) => set({ materialId: v })}
+              />
             </FamilyRow>
             <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ft-cost">
               <NumField id="ft-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
             </FamilyRow>
-            {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+            {error && <Aviso nivel="erro">{error}</Aviso>}
           </>
         }
         previa={

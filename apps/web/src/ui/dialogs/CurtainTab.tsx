@@ -17,6 +17,7 @@ import {
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { NumField, Row, TextField } from '../fields.tsx';
+import { Aviso, Botao, Dica, Lista, Secao } from '../kit/index.ts';
 import type { PT_PAREDE_CORTINA } from '../../editor/i18n/areas/parede-cortina-1.ts';
 
 type Chave = keyof typeof PT_PAREDE_CORTINA;
@@ -81,69 +82,79 @@ export function AbaCortina({ curtain, project, onChange }: AbaCortinaProps): Rea
   return (
     <div>
       <Row label={t('pct_preset')} htmlFor="ct-preset">
-        <div style={{ display: 'flex', gap: 6 }}>
-          <select id="ct-preset" className="select" value={predefinida} onChange={(e) => setPredefinida(e.target.value)}>
-            {predefinicoes.map((w) => (
-              <option key={w.id} value={w.id}>{w.name}</option>
-            ))}
-          </select>
-          <button type="button" className="btn small" onClick={() => {
+        <div className="pct-preset-row">
+          <Lista
+            id="ct-preset"
+            value={predefinida}
+            opcoes={predefinicoes.map((w) => ({ valor: w.id, rotulo: w.name }))}
+            onChange={setPredefinida}
+          />
+          <Botao variante="small" onClick={() => {
             const escolhida = predefinicoes.find((w) => w.id === predefinida);
             if (escolhida?.curtain) onChange(structuredClone(escolhida.curtain));
-          }}>{t('pct_preset_apply')}</button>
+          }}>{t('pct_preset_apply')}</Botao>
         </div>
       </Row>
 
-      <h3 className="wsched-h">{t('pct_grid_u')}</h3>
-      <Eixo prefixo="ct-u" eixo={curtain.u} onChange={(u) => set({ u })} />
-      <h3 className="wsched-h">{t('pct_grid_v')}</h3>
-      <Eixo prefixo="ct-v" eixo={curtain.v} onChange={(v) => set({ v })} />
+      <Secao titulo={t('pct_grid_u')}>
+        <Eixo prefixo="ct-u" eixo={curtain.u} onChange={(u) => set({ u })} />
+      </Secao>
+      <Secao titulo={t('pct_grid_v')}>
+        <Eixo prefixo="ct-v" eixo={curtain.v} onChange={(v) => set({ v })} />
+      </Secao>
 
-      <h3 className="wsched-h">{t('pct_mullions')}</h3>
-      <p className="hint">{t('pct_shared_warn')}</p>
-      {PAPEIS.map((x) => (
-        <Row key={x.campo} label={t(x.chave)} htmlFor={`ct-m-${x.campo}`}>
-          <select
-            id={`ct-m-${x.campo}`}
-            className="select"
-            value={curtain.mullions[x.campo] ?? ''}
-            onChange={(e) => set({ mullions: { ...curtain.mullions, [x.campo]: e.target.value || null } })}
-          >
-            <option value="">{x.campo === 'corner' ? t('pct_mullion_corner_fallback') : t('pct_none')}</option>
-            {mullions.map((mt) => (
-              <option key={mt.id} value={mt.id}>{mt.name}</option>
-            ))}
-          </select>
+      <Secao titulo={t('pct_mullions')}>
+        <Dica>{t('pct_shared_warn')}</Dica>
+        {PAPEIS.map((x) => (
+          <Row key={x.campo} label={t(x.chave)} htmlFor={`ct-m-${x.campo}`}>
+            <Lista
+              id={`ct-m-${x.campo}`}
+              value={curtain.mullions[x.campo] ?? ''}
+              opcoes={[
+                { valor: '', rotulo: x.campo === 'corner' ? t('pct_mullion_corner_fallback') : t('pct_none') },
+                ...mullions.map((mt) => ({ valor: mt.id, rotulo: mt.name })),
+              ]}
+              onChange={(v) => set({ mullions: { ...curtain.mullions, [x.campo]: v || null } })}
+            />
+          </Row>
+        ))}
+        <Row label={t('pct_join')} htmlFor="ct-join">
+          <Lista
+            id="ct-join"
+            value={curtain.mullions.joinPriority}
+            opcoes={[
+              { valor: 'vertical', rotulo: t('pct_join_vertical') },
+              { valor: 'horizontal', rotulo: t('pct_join_horizontal') },
+            ]}
+            onChange={(v) => set({ mullions: { ...curtain.mullions, joinPriority: v as 'vertical' | 'horizontal' } })}
+          />
         </Row>
-      ))}
-      <Row label={t('pct_join')} htmlFor="ct-join">
-        <select id="ct-join" className="select" value={curtain.mullions.joinPriority} onChange={(e) => set({ mullions: { ...curtain.mullions, joinPriority: e.target.value as 'vertical' | 'horizontal' } })}>
-          <option value="vertical">{t('pct_join_vertical')}</option>
-          <option value="horizontal">{t('pct_join_horizontal')}</option>
-        </select>
-      </Row>
-      <p className="hint">{t('pct_join_hint')}</p>
+        <Dica>{t('pct_join_hint')}</Dica>
+      </Secao>
 
-      <h3 className="wsched-h">{t('pct_panels')}</h3>
-      <Row label={t('pct_panel_default')} htmlFor="ct-painel">
-        <select id="ct-painel" className="select" value={curtain.defaultPanelTypeId} onChange={(e) => set({ defaultPanelTypeId: e.target.value })}>
-          {paineis.map((pn) => (
-            <option key={pn.id} value={pn.id}>{pn.name}</option>
-          ))}
-        </select>
-      </Row>
-      <EditorPainel key={curtain.defaultPanelTypeId} painel={paineis.find((pn) => pn.id === curtain.defaultPanelTypeId)} materiais={project.materials} />
+      <Secao titulo={t('pct_panels')}>
+        <Row label={t('pct_panel_default')} htmlFor="ct-painel">
+          <Lista
+            id="ct-painel"
+            value={curtain.defaultPanelTypeId}
+            opcoes={paineis.map((pn) => ({ valor: pn.id, rotulo: pn.name }))}
+            onChange={(v) => set({ defaultPanelTypeId: v })}
+          />
+        </Row>
+        <EditorPainel key={curtain.defaultPanelTypeId} painel={paineis.find((pn) => pn.id === curtain.defaultPanelTypeId)} materiais={project.materials} />
+      </Secao>
 
-      <h3 className="wsched-h">{t('pct_system')}</h3>
-      <Row label={t('pct_system_depth')} htmlFor="ct-prof">
-        <NumField id="ct-prof" value={curtain.depth} quantity="smallLength" min={0.001} onCommit={(v) => set({ depth: v })} />
-      </Row>
-      <Row label={t('pct_min_remainder')} htmlFor="ct-resto">
-        <NumField id="ct-resto" value={curtain.minRemainder ?? CURTAIN_MIN_REMAINDER} quantity="smallLength" min={0} onCommit={(v) => set({ minRemainder: v })} />
-      </Row>
-      <Row label={t('pct_min_cell')} htmlFor="ct-celula">
-        <NumField id="ct-celula" value={curtain.minCell ?? CURTAIN_MIN_CELL} quantity="smallLength" min={0} onCommit={(v) => set({ minCell: v })} />
-      </Row>
+      <Secao titulo={t('pct_system')}>
+        <Row label={t('pct_system_depth')} htmlFor="ct-prof">
+          <NumField id="ct-prof" value={curtain.depth} quantity="smallLength" min={0.001} onCommit={(v) => set({ depth: v })} />
+        </Row>
+        <Row label={t('pct_min_remainder')} htmlFor="ct-resto">
+          <NumField id="ct-resto" value={curtain.minRemainder ?? CURTAIN_MIN_REMAINDER} quantity="smallLength" min={0} onCommit={(v) => set({ minRemainder: v })} />
+        </Row>
+        <Row label={t('pct_min_cell')} htmlFor="ct-celula">
+          <NumField id="ct-celula" value={curtain.minCell ?? CURTAIN_MIN_CELL} quantity="smallLength" min={0} onCommit={(v) => set({ minCell: v })} />
+        </Row>
+      </Secao>
     </div>
   );
 }
@@ -155,11 +166,12 @@ function Eixo({ prefixo, eixo, onChange }: { prefixo: string; eixo: GridAxisSpec
   return (
     <>
       <Row label={t('pct_mode')} htmlFor={`${prefixo}-modo`}>
-        <select id={`${prefixo}-modo`} className="select" value={eixo.mode} onChange={(e) => onChange(trocarModoEixo(eixo, e.target.value as GridLayoutMode))}>
-          {MODOS.map((m) => (
-            <option key={m} value={m}>{t(MODO_CHAVE[m])}</option>
-          ))}
-        </select>
+        <Lista
+          id={`${prefixo}-modo`}
+          value={eixo.mode}
+          opcoes={MODOS.map((m) => ({ valor: m, rotulo: t(MODO_CHAVE[m]) }))}
+          onChange={(v) => onChange(trocarModoEixo(eixo, v as GridLayoutMode))}
+        />
       </Row>
       {eixo.mode === 'fixedNumber' && (
         <Row label={t('pct_count')} htmlFor={`${prefixo}-n`}>
@@ -173,11 +185,12 @@ function Eixo({ prefixo, eixo, onChange }: { prefixo: string; eixo: GridAxisSpec
       )}
       {eixo.mode === 'fixedDistance' && (
         <Row label={t('pct_justify')} htmlFor={`${prefixo}-j`}>
-          <select id={`${prefixo}-j`} className="select" value={eixo.justify ?? 'start'} onChange={(e) => set({ justify: e.target.value as GridJustify })}>
-            {JUSTIFICA.map((j) => (
-              <option key={j} value={j}>{t(JUSTIFICA_CHAVE[j])}</option>
-            ))}
-          </select>
+          <Lista
+            id={`${prefixo}-j`}
+            value={eixo.justify ?? 'start'}
+            opcoes={JUSTIFICA.map((j) => ({ valor: j, rotulo: t(JUSTIFICA_CHAVE[j]) }))}
+            onChange={(v) => set({ justify: v as GridJustify })}
+          />
         </Row>
       )}
       {eixo.mode === 'manual' && (
@@ -186,10 +199,15 @@ function Eixo({ prefixo, eixo, onChange }: { prefixo: string; eixo: GridAxisSpec
             <TextField id={`${prefixo}-pos`} value={(eixo.positions ?? []).join('; ')} onCommit={(v) => set({ positions: lerPosicoes(v) })} />
           </Row>
           <Row label={t('pct_anchor')} htmlFor={`${prefixo}-anc`}>
-            <select id={`${prefixo}-anc`} className="select" value={eixo.anchor ?? 'start'} onChange={(e) => set({ anchor: e.target.value as 'start' | 'end' })}>
-              <option value="start">{t('pct_anchor_start')}</option>
-              <option value="end">{t('pct_anchor_end')}</option>
-            </select>
+            <Lista
+              id={`${prefixo}-anc`}
+              value={eixo.anchor ?? 'start'}
+              opcoes={[
+                { valor: 'start', rotulo: t('pct_anchor_start') },
+                { valor: 'end', rotulo: t('pct_anchor_end') },
+              ]}
+              onChange={(v) => set({ anchor: v as 'start' | 'end' })}
+            />
           </Row>
         </>
       )}
@@ -216,23 +234,25 @@ function EditorPainel({ painel, materiais }: { painel: CurtainPanelType | undefi
   return (
     <>
       <Row label={t('pct_panel_kind')} htmlFor="ct-pn-tipo">
-        <select id="ct-pn-tipo" className="select" value={painel.kind} onChange={(e) => salvar({ kind: e.target.value as CurtainPanelKind })}>
-          {PAINEIS_TIPO.map((k) => (
-            <option key={k} value={k}>{t(PAINEL_CHAVE[k])}</option>
-          ))}
-        </select>
+        <Lista
+          id="ct-pn-tipo"
+          value={painel.kind}
+          opcoes={PAINEIS_TIPO.map((k) => ({ valor: k, rotulo: t(PAINEL_CHAVE[k]) }))}
+          onChange={(v) => salvar({ kind: v as CurtainPanelKind })}
+        />
       </Row>
       <Row label={t('pct_panel_thickness')} htmlFor="ct-pn-esp">
         <NumField id="ct-pn-esp" value={painel.thickness} quantity="smallLength" min={0} onCommit={(v) => salvar({ thickness: v })} />
       </Row>
       <Row label={t('pct_panel_material')} htmlFor="ct-pn-mat">
-        <select id="ct-pn-mat" className="select" value={painel.materialId} onChange={(e) => salvar({ materialId: e.target.value })}>
-          {Object.values(materiais).map((m) => (
-            <option key={m.id} value={m.id}>{m.name}</option>
-          ))}
-        </select>
+        <Lista
+          id="ct-pn-mat"
+          value={painel.materialId}
+          opcoes={Object.values(materiais).map((m) => ({ valor: m.id, rotulo: m.name }))}
+          onChange={(v) => salvar({ materialId: v })}
+        />
       </Row>
-      {erro && <p className="hint" role="alert">{erro}</p>}
+      {erro && <Aviso nivel="erro">{erro}</Aviso>}
     </>
   );
 }

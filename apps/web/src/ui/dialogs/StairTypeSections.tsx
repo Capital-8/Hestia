@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { DEFAULT_STAIR_FINISH, stairFinishOf, type StairRunStyle, type StairType, type StairUndersideStyle } from '@hestia/model';
 import { dictOf, fmtNum, I18N, useI18n } from '../../editor/i18n.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Botao, Lista } from '../kit/index.ts';
 import { applyPreset, matchPreset, STAIR_DIALOG_PRESETS, type StairPresetId } from './stairTypeCalc.ts';
 import { STAIR_FIELD_LIMITS, type StairFieldName, type StairTypeIssue } from './stairTypeForm.ts';
 import { fieldLabelOverride, isStairFieldVisible } from './stairFieldVisibility.ts';
@@ -201,17 +202,17 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
     const value = draft[field] ?? matDefault(field);
     const known = mats.some((m) => m.id === value);
     return (
-      <select
+      <Lista
         id={id}
-        className="select"
         value={noMats ? '' : value}
         disabled={noMats}
-        onChange={(e) => set({ [field]: e.target.value } as Partial<StairType>)}
-      >
-        {noMats ? <option value="">{t.stt_none_material}</option> : null}
-        {!noMats && !known ? <option value={value}>{value || t.stt_none_material}</option> : null}
-        {mats.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-      </select>
+        opcoes={[
+          ...(noMats ? [{ valor: '', rotulo: t.stt_none_material }] : []),
+          ...(!noMats && !known ? [{ valor: value, rotulo: value || t.stt_none_material }] : []),
+          ...mats.map((m) => ({ valor: m.id, rotulo: m.name })),
+        ]}
+        onChange={(v) => set({ [field]: v } as Partial<StairType>)}
+      />
     );
   };
 
@@ -236,11 +237,16 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
       <FamilySection id="stt-sec-2" title={t.stt_sec_calc} defaultOpen={false}>
         <FamilyHint>{t.stt_calc_help_blondel}</FamilyHint>
         <FamilyRow label={t.stt_f_preset} htmlFor="stt-preset">
-          <select id="stt-preset" className="select" value={presetId} onChange={(e) => applyPresetId(e.target.value as StairPresetId)}>
-            {STAIR_DIALOG_PRESETS.map((p) => <option key={p.id} value={p.id}>{t[PRESET_LABEL[p.id]]}</option>)}
-            {presetId === 'custom' ? <option value="custom">{t.stt_preset_custom}</option> : null}
-          </select>
-          {diverged ? <button className="btn small" type="button" onClick={() => applyPresetId(lastPreset)}>{t.stt_restore_preset}</button> : null}
+          <Lista
+            id="stt-preset"
+            value={presetId}
+            opcoes={[
+              ...STAIR_DIALOG_PRESETS.map((p) => ({ valor: p.id, rotulo: t[PRESET_LABEL[p.id]] })),
+              ...(presetId === 'custom' ? [{ valor: 'custom', rotulo: t.stt_preset_custom }] : []),
+            ]}
+            onChange={(v) => applyPresetId(v as StairPresetId)}
+          />
+          {diverged ? <Botao variante="small" onClick={() => applyPresetId(lastPreset)}>{t.stt_restore_preset}</Botao> : null}
         </FamilyRow>
         {applied ? <FamilyHint tone="faint" role="status">{t.stt_preset_applied}</FamilyHint> : null}
         <FamilyHint>{t.stt_calc_help}</FamilyHint>
@@ -253,9 +259,12 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
 
       <FamilySection id="stt-sec-3" title={t.stt_sec_build}>
         <FamilyRow label={t.stt_f_runStyle} htmlFor="stt-runStyle">
-          <select id="stt-runStyle" className="select" value={draft.runStyle} onChange={(e) => onStyle(e.target.value as StairRunStyle)}>
-            {(Object.keys(STYLE_LABEL) as StairRunStyle[]).map((k) => <option key={k} value={k}>{t[STYLE_LABEL[k]]}</option>)}
-          </select>
+          <Lista
+            id="stt-runStyle"
+            value={draft.runStyle}
+            opcoes={(Object.keys(STYLE_LABEL) as StairRunStyle[]).map((k) => ({ valor: k, rotulo: t[STYLE_LABEL[k]] }))}
+            onChange={(v) => onStyle(v as StairRunStyle)}
+          />
         </FamilyRow>
         <FamilyHint>{t[STYLE_DESC[draft.runStyle]]}</FamilyHint>
         {isStairFieldVisible(draft.runStyle, 'materialId') ? (
@@ -263,14 +272,17 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
             {materialSelect('stt-materialId', 'materialId')}
           </FamilyRow>
         ) : null}
-        {noMats ? <div className="vr-error" id="stt-materialId-err">{t.stt_err_no_materials}</div> : null}
+        {noMats ? <Aviso nivel="erro">{t.stt_err_no_materials}</Aviso> : null}
         <FamilyPair>
           {row('structuralDepth')}
           {isStairFieldVisible(draft.runStyle, 'undersideStyle') ? (
             <FamilyRow label={t.stt_f_undersideStyle} htmlFor="stt-undersideStyle">
-              <select id="stt-undersideStyle" className="select" value={draft.undersideStyle} onChange={(e) => set({ undersideStyle: e.target.value as StairUndersideStyle })}>
-                {(Object.keys(UNDER_LABEL) as StairUndersideStyle[]).map((k) => <option key={k} value={k}>{t[UNDER_LABEL[k]]}</option>)}
-              </select>
+              <Lista
+                id="stt-undersideStyle"
+                value={draft.undersideStyle}
+                opcoes={(Object.keys(UNDER_LABEL) as StairUndersideStyle[]).map((k) => ({ valor: k, rotulo: t[UNDER_LABEL[k]] }))}
+                onChange={(v) => set({ undersideStyle: v as StairUndersideStyle })}
+              />
             </FamilyRow>
           ) : null}
         </FamilyPair>
@@ -300,7 +312,7 @@ export function StairTypeSections({ draft, set, onStyle, materials, issues, canG
       <FamilySection id="stt-sec-4" title={t.stt_sec_opening} defaultOpen={false}>
         <FamilyHint>{t.stt_opening_text}</FamilyHint>
         <FamilyActions>
-          <button className="btn small" type="button" disabled={!canGoProps} onClick={onGoProps}>{t.stt_opening_btn}</button>
+          <Botao variante="small" disabled={!canGoProps} onClick={onGoProps}>{t.stt_opening_btn}</Botao>
         </FamilyActions>
       </FamilySection>
 

@@ -7,6 +7,7 @@ import { saveStairType, stairTypeDeleteBlock, tryDeleteStairType } from '../../e
 import { dictOf, useI18n } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { Dialog } from './Dialog.tsx';
+import { Rodape } from '../kit/index.ts';
 import { FamilyHint, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { StairSectionPreview } from './StairSectionPreview.tsx';
@@ -201,7 +202,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
 
   if (!draft) {
     return (
-      <Dialog title={t.stt_title} onClose={closeNow} size="mid" footer={<button className="btn" onClick={closeNow}>{t.stt_close}</button>}>
+      <Dialog title={t.stt_title} onClose={closeNow} size="mid" footer={<Rodape onFechar={closeNow} />}>
         <FamilyHint>{t.stt_missing}</FamilyHint>
       </Dialog>
     );

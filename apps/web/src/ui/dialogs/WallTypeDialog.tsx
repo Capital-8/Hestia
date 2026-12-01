@@ -3,6 +3,7 @@ import { CURTAIN_PRESET_ID, curtainPresetType, formatQuantity, functionLabels, i
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { TextField } from '../fields.tsx';
+import { Dica, Lista } from '../kit/index.ts';
 import { FamilyRow, FamilyTabs, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -17,6 +18,15 @@ import { AbaCortina } from './CurtainTab.tsx';
 import { AbaMontantes } from './MontantesTab.tsx';
 
 type Tab = 'estrutura' | 'faixas' | 'graficos' | 'identidade' | 'cortina' | 'montantes';
+
+/** Amostra da cor do material (SVG: a cor vem dos dados, sem estilo inline). */
+function Swatch({ cor }: { cor?: string }): ReactElement {
+  return (
+    <svg className="swatch" viewBox="0 0 14 14" aria-hidden="true">
+      <rect width="14" height="14" rx="2" fill={cor ?? 'var(--fg-faint)'} />
+    </svg>
+  );
+}
 
 export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
   const units = useUnits();
@@ -140,25 +150,31 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                 <TabelaCamadas key={draft.id} tipo="wall" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="wt-layer" faceTopo={t('dlt_face_exterior')} faceFundo={t('dlt_face_interior')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', wallThicknessOf(draft))}</strong></div>
                 </TabelaCamadas>
-                <div style={{ marginTop: 10 }} />
+                <div className="fam-gap" />
                 <FamilyRow label={t('dlt_wrap_inserts')} htmlFor="wt-wrap-ins" title={t('dlt_tt_wrap_inserts')}>
-                  <select id="wt-wrap-ins" className="select" value={draft.wrapInserts} onChange={(e) => setDraft({ ...draft, wrapInserts: e.target.value as WrapMode })}>
-                    {WRAP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
+                  <Lista
+                    id="wt-wrap-ins"
+                    value={draft.wrapInserts}
+                    opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}
+                    onChange={(v) => setDraft({ ...draft, wrapInserts: v as WrapMode })}
+                  />
                 </FamilyRow>
                 <FamilyRow label={t('dlt_wrap_ends')} htmlFor="wt-wrap-end" title={t('dlt_tt_wrap_ends')}>
-                  <select id="wt-wrap-end" className="select" value={draft.wrapEnds} onChange={(e) => setDraft({ ...draft, wrapEnds: e.target.value as WrapMode })}>
-                    {WRAP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                  </select>
+                  <Lista
+                    id="wt-wrap-end"
+                    value={draft.wrapEnds}
+                    opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}
+                    onChange={(v) => setDraft({ ...draft, wrapEnds: v as WrapMode })}
+                  />
                 </FamilyRow>
               </>
             }
             previa={
               <>
                 <SectionPreview type={draft} materials={p.materials} />
-                <p className="hint" style={{ padding: '8px 2px' }}>
+                <Dica>
                   {t('dlt_wall_core_help')}
-                </p>
+                </Dica>
               </>
             }
           />
@@ -168,7 +184,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         )}
         {aba === 'graficos' && (
           <div>
-            <p className="hint" style={{ padding: '0 0 8px' }}>{t('dlt_wall_graphics_help')}</p>
+            <Dica>{t('dlt_wall_graphics_help')}</Dica>
             <table className="layers">
               <thead><tr><th>{t('dlt_col_layer')}</th><th>{t('dlt_col_material')}</th><th>{t('dlt_col_hatch')}</th></tr></thead>
               <tbody>
@@ -177,7 +193,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                   return (
                     <tr key={i}>
                       <td>{fnLabels[l.function]}</td>
-                      <td><span className="swatch" style={{ background: m?.color }} /> {m?.name}</td>
+                      <td><Swatch cor={m?.color} /> {m?.name}</td>
                       <td>{m?.hatch}</td>
                     </tr>
                   );

@@ -4,6 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateSlabType, slabTypeDeleteBlock, slabTypeError, slabTypeUsage, tryDeleteSlabType } from '../../editor/slabTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Dica } from '../kit/index.ts';
 import { coreHint } from './coreHint.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
@@ -82,16 +83,16 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             <>
               <TabelaCamadas key={draft.id} tipo="slab" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="lt-layer" faceTopo={t('dlt_slab_top')} faceFundo={t('dlt_col_face')} rotuloAdicionar={t('dlt_add_layer')}>
                 <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', slabTypeThickness(draft))}</strong></div>
-                <p className="hint">{nucleo.text}</p>
-                {temPrioridadeEmpatada(draft.layers) && <p className="hint">{t('dlt_layers_tied_priority')}</p>}
+                <Dica>{nucleo.text}</Dica>
+                {temPrioridadeEmpatada(draft.layers) && <Dica>{t('dlt_layers_tied_priority')}</Dica>}
               </TabelaCamadas>
-              {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+              {error && <Aviso nivel="erro">{error}</Aviso>}
             </>
           }
           previa={
             <>
               <SlabSectionPreview type={draft} materials={p.materials} />
-              <p className="hint" style={{ padding: '8px 2px' }}>{t('dlt_slab_help')}</p>
+              <Dica>{t('dlt_slab_help')}</Dica>
             </>
           }
         />

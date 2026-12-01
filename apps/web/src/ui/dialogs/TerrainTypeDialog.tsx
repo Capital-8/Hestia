@@ -1,8 +1,11 @@
 import { useState, type ReactElement } from 'react';
 import {
+  COR_SOLO_PADRAO,
+  COR_SUPERFICIE_PADRAO,
   defaultTerrainTypeIdOf,
   defaultTerrainTextFamilyIdOf,
   TERRAIN_TYPE_LIMITES,
+  TERRAIN_TYPES_DEFAULT,
   TOLERANCIA_SUAVIZACAO_PADRAO,
   TERRENO_LIMITES,
   terrainTextFamiliesOf,
@@ -17,17 +20,19 @@ import { useUi } from '../../editor/state.ts';
 import { FamilyCheck, FamilyRow, FamilySection, FamilyTypeDialog } from './familia/index.ts';
 import { TextoFields } from './TerrainLotFamilyDialogs.tsx';
 import { NumField, TextField } from '../fields.tsx';
+import { Botao, Lista } from '../kit/index.ts';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const uid = (prefix: string): string => `${prefix}_${Math.random().toString(36).slice(2, 9)}`;
+const COR_CURVA_PADRAO = TERRAIN_TYPES_DEFAULT[0]?.curvaCor ?? '';
 
 /** Cor com "padrão" (volta a ausência da cor). */
 function CorOpcional({ id, value, padrao, onChange }: { id: string; value: string | undefined; padrao: string; onChange: (c: string | undefined) => void }): ReactElement {
   const { t } = useT();
   return (
-    <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <div className="tn-cor">
       <input id={id} type="color" value={value ?? padrao} onChange={(e) => onChange(e.target.value)} />
-      {value ? <button type="button" className="btn small" onClick={() => onChange(undefined)}>{t('ui_tn_p_cor_padrao')}</button> : null}
+      {value ? <Botao variante="small" onClick={() => onChange(undefined)}>{t('ui_tn_p_cor_padrao')}</Botao> : null}
     </div>
   );
 }
@@ -37,10 +42,15 @@ function MaterialOpcional({ id, value, onChange }: { id: string; value: string |
   const { t } = useT();
   const p = useProject();
   return (
-    <select id={id} className="select" value={value ?? ''} onChange={(e) => onChange(e.target.value === '' ? undefined : e.target.value)}>
-      <option value="">{t('ui_tn_p_nenhum')}</option>
-      {Object.values(p.materials).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-    </select>
+    <Lista
+      id={id}
+      value={value ?? ''}
+      opcoes={[
+        { valor: '', rotulo: t('ui_tn_p_nenhum') },
+        ...Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name })),
+      ]}
+      onChange={(v) => onChange(v === '' ? undefined : v)}
+    />
   );
 }
 
@@ -101,25 +111,30 @@ export function TerrainTypeDialog(): ReactElement {
     >
       <FamilySection title={t('ui_tn_tipo_superficie')}>
         <FamilyRow label={t('ui_tn_p_material')} htmlFor="tt-sup-mat"><MaterialOpcional id="tt-sup-mat" value={draft.superficieMaterialId} onChange={(v) => patch({ superficieMaterialId: v })} /></FamilyRow>
-        <FamilyRow label={t('pra_fld_color')} htmlFor="tt-sup-cor"><CorOpcional id="tt-sup-cor" value={draft.superficieColor} padrao="#7f9f5c" onChange={(c) => patch({ superficieColor: c })} /></FamilyRow>
+        <FamilyRow label={t('pra_fld_color')} htmlFor="tt-sup-cor"><CorOpcional id="tt-sup-cor" value={draft.superficieColor} padrao={COR_SUPERFICIE_PADRAO} onChange={(c) => patch({ superficieColor: c })} /></FamilyRow>
       </FamilySection>
       <FamilySection title={t('ui_tn_tipo_solo')}>
         <FamilyRow label={t('ui_tn_p_material')} htmlFor="tt-solo-mat"><MaterialOpcional id="tt-solo-mat" value={draft.soloMaterialId} onChange={(v) => patch({ soloMaterialId: v })} /></FamilyRow>
-        <FamilyRow label={t('pra_fld_color')} htmlFor="tt-solo-cor" title={t('ui_tn_tipo_solo_dica')}><CorOpcional id="tt-solo-cor" value={draft.soloColor} padrao="#8b6b4a" onChange={(c) => patch({ soloColor: c })} /></FamilyRow>
+        <FamilyRow label={t('pra_fld_color')} htmlFor="tt-solo-cor" title={t('ui_tn_tipo_solo_dica')}><CorOpcional id="tt-solo-cor" value={draft.soloColor} padrao={COR_SOLO_PADRAO} onChange={(c) => patch({ soloColor: c })} /></FamilyRow>
       </FamilySection>
       <FamilySection title={t('ui_tn_g_curvas')}>
         <FamilyRow label={t('ui_tn_p_intervalo')} htmlFor="tt-intervalo"><NumField id="tt-intervalo" quantity="length" min={TERRENO_LIMITES.intervaloMin} value={draft.intervaloCurvas} onCommit={(v) => patch({ intervaloCurvas: v })} /></FamilyRow>
         <FamilyRow label={t('ui_tn_p_mestra')} htmlFor="tt-mestra"><NumField id="tt-mestra" decimals={0} min={1} max={TERRENO_LIMITES.mestraMax} value={draft.mestraCada} onCommit={(v) => patch({ mestraCada: Math.round(v) })} /></FamilyRow>
         <FamilyRow label={t('ui_tn_tipo_suavizar')} htmlFor="tt-suavizar">
-          <select id="tt-suavizar" className="select" value={draft.suavizarCurvas ? 'suave' : 'exata'} onChange={(e) => patch({ suavizarCurvas: e.target.value === 'suave' })}>
-            <option value="exata">{t('ui_tn_tipo_suav_exata')}</option>
-            <option value="suave">{t('ui_tn_tipo_suav_suave')}</option>
-          </select>
+          <Lista
+            id="tt-suavizar"
+            value={draft.suavizarCurvas ? 'suave' : 'exata'}
+            opcoes={[
+              { valor: 'exata', rotulo: t('ui_tn_tipo_suav_exata') },
+              { valor: 'suave', rotulo: t('ui_tn_tipo_suav_suave') },
+            ]}
+            onChange={(v) => patch({ suavizarCurvas: v === 'suave' })}
+          />
         </FamilyRow>
         <FamilyRow label={t('ui_tn_tipo_tolerancia')} htmlFor="tt-tolerancia" dim={!draft.suavizarCurvas}>
           <NumField id="tt-tolerancia" quantity="length" min={TERRAIN_TYPE_LIMITES.toleranciaMin} max={TERRAIN_TYPE_LIMITES.toleranciaMax} disabled={!draft.suavizarCurvas} value={draft.toleranciaSuavizacao ?? TOLERANCIA_SUAVIZACAO_PADRAO} onCommit={(v) => patch({ toleranciaSuavizacao: v })} />
         </FamilyRow>
-        <FamilyRow label={t('ui_tn_tipo_curva_cor')} htmlFor="tt-curva-cor"><CorOpcional id="tt-curva-cor" value={draft.curvaCor} padrao="#8a6a3a" onChange={(c) => patch({ curvaCor: c })} /></FamilyRow>
+        <FamilyRow label={t('ui_tn_tipo_curva_cor')} htmlFor="tt-curva-cor"><CorOpcional id="tt-curva-cor" value={draft.curvaCor} padrao={COR_CURVA_PADRAO} onChange={(c) => patch({ curvaCor: c })} /></FamilyRow>
         <FamilyRow label={t('ui_tn_tipo_curva_peso')} htmlFor="tt-curva-peso"><NumField id="tt-curva-peso" decimals={2} min={TERRAIN_TYPE_LIMITES.pesoMin} max={TERRAIN_TYPE_LIMITES.pesoMax} value={draft.curvaPeso} onCommit={(v) => patch({ curvaPeso: v })} /></FamilyRow>
         <FamilyRow label={t('ui_tn_tipo_mestra_peso')} htmlFor="tt-mestra-peso"><NumField id="tt-mestra-peso" decimals={2} min={TERRAIN_TYPE_LIMITES.pesoMin} max={TERRAIN_TYPE_LIMITES.pesoMax} value={draft.mestraPeso} onCommit={(v) => patch({ mestraPeso: v })} /></FamilyRow>
       </FamilySection>
@@ -127,9 +142,12 @@ export function TerrainTypeDialog(): ReactElement {
         <FamilyCheck id="tt-rotular" checked={draft.rotularCurvas} onChange={(v) => patch({ rotularCurvas: v })}>{t('ui_tn_tipo_rotular')}</FamilyCheck>
         <FamilyRow label={t('ui_tn_tipo_rotular_cada')} htmlFor="tt-rotular-cada" dim={!draft.rotularCurvas}><NumField id="tt-rotular-cada" decimals={0} min={1} max={TERRENO_LIMITES.mestraMax} value={draft.rotularCada} onCommit={(v) => patch({ rotularCada: Math.round(v) })} /></FamilyRow>
         <FamilyRow label={t('ui_fam_family_contour')} htmlFor="tt-fam">
-          <select id="tt-fam" className="select" value={famId} onChange={(e) => patch({ rotuloFamilyId: e.target.value })}>
-            {fams.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
-          </select>
+          <Lista
+            id="tt-fam"
+            value={famId}
+            opcoes={fams.map((f) => ({ valor: f.id, rotulo: f.name }))}
+            onChange={(v) => patch({ rotuloFamilyId: v })}
+          />
         </FamilyRow>
         <FamilyRow label={t('ui_tn_tipo_fam_nome')} htmlFor="tt-fam-nome"><TextField id="tt-fam-nome" value={fam.name} onCommit={(v) => v.trim() !== '' && patchFam({ name: v.trim() })} /></FamilyRow>
         <TextoFields pre="tt-rot" value={fam} color={fam.color} onColor={(c) => patchFam({ color: c })} patch={patchFam} />

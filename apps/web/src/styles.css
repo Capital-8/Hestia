@@ -494,6 +494,24 @@ svg { display: block; }
    tabela de norma abaixo, ocupando a largura toda. Em tela estreita, uma coluna só. */
 .rtt-side { min-width: 0; display: flex; flex-direction: column; gap: 8px; }
 .rtt-norm { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.rtt-actions { display: flex; gap: 8px; }
+/* Listas e fileiras dos diálogos de tipo/cortina, sem estilo inline. */
+.pct-preset-row { display: flex; gap: 6px; }
+.pct-mullion-list { display: flex; flex-direction: column; gap: 4px; }
+.pct-mullion-item > .btn { width: 100%; text-align: left; }
+.pct-mullion-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+.pct-mullion-preview { margin-top: 10px; }
+.pct-mullion-caption { text-align: center; }
+.fam-lista { display: flex; flex-direction: column; gap: 2px; max-height: 380px; overflow: auto; }
+.fam-lista-item { display: flex; justify-content: space-between; gap: 6px; padding: 5px 8px; border: 0; border-radius: 4px; background: transparent; text-align: left; }
+.fam-lista-item.on { background: var(--accent-soft); }
+.fam-gap { height: 8px; }
+.fam-form-col { display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.fam-form-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.fam-token-hint { font-size: 11px; }
+.fam-textarea { resize: vertical; min-height: 42px; font-family: inherit; white-space: pre-wrap; }
+.tn-cor { display: flex; gap: 6px; align-items: center; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 /* "Propriedades do tipo" (Editar tipo): barra Família/Tipo no topo e, no diálogo do vão, prévia ao lado dos parâmetros. */
 .tdlg-bar { display: grid; grid-template-columns: 70px minmax(0, 1fr) auto; gap: 6px 8px; align-items: center; margin: -12px -14px 10px; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .tdlg-bar > label { color: var(--fg-soft); }
@@ -705,6 +723,7 @@ svg { display: block; }
 .strips-table td .input.wide { min-width: 120px; }
 .strips-empty { color: var(--fg-faint); }
 .strip-mat { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; }
+.strip-mat > .btn { width: 100%; display: flex; align-items: center; gap: 6px; text-align: left; }
 .strip-mat-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .strip-err td { padding: 0 4px 4px; color: var(--danger); font-size: 11.5px; border-bottom: 1px solid var(--line); }
 .strips-foot { margin-top: 8px; }
