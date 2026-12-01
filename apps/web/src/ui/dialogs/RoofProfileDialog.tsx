@@ -23,6 +23,7 @@ import { Dialog } from './Dialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
+import { Dica } from '../kit/index.ts';
 
 const pt = (n: number): string => machineNumber(n, 1);
 

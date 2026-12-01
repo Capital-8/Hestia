@@ -29,6 +29,7 @@ import {
 } from './familiaPlanoChapa.ts';
 import './familiaCorte.css';
 import './familiaPlanoChapa.css';
+import { Alternar } from '../kit/index.ts';
 
 /**
  * Aba "Plano de chapa": uma seção por tipo de chapa usada, com tamanho, refilo, serra e veio editáveis, o desenho de
