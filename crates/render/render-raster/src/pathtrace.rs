@@ -29,7 +29,7 @@ pub static PATHTRACE_WGSL: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
-/// Uniforme `PathTraceUniform` (`std140`, 208 bytes).
+/// Uniforme `PathTraceUniform` (`std140`, 224 bytes).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct PathTraceUniform {
@@ -52,6 +52,8 @@ pub struct PathTraceUniform {
     pub counts: [u32; 4],
     /// `x` = `spp` por disparo, `y` = `reset_accum` (`0/1`), `z` = sombra solar ligada (`0/1`), `w` = 0.
     pub flags: [u32; 4],
+    /// `x` = `tile_x`, `y` = `tile_y`, `z` = `tile_w`, `w` = `tile_h` (0 = quadro inteiro).
+    pub tile: [u32; 4],
 }
 
 /// Recursos de GPU usados numa execução do [`PathTracerPass`].
@@ -200,8 +202,22 @@ impl PathTracerPass {
     /// Dispara o compute do path tracer sobre `(targets.width × targets.height)` e escreve em `targets.hdr`.
     pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, inputs: &PathTracerInputs<'_>, mut uniform: PathTraceUniform) {
         let reset = uniform.flags[1] != 0 || self.samples == 0;
+        uniform.tile = [0, 0, self.width, self.height];
+        self.encode_tile(queue, encoder, inputs, uniform, reset);
+        self.finish_sample(reset);
+    }
+
+    /// Dispara uma fatia `uniform.tile` (`[offset_x, offset_y, tile_w, tile_h]`) da amostra corrente
+    /// sem incrementar [`Self::samples`]; após todos os tiles da amostra, chame [`Self::finish_sample`].
+    pub fn encode_tile(
+        &self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        inputs: &PathTracerInputs<'_>,
+        mut uniform: PathTraceUniform,
+        reset: bool,
+    ) {
         if reset {
-            self.samples = 0;
             uniform.counts[2] = 0;
             uniform.flags[1] = 1;
         } else {
@@ -305,8 +321,10 @@ impl PathTracerPass {
             ],
         });
 
-        let wg_x = self.width.div_ceil(PATHTRACE_WORKGROUP_SIZE);
-        let wg_y = self.height.div_ceil(PATHTRACE_WORKGROUP_SIZE);
+        let tile_w = if uniform.tile[2] == 0 { self.width } else { uniform.tile[2] };
+        let tile_h = if uniform.tile[3] == 0 { self.height } else { uniform.tile[3] };
+        let wg_x = tile_w.div_ceil(PATHTRACE_WORKGROUP_SIZE);
+        let wg_y = tile_h.div_ceil(PATHTRACE_WORKGROUP_SIZE);
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("hestia.pathtrace"),
@@ -318,7 +336,11 @@ impl PathTracerPass {
             pass.set_bind_group(2, &gbuffer_bind, &[]);
             pass.dispatch_workgroups(wg_x, wg_y, 1);
         }
-        self.samples = self.samples.saturating_add(1);
+    }
+
+    /// Conclui a amostra atual avançando o contador [`Self::samples`].
+    pub fn finish_sample(&mut self, reset: bool) {
+        self.samples = if reset { 1 } else { self.samples.saturating_add(1) };
     }
 }
 
@@ -421,7 +443,7 @@ mod tests {
 
     #[test]
     fn pathtrace_shader_valida_em_naga_e_layout_casa() {
-        assert_eq!(std::mem::size_of::<PathTraceUniform>(), 208);
+        assert_eq!(std::mem::size_of::<PathTraceUniform>(), 224);
         let module = wgsl::parse_str(&PATHTRACE_WGSL).unwrap_or_else(|e| panic!("WGSL falhou:\n{}", e.emit_to_string(&PATHTRACE_WGSL)));
         Validator::new(ValidationFlags::all(), Capabilities::empty())
             .validate(&module)
@@ -435,6 +457,6 @@ mod tests {
             panic!("PathTraceUniform não é struct");
         };
         assert_eq!(*span as usize, std::mem::size_of::<PathTraceUniform>());
-        assert_eq!(members.len(), 10);
+        assert_eq!(members.len(), 11);
     }
 }

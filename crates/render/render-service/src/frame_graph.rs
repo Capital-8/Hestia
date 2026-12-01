@@ -62,7 +62,9 @@ use render_raster::params::{
     SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE,
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
-use render_raster::pathtrace_cpu::{pathtrace_denoise_strength, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN};
+use render_raster::pathtrace_cpu::{
+    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
+};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -125,10 +127,6 @@ pub enum PassStatus {
 /// 16 blocos/quadro) = 64 quadros; 96 dá margem à espera de assentamento e a um reinício.
 // fonte: ficha W32 (2026-11-26) — 64 quadros de cache + margem de 32.
 pub const CAPTURE_CLOUD_PREP_MAX_FRAMES: u32 = 96;
-
-/// Amostras mínimas acumuladas no path tracing em repouso antes de rodar o denoiser IA (OIDN).
-// spec: G-ia-denoise §Parte B.2 — marcos do fim do path tracing em repouso (8, 16, 32, 64 spp).
-pub const AI_DENOISE_PT_MILESTONE: u32 = 8;
 
 /// Registro de um nó no frame.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -458,6 +456,8 @@ struct FrameOptions {
     readback: Readback,
     /// Captura still com volume DDGI já convergido: congela o passo de atualização durante as amostras.
     gi_capture_freeze: bool,
+    /// Prazo opcional do job still (`render.still.deadlineMs`); verificado entre tiles do path tracing.
+    deadline_at: Option<Instant>,
 }
 
 /// Modo de leitura do `ldr.linear` de um frame (W33c).
@@ -1177,7 +1177,6 @@ pub struct FrameGraph {
     path_tracer_failed: bool,
     path_tracer_override: Option<bool>,
     path_tracer_state_key: Option<u64>,
-    ai_denoised_pt_samples: Option<u32>,
     /// Acumulador HDR linear sob demanda para capturar `N` amostras rasterizadas antes do OIDN.
     still_hdr_accum: Option<StillHdrAccumPass>,
     /// Estado da última amostra de captura still para decidir pós-cadeia no OIDN.
@@ -1630,7 +1629,6 @@ impl FrameGraph {
             path_tracer_failed: false,
             path_tracer_override: None,
             path_tracer_state_key: None,
-            ai_denoised_pt_samples: None,
             still_hdr_accum: None,
             still_last_pt_ready: false,
             last_interior_day: false,
@@ -1938,6 +1936,7 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        deadline_at: Option<Instant>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if !self.effective_gi_plan(plan.tier).enabled {
@@ -1945,6 +1944,9 @@ impl FrameGraph {
         }
         if cancel() {
             return Err(FrameError::Cancelled);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(FrameError::Timeout);
         }
         progress(0.0);
         let sky = SkyParams::from_settings(settings);
@@ -1992,8 +1994,9 @@ impl FrameGraph {
             rt_frame: 1,
             readback: Readback::None,
             gi_capture_freeze: false,
+            deadline_at,
         };
-        self.render_once(scene, camera, settings, plan, prep)?;
+        self.render_once_cancellable(scene, camera, settings, plan, prep, cancel)?;
         let Some(rt_scene) = self.rt_scene.as_ref() else {
             return Ok(());
         };
@@ -2030,6 +2033,9 @@ impl FrameGraph {
             for _ in 0..dispatches_per_pass {
                 if cancel() {
                     return Err(FrameError::Cancelled);
+                }
+                if deadline_at.is_some_and(|at| Instant::now() >= at) {
+                    return Err(FrameError::Timeout);
                 }
                 let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("hestia.ddgi.prep"),
@@ -2086,10 +2092,26 @@ impl FrameGraph {
         cancel: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(CapturePrepStage, f64),
     ) -> Result<CaptureAccumulation, FrameError> {
+        self.begin_capture_with_progress_and_deadline(scene, camera, settings, cancel, None, progress)
+    }
+
+    /// Como [`Self::begin_capture_with_progress`], respeitando `deadline_at` em cada passo de nuvens e GI.
+    pub fn begin_capture_with_progress_and_deadline(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+        deadline_at: Option<Instant>,
+        progress: &mut dyn FnMut(CapturePrepStage, f64),
+    ) -> Result<CaptureAccumulation, FrameError> {
         self.still_hdr_accum = None;
         self.still_last_pt_ready = false;
         if self.width != self.display_width || self.height != self.display_height {
             self.set_render_scale(render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(FrameError::Timeout);
         }
         let plan = QualityPlan::for_capture(settings);
         let frozen_ev = capture_frozen_ev(
@@ -2097,12 +2119,12 @@ impl FrameGraph {
             self.capture_exposure_ev,
             self.preview_exposure_ev,
         );
-        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |fraction| {
+        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, deadline_at, &mut |fraction| {
             progress(CapturePrepStage::Clouds, fraction);
         })?;
         // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
         if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-            self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |fraction| {
+            self.prepare_capture_gi(scene, camera, settings, &plan, cancel, deadline_at, &mut |fraction| {
                 progress(CapturePrepStage::IndirectLight, fraction);
             })?;
         }
@@ -2150,9 +2172,9 @@ impl FrameGraph {
             self.preview_exposure_ev,
         );
         if opts.warm_resources {
-            self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+            self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, None, &mut |_| {})?;
             if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-                self.prepare_capture_gi(scene, camera, settings, &plan, cancel, &mut |_| {})?;
+                self.prepare_capture_gi(scene, camera, settings, &plan, cancel, None, &mut |_| {})?;
             }
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
@@ -2236,8 +2258,24 @@ impl FrameGraph {
         state: &mut CaptureAccumulation,
         cancel: &dyn Fn() -> bool,
     ) -> Result<Frame, FrameError> {
+        self.capture_sample_with_deadline(scene, camera, settings, state, cancel, None)
+    }
+
+    /// Como [`Self::capture_sample`], respeitando `cancel` e `deadline_at` entre fatias de path tracing.
+    pub fn capture_sample_with_deadline(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        state: &mut CaptureAccumulation,
+        cancel: &dyn Fn() -> bool,
+        deadline_at: Option<Instant>,
+    ) -> Result<Frame, FrameError> {
         if cancel() {
             return Err(FrameError::Cancelled);
+        }
+        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(FrameError::Timeout);
         }
         let index = state.samples;
         let options = FrameOptions {
@@ -2247,8 +2285,9 @@ impl FrameGraph {
             rt_frame: index + 1,
             readback: Readback::Sync,
             gi_capture_freeze: true,
+            deadline_at,
         };
-        let frame = self.render_once(scene, camera, settings, &state.plan, options)?;
+        let frame = self.render_once_cancellable(scene, camera, settings, &state.plan, options, cancel)?;
         state.frozen_ev = next_capture_ev(state.frozen_ev, frame.stats.exposure_ev.map(|ev| ev as f32));
         state.samples = state.samples.saturating_add(1);
         Ok(frame)
@@ -2263,6 +2302,7 @@ impl FrameGraph {
         settings: &RenderSettings,
         plan: &QualityPlan,
         cancel: &dyn Fn() -> bool,
+        deadline_at: Option<Instant>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if self.is_cloud_cache_warm(settings, plan) {
@@ -2273,6 +2313,9 @@ impl FrameGraph {
             if cancel() {
                 return Err(FrameError::Cancelled);
             }
+            if deadline_at.is_some_and(|at| Instant::now() >= at) {
+                return Err(FrameError::Timeout);
+            }
             let options = FrameOptions {
                 sample: None,
                 taa_on: false,
@@ -2281,8 +2324,9 @@ impl FrameGraph {
                 rt_frame: 1,
                 readback: Readback::None,
                 gi_capture_freeze: false,
+                deadline_at,
             };
-            self.render_once(scene, camera, settings, plan, options)?;
+            self.render_once_cancellable(scene, camera, settings, plan, options, cancel)?;
             let Some(link) = self.atmosphere.as_ref() else {
                 // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
                 break;
@@ -2405,6 +2449,7 @@ impl FrameGraph {
             rt_frame,
             readback,
             gi_capture_freeze: false,
+            deadline_at: None,
         };
         self.render_once(scene, camera, settings, plan, options)
     }
@@ -2431,6 +2476,18 @@ impl FrameGraph {
         plan: &QualityPlan,
         options: FrameOptions,
     ) -> Result<Frame, FrameError> {
+        self.render_once_cancellable(scene, camera, settings, plan, options, &|| false)
+    }
+
+    fn render_once_cancellable(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        plan: &QualityPlan,
+        options: FrameOptions,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<Frame, FrameError> {
         let FrameOptions {
             sample,
             taa_on,
@@ -2438,6 +2495,7 @@ impl FrameGraph {
             rt_frame,
             readback,
             gi_capture_freeze,
+            deadline_at,
         } = options;
         let started = Instant::now();
         camera.validate().map_err(FrameError::InvalidCamera)?;
@@ -3376,18 +3434,15 @@ impl FrameGraph {
                 settings.lamp_brightness(),
             );
             let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
-            if reset_pt {
-                self.ai_denoised_pt_samples = None;
-            }
             let inv_jittered_vp = jittered_vp.inverse().unwrap_or(inv_view_projection);
             let bent_normal_view = if edges_active {
                 self.edges.view().expect("alvo do chanfro criado no new")
             } else {
                 &self.targets.gbuffer_normal_rough.view
             };
-            let spp = if still { PATHTRACE_CAPTURE_SPP } else { 1 };
+            let tile_plan = pathtrace_capture_dispatch_plan(self.width, self.height, still);
             let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
-            let pt_uniform = PathTraceUniform {
+            let mut pt_uniform = PathTraceUniform {
                 inv_view_proj: mat4_to_uniform(&inv_jittered_vp),
                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
                 sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
@@ -3397,25 +3452,65 @@ impl FrameGraph {
                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
                 lighting: [0.0, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
                 counts: [self.width, self.height, 0, PATHTRACE_MAX_BOUNCES],
-                flags: [spp, u32::from(reset_pt), u32::from(settings.shadows.enabled), 0],
+                flags: [tile_plan.spp, u32::from(reset_pt), u32::from(settings.shadows.enabled), 0],
+                tile: [0, 0, self.width, self.height],
             };
-            if let Some(pt) = self.path_tracer.as_mut() {
-                pt.encode(
-                    &self.gpu.queue,
-                    &mut encoder,
-                    &PathTracerInputs {
+            if tile_plan.tiles.len() <= 1 {
+                if let Some(pt) = self.path_tracer.as_mut() {
+                    pt.encode(
+                        &self.gpu.queue,
+                        &mut encoder,
+                        &PathTracerInputs {
+                            bvh: &rt_scene.bvh,
+                            tri_surfaces,
+                            lights: &self.lights,
+                            targets: &self.targets,
+                            bent_normal_view,
+                        },
+                        pt_uniform,
+                    );
+                }
+            } else {
+                // Fatiamento compute: submete pré-passadas e executa cada faixa com poll + checagem de prazo/cancelamento
+                // para nunca disparar TDR do driver em resoluções altas (ex.: 4K).
+                self.gpu.queue.submit(Some(encoder.finish()));
+                if let Some(pt) = self.path_tracer.as_mut() {
+                    let eff_reset = pt_uniform.flags[1] != 0 || pt.samples() == 0;
+                    let pt_inputs = PathTracerInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
                         lights: &self.lights,
                         targets: &self.targets,
                         bent_normal_view,
-                    },
-                    pt_uniform,
-                );
+                    };
+                    for &tile in &tile_plan.tiles {
+                        if cancel() {
+                            return Err(FrameError::Cancelled);
+                        }
+                        if deadline_at.is_some_and(|at| Instant::now() >= at) {
+                            return Err(FrameError::Timeout);
+                        }
+                        pt_uniform.tile = tile;
+                        let mut tile_encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("hestia.pathtrace.tile"),
+                        });
+                        pt.encode_tile(&self.gpu.queue, &mut tile_encoder, &pt_inputs, pt_uniform, eff_reset);
+                        self.gpu.queue.submit(Some(tile_encoder.finish()));
+                        self.gpu
+                            .device
+                            .poll(wgpu::PollType::wait_indefinitely())
+                            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+                    }
+                    pt.finish_sample(eff_reset);
+                }
+                encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("hestia.frame.post_pt_tiles"),
+                });
             }
             let accumulated_samples = self.path_tracer.as_ref().map_or(0, PathTracerPass::samples);
             self.path_tracer_state_key = Some(pt_key);
-            if self.denoise_override != Some(false) {
+            let skip_svgf_for_oidn = still && settings.quality.ai_denoise_enabled() && render_post::oidn::is_oidn_available();
+            if self.denoise_override != Some(false) && !skip_svgf_for_oidn {
                 let pt_svgf = pathtrace_denoise_strength(accumulated_samples, still);
                 if pt_svgf > 0.05 {
                     self.svgf
@@ -3425,21 +3520,6 @@ impl FrameGraph {
                 }
             } else {
                 self.svgf.invalidate();
-            }
-            if !still
-                && settings.quality.ai_denoise_enabled()
-                && render_post::oidn::is_oidn_available()
-                && accumulated_samples >= AI_DENOISE_PT_MILESTONE
-                && accumulated_samples.is_power_of_two()
-                && self.ai_denoised_pt_samples != Some(accumulated_samples)
-            {
-                self.gpu.queue.submit(Some(encoder.finish()));
-                if matches!(self.apply_ai_denoise_hdr(), Ok(true)) {
-                    self.ai_denoised_pt_samples = Some(accumulated_samples);
-                }
-                encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                    label: Some("hestia.frame.post_oidn"),
-                });
             }
             self.ssr.release();
             if let Some(planar) = self.planar.as_mut() {
@@ -3464,7 +3544,6 @@ impl FrameGraph {
                 None,
             )
         } else {
-            self.ai_denoised_pt_samples = None;
             // 4. direct-lighting-materials (limpa o HDR) e 5. ambient-ibl-ssao (soma aditiva).
             // F2.5: o AO (GTAO → bilateral → upsample) e o SH9 do céu rodam antes do ambiente, no mesmo nó.
             self.ao.update_sky(&self.gpu.queue, sky.zenith, sky.horizon);
@@ -4694,9 +4773,6 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 /// Força do ambiente hemisférico (constante da F1, mantida na F2.5; o AO multiplica o termo difuso).
 // Multiplicador base de luz ambiente antes da escala do interior (W66 / DDGI).
 const AMBIENT_STRENGTH: f32 = 0.35;
-/// Amostras por quadro do path tracer em captura still (`G-pathtrace`).
-// spec: ficha G-pathtrace (2026-11-28) — 4 spp por passo na captura linear em HDR.
-const PATHTRACE_CAPTURE_SPP: u32 = 4;
 
 #[allow(clippy::too_many_arguments)]
 fn pt_state_hash(
