@@ -18,6 +18,7 @@ import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { NumField, Row, TextField } from '../fields.tsx';
 import { useUnits } from '../useUnits.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 /** Formas do montante, na ordem do seletor. */
 const FORMAS: MullionShape[] = ['rect', 'round', 'L', 'trapezoid', 'corner'];
@@ -96,77 +97,84 @@ export function AbaMontantes({ project }: { project: Project }): ReactElement {
   };
 
   return (
-    <div className="split">
-      <div style={{ minWidth: 0 }}>
-        <h3 className="wsched-h">{t('pct_mullion_list')}</h3>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-          {tipos.map((mt) => (
-            <button
-              key={mt.id}
-              type="button"
-              className={`btn small${mt.id === atual.id ? ' primary' : ''}`}
-              aria-pressed={mt.id === atual.id}
-              style={{ textAlign: 'left' }}
-              onClick={() => setEscolhido(mt.id)}
-            >
-              {mt.name}
-            </button>
-          ))}
-        </div>
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-          <button type="button" className="btn small" onClick={criar}>{t('pct_mullion_new')}</button>
-          <button type="button" className="btn small" onClick={duplicar}>{t('pct_mullion_duplicate')}</button>
-          <button type="button" className="btn small danger" onClick={excluir} disabled={emUso}>{t('pct_mullion_delete')}</button>
-        </div>
-        {emUso && <p className="hint">{t('pct_mullion_in_use')}</p>}
-        {erro && <p className="hint" role="alert">{erro}</p>}
-      </div>
-
-      <div style={{ minWidth: 0 }}>
-        <Row label={t('pct_mullion_name')} htmlFor="mm-nome">
-          <TextField id="mm-nome" value={atual.name} onCommit={(v) => {
-            const nome = v.trim();
-            if (nome && nome !== atual.name) gravar({ ...atual, name: nome });
-          }} />
-        </Row>
-        <Row label={t('pct_shape')} htmlFor="mm-forma">
-          <select id="mm-forma" className="select" value={atual.profile.shape} onChange={(e) => gravar({ ...atual, profile: perfilParaForma(atual.profile, e.target.value as MullionShape) })}>
-            {FORMAS.map((f) => (
-              <option key={f} value={f}>{rotulo[f]}</option>
+    <PreviaConfig
+      ladoPrevia="esquerda"
+      minConfig={300}
+      minPrevia={200}
+      proporcao={1.3}
+      previa={
+        <>
+          <h3 className="wsched-h">{t('pct_mullion_list')}</h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            {tipos.map((mt) => (
+              <button
+                key={mt.id}
+                type="button"
+                className={`btn small${mt.id === atual.id ? ' primary' : ''}`}
+                aria-pressed={mt.id === atual.id}
+                style={{ textAlign: 'left' }}
+                onClick={() => setEscolhido(mt.id)}
+              >
+                {mt.name}
+              </button>
             ))}
-          </select>
-        </Row>
-        <Row label={atual.profile.shape === 'round' ? t('pct_mullion_diameter') : t('pct_width')} htmlFor="mm-largura">
-          <NumField id="mm-largura" value={atual.profile.width} quantity="smallLength" min={0.001} onCommit={(v) => alterarPerfil({ width: v })} />
-        </Row>
-        {campos.profundidade && (
-          <Row label={t('pct_depth')} htmlFor="mm-prof">
-            <NumField id="mm-prof" value={atual.profile.depth} quantity="smallLength" min={0.001} onCommit={(v) => alterarPerfil({ depth: v })} />
+          </div>
+          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
+            <button type="button" className="btn small" onClick={criar}>{t('pct_mullion_new')}</button>
+            <button type="button" className="btn small" onClick={duplicar}>{t('pct_mullion_duplicate')}</button>
+            <button type="button" className="btn small danger" onClick={excluir} disabled={emUso}>{t('pct_mullion_delete')}</button>
+          </div>
+          {emUso && <p className="hint">{t('pct_mullion_in_use')}</p>}
+          {erro && <p className="hint" role="alert">{erro}</p>}
+          <div style={{ marginTop: 10 }}><PrevisaoMontante mt={atual} materiais={project.materials} /></div>
+        </>
+      }
+      config={
+        <>
+          <Row label={t('pct_mullion_name')} htmlFor="mm-nome">
+            <TextField id="mm-nome" value={atual.name} onCommit={(v) => {
+              const nome = v.trim();
+              if (nome && nome !== atual.name) gravar({ ...atual, name: nome });
+            }} />
           </Row>
-        )}
-        {campos.espessura && (
-          <Row label={t('pct_mullion_thickness')} htmlFor="mm-esp">
-            <NumField id="mm-esp" value={atual.profile.thickness ?? 0} quantity="smallLength" min={0.0001} onCommit={(v) => alterarPerfil({ thickness: v })} />
+          <Row label={t('pct_shape')} htmlFor="mm-forma">
+            <select id="mm-forma" className="select" value={atual.profile.shape} onChange={(e) => gravar({ ...atual, profile: perfilParaForma(atual.profile, e.target.value as MullionShape) })}>
+              {FORMAS.map((f) => (
+                <option key={f} value={f}>{rotulo[f]}</option>
+              ))}
+            </select>
           </Row>
-        )}
-        {campos.larguraFaceInterna && (
-          <Row label={t('pct_mullion_width_back')} htmlFor="mm-wb">
-            <NumField id="mm-wb" value={atual.profile.widthBack ?? atual.profile.width} quantity="smallLength" min={0.0001} onCommit={(v) => alterarPerfil({ widthBack: v })} />
+          <Row label={atual.profile.shape === 'round' ? t('pct_mullion_diameter') : t('pct_width')} htmlFor="mm-largura">
+            <NumField id="mm-largura" value={atual.profile.width} quantity="smallLength" min={0.001} onCommit={(v) => alterarPerfil({ width: v })} />
           </Row>
-        )}
-        <Row label={t('pct_mullion_offset')} htmlFor="mm-desl">
-          <NumField id="mm-desl" value={atual.offset ?? 0} quantity="smallLength" decimals={3} onCommit={(v) => gravar({ ...atual, offset: v })} />
-        </Row>
-        <Row label={t('pct_mullion_material')} htmlFor="mm-mat">
-          <select id="mm-mat" className="select" value={atual.materialId} onChange={(e) => gravar({ ...atual, materialId: e.target.value })}>
-            {Object.values(project.materials).map((m) => (
-              <option key={m.id} value={m.id}>{m.name}</option>
-            ))}
-          </select>
-        </Row>
-        <PrevisaoMontante mt={atual} materiais={project.materials} />
-      </div>
-    </div>
+          {campos.profundidade && (
+            <Row label={t('pct_depth')} htmlFor="mm-prof">
+              <NumField id="mm-prof" value={atual.profile.depth} quantity="smallLength" min={0.001} onCommit={(v) => alterarPerfil({ depth: v })} />
+            </Row>
+          )}
+          {campos.espessura && (
+            <Row label={t('pct_mullion_thickness')} htmlFor="mm-esp">
+              <NumField id="mm-esp" value={atual.profile.thickness ?? 0} quantity="smallLength" min={0.0001} onCommit={(v) => alterarPerfil({ thickness: v })} />
+            </Row>
+          )}
+          {campos.larguraFaceInterna && (
+            <Row label={t('pct_mullion_width_back')} htmlFor="mm-wb">
+              <NumField id="mm-wb" value={atual.profile.widthBack ?? atual.profile.width} quantity="smallLength" min={0.0001} onCommit={(v) => alterarPerfil({ widthBack: v })} />
+            </Row>
+          )}
+          <Row label={t('pct_mullion_offset')} htmlFor="mm-desl">
+            <NumField id="mm-desl" value={atual.offset ?? 0} quantity="smallLength" decimals={3} onCommit={(v) => gravar({ ...atual, offset: v })} />
+          </Row>
+          <Row label={t('pct_mullion_material')} htmlFor="mm-mat">
+            <select id="mm-mat" className="select" value={atual.materialId} onChange={(e) => gravar({ ...atual, materialId: e.target.value })}>
+              {Object.values(project.materials).map((m) => (
+                <option key={m.id} value={m.id}>{m.name}</option>
+              ))}
+            </select>
+          </Row>
+        </>
+      }
+    />
   );
 }
 

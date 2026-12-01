@@ -22,6 +22,7 @@ import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const pt = (n: number): string => machineNumber(n, 1);
 
@@ -131,42 +132,50 @@ export function RoofProfileDialog({ roofId, onClose }: { roofId: Id; onClose: ()
         <span className="hint">{t('dlt_fld_teeth')}</span>
         <NumField id="rp-dentes" value={dentes} decimals={0} onCommit={(v) => setDentes(Math.max(1, Math.round(v)))} min={1} />
       </div>
-      <div className="split">
-        <div className="profile-edit">
-          <table className="layers profile-table">
-            <thead>
-              <tr><th>#</th><th>{t('dlt_col_position_t')}</th><th>{t('dlt_col_height_z')}</th><th /></tr>
-            </thead>
-            <tbody>
-              {rel.map((q, i) => (
-                <tr key={i}>
-                  <td className="mono">{i + 1}</td>
-                  <td><NumField id={`rp-t-${i}`} value={q.t} quantity="length" onCommit={(v) => edit(i, { t: v + base })} /></td>
-                  <td><NumField id={`rp-z-${i}`} value={q.z} quantity="length" onCommit={(v) => edit(i, { z: v })} /></td>
-                  <td>
-                    <button id={`rp-del-${i}`} className="ibtn" onClick={() => removeAt(i)} disabled={draft.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={draft.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')}>
-                      <Icon name="close" size={14} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <div className="profile-actions">
-            <button id="rp-add" className="btn small" onClick={() => setPts(insertRoofProfilePoint(draft, frame.tMin, frame.tMax))}>{t('dlt_profile_add_point')}</button>
-          </div>
-          {err ? <p className="error profile-error" role="alert">{err}</p> : null}
-          <p className="hint profile-hint">{t('dlt_roof_profile_hint')}</p>
-        </div>
-        <div>
-          <SectionChart pts={rel} width={width} />
-          <dl className="profile-stats">
-            <div><dt>{t('dlt_profile_max_height')}</dt><dd>{formatQuantity(units, 'length', maxZ)}</dd></div>
-            <div><dt>{t('dlt_profile_segments')}</dt><dd>{Math.max(0, draft.length - 1)}</dd></div>
-            <div><dt>{t('dlt_profile_width')}</dt><dd>{formatQuantity(units, 'length', width)}</dd></div>
-          </dl>
-        </div>
-      </div>
+      <PreviaConfig
+        minConfig={280}
+        minPrevia={220}
+        config={
+          <>
+            <div className="profile-edit">
+              <table className="layers profile-table">
+                <thead>
+                  <tr><th>#</th><th>{t('dlt_col_position_t')}</th><th>{t('dlt_col_height_z')}</th><th /></tr>
+                </thead>
+                <tbody>
+                  {rel.map((q, i) => (
+                    <tr key={i}>
+                      <td className="mono">{i + 1}</td>
+                      <td><NumField id={`rp-t-${i}`} value={q.t} quantity="length" onCommit={(v) => edit(i, { t: v + base })} /></td>
+                      <td><NumField id={`rp-z-${i}`} value={q.z} quantity="length" onCommit={(v) => edit(i, { z: v })} /></td>
+                      <td>
+                        <button id={`rp-del-${i}`} className="ibtn" onClick={() => removeAt(i)} disabled={draft.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={draft.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')}>
+                          <Icon name="close" size={14} />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="profile-actions">
+                <button id="rp-add" className="btn small" onClick={() => setPts(insertRoofProfilePoint(draft, frame.tMin, frame.tMax))}>{t('dlt_profile_add_point')}</button>
+              </div>
+              {err ? <p className="error profile-error" role="alert">{err}</p> : null}
+              <p className="hint profile-hint">{t('dlt_roof_profile_hint')}</p>
+            </div>
+          </>
+        }
+        previa={
+          <>
+            <SectionChart pts={rel} width={width} />
+            <dl className="profile-stats">
+              <div><dt>{t('dlt_profile_max_height')}</dt><dd>{formatQuantity(units, 'length', maxZ)}</dd></div>
+              <div><dt>{t('dlt_profile_segments')}</dt><dd>{Math.max(0, draft.length - 1)}</dd></div>
+              <div><dt>{t('dlt_profile_width')}</dt><dd>{formatQuantity(units, 'length', width)}</dd></div>
+            </dl>
+          </>
+        }
+      />
     </Dialog>
   );
 }
