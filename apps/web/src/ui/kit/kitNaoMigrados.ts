@@ -149,13 +149,6 @@ export const NAO_MIGRADOS: readonly string[] = [
   'dialogs/openingType/panels/hardwareRows.tsx',
   'dialogs/openingType/panels/panelKit.tsx',
   'dialogs/openingType/panels/sharedRows.tsx',
-  'familia/FamiliaFachada.tsx',
-  'familia/FamiliaFachadaGaveta.tsx',
   'familia/FamiliaFaixa.tsx',
-  'familia/FamiliaFerragens.tsx',
-  'familia/FamiliaFrontal.tsx',
-  'familia/FamiliaListaCorte.tsx',
-  'familia/FamiliaLuz.tsx',
   'familia/FamiliaPecaPopover.tsx',
-  'familia/FamiliaUsinagemEditor.tsx',
 ];

@@ -44,9 +44,9 @@ export interface FamiliaFrontalProps {
 }
 
 const TOL_PX = 6;
-const COR_OK = '#16a34a';
-const COR_ERRO = '#ef4444';
-const COR_CORTE = '#f97316';
+const COR_OK = 'var(--ok)';
+const COR_ERRO = 'var(--danger)';
+const COR_CORTE = 'var(--warn)';
 
 const r0 = (v: number): number => Math.round(v);
 
@@ -252,7 +252,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalPr
         height={dim.h}
         role="img"
         aria-label={t('famv_aria')}
-        style={{ cursor: visual.cursor }}
+        cursor={visual.cursor}
         onPointerDown={aoDescer}
         onPointerMove={aoMover}
         onPointerUp={aoSoltar}
