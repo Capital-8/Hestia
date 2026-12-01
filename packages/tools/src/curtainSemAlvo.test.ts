@@ -92,7 +92,7 @@ describe('parede comum: as ferramentas de cortina avisam e não gravam nada', ()
     const antes = fotografia(c.store.project);
     t.move(SOBRE_PAREDE_COMUM);
     t.click(SOBRE_PAREDE_COMUM);
-    expect(c.sala.say.at(-1)).toBe(`Porta na cortina: ${MENSAGEM_ABERTURA_PT}`);
+    expect(c.sala.say.at(-1)).toBe(`Porta na parede cortina: ${MENSAGEM_ABERTURA_PT}`);
     expect(t.preview()).toEqual([{ kind: 'label', at: SOBRE_PAREDE_COMUM.raw, text: MENSAGEM_ABERTURA_PT }]);
     expect(t.blocked?.()).toBe(true);
     expect(c.comandos).toEqual([]);
@@ -103,7 +103,7 @@ describe('parede comum: as ferramentas de cortina avisam e não gravam nada', ()
     const c = ambiente();
     const t = ferramenta(c.env, 'curtainWindow');
     t.click(SOBRE_PAREDE_COMUM);
-    expect(c.sala.say.at(-1)).toBe(`Janela na cortina: ${MENSAGEM_ABERTURA_PT}`);
+    expect(c.sala.say.at(-1)).toBe(`Janela na parede cortina: ${MENSAGEM_ABERTURA_PT}`);
     expect(t.blocked?.()).toBe(true);
     expect(c.comandos).toEqual([]);
   });

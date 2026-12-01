@@ -8,6 +8,7 @@ import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
+import { FERRAMENTAS_SO_CORTINA, temParedeCortina } from './paredeCortina.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
 import { txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
 import { ehItemDeLista, fecharNoBlurDaJanela } from '../../editor/seletorNativo.ts';
@@ -53,8 +54,10 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
       const titulo = sc ? `${label} (${sc})` : label;
       // Planta de área: só anotação (o controlador também recusa, inclusive por atalho).
       const blocked = ctx.planKind === 'area' && view !== '3d' && !areaPlanToolAllowed(item.tool);
-      const disabled = blocked || toolDisabledOnSheet(view, item.tool);
-      const why = t(lang, blocked ? 'shr_area_plan_hint' : 'shr_not_for_sheets');
+      // Porta, janela e grade na cortina só valem com uma parede cortina no projeto: sem ela, ficam desabilitadas.
+      const semCortina = FERRAMENTAS_SO_CORTINA.has(item.tool) && !temParedeCortina(ctx.p);
+      const disabled = blocked || semCortina || toolDisabledOnSheet(view, item.tool);
+      const why = t(lang, blocked ? 'shr_area_plan_hint' : semCortina ? 'shr_curtain_only' : 'shr_not_for_sheets');
       return {
         icon: item.icon ?? item.tool, label,
         title: disabled ? `${titulo} — ${why}` : titulo,

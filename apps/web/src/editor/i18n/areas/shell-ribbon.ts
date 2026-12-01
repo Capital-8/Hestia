@@ -22,6 +22,7 @@ export const PT_SHELL_RIBBON = {
   shr_area_plan_hint: 'Na planta de área, use as ferramentas de anotação.',
   shr_not_for_sheets: 'não se aplica à prancha',
   shr_soon_unavailable: 'ainda não disponível',
+  shr_curtain_only: 'Disponível em parede cortina',
   shr_soon_tag: 'a criar',
 
   // Painel "Modo"/"Prévia" do Colar alinhado (ConfirmCancelPanel.tsx).
@@ -66,6 +67,7 @@ export const EN_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'In an area plan, use the annotation tools.',
   shr_not_for_sheets: 'not available for sheets',
   shr_soon_unavailable: 'not available yet',
+  shr_curtain_only: 'Available on curtain wall',
   shr_soon_tag: 'soon',
 
   shr_mode: 'Mode',
@@ -108,6 +110,7 @@ export const ES_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'En el plano de área, use las herramientas de anotación.',
   shr_not_for_sheets: 'no se aplica a planos',
   shr_soon_unavailable: 'aún no disponible',
+  shr_curtain_only: 'Disponible en pared cortina',
   shr_soon_tag: 'próximamente',
 
   shr_mode: 'Modo',
@@ -150,6 +153,7 @@ export const DE_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'Im Flächenplan die Beschriftungswerkzeuge verwenden.',
   shr_not_for_sheets: 'gilt nicht für Pläne',
   shr_soon_unavailable: 'noch nicht verfügbar',
+  shr_curtain_only: 'Verfügbar bei Vorhangwand',
   shr_soon_tag: 'Demnächst',
 
   shr_mode: 'Modus',
@@ -192,6 +196,7 @@ export const FR_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'Dans le plan de zones, utilisez les outils d\'annotation.',
   shr_not_for_sheets: 'ne s\'applique pas aux feuilles',
   shr_soon_unavailable: 'pas encore disponible',
+  shr_curtain_only: 'Disponible sur mur-rideau',
   shr_soon_tag: 'à venir',
 
   shr_mode: 'Mode',
@@ -234,6 +239,7 @@ export const IT_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'Nel piano aree, usa gli strumenti di annotazione.',
   shr_not_for_sheets: 'non si applica ai fogli',
   shr_soon_unavailable: 'non ancora disponibile',
+  shr_curtain_only: 'Disponibile su parete continua',
   shr_soon_tag: 'in arrivo',
 
   shr_mode: 'Modalità',
@@ -276,6 +282,7 @@ export const PL_SHELL_RIBBON: Record<keyof typeof PT_SHELL_RIBBON, string> = {
   shr_area_plan_hint: 'W rzucie powierzchni użyj narzędzi adnotacji.',
   shr_not_for_sheets: 'nie dotyczy arkuszy',
   shr_soon_unavailable: 'jeszcze niedostępne',
+  shr_curtain_only: 'Dostępne na ścianie osłonowej',
   shr_soon_tag: 'wkrótce',
 
   shr_mode: 'Tryb',

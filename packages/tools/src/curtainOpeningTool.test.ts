@@ -103,9 +103,9 @@ describe('ferramenta Porta/Janela na cortina: identidade e registro', () => {
     const porta = createTool('curtainDoor', env);
     const janela = createTool('curtainWindow', env);
     expect(porta.id).toBe('curtainDoor');
-    expect(porta.label).toBe('Porta na cortina');
-    expect(janela.label).toBe('Janela na cortina');
-    expect(porta.hint).toContain('Porta na cortina');
+    expect(porta.label).toBe('Porta na parede cortina');
+    expect(janela.label).toBe('Janela na parede cortina');
+    expect(porta.hint).toContain('Porta na parede cortina');
     expect(porta.pick3d).toBe(true);
     expect(porta.hover3d).toBe(true);
   });
@@ -148,7 +148,7 @@ describe('destaque da célula ao passar o cursor', () => {
     t.move(P(1, 0.02));
     t.move(P(20, 20));
     expect(c.sub()).toBeNull();
-    expect(c.sala.say.at(-1)).toContain('Porta na cortina');
+    expect(c.sala.say.at(-1)).toContain('Porta na parede cortina');
   });
 
   it('uma parede que não é cortina não destaca nada', () => {
@@ -323,5 +323,52 @@ describe('porta de embutir na cortina: a barra recusa e nada muda', () => {
     expect(esquadriasDe(c.store)).toHaveLength(0);
     expect(JSON.stringify(c.store.project.elements.ct1)).toBe(antes);
     expect(c.sala.say.at(-1)).toBe(tDoModelo('pt', 'md_ct_opening_pocket'));
+  });
+});
+
+describe('parede comum: o clique troca para a ferramenta Porta/Janela normal', () => {
+  /** Ambiente com o gancho de troca de ferramenta: registra o destino. */
+  function comTroca(o: Opcoes = {}) {
+    const c = ambiente(o);
+    const trocas: string[] = [];
+    const env: ToolEnv = { ...c.env, trocarFerramenta: (id) => void trocas.push(id) };
+    return { ...c, env, trocas };
+  }
+
+  it('clique na parede comum troca para a porta normal, avisa e não grava nada', () => {
+    const c = comTroca();
+    const antes = JSON.stringify(c.store.project);
+    const t = ferramenta(c.env);
+    t.move(P(1, 5.02));
+    t.click(P(1, 5.02));
+    expect(c.trocas).toEqual(['door']);
+    expect(c.sala.say.at(-1)).toBe('Parede comum: usada a ferramenta Porta/Janela normal');
+    expect(JSON.stringify(c.store.project)).toBe(antes);
+  });
+
+  it('a janela na cortina troca para a janela normal', () => {
+    const c = comTroca();
+    ferramenta(c.env, 'curtainWindow').click(P(1, 5.02));
+    expect(c.trocas).toEqual(['window']);
+  });
+
+  it('só passar o cursor não troca de ferramenta', () => {
+    const c = comTroca();
+    ferramenta(c.env).move(P(1, 5.02));
+    expect(c.trocas).toEqual([]);
+  });
+
+  it('clique na própria cortina grava a esquadria e não troca', () => {
+    const c = comTroca();
+    ferramenta(c.env).click(P(1, 0.02));
+    expect(c.trocas).toEqual([]);
+    expect(esquadriasDe(c.store)).toHaveLength(1);
+  });
+
+  it('sem o gancho de troca, o clique na parede comum só avisa (como antes)', () => {
+    const c = ambiente();
+    const t = ferramenta(c.env);
+    t.click(P(1, 5.02));
+    expect(c.sala.say.at(-1)).toContain('porta ou janela');
   });
 });

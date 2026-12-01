@@ -315,6 +315,7 @@ export class Editor {
     say: (m) => useUi.setState({ status: m }), lang: () => useI18n.getState().lang, confirmHostedLoss: (losses, message) => pedirConfirmacaoHostedLoss(losses, message),
     alert: (m, ids) => pedirAlerta(m, ids),
     done: () => this.setTool('select'),
+    trocarFerramenta: (id) => this.setTool(id),
     openView: (id) => this.openSection(id),
     options: () => useUi.getState().options, setOptions: (patch) => useUi.setState({ options: { ...useUi.getState().options, ...patch } }),
   };
