@@ -8,6 +8,7 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { resetTemporaryHidden, temporaryHideActive, temporaryHideSelection, toggleRevealHidden, visibilityOf } from '../editor/viewVisibility.ts';
 import { DETAIL_LABEL, PLAN_SCALES, VISUAL_STYLE_LABEL } from './graphicsLabels.ts';
+import { SeletorEstavel, type OpcaoSeletor } from './SeletorEstavel.tsx';
 import { Icon } from './Icon.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
 
@@ -90,26 +91,38 @@ export function ViewControlBar(): ReactElement | null {
   const scaleLabel = t('scale');
   const detailLabel = t('shc_detail_level');
   const styleLabel = t('shc_visual_style');
+  // Listas estáveis (SeletorEstavel): o React não reescreve `option.selected` a cada render da barra, o que fecha a lista
+  // nativa logo depois de abrir (WebKitGTK). Sem `key` que dependa de foco ou de valor: o nó nunca é remontado.
+  const escalaOpcoes: OpcaoSeletor[] = [
+    ...(PLAN_SCALES.includes(scale) ? [] : [{ valor: '', rotulo: `1 : ${scale}` }]),
+    ...PLAN_SCALES.map((n) => ({ valor: String(n), rotulo: `1 : ${n}` })),
+  ];
   const scaleCtl = (
-    <select className="vcb-select" value={PLAN_SCALES.includes(scale) ? String(scale) : ''} aria-label={scaleLabel} onChange={(e) => e.target.value && editPlan({ scale: Number(e.target.value) })}>
-      {!PLAN_SCALES.includes(scale) && <option value="">1 : {scale}</option>}
-      {PLAN_SCALES.map((n) => <option key={n} value={n}>{`1 : ${n}`}</option>)}
-    </select>
+    <SeletorEstavel
+      className="vcb-select"
+      value={PLAN_SCALES.includes(scale) ? String(scale) : ''}
+      ariaLabel={scaleLabel}
+      opcoes={escalaOpcoes}
+      onChange={(v) => { if (v) editPlan({ scale: Number(v) }); }}
+    />
   );
   const detailCtl = (
-    <select className="vcb-select" value={(g as ViewGraphics).detail} aria-label={detailLabel} onChange={(e) => editPlan({ detail: e.target.value as ViewGraphics['detail'] })}>
-      {(Object.keys(DETAIL_LABEL) as Array<keyof typeof DETAIL_LABEL>).map((k) => <option key={k} value={k}>{t(DETAIL_KEY[k])}</option>)}
-    </select>
+    <SeletorEstavel
+      className="vcb-select"
+      value={(g as ViewGraphics).detail}
+      ariaLabel={detailLabel}
+      opcoes={(Object.keys(DETAIL_LABEL) as Array<keyof typeof DETAIL_LABEL>).map((k) => ({ valor: k, rotulo: t(DETAIL_KEY[k]) }))}
+      onChange={(v) => editPlan({ detail: v as ViewGraphics['detail'] })}
+    />
   );
   const styleCtl = (
-    <select
+    <SeletorEstavel
       className="vcb-select"
       value={g.style}
-      aria-label={styleLabel}
-      onChange={(e) => (is3d ? edit3d({ style: e.target.value as View3DSettings['style'] }) : editPlan({ style: e.target.value as ViewGraphics['style'] }))}
-    >
-      {(is3d ? (Object.keys(VISUAL_STYLE_LABEL) as Array<keyof typeof VISUAL_STYLE_LABEL>) : PLAN_VISUAL_STYLES).map((k) => <option key={k} value={k}>{t(STYLE_KEY[k])}</option>)}
-    </select>
+      ariaLabel={styleLabel}
+      opcoes={(is3d ? (Object.keys(VISUAL_STYLE_LABEL) as Array<keyof typeof VISUAL_STYLE_LABEL>) : PLAN_VISUAL_STYLES).map((k) => ({ valor: k, rotulo: t(STYLE_KEY[k]) }))}
+      onChange={(v) => (is3d ? edit3d({ style: v as View3DSettings['style'] }) : editPlan({ style: v as ViewGraphics['style'] }))}
+    />
   );
 
   // Disciplina de trabalho pessoal (decisão 0060, adendo 3): mora na sessão, nunca no projeto. "Automática" usa a da vista.
@@ -117,22 +130,19 @@ export function ViewControlBar(): ReactElement | null {
   const minhaLabel = t('shc_my_discipline');
   const minhaTip = t('shc_my_discipline_tip');
   const minhaCtl = (
-    <select
+    <SeletorEstavel
       className="vcb-select"
       value={minhaDisciplina ?? ''}
-      aria-label={minhaLabel}
-      onChange={(e) => {
-        const escolhida = e.target.value ? (e.target.value as Discipline) : null;
+      ariaLabel={minhaLabel}
+      opcoes={[
+        { valor: '', rotulo: t('shc_my_discipline_auto') },
+        ...minhas.map((d) => ({ valor: d.id, rotulo: isBuiltinDiscipline(d.id) ? disciplineLabel(lang, d.id) : d.name })),
+      ]}
+      onChange={(v) => {
+        const escolhida = v ? (v as Discipline) : null;
         useUi.setState((s) => ({ minhaDisciplina: escolhida, previewTick: s.previewTick + 1 }));
       }}
-    >
-      <option value="">{t('shc_my_discipline_auto')}</option>
-      {minhas.map((d) => (
-        <option key={d.id} value={d.id}>
-          {isBuiltinDiscipline(d.id) ? disciplineLabel(lang, d.id) : d.name}
-        </option>
-      ))}
-    </select>
+    />
   );
   const minhaItem: FitItem = {
     key: 'minha-disciplina',
