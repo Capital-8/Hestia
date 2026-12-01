@@ -1,0 +1,92 @@
+/* Kit de janelas (ui/kit). Só tokens (variáveis CSS do tema); nenhuma cor fixa. Documentação: docs/ui/kit-janelas.md */
+:root {
+  --kit-rotulo: 160px;
+  --kit-gap: 8px;
+  --kit-alca: 6px;
+}
+
+/* ---- Janela: tamanhos P/M/G/XG, posição livre (arrastada) e alças de redimensionamento ---- */
+.overlay.kit-ov { z-index: var(--jz, 50); }
+.overlay.kit-ov.contida { position: absolute; z-index: var(--jz, 40); background: color-mix(in srgb, var(--fg) 28%, transparent); }
+.dialog.kit-janela { position: relative; min-height: 0; }
+.dialog.kit-janela.t-P { width: min(520px, 100%); height: auto; max-height: min(560px, 100%); }
+.dialog.kit-janela.t-M { width: min(700px, 100%); height: auto; max-height: min(660px, 100%); }
+.dialog.kit-janela.t-G { width: min(900px, 100%); height: auto; max-height: min(720px, 100%); }
+.dialog.kit-janela.t-XG { width: min(1240px, 100%); height: auto; max-height: min(790px, 100%); }
+/* Diálogo de tipo de abertura (três colunas): altura fixa, o conteúdo se acomoda dentro. */
+.dialog.kit-janela.t-XG.xl { height: min(790px, 100%); }
+.dialog.kit-janela.livre { position: absolute; left: var(--jx); top: var(--jy); width: var(--jw); height: var(--jh); max-width: none; max-height: none; }
+.kit-grow { flex: 1; }
+.kit-jhead.movel { cursor: grab; user-select: none; touch-action: none; }
+.kit-jhead.movel:active { cursor: grabbing; }
+.kit-jhead .ibtn { cursor: pointer; }
+.kit-jbody { overflow: auto; min-height: 0; flex: 1; }
+.kit-jgrip { position: absolute; z-index: 2; touch-action: none; }
+.kit-jgrip.g-n { top: calc(var(--kit-alca) / -2); left: 10px; right: 10px; height: var(--kit-alca); cursor: ns-resize; }
+.kit-jgrip.g-s { bottom: calc(var(--kit-alca) / -2); left: 10px; right: 10px; height: var(--kit-alca); cursor: ns-resize; }
+.kit-jgrip.g-e { right: calc(var(--kit-alca) / -2); top: 10px; bottom: 10px; width: var(--kit-alca); cursor: ew-resize; }
+.kit-jgrip.g-w { left: calc(var(--kit-alca) / -2); top: 10px; bottom: 10px; width: var(--kit-alca); cursor: ew-resize; }
+.kit-jgrip.g-ne, .kit-jgrip.g-nw, .kit-jgrip.g-se, .kit-jgrip.g-sw { width: 14px; height: 14px; }
+.kit-jgrip.g-ne { top: -4px; right: -4px; cursor: nesw-resize; }
+.kit-jgrip.g-sw { bottom: -4px; left: -4px; cursor: nesw-resize; }
+.kit-jgrip.g-nw { top: -4px; left: -4px; cursor: nwse-resize; }
+.kit-jgrip.g-se { bottom: -4px; right: -4px; cursor: nwse-resize; }
+@media (max-width: 700px) {
+  .dialog.kit-janela:is(.t-P, .t-M, .t-G, .t-XG, .livre) { position: relative; left: auto; top: auto; width: 100%; height: 100%; max-width: 100vw; max-height: 100%; }
+  .kit-jgrip { display: none; }
+  .kit-jhead.movel { cursor: default; touch-action: auto; }
+}
+
+/* ---- Rodape: esquerda destrutiva/secundária, direita Cancelar, Aplicar, principal por último ---- */
+.kit-rodape { display: flex; flex: 1; align-items: center; gap: var(--kit-gap); flex-wrap: wrap; min-width: 0; }
+.kit-rodape-esq { display: flex; align-items: center; gap: var(--kit-gap); flex-wrap: wrap; }
+.kit-rodape-dir { display: flex; align-items: center; gap: var(--kit-gap); flex-wrap: wrap; margin-left: auto; justify-content: flex-end; }
+
+/* ---- LinhaCampo ---- */
+.kit-linha { display: grid; grid-template-columns: var(--kit-rotulo) minmax(0, 1fr); column-gap: var(--kit-gap); align-items: center; min-height: 26px; margin-bottom: 5px; }
+.kit-linha-rotulo { color: var(--fg-soft); font-size: 12px; line-height: 1.25; overflow-wrap: anywhere; }
+.kit-linha-ctl { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.kit-linha-ctl > .select, .kit-linha-ctl > .input.wide { width: 100%; }
+.kit-linha-msg { grid-column: 2; margin-top: 2px; font-size: 11px; }
+.kit-linha.erro .input, .kit-linha.erro .select { border-color: var(--danger); }
+.kit-selo { margin-left: 4px; padding: 0 4px; border-radius: 2px; background: var(--accent-soft); color: var(--accent); font-size: 10px; }
+@media (max-width: 700px) {
+  .kit-linha { grid-template-columns: minmax(0, 1fr); row-gap: 3px; }
+  .kit-linha-msg { grid-column: 1; }
+}
+
+/* ---- Segmentado ---- */
+.kit-seg { display: inline-flex; border: 1px solid var(--line-strong); border-radius: var(--r); overflow: hidden; background: var(--sheet); }
+.kit-seg-op { display: inline-flex; align-items: center; gap: 5px; padding: 3px 10px; border: 0; border-right: 1px solid var(--line); background: transparent; color: var(--fg); cursor: pointer; }
+.kit-seg-op:last-child { border-right: 0; }
+.kit-seg-op:hover:not(:disabled) { background: var(--panel); }
+.kit-seg-op.on { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.kit-seg-op:disabled { opacity: 0.45; cursor: default; }
+.kit-seg-op:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- Secao ---- */
+.kit-secao { margin: 0 0 10px; border-bottom: 1px solid var(--line); padding-bottom: 6px; }
+.kit-secao-cab { display: flex; align-items: center; gap: var(--kit-gap); margin-bottom: 6px; }
+.kit-secao-tit { margin: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; font-size: 12px; font-weight: 600; text-align: left; }
+.kit-secao.recolhivel .kit-secao-tit { cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.kit-secao.recolhivel .kit-secao-tit::before { content: ''; border: solid var(--fg-faint); border-width: 0 1.5px 1.5px 0; padding: 2.5px; transform: rotate(-45deg); transition: transform 0.12s; }
+.kit-secao.recolhivel.aberta .kit-secao-tit::before { transform: rotate(45deg); }
+.kit-secao-acoes { margin-left: auto; display: flex; gap: 6px; }
+
+/* ---- Abas ---- */
+.kit-abas-lista { display: flex; gap: 2px; border-bottom: 1px solid var(--line); margin-bottom: 10px; overflow-x: auto; }
+.kit-aba { display: inline-flex; align-items: center; gap: 5px; flex: none; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: transparent; padding: 5px 12px; color: var(--fg-soft); cursor: pointer; }
+.kit-aba:hover:not(:disabled) { color: var(--fg); }
+.kit-aba.on { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+.kit-aba:disabled { opacity: 0.45; cursor: default; }
+.kit-aba:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ---- Dica, Aviso, Vazio ---- */
+.kit-dica { margin: 2px 0; color: var(--fg-soft); font-size: 11.5px; }
+.kit-erro { color: var(--danger); }
+.kit-aviso { margin: 6px 0; padding: 6px 10px; border: 1px solid var(--line-strong); border-left-width: 3px; border-radius: 2px; background: var(--sheet); font-size: 12px; }
+.kit-aviso.info { border-left-color: var(--accent); }
+.kit-aviso.aviso { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--sheet)); }
+.kit-aviso.erro { border-left-color: var(--danger); background: color-mix(in srgb, var(--danger) 12%, var(--sheet)); color: var(--danger); }
+.kit-vazio { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 24px 12px; color: var(--fg-soft); text-align: center; }
+.kit-vazio p { margin: 0; }
