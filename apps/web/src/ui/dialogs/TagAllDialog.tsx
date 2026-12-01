@@ -73,7 +73,7 @@ export function TagAllDialog(): ReactElement {
       footer={(
         <>
           <button type="button" className="btn" onClick={close}>{pt ? 'Cancelar' : 'Cancel'}</button>
-          <button type="button" className="btn pri" disabled={selectedCount === 0} onClick={apply}>
+          <button type="button" className="btn primary" disabled={selectedCount === 0} onClick={apply}>
             {pt ? `Aplicar (${selectedCount})` : `Apply (${selectedCount})`}
           </button>
         </>
