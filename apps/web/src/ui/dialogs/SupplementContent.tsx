@@ -3,8 +3,8 @@ import type { ContentItem, ContentOffer } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { loadContent, loadedCount, previewContent, previewRemoval, removeContent } from '../../plugins/contentBridge.ts';
 import { supplementRuntime } from '../../plugins/supApp.ts';
-
-const COR: Record<string, string> = { new: '#2e7d32', update: '#b26a00', unchanged: '#757575', invalid: '#c62828' };
+import { Alternar, Aviso, Botao, Dica, Secao } from '../kit/index.ts';
+import './kitMigrados.css';
 
 /**
  * Suplementos › Carregar conteúdo: lista as famílias e os materiais que o suplemento ativo oferece, mostra a prévia (novo,
@@ -42,8 +42,8 @@ export function SupplementContent({ pluginId, onClose }: { pluginId: string; onC
     fn(n);
   };
 
-  if (offer === undefined) return <section className="prow-card" />;
-  if (offer === null) return <section className="prow-card"><p className="hint">{t('sup_content_none')}</p><button className="btn" onClick={onClose}>{t('sup_content_close')}</button></section>;
+  if (offer === undefined) return <section className="prow-card sup-card" />;
+  if (offer === null) return <section className="prow-card sup-card"><Dica>{t('sup_content_none')}</Dica><Botao onClick={onClose}>{t('sup_content_close')}</Botao></section>;
 
   const carregar = (): void => {
     setMsg(null);
@@ -63,32 +63,32 @@ export function SupplementContent({ pluginId, onClose }: { pluginId: string; onC
   };
   const linha = (it: ContentItem): ReactElement => (
     <li key={it.id} data-status={it.status}>
-      <span style={{ color: COR[it.status], fontWeight: 600 }}>{t(`sup_content_st_${it.status}` as keyof Dict)}</span>{' '}
+      <span className={`sup-status-${it.status}`}>{t(`sup_content_st_${it.status}` as keyof Dict)}</span>{' '}
       {t(`sup_content_kind_${it.kind}` as keyof Dict)}: {it.name} <code>{it.id}</code>
-      {it.error ? <span role="alert" style={{ color: COR.invalid }}> — {it.error}</span> : null}
+      {it.error ? <span role="alert" className="sup-status-invalid"> — {it.error}</span> : null}
     </li>
   );
   const livres = remocao.items.filter((i) => i.status === 'removable').length;
   const usados = remocao.items.filter((i) => i.status === 'in-use');
   return (
-    <section className="prow-card" aria-label={t('sup_content_title')} style={{ border: '1px solid var(--line, #ccc)', borderRadius: 6, padding: 12, margin: '8px 0' }}>
+    <section className="prow-card sup-card" aria-label={t('sup_content_title')}>
       <strong>{t('sup_content_title')}: {offer.pluginName}</strong>
-      <p className="hint">{t('sup_content_hint')}</p>
-      {offer.materials.length > 0 ? <fieldset><legend>{t('sup_content_materials')}</legend>
-        {offer.materials.map((m) => <label key={m.id} style={{ marginRight: 12 }}><input type="checkbox" checked={mat.has(m.id)} onChange={() => toggle(mat, m.id, setMat)} /> {m.name}</label>)}
-      </fieldset> : null}
-      {offer.families.length > 0 ? <fieldset><legend>{t('sup_content_families')}</legend>
-        {offer.families.map((f) => <label key={f.id} style={{ marginRight: 12 }}><input type="checkbox" checked={fam.has(f.id)} onChange={() => toggle(fam, f.id, setFam)} /> {f.id} ({t(`sup_content_kind_${f.category}` as keyof Dict)})</label>)}
-      </fieldset> : null}
-      <label style={{ display: 'block', margin: '6px 0' }}><input type="checkbox" checked={upd} onChange={(e) => setUpd(e.target.checked)} /> {t('sup_content_update_existing')}</label>
+      <Dica>{t('sup_content_hint')}</Dica>
+      {offer.materials.length > 0 ? <Secao titulo={t('sup_content_materials')}>
+        {offer.materials.map((m) => <span key={m.id} className="sup-check-label"><Alternar checked={mat.has(m.id)} onChange={() => toggle(mat, m.id, setMat)}>{m.name}</Alternar></span>)}
+      </Secao> : null}
+      {offer.families.length > 0 ? <Secao titulo={t('sup_content_families')}>
+        {offer.families.map((f) => <span key={f.id} className="sup-check-label"><Alternar checked={fam.has(f.id)} onChange={() => toggle(fam, f.id, setFam)}>{f.id} ({t(`sup_content_kind_${f.category}` as keyof Dict)})</Alternar></span>)}
+      </Secao> : null}
+      <div className="sup-check-block"><Alternar checked={upd} onChange={setUpd}>{t('sup_content_update_existing')}</Alternar></div>
       <div aria-label={t('sup_content_preview')}><strong>{t('sup_content_preview')}</strong><ul>{plan?.items.map(linha)}</ul></div>
       {msg ? <div role="status">{msg}</div> : null}
-      {erro ? <div role="alert" style={{ color: COR.invalid }}>{erro}</div> : null}
-      {loadedCount(model, pluginId) > 0 ? <p className="hint">{t('sup_content_remove_preview', { free: String(livres), used: String(usados.length) })}{usados.length ? ` ${t('sup_content_blocked', { names: usados.map((u) => u.name).join(', ') })}` : ''}</p> : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button className="btn primary" disabled={!plan || plan.counts.applied === 0} onClick={carregar}>{t('sup_content_load', { n: String(plan?.counts.applied ?? 0) })}</button>
-        <button className="btn" disabled={livres === 0} onClick={remover}>{t('sup_content_remove')}</button>
-        <button className="btn" onClick={onClose}>{t('sup_content_close')}</button>
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
+      {loadedCount(model, pluginId) > 0 ? <Dica>{t('sup_content_remove_preview', { free: String(livres), used: String(usados.length) })}{usados.length ? ` ${t('sup_content_blocked', { names: usados.map((u) => u.name).join(', ') })}` : ''}</Dica> : null}
+      <div className="sup-actions">
+        <Botao variante="primary" disabled={!plan || plan.counts.applied === 0} onClick={carregar}>{t('sup_content_load', { n: String(plan?.counts.applied ?? 0) })}</Botao>
+        <Botao disabled={livres === 0} onClick={remover}>{t('sup_content_remove')}</Botao>
+        <Botao onClick={onClose}>{t('sup_content_close')}</Botao>
       </div>
     </section>
   );

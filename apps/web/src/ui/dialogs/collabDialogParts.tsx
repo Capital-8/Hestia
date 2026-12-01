@@ -4,6 +4,8 @@ import { collabManager } from '../../collab/session.ts';
 import { buildEmailShareUrl, buildWhatsAppShareUrl } from '../../collab/tokens.ts';
 import type { useT } from '../../editor/i18n.ts';
 import { CollabQrCode } from '../collab/CollabQrCode.tsx';
+import { Botao, Lista } from '../kit/index.ts';
+import './kitMigrados.css';
 
 export type TFunc = ReturnType<typeof useT>['t'];
 
@@ -23,24 +25,24 @@ export function PendingRequestsCard({ requests, t }: {
   t: TFunc;
 }): ReactElement {
   return (
-    <div style={{ ...HIGHLIGHT, ...COL, gap: 6 }}>
-      <strong style={{ fontSize: 12, color: 'var(--accent)' }}>{t('collab_pending_title', { n: requests.length })}</strong>
+    <div className="collab-pending">
+      <strong className="collab-pending-title">{t('collab_pending_title', { n: requests.length })}</strong>
       {requests.map((req) => (
-        <div key={req.peerId} style={{ ...CARD, ...ROW, gap: 6 }}>
-          <strong style={{ fontSize: 12 }}>{req.name}</strong>
-          <span className="hint" style={{ padding: 0, fontSize: 11.5 }}>
+        <div key={req.peerId} className="collab-pending-row">
+          <strong className="collab-link-name">{req.name}</strong>
+          <span className="hint collab-hint">
             {t('collab_pending_asked', { role: roleLabel(req.requestedRole, t) })}
           </span>
-          <span style={{ flex: 1 }} />
-          <button type="button" className="btn small" onClick={() => collabManager.approveJoin(req.peerId, 'viewer')}>
+          <span className="kit-grow" />
+          <Botao variante="small" onClick={() => collabManager.approveJoin(req.peerId, 'viewer')}>
             {t('collab_accept_viewer')}
-          </button>
-          <button type="button" className="btn small primary" onClick={() => collabManager.approveJoin(req.peerId, 'editor')}>
+          </Botao>
+          <Botao variante="primary" onClick={() => collabManager.approveJoin(req.peerId, 'editor')}>
             {t('collab_accept_editor')}
-          </button>
-          <button type="button" className="btn small danger" onClick={() => collabManager.denyJoin(req.peerId)}>
+          </Botao>
+          <Botao variante="danger" onClick={() => collabManager.denyJoin(req.peerId)}>
             {t('collab_deny')}
-          </button>
+          </Botao>
         </div>
       ))}
     </div>
@@ -59,45 +61,44 @@ export function ShareLinkCard({ link, projectName, copiedId, qrLinkId, onCopy, o
   const url = collabManager.getShareUrl(link);
   const qrOpen = qrLinkId === link.id;
   return (
-    <div style={{ ...CARD, opacity: link.revoked ? 0.65 : 1 }}>
-      <div style={{ ...ROW, marginBottom: link.revoked ? 0 : 6 }}>
-        <strong style={{ fontSize: 12 }}>{link.label || roleLabel(link.role, t)}</strong>
-        <select
-          className="select"
+    <div className={link.revoked ? 'collab-share recusado' : 'collab-share'}>
+      <div className={link.revoked ? 'collab-share-head recuado' : 'collab-share-head ativo'}>
+        <strong className="collab-link-name">{link.label || roleLabel(link.role, t)}</strong>
+        <Lista
           disabled={link.revoked}
-          aria-label={roleLabel(link.role, t)}
+          ariaLabel={roleLabel(link.role, t)}
           value={link.role}
-          onChange={(e) => collabManager.updateLinkRole(link.id, e.target.value as CollabLinkRole)}
-        >
-          <option value="viewer">{t('collab_role_viewer')}</option>
-          <option value="editor">{t('collab_role_editor')}</option>
-        </select>
-        {link.revoked ? <span className="badge" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>{t('collab_revoked_badge')}</span> : null}
-        <span style={{ flex: 1 }} />
+          opcoes={[
+            { valor: 'viewer', rotulo: t('collab_role_viewer') },
+            { valor: 'editor', rotulo: t('collab_role_editor') },
+          ]}
+          onChange={(v) => collabManager.updateLinkRole(link.id, v as CollabLinkRole)}
+        />
+        {link.revoked ? <span className="badge collab-badge-danger">{t('collab_revoked_badge')}</span> : null}
+        <span className="kit-grow" />
         {!link.revoked ? (
-          <button type="button" className="btn small danger" onClick={() => collabManager.revokeLink(link.id)}>
+          <Botao variante="danger" onClick={() => collabManager.revokeLink(link.id)}>
             {t('collab_revoke')}
-          </button>
+          </Botao>
         ) : null}
       </div>
       {!link.revoked ? (
         <>
-          <div style={{ ...ROW, gap: 6 }}>
+          <div className="collab-share-row">
             <input
-              className="input"
+              className="input collab-share-url"
               readOnly
               value={url}
               onFocus={(e) => e.currentTarget.select()}
-              style={{ flex: '1 1 220px', fontFamily: 'var(--font-mono)', fontSize: 11 }}
             />
-            <button type="button" className="btn small" onClick={() => onCopy(link.id, url)}>
+            <Botao variante="small" onClick={() => onCopy(link.id, url)}>
               {copiedId === link.id ? t('collab_copied') : t('collab_copy_link')}
-            </button>
+            </Botao>
             <a className="btn small" href={buildWhatsAppShareUrl(url, projectName, link.role)} target="_blank" rel="noreferrer">{t('collab_whatsapp')}</a>
             <a className="btn small" href={buildEmailShareUrl(url, projectName, link.role)}>{t('collab_email')}</a>
-            <button type="button" className={`btn small${qrOpen ? ' primary' : ''}`} onClick={() => onToggleQr(link.id)}>{t('collab_qr_toggle')}</button>
+            <Botao variante={qrOpen ? 'primary' : 'small'} onClick={() => onToggleQr(link.id)}>{t('collab_qr_toggle')}</Botao>
           </div>
-          {qrOpen ? <div style={{ marginTop: 8 }}><CollabQrCode value={url} /></div> : null}
+          {qrOpen ? <div className="collab-qr"><CollabQrCode value={url} /></div> : null}
         </>
       ) : null}
     </div>

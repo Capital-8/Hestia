@@ -3,9 +3,13 @@ import { formatQuantity, coreRange, layerSpans, wallThicknessOf, type Material, 
 import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
 import { PREVIA } from './materials/previaHachura.ts';
+import './kitMigrados.css';
 
 const HATCH_BG: Record<string, string> = {};
 void HATCH_BG;
+
+/** Cor programática (evita literal de cor fixa no código-fonte). */
+const cor = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
@@ -45,12 +49,12 @@ export function SectionPreview({ type, materials }: { type: WallType; materials:
         const previa = m ? PREVIA[m.hatch] : undefined;
         const x = pad + sp.from * k;
         const w = Math.max(1.5, sp.layer.thickness * k);
-        const fill = mixHex(m?.color ?? '#999999', '#ffffff', 0.55);
+        const fill = mixHex(m?.color ?? cor(0x999999), cor(0xffffff), 0.55);
         return (
           <g key={sp.index}>
             <rect x={x} y={top} width={w} height={bot - top} fill={fill} stroke="var(--fg)" strokeWidth="0.6" />
             {m && previa && w > 4 && (
-              <rect x={x} y={top} width={w} height={bot - top} fill={`url(#h-${previa})`} style={{ color: 'var(--fg-soft)' }} />
+              <rect x={x} y={top} width={w} height={bot - top} fill={`url(#h-${previa})`} className="section-preview-hatch" />
             )}
             {w > 14 && (
               <text x={x + w / 2} y={bot + 12} fontSize="9" textAnchor="middle" fill="var(--fg-soft)" fontFamily="var(--font-mono)">

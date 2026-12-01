@@ -4,7 +4,8 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { emitRevisionCommand, nextRevisionTag } from '../../editor/sheetNumbering.ts';
 import { useUi } from '../../editor/state.ts';
 import { fmtDate, useT } from '../../editor/i18n.ts';
-import { Row, TextField } from '../fields.tsx';
+import { TextField } from '../fields.tsx';
+import { Aviso, Dica, LinhaCampo, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /**
@@ -46,27 +47,22 @@ export function RevisionDialog({ sheetId }: { sheetId: string }): ReactElement |
       sub={`${s.number} · ${s.name}`}
       onClose={close}
       size="narrow"
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={emit}>{t('dlc_btn_issue_revision')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={close} onOk={emit} rotuloOk={t('dlc_btn_issue_revision')} />}
     >
-      <Row label={t('dlc_col_tag')} readOnly>
+      <LinhaCampo rotulo={t('dlc_col_tag')}>
         <span className="val">{tag}</span>
-      </Row>
-      <Row label={t('dlc_date')} htmlFor="rev-date">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_date')} id="rev-date">
         <TextField id="rev-date" value={date} onCommit={setDate} />
-      </Row>
-      <Row label={t('dlc_col_description')} htmlFor="rev-desc">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_col_description')} id="rev-desc">
         <TextField id="rev-desc" value={description} placeholder={t('dlc_ph_revision_desc')} onCommit={setDescription} />
-      </Row>
-      <Row label={t('dlc_author')} htmlFor="rev-by">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_author')} id="rev-by">
         <TextField id="rev-by" value={author} placeholder={t('dlc_ph_revision_author')} onCommit={setAuthor} />
-      </Row>
-      <p className="hint">{t('dlc_revision_hint')}</p>
-      {err ? <p className="error" role="alert">{err}</p> : null}
+      </LinhaCampo>
+      <Dica>{t('dlc_revision_hint')}</Dica>
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );
 }

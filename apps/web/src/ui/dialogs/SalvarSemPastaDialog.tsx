@@ -5,6 +5,7 @@ import { useUi } from '../../editor/state.ts';
 import { editor } from '../../editor/controller.ts';
 import { bibliotecaDoAmbiente } from '../../editor/biblioteca/biblioteca.ts';
 import { publicarBiblioteca } from '../../editor/biblioteca/aoVivo.ts';
+import { Botao, Rodape } from '../kit/index.ts';
 
 /**
  * "Salvar sem pasta escolhida": explica por que o programa quer uma pasta (o Ctrl+S passa a ATUALIZAR o arquivo do
@@ -40,20 +41,12 @@ export function SalvarSemPastaDialog(): ReactElement {
       sub={t('bib_need_folder_sub')}
       size="narrow"
       onClose={close}
-      footer={
-        <>
-          <button className="btn" onClick={() => void baixar()}>
-            {t('bib_download_file')}
-          </button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>
-            {t('dlm_btn_cancel')}
-          </button>
-          <button className="btn primary" autoFocus onClick={() => void escolherPasta()}>
-            {t('bib_choose_folder')}
-          </button>
-        </>
-      }
+      footer={<Rodape
+        esquerda={<Botao onClick={() => void baixar()}>{t('bib_download_file')}</Botao>}
+        onCancelar={close}
+        onOk={() => void escolherPasta()}
+        rotuloOk={t('bib_choose_folder')}
+      />}
     >
       <p>{t('bib_need_folder_text')}</p>
       <ul className="dlg-list">

@@ -13,7 +13,7 @@ import {
 } from '../../editor/optionalComponents.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Icon } from '../Icon.tsx';
+import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
@@ -77,44 +77,31 @@ function ComponentCard(props: CardProps): ReactElement {
           <progress value={status.percent} max={100} />
         </div>
       ) : null}
-      {errorKey ? (
-        <p role="alert" className="oc-card-error">
-          {t(errorKey)}
-        </p>
-      ) : null}
+      {errorKey ? <Aviso nivel="erro">{t(errorKey)}</Aviso> : null}
       <div className="oc-card-actions">
         {status.busy ? (
-          <button type="button" id={`${domPrefix}-cancel`} className="btn" onClick={onCancel}>
-            <Icon name="close" size={14} />
-            <span>{t('comp_btn_cancel')}</span>
-          </button>
+          <Botao id={`${domPrefix}-cancel`} icone="close" onClick={onCancel}>{t('comp_btn_cancel')}</Botao>
         ) : status.installed ? (
-          <button type="button" id={`${domPrefix}-remove`} className="btn" onClick={onRemove}>
-            <Icon name="trash" size={14} />
-            <span>{t('comp_btn_remove')}</span>
-          </button>
+          <Botao id={`${domPrefix}-remove`} icone="trash" onClick={onRemove}>{t('comp_btn_remove')}</Botao>
         ) : (
           <>
-            <button
-              type="button"
+            <Botao
+              variante="primary"
               id={`${domPrefix}-download`}
-              className="btn primary"
+              icone="download"
               disabled={!status.supported}
               onClick={onInstall}
             >
-              <Icon name="download" size={14} />
-              <span>{t('comp_btn_download', { mb: status.sizeEstimateMb })}</span>
-            </button>
-            <button
-              type="button"
+              {t('comp_btn_download', { mb: status.sizeEstimateMb })}
+            </Botao>
+            <Botao
               id={`${domPrefix}-install-file`}
-              className="btn"
+              icone="folder"
               disabled={!status.supported}
               onClick={onInstallFromFile}
             >
-              <Icon name="folder" size={14} />
-              <span>{t('comp_btn_install_file')}</span>
-            </button>
+              {t('comp_btn_install_file')}
+            </Botao>
           </>
         )}
       </div>
@@ -145,14 +132,7 @@ export function OptionalComponentsDialog(): ReactElement {
       sub={t('comp_sub')}
       size="mid"
       onClose={fechar}
-      footer={
-        <>
-          <span className="oc-spacer" />
-          <button type="button" className="btn primary" onClick={fechar}>
-            {t('dlm_btn_close')}
-          </button>
-        </>
-      }
+      footer={<Rodape onFechar={fechar} />}
     >
       <ComponentCard
         id="oidn"

@@ -2,8 +2,10 @@ import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { usePluginResult } from '../../plugins/pluginResult.ts';
+import { Rodape } from '../kit/index.ts';
 import { txt } from '../ribbon/model.ts';
 import { Dialog } from './Dialog.tsx';
+import './kitMigrados.css';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -16,8 +18,8 @@ export function PluginResultDialog(): ReactElement | null {
   const r = usePluginResult((s) => s.result);
   if (!r) return null;
   return (
-    <Dialog title={r.title ? txt(r.title, lang) : t('sup_result_title')} sub={r.pluginName} size="narrow" onClose={fechar} footer={<button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>}>
-      <p style={{ whiteSpace: 'pre-wrap' }}>{txt(r.message, lang)}</p>
+    <Dialog title={r.title ? txt(r.title, lang) : t('sup_result_title')} sub={r.pluginName} size="narrow" onClose={fechar} footer={<Rodape onFechar={fechar} />}>
+      <p className="km-pre">{txt(r.message, lang)}</p>
     </Dialog>
   );
 }

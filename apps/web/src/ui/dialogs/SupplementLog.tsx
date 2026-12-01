@@ -2,8 +2,8 @@ import { useEffect, useId, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import type { PluginLog, PluginLogLevel } from '../../plugins/pluginLog.ts';
 import { filterLog, formatLog } from '../../plugins/supManage.ts';
-
-const COR: Record<PluginLogLevel, string> = { info: 'inherit', warn: '#b26a00', error: '#c62828' };
+import { Botao, Lista } from '../kit/index.ts';
+import './kitMigrados.css';
 
 /** Copia para a área de transferência; `false` quando o ambiente não deixa (nunca lança). */
 async function copiar(text: string): Promise<boolean> {
@@ -30,23 +30,28 @@ export function SupplementLog({ log, pluginId }: { log: PluginLog; pluginId: str
   const all = log.entries(pluginId);
   const shown = filterLog(all, { level, text });
   return (
-    <div role="group" aria-label={t('sup_log_title')} style={{ marginTop: 8 }}>
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+    <div role="group" aria-label={t('sup_log_title')} className="sup-data">
+      <div className="sup-log-row">
         <label htmlFor={`${uid}-lv`}>{t('supj_log_level')}</label>
-        <select id={`${uid}-lv`} value={level} onChange={(e) => setLevel(e.target.value as PluginLogLevel | 'all')}>
-          <option value="all">{t('supj_filter_all')}</option>
-          <option value="info">{t('supj_log_info')}</option>
-          <option value="warn">{t('supj_log_warn')}</option>
-          <option value="error">{t('supj_log_error')}</option>
-        </select>
+        <Lista
+          id={`${uid}-lv`}
+          value={level}
+          opcoes={[
+            { valor: 'all', rotulo: t('supj_filter_all') },
+            { valor: 'info', rotulo: t('supj_log_info') },
+            { valor: 'warn', rotulo: t('supj_log_warn') },
+            { valor: 'error', rotulo: t('supj_log_error') },
+          ]}
+          onChange={(v) => setLevel(v as PluginLogLevel | 'all')}
+        />
         <label htmlFor={`${uid}-tx`}>{t('supj_log_filter')}</label>
         <input id={`${uid}-tx`} type="search" value={text} onChange={(e) => setText(e.target.value)} />
-        <button className="btn" disabled={shown.length === 0} onClick={() => void copiar(formatLog(shown)).then((ok) => setMsg(t(ok ? 'supj_log_copied' : 'supj_log_copy_fail')))}>{t('supj_log_copy')}</button>
-        <button className="btn" disabled={all.length === 0} onClick={() => { log.clear(pluginId); setMsg(null); }}>{t('supj_log_clear')}</button>
+        <Botao disabled={shown.length === 0} onClick={() => void copiar(formatLog(shown)).then((ok) => setMsg(t(ok ? 'supj_log_copied' : 'supj_log_copy_fail')))}>{t('supj_log_copy')}</Botao>
+        <Botao disabled={all.length === 0} onClick={() => { log.clear(pluginId); setMsg(null); }}>{t('supj_log_clear')}</Botao>
       </div>
       <div className="hint" role="status" aria-live="polite">{msg ?? t('supj_log_count', { n: shown.length, total: all.length })}</div>
-      <div role="log" tabIndex={0} aria-label={t('sup_log_title')} style={{ fontFamily: 'monospace', fontSize: 12, maxHeight: 160, overflow: 'auto', marginTop: 4 }}>
-        {shown.length === 0 ? t('sup_log_empty') : shown.map((e, i) => <div key={i} style={{ color: COR[e.level] }}>{new Date(e.at).toLocaleTimeString()} [{e.level}] {e.text}</div>)}
+      <div role="log" tabIndex={0} aria-label={t('sup_log_title')} className="sup-log">
+        {shown.length === 0 ? t('sup_log_empty') : shown.map((e, i) => <div key={i} className={`sup-log-${e.level}`}>{new Date(e.at).toLocaleTimeString()} [{e.level}] {e.text}</div>)}
       </div>
       <p className="hint">{t('supj_log_note')}</p>
     </div>

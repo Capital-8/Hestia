@@ -6,8 +6,10 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { fmtNum, useT } from '../../editor/i18n.ts';
 import { savePdf } from '../../editor/savePdf.ts';
+import { Alternar, Aviso, Botao, Dica, LinhaCampo, Rodape, Vazio } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { TextField } from '../fields.tsx';
+import './kitMigrados.css';
 
 /**
  * Publicação das pranchas (Revit: *Print/Export PDF* em lote; ArchiCAD: *Publisher*): escolhe as pranchas, a ordem, se
@@ -90,23 +92,17 @@ export function PublishDialog(): ReactElement {
       sub={t('dlc_publish_sub')}
       onClose={close}
       size="mid"
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" disabled={busy || selected.length === 0} onClick={() => void publish()}>
-            {busy ? t('dlc_publishing') : oneFile ? t('dlc_btn_publish_pdf') : t('dlc_btn_publish_n_pdf', { n: selected.length })}
-          </button>
-        </>
-      }
+      footer={<Rodape
+        onCancelar={close}
+        onOk={() => void publish()}
+        rotuloOk={busy ? t('dlc_publishing') : oneFile ? t('dlc_btn_publish_pdf') : t('dlc_btn_publish_n_pdf', { n: selected.length })}
+        okDesabilitado={busy || selected.length === 0}
+      />}
     >
-      <label className="pub-row">
-        <span>{t('dlc_base_name')}</span>
+      <LinhaCampo rotulo={t('dlc_base_name')} id="pub-base">
         <TextField id="pub-base" value={base} onCommit={setBase} />
-      </label>
-      <label className="pub-row">
-        <input type="checkbox" checked={oneFile} onChange={(e) => setOneFile(e.target.checked)} />
-        <span>{t('dlc_one_file')}</span>
-      </label>
+      </LinhaCampo>
+      <Alternar checked={oneFile} onChange={setOneFile}>{t('dlc_one_file')}</Alternar>
       <div className="pub-list" role="list">
         {ordered.map((id, i) => {
           const s = sheetOf(p, id);
@@ -114,21 +110,23 @@ export function PublishDialog(): ReactElement {
           const d = sheetDimsMm(s);
           return (
             <div className="pub-item" role="listitem" key={id}>
-              <input type="checkbox" checked={picked.has(id)} aria-label={t('dlc_aria_include_sheet', { number: s.number })} onChange={() => toggle(id)} />
+              <Alternar checked={picked.has(id)} onChange={() => toggle(id)}>
+                <span className="km-sr-only">{t('dlc_aria_include_sheet', { number: s.number })}</span>
+              </Alternar>
               <span className="pub-ord">{i + 1}</span>
               <span className="pub-name">
                 <b>{s.number}</b> {s.name}
                 <span className="val soft"> · {s.size} {fmtNum(d.w, 0, lang)}×{fmtNum(d.h, 0, lang)} mm · {s.viewports.length} {t(s.viewports.length === 1 ? 'dlc_count_view_one' : 'dlc_count_view_many')}{s.revisions?.length ? ` · ${t('dlc_rev_short', { tag: s.titleBlock.revision || s.revisions[s.revisions.length - 1]!.tag })}` : ''}</span>
               </span>
-              <button className="btn small" title={t('dlc_move_up')} disabled={i === 0} onClick={() => move(id, -1)}>↑</button>
-              <button className="btn small" title={t('dlc_move_down')} disabled={i === ordered.length - 1} onClick={() => move(id, 1)}>↓</button>
+              <Botao variante="small" title={t('dlc_move_up')} disabled={i === 0} onClick={() => move(id, -1)}>↑</Botao>
+              <Botao variante="small" title={t('dlc_move_down')} disabled={i === ordered.length - 1} onClick={() => move(id, 1)}>↓</Botao>
             </div>
           );
         })}
-        {sheets.length === 0 ? <p className="val soft">{t('dlc_no_sheets_project')}</p> : null}
+        {sheets.length === 0 ? <Vazio>{t('dlc_no_sheets_project')}</Vazio> : null}
       </div>
-      {err ? <p className="error" role="alert">{err}</p> : null}
-      <p className="val soft">{t('dlc_publish_tip')}</p>
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
+      <Dica>{t('dlc_publish_tip')}</Dica>
     </Dialog>
   );
 }

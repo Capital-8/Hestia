@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { formatQuantity, getWall, profileError, profileMax, profileMean, wallHeight, wallLength, type Id, type ProfilePoint } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { NumField } from '../fields.tsx';
-import { Icon } from '../Icon.tsx';
+import { Aviso, Botao, Dica, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { ProfilePreview } from './ProfilePreview.tsx';
 import { insertPoint, presetDegrau, presetEmpena, presetInclinado, profileRangeError, straightProfile } from './profilePresets.ts';
@@ -41,19 +41,13 @@ export function ProfileDialog({ wallId, onClose }: { wallId: Id; onClose: () => 
       sub={t('dlt_profile_sub', { L: formatQuantity(units, 'length', L), H: formatQuantity(units, 'length', H) })}
       size="mid"
       onClose={onClose}
-      footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={onClose}>{t('stt_cancel')}</button>
-          <button className="btn primary" onClick={ok} disabled={!!err} title={err ?? undefined}>{t('stt_ok')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={onClose} onOk={ok} rotuloOk={t('stt_ok')} okDesabilitado={!!err} />}
     >
       <div className="profile-presets" role="group" aria-label={t('dlt_prof_presets')}>
-        <button id="pf-incl" className="btn small" onClick={() => setPts(presetInclinado(L, H, H + 0.5))}>{t('dlt_prof_sloped')}</button>
-        <button id="pf-empena" className="btn small" onClick={() => setPts(presetEmpena(L, H, H + 1.5))}>{t('dlt_prof_gable')}</button>
-        <button id="pf-degrau" className="btn small" onClick={() => setPts(presetDegrau(L, Math.max(0.1, H - 0.5), H))}>{t('dlt_prof_step')}</button>
-        <button id="pf-remover" className="btn small" onClick={() => setDraft(null)} disabled={draft === null}>{t('dlt_prof_remove')}</button>
+        <Botao variante="small" id="pf-incl" onClick={() => setPts(presetInclinado(L, H, H + 0.5))}>{t('dlt_prof_sloped')}</Botao>
+        <Botao variante="small" id="pf-empena" onClick={() => setPts(presetEmpena(L, H, H + 1.5))}>{t('dlt_prof_gable')}</Botao>
+        <Botao variante="small" id="pf-degrau" onClick={() => setPts(presetDegrau(L, Math.max(0.1, H - 0.5), H))}>{t('dlt_prof_step')}</Botao>
+        <Botao variante="small" id="pf-remover" onClick={() => setDraft(null)} disabled={draft === null}>{t('dlt_prof_remove')}</Botao>
       </div>
       <PreviaConfig
         minConfig={280}
@@ -72,19 +66,17 @@ export function ProfileDialog({ wallId, onClose }: { wallId: Id; onClose: () => 
                       <td><NumField id={`pf-t-${i}`} value={q.t} quantity="length" onCommit={(v) => edit(i, { t: v })} /></td>
                       <td><NumField id={`pf-h-${i}`} value={q.h} quantity="length" onCommit={(v) => edit(i, { h: v })} /></td>
                       <td>
-                        <button id={`pf-del-${i}`} className="ibtn" onClick={() => removeAt(i)} disabled={pts.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={pts.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')}>
-                          <Icon name="close" size={14} />
-                        </button>
+                        <Botao variante="icon" icone="close" id={`pf-del-${i}`} onClick={() => removeAt(i)} disabled={pts.length <= 2} aria-label={t('dlt_a11y_delete_point', { n: i + 1 })} title={pts.length <= 2 ? t('dlt_profile_min_points') : t('dlt_delete_point')} />
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
               <div className="profile-actions">
-                <button id="pf-add" className="btn small" onClick={() => setPts(insertPoint(pts, L))}>{t('dlt_profile_add_point')}</button>
+                <Botao variante="small" id="pf-add" onClick={() => setPts(insertPoint(pts, L))}>{t('dlt_profile_add_point')}</Botao>
               </div>
-              {err ? <p className="error profile-error" role="alert">{err}</p> : null}
-              {draft === null && <p className="hint profile-hint">{t('dlt_profile_straight_hint')}</p>}
+              {err ? <Aviso nivel="erro">{err}</Aviso> : null}
+              {draft === null && <Dica>{t('dlt_profile_straight_hint')}</Dica>}
             </div>
           </>
         }
