@@ -272,6 +272,24 @@ impl CapturePrepStage {
     }
 }
 
+/// Guarda compartilhada de cancelamento e prazo para o preparo de nuvens e DDGI na captura.
+struct CapturePrepGuard<'a> {
+    cancel: &'a dyn Fn() -> bool,
+    deadline_at: Option<Instant>,
+}
+
+impl CapturePrepGuard<'_> {
+    fn check(&self) -> Result<(), FrameError> {
+        if (self.cancel)() {
+            return Err(FrameError::Cancelled);
+        }
+        if self.deadline_at.is_some_and(|at| Instant::now() >= at) {
+            return Err(FrameError::Timeout);
+        }
+        Ok(())
+    }
+}
+
 /// Frequência de relato das fases de preparação: um evento a cada `N` quadros/passos evita
 /// inundar o fio em 60 Hz e mantém a barra andando (`PROTOCOLO §3.10`, ≤ 10 Hz aproximado).
 // spec: ficha W75 (2026-11-28) — 8 quadros de nuvem e 4 despachos do DDGI por evento.
@@ -1935,19 +1953,13 @@ impl FrameGraph {
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
-        cancel: &dyn Fn() -> bool,
-        deadline_at: Option<Instant>,
+        guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if !self.effective_gi_plan(plan.tier).enabled {
             return Ok(());
         }
-        if cancel() {
-            return Err(FrameError::Cancelled);
-        }
-        if deadline_at.is_some_and(|at| Instant::now() >= at) {
-            return Err(FrameError::Timeout);
-        }
+        guard.check()?;
         progress(0.0);
         let sky = SkyParams::from_settings(settings);
         let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
@@ -1994,9 +2006,9 @@ impl FrameGraph {
             rt_frame: 1,
             readback: Readback::None,
             gi_capture_freeze: false,
-            deadline_at,
+            deadline_at: guard.deadline_at,
         };
-        self.render_once_cancellable(scene, camera, settings, plan, prep, cancel)?;
+        self.render_once_cancellable(scene, camera, settings, plan, prep, guard.cancel)?;
         let Some(rt_scene) = self.rt_scene.as_ref() else {
             return Ok(());
         };
@@ -2031,12 +2043,7 @@ impl FrameGraph {
                 break;
             }
             for _ in 0..dispatches_per_pass {
-                if cancel() {
-                    return Err(FrameError::Cancelled);
-                }
-                if deadline_at.is_some_and(|at| Instant::now() >= at) {
-                    return Err(FrameError::Timeout);
-                }
+                guard.check()?;
                 let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                     label: Some("hestia.ddgi.prep"),
                 });
@@ -2119,12 +2126,13 @@ impl FrameGraph {
             self.capture_exposure_ev,
             self.preview_exposure_ev,
         );
-        self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, deadline_at, &mut |fraction| {
+        let guard = CapturePrepGuard { cancel, deadline_at };
+        self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |fraction| {
             progress(CapturePrepStage::Clouds, fraction);
         })?;
         // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
         if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-            self.prepare_capture_gi(scene, camera, settings, &plan, cancel, deadline_at, &mut |fraction| {
+            self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |fraction| {
                 progress(CapturePrepStage::IndirectLight, fraction);
             })?;
         }
@@ -2172,9 +2180,10 @@ impl FrameGraph {
             self.preview_exposure_ev,
         );
         if opts.warm_resources {
-            self.prepare_capture_clouds(scene, camera, settings, &plan, cancel, None, &mut |_| {})?;
+            let guard = CapturePrepGuard { cancel, deadline_at: None };
+            self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {})?;
             if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-                self.prepare_capture_gi(scene, camera, settings, &plan, cancel, None, &mut |_| {})?;
+                self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {})?;
             }
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
@@ -2301,8 +2310,7 @@ impl FrameGraph {
         camera: &Camera,
         settings: &RenderSettings,
         plan: &QualityPlan,
-        cancel: &dyn Fn() -> bool,
-        deadline_at: Option<Instant>,
+        guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if self.is_cloud_cache_warm(settings, plan) {
@@ -2310,12 +2318,7 @@ impl FrameGraph {
         }
         progress(0.0);
         for frame in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
-            if cancel() {
-                return Err(FrameError::Cancelled);
-            }
-            if deadline_at.is_some_and(|at| Instant::now() >= at) {
-                return Err(FrameError::Timeout);
-            }
+            guard.check()?;
             let options = FrameOptions {
                 sample: None,
                 taa_on: false,
@@ -2324,9 +2327,9 @@ impl FrameGraph {
                 rt_frame: 1,
                 readback: Readback::None,
                 gi_capture_freeze: false,
-                deadline_at,
+                deadline_at: guard.deadline_at,
             };
-            self.render_once_cancellable(scene, camera, settings, plan, options, cancel)?;
+            self.render_once_cancellable(scene, camera, settings, plan, options, guard.cancel)?;
             let Some(link) = self.atmosphere.as_ref() else {
                 // Céu GPU indisponível: o gradiente analítico não tem cache de nuvens.
                 break;
