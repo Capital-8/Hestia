@@ -13,6 +13,7 @@ import { LinhaCampo } from './LinhaCampo.tsx';
 import { carregarJanela, chaveJanela, esquecerJanela, guardarJanela, lerRetangulo } from './persistencia.ts';
 import { Rodape } from './Rodape.tsx';
 import { Secao } from './Secao.tsx';
+import { decidirTecla, type ContextoTecla, type TeclaJanela } from './teclado.ts';
 import { proximoHabilitado, Segmentado } from './Segmentado.tsx';
 
 const AREA = { w: 1000, h: 700 };
@@ -278,5 +279,88 @@ describe('i18n: botões comuns do kit (chave única, 7 idiomas)', () => {
     expect(I18N.en.kit_cancelar).toBe('Cancel');
     expect(I18N.de.kit_cancelar).toBe('Abbrechen');
     expect(I18N.pl.kit_exportar_csv).toBe('Eksportuj CSV');
+  });
+});
+
+describe('Janela: teclado (Esc, Ctrl+Enter, trap de foco)', () => {
+  const tecla = (key: string, extra: Partial<TeclaJanela> = {}): TeclaJanela => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, ...extra });
+  const ctx = (extra: Partial<ContextoTecla> = {}): ContextoTecla => ({ emSelect: false, gerenciar: true, temSubmit: true, nItens: 3, focoDentro: true, focoNoPrimeiro: false, focoNoUltimo: false, ...extra });
+  it('Esc fecha, mesmo sem trap de foco, mas não com uma lista (select) aberta', () => {
+    expect(decidirTecla(tecla('Escape'), ctx())).toBe('fechar');
+    expect(decidirTecla(tecla('Escape'), ctx({ gerenciar: false }))).toBe('fechar');
+    expect(decidirTecla(tecla('Escape'), ctx({ emSelect: true }))).toBeNull();
+  });
+  it('Ctrl+Enter e Cmd+Enter enviam só com onSubmit e trap ligado; Enter puro passa', () => {
+    expect(decidirTecla(tecla('Enter', { ctrlKey: true }), ctx())).toBe('submeter');
+    expect(decidirTecla(tecla('Enter', { metaKey: true }), ctx())).toBe('submeter');
+    expect(decidirTecla(tecla('Enter'), ctx())).toBeNull();
+    expect(decidirTecla(tecla('Enter', { ctrlKey: true }), ctx({ temSubmit: false }))).toBeNull();
+    expect(decidirTecla(tecla('Enter', { ctrlKey: true }), ctx({ gerenciar: false }))).toBeNull();
+    expect(decidirTecla(tecla('Enter', { ctrlKey: true }), ctx({ emSelect: true }))).toBeNull();
+  });
+  it('Tab no último volta ao primeiro; Shift+Tab no primeiro vai ao último; no meio passa', () => {
+    expect(decidirTecla(tecla('Tab'), ctx({ focoNoUltimo: true }))).toBe('focar-primeiro');
+    expect(decidirTecla(tecla('Tab', { shiftKey: true }), ctx({ focoNoPrimeiro: true }))).toBe('focar-ultimo');
+    expect(decidirTecla(tecla('Tab'), ctx())).toBeNull();
+    expect(decidirTecla(tecla('Tab', { shiftKey: true }), ctx({ focoNoUltimo: true }))).toBeNull();
+  });
+  it('foco fora da janela é puxado para dentro; sem focáveis ou sem trap, o Tab passa', () => {
+    expect(decidirTecla(tecla('Tab'), ctx({ focoDentro: false }))).toBe('focar-primeiro');
+    expect(decidirTecla(tecla('Tab', { shiftKey: true }), ctx({ focoDentro: false }))).toBe('focar-ultimo');
+    expect(decidirTecla(tecla('Tab'), ctx({ nItens: 0, focoDentro: false }))).toBeNull();
+    expect(decidirTecla(tecla('Tab'), ctx({ gerenciar: false, focoNoUltimo: true }))).toBeNull();
+  });
+});
+
+describe('Janela: posição e tamanho lembrados por id, e limites', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const memoria = (): void => {
+    const m = new Map<string, string>();
+    vi.stubGlobal('localStorage', { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) });
+  };
+  it('cada id guarda o seu retângulo e esquecer um não apaga o outro', () => {
+    memoria();
+    guardarJanela('tipo-parede', { x: 10, y: 20, w: 500, h: 300 });
+    guardarJanela('materiais', { x: 50, y: 60, w: 900, h: 600 });
+    expect(carregarJanela('tipo-parede')).toEqual({ x: 10, y: 20, w: 500, h: 300 });
+    expect(carregarJanela('materiais')).toEqual({ x: 50, y: 60, w: 900, h: 600 });
+    expect(carregarJanela('outra')).toBeNull();
+    esquecerJanela('tipo-parede');
+    expect(carregarJanela('tipo-parede')).toBeNull();
+    expect(carregarJanela('materiais')).not.toBeNull();
+  });
+  it('o retângulo lembrado volta clampado quando a tela encolheu', () => {
+    memoria();
+    guardarJanela('grande', { x: 400, y: 300, w: 1200, h: 800 });
+    const area = { w: 1000, h: 600 };
+    const r = ajustar(carregarJanela('grande')!, limitesDe('XG', area), area);
+    expect(r.x + r.w).toBeLessThanOrEqual(area.w);
+    expect(r.y + r.h).toBeLessThanOrEqual(area.h);
+    expect(r.x).toBeGreaterThanOrEqual(0);
+    expect(r.y).toBeGreaterThanOrEqual(0);
+  });
+  it('arrastar e redimensionar nunca deixam o título fora da tela (arraste extremo nos quatro cantos)', () => {
+    for (const [dx, dy] of [[-5000, -5000], [5000, -5000], [-5000, 5000], [5000, 5000]] as const) {
+      const r = mover(R, dx, dy, AREA);
+      expect(r.x).toBeGreaterThanOrEqual(0);
+      expect(r.y).toBeGreaterThanOrEqual(0);
+      expect(r.x + r.w).toBeLessThanOrEqual(AREA.w);
+      expect(r.y + r.h).toBeLessThanOrEqual(AREA.h);
+    }
+  });
+  it('redimensionar por qualquer borda respeita mínimo e máximo', () => {
+    for (const d of ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'] as const) {
+      for (const [dx, dy] of [[-5000, -5000], [5000, 5000]] as const) {
+        const r = redimensionar(R, d, dx, dy, LIM, AREA);
+        expect(r.w, `${d} ${dx}`).toBeGreaterThanOrEqual(LIM.minW);
+        expect(r.w).toBeLessThanOrEqual(LIM.maxW);
+        expect(r.h).toBeGreaterThanOrEqual(LIM.minH);
+        expect(r.h).toBeLessThanOrEqual(LIM.maxH);
+        expect(r.x).toBeGreaterThanOrEqual(0);
+        expect(r.y).toBeGreaterThanOrEqual(0);
+        expect(r.x + r.w).toBeLessThanOrEqual(AREA.w);
+        expect(r.y + r.h).toBeLessThanOrEqual(AREA.h);
+      }
+    }
   });
 });

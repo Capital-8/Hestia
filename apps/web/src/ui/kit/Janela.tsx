@@ -2,6 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Pointer
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
 import { ajustar, DIRECOES, limitesDe, mover, redimensionar, type Area, type Direcao, type Retangulo, type TamanhoJanela } from './geometria.ts';
+import { decidirTecla } from './teclado.ts';
 import { carregarJanela, esquecerJanela, guardarJanela } from './persistencia.ts';
 import './kit.css';
 
@@ -132,40 +133,23 @@ export function Janela({
       alvo?.focus();
     }
     const h = (e: KeyboardEvent): void => {
-      const alvo = e.target;
-      const emSelect = alvo instanceof HTMLSelectElement;
-      if (e.key === 'Escape') {
-        if (emSelect) return;
-        e.stopPropagation();
-        fecharRef.current();
-        return;
-      }
-      if (!manage) return;
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-        const submit = submitRef.current;
-        if (!submit || emSelect) return;
-        e.preventDefault();
-        e.stopPropagation();
-        submit();
-        return;
-      }
-      if (e.key === 'Tab' && box) {
-        const itens = focaveis(box);
-        if (!itens.length) return;
-        const primeiro = itens[0]!;
-        const ultimo = itens[itens.length - 1]!;
-        const ativo = document.activeElement;
-        if (!box.contains(ativo)) {
-          e.preventDefault();
-          (e.shiftKey ? ultimo : primeiro).focus();
-        } else if (e.shiftKey && ativo === primeiro) {
-          e.preventDefault();
-          ultimo.focus();
-        } else if (!e.shiftKey && ativo === ultimo) {
-          e.preventDefault();
-          primeiro.focus();
-        }
-      }
+      const itens = e.key === 'Tab' && box ? focaveis(box) : [];
+      const ativo = document.activeElement;
+      const acao = decidirTecla(e, {
+        emSelect: e.target instanceof HTMLSelectElement,
+        gerenciar: manage,
+        temSubmit: submitRef.current !== undefined,
+        nItens: itens.length,
+        focoDentro: !!box && box.contains(ativo),
+        focoNoPrimeiro: ativo === itens[0],
+        focoNoUltimo: ativo === itens[itens.length - 1],
+      });
+      if (acao === null) return;
+      if (acao !== 'focar-primeiro' && acao !== 'focar-ultimo') e.stopPropagation();
+      if (acao !== 'fechar') e.preventDefault();
+      if (acao === 'fechar') fecharRef.current();
+      else if (acao === 'submeter') submitRef.current?.();
+      else (acao === 'focar-primeiro' ? itens[0] : itens[itens.length - 1])?.focus();
     };
     window.addEventListener('keydown', h, true);
     return () => {
