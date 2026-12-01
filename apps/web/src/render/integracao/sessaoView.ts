@@ -63,7 +63,7 @@ import { FilaEsferasMaterial } from '../materiais/filaEsferas.ts';
 import { expandirMateriaisParaScene, prepararTexturasDeMaterial } from '../materiais/paraSceneMaterial.ts';
 import { supervisorDaView } from '../supervisor.ts';
 import { relogioSessaoPadrao } from '../session/boot.ts';
-import { esquecerUltimoQuadro } from '../present/controlador.ts';
+import { esquecerSessaoPrimeiroFrame, esquecerUltimoQuadro } from '../present/controlador.ts';
 import { AberturaQuente, prepararTexturasDaCena, projectIdDoProjeto } from './aberturaQuente.ts';
 import { gravarMetadadosDoResultado, resolverPastaCapturas } from './capturaSessao.ts';
 import { capturarComPasta } from './capturaPasta.ts';
@@ -341,6 +341,10 @@ export class IntegracaoRenderView {
     // A casca não pode continuar anunciando cena/contagem do projeto fechado.
     useRenderView.setState({ elements: null });
     esquecerUltimoQuadro();
+    if (this.adaptador) {
+      esquecerSessaoPrimeiroFrame(this.adaptador);
+      this.adaptador = null;
+    }
   }
 
   /**

@@ -52,6 +52,8 @@ pub struct Retained {
     pub dispatch: Dispatch,
     /// Pipelines pré-compilados no arranque do sidecar antes mesmo de a view Render abrir.
     pub preview_warmup: Option<Aquecimento<FrameGraph>>,
+    /// `FrameGraph` retido após queda/fechamento de socket para reconexões rápidas sem recompilar pipelines.
+    pub preview_graph: Option<FrameGraph>,
 }
 
 impl std::fmt::Debug for Retained {
@@ -61,6 +63,7 @@ impl std::fmt::Debug for Retained {
             .field("scene", &self.scene)
             .field("dispatch", &self.dispatch)
             .field("preview_warmup", &self.preview_warmup.as_ref().map(Aquecimento::pendente))
+            .field("preview_graph", &self.preview_graph.is_some())
             .finish()
     }
 }
@@ -188,12 +191,33 @@ pub fn run_connection(
     hello_config: &HelloConfig,
     limits: &ProtocolLimits,
 ) -> End {
-    let end = run_connection_inner(ws, state, retained, mode, lockout, logger, shutdown, hello_config, limits);
-    if matches!(end, End::Closed(_)) {
-        // `A1-RR`: job ativo não sobrevive à queda. Sem encerrar aqui, toda reconexão herdaria
-        // `busy` e o snapshot do `hello.resume` seria recusado por `JobActive` para sempre.
-        if let Some(outcome) = retained.dispatch.abort_job(&mut retained.scene) {
-            log_job_released(logger, "queda da conexão", &outcome);
+    let mut preview: Option<PreviewRenderer> = None;
+    let end = run_connection_inner(
+        ws,
+        state,
+        retained,
+        mode,
+        lockout,
+        logger,
+        shutdown,
+        hello_config,
+        limits,
+        &mut preview,
+    );
+    match end {
+        End::Closed(_) => {
+            // `A1-RR`: job ativo não sobrevive à queda. Sem encerrar aqui, toda reconexão herdaria
+            // `busy` e o snapshot do `hello.resume` seria recusado por `JobActive` para sempre.
+            if let Some(outcome) = retained.dispatch.abort_job(&mut retained.scene) {
+                log_job_released(logger, "queda da conexão", &outcome);
+            }
+            if let Some(graph) = preview.take().and_then(PreviewRenderer::into_graph) {
+                retained.preview_graph = Some(graph);
+            }
+        }
+        End::Quit(_) => {
+            drop(preview.take());
+            retained.preview_graph = None;
         }
     }
     end
@@ -211,6 +235,7 @@ fn run_connection_inner(
     shutdown: &Shutdown,
     hello_config: &HelloConfig,
     limits: &ProtocolLimits,
+    preview: &mut Option<PreviewRenderer>,
 ) -> End {
     let auth_required = mode.token().is_some();
     state.authenticated = false;
@@ -221,6 +246,7 @@ fn run_connection_inner(
         scene,
         dispatch,
         preview_warmup,
+        preview_graph,
     } = retained;
     if let Some(outcome) = dispatch.begin_connection(scene, 0) {
         log_job_released(logger, "início da conexão", &outcome);
@@ -228,7 +254,6 @@ fn run_connection_inner(
     let mut channel = SceneChannel::new(*limits);
     // Produtor da prévia (`F1.10`): criado só quando a fase chega a `Preview`. Falha de GPU/canal
     // desliga o loop nesta conexão (não derruba a sessão); os frames são transientes.
-    let mut preview: Option<PreviewRenderer> = None;
     let mut preview_off = false;
     let mut preview_errors = 0_u64;
     // W35a: no tique seguinte ao terminal do still, rearma a janela da prévia para o quadro
@@ -326,7 +351,7 @@ fn run_connection_inner(
                         limits,
                         &mut channel,
                         requested_resume,
-                        &mut preview,
+                        preview,
                     );
                     if let Err(end) = result {
                         return end;
@@ -416,7 +441,8 @@ fn run_connection_inner(
             if let Some(end) = render_preview(
                 &mut preview_busy,
                 &mut peer,
-                &mut preview,
+                preview,
+                preview_graph,
                 preview_warmup,
                 &mut preview_off,
                 &mut preview_errors,
@@ -435,7 +461,7 @@ fn run_connection_inner(
                 }
             }
         }
-        if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, &mut preview) {
+        if let Some(end) = poll_job(&mut peer, scene, dispatch, logger, preview) {
             return end;
         }
     }
@@ -459,6 +485,7 @@ fn render_preview(
     busy: &mut bool,
     peer: &mut Peer,
     preview: &mut Option<PreviewRenderer>,
+    preview_graph: &mut Option<FrameGraph>,
     preview_warmup: &mut Option<Aquecimento<FrameGraph>>,
     off: &mut bool,
     errors: &mut u64,
@@ -471,12 +498,13 @@ fn render_preview(
     if *off || announced == PreviewChannel::None {
         if announced == PreviewChannel::None {
             *preview_warmup = None;
+            *preview_graph = None;
         }
         return None;
     }
     if preview.is_none() {
         emit_prepare_stage(peer, PrepareStage::MateriaisShaders, None, None);
-        match PreviewRenderer::open_with_warmup(preview_warmup.as_mut()) {
+        match PreviewRenderer::open_with_graph(preview_graph.take(), preview_warmup.as_mut()) {
             Ok(renderer) => {
                 let (width, height) = renderer.base_dimensions();
                 let hit = renderer.warmup_hit();
@@ -987,8 +1015,15 @@ fn dispatch_message(
                 logger.warn("session", "welcome.heartbeatMs fora da faixa; mantendo 5 s");
             }
             // Sessão nova na mesma conexão: nada da sessão anterior pode valer (câmera, settings, fase).
-            if !welcome.resumed && dispatch.phase() != SessionPhase::AwaitingScene {
-                dispatch.begin_session(now);
+            if !welcome.resumed {
+                if dispatch.phase() != SessionPhase::AwaitingScene {
+                    dispatch.begin_session(now);
+                }
+                if let Some(renderer) = preview.as_mut() {
+                    renderer.begin_session();
+                    emit_prepare_stage(peer, PrepareStage::MateriaisShaders, None, None);
+                    emit_prepare_stage(peer, PrepareStage::Iluminacao, Some(true), None);
+                }
             }
             dispatch.set_camera_mode(welcome.camera_mode);
             logger.info(

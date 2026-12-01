@@ -1769,3 +1769,161 @@ fn prewarm_gpu_emite_etapas_e_reaproveita_grafo_na_previa() {
 
     encerra_pelo_bye(&mut sidecar, &mut ws);
 }
+
+fn wait_ack(ws: &mut Ws, expected_seq: u32) {
+    loop {
+        let frame = recv_control(ws);
+        if frame["t"] == "ack" {
+            assert_eq!(frame["ack"], expected_seq, "esperado ack {expected_seq}, recebido {frame}");
+            return;
+        }
+        // Em reconexão TCP com `resumed: false`, o sidecar também emite `scene.resync(resume_mismatch)` antes/depois do ack.
+        if frame["t"] == "scene.resync" {
+            continue;
+        }
+        panic!("esperado ack {expected_seq}, recebido {frame}");
+    }
+}
+
+fn recv_first_preview_and_pronto(ws: &mut Ws, timeout: Duration) -> Result<Duration, String> {
+    let previous = read_timeout(ws);
+    set_read_timeout(ws, Some(Duration::from_millis(50)));
+    let started = Instant::now();
+    let deadline = started + timeout;
+    let mut saw_binary = false;
+    let mut saw_pronto = false;
+    let out = loop {
+        if saw_binary && saw_pronto {
+            break Ok(started.elapsed());
+        }
+        if Instant::now() >= deadline {
+            break Err(format!(
+                "timeout após {} ms (binary={saw_binary}, pronto={saw_pronto})",
+                timeout.as_millis()
+            ));
+        }
+        match ws.read() {
+            Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
+                saw_binary = true;
+            }
+            Ok(Message::Text(text)) => {
+                if let Ok(value) = serde_json::from_str::<Value>(&text) {
+                    ack_numbered(ws, &value);
+                    if value["t"] == "render.prepare.stage" && value["stage"] == "pronto" {
+                        saw_pronto = true;
+                    }
+                }
+            }
+            Ok(Message::Close(frame)) => {
+                break Err(format!("conexão fechada antes do 1º quadro: {frame:?}"));
+            }
+            Ok(_) => {}
+            Err(tungstenite::Error::Io(err))
+                if matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(err) => break Err(format!("erro no fio antes do 1º quadro: {err}")),
+        }
+    };
+    set_read_timeout(ws, previous);
+    out
+}
+
+fn enviar_abertura_sessao(ws: &mut Ws, next_seq: &mut u32, session: &str, scene_rev: u64) -> Duration {
+    let s1 = *next_seq;
+    *next_seq += 1;
+    let mut w = welcome(s1, session);
+    w["render"]["sceneRevision"] = json!(scene_rev);
+    send(ws, w);
+    wait_ack(ws, s1);
+
+    let s2 = *next_seq;
+    *next_seq += 1;
+    send(ws, snapshot_message(s2, scene_rev));
+    wait_ack(ws, s2);
+
+    let s3 = *next_seq;
+    *next_seq += 1;
+    send(
+        ws,
+        json!({"t": "render.settings.set", "seq": s3, "settingsRev": 1, "settings": settings_do_protocolo()}),
+    );
+    wait_ack(ws, s3);
+
+    let s4 = *next_seq;
+    *next_seq += 1;
+    send(
+        ws,
+        json!({"t": "camera.update", "seq": s4, "cameraRev": 1, "origin": "hestia", "camera": camera_value()}),
+    );
+    wait_ack(ws, s4);
+
+    recv_first_preview_and_pronto(ws, Duration::from_millis(3_000))
+        .unwrap_or_else(|err| panic!("sessão {session}: {err}"))
+}
+
+#[test]
+fn abrir_sessao_primeiro_quadro_em_ate_3000ms_prewarm_on_e_off() {
+    if !gpu_available("abrir_sessao_primeiro_quadro_em_ate_3000ms_prewarm_on_e_off") {
+        return;
+    }
+    for (nome, prewarm) in [("primeiro-frame-prewarm-1", "1"), ("primeiro-frame-prewarm-0", "0")] {
+        let mut sidecar = Sidecar::start_with_env(nome, &["--no-require-token"], &[("HESTIA_PREWARM_GPU", prewarm)]);
+        if prewarm == "1" {
+            sidecar.wait_log("pré-aquecimento GPU iniciado");
+            std::thread::sleep(Duration::from_millis(600));
+        }
+        let mut ws = sidecar.connect_ok();
+        let hello = recv_json(&mut ws);
+        ack_numbered(&mut ws, &hello);
+        let mut seq = 1_u32;
+        let elapsed = enviar_abertura_sessao(&mut ws, &mut seq, &format!("s_{prewarm}"), 1);
+        assert!(
+            elapsed <= Duration::from_millis(3_000),
+            "PREWARM={prewarm} estourou 3000 ms: {elapsed:?}"
+        );
+        encerra_pelo_bye(&mut sidecar, &mut ws);
+    }
+}
+
+#[test]
+fn abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_preso() {
+    if !gpu_available("abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_preso") {
+        return;
+    }
+    let mut sidecar = Sidecar::start_with_env(
+        "reabrir-20x",
+        &["--no-require-token"],
+        &[("HESTIA_PREWARM_GPU", "1")],
+    );
+    sidecar.wait_log("pré-aquecimento GPU iniciado");
+    std::thread::sleep(Duration::from_millis(600));
+
+    // Caso 1: pré-aquecimento mantém a conexão WebSocket viva e cada reabertura manda novo `welcome(resumed=false)`
+    // com cena e settings recomeçando em `revision=1, settingsRev=1, cameraRev=1`.
+    let mut ws = sidecar.connect_ok();
+    let hello = recv_json(&mut ws);
+    ack_numbered(&mut ws, &hello);
+    let mut seq = 1_u32;
+    for i in 1..=20_u32 {
+        let elapsed = enviar_abertura_sessao(&mut ws, &mut seq, &format!("s_live_{i}"), 1);
+        assert!(
+            elapsed <= Duration::from_millis(3_000),
+            "abertura {i}/20 na mesma conexão estourou 3000 ms: {elapsed:?}"
+        );
+    }
+
+    // Caso 2: queda/reconexão de socket reaproveitando o grafo retido no sidecar.
+    for i in 1..=3_u32 {
+        drop(ws);
+        ws = sidecar.connect_ok();
+        let hello = recv_json(&mut ws);
+        ack_numbered(&mut ws, &hello);
+        let mut seq_conn = 1_u32;
+        let elapsed = enviar_abertura_sessao(&mut ws, &mut seq_conn, &format!("s_reconn_{i}"), 1);
+        assert!(
+            elapsed <= Duration::from_millis(3_000),
+            "reconexão {i}/3 estourou 3000 ms: {elapsed:?}"
+        );
+    }
+
+    encerra_pelo_bye(&mut sidecar, &mut ws);
+}

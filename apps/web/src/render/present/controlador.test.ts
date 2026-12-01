@@ -488,5 +488,23 @@ describe('ControladorApresentacao — voltar para a aba (F1.20/D2)', () => {
     expect(telaB.desenhar).not.toHaveBeenCalled();
     b.parar();
   });
+
+  it('reabrir a sessão (esquecerSessaoPrimeiroFrame) dispara primeiroFrameApresentado 20 vezes seguidas', async () => {
+    const mod = await import('./controlador.ts');
+    const esquecer = (mod as unknown as { esquecerSessaoPrimeiroFrame?: (s: object) => void }).esquecerSessaoPrimeiroFrame;
+    expect(typeof esquecer).toBe('function');
+
+    const alvo = sessao();
+    for (let i = 1; i <= 20; i += 1) {
+      const tela = apresentador();
+      const ctrl = new ControladorApresentacao({ canal: 'none', apresentador: tela, sessao: alvo, aoFps: () => {}, agora: () => i });
+      ctrl.iniciar();
+      expect(ctrl.apresentar(quadro(i))).toBe(true);
+      ctrl.parar();
+      esquecerUltimoQuadro();
+      esquecer!(alvo);
+    }
+    expect(alvo.primeiroFrameApresentado).toHaveBeenCalledTimes(20);
+  });
 });
 

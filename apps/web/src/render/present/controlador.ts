@@ -88,6 +88,14 @@ export function esquecerUltimoQuadro(): void {
   ultimoQuadro = null;
 }
 
+/**
+ * Remove a sessão da lista de primeiro frame já sinalizado quando a view fecha (`fechar()`),
+ * permitindo que reaberturas na mesma instância do app resolvam o sinal de boot normalmente.
+ */
+export function esquecerSessaoPrimeiroFrame(sessao: object): void {
+  sessoesComPrimeiroFrame.delete(sessao);
+}
+
 /** Último quadro RGBA já desenhado na prévia (usado para gerar miniaturas de cena sem novo render). */
 export function ultimoQuadroPrevia(): QuadroPrevia | null {
   return ultimoQuadro ? ultimoQuadro.quadro : null;

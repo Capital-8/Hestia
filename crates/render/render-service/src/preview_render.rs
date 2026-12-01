@@ -407,6 +407,12 @@ impl PreviewRenderer {
 
     /// Abre o canal de prévia reaproveitando um `FrameGraph` pré-compilado em segundo plano quando existir.
     pub fn open_with_warmup(warmup: Option<&mut Aquecimento<FrameGraph>>) -> Result<Self, String> {
+        Self::open_with_graph(None, warmup)
+    }
+
+    /// Abre o canal de prévia reaproveitando primeiro um `FrameGraph` retido (reconexão) ou,
+    /// caso contrário, o pré-aquecido na subida do sidecar.
+    pub fn open_with_graph(reused: Option<FrameGraph>, warmup: Option<&mut Aquecimento<FrameGraph>>) -> Result<Self, String> {
         // Teto do perfil; no `shm` o segmento anexado manda e pode ter o tamanho real da
         // exibição (o app o cria antes do spawn — `§3.5` #1). O `ws` usa este teto porque o
         // quadro do fallback não carrega `width`/`height` no fio (`§6.5`).
@@ -418,7 +424,10 @@ impl PreviewRenderer {
         }
         let base = sink.geometry();
         let mut warmup_hit = false;
-        let graph = if let Some(prewarm) = warmup.and_then(|w| w.take_or_wait(std::time::Duration::from_secs(6))) {
+        let graph = if let Some(prev) = reused.filter(|g| g.width() == base.width && g.height() == base.height) {
+            warmup_hit = true;
+            prev
+        } else if let Some(prewarm) = warmup.and_then(|w| w.take_or_wait(std::time::Duration::from_secs(6))) {
             if prewarm.width() == base.width && prewarm.height() == base.height {
                 warmup_hit = true;
                 prewarm
@@ -461,6 +470,31 @@ impl PreviewRenderer {
     #[must_use]
     pub const fn warmup_hit(&self) -> bool {
         self.warmup_hit
+    }
+
+    /// Reinicia o estado de sessão da prévia quando uma nova sessão (`welcome` com `resumed: false`)
+    /// começa na mesma conexão WebSocket, mantendo o `FrameGraph` quente e o canal abertos.
+    pub fn begin_session(&mut self) {
+        self.last_profile = None;
+        self.adaptive = AdaptivePreview::new(self.base);
+        self.orcamento.reiniciar();
+        self.repouso.reiniciar();
+        self.submissoes.clear();
+        self.descartar_antes_seq = self.proxima_seq;
+        self.idle_capture_seed = None;
+        self.ultima_chave = None;
+        self.ultima_pose = None;
+        self.gate = PreviewGate::default();
+        self.scene_cache = None;
+        self.settings_cache = None;
+        self.rendered = 0;
+        self.warmup_hit = true;
+    }
+
+    /// Extrai o `FrameGraph` quente ao encerrar uma conexão temporária para reutilizá-lo na reconexão.
+    #[must_use]
+    pub fn into_graph(mut self) -> Option<FrameGraph> {
+        self.graph.take()
     }
 
     /// W75: grafo da captura já pré-aquecido (pipelines + mapa de sombra + DDGI), se a thread de

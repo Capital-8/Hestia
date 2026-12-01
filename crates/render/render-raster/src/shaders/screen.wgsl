@@ -418,24 +418,48 @@ fn spiral_offset(i: u32, count: u32, rot: f32) -> vec2<f32> {
     return vec2<f32>(cos(angle), sin(angle)) * radius;
 }
 
-// 1 se o receptor é iluminado frente ao texel (`d_receptor ≥ d_mapa`), 0 se ocluído.
-fn lit_texel(c: u32, texel: vec2<i32>, d_receptor: f32) -> f32 {
+// 1 se o receptor é iluminado frente ao texel (`d_r + dir_gap >= d_mapa`), 0 se ocluído.
+// Avalia a altura do plano do receptor no centro exato do texel amostrado (`q + 0.5 - uv_ref`),
+// descontando `caster_slope` (já subtraído por `shadow.wgsl`) para eliminar o viés duplicado.
+fn lit_texel_plane(
+    c: u32,
+    texel_coord: vec2<i32>,
+    uv_ref: vec2<f32>,
+    d_r: f32,
+    slope_xy: vec2<f32>,
+    texel: f32,
+    tan_t: f32,
+    depth_range: f32,
+) -> f32 {
     let res = i32(shadow.counts.y);
-    let p = clamp(texel, vec2<i32>(0), vec2<i32>(res - 1));
-    let d_map = textureLoad(shadow_map, p, i32(c), 0);
-    return select(0.0, 1.0, d_receptor >= d_map);
+    let q = clamp(texel_coord, vec2<i32>(0), vec2<i32>(res - 1));
+    let delta = vec2<f32>(q) + vec2<f32>(0.5) - uv_ref;
+    let iso_gap = shadow_plane_gap(length(delta), texel, tan_t, depth_range);
+    let caster_slope = min(max(abs(slope_xy.x), abs(slope_xy.y)), tan_t);
+    let dir_gap = clamp((dot(delta, slope_xy) - caster_slope) * texel / depth_range, 0.0, iso_gap);
+    let d_map = textureLoad(shadow_map, q, i32(c), 0);
+    return select(0.0, 1.0, d_r + dir_gap >= d_map);
 }
 
-// PCF bilinear: pondera 4 texels pela posição fracionária.
-fn lit_bilinear(c: u32, texel_pos: vec2<f32>, d_receptor: f32) -> f32 {
+// PCF bilinear com compensação direcional do plano por texel.
+fn lit_bilinear_plane(
+    c: u32,
+    texel_pos: vec2<f32>,
+    uv_ref: vec2<f32>,
+    d_r: f32,
+    slope_xy: vec2<f32>,
+    texel: f32,
+    tan_t: f32,
+    depth_range: f32,
+) -> f32 {
     let base_f = texel_pos - vec2<f32>(0.5);
     let base = floor(base_f);
     let f = base_f - base;
     let b = vec2<i32>(base);
-    let s00 = lit_texel(c, b, d_receptor);
-    let s10 = lit_texel(c, b + vec2<i32>(1, 0), d_receptor);
-    let s01 = lit_texel(c, b + vec2<i32>(0, 1), d_receptor);
-    let s11 = lit_texel(c, b + vec2<i32>(1, 1), d_receptor);
+    let s00 = lit_texel_plane(c, b, uv_ref, d_r, slope_xy, texel, tan_t, depth_range);
+    let s10 = lit_texel_plane(c, b + vec2<i32>(1, 0), uv_ref, d_r, slope_xy, texel, tan_t, depth_range);
+    let s01 = lit_texel_plane(c, b + vec2<i32>(0, 1), uv_ref, d_r, slope_xy, texel, tan_t, depth_range);
+    let s11 = lit_texel_plane(c, b + vec2<i32>(1, 1), uv_ref, d_r, slope_xy, texel, tan_t, depth_range);
     return mix(mix(s00, s10, f.x), mix(s01, s11, f.x), f.y);
 }
 
@@ -496,12 +520,16 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     var blocker_sum = 0.0;
     var blocker_weight = 0.0;
     var blocker_hits = 0u;
-    // G-profissional: testa sempre o texel central (offset 0 ⇒ plane_gap = 0) antes dos taps da espiral
-    // para que sombras próximas em cantos finos não dependam da distribuição dos anéis de busca.
+    let caster_slope = min(max(abs(slope_xy.x), abs(slope_xy.y)), tan_t);
+    // Testa sempre o texel central compensado para o centro do texel (`delta_center = q + 0.5 - uv_texel`).
     let q_center = clamp(vec2<i32>(floor(uv_texel)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
+    let delta_center = vec2<f32>(q_center) + vec2<f32>(0.5) - uv_texel;
+    let iso_center = shadow_plane_gap(length(delta_center), texel, tan_t, depth_range);
+    let dir_center = clamp((dot(delta_center, slope_xy) - caster_slope) * texel / depth_range, 0.0, iso_center);
+    let d_plane_center = d_r + dir_center;
     let d_center = textureLoad(shadow_map, q_center, i32(c), 0);
-    if (d_center > d_r) {
-        blocker_sum = blocker_sum + (d_center - d_r) * depth_range;
+    if (d_center > d_plane_center) {
+        blocker_sum = blocker_sum + (d_center - d_plane_center) * depth_range;
         blocker_weight = blocker_weight + 1.0;
         blocker_hits = blocker_hits + 1u;
     }
@@ -511,8 +539,9 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
         let p_t = uv_texel + offset;
         let q = clamp(vec2<i32>(floor(p_t)), vec2<i32>(0), vec2<i32>(i32(res) - 1));
         let d_s = textureLoad(shadow_map, q, i32(c), 0);
-        let iso_gap = shadow_plane_gap(length(offset), texel, tan_t, depth_range);
-        let dir_gap = clamp(dot(offset, slope_xy) * texel / depth_range, 0.0, iso_gap);
+        let delta = vec2<f32>(q) + vec2<f32>(0.5) - uv_texel;
+        let iso_gap = shadow_plane_gap(length(delta), texel, tan_t, depth_range);
+        let dir_gap = clamp((dot(delta, slope_xy) - caster_slope) * texel / depth_range, 0.0, iso_gap);
         let d_plane = d_r + dir_gap;
         if (d_s > d_plane) {
             let w = 1.0 / (1.0 + SHADOW_BLOCKER_DIST_WEIGHT * u_norm * u_norm);
@@ -537,8 +566,7 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
         return 0.0;
     }
     if (penumbra_texels <= SHADOW_CONTACT_FAST_TEXELS) {
-        let d_tap = d_r + shadow_plane_gap(0.5, texel, tan_t, depth_range);
-        return lit_bilinear(c, uv_texel, d_tap);
+        return lit_bilinear_plane(c, uv_texel, uv_texel, d_r, slope_xy, texel, tan_t, depth_range);
     }
     let mid_steps = min(filters + 4u, 32u);
     let wide_steps = min(filters + 8u, 32u);
@@ -548,11 +576,7 @@ fn cascade_visibility(c: u32, world: vec3<f32>, n: vec3<f32>, sun: vec3<f32>, ro
     var lit = 0.0;
     for (var i = 0u; i < filter_steps; i = i + 1u) {
         let offset = spiral_offset(i, filter_steps, rot_filter) * penumbra_texels;
-        // `+0,5` texel cobre a vizinhança bilinear sobre a inclinação direcional, limitado pelo gap isotrópico.
-        let iso_gap = shadow_plane_gap(length(offset) + 1.0, texel, tan_t, depth_range);
-        let bil_pad = shadow_plane_gap(0.5, texel, tan_t, depth_range);
-        let d_tap = d_r + clamp(max(dot(offset, slope_xy) * texel / depth_range, 0.0) + bil_pad, 0.0, iso_gap);
-        lit = lit + lit_bilinear(c, uv_texel + offset, d_tap);
+        lit = lit + lit_bilinear_plane(c, uv_texel + offset, uv_texel, d_r, slope_xy, texel, tan_t, depth_range);
     }
     return lit / f32(filter_steps);
 }

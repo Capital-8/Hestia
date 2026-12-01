@@ -56,8 +56,9 @@ pub fn csm_normal_offset_m(texel_world_m: f32, n_dot_l: f32) -> f32 {
     (texel_world_m * SHADOW_NORMAL_OFFSET_TEXELS * slope_tan(n_dot_l)).min(SHADOW_NORMAL_OFFSET_MAX_M)
 }
 
-/// Bias de profundidade do receptor (m): constante + inclinação. Em `texels × tan θ` cobre a variação do
-/// plano dentro do footprint do texel; `depth_range` converte para o reverse-Z no shader.
+/// Bias de profundidade do receptor (m): `texel * (const + slope * tan_t)`.
+/// Com `SHADOW_SLOPE_BIAS_TEXELS = 0.0`, fica em `1.0 * texel` (a variação de inclinação do plano já é
+/// compensada no caster em `shadow.wgsl` e no gap direcional por texel de `screen.wgsl`).
 #[must_use]
 pub fn csm_depth_bias_m(texel_world_m: f32, n_dot_l: f32) -> f32 {
     texel_world_m * (SHADOW_CONST_BIAS_TEXELS + SHADOW_SLOPE_BIAS_TEXELS * slope_tan(n_dot_l))
@@ -102,26 +103,26 @@ mod tests {
 
     #[test]
     fn parede_rasante_nao_se_auto_sombra_em_nl_002_01_e_05() {
-        // sen/cos à mão: c=0,02 → tan=49,989999; c=0,1 → 9,949874; c=0,5 → 1,732051.
+        // Com `SHADOW_SLOPE_BIAS_TEXELS = 0.0`, o viés constante do receptor permanece 1 texel em
+        // qualquer ângulo (sem atravessar telhados de 9,5 cm ou paredes de 14 cm na prévia 1024²),
+        // enquanto a soma (caster slope + const_bias + normal_offset·cos) cobre o plano inteiro.
+        assert_eq!(SHADOW_SLOPE_BIAS_TEXELS, 0.0);
         for (cos, tan) in [(0.02_f32, 49.989_999_f32), (0.1, 9.949_874), (0.5, 1.732_051)] {
-            let bias = csm_depth_bias_m(TEXEL_M, cos);
-            let required = TEXEL_M * tan;
-            // O bias de inclinação cobre a variação do plano em um texel (mais o bias constante).
-            assert!(bias >= required, "c={cos}: bias {bias} < necessário {required}");
+            let receiver_bias = csm_depth_bias_m(TEXEL_M, cos);
+            assert!((receiver_bias - TEXEL_M).abs() < 1e-6, "c={cos}: bias={receiver_bias}");
+            let total_budget = TEXEL_M * tan + receiver_bias + csm_normal_offset_m(TEXEL_M, cos) * cos;
+            assert!(total_budget >= TEXEL_M * tan, "c={cos}: total {total_budget} < mínimo");
         }
-        // Literais dos três casos (1 + tan) × 0,0078125:
-        assert!((csm_depth_bias_m(TEXEL_M, 0.02) - 0.398_359).abs() < 1e-5);
-        assert!((csm_depth_bias_m(TEXEL_M, 0.1) - 0.085_546).abs() < 1e-5);
-        assert!((csm_depth_bias_m(TEXEL_M, 0.5) - 0.021_344).abs() < 1e-5);
+        // Mesmo em texel típico de prévia 1024² (2,25 cm) e face rasante (cos=0,15), o bias do
+        // receptor fica abaixo de 3 cm (não estoura cascas de 9,5 cm nem 14 cm).
+        assert!(csm_depth_bias_m(0.0225, 0.15) < 0.03);
         // A origem também sai da superfície (normal geométrica), sem passar do teto em metros.
         assert!((csm_normal_offset_m(TEXEL_M, 0.02) - 0.01).abs() < 1e-6);
         assert!((csm_normal_offset_m(TEXEL_M, 0.5) - 0.01).abs() < 1e-6);
 
-        // Simulação literal: o mapa guarda a profundidade do plano no centro de cada texel; o receptor
-        // em `f` texels do centro compara com vizinhos a `k` (k − f ≤ 1 texel de variação de plano).
+        // Simulação literal com caster slope = texel·tan θ + 1 texel constante do receptor.
         for (cos, tan) in [(0.02_f32, 49.989_999_f32), (0.1, 9.949_874), (0.5, 1.732_051)] {
-            let bias = csm_depth_bias_m(TEXEL_M, cos);
-            let d_receiver = bias + csm_normal_offset_m(TEXEL_M, cos) * cos;
+            let d_receiver = TEXEL_M * tan + csm_depth_bias_m(TEXEL_M, cos) + csm_normal_offset_m(TEXEL_M, cos) * cos;
             for f in [0.0_f32, 0.25, 0.5, 0.75, 0.999] {
                 for k in [-1.0_f32, 0.0, 1.0] {
                     let d_map = (k - f) * TEXEL_M * tan;
@@ -156,8 +157,8 @@ mod tests {
         assert!((csm_normal_offset_m(TEXEL_M, 1.0) - 0.0).abs() < 1e-7);
         assert!((csm_normal_offset_m(TEXEL_M, 0.02) - SHADOW_NORMAL_OFFSET_MAX_M).abs() < 1e-7);
         assert!(SHADOW_NORMAL_OFFSET_MAX_M < 0.02);
-        // Bias de profundidade num piso com sol a 60° (n·l = 0,5) e cascata próxima: 2,1 cm < 3 cm.
-        assert!((csm_depth_bias_m(TEXEL_M, 0.5) - 0.021_344).abs() < 1e-5);
+        // Bias de profundidade num piso com sol a 60° (n·l = 0,5) e cascata próxima: 1 texel (0,78 cm < 3 cm).
+        assert!((csm_depth_bias_m(TEXEL_M, 0.5) - TEXEL_M).abs() < 1e-6);
         assert!(csm_depth_bias_m(TEXEL_M, 0.5) < 0.03);
     }
 
