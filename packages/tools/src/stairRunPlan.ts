@@ -73,7 +73,8 @@ export interface StairRunToolOptions {
   spiralSense?: 'ccw' | 'cw';
 }
 
-export const DEFAULT_STAIR_RUN_OPTIONS: StairRunToolOptions = { shape: 'straight', width: 1.2, turn: 'left' };
+/** Padrão: escada livre (o usuário não achava o modo livre; a forma escolhida fica lembrada, ver `formaUltima` no app). */
+export const DEFAULT_STAIR_RUN_OPTIONS: StairRunToolOptions = { shape: 'free', width: 1.2, turn: 'left' };
 
 /**
  * Espelhos mínimos por forma: L e U têm dois lances de 2; o leque precisa de 5 (ver `planStairRun`); o caracol, 2 (um

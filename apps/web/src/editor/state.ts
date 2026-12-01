@@ -2,8 +2,9 @@ import { create } from 'zustand';
 import type { Discipline, FaceLayerTarget, FaceSlot, Id, LocationLine, OpeningDimRef, SubelementoCortina, WallDimRef } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Backend, FaceHit } from '@hestia/render';
-import { DEFAULT_DISJOIN, DEFAULT_RAMP_OPTIONS, DEFAULT_SNAP, DEFAULT_STAIR_RUN_OPTIONS, type DimCustomTarget, type SnapOptions, type ToolId, type ToolOptions } from '@hestia/tools';
+import { DEFAULT_DISJOIN, DEFAULT_RAMP_OPTIONS, DEFAULT_SNAP, DEFAULT_STAIR_RUN_OPTIONS, RAMP_SHAPES, STAIR_RUN_SHAPES, type DimCustomTarget, type SnapOptions, type ToolId, type ToolOptions } from '@hestia/tools';
 import { safeGet, safeSet } from './storage.ts';
+import { lerFormaUltima } from './formaUltima.ts';
 import { guardarGravidade, lerGravidade } from './sessao.ts';
 import { selectionAfterClick } from './selectionClick.ts';
 import { activeViewOf, addView, type OpenView, type PlanKind } from './openViews.ts';
@@ -387,8 +388,9 @@ export const DEFAULT_OPTIONS: ToolOptions = {
   roofOverhang: 0.5,
   roofOffset: null,
   stair: { primitive: 'line', baseOffset: 0, topOffset: 0, height: 2.8, topLevelId: null },
-  stairRun: DEFAULT_STAIR_RUN_OPTIONS,
-  ramp: DEFAULT_RAMP_OPTIONS,
+  // A forma lembrada (`formaUltima`) vale no lugar do padrão do pacote: quem prefere a reta não troca a cada uso.
+  stairRun: { ...DEFAULT_STAIR_RUN_OPTIONS, shape: lerFormaUltima('stairRun', STAIR_RUN_SHAPES, DEFAULT_STAIR_RUN_OPTIONS.shape) },
+  ramp: { ...DEFAULT_RAMP_OPTIONS, shape: lerFormaUltima('ramp', RAMP_SHAPES, DEFAULT_RAMP_OPTIONS.shape) },
   columnMode: 'vertical',
   columnDepthMode: 'height',
   columnHeight: 2.8,

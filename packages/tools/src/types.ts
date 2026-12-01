@@ -125,6 +125,8 @@ export interface ToolEnv {
   confirm?(message: string): boolean | Promise<boolean>;
   /** Pede à interface para voltar à ferramenta de seleção. */
   done(): void;
+  /** Troca para a ferramenta Porta ou Janela normal (ex.: porta na cortina clicada numa parede comum). Ausente = a ferramenta só avisa. */
+  trocarFerramenta?(id: 'door' | 'window'): void;
   /** Abre uma vista de corte/elevação na área de desenho. Ausente = a interface não abre a vista sozinha. */
   openView?(id: Id): void;
   /** Opções vindas da barra de opções. */

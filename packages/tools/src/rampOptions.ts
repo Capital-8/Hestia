@@ -1,5 +1,8 @@
 import type { Id, RampInputMode, RampShape } from '@hestia/model';
 
+/** Formas da rampa na ordem da barra (a livre primeiro, como na escada). */
+export const RAMP_SHAPES: readonly RampShape[] = ['free', 'straight', 'lshape', 'ushape'];
+
 /** Opções da ferramenta Rampa. Campos ausentes usam o padrão do tipo (largura, inclinação, patamar). */
 export interface RampToolOptions {
   typeId?: Id;
@@ -16,5 +19,5 @@ export interface RampToolOptions {
   height?: number;
 }
 
-/** Padrão: inclinação → comprimento (a inclinação vem do tipo e o clique define o comprimento). */
-export const DEFAULT_RAMP_OPTIONS: RampToolOptions = { shape: 'straight', turn: 'left', mode: 'slope' };
+/** Padrão: rampa livre, inclinação → comprimento (a inclinação vem do tipo e o clique define o comprimento). */
+export const DEFAULT_RAMP_OPTIONS: RampToolOptions = { shape: 'free', turn: 'left', mode: 'slope' };

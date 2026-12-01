@@ -64,7 +64,7 @@ export class CurtainOpeningTool extends ToolBase {
   constructor(env: ConstructorParameters<typeof ToolBase>[0], kind: 'curtainDoor' | 'curtainWindow') {
     super(env);
     this.id = kind;
-    this.label = kind === 'curtainDoor' ? 'Porta na cortina' : 'Janela na cortina';
+    this.label = kind === 'curtainDoor' ? 'Porta na parede cortina' : 'Janela na parede cortina';
   }
 
   protected reset(): void {
@@ -198,7 +198,25 @@ export class CurtainOpeningTool extends ToolBase {
 
   override click(p: PointerInfo): void {
     this.move(p);
-    if (this.alvo) this.colocar(this.alvo, false);
+    if (this.alvo) {
+      this.colocar(this.alvo, false);
+      return;
+    }
+    this.trocarSeParedeComum(p);
+  }
+
+  /**
+   * Clique numa parede comum (não cortina): troca para a ferramenta Porta/Janela normal, que insere no próximo clique (o
+   * clique não grava nada aqui, para não criar esquadria de surpresa). Só no clique: o movimento apenas recusa o cursor.
+   */
+  private trocarSeParedeComum(p: PointerInfo): void {
+    if (!this.env.trocarFerramenta) return;
+    const pr = this.env.project();
+    const sob = this.paredeSob(p);
+    const wall = sob ? pr.elements[sob.wallId] : undefined;
+    if (!wall || !isWall(wall) || isCurtainType(pr.wallTypes[wall.typeId])) return;
+    this.env.trocarFerramenta(this.id === 'curtainDoor' ? 'door' : 'window');
+    this.env.say(this.t('tl_msg_curtain_normal_wall'));
   }
 
   /**

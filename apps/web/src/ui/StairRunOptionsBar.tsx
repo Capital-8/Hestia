@@ -3,7 +3,9 @@ import { STAIR_RUN_SHAPES, stairTypeForShape, stairTypesForShape, type StairRunS
 import { editor, useProject } from '../editor/controller.ts';
 import { fmtNum, type Dict, useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
+import { gravarFormaUltima } from '../editor/formaUltima.ts';
 import { NumField } from './fields.tsx';
+import { FormaSegmentos } from './FormaSegmentos.tsx';
 import { stairRunFields } from './stairRunFields.ts';
 
 /** Dica da barra por forma: o caracol tem três cliques; as demais, dois (ou um e a digitação do ângulo). */
@@ -25,6 +27,9 @@ const SHAPE_KEY: Record<StairRunShape, keyof Dict> = {
   spiral: 'pro_shape_spiral',
   free: 'stair_shape_free',
 };
+
+/** Ordem do controle de forma: a livre primeiro (o padrão), depois as demais na ordem da ferramenta. */
+const ORDEM_FORMAS: readonly StairRunShape[] = ['free', ...STAIR_RUN_SHAPES.filter((s) => s !== 'free')];
 
 /** Raio interno padrão (m) do caracol, como em `SPIRAL_DEFAULT_INNER`. */
 const INNER_DEFAULT = 0.1;
@@ -51,24 +56,17 @@ export function StairRunOptionsBar(): ReactElement {
   const typeValue = stairTypeForShape(p, o.shape, o.typeId) ?? '';
   return (
     <>
-      <label>
-        {t('pro_shape')}
-        <select
-          id="opt-stairshape"
-          className="select"
-          value={o.shape}
-          onChange={(e) => {
-            const shape = e.target.value as StairRunShape;
-            // A escolha de tipo acompanha a forma: o caracol passa a usar um tipo caracol.
-            set({ shape, typeId: stairTypeForShape(p, shape, o.typeId) ?? undefined });
-            editor.setTool('stairrun');
-          }}
-        >
-          {STAIR_RUN_SHAPES.map((s) => (
-            <option key={s} value={s}>{t(SHAPE_KEY[s])}</option>
-          ))}
-        </select>
-      </label>
+      <FormaSegmentos<StairRunShape>
+        label={t('pro_shape')}
+        value={o.shape}
+        opcoes={ORDEM_FORMAS.map((s) => ({ value: s, label: t(SHAPE_KEY[s]) }))}
+        onChange={(shape) => {
+          // A escolha de tipo acompanha a forma: o caracol passa a usar um tipo caracol. A forma fica lembrada no navegador.
+          set({ shape, typeId: stairTypeForShape(p, shape, o.typeId) ?? undefined });
+          gravarFormaUltima('stairRun', shape);
+          editor.setTool('stairrun');
+        }}
+      />
       {fields.width && (
         <label>
           {t('pro_width')}

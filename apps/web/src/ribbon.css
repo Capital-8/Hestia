@@ -94,6 +94,8 @@
 .seg button { padding: 3px 12px; background: var(--panel); border: 0; border-right: 1px solid var(--line); }
 .seg button:last-child { border-right: 0; }
 .seg button.on { background: var(--accent); color: var(--accent-fg); }
+.seg.seg-forma button { display: inline-flex; align-items: center; gap: 4px; padding: 3px 7px; }
+.seg.seg-forma svg { flex: none; }
 
 /* ---- menu Arquivo ---- */
 .fm-back { position: absolute; z-index: 60; inset: 32px 0 0 0; background: rgba(10, 16, 20, 0.35); }
