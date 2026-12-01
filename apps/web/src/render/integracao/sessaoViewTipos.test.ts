@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assinarProjetoDoRender, soMudouORender } from './sessaoViewTipos.ts';
+import { assinarProjetoDoRender, mensagemDeFalhaDeCaptura, soMudouORender } from './sessaoViewTipos.ts';
 
 describe('soMudouORender', () => {
   const paredes = [{ id: 'p1' }];
@@ -42,5 +42,18 @@ describe('assinarProjetoDoRender', () => {
     ouvinte();
     expect(chamadas).toEqual(['settings', 'cena']);
     parar();
+  });
+});
+
+describe('mensagemDeFalhaDeCaptura', () => {
+  it('mapeia timeout, out_of_memory e gpu_lost para mensagens claras', () => {
+    const tMsg = mensagemDeFalhaDeCaptura({ scope: 'job', code: 'timeout', message: 'raw', retryable: true });
+    const oomMsg = mensagemDeFalhaDeCaptura({ scope: 'job', code: 'out_of_memory', message: 'raw', retryable: true });
+    const gpuMsg = mensagemDeFalhaDeCaptura({ scope: 'job', code: 'gpu_lost', message: 'raw', retryable: false });
+    expect(tMsg).not.toContain('raw');
+    expect(oomMsg).not.toContain('raw');
+    expect(gpuMsg).not.toContain('raw');
+    expect(tMsg).not.toBe(oomMsg);
+    expect(oomMsg).not.toBe(gpuMsg);
   });
 });

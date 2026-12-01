@@ -1,12 +1,13 @@
 //! Renderiza uma cena exportada (pasta com `cena.json`, `settings.json`, `camera.json` — o mesmo
 //! formato do exportador do banco de prova) como o app faria: prévia estabilizada (N quadros) e a
 //! captura still. Grava `previa.png`, `captura.png` e imprime luminância e EV.
-//! Uso: `cena_still <pasta> [--quadros 240] [--largura 1280 --altura 720] [--out <pasta>] [--prefix <nome>] [--photo-preset] [--pathtrace] [--samples N] [--ai-denoise | --no-ai-denoise]`.
+//! Uso: `cena_still <pasta> [--quadros 240] [--largura 1280 --altura 720] [--out <pasta>] [--prefix <nome>] [--preset draft|medium|high|ultra|capture] [--photo-preset] [--pathtrace] [--samples N] [--ai-denoise | --no-ai-denoise]`.
 
 use std::path::PathBuf;
+use std::time::Instant;
 
 use render_core::scene::SceneSnapshot;
-use render_core::settings::{ColorLook, IdleRefinementLevel, IdleRefinementSettings, PhotoSettings, RenderSettings, ToneCurve};
+use render_core::settings::{CaptureQuality, ColorLook, IdleRefinementLevel, IdleRefinementSettings, PhotoSettings, RenderSettings, ToneCurve};
 use render_core::Camera;
 use render_service::frame_graph::FrameGraph;
 use serde_json::Value;
@@ -44,6 +45,16 @@ fn main() {
     let camera: Camera = serde_json::from_value(camera_json.get("camera").cloned().unwrap_or(camera_json)).expect("camera");
     scene.camera = camera;
 
+    if let Some(preset) = str_arg("--preset") {
+        settings.quality.capture = match preset.as_str() {
+            "draft" => CaptureQuality::Draft,
+            "medium" => CaptureQuality::Medium,
+            "high" => CaptureQuality::High,
+            "ultra" => CaptureQuality::Ultra,
+            "capture" => CaptureQuality::Capture,
+            other => panic!("preset inválido: {other}"),
+        };
+    }
     if has_flag("--photo-preset") {
         settings.photo = Some(PhotoSettings {
             local_tonemap: 0.5,
@@ -87,11 +98,15 @@ fn main() {
         );
     };
     saida("previa.png", &previa);
+    let cap_started = Instant::now();
     let captura = if let Some(samples) = str_arg("--samples").and_then(|v| v.parse::<u32>().ok()).filter(|&n| n > 0) {
+        let prep_t0 = Instant::now();
         let mut state = graph.begin_capture(&scene, &scene.camera, &settings, &|| false).expect("begin_capture");
+        let prepare_ms = prep_t0.elapsed().as_secs_f64() * 1000.0;
         let progressive = settings.quality.pathtrace_enabled();
         let mut sums: Vec<u32> = Vec::new();
         let mut last = None;
+        let render_t0 = Instant::now();
         for _ in 0..samples {
             let f = graph.capture_sample(&scene, &scene.camera, &settings, &mut state, &|| false).expect("sample");
             if !progressive {
@@ -104,17 +119,29 @@ fn main() {
             }
             last = Some(f);
         }
+        let render_ms = render_t0.elapsed().as_secs_f64() * 1000.0;
         let mut frame = last.expect("sample");
         if !progressive && !sums.is_empty() {
             frame.pixels = sums.iter().map(|s| ((s * 2 + samples) / (2 * samples)) as u8).collect();
         }
         frame.stats.samples = samples;
-        if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(&settings, state.frozen_ev()) {
+        let oidn_t0 = Instant::now();
+        let oidn_ms = if let Ok(Some(denoised)) = graph.finalize_still_with_ai_denoise(&settings, state.frozen_ev()) {
             frame.pixels = denoised;
-        }
+            let ms = oidn_t0.elapsed().as_secs_f64() * 1000.0;
+            frame.stats.oidn_ms = Some(ms);
+            ms
+        } else {
+            0.0
+        };
+        let total_ms = cap_started.elapsed().as_secs_f64() * 1000.0;
+        println!("tempos: prepare_ms={prepare_ms:.1} render_ms={render_ms:.1} oidn_ms={oidn_ms:.1} total_ms={total_ms:.1}");
         frame
     } else {
-        graph.run_capture_frame(&scene, &scene.camera, &settings).expect("captura")
+        let frame = graph.run_capture_frame(&scene, &scene.camera, &settings).expect("captura");
+        let total_ms = cap_started.elapsed().as_secs_f64() * 1000.0;
+        println!("tempos: total_ms={total_ms:.1} oidn_ms={:.1}", frame.stats.oidn_ms.unwrap_or(0.0));
+        frame
     };
     saida("captura.png", &captura);
 }

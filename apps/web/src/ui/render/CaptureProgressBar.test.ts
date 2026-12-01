@@ -52,6 +52,10 @@ describe('W35a — faixa de progresso da captura', () => {
     // Nas amostras a linha da etapa não existe mais.
     expect(markup(captura({ stage: null }))).not.toContain('data-testid="capture-stage"');
     expect(markup(captura({ stage: 'gi' }))).toContain('Preparando… (luz indireta)');
+    // Na fase denoising mostra etapa dedicada do filtro IA.
+    const denoising = markup(captura({ phase: 'denoising', fraction: 0.86, stage: null }));
+    expect(denoising).toContain('data-testid="capture-stage"');
+    expect(denoising).toContain('Removendo ruído (IA)…');
   });
 
   it('formata a duração literal em m:ss', () => {
