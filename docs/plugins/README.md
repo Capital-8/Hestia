@@ -12,6 +12,7 @@
 | [08-suplementos-v2.md](08-suplementos-v2.md) | Suplementos 2.0: manifesto 2.0, permissões, contribuições, `.hestiapkg`, ciclo de vida. **EXISTE** nas fases B a H e J; a fase I segue PROPOSTA |
 | [09-guia-do-autor.md](09-guia-do-autor.md) | Passo a passo para quem escreve suplementos: criar, testar, empacotar, instalar; runtimes, permissões, limites e segurança |
 | [10-referencia-da-api.md](10-referencia-da-api.md) | Referência: `ctx`, handlers, comandos permitidos, campos de verificações e quantitativos, códigos de erro |
+| [11-plano-plataforma-ampliada.md](11-plano-plataforma-ampliada.md) | **PLANO (nada implementado):** janelas e painéis do suplemento, estado e cofre de segredos, ações do host, análise, IA por chave de API, exportação em qualquer formato, ponte local (IngeTrazo) e elementos próprios; fases, marcos, riscos e decisões pendentes |
 
 Decisões: [0047](../decisoes/0047-plugins-de-integracao.md) (plugins de integração) e [0057](../decisoes/0057-suplementos-geral.md) (plataforma de suplementos, **Aceito e implementado** em 2026-11, exceto a fase I).
 
