@@ -24,8 +24,13 @@ export function sectionMarksDxfOf(p: Pick<Project, 'views' | 'elements' | 'sheet
     const g = sectionMarkGeometry(pts.a, pts.b, view.kind, sectionLabelOf(view), mPerMm, view.mark, false, sectionSheetNumberOf(p, view.id));
     const layer = view.kind === 'elevation' ? DXF_LAYER_ELEVACOES : DXF_LAYER_CORTES;
     for (const [a, b] of g.segments) out.lines.push({ a, b, layer });
+    // No pino da elevação (bolha + triângulo ponta/tangentes) a corda entre as tangentes fica dentro do círculo: não se desenha.
+    const pino = view.kind === 'elevation' && g.bubbles.length > 0;
     for (const ring of g.arrows) {
-      for (let i = 0; i < ring.length; i++) out.lines.push({ a: ring[i]!, b: ring[(i + 1) % ring.length]!, layer });
+      for (let i = 0; i < ring.length; i++) {
+        if (pino && ring.length === 3 && i === 1) continue;
+        out.lines.push({ a: ring[i]!, b: ring[(i + 1) % ring.length]!, layer });
+      }
     }
     for (const bub of g.bubbles) {
       const ring = Array.from({ length: BOLHA_LADOS }, (_, i) => {

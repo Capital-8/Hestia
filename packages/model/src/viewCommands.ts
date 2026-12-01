@@ -19,6 +19,9 @@ export function applyViewCommand(p: Project, c: ViewCommand, lang: Lang = 'pt'):
       const v = p.views.find((x) => x.id === c.id);
       if (!v) throw new Error(t(lang, 'md_view_missing'));
       const next: SectionView = { ...v, ...c.patch, id: v.id };
+      // Editar a geometria de uma elevação automática à mão a torna manual. Quem mantém a automática (a atualização
+      // derivada e "Voltar a automática") manda `auto: true` junto no patch.
+      if (v.auto && !('auto' in c.patch) && (c.patch.a || c.patch.b || c.patch.depth !== undefined || 'refs' in c.patch)) delete next.auto;
       const issue = sectionViewIssue(next) ?? (c.patch.name !== undefined ? viewNameIssue(p.views, next.name, v.id) : null);
       if (issue) throw new Error(issue);
       p.views = p.views.map((x) => (x.id === c.id ? next : x));

@@ -10,6 +10,7 @@ import {
   type SectionRole,
   type SectionView,
 } from '@hestia/model';
+import { elevationBackToAutoCommand } from '../editor/elevations.ts';
 import { editor } from '../editor/controller.ts';
 import { useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -40,7 +41,7 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
   const setMark = (patch: Partial<SectionMarkStyle>): void => update({ mark: { ...view.mark, ...patch } });
   const kind = view.kind === 'elevation' ? t('prb_view_elevation') : t('prb_view_section');
   const lineStyle: SectionMarkLineStyle = view.mark?.lineStyle ?? (view.kind === 'elevation' ? 'continuous' : 'dash-dot');
-  const placement: SectionMarkPlacement = view.mark?.placement ?? 'both';
+  const placement: SectionMarkPlacement = view.mark?.placement ?? (view.kind === 'elevation' ? 'middle' : 'both');
   const offset = view.mark?.labelOffsetMm ?? SECTION_LABEL_OFFSET_MM;
   const refs = view.refs?.a || view.refs?.b;
   const setA = (x: number, y: number): void => update({ a: { x, y }, refs: view.refs ? { ...view.refs, a: undefined } : undefined });
@@ -51,6 +52,19 @@ export function SectionViewProps({ view }: { view: SectionView }): ReactElement 
       <Group title={t('prb_pgrp_identity')}>
         <Row label={t('prb_fld_type')}><span className="val">{kind}</span></Row>
         {view.kind === 'elevation' && view.role ? <Row label={t('prb_fld_role')}><span className="val">{t(SECTION_ROLE_KEY[view.role])}</span></Row> : null}
+        {view.kind === 'elevation' && view.role ? (
+          <Row label={t('prb_fld_elevation_mode')}>
+            <span className="val">{view.auto ? t('prb_val_elevation_auto') : t('prb_val_elevation_manual')}</span>
+            {!view.auto && elevationBackToAutoCommand(editor.project, view.id) ? (
+              <button className="btn" type="button" onClick={() => { editor.backToAutoElevation(view.id); }}>{t('prb_btn_back_to_auto')}</button>
+            ) : null}
+          </Row>
+        ) : null}
+        {view.kind === 'elevation' ? (
+          <Row label={t('prb_fld_auto_elevations')} htmlFor="sv-auto-elev">
+            <Check id="sv-auto-elev" checked={editor.project.settings.autoElevations !== false} onChange={(v) => editor.store.exec({ type: 'setSettings', patch: { autoElevations: v } })} />
+          </Row>
+        ) : null}
         <Row label={t('prb_fld_name')} htmlFor="sv-name">
           <TextField id="sv-name" value={view.name} onCommit={(v) => update({ name: v.trim() })} />
         </Row>

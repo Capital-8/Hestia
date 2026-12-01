@@ -28,6 +28,10 @@ export const SECTION_DASHED_MM = [3, 1.5] as const;
 /** Folga do diâmetro da bolha do rótulo (mm de papel) além da altura do texto. */
 const SECTION_BUBBLE_PAD_MM = 4.5;
 const FLAG_ARC_STEPS = 8;
+/** Pino da elevação (estilo Revit): diâmetro mínimo do círculo e distância da ponta ao centro, em raios; mm de papel. */
+export const ELEVATION_PIN_MIN_DIAMETER_MM = 9;
+export const ELEVATION_PIN_TIP_RADII = 1.6;
+const PIN_ARC_STEPS = 12;
 const MAX_SEGMENTS = 2000;
 const MAX_NAME = 80;
 const MAX_TEXT = 120;
@@ -47,6 +51,7 @@ export function sectionViewIssue(v: SectionView): string | null {
   if (v.number !== undefined && (typeof v.number !== 'string' || v.number.length > MAX_TEXT)) return 'A identificação da vista é inválida.';
   if (v.title !== undefined && (typeof v.title !== 'string' || v.title.length > MAX_TEXT)) return 'O título da vista é inválido.';
   if (v.label !== undefined && (typeof v.label !== 'string' || v.label.length > MAX_TEXT)) return 'O rótulo da vista é inválido.';
+  if (v.auto !== undefined && v.auto !== true) return 'A marca de elevação automática é inválida.';
   if (v.role !== undefined && !['north', 'south', 'east', 'west'].includes(v.role)) return 'O papel da elevação é inválido.';
   for (const ref of [v.refs?.a, v.refs?.b]) {
     if (!ref) continue;
@@ -132,7 +137,8 @@ export interface SectionMarkLook {
 export function sectionMarkLookOf(kind: SectionView['kind'], mark?: SectionMarkStyle, dashed = false): SectionMarkLook {
   return {
     lineStyle: dashed ? 'dashed' : mark?.lineStyle ?? (kind === 'elevation' ? 'continuous' : 'dash-dot'),
-    placement: mark?.placement ?? 'both',
+    // A elevação tem um único pino no meio da linha (como no Revit); o corte leva uma bolha em cada ponta.
+    placement: mark?.placement ?? (kind === 'elevation' ? 'middle' : 'both'),
     showArrow: mark?.showArrow ?? true,
     showLabel: mark?.showLabel ?? true,
     arrowMm: mark?.arrowMm ?? SECTION_ARROW_MM,
@@ -200,6 +206,32 @@ export function sectionInvertPatch(v: Pick<SectionView, 'a' | 'b' | 'refs'>): Pa
   return { a: v.b, b: v.a, refs: v.refs ? { a: v.refs.b, b: v.refs.a } : undefined };
 }
 
+export interface ElevationPinShape {
+  /** Vértice onde as duas retas se encontram, do lado de visão (`n`). */
+  tip: Vec2;
+  /** Pontos de tangência das duas retas no círculo (o primeiro do lado de `u`, o segundo do lado oposto). */
+  tangents: [Vec2, Vec2];
+  /** Polígono preenchido: ponta, tangente, arco do círculo do lado da ponta, tangente. */
+  fill: Vec2[];
+}
+
+/**
+ * Pino da elevação: círculo de raio `r` centrado em `c` e ponta a `ELEVATION_PIN_TIP_RADII`·r do centro, na direção
+ * `n` (para onde a vista olha). As retas da ponta tocam o círculo em ângulo ±acos(r/d) em relação a `n`, então o
+ * raio é perpendicular à reta nos pontos de tangência. `u` é a direção da linha da vista (a→b).
+ */
+export function elevationPinShape(c: Vec2, u: Vec2, n: Vec2, r: number): ElevationPinShape {
+  const d = r * ELEVATION_PIN_TIP_RADII;
+  const theta = Math.acos(r / d);
+  const at = (ang: number): Vec2 => add(c, add(mul(n, r * Math.cos(ang)), mul(u, r * Math.sin(ang))));
+  const tip = add(c, mul(n, d));
+  const t1 = at(theta);
+  const t2 = at(-theta);
+  // Arco do lado da ponta, de t1 (+theta) a t2 (-theta), passando por n (ângulo 0).
+  const arc = Array.from({ length: PIN_ARC_STEPS + 1 }, (_, i) => (i === 0 ? t1 : i === PIN_ARC_STEPS ? t2 : at(theta - (2 * theta * i) / PIN_ARC_STEPS)));
+  return { tip, tangents: [t1, t2], fill: [tip, ...arc] };
+}
+
 /**
  * Geometria da marca de corte/elevação em metros de desenho. `mPerMm` é quantos metros cabem em 1 mm de papel
  * (escala / 1000): as medidas da marca são de papel e, por isso, ficam legíveis na tela e na prancha.
@@ -233,7 +265,8 @@ export function sectionMarkGeometry(
   const minBubbleRMm = (look.textMm + SECTION_BUBBLE_PAD_MM) / 2;
   // Cada linha de texto (número do corte e da prancha) fica deslocada do centro: o canto mais afastado dela tem de caber.
   const lineFitRMm = (s: string): number => Math.hypot((s.length * look.textMm * 0.58) / 2, splitMm + look.textMm / 2) + 0.5;
-  const bubbleRMm = Math.max(minBubbleRMm, lineFitRMm(text), lineFitRMm(sheetText));
+  const baseBubbleRMm = Math.max(minBubbleRMm, lineFitRMm(text), lineFitRMm(sheetText));
+  const bubbleRMm = kind === 'elevation' ? Math.max(baseBubbleRMm, ELEVATION_PIN_MIN_DIAMETER_MM / 2) : baseBubbleRMm;
 
   // A linha de corte entra na bolha e passa pelo centro dela (a divisória da bolha é a própria linha): o traço da
   // marca começa na borda de cada bolha de ponta.
@@ -252,6 +285,7 @@ export function sectionMarkGeometry(
   const markers: Array<{ at: Vec2; arrow: boolean }> = look.placement === 'middle'
     ? [{ at: mul(add(a, b), 0.5), arrow: false }]
     : ends.map((e) => ({ at: e, arrow: look.showArrow }));
+  if (kind === 'elevation' && look.placement === 'middle') markers[0]!.arrow = look.showArrow;
 
   for (const { at: e, arrow } of markers) {
     if (bubbleShown) {
@@ -261,7 +295,13 @@ export function sectionMarkGeometry(
       out.segments.push([sub(center, mul(u, bubbleRMm * mPerMm)), add(center, mul(u, bubbleRMm * mPerMm))]);
       out.labels.push({ at: add(center, mul(n, -splitMm * mPerMm)), text: sheetText, rotation: textRotation(u) });
       out.labels.push({ at: add(center, mul(n, splitMm * mPerMm)), text, rotation: textRotation(u) });
-      if (arrow) {
+      if (arrow && kind === 'elevation') {
+        // Pino de elevação: duas retas tangentes ao círculo se encontram na ponta (lado de visão); a região entre as
+        // retas e o círculo é preenchida. `arrows` leva o triângulo ponta+tangentes (contorno e seleção).
+        const pin = elevationPinShape(center, u, n, bubbleRMm * mPerMm);
+        out.arrows.push([pin.tip, pin.tangents[0], pin.tangents[1]]);
+        out.flags.push(pin.fill);
+      } else if (arrow) {
         // Bandeira de direção: triângulo de 90° no vértice cuja base é o diâmetro da bolha (sobra para fora dos dois
         // lados) e cujos outros dois lados tangenciam o círculo. Só o que fica fora do círculo é preenchido.
         const r = bubbleRMm * mPerMm;
@@ -329,7 +369,7 @@ export function viewTransformCommands(p: Pick<Project, 'views' | 'elements'>, id
     const b = applyTransform(t, pts.b);
     if (copy) {
       const known = [...p.views, ...out.flatMap((c) => (c.type === 'addView' ? [c.view] : []))];
-      out.push({ type: 'addView', view: { ...v, id: newId('v'), name: copyViewName(known, v.name), a, b, refs: undefined, role: undefined } });
+      out.push({ type: 'addView', view: { ...v, id: newId('v'), name: copyViewName(known, v.name), a, b, refs: undefined, role: undefined, auto: undefined } });
     } else {
       out.push({ type: 'updateView', id: v.id, patch: { a, b, refs: undefined } });
     }

@@ -30,7 +30,7 @@ describe('elevationSpecs', () => {
     expect(toCenter.x * n.x + toCenter.y * n.y).toBeGreaterThan(0);
   });
 
-  it.each(elevationSpecs(BOX).map((s) => [s.name, s] as const))('%s: a linha fica a 3 m da face da caixa', (_name, s) => {
+  it.each(elevationSpecs(BOX).map((s) => [s.name, s] as const))('%s: a linha fica a 4 m da face da caixa', (_name, s) => {
     const n = leftNormal(s.a, s.b);
     const corners = [
       { x: BOX.minX, y: BOX.minY },
@@ -42,23 +42,23 @@ describe('elevationSpecs', () => {
     expect(Math.min(...gaps)).toBeCloseTo(ELEVATION_OFFSET);
   });
 
-  it('Norte mostra a fachada norte: vista de norte olhando para -y, de leste para oeste, em y = maxY + 3', () => {
+  it('Norte mostra a fachada norte: vista de norte olhando para -y, de leste para oeste, em y = maxY + 4', () => {
     const norte = specs[0]!;
     expect(norte.a.y).toBeCloseTo(BOX.maxY + ELEVATION_OFFSET);
     expect(norte.b.y).toBeCloseTo(BOX.maxY + ELEVATION_OFFSET);
     expect(norte.a.x).toBeGreaterThan(norte.b.x);
-    expect(norte.depth).toBeCloseTo(8 + 6);
+    expect(norte.depth).toBeCloseTo(8 + 8);
   });
 
-  it('profundidade é a extensão da caixa ao longo do olhar mais 6 m', () => {
+  it('profundidade é a extensão da caixa ao longo do olhar mais 8 m', () => {
     const byName = Object.fromEntries(specs.map((s) => [s.name, s]));
-    expect(byName.Norte!.depth).toBeCloseTo(8 + 6);
-    expect(byName.Sul!.depth).toBeCloseTo(8 + 6);
-    expect(byName.Leste!.depth).toBeCloseTo(10 + 6);
-    expect(byName.Oeste!.depth).toBeCloseTo(10 + 6);
+    expect(byName.Norte!.depth).toBeCloseTo(8 + 8);
+    expect(byName.Sul!.depth).toBeCloseTo(8 + 8);
+    expect(byName.Leste!.depth).toBeCloseTo(10 + 8);
+    expect(byName.Oeste!.depth).toBeCloseTo(10 + 8);
   });
 
-  it('a linha cobre a caixa com folga de 3 m em cada ponta', () => {
+  it('a linha cobre a caixa com folga de 4 m em cada ponta', () => {
     const norte = specs[0]!;
     expect(Math.min(norte.a.x, norte.b.x)).toBeCloseTo(BOX.minX - ELEVATION_OFFSET);
     expect(Math.max(norte.a.x, norte.b.x)).toBeCloseTo(BOX.maxX + ELEVATION_OFFSET);
@@ -92,7 +92,7 @@ describe('elevationCommand', () => {
     expect(store.project.views).toHaveLength(5);
     const norte = store.project.views.find((v) => v.name === 'Norte');
     expect(norte?.id).toBe('old_norte');
-    expect(norte?.depth).toBeCloseTo(14);
+    expect(norte?.depth).toBeCloseTo(16);
     expect(store.project.views.find((v) => v.id === 'corte_a')).toBeDefined();
   });
 

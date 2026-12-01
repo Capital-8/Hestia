@@ -52,3 +52,23 @@ describe('marcas de corte na planta', () => {
     expect(sectionMarksOf({ views: [{ ...view, mark: { visible: false } }], elements: {} }, LIGHT, paint, 100).strokes).toHaveLength(0);
   });
 });
+
+describe('pino da elevação na planta (compartilhado com prancha e PDF)', () => {
+  it('desenha um único pino preenchido (polígono ponta+tangentes+arco) e um círculo, com nome e prancha dentro', () => {
+    const m = sectionMarkOps({ a: { x: 0, y: 0 }, b: { x: 10, y: 0 }, label: 'Norte', sheetLabel: 'A101', elevation: true }, LIGHT, { scale: 100 });
+    expect(m.fills).toHaveLength(1);
+    const ring = m.fills[0]!.polygons[0]![0]!;
+    // O vértice fica a 1,6 raio do centro, do lado de visão (+y); o círculo tem no mínimo 9 mm de diâmetro de papel.
+    const tip = ring[0]!;
+    const circulos = m.strokes.filter((s) => s.closed);
+    expect(circulos).toHaveLength(1);
+    const pts = circulos[0]!.pts;
+    const cx = pts.reduce((a, q) => a + q.x, 0) / pts.length;
+    const cy = pts.reduce((a, q) => a + q.y, 0) / pts.length;
+    const r = Math.hypot(pts[0]!.x - cx, pts[0]!.y - cy);
+    expect(r).toBeGreaterThanOrEqual(0.45 - 1e-9);
+    expect(tip.x).toBeCloseTo(cx);
+    expect(tip.y - cy).toBeCloseTo(r * 1.6);
+    expect(m.labels.map((l) => l.text).sort()).toEqual(['A101', 'Norte']);
+  });
+});

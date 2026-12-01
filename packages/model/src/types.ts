@@ -969,6 +969,11 @@ export interface ProjectSettings {
   /** Sobreposição de depuração: tipo e ordem de cada junção na planta. */
   debugJoins: boolean;
   detail: DetailLevel;
+  /**
+   * Elevações automáticas: cria as quatro elevações quando surge o primeiro elemento do edifício e mantém as marcadas
+   * como `auto` enquadrando o modelo todo. Ausente = ligado; `false` desliga a criação e o acompanhamento.
+   */
+  autoElevations?: boolean;
   /** Tipos de abertura favoritos (ArchiCAD: Favorites), na ordem em que aparecem no seletor. Ausente = nenhum. */
   favoriteOpeningTypes?: Id[];
   /** Convenção da linha de abertura (ausente = vértice no lado do trinco, tracejada ao abrir para o observador). */
@@ -1071,6 +1076,11 @@ export interface SectionView {
   refs?: { a?: SectionRef; b?: SectionRef };
   /** Papel de uma elevação gerada automaticamente; ausente em vistas antigas e em cortes. */
   role?: SectionRole;
+  /**
+   * Elevação automática: acompanha a extensão do edifício (4 m além do elemento mais externo, ver `autoElevations`).
+   * Ausente = manual (vistas antigas e as editadas à mão). Mover, editar as pontas ou a profundidade remove a marca.
+   */
+  auto?: true;
   /** Elementos/categorias ocultos nesta vista de corte/elevação (Hide in View). */
   hidden?: ViewHidden;
   /** Cotas, textos e detalhes pertencentes só a esta vista de corte/elevação. */

@@ -180,6 +180,11 @@ export const PT_PROPS_ELEMENTS_B = {
   prb_fld_end_b: 'Extremidade B',
   prb_fld_references: 'Referências',
   prb_btn_detach_refs: 'Soltar',
+  prb_fld_elevation_mode: 'Elevação',
+  prb_val_elevation_auto: 'Automática',
+  prb_val_elevation_manual: 'Manual',
+  prb_btn_back_to_auto: 'Voltar a automática',
+  prb_fld_auto_elevations: 'Elevações automáticas no projeto',
 
   // Ferramenta de colocação e tipo
   prb_place_wall: 'Colocar Parede',
@@ -382,6 +387,11 @@ export const EN_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'End B',
   prb_fld_references: 'References',
   prb_btn_detach_refs: 'Detach',
+  prb_fld_elevation_mode: 'Elevation mode',
+  prb_val_elevation_auto: 'Automatic',
+  prb_val_elevation_manual: 'Manual',
+  prb_btn_back_to_auto: 'Back to automatic',
+  prb_fld_auto_elevations: 'Automatic elevations in project',
 
   // Placement tool and type
   prb_place_wall: 'Place Wall',
@@ -579,6 +589,11 @@ export const ES_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'Extremo B',
   prb_fld_references: 'Referencias',
   prb_btn_detach_refs: 'Soltar',
+  prb_fld_elevation_mode: 'Modo del alzado',
+  prb_val_elevation_auto: 'Automático',
+  prb_val_elevation_manual: 'Manual',
+  prb_btn_back_to_auto: 'Volver a automático',
+  prb_fld_auto_elevations: 'Alzados automáticos en el proyecto',
 
   prb_place_wall: 'Colocar muro',
   prb_place_door: 'Colocar puerta',
@@ -775,6 +790,11 @@ export const DE_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'Ende B',
   prb_fld_references: 'Referenzen',
   prb_btn_detach_refs: 'Lösen',
+  prb_fld_elevation_mode: 'Ansichtsmodus',
+  prb_val_elevation_auto: 'Automatisch',
+  prb_val_elevation_manual: 'Manuell',
+  prb_btn_back_to_auto: 'Zurück zu automatisch',
+  prb_fld_auto_elevations: 'Automatische Ansichten im Projekt',
 
   prb_place_wall: 'Wand platzieren',
   prb_place_door: 'Tür platzieren',
@@ -971,6 +991,11 @@ export const FR_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'Extrémité B',
   prb_fld_references: 'Références',
   prb_btn_detach_refs: 'Détacher',
+  prb_fld_elevation_mode: 'Mode de l\'élévation',
+  prb_val_elevation_auto: 'Automatique',
+  prb_val_elevation_manual: 'Manuel',
+  prb_btn_back_to_auto: 'Revenir à automatique',
+  prb_fld_auto_elevations: 'Élévations automatiques dans le projet',
 
   prb_place_wall: 'Placer un mur',
   prb_place_door: 'Placer une porte',
@@ -1167,6 +1192,11 @@ export const IT_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'Estremità B',
   prb_fld_references: 'Riferimenti',
   prb_btn_detach_refs: 'Scollega',
+  prb_fld_elevation_mode: 'Modalità del prospetto',
+  prb_val_elevation_auto: 'Automatico',
+  prb_val_elevation_manual: 'Manuale',
+  prb_btn_back_to_auto: 'Torna ad automatico',
+  prb_fld_auto_elevations: 'Prospetti automatici nel progetto',
 
   prb_place_wall: 'Posiziona parete',
   prb_place_door: 'Posiziona porta',
@@ -1363,6 +1393,11 @@ export const PL_PROPS_ELEMENTS_B: Record<keyof typeof PT_PROPS_ELEMENTS_B, strin
   prb_fld_end_b: 'Koniec B',
   prb_fld_references: 'Odniesienia',
   prb_btn_detach_refs: 'Odłącz',
+  prb_fld_elevation_mode: 'Tryb elewacji',
+  prb_val_elevation_auto: 'Automatyczna',
+  prb_val_elevation_manual: 'Ręczna',
+  prb_btn_back_to_auto: 'Wróć do automatycznej',
+  prb_fld_auto_elevations: 'Elewacje automatyczne w projekcie',
 
   prb_place_wall: 'Umieść ścianę',
   prb_place_door: 'Umieść drzwi',

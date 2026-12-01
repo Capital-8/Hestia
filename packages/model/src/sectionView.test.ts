@@ -7,6 +7,7 @@ import {
   sectionLabelOf,
   sectionInvertPatch,
   sectionMarkGeometry,
+  elevationPinShape,
   sectionPoints,
   sectionTitleOf,
   sectionViewIssue,
@@ -192,5 +193,87 @@ describe('comandos de vista', () => {
     store.exec({ type: 'deleteView', id: 'v1' });
     expect(store.project.views).toHaveLength(0);
     expect(store.project.sheets?.[0]?.viewports).toHaveLength(0);
+  });
+});
+
+describe('pino da elevação (círculo com ponta, estilo Revit)', () => {
+  const sub = (p: { x: number; y: number }, q: { x: number; y: number }) => ({ x: p.x - q.x, y: p.y - q.y });
+  const dot = (p: { x: number; y: number }, q: { x: number; y: number }) => p.x * q.x + p.y * q.y;
+  const len = (p: { x: number; y: number }) => Math.hypot(p.x, p.y);
+
+  it('as duas retas da ponta são tangentes ao círculo: o raio é perpendicular à reta no ponto de tangência', () => {
+    const c = { x: 3, y: 4 };
+    const r = 0.45;
+    const shape = elevationPinShape(c, { x: 1, y: 0 }, { x: 0, y: 1 }, r);
+    expect(shape.tip.x).toBeCloseTo(3);
+    expect(shape.tip.y).toBeCloseTo(4 + r * 1.6);
+    for (const t of shape.tangents) {
+      expect(len(sub(t, c))).toBeCloseTo(r);
+      expect(dot(sub(t, c), sub(shape.tip, t))).toBeCloseTo(0, 9);
+    }
+    // Simétrico em torno do eixo da ponta.
+    expect(shape.tangents[0].x - c.x).toBeCloseTo(-(shape.tangents[1].x - c.x));
+    expect(shape.tangents[0].y).toBeCloseTo(shape.tangents[1].y);
+  });
+
+  it('o polígono preenchido é fechado pela ponta e pelas tangentes e o arco fica sobre o círculo', () => {
+    const c = { x: 0, y: 0 };
+    const shape = elevationPinShape(c, { x: 1, y: 0 }, { x: 0, y: 1 }, 1);
+    expect(shape.fill[0]).toEqual(shape.tip);
+    expect(shape.fill[1]).toEqual(shape.tangents[0]);
+    expect(shape.fill[shape.fill.length - 1]).toEqual(shape.tangents[1]);
+    for (const q of shape.fill.slice(1)) expect(len(sub(q, c))).toBeCloseTo(1);
+    // O arco passa pelo ponto do círculo mais próximo da ponta (n): a região é o triângulo menos o segmento circular.
+    expect(shape.fill.some((q) => Math.abs(q.x) < 1e-9 && Math.abs(q.y - 1) < 1e-9)).toBe(true);
+  });
+
+  it('a elevação leva um pino no meio da linha, com ponta para o lado de visão (esquerda de a→b) e 9 mm de diâmetro mínimo', () => {
+    const g = sectionMarkGeometry({ x: 0, y: 0 }, { x: 10, y: 0 }, 'elevation', 'N', 0.1);
+    expect(g.bubbles).toHaveLength(1);
+    expect(g.bubbles[0]!.at.x).toBeCloseTo(5);
+    expect(g.bubbles[0]!.r).toBeCloseTo(0.45); // 4,5 mm de papel × 0,1 m/mm
+    expect(g.flags).toHaveLength(1);
+    const tip = g.arrows[0]![0]!;
+    expect(tip.x).toBeCloseTo(5);
+    expect(tip.y).toBeCloseTo(0.45 * 1.6);
+    expect(g.labels.length).toBeGreaterThan(0);
+  });
+
+  it('gira com a direção da vista, mantendo o tamanho', () => {
+    const a = sectionMarkGeometry({ x: 0, y: 0 }, { x: 10, y: 0 }, 'elevation', 'N', 0.1);
+    const b = sectionMarkGeometry({ x: 0, y: 0 }, { x: 0, y: 10 }, 'elevation', 'N', 0.1);
+    const ca = a.bubbles[0]!.at;
+    const cb = b.bubbles[0]!.at;
+    const va = sub(a.arrows[0]![0]!, ca);
+    const vb = sub(b.arrows[0]![0]!, cb);
+    expect(len(va)).toBeCloseTo(len(vb));
+    // a→b = +y: a esquerda é -x.
+    expect(vb.x).toBeCloseTo(-len(vb));
+    expect(vb.y).toBeCloseTo(0);
+  });
+
+  it('o corte continua com a bolha e as bandeiras em cada ponta (sem pino)', () => {
+    const g = sectionMarkGeometry({ x: 0, y: 0 }, { x: 10, y: 0 }, 'section', 'A', 0.1);
+    expect(g.bubbles).toHaveLength(2);
+  });
+});
+
+describe('elevação automática no histórico', () => {
+  it('`auto` cai ao editar a geometria sem `auto` no patch e fica quando o patch o mantém', () => {
+    const store = new ProjectStore({ ...createEmptyProject(), views: [view({ kind: 'elevation', role: 'north', auto: true })] });
+    store.exec({ type: 'updateView', id: 'v1', patch: { name: 'X' } });
+    expect(store.project.views[0]!.auto).toBe(true);
+    store.exec({ type: 'updateView', id: 'v1', patch: { b: { x: 9, y: 0 }, auto: true } });
+    expect(store.project.views[0]!.auto).toBe(true);
+    store.exec({ type: 'updateView', id: 'v1', patch: { b: { x: 8, y: 0 } } });
+    expect(store.project.views[0]!.auto).toBeUndefined();
+  });
+
+  it('projeto antigo sem `auto` abre e serializa igual', () => {
+    const v = view({ kind: 'elevation', role: 'north' });
+    expect(JSON.parse(JSON.stringify(v))).toEqual(v);
+    expect(sectionViewIssue(v)).toBeNull();
+    expect(sectionViewIssue(view({ auto: true }))).toBeNull();
+    expect(sectionViewIssue(view({ auto: false as never }))).not.toBeNull();
   });
 });

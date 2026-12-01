@@ -52,7 +52,7 @@ import { t, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { elevationFrameBox, fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
@@ -61,7 +61,7 @@ import { clickSelect3d, key3d, setSnap, toggleOrtho, togglePolar, useUi } from '
 import { defaultOpenViews, type PlanKind } from './openViews.ts';
 import { casador, useAtalhos } from './shortcutConfig.ts'; import { clearSelectionForTool } from './toolSelection.ts';
 import { pedirConfirmacao } from './confirmacaoPrompt.ts';
-import { elevationCommand, type PlanBox } from './elevations.ts';
+import { autoElevationDerive, elevationAutoBox, elevationBackToAutoCommand, elevationCommand, type PlanBox } from './elevations.ts';
 import { deleteSelectionIn } from './deleteIds.ts';
 import { deleteSectionAnnotationsIn, sectionAnnotationIdsIn } from './sectionHandles.ts';
 import { hideSelectedCategoryInView, hideSelectionInView, resetAllTemporary, temporaryHideSelection, temporaryIsolateSelection, temporarySelectedCategory, toggleRevealHidden, unhideAllInView, unhideSelectedCategoryInView, unhideSelectionInView, visibilityOf, ocultosDoSitio } from './viewVisibility.ts';
@@ -204,6 +204,8 @@ export class Editor {
 
   constructor() {
     this.tool = createTool('select', this.env);
+    // Elevações automáticas acompanham o edifício no mesmo passo de desfazer da edição (ver `autoElevationDerive`).
+    this.store.derive = (before, after, patches) => autoElevationDerive(before, after, patches, newId, useI18n.getState().lang);
     // Modo Editar terreno: `terrenoEdicao` volta a null ao trocar para qualquer outra ferramenta (Esc, Concluir, outro botão).
     ligarSincroniaDaEdicao();
     this.store.subscribe(() => {
@@ -1109,9 +1111,17 @@ export class Editor {
     deleteViewAction(this.store, id);
   }
 
-  /** Gera (ou atualiza) as quatro elevações do nível ativo, em um único passo de desfazer. */
+  /** Volta uma elevação à posição automática (enquadra o edifício inteiro) e a marca como automática, num passo de desfazer. */
+  backToAutoElevation(id: Id): boolean {
+    const cmd = elevationBackToAutoCommand(this.project, id);
+    if (!cmd) return false;
+    this.store.exec(cmd, 'eds_undo_elevations');
+    return true;
+  }
+
+  /** Gera (ou atualiza) as quatro elevações automáticas do edifício inteiro, em um único passo de desfazer. */
   generateElevations(): void {
-    const box = elevationFrameBox(this.project, useUi.getState().levelId);
+    const box = elevationAutoBox(this.project);
     if (!box) {
       useUi.setState({ status: { key: 'eds_msg_no_elements_for_elevations' } });
       return;
