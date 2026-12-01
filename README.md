@@ -75,6 +75,11 @@ importadores, quantitativos), documentação e suporte aos usuários.
 
 [![Apoiar no GitHub Sponsors](https://img.shields.io/badge/%E2%99%A5%20Apoiar%20no%20GitHub%20Sponsors-ea4aaa?style=for-the-badge&logo=githubsponsors&logoColor=white)](https://github.com/sponsors/engdennylsonsantos-cloud)
 
+https://buymeacoffee.com/dennylsonsantos
+
+<img width="700" height="700" alt="bmc_qr" src="https://github.com/user-attachments/assets/001bee9f-dbd4-472b-8849-ad95a181f22f" />
+
+
 ## Participe do projeto
 
 Você não precisa programar para fazer o Hestia melhor. Toda ajuda conta:
