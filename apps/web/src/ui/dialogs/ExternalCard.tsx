@@ -3,7 +3,7 @@ import type { Capability, PluginHost, PluginView } from '@hestia/plugin-api';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { stateHelp, stateLabel } from '../../plugins/pluginLabels.ts';
 import type { ManagerState } from '../../plugins/supManage.ts';
-import { STATE_COLOR } from './SupplementCard.tsx';
+import { Aviso, Botao } from '../kit/index.ts';
 import { SupplementGrants } from './SupplementGrants.tsx';
 import { SupplementLog } from './SupplementLog.tsx';
 import type { PluginLog } from '../../plugins/pluginLog.ts';
@@ -27,25 +27,25 @@ export function ExternalCard({ p, state, host, log }: Props): ReactElement {
   const requested: Capability[] = p.manifest ? p.manifest.capabilities : p.suggested;
   const live = p.state === 'connected';
   return (
-    <section className="prow-card" aria-label={name} style={{ border: '1px solid var(--line, #ccc)', borderRadius: 6, padding: 12, margin: '8px 0' }}>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+    <section className="prow-card dlg-card" aria-label={name}>
+      <div className="dlg-row">
         <strong>{name}</strong>
-        <span className="hint">{p.manifest ? `${p.manifest.version} · ` : ''}{t('sup_runtime_external')}</span>
-        <span role="status" data-state={state} style={{ marginLeft: 'auto', color: STATE_COLOR[state], fontWeight: 600 }}>● {t(`sup_state_${state}` as keyof Dict)}</span>
+        <span className="dlg-small dlg-muted">{p.manifest ? `${p.manifest.version} · ` : ''}{t('sup_runtime_external')}</span>
+        <span role="status" data-state={state} className="dlg-status dlg-state">● {t(`sup_state_${state}` as keyof Dict)}</span>
       </div>
       {p.manifest?.description ? <div>{p.manifest.description}</div> : null}
-      <div className="hint">{t('supj_ext_conn', { state: stateLabel(p.state, lang) })} · {t('supj_ext_local', { addr: `${p.endpoint.host}:${p.endpoint.port}` })}</div>
-      <div className="hint">{stateHelp(p.state, lang, !!p.error)}</div>
-      {p.error ? <div role="alert" style={{ color: '#c62828' }}>{t('supj_fail_reason', { detail: p.error.message })}</div> : null}
-      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
+      <div className="dlg-small dlg-muted">{t('supj_ext_conn', { state: stateLabel(p.state, lang) })} · {t('supj_ext_local', { addr: `${p.endpoint.host}:${p.endpoint.port}` })}</div>
+      <div className="dlg-small dlg-muted">{stateHelp(p.state, lang, !!p.error)}</div>
+      {p.error ? <Aviso nivel="erro">{t('supj_fail_reason', { detail: p.error.message })}</Aviso> : null}
+      <div className="dlg-row dlg-mt">
         {p.enabled
-          ? <button className="btn" onClick={() => host.disable(p.key)}>{t('sup_btn_disable')}</button>
-          : <button className="btn primary" onClick={() => host.enable(p.key, p.grants.length ? p.grants : p.suggested)}>{t('sup_btn_enable')}</button>}
-        {p.enabled && !live && p.state !== 'connecting' ? <button className="btn" onClick={() => void host.connect(p.key)}>{t(p.state === 'incompatible' ? 'supj_btn_reactivate' : 'supj_ext_connect')}</button> : null}
-        {p.enabled && (live || p.state === 'connecting' || p.state === 'reconnecting') ? <button className="btn" onClick={() => host.disconnect(p.key)}>{t('supj_ext_disconnect')}</button> : null}
-        <button className="btn" aria-expanded={panel === 'perms'} onClick={() => setPanel((c) => (c === 'perms' ? null : 'perms'))}>{t('supj_btn_perms')}</button>
-        <button className="btn" aria-expanded={panel === 'log'} onClick={() => setPanel((c) => (c === 'log' ? null : 'log'))}>{t('sup_btn_log')}</button>
-        {!p.builtin ? <button className="btn" onClick={() => host.remove(p.key)}>{t('supj_ext_remove')}</button> : null}
+          ? <Botao onClick={() => host.disable(p.key)}>{t('sup_btn_disable')}</Botao>
+          : <Botao variante="primary" onClick={() => host.enable(p.key, p.grants.length ? p.grants : p.suggested)}>{t('sup_btn_enable')}</Botao>}
+        {p.enabled && !live && p.state !== 'connecting' ? <Botao onClick={() => void host.connect(p.key)}>{t(p.state === 'incompatible' ? 'supj_btn_reactivate' : 'supj_ext_connect')}</Botao> : null}
+        {p.enabled && (live || p.state === 'connecting' || p.state === 'reconnecting') ? <Botao onClick={() => host.disconnect(p.key)}>{t('supj_ext_disconnect')}</Botao> : null}
+        <Botao aria-expanded={panel === 'perms'} onClick={() => setPanel((c) => (c === 'perms' ? null : 'perms'))}>{t('supj_btn_perms')}</Botao>
+        <Botao aria-expanded={panel === 'log'} onClick={() => setPanel((c) => (c === 'log' ? null : 'log'))}>{t('sup_btn_log')}</Botao>
+        {!p.builtin ? <Botao onClick={() => host.remove(p.key)}>{t('supj_ext_remove')}</Botao> : null}
       </div>
       {panel === 'perms' ? <SupplementGrants requested={requested} granted={p.grants} onApply={async (g) => { host.setGrants(p.key, g as Capability[]); return null; }} /> : null}
       {panel === 'log' ? <SupplementLog log={log} pluginId={p.key} /> : null}

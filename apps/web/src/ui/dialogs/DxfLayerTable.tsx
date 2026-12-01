@@ -2,6 +2,7 @@ import { useMemo, type ReactElement } from 'react';
 import { DXF_LINE_WEIGHTS, DXF_LINE_WEIGHT_DEFAULT, dxfLineWeightLabel, type DxfLayerStyle } from '@hestia/model';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import type { DxfLayerRow } from '../../editor/dxfExport.ts';
+import { Lista } from '../kit/index.ts';
 
 /** Cores ACI oferecidas na tabela (as do AutoCAD clássico); um valor gravado fora delas vira uma opção a mais. */
 const COLOR_KEYS: ReadonlyArray<[number, keyof Dict]> = [
@@ -46,28 +47,40 @@ export function DxfLayerTable({ rows, onStyle }: Props): ReactElement {
         </tr>
       </thead>
       <tbody>
-        {rows.map(({ name, style }) => (
-          <tr key={name}>
-            <td style={{ fontFamily: 'monospace' }}>{name}</td>
-            <td>
-              <select aria-label={t('dlc_aria_dxf_layer_color', { name })} value={style.color} onChange={(e) => onStyle(name, { color: Number(e.target.value) })}>
-                {(colors.some(([c]) => c === style.color) ? colors : [...colors, [style.color, `ACI ${style.color}`] as [number, string]]).map(([c, label]) => (
-                  <option key={c} value={c}>{c} · {label}</option>
-                ))}
-              </select>
-            </td>
-            <td>
-              <select aria-label={t('dlc_aria_dxf_layer_linetype', { name })} value={style.linetype} onChange={(e) => onStyle(name, { linetype: e.target.value as DxfLayerStyle['linetype'] })}>
-                {linetypes.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-              </select>
-            </td>
-            <td>
-              <select aria-label={t('dlc_aria_dxf_layer_weight', { name })} value={style.lineWeight} onChange={(e) => onStyle(name, { lineWeight: Number(e.target.value) })}>
-                {options.map((w) => <option key={w} value={w}>{dxfLineWeightLabel(w, lang)}</option>)}
-              </select>
-            </td>
-          </tr>
-        ))}
+        {rows.map(({ name, style }) => {
+          const cores = colors.some(([c]) => c === style.color)
+            ? colors
+            : [...colors, [style.color, `ACI ${style.color}`] as [number, string]];
+          return (
+            <tr key={name}>
+              <td className="dlg-mono">{name}</td>
+              <td>
+                <Lista
+                  ariaLabel={t('dlc_aria_dxf_layer_color', { name })}
+                  value={String(style.color)}
+                  onChange={(v) => onStyle(name, { color: Number(v) })}
+                  opcoes={cores.map(([c, label]) => ({ valor: String(c), rotulo: `${c} · ${label}` }))}
+                />
+              </td>
+              <td>
+                <Lista
+                  ariaLabel={t('dlc_aria_dxf_layer_linetype', { name })}
+                  value={style.linetype}
+                  onChange={(v) => onStyle(name, { linetype: v as DxfLayerStyle['linetype'] })}
+                  opcoes={linetypes.map(([value, label]) => ({ valor: value, rotulo: label }))}
+                />
+              </td>
+              <td>
+                <Lista
+                  ariaLabel={t('dlc_aria_dxf_layer_weight', { name })}
+                  value={String(style.lineWeight)}
+                  onChange={(v) => onStyle(name, { lineWeight: Number(v) })}
+                  opcoes={options.map((w) => ({ valor: String(w), rotulo: dxfLineWeightLabel(w, lang) }))}
+                />
+              </td>
+            </tr>
+          );
+        })}
       </tbody>
     </table>
   );

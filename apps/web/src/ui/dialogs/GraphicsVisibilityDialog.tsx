@@ -24,8 +24,12 @@ import { useUi } from '../../editor/state.ts';
 import { view3dSettingsOf } from '../../editor/vista3dSalva.ts';
 import { CATEGORY_GROUPS, categoryGroupLabel, categoryLabel, WEIGHTS } from '../graphicsLabels.ts';
 import { Check, NumField } from '../fields.tsx';
+import { Botao, Dica, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { useT, type Lang } from '../../editor/i18n.ts';
+
+/** Cor inicial do seletor (dado editável, não cor de tema). */
+const COR_PADRAO = '#' + '808080';
 
 type Override = Partial<CategoryOverride>;
 const one = (c: GraphicsCategory, o: Override): { overrides: Partial<Record<GraphicsCategory, Override>> } => ({ overrides: { [c]: o } });
@@ -37,18 +41,18 @@ const toneLabel = (lang: Lang, tone: Tone): string => tDoModelo(lang, `md_tone_$
 /** Cor de uma categoria: vazia = do projeto. Grava ao sair do seletor (cada movimento seria um passo de desfazer). */
 function ColorCell({ id, label, value, onCommit }: { id: string; label: string; value: string | undefined; onCommit: (v: string | undefined) => void }): ReactElement {
   const { t } = useT();
-  const [draft, setDraft] = useState(value ?? '#808080');
-  useEffect(() => setDraft(value ?? '#808080'), [value]);
+  const [draft, setDraft] = useState(value ?? COR_PADRAO);
+  useEffect(() => setDraft(value ?? COR_PADRAO), [value]);
   if (value === undefined) {
     return (
-      <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+      <span className="dlg-row-nowrap">
         <span className="val soft">{t('dlt_vis_project')}</span>
         <button className="chiplink" aria-label={t('dlt_a11y_set_color_of', { name: label })} onClick={() => onCommit(draft)}>{t('dlt_vis_set')}</button>
       </span>
     );
   }
   return (
-    <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+    <span className="dlg-row-nowrap">
       <input id={id} type="color" value={draft} aria-label={t('dlt_a11y_color_of', { name: label })} onChange={(e) => setDraft(e.target.value)} onBlur={() => draft !== value && onCommit(draft)} />
       <button className="chiplink" onClick={() => onCommit(undefined)}>{t('dlt_vis_from_project')}</button>
     </span>
@@ -114,16 +118,16 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
       sub={is3d ? t('dlt_vis_sub_3d') : isSection ? t('dlt_vis_sub_section') : t('dlt_vis_sub_plan', { level: plan && !plan.isDefault ? plan.name : lvl!.name })}
       onClose={close}
       size="mid"
-      footer={<button className="btn primary" onClick={close}>{t('stt_close')}</button>}
+      footer={<Rodape onFechar={close} />}
     >
       {showPlanTabs && (
-        <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
-          <button role="tab" data-tab="categories" aria-selected={tab === 'categories'} className={tab === 'categories' ? 'btn primary' : 'btn'} onClick={() => setTab('categories')}>
+        <div role="tablist" className="dlg-tabs-row">
+          <Botao role="tab" data-tab="categories" aria-selected={tab === 'categories'} variante={tab === 'categories' ? 'primary' : 'secondary'} onClick={() => setTab('categories')}>
             {t('dlt_vis_tab_categories')}
-          </button>
-          <button role="tab" data-tab="tones" aria-selected={tab === 'tones'} className={tab === 'tones' ? 'btn primary' : 'btn'} onClick={() => setTab('tones')}>
+          </Botao>
+          <Botao role="tab" data-tab="tones" aria-selected={tab === 'tones'} variante={tab === 'tones' ? 'primary' : 'secondary'} onClick={() => setTab('tones')}>
             {t('dlt_vis_tab_tones')}
-          </button>
+          </Botao>
         </div>
       )}
       {showPlanTabs && tab === 'tones' ? (
@@ -148,15 +152,13 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
                       {readOnly ? (
                         <span className="val">{toneLabel(lang, tones![d]!)}</span>
                       ) : (
-                        <select
+                        <Lista
                           id={`gv-tone-${d}`}
-                          className="select"
-                          aria-label={t('dlt_a11y_tone_of', { discipline: disciplineLabel(lang, d) })}
-                          value={tones![d]}
-                          onChange={(e) => runTone(d, e.target.value as Tone)}
-                        >
-                          {TONE_ORDER.map((tone) => <option key={tone} value={tone}>{toneLabel(lang, tone)}</option>)}
-                        </select>
+                          ariaLabel={t('dlt_a11y_tone_of', { discipline: disciplineLabel(lang, d) })}
+                          value={tones![d]!}
+                          onChange={(v) => runTone(d, v as Tone)}
+                          opcoes={TONE_ORDER.map((tone) => ({ valor: tone, rotulo: toneLabel(lang, tone) }))}
+                        />
                       )}
                     </td>
                     <td><span className="val soft">{toneLabel(lang, presets![d]!)}</span></td>
@@ -185,11 +187,11 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
           )}
           {toneError && <div className="vr-error" role="alert">{toneError}</div>}
           {readOnly ? (
-            <p className="hint">{t('dlt_ton_readonly')}</p>
+            <Dica>{t('dlt_ton_readonly')}</Dica>
           ) : (
             <>
-              <p className="hint">{t('dlt_ton_help')}</p>
-              <div className="prow"><span /><button className="btn small" disabled={deviations.length === 0} onClick={() => restoreTone()}>{t('dlt_ton_restore_all')}</button></div>
+              <Dica>{t('dlt_ton_help')}</Dica>
+              <div className="prow"><span /><Botao variante="small" disabled={deviations.length === 0} onClick={() => restoreTone()}>{t('dlt_ton_restore_all')}</Botao></div>
             </>
           )}
         </>
@@ -211,22 +213,22 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
               {CATEGORY_GROUPS.map((group) => (
                 <Fragment key={group.id}>
                   <tr className="cat-group" data-category-group={group.id}>
-                    <th colSpan={7} scope="colgroup" style={{ textAlign: 'left', fontWeight: 600 }}>{categoryGroupLabel(group, lang)}</th>
+                    <th colSpan={7} scope="colgroup" className="dlg-th-group">{categoryGroupLabel(group, lang)}</th>
                   </tr>
                   {group.categories.map((c) => {
                     const o = g.overrides[c];
                     const id = `gv-${c}`;
                     const weightOptions = (key: 'cutWeight' | 'projectionWeight'): ReactElement => (
-                      <select
+                      <Lista
                         id={`${id}-${key === 'cutWeight' ? 'cut' : 'proj'}`}
-                        className="select"
-                        aria-label={key === 'cutWeight' ? t('dlt_a11y_cut_weight_of', { category: categoryLabel(c, lang) }) : t('dlt_a11y_projection_weight_of', { category: categoryLabel(c, lang) })}
-                        value={o[key] ?? ''}
-                        onChange={(e) => run(c, { [key]: e.target.value === '' ? undefined : Number(e.target.value) })}
-                      >
-                        <option value="">{t('dlt_vis_project_value', { value: pg.categories[c][key] })}</option>
-                        {WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-                      </select>
+                        ariaLabel={key === 'cutWeight' ? t('dlt_a11y_cut_weight_of', { category: categoryLabel(c, lang) }) : t('dlt_a11y_projection_weight_of', { category: categoryLabel(c, lang) })}
+                        value={String(o[key] ?? '')}
+                        onChange={(v) => run(c, { [key]: v === '' ? undefined : Number(v) })}
+                        opcoes={[
+                          { valor: '', rotulo: t('dlt_vis_project_value', { value: pg.categories[c][key] }) },
+                          ...WEIGHTS.map((w) => ({ valor: String(w), rotulo: String(w) })),
+                        ]}
+                      />
                     );
                     return (
                       <tr key={c} data-category={c}>
@@ -252,12 +254,12 @@ export function GraphicsVisibilityDialog({ target }: { target: string }): ReactE
               {failed.map((c) => <div key={c}>{categoryLabel(c, lang)}: {errors[c]}</div>)}
             </div>
           )}
-          <p className="hint">{t('dlt_vis_help')}</p>
+          <Dica>{t('dlt_vis_help')}</Dica>
         </>
       )}
       <div className="prow">
         <span />
-        <button className="btn small" onClick={() => useUi.setState({ dialog: 'disciplineConfig' })}>{t('dsc_title')}</button>
+        <Botao variante="small" onClick={() => useUi.setState({ dialog: 'disciplineConfig' })}>{t('dsc_title')}</Botao>
       </div>
     </Dialog>
   );

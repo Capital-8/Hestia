@@ -16,6 +16,6 @@ describe('Diálogo Importar levantamento', () => {
     const html = renderToStaticMarkup(createElement(ImportTerrenoDialog));
     expect(html).toContain('Importar levantamento');
     expect(html).toContain('accept=".dxf,.csv"');
-    expect(html).toMatch(/<button class="btn primary" disabled="">Importar<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Importar<\/button>/);
   });
 });

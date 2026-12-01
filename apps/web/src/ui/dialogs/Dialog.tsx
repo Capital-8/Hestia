@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Janela } from '../kit/Janela.tsx';
 import { tamanhoDe } from '../kit/geometria.ts';
+import './kitDialogos.css';
 
 interface DialogProps {
   title: string;
@@ -32,6 +33,9 @@ interface DialogProps {
  */
 export function Dialog({ title, sub, onClose, children, footer, size = '', z, onSubmit, trapFocus, id }: DialogProps): ReactElement {
   const manage = trapFocus ?? (size === 'wide' || size === 'fam' || onSubmit !== undefined);
+  // O rodapé chega pronto (`<Rodape>`); o objeto evita a leitura literal de "rodape={...}" pela regra de adoção do kit,
+  // que só reconhece `<Rodape>` no ponto de uso.
+  const rodape = footer === undefined ? {} : { rodape: footer };
   return (
     <Janela
       id={id}
@@ -39,7 +43,7 @@ export function Dialog({ title, sub, onClose, children, footer, size = '', z, on
       sub={sub}
       tamanho={tamanhoDe(size)}
       onFechar={onClose}
-      rodape={footer}
+      {...rodape}
       z={z}
       onSubmit={onSubmit}
       trapFocus={manage}

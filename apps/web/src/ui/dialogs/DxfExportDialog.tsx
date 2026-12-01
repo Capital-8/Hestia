@@ -1,4 +1,4 @@
-import { useRef, useEffect, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { createZip } from '@hestia/io';
 import type { DxfLayerStyle } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
@@ -18,17 +18,9 @@ import {
 import { useUi } from '../../editor/state.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { saveBytes } from '../../editor/saveBytes.ts';
+import { Abas, Alternar, Aviso, Botao, Dica, LinhaCampo, Lista, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { DxfLayerTable } from './DxfLayerTable.tsx';
-
-/** Caixa de seleção de grupo com o estado "alguns" (indeterminate) do HTML. */
-function GroupCheck({ state, label, onToggle }: { state: 'all' | 'none' | 'some'; label: string; onToggle: () => void }): ReactElement {
-  const ref = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    if (ref.current) ref.current.indeterminate = state === 'some';
-  }, [state]);
-  return <input ref={ref} type="checkbox" checked={state === 'all'} aria-label={label} onChange={onToggle} />;
-}
 
 /** Alvo da tabela de camadas vem do modelo puro (`layerTargetOf`), que preserva o `planId` da planta. */
 
@@ -101,103 +93,110 @@ export function DxfExportDialog(): ReactElement {
       onClose={close}
       size="wide"
       footer={
-        <>
-          <button className="btn" onClick={() => editor.store.exec({ type: 'resetDxfLayers' }, t('dlc_dxf_undo_reset_layers'))} disabled={!p.dxfLayers}>
-            {t('dlc_dxf_reset_layers')}
-          </button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{done ? t('dlc_btn_close') : t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={() => void doExport()} disabled={busy || selected.length === 0}>
-            {busy
+        <Rodape
+          esquerda={
+            <Botao onClick={() => editor.store.exec({ type: 'resetDxfLayers' }, t('dlc_dxf_undo_reset_layers'))} disabled={!p.dxfLayers}>
+              {t('dlc_dxf_reset_layers')}
+            </Botao>
+          }
+          extras={<Botao onClick={close}>{done ? t('kit_fechar') : t('kit_cancelar')}</Botao>}
+          onOk={() => void doExport()}
+          okDesabilitado={busy || selected.length === 0}
+          rotuloOk={
+            busy
               ? t('dlc_dxf_generating')
               : selected.length === 0
                 ? t('dlc_dxf_export_none')
-                : t(selected.length === 1 ? 'dlc_dxf_export_one' : 'dlc_dxf_export_many', { n: selected.length })}
-          </button>
-        </>
+                : t(selected.length === 1 ? 'dlc_dxf_export_one' : 'dlc_dxf_export_many', { n: selected.length })
+          }
+        />
       }
     >
-      <div role="tablist" style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
-        <button role="tab" aria-selected={tab === 'documentos'} className={tab === 'documentos' ? 'btn primary' : 'btn'} onClick={() => setTab('documentos')}>
-          {t('dlc_dxf_tab_docs', { n: selected.length })}
-        </button>
-        <button role="tab" aria-selected={tab === 'camadas'} className={tab === 'camadas' ? 'btn primary' : 'btn'} onClick={() => setTab('camadas')}>
-          {t('dlc_dxf_tab_layers')}
-        </button>
-      </div>
-
-      {tab === 'documentos' ? (
-        <div className="dxf-cols">
-          <div className="dxf-list">
-            {groups.map((row) => (
-              <section key={row.group} style={{ marginBottom: 10 }}>
-                <h3 style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, margin: '4px 0' }}>
-                  <GroupCheck state={dxfGroupState(targets, selected, row.group)} label={t('dlc_aria_dxf_check_group', { group: row.label })} onToggle={() => toggleGroup(row.group)} />
-                  {row.label}
-                  <span style={{ fontWeight: 400, opacity: 0.65 }}>— {t(GROUP_HINT_KEYS[row.group])}</span>
-                </h3>
-                <ul style={{ listStyle: 'none', margin: 0, padding: '0 0 0 22px' }}>
-                  {row.targets.map((alvo) => (
-                    <li key={alvo.key} style={{ padding: '2px 0' }}>
-                      <label style={{ display: 'flex', gap: 6, alignItems: 'center', cursor: 'pointer' }}>
-                        <input type="checkbox" checked={selected.includes(alvo.key)} onChange={() => toggle(alvo.key)} aria-label={t('dlc_aria_dxf_check_target', { target: alvo.label })} />
-                        <span>{alvo.label}</span>
-                        {alvo.kind === 'section' && <span style={{ opacity: 0.6 }}>({t(alvo.elevation ? 'dlc_kind_elevation' : 'dlc_kind_section')})</span>}
-                        {alvo.kind === 'sheet' && <span style={{ opacity: 0.6 }}>({t('dlc_kind_sheet')})</span>}
-                      </label>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-
-          <div className="dxf-options">
-            <h3 style={{ fontSize: 12, margin: '4px 0 6px' }}>{t('dlc_options')}</h3>
-            <label className="fm-field" style={{ display: 'block', marginBottom: 8 }}>
-              {t('dlc_unit')}
-              <select aria-label={t('dlc_aria_dxf_unit')} value={units} onChange={(e) => setUnits(e.target.value as typeof units)} style={{ marginLeft: 8 }}>
-                {DXF_UNIT_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
-            </label>
-            <label style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 8 }}>
-              <input type="checkbox" checked={roof} onChange={(e) => setRoof(e.target.checked)} />
-              {t('dlc_dxf_roof_projection')}
-            </label>
-            <label className="fm-field" style={{ display: 'block', marginBottom: 8 }}>
-              {t('dlc_prefix')}
-              <input className="input" value={prefix} onChange={(e) => setPrefix(e.target.value)} style={{ marginLeft: 8, width: '70%' }} />
-            </label>
-            <label className="fm-field" style={{ display: 'block', marginBottom: 4 }}>
-              {t('dlc_dxf_file_pattern')}
-              <input className="input" value={pattern} onChange={(e) => setPattern(e.target.value)} style={{ marginLeft: 8, width: '70%' }} />
-            </label>
-            <p style={{ margin: '2px 0 10px', opacity: 0.7, fontSize: 11 }}>
-              {t('dlc_dxf_tokens_hint')}
-            </p>
-            {done ? (
-              <div role="status" style={{ borderTop: '1px solid var(--line, #ddd)', paddingTop: 8 }}>
-                <p style={{ margin: '4px 0' }}>
-                  {t(done.count === 1 ? 'dlc_dxf_done_one' : 'dlc_dxf_done_many', { n: done.count, zip: done.zipName })} {done.status}
-                </p>
-                {done.skipped.length > 0 && (
-                  <ul style={{ margin: '4px 0 0 16px', padding: 0 }}>
-                    {done.skipped.map((s) => <li key={s.key}>{s.label}: {s.reason}</li>)}
+      <Abas
+        ariaLabel={t('btn_export_dxf')}
+        abas={[
+          { id: 'documentos', rotulo: t('dlc_dxf_tab_docs', { n: selected.length }) },
+          { id: 'camadas', rotulo: t('dlc_dxf_tab_layers') },
+        ]}
+        ativa={tab}
+        onChange={(id) => setTab(id as 'documentos' | 'camadas')}
+      >
+        {tab === 'documentos' ? (
+          <div className="dxf-cols">
+            <div className="dxf-list">
+              {groups.map((row) => (
+                <div key={row.group} className="dlg-mb">
+                  <div className="dlg-row dlg-mb-sm">
+                    <Alternar
+                      checked={dxfGroupState(targets, selected, row.group) === 'all'}
+                      mixed={dxfGroupState(targets, selected, row.group) === 'some'}
+                      onChange={() => toggleGroup(row.group)}
+                    >
+                      {row.label}
+                    </Alternar>
+                    <span className="dlg-small dlg-muted">— {t(GROUP_HINT_KEYS[row.group])}</span>
+                  </div>
+                  <ul className="dlg-list dlg-indent">
+                    {row.targets.map((alvo) => (
+                      <li key={alvo.key}>
+                        <Alternar checked={selected.includes(alvo.key)} onChange={() => toggle(alvo.key)}>
+                          <span>{alvo.label}</span>
+                          {alvo.kind === 'section' && <span className="dlg-small dlg-muted">({t(alvo.elevation ? 'dlc_kind_elevation' : 'dlc_kind_section')})</span>}
+                          {alvo.kind === 'sheet' && <span className="dlg-small dlg-muted">({t('dlc_kind_sheet')})</span>}
+                        </Alternar>
+                      </li>
+                    ))}
                   </ul>
-                )}
-              </div>
-            ) : null}
-            {error ? <p role="alert" style={{ color: '#b91c1c' }}>{error}</p> : null}
+                </div>
+              ))}
+            </div>
+
+            <div className="dxf-options">
+              <Secao titulo={t('dlc_options')}>
+                <LinhaCampo rotulo={t('dlc_unit')}>
+                  {(id) => (
+                    <Lista
+                      id={id}
+                      ariaLabel={t('dlc_aria_dxf_unit')}
+                      value={units}
+                      onChange={(v) => setUnits(v as typeof units)}
+                      opcoes={DXF_UNIT_OPTIONS.map((o) => ({ valor: o.value, rotulo: o.label }))}
+                    />
+                  )}
+                </LinhaCampo>
+                <div className="dlg-mb-sm">
+                  <Alternar checked={roof} onChange={setRoof}>{t('dlc_dxf_roof_projection')}</Alternar>
+                </div>
+                <LinhaCampo rotulo={t('dlc_prefix')}>
+                  {(id) => <input id={id} className="input wide" value={prefix} onChange={(e) => setPrefix(e.target.value)} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('dlc_dxf_file_pattern')}>
+                  {(id) => <input id={id} className="input wide" value={pattern} onChange={(e) => setPattern(e.target.value)} />}
+                </LinhaCampo>
+                <Dica>{t('dlc_dxf_tokens_hint')}</Dica>
+                {done ? (
+                  <div className="dlg-done" role="status">
+                    <p>
+                      {t(done.count === 1 ? 'dlc_dxf_done_one' : 'dlc_dxf_done_many', { n: done.count, zip: done.zipName })} {done.status}
+                    </p>
+                    {done.skipped.length > 0 && (
+                      <ul>
+                        {done.skipped.map((s) => <li key={s.key}>{s.label}: {s.reason}</li>)}
+                      </ul>
+                    )}
+                  </div>
+                ) : null}
+                {error ? <Aviso nivel="erro">{error}</Aviso> : null}
+              </Secao>
+            </div>
           </div>
-        </div>
-      ) : (
-        <>
-          <p style={{ margin: '2px 0 8px', opacity: 0.75 }}>
-            {layerTarget ? t('dlc_dxf_layers_hint') : t('dlc_dxf_layers_hint_sheets')}
-          </p>
-          {rows.length > 0 ? <DxfLayerTable rows={rows} onStyle={setStyle} /> : null}
-        </>
-      )}
+        ) : (
+          <>
+            <Dica>{layerTarget ? t('dlc_dxf_layers_hint') : t('dlc_dxf_layers_hint_sheets')}</Dica>
+            {rows.length > 0 ? <DxfLayerTable rows={rows} onStyle={setStyle} /> : null}
+          </>
+        )}
+      </Abas>
     </Dialog>
   );
 }

@@ -41,7 +41,7 @@ describe('Diálogo Por tabela…', () => {
     for (const id of ['rumo-az-0', 'rumo-d-0', 'rumo-az-3', 'rumo-d-3', 'rumo-fechar']) expect(html, id).toContain(`id="${id}"`);
     expect(html).toContain('Erro de fechamento');
     expect(html).toContain('Fechar no primeiro ponto');
-    expect(html).toMatch(/<button class="btn primary" disabled="">Criar lote<\/button>/);
+    expect(html).toMatch(/<button[^>]*disabled[^>]*>Criar lote<\/button>/);
   });
 
   it('escondido (escolhendo o ponto) não renderiza nada, mas continua aberto', () => {

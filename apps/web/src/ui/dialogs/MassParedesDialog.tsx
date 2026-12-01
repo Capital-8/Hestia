@@ -4,7 +4,8 @@ import { comandoDerivarParedes, type CadeiaDerivadaParedes, type Id } from '@hes
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Check, NumField } from '../fields.tsx';
+import { Check } from '../fields.tsx';
+import { CampoNumero, Dica, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { massaUnicaSelecionada, niveisDaMassa } from './massPisosForm.ts';
 import { motivoNaoGerarParedes, notaDaFaceInclinada, tiposDeParede } from './massParedesForm.ts';
@@ -72,17 +73,18 @@ export function MassParedesDialog(): ReactElement {
       size="mid"
       onClose={close}
       footer={
-        <>
-          <span aria-live="polite" style={{ color: 'var(--fg-soft)' }}>{aviso}</span>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('ui_mw_btn_cancel')}</button>
-          <button className="btn primary" onClick={gerar} disabled={!pode}>{t('ui_mw_btn_gerar')}</button>
-        </>
+        <Rodape
+          esquerda={<span aria-live="polite" className="dlg-muted">{aviso}</span>}
+          onCancelar={close}
+          onOk={gerar}
+          okDesabilitado={!pode}
+          rotuloOk={t('ui_mw_btn_gerar')}
+        />
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="hint">{t('ui_mw_levels_hint')}</div>
-        <div role="group" aria-label={t('ui_mw_levels')} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div className="dlg-col">
+        <Dica>{t('ui_mw_levels_hint')}</Dica>
+        <div role="group" aria-label={t('ui_mw_levels')} className="dlg-col-4">
           {niveisDoProjeto.map((l) => (
             <Check key={l.id} id={`mw-nivel-${l.id}`} checked={niveis.includes(l.id)} onChange={() => alternarNivel(l.id)}>
               {l.name}
@@ -90,56 +92,57 @@ export function MassParedesDialog(): ReactElement {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label htmlFor="mw-tipo-id">{t('ui_mw_tipo')}</label>
-          <select
-            id="mw-tipo-id"
-            className="input"
-            value={typeId}
-            onChange={(e) => {
-              setTypeId(e.target.value);
-              setErro('');
-            }}
-          >
-            {tipos.map((x) => (
-              <option key={x.id} value={x.id}>{x.name}</option>
-            ))}
-          </select>
-        </div>
+        <LinhaCampo rotulo={t('ui_mw_tipo')} id="mw-tipo-id">
+          {(id) => (
+            <Lista
+              id={id}
+              value={typeId}
+              onChange={(v) => {
+                setTypeId(v);
+                setErro('');
+              }}
+              opcoes={tipos.map((x) => ({ valor: x.id, rotulo: x.name }))}
+            />
+          )}
+        </LinhaCampo>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <label htmlFor="mw-tol">{t('ui_mw_tol')}</label>
-          <NumField
-            id="mw-tol"
-            value={tolerancia}
-            quantity="length"
-            width={72}
-            onCommit={(v) => {
-              setErro('');
-              setTolerancia(v);
-            }}
-          />
-          <label htmlFor="mw-min">{t('ui_mw_min')}</label>
-          <NumField
-            id="mw-min"
-            value={segmentoMinimo}
-            quantity="length"
-            width={72}
-            onCommit={(v) => {
-              setErro('');
-              setSegmentoMinimo(v);
-            }}
-          />
-        </div>
+        <LinhaCampo rotulo={t('ui_mw_tol')} id="mw-tol">
+          {(id) => (
+            <CampoNumero
+              id={id}
+              value={tolerancia}
+              quantity="length"
+              width={72}
+              onCommit={(v) => {
+                setErro('');
+                setTolerancia(v);
+              }}
+            />
+          )}
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('ui_mw_min')} id="mw-min">
+          {(id) => (
+            <CampoNumero
+              id={id}
+              value={segmentoMinimo}
+              quantity="length"
+              width={72}
+              onCommit={(v) => {
+                setErro('');
+                setSegmentoMinimo(v);
+              }}
+            />
+          )}
+        </LinhaCampo>
 
         {previa ? (
-          <div className="hint">
+          <Dica>
             {t('ui_mw_preview', { n: paredes, m: previa.porNivel.length })}
             {previa.semFatia.length > 0 ? ` · ${t('ui_mw_skipped', { niveis: previa.semFatia.map(nomeDoNivel).join(', ') })}` : ''}
             {previa.semAltura.length > 0 ? ` · ${t('ui_mw_zero', { niveis: previa.semAltura.map(nomeDoNivel).join(', ') })}` : ''}
-          </div>
+          </Dica>
         ) : null}
-        {nota ? <div className="hint">{t(nota)}</div> : null}
+        {nota ? <Dica>{t(nota)}</Dica> : null}
       </div>
     </Dialog>
   );
