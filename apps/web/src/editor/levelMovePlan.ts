@@ -2,7 +2,7 @@
  * Plano e resumo da troca de cota de um nível: tipos do plano, verificação de conflitos e resumo no idioma ativo.
  * Extraído de levelActions.ts para respeitar o limite de linhas; não importa levelActions.ts (sem import circular).
  */
-import { refitStairToHeight, regenRamp, riserCountOf, stairWallOverlapIssues, treadFor, treadRuleOf } from '@hestia/engine';
+import { corposDasParedes, refitStairToHeight, regenRamp, resolveStairOne, riserCountOf, stairWallOverlapIssues, treadFor, treadRuleOf, type CorposDasParedes } from '@hestia/engine';
 import {
   ProjectStore,
   isBeam,
@@ -217,9 +217,13 @@ function probeWithLevel(store: ProjectStore, levelId: Id, elevation: number): Pr
 }
 
 /** A extensão proposta invade uma parede? (mesma regra do aviso `stair-wall-overlap`). */
-function proposedWallReason(p: Project, s: Stair, components: Array<StairRun | StairLanding>, lang: Lang): string | null {
+function proposedWallReason(p: Project, s: Stair, components: Array<StairRun | StairLanding>, lang: Lang, corpos: () => CorposDasParedes): string | null {
   const candidate: Project = { ...p, elements: { ...p.elements, [s.id]: { ...s, components } } };
-  const issue = stairWallOverlapIssues(candidate, undefined, lang).find((i) => i.stairId === s.id);
+  // Só a escada candidata é resolvida (as outras não entram no resultado) e os corpos das paredes, que não dependem das
+  // escadas, são calculados uma vez para todo o plano: antes, cada escada refazia as paredes de todos os níveis (~40 ms por escada em 245 paredes).
+  const resolved = resolveStairOne(candidate, candidate.elements[s.id] as Stair, lang);
+  if (!resolved) return null;
+  const issue = stairWallOverlapIssues(candidate, [resolved], lang, corpos()).find((i) => i.stairId === s.id);
   return issue ? issue.message : null;
 }
 
@@ -242,6 +246,9 @@ export function planLevelMove(store: ProjectStore, levelId: Id, elevation: numbe
   const pBefore = probeWithLevel(store, levelId, level.elevation) ?? p0;
   const stairs: LevelMoveStairPlan[] = [];
   const ramps: LevelMoveRampPlan[] = [];
+  // Corpos das paredes do projeto com a cota nova: calculados na primeira escada que precisa e reaproveitados nas demais.
+  let corposCache: CorposDasParedes | null = null;
+  const corpos = (): CorposDasParedes => (corposCache ??= corposDasParedes(p1));
 
   for (const e of affected) {
     if (isStair(e)) {
@@ -281,7 +288,7 @@ export function planLevelMove(store: ProjectStore, levelId: Id, elevation: numbe
         status = 'conflict';
         reason = fit.message ?? t(lang, 'edc_stair_cannot_continue');
       } else if (fit.components) {
-        const wall = proposedWallReason(p1, s1, fit.components, lang);
+        const wall = proposedWallReason(p1, s1, fit.components, lang, corpos);
         if (wall) {
           status = 'conflict';
           reason = wall;
