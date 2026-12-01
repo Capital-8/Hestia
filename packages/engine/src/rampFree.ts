@@ -177,16 +177,27 @@ export function planRampFree(path: Vec2[], H: number, type: RampType, o: RampFre
   let closed = false;
   let extended = 0;
   let truncated = false;
+  let balanced = false;
+  let leftover = false;
   for (let k = 0; k < segs.length && !closed; k++) {
     const { e } = range[k]!;
-    let lay = layoutSegment(e, c, s, mr, P);
+    const isLast = k === segs.length - 1;
+    const hasTurn = k < turns.length && turns[k]!.on;
+    // Equilibra o lance de ponta quando o trecho acaba num giro ou (modo 'length') no fim do percurso; no modo 'slope'
+    // o fim do percurso é tratado por `layoutUntilRise` (que já equilibra).
+    let lay = layoutSegment(e, c, s, mr, P, { balanceTail: hasTurn || (o.mode === 'length' && isLast) });
     if (o.mode === 'slope' && lay.rise >= remRise - LIVE_RISE_TOL) {
       lay = layoutUntilRise(remRise, c, s, mr, P);
       closed = true;
       truncated = k + 1 < segs.length || lay.length < e - 1e-6;
+    } else if (o.mode === 'slope' && isLast && remRise - lay.rise > LIVE_RISE_TOL) {
+      // O trajeto acabou antes do topo: estende o último trecho na sua direção (layout contínuo, equilibrado no fim).
+      lay = layoutUntilRise(remRise, c, s, mr, P);
+      extended = Math.max(0, lay.length - e);
     }
+    if (lay.balanced) balanced = true;
+    if (lay.leftover) leftover = true;
     const pcs = lay.pieces.slice();
-    const hasTurn = k < turns.length && turns[k]!.on;
     if (!closed && hasTurn && pcs.length > 0 && pcs[pcs.length - 1]!.kind === 'landing') pcs.pop();
     pcs.forEach((p) => placed.push({ seg: k, piece: p }));
     remRise -= lay.rise;
@@ -194,20 +205,6 @@ export function planRampFree(path: Vec2[], H: number, type: RampType, o: RampFre
     if (!closed && hasTurn) {
       turnsUsed.push(k);
       c = 0;
-    }
-    if (!closed && k === segs.length - 1 && o.mode === 'slope' && remRise > LIVE_RISE_TOL) {
-      // O trajeto acabou antes do topo: estende o último trecho na sua direção.
-      const startAt = pcs.length > 0 ? pcs[pcs.length - 1]!.at + pcs[pcs.length - 1]!.length : 0;
-      const ext = layoutUntilRise(remRise, c, s, mr, P);
-      ext.pieces.forEach((p, idx) => {
-        const prev = placed[placed.length - 1];
-        // O 1º pedaço da extensão continua o lance anterior (mesma direção): um lance só.
-        if (idx === 0 && p.kind === 'flight' && prev && prev.seg === k && prev.piece.kind === 'flight') {
-          prev.piece = { ...prev.piece, length: prev.piece.length + p.length, rise: prev.piece.rise + p.rise };
-        } else placed.push({ seg: k, piece: { ...p, at: p.at + startAt } });
-      });
-      extended = ext.length;
-      remRise -= ext.rise;
     }
   }
 
@@ -256,6 +253,8 @@ export function planRampFree(path: Vec2[], H: number, type: RampType, o: RampFre
   const notes: string[] = [];
   if (extended > 1e-6) notes.push(t(lang, 'egb_note_path_extended', { d: numLang(extended, 2, lang) }));
   if (truncated) notes.push(t(lang, 'egb_note_path_shortened'));
+  if (balanced) notes.push(t(lang, 'egb_note_ramp_balanced'));
+  if (leftover) notes.push(t(lang, 'egb_note_ramp_short_flight'));
   const plan: RampPlan = {
     parts: tagRuns(parts, 'straight'),
     flights: flightLengths.length,
