@@ -64,7 +64,7 @@ describe('SchematicDrawing', () => {
   });
 
   it('garante tamanho minimo do texto', () => {
-    expect(html()).toContain('min-width:');
+    expect(html()).toContain('--sch-min:');
   });
 
   it('desenha cada linha do texto na propria altura', () => {

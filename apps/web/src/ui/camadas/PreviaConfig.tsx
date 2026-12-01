@@ -2,6 +2,7 @@ import { useRef, useState, type CSSProperties, type KeyboardEvent, type PointerE
 import { useT } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { lerLarguraGuardada, LARGURA_BARRA, limitarLarguraPrevia, modoPreviaConfig } from './previaConfigOps.ts';
+import { vars } from '../kit/index.ts';
 import { useLargura } from './useLargura.ts';
 import './previaConfig.css';
 
@@ -101,8 +102,8 @@ export function PreviaConfig({
   const colunaPrevia = efetiva !== null ? `${efetiva}px` : `minmax(${minPrevia}px, 1fr)`;
   const colunas = (esquerda ? [colunaPrevia, comBarra ? `${LARGURA_BARRA}px` : '', colunaConfig] : [colunaConfig, comBarra ? `${LARGURA_BARRA}px` : '', colunaPrevia]).filter(Boolean).join(' ');
   const estilo: CSSProperties = {
-    ...(modo === 'lado' ? { gridTemplateColumns: colunas, ...(comBarra ? { columnGap: 0 } : {}) } : {}),
-    ...(alturaMaxPrevia ? ({ '--pc-altura-previa': alturaMaxPrevia } as CSSProperties) : {}),
+    ...(modo === 'lado' ? vars({ '--pc-colunas': colunas }) : {}),
+    ...(alturaMaxPrevia ? vars({ '--pc-altura-previa': alturaMaxPrevia }) : {}),
   };
   const colConfig = <div className="pc-config">{config}</div>;
   const colPrevia = <div className={`pc-previa${fixa ? '' : ' solta'}`}>{previa}</div>;
@@ -130,7 +131,7 @@ export function PreviaConfig({
   return (
     <div
       ref={raiz}
-      className={`pc${className ? ` ${className}` : ''}`}
+      className={`pc${comBarra ? ' com-barra' : ''}${className ? ` ${className}` : ''}`}
       data-modo={modo}
       style={estilo}
     >

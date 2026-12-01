@@ -256,13 +256,6 @@ function TextBlock({
   );
 }
 
-const rootStyle: CSSProperties = {
-  border: '1px solid var(--line)',
-  background: 'var(--sheet)',
-  borderRadius: 2,
-  overflowX: 'auto',
-};
-
 export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ariaLabel: string }): ReactElement {
   const rawId = useId();
   const uid = rawId.replace(/[^a-zA-Z0-9_-]/g, '_');
@@ -274,7 +267,7 @@ export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ari
   const textPrims = drawing.prims.filter((p) => p.kind === 'dimension' || p.kind === 'label');
   return (
     <div>
-      <div style={rootStyle}>
+      <div className="sch-raiz">
         <svg
           viewBox={`${frame.x0} ${-frame.y1} ${w} ${h}`}
           width="100%"
@@ -284,7 +277,8 @@ export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ari
           // Texto com pelo menos MIN_FONT_PX: a largura mínima é a que dá esse tamanho de fonte. O fator era 10 px e a
           // prévia dos modais (~360 px) ficava sempre um pouco mais estreita que o mínimo, cortando a direita do desenho
           // (a rampa perdia "h = 0,80 m"/"máx. 0,8…"); com 9 px a prévia cabe inteira e o texto continua legível.
-          style={{ display: 'block', height: 'auto', minWidth: Math.ceil((MIN_FONT_PX * w) / em) }}
+          className="sch-svg"
+          style={{ '--sch-min': Math.ceil((MIN_FONT_PX * w) / em) } as CSSProperties}
         >
           <title>{ariaLabel}</title>
           <defs>
@@ -302,7 +296,7 @@ export function SchematicDrawing({ drawing, ariaLabel }: { drawing: Drawing; ari
           })}
         </svg>
       </div>
-      {drawing.caption ? <p className="stt-ref" style={{ margin: '4px 0 0' }}>{drawing.caption}</p> : null}
+      {drawing.caption ? <p className="stt-ref sch-legenda">{drawing.caption}</p> : null}
     </div>
   );
 }
@@ -323,7 +317,7 @@ export function SchematicViews({ views, tabsLabel }: { views: SchematicView[]; t
   };
   return (
     <div>
-      <div role="tablist" aria-label={tabsLabel} style={{ display: 'flex', gap: 4, marginBottom: 4 }}>
+      <div role="tablist" aria-label={tabsLabel} className="sch-abas">
         {views.map((v, i) => (
           <button
             key={v.id}

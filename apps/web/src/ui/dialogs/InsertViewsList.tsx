@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { faixaVisivel, type LinhaVistas } from '../../editor/sheetInsertSources.ts';
-import { Alternar } from '../kit/index.ts';
+import { Alternar, vars } from '../kit/index.ts';
 
 /** Valores antes da primeira medição (SSR e o quadro inicial). A altura real vem do CSS e é medida. */
 const LINHA_PADRAO = 28;
@@ -44,8 +44,6 @@ export function InsertViewsList({ linhas, marcadas, onToggle, label }: Props): R
     return () => window.removeEventListener('resize', aoMudar);
   }, []);
 
-  const posicao = (top: number): CSSProperties => ({ top });
-  const alturaDaLista = (h: number): CSSProperties => ({ height: h });
   const { primeira, ultima } = faixaVisivel(linhas.length, linhaPx, rolagem, altura);
   const itens: ReactNode[] = [];
   for (let i = primeira; i <= ultima; i++) {
@@ -54,7 +52,7 @@ export function InsertViewsList({ linhas, marcadas, onToggle, label }: Props): R
     const top = i * linhaPx;
     if (linha.kind === 'grupo') {
       itens.push(
-        <div key={`grupo:${linha.titulo}`} ref={ref} className="ins-row ins-grupo" style={posicao(top)}>
+        <div key={`grupo:${linha.titulo}`} ref={ref} className="ins-row ins-grupo" style={vars({ '--top': top })}>
           {linha.titulo}
         </div>,
       );
@@ -62,7 +60,7 @@ export function InsertViewsList({ linhas, marcadas, onToggle, label }: Props): R
     }
     const { key, label: nome } = linha.fonte;
     itens.push(
-      <div key={key} ref={ref} className="ins-row" style={posicao(top)}>
+      <div key={key} ref={ref} className="ins-row" style={vars({ '--top': top })}>
         <div className="ins-item">
           <Alternar checked={marcadas.has(key)} onChange={(on) => onToggle(key, on)}>
             <span className="ins-name" title={nome}>
@@ -76,7 +74,7 @@ export function InsertViewsList({ linhas, marcadas, onToggle, label }: Props): R
 
   return (
     <div ref={caixa} className="ins-list" role="group" aria-label={label} onScroll={(e) => setRolagem(e.currentTarget.scrollTop)}>
-      <div className="ins-list-body" style={alturaDaLista(linhas.length * linhaPx)}>
+      <div className="ins-list-body" style={vars({ '--alt': linhas.length * linhaPx })}>
         {itens}
       </div>
     </div>

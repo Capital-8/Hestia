@@ -1,6 +1,8 @@
-/* PreviaConfig.tsx: duas colunas (configuração | prévia). As trilhas vêm de gridTemplateColumns inline (mínimos por diálogo);
+/* PreviaConfig.tsx: duas colunas (configuração | prévia). As trilhas vêm da variável --pc-colunas (mínimos por diálogo);
    empilha pelo data-modo medido no contêiner, não pela janela. */
 .pc { --pc-gap: 14px; display: grid; gap: var(--pc-gap); align-items: start; min-width: 0; }
+.pc[data-modo='lado'] { grid-template-columns: var(--pc-colunas); }
+.pc.com-barra[data-modo='lado'] { column-gap: 0; }
 .pc-config { min-width: 0; }
 .pc-previa { min-width: 0; position: sticky; top: 0; max-height: var(--pc-altura-previa, calc(100dvh - 190px)); overflow: auto; overscroll-behavior: contain; }
 .pc-previa.solta { position: static; max-height: none; overflow: visible; }

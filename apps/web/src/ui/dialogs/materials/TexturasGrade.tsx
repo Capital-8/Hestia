@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import { posicaoIcone, type TexturaItem, type TexturasCatalogo } from '@hestia/io';
 import { fmtNum, useT } from '../../../editor/i18n.ts';
 import { urlDoMapa } from '../../../editor/texturasOnline.ts';
+import { vars } from '../../kit/index.ts';
 import { megabytes } from './texturasLogic.ts';
 
 /** Lado de cada miniatura na tela (px). O atlas é reduzido a este lado. */
@@ -30,15 +31,14 @@ export function TexturasGrade({ itens, catalogo, base, selecionadaId, onSelect }
         const on = it.id === selecionadaId;
         const mb = fmtNum(megabytes(it.bytes), 1, lang);
         const pos = mini && atlas && it.icone !== undefined ? posicaoIcone(mini, it.icone) : null;
-        const estiloIcone = pos && mini && atlas
+        const iconeVars = pos && mini && atlas
           ? {
-              width: LADO_MINIATURA,
-              height: LADO_MINIATURA,
-              backgroundImage: `url("${atlas}")`,
-              backgroundSize: `${mini.colunas * LADO_MINIATURA}px auto`,
-              backgroundPosition: `-${pos.x * escala}px -${pos.y * escala}px`,
-            }
-          : { width: LADO_MINIATURA, height: LADO_MINIATURA };
+              '--tex-lado': `${LADO_MINIATURA}px`,
+              '--tex-img': `url("${atlas}")`,
+              '--tex-tam': `${mini.colunas * LADO_MINIATURA}px auto`,
+              '--tex-pos': `-${pos.x * escala}px -${pos.y * escala}px`,
+            } as const
+          : ({ '--tex-lado': `${LADO_MINIATURA}px` } as const);
         return (
           <button
             key={it.id}
@@ -48,7 +48,7 @@ export function TexturasGrade({ itens, catalogo, base, selecionadaId, onSelect }
             aria-label={t('dlt_tex_thumb_label', { nome: it.nome, mb })}
             onClick={() => onSelect(it)}
           >
-            <span aria-hidden="true" className="tex-icone" style={estiloIcone} />
+            <span aria-hidden="true" className="tex-icone" style={vars(iconeVars)} />
             <span aria-hidden="true" className="tex-nome">{it.nome}</span>
             <span aria-hidden="true" className="tex-mb">{t('dlt_tex_size', { mb })}</span>
           </button>

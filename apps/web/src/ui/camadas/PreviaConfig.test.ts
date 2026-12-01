@@ -53,15 +53,15 @@ describe('PreviaConfig (marcação)', () => {
     const h = html();
     expect(h).toContain('data-modo="lado"');
     expect(h.indexOf('CFG')).toBeLessThan(h.indexOf('PRE'));
-    expect(h).toContain('grid-template-columns:minmax(360px, 1.5fr) minmax(220px, 1fr)');
+    expect(h).toContain('--pc-colunas:minmax(360px, 1.5fr) minmax(220px, 1fr)');
   });
   it('prévia à esquerda inverte a ordem e as trilhas', () => {
     const h = html({ ladoPrevia: 'esquerda' });
     expect(h.indexOf('PRE')).toBeLessThan(h.indexOf('CFG'));
-    expect(h).toContain('grid-template-columns:minmax(220px, 1fr) minmax(360px, 1.5fr)');
+    expect(h).toContain('--pc-colunas:minmax(220px, 1fr) minmax(360px, 1.5fr)');
   });
   it('mínimos e proporção por diálogo entram nas trilhas', () => {
-    expect(html({ minConfig: 440, minPrevia: 200, proporcao: 1.7 })).toContain('grid-template-columns:minmax(440px, 1.7fr) minmax(200px, 1fr)');
+    expect(html({ minConfig: 440, minPrevia: 200, proporcao: 1.7 })).toContain('--pc-colunas:minmax(440px, 1.7fr) minmax(200px, 1fr)');
   });
   it('barra de redimensionar só quando pedida, com rótulo traduzido e foco por teclado', () => {
     expect(html()).not.toContain('role="separator"');
@@ -69,6 +69,6 @@ describe('PreviaConfig (marcação)', () => {
     expect(h).toContain('role="separator"');
     expect(h).toContain('tabindex="0"');
     expect(h).toContain('Redimensionar a prévia');
-    expect(h).toContain('grid-template-columns:minmax(360px, 1.5fr) 8px minmax(220px, 1fr)');
+    expect(h).toContain('--pc-colunas:minmax(360px, 1.5fr) 8px minmax(220px, 1fr)');
   });
 });

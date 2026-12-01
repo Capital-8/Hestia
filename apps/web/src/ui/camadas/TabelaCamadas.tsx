@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from 'react';
 import { coreRange, functionLabels, FUNCTION_LABEL, layerPriority, type Layer, type LayerFunction, type Material } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar, Lista, vars } from '../kit/index.ts';
 import { NumField } from '../fields.tsx';
 import { Icon } from '../Icon.tsx';
 import { LayerAdvanced } from '../dialogs/LayerAdvanced.tsx';
@@ -145,15 +146,18 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
                 <span role="cell" className="camadas-c-n mono">{i + 1}</span>
                 <span role="cell" className="camadas-c-fn">
                   <span className="fn-cell">
-                    <select className="select" aria-label={t('dlt_a11y_layer_function', { n: i + 1 })} value={l.function} onChange={(e) => aplicar(editarCamada(layers, i, { function: e.target.value as LayerFunction }), false)}>
-                      {FUNCTIONS.map((f) => <option key={f} value={f}>{fnLabels[f]}</option>)}
-                    </select>
+                    <Lista
+                      ariaLabel={t('dlt_a11y_layer_function', { n: i + 1 })}
+                      value={l.function}
+                      opcoes={FUNCTIONS.map((f) => ({ valor: f, rotulo: fnLabels[f] }))}
+                      onChange={(v) => aplicar(editarCamada(layers, i, { function: v as LayerFunction }), false)}
+                    />
                     {cols.prioridade && <span className="pbadge" title={t('dlt_tt_join_priority')}>P{layerPriority(l)}</span>}
                   </span>
                 </span>
                 <span role="cell" className="camadas-c-mat">
                   <button type="button" className="btn small camadas-mat" onClick={() => onPickMaterial(i)} title={t('dlt_tt_pick_material')}>
-                    <span className="swatch" style={{ background: m?.color }} />
+                    <span className="swatch" style={vars({ '--cor': m?.color })} />
                     <span className="camadas-mat-nome">{m?.name ?? '—'}</span>
                   </button>
                 </span>
@@ -164,7 +168,7 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
                 {cols.envolve && (
                   <span role="cell" className="camadas-c-env">
                     <span className="camadas-rot" aria-hidden="true" title={t('dlt_tt_wraps')}>{rotuloEnv}</span>
-                    <input type="checkbox" aria-label={t('dlt_a11y_layer_wraps', { n: i + 1 })} checked={l.wraps} onChange={(e) => aplicar(editarCamada(layers, i, { wraps: e.target.checked }), false)} />
+                    <Alternar ariaLabel={t('dlt_a11y_layer_wraps', { n: i + 1 })} checked={l.wraps} onChange={(v) => aplicar(editarCamada(layers, i, { wraps: v }), false)} />
                   </span>
                 )}
                 <span role="cell" className="camadas-c-acoes">

@@ -73,8 +73,8 @@
 .dlg-done ul { margin: 4px 0 0 16px; padding: 0; }
 .dlg-dotted { border: 2px dashed var(--line-strong); border-radius: 6px; padding: 14px; margin-bottom: 10px; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .dlg-dotted.over { border-color: var(--accent); }
-.dlg-swatch { width: 10px; height: 10px; border-radius: 5px; display: inline-block; background: currentColor; }
-.dlg-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: currentColor; }
+.dlg-swatch { width: 10px; height: 10px; border-radius: 5px; display: inline-block; background: var(--cor, currentColor); }
+.dlg-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--cor, currentColor); }
 .dlg-iconbtn { width: 100%; justify-content: flex-start; display: flex; align-items: center; gap: 6px; }
 .dlg-status { margin-left: auto; font-weight: 600; }
 .dlg-state[data-state='connected'] { color: var(--ok); }
@@ -86,3 +86,8 @@
 .dlg-badge-danger { color: var(--danger); border-color: var(--danger); }
 .dlg-badge-author { font-weight: 600; }
 .dlg-th-group { text-align: left; font-weight: 600; }
+
+.dlg-autor { border-color: var(--cor); color: var(--cor); font-weight: 600; }
+.lmc-conflito { color: var(--danger); }
+.lmc-rampas { margin-top: 8px; }
+.kit-selo-exp { color: var(--warn); border-color: var(--warn); font-weight: 600; flex-shrink: 0; }

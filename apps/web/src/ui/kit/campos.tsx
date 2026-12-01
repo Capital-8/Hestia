@@ -33,6 +33,8 @@ export interface AlternarProps {
   disabled?: boolean;
   /** Estado misto (seleção com valores diferentes). */
   mixed?: boolean;
+  /** Nome acessível quando não há texto ao lado. */
+  ariaLabel?: string;
 }
 
 /** Caixa de marcação com rótulo (sobre `Check`). NUNCA use `<input type="checkbox">` direto. */
