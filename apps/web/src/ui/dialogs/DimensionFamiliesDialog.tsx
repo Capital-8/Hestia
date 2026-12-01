@@ -26,6 +26,7 @@ import {
 } from './dimensionStyleModel.ts';
 import { DimensionStylePreview } from './dimensionStylePreview.tsx';
 import { t as translate, useT, type Dict, type Lang } from '../../editor/i18n.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -143,61 +144,69 @@ export function DimensionFamiliesDialog(): ReactElement {
         </>
       }
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '190px 1fr', gap: 12 }}>
-        <div role="listbox" aria-label={t('dlt_dim_families_title')} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 380, overflow: 'auto' }}>
-          {drafts.map((f) => (
-            <button
-              key={f.id}
-              role="option"
-              aria-selected={f.id === atual.id}
-              className={`rb-menuitem${f.id === atual.id ? ' on' : ''}`}
-              style={{ textAlign: 'left', border: 'none', background: f.id === atual.id ? 'var(--accent-soft)' : 'transparent', padding: '5px 8px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', gap: 6 }}
-              onClick={() => { setSelecionada(f.id); setErro(null); }}
-            >
-              <span>{f.name || t('dlt_dim_family_unnamed')}</span>
-              {f.id === padrao ? <span className="soft" title={t('dlt_tt_project_default_family')}>{t('dlt_dim_family_default_tag')}</span> : null}
-            </button>
-          ))}
-        </div>
-        <div>
-          {erro ? <div className="error" role="alert" style={{ marginBottom: 8 }}>{erro}</div> : null}
-          <DimensionStylePreview style={atual} />
-          <div style={{ height: 8 }} />
-          <Row label={t('dlt_fld_name')} htmlFor="dfam-name">
-            <TextField id="dfam-name" value={atual.name} disabled={ehPadrao} onCommit={(v) => trocar({ name: v })} />
-          </Row>
-          <Row label={t('dlt_fld_project_default')}>
-            <Check id="dfam-default" checked={padrao === atual.id} disabled={ehPadrao} onChange={() => setPadrao(atual.id)}>{t('dlt_fld_use_for_new')}</Check>
-          </Row>
-          <div className="prow"><span className="soft">{ehPadrao ? t('dlt_dim_family_use_default') : t('dlt_dim_family_use_named')}</span></div>
-          {selectRow('tick', t('dlt_fld_tick_mark'), DIM_TICK_OPTIONS)}
-          {numRow('tickSize', t('dlt_fld_tick_size'))}
-          {selectRow('textPlacement', t('dlt_fld_text_position'), TEXT_PLACEMENT_OPTIONS)}
-          {selectRow('readConvention', t('dlt_fld_read_convention'), READ_CONVENTION_OPTIONS)}
-          {numRow('textGap', t('dlt_fld_text_gap'))}
-          {numRow('textHeight', t('dlt_fld_text_height'))}
-          <Row label={t('dlt_fld_font')} htmlFor="dfam-font">
-            <select id="dfam-font" className="select" value={atual.font} onChange={(e) => trocar({ font: e.target.value })}>
-              {fontOptions(atual.font).map((f) => <option key={f} value={f}>{f}</option>)}
-            </select>
-          </Row>
-          {numRow('extensionGap', t('dlt_fld_ext_gap'))}
-          {numRow('extensionOvershoot', t('dlt_fld_ext_overshoot'))}
-          {numRow('stackSpacing', t('dlt_fld_stack_spacing'))}
-          {numRow('leaderWeight', t('dlt_fld_leader_weight'))}
-          {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
-          {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
-          {selectRow('textFit', t('dlt_fld_text_fit'), TEXT_FIT_OPTIONS)}
-          {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
-          {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}
-          <Row label={t('dlt_fld_prefix')} htmlFor="dfam-prefix">
-            <TextField id="dfam-prefix" value={atual.prefix} onCommit={(v) => trocar({ prefix: v.slice(0, STYLE_TEXT_MAX) })} />
-          </Row>
-          <Row label={t('dlt_fld_suffix')} htmlFor="dfam-suffix">
-            <TextField id="dfam-suffix" value={atual.suffix} onCommit={(v) => trocar({ suffix: v.slice(0, STYLE_TEXT_MAX) })} />
-          </Row>
-        </div>
-      </div>
+      <PreviaConfig
+        ladoPrevia="esquerda"
+        minPrevia={160}
+        minConfig={300}
+        proporcao={3.5}
+        previa={
+          <div role="listbox" aria-label={t('dlt_dim_families_title')} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 380, overflow: 'auto' }}>
+            {drafts.map((f) => (
+              <button
+                key={f.id}
+                role="option"
+                aria-selected={f.id === atual.id}
+                className={`rb-menuitem${f.id === atual.id ? ' on' : ''}`}
+                style={{ textAlign: 'left', border: 'none', background: f.id === atual.id ? 'var(--accent-soft)' : 'transparent', padding: '5px 8px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', gap: 6 }}
+                onClick={() => { setSelecionada(f.id); setErro(null); }}
+              >
+                <span>{f.name || t('dlt_dim_family_unnamed')}</span>
+                {f.id === padrao ? <span className="soft" title={t('dlt_tt_project_default_family')}>{t('dlt_dim_family_default_tag')}</span> : null}
+              </button>
+            ))}
+          </div>
+        }
+        config={
+          <>
+            {erro ? <div className="error" role="alert" style={{ marginBottom: 8 }}>{erro}</div> : null}
+            <DimensionStylePreview style={atual} />
+            <div style={{ height: 8 }} />
+            <Row label={t('dlt_fld_name')} htmlFor="dfam-name">
+              <TextField id="dfam-name" value={atual.name} disabled={ehPadrao} onCommit={(v) => trocar({ name: v })} />
+            </Row>
+            <Row label={t('dlt_fld_project_default')}>
+              <Check id="dfam-default" checked={padrao === atual.id} disabled={ehPadrao} onChange={() => setPadrao(atual.id)}>{t('dlt_fld_use_for_new')}</Check>
+            </Row>
+            <div className="prow"><span className="soft">{ehPadrao ? t('dlt_dim_family_use_default') : t('dlt_dim_family_use_named')}</span></div>
+            {selectRow('tick', t('dlt_fld_tick_mark'), DIM_TICK_OPTIONS)}
+            {numRow('tickSize', t('dlt_fld_tick_size'))}
+            {selectRow('textPlacement', t('dlt_fld_text_position'), TEXT_PLACEMENT_OPTIONS)}
+            {selectRow('readConvention', t('dlt_fld_read_convention'), READ_CONVENTION_OPTIONS)}
+            {numRow('textGap', t('dlt_fld_text_gap'))}
+            {numRow('textHeight', t('dlt_fld_text_height'))}
+            <Row label={t('dlt_fld_font')} htmlFor="dfam-font">
+              <select id="dfam-font" className="select" value={atual.font} onChange={(e) => trocar({ font: e.target.value })}>
+                {fontOptions(atual.font).map((f) => <option key={f} value={f}>{f}</option>)}
+              </select>
+            </Row>
+            {numRow('extensionGap', t('dlt_fld_ext_gap'))}
+            {numRow('extensionOvershoot', t('dlt_fld_ext_overshoot'))}
+            {numRow('stackSpacing', t('dlt_fld_stack_spacing'))}
+            {numRow('leaderWeight', t('dlt_fld_leader_weight'))}
+            {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
+            {selectRow('leaderOrigin', t('dlt_fld_leader_origin'), LEADER_ORIGIN_OPTIONS)}
+            {selectRow('textFit', t('dlt_fld_text_fit'), TEXT_FIT_OPTIONS)}
+            {selectRow('unit', t('dlt_fld_unit_measure'), UNIT_OPTIONS)}
+            {selectRow('precision', t('dlt_fld_precision'), PRECISION_OPTIONS)}
+            <Row label={t('dlt_fld_prefix')} htmlFor="dfam-prefix">
+              <TextField id="dfam-prefix" value={atual.prefix} onCommit={(v) => trocar({ prefix: v.slice(0, STYLE_TEXT_MAX) })} />
+            </Row>
+            <Row label={t('dlt_fld_suffix')} htmlFor="dfam-suffix">
+              <TextField id="dfam-suffix" value={atual.suffix} onCommit={(v) => trocar({ suffix: v.slice(0, STYLE_TEXT_MAX) })} />
+            </Row>
+          </>
+        }
+      />
     </Dialog>
   );
 }

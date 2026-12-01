@@ -15,6 +15,7 @@ import { useUi } from '../../editor/state.ts';
 import { Check, NumField, Row, TextField } from '../fields.tsx';
 import { Dialog } from './Dialog.tsx';
 import { TagFamilyPreview } from './TagFamilyPreview.tsx';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -106,70 +107,78 @@ export function TagFamiliesDialog(): ReactElement {
         </>
       }
     >
-      <div style={{ display: 'grid', gridTemplateColumns: '190px 1fr', gap: 12 }}>
-        <div role="listbox" aria-label={t('tg_families_title')} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
-          {drafts.map((f) => (
-            <button
-              key={f.id}
-              role="option"
-              aria-selected={f.id === atual.id}
-              className={`rb-menuitem${f.id === atual.id ? ' on' : ''}`}
-              style={{ textAlign: 'left', border: 'none', background: f.id === atual.id ? 'var(--accent-soft)' : 'transparent', padding: '5px 8px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', gap: 6 }}
-              onClick={() => { setSelecionada(f.id); setErro(null); }}
-            >
-              <span>{f.name || t('tg_unnamed')}</span>
-              {f.id === padrao ? <span className="soft">{t('tg_default_tag')}</span> : null}
-            </button>
-          ))}
-        </div>
-        <div>
-          {erro ? <div className="error" role="alert" style={{ marginBottom: 8 }}>{erro}</div> : null}
-          <TagFamilyPreview family={atual} />
-          <div style={{ height: 8 }} />
-          <Row label={t('tg_fld_name')} htmlFor="tfam-name">
-            <TextField id="tfam-name" value={atual.name} onCommit={(v) => trocar({ name: v })} />
-          </Row>
-          <Row label={t('tg_fld_default')}>
-            <Check id="tfam-default" checked={padrao === atual.id} onChange={() => setPadrao(atual.id)}>{t('tg_use_for_new')}</Check>
-          </Row>
-          <Row label={t('tg_fld_format')} htmlFor="tfam-format">
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
-              <textarea
-                id="tfam-format"
-                className="input wide"
-                rows={2}
-                value={atual.format}
-                style={{ resize: 'vertical', minHeight: 42, fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}
-                onChange={(e) => trocar({ format: e.target.value })}
-              />
-              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
-                {TAG_TOKENS.map((tok) => (
-                  <button
-                    key={tok}
-                    type="button"
-                    className="btn small"
-                    onClick={() => trocar({ format: `${atual.format}{${tok}}` })}
-                  >
-                    {`{${tok}}`}
-                  </button>
-                ))}
+      <PreviaConfig
+        ladoPrevia="esquerda"
+        minPrevia={160}
+        minConfig={300}
+        proporcao={3.5}
+        previa={
+          <div role="listbox" aria-label={t('tg_families_title')} style={{ display: 'flex', flexDirection: 'column', gap: 2, maxHeight: 360, overflow: 'auto' }}>
+            {drafts.map((f) => (
+              <button
+                key={f.id}
+                role="option"
+                aria-selected={f.id === atual.id}
+                className={`rb-menuitem${f.id === atual.id ? ' on' : ''}`}
+                style={{ textAlign: 'left', border: 'none', background: f.id === atual.id ? 'var(--accent-soft)' : 'transparent', padding: '5px 8px', borderRadius: 4, display: 'flex', justifyContent: 'space-between', gap: 6 }}
+                onClick={() => { setSelecionada(f.id); setErro(null); }}
+              >
+                <span>{f.name || t('tg_unnamed')}</span>
+                {f.id === padrao ? <span className="soft">{t('tg_default_tag')}</span> : null}
+              </button>
+            ))}
+          </div>
+        }
+        config={
+          <>
+            {erro ? <div className="error" role="alert" style={{ marginBottom: 8 }}>{erro}</div> : null}
+            <TagFamilyPreview family={atual} />
+            <div style={{ height: 8 }} />
+            <Row label={t('tg_fld_name')} htmlFor="tfam-name">
+              <TextField id="tfam-name" value={atual.name} onCommit={(v) => trocar({ name: v })} />
+            </Row>
+            <Row label={t('tg_fld_default')}>
+              <Check id="tfam-default" checked={padrao === atual.id} onChange={() => setPadrao(atual.id)}>{t('tg_use_for_new')}</Check>
+            </Row>
+            <Row label={t('tg_fld_format')} htmlFor="tfam-format">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, width: '100%' }}>
+                <textarea
+                  id="tfam-format"
+                  className="input wide"
+                  rows={2}
+                  value={atual.format}
+                  style={{ resize: 'vertical', minHeight: 42, fontFamily: 'inherit', whiteSpace: 'pre-wrap' }}
+                  onChange={(e) => trocar({ format: e.target.value })}
+                />
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+                  {TAG_TOKENS.map((tok) => (
+                    <button
+                      key={tok}
+                      type="button"
+                      className="btn small"
+                      onClick={() => trocar({ format: `${atual.format}{${tok}}` })}
+                    >
+                      {`{${tok}}`}
+                    </button>
+                  ))}
+                </div>
+                <span className="soft" style={{ fontSize: 11 }}>{t('tg_tokens_hint')}</span>
               </div>
-              <span className="soft" style={{ fontSize: 11 }}>{t('tg_tokens_hint')}</span>
-            </div>
-          </Row>
-          <Row label={t('tg_fld_shape')} htmlFor="tfam-shape">
-            <select id="tfam-shape" className="select" value={atual.shape} onChange={(e) => trocar({ shape: e.target.value as TagShape })}>
-              {TAG_SHAPES.map((s) => <option key={s} value={s}>{t(SHAPE_KEY[s])}</option>)}
-            </select>
-          </Row>
-          <Row label={t('tg_fld_text_size')} htmlFor="tfam-mm">
-            <NumField id="tfam-mm" value={atual.textMm} decimals={1} unit="mm" min={1} max={6} onCommit={(v) => trocar({ textMm: v })} />
-          </Row>
-          <Row label={t('tg_fld_fill')} htmlFor="tfam-fill">
-            <Check id="tfam-fill" checked={atual.fill === true} onChange={(v) => trocar({ fill: v })}>{t('tg_fld_fill_hint')}</Check>
-          </Row>
-        </div>
-      </div>
+            </Row>
+            <Row label={t('tg_fld_shape')} htmlFor="tfam-shape">
+              <select id="tfam-shape" className="select" value={atual.shape} onChange={(e) => trocar({ shape: e.target.value as TagShape })}>
+                {TAG_SHAPES.map((s) => <option key={s} value={s}>{t(SHAPE_KEY[s])}</option>)}
+              </select>
+            </Row>
+            <Row label={t('tg_fld_text_size')} htmlFor="tfam-mm">
+              <NumField id="tfam-mm" value={atual.textMm} decimals={1} unit="mm" min={1} max={6} onCommit={(v) => trocar({ textMm: v })} />
+            </Row>
+            <Row label={t('tg_fld_fill')} htmlFor="tfam-fill">
+              <Check id="tfam-fill" checked={atual.fill === true} onChange={(v) => trocar({ fill: v })}>{t('tg_fld_fill_hint')}</Check>
+            </Row>
+          </>
+        }
+      />
     </Dialog>
   );
 }

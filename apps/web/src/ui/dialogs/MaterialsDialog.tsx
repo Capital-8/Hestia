@@ -14,6 +14,7 @@ import { TabAparencia } from './materials/TabAparencia.tsx';
 import { TabFisico, TabTermico } from './materials/TabNumerica.tsx';
 import { agruparPorClasse, atualizarCampo, filtrarMateriais, type Editar } from './materials/materialsLogic.ts';
 import './materials/MaterialsNavigator.css';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 type Aba = 'identidade' | 'graficos' | 'aparencia' | 'fisico' | 'termico';
 const ABAS: readonly Aba[] = ['identidade', 'graficos', 'aparencia', 'fisico', 'termico'];
@@ -143,27 +144,37 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
           />
           {draft ? (
             <div className="mat-detalhe" onBlur={() => commit()}>
-              <div className="mat-topo">
-                <div className="mat-previa">
-                  <MaterialPreview material={draft} shape={forma} size={280} cenario={cenario} />
-                  <div className="mat-forma" role="group" aria-label={t('dlt_mat_shape_label')}>
-                    {FORMAS.map((f) => (
-                      <button key={f} className={`btn small${forma === f ? ' primary' : ''}`} aria-pressed={forma === f} onClick={() => setForma(f)}>
-                        {t(ROTULO_FORMA[f])}
+              <PreviaConfig
+                ladoPrevia="esquerda"
+                fixa={false}
+                minPrevia={280}
+                minConfig={180}
+                proporcao={1.2}
+                className="mat-topo-wrap"
+                previa={
+                  <div className="mat-previa">
+                    <MaterialPreview material={draft} shape={forma} size={280} cenario={cenario} />
+                    <div className="mat-forma" role="group" aria-label={t('dlt_mat_shape_label')}>
+                      {FORMAS.map((f) => (
+                        <button key={f} className={`btn small${forma === f ? ' primary' : ''}`} aria-pressed={forma === f} onClick={() => setForma(f)}>
+                          {t(ROTULO_FORMA[f])}
+                        </button>
+                      ))}
+                      <button className={`btn small${cenario ? ' primary' : ''}`} aria-pressed={cenario} title={t('dlt_mat_cenario_tip')} onClick={() => setCenario((v) => !v)}>
+                        {t('dlt_mat_cenario')}
                       </button>
-                    ))}
-                    <button className={`btn small${cenario ? ' primary' : ''}`} aria-pressed={cenario} title={t('dlt_mat_cenario_tip')} onClick={() => setCenario((v) => !v)}>
-                      {t('dlt_mat_cenario')}
-                    </button>
+                    </div>
                   </div>
-                </div>
-                <div className="mat-topo-campos">
-                  <div className="field-row">
-                    <label htmlFor="mat-name">{t('dlt_fld_name')}</label>
-                    <TextField id="mat-name" value={draft.name} onCommit={renomear} />
+                }
+                config={
+                  <div className="mat-topo-campos">
+                    <div className="field-row">
+                      <label htmlFor="mat-name">{t('dlt_fld_name')}</label>
+                      <TextField id="mat-name" value={draft.name} onCommit={renomear} />
+                    </div>
                   </div>
-                </div>
-              </div>
+                }
+              />
               <div className="dtabs" role="tablist" aria-label={t('dlt_mat_tabs_label')} onKeyDown={teclaAba}>
                 {ABAS.map((a) => (
                   <button

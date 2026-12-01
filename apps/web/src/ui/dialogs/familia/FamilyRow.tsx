@@ -1,5 +1,6 @@
 import type { ReactElement, ReactNode } from 'react';
 import { Check } from '../../fields.tsx';
+import { PreviaConfig } from '../../camadas/PreviaConfig.tsx';
 
 interface FamilyRowProps {
   label: string;
@@ -94,12 +95,7 @@ export function FamilyReadout({ label, value }: { label: string; value: ReactNod
   );
 }
 
-/** Duas colunas do diálogo de tipo: campos à esquerda e prévia (fixa ao rolar) à direita. */
+/** Duas colunas do diálogo de tipo: campos à esquerda e prévia (fixa ao rolar) à direita; empilha quando não cabem. */
 export function FamilySplit({ main, side }: { main: ReactNode; side: ReactNode }): ReactElement {
-  return (
-    <div className="fam-split">
-      <div className="fam-split-main">{main}</div>
-      <div className="fam-split-side">{side}</div>
-    </div>
-  );
+  return <PreviaConfig config={main} previa={side} minConfig={300} minPrevia={220} />;
 }

@@ -178,8 +178,9 @@ describe('contrato de alinhamento: estrutura renderizada', () => {
     const h = gc().slice(gc().indexOf('class="fam-form"'));
     expect(h).toContain('class="fam-form"');
     expect(h).toContain('class="fam-pair"');
-    expect(h).toContain('class="fam-split"');
-    expect(h).not.toContain('style=');
+    // Prévia | configuração é a PreviaConfig: só ela carrega o `style` (trilhas da grade calculadas pelos mínimos).
+    expect(h).toContain('class="pc"');
+    expect(h.replace(/(<div class="pc"[^>]*?) style="[^"]*"/, '$1')).not.toContain('style=');
     for (const linha of linhasDasCaixas(h)) expect(linha).toMatch(/^<div class="fam-row fam-check/);
     // O nome do tipo é uma linha comum do esqueleto (mesma coluna de rótulo do resto).
     expect(h).toMatch(/<div class="fam-row"><div class="field-row"><label for="gc-t-name">/);

@@ -14,6 +14,7 @@ import { NumField, TextField } from '../fields.tsx';
 import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
   const p = useProject();
@@ -91,45 +92,51 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
         saveTitle: error ?? undefined,
       }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 220px', gap: 20 }}>
-        <div>
-          <FamilyRow label={t('dlt_col_code')} htmlFor="ft-code">
-            <TextField id="ft-code" value={draft.code} onCommit={(v) => set({ code: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('stt_f_description')} htmlFor="ft-desc">
-            <TextField id="ft-desc" value={draft.description} onCommit={(v) => set({ description: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_foot_width')} htmlFor="ft-w">
-            <NumField id="ft-w" value={draft.width} quantity="length" min={0.1} onCommit={(v) => set({ width: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_foot_length')} htmlFor="ft-l">
-            <NumField id="ft-l" value={draft.length} quantity="length" min={0.1} onCommit={(v) => set({ length: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_foot_thick')} htmlFor="ft-th">
-            <NumField id="ft-th" value={draft.thickness} quantity="smallLength" min={0.05} onCommit={(v) => set({ thickness: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('stt_f_materialId')} htmlFor="ft-mat">
-            <select
-              id="ft-mat"
-              className="select"
-              value={draft.materialId}
-              onChange={(e) => set({ materialId: e.target.value })}
-            >
-              {Object.values(p.materials).map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ft-cost">
-            <NumField id="ft-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
-          </FamilyRow>
-          {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
-        </div>
-
-        <div>
-          <TypePreview subject={{ kind: 'footing', type: draft }} />
-        </div>
-      </div>
+      <PreviaConfig
+        minConfig={300}
+        minPrevia={220}
+        proporcao={3}
+        config={
+          <>
+            <FamilyRow label={t('dlt_col_code')} htmlFor="ft-code">
+              <TextField id="ft-code" value={draft.code} onCommit={(v) => set({ code: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('stt_f_description')} htmlFor="ft-desc">
+              <TextField id="ft-desc" value={draft.description} onCommit={(v) => set({ description: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_foot_width')} htmlFor="ft-w">
+              <NumField id="ft-w" value={draft.width} quantity="length" min={0.1} onCommit={(v) => set({ width: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_foot_length')} htmlFor="ft-l">
+              <NumField id="ft-l" value={draft.length} quantity="length" min={0.1} onCommit={(v) => set({ length: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_foot_thick')} htmlFor="ft-th">
+              <NumField id="ft-th" value={draft.thickness} quantity="smallLength" min={0.05} onCommit={(v) => set({ thickness: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('stt_f_materialId')} htmlFor="ft-mat">
+              <select
+                id="ft-mat"
+                className="select"
+                value={draft.materialId}
+                onChange={(e) => set({ materialId: e.target.value })}
+              >
+                {Object.values(p.materials).map((m) => (
+                  <option key={m.id} value={m.id}>{m.name}</option>
+                ))}
+              </select>
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ft-cost">
+              <NumField id="ft-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
+            </FamilyRow>
+            {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
+          </>
+        }
+        previa={
+          <>
+            <TypePreview subject={{ kind: 'footing', type: draft }} />
+          </>
+        }
+      />
     </FamilyTypeDialog>
   );
 }
