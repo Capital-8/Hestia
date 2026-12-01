@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { pedidoHostedLoss, responderHostedLoss } from '../../editor/hostedLossPrompt.ts';
+import { Aviso, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /**
@@ -16,14 +17,9 @@ export function HostedLossDialog(): ReactElement | null {
       title={t('dlm_hosted_loss')}
       size="narrow"
       onClose={() => responderHostedLoss(false)}
-      footer={
-        <>
-          <button className="btn" onClick={() => responderHostedLoss(false)}>{t('dlm_btn_cancel')}</button>
-          <button className="btn primary" autoFocus onClick={() => responderHostedLoss(true)}>{t('dlm_hosted_loss_ok')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={() => responderHostedLoss(false)} onOk={() => responderHostedLoss(true)} rotuloOk={t('dlm_hosted_loss_ok')} />}
     >
-      <p role="alert">{pedido.message}</p>
+      <Aviso nivel="erro">{pedido.message}</Aviso>
     </Dialog>
   );
 }

@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import type { BatchItem, BatchState } from '../../editor/furniture/batchImport.ts';
 import type { FileUnit, UpChoice } from '../../editor/furniture/importModel.ts';
 import { fmtNum, useT, type Dict } from '../../editor/i18n.ts';
+import { Botao, Secao } from '../kit/index.ts';
 import { useFormat } from '../useUnits.ts';
 import { UnitUpFields } from './ImportReviewForm.tsx';
 import type { FlowError } from '../../editor/furniture/importFlow.ts';
@@ -55,35 +56,36 @@ export function ImportBatchPanel({
   const skipped = state.items.filter((i) => i.status === 'skipped').length;
   return (
     <div data-testid="fur-batch">
-      <h4 style={{ margin: '8px 0 4px' }}>{t('fur_batch_title', { n: names.length })}</h4>
-      {!started ? (
-        <>
-          <p style={{ margin: '0 0 8px', opacity: 0.75 }}>{t('fur_batch_hint')}</p>
-          <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
-            <UnitUpFields unit={unit} up={up} onUnit={setUnit} onUp={setUp} />
-          </div>
-        </>
-      ) : null}
-      <ul data-testid="fur-batch-list" style={{ listStyle: 'none', margin: '0 0 10px', padding: 0, display: 'grid', gap: 4 }}>
-        {names.map((n, i) => {
-          const it = state.items[i];
-          return (
-            <li key={`${n}:${i}`} data-status={it?.status ?? 'wait'} style={{ display: 'flex', gap: 10 }}>
-              <b style={{ minWidth: 160 }}>{n}</b>
-              <span role={it?.status === 'error' ? 'alert' : 'status'} style={{ color: it?.status === 'error' ? '#b91c1c' : undefined }}>
-                {it ? batchItemText(it, t, errorText, (m) => fmt('length', m), (v) => fmtNum(v, 0, lang)) : t('fur_batch_wait')}
-              </span>
-            </li>
-          );
-        })}
-      </ul>
-      {started && !state.running ? <p role="status">{t('fur_batch_summary', { ok, err, skipped })}</p> : null}
-      <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-        {!started ? <button className="btn primary" data-testid="fur-batch-start" onClick={() => onStart({ unit, up })}>{t('fur_batch_start', { n: names.length })}</button> : null}
-        {state.running ? <button className="btn" onClick={onCancel}>{t('fur_cancel_import')}</button> : null}
-        {started && !state.running ? <button className="btn" onClick={onNew}>{t('fur_batch_new')}</button> : null}
-        {started && !state.running && ok > 0 ? <button className="btn primary" data-testid="fur-batch-blocks" onClick={onBlocks}>{t('fur_batch_blocks')}</button> : null}
-      </div>
+      <Secao titulo={t('fur_batch_title', { n: names.length })}>
+        {!started ? (
+          <>
+            <p className="dlg-m0-b dlg-soft">{t('fur_batch_hint')}</p>
+            <div className="dlg-grid dlg-grid-2 dlg-mb">
+              <UnitUpFields unit={unit} up={up} onUnit={setUnit} onUp={setUp} />
+            </div>
+          </>
+        ) : null}
+        <ul data-testid="fur-batch-list" className="dlg-list dlg-col-4 dlg-mb">
+          {names.map((n, i) => {
+            const it = state.items[i];
+            return (
+              <li key={`${n}:${i}`} data-status={it?.status ?? 'wait'} className="dlg-row-nowrap">
+                <b className="dlg-min160">{n}</b>
+                <span role={it?.status === 'error' ? 'alert' : 'status'} className={it?.status === 'error' ? 'dlg-err' : undefined}>
+                  {it ? batchItemText(it, t, errorText, (m) => fmt('length', m), (v) => fmtNum(v, 0, lang)) : t('fur_batch_wait')}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {started && !state.running ? <p role="status">{t('fur_batch_summary', { ok, err, skipped })}</p> : null}
+        <div className="dlg-actions">
+          {!started ? <Botao variante="primary" data-testid="fur-batch-start" onClick={() => onStart({ unit, up })}>{t('fur_batch_start', { n: names.length })}</Botao> : null}
+          {state.running ? <Botao onClick={onCancel}>{t('fur_cancel_import')}</Botao> : null}
+          {started && !state.running ? <Botao onClick={onNew}>{t('fur_batch_new')}</Botao> : null}
+          {started && !state.running && ok > 0 ? <Botao variante="primary" data-testid="fur-batch-blocks" onClick={onBlocks}>{t('fur_batch_blocks')}</Botao> : null}
+        </div>
+      </Secao>
     </div>
   );
 }

@@ -3,7 +3,7 @@ import { copiarSecoes, MASSA_LIMITES, type PerfilMassa, type SecaoMassa } from '
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { NumField } from '../fields.tsx';
+import { Botao, CampoNumero, Lista, Rodape } from '../kit/index.ts';
 import { useFormat } from '../useUnits.ts';
 import {
   adicionarSecao,
@@ -51,27 +51,31 @@ function LinhaSecao({ i, s, total, onEdit, onForma, onDup, onRemove, podeDup }: 
   const { t } = useT();
   const id = (c: string): string => `ms-s${i}-${c}`;
   const dim = (campo: CampoDim, valor: number, opts: { quantity?: 'length'; decimals?: number } = { quantity: 'length' }): ReactElement => (
-    <NumField id={id(campo)} value={valor} width={64} {...opts} onCommit={(v) => onEdit({ perfil: comDimensao(s.perfil, campo, v) })} />
+    <CampoNumero id={id(campo)} value={valor} width={64} {...opts} onCommit={(v) => onEdit({ perfil: comDimensao(s.perfil, campo, v) })} />
   );
   const p = s.perfil;
   return (
     <tr>
       <th scope="row">{i + 1}</th>
-      <td><NumField id={id('z')} value={s.z} quantity="length" width={64} onCommit={(v) => onEdit({ z: v })} /></td>
+      <td><CampoNumero id={id('z')} value={s.z} quantity="length" width={64} onCommit={(v) => onEdit({ z: v })} /></td>
       <td>
-        <select id={id('forma')} className="select" value={p.forma} aria-label={t('ui_ms_col_forma')} onChange={(e) => onForma(e.target.value as Forma)}>
-          {FORMAS.map((f) => <option key={f} value={f}>{t(`ui_ms_perfil_${f}`)}</option>)}
-        </select>
+        <Lista
+          id={id('forma')}
+          value={p.forma}
+          ariaLabel={t('ui_ms_col_forma')}
+          onChange={(v) => onForma(v as Forma)}
+          opcoes={FORMAS.map((f) => ({ valor: f, rotulo: t(`ui_ms_perfil_${f}`) }))}
+        />
       </td>
       <td>{p.forma === 'circulo' || p.forma === 'poligono' ? dim('raio', p.raio) : p.forma === 'elipse' ? dim('rx', p.rx) : <span>{t('ui_ms_dim_pontos', { n: p.pontos.length })}</span>}</td>
       <td>{p.forma === 'elipse' ? dim('ry', p.ry) : p.forma === 'poligono' ? dim('lados', p.lados, { decimals: 0 }) : null}</td>
-      <td><NumField id={id('rot')} value={s.rotacao} quantity="angle" width={64} onCommit={(v) => onEdit({ rotacao: v })} /></td>
-      <td><NumField id={id('escala')} value={s.escala} decimals={3} width={56} onCommit={(v) => onEdit({ escala: v })} /></td>
-      <td><NumField id={id('dx')} value={s.dx} quantity="length" width={64} onCommit={(v) => onEdit({ dx: v })} /></td>
-      <td><NumField id={id('dy')} value={s.dy} quantity="length" width={64} onCommit={(v) => onEdit({ dy: v })} /></td>
+      <td><CampoNumero id={id('rot')} value={s.rotacao} quantity="angle" width={64} onCommit={(v) => onEdit({ rotacao: v })} /></td>
+      <td><CampoNumero id={id('escala')} value={s.escala} decimals={3} width={56} onCommit={(v) => onEdit({ escala: v })} /></td>
+      <td><CampoNumero id={id('dx')} value={s.dx} quantity="length" width={64} onCommit={(v) => onEdit({ dx: v })} /></td>
+      <td><CampoNumero id={id('dy')} value={s.dy} quantity="length" width={64} onCommit={(v) => onEdit({ dy: v })} /></td>
       <td>
-        <button type="button" className="btn small" id={id('dup')} disabled={!podeDup} title={t('ui_ms_btn_dup')} aria-label={`${t('ui_ms_btn_dup')} ${i + 1}`} onClick={onDup}>⧉</button>
-        <button type="button" className="btn small danger" id={id('del')} disabled={total <= 2} title={t('ui_ms_btn_remove')} aria-label={`${t('ui_ms_btn_remove')} ${i + 1}`} onClick={onRemove}>✕</button>
+        <Botao variante="small" id={id('dup')} disabled={!podeDup} title={t('ui_ms_btn_dup')} aria-label={`${t('ui_ms_btn_dup')} ${i + 1}`} onClick={onDup}>⧉</Botao>
+        <Botao variante="danger" id={id('del')} disabled={total <= 2} title={t('ui_ms_btn_remove')} aria-label={`${t('ui_ms_btn_remove')} ${i + 1}`} onClick={onRemove}>✕</Botao>
       </td>
     </tr>
   );
@@ -85,7 +89,7 @@ function PreviaPlanta({ secoes }: { secoes: readonly SecaoMassa[] }): ReactEleme
   const cruz = c.largura * 0.03;
   return (
     <div className="stt-preview">
-      <svg viewBox={`${c.minX} ${-(c.minY + c.altura)} ${c.largura} ${c.altura}`} role="img" aria-label={t('ui_ms_preview_aria', { n: secoes.length })} style={{ maxWidth: 360, margin: '0 auto' }}>
+      <svg viewBox={`${c.minX} ${-(c.minY + c.altura)} ${c.largura} ${c.altura}`} role="img" aria-label={t('ui_ms_preview_aria', { n: secoes.length })} className="dlg-section-svg">
         <g transform="scale(1,-1)" fill="none">
           <path d={`M${-cruz} 0H${cruz}M0 ${-cruz}V${cruz}`} stroke="currentColor" strokeWidth={1} vectorEffect="non-scaling-stroke" opacity={0.4} />
           {aneis.map((anel, k) => (anel.length >= 2
@@ -114,7 +118,7 @@ export function MassSecoesDialog({ massaId }: { massaId: string }): ReactElement
 
   if (!base) {
     return (
-      <Dialog title={t('ui_ms_dlg_title')} onClose={fechar} footer={<button className="btn primary" onClick={fechar}>{t('stt_ok')}</button>}>
+      <Dialog title={t('ui_ms_dlg_title')} onClose={fechar} footer={<Rodape onOk={fechar} />}>
         <FamilyHint warn role="alert">{t('ui_ms_missing')}</FamilyHint>
       </Dialog>
     );
@@ -146,11 +150,12 @@ export function MassSecoesDialog({ massaId }: { massaId: string }): ReactElement
       onClose={fechar}
       onSubmit={aplicar}
       footer={
-        <>
-          <span className="fam-grow" />
-          <button className="btn" onClick={fechar}>{t('stt_cancel')}</button>
-          <button className="btn primary" id="ms-aplicar" onClick={aplicar} disabled={issue !== null || !mudou} aria-disabled={issue !== null || !mudou} title={issue ?? undefined}>{t('stt_apply')}</button>
-        </>
+        <Rodape
+          onCancelar={fechar}
+          onOk={aplicar}
+          okDesabilitado={issue !== null || !mudou}
+          rotuloOk={t('kit_aplicar')}
+        />
       }
     >
       <div className="fam-form">
@@ -186,7 +191,7 @@ export function MassSecoesDialog({ massaId }: { massaId: string }): ReactElement
             </tbody>
           </table>
           <FamilyActions>
-            <button type="button" className="btn small" id="ms-add" disabled={cheio} title={cheio ? t('ui_ms_limite_max', { max: MASSA_LIMITES.secoes }) : undefined} onClick={() => troca(adicionarSecao(secoes), t('ui_ms_limite_max', { max: MASSA_LIMITES.secoes }))}>{t('ui_ms_btn_add')}</button>
+            <Botao variante="small" id="ms-add" disabled={cheio} title={cheio ? t('ui_ms_limite_max', { max: MASSA_LIMITES.secoes }) : undefined} onClick={() => troca(adicionarSecao(secoes), t('ui_ms_limite_max', { max: MASSA_LIMITES.secoes }))}>{t('ui_ms_btn_add')}</Botao>
           </FamilyActions>
           {aviso && <FamilyHint tone="strong" role="status">{aviso}</FamilyHint>}
           {mensagem ? <FamilyHint warn role="alert">{mensagem}</FamilyHint> : <FamilyHint role="status">{t('ui_ms_valida')}</FamilyHint>}

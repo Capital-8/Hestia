@@ -23,7 +23,7 @@ describe('diálogo "Seções da massa"', () => {
     for (let i = 0; i < 3; i++) for (const c of ['z', 'forma', 'raio', 'rot', 'escala', 'dx', 'dy', 'dup', 'del']) expect(html, `s${i}-${c}`).toContain(`id="ms-s${i}-${c}"`);
     expect(html).not.toContain('id="ms-s3-z"');
     expect(html).toContain('id="ms-add"');
-    expect(html).toContain('id="ms-aplicar"');
+    expect(html).toContain('data-acao="ok"');
   });
 
   it('desenha a prévia: um contorno por seção, sobrepostos', () => {
@@ -37,7 +37,7 @@ describe('diálogo "Seções da massa"', () => {
     comMassa();
     const html = renderToStaticMarkup(createElement(MassSecoesDialog, { massaId: 'ms_d1' }));
     expect(html).not.toContain('role="alert"');
-    expect(html).toMatch(/id="ms-aplicar"[^>]*disabled/);
+    expect(html).toMatch(/data-acao="ok"[^>]*disabled/);
   });
 
   it('remover fica desligado com 2 seções (limite mínimo)', () => {

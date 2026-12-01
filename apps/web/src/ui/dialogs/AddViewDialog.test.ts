@@ -46,7 +46,7 @@ describe('janela Inserir vistas (componente)', () => {
 
   it('nada marcado: o botão Inserir começa desabilitado', () => {
     const html = renderToStaticMarkup(createElement(AddViewDialog, { sheetId: ctx.sheetId }));
-    expect(html).toContain('disabled="">Inserir</button>');
+    expect(html).toMatch(/disabled[^>]*>Inserir<\/button>/);
     expect(html).not.toContain('checked=""');
   });
 

@@ -5,7 +5,7 @@ import { formatQuantity, isLot, unitsOf } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { fmtNum, useT } from '../../editor/i18n.ts';
-import { NumField } from '../fields.tsx';
+import { Alternar, Aviso, Botao, CampoNumero, Dica, LinhaCampo, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { avaliarRumos, aplicarRumos, formRumosVazio, norteEmGraus, type FormRumos, type LinhaRumoForm } from './loteRumosForm.ts';
 import { escolherPontoNaPlanta, fecharLoteRumos, useEstadoLoteRumos, voltarDaEscolha } from './loteRumosAberto.ts';
@@ -62,23 +62,20 @@ function LoteRumosCorpo(): ReactElement | null {
       size="mid"
       onClose={fecharLoteRumos}
       onSubmit={criar}
-      footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={fecharLoteRumos}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={criar} disabled={a.problema !== null}>{t('ui_lt_rumos_criar')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={fecharLoteRumos} onOk={criar} okDesabilitado={a.problema !== null} rotuloOk={t('ui_lt_rumos_criar')} />}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto auto auto auto auto', gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
-        <span>{t('ui_lt_rumos_inicio')}</span>
-        <label htmlFor="rumo-x">X</label>
-        <NumField id="rumo-x" quantity="length" value={f.inicio.x} onCommit={(v) => mude({ inicio: { ...f.inicio, x: v } })} />
-        <label htmlFor="rumo-y">Y</label>
-        <NumField id="rumo-y" quantity="length" value={f.inicio.y} onCommit={(v) => mude({ inicio: { ...f.inicio, y: v } })} />
+      <LinhaCampo rotulo={t('ui_lt_rumos_inicio')} id="rumo-x">
+        <span className="dlg-row">
+          <label htmlFor="rumo-x">X</label>
+          <CampoNumero id="rumo-x" quantity="length" value={f.inicio.x} onCommit={(v) => mude({ inicio: { ...f.inicio, x: v } })} />
+          <label htmlFor="rumo-y">Y</label>
+          <CampoNumero id="rumo-y" quantity="length" value={f.inicio.y} onCommit={(v) => mude({ inicio: { ...f.inicio, y: v } })} />
+        </span>
+      </LinhaCampo>
+      <div className="dlg-mb">
+        <Botao variante="small" onClick={escolher}>{t('ui_lt_rumos_escolher')}</Botao>
       </div>
-      <button type="button" className="btn small" onClick={escolher} style={{ marginBottom: 10 }}>{t('ui_lt_rumos_escolher')}</button>
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}>
+      <table className="dlg-table dlg-mb-sm">
         <thead>
           <tr>
             <th>{t('ui_lt_rumos_col_lado')}</th>
@@ -91,24 +88,23 @@ function LoteRumosCorpo(): ReactElement | null {
           {f.linhas.map((l, i) => (
             <tr key={i}>
               <td>{i + 1}</td>
-              <td><NumField id={`rumo-az-${i}`} suffix="°" decimals={4} value={l.azimute} onCommit={(v) => linha(i, { azimute: v })} /></td>
-              <td><NumField id={`rumo-d-${i}`} quantity="length" value={l.distancia} onCommit={(v) => linha(i, { distancia: v })} /></td>
+              <td><CampoNumero id={`rumo-az-${i}`} suffix="°" decimals={4} value={l.azimute} onCommit={(v) => linha(i, { azimute: v })} /></td>
+              <td><CampoNumero id={`rumo-d-${i}`} quantity="length" value={l.distancia} onCommit={(v) => linha(i, { distancia: v })} /></td>
               <td>
-                <button type="button" className="btn small" aria-label={t('ui_lt_rumos_remover', { n: i + 1 })} disabled={f.linhas.length <= 1} onClick={() => mude({ linhas: f.linhas.filter((_, k) => k !== i) })}>×</button>
+                <Botao variante="small" aria-label={t('ui_lt_rumos_remover', { n: i + 1 })} disabled={f.linhas.length <= 1} onClick={() => mude({ linhas: f.linhas.filter((_, k) => k !== i) })}>×</Botao>
               </td>
             </tr>
           ))}
         </tbody>
       </table>
-      <button type="button" className="btn small" onClick={() => mude({ linhas: [...f.linhas, { azimute: 0, distancia: 0 }] })}>{t('ui_lt_rumos_add')}</button>
-      <p style={{ margin: '10px 0 4px', opacity: 0.8 }}>{t('ui_lt_rumos_norte', { graus: `${fmtNum(norteEmGraus(p), 4, lang)}°` })}</p>
-      <p style={{ margin: '4px 0' }} aria-live="polite"><strong>{t('ui_lt_rumos_fechamento', { erro: formatQuantity(u, 'length', a.erroFechamento) })}</strong></p>
-      <label htmlFor="rumo-fechar" style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <input id="rumo-fechar" type="checkbox" checked={f.fecharNoPrimeiro} onChange={(e) => mude({ fecharNoPrimeiro: e.target.checked })} />
+      <Botao variante="small" onClick={() => mude({ linhas: [...f.linhas, { azimute: 0, distancia: 0 }] })}>{t('ui_lt_rumos_add')}</Botao>
+      <p className="dlg-mt dlg-mb-sm dlg-muted">{t('ui_lt_rumos_norte', { graus: `${fmtNum(norteEmGraus(p), 4, lang)}°` })}</p>
+      <p className="dlg-mt-sm" aria-live="polite"><strong>{t('ui_lt_rumos_fechamento', { erro: formatQuantity(u, 'length', a.erroFechamento) })}</strong></p>
+      <Alternar id="rumo-fechar" checked={f.fecharNoPrimeiro} onChange={(v) => mude({ fecharNoPrimeiro: v })}>
         {t('ui_lt_rumos_fechar_primeiro')}
-      </label>
-      <p style={{ margin: '4px 0 0', opacity: 0.8 }}>{t('ui_lt_rumos_fechar_ajuda', { max: tol })}</p>
-      {problema ? <p role="alert" style={{ color: '#b91c1c', margin: '6px 0 0' }}>{problema}</p> : null}
+      </Alternar>
+      <Dica>{t('ui_lt_rumos_fechar_ajuda', { max: tol })}</Dica>
+      {problema ? <Aviso nivel="erro">{problema}</Aviso> : null}
     </Dialog>
   );
 }

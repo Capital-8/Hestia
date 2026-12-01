@@ -4,11 +4,9 @@ import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
 import { PREVIA } from './materials/previaHachura.ts';
 
-function mixHex(a: string, b: string, t: number): string {
-  const pa = parseInt(a.slice(1), 16);
-  const pb = parseInt(b.slice(1), 16);
-  const c = (s: number): number => Math.round(((pa >> s) & 255) * (1 - t) + ((pb >> s) & 255) * t);
-  return `#${[16, 8, 0].map((s) => c(s).toString(16).padStart(2, '0')).join('')}`;
+/** Cor da camada misturada com a folha, pelos tokens do tema (sem cor fixa). */
+function corDaCamada(cor: string | undefined): string {
+  return `color-mix(in srgb, ${cor ?? 'var(--fg-faint)'} 45%, var(--sheet))`;
 }
 
 /**
@@ -40,9 +38,9 @@ export function FloorSectionPreview({ type, materials }: { type: FloorType; mate
       <defs>
         {(['diagonal', 'cross', 'dots'] as const).map((h) => (
           <pattern key={h} id={`fh-${h}`} width="6" height="6" patternUnits="userSpaceOnUse">
-            {h !== 'dots' && <path d="M0 6L6 0" stroke="currentColor" strokeWidth="0.8" />}
-            {h === 'cross' && <path d="M0 0L6 6" stroke="currentColor" strokeWidth="0.8" />}
-            {h === 'dots' && <circle cx="3" cy="3" r="0.7" fill="currentColor" />}
+            {h !== 'dots' && <path d="M0 6L6 0" stroke="var(--fg-soft)" strokeWidth="0.8" />}
+            {h === 'cross' && <path d="M0 0L6 6" stroke="var(--fg-soft)" strokeWidth="0.8" />}
+            {h === 'dots' && <circle cx="3" cy="3" r="0.7" fill="var(--fg-soft)" />}
           </pattern>
         ))}
       </defs>
@@ -51,7 +49,7 @@ export function FloorSectionPreview({ type, materials }: { type: FloorType; mate
       {bands.map((b) => {
         const m = materials[b.layer.materialId];
         const previa = m ? PREVIA[m.hatch] : undefined;
-        const fill = mixHex(m?.color ?? '#999999', '#ffffff', 0.55);
+        const fill = corDaCamada(m?.color);
         const w = 260;
         const x = 22;
         const inCore = b.i >= core.first && b.i <= core.last;
@@ -59,7 +57,7 @@ export function FloorSectionPreview({ type, materials }: { type: FloorType; mate
           <g key={b.i}>
             <rect x={x} y={b.y} width={w} height={b.h} fill={fill} stroke="var(--fg)" strokeWidth="0.6" />
             {m && previa && (
-              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#fh-${previa})`} style={{ color: 'var(--fg-soft)' }} />
+              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#fh-${previa})`} />
             )}
             {inCore && <rect x={x} y={b.y} width={w} height={b.h} fill="none" stroke="var(--accent)" strokeWidth={1.4} />}
             {b.h > 11 && (

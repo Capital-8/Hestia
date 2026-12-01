@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { terminoOf, type Layer } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
+import { Botao, Lista } from '../kit/index.ts';
 import {
   CAMADA_FORM_PADRAO,
   camadaOpcoes,
@@ -90,12 +91,11 @@ export function LayerTermino({ id, layer, onChange, onPreset }: LayerTerminoProp
       <div className="adv-row">
         <label htmlFor={`${id}-termino`}>{t('dlc_layer_wall_termination')}</label>
         <span className="adv-ctl">
-          <select
+          <Lista
             id={`${id}-termino`}
-            className="input"
             value={kind}
-            onChange={(e) => {
-              const k = e.target.value as TerminoKind;
+            onChange={(v) => {
+              const k = v as TerminoKind;
               // Ao escolher prioridade, o campo começa em 3 (ou mantém um número de 1 a 9 já digitado).
               if (k === 'camada') {
                 setKind(k);
@@ -107,11 +107,8 @@ export function LayerTermino({ id, layer, onChange, onPreset }: LayerTerminoProp
               setCmText(text);
               apply(k, text);
             }}
-          >
-            {opcoes.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+            opcoes={opcoes.map((o) => ({ valor: o.value, rotulo: o.label }))}
+          />
           {(kind === 'cm' || kind === 'ate') && (
             <input
               id={`${id}-termino-cm`}
@@ -136,25 +133,35 @@ export function LayerTermino({ id, layer, onChange, onPreset }: LayerTerminoProp
           <div className="adv-row">
             <label htmlFor={`${id}-cam-funcao`}>{t('dlc_term_cam_which')}</label>
             <span className="adv-ctl">
-              <select id={`${id}-cam-funcao`} className="input" aria-label={t('dlc_term_cam_aria')} value={camada.funcao} onChange={(e) => editCamada({ funcao: e.target.value as CamadaForm['funcao'] })}>
-                {cam.funcoes.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              <Lista
+                id={`${id}-cam-funcao`}
+                ariaLabel={t('dlc_term_cam_aria')}
+                value={camada.funcao}
+                onChange={(v) => editCamada({ funcao: v as CamadaForm['funcao'] })}
+                opcoes={cam.funcoes.map((o) => ({ valor: o.value, rotulo: o.label }))}
+              />
             </span>
           </div>
           <div className="adv-row">
             <label htmlFor={`${id}-cam-lado`}>{t('dlc_term_cam_side')}</label>
             <span className="adv-ctl">
-              <select id={`${id}-cam-lado`} className="input" value={camada.lado} onChange={(e) => editCamada({ lado: e.target.value as CamadaForm['lado'] })}>
-                {cam.lados.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              <Lista
+                id={`${id}-cam-lado`}
+                value={camada.lado}
+                onChange={(v) => editCamada({ lado: v as CamadaForm['lado'] })}
+                opcoes={cam.lados.map((o) => ({ valor: o.value, rotulo: o.label }))}
+              />
             </span>
           </div>
           <div className="adv-row">
             <label htmlFor={`${id}-cam-face`}>{t('dlc_term_cam_face')}</label>
             <span className="adv-ctl">
-              <select id={`${id}-cam-face`} className="input" value={camada.face} onChange={(e) => editCamada({ face: e.target.value as CamadaForm['face'] })}>
-                {cam.faces.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-              </select>
+              <Lista
+                id={`${id}-cam-face`}
+                value={camada.face}
+                onChange={(v) => editCamada({ face: v as CamadaForm['face'] })}
+                opcoes={cam.faces.map((o) => ({ valor: o.value, rotulo: o.label }))}
+              />
             </span>
           </div>
           <div className="adv-row">
@@ -183,9 +190,9 @@ export function LayerTermino({ id, layer, onChange, onPreset }: LayerTerminoProp
       {onPreset && (
         <div className="adv-row">
           <span>{t('dlc_term_cam_presets')}</span>
-          <span className="adv-ctl" style={{ flexWrap: 'wrap' }}>
+          <span className="adv-ctl dlg-wrap">
             {presets.map((p) => (
-              <button key={p.id} id={`${id}-preset-${p.id}`} className="btn small" title={p.ajuda} aria-describedby={`${id}-preset-${p.id}-help`} onClick={() => onPreset(p.id)}>{p.label}</button>
+              <Botao key={p.id} variante="small" id={`${id}-preset-${p.id}`} title={p.ajuda} aria-describedby={`${id}-preset-${p.id}-help`} onClick={() => onPreset(p.id)}>{p.label}</Botao>
             ))}
           </span>
         </div>
@@ -194,16 +201,12 @@ export function LayerTermino({ id, layer, onChange, onPreset }: LayerTerminoProp
       <div className="adv-row">
         <label htmlFor={`${id}-limite`}>{t('dlc_layer_perimeter_limit')}</label>
         <span className="adv-ctl">
-          <select
+          <Lista
             id={`${id}-limite`}
-            className="input"
             value={limite}
-            onChange={(e) => applyLimite(e.target.value as LimiteExternoKind)}
-          >
-            {limiteOpcoes.map((o) => (
-              <option key={o.value} value={o.value}>{o.label}</option>
-            ))}
-          </select>
+            onChange={(v) => applyLimite(v as LimiteExternoKind)}
+            opcoes={limiteOpcoes.map((o) => ({ valor: o.value, rotulo: o.label }))}
+          />
         </span>
       </div>
       <p id={`${id}-limite-help`} className="adv-help">{limiteAjudas[limite]}</p>

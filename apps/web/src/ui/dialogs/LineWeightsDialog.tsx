@@ -4,7 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { editProjectGraphics, restoreProjectGraphicsDefault, type ProjectGraphicsPatch } from '../../editor/graphicsActions.ts';
 import { useUi } from '../../editor/state.ts';
 import { CATEGORY_GROUPS, categoryGroupLabel, categoryLabel, WEIGHTS } from '../graphicsLabels.ts';
-import { NumField } from '../fields.tsx';
+import { Aviso, Botao, CampoNumero, Dica, LinhaCampo, Lista, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { useT } from '../../editor/i18n.ts';
 
@@ -36,14 +36,13 @@ export function LineWeightsDialog(): ReactElement {
       onClose={close}
       size="mid"
       footer={
-        <>
-          <button className="btn" onClick={() => setError(restoreProjectGraphicsDefault(editor.store).error)}>{t('dlt_restore_default')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn primary" onClick={close}>{t('stt_close')}</button>
-        </>
+        <Rodape
+          esquerda={<Botao onClick={() => setError(restoreProjectGraphicsDefault(editor.store).error)}>{t('dlt_restore_default')}</Botao>}
+          onFechar={close}
+        />
       }
     >
-      <h3 style={{ fontSize: 12, margin: '4px 0 6px' }}>{t('dlt_lw_section_width')}</h3>
+      <Secao titulo={t('dlt_lw_section_width')}>
       <table className="layers" aria-label={t('dlt_a11y_lw_table')}>
         <thead>
           <tr>
@@ -57,15 +56,16 @@ export function LineWeightsDialog(): ReactElement {
               <td>{i + 1}</td>
               {row.map((mm, col) => (
                 <td key={col}>
-                  <NumField id={`lw-${i + 1}-${col}`} value={mm} decimals={2} min={0.01} width={72} onCommit={(v) => setCell(i, col, v)} />
+                  <CampoNumero id={`lw-${i + 1}-${col}`} value={mm} decimals={2} min={0.01} width={72} onCommit={(v) => setCell(i, col, v)} />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      </Secao>
 
-      <h3 style={{ fontSize: 12, margin: '12px 0 6px' }}>{t('dlt_lw_section_category')}</h3>
+      <Secao titulo={t('dlt_lw_section_category')}>
       <table className="layers" aria-label={t('dlt_a11y_lw_categories')}>
         <thead>
           <tr>
@@ -78,22 +78,20 @@ export function LineWeightsDialog(): ReactElement {
           {CATEGORY_GROUPS.map((group) => (
             <Fragment key={group.id}>
               <tr className="cat-group" data-category-group={group.id}>
-                <th colSpan={3} scope="colgroup" style={{ textAlign: 'left', fontWeight: 600 }}>{categoryGroupLabel(group, lang)}</th>
+                <th colSpan={3} scope="colgroup" className="dlg-th-group">{categoryGroupLabel(group, lang)}</th>
               </tr>
               {group.categories.map((c) => (
                 <tr key={c} data-category={c}>
                   <td>{categoryLabel(c, lang)}</td>
                   {(['cutWeight', 'projectionWeight'] as const).map((key) => (
                     <td key={key}>
-                      <select
+                      <Lista
                         id={`lwc-${c}-${key}`}
-                        className="select"
-                        aria-label={key === 'cutWeight' ? t('dlt_a11y_cut_weight_of', { category: categoryLabel(c, lang) }) : t('dlt_a11y_projection_weight_of', { category: categoryLabel(c, lang) })}
-                        value={g.categories[c][key]}
-                        onChange={(e) => setCategory(c, key, Number(e.target.value))}
-                      >
-                        {WEIGHTS.map((w) => <option key={w} value={w}>{w}</option>)}
-                      </select>
+                        ariaLabel={key === 'cutWeight' ? t('dlt_a11y_cut_weight_of', { category: categoryLabel(c, lang) }) : t('dlt_a11y_projection_weight_of', { category: categoryLabel(c, lang) })}
+                        value={String(g.categories[c][key])}
+                        onChange={(v) => setCategory(c, key, Number(v))}
+                        opcoes={WEIGHTS.map((w) => ({ valor: String(w), rotulo: String(w) }))}
+                      />
                     </td>
                   ))}
                 </tr>
@@ -102,18 +100,18 @@ export function LineWeightsDialog(): ReactElement {
           ))}
         </tbody>
       </table>
+      </Secao>
 
-      <h3 style={{ fontSize: 12, margin: '12px 0 6px' }}>{t('dlt_lw_section_detail')}</h3>
-      <div className="field-row">
-        <label htmlFor="lw-fine">{t('dlt_lw_fine')}</label>
-        <NumField id="lw-fine" value={g.detailByScale.fineMax} decimals={0} min={1} width={72} onCommit={(v) => setDetail('fineMax', v)} />
-      </div>
-      <div className="field-row">
-        <label htmlFor="lw-medium">{t('dlt_lw_medium')}</label>
-        <NumField id="lw-medium" value={g.detailByScale.mediumMax} decimals={0} min={1} width={72} onCommit={(v) => setDetail('mediumMax', v)} />
-      </div>
-      <p className="hint">{t('dlt_lw_help')}</p>
-      {error && <p className="error" role="alert">{error}</p>}
+      <Secao titulo={t('dlt_lw_section_detail')}>
+        <LinhaCampo rotulo={t('dlt_lw_fine')} id="lw-fine">
+          {(id) => <CampoNumero id={id} value={g.detailByScale.fineMax} decimals={0} min={1} width={72} onCommit={(v) => setDetail('fineMax', v)} />}
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('dlt_lw_medium')} id="lw-medium">
+          {(id) => <CampoNumero id={id} value={g.detailByScale.mediumMax} decimals={0} min={1} width={72} onCommit={(v) => setDetail('mediumMax', v)} />}
+        </LinhaCampo>
+        <Dica>{t('dlt_lw_help')}</Dica>
+      </Secao>
+      {error && <Aviso nivel="erro">{error}</Aviso>}
     </Dialog>
   );
 }

@@ -9,6 +9,7 @@ import { buildAssetOffThread } from '../../editor/furniture/buildAssetOffThread.
 import { BatchImport } from '../../editor/furniture/batchImport.ts';
 import { UNIT_FACTOR } from '../../editor/furniture/importModel.ts';
 import { fmtNum, useT, type Dict } from '../../editor/i18n.ts';
+import { Abas, Aviso, Botao, Rodape, Vazio } from '../kit/index.ts';
 import { ImportBatchPanel } from './ImportBatchPanel.tsx';
 import { ReviewForm, type AddForm } from './ImportReviewForm.tsx';
 import { useUi } from '../../editor/state.ts';
@@ -71,34 +72,35 @@ export function ImportFurnitureDialog({ importFn = importInWorker as ImportFn }:
       {...(tab === 'blocks' ? {} : { sub: t('fur_import_sub') })}
       onClose={close}
       size="wide"
-      footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('fur_close')}</button>
-        </>
-      }
+      footer={<Rodape onFechar={close} />}
     >
-      <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 12 }}>
-        <button role="tab" aria-selected={tab === 'import'} className={`btn${tab === 'import' ? ' primary' : ''}`} onClick={() => setTab('import')}>{t('fur_tab_import')}</button>
-        <button role="tab" aria-selected={tab === 'blocks'} className={`btn${tab === 'blocks' ? ' primary' : ''}`} onClick={() => setTab('blocks')}>{t('fur_tab_blocks')}</button>
-      </div>
-      {tab === 'blocks' ? (
-        <BlocksList />
-      ) : (
-        queued.length > 0 || batchState.items.length > 0 ? (
-          <ImportBatchPanel
-            queued={queued.map((f) => f.name)}
-            state={batchState}
-            errorText={(e) => flowErrorText(e, t)}
-            onStart={(o) => void batch.start(queued, o)}
-            onCancel={() => batch.cancel()}
-            onNew={() => { batch.reset(); setQueued([]); }}
-            onBlocks={() => { batch.reset(); setQueued([]); setTab('blocks'); }}
-          />
+      <Abas
+        ariaLabel={t('fur_import_title')}
+        abas={[
+          { id: 'import', rotulo: t('fur_tab_import') },
+          { id: 'blocks', rotulo: t('fur_tab_blocks') },
+        ]}
+        ativa={tab}
+        onChange={(id) => setTab(id as 'import' | 'blocks')}
+      >
+        {tab === 'blocks' ? (
+          <BlocksList />
         ) : (
-          <ImportPanel state={state} onFiles={onFiles} onCancel={() => flow.cancel()} onAdd={(place, form) => void add(place, form)} />
-        )
-      )}
+          queued.length > 0 || batchState.items.length > 0 ? (
+            <ImportBatchPanel
+              queued={queued.map((f) => f.name)}
+              state={batchState}
+              errorText={(e) => flowErrorText(e, t)}
+              onStart={(o) => void batch.start(queued, o)}
+              onCancel={() => batch.cancel()}
+              onNew={() => { batch.reset(); setQueued([]); }}
+              onBlocks={() => { batch.reset(); setQueued([]); setTab('blocks'); }}
+            />
+          ) : (
+            <ImportPanel state={state} onFiles={onFiles} onCancel={() => flow.cancel()} onAdd={(place, form) => void add(place, form)} />
+          )
+        )}
+      </Abas>
     </Dialog>
   );
 }
@@ -131,7 +133,7 @@ export function ImportPanel({
         onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
         onDrop={onDrop}
-        style={{ border: `2px dashed ${over ? 'var(--accent)' : 'var(--line, #8886)'}`, borderRadius: 6, padding: 14, marginBottom: 10, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}
+        className={`dlg-dotted${over ? ' over' : ''}`}
       >
         <label className="fm-field">
           {t('fur_file')}
@@ -143,15 +145,15 @@ export function ImportPanel({
             multiple
             disabled={busy || state.phase === 'adding'}
             onChange={(e) => { onFiles(Array.from(e.target.files ?? [])); e.target.value = ''; }}
-            style={{ marginLeft: 8 }}
+            className="dlg-file"
           />
         </label>
-        <span style={{ opacity: 0.7 }}>{t('fur_drop')}</span>
+        <span className="dlg-soft">{t('fur_drop')}</span>
       </div>
 
       {busy ? (
-        <div style={{ marginBottom: 10 }}>
-          <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+        <div className="dlg-mb">
+          <div className="dlg-row">
             <progress
               role="progressbar"
               aria-label={t('fur_importing')}
@@ -160,21 +162,21 @@ export function ImportPanel({
               aria-valuemax={100}
               {...(state.phase === 'reading' ? {} : { value: progress.fraction })}
               max={1}
-              style={{ flex: 1 }}
+              className="dlg-progress"
             />
-            <span className="mono" style={{ minWidth: 40 }}>{state.phase === 'reading' ? '' : `${Math.round(progress.fraction * 100)}%`}</span>
-            <button className="btn" onClick={onCancel}>{t('fur_cancel_import')}</button>
+            <span className="mono dlg-count">{state.phase === 'reading' ? '' : `${Math.round(progress.fraction * 100)}%`}</span>
+            <Botao onClick={onCancel}>{t('fur_cancel_import')}</Botao>
           </div>
-          <div role="status" style={{ opacity: 0.75, marginTop: 4 }}>{state.phase === 'reading' ? t('fur_reading') : progress.label || t('fur_importing')}</div>
+          <div role="status" className="dlg-soft dlg-mt">{state.phase === 'reading' ? t('fur_reading') : progress.label || t('fur_importing')}</div>
         </div>
       ) : null}
 
       {state.error ? (
-        <p role={state.error.kind === 'cancelled' ? 'status' : 'alert'} style={{ color: state.error.kind === 'cancelled' ? undefined : '#b91c1c', margin: '0 0 10px' }}>
+        <Aviso nivel={state.error.kind === 'cancelled' ? 'info' : 'erro'}>
           {flowErrorText(state.error, t)}
-        </p>
+        </Aviso>
       ) : null}
-      {state.warning ? <p role="status" style={{ opacity: 0.8, margin: '0 0 10px' }}>{t('fur_warn_big_file', { mb: state.warning.mb })}</p> : null}
+      {state.warning ? <p role="status" className="dlg-soft dlg-mb-sm">{t('fur_warn_big_file', { mb: state.warning.mb })}</p> : null}
 
       {state.model ? <ReviewForm key={`${state.model.sourceFileName}:${state.model.stats.ms}`} model={state.model} adding={state.phase === 'adding'} onAdd={onAdd} /> : null}
     </>
@@ -186,21 +188,21 @@ function BlocksList(): ReactElement {
   const { t, lang } = useT();
   const p = useProject();
   const assets = Object.values(p.furniture?.assets ?? {});
-  if (assets.length === 0) return <p style={{ opacity: 0.75 }}>{t('fur_blocks_empty')}</p>;
+  if (assets.length === 0) return <Vazio>{t('fur_blocks_empty')}</Vazio>;
   return (
-    <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'grid', gap: 6 }} data-testid="fur-blocks">
+    <ul className="dlg-col" data-testid="fur-blocks">
       {assets.map((a) => {
         const n = assetUsage(p, a.id).count;
         const size = [a.bbox.max[0] - a.bbox.min[0], a.bbox.max[1] - a.bbox.min[1], a.bbox.max[2] - a.bbox.min[2]].map((v) => fmtNum(v, 2, lang));
         return (
-          <li key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-            <span style={{ flex: 1 }}>
+          <li key={a.id} className="dlg-row">
+            <span className="dlg-grow">
               <b>{a.name}</b>
               <br />
-              <span style={{ opacity: 0.7 }}>{t('fur_block_info', { triangles: fmtNum(Math.round(assetTriangles(a)), 0, lang), x: size[0]!, y: size[1]!, z: size[2]!, n })}</span>
+              <span className="dlg-soft">{t('fur_block_info', { triangles: fmtNum(Math.round(assetTriangles(a)), 0, lang), x: size[0]!, y: size[1]!, z: size[2]!, n })}</span>
             </span>
-            <button className="btn primary" data-testid="fur-block-place" onClick={() => startPlacing(a.id)}>{t('fur_block_place')}</button>
-            <button className="btn" data-testid="fur-block-delete" disabled={n > 0} title={n > 0 ? t('fur_block_in_use') : undefined} onClick={() => deleteUnusedAsset(a.id)}>{t('fur_block_delete')}</button>
+            <Botao variante="primary" data-testid="fur-block-place" onClick={() => startPlacing(a.id)}>{t('fur_block_place')}</Botao>
+            <Botao data-testid="fur-block-delete" disabled={n > 0} title={n > 0 ? t('fur_block_in_use') : undefined} onClick={() => deleteUnusedAsset(a.id)}>{t('fur_block_delete')}</Botao>
           </li>
         );
       })}

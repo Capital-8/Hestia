@@ -2,7 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
-import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { aplicarLocalizacao, formDaLocalizacao, formMudou, problemaDoForm, type FormLocalizacao } from './localizacaoForm.ts';
 import { fecharLocalizacao, useLocalizacaoAberta } from './localizacaoAberta.ts';
@@ -41,28 +41,31 @@ function LocalizacaoCorpo(): ReactElement {
       onClose={fecharLocalizacao}
       onSubmit={aplicar}
       footer={
-        <>
-          <button className="btn" onClick={() => setF({ origemE: 0, origemN: 0, cotaZero: 0, norteGraus: 0, sistema: '' })}>{t('ui_loc_zerar')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={fecharLocalizacao}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={aplicar} disabled={problema !== null || !formMudou(f, p)}>{t('prc_btn_apply')}</button>
-        </>
+        <Rodape
+          esquerda={<Botao onClick={() => setF({ origemE: 0, origemN: 0, cotaZero: 0, norteGraus: 0, sistema: '' })}>{t('ui_loc_zerar')}</Botao>}
+          onCancelar={fecharLocalizacao}
+          onAplicar={aplicar}
+          aplicarDesabilitado={problema !== null || !formMudou(f, p)}
+        />
       }
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center' }}>
-        <label htmlFor="loc-e">{t('ui_loc_leste')}</label>
-        <NumField id="loc-e" quantity="length" value={f.origemE} onCommit={(v) => mude({ origemE: v })} />
-        <label htmlFor="loc-n">{t('ui_loc_norte')}</label>
-        <NumField id="loc-n" quantity="length" value={f.origemN} onCommit={(v) => mude({ origemN: v })} />
-        <label htmlFor="loc-z">{t('ui_loc_cota_zero')}</label>
-        <NumField id="loc-z" quantity="length" value={f.cotaZero} onCommit={(v) => mude({ cotaZero: v })} />
-        <label htmlFor="loc-nv">{t('ui_loc_norte_verdadeiro')}</label>
-        <NumField id="loc-nv" suffix="°" decimals={4} value={f.norteGraus} onCommit={(v) => mude({ norteGraus: v })} />
-        <label htmlFor="loc-sis">{t('ui_loc_sistema')}</label>
-        <TextField id="loc-sis" value={f.sistema} placeholder={t('ui_loc_sistema_ex')} onCommit={(v) => mude({ sistema: v })} />
-      </div>
-      <p style={{ margin: '10px 0 0', opacity: 0.8 }}>{t('ui_loc_ajuda')}</p>
-      {problema ? <p role="alert" style={{ color: '#b91c1c', margin: '6px 0 0' }}>{problema}</p> : null}
+      <LinhaCampo rotulo={t('ui_loc_leste')} id="loc-e">
+        {(id) => <CampoNumero id={id} quantity="length" value={f.origemE} onCommit={(v) => mude({ origemE: v })} />}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_loc_norte')} id="loc-n">
+        {(id) => <CampoNumero id={id} quantity="length" value={f.origemN} onCommit={(v) => mude({ origemN: v })} />}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_loc_cota_zero')} id="loc-z">
+        {(id) => <CampoNumero id={id} quantity="length" value={f.cotaZero} onCommit={(v) => mude({ cotaZero: v })} />}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_loc_norte_verdadeiro')} id="loc-nv">
+        {(id) => <CampoNumero id={id} suffix="°" decimals={4} value={f.norteGraus} onCommit={(v) => mude({ norteGraus: v })} />}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_loc_sistema')} id="loc-sis">
+        {(id) => <CampoTexto id={id} value={f.sistema} placeholder={t('ui_loc_sistema_ex')} onCommit={(v) => mude({ sistema: v })} />}
+      </LinhaCampo>
+      <Dica>{t('ui_loc_ajuda')}</Dica>
+      {problema ? <Aviso nivel="erro">{problema}</Aviso> : null}
     </Dialog>
   );
 }
