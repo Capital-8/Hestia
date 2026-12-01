@@ -54,9 +54,9 @@ const DDGI_DEPTH_INNER: u32 = 14u;
 // spec: ficha W73 §sondas — meia-largura do teste de lado (`params.rs::DDGI_PROBE_SIDE_EPS`, espelho em `ddgi_cpu.rs`).
 // A sonda atrás da face (cos ≤ −EPS) não contribui; a W64 aceitava até ~8,6° atrás pela janela `(cos+0,15)/0,20`.
 const DDGI_PROBE_SIDE_EPS: f32 = 0.005;
-// spec: ficha W73 §sondas (rodada 2) — visibilidade de céu acima da qual a sonda é externa
+// spec: ficha W73 §sondas (rodada 2 + fix g-027-fix) — visibilidade de céu acima da qual a sonda é externa
 // (`params.rs::DDGI_EXTERNAL_PROBE_SKY_MIN`, espelho em `ddgi_cpu.rs::external_probe_blocked`).
-const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.3;
+const DDGI_EXTERNAL_PROBE_SKY_MIN: f32 = 0.1;
 
 @vertex
 fn vs_ddgi_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {

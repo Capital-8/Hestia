@@ -783,15 +783,56 @@ mod tests {
         assert!((pixel - 0.2).abs() < 1e-6, "{pixel}");
     }
 
-    /// W73 (rodada 2): fronteira de `external_probe_blocked` com literais — estritamente acima de 0,3 de céu e
-    /// estritamente além da profundidade média.
+    /// W73 (rodada 2 + fix g-027-fix): fronteira de `external_probe_blocked` com literais —
+    /// estritamente acima de 0,1 de céu e estritamente além da profundidade média.
     #[test]
     fn sonda_externa_barrada_tem_fronteira_com_literais() {
-        assert!(!external_probe_blocked(1.0, 0.5, 0.3), "0,3 exato ainda é sonda interna");
-        assert!(external_probe_blocked(1.0, 0.5, 0.31));
+        assert!(!external_probe_blocked(1.0, 0.5, 0.1), "0,1 exato ainda é sonda interna");
+        assert!(external_probe_blocked(1.0, 0.5, 0.11));
         assert!(!external_probe_blocked(0.4, 0.5, 0.9), "ponto antes da face: não barrada");
         assert!(!external_probe_blocked(0.5, 0.5, 0.9), "distância igual à média: não barrada");
         assert!(external_probe_blocked(0.51, 0.5, 0.9));
+    }
+
+    /// Sondas externas sob beiral/varanda veem ~15–22% de céu aberto; quando barradas pela parede
+    /// (`dist > mean_dist`), não podem vazar luz quente para dentro do canto parede-parede.
+    #[test]
+    fn sonda_externa_sob_beiral_nao_vaza_no_canto_interno() {
+        let grid = DdgiGrid {
+            origin: [0.0, 0.0, 0.0],
+            spacing: [1.0, 1.0, 1.0],
+            counts: [2, 2, 2],
+        };
+        let inactive = ProbeSample {
+            position: [0.0, 0.0, 0.0],
+            irradiance: [0.0, 0.0, 0.0],
+            depth_moments: [10.0, 100.0],
+            sky_visibility: 0.0,
+            active: false,
+        };
+        let mut probes = [inactive; 8];
+        // Interna no canto: vê só 2 % de céu e luz rebatida baixa.
+        probes[0] = ProbeSample {
+            position: [0.8, 0.5, 0.5],
+            irradiance: [0.2, 0.2, 0.2],
+            depth_moments: [0.2, 0.041],
+            sky_visibility: 0.02,
+            active: true,
+        };
+        // Externa sob beiral do telhado: vê 18 % de céu, irradiância 100× maior e está atrás da parede (`dist = 0,75 > 0,40`).
+        probes[1] = ProbeSample {
+            position: [0.9, 0.2, 0.9],
+            irradiance: [20.0, 20.0, 20.0],
+            depth_moments: [0.4, 0.161],
+            sky_visibility: 0.18,
+            active: true,
+        };
+        let point = [0.5, 0.5, 0.5];
+        let normal = [0.0, -1.0, 0.0];
+        let irr = composite_irradiance(point, normal, normal, &grid, &probes, [0.02, 0.03, 0.05]);
+        for channel in irr {
+            assert!((channel - 0.2).abs() < 1e-5, "sonda sob beiral vazou no canto: {irr:?}");
+        }
     }
 
     /// W73 (rodada 2): quina parede/telhado do dono. A única sonda interna da célula é quase toda rejeitada pelo
@@ -836,8 +877,8 @@ mod tests {
         for channel in fixed {
             assert!((channel - 0.1).abs() < 1e-5, "a sonda externa barrada vazou: {fixed:?}");
         }
-        // Mesma geometria com a sonda de fora contando como interna (céu 0,2): a cauda dela volta a dominar.
-        probes[1].sky_visibility = 0.2;
+        // Mesma geometria com a sonda de fora contando como interna (céu 0,05): a cauda dela volta a dominar.
+        probes[1].sky_visibility = 0.05;
         let old = composite_irradiance(point, normal, normal, &grid, &probes, fallback);
         assert!(old[0] > 5.0, "o caminho de sonda interna mudou: {old:?}");
         // Sem sonda interna viva, a externa barrada também não é piso de emergência: sai o preenchimento de céu.
