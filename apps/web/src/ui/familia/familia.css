@@ -142,3 +142,126 @@
 .fam-conf-item.erro { color: var(--danger); }
 .fam-conf-ponto { flex: none; width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: var(--warn); }
 .fam-conf-ponto.erro { background: var(--danger); }
+
+.fam-vista-peca {
+  cursor: pointer;
+}
+
+.fam-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.fam-ajuda-janela {
+  width: 380px;
+  max-width: 92vw;
+}
+
+.fam-ajuda-linha {
+  display: flex;
+  align-items: center;
+  padding: 4px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.fam-ajuda-tecla {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 4px;
+}
+
+.fam-ajuda-desc {
+  flex: 1;
+  text-align: right;
+}
+
+.fam-detalhe-select {
+  display: inline-block;
+  width: 82px;
+}
+
+.fam-detalhe-select .kit-lista {
+  width: 100%;
+}
+
+.fam-vcb-fim {
+  margin-left: auto;
+}
+
+.fam-cx-sub-linha {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
+}
+
+.fam-cx-pills {
+  display: flex;
+  gap: 4px;
+}
+
+.fam-cx-acoes-topo {
+  margin-top: 4px;
+}
+
+.fam-mat-cab {
+  margin-bottom: 4px;
+}
+
+.fam-hint-flat {
+  padding: 0;
+}
+
+.fam-pad0 {
+  padding: 0;
+}
+
+.fam-ponteiro {
+  cursor: pointer;
+}
+
+.fam-item-divisao {
+  padding: 4px 8px;
+  border-top: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+
+.fam-linha-entre {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.fam-nome-divisao {
+  font-size: 11.5px;
+}
+
+.fam-resumo {
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.fam-grade-avancado {
+  display: grid;
+  gap: 4px;
+  padding-top: 4px;
+}
+
+.fam-cobre-tela {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+}
+
+.fam-margem-esq {
+  margin-left: 8px;
+}

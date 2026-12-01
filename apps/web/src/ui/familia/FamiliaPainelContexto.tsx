@@ -56,7 +56,7 @@ function SemCaixaria(): ReactElement {
     <div className="fam-grp">
       <div className="fam-gh">{t('famf_painel_montar')}</div>
       <div className="fam-cx-vazio">
-        <span className="fam-hint" style={{ padding: 0 }}>{t('famf_sem_caixaria')}</span>
+        <span className="fam-hint fam-hint-flat">{t('famf_sem_caixaria')}</span>
         <button type="button" className="fam-bt" onClick={() => {
           executarPeca('Inicializar caixaria', (f) => { garantirCaixaria(f); sincronizarCaixaria(f); return null; });
           useFamilia.getState().set({ modo3d: 'prateleira', vista: '3d', vaoSel: 'raiz' });

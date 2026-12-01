@@ -10,6 +10,7 @@ import {
 } from '@hestia/model';
 import type { ReactElement, ReactNode } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista, LinhaCampo } from '../kit/index.ts';
 import type { SecaoPainel } from './camadas.ts';
 import { FamiliaCaixariaPecaCtrl } from './FamiliaCaixariaPecaCtrl.tsx';
 import { FamiliaFabricacao } from './FamiliaFabricacao.tsx';
@@ -139,11 +140,9 @@ export function PainelPeca({ peca: p, secoes }: { peca: Peca; secoes: readonly S
           case 'peca_identidade':
             return (
               <div key={id} className="fam-grp"><div className="fam-gh">{t('famc_prop_identidade')}</div>
-                <div className="fam-row"><label htmlFor={`pc-${p.id}-papel`}>Papel</label>
-                  <select id={`pc-${p.id}-papel`} className="fam-f" value={p.papel} onChange={(e) => trocarPapel(e.target.value as PapelPeca)}>
-                    {PAPEIS.map((papel) => <option key={papel} value={papel}>{rotuloDoPapel(papel)}</option>)}
-                  </select>
-                </div>
+                <LinhaCampo rotulo="Papel">
+                  {(id) => <Lista id={id} value={p.papel} opcoes={PAPEIS.map((papel) => ({ valor: papel, rotulo: rotuloDoPapel(papel) }))} onChange={(v) => trocarPapel(v as PapelPeca)} />}
+                </LinhaCampo>
                 <Linha rotulo="Eixo da espessura" valor={p.eixo.toUpperCase()} />
               </div>
             );

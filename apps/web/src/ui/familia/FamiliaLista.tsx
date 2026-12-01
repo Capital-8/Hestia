@@ -1,6 +1,8 @@
 import { listaDePecas, listaPecasCsv, resumirLista } from '@hestia/engine';
 import { dxfDasPecas } from '@hestia/io';
 import { useMemo, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { FamiliaListaCorte } from './FamiliaListaCorte.tsx';
 import { FamiliaListaCortePainel } from './FamiliaListaCortePainel.tsx';
@@ -41,6 +43,7 @@ function baixarArquivo(nome: string, conteudo: string, tipo: string): void {
 }
 
 export function FamiliaLista(): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const tipoId = useFamilia((s) => s.tipoId);
   const catalogo = useFamilia((s) => s.catalogo);
@@ -82,7 +85,7 @@ export function FamiliaLista(): ReactElement {
       rodape={<span className="fam-hint">{resumo.totalPecas} peças em {linhas.length} linhas</span>}
     >
       <div className="fam-lista">
-        <div className="fam-lista-abas" role="tablist" aria-label="Seções da lista de peças">
+        <div className="fam-lista-abas" role="tablist" aria-label={t('fam_ui_secoes_lista')}>
           {ABAS.map((opcao) => (
             <button
               key={opcao.id}
@@ -100,10 +103,7 @@ export function FamiliaLista(): ReactElement {
         </div>
 
         <div className="fam-lista-opcoes">
-          <label>
-            <input type="checkbox" checked={cavilhas} onChange={(e) => set({ cavilhas: e.target.checked })} />
-            {' '}Cavilhas automáticas
-          </label>
+          <Alternar checked={cavilhas} onChange={(v) => set({ cavilhas: v })}>Cavilhas automáticas</Alternar>
           <span className="fam-lista-msg" role="status">{mensagem}</span>
           <span className="fam-lista-espaco" />
           <button type="button" className="fam-bt" onClick={() => { void copiarCsv(); }}>Copiar CSV</button>
