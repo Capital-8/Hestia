@@ -98,8 +98,8 @@ export function indiceAlvoArrasto(fundos: readonly number[], y: number): number 
 }
 
 /** Menor largura (px) do contêiner em que a grade larga cabe sem aperto: com e sem a coluna "Envolve". */
-export const LARGURA_MIN_TABELA = 460;
-export const LARGURA_MIN_TABELA_ENVOLVE = 520;
+export const LARGURA_MIN_TABELA = 430;
+export const LARGURA_MIN_TABELA_ENVOLVE = 495;
 
 /** Layout da tabela para a largura medida; `0` (ainda sem medida) fica no layout largo. Abaixo do mínimo: cartões com rótulos. */
 export function modoTabelaCamadas(largura: number, comEnvolve = false): 'largo' | 'estreito' {

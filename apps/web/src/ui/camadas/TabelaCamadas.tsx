@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from 'react';
 import { coreRange, functionLabels, FUNCTION_LABEL, layerPriority, type Layer, type LayerFunction, type Material } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { NumField } from '../fields.tsx';
@@ -59,14 +59,11 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
   const [adv, setAdv] = useState<number | null>(null);
   const [arrasto, setArrasto] = useState<{ de: number; para: number } | null>(null);
   const [aviso, setAviso] = useState('');
-  const [foco, setFoco] = useState<number | null>(null);
 
-  // Depois de mover pelo teclado a alça muda de linha: devolve o foco a ela.
-  useEffect(() => {
-    if (foco === null) return;
-    raiz.current?.querySelector<HTMLElement>(`[data-alca="${foco}"]`)?.focus();
-    setFoco(null);
-  }, [foco, layers]);
+  // Depois de mover pelo teclado a alça muda de linha: devolve o foco a ela quando a nova ordem já está na tela.
+  const focarAlca = (i: number): void => {
+    requestAnimationFrame(() => raiz.current?.querySelector<HTMLElement>(`[data-alca="${i}"]`)?.focus());
+  };
 
   const aplicar = (next: Layer[] | null, fechaAvancado = true): boolean => {
     if (!next) return false;
@@ -82,7 +79,7 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
     e.preventDefault();
     if (aplicar(moverCamada(layers, i, d))) {
       anunciar(i, i + d);
-      setFoco(i + d);
+      focarAlca(i + d);
     }
   };
 
