@@ -1,10 +1,12 @@
 import type { ReactElement, ReactNode } from 'react';
-import { DEFAULT_RAMP_OPTIONS, type RampToolOptions } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, RAMP_SHAPES, type RampToolOptions } from '@hestia/tools';
 import { formatRampRatio, type RampInputMode, type RampShape } from '@hestia/model';
 import { useProject } from '../editor/controller.ts';
 import { fmtNum, type Dict, useT } from '../editor/i18n.ts';
+import { gravarFormaUltima } from '../editor/formaUltima.ts';
 import { useUi } from '../editor/state.ts';
 import { NumField } from './fields.tsx';
+import { FormaSegmentos } from './FormaSegmentos.tsx';
 import { RampLevelsFields, rampLevelsValue, rampRiseFromLevels, rampRiseText } from './RampLevelsFields.tsx';
 
 /** Rótulo traduzido de cada forma da rampa (a livre reusa `ramp_shape_free`). */
@@ -43,12 +45,15 @@ export function RampOptionsBar(): ReactElement {
   const levels = rampLevelsValue(o);
   return (
     <>
-      <label>
-        {t('pro_shape')}
-        <select id="opt-rampshape" className="select" value={o.shape} onChange={(e) => set({ shape: e.target.value as RampShape })}>
-          {(Object.keys(SHAPE_KEY) as RampShape[]).map((s) => <option key={s} value={s}>{t(SHAPE_KEY[s])}</option>)}
-        </select>
-      </label>
+      <FormaSegmentos<RampShape>
+        label={t('pro_shape')}
+        value={o.shape}
+        opcoes={RAMP_SHAPES.map((s) => ({ value: s, label: t(SHAPE_KEY[s]) }))}
+        onChange={(shape) => {
+          set({ shape });
+          gravarFormaUltima('ramp', shape);
+        }}
+      />
       <label>
         {t('pro_width')}
         <NumField

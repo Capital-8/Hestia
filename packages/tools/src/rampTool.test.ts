@@ -4,7 +4,7 @@ import { rampIssueList, resolveRamps, type ResolvedRamp } from '@hestia/engine';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
 import { createTool } from './registry.ts';
 import { RampTool } from './rampTool.ts';
-import type { RampToolOptions } from './rampOptions.ts';
+import { DEFAULT_RAMP_OPTIONS, type RampToolOptions } from './rampOptions.ts';
 import type { Tool } from './types.ts';
 
 /** Ambiente com mensagens capturadas e nível ativo configurável (padrão lv_0, com lv_1 a 3,00 m acima). */
@@ -79,7 +79,8 @@ describe('ferramenta Rampa', () => {
 
   it('sem opções da rampa, o padrão é inclinação → comprimento: 1/12 e comprimento H/s', () => {
     const ctx = setup({}, 'lv_1');
-    delete ctx.options.ramp;
+    // Padrão do pacote é a rampa livre; este teste cobre a reta com os padrões de modo (inclinação).
+    ctx.options.ramp = { ...DEFAULT_RAMP_OPTIONS, shape: 'straight' };
     draw(tool('ramp', ctx.env), [0, 0], [12, 0]);
     const ramp = rampsOf(ctx, 'lv_1')[0]!;
     expect(ramp.inputMode).toBe('slope');

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { wallModeOf, wallModePatch, type WallMode } from './wallModes.ts';
 import { areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
+import { gravarFormaUltima } from '../editor/formaUltima.ts';
 import { DEFAULT_RAMP_OPTIONS, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { clearDimOverride, setDimOverride, useUi } from '../editor/state.ts';
@@ -125,7 +126,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
         const fields = stairRunFields(run.shape);
         return (
           <Group title={t('pra_pgrp_placement_stair_run')}>
-            <Row label={t('pra_fld_form')} htmlFor="place-run-shape"><select id="place-run-shape" className="select" value={run.shape} onChange={(e) => { const shape = e.target.value as NonNullable<typeof o.stairRun>['shape']; setStairRun({ shape, typeId: stairTypeForShape(p, shape, run.typeId) ?? undefined }); }}>{stairShapeOptions(t('stair_shape_free')).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Row>
+            <Row label={t('pra_fld_form')} htmlFor="place-run-shape"><select id="place-run-shape" className="select" value={run.shape} onChange={(e) => { const shape = e.target.value as NonNullable<typeof o.stairRun>['shape']; setStairRun({ shape, typeId: stairTypeForShape(p, shape, run.typeId) ?? undefined }); gravarFormaUltima('stairRun', shape); }}>{stairShapeOptions(t('stair_shape_free')).map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Row>
             {fields.width && <Row label={t('pra_fld_width')} htmlFor="place-run-width"><NumField id="place-run-width" value={run.width} quantity="length" min={0.4} onCommit={(v) => setStairRun({ width: v })} /></Row>}
             {fields.landing && <Row label={t('pra_fld_landing_depth')} htmlFor="place-run-landing"><NumField id="place-run-landing" value={run.landingDepth ?? null} placeholder={t('pra_ph_width')} quantity="length" min={0.1} onCommit={(v) => setStairRun({ landingDepth: v })} onClear={() => setStairRun({ landingDepth: undefined })} /></Row>}
             {fields.turn && <Row label={t('pra_fld_turn')} htmlFor="place-run-turn"><select id="place-run-turn" className="select" value={run.turn} onChange={(e) => setStairRun({ turn: e.target.value as 'left' | 'right' })}><option value="left">{t('pra_opt_left')}</option><option value="right">{t('pra_opt_right')}</option></select></Row>}
