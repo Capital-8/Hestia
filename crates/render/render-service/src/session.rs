@@ -192,18 +192,7 @@ pub fn run_connection(
     limits: &ProtocolLimits,
 ) -> End {
     let mut preview: Option<PreviewRenderer> = None;
-    let end = run_connection_inner(
-        ws,
-        state,
-        retained,
-        mode,
-        lockout,
-        logger,
-        shutdown,
-        hello_config,
-        limits,
-        &mut preview,
-    );
+    let end = run_connection_inner(ws, state, retained, mode, lockout, logger, shutdown, hello_config, limits, &mut preview);
     match end {
         End::Closed(_) => {
             // `A1-RR`: job ativo não sobrevive à queda. Sem encerrar aqui, toda reconexão herdaria

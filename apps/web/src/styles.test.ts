@@ -17,7 +17,8 @@ describe('modal de tipo de escada: layout ocupa a janela', () => {
     expect(main).not.toMatch(/overflow\s*:\s*auto/);
   });
 
-  it('.dialog.wide usa a altura disponível da tela', () => {
-    expect(block('.dialog.wide')).toMatch(/height\s*:\s*calc\(100vh\s*-\s*\d+px\)/);
+  it('a janela grande do kit (antigo .dialog.wide) limita a altura à tela e o corpo rola', () => {
+    const kit = readFileSync(new URL('./ui/kit/kit.css', import.meta.url), 'utf8');
+    expect(kit).toMatch(/\.dialog\.kit-janela\.t-G\s*\{[^}]*max-height\s*:\s*min\(720px,\s*100%\)/);
   });
 });

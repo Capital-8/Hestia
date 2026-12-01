@@ -1797,10 +1797,7 @@ fn recv_first_preview_and_pronto(ws: &mut Ws, timeout: Duration) -> Result<Durat
             break Ok(started.elapsed());
         }
         if Instant::now() >= deadline {
-            break Err(format!(
-                "timeout após {} ms (binary={saw_binary}, pronto={saw_pronto})",
-                timeout.as_millis()
-            ));
+            break Err(format!("timeout após {} ms (binary={saw_binary}, pronto={saw_pronto})", timeout.as_millis()));
         }
         match ws.read() {
             Ok(Message::Binary(bytes)) if ws::is_preview_frame(&bytes) => {
@@ -1818,8 +1815,7 @@ fn recv_first_preview_and_pronto(ws: &mut Ws, timeout: Duration) -> Result<Durat
                 break Err(format!("conexão fechada antes do 1º quadro: {frame:?}"));
             }
             Ok(_) => {}
-            Err(tungstenite::Error::Io(err))
-                if matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
+            Err(tungstenite::Error::Io(err)) if matches!(err.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut) => {}
             Err(err) => break Err(format!("erro no fio antes do 1º quadro: {err}")),
         }
     };
@@ -1856,8 +1852,7 @@ fn enviar_abertura_sessao(ws: &mut Ws, next_seq: &mut u32, session: &str, scene_
     );
     wait_ack(ws, s4);
 
-    recv_first_preview_and_pronto(ws, Duration::from_millis(3_000))
-        .unwrap_or_else(|err| panic!("sessão {session}: {err}"))
+    recv_first_preview_and_pronto(ws, Duration::from_millis(3_000)).unwrap_or_else(|err| panic!("sessão {session}: {err}"))
 }
 
 #[test]
@@ -1876,10 +1871,7 @@ fn abrir_sessao_primeiro_quadro_em_ate_3000ms_prewarm_on_e_off() {
         ack_numbered(&mut ws, &hello);
         let mut seq = 1_u32;
         let elapsed = enviar_abertura_sessao(&mut ws, &mut seq, &format!("s_{prewarm}"), 1);
-        assert!(
-            elapsed <= Duration::from_millis(3_000),
-            "PREWARM={prewarm} estourou 3000 ms: {elapsed:?}"
-        );
+        assert!(elapsed <= Duration::from_millis(3_000), "PREWARM={prewarm} estourou 3000 ms: {elapsed:?}");
         encerra_pelo_bye(&mut sidecar, &mut ws);
     }
 }
@@ -1889,11 +1881,7 @@ fn abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_pre
     if !gpu_available("abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_preso") {
         return;
     }
-    let mut sidecar = Sidecar::start_with_env(
-        "reabrir-20x",
-        &["--no-require-token"],
-        &[("HESTIA_PREWARM_GPU", "1")],
-    );
+    let mut sidecar = Sidecar::start_with_env("reabrir-20x", &["--no-require-token"], &[("HESTIA_PREWARM_GPU", "1")]);
     sidecar.wait_log("pré-aquecimento GPU iniciado");
     std::thread::sleep(Duration::from_millis(600));
 
@@ -1919,10 +1907,7 @@ fn abrir_e_fechar_sessao_20_vezes_primeiro_quadro_em_ate_3000ms_sem_processo_pre
         ack_numbered(&mut ws, &hello);
         let mut seq_conn = 1_u32;
         let elapsed = enviar_abertura_sessao(&mut ws, &mut seq_conn, &format!("s_reconn_{i}"), 1);
-        assert!(
-            elapsed <= Duration::from_millis(3_000),
-            "reconexão {i}/3 estourou 3000 ms: {elapsed:?}"
-        );
+        assert!(elapsed <= Duration::from_millis(3_000), "reconexão {i}/3 estourou 3000 ms: {elapsed:?}");
     }
 
     encerra_pelo_bye(&mut sidecar, &mut ws);

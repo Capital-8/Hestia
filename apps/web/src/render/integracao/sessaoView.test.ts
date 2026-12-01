@@ -469,6 +469,8 @@ describe('ciclo de vida da aba (B1/A1/A3/M2/M4/M5/M6)', () => {
     const apresentador: ApresentadorPrevia = {
       descricao: 'duble-test',
       desenhar: () => true,
+      redimensionar: () => {},
+      destruir: () => {},
     };
 
     for (let i = 1; i <= 20; i += 1) {

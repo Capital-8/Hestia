@@ -14,9 +14,8 @@
 
 use crate::params::{
     SHADOW_BLOCKER_DIST_WEIGHT, SHADOW_BLOCKER_MIN_TEXELS, SHADOW_BLOCKER_SEARCH_DEPTH_M, SHADOW_CASTER_CONST_TEXELS, SHADOW_CASTER_SLOPE_SCALE,
-    SHADOW_CONST_BIAS_TEXELS, SHADOW_CONTACT_FAST_TEXELS, SHADOW_CONTACT_HARDENING, SHADOW_GEOM_FACING_FADE, SHADOW_LIGHT_TAN_MAX,
-    SHADOW_NORMAL_OFFSET_MAX_M, SHADOW_NORMAL_OFFSET_TEXELS, SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_PENUMBRA_MIN_TEXELS, SHADOW_SLOPE_BIAS_TEXELS,
-    SHADOW_SLOPE_TAN_MAX,
+    SHADOW_CONST_BIAS_TEXELS, SHADOW_CONTACT_FAST_TEXELS, SHADOW_CONTACT_HARDENING, SHADOW_GEOM_FACING_FADE, SHADOW_LIGHT_TAN_MAX, SHADOW_NORMAL_OFFSET_MAX_M,
+    SHADOW_NORMAL_OFFSET_TEXELS, SHADOW_PENUMBRA_MAX_TEXELS, SHADOW_PENUMBRA_MIN_TEXELS, SHADOW_SLOPE_BIAS_TEXELS, SHADOW_SLOPE_TAN_MAX,
 };
 use crate::shadow_bias::{slope_tan_capped, smoothstep};
 
@@ -145,7 +144,11 @@ fn lit_bilinear_plane<F: Fn(i32, i32) -> f32>(map: &F, texel_u: f32, texel_v: f3
     let lit = |du: i32, dv: i32| {
         let qu = bu + du;
         let qv = bv + dv;
-        if map(qu, qv) >= plane.q_plane(qu, qv) { 1.0 } else { 0.0 }
+        if map(qu, qv) >= plane.q_plane(qu, qv) {
+            1.0
+        } else {
+            0.0
+        }
     };
     let s00 = lit(0, 0);
     let s10 = lit(1, 0);
