@@ -6,9 +6,9 @@ import { TabelaCamadas } from './TabelaCamadas.tsx';
 import type { TipoCamadas } from './camadasOps.ts';
 
 const layers: Layer[] = [
-  { function: 'finish', materialId: 'm1', thickness: 0.02, wraps: true },
+  { function: 'finish1', materialId: 'm1', thickness: 0.02, wraps: true },
   { function: 'structure', materialId: 'm2', thickness: 0.15, wraps: false },
-  { function: 'finish', materialId: 'm1', thickness: 0.02, wraps: true },
+  { function: 'finish1', materialId: 'm1', thickness: 0.02, wraps: true },
 ];
 const materials = { m1: { name: 'Reboco', color: '#ddd' }, m2: { name: 'Tijolo', color: '#c66' } };
 

@@ -16,7 +16,7 @@ import {
   type TipoCamadas,
 } from './camadasOps.ts';
 
-const L = (materialId: string, fn: Layer['function'] = 'finish', thickness = 0.01): Layer => ({ function: fn, materialId, thickness, wraps: false });
+const L = (materialId: string, fn: Layer['function'] = 'finish1', thickness = 0.01): Layer => ({ function: fn, materialId, thickness, wraps: false });
 const base = (): Layer[] => [L('a'), L('b', 'structure', 0.15), L('c'), L('d')];
 const ids = (ls: readonly Layer[] | null): string[] => (ls ?? []).map((l) => l.materialId);
 
@@ -33,8 +33,8 @@ describe('colunas por tipo de elemento', () => {
     expect((Object.keys(COLUNAS_CAMADAS) as TipoCamadas[]).filter((t) => COLUNAS_CAMADAS[t].termino)).toEqual(['floor', 'slab']);
   });
   it('espessura mínima: parede aceita zero; os outros 1 mm, salvo a membrana', () => {
-    expect(COLUNAS_CAMADAS.wall.espessuraMin('finish')).toBe(0);
-    expect(COLUNAS_CAMADAS.floor.espessuraMin('finish')).toBe(0.001);
+    expect(COLUNAS_CAMADAS.wall.espessuraMin('finish1')).toBe(0);
+    expect(COLUNAS_CAMADAS.floor.espessuraMin('finish1')).toBe(0.001);
     expect(COLUNAS_CAMADAS.roof.espessuraMin('membrane')).toBe(0);
   });
   it('ponto de "mais" muda por prioridade; por término só onde há término', () => {
