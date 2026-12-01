@@ -2,6 +2,7 @@ import { useState, type KeyboardEvent, type ReactElement } from 'react';
 import type { DimensionStyle, OpeningDimRef, WallDimRef } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
+import { Abas, Alternar, Botao, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { applyDraft, defaultDraft, draftFromProject, openingOptions, wallOptions, type DimensionDraft } from './dimensionSettingsModel.ts';
 import {
@@ -78,36 +79,32 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
   };
 
   const numRow = (key: StyleNumKey, label: string): ReactElement => (
-    <div className="prow" key={key}>
-      <label htmlFor={`dst-${key}`}>{label}</label>
-      <div style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+    <LinhaCampo key={key} rotulo={label} erro={styleErrors[key]} id={`dst-${key}`}>
+      {(id) => (
         <input
-          id={`dst-${key}`}
-          className="input"
+          id={id}
+          className="input wide"
           type="text"
           inputMode="decimal"
           value={texts[key] ?? formatDecimal(style[key], lang)}
           onChange={(e) => setNum(key, e.target.value)}
         />
-        {styleErrors[key] ? <span className="error">{styleErrors[key]}</span> : null}
-      </div>
-    </div>
+      )}
+    </LinhaCampo>
   );
 
   const textRow = (key: 'prefix' | 'suffix', label: string): ReactElement => (
-    <div className="prow" key={key}>
-      <label htmlFor={`dst-${key}`}>{label}</label>
-      <div style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+    <LinhaCampo key={key} rotulo={label} erro={styleErrors[key]} id={`dst-${key}`}>
+      {(id) => (
         <input
-          id={`dst-${key}`}
-          className="input"
+          id={id}
+          className="input wide"
           type="text"
           value={style[key]}
           onChange={(e) => setStyle({ ...style, [key]: e.target.value })}
         />
-        {styleErrors[key] ? <span className="error">{styleErrors[key]}</span> : null}
-      </div>
-    </div>
+      )}
+    </LinhaCampo>
   );
 
   const selectRow = <K extends keyof DimensionStyle>(
@@ -115,39 +112,32 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
     label: string,
     options: ReadonlyArray<{ value: DimensionStyle[K]; label: keyof Dict }>,
   ): ReactElement => (
-    <div className="prow" key={String(key)}>
-      <label htmlFor={`dst-${String(key)}`}>{label}</label>
-      <div>
-        <select
-          id={`dst-${String(key)}`}
-          className="select"
+    <LinhaCampo key={String(key)} rotulo={label} id={`dst-${String(key)}`}>
+      {(id) => (
+        <Lista
+          id={id}
           value={String(style[key])}
-          onChange={(e) => {
-            const picked = options.find((o) => String(o.value) === e.target.value);
+          onChange={(v) => {
+            const picked = options.find((o) => String(o.value) === v);
             if (picked) setStyle({ ...style, [key]: picked.value });
           }}
-        >
-          {options.map((o) => <option key={String(o.value)} value={String(o.value)}>{t(o.label)}</option>)}
-        </select>
-      </div>
-    </div>
+          opcoes={options.map((o) => ({ valor: String(o.value), rotulo: t(o.label) }))}
+        />
+      )}
+    </LinhaCampo>
   );
 
   const fontRow = (): ReactElement => (
-    <div className="prow" key="font-select">
-      <label htmlFor="dst-font-select">{t('dlt_fld_font')}</label>
-      <div>
-        <select id="dst-font-select" className="select" value={style.font} onChange={(e) => setStyle({ ...style, font: e.target.value })}>
-          {fontOptions(style.font).map((f) => <option key={f} value={f}>{f}</option>)}
-        </select>
-      </div>
-    </div>
-  );
-
-  const tabBtn = (id: Tab, label: string): ReactElement => (
-    <button role="tab" aria-selected={tab === id} className={tab === id ? 'btn primary' : 'btn'} onClick={() => setTab(id)}>
-      {label}
-    </button>
+    <LinhaCampo key="font-select" rotulo={t('dlt_fld_font')} id="dst-font-select">
+      {(id) => (
+        <Lista
+          id={id}
+          value={style.font}
+          onChange={(v) => setStyle({ ...style, font: v })}
+          opcoes={fontOptions(style.font).map((f) => ({ valor: f, rotulo: f }))}
+        />
+      )}
+    </LinhaCampo>
   );
 
   return (
@@ -160,53 +150,63 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
       onClose={close}
       onSubmit={confirmar}
       footer={
-        <>
-          {tab === 'refs'
-            ? <button className="btn" onClick={() => setDraft(defaultDraft())}>{t('dlt_restore_defaults')}</button>
-            : <button className="btn" onClick={restaurarEstilo}>{t('dlt_restore_default')}</button>}
-          {tab === 'style' ? <button className="btn" title={t('dlt_tt_dim_families')} onClick={() => useUi.setState({ dialog: 'dimensionFamilies' })}>{t('dlt_dim_families_button')}</button> : null}
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('stt_cancel')}</button>
-          <button className="btn primary" onClick={confirmar}>{t('stt_ok')}</button>
-        </>
+        <Rodape
+          esquerda={
+            <>
+              {tab === 'refs'
+                ? <Botao onClick={() => setDraft(defaultDraft())}>{t('dlt_restore_defaults')}</Botao>
+                : <Botao onClick={restaurarEstilo}>{t('dlt_restore_default')}</Botao>}
+              {tab === 'style' ? <Botao title={t('dlt_tt_dim_families')} onClick={() => useUi.setState({ dialog: 'dimensionFamilies' })}>{t('dlt_dim_families_button')}</Botao> : null}
+            </>
+          }
+          onCancelar={close}
+          onOk={confirmar}
+        />
       }
     >
-      <div role="tablist" style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
-        {tabBtn('refs', t('dlt_tab_refs'))}
-        {tabBtn('style', t('dlt_tab_style'))}
-      </div>
+      <Abas
+        ariaLabel={t('dlt_dim_settings_title')}
+        abas={[
+          { id: 'refs', rotulo: t('dlt_tab_refs') },
+          { id: 'style', rotulo: t('dlt_tab_style') },
+        ]}
+        ativa={tab}
+        onChange={(id) => setTab(id as Tab)}
+      >
       <div onKeyDown={enterAplica}>
         {tab === 'refs' ? (
           <>
-            <div className="prow">
-              <label htmlFor="dim-wall">{t('dlt_fld_wall_ref')}</label>
-              <div>
-                <select id="dim-wall" className="select" autoFocus value={draft.wallRef} onChange={(e) => setDraft({ ...draft, wallRef: e.target.value as WallDimRef })}>
-                  {wallOptions(lang).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="prow">
-              <label htmlFor="dim-opening">{t('dlt_fld_opening_ref')}</label>
-              <div>
-                <select id="dim-opening" className="select" value={draft.openingRef} onChange={(e) => setDraft({ ...draft, openingRef: e.target.value as OpeningDimRef })}>
-                  {openingOptions(lang).map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                </select>
-              </div>
-            </div>
-            <div className="prow">
-              <label htmlFor="dim-place">{t('dlt_fld_show_placement')}</label>
-              <input id="dim-place" type="checkbox" checked={draft.showOnPlacement} onChange={(e) => setDraft({ ...draft, showOnPlacement: e.target.checked })} />
-            </div>
-            <div className="prow">
-              <label htmlFor="dim-select">{t('dlt_fld_show_selection')}</label>
-              <input id="dim-select" type="checkbox" checked={draft.showOnSelection} onChange={(e) => setDraft({ ...draft, showOnSelection: e.target.checked })} />
-            </div>
+            <LinhaCampo rotulo={t('dlt_fld_wall_ref')} id="dim-wall">
+              {(id) => (
+                <Lista
+                  id={id}
+                  value={draft.wallRef}
+                  onChange={(v) => setDraft({ ...draft, wallRef: v as WallDimRef })}
+                  opcoes={wallOptions(lang).map((o) => ({ valor: o.value, rotulo: o.label }))}
+                />
+              )}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('dlt_fld_opening_ref')} id="dim-opening">
+              {(id) => (
+                <Lista
+                  id={id}
+                  value={draft.openingRef}
+                  onChange={(v) => setDraft({ ...draft, openingRef: v as OpeningDimRef })}
+                  opcoes={openingOptions(lang).map((o) => ({ valor: o.value, rotulo: o.label }))}
+                />
+              )}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('dlt_fld_show_placement')} id="dim-place">
+              {(id) => <Alternar id={id} checked={draft.showOnPlacement} onChange={(v) => setDraft({ ...draft, showOnPlacement: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('dlt_fld_show_selection')} id="dim-select">
+              {(id) => <Alternar id={id} checked={draft.showOnSelection} onChange={(v) => setDraft({ ...draft, showOnSelection: v })} />}
+            </LinhaCampo>
           </>
         ) : (
           <>
             <DimensionStylePreview style={style} />
-            <div style={{ height: 10 }} />
+            <div className="dlg-space-10" />
             {selectRow('tick', t('dlt_fld_tick_mark'), DIM_TICK_OPTIONS)}
             {numRow('tickSize', t('dlt_fld_tick_size_mm'))}
             {numRow('textHeight', t('dlt_fld_text_height_mm'))}
@@ -217,15 +217,9 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
             {selectRow('textPlacement', t('dlt_fld_text_position'), TEXT_PLACEMENT_OPTIONS)}
             {selectRow('readConvention', t('dlt_fld_read_convention'), READ_CONVENTION_OPTIONS)}
             {selectRow('textFit', t('dlt_fld_text_fit'), TEXT_FIT_OPTIONS)}
-            <div className="prow">
-              <label htmlFor="dst-leaderWhenNoFit">{t('dlt_fld_leader_no_fit')}</label>
-              <input
-                id="dst-leaderWhenNoFit"
-                type="checkbox"
-                checked={style.leaderWhenNoFit}
-                onChange={(e) => setStyle({ ...style, leaderWhenNoFit: e.target.checked })}
-              />
-            </div>
+            <LinhaCampo rotulo={t('dlt_fld_leader_no_fit')} id="dst-leaderWhenNoFit">
+              {(id) => <Alternar id={id} checked={style.leaderWhenNoFit} onChange={(v) => setStyle({ ...style, leaderWhenNoFit: v })} />}
+            </LinhaCampo>
             {numRow('stackSpacing', t('dlt_fld_stack_spacing_mm'))}
             {numRow('leaderWeight', t('dlt_fld_leader_weight'))}
             {numRow('leaderLanding', t('dlt_fld_leader_landing'))}
@@ -237,6 +231,7 @@ export function DimensionSettingsDialog({ onApplyStyle }: DimensionSettingsDialo
           </>
         )}
       </div>
+      </Abas>
     </Dialog>
   );
 }

@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { OpeningFamily } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
+import { Botao, Lista } from '../../kit/index.ts';
 
 interface OpeningTypeHeaderProps {
   families: readonly OpeningFamily[];
@@ -48,31 +49,29 @@ export function OpeningTypeHeader({
   return (
     <div className="tdlg-bar op-head">
       <label htmlFor="op-family">{t('dlo_f_family')}</label>
-      <select id="op-family" className="select" value={familyId ?? ''} onChange={(e) => onFamily(e.target.value)}>
-        {familyId === null ? <option value="">{t('dlo_family_other')}</option> : null}
-        {families.map((f) => (
-          <option key={f.id} value={f.id}>{f.name}</option>
-        ))}
-      </select>
+      <Lista
+        id="op-family"
+        value={familyId ?? ''}
+        onChange={onFamily}
+        opcoes={[
+          ...(familyId === null ? [{ valor: '', rotulo: t('dlo_family_other') }] : []),
+          ...families.map((f) => ({ valor: f.id, rotulo: f.name })),
+        ]}
+      />
       <span />
       <label htmlFor="op-type">{t('dlo_f_type')}</label>
-      <select id="op-type" className="select" value={currentId} onChange={(e) => onType(e.target.value)}>
-        {types.map((type) => (
-          <option key={type.id} value={type.id}>{type.name}</option>
-        ))}
-      </select>
+      <Lista id="op-type" value={currentId} onChange={onType} opcoes={types.map((type) => ({ valor: type.id, rotulo: type.name }))} />
       <div className="btns">
-        <button type="button" className="btn small" onClick={onDuplicate}>{t('dlo_btn_duplicate')}</button>
-        <button type="button" className="btn small" onClick={rename}>{t('dlo_btn_rename')}</button>
-        <button
-          type="button"
-          className="btn small op-star"
+        <Botao variante="small" onClick={onDuplicate}>{t('dlo_btn_duplicate')}</Botao>
+        <Botao variante="small" onClick={rename}>{t('dlo_btn_rename')}</Botao>
+        <Botao
+          variante="small"
           aria-label={favorite ? t('dlo_cmd_unfavorite') : t('dlo_aria_favorite')}
           title={favorite ? t('dlo_tip_unfavorite') : t('dlo_tip_favorite')}
           onClick={onFavorite}
         >
           {favorite ? '★' : '☆'}
-        </button>
+        </Botao>
       </div>
     </div>
   );

@@ -15,6 +15,7 @@ import { gravarCollabExperimental, useCollabExperimental } from '../../editor/pr
 import { gravarModoSombra, lerModoSombra } from '../../editor/preferenciasKernel.ts';
 import { fmtNum, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { Alternar, Botao, LinhaCampo, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
@@ -134,40 +135,24 @@ export function ExperimentosDialog(): ReactElement {
       size="mid"
       onClose={fechar}
       footer={
-        <>
-          <button className="btn" onClick={atualizar}>{t('dlm_btn_refresh_measure')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>
-        </>
+        <Rodape
+          esquerda={<Botao onClick={atualizar}>{t('dlm_btn_refresh_measure')}</Botao>}
+          onFechar={fechar}
+        />
       }
     >
-      <div className="hint" style={{ marginBottom: 10 }}>
-        <strong>{tf.collabTitulo}</strong>
+      <Secao titulo={tf.collabTitulo}>
         <p>{tf.collabDica}</p>
-        <div className="prow">
-          <label htmlFor="exp-collab">{tf.collabToggle}</label>
-          <div>
-            <input
-              id="exp-collab"
-              type="checkbox"
-              checked={collabAtivo}
-              onChange={(e) => gravarCollabExperimental(e.target.checked)}
-            />
-          </div>
-        </div>
-      </div>
-      <div className="hint" style={{ marginBottom: 10 }}>
-        <strong>{tf.fatiasTitulo}</strong>
+        <LinhaCampo rotulo={tf.collabToggle} id="exp-collab">
+          {(id) => <Alternar id={id} checked={collabAtivo} onChange={(v) => gravarCollabExperimental(v)} />}
+        </LinhaCampo>
+      </Secao>
+      <Secao titulo={tf.fatiasTitulo}>
         <p>{tf.fatiasDica}</p>
-        <div className="prow">
-          <label htmlFor="kernel-sombra">
-            {tf.sombra}
-          </label>
-          <div>
-            <input id="kernel-sombra" type="checkbox" checked={sombra} onChange={(e) => alternarSombra(e.target.checked)} />
-          </div>
-        </div>
-        {avisoFatias ? <p role="status" style={{ margin: '4px 0 10px', color: 'var(--fg-soft)' }}>{avisoFatias}</p> : null}
+        <LinhaCampo rotulo={tf.sombra} id="kernel-sombra">
+          {(id) => <Alternar id={id} checked={sombra} onChange={alternarSombra} />}
+        </LinhaCampo>
+        {avisoFatias ? <p role="status" className="dlg-mt-4 dlg-mb dlg-muted">{avisoFatias}</p> : null}
         <div id="kernel-despacho" aria-live="polite">
           <strong>{tf.despachoTitulo}</strong>
           {diag ? (
@@ -197,9 +182,9 @@ export function ExperimentosDialog(): ReactElement {
             <p>{tf.despachoInativo}</p>
           )}
         </div>
-      </div>
-      <div className="hint" aria-live="polite">
-        <strong>{t('dlm_kernel_status')}</strong>
+      </Secao>
+      <Secao titulo={t('dlm_kernel_status')}>
+        <div aria-live="polite">
         <ul>
           <li>
             {t('dlm_lbl_kernel')}{' '}
@@ -208,9 +193,10 @@ export function ExperimentosDialog(): ReactElement {
           {estado.motivo ? <li>{t('dlm_lbl_reason')} {estado.motivo}</li> : null}
           <li>{t('dlm_lbl_abi', { abi: estado.versaoAbi ?? '—' })} · {t('dlm_lbl_failures', { n: estado.falhas })}</li>
         </ul>
-      </div>
-      <div className="hint" aria-live="polite">
-        <strong>{t('dlm_session_measure')}</strong>
+        </div>
+      </Secao>
+      <Secao titulo={t('dlm_session_measure')}>
+        <div aria-live="polite">
         <p>
           {medicao.chamadas === 1 ? t('dlm_calls_one', { n: medicao.chamadas }) : t('dlm_calls_many', { n: medicao.chamadas })} · {ms(medicao.ms, lang)} · {t('dlm_lbl_source')}{' '}
           {medicao.origem === 'rust' ? 'Rust/WASM' : 'TypeScript'}
@@ -236,7 +222,8 @@ export function ExperimentosDialog(): ReactElement {
             })}
           </tbody>
         </table>
-      </div>
+        </div>
+      </Secao>
     </Dialog>
   );
 }

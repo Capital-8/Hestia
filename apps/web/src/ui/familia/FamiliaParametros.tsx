@@ -12,6 +12,8 @@ import {
   type Valor,
 } from '@hestia/model';
 import { Fragment, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Botao, Lista } from '../kit/index.ts';
 import { agruparParametros } from './acoes.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { FamiliaOpcoes } from './FamiliaOpcoes.tsx';
@@ -36,6 +38,7 @@ const novoVazio = (): NovoParametro => ({ id: '', nome: '', tipo: 'comprimento',
 type Registrar = (motivo: string | null) => boolean;
 
 export function DialogoParametros(): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const executar = useFamilia((s) => s.executar);
   const env = useResolucao().env;
@@ -65,13 +68,13 @@ export function DialogoParametros(): ReactElement {
       {mensagem !== null && <div className="fam-dlg-erro" role="alert">{mensagem}</div>}
       {aberto && (
         <div className="fam-dlg-novo">
-          <label>Id<input className="fam-dlg-input" value={novo.id} aria-label="Id do novo parâmetro" onChange={(e) => setNovo((n) => ({ ...n, id: e.target.value }))} /></label>
-          <label>Nome<input className="fam-dlg-input" value={novo.nome} aria-label="Nome do novo parâmetro" onChange={(e) => setNovo((n) => ({ ...n, nome: e.target.value }))} /></label>
-          <label>Tipo de dado<select className="fam-dlg-input" value={novo.tipo} aria-label="Tipo do novo parâmetro" onChange={(e) => setNovo((n) => ({ ...n, tipo: e.target.value as TipoParametro }))}>{TIPOS_PARAMETRO.map((t) => <option key={t} value={t}>{ROTULO_TIPO[t]}</option>)}</select></label>
-          <label>Escopo<select className="fam-dlg-input" value={novo.escopo} aria-label="Escopo do novo parâmetro" onChange={(e) => setNovo((n) => ({ ...n, escopo: e.target.value as Escopo }))}><option value="tipo">{ROTULO_ESCOPO.tipo}</option><option value="instancia">{ROTULO_ESCOPO.instancia}</option></select></label>
+          <label>Id<input className="fam-dlg-input" value={novo.id} aria-label={t('fam_ui_novo_id')} onChange={(e) => setNovo((n) => ({ ...n, id: e.target.value }))} /></label>
+          <label>Nome<input className="fam-dlg-input" value={novo.nome} aria-label={t('fam_ui_novo_nome')} onChange={(e) => setNovo((n) => ({ ...n, nome: e.target.value }))} /></label>
+          <label>Tipo de dado<Lista value={novo.tipo} ariaLabel={t('fam_ui_novo_tipo')} opcoes={TIPOS_PARAMETRO.map((tp) => ({ valor: tp, rotulo: ROTULO_TIPO[tp] }))} onChange={(v) => setNovo((n) => ({ ...n, tipo: v as TipoParametro }))} /></label>
+          <label>Escopo<Lista value={novo.escopo} ariaLabel={t('fam_ui_novo_escopo')} opcoes={[{ valor: 'tipo', rotulo: ROTULO_ESCOPO.tipo }, { valor: 'instancia', rotulo: ROTULO_ESCOPO.instancia }]} onChange={(v) => setNovo((n) => ({ ...n, escopo: v as Escopo }))} /></label>
           <div className="fam-dlg-novo-acoes">
-            <button className="fam-bt pri" onClick={criar}>Criar</button>
-            <button className="fam-bt" onClick={() => { setAberto(false); setMensagem(null); }}>Cancelar</button>
+            <Botao variante="primary" onClick={criar}>Criar</Botao>
+            <Botao onClick={() => { setAberto(false); setMensagem(null); }}>Cancelar</Botao>
           </div>
         </div>
       )}
@@ -119,6 +122,7 @@ interface PropsLinhaParametro {
 }
 
 function LinhaParametro({ familia, param, env, registrar, opcoesAbertas, alternarOpcoes }: PropsLinhaParametro): ReactElement {
+  const { t } = useT();
   const executar = useFamilia((s) => s.executar);
   const usos = usosDoNome(familia, param.id);
   const comFormula = param.formula !== undefined;
@@ -217,17 +221,15 @@ function LinhaParametro({ familia, param, env, registrar, opcoesAbertas, alterna
         </td>
         <td>{ROTULO_TIPO[param.tipo]}</td>
         <td>
-          <select
-            className="fam-dlg-input"
-            value={comFormula ? 'tipo' : param.escopo}
-            disabled={comFormula}
-            aria-label={`Escopo de ${param.id}`}
-            title={comFormula ? 'Com fórmula o escopo é sempre Tipo' : undefined}
-            onChange={(e) => gravarEscopo(e.target.value as Escopo)}
-          >
-            <option value="tipo">{ROTULO_ESCOPO.tipo}</option>
-            <option value="instancia">{ROTULO_ESCOPO.instancia}</option>
-          </select>
+          <span title={comFormula ? t('fam_ui_escopo_formula') : undefined}>
+            <Lista
+              value={comFormula ? 'tipo' : param.escopo}
+              disabled={comFormula}
+              ariaLabel={t('fam_ui_escopo_de', { id: param.id })}
+              opcoes={[{ valor: 'tipo', rotulo: ROTULO_ESCOPO.tipo }, { valor: 'instancia', rotulo: ROTULO_ESCOPO.instancia }]}
+              onChange={(v) => gravarEscopo(v as Escopo)}
+            />
+          </span>
         </td>
         <td><CampoPadrao param={param} env={env} aoGravar={gravarPadrao} /></td>
         <td className="num">{temFaixa(param.tipo) ? <CampoNumero valor={param.min} ariaLabel={`Mínimo de ${param.id}`} aoGravar={(n) => gravarFaixa('min', n)} /> : '—'}</td>

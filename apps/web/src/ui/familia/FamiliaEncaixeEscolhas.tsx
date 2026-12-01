@@ -1,5 +1,7 @@
 import { adicionarEscolha, editarEscolha, excluirEscolha, type Escolha, type Familia } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import { CampoTexto } from './FamiliaParametrosCampos.tsx';
 import { escolhaNova, motivoNovoEscolha, opcoesDeParametro, parametrosParaEscolha, proximoIdEscolha, zonasDaFamilia } from './familiaEncaixe.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -101,19 +103,18 @@ interface PropsSelecaoParametro {
 }
 
 function SelecaoParametro({ familia, escolha, gravar }: PropsSelecaoParametro): ReactElement {
+  const { t } = useT();
   const opcoes = parametrosParaEscolha(familia).map((p) => ({ valor: p.id, rotulo: `${p.nome} (${p.tipo})` }));
   const fora = !opcoes.some((o) => o.valor === escolha.parametro);
   return (
-    <select
-      className="fam-dlg-input fam-enca-param"
-      value={escolha.parametro}
-      aria-label={`Parâmetro da escolha ${escolha.nome}`}
-      title={fora ? 'O parâmetro apontado não é mais um parâmetro de escolha' : undefined}
-      onChange={(e) => { gravar(`Editar parâmetro da escolha ${escolha.id}`, { parametro: e.target.value }); }}
-    >
-      {fora && <option value={escolha.parametro}>{`${escolha.parametro} (inválido)`}</option>}
-      {opcoes.map((o) => <option key={o.valor} value={o.valor}>{o.rotulo}</option>)}
-    </select>
+    <span title={fora ? t('fam_ui_param_invalido') : undefined}>
+      <Lista
+        value={escolha.parametro}
+        ariaLabel={t('fam_ui_param_escolha', { nome: escolha.nome })}
+        opcoes={fora ? [{ valor: escolha.parametro, rotulo: `${escolha.parametro} (inválido)` }, ...opcoes] : opcoes}
+        onChange={(v) => { gravar(`Editar parâmetro da escolha ${escolha.id}`, { parametro: v }); }}
+      />
+    </span>
   );
 }
 
@@ -124,19 +125,18 @@ interface PropsSelecaoZona {
 }
 
 function SelecaoZona({ familia, escolha, gravar }: PropsSelecaoZona): ReactElement {
+  const { t } = useT();
   const zonas = zonasDaFamilia(familia);
   const fora = !zonas.includes(escolha.zona);
   return (
-    <select
-      className="fam-dlg-input fam-enca-zona"
-      value={escolha.zona}
-      aria-label={`Zona da escolha ${escolha.nome}`}
-      title={fora ? 'Nenhuma peça está nesta zona hoje' : undefined}
-      onChange={(e) => { gravar(`Editar zona da escolha ${escolha.id}`, { zona: e.target.value }); }}
-    >
-      {fora && <option value={escolha.zona}>{`${escolha.zona} (inválido)`}</option>}
-      {zonas.map((z) => <option key={z} value={z}>{z}</option>)}
-    </select>
+    <span title={fora ? t('fam_ui_zona_fora') : undefined}>
+      <Lista
+        value={escolha.zona}
+        ariaLabel={t('fam_ui_zona_escolha', { nome: escolha.nome })}
+        opcoes={fora ? [{ valor: escolha.zona, rotulo: `${escolha.zona} (inválido)` }, ...zonas.map((z) => ({ valor: z, rotulo: z }))] : zonas.map((z) => ({ valor: z, rotulo: z }))}
+        onChange={(v) => { gravar(`Editar zona da escolha ${escolha.id}`, { zona: v }); }}
+      />
+    </span>
   );
 }
 

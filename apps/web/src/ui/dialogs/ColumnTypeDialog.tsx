@@ -11,9 +11,11 @@ import {
   duplicateColumnType,
 } from '../../editor/structuralTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Lista } from '../kit/index.ts';
 import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
   const p = useProject();
@@ -81,7 +83,7 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'ct-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{
+      rodapeConfig={{
         onDelete: del,
         deleteDisabled: blocked !== null,
         deleteTitle: blocked ?? undefined,
@@ -91,97 +93,99 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
         saveTitle: error ?? undefined,
       }}
     >
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) 220px', gap: 20 }}>
-        <div>
-          <FamilyRow label={t('dlt_col_code')} htmlFor="ct-code">
-            <TextField id="ct-code" value={draft.code} onCommit={(v) => set({ code: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('stt_f_description')} htmlFor="ct-desc">
-            <TextField id="ct-desc" value={draft.description} onCommit={(v) => set({ description: v })} />
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_section_shape')} htmlFor="ct-shape">
-            <select
-              id="ct-shape"
-              className="select"
-              value={draft.shape}
-              onChange={(e) => set({ shape: e.target.value as ColumnShape })}
-            >
-              <option value="rect">{t('str_shape_rect')}</option>
-              <option value="round">{t('str_shape_round')}</option>
-              <option value="i-section">{t('str_shape_isection')}</option>
-            </select>
-          </FamilyRow>
-
-          {draft.shape === 'round' ? (
-            <FamilyRow label={t('str_fld_diameter')} htmlFor="ct-diam">
-              <NumField
-                id="ct-diam"
-                value={draft.width}
-                quantity="smallLength"
-                min={0.01}
-                onCommit={(v) => set({ width: v, depth: v })}
+      <PreviaConfig
+        minConfig={300}
+        minPrevia={220}
+        proporcao={3}
+        config={
+          <>
+            <FamilyRow label={t('dlt_col_code')} htmlFor="ct-code">
+              <TextField id="ct-code" value={draft.code} onCommit={(v) => set({ code: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('stt_f_description')} htmlFor="ct-desc">
+              <TextField id="ct-desc" value={draft.description} onCommit={(v) => set({ description: v })} />
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_section_shape')} htmlFor="ct-shape">
+              <Lista
+                id="ct-shape"
+                value={draft.shape}
+                opcoes={[
+                  { valor: 'rect', rotulo: t('str_shape_rect') },
+                  { valor: 'round', rotulo: t('str_shape_round') },
+                  { valor: 'i-section', rotulo: t('str_shape_isection') },
+                ]}
+                onChange={(v) => set({ shape: v as ColumnShape })}
               />
             </FamilyRow>
-          ) : draft.shape === 'i-section' ? (
-            <>
-              <FamilyRow label={t('str_fld_flange_width')} htmlFor="ct-w">
-                <NumField id="ct-w" value={draft.width} quantity="smallLength" min={0.01} onCommit={(v) => set({ width: v })} />
-              </FamilyRow>
-              <FamilyRow label={t('str_fld_section_depth')} htmlFor="ct-d">
-                <NumField id="ct-d" value={draft.depth} quantity="smallLength" min={0.01} onCommit={(v) => set({ depth: v })} />
-              </FamilyRow>
-              <FamilyRow label={t('str_fld_flange_thick')} htmlFor="ct-tf">
+
+            {draft.shape === 'round' ? (
+              <FamilyRow label={t('str_fld_diameter')} htmlFor="ct-diam">
                 <NumField
-                  id="ct-tf"
-                  value={draft.flangeThickness ?? 0.01}
+                  id="ct-diam"
+                  value={draft.width}
                   quantity="smallLength"
-                  min={0.001}
-                  onCommit={(v) => set({ flangeThickness: v })}
+                  min={0.01}
+                  onCommit={(v) => set({ width: v, depth: v })}
                 />
               </FamilyRow>
-              <FamilyRow label={t('str_fld_web_thick')} htmlFor="ct-tw">
-                <NumField
-                  id="ct-tw"
-                  value={draft.webThickness ?? 0.006}
-                  quantity="smallLength"
-                  min={0.001}
-                  onCommit={(v) => set({ webThickness: v })}
-                />
-              </FamilyRow>
-            </>
-          ) : (
-            <>
-              <FamilyRow label={t('str_fld_section_width')} htmlFor="ct-w">
-                <NumField id="ct-w" value={draft.width} quantity="smallLength" min={0.01} onCommit={(v) => set({ width: v })} />
-              </FamilyRow>
-              <FamilyRow label={t('str_fld_section_depth')} htmlFor="ct-d">
-                <NumField id="ct-d" value={draft.depth} quantity="smallLength" min={0.01} onCommit={(v) => set({ depth: v })} />
-              </FamilyRow>
-            </>
-          )}
+            ) : draft.shape === 'i-section' ? (
+              <>
+                <FamilyRow label={t('str_fld_flange_width')} htmlFor="ct-w">
+                  <NumField id="ct-w" value={draft.width} quantity="smallLength" min={0.01} onCommit={(v) => set({ width: v })} />
+                </FamilyRow>
+                <FamilyRow label={t('str_fld_section_depth')} htmlFor="ct-d">
+                  <NumField id="ct-d" value={draft.depth} quantity="smallLength" min={0.01} onCommit={(v) => set({ depth: v })} />
+                </FamilyRow>
+                <FamilyRow label={t('str_fld_flange_thick')} htmlFor="ct-tf">
+                  <NumField
+                    id="ct-tf"
+                    value={draft.flangeThickness ?? 0.01}
+                    quantity="smallLength"
+                    min={0.001}
+                    onCommit={(v) => set({ flangeThickness: v })}
+                  />
+                </FamilyRow>
+                <FamilyRow label={t('str_fld_web_thick')} htmlFor="ct-tw">
+                  <NumField
+                    id="ct-tw"
+                    value={draft.webThickness ?? 0.006}
+                    quantity="smallLength"
+                    min={0.001}
+                    onCommit={(v) => set({ webThickness: v })}
+                  />
+                </FamilyRow>
+              </>
+            ) : (
+              <>
+                <FamilyRow label={t('str_fld_section_width')} htmlFor="ct-w">
+                  <NumField id="ct-w" value={draft.width} quantity="smallLength" min={0.01} onCommit={(v) => set({ width: v })} />
+                </FamilyRow>
+                <FamilyRow label={t('str_fld_section_depth')} htmlFor="ct-d">
+                  <NumField id="ct-d" value={draft.depth} quantity="smallLength" min={0.01} onCommit={(v) => set({ depth: v })} />
+                </FamilyRow>
+              </>
+            )}
 
-          <FamilyRow label={t('stt_f_materialId')} htmlFor="ct-mat">
-            <select
-              id="ct-mat"
-              className="select"
-              value={draft.materialId}
-              onChange={(e) => set({ materialId: e.target.value })}
-            >
-              {Object.values(p.materials).map((m) => (
-                <option key={m.id} value={m.id}>{m.name}</option>
-              ))}
-            </select>
-          </FamilyRow>
-          <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ct-cost">
-            <NumField id="ct-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
-          </FamilyRow>
-          {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
-        </div>
-
-        <div>
-          <TypePreview subject={{ kind: 'column', type: draft }} />
-        </div>
-      </div>
+            <FamilyRow label={t('stt_f_materialId')} htmlFor="ct-mat">
+              <Lista
+                id="ct-mat"
+                value={draft.materialId}
+                opcoes={Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                onChange={(v) => set({ materialId: v })}
+              />
+            </FamilyRow>
+            <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ct-cost">
+              <NumField id="ct-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
+            </FamilyRow>
+            {error && <Aviso nivel="erro">{error}</Aviso>}
+          </>
+        }
+        previa={
+          <>
+            <TypePreview subject={{ kind: 'column', type: draft }} />
+          </>
+        }
+      />
     </FamilyTypeDialog>
   );
 }

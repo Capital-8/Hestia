@@ -2,6 +2,7 @@ import type { ReactElement } from 'react';
 import type { Material } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
 import { TextField } from '../../fields.tsx';
+import { Dica, LinhaCampo } from '../../kit/index.ts';
 import { formatPalavrasChave, parsePalavrasChave, type Editar } from './materialsLogic.ts';
 
 /** Aba Identidade: textos de identificação do material (bloco `identidade`). */
@@ -9,10 +10,9 @@ export function TabIdentidade({ m, editar }: { m: Material; editar: Editar }): R
   const { t } = useT();
   const id = m.identidade;
   const campo = (key: 'descricao' | 'classe' | 'comentarios' | 'fabricante' | 'modelo' | 'url', rotulo: string): ReactElement => (
-    <div className="field-row" key={key}>
-      <label htmlFor={`mat-id-${key}`}>{rotulo}</label>
+    <LinhaCampo key={key} rotulo={rotulo} id={`mat-id-${key}`}>
       <TextField id={`mat-id-${key}`} value={id?.[key] ?? ''} onCommit={(v) => editar('identidade', [key], v, true)} />
-    </div>
+    </LinhaCampo>
   );
   return (
     <>
@@ -22,16 +22,15 @@ export function TabIdentidade({ m, editar }: { m: Material; editar: Editar }): R
       {campo('modelo', t('dlt_mat_fld_model'))}
       {campo('url', t('dlt_mat_fld_url'))}
       {campo('comentarios', t('dlt_mat_fld_comments'))}
-      <div className="field-row">
-        <label htmlFor="mat-id-palavras">{t('dlt_mat_fld_keywords')}</label>
+      <LinhaCampo rotulo={t('dlt_mat_fld_keywords')} id="mat-id-palavras">
         <TextField
           id="mat-id-palavras"
           value={formatPalavrasChave(id?.palavrasChave)}
           placeholder={t('dlt_mat_keywords_hint')}
           onCommit={(v) => editar('identidade', ['palavrasChave'], parsePalavrasChave(v), true)}
         />
-      </div>
-      <p className="hint" style={{ padding: '2px 0 6px' }}>{t('dlt_mat_keywords_hint')}</p>
+      </LinhaCampo>
+      <Dica>{t('dlt_mat_keywords_hint')}</Dica>
     </>
   );
 }

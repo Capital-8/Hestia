@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { HARDWARE_LIMITS, openingHandleHeight, openingHandleInset, openingHardwareIssue, openingHardwareWarning, openingHinges, openingLeafUndercut } from '@hestia/model';
-import { NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { Aviso, CampoNumero, Dica, LinhaCampo } from '../../../kit/index.ts';
 import { setHandleHeight, setHandleInset, setHinges, setLeafUndercut } from '../openingTypeControls.ts';
 import type { PanelProps } from './panelKit.tsx';
 
@@ -18,25 +18,22 @@ export function LeafHardwareRows({ d, onChange, support }: PanelProps): ReactEle
   return (
     <>
       {support.leafUndercut ? (
-        <div className="field-row">
-          <label htmlFor="op-undercut" title={t('dlo_f_leaf_undercut_tip')}>{t('dlo_f_leaf_undercut')}</label>
-          <NumField id="op-undercut" value={openingLeafUndercut(d)} quantity="smallLength" min={HARDWARE_LIMITS.leafUndercut.min} max={HARDWARE_LIMITS.leafUndercut.max} onCommit={(v) => onChange(setLeafUndercut(d, v))} />
-        </div>
+        <LinhaCampo rotulo={t('dlo_f_leaf_undercut')} id="op-undercut">
+          <CampoNumero id="op-undercut" value={openingLeafUndercut(d)} quantity="smallLength" min={HARDWARE_LIMITS.leafUndercut.min} max={HARDWARE_LIMITS.leafUndercut.max} title={t('dlo_f_leaf_undercut_tip')} onCommit={(v) => onChange(setLeafUndercut(d, v))} />
+        </LinhaCampo>
       ) : null}
       {support.handle ? (
         <>
-          <div className="field-row">
-            <label htmlFor="op-handle-h" title={t('dlo_f_handle_height_tip')}>{t('dlo_f_handle_height')}</label>
-            <NumField id="op-handle-h" value={openingHandleHeight(d)} quantity="smallLength" min={HARDWARE_LIMITS.handleHeight.min} max={HARDWARE_LIMITS.handleHeight.max} onCommit={(v) => onChange(setHandleHeight(d, v))} />
-          </div>
-          <div className="field-row">
-            <label htmlFor="op-handle-i" title={t('dlo_f_handle_inset_tip')}>{t('dlo_f_handle_inset')}</label>
-            <NumField id="op-handle-i" value={openingHandleInset(d)} quantity="smallLength" min={HARDWARE_LIMITS.handleInset.min} max={HARDWARE_LIMITS.handleInset.max} onCommit={(v) => onChange(setHandleInset(d, v))} />
-          </div>
+          <LinhaCampo rotulo={t('dlo_f_handle_height')} id="op-handle-h">
+            <CampoNumero id="op-handle-h" value={openingHandleHeight(d)} quantity="smallLength" min={HARDWARE_LIMITS.handleHeight.min} max={HARDWARE_LIMITS.handleHeight.max} title={t('dlo_f_handle_height_tip')} onCommit={(v) => onChange(setHandleHeight(d, v))} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_f_handle_inset')} id="op-handle-i">
+            <CampoNumero id="op-handle-i" value={openingHandleInset(d)} quantity="smallLength" min={HARDWARE_LIMITS.handleInset.min} max={HARDWARE_LIMITS.handleInset.max} title={t('dlo_f_handle_inset_tip')} onCommit={(v) => onChange(setHandleInset(d, v))} />
+          </LinhaCampo>
         </>
       ) : null}
-      {erro ? <p className="error" role="alert">{erro}</p> : null}
-      {aviso ? <p className="hint" style={{ padding: '0 0 8px' }}>{aviso}</p> : null}
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
+      {aviso ? <Dica>{aviso}</Dica> : null}
     </>
   );
 }
@@ -46,9 +43,8 @@ export function HingesRow({ d, onChange, support }: PanelProps): ReactElement | 
   const { t } = useT();
   if (!support.hinges) return null;
   return (
-    <div className="field-row">
-      <label htmlFor="op-hinges" title={t('dlo_f_hinges_tip')}>{t('dlo_f_hinges')}</label>
-      <NumField id="op-hinges" value={openingHinges(d)} decimals={0} min={HARDWARE_LIMITS.hinges.min} max={HARDWARE_LIMITS.hinges.max} onCommit={(v) => onChange(setHinges(d, v))} />
-    </div>
+    <LinhaCampo rotulo={t('dlo_f_hinges')} id="op-hinges">
+      <CampoNumero id="op-hinges" value={openingHinges(d)} decimals={0} min={HARDWARE_LIMITS.hinges.min} max={HARDWARE_LIMITS.hinges.max} title={t('dlo_f_hinges_tip')} onCommit={(v) => onChange(setHinges(d, v))} />
+    </LinhaCampo>
   );
 }

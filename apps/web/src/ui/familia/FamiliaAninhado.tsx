@@ -2,6 +2,7 @@ import { adicionarAninhado, editarAninhado } from '@hestia/model/src/familia/edi
 import { BIBLIOTECA_BASE, type Aninhado } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useProject } from '../../editor/controller.ts';
+import { Lista, LinhaCampo } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import {
   ROTACOES_ANINHADO,
@@ -86,18 +87,16 @@ export function FamiliaAninhado(): ReactElement {
 
   return (
     <Janela titulo={original === undefined ? 'Novo módulo aninhado' : `Editar módulo aninhado · ${original.nome}`}>
-      <div className="fam-row"><label htmlFor="an-familia">Família</label>
-        <select id="an-familia" className="fam-f" value={entrada.familiaId} onChange={(e) => { trocarFamilia(e.target.value); }}>
-          <option value="">— escolha a família —</option>
-          {familias.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-        </select>
-      </div>
-      <div className="fam-row"><label htmlFor="an-tipo">Tipo da família</label>
-        <select id="an-tipo" className="fam-f" value={entrada.tipoId} onChange={(e) => setEntrada((atual) => ({ ...atual, tipoId: e.target.value }))}>
-          <option value="">Padrão</option>
-          {(escolhida?.tipos ?? []).map((t) => <option key={t.id} value={t.id}>{t.nome}</option>)}
-        </select>
-      </div>
+      <LinhaCampo rotulo="Família">
+        {(id) => (
+          <Lista id={id} value={entrada.familiaId} opcoes={[{ valor: '', rotulo: '— escolha a família —' }, ...familias.map((f) => ({ valor: f.id, rotulo: f.nome }))]} onChange={(v) => { trocarFamilia(v); }} />
+        )}
+      </LinhaCampo>
+      <LinhaCampo rotulo="Tipo da família">
+        {(id) => (
+          <Lista id={id} value={entrada.tipoId} opcoes={[{ valor: '', rotulo: 'Padrão' }, ...(escolhida?.tipos ?? []).map((t) => ({ valor: t.id, rotulo: t.nome }))]} onChange={(v) => setEntrada((atual) => ({ ...atual, tipoId: v }))} />
+        )}
+      </LinhaCampo>
       <div className="fam-row"><label htmlFor="an-nome">Nome</label>
         <input
           id="an-nome"
@@ -120,11 +119,11 @@ export function FamiliaAninhado(): ReactElement {
       {campoOrigem(0, 'Origem X')}
       {campoOrigem(1, 'Origem Y')}
       {campoOrigem(2, 'Origem Z')}
-      <div className="fam-row"><label htmlFor="an-rotacao">Rotação</label>
-        <select id="an-rotacao" className="fam-f" value={entrada.rotacao} onChange={(e) => setEntrada((atual) => ({ ...atual, rotacao: e.target.value }))}>
-          {ROTACOES_ANINHADO.map((r) => <option key={r} value={String(r)}>{r}°</option>)}
-        </select>
-      </div>
+      <LinhaCampo rotulo="Rotação">
+        {(id) => (
+          <Lista id={id} value={entrada.rotacao} opcoes={ROTACOES_ANINHADO.map((r) => ({ valor: String(r), rotulo: `${r}°` }))} onChange={(v) => setEntrada((atual) => ({ ...atual, rotacao: v }))} />
+        )}
+      </LinhaCampo>
       <div className="fam-hint">Origem em fórmula mm; rotação em graus com a base da família. A família aninhada
         resolve as próprias peças e aparece no 3D.</div>
       {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}

@@ -1,0 +1,18 @@
+/* PreviaConfig.tsx: duas colunas (configuração | prévia). As trilhas vêm da variável --pc-colunas (mínimos por diálogo);
+   empilha pelo data-modo medido no contêiner, não pela janela. */
+.pc { --pc-gap: 14px; display: grid; gap: var(--pc-gap); align-items: start; min-width: 0; }
+.pc[data-modo='lado'] { grid-template-columns: var(--pc-colunas); }
+.pc.com-barra[data-modo='lado'] { column-gap: 0; }
+.pc-config { min-width: 0; }
+.pc-previa { min-width: 0; position: sticky; top: 0; max-height: var(--pc-altura-previa, calc(100dvh - 190px)); overflow: auto; overscroll-behavior: contain; }
+.pc-previa.solta { position: static; max-height: none; overflow: visible; }
+.pc-previa .section-svg { max-height: 300px; }
+.pc-barra { align-self: stretch; min-height: 40px; cursor: col-resize; touch-action: none; position: relative; }
+.pc-barra::before { content: ''; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px; background: var(--line); border-radius: 1px; }
+.pc-barra:hover::before, .pc-barra.on::before, .pc-barra:focus-visible::before { background: var(--accent); }
+.pc-barra:focus-visible { outline: none; }
+/* Empilhado: sem prender ao topo; a prévia não passa de meia tela e rola por dentro. */
+.pc[data-modo='empilhado'] { display: block; }
+.pc[data-modo='empilhado'] > .pc-previa { position: static; max-height: var(--pc-altura-previa, 50dvh); margin: var(--pc-gap) 0; }
+.pc[data-modo='empilhado'] > .pc-previa:first-child { margin-top: 0; }
+.pc[data-modo='empilhado'] > .pc-previa:last-child { margin-bottom: 0; }

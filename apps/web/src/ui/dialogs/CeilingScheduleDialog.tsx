@@ -7,6 +7,7 @@ import { cmpTexto, resolveText, t as translate, useI18n, dictOf, I18N, type Lang
 import { saveText } from '../../editor/saveText.ts';
 import { Icon } from '../Icon.tsx';
 import { Dialog } from './Dialog.tsx';
+import { Botao, Dica, Lista, Rodape, Vazio } from '../kit/index.ts';
 import { scheduleCell, scheduleHeader } from './scheduleUnits.ts';
 import { useUnits } from '../useUnits.ts';
 
@@ -94,30 +95,28 @@ export function CeilingScheduleDialog(): ReactElement {
       sub={translate(lang, schedule.rows.length === 1 ? 'scx_sub_ceiling_one' : 'scx_sub_ceiling_many', { shown: visible.length, total: schedule.rows.length })}
       onClose={close}
       footer={
-        <>
-          <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
-          <button className="btn primary" onClick={() => void exportCsv()} disabled={visible.length === 0} title={t.sched_export_tip}>
-            {t.sched_export_csv}
-          </button>
-          <button className="btn" onClick={close}>{t.sched_close}</button>
-        </>
+        <Rodape
+          extras={
+            <>
+              <span className="wsched-msg" role="status">{resolveText(msg, lang)}</span>
+              <Botao onClick={close}>{t.kit_fechar}</Botao>
+            </>
+          }
+          onOk={() => void exportCsv()}
+          rotuloOk={t.kit_exportar_csv}
+          okDesabilitado={visible.length === 0}
+        />
       }
     >
       <div className="wsched-bar">
         <label htmlFor="fsc-level">{t.col_level}</label>
-        <select id="fsc-level" className="select" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-          <option value="">{t.sched_all_levels}</option>
-          {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+        <Lista id="fsc-level" value={levelId} opcoes={[{ valor: '', rotulo: t.sched_all_levels }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={setLevelId} />
         <label htmlFor="fsc-type">{t.col_type}</label>
-        <select id="fsc-type" className="select" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-          <option value="">{t.sched_all_types}</option>
-          {types.map((tp) => <option key={tp.id} value={tp.id}>{tp.name}</option>)}
-        </select>
+        <Lista id="fsc-type" value={typeId} opcoes={[{ valor: '', rotulo: t.sched_all_types }, ...types.map((tp) => ({ valor: tp.id, rotulo: tp.name }))]} onChange={setTypeId} />
       </div>
 
       {visible.length === 0 ? (
-        <p className="hint">{schedule.rows.length === 0 ? t.sched_empty_ceiling : t.sched_none_ceiling}</p>
+        schedule.rows.length === 0 ? <Vazio>{t.sched_empty_ceiling}</Vazio> : <Dica>{t.sched_none_ceiling}</Dica>
       ) : (
         <>
           <div className="wsched-scroll">

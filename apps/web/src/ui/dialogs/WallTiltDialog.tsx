@@ -4,7 +4,8 @@ import { editor } from '../../editor/controller.ts';
 import { grauDeRad, inclinarParedes, TILT_MAX_RAD } from '../../editor/wallTiltActions.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
-import { NumField, Row } from '../fields.tsx';
+import { NumField } from '../fields.tsx';
+import { Aviso, LinhaCampo, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /**
@@ -31,14 +32,9 @@ export function WallTiltDialog(): ReactElement {
       onClose={close}
       onSubmit={apply}
       size="narrow"
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t('dlm_btn_cancel')}</button>
-          <button className="btn primary" onClick={apply} disabled={ids.length === 0}>{t('dlm_btn_apply')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={close} onOk={apply} rotuloOk={t('dlm_btn_apply')} okDesabilitado={ids.length === 0} />}
     >
-      <Row label={t('prc_fld_tilt')} htmlFor="wt-angle">
+      <LinhaCampo rotulo={t('prc_fld_tilt')} id="wt-angle">
         <NumField
           id="wt-angle"
           value={rad}
@@ -50,8 +46,8 @@ export function WallTiltDialog(): ReactElement {
           onValid={() => setErr('')}
           onCommit={setRad}
         />
-      </Row>
-      {err ? <p className="error" role="alert">{err}</p> : null}
+      </LinhaCampo>
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );
 }

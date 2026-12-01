@@ -3,9 +3,9 @@ import type { HatchKind } from '@hestia/model';
 import { hatchPartsOf, type SheetFill, type SheetPath, type ViewportParts } from '@hestia/render';
 
 /** Cor padrão dos traços (o material pode gravar outra). */
-const COR_PADRAO = '#333333';
+const COR_PADRAO = 'var(--fg)';
 /** Cor do preenchimento de `solid`: cinza claro, como no papel. */
-const COR_SOLIDO = '#e0e0e0';
+const COR_SOLIDO = 'var(--chrome)';
 
 /** Partes já calculadas por padrão/tamanho/cor: a miniatura aparece em vários campos do diálogo. */
 const cache = new Map<string, ViewportParts>();
@@ -51,8 +51,8 @@ export function HatchSwatch({ kind, w = 14, h = 10, color = COR_PADRAO, label }:
   const cor = kind === 'solid' ? COR_SOLIDO : color;
   const partes = partesDe(kind, w, h, cor);
   return (
-    <svg viewBox={`0 0 ${w} ${h}`} width={w * 2.6} height={h * 2.6} role="img" aria-label={label} style={{ display: 'block' }}>
-      <rect x={0} y={0} width={w} height={h} fill="#fff" stroke="currentColor" strokeWidth={0.3} />
+    <svg className="hatch-swatch" viewBox={`0 0 ${w} ${h}`} width={w * 2.6} height={h * 2.6} role="img" aria-label={label}>
+      <rect className="hatch-swatch-fundo" x={0} y={0} width={w} height={h} stroke="currentColor" strokeWidth={0.3} />
       {partes.fills.map((fill, i) => (
         <path key={`f${i}`} d={caminhoDe(fill)} fill={fill.color} fillRule="evenodd" />
       ))}

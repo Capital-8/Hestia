@@ -1,0 +1,151 @@
+/* Classes dos diálogos desta etapa de migração para o kit (docs/ui/kit-janelas.md).
+   Só tokens do tema: nenhuma cor fixa e nenhum layout em style inline. */
+
+/* ---- utilitários ---- */
+.km-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.km-row-tight { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.km-row-baseline { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.km-col { display: flex; flex-direction: column; gap: 8px; }
+.km-col-tight { display: flex; flex-direction: column; gap: 4px; }
+.km-faint { color: var(--fg-faint); }
+.km-soft { color: var(--fg-soft); }
+.km-pre { white-space: pre-wrap; }
+.km-right { text-align: right; }
+.km-nowrap { white-space: nowrap; }
+.km-danger-text { color: var(--danger); }
+.km-warn-text { color: var(--warn); }
+.km-ok-text { color: var(--ok); }
+.km-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.km-field { display: inline-flex; align-items: center; gap: 6px; }
+
+/* ---- OtherDialogs ---- */
+.lv-row-sel { background: var(--sel-bg, var(--accent-soft)); }
+
+/* ---- PenSetsDialog ---- */
+.pens-card { border: 1px solid var(--line-strong); border-radius: 4px; padding: 8px 10px; }
+.pens-card.atual { border-color: var(--accent); background: var(--accent-soft); }
+.pens-card-head { display: flex; align-items: center; gap: 8px; }
+.pens-card-head-baseline { display: flex; align-items: baseline; gap: 8px; }
+.pens-card-note { margin: 4px 0 0; font-size: 12px; }
+.pens-card-desc { margin: 4px 0; }
+.pens-section-title { font-size: 12px; margin: 12px 0 6px; }
+.pens-empty { margin: 0 0 8px; }
+.pens-input { flex: 1; min-width: 0; }
+.pens-custom { margin: 0 0 8px; }
+.pens-new-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+
+/* ---- PluginBatchPreviewDialog ---- */
+.plugin-error-list { color: var(--danger); }
+
+/* ---- SelectLevelsDialog ---- */
+.sel-levels-search { flex: 1; min-width: 160px; }
+.sel-levels-group { padding: 8px 4px 3px; font-weight: 600; color: var(--fg-soft); }
+.sel-levels-num { text-align: right; white-space: nowrap; }
+
+/* ---- SobreDialog ---- */
+.sobre-gpu-row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.sobre-update-row { display: flex; gap: 8px; align-items: center; margin: 10px 0; }
+
+/* ---- RoomCategoriesDialog ---- */
+.rc-code { width: 70px; }
+
+/* ---- Supplementos (SupplementsDialog e partes) ---- */
+.sup-card { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 8px 0; }
+.sup-card-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.sup-state { margin-left: auto; font-weight: 600; }
+.sup-state[data-state='active'] { color: var(--ok); }
+.sup-state[data-state='failed'] { color: var(--danger); }
+.sup-state[data-state='needs-grant'],
+.sup-state[data-state='installed'] { color: var(--warn); }
+.sup-state[data-state='disabled'] { color: var(--fg-faint); }
+.sup-warn { color: var(--warn); margin: 4px 0; }
+.sup-error { color: var(--danger); margin: 4px 0; }
+.sup-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
+.sup-uninstall { border: 1px solid var(--danger); border-radius: 6px; padding: 8px; margin-top: 8px; }
+.sup-uninstall-actions { display: flex; gap: 8px; }
+.sup-data { margin-top: 8px; }
+.sup-table { width: 100%; font-size: 12px; }
+.sup-table caption { text-align: left; }
+.sup-table th.left { text-align: left; }
+.sup-table th.right,
+.sup-table td.num { text-align: right; }
+.sup-preview-cell { max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sup-check-label { margin-right: 12px; }
+.sup-check-block { display: block; margin: 6px 0; }
+.sup-grants { margin-top: 8px; }
+.sup-grants fieldset { border: 0; padding: 0; margin: 0; }
+.sup-grant { margin: 4px 0; }
+.sup-status-new { color: var(--ok); font-weight: 600; }
+.sup-status-update { color: var(--warn); font-weight: 600; }
+.sup-status-unchanged { color: var(--fg-faint); font-weight: 600; }
+.sup-status-invalid { color: var(--danger); font-weight: 600; }
+.sup-log-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.sup-log { font-family: var(--font-mono); font-size: 12px; max-height: 160px; overflow: auto; margin-top: 4px; }
+.sup-log-info { color: inherit; }
+.sup-log-warn { color: var(--warn); }
+.sup-log-error { color: var(--danger); }
+.sup-msg-erro { color: var(--danger); margin-top: 4px; }
+.sup-review { border: 1px solid var(--line); border-radius: 6px; padding: 12px; margin: 8px 0; }
+.sup-review h3 { margin: 0 0 4px; }
+.sup-review-fieldset { border: 0; padding: 0; margin: 8px 0; }
+.sup-review-error { color: var(--danger); margin: 6px 0; }
+.sup-pre-readme { white-space: pre-wrap; max-height: 160px; overflow: auto; }
+.sup-list { list-style: none; padding: 0; margin: 0; }
+.sup-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
+.sup-query { flex: 1; min-width: 220px; }
+.sup-install-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+
+/* ---- TagAllDialog ---- */
+.tagall-col { display: flex; flex-direction: column; gap: 10px; }
+.tagall-scroll { max-height: 290px; overflow-y: auto; border: 1px solid var(--line); border-radius: 6px; padding: 6px; }
+.tagall-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.tagall-table thead tr { text-align: left; color: var(--fg-soft); border-bottom: 1px solid var(--line); }
+.tagall-table tbody tr { border-bottom: 1px solid var(--line-soft, var(--line)); }
+.tagall-table tr.vazia { opacity: 0.55; }
+.tagall-table th { padding: 4px 6px; }
+.tagall-table td { padding: 5px 6px; }
+.tagall-table th.right { text-align: right; }
+.tagall-table td.mono { font-family: var(--font-mono); }
+.tagall-table .kit-lista { width: 100%; }
+.tagall-foot { display: flex; flex-wrap: wrap; gap: 16px; align-items: center; padding-top: 4px; }
+.tagall-field { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; }
+
+/* ---- TextDialog ---- */
+.txt-area { resize: vertical; min-height: 110px; font-family: inherit; white-space: pre-wrap; }
+.txt-checks { display: grid; gap: 4px; margin-top: 6px; }
+
+/* ---- ShortcutsConfigDialog ---- */
+.shortcuts-toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.shortcuts-import { cursor: pointer; }
+.shortcuts-status { margin: 4px 0 10px; }
+.shortcuts-group-head { text-align: left; }
+.shortcuts-row { cursor: pointer; }
+.shortcuts-row.editando { background: var(--chrome); }
+.shortcuts-cell { white-space: nowrap; }
+
+/* ---- collabDialogParts ---- */
+.collab-pending { border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 3px; padding: 8px; display: flex; flex-direction: column; gap: 6px; }
+.collab-pending-title { font-size: 12px; color: var(--accent); }
+.collab-pending-row { border: 1px solid var(--line); background: var(--sheet); border-radius: 3px; padding: 8px; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.collab-share { border: 1px solid var(--line); border-radius: 3px; padding: 8px; background: var(--sheet); }
+.collab-share.recusado { opacity: 0.65; }
+.collab-share-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.collab-share-head.recuado { margin-bottom: 0; }
+.collab-share-head.ativo { margin-bottom: 6px; }
+.collab-share-url { flex: 1 1 220px; font-family: var(--font-mono); font-size: 11px; }
+.collab-share-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.collab-qr { margin-top: 8px; }
+.collab-badge-danger { color: var(--danger); border-color: var(--danger); }
+.collab-link-name { font-size: 12px; }
+.collab-hint { padding: 0; font-size: 11.5px; }
+
+/* ---- dimensionStylePreview ---- */
+.dim-style-preview { width: 100%; max-width: 420px; height: auto; background: var(--panel); border: 1px solid var(--line); border-radius: 4px; }
+
+/* ---- prévias de seção ---- */
+.section-preview-hatch { color: var(--fg-soft); }
+
+/* ---- TagFamilyPreview ---- */
+.tagfam-preview { position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; height: 76px; min-height: 76px; background: var(--sheet); border: 1px solid var(--line); border-radius: 4px; background-image: repeating-linear-gradient(45deg, transparent, transparent 7px, color-mix(in srgb, var(--fg) 12%, transparent) 7px, color-mix(in srgb, var(--fg) 12%, transparent) 8px); }
+.tagfam-preview--compact { height: 100%; min-height: 42px; border: 0; border-radius: 0; }
+.tagfam-preview-text { position: relative; white-space: pre-wrap; color: var(--fg); font-size: var(--tagfam-tamanho, 12px); }

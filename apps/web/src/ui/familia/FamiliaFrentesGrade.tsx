@@ -2,6 +2,7 @@ import {
   definirFrente, definirLinhaExtra, mesclarCelulas, removerFrente, removerLinhaExtra, type Caixaria, type MedidasFrentes,
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { Alternar, Botao } from '../kit/index.ts';
 import { executarNaCaixaria } from './frentesEscrita.ts';
 import {
   celulasDaArea, erroValorLinha, frenteDoTipo, novoIdLinha, ROTULO_TIPO_FRENTE, rotuloDaArea, type UnidadeTela,
@@ -31,12 +32,12 @@ function CampoNovaLinha({ id, rotulo, eixo, limite, medidas }: {
     <>
       <div className="fam-row">
         <label htmlFor={id}>{rotulo}</label>
-        <input id={id} type="number" min={0} step={1} className="fam-f mono" value={texto}
+        <input id={id} inputMode="numeric" className="fam-f mono" value={texto}
           onChange={(e) => setTexto(e.target.value)}
           onKeyDown={(e) => { if (e.key === 'Enter') adicionar(); }} />
       </div>
       <div className="fam-cx-acoes-lin">
-        <button type="button" className="fam-bt" onClick={adicionar}>Adicionar</button>
+        <Botao onClick={adicionar}>Adicionar</Botao>
       </div>
       {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
     </>
@@ -108,11 +109,11 @@ export function SecaoMesclar({ unidades, numCol, numLin, onJuntou }: {
       <div className="fam-cx-sub">Mesclar células</div>
       <div className="fam-cx-checks">
         {unidades.map((u) => (
-          <label key={u.area.id} className="fam-cx-check">
-            <input type="checkbox" checked={marcadas.includes(u.area.id)}
-              onChange={(e) => alternar(u.area.id, e.target.checked)} />
-            <span>{rotuloDaArea(u.area, numCol, numLin)}{u.frente ? `: ${ROTULO_TIPO_FRENTE[u.frente.tipo]}` : ''}</span>
-          </label>
+          <div key={u.area.id} className="fam-cx-check">
+            <Alternar checked={marcadas.includes(u.area.id)} onChange={(v) => alternar(u.area.id, v)}>
+              {`${rotuloDaArea(u.area, numCol, numLin)}${u.frente ? `: ${ROTULO_TIPO_FRENTE[u.frente.tipo]}` : ''}`}
+            </Alternar>
+          </div>
         ))}
       </div>
       <div className="fam-cx-acoes-lin">

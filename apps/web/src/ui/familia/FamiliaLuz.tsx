@@ -23,6 +23,7 @@ import {
   type FonteDeLuzComFormulas,
   type MotivoLuz,
 } from './familiaLuz.ts';
+import { Lista, vars } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import './familiaLuz.css';
@@ -47,6 +48,7 @@ const ROTULO_FORMA: Readonly<Record<FormaFonteDeLuz, keyof Dict>> = {
 };
 const TIPOS: readonly TipoFonteDeLuz[] = ['pontual', 'spot', 'hemisferica', 'area'];
 const FORMAS_AREA: readonly FormaFonteDeLuz[] = ['retangulo', 'linha', 'disco', 'esfera'];
+
 
 /** Entrada de fórmula com rascunho local (grava no blur, não a cada tecla). */
 function CampoFormula({ valor, aoGravar, rotulo, dica, invalido }: { valor: string; aoGravar: (texto: string) => void; rotulo: string; dica: string; invalido?: boolean }): ReactElement {
@@ -149,9 +151,7 @@ export function DialogoLuz(): ReactElement {
       <Janela titulo={t('fam_luz_titulo')}>
         <p className="fam-hint">{t('fam_luz_sem')}</p>
         <div className="fam-luz-acoes">
-          <select className="fam-f" aria-label={t('fam_luz_tipo')} value={tipoNovo} onChange={(e) => setTipoNovo(e.target.value as TipoFonteDeLuz)}>
-            {TIPOS.map((tipo) => <option key={tipo} value={tipo}>{t(ROTULO_TIPO[tipo])}</option>)}
-          </select>
+          <Lista ariaLabel={t('fam_luz_tipo')} value={tipoNovo} opcoes={TIPOS.map((tipo) => ({ valor: tipo, rotulo: t(ROTULO_TIPO[tipo]) }))} onChange={(v) => setTipoNovo(v as TipoFonteDeLuz)} />
           <button type="button" className="fam-bt pri" onClick={() => gravarLuz(luzPadrao(tipoNovo))}>{t('fam_luz_criar')}</button>
         </div>
         <p className="fam-hint">{t('fam_luz_aviso')}</p>
@@ -217,38 +217,37 @@ export function DialogoLuz(): ReactElement {
       <div className="fam-luz-scroll">
         <Group title={t('fam_luz_grupo')} stateKey="fam-luz-geral">
           <Row label={t('fam_luz_tipo')}>
-            <select className="fam-f" value={luz.tipo} onChange={(e) => gravarLuz(mudarTipo(luz, e.target.value as TipoFonteDeLuz))}>
-              {TIPOS.map((tipo) => <option key={tipo} value={tipo}>{t(ROTULO_TIPO[tipo])}</option>)}
-            </select>
+            <Lista ariaLabel={t('fam_luz_tipo')} value={luz.tipo} opcoes={TIPOS.map((tipo) => ({ valor: tipo, rotulo: t(ROTULO_TIPO[tipo]) }))} onChange={(v) => gravarLuz(mudarTipo(luz, v as TipoFonteDeLuz))} />
           </Row>
           {(luz.tipo === 'area' || luz.tipo === 'pontual') && (
             <Row label={t('fam_luz_forma')}>
-              <select
-                className="fam-f"
+              <Lista
+                ariaLabel={t('fam_luz_forma')}
                 value={formaSelecionada ?? ''}
-                onChange={(e) => {
-                  const forma = e.target.value === '' ? undefined : (e.target.value as FormaFonteDeLuz);
+                opcoes={[
+                  ...(luz.tipo === 'pontual' ? [{ valor: '', rotulo: '—' }] : []),
+                  ...(luz.tipo === 'pontual' ? (['esfera'] as const) : FORMAS_AREA).map((forma) => ({ valor: forma, rotulo: t(ROTULO_FORMA[forma]) })),
+                ]}
+                onChange={(v) => {
+                  const forma = v === '' ? undefined : (v as FormaFonteDeLuz);
                   aplicar(mudarForma(luz, forma));
                 }}
-              >
-                {luz.tipo === 'pontual' && <option value="">—</option>}
-                {(luz.tipo === 'pontual' ? (['esfera'] as const) : FORMAS_AREA).map((forma) => (
-                  <option key={forma} value={forma}>{t(ROTULO_FORMA[forma])}</option>
-                ))}
-              </select>
+              />
             </Row>
           )}
           <Row label={t('fam_luz_cor')}>
-            <select className="fam-f" value={luz.cor.modo} onChange={(e) => gravarLuz(mudarModoCor(luz, e.target.value as ModoCorFonteDeLuz))}>
-              <option value="kelvin">{t('fam_luz_cor_kelvin')}</option>
-              <option value="rgb">{t('fam_luz_cor_rgb')}</option>
-            </select>
+            <Lista
+              ariaLabel={t('fam_luz_cor')}
+              value={luz.cor.modo}
+              opcoes={[{ valor: 'kelvin', rotulo: t('fam_luz_cor_kelvin') }, { valor: 'rgb', rotulo: t('fam_luz_cor_rgb') }]}
+              onChange={(v) => gravarLuz(mudarModoCor(luz, v as ModoCorFonteDeLuz))}
+            />
           </Row>
           {luz.cor.modo === 'kelvin' ? (
             campoNumerico('kelvin', t('fam_luz_kelvin'), luz.cor.kelvin ?? 3000, 'K', LUZ_LIMITES.kelvinMin, LUZ_LIMITES.kelvinMax)
           ) : (
             <Row label={t('fam_luz_rgb')}>
-              <span className="fam-luz-cor" style={{ background: luz.cor.rgb ?? '#000000' }} />
+              <span className="fam-luz-cor" style={vars({ '--cor': luz.cor.rgb ?? 'black' })} />
               <TextField
                 value={luz.cor.rgb ?? ''}
                 placeholder="#rrggbb"

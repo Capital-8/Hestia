@@ -2,7 +2,7 @@ import { configDefaults, defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.ts', 'tests/**/*.test.ts'],
+    include: ['packages/*/src/**/*.test.ts', 'apps/*/src/**/*.test.{ts,tsx}', 'tests/**/*.test.ts'],
     // Testes de desempenho (limites de razão) não entram no portão normal: rodam em `npm run test:perf`
     // (vitest.perf.config.ts), isolados, porque medem tempo e reprovam por contenção com a suíte paralela.
     // O kernel geométrico experimental (docs/decisoes/0045) também tem suíte própria: depende do artefato

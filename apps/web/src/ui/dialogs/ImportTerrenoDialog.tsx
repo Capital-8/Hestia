@@ -21,6 +21,7 @@ import {
   type PropostaLocalizacao,
 } from '../../editor/importTerrenoModel.ts';
 import { aplicarImportacaoTerreno, fecharImportTerreno, ImportacaoBloqueada, nomeDoTerreno, tipoDoArquivoTerreno, useImportTerrenoAberto } from '../../editor/terrenoImport.ts';
+import { Alternar, Aviso, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /** Unidades do DXF, com a chave do rótulo (as mesmas do diálogo de importação de CAD). */
@@ -155,26 +156,30 @@ function ImportTerrenoCorpo(): ReactElement {
       onClose={fecharImportTerreno}
       size="wide"
       footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={fecharImportTerreno}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={aplicar} disabled={!arquivo || bloqueio !== null}>{t('dlc_btn_import')}</button>
-        </>
+        <Rodape
+          onCancelar={fecharImportTerreno}
+          onOk={aplicar}
+          okDesabilitado={!arquivo || bloqueio !== null}
+          rotuloOk={t('dlc_btn_import')}
+        />
       }
     >
-      <label className="fm-field" style={{ display: 'block', marginBottom: 10 }}>
-        {t('ui_tn_imp_arquivo')}
-        <input type="file" accept=".dxf,.csv" aria-label={t('ui_tn_imp_arquivo')} onChange={(e) => void escolher(e.target.files?.[0])} style={{ marginLeft: 8 }} />
-      </label>
+      <LinhaCampo rotulo={t('ui_tn_imp_arquivo')}>
+        {(id) => (
+          <input type="file" id={id} accept=".dxf,.csv" aria-label={t('ui_tn_imp_arquivo')} onChange={(e) => void escolher(e.target.files?.[0])} />
+        )}
+      </LinhaCampo>
 
       {arquivo ? (
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center', marginBottom: 10 }}>
-          <label htmlFor="imp-tn-nome">{t('ui_tn_imp_nome')}</label>
-          <input id="imp-tn-nome" className="input" value={nome} onChange={(e) => setNome(e.target.value)} />
-          <label htmlFor="imp-tn-nivel">{t('col_level')}</label>
-          <select id="imp-tn-nivel" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-            {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-          </select>
+        <div className="dlg-mb">
+          <LinhaCampo rotulo={t('ui_tn_imp_nome')} id="imp-tn-nome">
+            {(id) => <input id={id} className="input wide" value={nome} onChange={(e) => setNome(e.target.value)} />}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('col_level')} id="imp-tn-nivel">
+            {(id) => (
+              <Lista id={id} value={levelId} onChange={setLevelId} opcoes={p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))} />
+            )}
+          </LinhaCampo>
         </div>
       ) : null}
 
@@ -199,13 +204,13 @@ function ImportTerrenoCorpo(): ReactElement {
       ) : null}
 
       {arquivo ? (
-        <p role="status" style={{ margin: '10px 0 0' }}>
+        <p className="dlg-mt" role="status">
           {t('ui_tn_imp_total', { n: vertices, max: TERRENO_LIMITES.vertices })}
           {caixa ? ` ${t('ui_tn_imp_faixa_final', { min: cota(caixa.minZ), max: cota(caixa.maxZ) })}` : ''}
         </p>
       ) : null}
-      {bloqueio ? <p role="alert" style={{ color: '#b91c1c', margin: '6px 0 0' }}>{t(bloqueio.chave, bloqueio.args)}</p> : null}
-      {erro ? <p role="alert" style={{ color: '#b91c1c', margin: '6px 0 0' }}>{erro}</p> : null}
+      {bloqueio ? <Aviso nivel="erro">{t(bloqueio.chave, bloqueio.args)}</Aviso> : null}
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
     </Dialog>
   );
 }
@@ -233,9 +238,9 @@ function SecaoDxf(props: SecaoDxfProps): ReactElement {
     t(({ bulge: 'ui_tn_imp_aviso_bulge', malha: 'ui_tn_imp_aviso_malha', bloco: 'ui_tn_imp_aviso_bloco', unidade: 'ui_tn_imp_aviso_unidade' } as const)[codigo], { n });
   return (
     <>
-      <table style={{ width: '100%', borderCollapse: 'collapse', marginBottom: 8 }}>
+      <table className="dlg-table dlg-mb-sm">
         <thead>
-          <tr style={{ textAlign: 'left' }}>
+          <tr className="dlg-left">
             <th>{t('ui_tn_imp_col_camada')}</th>
             <th>{t('ui_tn_imp_col_cotas')}</th>
             <th>{t('ui_tn_imp_col_faixa')}</th>
@@ -249,29 +254,39 @@ function SecaoDxf(props: SecaoDxfProps): ReactElement {
               <td>{t('ui_tn_imp_camada_contagem', { n: c.contagem.entidades, pontos: c.contagem.pontos, constantes: c.contagem.constantes, variaveis: c.contagem.variaveis })}</td>
               <td>{faixa(c)}</td>
               <td>
-                <select aria-label={`${t('ui_tn_imp_col_destino')}: ${c.nome}`} value={props.destinos[c.nome] ?? 'ignorar'} onChange={(e) => props.onDestino(c.nome, e.target.value as DestinoCamada)}>
-                  {DESTINOS.map((d) => <option key={d.value} value={d.value}>{t(d.labelKey)}</option>)}
-                </select>
+                <Lista
+                  ariaLabel={`${t('ui_tn_imp_col_destino')}: ${c.nome}`}
+                  value={props.destinos[c.nome] ?? 'ignorar'}
+                  onChange={(v) => props.onDestino(c.nome, v as DestinoCamada)}
+                  opcoes={DESTINOS.map((d) => ({ valor: d.value, rotulo: t(d.labelKey) }))}
+                />
               </td>
             </tr>
           ))}
         </tbody>
       </table>
       {semCota > 0 || props.incluirSemCota ? (
-        <label style={{ display: 'block', marginBottom: 6 }}>
-          <input type="checkbox" checked={props.incluirSemCota} onChange={(e) => props.onIncluirSemCota(e.target.checked)} /> {t('ui_tn_imp_incluir_sem_cota')}
-          {semCota > 0 ? ` (${t('ui_tn_imp_sem_cota_total', { n: semCota })})` : ''}
-        </label>
+        <div className="dlg-mb-sm">
+          <Alternar checked={props.incluirSemCota} onChange={props.onIncluirSemCota}>
+            {t('ui_tn_imp_incluir_sem_cota')}
+            {semCota > 0 ? ` (${t('ui_tn_imp_sem_cota_total', { n: semCota })})` : ''}
+          </Alternar>
+        </div>
       ) : null}
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center' }}>
-        <label htmlFor="imp-tn-unidade">{t('dlc_unit')}</label>
-        <select id="imp-tn-unidade" value={props.unit} onChange={(e) => props.onUnit(e.target.value as CadUnit)}>
-          {UNIDADES.map((u) => <option key={u.value} value={u.value}>{t(u.labelKey)}</option>)}
-        </select>
-        <label htmlFor="imp-tn-tol">{t('ui_tn_imp_simplificar')}</label>
-        <input id="imp-tn-tol" className="input" value={props.tolerancia} onChange={(e) => props.onTolerancia(e.target.value)} style={{ width: 90 }} />
-      </div>
-      {lev.avisos.map((a) => <p key={a.codigo} style={{ margin: '6px 0 0', opacity: 0.8 }}>{aviso(a.codigo, a.n)}</p>)}
+      <LinhaCampo rotulo={t('dlc_unit')} id="imp-tn-unidade">
+        {(id) => (
+          <Lista
+            id={id}
+            value={props.unit}
+            onChange={(v) => props.onUnit(v as CadUnit)}
+            opcoes={UNIDADES.map((u) => ({ valor: u.value, rotulo: t(u.labelKey) }))}
+          />
+        )}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_tn_imp_simplificar')} id="imp-tn-tol">
+        {(id) => <input id={id} className="input dlg-w90" value={props.tolerancia} onChange={(e) => props.onTolerancia(e.target.value)} />}
+      </LinhaCampo>
+      {lev.avisos.map((a) => <p key={a.codigo} className="dlg-muted">{aviso(a.codigo, a.n)}</p>)}
     </>
   );
 }
@@ -281,20 +296,30 @@ function SecaoCsv({ csv, onSeparador, onOrdem }: { csv: ResultadoCsv; onSeparado
   const { t } = useT();
   return (
     <>
-      <p role="status" style={{ margin: '0 0 8px' }}>
+      <p className="dlg-m0-b" role="status">
         {t('ui_tn_imp_csv_resumo', { n: csv.pontos.length / 3, invalidas: csv.invalidas })}
         {csv.cabecalho ? ` ${t('ui_tn_imp_csv_cabecalho')}` : ''}
       </p>
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center' }}>
-        <label htmlFor="imp-tn-sep">{t('ui_tn_imp_csv_separador')}</label>
-        <select id="imp-tn-sep" value={csv.separador} onChange={(e) => onSeparador(e.target.value as SeparadorCsv)}>
-          {SEPARADORES.map((s) => <option key={s.value} value={s.value}>{t(s.labelKey)}</option>)}
-        </select>
-        <label htmlFor="imp-tn-ordem">{t('ui_tn_imp_csv_ordem')}</label>
-        <select id="imp-tn-ordem" value={csv.ordem} onChange={(e) => onOrdem(e.target.value as OrdemColunasCsv)}>
-          {ORDENS.map((o) => <option key={o.value} value={o.value}>{t(o.labelKey)}</option>)}
-        </select>
-      </div>
+      <LinhaCampo rotulo={t('ui_tn_imp_csv_separador')} id="imp-tn-sep">
+        {(id) => (
+          <Lista
+            id={id}
+            value={csv.separador}
+            onChange={(v) => onSeparador(v as SeparadorCsv)}
+            opcoes={SEPARADORES.map((s) => ({ valor: s.value, rotulo: t(s.labelKey) }))}
+          />
+        )}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('ui_tn_imp_csv_ordem')} id="imp-tn-ordem">
+        {(id) => (
+          <Lista
+            id={id}
+            value={csv.ordem}
+            onChange={(v) => onOrdem(v as OrdemColunasCsv)}
+            opcoes={ORDENS.map((o) => ({ valor: o.value, rotulo: t(o.labelKey) }))}
+          />
+        )}
+      </LinhaCampo>
     </>
   );
 }
@@ -303,13 +328,11 @@ function SecaoCsv({ csv, onSeparador, onOrdem }: { csv: ResultadoCsv; onSeparado
 function SecaoLocalizacao({ proposta, aceitar, onAceitar, formatar }: { proposta: PropostaLocalizacao; aceitar: boolean; onAceitar: (v: boolean) => void; formatar: (v: number) => string }): ReactElement {
   const { t } = useT();
   return (
-    <div style={{ marginTop: 10 }}>
-      <p style={{ margin: '0 0 4px' }}>
+    <div className="dlg-mt">
+      <p className="dlg-mb-sm">
         {t('ui_tn_imp_loc_proposta', { max: formatar(TERRENO_LIMITES.coordMax), e: formatar(proposta.origemE), n: formatar(proposta.origemN), z: formatar(proposta.cotaZero) })}
       </p>
-      <label>
-        <input type="checkbox" checked={aceitar} onChange={(e) => onAceitar(e.target.checked)} /> {t('ui_tn_imp_loc_aceitar')}
-      </label>
+      <Alternar checked={aceitar} onChange={onAceitar}>{t('ui_tn_imp_loc_aceitar')}</Alternar>
     </div>
   );
 }

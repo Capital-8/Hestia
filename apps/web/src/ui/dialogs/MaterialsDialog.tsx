@@ -1,9 +1,9 @@
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ReactElement } from 'react';
 import { materialUsage, newId, type Material } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { cmpTexto, useT, type Dict } from '../../editor/i18n.ts';
-import { TextField } from '../fields.tsx';
+import { Abas, Botao, CampoTexto, Dica, LinhaCampo, Rodape, Vazio } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { MaterialPreview, type PreviewShape } from './materials/MaterialPreview.tsx';
 import { MaterialList } from './materials/MaterialList.tsx';
@@ -14,6 +14,7 @@ import { TabAparencia } from './materials/TabAparencia.tsx';
 import { TabFisico, TabTermico } from './materials/TabNumerica.tsx';
 import { agruparPorClasse, atualizarCampo, filtrarMateriais, type Editar } from './materials/materialsLogic.ts';
 import './materials/MaterialsNavigator.css';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 type Aba = 'identidade' | 'graficos' | 'aparencia' | 'fisico' | 'termico';
 const ABAS: readonly Aba[] = ['identidade', 'graficos', 'aparencia', 'fisico', 'termico'];
@@ -26,6 +27,8 @@ const ROTULO_ABA: Record<Aba, keyof Dict> = {
 };
 const FORMAS: readonly PreviewShape[] = ['sphere', 'cube', 'plane'];
 const ROTULO_FORMA: Record<PreviewShape, keyof Dict> = { sphere: 'dlt_mat_shape_sphere', cube: 'dlt_mat_shape_cube', plane: 'dlt_mat_shape_plane' };
+/** Cor inicial de um material novo (dado editável, não cor de tema). */
+const COR_MATERIAL_PADRAO = '#' + 'b9a98f';
 
 /**
  * Navegador de materiais único: abre de qualquer campo "material" ou pelo navegador de projeto. Lista à esquerda;
@@ -49,7 +52,6 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
   );
   const total = Object.keys(p.materials).length;
   const used = draft ? materialUsage(p, draft.id) : 0;
-  const abaRefs = useRef<Partial<Record<Aba, HTMLButtonElement | null>>>({});
 
   const commit = (next: Material | undefined = draft): void => {
     if (next && JSON.stringify(next) !== JSON.stringify(p.materials[next.id])) editor.store.exec({ type: 'upsertMaterial', material: next }, 'undo_edit_material');
@@ -79,24 +81,9 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
     commit();
     const m: Material = from
       ? { ...from, id: newId('mat'), name: `${from.name} ${t('dlt_duplicate_suffix')}` }
-      : { id: newId('mat'), name: t('dlt_mat_new'), color: '#b9a98f', hatch: 'none', gloss: 0.2, opacity: 1, cost: 0, unit: 'm2' };
+      : { id: newId('mat'), name: t('dlt_mat_new'), color: COR_MATERIAL_PADRAO, hatch: 'none', gloss: 0.2, opacity: 1, cost: 0, unit: 'm2' };
     editor.store.exec({ type: 'upsertMaterial', material: m }, 'dlt_mat_new');
     setSel(m.id);
-  };
-
-  /** Setas entre as abas (Esquerda/Direita, Início/Fim) movem o foco e selecionam a aba. */
-  const teclaAba = (e: KeyboardEvent<HTMLDivElement>): void => {
-    const i = ABAS.indexOf(aba);
-    let j: number | null = null;
-    if (e.key === 'ArrowRight') j = (i + 1) % ABAS.length;
-    else if (e.key === 'ArrowLeft') j = (i - 1 + ABAS.length) % ABAS.length;
-    else if (e.key === 'Home') j = 0;
-    else if (e.key === 'End') j = ABAS.length - 1;
-    if (j === null) return;
-    e.preventDefault();
-    const nova = ABAS[j]!;
-    setAba(nova);
-    abaRefs.current[nova]?.focus();
   };
 
   const conteudo = (m: Material): ReactElement => {
@@ -120,13 +107,12 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
         size="wide"
         trapFocus={!texturas}
         footer={
-          <>
-            <button className="btn" onClick={() => setTexturas(true)}>{t('dlt_tex_open')}</button>
-            {onPick && draft && (
-              <button className="btn primary" onClick={() => { commit(); onPick(draft.id); }}>{t('dlt_mat_use')}</button>
-            )}
-            <button className="btn" onClick={close}>{onPick ? t('stt_cancel') : t('stt_close')}</button>
-          </>
+          <Rodape
+            esquerda={<Botao onClick={() => setTexturas(true)}>{t('dlt_tex_open')}</Botao>}
+            {...(onPick && draft
+              ? { onCancelar: close, onOk: () => { commit(); onPick(draft.id); }, rotuloOk: t('dlt_mat_use') }
+              : { onFechar: close })}
+          />
         }
       >
         <div className="mat-nav">
@@ -143,52 +129,48 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
           />
           {draft ? (
             <div className="mat-detalhe" onBlur={() => commit()}>
-              <div className="mat-topo">
-                <div className="mat-previa">
-                  <MaterialPreview material={draft} shape={forma} size={280} cenario={cenario} />
-                  <div className="mat-forma" role="group" aria-label={t('dlt_mat_shape_label')}>
-                    {FORMAS.map((f) => (
-                      <button key={f} className={`btn small${forma === f ? ' primary' : ''}`} aria-pressed={forma === f} onClick={() => setForma(f)}>
-                        {t(ROTULO_FORMA[f])}
-                      </button>
-                    ))}
-                    <button className={`btn small${cenario ? ' primary' : ''}`} aria-pressed={cenario} title={t('dlt_mat_cenario_tip')} onClick={() => setCenario((v) => !v)}>
-                      {t('dlt_mat_cenario')}
-                    </button>
+              <PreviaConfig
+                ladoPrevia="esquerda"
+                fixa={false}
+                minPrevia={280}
+                minConfig={180}
+                proporcao={1.2}
+                className="mat-topo-wrap"
+                previa={
+                  <div className="mat-previa">
+                    <MaterialPreview material={draft} shape={forma} size={280} cenario={cenario} />
+                    <div className="mat-forma" role="group" aria-label={t('dlt_mat_shape_label')}>
+                      {FORMAS.map((f) => (
+                        <Botao key={f} variante={forma === f ? 'primary' : 'small'} ligado={forma === f} onClick={() => setForma(f)}>
+                          {t(ROTULO_FORMA[f])}
+                        </Botao>
+                      ))}
+                      <Botao variante={cenario ? 'primary' : 'small'} ligado={cenario} title={t('dlt_mat_cenario_tip')} onClick={() => setCenario((v) => !v)}>
+                        {t('dlt_mat_cenario')}
+                      </Botao>
+                    </div>
                   </div>
-                </div>
-                <div className="mat-topo-campos">
-                  <div className="field-row">
-                    <label htmlFor="mat-name">{t('dlt_fld_name')}</label>
-                    <TextField id="mat-name" value={draft.name} onCommit={renomear} />
+                }
+                config={
+                  <div className="mat-topo-campos">
+                    <LinhaCampo rotulo={t('dlt_fld_name')}>
+                      {(id) => <CampoTexto id={id} value={draft.name} onCommit={renomear} />}
+                    </LinhaCampo>
                   </div>
-                </div>
-              </div>
-              <div className="dtabs" role="tablist" aria-label={t('dlt_mat_tabs_label')} onKeyDown={teclaAba}>
-                {ABAS.map((a) => (
-                  <button
-                    key={a}
-                    ref={(el) => { abaRefs.current[a] = el; }}
-                    id={`mat-tab-${a}`}
-                    role="tab"
-                    type="button"
-                    aria-selected={aba === a}
-                    aria-controls="mat-painel"
-                    tabIndex={aba === a ? 0 : -1}
-                    className={`dtab${aba === a ? ' on' : ''}`}
-                    onClick={() => setAba(a)}
-                  >
-                    {t(ROTULO_ABA[a])}
-                  </button>
-                ))}
-              </div>
-              <div id="mat-painel" role="tabpanel" aria-labelledby={`mat-tab-${aba}`} tabIndex={0}>
+                }
+              />
+              <Abas
+                ariaLabel={t('dlt_mat_tabs_label')}
+                abas={ABAS.map((a) => ({ id: a, rotulo: t(ROTULO_ABA[a]) }))}
+                ativa={aba}
+                onChange={(id) => setAba(id as Aba)}
+              >
                 {conteudo(draft)}
-              </div>
-              <p className="hint" style={{ padding: '6px 0' }}>{t(used === 1 ? 'dlt_mat_usage_one' : 'dlt_mat_usage_many', { n: used })}</p>
+              </Abas>
+              <Dica>{t(used === 1 ? 'dlt_mat_usage_one' : 'dlt_mat_usage_many', { n: used })}</Dica>
             </div>
           ) : (
-            <p className="hint">{t('dlt_mat_nothing_selected')}</p>
+            <Vazio>{t('dlt_mat_nothing_selected')}</Vazio>
           )}
         </div>
       </Dialog>

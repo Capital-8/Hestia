@@ -4,7 +4,8 @@ import { comandoDerivarPisos, newId, type Id } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Check, NumField } from '../fields.tsx';
+import { Check } from '../fields.tsx';
+import { CampoNumero, Dica, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { massaUnicaSelecionada, motivoNaoGerar, niveisDaMassa, tiposDoTipo, type TipoPisoMassa } from './massPisosForm.ts';
 
@@ -75,17 +76,18 @@ export function MassPisosDialog(): ReactElement {
       size="mid"
       onClose={close}
       footer={
-        <>
-          <span aria-live="polite" style={{ color: 'var(--fg-soft)' }}>{aviso}</span>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('ui_mp_btn_cancel')}</button>
-          <button className="btn primary" onClick={gerar} disabled={!pode}>{t('ui_mp_btn_gerar')}</button>
-        </>
+        <Rodape
+          esquerda={<span aria-live="polite" className="dlg-muted">{aviso}</span>}
+          onCancelar={close}
+          onOk={gerar}
+          okDesabilitado={!pode}
+          rotuloOk={t('ui_mp_btn_gerar')}
+        />
       }
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <div className="hint">{t('ui_mp_levels_hint')}</div>
-        <div role="group" aria-label={t('ui_mp_levels')} style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <div className="dlg-col">
+        <Dica>{t('ui_mp_levels_hint')}</Dica>
+        <div role="group" aria-label={t('ui_mp_levels')} className="dlg-col-4">
           {niveisDoProjeto.map((l) => (
             <Check key={l.id} id={`mp-nivel-${l.id}`} checked={niveis.includes(l.id)} onChange={() => alternarNivel(l.id)}>
               {l.name}
@@ -93,39 +95,45 @@ export function MassPisosDialog(): ReactElement {
           ))}
         </div>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <label htmlFor="mp-tipo-gera">{t('ui_mp_kind')}</label>
-          <select id="mp-tipo-gera" className="input" value={tipo} onChange={(e) => trocarTipo(e.target.value as TipoPisoMassa)}>
-            <option value="piso">{t('ui_mp_kind_piso')}</option>
-            <option value="laje">{t('ui_mp_kind_laje')}</option>
-          </select>
-          <label htmlFor="mp-tipo-id">{t('ui_mp_tipo')}</label>
-          <select id="mp-tipo-id" className="input" value={typeId} onChange={(e) => setTypeId(e.target.value)}>
-            {tipos.map((x) => (
-              <option key={x.id} value={x.id}>{x.name}</option>
-            ))}
-          </select>
-        </div>
+        <LinhaCampo rotulo={t('ui_mp_kind')} id="mp-tipo-gera">
+          {(id) => (
+            <Lista
+              id={id}
+              value={tipo}
+              onChange={(v) => trocarTipo(v as TipoPisoMassa)}
+              opcoes={[
+                { valor: 'piso', rotulo: t('ui_mp_kind_piso') },
+                { valor: 'laje', rotulo: t('ui_mp_kind_laje') },
+              ]}
+            />
+          )}
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('ui_mp_tipo')} id="mp-tipo-id">
+          {(id) => (
+            <Lista id={id} value={typeId} onChange={setTypeId} opcoes={tipos.map((x) => ({ valor: x.id, rotulo: x.name }))} />
+          )}
+        </LinhaCampo>
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-          <label htmlFor="mp-tol">{t('ui_mp_tol')}</label>
-          <NumField
-            id="mp-tol"
-            value={tolerancia}
-            quantity="length"
-            width={72}
-            onCommit={(v) => {
-              setErro('');
-              setTolerancia(v);
-            }}
-          />
-        </div>
+        <LinhaCampo rotulo={t('ui_mp_tol')} id="mp-tol">
+          {(id) => (
+            <CampoNumero
+              id={id}
+              value={tolerancia}
+              quantity="length"
+              width={72}
+              onCommit={(v) => {
+                setErro('');
+                setTolerancia(v);
+              }}
+            />
+          )}
+        </LinhaCampo>
 
         {previa ? (
-          <div className="hint">
+          <Dica>
             {t('ui_mp_preview', { n: contornos, m: previa.porNivel.length })}
             {previa.semFatia.length > 0 ? ` · ${t('ui_mp_skipped', { niveis: previa.semFatia.map(nomeDoNivel).join(', ') })}` : ''}
-          </div>
+          </Dica>
         ) : null}
       </div>
     </Dialog>

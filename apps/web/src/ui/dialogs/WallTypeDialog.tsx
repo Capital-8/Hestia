@@ -1,12 +1,13 @@
-import { Fragment, useMemo, useState, type ReactElement } from 'react';
-import { CURTAIN_PRESET_ID, curtainPresetType, formatQuantity, functionLabels, FUNCTION_LABEL, coreRange, isCurtainType, layerPriority, newId, wallThicknessOf, wallTypeUsage, type Layer, type LayerFunction, type WallType, type WrapMode } from '@hestia/model';
+import { useMemo, useState, type ReactElement } from 'react';
+import { CURTAIN_PRESET_ID, curtainPresetType, formatQuantity, functionLabels, isCurtainType, newId, wallThicknessOf, wallTypeUsage, type Layer, type WallType, type WrapMode } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
-import { NumField, TextField } from '../fields.tsx';
-import { Icon } from '../Icon.tsx';
+import { TextField } from '../fields.tsx';
+import { Botao, Dica, Lista } from '../kit/index.ts';
 import { FamilyRow, FamilyTabs, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
-import { LayerAdvanced } from './LayerAdvanced.tsx';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
+import { TabelaCamadas } from '../camadas/TabelaCamadas.tsx';
 import { MaterialsDialog } from './MaterialsDialog.tsx';
 import { SectionPreview } from './SectionPreview.tsx';
 import { StripsTab, stripError } from './StripsTab.tsx';
@@ -16,8 +17,16 @@ import { useT } from '../../editor/i18n.ts';
 import { AbaCortina } from './CurtainTab.tsx';
 import { AbaMontantes } from './MontantesTab.tsx';
 
-const FUNCTIONS = Object.keys(FUNCTION_LABEL) as LayerFunction[];
 type Tab = 'estrutura' | 'faixas' | 'graficos' | 'identidade' | 'cortina' | 'montantes';
+
+/** Amostra da cor do material (SVG: a cor vem dos dados, sem estilo inline). */
+function Swatch({ cor }: { cor?: string }): ReactElement {
+  return (
+    <svg className="swatch" viewBox="0 0 14 14" aria-hidden="true">
+      <rect width="14" height="14" rx="2" fill={cor ?? 'var(--fg-faint)'} />
+    </svg>
+  );
+}
 
 export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
   const units = useUnits();
@@ -35,17 +44,14 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   const [tab, setTab] = useState<Tab>('estrutura');
   const [pick, setPick] = useState<number | null>(null);
   const [stripPick, setStripPick] = useState<number | null>(null);
-  const [adv, setAdv] = useState<number | null>(null);
   const [current, setCurrent] = useState(typeId);
   if (current !== typeId) {
     setCurrent(typeId);
-    setAdv(null);
     setDraft(p.wallTypes[typeId] ? structuredClone(p.wallTypes[typeId]!) : null);
   }
   const usage = useMemo(() => (draft ? wallTypeUsage(p, draft.id) : 0), [p, draft]);
   if (!draft) return null;
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
-  const core = coreRange(draft);
   const stripsInvalid = draft.strips.some((s) => stripError(s, lang) !== null);
   // Tipo cortina (decisão 0056): tem as abas Cortina e Montantes, e não tem camadas, faixas nem gráficos de camada.
   const curtainDraft = isCurtainType(draft) ? draft : null;
@@ -53,28 +59,6 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
     ? (tab === 'identidade' || tab === 'montantes' ? tab : 'cortina')
     : (tab === 'cortina' || tab === 'montantes' ? 'estrutura' : tab);
   const setLayer = (i: number, patch: Partial<Layer>): void => setDraft({ ...draft, layers: draft.layers.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
-  const replaceLayer = (i: number, next: Layer): void => setDraft({ ...draft, layers: draft.layers.map((l, k) => (k === i ? next : l)) });
-  const move = (i: number, d: -1 | 1): void => {
-    const j = i + d;
-    if (j < 0 || j >= draft.layers.length) return;
-    const ls = [...draft.layers];
-    [ls[i], ls[j]] = [ls[j]!, ls[i]!];
-    setDraft({ ...draft, layers: ls });
-    setAdv(null);
-  };
-  const insert = (): void => {
-    const at = Math.max(0, Math.min(draft.layers.length, core.first + 1));
-    const ls = [...draft.layers];
-    ls.splice(at, 0, { function: 'substrate', materialId: 'mat_reboco', thickness: 0.01, wraps: true });
-    setDraft({ ...draft, layers: ls });
-    setAdv(null);
-  };
-  const remove = (i: number): void => {
-    if (draft.layers.length > 1) {
-      setDraft({ ...draft, layers: draft.layers.filter((_, k) => k !== i) });
-      setAdv(null);
-    }
-  };
   /** Grava como o OK, mas o diálogo segue aberto com o rascunho. Erro de validação (cortina inválida) vai para a barra de status. */
   const gravar = (fechar: boolean): void => {
     if (stripsInvalid) return;
@@ -123,7 +107,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         currentId={draft.id}
         onDuplicate={duplicate}
         name={{ id: 'wt-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
-        footer={{
+        rodapeConfig={{
           onDelete: del,
           deleteDisabled: usage > 0 || draft.id === p.defaults.wallTypeId,
           deleteTitle: usage > 0 ? t('dlt_wall_in_use') : t('dlt_tt_delete_type'),
@@ -131,7 +115,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
           onOk: ok,
           saveDisabled: stripsInvalid,
           saveTitle: stripsInvalid ? t('dlt_wall_fix_strips') : undefined,
-          afterDelete: curtainDraft ? undefined : <button className="btn" onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</button>,
+          afterDelete: curtainDraft ? undefined : <Botao onClick={duplicateAsCurtain}>{t('pct_dup_curtain')}</Botao>,
         }}
       >
         <FamilyTabs
@@ -157,89 +141,50 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         )}
         {aba === 'montantes' && <AbaMontantes project={p} />}
         {aba === 'estrutura' && (
-          <div className="split">
-            <div style={{ minWidth: 0 }}>
-              <div className="table-scroll">
-              <table className="layers layers-cards cols-6">
-                <thead>
-                  <tr><th>#</th><th>{t('dlt_col_function')}</th><th>{t('dlt_col_material')}</th><th>{t('dlt_col_thickness_cm')}</th><th title={t('dlt_tt_wraps')}>{t('dlt_col_wraps')}</th><th /></tr>
-                </thead>
-                <tbody>
-                  <tr><td colSpan={6} style={{ color: 'var(--fg-faint)', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('dlt_face_exterior')}</td></tr>
-                  {draft.layers.map((l, i) => {
-                    const m = p.materials[l.materialId];
-                    const inCore = i >= core.first && i <= core.last;
-                    return (
-                      <Fragment key={i}>
-                      <tr className={inCore ? 'core' : ''}>
-                        <td className="mono">{i + 1}</td>
-                        <td>
-                          <span className="fn-cell">
-                            <select className="select" aria-label={t('dlt_a11y_layer_function', { n: i + 1 })} value={l.function} onChange={(e) => setLayer(i, { function: e.target.value as LayerFunction })}>
-                            {FUNCTIONS.map((f) => <option key={f} value={f}>{fnLabels[f]}</option>)}
-                          </select>
-                            <span className="pbadge" title={t('dlt_tt_join_priority')}>P{layerPriority(l)}</span>
-                          </span>
-                        </td>
-                        <td>
-                          <button className="btn small" style={{ width: '100%', textAlign: 'left', display: 'flex', alignItems: 'center', gap: 6 }} onClick={() => setPick(i)} title={t('dlt_tt_pick_material')}>
-                            <span className="swatch" style={{ background: m?.color }} />
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m?.name ?? '—'}</span>
-                          </button>
-                        </td>
-                        <td><NumField value={l.thickness} quantity="smallLength" min={0} onCommit={(v) => setLayer(i, { thickness: v })} /></td>
-                        <td><input type="checkbox" aria-label={t('dlt_a11y_layer_wraps', { n: i + 1 })} checked={l.wraps} onChange={(e) => setLayer(i, { wraps: e.target.checked })} /></td>
-                        <td>
-                          <span className="iconrow">
-                            <button id={`wt-layer-${i}-more`} className={`ibtn more${adv === i ? ' open' : ''}${l.priority !== undefined ? ' changed' : ''}`} aria-expanded={adv === i} aria-controls={adv === i ? `wt-layer-${i}-adv` : undefined} aria-label={t('dlt_a11y_layer_options', { n: i + 1 })} title={l.priority !== undefined ? t('dlt_btn_more_changed') : t('dlt_btn_more')} onClick={() => setAdv(adv === i ? null : i)}><Icon name="chevron" size={14} /></button>
-                            <button className="ibtn" onClick={() => move(i, -1)} aria-label={t('dlt_a11y_move_up')} disabled={i === 0}><Icon name="up" size={14} /></button>
-                            <button className="ibtn" onClick={() => move(i, 1)} aria-label={t('dlt_a11y_move_down')} disabled={i === draft.layers.length - 1}><Icon name="down" size={14} /></button>
-                            <button className="ibtn" onClick={() => remove(i)} aria-label={t('dlt_a11y_remove_layer')} disabled={draft.layers.length <= 1}><Icon name="close" size={14} /></button>
-                          </span>
-                        </td>
-                      </tr>
-                      {adv === i && (
-                        <tr id={`wt-layer-${i}-adv`} className="adv">
-                          <td colSpan={6}>
-                            <LayerAdvanced id={`wt-layer-${i}`} layer={l} onChange={(next) => replaceLayer(i, next)} />
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                    );
-                  })}
-                  <tr><td colSpan={6} style={{ color: 'var(--fg-faint)', fontSize: 10.5, textTransform: 'uppercase', letterSpacing: '0.08em' }}>{t('dlt_face_interior')}</td></tr>
-                </tbody>
-              </table>
-              </div>
-              <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', wallThicknessOf(draft))}</strong></div>
-              <button className="btn small" onClick={insert}>{t('dlt_add_layer')}</button>
-              <div style={{ marginTop: 10 }} />
-              <FamilyRow label={t('dlt_wrap_inserts')} htmlFor="wt-wrap-ins" title={t('dlt_tt_wrap_inserts')}>
-                <select id="wt-wrap-ins" className="select" value={draft.wrapInserts} onChange={(e) => setDraft({ ...draft, wrapInserts: e.target.value as WrapMode })}>
-                  {WRAP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                </select>
-              </FamilyRow>
-              <FamilyRow label={t('dlt_wrap_ends')} htmlFor="wt-wrap-end" title={t('dlt_tt_wrap_ends')}>
-                <select id="wt-wrap-end" className="select" value={draft.wrapEnds} onChange={(e) => setDraft({ ...draft, wrapEnds: e.target.value as WrapMode })}>
-                  {WRAP_OPTIONS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}
-                </select>
-              </FamilyRow>
-            </div>
-            <div>
-              <SectionPreview type={draft} materials={p.materials} />
-              <p className="hint" style={{ padding: '8px 2px' }}>
-                {t('dlt_wall_core_help')}
-              </p>
-            </div>
-          </div>
+          <PreviaConfig
+            minConfig={440}
+            minPrevia={200}
+            proporcao={1.7}
+            config={
+              <>
+                <TabelaCamadas key={draft.id} tipo="wall" layers={draft.layers} materials={p.materials} onChange={(layers) => setDraft({ ...draft, layers })} onPickMaterial={setPick} idPrefix="wt-layer" faceTopo={t('dlt_face_exterior')} faceFundo={t('dlt_face_interior')} rotuloAdicionar={t('dlt_add_layer')}>
+                <div className="total"><span>{t('dlt_total_thickness')}</span><strong>{formatQuantity(units, 'smallLength', wallThicknessOf(draft))}</strong></div>
+                </TabelaCamadas>
+                <div className="fam-gap" />
+                <FamilyRow label={t('dlt_wrap_inserts')} htmlFor="wt-wrap-ins" title={t('dlt_tt_wrap_inserts')}>
+                  <Lista
+                    id="wt-wrap-ins"
+                    value={draft.wrapInserts}
+                    opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}
+                    onChange={(v) => setDraft({ ...draft, wrapInserts: v as WrapMode })}
+                  />
+                </FamilyRow>
+                <FamilyRow label={t('dlt_wrap_ends')} htmlFor="wt-wrap-end" title={t('dlt_tt_wrap_ends')}>
+                  <Lista
+                    id="wt-wrap-end"
+                    value={draft.wrapEnds}
+                    opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}
+                    onChange={(v) => setDraft({ ...draft, wrapEnds: v as WrapMode })}
+                  />
+                </FamilyRow>
+              </>
+            }
+            previa={
+              <>
+                <SectionPreview type={draft} materials={p.materials} />
+                <Dica>
+                  {t('dlt_wall_core_help')}
+                </Dica>
+              </>
+            }
+          />
         )}
         {aba === 'faixas' && (
           <StripsTab strips={draft.strips} materials={p.materials} onChange={(strips) => setDraft({ ...draft, strips })} onPickMaterial={setStripPick} />
         )}
         {aba === 'graficos' && (
           <div>
-            <p className="hint" style={{ padding: '0 0 8px' }}>{t('dlt_wall_graphics_help')}</p>
+            <Dica>{t('dlt_wall_graphics_help')}</Dica>
             <table className="layers">
               <thead><tr><th>{t('dlt_col_layer')}</th><th>{t('dlt_col_material')}</th><th>{t('dlt_col_hatch')}</th></tr></thead>
               <tbody>
@@ -248,7 +193,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                   return (
                     <tr key={i}>
                       <td>{fnLabels[l.function]}</td>
-                      <td><span className="swatch" style={{ background: m?.color }} /> {m?.name}</td>
+                      <td><Swatch cor={m?.color} /> {m?.name}</td>
                       <td>{m?.hatch}</td>
                     </tr>
                   );

@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { openingCasing, type OpeningType, type WrapMode } from '@hestia/model';
-import { Check, NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { Alternar, CampoNumero, Dica, LinhaCampo, Lista } from '../../../kit/index.ts';
 import { alternarAcabamento, alternarSidelight, alternarTransom, hasAuthoredComposition } from '../../openingTypeForm.ts';
 import { usePanelKit, type PanelProps } from './panelKit.tsx';
 
@@ -11,24 +11,34 @@ export function TransomRows({ d, onChange, support }: PanelProps): ReactElement 
   const { set } = usePanelKit(d, onChange);
   // Com módulos editados, bandeira e laterais são células da composição: os campos antigos não valem mais.
   if ((support.transom || support.sidelights) && hasAuthoredComposition(d)) {
-    return <p className="hint">{t('dlo_h_edit_in_modules')}</p>;
+    return <Dica>{t('dlo_h_edit_in_modules')}</Dica>;
   }
   return (
     <>
       {support.transom ? (
         <>
-          <div className="field-row"><label htmlFor="op-transom" title={t('dlo_f_transom_tip')}>{t('dlo_f_transom')}</label><Check id="op-transom" checked={d.transom !== undefined} onChange={(v) => onChange(alternarTransom(d, v))} /></div>
+          <LinhaCampo rotulo={t('dlo_f_transom')} id="op-transom">
+            <Alternar id="op-transom" checked={d.transom !== undefined} onChange={(v) => onChange(alternarTransom(d, v))} />
+          </LinhaCampo>
           {d.transom !== undefined ? (
-            <div className="field-row"><label htmlFor="op-transom-h">{t('dlo_f_transom_height')}</label><NumField id="op-transom-h" value={d.transom.height} quantity="smallLength" onCommit={(v) => set({ transom: { height: v, fixed: d.transom?.fixed !== false } })} /></div>
+            <LinhaCampo rotulo={t('dlo_f_transom_height')} id="op-transom-h">
+              <CampoNumero id="op-transom-h" value={d.transom.height} quantity="smallLength" onCommit={(v) => set({ transom: { height: v, fixed: d.transom?.fixed !== false } })} />
+            </LinhaCampo>
           ) : null}
         </>
       ) : null}
       {support.sidelights ? (
         <>
-          <div className="field-row"><label htmlFor="op-side-left" title={t('dlo_f_sidelight_left_tip')}>{t('dlo_f_sidelight_left')}</label><Check id="op-side-left" checked={d.sidelights?.left === true} onChange={(v) => onChange(alternarSidelight(d, 'left', v))} /></div>
-          <div className="field-row"><label htmlFor="op-side-right" title={t('dlo_f_sidelight_right_tip')}>{t('dlo_f_sidelight_right')}</label><Check id="op-side-right" checked={d.sidelights?.right === true} onChange={(v) => onChange(alternarSidelight(d, 'right', v))} /></div>
+          <LinhaCampo rotulo={t('dlo_f_sidelight_left')} id="op-side-left">
+            <Alternar id="op-side-left" checked={d.sidelights?.left === true} onChange={(v) => onChange(alternarSidelight(d, 'left', v))} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_f_sidelight_right')} id="op-side-right">
+            <Alternar id="op-side-right" checked={d.sidelights?.right === true} onChange={(v) => onChange(alternarSidelight(d, 'right', v))} />
+          </LinhaCampo>
           {d.sidelights !== undefined ? (
-            <div className="field-row"><label htmlFor="op-side-w">{t('dlo_f_sidelight_width')}</label><NumField id="op-side-w" value={d.sidelights.width} quantity="smallLength" onCommit={(v) => set({ sidelights: { left: d.sidelights?.left, right: d.sidelights?.right, width: v } })} /></div>
+            <LinhaCampo rotulo={t('dlo_f_sidelight_width')} id="op-side-w">
+              <CampoNumero id="op-side-w" value={d.sidelights.width} quantity="smallLength" onCommit={(v) => set({ sidelights: { left: d.sidelights?.left, right: d.sidelights?.right, width: v } })} />
+            </LinhaCampo>
           ) : null}
         </>
       ) : null}
@@ -43,8 +53,12 @@ export function AngleRows({ d, onChange, support }: PanelProps): ReactElement | 
   if (!support.angle) return null;
   return (
     <>
-      <div className="field-row"><label htmlFor="op-a2">{t('dlo_f_angle2d')}</label><NumField id="op-a2" value={(k.angle2d * Math.PI) / 180} quantity="angle" onCommit={(v) => k.setField('angle2d', (v * 180) / Math.PI, k.angle2dFallback)} /></div>
-      <div className="field-row"><label htmlFor="op-a3">{t('dlo_f_angle3d')}</label><NumField id="op-a3" value={(k.angle3d * Math.PI) / 180} quantity="angle" onCommit={(v) => k.setField('angle3d', (v * 180) / Math.PI, k.angle3dFallback)} /></div>
+      <LinhaCampo rotulo={t('dlo_f_angle2d')} id="op-a2">
+        <CampoNumero id="op-a2" value={(k.angle2d * Math.PI) / 180} quantity="angle" onCommit={(v) => k.setField('angle2d', (v * 180) / Math.PI, k.angle2dFallback)} />
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlo_f_angle3d')} id="op-a3">
+        <CampoNumero id="op-a3" value={(k.angle3d * Math.PI) / 180} quantity="angle" onCommit={(v) => k.setField('angle3d', (v * 180) / Math.PI, k.angle3dFallback)} />
+      </LinhaCampo>
     </>
   );
 }
@@ -57,11 +71,17 @@ export function CasingRows({ d, onChange, support }: PanelProps): ReactElement |
   const cas = openingCasing(d);
   return (
     <>
-      <div className="field-row"><label htmlFor="ot-ac-al" title={t('dlo_f_casing_tip')}>{t('dlo_f_casing')}</label><Check id="ot-ac-al" checked={cas !== null} onChange={(v) => onChange(alternarAcabamento(d, 'casing', v))} /></div>
+      <LinhaCampo rotulo={t('dlo_f_casing')} id="ot-ac-al">
+        <Alternar id="ot-ac-al" checked={cas !== null} onChange={(v) => onChange(alternarAcabamento(d, 'casing', v))} />
+      </LinhaCampo>
       {cas ? (
         <>
-          <div className="field-row"><label htmlFor="ot-ac-alw">{t('dlo_f_casing_width')}</label><NumField id="ot-ac-alw" value={cas.width} quantity="smallLength" onCommit={(v) => set({ casing: { ...cas, width: v } })} /></div>
-          <div className="field-row"><label htmlFor="ot-ac-ale">{t('dlo_f_casing_thickness')}</label><NumField id="ot-ac-ale" value={cas.thickness} quantity="smallLength" onCommit={(v) => set({ casing: { ...cas, thickness: v } })} /></div>
+          <LinhaCampo rotulo={t('dlo_f_casing_width')} id="ot-ac-alw">
+            <CampoNumero id="ot-ac-alw" value={cas.width} quantity="smallLength" onCommit={(v) => set({ casing: { ...cas, width: v } })} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_f_casing_thickness')} id="ot-ac-ale">
+            <CampoNumero id="ot-ac-ale" value={cas.thickness} quantity="smallLength" onCommit={(v) => set({ casing: { ...cas, thickness: v } })} />
+          </LinhaCampo>
         </>
       ) : null}
     </>
@@ -93,18 +113,17 @@ export function ClosureSideRow({ d, onChange, lado }: Pick<PanelProps, 'd' | 'on
   const valor = atual === null ? 'inherit' : atual ? 'on' : 'off';
   const id = lado === 'exterior' ? 'op-clos-ext' : 'op-clos-int';
   return (
-    <div className="field-row">
-      <label htmlFor={id} title={t('dlo_f_closure_tip')}>{t('dlo_f_closure')}</label>
-      <select
+    <LinhaCampo rotulo={t('dlo_f_closure')} id={id}>
+      <Lista
         id={id}
-        className="select"
         value={valor}
-        onChange={(e) => onChange({ ...d, closure: e.target.value === 'inherit' ? 'inherit' : fechamentoComLado(d.closure, lado, e.target.value === 'on') })}
-      >
-        <option value="inherit">{t('dlo_o_closure_follow')}</option>
-        <option value="on">{t('dlo_o_closure_on')}</option>
-        <option value="off">{t('dlo_o_closure_off')}</option>
-      </select>
-    </div>
+        onChange={(v) => onChange({ ...d, closure: v === 'inherit' ? 'inherit' : fechamentoComLado(d.closure, lado, v === 'on') })}
+        opcoes={[
+          { valor: 'inherit', rotulo: t('dlo_o_closure_follow') },
+          { valor: 'on', rotulo: t('dlo_o_closure_on') },
+          { valor: 'off', rotulo: t('dlo_o_closure_off') },
+        ]}
+      />
+    </LinhaCampo>
   );
 }

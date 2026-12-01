@@ -1,5 +1,7 @@
 import { compilar, type FaceUsinagem, type Usinagem } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar, Lista } from '../kit/index.ts';
 import {
   ROTULO_FACE,
   ROTULO_TIPO_USINAGEM,
@@ -49,6 +51,7 @@ function CampoFormulaUsinagem({ id, valor, aoMudar, ariaLabel, obrigatoria = fal
 }
 
 export function FamiliaUsinagemEditor({ inicial, aoSalvar, aoCancelar }: Props): ReactElement {
+  const { t } = useT();
   const [u, setU] = useState<Usinagem>(() => structuredClone(inicial));
   const [erro, setErro] = useState<string | null>(null);
   const [rotuloU, rotuloV] = rotulosDaFace(u.tipo, u.face);
@@ -105,27 +108,24 @@ export function FamiliaUsinagemEditor({ inicial, aoSalvar, aoCancelar }: Props):
   };
 
   return (
-    <div className="fam-usin-editor" role="dialog" aria-label="Editar usinagem">
+    <div className="fam-usin-editor" role="dialog" aria-label={t('fam_ui_editar_usinagem')}>
       <div className="fam-usin-editor-titulo">Usinagem</div>
       <div className="fam-row"><label htmlFor="usin-id">Id</label>
         <input id="usin-id" className="fam-f mono" value={u.id} onChange={(e) => trocar({ id: e.target.value })} />
       </div>
       <div className="fam-row"><label htmlFor="usin-tipo">Tipo</label>
-        <select
-          id="usin-tipo"
-          className="fam-f"
-          value={u.tipo}
-          disabled={tipoTravado}
-          title={tipoTravado ? 'Em borda só cabe furo' : undefined}
-          onChange={(e) => trocarTipo(e.target.value as TipoUsinagem)}
-        >
-          {TIPOS_USINAGEM.map((t) => <option key={t} value={t}>{ROTULO_TIPO_USINAGEM[t]}</option>)}
-        </select>
+        <span title={tipoTravado ? 'Em borda só cabe furo' : undefined}>
+          <Lista
+            id="usin-tipo"
+            value={u.tipo}
+            disabled={tipoTravado}
+            opcoes={TIPOS_USINAGEM.map((t) => ({ valor: t, rotulo: ROTULO_TIPO_USINAGEM[t] }))}
+            onChange={(v) => trocarTipo(v as TipoUsinagem)}
+          />
+        </span>
       </div>
       <div className="fam-row"><label htmlFor="usin-face">Face</label>
-        <select id="usin-face" className="fam-f" value={u.face} onChange={(e) => trocarFace(e.target.value as FaceUsinagem)}>
-          {facesDisponiveis(u.tipo).map((f) => <option key={f} value={f}>{ROTULO_FACE[f]}</option>)}
-        </select>
+        <Lista id="usin-face" value={u.face} opcoes={facesDisponiveis(u.tipo).map((f) => ({ valor: f, rotulo: ROTULO_FACE[f] }))} onChange={(v) => trocarFace(v as FaceUsinagem)} />
       </div>
       <div className="fam-row"><label htmlFor="usin-u">{rotuloU}</label>
         <CampoFormulaUsinagem id="usin-u" valor={u.posicao[0] ?? ''} aoMudar={(texto) => mudarPosicao(0, texto)} ariaLabel={`${rotuloU} da usinagem`} obrigatoria />
@@ -149,10 +149,9 @@ export function FamiliaUsinagemEditor({ inicial, aoSalvar, aoCancelar }: Props):
       )}
       <div className="fam-row"><label htmlFor="usin-prof">Profundidade</label>
         <div>
-          <label className="fam-usin-passante">
-            <input type="checkbox" checked={passante} onChange={(e) => alternarPassante(e.target.checked)} />
-            Passante
-          </label>
+          <span className="fam-usin-passante">
+            <Alternar checked={passante} onChange={(v) => alternarPassante(v)}>Passante</Alternar>
+          </span>
           {!passante && (
             <CampoFormulaUsinagem id="usin-prof" valor={profundidade} aoMudar={(texto) => trocar({ profundidade: texto })} ariaLabel="Profundidade da usinagem" obrigatoria />
           )}

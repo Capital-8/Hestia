@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { expandTagFormat, type TagFamily } from '@hestia/model';
+import './kitMigrados.css';
 
 const SAMPLE = {
   mark: 'P01',
@@ -16,31 +17,13 @@ export function TagFamilyPreview({ family, compact = false }: { family: TagFamil
   const shapeClass = family.shape === 'none'
     ? 'plan-note'
     : `plan-note plan-note--badge plan-note--${family.shape}${family.fill ? ' plan-note--fill' : ''}`;
+  const fontSize = Math.max(10, Math.min(16, family.textMm * (compact ? 5.5 : 6.8)));
+  const aplicarTamanho = (el: HTMLSpanElement | null): void => {
+    if (el) el.style.setProperty('--tagfam-tamanho', `${fontSize}px`);
+  };
   return (
-    <div
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        height: compact ? '100%' : 76,
-        minHeight: compact ? 42 : 76,
-        background: 'var(--sheet)',
-        border: compact ? 'none' : '1px solid var(--line)',
-        borderRadius: compact ? 0 : 4,
-        backgroundImage: 'repeating-linear-gradient(45deg, transparent, transparent 7px, rgba(120,130,145,0.12) 7px, rgba(120,130,145,0.12) 8px)',
-        position: 'relative',
-        overflow: 'hidden',
-      }}
-    >
-      <span
-        className={shapeClass}
-        style={{
-          position: 'relative',
-          whiteSpace: 'pre-wrap',
-          fontSize: Math.max(10, Math.min(16, family.textMm * (compact ? 5.5 : 6.8))),
-          color: 'var(--fg)',
-        }}
-      >
+    <div className={`tagfam-preview${compact ? ' tagfam-preview--compact' : ''}`}>
+      <span ref={aplicarTamanho} className={`${shapeClass} tagfam-preview-text`}>
         {text}
       </span>
     </div>

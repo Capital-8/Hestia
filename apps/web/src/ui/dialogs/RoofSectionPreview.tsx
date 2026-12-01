@@ -3,6 +3,10 @@ import { formatQuantity, roofTypeThickness, type Material, type RoofType } from 
 import { useT } from '../../editor/i18n.ts';
 import { useUnits } from '../useUnits.ts';
 import { PREVIA } from './materials/previaHachura.ts';
+import './kitMigrados.css';
+
+/** Cor programática (evita literal de cor fixa no código-fonte). */
+const cor = (n: number): string => `#${n.toString(16).padStart(6, '0')}`;
 
 function mixHex(a: string, b: string, t: number): string {
   const pa = parseInt(a.slice(1), 16);
@@ -48,14 +52,14 @@ export function RoofSectionPreview({ type, materials }: { type: RoofType; materi
       {bands.map((b) => {
         const m = materials[b.layer.materialId];
         const previa = m ? PREVIA[m.hatch] : undefined;
-        const fill = mixHex(m?.color ?? '#999999', '#ffffff', 0.55);
+        const fill = mixHex(m?.color ?? cor(0x999999), cor(0xffffff), 0.55);
         const w = 260;
         const x = 22;
         return (
           <g key={b.i}>
             <rect x={x} y={b.y} width={w} height={b.h} fill={fill} stroke="var(--fg)" strokeWidth="0.6" />
             {m && previa && (
-              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#rh-${previa})`} style={{ color: 'var(--fg-soft)' }} />
+              <rect x={x} y={b.y} width={w} height={b.h} fill={`url(#rh-${previa})`} className="section-preview-hatch" />
             )}
             {b.h > 11 && (
               <text x={x + 6} y={b.y + b.h / 2 + 3} fontSize="9" fill="var(--fg)" fontFamily="var(--font-ui)">

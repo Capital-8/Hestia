@@ -12,6 +12,7 @@ import {
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar } from '../kit/index.ts';
 import { FerragensDoEspaco } from './FamiliaFerragens.tsx';
 import {
   estilosPortaT,
@@ -93,7 +94,7 @@ export function EditorPreenchimentoVao({
         <>
           <div className="fam-row">
             <label>{t('famg_qtd_gavetas')}</label>
-            <div className="fam-cx-pills" style={{ padding: 0 }}>
+            <div className="fam-cx-pills fam-pad0">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <button key={n} type="button" className={`fam-cx-pill${p.quantidade === n ? ' on' : ''}`}
                   onClick={() => atualizar({ ...p, quantidade: n })}>{n}</button>
@@ -103,25 +104,25 @@ export function EditorPreenchimentoVao({
           <LinhaNumero id="cx-vao-gav-qtd" rotulo={t('famf_quantidade')} valor={p.quantidade} min={1} max={24}
             onChange={(quantidade) => Number.isInteger(quantidade) && atualizar({ ...p, quantidade })} />
           <div className="fam-row">
-            <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
-              <input type="checkbox" checked={p.interna !== undefined} onChange={(e) => {
-                if (e.target.checked) atualizar({ ...p, interna: p.interna ?? { recuo: 20, frenteBaixa: false } });
+            <span className="fam-cx-pill fam-ponteiro">
+              <Alternar checked={p.interna !== undefined} onChange={(v) => {
+                if (v) atualizar({ ...p, interna: p.interna ?? { recuo: 20, frenteBaixa: false } });
                 else {
                   const { interna: _rm, ...resto } = p;
                   atualizar(resto);
                 }
-              }} /> {t('famg_interna_toggle')}
-            </label>
+              }}>{t('famg_interna_toggle')}</Alternar>
+            </span>
           </div>
           {p.interna !== undefined ? (
             <>
               <LinhaNumero id="cx-vao-gavint-recuo" rotulo={t('famg_interna_recuo')} valor={p.interna.recuo ?? 20} min={0} max={200} step={5}
                 onChange={(recuo) => atualizar({ ...p, interna: { ...p.interna, recuo } })} />
               <div className="fam-row">
-                <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
-                  <input type="checkbox" checked={p.interna.frenteBaixa === true}
-                    onChange={(e) => atualizar({ ...p, interna: { ...p.interna, frenteBaixa: e.target.checked } })} /> {t('famg_interna_baixa')}
-                </label>
+                <span className="fam-cx-pill fam-ponteiro">
+                  <Alternar checked={p.interna.frenteBaixa === true}
+                    onChange={(v) => atualizar({ ...p, interna: { ...p.interna, frenteBaixa: v } })}>{t('famg_interna_baixa')}</Alternar>
+                </span>
               </div>
             </>
           ) : (
@@ -187,7 +188,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
         <div className="fam-cx-slider-row">
           <span className="mono">-100</span>
           <input
-            aria-label="Avanço ou recuo frontal em mm"
+            aria-label={t('fam_ui_avanco_frontal')}
             type="range"
             min={-100}
             max={200}

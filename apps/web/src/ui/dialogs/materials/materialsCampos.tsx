@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { HatchKind } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
+import { LinhaCampo, Lista } from '../../kit/index.ts';
 import { HatchSwatch } from './HatchSwatch.tsx';
 import { COR_PADRAO_PERSONALIZADA, PADROES } from './materialsLogic.ts';
 
@@ -9,24 +10,23 @@ export function CorOpcional({ id, label, value, reserva, onChange }: { id: strin
   const { t } = useT();
   const personalizada = value !== undefined;
   return (
-    <div className="field-row">
-      <label htmlFor={`${id}-modo`}>{label}</label>
-      <span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-        <select
+    <LinhaCampo rotulo={label} id={`${id}-modo`}>
+      <span className="mat-cor-modo">
+        <Lista
           id={`${id}-modo`}
-          aria-label={`${label}: ${t('dlt_mat_color_mode')}`}
-          className="select"
+          ariaLabel={`${label}: ${t('dlt_mat_color_mode')}`}
           value={personalizada ? 'custom' : 'auto'}
-          onChange={(e) => onChange(e.target.value === 'custom' ? reserva || COR_PADRAO_PERSONALIZADA : undefined)}
-        >
-          <option value="auto">{t('dlt_mat_color_auto')}</option>
-          <option value="custom">{t('dlt_mat_color_custom')}</option>
-        </select>
+          onChange={(v) => onChange(v === 'custom' ? reserva || COR_PADRAO_PERSONALIZADA : undefined)}
+          opcoes={[
+            { valor: 'auto', rotulo: t('dlt_mat_color_auto') },
+            { valor: 'custom', rotulo: t('dlt_mat_color_custom') },
+          ]}
+        />
         {personalizada ? (
-          <input id={id} type="color" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} style={{ width: 54, height: 28, padding: 0, border: '1px solid var(--line-strong)', background: 'none' }} />
+          <input id={id} type="color" className="mat-cor" aria-label={label} value={value} onChange={(e) => onChange(e.target.value)} />
         ) : null}
       </span>
-    </div>
+    </LinhaCampo>
   );
 }
 
@@ -56,11 +56,9 @@ export function PadraoSelect({ id, label, value, onChange }: { id: string; label
     timberEnd: t('dlt_hatch_timberEnd'),
     steel: t('dlt_hatch_steel'),
   };
-  const rotuloId = `${id}-rotulo`;
   return (
-    <div className="field-row">
-      <label id={rotuloId}>{label}</label>
-      <div id={id} role="radiogroup" aria-labelledby={rotuloId} style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: 6 }}>
+    <LinhaCampo rotulo={label}>
+      <div id={id} role="radiogroup" aria-label={label} className="mat-padrao-grade">
         {PADROES.map((k) => {
           const selecionado = k === value;
           const texto = rotulo[k] ?? k;
@@ -71,28 +69,15 @@ export function PadraoSelect({ id, label, value, onChange }: { id: string; label
               role="radio"
               aria-checked={selecionado}
               title={texto}
-              className={selecionado ? 'selected' : undefined}
+              className={selecionado ? 'mat-padrao-op on' : 'mat-padrao-op'}
               onClick={() => onChange(k)}
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 2,
-                padding: 3,
-                background: 'var(--sheet)',
-                color: 'var(--fg)',
-                border: `1px solid ${selecionado ? 'var(--accent)' : 'var(--line-strong)'}`,
-                borderRadius: 3,
-                cursor: 'pointer',
-                minWidth: 0,
-              }}
             >
               <HatchSwatch kind={k} label={texto} />
-              <span style={{ fontSize: 9, lineHeight: 1.1, textAlign: 'center' }}>{texto}</span>
+              <span className="mat-padrao-legenda">{texto}</span>
             </button>
           );
         })}
       </div>
-    </div>
+    </LinhaCampo>
   );
 }

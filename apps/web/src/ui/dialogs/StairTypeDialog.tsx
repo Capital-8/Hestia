@@ -7,6 +7,7 @@ import { saveStairType, stairTypeDeleteBlock, tryDeleteStairType } from '../../e
 import { dictOf, useI18n } from '../../editor/i18n.ts';
 import { safeGet, safeSet } from '../../editor/storage.ts';
 import { Dialog } from './Dialog.tsx';
+import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { FamilyHint, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { StairSectionPreview } from './StairSectionPreview.tsx';
@@ -15,6 +16,7 @@ import { StairBlondelCard } from './StairBlondelCard.tsx';
 import { StairTypeSections, stairIssueText } from './StairTypeSections.tsx';
 import { computeStairCalc } from './stairTypeCalc.ts';
 import { duplicateDraft, finalizeForSave, hasUnsavedChanges, preserveOnStyleChange, validateStairType } from './stairTypeForm.ts';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const CALC_H_KEY = 'hestia.stt.calcH';
 
@@ -200,7 +202,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
 
   if (!draft) {
     return (
-      <Dialog title={t.stt_title} onClose={closeNow} size="mid" footer={<button className="btn" onClick={closeNow}>{t.stt_close}</button>}>
+      <Dialog title={t.stt_title} onClose={closeNow} size="mid" footer={<Rodape onFechar={closeNow} />}>
         <FamilyHint>{t.stt_missing}</FamilyHint>
       </Dialog>
     );
@@ -242,7 +244,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
       onDuplicate={duplicate}
       onSelectType={selectType}
       name={{ id: 'stt-name', value: draft.name, onCommit: (v) => set({ name: v }), error: nameMsg, autofocus: true }}
-      footer={{
+      rodapeConfig={{
         onDelete: del,
         deleteDisabled: blocked !== null,
         deleteTitle: blocked ?? t.stt_delete_type_tip,
@@ -250,7 +252,7 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         beforeCancel: (
           <>
             {errors.length > 0 ? (
-              <button className="btn small" onClick={focusFirstError} title={disabledReason}>{count}</button>
+              <Botao variante="small" onClick={focusFirstError} title={disabledReason}>{count}</Botao>
             ) : (
               <span className="stt-ref">{count}</span>
             )}
@@ -264,33 +266,40 @@ export function StairTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         end: <span className="stt-ref">{t.stt_kbd_hint}</span>,
       }}
     >
-      {saveError ? <div className="vr-error" role="alert">{saveError}</div> : null}
+      {saveError ? <Aviso nivel="erro">{saveError}</Aviso> : null}
       {impact ? <FamilyHint warn role="status">{fill(t.stt_impact, { n: String(usage) })}</FamilyHint> : null}
-      <div className="stt-grid">
-        <div className="stt-main">
-          <StairTypeSections
-            draft={draft}
-            set={set}
-            onStyle={changeStyle}
-            materials={p.materials}
-            issues={issues}
-            canGoProps={Boolean(target)}
-            onGoProps={goProps}
-          />
-        </div>
-        <div className="stt-side">
-          <div>
-            <FamilyHint tone="title">{t.stt_preview_title}</FamilyHint>
-            <StairSectionPreview
-              type={draft}
-              riser={calc?.valid ? calc.riser : undefined}
-              tread={calc?.valid ? calc.tread : undefined}
+      <PreviaConfig
+        minConfig={360}
+        minPrevia={280}
+        proporcao={1.4}
+        config={
+          <div className="stt-main">
+            <StairTypeSections
+              draft={draft}
+              set={set}
+              onStyle={changeStyle}
+              materials={p.materials}
+              issues={issues}
+              canGoProps={Boolean(target)}
+              onGoProps={goProps}
             />
           </div>
-          <StairCalculatorPanel type={draft} heightCm={calcHeight} onHeight={setCalcHeight} />
-          <StairBlondelCard type={draft} heightCm={calcHeight} />
-        </div>
-      </div>
+        }
+        previa={
+          <div className="stt-side">
+            <div>
+              <FamilyHint tone="title">{t.stt_preview_title}</FamilyHint>
+              <StairSectionPreview
+                type={draft}
+                riser={calc?.valid ? calc.riser : undefined}
+                tread={calc?.valid ? calc.tread : undefined}
+              />
+            </div>
+            <StairCalculatorPanel type={draft} heightCm={calcHeight} onHeight={setCalcHeight} />
+            <StairBlondelCard type={draft} heightCm={calcHeight} />
+          </div>
+        }
+      />
     </FamilyTypeDialog>
   );
 }

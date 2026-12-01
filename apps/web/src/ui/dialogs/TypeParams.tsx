@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import type { WallType } from '@hestia/model';
 import { NumField, TextField } from '../fields.tsx';
+import { Alternar } from '../kit/index.ts';
 import { useT } from '../../editor/i18n.ts';
 import { FamilyRow, FamilySection } from './familia/index.ts';
 
@@ -19,11 +20,13 @@ function OptionalNum({ id, label, value, decimals, suffix, min, onChange }: Opti
   const { t } = useT();
   return (
     <FamilyRow label={label} htmlFor={id}>
-      <input type="checkbox" aria-label={t('dlt_a11y_value_informed', { label })} checked={value !== null} onChange={(e) => onChange(e.target.checked ? 0 : null)} />
+      <Alternar id={id} checked={value !== null} onChange={(v) => onChange(v ? 0 : null)}>
+        <span className="sr-only">{t('dlt_a11y_value_informed', { label })}</span>
+      </Alternar>
       {value !== null ? (
         <NumField id={id} value={value} decimals={decimals} suffix={suffix} min={min} onCommit={(v) => onChange(v)} />
       ) : (
-        <span className="hint">{t('dlt_value_not_set')}</span>
+        <span className="kit-dica">{t('dlt_value_not_set')}</span>
       )}
     </FamilyRow>
   );

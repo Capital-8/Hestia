@@ -48,24 +48,12 @@
   white-space: nowrap;
 }
 
-.fam-enca-lado {
-  min-width: 110px;
-}
-
 .fam-enca-etiqueta {
   min-width: 110px;
 }
 
 .fam-enca-aceita {
   min-width: 150px;
-}
-
-.fam-enca-param {
-  min-width: 170px;
-}
-
-.fam-enca-zona {
-  min-width: 140px;
 }
 
 .fam-enca-opcoes {

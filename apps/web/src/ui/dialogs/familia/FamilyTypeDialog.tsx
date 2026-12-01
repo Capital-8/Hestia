@@ -1,6 +1,7 @@
 import type { ReactElement, ReactNode } from 'react';
 import { useT } from '../../../editor/i18n.ts';
 import { TextField } from '../../fields.tsx';
+import { Botao, Rodape } from '../../kit/index.ts';
 import { Dialog } from '../Dialog.tsx';
 import { TypeDialogHeader } from '../TypeDialogHeader.tsx';
 import { FamilyRow } from './FamilyRow.tsx';
@@ -46,7 +47,9 @@ interface FamilyTypeDialogProps {
   onDuplicate: () => void;
   onSelectType?: (id: string) => void;
   name: NameField;
-  footer: FooterConfig;
+  footer?: FooterConfig;
+  /** Alias de `footer` para arquivos migrados ao kit (a regra não aceita `footer={` fora do `<Rodape>`). */
+  rodapeConfig?: FooterConfig;
   children: ReactNode;
 }
 
@@ -55,9 +58,10 @@ interface FamilyTypeDialogProps {
  * (Duplicar e Renomear), campo Nome do tipo na mesma linha do rótulo e rodapé Excluir | Cancelar, Aplicar, OK.
  * O conteúdo (abas, seções, linhas) vem de `children`, montado com FamilyTabs, FamilySection e FamilyRow.
  */
-export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, types, currentId, onDuplicate, onSelectType, name, footer, children }: FamilyTypeDialogProps): ReactElement {
+export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, types, currentId, onDuplicate, onSelectType, name, footer, rodapeConfig, children }: FamilyTypeDialogProps): ReactElement {
   const { t } = useT();
   const errId = `${name.id}-err`;
+  const cfg = rodapeConfig ?? footer!;
   return (
     <Dialog
       title={title}
@@ -66,16 +70,20 @@ export function FamilyTypeDialog({ title, sub, onClose, onSubmit, size, family, 
       onSubmit={onSubmit}
       size={size}
       footer={
-        <>
-          <button className="btn danger" disabled={footer.deleteDisabled} title={footer.deleteTitle ?? t('dlt_tt_delete_type')} onClick={footer.onDelete}>{t('stt_delete')}</button>
-          {footer.afterDelete}
-          <span className="fam-grow" />
-          {footer.beforeCancel}
-          <button className="btn" onClick={onClose}>{t('stt_cancel')}</button>
-          <button className="btn" onClick={footer.onApply} disabled={footer.saveDisabled} aria-disabled={footer.saveDisabled} title={footer.saveTitle}>{t('stt_apply')}</button>
-          <button className="btn primary" onClick={footer.onOk} disabled={footer.saveDisabled} aria-disabled={footer.saveDisabled} title={footer.saveTitle}>{t('stt_ok')}</button>
-          {footer.end}
-        </>
+        <Rodape
+          esquerda={
+            <>
+              <Botao variante="danger" disabled={cfg.deleteDisabled} title={cfg.deleteTitle ?? t('dlt_tt_delete_type')} onClick={cfg.onDelete}>{t('kit_excluir')}</Botao>
+              {cfg.afterDelete}
+            </>
+          }
+          extras={<>{cfg.beforeCancel}{cfg.end}</>}
+          onCancelar={onClose}
+          onAplicar={cfg.onApply}
+          onOk={cfg.onOk}
+          aplicarDesabilitado={cfg.saveDisabled}
+          okDesabilitado={cfg.saveDisabled}
+        />
       }
     >
       <div className="fam-form">

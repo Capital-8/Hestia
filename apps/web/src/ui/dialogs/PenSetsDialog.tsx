@@ -4,8 +4,10 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { applyPenSet, deleteUserPenSet, renameUserPenSet, saveCurrentAsPenSet } from '../../editor/penSetActions.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { Aviso, Botao, Dica, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { conjuntosDoUsuario, emUso, nomeValido, paredeCortada } from './penSetsLogic.ts';
+import './kitMigrados.css';
 
 /**
  * Conjuntos de penas prontos (estilo de prancha, regra 5): lista os pacotes embutidos com amostra da espessura de corte
@@ -50,20 +52,12 @@ export function PenSetsDialog(): ReactElement {
     if (r.ok) setNewName('');
   };
   const cartaoDoUsuario = (set: UserPenSet): ReactElement => (
-    <div
-      key={set.id}
-      style={{
-        border: `1px solid ${atual === set.id ? 'var(--accent)' : 'var(--line-strong)'}`,
-        borderRadius: 4,
-        padding: '8px 10px',
-        background: atual === set.id ? 'var(--accent-soft)' : undefined,
-      }}
-    >
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <div key={set.id} className={atual === set.id ? 'pens-card atual' : 'pens-card'}>
+      <div className="pens-card-head">
         {renaming === set.id ? (
           <>
             <input
-              className="input"
+              className="input pens-input"
               aria-label={t('pens_dlg_rename')}
               value={renameName}
               autoFocus
@@ -77,23 +71,22 @@ export function PenSetsDialog(): ReactElement {
                   setRenaming(null);
                 }
               }}
-              style={{ flex: 1, minWidth: 0 }}
             />
-            <button className="btn primary" disabled={!nomeValido(renameName)} onClick={() => confirmarRenomear(set.id)}>{t('pens_dlg_rename_ok')}</button>
-            <button className="btn" onClick={() => setRenaming(null)}>{t('pens_dlg_cancel')}</button>
+            <Botao variante="primary" disabled={!nomeValido(renameName)} onClick={() => confirmarRenomear(set.id)}>{t('pens_dlg_rename_ok')}</Botao>
+            <Botao onClick={() => setRenaming(null)}>{t('pens_dlg_cancel')}</Botao>
           </>
         ) : (
           <>
             <strong>{set.name}</strong>
             {atual === set.id ? <span className="badge">{t('pens_dlg_in_use')}</span> : null}
-            <span style={{ flex: 1 }} />
-            <button className="btn primary" onClick={() => aplicar(set.id)}>{t('pens_dlg_apply')}</button>
-            <button className="btn" onClick={() => iniciarRenomear(set)}>{t('pens_dlg_rename')}</button>
-            <button className="btn" onClick={() => excluir(set)}>{t('pens_dlg_delete')}</button>
+            <span className="kit-grow" />
+            <Botao variante="primary" onClick={() => aplicar(set.id)}>{t('pens_dlg_apply')}</Botao>
+            <Botao onClick={() => iniciarRenomear(set)}>{t('pens_dlg_rename')}</Botao>
+            <Botao onClick={() => excluir(set)}>{t('pens_dlg_delete')}</Botao>
           </>
         )}
       </div>
-      <p style={{ margin: '4px 0 0', fontSize: 12 }}>{t('pens_dlg_wall_cut', { value: paredeCortada(set, 100, lang) })}</p>
+      <p className="pens-card-note">{t('pens_dlg_wall_cut', { value: paredeCortada(set, 100, lang) })}</p>
     </div>
   );
   return (
@@ -101,61 +94,50 @@ export function PenSetsDialog(): ReactElement {
       title={t('pens_dlg_title')}
       onClose={close}
       size="mid"
-      footer={
-        <>
-          <button className="btn" onClick={() => useUi.setState({ dialog: 'lineWeights', dialogArg: null })}>{t('pens_dlg_edit_weights')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn primary" onClick={fecharAgora}>{t('pens_dlg_close')}</button>
-        </>
-      }
+      footer={<Rodape
+        esquerda={<Botao onClick={() => useUi.setState({ dialog: 'lineWeights', dialogArg: null })}>{t('pens_dlg_edit_weights')}</Botao>}
+        onFechar={fecharAgora}
+      />}
     >
-      {atual === null ? <div style={{ margin: '0 0 8px' }}><span className="badge">{t('pens_dlg_custom')}</span></div> : null}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      {atual === null ? <div className="pens-custom"><span className="badge">{t('pens_dlg_custom')}</span></div> : null}
+      <div className="km-col">
         {PEN_SETS.map((set) => (
-          <div
-            key={set.id}
-            style={{
-              border: `1px solid ${atual === set.id ? 'var(--accent)' : 'var(--line-strong)'}`,
-              borderRadius: 4,
-              padding: '8px 10px',
-              background: atual === set.id ? 'var(--accent-soft)' : undefined,
-            }}
-          >
-            <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <div key={set.id} className={atual === set.id ? 'pens-card atual' : 'pens-card'}>
+            <div className="pens-card-head-baseline">
               <strong>{t(set.nameKey as keyof Dict)}</strong>
               {atual === set.id ? <span className="badge">{t('pens_dlg_in_use')}</span> : null}
-              <span style={{ flex: 1 }} />
-              <button className="btn primary" onClick={() => aplicar(set.id)}>{t('pens_dlg_apply')}</button>
+              <span className="kit-grow" />
+              <Botao variante="primary" onClick={() => aplicar(set.id)}>{t('pens_dlg_apply')}</Botao>
             </div>
-            <p className="hint" style={{ margin: '4px 0' }}>{t(set.descKey as keyof Dict)}</p>
-            <p style={{ margin: '4px 0 0', fontSize: 12 }}>{t('pens_dlg_wall_cut', { value: paredeCortada(set, 100, lang) })}</p>
+            <Dica>{t(set.descKey as keyof Dict)}</Dica>
+            <p className="pens-card-note">{t('pens_dlg_wall_cut', { value: paredeCortada(set, 100, lang) })}</p>
           </div>
         ))}
       </div>
 
-      <h3 style={{ fontSize: 12, margin: '12px 0 6px' }}>{t('pens_dlg_mine')}</h3>
-      {doUsuario.length === 0 ? <p className="hint" style={{ margin: '0 0 8px' }}>{t('pens_dlg_mine_empty')}</p> : null}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        {doUsuario.map(cartaoDoUsuario)}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 8 }}>
-        <input
-          className="input"
-          aria-label={t('pens_dlg_name_placeholder')}
-          placeholder={t('pens_dlg_name_placeholder')}
-          value={newName}
-          onChange={(e) => setNewName(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' && nomeValido(newName)) {
-              e.preventDefault();
-              salvar();
-            }
-          }}
-          style={{ flex: 1, minWidth: 0 }}
-        />
-        <button className="btn" disabled={!nomeValido(newName)} onClick={salvar}>{t('pens_dlg_save_current')}</button>
-      </div>
-      {error && <p className="error" role="alert">{error}</p>}
+      <Secao titulo={t('pens_dlg_mine')}>
+        {doUsuario.length === 0 ? <Dica>{t('pens_dlg_mine_empty')}</Dica> : null}
+        <div className="km-col">
+          {doUsuario.map(cartaoDoUsuario)}
+        </div>
+        <div className="pens-new-row">
+          <input
+            className="input pens-input"
+            aria-label={t('pens_dlg_name_placeholder')}
+            placeholder={t('pens_dlg_name_placeholder')}
+            value={newName}
+            onChange={(e) => setNewName(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && nomeValido(newName)) {
+                e.preventDefault();
+                salvar();
+              }
+            }}
+          />
+          <Botao disabled={!nomeValido(newName)} onClick={salvar}>{t('pens_dlg_save_current')}</Botao>
+        </div>
+      </Secao>
+      {error ? <Aviso nivel="erro">{error}</Aviso> : null}
     </Dialog>
   );
 }

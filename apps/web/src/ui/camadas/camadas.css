@@ -1,0 +1,55 @@
+/* Tabela de camadas (TabelaCamadas.tsx). Grade com trilhos próprios: nenhum controle fica sob outro, sem coluna "grudada".
+   O layout estreito (cartões com rótulos) liga por data-modo, medido no contêiner e não na janela. */
+.camadas { min-width: 0; }
+.camadas-tabela { display: block; width: 100%; --cam-cols: 22px 22px minmax(84px, 1.1fr) minmax(90px, 1.4fr) 60px auto; }
+.camadas.com-envolve .camadas-tabela { --cam-cols: 22px 22px minmax(84px, 1.1fr) minmax(90px, 1.4fr) 60px 58px auto; }
+.camadas-cab, .camadas-linha { display: grid; grid-template-columns: var(--cam-cols); align-items: center; column-gap: 6px; min-width: 0; }
+.camadas-cab { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--fg-faint); font-size: 11px; font-weight: 500; white-space: nowrap; }
+.camadas-cab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.camadas-item { position: relative; border-bottom: 1px solid var(--line); }
+.camadas-linha { padding: 3px 0; }
+.camadas-linha > span { min-width: 0; }
+.camadas-item.core { background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
+.camadas-face { padding: 4px 0 2px; color: var(--fg-faint); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.08em; }
+.camadas-c-n { text-align: right; color: var(--fg-soft); }
+.camadas-c-fn .select, .camadas .select { width: 100%; }
+.camadas-c-fn .fn-cell .select { width: auto; }
+.camadas-mat { width: 100%; text-align: left; display: flex; align-items: center; gap: 6px; min-width: 0; }
+.camadas-mat-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.camadas .swatch { background: var(--cor); width: 14px; height: 14px; border-radius: 2px; border: 1px solid var(--line-strong); display: inline-block; flex: none; }
+.camadas-c-esp .input.num, .camadas-c-esp .numwrap { width: 100%; }
+.camadas-c-env { display: flex; align-items: center; justify-content: center; }
+.camadas-c-acoes { justify-self: end; white-space: nowrap; }
+.camadas .iconrow { flex-wrap: nowrap; gap: 2px; }
+.camadas .iconrow .ibtn, .camadas-alca { min-width: 28px; min-height: 28px; justify-content: center; }
+.camadas-alca { padding: 0; cursor: grab; touch-action: none; color: var(--fg-faint); }
+.camadas-alca:hover:not(:disabled) { color: var(--fg); }
+.camadas-alca:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.camadas[data-arrastando] { cursor: grabbing; user-select: none; }
+.camadas[data-arrastando] .camadas-alca { cursor: grabbing; }
+.camadas-item.arrastando { opacity: 0.55; }
+.camadas-item.alvo-acima::before, .camadas-item.alvo-abaixo::after { content: ''; position: absolute; left: 0; right: 0; height: 2px; background: var(--accent); pointer-events: none; }
+.camadas-item.alvo-acima::before { top: -1px; }
+.camadas-item.alvo-abaixo::after { bottom: -1px; }
+.camadas-adv { padding: 6px 8px 8px; background: var(--chrome); }
+.camadas-rot { display: none; font-size: 10.5px; color: var(--fg-faint); }
+.camadas-oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* Contêiner estreito: cada camada vira um cartão de três linhas, com os rótulos das colunas. */
+.camadas[data-modo='estreito'] .camadas-cab { display: none; }
+.camadas[data-modo='estreito'] .camadas-linha {
+  grid-template-columns: 22px 20px minmax(0, 1fr) auto;
+  grid-template-areas: 'alca n fn acoes' 'mat mat mat mat' 'esp esp env env';
+  row-gap: 4px;
+  padding: 6px 0;
+}
+.camadas[data-modo='estreito'] .camadas-c-alca { grid-area: alca; }
+.camadas[data-modo='estreito'] .camadas-c-n { grid-area: n; }
+.camadas[data-modo='estreito'] .camadas-c-fn { grid-area: fn; }
+.camadas[data-modo='estreito'] .camadas-c-mat { grid-area: mat; }
+.camadas[data-modo='estreito'] .camadas-c-esp { grid-area: esp; display: flex; align-items: center; gap: 6px; }
+.camadas[data-modo='estreito'] .camadas-c-env { grid-area: env; justify-content: flex-start; gap: 6px; }
+.camadas[data-modo='estreito'] .camadas-c-acoes { grid-area: acoes; }
+.camadas[data-modo='estreito'] .camadas-c-esp .input.num { width: 72px; }
+.camadas[data-modo='estreito'] .camadas-rot { display: inline; }
+.camadas[data-modo='estreito'] .camadas-c-env { justify-self: end; }

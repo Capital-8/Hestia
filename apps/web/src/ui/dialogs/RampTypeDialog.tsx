@@ -12,10 +12,12 @@ import { useI18n, dictOf } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateRampType, rampTypeDeleteBlock, rampTypeError, tryDeleteRampType } from '../../editor/rampTypeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Botao, Dica, Lista } from '../kit/index.ts';
 import { Icon } from '../Icon.tsx';
 import { FamilyCheck, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { RampSectionPreview } from './RampSectionPreview.tsx';
+import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
 const PROFILES: ReadonlyArray<RampNormProfile> = ['custom', 'nbr9050', 'ada'];
 
@@ -98,39 +100,52 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'rt-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t.stt_delete_type_tip, onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
+      rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t.stt_delete_type_tip, onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
     >
-      <div className="rtt-grid">
-        <div className="rtt-main">
-          <FamilyRow label={t.dlt_col_code} htmlFor="rt-code"><TextField id="rt-code" value={draft.code} onCommit={(v) => set({ code: v })} /></FamilyRow>
-          <FamilyRow label={t.stt_f_description} htmlFor="rt-desc"><TextField id="rt-desc" value={draft.description} onCommit={(v) => set({ description: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_cost} htmlFor="rt-cost" title={t.dlt_ramp_tt_cost}><NumField id="rt-cost" value={draft.cost} decimals={2} min={0} onCommit={(v) => set({ cost: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_structural_depth} htmlFor="rt-depth"><NumField id="rt-depth" value={draft.structuralDepth} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ structuralDepth: v })} /></FamilyRow>
-          <FamilyRow label={t.stt_f_landingThickness} htmlFor="rt-landth"><NumField id="rt-landth" value={draft.landingThickness} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ landingThickness: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_default_width} htmlFor="rt-width"><NumField id="rt-width" value={draft.defaultWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ defaultWidth: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_min_width} htmlFor="rt-minwidth"><NumField id="rt-minwidth" value={draft.minWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minWidth: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_landing_min} htmlFor="rt-landsize"><NumField id="rt-landsize" value={draft.landingMinLength} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ landingMinLength: v })} /></FamilyRow>
-          <FamilyRow label={t.stt_f_minHeadroom} htmlFor="rt-head"><NumField id="rt-head" value={draft.minHeadroom} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minHeadroom: v })} /></FamilyRow>
-          <FamilyRow label={t.dlt_ramp_default_slope} htmlFor="rt-slope"><NumField id="rt-slope" value={draft.defaultSlope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => set({ defaultSlope: v })} /></FamilyRow>
-          <FamilyRow label={t.stt_f_materialId} htmlFor="rt-mat">
-            <select id="rt-mat" className="select" value={draft.materialId} onChange={(e) => set({ materialId: e.target.value })}>
-              {Object.values(p.materials).map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
-            </select>
-          </FamilyRow>
-          {error && <p className="hint" role="alert" style={{ color: 'var(--danger, #b42318)', marginTop: 8 }}>{error}</p>}
-        </div>
-        <div className="rtt-side">
-          <RampSectionPreview type={draft} />
-          <p className="hint" style={{ padding: '0 2px' }}>
-            {t.dlt_ramp_help}
-          </p>
-        </div>
-      </div>
+      <PreviaConfig
+        minConfig={320}
+        minPrevia={300}
+        proporcao={1.35}
+        config={
+          <>
+            <FamilyRow label={t.dlt_col_code} htmlFor="rt-code"><TextField id="rt-code" value={draft.code} onCommit={(v) => set({ code: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_description} htmlFor="rt-desc"><TextField id="rt-desc" value={draft.description} onCommit={(v) => set({ description: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_cost} htmlFor="rt-cost" title={t.dlt_ramp_tt_cost}><NumField id="rt-cost" value={draft.cost} decimals={2} min={0} onCommit={(v) => set({ cost: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_structural_depth} htmlFor="rt-depth"><NumField id="rt-depth" value={draft.structuralDepth} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ structuralDepth: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_landingThickness} htmlFor="rt-landth"><NumField id="rt-landth" value={draft.landingThickness} scale={100} unit="cm" decimals={1} min={0.01} onCommit={(v) => set({ landingThickness: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_default_width} htmlFor="rt-width"><NumField id="rt-width" value={draft.defaultWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ defaultWidth: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_min_width} htmlFor="rt-minwidth"><NumField id="rt-minwidth" value={draft.minWidth} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minWidth: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_landing_min} htmlFor="rt-landsize"><NumField id="rt-landsize" value={draft.landingMinLength} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ landingMinLength: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_minHeadroom} htmlFor="rt-head"><NumField id="rt-head" value={draft.minHeadroom} unit="m" decimals={2} min={0.01} onCommit={(v) => set({ minHeadroom: v })} /></FamilyRow>
+            <FamilyRow label={t.dlt_ramp_default_slope} htmlFor="rt-slope"><NumField id="rt-slope" value={draft.defaultSlope} scale={100} unit="%" decimals={2} min={0.1} onCommit={(v) => set({ defaultSlope: v })} /></FamilyRow>
+            <FamilyRow label={t.stt_f_materialId} htmlFor="rt-mat">
+              <Lista
+                id="rt-mat"
+                value={draft.materialId}
+                opcoes={Object.values(p.materials).map((m) => ({ valor: m.id, rotulo: m.name }))}
+                onChange={(v) => set({ materialId: v })}
+              />
+            </FamilyRow>
+            {error && <Aviso nivel="erro">{error}</Aviso>}
+          </>
+        }
+        previa={
+          <div className="rtt-side">
+            <RampSectionPreview type={draft} />
+            <Dica>
+              {t.dlt_ramp_help}
+            </Dica>
+          </div>
+        }
+      />
       <div className="rtt-norm">
         <FamilyRow label={t.dlt_ramp_norm_profile} htmlFor="rt-profile">
-          <select id="rt-profile" className="select" value={draft.normProfile} onChange={(e) => setProfile(e.target.value as RampNormProfile)}>
-            {PROFILES.map((k) => <option key={k} value={k}>{profileLabel(k)}</option>)}
-          </select>
+          <Lista
+            id="rt-profile"
+            value={draft.normProfile}
+            opcoes={PROFILES.map((k) => ({ valor: k, rotulo: profileLabel(k) }))}
+            onChange={(v) => setProfile(v as RampNormProfile)}
+          />
         </FamilyRow>
         <FamilyCheck
           id="rt-normchecked"
@@ -169,16 +184,16 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                     onClear={() => setRow(i, { maxFlights: null })}
                   />
                 </td>
-                <td><button type="button" className="ibtn" aria-label={fill(t.dlt_a11y_remove_row, { n: String(i + 1) })} onClick={() => removeRow(i)}><Icon name="close" size={14} /></button></td>
+                <td><Botao variante="icon" icone="close" aria-label={fill(t.dlt_a11y_remove_row, { n: String(i + 1) })} onClick={() => removeRow(i)} /></td>
               </tr>
             ))}
           </tbody>
           </table>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" className="btn small" onClick={addRow}>{t.dlt_ramp_add_row}</button>
-          <button type="button" className="btn small" onClick={() => removeRow(draft.normTable.length - 1)} disabled={draft.normTable.length === 0}>{t.dlt_ramp_remove_row}</button>
+        <div className="rtt-actions">
+          <Botao variante="small" onClick={addRow}>{t.dlt_ramp_add_row}</Botao>
+          <Botao variante="small" onClick={() => removeRow(draft.normTable.length - 1)} disabled={draft.normTable.length === 0}>{t.dlt_ramp_remove_row}</Botao>
         </div>
-        <p className="hint" style={{ marginTop: 8 }}>{t.dlt_ramp_norm_footnote}</p>
+        <Dica>{t.dlt_ramp_norm_footnote}</Dica>
       </div>
     </FamilyTypeDialog>
   );

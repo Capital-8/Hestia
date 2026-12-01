@@ -8,6 +8,8 @@ import {
   type Valor,
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar, Lista } from '../kit/index.ts';
 import { lerEntrada, rotuloDoValor } from './acoes.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { CampoNumero, CampoTexto } from './FamiliaParametrosCampos.tsx';
@@ -58,11 +60,9 @@ export function DialogoTipos(): ReactElement {
     <Janela
       titulo={`Tipos da família · ${familia.nome}`}
       larga
-      rodape={<>
-        <button className="fam-bt" onClick={novoTipo}>Novo tipo</button>
-        <button className="fam-bt" onClick={duplicar} disabled={familia.tipos.length === 0}>Duplicar</button>
-        <button className="fam-bt" onClick={excluir} disabled={familia.tipos.length === 0}>Excluir</button>
-      </>}
+      onNovo={novoTipo}
+      onDuplicar={familia.tipos.length === 0 ? undefined : duplicar}
+      onExcluir={familia.tipos.length === 0 ? undefined : excluir}
     >
       {mensagem !== null && <div className="fam-dlg-erro" role="alert">{mensagem}</div>}
       <div className="fam-dlg-scroll">
@@ -160,13 +160,14 @@ interface PropsCelulaTipo {
 }
 
 function CelulaTipo({ tipo, param, registrar }: PropsCelulaTipo): ReactElement {
+  const { t } = useT();
   const executar = useFamilia((s) => s.executar);
   const { valor, definido } = valorDoTipo(tipo, param);
   const definir = (v: Valor | undefined): boolean =>
     registrar(executar(`Editar valor de ${param.nome}`, (f) => definirValorDeTipo(f, tipo.id, param.id, v)));
   const remover = (): void => { definir(undefined); };
   const x = definido
-    ? <button className="fam-dlg-x" title="Voltar ao padrão do parâmetro" aria-label={`Remover valor de ${param.nome} em ${tipo.nome}`} onClick={remover}>×</button>
+    ? <button className="fam-dlg-x" title={t('fam_ui_reset_tipo')} aria-label={t('fam_ui_remover_valor', { nome: param.nome, tipo: tipo.nome })} onClick={remover}>×</button>
     : null;
   const envolver = (controle: ReactElement): ReactElement => (
     <span className={`fam-dlg-celula${definido ? '' : ' herdado'}`}>{controle}{x}</span>
@@ -174,30 +175,25 @@ function CelulaTipo({ tipo, param, registrar }: PropsCelulaTipo): ReactElement {
 
   if (param.tipo === 'booleano') {
     return envolver(
-      <input
-        type="checkbox"
-        checked={Boolean(valor)}
-        aria-label={`${param.nome} em ${tipo.nome}`}
-        onChange={() => { definir(!valor); }}
-      />,
+      <Alternar checked={Boolean(valor)} onChange={() => { definir(!valor); }}>
+        <span className="fam-sr-only">{t('fam_ui_em_tipo', { nome: param.nome, tipo: tipo.nome })}</span>
+      </Alternar>,
     );
   }
 
   if (param.tipo === 'enum' || param.tipo === 'chapa') {
     const opcoes = param.opcoes ?? [];
-    if (opcoes.length === 0) return envolver(<span className="fam-dlg-ro">sem opções</span>);
+    if (opcoes.length === 0) return envolver(<span className="fam-dlg-ro">{t('fam_ui_sem_opcoes')}</span>);
     return envolver(
-      <select
-        className="fam-dlg-input"
+      <Lista
         value={String(valor)}
-        aria-label={`${param.nome} em ${tipo.nome}`}
-        onChange={(e) => {
-          const v = lerEntrada(param, e.target.value);
-          if (v !== null) definir(v);
+        ariaLabel={t('fam_ui_em_tipo', { nome: param.nome, tipo: tipo.nome })}
+        opcoes={opcoes.map((o) => ({ valor: String(o.valor), rotulo: rotuloDoValor(param, o.valor) }))}
+        onChange={(v) => {
+          const x = lerEntrada(param, v);
+          if (x !== null) definir(x);
         }}
-      >
-        {opcoes.map((o) => <option key={String(o.valor)} value={String(o.valor)}>{rotuloDoValor(param, o.valor)}</option>)}
-      </select>,
+      />,
     );
   }
 

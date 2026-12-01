@@ -1,47 +1,45 @@
-import { useEffect, type ReactElement, type ReactNode } from 'react';
-import { useT } from '../../../editor/i18n.ts';
-import { Icon } from '../../Icon.tsx';
+import type { ReactElement, ReactNode } from 'react';
+import { Rodape } from '../../kit/index.ts';
+import { Dialog } from '../Dialog.tsx';
 
-/**
- * Diálogo largo (`.dialog.xl`) do "Propriedades do tipo" das aberturas. Mesmo comportamento do `Dialog` comum
- * (fecha com Esc, clique fora e botão), com a largura e a altura do padrão ArchiCAD de três colunas.
- */
-export function DialogXL({
-  title,
-  sub,
-  onClose,
-  children,
-  footer,
-}: {
+interface DialogXLProps {
   title: string;
   sub?: string;
   onClose: () => void;
   children: ReactNode;
-  footer?: ReactNode;
-}): ReactElement {
-  const { t } = useT();
-  useEffect(() => {
-    const h = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape') {
-        e.stopPropagation();
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', h, true);
-    return () => window.removeEventListener('keydown', h, true);
-  }, [onClose]);
+  /** Botões da esquerda (ações próprias, antes do cancelar). */
+  esquerda?: ReactNode;
+  onCancelar?: () => void;
+  onAplicar?: () => void;
+  onOk?: () => void;
+  okDesabilitado?: boolean;
+  aplicarDesabilitado?: boolean;
+}
+
+/**
+ * Diálogo largo (tamanho XG do kit, `.dialog.xl`) do "Propriedades do tipo" das aberturas. Fino envoltório do `Dialog`
+ * (Esc, clique fora, ✕, arrastar e redimensionar), com a largura e a altura do padrão ArchiCAD de três colunas.
+ */
+export function DialogXL({ title, sub, onClose, children, esquerda, onCancelar, onAplicar, onOk, okDesabilitado, aplicarDesabilitado }: DialogXLProps): ReactElement {
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="dialog xl" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="dhead">
-          <h2>{title}</h2>
-          {sub ? <span className="sub">{sub}</span> : null}
-          <span style={{ flex: 1 }} />
-          <button className="ibtn" onClick={onClose} aria-label={t('stt_close')}><Icon name="close" size={16} /></button>
-        </div>
-        <div className="dbody">{children}</div>
-        {footer ? <div className="dfoot">{footer}</div> : null}
-      </div>
-    </div>
+    <Dialog
+      id="tipo-abertura"
+      title={title}
+      sub={sub}
+      onClose={onClose}
+      size="xl"
+      footer={
+        <Rodape
+          esquerda={esquerda}
+          onCancelar={onCancelar}
+          onAplicar={onAplicar}
+          onOk={onOk}
+          okDesabilitado={okDesabilitado}
+          aplicarDesabilitado={aplicarDesabilitado}
+        />
+      }
+    >
+      {children}
+    </Dialog>
   );
 }

@@ -60,7 +60,7 @@ const ESTILO_DA_VARIANTE_FRENTE: Readonly<Record<string, EstiloPorta>> = {
 function Menu({ ancora, itens, fechar, escolher }: { ancora: DOMRect; itens: string[]; fechar: () => void; escolher: (s: string) => void }): ReactElement {
   return createPortal(
     <>
-      <div style={{ position: 'fixed', inset: 0, zIndex: 80 }} onPointerDown={fechar} />
+      <div className="fam-cobre-tela" onPointerDown={fechar} />
       <div className="rb-menu" role="menu" style={{ left: ancora.left, top: ancora.bottom + 1, zIndex: 81 }}>
         {itens.map((v) => <button key={v} role="menuitem" className="rb-menuitem" onClick={() => { fechar(); escolher(v); }}><Icon name="wall" size={16} /><span>{v}</span></button>)}
       </div>
@@ -244,7 +244,7 @@ export function FamiliaFaixa(): ReactElement {
       {mensagem && (
         <div className="fam-msg erro" role="alert">
           {mensagem}
-          {substituivel && <button type="button" className="fam-bt" style={{ marginLeft: 8 }} onClick={() => carregar(true)}>Substituir</button>}
+          {substituivel && <button type="button" className="fam-bt fam-margem-esq" onClick={() => carregar(true)}>Substituir</button>}
         </div>
       )}
       <div className="fam-camadas">

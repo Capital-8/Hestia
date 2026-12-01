@@ -6,7 +6,7 @@ import { INSERT_SCALES, insertViewsWithMode, parseCustomScale, type ScaleMode } 
 import { chaveDaFonteDeVista, gruposDeVistas, linhasDeVistas } from '../../editor/sheetInsertSources.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
-import { Row } from '../fields.tsx';
+import { Aviso, Botao, Dica, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { InsertViewsList } from './InsertViewsList.tsx';
 
@@ -76,23 +76,23 @@ export function AddViewDialog({ sheetId: argRaw }: { sheetId: string }): ReactEl
       onClose={close}
       size="ins"
       trapFocus
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={add} disabled={selected.length === 0 || customInvalid}>{t('cvs_ins_insert')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={close} onOk={add} okDesabilitado={selected.length === 0 || customInvalid} rotuloOk={t('cvs_ins_insert')} />}
     >
-      <Row label={t('cvs_ins_scale')} htmlFor="av-scale">
-        <select id="av-scale" value={selectValue} onChange={(e) => onSelect(e.target.value)}>
-          <option value="natural">{t('cvs_ins_scale_natural')}</option>
-          <option value="auto">{t('cvs_ins_scale_auto')}</option>
-          {INSERT_SCALES.map((k) => (
-            <option key={k} value={k}>1:{k}</option>
-          ))}
-          <option value={CUSTOM}>{t('cvs_ins_scale_custom')}</option>
-        </select>
-      </Row>
+      <LinhaCampo rotulo={t('cvs_ins_scale')} id="av-scale">
+        {(id) => (
+          <Lista
+            id={id}
+            value={selectValue}
+            onChange={onSelect}
+            opcoes={[
+              { valor: 'natural', rotulo: t('cvs_ins_scale_natural') },
+              { valor: 'auto', rotulo: t('cvs_ins_scale_auto') },
+              ...INSERT_SCALES.map((k) => ({ valor: String(k), rotulo: `1:${k}` })),
+              { valor: CUSTOM, rotulo: t('cvs_ins_scale_custom') },
+            ]}
+          />
+        )}
+      </LinhaCampo>
       {customOn ? (
         <input
           id="av-scale-custom"
@@ -105,15 +105,15 @@ export function AddViewDialog({ sheetId: argRaw }: { sheetId: string }): ReactEl
           autoFocus
         />
       ) : null}
-      {customInvalid ? <p className="error" role="alert">{t('cvs_ins_custom_invalid')}</p> : null}
-      <p className="hint">{arg.centre ? t('cvs_ins_at_drop') : t('cvs_ins_tip_shift')}</p>
+      {customInvalid ? <Aviso nivel="erro">{t('cvs_ins_custom_invalid')}</Aviso> : null}
+      <Dica>{arg.centre ? t('cvs_ins_at_drop') : t('cvs_ins_tip_shift')}</Dica>
       <div className="ins-head">
         <span className="ins-title">{t('cvs_ins_views')}</span>
-        <button className="btn small" onClick={() => { setErr(''); setKeys(new Set(fontes.map((s) => s.key))); }}>{t('dlc_btn_check_all')}</button>
-        <button className="btn small" onClick={() => { setErr(''); setKeys(new Set()); }}>{t('dlc_btn_clear')}</button>
+        <Botao variante="small" onClick={() => { setErr(''); setKeys(new Set(fontes.map((s) => s.key))); }}>{t('dlc_btn_check_all')}</Botao>
+        <Botao variante="small" onClick={() => { setErr(''); setKeys(new Set()); }}>{t('dlc_btn_clear')}</Botao>
       </div>
       <InsertViewsList linhas={linhas} marcadas={keys} onToggle={toggle} label={t('cvs_ins_views')} />
-      {err ? <p className="error" role="alert">{err}</p> : null}
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );
 }

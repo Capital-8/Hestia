@@ -24,7 +24,7 @@ import { encodeInsertArg } from '../../editor/sheetInsertArg.ts';
 describe('janela Inserir vistas (componente)', () => {
   it('abre com a lista agrupada por tipo, a escala inicial "Da vista" e os botões; sem prévia', () => {
     const html = renderToStaticMarkup(createElement(AddViewDialog, { sheetId: ctx.sheetId }));
-    expect(html).toContain('class="dialog ins"');
+    expect(html).toMatch(/class="dialog kit-janela t-M/);
     expect(html).toContain('>Plantas<');
     expect(html).toContain('title="Térreo">Térreo<');
     expect(html).toContain('title="Pavimento 2">Pavimento 2<');
@@ -46,7 +46,7 @@ describe('janela Inserir vistas (componente)', () => {
 
   it('nada marcado: o botão Inserir começa desabilitado', () => {
     const html = renderToStaticMarkup(createElement(AddViewDialog, { sheetId: ctx.sheetId }));
-    expect(html).toContain('disabled="">Inserir</button>');
+    expect(html).toMatch(/disabled[^>]*>Inserir<\/button>/);
     expect(html).not.toContain('checked=""');
   });
 

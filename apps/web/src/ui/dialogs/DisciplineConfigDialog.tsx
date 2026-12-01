@@ -30,8 +30,12 @@ import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type Lang } from '../../editor/i18n.ts';
 import { categoryLabel } from '../graphicsLabels.ts';
+import { Abas, Aviso, Botao, CampoNumero, Dica, Lista, Rodape, vars } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
-import { NumField } from '../fields.tsx';
+
+/** Cor inicial do seletor (dado editável, não cor de tema). */
+const COR_PADRAO = '#' + '808080';
+/** Cor vinda dos dados da disciplina. */
 
 /** Ordem dos tons na lista (do normal ao oculto, como na tabela do ADR 0060 §4.2). */
 const TONE_ORDER: readonly Tone[] = ['normal', 'halftone', 'hidden'];
@@ -81,7 +85,7 @@ export function DisciplineConfigDialog(): ReactElement {
   const [opacidadeManual, setOpacidadeManual] = useState<number | null>(null);
   const [modo, setModo] = useState<'novo' | 'editar' | null>(null);
   const [nome, setNome] = useState('');
-  const [cor, setCor] = useState('#808080');
+  const [cor, setCor] = useState(COR_PADRAO);
   const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const linhas = linhasDaMatriz(p, selecionada.id);
   const grupos = gruposDeLinhas(linhas);
@@ -104,14 +108,14 @@ export function DisciplineConfigDialog(): ReactElement {
     setErro(null);
     setModo('novo');
     setNome('');
-    setCor('#808080');
+    setCor(COR_PADRAO);
   };
 
   const abrirEditar = (): void => {
     setErro(null);
     setModo('editar');
     setNome(selecionada.name);
-    setCor(selecionada.color ?? '#808080');
+    setCor(selecionada.color ?? COR_PADRAO);
   };
 
   const salvar = (): void => {
@@ -146,19 +150,18 @@ export function DisciplineConfigDialog(): ReactElement {
       onClose={fechar}
       size="wide"
       trapFocus
-      footer={<button className="btn primary" onClick={fechar}>{t('stt_close')}</button>}
+      footer={<Rodape onFechar={fechar} />}
     >
-      <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start' }}>
-        <section style={{ flex: '0 0 220px', display: 'flex', flexDirection: 'column', gap: 8 }} aria-label={t('dsc_title')}>
-          <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
+      <div className="dlg-split">
+        <section className="dlg-side" aria-label={t('dsc_title')}>
+          <ul className="dlg-list dlg-dlist">
             {disciplinas.map((d) => {
               const ativa = d.id === selecionada.id;
               return (
                 <li key={d.id}>
-                  <button
-                    className={ativa ? 'btn small primary' : 'btn small'}
-                    style={{ width: '100%', justifyContent: 'flex-start', display: 'flex', alignItems: 'center', gap: 6 }}
-                    aria-pressed={ativa}
+                  <Botao
+                    variante={ativa ? 'primary' : 'small'}
+                    ligado={ativa}
                     onClick={() => {
                       setErro(null);
                       setModo(null);
@@ -166,19 +169,19 @@ export function DisciplineConfigDialog(): ReactElement {
                       setSelecionadaId(d.id);
                     }}
                   >
-                    {d.color && <span aria-hidden="true" style={{ width: 10, height: 10, borderRadius: 5, background: d.color, display: 'inline-block' }} />}
+                    {d.color && <span aria-hidden="true" className="dlg-swatch" style={vars({ '--cor': d.color })} />}
                     {rotuloDaDisciplina(p, lang, d.id)}
-                  </button>
+                  </Botao>
                 </li>
               );
             })}
           </ul>
-          <button className="btn small" onClick={abrirNovo}>{t('dsc_new')}</button>
-          <button className="btn small" disabled={builtin} onClick={abrirEditar}>{t('dsc_rename')}</button>
-          <button className="btn small" disabled={builtin} onClick={excluir}>{t('dsc_delete')}</button>
-          {builtin && <p className="hint">{t('dsc_readonly_builtin')}</p>}
+          <Botao variante="small" onClick={abrirNovo}>{t('dsc_new')}</Botao>
+          <Botao variante="small" disabled={builtin} onClick={abrirEditar}>{t('dsc_rename')}</Botao>
+          <Botao variante="small" disabled={builtin} onClick={excluir}>{t('dsc_delete')}</Botao>
+          {builtin && <Dica>{t('dsc_readonly_builtin')}</Dica>}
           {modo && (
-            <div style={{ padding: 8, display: 'flex', flexDirection: 'column', gap: 6, border: '1px solid var(--line)', borderRadius: 4 }}>
+            <div className="dlg-card-inline">
               <label className="lbl" htmlFor="dsc-nome">{t('dsc_name')}</label>
               <input
                 id="dsc-nome"
@@ -190,33 +193,29 @@ export function DisciplineConfigDialog(): ReactElement {
               />
               <label className="lbl" htmlFor="dsc-cor">{t('dsc_color')}</label>
               <input id="dsc-cor" type="color" value={cor} aria-label={t('dsc_color')} onChange={(e) => setCor(e.target.value)} />
-              <div style={{ display: 'flex', gap: 6 }}>
-                <button className="btn small primary" onClick={salvar}>{t('stt_ok')}</button>
-                <button className="btn small" onClick={() => { setModo(null); setErro(null); }}>{t('dlc_btn_cancel')}</button>
+              <div className="dlg-row-nowrap">
+                <Botao variante="primary" onClick={salvar}>{t('kit_ok')}</Botao>
+                <Botao variante="small" onClick={() => { setModo(null); setErro(null); }}>{t('kit_cancelar')}</Botao>
               </div>
             </div>
           )}
         </section>
-        <section style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-            <strong style={{ flex: 1 }}>{rotuloDaDisciplina(p, lang, selecionada.id)}</strong>
-            <button className="btn small" disabled={perfilVazio} onClick={() => run(() => restaurarPerfil(editor.store, selecionada.id))}>
+        <section className="dlg-main">
+          <div className="dlg-row dlg-mb-sm">
+            <strong className="dlg-grow">{rotuloDaDisciplina(p, lang, selecionada.id)}</strong>
+            <Botao variante="small" disabled={perfilVazio} onClick={() => run(() => restaurarPerfil(editor.store, selecionada.id))}>
               {t('dsc_restore')}
-            </button>
+            </Botao>
           </div>
-          <div role="tablist" aria-label={t('dsc_title')} style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            {(['simples', 'avancado'] as const).map((id) => (
-              <button
-                key={id}
-                role="tab"
-                aria-selected={aba === id}
-                className={aba === id ? 'btn small primary' : 'btn small'}
-                onClick={() => { setErro(null); setAba(id); }}
-              >
-                {id === 'simples' ? t('dsc_tab_simple') : t('dsc_tab_advanced')}
-              </button>
-            ))}
-          </div>
+          <Abas
+            ariaLabel={t('dsc_title')}
+            abas={[
+              { id: 'simples', rotulo: t('dsc_tab_simple') },
+              { id: 'avancado', rotulo: t('dsc_tab_advanced') },
+            ]}
+            ativa={aba}
+            onChange={(id) => { setErro(null); setAba(id as 'simples' | 'avancado'); }}
+          >
           {aba === 'simples' ? (
             <>
               <table className="layers" aria-label={t('dsc_simple_table')}>
@@ -247,8 +246,8 @@ export function DisciplineConfigDialog(): ReactElement {
                   ))}
                 </tbody>
               </table>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
-                <label className="lbl" htmlFor="dsc-ref-opacidade" style={{ whiteSpace: 'nowrap' }}>{t('dsc_ref_opacity')}</label>
+              <div className="dlg-row dlg-mt">
+                <label className="lbl dlg-nowrap" htmlFor="dsc-ref-opacidade">{t('dsc_ref_opacity')}</label>
                 <input
                   id="dsc-ref-opacidade"
                   type="range"
@@ -256,7 +255,7 @@ export function DisciplineConfigDialog(): ReactElement {
                   max={100}
                   step={1}
                   value={opacidade}
-                  style={{ flex: 1 }}
+                  className="dlg-grow"
                   aria-label={t('dsc_ref_opacity')}
                   // Slider: o valor local acompanha o arraste; o comando só sai ao soltar (um passo de desfazer por arraste).
                   onChange={(e) => setOpacidadeManual(Number(e.target.value))}
@@ -266,22 +265,21 @@ export function DisciplineConfigDialog(): ReactElement {
                 />
                 <span>{opacidade}%</span>
               </div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 10 }}>
+              <div className="dlg-row dlg-mt">
                 <label className="lbl" htmlFor="dsc-copiar-de">{t('dsc_copy_from')}</label>
-                <select
+                <Lista
                   id="dsc-copiar-de"
-                  className="select"
                   value=""
-                  onChange={(e) => {
-                    const origem = e.target.value as Discipline;
-                    if (origem) run(() => copiarPerfilDe(editor.store, selecionada.id, origem));
+                  onChange={(v) => {
+                    if (v) run(() => copiarPerfilDe(editor.store, selecionada.id, v as Discipline));
                   }}
-                >
-                  <option value="">{t('dsc_copy_from')}</option>
-                  {outras.map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>)}
-                </select>
+                  opcoes={[
+                    { valor: '', rotulo: t('dsc_copy_from') },
+                    ...outras.map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(p, lang, d.id) })),
+                  ]}
+                />
               </div>
-              <p className="hint">{t('dsc_simple_help')}</p>
+              <Dica>{t('dsc_simple_help')}</Dica>
             </>
           ) : (
             <>
@@ -299,7 +297,7 @@ export function DisciplineConfigDialog(): ReactElement {
                   {grupos.map((grupo) => (
                     <Fragment key={grupo.origem}>
                       <tr className="cat-group" data-origin={grupo.origem}>
-                        <th colSpan={5} scope="colgroup" style={{ textAlign: 'left', fontWeight: 600 }}>
+                        <th colSpan={5} scope="colgroup" className="dlg-th-group">
                           {rotuloDaDisciplina(p, lang, grupo.origem)}
                         </th>
                       </tr>
@@ -311,19 +309,17 @@ export function DisciplineConfigDialog(): ReactElement {
                           <tr key={linha.categoria} data-category={linha.categoria}>
                             <td>{categoryLabel(linha.categoria, lang)}</td>
                             <td>
-                              <select
-                                className="select"
-                                aria-label={`${t('dlt_ton_col_tone')}: ${categoryLabel(linha.categoria, lang)}`}
+                              <Lista
+                                ariaLabel={`${t('dlt_ton_col_tone')}: ${categoryLabel(linha.categoria, lang)}`}
                                 value={linha.apresentacao.tone}
                                 disabled={linha.origem === 'geral'}
-                                onChange={(e) => definirNaCategoria(linha.categoria, apresentacaoDoTom(linha, e.target.value as Tone))}
-                              >
-                                {TONE_ORDER.map((tone) => <option key={tone} value={tone}>{toneLabel(lang, tone)}</option>)}
-                              </select>
+                                onChange={(v) => definirNaCategoria(linha.categoria, apresentacaoDoTom(linha, v as Tone))}
+                                opcoes={TONE_ORDER.map((tone) => ({ valor: tone, rotulo: toneLabel(lang, tone) }))}
+                              />
                             </td>
                             <td>
                               {referencia ? (
-                                <NumField
+                                <CampoNumero
                                   id={`dsc-clarear-${linha.categoria}`}
                                   value={Math.round((linha.apresentacao.clareamento ?? 0) * 100)}
                                   min={0}
@@ -337,7 +333,7 @@ export function DisciplineConfigDialog(): ReactElement {
                             </td>
                             <td>
                               {referencia ? (
-                                <NumField
+                                <CampoNumero
                                   id={`dsc-opacidade-${linha.categoria}`}
                                   value={Math.round((linha.apresentacao.opacidade ?? 1) * 100)}
                                   min={0}
@@ -350,15 +346,15 @@ export function DisciplineConfigDialog(): ReactElement {
                               ) : '—'}
                             </td>
                             <td>
-                              <select
-                                className="select"
-                                aria-label={`${t('dsc_origin')}: ${categoryLabel(linha.categoria, lang)}`}
+                              <Lista
+                                ariaLabel={`${t('dsc_origin')}: ${categoryLabel(linha.categoria, lang)}`}
                                 value={origem}
-                                onChange={(e) => run(() => definirOrigemDaCategoria(editor.store, linha.categoria, e.target.value === '' ? undefined : e.target.value))}
-                              >
-                                <option value="">{t('dlt_ton_default')}</option>
-                                {disciplinas.map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>)}
-                              </select>
+                                onChange={(v) => run(() => definirOrigemDaCategoria(editor.store, linha.categoria, v === '' ? undefined : v))}
+                                opcoes={[
+                                  { valor: '', rotulo: t('dlt_ton_default') },
+                                  ...disciplinas.map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(p, lang, d.id) })),
+                                ]}
+                              />
                             </td>
                           </tr>
                         );
@@ -367,10 +363,11 @@ export function DisciplineConfigDialog(): ReactElement {
                   ))}
                 </tbody>
               </table>
-              <p className="hint">{t('dsc_advanced_help')}</p>
+              <Dica>{t('dsc_advanced_help')}</Dica>
             </>
           )}
-          {erro && <div className="vr-error" role="alert">{erro}</div>}
+          </Abas>
+          {erro && <Aviso nivel="erro">{erro}</Aviso>}
         </section>
       </div>
     </Dialog>

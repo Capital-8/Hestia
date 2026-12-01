@@ -4,7 +4,8 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { formatSheetNumber, numberPrefix, numberSequence, renumberCommand } from '../../editor/sheetNumbering.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
-import { NumField, Row, TextField } from '../fields.tsx';
+import { NumField, TextField } from '../fields.tsx';
+import { Aviso, Dica, LinhaCampo, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /**
@@ -47,32 +48,27 @@ export function RenumberSheetsDialog(): ReactElement {
       sub={t('dlc_renumber_sub')}
       onClose={close}
       size="narrow"
-      footer={
-        <>
-          <button className="btn" onClick={close}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={apply} disabled={sheets.length === 0}>{t('dlc_btn_renumber')}</button>
-        </>
-      }
+      footer={<Rodape onCancelar={close} onOk={apply} rotuloOk={t('dlc_btn_renumber')} okDesabilitado={sheets.length === 0} />}
     >
-      <Row label={t('dlc_prefix')} htmlFor="rn-prefix">
+      <LinhaCampo rotulo={t('dlc_prefix')} id="rn-prefix">
         <TextField id="rn-prefix" value={prefix} placeholder="A" onCommit={setPrefix} />
-      </Row>
-      <Row label={t('dlc_start')} htmlFor="rn-start">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_start')} id="rn-start">
         <NumField id="rn-start" value={start} decimals={0} min={0} onCommit={setStart} />
-      </Row>
-      <Row label={t('dlc_step')} htmlFor="rn-step">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_step')} id="rn-step">
         <NumField id="rn-step" value={step} decimals={0} min={1} onCommit={setStep} />
-      </Row>
-      <Row label={t('dlc_padding')} htmlFor="rn-padding">
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_padding')} id="rn-padding">
         <NumField id="rn-padding" value={padding} decimals={0} min={0} max={10} onCommit={setPadding} />
-      </Row>
-      <Row label={t('dlc_preview')} readOnly>
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('dlc_preview')}>
         <span className="val" id="rn-preview">
           {sheets.length === 0 ? t('dlc_no_sheets') : `${preview(0)} … ${preview(ultimo)}`}
         </span>
-      </Row>
-      <p className="hint">{t('dlc_renumber_hint')}</p>
-      {err ? <p className="error" role="alert">{err}</p> : null}
+      </LinhaCampo>
+      <Dica>{t('dlc_renumber_hint')}</Dica>
+      {err ? <Aviso nivel="erro">{err}</Aviso> : null}
     </Dialog>
   );
 }

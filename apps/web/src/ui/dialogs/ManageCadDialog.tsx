@@ -3,6 +3,7 @@ import { useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { cadBoxOf, cadDrawingsOf, cadLevelName, frameCad, removeCad, renameCad, selectCad, setCadVisible } from '../../editor/cadActions.ts';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar, Botao, Dica, Rodape, Vazio } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 import { TextField } from '../fields.tsx';
 
@@ -23,29 +24,25 @@ export function ManageCadDialog(): ReactElement {
       onClose={close}
       size="wide"
       footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('dlc_btn_close')}</button>
-          <button className="btn primary" onClick={() => useUi.setState({ dialog: 'importCad', dialogArg: null })}>
-            {t('dlc_import_dxf')}
-          </button>
-        </>
+        <Rodape
+          extras={<Botao onClick={close}>{t('kit_fechar')}</Botao>}
+          onOk={() => useUi.setState({ dialog: 'importCad', dialogArg: null })}
+          rotuloOk={t('dlc_import_dxf')}
+        />
       }
     >
       {cads.length === 0 ? (
-        <p role="status" style={{ margin: 0, opacity: 0.8 }}>
-          {t('dlc_cad_empty_pre')}<b>{t('dlc_import_dxf')}</b>{t('dlc_cad_empty_post')}
-        </p>
+        <Vazio>{t('dlc_cad_empty_pre')}{t('dlc_import_dxf')}{t('dlc_cad_empty_post')}</Vazio>
       ) : (
         <div className="table-scroll">
         <table className="kbtable">
           <thead>
             <tr>
-              <th style={{ textAlign: 'left' }}>{t('col_name')}</th>
-              <th style={{ textAlign: 'left' }}>{t('col_level')}</th>
+              <th className="dlg-left">{t('col_name')}</th>
+              <th className="dlg-left">{t('col_level')}</th>
               <th>{t('dlc_col_visible')}</th>
-              <th style={{ textAlign: 'left' }}>{t('dlc_col_content')}</th>
-              <th style={{ textAlign: 'right' }}>{t('dlc_col_actions')}</th>
+              <th className="dlg-left">{t('dlc_col_content')}</th>
+              <th className="dlg-right">{t('dlc_col_actions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -53,29 +50,29 @@ export function ManageCadDialog(): ReactElement {
               const box = cadBoxOf(c);
               return (
                 <tr key={c.id}>
-                  <td style={{ minWidth: 180 }}>
+                  <td className="dlg-min180">
                     <TextField
                       id={`cad-manage-name-${c.id}`}
                       value={c.name}
                       onCommit={(v) => renameCad(c, v)}
                     />
                   </td>
-                  <td style={{ whiteSpace: 'nowrap' }}>{cadLevelName(p, c)}</td>
-                  <td style={{ textAlign: 'center' }}>
-                    <input
-                      type="checkbox"
-                      aria-label={t('dlc_aria_cad_visible', { name: c.name })}
+                  <td className="dlg-nowrap">{cadLevelName(p, c)}</td>
+                  <td className="dlg-center">
+                    <Alternar
                       checked={c.visible !== false}
-                      onChange={(e) => setCadVisible(c, e.target.checked)}
-                    />
+                      onChange={(v) => setCadVisible(c, v)}
+                    >
+                      <span className="dlg-sr-only">{t('dlc_aria_cad_visible', { name: c.name })}</span>
+                    </Alternar>
                   </td>
-                  <td style={{ whiteSpace: 'nowrap', color: 'var(--fg-soft)' }}>
+                  <td className="dlg-nowrap dlg-muted">
                     {t('dlc_cad_content', { layers: c.layers.length, paths: c.paths.length, texts: c.texts.length })}
                   </td>
-                  <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
-                    <button className="btn small" onClick={() => selectCad(c)} title={t('dlc_tip_cad_select')}>{t('dlc_btn_select')}</button>{' '}
-                    <button
-                      className="btn small"
+                  <td className="dlg-right dlg-nowrap">
+                    <Botao variante="small" onClick={() => selectCad(c)} title={t('dlc_tip_cad_select')}>{t('dlc_btn_select')}</Botao>{' '}
+                    <Botao
+                      variante="small"
                       onClick={() => {
                         selectCad(c);
                         frameCad(c);
@@ -84,8 +81,8 @@ export function ManageCadDialog(): ReactElement {
                       title={t('dlc_tip_cad_frame')}
                     >
                       {t('dlc_btn_zoom_fit')}
-                    </button>{' '}
-                    <button className="btn small" onClick={() => removeCad(c)} title={t('dlc_tip_cad_delete')}>{t('dlc_btn_delete')}</button>
+                    </Botao>{' '}
+                    <Botao variante="small" onClick={() => removeCad(c)} title={t('dlc_tip_cad_delete')}>{t('dlc_btn_delete')}</Botao>
                   </td>
                 </tr>
               );
@@ -95,9 +92,7 @@ export function ManageCadDialog(): ReactElement {
         </div>
       )}
       {cads.length > 0 ? (
-        <p style={{ margin: '10px 0 0', fontSize: 11.5, color: 'var(--fg-soft)' }}>
-          {t('dlc_cad_snap_hint')}
-        </p>
+        <Dica>{t('dlc_cad_snap_hint')}</Dica>
       ) : null}
     </Dialog>
   );

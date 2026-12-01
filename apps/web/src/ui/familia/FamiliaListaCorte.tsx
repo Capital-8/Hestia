@@ -29,6 +29,7 @@ import {
 } from './familiaPlanoChapa.ts';
 import './familiaCorte.css';
 import './familiaPlanoChapa.css';
+import { Alternar } from '../kit/index.ts';
 
 /**
  * Aba "Plano de chapa": uma seção por tipo de chapa usada, com tamanho, refilo, serra e veio editáveis, o desenho de
@@ -95,14 +96,9 @@ function ConfigDaChapa({ item, ajustes, aoMudar }: PropsConfig): ReactElement {
       {campo('altura', 'famcorte_altura')}
       {campo('refilo', 'famcorte_refilo')}
       {campo('kerf', 'famcorte_serra')}
-      <label className="fam-plano-check" title={tm('famcorte_veio_dica')}>
-        <input
-          type="checkbox"
-          checked={item.config.veio}
-          onChange={(e) => aoMudar((atual) => comAjuste(atual, id, 'veio', e.target.checked))}
-        />
-        {tm('famcorte_veio')}
-      </label>
+      <span className="fam-plano-check" title={tm('famcorte_veio_dica')}>
+        <Alternar checked={item.config.veio} onChange={(v) => aoMudar((atual) => comAjuste(atual, id, 'veio', v))}>{tm('famcorte_veio')}</Alternar>
+      </span>
       {PRESETS_CHAPA.map((preset) => (
         <button
           key={preset.id}
@@ -154,10 +150,10 @@ function DesenhoDaChapa({ item, indice }: { item: PlanoDaChapa; indice: number }
             <title>{`${nomeCompleto} — ${medida} mm`}</title>
             <rect className="fam-lista-peca" x={posicao.x} y={y} width={posicao.w} height={posicao.h} />
             {nome !== '' && (
-              <text className="fam-lista-peca-nome" style={{ fontSize: fonte }} x={cx} y={duasLinhas ? cy - fonte * 0.15 : cy + fonte * 0.35} textAnchor="middle">{nome}</text>
+              <text className="fam-lista-peca-nome" fontSize={fonte} x={cx} y={duasLinhas ? cy - fonte * 0.15 : cy + fonte * 0.35} textAnchor="middle">{nome}</text>
             )}
             {duasLinhas && (
-              <text className="fam-lista-peca-medida" style={{ fontSize: fonte }} x={cx} y={cy + fonte * 1.05} textAnchor="middle">
+              <text className="fam-lista-peca-medida" fontSize={fonte} x={cx} y={cy + fonte * 1.05} textAnchor="middle">
                 {textoQueCabe(`${medida}${posicao.girada ? ' ↻' : ''}`, posicao.w - 8, fonte)}
               </text>
             )}

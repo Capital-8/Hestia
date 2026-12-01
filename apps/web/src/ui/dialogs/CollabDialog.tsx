@@ -6,8 +6,9 @@ import { isRtcOfferCode } from '../../collab/webrtc.ts';
 import { editor } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
+import { Abas, Aviso, Botao, Lista, Rodape, Secao, Vazio, vars } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
-import { ALERT, COL, CARD, FIELD, HIGHLIGHT, LBL, PendingRequestsCard, ROW, ShareLinkCard, roleLabel, type TFunc } from './collabDialogParts.tsx';
+import { PendingRequestsCard, ShareLinkCard, roleLabel, type TFunc } from './collabDialogParts.tsx';
 import { P2pErrorText, P2pGuestAnswer, P2pHostPanel, P2pModeSelect, P2pRestrictedWarning, type P2pHostMode } from './CollabP2pPanel.tsx';
 
 type CollabTab = 'session' | 'join' | 'peers' | 'activity' | 'worksets';
@@ -15,6 +16,8 @@ type CollabTab = 'session' | 'join' | 'peers' | 'activity' | 'worksets';
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const resolveTab = (arg: string | null): CollabTab =>
   arg === 'join' || arg === 'peers' || arg === 'activity' || arg === 'worksets' ? arg : 'session';
+
+/** Cor vinda dos dados (presença do par), não uma cor fixa do tema. */
 
 const viewLabel = (view: CollabPresence['view'], t: TFunc): string =>
   t(view === 'plan' ? 'collab_view_plan' : view === '3d' ? 'collab_view_3d' : view === 'section' ? 'collab_view_section' : view === 'sheet' ? 'collab_view_sheet' : 'collab_view_face');
@@ -91,12 +94,12 @@ export function CollabDialog(): ReactElement {
   };
 
   const peersCountLabel = pendingRequests.length > 0 ? `${peers.length} + ${pendingRequests.length}` : String(peers.length);
-  const tabs: Array<{ id: CollabTab; label: string }> = [
-    { id: 'session', label: t('collab_tab_session') },
-    { id: 'join', label: t('collab_tab_join') },
-    { id: 'peers', label: mode === 'off' ? t('collab_tab_peers') : `${t('collab_tab_peers')} (${peersCountLabel})` },
-    { id: 'activity', label: t('collab_tab_activity') },
-    { id: 'worksets', label: t('collab_tab_worksets') },
+  const tabs: Array<{ id: CollabTab; rotulo: string }> = [
+    { id: 'session', rotulo: t('collab_tab_session') },
+    { id: 'join', rotulo: t('collab_tab_join') },
+    { id: 'peers', rotulo: mode === 'off' ? t('collab_tab_peers') : `${t('collab_tab_peers')} (${peersCountLabel})` },
+    { id: 'activity', rotulo: t('collab_tab_activity') },
+    { id: 'worksets', rotulo: t('collab_tab_worksets') },
   ];
 
   const showPending = mode === 'host' && pendingRequests.length > 0;
@@ -108,215 +111,214 @@ export function CollabDialog(): ReactElement {
       size="wide"
       onClose={close}
       footer={
-        <>
-          {mode !== 'off' ? <span className="badge">{syncLabel}</span> : null}
-          <span style={{ flex: 1 }} />
-          <button type="button" className="btn primary" onClick={close}>{t('collab_close')}</button>
-        </>
+        <Rodape
+          extras={mode !== 'off' ? <span className="badge">{syncLabel}</span> : undefined}
+          onFechar={close}
+        />
       }
     >
-      <div style={{ ...ROW, justifyContent: 'space-between', marginBottom: 10, borderBottom: '1px solid var(--line)' }}>
-        <div className="dtabs" role="tablist" style={{ flex: 1, marginBottom: 0, borderBottom: 'none' }}>
-          {tabs.map((item) => (
-            <button key={item.id} type="button" role="tab" aria-selected={tab === item.id} className={`dtab${tab === item.id ? ' on' : ''}`} onClick={() => setTab(item.id)}>
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <span className="badge" style={{ color: 'var(--warn)', borderColor: 'var(--warn)', fontWeight: 600, flexShrink: 0 }}>Experimental</span>
-      </div>
-
-      {errText ? <div role="alert" style={{ ...ALERT, marginBottom: 10 }}>{errText}</div> : null}
+      {errText ? <Aviso nivel="erro">{errText}</Aviso> : null}
 
       {mode === 'guest' && approvalStatus === 'waiting' ? (
-        <div role="status" style={{ ...HIGHLIGHT, ...COL, gap: 6, marginBottom: 10 }}>
-          <strong style={{ fontSize: 12.5 }}>{t('collab_waiting_title')}</strong>
-          <span style={{ fontSize: 12, color: 'var(--fg-soft)' }}>{t('collab_waiting_desc')}</span>
+        <div className="dlg-card dlg-col" role="status">
+          <strong className="dlg-small">{t('collab_waiting_title')}</strong>
+          <span className="dlg-small dlg-muted">{t('collab_waiting_desc')}</span>
           <div>
-            <button type="button" className="btn small danger" onClick={() => collabManager.stopSession()}>{t('collab_waiting_cancel')}</button>
+            <Botao variante="danger" onClick={() => collabManager.stopSession()}>{t('collab_waiting_cancel')}</Botao>
           </div>
         </div>
       ) : null}
 
-      {tab === 'session' ? (
-        <div style={COL}>
-          {showPending ? <PendingRequestsCard requests={pendingRequests} t={t} /> : null}
-          <fieldset className="dsec">
-            <legend>{t('collab_tab_session')}</legend>
-            <div style={{ marginBottom: 10 }}><P2pModeSelect value={p2pActive ? 'p2p' : 'lan'} disabled={mode !== 'off'} onChange={setHostMode} t={t} /></div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
-              <label style={FIELD}>
-                <span style={LBL}>{t('collab_your_name')}</span>
-                <input className="input wide" value={nameInput} onChange={(e) => commitName(e.target.value)} />
-              </label>
-              <label style={FIELD}>
-                <span style={LBL}>{t('collab_ws_url')}</span>
-                <input className="input wide" placeholder={t('collab_ws_placeholder')} value={wsInput} onChange={(e) => commitWs(e.target.value)} />
-                <span className="hint" style={{ padding: 0, fontSize: 11 }}>{t('collab_relay_hint')}</span>
-              </label>
-            </div>
-            <div style={{ ...ROW, marginTop: 10 }}>
-              {mode === 'off' ? (
-                <button type="button" className="btn primary" onClick={() => (hostMode === 'p2p' ? collabManager.startHostingP2p(nameInput.trim() || undefined) : collabManager.startHosting({ hostName: nameInput.trim() || undefined, wsEndpoint: wsInput.trim() || undefined }))}>
-                  {t('collab_start_host')}
-                </button>
-              ) : (
-                <>
-                  <span className="badge">{statusBadge}</span>
-                  {roomId ? <span className="badge">{t('collab_room_id', { id: roomId })}</span> : null}
-                  {hostName ? <span className="badge">{t('collab_host_label', { name: hostName })}</span> : null}
-                  {myRole === 'viewer' ? <span className="badge" style={{ color: 'var(--warn)', borderColor: 'var(--warn)' }}>{t('collab_readonly_banner')}</span> : null}
-                  <span style={{ flex: 1 }} />
-                  <button type="button" className="btn" onClick={() => collabManager.requestSync()}>{t('collab_sync_now')}</button>
-                  <button type="button" className="btn danger" onClick={() => collabManager.stopSession()}>
-                    {mode === 'host' ? t('collab_stop_session') : t('collab_leave_session')}
-                  </button>
-                </>
-              )}
-            </div>
-          </fieldset>
-
-          {p2pActive ? <P2pRestrictedWarning t={t} /> : null}
-          {mode === 'host' && transportKind === 'p2p' ? <P2pHostPanel t={t} /> : null}
-          {!p2pActive && (mode === 'host' || links.length > 0) ? (
-            <fieldset className="dsec">
-              <legend>{t('collab_links_title')}</legend>
-              {mode === 'host' ? (
-                <div style={{ ...ROW, marginBottom: 8 }}>
-                  <button type="button" className="btn small" onClick={() => collabManager.createLink('viewer')}>{t('collab_new_link_viewer')}</button>
-                  <button type="button" className="btn small primary" onClick={() => collabManager.createLink('editor')}>{t('collab_new_link_editor')}</button>
-                </div>
-              ) : null}
-              <div style={COL}>
-                {links.map((link) => (
-                  <ShareLinkCard
-                    key={link.id}
-                    link={link}
-                    projectName={projectName}
-                    copiedId={copiedId}
-                    qrLinkId={qrLinkId}
-                    onCopy={handleCopy}
-                    onToggleQr={(id) => setQrLinkId((cur) => (cur === id ? null : id))}
-                    t={t}
-                  />
-                ))}
-              </div>
-            </fieldset>
-          ) : null}
-        </div>
-      ) : null}
-
-      {tab === 'join' ? (
-        <fieldset className="dsec">
-          <legend>{t('collab_join_title')}</legend>
-          <div style={COL}>
-            <label style={FIELD}>
-              <span style={LBL}>{t('collab_your_name')}</span>
-              <input className="input wide" value={nameInput} onChange={(e) => commitName(e.target.value)} />
-            </label>
-            <label style={FIELD}>
-              <span style={LBL}>{t('collab_join_input_label')}</span>
-              <input className="input wide" placeholder={t('collab_join_input_placeholder')} value={joinInput} onChange={(e) => { setJoinInput(e.target.value); setJoinError(null); }} />
-            </label>
-            <label style={FIELD}>
-              <span style={LBL}>{t('collab_ws_url')}</span>
-              <input className="input wide" placeholder={t('collab_ws_placeholder')} value={wsInput} onChange={(e) => commitWs(e.target.value)} />
-            </label>
-            {joinError ? <div role="alert" style={{ color: 'var(--danger)', fontSize: 12 }}>{joinError}</div> : null}
-            <P2pErrorText t={t} />
-            <P2pGuestAnswer t={t} />
-            <div>
-              <button type="button" className="btn primary" disabled={joining || !joinInput.trim()} onClick={() => void handleJoin()}>{t('collab_join_btn')}</button>
-            </div>
-          </div>
-        </fieldset>
-      ) : null}
-
-      {tab === 'peers' ? (
-        <div style={COL}>
-          {showPending ? <PendingRequestsCard requests={pendingRequests} t={t} /> : null}
-          {peers.length === 0 ? <p className="hint">{t('collab_peers_empty')}</p> : (
-            <div style={{ ...COL, gap: 6 }}>
-              {peers.map((peer: CollabPeer) => {
-                const isSelf = peer.id === myPeerId;
-                const isFollowing = followingPeerId === peer.id;
-                const selCount = peer.presence?.selection.length ?? 0;
-                return (
-                  <div key={peer.id} style={{ ...CARD, ...ROW }}>
-                    <span style={{ width: 10, height: 10, borderRadius: '50%', background: peer.color, flexShrink: 0 }} />
-                    <strong>{peer.name}</strong>
-                    {isSelf ? <span className="badge">{t('collab_you_tag')}</span> : null}
-                    <span className="badge">{roleLabel(peer.role, t)}</span>
-                    <span className="hint" style={{ padding: 0, fontSize: 11.5 }}>
-                      {peer.presence ? `${viewLabel(peer.presence.view, t)} · ${withArg(t('collab_selected_count', { count: selCount, n: selCount }), String(selCount))}` : '—'}
-                    </span>
-                    <span style={{ flex: 1 }} />
-                    {!isSelf ? (
-                      <button type="button" className={`btn small${isFollowing ? ' primary' : ''}`} onClick={() => collabManager.followPeer(isFollowing ? null : peer.id)}>
-                        {isFollowing ? t('collab_unfollow') : t('collab_follow')}
-                      </button>
-                    ) : null}
-                    {mode === 'host' && peer.role !== 'host' ? (
-                      <>
-                        <select className="select" aria-label={roleLabel(peer.role, t)} value={peer.role} onChange={(e) => collabManager.setPeerRole(peer.id, e.target.value as CollabLinkRole)}>
-                          <option value="viewer">{t('collab_role_viewer')}</option>
-                          <option value="editor">{t('collab_role_editor')}</option>
-                        </select>
-                        <button type="button" className="btn small" onClick={() => collabManager.handOverHost(peer.id)}>{t('collab_make_host')}</button>
-                        <button type="button" className="btn small danger" onClick={() => collabManager.kickPeer(peer.id)}>{t('collab_kick')}</button>
-                      </>
-                    ) : null}
+      <div className="dlg-row-nowrap dlg-mb">
+        <div className="dlg-grow">
+          <Abas
+            ariaLabel={t('collab_title')}
+            abas={tabs}
+            ativa={tab}
+            onChange={(id) => setTab(id as CollabTab)}
+          >
+            {tab === 'session' ? (
+              <div className="dlg-col">
+                {showPending ? <PendingRequestsCard requests={pendingRequests} t={t} /> : null}
+                <Secao titulo={t('collab_tab_session')}>
+                  <div className="dlg-mb"><P2pModeSelect value={p2pActive ? 'p2p' : 'lan'} disabled={mode !== 'off'} onChange={setHostMode} t={t} /></div>
+                  <div className="dlg-cols-2">
+                    <label className="dlg-col-4">
+                      <span className="dlg-small dlg-muted">{t('collab_your_name')}</span>
+                      <input className="input wide" value={nameInput} onChange={(e) => commitName(e.target.value)} />
+                    </label>
+                    <label className="dlg-col-4">
+                      <span className="dlg-small dlg-muted">{t('collab_ws_url')}</span>
+                      <input className="input wide" placeholder={t('collab_ws_placeholder')} value={wsInput} onChange={(e) => commitWs(e.target.value)} />
+                      <span className="dlg-small dlg-muted">{t('collab_relay_hint')}</span>
+                    </label>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      ) : null}
+                  <div className="dlg-row dlg-mt">
+                    {mode === 'off' ? (
+                      <Botao variante="primary" onClick={() => (hostMode === 'p2p' ? collabManager.startHostingP2p(nameInput.trim() || undefined) : collabManager.startHosting({ hostName: nameInput.trim() || undefined, wsEndpoint: wsInput.trim() || undefined }))}>
+                        {t('collab_start_host')}
+                      </Botao>
+                    ) : (
+                      <>
+                        <span className="badge">{statusBadge}</span>
+                        {roomId ? <span className="badge">{t('collab_room_id', { id: roomId })}</span> : null}
+                        {hostName ? <span className="badge">{t('collab_host_label', { name: hostName })}</span> : null}
+                        {myRole === 'viewer' ? <span className="badge dlg-badge-warn">{t('collab_readonly_banner')}</span> : null}
+                        <span className="dlg-spacer" />
+                        <Botao onClick={() => collabManager.requestSync()}>{t('collab_sync_now')}</Botao>
+                        <Botao variante="danger" onClick={() => collabManager.stopSession()}>
+                          {mode === 'host' ? t('collab_stop_session') : t('collab_leave_session')}
+                        </Botao>
+                      </>
+                    )}
+                  </div>
+                </Secao>
 
-      {tab === 'activity' ? (
-        <div style={COL}>
-          <div style={ROW}>
-            <button type="button" className="btn small" disabled={mode === 'off' || myRole === 'viewer'} onClick={() => collabManager.undo()}>
-              {t('collab_undo_mine')}
-            </button>
-          </div>
-          {lastConflict ? (
-            <div role="alert" style={ALERT}>{t('collab_conflict_undo', { author: lastConflict.author || '—' })}</div>
-          ) : null}
-          {activity.length === 0 ? <p className="hint">{t('collab_activity_empty')}</p> : (
-            <div style={{ ...COL, gap: 4 }}>
-              {[...activity].reverse().map((item) => (
-                <div key={item.id} style={{ ...CARD, ...ROW, padding: '6px 8px' }}>
-                  <span className="badge" style={{ borderColor: item.authorColor, color: item.authorColor, fontWeight: 600 }}>{item.authorName}</span>
-                  <span style={{ flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{item.label}</span>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11, color: 'var(--fg-soft)' }}>{new Date(item.timestamp).toLocaleTimeString()}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
+                {p2pActive ? <P2pRestrictedWarning t={t} /> : null}
+                {mode === 'host' && transportKind === 'p2p' ? <P2pHostPanel t={t} /> : null}
+                {!p2pActive && (mode === 'host' || links.length > 0) ? (
+                  <Secao titulo={t('collab_links_title')}>
+                    {mode === 'host' ? (
+                      <div className="dlg-row dlg-mb-sm">
+                        <Botao variante="small" onClick={() => collabManager.createLink('viewer')}>{t('collab_new_link_viewer')}</Botao>
+                        <Botao variante="primary" onClick={() => collabManager.createLink('editor')}>{t('collab_new_link_editor')}</Botao>
+                      </div>
+                    ) : null}
+                    <div className="dlg-col">
+                      {links.map((link) => (
+                        <ShareLinkCard
+                          key={link.id}
+                          link={link}
+                          projectName={projectName}
+                          copiedId={copiedId}
+                          qrLinkId={qrLinkId}
+                          onCopy={handleCopy}
+                          onToggleQr={(id) => setQrLinkId((cur) => (cur === id ? null : id))}
+                          t={t}
+                        />
+                      ))}
+                    </div>
+                  </Secao>
+                ) : null}
+              </div>
+            ) : null}
 
-      {tab === 'worksets' ? (
-        <fieldset className="dsec">
-          <legend>{t('collab_locks_title')}</legend>
-          {locks.length === 0 ? <p className="hint">{t('collab_locks_empty')}</p> : (
-            <div style={{ ...COL, gap: 6 }}>
-              {locks.map(({ elementId, peer }) => (
-                <div key={elementId} style={{ ...CARD, ...ROW, padding: '6px 8px' }}>
-                  <span style={{ width: 10, height: 10, borderRadius: '50%', background: peer.color, flexShrink: 0 }} />
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: 11.5 }}>{elementId}</span>
-                  <span style={{ flex: 1 }} />
-                  <span className="hint" style={{ padding: 0, fontSize: 11.5 }}>
-                    {withArg(t('collab_locked_by', { name: peer.name, author: peer.name }), peer.name)}
-                  </span>
+            {tab === 'join' ? (
+              <Secao titulo={t('collab_join_title')}>
+                <div className="dlg-col">
+                  <label className="dlg-col-4">
+                    <span className="dlg-small dlg-muted">{t('collab_your_name')}</span>
+                    <input className="input wide" value={nameInput} onChange={(e) => commitName(e.target.value)} />
+                  </label>
+                  <label className="dlg-col-4">
+                    <span className="dlg-small dlg-muted">{t('collab_join_input_label')}</span>
+                    <input className="input wide" placeholder={t('collab_join_input_placeholder')} value={joinInput} onChange={(e) => { setJoinInput(e.target.value); setJoinError(null); }} />
+                  </label>
+                  <label className="dlg-col-4">
+                    <span className="dlg-small dlg-muted">{t('collab_ws_url')}</span>
+                    <input className="input wide" placeholder={t('collab_ws_placeholder')} value={wsInput} onChange={(e) => commitWs(e.target.value)} />
+                  </label>
+                  {joinError ? <Aviso nivel="erro">{joinError}</Aviso> : null}
+                  <P2pErrorText t={t} />
+                  <P2pGuestAnswer t={t} />
+                  <div>
+                    <Botao variante="primary" disabled={joining || !joinInput.trim()} onClick={() => void handleJoin()}>{t('collab_join_btn')}</Botao>
+                  </div>
                 </div>
-              ))}
-            </div>
-          )}
-        </fieldset>
-      ) : null}
+              </Secao>
+            ) : null}
+
+            {tab === 'peers' ? (
+              <div className="dlg-col">
+                {showPending ? <PendingRequestsCard requests={pendingRequests} t={t} /> : null}
+                {peers.length === 0 ? <Vazio>{t('collab_peers_empty')}</Vazio> : (
+                  <div className="dlg-col">
+                    {peers.map((peer: CollabPeer) => {
+                      const isSelf = peer.id === myPeerId;
+                      const isFollowing = followingPeerId === peer.id;
+                      const selCount = peer.presence?.selection.length ?? 0;
+                      return (
+                        <div key={peer.id} className="dlg-card dlg-row">
+                          <span className="dlg-dot" style={vars({ '--cor': peer.color })} />
+                          <strong>{peer.name}</strong>
+                          {isSelf ? <span className="badge">{t('collab_you_tag')}</span> : null}
+                          <span className="badge">{roleLabel(peer.role, t)}</span>
+                          <span className="dlg-small dlg-muted">
+                            {peer.presence ? `${viewLabel(peer.presence.view, t)} · ${withArg(t('collab_selected_count', { count: selCount, n: selCount }), String(selCount))}` : '—'}
+                          </span>
+                          <span className="dlg-spacer" />
+                          {!isSelf ? (
+                            <Botao variante={isFollowing ? 'primary' : 'small'} onClick={() => collabManager.followPeer(isFollowing ? null : peer.id)}>
+                              {isFollowing ? t('collab_unfollow') : t('collab_follow')}
+                            </Botao>
+                          ) : null}
+                          {mode === 'host' && peer.role !== 'host' ? (
+                            <>
+                              <Lista
+                                ariaLabel={roleLabel(peer.role, t)}
+                                value={peer.role}
+                                onChange={(v) => collabManager.setPeerRole(peer.id, v as CollabLinkRole)}
+                                opcoes={[
+                                  { valor: 'viewer', rotulo: t('collab_role_viewer') },
+                                  { valor: 'editor', rotulo: t('collab_role_editor') },
+                                ]}
+                              />
+                              <Botao variante="small" onClick={() => collabManager.handOverHost(peer.id)}>{t('collab_make_host')}</Botao>
+                              <Botao variante="danger" onClick={() => collabManager.kickPeer(peer.id)}>{t('collab_kick')}</Botao>
+                            </>
+                          ) : null}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {tab === 'activity' ? (
+              <div className="dlg-col">
+                <div className="dlg-row">
+                  <Botao variante="small" disabled={mode === 'off' || myRole === 'viewer'} onClick={() => collabManager.undo()}>
+                    {t('collab_undo_mine')}
+                  </Botao>
+                </div>
+                {lastConflict ? <Aviso nivel="erro">{t('collab_conflict_undo', { author: lastConflict.author || '—' })}</Aviso> : null}
+                {activity.length === 0 ? <Vazio>{t('collab_activity_empty')}</Vazio> : (
+                  <div className="dlg-col-4">
+                    {[...activity].reverse().map((item) => (
+                      <div key={item.id} className="dlg-card dlg-row">
+                        <span className="badge dlg-autor" style={vars({ '--cor': item.authorColor })}>{item.authorName}</span>
+                        <span className="dlg-grow dlg-ellipsis">{item.label}</span>
+                        <span className="dlg-mono dlg-small dlg-muted">{new Date(item.timestamp).toLocaleTimeString()}</span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            ) : null}
+
+            {tab === 'worksets' ? (
+              <Secao titulo={t('collab_locks_title')}>
+                {locks.length === 0 ? <Vazio>{t('collab_locks_empty')}</Vazio> : (
+                  <div className="dlg-col">
+                    {locks.map(({ elementId, peer }) => (
+                      <div key={elementId} className="dlg-card dlg-row">
+                        <span className="dlg-dot" style={vars({ '--cor': peer.color })} />
+                        <span className="dlg-mono dlg-small">{elementId}</span>
+                        <span className="dlg-spacer" />
+                        <span className="dlg-small dlg-muted">
+                          {withArg(t('collab_locked_by', { name: peer.name, author: peer.name }), peer.name)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </Secao>
+            ) : null}
+          </Abas>
+        </div>
+        <span className="badge dlg-chip-warn">Experimental</span>
+      </div>
     </Dialog>
   );
 }

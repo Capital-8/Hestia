@@ -1,7 +1,7 @@
 import type { ReactElement } from 'react';
 import { openingTiltAxis, type OpeningType } from '@hestia/model';
-import { NumField } from '../../../fields.tsx';
 import { useT } from '../../../../editor/i18n.ts';
+import { CampoNumero, LinhaCampo, Lista } from '../../../kit/index.ts';
 import { setTiltAxis } from '../openingTypeControls.ts';
 import { usePanelKit, type PanelProps } from './panelKit.tsx';
 import { HingesRow } from './hardwareRows.tsx';
@@ -14,39 +14,43 @@ export function SashesPanel(props: PanelProps): ReactElement {
   const k = usePanelKit(d, onChange);
   return (
     <>
-      <div className="field-row"><label htmlFor="op-kind" title={t('dlo_f_opening_type_tip')}>{t('dlo_f_opening_type')}</label><span id="op-kind">{family?.name ?? t('dlo_family_other')}</span></div>
+      <LinhaCampo rotulo={t('dlo_f_opening_type')} id="op-kind">
+        <span id="op-kind">{family?.name ?? t('dlo_family_other')}</span>
+      </LinhaCampo>
       {leaves.length > 1 ? (
-        <div className="field-row">
-          <label htmlFor="op-leaves">{t('dlo_f_leaves')}</label>
-          <select id="op-leaves" className="select" value={d.leaves} onChange={(e) => k.set({ leaves: Number(e.target.value) as OpeningType['leaves'] })}>
-            {leaves.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-          </select>
-        </div>
+        <LinhaCampo rotulo={t('dlo_f_leaves')} id="op-leaves">
+          <Lista id="op-leaves" value={String(d.leaves)} onChange={(v) => k.set({ leaves: Number(v) as OpeningType['leaves'] })} opcoes={leaves.map((o) => ({ valor: String(o.value), rotulo: o.label }))} />
+        </LinhaCampo>
       ) : null}
       <AngleRows {...props} />
       {support.tiltAxis ? (
         <>
-          <div className="field-row">
-            <label htmlFor="op-tilt-axis" title={t('dlo_f_tilt_axis_tip')}>{t('dlo_f_tilt_axis')}</label>
-            <select
+          <LinhaCampo rotulo={t('dlo_f_tilt_axis')} id="op-tilt-axis">
+            <Lista
               id="op-tilt-axis"
-              className="select"
               value={openingTiltAxis(d) === 0.5 ? 'central' : 'eccentric'}
-              onChange={(e) => onChange(setTiltAxis(d, e.target.value === 'central' ? 0.5 : openingTiltAxis(d) === 0.5 ? 0.4 : openingTiltAxis(d)))}
-            >
-              <option value="central">{t('dlo_o_tilt_center')}</option>
-              <option value="eccentric">{t('dlo_o_tilt_eccentric')}</option>
-            </select>
-          </div>
+              onChange={(v) => onChange(setTiltAxis(d, v === 'central' ? 0.5 : openingTiltAxis(d) === 0.5 ? 0.4 : openingTiltAxis(d)))}
+              opcoes={[
+                { valor: 'central', rotulo: t('dlo_o_tilt_center') },
+                { valor: 'eccentric', rotulo: t('dlo_o_tilt_eccentric') },
+              ]}
+            />
+          </LinhaCampo>
           {openingTiltAxis(d) !== 0.5 ? (
-            <div className="field-row"><label htmlFor="op-tilt-axis-value">{t('dlo_f_tilt_axis_height')}</label><NumField id="op-tilt-axis-value" value={openingTiltAxis(d) * 100} decimals={0} suffix="%" min={20} max={80} onCommit={(v) => onChange(setTiltAxis(d, v / 100))} /></div>
+            <LinhaCampo rotulo={t('dlo_f_tilt_axis_height')} id="op-tilt-axis-value">
+              <CampoNumero id="op-tilt-axis-value" value={openingTiltAxis(d) * 100} decimals={0} suffix="%" min={20} max={80} onCommit={(v) => onChange(setTiltAxis(d, v / 100))} />
+            </LinhaCampo>
           ) : null}
         </>
       ) : null}
       {support.grid ? (
         <>
-          <div className="field-row"><label htmlFor="op-grid-c">{t('dlo_f_grid_cols')}</label><NumField id="op-grid-c" value={k.grid.cols} decimals={0} onCommit={(v) => k.setField('grid', { cols: v, rows: k.grid.rows }, k.gridFallback)} /></div>
-          <div className="field-row"><label htmlFor="op-grid-r">{t('dlo_f_grid_rows')}</label><NumField id="op-grid-r" value={k.grid.rows} decimals={0} onCommit={(v) => k.setField('grid', { cols: k.grid.cols, rows: v }, k.gridFallback)} /></div>
+          <LinhaCampo rotulo={t('dlo_f_grid_cols')} id="op-grid-c">
+            <CampoNumero id="op-grid-c" value={k.grid.cols} decimals={0} onCommit={(v) => k.setField('grid', { cols: v, rows: k.grid.rows }, k.gridFallback)} />
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('dlo_f_grid_rows')} id="op-grid-r">
+            <CampoNumero id="op-grid-r" value={k.grid.rows} decimals={0} onCommit={(v) => k.setField('grid', { cols: k.grid.cols, rows: v }, k.gridFallback)} />
+          </LinhaCampo>
         </>
       ) : null}
       <HingesRow {...props} />

@@ -5,6 +5,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { importCadFile } from '../../editor/cadImport.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { Aviso, LinhaCampo, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /** Unidades do DXF, com a chave do rótulo do seletor. */
@@ -87,28 +88,28 @@ export function ImportCadDialog(): ReactElement {
       onClose={close}
       size="mid"
       footer={
-        <>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('dlc_btn_cancel')}</button>
-          <button className="btn primary" onClick={() => void doImport()} disabled={!file || busy}>
-            {busy ? t('dlc_importing') : t('dlc_btn_import')}
-          </button>
-        </>
+        <Rodape
+          onCancelar={close}
+          onOk={() => void doImport()}
+          okDesabilitado={!file || busy}
+          rotuloOk={busy ? t('dlc_importing') : t('dlc_btn_import')}
+        />
       }
     >
-      <label className="fm-field" style={{ display: 'block', marginBottom: 10 }}>
-        {t('dlc_cad_file')}
-        <input
-          type="file"
-          accept=".dxf"
-          aria-label={t('dlc_cad_file')}
-          onChange={(e) => void choose(e.target.files?.[0])}
-          style={{ marginLeft: 8 }}
-        />
-      </label>
+      <LinhaCampo rotulo={t('dlc_cad_file')}>
+        {(id) => (
+          <input
+            id={id}
+            type="file"
+            accept=".dxf"
+            aria-label={t('dlc_cad_file')}
+            onChange={(e) => void choose(e.target.files?.[0])}
+          />
+        )}
+      </LinhaCampo>
 
       {preview ? (
-        <p role="status" style={{ margin: '0 0 10px', opacity: 0.8 }}>
+        <p className="dlg-muted dlg-mb-sm" role="status">
           <b>{preview.name}</b> — {t('dlc_cad_preview', { layers: preview.layers.length, paths: preview.paths.length, texts: preview.texts.length })}
           {' '}{t('dlc_cad_detected_unit')} <b>{preview.unit}</b>.
           {preview.warnings.length > 0 && (
@@ -121,31 +122,44 @@ export function ImportCadDialog(): ReactElement {
         </p>
       ) : null}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '6px 10px', alignItems: 'center' }}>
-        <label htmlFor="cad-level">{t('col_level')}</label>
-        <select id="cad-level" value={levelId} onChange={(e) => setLevelId(e.target.value)}>
-          {p.levels.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-        </select>
+      <LinhaCampo rotulo={t('col_level')} id="cad-level">
+        {(id) => (
+          <Lista
+            id={id}
+            value={levelId}
+            onChange={setLevelId}
+            opcoes={p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))}
+          />
+        )}
+      </LinhaCampo>
 
-        <label htmlFor="cad-unit">{t('dlc_unit')}</label>
-        <select id="cad-unit" value={unit} onChange={(e) => setUnit(e.target.value as CadUnit)}>
-          {UNITS.map((u) => <option key={u.value} value={u.value}>{t(u.labelKey)}</option>)}
-        </select>
+      <LinhaCampo rotulo={t('dlc_unit')} id="cad-unit">
+        {(id) => (
+          <Lista
+            id={id}
+            value={unit}
+            onChange={(v) => setUnit(v as CadUnit)}
+            opcoes={UNITS.map((u) => ({ valor: u.value, rotulo: t(u.labelKey) }))}
+          />
+        )}
+      </LinhaCampo>
 
-        <label htmlFor="cad-x">{t('dlc_cad_insert_xy')}</label>
-        <span style={{ display: 'flex', gap: 6 }}>
-          <input id="cad-x" className="input" value={x} onChange={(e) => setX(e.target.value)} style={{ width: 90 }} />
-          <input aria-label={t('dlc_aria_cad_insert_y')} className="input" value={y} onChange={(e) => setY(e.target.value)} style={{ width: 90 }} />
+      <LinhaCampo rotulo={t('dlc_cad_insert_xy')} id="cad-x">
+        <span className="dlg-row">
+          <input id="cad-x" className="input dlg-w90" value={x} onChange={(e) => setX(e.target.value)} aria-label={t('dlc_cad_insert_xy')} />
+          <input aria-label={t('dlc_aria_cad_insert_y')} className="input dlg-w90" value={y} onChange={(e) => setY(e.target.value)} />
         </span>
+      </LinhaCampo>
 
-        <label htmlFor="cad-rot">{t('dlc_rotation')}</label>
-        <input id="cad-rot" className="input" value={rotation} onChange={(e) => setRotation(e.target.value)} style={{ width: 90 }} />
+      <LinhaCampo rotulo={t('dlc_rotation')} id="cad-rot">
+        {(id) => <input id={id} className="input dlg-w90" value={rotation} onChange={(e) => setRotation(e.target.value)} />}
+      </LinhaCampo>
 
-        <label htmlFor="cad-scale">{t('scale')}</label>
-        <input id="cad-scale" className="input" value={scale} onChange={(e) => setScale(e.target.value)} style={{ width: 90 }} />
-      </div>
+      <LinhaCampo rotulo={t('scale')} id="cad-scale">
+        {(id) => <input id={id} className="input dlg-w90" value={scale} onChange={(e) => setScale(e.target.value)} />}
+      </LinhaCampo>
 
-      {error ? <p role="alert" style={{ color: '#b91c1c', marginTop: 10 }}>{error}</p> : null}
+      {error ? <Aviso nivel="erro">{error}</Aviso> : null}
     </Dialog>
   );
 }

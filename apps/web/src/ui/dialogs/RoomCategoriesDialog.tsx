@@ -4,6 +4,8 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { Dialog } from './Dialog.tsx';
 import { useT } from '../../editor/i18n.ts';
+import { Botao, Dica, Lista, Rodape } from '../kit/index.ts';
+import './kitMigrados.css';
 
 const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
 const HATCHES: Array<NonNullable<RoomCategory['hatch']>> = ['diagonal', 'cross', 'dots', 'solid', 'none'];
@@ -24,7 +26,7 @@ export function RoomCategoriesDialog(): ReactElement {
     editor.store.exec({ type: 'upsertRoomCategory', category: { ...c, ...patch } }, 'undo_edit_room_category');
   };
   const add = (): void => {
-    editor.store.exec({ type: 'upsertRoomCategory', category: { id: newId('rc'), name: t('dlt_rc_new'), code: '', color: '#dbe7f3', hatch: 'diagonal' } }, 'undo_create_room_category');
+    editor.store.exec({ type: 'upsertRoomCategory', category: { id: newId('rc'), name: t('dlt_rc_new'), code: '', color: DEFAULT_ROOM_CATEGORIES[0]!.color, hatch: 'diagonal' } }, 'undo_create_room_category');
   };
   const remove = (c: RoomCategory): void => {
     try {
@@ -39,7 +41,10 @@ export function RoomCategoriesDialog(): ReactElement {
       sub={t('dlt_rc_sub')}
       size="mid"
       onClose={close}
-      footer={<><button className="btn small" onClick={add}>{t('dlt_rc_new')}</button><span style={{ flex: 1 }} /><button className="btn primary" onClick={close}>{t('stt_close')}</button></>}
+      footer={<Rodape
+        esquerda={<Botao onClick={add}>{t('dlt_rc_new')}</Botao>}
+        onFechar={close}
+      />}
     >
       <table className="tbl">
         <thead>
@@ -50,18 +55,21 @@ export function RoomCategoriesDialog(): ReactElement {
             <tr key={c.id}>
               <td><input type="color" aria-label={t('dlt_a11y_color_of', { name: c.name })} value={c.color} onChange={(e) => update(c, { color: e.target.value })} /></td>
               <td><input className="input" aria-label={t('dlt_a11y_name_of', { name: c.name })} value={c.name} onChange={(e) => update(c, { name: e.target.value })} /></td>
-              <td><input className="input" aria-label={t('dlt_a11y_code_of', { name: c.name })} value={c.code ?? ''} onChange={(e) => update(c, { code: e.target.value })} style={{ width: 70 }} /></td>
+              <td><input className="input rc-code" aria-label={t('dlt_a11y_code_of', { name: c.name })} value={c.code ?? ''} onChange={(e) => update(c, { code: e.target.value })} /></td>
               <td>
-                <select className="select" aria-label={t('dlt_a11y_hatch_of', { name: c.name })} value={c.hatch ?? 'none'} onChange={(e) => update(c, { hatch: e.target.value as RoomCategory['hatch'] })}>
-                  {HATCHES.map((h) => <option key={h} value={h}>{hatchLabel(h)}</option>)}
-                </select>
+                <Lista
+                  ariaLabel={t('dlt_a11y_hatch_of', { name: c.name })}
+                  value={c.hatch ?? 'none'}
+                  opcoes={HATCHES.map((h) => ({ valor: h, rotulo: hatchLabel(h) }))}
+                  onChange={(v) => update(c, { hatch: v as RoomCategory['hatch'] })}
+                />
               </td>
-              <td><button className="btn small" onClick={() => remove(c)} title={t('dlt_delete_category_tip')}>{t('stt_delete')}</button></td>
+              <td><Botao variante="small" onClick={() => remove(c)} title={t('dlt_delete_category_tip')}>{t('stt_delete')}</Botao></td>
             </tr>
           ))}
         </tbody>
       </table>
-      <div className="hint">{t('dlt_rc_help')}</div>
+      <Dica>{t('dlt_rc_help')}</Dica>
     </Dialog>
   );
 }

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactElement, type ReactNode } from 'react';
 import { formatQuantity, fromDisplay, unitSymbol, type Quantity, type ResolvedUnits } from '@hestia/model';
 import { parseNumber, parseQuantityText } from '@hestia/tools';
 import { fmtNum, useT } from '../editor/i18n.ts';
@@ -137,8 +137,8 @@ export function NumField({ id, value, onCommit, decimals = 2, suffix, quantity, 
       <input
         id={id}
         ref={ref}
-        className={`input num${readOnly ? ' ro' : ''}${mixed ? ' mixed' : ''}`}
-        style={width ? { width } : undefined}
+        className={`input num${width ? ' num-w' : ''}${readOnly ? ' ro' : ''}${mixed ? ' mixed' : ''}`}
+        style={width ? ({ '--nf-w': `${width}px` } as CSSProperties) : undefined}
         value={text}
         title={title}
         placeholder={mixed ? t('prc_opt_varied') : placeholder ?? ''}
@@ -198,12 +198,13 @@ export function TextField({ id, value, onCommit, placeholder, mixed, disabled, i
   );
 }
 
-export function Check({ id, checked, onChange, children, disabled, mixed }: { id?: string; checked: boolean; onChange: (v: boolean) => void; children?: ReactNode; disabled?: boolean; mixed?: boolean }): ReactElement {
+export function Check({ id, checked, onChange, children, disabled, mixed, ariaLabel }: { id?: string; checked: boolean; onChange: (v: boolean) => void; children?: ReactNode; disabled?: boolean; mixed?: boolean; ariaLabel?: string }): ReactElement {
   return (
     <label className="check">
       <input
         id={id}
         type="checkbox"
+        aria-label={ariaLabel}
         checked={checked}
         disabled={disabled}
         ref={(el) => {

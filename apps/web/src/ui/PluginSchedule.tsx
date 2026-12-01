@@ -7,6 +7,7 @@ import { useUi } from '../editor/state.ts';
 import { buildPluginSchedule, scheduleCsvFile } from '../plugins/pluginSchedules.ts';
 import { pluginRegistry, usePluginRegistryVersion } from '../plugins/registry.ts';
 import { Dialog } from './dialogs/Dialog.tsx';
+import { Botao, Rodape } from './kit/index.ts';
 import { useUnits } from './useUnits.ts';
 import { txt } from './ribbon/model.ts';
 
@@ -38,7 +39,7 @@ export function PluginSchedule(): ReactElement | null {
   if (!arg) return null;
   if (!reg || !built) {
     return (
-      <Dialog title={t('sup_title')} size="narrow" onClose={fechar} footer={<button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>}>
+      <Dialog title={t('sup_title')} size="narrow" onClose={fechar} footer={<Rodape onFechar={fechar} />}>
         <p>{t('sup_e_missing')}</p>
       </Dialog>
     );
@@ -52,12 +53,7 @@ export function PluginSchedule(): ReactElement | null {
       sub={reg.pluginName}
       size="wide"
       onClose={fechar}
-      footer={(
-        <>
-          <button className="btn" onClick={exportar}>{t('sup_e_csv')}</button>
-          <button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>
-        </>
-      )}
+      footer={<Rodape extras={<Botao onClick={exportar}>{t('kit_exportar_csv')}</Botao>} onFechar={fechar} />}
     >
       {table.rows.length === 0 ? <p>{t('sup_e_empty')}</p> : (
         <table className="layers wsched">

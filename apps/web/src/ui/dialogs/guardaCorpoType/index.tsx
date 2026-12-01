@@ -20,7 +20,8 @@ import { editor, useProject } from '../../../editor/controller.ts';
 import { useI18n, useT } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
 import { NumField, TextField } from '../../fields.tsx';
-import { FamilyActions, FamilyCheck, FamilyHint, FamilyPair, FamilyRow, FamilySection, FamilySplit, FamilyTabs, FamilyTypeDialog } from '../familia/index.ts';
+import { Abas, Aviso, Botao, Lista } from '../../kit/index.ts';
+import { FamilyActions, FamilyCheck, FamilyHint, FamilyPair, FamilyRow, FamilySection, FamilySplit, FamilyTypeDialog } from '../familia/index.ts';
 import { novoBalaustre, novoCorrimao, novoPainel, novoTrilho } from './novos.ts';
 import { GuardaCorpoPreview } from './preview.tsx';
 
@@ -115,10 +116,10 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
       currentId={draft.id}
       onDuplicate={duplicate}
       name={{ id: 'gc-t-name', value: draft.name, onCommit: (v) => set({ name: v }) }}
-      footer={{ onDelete: remove, onApply: () => save(false), onOk: () => save(true), saveDisabled: !!issue, saveTitle: issue ?? undefined }}
+      rodapeConfig={{ onDelete: remove, onApply: () => save(false), onOk: () => save(true), saveDisabled: !!issue, saveTitle: issue ?? undefined }}
     >
-      <FamilyTabs tabs={ABAS.map((a) => ({ id: a, label: t(ABA_KEY[a]) }))} value={aba} onChange={setAba} />
-      {(issue || erro) && <div className="vr-error" role="alert">{erro ?? issue}</div>}
+      <Abas abas={ABAS.map((a) => ({ id: a, rotulo: t(ABA_KEY[a]) }))} ativa={aba} onChange={(id) => setAba(id as Aba)} />
+      {(issue || erro) && <Aviso nivel="erro">{erro ?? issue}</Aviso>}
       <FamilySplit
         main={<>
       {aba === 'geral' && (
@@ -135,10 +136,15 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
           </FamilyPair>
           <FamilyRow label={t('gc6c_cost')} htmlFor="gc-t-cost"><NumField id="gc-t-cost" value={draft.cost} min={0} onCommit={(v) => set({ cost: v })} /></FamilyRow>
           <FamilyRow label={t('gc6c_norm_type')} htmlFor="gc-t-norma">
-            <select id="gc-t-norma" className="select" value={draft.normaId ?? ''} onChange={(e) => set({ normaId: e.target.value || null })}>
-              <option value="">{t('gc6c_norm_project')}</option>
-              {Object.values(perfis).map((pf) => <option key={pf.id} value={pf.id}>{pf.name}</option>)}
-            </select>
+            <Lista
+              id="gc-t-norma"
+              value={draft.normaId ?? ''}
+              onChange={(v) => set({ normaId: v || null })}
+              opcoes={[
+                { valor: '', rotulo: t('gc6c_norm_project') },
+                ...Object.values(perfis).map((pf) => ({ valor: pf.id, rotulo: pf.name })),
+              ]}
+            />
           </FamilyRow>
         </>
       )}
@@ -156,7 +162,7 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
             </FamilySection>
           ))}
           <FamilyActions>
-            <button type="button" className="btn small" disabled={draft.trilhos.length >= LIMITE.trilhos} onClick={() => set({ trilhos: [...draft.trilhos, novoTrilho(draft, materialId)] })}>{t('gc6c_rail_new')}</button>
+            <Botao variante="small" disabled={draft.trilhos.length >= LIMITE.trilhos} onClick={() => set({ trilhos: [...draft.trilhos, novoTrilho(draft, materialId)] })}>{t('gc6c_rail_new')}</Botao>
           </FamilyActions>
         </>
       )}
@@ -167,18 +173,18 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
             <FamilySection key={i} title={c.nome || `${i + 1}`} actions={<button type="button" className="link" onClick={() => set({ corrimaos: draft.corrimaos.filter((_, j) => j !== i) })}>{t('gc6c_remove')}</button>}>
               <FamilyRow label={t('gc6c_name')}><TextField value={c.nome} onCommit={(v) => setCorrimao(i, { nome: v })} /></FamilyRow>
               <FamilyRow label={t('gc6c_hr_func')}>
-                <select className="select" value={c.funcao} onChange={(e) => setCorrimao(i, { funcao: e.target.value === 'topo' ? 'topo' : 'corrimao' })}>
-                  <option value="topo">{t('gc6c_func_top')}</option>
-                  <option value="corrimao">{t('gc6c_func_handrail')}</option>
-                </select>
+                <Lista value={c.funcao} onChange={(v) => setCorrimao(i, { funcao: v === 'topo' ? 'topo' : 'corrimao' })} opcoes={[
+                  { valor: 'topo', rotulo: t('gc6c_func_top') },
+                  { valor: 'corrimao', rotulo: t('gc6c_func_handrail') },
+                ]} />
               </FamilyRow>
               <FamilyRow label={t('gc6c_side')}>
-                <select className="select" value={c.posicao} onChange={(e) => setCorrimao(i, { posicao: e.target.value as CorrimaoGC['posicao'] })}>
-                  <option value="eixo">{t('gc6c_pos_axis')}</option>
-                  <option value="esquerda">{t('gc6c_pos_left')}</option>
-                  <option value="direita">{t('gc6c_pos_right')}</option>
-                  <option value="ambas">{t('gc6c_pos_both')}</option>
-                </select>
+                <Lista value={c.posicao} onChange={(v) => setCorrimao(i, { posicao: v as CorrimaoGC['posicao'] })} opcoes={[
+                  { valor: 'eixo', rotulo: t('gc6c_pos_axis') },
+                  { valor: 'esquerda', rotulo: t('gc6c_pos_left') },
+                  { valor: 'direita', rotulo: t('gc6c_pos_right') },
+                  { valor: 'ambas', rotulo: t('gc6c_pos_both') },
+                ]} />
               </FamilyRow>
               <FamilyPair>
                 <FamilyRow label={t('gc6c_hr_height')}><NumField value={c.altura} quantity="length" min={0} onCommit={(v) => setCorrimao(i, { altura: v })} /></FamilyRow>
@@ -186,17 +192,17 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
               </FamilyPair>
               <FamilyRow label={t('gc6c_diameter')}><NumField value={c.perfil.largura} quantity="smallLength" min={0.001} onCommit={(v) => setCorrimao(i, { perfil: { ...c.perfil, largura: v } })} /></FamilyRow>
               <FamilyRow label={t('gc6c_hr_join')}>
-                <select className="select" value={c.juncao} onChange={(e) => setCorrimao(i, { juncao: e.target.value === 'filete' ? 'filete' : 'esquadria' })}>
-                  <option value="esquadria">{t('gc6c_join_miter')}</option>
-                  <option value="filete">{t('gc6c_join_fillet')}</option>
-                </select>
+                <Lista value={c.juncao} onChange={(v) => setCorrimao(i, { juncao: v === 'filete' ? 'filete' : 'esquadria' })} opcoes={[
+                  { valor: 'esquadria', rotulo: t('gc6c_join_miter') },
+                  { valor: 'filete', rotulo: t('gc6c_join_fillet') },
+                ]} />
               </FamilyRow>
               <FamilyRow label={t('gc6c_hr_transition')}>
-                <select className="select" value={c.transicao} onChange={(e) => setCorrimao(i, { transicao: e.target.value as CorrimaoGC['transicao'] })}>
-                  <option value="nenhuma">{t('gc6c_tr_none')}</option>
-                  <option value="simples">{t('gc6c_tr_simple')}</option>
-                  <option value="pescoco-de-ganso">{t('gc6c_tr_gooseneck')}</option>
-                </select>
+                <Lista value={c.transicao} onChange={(v) => setCorrimao(i, { transicao: v as CorrimaoGC['transicao'] })} opcoes={[
+                  { valor: 'nenhuma', rotulo: t('gc6c_tr_none') },
+                  { valor: 'simples', rotulo: t('gc6c_tr_simple') },
+                  { valor: 'pescoco-de-ganso', rotulo: t('gc6c_tr_gooseneck') },
+                ]} />
               </FamilyRow>
               <ExtensaoCampos titulo={t('gc6c_ext_start')} ext={c.extensaoInicio} onChange={(e) => setCorrimao(i, { extensaoInicio: e })} />
               <ExtensaoCampos titulo={t('gc6c_ext_end')} ext={c.extensaoFim} onChange={(e) => setCorrimao(i, { extensaoFim: e })} />
@@ -204,7 +210,7 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
             </FamilySection>
           ))}
           <FamilyActions>
-            <button type="button" className="btn small" disabled={draft.corrimaos.length >= LIMITE.corrimaos} onClick={() => set({ corrimaos: [...draft.corrimaos, novoCorrimao(draft, materialId)] })}>{t('gc6c_hr_new')}</button>
+            <Botao variante="small" disabled={draft.corrimaos.length >= LIMITE.corrimaos} onClick={() => set({ corrimaos: [...draft.corrimaos, novoCorrimao(draft, materialId)] })}>{t('gc6c_hr_new')}</Botao>
           </FamilyActions>
         </>
       )}
@@ -222,12 +228,12 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
             <FamilyRow label={t('gc6c_post_above')}><NumField value={draft.postes.inicio.alturaAcima} quantity="smallLength" min={0} onCommit={(v) => setTodosPostes(undefined, v)} /></FamilyRow>
           </FamilyPair>
           <FamilyRow label={t('gc6c_post_mode')}>
-            <select className="select" value={draft.postes.intermediario.modo} onChange={(e) => setInter({ modo: e.target.value as TipoGuardaCorpo['postes']['intermediario']['modo'] })}>
-              <option value="nenhum">{t('gc6c_pm_none')}</option>
-              <option value="espacamento-maximo">{t('gc6c_pm_max')}</option>
-              <option value="espacamento-fixo">{t('gc6c_pm_fixed')}</option>
-              <option value="numero-fixo">{t('gc6c_pm_count')}</option>
-            </select>
+            <Lista value={draft.postes.intermediario.modo} onChange={(v) => setInter({ modo: v as TipoGuardaCorpo['postes']['intermediario']['modo'] })} opcoes={[
+              { valor: 'nenhum', rotulo: t('gc6c_pm_none') },
+              { valor: 'espacamento-maximo', rotulo: t('gc6c_pm_max') },
+              { valor: 'espacamento-fixo', rotulo: t('gc6c_pm_fixed') },
+              { valor: 'numero-fixo', rotulo: t('gc6c_pm_count') },
+            ]} />
           </FamilyRow>
           <FamilyPair>
             <FamilyRow label={t('gc6c_post_spacing')}><NumField value={draft.postes.intermediario.espacamento} quantity="length" min={0} onCommit={(v) => setInter({ espacamento: v })} /></FamilyRow>
@@ -274,9 +280,7 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
               ) : (
                 <>
                   <FamilyRow label={t('gc6c_inf_family')}>
-                    <select className="select" value={pr.familia} onChange={(e) => setPreench(i, { familia: e.target.value as FamiliaPainelGC })}>
-                      {FAMILIAS.map((f) => <option key={f} value={f}>{t(FAMILIA_KEY[f])}</option>)}
-                    </select>
+                    <Lista value={pr.familia} onChange={(v) => setPreench(i, { familia: v as FamiliaPainelGC })} opcoes={FAMILIAS.map((f) => ({ valor: f, rotulo: t(FAMILIA_KEY[f]) }))} />
                   </FamilyRow>
                   <FamilyPair>
                     <FamilyRow label={t('gc6c_inf_thickness')}><NumField value={pr.espessura} quantity="smallLength" min={0.001} onCommit={(v) => setPreench(i, { espessura: v })} /></FamilyRow>
@@ -287,8 +291,8 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
             </FamilySection>
           ))}
           <FamilyActions>
-            <button type="button" className="btn small" disabled={draft.preenchimentos.length >= LIMITE.preenchimentos} onClick={() => set({ preenchimentos: [...draft.preenchimentos, novoBalaustre(t('gc6c_inf_balusters'), materialId)] })}>{t('gc6c_inf_balusters')}</button>
-            <button type="button" className="btn small" disabled={draft.preenchimentos.length >= LIMITE.preenchimentos} onClick={() => set({ preenchimentos: [...draft.preenchimentos, novoPainel(t('gc6c_inf_panel'), materialId)] })}>{t('gc6c_inf_panel')}</button>
+            <Botao variante="small" disabled={draft.preenchimentos.length >= LIMITE.preenchimentos} onClick={() => set({ preenchimentos: [...draft.preenchimentos, novoBalaustre(t('gc6c_inf_balusters'), materialId)] })}>{t('gc6c_inf_balusters')}</Botao>
+            <Botao variante="small" disabled={draft.preenchimentos.length >= LIMITE.preenchimentos} onClick={() => set({ preenchimentos: [...draft.preenchimentos, novoPainel(t('gc6c_inf_panel'), materialId)] })}>{t('gc6c_inf_panel')}</Botao>
           </FamilyActions>
         </>
       )}
@@ -296,23 +300,23 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
       {aba === 'juncoes' && (
         <>
           <FamilyRow label={t('gc6c_join_angular')}>
-            <select className="select" value={draft.juncaoAngular} onChange={(e) => set({ juncaoAngular: e.target.value === 'segmento-vertical' ? 'segmento-vertical' : 'nenhum' })}>
-              <option value="nenhum">{t('gc6c_tr_none')}</option>
-              <option value="segmento-vertical">{t('gc6c_join_segment')}</option>
-            </select>
+            <Lista value={draft.juncaoAngular} onChange={(v) => set({ juncaoAngular: v === 'segmento-vertical' ? 'segmento-vertical' : 'nenhum' })} opcoes={[
+              { valor: 'nenhum', rotulo: t('gc6c_tr_none') },
+              { valor: 'segmento-vertical', rotulo: t('gc6c_join_segment') },
+            ]} />
           </FamilyRow>
           <FamilyRow label={t('gc6c_join_tangent')}>
-            <select className="select" value={draft.juncaoTangente} onChange={(e) => set({ juncaoTangente: e.target.value as TipoGuardaCorpo['juncaoTangente'] })}>
-              <option value="nenhum">{t('gc6c_tr_none')}</option>
-              <option value="segmento-vertical">{t('gc6c_join_segment')}</option>
-              <option value="estender-trilhos">{t('gc6c_join_extend')}</option>
-            </select>
+            <Lista value={draft.juncaoTangente} onChange={(v) => set({ juncaoTangente: v as TipoGuardaCorpo['juncaoTangente'] })} opcoes={[
+              { valor: 'nenhum', rotulo: t('gc6c_tr_none') },
+              { valor: 'segmento-vertical', rotulo: t('gc6c_join_segment') },
+              { valor: 'estender-trilhos', rotulo: t('gc6c_join_extend') },
+            ]} />
           </FamilyRow>
           <FamilyRow label={t('gc6c_join_conn')}>
-            <select className="select" value={draft.conexaoTrilho} onChange={(e) => set({ conexaoTrilho: e.target.value === 'soldar' ? 'soldar' : 'cortar' })}>
-              <option value="cortar">{t('gc6c_conn_cut')}</option>
-              <option value="soldar">{t('gc6c_conn_weld')}</option>
-            </select>
+            <Lista value={draft.conexaoTrilho} onChange={(v) => set({ conexaoTrilho: v === 'soldar' ? 'soldar' : 'cortar' })} opcoes={[
+              { valor: 'cortar', rotulo: t('gc6c_conn_cut') },
+              { valor: 'soldar', rotulo: t('gc6c_conn_weld') },
+            ]} />
           </FamilyRow>
         </>
       )}
@@ -320,14 +324,19 @@ export function GuardaCorpoTypeDialog({ typeId }: { typeId: string }): ReactElem
       {aba === 'norma' && (
         <>
           <FamilyRow label={t('gc6c_norm_type')} htmlFor="gc-n-tipo">
-            <select id="gc-n-tipo" className="select" value={draft.normaId ?? ''} onChange={(e) => set({ normaId: e.target.value || null })}>
-              <option value="">{t('gc6c_norm_project')}</option>
-              {Object.values(perfis).map((pf) => <option key={pf.id} value={pf.id}>{pf.name}</option>)}
-            </select>
+            <Lista
+              id="gc-n-tipo"
+              value={draft.normaId ?? ''}
+              onChange={(v) => set({ normaId: v || null })}
+              opcoes={[
+                { valor: '', rotulo: t('gc6c_norm_project') },
+                ...Object.values(perfis).map((pf) => ({ valor: pf.id, rotulo: pf.name })),
+              ]}
+            />
           </FamilyRow>
           <FamilyHint>{normaDe(p, draft).name}</FamilyHint>
           <FamilyActions>
-            <button type="button" className="btn small" onClick={() => useUi.setState({ dialog: 'normaGuardaCorpo', dialogArg: null })}>{t('gc6c_norm_title')}</button>
+            <Botao variante="small" onClick={() => useUi.setState({ dialog: 'normaGuardaCorpo', dialogArg: null })}>{t('gc6c_norm_title')}</Botao>
           </FamilyActions>
         </>
       )}
@@ -383,12 +392,12 @@ function ExtensaoCampos({ titulo, ext, onChange }: { titulo: string; ext: Extens
   return (
     <FamilySection title={titulo} defaultOpen={false}>
       <FamilyRow label={t('gc6c_ext_style')}>
-        <select className="select" value={ext.estilo} onChange={(e) => onChange({ ...ext, estilo: e.target.value as ExtremidadeEstiloGC })}>
-          <option value="nenhum">{t('gc6c_ext_none')}</option>
-          <option value="parede">{t('gc6c_ext_wall')}</option>
-          <option value="piso">{t('gc6c_ext_floor')}</option>
-          <option value="poste">{t('gc6c_ext_post')}</option>
-        </select>
+        <Lista value={ext.estilo} onChange={(v) => onChange({ ...ext, estilo: v as ExtremidadeEstiloGC })} opcoes={[
+          { valor: 'nenhum', rotulo: t('gc6c_ext_none') },
+          { valor: 'parede', rotulo: t('gc6c_ext_wall') },
+          { valor: 'piso', rotulo: t('gc6c_ext_floor') },
+          { valor: 'poste', rotulo: t('gc6c_ext_post') },
+        ]} />
       </FamilyRow>
       <FamilyRow label={t('gc6c_ext_length')}><NumField value={ext.comprimento} quantity="smallLength" min={0} onCommit={(v) => onChange({ ...ext, comprimento: v })} /></FamilyRow>
       <FamilyCheck checked={ext.maisPiso} onChange={(v) => onChange({ ...ext, maisPiso: v })}>{t('gc6c_ext_plus_tread')}</FamilyCheck>
@@ -418,18 +427,14 @@ function SuporteCampos({ suportes, onChange }: { suportes: SuportesGC; onChange:
   return (
     <FamilySection title={t('gc6c_sup_layout')} defaultOpen={false}>
       <FamilyRow label={t('gc6c_sup_layout')}>
-        <select className="select" value={suportes.layout} onChange={(e) => onChange({ ...suportes, layout: e.target.value as LayoutSuporteGC })}>
-          {layouts.map((l) => <option key={l} value={l}>{t(layoutKey[l])}</option>)}
-        </select>
+        <Lista value={suportes.layout} onChange={(v) => onChange({ ...suportes, layout: v as LayoutSuporteGC })} opcoes={layouts.map((l) => ({ valor: l, rotulo: t(layoutKey[l]) }))} />
       </FamilyRow>
       <FamilyPair>
         <FamilyRow label={t('gc6c_post_spacing')}><NumField value={suportes.espacamento} quantity="length" min={0} onCommit={(v) => onChange({ ...suportes, espacamento: v })} /></FamilyRow>
         <FamilyRow label={t('gc6c_sup_number')}><NumField value={suportes.numero} min={0} decimals={0} onCommit={(v) => onChange({ ...suportes, numero: Math.round(v) })} /></FamilyRow>
       </FamilyPair>
       <FamilyRow label={t('gc6c_sup_justify')}>
-        <select className="select" value={suportes.justificacao} onChange={(e) => onChange({ ...suportes, justificacao: e.target.value as JustificacaoGC })}>
-          {justificacoes.map((j) => <option key={j} value={j}>{t(justKey[j])}</option>)}
-        </select>
+        <Lista value={suportes.justificacao} onChange={(v) => onChange({ ...suportes, justificacao: v as JustificacaoGC })} opcoes={justificacoes.map((j) => ({ valor: j, rotulo: t(justKey[j]) }))} />
       </FamilyRow>
       <FamilyRow label={t('gc6c_sup_length')}><NumField value={suportes.comprimento} quantity="smallLength" min={0} onCommit={(v) => onChange({ ...suportes, comprimento: v })} /></FamilyRow>
     </FamilySection>

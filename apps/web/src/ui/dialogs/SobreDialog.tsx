@@ -7,7 +7,9 @@ import { versaoDoApp } from '../../editor/atualizacao/versao.ts';
 import { useUi } from '../../editor/state.ts';
 import { infoRender, type InfoRender } from '../../debug/perf/gpuInfo.ts';
 import { alternarPerf } from '../../debug/perf/index.ts';
+import { Alternar, Aviso, Botao, Dica, LinhaCampo, Rodape, Secao } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
+import './kitMigrados.css';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 
@@ -74,54 +76,44 @@ export function SobreDialog(): ReactElement {
       sub="Hestia"
       size="mid"
       onClose={fechar}
-      footer={<button className="btn primary" onClick={fechar}>{t('dlm_btn_close')}</button>}
+      footer={<Rodape onFechar={fechar} />}
     >
-      <p className="hint"><b>Hestia</b> · {t('dlm_about_version', { v: versao })}</p>
-      <div className="hint">
-        <strong>{t('dlm_about_notes')}</strong>
-        <p style={{ whiteSpace: 'pre-wrap' }}>{notas || t('dlm_about_no_notes')}</p>
-      </div>
+      <Dica><b>Hestia</b> · {t('dlm_about_version', { v: versao })}</Dica>
+      <Secao titulo={t('dlm_about_notes')}>
+        <p className="km-pre">{notas || t('dlm_about_no_notes')}</p>
+      </Secao>
       {/* WP-A0: estado da renderização (serve no navegador e no desktop, onde não há barra de endereço). */}
-      <div className="hint">
-        <strong>{t('dlm_about_gpu_title')}</strong>
+      <Secao titulo={t('dlm_about_gpu_title')}>
         <div>{t('dlm_about_gpu_backend')}: {info?.backend ?? (gpuEstado !== 'pending' ? gpuEstado : null) ?? t('dlm_about_gpu_none')}</div>
         <div>{t('dlm_about_gpu_renderer')}: {info?.renderer ?? t('dlm_about_gpu_none')}</div>
         <div>{t('dlm_about_gpu_webkit')}: {info?.webkit ?? t('dlm_about_gpu_none')}</div>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 6 }}>
-          <button className="btn" onClick={() => setPerfLigado(alternarPerf())}>{t('dlm_about_diag_btn')}</button>
+        <div className="sobre-gpu-row">
+          <Botao onClick={() => setPerfLigado(alternarPerf())}>{t('dlm_about_diag_btn')}</Botao>
           <span>{t('dlm_about_diag_hint')}</span>
         </div>
         {perfLigado !== null ? <p role="status">{perfLigado ? t('dlm_about_diag_on') : t('dlm_about_diag_off')}</p> : null}
-      </div>
+      </Secao>
       {desktop ? (
         <>
-          <label className="prow" htmlFor="about-avisar">
-            <span>{t('dlm_about_auto')}</span>
-            <span>
-              <input
-                id="about-avisar"
-                type="checkbox"
-                checked={avisar}
-                onChange={(e) => alternarAviso(e.target.checked)}
-              />
-            </span>
-          </label>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '10px 0' }}>
-            <button className="btn" onClick={() => void verificar()} disabled={verificando || instalando}>
+          <LinhaCampo rotulo={t('dlm_about_auto')} id="about-avisar">
+            <Alternar id="about-avisar" checked={avisar} onChange={alternarAviso} />
+          </LinhaCampo>
+          <div className="sobre-update-row">
+            <Botao onClick={() => void verificar()} disabled={verificando || instalando}>
               {verificando ? t('dlm_about_checking') : t('dlm_about_check')}
-            </button>
+            </Botao>
           </div>
           {resultado === null ? <p role="status">{t('dlm_about_up_to_date')}</p> : null}
           {resultado ? (
             <div role="status">
               <p>{t('dlm_about_available', { v: resultado.versao })}</p>
-              {resultado.notas ? <p style={{ whiteSpace: 'pre-wrap' }}>{resultado.notas}</p> : null}
-              <button className="btn primary" onClick={() => void atualizar()} disabled={instalando}>
+              {resultado.notas ? <p className="km-pre">{resultado.notas}</p> : null}
+              <Botao variante="primary" onClick={() => void atualizar()} disabled={instalando}>
                 {instalando ? t('dlm_about_updating') : t('dlm_about_update_now')}
-              </button>
+              </Botao>
             </div>
           ) : null}
-          {erro ? <p role="alert">{erro}</p> : null}
+          {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
         </>
       ) : null}
     </Dialog>

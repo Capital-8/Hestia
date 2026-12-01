@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { alertaPendente, fecharAlerta } from '../../editor/alertaPrompt.ts';
+import { Aviso, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
 
 /**
@@ -16,13 +17,9 @@ export function AlertaDialog(): ReactElement | null {
       title={t('dlm_warning')}
       size="narrow"
       onClose={fecharAlerta}
-      footer={
-        <button className="btn primary" autoFocus onClick={fecharAlerta}>
-          OK
-        </button>
-      }
+      footer={<Rodape onOk={fecharAlerta} />}
     >
-      <p role="alert">{mensagem}</p>
+      <Aviso nivel="erro">{mensagem}</Aviso>
     </Dialog>
   );
 }

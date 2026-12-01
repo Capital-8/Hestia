@@ -4,6 +4,7 @@ import type { TexturaItem, TexturasCatalogo } from '@hestia/io';
 import { editor } from '../../../editor/controller.ts';
 import { fmtNum, useT } from '../../../editor/i18n.ts';
 import { baseAtual, carregarCatalogo } from '../../../editor/texturasOnline.ts';
+import { Aviso, Botao, Dica, Lista, Rodape, Vazio } from '../../kit/index.ts';
 import { Dialog } from '../Dialog.tsx';
 import { TexturasGrade } from './TexturasGrade.tsx';
 import { TexturasPrevia } from './TexturasPrevia.tsx';
@@ -109,16 +110,16 @@ export function TexturasOnline({ materialSelecionado, onCriado, onClose }: Props
       z={70}
       size="wide"
       trapFocus={!aviso}
-      footer={<button className="btn" onClick={onClose}>{t('stt_close')}</button>}
+      footer={<Rodape onFechar={onClose} />}
     >
-      {estado.fase === 'carregando' ? <p className="hint" role="status">{t('dlt_tex_loading')}</p> : null}
+      {estado.fase === 'carregando' ? <Dica><span role="status">{t('dlt_tex_loading')}</span></Dica> : null}
       {estado.fase === 'erro' ? (
-        <div className="tex-estado" role="alert">
+        <Aviso nivel="erro">
           <p>{t('dlt_tex_error')}</p>
-          <button className="btn small" onClick={tentar}>{t('dlt_tex_retry')}</button>
-        </div>
+          <Botao variante="small" onClick={tentar}>{t('dlt_tex_retry')}</Botao>
+        </Aviso>
       ) : null}
-      {catalogo && total === 0 ? <p className="hint">{t('dlt_tex_empty')}</p> : null}
+      {catalogo && total === 0 ? <Vazio>{t('dlt_tex_empty')}</Vazio> : null}
       {catalogo && total > 0 ? (
         <div className="tex-corpo">
           <div className="tex-lista">
@@ -133,20 +134,24 @@ export function TexturasOnline({ materialSelecionado, onCriado, onClose }: Props
                 onChange={(e) => mudarBusca(e.target.value)}
                 onKeyDown={(e) => e.stopPropagation()}
               />
-              <select id="tex-categoria" className="select" aria-label={t('dlt_tex_category')} value={categoria} onChange={(e) => mudarCategoria(e.target.value)}>
-                <option value="">{t('dlt_tex_all_categories')}</option>
-                {categorias.map((c) => (
-                  <option key={c} value={c}>{rotuloCategoria(c, lang)}</option>
-                ))}
-              </select>
+              <Lista
+                id="tex-categoria"
+                ariaLabel={t('dlt_tex_category')}
+                value={categoria}
+                onChange={mudarCategoria}
+                opcoes={[
+                  { valor: '', rotulo: t('dlt_tex_all_categories') },
+                  ...categorias.map((c) => ({ valor: c, rotulo: rotuloCategoria(c, lang) })),
+                ]}
+              />
             </div>
-            {filtrados.length === 0 ? <p className="hint">{t('dlt_tex_no_match')}</p> : (
+            {filtrados.length === 0 ? <Dica>{t('dlt_tex_no_match')}</Dica> : (
               <TexturasGrade itens={visiveis} catalogo={catalogo} base={base} selecionadaId={escolhida?.id ?? null} onSelect={escolher} />
             )}
             {filtrados.length > 0 ? (
               <div className="tex-rodape">
-                <span className="hint">{t('dlt_tex_showing', { a: visiveis.length, b: filtrados.length })}</span>
-                {restantes > 0 ? <button className="btn small" onClick={() => setLimite((n) => n + LOTE_TEXTURAS)}>{t('dlt_tex_show_more')}</button> : null}
+                <Dica>{t('dlt_tex_showing', { a: visiveis.length, b: filtrados.length })}</Dica>
+                {restantes > 0 ? <Botao variante="small" onClick={() => setLimite((n) => n + LOTE_TEXTURAS)}>{t('dlt_tex_show_more')}</Botao> : null}
               </div>
             ) : null}
           </div>
@@ -164,7 +169,7 @@ export function TexturasOnline({ materialSelecionado, onCriado, onClose }: Props
                 onAplicar={aplicar}
               />
             ) : (
-              <p className="hint">{t('dlt_tex_select_hint')}</p>
+              <Dica>{t('dlt_tex_select_hint')}</Dica>
             )}
           </aside>
         </div>
@@ -177,7 +182,7 @@ export function TexturasOnline({ materialSelecionado, onCriado, onClose }: Props
           z={80}
           size="narrow"
           trapFocus
-          footer={<button className="btn primary" data-autofocus onClick={() => setAviso('')}>{t('dlt_tex_ok')}</button>}
+          footer={<Rodape onOk={() => setAviso('')} />}
         >
           <p role="alert" className="tex-aviso-msg">✓ {aviso}</p>
         </Dialog>

@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import { compositionCells, compositionLeafSize, compositionSpan, openingCompositionOf } from '@hestia/model';
 import { useT, type Dict } from '../../../../editor/i18n.ts';
+import { Aviso, Botao, Dica } from '../../../kit/index.ts';
 import type { PanelProps } from '../panels/panelKit.tsx';
 import { CellEditor } from './CellEditor.tsx';
 import { LayoutTree } from './LayoutTree.tsx';
@@ -25,27 +26,27 @@ export function CompositionPanel({ d, onChange }: PanelProps): ReactElement {
 
   return (
     <>
-      <p className="hint" style={{ padding: '0 0 8px' }}>
+      <Dica>
         {t('dlo_comp_summary', {
           a: metrosTexto(units, span.width),
           b: metrosTexto(units, span.height),
           c: metrosTexto(units, folha.width),
           d: metrosTexto(units, folha.height),
         })}
-      </p>
-      <div className="op-choices" style={{ flexWrap: 'wrap', marginBottom: 8 }}>
+      </Dica>
+      <div className="op-choices">
         {acoes.map(([acao, labelKey]) => (
-          <button key={acao} type="button" className="btn small" onClick={() => onChange(aplicaAcao(d, acao))}>
+          <Botao key={acao} variante="small" onClick={() => onChange(aplicaAcao(d, acao))}>
             {t(labelKey)}
-          </button>
+          </Botao>
         ))}
-        <button type="button" className="btn small" disabled={!atual || !podeRemover(c, atual.id)} onClick={() => atual && onChange(removeModulo(d, atual.id))}>
+        <Botao variante="small" disabled={!atual || !podeRemover(c, atual.id)} onClick={() => atual && onChange(removeModulo(d, atual.id))}>
           {t('dlo_comp_remove_module')}
-        </button>
+        </Botao>
       </div>
       <LayoutTree c={c} selected={atual?.id ?? null} onSelect={setEscolhida} />
       {atual ? <CellEditor d={d} onChange={onChange} cellId={atual.id} /> : null}
-      {erro ? <p className="error" role="alert">{erro}</p> : null}
+      {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
     </>
   );
 }

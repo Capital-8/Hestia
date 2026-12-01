@@ -1,6 +1,7 @@
 import type { ReactElement } from 'react';
 import { dividerWidth, type CellSize, type CompositionNode, type OpeningComposition, type ResolvedUnits } from '@hestia/model';
 import { useT } from '../../../../editor/i18n.ts';
+import { Dica } from '../../../kit/index.ts';
 import { useUnits } from '../../../useUnits.ts';
 import { medidasCelulas, metrosTexto, ROTULO_CONTEUDO } from './compositionControls.ts';
 
@@ -31,7 +32,7 @@ function Nodo({ node, size, eixo, selected, onSelect, medidas, units }: NodoProp
     const titulo = t(node.axis === 'cols' ? 'dlo_tree_axis_cols' : 'dlo_tree_axis_rows');
     return (
       <li>
-        <span className="hint">{t('dlo_tree_split', { axis: titulo, measure: metrosTexto(units, dividerWidth(node)) })}</span>
+        <Dica>{t('dlo_tree_split', { axis: titulo, measure: metrosTexto(units, dividerWidth(node)) })}</Dica>
         <ul className="op-tree">
           {node.children.map((ch) => (
             <Nodo key={ch.node.id} node={ch.node} size={ch.size} eixo={node.axis} selected={selected} onSelect={onSelect} medidas={medidas} units={units} />

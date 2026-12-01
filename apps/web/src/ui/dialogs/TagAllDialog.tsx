@@ -4,7 +4,9 @@ import { useProject } from '../../editor/controller.ts';
 import { useI18n } from '../../editor/i18n.ts';
 import { tagAllNotTagged, untaggedCountsByCategory } from '../../editor/tagActions.ts';
 import { useUi } from '../../editor/state.ts';
+import { Alternar, Lista, Rodape } from '../kit/index.ts';
 import { Dialog } from './Dialog.tsx';
+import './kitMigrados.css';
 
 interface CategorySpec {
   kind: string;
@@ -70,23 +72,21 @@ export function TagAllDialog(): ReactElement {
       size="mid"
       onClose={close}
       onSubmit={selectedCount > 0 ? apply : undefined}
-      footer={(
-        <>
-          <button type="button" className="btn" onClick={close}>{pt ? 'Cancelar' : 'Cancel'}</button>
-          <button type="button" className="btn pri" disabled={selectedCount === 0} onClick={apply}>
-            {pt ? `Aplicar (${selectedCount})` : `Apply (${selectedCount})`}
-          </button>
-        </>
-      )}
+      footer={<Rodape
+        onCancelar={close}
+        onOk={apply}
+        rotuloOk={pt ? `Aplicar (${selectedCount})` : `Apply (${selectedCount})`}
+        okDesabilitado={selectedCount === 0}
+      />}
     >
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-        <div style={{ maxHeight: 290, overflowY: 'auto', border: '1px solid var(--line)', borderRadius: 6, padding: 6 }}>
-          <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
+      <div className="tagall-col">
+        <div className="tagall-scroll">
+          <table className="tagall-table">
             <thead>
-              <tr style={{ textAlign: 'left', color: 'var(--fg-soft)', borderBottom: '1px solid var(--line)' }}>
-                <th style={{ padding: '4px 6px' }}>{pt ? 'Categoria' : 'Category'}</th>
-                <th style={{ padding: '4px 6px', textAlign: 'right' }}>{pt ? 'Sem etiqueta' : 'Untagged'}</th>
-                <th style={{ padding: '4px 6px' }}>{pt ? 'Família de etiqueta carregada' : 'Loaded Tag Family'}</th>
+              <tr>
+                <th>{pt ? 'Categoria' : 'Category'}</th>
+                <th className="right">{pt ? 'Sem etiqueta' : 'Untagged'}</th>
+                <th>{pt ? 'Família de etiqueta carregada' : 'Loaded Tag Family'}</th>
               </tr>
             </thead>
             <tbody>
@@ -94,30 +94,24 @@ export function TagAllDialog(): ReactElement {
                 const count = counts[cat.kind] ?? 0;
                 const checked = !!enabled[cat.kind];
                 return (
-                  <tr key={cat.kind} style={{ borderBottom: '1px solid var(--line-soft, var(--line))', opacity: count === 0 ? 0.55 : 1 }}>
-                    <td style={{ padding: '5px 6px' }}>
-                      <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: count > 0 ? 'pointer' : 'default' }}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={count === 0}
-                          onChange={(e) => setEnabled((prev) => ({ ...prev, [cat.kind]: e.target.checked }))}
-                        />
-                        <span>{pt ? cat.pt : cat.en}</span>
-                      </label>
+                  <tr key={cat.kind} className={count === 0 ? 'vazia' : undefined}>
+                    <td>
+                      <Alternar
+                        checked={checked}
+                        disabled={count === 0}
+                        onChange={(v) => setEnabled((prev) => ({ ...prev, [cat.kind]: v }))}
+                      >
+                        {pt ? cat.pt : cat.en}
+                      </Alternar>
                     </td>
-                    <td style={{ padding: '5px 6px', textAlign: 'right', fontFamily: 'var(--font-mono)' }}>{count}</td>
-                    <td style={{ padding: '5px 6px' }}>
-                      <select
+                    <td className="mono km-right">{count}</td>
+                    <td>
+                      <Lista
                         value={familiesByCategory[cat.kind] ?? defaultFam}
                         disabled={!checked || count === 0}
-                        onChange={(e) => setFamiliesByCategory((prev) => ({ ...prev, [cat.kind]: e.target.value as Id }))}
-                        style={{ width: '100%' }}
-                      >
-                        {families.map((f) => (
-                          <option key={f.id} value={f.id}>{f.name}</option>
-                        ))}
-                      </select>
+                        opcoes={families.map((f) => ({ valor: f.id, rotulo: f.name }))}
+                        onChange={(v) => setFamiliesByCategory((prev) => ({ ...prev, [cat.kind]: v as Id }))}
+                      />
                     </td>
                   </tr>
                 );
@@ -126,18 +120,21 @@ export function TagAllDialog(): ReactElement {
           </table>
         </div>
 
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'center', paddingTop: 4 }}>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
+        <div className="tagall-foot">
+          <label className="tagall-field">
             <span>{pt ? 'Orientação:' : 'Orientation:'}</span>
-            <select value={orientation} onChange={(e) => setOrientation(e.target.value as 'horizontal' | 'vertical')}>
-              <option value="horizontal">{pt ? 'Horizontal' : 'Horizontal'}</option>
-              <option value="vertical">{pt ? 'Vertical' : 'Vertical'}</option>
-            </select>
+            <Lista
+              value={orientation}
+              opcoes={[
+                { valor: 'horizontal', rotulo: 'Horizontal' },
+                { valor: 'vertical', rotulo: 'Vertical' },
+              ]}
+              onChange={(v) => setOrientation(v as 'horizontal' | 'vertical')}
+            />
           </label>
-          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, cursor: 'pointer' }}>
-            <input type="checkbox" checked={leader} onChange={(e) => setLeader(e.target.checked)} />
-            <span>{pt ? 'Incluir linha de chamada (leader)' : 'Include leader'}</span>
-          </label>
+          <Alternar checked={leader} onChange={setLeader}>
+            {pt ? 'Incluir linha de chamada (leader)' : 'Include leader'}
+          </Alternar>
         </div>
       </div>
     </Dialog>

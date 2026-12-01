@@ -2,7 +2,8 @@ import { useState, type ReactElement } from 'react';
 import { gridTypeIssue, gridTypeOf, projectGridTypes, type GridCenterSegment, type GridLinePattern, type GridType } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
-import { Check, NumField, Row, TextField } from '../fields.tsx';
+import { NumField, Row, TextField } from '../fields.tsx';
+import { Alternar, Aviso, Lista, Rodape } from '../kit/index.ts';
 import { camposDoSegmento, copiaDoTipo, PATTERN_LABEL, SEGMENT_LABEL } from '../gridUi.ts';
 import { Dialog } from './Dialog.tsx';
 import { useT } from '../../editor/i18n.ts';
@@ -16,7 +17,7 @@ function CorField({ id, label, cor, onChange }: { id: string; label: string; cor
   return (
     <Row label={label}>
       <span className="iconrow">
-        <Check id={`${id}-tinta`} checked={cor === null} onChange={(v) => onChange(v ? null : '#000000')}>{t('dlt_grid_theme_ink')}</Check>
+        <Alternar id={`${id}-tinta`} checked={cor === null} onChange={(v) => onChange(v ? null : 'black')}>{t('dlt_grid_theme_ink')}</Alternar>
         {cor !== null ? <input id={id} className="input" type="color" aria-label={label} value={cor} onChange={(e) => onChange(e.target.value)} /> : null}
       </span>
     </Row>
@@ -90,28 +91,35 @@ export function GridTypeDialog({ typeId }: { typeId: string }): ReactElement | n
       onClose={close}
       size="mid"
       footer={
-        <>
-          <button className="btn danger" onClick={excluir}>{t('stt_delete')}</button>
-          <button className="btn" onClick={duplicar}>{t('dlt_btn_duplicate_plain')}</button>
-          <span style={{ flex: 1 }} />
-          <button className="btn" onClick={close}>{t('stt_cancel')}</button>
-          <button className="btn" onClick={() => aplicar()} disabled={issue !== null}>{t('stt_apply')}</button>
-          <button className="btn primary" onClick={ok} disabled={issue !== null} title={issue ?? undefined}>{t('stt_ok')}</button>
-        </>
+        <Rodape
+          onExcluir={excluir}
+          onDuplicar={duplicar}
+          onCancelar={close}
+          onAplicar={() => { aplicar(); }}
+          aplicarDesabilitado={issue !== null}
+          onOk={ok}
+          okDesabilitado={issue !== null}
+        />
       }
     >
-      {issue || erro ? <div role="alert" className="hint" style={{ color: 'var(--danger, #b42318)' }}>{erro ?? issue}</div> : null}
+      {issue || erro ? <Aviso nivel="erro">{erro ?? issue}</Aviso> : null}
       <Row label={t('stt_f_name')} htmlFor="gt-name"><TextField id="gt-name" value={draft.name} onCommit={(v) => set({ name: v.trim() })} /></Row>
       <Row label={t('dlt_fld_center_segment')} htmlFor="gt-seg">
-        <select id="gt-seg" className="select" value={draft.centerSegment} onChange={(e) => set({ centerSegment: e.target.value as GridCenterSegment })}>
-          {SEGMENTS.map((s) => <option key={s} value={s}>{t(SEGMENT_LABEL[s])}</option>)}
-        </select>
+        <Lista
+          id="gt-seg"
+          value={draft.centerSegment}
+          opcoes={SEGMENTS.map((s) => ({ valor: s, rotulo: t(SEGMENT_LABEL[s]) }))}
+          onChange={(v) => set({ centerSegment: v as GridCenterSegment })}
+        />
       </Row>
       <Row label={t('dlt_fld_weight')} htmlFor="gt-weight"><NumField id="gt-weight" value={draft.weightMm / 1000} quantity="smallLength" onCommit={(v) => set({ weightMm: v * 1000 })} /></Row>
       <Row label={t('dlt_fld_pattern')} htmlFor="gt-pattern">
-        <select id="gt-pattern" className="select" value={draft.pattern} onChange={(e) => set({ pattern: e.target.value as GridLinePattern })}>
-          {PATTERNS.map((s) => <option key={s} value={s}>{t(PATTERN_LABEL[s])}</option>)}
-        </select>
+        <Lista
+          id="gt-pattern"
+          value={draft.pattern}
+          opcoes={PATTERNS.map((s) => ({ valor: s, rotulo: t(PATTERN_LABEL[s]) }))}
+          onChange={(v) => set({ pattern: v as GridLinePattern })}
+        />
       </Row>
       <CorField id="gt-color" label={t('dlt_fld_color')} cor={draft.color} onChange={(c) => set({ color: c })} />
       {campos.pontas ? <Row label={t('dlt_fld_end_length')} htmlFor="gt-end"><NumField id="gt-end" value={draft.endLengthMm / 1000} quantity="smallLength" min={0} onCommit={(v) => set({ endLengthMm: v * 1000 })} /></Row> : null}
@@ -119,9 +127,12 @@ export function GridTypeDialog({ typeId }: { typeId: string }): ReactElement | n
         <>
           <Row label={t('dlt_fld_center_weight')} htmlFor="gt-cweight"><NumField id="gt-cweight" value={draft.centerWeightMm / 1000} quantity="smallLength" onCommit={(v) => set({ centerWeightMm: v * 1000 })} /></Row>
           <Row label={t('dlt_fld_center_pattern')} htmlFor="gt-cpattern">
-            <select id="gt-cpattern" className="select" value={draft.centerPattern} onChange={(e) => set({ centerPattern: e.target.value as GridLinePattern })}>
-              {PATTERNS.map((s) => <option key={s} value={s}>{t(PATTERN_LABEL[s])}</option>)}
-            </select>
+            <Lista
+              id="gt-cpattern"
+              value={draft.centerPattern}
+              opcoes={PATTERNS.map((s) => ({ valor: s, rotulo: t(PATTERN_LABEL[s]) }))}
+              onChange={(v) => set({ centerPattern: v as GridLinePattern })}
+            />
           </Row>
           <CorField id="gt-ccolor" label={t('dlt_fld_center_color')} cor={draft.centerColor} onChange={(c) => set({ centerColor: c })} />
         </>
