@@ -53,7 +53,7 @@ export function OpcoesDesenharGaveta(): ReactElement {
       <div className="fam-hint">{t('famg_dica_desenhar')}</div>
       <div className="fam-row">
         <label>{t('famg_opcoes_qtd')}</label>
-        <div className="fam-cx-pills" style={{ padding: 0 }}>
+        <div className="fam-cx-pills fam-pad0">
           {['1', '2', '3', '4'].map((v) => (
             <button key={v} type="button" className={`fam-cx-pill${String(qtd) === v ? ' on' : ''}`}
               onClick={() => set({ gavetasDesenho: Number(v) })}>{v}</button>
@@ -108,7 +108,7 @@ export function ParteGaveta({
       </div>
       <div className="fam-row">
         <label>{t('famg_qtd_gavetas')}</label>
-        <div className="fam-cx-pills" style={{ padding: 0 }}>
+        <div className="fam-cx-pills fam-pad0">
           {['1', '2', '3', '4'].map((v) => (
             <button key={v} type="button" className={`fam-cx-pill${String(qtd) === v ? ' on' : ''}`}
               onClick={() => rodar(t('famf_fach_acao_ajustar'), (c) => ajustarGavetaDaFachada(c, id, { quantidade: Number(v) }, medidas))}>{v}</button>

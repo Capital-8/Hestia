@@ -3,6 +3,7 @@ import { encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } f
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { Alternar, Botao, Lista } from '../kit/index.ts';
 import { camadaDoModo } from './camadas.ts';
 import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
 import { Familia3D } from './Familia3D.tsx';
@@ -168,11 +169,11 @@ export function FamilyEditor(): ReactElement | null {
             ))}
             <div className="fam-vopts">
               {(vista === '3d' || vista === 'frente') && (
-                <label title={t('famv_lado_dica')}><input type="checkbox" checked={frontalLado} onChange={(e) => set({ frontalLado: e.target.checked })} /> {t('famv_lado')}</label>
+                <span title={t('famv_lado_dica')}><Alternar checked={frontalLado} onChange={(v) => set({ frontalLado: v })}>{t('famv_lado')}</Alternar></span>
               )}
-              <label><input type="checkbox" checked={portas} onChange={(e) => set({ portas: e.target.checked })} /> {t('fame_mostrar_portas')}</label>
-              <label>{t('fame_detalhe')} <select className="fam-f" value={detalhe} onChange={(e) => set({ detalhe: e.target.value as DetalheFamilia })} style={{ width: 82 }}>{DETALHES.map(([d, ch]) => <option key={d} value={d}>{t(ch)}</option>)}</select></label>
-              <button type="button" className="fam-bt" title={t('fame_ajuda_btn')} onClick={() => setAjudaAberta((a) => !a)}>?</button>
+              <Alternar checked={portas} onChange={(v) => set({ portas: v })}>{t('fame_mostrar_portas')}</Alternar>
+              <label>{t('fame_detalhe')} <span className="fam-detalhe-select"><Lista value={detalhe} opcoes={DETALHES.map(([d, ch]) => ({ valor: d, rotulo: t(ch) }))} onChange={(v) => set({ detalhe: v as DetalheFamilia })} /></span></label>
+              <Botao title={t('fame_ajuda_btn')} onClick={() => setAjudaAberta((a) => !a)}>?</Botao>
             </div>
           </div>
           <div className={`fam-canvas${dividida ? ' fam-canvas-lado' : ''}`}>
@@ -182,7 +183,7 @@ export function FamilyEditor(): ReactElement | null {
                 : vista === 'frente' ? frontal
                   : <FamiliaVista pecas={res.pecas} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
           </div>
-          <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span style={{ marginLeft: 'auto' }}>{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
+          <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
         </div>
         <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><PropriedadesFamilia /></div></aside>
       </div>

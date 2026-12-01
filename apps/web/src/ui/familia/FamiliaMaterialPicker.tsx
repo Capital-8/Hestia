@@ -31,7 +31,7 @@ export function FamiliaMaterialPicker({
   return (
     <div className="fam-mat-bloco">
       {rotulo !== undefined && (
-        <div className="fam-row" style={{ marginBottom: 4 }}>
+        <div className="fam-row fam-mat-cab">
           <label>{rotulo}</label>
           {permitirPadrao && atual !== undefined && (
             <button type="button" className="fam-cx-pill" onClick={() => aoEscolher(undefined)}>

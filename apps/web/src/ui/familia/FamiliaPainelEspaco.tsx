@@ -8,6 +8,7 @@ import {
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import type { SecaoPainel } from './camadas.ts';
 import { DividirEmN, EditorItemDivisao, PortasNoEspaco } from './FamiliaCaixariaFacil.tsx';
 import { EditorPreenchimentoVao } from './FamiliaCaixariaPecaCtrl.tsx';
@@ -80,9 +81,9 @@ export function PainelEspaco({ vaoId, secoes }: { vaoId: string; secoes: readonl
         switch (id) {
           case 'espaco_cabecalho':
             return (
-              <div key={id} className="fam-cx-sub" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 4 }}>
+              <div key={id} className="fam-cx-sub fam-cx-sub-linha">
                 <span>{t('famf_espaco_sel', { nome: nomeDoVao(vao.id, t) })}</span>
-                <div style={{ display: 'flex', gap: 4 }}>
+                <div className="fam-cx-pills">
                   {vao.id !== 'raiz' && (
                     <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: 'raiz' })}>{t('famf_movel_inteiro')}</button>
                   )}
@@ -121,15 +122,13 @@ export function PainelEspaco({ vaoId, secoes }: { vaoId: string; secoes: readonl
               <div key={id}>
                 {preenchimento !== null && <EditorPreenchimentoVao vaoId={vao.id} p={preenchimento} />}
                 {destinos.length > 0 && (
-                  <div className="fam-cx-acoes-lin" style={{ marginTop: 4 }}>
-                    <select
-                      className="fam-f"
-                      aria-label={t('fame_copiar_espaco')}
+                  <div className="fam-cx-acoes-lin fam-cx-acoes-topo">
+                    <Lista
+                      ariaLabel={t('fame_copiar_espaco')}
                       value={destinoAtual}
-                      onChange={(e) => setDestinoCopia(e.target.value)}
-                    >
-                      {destinos.map((d) => <option key={d} value={d}>{nomeDoVao(d, t)}</option>)}
-                    </select>
+                      opcoes={destinos.map((d) => ({ valor: d, rotulo: nomeDoVao(d, t) }))}
+                      onChange={(v) => setDestinoCopia(v)}
+                    />
                     <button
                       type="button"
                       className="fam-bt"

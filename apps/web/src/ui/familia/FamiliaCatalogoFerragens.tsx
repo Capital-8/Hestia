@@ -1,5 +1,7 @@
 import type { Catalogo, FerragemCatalogo } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Botao, Dica, Lista } from '../kit/index.ts';
 import { CampoNumero, CampoTexto } from './FamiliaParametrosCampos.tsx';
 import {
   ROTULO_UNIDADE,
@@ -18,6 +20,7 @@ interface Props {
 }
 
 export function FamiliaCatalogoFerragens({ catalogo, aoMudar }: Props): ReactElement {
+  const { t } = useT();
   const gravarTexto = (indice: number, campo: CampoFerragem) => (texto: string): boolean | string => {
     const r = editarFerragemEm(catalogo, indice, campo, texto);
     if (!r.ok) return r.motivo;
@@ -43,37 +46,35 @@ export function FamiliaCatalogoFerragens({ catalogo, aoMudar }: Props): ReactEle
         <table className="fam-cat-tabela">
           <thead>
             <tr>
-              <th>Id</th><th>Nome</th><th>Código</th><th>Unidade</th><th className="num">Custo</th><th />
+              <th>{t('fam_ui_col_id')}</th><th>{t('fam_ui_col_nome')}</th><th>{t('fam_ui_col_codigo')}</th><th>{t('fam_ui_col_unidade')}</th><th className="num">{t('fam_ui_col_custo')}</th><th />
             </tr>
           </thead>
           <tbody>
             {catalogo.ferragens.length === 0 && (
-              <tr><td colSpan={6} className="fam-hint">Nenhuma ferragem. Use “Nova ferragem”.</td></tr>
+              <tr><td colSpan={6}><Dica>{t('fam_ui_ferragens_vazio')}</Dica></td></tr>
             )}
             {catalogo.ferragens.map((f, i) => (
               <tr key={i}>
-                <td><CampoTexto valor={f.id} ariaLabel={`Id da ferragem ${i + 1}`} aoGravar={gravarTexto(i, 'id')} classe="mono" /></td>
-                <td><CampoTexto valor={f.nome} ariaLabel={`Nome da ferragem ${i + 1}`} aoGravar={gravarTexto(i, 'nome')} /></td>
-                <td><CampoTexto valor={f.codigo ?? ''} ariaLabel={`Código da ferragem ${i + 1}`} aoGravar={gravarTexto(i, 'codigo')} classe="mono" /></td>
+                <td><CampoTexto valor={f.id} ariaLabel={t('fam_ui_ferragem_id', { n: i + 1 })} aoGravar={gravarTexto(i, 'id')} classe="mono" /></td>
+                <td><CampoTexto valor={f.nome} ariaLabel={t('fam_ui_ferragem_nome', { n: i + 1 })} aoGravar={gravarTexto(i, 'nome')} /></td>
+                <td><CampoTexto valor={f.codigo ?? ''} ariaLabel={t('fam_ui_ferragem_codigo', { n: i + 1 })} aoGravar={gravarTexto(i, 'codigo')} classe="mono" /></td>
                 <td>
-                  <select
-                    className="fam-dlg-input"
+                  <Lista
                     value={f.unidade}
-                    aria-label={`Unidade da ferragem ${i + 1}`}
-                    onChange={(e) => gravarUnidade(i, e.target.value as FerragemCatalogo['unidade'])}
-                  >
-                    {UNIDADES_FERRAGEM.map((u) => <option key={u} value={u}>{ROTULO_UNIDADE[u]}</option>)}
-                  </select>
+                    ariaLabel={t('fam_ui_ferragem_unidade', { n: i + 1 })}
+                    opcoes={UNIDADES_FERRAGEM.map((u) => ({ valor: u, rotulo: ROTULO_UNIDADE[u] }))}
+                    onChange={(v) => gravarUnidade(i, v as FerragemCatalogo['unidade'])}
+                  />
                 </td>
-                <td className="num"><CampoNumero valor={f.custo} ariaLabel={`Custo da ferragem ${i + 1}`} aoGravar={gravarCusto(i)} /></td>
-                <td><button className="fam-bt fam-dlg-excluir" onClick={() => aoMudar(removerFerragemEm(catalogo, i))}>Excluir</button></td>
+                <td className="num"><CampoNumero valor={f.custo} ariaLabel={t('fam_ui_ferragem_custo', { n: i + 1 })} aoGravar={gravarCusto(i)} /></td>
+                <td><Botao variante="small" onClick={() => aoMudar(removerFerragemEm(catalogo, i))}>{t('kit_excluir')}</Botao></td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <div className="fam-cat-acoes">
-        <button className="fam-bt" onClick={() => aoMudar(adicionarFerragem(catalogo))}>Nova ferragem</button>
+        <Botao onClick={() => aoMudar(adicionarFerragem(catalogo))}>{t('fam_ui_nova_ferragem')}</Botao>
       </div>
     </>
   );

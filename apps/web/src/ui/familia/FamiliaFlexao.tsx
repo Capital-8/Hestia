@@ -1,5 +1,7 @@
 import type { Parametro } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar, CampoNumero, Dica, LinhaCampo, Lista } from '../kit/index.ts';
 import { agruparParametros, controlesDeFlex, lerEntrada, rotuloDoValor, valorEfetivo, type TipoControle } from './acoes.ts';
 import { parametrosDaPrevia } from './familiaPrevia.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -9,6 +11,7 @@ import { useFamilia } from './familiaStore.ts';
 const MEDIDAS = ['L', 'A', 'P'] as const;
 
 function ControleFlex({ param, controle }: { param: Parametro; controle: TipoControle }): ReactElement {
+  const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const tipoId = useFamilia((s) => s.tipoId);
   const valores = useFamilia((s) => s.valores);
@@ -20,7 +23,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
     const v = lerEntrada(param, texto);
     if (v !== null) setValor(param.id, v);
   };
-  const botao = <button className="fam-reset" title="Voltar ao valor do tipo (limpa o ajuste)" aria-label={`Limpar ${param.nome}`} onClick={() => limparValor(param.id)}>↺</button>;
+  const botao = <button className="fam-reset" title={t('fam_ui_reset_titulo')} aria-label={t('fam_ui_limpar', { nome: param.nome })} onClick={() => limparValor(param.id)}>↺</button>;
 
   if (controle === 'slider') {
     return (
@@ -36,11 +39,11 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   if (controle === 'select') {
     return (
       <div className="fam-ctl">
-        <div className="fam-row"><label htmlFor={id}>{param.nome}</label>
-          <select id={id} className="fam-f" value={String(valor)} onChange={(e) => entrada(e.target.value)}>
-            {(param.opcoes ?? []).map((o) => <option key={String(o.valor)} value={String(o.valor)}>{rotuloDoValor(param, o.valor)}</option>)}
-          </select>
-        </div>
+        <LinhaCampo id={id} rotulo={param.nome}>
+          {(lid) => (
+            <Lista id={lid} value={String(valor)} opcoes={(param.opcoes ?? []).map((o) => ({ valor: String(o.valor), rotulo: rotuloDoValor(param, o.valor) }))} onChange={(v) => entrada(v)} />
+          )}
+        </LinhaCampo>
         {botao}
       </div>
     );
@@ -48,9 +51,9 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   if (controle === 'check') {
     return (
       <div className="fam-ctl">
-        <div className="fam-row"><label htmlFor={id}>{param.nome}</label>
-          <input id={id} type="checkbox" checked={Boolean(valor)} onChange={(e) => setValor(param.id, e.target.checked)} />
-        </div>
+        <LinhaCampo id={id} rotulo={param.nome}>
+          {() => <Alternar id={id} checked={Boolean(valor)} onChange={(v) => setValor(param.id, v)} />}
+        </LinhaCampo>
         {botao}
       </div>
     );
@@ -58,9 +61,11 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   if (controle === 'numero') {
     return (
       <div className="fam-ctl">
-        <div className="fam-row"><label htmlFor={id}>{param.nome}</label>
-          <input id={id} className="fam-f" type="number" min={param.min} max={param.max} step={param.passo ?? (param.tipo === 'inteiro' ? 1 : 'any')} value={Number(valor)} onChange={(e) => entrada(e.target.value)} />
-        </div>
+        <LinhaCampo id={id} rotulo={param.nome}>
+          {(lid, desc) => (
+            <CampoNumero id={lid} describedBy={desc} decimals={param.tipo === 'inteiro' ? 0 : 2} min={param.min} max={param.max} strictRange value={Number(valor)} onCommit={(n) => entrada(String(n))} />
+          )}
+        </LinhaCampo>
         {botao}
       </div>
     );
@@ -85,14 +90,14 @@ export function Flexionar(): ReactElement | null {
   const medidas = MEDIDAS.map((id) => familia.parametros.find((p) => p.id === id)).filter((p): p is Parametro => p !== undefined);
   return (
     <div className="fam-grp"><div className="fam-gh">Prévia</div>
-      <div className="fam-hint">Valores de teste: não vão para o projeto</div>
+      <Dica>Valores de teste: não vão para o projeto</Dica>
       {medidas.length > 0 && (
         <div>
           <div className="fam-gh">Dimensões</div>
           {medidas.map((p) => (
             <div key={p.id} className="fam-ctl">
               <div className="fam-row"><span>{p.nome} (mm)</span><output>{String(p.padrao)}</output></div>
-              <div className="fam-hint">edite em Medidas finais</div>
+              <Dica>edite em Medidas finais</Dica>
             </div>
           ))}
         </div>
@@ -103,7 +108,7 @@ export function Flexionar(): ReactElement | null {
           {g.params.map((p) => <ControleFlex key={p.id} param={p} controle={porId.get(p.id)!} />)}
         </div>
       ))}
-      <div className="fam-hint">Cada movimento reavalia as fórmulas e valida: peça fora da caixa, dimensão ≤ 0, atravessamento.</div>
+      <Dica>Cada movimento reavalia as fórmulas e valida: peça fora da caixa, dimensão ≤ 0, atravessamento.</Dica>
     </div>
   );
 }

@@ -22,6 +22,8 @@ import {
   PT_FAMILIAS_E7_E13, EN_FAMILIAS_E7_E13, ES_FAMILIAS_E7_E13, DE_FAMILIAS_E7_E13,
   FR_FAMILIAS_E7_E13, IT_FAMILIAS_E7_E13, PL_FAMILIAS_E7_E13,
 } from './familias-e7-e13.ts';
+import { PT_FAMILIAS_UI, EN_FAMILIAS_UI, ES_FAMILIAS_UI, DE_FAMILIAS_UI, FR_FAMILIAS_UI, IT_FAMILIAS_UI, PL_FAMILIAS_UI } from './familias-ui.ts';
+import { PT_FAMILIAS_UI_2, EN_FAMILIAS_UI_2, ES_FAMILIAS_UI_2, DE_FAMILIAS_UI_2, FR_FAMILIAS_UI_2, IT_FAMILIAS_UI_2, PL_FAMILIAS_UI_2 } from './familias-ui-2.ts';
 import { PT_FAMILIAS_LUZ, EN_FAMILIAS_LUZ, ES_FAMILIAS_LUZ, DE_FAMILIAS_LUZ, FR_FAMILIAS_LUZ, IT_FAMILIAS_LUZ, PL_FAMILIAS_LUZ } from './familias-luz.ts';
 
 export const PT_FAMILIAS = {
@@ -32,6 +34,8 @@ export const PT_FAMILIAS = {
   ...PT_FAMILIAS_GAVETAS,
   ...PT_FAMILIAS_CORTE,
   ...PT_FAMILIAS_E7_E13,
+  ...PT_FAMILIAS_UI,
+  ...PT_FAMILIAS_UI_2,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nada entra no projeto até “Carregar no projeto”.',
   fam_exp_dica: 'Editor de famílias em teste: controles e formato do arquivo podem mudar.',
@@ -61,6 +65,8 @@ export const EN_FAMILIAS: D = {
   ...EN_FAMILIAS_GAVETAS,
   ...EN_FAMILIAS_CORTE,
   ...EN_FAMILIAS_E7_E13,
+  ...EN_FAMILIAS_UI,
+  ...EN_FAMILIAS_UI_2,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nothing enters the project until “Load into project”.',
   fam_exp_dica: 'Family editor under testing: controls and file format may change.',
@@ -88,6 +94,8 @@ export const ES_FAMILIAS: D = {
   ...ES_FAMILIAS_FRONTAL,
   ...ES_FAMILIAS_CORTE,
   ...ES_FAMILIAS_E7_E13,
+  ...ES_FAMILIAS_UI,
+  ...ES_FAMILIAS_UI_2,
   fam_exp_selo: 'Experimental',
   fam_exp_aviso: 'Experimental: nada entra en el proyecto hasta “Cargar en el proyecto”.',
   fam_exp_dica: 'Editor de familias en prueba: los controles y el formato del archivo pueden cambiar.',
@@ -115,6 +123,8 @@ export const DE_FAMILIAS: D = {
   ...DE_FAMILIAS_FRONTAL,
   ...DE_FAMILIAS_CORTE,
   ...DE_FAMILIAS_E7_E13,
+  ...DE_FAMILIAS_UI,
+  ...DE_FAMILIAS_UI_2,
   fam_exp_selo: 'Experimentell',
   fam_exp_aviso: 'Experimentell: Nichts gelangt ins Projekt, bis „In Projekt laden“ verwendet wird.',
   fam_exp_dica: 'Familieneditor in Erprobung: Steuerung und Dateiformat können sich ändern.',
@@ -142,6 +152,8 @@ export const FR_FAMILIAS: D = {
   ...FR_FAMILIAS_FRONTAL,
   ...FR_FAMILIAS_CORTE,
   ...FR_FAMILIAS_E7_E13,
+  ...FR_FAMILIAS_UI,
+  ...FR_FAMILIAS_UI_2,
   fam_exp_selo: 'Expérimental',
   fam_exp_aviso: 'Expérimental : rien n\'entre dans le projet avant « Charger dans le projet ».',
   fam_exp_dica: 'Éditeur de familles en test : les commandes et le format de fichier peuvent changer.',
@@ -169,6 +181,8 @@ export const IT_FAMILIAS: D = {
   ...IT_FAMILIAS_FRONTAL,
   ...IT_FAMILIAS_CORTE,
   ...IT_FAMILIAS_E7_E13,
+  ...IT_FAMILIAS_UI,
+  ...IT_FAMILIAS_UI_2,
   fam_exp_selo: 'Sperimentale',
   fam_exp_aviso: 'Sperimentale: niente entra nel progetto finché non si usa «Carica nel progetto».',
   fam_exp_dica: 'Editor di famiglie in prova: comandi e formato del file possono cambiare.',
@@ -196,6 +210,8 @@ export const PL_FAMILIAS: D = {
   ...PL_FAMILIAS_FRONTAL,
   ...PL_FAMILIAS_CORTE,
   ...PL_FAMILIAS_E7_E13,
+  ...PL_FAMILIAS_UI,
+  ...PL_FAMILIAS_UI_2,
   fam_exp_selo: 'Eksperymentalne',
   fam_exp_aviso: 'Eksperymentalne: nic nie trafia do projektu, dopóki nie użyjesz „Wczytaj do projektu”.',
   fam_exp_dica: 'Edytor rodzin w fazie testów: sterowanie i format pliku mogą się zmienić.',

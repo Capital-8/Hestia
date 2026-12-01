@@ -1,6 +1,7 @@
 import { desfecharFamilia, fecharFamilia, type LadoFechamento } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar } from '../kit/index.ts';
 import { chaveDoModo3d } from './modo3dRotulo.ts';
 import {
   estilosPortaT,
@@ -45,7 +46,7 @@ export function FerramentaAtiva(): ReactElement | null {
           <PartesNoClique />
           <div className="fam-row">
             <label>{t('famf_frente_mm')}</label>
-            <div className="fam-cx-pills" style={{ padding: 0 }}>
+            <div className="fam-cx-pills fam-pad0">
               {[[-20, t('famf_avancar20')], [0, t('famf_rente')], [20, t('famf_recuar20')]].map(([val, rot]) => (
                 <button key={val} type="button" className={`fam-cx-pill${recuoFrentePadrao === val ? ' on' : ''}`}
                   onClick={() => set({ recuoFrentePadrao: Number(val) })}>{rot}</button>
@@ -70,7 +71,7 @@ export function FerramentaAtiva(): ReactElement | null {
           <LinhaSelect id="cx-tool-porta-mont" rotulo={t('famf_montagem')} valor={montagemFrente} opcoes={MONTAGENS_FRENTE} onChange={(v) => set({ montagemFrente: v })} />
           <div className="fam-row">
             <label>{t('famf_onde_porta')}</label>
-            <div className="fam-cx-pills" style={{ padding: 0 }}>
+            <div className="fam-cx-pills fam-pad0">
               <button type="button" className={`fam-cx-pill${alvoPorta === 'inteiro' ? ' on' : ''}`}
                 onClick={() => set({ alvoPorta: 'inteiro' })}>{t('famf_movel_inteiro')}</button>
               <button type="button" className={`fam-cx-pill${alvoPorta === 'vao' ? ' on' : ''}`}
@@ -83,7 +84,7 @@ export function FerramentaAtiva(): ReactElement | null {
         <>
           <div className="fam-row">
             <label>{t('famf_qtd_rapida')}</label>
-            <div className="fam-cx-pills" style={{ padding: 0 }}>
+            <div className="fam-cx-pills fam-pad0">
               {[1, 2, 3, 4, 5, 6].map((n) => (
                 <button key={n} type="button" className={`fam-cx-pill${qtdGavetas === n ? ' on' : ''}`} onClick={() => set({ qtdGavetas: n })}>{n}</button>
               ))}
@@ -98,9 +99,9 @@ export function FerramentaAtiva(): ReactElement | null {
               <LinhaNumero id="cx-tool-gavint-recuo" rotulo={t('famg_interna_recuo')} valor={recuoGavetaInterna} min={0} max={200} step={5}
                 onChange={(v) => set({ recuoGavetaInterna: v })} />
               <div className="fam-row">
-                <label className="fam-cx-pill" style={{ cursor: 'pointer' }}>
-                  <input type="checkbox" checked={frenteInternaBaixa} onChange={(e) => set({ frenteInternaBaixa: e.target.checked })} /> {t('famg_interna_baixa')}
-                </label>
+                <span className="fam-cx-pill fam-ponteiro">
+                  <Alternar checked={frenteInternaBaixa} onChange={(v) => set({ frenteInternaBaixa: v })}>{t('famg_interna_baixa')}</Alternar>
+                </span>
               </div>
             </>
           )}
@@ -123,11 +124,11 @@ export function SecaoFechar(): ReactElement {
   return (
     <>
       <div className="fam-cx-sub">Fechar</div>
-      <div className="fam-cx-pills" style={{ padding: 0 }}>
+      <div className="fam-cx-pills fam-pad0">
         {LADOS_FECHAR.map(([lado, rotulo]) => (
-          <label key={lado} className={`fam-cx-pill${marcados.includes(lado) ? ' on' : ''}`}>
-            <input type="checkbox" checked={marcados.includes(lado)} onChange={() => alternar(lado)} /> {rotulo}
-          </label>
+          <span key={lado} className={`fam-cx-pill${marcados.includes(lado) ? ' on' : ''}`}>
+            <Alternar checked={marcados.includes(lado)} onChange={() => alternar(lado)}>{rotulo}</Alternar>
+          </span>
         ))}
       </div>
       <div className="fam-cx-acoes-lin">

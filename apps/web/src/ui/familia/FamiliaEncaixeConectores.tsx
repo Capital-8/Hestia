@@ -1,5 +1,7 @@
 import { adicionarConector, editarConector, excluirConector, type Conector, type Familia, type LadoConector } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Lista } from '../kit/index.ts';
 import { CampoFormula, CampoTexto } from './FamiliaParametrosCampos.tsx';
 import { LADOS_CONECTOR, ROTULO_LADO, aceitaDoTexto, conectorPadrao, escreverFolga, motivoEtiqueta, proximoIdConector, textoDeAceita } from './familiaEncaixe.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -54,6 +56,7 @@ interface PropsLinhaConector {
 }
 
 function LinhaConector({ conector, registrar }: PropsLinhaConector): ReactElement {
+  const { t } = useT();
   const [erroFolga, setErroFolga] = useState<string | null>(null);
 
   const gravar = (rotulo: string, patch: Partial<Omit<Conector, 'id'>>): Resultado => {
@@ -99,14 +102,12 @@ function LinhaConector({ conector, registrar }: PropsLinhaConector): ReactElemen
       <td className="fam-enca-id">{conector.id}</td>
       <td className="fam-dlg-nome"><CampoTexto valor={conector.nome} ariaLabel={`Nome de ${conector.id}`} aoGravar={gravarNome} /></td>
       <td>
-        <select
-          className="fam-dlg-input fam-enca-lado"
+        <Lista
           value={conector.lado}
-          aria-label={`Lado de ${conector.id}`}
-          onChange={(e) => { gravar(`Editar lado de ${conector.id}`, { lado: e.target.value as LadoConector }); }}
-        >
-          {LADOS_CONECTOR.map((l) => <option key={l} value={l}>{ROTULO_LADO[l]}</option>)}
-        </select>
+          ariaLabel={t('fam_ui_lado_de', { id: conector.id })}
+          opcoes={LADOS_CONECTOR.map((l) => ({ valor: l, rotulo: ROTULO_LADO[l] }))}
+          onChange={(v) => { gravar(`Editar lado de ${conector.id}`, { lado: v as LadoConector }); }}
+        />
       </td>
       <td><CampoTexto valor={conector.etiqueta} ariaLabel={`Etiqueta de ${conector.id}`} aoGravar={gravarEtiqueta} classe="fam-enca-etiqueta" /></td>
       <td><CampoTexto valor={textoDeAceita(conector.aceita)} ariaLabel={`Aceita de ${conector.id}`} titulo="Etiquetas separadas por vírgula; vazio = qualquer" aoGravar={gravarAceita} classe="fam-enca-aceita" /></td>

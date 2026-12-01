@@ -1,5 +1,6 @@
 import { adicionarPeca, type Eixo, type PapelPeca, type Peca } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { Lista, LinhaCampo } from '../kit/index.ts';
 import { DICAS_EIXO, EIXO_PADRAO, PAPEIS, espessuraPadrao, idAdicionado, idPadraoDeNome, idsDePecas, medidasPadrao, rotuloDoPapel } from './familiaPeca.ts';
 import { useAvisoPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -91,22 +92,22 @@ function FormularioNovaPeca({ onFechar }: { onFechar: () => void }): ReactElemen
 
   return (
     <>
-      <div className="fam-row"><label htmlFor="np-papel">Papel</label>
-        <select id="np-papel" className="fam-f" value={papel} onChange={(e) => trocarPapel(e.target.value as PapelPeca)}>
-          {PAPEIS.map((p) => <option key={p} value={p}>{rotuloDoPapel(p)}</option>)}
-        </select>
-      </div>
+      <LinhaCampo rotulo="Papel">
+        {(id) => (
+          <Lista id={id} value={papel} opcoes={PAPEIS.map((p) => ({ valor: p, rotulo: rotuloDoPapel(p) }))} onChange={(v) => trocarPapel(v as PapelPeca)} />
+        )}
+      </LinhaCampo>
       <div className="fam-row"><label htmlFor="np-nome">Nome</label>
         <input id="np-nome" className="fam-f" value={nome} onChange={(e) => trocarNome(e.target.value)} />
       </div>
       <div className="fam-row"><label htmlFor="np-id">Id</label>
         <input id="np-id" className="fam-f mono" value={id} onChange={(e) => { setId(e.target.value); setIdTocado(true); }} />
       </div>
-      <div className="fam-row"><label htmlFor="np-eixo">Eixo da espessura</label>
-        <select id="np-eixo" className="fam-f" value={eixo} onChange={(e) => trocarEixo(e.target.value as Eixo)}>
-          <option value="x">X</option><option value="y">Y</option><option value="z">Z</option>
-        </select>
-      </div>
+      <LinhaCampo rotulo="Eixo da espessura">
+        {(id) => (
+          <Lista id={id} value={eixo} opcoes={[{ valor: 'x', rotulo: 'X' }, { valor: 'y', rotulo: 'Y' }, { valor: 'z', rotulo: 'Z' }]} onChange={(v) => trocarEixo(v as Eixo)} />
+        )}
+      </LinhaCampo>
       <div className="fam-hint">{DICAS_EIXO[eixo]}</div>
       <div className="fam-row"><label htmlFor="np-tamanho-a">Tamanho a</label>
         <input id="np-tamanho-a" className="fam-f mono" value={medidas.a} onChange={(e) => setMedidas({ ...medidas, a: e.target.value })} />

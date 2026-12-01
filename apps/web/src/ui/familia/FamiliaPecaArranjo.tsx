@@ -1,5 +1,6 @@
 import { arranjoLinear, type Eixo, type Peca } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { Lista, LinhaCampo } from '../kit/index.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { FamiliaPecaContorno } from './FamiliaPecaContorno.tsx';
 import { FamiliaPecaVazio } from './FamiliaPecaVazio.tsx';
@@ -47,11 +48,11 @@ function FormularioArranjo({ peca, onFechar }: { peca: Peca; onFechar: () => voi
 
   return (
     <>
-      <div className="fam-row"><label htmlFor="ar-eixo">Eixo</label>
-        <select id="ar-eixo" className="fam-f" value={eixo} onChange={(e) => setEixo(e.target.value as Eixo)}>
-          <option value="x">X</option><option value="y">Y</option><option value="z">Z</option>
-        </select>
-      </div>
+      <LinhaCampo rotulo="Eixo">
+        {(id) => (
+          <Lista id={id} value={eixo} opcoes={[{ valor: 'x', rotulo: 'X' }, { valor: 'y', rotulo: 'Y' }, { valor: 'z', rotulo: 'Z' }]} onChange={(v) => setEixo(v as Eixo)} />
+        )}
+      </LinhaCampo>
       <div className="fam-row"><label htmlFor="ar-n">N (fórmula)</label>
         <input id="ar-n" className="fam-f mono" value={n} onChange={(e) => setN(e.target.value)} />
       </div>

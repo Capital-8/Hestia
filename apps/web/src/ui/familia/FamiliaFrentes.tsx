@@ -10,6 +10,7 @@ import {
 } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Aviso, CampoNumero, Dica, LinhaCampo } from '../kit/index.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { AvisoGavetaFrentes } from './FamiliaCaixariaFacil.tsx';
 import { SecaoLinhas, SecaoMesclar } from './FamiliaFrentesGrade.tsx';
@@ -88,25 +89,20 @@ function DetalheArea({ area, frente, numCol, numLin }: {
 function CampoFolga({ cx }: { cx: Caixaria }): ReactElement {
   const ativo = cx.frentes !== undefined;
   const valor = valorDaFolha(cx.frentes?.folga);
-  const [texto, setTexto] = useState(String(valor));
   const [erro, setErro] = useState<string | null>(null);
-  const confirmar = (): void => {
-    const n = texto.trim() === '' ? Number.NaN : Number(texto);
+  const confirmar = (n: number): void => {
     if (n === valor) { setErro(null); return; } // sem mudança: não entra no desfazer
     setErro(gravarFolgaFrentes(n));
   };
   return (
     <>
-      <div className="fam-row">
-        <label htmlFor="fr-folga">Folga entre frentes (mm)</label>
-        <input id="fr-folga" type="number" min={0} max={10} step={0.5} className="fam-f mono" value={texto}
-          disabled={!ativo} key={valor}
-          onChange={(e) => setTexto(e.target.value)}
-          onBlur={confirmar}
-          onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
-      </div>
-      {!ativo && <div className="fam-hint">Ative as frentes para definir a folga</div>}
-      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
+      <LinhaCampo rotulo="Folga entre frentes (mm)">
+        {(id, desc) => (
+          <CampoNumero id={id} describedBy={desc} invalid={erro !== null} decimals={1} min={0} max={10} disabled={!ativo} value={valor} onCommit={confirmar} />
+        )}
+      </LinhaCampo>
+      {!ativo && <Dica>Ative as frentes para definir a folga</Dica>}
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
     </>
   );
 }

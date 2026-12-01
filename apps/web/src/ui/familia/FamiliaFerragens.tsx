@@ -72,7 +72,7 @@ export function SentidoPuxadorPills({ valor, onChange, comPadrao }: {
   return (
     <div className="fam-row">
       <label>{t('famf_fer_sentido')}</label>
-      <div className="fam-cx-pills" style={{ padding: 0 }}>
+      <div className="fam-cx-pills fam-pad0">
         {comPadrao && (
           <button type="button" className={`fam-cx-pill${valor === undefined ? ' on' : ''}`} onClick={() => onChange(undefined)}>{t('famf_fer_padrao')}</button>
         )}
@@ -98,8 +98,8 @@ export function FerragensDoEspaco({ vaoId, p }: { vaoId: string; p: Exclude<Pree
   };
   return (
     <details>
-      <summary style={{ cursor: 'pointer', fontSize: 11 }}>{p.tipo === 'porta' ? t('famf_fer_desta_porta') : t('famf_fer_destas_gavetas')}</summary>
-      <div style={{ display: 'grid', gap: 4, paddingTop: 4 }}>
+      <summary className="fam-resumo">{p.tipo === 'porta' ? t('famf_fer_desta_porta') : t('famf_fer_destas_gavetas')}</summary>
+      <div className="fam-grade-avancado">
         <GradeFerragens familia="puxador" rotulo={t('famf_fer_puxador_porta')} valor={p.puxador} permitirPadrao onEscolher={(puxador) => atualizar({ puxador })} />
         {p.tipo === 'porta' && (
           <GradeFerragens familia="dobradica" rotulo={t('famf_fer_dobradica')} valor={p.dobradica} permitirPadrao onEscolher={(dobradica) => atualizar({ dobradica })} />
@@ -136,8 +136,8 @@ export function FerragensDaParte({ frente, medidas, rodar }: {
   };
   return (
     <details>
-      <summary style={{ cursor: 'pointer', fontSize: 11 }}>{frente.tipo === 'porta' ? t('famf_fer_desta_porta') : t('famf_fer_destas_gavetas')}</summary>
-      <div style={{ display: 'grid', gap: 4, paddingTop: 4 }}>
+      <summary className="fam-resumo">{frente.tipo === 'porta' ? t('famf_fer_desta_porta') : t('famf_fer_destas_gavetas')}</summary>
+      <div className="fam-grade-avancado">
         <GradeFerragens familia="puxador" rotulo={t('famf_fer_puxador_porta')} valor={frente.puxador} permitirPadrao onEscolher={(id) => (id === undefined ? aplicar({}, ['puxador']) : aplicar({ puxador: id }))} />
         {frente.tipo === 'porta' && (
           <GradeFerragens familia="dobradica" rotulo={t('famf_fer_dobradica')} valor={frente.dobradica} permitirPadrao onEscolher={(id) => (id === undefined ? aplicar({}, ['dobradica']) : aplicar({ dobradica: id }))} />

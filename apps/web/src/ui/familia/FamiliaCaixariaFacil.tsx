@@ -12,9 +12,10 @@ import {
   type DivisaoItem,
   type ModoDivisao,
 } from '@hestia/model';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
+import { Aviso, CampoNumero, LinhaCampo, Lista } from '../kit/index.ts';
 import { LinhaNumero, MODOS_DIVISAO } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { gravarCadeadoDaDivisao } from './pecaArrastoGravar.ts';
@@ -39,20 +40,10 @@ function rotuloDePartes(n: number, t: (k: 'famf_n_partes' | 'famf_n_partes_uma',
 function CampoInteiro({ id, rotulo, valor, min, max, onConfirmar }: {
   id: string; rotulo: string; valor: number; min: number; max: number; onConfirmar: (n: number) => void;
 }): ReactElement {
-  const [texto, setTexto] = useState(String(valor));
-  useEffect(() => setTexto(String(valor)), [valor]);
-  const confirmar = (): void => {
-    const n = Number(texto);
-    if (texto.trim() !== '' && Number.isInteger(n) && n >= min && n <= max) onConfirmar(n);
-    else setTexto(String(valor));
-  };
   return (
-    <div className="fam-row" style={{ padding: 0 }}>
-      <label htmlFor={id}>{rotulo}</label>
-      <input id={id} type="number" min={min} max={max} step={1} className="fam-f mono" value={texto}
-        onChange={(e) => setTexto(e.target.value)} onBlur={confirmar}
-        onKeyDown={(e) => { if (e.key === 'Enter') confirmar(); }} />
-    </div>
+    <LinhaCampo id={id} rotulo={rotulo}>
+      {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={min} max={max} strictRange value={valor} onCommit={onConfirmar} />}
+    </LinhaCampo>
   );
 }
 
@@ -65,7 +56,7 @@ export function PartesNoClique(): ReactElement {
     <>
       <div className="fam-row">
         <label>{t('famf_partes_clique')}</label>
-        <div className="fam-cx-pills" style={{ padding: 0 }}>
+        <div className="fam-cx-pills fam-pad0">
           {[1, 2, 3, 4, 5, 6, 8].map((n) => (
             <button key={n} type="button" className={`fam-cx-pill${partes === n ? ' on' : ''}`}
               onClick={() => set({ partesDivisao: n })}>{n === 1 ? t('famf_livre') : rotuloDePartes(n, t)}</button>
@@ -90,7 +81,7 @@ export function QuantidadeDePortas(): ReactElement {
     <>
       <div className="fam-row">
         <label>{t('famf_porta_quantidade')}</label>
-        <div className="fam-cx-pills" style={{ padding: 0 }}>
+        <div className="fam-cx-pills fam-pad0">
           {ATALHOS_PORTAS.map((n) => (
             <button key={n} type="button" className={`fam-cx-pill${nPortas === n ? ' on' : ''}`} onClick={() => gravar(n)}>{n}</button>
           ))}
@@ -113,7 +104,7 @@ export function DividirEmN({ vaoId }: { vaoId: string }): ReactElement {
       {([['z', 'famf_dividir_h'], ['x', 'famf_dividir_v']] as const).map(([eixo, chave]) => (
         <div className="fam-row" key={eixo}>
           <label>{t(chave)}</label>
-          <div className="fam-cx-pills" style={{ padding: 0 }}>
+          <div className="fam-cx-pills fam-pad0">
             {[2, 3, 4].map((k) => (
               <button key={k} type="button" className="fam-cx-pill" onClick={() => dividir(eixo, k)}>{k}×</button>
             ))}
@@ -150,20 +141,10 @@ function CotaDaDivisao({ id, rotulo, valor, onConfirmar }: {
   id: string; rotulo: string; valor: number; onConfirmar: (mm: number) => void;
 }): ReactElement {
   const arred = Math.round(valor * 10) / 10;
-  const [texto, setTexto] = useState(String(arred));
-  useEffect(() => setTexto(String(arred)), [arred]);
-  const confirmar = (): void => {
-    const n = Number(texto.replace(',', '.'));
-    if (texto.trim() !== '' && Number.isFinite(n) && n !== arred) onConfirmar(n);
-    else setTexto(String(arred));
-  };
   return (
-    <div className="fam-row" style={{ padding: 0 }}>
-      <label htmlFor={id}>{rotulo}</label>
-      <input id={id} type="number" step={10} className="fam-f mono" value={texto}
-        onChange={(e) => setTexto(e.target.value)} onBlur={confirmar}
-        onKeyDown={(e) => { if (e.key === 'Enter') confirmar(); }} />
-    </div>
+    <LinhaCampo id={id} rotulo={rotulo}>
+      {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} value={arred} onCommit={(n) => { if (n !== arred) onConfirmar(n); }} />}
+    </LinhaCampo>
   );
 }
 
@@ -208,9 +189,9 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, b
   const recuo = item.recuoFrente ?? 0;
   const exibido = item.modo === 'proporcional' ? Math.round(item.valor * 100) : Math.round(item.valor);
   return (
-    <div style={{ padding: '4px 8px', borderTop: '1px solid var(--line)', display: 'grid', gap: 4 }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
-        <strong style={{ fontSize: 11.5 }}>{nome}</strong>
+    <div className="fam-item-divisao">
+      <div className="fam-linha-entre">
+        <strong className="fam-nome-divisao">{nome}</strong>
         <button
           type="button"
           className={`fam-cadeado${fixa ? ' on' : ''}`}
@@ -223,9 +204,9 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, b
         </button>
       </div>
       {eixo === 'z' && (
-        <div className="fam-row" style={{ padding: 0 }}>
+        <div className="fam-row fam-pad0">
           <span>{t('famf_medir_de')}</span>
-          <div className="fam-cx-pills" style={{ padding: 0 }}>
+          <div className="fam-cx-pills fam-pad0">
             <button type="button" className={`fam-cx-pill${doChao ? '' : ' on'}`} aria-pressed={!doChao} onClick={() => setDoChao(false)}>{t('famf_medir_fundo')}</button>
             <button type="button" className={`fam-cx-pill${doChao ? ' on' : ''}`} aria-pressed={doChao} onClick={() => setDoChao(true)}>{t('famf_medir_chao')}</button>
           </div>
@@ -234,27 +215,25 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, b
       <CotaDaDivisao id={`cx-div-cota-${item.id}`} rotulo={medirChao ? t('famf_cota_chao') : eixo === 'z' ? t('famf_espaco_abaixo') : t('famf_espaco_esquerda')}
         valor={medirChao ? cotaDoChao(espaco, baseMm) : espaco}
         onConfirmar={(mm) => executarPeca('Mover divisão', (f) => definirEspacoDaDivisao(f, vaoId, item.id, medirChao ? espacoDeChao(mm, baseMm) : mm, spanMm, espMm))} />
-      <div className="fam-cx-pills" style={{ padding: 0 }}>
+      <div className="fam-cx-pills fam-pad0">
         {passos.map(([delta, texto]) => (
           <button key={delta} type="button" className="fam-cx-pill" title={rotuloSeta(delta)} aria-label={rotuloSeta(delta)}
             onClick={() => mover(delta)}>{seta(delta, texto)}</button>
         ))}
       </div>
       <details>
-        <summary style={{ cursor: 'pointer', fontSize: 11 }}>{t('famf_avancado')}</summary>
-        <div style={{ display: 'grid', gap: 4, paddingTop: 4 }}>
-          <div className="fam-row" style={{ padding: 0 }}>
-            <label htmlFor={`cx-div-modo-${item.id}`}>{t('famf_modo_divisao')}</label>
-            <select id={`cx-div-modo-${item.id}`} className="fam-f" value={item.modo}
-              onChange={(e) => {
-                const modo = e.target.value as ModoDivisao;
+        <summary className="fam-resumo">{t('famf_avancado')}</summary>
+        <div className="fam-grade-avancado">
+          <LinhaCampo rotulo={t('famf_modo_divisao')}>
+            {(lid) => (
+              <Lista id={lid} value={item.modo} opcoes={MODOS_DIVISAO.map(([v, r]) => ({ valor: v, rotulo: r }))} onChange={(v) => {
+                const modo = v as ModoDivisao;
                 const proporcaoAtual = item.modo === 'proporcional' ? item.valor : Math.min(0.99, Math.max(0.01, item.valor / Math.max(1, spanMm)));
                 const valor = modo === 'proporcional' ? proporcaoAtual : Math.round(Math.max(1, spanMm * (modo === 'fixo_inicio' ? proporcaoAtual : 1 - proporcaoAtual)));
                 executarPeca('Alterar modo da divisão', (f) => alterarDivisaoItem(f, vaoId, item.id, { modo, valor }));
-              }}>
-              {MODOS_DIVISAO.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
-            </select>
-          </div>
+              }} />
+            )}
+          </LinhaCampo>
           <LinhaNumero id={`cx-div-${item.id}`} rotulo={item.modo === 'proporcional' ? t('famf_proporcao') : t('famf_distancia_mm')} valor={exibido}
             min={1} max={item.modo === 'proporcional' ? 99 : undefined} step={item.modo === 'proporcional' ? 1 : 5} semPadding
             onChange={(bruto) => {
@@ -273,5 +252,5 @@ export function EditorItemDivisao({ vaoId, indice, itens, eixo, spanMm, espMm, b
 export function AvisoGavetaFrentes({ quantidade }: { quantidade: number }): ReactElement | null {
   const { t } = useT();
   if (quantidade <= 0) return null;
-  return <div className="fam-msg aviso" role="status">{t('famf_aviso_gaveta_frente', { n: quantidade })}</div>;
+  return <Aviso nivel="aviso">{t('famf_aviso_gaveta_frente', { n: quantidade })}</Aviso>;
 }

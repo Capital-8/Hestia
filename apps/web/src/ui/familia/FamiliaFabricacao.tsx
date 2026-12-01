@@ -9,6 +9,7 @@ import {
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Lista, LinhaCampo } from '../kit/index.ts';
 import { FamiliaMaterialPicker, SeletorFitaQuatroLados } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -92,11 +93,9 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
       />
       {nivel === 'avancado' && (
         <>
-          <div className="fam-row"><label htmlFor={`fab-${peca.id}-veio`}>{t('fame_fab_veio')}</label>
-            <select id={`fab-${peca.id}-veio`} className="fam-f" value={peca.veio ?? ''} onChange={(e) => trocarVeio(e.target.value)}>
-              {veios.map((v) => <option key={v.valor} value={v.valor}>{v.rotulo}</option>)}
-            </select>
-          </div>
+          <LinhaCampo rotulo={t('fame_fab_veio')}>
+            {(id) => <Lista id={id} value={peca.veio ?? ''} opcoes={veios.map((v) => ({ valor: v.valor, rotulo: v.rotulo }))} onChange={(v) => trocarVeio(v)} />}
+          </LinhaCampo>
           <div className="fam-row"><label htmlFor={`fab-${peca.id}-material`}>{t('fame_ferr_material')}</label>
             <input
               id={`fab-${peca.id}-material`}
@@ -107,17 +106,16 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
             />
           </div>
           {materiaisParam.length > 0 && (
-            <div className="fam-row"><label htmlFor={`fab-${peca.id}-material-sel`}>{t('fame_fab_param')}</label>
-              <select
-                id={`fab-${peca.id}-material-sel`}
-                className="fam-f"
-                value={materiaisParam.some((m) => m.id === peca.material) ? peca.material : ''}
-                onChange={(e) => trocarMaterial(e.target.value)}
-              >
-                <option value="">—</option>
-                {materiaisParam.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-              </select>
-            </div>
+            <LinhaCampo rotulo={t('fame_fab_param')}>
+              {(id) => (
+                <Lista
+                  id={id}
+                  value={materiaisParam.some((m) => m.id === peca.material) ? (peca.material ?? '') : ''}
+                  opcoes={[{ valor: '', rotulo: '—' }, ...materiaisParam.map((m) => ({ valor: m.id, rotulo: m.nome }))]}
+                  onChange={(v) => trocarMaterial(v)}
+                />
+              )}
+            </LinhaCampo>
           )}
           <div className="fam-fita">
             {lados.map(({ lado, rotulo }) => (
@@ -156,11 +154,16 @@ function SeletorFita({ pecaId, lado, rotulo, valor, fitas, semFitaRotulo, aoTroc
   return (
     <div className="fam-fita-lado">
       <label htmlFor={id}>{rotulo}</label>
-      <select id={id} className="fam-f" value={atual} onChange={(e) => aoTrocar(lado, e.target.value)}>
-        <option value="">{semFitaRotulo}</option>
-        {foraDoCatalogo && <option value={atual}>{atual}</option>}
-        {fitas.map((f) => <option key={f.id} value={f.id}>{f.nome}</option>)}
-      </select>
+      <Lista
+        id={id}
+        value={atual}
+        opcoes={[
+          { valor: '', rotulo: semFitaRotulo },
+          ...(foraDoCatalogo ? [{ valor: atual, rotulo: atual }] : []),
+          ...fitas.map((f) => ({ valor: f.id, rotulo: f.nome })),
+        ]}
+        onChange={(v) => aoTrocar(lado, v)}
+      />
     </div>
   );
 }

@@ -1,5 +1,7 @@
 import { compilar, type Parametro, type Valor } from '@hestia/model';
 import { useEffect, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar, Aviso, Lista } from '../kit/index.ts';
 import { lerEntrada, motivoDaEntrada, rotuloDoValor } from './acoes.ts';
 import { lerNumeroOpcional } from './familiaDialogos.ts';
 
@@ -48,7 +50,7 @@ export function CampoTexto({ valor, aoGravar, ariaLabel, classe = '', titulo, de
         onBlur={gravar}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
-      {erro !== null && <div className="fam-campo-erro" role="alert">{erro}</div>}
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
     </div>
   );
 }
@@ -62,6 +64,7 @@ interface PropsCampoNumero {
 }
 
 export function CampoNumero({ valor, aoGravar, ariaLabel, classe = '', titulo }: PropsCampoNumero): ReactElement {
+  const { t } = useT();
   const [texto, setTexto] = useState(valor === undefined ? '' : String(valor));
   const [erro, setErro] = useState<string | null>(null);
   useEffect(() => { setTexto(valor === undefined ? '' : String(valor)); }, [valor]);
@@ -77,7 +80,7 @@ export function CampoNumero({ valor, aoGravar, ariaLabel, classe = '', titulo }:
     }
     const n = lerNumeroOpcional(texto);
     if (n === undefined || n === null) {
-      setErro('Valor inválido.');
+      setErro(t('fam_ui_valor_invalido'));
       resetar();
       return;
     }
@@ -102,7 +105,7 @@ export function CampoNumero({ valor, aoGravar, ariaLabel, classe = '', titulo }:
         onBlur={gravar}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
-      {erro !== null && <div className="fam-campo-erro" role="alert">{erro}</div>}
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
     </div>
   );
 }
@@ -137,7 +140,7 @@ export function CampoFormula({ valor, aoGravar, ariaLabel, desabilitado, titulo 
         onBlur={gravar}
         onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }}
       />
-      {erro !== undefined && <div className="fam-dlg-formula-erro">{erro}</div>}
+      {erro !== undefined && <Aviso nivel="erro">{erro}</Aviso>}
     </div>
   );
 }
@@ -149,21 +152,25 @@ interface PropsCampoPadrao {
 }
 
 export function CampoPadrao({ param, env, aoGravar }: PropsCampoPadrao): ReactElement {
+  const { t } = useT();
   if (param.formula !== undefined) {
     const resolvido = env[param.id];
-    return <span className="fam-dlg-ro mono" title="Valor calculado pela fórmula">{resolvido === undefined ? '—' : String(resolvido)}</span>;
+    return <span className="fam-dlg-ro mono" title={t('fam_ui_valor_formula')}>{resolvido === undefined ? '—' : String(resolvido)}</span>;
   }
-  const aria = `Padrão de ${param.id}`;
+  const aria = t('fam_ui_padrao_de', { id: param.id });
   if (param.tipo === 'booleano') {
-    return <input type="checkbox" checked={Boolean(param.padrao)} aria-label={aria} onChange={(e) => { aoGravar(e.target.checked); }} />;
+    return <Alternar checked={Boolean(param.padrao)} onChange={(v) => { aoGravar(v); }}><span className="fam-sr-only">{aria}</span></Alternar>;
   }
   if (param.tipo === 'enum' || param.tipo === 'chapa') {
     const opcoes = param.opcoes ?? [];
-    if (opcoes.length === 0) return <span className="fam-dlg-ro">sem opções</span>;
+    if (opcoes.length === 0) return <span className="fam-dlg-ro">{t('fam_ui_sem_opcoes')}</span>;
     return (
-      <select className="fam-dlg-input" value={String(param.padrao)} aria-label={aria} onChange={(e) => { const v = lerEntrada(param, e.target.value); if (v !== null) aoGravar(v); }}>
-        {opcoes.map((o) => <option key={String(o.valor)} value={String(o.valor)}>{rotuloDoValor(param, o.valor)}</option>)}
-      </select>
+      <Lista
+        ariaLabel={aria}
+        value={String(param.padrao)}
+        opcoes={opcoes.map((o) => ({ valor: String(o.valor), rotulo: rotuloDoValor(param, o.valor) }))}
+        onChange={(v) => { const x = lerEntrada(param, v); if (x !== null) aoGravar(x); }}
+      />
     );
   }
   if (param.tipo === 'texto' || param.tipo === 'material') {
@@ -183,12 +190,12 @@ export function CampoPadrao({ param, env, aoGravar }: PropsCampoPadrao): ReactEl
       valor={typeof param.padrao === 'number' ? param.padrao : undefined}
       ariaLabel={aria}
       aoGravar={(n) => {
-        if (n === undefined) return 'Informe um valor.';
+        if (n === undefined) return t('fam_ui_informe_valor');
         const motivo = motivoDaEntrada(param, String(n));
         if (motivo !== null) return motivo;
         const v = lerEntrada(param, String(n));
-        if (v === null) return 'Valor inválido.';
-        return aoGravar(v) ? true : 'Valor não aceito.';
+        if (v === null) return t('fam_ui_valor_invalido');
+        return aoGravar(v) ? true : t('fam_ui_valor_nao_aceito');
       }}
     />
   );

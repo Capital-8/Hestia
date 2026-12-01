@@ -17,7 +17,8 @@ import {
   type TampoCaixa,
   type TamponamentoCaixa,
 } from '@hestia/model';
-import { useEffect, useState, type ReactElement } from 'react';
+import { useState, type ReactElement } from 'react';
+import { Alternar, Aviso, CampoNumero, Dica, LinhaCampo, Lista } from '../kit/index.ts';
 import { useT } from '../../editor/i18n.ts';
 import { avisoAlturaPes, comprimentoDaSapata, contagemDePes, itensDePesDoCatalogo, resumoDoPe } from './familiaBasePes.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -50,33 +51,18 @@ const TAMPO_PADRAO: TampoCaixa = { espessura: 25, avancoFrente: 20, avancoEsq: 0
 function CampoPes({ id, rotulo, valor, montar, aviso }: {
   id: string; rotulo: string; valor: number; montar: (n: number) => Partial<RodapeCaixa>; aviso?: string | null;
 }): ReactElement {
-  const [rascunho, setRascunho] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
-  const confirmar = (): void => {
-    if (rascunho === null) return;
-    const n = Number(rascunho);
-    if (rascunho.trim() === '' || !Number.isFinite(n)) { setErro('informe um número'); return; }
-    if (n === valor) { setRascunho(null); setErro(null); return; }
-    const motivo = useFamilia.getState().executar('Base do módulo', (f) => alterarEstruturaCaixaria(f, { rodape: montar(n) }));
-    if (motivo === null) { setRascunho(null); setErro(null); } else setErro(motivo);
+  const confirmar = (n: number): void => {
+    if (n === valor) { setErro(null); return; }
+    setErro(useFamilia.getState().executar('Base do módulo', (f) => alterarEstruturaCaixaria(f, { rodape: montar(n) })));
   };
   return (
     <>
-      <div className="fam-row">
-        <label htmlFor={id}>{rotulo}</label>
-        <input
-          id={id}
-          type="number"
-          className="fam-f mono"
-          aria-invalid={erro !== null || undefined}
-          value={rascunho ?? String(valor)}
-          onChange={(e) => setRascunho(e.target.value)}
-          onBlur={confirmar}
-          onKeyDown={(e) => { if (e.key === 'Enter') confirmar(); }}
-        />
-      </div>
-      {aviso && <div className="fam-msg aviso" role="status">{aviso}</div>}
-      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
+      <LinhaCampo id={id} rotulo={rotulo}>
+        {(lid, desc) => <CampoNumero id={lid} describedBy={desc} invalid={erro !== null} decimals={1} value={valor} onCommit={confirmar} />}
+      </LinhaCampo>
+      {aviso && <Aviso nivel="aviso">{aviso}</Aviso>}
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
     </>
   );
 }
@@ -105,9 +91,9 @@ function SeletorModeloPe({ rodape, tipo, quantidade }: { rodape: RodapeCaixa; ti
   return (
     <>
       <LinhaSelect id="cx-pes-modelo" rotulo="Modelo do pé (catálogo)" valor={atual ?? ''} opcoes={opcoes} onChange={escolher} />
-      {resumo !== null && <div className="fam-hint">{resumo}</div>}
-      {carga !== null && <div className="fam-hint">Carga total estimada: {carga} kg</div>}
-      {item?.ilustrativo && <div className="fam-msg aviso" role="status">medidas ilustrativas: confirme com o fornecedor</div>}
+      {resumo !== null && <Dica>{resumo}</Dica>}
+      {carga !== null && <Dica>Carga total estimada: {carga} kg</Dica>}
+      {item?.ilustrativo && <Aviso nivel="aviso">medidas ilustrativas: confirme com o fornecedor</Aviso>}
     </>
   );
 }
@@ -137,7 +123,7 @@ function BlocoPes({ rodape, avancado }: { rodape: RodapeCaixa; avancado: boolean
             montar={(pesLado) => ({ pesLado })} />
         </>
       )}
-      <div className="fam-hint">Pés: {quantidade}</div>
+      <Dica>Pés: {quantidade}</Dica>
     </>
   );
 }
@@ -147,13 +133,11 @@ function QuantidadeDePes({ quantidade }: { quantidade: number }): ReactElement {
   const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const [erro, setErro] = useState<string | null>(null);
-  const [texto, setTexto] = useState(String(quantidade));
-  useEffect(() => setTexto(String(quantidade)), [quantidade]);
   const aplicar = (n: number): void => {
     const L = Number(familia.parametros.find((p) => p.id === 'L')?.padrao);
     const P = Number(familia.parametros.find((p) => p.id === 'P')?.padrao);
     const passos = Number.isInteger(n) ? passosParaQuantidadeDePes(L, P, n) : null;
-    if (passos === null) { setErro(t('famf_pes_impossivel', { n: Number.isFinite(n) ? n : 0 })); setTexto(String(quantidade)); return; }
+    if (passos === null) { setErro(t('famf_pes_impossivel', { n: Number.isFinite(n) ? n : 0 })); return; }
     setErro(null);
     const motivo = executarPeca('Quantidade de pés', (f) => alterarEstruturaCaixaria(f, { rodape: { pesPassoLargura: passos.passoLargura, pesPassoProfundidade: passos.passoProfundidade } }));
     if (motivo !== null) setErro(motivo);
@@ -162,18 +146,15 @@ function QuantidadeDePes({ quantidade }: { quantidade: number }): ReactElement {
     <>
       <div className="fam-row">
         <label htmlFor="cx-pes-quantidade">{t('famf_pes_quantidade')}</label>
-        <div className="fam-cx-pills" style={{ padding: 0 }}>
+        <div className="fam-cx-pills fam-pad0">
           {[4, 6, 8].map((n) => (
             <button key={n} type="button" className={`fam-cx-pill${quantidade === n ? ' on' : ''}`} onClick={() => aplicar(n)}>{n}</button>
           ))}
-          <input id="cx-pes-quantidade" type="number" min={4} max={32} step={2} className="fam-f mono" style={{ width: 56 }} value={texto}
-            onChange={(e) => setTexto(e.target.value)}
-            onBlur={() => { const n = Number(texto); if (texto.trim() !== '' && n !== quantidade) aplicar(n); else setTexto(String(quantidade)); }}
-            onKeyDown={(e) => { if (e.key === 'Enter') e.currentTarget.blur(); }} />
+          <CampoNumero id="cx-pes-quantidade" decimals={0} min={4} max={32} width={56} value={quantidade} onCommit={(n) => { if (n !== quantidade) aplicar(n); }} />
         </div>
       </div>
-      <div className="fam-hint">{t('famf_pes_quantidade_dica')}</div>
-      {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}
+      <Dica>{t('famf_pes_quantidade_dica')}</Dica>
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
     </>
   );
 }
@@ -201,54 +182,34 @@ function BlocoSapata({ rodape, avancado }: { rodape: RodapeCaixa; avancado: bool
         <>
           <LinhaSelect id="cx-sapata-sentido" rotulo="Sentido da sapata" valor={rodape.sapataSentido ?? 'largura'} opcoes={SENTIDOS_SAPATA}
             onChange={(sapataSentido) => executarPeca('Alterar sentido da sapata', (f) => alterarEstruturaCaixaria(f, { rodape: { sapataSentido } }))} />
-          <div className="fam-hint">Sapata antiga: marque os lados acima para trocar pelo modo por lados.</div>
+          <Dica>Sapata antiga: marque os lados acima para trocar pelo modo por lados.</Dica>
         </>
       )}
       <CampoPes id="cx-sapata-altura" rotulo="Altura da sapata (mm)" valor={rodape.altura} montar={(altura) => ({ altura })} />
       {avancado && <CampoPes id="cx-sapata-rec" rotulo="Recuo da sapata (mm)" valor={rodape.recuo} montar={(recuo) => ({ recuo })} />}
-      {lados === undefined && comprimento !== null && <div className="fam-hint">Comprimento da sapata: {comprimento} mm</div>}
+      {lados === undefined && comprimento !== null && <Dica>Comprimento da sapata: {comprimento} mm</Dica>}
     </>
   );
-}
-
-function lerNum(bruto: string, minimo = 1): number | null {
-  if (bruto.trim() === '') return null;
-  const n = Number(bruto);
-  return Number.isFinite(n) && n >= minimo ? n : null;
 }
 
 export function LinhaSelect<T extends string>({ id, rotulo, valor, opcoes, onChange }: {
   id: string; rotulo: string; valor: T; opcoes: Array<[T, string]>; onChange: (v: T) => void;
 }): ReactElement {
   return (
-    <div className="fam-row">
-      <label htmlFor={id}>{rotulo}</label>
-      <select id={id} className="fam-f" value={valor} onChange={(e) => onChange(e.target.value as T)}>
-        {opcoes.map(([v, r]) => <option key={v} value={v}>{r}</option>)}
-      </select>
-    </div>
+    <LinhaCampo id={id} rotulo={rotulo}>
+      {(lid) => <Lista id={lid} value={valor} opcoes={opcoes.map(([v, r]) => ({ valor: v, rotulo: r }))} onChange={(v) => onChange(v as T)} />}
+    </LinhaCampo>
   );
 }
 
-export function LinhaNumero({ id, rotulo, valor, min = 0, max, step = 1, semPadding = false, onChange }: {
+export function LinhaNumero({ id, rotulo, valor, min = 0, max, semPadding = false, onChange }: {
   id: string; rotulo: string; valor: number; min?: number; max?: number; step?: number; semPadding?: boolean; onChange: (n: number) => void;
 }): ReactElement {
   return (
-    <div className="fam-row" style={semPadding ? { padding: 0 } : undefined}>
-      <label htmlFor={id}>{rotulo}</label>
-      <input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        className="fam-f mono"
-        value={valor}
-        onChange={(e) => {
-          const n = lerNum(e.target.value, min);
-          if (n !== null && (max === undefined || n <= max)) onChange(n);
-        }}
-      />
+    <div className={semPadding ? 'fam-pad0' : undefined}>
+      <LinhaCampo id={id} rotulo={rotulo}>
+        {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={min} max={max} strictRange value={valor} onCommit={onChange} />}
+      </LinhaCampo>
     </div>
   );
 }
@@ -257,13 +218,9 @@ export function LinhaCheck({ id, rotulo, texto, checked, onChange }: {
   id: string; rotulo: string; texto: string; checked: boolean; onChange: (v: boolean) => void;
 }): ReactElement {
   return (
-    <div className="fam-row">
-      <label htmlFor={id}>{rotulo}</label>
-      <label className="fam-cx-check">
-        <input id={id} type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
-        <span>{texto}</span>
-      </label>
-    </div>
+    <LinhaCampo id={id} rotulo={rotulo}>
+      {() => <Alternar id={id} checked={checked} onChange={onChange}>{texto}</Alternar>}
+    </LinhaCampo>
   );
 }
 
@@ -379,9 +336,9 @@ export function SecaoLateraisAcabamento({ cx }: { cx: Caixaria }): ReactElement 
   return (
     <div className="fam-cx-checks">
       {([['esquerda', 'Esquerda'], ['direita', 'Direita'], ['topo', 'Topo'], ['base', 'Base']] as const).map(([k, r]) => (
-        <label key={k} className="fam-cx-check">
-          <input type="checkbox" checked={Boolean(tamp[k])} onChange={() => alternarTamp(k)} /><span>{r}</span>
-        </label>
+        <div key={k} className="fam-cx-check">
+          <Alternar checked={Boolean(tamp[k])} onChange={() => alternarTamp(k)}>{r}</Alternar>
+        </div>
       ))}
     </div>
   );

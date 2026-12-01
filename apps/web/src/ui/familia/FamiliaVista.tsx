@@ -1,6 +1,7 @@
 import type { PecaResolvida } from '@hestia/engine';
 import type { FonteDeLuz } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import { corDaPeca, mm, visiveis, type Pt } from './familiaDesenho.ts';
 import type { DetalheFamilia, VistaFamilia } from './familiaStore.ts';
 
@@ -65,11 +66,12 @@ function Cota({ a, b, texto, k, tx, ty }: { a: Pt; b: Pt; texto: string; k: numb
 }
 
 export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detalhe, luz }: FamiliaVistaProps): ReactElement {
+  const { t } = useT();
   const ps = visiveis(pecas, detalhe, portas, explodir * 0.07);
   const formas = formas2d(ps, vista);
   const todos = formas.flatMap((f) => f.pts);
   if (!todos.length) {
-    return <svg viewBox={`0 0 ${LARG} ${ALT}`}><text x={20} y={30} fill="var(--danger)">Sem peças válidas: veja os erros na árvore.</text></svg>;
+    return <svg viewBox={`0 0 ${LARG} ${ALT}`}><text x={20} y={30} fill="var(--danger)">{t('fam_ui_sem_pecas')}</text></svg>;
   }
   const xs = todos.map((p) => p[0]);
   const ys = todos.map((p) => p[1]);
@@ -90,10 +92,10 @@ export function FamiliaVista({ pecas, vista, sel, onSel, explodir, portas, detal
     : [(minx + maxx) / 2, (miny + maxy) / 2];
   const raioLuz = Math.max(0.03, Math.min(0.15, Math.max(maxx - minx, maxy - miny) * 0.25));
   return (
-    <svg viewBox={`0 0 ${LARG} ${ALT}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`Família, vista ${vista}`}>
+    <svg viewBox={`0 0 ${LARG} ${ALT}`} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('fam_ui_vista_aria', { vista })}>
       <g transform={`translate(${tx},${ty}) scale(${k})`} strokeLinejoin="round">
         {formas.map((f, idx) => (
-          <g key={`${f.id}-${idx}`} data-id={f.id} style={{ cursor: 'pointer' }} onClick={() => onSel(f.id)}>
+          <g key={`${f.id}-${idx}`} data-id={f.id} className="fam-vista-peca" onClick={() => onSel(f.id)}>
             <polygon points={fmt(f.pts)} fill={f.cor} fillOpacity={vista === 'planta' ? 0.75 : 1} stroke={f.id === sel ? 'var(--accent)' : 'var(--line-strong)'} strokeWidth={f.id === sel ? 2 : 0.8} vectorEffect="non-scaling-stroke" />
           </g>
         ))}

@@ -1,5 +1,7 @@
 import { opcoesDeChapa, type Parametro } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Alternar, Dica } from '../kit/index.ts';
 import { CampoNumero, CampoTexto } from './FamiliaParametrosCampos.tsx';
 import { useFamilia } from './familiaStore.ts';
 import { adicionarOpcao, alterarOpcao, removerOpcao } from './familiaDialogos.ts';
@@ -13,6 +15,7 @@ interface PropsFamiliaOpcoes {
 }
 
 export function FamiliaOpcoes({ param, registrar }: PropsFamiliaOpcoes): ReactElement {
+  const { t } = useT();
   const executar = useFamilia((s) => s.executar);
   const catalogo = useFamilia((s) => s.catalogo);
   const [listaAberta, setListaAberta] = useState(false);
@@ -97,13 +100,14 @@ export function FamiliaOpcoes({ param, registrar }: PropsFamiliaOpcoes): ReactEl
       {chapa && listaAberta && (
         <div className="fam-cat-escolha">
           <div className="fam-cat-escolha-lista">
-            {catalogo.chapas.length === 0 && <div className="fam-hint">O catálogo não tem chapas.</div>}
+            {catalogo.chapas.length === 0 && <Dica>{t('fam_ui_catalogo_sem_chapas')}</Dica>}
             {catalogo.chapas.map((c) => (
-              <label key={c.id} className="fam-cat-escolha-item">
-                <input type="checkbox" checked={escolhidas.includes(c.id)} onChange={() => alternarChapa(c.id)} />
-                <span>{c.nome}</span>
-                <span className="fam-mut">{c.id}</span>
-              </label>
+              <div key={c.id} className="fam-cat-escolha-item">
+                <Alternar checked={escolhidas.includes(c.id)} onChange={() => alternarChapa(c.id)}>
+                  <span>{c.nome}</span>
+                  <span className="fam-mut">{c.id}</span>
+                </Alternar>
+              </div>
             ))}
           </div>
           {mensagemLocal !== null && <div className="fam-cat-erro" role="alert">{mensagemLocal}</div>}

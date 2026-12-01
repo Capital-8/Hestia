@@ -12,6 +12,9 @@ export type CampoFita = 'id' | 'nome' | 'espessura' | 'altura' | 'custoM' | 'cor
 
 export type CampoFerragem = 'id' | 'nome' | 'codigo' | 'unidade' | 'custo';
 
+/** Cor-padrão de uma chapa nova (dado do catálogo, não cor de interface): é o valor do seletor de cor (`input type=color`). */
+export const COR_PADRAO_CHAPA = '#d8b98b';
+
 export const UNIDADES_FERRAGEM: ReadonlyArray<FerragemCatalogo['unidade']> = ['un', 'par', 'jogo', 'm'];
 
 export const ROTULO_UNIDADE: Readonly<Record<FerragemCatalogo['unidade'], string>> = {

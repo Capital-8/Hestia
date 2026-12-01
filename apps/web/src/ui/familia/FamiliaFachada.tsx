@@ -67,7 +67,7 @@ function Pills({ valores, atual, rotulo, onEscolher }: {
   return (
     <div className="fam-row">
       <label>{rotulo}</label>
-      <div className="fam-cx-pills" style={{ padding: 0 }}>
+      <div className="fam-cx-pills fam-pad0">
         {valores.map(([v, r]) => (
           <button key={v} type="button" className={`fam-cx-pill${atual === v ? ' on' : ''}`} onClick={() => onEscolher(v)}>{r}</button>
         ))}
