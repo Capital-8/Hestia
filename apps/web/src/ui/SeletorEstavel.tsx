@@ -18,7 +18,7 @@ interface Props {
   disabled?: boolean;
 }
 
-type PropsNativo = Omit<Props, 'onChange'> & { onChange: (valor: string) => void };
+export type PropsNativo = Omit<Props, 'onChange'> & { onChange: (valor: string) => void };
 
 const opcao = (o: OpcaoSeletor): ReactElement => <option key={o.valor} value={o.valor} disabled={o.desabilitada}>{o.rotulo}</option>;
 
@@ -35,6 +35,10 @@ const blocos = (opcoes: readonly OpcaoSeletor[]): Array<{ grupo?: string; itens:
 const iguais = (a: readonly OpcaoSeletor[], b: readonly OpcaoSeletor[]): boolean =>
   a === b || (a.length === b.length && a.every((o, i) => o.valor === b[i]!.valor && o.rotulo === b[i]!.rotulo && o.desabilitada === b[i]!.desabilitada && o.grupo === b[i]!.grupo));
 
+/** Props iguais (inclusive opções de mesmo conteúdo em arrays novos) = o React não toca no `<select>` nativo. */
+export const seletorIgual = (a: PropsNativo, b: PropsNativo): boolean =>
+  a.id === b.id && a.className === b.className && a.value === b.value && a.ariaLabel === b.ariaLabel && a.disabled === b.disabled && a.onChange === b.onChange && iguais(a.opcoes, b.opcoes);
+
 /**
  * `<select>` nativo que o React só toca quando o valor, as opções ou o estado mudam de verdade. Em todo commit que atualiza um
  * `<select>` controlado o React reatribui `option.selected`, e o Chrome FECHA a lista nativa aberta por causa disso: qualquer
@@ -49,7 +53,7 @@ const Nativo = memo(function Nativo({ id, className, value, opcoes, onChange, ar
         : <optgroup key={`g:${b.grupo}`} label={b.grupo}>{b.itens.map(opcao)}</optgroup>))}
     </select>
   );
-}, (a, b) => a.id === b.id && a.className === b.className && a.value === b.value && a.ariaLabel === b.ariaLabel && a.disabled === b.disabled && a.onChange === b.onChange && iguais(a.opcoes, b.opcoes));
+}, seletorIgual);
 
 export function SeletorEstavel({ onChange, ...resto }: Props): ReactElement {
   const ultimo = useRef(onChange);
