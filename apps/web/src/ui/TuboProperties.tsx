@@ -72,7 +72,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
         <NumField id="place-tubo-z" quantity="length" value={opc.z} onCommit={(v) => { opc.z = v; redesenhar((n) => n + 1); }} />
       </Row>
       {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
-        <Row label="Alinhamento da excêntrica" htmlFor="place-tubo-alinhamento">
+        <Row label="Alinh. excêntrica" htmlFor="place-tubo-alinhamento">
           <select id="place-tubo-alinhamento" className="select" title={DICA_ALINHAMENTO} value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual))} onChange={(e) => { definirAlinhamentoExcentrica(atual, e.target.value as AlinhamentoExcentrica); redesenhar((n) => n + 1); }}>
             {ALINHAMENTOS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
           </select>

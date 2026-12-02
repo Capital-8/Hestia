@@ -7,7 +7,7 @@ import { useUi } from '../editor/state.ts';
 import { TuboProperties } from './TuboProperties.tsx';
 
 /*
- * Ficha B6b: o painel do Tubo ganha o seletor 'Alinhamento da excêntrica' (fundo ou topo) do TIPO usado. Aparece só no tipo com redução
+ * Ficha B6b: o painel do Tubo ganha o seletor 'Alinh. excêntrica' (fundo ou topo) do TIPO usado. Aparece só no tipo com redução
  * excêntrica (esgoto da Krona), nunca no soldável (luva concêntrica) nem no Eletroduto.
  */
 
@@ -31,7 +31,7 @@ describe('seletor de alinhamento da excêntrica no painel do Tubo', () => {
   it('esgoto da Krona: mostra o seletor com Fundo selecionado por padrão', () => {
     escolher('fam_krona_esgoto_tubo_corte');
     const h = html();
-    expect(h).toContain('Alinhamento da excêntrica');
+    expect(h).toContain('Alinh. excêntrica');
     expect(h).toContain('id="place-tubo-alinhamento"');
     expect(h).toMatch(/<option value="fundo" selected="">Fundo<\/option>/);
     expect(h).toContain('<option value="topo">Topo</option>');
@@ -45,10 +45,10 @@ describe('seletor de alinhamento da excêntrica no painel do Tubo', () => {
 
   it('soldável da Krona (luva de redução concêntrica): sem o seletor', () => {
     escolher('fam_krona_soldavel_tubo_corte');
-    expect(html()).not.toContain('Alinhamento da excêntrica');
+    expect(html()).not.toContain('Alinh. excêntrica');
   });
 
   it('painel do Eletroduto: sem o seletor', () => {
-    expect(html(true)).not.toContain('Alinhamento da excêntrica');
+    expect(html(true)).not.toContain('Alinh. excêntrica');
   });
 });

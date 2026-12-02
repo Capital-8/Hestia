@@ -71,8 +71,7 @@ const mm = (v) => `${(v * 1000).toFixed(2)} mm`;
 /** Seleciona o trecho de tubo `id` clicando no meio dele (atalho: a posição vem do motor); devolve se o painel do componente abriu. */
 async function selecionar(id) {
   const e = await extremos(id);
-  await page.keyboard.press('Escape');
-  await page.waitForTimeout(150);
+  for (let i = 0; i < 3 && (await ferramentaAtiva()) !== 'select'; i++) { await page.keyboard.press('Escape'); await page.waitForTimeout(150); }
   await clickWorld(page, (e.a[0] + e.b[0]) / 2, (e.a[1] + e.b[1]) / 2);
   await page.waitForTimeout(350);
   const ok = (await selecionadosN()) === 1;
@@ -114,6 +113,15 @@ try {
     await page.getByRole('button', { name: /Novo projeto/ }).first().click();
     await page.waitForSelector('.canvas-wrap canvas', { timeout: 180_000 });
     await aba('Sistemas');
+    await botao('Tubo').click();
+    await page.waitForTimeout(300);
+    const aviso = await status();
+    rep.check('ao ativar o Tubo na Arquitetura (rede em meio-tom) a barra de status AVISA, sem trocar a disciplina', /halftone|meio-tom|meio tom/i.test(aviso), aviso.slice(0, 160));
+    await page.keyboard.press('Escape');
+    // Disciplina de trabalho = Hidrossanitário pelo seletor "Disciplinas": em meio-tom o tubo não se seleciona.
+    await page.locator('select').filter({ has: page.locator('option', { hasText: 'Hidrossanitário' }) }).first().selectOption('Hidrossanitário').catch((e) => info(`disciplina: ${e.message.split('\n')[0]}`));
+    await page.waitForTimeout(300);
+    await botao('Tubo').click();
     await ativar(ESG, 100, 0.5);
     rep.check('painel do Tubo mostra o seletor "Alinhamento da excêntrica" com Fundo por padrão', (await page.locator('#place-tubo-alinhamento').inputValue()) === 'fundo', await page.locator('#place-tubo-alinhamento').inputValue());
     await shot('01-painel-do-tubo-fundo');
@@ -196,7 +204,7 @@ try {
     info(`status: ${(await status()).slice(0, 220)}`);
     rep.check('sem bloqueio: o ramal DN 75 foi gravado (tê, tubo curto, redução, ramal)', c.length - antes >= 4 && !/Bloqueado/.test(await status()), `${c.length - antes} peças novas`);
     rep.check('1 tê novo na derivação', c.filter((x) => x.f === TE).length === 1, `${c.filter((x) => x.f === TE).length}`);
-    const ramal = (await Promise.all((await idsDe(ESG, 75)).map(async (id) => ({ id, e: await extremos(id) })))).find((t) => t.e.a[1] > 15.5);
+    const ramal = (await Promise.all((await idsDe(ESG, 75)).map(async (id) => ({ id, e: await extremos(id) })))).find((t) => Math.min(t.e.a[1], t.e.b[1]) > 15.05);
     const corrida = (await Promise.all((await idsDe(ESG, 100)).map(async (id) => ({ id, e: await extremos(id) })))).find((t) => Math.abs(t.e.a[1] - 15) < 0.01);
     rep.check('o ramal DN 75 fica 13,07 mm abaixo do eixo da corrida (fundo)', !!ramal && !!corrida && Math.abs((ramal.e.a[2] - corrida.e.a[2]) * 1000 + DX) < 0.3, ramal && corrida ? `${((ramal.e.a[2] - corrida.e.a[2]) * 1000).toFixed(3)} mm` : 'sem ramal');
     await shot('08-derivacao-ramal-75');
@@ -206,6 +214,8 @@ try {
   });
 
   await rep.step('5. soldável Krona: DN 25 -> DN 32 (luva de redução concêntrica; o seletor de alinhamento não aparece)', async () => {
+    await page.keyboard.press('Escape'); // encerra a cadeia do passo 4 (senão o primeiro clique a continuaria com a outra família)
+    await page.waitForTimeout(200);
     await ativar(SOL, 25, 0.5);
     rep.check('soldável: o painel NÃO mostra o seletor de alinhamento (luva concêntrica)', (await page.locator('#place-tubo-alinhamento').count()) === 0, '');
     await vista(1, 21.5, 200);
