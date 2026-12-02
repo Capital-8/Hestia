@@ -2,7 +2,7 @@ import { familiaDaBiblioteca, type Command, type Component, type Familia, type P
 import { categoriaDaFamilia } from './categoriaPeca.ts';
 import { conferirCorrecao, comPlano, componenteDe, idLivre, semCorrecao, simular, type ResultadoCorrecao } from './correcaoRedeTipos.ts';
 import { AFASTAMENTO_MAXIMO_CONEXAO, type Diagnostico } from './diagnosticoRede.ts';
-import { afastamentoDoPar, encaixarLigacoes, ligacoesCompativeis, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
+import { afastamentoDoPar, encaixarLigacoes, ligacoesCompativeis, posicaoDaPontaNaBolsa, type LigacaoNoMundo } from './ligacoesEncaixe.ts';
 import { planejarMovimentoLigado } from './movimentoLigado.ts';
 import { lerTuboMov, portasNoMundo, type V3 } from './movimentoLigadoRede.ts';
 import { nomeDoComponente } from './movimentoLigadoValida.ts';
@@ -72,7 +72,10 @@ export function corrigirAfastada(p: Project, d: Diagnostico): ResultadoCorrecao 
 }
 
 /** Acrescenta a `cmds` (que valem sobre `p`) o tubo curto (família do tipo, DN da peça) de `de` até `para` (m), ligado a `a` e `b`; devolve o motivo da falha. */
-function tuboCurto(p: Project, cmds: Command[], a: Component, la: string, b: Component, lb: string, de: V3, para: V3): string | null {
+function tuboCurto(p: Project, cmds: Command[], a: Component, la: string, b: Component, lb: string, pa: LigacaoNoMundo, pb: LigacaoNoMundo): string | null {
+  const fim = (l: LigacaoNoMundo): V3 => (l.encaixe?.tipo === 'bolsa' ? posicaoDaPontaNaBolsa(l) : l.posicaoMundo);
+  const de = fim(pa);
+  const para = fim(pb);
   const tipo = categoriaDaFamilia(a.familyId)?.tipo ?? categoriaDaFamilia(b.familyId)?.tipo;
   const famId = tipo?.regras.tubo;
   const dn = dnDaInstancia(p, a) ?? dnDaInstancia(p, b);
@@ -94,7 +97,7 @@ function tuboCurto(p: Project, cmds: Command[], a: Component, la: string, b: Com
 }
 
 /** Conexões coladas: afasta a segunda peça e põe o tubo curto obrigatório; sem espaço, tira a luva colada com alerta. */
-export function corrigirColadas(p: Project, d: Diagnostico): ResultadoCorrecao {
+export function corrigirColadas(p: Project, d: Diagnostico, alvo: Diagnostico = d): ResultadoCorrecao {
   const a = componenteDe(p, d.elementId);
   const b = componenteDe(p, d.outroId);
   const la = d.ligacaoId;
@@ -102,30 +105,32 @@ export function corrigirColadas(p: Project, d: Diagnostico): ResultadoCorrecao {
   const pa = a && la ? porta(p, a, la) : undefined;
   if (!a || !b || !la || !lb || !pa || (d.valor ?? 0) <= 0) return semCorrecao('A conexão não pôde ser lida.');
   const gap = (d.valor ?? 0) / 1000;
+  const pb0 = porta(p, b, lb);
+  if (!pb0) return semCorrecao('A conexão não pôde ser lida.');
+  const alem = (l: LigacaoNoMundo, de: LigacaoNoMundo): V3 => subtrai(soma(de.posicaoMundo, de.direcaoMundo, gap), l.posicaoMundo);
   const corte = soltar(a, la);
   const base = simular(p, [corte]);
-  const tentativas: Array<{ mover: Component; lig: string; fixo: Component; lf: string; d: V3 }> = [
-    { mover: b, lig: lb, fixo: a, lf: la, d: [pa.direcaoMundo[0] * gap, pa.direcaoMundo[1] * gap, pa.direcaoMundo[2] * gap] },
-    { mover: a, lig: la, fixo: b, lf: lb, d: [-pa.direcaoMundo[0] * gap, -pa.direcaoMundo[1] * gap, -pa.direcaoMundo[2] * gap] },
+  const tentativas = [
+    { mover: b, lig: lb, fixo: a, lf: la, d: alem(pb0, pa) },
+    { mover: a, lig: la, fixo: b, lf: lb, d: alem(pa, pb0) },
   ];
   for (const t of tentativas) {
     const mov = base ? moverPonta(base, t.mover, t.lig, t.d) : null;
     if (!mov) continue;
     const cmds: Command[] = [corte, ...mov.comandos];
     const depois = simular(p, cmds);
-    const fixo = depois ? porta(depois, t.fixo, t.lf) : undefined;
     const movido = depois ? componenteDe(depois, t.mover.id) : undefined;
     const pm = movido && depois ? porta(depois, movido, t.lig) : undefined;
-    if (!depois || !fixo || !pm) continue;
-    const [x, y] = t.fixo === a ? [fixo.posicaoMundo, pm.posicaoMundo] : [pm.posicaoMundo, fixo.posicaoMundo];
-    const falha = tuboCurto(p, cmds, a, la, b, lb, x as V3, y as V3);
-    if (falha !== null || conferirCorrecao(p, cmds, d) !== null) continue;
+    const pf = depois ? porta(depois, t.fixo, t.lf) : undefined;
+    if (!pm || !pf) continue;
+    const falha = t.fixo === a ? tuboCurto(p, cmds, a, la, b, lb, pf, pm) : tuboCurto(p, cmds, a, la, b, lb, pm, pf);
+    if (falha !== null || conferirCorrecao(p, cmds, alvo) !== null) continue;
     return comPlano(`Inserir tubo curto de ${mmDe(gap)} mm entre ${nomeDoComponente(p, a)} e ${nomeDoComponente(p, b)}`, cmds, mov.alertas);
   }
   const luva = [a, b].find((c) => categoriaDaFamilia(c.familyId)?.categoria === 'luva');
   if (luva) {
     const comandos: Command[] = [{ type: 'deleteElements', ids: [luva.id] }];
-    if (conferirCorrecao(p, comandos, d) === null) return comPlano(`Remover ${nomeDoComponente(p, luva)} (colada)`, comandos, ['Sem comprimento para o tubo curto: a luva foi removida e as pontas ficam abertas.'], false);
+    if (conferirCorrecao(p, comandos, alvo) === null) return comPlano(`Remover ${nomeDoComponente(p, luva)} (colada)`, comandos, ['Sem comprimento para o tubo curto: a luva foi removida e as pontas ficam abertas.'], false);
   }
   return semCorrecao('Não há comprimento disponível para o tubo curto e a peça colada não pode ser removida sem perder a ligação.');
 }
@@ -151,7 +156,14 @@ export function corrigirAberta(p: Project, d: Diagnostico): ResultadoCorrecao {
   const pos = familia ? posicionarConexao(familia, pc.posicaoMundo, { tipo: 'luva', familiaId: tampaoId, direcoes: [nega(pc.direcaoMundo)], diametros: [dn] }) : null;
   if (!familia || !pos) return semCorrecao('O tampão do tipo não encaixa nesta ponta.');
   const id = idLivre(p, `${c.id}_tampao_${d.ligacaoId}`);
-  cmds.push({ type: 'addComponent', component: { id, kind: 'component', familyId: tampaoId, typeId: pos.typeId ?? null, levelId: c.levelId, x: pos.x, y: pos.y, z: pos.z, rotation: pos.rotation, inclinacao: pos.inclinacao, mirrored: false, values: pos.values, mark: '' } });
+  const tampao: Omit<Component, 'order'> = { id, kind: 'component', familyId: tampaoId, typeId: pos.typeId ?? null, levelId: c.levelId, x: pos.x, y: pos.y, z: pos.z, rotation: pos.rotation, inclinacao: pos.inclinacao, mirrored: false, values: pos.values, mark: '' };
+  // A bolsa do tampão engole a ponta pela profundidade: o tampão é deslocado até o encaixe certo (mesma conta da ligação por encaixe).
+  const virtual: Component = { ...tampao, order: 0 };
+  const ligCap = portasNoMundo({ ...p, componentFamilies: { ...p.componentFamilies, [tampaoId]: familia }, elements: { ...p.elements, [id]: virtual } }, virtual)[0];
+  const enc = ligCap ? encaixarLigacoes(ligCap, [pc], 0.5) : null;
+  const [ox, oy, oz] = enc?.deslocamento ?? [0, 0, 0];
+  cmds.push({ type: 'addComponent', component: { ...tampao, x: tampao.x + ox, y: tampao.y + oy, z: tampao.z + oz } });
   cmds.push({ type: 'connectComponents', a: id, ligacaoA: pos.ligacoes[0] ?? '', b: c.id, ligacaoB: d.ligacaoId });
-  return conferirCorrecao(p, cmds, d) === null ? comPlano(`Fechar a ponta de ${nomeDoComponente(p, c)} com tampão`, cmds, [], false) : semCorrecao('O tampão não fechou a ponta com segurança.');
+  const falha = conferirCorrecao(p, cmds, d);
+  return falha === null ? comPlano(`Fechar a ponta de ${nomeDoComponente(p, c)} com tampão`, cmds, [], false) : semCorrecao(`O tampão não fechou a ponta com segurança: ${falha}.`);
 }

@@ -1,8 +1,8 @@
 import { consultarCircuitos, type Command, type Component, type Project } from '@hestia/model';
 import { corrigirAberta, corrigirAfastada, corrigirColadas } from './correcaoRedeGeometria.ts';
 import { comPlano, componenteDe, conferirCorrecao, semCorrecao, type ResultadoCorrecao } from './correcaoRedeTipos.ts';
-import { LIMITES_DECLIVIDADE, type Diagnostico } from './diagnosticoRede.ts';
-import { planejarMovimentoLigado } from './movimentoLigado.ts';
+import { conexaoColada, LIMITES_DECLIVIDADE, type Diagnostico } from './diagnosticoRede.ts';
+import { trechoDeTubo } from './orientarSegmento.ts';
 import { lerTuboMov, portasNoMundo, type V3 } from './movimentoLigadoRede.ts';
 import { nomeDoComponente } from './movimentoLigadoValida.ts';
 import { dnDaInstancia } from './trocaBitolaGeometria.ts';
@@ -19,6 +19,16 @@ export { conferirCorrecao, type PlanoCorrecao, type ResultadoCorrecao } from './
  */
 
 const mm = (m: number): string => String(Math.round(m * 10000) / 10).replace('.', ','); // units-ok: texto em mm do plano
+
+/** Afastada e incompatível do MESMO par que está colado têm a mesma causa (falta o tubo curto): a correção é a das conexões coladas. */
+function causaColada(p: Project, d: Diagnostico): ResultadoCorrecao | null {
+  const a = componenteDe(p, d.elementId);
+  const b = componenteDe(p, d.outroId);
+  const gap = a && b ? conexaoColada(a, b) : null;
+  if (!a || !b || gap === null) return null;
+  const r = corrigirColadas(p, { codigo: 'conexoes_coladas', elementId: d.elementId, ligacaoId: d.ligacaoId ?? '', outroId: d.outroId ?? '', valor: gap }, d);
+  return r.ok ? r : null;
+}
 
 /** Incompatível: bitola do tubo trocada para a do par (com redução, pela troca de bitola); outro motivo ou sem troca: desfaz a ligação. */
 function corrigirIncompativel(p: Project, d: Diagnostico): ResultadoCorrecao {
@@ -55,12 +65,15 @@ function corrigirInclinacao(p: Project, d: Diagnostico): ResultadoCorrecao {
   const fixa = fim === 'a' ? t.b : t.a;
   const movel = fim === 'a' ? t.a : t.b;
   const sinal = movel.posicaoMundo[2] === fixa.posicaoMundo[2] ? (fim === 'b' ? -1 : 1) : Math.sign(movel.posicaoMundo[2] - fixa.posicaoMundo[2]);
-  const pt: V3 = [movel.posicaoMundo[0], movel.posicaoMundo[1], fixa.posicaoMundo[2] + sinal * (alvoPct / 100) * dh];
-  const plano = planejarMovimentoLigado(p, [], [0, 0, 0], { pontaLivre: { tuboId: c.id, fim, pt } });
-  if (plano.bloqueado !== undefined) return semCorrecao(`O desnível não cabe nas pontas: ${plano.bloqueado}`);
-  if (conferirCorrecao(p, plano.comandos, d) !== null) return semCorrecao('O desnível pedido não cabe nas pontas do trecho.');
-  const atual = String(Math.round(d.valor * 10) / 10).replace('.', ',');
-  return comPlano(`Ajustar a declividade de ${nomeDoComponente(p, c)} de ${atual} % para ${alvoPct} %`, plano.comandos, plano.alertas.map((a) => a.motivo));
+  // Margem de 1e-6 relativo: o limite exato cairia fora da faixa por arredondamento de ponto flutuante.
+  const exato = alvoPct * (d.valor < limite.minPercentual ? 1 + 1e-6 : 1 - 1e-6);
+  const pt: V3 = [movel.posicaoMundo[0], movel.posicaoMundo[1], fixa.posicaoMundo[2] + sinal * (exato / 100) * dh];
+  const novo = trechoDeTubo(fim === 'a' ? pt : t.a.posicaoMundo, fim === 'a' ? t.b.posicaoMundo : pt, { id: c.familyId }, t.dn, { id: c.id, levelId: c.levelId });
+  if (!novo) return semCorrecao('O desnível pedido não cabe nas pontas do trecho.');
+  const comandos: Command[] = [{ type: 'updateComponent', id: c.id, patch: { x: novo.x, y: novo.y, z: novo.z, rotation: novo.rotation, inclinacao: novo.inclinacao, values: { ...(c.values ?? {}), ...(novo.values?.L === undefined ? {} : { L: novo.values.L }) } } }];
+  if (conferirCorrecao(p, comandos, d) !== null) return semCorrecao('O desnível pedido não cabe nas pontas do trecho.');
+  const atual = String(Math.round(d.valor * 10) / 10).replace('.', ','); // units-ok: declividade em % por contrato do diagnóstico
+  return comPlano(`Ajustar a declividade de ${nomeDoComponente(p, c)} de ${atual} % para ${alvoPct} %`, comandos); // units-ok: declividade em % por contrato do diagnóstico
 }
 
 /** Circuito sem quadro: atribui ao único quadro do projeto; com zero ou vários, a escolha é do usuário. */
@@ -91,7 +104,7 @@ function semEletroduto(p: Project, d: Diagnostico): ResultadoCorrecao {
 function corrigirCurvatura(p: Project, d: Diagnostico): ResultadoCorrecao {
   const c = componenteDe(p, d.elementId);
   const falta = Math.max(0, (d.valor ?? 0) - (d.limite ?? 0));
-  return semCorrecao(`O trecho ${c ? nomeDoComponente(p, c) + ' ' : ''}precisa de mais ${mm(falta / 1000)} mm entre os cantos: afaste um dos cantos ou use um trecho mais longo.`);
+  return semCorrecao(`O trecho ${c ? nomeDoComponente(p, c) + ' ' : ''}precisa de mais ${mm(falta / 1000)} mm entre os cantos: afaste um dos cantos ou use um trecho mais longo.`); // units-ok: texto em mm do plano (diagnóstico em mm por contrato)
 }
 
 const SEM: Partial<Record<Diagnostico['codigo'], string>> = {
@@ -106,10 +119,10 @@ const SEM: Partial<Record<Diagnostico['codigo'], string>> = {
 export function planejarCorrecao(p: Project, d: Diagnostico): ResultadoCorrecao {
   try {
     switch (d.codigo) {
-      case 'conexao_afastada': return corrigirAfastada(p, d);
+      case 'conexao_afastada': return causaColada(p, d) ?? corrigirAfastada(p, d);
       case 'conexoes_coladas': return corrigirColadas(p, d);
       case 'ligacao_aberta': return corrigirAberta(p, d);
-      case 'incompativel': return corrigirIncompativel(p, d);
+      case 'incompativel': return causaColada(p, d) ?? corrigirIncompativel(p, d);
       case 'inclinacao_fora_limite': return corrigirInclinacao(p, d);
       case 'curvatura_fechada': return corrigirCurvatura(p, d);
       case 'circuito_sem_quadro': return corrigirCircuitoSemQuadro(p, d);

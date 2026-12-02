@@ -1,6 +1,6 @@
-import { consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Component, type Id, type Project } from '@hestia/model';
+import { consultarCircuitos, isComponent, listarQuadros, ROTULO_TIPO_CIRCUITO, type CircuitoConsultado, type Id, type Project } from '@hestia/model';
 import { comprimentoDoCircuito } from './comprimentoCircuito.ts';
-import { classeEletrica } from './quantitativosEletricos.ts';
+import { classeDoPonto } from './classeEletrica.ts';
 
 /*
  * QUADRO DE CARGAS (ficha F9): LISTAGEM por quadro de distribuição, uma linha por circuito, com o que o usuário informou
@@ -77,19 +77,6 @@ export function listarOpcoesQuadroDeCargas(p: Project): OpcaoQuadroDeCargas[] {
   const opcoes: OpcaoQuadroDeCargas[] = quadros.map((q) => ({ quadroId: q.id, nome: q.nome }));
   if (consultarCircuitos(p).circuitos.some((c) => quadroEfetivo(c, ids) === null)) opcoes.push({ quadroId: null, nome: NOME_SEM_QUADRO });
   return opcoes;
-}
-
-/**
- * Classe do ponto para a contagem. `classeEletrica` olha a categoria da família (luminária, dispositivo); famílias de outra categoria
- * (ex.: `fam_luminaria_teto`, categoria 'equipamento') não são reconhecidas, então vale o nome da família.
- */
-function classeDoPonto(p: Project, e: Component): string | null {
-  const k = classeEletrica(p, e);
-  if (k === 'tomada' || k === 'interruptor' || k === 'luminaria') return k;
-  if (/tomada/.test(e.familyId)) return 'tomada';
-  if (/interruptor/.test(e.familyId)) return 'interruptor';
-  if (/lumin/.test(e.familyId)) return 'luminaria';
-  return k;
 }
 
 /** Uma linha por circuito: contagem de pontos pela classe do componente, potência, comprimento pelo traçado e alertas. Nunca lança. */

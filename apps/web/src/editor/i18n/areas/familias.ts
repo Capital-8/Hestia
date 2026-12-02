@@ -3,6 +3,7 @@ import { FR_CORPO, IT_CORPO, PL_CORPO } from './familiasCorpoOutros.ts';
 import { PT_LIGACAO, EN_LIGACAO, ES_LIGACAO, DE_LIGACAO, FR_LIGACAO, IT_LIGACAO, PL_LIGACAO } from './familiasLigacao.ts';
 import { PT_DETALHE, EN_DETALHE, ES_DETALHE, DE_DETALHE, FR_DETALHE, IT_DETALHE, PL_DETALHE } from './familiasDetalhe.ts';
 import { PT_SIMBOLO, EN_SIMBOLO, ES_SIMBOLO, DE_SIMBOLO, FR_SIMBOLO, IT_SIMBOLO, PL_SIMBOLO } from './familiasSimbolo.ts';
+import { PT_CORRECAO, EN_CORRECAO, ES_CORRECAO, DE_CORRECAO, FR_CORRECAO, IT_CORRECAO, PL_CORRECAO } from './redeCorrecao.ts';
 import { PT_ELREDE, EN_ELREDE, ES_ELREDE, DE_ELREDE, FR_ELREDE, IT_ELREDE, PL_ELREDE } from './eletricaRede.ts';
 import { PT_DIVTUBO, EN_DIVTUBO, ES_DIVTUBO, DE_DIVTUBO, FR_DIVTUBO, IT_DIVTUBO, PL_DIVTUBO } from './tuboDividir.ts';
 import { PT_TUBOAQUI, EN_TUBOAQUI, ES_TUBOAQUI, DE_TUBOAQUI, FR_TUBOAQUI, IT_TUBOAQUI, PL_TUBOAQUI } from './tuboAqui.ts';
@@ -50,6 +51,7 @@ export const PT_FAMILIAS = {
   ...PT_SIMBOLO,
   ...PT_REDE,
   ...PT_ELREDE,
+  ...PT_CORRECAO,
   ...PT_DIVTUBO,
   ...PT_TUBOAQUI,
   ...PT_COLADAS,
@@ -92,6 +94,7 @@ export const EN_FAMILIAS: D = {
   ...EN_SIMBOLO,
   ...EN_REDE,
   ...EN_ELREDE,
+  ...EN_CORRECAO,
   ...EN_DIVTUBO,
   ...EN_TUBOAQUI,
   ...EN_COLADAS,
@@ -132,6 +135,7 @@ export const ES_FAMILIAS: D = {
   ...ES_SIMBOLO,
   ...ES_REDE,
   ...ES_ELREDE,
+  ...ES_CORRECAO,
   ...ES_DIVTUBO,
   ...ES_TUBOAQUI,
   ...ES_COLADAS,
@@ -172,6 +176,7 @@ export const DE_FAMILIAS: D = {
   ...DE_SIMBOLO,
   ...DE_REDE,
   ...DE_ELREDE,
+  ...DE_CORRECAO,
   ...DE_DIVTUBO,
   ...DE_TUBOAQUI,
   ...DE_COLADAS,
@@ -212,6 +217,7 @@ export const FR_FAMILIAS: D = {
   ...FR_SIMBOLO,
   ...FR_REDE,
   ...FR_ELREDE,
+  ...FR_CORRECAO,
   ...FR_DIVTUBO,
   ...FR_TUBOAQUI,
   ...FR_COLADAS,
@@ -252,6 +258,7 @@ export const IT_FAMILIAS: D = {
   ...IT_SIMBOLO,
   ...IT_REDE,
   ...IT_ELREDE,
+  ...IT_CORRECAO,
   ...IT_DIVTUBO,
   ...IT_TUBOAQUI,
   ...IT_COLADAS,
@@ -292,6 +299,7 @@ export const PL_FAMILIAS: D = {
   ...PL_SIMBOLO,
   ...PL_REDE,
   ...PL_ELREDE,
+  ...PL_CORRECAO,
   ...PL_DIVTUBO,
   ...PL_TUBOAQUI,
   ...PL_COLADAS,

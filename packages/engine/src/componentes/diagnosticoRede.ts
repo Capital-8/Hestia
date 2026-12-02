@@ -121,7 +121,7 @@ function diagnosticarConexoes(p: Project, c: Component, noMundo: Map<Id, Ligacao
  * Ficha F1: as duas instâncias são conexões de tubulação (peça de alguma regra de tipo) ligadas uma na outra sem tubo entre elas, e o
  * par de categorias não está em `paresDiretos` do tipo. Devolve o tubo mínimo (mm) que falta; `null` se está tudo bem.
  */
-function conexaoColada(a: Component, b: Component): number | null {
+export function conexaoColada(a: Component, b: Component): number | null {
   const ca = categoriaDaFamilia(a.familyId);
   const cb = categoriaDaFamilia(b.familyId);
   if (!ca || !cb) return null;

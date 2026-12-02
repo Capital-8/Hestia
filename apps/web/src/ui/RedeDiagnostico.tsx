@@ -1,7 +1,10 @@
-import { useMemo, type ReactElement } from 'react';
-import { diagnosticarRede, LIMITE_CURVAS_ENTRE_CAIXAS, type Diagnostico } from '@hestia/engine';
+import { useMemo, useState, type ReactElement } from 'react';
+import { LIMITE_CURVAS_ENTRE_CAIXAS, type Diagnostico } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
-import { useProject } from '../editor/controller.ts';
+import { editor, useProject } from '../editor/controller.ts';
+import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
+import { useUi } from '../editor/state.ts';
+import { acaoDoItem, corrigirTudo, corrigirUm, itensDaRede } from './redeCorrecao.ts';
 import { goToIssue } from '../editor/goToIssue.ts';
 import { useT, type Lang } from '../editor/i18n.ts';
 
@@ -71,25 +74,50 @@ export const comoAviso = (d: Diagnostico, texto: string): ValidationIssue => ({ 
 export function RedeDiagnostico(): ReactElement {
   const { t, lang } = useT();
   const project = useProject();
+  const [status, setStatus] = useState('');
   const itens = useMemo(() => {
     const nomes = Object.fromEntries(Object.values(project.circuitosEletricos ?? {}).map((c) => [c.id, c.nome]));
-    return diagnosticarRede(project).map((d) => ({ d, texto: textoDoDiagnostico(d, t, lang, nomes) }));
+    return itensDaRede(project, (d) => textoDoDiagnostico(d, t, lang, nomes));
   }, [project, t, lang]);
+  const aviso = status === '' ? null : <p className="issues-ok rede-status" role="status">{status}</p>;
+  const algumAutomatico = itens.some((i) => i.correcao.ok && i.correcao.plano.automatico);
+  const tracar = (id: string): void => {
+    const erro = criarTuboAPartirDaqui(editor, [id]);
+    if (erro === null) useUi.setState({ dialog: null });
+    else setStatus(erro);
+  };
 
-  if (itens.length === 0) return <p className="issues-ok">{t('rede_vazio')}</p>;
+  if (itens.length === 0) return <>{aviso}<p className="issues-ok">{t('rede_vazio')}</p></>;
   return (
     <section className="issues-pop rede-diagnostico" aria-label={t('rede_secao')}>
       <h3>{t('rede_secao')}</h3>
       <p>{t('rede_contagem', { n: itens.length })}</p>
+      <button type="button" className="btn rede-corrigir-tudo" disabled={!algumAutomatico} title={algumAutomatico ? undefined : t('rede_corrigir_nada')} onClick={() => setStatus(corrigirTudo(editor.store, t as never))}>
+        {t('rede_corrigir_tudo')}
+      </button>
+      {aviso}
       <ul>
-        {itens.map(({ d, texto }, i) => (
-          <li key={`${d.codigo}-${d.elementId}-${d.ligacaoId ?? ''}-${i}`} className="issues-item">
-            <span className="issues-msg">{texto}</span>
-            <button type="button" className="chiplink" onClick={() => goToIssue(comoAviso(d, texto))} aria-label={t('rede_ir_aria', { msg: texto })}>
-              {t('rede_ir')}
-            </button>
-          </li>
-        ))}
+        {itens.map(({ d, texto, correcao }, i) => {
+          const acao = acaoDoItem(correcao);
+          return (
+            <li key={`${d.codigo}-${d.elementId}-${d.ligacaoId ?? ''}-${i}`} className="issues-item">
+              <span className="issues-msg">{texto}</span>
+              {acao === 'corrigir' && correcao.ok && (
+                <button type="button" className="chiplink rede-corrigir" title={correcao.plano.descricao} onClick={() => setStatus(corrigirUm(editor.store, d, t as never))} aria-label={t('rede_corrigir_aria', { msg: texto })}>
+                  {t('rede_corrigir')}
+                </button>
+              )}
+              {acao === 'tracar' && (
+                <button type="button" className="chiplink rede-tracar" title={correcao.ok ? undefined : correcao.motivo} onClick={() => tracar(d.elementId)} aria-label={t('rede_tracar')}>
+                  {t('rede_tracar')}
+                </button>
+              )}
+              <button type="button" className="chiplink" onClick={() => goToIssue(comoAviso(d, texto))} aria-label={t('rede_ir_aria', { msg: texto })}>
+                {t('rede_ir')}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

@@ -1,5 +1,4 @@
 import {
-  FAMILIAS_QUADRO,
   isComponent,
   listarQuadros,
   posicoesDoQuadro,
@@ -12,10 +11,12 @@ import {
   type TipoCircuito,
 } from '@hestia/model';
 import { resolverComponente } from '../componentes/instancia.ts';
-import { tipoSemConexoes } from '../componentes/curvaturaFlexivel.ts';
 import { comprimentoBarraDoTipo, empacotarBarras } from '../componentes/barras.ts';
 import { tipoDaFamiliaDeTubo } from '../componentes/tiposTubulacao.ts';
 import { pecasDoCircuito } from './comprimentoCircuito.ts';
+import { classeDoPonto, classeEletrica, type ClasseEletrica } from './classeEletrica.ts';
+
+export { classeDoPonto, classeEletrica, type ClasseEletrica };
 
 /*
  * Quantitativos elétricos (ficha C6): TRAÇADO, não dimensionamento. Conta eletrodutos por bitola (com o comprimento de cada peça
@@ -28,7 +29,6 @@ import { pecasDoCircuito } from './comprimentoCircuito.ts';
 const MM_PARA_M = 1e-3;
 
 /** Classe elétrica de uma peça; `null` = peça de outra disciplina (fica fora do quantitativo). */
-export type ClasseEletrica = 'eletroduto' | 'corrugado' | 'curva' | 'luva' | 'caixa' | 'quadro' | 'tomada' | 'interruptor' | 'luminaria' | 'outros';
 
 export interface LinhaEletrodutoBitola {
   /** Bitola (DN ou `bitola`) da peça; `null` quando a família não tem medida de bitola. */
@@ -132,31 +132,6 @@ export interface QuantitativosEletricos {
 }
 
 const VAZIO_PONTOS = (): ContagemPontos => ({ tomadas: 0, interruptores: 0, luminarias: 0, outros: 0 });
-
-/** Classe elétrica da peça pela categoria da família e pelo id (regra estável, sem lista de nomes de catálogo). */
-export function classeEletrica(p: Project, c: Component): ClasseEletrica | null {
-  if (FAMILIAS_QUADRO.includes(c.familyId)) return 'quadro';
-  const familia = p.componentFamilies?.[c.familyId];
-  const categoria = familia?.categoria;
-  if (familia !== undefined && categoria !== 'eletroduto' && categoria !== 'dispositivo_eletrico' && categoria !== 'luminaria') return null;
-  const id = c.familyId;
-  if (categoria === 'eletroduto') {
-    if (tipoSemConexoes(id) !== undefined) return 'corrugado';
-    if (/curva/.test(id)) return 'curva';
-    if (/luva/.test(id)) return 'luva';
-    if (/eletroduto|tubo/.test(id) && !/calha/.test(id)) return 'eletroduto';
-    return 'outros';
-  }
-  if (categoria === 'dispositivo_eletrico' || categoria === 'luminaria') {
-    if (/caixa_(4x2|4x4|octogonal|passagem)/.test(id)) return 'caixa';
-    if (/tomada/.test(id)) return 'tomada';
-    if (/interruptor/.test(id)) return 'interruptor';
-    if (categoria === 'luminaria' || /lumin/.test(id)) return 'luminaria';
-    return 'outros';
-  }
-  // Família ausente da biblioteca do projeto ou sem classe conhecida: entra como outros.
-  return 'outros';
-}
 
 /** Número do parâmetro resolvido (mm, DN...); `null` se ausente ou não numérico. */
 function numeroDoEnv(env: Readonly<Record<string, unknown>>, nome: string): number | null {
@@ -284,7 +259,7 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   const geral = novoAcumulador();
   const componentes: Component[] = Object.values(p.elements).filter(isComponent).sort((x, y) => x.id.localeCompare(y.id));
   for (const c of componentes) {
-    const classe = classeEletrica(p, c);
+    const classe = classeDoPonto(p, c);
     if (classe !== null) acumula(geral, p, c, classe);
   }
 
@@ -315,7 +290,7 @@ function quantitativosDoCircuito(p: Project, c: CircuitoEletrico, quadros: reado
   for (const pt of validos) {
     const comp = p.elements[pt.componenteId];
     if (!isComponent(comp)) continue;
-    const classe = classeEletrica(p, comp);
+    const classe = classeDoPonto(p, comp);
     if (classe === 'tomada') acc.pontos.tomadas += 1;
     else if (classe === 'interruptor') acc.pontos.interruptores += 1;
     else if (classe === 'luminaria') acc.pontos.luminarias += 1;
