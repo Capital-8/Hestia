@@ -1,0 +1,240 @@
+{
+  "schema": "hestia-layout/1",
+  "pavimentos": [
+    {
+      "indice": 0,
+      "cota": 0,
+      "pe_direito": 2.8
+    },
+    {
+      "indice": 1,
+      "cota": 2.95,
+      "pe_direito": 2.8
+    }
+  ],
+  "comodos": [
+    {
+      "id": "sala",
+      "tipo": "sala",
+      "pavimento": 0,
+      "x": 1.1,
+      "y": 4.1,
+      "largura": 4.8,
+      "profundidade": 3.85
+    },
+    {
+      "id": "cozinha",
+      "tipo": "cozinha",
+      "pavimento": 0,
+      "x": 5.9,
+      "y": 4.1,
+      "largura": 3,
+      "profundidade": 3.85
+    },
+    {
+      "id": "escada0",
+      "tipo": "escada",
+      "pavimento": 0,
+      "x": 1.1,
+      "y": 7.95,
+      "largura": 1.8,
+      "profundidade": 2.95
+    },
+    {
+      "id": "escritorio",
+      "tipo": "escritorio",
+      "pavimento": 0,
+      "x": 2.9,
+      "y": 7.95,
+      "largura": 3,
+      "profundidade": 2.95
+    },
+    {
+      "id": "banheiro0",
+      "tipo": "banheiro",
+      "pavimento": 0,
+      "x": 5.9,
+      "y": 7.95,
+      "largura": 3,
+      "profundidade": 2.95
+    },
+    {
+      "id": "quarto1",
+      "tipo": "quarto",
+      "pavimento": 1,
+      "x": 1.1,
+      "y": 4.1,
+      "largura": 3,
+      "profundidade": 3.85
+    },
+    {
+      "id": "quarto2",
+      "tipo": "quarto",
+      "pavimento": 1,
+      "x": 4.1,
+      "y": 4.1,
+      "largura": 4.8,
+      "profundidade": 3.85
+    },
+    {
+      "id": "escada1",
+      "tipo": "escada",
+      "pavimento": 1,
+      "x": 1.1,
+      "y": 7.95,
+      "largura": 1.8,
+      "profundidade": 2.95
+    },
+    {
+      "id": "suite",
+      "tipo": "suite",
+      "pavimento": 1,
+      "x": 2.9,
+      "y": 7.95,
+      "largura": 3,
+      "profundidade": 2.95
+    },
+    {
+      "id": "banheiro1",
+      "tipo": "banheiro",
+      "pavimento": 1,
+      "x": 5.9,
+      "y": 7.95,
+      "largura": 3,
+      "profundidade": 2.95
+    }
+  ],
+  "paredes": [
+    {
+      "id": "e_S0",
+      "pavimento": 0,
+      "a": [
+        1,
+        4
+      ],
+      "b": [
+        9,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "S"
+    },
+    {
+      "id": "e_L0",
+      "pavimento": 0,
+      "a": [
+        9,
+        4
+      ],
+      "b": [
+        9,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "L"
+    },
+    {
+      "id": "e_N0",
+      "pavimento": 0,
+      "a": [
+        9,
+        11
+      ],
+      "b": [
+        1,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "N"
+    },
+    {
+      "id": "e_O0",
+      "pavimento": 0,
+      "a": [
+        1,
+        11
+      ],
+      "b": [
+        1,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "O"
+    },
+    {
+      "id": "e_S1",
+      "pavimento": 1,
+      "a": [
+        1,
+        4
+      ],
+      "b": [
+        9,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "S"
+    },
+    {
+      "id": "e_L1",
+      "pavimento": 1,
+      "a": [
+        9,
+        4
+      ],
+      "b": [
+        9,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "L"
+    },
+    {
+      "id": "e_N1",
+      "pavimento": 1,
+      "a": [
+        9,
+        11
+      ],
+      "b": [
+        1,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "N"
+    },
+    {
+      "id": "e_O1",
+      "pavimento": 1,
+      "a": [
+        1,
+        11
+      ],
+      "b": [
+        1,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "O"
+    }
+  ],
+  "aberturas": [],
+  "escadas": [],
+  "fachadas": {
+    "estilo": {},
+    "eixos": [],
+    "elementos": []
+  },
+  "meta": {
+    "semente": 1,
+    "pontuacao": 0
+  }
+}
