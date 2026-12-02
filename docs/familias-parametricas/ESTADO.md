@@ -420,3 +420,21 @@ Os três defeitos relatados pela F11 NÃO eram de código do app. Nenhum arquivo
 3. `mover-ligado.mjs` passo 4 (Ctrl+Z após Mover um trecho emendado em barras 'não restaura'). CAUSA: falso negativo da comparação do roteiro. O desfazer restaura ids, poses, ligações e valores (provado por teste de ferramenta com igualdade profunda), mas o Immer devolve os elementos apagados pela renormalização (as barras antigas, reaproveitadas por id) no FIM do objeto `elements`; a comparação por `JSON.stringify` dependia da ORDEM das chaves. A ordem não é dado do projeto (vale para qualquer desfazer de exclusão). Não há segundo passo de desfazer, id novo fora da transação nem ensaio vazando. CORREÇÃO: o `snapshot()` do roteiro passou a ser canônico (chaves ordenadas). Reexecução: 8 de 8 passos passaram.
 
 Teste novo: `packages/tools/src/moverSequenciaDesfazer.test.ts` (esgoto em U, Mover do trecho do meio 7 m com emenda em barras, undo: mesmos ids e `project` igual ao snapshot inicial por `toEqual`). Testes existentes: nenhum editado nem obsoleto. Roteiros alterados: `derivar-meio.mjs`, `conexoes-coladas.mjs`, `mover-ligado.mjs`.
+
+## Relatório final da Fase 4 (2026-12-02)
+Suíte completa: `npx vitest run` = 1.730 arquivos, 22.016 testes passaram, 63 pulados, 1 todo, saída 0; `tsc` limpo (saída 0); check-boundaries, check-units, check-parity e check-ribbon-i18n limpos. 17 roteiros de navegador reexecutados na F11/F12: todos passam por inteiro (os 3 que falharam eram defeitos dos roteiros, não do app).
+
+Entregue (ledger em PLANO-FASE-4.md): F1 conformidade entre conexões (tubo curto obrigatório, `conexoes_coladas`); F2 eletroduto corrugado; F3 pontos de saída elétricos, halo de snap e cota no meio do traçado; F4 Mover com as ligações; F5 derivar do meio de um tubo e rota até o alvo; F6a pegadores e ferramentas da aba Modificar sobre tubo e eletroduto (Aparar, Estender, Dividir, Unir, Alinhar, Deslocar, Paralelo, Girar, Espelhar, Matriz, Copiar, comprimento digitável); F6b e F6c barra com emenda automática, nó de desvio e quantitativos hidráulicos por barra; B6b redução excêntrica com alinhamento (fundo por padrão, editável por tipo); esquema do projeto 34 → 35; disciplina só avisa; F7 navegador de sistemas; F8 etiquetas MEP; F9 quadro de cargas (só listagem); F10 correção guiada dos avisos; F11/F12 roteiros e correção dos roteiros.
+
+Decisões do dono: o programa só TRAÇA (nenhum dimensionamento elétrico nem hidráulico); excêntrica com fundo alinhado por padrão e opção editável; a troca automática de disciplina saiu (só avisa); bump do esquema autorizado; corte e elevação ficam para a fase seguinte.
+
+ABERTO ou limitado:
+1. F5b (melhorias de visibilidade da cota: campo na barra, rótulo de cota): só se o dono pedir; a cota por trecho já funciona desde a F3.
+2. Valores provisórios CONFERIR (norma/fabricante): mínimo de 10 mm entre conexões, raio mínimo do corrugado (6 × diâmetro externo), cores do Tigreflex, limite de 3 curvas entre caixas, posição das entradas dos dispositivos, bolsa da luva da Krona (45 mm contra 39,5 mm de meia luva), faixa de declividade do esgoto (1 a 5 %), comprimento da barra (provisório). A conferência dos catálogos contra os PDFs (Krona e Tigre) é trabalho humano.
+3. Tigre: só como dado, sem famílias nem tipo de tubulação; sem barras de 3 m e 6 m; conexões do esgoto ficaram fora por falha de extração.
+4. O alinhamento da excêntrica é do tipo (editável) e não é gravado no projeto.
+5. Corrugado: sem comprimento de rolo; o canto não é desenhado como arco.
+6. U/Z do eletroduto (`tuboCaminho`) ainda usa o caminho antigo, sem o nó de desvio; Aparar ao canto com sequências de barras não foi feito; o Mover estica só a barra de ponta de uma sequência.
+7. Cinco blocos do roteiro `fase4-completo.mjs` sem verificação própria (tê e redução por nome, troca de bitola pelo painel, prumada, pegadores/Aparar/Estender/Unir, elétrico completo e salvar/recarregar): cobertos por roteiros individuais que passam.
+8. Nunca verificado em nenhuma fase: 3D em detalhe, IFC com as peças novas e circuitos (o IFC não exporta circuito), celular, e o Artifact dentro do visualizador (o WASM carrega no build local; link privado não aberto daqui).
+9. Arquivos acima de 420 linhas já existentes e não divididos: `ribbon/actions.ts`, `transformTools.ts`, `ViewportCanvas.tsx`.
