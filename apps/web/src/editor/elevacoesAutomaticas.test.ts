@@ -96,7 +96,7 @@ describe('criação das elevações automáticas', () => {
 
   it('projeto aberto com modelo e sem elevações não ganha vistas por uma edição', () => {
     const base = createEmptyProject();
-    base.elements = { w1: parede('w1', 0, 0, 6, 0) };
+    base.elements = { w1: { ...parede('w1', 0, 0, 6, 0), order: 0 } as never };
     const store = loja(base);
     store.exec({ type: 'addWall', wall: parede('w2', 0, 0, 0, 6) });
     expect(store.project.views).toHaveLength(0);
