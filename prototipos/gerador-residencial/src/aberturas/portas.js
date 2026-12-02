@@ -91,11 +91,16 @@ function montarPorta(spec, cand, abreId) {
  */
 function procurarPorta(base, st, spec) {
   const folga = base.PP.folga;
-  const janelasNaParede = st.provisorias.filter((j) => j.parede === spec.parede.id);
+  // Níveis de exigência quanto às janelas planejadas: tamanho necessário, depois mínimo, depois ignoradas.
   const niveis = [];
-  if (janelasNaParede.length) niveis.push({ janelas: true, distancia: true });
-  if (st.provisorias.length) niveis.push({ janelas: true, distancia: false });
-  niveis.push({ janelas: false, distancia: false });
+  for (const modo of ['necessaria', 'minima']) {
+    const lista = st.prov[modo];
+    if (!lista.length) continue;
+    const naParede = lista.filter((j) => j.parede === spec.parede.id);
+    if (naParede.length) niveis.push({ obst: lista, naParede, distancia: true });
+    niveis.push({ obst: lista, naParede, distancia: false });
+  }
+  niveis.push({ obst: [], naParede: [], distancia: false });
 
   const lista = [];
   for (const op of spec.opcoes) {
@@ -108,18 +113,17 @@ function procurarPorta(base, st, spec) {
 
   let melhor = null;
   for (const nivel of niveis) {
-    const obstaculos = nivel.janelas ? st.provisorias : [];
     for (const cand of lista) {
       const ab = montarPorta(spec, cand, cand.abre);
       if (nivel.distancia) {
         const [lo, hi] = intervaloT(ab);
-        const perto = janelasNaParede.some((j) => {
+        const perto = nivel.naParede.some((j) => {
           const [a, b] = intervaloT(j);
           return Math.max(a - hi, lo - b) < base.PP.distJanela - NUM_TOL;
         });
         if (perto) continue;
       }
-      const conflitos = base.oraculo.conflitos(st.pav, [...st.portas, ...obstaculos, ab], [ab.id]);
+      const conflitos = base.oraculo.conflitos(st.pav, [...st.portas, ...nivel.obst, ab], [ab.id]);
       if (conflitos.length === 0) return { ab, conflitos };
       if (!melhor || conflitos.length < melhor.conflitos.length) melhor = { ab, conflitos };
     }
@@ -302,7 +306,11 @@ function ligarComodos(base, st, raizes, avisos) {
     if (!A || !B || A.pavimento !== st.pav || B.pavimento !== st.pav) continue;
     const k = chaveParCom(adj.a, adj.b);
     const ar = arestas.get(k);
-    if (!ar || feitas.has(k)) continue;
+    if (!ar) {
+      avisos.push({ regra: adj.forca === 'obrigatoria' ? 'adjacencia.obrigatoria' : 'adjacencia.desejavel', mensagem: `O brief pede porta direta entre ${adj.a} e ${adj.b}, mas os dois cômodos não têm parede comum com largura para porta.` });
+      continue;
+    }
+    if (feitas.has(k)) continue;
     const bancoCozinha = (ehBanheiro(A) && B.tipo === 'cozinha') || (ehBanheiro(B) && A.tipo === 'cozinha');
     if (bancoCozinha) {
       avisos.push({ regra: 'circulacao.banheiro_cozinha', mensagem: `O brief pede acesso direto entre ${adj.a} e ${adj.b} (banheiro e cozinha)${adj.forca === 'obrigatoria' ? ', obrigatório: porta colocada, mas ela viola a regra' : ': porta omitida'}.` });
@@ -360,7 +368,7 @@ export function colocarPortas(base, provisorias) {
   const avisos = [];
   const separados = new Set((base.brief?.adjacencias ?? []).filter((a) => a.tipo === 'separado').map((a) => chaveParCom(a.a, a.b)));
   for (const pav of [...base.pavimentos.keys()].sort((x, y) => x - y)) {
-    const st = { pav, portas: [], ligacoes: [], ids: new Set(), provisorias: provisorias(pav), separados };
+    const st = { pav, portas: [], ligacoes: [], ids: new Set(), prov: provisorias(pav), separados };
     let entradaId = null;
     if (pav === base.terreo) {
       entradaId = colocarEntrada(base, st, avisos);

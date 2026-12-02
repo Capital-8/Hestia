@@ -47,7 +47,7 @@ export function colocarAberturasComRelatorio(layout, brief, regras) {
 
   const plano = planejarJanelas(base);
   avisos.push(...plano.avisos);
-  const { portas, avisos: avisosPortas } = colocarPortas(base, (pav) => janelasProvisorias(base, plano.janelas, pav));
+  const { portas, avisos: avisosPortas } = colocarPortas(base, (pav) => ({ necessaria: janelasProvisorias(base, plano.janelas, pav, 'necessaria'), minima: janelasProvisorias(base, plano.janelas, pav, 'minima') }));
   avisos.push(...avisosPortas);
   const { janelas, avisos: avisosJanelas } = finalizarJanelas(base, plano.janelas, portas, []);
   avisos.push(...avisosJanelas);

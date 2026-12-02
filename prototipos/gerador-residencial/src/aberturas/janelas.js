@@ -3,7 +3,7 @@
 // no mesmo eixo têm o mesmo centro e, sempre que possível, mesma largura, altura e peitoril.
 import { TIPOS_BANHEIRO } from '../validacao/util.js';
 import {
-  valorOu, GRADE_JANELA, PASSO_ALARGAR, TOL_GEOM, arredonda, FRACAO_JANELA_PRINCIPAL,
+  valorOu, GRADE_JANELA, PASSO_ALARGAR, PASSO_BUSCA as PASSO_BUSCA_JANELA, TOL_GEOM, arredonda, FRACAO_JANELA_PRINCIPAL,
   ID_JANELA_LARGURA_MIN, PADRAO_JANELA_LARGURA_MIN, ID_JANELA_LARGURA_MAX, PADRAO_JANELA_LARGURA_MAX,
   ID_JANELA_ALTURA_PADRAO, PADRAO_JANELA_ALTURA_PADRAO, ID_JANELA_VERGA_MIN, PADRAO_JANELA_VERGA_MIN,
   ID_JANELA_ALTURA_BANHEIRO, PADRAO_JANELA_ALTURA_BANHEIRO, ID_JANELA_LARGURA_BANHEIRO, PADRAO_JANELA_LARGURA_BANHEIRO,
@@ -153,16 +153,17 @@ export function planejarJanelas(base) {
   return { janelas, avisos };
 }
 
-/** Largura provisória (para as portas desviarem): a necessária para a parte da área, limitada ao máximo. */
-function larguraProvisoria(base, j) {
+/** Largura provisória: a necessária para a parte da área (modo 'necessaria') ou a mínima (modo 'minima'). */
+function larguraProvisoria(base, j, modo) {
   const P = base.P;
   if (j.cls === 'banheiro') return Math.min(P.larguraBanheiro, j.maxW);
+  if (modo === 'minima') return teto(P.larguraMin);
   return Math.max(P.larguraMin, Math.min(teto(j.parte / P.alturaPadrao), piso(j.maxW)));
 }
 
 /** Janelas provisórias de um pavimento, como aberturas (servem de obstáculo ao colocar portas). */
-export function janelasProvisorias(base, plano, pav) {
-  return plano.filter((j) => j.pav === pav).map((j) => janelaComoAbertura(base, j, larguraProvisoria(base, j), alturaPadraoDe(base.P, j.cls)));
+export function janelasProvisorias(base, plano, pav, modo = 'necessaria') {
+  return plano.filter((j) => j.pav === pav).map((j) => janelaComoAbertura(base, j, larguraProvisoria(base, j, modo), alturaPadraoDe(base.P, j.cls)));
 }
 
 /** Maior largura (na grade) que cabe sem conflito com as portas; null se nem a mínima cabe. */
@@ -190,6 +191,43 @@ function larguraLivre(base, j, portasPav) {
     if (cabe(m * GRADE_JANELA)) lo = m; else hi = m;
   }
   return lo * GRADE_JANELA;
+}
+
+/** Janela sem eixo: menor janela que cobre `falta` m² em algum trecho livre das paredes externas do cômodo. */
+function janelaLivre(base, c, portasPav, existentes, falta, hPad, hMax) {
+  const P = base.P;
+  const { livres } = candidatosDoComodo(base, c, P);
+  const ordem = [...livres].sort((x, y) => (x.parede.orientacao === 'O' ? 1 : 0) - (y.parede.orientacao === 'O' ? 1 : 0)
+    || (y.hi - y.lo) - (x.hi - x.lo) || x.parede.id.localeCompare(y.parede.id));
+  const wPad = Math.max(teto(P.larguraMin), teto(falta / hPad));
+  const wAlt = Math.max(teto(P.larguraMin), teto(falta / hMax));
+  for (const lv of ordem) {
+    const cap = Math.min(piso(lv.hi - lv.lo), P.larguraMax);
+    const tentativas = [];
+    for (let W = wPad; W <= cap + NUM_TOL; W += PASSO_ALARGAR) tentativas.push([W, 'pad']);
+    for (let W = wAlt; W < wPad - NUM_TOL && W <= cap + NUM_TOL; W += PASSO_ALARGAR) tentativas.push([W, 'max']);
+    const meio = (lv.lo + lv.hi) / 2;
+    for (const [W, modo] of tentativas) {
+      const h = modo === 'pad' ? hPad : Math.min(hMax, Math.max(hPad, teto(falta / W)));
+      const centros = [];
+      const n = Math.floor(((lv.hi - lv.lo) - W) / 2 / PASSO_BUSCA_JANELA + 1e-9);
+      for (let k = 0; k <= n; k += 1) { centros.push(meio + k * PASSO_BUSCA_JANELA); if (k) centros.push(meio - k * PASSO_BUSCA_JANELA); }
+      for (const centro of centros) {
+        const ab = { id: `j_${c.id}_livre`, parede: lv.parede.id, tipo: 'janela', ao_longo: arredonda(aoLongoDe(lv.parede, centro)), largura: arredonda(W), altura: arredonda(h), peitoril: P.peitorilPadrao };
+        const [lo, hi] = intervaloT(ab);
+        const perto = portasPav.some((d) => {
+          if (d.parede !== ab.parede) return false;
+          const [a, b] = intervaloT(d);
+          return Math.max(a - hi, lo - b) < P.distPorta - NUM_TOL;
+        });
+        if (perto) continue;
+        if (base.oraculo.conflitos(c.pavimento, [...portasPav, ...existentes, ab], [ab.id]).length === 0) {
+          return { parede: lv.parede, centro, w: arredonda(W), h: arredonda(h) };
+        }
+      }
+    }
+  }
+  return null;
 }
 
 /** Dimensiona as janelas depois das portas. Devolve { janelas: aberturas, avisos }. */
@@ -223,9 +261,6 @@ export function finalizarJanelas(base, plano, portas, avisosPlano = []) {
         }
       }
       if (achou) break;
-    }
-    if (!achou) {
-      avisos.push({ regra: 'comodo.janela_exigida', mensagem: `Nenhuma janela coube em ${id}: portas e arcos de giro ocupam todo o trecho útil da parede externa.` });
     }
   }
   const ativos = plano.filter((j) => !j.infeasivel);
@@ -265,57 +300,68 @@ export function finalizarJanelas(base, plano, portas, avisosPlano = []) {
     }
   }
 
-  // 4) área mínima por cômodo: se faltar, expande ao máximo livre
-  const porComodo = new Map();
-  for (const j of ativos) {
-    if (j.opcional) continue;
-    if (!porComodo.has(j.comodo)) porComodo.set(j.comodo, []);
-    porComodo.get(j.comodo).push(j);
-  }
+  // 4) área mínima por cômodo: expande ao máximo livre; se faltar, janelas extras em outros eixos;
+  //    por último, janela livre (sem eixo_vertical) no trecho que sobrar da parede.
   const comodoPorId = base.comodoPorId;
-  for (const [id, js] of [...porComodo].sort((x, y) => x[0].localeCompare(y[0]))) {
+  for (const [id, planejadas] of [...doComodo].sort((x, y) => x[0].localeCompare(y[0]))) {
     const c = comodoPorId.get(id);
     const A = P.razaoMin * c.largura * c.profundidade;
+    const js = ativos.filter((j) => j.comodo === id && !j.opcional);
     const soma = () => js.reduce((s, j) => s + j.w * j.h, 0);
-    if (soma() >= A - NUM_TOL) continue;
+    if (js.length && soma() >= A - NUM_TOL) continue;
     for (const j of [...js].sort((x, y) => y.livre - x.livre)) {
+      if (soma() >= A - NUM_TOL) break;
       j.w = j.livre;
       j.h = j.hMax;
-      if (soma() >= A - NUM_TOL) break;
     }
-    // ainda falta: abre janelas extras nas outras paredes/eixos do cômodo (inclusive a oeste, como último recurso)
+    if (soma() >= A - NUM_TOL) continue;
+    const vistos = new Set(js.map((j) => `${j.parede.id}|${j.eixoId}`));
+    const extras = [];
+    for (const alt of planejadas.flatMap((j) => j.alternativas ?? [])) {
+      const k = `${alt.parede.id}|${alt.eixoId}`;
+      if (vistos.has(k)) continue;
+      vistos.add(k);
+      extras.push(alt);
+    }
+    for (const alt of extras) {
+      const falta = A - soma();
+      if (falta <= NUM_TOL) break;
+      const novo = {
+        id: `j_${id}_${planejadas.length + js.length + 1}`, comodo: id, tipo: c.tipo, pav: c.pavimento, parede: alt.parede, face: alt.face,
+        eixoId: alt.eixoId, centro: alt.centro, cls: 'normal', opcional: false, parte: falta, maxW: alt.maxW, secundaria: true, alternativas: [],
+      };
+      const livre = larguraLivre(base, novo, portasDe(c.pavimento));
+      if (livre === null) continue;
+      const hPad = alturaPadraoDe(P, 'normal');
+      novo.livre = livre;
+      novo.hMax = alturaMaxDe(base, P, novo);
+      novo.w = Math.min(livre, Math.max(teto(falta / hPad), teto(P.larguraMin)));
+      novo.h = novo.w * hPad >= falta - NUM_TOL ? hPad : Math.min(novo.hMax, Math.max(hPad, teto(falta / novo.w)));
+      novo.wNec = novo.w; novo.hNec = novo.h;
+      ativos.push(novo);
+      js.push(novo);
+    }
     if (soma() < A - NUM_TOL) {
-      const vistos = new Set(js.map((j) => `${j.parede.id}|${j.eixoId}`));
-      const extras = [];
-      for (const alt of js.flatMap((j) => j.alternativas ?? [])) {
-        const k = `${alt.parede.id}|${alt.eixoId}`;
-        if (vistos.has(k)) continue;
-        vistos.add(k);
-        extras.push(alt);
-      }
-      for (const alt of extras) {
-        const falta = A - soma();
-        if (falta <= NUM_TOL) break;
-        const novo = {
-          id: `j_${id}_${js.length + 1}`, comodo: id, tipo: c.tipo, pav: c.pavimento, parede: alt.parede, face: alt.face,
-          eixoId: alt.eixoId, centro: alt.centro, cls: 'normal', opcional: false, parte: falta, maxW: alt.maxW, secundaria: true, alternativas: [],
+      const falta = A - soma();
+      const hPad = alturaPadraoDe(P, 'normal');
+      const hMax = base.pavimentos.get(c.pavimento).pe_direito - peitorilDe(P, 'normal') - P.verga;
+      const existentes = js.map((j) => janelaComoAbertura(base, j, j.w, j.h));
+      const livre = janelaLivre(base, c, portasDe(c.pavimento), existentes, falta, hPad, hMax);
+      if (livre) {
+        const j = {
+          id: `j_${id}_livre`, comodo: id, tipo: c.tipo, pav: c.pavimento, parede: livre.parede, face: livre.parede.orientacao, eixoId: null,
+          centro: livre.centro, cls: 'normal', opcional: false, parte: falta, maxW: livre.w, secundaria: true, alternativas: [],
+          livre: livre.w, hMax, w: livre.w, h: livre.h, wNec: livre.w, hNec: livre.h,
         };
-        const livre = larguraLivre(base, novo, portasDe(c.pavimento));
-        if (livre === null) continue;
-        const hPad = alturaPadraoDe(P, 'normal');
-        novo.livre = livre;
-        novo.hMax = alturaMaxDe(base, P, novo);
-        novo.w = Math.min(livre, Math.max(teto(falta / hPad), teto(P.larguraMin)));
-        novo.h = novo.w * hPad >= falta - NUM_TOL ? hPad : Math.min(novo.hMax, Math.max(hPad, teto(falta / novo.w)));
-        novo.wNec = novo.w; novo.hNec = novo.h;
-        ativos.push(novo);
-        js.push(novo);
+        ativos.push(j);
+        js.push(j);
+        avisos.push({ regra: 'fachada.janela_alinhamento_tol', mensagem: `A janela ${j.id} não está presa a eixo de fachada: nenhum eixo comportava a área mínima de iluminação de ${id} junto com portas e cantos.` });
       }
     }
     if (soma() < A - NUM_TOL) {
       avisos.push({
-        regra: 'janela.area_min_razao',
-        mensagem: `${id}: as janelas somam ${soma().toFixed(2)} m² para ${A.toFixed(2)} m² exigidos (razão mínima ${P.razaoMin}); o trecho de parede externa livre de portas e cantos não comporta mais vidro.`,
+        regra: js.length ? 'janela.area_min_razao' : 'comodo.janela_exigida',
+        mensagem: `${id}: as janelas somam ${soma().toFixed(2)} m² para ${A.toFixed(2)} m² exigidos (razão mínima ${P.razaoMin}); o trecho de parede externa livre de portas, arcos de giro e cantos não comporta mais vidro.`,
       });
     }
   }
