@@ -1,0 +1,277 @@
+{
+  "schema": "hestia-layout/1",
+  "pavimentos": [
+    {
+      "indice": 0,
+      "cota": 0,
+      "pe_direito": 2.8
+    }
+  ],
+  "comodos": [
+    {
+      "id": "sala",
+      "tipo": "sala",
+      "pavimento": 0,
+      "x": 1.1,
+      "y": 4.1,
+      "largura": 3.85,
+      "profundidade": 3.85
+    },
+    {
+      "id": "cozinha",
+      "tipo": "cozinha",
+      "pavimento": 0,
+      "x": 1.1,
+      "y": 8.05,
+      "largura": 3.85,
+      "profundidade": 2.85
+    },
+    {
+      "id": "suite",
+      "tipo": "suite",
+      "pavimento": 0,
+      "x": 5.05,
+      "y": 4.1,
+      "largura": 3.85,
+      "profundidade": 3.85
+    },
+    {
+      "id": "banheiro",
+      "tipo": "banheiro",
+      "pavimento": 0,
+      "x": 5.05,
+      "y": 8.05,
+      "largura": 3.85,
+      "profundidade": 2.85
+    }
+  ],
+  "paredes": [
+    {
+      "id": "e_S",
+      "pavimento": 0,
+      "a": [
+        1,
+        4
+      ],
+      "b": [
+        9,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "S"
+    },
+    {
+      "id": "e_L",
+      "pavimento": 0,
+      "a": [
+        9,
+        4
+      ],
+      "b": [
+        9,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "L"
+    },
+    {
+      "id": "e_N",
+      "pavimento": 0,
+      "a": [
+        9,
+        11
+      ],
+      "b": [
+        1,
+        11
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "N"
+    },
+    {
+      "id": "e_O",
+      "pavimento": 0,
+      "a": [
+        1,
+        11
+      ],
+      "b": [
+        1,
+        4
+      ],
+      "papel": "externa",
+      "espessura": 0.2,
+      "orientacao": "O"
+    },
+    {
+      "id": "i_v",
+      "pavimento": 0,
+      "a": [
+        5,
+        4
+      ],
+      "b": [
+        5,
+        11
+      ],
+      "papel": "interna",
+      "espessura": 0.1
+    },
+    {
+      "id": "i_h1",
+      "pavimento": 0,
+      "a": [
+        1,
+        8
+      ],
+      "b": [
+        5,
+        8
+      ],
+      "papel": "interna",
+      "espessura": 0.1
+    },
+    {
+      "id": "i_h2",
+      "pavimento": 0,
+      "a": [
+        5,
+        8
+      ],
+      "b": [
+        9,
+        8
+      ],
+      "papel": "interna",
+      "espessura": 0.1
+    }
+  ],
+  "aberturas": [
+    {
+      "id": "p_entrada",
+      "parede": "e_S",
+      "tipo": "porta_entrada",
+      "ao_longo": 3,
+      "largura": 0.9,
+      "altura": 2.1,
+      "peitoril": 0,
+      "abre_para": "sala",
+      "dobradica": "b",
+      "liga": [
+        "externo",
+        "sala"
+      ]
+    },
+    {
+      "id": "j_sala",
+      "parede": "e_S",
+      "tipo": "janela",
+      "ao_longo": 1.4,
+      "largura": 1.6,
+      "altura": 1.2,
+      "peitoril": 0.9,
+      "eixo_vertical": "S1"
+    },
+    {
+      "id": "j_suite",
+      "parede": "e_S",
+      "tipo": "janela",
+      "ao_longo": 6,
+      "largura": 1.6,
+      "altura": 1.2,
+      "peitoril": 0.9,
+      "eixo_vertical": "S2"
+    },
+    {
+      "id": "j_cozinha",
+      "parede": "e_O",
+      "tipo": "janela",
+      "ao_longo": 1.5,
+      "largura": 1.2,
+      "altura": 1.2,
+      "peitoril": 1,
+      "eixo_vertical": "O1"
+    },
+    {
+      "id": "j_banheiro",
+      "parede": "e_N",
+      "tipo": "janela",
+      "ao_longo": 2,
+      "largura": 0.6,
+      "altura": 0.6,
+      "peitoril": 1.5,
+      "eixo_vertical": "N1"
+    },
+    {
+      "id": "p_sala_cozinha",
+      "parede": "i_h1",
+      "tipo": "porta",
+      "ao_longo": 3,
+      "largura": 0.8,
+      "altura": 2.1,
+      "peitoril": 0,
+      "abre_para": "cozinha",
+      "dobradica": "b",
+      "liga": [
+        "sala",
+        "cozinha"
+      ]
+    },
+    {
+      "id": "p_sala_suite",
+      "parede": "i_v",
+      "tipo": "porta",
+      "ao_longo": 2,
+      "largura": 0.8,
+      "altura": 2.1,
+      "peitoril": 0,
+      "abre_para": "suite",
+      "dobradica": "a",
+      "liga": [
+        "sala",
+        "suite"
+      ]
+    }
+  ],
+  "escadas": [],
+  "fachadas": {
+    "estilo": {
+      "volumetria": "caixa",
+      "cobertura": "platibanda",
+      "material_dominante": "reboco",
+      "material_destaque": "ripado",
+      "densidade_aberturas": "equilibrada",
+      "protecao_solar": "beiral"
+    },
+    "eixos": [
+      {
+        "id": "S1",
+        "face": "S",
+        "posicao": 2.4
+      },
+      {
+        "id": "S2",
+        "face": "S",
+        "posicao": 7
+      },
+      {
+        "id": "O1",
+        "face": "O",
+        "posicao": 9.5
+      },
+      {
+        "id": "N1",
+        "face": "N",
+        "posicao": 7
+      }
+    ],
+    "elementos": []
+  },
+  "meta": {
+    "semente": 1,
+    "pontuacao": 0
+  }
+}

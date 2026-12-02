@@ -1,0 +1,22 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Sobrado em lote 8x20",
+  "semente": 11,
+  "lote": { "largura": 8, "profundidade": 20, "rua": "S", "norte_graus": 30, "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 } },
+  "pavimentos": { "quantidade": 2, "pe_direito": 2.8, "espessura_laje": 0.15 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 16, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 9, "pavimento": 0 },
+    { "id": "lavabo", "tipo": "lavabo", "area_alvo": 2.2, "pavimento": 0 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 4, "pavimento": 0 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 13, "pavimento": 1 },
+    { "id": "quarto1", "tipo": "quarto", "area_alvo": 10, "pavimento": 1 },
+    { "id": "quarto2", "tipo": "quarto", "area_alvo": 10, "pavimento": 1 },
+    { "id": "banheiro_suite", "tipo": "banheiro", "area_alvo": 4 },
+    { "id": "banheiro_social", "tipo": "banheiro", "area_alvo": 4 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "suite", "b": "banheiro_suite", "tipo": "acesso", "forca": "obrigatoria" }
+  ]
+}

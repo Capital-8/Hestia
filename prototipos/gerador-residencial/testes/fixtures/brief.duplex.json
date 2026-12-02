@@ -1,0 +1,78 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Duplex de teste",
+  "semente": 1,
+  "lote": {
+    "largura": 10,
+    "profundidade": 15,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": {
+      "frente": 4,
+      "fundos": 1.5,
+      "laterais": 0
+    }
+  },
+  "pavimentos": {
+    "quantidade": 2,
+    "pe_direito": 2.7
+  },
+  "comodos": [
+    {
+      "id": "sala",
+      "tipo": "sala",
+      "pavimento": 0
+    },
+    {
+      "id": "cozinha",
+      "tipo": "cozinha",
+      "pavimento": 0
+    },
+    {
+      "id": "escritorio",
+      "tipo": "escritorio",
+      "pavimento": 0
+    },
+    {
+      "id": "banheiro",
+      "tipo": "banheiro",
+      "pavimento": 0
+    },
+    {
+      "id": "suite",
+      "tipo": "suite",
+      "pavimento": 1
+    },
+    {
+      "id": "quarto",
+      "tipo": "quarto",
+      "pavimento": 1
+    },
+    {
+      "id": "quarto2",
+      "tipo": "quarto",
+      "pavimento": 1
+    },
+    {
+      "id": "banheiro2",
+      "tipo": "banheiro",
+      "pavimento": 1
+    }
+  ],
+  "adjacencias": [
+    {
+      "a": "sala",
+      "b": "cozinha",
+      "tipo": "acesso",
+      "forca": "obrigatoria"
+    }
+  ],
+  "estilo_fachada": {
+    "volumetria": "caixa",
+    "cobertura": "platibanda",
+    "material_dominante": "reboco",
+    "material_destaque": "ripado",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "beiral"
+  }
+}

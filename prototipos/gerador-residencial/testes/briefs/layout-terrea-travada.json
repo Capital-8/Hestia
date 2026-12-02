@@ -1,0 +1,21 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Térrea com cômodo travado",
+  "semente": 5,
+  "lote": { "largura": 10, "profundidade": 25, "rua": "S", "norte_graus": 0, "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 } },
+  "pavimentos": { "quantidade": 1 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 16 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 9 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 12 },
+    { "id": "quarto", "tipo": "quarto", "area_alvo": 10 },
+    { "id": "banheiro", "tipo": "banheiro", "area_alvo": 4 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "suite", "b": "banheiro", "tipo": "acesso", "forca": "obrigatoria" }
+  ],
+  "preferencias": {
+    "travas": [ { "comodo": "suite", "x": 6.0, "y": 12.0, "largura": 3.6, "profundidade": 3.6, "pavimento": 0 } ]
+  }
+}

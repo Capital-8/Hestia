@@ -1,0 +1,24 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Térrea 3 quartos em lote 10x25",
+  "semente": 7,
+  "lote": { "largura": 10, "profundidade": 25, "rua": "S", "norte_graus": 0, "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 } },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 18, "orientacao_preferida": ["N", "L"] },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 10 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 12 },
+    { "id": "quarto1", "tipo": "quarto", "area_alvo": 10 },
+    { "id": "quarto2", "tipo": "quarto", "area_alvo": 10 },
+    { "id": "banheiro_suite", "tipo": "banheiro", "area_alvo": 4 },
+    { "id": "banheiro_social", "tipo": "banheiro", "area_alvo": 4 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 4 },
+    { "id": "garagem", "tipo": "garagem", "area_alvo": 15 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "suite", "b": "banheiro_suite", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "cozinha", "b": "area_servico", "tipo": "contato", "forca": "desejavel" }
+  ],
+  "estilo_fachada": { "volumetria": "caixa", "cobertura": "telhado_aparente" }
+}
