@@ -7,6 +7,7 @@ export { Janela, type JanelaProps } from './Janela.tsx';
 export { Rodape, type RodapeProps } from './Rodape.tsx';
 export { Botao, type BotaoProps, type VarianteBotao } from './Botao.tsx';
 export { LinhaCampo, type LinhaCampoProps } from './LinhaCampo.tsx';
+export { ListaSuspensa, type ListaSuspensaProps } from './ListaSuspensa.tsx';
 export { CampoNumero, CampoTexto, Lista, Alternar, type ListaProps, type AlternarProps, type OpcaoSeletor } from './campos.tsx';
 export { Segmentado, proximoHabilitado, type SegmentadoProps, type OpcaoSegmentada } from './Segmentado.tsx';
 export { Secao, type SecaoProps } from './Secao.tsx';
