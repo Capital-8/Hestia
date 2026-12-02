@@ -157,7 +157,8 @@ try {
     rep.check('um Ctrl+Z volta o projeto inteiro (inclusive a ligação desfeita)', (await snapshot()) === base0.snap);
   });
 
-  await rep.step('4. Trecho acima de 6000 mm: prévia vermelha com o motivo e nada é gravado', async () => {
+  // F6b/F6c: trecho acima da barra do tipo é EMENDADO em barras com a luva (não bloqueia mais por L máximo).
+  await rep.step('4. Trecho acima de 6000 mm: é emendado em barras com a luva (prévia sem bloqueio) e um Ctrl+Z volta', async () => {
     const tubos = await porFam(ESG);
     const meio = tubos.find((t) => perto(t.x, 1, 0.2) && t.y > 0.0 && t.y < 0.5);
     base0.snap = await snapshot();
@@ -170,11 +171,14 @@ try {
     await page.waitForTimeout(400);
     const fala = await status();
     info(`barra: ${fala.slice(0, 200)}`);
-    rep.check('a barra diz "Bloqueado" com o motivo do comprimento máximo', /Bloqueado/.test(fala) && /comprimento máximo/.test(fala), fala.slice(0, 160));
-    await shot('04-bloqueado-previa-vermelha');
+    rep.check('a barra NÃO bloqueia (o trecho acima de 6000 mm é emendado)', !/Bloqueado/.test(fala), fala.slice(0, 160));
+    await shot('04-previa-emendada');
     await page.mouse.click(dst.x, dst.y);
-    await page.waitForTimeout(300);
-    rep.check('o clique não gravou nada', (await snapshot()) === base0.snap);
+    await page.waitForTimeout(400);
+    rep.check('o clique grava (com emenda)', (await snapshot()) !== base0.snap);
+    await shot('04b-gravado-emendado');
+    await desfazer();
+    rep.check('um Ctrl+Z volta o estado de antes', (await snapshot()) === base0.snap);
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
     await vista(1.5, 0.6);

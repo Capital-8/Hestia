@@ -45,6 +45,9 @@ const selecionadosN = () => page.evaluate(() => window.__hestia.useUi.getState()
 /** Seleciona o trecho vertical (x = 1, y de 0 a 1): clique no meio; se não pegar, janela; se não, "Ir para" do Verificar rede. */
 async function selecionaTrechoDoJoelho() {
   await page.keyboard.press('Escape');
+  // Esc só cancela a sequência do Tubo; a ferramenta continua sendo Tubo. Troca para Selecionar por programa (como os outros roteiros).
+  await page.evaluate(() => window.__hestia.editor.setTool('select'));
+  await page.waitForTimeout(200);
   await clickWorld(page, 1, 0.5);
   await page.waitForTimeout(300);
   if ((await selecionadosN()) === 0) {
