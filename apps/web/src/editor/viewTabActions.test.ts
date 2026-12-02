@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createEmptyProject, makePlanView, makeWall } from '@hestia/model';
 import { editor } from './controller.ts';
 import { viewKey } from './openViews.ts';
 import { DEFAULT_OPTIONS, useUi } from './state.ts';
 import { activateView, closeTab, openFaceStudioTab, tabOf } from './viewTabActions.ts';
 import { abrirGaleriaRender, useRenderView } from './renderView.ts';
+import { definirRenderHabilitadoParaTeste, avisoRenderEmBreve } from './recursos.ts';
+import { useI18n } from './i18n.ts';
 
 /** Projeto vazio e opções padrão: o modo de perímetro abre pela ferramenta Piso. */
 function iniciar(): void {
@@ -13,7 +15,9 @@ function iniciar(): void {
 }
 
 describe('activateView com o modo de perímetro aberto', () => {
-  beforeEach(iniciar);
+  // O Render está desligado na 0.2.7; os testes das abas Render valem com ele ligado (0.2.8).
+  beforeEach(() => { definirRenderHabilitadoParaTeste(true); iniciar(); });
+  afterEach(() => definirRenderHabilitadoParaTeste(null));
 
   it('navegação recusada pelo modo não acrescenta a aba', () => {
     editor.setTool('floor');
@@ -126,5 +130,29 @@ describe('activateView com o modo de perímetro aberto', () => {
     expect(useUi.getState().faceView).toEqual({ elementId: 'w1', face: 'sideExt', layer: 'all' });
     expect(tabOf(editor.project, { kind: 'face', elementId: 'w1', face: 'sideExt', layer: 'all' })).toEqual({ icon: 'elevation', label: 'Face · sideExt' });
     expect(tabOf(editor.project, { kind: 'face', elementId: 'missing', face: 'sideExt', layer: 'all' })).toBeNull();
+  });
+});
+
+describe('activateView com o Render desligado na versão', () => {
+  beforeEach(() => { definirRenderHabilitadoParaTeste(false); iniciar(); });
+  afterEach(() => definirRenderHabilitadoParaTeste(null));
+
+  it('abrir o Render não faz nada: sem aba, vista inalterada e aviso na barra de status', () => {
+    const antes = useUi.getState().openViews;
+    activateView({ kind: 'render' });
+    expect(useUi.getState().view).toBe('plan');
+    expect(useUi.getState().openViews).toEqual(antes);
+    expect(useUi.getState().status).toBe(avisoRenderEmBreve(useI18n.getState().lang));
+  });
+
+  it('as outras vistas continuam abrindo', () => {
+    activateView({ kind: '3d' });
+    expect(useUi.getState().view).toBe('3d');
+  });
+
+  it('o aviso existe nos sete idiomas e não cai no inglês fora de en', () => {
+    const textos = (['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const).map((l) => avisoRenderEmBreve(l));
+    expect(new Set(textos).size).toBe(7);
+    expect(textos[0]).toBe('Render em tempo real chega na versão 0.2.8');
   });
 });

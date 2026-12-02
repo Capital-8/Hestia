@@ -4,6 +4,7 @@ import { editor } from './controller.ts';
 import { t, useI18n } from './i18n.ts';
 import { activeViewOf, addView, closeView, levelToRelease, planKindOf, removeView, type OpenView } from './openViews.ts';
 import { fecharAbaRender, useRenderView } from './renderView.ts';
+import { avisoRenderEmBreve, renderHabilitado } from './recursos.ts';
 import { useUi } from './state.ts';
 
 /** Rótulo e ícone de uma aba; null quando a vista não existe mais no projeto (nível, corte ou prancha excluídos). */
@@ -109,6 +110,11 @@ export function openFaceStudioTab(elementId: Id, face: FaceSlot = 'sideExt', lay
  * navegação for aceita: com o modo de perímetro aberto, trocar de vista não pode abrir uma aba nova.
  */
 export function activateView(v: OpenView): void {
+  // Render desligado na versão (`recursos.ts`): nenhum caminho abre a aba; só avisa na barra de status.
+  if (v.kind === 'render' && !renderHabilitado()) {
+    useUi.setState({ status: avisoRenderEmBreve(useI18n.getState().lang) });
+    return;
+  }
   if (!navega(v)) return;
   const s = useUi.getState();
   if (!tabOf(editor.project, v)) return;
