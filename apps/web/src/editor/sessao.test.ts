@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
+import { definirRenderHabilitadoParaTeste } from './recursos.ts';
 import { guardarGravidade, guardarSessao, lerGravidade, lerSessao, limparSessao, sessaoNoProjeto, sessaoValida, type Sessao } from './sessao.ts';
 
 /** `sessionStorage` de mentira: memória por chave, sem DOM. */
@@ -27,6 +28,7 @@ const SESSAO: Sessao = {
 };
 
 afterEach(() => {
+  definirRenderHabilitadoParaTeste(null);
   delete (globalThis as { sessionStorage?: Storage }).sessionStorage;
 });
 
@@ -155,5 +157,46 @@ describe('planta de disciplina na sessão (decisão 0060)', () => {
     const s = sessaoValida({ pasta: null, view: 'plan', levelId: 'lv_1', planKind: 'floor', planViewId: 7, openViews: [{ kind: 'plan', levelId: 'lv_1', planViewId: 7 }] })!;
     expect('planViewId' in s).toBe(false);
     expect(s.openViews).toEqual([{ kind: 'plan', levelId: 'lv_1' }]);
+  });
+});
+
+describe('sessão guardada com a aba Render (Render desligado na versão)', () => {
+  const COM_RENDER = { ...SESSAO, view: 'render', openViews: [{ kind: 'plan', levelId: 'lv_1' }, { kind: 'render' }, { kind: '3d' }] };
+
+  it('abre sem a aba Render e sem erro; a vista ativa cai na planta do nível guardado', () => {
+    definirRenderHabilitadoParaTeste(false);
+    const s = sessaoValida(COM_RENDER);
+    expect(s).not.toBeNull();
+    expect(s!.view).toBe('plan');
+    expect(s!.levelId).toBe('lv_1');
+    expect(s!.openViews).toEqual([{ kind: 'plan', levelId: 'lv_1' }, { kind: '3d' }]);
+  });
+
+  it('se a planta do nível não estava entre as abas, ela entra', () => {
+    definirRenderHabilitadoParaTeste(false);
+    const s = sessaoValida({ ...COM_RENDER, openViews: [{ kind: 'render' }] });
+    expect(s!.view).toBe('plan');
+    expect(s!.openViews).toEqual([{ kind: 'plan', levelId: 'lv_1' }]);
+  });
+
+  it('com outra vista ativa, só some a aba Render', () => {
+    definirRenderHabilitadoParaTeste(false);
+    const s = sessaoValida({ ...COM_RENDER, view: '3d' });
+    expect(s!.view).toBe('3d');
+    expect(s!.openViews).toEqual([{ kind: 'plan', levelId: 'lv_1' }, { kind: '3d' }]);
+  });
+
+  it('sessaoNoProjeto também tira o Render (sessão montada sem passar por sessaoValida)', () => {
+    definirRenderHabilitadoParaTeste(false);
+    const s = sessaoNoProjeto(COM_RENDER as unknown as Sessao, { planViews: [] });
+    expect(s.view).toBe('plan');
+    expect(s.openViews.some((a) => a.kind === 'render')).toBe(false);
+  });
+
+  it('com o Render ligado (0.2.8) a sessão volta como estava', () => {
+    definirRenderHabilitadoParaTeste(true);
+    const s = sessaoValida(COM_RENDER);
+    expect(s!.view).toBe('render');
+    expect(s!.openViews).toContainEqual({ kind: 'render' });
   });
 });

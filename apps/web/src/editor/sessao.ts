@@ -1,4 +1,5 @@
 import type { FaceLayerTarget, FaceSlot, Id, Project } from '@hestia/model';
+import { renderHabilitado } from './recursos.ts';
 import { normalizaPlanViewId } from './viewIdentity.ts';
 
 /**
@@ -84,6 +85,21 @@ function faceViewValida(valor: unknown): { elementId: Id; face: FaceSlot; layer:
   return { elementId: o.elementId, face: o.face as FaceSlot, layer: o.layer as FaceLayerTarget };
 }
 
+/**
+ * Com o Render desligado na versão (`recursos.ts`), a sessão guardada abre sem ele: a aba some e, se era a vista ativa,
+ * a vista vira a planta do nível guardado. Com o Render ligado devolve a própria sessão. Função pura.
+ */
+export function semRenderSeDesligado(s: Sessao): Sessao {
+  if (renderHabilitado()) return s;
+  const abas = s.openViews.filter((a) => a.kind !== 'render');
+  if (s.view !== 'render' && abas.length === s.openViews.length) return s;
+  if (s.view !== 'render') return { ...s, openViews: abas };
+  // Era a vista ativa: cai na planta de piso do nível guardado, com a aba dela garantida.
+  const planta: AbaDaSessao = { kind: 'plan', levelId: s.levelId };
+  const temPlanta = abas.some((a) => a.kind === 'plan' && a.levelId === s.levelId && a.planKind === undefined && a.areaPlanId === undefined && a.planViewId === undefined);
+  return { ...s, view: 'plan', planKind: 'floor', areaPlanId: null, sectionId: null, openViews: temPlanta ? abas : [...abas, planta] };
+}
+
 /** Valida o que veio do armazenamento: sessão estragada não pode travar a abertura. */
 export function sessaoValida(valor: unknown): Sessao | null {
   if (!valor || typeof valor !== 'object') return null;
@@ -96,7 +112,7 @@ export function sessaoValida(valor: unknown): Sessao | null {
   const pasta = typeof o.pasta === 'string' && o.pasta !== '' ? o.pasta : null;
   const abas = Array.isArray(o.openViews) ? o.openViews.map(abaValida).filter((a): a is AbaDaSessao => a !== null) : [];
   const fv = faceViewValida(o.faceView);
-  return {
+  return semRenderSeDesligado({
     pasta,
     view: view as VistaDaSessao,
     levelId: o.levelId,
@@ -106,7 +122,7 @@ export function sessaoValida(valor: unknown): Sessao | null {
     sectionId: typeof o.sectionId === 'string' ? o.sectionId : null,
     ...(fv ? { faceView: fv } : {}),
     openViews: abas,
-  };
+  });
 }
 
 /**
@@ -130,7 +146,7 @@ export function sessaoNoProjeto(s: Sessao, p: Pick<Project, 'planViews'>): Sessa
     vistos.add(chave);
     abas.push(a);
   }
-  return { ...resto, ...(pv ? { planViewId: pv } : {}), openViews: abas };
+  return semRenderSeDesligado({ ...resto, ...(pv ? { planViewId: pv } : {}), openViews: abas });
 }
 
 /** Grava a sessão (falha silenciosa: sem armazenamento, o F5 cai na tela de projetos). */
