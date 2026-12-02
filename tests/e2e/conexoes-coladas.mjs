@@ -45,6 +45,9 @@ const selecionadosN = () => page.evaluate(() => window.__hestia.useUi.getState()
 /** Seleciona o trecho vertical (x = 1, y de 0 a 1): clique no meio; se não pegar, janela; se não, "Ir para" do Verificar rede. */
 async function selecionaTrechoDoJoelho() {
   await page.keyboard.press('Escape');
+  // Disciplina de trabalho = Hidrossanitário pelo seletor 'Disciplinas': na Arquitetura o tubo fica em meio-tom, não se seleciona e não tem o menu de MEP (o programa só avisa).
+  await page.locator('select').filter({ has: page.locator('option', { hasText: 'Hidrossanitário' }) }).first().selectOption('Hidrossanitário').catch((e) => info(`disciplina: ${e.message.split('\n')[0]}`));
+  await page.waitForTimeout(200);
   // Esc só cancela a sequência do Tubo; a ferramenta continua sendo Tubo. Troca para Selecionar por programa (como os outros roteiros).
   await page.evaluate(() => window.__hestia.editor.setTool('select'));
   await page.waitForTimeout(200);

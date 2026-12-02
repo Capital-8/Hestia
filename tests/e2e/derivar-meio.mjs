@@ -165,6 +165,9 @@ try {
   await rep.step('7. "Criar tubo a partir daqui" pelo menu de contexto num tubo selecionado', async () => {
     await page.keyboard.press('Escape');
     await page.keyboard.press('Escape');
+    // Disciplina de trabalho = Hidrossanitário pelo seletor 'Disciplinas': na Arquitetura o tubo fica em meio-tom, não se seleciona e não tem o menu de MEP (o programa só avisa).
+    await page.locator('select').filter({ has: page.locator('option', { hasText: 'Hidrossanitário' }) }).first().selectOption('Hidrossanitário').catch((e) => info(`disciplina: ${e.message.split('\n')[0]}`));
+    await page.waitForTimeout(200);
     await vista(2, 1.2, 150);
     let tubo = null;
     for (const x of (await comps()).filter((c) => c.f === ESG)) {
