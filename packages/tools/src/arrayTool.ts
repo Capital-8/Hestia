@@ -3,6 +3,7 @@ import { formatQuantity, unitsOf, type ResolvedUnits } from '@hestia/model';
 import { copyWalls, ghostBands, ghostViews, transformViews } from './edit.ts';
 import { fmtM, SelectionTool } from './transformTools.ts';
 import { parseQuantityText } from './numeric.ts';
+import { prepararMep, previaMep } from './mepTransformTools.ts';
 import { arraySet, commitRadial, fmtXY, itensSobrepostos, linearStep, radialAngles, radialGhosts, rotations } from './arrayRadial.ts';
 import { refuseCopiesOverlap } from './wallOverlapGuard.ts';
 import type { Lang } from './i18n.ts';
@@ -150,6 +151,7 @@ export class ArrayTool extends SelectionTool {
       const t = { kind: 'translate', d: mul(step, i) } as const;
       this.items.push(...ghostBands(this.env.project(), this.movables(), t), ...ghostViews(this.env.project(), this.env.selection(), t));
     }
+    this.items.push(...previaMep(this.env, Array.from({ length: n - 1 }, (_, i) => ({ kind: 'translate' as const, d: mul(step, i + 1) })), { copiar: true }));
   }
 
   override move(p: PointerInfo): void {
@@ -178,6 +180,7 @@ export class ArrayTool extends SelectionTool {
     this.items.push({ kind: 'point', at: this.base }, { kind: 'line', a: this.base, b: inf.point, dashed: true });
     const angles = radialAngles(this.count(), this.angleDeg(), this.anchor());
     this.items.push(...radialGhosts(this.env, arraySet(this.env.project(), this.env.selection()), this.base, angles));
+    this.items.push(...previaMep(this.env, rotations(this.base, angles), { copiar: true }));
     this.items.push({ kind: 'label', at: inf.point, text: `${this.count()} × ${angleText(unitsOf(this.env.project()), this.angleDeg())}°` });
   }
 
@@ -191,7 +194,10 @@ export class ArrayTool extends SelectionTool {
     // Decisão 0044: a matriz não pode criar parede em cima de outra (nem uma cópia em cima da outra).
     const passos = Array.from({ length: n - 1 }, (_, i) => ({ kind: 'translate' as const, d: mul(step, i + 1) }));
     if (els.length && refuseCopiesOverlap(this.env, els, passos)) return;
+    const mep = prepararMep(this.env, passos, { copiar: true, rotulo: 'Matriz' });
+    if (mep && !mep.ok) return;
     this.env.transaction('Matriz', () => {
+      mep?.gravar();
       for (let i = 1; i < n; i++) {
         const t = { kind: 'translate', d: mul(step, i) } as const;
         if (els.length) copyWalls(this.env, els, t);
@@ -217,7 +223,12 @@ export class ArrayTool extends SelectionTool {
     if (set.els.length && refuseCopiesOverlap(this.env, set.els, rotations(center, angles))) return;
     // Itens que caem sobre parede existente: o aviso sai na barra, mas a cópia é feita (só avisa, como no croqui).
     const sobre = itensSobrepostos(p, this.env.levelId(), set, center, angles);
-    commitRadial(this.env, set, center, angles);
+    const mep = prepararMep(this.env, rotations(center, angles), { copiar: true, rotulo: 'Matriz radial' });
+    if (mep && !mep.ok) return;
+    this.env.transaction('Matriz radial', () => {
+      mep?.gravar();
+      commitRadial(this.env, set, center, angles);
+    });
     const aviso = sobre.length ? ` ${avisoSobrepostos(sobre)}` : '';
     const msg = t.resumoRadial(n, angleText(unitsOf(p), angleDeg), fmtXY(unitsOf(p), center)) + aviso;
     this.reset();

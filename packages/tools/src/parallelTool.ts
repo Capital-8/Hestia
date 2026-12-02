@@ -1,3 +1,4 @@
+import { ParaleloTubo } from './tuboParaleloTool.ts';
 import { mul, offsetArc, v2, type Vec2 } from '@hestia/geom';
 import { frameOfWall, toLocal, type WallFrame } from '@hestia/engine';
 import { formatQuantity, isWall, unitsOf, type Id, type ResolvedUnits } from '@hestia/model';
@@ -29,8 +30,11 @@ export class ParallelTool extends ToolBase {
   /** Tab inverte o lado escolhido pelo cursor (até a próxima base). */
   private flip = false;
   private last: PointerInfo | null = null;
+  /** Tubo e eletroduto (ficha F6a): `tuboParaleloTool.ts`. */
+  private readonly tubos = new ParaleloTubo(this.env);
 
   protected reset(): void {
+    this.tubos.reset();
     this.base = null;
     this.frame = null;
     this.side = 1;
@@ -40,10 +44,11 @@ export class ParallelTool extends ToolBase {
   }
 
   protected busy(): boolean {
-    return this.base !== null;
+    return this.base !== null || this.tubos.busy();
   }
 
   override inputPrompt(): string | null {
+    if (this.tubos.busy()) return this.tubos.prompt();
     return this.base ? this.t('tl_inp_distance') : null;
   }
 
@@ -120,6 +125,11 @@ export class ParallelTool extends ToolBase {
   override move(p: PointerInfo): void {
     this.last = p;
     this.items = [];
+    const tubo = this.base ? null : this.tubos.move(p);
+    if (tubo) {
+      this.items = tubo;
+      return;
+    }
     if (!this.base) {
       const comp = componentUnderCursor(this.env, p.raw);
       if (comp) {
@@ -158,6 +168,10 @@ export class ParallelTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (!this.base && this.tubos.trata(p.raw)) {
+      this.tubos.click(p);
+      return;
+    }
     if (!this.base) {
       if (componentUnderCursor(this.env, p.raw)) {
         this.env.say(COMPONENT_EDGE_MSG);
@@ -183,6 +197,7 @@ export class ParallelTool extends ToolBase {
   }
 
   override type(text: string): boolean {
+    if (this.tubos.busy()) return this.tubos.type(text);
     if (!this.base) return false;
     const v = parseQuantityText(text, unitsOf(this.env.project()), 'length');
     if (v === null) {
@@ -199,6 +214,10 @@ export class ParallelTool extends ToolBase {
 
   /** Tab inverte o lado da nova parede. */
   override tab(): void {
+    if (this.tubos.busy()) {
+      this.tubos.flip();
+      return;
+    }
     if (!this.base) return;
     this.flip = !this.flip;
     this.env.say(this.t('tl_msg_side_flipped'));

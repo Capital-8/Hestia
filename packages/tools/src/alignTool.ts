@@ -1,3 +1,4 @@
+import { AlinhaTubo } from './tuboAlinharTool.ts';
 import { add, mul, type Vec2 } from '@hestia/geom';
 import { sampleCurve } from '@hestia/engine';
 import type { Id, StairCurve } from '@hestia/model';
@@ -77,8 +78,24 @@ export class AlignTool extends ToolBase {
   private queue: AlignFeature[] = [];
   private hover: AlignFeature[] = [];
   private hoverIndex = 0;
+  /** Tubo e eletroduto (ficha F6a): `tuboAlinharTool.ts`. */
+  private readonly tubos = new AlinhaTubo(this.env);
+
+  /** Linha da referência escolhida pela própria ferramenta (parede), para alinhar o eixo de um tubo a ela. */
+  private linhaDaRef(): { p: Vec2; d: Vec2 } | undefined {
+    return this.ref ? { p: this.ref.line.p, d: this.ref.line.d } : undefined;
+  }
+
+  override inputPrompt(): string | null {
+    return this.tubos.prompt();
+  }
+
+  override type(text: string): boolean {
+    return this.tubos.type(text);
+  }
 
   protected reset(): void {
+    this.tubos.reset();
     this.ref = null;
     this.queue = [];
     this.hover = [];
@@ -86,7 +103,7 @@ export class AlignTool extends ToolBase {
     this.items = [];
   }
   protected busy(): boolean {
-    return this.ref !== null || this.queue.length > 0;
+    return this.ref !== null || this.queue.length > 0 || this.tubos.busy();
   }
 
   /** Candidatas sob o cursor, com a opção "Preferir" e a visibilidade da vista. */
@@ -132,6 +149,12 @@ export class AlignTool extends ToolBase {
 
   override move(p: PointerInfo): void {
     this.raw = p.raw;
+    const tubo = this.tubos.move(p, this.linhaDaRef());
+    if (tubo) {
+      this.hover = [];
+      this.items = tubo;
+      return;
+    }
     this.updateHover(p.raw);
     this.refreshItems();
   }
@@ -189,6 +212,10 @@ export class AlignTool extends ToolBase {
 
   override click(p: PointerInfo): void {
     this.raw = p.raw;
+    if (this.tubos.trata(p.raw)) {
+      this.tubos.click(p, this.linhaDaRef());
+      return;
+    }
     this.updateHover(p.raw);
     const cand = this.current();
     if (!this.ref) {
@@ -239,6 +266,12 @@ export class AlignTool extends ToolBase {
   }
 
   override cancel(): void {
+    if (this.tubos.busy()) {
+      this.tubos.reset();
+      this.items = [];
+      this.env.say(this.hint);
+      return;
+    }
     if (this.queue.length) {
       this.queue = [];
       this.refreshItems();

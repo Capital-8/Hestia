@@ -13,6 +13,7 @@ import { offsetEdge as offsetComponentEdgeCommand } from './componentEdit.ts';
 import { offsetComponentEdge } from './componentOps.ts';
 import { ringOps } from './ringOps.ts';
 import type { EdgePick } from './ringEdge.ts';
+import { DeslocaTubo } from './tuboParaleloTool.ts';
 import type { PointerInfo } from './types.ts';
 
 const fmtM = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
@@ -21,6 +22,8 @@ const fmtM = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length'
 export class OffsetTool extends ToolBase {
   readonly id = 'offset';
   readonly label = 'Deslocar';
+  /** Tubo e eletroduto (ficha F6a): `tuboParaleloTool.ts`. */
+  private readonly tubos = new DeslocaTubo(this.env);
   override get hint(): string {
     return this.t('tl_hint_offset');
   }
@@ -103,6 +106,10 @@ export class OffsetTool extends ToolBase {
   override move(p: PointerInfo): void {
     this.items = [];
     this.raw = p.raw;
+    if (this.tubos.trata(p.raw)) {
+      this.items = this.tubos.move(p);
+      return;
+    }
     const rail = this.railing(p.raw);
     if (rail) {
       this.items.push({ kind: 'highlight', ids: [rail.id] });
@@ -160,6 +167,10 @@ export class OffsetTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.tubos.trata(p.raw)) {
+      this.tubos.click(p);
+      return;
+    }
     const rail = this.railing(p.raw);
     if (rail) {
       if (!rail.manual) avisaGuardaCorpoHospedado(this.env);

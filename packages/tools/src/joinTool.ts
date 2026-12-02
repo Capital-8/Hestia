@@ -5,6 +5,7 @@ import { ToolBase } from './base.ts';
 import { execWithHostedLoss } from './hostedGuard.ts';
 import { COMPONENT_EDGE_MSG, componentUnderCursor } from './componentTarget.ts';
 import { pickAt } from './pick.ts';
+import { UneTubo } from './tuboUnirTool.ts';
 import type { PointerInfo } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
 
@@ -30,13 +31,16 @@ export class JoinTool extends ToolBase {
     return this.t('tl_hint_join');
   }
   private node: Node | null = null;
+  /** Tubo e eletroduto (ficha F6a): `tuboUnirTool.ts`. */
+  private readonly tubos = new UneTubo(this.env);
 
   protected reset(): void {
+    this.tubos.reset();
     this.node = null;
     this.items = [];
   }
   protected busy(): boolean {
-    return false;
+    return this.tubos.busy();
   }
 
   private find(p: Vec2): Node | null {
@@ -74,6 +78,12 @@ export class JoinTool extends ToolBase {
   }
 
   override move(p: PointerInfo): void {
+    const tubo = this.tubos.move(p);
+    if (tubo) {
+      this.node = null;
+      this.items = tubo;
+      return;
+    }
     const comp = componentUnderCursor(this.env, p.raw);
     if (comp) {
       this.node = null;
@@ -138,6 +148,10 @@ export class JoinTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.tubos.trata(p.raw)) {
+      this.tubos.click(p);
+      return;
+    }
     if (componentUnderCursor(this.env, p.raw)) {
       this.env.say(COMPONENT_EDGE_MSG);
       return;

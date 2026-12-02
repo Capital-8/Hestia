@@ -12,6 +12,7 @@ import { useFormat } from './useUnits.ts';
 import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
 import { trocarDnPeloPainel, trocarTipoPeloPainel } from './componentPropBitola.ts';
+import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 import { tm } from './moveisTextos.ts';
 import {
   aplicarAcabamentoComponentes,
@@ -108,7 +109,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   };
 
   const gravarParametro = (param: Parametro, valor: Valor | null): void => {
-    const troca = param.id === 'DN' && typeof valor === 'number' ? trocarDnPeloPainel(editor.store, components, valor) : null;
+    const troca = param.id === 'DN' && typeof valor === 'number' ? trocarDnPeloPainel(editor.store, components, valor) : param.id === 'L' && typeof valor === 'number' ? trocarComprimentoPeloPainel(editor.store, components, valor) : null;
     if (troca?.tratado) { definirMensagem(param.id, troca.recusa ?? null); useUi.setState({ status: troca.mensagem }); return; }
     const r = aplicarValorDeParametro(editor.store, components.map((c) => c.id), param.id, valor);
     setMensagens((atuais) => {

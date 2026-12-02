@@ -19,6 +19,7 @@ import { moveComponentEdge } from './componentOps.ts';
 import { moveEdge as moveComponentEdgeCommand } from './componentEdit.ts';
 import { COMPONENT_MOVE_MSG, componentUnderCursor } from './componentTarget.ts';
 import { MovimentoComponentes } from './moverComponentes.ts';
+import { membrosMep, prepararMep, previaMep } from './mepTransformTools.ts';
 import { cotaDoDeslocamento, deslocamentoDigitado, fmtDisplacement, fmtM, SessaoDeCopias } from './gestoDeslocamento.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 
@@ -39,7 +40,7 @@ export abstract class SelectionTool extends ToolBase {
     return selectedViews(this.env.project(), this.env.selection());
   }
   protected hasSelection(): boolean {
-    return this.movables().length + this.openings().length + this.views().length + annotationIdsIn(this.env.project(), this.env.levelId(), this.env.selection(), viewPlanId(this.env)).length + selectedGrids(this.env.project(), this.env.selection()).length > 0;
+    return membrosMep(this.env).length > 0 || this.movables().length + this.openings().length + this.views().length + annotationIdsIn(this.env.project(), this.env.levelId(), this.env.selection(), viewPlanId(this.env)).length + selectedGrids(this.env.project(), this.env.selection()).length > 0;
   }
   override start(): void {
     this.reset();
@@ -265,6 +266,7 @@ export class MoveTool extends SelectionTool {
     this.items.push(...ghostBands(this.env.project(), els, t), ...ghostOpenings(this.env.project(), els, t), ...ghostViews(this.env.project(), this.env.selection(), t), ...gridGhosts(this.env.project(), selectedGrids(this.env.project(), this.env.selection()), d));
     if (!this.copy) this.items.push(...separatorGhostItems(this.env.project(), this.env.levelId(), movableSeparatorIds(this.env, this.copy), d));
     if (this.componentesSel().length) this.items.push(...this.compMov().previa(d, p.alt));
+    if (this.copy) this.items.push(...previaMep(this.env, [t], { copiar: true }));
     this.items.push({ kind: 'label', at: inf.point, text: fmtDisplacement(unitsOf(this.env.project()), d) });
   }
 
@@ -284,6 +286,11 @@ export class MoveTool extends SelectionTool {
       return;
     }
     // F4: tubo esticado acima do comprimento máximo da família bloqueia o gesto inteiro (nada é gravado).
+    const mep = this.copy ? prepararMep(this.env, [t], { copiar: true, rotulo: 'Copiar' }) : null;
+    if (mep && !mep.ok) {
+      this.base = null;
+      return;
+    }
     const bloqueadoLigado = this.componentesSel().length ? this.compMov().bloqueado(d, this.alt) : null;
     if (bloqueadoLigado) {
       this.env.say(`Bloqueado: ${bloqueadoLigado}`);
@@ -299,6 +306,7 @@ export class MoveTool extends SelectionTool {
     this.env.transaction(this.copy ? 'Copiar' : 'Mover', () => {
       // Componentes de família primeiro: o encaixe é lido da planta antes de as paredes se moverem (mesma ordem do Selecionar).
       if (this.componentesSel().length) this.compMov().aplicar(this.env, d, this.alt);
+      mep?.gravar();
       if (this.copy) {
         if (els.length) copyWalls(this.env, els, t);
         if (views.length) transformViews(this.env, views, t, true);
@@ -312,7 +320,7 @@ export class MoveTool extends SelectionTool {
       // Grades são do projeto: movem ou copiam (nome automático novo) junto.
       moveGrids(this.env, selectedGrids(this.env.project(), this.env.selection()), d, this.copy);
     }, this.copy ? this.sessao.chave : undefined);
-    if (this.copy && (els.length || views.length)) this.sessao.registra();
+    if (this.copy && (els.length || views.length || mep)) this.sessao.registra();
   }
 
   override click(p: PointerInfo): void {
@@ -405,6 +413,7 @@ export class RotateTool extends SelectionTool {
       const ang = this.angleTo(p.raw);
       const t = { kind: 'rotate', about: this.center, angle: ang } as const;
       this.items.push(...ghostBands(this.env.project(), this.movables(), t), ...ghostOpenings(this.env.project(), this.movables(), t), ...ghostViews(this.env.project(), this.env.selection(), t));
+      this.items.push(...previaMep(this.env, [t], { copiar: !!this.env.options().rotateCopy, solta: this.env.options().rotateDisjoin ?? DEFAULT_DISJOIN.rotate }));
       this.items.push({ kind: 'label', at: p.raw, text: formatQuantity(unitsOf(this.env.project()), 'angle', ang) });
     }
   }
@@ -416,12 +425,18 @@ export class RotateTool extends SelectionTool {
     const t = { kind: 'rotate', about: this.center, angle } as const;
     const copy = this.env.options().rotateCopy;
     const disjoin = this.env.options().rotateDisjoin ?? DEFAULT_DISJOIN.rotate;
+    const mep = prepararMep(this.env, [t], { copiar: !!copy, solta: disjoin, rotulo: copy ? 'Rotacionar e copiar' : 'Rotacionar' });
+    if (mep && !mep.ok) {
+      this.reset();
+      return;
+    }
     // Decisão 0044: girar (ou girar com cópia) não deixa parede em cima de parede.
     if (els.length && (copy ? refuseCopyOverlap(this.env, els, t) : refuseMoveOverlap(this.env, els, t))) {
       this.reset(); // recusa não deixa centro/referência presos
       return;
     }
     this.env.transaction(copy ? 'Rotacionar e copiar' : 'Rotacionar', () => {
+      mep?.gravar();
       if (els.length) {
         if (copy) copyWalls(this.env, els, t);
         else transformWalls(this.env, els, t, 'Rotacionar', !disjoin);
@@ -499,6 +514,7 @@ export class MirrorTool extends SelectionTool {
       this.items.push({ kind: 'line', a: f.a, b: f.b, dashed: true });
       const t = { kind: 'mirror', a: f.a, b: f.b } as const;
       this.items.push(...ghostBands(this.env.project(), this.movables(), t), ...ghostOpenings(this.env.project(), this.movables(), t), ...ghostViews(this.env.project(), this.env.selection(), t));
+      this.items.push(...previaMep(this.env, [t], { copiar: !!this.env.options().mirrorCopy, solta: this.env.options().mirrorDisjoin ?? DEFAULT_DISJOIN.mirror }));
       return;
     }
     // O eixo enxerga a própria seleção: espelhar uma parede em torno da face dela (ou da linha de centro) é o uso
@@ -512,6 +528,7 @@ export class MirrorTool extends SelectionTool {
     if (dist(this.p1, inf.point) > 1e-6) {
       const t = { kind: 'mirror', a: this.p1, b: inf.point } as const;
       this.items.push(...ghostBands(this.env.project(), this.movables(), t), ...ghostOpenings(this.env.project(), this.movables(), t), ...ghostViews(this.env.project(), this.env.selection(), t));
+      this.items.push(...previaMep(this.env, [t], { copiar: !!this.env.options().mirrorCopy, solta: this.env.options().mirrorDisjoin ?? DEFAULT_DISJOIN.mirror }));
     }
   }
 
@@ -522,12 +539,18 @@ export class MirrorTool extends SelectionTool {
     const t = { kind: 'mirror', a, b } as const;
     const copy = this.env.options().mirrorCopy;
     const disjoin = this.env.options().mirrorDisjoin ?? DEFAULT_DISJOIN.mirror;
+    const mep = prepararMep(this.env, [t], { copiar: !!copy, solta: disjoin, rotulo: copy ? 'Espelhar e copiar' : 'Espelhar' });
+    if (mep && !mep.ok) {
+      this.reset();
+      return;
+    }
     // Decisão 0044: espelhar (in-place ou com cópia) não deixa parede em cima de parede.
     if (copy ? refuseCopyOverlap(this.env, els, t) : refuseMoveOverlap(this.env, els, t)) {
       this.reset(); // recusa não deixa o primeiro ponto do eixo pela metade: o próximo gesto recomeça
       return;
     }
     this.env.transaction(copy ? 'Espelhar e copiar' : 'Espelhar', () => {
+      mep?.gravar();
       if (els.length) {
         if (copy) copyWalls(this.env, els, t);
         else transformWalls(this.env, els, t, 'Espelhar', !disjoin);

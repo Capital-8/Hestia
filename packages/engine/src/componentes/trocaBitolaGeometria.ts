@@ -33,7 +33,7 @@ export function dnDaInstancia(p: Project, c: Component): number | null {
 /** Tubo da instância `c` no mundo; `null` se a categoria não é tubulação ou a família não tem duas ligações. */
 export function lerTubo(p: Project, c: Component): Tubo | null {
   const familia = p.componentFamilies?.[c.familyId];
-  if (!familia || familia.categoria !== 'tubulacao') return null;
+  if (!familia || (familia.categoria !== 'tubulacao' && familia.categoria !== 'eletroduto')) return null;
   const ligs = [...(resolverComponente(p, c).ligacoes ?? [])].sort((x, y) => x.posicao[2] - y.posicao[2]);
   const i = ligs[0];
   const f = ligs[ligs.length - 1];

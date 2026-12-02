@@ -65,7 +65,7 @@ const contextoDe = (p: Project, t: TrechoAlvo): ContextoTraco | null => {
   return familia && pontas ? { familia, pontas } : null;
 };
 
-const ligDe = (t: TrechoAlvo, fim: 'a' | 'b'): string => (fim === 'a' ? t.tubo.idA : t.tubo.idB);
+export const ligDe = (t: TrechoAlvo, fim: 'a' | 'b'): string => (fim === 'a' ? t.tubo.idA : t.tubo.idB);
 
 /** Verificação comum da ponta que sai: tem de ser livre (a ponta ligada a conexão anda pelo pegador, não pelo Aparar). */
 function pontaOcupada(p: Project, t: TrechoAlvo, fim: 'a' | 'b'): string | null {
@@ -154,7 +154,7 @@ function entradaDe(p: Project, t: TrechoAlvo, ctx: ContextoTraco, respeitaEntrad
 }
 
 /** Rota a partir da ponta livre de `T` até `b` (derivação no meio de um tubo ou porta de uma peça): a MESMA conta do Tubo (F5), gravada pela ferramenta. */
-function planoDeRota(p: Project, T: TrechoAlvo, fim: 'a' | 'b', b: PontoTubo, respeitaEntradas: boolean): PlanoTrecho {
+export function planoDeRota(p: Project, T: TrechoAlvo, fim: 'a' | 'b', b: PontoTubo, respeitaEntradas: boolean): PlanoTrecho {
   const ctx = contextoDe(p, T);
   const ponta = fim === 'a' ? T.a : T.b;
   const saida = fim === 'a' ? T.tubo.a.direcaoMundo : T.tubo.b.direcaoMundo;

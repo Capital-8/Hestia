@@ -47,6 +47,9 @@ export { DOMINIOS_DE_TUBO, origemDoComponente, type OrigemDoTraco, type SemOrige
 export type { PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
+export * from './tuboComprimento.ts';
+export * from './mepConjunto.ts';
+export * from './tuboParalelo.ts';
 export * from './furnitureFootprint.ts';
 export * from './pasteLevels/types.ts';
 export * from './pasteLevels/command.ts';
