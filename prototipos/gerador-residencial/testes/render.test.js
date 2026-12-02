@@ -80,13 +80,13 @@ test('planta: escada, norte rotacionado, escape de texto e outro pavimento', () 
   l.comodos[0].nome = 'Sala <&> "A"';
   const svg = planta(l, 0);
   bemFormado(svg);
-  assert.match(svg, /Sobe · 16 degraus/);
+  assert.match(svg, />Sobe<.*>16 degraus</);
   assert.match(svg, /rotate\(30\)/);
   assert.ok(svg.includes('Sala &lt;&amp;&gt; &quot;A&quot;'));
   assert.ok(!svg.includes('<&>'));
   const s1 = planta(l, 1);
   bemFormado(s1);
-  assert.match(s1, /Desce · 16 degraus/);
+  assert.match(s1, />Desce<.*>16 degraus</);
   assert.equal(esc(`<a href="x">&'`), '&lt;a href=&quot;x&quot;&gt;&amp;&#39;');
 });
 

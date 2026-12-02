@@ -202,9 +202,10 @@ export function planta(layout, pavimento = 0, opcoes = {}) {
     const ah = [[tx, ty], [tx - hl * Math.cos(ang - 0.4), ty - hl * Math.sin(ang - 0.4)], [tx - hl * Math.cos(ang + 0.4), ty - hl * Math.sin(ang + 0.4)]];
     o.push(`<line x1="${n2(sx)}" y1="${n2(sy)}" x2="${n2(tx)}" y2="${n2(ty)}" stroke="#222" stroke-width="1.5"/>`
       + `<polygon points="${ah.map((q) => `${n2(q[0])},${n2(q[1])}`).join(' ')}" fill="#222"/>`);
-    const fs = Math.max(8, Math.min(11, w * s / 9));
-    o.push(`<text class="halo" x="${n2(X(e.x + w / 2))}" y="${n2(Y(e.y + h / 2) + (vert ? 0 : -8))}" text-anchor="middle" font-size="${n2(fs)}">`
-      + `${sobe ? 'Sobe' : 'Desce'} · ${e.degraus} degraus</text></g>`);
+    const fs = Math.max(7, Math.min(11, (w * s - 4) / 6.2));
+    const tx0 = X(e.x + w / 2), ty0 = Y(e.y + h / 2);
+    o.push(`<text class="halo" x="${n2(tx0)}" y="${n2(ty0 + (vert ? 0 : -8))}" text-anchor="middle" font-size="${n2(fs)}">`
+      + `<tspan x="${n2(tx0)}">${sobe ? 'Sobe' : 'Desce'}</tspan><tspan x="${n2(tx0)}" dy="${n2(fs + 1)}">${e.degraus} degraus</tspan></text></g>`);
   }
   o.push('</g>');
 
@@ -222,7 +223,7 @@ export function planta(layout, pavimento = 0, opcoes = {}) {
   }
   o.push('</g>');
 
-  o.push(setaNorte(larg - 45, 38, Number(layout.norte_graus) || 0));
+  o.push(setaNorte(larg - 45, 48, Number(layout.norte_graus) || 0));
   o.push(barraEscala(mx, alt - 20, s));
   o.push('</svg>');
   return o.join('');
@@ -324,9 +325,11 @@ export function elevacao(layout, face = 'S', opcoes = {}) {
       o.push(`<g data-abertura="${esc(a.id)}" data-tipo="${esc(a.tipo)}">` + rect(h0, z0, h1, z1, 'fill="#8b6b4a" stroke="#2b1d10" stroke-width="1.5"')
         + `<circle cx="${n2(HX(h1) - 5)}" cy="${n2((Z(z0) + Z(z1)) / 2)}" r="2" fill="#ddd"/></g>`);
     }
-    const l = janelasPorPav.get(p.pavimento) || [];
-    l.push({ h0, h1, z0, z1 });
-    janelasPorPav.set(p.pavimento, l);
+    if (a.tipo === 'janela' || a.tipo === 'porta_balcao') {
+      const l = janelasPorPav.get(p.pavimento) || [];
+      l.push({ h0, h1, z0, z1 });
+      janelasPorPav.set(p.pavimento, l);
+    }
   }
   o.push('</g>');
 
