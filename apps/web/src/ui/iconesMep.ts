@@ -189,6 +189,11 @@ export const ICONES_MEP: Record<string, string> = {
     p('s2', 'M18 5H29V12H18Z') +
     p('ln2', 'M3 18H29M3 23H29M16 18V28') +
     p('fa', 'M3 25H29V28H3Z'),
+  // Quadro de cargas (Elétrica): planilha de linhas com barras de carga de comprimentos diferentes, sem a faixa de total.
+  mepQuadroDeCargas:
+    p('s1', 'M5 5H27V27H5Z') +
+    p('ln2', 'M5 11H27M5 17H27M5 23H27') +
+    p('bl', 'M9 12.5H22V14H9ZM9 18.5H17V20H9ZM9 24.5H25V26H9Z'),
   // Circuito (Elétrica): quadro à esquerda, tomada (quadrado) e luminária (círculo) à direita, ligados por uma linha em ramo azul.
   // Navegador de sistemas (F7): raiz com dois ramos e a marca azul do item selecionado.
   // Etiquetas (F8): trecho de tubo com uma caixa azul de etiqueta acima e a linha de chamada até ele.

@@ -1632,6 +1632,22 @@
     "pl": "Zestawienie elektryczne"
   },
   {
+    "pt": "Quadro de cargas",
+    "es": "Cuadro de cargas",
+    "de": "Verteilerliste",
+    "fr": "Tableau des charges",
+    "it": "Quadro dei carichi",
+    "pl": "Zestawienie rozdzielnicy"
+  },
+  {
+    "pt": "Lista por quadro: um circuito por linha, com pontos por tipo, potência em VA, comprimento pelo traçado e posições livres, com tabela e CSV. Só lista, sem dimensionamento.",
+    "es": "Lista por cuadro: un circuito por fila, con puntos por tipo, potencia en VA, longitud por el trazado y posiciones libres, con tabla y CSV. Solo lista, sin dimensionar.",
+    "de": "Liste je Verteiler: ein Stromkreis pro Zeile, mit Punkten je Art, VA, Trassenlänge und freien Plätzen, als Tabelle und CSV. Nur Auflistung, keine Bemessung.",
+    "fr": "Liste par tableau : un circuit par ligne, avec points par type, VA, longueur du tracé et positions libres, en tableau et CSV. Liste seulement, sans dimensionnement.",
+    "it": "Elenco per quadro: un circuito per riga, con punti per tipo, VA, lunghezza del tracciato e posizioni libere, in tabella e CSV. Solo elenco, senza dimensionamento.",
+    "pl": "Zestawienie na rozdzielnicy: jeden obwód w wierszu, z punktami według typu, VA, długością trasy i wolnymi pozycjami, w tabeli i CSV. Tylko zestawienie, bez doboru."
+  },
+  {
     "pt": "Eletrodutos por bitola, curvas, luvas, caixas, quadros, pontos e VA por circuito, com tabela e CSV. Traçado, sem dimensionamento.",
     "es": "Tuberías eléctricas por diámetro, codos, manguitos, cajas, cuadros, puntos y VA por circuito, con tabla y CSV. Trazado, sin dimensionamiento.",
     "de": "Leerrohre nach Nennweite, Bögen, Muffen, Dosen, Verteilungen, Punkte und VA je Stromkreis, mit Tabelle und CSV. Trassierung, ohne Bemessung.",
