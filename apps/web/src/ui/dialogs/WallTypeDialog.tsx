@@ -153,6 +153,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                 <div className="fam-gap" />
                 <FamilyRow label={t('dlt_wrap_inserts')} htmlFor="wt-wrap-ins" title={t('dlt_tt_wrap_inserts')}>
                   <Lista
+                    ajustar
                     id="wt-wrap-ins"
                     value={draft.wrapInserts}
                     opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}
@@ -161,6 +162,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                 </FamilyRow>
                 <FamilyRow label={t('dlt_wrap_ends')} htmlFor="wt-wrap-end" title={t('dlt_tt_wrap_ends')}>
                   <Lista
+                    ajustar
                     id="wt-wrap-end"
                     value={draft.wrapEnds}
                     opcoes={WRAP_OPTIONS.map(([k, l]) => ({ valor: k, rotulo: l }))}

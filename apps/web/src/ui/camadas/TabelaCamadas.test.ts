@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -15,6 +16,20 @@ const materials = { m1: { name: 'Reboco', color: '#ddd' }, m2: { name: 'Tijolo',
 const html = (tipo: TipoCamadas): string =>
   renderToStaticMarkup(createElement(TabelaCamadas, { tipo, layers, materials, onChange: () => undefined, onPickMaterial: () => undefined, idPrefix: 'x-layer', faceTopo: 'TOPO', faceFundo: 'FUNDO', rotuloAdicionar: 'ADD' }));
 const cabecalhos = (h: string): number => (h.match(/role="columnheader"/g) ?? []).length;
+
+describe('TabelaCamadas: coluna Função', () => {
+  it('a grade recebe --cam-fn-min do maior rótulo e a lista de função usa `ajustar`', () => {
+    const w = html('wall');
+    expect(w).toMatch(/--cam-fn-min:calc\(12ch \+ 70px\)/);
+    expect(html('roof')).toMatch(/--cam-fn-min:calc\(12ch \+ 34px\)/);
+    expect(w).toContain('lista-ajusta');
+    expect(w).toMatch(/--lista-ch:12/);
+  });
+  it('o CSS da tabela reserva a coluna pela variável (sem largura fixa que corte "Acab")', () => {
+    const css = readFileSync(new URL('./camadas.css', import.meta.url), 'utf8');
+    expect(css).toMatch(/minmax\(var\(--cam-fn-min/);
+  });
+});
 
 describe('TabelaCamadas (marcação)', () => {
   it('parede tem a coluna Envolve (cabeçalho + uma caixa por camada); o piso não', () => {

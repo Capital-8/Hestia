@@ -17,6 +17,8 @@ export interface ListaProps {
   onChange: (valor: string) => void;
   ariaLabel?: string;
   disabled?: boolean;
+  /** Largura mínima pelo maior rótulo: use em listas pequenas (Função, Retorno) que não podem cortar o texto. */
+  ajustar?: boolean;
 }
 
 /** Lista suspensa (select nativo estável: a lista aberta não fecha quando o painel re-renderiza). Uma classe só (`select`). */

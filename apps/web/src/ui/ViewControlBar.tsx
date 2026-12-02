@@ -8,7 +8,8 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { resetTemporaryHidden, temporaryHideActive, temporaryHideSelection, toggleRevealHidden, visibilityOf } from '../editor/viewVisibility.ts';
 import { DETAIL_LABEL, PLAN_SCALES, VISUAL_STYLE_LABEL } from './graphicsLabels.ts';
-import { SeletorEstavel, type OpcaoSeletor } from './SeletorEstavel.tsx';
+import type { OpcaoSeletor } from './SeletorEstavel.tsx';
+import { ListaSuspensa } from './kit/ListaSuspensa.tsx';
 import { Icon } from './Icon.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
 
@@ -82,23 +83,23 @@ export function ViewControlBar(): ReactElement | null {
 
   // Campo com ícone e lista. Na barra só aparece o ícone; no popup, o rótulo ao lado da lista.
   const field = (icon: string, tip: string, label: string, control: ReactElement, inPop: boolean): ReactElement => (
-    <label className="vcb-field" title={tip}>
+    <div className="vcb-field" title={tip}>
       <Icon name={icon} size={14} />
       {inPop && <span>{label}</span>}
       {control}
-    </label>
+    </div>
   );
   const scaleLabel = t('scale');
   const detailLabel = t('shc_detail_level');
   const styleLabel = t('shc_visual_style');
-  // Listas estáveis (SeletorEstavel): o React não reescreve `option.selected` a cada render da barra, o que fecha a lista
-  // nativa logo depois de abrir (WebKitGTK). Sem `key` que dependa de foco ou de valor: o nó nunca é remontado.
+  // Listas próprias (ListaSuspensa): o select nativo do WebKitGTK abre por cima do controle perto da borda inferior e o
+  // soltar do clique que abriu escolhia uma opção sozinho. Aqui a lista abre acima do gatilho e só escolhe com outro clique.
   const escalaOpcoes: OpcaoSeletor[] = [
     ...(PLAN_SCALES.includes(scale) ? [] : [{ valor: '', rotulo: `1 : ${scale}` }]),
     ...PLAN_SCALES.map((n) => ({ valor: String(n), rotulo: `1 : ${n}` })),
   ];
   const scaleCtl = (
-    <SeletorEstavel
+    <ListaSuspensa
       className="vcb-select"
       value={PLAN_SCALES.includes(scale) ? String(scale) : ''}
       ariaLabel={scaleLabel}
@@ -107,7 +108,7 @@ export function ViewControlBar(): ReactElement | null {
     />
   );
   const detailCtl = (
-    <SeletorEstavel
+    <ListaSuspensa
       className="vcb-select"
       value={(g as ViewGraphics).detail}
       ariaLabel={detailLabel}
@@ -116,7 +117,7 @@ export function ViewControlBar(): ReactElement | null {
     />
   );
   const styleCtl = (
-    <SeletorEstavel
+    <ListaSuspensa
       className="vcb-select"
       value={g.style}
       ariaLabel={styleLabel}
@@ -130,7 +131,7 @@ export function ViewControlBar(): ReactElement | null {
   const minhaLabel = t('shc_my_discipline');
   const minhaTip = t('shc_my_discipline_tip');
   const minhaCtl = (
-    <SeletorEstavel
+    <ListaSuspensa
       className="vcb-select"
       value={minhaDisciplina ?? ''}
       ariaLabel={minhaLabel}

@@ -17,7 +17,7 @@ describe('SeletorEstavel', () => {
         { valor: 'c', rotulo: 'Gama', grupo: 'G2' },
       ],
     }));
-    expect(html).toContain('<select id="s1" class="select">');
+    expect(html).toContain('<select id="s1" class="select" title="Beta">');
     expect(html).toContain('<option value="__misto__" disabled="">variados</option>');
     expect(html).toContain('<optgroup label="G1"><option value="a">Alfa</option><option value="b" selected="">Beta</option></optgroup>');
     expect(html).toContain('<optgroup label="G2"><option value="c">Gama</option></optgroup>');

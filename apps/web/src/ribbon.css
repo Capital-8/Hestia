@@ -148,8 +148,8 @@
 .vcb { display: flex; align-items: center; gap: 2px; height: 26px; padding: 0 8px; background: var(--ribbon); border-top: 1px solid var(--line-strong); font-size: 11px; overflow: hidden; position: relative; }
 .vcb-field { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 2px 0 5px; border: 1px solid transparent; border-radius: 2px; }
 .vcb-field:hover { background: var(--accent-soft); border-color: var(--line-strong); }
-.vcb-select { height: 18px; padding: 0 2px; font-size: 11px; color: var(--fg); background: transparent; border: 0; outline: none; cursor: pointer; }
-.vcb-select option { color: #1a202c; background: #fff; }
+/* Lista da barra: botão do kit (ListaSuspensa, classe .kit-lsusp); aqui só o limite de largura. */
+.vcb-select { max-width: 16em; }
 .vcb-btn { display: inline-flex; align-items: center; gap: 4px; flex: none; height: 20px; min-width: 22px; padding: 0 5px; justify-content: center; font-size: 11px; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 2px; }
 .vcb-btn:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--line-strong); }
 .vcb-btn.on { background: var(--accent-soft); border-color: var(--accent); }

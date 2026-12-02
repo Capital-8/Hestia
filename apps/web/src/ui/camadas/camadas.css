@@ -1,8 +1,8 @@
 /* Tabela de camadas (TabelaCamadas.tsx). Grade com trilhos próprios: nenhum controle fica sob outro, sem coluna "grudada".
    O layout estreito (cartões com rótulos) liga por data-modo, medido no contêiner e não na janela. */
 .camadas { min-width: 0; }
-.camadas-tabela { display: block; width: 100%; --cam-cols: 22px 22px minmax(84px, 1.1fr) minmax(90px, 1.4fr) 60px auto; }
-.camadas.com-envolve .camadas-tabela { --cam-cols: 22px 22px minmax(84px, 1.1fr) minmax(90px, 1.4fr) 60px 58px auto; }
+.camadas-tabela { display: block; width: 100%; --cam-cols: 22px 22px minmax(var(--cam-fn-min, 12ch), 1.1fr) minmax(64px, 1.4fr) 60px auto; }
+.camadas.com-envolve .camadas-tabela { --cam-cols: 22px 22px minmax(var(--cam-fn-min, 12ch), 1.1fr) minmax(64px, 1.4fr) 60px 58px auto; }
 .camadas-cab, .camadas-linha { display: grid; grid-template-columns: var(--cam-cols); align-items: center; column-gap: 6px; min-width: 0; }
 .camadas-cab { padding: 3px 0; border-bottom: 1px solid var(--line); color: var(--fg-faint); font-size: 11px; font-weight: 500; white-space: nowrap; }
 .camadas-cab > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }

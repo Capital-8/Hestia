@@ -59,14 +59,13 @@ function render(selected: readonly SheetViewport[]): string {
 const trocarButton = (html: string): string => html.match(/<button[^>]*aria-label="Trocar o ponto de vista 3D da vista"[^>]*>/)?.[0] ?? '';
 
 describe('barra da prancha: ponto de vista 3D', () => {
-  it('vista 3D com ponto salvo mostra o campo Ponto, as opções e o ponto atual marcado', () => {
+  it('vista 3D com ponto salvo mostra o campo Ponto (lista própria fechada) com o ponto atual no gatilho', () => {
     const html = render([vista({ kind: '3d', pointId: 'v3d_leste' })]);
     expect(html).toContain('aria-label="Ponto de vista 3D"');
     expect(html).toContain('>Ponto<');
-    expect(html).toContain('>Enquadramento padrão<');
-    expect(html).toContain('>Fachada norte<');
+    expect(html).toContain('aria-haspopup="listbox"');
     expect(html).toContain('>Fachada leste<');
-    expect(html).toMatch(/<option value="v3d_leste"[^>]*selected/);
+    expect(html).not.toContain('<select');
     expect(trocarButton(html)).toContain('Trocar');
     // Sem mudança no seletor, "Trocar" fica desativado.
     expect(trocarButton(html)).toContain('disabled');
@@ -74,7 +73,7 @@ describe('barra da prancha: ponto de vista 3D', () => {
 
   it('vista 3D no enquadramento padrão deixa a opção vazia marcada', () => {
     const html = render([vista({ kind: '3d' })]);
-    expect(html).toMatch(/<option value=""[^>]*selected/);
+    expect(html).toContain('>Enquadramento padrão<');
     expect(trocarButton(html)).toContain('disabled');
   });
 

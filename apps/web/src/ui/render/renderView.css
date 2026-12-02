@@ -2084,7 +2084,7 @@
 
 .rv-video-field input,
 .rv-video-field select {
-  height: 24px;
+  min-height: 24px;
   padding: 2px 6px;
   border: 1px solid var(--line);
   border-radius: 4px;
