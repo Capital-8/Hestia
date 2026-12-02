@@ -148,7 +148,7 @@ const R: Record<string, string> = {
   componentLibrary: p('s1', 'M3 4H29V28H3Z') + p('s2', 'M3 4H29V9H3Z') + p('bl', 'M6 12H14V18H6ZM18 12H26V18H18ZM6 21H14V25H6Z') + p('s3', 'M18 21H26V25H18Z'),
   componentGroup: p('s2', 'M4 8H14V22H4Z') + p('s3', 'M18 10H28V24H18Z') + p('ac', 'M3 5H29V27H3Z'),
   componentUngroup: p('s2', 'M3 9H12V23H3Z') + p('s3', 'M20 9H29V23H20Z') + p('ac', 'M14 16H18M12 13L9 16L12 19M20 13L23 16L20 19'),
-  familyEditor: p('s2', 'M4 10H19V26H4Z') + p('s1', 'M4 10L8 6H23L19 10Z') + p('ac', 'M16 24L26 14L29 17L19 27Z'),
+  familyEditor: p('s2', 'M4 5H22V28H4Z') + p('s1', 'M4 11H22M13 11V28M4 8H22M11 18V21M15 18V21M11 7.5H15') + p('ac', 'M26 5V28M26 5H29M26 10H28M26 15H29M26 20H28M26 25H29M26 28H29'),
   componentBudget: p('s1', 'M5 4H27V28H5Z') + p('bl', 'M8 8H24V12H8Z') + p('ln', 'M8 16H20M8 20H18M8 24H15') + p('fa', 'M21 17H26V25H21Z'),
   componentRun: p('s3', 'M3 5H29V9H3Z') + p('s2', 'M4 10H11V20H4ZM12.5 10H19.5V20H12.5ZM21 10H28V20H21Z') + p('ac', 'M4 25H26') + p('fa', 'M29 25L24 22V28Z'),
   column: p('s2', 'M11 3H21V29H11Z') + p('s3', 'M8 26H24V29H8Z') + p('s3', 'M8 3H24V6H8Z'),
