@@ -1,0 +1,100 @@
+<title>Hestia Gerador</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&family=JetBrains+Mono:wght@400&display=swap">
+<style>
+/* Layout: coluna de comando à esquerda, prancha de resultado à direita; empilha no celular. */
+:root{--bg:#f1f2f3;--surface:#fbfbfb;--fg:#1b1f23;--muted:#5d666f;--line:#d5d9dd;--accent:#b5523a;--accent-fg:#fff;--ok:#2f7d4f;--warn:#9a6a00;--bad:#b3261e;
+ --font-body:'Inter',system-ui,sans-serif;--font-head:'Space Grotesk','Inter',system-ui,sans-serif;--font-mono:'JetBrains Mono',ui-monospace,monospace}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#131517;--surface:#1b1e21;--fg:#e8eaec;--muted:#98a1aa;--line:#2f353a;--accent:#e07a5f;--accent-fg:#1a0d08;--ok:#5fc28a;--warn:#e0b04a;--bad:#f08a82;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#131517;--surface:#1b1e21;--fg:#e8eaec;--muted:#98a1aa;--line:#2f353a;--accent:#e07a5f;--accent-fg:#1a0d08;--ok:#5fc28a;--warn:#e0b04a;--bad:#f08a82;color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font-body);padding-block:20px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1280px;margin:0 auto;display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:20px;align-items:start}
+@media (max-width:860px){.wrap{grid-template-columns:minmax(0,1fr)}}
+h1{font:600 22px/1.2 var(--font-head);margin:0 0 4px;text-wrap:balance}
+h2,h3{font-family:var(--font-head);margin:0}
+h3{font-size:14px;margin:14px 0 6px}
+.sub{color:var(--muted);margin:0 0 16px;font-size:13px}
+.painel{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:16px;min-width:0}
+label{display:block;font-size:12px;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--muted);margin:12px 0 4px}
+textarea,input,select{width:100%;font:inherit;color:var(--fg);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px 10px;min-width:0}
+textarea{min-height:110px;resize:vertical}
+textarea#json{min-height:360px;font:12px/1.5 var(--font-mono)}
+.grade{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.grade label{margin-top:0}
+button{font:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.primario{width:100%;margin-top:16px;padding:10px 14px;border:0;border-radius:6px;background:var(--accent);color:var(--accent-fg);font-weight:600}
+.primario:disabled{opacity:.6;cursor:progress}
+.sec{padding:8px 12px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--fg)}
+.chip{padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--bg);color:var(--fg);font-size:12.5px}
+.chip:hover{border-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.check{display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px;text-transform:none;letter-spacing:0;font-weight:400;color:var(--fg)}
+.check input{width:auto}
+#aviso{margin-top:12px;padding:10px 12px;border-radius:6px;border:1px solid var(--line);white-space:pre-wrap;font-size:13px}
+#aviso[data-tipo=erro]{border-color:var(--bad);color:var(--bad)}
+#aviso[data-tipo=ok]{border-color:var(--ok);color:var(--ok)}
+.abas{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}
+.aba{padding:7px 12px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--fg)}
+.aba.on{background:var(--fg);color:var(--bg);border-color:var(--fg)}
+.aba span{font-family:var(--font-mono);font-size:12px;opacity:.75}
+.barra{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:10px}
+.barra select{width:auto}
+#resumo{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.folha{background:#fff;border:1px solid var(--line);border-radius:6px;overflow:auto;padding:8px}
+.folha svg{max-width:100%;height:auto;display:block;margin:0 auto}
+ul{margin:0;padding-left:18px}li{margin:4px 0;font-size:13px}
+code{font:12px var(--font-mono);background:var(--bg);padding:1px 5px;border-radius:4px}
+.viol li::marker{color:var(--bad)}.avis li::marker{color:var(--warn)}
+.nota{color:var(--muted);font-size:12px;margin-top:14px}
+#tres{border-radius:6px;overflow:hidden;border:1px solid var(--line)}
+small{color:var(--muted)}
+</style>
+<div class="wrap">
+ <section class="painel">
+  <h1>Hestia Gerador</h1>
+  <p class="sub">Descreva a casa. A IA monta o briefing; o motor desenha a planta, as aberturas, a escada e a fachada.</p>
+  <label for="pedido">Pedido</label>
+  <textarea id="pedido" placeholder="Ex.: Sobrado de 3 quartos, sendo uma suíte, sala integrada à cozinha, garagem para 2 carros, fachada moderna com madeira.">Sobrado de 3 quartos, uma suíte, sala integrada com a cozinha, lavabo, área de serviço e fachada aconchegante com ripado de madeira.</textarea>
+  <label>Lote</label>
+  <div class="grade">
+   <div><label for="lote-l">Larg. (m)</label><input id="lote-l" type="number" value="10" min="4" step="0.5"></div>
+   <div><label for="lote-p">Prof. (m)</label><input id="lote-p" type="number" value="25" min="8" step="0.5"></div>
+   <div><label for="lote-rua">Rua</label><select id="lote-rua"><option value="S">Sul</option><option value="N">Norte</option><option value="L">Leste</option><option value="O">Oeste</option></select></div>
+   <div><label for="lote-norte">Norte °</label><input id="lote-norte" type="number" value="0" step="15"></div>
+  </div>
+  <label for="modo">Como a IA responde</label>
+  <select id="modo">
+   <option value="sample">Claude do artifact (sem chave)</option>
+   <option value="chave">Minha chave Anthropic</option>
+  </select>
+  <div id="bloco-chave" hidden>
+   <label for="chave">Chave de API (fica só na memória desta página)</label>
+   <input id="chave" type="password" autocomplete="off" placeholder="sk-ant-…">
+   <label for="modelo">Modelo</label>
+   <select id="modelo"><option value="claude-sonnet-5-5">Sonnet 5.5</option><option value="claude-haiku-5-5">Haiku 5.5 (mais barato)</option></select>
+  </div>
+  <label class="check"><input id="refinar" type="checkbox"> Alterar a casa atual em vez de começar outra</label>
+  <button id="gerar" class="primario" type="button">Gerar casa</button>
+  <div id="aviso" hidden></div>
+  <h3>Sem IA: exemplos prontos</h3>
+  <div id="exemplos" class="chips"></div>
+ </section>
+ <section class="painel" id="saida" hidden>
+  <div id="variantes" class="abas"></div>
+  <div class="abas">
+   <button id="tab-planta" class="aba on" type="button">Planta</button>
+   <button id="tab-fachada" class="aba" type="button">Fachada</button>
+   <button id="tab-tres" class="aba" type="button">3D</button>
+   <button id="tab-brief" class="aba" type="button">Brief</button>
+  </div>
+  <div id="resumo"></div>
+  <div id="vista-planta"><div class="barra"><span></span><select id="pav-sel" aria-label="Pavimento"></select></div><div class="folha" id="planta"></div></div>
+  <div id="vista-fachada" hidden><div class="barra"><span></span><select id="face-sel" aria-label="Face"><option value="S">Face sul</option><option value="N">Face norte</option><option value="L">Face leste</option><option value="O">Face oeste</option></select></div><div class="folha" id="fachada"></div></div>
+  <div id="vista-tres" hidden><div id="tres"></div><small>Arraste para girar, role para aproximar.</small></div>
+  <div id="vista-brief" hidden><textarea id="json" spellcheck="false" aria-label="Brief em JSON"></textarea><button id="gerarjson" class="sec" type="button" style="margin-top:8px">Gerar a partir deste JSON</button></div>
+  <div id="achados"></div>
+ </section>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>

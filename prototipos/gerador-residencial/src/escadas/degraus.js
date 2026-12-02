@@ -37,10 +37,11 @@ export function candidatosDegraus(altura, lim) {
     const hi = blondelMax - 2 * espelho;
     if (lo > hi + TOL_NUM) continue;
     const alvo = Math.min(Math.max(centro - 2 * espelho, lo), hi);
-    const mk = (piso) => ({ degraus: n, espelho, piso, comprimento: (n - 1) * piso, desvio: Math.abs(2 * espelho + piso - centro) });
-    ideais.push(mk(arredondaDentro(alvo, lo, hi)));
+    // desvio medido com o piso sem arredondar (o arredondamento de 0,1 mm não deve decidir o n)
+    const mk = (piso, exato = piso) => ({ degraus: n, espelho, piso, comprimento: (n - 1) * piso, desvio: Math.abs(2 * espelho + exato - centro) });
+    ideais.push(mk(arredondaDentro(alvo, lo, hi), alvo));
     const pc = Math.ceil(lo * PASSO_PISO) / PASSO_PISO;
-    compactos.push(mk(pc <= hi ? pc : lo));
+    compactos.push(mk(pc <= hi ? pc : lo, lo));
   }
   const ordem = (a, b) => (Math.abs(a.desvio - b.desvio) > TOL_NUM ? a.desvio - b.desvio : (Math.abs(a.comprimento - b.comprimento) > TOL_NUM ? a.comprimento - b.comprimento : a.degraus - b.degraus));
   ideais.sort(ordem);
