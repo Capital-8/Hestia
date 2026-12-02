@@ -159,7 +159,9 @@ export function planoDeRota(p: Project, T: TrechoAlvo, fim: 'a' | 'b', b: PontoT
   const ponta = fim === 'a' ? T.a : T.b;
   const saida = fim === 'a' ? T.tubo.a.direcaoMundo : T.tubo.b.direcaoMundo;
   if (!ctx) return bloqueio('a família do trecho não tem as duas ligações esperadas.', null, T.a, T.b);
-  const de = pontoDaPorta(ponta, T.id, ligDe(T, fim), saida);
+  const de0 = pontoDaPorta(ponta, T.id, ligDe(T, fim), saida);
+  // F6b: com a saída do tubo na outra ponta (Unir com desvio), a rota sabe de onde sai cada eixo.
+  const de: PontoTubo = b.saidaDeTubo ? { ...de0, saidaDeTubo: [saida[0] ?? 0, saida[1] ?? 0, saida[2] ?? 0] } : de0;
   const avisos: string[] = [];
   const v = verificarTraco(entradaDe(p, T, ctx, respeitaEntradas), de, b, avisos);
   if (v.bloqueio) return bloqueio(v.bloqueio.motivo[0]?.toUpperCase() + v.bloqueio.motivo.slice(1), v.bloqueio.sugestao, ponta, b.xyz);

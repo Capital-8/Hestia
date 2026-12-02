@@ -1,4 +1,4 @@
-import type { ContagemPontos, QuantitativosEletricos } from '@hestia/engine';
+import type { ContagemPontos, LinhaBarras, QuantitativosEletricos } from '@hestia/engine';
 import { numeroMep } from '../orcamentoMep.ts';
 
 /*
@@ -27,6 +27,14 @@ const PROJETO = 'Projeto';
 const GRUPO_CORRUGADO = 'Eletroduto corrugado';
 const SEM_CAMINHO = 'pontos sem eletroduto até o quadro';
 
+/** Grupo das barras reais do eletroduto rígido (ficha F6b): quantidade = barras compradas, medida = sobra em metros. */
+export const GRUPO_BARRA = 'Barra';
+
+/** "DN 25, barra de 6 m (sobra 2,0 m)": a barra do tipo e a sobra das barras compradas. */
+export function textoDaBarra(l: LinhaBarras): string {
+  return `${bitolaTexto(l.bitola)}, barra de ${numeroMep(l.comprimentoBarraM, 1)} m (sobra ${numeroMep(l.sobraM, 1)} m)`;
+}
+
 /** Rótulo da bitola: "DN 20", ou "sem bitola" quando a família não tem DN. */
 export function bitolaTexto(bitola: number | null): string {
   return bitola === null ? 'sem bitola' : `DN ${numeroMep(bitola, 0)}`;
@@ -52,6 +60,7 @@ export function linhasQuantitativoEletrico(q: QuantitativosEletricos): LinhaQuan
   };
 
   for (const l of q.eletrodutos) add(PROJETO, 'Eletroduto', bitolaTexto(l.bitola), l.trechos, l.comprimentoM, 'm');
+  for (const l of q.barras ?? []) add(PROJETO, GRUPO_BARRA, textoDaBarra(l), l.barras, l.sobraM, 'm');
   for (const l of q.corrugados ?? []) add(PROJETO, GRUPO_CORRUGADO, `${l.nome}, ${bitolaTexto(l.bitola)}`, l.trechos, l.comprimentoM, 'm');
   for (const l of q.curvas) add(PROJETO, 'Curva', bitolaTexto(l.bitola), l.quantidade);
   for (const l of q.luvas) add(PROJETO, 'Luva', bitolaTexto(l.bitola), l.quantidade);
@@ -66,6 +75,7 @@ export function linhasQuantitativoEletrico(q: QuantitativosEletricos): LinhaQuan
     add(c.nome, 'Potência', `${c.rotuloTipo}, ${pontos} ponto(s)`, pontos, c.totalVA, 'VA');
     for (const [rotulo, n] of linhasDePontos(c.pontos)) add(c.nome, 'Ponto', rotulo, n);
     for (const l of c.eletrodutos) add(c.nome, 'Eletroduto', bitolaTexto(l.bitola), l.trechos, l.comprimentoM, 'm');
+    for (const l of c.barras ?? []) add(c.nome, GRUPO_BARRA, textoDaBarra(l), l.barras, l.sobraM, 'm');
     for (const l of c.corrugados ?? []) add(c.nome, GRUPO_CORRUGADO, `${l.nome}, ${bitolaTexto(l.bitola)}`, l.trechos, l.comprimentoM, 'm');
     for (const l of c.curvas) add(c.nome, 'Curva', bitolaTexto(l.bitola), l.quantidade);
     for (const l of c.luvas) add(c.nome, 'Luva', bitolaTexto(l.bitola), l.quantidade);

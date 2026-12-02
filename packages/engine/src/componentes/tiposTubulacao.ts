@@ -1,8 +1,10 @@
 import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.ts';
 import { TRECHO_MINIMO_ENTRE_CONEXOES, type ParDireto } from './conformidadeConexoes.ts';
+import type { ComprimentoBarra, EmendaDeBarra } from './barras.ts';
 import { ALINHAMENTO_PADRAO, registrarFonteDeAlinhamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 
 export type { AlinhamentoExcentrica };
+export type { ComprimentoBarra, EmendaDeBarra };
 
 // Tubo mínimo entre conexões vizinhas (mm). CONFERIR contra o fabricante/projeto; valor provisório (definição e motivo em `conformidadeConexoes.ts`).
 export { TRECHO_MINIMO_ENTRE_CONEXOES };
@@ -51,6 +53,13 @@ export interface TipoTubulacao {
    * distintos usa o campo (a luva de redução soldável é concêntrica e o ignora). Convenção de sinal em `alinhamentoExcentrica.ts`.
    */
   alinhamentoExcentrica?: AlinhamentoExcentrica;
+  /**
+   * Barra (ficha F6b): comprimento máximo (mm) da barra, por tipo e/ou bitola. DADO EDITÁVEL, CONFERIR. Ausente: o máximo do parâmetro `L` da
+   * família do tubo (6000 mm hoje) ou o provisório `COMPRIMENTO_BARRA_PROVISORIO`. Tipo `semConexoes` (corrugado em rolo) não tem barra.
+   */
+  comprimentoBarra?: ComprimentoBarra;
+  /** Emenda entre barras (F6b): 'bolsa_direta', 'luva' ou 'uniao'. Ausente: bolsa direta se o tubo tem bolsa numa ponta, senão luva. DADO EDITÁVEL, CONFERIR. */
+  emendaDeBarra?: EmendaDeBarra;
 }
 
 /** Regra provisória do raio mínimo (CONFERIR): vezes o diâmetro externo. NÃO é dado de catálogo nem de norma; é o valor editável de partida. */
@@ -167,6 +176,24 @@ export function definirAlinhamentoExcentrica(tuboId: string, valor: AlinhamentoE
   const tipo = tipoDaFamiliaDeTubo(tuboId);
   if (!tipo || tipo.alinhamentoExcentrica === undefined) return false;
   tipo.alinhamentoExcentrica = valor;
+  return true;
+}
+
+/** Troca o comprimento da barra (mm, todas as bitolas) do tipo do trecho `tuboId` (F6b). Devolve falso se o tipo não existe ou é sem barra. */
+export function definirComprimentoBarra(tuboId: string, mm: number | undefined): boolean {
+  const tipo = tipoDaFamiliaDeTubo(tuboId);
+  if (!tipo || tipo.semConexoes) return false;
+  if (mm === undefined) delete tipo.comprimentoBarra;
+  else tipo.comprimentoBarra = { padrao: mm };
+  return true;
+}
+
+/** Troca a emenda de barra do tipo do trecho `tuboId` (`undefined` volta ao padrão derivado). Devolve falso se o tipo não existe ou é sem barra. */
+export function definirEmendaDeBarra(tuboId: string, emenda: EmendaDeBarra | undefined): boolean {
+  const tipo = tipoDaFamiliaDeTubo(tuboId);
+  if (!tipo || tipo.semConexoes) return false;
+  if (emenda === undefined) delete tipo.emendaDeBarra;
+  else tipo.emendaDeBarra = emenda;
   return true;
 }
 

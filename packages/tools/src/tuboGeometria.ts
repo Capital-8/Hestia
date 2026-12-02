@@ -10,6 +10,10 @@ export interface PontoTubo {
   derivacao?: boolean;
   /** Direção (unitária, para fora) da entrada de caixa ou dispositivo em que o ponto encaixou (ficha C8a): o trecho tem de chegar de frente para ela. */
   direcao?: [number, number, number];
+  /** Ponto de EMENDA entre barras (F6b): o trecho anterior e o seguinte se ligam por luva ou, na 'bolsa_direta', sem peça. */
+  emenda?: 'luva' | 'bolsa_direta';
+  /** Direção (unitária, para fora) da PONTA de um tubo do mesmo tipo em que o ponto encaixou (F6b: desvio entre eixos paralelos). */
+  saidaDeTubo?: [number, number, number];
 }
 
 /** Extremos de um tubo do projeto no mundo (m), o DN (mm) e os ids das ligações do início (`idA`) e do fim (`idB`). */

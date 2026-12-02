@@ -122,12 +122,13 @@ describe('Unir não colineares', () => {
     expect(pecasDe(ctx).length).toBeGreaterThanOrEqual(1);
     expect(tubosDe(ctx, ESG).length).toBeGreaterThanOrEqual(2);
   });
-  it('eixos paralelos deslocados: bloqueia com motivo e não grava', () => {
+  // Atualizado por decisão (F6b): antes os paralelos deslocados bloqueavam e remetiam à F6b; agora o Unir cria o desvio com duas curvas (casos em tuboDesvio.test.ts).
+  it('eixos paralelos deslocados: cria o desvio com duas curvas de 45° e a rede fica limpa (antes: bloqueava)', () => {
     const ctx = trechos(ESG, 100, [[[0, 0], [1, 0]], [[2, 0.5], [3, 0.5]]]);
-    const ant = foto(ctx);
     const falas = unir(ctx, [0.9, 0], [2.1, 0.5]);
-    expect(foto(ctx)).toBe(ant);
-    expect(falas.join(' ')).toMatch(/paralelos/);
+    expect(falas.join(' ')).not.toMatch(/Bloqueado|paralelos e deslocados/);
+    expect(pecasDe(ctx, 'joelho45')).toHaveLength(2);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
   it('trechos que já estão ligados por joelho: bloqueia dizendo que já estão ligados', () => {
     const ctx = redeEmL(ESG, 100);

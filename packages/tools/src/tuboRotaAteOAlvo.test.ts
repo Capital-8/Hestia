@@ -205,20 +205,22 @@ describe('alvo no MEIO de outro tubo', () => {
 });
 
 describe('viabilidade, L máximo e declividade', () => {
-  it('trecho acima de 6 m pede ponto intermediário: bloqueia com o motivo e nada é gravado', () => {
+  // Atualizado por decisão (F6b): antes o trecho acima de 6 m bloqueava pedindo ponto intermediário; agora é emendado em barras com a luva do tipo.
+  it('trecho acima de 6 m é emendado em barras com a luva do tipo (antes: bloqueava pedindo ponto intermediário)', () => {
     const { ctx, msgs, t } = com(ESG, 100);
     const antes = comps(ctx).length;
     clickAt(t, 2, 0);
     clickAt(t, 2, 7);
-    expect(comps(ctx)).toHaveLength(antes);
-    expect(msgs.at(-1)).toMatch(/^Bloqueado: /);
-    expect(msgs.at(-1)).toMatch(/ponto intermediário/);
+    expect(comps(ctx).length).toBeGreaterThan(antes);
+    expect(msgs.join(' ')).toMatch(/emendado em 2 barras/);
   });
 
+  // Atualizado por decisão (F6b): o trecho de 7 m não bloqueia mais (emenda); a prévia vermelha é conferida com a cota insuficiente da prumada.
   it('a prévia do que não fecha fica VERMELHA, com "Bloqueado" no rótulo', () => {
     const { t } = com(ESG, 100);
     clickAt(t, 2, 0);
-    t.move(P(2, 7));
+    opcoesTubo.z = 0.55;
+    t.move(P(2, 1));
     const itens = t.preview();
     expect(itens.some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(true);
     expect(itens.some((i) => i.kind === 'label' && i.text.startsWith('Bloqueado'))).toBe(true);

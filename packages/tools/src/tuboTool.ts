@@ -256,13 +256,16 @@ export class TuboTool extends ToolBase {
     // Sem nenhuma conexão do domínio no projeto o tubo liga direto (como antes); com elas, ângulo sem regra fica sem ligação.
     if (!r.conexao) return temConexoes(projeto, regras) ? undefined : direto();
     // Luva: trechos em linha reta e do mesmo DN se ligam direto (o tubo é contínuo, não precisa de peça).
-    if (r.conexao.tipo === 'luva' && !this.cfg.luvaEmLinha) return direto();
+    // Emenda entre barras (F6b): 'bolsa_direta' liga sem peça; 'luva' entra mesmo no tipo cujo traçado em linha reta liga direto.
+    if (pt.emenda === 'bolsa_direta' || (r.conexao.tipo === 'luva' && !this.cfg.luvaEmLinha && pt.emenda !== 'luva')) return direto();
     const alvos = [{ componentId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId }, { componentId: id, ligacaoId: minha }];
     // `pt.xyz` está no eixo do trecho NOVO (índice 1 da conexão); na redução excêntrica a peça fica no eixo do trecho maior (B6b).
     const pos = inserirConexao(this.env, r.conexao, pt.xyz, alvos, avisos, 1);
     if (!pos) return direto();
     // Tubo entra na bolsa (ficha P2): cada trecho recua do encontro até a ponta ficar dentro da bolsa.
-    this.aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: pos.recuos[0] ?? 0 }, { id, ponta, recuo: pos.recuos[1] ?? 0 });
+    // Emenda por luva (F6b): recuo COM sinal (a luva do esgoto tem uma bolsa mais funda que a meia luva: o tubo daquele lado alonga, como no Dividir).
+    const rc = pt.emenda === 'luva' ? pos.recuosComSinal : pos.recuos;
+    this.aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: rc[0] ?? 0 }, { id, ponta, recuo: rc[1] ?? 0 });
   }
 
   /** Guarda o bloqueio (prévia vermelha; a fala leva a sugestão só quando `naFala`, senão o motivo do ângulo fica como sempre). */
@@ -317,10 +320,11 @@ export class TuboTool extends ToolBase {
           this.env.exec({ type: 'addComponent', component: c });
           // O início de cada trecho liga ao fim do anterior pelo mesmo caminho dos cantos em L (`ligarPonta`).
           const anterior = cadeia[k - 1];
-          this.ligarPonta(ctx, c.id, 'a', anterior ? { xyz: de.xyz, alvo: { componentId: anterior.id, ligacaoId: ctx.pontas.fim.id } } : de, novo, avisos);
+          this.ligarPonta(ctx, c.id, 'a', anterior ? { xyz: de.xyz, alvo: { componentId: anterior.id, ligacaoId: ctx.pontas.fim.id }, ...(pts[k]?.emenda ? { emenda: pts[k]?.emenda } : {}) } : de, novo, avisos);
           if (k === cadeia.length - 1) this.ligarPonta(ctx, c.id, 'b', para, novo, avisos);
         });
-        for (const ap of this.aparos) aparar(this.env, ap.id, ap.ponta, ap.recuo, avisos);
+        // Encurtar antes de alongar (F6b): a barra com os dois recuos não passa do máximo da família no meio da conta.
+        for (const ap of [...this.aparos].sort((x, y) => y.recuo - x.recuo)) aparar(this.env, ap.id, ap.ponta, ap.recuo, avisos);
       });
     } catch (e) {
       this.env.say(e instanceof Error ? e.message : String(e));

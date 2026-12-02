@@ -7,6 +7,8 @@ import { semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } from './tuboPrumada.ts';
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
+import { desvioEntrePontas } from './tuboDesvio.ts';
+import { emendarCadeia, recuosDaEmenda } from './tuboBarras.ts';
 import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 
 /*
@@ -144,7 +146,12 @@ function pecaFaltando(e: EntradaRota, plano: PlanoCadeia, fams: Record<string, F
  * Confere a cadeia SEM gravar (o clique e a prévia usam a mesma conta): cria as instâncias, confere as peças dos nós (`exigirPecas`) e a
  * viabilidade de cada trecho com os recuos reais dos joelhos, do tê e da redução. Devolve o bloqueio com motivo e sugestão, ou a cadeia.
  */
-export function conferirCadeia(e: EntradaRota, plano: PlanoCadeia, avisos: string[], exigirPecas: boolean): Verificacao {
+export function conferirCadeia(e: EntradaRota, plano0: PlanoCadeia, avisos: string[], exigirPecas: boolean): Verificacao {
+  // Ficha F6b: o trecho maior que a barra do tipo ganha os pontos de emenda; sem emenda possível, bloqueia com motivo e sugestão.
+  const emendado = emendarCadeia(e, plano0);
+  if ('motivo' in emendado) return { bloqueio: emendado, pts: plano0.pts, cadeia: [], dns: plano0.dns };
+  const plano = emendado.plano;
+  avisos.push(...emendado.avisos);
   const { pts, dns } = plano;
   const a = pts[0] as PontoTubo;
   const b = pts[pts.length - 1] as PontoTubo;
@@ -161,7 +168,7 @@ export function conferirCadeia(e: EntradaRota, plano: PlanoCadeia, avisos: strin
   }
   const regras = e.regras;
   const derivando = a.derivacao === true || b.derivacao === true;
-  const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k]) : ([0, 0] as [number, number])));
+  const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? (q.emenda === 'luva' ? (recuosDaEmenda(e.projeto, regras, dns[k - 1] as number) ?? ([0, 0] as [number, number])) : q.emenda === 'bolsa_direta' ? ([0, 0] as [number, number]) : recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k])) : ([0, 0] as [number, number])));
   const viabilidade = (de: PontoTubo, para: PontoTubo, dn: number, recuos?: { a: number; b: number }) => viabilidadeDoTrecho(e.projeto, e.ctx.familia, e.ctx.pontas.inicio.dominio, regras, dn, de, para, recuos, e.luvaEmLinha);
   for (let k = 0; k < cadeia.length; k++) {
     const viab = viabilidade((trechos[k] as TrechoDeslocado).de, (trechos[k] as TrechoDeslocado).para, dns[k] as number, { a: (joelhos[k] as [number, number])[1], b: (joelhos[k + 1] as [number, number])[0] });
@@ -340,6 +347,14 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
   const { a, b } = nivelarPontas(e, a0, b0);
   const impossivel = bloqueioDeDerivacao(e.ctx, e.regras, a, b);
   if (impossivel) return impossivel;
+  // Ficha F6b: duas pontas de tubo de eixos paralelos e deslocados se ligam por um desvio com duas curvas.
+  const desvio = desvioEntrePontas(e, a, b);
+  if (desvio && 'motivo' in desvio) return { bloqueio: desvio, pts: [a, b], cadeia: [] };
+  if (desvio) {
+    const pts: PontoTubo[] = [a, ...desvio.pontos, b];
+    avisos.push(`Desvio entre os eixos com ${desvio.modo === 'duas_curvas_45' ? 'duas curvas de 45°' : 'duas curvas de 90°'}.`);
+    return conferirCadeia(e, { pts, dns: pts.slice(1).map(() => e.dn) }, avisos, true);
+  }
   if ((a.derivacao || b.derivacao) && e.regras) return verificarComDerivacao(e, a, b, avisos);
   const plano = planoSemDerivacao(e, a, b, avisos);
   if (plano.bloqueio !== null) return { bloqueio: { motivo: plano.bloqueio, sugestao: sugestaoDeBloqueio(e.regras, 'angulo', a, b, undefined, () => true), naFala: false }, pts: [], cadeia: [] };

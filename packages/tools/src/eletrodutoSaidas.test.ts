@@ -264,7 +264,17 @@ describe('chegada à porta respeita a direção dela (luminária, interruptor, q
     expect(problemas(a.ctx)).toEqual([]);
   });
 
-  it.each([[TUBO, 'rígido'], [CORRUGADO, 'corrugado']])('%s (%s): trecho acima do máximo da família é bloqueado com o motivo, não gravado encurtado', (familia) => {
+  // Atualizado por decisão (F6b): o rígido acima da barra é emendado em barras com luva (ver tuboBarras.test.ts); o corrugado não tem emenda e continua bloqueando.
+  it('fam_krona_eletrica_tubo_corte (rígido): trecho acima da barra é emendado em barras, nada gravado encurtado', () => {
+    const a = ambiente();
+    opcoesEletroduto.familiaId = TUBO;
+    clickAt(a.t, 0, 0);
+    clickAt(a.t, 8, 0);
+    expect(a.msgs.join(' ')).toMatch(/emendado em 2 barras/);
+    expect(comps(a.ctx).filter((c) => c.familyId === TUBO)).toHaveLength(2);
+  });
+
+  it.each([[CORRUGADO, 'corrugado']])('%s (%s): trecho acima do máximo da família é bloqueado com o motivo, não gravado encurtado', (familia) => {
     const a = ambiente();
     opcoesEletroduto.familiaId = familia;
     clickAt(a.t, 0, 0);

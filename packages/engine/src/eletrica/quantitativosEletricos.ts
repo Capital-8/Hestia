@@ -13,6 +13,8 @@ import {
 } from '@hestia/model';
 import { resolverComponente } from '../componentes/instancia.ts';
 import { tipoSemConexoes } from '../componentes/curvaturaFlexivel.ts';
+import { comprimentoBarraDoTipo, empacotarBarras } from '../componentes/barras.ts';
+import { tipoDaFamiliaDeTubo } from '../componentes/tiposTubulacao.ts';
 import { pecasDoCircuito } from './comprimentoCircuito.ts';
 
 /*
@@ -41,6 +43,24 @@ export interface LinhaEletrodutoBitola {
 export interface LinhaCorrugado extends LinhaEletrodutoBitola {
   familiaId: Id;
   nome: string;
+}
+
+/**
+ * Barras reais do eletroduto rígido (ficha F6b): os cortes (`L` de cada trecho) empacotados em barras do comprimento do tipo (first-fit
+ * decreasing). `sobraM` é o que sobra das barras compradas. As luvas de emenda já entram em `luvas`; a bolsa direta não é peça.
+ */
+export interface LinhaBarras {
+  familiaId: Id;
+  nome: string;
+  bitola: number | null;
+  /** Comprimento da barra (m) do tipo. */
+  comprimentoBarraM: number;
+  /** Quantas barras. */
+  barras: number;
+  /** Sobra total (m) das barras. */
+  sobraM: number;
+  /** Cortes (m), do maior para o menor. */
+  cortesM: number[];
 }
 
 export interface LinhaPecaBitola {
@@ -89,6 +109,8 @@ export interface QuantitativosCircuito {
   caixas: LinhaTipo[];
   /** Eletroduto corrugado do caminho (ficha F2); ausente = nenhum. */
   corrugados?: LinhaCorrugado[];
+  /** Barras reais e sobras do eletroduto rígido (ficha F6b); ausente = nenhum eletroduto com barra. */
+  barras?: LinhaBarras[];
 }
 
 export interface QuantitativosEletricos {
@@ -96,6 +118,8 @@ export interface QuantitativosEletricos {
   eletrodutos: LinhaEletrodutoBitola[];
   /** Eletroduto corrugado do projeto inteiro, por família e bitola (ficha F2); a chave só existe quando há corrugado (o resultado dos projetos sem ele não muda). */
   corrugados?: LinhaCorrugado[];
+  /** Barras reais e sobras do eletroduto rígido do projeto (ficha F6b); a chave só existe quando há eletroduto com barra. */
+  barras?: LinhaBarras[];
   curvas: LinhaPecaBitola[];
   luvas: LinhaPecaBitola[];
   caixas: LinhaTipo[];
@@ -164,6 +188,7 @@ const nomeDaFamilia = (p: Project, familiaId: Id): string => p.componentFamilies
 /** Acumula as peças de uma lista de componentes nas linhas de eletroduto, curva, luva, caixa e outros. */
 interface Acumulador {
   eletrodutos: Map<number | null, LinhaEletrodutoBitola>;
+  cortes: Map<string, { familiaId: Id; bitola: number | null; cortesM: number[] }>;
   corrugados: Map<string, LinhaCorrugado>;
   curvas: Map<number | null, LinhaPecaBitola>;
   luvas: Map<number | null, LinhaPecaBitola>;
@@ -172,7 +197,7 @@ interface Acumulador {
   pontos: ContagemPontos;
 }
 
-const novoAcumulador = (): Acumulador => ({ eletrodutos: new Map(), corrugados: new Map(), curvas: new Map(), luvas: new Map(), caixas: new Map(), outros: new Map(), pontos: VAZIO_PONTOS() });
+const novoAcumulador = (): Acumulador => ({ eletrodutos: new Map(), cortes: new Map(), corrugados: new Map(), curvas: new Map(), luvas: new Map(), caixas: new Map(), outros: new Map(), pontos: VAZIO_PONTOS() });
 
 function somaTipo(mapa: Map<Id, LinhaTipo>, p: Project, familiaId: Id): void {
   const linha = mapa.get(familiaId) ?? { familiaId, nome: nomeDaFamilia(p, familiaId), quantidade: 0 };
@@ -194,6 +219,10 @@ function acumula(a: Acumulador, p: Project, c: Component, classe: ClasseEletrica
       linha.trechos += 1;
       linha.comprimentoM += comprimentoDaPeca(p, c);
       a.eletrodutos.set(bitola, linha);
+      const chaveCorte = `${c.familyId}|${bitola ?? ''}`;
+      const grupo = a.cortes.get(chaveCorte) ?? { familiaId: c.familyId, bitola, cortesM: [] };
+      grupo.cortesM.push(comprimentoDaPeca(p, c));
+      a.cortes.set(chaveCorte, grupo);
       return;
     }
     case 'corrugado': {
@@ -232,6 +261,24 @@ const listaBitola = (m: Map<number | null, LinhaPecaBitola>): LinhaPecaBitola[] 
 const listaEletrodutos = (m: Map<number | null, LinhaEletrodutoBitola>): LinhaEletrodutoBitola[] => [...m.values()].sort((x, y) => ordemBitola(x.bitola, y.bitola));
 const listaTipo = (m: Map<Id, LinhaTipo>): LinhaTipo[] => [...m.values()].sort((x, y) => x.nome.localeCompare(y.nome) || (x.familiaId < y.familiaId ? -1 : x.familiaId > y.familiaId ? 1 : 0));
 
+/** Barras reais por família e bitola: empacota os cortes na barra do tipo (`barras.ts`); família sem tipo ou sem barra fica de fora. */
+function listaBarras(p: Project, m: Acumulador['cortes']): LinhaBarras[] {
+  const saida: LinhaBarras[] = [];
+  for (const g of m.values()) {
+    const max = p.componentFamilies?.[g.familiaId]?.parametros.find((q) => q.id === 'L')?.max;
+    const barraMm = comprimentoBarraDoTipo(tipoDaFamiliaDeTubo(g.familiaId), g.bitola ?? 0, max);
+    if (barraMm === null) continue;
+    const e = empacotarBarras(g.cortesM, barraMm * MM_PARA_M);
+    saida.push({ familiaId: g.familiaId, nome: nomeDaFamilia(p, g.familiaId), bitola: g.bitola, comprimentoBarraM: barraMm * MM_PARA_M, barras: e.barras, sobraM: e.sobra, cortesM: [...g.cortesM].sort((x, y) => y - x) });
+  }
+  return saida.sort((x, y) => x.nome.localeCompare(y.nome) || ordemBitola(x.bitola, y.bitola));
+}
+
+const barrasSeHouver = (p: Project, m: Acumulador['cortes']): { barras?: LinhaBarras[] } => {
+  const l = listaBarras(p, m);
+  return l.length > 0 ? { barras: l } : {};
+};
+
 /** Quantitativos elétricos do projeto: por projeto e por circuito. Nunca lança. Circuito sem quadro ou ponto órfão é contado com o que existe. */
 export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletricos {
   const geral = novoAcumulador();
@@ -250,6 +297,7 @@ export function quantitativosEletricosDoProjeto(p: Project): QuantitativosEletri
   return {
     eletrodutos: listaEletrodutos(geral.eletrodutos),
     ...(geral.corrugados.size > 0 ? { corrugados: listaCorrugados(geral.corrugados) } : {}),
+    ...(geral.cortes.size > 0 ? barrasSeHouver(p, geral.cortes) : {}),
     curvas: listaBitola(geral.curvas),
     luvas: listaBitola(geral.luvas),
     caixas: listaTipo(geral.caixas),
@@ -292,6 +340,7 @@ function quantitativosDoCircuito(p: Project, c: CircuitoEletrico, quadros: reado
     semCaminho: semCaminho.length,
     eletrodutos: listaEletrodutos(acc.eletrodutos),
     ...(acc.corrugados.size > 0 ? { corrugados: listaCorrugados(acc.corrugados) } : {}),
+    ...(acc.cortes.size > 0 ? barrasSeHouver(p, acc.cortes) : {}),
     curvas: listaBitola(acc.curvas),
     luvas: listaBitola(acc.luvas),
     caixas: listaTipo(acc.caixas),

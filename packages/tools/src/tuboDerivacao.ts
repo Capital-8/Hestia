@@ -74,9 +74,14 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
   if (Math.abs(recuo) < 1e-9) return;
   const projeto = env.project();
   const c = projeto.elements[id];
-  const ext = isComponent(c) ? extremosDoTubo(projeto, c) : null;
+  let ext = isComponent(c) ? extremosDoTubo(projeto, c) : null;
   if (!isComponent(c) || !ext) return;
-  const total = comprimentoDoSegmento(ext.a, ext.b);
+  // F6b: a barra nasce com `L` = eixo (maior que o máximo da família quando a luva ainda vai recuá-la); o resolvedor trunca o extremo no máximo, então o
+  // comprimento vem do valor gravado e o extremo B do eixo é refeito a partir de A.
+  const gravado = Number(c.values?.L) / 1000;
+  const total = Number.isFinite(gravado) && gravado > 0 ? gravado : comprimentoDoSegmento(ext.a, ext.b);
+  const tr = comprimentoDoSegmento(ext.a, ext.b) || 1;
+  ext = { ...ext, b: [ext.a[0] + ((ext.b[0] - ext.a[0]) / tr) * total, ext.a[1] + ((ext.b[1] - ext.a[1]) / tr) * total, ext.a[2] + ((ext.b[2] - ext.a[2]) / tr) * total] };
   if (recuo > 0 && recuo >= total - 1e-4) {
     avisos.push('Trecho curto demais para a bolsa da conexão: ele não foi encurtado.');
     return;

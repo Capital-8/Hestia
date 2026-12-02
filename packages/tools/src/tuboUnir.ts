@@ -3,6 +3,7 @@ import { portasNoMundo } from '@hestia/engine';
 import type { Command, Id, Project } from '@hestia/model';
 import { bloqueio, comandoDePose, planoVazio, sugestaoDoMotivo, vizinhoDaPonta, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
 import { ligDe, planejarCanto, planoDeRota } from './tuboAparar.ts';
+import type { PontoTubo } from './tuboGeometria.ts';
 import { pontoDaPorta, trechoDoProjeto, ehCorrugado, type TrechoAlvo } from './tuboTrecho.ts';
 
 /*
@@ -11,7 +12,7 @@ import { pontoDaPorta, trechoDoProjeto, ehCorrugado, type TrechoAlvo } from './t
  *   da ponta de fora passa para o trecho que ficou. Acima do comprimento máximo da família: bloqueia pedindo a divisão (F6b emenda).
  * - Eixos que se cruzam: joelho do tipo (o mesmo do Aparar ao canto); corrugado liga direto (raio mínimo conferido pela rota).
  * - Colineares com DN diferente, ou o canto recusado: rota do resolvedor entre as duas pontas (redução, tubo curto da F1).
- * - Eixos paralelos e deslocados: o desvio com duas curvas é a ficha F6b; aqui bloqueia com motivo.
+ * - Eixos paralelos e deslocados (F6b): desvio com duas curvas (de 45° se o tipo tem, senão de 90°) e tubo curto da F1; sem espaço, bloqueia com o mínimo.
  */
 
 const TOL_LATERAL = 0.001;
@@ -81,7 +82,12 @@ export function planejarUniao(p: Project, a: { id: Id; at: Vec2 }, b: { id: Id; 
     const canto = planejarCanto(p, { id: A.id, at: longe(A, fimA) }, { id: B.id, at: longe(B, fimB) });
     if (canto.bloqueado === undefined) return canto;
   }
-  if (!reto && paralelos(A, B)) return vermelho('Os eixos são paralelos e deslocados: unir pede um desvio com duas curvas.', 'Sugestão: o desvio automático é a ficha F6b; por ora ligue com a ferramenta Tubo.');
+  if (!reto && paralelos(A, B)) {
+    // Ficha F6b: eixos paralelos e deslocados, pontas que se encaram: desvio com duas curvas (45° ou 90°) e tubo curto; sem espaço, bloqueia com o mínimo.
+    const saidaB = fimB === 'a' ? B.tubo.a.direcaoMundo : B.tubo.b.direcaoMundo;
+    const alvoB: PontoTubo = { ...pontoDaPorta(pontaDe(B, fimB), B.id, ligDe(B, fimB)), saidaDeTubo: [saidaB[0] ?? 0, saidaB[1] ?? 0, saidaB[2] ?? 0] };
+    return planoDeRota(p, A, fimA, alvoB, false);
+  }
   return planoDeRota(p, A, fimA, pontoDaPorta(pontaDe(B, fimB), B.id, ligDe(B, fimB)), true);
 }
 
