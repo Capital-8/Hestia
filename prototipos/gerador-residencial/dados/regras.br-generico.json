@@ -553,11 +553,10 @@
     {
       "id": "comodo.lado_min_habitavel",
       "grupo": "comodo",
-      "aplica_a": "habitavel",
       "unidade": "m",
       "valor": 1.5,
       "dureza": "dura",
-      "porque": "Quarto, suíte, sala, cozinha e escritório com menos de 1,5 m de lado não são mobiliáveis.",
+      "porque": "Vale para cômodos habitáveis (quarto, suíte, sala, cozinha, escritório): menos de 1,5 m de lado não é mobiliável.",
       "fonte": "prática comum; a verificar",
       "revisada": false
     },
