@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { levelElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { etiquetasMepDe, levelElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -592,7 +592,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
     // Componentes têm categoria própria por disciplina da família (adendo 1 do ADR 0060): o estilo genérico não manda
     // neles; a ocultação da categoria deles já chega por `hidden`.
-    const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z) });
+    const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale });
     fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes); labels.push(...comp.labels);
   }
 

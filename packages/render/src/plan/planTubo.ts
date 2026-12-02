@@ -4,6 +4,8 @@ import { matrizDoComponente, type Component } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
+import { algumaEtiquetaLigada, type EtiquetasMep } from '@hestia/model';
+import { ancoraEtiquetaTubo, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 
 /*
  * Tubos e conexões MEP na planta (ficha D1, Q1 a Q3). A representação sai dos CORPOS reais da família (extrusão e varredura de
@@ -28,9 +30,17 @@ export interface OpcoesTubo {
   limiar?: (z: number) => void;
   /** Rótulo curto (DN e declividade) sobre o tubo. Desligado por padrão. */
   rotulo?: boolean;
+  /** Etiquetas MEP ligadas (ficha F8). Com alguma ligada, o `rotulo` antigo não vale. */
+  etiquetas?: EtiquetasMep;
+  /** Escala do papel (1:N) para o texto da etiqueta em mm de papel. */
+  escala?: number;
+  /** Nome do sistema do tubo (árvore de sistemas), quando há. */
+  sistema?: string;
+  /** Onde as etiquetas entram (a colisão é resolvida por quem junta a planta); ausente = saem em `labels`. */
+  sink?: EtiquetaMep[];
 }
 
-type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2 };
+type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2; za: number; dz: number };
 interface Parte { corpo: CorpoResolvido; forma: Forma; raio: number; furo: number }
 
 const noMundo = (m: number[], c: CorpoResolvido, x: number, y: number, z: number): [number, number, number] => {
@@ -66,16 +76,19 @@ function parteDoCorpo(c: CorpoResolvido, m: number[]): Parte | null {
   if (f.tipo === 'extrusao') {
     const p0 = noMundo(m, c, 0, 0, 0), p1 = noMundo(m, c, 0, 0, f.comprimento);
     const a = { x: p0[0], y: p0[1] }, b = { x: p1[0], y: p1[1] };
-    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return { corpo: c, forma: { tipo: 'vertical', c: a }, raio, furo };
-    return { corpo: c, forma: { tipo: 'reta', a, b, dz: p1[2] - p0[2] }, raio, furo };
+    const dz = p1[2] - p0[2];
+    if (Math.hypot(b.x - a.x, b.y - a.y) < 1e-6) return { corpo: c, forma: { tipo: 'vertical', c: a, za: p0[2], dz }, raio, furo };
+    return { corpo: c, forma: { tipo: 'reta', a, b, dz, za: p0[2] }, raio, furo };
   }
   const pts: Vec2[] = [];
+  let zA = 0;
   for (let i = 0; i + 2 < f.caminho.pontos.length; i += 3) {
     const w = noMundo(m, c, f.caminho.pontos[i]!, f.caminho.pontos[i + 1]!, f.caminho.pontos[i + 2]!);
+    if (i === 0) zA = w[2];
     const ult = pts[pts.length - 1];
     if (!ult || Math.hypot(w[0] - ult.x, w[1] - ult.y) > 1e-6) pts.push({ x: w[0], y: w[1] });
   }
-  if (pts.length < 2) return pts.length === 1 ? { corpo: c, forma: { tipo: 'vertical', c: pts[0]! }, raio, furo } : null;
+  if (pts.length < 2) return pts.length === 1 ? { corpo: c, forma: { tipo: 'vertical', c: pts[0]!, za: zA, dz: 0 }, raio, furo } : null;
   return { corpo: c, forma: { tipo: 'caminho', pts }, raio, furo };
 }
 
@@ -129,6 +142,31 @@ function rotuloDoTubo(c: Component, partes: Parte[]): LabelOp | null {
   return { at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, text: partesTxt.join('  '), tone: 'soft', fontPx: 10, rotation: -ang, center: true };
 }
 
+/** Etiquetas (ficha F8) de cada trecho reto ou prumada do tubo; o texto vem de `textoEtiquetaTubo`, vazio = sem etiqueta. */
+function etiquetasDoTubo(c: Component, partes: Parte[], opc: OpcoesTubo): LabelOp[] {
+  const out: LabelOp[] = [];
+  const dn = c.values?.DN;
+  for (const p of partes) {
+    if (p.corpo.papel !== 'tubo' || (p.forma.tipo !== 'reta' && p.forma.tipo !== 'vertical')) continue;
+    const f = p.forma;
+    const reta = f.tipo === 'reta';
+    const comp = reta ? Math.hypot(f.b.x - f.a.x, f.b.y - f.a.y) : 0;
+    const texto = textoEtiquetaTubo({
+      dn: typeof dn === 'number' ? dn : undefined,
+      zInicio: f.za,
+      zFim: f.za + f.dz,
+      vertical: !reta,
+      declividade: reta && comp > 1e-6 ? Math.abs(f.dz) / comp : 0,
+      sistema: opc.sistema,
+    }, opc.etiquetas!);
+    if (!texto) continue;
+    const ancora = reta ? ancoraEtiquetaTubo(f.a, f.b, p.raio, opc.escala!) : ancoraEtiquetaTubo(f.c, undefined, p.raio, opc.escala!);
+    out.push({ at: ancora.at, text: texto, tone: 'soft', center: true, rotation: ancora.rotation, papel: ancora.papel });
+  }
+  if (opc.sink) for (const label of out) opc.sink.push({ label, prioridade: PRIORIDADE_ETIQUETA.tubo } satisfies EtiquetaMep);
+  return opc.sink ? [] : out;
+}
+
 /**
  * Fills, traços e textos do tubo/conexão na planta, ou `null` se o componente não é de corpos circulares tubo/conexão
  * (sem peças de marcenaria, sem corpo fora desses papéis).
@@ -157,6 +195,7 @@ export function tuboNaPlanta(
   const strokes: StrokeOp[] = [];
   const fills: FillOp[] = [];
   const linha = (pts: Vec2[], closed: boolean, extra: Partial<StrokeOp> = {}): void => { strokes.push({ pts, closed, widthPx: 1, color: cor, alpha: 1, ...extra }); };
+  const labels: LabelOp[] = [];
 
   const maiorDe = Math.max(...partes.map((p) => 2 * p.raio));
   const zoom = opc.zoom;
@@ -194,6 +233,11 @@ export function tuboNaPlanta(
       for (const p of partes) if (p.forma.tipo !== 'vertical') linha(eixoDe(p.forma), false, { alpha: 0.5, dash: [8, 3] });
     }
   }
-  const rot = opc.rotulo ? rotuloDoTubo(c, partes) : null;
-  return { fills, strokes, labels: rot ? [rot] : [] };
+  if (opc.etiquetas && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined) {
+    labels.push(...etiquetasDoTubo(c, partes, opc));
+  } else if (opc.rotulo) {
+    const rot = rotuloDoTubo(c, partes);
+    if (rot) labels.push(rot);
+  }
+  return { fills, strokes, labels };
 }

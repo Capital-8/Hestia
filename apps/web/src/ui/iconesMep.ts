@@ -191,6 +191,12 @@ export const ICONES_MEP: Record<string, string> = {
     p('fa', 'M3 25H29V28H3Z'),
   // Circuito (Elétrica): quadro à esquerda, tomada (quadrado) e luminária (círculo) à direita, ligados por uma linha em ramo azul.
   // Navegador de sistemas (F7): raiz com dois ramos e a marca azul do item selecionado.
+  // Etiquetas (F8): trecho de tubo com uma caixa azul de etiqueta acima e a linha de chamada até ele.
+  mepEtiquetas:
+    p('tb', 'M3 17H29V19H3Z') +
+    p('bl', 'M9 6H23V12H9Z') +
+    p('bl', 'M15 12H17V16H15Z') +
+    '<circle class="ic-bl" cx="26" cy="24" r="1.6"/>',
   mepNavegadorSistemas:
     p('s1', 'M12 4H20V9H12Z') +
     p('bl', 'M15.2 9H16.8V14H15.2Z') +

@@ -17,7 +17,7 @@ const acoes = (p: RibbonPanel): string[] => folhas(p.items).map((i) => (i.kind =
 
 describe('faixa por sistema', () => {
   it('Sistemas > Hidráulica e tubulação: Tubo, Biblioteca de tubos, Verificar rede, Catálogo e Quantitativos hidráulicos (F6c)', () => {
-    expect(acoes(painel('sistemas', 'sis-hidraulica'))).toEqual(['tool:tubo', 'familiasHidro', 'verificarRede', 'catalogoMep', 'quantitativosHidraulicos', 'navegadorSistemas']);
+    expect(acoes(painel('sistemas', 'sis-hidraulica'))).toEqual(['tool:tubo', 'familiasHidro', 'verificarRede', 'catalogoMep', 'quantitativosHidraulicos', 'navegadorSistemas', 'etiquetasMep']);
   });
   it('Sistemas > Elétrico e HVAC abrem a Biblioteca no grupo', () => {
     expect(acoes(painel('sistemas', 'sis-eletrico'))).toContain('familiasEletrico');

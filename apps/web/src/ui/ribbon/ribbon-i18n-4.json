@@ -1702,5 +1702,21 @@
     "fr": "Tubes par diamètre avec les barres réelles et les chutes, longueur totale et raccords (coudes, tés, réductions, manchons d'assemblage), avec tableau et CSV. Tracé, sans dimensionnement.",
     "it": "Tubi per diametro con le barre reali e gli sfridi, lunghezza totale e raccordi (curve, T, riduzioni, manicotti di giunzione), con tabella e CSV. Tracciato, senza dimensionamento.",
     "pl": "Rury wg średnicy z rzeczywistymi sztangami i resztkami, długość całkowita i połączenia (kolana, trójniki, redukcje, mufy łączące), z tabelą i CSV. Trasowanie, bez wymiarowania."
+  },
+  {
+    "pt": "Etiquetas",
+    "es": "Etiquetas",
+    "de": "Beschriftungen",
+    "fr": "Étiquettes",
+    "it": "Etichette",
+    "pl": "Etykiety"
+  },
+  {
+    "pt": "Liga e desliga as etiquetas da planta: DN, cota e declividade do tubo, nome do sistema, conexão, circuito e quadro. Janela flutuante, não modal.",
+    "es": "Activa y desactiva las etiquetas de la planta: DN, cota y pendiente del tubo, nombre del sistema, conexión, circuito y cuadro. Ventana flotante, no modal.",
+    "de": "Schaltet die Beschriftungen im Grundriss ein und aus: DN, Höhe und Gefälle des Rohrs, Systemname, Formstück, Stromkreis und Verteiler. Schwebendes Fenster, nicht modal.",
+    "fr": "Active et désactive les étiquettes du plan : DN, cote et pente du tube, nom du système, raccord, circuit et tableau. Fenêtre flottante, non modale.",
+    "it": "Attiva e disattiva le etichette della pianta: DN, quota e pendenza del tubo, nome del sistema, raccordo, circuito e quadro. Finestra mobile, non modale.",
+    "pl": "Włącza i wyłącza etykiety rzutu: DN, rzędną i spadek rury, nazwę systemu, kształtkę, obwód i rozdzielnicę. Okno pływające, niemodalne."
   }
 ]

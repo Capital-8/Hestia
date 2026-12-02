@@ -25,6 +25,7 @@ import type { ProfilePreset } from './openingComposition.ts';
 import type { Familia } from './familia/tipos.ts';
 import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
 import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
+import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
@@ -994,6 +995,8 @@ export interface ProjectSettings {
   units?: UnitsSettings;
   /** Perfil de norma do guarda-corpo do projeto (ausente = `nbr-br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
+  /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
+  etiquetasMep?: Partial<EtiquetasMep>;
 }
 
 /** Direção de uma elevação gerada automaticamente. A identidade fica no papel, não no nome editável. */

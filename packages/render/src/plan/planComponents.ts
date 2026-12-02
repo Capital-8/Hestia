@@ -1,10 +1,11 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
-import { caixaDoComponente, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type PecaResolvida } from '@hestia/engine';
-import { levelElevation, type Component, type Project } from '@hestia/model';
+import { caixaDoComponente, montarArvoreSistemas, pecaNaPlanta, pegadaDoComponente, resolverComponente, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
+import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
-import { destaquesDeCircuitos } from './planCircuitos.ts';
+import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
+import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, resolverColisoesEtiquetas, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -149,6 +150,12 @@ function desenharGeometriaDoComponente(
     fills.push(...tec.fills);
     strokes.push(...tec.strokes);
     labels.push(...tec.labels);
+    // Conexão com etiqueta ligada (ficha F8): nome da família e DN, no ponto do componente.
+    if (tubo.etiquetas?.conexao && tubo.escala !== undefined && res.corpos?.some((q) => q.papel === 'conexao')) {
+      const et = etiquetaDaConexao(p, c, tubo.escala);
+      if (et && tubo.sink) tubo.sink.push({ label: et, prioridade: PRIORIDADE_ETIQUETA.conexao });
+      else if (et) labels.push(et);
+    }
     return;
   }
   const silhuetas = aneisDosCorpos(c, res, detalhe);
@@ -218,6 +225,26 @@ export function desenharComponenteEmPlanta(
   strokes.push(...simb.strokes);
 }
 
+/** Nome curto da conexão ou do aparelho: família e DN (ex.: 'Joelho 90° DN 100'); vazio = sem etiqueta. */
+function etiquetaDaConexao(p: Project, c: Component, escala: number): LabelOp | null {
+  const nome = familiaDoComponente(p, c)?.nome?.trim() ?? '';
+  const dn = c.values?.DN;
+  const texto = [nome, typeof dn === 'number' ? `DN ${Math.round(dn)}` : ''].filter((t) => t !== '').join(' ');
+  if (texto === '') return null;
+  return { at: { x: c.x, y: c.y }, text: texto, tone: 'soft', center: true, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } } };
+}
+
+/** Nome do sistema de cada elemento (árvore de sistemas, F7); o primeiro sistema que o contém vale. */
+function sistemaPorElemento(p: Project): Map<string, string> {
+  const out = new Map<string, string>();
+  const percorre = (no: NoArvore): void => {
+    if (no.tipo === 'sistema') for (const id of no.ids) if (!out.has(id)) out.set(id, no.rotulo);
+    for (const f of no.filhos) percorre(f);
+  };
+  for (const raiz of montarArvoreSistemas(p).raizes) percorre(raiz);
+  return out;
+}
+
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
@@ -233,10 +260,19 @@ export function componentsPlanOps(
   const aereos: FillOp[] = [];
   const strokes: StrokeOp[] = [];
   const labels: LabelOp[] = [];
+  // Etiquetas MEP (ficha F8): ligadas, vão para `etq` e a colisão as resolve no fim. Desligadas, o caminho é o de sempre.
+  const ligadas = tubo.etiquetas !== undefined && algumaEtiquetaLigada(tubo.etiquetas) && tubo.escala !== undefined;
+  const etq: EtiquetaMep[] = [];
+  const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   for (const e of Object.values(p.elements)) {
     if (e.kind === 'component' && e.levelId === levelId && !hidden?.has(e.id)) {
-      desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, tubo);
+      const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
+      desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
     }
+  }
+  if (ligadas) {
+    etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
+    labels.push(...resolverColisoesEtiquetas(etq));
   }
   const circuitos = destaquesDeCircuitos(p, levelId, hidden);
   return { fills: [...aereos, ...fills, ...circuitos.fills], strokes: [...strokes, ...circuitos.strokes], labels };
