@@ -13,7 +13,7 @@ beforeEach(() => {
 });
 
 describe('painel lateral da camada Caixa (kit compacto)', () => {
-  const cx = { ...criarCaixariaPadrao('base_topo'), tampo: { espessura: 25, avancoFrente: 20, avancoEsq: 0, avancoDir: 0, avancoTras: 0 } } as ReturnType<typeof criarCaixariaPadrao>;
+  const cx = { ...criarCaixariaPadrao('base_topo'), tampo: { espessura: 25, avancoFrente: 20, avancoEsq: 0, avancoDir: 0, avancoTras: 0 } } as unknown as ReturnType<typeof criarCaixariaPadrao>;
   const html = renderToStaticMarkup(createElement(SecaoCaixariaBase, { cx }));
 
   it('usa linhas do kit (rótulo + controle) com selects e números do kit, sem inputs soltos', () => {

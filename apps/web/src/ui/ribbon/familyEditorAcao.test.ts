@@ -16,10 +16,11 @@ describe('ação Editor de famílias da faixa', () => {
     expect(acao.disabled?.(ctxNow())).toBeUndefined();
   });
 
-  it('o rótulo continua "Editor de famílias" e o aviso diz que é experimental', () => {
-    expect(txt(ACTIONS.familyEditor.label, 'pt')).toBe('Editor de famílias');
-    expect(txt(ACTIONS.familyEditor.hint!, 'pt')).toBe('Experimental: cria e edita móveis paramétricos (Meus modelos).');
-    expect(txt(ACTIONS.familyEditor.hint!, 'en')).toBe('Experimental: creates and edits parametric furniture (My models).');
+  it('o rótulo é "Criador de componentes" (botão grande) e a dica explica o que ele faz', () => {
+    expect(txt(ACTIONS.familyEditor.label, 'pt')).toBe('Criador de componentes');
+    expect(txt(ACTIONS.familyEditor.label, 'en')).toBe('Component Creator');
+    expect(txt(ACTIONS.familyEditor.hint!, 'pt')).toMatch(/^Crie e edite componentes/);
+    expect(txt(ACTIONS.familyEditor.hint!, 'pt')).not.toMatch(/Experimental/);
   });
 
   it('rodar a ação abre o editor sem mexer no projeto', () => {
