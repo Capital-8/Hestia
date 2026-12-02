@@ -5,6 +5,7 @@ import type { SheetCamera, SheetSize } from './sheetCamera.ts';
 import type { AlignMode } from '../../editor/sheetAlign.ts';
 import { fmtNum, type Dict, useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
+import { ListaSuspensa } from '../kit/ListaSuspensa.tsx';
 
 /** Escalas oferecidas na prancha (as mesmas de `sheetActions.SCALE_OPTIONS`, sem importar o editor aqui). */
 const SCALES = [20, 25, 50, 100, 200, 500] as const;
@@ -96,39 +97,34 @@ export function SheetControlBar(p: SheetControlBarProps): ReactElement {
       {one ? (
         <>
           {sep('s2')}
-          <label className="vcb-field" title={t('pro_sheet_scale_title')}>
+          <div className="vcb-field" title={t('pro_sheet_scale_title')}>
             <Icon name="scale" size={14} />
             <span>{t('pro_sheet_scale')}</span>
-            <select
+            <ListaSuspensa
               className="vcb-select"
               value={SCALES.includes(one.scale as (typeof SCALES)[number]) ? String(one.scale) : ''}
-              aria-label={t('pro_sheet_scale_aria')}
-              onChange={(e) => e.target.value && p.onScale(Number(e.target.value))}
-            >
-              {!SCALES.includes(one.scale as (typeof SCALES)[number]) && <option value="">{`1 : ${one.scale}`}</option>}
-              {SCALES.map((k) => (
-                <option key={k} value={k}>{`1 : ${k}`}</option>
-              ))}
-            </select>
-          </label>
+              ariaLabel={t('pro_sheet_scale_aria')}
+              opcoes={[
+                ...(SCALES.includes(one.scale as (typeof SCALES)[number]) ? [] : [{ valor: '', rotulo: `1 : ${one.scale}` }]),
+                ...SCALES.map((k) => ({ valor: String(k), rotulo: `1 : ${k}` })),
+              ]}
+              onChange={(v) => { if (v) p.onScale(Number(v)); }}
+            />
+          </div>
           {one.view.kind === '3d' ? (
             <>
-              <label className="vcb-field" title={t('pro_sheet_point_title')} htmlFor="vcb-ponto3d">
+              <div className="vcb-field" title={t('pro_sheet_point_title')}>
                 <Icon name="cube" size={14} />
                 <span>{t('pro_sheet_point')}</span>
-                <select
+                <ListaSuspensa
                   id="vcb-ponto3d"
                   className="vcb-select"
-                  aria-label={t('pro_sheet_point_aria')}
+                  ariaLabel={t('pro_sheet_point_aria')}
                   value={ponto}
-                  onChange={(e) => setPonto(e.target.value)}
-                >
-                  <option value="">{t('pro_sheet_point_default')}</option>
-                  {p.view3DPoints.map((pt) => (
-                    <option key={pt.id} value={pt.id}>{pt.name}</option>
-                  ))}
-                </select>
-              </label>
+                  opcoes={[{ valor: '', rotulo: t('pro_sheet_point_default') }, ...p.view3DPoints.map((pt) => ({ valor: pt.id, rotulo: pt.name }))]}
+                  onChange={setPonto}
+                />
+              </div>
               {btn('ponto3d', 'cube', t('pro_sheet_change'), t('pro_sheet_change_title'), () => p.onChange3DPoint(ponto === '' ? null : ponto), { disabled: ponto === pontoAtual })}
             </>
           ) : null}

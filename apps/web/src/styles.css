@@ -166,7 +166,8 @@ svg { display: block; }
 .optbar .tool-name { font-weight: 600; color: var(--fg); }
 
 /* ---- campos ---- */
-.input, .select { border: 1px solid var(--line-strong); background-color: var(--sheet); border-radius: 2px; padding: 3px 6px; min-width: 0; height: 24px; }
+.input, .select { border: 1px solid var(--line-strong); background-color: var(--sheet); border-radius: 2px; padding: 3px 6px; min-width: 0; }
+.input { height: 24px; }
 /* Listas (<select>): caixa própria, igual no Linux/Windows/macOS, sem depender do tema GTK. Altura MÍNIMA (nunca fixa, que cortava
    o texto pela metade), linha com altura definida, seta desenhada pelo app e reticências quando o texto não cabe. A regra vale para
    todo <select> (especificidade acima das classes de cada tela); o texto completo vai no `title` (SeletorEstavel). */
@@ -193,7 +194,7 @@ select:not([multiple]):not([size]):disabled { opacity: 0.55; }
 select.lista-ajusta:not([multiple]):not([size]) { min-width: min(100%, calc(var(--lista-ch, 8) * 1ch + 34px)); }
 select option, select optgroup { line-height: 1.4; }
 .input:focus, .select:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
-.select { height: auto; min-height: 26px; }
+.select { min-height: 26px; }
 .input.num { font-family: var(--font-mono); text-align: right; width: 72px; }
 .input.wide { width: 100%; }
 .unit { color: var(--fg-faint); font-family: var(--font-mono); font-size: 11px; margin-left: 4px; }
