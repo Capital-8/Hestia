@@ -410,3 +410,13 @@ Texto padrão de sugestão (`sugestaoDoMotivo`, tuboPegadoresPlano.ts): o motivo
 - Sequência feita à mão (Dividir com luva) volta ao corte do critério da F6b quando o comprimento do trecho muda por uma edição; sem mudar o comprimento ela fica como está (exceto ao ser recolhida: pegador do meio, Estender).
 - O campo L do painel continua mostrando o L da barra selecionada; o valor digitado vale para o trecho lógico.
 - Aparar ao canto (`planejarCanto`) não recolhe sequências. Corrugado segue sem emenda e sem alerta de rolo.
+
+## Defeitos da F11 (F12)
+
+Os três defeitos relatados pela F11 NÃO eram de código do app. Nenhum arquivo do app foi alterado.
+
+1. `derivar-meio.mjs` passo 7 (menu de contexto do tubo sem 'Criar tubo a partir daqui'). CAUSA: do roteiro. Depois da decisão do dono (disciplina só avisa, F5/B9) a planta fica na Arquitetura, onde o tubo MEP fica em meio-tom, não é selecionável e não tem o menu de MEP. CORREÇÃO: o roteiro escolhe Hidrossanitário pelo seletor 'Disciplinas' antes do passo (como `hidraulica-completo.mjs` e `excentrica.mjs`). Reexecução: 10 de 10 passos passaram.
+2. `conexoes-coladas.mjs` passo 2 (clique no tubo não seleciona). CAUSA: a mesma (meio-tom na Arquitetura). CORREÇÃO: o roteiro escolhe Hidrossanitário antes de selecionar. Reexecução: 4 de 4 passos passaram.
+3. `mover-ligado.mjs` passo 4 (Ctrl+Z após Mover um trecho emendado em barras 'não restaura'). CAUSA: falso negativo da comparação do roteiro. O desfazer restaura ids, poses, ligações e valores (provado por teste de ferramenta com igualdade profunda), mas o Immer devolve os elementos apagados pela renormalização (as barras antigas, reaproveitadas por id) no FIM do objeto `elements`; a comparação por `JSON.stringify` dependia da ORDEM das chaves. A ordem não é dado do projeto (vale para qualquer desfazer de exclusão). Não há segundo passo de desfazer, id novo fora da transação nem ensaio vazando. CORREÇÃO: o `snapshot()` do roteiro passou a ser canônico (chaves ordenadas). Reexecução: 8 de 8 passos passaram.
+
+Teste novo: `packages/tools/src/moverSequenciaDesfazer.test.ts` (esgoto em U, Mover do trecho do meio 7 m com emenda em barras, undo: mesmos ids e `project` igual ao snapshot inicial por `toEqual`). Testes existentes: nenhum editado nem obsoleto. Roteiros alterados: `derivar-meio.mjs`, `conexoes-coladas.mjs`, `mover-ligado.mjs`.
