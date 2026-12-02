@@ -23,7 +23,7 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
     setErro(motivo);
   };
   return (
-    <div className="fam-ctl">
+    <div className="fam-ctl-reset">
       <LinhaCampo rotulo={`${rotulo} (mm)`}>
         {(lid, desc) => (
           <CampoNumero id={lid} describedBy={desc} invalid={erro !== null} decimals={0} value={faixa.padrao} onCommit={aplicar} />

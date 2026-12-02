@@ -27,7 +27,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
 
   if (controle === 'slider') {
     return (
-      <div className="fam-ctl">
+      <div className="fam-ctl-reset">
         <div className="fam-slider"><label htmlFor={id}>{param.nome}</label>
           <input id={id} type="range" min={param.min} max={param.max} step={param.passo ?? 1} value={Number(valor)} onChange={(e) => setValor(param.id, Number(e.target.value))} />
           <output>{String(valor)}</output>
@@ -38,7 +38,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   }
   if (controle === 'select') {
     return (
-      <div className="fam-ctl">
+      <div className="fam-ctl-reset">
         <LinhaCampo id={id} rotulo={param.nome}>
           {(lid) => (
             <Lista id={lid} value={String(valor)} opcoes={(param.opcoes ?? []).map((o) => ({ valor: String(o.valor), rotulo: rotuloDoValor(param, o.valor) }))} onChange={(v) => entrada(v)} />
@@ -50,7 +50,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   }
   if (controle === 'check') {
     return (
-      <div className="fam-ctl">
+      <div className="fam-ctl-reset">
         <LinhaCampo id={id} rotulo={param.nome}>
           {() => <Alternar id={id} checked={Boolean(valor)} onChange={(v) => setValor(param.id, v)} />}
         </LinhaCampo>
@@ -60,7 +60,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
   }
   if (controle === 'numero') {
     return (
-      <div className="fam-ctl">
+      <div className="fam-ctl-reset">
         <LinhaCampo id={id} rotulo={param.nome}>
           {(lid, desc) => (
             <CampoNumero id={lid} describedBy={desc} decimals={param.tipo === 'inteiro' ? 0 : 2} min={param.min} max={param.max} strictRange value={Number(valor)} onCommit={(n) => entrada(String(n))} />
@@ -71,7 +71,7 @@ function ControleFlex({ param, controle }: { param: Parametro; controle: TipoCon
     );
   }
   return (
-    <div className="fam-ctl">
+    <div className="fam-ctl-reset">
       <div className="fam-row"><label htmlFor={id}>{param.nome}</label>
         <input id={id} className="fam-f" value={String(valor)} onChange={(e) => entrada(e.target.value)} />
       </div>
@@ -95,7 +95,7 @@ export function Flexionar(): ReactElement | null {
         <div>
           <div className="fam-gh">Dimensões</div>
           {medidas.map((p) => (
-            <div key={p.id} className="fam-ctl">
+            <div key={p.id} className="fam-ctl-reset">
               <div className="fam-row"><span>{p.nome} (mm)</span><output>{String(p.padrao)}</output></div>
               <Dica>edite em Medidas finais</Dica>
             </div>

@@ -20,7 +20,7 @@
 .fam3d-campo input[type='range'] { width: 86px; }
 .fam3d-campo input[type='range']:disabled { opacity: 0.45; }
 .fam3d-campo select {
-  height: 20px; padding: 0 4px; font: inherit; color: var(--fg);
+  min-height: 24px; padding-left: 4px; font: inherit; color: var(--fg);
   background: var(--sheet); border: 1px solid var(--line-strong); border-radius: 2px;
 }
 .fam3d-controles button:focus-visible,
