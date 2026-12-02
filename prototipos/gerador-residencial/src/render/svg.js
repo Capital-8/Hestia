@@ -371,7 +371,7 @@ export function elevacao(layout, face = 'S', opcoes = {}) {
     feitos.add('pergolado');
   }
   // demais tipos: faixa tracejada simbólica + nome
-  for (const el of elementos.filter((e) => e.face === face && !/brise|beiral|platibanda|pergol/i.test(e.tipo))) {
+  for (const el of elementos.filter((e) => e.face === face && !/brise|beiral|platibanda|pergol|dois_volumes|varanda_recuada|vidro_alvo|entrada|hierarquia|telhado_aparente|borboleta/i.test(e.tipo))) {
     o.push(`<text x="${n2(HX(hmin))}" y="${n2(Z(topo) - 8 - 12 * feitos.size)}" font-size="10" style="fill:#6b5a45">Elemento: ${esc(el.tipo)}</text>`);
     feitos.add(el.tipo + feitos.size);
   }

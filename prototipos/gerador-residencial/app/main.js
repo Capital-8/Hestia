@@ -129,7 +129,7 @@ function desenhar() {
     const sel = $('pav-sel'); sel.textContent = '';
     for (let i = 0; i < np; i++) { const o = new Option(i === 0 ? 'Térreo' : `Pavimento ${i}`, i); sel.add(o); }
     sel.value = estado.pav; sel.hidden = np < 2;
-    $('planta').innerHTML = planta(L, estado.pav, { lote: estado.brief.lote });
+    $('planta').innerHTML = planta(L, estado.pav);
   }
   if (estado.vista === 'fachada') $('fachada').innerHTML = elevacao(L, estado.face);
   if (estado.vista === 'tres') montar3d(L);

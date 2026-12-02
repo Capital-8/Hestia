@@ -31,12 +31,12 @@ docs/        contratos de módulo, decisões
 | Fase | Conteúdo | Status |
 |---|---|---|
 | 0 | Contratos, regras-semente, exemplos | feito |
-| 1 | Motor de layout (A), fachada (D), regras (H), briefs e testes (I) | pendente |
-| 2 | Aberturas (B), escadas (C), validação (E), renderização (F) | pendente |
-| 3 | Camada de IA e chave de API (G) | pendente |
+| 1 | Motor de layout (A), fachada (D), regras (H), briefs e testes (I) | feito |
+| 2 | Aberturas (B), escadas (C), validação (E), renderização (F) | feito |
+| 3 | Camada de IA e chave de API (G) | feito (API real não testada) |
 | 4 | Integração e revisão | pendente |
 | 4b | Projeto completo (lajes, pisos, forro, telhado, guarda-corpos, estrutura, área externa): ver `docs/COMPLETUDE.md` | pendente |
-| 5 | Artifact único com campo de chave | pendente |
+| 5 | Artifact único com campo de chave | publicado (v1) |
 | 6 | Teste real e correções | pendente |
 | 7 | Portar para o núcleo do Hestia (Rust/TS) | depois do teste |
 
