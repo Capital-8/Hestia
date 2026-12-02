@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ProjectStore, createEmptyProject, makeWall, type Id, type Project, type SectionView } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeLot, makeTerrain, makeWall, type Id, type Project, type SectionView } from '@hestia/model';
 import { autoElevationDerive, elevationAutoBox, elevationBackToAutoCommand, elevationCommand, ELEVATION_OFFSET } from './elevations.ts';
 
 const parede = (id: Id, ax: number, ay: number, bx: number, by: number, levelId = 'lv_0') =>
@@ -34,6 +34,34 @@ describe('caixa das elevações automáticas', () => {
     expect(Math.max(norte.a.x, norte.b.x)).toBeCloseTo(box.maxX + 4);
     const sul = porPapel(store, 'south');
     expect(sul.a.y).toBeCloseTo(box.minY - 4);
+  });
+});
+
+describe('só a obra entra na caixa (sem terreno, regiões nem lotes)', () => {
+  const terrenoGrande = () => makeTerrain({ id: 'tn1', levelId: 'lv_0', pontos: [-200, -200, 1, 300, -200, 2, 50, 400, 3] });
+
+  it('um terreno grande não alarga as elevações, nem antes nem depois da obra', () => {
+    const store = loja();
+    store.exec({ type: 'addWall', wall: parede('w1', 0, 0, 10, 0) });
+    const antes = structuredClone(elevacoes(store));
+    const box = elevationAutoBox(store.project)!;
+    store.exec({ type: 'addTerrain', terrain: terrenoGrande() });
+    expect(elevationAutoBox(store.project)).toEqual(box);
+    expect(elevacoes(store)).toEqual(antes);
+    store.exec({ type: 'setWallEnds', id: 'w1', b: { x: 12, y: 0 } });
+    expect(Math.max(...elevacoes(store).flatMap((v) => [v.a.x, v.b.x]))).toBeLessThan(30);
+  });
+
+  it('terreno ou lote sozinhos não criam elevações nem têm caixa', () => {
+    const store = loja();
+    store.exec({ type: 'addTerrain', terrain: terrenoGrande() });
+    store.exec({ type: 'addLot', lot: makeLot({ id: 'lt1', levelId: 'lv_0', contorno: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 30 }], lados: [{ papel: 'frente', recuo: 5 }, { papel: 'lateral', recuo: 1.5 }, { papel: 'fundo', recuo: 3 }] }) });
+    expect(elevationAutoBox(store.project)).toBeNull();
+    expect(store.project.views).toHaveLength(0);
+    // A primeira parede, com o terreno já existente, cria as elevações só em volta da parede.
+    store.exec({ type: 'addWall', wall: parede('w1', 0, 0, 10, 0) });
+    expect(elevacoes(store)).toHaveLength(4);
+    expect(Math.max(...elevacoes(store).flatMap((v) => [v.a.x, v.b.x]))).toBeLessThan(30);
   });
 });
 

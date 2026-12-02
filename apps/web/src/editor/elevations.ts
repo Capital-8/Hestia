@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { extensaoDoModelo, KINDS_NA_EXTENSAO } from '@hestia/render';
+import { ehDaObra, extensaoDaObra } from '@hestia/render';
 import { newId, type Command, type Project, type SectionRole, type SectionView } from '@hestia/model';
 import { t, useI18n, type Lang } from './i18n.ts';
 
@@ -101,9 +101,9 @@ function elevationCommands(views: SectionView[], box: PlanBox, makeId: (prefix: 
   return commands;
 }
 
-/** Caixa do edifício inteiro (todos os níveis e tipos de elemento que aparecem em elevação), sem folga; null sem elementos. */
+/** Caixa da OBRA inteira (todos os níveis e tipos que aparecem em elevação, sem terreno, regiões de terreno nem lotes), sem folga; null sem elementos. */
 export function elevationAutoBox(p: Project): PlanBox | null {
-  return extensaoDoModelo(p);
+  return extensaoDaObra(p);
 }
 
 const sameVec = (u: Vec2, v: Vec2): boolean => Math.abs(u.x - v.x) <= ELEVATION_AUTO_TOLERANCE && Math.abs(u.y - v.y) <= ELEVATION_AUTO_TOLERANCE;
@@ -151,7 +151,7 @@ export function autoElevationDerive(before: Project, after: Project, patches: re
   }
   if (elevations.length > 0) return [];
   // Só a primeira vez: se o modelo anterior já tinha algo que aparece em elevação, não recria (ex.: o usuário apagou as vistas).
-  if (Object.values(before.elements).some((e) => KINDS_NA_EXTENSAO[e.kind]?.entra)) return [];
+  if (Object.values(before.elements).some(ehDaObra)) return [];
   const box = elevationAutoBox(after);
   return box ? [elevationCommand(after.views, box, makeId, lang)] : [];
 }
