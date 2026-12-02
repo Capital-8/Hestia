@@ -35,6 +35,7 @@ docs/        contratos de módulo, decisões
 | 2 | Aberturas (B), escadas (C), validação (E), renderização (F) | pendente |
 | 3 | Camada de IA e chave de API (G) | pendente |
 | 4 | Integração e revisão | pendente |
+| 4b | Projeto completo (lajes, pisos, forro, telhado, guarda-corpos, estrutura, área externa): ver `docs/COMPLETUDE.md` | pendente |
 | 5 | Artifact único com campo de chave | pendente |
 | 6 | Teste real e correções | pendente |
 | 7 | Portar para o núcleo do Hestia (Rust/TS) | depois do teste |

@@ -194,9 +194,9 @@ function larguraLivre(base, j, portasPav) {
 }
 
 /** Janela sem eixo: menor janela que cobre `falta` m² em algum trecho livre das paredes externas do cômodo. */
-function janelaLivre(base, c, portasPav, existentes, falta, hPad, hMax) {
+function janelaLivre(base, c, portasPav, existentes, falta, hPad, hMax, soParede = null) {
   const P = base.P;
-  const { livres } = candidatosDoComodo(base, c, P);
+  const livres = candidatosDoComodo(base, c, P).livres.filter((lv) => soParede === null || lv.parede.id === soParede);
   const ordem = [...livres].sort((x, y) => (x.parede.orientacao === 'O' ? 1 : 0) - (y.parede.orientacao === 'O' ? 1 : 0)
     || (y.hi - y.lo) - (x.hi - x.lo) || x.parede.id.localeCompare(y.parede.id));
   const wPad = Math.max(teto(P.larguraMin), teto(falta / hPad));
@@ -346,8 +346,24 @@ export function finalizarJanelas(base, plano, portas, avisosPlano = []) {
       const hPad = alturaPadraoDe(P, 'normal');
       const hMax = base.pavimentos.get(c.pavimento).pe_direito - peitorilDe(P, 'normal') - P.verga;
       const existentes = js.map((j) => janelaComoAbertura(base, j, j.w, j.h));
-      const livre = janelaLivre(base, c, portasDe(c.pavimento), existentes, falta, hPad, hMax);
+      let livre = janelaLivre(base, c, portasDe(c.pavimento), existentes, falta, hPad, hMax);
+      let remover = [];
+      if (!livre) {
+        // a janela presa ao eixo pode ser estreita demais: troca as janelas de uma parede por uma livre que cubra o que falta
+        const paredes = [...new Set(js.map((x) => x.parede.id))].sort();
+        for (const pid of paredes) {
+          const outras = js.filter((x) => x.parede.id !== pid);
+          const falta2 = A - outras.reduce((s, x) => s + x.w * x.h, 0);
+          const ex2 = outras.map((x) => janelaComoAbertura(base, x, x.w, x.h));
+          livre = janelaLivre(base, c, portasDe(c.pavimento), ex2, falta2, hPad, hMax, pid);
+          if (livre) { remover = js.filter((x) => x.parede.id === pid); break; }
+        }
+      }
       if (livre) {
+        for (const r of remover) {
+          ativos.splice(ativos.indexOf(r), 1);
+          js.splice(js.indexOf(r), 1);
+        }
         const j = {
           id: `j_${id}_livre`, comodo: id, tipo: c.tipo, pav: c.pavimento, parede: livre.parede, face: livre.parede.orientacao, eixoId: null,
           centro: livre.centro, cls: 'normal', opcional: false, parte: falta, maxW: livre.w, secundaria: true, alternativas: [],
