@@ -1680,6 +1680,22 @@
     "pl": "Zestawienie hydrauliczne"
   },
   {
+    "pt": "Navegador de sistemas",
+    "es": "Navegador de sistemas",
+    "de": "Systemnavigator",
+    "fr": "Navigateur de systèmes",
+    "it": "Navigatore di sistemi",
+    "pl": "Nawigator systemów"
+  },
+  {
+    "pt": "Árvore dos sistemas hidráulicos e elétricos (quadros, circuitos e pontos): selecione um sistema ou elemento, filtre e vá até ele no desenho. Janela flutuante, não modal.",
+    "es": "Árbol de los sistemas hidráulicos y eléctricos (cuadros, circuitos y puntos): seleccione un sistema o elemento, filtre y vaya a él en el dibujo. Ventana flotante, no modal.",
+    "de": "Baum der Sanitär- und Elektrosysteme (Verteiler, Stromkreise und Punkte): ein System oder Element auswählen, filtern und in der Zeichnung dorthin gehen. Schwebendes Fenster, nicht modal.",
+    "fr": "Arbre des systèmes hydrauliques et électriques (tableaux, circuits et points) : sélectionnez un système ou un élément, filtrez et allez-y dans le dessin. Fenêtre flottante, non modale.",
+    "it": "Albero dei sistemi idraulici ed elettrici (quadri, circuiti e punti): seleziona un sistema o un elemento, filtra e vai fino a esso nel disegno. Finestra mobile, non modale.",
+    "pl": "Drzewo systemów hydraulicznych i elektrycznych (rozdzielnice, obwody i punkty): wybierz system lub element, filtruj i przejdź do niego na rysunku. Okno pływające, niemodalne."
+  },
+  {
     "pt": "Tubos por bitola com as barras reais e as sobras, comprimento total e conexões (curvas, tês, reduções, luvas de emenda), com tabela e CSV. Traçado, sem dimensionamento.",
     "es": "Tubos por diámetro con las barras reales y los sobrantes, longitud total y conexiones (codos, tes, reducciones, manguitos de empalme), con tabla y CSV. Trazado, sin dimensionamiento.",
     "de": "Rohre nach Nennweite mit echten Stangen und Resten, Gesamtlänge und Verbindungen (Bögen, T-Stücke, Reduzierungen, Verbindungsmuffen), mit Tabelle und CSV. Trassierung, ohne Bemessung.",

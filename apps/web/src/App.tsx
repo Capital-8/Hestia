@@ -92,6 +92,7 @@ import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { RedeDiagnosticoDialog } from './ui/dialogs/RedeDiagnosticoDialog.tsx';
 import { CircuitosDialog } from './ui/dialogs/CircuitosDialog.tsx';
+import { SistemasDialog } from './ui/dialogs/SistemasDialog.tsx';
 import { QuantitativosEletricosDialog } from './ui/dialogs/QuantitativosEletricosDialog.tsx';
 import { QuantitativosHidraulicosDialog } from './ui/dialogs/QuantitativosHidraulicosDialog.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
@@ -259,6 +260,8 @@ function Dialogs(): ReactElement | null {
       return <QuantitativosEletricosDialog />;
     case 'quantitativosHidraulicos':
       return <QuantitativosHidraulicosDialog />;
+    case 'sistemas':
+      return <SistemasDialog />;
     case 'experimentos':
       return <ExperimentosDialog />;
     case 'about':
