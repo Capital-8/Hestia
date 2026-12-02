@@ -1,0 +1,32 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Casa com fachada fechada, lote 14x22 com rua a oeste",
+  "semente": 112,
+  "lote": {
+    "largura": 14,
+    "profundidade": 22,
+    "rua": "O",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 14, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 8, "pavimento": 0 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "quarto_2", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "banheiro", "tipo": "banheiro", "area_alvo": 4.5, "pavimento": 0 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "quarto_2", "b": "banheiro", "tipo": "acesso", "forca": "desejavel" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "varanda_recuada",
+    "cobertura": "borboleta",
+    "material_dominante": "tijolo_aparente",
+    "material_destaque": "pedra",
+    "densidade_aberturas": "fechada",
+    "protecao_solar": "beiral"
+  }
+}

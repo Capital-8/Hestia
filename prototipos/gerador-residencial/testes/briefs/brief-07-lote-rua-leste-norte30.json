@@ -1,0 +1,32 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Lote com rua a leste e norte a 30 graus, lote 14x25",
+  "semente": 107,
+  "lote": {
+    "largura": 14,
+    "profundidade": 25,
+    "rua": "L",
+    "norte_graus": 30,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 1.5 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 16, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 9, "pavimento": 0 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 12, "pavimento": 0 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "banheiro", "tipo": "banheiro", "area_alvo": 4.5, "pavimento": 0 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "contato", "forca": "obrigatoria" },
+    { "a": "suite", "b": "banheiro", "tipo": "acesso", "forca": "obrigatoria" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "varanda_recuada",
+    "cobertura": "telhado_aparente",
+    "material_dominante": "madeira",
+    "material_destaque": "nenhum",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "brise_horizontal"
+  }
+}

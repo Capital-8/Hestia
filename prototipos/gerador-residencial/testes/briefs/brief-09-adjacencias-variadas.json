@@ -1,0 +1,40 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Casa com adjacências obrigatórias variadas, lote 10x25",
+  "semente": 109,
+  "lote": {
+    "largura": 10,
+    "profundidade": 25,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 18, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 11, "pavimento": 0 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 13, "pavimento": 0 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "quarto_2", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "banheiro_social", "tipo": "banheiro", "area_alvo": 4.5, "pavimento": 0 },
+    { "id": "lavabo", "tipo": "lavabo", "area_alvo": 2, "pavimento": 0 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 3.5, "pavimento": 0 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "contato", "forca": "obrigatoria" },
+    { "a": "cozinha", "b": "area_servico", "tipo": "contato", "forca": "obrigatoria" },
+    { "a": "lavabo", "b": "sala", "tipo": "acesso", "forca": "desejavel" },
+    { "a": "suite", "b": "quarto_1", "tipo": "separado", "forca": "desejavel" },
+    { "a": "quarto_1", "b": "banheiro_social", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "quarto_2", "b": "banheiro_social", "tipo": "acesso", "forca": "desejavel" },
+    { "a": "sala", "b": "quarto_2", "tipo": "separado", "forca": "obrigatoria" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "caixa",
+    "cobertura": "platibanda",
+    "material_dominante": "reboco",
+    "material_destaque": "ripado",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "beiral"
+  }
+}

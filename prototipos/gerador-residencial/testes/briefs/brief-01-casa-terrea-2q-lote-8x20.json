@@ -1,0 +1,34 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Casa térrea 2 quartos, lote 8x20",
+  "semente": 101,
+  "lote": {
+    "largura": 8,
+    "profundidade": 20,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 16, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 9, "pavimento": 0 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "quarto_2", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "banheiro", "tipo": "banheiro", "area_alvo": 4.5, "pavimento": 0 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 3.5, "pavimento": 0 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "quarto_1", "b": "banheiro", "tipo": "acesso", "forca": "desejavel" },
+    { "a": "cozinha", "b": "area_servico", "tipo": "contato", "forca": "desejavel" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "caixa",
+    "cobertura": "platibanda",
+    "material_dominante": "reboco",
+    "material_destaque": "ripado",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "beiral"
+  }
+}

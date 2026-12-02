@@ -45,5 +45,5 @@ documentação em Haiku. O integrador revisa cada entrega.
 ## Rodar
 
 ```bash
-node --test prototipos/gerador-residencial/testes
+cd prototipos/gerador-residencial && node --test "testes/**/*.test.js"
 ```

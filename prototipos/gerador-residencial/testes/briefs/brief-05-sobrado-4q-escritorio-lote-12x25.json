@@ -1,0 +1,40 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Sobrado 4 quartos com escritório, lote 12x25",
+  "semente": 105,
+  "lote": {
+    "largura": 12,
+    "profundidade": 25,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 2, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 22, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 12, "pavimento": 0 },
+    { "id": "escritorio", "tipo": "escritorio", "area_alvo": 8, "pavimento": 0 },
+    { "id": "lavabo", "tipo": "lavabo", "area_alvo": 2, "pavimento": 0 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 4, "pavimento": 0 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 15, "pavimento": 1 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 11, "pavimento": 1 },
+    { "id": "quarto_2", "tipo": "quarto", "area_alvo": 10, "pavimento": 1 },
+    { "id": "quarto_3", "tipo": "quarto", "area_alvo": 10, "pavimento": 1 },
+    { "id": "banheiro_social", "tipo": "banheiro", "area_alvo": 5, "pavimento": 1 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "contato", "forca": "obrigatoria" },
+    { "a": "escritorio", "b": "sala", "tipo": "separado", "forca": "desejavel" },
+    { "a": "escritorio", "b": "lavabo", "tipo": "acesso", "forca": "desejavel" },
+    { "a": "quarto_1", "b": "banheiro_social", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "suite", "b": "quarto_3", "tipo": "separado", "forca": "desejavel" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "dois_volumes",
+    "cobertura": "borboleta",
+    "material_dominante": "concreto",
+    "material_destaque": "cobogo",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "brise_vertical"
+  }
+}

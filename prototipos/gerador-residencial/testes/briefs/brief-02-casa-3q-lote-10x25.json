@@ -1,0 +1,37 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Casa térrea 3 quartos, lote 10x25",
+  "semente": 102,
+  "lote": {
+    "largura": 10,
+    "profundidade": 25,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 20, "pavimento": 0 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 11, "pavimento": 0 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 14, "pavimento": 0 },
+    { "id": "quarto_1", "tipo": "quarto", "area_alvo": 11, "pavimento": 0 },
+    { "id": "quarto_2", "tipo": "quarto", "area_alvo": 10, "pavimento": 0 },
+    { "id": "banheiro_social", "tipo": "banheiro", "area_alvo": 5, "pavimento": 0 },
+    { "id": "lavabo", "tipo": "lavabo", "area_alvo": 2, "pavimento": 0 },
+    { "id": "area_servico", "tipo": "area_servico", "area_alvo": 4, "pavimento": 0 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "contato", "forca": "obrigatoria" },
+    { "a": "suite", "b": "sala", "tipo": "acesso", "forca": "desejavel" },
+    { "a": "quarto_1", "b": "banheiro_social", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "cozinha", "b": "area_servico", "tipo": "acesso", "forca": "desejavel" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "caixa",
+    "cobertura": "telhado_aparente",
+    "material_dominante": "tijolo_aparente",
+    "material_destaque": "ripado",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "brise_horizontal"
+  }
+}
