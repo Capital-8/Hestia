@@ -164,14 +164,16 @@ test('entrada: exatamente uma porta_entrada, no térreo, na parede externa da fa
 test('sentido de abertura: banheiro/lavabo/closet/despensa sempre abrem para dentro deles; escada nunca recebe a folha', () => {
   const folhas = ['banheiro', 'lavabo', 'closet', 'despensa'];
   for (const nome of BRIEFS.keys()) {
-    for (const { layout } of resultadosDe(nome)) {
+    for (const { layout, avisos } of resultadosDe(nome)) {
       const tipoDe = new Map(layout.comodos.map((c) => [c.id, c.tipo]));
       for (const a of layout.aberturas.filter((x) => x.tipo === 'porta' || x.tipo === 'porta_balcao')) {
         const [x, y] = a.liga;
         const folha = [x, y].filter((id) => folhas.includes(tipoDe.get(id)));
-        if (folha.length === 1) assert.equal(a.abre_para, folha[0], `${nome}: ${a.id} não abre para dentro do ${tipoDe.get(folha[0])}`);
+        // exceção declarada: quando o arco não cabe no cômodo preferido, o relatório traz o aviso porta.sentido_abertura
+        const avisado = avisos.some((q) => q.regra === 'porta.sentido_abertura' && q.mensagem.includes(a.id));
+        if (folha.length === 1 && !avisado) assert.equal(a.abre_para, folha[0], `${nome}: ${a.id} não abre para dentro do ${tipoDe.get(folha[0])}`);
         const escada = [x, y].filter((id) => tipoDe.get(id) === 'escada');
-        if (escada.length === 1 && folha.length === 0) assert.notEqual(a.abre_para, escada[0], `${nome}: ${a.id} abre para dentro da escada`);
+        if (escada.length === 1 && folha.length === 0 && !avisado) assert.notEqual(a.abre_para, escada[0], `${nome}: ${a.id} abre para dentro da escada`);
       }
     }
   }

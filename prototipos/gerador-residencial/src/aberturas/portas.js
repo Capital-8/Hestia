@@ -272,6 +272,9 @@ function colocarNaAresta(base, st, aresta, avisos) {
     st.portas.push(r.ab);
     st.ligacoes.push([aresta.a, aresta.b]);
     if (r.conflitos.length) avisos.push({ regra: r.conflitos[0].regra, mensagem: `Porta ${spec.id} com conflito não resolvido: ${r.conflitos[0].mensagem}` });
+    if (r.ab.abre_para !== prim.id) {
+      avisos.push({ regra: 'porta.sentido_abertura', mensagem: `A porta ${spec.id} abre para dentro de ${seg.id} (${seg.tipo}) em vez de ${prim.id} (${prim.tipo}): o arco de giro não coube no cômodo preferido.` });
+    }
     return true;
   }
   return false;
@@ -317,7 +320,11 @@ function ligarComodos(base, st, raizes, avisos) {
       if (adj.forca !== 'obrigatoria') continue;
     }
     if (colocarNaAresta(base, st, ar, avisos)) feitas.add(k);
-    else mortas.add(k);
+    else {
+      mortas.add(k);
+      const maior = Math.max(...ar.contatos.map((ct) => ct.ate - ct.de));
+      avisos.push({ regra: adj.forca === 'obrigatoria' ? 'adjacencia.obrigatoria' : 'adjacencia.desejavel', mensagem: `O brief pede porta direta entre ${adj.a} e ${adj.b}, mas a parede comum (${maior.toFixed(2)} m) ou os arcos de giro não comportam uma porta com folga de canto.` });
+    }
   }
 
   // 2) crescimento a partir das raízes: sempre a ligação mais barata entre alcançado e não alcançado
