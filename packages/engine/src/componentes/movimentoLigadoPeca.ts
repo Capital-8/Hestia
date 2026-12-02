@@ -33,7 +33,7 @@ export function resolverPecaDoMovimento(p: Project, peca: Component, centro: V3,
   const regras = primeiro ? regrasDoTubo(primeiro.tubo.c.familyId, primeiro.porta.dominio) : null;
   if (!primeiro || !regras) return falha('este tipo de tubulação não tem conexões automáticas para o ângulo novo.');
   const tipoT = tipoDaFamiliaDeTubo(primeiro.tubo.c.familyId);
-  const tipo: TipoParaNo = { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos } : {}) };
+  const tipo: TipoParaNo = { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos, ...(tipoT.alinhamentoExcentrica ? { alinhamentoExcentrica: tipoT.alinhamentoExcentrica } : {}) } : {}) };
   const dnDe = (q: PernaDaPeca): number => (q.tubo.dn > 0 ? q.tubo.dn : q.porta.diametro * 1000);
   const trecho = (q: PernaDaPeca): TrechoNo => ({ direcao: q.dir, dn: dnDe(q) });
   // Ordens candidatas dos tubos para o resolvedor. `posicionarConexao` casa as portas por permutação (a primeira que serve), então a ordem

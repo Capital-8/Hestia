@@ -5,9 +5,9 @@ import { motivoColada, motivoColadas, trechoMinimoDe } from './conformidadeConex
 import { type RegrasConexao } from './posicaoConexao.ts';
 import { bitolasDoTubo, bitolaPermitida, regrasDoTubo, tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
 import { listarProblemasDeViabilidade } from './viabilidadeNo.ts';
-import { entradasDeViabilidade, estadoDe, extremosFinais, lerTubo, semErrosNovos, tipoComDn } from './trocaBitolaGeometria.ts';
+import { dot, entradasDeViabilidade, estadoDe, extremosFinais, lerTubo, norma, semErrosNovos, soma, subtrai, tipoComDn, unitario } from './trocaBitolaGeometria.ts';
 import { tratarNo } from './trocaBitolaNo.ts';
-import type { Comando, Ctx, EstadoTubo, PlanoTrocaBitola, RecusaTroca, Tubo } from './trocaBitolaTipos.ts';
+import type { Comando, Ctx, EstadoTubo, PlanoTrocaBitola, RecusaTroca, Tubo, V3 } from './trocaBitolaTipos.ts';
 
 export type { AlertaTroca, CodigoAlertaTroca, Comando, ConexaoRemovida, ConexaoTrocada, PlanoTrocaBitola, RecusaTroca, ReducaoInserida, TuboInserido } from './trocaBitolaTipos.ts';
 
@@ -45,14 +45,36 @@ function montar(p: Project, tubo: Tubo, novoDn: number, regras: RegrasConexao, f
   const tipoT = tipoDaFamiliaDeTubo(tubo.comp.familyId);
   const ctx: Ctx = {
     p, tubo, novoDn, regras, forcados,
-    tipo: { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos } : {}) },
+    tipo: { regras, bitolas: tipoT?.bitolas ?? null, ...(tipoT ? { linha: tipoT.linha, trechoMinimoEntreConexoes: tipoT.trechoMinimoEntreConexoes, paresDiretos: tipoT.paresDiretos, ...(tipoT.alinhamentoExcentrica ? { alinhamentoExcentrica: tipoT.alinhamentoExcentrica } : {}) } : {}) },
     geo: new Map(), upserts: new Map(), desconectar: [], desfeitas: new Set(), apagar: [], adicionar: [], atualizar: [], conectar: [], usados: new Set(),
     trocadas: [], removidas: [], reducoes: [], tubosCurtos: [], alertas: [], nos: [],
   };
   estadoDe(ctx, tubo).tocado = true;
   tratarNo(ctx, 'a');
   tratarNo(ctx, 'b');
+  harmonizarEixo(ctx);
   return ctx;
+}
+
+/**
+ * Redução excêntrica (ficha B6b): o eixo do tubo trocado pode ter saído de lado numa ponta (o menor fica deslocado do maior). Se a outra
+ * ponta é livre (sem conexão), ela acompanha o mesmo deslocamento e o tubo continua paralelo ao eixo antigo; com as duas pontas ligadas, cada nó
+ * manda na sua e o tubo só se inclina se os deslocamentos diferirem.
+ */
+function harmonizarEixo(ctx: Ctx): void {
+  const T = ctx.tubo;
+  const e = ctx.geo.get(T.comp.id);
+  if (!e) return;
+  const u = unitario(subtrai(T.b, T.a));
+  const lado = (centro: readonly number[], origem: readonly number[]): V3 => {
+    const v = subtrai(centro, origem);
+    const k = dot(v, u);
+    return [v[0] - k * u[0], v[1] - k * u[1], v[2] - k * u[2]];
+  };
+  const la = lado(e.cen.a, T.a);
+  const lb = lado(e.cen.b, T.b);
+  if (norma(la) > 1e-9 && norma(lb) < 1e-9 && !T.comp.ligacoes?.[T.idB]) e.cen.b = soma(e.cen.b, la);
+  else if (norma(lb) > 1e-9 && norma(la) < 1e-9 && !T.comp.ligacoes?.[T.idA]) e.cen.a = soma(e.cen.a, lb);
 }
 
 /** Motivo de conexões coladas no tubo `tuboId`: as duas peças dos nós dele (ou a única conhecida) e o tubo mínimo do tipo. */

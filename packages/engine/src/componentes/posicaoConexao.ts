@@ -1,6 +1,7 @@
 import type { Familia } from '@hestia/model';
 import type { LigacaoResolvida } from './corposTipos.ts';
 import type { PontoSegmento } from './orientarSegmento.ts';
+import { alinhamentoDaReducao, direcaoDoDeslocamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { resolverFamilia } from './resolver.ts';
 
 /*
@@ -33,6 +34,11 @@ export interface ConexaoEncontro {
   familiaId: string;
   direcoes: [number, number, number][];
   diametros: number[];
+  /**
+   * Só na redução excêntrica (ficha B6b): de que lado fica a geratriz comum das duas bocas. Ausente = o do tipo de tubulação que usa a
+   * família (`tiposTubulacao.ts`), senão 'fundo'. Ver a convenção de sinal em `alinhamentoExcentrica.ts`.
+   */
+  alinhamento?: AlinhamentoExcentrica;
 }
 
 /** Tolerância angular das regras (graus): a mesma de ≈ 2,5° da compatibilidade de ligações. */
@@ -75,6 +81,12 @@ export interface PosicaoConexao {
    * soldável, cuja origem fica na boca grande). `recuos` é este valor limitado a 0.
    */
   recuosComSinal: number[];
+  /**
+   * Redução excêntrica (ficha B6b): deslocamento (m, mundo) do EIXO de cada trecho em relação ao eixo do trecho de MAIOR DN, na ordem de
+   * `ligacoes`. O ponto de encontro dado a `posicionarConexao` fica no eixo do maior; o do menor passa por `ponto + deslocamentos[k]`. Zeros
+   * em toda conexão que não é redução excêntrica. O valor vem da posição da ligação menor no catálogo (Dx = (De - Db) / 2), nunca de constante.
+   */
+  deslocamentos: [number, number, number][];
   /** Tipo da família escolhido para o par de bitolas (só nas famílias de bitola composta, sem `DN`). */
   typeId?: string;
 }
@@ -143,6 +155,58 @@ function transposta(m: M3): M3 {
 function multiplica(a: M3, b: M3): M3 {
   const t = transposta(b);
   return [0, 1, 2].map((i) => [0, 1, 2].map((j) => dot(a[i] as V3, t[j] as V3))) as M3;
+}
+
+
+/** Rotação de `ang` (rad) em torno do eixo unitário `e` (Rodrigues). */
+function rotacaoEmTorno(e: V3, ang: number): M3 {
+  const s = Math.sin(ang);
+  const c = Math.cos(ang);
+  const k = 1 - c;
+  return [
+    [c + e[0] * e[0] * k, e[0] * e[1] * k - e[2] * s, e[0] * e[2] * k + e[1] * s],
+    [e[1] * e[0] * k + e[2] * s, c + e[1] * e[1] * k, e[1] * e[2] * k - e[0] * s],
+    [e[2] * e[0] * k - e[1] * s, e[2] * e[1] * k + e[0] * s, c + e[2] * e[2] * k],
+  ];
+}
+
+/** Parte de `v` perpendicular a `d` (unitário). */
+const perpendicular = (v: V3, d: V3): V3 => { const k = dot(v, d); return [v[0] - k * d[0], v[1] - k * d[1], v[2] - k * d[2]]; };
+
+/** Resultado da excentricidade de uma redução: a rotação já girada para o alinhamento, os deslocamentos de eixo (mundo) e o lateral da ligação de referência (local). */
+interface Excentrica {
+  r: M3;
+  deslocamentos: V3[];
+  lateralRef: V3;
+}
+
+/**
+ * Redução excêntrica (ficha B6b): se a ligação MENOR da família tem o eixo deslocado em relação ao da MAIOR (Dx do catálogo, lido da posição das
+ * ligações), gira a instância em torno do eixo comum até o deslocamento cair no lado do `alinhamento`. `null` se os eixos coincidem (luva de
+ * redução concêntrica) ou se a conexão não tem duas bocas.
+ */
+function excentrica(lista: LigacaoResolvida[], conexao: ConexaoEncontro, r: M3): Excentrica | null {
+  if (conexao.tipo !== 'reducao' || lista.length !== 2) return null;
+  const iRef = (conexao.diametros[1] ?? 0) > (conexao.diametros[0] ?? 0) ? 1 : 0;
+  const iOut = 1 - iRef;
+  const ref = lista[iRef];
+  const out = lista[iOut];
+  const uRef = conexao.direcoes[iRef];
+  if (!ref || !out || !uRef) return null;
+  const dRef = ref.direcao as V3;
+  const dOut = out.direcao as V3;
+  const rel: V3 = [out.posicao[0] - ref.posicao[0], out.posicao[1] - ref.posicao[1], out.posicao[2] - ref.posicao[2]];
+  const lateral = perpendicular(rel, dOut);
+  const lateralRef = perpendicular(ref.posicao as V3, dRef);
+  if (norma(lateral) < 1e-9) return null;
+  const u = unitario(uRef);
+  if (!u) return null;
+  const alvo = direcaoDoDeslocamento(u, conexao.alinhamento ?? alinhamentoDaReducao(conexao.familiaId));
+  const atual = perpendicular(aplica(r, lateral), u);
+  const ang = Math.atan2(dot(u, cross(atual, alvo)), dot(atual, alvo));
+  const r2 = multiplica(rotacaoEmTorno(u, ang), r);
+  const w = aplica(r2, lateral);
+  return { r: r2, deslocamentos: lista.map((_, k) => (k === iOut ? w : ([0, 0, 0] as V3))), lateralRef };
 }
 
 /** Decompõe `R = Rz(rotation)·Ry(i0)·Rz(i1)` (convenção do modelo). */
@@ -237,15 +301,29 @@ export function posicionarConexao(familia: Familia, ponto: PontoSegmento, conexa
       if (criterio === 'dn' && lista.some((l, k) => !iguais(l.diametro * 1000, conexao.diametros[k] ?? 0))) continue;
       if (criterio === 'ordem' && !ordemConsistente(lista, conexao.diametros)) continue;
       const locais = lista.map((l) => l.direcao as V3);
-      const r = rotacaoQueAlinha(locais, conexao.direcoes);
-      if (!r) continue;
+      const r0 = rotacaoQueAlinha(locais, conexao.direcoes);
+      if (!r0) continue;
+      // Redução excêntrica (B6b): gira a instância em torno do eixo comum até o eixo do trecho menor cair no lado do alinhamento.
+      const ex = excentrica(lista, conexao, r0);
+      const r = ex?.r ?? r0;
       const o = decompor(r);
       // Luva de duas ligações (ficha C3): a origem da família fica numa boca, então o CENTRO entre as bocas é que vai ao ponto de encontro.
       const centro: V3 = lista.length === 2 && conexao.tipo === 'luva' ? [0, 1, 2].map((k) => ((lista[0]?.posicao[k] ?? 0) + (lista[1]?.posicao[k] ?? 0)) / 2) as V3 : [0, 0, 0];
       const deslocado = aplica(r, centro);
-      const recuosComSinal = lista.map((l) => (l.encaixe === undefined ? 0 : Math.hypot(l.posicao[0] - centro[0], l.posicao[1] - centro[1], l.posicao[2] - centro[2]) - (l.encaixe.tipo === 'bolsa' ? l.encaixe.profundidade : 0)));
-      const recuos = recuosComSinal.map((r) => Math.max(0, r));
-      return { x: ponto[0] - deslocado[0], y: ponto[1] - deslocado[1], z: ponto[2] - deslocado[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, ...(tipo ? { typeId: tipo.typeId } : {}) };
+      // O ponto de encontro fica no eixo do trecho maior: tira o lateral da ligação de referência (zero nas reduções do catálogo, cuja origem é a boca grande).
+      const lateralRef = ex ? aplica(r, ex.lateralRef) : ([0, 0, 0] as V3);
+      // Redução: recuo AXIAL (a ligação menor está fora do eixo) e COM sinal; o resto segue a distância ao centro, limitada a 0.
+      const ehRed = conexao.tipo === 'reducao';
+      const recuosComSinal = lista.map((l) => {
+        if (l.encaixe === undefined) return 0;
+        const rel: V3 = [l.posicao[0] - centro[0], l.posicao[1] - centro[1], l.posicao[2] - centro[2]];
+        const distancia = ehRed ? dot(rel, l.direcao as V3) : norma(rel);
+        return distancia - (l.encaixe.tipo === 'bolsa' ? l.encaixe.profundidade : 0);
+      });
+      // Redução: a ponta do tubo entra na bolsa grande da luva de redução soldável (recuo negativo); nas demais peças o recuo vai de 0 para cima.
+      const recuos = ehRed ? recuosComSinal : recuosComSinal.map((v) => Math.max(0, v));
+      const deslocamentos = (ex?.deslocamentos ?? lista.map((): V3 => [0, 0, 0])).map((v): [number, number, number] => [v[0], v[1], v[2]]);
+      return { x: ponto[0] - deslocado[0] - lateralRef[0], y: ponto[1] - deslocado[1] - lateralRef[1], z: ponto[2] - deslocado[2] - lateralRef[2], rotation: o.rotation, inclinacao: o.inclinacao, values, ligacoes: lista.map((l) => l.id), recuos, recuosComSinal, deslocamentos, ...(tipo ? { typeId: tipo.typeId } : {}) };
     }
   }
   return null;

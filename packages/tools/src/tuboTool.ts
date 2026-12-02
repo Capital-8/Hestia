@@ -9,6 +9,7 @@ import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
 import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, pontasDoTubo, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { aparar, derivarNoMeio, garantirFamilias, inserirConexao, type Aparo } from './tuboDerivacao.ts';
+import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import type { PointerInfo, ToolEnv } from './types.ts';
@@ -167,8 +168,20 @@ export class TuboTool extends ToolBase {
     this.meio = sob;
     if (sob) return { xyz: sob.xyz, alvo: null, derivacao: true };
     // Declividade (M2): o ponto FINAL livre sobe ou desce em % da distância em planta; ponto encaixado ou derivação mantém a cota do alvo.
-    const z = ehFim && this.inicio && this.opc.declividade !== 0 ? this.inicio.xyz[2] + (this.opc.declividade / 100) * Math.hypot(at.x - this.inicio.xyz[0], at.y - this.inicio.xyz[1]) : this.opc.z;
+    const z = ehFim && this.inicio && this.opc.declividade !== 0 ? this.inicio.xyz[2] + (this.opc.declividade / 100) * Math.hypot(at.x - this.inicio.xyz[0], at.y - this.inicio.xyz[1]) : this.cotaLivre(ctx, ehFim);
     return { xyz: [at.x, at.y, z], alvo: null };
+  }
+
+  /**
+   * Cota do ponto livre. Saindo da ponta aberta de um tubo cujo eixo a redução excêntrica deslocou (B6b), a cota da ferramenta difere da ponta por
+   * até Dx do catálogo: é o mesmo nível (o programa deslocou o eixo), não uma prumada de poucos milímetros. Fora disso vale a da ferramenta.
+   */
+  private cotaLivre(ctx: ContextoTraco, ehFim: boolean): number {
+    const projeto = this.env.project();
+    const dono = ehFim && this.inicio?.alvo ? projeto.elements[this.inicio.alvo.componentId] : undefined;
+    if (!isComponent(dono) || dono.familyId !== ctx.familia.id || !this.inicio) return this.opc.z;
+    const tol = dxMaximoDaReducao(projeto, regrasDoDominio(ctx));
+    return tol > 0 && Math.abs(this.opc.z - this.inicio.xyz[2]) <= tol + 1e-4 ? this.inicio.xyz[2] : this.opc.z;
   }
 
   /** Tubo da mesma família sob `at`: qualquer cota se o tipo deriva; só na cota da ferramenta se não deriva (o bloqueio avisa o motivo). */
@@ -245,7 +258,8 @@ export class TuboTool extends ToolBase {
     // Luva: trechos em linha reta e do mesmo DN se ligam direto (o tubo é contínuo, não precisa de peça).
     if (r.conexao.tipo === 'luva' && !this.cfg.luvaEmLinha) return direto();
     const alvos = [{ componentId: pt.alvo.componentId, ligacaoId: pt.alvo.ligacaoId }, { componentId: id, ligacaoId: minha }];
-    const pos = inserirConexao(this.env, r.conexao, pt.xyz, alvos, avisos);
+    // `pt.xyz` está no eixo do trecho NOVO (índice 1 da conexão); na redução excêntrica a peça fica no eixo do trecho maior (B6b).
+    const pos = inserirConexao(this.env, r.conexao, pt.xyz, alvos, avisos, 1);
     if (!pos) return direto();
     // Tubo entra na bolsa (ficha P2): cada trecho recua do encontro até a ponta ficar dentro da bolsa.
     this.aparos.push({ id: pt.alvo.componentId, ponta: pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', recuo: pos.recuos[0] ?? 0 }, { id, ponta, recuo: pos.recuos[1] ?? 0 });
@@ -296,8 +310,9 @@ export class TuboTool extends ToolBase {
         garantirFamilias(this.env, ctx, regrasDoDominio(ctx), a.derivacao === true || b.derivacao === true);
         this.aparos = [];
         cadeia.forEach((c, k) => {
-          const de = pts[k] as PontoTubo;
-          const para = pts[k + 1] as PontoTubo;
+          // Pontos REAIS do trecho: o eixo do projeto mais o deslocamento das reduções excêntricas (B6b); sem elas são os pontos clicados.
+          const de = (v.trechos?.[k]?.de ?? pts[k]) as PontoTubo;
+          const para = (v.trechos?.[k]?.para ?? pts[k + 1]) as PontoTubo;
           const novo: TrechoEncontro = { a: de.xyz, b: para.xyz, dn: dns[k] as number };
           this.env.exec({ type: 'addComponent', component: c });
           // O início de cada trecho liga ao fim do anterior pelo mesmo caminho dos cantos em L (`ligarPonta`).

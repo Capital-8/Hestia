@@ -77,6 +77,21 @@ export function centroDaPeca(p: Project, c: Component): V3 {
   return [c.x, c.y, c.z];
 }
 
+/**
+ * Deslocamento lateral (m, mundo) do eixo do tubo ligado à porta `ligacaoId` da peça `c` em relação ao centro do nó (ficha B6b): só a
+ * redução excêntrica tem portas com eixos distintos (a boca menor fica Dx = (De - Db) / 2 do eixo da maior, lido da posição da porta no
+ * catálogo). Zero nas demais peças.
+ */
+export function lateralDaPorta(p: Project, c: Component, ligacaoId: string): V3 {
+  if (categoriaDaFamilia(c.familyId)?.categoria !== 'reducao') return [0, 0, 0];
+  const porta = portasNoMundo(p, c).find((l) => l.id === ligacaoId);
+  if (!porta) return [0, 0, 0];
+  const v = subV(porta.posicaoMundo, centroDaPeca(p, c));
+  const d = unitarioV(porta.direcaoMundo);
+  const k = dotV(v, d);
+  return [v[0] - k * d[0], v[1] - k * d[1], v[2] - k * d[2]];
+}
+
 /** Vizinho da ligação `ligacaoId` de `c` e a ligação dele; `undefined` se está aberta. */
 export function vizinhoDe(p: Project, c: Component, ligacaoId: string): { comp: Component; ligacaoId: string } | undefined {
   const cx = c.ligacoes?.[ligacaoId];

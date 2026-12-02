@@ -80,9 +80,13 @@ describe('redução automática entre bitolas (Krona)', () => {
     expect(L(75)).toBeLessThan(1000 - 1);
   });
 
-  // Pendência conhecida (não fechada nesta ficha): a excêntrica desloca o eixo do lado pequeno em Dx = (De − Db) / 2 (13,05 mm
-  // para 100 x 75) e a ferramenta desenha os dois trechos no mesmo eixo. Ver o teste documentado abaixo.
-  it.todo('a rede 100 → 75 não acusa afastamento nem incompatibilidade (PENDENTE: deslocar o trecho menor em Dx)');
+  // B6b: a excêntrica desloca o eixo do lado pequeno em Dx = (De − Db) / 2 (13,05 mm para 100 x 75; fundo comum por padrão) e a ferramenta
+  // desenha o trecho menor nesse eixo: a rede não acusa afastamento nem incompatibilidade.
+  it('a rede 100 → 75 não acusa afastamento nem incompatibilidade (o trecho menor fica deslocado Dx, alinhado pelo fundo)', () => {
+    const { ctx } = ambiente(ESG);
+    desenhar(ctx, [[100, [0, 0], [1, 0]], [75, [1, 0], [2, 0]]]);
+    expect(problemas(ctx).map((d) => d.codigo)).toEqual([]);
+  });
 
   it('cada tubo para na distância que o catálogo manda (ponta dentro da bolsa pequena)', () => {
     const { ctx } = ambiente(ESG);
@@ -104,14 +108,13 @@ describe('redução automática entre bitolas (Krona)', () => {
     expect(reducoes[0]?.typeId).toBe('cod0656');
   });
 
-  it('documenta a pendência da excêntrica: a única acusação é o desvio lateral de Dx (13,05 mm) e a declividade do DN 75 plano', () => {
+  it('a excêntrica 100 → 75 não acusa nenhum problema de rede (antes: afastada de Dx = 13,05 mm); o DN 75 fica 13 mm abaixo do eixo do DN 100', () => {
     const { ctx } = ambiente(ESG);
     desenhar(ctx, [[100, [0, 0], [1, 0]], [75, [1, 0], [2, 0]]]);
-    const codigos = problemas(ctx).map((d) => d.codigo).sort();
-    expect(codigos).toEqual(['conexao_afastada']);
-    const afastada = problemas(ctx).find((d) => d.codigo === 'conexao_afastada');
-    expect(afastada?.valor).toBeGreaterThan(13);
-    expect(afastada?.valor).toBeLessThan(13.2);
+    expect(problemas(ctx).map((d) => d.codigo)).toEqual([]);
+    const z = (dn: number): number => Number(porFamilia(ctx, ESG).find((c) => c.values?.DN === dn)?.z);
+    expect(Math.abs(z(100) - z(75))).toBeGreaterThan(0.013);
+    expect(Math.abs(z(100) - z(75))).toBeLessThan(0.0132);
   });
 
   it('par que NÃO existe no catálogo (150 → 50) não insere nada, avisa e não liga os tubos direto', () => {
@@ -131,16 +134,14 @@ describe('redução automática entre bitolas (Krona)', () => {
     expect(luvas[0]?.typeId).toBe('cod0450');
   });
 
-  // Pendência conhecida: a origem da luva soldável fica na bolsa grande, então a ponta do DN 25 deveria ENTRAR 18,6 mm na bolsa
-  // (recuo negativo, alongar o tubo); a ferramenta só encurta (recuo clampado em 0) e a rede acusa 18,6 mm.
-  it('documenta a pendência da luva soldável 25 → 20: o único diagnóstico é a bolsa grande (18,6 mm) não encaixada', () => {
+  // B6b: a origem da luva soldável fica na bolsa grande, então a ponta do DN 25 ENTRA 18,6 mm na bolsa (recuo negativo: o tubo alonga) e a rede não acusa nada.
+  it('a luva soldável 25 → 20 não acusa nada na rede: o DN 25 é alongado até o fundo da bolsa grande (antes: afastada de 18,6 mm)', () => {
     const { ctx } = ambiente(SOL);
     desenhar(ctx, [[25, [0, 0], [1, 0]], [20, [1, 0], [2, 0]]]);
-    const codigos = problemas(ctx).map((d) => d.codigo);
-    expect(codigos).toEqual(['conexao_afastada']);
-    expect(problemas(ctx)[0]?.valor).toBeCloseTo(18.6, 1);
+    expect(problemas(ctx).map((d) => d.codigo)).toEqual([]);
+    const L25 = Number(porFamilia(ctx, SOL).find((c) => c.values?.DN === 25)?.values?.L);
+    expect(L25).toBeCloseTo(1018.6, 1);
   });
-  it.todo('a luva soldável 25 → 20 não acusa nada na rede (PENDENTE: recuo negativo na bolsa grande)');
 
   it('soldável 110 → 75 usa o par 110x75 (COD 589)', () => {
     const { ctx } = ambiente(SOL);

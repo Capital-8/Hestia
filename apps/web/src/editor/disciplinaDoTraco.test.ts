@@ -23,9 +23,11 @@ describe('aviso de disciplina ao traçar rede (B9, defeito 5; decisão do dono: 
     expect(JSON.stringify(p)).toBe(antes);
   });
 
-  it('quem já escolheu uma disciplina pessoal não recebe aviso', () => {
-    expect(disciplinaParaTracar('tubo', { ...planta, minhaDisciplina: 'arquitetura' }, p)).toBeNull();
+  it('quem já escolheu uma disciplina pessoal que deixa a rede em meio-tom TAMBÉM recebe o aviso (B6b); a disciplina da própria rede não avisa', () => {
+    expect(disciplinaParaTracar('tubo', { ...planta, minhaDisciplina: 'arquitetura' }, p)).toBe('hidrossanitario');
+    expect(disciplinaParaTracar('eletroduto', { ...planta, minhaDisciplina: 'arquitetura' }, p)).toBe('eletrico');
     expect(disciplinaParaTracar('tubo', { ...planta, minhaDisciplina: 'hidrossanitario' }, p)).toBeNull();
+    expect(disciplinaParaTracar('eletroduto', { ...planta, minhaDisciplina: 'eletrico' }, p)).toBeNull();
   });
 
   it('outras ferramentas e a vista 3D não geram aviso', () => {

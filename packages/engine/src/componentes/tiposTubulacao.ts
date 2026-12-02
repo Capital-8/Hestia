@@ -1,5 +1,8 @@
 import { CONEXOES_POR_DOMINIO, type RegrasConexao } from './conexoesAutomaticas.ts';
 import { TRECHO_MINIMO_ENTRE_CONEXOES, type ParDireto } from './conformidadeConexoes.ts';
+import { ALINHAMENTO_PADRAO, registrarFonteDeAlinhamento, type AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
+
+export type { AlinhamentoExcentrica };
 
 // Tubo mínimo entre conexões vizinhas (mm). CONFERIR contra o fabricante/projeto; valor provisório (definição e motivo em `conformidadeConexoes.ts`).
 export { TRECHO_MINIMO_ENTRE_CONEXOES };
@@ -41,6 +44,13 @@ export interface TipoTubulacao {
   semConexoes?: boolean;
   /** Raio mínimo de curvatura, só para tipo `semConexoes`. CONFERIR. */
   raioMinimoCurvatura?: RaioMinimoCurvatura;
+  /**
+   * Redução EXCÊNTRICA (ficha B6b): de que lado fica a geratriz comum das duas bocas, 'fundo' (padrão no esgoto, decisão do dono em
+   * 2026-11-26) ou 'topo'. DADO EDITÁVEL, CONFERIR: o painel do tubo troca este valor (`definirAlinhamentoExcentrica`). O deslocamento em si
+   * (Dx = (De - Db) / 2) vem do catálogo, lido da família da redução; este campo só escolhe o lado. Só o tipo cuja redução tem eixos
+   * distintos usa o campo (a luva de redução soldável é concêntrica e o ignora). Convenção de sinal em `alinhamentoExcentrica.ts`.
+   */
+  alinhamentoExcentrica?: AlinhamentoExcentrica;
 }
 
 /** Regra provisória do raio mínimo (CONFERIR): vezes o diâmetro externo. NÃO é dado de catálogo nem de norma; é o valor editável de partida. */
@@ -55,6 +65,7 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     bitolas: [40, 50, 75, 100, 150, 200, 250],
     trechoMinimoEntreConexoes: TRECHO_MINIMO_ENTRE_CONEXOES,
     paresDiretos: [],
+    alinhamentoExcentrica: 'fundo',
     regras: {
       tubo: 'fam_krona_esgoto_tubo_corte',
       curva90: 'fam_krona_esgoto_joelho90',
@@ -136,6 +147,28 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     regras: { tubo: 'fam_tigre_tigreflex_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
   },
 ];
+
+/** Alinhamento da redução excêntrica do tipo (o padrão 'fundo' se o tipo não declara). */
+export const alinhamentoDoTipo = (tipo: TipoTubulacao | undefined): AlinhamentoExcentrica => tipo?.alinhamentoExcentrica ?? ALINHAMENTO_PADRAO;
+
+// O motor (`posicionarConexao`) lê o alinhamento do tipo pela família da redução: o campo do tipo é a única fonte.
+registrarFonteDeAlinhamento((reducaoId) => TIPOS_TUBULACAO.find((t) => t.regras.reducao === reducaoId)?.alinhamentoExcentrica);
+
+/** O tipo de tubulação do trecho `tuboId` tem redução excêntrica com alinhamento editável? (o seletor do painel só aparece nele). */
+export function tipoTemAlinhamentoExcentrica(tuboId: string): boolean {
+  return tipoDaFamiliaDeTubo(tuboId)?.alinhamentoExcentrica !== undefined;
+}
+
+/**
+ * Troca o alinhamento da redução excêntrica do tipo do trecho `tuboId` ('fundo' ou 'topo'). Vale para os próximos traçados, trocas de
+ * bitola e movimentos; o que já está desenhado não muda. Devolve falso se o tipo não tem o campo.
+ */
+export function definirAlinhamentoExcentrica(tuboId: string, valor: AlinhamentoExcentrica): boolean {
+  const tipo = tipoDaFamiliaDeTubo(tuboId);
+  if (!tipo || tipo.alinhamentoExcentrica === undefined) return false;
+  tipo.alinhamentoExcentrica = valor;
+  return true;
+}
 
 /** Tipo cujo trecho de tubo é a família `tuboId`. */
 export function tipoDaFamiliaDeTubo(tuboId: string): TipoTubulacao | undefined {

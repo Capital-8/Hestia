@@ -120,6 +120,13 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
   noNo(a, 'a');
   noNo(b, 'b');
   partes.push({ de: [...a.xyz], para: [...b.xyz], recuoDe: recuoNovo.a, recuoPara: recuoNovo.b });
+  // Recuo NEGATIVO (ficha B6b, luva de redução soldável: a ponta do tubo entra na bolsa grande e o tubo ALONGA): o corte não pode passar do `L` máximo da família.
+  const max = familia.parametros.find((q) => q.id === 'L')?.max;
+  const alongado = max === undefined ? undefined : partes.find((t) => (t.recuoDe < -1e-9 || t.recuoPara < -1e-9) && (comprimento(t.de, t.para) - t.recuoDe - t.recuoPara) * 1000 > max + 1e-6);
+  if (alongado && max !== undefined) {
+    // units-ok: mensagem em mm por contrato do motor (parâmetros da família em mm)
+    return { bloqueio: `o tubo de ${Math.round((comprimento(alongado.de, alongado.para) - alongado.recuoDe - alongado.recuoPara) * 1000)} mm, com a ponta dentro da bolsa da conexão, passa do comprimento máximo da família (${Math.round(max)} mm). Divida o trecho com um ponto intermediário.`, avisos: [], codigo: null };
+  }
 
   const trechos: TrechoViabilidade[] = [];
   const prumadas: PrumadaViabilidade[] = [];

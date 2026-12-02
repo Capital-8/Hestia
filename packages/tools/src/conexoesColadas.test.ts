@@ -141,13 +141,10 @@ describe('equivalente no esgoto: Krona DN 100 saindo de um joelho, trecho trocad
     expect(L(curto[0])).toBeGreaterThanOrEqual(10 - 1e-6);
   });
 
-  it('a rede não acusa conexões coladas nem incompatibilidade; o único afastamento é o da excêntrica fora do eixo (B6, conhecido)', () => {
+  it('a rede não acusa conexões coladas, incompatibilidade nem afastamento: a excêntrica fica no eixo do DN 100 e o DN 75 desloca Dx (B6b)', () => {
     const { ctx, segundo } = montar();
     trocarBitolaDoTubo(ctx.env, segundo.id, 75);
-    expect(dasEmendas(ctx)).toEqual(['conexao_afastada']);
-    const af = diagnosticarRede(ctx.store.project).find((d) => d.codigo === 'conexao_afastada');
-    expect(af?.valor).toBeGreaterThan(13);
-    expect(af?.valor).toBeLessThan(13.2);
+    expect(dasEmendas(ctx)).toEqual([]);
   });
 });
 

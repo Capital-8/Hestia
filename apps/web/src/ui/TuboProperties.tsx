@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactElement } from 'react';
-import { bitolasDoTubo, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo } from '@hestia/engine';
+import { alinhamentoDoTipo, bitolasDoTubo, definirAlinhamentoExcentrica, TIPOS_TUBULACAO, tipoDaFamiliaDeTubo, tipoTemAlinhamentoExcentrica, type AlinhamentoExcentrica } from '@hestia/engine';
 import { FAMILIA_ELETRODUTO, FAMILIA_TUBO_PADRAO, opcoesEletroduto, opcoesTubo, type ModoCota } from '@hestia/tools';
 import { useProject } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
@@ -11,6 +11,10 @@ const DN_COMUNS = [32, 40, 50, 75, 100, 150, 200];
 
 /** Modos de mudança de cota (ficha B4); rótulos fixos em português, como o painel de material do corpo. */
 const MODOS_COTA: ReadonlyArray<{ id: ModoCota; nome: string }> = [{ id: 'subir_primeiro', nome: 'Subir primeiro' }, { id: 'andar_primeiro', nome: 'Andar primeiro' }, { id: 'diagonal', nome: 'Diagonal' }];
+
+/** Alinhamento da redução excêntrica (ficha B6b); rótulos fixos em português, como o modo de mudança de cota. Convenção: `alinhamentoExcentrica.ts` do motor. */
+const ALINHAMENTOS: ReadonlyArray<{ id: AlinhamentoExcentrica; nome: string }> = [{ id: 'fundo', nome: 'Fundo' }, { id: 'topo', nome: 'Topo' }];
+const DICA_ALINHAMENTO = 'Fundo: a geratriz inferior das duas bocas fica alinhada (o eixo do tubo menor desce). Topo: a superior (o eixo do menor sobe). Vale para os próximos trechos, trocas de bitola e movimentos deste tipo.';
 
 /**
  * Painel de colocação da ferramenta Tubo (ficha C5): família de tubo, DN e altura (z) dos pontos clicados. Com `eletrico` serve à
@@ -67,6 +71,13 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
       <Row label={t('tubo_altura')} htmlFor="place-tubo-z">
         <NumField id="place-tubo-z" quantity="length" value={opc.z} onCommit={(v) => { opc.z = v; redesenhar((n) => n + 1); }} />
       </Row>
+      {!eletrico && tipoTemAlinhamentoExcentrica(atual) ? (
+        <Row label="Alinhamento da excêntrica" htmlFor="place-tubo-alinhamento">
+          <select id="place-tubo-alinhamento" className="select" title={DICA_ALINHAMENTO} value={alinhamentoDoTipo(tipoDaFamiliaDeTubo(atual))} onChange={(e) => { definirAlinhamentoExcentrica(atual, e.target.value as AlinhamentoExcentrica); redesenhar((n) => n + 1); }}>
+            {ALINHAMENTOS.map((a) => <option key={a.id} value={a.id}>{a.nome}</option>)}
+          </select>
+        </Row>
+      ) : null}
       <Row label="Mudança de cota" htmlFor="place-tubo-modocota">
         <select id="place-tubo-modocota" className="select" value={opc.modoCota} onChange={(e) => { opc.modoCota = e.target.value as ModoCota; redesenhar((n) => n + 1); }}>
           {MODOS_COTA.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}

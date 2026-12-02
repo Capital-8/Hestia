@@ -153,6 +153,8 @@ function dnAcimaDoLimite(p: Project, c: Component, lig: LigacaoNoMundo, limite: 
 function diagnosticarInclinacao(p: Project, c: Component, noMundo: Map<Id, LigacaoNoMundo[]>, out: Diagnostico[]): void {
   const ligs = noMundo.get(c.id) ?? [];
   if (ligs.length !== 2) return;
+  // Redução excêntrica (ficha B6b): o desnível entre as bocas é o deslocamento de eixo do catálogo (Dx), não declividade de trecho.
+  if (categoriaDaFamilia(c.familyId)?.categoria === 'reducao') return;
   const [a, b] = ligs;
   if (!a || !b || a.dominio !== b.dominio || a.secao !== 'redonda') return;
   const limite = LIMITES_DECLIVIDADE[a.dominio];

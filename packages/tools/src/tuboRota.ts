@@ -1,12 +1,13 @@
 import { avaliarDerivacao, avaliarEncontro, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
-import { tuboSob, type PontoTubo } from './tuboGeometria.ts';
+import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
 import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, planejarCaminhoOrtogonal, type CaminhoOrtogonal, type Eixo } from './tuboCaminho.ts';
 import { semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } from './tuboPrumada.ts';
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
 import { diametroExterno, viabilidadeDoTrecho } from './tuboViabilidade.ts';
+import { dxMaximoDaReducao, trechosComExcentrica, type TrechoDeslocado } from './tuboExcentrica.ts';
 
 /*
  * Rota até o alvo e conferência da cadeia (fase 4, ficha F5; a parte de `planejar` e `verificar` que morava no `tuboTool.ts`).
@@ -59,6 +60,11 @@ export interface Verificacao {
   pts: PontoTubo[];
   cadeia: Array<Component | null>;
   dns?: number[];
+  /**
+   * Pontos REAIS de cada trecho (ficha B6b): `pts` são os pontos clicados (o eixo do projeto) e aqui entram os deslocamentos de eixo das reduções
+   * excêntricas. Sem excêntrica são os mesmos pontos de `pts`. Ausente quando a verificação bloqueou antes de montar a cadeia.
+   */
+  trechos?: TrechoDeslocado[];
 }
 
 const iguais = (x: number, y: number): boolean => Math.abs(x - y) <= 0.5;
@@ -142,26 +148,31 @@ export function conferirCadeia(e: EntradaRota, plano: PlanoCadeia, avisos: strin
   const { pts, dns } = plano;
   const a = pts[0] as PontoTubo;
   const b = pts[pts.length - 1] as PontoTubo;
-  const cadeia = pts.slice(1).map((q, k) => trechoDeTubo((pts[k] as PontoTubo).xyz, q.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId }));
-  if (cadeia.some((c) => !c)) return { bloqueio: null, pts, cadeia, dns };
+  // Redução excêntrica (B6b): só calcula se há nó com bitola diferente ou ponta ligada a tubo existente.
+  const talvezExcentrica = e.regras !== null && e.regras.reducao !== '' && (dns.some((d) => !iguais(d, dns[0] as number)) || a.alvo !== null || b.alvo !== null);
+  const excentrica = trechosComExcentrica(e.projeto, talvezExcentrica ? e.regras : null, talvezExcentrica && e.regras ? familiasDasRegras(e.projeto, e.regras) : {}, e.ctx.familia.id, pts, dns);
+  const trechos = excentrica.trechos;
+  if (excentrica.bloqueio) return { bloqueio: { ...excentrica.bloqueio, naFala: true }, pts, cadeia: [], dns };
+  const cadeia = trechos.map((t, k) => trechoDeTubo(t.de.xyz, t.para.xyz, e.ctx.familia, dns[k] as number, { id: newId('cm'), levelId: e.levelId }));
+  if (cadeia.some((c) => !c)) return { bloqueio: null, pts, cadeia, dns, trechos };
   if (exigirPecas && e.regras) {
     const falta = pecaFaltando(e, plano, familiasDasRegras(e.projeto, e.regras));
-    if (falta) return { bloqueio: falta, pts, cadeia, dns };
+    if (falta) return { bloqueio: falta, pts, cadeia, dns, trechos };
   }
   const regras = e.regras;
   const derivando = a.derivacao === true || b.derivacao === true;
   const joelhos = pts.map((q, k) => (k > 0 && k < pts.length - 1 ? recuosDoJoelho(e.projeto, regras, dns[k - 1] as number, (pts[k - 1] as PontoTubo).xyz, q.xyz, (pts[k + 1] as PontoTubo).xyz, dns[k]) : ([0, 0] as [number, number])));
   const viabilidade = (de: PontoTubo, para: PontoTubo, dn: number, recuos?: { a: number; b: number }) => viabilidadeDoTrecho(e.projeto, e.ctx.familia, e.ctx.pontas.inicio.dominio, regras, dn, de, para, recuos, e.luvaEmLinha);
   for (let k = 0; k < cadeia.length; k++) {
-    const viab = viabilidade(pts[k] as PontoTubo, pts[k + 1] as PontoTubo, dns[k] as number, { a: (joelhos[k] as [number, number])[1], b: (joelhos[k + 1] as [number, number])[0] });
+    const viab = viabilidade((trechos[k] as TrechoDeslocado).de, (trechos[k] as TrechoDeslocado).para, dns[k] as number, { a: (joelhos[k] as [number, number])[1], b: (joelhos[k + 1] as [number, number])[0] });
     if (viab.bloqueio) {
       let sugestao = sugestaoDeBloqueio(regras, viab.codigo, a, b, viab.faltam, (c) => viabilidade(a, c, dns[0] as number).bloqueio === null);
       if (!sugestao && derivando && (viab.codigo === 'trecho_curto' || viab.codigo === 'conexoes_se_tocam')) sugestao = 'Sugestão: derive mais longe das conexões vizinhas ou alongue o trecho.';
-      return { bloqueio: { motivo: viab.bloqueio, sugestao, naFala: true }, pts, cadeia, dns };
+      return { bloqueio: { motivo: viab.bloqueio, sugestao, naFala: true }, pts, cadeia, dns, trechos };
     }
     avisos.push(...viab.avisos);
   }
-  return { bloqueio: null, pts, cadeia, dns };
+  return { bloqueio: null, pts, cadeia, dns, trechos };
 }
 
 /** Quadro da rota: gira o mundo em torno de `o` para o eixo X ficar ao longo da corrida (os joelhos de 90° valem em qualquer ângulo de tubo). */
@@ -296,11 +307,37 @@ function verificarComDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, aviso
   return erroRota ?? erroReta ?? semRota;
 }
 
+/** DN (mm) do tubo da mesma família a que a ponta `pt` está presa (tubo aberto ou meio de tubo); `null` se não é tubo (dispositivo, caixa) ou a ponta é livre. */
+function dnDaPonta(e: EntradaRota, pt: PontoTubo): number | null {
+  if (pt.derivacao) return tuboSob(e.projeto, e.ctx.familia.id, pt.xyz, 1e-6, 1e-6)?.ext.dn ?? null;
+  const o = pt.alvo ? e.projeto.elements[pt.alvo.componentId] : undefined;
+  return o && 'familyId' in o && o.familyId === e.ctx.familia.id ? (extremosDoTubo(e.projeto, o as Component)?.dn ?? null) : null;
+}
+
+/**
+ * Redução excêntrica (ficha B6b): as duas pontas presas a tubos, com bitola diferente da do trecho, podem diferir em cota só porque o programa
+ * deslocou o eixo de um dos tubos (Dx do catálogo por redução). Esse desnível não é prumada: o planejamento trata as pontas no mesmo nível
+ * (a ponta que NÃO é derivação sobe ou desce no plano, só no plano) e `trechosComExcentrica` fecha com o eixo real. Fora disso devolve as pontas como vieram.
+ */
+function nivelarPontas(e: EntradaRota, a: PontoTubo, b: PontoTubo): { a: PontoTubo; b: PontoTubo } {
+  const regras = e.regras;
+  const dz = b.xyz[2] - a.xyz[2];
+  const presa = (q: PontoTubo): boolean => q.derivacao === true || q.alvo !== null;
+  if (!regras || regras.reducao === '' || !presa(a) || !presa(b) || Math.abs(dz) < 1e-4 || e.declividade !== 0) return { a, b };
+  const dx = dxMaximoDaReducao(e.projeto, regras);
+  if (dx <= 0 || Math.abs(dz) > 2 * dx + 1e-4) return { a, b };
+  const dns = [dnDaPonta(e, a), dnDaPonta(e, b)];
+  if (dns.every((d) => d === null || iguais(d, e.dn))) return { a, b };
+  const moveB = !b.derivacao;
+  return moveB ? { a, b: { ...b, xyz: [b.xyz[0], b.xyz[1], a.xyz[2]] } } : { a: { ...a, xyz: [a.xyz[0], a.xyz[1], b.xyz[2]] }, b };
+}
+
 /**
  * Verificação do trecho `a`→`b` (a conta única do clique e da prévia). Com ponto do meio de tubo: derivação e rota até o alvo; sem ele,
  * o plano de sempre (prumada, entradas de caixa) conferido por `conferirCadeia`.
  */
-export function verificarTraco(e: EntradaRota, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
+export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avisos: string[]): Verificacao {
+  const { a, b } = nivelarPontas(e, a0, b0);
   const impossivel = bloqueioDeDerivacao(e.ctx, e.regras, a, b);
   if (impossivel) return impossivel;
   if ((a.derivacao || b.derivacao) && e.regras) return verificarComDerivacao(e, a, b, avisos);

@@ -180,9 +180,8 @@ describe('derivação com DN diferente: tubo curto da corrida + redução', () =
     expect(daFamilia(ctx, RED)).toHaveLength(1);
     const dns = daFamilia(ctx, ESG).map(DN).sort((x, y) => x - y);
     expect(dns).toEqual([75, 100, 100, 100]);
-    // Pendência B6 já registrada: a redução excêntrica 100 x 75 fica 13,07 mm fora do eixo; nada além disso (sem incompatível nem coladas).
-    expect(avisosDeRede(ctx).map((d) => d.codigo)).toEqual(['conexao_afastada']);
-    expect(avisosDeRede(ctx)[0]?.valor).toBeCloseTo(13.07, 1);
+    // B6b: o trecho menor fica deslocado Dx (13,07 mm, fundo) e a redução excêntrica fecha: a rede não acusa nada.
+    expect(avisosDeRede(ctx)).toEqual([]);
   });
 
   it('o tubo curto entre o tê e a redução tem pelo menos o mínimo do tipo, e nada fica colado', () => {

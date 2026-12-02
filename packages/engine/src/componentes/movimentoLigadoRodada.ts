@@ -3,7 +3,7 @@ import { trechoMinimoDe } from './conformidadeConexoes.ts';
 import { LIMITES_DECLIVIDADE } from './diagnosticoRede.ts';
 import { orientarSegmento } from './orientarSegmento.ts';
 import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
-import { centroDaPeca, chaveLigacao, classeDe, dotV, lerTuboMov, normaV, portasNoMundo, somaV, subV, unitarioV, vizinhoDe, type TuboLido, type V3 } from './movimentoLigadoRede.ts';
+import { centroDaPeca, chaveLigacao, classeDe, dotV, lateralDaPorta, lerTuboMov, normaV, portasNoMundo, somaV, subV, unitarioV, vizinhoDe, type TuboLido, type V3 } from './movimentoLigadoRede.ts';
 import { resolverPecaDoMovimento, type PernaDaPeca } from './movimentoLigadoPeca.ts';
 import { conferirResultado, nomeDoComponente } from './movimentoLigadoValida.ts';
 import type { AlertaMovimento, Bloqueio, Falha, OpcoesMovimento, PatchComponente, Rodada, TrechoEsticado } from './movimentoLigadoTipos.ts';
@@ -87,7 +87,8 @@ export function rodada(p: Project, ids: readonly Id[], d: V3, rede: ReadonlySet<
   const ancora = (t: TuboLido, fim: 'a' | 'b'): Ancora => {
     const lig = fim === 'a' ? t.a : t.b;
     const v = viva(t.c, lig.id);
-    if (v && classeDe(p, v.comp) === 'peca') return { no: v.comp, pt: centroNovo(v.comp), deslocada: mov.has(v.comp.id) };
+    // Redução excêntrica (B6b): o eixo do tubo ligado passa pelo centro do nó deslocado do lateral da porta (zero nas outras peças).
+    if (v && classeDe(p, v.comp) === 'peca') return { no: v.comp, pt: somaV(centroNovo(v.comp), lateralDaPorta(p, v.comp, v.ligacaoId)), deslocada: mov.has(v.comp.id) };
     if (!v && livre && livre.tuboId === t.c.id && livre.fim === fim) return { no: null, pt: livre.pt, deslocada: true };
     const anda = mov.has(t.c.id) || (v !== undefined && mov.has(v.comp.id));
     return { no: null, pt: anda ? somaV(lig.posicaoMundo, d) : lig.posicaoMundo, deslocada: anda };

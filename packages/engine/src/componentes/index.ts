@@ -37,6 +37,7 @@ export * from './resolvedorNo.ts';
 export * from './viabilidadeNo.ts';
 export * from './sugestaoCota.ts';
 export * from './tiposTubulacao.ts';
+export { ALINHAMENTO_PADRAO, alinhamentoDaReducao, direcaoDoDeslocamento } from './alinhamentoExcentrica.ts';
 export { conferirLinha, empacotarLinha, lacunaMinima, motivoColada, motivoColadas, parDiretoPermitido, rotuloDaCategoria, trechoMinimoDe, type CategoriaPeca, type Colada, type ParDireto, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
 export { categoriaDaFamilia } from './categoriaPeca.ts';
 export * from './curvasEntreCaixas.ts';

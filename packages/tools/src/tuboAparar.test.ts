@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { diagnosticarRede } from '@hestia/engine';
 import { opcoesTubo } from './tuboTool.ts';
 import { opcoesEletroduto } from './eletrodutoTool.ts';
 import { clickAt, tool } from './testEnv.ts';
@@ -85,7 +86,7 @@ describe('Estender até o meio de outro tubo', () => {
     expect(plano.sugestao).toMatch(/caixa/);
   });
 
-  it('DN diferente (ramal DN 25 na corrida DN 32, soldável): a rota põe tê e redução, mas a redução do catálogo fica 23 mm fora do eixo (B6): o ensaio RECUSA e nada é gravado', () => {
+  it('DN diferente (ramal DN 25 na corrida DN 32, soldável): a rota põe tê e luva de redução (com a ponta do DN 32 na bolsa grande) e FECHA, rede sem afastada (B6b)', () => {
     const ctx = emT(SOL, 32, false, 25);
     const falas: string[] = [];
     ctx.env.say = (m: string) => { falas.push(m); };
@@ -94,8 +95,9 @@ describe('Estender até o meio de outro tubo', () => {
     const t = tool('trim', ctx.env);
     clickAt(t, 1, 0);
     clickAt(t, 1.5, -2);
-    expect(falas.join(' ')).toMatch(/Bloqueado: A rede ficaria com problema/);
-    expect(foto(ctx)).toBe(antes);
+    expect(falas.join(' ')).not.toMatch(/Bloqueado/);
+    expect(foto(ctx)).not.toBe(antes);
+    expect(diagnosticarRede(ctx.store.project).filter((d) => ['conexao_afastada', 'incompativel', 'conexoes_coladas'].includes(d.codigo))).toEqual([]);
   });
 
   it('eixos paralelos: bloqueia com motivo', () => {

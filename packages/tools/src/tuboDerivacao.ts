@@ -18,13 +18,16 @@ export interface Aparo {
 }
 
 /** Instala a conexão `c` em `ponto` e liga cada boca ao trecho correspondente de `alvos` (mesma ordem de `c.direcoes`); null se faltar a família ou a geometria não casar. */
-export function inserirConexao(env: ToolEnv, c: ConexaoEncontro, ponto: PontoSegmento, alvos: Array<{ componentId: Id; ligacaoId: string }>, avisos: string[]): PosicaoConexao | null {
+export function inserirConexao(env: ToolEnv, c: ConexaoEncontro, ponto: PontoSegmento, alvos: Array<{ componentId: Id; ligacaoId: string }>, avisos: string[], noEixoDe?: number): PosicaoConexao | null {
   const fam = env.project().componentFamilies?.[c.familiaId];
   if (!fam) {
     avisos.push(`A família de conexão ${c.familiaId} não está no projeto: trechos ligados direto.`);
     return null;
   }
-  const pos = posicionarConexao(fam, ponto, c);
+  // Redução excêntrica (B6b): `noEixoDe` = índice do trecho cujo eixo passa por `ponto`; a peça fica no eixo do trecho MAIOR (a referência da família).
+  const prova = noEixoDe === undefined ? null : posicionarConexao(fam, ponto, c);
+  const d = prova?.deslocamentos[noEixoDe ?? 0];
+  const pos = posicionarConexao(fam, d ? [ponto[0] - d[0], ponto[1] - d[1], ponto[2] - d[2]] : ponto, c);
   if (!pos) {
     avisos.push(`A família ${c.familiaId} não tem as ligações esperadas: trechos ligados direto.`);
     return null;
@@ -62,16 +65,25 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   if (pos) aparos.push({ id: t.id, ponta: 'b', recuo: pos.recuos[0] ?? 0 }, { id: idT2, ponta: 'a', recuo: pos.recuos[1] ?? 0 }, { id, ponta, recuo: pos.recuos[2] ?? 0 });
 }
 
-/** Encurta a ponta `ponta` do trecho `id` em `recuo` (m) rumo à outra ponta; recuo maior que o trecho é ignorado com aviso. */
+/**
+ * Encurta a ponta `ponta` do trecho `id` em `recuo` (m) rumo à outra ponta; recuo maior que o trecho é ignorado com aviso. Recuo NEGATIVO
+ * (ficha B6b: a ponta do DN maior entra na bolsa grande da luva de redução soldável) ALONGA o tubo para além do ponto de encontro, sem passar do
+ * `L` máximo da família (acima disso o tubo fica como está, com aviso).
+ */
 export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, avisos: string[]): void {
-  if (recuo < 1e-9) return;
+  if (Math.abs(recuo) < 1e-9) return;
   const projeto = env.project();
   const c = projeto.elements[id];
   const ext = isComponent(c) ? extremosDoTubo(projeto, c) : null;
   if (!isComponent(c) || !ext) return;
   const total = comprimentoDoSegmento(ext.a, ext.b);
-  if (recuo >= total - 1e-4) {
+  if (recuo > 0 && recuo >= total - 1e-4) {
     avisos.push('Trecho curto demais para a bolsa da conexão: ele não foi encurtado.');
+    return;
+  }
+  const max = projeto.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === 'L')?.max;
+  if (recuo < 0 && max !== undefined && (total - recuo) * 1000 > max + 1e-6) {
+    avisos.push('Trecho no comprimento máximo da família: ele não foi alongado até o fundo da bolsa da conexão.');
     return;
   }
   const k = recuo / total;

@@ -3,6 +3,7 @@ import { categoriaDaFamilia } from './categoriaPeca.ts';
 import { empacotarLinha, lacunaMinima, motivoColadas, rotuloDaCategoria, trechoMinimoDe } from './conformidadeConexoes.ts';
 import { ligacaoNoMundo, ligacoesCompativeis } from './ligacoesEncaixe.ts';
 import { resolverComponente } from './instancia.ts';
+import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type PosicaoConexao, type TipoConexao } from './posicaoConexao.ts';
 import { trechoDeTubo } from './orientarSegmento.ts';
 import { resolverNo } from './resolvedorNo.ts';
@@ -39,6 +40,24 @@ const tipoConexaoDe = (t: TipoPeca): TipoConexao => (t === 'tampao' ? 'luva' : t
 
 function familiaDe(ctx: Ctx, id: string): Familia | undefined {
   return ctx.p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined;
+}
+
+
+/** Alinhamento da excêntrica do tipo do tubo trocado, no formato da conexão (vazio = o padrão que o motor resolve pela família). */
+const alinhamentoDe = (ctx: Ctx): { alinhamento?: AlinhamentoExcentrica } => (ctx.tipo.alinhamentoExcentrica ? { alinhamento: ctx.tipo.alinhamentoExcentrica } : {});
+
+/**
+ * Ponto do eixo do trecho `k` da redução já posicionada (B6b): `ponto` é o ponto do eixo do trecho `ref` (o do nó, onde o tubo ou a peça
+ * vizinha já estão) e o eixo do trecho `k` passa por ele deslocado pela diferença dos deslocamentos de eixo da redução.
+ */
+function eixoDaPorta(ponto: V3, pos: PosicaoConexao, k: number, ref = 0): V3 {
+  return soma(ponto, subtrai(pos.deslocamentos[k] ?? [0, 0, 0], pos.deslocamentos[ref] ?? [0, 0, 0]));
+}
+
+/** Posiciona a redução de modo que o eixo do trecho 0 (o do nó) passe por `ponto`: o ponto de referência da família fica no eixo do trecho maior. */
+function posicionarNoEixo(fam: Familia, ponto: V3, conexao: ConexaoEncontro): PosicaoConexao | null {
+  const prova = posicionarConexao(fam, ponto, conexao);
+  return prova ? posicionarConexao(fam, subtrai(ponto, prova.deslocamentos[0] ?? [0, 0, 0]), conexao) : null;
 }
 
 /** Id novo e determinístico: `base`, ou `base_2`, `base_3`... se já existe no projeto ou no plano. */
@@ -176,7 +195,7 @@ function reducaoJuntoDaPeca(ctx: Ctx, peca: Component, pernas: Perna[], minha: P
   const n = ctx.novoDn;
   const famR = familiaDe(ctx, ctx.regras.reducao);
   if (!famR) return false;
-  const conexaoR: ConexaoEncontro = { tipo: 'reducao', familiaId: famR.id, direcoes: [nega(minha.dir), minha.dir], diametros: [dP, n] };
+  const conexaoR: ConexaoEncontro = { tipo: 'reducao', familiaId: famR.id, direcoes: [nega(minha.dir), minha.dir], diametros: [dP, n], ...alinhamentoDe(ctx) };
   const pos0 = posicionarConexao(famR, centro, conexaoR);
   if (!pos0) return false;
   const famP = ctx.p.componentFamilies?.[peca.familyId];
@@ -189,8 +208,10 @@ function reducaoJuntoDaPeca(ctx: Ctx, peca: Component, pernas: Perna[], minha: P
   const lacuna = (linha.lacunas[0] ?? 0) / 1000;
   const comTubo = lacuna > 1e-9;
   const centroR = soma(centro, minha.dir, comTubo ? (linha.centros[1] ?? 0) / 1000 : (posP?.recuos[minha.idx] ?? 0) + (pos0.recuos[0] ?? 0));
-  const pos = posicionarConexao(famR, centroR, conexaoR);
+  // Redução excêntrica (B6b): `centroR` está no eixo da peça; o ponto da redução fica no eixo do trecho MAIOR e o eixo do tubo trocado passa por `ponto + desl[1]`.
+  const pos = posicionarConexao(famR, subtrai(centroR, pos0.deslocamentos[0] ?? [0, 0, 0]), conexaoR);
   if (!pos) return false;
+  const eixoT = eixoDaPorta(centroR, pos, 1);
   const T = ctx.tubo;
   const ligT = ponta === 'a' ? T.idA : T.idB;
   const id = adicionarPeca(ctx, famR, `${T.comp.id}_red_${ponta}`, pos);
@@ -203,7 +224,7 @@ function reducaoJuntoDaPeca(ctx: Ctx, peca: Component, pernas: Perna[], minha: P
     ctx.tubosCurtos.push({ elementId: idTubo, familiaId: T.comp.familyId, dn: dP, comprimento: lacuna * 1000, entre: [peca.id, id] });
   } else ctx.conectar.push({ a: id, la: pos.ligacoes[0] ?? '', b: peca.id, lb: minha.id });
   ctx.conectar.push({ a: id, la: pos.ligacoes[1] ?? '', b: T.comp.id, lb: ligT });
-  posicionarPonta(ctx, T, ponta, centroR, recuoT, true);
+  posicionarPonta(ctx, T, ponta, eixoT, recuoT, true);
   ctx.nos.push({ chave: peca.id, tuboId: T.comp.id, recuo: Math.max(0, recuoT), rotulo: ROTULO.reducao });
   ctx.reducoes.push({ elementId: id, familiaId: famR.id, dnMaior: Math.max(dP, n), dnMenor: Math.min(dP, n) });
   return true;
@@ -225,7 +246,8 @@ function substituirPorReducao(ctx: Ctx, peca: Component, pernas: Perna[], minha:
   const famR = familiaDe(ctx, ctx.regras.reducao);
   const dO = outra.dn;
   if (!famR || dO === null || !outra.viz) return false;
-  const pos = posicionarConexao(famR, centro, { tipo: 'reducao', familiaId: famR.id, direcoes: [outra.dir, minha.dir], diametros: [dO, n] });
+  const conexaoR: ConexaoEncontro = { tipo: 'reducao', familiaId: famR.id, direcoes: [outra.dir, minha.dir], diametros: [dO, n], ...alinhamentoDe(ctx) };
+  const pos = posicionarNoEixo(famR, centro, conexaoR);
   if (!pos) return false;
   const T = ctx.tubo;
   const ligT = ponta === 'a' ? T.idA : T.idB;
@@ -233,9 +255,9 @@ function substituirPorReducao(ctx: Ctx, peca: Component, pernas: Perna[], minha:
   for (const l of pernas) soltar(ctx, peca.id, l.id);
   ctx.apagar.push(peca.id);
   ctx.conectar.push({ a: id, la: pos.ligacoes[0] ?? '', b: outra.viz.id, lb: outra.vizLig }, { a: id, la: pos.ligacoes[1] ?? '', b: T.comp.id, lb: ligT });
-  posicionarPonta(ctx, T, ponta, centro, pos.recuos[1] ?? 0);
-  if (outra.vizTubo) posicionarPonta(ctx, outra.vizTubo, pontaDe(outra.vizTubo, outra.vizLig), centro, pos.recuos[0] ?? 0);
-  ctx.nos.push({ chave: peca.id, tuboId: T.comp.id, recuo: pos.recuos[1] ?? 0, rotulo: ROTULO.reducao });
+  posicionarPonta(ctx, T, ponta, eixoDaPorta(centro, pos, 1, 0), pos.recuos[1] ?? 0, true);
+  if (outra.vizTubo) posicionarPonta(ctx, outra.vizTubo, pontaDe(outra.vizTubo, outra.vizLig), centro, pos.recuos[0] ?? 0, true);
+  ctx.nos.push({ chave: peca.id, tuboId: T.comp.id, recuo: Math.max(0, pos.recuos[1] ?? 0), rotulo: ROTULO.reducao });
   ctx.trocadas.push({ elementId: peca.id, familiaAntes: peca.familyId, familiaDepois: famR.id, dnAntes: dP, dnDepois: n });
   ctx.reducoes.push({ elementId: id, familiaId: famR.id, dnMaior: Math.max(dO, n), dnMenor: Math.min(dO, n) });
   return true;
@@ -297,14 +319,14 @@ function tratarDireto(ctx: Ctx, ponta: 'a' | 'b', viz: Tubo, vizLig: string): vo
   if (forcado !== undefined) return desfazer(forcado);
   const sol = resolverNo({ tipo: ctx.tipo, familias: ctx.p.componentFamilies, no: { tipo: 'encontro', trechos: [{ direcao: uV, dn: viz.dn }, { direcao: uT, dn: n }] } });
   const fam = sol.status === 'ok' && sol.conexao.tipo === 'reducao' ? familiaDe(ctx, sol.conexao.familiaId) : undefined;
-  const pos = fam && sol.status === 'ok' ? posicionarConexao(fam, centro, sol.conexao) : null;
+  const pos = fam && sol.status === 'ok' ? posicionarNoEixo(fam, centro, { ...sol.conexao, ...alinhamentoDe(ctx) }) : null;
   if (!fam || !pos) return desfazer(ctx.regras.reducao === '' ? 'este tipo de tubulação não tem redução, então a ligação foi removida.' : 'a redução não pôde ser posicionada, então a ligação foi removida.');
   const id = adicionarPeca(ctx, fam, `${T.comp.id}_red_${ponta}`, pos);
   soltar(ctx, T.comp.id, ligT);
   ctx.conectar.push({ a: id, la: pos.ligacoes[0] ?? '', b: viz.comp.id, lb: vizLig }, { a: id, la: pos.ligacoes[1] ?? '', b: T.comp.id, lb: ligT });
-  posicionarPonta(ctx, T, ponta, centro, pos.recuos[1] ?? 0);
-  posicionarPonta(ctx, viz, vPonta, centro, pos.recuos[0] ?? 0);
-  ctx.nos.push({ chave, tuboId: T.comp.id, recuo: pos.recuos[1] ?? 0, rotulo: ROTULO.reducao }, { chave, tuboId: viz.comp.id, recuo: pos.recuos[0] ?? 0, rotulo: ROTULO.reducao });
+  posicionarPonta(ctx, T, ponta, eixoDaPorta(centro, pos, 1, 0), pos.recuos[1] ?? 0, true);
+  posicionarPonta(ctx, viz, vPonta, centro, pos.recuos[0] ?? 0, true);
+  ctx.nos.push({ chave, tuboId: T.comp.id, recuo: Math.max(0, pos.recuos[1] ?? 0), rotulo: ROTULO.reducao }, { chave, tuboId: viz.comp.id, recuo: Math.max(0, pos.recuos[0] ?? 0), rotulo: ROTULO.reducao });
   ctx.reducoes.push({ elementId: id, familiaId: fam.id, dnMaior: Math.max(viz.dn, n), dnMenor: Math.min(viz.dn, n) });
 }
 

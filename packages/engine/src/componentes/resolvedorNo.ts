@@ -1,4 +1,5 @@
 import type { Familia } from '@hestia/model';
+import type { AlinhamentoExcentrica } from './alinhamentoExcentrica.ts';
 import { conferirLinha, empacotarLinha, rotuloDaCategoria, type CategoriaPeca, type PecaNaLinha, type RegraConformidade } from './conformidadeConexoes.ts';
 import { posicionarConexao, TOLERANCIA_ANGULO, type ConexaoEncontro, type RegrasConexao, type TipoConexao } from './posicaoConexao.ts';
 
@@ -41,6 +42,8 @@ export interface TipoParaNo extends RegraConformidade {
   bitolas?: readonly number[] | null;
   /** Nome curto da linha de produto, usado no motivo de bitola fora da lista. */
   linha?: string;
+  /** Alinhamento da redução excêntrica do tipo (ficha B6b); ausente = o padrão do motor. */
+  alinhamentoExcentrica?: AlinhamentoExcentrica;
 }
 
 /** Nó de encontro: as pontas de dois trechos se tocam. */
