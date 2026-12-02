@@ -112,18 +112,18 @@ describe('Mover leva as ligações junto', () => {
     expect(itens.some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(false);
   });
 
-  it('tubo acima do L máximo: prévia em vermelho com o motivo na barra, e o clique não grava nada', () => {
-    const { ctx, msgs } = redeEletrica();
-    const foto = JSON.stringify(ctx.store.project);
+  it('tubo acima da barra é emendado em barras (antes bloqueava por L máximo): prévia sem vermelho e o clique grava 2 barras com luva', () => {
+    const { ctx } = redeEletrica();
     ctx.env.setSelection(['c2']);
     const t = tool('move', ctx.env);
     t.move(P(2, 0));
     t.click(P(2, 0));
     t.move(P(7, 0));
-    expect(t.preview().some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(true);
-    expect(msgs.some((m) => /Bloqueado: .*comprimento máximo/.test(m))).toBe(true);
+    expect(t.preview().some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(false);
     t.click(P(7, 0));
-    expect(JSON.stringify(ctx.store.project)).toBe(foto);
+    const tubos = Object.values(ctx.store.project.elements).filter((e) => 'familyId' in e && e.familyId === TUBO);
+    expect(tubos).toHaveLength(2);
+    expect(afastadas(ctx.store.project)).toEqual([]);
   });
 
   it('ligação que não acompanha vira alerta na tela (diálogo) e o passo de desfazer inclui a ligação desfeita', () => {
@@ -173,7 +173,7 @@ describe('arrasto do Selecionar leva as ligações junto', () => {
     expect(L(ctx.store.project)).toBeCloseTo(antes, 6);
   });
 
-  it('a prévia do arrasto mostra o tubo esticado e, bloqueado, o trecho vermelho', () => {
+  it('a prévia do arrasto mostra o tubo esticado, também acima da barra (antes ficava vermelho)', () => {
     const { ctx } = redeEletrica();
     ctx.env.setSelection(['c2']);
     const t = tool('select', ctx.env);
@@ -181,13 +181,16 @@ describe('arrasto do Selecionar leva as ligações junto', () => {
     t.drag?.(P(2.55, 0.02));
     expect(t.preview().some((i) => i.kind === 'polygon' && i.dashed === true)).toBe(true);
     t.drag?.(P(8, 0.02));
-    expect(t.preview().some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(true);
+    expect(t.preview().some((i) => i.kind === 'line' && i.tone === 'invalid')).toBe(false);
   });
 
-  it('arrasto bloqueado não grava nada ao soltar', () => {
+  it('arrasto acima da barra grava com as barras recalculadas, em UM passo de desfazer', () => {
     const { ctx } = redeEletrica();
     const foto = JSON.stringify(ctx.store.project);
     arrastar(ctx, 6, 0);
+    const tubos = Object.values(ctx.store.project.elements).filter((e) => 'familyId' in e && e.familyId === TUBO);
+    expect(tubos.length).toBeGreaterThanOrEqual(2);
+    ctx.store.undo();
     expect(JSON.stringify(ctx.store.project)).toBe(foto);
   });
 });

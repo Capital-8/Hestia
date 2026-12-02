@@ -1,4 +1,4 @@
-import { avaliarEncontro, comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, posicionarConexao, resolverFamilia, tipoDaFamiliaDeTubo, trechoMinimoDe, type RegrasConexao } from '@hestia/engine';
+import { comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamilia, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
 import { familiaDaBiblioteca, type Familia, type Project } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import type { BloqueioRota, EntradaRota, PlanoCadeia } from './tuboRota.ts';
@@ -21,14 +21,7 @@ function famDe(p: Project, id: string): Familia | undefined {
   return id === '' ? undefined : (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined);
 }
 
-/** Recuos (m) COM sinal de cada barra na luva de emenda em linha reta de bitola `dn`. `null` se o tipo não tem a luva dessa bitola (ex.: eletroduto DN 32 da Krona). */
-export function recuosDaEmenda(p: Project, regras: RegrasConexao | null, dn: number): [number, number] | null {
-  if (!regras) return null;
-  const r = avaliarEncontro({ a: [-1, 0, 0], b: [0, 0, 0], dn }, 'b', { a: [0, 0, 0], b: [1, 0, 0], dn }, 'a', regras);
-  const fam = r.conexao?.tipo === 'luva' ? famDe(p, r.conexao.familiaId) : undefined;
-  const pos = r.conexao && fam ? posicionarConexao(fam, [0, 0, 0], r.conexao) : null;
-  return pos ? [pos.recuosComSinal[0] ?? 0, pos.recuosComSinal[1] ?? 0] : null;
-}
+export { recuosDaEmenda };
 
 /** Profundidade (m) da bolsa para a emenda direta: a bolsa do próprio tubo se ele tem, senão a da luva do tipo. 0 se nada declara. */
 function profundidadeDaBolsa(e: EntradaRota, dn: number): number {

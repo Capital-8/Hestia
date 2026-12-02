@@ -56,6 +56,7 @@ export const TABS_SOON: RibbonTab[] = [
       act('familiasHidro', 'large'),
       act('verificarRede', 'large', t('Verificar rede', 'Check network')),
       act('catalogoMep', 'large'),
+      act('quantitativosHidraulicos', 'large'),
       soon(t('Aparelho sanitário', 'Fixture'), 'mepAparelhoSanitario')),
     panel('sis-eletrico', t('Elétrico', 'Electrical'), tool('eletroduto', 'large', { label: t('Eletroduto', 'Conduit'), icon: 'mepEletroduto' }), act('familiasEletrico', 'large'), act('circuitos', 'large'), act('quantitativosEletricos', 'large'), soon(t('Bandeja', 'Cable Tray'), 'mepBandeja')),
     panel('sis-hvac', t('HVAC', 'HVAC'), act('familiasHvac', 'large'), soon(t('Tubo flexível', 'Flex Duct'), 'mepTuboFlexivel')),

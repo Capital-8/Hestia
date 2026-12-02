@@ -93,16 +93,16 @@ describe('pegador da ponta: Esgoto Krona DN 100', () => {
     expect(foto(ctx)).toBe(antes);
   });
 
-  it('passar do comprimento máximo da barra (L 6000) é BLOQUEADO e pede a divisão', () => {
+  it('passar do comprimento máximo da barra (L 6000) é EMENDADO em barras com a luva do tipo (antes bloqueava e pedia a divisão)', () => {
     const ctx = redeReta(ESG, 100, 3);
     const t = primeiro(ctx, ESG);
     const plano = planejarPonta(ctx.store.project, t.id, 'b', { x: 8, y: 0 });
-    expect(plano.bloqueado).toMatch(/comprimento máximo/);
-    expect(plano.sugestao).toMatch(/Dividir/);
-    const antes = foto(ctx);
+    expect(plano.bloqueado).toBeUndefined();
     sel(ctx, t.id);
     arrastarComSelecionar(ctx, [3, 0], [8, 0]);
-    expect(foto(ctx)).toBe(antes);
+    expect(tubosDe(ctx, ESG)).toHaveLength(2);
+    expect(pecasDe(ctx, '_luva')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
 
   it('o gesto inteiro é UM passo de desfazer (um Ctrl+Z devolve o joelho e os dois trechos)', () => {

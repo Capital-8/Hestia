@@ -54,3 +54,5 @@ export * from './diagnosticoRede.ts';
 export { planejarMovimentoLigado, type AlertaMovimento, type LigacaoDesfeita, type OpcoesMovimento, type PlanoMovimento, type TrechoEsticado } from './movimentoLigado.ts';
 export { centroDaPeca, classeDe, lerTuboMov, portasNoMundo, type TuboLido } from './movimentoLigadoRede.ts';
 export { planejarTrocaDeBitola, type AlertaTroca, type CodigoAlertaTroca, type Comando, type ConexaoRemovida, type ConexaoTrocada, type PlanoTrocaBitola, type RecusaTroca, type ReducaoInserida } from './trocaBitola.ts';
+export * from './emendaBarra.ts';
+export * from './quantitativosHidraulicos.ts';

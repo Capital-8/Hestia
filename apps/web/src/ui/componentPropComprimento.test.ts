@@ -28,12 +28,20 @@ describe('comprimento pelo painel', () => {
     store.undo();
     expect(L(store)).toBeCloseTo(2000, 0);
   });
-  it('acima do L máximo da família: recusa com motivo e nada muda', () => {
+  it('acima da barra do tipo: emenda em barras e não recusa (antes recusava por comprimento máximo)', () => {
     const { store, tubo } = projeto(KRONA, 100);
     const r = trocarComprimentoPeloPainel(store, [tubo], 9000);
     expect(r.tratado).toBe(true);
+    expect(r.recusa).toBeUndefined();
+    expect(Object.values(store.project.elements).filter((e) => 'familyId' in e && e.familyId === KRONA)).toHaveLength(2);
+  });
+  it('corrugado acima do máximo da família continua recusando com motivo e nada muda', () => {
+    const { store, tubo } = projeto(COR, 20);
+    const antes = JSON.stringify(store.project.elements);
+    const r = trocarComprimentoPeloPainel(store, [tubo], 9000);
+    expect(r.tratado).toBe(true);
     expect(r.recusa).toMatch(/comprimento máximo/);
-    expect(L(store)).toBeCloseTo(2000, 0);
+    expect(JSON.stringify(store.project.elements)).toBe(antes);
   });
   it('eletroduto e corrugado esticam', () => {
     for (const [f, dn] of [[ELE, 20], [COR, 20]] as const) {

@@ -48,13 +48,12 @@ describe('comprimento digitável', () => {
     expect(r.ok).toBe(true);
     expect(problemas(ctx.store.project)).toEqual([]);
   });
-  it('acima do comprimento máximo da família: bloqueia pedindo divisão e não grava', () => {
+  it('acima da barra do tipo: emenda em barras com a luva do tipo, rede limpa (antes bloqueava por comprimento máximo)', () => {
     const ctx = redeReta(ESG, 100, 3);
-    const ant = foto(ctx);
     const r = aplicarComprimento(amb(ctx), tubosDe(ctx)[0]!.id, 7000);
-    expect(r.ok).toBe(false);
-    expect(!r.ok && r.motivo).toMatch(/comprimento máximo/);
-    expect(foto(ctx)).toBe(ant);
+    expect(r.ok).toBe(true);
+    expect(tubosDe(ctx, ESG)).toHaveLength(2);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
   it('comprimento zero ou negativo: bloqueia', () => {
     const ctx = redeReta(ESG, 100, 3);

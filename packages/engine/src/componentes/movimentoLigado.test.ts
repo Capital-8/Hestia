@@ -69,12 +69,11 @@ describe('mover a caixa com o eletroduto reto ligado', () => {
     expect(redeRuim(s.project)).toEqual([]);
   });
 
-  it('L acima de 6000 mm bloqueia com o motivo, o trecho e nenhum comando', () => {
+  it('L acima de 6000 mm passa quando o tipo tem emenda (as ferramentas recalculam as barras; antes bloqueava)', () => {
     const s = caixaTuboCaixa();
     const plano = mover(s, ['c2'], [5, 0, 0]);
-    expect(plano.bloqueado).toMatch(/comprimento máximo da família/);
-    expect(plano.trechoBloqueado).toBeDefined();
-    expect(plano.comandos).toEqual([]);
+    expect(plano.bloqueado).toBeUndefined();
+    expect(plano.esticados.find((e) => e.id === 't1')).toBeDefined();
   });
 
   it('só no limite exato do L máximo ainda passa; encurtar nunca bloqueia', () => {

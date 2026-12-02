@@ -6,6 +6,7 @@ import { pontasDoTubo } from './tuboApoio.ts';
 import { extremosDoTubo } from './tuboGeometria.ts';
 import { semDerivacao } from './tuboMeio.ts';
 import { aplicarPlanoTrecho, bloqueio, comandoDePose, itensDoPlanoTrecho, planoVazio, type PassoDoPlano, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
+import { comandosDeAbrirEmenda, emendaMaisPerto, sequenciaDe } from './tuboSequencia.ts';
 import { ehCorrugado, regrasDoTrecho, trechoEm, trechoDoProjeto, type TrechoAlvo } from './tuboTrecho.ts';
 import type { PointerInfo, PreviewItem, SplitTuboInserir, ToolEnv } from './types.ts';
 
@@ -16,6 +17,8 @@ import type { PointerInfo, PreviewItem, SplitTuboInserir, ToolEnv } from './type
  * ligações do início; a segunda leva a ligação do fim.
  */
 
+/** Raio (m) em planta em que o ponto de corte conta como 'na emenda' de uma sequência de barras. */
+const TOL_EMENDA = 0.06;
 /** Distância mínima (m) de cada ponta ao corte. */
 const MARGEM = 0.05;
 /** Comprimento (m) do ramal de referência que só escolhe o tê (o ramal real é traçado depois). */
@@ -97,6 +100,10 @@ function perpendicular(T: TrechoAlvo, X: V3): V3 {
 export function planejarDivisao(p: Project, id: Id, at: Vec2, opcao: SplitTuboInserir): PlanoTrecho {
   const T = trechoDoProjeto(p, id);
   if (!T) return planoVazio();
+  // F6c: o ponto de corte cai na emenda de uma sequência de barras: abre a emenda (a luva sai, as pontas ficam livres); numa barra, divide a barra.
+  const seq = sequenciaDe(p, id);
+  const luva = seq && seq.barras.length > 1 ? emendaMaisPerto(p, seq, at, TOL_EMENDA) : null;
+  if (luva) return planoVazio({ comandos: comandosDeAbrirEmenda(p, luva), nota: 'Emenda aberta: a luva foi removida e as duas barras ficam com as pontas livres.' });
   const c = corte(T, at);
   if (!c) return bloqueio('o trecho vertical não tem corte em planta.', 'Sugestão: divida o trecho com a ferramenta Tubo (ponto intermediário).', T.a, T.b);
   const marco = { a: T.a, b: T.b };
@@ -118,7 +125,13 @@ export class DivideTubo {
   constructor(private readonly env: ToolEnv) {}
 
   private tubo(at: Vec2): TrechoAlvo | null {
-    return trechoEm(this.env.project(), this.env.levelId(), at, Math.max(0.02, 6 * this.env.metersPerPixel()));
+    const p = this.env.project();
+    const t = trechoEm(p, this.env.levelId(), at, Math.max(0.02, 6 * this.env.metersPerPixel()));
+    if (t) return t;
+    // Clique no vão da luva de emenda: a barra mais perto, se há emenda ali.
+    const perto = trechoEm(p, this.env.levelId(), at, TOL_EMENDA + 0.06);
+    const s = perto ? sequenciaDe(p, perto.id) : null;
+    return perto && s && emendaMaisPerto(p, s, at, TOL_EMENDA) ? perto : null;
   }
 
   trata(at: Vec2): boolean {
@@ -149,7 +162,7 @@ export class DivideTubo {
       this.env.say(`Bloqueado: ${r.motivo}`);
       return;
     }
-    this.env.say(`Trecho dividido (${opcao === 'livre' ? 'pontas livres' : opcao}). ${r.avisos.join(' ')}`.trim());
+    this.env.say(plano.nota && opcao !== 'te' ? plano.nota : `Trecho dividido (${opcao === 'livre' ? 'pontas livres' : opcao}). ${r.avisos.join(' ')}`.trim());
     if (opcao !== 'te') return;
     const regras = regrasDoTrecho(t.tubo);
     const c = corte(t, p.raw);

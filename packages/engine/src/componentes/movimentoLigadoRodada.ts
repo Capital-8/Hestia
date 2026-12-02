@@ -1,3 +1,4 @@
+import { emendaPossivel } from './emendaBarra.ts';
 import { isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { trechoMinimoDe } from './conformidadeConexoes.ts';
 import { LIMITES_DECLIVIDADE } from './diagnosticoRede.ts';
@@ -171,7 +172,8 @@ export function rodada(p: Project, ids: readonly Id[], d: V3, rede: ReadonlySet<
     const L = dotV(subV(b, a), g.u);
     const Lmm = L * 1000;
     const Lvelho = normaV(subV(t.b.posicaoMundo, t.a.posicaoMundo)) * 1000;
-    if (t.lMax !== undefined && Lmm > t.lMax + EPS && Lmm > Lvelho + EPS) return { tipo: 'bloqueio', motivo: `o trecho de ${mmTexto(L)} mm passa do comprimento máximo da família (${mmTexto(t.lMax / 1000)} mm). Divida o trecho com um ponto intermediário.`, a, b };
+    // F6c: tubo com emenda possível passa do máximo (as ferramentas recalculam as barras); sem emenda, bloqueia.
+    if (t.lMax !== undefined && Lmm > t.lMax + EPS && Lmm > Lvelho + EPS && !emendaPossivel(p, t.c)) return { tipo: 'bloqueio', motivo: `o trecho de ${mmTexto(L)} mm passa do comprimento máximo da família (${mmTexto(t.lMax / 1000)} mm). Divida o trecho com um ponto intermediário.`, a, b };
     const ligado = g.anc.a.no !== null || g.anc.b.no !== null;
     const minimo = ligado ? trechoMinimoDe(tipoDaFamiliaDeTubo(t.c.familyId)) : t.lMin;
     if (L <= 0 || Lmm < minimo - EPS) return { tipo: 'falha', motivo: `${nomeDoComponente(p, t.c)}: o trecho ficaria com ${mmTexto(Math.max(0, L))} mm de tubo, abaixo do mínimo de ${mmTexto(minimo / 1000)} mm.`, cortar: cortarLigacoes(g, 'fixas') };

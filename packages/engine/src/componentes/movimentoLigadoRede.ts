@@ -52,7 +52,17 @@ export function lerTuboMov(p: Project, c: Component): TuboLido | null {
   const noEixo = [i, f].every((l) => Math.abs(l.posicao[0]) < EPS && Math.abs(l.posicao[1]) < EPS && Math.abs(l.direcao[0]) < EPS && Math.abs(l.direcao[1]) < EPS);
   if (!noEixo || Math.abs(i.posicao[2]) > EPS || i.direcao[2] > -0.999 || f.direcao[2] < 0.999) return null;
   const dn = typeof c.values?.DN === 'number' ? c.values.DN : 0;
-  return { c, familia, a: ligacaoNoMundo(i, c), b: ligacaoNoMundo(f, c), idA: i.id, idB: f.id, dn, lMin: L.min ?? 0, lMax: L.max, flexivel: tipoSemConexoes(c.familyId) !== undefined };
+  const a = ligacaoNoMundo(i, c);
+  let b = ligacaoNoMundo(f, c);
+  // F6c: o resolvedor trunca o extremo no `L` máximo da família; o tubo gravado com `L` acima dele (esticado antes de as barras serem
+  // recalculadas) vale pelo comprimento gravado, para o planejador enxergar o trecho lógico inteiro.
+  const gravado = typeof c.values?.L === 'number' ? c.values.L : 0;
+  const visto = normaV(subV(b.posicaoMundo, a.posicaoMundo)) * 1000;
+  if (L.max !== undefined && gravado > L.max + 0.5 && gravado > visto + 0.5 && visto > EPS) {
+    const k = gravado / 1000 / (visto / 1000);
+    b = { ...b, posicaoMundo: somaV(a.posicaoMundo, subV(b.posicaoMundo, a.posicaoMundo), k) };
+  }
+  return { c, familia, a, b, idA: i.id, idB: f.id, dn, lMin: L.min ?? 0, lMax: L.max, flexivel: tipoSemConexoes(c.familyId) !== undefined };
 }
 
 /** Classe do componente na rede. */
@@ -63,7 +73,11 @@ export function classeDe(p: Project, c: Component): Classe {
 
 /** Ligações resolvidas de `c`, já no mundo, na ordem da família. */
 export function portasNoMundo(p: Project, c: Component): LigacaoNoMundo[] {
-  return (resolverComponente(p, c).ligacoes ?? []).map((l) => ligacaoNoMundo(l, c));
+  const base = (resolverComponente(p, c).ligacoes ?? []).map((l) => ligacaoNoMundo(l, c));
+  // F6c: tubo gravado com `L` acima do máximo (esticado antes de as barras serem recalculadas) tem a ponta B no comprimento gravado.
+  if (typeof c.values?.L !== 'number' || base.length !== 2) return base;
+  const t = lerTuboMov(p, c);
+  return t ? base.map((l) => (l.id === t.idB ? t.b : l)) : base;
 }
 
 /**

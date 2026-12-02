@@ -1,3 +1,4 @@
+import { comLogico } from './tuboReplanejar.ts';
 import { intersectLines, type Vec2 } from '@hestia/geom';
 import { avaliarEncontro, frameOfWall, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { isComponent, isWall, type Component, type Id, type Project } from '@hestia/model';
@@ -172,6 +173,11 @@ export function planoDeRota(p: Project, T: TrechoAlvo, fim: 'a' | 'b', b: PontoT
 
 /** Aparar ou Estender o trecho `alvo` (o clique `at` marca o lado que fica) até a referência. */
 export function planejarAteReferencia(p: Project, alvoId: Id, at: Vec2, ref: Referencia): PlanoTrecho {
+  // F6c: numa sequência de barras o Estender e o Aparar valem para o trecho LÓGICO; as emendas são recalculadas ao gravar.
+  return comLogico(p, alvoId, undefined, (pc, rep) => planejarAteReferenciaDoTubo(pc, rep, at, ref));
+}
+
+function planejarAteReferenciaDoTubo(p: Project, alvoId: Id, at: Vec2, ref: Referencia): PlanoTrecho {
   const T = trechoDoProjeto(p, alvoId);
   if (!T) return planoVazio();
   const fim = fimQueSai(T, at);

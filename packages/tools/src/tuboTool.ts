@@ -83,6 +83,8 @@ export class TuboTool extends ToolBase {
   private porta: LigacaoAberta | null = null;
   /** Meio de tubo que o cursor pega agora (snap 'derivar aqui', ficha F5). */
   private meio: MeioDeTubo | null = null;
+  /** Barras antigas cujos ids e propriedades a rota gravada reaproveita (F6c). */
+  private reuso: readonly Component[] = [];
   protected readonly opc: OpcoesTraco;
 
   constructor(env: ToolEnv, protected readonly cfg: ConfigTraco = CONFIG_TUBO) {
@@ -161,7 +163,10 @@ export class TuboTool extends ToolBase {
       const dono = (projeto.elements[achada.componentId] as Component).familyId;
       const categoria = projeto.componentFamilies?.[dono]?.categoria;
       const comEntrada = categoria !== 'eletroduto' && categoria !== 'tubulacao' && categoria !== 'conexao_tubo';
-      return { xyz: [x, y, z], alvo: { componentId: achada.componentId, ligacaoId: achada.lig.id }, ...(comEntrada ? { direcao: achada.lig.direcaoMundo } : {}) };
+      // F6c: porta de tubo da mesma família: a saída do eixo diz ao resolvedor se o trecho resultante é paralelo e deslocado (desvio com duas curvas).
+      const dir = achada.lig.direcaoMundo;
+      const daFamilia = (projeto.elements[achada.componentId] as Component).familyId === ctx.familia.id && extremosDoTubo(projeto, projeto.elements[achada.componentId] as Component) !== null;
+      return { xyz: [x, y, z], alvo: { componentId: achada.componentId, ligacaoId: achada.lig.id }, ...(comEntrada ? { direcao: achada.lig.direcaoMundo } : {}), ...(daFamilia ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as [number, number, number] } : {}) };
     }
     // No meio de um tubo existente (Alt desliga): derivação com tê ou junção 45°, quando o tipo as tem; o snap pega o ponto do EIXO em planta, qualquer cota.
     const sob = p.alt ? null : this.meioSob(at, ctx, regras, tol);
@@ -288,10 +293,24 @@ export class TuboTool extends ToolBase {
     return verificarTraco(this.entrada(ctx), a, b, avisos);
   }
 
-  /** Ficha F6a: grava a rota `a`→`b` (prumada, joelhos, tubos curtos) pela MESMA conta do clique, dentro da transação do chamador; devolve se gravou. */
-  gravarRota(a: PontoTubo, b: PontoTubo): boolean {
+  /** Ficha F6c: confere a rota `a`→`b` SEM gravar (a conta do clique); `null` se a família não tem as duas ligações. */
+  verificarRota(a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao | null {
     const ctx = this.contexto();
-    return ctx !== null && this.criar(ctx, a, b);
+    return ctx ? this.verificar(ctx, a, b, avisos) : null;
+  }
+
+  /**
+   * Ficha F6a: grava a rota `a`→`b` (prumada, joelhos, tubos curtos) pela MESMA conta do clique, dentro da transação do chamador; devolve se gravou.
+   * Ficha F6c: com `reuso`, as barras da rota nascem com os ids (e as propriedades) das barras antigas, na ordem (ids estáveis ao recalcular emendas).
+   */
+  gravarRota(a: PontoTubo, b: PontoTubo, reuso: readonly Component[] = []): boolean {
+    const ctx = this.contexto();
+    this.reuso = reuso;
+    try {
+      return ctx !== null && this.criar(ctx, a, b);
+    } finally {
+      this.reuso = [];
+    }
   }
 
   private criar(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo): boolean {
@@ -307,7 +326,12 @@ export class TuboTool extends ToolBase {
     }
     const { pts } = v;
     const dns = v.dns ?? pts.slice(1).map(() => this.opc.dn);
-    const cadeia = v.cadeia as Component[];
+    const cadeia = (v.cadeia as Component[]).map((c, k): Component => {
+      const o = this.reuso[k];
+      if (!o) return c;
+      const { ligacoes: _semLigacoes, ...resto } = o;
+      return { ...resto, x: c.x, y: c.y, z: c.z, rotation: c.rotation, inclinacao: c.inclinacao, values: { ...(o.values ?? {}), ...(c.values ?? {}) } };
+    });
     try {
       this.env.transaction(`Desenhar ${this.cfg.nome.toLowerCase()}`, () => {
         garantirFamilias(this.env, ctx, regrasDoDominio(ctx), a.derivacao === true || b.derivacao === true);
@@ -340,7 +364,9 @@ export class TuboTool extends ToolBase {
       this.inicio = null;
       this.env.say(`${this.cfg.nome} ligado à rede. Clique para iniciar outro trecho; Esc sai.` + extra);
     } else {
-      this.inicio = { xyz: b.xyz, alvo: { componentId: id, ligacaoId: ctx.pontas.fim.id } };
+      const ant = pts[pts.length - 2]?.xyz ?? a.xyz;
+      const n = Math.hypot(b.xyz[0] - ant[0], b.xyz[1] - ant[1], b.xyz[2] - ant[2]) || 1;
+      this.inicio = { xyz: b.xyz, alvo: { componentId: id, ligacaoId: ctx.pontas.fim.id }, saidaDeTubo: [(b.xyz[0] - ant[0]) / n, (b.xyz[1] - ant[1]) / n, (b.xyz[2] - ant[2]) / n] };
       this.env.say(`${this.cfg.nome} criado. Clique o próximo ponto para continuar; Esc encerra a cadeia.` + extra);
     }
     return true;

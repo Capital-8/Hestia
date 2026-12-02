@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { caixaDoComponente, resolverComponente } from '@hestia/engine';
+import { caixaDoComponente, emendaPossivel, resolverComponente } from '@hestia/engine';
 import { type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -136,7 +136,9 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
     const numero = numeroOuNulo(efetivo.valor);
     const id = `p-comp-${param.id}`;
     const erro = mensagens[param.id];
-    const limites = limitesDe(param);
+    // F6c: tubo com emenda possível aceita comprimento acima da barra (as barras e emendas são recalculadas); sem emenda, vale o máximo da família.
+    const emendavel = param.id === 'L' && components.length === 1 && emendaPossivel(editor.store.project, components[0]!);
+    const limites = limitesDe(emendavel ? { ...param, max: undefined } : param);
     const aviso = (motivo: 'invalido' | 'fora'): string =>
       motivo === 'fora' && limites !== null ? tm('mov_fora_faixa', { faixa: limites.faixa }) : tm('mov_valor_invalido');
     const recusar = (motivo: 'invalido' | 'fora'): void => definirMensagem(param.id, aviso(motivo));

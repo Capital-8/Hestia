@@ -48,6 +48,8 @@ export type { PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';
 export * from './tuboComprimento.ts';
+export { replanejarBarras, renormalizar, type ResultadoReplanejar } from './tuboReplanejar.ts';
+export { sequenciaDe, expandirSequencias, type Sequencia } from './tuboSequencia.ts';
 export * from './mepConjunto.ts';
 export * from './tuboParalelo.ts';
 export * from './furnitureFootprint.ts';

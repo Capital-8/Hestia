@@ -1,3 +1,5 @@
+import { emendaPossivel } from '@hestia/engine';
+import { renormalizar } from './tuboReplanejar.ts';
 import type { Vec2 } from '@hestia/geom';
 import { portasNoMundo } from '@hestia/engine';
 import type { Command, Id, Project } from '@hestia/model';
@@ -97,10 +99,11 @@ function fundir(p: Project, A: TrechoAlvo, fimA: 'a' | 'b', B: TrechoAlvo, fimB:
   const pa: [V3, V3] = fimA === 'b' ? [A.a, farB] : [farB, A.b];
   const comp = norma(sub(farB, farA)) * 1000;
   const lMax = A.tubo.lMax;
-  if (lMax !== undefined && comp > lMax + 0.5) {
+  // F6c: acima da barra o trecho unido é emendado em barras (as sequências inteiras são recalculadas); sem emenda possível, bloqueia.
+  if (lMax !== undefined && comp > lMax + 0.5 && !emendaPossivel(p, A.tubo.c)) {
     // units-ok: mensagem em mm por contrato do motor
     const motivo = `O trecho unido teria ${Math.round(comp)} mm e o comprimento máximo da família é ${Math.round(lMax)} mm.`;
-    return vermelho(motivo.replace('o comprimento máximo', 'o comprimento máximo'), sugestaoDoMotivo(motivo));
+    return vermelho(motivo, sugestaoDoMotivo(motivo));
   }
   const pose = comandoDePose(p, A, pa[0], pa[1]);
   if (!pose) return vermelho('O trecho unido ficaria com comprimento nulo.', null);
@@ -108,5 +111,5 @@ function fundir(p: Project, A: TrechoAlvo, fimA: 'a' | 'b', B: TrechoAlvo, fimB:
   const comandos: Command[] = [{ type: 'deleteElements', ids: [B.id, ...meio] }, pose];
   if (vizFora) comandos.push({ type: 'connectComponents', a: A.id, ligacaoA: ligDe(A, fimA), b: vizFora.comp.id, ligacaoB: vizFora.ligacaoId });
   const nota = meio.length > 0 ? `Trechos unidos em um só; ${meio.length} peça(s) entre eles removida(s).` : 'Trechos unidos em um só.';
-  return planoVazio({ comandos, nota, fantasmas: [{ a: pa[0], b: pa[1], dn: A.tubo.dn }] });
+  return planoVazio({ comandos, nota, fantasmas: [{ a: pa[0], b: pa[1], dn: A.tubo.dn }], finais: [(env, avisos) => renormalizar(env, A.id, undefined, avisos)] });
 }

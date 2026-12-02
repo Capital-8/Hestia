@@ -1,3 +1,4 @@
+import { renormalizarAposComandos } from './tuboReplanejar.ts';
 import { planejarMovimentoLigado, type PlanoMovimento } from '@hestia/engine';
 import { isComponent, ProjectStore, type Command, type Id, type Project } from '@hestia/model';
 import { fantasmaDoTrecho } from './tuboApoio.ts';
@@ -91,7 +92,13 @@ export function aplicarPlanoDoGesto(env: AmbienteMovimento, plano: PlanoMoviment
     env.say(`Não foi possível acompanhar as ligações: ${erro}`);
     return false;
   }
-  for (const c of extras) env.exec(c);
+  // F6c: tubo que esticou ou encolheu numa sequência de barras tem as barras e as emendas recalculadas (ensaiado antes de gravar).
+  const esticados = plano.esticados.map((e) => e.id);
+  const recusa = renormalizarAposComandos(env, extras, esticados, true);
+  if (recusa !== null) {
+    env.say(`Bloqueado: ${recusa}`);
+    return false;
+  }
   const texto = textoDoPlano(plano);
   if (texto !== '') {
     if (env.alert) env.alert(texto);

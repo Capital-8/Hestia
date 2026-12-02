@@ -35,6 +35,8 @@ export interface PlanoTrecho {
   /** Passos feitos depois dos `comandos` e antes das `rotas`. */
   passos?: PassoDoPlano[];
   rotas: RotaDoPlano[];
+  /** Passos feitos por último, depois das `rotas` (F6c: recalcular as barras e as emendas das sequências tocadas). */
+  finais?: PassoDoPlano[];
   alertas: AlertaMovimento[];
   esticados: TrechoEsticado[];
   /** Trechos novos que a prévia mostra em fantasma além dos esticados. */
@@ -52,7 +54,7 @@ export const bloqueio = (motivo: string, sugestao: string | null, a: V3, b: V3):
 
 /** Sugestão padrão por tipo de motivo (nada de valor de norma: só o caminho para resolver). */
 export function sugestaoDoMotivo(motivo: string): string | null {
-  if (/comprimento máximo/.test(motivo)) return 'Sugestão: divida o trecho com a ferramenta Dividir (a emenda automática por barra é a ficha F6b).';
+  if (/comprimento máximo/.test(motivo)) return 'Sugestão: este tipo não tem luva nem barra com bolsa para emendar: divida o trecho com a ferramenta Dividir ou escolha outra bitola ou tipo.';
   if (/abaixo do mínimo|mesmo ponto|comprimento nulo/.test(motivo)) return 'Sugestão: mantenha o trecho mais longo ou apague-o.';
   if (/raio mínimo/.test(motivo)) return 'Sugestão: abra o ângulo do canto ou alongue o trecho.';
   return null;
@@ -112,6 +114,9 @@ function gravar(env: ToolEnv, plano: PlanoTrecho, rotulo: string, avisos: string
       const pontas = familia ? pontasDoTubo(familia, t.tubo.dn) : null;
       if (familia && pontas) garantirFamilias(env, { familia, pontas }, regrasDoTrecho(t.tubo), true);
       if (!ferramentaDeRota(env, c, t.tubo).gravarRota(r.de, r.para)) { ok = false; return; }
+    }
+    for (const passo of plano.finais ?? []) {
+      if (!passo(env, avisos)) { ok = false; return; }
     }
   });
   return ok;

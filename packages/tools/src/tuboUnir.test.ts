@@ -78,12 +78,12 @@ describe('Unir colineares', () => {
     expect(tubosDe(ctx, COR)).toHaveLength(1);
     expect(L(tubosDe(ctx, COR)[0]!.tubo.c)).toBeCloseTo(2500, 0);
   });
-  it('acima do comprimento máximo bloqueia pedindo divisão e não grava nada', () => {
+  it('acima do comprimento máximo da barra: une e emenda em barras com a luva do tipo (antes bloqueava)', () => {
     const ctx = trechos(ESG, 100, [[[0, 0], [3, 0]], [[3.5, 0], [7.5, 0]]]);
-    const ant = foto(ctx);
-    const falas = unir(ctx, [2.9, 0], [3.6, 0]);
-    expect(foto(ctx)).toBe(ant);
-    expect(falas.join(' ')).toMatch(/comprimento máximo/);
+    unir(ctx, [2.9, 0], [3.6, 0]);
+    expect(tubosDe(ctx, ESG)).toHaveLength(2);
+    expect(pecasDe(ctx, '_luva')).toHaveLength(1);
+    expect(problemas(ctx.store.project)).toEqual([]);
   });
   it('um passo de desfazer', () => {
     const ctx = trechos(ESG, 100, [[[0, 0], [1, 0]], [[2, 0], [3, 0]]]);

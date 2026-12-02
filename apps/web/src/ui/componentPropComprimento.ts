@@ -4,7 +4,7 @@ import type { ResultadoDaTrocaNoPainel } from './componentPropBitola.ts';
 
 /*
  * Comprimento digitável do trecho selecionado (fase 4, ficha F6a, PARTE 2): para tubo ou eletroduto único na seleção, editar `L` no
- * painel estica (ou encurta) a ponta livre pelo motor de rede (a conexão da ponta ligada acompanha; acima do L máximo da família ou com
+ * painel estica (ou encurta) a ponta livre pelo motor de rede; numa sequência de barras (F6c) o valor digitado é o do trecho LÓGICO e as barras e emendas são recalculadas (a conexão da ponta ligada acompanha; acima do L máximo da família ou com
  * a rede ficando com problema, recusa com motivo e nada muda). Qualquer outra seleção segue o caminho de sempre (`tratado: false`).
  */
 export function trocarComprimentoPeloPainel(store: ProjectStore, componentes: readonly Component[], mm: number): ResultadoDaTrocaNoPainel {

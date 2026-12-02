@@ -2,6 +2,7 @@ import { applyTransform, type Transform } from '@hestia/geom';
 import { classeDe, planejarMovimentoLigado, portasNoMundo, type AlertaMovimento } from '@hestia/engine';
 import { isComponent, newId, transformComponent, type Command, type Component, type Id, type Project } from '@hestia/model';
 import { bloqueiaSeInviavel, bloqueio, comandoDePose, planoVazio, problemasNovos, projetoCom, vizinhoDaPonta, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
+import { expandirSequencias } from './tuboSequencia.ts';
 import { trechoDoProjeto } from './tuboTrecho.ts';
 
 /*
@@ -25,7 +26,8 @@ export interface OpcoesConjunto {
 }
 
 /** Membros do conjunto: os ids que são instância de componente. */
-export const membrosDe = (p: Project, ids: readonly Id[]): Component[] => [...new Set(ids)].map((id) => p.elements[id]).filter((c): c is Component => isComponent(c));
+/** Barra de uma sequência de barras leva a sequência inteira (barras e luvas): Deslocar, Paralelo, Copiar e os giros tratam o trecho lógico. */
+export const membrosDe = (p: Project, ids: readonly Id[]): Component[] => [...new Set(expandirSequencias(p, ids))].map((id) => p.elements[id]).filter((c): c is Component => isComponent(c));
 
 const nomeDe = (p: Project, c: Component): string => (c.mark.trim() !== '' ? c.mark : (p.componentFamilies?.[c.familyId]?.nome ?? c.familyId));
 

@@ -2,6 +2,7 @@ import { dist, type Vec2 } from '@hestia/geom';
 import { centroDaPeca, classeDe } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { registrarAlcasDeElemento, type GripHold, type GripProvider } from './selectGrips.ts';
+import { comLogico } from './tuboReplanejar.ts';
 import { planejarMeio } from './tuboPegadoresMeio.ts';
 import { aplicarPlanoTrecho, bloqueio, ensaiarPlano, itensDoPlanoTrecho, planejarPonta, vizinhoDaPonta, type PlanoTrecho } from './tuboPegadoresPlano.ts';
 import { opcoesDoDominio, trechoDoProjeto, type TrechoAlvo } from './tuboTrecho.ts';
@@ -58,8 +59,10 @@ const cotaDoGesto = (t: TrechoAlvo, ctrl: boolean): number | undefined => (ctrl 
 /** Plano do gesto: o ponto `pt` (m) é o destino da ponta, ou o ponto onde o pegador do meio foi solto. */
 export function planoDoPegador(p: Project, t: TrechoAlvo, parte: Parte, pt: Vec2, partida: Vec2, ctrl: boolean, alt: boolean): PlanoTrecho {
   const cota = cotaDoGesto(t, ctrl);
-  if (parte === 'meio') return planejarMeio(p, t.id, { x: pt.x - partida.x, y: pt.y - partida.y }, { ...(cota !== undefined ? { cota } : {}), solta: alt });
-  return planejarPonta(p, t.id, parte, pt, { ...(cota !== undefined ? { cota } : {}), solta: alt });
+  const opc = { ...(cota !== undefined ? { cota } : {}), solta: alt };
+  // F6c: o gesto vale para o trecho LÓGICO (a sequência de barras); as emendas são recalculadas ao soltar.
+  if (parte === 'meio') return comLogico(p, t.id, undefined, (pc, rep) => planejarMeio(pc, rep, { x: pt.x - partida.x, y: pt.y - partida.y }, opc));
+  return comLogico(p, t.id, parte, (pc, rep, f) => planejarPonta(pc, rep, f ?? parte, pt, opc));
 }
 
 /** A prumada ensaia a rota inteira no projeto descartável: se não fecha, vira bloqueio vermelho (a prévia e o clique concordam). */

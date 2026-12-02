@@ -1,5 +1,6 @@
-import type { Id, Project } from '@hestia/model';
-import { vizinhoDaPonta, planoVazio, bloqueio, planejarPonta, problemasNovos, projetoCom, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
+import { isComponent, type Id, type Project } from '@hestia/model';
+import { ambienteCompleto, comLogico } from './tuboReplanejar.ts';
+import { vizinhoDaPonta, planoVazio, bloqueio, planejarPonta, aplicarPlanoTrecho, type PlanoTrecho, type V3 } from './tuboPegadoresPlano.ts';
 import { trechoDoProjeto } from './tuboTrecho.ts';
 import type { ToolEnv } from './types.ts';
 
@@ -20,6 +21,11 @@ export function pontaDoComprimento(p: Project, id: Id): 'a' | 'b' {
 
 /** Plano de levar o trecho `id` ao comprimento `mm` esticando a ponta `fim` ao longo do eixo. */
 export function planejarComprimento(p: Project, id: Id, mm: number, fim?: 'a' | 'b'): PlanoTrecho {
+  // F6c: numa sequência de barras o comprimento digitado é o do trecho LÓGICO (de ponta a ponta); as emendas são recalculadas.
+  return comLogico(p, id, fim, (pc, rep, f) => planejarComprimentoDoTubo(pc, rep, mm, f), true);
+}
+
+function planejarComprimentoDoTubo(p: Project, id: Id, mm: number, fim?: 'a' | 'b'): PlanoTrecho {
   const t = trechoDoProjeto(p, id);
   if (!t) return planoVazio();
   if (!(mm > 0)) return bloqueio('O comprimento precisa ser maior que zero.', null, t.a, t.b);
@@ -42,18 +48,13 @@ export const ehTrechoDeTubo = (p: Project, id: Id): boolean => trechoDoProjeto(p
 export type AmbienteComprimento = Pick<ToolEnv, 'project' | 'exec' | 'transaction'>;
 export type ResultadoComprimento = { ok: true; mensagens: string[] } | { ok: false; motivo: string };
 
-/** Planeja, ensaia (rede sem afastada, incompatível ou colada a mais) e grava em UM passo de desfazer. */
+/** Planeja, ensaia (rede sem afastada, incompatível ou colada a mais; barras e emendas recalculadas) e grava em UM passo de desfazer. */
 export function aplicarComprimento(env: AmbienteComprimento, id: Id, mm: number, fim?: 'a' | 'b'): ResultadoComprimento {
   const antes = env.project();
   const plano = planejarComprimento(antes, id, mm, fim);
   if (plano.bloqueado !== undefined) return { ok: false, motivo: plano.bloqueado + (plano.sugestao ? ' ' + plano.sugestao : '') };
-  if (plano.comandos.length === 0) return { ok: true, mensagens: [] };
-  const ens = projetoCom(antes, plano.comandos);
-  if (ens.p === null) return { ok: false, motivo: ens.erro };
-  const novos = problemasNovos(antes, ens.p);
-  if (novos.length > 0) return { ok: false, motivo: `A rede ficaria com problema: ${novos[0]}` };
-  env.transaction('Alterar comprimento do trecho', () => {
-    for (const c of plano.comandos) env.exec(c);
-  });
-  return { ok: true, mensagens: plano.alertas.map((a) => a.motivo) };
+  if (plano.comandos.length === 0 && (plano.passos?.length ?? 0) === 0 && plano.rotas.length === 0) return { ok: true, mensagens: [] };
+  const c = antes.elements[id];
+  const r = aplicarPlanoTrecho(ambienteCompleto(env, isComponent(c) ? c.levelId : ''), plano, 'Alterar comprimento do trecho');
+  return r.ok ? { ok: true, mensagens: r.avisos } : { ok: false, motivo: r.motivo };
 }

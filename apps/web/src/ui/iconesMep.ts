@@ -182,6 +182,13 @@ export const ICONES_MEP: Record<string, string> = {
     p('s2', 'M6 4H26V10H6Z') +
     p('ln2', 'M6 16H26M6 22H26M14 10V28') +
     p('fa', 'M6 24H26V28H6Z'),
+  // Quantitativos hidráulicos (Hidráulica): duas barras de tubo emendadas por luva (azul) sobre a planilha, com a faixa laranja de total.
+  mepQuantitativosHidraulicos:
+    p('s1', 'M3 5H15V12H3Z') +
+    p('bl', 'M15 4H18V13H15Z') +
+    p('s2', 'M18 5H29V12H18Z') +
+    p('ln2', 'M3 18H29M3 23H29M16 18V28') +
+    p('fa', 'M3 25H29V28H3Z'),
   // Circuito (Elétrica): quadro à esquerda, tomada (quadrado) e luminária (círculo) à direita, ligados por uma linha em ramo azul.
   mepCircuito:
     p('s1', 'M3 10L5 8H12L10 10Z') +
