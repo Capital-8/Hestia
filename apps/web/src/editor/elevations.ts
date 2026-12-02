@@ -1,5 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
-import type { Command, SectionRole, SectionView } from '@hestia/model';
+import { ehDaObra, extensaoDaObra } from '@hestia/render';
+import { newId, type Command, type Project, type SectionRole, type SectionView } from '@hestia/model';
 import { t, useI18n, type Lang } from './i18n.ts';
 
 /** Caixa em planta (metros), no formato de `levelBox`. */
@@ -10,8 +11,13 @@ export interface PlanBox {
   maxY: number;
 }
 
-/** Afastamento das elevações em relação à caixa. */
-export const ELEVATION_OFFSET = 3;
+/**
+ * Folga (m) das elevações além do elemento mais externo do edifício, em cada lado: a linha da vista fica a esta distância
+ * da face e a largura e a profundidade crescem o dobro dela. Decisão do dono: 4,0 m.
+ */
+export const ELEVATION_OFFSET = 4;
+/** Mudança (m) abaixo da qual uma elevação automática não é reposicionada, para não gerar passos à toa. */
+export const ELEVATION_AUTO_TOLERANCE = 0.01;
 
 export interface ElevationSpec {
   name: string;
@@ -74,6 +80,10 @@ export function elevationSpecs(box: PlanBox, offset = ELEVATION_OFFSET, lang: La
  * desfazer reverte a operação.
  */
 export function elevationCommand(views: SectionView[], box: PlanBox, makeId: (prefix: string) => string, lang: Lang = useI18n.getState().lang): Command {
+  return { type: 'batch', commands: elevationCommands(views, box, makeId, lang) };
+}
+
+function elevationCommands(views: SectionView[], box: PlanBox, makeId: (prefix: string) => string, lang: Lang): Command[] {
   const commands: Command[] = [];
   for (const spec of elevationSpecs(box, ELEVATION_OFFSET, lang)) {
     // O papel (norte/sul/leste/oeste) é a identidade estável: renomear a elevação não cria uma duplicata. Vistas
@@ -82,11 +92,66 @@ export function elevationCommand(views: SectionView[], box: PlanBox, makeId: (pr
     const same = byRole.length ? byRole : views.filter((v) => v.kind === 'elevation' && !v.role && v.name === spec.name);
     const [keep, ...extra] = same;
     if (keep) {
-      commands.push({ type: 'updateView', id: keep.id, patch: { a: spec.a, b: spec.b, depth: spec.depth, role: spec.role } });
+      commands.push({ type: 'updateView', id: keep.id, patch: { a: spec.a, b: spec.b, depth: spec.depth, role: spec.role, refs: undefined, auto: true } });
       for (const v of extra) commands.push({ type: 'deleteView', id: v.id });
     } else {
-      commands.push({ type: 'addView', view: { id: makeId('v'), name: spec.name, kind: 'elevation', a: spec.a, b: spec.b, depth: spec.depth, role: spec.role } });
+      commands.push({ type: 'addView', view: { id: makeId('v'), name: spec.name, kind: 'elevation', a: spec.a, b: spec.b, depth: spec.depth, role: spec.role, auto: true } });
     }
   }
-  return { type: 'batch', commands };
+  return commands;
+}
+
+/** Caixa da OBRA inteira (todos os níveis e tipos que aparecem em elevação, sem terreno, regiões de terreno nem lotes), sem folga; null sem elementos. */
+export function elevationAutoBox(p: Project): PlanBox | null {
+  return extensaoDaObra(p);
+}
+
+const sameVec = (u: Vec2, v: Vec2): boolean => Math.abs(u.x - v.x) <= ELEVATION_AUTO_TOLERANCE && Math.abs(u.y - v.y) <= ELEVATION_AUTO_TOLERANCE;
+
+/** Patch que (re)enquadra uma elevação com papel no modelo e a marca como automática; null sem papel ou sem elementos. */
+export function elevationAutoPatch(p: Project, view: SectionView, lang: Lang = useI18n.getState().lang): Partial<Omit<SectionView, 'id'>> | null {
+  if (view.kind !== 'elevation' || !view.role) return null;
+  const box = elevationAutoBox(p);
+  if (!box) return null;
+  const spec = elevationSpecs(box, ELEVATION_OFFSET, lang).find((s) => s.role === view.role);
+  return spec ? { a: spec.a, b: spec.b, depth: spec.depth, refs: undefined, auto: true } : null;
+}
+
+/** Comando de "Voltar a automática": reposiciona a elevação e a torna automática de novo. */
+export function elevationBackToAutoCommand(p: Project, viewId: string): Command | null {
+  const view = p.views.find((v) => v.id === viewId);
+  const patch = view ? elevationAutoPatch(p, view) : null;
+  return patch ? { type: 'updateView', id: viewId, patch } : null;
+}
+
+/**
+ * Derivação das elevações automáticas, instalada em `ProjectStore.derive`: roda depois de cada edição, dentro do mesmo
+ * passo de desfazer, e só olha para o modelo quando a edição mexeu em elementos.
+ *  - elevações `auto` são reposicionadas se a extensão do edifício mudou além da tolerância (sem mudança, sem comando);
+ *  - se o projeto não tinha nenhum elemento de edifício e agora tem, e não há elevação alguma, cria as quatro
+ *    automáticas ("Elevações automáticas" ligado por padrão; `settings.autoElevations === false` desliga tudo).
+ * Projetos antigos (sem elevação `auto`) só ganham elevações ao sair de um modelo vazio, nunca por abrir o arquivo.
+ */
+export function autoElevationDerive(before: Project, after: Project, patches: readonly { path: readonly (string | number)[] }[], makeId: (prefix: string) => string = newId, lang: Lang = useI18n.getState().lang): Command[] {
+  if (after.settings.autoElevations === false) return [];
+  if (!patches.some((p) => p.path[0] === 'elements')) return [];
+  const elevations = after.views.filter((v) => v.kind === 'elevation');
+  const autos = elevations.filter((v) => v.auto && v.role);
+  if (autos.length > 0) {
+    const box = elevationAutoBox(after);
+    if (!box) return [];
+    const specs = elevationSpecs(box, ELEVATION_OFFSET, lang);
+    const out: Command[] = [];
+    for (const v of autos) {
+      const spec = specs.find((s) => s.role === v.role);
+      if (!spec || (sameVec(v.a, spec.a) && sameVec(v.b, spec.b) && Math.abs(v.depth - spec.depth) <= ELEVATION_AUTO_TOLERANCE)) continue;
+      out.push({ type: 'updateView', id: v.id, patch: { a: spec.a, b: spec.b, depth: spec.depth, auto: true } });
+    }
+    return out;
+  }
+  if (elevations.length > 0) return [];
+  // Só a primeira vez: se o modelo anterior já tinha algo que aparece em elevação, não recria (ex.: o usuário apagou as vistas).
+  if (Object.values(before.elements).some(ehDaObra)) return [];
+  const box = elevationAutoBox(after);
+  return box ? [elevationCommand(after.views, box, makeId, lang)] : [];
 }

@@ -141,6 +141,12 @@ export const KINDS_NA_EXTENSAO: Readonly<Record<Element['kind'], { entra: boolea
   Object.entries(COLETORES).map(([k, c]) => [k, { entra: c.entra, ...(c.motivo ? { motivo: c.motivo } : {}) }]),
 ) as Record<Element['kind'], { entra: boolean; motivo?: string }>;
 
+/** Kinds do sítio (não são a obra): o terreno e suas regiões. O lote já não entra na extensão. */
+export const KINDS_DO_TERRENO: ReadonlySet<Element['kind']> = new Set<Element['kind']>(['terrain', 'terrainRegion', 'lot']);
+
+/** O elemento faz parte da obra (entra na extensão e não é terreno, região de terreno nem lote)? */
+export const ehDaObra = (e: Element): boolean => KINDS_NA_EXTENSAO[e.kind].entra && !KINDS_DO_TERRENO.has(e.kind);
+
 /** Nível do elemento: o próprio; a esquadria herda o da parede anfitriã. Sem nível conhecido, undefined. */
 function nivelDe(e: Element, p: Project): Id | undefined {
   if (isOpening(e)) {
@@ -151,10 +157,11 @@ function nivelDe(e: Element, p: Project): Id | undefined {
 }
 
 /** Pontos em planta de tudo o que entra na extensão (do nível dado, ou do modelo inteiro sem nível). */
-export function pontosDaExtensao(p: Project, levelId?: Id): Pontos {
+export function pontosDaExtensao(p: Project, levelId?: Id, soObra = false): Pontos {
   const pts: Pontos = [];
   for (const e of Object.values(p.elements)) {
     if (levelId !== undefined && nivelDe(e, p) !== levelId) continue;
+    if (soObra && KINDS_DO_TERRENO.has(e.kind)) continue;
     const c = COLETORES[e.kind] as Coletor<Element>;
     if (c.entra) pts.push(...c.pontos(e, p));
   }
@@ -167,7 +174,18 @@ export function pontosDaExtensao(p: Project, levelId?: Id): Pontos {
  * Null quando nada entra (modelo ou nível sem elemento desenhável).
  */
 export function extensaoDoModelo(p: Project, levelId?: Id): CaixaPlano | null {
-  const pts = pontosDaExtensao(p, levelId);
+  return caixaDosPontos(pontosDaExtensao(p, levelId));
+}
+
+/**
+ * Caixa em planta (m, sem folga) só da OBRA: como `extensaoDoModelo`, mas sem terreno, regiões de terreno e lotes (o que
+ * é sítio, não edifício). É a base das elevações automáticas. Null sem nenhum elemento da obra.
+ */
+export function extensaoDaObra(p: Project, levelId?: Id): CaixaPlano | null {
+  return caixaDosPontos(pontosDaExtensao(p, levelId, true));
+}
+
+function caixaDosPontos(pts: Pontos): CaixaPlano | null {
   if (!pts.length) return null;
   let minX = Infinity;
   let minY = Infinity;

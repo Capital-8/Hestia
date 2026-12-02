@@ -59,6 +59,13 @@ export class ProjectStore {
   /** Notificado sempre que uma alteração local é confirmada (fora de `applyRemotePatches`/`execAsAuthor`). */
   onDelta: ((meta: CollabDeltaMeta) => void) | null = null;
 
+  /**
+   * Derivação opcional (ex.: elevações automáticas): recebe o projeto antes e depois de uma edição e os patches dela, e
+   * devolve comandos extras. Eles são aplicados no MESMO passo de desfazer da edição, antes de gravá-lo. Não roda em
+   * desfazer/refazer (os patches do passo já levam o derivado) nem em `load`.
+   */
+  derive: ((before: Project, after: Project, patches: readonly Patch[]) => Command[]) | null = null;
+
   constructor(initial: Project) {
     this.present = initial;
   }
@@ -122,6 +129,11 @@ export class ProjectStore {
   }
 
   exec(cmd: Command, label = labelOf(cmd), lang: Lang = 'pt'): void {
+    // Com derivação ativa, a edição vira uma transação para que o derivado entre no mesmo passo de desfazer.
+    if (!this.tx && this.derive) {
+      this.transaction(label, () => this.exec(cmd, label, lang));
+      return;
+    }
     if (!this.tx && this.collabInterceptor?.([cmd], label)) return;
     if (this.tx) this.tx.cmds.push(cmd);
 
@@ -174,6 +186,7 @@ export class ProjectStore {
     let ok = false;
     try {
       fn();
+      this.applyDerived();
       ok = true;
     } finally {
       const done = this.tx;
@@ -187,6 +200,25 @@ export class ProjectStore {
         }
       } else if (done.patches.length > 0) {
         this.commitTransaction(done, session);
+      }
+    }
+  }
+
+  /** Aplica, dentro da transação aberta, os comandos derivados da edição (ver `derive`). Falha da derivação nunca perde a edição. */
+  private applyDerived(): void {
+    const tx = this.tx;
+    if (!tx || !this.derive || tx.patches.length === 0) return;
+    let extra: Command[] = [];
+    try {
+      extra = this.derive(tx.basePresent, this.present, tx.patches);
+    } catch {
+      return;
+    }
+    for (const c of extra) {
+      try {
+        this.exec(c);
+      } catch {
+        // Comando derivado recusado: a edição do usuário segue valendo.
       }
     }
   }
