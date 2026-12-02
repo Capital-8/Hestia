@@ -22,6 +22,7 @@ import { WallDrawPanel } from './WallDrawPanel.tsx';
 import { PerimeterRibbonPanels } from './perimeter/PerimeterRibbonPanels.tsx';
 import { FaceStudioRibbonPanels } from './faceStudio/FaceStudioRibbonPanels.tsx';
 import './perimeter/perimeter.css';
+import { renderHabilitado } from '../editor/recursos.ts';
 
 /** Aba fixa pelo id; na Suplementos acrescenta os painéis dos suplementos ativos. */
 function fixedTab(id: RibbonTabId, pluginPanels: RibbonPanel[]): RibbonTab | undefined {
@@ -87,7 +88,7 @@ export function Ribbon(): ReactElement {
   const pasteTab = useMemo(() => (pastePreview ? pasteLevelsTab(pastePreview) : null), [pastePreview]);
   const pTab = useMemo(() => (pasteTab ? null : perim.active ? perimeterTab(perim.target, perim.editing) : null), [pasteTab, perim.active, perim.target, perim.editing]);
   // View Render: a faixa contextual é dela e nenhuma ferramenta de modelagem entra (UI §3.2/U1).
-  const renderTab = useMemo(() => (ctx.view === 'render' ? renderRibbonTab(lang) : null), [ctx.view, lang]);
+  const renderTab = useMemo(() => (ctx.view === 'render' && renderHabilitado() ? renderRibbonTab(lang) : null), [ctx.view, lang]);
   const faceTab = useMemo(
     () => (pasteTab || pTab || renderTab || ctx.view !== 'face' ? null : { key: 'faceStudio', label: tRibbon('Modificar | Estúdio da Face', 'Modify | Face Studio') }),
     [pasteTab, pTab, renderTab, ctx.view],

@@ -90,7 +90,7 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
       const why = def.disabled?.(ctx) || false;
       const hint = def.hint ? `\n${txt(def.hint, lang)}` : '';
       const atalho = def.shortcut ? sc : def.keys;
-      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on: def.pressed?.(ctx) ?? false, soon: false, disabled: why !== false, onClick: def.run };
+      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on: def.pressed?.(ctx) ?? false, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: def.run };
     }
     case 'option': {
       const label = txt(item.label, lang);

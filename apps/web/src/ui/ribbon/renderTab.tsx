@@ -18,6 +18,7 @@ import {
   useRenderView,
 } from '../../editor/renderView.ts';
 import { activateView, closeTab } from '../../editor/viewTabActions.ts';
+import { renderHabilitado } from '../../editor/recursos.ts';
 import { Icon } from '../Icon.tsx';
 import type { ContextTab } from './context.ts';
 
@@ -28,6 +29,7 @@ export function renderRibbonTab(lang: Lang): ContextTab {
 
 /** Abre a view Render (singleton) já no modo galeria. */
 export function abrirGaleriaDaFaixa(): void {
+  if (!renderHabilitado()) return;
   activateView({ kind: 'render' });
   alternarGaleriaRender();
 }

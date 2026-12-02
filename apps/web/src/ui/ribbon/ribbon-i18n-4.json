@@ -1542,5 +1542,13 @@
     "fr": "Fonctionnalité expérimentale désactivée dans Expérimentaux.",
     "it": "Funzionalità sperimentale disattivata in Sperimentali.",
     "pl": "Funkcja eksperymentalna wyłączona w Eksperymentach."
+  },
+  {
+    "pt": "Render em tempo real chega na versão 0.2.8",
+    "es": "El render en tiempo real llega en la versión 0.2.8",
+    "de": "Echtzeit-Rendering kommt in Version 0.2.8",
+    "fr": "Le rendu en temps réel arrive dans la version 0.2.8",
+    "it": "Il rendering in tempo reale arriva nella versione 0.2.8",
+    "pl": "Renderowanie w czasie rzeczywistym pojawi się w wersji 0.2.8"
   }
 ]

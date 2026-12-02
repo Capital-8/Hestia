@@ -12,6 +12,7 @@ import { resetDock, setDock } from '../../editor/dockActions.ts';
 import type { DockLayout, DockPanel } from '../../editor/dockLayout.ts';
 import { editThinLines, thinLinesOn } from '../../editor/graphicsActions.ts';
 import { abrirGaleriaRender } from '../../editor/renderView.ts';
+import { renderHabilitado } from '../../editor/recursos.ts';
 import { planDialogTarget, planViewIdDe } from '../../editor/viewIdentity.ts';
 import { perimeterActions } from '../../editor/perimeter.ts';
 import { addSheetAction } from '../../editor/sheetActions.ts';
@@ -106,6 +107,8 @@ export interface ActionDef {
   pressed?: (c: RibbonCtx) => boolean;
   /** Devolve o motivo quando a ação não pode rodar agora; `false` quando pode. */
   disabled?: (c: RibbonCtx) => Txt | false;
+  /** Desenha o botão no estilo "em breve" (esmaecido), como os itens `soon`; vale junto com `disabled`. */
+  emBreve?: () => boolean;
 }
 
 const openDialog = (dialog: DialogKind, dialogArg: string | null = null): (() => void) => () => useUi.setState({ dialog, dialogArg });
@@ -173,6 +176,9 @@ function thinTarget(): { levelId: Id; planId?: Id } | 'section' {
 }
 
 const sched = (label: Txt, dialog: DialogKind): ActionDef => ({ label, icon: 'schedule', run: openDialog(dialog) });
+/** Motivo dos botões do Render enquanto o recurso está desligado na versão (`editor/recursos.ts`). */
+const renderDesligado = (): Txt | false =>
+  renderHabilitado() ? false : t('Render em tempo real chega na versão 0.2.8', 'Real-time render arrives in version 0.2.8');
 const collabDisabled = (): Txt | false =>
   lerCollabExperimental() ? false : t('Recurso experimental desativado em Experimentais.', 'Experimental feature disabled in Experiments.');
 
@@ -426,14 +432,17 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   view3d: { label: t('Vista 3D', '3D View'), icon: 'cube', run: () => activateView({ kind: '3d' }) },
   // “Renderizar” abre (ou ativa) a única aba Render; o overlay legado não é mais caminho de produção (F1.13).
-  renderLive: { label: t('Renderizar', 'Render'), icon: 'render', run: () => activateView({ kind: 'render' }) },
+  renderLive: { label: t('Renderizar', 'Render'), icon: 'render', run: () => activateView({ kind: 'render' }), disabled: renderDesligado, emBreve: () => !renderHabilitado() },
   renderGallery: {
     label: t('Galeria de renderização', 'Render Gallery'),
     icon: 'sheet',
     run: () => {
+      if (!renderHabilitado()) return;
       activateView({ kind: 'render' });
       abrirGaleriaRender();
     },
+    disabled: renderDesligado,
+    emBreve: () => !renderHabilitado(),
   },
   genElevations: {
     label: t('Elevação', 'Elevation'),
