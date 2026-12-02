@@ -1,0 +1,32 @@
+{
+  "schema": "hestia-brief/1",
+  "nome": "Casa pequena de exemplo",
+  "semente": 1,
+  "lote": {
+    "largura": 10,
+    "profundidade": 15,
+    "rua": "S",
+    "norte_graus": 0,
+    "recuos": { "frente": 4.0, "fundos": 1.5, "laterais": 0 }
+  },
+  "pavimentos": { "quantidade": 1, "pe_direito": 2.8 },
+  "comodos": [
+    { "id": "sala", "tipo": "sala", "area_alvo": 14 },
+    { "id": "cozinha", "tipo": "cozinha", "area_alvo": 11 },
+    { "id": "suite", "tipo": "suite", "area_alvo": 14 },
+    { "id": "banheiro", "tipo": "banheiro", "area_alvo": 11 }
+  ],
+  "adjacencias": [
+    { "a": "sala", "b": "cozinha", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "sala", "b": "suite", "tipo": "acesso", "forca": "obrigatoria" },
+    { "a": "suite", "b": "banheiro", "tipo": "acesso", "forca": "obrigatoria" }
+  ],
+  "estilo_fachada": {
+    "volumetria": "caixa",
+    "cobertura": "platibanda",
+    "material_dominante": "reboco",
+    "material_destaque": "ripado",
+    "densidade_aberturas": "equilibrada",
+    "protecao_solar": "beiral"
+  }
+}

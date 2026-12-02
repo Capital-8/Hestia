@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hestia/gerador/regras/1",
+  "title": "Conjunto de regras",
+  "description": "Todo número do qual uma decisão depende fica aqui, nunca no código. Camadas se sobrepõem na ordem: embutido, pacote de norma, preset, projeto, brief. Cada regra diz o que decide e por quê (campo 'porque'), para o motor explicar penalidades.",
+  "type": "object",
+  "required": ["schema", "pacote", "regras"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hestia-regras/1" },
+    "pacote": { "type": "string", "description": "Ex.: 'br-generico'." },
+    "aviso": { "type": "string" },
+    "regras": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "grupo", "unidade", "valor", "dureza", "porque"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string", "pattern": "^[a-z0-9_.]+$" },
+          "grupo": { "enum": ["comodo", "circulacao", "porta", "janela", "escada", "estrutura", "fachada", "lote", "conforto"] },
+          "aplica_a": { "type": "string", "description": "Tipo de cômodo, quando a regra é por tipo." },
+          "unidade": { "enum": ["m", "m2", "graus", "razao", "contagem", "booleano"] },
+          "valor": { "type": ["number", "boolean"] },
+          "min": { "type": "number" },
+          "max": { "type": "number" },
+          "dureza": { "enum": ["dura", "suave"], "description": "Dura: candidato que viola é descartado. Suave: vira penalidade." },
+          "peso": { "type": "number", "description": "Só suaves: multiplicador da penalidade." },
+          "porque": { "type": "string" },
+          "fonte": { "type": "string", "description": "Referência (norma, prática comum). Obrigatório marcar 'a verificar' enquanto não revisada por profissional." },
+          "revisada": { "type": "boolean", "default": false }
+        }
+      }
+    }
+  }
+}

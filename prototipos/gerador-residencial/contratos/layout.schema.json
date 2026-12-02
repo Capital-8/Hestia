@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "hestia/gerador/layout/1",
+  "title": "Layout gerado",
+  "description": "Saída do motor, consumida por validadores, renderização e (depois) pela importação no Hestia. Mesmas unidades e eixos do brief. v1: apenas geometria ortogonal (retângulos e paredes horizontais/verticais).",
+  "type": "object",
+  "required": ["schema", "pavimentos", "comodos", "paredes", "aberturas", "escadas", "fachadas", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "schema": { "const": "hestia-layout/1" },
+    "pavimentos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["indice", "cota", "pe_direito"],
+        "additionalProperties": false,
+        "properties": {
+          "indice": { "type": "integer", "minimum": 0 },
+          "cota": { "type": "number", "description": "Altura do piso acabado em relação ao térreo (m)." },
+          "pe_direito": { "type": "number" }
+        }
+      }
+    },
+    "comodos": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "tipo", "pavimento", "x", "y", "largura", "profundidade"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "tipo": { "type": "string" },
+          "pavimento": { "type": "integer" },
+          "x": { "type": "number", "description": "Canto sudoeste, face interna das paredes." },
+          "y": { "type": "number" },
+          "largura": { "type": "number", "description": "Dimensão em x." },
+          "profundidade": { "type": "number", "description": "Dimensão em y." }
+        }
+      }
+    },
+    "paredes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "pavimento", "a", "b", "papel", "espessura"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "pavimento": { "type": "integer" },
+          "a": { "$ref": "#/$defs/ponto" },
+          "b": { "$ref": "#/$defs/ponto" },
+          "papel": { "enum": ["externa", "interna"] },
+          "espessura": { "type": "number" },
+          "orientacao": { "enum": ["N", "S", "L", "O"], "description": "Só para externas: lado para onde a face externa aponta (após considerar norte_graus)." }
+        }
+      }
+    },
+    "aberturas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "parede", "tipo", "ao_longo", "largura", "altura", "peitoril"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "parede": { "type": "string", "description": "id da parede." },
+          "tipo": { "enum": ["porta", "janela", "porta_entrada", "porta_balcao"] },
+          "ao_longo": { "type": "number", "description": "Distância do ponto 'a' da parede ao eixo da abertura (m)." },
+          "largura": { "type": "number" },
+          "altura": { "type": "number" },
+          "peitoril": { "type": "number", "description": "0 para portas." },
+          "abre_para": { "type": "string", "description": "Só portas: id do cômodo para dentro do qual a folha abre." },
+          "dobradica": { "enum": ["a", "b"], "description": "Só portas: extremidade da parede onde fica a dobradiça." },
+          "liga": { "type": "array", "items": { "type": "string" }, "description": "Só portas: ids dos cômodos conectados (ou 'externo')." },
+          "eixo_vertical": { "type": "string", "description": "Só janelas: id do eixo de fachada a que pertence (alinha entre pavimentos)." }
+        }
+      }
+    },
+    "escadas": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "de", "para", "x", "y", "largura", "comprimento", "direcao", "degraus", "espelho", "piso"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "string" },
+          "de": { "type": "integer" },
+          "para": { "type": "integer" },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "largura": { "type": "number" },
+          "comprimento": { "type": "number", "description": "Extensão da projeção em planta (sem patamares)." },
+          "direcao": { "enum": ["N", "S", "L", "O"], "description": "Sentido de subida." },
+          "degraus": { "type": "integer" },
+          "espelho": { "type": "number", "description": "Altura do espelho (m)." },
+          "piso": { "type": "number", "description": "Profundidade do piso (m)." },
+          "patamar": { "type": "number", "default": 0 }
+        }
+      }
+    },
+    "fachadas": {
+      "type": "object",
+      "required": ["estilo", "eixos"],
+      "additionalProperties": false,
+      "properties": {
+        "estilo": { "type": "object", "description": "Cópia resolvida de estilo_fachada, com padrões aplicados." },
+        "eixos": {
+          "type": "array",
+          "description": "Grade de eixos verticais por face externa. Janelas e portas se alinham a estes eixos.",
+          "items": {
+            "type": "object",
+            "required": ["id", "face", "posicao"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string" },
+              "face": { "enum": ["N", "S", "L", "O"] },
+              "posicao": { "type": "number", "description": "Coordenada ao longo da face (x para N/S, y para L/O)." }
+            }
+          }
+        },
+        "elementos": {
+          "type": "array",
+          "description": "Elementos de composição além das aberturas (brises, beirais, pergolados, painéis de material de destaque).",
+          "items": {
+            "type": "object",
+            "required": ["tipo", "face"],
+            "additionalProperties": true,
+            "properties": {
+              "tipo": { "type": "string" },
+              "face": { "enum": ["N", "S", "L", "O"] }
+            }
+          }
+        }
+      }
+    },
+    "meta": {
+      "type": "object",
+      "required": ["semente", "pontuacao"],
+      "additionalProperties": false,
+      "properties": {
+        "semente": { "type": "integer" },
+        "pontuacao": { "type": "number", "description": "Penalidade total; menor é melhor." },
+        "violacoes": { "type": "array", "items": { "$ref": "#/$defs/achado" } },
+        "avisos": { "type": "array", "items": { "$ref": "#/$defs/achado" } },
+        "aviso_geral": { "type": "string", "default": "Ponto de partida esquemático. Não substitui projeto de profissional habilitado nem verifica a legislação local." }
+      }
+    }
+  },
+  "$defs": {
+    "ponto": {
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 2,
+      "maxItems": 2
+    },
+    "achado": {
+      "type": "object",
+      "required": ["regra", "mensagem"],
+      "additionalProperties": false,
+      "properties": {
+        "regra": { "type": "string", "description": "id da regra em dados/regras.json." },
+        "mensagem": { "type": "string" },
+        "elementos": { "type": "array", "items": { "type": "string" } },
+        "penalidade": { "type": "number" }
+      }
+    }
+  }
+}
