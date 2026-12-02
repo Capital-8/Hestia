@@ -12,6 +12,7 @@ import {
   editarCamada,
   indiceAlvoArrasto,
   inserirCamadaNova,
+  larguraMinFuncao,
   modoTabelaCamadas,
   moverCamada,
   removerCamada,
@@ -104,7 +105,7 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
   const rotuloEsp = t('dlt_col_thickness_cm');
   const rotuloEnv = t('dlt_col_wraps');
   return (
-    <div ref={raiz} className={`camadas${cols.envolve ? ' com-envolve' : ''}`} data-modo={modo} data-arrastando={arrasto ? '' : undefined}>
+    <div ref={raiz} className={`camadas${cols.envolve ? ' com-envolve' : ''}`} style={vars({ '--cam-fn-min': larguraMinFuncao(Object.values(fnLabels), cols.prioridade) })} data-modo={modo} data-arrastando={arrasto ? '' : undefined}>
       <div className="camadas-tabela" role="table" aria-label={t('dlt_a11y_layers_table')}>
         <div className="camadas-cab" role="row">
           <span role="columnheader" className="camadas-c-alca" />
@@ -147,6 +148,7 @@ export function TabelaCamadas({ tipo, layers, materials, onChange, onPickMateria
                 <span role="cell" className="camadas-c-fn">
                   <span className="fn-cell">
                     <Lista
+                      ajustar
                       ariaLabel={t('dlt_a11y_layer_function', { n: i + 1 })}
                       value={l.function}
                       opcoes={FUNCTIONS.map((f) => ({ valor: f, rotulo: fnLabels[f] }))}

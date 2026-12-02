@@ -98,8 +98,22 @@ export function indiceAlvoArrasto(fundos: readonly number[], y: number): number 
 }
 
 /** Menor largura (px) do contêiner em que a grade larga cabe sem aperto: com e sem a coluna "Envolve". */
-export const LARGURA_MIN_TABELA = 430;
-export const LARGURA_MIN_TABELA_ENVOLVE = 495;
+export const LARGURA_MIN_TABELA = 480;
+export const LARGURA_MIN_TABELA_ENVOLVE = 530;
+
+/** Espaço (px) que a lista de função gasta além do texto: borda, recuo e seta (ver `select` em styles.css). */
+export const FOLGA_LISTA_PX = 34;
+/** Largura (px) do selo de prioridade ao lado da lista, com o vão entre os dois. */
+export const FOLGA_SELO_PX = 36;
+
+/**
+ * Largura mínima (CSS) da coluna "Função": o maior rótulo (em `ch`) mais a folga da lista e, quando há, do selo de
+ * prioridade. Calculada dos rótulos do idioma ativo, então nunca mostra "Acab" ou "Subs".
+ */
+export function larguraMinFuncao(rotulos: readonly string[], comSelo: boolean): string {
+  const ch = rotulos.reduce((m, r) => Math.max(m, [...r].length), 0);
+  return `calc(${ch}ch + ${FOLGA_LISTA_PX + (comSelo ? FOLGA_SELO_PX : 0)}px)`;
+}
 
 /** Layout da tabela para a largura medida; `0` (ainda sem medida) fica no layout largo. Abaixo do mínimo: cartões com rótulos. */
 export function modoTabelaCamadas(largura: number, comEnvolve = false): 'largo' | 'estreito' {

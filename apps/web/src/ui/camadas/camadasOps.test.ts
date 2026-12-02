@@ -6,6 +6,9 @@ import {
   editarCamada,
   indiceAlvoArrasto,
   inserirCamadaNova,
+  FOLGA_LISTA_PX,
+  FOLGA_SELO_PX,
+  larguraMinFuncao,
   LARGURA_MIN_TABELA,
   LARGURA_MIN_TABELA_ENVOLVE,
   modoTabelaCamadas,
@@ -130,5 +133,16 @@ describe('layout por largura do contêiner', () => {
     expect(LARGURA_MIN_TABELA_ENVOLVE).toBeGreaterThan(LARGURA_MIN_TABELA);
     expect(modoTabelaCamadas(LARGURA_MIN_TABELA, true)).toBe('estreito');
     expect(modoTabelaCamadas(LARGURA_MIN_TABELA_ENVOLVE, true)).toBe('largo');
+  });
+});
+
+describe('coluna Função da tabela de camadas', () => {
+  const rotulos = ['Estrutura', 'Substrato', 'Isolamento', 'Membrana', 'Acabamento 1', 'Acabamento 2'];
+  it('largura mínima pelo maior rótulo (12 caracteres), com folga da lista e do selo de prioridade', () => {
+    expect(larguraMinFuncao(rotulos, false)).toBe(`calc(12ch + ${FOLGA_LISTA_PX}px)`);
+    expect(larguraMinFuncao(rotulos, true)).toBe(`calc(12ch + ${FOLGA_LISTA_PX + FOLGA_SELO_PX}px)`);
+  });
+  it('acompanha o idioma: rótulos mais longos pedem mais coluna', () => {
+    expect(larguraMinFuncao(['Insulation', 'Finish 2'], false)).toBe(`calc(10ch + ${FOLGA_LISTA_PX}px)`);
   });
 });
