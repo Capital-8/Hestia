@@ -51,6 +51,7 @@ export * from './cortarCorpos.ts';
 export * from './detalharFamilia.ts';
 export * from './quadroDeDetalhe.ts';
 export * from './diagnosticoRede.ts';
+export { planejarCorrecao, conferirCorrecao, type PlanoCorrecao, type ResultadoCorrecao } from './correcaoRede.ts';
 export * from './arvoreSistemas.ts';
 export { planejarMovimentoLigado, type AlertaMovimento, type LigacaoDesfeita, type OpcoesMovimento, type PlanoMovimento, type TrechoEsticado } from './movimentoLigado.ts';
 export { centroDaPeca, classeDe, lerTuboMov, portasNoMundo, type TuboLido } from './movimentoLigadoRede.ts';
