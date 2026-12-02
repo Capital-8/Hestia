@@ -4,6 +4,7 @@ import { exportIfc, exportPdf, nextTheme } from '../editor/fileActions.ts';
 import { useI18n, useT, type Lang } from '../editor/i18n.ts';
 import { importIfcFile, resumoImportacao, type ResumoImportacao } from '../editor/ifcImport.ts';
 import { useUi } from '../editor/state.ts';
+import { renderHabilitado } from '../editor/recursos.ts';
 import { openPublish } from './dialogs/PublishDialog.tsx';
 import { PluginExportCards, PluginImportPreview, PluginImportSection, useHasPluginImporters } from './PluginIoMenu.tsx';
 import { carregarBiblioteca, useBiblioteca } from '../editor/biblioteca/aoVivo.ts';
@@ -20,6 +21,20 @@ const LANG_OPTIONS: ReadonlyArray<readonly [Lang, string]> = [
   ['it', 'Italiano'],
   ['pl', 'Polski'],
 ];
+
+/** Entrada dos componentes opcionais (OIDN, ffmpeg): só serve ao Render, então some com ele desligado na versão. */
+export function LinhaComponentesOpcionais({ go }: { go: (fn: () => void) => void }): ReactElement | null {
+  const { t } = useT();
+  if (!renderHabilitado()) return null;
+  return (
+    <div className="fm-row">
+      <span>{t('shc_file_optional_components')}</span>
+      <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null }))}>
+        {t('shc_file_optional_components_open')}
+      </button>
+    </div>
+  );
+}
 
 /**
  * Menu Arquivo (aba azul da faixa e botão "R" da barra de título): Novo, Abrir, Importar IFC, Salvar, Exportar,
@@ -227,12 +242,7 @@ export function FileMenu(): ReactElement | null {
                   {t('shc_file_geometry_kernel')}
                 </button>
               </div>
-              <div className="fm-row">
-                <span>{t('shc_file_optional_components')}</span>
-                <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'optionalComponents', dialogArg: null }))}>
-                  {t('shc_file_optional_components_open')}
-                </button>
-              </div>
+              <LinhaComponentesOpcionais go={go} />
               <div className="fm-row">
                 <span>{t('shc_file_about')}</span>
                 <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'about', dialogArg: null }))}>

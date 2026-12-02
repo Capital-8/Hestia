@@ -21,7 +21,7 @@ import { IconDefs } from './ui/Icon.tsx';
 import { IfcImportOverlay } from './ui/IfcImportOverlay.tsx';
 import { RenderView } from './ui/render/RenderView.tsx';
 import { VisualizadorTelaCheiaHost } from './ui/render/galeria/visualizador/index.ts';
-import { integracaoRenderView, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
+import { fecharIntegracaoRenderViewSeExistir, agendarPreAquecimentoRender } from './render/integracao/sessaoView.ts';
 import { HomeScreen } from './ui/home/HomeScreen.tsx';
 import { TelaDeAbertura } from './ui/home/TelaDeAbertura.tsx';
 import { useKernelPendente } from './editor/kernelPendente.ts';
@@ -97,6 +97,7 @@ import { LoteRumosDialog } from './ui/dialogs/LoteRumosDialog.tsx';
 import { ImportFurnitureDialog } from './ui/dialogs/ImportFurnitureDialog.tsx';
 import { ManageCadDialog } from './ui/dialogs/ManageCadDialog.tsx';
 import { ExperimentosDialog } from './ui/dialogs/ExperimentosDialog.tsx';
+import { renderHabilitado } from './editor/recursos.ts';
 import { OptionalComponentsDialog } from './ui/dialogs/OptionalComponentsDialog.tsx';
 import { SobreDialog } from './ui/dialogs/SobreDialog.tsx';
 import { pluginHost } from './plugins/appPorts.ts';
@@ -261,7 +262,8 @@ function Dialogs(): ReactElement | null {
     case 'experimentos':
       return <ExperimentosDialog />;
     case 'optionalComponents':
-      return <OptionalComponentsDialog />;
+      // Só serve ao Render: com ele desligado na versão, o diálogo não abre por nenhum caminho.
+      return renderHabilitado() ? <OptionalComponentsDialog /> : null;
     case 'about':
       return <SobreDialog />;
     case 'externalTools':
@@ -437,7 +439,7 @@ export function App(): ReactElement {
 
   // Sair do editor (tela de projetos) é encerramento da view, não troca de vista: manda `bye`.
   useEffect(() => {
-    if (tela !== 'editor') integracaoRenderView().fechar();
+    if (tela !== 'editor') fecharIntegracaoRenderViewSeExistir();
   }, [tela]);
 
   // W10: projeto aberto e interface assentada → pré-aquece o sidecar e a cena do Render no ocioso (só desktop).

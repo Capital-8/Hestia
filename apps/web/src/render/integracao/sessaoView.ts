@@ -28,6 +28,7 @@ import {
 } from '@hestia/model';
 import { t as traduzirI18n, useI18n } from '../../editor/i18n.ts';
 import { editor } from '../../editor/controller.ts';
+import { renderHabilitado } from '../../editor/recursos.ts';
 import { useUi } from '../../editor/state.ts';
 import { aoCarregarCatalogo } from '../../editor/texturasOnline.ts';
 import { pastaDeRendersDoProjeto } from '../captura/pasta.ts';
@@ -949,7 +950,14 @@ export function integracaoRenderView(): IntegracaoRenderView {
  * idempotente e não faz nada fora do desktop (nem com sessão injetada em teste).
  */
 export function agendarPreAquecimentoRender(): void {
+  // Render desligado na versão: nem cria a integração nem sobe o sidecar (nada de CPU/RAM/GPU em segundo plano).
+  if (!renderHabilitado()) return;
   integracaoRenderView().agendarPreAquecimento();
+}
+
+/** Encerra a view se a integração já existe; nunca a cria (o App chama ao sair do editor, mesmo com o Render desligado). */
+export function fecharIntegracaoRenderViewSeExistir(): void {
+  instancia?.fechar();
 }
 
 /** Só teste/teardown: esquece a instância para não vazar sessão entre arquivos. */
