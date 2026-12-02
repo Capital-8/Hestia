@@ -265,3 +265,19 @@
 .fam-margem-esq {
   margin-left: 8px;
 }
+
+/* Painéis laterais (.fam-dock): LinhaCampo do kit na versão compacta, igual à antiga .fam-row (rótulo 46%, 1fr de controle).
+   Sem isto a coluna de rótulo de 160 px do kit comia o painel de 262/300 px e o controle estourava. Os diálogos não são afetados. */
+.fam-dock .kit-linha { grid-template-columns: 46% minmax(0, 1fr); column-gap: 4px; padding: 1px 8px; margin-bottom: 0; min-height: 24px; }
+.fam-dock .kit-linha-rotulo { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: break-word; word-break: normal; hyphens: none; font-size: 11.5px; }
+.fam-dock .kit-linha-ctl { gap: 4px; }
+.fam-dock .kit-linha-ctl > .numwrap { flex: 1 1 auto; min-width: 0; }
+.fam-dock .kit-linha-ctl > .numwrap > .input.num:not(.num-w) { flex: 1 1 auto; width: auto; min-width: 0; }
+.fam-dock .kit-linha-ctl > .numwrap > .unit { flex: none; margin-left: 3px; }
+.fam-dock .kit-linha-ctl > .select, .fam-dock .kit-linha-ctl > .kit-lista { flex: 1 1 auto; width: 100%; min-width: 0; text-overflow: ellipsis; }
+.fam-dock .kit-linha-ctl > .check { min-width: 0; font-size: 11.5px; overflow-wrap: break-word; }
+.fam-dock .kit-linha-msg { grid-column: 1 / -1; }
+/* Linhas já recuadas por um cartão (divisão, "avançado", popovers) não somam o recuo do painel. */
+.fam-pad0 .kit-linha, .fam-item-divisao .kit-linha, .fam-grade-avancado .kit-linha { padding-left: 0; padding-right: 0; }
+.fam-dock .fam-cx-pills, .fam-dock .fam-cx-checks { min-width: 0; }
+.fam-dock .fam-cx-pill .check { gap: 4px; }
