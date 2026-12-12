@@ -70,13 +70,22 @@ function visGrupoDesconectado(grupo: Object3D, cena: Object3D): boolean {
 
 /**
  * O ponto de ligação é uma alça de puxar tubulação? Vale quando ele é LIVRE, aceita tubo ou eletroduto e é de UM componente que já é a seleção
- * única (o que mostra os marcadores) e não é trecho de tubo (esse tem os pegadores próprios). Nas demais situações o clique só seleciona.
+ * única (o que mostra os marcadores). Trecho de tubo fica de fora no painel (tem os pegadores próprios); no 3D, `permitirPontaDeTubo` libera
+ * a ponta do trecho para a seta de continuação iniciar a polilinha. Nas demais situações o clique só seleciona.
  */
-export function ligacaoPuxavel(p: Project, selection: readonly Id[], componentId: Id, ligacaoId: string): boolean {
+export function ligacaoPuxavel(
+  p: Project,
+  selection: readonly Id[],
+  componentId: Id,
+  ligacaoId: string,
+  permitirPontaDeTubo = false,
+): boolean {
   if (selection.length !== 1 || selection[0] !== componentId) return false;
   const c = p.elements[componentId];
   const fam = isComponent(c) ? p.componentFamilies?.[c.familyId] : undefined;
-  if (!isComponent(c) || (fam !== undefined && ehFamiliaDeTrechoDeTubo(fam))) return false;
+  // Trecho de tubo/eletroduto tem os pegadores próprios; no 3D, porém, a seta da ponta livre inicia a polilinha
+  // (T-traço) e é isso que `permitirPontaDeTubo` libera. O painel de propriedades continua sem a alça do trecho.
+  if (!isComponent(c) || (fam !== undefined && ehFamiliaDeTrechoDeTubo(fam) && !permitirPontaDeTubo)) return false;
   return !('erro' in origemDaLigacao(p, componentId, ligacaoId));
 }
 
@@ -124,6 +133,7 @@ export function selecionarLigacao3dNoClique(
   hidden?: ReadonlySet<Id>,
   bloqueados?: ReadonlySet<Id>,
   aoPuxar?: (componentId: Id, ligacaoId: string) => void,
+  permitirPontaDeTubo = false,
 ): boolean {
   const ndc = { x: (pt.x / Math.max(rect.width, 1)) * 2 - 1, y: 1 - (pt.y / Math.max(rect.height, 1)) * 2 };
   const hit = pickLigacao3d(p, camera, ndc, {
@@ -134,7 +144,7 @@ export function selecionarLigacao3dNoClique(
     bloqueados,
   });
   if (!hit) return false;
-  if (aoPuxar && ligacaoPuxavel(p, useUi.getState().selection, hit.componentId, hit.ligacaoId)) {
+  if (aoPuxar && ligacaoPuxavel(p, useUi.getState().selection, hit.componentId, hit.ligacaoId, permitirPontaDeTubo)) {
     aoPuxar(hit.componentId, hit.ligacaoId);
     return true;
   }

@@ -1,5 +1,5 @@
-/** Dígitos, separadores decimais e operadores aceitos sempre no campo numérico. */
-const DIGITO_OU_OPERADOR = /^[0-9.,+\-*/()]$/;
+/** Dígitos, separadores decimais, coordenadas relativas (`x;y;z`) e operadores aceitos sempre no campo numérico. */
+const DIGITO_OU_OPERADOR = /^[0-9.,+\-*/();]$/;
 
 /** Letras e símbolos de unidade: `cm`, `mm`, `ft`, `in`, `5'6"`, `45°`, `5%`. */
 const CARACTERE_DE_UNIDADE = /^[a-z'"°%²³ ]$/i;
