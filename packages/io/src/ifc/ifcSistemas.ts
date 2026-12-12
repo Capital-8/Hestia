@@ -49,7 +49,7 @@ function addSistemas(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
     if (membros.length === 0) continue;
     const grupo = c.w.add('IFCDISTRIBUTIONSYSTEM', [gid(`sistema:${s.id}`), OMIT, stepString(s.nome), OMIT, OMIT, OMIT, en(SISTEMA_IFC[s.dominio] ?? 'NOTDEFINED')]);
     atribuir(c, `sistema:${s.id}:membros`, grupo, membros);
-    if (c.buildingId !== undefined) c.w.add('IFCRELSERVICESBUILDINGS', [gid(`sistema:${s.id}:predio`), OMIT, OMIT, OMIT, list([ref(c.buildingId)]), ref(grupo)]);
+    if (c.buildingId !== undefined) c.w.add('IFCRELSERVICESBUILDINGS', [gid(`sistema:${s.id}:predio`), OMIT, OMIT, OMIT, ref(grupo), list([ref(c.buildingId)])]);
   }
 }
 
@@ -93,7 +93,7 @@ function addCircuitos(c: IfcCtx, produtos: ReadonlyMap<string, number>): void {
     const quadro = circ.quadroId !== undefined ? nomesDosQuadros.get(circ.quadroId) ?? circ.quadroId : undefined;
     const grupo = c.w.add('IFCDISTRIBUTIONCIRCUIT', [gid(`circuito:${circ.id}`), OMIT, stepString(circ.nome), stepString(ROTULO_TIPO_CIRCUITO[circ.tipo]), quadro !== undefined ? stepString(quadro) : OMIT, OMIT, en('ELECTRICAL')]);
     atribuir(c, `circuito:${circ.id}:membros`, grupo, [...new Set(membros)]);
-    if (c.buildingId !== undefined) c.w.add('IFCRELSERVICESBUILDINGS', [gid(`circuito:${circ.id}:predio`), OMIT, OMIT, OMIT, list([ref(c.buildingId)]), ref(grupo)]);
+    if (c.buildingId !== undefined) c.w.add('IFCRELSERVICESBUILDINGS', [gid(`circuito:${circ.id}:predio`), OMIT, OMIT, OMIT, ref(grupo), list([ref(c.buildingId)])]);
     const props: Array<[string, PropValue]> = [['PotenciaTotalVA', circ.totalVA], ['Tensao', circ.tensao]];
     const comprimento = circ.quadroId !== undefined ? comprimentoDoCircuito(c.p, circ).comprimentoM : null;
     if (comprimento !== null) props.push(['Comprimento', comprimento]);

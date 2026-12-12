@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { createEmptyProject, makeCeiling, makeRoof, makeRoom, makeWall, ProjectStore, type Project } from '../../packages/model/src/index.ts';
 import { buildTemplate, type TemplateId } from '../../packages/model/src/templates.ts';
 import { projetoTodosOsElementos } from './fixture-todos.ts';
+import { projetoSobradoMep } from './fixture-sobrado.ts';
 import { projectIfc } from '../../apps/web/src/editor/ifcExport.ts';
 
 const MODELOS: TemplateId[] = ['house2', 'studio', 'house-premium', 'predio10', 'esquadrias'];
@@ -116,3 +117,10 @@ const textoTodos = projectIfc(todos, DATA);
 const arquivoTodos = join(SAIDA, 'todos-elementos.ifc');
 writeFileSync(arquivoTodos, textoTodos);
 console.log(`${arquivoTodos}: ${todos.levels.length} nível(is), ${Object.keys(todos.elements).length} elemento(s), ${(textoTodos.length / 1024).toFixed(0)} kB`);
+
+// Sobrado MEP de dois pavimentos: arquitetura + hidrossanitário, elétrica e incêndio com as redes conectadas.
+const sobrado = projetoSobradoMep();
+const textoSobrado = projectIfc(sobrado, DATA);
+const arquivoSobrado = join(SAIDA, 'sobrado-mep.ifc');
+writeFileSync(arquivoSobrado, textoSobrado);
+console.log(`${arquivoSobrado}: ${sobrado.levels.length} nível(is), ${Object.keys(sobrado.elements).length} elemento(s), ${(textoSobrado.length / 1024).toFixed(0)} kB`);

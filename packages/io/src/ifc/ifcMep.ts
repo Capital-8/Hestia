@@ -115,9 +115,11 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_ponto_dados: 'DATAOUTLET',
   fam_ponto_telefone: 'TELEPHONEOUTLET',
   // Incêndio (IfcFireSuppressionTerminalTypeEnum).
-  fam_inc_extintor_pqs: 'FIREEXTINGUISHER',
-  fam_inc_extintor_co2: 'FIREEXTINGUISHER',
-  fam_inc_extintor_agua: 'FIREEXTINGUISHER',
+  // O IFC4 não tem valor de enum para extintor portátil em `IfcFireSuppressionTerminalTypeEnum`; o tipo do IFC fica
+  // USERDEFINED e o `Reference` do Pset leva o id da família (o extintor não é terminal de rede).
+  fam_inc_extintor_pqs: 'USERDEFINED',
+  fam_inc_extintor_co2: 'USERDEFINED',
+  fam_inc_extintor_agua: 'USERDEFINED',
   fam_inc_hidrante_abrigo: 'FIREHYDRANT',
   fam_inc_hidrante_mangotinho: 'HOSEREEL',
   fam_inc_hidrante_recalque: 'BREECHINGINLET',
