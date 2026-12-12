@@ -192,6 +192,7 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       break;
     case 'connectComponents':
     case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
     case 'renameMepSystem':
       applyMepCommand(p, c);
       break;
@@ -211,6 +212,7 @@ export function componentCommandLabel(c: ComponentCommand): string {
     case 'rotateComponentGroup': return 'Girar conjunto';
     case 'connectComponents':
     case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
     case 'renameMepSystem': return mepCommandLabel(c);
   }
 }

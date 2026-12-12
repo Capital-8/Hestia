@@ -5,8 +5,10 @@ import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Botao } from '../kit/index.ts';
+import { EdicaoSistemaPainel, EdicaoSistemaResumo } from './EdicaoSistemaPainel.tsx';
 import { FiltroSistemasBotoes } from './FiltroSistemasBotoes.tsx';
 import { aplicarFiltro, alvoDaVistaAtiva, chaveDoFiltroDoNo, chavesDaArvore, filtroDoAlvo, nomeDaVistaAtiva, planejarCopiarParaPlantas, planejarMostrarTodos } from './filtroSistemasAcoes.ts';
+import { entrarNoSistema } from '../../editor/edicaoSistemaAcoes.ts';
 import { SistemasPainel } from './SistemasPainel.tsx';
 import { abertasPadrao, filtrarArvore, todasAsChaves } from './sistemasFiltro.ts';
 
@@ -38,6 +40,8 @@ export function SistemasView(): ReactElement {
 
   return (
     <div className="sis-view">
+      <EdicaoSistemaPainel />
+      <EdicaoSistemaResumo />
       <p className="sis-resumo">
         {arvore.elementos} {arvore.elementos === 1 ? 'elemento' : 'elementos'} · {arvore.problemas} {arvore.problemas === 1 ? 'problema' : 'problemas'} na rede
       </p>
@@ -63,7 +67,17 @@ export function SistemasView(): ReactElement {
         onAlternar={alternar}
         acoesDaLinha={(no) => {
           const chave = chaveDoFiltroDoNo(no);
-          return chave && alvo ? <FiltroSistemasBotoes chave={chave} rotulo={no.rotulo} alvo={alvo} filtro={filtro} todas={todasAsChavesDeFiltro} /> : null;
+          const sistemaId = no.tipo === 'sistema' && no.chave.startsWith('sis:') ? no.chave.slice('sis:'.length) : null;
+          return (
+            <>
+              {chave && alvo ? <FiltroSistemasBotoes chave={chave} rotulo={no.rotulo} alvo={alvo} filtro={filtro} todas={todasAsChavesDeFiltro} /> : null}
+              {sistemaId ? (
+                <Botao variante="small" onClick={() => entrarNoSistema(sistemaId)}>
+                  {t('sis_modo_entrar')}
+                </Botao>
+              ) : null}
+            </>
+          );
         }}
       />
     </div>

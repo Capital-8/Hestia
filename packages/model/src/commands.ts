@@ -860,6 +860,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'rotateComponentGroup':
     case 'connectComponents':
     case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
     case 'renameMepSystem':
       applyComponentCommand(p, c);
       break;

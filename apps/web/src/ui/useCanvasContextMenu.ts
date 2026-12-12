@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import { isFacePaintableElement, isWall, type Id } from '@hestia/model';
+import { sistemasDoComponente } from '@hestia/engine';
 import { selectedTypeId, aplicarPlanoPecaEmLinha, planejarPecaEmLinha, type ToolEnv, type ToolId } from '@hestia/tools';
 import { editor } from '../editor/controller.ts';
 import { perimeterActions } from '../editor/perimeter.ts';
@@ -14,7 +15,8 @@ import { annotationTypeOf, selectedAnnotations } from '../editor/viewAnnotations
 import { startCreateSimilar } from '../editor/createSimilar.ts';
 import { comEditarPerimetro, EDITAR_PERIMETRO_ID, idPerimetroEditavel } from './perimeter/perimeterEditavel.ts';
 import { componentesDaSelecao } from './componentPropAcoes.ts';
-import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_CAIXA_PASSAGEM_AQUI, ID_TUBO_AQUI, PREFIXO_COMPONENTE } from './componenteMenu.ts';
+import { comComponente, executarComandoDeComponente, FAMILIA_CAIXA_PASSAGEM, ID_CAIXA_PASSAGEM_AQUI, ID_EDITAR_SISTEMA, ID_TUBO_AQUI, PREFIXO_COMPONENTE } from './componenteMenu.ts';
+import { entrarEdicaoSistema } from '../editor/edicaoSistema.ts';
 import { criarTuboAPartirDaqui } from '../editor/tuboAqui.ts';
 import type { Vec2 } from '@hestia/geom';
 
@@ -128,6 +130,15 @@ function envDeComponente(): ToolEnv {
 
 /** Executa o comando de uma entrada. Entradas desabilitadas ("ainda não disponível") não chegam aqui. */
 export function executaComandoDoMenu(id: string, view: MenuView, camera: Camera3dMenu, centro: { x: number; y: number }, mundo?: Vec2): void {
+  if (id === ID_EDITAR_SISTEMA || id.startsWith(`${ID_EDITAR_SISTEMA}:`)) {
+    const sel = useUi.getState().selection;
+    const alvo = sel.length === 1 ? editor.project.elements[sel[0]!] : undefined;
+    if (alvo?.kind !== 'component') return;
+    const sistemas = sistemasDoComponente(editor.project, alvo);
+    const sistemaId = id === ID_EDITAR_SISTEMA ? sistemas[0]?.id : id.slice(ID_EDITAR_SISTEMA.length + 1);
+    if (sistemaId) entrarEdicaoSistema(editor.project, sistemaId);
+    return;
+  }
   if (id === ID_TUBO_AQUI) { criarTuboAPartirDaqui(editor, useUi.getState().selection, mundo); return; }
   if (id === ID_CAIXA_PASSAGEM_AQUI) {
     const sel = useUi.getState().selection;

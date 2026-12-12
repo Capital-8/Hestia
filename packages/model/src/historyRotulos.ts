@@ -508,6 +508,7 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'rotateComponentGroup':
     case 'connectComponents':
     case 'disconnectComponents':
+    case 'setSistemaDasConexoes':
     case 'renameMepSystem':
       return componentCommandLabel(c);
     case 'addCircuitoEletrico':
