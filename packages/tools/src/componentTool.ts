@@ -1,8 +1,9 @@
 import { comandosDoKit, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
-import { KITS, levelElevation, newId, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
+import { KITS, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
+import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
 import { pontoDoTresD } from './planoTresD.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
@@ -135,9 +136,18 @@ export class ComponentTool extends ToolBase {
       mark: '',
       order: 0,
     };
-    if (zRelOverride !== undefined) return base;
+    if (zRelOverride !== undefined) return this.comHospedeiro(familia, base);
     const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
-    return z === null ? base : { ...base, z };
+    return this.comHospedeiro(familia, z === null ? base : { ...base, z });
+  }
+
+  /** Peça de parede/teto nasce ligada ao hospedeiro sob o ponto (0.2.9); sem hospedeiro, segue solta. */
+  private comHospedeiro(familia: Familia, base: Component): Component {
+    const h = hospedeiroDaPecaNoPonto(this.env.project(), base.levelId, familia, base);
+    if (!h) return base;
+    const comHost = { ...base, hospedeiro: h };
+    const pose = poseDaPecaHospedada(this.env.project(), comHost);
+    return pose?.z === undefined ? comHost : { ...comHost, z: pose.z };
   }
 
   /** Redesenha a prévia na última posição do ponteiro (depois de girar ou espelhar). */

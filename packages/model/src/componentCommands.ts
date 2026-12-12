@@ -122,6 +122,11 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       const e = p.elements[c.id];
       if (e?.kind !== 'component') throw new Error('Componente inexistente: ' + c.id);
       const next: Component = { ...e, ...c.patch };
+      // Mover/posicionar a própria peça pelo comando a solta do hospedeiro: a peça passou a ser livre. Trocar de face
+      // (ou qualquer mudança de vínculo) vai pelo campo `hospedeiro`, que é preservado.
+      if (next.hospedeiro && c.patch.hospedeiro === undefined && (c.patch.x !== undefined || c.patch.y !== undefined || c.patch.rotation !== undefined || c.patch.z !== undefined)) {
+        delete next.hospedeiro;
+      }
       const issue = componentIssue(p, next);
       if (issue) throw new Error(issue);
       // Trocar `ligacoes` por aqui só vale se continuar recíproco (a conexão normal é `connectComponents`).

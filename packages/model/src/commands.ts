@@ -140,6 +140,7 @@ import type { AddedGridLine, CellOpeningPatch, CurtainHost, CurtainPanelType, Li
 import { ajustarCortinasAlteradas, dimensoesCortinas } from './curtainRemap.ts';
 import { applyCurtainOpeningCommand } from './curtainOpeningCommands.ts';
 import { applyCurtainHostCommand, sincronizarCortinasEmbutidas, temCortinaEmbutida, transformarHospedados } from './curtainHost.ts';
+import { rehostPecasHospedadas, sincronizarPecasHospedadas, soltarPecasDeHospedeirosExcluidos, temPecaHospedada, transformarPecasHospedadas } from './pecasHospedadas.ts';
 import { transformarGuardaCorpos } from './guardaCorpoTransform.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { PerfilNorma } from './guardaCorpoNorma.ts';
@@ -393,6 +394,8 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const e of Object.values(p.elements)) if (isOpening(e) && doomed.has(e.hostId)) doomed.add(e.id);
   // Apagar um terreno apaga as suas regiões, na mesma transação (A.3 item 4).
   for (const e of Object.values(p.elements)) if (isTerrainRegion(e) && doomed.has(e.terrenoId)) doomed.add(e.id);
+  // Peças hospedadas no que está sendo apagado ficam soltas, no lugar, mantendo a geometria e as conexões (0.2.9).
+  soltarPecasDeHospedeirosExcluidos(p, [...doomed]);
   unlinkFootingsOfDeletedColumns(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
@@ -479,6 +482,8 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   }
   // Cortina embutida (§8.4, regra 3): acompanha o hospedeiro (espelho inverte o offset; cópia leva a cortina junto).
   transformarHospedados(p, c.transform.kind === 'mirror', c.ids, idMap);
+  // Peças hospedadas (0.2.9): a face escolhida é mantida no espelho; na cópia, só continua hospedada se o hospedeiro também foi.
+  transformarPecasHospedadas(p, c.transform, c.ids, idMap);
   if (!idMap) {
     // Espelhar troca a face para onde a folha abre (`flipFacing`); a mão da dobradiça (`flipHand`) fica.
     // Só as aberturas das paredes realmente transformadas mudam.
@@ -548,9 +553,11 @@ export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
 let profundidadeComando = 0;
 
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
-  // Cortina embutida (§8.1): depois de qualquer comando, a posição da cortina volta a vir do hospedeiro (e as órfãs de
-  // hospedeiro apagado são promovidas). Sem cortina embutida, o caminho é o de sempre.
-  if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p)) {
+  // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
+  // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
+  const temPeca = temPecaHospedada(p);
+  const mudaPecas = c.type === 'addComponent' || c.type === 'updateComponent' || c.type === 'batch';
+  if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p) && !temPeca && !mudaPecas) {
     applyCommandBase(p, c, lang);
     return;
   }
@@ -558,6 +565,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
   applyCommandBase(p, c, lang);
   sincronizarCortinasEmbutidas(p);
   if (antes.size > 0) ajustarCortinasAlteradas(p, antes);
+  if (temPeca || temPecaHospedada(p)) sincronizarPecasHospedadas(p);
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
@@ -723,6 +731,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
         if (movesEnds && isWall(e)) {
           const next = { ...e, ...c.patch } as Wall;
           rehostOpenings(p, e, next, ends);
+          rehostPecasHospedadas(p, e, next, ends);
           p.elements[id] = next;
           continue;
         }
@@ -746,6 +755,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       if (c.b) patch.b = c.b;
       const next = { ...w, ...patch };
       rehostOpenings(p, w, next, patch);
+      rehostPecasHospedadas(p, w, next, patch);
       w.a = next.a;
       w.b = next.b;
       break;

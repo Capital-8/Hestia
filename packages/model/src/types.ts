@@ -938,6 +938,40 @@ export interface Generic {
 }
 
 export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture;
+
+/** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
+export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
+/** Face de uma laje ou forro onde uma peça pode estar presa (a de cima, ou a de baixo/visível). */
+export type FaceDaPlacaHospedeira = 'cima' | 'baixo';
+
+/** Peça hospedada numa parede reta e vertical: acompanha a face quando o hospedeiro é transformado. */
+export interface HospedeiroDePecaParede {
+  tipo: 'parede';
+  id: Id;
+  lado: LadoDaFaceHospedeira;
+  /** Distância (m) do centro da peça ao início `a` da parede, medida no eixo a→b. */
+  aoLongo: number;
+  /** Profundidade (mm) de embutir a partir da face; 0 = frente rente à face. */
+  profundidadeMm: number;
+}
+
+/** Peça hospedada numa laje ou forro: mantém a posição no plano e acompanha a cota da face do hospedeiro. */
+export interface HospedeiroDePecaPlaca {
+  tipo: 'laje' | 'forro';
+  id: Id;
+  face: FaceDaPlacaHospedeira;
+  /** Posição (m) da origem da peça no plano, no mundo. */
+  x: number;
+  y: number;
+  /** Rotação (rad) da peça no plano. */
+  rotacao: number;
+  /** Profundidade (mm) para dentro do hospedeiro a partir da face; 0 = peça rente à face. */
+  profundidadeMm: number;
+}
+
+/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje ou forro que ela acompanha. */
+export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca;
+
 /**
  * Instância de um componente (móvel, louça, equipamento) no projeto (ADR 0049). Aponta para uma família do projeto
  * (`Project.componentFamilies`); a geometria sai da resolução da família, nunca é gravada aqui. Mundo = `R(rotation) · E · local + (x, y)`,
@@ -985,6 +1019,11 @@ export interface Component {
   inclinacao?: [number, number];
   /** Conexões desta instância por id de ligação da família (MEP); simétricas com a outra ponta. Ausente = nenhuma. */
   ligacoes?: Record<string, ConexaoComponente>;
+  /**
+   * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
+   * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.
+   */
+  hospedeiro?: HospedeiroDePeca;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */

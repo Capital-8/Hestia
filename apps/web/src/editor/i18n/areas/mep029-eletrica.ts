@@ -154,6 +154,9 @@ export const PT_MEP029_ELETRICA = {
   m58_ponto_potencia_zero: 'Ponto com potência zero.',
   m58_luminaria_sem_comando: 'Luminária sem interruptor. Use Comando de luz para ligá-la.',
   m55_inserir_caixa_passagem: 'Inserir caixa de passagem aqui',
+  s_hosped_trocar_face: 'Trocar de face',
+  s_hosped_face_trocada: 'Peça movida para a outra face.',
+  s_hosped_status_soltas: '{n} peça(s) hospedada(s) ficaram soltas ao apagar o hospedeiro.',
 };
 
 export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -310,6 +313,9 @@ export const EN_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Point with zero power.',
   m58_luminaria_sem_comando: 'Luminaire without a switch. Use Light switching to connect it.',
   m55_inserir_caixa_passagem: 'Insert junction box here',
+  s_hosped_trocar_face: 'Switch face',
+  s_hosped_face_trocada: 'Piece moved to the other face.',
+  s_hosped_status_soltas: '{n} hosted piece(s) were left loose when the host was deleted.',
 };
 
 export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -461,6 +467,9 @@ export const ES_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Punto con potencia cero.',
   m58_luminaria_sem_comando: 'Luminaria sin interruptor. Use Comando de luz para conectarla.',
   m55_inserir_caixa_passagem: 'Insertar caja de derivación aquí',
+  s_hosped_trocar_face: 'Cambiar de cara',
+  s_hosped_face_trocada: 'Pieza movida a la otra cara.',
+  s_hosped_status_soltas: '{n} pieza(s) anfitrionada(s) quedaron sueltas al borrar el anfitrión.',
 };
 
 export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -612,6 +621,9 @@ export const DE_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Punkt mit null Leistung.',
   m58_luminaria_sem_comando: 'Leuchte ohne Schalter. Verwenden Sie Lichtsteuerung, um sie zu verbinden.',
   m55_inserir_caixa_passagem: 'Abzweigdose hier einfügen',
+  s_hosped_trocar_face: 'Fläche wechseln',
+  s_hosped_face_trocada: 'Bauteil auf die andere Fläche verschoben.',
+  s_hosped_status_soltas: '{n} gehostete(s) Bauteil(e) wurden beim Löschen des Wirts lose gelassen.',
 };
 
 export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -763,6 +775,9 @@ export const FR_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Point de puissance nulle.',
   m58_luminaria_sem_comando: 'Luminaire sans interrupteur. Utilisez Commande d’éclairage pour le raccorder.',
   m55_inserir_caixa_passagem: 'Insérer une boîte de dérivation ici',
+  s_hosped_trocar_face: 'Changer de face',
+  s_hosped_face_trocada: 'Pièce déplacée vers l’autre face.',
+  s_hosped_status_soltas: '{n} pièce(s) hébergée(s) ont été laissées libres lors de la suppression de l’hôte.',
 };
 
 export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -914,6 +929,9 @@ export const IT_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Punto con potenza zero.',
   m58_luminaria_sem_comando: 'Luminaria senza interruttore. Usa Comando di luce per collegarla.',
   m55_inserir_caixa_passagem: 'Inserisci scatola di derivazione qui',
+  s_hosped_trocar_face: 'Cambia faccia',
+  s_hosped_face_trocada: 'Pezzo spostato sull’altra faccia.',
+  s_hosped_status_soltas: '{n} pezzi ospitati sono rimasti liberi quando l’ospite è stato eliminato.',
 };
 
 export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string> = {
@@ -1065,4 +1083,7 @@ export const PL_MEP029_ELETRICA: Record<keyof typeof PT_MEP029_ELETRICA, string>
   m58_ponto_potencia_zero: 'Punkt o zerowej mocy.',
   m58_luminaria_sem_comando: 'Oprawa oświetleniowa bez łącznika. Użyj Sterowania światłem, aby ją połączyć.',
   m55_inserir_caixa_passagem: 'Wstaw tu puszkę odgałęźną',
+  s_hosped_trocar_face: 'Zmień ścianę',
+  s_hosped_face_trocada: 'Element przeniesiony na drugą ścianę.',
+  s_hosped_status_soltas: '{n} element(y) hostowane pozostały luźne po usunięciu gospodarza.',
 };

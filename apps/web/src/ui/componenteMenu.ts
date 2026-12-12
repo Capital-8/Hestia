@@ -3,8 +3,10 @@ import type { Vec2 } from '@hestia/geom';
 import {
   componentesDoGrupo,
   familiaDoComponente,
+  isComponent,
   newId,
   normalizarAngulo,
+  planejarTrocaDeFace,
   type Component,
   type Familia,
   type Id,
@@ -58,6 +60,8 @@ export const ID_REAPLICAR_TIPO = `${PREFIXO_COMPONENTE}reaplicar`;
 export const ID_REMOVER_PECA_LINHA = `${PREFIXO_COMPONENTE}removerPecaLinha`;
 export const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
 export const ID_CAIXA_PASSAGEM_AQUI = `${PREFIXO_COMPONENTE}caixaPassagemAqui`;
+/** 'Trocar de face' da peça hospedada em parede/laje/forro (0.2.9). */
+export const ID_TROCAR_FACE = `${PREFIXO_COMPONENTE}trocarFace`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -80,6 +84,7 @@ const TEXTOS = {
   reaplicarTipo: 'm11_reaplicar_tipo',
   removerPecaLinha: 'm15_remover_peca_linha',
   caixaPassagemAqui: 'm55_inserir_caixa_passagem',
+  trocarFace: 's_hosped_trocar_face',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -175,6 +180,7 @@ export function comComponente(
   const podeRemoverLinha = Boolean(projeto && c0 && podeRemoverPecaEmLinha(projeto, c0.id));
   const ehRede = Boolean(c0 && (tipoDaFamiliaDeTubo(c0.familyId) !== undefined || pecas !== null));
   const temPortas = componentes.some((c) => (familias?.[c.familyId]?.ligacoes?.length ?? 0) > 0);
+  const trocaFace = projeto && c0 ? planejarTrocaDeFace(projeto, c0.id) : null;
   const grupo: MenuEntry[] = [
     ...(temPortas ? [{ id: ID_LIGAR_TODAS, label: T('ligarTodas'), separatorBefore: true }] : []),
     ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), ...(temPortas ? {} : { separatorBefore: true }) }] : []),
@@ -182,6 +188,7 @@ export function comComponente(
     ...(pecas ? [pecas] : []),
     ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
     ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),
+    ...(trocaFace?.ok ? [{ id: ID_TROCAR_FACE, label: T('trocarFace'), separatorBefore: true }] : []),
     { id: ID_GIRAR, label: T('girar'), separatorBefore: true },
     { id: ID_GIRAR_MENOS, label: T('girarMenos') },
     { id: ID_ESPELHAR, label: T('espelhar') },
@@ -290,6 +297,22 @@ export function executarComandoDeComponente(id: string, env: ToolEnv): void {
   } else if (id === ID_REAPLICAR_TIPO) {
     const r = aplicarReaplicarTipo(env, componentes[0]?.id);
     env.say(r.ok ? (r.trocadas > 0 ? `${r.trocadas} peça(s) atualizada(s).` : 'Todas as peças já seguem as regras do tipo.') : (r.motivo ?? 'Falha ao reaplicar tipo.'));
+  } else if (id === ID_TROCAR_FACE) {
+    const lang = useI18n.getState().lang;
+    env.transaction(t(lang, 's_hosped_trocar_face'), () => {
+      // A caixa é física: trocar a face de um dispositivo leva a caixa e os demais dispositivos dela; trocar a face da
+      // caixa leva os dispositivos dela no mesmo passo.
+      const alvos = new Set(componentes.map((c) => c.id));
+      for (const c of componentes) if (c.caixaId !== undefined) alvos.add(c.caixaId);
+      for (const e of Object.values(env.project().elements)) {
+        if (isComponent(e) && e.caixaId !== undefined && alvos.has(e.caixaId)) alvos.add(e.id);
+      }
+      for (const id of alvos) {
+        const plano = planejarTrocaDeFace(env.project(), id);
+        if (plano.ok && plano.patch) env.exec({ type: 'updateComponent', id, patch: plano.patch });
+      }
+    });
+    env.say(t(lang, 's_hosped_face_trocada'));
   } else if (id === ID_REMOVER_PECA_LINHA) {
     const r = aplicarRemoverPecaEmLinha(env, componentes[0]?.id);
     env.say(r.ok ? 'Peça em linha removida e tubo unido.' : (r.motivo ?? 'Não foi possível remover a peça em linha.'));
