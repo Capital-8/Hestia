@@ -1747,10 +1747,7 @@ mod tests {
         assert!(camadas.to_canonical_string().contains("\"haze\":0.8"));
         let reparsed = RenderSettings::from_json_str(&camadas.to_wire_value().to_string()).expect("ida e volta");
         assert_eq!(reparsed, camadas);
-        json["atmosphere"]["clouds"]
-            .as_object_mut()
-            .expect("objeto")
-            .remove("haze");
+        json["atmosphere"]["clouds"].as_object_mut().expect("objeto").remove("haze");
         let padrao = RenderSettings::from_json_str(&json.to_string()).expect("lê");
         assert_eq!(padrao.atmosphere.clouds.haze_amount(), LAYERED_HAZE_DEFAULT);
         json["atmosphere"]["clouds"]["haze"] = serde_json::json!(1.5);
