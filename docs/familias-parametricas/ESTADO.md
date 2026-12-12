@@ -561,3 +561,8 @@ Falhas fora do MEP (nenhuma frente MEP mexe nos arquivos; confirmado por `git di
 
 ## 2026-12-10 — Referências pelas famílias realistas e pelo embutido (liberado pelo dono)
 - Cuba inox: grupos `comp_aco` + `comp_cromado` (19 → 20 grupos em sceneBiblioteca); miniatura da tomada 2P+T com mais de 9 arestas (geometria real); hash do DXF de categorias novas regravado (pegada das peças novas); nota `eletroduto.recobrimentoParede` na lista de notas padrão.
+
+## 2026-12-12 — Clique MEP no 3D (T-clique)
+- Com Tubo, Eletroduto ou Ligar ativos, o clique perto de um ponto de ligação livre no 3D começa o traçado naquele ponto (tolerância de 20 px de tela) e não arma o arrasto do corpo nem o gizmo da peça; a peça não é selecionada nem movida. Na planta e no corte o mesmo clique já pertence à ferramenta.
+- Com a Selecionar, a alça "+" da peça selecionada ficou maior (três eixos no 3D), cresce e recebe brilho no hover (escala 1,45) e arrastá-la começa o traçado sem mover a peça. O arrasto mínimo do corpo continua em 6 px.
+- Testes novos: `mepCliquePortaLivre.test.ts` (planta e corte), `ligacao3dSelecaoAlca.test.ts` (alça 3D), `pickLigacao3dAceitar.test.ts`, `previaTresDPortas.test.ts`, `visualizadorLigacoesAlca.test.ts`, `clique3dMep.test.ts` e o roteiro `tests/e2e/mep029-clique-3d.mjs` (Chrome real, 5 passos). Nenhum teste existente foi alterado.

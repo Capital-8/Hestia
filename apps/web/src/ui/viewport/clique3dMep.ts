@@ -1,0 +1,16 @@
+/*
+ * Roteamento do botão esquerdo na vista 3D (MEP 0.2.9): com Tubo, Eletroduto ou Ligar ativos o clique é do traçado —
+ * nunca seleciona nem arma o arrasto do corpo da peça; só a Selecionar move componentes e trata as alças "+".
+ */
+
+/** Ferramentas de traçado MEP: o clique no 3D pertence à ferramenta, não à seleção. */
+export const FERRAMENTAS_DE_TRACADO_MEP: ReadonlySet<string> = new Set(['tubo', 'eletroduto', 'ligar']);
+
+export function ferramentaDeTracadoMep(id: string): boolean {
+  return FERRAMENTAS_DE_TRACADO_MEP.has(id);
+}
+
+/** Com Tubo/Eletroduto/Ligar o corpo da peça não é arrastado: o clique é do traçado. Nas demais ferramentas, mantém o arrasto. */
+export function permiteArrastoDeCorpo3d(id: string): boolean {
+  return !ferramentaDeTracadoMep(id);
+}

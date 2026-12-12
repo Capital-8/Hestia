@@ -50,7 +50,7 @@ export * from './ligarTodas.ts';
 export { LigarTool } from './ligarTool.ts';
 export { DOMINIOS_DE_TUBO, familiaDeTuboParaDominio, origemDaLigacao, origemDoComponente, type OrigemDoTraco, type SemOrigem } from './tuboOrigem.ts';
 export { alcaDeLigacao, ligacoesLivresDoSelecionado, registrarAlcasDeLigacao } from './ligacaoAlcas.ts';
-export { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
+export { ehFamiliaDeTrechoDeTubo, ligacoesAbertas, type LigacaoAberta } from './tuboApoio.ts';
 export { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 export type { ModoCota } from './tuboPrumada.ts';
 export * from './trocaBitolaAplicar.ts';

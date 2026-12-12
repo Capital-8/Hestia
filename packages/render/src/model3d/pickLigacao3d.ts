@@ -21,6 +21,10 @@ export interface PickLigacao3dOpts {
   viewportHeight?: number;
   hidden?: ReadonlySet<Id>;
   bloqueados?: ReadonlySet<Id>;
+  /** Filtro opcional: só entram na escolha as ligações aceitas (ex.: as portas livres de tubo/eletroduto). */
+  aceitar?: (componentId: Id, ligacaoId: string) => boolean;
+  /** Limita a busca a um componente (hover da alça "+" da peça selecionada, sem varrer o projeto inteiro). */
+  componentId?: Id;
 }
 
 const tmpV = new THREE.Vector3();
@@ -41,6 +45,7 @@ export function pickLigacao3d(
   let melhor: Ligacao3dHit | null = null;
   for (const e of Object.values(p.elements)) {
     if (!isComponent(e) || opts.hidden?.has(e.id) || opts.bloqueados?.has(e.id)) continue;
+    if (opts.componentId !== undefined && e.id !== opts.componentId) continue;
     const fam = p.componentFamilies?.[e.familyId];
     if (!fam?.ligacoes?.length) continue;
     const cat = categoriaDoElemento(e, p) ?? 'generic';
@@ -48,6 +53,7 @@ export function pickLigacao3d(
     const elev = levelElevation(p, e.levelId);
     const res = resolverComponente(p, e);
     for (const l of ligacoesDoComponenteNoMundo(res, e)) {
+      if (opts.aceitar && !opts.aceitar(e.id, l.id)) continue;
       const pos: [number, number, number] = [l.posicaoMundo[0], l.posicaoMundo[1], l.posicaoMundo[2] + elev];
       tmpV.set(pos[0], pos[1], pos[2]).project(camera);
       if (tmpV.z < -1 || tmpV.z > 1) continue;

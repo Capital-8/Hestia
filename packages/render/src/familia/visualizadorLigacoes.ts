@@ -16,6 +16,14 @@ export const ESPESSURA_MARCA_LIGACAO = 0.004;
 export const MINIMO_MARCA_LIGACAO = 0.01;
 /** Brilho próprio (emissivo) da ligação selecionada. */
 const BRILHO_REALCE = 0.6;
+/** Brilho próprio da alça sob o cursor (destaque do hover no 3D). */
+const BRILHO_HOVER = 0.35;
+/** Fator de escala do marcador sob o cursor: a alça "+" cresce no hover. */
+export const ESCALA_ALCA_HOVER = 1.45;
+/** Metade do "+" (m) desenhado no ponto de ligação: a alça é maior que a marca da seção. */
+export const COMPRIMENTO_ALCA_LIGACAO = 0.075;
+/** Piso (m) da metade do "+": peças de DN pequeno continuam com uma alça fácil de achar. */
+const MINIMO_MEIA_ALCA = 0.05;
 
 export interface MarcadorLigacao {
   forma: 'disco' | 'placa';
@@ -48,7 +56,14 @@ interface LigacaoNaCena {
   id: string;
   grupo: THREE.Group;
   marca: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>;
+  alca: THREE.LineSegments<THREE.BufferGeometry, THREE.LineBasicMaterial>;
   seta: THREE.ArrowHelper;
+}
+
+/** Meia-medida do "+" (m) para a ligação: nunca menor que o piso e acompanha o DN/medida da seção. */
+export function meiaAlcaDaLigacao(marcador: MarcadorLigacao): number {
+  const raio = marcador.forma === 'disco' ? marcador.raio : Math.max(marcador.largura, marcador.altura) / 2;
+  return Math.max(MINIMO_MEIA_ALCA, COMPRIMENTO_ALCA_LIGACAO, raio * 2.2);
 }
 
 function criarVisual(ligacao: LigacaoResolvida): LigacaoNaCena {
@@ -82,11 +97,21 @@ function criarVisual(ligacao: LigacaoResolvida): LigacaoNaCena {
   marca.name = `marca ${ligacao.id}`;
   grupo.add(marca);
 
+  // Alça "+" do ponto de ligação: três eixos no mundo em volta da porta. Maior que a marca da seção e escalada no hover.
+  const meia = meiaAlcaDaLigacao(marcador);
+  const geoAlca = new THREE.BufferGeometry();
+  geoAlca.setAttribute('position', new THREE.Float32BufferAttribute([-meia, 0, 0, meia, 0, 0, 0, -meia, 0, 0, meia, 0, 0, 0, -meia, 0, 0, meia], 3));
+  const alca = new THREE.LineSegments(geoAlca, new THREE.LineBasicMaterial({ color: cor, depthTest: false, depthWrite: false, toneMapped: false }));
+  alca.name = `alca ${ligacao.id}`;
+  alca.userData = { semPick: true };
+  alca.renderOrder = 3;
+  grupo.add(alca);
+
   const seta = new THREE.ArrowHelper(direcao, new THREE.Vector3(0, 0, 0), COMPRIMENTO_SETA_LIGACAO, cor, COMPRIMENTO_SETA_LIGACAO * 0.3, COMPRIMENTO_SETA_LIGACAO * 0.2);
   seta.name = `seta ${ligacao.id}`;
   grupo.add(seta);
 
-  return { id: ligacao.id, grupo, marca, seta };
+  return { id: ligacao.id, grupo, marca, alca, seta };
 }
 
 /** Marcadores das ligações na cena (um grupo por ligação). Sem WebGL nos testes: só usa objetos do three. */
@@ -106,10 +131,13 @@ export class LigacoesNaCena {
     return this.visuais.length;
   }
 
-  /** Realça a ligação de `id` (brilho próprio); `null` tira o realce de todas. */
-  realcar(id: string | null): void {
+  /** Realça a ligação de `id` (brilho próprio); `hover` destaca a alça sob o cursor e mostra o "+" maior. */
+  realcar(id: string | null, hover: string | null = null): void {
     for (const visual of this.visuais) {
-      visual.marca.material.emissiveIntensity = visual.id === id ? BRILHO_REALCE : 0;
+      const selecionada = visual.id === id;
+      const sobCursor = hover !== null && visual.id === hover;
+      visual.marca.material.emissiveIntensity = selecionada ? BRILHO_REALCE : sobCursor ? BRILHO_HOVER : 0;
+      visual.grupo.scale.setScalar(sobCursor ? ESCALA_ALCA_HOVER : 1);
     }
   }
 
@@ -124,6 +152,8 @@ export class LigacoesNaCena {
       this.grupo.remove(visual.grupo);
       visual.marca.geometry.dispose();
       visual.marca.material.dispose();
+      visual.alca.geometry.dispose();
+      visual.alca.material.dispose();
       visual.seta.line.geometry.dispose();
       descartarMateriais(visual.seta.line.material);
       visual.seta.cone.geometry.dispose();

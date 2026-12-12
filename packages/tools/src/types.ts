@@ -564,4 +564,8 @@ export interface Tool {
   adjust?(): boolean;
   /** Rótulo do campo numérico pendente (ex.: "Comprimento"), ou null se a ferramenta não espera valor. */
   inputPrompt(): string | null;
+  /** Há um passo em andamento que o primeiro Esc cancela (ex.: origem do Tubo/Ligar já escolhida). */
+  emAndamento?(): boolean;
+  /** Começa o Ligar numa porta livre já resolvida (clique perto do ponto de ligação no 3D). */
+  iniciarNaLigacao?(componentId: Id, ligacaoId: string): boolean;
 }
