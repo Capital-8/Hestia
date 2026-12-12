@@ -218,7 +218,8 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let thick_above = col.x * (1.0 - rel);
     let occ = 1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above);
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
-    let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.8, 0.62) * 0.012 * low_sun * (1.0 - rel);
+    // Céu do poente (horizonte em brasa) ilumina a base por baixo: rosa-alaranjado, mais forte na base.
+    let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.58, 0.48) * 0.045 * low_sun * (0.35 + 0.65 * (1.0 - rel));
     return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
 }
 
@@ -291,12 +292,18 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
                 }
             }
             empty_run = 0u;
-            let tau_sun = 0.75 * ly_cu_light_tau(p, sun, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
+            // Sol rasante: perto da base a luz chega por baixo do teto (passa sob a camada) — a base acende em
+            // faixas quentes enquanto o miolo e o topo do lado oposto ficam na sombra.
+            let low_k = 1.0 - smoothstep(0.0, 0.12, sun.z);
+            let hf_l = clamp((p.z - base) / thick, 0.0, 1.0);
+            let under = low_k * (1.0 - smoothstep(0.0, 0.35, hf_l));
+            let sun_l = normalize3(vec3<f32>(sun.x, sun.y, mix(sun.z, -0.12, under)));
+            let tau_sun = 0.75 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol baixo: a luz direta que chega à nuvem já atravessou muita atmosfera (laranja/vermelho saturado).
             let low_sun = 1.0 - smoothstep(0.0, 0.2, sun.z);
-            let tint = mix(vec3<f32>(1.0), vec3<f32>(1.9, 1.05, 0.55), low_sun);
-            let source = sun_term * frame.sun_light.rgb * tint + ly_ambient(p, col);
+            let tint = mix(vec3<f32>(1.0), mix(vec3<f32>(1.9, 1.05, 0.55), vec3<f32>(2.3, 0.85, 0.6), under), low_sun);
+            let source = sun_term * frame.sun_light.rgb * tint * (1.0 + 3.0 * under) + ly_ambient(p, col);
             let extinction = exp(-rho * step);
             let weight = out.transmittance * (1.0 - extinction);
             out.radiance += source * weight;
@@ -437,6 +444,52 @@ fn ly_cirrus_fibers(r2: vec2<f32>, fw: f32, c: f32, sn: f32) -> f32 {
     return fib / max(norm, 1e-3);
 }
 
+// Ganchos/penas: em células de ~11 km, um cirro curvo em torno de um centro local (referencial polar
+// local — nada gira em torno da origem do mundo). A fibra segue uma espiral e o arco só cobre parte da
+// volta (vírgula: cabeça densa, cauda que afina).
+fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
+    let cell_m = 16000.0;
+    let c0 = floor(r2 / cell_m);
+    var acc = 0.0;
+    for (var k = 0; k < 4; k++) {
+        let c = c0 + vec2<f32>(f32(k & 1), f32(k >> 1u));
+        let ci = vec2<i32>(c);
+        let h1 = hash_unit(ci.x, ci.y, 1, LY_SEED_D);
+        let h2 = hash_unit(ci.x, ci.y, 2, LY_SEED_D);
+        let h3 = hash_unit(ci.x, ci.y, 3, LY_SEED_D);
+        // Só parte das células tem gancho (esparsos, como no céu real).
+        if (h3 > 0.4) {
+            continue;
+        }
+        let center = (c + vec2<f32>(0.2 + 0.6 * h1, 0.2 + 0.6 * h2)) * cell_m;
+        let d = r2 - center;
+        let r = length(d);
+        let radius = 6000.0 + 14000.0 * h3;
+        if (r > radius * 1.3) {
+            continue;
+        }
+        let side = select(-1.0, 1.0, h1 > 0.5);
+        let th = atan2(d.y, d.x) * side + 6.2831853 * h2;
+        let arc = fract(th / 6.2831853);
+        // Arco de ~0,45 volta: cabeça (arc≈0) densa e cauda que afina até sumir.
+        let along_mask = smoothstep(0.0, 0.03, arc) * (1.0 - smoothstep(0.08, 0.22, arc));
+        // Espiral: o raio da fibra cresce ao longo do arco (forma de gancho).
+        let rs = r - radius * (0.75 + 0.9 * arc);
+        let band = 1.0 - smoothstep(0.0, radius * mix(0.10, 0.03, arc / 0.22), abs(rs));
+        if (along_mask * band <= 0.0) {
+            continue;
+        }
+        // Fibras finas ao longo do arco (coordenadas locais: comprimento do arco × distância radial).
+        let along = arc * radius * 6.2831853;
+        let vis = 1.0 - smoothstep(150.0, 500.0, fw);
+        let n = noise2(vec2<f32>(along / 5000.0, rs / 220.0), LY_SEED_E + u32(k) * 31u);
+        let n2 = noise2(vec2<f32>(along / 2400.0, rs / 110.0) + vec2<f32>(7.0, 3.0), LY_SEED_A + u32(k) * 17u);
+        let fib = mix(0.55, 0.6 * n + 0.4 * n2, vis);
+        acc = max(acc, along_mask * band * (0.35 + 0.65 * smoothstep(0.30, 0.75, fib)));
+    }
+    return acc;
+}
+
 fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let amount = frame.cirrus.x;
     if (amount <= 0.0 || dir.z <= 0.0) {
@@ -457,7 +510,7 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let band = fbm2(r1 / 26000.0 + vec2<f32>(3.3, 5.5), LY_SEED_E ^ 0x11u, 3u);
     let thr = mix(0.80, 0.38, clamp(amount, 0.0, 1.0));
     let blob = smoothstep(thr, thr + 0.26, band);
-    if (blob <= 0.0) {
+    if (band < thr - 0.12) {
         return 0.0;
     }
     // Rumo das fibras: duas orientações fixas misturadas por um ruído lento (girar o domínio por um ângulo
@@ -471,7 +524,8 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let tuft = fbm2(r2 / 3600.0 + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
     let gaps = smoothstep(0.38, 0.72, tuft);
     let veil = 0.012 + 0.04 * amount;
-    return blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) * (0.6 + 0.9 * amount);
+    let hooks = ly_cirrus_hooks(r2, fw) * smoothstep(thr - 0.12, thr + 0.1, band);
+    return (blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) + 0.9 * hooks) * (0.6 + 0.9 * amount);
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {
