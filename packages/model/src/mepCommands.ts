@@ -20,6 +20,12 @@ export type MepCommand =
   | { type: 'connectComponents'; a: Id; ligacaoA: string; b: Id; ligacaoB: string; sistemaId?: Id }
   /** Desfaz a conexão da ligação nos DOIS lados. */
   | { type: 'disconnectComponents'; a: Id; ligacaoA: string }
+  /**
+   * Põe (`incluir`) ou tira (`incluir: false`) as conexões das instâncias `ids` do sistema `sistemaId`. Não mexe na geometria:
+   * a conexão continua ligada, mas passa a pertencer (ou deixa de pertencer) ao sistema lógico. Ao incluir, todos os domínios das
+   * portas precisam ser o do sistema; sistemas que ficaram sem conexão são apagados.
+   */
+  | { type: 'setSistemaDasConexoes'; sistemaId: Id; ids: readonly Id[]; incluir: boolean }
   | { type: 'renameMepSystem'; id: Id; nome: string };
 
 const LIMITE_PASSADAS = 16;
@@ -166,6 +172,41 @@ function desconectar(p: Project, c: Extract<MepCommand, { type: 'disconnectCompo
   limparSistemasVazios(p, [cx.sistemaId]);
 }
 
+function setSistemaDasConexoes(p: Project, c: Extract<MepCommand, { type: 'setSistemaDasConexoes' }>): void {
+  const sistema = p.sistemasMep?.[c.sistemaId];
+  if (!sistema) throw new Error('Sistema de MEP inexistente: ' + c.sistemaId);
+  const ids = [...new Set(c.ids)];
+  for (const id of ids) instancia(p, id);
+  // Incluir só vale para portas do mesmo domínio do sistema; misturar água e esgoto na mesma rede deixaria a conexão inválida.
+  if (c.incluir) {
+    for (const id of ids) {
+      const a = instancia(p, id);
+      for (const ligacaoId of Object.keys(a.ligacoes ?? {})) {
+        if (ligacaoDa(p, a, ligacaoId).dominio !== sistema.dominio) {
+          throw new Error(`A porta "${ligacaoId}" do componente ${a.id} não é do domínio do sistema ${sistema.nome}.`);
+        }
+      }
+    }
+  }
+  const antigos = new Set<Id>();
+  for (const id of ids) {
+    const a = instancia(p, id);
+    for (const cx of Object.values(a.ligacoes ?? {})) {
+      if (!c.incluir && cx.sistemaId !== c.sistemaId) continue;
+      if (cx.sistemaId !== undefined) antigos.add(cx.sistemaId);
+      if (c.incluir) cx.sistemaId = c.sistemaId;
+      else delete cx.sistemaId;
+      const outro = p.elements[cx.componenteId];
+      if (outro?.kind !== 'component' || outro.ligacoes?.[cx.ligacaoId]?.componenteId !== a.id) continue;
+      const volta = outro.ligacoes[cx.ligacaoId];
+      if (!volta) continue;
+      if (c.incluir) volta.sistemaId = c.sistemaId;
+      else delete volta.sistemaId;
+    }
+  }
+  limparSistemasVazios(p, antigos);
+}
+
 function tirarConexao(c: Component, ligacaoId: string): void {
   if (!c.ligacoes) return;
   const { [ligacaoId]: _tirada, ...resto } = c.ligacoes;
@@ -198,6 +239,9 @@ export function applyMepCommand(p: Project, c: MepCommand): void {
     case 'disconnectComponents':
       desconectar(p, c);
       break;
+    case 'setSistemaDasConexoes':
+      setSistemaDasConexoes(p, c);
+      break;
     case 'renameMepSystem': {
       const s = p.sistemasMep?.[c.id];
       if (!s) throw new Error('Sistema de MEP inexistente: ' + c.id);
@@ -213,6 +257,7 @@ export function mepCommandLabel(c: MepCommand): string {
   switch (c.type) {
     case 'connectComponents': return 'Conectar ligações';
     case 'disconnectComponents': return 'Desconectar ligações';
+    case 'setSistemaDasConexoes': return c.incluir ? 'Pôr peças no sistema' : 'Tirar peças do sistema';
     case 'renameMepSystem': return 'Renomear sistema';
   }
 }

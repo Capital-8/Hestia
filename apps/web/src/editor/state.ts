@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { Discipline, FaceLayerTarget, FaceSlot, Id, LocationLine, OpeningDimRef, SubelementoCortina, WallDimRef } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Backend, FaceHit } from '@hestia/render';
+import type { ResumoSistema } from '@hestia/engine';
 import { DEFAULT_DISJOIN, DEFAULT_RAMP_OPTIONS, DEFAULT_SNAP, DEFAULT_STAIR_RUN_OPTIONS, RAMP_SHAPES, STAIR_RUN_SHAPES, type DimCustomTarget, type SnapOptions, type ToolId, type ToolOptions } from '@hestia/tools';
 import { safeGet, safeSet } from './storage.ts';
 import { lerFormaUltima } from './formaUltima.ts';
@@ -88,6 +89,13 @@ export interface UiState {
   selection: Id[];
   /** Modo "Editar terreno" (T2): terreno em edição, ou null fora do modo. Vale só com a ferramenta `terrainEdit` ativa (ver `terrenoEdicao.ts`). */
   terrenoEdicao: { terrenoId: Id } | null;
+  /**
+   * Modo de edição do sistema (sessão): só a rede de `sistemaId` fica selecionável e o resto vai para meio-tom. Com
+   * `adicionando`, as peças fora da rede podem ser escolhidas para entrar no sistema. Não vai para o arquivo do projeto.
+   */
+  edicaoSistema: { sistemaId: Id; adicionando: boolean } | null;
+  /** Resumo do último "Concluir" do modo de edição do sistema, mostrado no navegador de sistemas (sessão). */
+  resumoSistema: ResumoSistema | null;
   /** Mapa de corte e aterro ligado na planta (U2): corte em vermelho e aterro em azul sobre o terreno. Desligado por padrão. */
   mapaCorteAterro: boolean;
   /** Prévia do colar alinhado a vários níveis; null fora do modo de conferência. */
@@ -432,6 +440,8 @@ export const useUi = create<UiState>(() => ({
   faceStudio: { tool: 'select', shape: 'rect', activeMaterialId: 'mat_tinta', bandWidth: 0.15, asBand: false, snapGrid: false, selection: { kind: 'base' } },
   selection: [],
   terrenoEdicao: null,
+  edicaoSistema: null,
+  resumoSistema: null,
   mapaCorteAterro: false,
   pastePreview: null,
   selectedLevel: null,

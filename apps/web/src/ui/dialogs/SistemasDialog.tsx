@@ -1,4 +1,6 @@
 import { useRef, useState, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
+import { editor } from '../../editor/controller.ts';
+import { concluirEdicaoSistema } from '../../editor/edicaoSistema.ts';
 import { useUi } from '../../editor/state.ts';
 import { SistemasView } from '../sistemas/SistemasView.tsx';
 import '../circuitos/circuitos.css';
@@ -50,7 +52,9 @@ export function SistemasDialog(): ReactElement {
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
           e.stopPropagation();
-          close();
+          // No modo de edição do sistema, Esc conclui o modo (mostra o resumo); fora dele, fecha o navegador.
+          if (useUi.getState().edicaoSistema) concluirEdicaoSistema(editor.project);
+          else close();
         }
       }}
     >

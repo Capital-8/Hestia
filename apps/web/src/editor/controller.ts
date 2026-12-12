@@ -67,6 +67,7 @@ import { deleteSelectionIn } from './deleteIds.ts';
 import { deleteSectionAnnotationsIn, sectionAnnotationIdsIn } from './sectionHandles.ts';
 import { hideSelectedCategoryInView, hideSelectionInView, resetAllTemporary, temporaryHideSelection, temporaryIsolateSelection, temporarySelectedCategory, toggleRevealHidden, unhideAllInView, unhideSelectedCategoryInView, unhideSelectionInView, visibilityOf, ocultosDoSitio } from './viewVisibility.ts';
 import { destinoDoDelete, ligarSincroniaDaEdicao } from './terrenoEdicao.ts';
+import { concluirEdicaoSistema } from './edicaoSistema.ts';
 import { caixaDoCorteComTerreno } from './terrenoVista.ts';
 import { deleteViewAction, renameViewAction, updateViewAction } from './sectionViewActions.ts';
 import { entregarArquivo } from './entregarArquivo.ts';
@@ -970,6 +971,12 @@ export class Editor {
     if (ui.view === '3d' || ui.view === 'section') {
       const vis = this.atalhoVisibilidadeDaVista(k, e);
       if (vis !== null) return vis;
+    }
+    // Esc no modo de edição do sistema sai pelo "Concluir" (mostra o resumo) antes de qualquer outro cancelamento.
+    if (k === 'Escape' && ui.edicaoSistema) {
+      concluirEdicaoSistema(this.store.project);
+      this.bump();
+      return true;
     }
     if (ui.view === 'section') {
       if (k === 'Escape') {

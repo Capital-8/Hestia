@@ -1,4 +1,4 @@
-import { caixaLocalDoComponente } from '@hestia/engine';
+import { caixaLocalDoComponente, sistemasDoComponente } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import {
   componentesDoGrupo,
@@ -62,6 +62,8 @@ export const FAMILIA_CAIXA_PASSAGEM = 'fam_caixa_passagem';
 export const ID_CAIXA_PASSAGEM_AQUI = `${PREFIXO_COMPONENTE}caixaPassagemAqui`;
 /** 'Trocar de face' da peça hospedada em parede/laje/forro (0.2.9). */
 export const ID_TROCAR_FACE = `${PREFIXO_COMPONENTE}trocarFace`;
+/** "Editar sistema": isolado, com o id do sistema depois dos dois pontos quando a peça está em mais de um. */
+export const ID_EDITAR_SISTEMA = `${PREFIXO_COMPONENTE}editarSistema`;
 
 /** Textos PT-BR e EN, no padrão de `editor/contextMenu.ts`. */
 const TEXTOS = {
@@ -85,6 +87,7 @@ const TEXTOS = {
   removerPecaLinha: 'm15_remover_peca_linha',
   caixaPassagemAqui: 'm55_inserir_caixa_passagem',
   trocarFace: 's_hosped_trocar_face',
+  editarSistema: 'sis_modo_entrar',
 } as const;
 
 type Chave = keyof typeof TEXTOS;
@@ -159,6 +162,20 @@ function entradaTrocarPeca(
   };
 }
 
+/** "Editar sistema": a peça está em ao menos um sistema; com mais de um, um submenu com o nome de cada. */
+function entradaEditarSistema(c0: Component | null, projeto: Project | undefined, T: (k: Chave) => string): MenuEntry | null {
+  if (!c0 || !projeto) return null;
+  const sistemas = sistemasDoComponente(projeto, c0);
+  if (sistemas.length === 0) return null;
+  if (sistemas.length === 1) return { id: ID_EDITAR_SISTEMA, label: T('editarSistema'), separatorBefore: true };
+  return {
+    id: ID_EDITAR_SISTEMA,
+    label: T('editarSistema'),
+    separatorBefore: true,
+    children: sistemas.map((s) => ({ id: `${ID_EDITAR_SISTEMA}:${s.id}`, label: s.nome })),
+  };
+}
+
 /**
  * Acrescenta o grupo de entradas de componente (girar, espelhar, duplicar, tipo e agrupar/desagrupar) antes de
  * "Excluir", separado por linha. Sem seleção de componentes, devolve `entradas` sem cópia.
@@ -181,6 +198,7 @@ export function comComponente(
   const ehRede = Boolean(c0 && (tipoDaFamiliaDeTubo(c0.familyId) !== undefined || pecas !== null));
   const temPortas = componentes.some((c) => (familias?.[c.familyId]?.ligacoes?.length ?? 0) > 0);
   const trocaFace = projeto && c0 ? planejarTrocaDeFace(projeto, c0.id) : null;
+  const editarSistema = entradaEditarSistema(c0, projeto, T);
   const grupo: MenuEntry[] = [
     ...(temPortas ? [{ id: ID_LIGAR_TODAS, label: T('ligarTodas'), separatorBefore: true }] : []),
     ...(tubo ? [{ id: ID_TUBO_AQUI, label: T(tubo === 'eletroduto' ? 'eletrodutoAqui' : 'tuboAqui'), ...(temPortas ? {} : { separatorBefore: true }) }] : []),
@@ -189,6 +207,7 @@ export function comComponente(
     ...(podeRemoverLinha ? [{ id: ID_REMOVER_PECA_LINHA, label: T('removerPecaLinha') }] : []),
     ...(ehRede ? [{ id: ID_REAPLICAR_TIPO, label: T('reaplicarTipo') }] : []),
     ...(trocaFace?.ok ? [{ id: ID_TROCAR_FACE, label: T('trocarFace'), separatorBefore: true }] : []),
+    ...(editarSistema ? [editarSistema] : []),
     { id: ID_GIRAR, label: T('girar'), separatorBefore: true },
     { id: ID_GIRAR_MENOS, label: T('girarMenos') },
     { id: ID_ESPELHAR, label: T('espelhar') },

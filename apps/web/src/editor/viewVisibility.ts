@@ -1,5 +1,5 @@
 /* eslint-disable max-lines -- visibilidade, tons, apresentação, bloqueio de edição, Hide/Reveal e temporários no mesmo dono. */
-import { efeitosDoFiltro, filtroDaVista } from '@hestia/engine';
+import { efeitosDoFiltro, filtroDaVista, membrosDoSistema } from '@hestia/engine';
 import { apresentacaoDaCategoria, categoriaDoElemento, categoriasPorDisciplina, DEFAULT_DISCIPLINE, disciplineOfElement, planHiddenOf, planOf, podeEditar, tomDaCategoria, type Apresentacao, type Discipline, type GraphicsCategory, type Id, type PlanView, type Project, type Tone, type ViewGraphics, type ViewHiddenTarget, type ViewHidden } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
@@ -285,7 +285,7 @@ type EstadoDaVista = ReturnType<typeof useUi.getState>;
  */
 let ultimaVisibilidade: { p: Project; chave: readonly unknown[]; resultado: ViewVisibilitySets } | null = null;
 
-const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao];
+const chaveDaVista = (st: EstadoDaVista): readonly unknown[] => [st.view, st.planKind, st.levelId, st.areaPlanId, st.sectionId, st.planViewId, st.view3dViewId, st.viewTemp, st.liberarEdicao, st.edicaoSistema];
 
 export function visibilityOf(p: Project, st: EstadoDaVista): ViewVisibilitySets {
   const chave = chaveDaVista(st);
@@ -372,6 +372,21 @@ function calcularVisibilidade(p: Project, st: EstadoDaVista): ViewVisibilitySets
   // Bloqueados de edição: visíveis na vista (não ocultos), independentemente do tom. Não entram em hidden/halftone.
   const bloqueados = new Set<Id>();
   for (const id of bloqueadosDaDisciplina(p, trabalho, st.liberarEdicao)) if (!hidden.has(id)) bloqueados.add(id);
+  // Modo de edição do sistema: só a rede escolhida fica normal e selecionável; o resto do desenho vai para meio-tom e, fora do
+  // submodo de acrescentar peças, não seleciona. As peças do sistema saem do meio-tom e do bloqueio da disciplina.
+  if (st.edicaoSistema) {
+    const membros = membrosDoSistema(p, st.edicaoSistema.sistemaId);
+    for (const e of Object.values(p.elements)) {
+      if (hidden.has(e.id)) continue;
+      if (membros.has(e.id)) {
+        halftone.delete(e.id);
+        bloqueados.delete(e.id);
+      } else {
+        halftone.add(e.id);
+        if (!st.edicaoSistema.adicionando) bloqueados.add(e.id);
+      }
+    }
+  }
   const temporary = !!(temp.hidden || temp.isolated || temp.reveal);
   return { hidden, halftone, bloqueados, revealed, reveal, temporary, toneCategories, apresentacoes: apresentacoesDaVista };
 }
