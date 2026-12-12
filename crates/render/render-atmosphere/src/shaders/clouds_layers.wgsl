@@ -72,7 +72,8 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     // Peso equilibrado entre a escala grande e a média: a fração de céu coberto fica estável ao longo do dia.
     let m = fbm2(qw * 0.55, LY_SEED_A, 3u) * 0.5 + fbm2(qw * 1.7 + vec2<f32>(5.0 + evo, 2.0 - 0.6 * evo), LY_SEED_B, 3u) * 0.5;
     // Limiar calibrado para cobertura ≈ quantidade; borda larga (o volume 3D recorta o resto).
-    let thr = mix(0.62, 0.06, amount);
+    // Curva não linear: "poucas" fica esparsa e "parcial"/"manhã" bem cobertas.
+    let thr = 0.62 - 0.56 * pow(amount, 1.4);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
     var cov = ly_remap(m, thr - 0.06, thr + 0.26) * 0.80;
