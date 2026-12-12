@@ -39,13 +39,13 @@ function noMundo(item: { x: number; y: number; rotation: number }, lx: number, l
 const distanciaDaParede = (q: Vec2): number => Math.min(q.x, 2 - q.x, q.y, 2.4 - q.y);
 
 describe('orientação dos kits: costas na parede, frente para dentro', () => {
-  it('parede de fundo: o fundo do vaso fica a 20 mm da parede e a frente a 720 mm (P = 700)', () => {
+  it('parede de fundo: o fundo do vaso fica a 20 mm da parede e a frente a 700 mm (P = 680; premissa atualizada: liberado pelo dono 12/12)', () => {
     const s = ambiente();
     const item = planejarKit(s.project, kitDe('fam_vaso_sanitario', 'parede_fundo', [700, 0]), 'r').itens[0]!;
-    const fundo = noMundo(item, 360 / 2000, 700 / 1000);
+    const fundo = noMundo(item, 360 / 2000, 680 / 1000);
     const frente = noMundo(item, 360 / 2000, 0);
     expect(distanciaDaParede(fundo)).toBeCloseTo(0.02, 6);
-    expect(distanciaDaParede(frente)).toBeCloseTo(0.72, 6);
+    expect(distanciaDaParede(frente)).toBeCloseTo(0.70, 6);
     expect(distanciaDaParede(frente)).toBeGreaterThan(distanciaDaParede(fundo));
   });
 

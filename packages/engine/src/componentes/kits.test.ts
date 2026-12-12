@@ -55,7 +55,7 @@ describe('planejarKit', () => {
     const vaso = planejarKit(s.project, KIT_BANHO, 'r').itens[0]!;
     // premissa atualizada: liberado pelo dono 11/12
     // O FUNDO do vaso (origem + profundidade P, conforme a rotação) fica a 20 mm da parede de referência (e a 700 mm do canto do quadro, ao longo dela).
-    const P = 0.7; // profundidade do vaso (valor literal, não calculado pelo código testado)
+    const P = 0.68; // profundidade do vaso refeito com medidas reais (premissa atualizada: liberado pelo dono 12/12)
     const fundo = { x: vaso.x - P * Math.sin(vaso.rotation), y: vaso.y + P * Math.cos(vaso.rotation) };
     const distancias = [fundo.x, 2 - fundo.x, fundo.y, 2.4 - fundo.y];
     expect(AFASTAMENTO_PAREDE_M).toBe(0.02);
