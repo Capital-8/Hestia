@@ -28,11 +28,11 @@ export const FAMILIA_PLUVIAL_CAIXA_AREIA: Familia = familiaCaixa({
   tabelas: TABELAS_CAIXA,
 });
 
-/** Ralo pluvial de piso: o ralo seco, com a saída no domínio pluvial. */
+/** Ralo pluvial de piso: o ralo seco, com a saída no domínio pluvial (as entradas laterais são do ralo hidrossanitário). */
 export const FAMILIA_PLUVIAL_RALO: Familia = {
   ...FAMILIA_RALO_SECO,
   id: 'fam_pluvial_ralo',
   nome: 'Ralo pluvial de piso',
   descricao: 'Ralo pluvial de piso: cuba cilíndrica com grelha maciça e saída vertical no fundo, no DN do tipo, no domínio pluvial. CONFERIR dimensões.',
-  ligacoes: (FAMILIA_RALO_SECO.ligacoes ?? []).map(paraPluvial),
+  ligacoes: (FAMILIA_RALO_SECO.ligacoes ?? []).filter((l) => l.id === 'saida').map(paraPluvial),
 };

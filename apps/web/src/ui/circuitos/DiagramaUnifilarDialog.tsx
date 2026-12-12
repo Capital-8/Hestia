@@ -8,6 +8,7 @@ import { useUi } from '../../editor/state.ts';
 import { Aviso, Botao, Rodape } from '../kit/index.ts';
 import { GroupContent } from '../sheet/SheetGroupContent.tsx';
 import { Dialog } from '../dialogs/Dialog.tsx';
+import './circuitos.css';
 
 /*
  * Prévia do diagrama unifilar e a inserção na prancha. O desenho vem da MESMA função da prancha (`unifilarPartsOf`), então
@@ -69,7 +70,7 @@ export function DiagramaUnifilarDialog({ quadroIdInicial }: DiagramaUnifilarDial
       }
     >
       <Aviso nivel="aviso">{t('m67_aviso')}</Aviso>
-      <div style={{ width: '100%', maxHeight: '60vh', overflow: 'auto', background: 'var(--sheet)', border: '1px solid var(--border)', borderRadius: 4 }}>
+      <div className="circ-previa">
         <svg viewBox={`0 0 ${PREVIEW_W} ${PREVIEW_H}`} width="100%" role="img" aria-label={t('m67_unifilar_previa')} preserveAspectRatio="xMidYMid meet">
           <GroupContent g={partes} h={PREVIEW_H} />
         </svg>

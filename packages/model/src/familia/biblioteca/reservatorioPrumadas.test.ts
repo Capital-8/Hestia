@@ -169,12 +169,26 @@ describe("caixa d'água (ficha M42): corpos e tipo", () => {
     }
   });
 
-  it('são cinco ligações, com sistema preenchido, seção redonda e diâmetro positivo', () => {
+  it('preserva as cinco ligações originais e inclui pontos extras (topo, fundo e faces), todos com sistema preenchido e seção redonda', () => {
     const l = f.ligacoes ?? [];
-    expect(l.map((x) => x.id)).toEqual(['entrada', 'saida', 'extravasor', 'limpeza', 'incendio']);
+    expect(l.slice(0, 5).map((x) => x.id)).toEqual(['entrada', 'saida', 'extravasor', 'limpeza', 'incendio']);
+    expect(l.map((x) => x.id)).toEqual([
+      'entrada',
+      'saida',
+      'extravasor',
+      'limpeza',
+      'incendio',
+      'entrada_topo',
+      'entrada_esq',
+      'saida_fundo',
+      'saida_frente',
+      'saida_tras',
+      'limpeza_fundo',
+    ]);
     for (const x of l) {
       expect(typeof x.sistema === 'string' && x.sistema !== '', x.id).toBe(true);
       expect(x.secao).toBe('redonda');
+      expect(numero(x.diametro ?? '0', ambiente(f, 'cx1000')), x.id).toBeGreaterThan(0);
     }
   });
 

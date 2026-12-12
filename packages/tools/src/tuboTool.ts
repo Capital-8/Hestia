@@ -321,7 +321,12 @@ export class TuboTool extends ToolBase {
       return direto();
     }
     const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
-    if (r.aviso) avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
+    if (r.aviso) {
+      avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
+      // Catálogo sem a luva da bitola (o tipo existe no projeto, mas sem essa ligação): mantém o aviso histórico de que
+      // os trechos ficam ligados direto, além do motivo do catálogo (que nomeia a peça e as bitolas vendidas).
+      if (!r.conexao && r.motivoPeca?.peca === 'luva') avisos.push(`A família ${regras.luva} não tem as ligações esperadas: trechos ligados direto.`);
+    }
     // Sem nenhuma conexão do domínio no projeto o tubo liga direto (como antes); com elas, ângulo sem regra fica sem ligação.
     if (!r.conexao) return temConexoes(projeto, regras) ? undefined : direto();
     // Luva: trechos em linha reta e do mesmo DN se ligam direto (o tubo é contínuo, não precisa de peça).

@@ -162,9 +162,11 @@ describe('caixas e ralos hidrossanitários (ficha F3): por tipo', () => {
           expect(r.ok && typeof r.valor === 'number' && Number.isFinite(r.valor), `${f.id}/${tipo.id}: ${p.id}`).toBe(true);
         }
         const dn = Number(tipo.valores['DN']);
+        const ehRalo = f.id === 'fam_ralo_seco' || f.id === 'fam_ralo_sifonado';
         const centro: V = [0, 0, numero('A', env) / 2];
         for (const l of f.ligacoes ?? []) {
-          expect(proximo(numero(l.diametro ?? '0', env), dn), `${f.id}/${l.id}`).toBe(true);
+          const dnEsperado = ehRalo && l.fluxo === 'entrada' ? 40 : dn;
+          expect(proximo(numero(l.diametro ?? '0', env), dnEsperado), `${f.id}/${l.id}`).toBe(true);
           const direcao = vetor(l.direcao, env);
           expect(dot(sub(vetor(l.posicao, env), centro), direcao), `${f.id}/${l.id} para fora`).toBeGreaterThan(0);
         }

@@ -62,6 +62,7 @@ import { MassSecoesDialog } from '../dialogs/MassSecoesDialog.tsx';
 import { MaterialsDialog } from '../dialogs/MaterialsDialog.tsx';
 import { OpeningScheduleDialog } from '../dialogs/OpeningScheduleDialog.tsx';
 import { QuadroDeCargasDialog } from '../dialogs/QuadroDeCargasDialog.tsx';
+import { DiagramaUnifilarDialog } from '../circuitos/DiagramaUnifilarDialog.tsx';
 import { NotasProjetoDialog } from '../dialogs/NotasProjetoDialog.tsx';
 import { GuiaDialog } from '../guia/GuiaPainel.tsx';
 import { TabelasDimensionamentoDialog } from '../circuitos/TabelasDimensionamentoDialog.tsx';
@@ -259,6 +260,8 @@ function casos(): Caso[] {
     { nome: 'quantitativosEletricos', el: () => h(QuantitativosEletricosDialog) },
     { nome: 'quantitativosHidraulicos', el: () => h(QuantitativosHidraulicosDialog) },
     { nome: 'quadroDeCargas', el: () => h(QuadroDeCargasDialog) },
+    // Diagrama unifilar da 0.2.9 (frente dos circuitos), registrado no inventário do dono (11/12).
+    { nome: 'diagramaUnifilar', el: () => h(DiagramaUnifilarDialog) },
     { nome: 'notasProjeto', el: () => h(NotasProjetoDialog) },
     { nome: 'guia', el: () => h(GuiaDialog) },
     { nome: 'tabelasDimensionamento', el: () => h(TabelasDimensionamentoDialog) },
@@ -305,7 +308,7 @@ const KINDS_DO_SWITCH = [
   'revisionCloudFamilies', 'northArrowFamilies', 'terrainTypes', 'terrainContourFamilies', 'terrainSpotFamilies', 'lotFamilies', 'columnType',
   'beamType', 'footingType', 'columnSchedule', 'beamSchedule', 'footingSchedule', 'collab', 'guia',
   // MEP: janelas modais do kit e janelas flutuantes (ver NAO_RENDERIZAVEIS).
-  'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'circuitos', 'sistemas', 'etiquetasMep',
+  'redeDiagnostico', 'quantitativosEletricos', 'quantitativosHidraulicos', 'quadroDeCargas', 'diagramaUnifilar', 'circuitos', 'sistemas', 'etiquetasMep',
   // MEP 0.2.9: notas de projeto.
   'notasProjeto', 'tabelasDimensionamento', 'pecasDoTipo', 'aparelhoSanitario',
 ] as const;

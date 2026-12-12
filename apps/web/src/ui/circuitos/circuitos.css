@@ -37,6 +37,8 @@
 /* Quadro de cargas: rótulo + lista do quadro. */
 .circ-linha-quadro { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
 .circ-msg { flex: 1; }
+/* Prévia do diagrama unifilar (janela): rolagem da prancha/fundo do desenho. */
+.circ-previa { width: 100%; max-height: 60vh; overflow: auto; background: var(--sheet); border: 1px solid var(--border); border-radius: 4px; }
 /* Etiquetas MEP: janela flutuante ancorada à direita. */
 .etq-mep-janela { top: 150px; right: 16px; width: min(300px, calc(100vw - 32px)); z-index: 60; }
 .etq-mep-dica { margin: 4px 0 8px; font-size: 12px; }

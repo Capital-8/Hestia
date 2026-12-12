@@ -1,12 +1,11 @@
 import type { Vec2 } from '@hestia/geom';
-import { expandirMovimentoComCaixa, type PlanoMovimento } from '@hestia/engine';
+import { classeDe, expandirMovimentoComCaixa, type PlanoMovimento } from '@hestia/engine';
 import { isComponent, type Id, type Project } from '@hestia/model';
 import { componentGhostItemsNasPoses } from './componentGhost.ts';
 import { ArrastoComponentes, textoStatusArrastoComponentes, type ResultadoArrastoComponentes } from './componentDrag.ts';
 import { aplicarPlanoDoGesto, itensDoPlano, planoDoGesto, type AmbienteMovimento } from './movimentoLigadoTools.ts';
 import { DEFAULT_DISJOIN, type PreviewItem, type ToolEnv } from './types.ts';
 import { langOf, t as translate } from './i18n.ts';
-import { extremosDoTubo } from './tuboGeometria.ts';
 
 /**
  * Componentes de família (elétricos, hidráulicos, móveis) na ferramenta Mover. Usa o mesmo arrasto do Selecionar
@@ -90,6 +89,6 @@ export class MovimentoComponentes {
   /** O líder é um trecho de tubo/eletroduto (arrastar o corpo não pode desfazer ligação em silêncio). */
   private liderEhTrecho(): boolean {
     const c = this.env.project().elements[this.ids[0] ?? ''];
-    return isComponent(c) && extremosDoTubo(this.env.project(), c) !== null;
+    return isComponent(c) && classeDe(this.env.project(), c) === 'tubo';
   }
 }
