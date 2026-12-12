@@ -86,6 +86,7 @@ export interface PlanViewPatch {
   discipline?: PlanView['discipline'];
   tones?: PlanView['tones'] | undefined;
   hidden?: PlanView['hidden'] | undefined;
+  conjuntoSimbolosId?: PlanView['conjuntoSimbolosId'] | undefined;
 }
 
 /** Cópia sem referências: o estado nunca compartilha objetos com o chamador nem com rascunhos do immer. */
@@ -135,6 +136,10 @@ export function applyPlanViewCommand(p: Project, c: Command, lang: Lang = 'pt'):
       if (c.patch.discipline !== undefined) next.discipline = c.patch.discipline;
       if ('tones' in c.patch) next.tones = c.patch.tones;
       if ('hidden' in c.patch) next.hidden = c.patch.hidden;
+      if ('conjuntoSimbolosId' in c.patch) {
+        if (c.patch.conjuntoSimbolosId === undefined) delete next.conjuntoSimbolosId;
+        else next.conjuntoSimbolosId = c.patch.conjuntoSimbolosId;
+      }
       refuse(planViewIssues(p, next, lang));
       const clean = normalized(next, lang);
       p.planViews = planViewsOf(p).map((x) => (x.id === old.id ? clean : x));

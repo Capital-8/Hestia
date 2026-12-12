@@ -1,6 +1,6 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { corpoNaPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
-import { matrizDoComponente, type Component } from '@hestia/model';
+import { matrizDoComponente, type Component, type ConjuntoSimbolos } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -38,6 +38,8 @@ export interface OpcoesTubo {
   sistema?: string;
   /** Onde as etiquetas entram (a colisão é resolvida por quem junta a planta); ausente = saem em `labels`. */
   sink?: EtiquetaMep[];
+  /** Conjunto de símbolos ativo desta vista; ausente = os símbolos das famílias. */
+  conjuntoSimbolos?: ConjuntoSimbolos;
 }
 
 type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2; za: number; dz: number };

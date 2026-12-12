@@ -1,6 +1,6 @@
 import { pointInRing, ringArea, type Vec2 } from '@hestia/geom';
-import { resolverComponente, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
-import type { Component, NivelDetalhe, Project } from '@hestia/model';
+import { resolverComponente, simbolosDoComponenteNoConjunto, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
+import type { Component, ConjuntoSimbolos, NivelDetalhe, Project } from '@hestia/model';
 import { pontoNoMundo } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, StrokeOp } from './types.ts';
 
@@ -221,9 +221,10 @@ export interface SimbolosDePlanta {
  * Símbolos de planta (`vistas` com `planta` e `plano: xy`) que valem para este detalhe. Acompanham a instância: rotação Z e
  * espelho entram por `pontoNoMundo`. Sem símbolos, devolve listas vazias e `substituiGeometria: false`.
  */
-export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number): SimbolosDePlanta {
+export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number, conjunto?: ConjuntoSimbolos): SimbolosDePlanta {
   const res = resolverComponente(p, c);
-  const visiveis = (res.simbolos ?? []).filter(
+  const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
+  const visiveis = (doConjunto ?? res.simbolos ?? []).filter(
     (s) => s.vistas.includes('planta') && s.plano === 'xy' && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
   const fills: FillOp[] = [];

@@ -1,0 +1,351 @@
+import type { Id, Project, SectionView } from './types.ts';
+import type { PlanoSimbolo, VistaSimbolo } from './familia/tiposRepresentacao.ts';
+
+/*
+ * CONJUNTOS DE SÍMBOLOS (0.2.9): uma camada de desenho 2D independente da família, por cima dos símbolos que já existem
+ * em `Familia.simbolos`. O conjunto PADRÃO DO PROGRAMA é virtual: não guarda desenhos e cada família cai no próprio
+ * símbolo. Um conjunto do escritório substitui só as famílias que tiverem um desenho próprio; as demais caem no conjunto
+ * de fallback (por padrão, o do programa). O conjunto ativo é escolhido por projeto (`settings`) e pode ser trocado por
+ * vista (`PlanView` e `SectionView`). A escala diz se as medidas do desenho são milímetros de MODELO ou de PAPEL.
+ *
+ * Tudo aqui é puro, sem fórmulas: as medidas são números literais em milímetros; a conversão para metros e a escala de
+ * papel acontecem na resolução do motor. Campos novos são opcionais e NÃO mudam SCHEMA_VERSION.
+ */
+
+export const CONJUNTO_PADRAO_ID = 'programa';
+export const FORMATO_ARQUIVO_CONJUNTO = 'hestia.conjunto-simbolos';
+export const VERSAO_ARQUIVO_CONJUNTO = 1;
+
+export const LIMITES_CONJUNTO_SIMBOLOS = {
+  conjuntos: 64,
+  desenhos: 256,
+  primitivos: 256,
+  nome: 80,
+  texto: 120,
+} as const;
+
+/** Medida do desenho: milímetros de modelo (acompanha a escala da vista) ou de papel (fixa na prancha). */
+export type EscalaSimboloConjunto = 'modelo' | 'papel';
+
+export type PontoSimbolo = [number, number];
+
+/** Primitivos aceitos pelo editor simples: linha, arco e texto. Ângulos em graus; medidas em milímetros. */
+export type PrimitivoDesenhoSimbolo =
+  | { tipo: 'linha'; de: PontoSimbolo; ate: PontoSimbolo }
+  | { tipo: 'arco'; centro: PontoSimbolo; raio: number; deGraus: number; ateGraus: number }
+  | { tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number };
+
+export interface DesenhoSimbolo {
+  id: string;
+  nome: string;
+  vistas: VistaSimbolo[];
+  plano: PlanoSimbolo;
+  primitivos: PrimitivoDesenhoSimbolo[];
+  /** `true` = o desenho manda e esconde a projeção automática do corpo nas mesmas vistas. */
+  substituiGeometria?: boolean;
+}
+
+export interface ConjuntoSimbolos {
+  id: Id;
+  nome: string;
+  origem: 'programa' | 'escritorio';
+  /** Conjunto consultado quando a família não tem desenho aqui; ausente = o padrão do programa. */
+  fallbackId?: Id;
+  escala: EscalaSimboloConjunto;
+  /** Desenhos próprios por id de família. */
+  desenhos: Record<Id, DesenhoSimbolo>;
+}
+
+export interface AlvoConjuntoSimbolos {
+  planId?: Id;
+  sectionViewId?: Id;
+  sectionPlano?: { a: { x: number; y: number }; b: { x: number; y: number } };
+  conjuntoSimbolosId?: Id;
+}
+
+/** Conjunto virtual do programa: sem desenhos, cada família usa o próprio símbolo. */
+export function conjuntoPadraoDoPrograma(): ConjuntoSimbolos {
+  return { id: CONJUNTO_PADRAO_ID, nome: 'Padrão do programa', origem: 'programa', escala: 'modelo', desenhos: {} };
+}
+
+/** Normalização por referência da lista: o render chama por componente e a lista imutável do projeto não muda. */
+const CONJUNTOS_NORMALIZADOS = new WeakMap<readonly unknown[], ConjuntoSimbolos[]>();
+
+/** Conjuntos gravados no projeto, sanitizados e sem o virtual; nunca compartilha objetos com o projeto. */
+export function conjuntosDoProjeto(p: Pick<Project, 'conjuntosSimbolos'>): ConjuntoSimbolos[] {
+  const bruto = p.conjuntosSimbolos;
+  if (!Array.isArray(bruto)) return [];
+  const guardado = CONJUNTOS_NORMALIZADOS.get(bruto);
+  if (guardado !== undefined) return guardado;
+  const out: ConjuntoSimbolos[] = [];
+  const vistos = new Set<string>();
+  for (const item of bruto) {
+    const c = normalizarConjunto(item);
+    if (!c || c.origem !== 'escritorio' || c.id === CONJUNTO_PADRAO_ID || vistos.has(c.id)) continue;
+    vistos.add(c.id);
+    out.push(c);
+    if (out.length >= LIMITES_CONJUNTO_SIMBOLOS.conjuntos) break;
+  }
+  CONJUNTOS_NORMALIZADOS.set(bruto, out);
+  return out;
+}
+
+/** Todos os conjuntos disponíveis: o do programa primeiro, depois os do projeto. */
+export function catalogoDeConjuntos(p: Pick<Project, 'conjuntosSimbolos'>): ConjuntoSimbolos[] {
+  return [conjuntoPadraoDoPrograma(), ...conjuntosDoProjeto(p)];
+}
+
+export function conjuntoPorId(p: Pick<Project, 'conjuntosSimbolos'>, id: Id | undefined): ConjuntoSimbolos | undefined {
+  if (id === undefined) return undefined;
+  if (id === CONJUNTO_PADRAO_ID) return conjuntoPadraoDoPrograma();
+  return conjuntosDoProjeto(p).find((c) => c.id === id);
+}
+
+/** Desenho direto do conjunto (sem fallback). */
+export function desenhoDoConjunto(c: ConjuntoSimbolos | undefined, familiaId: Id): DesenhoSimbolo | undefined {
+  // O conjunto já vem normalizado do projeto ou das funções do editor; não revalida a cada componente desenhado.
+  return c?.desenhos?.[familiaId];
+}
+
+/** Procura o desenho na cadeia de fallback, sem repetir conjunto. Devolve `undefined` = usar o símbolo da família. */
+export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjuntoId: Id | undefined, familiaId: Id): DesenhoSimbolo | undefined {
+  const vistos = new Set<Id>();
+  let id = conjuntoId ?? CONJUNTO_PADRAO_ID;
+  for (let passo = 0; passo < LIMITES_CONJUNTO_SIMBOLOS.conjuntos + 1; passo++) {
+    if (vistos.has(id)) return undefined;
+    vistos.add(id);
+    const c = conjuntoPorId(p, id);
+    if (!c) return undefined;
+    const d = desenhoDoConjunto(c, familiaId);
+    if (d) return d;
+    if (c.origem === 'programa') return undefined;
+    id = c.fallbackId === undefined || c.fallbackId === '' ? CONJUNTO_PADRAO_ID : c.fallbackId;
+  }
+  return undefined;
+}
+
+/** Vista de corte/elevação cuja linha coincide com o plano do corte (tolerância em metros). */
+export function secaoDoPlano(
+  p: Pick<Project, 'views'>,
+  plano: { a: { x: number; y: number }; b: { x: number; y: number } } | undefined,
+): SectionView | undefined {
+  if (!plano) return undefined;
+  const igual = (q: { x: number; y: number }, r: { x: number; y: number }): boolean => Math.abs(q.x - r.x) <= 1e-6 && Math.abs(q.y - r.y) <= 1e-6;
+  return p.views.find((v) => (igual(v.a, plano.a) && igual(v.b, plano.b)) || (igual(v.a, plano.b) && igual(v.b, plano.a)));
+}
+
+/**
+ * Conjunto ativo: a escolha explícita vence; depois a vista (planta adicional, corte/elevação); depois o projeto; por
+ * último o padrão do programa. Id gravado que não existe cai no próximo nível, nunca quebra.
+ */
+export function conjuntoSimbolosAtivo(p: Project, alvo: AlvoConjuntoSimbolos = {}): ConjuntoSimbolos {
+  const candidatos: Array<Id | undefined> = [alvo.conjuntoSimbolosId, alvo.planId ? p.planViews?.find((v) => v.id === alvo.planId)?.conjuntoSimbolosId : undefined,
+    alvo.sectionViewId ? p.views.find((v) => v.id === alvo.sectionViewId)?.conjuntoSimbolosId : undefined,
+    secaoDoPlano(p, alvo.sectionPlano)?.conjuntoSimbolosId, p.settings.conjuntoSimbolosId];
+  for (const id of candidatos) {
+    const c = conjuntoPorId(p, id);
+    if (c) return c;
+  }
+  return conjuntoPadraoDoPrograma();
+}
+
+/** Escala do conjunto ativo (`papel` = medidas fixas na prancha). */
+export function escalaDoConjunto(c: ConjuntoSimbolos): EscalaSimboloConjunto {
+  return c.escala === 'papel' ? 'papel' : 'modelo';
+}
+
+function numeroFinito(x: unknown): x is number {
+  return typeof x === 'number' && Number.isFinite(x);
+}
+
+function pontoValido(x: unknown): x is PontoSimbolo {
+  return Array.isArray(x) && x.length === 2 && numeroFinito(x[0]) && numeroFinito(x[1]);
+}
+
+function copiarPonto(p: PontoSimbolo): PontoSimbolo {
+  return [p[0], p[1]];
+}
+
+function primitivoNormalizado(bruto: unknown): PrimitivoDesenhoSimbolo | null {
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
+  const p = bruto as Record<string, unknown>;
+  switch (p.tipo) {
+    case 'linha':
+      return pontoValido(p.de) && pontoValido(p.ate) ? { tipo: 'linha', de: copiarPonto(p.de), ate: copiarPonto(p.ate) } : null;
+    case 'arco':
+      if (!pontoValido(p.centro) || !numeroFinito(p.raio) || p.raio <= 0 || !numeroFinito(p.deGraus) || !numeroFinito(p.ateGraus)) return null;
+      return { tipo: 'arco', centro: copiarPonto(p.centro), raio: p.raio, deGraus: p.deGraus, ateGraus: p.ateGraus };
+    case 'texto': {
+      if (!pontoValido(p.posicao) || typeof p.texto !== 'string' || p.texto.trim() === '' || p.texto.length > LIMITES_CONJUNTO_SIMBOLOS.texto) return null;
+      if (!numeroFinito(p.altura) || p.altura <= 0) return null;
+      return { tipo: 'texto', posicao: copiarPonto(p.posicao), texto: p.texto, altura: p.altura };
+    }
+    default:
+      return null;
+  }
+}
+
+const VISTAS: readonly VistaSimbolo[] = ['planta', 'corte', 'elevacao'];
+const PLANOS: readonly PlanoSimbolo[] = ['xy', 'xz', 'yz'];
+
+/** Normaliza um desenho; `null` = inválido. `familiaId` só completa nome/id ausentes. */
+export function normalizarDesenho(bruto: unknown, familiaId: Id): DesenhoSimbolo | null {
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
+  const d = bruto as Record<string, unknown>;
+  if (!Array.isArray(d.primitivos) || d.primitivos.length === 0 || d.primitivos.length > LIMITES_CONJUNTO_SIMBOLOS.primitivos) return null;
+  const primitivos: PrimitivoDesenhoSimbolo[] = [];
+  for (const item of d.primitivos) {
+    const p = primitivoNormalizado(item);
+    if (!p) return null;
+    primitivos.push(p);
+  }
+  const vistas = Array.isArray(d.vistas) ? d.vistas.filter((v): v is VistaSimbolo => VISTAS.includes(v as VistaSimbolo)) : [];
+  if (vistas.length === 0) return null;
+  const plano = PLANOS.includes(d.plano as PlanoSimbolo) ? (d.plano as PlanoSimbolo) : null;
+  if (!plano) return null;
+  const id = typeof d.id === 'string' && d.id.trim() !== '' ? d.id.trim() : `desenho_${familiaId}`;
+  const nome = typeof d.nome === 'string' && d.nome.trim() !== '' ? d.nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome) : id;
+  return { id, nome, vistas: [...new Set(vistas)], plano, primitivos, ...(d.substituiGeometria === true ? { substituiGeometria: true } : {}) };
+}
+
+/** Normaliza um conjunto vindo de arquivo/projeto; `null` = inválido (entrada malformada é ignorada na leitura). */
+export function normalizarConjunto(bruto: unknown): ConjuntoSimbolos | null {
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) return null;
+  const c = bruto as Record<string, unknown>;
+  if (typeof c.id !== 'string' || c.id.trim() === '') return null;
+  const id = c.id.trim();
+  if (id.length > 120) return null;
+  if (typeof c.nome !== 'string' || c.nome.trim() === '') return null;
+  const nome = c.nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome);
+  const desenhos: Record<Id, DesenhoSimbolo> = {};
+  if (c.desenhos !== undefined && (c.desenhos === null || typeof c.desenhos !== 'object' || Array.isArray(c.desenhos))) return null;
+  const entradas = Object.entries((c.desenhos ?? {}) as Record<string, unknown>);
+  if (entradas.length > LIMITES_CONJUNTO_SIMBOLOS.desenhos) return null;
+  for (const [familiaId, desenho] of entradas) {
+    if (familiaId.trim() === '') return null;
+    const d = normalizarDesenho(desenho, familiaId);
+    if (!d) return null;
+    desenhos[familiaId] = d;
+  }
+  const fallbackId = typeof c.fallbackId === 'string' && c.fallbackId.trim() !== '' ? c.fallbackId.trim() : undefined;
+  return {
+    id,
+    nome,
+    origem: c.origem === 'programa' ? 'programa' : 'escritorio',
+    ...(fallbackId ? { fallbackId } : {}),
+    escala: c.escala === 'papel' ? 'papel' : 'modelo',
+    desenhos,
+  };
+}
+
+/** Conjunto novo do escritório (um passo do editor); `nome` já vem traduzido da interface. */
+export function criarConjuntoSimbolos(id: Id, nome: string, escala: EscalaSimboloConjunto = 'modelo'): ConjuntoSimbolos {
+  const limpo = nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome);
+  return { id, nome: limpo === '' ? id : limpo, origem: 'escritorio', escala, desenhos: {} };
+}
+
+/** Desenho de exemplo do editor: uma linha de 80 mm no plano da planta. */
+export function desenhoPadrao(familiaId: Id, nome: string): DesenhoSimbolo {
+  return {
+    id: `desenho_${familiaId}`,
+    nome: nome.trim() === '' ? familiaId : nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome),
+    vistas: ['planta'],
+    plano: 'xy',
+    primitivos: [{ tipo: 'linha', de: [-40, 0], ate: [40, 0] }],
+  };
+}
+
+/** Devolve uma cópia do conjunto com o desenho da família trocado (ou removido com `undefined`). */
+export function comDesenho(c: ConjuntoSimbolos, familiaId: Id, desenho: DesenhoSimbolo | undefined): ConjuntoSimbolos {
+  const desenhos = { ...c.desenhos };
+  if (desenho === undefined) delete desenhos[familiaId];
+  else desenhos[familiaId] = desenho;
+  return { ...c, desenhos };
+}
+
+/** Desenho com o primitivo de posição `indice` trocado; fora da faixa devolve o mesmo desenho. */
+export function comPrimitivo(d: DesenhoSimbolo, indice: number, primitivo: PrimitivoDesenhoSimbolo): DesenhoSimbolo {
+  if (!Number.isInteger(indice) || indice < 0 || indice >= d.primitivos.length) return d;
+  const primitivos = [...d.primitivos];
+  primitivos[indice] = primitivo;
+  return { ...d, primitivos };
+}
+
+/** Desenho acrescentando um primitivo no fim (respeita o limite). */
+export function comPrimitivoNovo(d: DesenhoSimbolo, primitivo: PrimitivoDesenhoSimbolo): DesenhoSimbolo {
+  if (d.primitivos.length >= LIMITES_CONJUNTO_SIMBOLOS.primitivos) return d;
+  return { ...d, primitivos: [...d.primitivos, primitivo] };
+}
+
+/** Desenho sem o primitivo de posição `indice`; o último primitivo não sai (o desenho precisa de ao menos um). */
+export function semPrimitivo(d: DesenhoSimbolo, indice: number): DesenhoSimbolo {
+  if (d.primitivos.length <= 1 || !Number.isInteger(indice) || indice < 0 || indice >= d.primitivos.length) return d;
+  return { ...d, primitivos: d.primitivos.filter((_, k) => k !== indice) };
+}
+
+/** Primitivo de exemplo por tipo, com medidas em milímetros. */
+export function primitivoPadrao(tipo: PrimitivoDesenhoSimbolo['tipo']): PrimitivoDesenhoSimbolo {
+  switch (tipo) {
+    case 'linha': return { tipo, de: [-40, 0], ate: [40, 0] };
+    case 'arco': return { tipo, centro: [0, 0], raio: 40, deGraus: 0, ateGraus: 180 };
+    case 'texto': return { tipo, posicao: [0, 0], texto: 'A', altura: 5 };
+  }
+}
+
+/** Nome padrão de um conjunto novo (a interface troca pelo texto traduzido). */
+export function nomeSugeridoDeConjunto(existentes: readonly ConjuntoSimbolos[]): string {
+  let n = 1;
+  const nomes = new Set(existentes.map((c) => c.nome.trim()));
+  while (nomes.has(`Conjunto ${n}`)) n += 1;
+  return `Conjunto ${n}`;
+}
+
+export interface ArquivoConjuntoSimbolos {
+  formato: typeof FORMATO_ARQUIVO_CONJUNTO;
+  versao: typeof VERSAO_ARQUIVO_CONJUNTO;
+  conjunto: ConjuntoSimbolos;
+}
+
+/** Texto JSON do conjunto (exportar como arquivo). */
+export function exportarConjuntoSimbolos(c: ConjuntoSimbolos): string {
+  const normalizado = normalizarConjunto(c) ?? conjuntoPadraoDoPrograma();
+  const arquivo: ArquivoConjuntoSimbolos = { formato: FORMATO_ARQUIVO_CONJUNTO, versao: VERSAO_ARQUIVO_CONJUNTO, conjunto: normalizado };
+  return `${JSON.stringify(arquivo, null, 2)}\n`;
+}
+
+export type ResultadoImportacaoConjunto =
+  | { ok: true; conjunto: ConjuntoSimbolos }
+  | { ok: false; erro: 'json' | 'formato' | 'versao' | 'conteudo' };
+
+/**
+ * Lê o arquivo exportado. Aceita também um conjunto "solto" (sem envelope) para arquivos feitos à mão. Id reservado
+ * do programa é recusado; o restante é normalizado como na leitura do projeto.
+ */
+export function importarConjuntoSimbolos(texto: string): ResultadoImportacaoConjunto {
+  let bruto: unknown;
+  try {
+    bruto = JSON.parse(texto);
+  } catch {
+    return { ok: false, erro: 'json' };
+  }
+  if (bruto === null || typeof bruto !== 'object' || Array.isArray(bruto)) return { ok: false, erro: 'conteudo' };
+  const obj = bruto as Record<string, unknown>;
+  const temEnvelope = obj.formato !== undefined || obj.versao !== undefined || obj.conjunto !== undefined;
+  if (temEnvelope) {
+    if (obj.formato !== FORMATO_ARQUIVO_CONJUNTO) return { ok: false, erro: 'formato' };
+    if (obj.versao !== VERSAO_ARQUIVO_CONJUNTO) return { ok: false, erro: 'versao' };
+  }
+  const conjunto = normalizarConjunto(temEnvelope ? obj.conjunto : obj);
+  if (!conjunto || conjunto.origem === 'programa' || conjunto.id === CONJUNTO_PADRAO_ID) return { ok: false, erro: 'conteudo' };
+  return { ok: true, conjunto };
+}
+
+/** Prefixos usados pela interface para não repetir id ao importar/criar. */
+export function idLivreDeConjunto(base: string, usados: readonly string[]): string {
+  const limpo = base.trim() === '' ? 'conjunto' : base.trim();
+  const ocupados = new Set(usados);
+  if (!ocupados.has(limpo)) return limpo;
+  let n = 2;
+  while (ocupados.has(`${limpo}_${n}`)) n += 1;
+  return `${limpo}_${n}`;
+}

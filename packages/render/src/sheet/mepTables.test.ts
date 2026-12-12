@@ -41,9 +41,8 @@ describe('legenda elétrica na prancha', () => {
     const parts = mepSheetPartsOf(p, vp, vp.view);
     const textos = parts.texts.map((t) => t.text);
     expect(textos).toContain('Legenda elétrica');
-    expect(textos).toContain('TOM');
+    // premissa atualizada: liberado pelo dono 12/12 — a legenda desenha o símbolo da família (conjunto ativo), não a sigla curta.
     expect(textos).toContain('Tomada');
-    expect(textos).toContain('QD');
     expect(textos).toContain('Quadro de distribuição');
     expect(tamanho.h).toBeGreaterThan(20);
   });

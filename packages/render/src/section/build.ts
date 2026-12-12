@@ -3,7 +3,7 @@ import { guardaCorpoCorteOps } from './guardaCorpo.ts';
 import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
@@ -481,7 +481,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   if (s.plano && paint.component.visible) {
     for (const e of Object.values(p.elements)) {
       if (e.kind !== 'component' || isHidden(e.id)) continue;
-      const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth('component'), detail);
+      const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth('component'), detail, conjuntoSimbolosAtivo(p, { sectionPlano: s.plano }), style.scale);
       strokes.push(...sb.strokes);
       labels.push(...sb.labels);
     }

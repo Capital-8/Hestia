@@ -1,6 +1,6 @@
 import type { Vec2 } from '@hestia/geom';
-import { resolverComponente, type DetalhePlanta } from '@hestia/engine';
-import { levelElevation, type Component, type PlanoSimbolo, type Project } from '@hestia/model';
+import { resolverComponente, simbolosDoComponenteNoConjunto, type DetalhePlanta } from '@hestia/engine';
+import { levelElevation, type Component, type ConjuntoSimbolos, type PlanoSimbolo, type Project } from '@hestia/model';
 import { detalheDoSimbolo, geometriaDoSimbolo, rotuloDeTexto, simboloNoDetalhe } from '../plan/planComponentsSimbolos.ts';
 import { pontoNoMundo } from '../plan/planComponentsGeo.ts';
 import type { LabelOp, StrokeOp } from '../plan/types.ts';
@@ -47,6 +47,8 @@ export function simbolosDoCorte(
   cor: string,
   largura: { widthPx: number; papel?: StrokeOp['papel'] },
   detalhe: DetalhePlanta,
+  conjunto?: ConjuntoSimbolos,
+  escala?: number,
 ): SimbolosDeCorte {
   const eixo = planoDaLinha(linha.a, linha.b);
   if (!eixo) return VAZIO;
@@ -54,7 +56,8 @@ export function simbolosDoCorte(
   const vao = Math.hypot(linha.b.x - linha.a.x, linha.b.y - linha.a.y);
   const elevacao = levelElevation(p, c.levelId) + c.z;
   const res = resolverComponente(p, c);
-  const visiveis = (res.simbolos ?? []).filter(
+  const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
+  const visiveis = (doConjunto ?? res.simbolos ?? []).filter(
     (s) => (s.vistas.includes('corte') || s.vistas.includes('elevacao')) && s.plano === plano && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
   const strokes: StrokeOp[] = [];

@@ -94,6 +94,8 @@ export interface PlanView {
   hidden?: ViewHidden;
   /** Filtro de sistemas desta planta (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
+  /** Conjunto de símbolos desta planta; ausente = o do projeto. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
   /** Desvios do predefinido de tons da disciplina (a tabela de predefinidos entra na etapa 3.1). */
   tones?: Partial<Record<Discipline, TomOuApresentacao>>;
   /** Cotas, textos, detalhes e etiquetas da própria planta. */

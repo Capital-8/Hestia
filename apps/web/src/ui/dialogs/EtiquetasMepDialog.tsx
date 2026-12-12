@@ -4,6 +4,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { useT } from '../../editor/i18n.ts';
 import { Alternar } from '../kit/index.ts';
+import { ConjuntosSimbolosPainel } from './conjuntosSimbolos/ConjuntosSimbolosPainel.tsx';
 import '../circuitos/circuitos.css';
 
 /*
@@ -84,6 +85,7 @@ export function EtiquetasMepDialog(): ReactElement {
               </Alternar>
             </div>
           </fieldset>
+          <ConjuntosSimbolosPainel />
         </div>
       )}
     </div>
