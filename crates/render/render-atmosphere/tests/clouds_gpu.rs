@@ -40,6 +40,7 @@ fn clouds() -> CloudsParams {
         offset: [150.0, -300.0],
         wind_offset: [0.05, -0.02],
         evolution: 0.0,
+        layers: render_atmosphere::clouds_cpu::SkyLayers::default(),
     }
 }
 

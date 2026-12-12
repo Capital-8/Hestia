@@ -91,6 +91,15 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
   inRange('atmosphere.clouds.thickness', clouds.thickness, 100, 3000, out);
   inRange('atmosphere.clouds.offsetX', clouds.offsetX, -20000, 20000, out);
   inRange('atmosphere.clouds.offsetZ', clouds.offsetZ, -20000, 20000, out);
+  if (clouds.style !== undefined && clouds.style !== 'layered') {
+    out.push(issue('invalid_settings', 'atmosphere.clouds.style', 'atmosphere.clouds.style deve ser "layered"'));
+  }
+  if (clouds.altocumulus !== undefined) inRange('atmosphere.clouds.altocumulus', clouds.altocumulus, 0, 1, out);
+  if (clouds.haze !== undefined) inRange('atmosphere.clouds.haze', clouds.haze, 0, 1, out);
+  if (clouds.skyBoost !== undefined) inRange('atmosphere.clouds.skyBoost', clouds.skyBoost, 0, 1, out);
+  if (clouds.preset !== undefined && !['clear', 'few', 'partly', 'overcast', 'cirrus'].includes(clouds.preset as string)) {
+    out.push(issue('invalid_settings', 'atmosphere.clouds.preset', 'atmosphere.clouds.preset desconhecido'));
+  }
   inRange('atmosphere.wind.strength', wind.strength, 0, 1, out);
   inRange('atmosphere.wind.direction', wind.direction, 0, 360, out);
   inRange('atmosphere.fog.density', fog.density, 0, 1, out);

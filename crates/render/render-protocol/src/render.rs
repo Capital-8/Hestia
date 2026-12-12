@@ -261,6 +261,21 @@ pub struct CloudSettings {
     pub thickness: f64,
     pub offset_x: f64,
     pub offset_z: f64,
+    /// Céu em camadas (0.2.9, aditivo): `"layered"`; ausente = o céu de sempre e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<String>,
+    /// Altocúmulos (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub altocumulus: Option<f64>,
+    /// Predefinição de céu escolhida no painel (0.2.9, aditivo; informativo).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preset: Option<String>,
+    /// Névoa do céu em camadas (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    /// Realce do céu em camadas (0.2.9, aditivo, 0..1).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -60,6 +60,17 @@ pub struct CloudsParams {
     pub wind_offset: [f32; 2],
     /// Tempo (s) que evolui a forma 3D e o mapa de clima como gás/fumaça ao longo do tempo (W31).
     pub evolution: f32,
+    /// Céu em camadas (0.2.9): desligado = o céu de sempre.
+    pub layers: SkyLayers,
+}
+
+/// Céu em camadas (0.2.9, opcional no projeto): cúmulos baixos + altocúmulos esparsos + cirros altos com
+/// iluminação física (`clouds_layers.wgsl`). `enabled = false` mantém o céu de antes, intacto.
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct SkyLayers {
+    pub enabled: bool,
+    /// Quantidade de altocúmulos (0..1).
+    pub altocumulus: f32,
 }
 
 impl Default for CloudsParams {
@@ -74,6 +85,7 @@ impl Default for CloudsParams {
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
             evolution: 0.0,
+            layers: SkyLayers::default(),
         }
     }
 }
@@ -155,6 +167,10 @@ pub fn params_with_wind_and_time(settings: &RenderSettings, wind_m: [f32; 2], ti
         offset: [clouds.offset_x as f32 + wind_m[0], clouds.offset_z as f32 + wind_m[1]],
         wind_offset: [wind_m[0] / domain, wind_m[1] / domain],
         evolution: time_seconds,
+        layers: SkyLayers {
+            enabled: clouds.is_layered(),
+            altocumulus: clouds.altocumulus_amount() as f32,
+        },
     }
 }
 
@@ -1010,6 +1026,7 @@ mod tests {
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
             evolution: 0.0,
+            layers: SkyLayers::default(),
         }
     }
 
@@ -1218,6 +1235,7 @@ mod tests {
                 offset: [0.0, 0.0],
                 wind_offset: wind,
                 evolution,
+                layers: SkyLayers::default(),
             };
             let mut hash = 0xcbf2_9ce4_8422_2325_u64;
             for iz in 0..6 {

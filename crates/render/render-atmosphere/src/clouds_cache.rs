@@ -295,6 +295,11 @@ pub fn cache_key(params: &CloudsParams, lighting: &CloudLighting, steps: u32, li
     ] {
         mix(&mut hash, value);
     }
+    // 0.2.9: o céu em camadas muda a chave; desligado não mistura nada (chaves de antes intactas).
+    if params.layers.enabled {
+        mix(&mut hash, 1.0);
+        mix(&mut hash, params.layers.altocumulus);
+    }
     CloudCacheKey(hash)
 }
 
@@ -314,6 +319,7 @@ mod tests {
             offset: [0.0, 0.0],
             wind_offset: [0.0, 0.0],
             evolution: 0.0,
+            layers: crate::clouds_cpu::SkyLayers::default(),
         }
     }
 
@@ -460,6 +466,27 @@ mod tests {
         let frames_per_pass = blocks.div_ceil(CLOUD_CACHE_BLOCKS_PER_FRAME);
         assert_eq!(frames_per_pass, 16);
         assert_eq!(frames_per_pass * CLOUD_CACHE_ACCUM_SAMPLES, 64);
+    }
+
+    /// 0.2.9: o céu em camadas muda a chave do cache (e a quantidade de altocúmulos também); desligado, a chave
+    /// é a de antes (o hash é calculado sem os campos novos).
+    #[test]
+    fn camadas_mudam_a_chave_e_desligadas_nao_mudam() {
+        let l = lighting();
+        let off = params(0.4);
+        let mut on = off;
+        on.layers = crate::clouds_cpu::SkyLayers {
+            enabled: true,
+            altocumulus: 0.2,
+        };
+        let mut on2 = on;
+        on2.layers.altocumulus = 0.6;
+        let k = |p: &CloudsParams| cache_key(p, &l, 48, 8, [0.0, 0.0]);
+        assert_ne!(k(&off), k(&on));
+        assert_ne!(k(&on), k(&on2));
+        let mut desligado_com_alto = off;
+        desligado_com_alto.layers.altocumulus = 0.9;
+        assert_eq!(k(&off), k(&desligado_com_alto), "altocúmulos sem o modo em camadas não entram na chave");
     }
 
     #[test]

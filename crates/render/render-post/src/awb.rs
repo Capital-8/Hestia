@@ -25,6 +25,8 @@ const AWB_RETENTION_PREVIEW: f32 = 0.88;
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 struct AwbUniform {
     params: [f32; 4],
+    // x = fração da cor da luz preservada (0 = neutraliza tudo, como sempre); yzw livres.
+    extra: [f32; 4],
 }
 
 pub struct AwbPass {
@@ -45,6 +47,8 @@ pub struct AwbInputs<'a> {
     pub width: u32,
     pub height: u32,
     pub fresh: bool,
+    /// 0.2.9 — fração (0..1) da dominante de cor que o AWB deixa passar (pôr do sol dourado). 0 = como sempre.
+    pub keep_cast: f32,
 }
 
 impl AwbPass {
@@ -184,6 +188,7 @@ impl AwbPass {
             0,
             bytemuck::bytes_of(&AwbUniform {
                 params: [AWB_RETENTION_PREVIEW, if inputs.fresh { 1.0 } else { 0.0 }, AWB_LUMA_MAX, AWB_CHANNEL_MAX],
+                extra: [inputs.keep_cast.clamp(0.0, 1.0), 0.0, 0.0, 0.0],
             }),
         );
         let tex_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {

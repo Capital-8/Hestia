@@ -72,7 +72,47 @@ fn sky_radiance(mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
     let rayleigh = sample_lut(rayleigh_lut, mu_s, mu, nu);
     let mie = sample_lut(mie_lut, mu_s, mu, nu);
     let multi = sample_lut(sky_multi_lut, mu_s, mu, nu);
-    return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) + multi) * LUT_HDR_SCALE;
+    return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) * sky_look().x + multi) * LUT_HDR_SCALE;
+}
+
+// 0.2.9 — visual do céu em camadas, empacotado em `camera_pos.w` (`1,0` = céu de sempre, bit a bit):
+// devolve (escala do Mie pela névoa, realce 0..1, 1 = céu em camadas).
+fn sky_look() -> vec3<f32> {
+    let w = sky.camera_pos.w;
+    if (w < 1.5) {
+        return vec3<f32>(1.0, 0.0, 0.0);
+    }
+    let v = w - 2.0;
+    let boost_q = floor(v / 1000.0 + 0.0001);
+    let haze = (v - boost_q * 1000.0) / 100.0;
+    // Névoa 0,5 = a de sempre; 0 = dia muito limpo (um quarto do Mie); 1 = enevoado (o dobro).
+    let mie_k = select(mix(0.25, 1.0, haze / 0.5), mix(1.0, 2.0, (haze - 0.5) / 0.5), haze > 0.5);
+    return vec3<f32>(mie_k, boost_q / 100.0, 1.0);
+}
+
+// Zênite do céu em camadas um pouco mais escuro e saturado com o sol alto (o pôr do sol não muda).
+fn layered_zenith(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    if (sky_look().z < 0.5) {
+        return rgb;
+    }
+    let w = smoothstep(0.15, 0.75, dir.z) * smoothstep(0.12, 0.30, sun.z);
+    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let sat = vec3<f32>(lum) + (rgb - vec3<f32>(lum)) * 1.3;
+    return mix(rgb, max(sat, vec3<f32>(0.0)) * 0.86, 0.7 * w);
+}
+
+// Realce só do céu visto (não entra na luz da cena): saturação e contraste em torno do céu a 30°.
+fn sky_boost(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    let b = sky_look().y;
+    if (b <= 0.0) {
+        return rgb;
+    }
+    let lum = max(dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
+    let ref_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), 0.5, 0.5 * sun.z);
+    let ref_lum = max(dot(ref_rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
+    let new_lum = ref_lum * pow(lum / ref_lum, 1.0 + 0.4 * b);
+    let sat = vec3<f32>(lum) + (rgb - vec3<f32>(lum)) * (1.0 + 0.6 * b);
+    return max(sat, vec3<f32>(0.0)) * (new_lum / lum);
 }
 
 /// Céu Nishita assado uma vez em textura equiretangular (Δazimute ∈ [0, π], elevação ∈ [−π/2, +π/2]).
@@ -129,6 +169,44 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
     return base * level;
 }
 
+// 0.2.9 — pôr/nascer do sol: o céu perto do horizonte fica quente e saturado (faixas laranja/vermelho) em toda
+// a volta, mais forte do lado do sol. Só atua com o sol abaixo de ~9° (o meio do dia não muda).
+fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    // Só no céu em camadas: projetos com o céu de sempre ficam bit a bit iguais.
+    if (sky_look().z < 0.5) {
+        return rgb;
+    }
+    let low = 1.0 - smoothstep(-0.02, 0.16, sun.z);
+    let night = smoothstep(-0.12, -0.04, sun.z);
+    let k_sun = low * night;
+    if (k_sun <= 0.0) {
+        return rgb;
+    }
+    let toward = 0.5 + 0.5 * dot(normalize(vec2<f32>(dir.x, dir.y) + vec2<f32>(1e-5, 0.0)), normalize(vec2<f32>(sun.x, sun.y) + vec2<f32>(1e-5, 0.0)));
+    let band = 1.0 - 0.35 * smoothstep(0.0, mix(0.6, 1.1, toward), max(dir.z, 0.0));
+    let k = k_sun * band * mix(0.6, 1.0, toward);
+    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    // Faixas: laranja logo acima do horizonte, vermelho-rosado mais alto.
+    // Faixas: laranja vivo no horizonte, vermelho no meio, rosa-violeta no alto (céu inteiro quente).
+    let h = max(dir.z, 0.0);
+    let hue = mix(mix(vec3<f32>(2.1, 0.80, 0.25), vec3<f32>(2.0, 0.55, 0.40), smoothstep(0.03, 0.22, h)), vec3<f32>(1.6, 0.72, 0.70), smoothstep(0.22, 0.7, h));
+    return mix(rgb, lum * hue, 0.9 * k);
+}
+
+// 0.2.9 — luz do céu na cena (só a captura do IBL): no poente o céu inteiro banha a cena de luz dourada,
+// não só a faixa do horizonte. Mesmo portão do `sunset_warmth` (céu em camadas, sol abaixo de ~9°).
+fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    if (sky_look().z < 0.5) {
+        return rgb;
+    }
+    let k = (1.0 - smoothstep(-0.02, 0.16, sun.z)) * smoothstep(-0.12, -0.04, sun.z);
+    if (k <= 0.0) {
+        return rgb;
+    }
+    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return mix(rgb, lum * vec3<f32>(1.75, 0.86, 0.48), 0.6 * k);
+}
+
 @fragment
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
@@ -139,6 +217,8 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     } else {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
+    sky_rgb = sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun);
+    sky_rgb = sky_boost(sky_rgb, sun);
     let radiance = sky_rgb + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }
@@ -170,6 +250,7 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     } else {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
+    sky_rgb = ibl_sunset_tint(sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun), sun);
     let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
 }

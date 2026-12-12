@@ -519,6 +519,12 @@
   cursor: not-allowed;
 }
 
+.rp-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .rp-field-head {
   display: flex;
   align-items: center;

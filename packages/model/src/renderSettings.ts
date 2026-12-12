@@ -88,7 +88,38 @@ export interface RenderCloudSettings {
   thickness: number;
   offsetX: number;
   offsetZ: number;
+  /** Céu em camadas (0.2.9). Aditivo: ausente = o céu de sempre (o `settingsHash` antigo não muda). */
+  style?: RenderCloudStyle;
+  /** Altocúmulos do céu em camadas (0..1). Aditivo. */
+  altocumulus?: number;
+  /** Predefinição de céu escolhida no painel (informativo). Aditivo. */
+  preset?: RenderCloudPreset;
+  /** Névoa do céu em camadas (0..1; 0,5 = a de sempre). Aditivo: ausente = dia limpo (0,2) no céu em camadas. */
+  haze?: number;
+  /** Realce do céu em camadas (0..1): saturação/contraste só do céu. Aditivo: ausente = 0,3 no céu em camadas. */
+  skyBoost?: number;
 }
+
+/** Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5). Espelho do Rust. */
+export const LAYERED_HAZE_DEFAULT = 0.2;
+/** Realce padrão do céu em camadas. Espelho do Rust. */
+export const LAYERED_SKY_BOOST_DEFAULT = 0.3;
+
+export type RenderCloudStyle = 'layered';
+export type RenderCloudPreset = 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+export const RENDER_CLOUD_PRESETS: readonly RenderCloudPreset[] = ['clear', 'few', 'partly', 'overcast', 'cirrus'];
+
+/**
+ * Valores que cada predefinição de céu grava (0.2.9). Todas ligam o céu em camadas (`style: 'layered'`);
+ * `density` é a cobertura dos cúmulos, `cirrus` a dos cirros altos e `altocumulus` a das nuvens médias.
+ */
+export const RENDER_CLOUD_PRESET_VALUES: Readonly<Record<RenderCloudPreset, { density: number; variety: number; cirrus: number; altocumulus: number }>> = {
+  clear: { density: 0, variety: 0.5, cirrus: 0, altocumulus: 0 },
+  few: { density: 0.25, variety: 0.45, cirrus: 0.15, altocumulus: 0 },
+  partly: { density: 0.5, variety: 0.5, cirrus: 0.25, altocumulus: 0.25 },
+  overcast: { density: 0.93, variety: 0.3, cirrus: 0.1, altocumulus: 0.5 },
+  cirrus: { density: 0.06, variety: 0.5, cirrus: 0.85, altocumulus: 0.1 },
+};
 
 export interface RenderWindSettings {
   strength: number;
@@ -991,7 +1022,7 @@ function normalizeSun(raw: unknown, path: string, ctx: NormalizeCtx): RenderSunS
 
 function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderCloudSettings {
   const s = objectOf(raw, DEFAULT_RENDER_CLOUDS, path, ctx);
-  return {
+  const out: RenderCloudSettings = {
     ...s,
     auto: boolOf(s.auto, false, `${path}.auto`, ctx),
     density: numOf(s.density, 0.4, 0, 1, `${path}.density`, ctx),
@@ -1003,7 +1034,22 @@ function normalizeClouds(raw: unknown, path: string, ctx: NormalizeCtx): RenderC
     offsetX: numOf(s.offsetX, 0, -20000, 20000, `${path}.offsetX`, ctx),
     offsetZ: numOf(s.offsetZ, 0, -20000, 20000, `${path}.offsetZ`, ctx),
   };
+  // Aditivos (0.2.9): ausentes ficam ausentes (sem preencher padrão, para o hash antigo não mudar) e valores
+  // inválidos são descartados (o céu volta ao de sempre).
+  const raw3 = s as Record<string, unknown>;
+  delete (out as unknown as Record<string, unknown>).style;
+  delete (out as unknown as Record<string, unknown>).altocumulus;
+  delete (out as unknown as Record<string, unknown>).preset;
+  delete (out as unknown as Record<string, unknown>).haze;
+  delete (out as unknown as Record<string, unknown>).skyBoost;
+  if (raw3.style === 'layered') out.style = 'layered';
+  if (typeof raw3.altocumulus === 'number') out.altocumulus = numOf(raw3.altocumulus, 0, 0, 1, `${path}.altocumulus`, ctx);
+  if (typeof raw3.preset === 'string' && (RENDER_CLOUD_PRESETS as readonly string[]).includes(raw3.preset)) out.preset = raw3.preset as RenderCloudPreset;
+  if (typeof raw3.haze === 'number') out.haze = numOf(raw3.haze, 0.2, 0, 1, `${path}.haze`, ctx);
+  if (typeof raw3.skyBoost === 'number') out.skyBoost = numOf(raw3.skyBoost, 0.3, 0, 1, `${path}.skyBoost`, ctx);
+  return out;
 }
+
 
 function normalizeWind(raw: unknown, path: string, ctx: NormalizeCtx): RenderWindSettings {
   const s = objectOf(raw, DEFAULT_RENDER_WIND, path, ctx);
@@ -1994,6 +2040,12 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     thickness: a.clouds.thickness,
     offsetX: a.clouds.offsetX,
     offsetZ: a.clouds.offsetZ,
+    // Aditivos (0.2.9): ausentes ficam fora do fio, preservando o hash anterior.
+    ...(a.clouds.style === 'layered' ? { style: 'layered' } : {}),
+    ...(typeof a.clouds.altocumulus === 'number' ? { altocumulus: a.clouds.altocumulus } : {}),
+    ...(typeof a.clouds.preset === 'string' ? { preset: a.clouds.preset } : {}),
+    ...(typeof a.clouds.haze === 'number' ? { haze: a.clouds.haze } : {}),
+    ...(typeof a.clouds.skyBoost === 'number' ? { skyBoost: a.clouds.skyBoost } : {}),
   },
   wind: { strength: a.wind.strength, direction: a.wind.direction },
   fog: { density: a.fog.density, height: a.fog.height, steps: a.fog.steps },

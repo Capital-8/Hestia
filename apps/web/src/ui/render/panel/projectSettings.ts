@@ -23,7 +23,9 @@ import {
   DEFAULT_RENDER_TEXTURES,
   DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
+  RENDER_CLOUD_PRESET_VALUES,
   type ProjectRender,
+  type RenderCloudPreset,
   type RenderCloudSettings,
   type RenderDeepPartial,
   type RenderExposureSettings,
@@ -78,6 +80,12 @@ export function atmospherePatch(patch: {
   volumetric?: Partial<RenderVolumetricSettings>;
 }): RenderDeepPartial<ProjectRender> {
   return { atmosphere: patch };
+}
+
+/** Patch de uma predefinição de céu (0.2.9): liga o céu em camadas e grava os valores da predefinição. */
+export function cloudPresetPatch(preset: RenderCloudPreset): RenderDeepPartial<ProjectRender> {
+  const v = RENDER_CLOUD_PRESET_VALUES[preset];
+  return atmospherePatch({ clouds: { style: 'layered', preset, density: v.density, variety: v.variety, cirrus: v.cirrus, altocumulus: v.altocumulus } });
 }
 
 /** Patch da lente (`Project.render.lens`): mesmo construtor puro de `atmospherePatch`. */
@@ -241,6 +249,12 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
         thickness: DEFAULT_RENDER_CLOUDS.thickness,
         offsetX: DEFAULT_RENDER_CLOUDS.offsetX,
         offsetZ: DEFAULT_RENDER_CLOUDS.offsetZ,
+        // Campos opcionais da 0.2.9: `undefined` remove a chave (volta ao céu de antes).
+        style: undefined,
+        altocumulus: undefined,
+        preset: undefined,
+        haze: undefined,
+        skyBoost: undefined,
       },
       wind: { strength: DEFAULT_RENDER_WIND.strength, direction: DEFAULT_RENDER_WIND.direction },
       fog: { density: DEFAULT_RENDER_FOG.density, height: DEFAULT_RENDER_FOG.height, steps: DEFAULT_RENDER_FOG.steps },

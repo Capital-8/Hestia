@@ -7,6 +7,8 @@
 struct AwbUniform {
     // x = retention, y = reset_or_fresh (1 = aplica direto), z = luma_max, w = channel_max.
     params: vec4<f32>,
+    // x = fração da dominante preservada no resultado (0 = neutraliza tudo).
+    extra: vec4<f32>,
 }
 
 @group(0) @binding(0) var<uniform> awb: AwbUniform;
@@ -127,8 +129,13 @@ fn cs_solve() {
         state[2] = final_gain.b;
         state[3] = 1.0;
     }
-    result[0] = final_gain.r;
-    result[1] = final_gain.g;
-    result[2] = final_gain.b;
+    var out_gain = final_gain;
+    if (awb.extra.x > 0.0) {
+        out_gain = mix(final_gain, vec3<f32>(1.0), clamp(awb.extra.x, 0.0, 1.0));
+        out_gain /= max(dot(out_gain, REC709_LUMA), 1.0e-4);
+    }
+    result[0] = out_gain.r;
+    result[1] = out_gain.g;
+    result[2] = out_gain.b;
     result[3] = 1.0;
 }

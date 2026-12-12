@@ -50,6 +50,12 @@ export interface MetaNuvens {
   thickness: number;
   offsetX: number;
   offsetZ: number;
+  /** Céu em camadas (0.2.9); ausente = o céu de sempre. */
+  style?: 'layered';
+  altocumulus?: number;
+  preset?: 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+  haze?: number;
+  skyBoost?: number;
 }
 
 export interface MetaQualidade {
@@ -149,6 +155,11 @@ export function criarMetadadosCaptura(entrada: EntradaMetadados): MetadadosCaptu
       thickness: nuvens.thickness,
       offsetX: nuvens.offsetX,
       offsetZ: nuvens.offsetZ,
+      ...(nuvens.style === 'layered' ? { style: 'layered' as const } : {}),
+      ...(typeof nuvens.altocumulus === 'number' ? { altocumulus: nuvens.altocumulus } : {}),
+      ...(nuvens.preset ? { preset: nuvens.preset } : {}),
+      ...(typeof nuvens.haze === 'number' ? { haze: nuvens.haze } : {}),
+      ...(typeof nuvens.skyBoost === 'number' ? { skyBoost: nuvens.skyBoost } : {}),
     },
     qualidade: {
       capture: settings.quality.capture,

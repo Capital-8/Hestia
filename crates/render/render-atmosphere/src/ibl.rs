@@ -56,6 +56,20 @@ impl IblPlan {
 pub struct SkyIblKey(u64);
 
 impl SkyIblKey {
+    /// 0.2.9: inclui o visual do céu em camadas (névoa/realce empacotados por [`crate::SkyGpu::set_look`]);
+    /// o valor neutro (`1,0`, céu de sempre) não muda a chave.
+    #[must_use]
+    pub fn with_look(self, look: f32) -> Self {
+        if look == 1.0 {
+            return self;
+        }
+        let mut hash = self.0;
+        for byte in look.to_bits().to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+        Self(hash)
+    }
+
     /// Assinatura FNV-1a dos bits da direção do sol (normalizada; vetor nulo cai no zênite).
     #[must_use]
     pub fn from_sun(sun_direction: [f32; 3]) -> Self {
@@ -684,6 +698,15 @@ impl IblGpu {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// 0.2.9: o visual neutro (céu de sempre) não muda a chave do IBL; outro visual muda.
+    #[test]
+    fn visual_do_ceu_em_camadas_entra_na_chave_do_ibl_so_quando_ligado() {
+        let base = SkyIblKey::from_sun_scaled([0.3, 0.2, 0.9], 1.0);
+        assert_eq!(base.with_look(1.0), base);
+        assert_ne!(base.with_look(2.0 + 20.0 + 30_000.0), base);
+        assert_ne!(base.with_look(2.0 + 20.0 + 30_000.0), base.with_look(2.0 + 50.0 + 30_000.0));
+    }
 
     #[test]
     fn dims_dos_mips_batem_com_a_cadeia_de_128() {

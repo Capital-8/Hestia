@@ -3766,6 +3766,7 @@ impl FrameGraph {
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());
+            link.set_capture_cloud_batch(None);
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -3867,7 +3868,8 @@ impl FrameGraph {
         let ibl_on = (pt_ready || IblPlan::from_tier(plan.tier).specular) && self.atmosphere.is_some();
         if ibl_on {
             let sky_scale = settings.sky_intensity();
-            let key = SkyIblKey::from_sun_scaled(sun, sky_scale);
+            let look = self.atmosphere.as_ref().map_or(1.0, AtmosphereLink::sky_look);
+            let key = SkyIblKey::from_sun_scaled(sun, sky_scale).with_look(look);
             if self.ibl_last_sun == Some(sun) {
                 self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
             } else {
@@ -4613,6 +4615,7 @@ impl FrameGraph {
                         width: self.display_width,
                         height: self.display_height,
                         fresh,
+                        keep_cast: awb_keep_cast(settings, sky.sun_direction),
                     },
                 );
                 self.awb_has_result = true;
@@ -6023,6 +6026,7 @@ impl FrameGraph {
 
                             if let Some(link) = self.atmosphere.as_mut() {
                                 link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
+                                link.set_capture_cloud_batch(Some(batch_idx));
                                 link.encode_sky(
                                     &self.gpu.device,
                                     &self.gpu.queue,
@@ -7047,4 +7051,18 @@ mod tests {
         assert_eq!(generations.atmosphere, 2, "recriar a atmosfera é outro evento, não o resize");
         assert_eq!(generations.screen, 3);
     }
+}
+
+/// 0.2.9 — no céu em camadas com o sol baixo, o AWB deixa passar parte da dominante quente: a luz do
+/// poente dourada nos interiores, em vez de neutralizada. Fora disso (meio-dia, céu de sempre) = 0.
+fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3]) -> f32 {
+    if !settings.atmosphere.clouds.is_layered() {
+        return 0.0;
+    }
+    let ss = |a: f32, b: f32, x: f32| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let z = sun[2];
+    (1.0 - ss(0.0, 0.2, z)) * ss(-0.12, -0.04, z)
 }
