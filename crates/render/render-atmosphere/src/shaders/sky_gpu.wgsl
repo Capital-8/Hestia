@@ -129,6 +129,24 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
     return base * level;
 }
 
+// 0.2.9 — pôr/nascer do sol: o céu perto do horizonte fica quente e saturado (faixas laranja/vermelho) em toda
+// a volta, mais forte do lado do sol. Só atua com o sol abaixo de ~9° (o meio do dia não muda).
+fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    let low = 1.0 - smoothstep(-0.02, 0.16, sun.z);
+    let night = smoothstep(-0.12, -0.04, sun.z);
+    let k_sun = low * night;
+    if (k_sun <= 0.0) {
+        return rgb;
+    }
+    let toward = 0.5 + 0.5 * dot(normalize(vec2<f32>(dir.x, dir.y) + vec2<f32>(1e-5, 0.0)), normalize(vec2<f32>(sun.x, sun.y) + vec2<f32>(1e-5, 0.0)));
+    let band = 1.0 - smoothstep(0.0, mix(0.35, 0.75, toward), max(dir.z, 0.0));
+    let k = k_sun * band * mix(0.6, 1.0, toward);
+    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    // Faixas: laranja logo acima do horizonte, vermelho-rosado mais alto.
+    let hue = mix(vec3<f32>(2.0, 0.85, 0.30), vec3<f32>(1.7, 0.68, 0.62), smoothstep(0.03, 0.35, dir.z));
+    return mix(rgb, lum * hue, 0.85 * k);
+}
+
 @fragment
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
@@ -139,6 +157,7 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     } else {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
+    sky_rgb = sunset_warmth(sky_rgb, dir, sun);
     let radiance = sky_rgb + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }
@@ -170,6 +189,7 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     } else {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
+    sky_rgb = sunset_warmth(sky_rgb, dir, sun);
     let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
 }

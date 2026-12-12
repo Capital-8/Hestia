@@ -72,7 +72,7 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     // Peso equilibrado entre a escala grande e a média: a fração de céu coberto fica estável ao longo do dia.
     let m = fbm2(qw * 0.55, LY_SEED_A, 3u) * 0.5 + fbm2(qw * 1.7 + vec2<f32>(5.0 + evo, 2.0 - 0.6 * evo), LY_SEED_B, 3u) * 0.5;
     // Limiar calibrado para cobertura ≈ quantidade; borda larga (o volume 3D recorta o resto).
-    let thr = mix(0.68, 0.10, amount);
+    let thr = mix(0.62, 0.06, amount);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
     var cov = ly_remap(m, thr - 0.06, thr + 0.26) * 0.80;
@@ -220,7 +220,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
     // Céu do poente (horizonte em brasa) ilumina a base por baixo: rosa-alaranjado, mais forte na base.
     let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.55, 0.45) * 0.030 * low_sun * (0.2 + 0.8 * (1.0 - rel));
-    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
+    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.22 + 0.95 * rel * rel) + ground * 0.7) + glow) * occ;
 }
 
 fn ly_footprint(t: f32) -> f32 {
@@ -298,7 +298,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let hf_l = clamp((p.z - base) / thick, 0.0, 1.0);
             let under = low_k * (1.0 - smoothstep(0.0, 0.35, hf_l));
             let sun_l = normalize3(vec3<f32>(sun.x, sun.y, mix(sun.z, -0.12, under)));
-            let tau_sun = 0.75 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
+            let tau_sun = 0.62 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol baixo: a luz direta que chega à nuvem já atravessou muita atmosfera (laranja/vermelho saturado).
             let low_sun = 1.0 - smoothstep(0.0, 0.2, sun.z);
@@ -484,7 +484,11 @@ fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
         let vis = 1.0 - smoothstep(150.0, 500.0, fw);
         let n = noise2(vec2<f32>(along / 5000.0, rs / 220.0), LY_SEED_E + u32(k) * 31u);
         let n2 = noise2(vec2<f32>(along / 2400.0, rs / 110.0) + vec2<f32>(7.0, 3.0), LY_SEED_A + u32(k) * 17u);
-        let fib = mix(0.55, 0.6 * n + 0.4 * n2, vis);
+        // Pente denso: estrias finas paralelas ao arco (cristas suaves), com falhas ao longo dele.
+        let vis2 = 1.0 - smoothstep(40.0, 160.0, fw);
+        let n3 = noise2(vec2<f32>(along / 3800.0, rs / 55.0) + vec2<f32>(3.0, 9.0), LY_SEED_C + u32(k) * 13u);
+        let comb = 1.0 - abs(2.0 * n3 - 1.0);
+        let fib = mix(0.55, mix(0.6 * n + 0.4 * n2, 0.45 * (0.6 * n + 0.4 * n2) + 0.55 * comb, vis2), vis);
         acc = max(acc, along_mask * band * (0.35 + 0.65 * smoothstep(0.30, 0.75, fib)));
     }
     return acc;
