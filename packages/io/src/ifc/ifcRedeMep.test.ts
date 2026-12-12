@@ -143,7 +143,8 @@ describe('IFC4 da rede MEP montada por código', () => {
   });
 
   it('o incêndio sai como extintor, hidrante, detector, acionador e bloco de emergência', () => {
-    expect(entidade(text, 'IFCFIRESUPPRESSIONTERMINAL', 'FIREEXTINGUISHER')).toBe(true);
+    // premissa atualizada: liberado pelo dono 12/12 — FIREEXTINGUISHER não existe no IFC4; o extintor sai como USERDEFINED.
+    expect(entidade(text, 'IFCFIRESUPPRESSIONTERMINAL', 'USERDEFINED')).toBe(true);
     expect(entidade(text, 'IFCFIRESUPPRESSIONTERMINAL', 'FIREHYDRANT')).toBe(true);
     expect(entidade(text, 'IFCSENSOR', 'SMOKESENSOR')).toBe(true);
     expect(entidade(text, 'IFCALARM', 'BREAKGLASSBUTTON')).toBe(true);
