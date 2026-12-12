@@ -117,6 +117,10 @@ export function autoScaleForView(p: Project, view: SheetViewSource, box: Size, a
   return scales[scales.length - 1] ?? 500;
 }
 
+/** Legenda e tabelas de papel não têm escala de desenho: empacotam no primeiro lugar livre (ver `addViewsAction`). */
+const empacotaNoCanto = (view: SheetViewSource): boolean =>
+  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico';
+
 /** Vista a inserir: com `scale`, usa a escala dada; sem ela, a automática. */
 export interface InsertRequest {
   view: SheetViewSource;
@@ -174,8 +178,10 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
     if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) {
       throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     }
-    // Uma vista sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
-    const spot = reqs.length === 1 && sheet.viewports.length === 0 ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size);
+    // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
+    // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
+    const centra = reqs.length === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(req.view);
+    const spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size);
     if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
     const at = spot;
     planned.push({ id: newViewportId(), view: req.view, at, size, scale });
