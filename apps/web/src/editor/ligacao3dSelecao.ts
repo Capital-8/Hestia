@@ -1,13 +1,17 @@
 import type { Camera, Object3D } from 'three';
 import { ligacoesDoComponenteNoMundo, resolverComponente } from '@hestia/engine';
 import { isComponent, levelElevation, type Id, type Project } from '@hestia/model';
-import { LigacoesNaCena, pickLigacao3d } from '@hestia/render';
-import { ehFamiliaDeTrechoDeTubo, origemDaLigacao } from '@hestia/tools';
+import { LigacoesNaCena, pickLigacao3d, type Ligacao3dHit } from '@hestia/render';
+import { DOMINIOS_DE_TUBO, ehFamiliaDeTrechoDeTubo, ligacoesAbertas, origemDaLigacao } from '@hestia/tools';
 import { useUi } from './state.ts';
 
 /*
- * Picking e destaque visual de ligações MEP na vista 3D (M21), usando `LigacoesNaCena` e `pickLigacao3d`.
+ * Picking e destaque visual de ligações MEP na vista 3D (M21 / MEP 0.2.9), usando `LigacoesNaCena` e `pickLigacao3d`.
+ * A alça "+" das portas livres usa tolerância em PIXELS de tela, generosa o bastante para o clique e o hover no 3D.
  */
+
+/** Tolerância (px de tela) do clique/hover na alça "+" de uma porta livre no 3D. */
+export const TOLERANCIA_ALCA_3D_PX = 20;
 
 interface CenaLigacaoEstado {
   vis: LigacoesNaCena;
@@ -16,12 +20,13 @@ interface CenaLigacaoEstado {
 
 const POR_CENA = new WeakMap<Object3D, CenaLigacaoEstado>();
 
-/** Atualiza marcadores e realce da ligação selecionada no 3D (chama uma vez por quadro de 3D). */
+/** Atualiza marcadores e realce da ligação selecionada e da alça sob o cursor no 3D (uma vez por quadro de 3D). */
 export function sincronizarLigacoes3d(
   cena: Object3D,
   p: Project,
   selection: readonly Id[],
   ligacao: { componentId: Id; ligacaoId: string } | null,
+  hover: { componentId: Id; ligacaoId: string } | null = null,
 ): void {
   let est = POR_CENA.get(cena);
   if (!est) {
@@ -44,7 +49,7 @@ export function sincronizarLigacoes3d(
     return;
   }
   const comp = el;
-  const chave = `${comp.id}|${ligacao?.ligacaoId ?? ''}|${comp.x},${comp.y},${comp.z},${comp.rotation}`;
+  const chave = `${comp.id}|${ligacao?.ligacaoId ?? ''}|${hover?.componentId === comp.id ? hover.ligacaoId : ''}|${comp.x},${comp.y},${comp.z},${comp.rotation}`;
   if (est.chave === chave) return;
   est.chave = chave;
 
@@ -55,6 +60,7 @@ export function sincronizarLigacoes3d(
     direcao: [l.direcaoMundo[0], l.direcaoMundo[1], l.direcaoMundo[2]] as [number, number, number],
   }));
   est.vis.definir(noMundo, ligacao?.ligacaoId ?? null);
+  est.vis.realcar(ligacao?.ligacaoId ?? null, hover?.componentId === comp.id ? hover.ligacaoId : null);
   est.vis.grupo.traverse((o: Object3D) => { o.userData = { ...o.userData, semPick: true }; });
 }
 
@@ -72,6 +78,41 @@ export function ligacaoPuxavel(p: Project, selection: readonly Id[], componentId
   const fam = isComponent(c) ? p.componentFamilies?.[c.familyId] : undefined;
   if (!isComponent(c) || (fam !== undefined && ehFamiliaDeTrechoDeTubo(fam))) return false;
   return !('erro' in origemDaLigacao(p, componentId, ligacaoId));
+}
+
+/** Opções da alça "+" no 3D: limites da vista e, opcionalmente, só as portas da seleção (o que está desenhado). */
+export interface OpcoesAlcaLigacao3d {
+  selection?: readonly Id[];
+  hidden?: ReadonlySet<Id>;
+  bloqueados?: ReadonlySet<Id>;
+}
+
+/**
+ * Porta livre de tubo/eletroduto sob o cursor 3D, dentro de `TOLERANCIA_ALCA_3D_PX`: é o alvo do clique/arrasto na alça "+".
+ * Com `selection`, só valem as portas que a alça desenha (um componente selecionado, livre e que não é trecho de tubo).
+ */
+export function alcaLigacao3dSob(
+  p: Project,
+  camera: Camera,
+  rect: { width: number; height: number },
+  pt: { x: number; y: number },
+  opts: OpcoesAlcaLigacao3d = {},
+): Ligacao3dHit | null {
+  const alvo = opts.selection?.length === 1 ? opts.selection[0]! : undefined;
+  const livres = new Set(ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio) && (alvo === undefined || l.componentId === alvo)).map((l) => `${l.componentId}:${l.lig.id}`));
+  const ndc = { x: (pt.x / Math.max(rect.width, 1)) * 2 - 1, y: 1 - (pt.y / Math.max(rect.height, 1)) * 2 };
+  return pickLigacao3d(p, camera, ndc, {
+    tolerancePx: TOLERANCIA_ALCA_3D_PX,
+    viewportWidth: rect.width,
+    viewportHeight: rect.height,
+    ...(opts.hidden ? { hidden: opts.hidden } : {}),
+    ...(opts.bloqueados ? { bloqueados: opts.bloqueados } : {}),
+    ...(alvo !== undefined ? { componentId: alvo } : {}),
+    aceitar: (componentId, ligacaoId) => {
+      if (!livres.has(`${componentId}:${ligacaoId}`)) return false;
+      return opts.selection === undefined || ligacaoPuxavel(p, opts.selection, componentId, ligacaoId);
+    },
+  });
 }
 
 /** Tenta selecionar a ligação MEP mais próxima sob o cursor no 3D; devolve `true` se escolheu uma ligação. */

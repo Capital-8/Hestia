@@ -46,6 +46,11 @@ export abstract class ToolBase implements Tool {
   /** Há um passo em andamento que o primeiro Esc deve cancelar? */
   protected abstract busy(): boolean;
 
+  /** Consulta pública do passo em andamento (a vista 3D decide se o clique começa ou conclui o traçado). */
+  emAndamento(): boolean {
+    return this.busy();
+  }
+
   move(_p: PointerInfo): void {}
   click(_p: PointerInfo): void {}
   type(_text: string): boolean {

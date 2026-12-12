@@ -29,6 +29,10 @@ const COR_INVALIDA = 0xdc2626;
 const COR_GUIA = 0x0284c7;
 const RENDER_ORDER_PREVIA = 42;
 const CRUZ_TAMANHO_M = 0.06;
+/** Raio (m) do anel da porta livre: grande o bastante para a alça "+" do 3D ser vista e clicada. */
+export const RAIO_PORTA_LIVRE_3D = 0.055;
+/** Raio (m) do anel da porta ativa (a que o traçado vai encaixar). */
+export const RAIO_PORTA_ATIVA_3D = 0.075;
 
 const tmpRc = new THREE.Raycaster();
 
@@ -151,8 +155,8 @@ export class PreviaTresD {
     this.adicionarLinhas(posicoesDeSegmentos(invalidos), this.matInvalida, false);
     this.adicionarLinhas(posicoesDeCruzes(ptsValidos), this.matValida, false);
     this.adicionarLinhas(posicoesDeCruzes(ptsInvalidos), this.matInvalida, false);
-    this.adicionarLinhas(portasLivres.flatMap((s) => posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.032, false)), this.matTracejada, false);
-    this.adicionarLinhas(portasAtivas.flatMap((s) => [...posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.048, true), ...posicoesDeAnel3d(s.point ?? s.a, s.normal, 0.024, false)]), this.matValida, false);
+    this.adicionarLinhas(portasLivres.flatMap((s) => posicoesDeAnel3d(s.point ?? s.a, s.normal, RAIO_PORTA_LIVRE_3D, false)), this.matTracejada, false);
+    this.adicionarLinhas(portasAtivas.flatMap((s) => [...posicoesDeAnel3d(s.point ?? s.a, s.normal, RAIO_PORTA_ATIVA_3D, true), ...posicoesDeAnel3d(s.point ?? s.a, s.normal, RAIO_PORTA_ATIVA_3D * 0.5, false)]), this.matValida, false);
   }
 
   private adicionarLinhas(pos: number[], mat: THREE.Material, tracejado: boolean): void {

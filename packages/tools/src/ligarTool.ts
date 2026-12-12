@@ -388,6 +388,28 @@ export class LigarTool extends ToolBase {
     return out;
   }
 
+  /** Fixa a porta de origem e reinicia as alternativas (mesmo caminho do 1º clique no plano/3D). */
+  private definirOrigem(orig: LigacaoAberta): void {
+    this.origem = orig;
+    this.travado = false;
+    this.alternativas = [];
+    this.indice = 0;
+    this.chaveAlvo = '';
+    this.montarPrevia();
+    this.env.say('Ligar: clique na porta de destino, no meio de um tubo ou no ambiente. Esc volta.');
+  }
+
+  /**
+   * 3D: a vista escolheu a porta livre pela tolerância em PIXELS de tela. Vale como o primeiro clique (a origem),
+   * sem trocar de ferramenta nem mexer na peça.
+   */
+  iniciarNaLigacao(componentId: Id, ligacaoId: string): boolean {
+    const aberta = ligacoesAbertas(this.env.project()).find((l) => l.componentId === componentId && l.lig.id === ligacaoId);
+    if (!aberta || !DOMINIOS_DE_TUBO.has(aberta.lig.dominio)) return false;
+    this.definirOrigem(aberta);
+    return true;
+  }
+
   override click(p: PointerInfo): void {
     this.raw = p.raw;
     const proj = this.env.project();
@@ -397,13 +419,7 @@ export class LigarTool extends ToolBase {
         this.env.say('Ligar: clique numa ponta aberta de tubo ou porta livre compatível.');
         return;
       }
-      this.origem = orig;
-      this.travado = false;
-      this.alternativas = [];
-      this.indice = 0;
-      this.chaveAlvo = '';
-      this.montarPrevia();
-      this.env.say('Ligar: clique na porta de destino, no meio de um tubo ou no ambiente. Esc volta.');
+      this.definirOrigem(orig);
       return;
     }
     if (this.travado) {
