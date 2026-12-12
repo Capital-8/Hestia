@@ -4615,6 +4615,7 @@ impl FrameGraph {
                         width: self.display_width,
                         height: self.display_height,
                         fresh,
+                        keep_cast: awb_keep_cast(settings, sky.sun_direction),
                     },
                 );
                 self.awb_has_result = true;
@@ -7050,4 +7051,18 @@ mod tests {
         assert_eq!(generations.atmosphere, 2, "recriar a atmosfera é outro evento, não o resize");
         assert_eq!(generations.screen, 3);
     }
+}
+
+/// 0.2.9 — no céu em camadas com o sol baixo, o AWB deixa passar parte da dominante quente: a luz do
+/// poente dourada nos interiores, em vez de neutralizada. Fora disso (meio-dia, céu de sempre) = 0.
+fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3]) -> f32 {
+    if !settings.atmosphere.clouds.is_layered() {
+        return 0.0;
+    }
+    let ss = |a: f32, b: f32, x: f32| {
+        let t = ((x - a) / (b - a)).clamp(0.0, 1.0);
+        t * t * (3.0 - 2.0 * t)
+    };
+    let z = sun[2];
+    (1.0 - ss(0.0, 0.2, z)) * ss(-0.12, -0.04, z)
 }

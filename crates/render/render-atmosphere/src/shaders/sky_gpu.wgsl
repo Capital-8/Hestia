@@ -193,6 +193,20 @@ fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     return mix(rgb, lum * hue, 0.9 * k);
 }
 
+// 0.2.9 — luz do céu na cena (só a captura do IBL): no poente o céu inteiro banha a cena de luz dourada,
+// não só a faixa do horizonte. Mesmo portão do `sunset_warmth` (céu em camadas, sol abaixo de ~9°).
+fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    if (sky_look().z < 0.5) {
+        return rgb;
+    }
+    let k = (1.0 - smoothstep(-0.02, 0.16, sun.z)) * smoothstep(-0.12, -0.04, sun.z);
+    if (k <= 0.0) {
+        return rgb;
+    }
+    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return mix(rgb, lum * vec3<f32>(1.75, 0.86, 0.48), 0.6 * k);
+}
+
 @fragment
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
@@ -236,7 +250,7 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     } else {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
-    sky_rgb = sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun);
+    sky_rgb = ibl_sunset_tint(sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun), sun);
     let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
 }
