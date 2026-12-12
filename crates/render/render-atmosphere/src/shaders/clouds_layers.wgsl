@@ -72,7 +72,7 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     // Peso equilibrado entre a escala grande e a média: a fração de céu coberto fica estável ao longo do dia.
     let m = fbm2(qw * 0.55, LY_SEED_A, 3u) * 0.5 + fbm2(qw * 1.7 + vec2<f32>(5.0 + evo, 2.0 - 0.6 * evo), LY_SEED_B, 3u) * 0.5;
     // Limiar calibrado para cobertura ≈ quantidade; borda larga (o volume 3D recorta o resto).
-    let thr = mix(0.56, 0.20, amount);
+    let thr = mix(0.62, 0.22, amount);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
     var cov = ly_remap(m, thr - 0.06, thr + 0.26) * 0.80;
@@ -408,6 +408,25 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
 
 // --- Cirros: lâmina 2D a ~9,5 km, fibrosa (estrias esticadas e curvadas) e translúcida ---
 
+// Fibras do cirro numa orientação fixa (cos, sin): ruído esticado ~4:1 em 3 oitavas, cada uma girada.
+fn ly_cirrus_fibers(r2: vec2<f32>, fw: f32, c: f32, sn: f32) -> f32 {
+    let rr = ly_rot(r2, c, sn);
+    var fib = 0.0;
+    var amp = 1.0;
+    var norm = 0.0;
+    var f = vec2<f32>(rr.x / 4200.0, rr.y / 1000.0);
+    for (var o = 0u; o < 3u; o++) {
+        let wavelength = 1000.0 / pow(1.9, f32(o));
+        let vis = 1.0 - smoothstep(0.5 * wavelength, 1.6 * wavelength, fw);
+        let n = noise2(f, LY_SEED_A + o * 977u);
+        fib += amp * (vis * n + (1.0 - vis) * 0.5);
+        norm += amp;
+        f = ly_rot(f, 0.955, 0.296) * vec2<f32>(1.9, 1.95) + vec2<f32>(11.0, 5.0);
+        amp *= 0.5;
+    }
+    return fib / max(norm, 1e-3);
+}
+
 fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let amount = frame.cirrus.x;
     if (amount <= 0.0 || dir.z <= 0.0) {
@@ -421,9 +440,9 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let rp = ly_rot(plane, CIRRUS_ROT_COS, CIRRUS_ROT_SIN);
     // Deformação de domínio em duas etapas: as fibras curvam, ganham ganchos e mudam de rumo pelo céu.
     let w1 = vec2<f32>(fbm2(rp / 21000.0 + vec2<f32>(1.7, 9.2), LY_SEED_C ^ 0x77u, 3u), fbm2(rp / 21000.0 + vec2<f32>(6.1, 2.7), LY_SEED_D ^ 0x33u, 3u)) - vec2<f32>(0.5);
-    let r1 = rp + w1 * 7000.0;
+    let r1 = rp + w1 * 3200.0;
     let w2 = vec2<f32>(fbm2(r1 / 5200.0 + vec2<f32>(4.1, 2.3), LY_SEED_A ^ 0x19u, 3u), fbm2(r1 / 5200.0 + vec2<f32>(8.8, 5.3), LY_SEED_B ^ 0x6du, 3u)) - vec2<f32>(0.5);
-    let r2 = r1 + w2 * 1100.0;
+    let r2 = r1 + w2 * 650.0;
     // Manchas (presença controlada pela quantidade) com borda longa e difusa.
     let band = fbm2(r1 / 26000.0 + vec2<f32>(3.3, 5.5), LY_SEED_E ^ 0x11u, 3u);
     let thr = mix(0.80, 0.38, clamp(amount, 0.0, 1.0));
@@ -431,31 +450,18 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     if (blob <= 0.0) {
         return 0.0;
     }
-    // Rumo local das fibras (varia devagar): gira o domínio já deformado e estica ~3,5:1.
-    let ang = (fbm2(r1 / 40000.0 + vec2<f32>(0.3, 0.9), LY_SEED_C, 2u) - 0.5) * 1.6;
-    let rr = ly_rot(r2, cos(ang), sin(ang));
-    var fib = 0.0;
-    var amp = 1.0;
-    var norm = 0.0;
-    var f = vec2<f32>(rr.x / 4200.0, rr.y / 1000.0);
-    for (var o = 0u; o < 4u; o++) {
-        let wavelength = 1000.0 / pow(1.9, f32(o));
-        let vis = 1.0 - smoothstep(0.5 * wavelength, 1.6 * wavelength, fw);
-        let n = noise2(f, LY_SEED_A + o * 977u);
-        let ridge = 1.0 - abs(2.0 * n - 1.0);
-        fib += amp * (vis * ridge + (1.0 - vis) * 0.5);
-        norm += amp;
-        // Cada oitava gira um pouco: as fibras finas se cruzam e desfiam (nada de pente regular).
-        f = ly_rot(f, 0.955, 0.296) * vec2<f32>(1.9, 1.95) + vec2<f32>(11.0, 5.0);
-        amp *= 0.5;
-    }
-    fib = fib / max(norm, 1e-3);
-    let strands = smoothstep(0.35, 0.85, fib);
+    // Rumo das fibras: duas orientações fixas misturadas por um ruído lento (girar o domínio por um ângulo
+    // variável em torno da origem esticaria as fibras sem limite longe dela).
+    let mixw = smoothstep(0.35, 0.65, fbm2(r1 / 40000.0 + vec2<f32>(0.3, 0.9), LY_SEED_C, 2u));
+    let fa = ly_cirrus_fibers(r2, fw, 1.0, 0.0);
+    let fb = ly_cirrus_fibers(r2, fw, 0.6216, 0.7833);
+    let fib = mix(fa, fb, mixw);
+    let strands = smoothstep(0.40, 0.75, fib);
     // Tufos (cabeças das vírgulas) e falhas ao longo da fibra.
     let tuft = fbm2(r2 / 3600.0 + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
-    let gaps = smoothstep(0.30, 0.70, tuft);
+    let gaps = smoothstep(0.38, 0.72, tuft);
     let veil = 0.012 + 0.04 * amount;
-    return blob * (veil + 0.32 * (0.25 + 0.75 * strands) * gaps) * (0.6 + 0.9 * amount);
+    return blob * (veil + 0.30 * (0.45 + 0.55 * strands) * gaps) * (0.6 + 0.9 * amount);
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {
@@ -466,7 +472,10 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     let ratio = vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w);
     let sun_light = sun_octaves(0.002, phases);
     // Gelo: dispersão quase só para a frente, mas fina o bastante para brilhar de todo lado.
-    let source = sun_light * frame.sun_light.rgb * ratio * 1.6 + CLOUD_AMBIENT * frame.sky_light_top.rgb * 1.6;
+    // Sol baixo: o gelo alto recebe o sol já avermelhado pela atmosfera e fica rosado/alaranjado.
+    let low_sun = 1.0 - smoothstep(0.02, 0.22, frame.sun_dir.z);
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.25, 0.86, 0.82), low_sun);
+    let source = sun_light * frame.sun_light.rgb * ratio * 1.6 * tint + CLOUD_AMBIENT * frame.sky_light_top.rgb * 1.6;
     let t = exp(-tau);
     return RayResult(source * (1.0 - t), t, 0.0, tau, 0.0, 0.0);
 }
