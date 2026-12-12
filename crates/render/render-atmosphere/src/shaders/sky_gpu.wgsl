@@ -183,7 +183,7 @@ fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
         return rgb;
     }
     let toward = 0.5 + 0.5 * dot(normalize(vec2<f32>(dir.x, dir.y) + vec2<f32>(1e-5, 0.0)), normalize(vec2<f32>(sun.x, sun.y) + vec2<f32>(1e-5, 0.0)));
-    let band = 1.0 - 0.55 * smoothstep(0.0, mix(0.6, 1.1, toward), max(dir.z, 0.0));
+    let band = 1.0 - 0.35 * smoothstep(0.0, mix(0.6, 1.1, toward), max(dir.z, 0.0));
     let k = k_sun * band * mix(0.6, 1.0, toward);
     let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     // Faixas: laranja logo acima do horizonte, vermelho-rosado mais alto.
