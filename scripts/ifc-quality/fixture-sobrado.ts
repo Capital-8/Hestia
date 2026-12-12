@@ -318,7 +318,7 @@ function hidrossanitario(p: Project): void {
   ligar(pluvialT2, 'b', prumadaPluv, 'topo', 'sis_pluv');
   ligar(prumadaPluv, 'base', pluvialT1, 'a', 'sis_pluv');
   ligar(pluvialT1, 'b', pluvialCaixa, 'entrada', 'sis_pluv');
-  ligar(pluvialCaixa, 'saida', pluvialRaloT, 'entrada_esq', 'sis_pluv');
+  ligar(pluvialCaixa, 'saida', pluvialRaloT, 'saida', 'sis_pluv');
   ligar(caixa, 'extravasor', pluvialT3, 'a', 'sis_pluv');
 
   // Incêndio: caixa d'água (reserva) → tê → prumadas → hidrantes.

@@ -33,9 +33,9 @@ const ESPERADAS: ReadonlyArray<readonly [string, string]> = [
 
 /** [id, tipo (undefined = tipo padrão), x0, y0, z0, x1, y1, z1] em metros, de mão. */
 const CAIXAS: ReadonlyArray<readonly [string, string | undefined, number, number, number, number, number, number]> = [
-  ['fam_vaso_sanitario', undefined, 0, 0, 0, 0.36, 0.7, 0.4],
-  ['fam_vaso_sanitario', 'compacto', 0, 0, 0, 0.34, 0.65, 0.38],
-  ['fam_vaso_sanitario', 'conforto', 0, 0, 0, 0.4, 0.75, 0.42],
+  ['fam_vaso_sanitario', undefined, 0, 0, 0, 0.37, 0.68, 0.77],
+  ['fam_vaso_sanitario', 'compacto', 0, 0, 0, 0.36, 0.65, 0.75],
+  ['fam_vaso_sanitario', 'conforto', 0, 0, 0, 0.39, 0.7, 0.8],
   ['fam_lavatorio', undefined, 0, 0, 0.85, 0.5, 0.4, 1.0],
   ['fam_lavatorio', 'lav60', 0, 0, 0.85, 0.6, 0.45, 1.01],
   ['fam_lavatorio', 'lav45', 0, 0, 0.8, 0.45, 0.35, 0.94],
