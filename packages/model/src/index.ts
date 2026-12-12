@@ -35,6 +35,7 @@ export * from './queries.ts';
 export * from './projetoDaPlanta.ts';
 export * from './semEsquadrias.ts';
 export * from './hostedOffset.ts';
+export * from './pecasHospedadas.ts';
 export * from './ids.ts';
 export * from './defaults.ts';
 export * from './catalogoCortina.ts';

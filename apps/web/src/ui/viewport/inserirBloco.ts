@@ -21,6 +21,7 @@ import {
   type Project,
   type ProjectStore,
 } from '@hestia/model';
+import { hospedeiroDaPecaNoPonto } from '@hestia/tools';
 import type { Vec2 } from '@hestia/geom';
 import { create } from 'zustand';
 import { editor } from '../../editor/controller.ts';
@@ -387,6 +388,10 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
   }
 
   const componente = structuredClone(cur.rascunho);
+  if (!cur.aoConfirmar) {
+    const hospedeiro = hospedeiroDaPecaNoPonto(store.project, cur.levelId, cur.familia, componente);
+    if (hospedeiro) componente.hospedeiro = hospedeiro;
+  }
   try {
     store.transaction('Inserir bloco da biblioteca', () => {
       if (!cur.jaNoProjeto) {

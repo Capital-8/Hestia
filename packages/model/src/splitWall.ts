@@ -8,6 +8,7 @@ import { t, type Lang } from './i18n.ts';
 import { isCurtainType } from './wallType.ts';
 import { normalizarParede, partirInstanciaCortina } from './curtainRemap.ts';
 import { reassociarNoCorte } from './curtainHost.ts';
+import { reassociarPecasNoCorte } from './pecasHospedadas.ts';
 
 const EPS = 1e-9;
 /** Largura usada quando o tipo de abertura não existe (mesmo padrão de clampOffset). */
@@ -45,6 +46,8 @@ export function splitWall(p: Project, c: Extract<Command, { type: 'splitWall' }>
   const cortina = isCurtainType(p.wallTypes[w.typeId]) ? partirInstanciaCortina(p, w, lo, hi) : null;
   // Cortina embutida nesta parede (§8.4): fica com a parte que contém o vão dela; corte dentro do vão é recusado.
   reassociarNoCorte(p, w, c.newId, lo, hi, lang);
+  // Peças hospedadas (0.2.9): a do trecho da direita passa para a parede nova; a da lacuna fica solta.
+  reassociarPecasNoCorte(p, w, c.newId, lo, hi);
 
   for (const o of Object.values(p.elements).filter(isOpening).filter((x) => x.hostId === w.id)) {
     const half = (openingTypeById(p, o.typeId)?.width ?? DEFAULT_WIDTH) / 2;

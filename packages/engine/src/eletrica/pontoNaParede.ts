@@ -232,7 +232,9 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
     caixaId = novoId('cm');
     const L2 = valorDaFamilia(fam2, null, 'L', 100);
     const A2 = valorDaFamilia(fam2, null, 'A', 50);
-    criar.push(base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), (centroMm - A2 / 2) / 1000));
+    const caixa = base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), (centroMm - A2 / 2) / 1000);
+    caixa.hospedeiro = { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 };
+    criar.push(caixa);
   } else {
     caixaId = aproveita!.caixa.id;
     if (caixaVai) {
@@ -245,14 +247,25 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           ...poseNaFace(face, caixaVai.aoLongo, caixaVai.L),
           z: (caixaVai.centroMm - caixaVai.A / 2) / 1000,
           values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A },
+          // A caixa cresceu na parede: o vínculo acompanha a posição nova (0.2.9).
+          hospedeiro: { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo: caixaVai.aoLongo, profundidadeMm: 0 },
         },
       });
       trocar.push(...patchesDosEletrodutos);
+    } else if (!aproveita!.caixa.hospedeiro) {
+      // Caixa de projeto antigo (sem vínculo): passa a acompanhar a parede em que está, sem mudar de lugar agora.
+      trocar.push({
+        id: caixaId,
+        patch: { hospedeiro: { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo: aproveita!.aoLongo, profundidadeMm: 0 } },
+      });
     }
   }
 
   const dispositivoId = novoId('cm');
-  criar.push(base(dispositivoId, familia.id, tipoId, poseNaFace(face, aoLongo, L), 0, { hInst: hInstDoCentro(centroMm, A) }));
+  const dispositivo = base(dispositivoId, familia.id, tipoId, poseNaFace(face, aoLongo, L), 0, { hInst: hInstDoCentro(centroMm, A) });
+  // A peça e a caixa ficam hospedadas na parede (0.2.9): a pose passa a vir do vínculo, e ambas acompanham o hospedeiro.
+  dispositivo.hospedeiro = { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 };
+  criar.push(dispositivo);
 
   const familias = [familia, ...(criar.some((c) => c.familyId === fam2.id) ? [fam2] : []), ...(trocouCaixa ? [fam4] : [])].filter((f, i, todas) => p.componentFamilies?.[f.id] === undefined && todas.findIndex((x) => x.id === f.id) === i);
   return { ok: true, avisos, familias: structuredClone(familias), criar, trocar, dispositivoId, caixaId, alturaMm: centroMm, agrupou, trocouCaixa };

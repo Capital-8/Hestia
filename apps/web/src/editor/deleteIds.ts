@@ -1,4 +1,4 @@
-import { annotationRemovals, areaPlanOf, isColumn, isFooting, isRoom, levelRoomSeparators, projectGrids, viewRemovals, type Command, type Id, type ProjectStore } from '@hestia/model';
+import { annotationRemovals, areaPlanOf, isColumn, isFooting, isRoom, levelRoomSeparators, pecasSoltasNaExclusao, projectGrids, viewRemovals, type Command, type Id, type ProjectStore } from '@hestia/model';
 import { excluirElementosComEmenda, removerItensDeTerreno, itemDeTerrenoDoId, type ResultadoExclusaoEmLinha } from '@hestia/tools';
 import { areaMergePreview, removesCircuit, roomsToRemove } from './areaMerge.ts';
 import { pedirConfirmacaoAreaMerge } from './areaMergePrompt.ts';
@@ -111,8 +111,10 @@ export function deleteSelectionIn(store: ProjectStore): void | Promise<void> {
   ];
   const preview = areaMergePreview(store.project, levelId, commands, removesCircuit(store.project, levelId, ids));
   if (!preview) {
+    const soltas = pecasSoltasNaExclusao(store.project, elems);
     const resultado = executar(store, commands, elems);
-    if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
+    if (soltas.length > 0) useUi.setState({ status: { key: 's_hosped_status_soltas', args: { n: soltas.length } } });
+    else if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
     else if (resultado.emendados.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_emendados' } });
     else useUi.setState({ status: { key: 'eds_msg_selection_deleted' } });
     return;
@@ -123,8 +125,10 @@ export function deleteSelectionIn(store: ProjectStore): void | Promise<void> {
     const allElems = [...new Set([...elems, ...extras])];
     const finalCommands = commands.filter((c) => c.type !== 'deleteElements') as Command[];
     if (allElems.length > 0) finalCommands.push({ type: 'deleteElements', ids: allElems });
+    const soltas = pecasSoltasNaExclusao(store.project, allElems);
     const resultado = executar(store, finalCommands, allElems);
-    if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
+    if (soltas.length > 0) useUi.setState({ status: { key: 's_hosped_status_soltas', args: { n: soltas.length } } });
+    else if (resultado.separadas.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_separados' } });
     else if (resultado.emendados.length > 0) useUi.setState({ status: { key: 'eds_msg_selection_deleted_tubos_emendados' } });
     else useUi.setState({ status: { key: 'eds_msg_selection_deleted_merged' } });
   })();

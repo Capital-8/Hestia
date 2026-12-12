@@ -11,6 +11,7 @@ import { curtainWallIssues } from './wallCurtain.ts';
 import { curtainOrphanIssues } from './curtainRemap.ts';
 import { curtainOpeningIssues } from './curtainOpening.ts';
 import { curtainHostIssues } from './curtainHost.ts';
+import { pecasHospedadasIssues } from './pecasHospedadas.ts';
 import { structuralIssues } from './structuralCommands.ts';
 import { roomIssues } from './validateRooms.ts';
 import { profileError } from './profile.ts';
@@ -379,6 +380,7 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...curtainOrphanIssues(p),
     ...curtainOpeningIssues(p),
     ...curtainHostIssues(p),
+    ...pecasHospedadasIssues(p),
     ...structuralIssues(p),
     ...problemasDeConexoes(p).map((x) => ({ severity: 'error' as const, code: 'mep-conexao', message: x.mensagem, elementId: x.elementId })),
   ];
