@@ -219,7 +219,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let occ = 1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above);
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
     // Céu do poente (horizonte em brasa) ilumina a base por baixo: rosa-alaranjado, mais forte na base.
-    let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.58, 0.48) * 0.045 * low_sun * (0.35 + 0.65 * (1.0 - rel));
+    let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.55, 0.45) * 0.030 * low_sun * (0.2 + 0.8 * (1.0 - rel));
     return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
 }
 
