@@ -17,7 +17,7 @@
 // fonte: calibração visual 0.2.9 — alturas e escalas das camadas (m).
 const LY_CU_SCALE_M: f32 = 4200.0;
 const LY_CU_DOMAIN_M: f32 = 5200.0;
-const LY_CU_SIGMA: f32 = 0.09;
+const LY_CU_SIGMA: f32 = 0.14;
 const LY_ALTO_BASE_M: f32 = 4300.0;
 const LY_ALTO_THICK_M: f32 = 500.0;
 const LY_ALTO_SIGMA: f32 = 0.030;
@@ -50,7 +50,7 @@ fn ly_rot(p: vec2<f32>, c: f32, s: f32) -> vec2<f32> {
 
 // Espessura útil da camada baixa (m): cúmulos reais têm 1–2 km; espessuras menores do projeto ainda valem.
 fn ly_thick() -> f32 {
-    return max(frame.cloud.y, 1400.0);
+    return max(frame.cloud.y, 2400.0);
 }
 
 fn ly_remap(x: f32, lo: f32, hi: f32) -> f32 {
@@ -72,20 +72,21 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     // Peso equilibrado entre a escala grande e a média: a fração de céu coberto fica estável ao longo do dia.
     let m = fbm2(qw * 0.55, LY_SEED_A, 3u) * 0.5 + fbm2(qw * 1.7 + vec2<f32>(5.0 + evo, 2.0 - 0.6 * evo), LY_SEED_B, 3u) * 0.5;
     // Limiar calibrado para cobertura ≈ quantidade; borda larga (o volume 3D recorta o resto).
-    let thr = mix(0.62, 0.22, amount);
+    let thr = mix(0.68, 0.10, amount);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
     var cov = ly_remap(m, thr - 0.06, thr + 0.26) * 0.80;
     // Nublado: camada contínua (a cobertura só ondula), o volume 3D faz as ondulações da base.
     cov = mix(cov, 0.86 + 0.14 * ly_remap(m, 0.3, 0.7), overcast);
     let t_raw = fbm2(qw * 0.35 + vec2<f32>(1.3, 8.1), LY_SEED_E, 2u);
-    let typ = clamp(mix(0.25 + 0.95 * ly_remap(t_raw, 0.3, 0.75) * (0.4 + 0.6 * cov), 0.38, overcast), 0.0, 1.0);
+    // Tipo: de cúmulos rasos a torres (variação grande de tamanho); onde a cobertura é alta a nuvem cresce.
+    let typ = clamp(mix(0.15 + 1.0 * ly_remap(t_raw, 0.25, 0.7) * (0.35 + 0.65 * cov), 0.30, overcast), 0.0, 1.0);
     return vec2<f32>(cov, typ);
 }
 
 // Gradiente de altura por tipo: base plana (rampa curta), topo arredondado cuja altura cresce com o tipo.
 fn ly_height_gradient(hf: f32, typ: f32) -> f32 {
-    let top = mix(0.32, 1.0, typ);
+    let top = mix(0.22, 1.0, typ);
     let bottom = smoothstep(0.0, 0.06, hf);
     let crown = 1.0 - smoothstep(top * 0.35, top, hf);
     return bottom * crown;
@@ -187,7 +188,7 @@ fn ly_sun_octaves(tau: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<
     for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
         sum += scatter * sun_attenuation(tau * extinction) * phases[octave];
         extinction *= 0.28;
-        scatter *= 0.72;
+        scatter *= 0.70;
     }
     return sum;
 }
@@ -205,15 +206,20 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let rel = clamp(hf / max(mix(0.32, 1.0, col.y), 0.1), 0.0, 1.0);
     // Céu sem a dessaturação do crepúsculo: com o sol baixo a sombra da nuvem fica azul-acinzentada e só o
     // lado iluminado pelo feixe direto fica dourado (nada de teto laranja chapado).
-    let sky = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, rel);
+    let low_sun_a = 1.0 - smoothstep(0.0, 0.2, frame.sun_dir.z);
+    // Sol baixo: a sombra da nuvem fica violeta-azulada (céu do lado oposto ao sol).
+    let sky_raw = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, rel) * mix(vec3<f32>(1.0), vec3<f32>(0.85, 0.75, 1.1), low_sun_a);
     let ground = frame.ground_light.rgb * (1.0 - rel) * 0.5;
+    // Sob o nublado o céu azul fica tapado: a luz ambiente vira cinza neutro.
+    let overcast0 = smoothstep(0.6, 0.95, frame.cloud.z);
+    let sky = mix(sky_raw, vec3<f32>(dot(sky_raw, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.8 * overcast0);
     // Nublado: a base sob as partes mais espessas recebe menos céu (ondulações escuras na base).
     let overcast = smoothstep(0.6, 0.95, frame.cloud.z);
     let thick_above = col.x * (1.0 - rel);
     let occ = 1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above);
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
     let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.8, 0.62) * 0.012 * low_sun * (1.0 - rel);
-    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
+    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
 }
 
 fn ly_footprint(t: f32) -> f32 {
@@ -233,7 +239,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
     let base = frame.cloud.x;
     let thick = ly_thick();
     let sun = normalize3(frame.sun_dir.xyz);
-    let interval = slab_interval(eye, dir, base, base + thick, LY_MAX_DISTANCE_M);
+    let interval = slab_interval(eye, dir, base, base + thick, LY_MAX_DISTANCE_M * (1.0 + 1.5 * smoothstep(0.6, 0.95, frame.cloud.z)));
     if (interval.y <= interval.x) {
         return out;
     }
@@ -285,9 +291,12 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
                 }
             }
             empty_run = 0u;
-            let tau_sun = 0.35 * ly_cu_light_tau(p, sun, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
+            let tau_sun = 0.75 * ly_cu_light_tau(p, sun, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
-            let source = sun_term * frame.sun_light.rgb + ly_ambient(p, col);
+            // Sol baixo: a luz direta que chega à nuvem já atravessou muita atmosfera (laranja/vermelho saturado).
+            let low_sun = 1.0 - smoothstep(0.0, 0.2, sun.z);
+            let tint = mix(vec3<f32>(1.0), vec3<f32>(1.9, 1.05, 0.55), low_sun);
+            let source = sun_term * frame.sun_light.rgb * tint + ly_ambient(p, col);
             let extinction = exp(-rho * step);
             let weight = out.transmittance * (1.0 - extinction);
             out.radiance += source * weight;
@@ -353,7 +362,8 @@ fn ly_alto_density(p: vec3<f32>, cov: f32, fw: f32) -> f32 {
 
 fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>, mu: f32) -> LyLayer {
     var out = LyLayer(vec3<f32>(0.0), 1.0, 0.0, 0.0);
-    if (frame.cirrus.w <= 0.001) {
+    // Sob nublado fechado a camada média fica escondida pelo teto baixo (sem franja clara no horizonte).
+    if (frame.cirrus.w <= 0.001 || frame.cloud.z > 0.8) {
         return out;
     }
     let interval = slab_interval(eye, dir, LY_ALTO_BASE_M, LY_ALTO_BASE_M + LY_ALTO_THICK_M, 70000.0);
@@ -456,12 +466,12 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let fa = ly_cirrus_fibers(r2, fw, 1.0, 0.0);
     let fb = ly_cirrus_fibers(r2, fw, 0.6216, 0.7833);
     let fib = mix(fa, fb, mixw);
-    let strands = smoothstep(0.40, 0.75, fib);
+    let strands = smoothstep(0.45, 0.70, fib);
     // Tufos (cabeças das vírgulas) e falhas ao longo da fibra.
     let tuft = fbm2(r2 / 3600.0 + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
     let gaps = smoothstep(0.38, 0.72, tuft);
     let veil = 0.012 + 0.04 * amount;
-    return blob * (veil + 0.30 * (0.45 + 0.55 * strands) * gaps) * (0.6 + 0.9 * amount);
+    return blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) * (0.6 + 0.9 * amount);
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {
