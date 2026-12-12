@@ -51,6 +51,7 @@ import type { Footing, FootingType } from './footing.ts';
 import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdentidade, MaterialTermico } from './materialBlocks.ts';
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
+import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -1078,6 +1079,8 @@ export interface ProjectSettings {
   normaGuardaCorpoId?: Id;
   /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
   etiquetasMep?: Partial<EtiquetasMep>;
+  /** Conjunto de símbolos ativo do projeto; ausente = o padrão do programa. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
 }
 
 /** Direção de uma elevação gerada automaticamente. A identidade fica no papel, não no nome editável. */
@@ -1142,6 +1145,8 @@ export interface SectionView {
   hidden?: ViewHidden;
   /** Filtro de sistemas desta vista de corte/elevação (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
+  /** Conjunto de símbolos desta vista; ausente = o do projeto. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntoSimbolosId?: Id;
   /** Cotas, textos e detalhes pertencentes só a esta vista de corte/elevação. */
   annotations?: SectionAnnotations;
   /**
@@ -1200,6 +1205,8 @@ export interface Project {
   openingTypes: Record<Id, OpeningType>;
   /** Famílias de componentes do projeto (ADR 0049), por id; ausente = nenhuma. As instâncias (`Component`) apontam para elas. */
   componentFamilies?: Record<Id, Familia>;
+  /** Conjuntos de símbolos 2D do escritório (0.2.9); ausente = só o padrão do programa. Aditivo, sem bump de SCHEMA_VERSION. */
+  conjuntosSimbolos?: ConjuntoSimbolos[];
   /** Conjuntos e filas de componentes (modelagem fluida), por id; ausente = nenhum. */
   componentGroups?: Record<Id, ComponentGroup>;
   /** Sistemas de MEP (redes) por id (ADR 0061 §D6); ausente = nenhum. */

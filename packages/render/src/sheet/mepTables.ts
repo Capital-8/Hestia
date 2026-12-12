@@ -7,7 +7,9 @@ import {
   type QuantitativosEletricos,
   type QuantitativosHidraulicos,
 } from '@hestia/engine';
-import { legendaDaVista, unitsOf, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { conjuntoSimbolosAtivo, legendaDaVista, unitsOf, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { simboloAtivoParaLegenda } from '@hestia/engine';
+import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from './types.ts';
 
@@ -247,13 +249,16 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   out.texts.push(texto({ x: x0, y: yTop - 2.5 }, tituloDe(view, lang), TITLE_MM));
   const itens = legendaDaVista(p, view.levelId, view.planId);
+  const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
   let y = yTop - TITLE_H_MM - 4.5;
   if (itens.length === 0) out.texts.push(texto({ x: x0, y }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
   for (const item of itens) {
     const boxW = 15;
     out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-    out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
+    const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto);
+    if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: x0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
+    else out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
     out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
     y -= 6;
     if (y - 5 < vp.at.y + PAD_MM) break;

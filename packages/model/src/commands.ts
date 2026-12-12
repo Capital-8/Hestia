@@ -60,6 +60,7 @@ import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLeve
 import { transformStair } from './stairTransform.ts';
 import { transformRamp } from './rampTransform.ts';
 import { semOrigemMassa, transformCad, transformCeiling, transformFloor, transformRoof, transformSlab } from './transformPlanar.ts';
+import { CONJUNTO_PADRAO_ID, normalizarConjunto } from './conjuntosSimbolos.ts';
 import { isCad, type CadDrawing } from './cad.ts';
 import { stairTypeIssue } from './stair.ts';
 import { rampTypeIssue } from './ramp.ts';
@@ -312,6 +313,8 @@ export type Command =
   | { type: 'setProjectName'; name: string }
   | { type: 'setDefaults'; patch: Partial<Project['defaults']> }
   | { type: 'setSettings'; patch: Partial<Project['settings']> }
+  /** Substitui a coleção de conjuntos de símbolos (0.2.9); `undefined` volta a ter só o padrão do programa. */
+  | { type: 'setConjuntosSimbolos'; conjuntos: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] | undefined }
   | { type: 'setDimensionStyle'; patch: Partial<DimensionStyle> }
   | { type: 'upsertDimensionFamily'; family: DimensionFamily }
   | { type: 'removeDimensionFamily'; id: Id }
@@ -993,6 +996,17 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setSettings':
       p.settings = { ...p.settings, ...c.patch };
       break;
+    case 'setConjuntosSimbolos': {
+      const lista: import('./conjuntosSimbolos.ts').ConjuntoSimbolos[] = [];
+      for (const item of c.conjuntos ?? []) {
+        const normalizado = normalizarConjunto(item);
+        if (normalizado && normalizado.origem === 'escritorio' && normalizado.id !== CONJUNTO_PADRAO_ID) lista.push(normalizado);
+      }
+      p.conjuntosSimbolos = lista.length === 0 ? undefined : lista;
+      const ativo = p.settings.conjuntoSimbolosId;
+      if (ativo !== undefined && ativo !== CONJUNTO_PADRAO_ID && !lista.some((x) => x.id === ativo)) delete p.settings.conjuntoSimbolosId;
+      break;
+    }
     case 'setDimensionStyle':
       p.settings = { ...p.settings, dimensionStyle: { ...(p.settings.dimensionStyle ?? {}), ...c.patch } };
       break;

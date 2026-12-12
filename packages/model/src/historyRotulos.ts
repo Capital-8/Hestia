@@ -539,6 +539,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Pintar face';
     case 'removeFacePaint':
       return 'Remover pintura da face';
+    case 'setConjuntosSimbolos':
+      return 'Alterar conjuntos de símbolos';
     default: {
       const _nunca: never = c;
       return _nunca;
