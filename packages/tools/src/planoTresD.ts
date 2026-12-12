@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- resolução do ponto 3D: portas, superfícies, eixos e face ativa na mesma passada; a inferência pura está em `traco3d.ts`. */
 import { closestOnSegment } from '@hestia/geom';
 import { regrasDoTubo, tipoSemConexoes, type LigacaoResolvida } from '@hestia/engine';
 import {
@@ -23,6 +24,8 @@ import { eixosHospedeirosNoPonto, snapDirecaoHospedeiro } from './tuboEixoHosped
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
+import { faceDaSuperficie, inferirTraco3d, type Eixo3D, type Face3D } from './traco3d.ts';
+import type { Lang } from './i18n.ts';
 import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo, ToolEnv } from './types.ts';
 import type { Verificacao } from './tuboRota.ts';
 
@@ -55,6 +58,13 @@ export interface ResultadoPonto3D {
   elementId?: Id;
   ligacao?: LigacaoAberta;
   meio?: MeioDeTubo;
+}
+
+/** Ajustes do traçado 3D (T-traço): eixo escolhido/travado, face ativa e idioma das dicas. */
+export interface OpcoesTraco3D {
+  eixoForcado?: Eixo3D | null;
+  face?: Face3D | null;
+  lang?: Lang;
 }
 
 const EPS = 1e-9;
@@ -283,7 +293,8 @@ export function resolvePontoTubo3d(
   bitolaLivre: boolean,
   declividade: number,
   padraoZ: number,
-): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string } {
+  opcoes: OpcoesTraco3D = {},
+): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string; rotulo?: string; eixo?: Eixo3D; face?: Face3D } {
   const proj = env.project();
   const raio = raioDoPonteiro(env, p);
   const pontaAlvo = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
@@ -343,11 +354,44 @@ export function resolvePontoTubo3d(
     }
   }
   let wz = res.ponto[2];
-  if (ehFim && inicio && declividade !== 0 && !p.ctrl) {
+  let rotulo: string | undefined;
+  let eixo: Eixo3D | undefined;
+  let faceAtiva: Face3D | null = opcoes.face ?? null;
+  if (ehFim && inicio) {
+    const faceSobCursor = res.origem === 'superficie' && res.elementId
+      ? faceDaSuperficie(proj, { elementId: res.elementId, ponto: res.ponto, distancia: 0 })
+      : null;
+    const inf = inferirTraco3d({
+      projeto: proj,
+      inicio: inicio.xyz,
+      cursor: [rx, ry, wz],
+      toleranciaM: Math.max(tol, 0.05),
+      forcar: opcoes.eixoForcado ?? null,
+      face: p.ctrl ? null : opcoes.face,
+      faceSobCursor: p.ctrl ? null : faceSobCursor,
+      lang: opcoes.lang,
+    });
+    rx = inf.ponto[0];
+    ry = inf.ponto[1];
+    wz = inf.ponto[2];
+    rotulo = inf.rotulo || undefined;
+    eixo = inf.eixo;
+    faceAtiva = inf.face ?? faceAtiva;
+  }
+  if (ehFim && inicio && declividade !== 0 && !p.ctrl && eixo !== 'z') {
     wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);
   }
   const finalPt: V3 = [rx, ry, wz];
-  return { porta: null, meio: null, cursor3d: finalPt, pt: { xyz: finalPt, alvo: null }, ...(rotuloEixo ? { rotuloEixo } : {}) };
+  return {
+    porta: null,
+    meio: null,
+    cursor3d: finalPt,
+    pt: { xyz: finalPt, alvo: null },
+    ...(rotuloEixo ? { rotuloEixo } : {}),
+    ...(rotulo ? { rotulo } : {}),
+    ...(eixo ? { eixo } : {}),
+    ...(faceAtiva ? { face: faceAtiva } : {}),
+  };
 }
 
 /** Ponto final digitado ao longo do segmento 3D atual. */

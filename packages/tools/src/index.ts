@@ -174,7 +174,9 @@ export {
   type SuperficieHit3D,
   type ModoPonto3D,
   type ResultadoPonto3D,
+  type OpcoesTraco3D,
 } from './planoTresD.ts';
+export * from './traco3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

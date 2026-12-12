@@ -74,14 +74,15 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean):
 
 const tmpVec3 = new Vector3();
 
-/** Projeta a dica da porta 3D ativa (`portKind === 'ativa' && label`) para coordenadas em pixels no viewport. */
+/** Projeta a dica 3D ativa para coordenadas em pixels no viewport: porta ativa com rótulo ou, sem ela, a dica do traçado (eixo/face/comprimento). */
 export function dicaSnap3dEmTela(
   camera: Camera,
   rect: { width: number; height: number },
   segs: readonly SegmentoPrevia3D[],
 ): { x: number; y: number; text: string } | null {
   if (rect.width <= 0 || rect.height <= 0) return null;
-  const ativa = segs.find((s) => s.portKind === 'ativa' && typeof s.label === 'string' && s.label.length > 0);
+  const ativa = segs.find((s) => s.portKind === 'ativa' && typeof s.label === 'string' && s.label.length > 0)
+    ?? segs.find((s) => typeof s.label === 'string' && s.label.length > 0);
   if (!ativa) return null;
   const pt = ativa.point ?? ativa.a;
   tmpVec3.set(pt[0], pt[1], pt[2]).project(camera);

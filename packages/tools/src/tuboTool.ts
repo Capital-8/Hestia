@@ -1,11 +1,13 @@
+/* eslint-disable max-lines -- traçado 3D: a máquina de cliques, os campos digitados e a prévia compartilham o estado da ferramenta; a inferência pura está em `traco3d.ts`. */
 import type { Vec2 } from '@hestia/geom';
 import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
-import { familiaDaBiblioteca, isComponent, notaDe, type Component, type Id } from '@hestia/model';
+import { familiaDaBiblioteca, formatQuantity, isComponent, notaDe, unitsOf, type Component, type Id } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { CONFIG_TUBO, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
-import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
+import { faceDaSuperficie, type Eixo3D, type Face3D } from './traco3d.ts';
+import { eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
 import { fantasmaDoTrecho, ligacaoProxima, ligacoesAbertas, podeEncaixeDnNaPorta, pontasDoTubo, regrasDoDominio, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { itensDePortas } from './tuboPortas.ts';
 import { encaixarDnNaPorta } from './tuboEncaixeDn.ts';
@@ -14,8 +16,8 @@ import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
-import { marcadoresPortas3d, pontoDigitado3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
-import { pontoDigitadoNaVista, previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
+import { marcadoresPortas3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 export { pontasDoTubo };
@@ -45,6 +47,19 @@ export class TuboTool extends ToolBase {
   private cursor3d: [number, number, number] | null = null;
   private segs3d: SegmentoPrevia3D[] = [];
   private eixoAtivo: { origem: Vec2; ponto: Vec2; rotulo: string } | null = null;
+  /** Campo numérico ativo (Tab alterna comprimento/ângulo/altura). */
+  private campo: CampoValor3D = 'comprimento';
+  /** Eixo escolhido pelas setas; Shift trava o último eixo inferido. */
+  private eixoForcado: Eixo3D | null = null;
+  private ultimoEixo: Eixo3D | null = null;
+  /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
+  private face3d: Face3D | null = null;
+  /** Dica da inferência 3D (eixo, face, referência) para a prévia. */
+  private rotulo3d: string | null = null;
+  /** Último clique 3D: base do duplo clique que encerra a polilinha. */
+  private ultimoClique: { xyz: [number, number, number]; t: number } | null = null;
+  /** Depois de encerrar por duplo clique, engole o segundo clique do par (senão ele iniciaria outro traçado). */
+  private ignorarCliqueAte = 0;
   protected readonly opc: OpcoesTraco;
 
   constructor(env: ToolEnv, protected readonly cfg: ConfigTraco = CONFIG_TUBO) {
@@ -63,6 +78,13 @@ export class TuboTool extends ToolBase {
     this.cursor3d = null;
     this.segs3d = [];
     this.eixoAtivo = null;
+    this.campo = 'comprimento';
+    this.eixoForcado = null;
+    this.ultimoEixo = null;
+    this.face3d = null;
+    this.rotulo3d = null;
+    this.ultimoClique = null;
+    this.ignorarCliqueAte = 0;
   }
 
   preview3d(): SegmentoPrevia3D[] {
@@ -74,12 +96,36 @@ export class TuboTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
-    return this.inicio ? this.t('tl_inp_length') : null;
+    return this.inicio ? promptDoCampo(this.campo, this.uiLang()) : null;
   }
 
-  /** Tab: lembra que o comprimento é digitável (o campo de valor recebe o número e o Enter confirma). */
+  /**
+   * Tab alterna comprimento/ângulo/altura do próximo trecho. O valor digitado e confirmado com Enter vale no campo
+   * mostrado; a coordenada relativa `x;y;z` vale em qualquer campo.
+   */
   override tab(): void {
-    if (this.inicio) this.env.say('Digite o comprimento do trecho e confirme com Enter.');
+    if (!this.inicio) {
+      this.env.say(this.t('tl_3d_polyline_hint'));
+      return;
+    }
+    this.campo = proximoCampo(this.campo);
+    this.env.say(mensagemDoCampo(this.campo, this.uiLang()));
+    if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
+  }
+
+  /**
+   * Setas escolhem o eixo do traçado (cima/baixo = Z; esquerda/direita percorrem X→Y→Z). O próximo clique fica preso
+   * nesse eixo; Shift trava o último eixo inferido.
+   */
+  onKey(tecla: string): boolean {
+    if (!this.inicio) return false;
+    const eixo = eixoDaSeta(tecla, this.eixoForcado);
+    if (!eixo) return false;
+    this.eixoForcado = eixo;
+    this.ultimoEixo = eixo;
+    this.env.say(this.t('tl_3d_axis_locked', { eixo: eixo.toUpperCase() }));
+    if (this.ultimoPonteiro) this.move(this.ultimoPonteiro);
+    return true;
   }
 
   /** Atalho contextual: tecla L dentro de Tubo ou Eletroduto abre a ferramenta Ligar sem roubar o L do perfil simples. */
@@ -131,6 +177,7 @@ export class TuboTool extends ToolBase {
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
     this.eixoAtivo = null;
+    this.rotulo3d = null;
     const q = quadroAtivo(this.env);
     if (q) {
       this.cursor3d = null;
@@ -141,8 +188,16 @@ export class TuboTool extends ToolBase {
     }
     if (p.ray3d || p.hitZ !== undefined) {
       const tol = Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
-      const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z);
+      const eixoForcado = p.shift ? (this.eixoForcado ?? this.ultimoEixo) : this.eixoForcado;
+      const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z, {
+        eixoForcado,
+        face: this.face3d,
+        lang: this.uiLang(),
+      });
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
+      this.rotulo3d = r.rotulo ?? null;
+      if (r.eixo) this.ultimoEixo = r.eixo;
+      if (r.face) this.face3d = r.face;
       if (r.rotuloEixo && this.inicio) {
         this.eixoAtivo = { origem: { x: this.inicio.xyz[0], y: this.inicio.xyz[1] }, ponto: { x: r.pt.xyz[0], y: r.pt.xyz[1] }, rotulo: r.rotuloEixo };
       }
@@ -258,6 +313,11 @@ export class TuboTool extends ToolBase {
           excluirCompId: this.inicio?.alvo?.componentId,
         }),
       ];
+      if (this.inicio) {
+        const comprimento = Math.hypot(pt.xyz[0] - this.inicio.xyz[0], pt.xyz[1] - this.inicio.xyz[1], pt.xyz[2] - this.inicio.xyz[2]);
+        const medida = formatQuantity(unitsOf(this.env.project()), 'length', comprimento);
+        this.segs3d.push({ a: pt.xyz, b: pt.xyz, point: pt.xyz, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
+      }
     } else {
       this.segs3d = [];
     }
@@ -291,12 +351,31 @@ export class TuboTool extends ToolBase {
     const ctx = this.contexto();
     if (!ctx) return;
     const pt = this.ponto(p, ctx, this.inicio !== null);
-    if (!this.inicio) {
-      this.inicio = pt;
-      this.env.say(`${this.cfg.nome}: clique o ponto final.`);
+    const agora = Date.now();
+    if (this.inicio === null && agora < this.ignorarCliqueAte) return;
+    const repetido = this.ultimoClique
+      && Math.hypot(pt.xyz[0] - this.ultimoClique.xyz[0], pt.xyz[1] - this.ultimoClique.xyz[1], pt.xyz[2] - this.ultimoClique.xyz[2]) < 1e-6
+      && agora - this.ultimoClique.t < 450;
+    if (repetido) {
+      this.reset();
+      this.ignorarCliqueAte = agora + 350;
+      this.env.say(this.t('tl_3d_polyline_done'));
       return;
     }
-    this.criar(ctx, this.inicio, pt);
+    if (!this.inicio) {
+      this.inicio = pt;
+      const face = p.superficies3d?.[0];
+      this.face3d = face ? faceDaSuperficie(this.env.project(), face) : null;
+      this.ultimoClique = { xyz: [...pt.xyz], t: agora };
+      const sobreFace = this.face3d ? ` ${this.t('tl_3d_on_face_hint')}` : '';
+      this.env.say(`${this.cfg.nome}: ${this.t('tl_3d_polyline_hint')}${sobreFace}`);
+      return;
+    }
+    const criou = this.criar(ctx, this.inicio, pt);
+    this.ultimoClique = criou ? { xyz: [...pt.xyz], t: agora } : null;
+    // O eixo escolhido pelas setas vale para o trecho confirmado; o próximo vértice volta a ser livre.
+    this.eixoForcado = null;
+    this.ultimoEixo = null;
   }
 
   /** Liga a ponta `ponta` ('a' início, 'b' fim) do trecho novo `id` ao que há no ponto `pt`: tubo aberto (curva, redução, luva) ou meio de tubo (tê). */
@@ -473,27 +552,31 @@ export class TuboTool extends ToolBase {
     return true;
   }
 
-  /** Comprimento digitado: o fim fica a essa distância do início, na direção do cursor. */
+  /**
+   * Valor digitado: `x;y;z` é sempre coordenada relativa; sem `;`, vale o campo do Tab (comprimento na direção do
+   * cursor, ângulo em graus no plano XY, ou altura/cota z absoluta).
+   */
   override type(text: string): boolean {
     const ctx = this.contexto();
     if (!ctx || !this.inicio) return false;
-    const v = lerComprimentoDigitado(this.env, text);
-    if (v === null || v <= 0) return false;
-    const a = this.inicio.xyz;
-    const ref = this.inf?.point ?? this.raw;
-    const q = quadroAtivo(this.env);
-    if (q) {
-      this.criar(ctx, this.inicio, { xyz: pontoDigitadoNaVista(q, a, ref, v), alvo: null });
-      return true;
+    const r = resolverDigitacao3d(this.env, {
+      text,
+      campo: this.campo,
+      inicio: this.inicio.xyz,
+      ref: this.cursor3d ? { x: this.cursor3d[0], y: this.cursor3d[1] } : (this.inf?.point ?? this.raw),
+      cursor3d: this.cursor3d,
+      quadro: quadroAtivo(this.env),
+      declividade: this.declividade(ctx),
+      cotaLivre: this.cotaLivre(ctx, true),
+      lang: this.uiLang(),
+    });
+    if (!r) return false;
+    if ('erro' in r) {
+      this.env.say(r.erro);
+      return false;
     }
-    if (this.cursor3d) {
-      this.criar(ctx, this.inicio, { xyz: pontoDigitado3d(a, this.cursor3d, v), alvo: null });
-      return true;
-    }
-    const h = Math.hypot(ref.x - a[0], ref.y - a[1]);
-    const ux = h < 1e-9 ? 1 : (ref.x - a[0]) / h;
-    const uy = h < 1e-9 ? 0 : (ref.y - a[1]) / h;
-    this.criar(ctx, this.inicio, { xyz: [a[0] + ux * v, a[1] + uy * v, a[2] + (this.declividade(ctx) / 100) * v], alvo: null });
+    this.criar(ctx, this.inicio, { xyz: r.xyz, alvo: null });
+    this.eixoForcado = null;
     return true;
   }
 }

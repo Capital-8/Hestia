@@ -2086,7 +2086,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           // Um elemento sob o cursor tem prioridade: a anotação do nível (texto/bolha) não pode bloquear parede/telhado.
           const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
           const vis3d = visibilityOf(editor.project, paneState());
-          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados, (cid, lid) => iniciarTuboDaLigacao(editor, cid, lid))) {
+          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados, (cid, lid) => iniciarTuboDaLigacao(editor, cid, lid), true)) {
             /* ligação selecionada no 3D */
           } else if (el) {
             const antes = paneState().selection;
