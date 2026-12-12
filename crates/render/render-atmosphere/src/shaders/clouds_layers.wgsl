@@ -213,7 +213,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let occ = 1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above);
     let low_sun = 1.0 - clamp(frame.sun_dir.z * 4.0, 0.0, 1.0);
     let glow = frame.sun_light.rgb * vec3<f32>(1.0, 0.8, 0.62) * 0.012 * low_sun * (1.0 - rel);
-    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * (sky * (0.30 + 0.85 * rel) + ground) + glow) * occ;
+    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * (sky * (0.16 + 1.0 * rel * rel) + ground * 0.7) + glow) * occ;
 }
 
 fn ly_footprint(t: f32) -> f32 {
