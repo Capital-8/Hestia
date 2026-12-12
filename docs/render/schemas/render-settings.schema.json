@@ -55,7 +55,9 @@
             "offsetZ": { "type": "number", "minimum": -20000, "maximum": 20000, "default": 0 },
             "style": { "type": "string", "enum": ["layered"] },
             "altocumulus": { "type": "number", "minimum": 0, "maximum": 1 },
-            "preset": { "type": "string", "enum": ["clear", "few", "partly", "overcast", "cirrus"] }
+            "preset": { "type": "string", "enum": ["clear", "few", "partly", "overcast", "cirrus"] },
+            "haze": { "type": "number", "minimum": 0, "maximum": 1 },
+            "skyBoost": { "type": "number", "minimum": 0, "maximum": 1 }
           }
         },
         "wind": {

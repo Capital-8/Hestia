@@ -73,7 +73,7 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     let m = fbm2(qw * 0.55, LY_SEED_A, 3u) * 0.5 + fbm2(qw * 1.7 + vec2<f32>(5.0 + evo, 2.0 - 0.6 * evo), LY_SEED_B, 3u) * 0.5;
     // Limiar calibrado para cobertura ≈ quantidade; borda larga (o volume 3D recorta o resto).
     // Curva não linear: "poucas" fica esparsa e "parcial"/"manhã" bem cobertas.
-    let thr = 0.62 - 0.56 * pow(amount, 1.4);
+    let thr = 0.62 - 0.58 * pow(amount, 1.2);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
     var cov = ly_remap(m, thr - 0.06, thr + 0.26) * 0.80;
@@ -136,7 +136,13 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
             let curl = sample_cloud_curl(vec2<f32>(d.x * 2.0, d.y * 2.0 + evo_z));
             let dd = vec3<f32>(d.x * 9.0 + curl.x * 0.35, d.y * 9.0 + curl.y * 0.35, d.z * 9.0 + hf * 0.6);
             let det_s = sample_cloud_detail(dd);
-            let det = 0.625 * det_s.r + 0.25 * det_s.g + 0.125 * det_s.b;
+            var det = 0.625 * det_s.r + 0.25 * det_s.g + 0.125 * det_s.b;
+            // Terceira escala (3× mais fina, ~6 m por texel) quando a nuvem está perto: couve-flor nítida de perto.
+            let vis3 = 1.0 - smoothstep(4.0, 18.0, fw);
+            if (vis3 > 0.0) {
+                let d3 = sample_cloud_detail(vec3<f32>(dd.y * 3.1 + 0.21, -dd.x * 3.1 + 0.57, dd.z * 3.1 + 0.33));
+                det = mix(det, 0.6 * det + 0.4 * (0.625 * d3.r + 0.25 * d3.g + 0.125 * d3.b), vis3);
+            }
             // Base: bordas fiapentas (Worley invertido); topo: bolhas (Worley).
             let dm = mix(det, 1.0 - det, clamp(hf * 4.0, 0.0, 1.0));
             base = ly_remap(base, dm * mix(0.50, 0.68, clamp(hf * 2.0, 0.0, 1.0)) * vis, 1.0);
@@ -189,7 +195,7 @@ fn ly_sun_octaves(tau: f32, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> vec3<
     for (var octave = 0u; octave < CLOUD_MS_OCTAVES; octave++) {
         sum += scatter * sun_attenuation(tau * extinction) * phases[octave];
         extinction *= 0.28;
-        scatter *= 0.70;
+        scatter *= 0.78;
     }
     return sum;
 }
@@ -299,7 +305,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let hf_l = clamp((p.z - base) / thick, 0.0, 1.0);
             let under = low_k * (1.0 - smoothstep(0.0, 0.35, hf_l));
             let sun_l = normalize3(vec3<f32>(sun.x, sun.y, mix(sun.z, -0.12, under)));
-            let tau_sun = 0.62 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
+            let tau_sun = 0.52 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol baixo: a luz direta que chega à nuvem já atravessou muita atmosfera (laranja/vermelho saturado).
             let low_sun = 1.0 - smoothstep(0.0, 0.2, sun.z);
@@ -459,7 +465,7 @@ fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
         let h2 = hash_unit(ci.x, ci.y, 2, LY_SEED_D);
         let h3 = hash_unit(ci.x, ci.y, 3, LY_SEED_D);
         // Só parte das células tem gancho (esparsos, como no céu real).
-        if (h3 > 0.4) {
+        if (h3 > 0.65) {
             continue;
         }
         let center = (c + vec2<f32>(0.2 + 0.6 * h1, 0.2 + 0.6 * h2)) * cell_m;
@@ -513,7 +519,7 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let r2 = r1 + w2 * 650.0;
     // Manchas (presença controlada pela quantidade) com borda longa e difusa.
     let band = fbm2(r1 / 26000.0 + vec2<f32>(3.3, 5.5), LY_SEED_E ^ 0x11u, 3u);
-    let thr = mix(0.80, 0.38, clamp(amount, 0.0, 1.0));
+    let thr = mix(0.80, 0.30, clamp(amount, 0.0, 1.0));
     let blob = smoothstep(thr, thr + 0.26, band);
     if (band < thr - 0.12) {
         return 0.0;
@@ -530,7 +536,7 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let gaps = smoothstep(0.38, 0.72, tuft);
     let veil = 0.012 + 0.04 * amount;
     let hooks = ly_cirrus_hooks(r2, fw) * smoothstep(thr - 0.12, thr + 0.1, band);
-    return (blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) + 0.9 * hooks) * (0.6 + 0.9 * amount);
+    return (blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) + 1.1 * hooks) * (0.7 + 1.0 * amount);
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {
@@ -544,7 +550,7 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     // Sol baixo: o gelo alto recebe o sol já avermelhado pela atmosfera e fica rosado/alaranjado.
     let low_sun = 1.0 - smoothstep(0.02, 0.22, frame.sun_dir.z);
     let tint = mix(vec3<f32>(1.0), vec3<f32>(1.25, 0.86, 0.82), low_sun);
-    let source = sun_light * frame.sun_light.rgb * ratio * 1.6 * tint + CLOUD_AMBIENT * frame.sky_light_top.rgb * 1.6;
+    let source = sun_light * frame.sun_light.rgb * ratio * 1.75 * tint + CLOUD_AMBIENT * frame.sky_light_top.rgb * 1.7;
     let t = exp(-tau);
     return RayResult(source * (1.0 - t), t, 0.0, tau, 0.0, 0.0);
 }

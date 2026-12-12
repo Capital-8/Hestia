@@ -1535,6 +1535,10 @@ pub struct MetaNuvens {
     pub altocumulus: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
 }
 
 /// Qualidade e amostras do still.
@@ -2850,6 +2854,8 @@ mod tests {
                 style: None,
                 altocumulus: None,
                 preset: None,
+                haze: None,
+                sky_boost: None,
             },
             qualidade: MetaQualidade {
                 capture: "capture".to_owned(),

@@ -253,6 +253,8 @@ export function sectionResetPatch(section: RenderProjectSectionId): RenderDeepPa
         style: undefined,
         altocumulus: undefined,
         preset: undefined,
+        haze: undefined,
+        skyBoost: undefined,
       },
       wind: { strength: DEFAULT_RENDER_WIND.strength, direction: DEFAULT_RENDER_WIND.direction },
       fog: { density: DEFAULT_RENDER_FOG.density, height: DEFAULT_RENDER_FOG.height, steps: DEFAULT_RENDER_FOG.steps },

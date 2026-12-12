@@ -1689,6 +1689,12 @@ impl AtmosphereLink {
     /// Chamado pelo frame graph só quando a [`crate::frame_graph`] detecta mudança da direção do
     /// sol ou da escala do céu; a escala é `SKY_RADIANCE_TO_WORKING × sky_scale` (a mesma da
     /// composição do céu), com `sky_scale` = `lighting.skyIntensity` (W68).
+    /// 0.2.9: visual empacotado do céu (névoa/realce do céu em camadas) para a chave do IBL.
+    #[must_use]
+    pub fn sky_look(&self) -> f32 {
+        self.sky.look()
+    }
+
     pub fn encode_ibl_capture(
         &self,
         queue: &wgpu::Queue,
@@ -1973,6 +1979,8 @@ impl AtmosphereLink {
         if perfil_ensure > 50.0 {
             perfil_log(&format!("encode_sky: ensure_clouds {perfil_ensure:.1} ms (clouds={})", self.clouds.is_some()));
         }
+        let c = &settings.atmosphere.clouds;
+        self.sky.set_look(c.is_layered(), c.haze_amount(), c.sky_boost_amount());
         self.sky.set_frame(queue, sky_params, inv_view_proj, camera_pos);
         self.cloud_run = CloudCacheRun::idle();
         let mut cloud_shift_vec = [0.0_f32; 2];

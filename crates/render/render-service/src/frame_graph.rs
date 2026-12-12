@@ -3868,7 +3868,8 @@ impl FrameGraph {
         let ibl_on = (pt_ready || IblPlan::from_tier(plan.tier).specular) && self.atmosphere.is_some();
         if ibl_on {
             let sky_scale = settings.sky_intensity();
-            let key = SkyIblKey::from_sun_scaled(sun, sky_scale);
+            let look = self.atmosphere.as_ref().map_or(1.0, AtmosphereLink::sky_look);
+            let key = SkyIblKey::from_sun_scaled(sun, sky_scale).with_look(look);
             if self.ibl_last_sun == Some(sun) {
                 self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
             } else {

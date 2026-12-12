@@ -49,6 +49,8 @@ pub struct SkyGpu {
     sky_irradiance_view: wgpu::TextureView,
     nishita_tex: wgpu::Texture,
     nishita_mode: bool,
+    /// 0.2.9: visual do céu em camadas empacotado em `camera_pos.w` (1,0 = céu de sempre).
+    look: std::cell::Cell<f32>,
     nishita_scale_to_lut: f32,
     nishita_baked_elev_mdeg: Mutex<Option<i32>>,
 }
@@ -376,6 +378,7 @@ impl SkyGpu {
             sky_irradiance_view,
             nishita_tex,
             nishita_mode: false,
+            look: std::cell::Cell::new(1.0),
             nishita_scale_to_lut: 1.0,
             nishita_baked_elev_mdeg: Mutex::new(None),
         }
@@ -456,9 +459,29 @@ impl SkyGpu {
         &self.sky_irradiance_view
     }
 
+    /// 0.2.9: visual do céu em camadas. `layered = false` volta ao céu de sempre (bit a bit).
+    /// `haze` 0..1 (0,5 = névoa de sempre) e `boost` 0..1 (realce só do céu visto) vão empacotados em
+    /// `camera_pos.w` como `2 + q(haze) + 1000·q(boost)`, `q(x) = round(100·x)`; o valor `1,0` é o neutro.
+    pub fn set_look(&self, layered: bool, haze: f64, boost: f64) {
+        let v = if layered {
+            let q = |x: f64| (x.clamp(0.0, 1.0) * 100.0).round() as f32;
+            2.0 + q(haze) + 1000.0 * q(boost)
+        } else {
+            1.0
+        };
+        self.look.set(v);
+    }
+
+    /// Valor empacotado do visual (para a chave do IBL).
+    #[must_use]
+    pub fn look(&self) -> f32 {
+        self.look.get()
+    }
+
     /// Grava o uniforme do quadro a partir de [`SkyParams`] (direção do sol normalizada).
     pub fn set_frame(&self, queue: &wgpu::Queue, params: &SkyParams, inv_view_proj: [[f32; 4]; 4], camera_pos: [f32; 3]) -> SkyUniform {
         let mut uniform = SkyUniform::new(self.width, self.height, inv_view_proj, camera_pos, params);
+        uniform.camera_pos[3] = self.look.get();
         if self.nishita_mode {
             self.ensure_nishita_baked(queue, params.sun_direction);
             uniform.sun_dir[3] = 1.0;
@@ -511,6 +534,7 @@ impl SkyGpu {
         let size = SKY_CAPTURE_SIZE;
         let mut uniform = SkyUniform::new(size, size, [[0.0; 4]; 4], [0.0, 0.0, 0.0], params);
         uniform.geometry[3] = scale;
+        uniform.camera_pos[3] = self.look.get();
         if self.nishita_mode {
             self.ensure_nishita_baked(queue, params.sun_direction);
             uniform.sun_dir[3] = 1.0;

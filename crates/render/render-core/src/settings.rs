@@ -695,7 +695,20 @@ pub struct Clouds {
     /// `overcast` ou `cirrus`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preset: Option<String>,
+    /// Névoa do céu em camadas (0.2.9, aditivo, 0..1): 0 = dia muito limpo, 0,5 = a névoa de sempre, 1 = denso.
+    /// Ausente = [`LAYERED_HAZE_DEFAULT`] no céu em camadas; no céu de sempre não tem efeito.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub haze: Option<f64>,
+    /// Realce do céu em camadas (0.2.9, aditivo, 0..1): saturação e contraste aplicados só ao céu visto
+    /// (não à luz da cena). Ausente = [`LAYERED_SKY_BOOST_DEFAULT`] no céu em camadas.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sky_boost: Option<f64>,
 }
+
+/// Névoa padrão do céu em camadas (dia limpo; o céu de sempre equivale a 0,5).
+pub const LAYERED_HAZE_DEFAULT: f64 = 0.2;
+/// Realce padrão do céu em camadas.
+pub const LAYERED_SKY_BOOST_DEFAULT: f64 = 0.3;
 
 /// Valores aceitos em `atmosphere.clouds.style`.
 pub const CLOUD_STYLES: [&str; 1] = ["layered"];
@@ -714,6 +727,26 @@ impl Clouds {
     pub fn altocumulus_amount(&self) -> f64 {
         self.altocumulus.unwrap_or(0.0).clamp(0.0, 1.0)
     }
+
+    /// Névoa efetiva: 0,5 (a de sempre) fora do céu em camadas; no céu em camadas o campo ou o padrão limpo.
+    #[must_use]
+    pub fn haze_amount(&self) -> f64 {
+        if self.is_layered() {
+            self.haze.unwrap_or(LAYERED_HAZE_DEFAULT).clamp(0.0, 1.0)
+        } else {
+            0.5
+        }
+    }
+
+    /// Realce efetivo do céu: 0 fora do céu em camadas.
+    #[must_use]
+    pub fn sky_boost_amount(&self) -> f64 {
+        if self.is_layered() {
+            self.sky_boost.unwrap_or(LAYERED_SKY_BOOST_DEFAULT).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
+    }
 }
 
 impl Default for Clouds {
@@ -731,6 +764,8 @@ impl Default for Clouds {
             style: None,
             altocumulus: None,
             preset: None,
+            haze: None,
+            sky_boost: None,
         }
     }
 }
@@ -759,6 +794,12 @@ impl Clouds {
             if !CLOUD_PRESETS.contains(&preset.as_str()) {
                 push("atmosphere.clouds.preset", format!("preset = {preset:?} fora de {CLOUD_PRESETS:?}"));
             }
+        }
+        if let Some(haze) = self.haze {
+            range("atmosphere.clouds.haze", haze, 0.0, 1.0, push);
+        }
+        if let Some(boost) = self.sky_boost {
+            range("atmosphere.clouds.skyBoost", boost, 0.0, 1.0, push);
         }
     }
 }
@@ -1682,6 +1723,43 @@ mod tests {
         let reparsed = RenderSettings::from_json_str(&auto.to_wire_value().to_string()).expect("round-trip");
         assert_eq!(reparsed, auto);
         assert_eq!(reparsed.settings_hash(), auto.settings_hash());
+    }
+
+    /// 0.2.9: `haze`/`skyBoost` são aditivos: ausentes não mudam o hash; o padrão limpo só vale no céu em
+    /// camadas; fora dele a névoa é a de sempre (0,5) e o realce é 0; valores fora de 0..1 são recusados.
+    #[test]
+    fn nevoa_e_realce_do_ceu_sao_aditivos_e_so_valem_no_ceu_em_camadas() {
+        let settings = legacy();
+        assert_eq!(settings.settings_hash(), LEGACY_HASH);
+        assert_eq!(settings.atmosphere.clouds.haze_amount(), 0.5);
+        assert_eq!(settings.atmosphere.clouds.sky_boost_amount(), 0.0);
+        for campo in ["haze", "skyBoost"] {
+            assert!(!settings.to_canonical_string().contains(campo), "{campo} ausente não entra no canônico");
+        }
+        let mut json: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        json["atmosphere"]["clouds"]["haze"] = serde_json::json!(0.8);
+        let sem_camadas = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(sem_camadas.atmosphere.clouds.haze_amount(), 0.5, "sem camadas a névoa é a de sempre");
+        json["atmosphere"]["clouds"]["style"] = serde_json::json!("layered");
+        let camadas = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(camadas.atmosphere.clouds.haze_amount(), 0.8);
+        assert_eq!(camadas.atmosphere.clouds.sky_boost_amount(), LAYERED_SKY_BOOST_DEFAULT);
+        assert!(camadas.to_canonical_string().contains("\"haze\":0.8"));
+        let reparsed = RenderSettings::from_json_str(&camadas.to_wire_value().to_string()).expect("ida e volta");
+        assert_eq!(reparsed, camadas);
+        json["atmosphere"]["clouds"]
+            .as_object_mut()
+            .expect("objeto")
+            .remove("haze");
+        let padrao = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        assert_eq!(padrao.atmosphere.clouds.haze_amount(), LAYERED_HAZE_DEFAULT);
+        json["atmosphere"]["clouds"]["haze"] = serde_json::json!(1.5);
+        json["atmosphere"]["clouds"]["skyBoost"] = serde_json::json!(-0.1);
+        let ruim = RenderSettings::from_json_str(&json.to_string()).expect("lê");
+        let campos: Vec<String> = ruim.validate().into_iter().map(|issue| issue.field).collect();
+        for campo in ["atmosphere.clouds.haze", "atmosphere.clouds.skyBoost"] {
+            assert!(campos.iter().any(|f| f == campo), "{campo} deveria ser recusado: {campos:?}");
+        }
     }
 
     /// 0.2.9: `style`/`altocumulus`/`preset` das nuvens são aditivos: ausentes não mudam o hash de ouro,

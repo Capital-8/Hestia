@@ -252,6 +252,10 @@ export interface CloudSettings {
   altocumulus?: number;
   /** Predefinição de céu do painel (0.2.9, aditivo, informativo). */
   preset?: 'clear' | 'few' | 'partly' | 'overcast' | 'cirrus';
+  /** Névoa do céu em camadas (0.2.9, aditivo, 0..1). */
+  haze?: number;
+  /** Realce do céu em camadas (0.2.9, aditivo, 0..1). */
+  skyBoost?: number;
 }
 export interface WindSettings { strength: number; direction: number }
 export interface FogSettings { density: number; height: number; steps: number }

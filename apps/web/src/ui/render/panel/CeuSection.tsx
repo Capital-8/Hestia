@@ -21,7 +21,7 @@ import {
   type RenderAtmosphere,
   type RenderDeepPartial,
 } from '@hestia/model';
-import { RENDER_CLOUD_PRESETS, type RenderCloudPreset } from '@hestia/model';
+import { LAYERED_HAZE_DEFAULT, LAYERED_SKY_BOOST_DEFAULT, RENDER_CLOUD_PRESETS, type RenderCloudPreset } from '@hestia/model';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import { Botao } from '../../kit/index.ts';
 import { DecimalField } from './DecimalField.tsx';
@@ -87,6 +87,40 @@ export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disab
           </Botao>
         ))}
       </div>
+      {clouds.style === 'layered' ? (
+        <>
+          <DecimalField
+            id="rp-sky-haze"
+            label={tr('render.sky.haze')}
+            scope="project"
+            value={clouds.haze ?? LAYERED_HAZE_DEFAULT}
+            min={0}
+            max={1}
+            step={0.01}
+            hint={tr('render.sky.haze.hint')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(haze) => onCommit(atmospherePatch({ clouds: { haze } }), 'render.undo.skyHaze')}
+            onPreview={(haze) => onPreview?.(atmospherePatch({ clouds: { haze } }))}
+            onReset={() => onCommit(atmospherePatch({ clouds: { haze: undefined } }), 'render.undo.resetSkyHaze')}
+          />
+          <DecimalField
+            id="rp-sky-boost"
+            label={tr('render.sky.boost')}
+            scope="project"
+            value={clouds.skyBoost ?? LAYERED_SKY_BOOST_DEFAULT}
+            min={0}
+            max={1}
+            step={0.01}
+            hint={tr('render.sky.boost.hint')}
+            disabled={disabled}
+            disabledReason={disabledReason}
+            onCommit={(skyBoost) => onCommit(atmospherePatch({ clouds: { skyBoost } }), 'render.undo.skyBoost')}
+            onPreview={(skyBoost) => onPreview?.(atmospherePatch({ clouds: { skyBoost } }))}
+            onReset={() => onCommit(atmospherePatch({ clouds: { skyBoost: undefined } }), 'render.undo.resetSkyBoost')}
+          />
+        </>
+      ) : null}
       <Group id="clouds" label={tr('render.sky.group.clouds')} />
       <ToggleField
         id="rp-sky-cloud-auto"
