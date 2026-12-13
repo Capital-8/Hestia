@@ -5,6 +5,7 @@ import {
   contornoDePontos,
   moverPonto,
   pontosDoContorno,
+  raiosDoContorno,
   removerPonto,
   validarContorno,
   type PontoContorno,
@@ -42,7 +43,7 @@ export function FamiliaPecaContorno({ peca }: { peca: Peca }): ReactElement {
     const recusa = executarPeca('Definir contorno', (f) => {
       const alvo = f.pecas.find((x) => x.id === peca.id);
       if (alvo === undefined) return `peça “${peca.id}” não existe`;
-      alvo.contorno = contornoDePontos(pontos);
+      alvo.contorno = contornoDePontos(pontos, raiosDoContorno(peca.contorno));
       return null;
     });
     setErro(recusa);

@@ -1,4 +1,5 @@
 import type { AlvoSelecao3D, ModoInteracao3DFamilia } from '@hestia/render';
+import type { CategoriaFamilia } from '@hestia/model';
 import type { Dict } from '../../editor/i18n.ts';
 
 /*
@@ -13,6 +14,15 @@ export type NivelFamilia = 'basico' | 'avancado';
 /** Camadas na ordem da faixa. */
 export const CAMADAS: readonly CamadaFamilia[] = ['caixa', 'interior', 'fachada', 'acabamento', 'montagem'];
 export const CAMADA_INICIAL: CamadaFamilia = 'caixa';
+
+/**
+ * Camadas que fazem sentido numa família. Caixa, Interior e Fachada são a caixaria de MARCENARIA; cadeira, sofá e cama
+ * (mobiliário) e as demais categorias só têm Acabamento e Montagem. `CAMADAS` continua sendo a lista completa.
+ */
+export function camadasDaFamilia(categoria: CategoriaFamilia): readonly CamadaFamilia[] {
+  if (categoria === 'marcenaria') return CAMADAS;
+  return ['acabamento', 'montagem'];
+}
 
 export interface InfoCamada {
   readonly icone: string;

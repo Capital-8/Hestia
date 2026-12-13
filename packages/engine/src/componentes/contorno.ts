@@ -188,3 +188,118 @@ export function pontoDentro(pts: readonly number[], u: number, v: number): boole
   }
   return dentro;
 }
+
+/** Segmentos padrão de cada canto arredondado (mesmo espírito econômico dos cantos do perfil). */
+export const SEGMENTOS_CANTO_PADRAO = 6;
+
+/**
+ * Contorno com cantos arredondados: cada vértice `k` com `raios[k] > 0` vira um arco de raio `raios[k]` (mm), tangente
+ * às duas arestas vizinhas; `raios[k]` ausente/0 deixa o canto vivo. Entrada em metros, pares (u, v), em qualquer
+ * sentido; a saída é anti-horária, sem pontos repetidos. Devolve o motivo em português quando o raio não cabe na aresta,
+ * quando o canto é reflexo (raio só em canto convexo) ou quando o resultado passa de `CONTORNO_MAX_PONTOS`.
+ */
+export function arredondarContorno(
+  pts: readonly number[],
+  raios: readonly number[],
+  segmentos = SEGMENTOS_CANTO_PADRAO,
+): number[] | string {
+  const n = Math.floor(pts.length / 2);
+  if (pts.length % 2 !== 0 || n < 3) return 'contorno precisa de ao menos 3 pontos';
+  const rc: number[] = Array.from({ length: n }, (_, i) => raios[i] ?? 0);
+  for (let i = 0; i < n; i++) {
+    if (!Number.isFinite(rc[i]!) || rc[i]! < 0) return `raio do canto ${i + 1} inválido`;
+  }
+  let P = [...pts];
+  let R = rc;
+  if (areaContorno(P) < 0) {
+    const invertido: number[] = [];
+    for (let i = n - 1; i >= 0; i--) invertido.push(pontoU(P, i), pontoV(P, i));
+    P = invertido;
+    R = [...rc].reverse();
+  }
+  if (R.every((r) => r <= TOLERANCIA)) return orientarAntiHorario(P);
+
+  const passos = Math.max(2, Math.min(64, Math.round(segmentos)));
+  const tangente: number[] = Array.from({ length: n }, () => 0);
+  for (let i = 0; i < n; i++) {
+    const ax = pontoU(P, (i + n - 1) % n);
+    const ay = pontoV(P, (i + n - 1) % n);
+    const bx = pontoU(P, i);
+    const by = pontoV(P, i);
+    const cx = pontoU(P, (i + 1) % n);
+    const cy = pontoV(P, (i + 1) % n);
+    const l1 = Math.hypot(bx - ax, by - ay);
+    const l2 = Math.hypot(cx - bx, cy - by);
+    if (l1 <= TOLERANCIA || l2 <= TOLERANCIA) return 'contorno com pontos repetidos';
+    const d1x = (bx - ax) / l1;
+    const d1y = (by - ay) / l1;
+    const d2x = (cx - bx) / l2;
+    const d2y = (cy - by) / l2;
+    const cross = d1x * d2y - d1y * d2x;
+    const dot = d1x * d2x + d1y * d2y;
+    const r = R[i]!;
+    if (r <= TOLERANCIA) continue;
+    if (cross <= 1e-12) return `raio do canto ${i + 1} só vale em canto convexo`;
+    const phi = Math.atan2(Math.abs(cross), dot);
+    if (!(phi > 1e-9) || !(phi < Math.PI - 1e-9)) return `raio do canto ${i + 1} não cabe no canto`;
+    tangente[i] = r * Math.tan(phi / 2);
+  }
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    const aresta = Math.hypot(pontoU(P, j) - pontoU(P, i), pontoV(P, j) - pontoV(P, i));
+    if (tangente[i]! + tangente[j]! > aresta + 1e-9) return `raios dos cantos ${i + 1} e ${j + 1} não cabem na aresta`;
+  }
+
+  const saida: number[] = [];
+  const push = (u: number, v: number): void => {
+    const k = saida.length;
+    if (k >= 2 && pontosIguais(saida[k - 2]!, saida[k - 1]!, u, v)) return;
+    saida.push(u, v);
+  };
+  for (let i = 0; i < n; i++) {
+    const bx = pontoU(P, i);
+    const by = pontoV(P, i);
+    const r = R[i]!;
+    if (r <= TOLERANCIA) {
+      push(bx, by);
+      continue;
+    }
+    const ax = pontoU(P, (i + n - 1) % n);
+    const ay = pontoV(P, (i + n - 1) % n);
+    const cx = pontoU(P, (i + 1) % n);
+    const cy = pontoV(P, (i + 1) % n);
+    const l1 = Math.hypot(bx - ax, by - ay);
+    const l2 = Math.hypot(cx - bx, cy - by);
+    const d1x = (bx - ax) / l1;
+    const d1y = (by - ay) / l1;
+    const d2x = (cx - bx) / l2;
+    const d2y = (cy - by) / l2;
+    const t = tangente[i]!;
+    const p1x = bx - d1x * t;
+    const p1y = by - d1y * t;
+    const p2x = bx + d2x * t;
+    const p2y = by + d2y * t;
+    const ccx = p1x - d1y * r;
+    const ccy = p1y + d1x * r;
+    const a0 = Math.atan2(p1y - ccy, p1x - ccx);
+    let sweep = Math.atan2(p2y - ccy, p2x - ccx) - a0;
+    while (sweep <= 0) sweep += Math.PI * 2;
+    while (sweep > Math.PI * 2) sweep -= Math.PI * 2;
+    for (let k = 0; k <= passos; k++) {
+      const ang = a0 + (sweep * k) / passos;
+      push(ccx + r * Math.cos(ang), ccy + r * Math.sin(ang));
+    }
+  }
+  if (saida.length >= 4 && pontosIguais(saida[0]!, saida[1]!, saida[saida.length - 2]!, saida[saida.length - 1]!)) {
+    saida.length -= 2;
+  }
+  if (saida.length / 2 > CONTORNO_MAX_PONTOS) return 'contorno com pontos demais';
+  return orientarAntiHorario(saida);
+}
+
+/** Retângulo `a × b` com os quatro cantos de raio `r` (mm→m já resolvido); sem `r`, o retângulo de sempre. */
+export function retanguloArredondado(a: number, b: number, r: number, segmentos = SEGMENTOS_CANTO_PADRAO): number[] | string {
+  if (r < 0) return 'raio do canto inválido';
+  if (r <= TOLERANCIA) return retanguloComoContorno(a, b);
+  return arredondarContorno(retanguloComoContorno(a, b), [r, r, r, r], segmentos);
+}

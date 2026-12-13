@@ -4,7 +4,7 @@ import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Alternar, Botao, Lista } from '../kit/index.ts';
-import { camadaDoModo } from './camadas.ts';
+import { camadaDoModo, camadasDaFamilia } from './camadas.ts';
 import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
@@ -39,6 +39,7 @@ const DETALHES: ReadonlyArray<[DetalheFamilia, keyof Dict]> = [
 function ativarModoPeloTeclado(modo: ModoInteracao3DFamilia): void {
   const s = useFamilia.getState();
   const camada = camadaDoModo(modo);
+  if (camada !== null && !camadasDaFamilia(s.familia().categoria).includes(camada)) return;
   if (camada !== null && s.camadaAtiva !== camada) s.selecionarCamada(camada);
   s.set({ modo3d: modo, ferramenta: null, vaosMarcados: [] });
 }
@@ -145,6 +146,12 @@ export function FamilyEditor(): ReactElement | null {
   const res = useResolucao();
   const projeto = useProject();
   useAtalhos(() => setAjudaAberta((a) => !a));
+  /** Categoria sem caixaria (cadeira, sofá, cama): se a camada ativa é Caixa/Interior/Fachada, cai na primeira visível. */
+  useEffect(() => {
+    const s = useFamilia.getState();
+    const visiveis = camadasDaFamilia(familia.categoria);
+    if (!visiveis.includes(s.camadaAtiva)) s.selecionarCamada(visiveis[0]!);
+  }, [familia.id, familia.categoria]);
   const { t } = useT();
   if (!aberta) return null;
   const set = useFamilia.getState().set;

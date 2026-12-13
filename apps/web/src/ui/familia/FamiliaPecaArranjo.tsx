@@ -3,6 +3,7 @@ import { useState, type ReactElement } from 'react';
 import { Lista, LinhaCampo } from '../kit/index.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { FamiliaPecaContorno } from './FamiliaPecaContorno.tsx';
+import { FamiliaPecaCurvatura } from './FamiliaPecaCurvatura.tsx';
 import { FamiliaPecaVazio } from './FamiliaPecaVazio.tsx';
 import { PopoverPeca } from './FamiliaPecaPopover.tsx';
 
@@ -17,6 +18,7 @@ export function FamiliaPecaArranjo({ peca }: { peca: Peca }): ReactElement {
   return (
     <>
       <div className="fam-grp"><div className="fam-gh">Sólido</div><FamiliaPecaVazio peca={peca} /></div>
+      <FamiliaPecaCurvatura peca={peca} />
       <div className="fam-grp"><div className="fam-gh">Contorno poligonal</div><FamiliaPecaContorno peca={peca} /></div>
       <div className="fam-row acao">
         <span className="fam-acao-rotulo">Repetição</span>

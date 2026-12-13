@@ -50,6 +50,8 @@ export interface PecaResolvida {
   extensao: [number, number, number];
   /** Contorno poligonal no plano da chapa, pares (u, v) em m, anti-horário, origem no canto mínimo; `null` = retângulo `tamanho`. */
   contorno: number[] | null;
+  /** Inclinação da chapa em RADIANOS em torno do eixo `u` na borda `v = 0` (ver `Peca.inclinacao`); ausente = reta. */
+  inclinacao?: number;
   /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). */
   material: string | null;
   fita: { n?: string; s?: string; l?: string; o?: string } | null;

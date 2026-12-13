@@ -19,12 +19,13 @@ export type IdAcabamentoMovel =
   | 'comp_marmore_escuro'
   | 'comp_madeira_clara'
   | 'comp_aluminio'
-  | 'comp_cobre';
+  | 'comp_cobre'
+  | 'comp_tecido_linho';
 
 export interface AcabamentoMovel {
   id: IdAcabamentoMovel;
   nome: string;
-  grupo: 'madeira' | 'laca' | 'pedra' | 'vidro' | 'metal';
+  grupo: 'madeira' | 'laca' | 'pedra' | 'vidro' | 'metal' | 'tecido';
   cor: string;
   gloss: number;
   opacity: number;
@@ -64,11 +65,27 @@ export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = [
   { id: 'comp_madeira_clara', nome: 'MDF Madeira Clara', grupo: 'madeira', cor: '#e2c9a0', gloss: 0.25, opacity: 1, materialProjetoId: 'mat_carvalho_claro' },
   { id: 'comp_aluminio', nome: 'Alumínio Escovado', grupo: 'metal', cor: '#b9bec4', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_inox' },
   { id: 'comp_cobre', nome: 'Bronze / Cobre', grupo: 'metal', cor: '#b47a4c', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_aluminio_bronze' },
+  { id: 'comp_tecido_linho', nome: 'Tecido Linho', grupo: 'tecido', cor: '#bfb7ab', gloss: 0.12, opacity: 1 },
 ];
 
 export const MAPA_ACABAMENTOS: Readonly<Record<string, AcabamentoMovel>> = Object.fromEntries(
   ACABAMENTOS_MOVEIS.map((a) => [a.id, a]),
 );
+
+/** Material de móvel padrão de um corpo novo criado numa família de móvel (madeira clara, nunca o cinza de tubulação). */
+export const MATERIAL_MOVEL_PADRAO = 'comp_carvalho';
+
+/**
+ * Opções de material de um CORPO quando a família é um móvel (marcenaria/mobiliário): madeira, MDF/laca, tecido, metal
+ * e vidro do catálogo de acabamentos. Em família de instalações continua valendo `OPCOES_MATERIAL_CORPO`.
+ */
+export const OPCOES_MATERIAL_MOVEL: ReadonlyArray<{ apelido: string; nome: string; grupo: AcabamentoMovel['grupo'] }> =
+  ACABAMENTOS_MOVEIS.map((a) => ({ apelido: a.id, nome: a.nome, grupo: a.grupo }));
+
+/** `true` para um id conhecido do catálogo de acabamentos de móvel. */
+export function ehAcabamentoDeMovel(id: string): boolean {
+  return MAPA_ACABAMENTOS[id] !== undefined;
+}
 
 const PAPEL_PARA_PROJETO: Readonly<Record<string, string>> = {
   comp_corpo: 'mat_carvalho_claro',

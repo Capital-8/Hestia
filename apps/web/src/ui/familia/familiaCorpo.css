@@ -6,6 +6,11 @@
 .fam-corpo-marcas { display: flex; flex-wrap: wrap; gap: 4px 10px; padding: 2px 0; font-size: 12px; }
 .fam-corpo-marcas label { display: inline-flex; align-items: center; gap: 2px; white-space: nowrap; }
 .fam-corpo-caminho { margin-top: 4px; }
+.fam-corpo-caminho-tela { margin: 4px 0 8px; }
+.fam-corpo-caminho-tela svg { display: block; width: 100%; max-width: 360px; height: auto; touch-action: none; background: var(--fam-bg, transparent); border: 1px solid var(--line); border-radius: 4px; }
+.fam-corpo-caminho-linha { fill: none; stroke: var(--accent); stroke-width: 1.5; }
+.fam-corpo-caminho-ponto { fill: var(--panel, var(--bg)); stroke: var(--accent); stroke-width: 1.5; cursor: grab; }
+.fam-corpo-caminho-ponto.on { fill: var(--accent); cursor: grabbing; }
 .fam-corpo-tabela { width: 100%; border-collapse: collapse; font-size: 11px; table-layout: fixed; }
 .fam-corpo-tabela th { text-align: left; font-weight: 600; padding: 2px; }
 .fam-corpo-tabela td { padding: 1px 2px; vertical-align: middle; }

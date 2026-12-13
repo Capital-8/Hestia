@@ -13,6 +13,12 @@ export function pontosDoContorno(contorno: Contorno | undefined): PontoContorno[
   return contorno.pontos.map((ponto) => [ponto[0], ponto[1]]);
 }
 
+/** Raios por vértice do contorno poligonal (fórmulas); lista vazia quando não há arcos. */
+export function raiosDoContorno(contorno: Contorno | undefined): string[] {
+  if (contorno?.tipo !== 'poligono') return [];
+  return (contorno.raios ?? []).map((raio) => raio);
+}
+
 /** Motivo da recusa do contorno, ou `null` quando ele pode ser gravado. */
 export function validarContorno(pontos: readonly PontoContorno[]): string | null {
   if (pontos.length < 3) return `o contorno precisa de pelo menos 3 vértices (tem ${pontos.length})`;
@@ -56,7 +62,13 @@ export function moverPonto(pontos: readonly PontoContorno[], indice: number, del
   return copia;
 }
 
-/** Contorno poligonal no formato do modelo, com os vértices sem espaços nas pontas. */
-export function contornoDePontos(pontos: readonly PontoContorno[]): Contorno {
-  return { tipo: 'poligono', pontos: pontos.map((ponto): [string, string] => [ponto[0].trim(), ponto[1].trim()]) };
+/** Contorno poligonal no formato do modelo, com os vértices sem espaços nas pontas e os raios, quando houver. */
+export function contornoDePontos(pontos: readonly PontoContorno[], raios: readonly string[] = []): Contorno {
+  const limpos = raios.map((raio) => raio.trim());
+  const comRaios = limpos.some((raio) => raio !== '' && raio !== '0');
+  return {
+    tipo: 'poligono',
+    pontos: pontos.map((ponto): [string, string] => [ponto[0].trim(), ponto[1].trim()]),
+    ...(comRaios ? { raios: limpos } : {}),
+  };
 }

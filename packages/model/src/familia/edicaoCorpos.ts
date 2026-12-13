@@ -1,5 +1,6 @@
 import { clonarSeguro } from './dependencias.ts';
 import { idLivre, lista } from './edicaoApoio.ts';
+import { MATERIAL_MOVEL_PADRAO } from './acabamentos.ts';
 import type { Aninhado, Expr, Familia, Peca } from './tipos.ts';
 import { LIMITES_CORPO, type Caminho, type Corpo, type FormaCorpo, type Perfil, type Ponto3 } from './tiposCorpo.ts';
 import { validarCorpos } from './validarCorpos.ts';
@@ -124,49 +125,58 @@ export function reordenarCorpo(f: Familia, id: string, delta: number): string | 
 const origemZero = (): Ponto3 => ['0', '0', '0'];
 const circulo = (diametro: Expr): Perfil => ({ tipo: 'circulo', diametro });
 
+/** Opções de criação do corpo: `movel` escolhe perfil/material de móvel (madeira, retangular) em vez de tubulação. */
+export interface OpcoesCorpoPadrao {
+  movel?: boolean;
+}
+
 /** Corpo novo com forma padrão sensata para o tipo (cada chamada devolve objetos independentes). */
-export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string): Corpo {
+export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string, opcoes: OpcoesCorpoPadrao = {}): Corpo {
   const quadro = { origem: origemZero() };
+  const movel = opcoes.movel === true;
+  const material = movel ? MATERIAL_MOVEL_PADRAO : undefined;
+  const comMaterial = <T extends Corpo>(corpo: T): T => (material === undefined ? corpo : { ...corpo, material });
   switch (tipo) {
     case 'extrusao':
-      return { id, nome: 'Extrusão', papel: 'generico', quadro, forma: { tipo, perfil: circulo('50'), comprimento: '500' } };
+      return comMaterial({ id, nome: 'Extrusão', papel: 'generico', quadro, forma: { tipo, perfil: circulo('50'), comprimento: '500' } });
     case 'revolucao':
-      return {
+      return comMaterial({
         id,
         nome: 'Revolução',
         papel: 'generico',
         quadro,
         forma: { tipo, perfil: { tipo: 'retangulo', largura: '20', altura: '40' }, angulo: '360', afastamento: '50' },
-      };
+      });
     case 'varredura':
-      return {
+      return comMaterial({
         id,
         nome: 'Varredura',
-        papel: 'tubo',
+        // Móvel: perfil retangular de madeira (perna/encosto), nunca o tubo cinza de 50 mm da instalação.
+        papel: movel ? 'perfil' : 'tubo',
         quadro,
         forma: {
           tipo,
-          perfil: circulo('50'),
+          perfil: movel ? { tipo: 'retangulo', largura: '40', altura: '40' } : circulo('50'),
           caminho: { pontos: [origemZero(), ['500', '0', '0'], ['500', '500', '0']], raios: ['100'] },
         },
-      };
+      });
     case 'varreduraMesclada':
-      return {
+      return comMaterial({
         id,
         nome: 'Varredura mesclada',
-        papel: 'conexao',
+        papel: movel ? 'corpo' : 'conexao',
         quadro,
         forma: {
           tipo,
-          perfilA: circulo('100'),
-          perfilB: circulo('50'),
+          perfilA: movel ? { tipo: 'retangulo', largura: '80', altura: '40' } : circulo('100'),
+          perfilB: movel ? { tipo: 'retangulo', largura: '40', altura: '40' } : circulo('50'),
           caminho: { pontos: [origemZero(), ['300', '0', '0'], ['300', '300', '0']], raios: ['100'] },
         },
-      };
+      });
     case 'transicao':
-      return { id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } };
+      return comMaterial({ id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } });
     case 'malha':
-      return {
+      return comMaterial({
         id,
         nome: 'Malha importada',
         papel: 'generico',
@@ -191,7 +201,7 @@ export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string): Corpo {
           dimensaoBase: [0.1, 0.1, 0.1],
           ancoras: { xMin: 0.2, xMax: 0.8, yMin: 0.2, yMax: 0.8, zMin: 0.2, zMax: 0.8 },
         },
-      };
+      });
   }
 }
 

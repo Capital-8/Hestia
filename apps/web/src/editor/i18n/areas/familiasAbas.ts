@@ -7,7 +7,7 @@
 
 export const PT_ABAS = {
   fam_sistemas: 'Sistemas',
-  fam_sistemas_dica: 'Corpos paramétricos, ligações, símbolos 2D e catálogo MEP',
+  fam_sistemas_dica: 'Ligações, símbolos 2D, detalhe e catálogo MEP',
   fa_aba_criar: 'Criar',
   fa_aba_inserir: 'Inserir',
   fa_aba_modificar: 'Modificar',
@@ -45,7 +45,7 @@ type D = Record<keyof typeof PT_ABAS, string>;
 
 export const EN_ABAS: D = {
   fam_sistemas: 'Systems',
-  fam_sistemas_dica: 'Parametric bodies, connections, 2D symbols and MEP catalog',
+  fam_sistemas_dica: 'Connections, 2D symbols, details and MEP catalog',
   fa_aba_criar: 'Create',
   fa_aba_inserir: 'Insert',
   fa_aba_modificar: 'Modify',
@@ -81,7 +81,7 @@ export const EN_ABAS: D = {
 
 export const ES_ABAS: D = {
   fam_sistemas: 'Sistemas',
-  fam_sistemas_dica: 'Cuerpos paramétricos, conexiones, símbolos 2D y catálogo MEP',
+  fam_sistemas_dica: 'Conexiones, símbolos 2D, detalle y catálogo MEP',
   fa_aba_criar: 'Crear',
   fa_aba_inserir: 'Insertar',
   fa_aba_modificar: 'Modificar',
@@ -117,7 +117,7 @@ export const ES_ABAS: D = {
 
 export const DE_ABAS: D = {
   fam_sistemas: 'Systeme',
-  fam_sistemas_dica: 'Parametrische Körper, Anschlüsse, 2D-Symbole und MEP-Katalog',
+  fam_sistemas_dica: 'Anschlüsse, 2D-Symbole, Details und MEP-Katalog',
   fa_aba_criar: 'Erstellen',
   fa_aba_inserir: 'Einfügen',
   fa_aba_modificar: 'Ändern',
@@ -153,7 +153,7 @@ export const DE_ABAS: D = {
 
 export const FR_ABAS: D = {
   fam_sistemas: 'Systèmes',
-  fam_sistemas_dica: 'Corps paramétriques, raccords, symboles 2D et catalogue MEP',
+  fam_sistemas_dica: 'Raccords, symboles 2D, détail et catalogue MEP',
   fa_aba_criar: 'Créer',
   fa_aba_inserir: 'Insérer',
   fa_aba_modificar: 'Modifier',
@@ -189,7 +189,7 @@ export const FR_ABAS: D = {
 
 export const IT_ABAS: D = {
   fam_sistemas: 'Sistemi',
-  fam_sistemas_dica: 'Corpi parametrici, connessioni, simboli 2D e catalogo MEP',
+  fam_sistemas_dica: 'Connessioni, simboli 2D, dettaglio e catalogo MEP',
   fa_aba_criar: 'Crea',
   fa_aba_inserir: 'Inserisci',
   fa_aba_modificar: 'Modifica',
@@ -225,7 +225,7 @@ export const IT_ABAS: D = {
 
 export const PL_ABAS: D = {
   fam_sistemas: 'Systemy',
-  fam_sistemas_dica: 'Bryły parametryczne, przyłącza, symbole 2D i katalog MEP',
+  fam_sistemas_dica: 'Przyłącza, symbole 2D, szczegóły i katalog MEP',
   fa_aba_criar: 'Twórz',
   fa_aba_inserir: 'Wstaw',
   fa_aba_modificar: 'Zmień',

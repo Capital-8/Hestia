@@ -1,4 +1,4 @@
-import { editarCorpo, excluirCorpo, criarCorpoPadrao, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
+import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Alternar, Lista } from '../kit/index.ts';
@@ -73,7 +73,7 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
 
   const trocarForma = (tipo: TipoForma): void => {
     if (tipo === corpo.forma.tipo) return;
-    setErro(aplicar('Trocar forma', { forma: criarCorpoPadrao(tipo, corpo.id).forma }));
+    setErro(aplicar('Trocar forma', { forma: criarCorpoPadrao(tipo, corpo.id, { movel: ehCategoriaDeMovel(familia.categoria) }).forma }));
   };
 
   const vistas = corpo.vistas ?? VISTAS_CORPO;
@@ -134,7 +134,7 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <div className="fam-gh">{t('fam_corpo_repeticao')}</div>
         <CampoCorpo key={`repetir:${corpo.repetir ?? ''}`} id={`fcn-${corpo.id}-repetir`} rotulo={t('fam_corpo_repetir')} valor={corpo.repetir ?? ''} opcional gravar={(texto) => aplicar('Editar repetir', { repetir: texto.trim() === '' ? undefined : texto })} />
         <CampoCorpo key={`quando:${corpo.quando ?? ''}`} id={`fcn-${corpo.id}-quando`} rotulo={t('fam_corpo_quando')} valor={corpo.quando ?? ''} opcional gravar={(texto) => aplicar('Editar condição', { quando: texto.trim() === '' ? undefined : texto })} />
-        <FamiliaCorpoMaterial key={`sel-material:${corpo.material ?? ''}`} corpo={corpo} aplicar={(material) => aplicar('Editar material', { material })} />
+        <FamiliaCorpoMaterial key={`sel-material:${corpo.material ?? ''}`} corpo={corpo} movel={ehCategoriaDeMovel(familia.categoria)} aplicar={(material) => aplicar('Editar material', { material })} />
         <CampoCorpo key={`material:${corpo.material ?? ''}`} id={`fcn-${corpo.id}-material`} rotulo={t('fam_corpo_material')} valor={corpo.material ?? ''} opcional formula={false} gravar={(texto) => aplicar('Editar material', { material: texto.trim() === '' ? undefined : texto })} />
       </div>
 

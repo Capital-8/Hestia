@@ -116,8 +116,14 @@ export type PapelPeca =
   | 'tampo' | 'rodape' | 'painel' | 'bloco' | 'generica';
 export type NivelDetalhe = 'grosso' | 'medio' | 'fino';
 
-/** Contorno no plano da chapa, em (u, v) com origem no canto mínimo. Ausente = retângulo `tamanho[0] × tamanho[1]`. */
-export type Contorno = { tipo: 'retangulo' } | { tipo: 'poligono'; pontos: Array<[Expr, Expr]> };
+/**
+ * Contorno no plano da chapa, em (u, v) com origem no canto mínimo. Ausente = retângulo `tamanho[0] × tamanho[1]`.
+ * `retangulo.raioCanto` arredonda os quatro cantos (mm, fórmula); `poligono.raios[k]` arredonda o vértice `k`
+ * (mm, fórmula; 0/ausente = canto vivo). Os arcos são discretizados na resolução (ver CONTRATO §2.3).
+ */
+export type Contorno =
+  | { tipo: 'retangulo'; raioCanto?: Expr }
+  | { tipo: 'poligono'; pontos: Array<[Expr, Expr]>; raios?: Expr[] };
 
 /**
  * Onde a usinagem entra: `a` (face da origem) ou `b` (face oposta) são as faces da chapa; `n`, `s`, `l`, `o` são as BORDAS
@@ -151,6 +157,11 @@ export interface Peca {
   tamanho: [Expr, Expr];
   espessura: Expr;
   contorno?: Contorno;
+  /**
+   * Inclinação da chapa em graus (fórmula; -90 a 90), girando em torno da primeira medida do plano (`u`) na borda
+   * `v = 0`: o encosto/painel inclina sem sair da base. Ausente = chapa reta.
+   */
+  inclinacao?: Expr;
   /** Vazio (Revit): subtrai dos sólidos da família em vez de somar. */
   vazio?: boolean;
   /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. */
