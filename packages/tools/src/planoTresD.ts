@@ -53,6 +53,8 @@ export interface ModoPonto3D {
   excluirOrigem?: readonly number[];
   candidatosSuperficie?: readonly SuperficieHit3D[];
   semSnaps?: boolean;
+  /** Ignora superfícies (nem a malha sintética): sobra o plano horizontal em `cotaPadrao`. Usado pelo plano de trabalho quando nenhuma superfície vale. */
+  semSuperficies?: boolean;
   /** Filtro opcional de compatibilidade para impedir que uma porta incompatível no mesmo ponto mascare a válida. */
   aceitarPorta?: (ab: LigacaoAberta) => boolean;
 }
@@ -271,7 +273,9 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
     return { ponto: intersectarPlanoHorizontal(raioDoMouse, zTravado), origem: 'plano' };
   }
 
-  if (modo.candidatosSuperficie && modo.candidatosSuperficie.length > 0) {
+  if (modo.semSuperficies) {
+    // só o plano horizontal abaixo
+  } else if (modo.candidatosSuperficie && modo.candidatosSuperficie.length > 0) {
     const validos = modo.candidatosSuperficie.filter((c) => permitido(c.elementId)).sort((a, b) => a.distancia - b.distancia);
     if (validos[0]) {
       return { ponto: [validos[0].ponto[0], validos[0].ponto[1], validos[0].ponto[2]], origem: 'superficie', elementId: validos[0].elementId };
