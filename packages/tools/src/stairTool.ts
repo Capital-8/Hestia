@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { formatQuantity, isStair, unitsOf, type Id, type StairCurve } from '@hestia/model';
+import { isStair, unitsOf, type Id } from '@hestia/model';
 import { distributeRisers } from '@hestia/engine';
 import { ToolBase } from './base.ts';
 import { contextoDeTraco, lerComprimentoDigitado, pontoPorComprimento } from './desenhoPolilinha.ts';
@@ -7,59 +7,23 @@ import { segmentLengthDim } from './dims/providers/wall.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 import type { InferContext } from './infer.ts';
 import { pickStairAt } from './stairPick.ts';
-import { chainItems, curveItems, treadItems, type TreadPreviewContext } from './stairPreview.ts';
+import { treadItems, type TreadPreviewContext } from './stairPreview.ts';
 import {
-  analyzeDraft,
-  componentsFromParts,
-  copyCurve,
-  lastRun,
-  missingText,
-  partsFromComponents,
-  runSketch,
-  type DraftReport,
-  type StairPart,
-  type StairPrimitive,
-  type StairSubmode,
-  type StairToolOptions,
+  analyzeDraft, componentsFromParts, copyCurve, lastRun, partsFromComponents, runSketch,
+  type DraftReport, type StairPart, type StairPrimitive, type StairSubmode, type StairToolOptions,
 } from './stairSketchState.ts';
 import { chainEnd, emptyStroke, strokeBusy } from './stairStroke.ts';
 import { createStairFromComponents, draftStair, stairLimits, stairTypeId, updateStairComponents, type StairCreateOptions } from './stairCommands.ts';
 import { clearActive, closeCurrent, cloneParts, drawPoint, partPoints, pickInto, snapToBoundary, undoStroke, type DrawState, type PickOp } from './stairDraw.ts';
-import { chainAt, leftSide, nearestPickLine, offsetChain, PICK_PX, pickLinesOf } from './stairPickLines.ts';
 import { discardSpiralOnEdit } from './stairSpiralRun.ts';
-import { activeTone, buildItems, hintText, warningText } from './stairView.ts';
+import { buildItems, hintText, warningText } from './stairView.ts';
+import { pickAtDoCroqui, pickPreviewDoCroqui } from './stairPickAux.ts';
+import { concluirText, type PickHit, type StairStatus } from './stairToolTypes.ts';
+import { TracoEscada3d } from './stairTool3d.ts';
+import { dadosDaEscada3d, opcoesDaEscada3d } from './stairTool3dDono.ts';
+import { gravarEscada3d, type GravacaoEscada3d } from './stairGravar3d.ts';
 import { connectedLineAt, draftAngleItemsForConnection, draftAngleItemsForPrevious } from './anglePreview.ts';
 import { DEFAULT_SNAP, type PointerInfo, type PreviewItem, type Tool } from './types.ts';
-
-
-
-/**
- * Mensagem de Concluir (Enter nos espelhos faz o mesmo): com espelhos faltando, diz a conta e como completar. Concluir
- * não bloqueia (há croquis parciais de propósito), então o aviso tem de bater com o que foi criado.
- */
-const concluirText = (rep: DraftReport, base: 'Escada criada' | 'Croqui atualizado'): string => {
-  if (!missingText(rep)) return `${base}${base === 'Escada criada' ? `: ${rep.created} espelhos` : ''}. `;
-  return `${base} com ${rep.created} de ${rep.desired} espelhos: faltam ${rep.remaining} para chegar ao nível de cima. Edite o croqui para completar. `;
-};
-
-/** Estado do croqui para a interface: a análise, o contador, o sub-modo e "Pegar linhas". */
-export interface StairStatus extends DraftReport {
-  submode: StairSubmode;
-  primitive: StairPrimitive;
-  /** Edita o croqui de uma escada existente (Concluir faz `updateElements`). */
-  editing: boolean;
-  typeId: Id | null;
-  phase: 'left' | 'right';
-  /** "Pegar linhas" ligado: o clique pega a linha sob o cursor em vez de desenhar. */
-  picking: boolean;
-}
-
-/** O que está sob o cursor em "Pegar linhas": as curvas destacadas, o resultado já deslocado e o rótulo. */
-interface PickHit {
-  sources: StairCurve[];
-  result: StairCurve[] | null;
-  label: string;
-}
 
 /**
  * Escada por croqui (Revit: Stair > Run > Create Sketch; decisão 0011). Sub-modos: limites (esquerdo, direito), espelhos
@@ -76,6 +40,8 @@ interface PickHit {
 export class StairTool extends ToolBase {
   readonly id = 'stair';
   readonly label = 'Escada por croqui';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_stair_sketch');
   }
@@ -92,6 +58,16 @@ export class StairTool extends ToolBase {
   /** Pegadas feitas desde a última ação de desenho (Delete e Ctrl+Z desfazem a última; Ctrl+Y refaz). */
   private picks: PickOp[] = [];
   private picksRedo: PickOp[] = [];
+  /** Traço 3D (onda 2): clique-clique do lance, patamar ao encadear e prévia com os degraus. */
+  private readonly t3d = new TracoEscada3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    dados: () => dadosDaEscada3d(this.env, this.opts.typeId),
+    opcoes: () => opcoesDaEscada3d(this.env, this.opts),
+    gravar: (g: GravacaoEscada3d) => gravarEscada3d(this.env, g, this.t('tl_undo_create_stair')),
+    encadear: () => this.env.options().chain !== false,
+  });
 
   private get opts(): StairToolOptions {
     return this.env.options().stair ?? {};
@@ -113,10 +89,21 @@ export class StairTool extends ToolBase {
   protected reset(): void {
     this.st.stroke = emptyStroke(this.st.stroke.prim);
     this.items = [];
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return strokeBusy(this.st.stroke);
+    return strokeBusy(this.st.stroke) || this.t3d.ativo();
+  }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor). */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Prévia da escada no 3D (degraus, guias e o rótulo do lance). */
+  preview3d() {
+    return this.t3d.previsao();
   }
 
   /** Estado para a interface (contador, erros, sub-modo, edição, "Pegar linhas"). */
@@ -204,6 +191,7 @@ export class StairTool extends ToolBase {
   }
 
   override move(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.mover(p); return; }
     this.pickRaw = p.raw;
     if (this.st.pick) {
       this.inf = null;
@@ -227,6 +215,7 @@ export class StairTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.clique(p); return; }
     if (this.st.pick) {
       this.pickAtCursor(p.raw);
       return;
@@ -248,6 +237,7 @@ export class StairTool extends ToolBase {
   }
 
   override type(text: string): boolean {
+    if (this.t3d.ativo()) return this.t3d.digitou(text);
     if (this.st.pick) return false;
     const from = this.st.stroke.last;
     if (this.st.stroke.prim !== 'line' || from === null || this.st.submode === 'concluir') return false;
@@ -266,12 +256,14 @@ export class StairTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    if (this.t3d.ativo()) return this.t3d.prompt();
     if (this.st.pick) return null;
     return this.st.submode !== 'concluir' && this.st.stroke.prim === 'line' && this.st.stroke.last !== null ? this.t('tl_inp_length') : null;
   }
 
-  /** Enter: fecha o limite, a caminhada ou o patamar; em Concluir, grava. Nos espelhos (sem traçado), Enter é Concluir. */
+  /** Enter: no 3D termina a cadeia; senão fecha o limite, a caminhada ou o patamar; em Concluir, grava. */
   override confirm(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     if (this.st.submode === 'concluir' || (this.st.submode === 'espelhos' && !strokeBusy(this.st.stroke))) {
       this.finish();
       return;
@@ -284,7 +276,13 @@ export class StairTool extends ToolBase {
 
   /** Tab alterna linha e arco (e sai de "Pegar linhas", como a escolha de primitiva). */
   override tab(): void {
+    if (this.t3d.ativo()) { this.env.say(this.t3d.tab()); return; }
     this.setPrimitive(this.st.stroke.prim === 'line' ? 'arc' : 'line');
+  }
+
+  /** Setas no 3D escolhem o eixo X/Y/Z (Shift trava o último). */
+  onKey(tecla: string): boolean {
+    return this.t3d.tecla(tecla);
   }
 
   /**
@@ -292,6 +290,7 @@ export class StairTool extends ToolBase {
    * avisa quantos espelhos perdeu (a mensagem vai depois do `done`, que volta ao seletor e sobrescreve a dica).
    */
   override cancel(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     this.clearPicks();
     if (strokeBusy(this.st.stroke)) {
       this.st.stroke = emptyStroke(this.st.stroke.prim);
@@ -393,28 +392,12 @@ export class StairTool extends ToolBase {
 
   /** A linha pegável sob `raw` (e a corrente, se "Corrente" está ligada), com o deslocamento aplicado do lado do cursor. */
   private pickAt(raw: Vec2): PickHit | null {
-    const sn = { ...DEFAULT_SNAP, ...this.env.options().snap };
-    const lines = pickLinesOf(this.env.project(), this.env.levelId(), sn, this.stairId ?? undefined);
-    const idx = nearestPickLine(lines, raw, PICK_PX * this.env.metersPerPixel());
-    if (idx < 0) return null;
-    const off = Math.abs(this.opts.pickOffset ?? 0);
-    const picked = this.opts.pickChain ? chainAt(lines, idx) : { curves: [lines[idx]!.curve], closed: false };
-    const result = offsetChain(picked.curves, leftSide(lines[idx]!.curve, raw) * off, picked.closed);
-    const what = picked.curves.length > 1 ? `${picked.curves.length} segmentos (corrente)` : '1 segmento';
-    const shift = off > 0 ? ` · ${formatQuantity(unitsOf(this.env.project()), 'length', off)}` : '';
-    return { sources: picked.curves, result, label: result ? `${what}${shift}` : this.t('tl_msg_offset_impossible') };
+    return pickAtDoCroqui(this.env, this.opts, this.stairId, raw);
   }
 
   /** Prévia de "Pegar linhas": a linha que seria pega em destaque, e o que entraria no croqui (tracejado, no tom do sub-modo). */
   private pickPreview(): PreviewItem[] {
-    if (!this.st.pick) return [];
-    const hit = this.pickAt(this.pickRaw);
-    if (!hit) return [];
-    const out: PreviewItem[] = [];
-    for (const c of hit.sources) out.push(...curveItems(c, undefined));
-    if (hit.result) out.push(...chainItems(hit.result, activeTone(this.st.submode), true));
-    out.push({ kind: 'label', at: this.pickRaw, text: hit.label });
-    return out;
+    return pickPreviewDoCroqui(this.env, this.st, this.opts, this.stairId, this.pickRaw);
   }
 
   /** Esvazia o histórico de pegadas (qualquer ação de desenho passa a ser a última, e Delete não desfaz pegadas antigas). */
@@ -537,3 +520,5 @@ export class StairTool extends ToolBase {
 
 /** A ferramenta é uma Escada? (a interface usa para ler o estado e chamar as ações). */
 export const isStairTool = (t: Tool): t is StairTool => t instanceof StairTool;
+
+export type { StairStatus } from './stairToolTypes.ts';
