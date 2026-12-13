@@ -128,7 +128,11 @@ export function categoriaFiltroDoMaterial(m: Material): CategoriaFiltroBibliotec
 }
 
 /** Chave determinística (16 hex BLAKE3) de cache das esferas PBR (ignora `id`/`name`). */
-export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' | 'light' | 'dark'): string {
+export function hashCacheEsferaMaterial(
+  material: Material,
+  studio?: 'neutral' | 'light' | 'dark' | 'exterior',
+  forma?: { shape?: FormaMiniatura; yawDeg?: number },
+): string {
   const norm = normalizarMaterial(material);
   const payload = {
     color: norm.color.toLowerCase(),
@@ -137,6 +141,9 @@ export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' |
     category: norm.category ?? '',
     aparencia: norm.aparencia ?? null,
     ...(studio && studio !== 'neutral' ? { studio } : {}),
+    // Forma e giro só entram quando fogem do padrão (esfera sem giro): os hashes antigos continuam válidos.
+    ...(forma?.shape && forma.shape !== 'sphere' ? { shape: forma.shape } : {}),
+    ...(forma?.yawDeg ? { yaw: Math.round(forma.yawDeg) } : {}),
   };
   return blake3OfText(JSON.stringify(payload)).slice(0, 16);
 }
@@ -389,4 +396,59 @@ export function slotsDoElementoComMaterial(project: Project, elementId: Id, mate
     }
   }
   return out;
+}
+
+/** Forma do objeto na miniatura: esfera, pano dobrado (tecido) ou placa com relevo (piso/revestimento). */
+export type FormaMiniatura = 'sphere' | 'cloth' | 'slab';
+
+/** Forma da miniatura por categoria: tecido = pano; madeira, pedra, concreto e cerâmica = placa; o resto = esfera. */
+export function formaMiniaturaDoMaterial(m: Pick<Material, 'id' | 'name' | 'category'>): FormaMiniatura {
+  const cat = categoriaDeMaterial(m);
+  if (cat === 'tecido') return 'cloth';
+  if (cat === 'madeira' || cat === 'pedra' || cat === 'concreto' || cat === 'ceramica' || cat === 'ceramicaPolida') return 'slab';
+  return 'sphere';
+}
+
+export type FiltroUsoBiblioteca = 'todos' | 'em-uso' | 'nao-usados';
+
+export interface FiltroBiblioteca {
+  busca?: string;
+  categoria?: CategoriaFiltroBiblioteca;
+  somenteFavoritos?: boolean;
+  uso?: FiltroUsoBiblioteca;
+}
+
+export interface ResultadoBiblioteca {
+  itens: Material[];
+  /** Contagens sobre o universo já filtrado por busca/categoria/favoritos (para os rótulos dos chips). */
+  contagens: { todos: number; emUso: number; naoUsados: number };
+}
+
+/**
+ * Filtra a biblioteca única de materiais: busca por nome/id, categoria, favoritos e uso no projeto
+ * (`Em uso` = algum elemento usa; `Não usados` = nenhum). Mesma função para o gerenciador, os componentes e
+ * o editor de móveis.
+ */
+export function filtrarBibliotecaMateriais(
+  materiais: readonly Material[],
+  usados: ReadonlySet<Id>,
+  favoritos: ReadonlySet<Id>,
+  filtro: FiltroBiblioteca = {},
+): ResultadoBiblioteca {
+  const q = (filtro.busca ?? '').trim().toLowerCase();
+  const base = materiais.filter((m) => {
+    if (filtro.categoria && filtro.categoria !== 'todos' && categoriaFiltroDoMaterial(m) !== filtro.categoria) return false;
+    if (filtro.somenteFavoritos && !favoritos.has(m.id)) return false;
+    if (q && !m.name.toLowerCase().includes(q) && !m.id.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const emUso = base.filter((m) => usados.has(m.id)).length;
+  const uso = filtro.uso ?? 'todos';
+  const itens = uso === 'em-uso' ? base.filter((m) => usados.has(m.id)) : uso === 'nao-usados' ? base.filter((m) => !usados.has(m.id)) : base;
+  return { itens, contagens: { todos: base.length, emUso, naoUsados: base.length - emUso } };
+}
+
+/** Ids de materiais em uso no projeto (elementos, tipos e sobreposições), a partir de [`listarMateriaisNaCena`]. */
+export function idsMateriaisEmUso(project: Project): Set<Id> {
+  return new Set(listarMateriaisNaCena(project).map((u) => u.materialId));
 }

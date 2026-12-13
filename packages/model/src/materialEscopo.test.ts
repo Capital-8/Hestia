@@ -107,3 +107,52 @@ describe('comandosSubstituirMaterial', () => {
     expect(comandosSubstituirMaterial(p, 'mat_nada', alvoMat)).toEqual([]);
   });
 });
+
+import {
+  DEFAULT_MATERIALS,
+  filtrarBibliotecaMateriais,
+  formaMiniaturaDoMaterial,
+  hashCacheEsferaMaterial,
+  idsMateriaisEmUso,
+} from './index.ts';
+
+describe('miniaturas e biblioteca', () => {
+  it('forma da miniatura segue a categoria', () => {
+    const f = (name: string, category?: string) => formaMiniaturaDoMaterial({ id: name, name, ...(category ? { category } : {}) });
+    expect(f('Veludo cinza')).toBe('cloth');
+    expect(f('Carvalho natural')).toBe('slab');
+    expect(f('Mármore branco')).toBe('slab');
+    expect(f('Porcelanato polido')).toBe('slab');
+    expect(f('Aço escovado')).toBe('sphere');
+    expect(f('Tinta branca')).toBe('sphere');
+  });
+
+  it('hash de cache distingue forma e giro e mantém os hashes antigos', () => {
+    const m = DEFAULT_MATERIALS[0]!;
+    const base = hashCacheEsferaMaterial(m);
+    expect(hashCacheEsferaMaterial(m, 'neutral', { shape: 'sphere', yawDeg: 0 })).toBe(base);
+    expect(hashCacheEsferaMaterial(m, 'neutral', { shape: 'cloth' })).not.toBe(base);
+    expect(hashCacheEsferaMaterial(m, 'neutral', { shape: 'slab', yawDeg: 30 })).not.toBe(hashCacheEsferaMaterial(m, 'neutral', { shape: 'slab' }));
+    expect(hashCacheEsferaMaterial(m, 'exterior')).not.toBe(hashCacheEsferaMaterial(m, 'dark'));
+  });
+
+  it('filtros: busca, categoria, favoritos, em uso e não usados com contagens', () => {
+    const p = cena();
+    const usados = idsMateriaisEmUso(p);
+    expect(usados.has('mat_tinta')).toBe(true);
+    const mats = [
+      { ...DEFAULT_MATERIALS[0]!, id: 'mat_tinta', name: 'Tinta' },
+      { ...DEFAULT_MATERIALS[0]!, id: 'mat_a', name: 'Carvalho', category: 'wood' },
+      { ...DEFAULT_MATERIALS[0]!, id: 'mat_b', name: 'Mármore' },
+    ];
+    const fav = new Set(['mat_b']);
+    const todos = filtrarBibliotecaMateriais(mats, usados, fav);
+    expect(todos.itens).toHaveLength(3);
+    expect(todos.contagens).toEqual({ todos: 3, emUso: 1, naoUsados: 2 });
+    expect(filtrarBibliotecaMateriais(mats, usados, fav, { uso: 'em-uso' }).itens.map((m) => m.id)).toEqual(['mat_tinta']);
+    expect(filtrarBibliotecaMateriais(mats, usados, fav, { uso: 'nao-usados' }).itens).toHaveLength(2);
+    expect(filtrarBibliotecaMateriais(mats, usados, fav, { somenteFavoritos: true }).itens.map((m) => m.id)).toEqual(['mat_b']);
+    expect(filtrarBibliotecaMateriais(mats, usados, fav, { busca: 'carv' }).itens.map((m) => m.id)).toEqual(['mat_a']);
+    expect(filtrarBibliotecaMateriais(mats, usados, fav, { categoria: 'madeira' }).itens.map((m) => m.id)).toEqual(['mat_a']);
+  });
+});
