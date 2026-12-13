@@ -666,8 +666,32 @@ impl CelestialState {
         let solar_obscuration = circle_overlap_fraction(sun_ang_rad, moon_ang_rad, solar_separation_rad);
 
         let anti_sun_eq = [-sun_u_geo[0], -sun_u_geo[1], -sun_u_geo[2]];
-        let earth_shadow_dir_world = enu_to_world(eq_to_enu(anti_sun_eq, east_eq, north_eq, up_eq), north_off_rad);
         let lunar_shadow_sep = dot3(moon_u_geo, anti_sun_eq).clamp(-1.0, 1.0).acos();
+        // Ancora o eixo da sombra terrestre no mesmo referencial aparente (paralaxe + refração) do disco lunar,
+        // já que paralaxe do observador e refração deslocam igualmente a Lua e a sombra projetada sobre ela.
+        let up_geo_proj = sub(pole_eq, [moon_u_geo[0] * dot3(pole_eq, moon_u_geo), moon_u_geo[1] * dot3(pole_eq, moon_u_geo), moon_u_geo[2] * dot3(pole_eq, moon_u_geo)]);
+        let up_geo = if len3(up_geo_proj) > 1e-6 { norm3(up_geo_proj) } else { [0.0, 0.0, 1.0] };
+        let enu_up_geo = eq_to_enu(up_geo, east_eq, north_eq, up_eq);
+        let up_geo_world = enu_to_world(enu_up_geo, north_off_rad);
+        let mg_enu = eq_to_enu(moon_u_geo, east_eq, north_eq, up_eq);
+        let mg_world = enu_to_world(mg_enu, north_off_rad);
+        let anti_world = enu_to_world(eq_to_enu(anti_sun_eq, east_eq, north_eq, up_eq), north_off_rad);
+        let mg_w = [f64::from(mg_world[0]), f64::from(mg_world[1]), f64::from(mg_world[2])];
+        let ug_w = [f64::from(up_geo_world[0]), f64::from(up_geo_world[1]), f64::from(up_geo_world[2])];
+        let rg_w = norm3(cross3(mg_w, ug_w));
+        let aw = [f64::from(anti_world[0]), f64::from(anti_world[1]), f64::from(anti_world[2])];
+        let dx_shadow = dot3(aw, rg_w);
+        let dy_shadow = dot3(aw, ug_w);
+        let dz_shadow = dot3(aw, mg_w);
+        let earth_shadow_dir_world = {
+            let v = [
+                md[0] * dz_shadow + right_m[0] * dx_shadow + up_m[0] * dy_shadow,
+                md[1] * dz_shadow + right_m[1] * dx_shadow + up_m[1] * dy_shadow,
+                md[2] * dz_shadow + right_m[2] * dx_shadow + up_m[2] * dy_shadow,
+            ];
+            let vn = norm3(v);
+            [vn[0] as f32, vn[1] as f32, vn[2] as f32]
+        };
         let pi_sun = (EARTH_EQ_RADIUS_KM / sun_dist_km).asin();
         let pi_moon = (EARTH_EQ_RADIUS_KM / moon_dist_km).asin();
         let s_sun = (SUN_RADIUS_KM / sun_dist_km).asin();

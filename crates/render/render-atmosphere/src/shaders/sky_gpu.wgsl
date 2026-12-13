@@ -20,6 +20,16 @@ struct SkyFrame {
     geometry: vec4<f32>,
 };
 
+struct AstroFrame {
+    moon_dir_rad: vec4<f32>,
+    moon_right_flat: vec4<f32>,
+    moon_up_phase: vec4<f32>,
+    sun_true_rad: vec4<f32>,
+    eclipse_shadow: vec4<f32>,
+    eclipse_extra: vec4<f32>,
+    night_params: vec4<f32>,
+};
+
 @group(0) @binding(0) var<uniform> sky: SkyFrame;
 @group(1) @binding(0) var rayleigh_lut: texture_2d_array<f32>;
 @group(1) @binding(1) var mie_lut: texture_2d_array<f32>;
@@ -27,6 +37,9 @@ struct SkyFrame {
 @group(1) @binding(3) var transmittance_tex: texture_2d<f32>;
 @group(1) @binding(4) var lut_sampler: sampler;
 @group(1) @binding(5) var nishita_tex: texture_2d<f32>;
+@group(1) @binding(6) var<uniform> astro: AstroFrame;
+@group(1) @binding(7) var moon_albedo_tex: texture_2d<f32>;
+@group(1) @binding(8) var moon_normal_tex: texture_2d<f32>;
 
 struct VsOut {
     @builtin(position) position: vec4<f32>,
@@ -159,30 +172,254 @@ const SUN_AUREOLE_EDGE: f32 = 0.0004;
 const SUN_AUREOLE_POWER: f32 = 2.2;
 // Alcance máximo da aréola em raios solares (além disso o céu do espalhamento já domina).
 const SUN_AUREOLE_RANGE: f32 = 60.0;
+const TAU: f32 = 6.28318530718;
+// Fator de superfície do regolito lunar em plena luz solar (calibrado para ~0,28 lx no topo da atmosfera em lua cheia).
+const MOON_SURFACE_BASE: f32 = 22000.0;
 
-/// Disco solar físico (`E_c · T_sun / Ω`) com limbo escurecido, borda suavizada em ~0,02° e aréola circunsolar.
+fn flatten_offset_horiz(dir: vec3<f32>, center: vec3<f32>, flatten: f32) -> vec3<f32> {
+    let dv = dir - center * dot(dir, center);
+    if (flatten >= 0.999) {
+        return dv;
+    }
+    let up_proj = vec3<f32>(0.0, 0.0, 1.0) - center * center.z;
+    let up_len = length(up_proj);
+    let up_h = select(vec3<f32>(0.0, 1.0, 0.0), up_proj / max(up_len, 1e-6), up_len > 1e-4);
+    let v_comp = dot(dv, up_h);
+    return dv + up_h * (v_comp * (1.0 / max(flatten, 0.45) - 1.0));
+}
+
+/// Distância angular normalizada `(r_disk, px, py)` no plano tangente da Lua (com achatamento no horizonte).
+fn moon_disk_coords(dir: vec3<f32>) -> vec3<f32> {
+    let moon_d = normalize(astro.moon_dir_rad.xyz);
+    let moon_r = astro.moon_dir_rad.w;
+    if (moon_r <= 0.0 || dot(dir, moon_d) < 0.96) {
+        return vec3<f32>(100.0, 0.0, 0.0);
+    }
+    let dv = flatten_offset_horiz(dir, moon_d, astro.moon_right_flat.w);
+    let px = dot(dv, astro.moon_right_flat.xyz) / moon_r;
+    let py = dot(dv, astro.moon_up_phase.xyz) / moon_r;
+    return vec3<f32>(sqrt(px * px + py * py), px, py);
+}
+
+/// Disco solar físico (`E_c · T_sun / Ω`) com tamanho real, achatamento, limbo escurecido, eclipse solar e coroa.
 fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
-    let sun = normalize(sky.sun_dir.xyz);
-    let radius = sky.geometry.x;
-    // Ângulo ao centro do sol sem o erro de `acos` perto de 0: `θ = 2·asin(|d − s| / 2)`.
-    let theta = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0));
+    let astro_on = astro.night_params.w > 0.5;
+    let sun = select(normalize(sky.sun_dir.xyz), normalize(astro.sun_true_rad.xyz), astro_on && astro.sun_true_rad.w > 0.0);
+    let radius = select(sky.geometry.x, astro.sun_true_rad.w, astro_on && astro.sun_true_rad.w > 0.0);
+    let flatten = select(1.0, astro.eclipse_extra.z, astro_on);
+    let near_sun = dot(dir, sun) > 0.99;
+    let dv_flat = select(dir - sun * dot(dir, sun), flatten_offset_horiz(dir, sun, flatten), near_sun && flatten < 0.999);
+    // Ângulo ao centro do sol sem o erro de `acos` perto de 0: `θ = 2·asin(|d − s| / 2)` (ou achatado perto do disco).
+    let theta_sph = 2.0 * asin(clamp(0.5 * length(dir - sun), 0.0, 1.0));
+    let theta = select(theta_sph, length(dv_flat), near_sun && flatten < 0.999);
     let omega = PI * radius * radius;
     let t = sun_transmittance(clamp(sun.z, -1.0, 1.0));
     let base = sun_illuminance() * t / omega;
-    let x = theta / radius;
+    let x = theta / max(radius, 1e-5);
     var level = 0.0;
     if (x < 1.0) {
         let mu = sqrt(max(1.0 - x * x, 0.0));
         let limb = (1.0 - SUN_LIMB_U * (1.0 - mu)) / (1.0 - SUN_LIMB_U / 3.0);
-        // Borda suave (~0,02°, 9 % do raio) em vez de um degrau.
         let edge = 1.0 - smoothstep(0.91, 1.0, x);
         level = limb * edge;
     }
+    let obsc = select(0.0, clamp(astro.eclipse_extra.y, 0.0, 1.0), astro_on);
     if (x >= 1.0 && x < SUN_AUREOLE_RANGE) {
-        // Fecha em zero no alcance máximo para não deixar degrau.
-        level = SUN_AUREOLE_EDGE * pow(1.0 / x, SUN_AUREOLE_POWER) * (1.0 - smoothstep(0.7 * SUN_AUREOLE_RANGE, SUN_AUREOLE_RANGE, x));
+        let unc = clamp(1.0 - obsc * 0.998, 0.0, 1.0);
+        level = unc * SUN_AUREOLE_EDGE * pow(1.0 / x, SUN_AUREOLE_POWER) * (1.0 - smoothstep(0.7 * SUN_AUREOLE_RANGE, SUN_AUREOLE_RANGE, x));
     }
-    return base * level;
+    var unoccluded = 1.0;
+    var corona = vec3<f32>(0.0);
+    if (astro_on && astro.moon_dir_rad.w > 0.0 && dot(dir, normalize(astro.moon_dir_rad.xyz)) > 0.96) {
+        let mc = moon_disk_coords(dir);
+        unoccluded = smoothstep(0.988, 1.004, mc.x);
+        // Coroa solar e cromosfera emergem suavemente durante a quase-totalidade e a totalidade.
+        if (obsc > 0.85 && mc.x >= 0.992) {
+            let tot_k = pow(smoothstep(0.85, 0.995, obsc), 2.2);
+            let phi = atan2(mc.z, mc.y);
+            let radial_r = max(mc.x - 1.0, 0.0);
+            let streamers = 0.72 + 0.28 * cos(phi * 2.0 - 0.5) * cos(phi * 3.0 + 0.9) + 0.14 * sin(phi * 7.0 + 0.3);
+            let k_corona = (1.45 * exp(-radial_r * 2.1) + 0.42 / pow(mc.x, 2.7)) * streamers * (1.0 - smoothstep(4.5, 9.0, mc.x));
+            let chromo = exp(-radial_r * 38.0) * smoothstep(0.96, 1.0, obsc) * vec3<f32>(1.8, 0.28, 0.48);
+            let corona_rad = (vec3<f32>(1.05, 1.08, 1.15) * k_corona + chromo) * (2400.0 * tot_k) * t;
+            corona = corona_rad * smoothstep(0.992, 1.005, mc.x);
+        }
+    }
+    let hor_fade = select(1.0, smoothstep(-0.04, -0.004, sun.z) * smoothstep(-0.03, 0.002, dir.z), astro_on);
+    return (base * level * unoccluded + corona) * hor_fade;
+}
+
+/// Renderiza o disco lunar completo (albedo, relevo em espaço tangente, fotometria de regolito, luz cinérea e eclipses) + máscara em `a`.
+fn moon_disk_eval(dir: vec3<f32>) -> vec4<f32> {
+    if (astro.night_params.w < 0.5 || astro.moon_dir_rad.w <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    let mc = moon_disk_coords(dir);
+    if (mc.x > 1.015) {
+        return vec4<f32>(0.0);
+    }
+    let disk_mask = 1.0 - smoothstep(0.985, 1.005, mc.x);
+    if (disk_mask <= 0.0) {
+        return vec4<f32>(0.0);
+    }
+    let moon_d = normalize(astro.moon_dir_rad.xyz);
+    let moon_i = max(astro.eclipse_extra.w, 0.0);
+    let scale_c = min(1.0, 0.998 / max(mc.x, 1e-6));
+    let px = mc.y * scale_c;
+    let py = mc.z * scale_c;
+    let pz = sqrt(max(1.0 - px * px - py * py, 0.0));
+    let n_sphere = normalize(astro.moon_right_flat.xyz * px + astro.moon_up_phase.xyz * py - moon_d * pz);
+    let lon = atan2(px, pz);
+    let lat = asin(clamp(py, -1.0, 1.0));
+    let uv = vec2<f32>(0.5 + lon / TAU, 0.5 - lat / PI);
+    let albedo = textureSampleLevel(moon_albedo_tex, lut_sampler, uv, 0.0).rgb;
+    let nm = textureSampleLevel(moon_normal_tex, lut_sampler, uv, 0.0).xyz * 2.0 - vec3<f32>(1.0);
+    let t_raw = astro.moon_right_flat.xyz * pz + moon_d * px;
+    let t_len = length(t_raw);
+    let t_vec = select(astro.moon_right_flat.xyz, t_raw / max(t_len, 1e-6), t_len > 1e-4);
+    let b_vec = normalize(cross(n_sphere, t_vec));
+    let bump_k = 0.72 * smoothstep(0.05, 0.30, pz);
+    let n_lit = normalize(n_sphere + (t_vec * nm.x + b_vec * nm.y) * bump_k);
+
+    let sun_d = normalize(astro.sun_true_rad.xyz);
+    let mu_i_smooth = dot(n_sphere, sun_d);
+    let mu_i_bump = dot(n_lit, sun_d);
+    let mu_r = max(dot(n_sphere, -dir), 0.04);
+    let geom_term = smoothstep(-0.014, 0.024, mu_i_smooth);
+    let mu_i = max(mu_i_bump, 0.0) * geom_term;
+    let phase_deg = acos(clamp(dot(moon_d, -sun_d), -1.0, 1.0)) * (180.0 / PI);
+    let opposition = 1.0 + 0.45 * exp(-phase_deg / 9.0);
+    let regolith = (mu_i / max(mu_i + 0.52 * mu_r + 0.018, 1e-4)) * opposition;
+
+    // Sombra e penumbra da Terra na superfície lunar durante eclipses.
+    var eclipse_rgb = vec3<f32>(1.0);
+    let umbra_r = astro.eclipse_shadow.w;
+    let penumbra_r = astro.eclipse_extra.x;
+    if (penumbra_r > 1e-5) {
+        let shadow_axis = normalize(astro.eclipse_shadow.xyz);
+        let dv_unflat = flatten_offset_horiz(dir, moon_d, astro.moon_right_flat.w);
+        let p_celest = normalize(moon_d + dv_unflat);
+        let sep_shadow = 2.0 * asin(clamp(0.5 * length(p_celest - shadow_axis), 0.0, 1.0));
+        if (sep_shadow < penumbra_r) {
+            let pen_f = smoothstep(umbra_r * 0.96, max(penumbra_r, umbra_r + 1e-4), sep_shadow);
+            let pen_shade = 0.28 + 0.72 * pen_f;
+            let umb_k = 1.0 - smoothstep(umbra_r * 0.88, umbra_r * 1.05, sep_shadow);
+            let umb_core = clamp(1.0 - sep_shadow / max(umbra_r, 1e-4), 0.0, 1.0);
+            let copper = mix(vec3<f32>(0.0024, 0.00046, 0.00005), vec3<f32>(0.00055, 0.00008, 0.00001), umb_core * 0.85);
+            eclipse_rgb = mix(vec3<f32>(pen_shade), copper, umb_k);
+        }
+    }
+
+    let solar_lit = albedo * regolith * MOON_SURFACE_BASE * eclipse_rgb;
+    let earthshine = albedo * vec3<f32>(0.74, 0.92, 1.28) * (2.2 * astro.night_params.z * (0.65 + 0.35 * pz));
+    // Oculta atrás do horizonte e atenua com a transmitância atmosférica do caminho até o olho.
+    let hor_occ = smoothstep(-0.006, 0.003, dir.z);
+    let t_moon = sun_transmittance(clamp(dir.z, -0.02, 1.0));
+    let rad = (solar_lit + earthshine) * moon_i * t_moon * hor_occ * disk_mask;
+    return vec4<f32>(rad, disk_mask * hor_occ);
+}
+
+/// Espalhamento atmosférico noturno alimentado pela Lua + brilho circunlunar + penumbra terrestre sem lua.
+fn night_sky_radiance(dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
+    if (astro.night_params.w < 0.5) {
+        return vec3<f32>(0.0);
+    }
+    var out = vec3<f32>(0.0);
+    let moon_d = normalize(astro.moon_dir_rad.xyz);
+    let moon_lux = astro.night_params.x;
+    let moon_scale = moon_lux / SUN_TOA_ILLUMINANCE_LUX;
+    let moon_gate = smoothstep(-0.18, 0.02, moon_d.z);
+    if (astro.moon_dir_rad.w > 0.0 && moon_scale > 0.0 && moon_gate > 0.0) {
+        let mu_m = clamp(moon_d.z, MU_S_MIN, 1.0);
+        let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate);
+        out += m_scat;
+        // Auréola circunlunar suave (espalhamento fino ao redor do disco).
+        let mc = moon_disk_coords(dir);
+        let halo_r = select(
+            2.0 * asin(clamp(0.5 * length(dir - moon_d), 0.0, 1.0)) / max(astro.moon_dir_rad.w, 1e-4),
+            mc.x,
+            dot(dir, moon_d) > 0.96,
+        );
+        if (halo_r > 0.95 && halo_r < 36.0 && astro.eclipse_extra.w > 0.0) {
+            let t_m = sun_transmittance(clamp(moon_d.z, -0.02, 1.0));
+            let base_m = (MOON_SURFACE_BASE * 0.22 * astro.moon_up_phase.w * astro.eclipse_extra.w) * t_m;
+            let halo = 0.00055 * pow(1.0 / max(halo_r, 1.0), 2.15) * (1.0 - smoothstep(22.0, 36.0, halo_r)) * smoothstep(0.95, 1.05, halo_r);
+            out += base_m * halo * moon_gate;
+        }
+    }
+    // Luminescência atmosférica noturna residual quando o crepúsculo acabou e há céu acima do horizonte.
+    let night_gate = 1.0 - smoothstep(-0.31, -0.14, sun.z);
+    let hor_up = smoothstep(-0.02, 0.06, dir.z);
+    let airglow_band = 1.0 + 0.45 * exp(-max(dir.z, 0.0) * 5.5);
+    out += vec3<f32>(0.00014, 0.00021, 0.00034) * (night_gate * hor_up * airglow_band);
+    return out;
+}
+
+fn hash_u32(x: u32) -> u32 {
+    var v = x * 747796405u + 2891336453u;
+    v = ((v >> ((v >> 28u) + 4u)) ^ v) * 277803737u;
+    return (v >> 22u) ^ v;
+}
+
+fn hash3(cell: vec2<i32>, face: u32, layer: u32) -> vec3<f32> {
+    let s0 = bitcast<u32>(cell.x) * 1973u + bitcast<u32>(cell.y) * 9277u + face * 26699u + layer * 48611u;
+    let h1 = hash_u32(s0);
+    let h2 = hash_u32(h1 + 17u);
+    let h3 = hash_u32(h2 + 53u);
+    return vec3<f32>(f32(h1 & 65535u), f32(h2 & 65535u), f32(h3 & 65535u)) / 65535.0;
+}
+
+fn star_layer(uv_face: vec2<f32>, face: u32, scale: f32, layer: u32, density: f32, amp: f32) -> vec3<f32> {
+    let p = uv_face * scale;
+    let cell = vec2<i32>(floor(p));
+    let f = fract(p);
+    let rnd = hash3(cell, face, layer);
+    if (rnd.x > density) {
+        return vec3<f32>(0.0);
+    }
+    let center = vec2<f32>(0.22 + 0.56 * rnd.y, 0.22 + 0.56 * rnd.z);
+    let d = length(f - center);
+    let r = mix(0.055, 0.115, fract(rnd.x * 13.7));
+    if (d > r * 2.2) {
+        return vec3<f32>(0.0);
+    }
+    let profile = exp(-(d * d) / (r * r * 0.42));
+    let mag = pow(fract(rnd.y * 19.3), 2.8);
+    let tint_k = fract(rnd.z * 23.1);
+    let col = mix(vec3<f32>(0.76, 0.87, 1.24), vec3<f32>(1.24, 0.94, 0.68), tint_k);
+    return col * (profile * (0.04 + 0.96 * mag) * amp);
+}
+
+/// Campo estelar pontual procedural (apenas em `fs_sky`, suprimido pelo disco da Lua e pelo céu diurno).
+fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
+    let star_b = astro.night_params.y;
+    if (astro.night_params.w < 0.5 || star_b <= 0.0 || moon_mask > 0.98) {
+        return vec3<f32>(0.0);
+    }
+    let vis = (1.0 - smoothstep(0.015, 0.35, sky_lum)) * smoothstep(-0.005, 0.05, dir.z) * (1.0 - moon_mask);
+    if (vis <= 0.0) {
+        return vec3<f32>(0.0);
+    }
+    let ad = abs(dir);
+    var face = 0u;
+    var uv = vec2<f32>(0.0);
+    if (ad.x >= ad.y && ad.x >= ad.z) {
+        face = select(1u, 0u, dir.x >= 0.0);
+        uv = dir.yz / ad.x;
+    } else if (ad.y >= ad.x && ad.y >= ad.z) {
+        face = select(3u, 2u, dir.y >= 0.0);
+        uv = dir.xz / ad.y;
+    } else {
+        face = select(5u, 4u, dir.z >= 0.0);
+        uv = dir.xy / ad.z;
+    }
+    let uv01 = uv * 0.5 + 0.5;
+    let galactic = exp(-pow(dot(dir, normalize(vec3<f32>(0.42, -0.78, 0.46))), 2.0) * 14.0);
+    var s = star_layer(uv01, face, 52.0, 1u, 0.24, 0.35);
+    s += star_layer(uv01, face, 108.0, 2u, 0.32 + 0.14 * galactic, 0.12);
+    s += star_layer(uv01, face, 210.0, 3u, 0.22 + 0.28 * galactic, 0.035);
+    let t_star = sun_transmittance(clamp(dir.z, 0.01, 1.0));
+    return s * (vis * star_b) * t_star;
 }
 
 // 0.2.9 — pôr/nascer do sol: horizonte dourado/âmbar e céu alto com faixas saturadas laranja/vermelho,
@@ -249,7 +486,21 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     }
     sky_rgb = sunset_warmth(layered_zenith(sky_rgb, dir, sun), dir, sun);
     sky_rgb = sky_boost(sky_rgb, sun);
-    let radiance = sky_rgb + sun_disk(dir);
+    if (astro.night_params.w > 0.5) {
+        let twi_fade = smoothstep(-0.31, -0.14, sun.z);
+        let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
+        let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
+        sky_rgb *= twi_fade * ecl_dim;
+        if (obsc > 0.88) {
+            let ecl_hor = (1.0 - smoothstep(0.0, 0.24, max(dir.z, 0.0))) * smoothstep(0.88, 1.0, obsc);
+            sky_rgb += vec3<f32>(3.2, 1.25, 0.35) * (ecl_hor * smoothstep(-0.02, 0.05, dir.z));
+        }
+        sky_rgb += night_sky_radiance(dir, sun);
+    }
+    let moon = moon_disk_eval(dir);
+    let sky_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let stars = star_field(dir, sky_lum, moon.a);
+    let radiance = sky_rgb + stars + moon.rgb + sun_disk(dir);
     return vec4<f32>(radiance, 1.0);
 }
 
@@ -281,6 +532,13 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
         sky_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), dir.z, dot(dir, sun));
     }
     sky_rgb = sunset_warmth_impl(layered_zenith(sky_rgb, dir, sun), dir, sun, true);
+    if (astro.night_params.w > 0.5) {
+        let twi_fade = smoothstep(-0.31, -0.14, sun.z);
+        let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
+        let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
+        sky_rgb *= twi_fade * ecl_dim;
+        sky_rgb += night_sky_radiance(dir, sun);
+    }
     let radiance = sky_rgb * sky.geometry.w;
     return vec4<f32>(min(radiance, vec3<f32>(65504.0)), 1.0);
 }

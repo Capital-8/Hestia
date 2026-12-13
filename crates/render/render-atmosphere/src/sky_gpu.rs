@@ -13,13 +13,60 @@
 
 use std::sync::Mutex;
 
-use crate::gpu_params::{SkyUniform, LUT_HDR_SCALE};
+use crate::gpu_params::{AstroUniform, SkyUniform, LUT_HDR_SCALE};
+use crate::moon_textures::{MoonMaps, MOON_TEX_HEIGHT, MOON_TEX_WIDTH};
 use crate::nishita_cpu;
 use crate::tables_gpu::{wgsl_source, AtmosTables};
 use crate::SkyParams;
 
 const NISHITA_TEX_WIDTH: u32 = 128;
 const NISHITA_TEX_HEIGHT: u32 = 128;
+
+fn upload_rgba_tex(
+    device: &wgpu::Device,
+    queue: &wgpu::Queue,
+    label: &str,
+    format: wgpu::TextureFormat,
+    width: u32,
+    height: u32,
+    rgba: &[u8],
+) -> (wgpu::Texture, wgpu::TextureView) {
+    let tex = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some(label),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: 1,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture: &tex,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        rgba,
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(width * 4),
+            rows_per_image: Some(height),
+        },
+        wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+    );
+    let view = tex.create_view(&wgpu::TextureViewDescriptor::default());
+    (tex, view)
+}
 
 /// Shader do céu (ponto de entrada `vs_fullscreen` + `fs_sky`).
 pub const SKY_WGSL: &str = include_str!("shaders/sky_gpu.wgsl");
@@ -48,6 +95,9 @@ pub struct SkyGpu {
     sky_irradiance: wgpu::Texture,
     sky_irradiance_view: wgpu::TextureView,
     nishita_tex: wgpu::Texture,
+    astro_uniform: wgpu::Buffer,
+    _moon_albedo_tex: wgpu::Texture,
+    _moon_normal_tex: wgpu::Texture,
     nishita_mode: bool,
     /// 0.2.9: visual do céu em camadas empacotado em `camera_pos.w` (1,0 = céu de sempre).
     look: std::cell::Cell<f32>,
@@ -148,6 +198,36 @@ impl SkyGpu {
                     },
                     count: None,
                 },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: wgpu::BufferSize::new(std::mem::size_of::<AstroUniform>() as u64),
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 7,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 8,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let occlusion_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -238,6 +318,32 @@ impl SkyGpu {
                 resource: capture_uniform.as_entire_binding(),
             }],
         });
+        let astro_uniform = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.sky.astro"),
+            size: std::mem::size_of::<AstroUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        queue.write_buffer(&astro_uniform, 0, bytemuck::bytes_of(&AstroUniform::disabled()));
+        let moon_maps = MoonMaps::load();
+        let (moon_albedo_tex, moon_albedo_view) = upload_rgba_tex(
+            device,
+            queue,
+            "hestia.sky.moon.albedo",
+            wgpu::TextureFormat::Rgba8UnormSrgb,
+            MOON_TEX_WIDTH,
+            MOON_TEX_HEIGHT,
+            &moon_maps.albedo_rgba,
+        );
+        let (moon_normal_tex, moon_normal_view) = upload_rgba_tex(
+            device,
+            queue,
+            "hestia.sky.moon.normal",
+            wgpu::TextureFormat::Rgba8Unorm,
+            MOON_TEX_WIDTH,
+            MOON_TEX_HEIGHT,
+            &moon_maps.normal_rgba,
+        );
         let sky_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.sky.inputs"),
             layout: &sky_layout,
@@ -265,6 +371,18 @@ impl SkyGpu {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: wgpu::BindingResource::TextureView(&nishita_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: astro_uniform.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: wgpu::BindingResource::TextureView(&moon_albedo_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: wgpu::BindingResource::TextureView(&moon_normal_view),
                 },
             ],
         });
@@ -377,6 +495,9 @@ impl SkyGpu {
             sky_irradiance,
             sky_irradiance_view,
             nishita_tex,
+            astro_uniform,
+            _moon_albedo_tex: moon_albedo_tex,
+            _moon_normal_tex: moon_normal_tex,
             nishita_mode: false,
             look: std::cell::Cell::new(1.0),
             nishita_scale_to_lut: 1.0,
@@ -476,6 +597,11 @@ impl SkyGpu {
     #[must_use]
     pub fn look(&self) -> f32 {
         self.look.get()
+    }
+
+    /// Atualiza os parâmetros astronômicos (Lua, Sol real, eclipses e estrelas) para o próximo passe.
+    pub fn set_astronomy(&self, queue: &wgpu::Queue, astro: &AstroUniform) {
+        queue.write_buffer(&self.astro_uniform, 0, bytemuck::bytes_of(astro));
     }
 
     /// Grava o uniforme do quadro a partir de [`SkyParams`] (direção do sol normalizada).
