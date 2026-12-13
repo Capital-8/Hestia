@@ -1,8 +1,9 @@
 import { malhaDosCorpos, type CorpoResolvido, type Malha } from '@hestia/engine';
+import type { Material } from '@hestia/model';
 import * as THREE from 'three';
 import { corDoCorpo, corpoVisivel3d, esferaDaMalhaDosCorpos } from './corposVisual.ts';
 import { geometriaDaMalha, type NivelDetalhe3d } from './logica.ts';
-import { malhaDaPeca } from './visualizadorPecas.ts';
+import { aplicarAparenciaEditor, malhaDaPeca, type ContextoAparenciaPecas } from './visualizadorPecas.ts';
 
 /*
  * Malhas dos corpos na cena do editor (ficha B2). Um `Mesh` por corpo, com normais suaves (vêm prontas de `malhaDosCorpos`).
@@ -19,11 +20,17 @@ interface CorpoNaCena {
 /** Opacidade do corpo vazio (fantasma), igual à da peça vazia. */
 const OPACIDADE_VAZIO = 0.35;
 
-function criarMaterialCorpo(corpo: CorpoResolvido, materiais: Readonly<Record<string, string>>, opacidadePadrao: number): THREE.MeshStandardMaterial {
+function criarMaterialCorpo(
+  corpo: CorpoResolvido,
+  materiais: Readonly<Record<string, string>>,
+  opacidadePadrao: number,
+  contexto?: ContextoAparenciaPecas,
+): THREE.MeshStandardMaterial {
   const vazio = corpo.vazio;
   const opacidade = vazio ? OPACIDADE_VAZIO : opacidadePadrao;
-  return new THREE.MeshStandardMaterial({
-    color: corDoCorpo(corpo, materiais),
+  const visual: Material | undefined = corpo.material === null ? undefined : contexto?.materiaisVisuais?.[corpo.material];
+  const mat = new THREE.MeshStandardMaterial({
+    color: visual !== undefined ? visual.color : corDoCorpo(corpo, materiais),
     metalness: 0.02,
     roughness: 0.72,
     side: THREE.DoubleSide,
@@ -31,6 +38,7 @@ function criarMaterialCorpo(corpo: CorpoResolvido, materiais: Readonly<Record<st
     opacity: opacidade,
     depthWrite: !vazio,
   });
+  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
 }
 
 export class CorposNaCena {
@@ -39,7 +47,7 @@ export class CorposNaCena {
   private malhas: Malha[] = [];
 
   /** Recria as malhas dos corpos. Lista vazia: não chama `malhaDosCorpos` (custo zero para famílias sem corpos). */
-  definir(corpos: readonly CorpoResolvido[], materiais: Readonly<Record<string, string>>, opacidade: number, detalhe: NivelDetalhe3d): void {
+  definir(corpos: readonly CorpoResolvido[], materiais: Readonly<Record<string, string>>, opacidade: number, detalhe: NivelDetalhe3d, contexto?: ContextoAparenciaPecas): void {
     this.limpar();
     if (corpos.length === 0) return;
     const { solidas, vazios } = malhaDosCorpos([...corpos]);
@@ -47,7 +55,7 @@ export class CorposNaCena {
       const malha = malhaDaPeca(corpo.vazio ? vazios : solidas, indice);
       if (malha.indices.length === 0) return;
       const geometria = geometriaDaMalha(malha);
-      const material = criarMaterialCorpo(corpo, materiais, opacidade);
+      const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto);
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${corpo.nome} #${corpo.indice}`;
       mesh.visible = corpoVisivel3d(corpo, detalhe);

@@ -1,7 +1,16 @@
+import {
+  MAPA_MATERIAL_PECA,
+  materialDoCatalogoUnico,
+  materialProjetoDoCatalogo,
+  type GrupoMovel,
+} from '../catalogoMateriaisUnico.ts';
 import type { Component, Material } from '../types.ts';
 import type { PapelPeca } from './tipos.ts';
 
-/** Catálogo padrão de acabamentos de marcenaria, pedras, vidros e metais para móveis no 3D. */
+/**
+ * Catálogo padrão de acabamentos de marcenaria, pedras, vidros, metais e tecidos para móveis no 3D.
+ * 0.2.9: a fonte é o catálogo ÚNICO (`catalogoMateriaisUnico.ts`); aqui só ficam a visão e os apelidos antigos.
+ */
 export type IdAcabamentoMovel =
   | 'comp_freijo'
   | 'comp_carvalho'
@@ -20,12 +29,21 @@ export type IdAcabamentoMovel =
   | 'comp_madeira_clara'
   | 'comp_aluminio'
   | 'comp_cobre'
-  | 'comp_tecido_linho';
+  | 'comp_tecido_linho'
+  | 'comp_tecido_couro'
+  | 'comp_tecido_couro_sintetico'
+  | 'comp_tecido_veludo'
+  | 'comp_tecido_camurca'
+  | 'comp_tecido_algodao'
+  | 'comp_tecido_chenille'
+  | 'comp_tecido_la'
+  | 'comp_tecido_voil'
+  | 'comp_tecido_blackout';
 
 export interface AcabamentoMovel {
   id: IdAcabamentoMovel;
   nome: string;
-  grupo: 'madeira' | 'laca' | 'pedra' | 'vidro' | 'metal' | 'tecido';
+  grupo: GrupoMovel;
   cor: string;
   gloss: number;
   opacity: number;
@@ -47,26 +65,83 @@ export const MATERIAIS_PACOTE_MOVEIS: readonly string[] = [
   'mat_vidro_fume',
 ];
 
-export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = [
-  { id: 'comp_carvalho', nome: 'MDF Carvalho Natural', grupo: 'madeira', cor: '#c9a176', gloss: 0.25, opacity: 1, materialProjetoId: 'mat_carvalho_claro' },
-  { id: 'comp_freijo', nome: 'MDF Louro Freijó', grupo: 'madeira', cor: '#9e6b43', gloss: 0.28, opacity: 1, materialProjetoId: 'mat_freijo' },
-  { id: 'comp_nogueira', nome: 'MDF Nogueira Escura', grupo: 'madeira', cor: '#5c3c28', gloss: 0.28, opacity: 1, materialProjetoId: 'mat_nogueira' },
-  { id: 'comp_branco', nome: 'Laca Branca Acetinada', grupo: 'laca', cor: '#f4f4f1', gloss: 0.42, opacity: 1, materialProjetoId: 'mat_laca_branca' },
-  { id: 'comp_offwhite', nome: 'Laca Off-White', grupo: 'laca', cor: '#e6dfd3', gloss: 0.4, opacity: 1, materialProjetoId: 'mat_mdf_branco' },
-  { id: 'comp_grafite', nome: 'Laca Grafite Fosca', grupo: 'laca', cor: '#3c4046', gloss: 0.3, opacity: 1, materialProjetoId: 'mat_laca_preta' },
-  { id: 'comp_sage', nome: 'Laca Verde Sage', grupo: 'laca', cor: '#7d8f82', gloss: 0.35, opacity: 1 },
-  { id: 'comp_calacatta', nome: 'Quartzo Calacatta', grupo: 'pedra', cor: '#f0ede6', gloss: 0.65, opacity: 1, materialProjetoId: 'mat_quartzo_branco' },
-  { id: 'comp_preto_sg', nome: 'Granito Preto São Gabriel', grupo: 'pedra', cor: '#25272b', gloss: 0.68, opacity: 1, materialProjetoId: 'mat_granito_sao_gabriel' },
-  { id: 'comp_vidro_fume', nome: 'Vidro Reflecta Fumê', grupo: 'vidro', cor: '#49525c', gloss: 0.9, opacity: 0.42, materialProjetoId: 'mat_vidro_fume' },
-  { id: 'comp_vidro_incolor', nome: 'Vidro Incolor', grupo: 'vidro', cor: '#cfe6ea', gloss: 0.9, opacity: 0.3, materialProjetoId: 'mat_vidro' },
-  { id: 'comp_vidro_bronze', nome: 'Vidro Bronze', grupo: 'vidro', cor: '#8a6a4a', gloss: 0.9, opacity: 0.4, materialProjetoId: 'mat_vidro_bronze' },
-  { id: 'comp_vidro_verde', nome: 'Vidro Verde', grupo: 'vidro', cor: '#5f8f7f', gloss: 0.9, opacity: 0.4, materialProjetoId: 'mat_vidro_verde' },
-  { id: 'comp_marmore_escuro', nome: 'Mármore Nero Marquina', grupo: 'pedra', cor: '#2b2d31', gloss: 0.7, opacity: 1, materialProjetoId: 'mat_granito_sao_gabriel' },
-  { id: 'comp_madeira_clara', nome: 'MDF Madeira Clara', grupo: 'madeira', cor: '#e2c9a0', gloss: 0.25, opacity: 1, materialProjetoId: 'mat_carvalho_claro' },
-  { id: 'comp_aluminio', nome: 'Alumínio Escovado', grupo: 'metal', cor: '#b9bec4', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_inox' },
-  { id: 'comp_cobre', nome: 'Bronze / Cobre', grupo: 'metal', cor: '#b47a4c', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_aluminio_bronze' },
-  { id: 'comp_tecido_linho', nome: 'Tecido Linho', grupo: 'tecido', cor: '#bfb7ab', gloss: 0.12, opacity: 1 },
-];
+const gruposMoveis: Readonly<Record<string, GrupoMovel>> = Object.fromEntries(
+  (
+    [
+      ['comp_carvalho', 'madeira'],
+      ['comp_freijo', 'madeira'],
+      ['comp_nogueira', 'madeira'],
+      ['comp_branco', 'laca'],
+      ['comp_offwhite', 'laca'],
+      ['comp_grafite', 'laca'],
+      ['comp_sage', 'laca'],
+      ['comp_calacatta', 'pedra'],
+      ['comp_preto_sg', 'pedra'],
+      ['comp_vidro_fume', 'vidro'],
+      ['comp_vidro_incolor', 'vidro'],
+      ['comp_vidro_bronze', 'vidro'],
+      ['comp_vidro_verde', 'vidro'],
+      ['comp_marmore_escuro', 'pedra'],
+      ['comp_madeira_clara', 'madeira'],
+      ['comp_aluminio', 'metal'],
+      ['comp_cobre', 'metal'],
+      ['comp_tecido_linho', 'tecido'],
+      ['comp_tecido_couro', 'tecido'],
+      ['comp_tecido_couro_sintetico', 'tecido'],
+      ['comp_tecido_veludo', 'tecido'],
+      ['comp_tecido_camurca', 'tecido'],
+      ['comp_tecido_algodao', 'tecido'],
+      ['comp_tecido_chenille', 'tecido'],
+      ['comp_tecido_la', 'tecido'],
+      ['comp_tecido_voil', 'tecido'],
+      ['comp_tecido_blackout', 'tecido'],
+    ] as const
+  ).map(([id, grupo]) => [id, grupo]),
+);
+
+/** Visão de móvel do catálogo único, na ordem em que os materiais aparecem no seletor. */
+export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = (
+  [
+    'comp_carvalho',
+    'comp_freijo',
+    'comp_nogueira',
+    'comp_branco',
+    'comp_offwhite',
+    'comp_grafite',
+    'comp_sage',
+    'comp_calacatta',
+    'comp_preto_sg',
+    'comp_vidro_fume',
+    'comp_vidro_incolor',
+    'comp_vidro_bronze',
+    'comp_vidro_verde',
+    'comp_marmore_escuro',
+    'comp_madeira_clara',
+    'comp_aluminio',
+    'comp_cobre',
+    'comp_tecido_linho',
+    'comp_tecido_couro',
+    'comp_tecido_couro_sintetico',
+    'comp_tecido_veludo',
+    'comp_tecido_camurca',
+    'comp_tecido_algodao',
+    'comp_tecido_chenille',
+    'comp_tecido_la',
+    'comp_tecido_voil',
+    'comp_tecido_blackout',
+  ] as const
+).map((id) => {
+  const m = materialDoCatalogoUnico(id)!;
+  return {
+    id,
+    nome: m.name,
+    grupo: gruposMoveis[id] ?? 'madeira',
+    cor: m.color,
+    gloss: m.gloss,
+    opacity: m.opacity,
+    ...(materialProjetoDoCatalogo(id) !== undefined ? { materialProjetoId: materialProjetoDoCatalogo(id) } : {}),
+  } as AcabamentoMovel;
+});
 
 export const MAPA_ACABAMENTOS: Readonly<Record<string, AcabamentoMovel>> = Object.fromEntries(
   ACABAMENTOS_MOVEIS.map((a) => [a.id, a]),
@@ -79,7 +154,7 @@ export const MATERIAL_MOVEL_PADRAO = 'comp_carvalho';
  * Opções de material de um CORPO quando a família é um móvel (marcenaria/mobiliário): madeira, MDF/laca, tecido, metal
  * e vidro do catálogo de acabamentos. Em família de instalações continua valendo `OPCOES_MATERIAL_CORPO`.
  */
-export const OPCOES_MATERIAL_MOVEL: ReadonlyArray<{ apelido: string; nome: string; grupo: AcabamentoMovel['grupo'] }> =
+export const OPCOES_MATERIAL_MOVEL: ReadonlyArray<{ apelido: string; nome: string; grupo: GrupoMovel }> =
   ACABAMENTOS_MOVEIS.map((a) => ({ apelido: a.id, nome: a.nome, grupo: a.grupo }));
 
 /** `true` para um id conhecido do catálogo de acabamentos de móvel. */
@@ -95,17 +170,21 @@ const PAPEL_PARA_PROJETO: Readonly<Record<string, string>> = {
   comp_rodape: 'mat_laca_preta',
 };
 
-/** Material PBR do pacote associado a um id de acabamento ou papel base de componente (`comp_*`). */
+/** Material PBR do pacote associado a um id de acabamento, papel base (`comp_*`) ou apelido antigo. */
 export function materialProjetoDoAcabamento(id: string): string | undefined {
-  return MAPA_ACABAMENTOS[id]?.materialProjetoId ?? PAPEL_PARA_PROJETO[id];
+  const canonico = MAPA_MATERIAL_PECA[id] ?? id;
+  return materialProjetoDoCatalogo(id) ?? PAPEL_PARA_PROJETO[id] ?? materialProjetoDoCatalogo(canonico) ?? PAPEL_PARA_PROJETO[canonico];
 }
 
 /** Chaves opcionais gravadas em `component.values` para escolher o acabamento no projeto. */
 export type ChaveAcabamentoInstancia = 'acabCorpo' | 'acabPorta' | 'acabTampo';
 
-/** Material visual completo para `Materiais3D` a partir de um acabamento. */
+/**
+ * Material visual completo para `Materiais3D` a partir de um acabamento. 0.2.9: aparência (textura procedural,
+ * escala/veio, rugosidade, sheen) vem do catálogo único — a mesma do editor de móveis e da exportação ao render.
+ */
 export function materialDoAcabamento(a: AcabamentoMovel): Material {
-  return {
+  return materialDoCatalogoUnico(a.id) ?? {
     id: a.id,
     name: a.nome,
     color: a.cor,
@@ -138,7 +217,16 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_nogueira: 'comp_nogueira',
   mat_porcelanato: 'comp_branco',
   mat_ceramica_revestimento: 'comp_offwhite',
-  mat_tecido_linho: 'comp_offwhite',
+  mat_tecido_linho: 'comp_tecido_linho',
+  mat_couro: 'comp_tecido_couro',
+  mat_couro_sintetico: 'comp_tecido_couro_sintetico',
+  mat_veludo: 'comp_tecido_veludo',
+  mat_camurca: 'comp_tecido_camurca',
+  mat_algodao: 'comp_tecido_algodao',
+  mat_chenille: 'comp_tecido_chenille',
+  mat_la_tecido: 'comp_tecido_la',
+  mat_voil: 'comp_tecido_voil',
+  mat_blackout: 'comp_tecido_blackout',
   mat_terracota: 'comp_cobre',
   mat_areia: 'comp_madeira_clara',
   mat_azul_petroleo: 'comp_sage',

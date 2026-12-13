@@ -180,6 +180,7 @@ const EDITAR_PERIMETRO: Record<SketchTarget, { pt: string; en: string }> = {
   slab: { pt: 'Editar perímetro da laje', en: 'Edit Slab Perimeter' },
   ceiling: { pt: 'Editar perímetro do forro', en: 'Edit Ceiling Perimeter' },
   filledRegion: { pt: 'Editar perímetro da região', en: 'Edit Region Perimeter' },
+  pool: { pt: 'Editar contorno da piscina', en: 'Edit Pool Outline' },
 };
 
 /**

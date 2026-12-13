@@ -27,6 +27,7 @@ import {
   makeTerrainRegion,
   makeMass,
   makeRamp,
+  makePool,
   makeRoof,
   makeRoom,
   makeSlab,
@@ -98,6 +99,7 @@ const CASOS: Record<Element['kind'], Caso> = {
     // A rampa é um caso à parte (precisa de nível de topo); ver o teste dedicado abaixo.
     projeto: () => com(),
   },
+  pool: { entra: true, projeto: () => com({ type: 'addPool', pool: makePool({ id: 'p1', levelId: 'lv_0', typeId: 'pool_alvenaria', shape: 'rect', params: { center: v(60, 60), width: 4, length: 8 } }) }), alvo: [v(58, 56), v(62, 64)] },
   railing: {
     entra: true,
     projeto: () =>

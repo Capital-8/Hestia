@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { TEXTURAS_BASICAS_MAPAS } from '@hestia/model';
 import { mapasDaTextura, type MapaResolvido } from '@hestia/io';
-import { prepararMapa, type MapasTextura3D, type TexturasProvedor3D } from '@hestia/render';
+import { obterTexturasAcabamento, prepararMapa, type MapasTextura3D, type TexturasProvedor3D } from '@hestia/render';
 import { aoCarregarCatalogo, baseAtual, carregarCatalogo, catalogoEmCache, itemDoCatalogo } from './texturasOnline.ts';
 import { obterTexturaProcedural } from './texturasProcedurais3d.ts';
 
@@ -34,6 +34,12 @@ export class TexturasApp3D implements TexturasProvedor3D {
   }
 
   obter(imagemId: string): MapasTextura3D | undefined {
+    // 0.2.9: o catálogo único usa as receitas `comp_*` do gerador procedural do 3D também nos materiais do projeto
+    // (tecidos e pacote de móveis). Os pixels são os mesmos que o render materializa em PNG.
+    if (imagemId.startsWith('comp_')) {
+      const ac = obterTexturasAcabamento(imagemId);
+      return ac?.map ? { cor: ac.map } : undefined;
+    }
     if (imagemId.startsWith('proc:')) return obterTexturaProcedural(imagemId);
     if (imagemId.startsWith(PREFIXO_BASICA)) {
       const e = this.estados.get(imagemId);

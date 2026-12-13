@@ -71,6 +71,8 @@ function iniciais(target: SketchTarget, o: ToolOptions): { typeId?: Id; opts: Pe
       return { typeId: o.ceilingTypeId, opts: { ...padrao, extendToCore: false, heightOffset: o.ceilingOffset ?? DEFAULT_CEILING_HEIGHT } };
     case 'filledRegion':
       return { typeId: o.regionTypeId, opts: { ...padrao, extendToCore: false, heightOffset: 0, regionTypeId: o.regionTypeId, regionPosition: o.regionPosition ?? 'front' } };
+    case 'pool':
+      return { typeId: o.poolTypeId, opts: { ...padrao, extendToCore: false, heightOffset: 0 } };
   }
 }
 

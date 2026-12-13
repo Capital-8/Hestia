@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { createEmptyProject, isComponent, makeWall, ProjectStore, type Id, type Project } from '@hestia/model';
+import { createEmptyProject, isComponent, makeLevel, makeWall, ProjectStore, type Id, type Project } from '@hestia/model';
 import { useUi } from '../../editor/state.ts';
+import { pontoDeInsercao3d } from '../../editor/tresDPlanoTrabalho.ts';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
 import { txt, type RibbonItem } from './model.ts';
 import { TABS } from './tabs.ts';
 import { cancelarInsercaoBloco, confirmarInsercaoBloco, moverInsercaoBloco, useInsercaoBloco } from '../viewport/inserirBloco.ts';
-import { ITENS_PONTO_ELETRICO, iniciarPontoEletrico, opcoesDasTeclas, gravarPontoEletrico, definicaoDoPonto } from './pontoEletrico.ts';
+import { ITENS_PONTO_ELETRICO, iniciarPontoEletrico, opcoesDasTeclas, gravarPontoEletrico, definicaoDoPonto, previaDoPontoEletrico } from './pontoEletrico.ts';
 
 /*
  * Ficha M51: "Sistemas > Elétrico > Ponto elétrico" põe o ponto na parede dentro de uma caixa, pelo caminho da inserção
@@ -91,5 +92,55 @@ describe('faixa: Ponto elétrico (M51)', () => {
     expect(id).not.toBeNull();
     const caixas = componentes(store.project).filter((c) => c.familyId.startsWith('fam_caixa'));
     expect(caixas).toHaveLength(2);
+  });
+});
+
+describe('Onda 1: a prévia do ponto elétrico mostra a pose que o clique grava', () => {
+  beforeEach(() => cancelarInsercaoBloco());
+
+  it('tomada: a prévia já traz a altura da nota de projeto (não o piso) e o clique grava a mesma altura e posição', () => {
+    const { store } = projetoComParede();
+    expect(iniciarPontoEletrico('pontoTomada', store)).toBe(true);
+    moverInsercaoBloco({ x: 2, y: 0.05 }, { semEncaixe: true });
+    const previa = useInsercaoBloco.getState().ativo!.rascunho;
+    const hPrevia = Number(previa.values?.hInst);
+    expect(hPrevia).toBeGreaterThan(200); // mm; antes: sem altura na prévia (peça no piso)
+    const id = confirmarInsercaoBloco(false, store)!;
+    const gravado = store.project.elements[id] as ReturnType<typeof componentes>[number];
+    expect(Number(gravado.values?.hInst)).toBeCloseTo(hPrevia, 6);
+    expect(gravado.x).toBeCloseTo(previa.x, 9);
+    expect(gravado.y).toBeCloseTo(previa.y, 9);
+    expect(gravado.z).toBeCloseTo(previa.z, 9);
+    expect(gravado.rotation).toBeCloseTo(previa.rotation, 9);
+  });
+
+  it('as teclas mudam a pose da prévia (Alt = bancada) com o mesmo planejador que grava', () => {
+    const { store } = projetoComParede();
+    iniciarPontoEletrico('pontoTomada', store);
+    moverInsercaoBloco({ x: 2, y: 0.05 }, { semEncaixe: true });
+    const a = useInsercaoBloco.getState().ativo!;
+    const ctx = { ponto: a.ultimoPonto!, rascunho: a.rascunho, levelId: a.levelId, store, familia: a.familia };
+    const def = definicaoDoPonto('pontoTomada');
+    const padrao = previaDoPontoEletrico(def, ctx, { ctrl: false, alt: false, shift: false })!;
+    const bancada = previaDoPontoEletrico(def, ctx, { ctrl: false, alt: true, shift: false })!;
+    expect(Number(bancada.values?.hInst)).toBeGreaterThan(Number(padrao.values?.hInst));
+    const id = gravarPontoEletrico(def, { ...ctx }, { ctrl: false, alt: true, shift: false })!;
+    expect(Number((store.project.elements[id] as { values?: { hInst?: number } }).values?.hInst)).toBeCloseTo(Number(bancada.values?.hInst), 6);
+  });
+
+  it('parede de OUTRO pavimento é aceita: o nível do plano é o da parede e a prévia/gravação ficam lá', () => {
+    const store = new ProjectStore(createEmptyProject('ponto'));
+    store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Pav. 2', elevation: 3 }) });
+    store.exec({ type: 'addWall', wall: makeWall({ id: 'w2', typeId: 'wt_alv14', levelId: 'lv_1', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, height: 2.8 }) });
+    useUi.setState({ levelId: 'lv_0', selection: [], view: '3d' });
+    iniciarPontoEletrico('pontoTomada', store);
+    const pt = pontoDeInsercao3d(store.project, 'lv_0', { raw: { x: 2, y: 0 }, shift: false, ctrl: false, alt: false, superficies3d: [{ elementId: 'w2', ponto: [2, 0.07, 4.1], distancia: 3 }] }, { modo: 'nivel' }, true);
+    expect(pt.nivelId).toBe('lv_1');
+    moverInsercaoBloco(pt.ponto, { semEncaixe: true, ...(pt.pontoNaParede ? { pontoNaParede: pt.pontoNaParede } : {}), nivelId: pt.nivelId, zRel: pt.zRel, ...(pt.alturaCliqueMm !== undefined ? { alturaCliqueMm: pt.alturaCliqueMm } : {}) });
+    expect(useInsercaoBloco.getState().ativo!.levelId).toBe('lv_1');
+    const id = confirmarInsercaoBloco(false, store)!;
+    const disp = store.project.elements[id] as { levelId: string; z: number };
+    expect(disp.levelId).toBe('lv_1');
+    expect(disp.z).toBeLessThan(2); // relativa ao pavimento 2 (antes: recusado "leve o cursor até uma parede")
   });
 });

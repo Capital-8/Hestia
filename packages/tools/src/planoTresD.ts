@@ -16,12 +16,13 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
-import { ligacoesAbertas, semOrigem, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
+import { ligacoesAbertas, temConexoes, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { podeUsarNoPlano } from './visibilidade.ts';
 import { portaCompativelCom } from './tuboCorteHelper.ts';
 import { dnDaPortaTexto } from './tuboPortas.ts';
 import { eixosHospedeirosNoPonto, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
-import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
+import { extremosDoTubo, extremosDoTuboAbs, type PontoTubo } from './tuboGeometria.ts';
+import { paraAbsoluto, paraRelativo, posicaoAbsolutaDaLigacao, zAbsoluto } from './quadroZ.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
 import { faceDaSuperficie, inferirTraco3d, type Eixo3D, type Face3D } from './traco3d.ts';
@@ -39,6 +40,10 @@ export type Raio3D = Raio3DInfo;
 export type SuperficieHit3D = Superficie3DInfo;
 export type V3 = [number, number, number];
 
+/**
+ * Opções do ponto 3D. TODAS as cotas (`ultimoPonto`, `cotaPadrao`, `excluirOrigem`) e o ponto devolvido estão em z ABSOLUTO
+ * (ver `quadroZ.ts`); o chamador converte para o z relativo ao nível de gravação só na borda.
+ */
 export interface ModoPonto3D {
   ultimoPonto?: readonly [number, number, number];
   travarZ?: boolean;
@@ -48,6 +53,8 @@ export interface ModoPonto3D {
   excluirOrigem?: readonly number[];
   candidatosSuperficie?: readonly SuperficieHit3D[];
   semSnaps?: boolean;
+  /** Ignora superfícies (nem a malha sintética): sobra o plano horizontal em `cotaPadrao`. Usado pelo plano de trabalho quando nenhuma superfície vale. */
+  semSuperficies?: boolean;
   /** Filtro opcional de compatibilidade para impedir que uma porta incompatível no mesmo ponto mascare a válida. */
   aceitarPorta?: (ab: LigacaoAberta) => boolean;
 }
@@ -57,6 +64,7 @@ export interface ResultadoPonto3D {
   origem: 'porta' | 'tubo' | 'aparelho' | 'superficie' | 'plano';
   elementId?: Id;
   ligacao?: LigacaoAberta;
+  /** Meio do tubo sob o cursor: `ext` e `xyz` ficam no quadro do nível do próprio tubo (como o motor); `ponto` é o absoluto. */
   meio?: MeioDeTubo;
 }
 
@@ -188,7 +196,7 @@ function intersectarSuperficieSintetica(p: Project, raio: Raio3D, permitido: (id
         if (pr[2] >= zMin - 0.05 && pr[2] <= zMax + 0.05) aceitar(e.id, [hitSeg.ponto[0], hitSeg.ponto[1], pr[2]], hitSeg.tRaio);
       }
     } else if (isComponent(e)) {
-      const ext = extremosDoTubo(p, e);
+      const ext = extremosDoTuboAbs(p, e);
       if (!ext) continue;
       const r = (ext.dn > 0 ? ext.dn / 2000 : 0.05) + 0.03;
       const hitTubo = distSegmentoAoRaio(raio, ext.a, ext.b);
@@ -214,16 +222,18 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
 
   if (!modo.semSnaps) {
     let bestPorta: { ab: LigacaoAberta; d: number; t: number } | null = null;
-    for (const ab of semOrigem(ligacoesAbertas(p), modo.excluirOrigem)) {
+    for (const ab of ligacoesAbertas(p)) {
       if (!permitido(ab.componentId) || ab.componentId === modo.excluirCompId) continue;
       if (modo.aceitarPorta && !modo.aceitarPorta(ab)) continue;
-      const r = distPontoAoRaio(raioDoMouse, ab.lig.posicaoMundo);
+      const posAbs = posicaoAbsolutaDaLigacao(p, ab);
+      if (modo.excluirOrigem && Math.hypot(posAbs[0] - (modo.excluirOrigem[0] ?? 0), posAbs[1] - (modo.excluirOrigem[1] ?? 0), posAbs[2] - (modo.excluirOrigem[2] ?? 0)) <= 1e-4) continue;
+      const r = distPontoAoRaio(raioDoMouse, posAbs);
       if (r.dRaio <= tolSnap && (!bestPorta || r.dRaio < bestPorta.d - 1e-4 || (Math.abs(r.dRaio - bestPorta.d) <= 1e-4 && r.tRaio < bestPorta.t))) {
         bestPorta = { ab, d: r.dRaio, t: r.tRaio };
       }
     }
     if (bestPorta) {
-      const pos = bestPorta.ab.lig.posicaoMundo;
+      const pos = posicaoAbsolutaDaLigacao(p, bestPorta.ab);
       const ponto: V3 = [pos[0], pos[1], travarZ && zTravado !== undefined ? zTravado : pos[2]];
       return { ponto, origem: 'porta', elementId: bestPorta.ab.componentId, ligacao: bestPorta.ab };
     }
@@ -232,16 +242,17 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
     for (const e of Object.values(p.elements)) {
       if (!isComponent(e) || !permitido(e.id) || e.id === modo.excluirCompId) continue;
       const ext = extremosDoTubo(p, e);
-      if (!ext) continue;
-      const hit = distSegmentoAoRaio(raioDoMouse, ext.a, ext.b);
+      const extAbs = extremosDoTuboAbs(p, e);
+      if (!ext || !extAbs) continue;
+      const hit = distSegmentoAoRaio(raioDoMouse, extAbs.a, extAbs.b);
       if (hit.d <= tolSnap && (!bestTubo || hit.d < bestTubo.d)) {
-        const snapPt: V3 = hit.u < 0.05 ? [...ext.a] : hit.u > 0.95 ? [...ext.b] : hit.ponto;
-        bestTubo = { c: e, ext, xyz: snapPt, d: hit.d };
+        const snapAbs: V3 = hit.u < 0.05 ? [...extAbs.a] : hit.u > 0.95 ? [...extAbs.b] : hit.ponto;
+        bestTubo = { c: e, ext, xyz: snapAbs, d: hit.d };
       }
     }
     if (bestTubo) {
       const ponto: V3 = [bestTubo.xyz[0], bestTubo.xyz[1], travarZ && zTravado !== undefined ? zTravado : bestTubo.xyz[2]];
-      return { ponto, origem: 'tubo', elementId: bestTubo.c.id, meio: { c: bestTubo.c, ext: bestTubo.ext, xyz: bestTubo.xyz } };
+      return { ponto, origem: 'tubo', elementId: bestTubo.c.id, meio: { c: bestTubo.c, ext: bestTubo.ext, xyz: paraRelativo(p, bestTubo.c.levelId, bestTubo.xyz) } };
     }
 
     let bestAp: { c: Component; pos: V3; d: number } | null = null;
@@ -262,7 +273,9 @@ export function pontoDoTresD(env: ToolEnv, raioDoMouse: Raio3D, modo: ModoPonto3
     return { ponto: intersectarPlanoHorizontal(raioDoMouse, zTravado), origem: 'plano' };
   }
 
-  if (modo.candidatosSuperficie && modo.candidatosSuperficie.length > 0) {
+  if (modo.semSuperficies) {
+    // só o plano horizontal abaixo
+  } else if (modo.candidatosSuperficie && modo.candidatosSuperficie.length > 0) {
     const validos = modo.candidatosSuperficie.filter((c) => permitido(c.elementId)).sort((a, b) => a.distancia - b.distancia);
     if (validos[0]) {
       return { ponto: [validos[0].ponto[0], validos[0].ponto[1], validos[0].ponto[2]], origem: 'superficie', elementId: validos[0].elementId };
@@ -297,15 +310,18 @@ export function resolvePontoTubo3d(
 ): { pt: PontoTubo; porta: LigacaoAberta | null; meio: MeioDeTubo | null; cursor3d: V3; rotuloEixo?: string; rotulo?: string; eixo?: Eixo3D; face?: Face3D } {
   const proj = env.project();
   const raio = raioDoPonteiro(env, p);
+  // Quadro: `PontoTubo.xyz` e `padraoZ` são relativos ao nível de gravação (o ativo); o cálculo abaixo é todo em z ABSOLUTO.
+  const nivel = env.levelId();
+  const inicioAbs: V3 | undefined = inicio ? paraAbsoluto(proj, nivel, inicio.xyz) : undefined;
   const pontaAlvo = ehFim ? ctx.pontas.fim : ctx.pontas.inicio;
   const aceitarPorta = (ab: LigacaoAberta): boolean =>
     DOMINIOS_DE_TUBO.has(ab.lig.dominio) && portaCompativelCom(pontaAlvo, ab, bitolaLivre, proj);
   const res = pontoDoTresD(env, raio, {
-    ultimoPonto: inicio?.xyz,
+    ultimoPonto: inicioAbs,
     travarZ: p.ctrl,
-    cotaPadrao: padraoZ,
+    cotaPadrao: zAbsoluto(proj, nivel, padraoZ),
     toleranciaSnapM: tol,
-    excluirOrigem: inicio?.xyz,
+    excluirOrigem: inicioAbs,
     excluirCompId: inicio?.alvo?.componentId,
     candidatosSuperficie: p.superficies3d,
     aceitarPorta,
@@ -317,13 +333,13 @@ export function resolvePontoTubo3d(
     const comEntrada = cat !== 'eletroduto' && cat !== 'tubulacao' && cat !== 'conexao_tubo';
     const dir = res.ligacao.lig.direcaoMundo;
     const daFamilia = dono?.familyId === ctx.familia.id && extremosDoTubo(proj, proj.elements[res.ligacao.componentId] as never) !== null;
-    const [wx, wy, wz] = res.ligacao.lig.posicaoMundo;
+    const portaAbs = posicaoAbsolutaDaLigacao(proj, res.ligacao);
     return {
       porta: res.ligacao,
       meio: null,
-      cursor3d: [wx, wy, wz],
+      cursor3d: portaAbs,
       pt: {
-        xyz: [wx, wy, wz],
+        xyz: paraRelativo(proj, nivel, portaAbs),
         alvo: { componentId: res.ligacao.componentId, ligacaoId: res.ligacao.lig.id },
         ...(comEntrada ? { direcao: dir } : {}),
         ...(daFamilia ? { saidaDeTubo: [dir[0] ?? 0, dir[1] ?? 0, dir[2] ?? 0] as V3 } : {}),
@@ -333,8 +349,9 @@ export function resolvePontoTubo3d(
 
   const regras = regrasDoTubo(ctx.familia.id, ctx.pontas.inicio.dominio);
   const podeDerivar = tipoSemConexoes(ctx.familia.id) !== undefined || Boolean(regras && temConexoes(proj, regras));
-  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id) {
-    return { porta: null, meio: res.meio, cursor3d: res.meio.xyz, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
+  // Derivação só em tubo do próprio nível de gravação: o motor confere `meio` no quadro do nível do tubo.
+  if (!p.alt && podeDerivar && res.origem === 'tubo' && res.meio && res.meio.c.familyId === ctx.familia.id && res.meio.c.levelId === nivel) {
+    return { porta: null, meio: res.meio, cursor3d: res.ponto, pt: { xyz: res.meio.xyz, alvo: null, derivacao: true } };
   }
 
   let rx = res.ponto[0];
@@ -363,7 +380,7 @@ export function resolvePontoTubo3d(
       : null;
     const inf = inferirTraco3d({
       projeto: proj,
-      inicio: inicio.xyz,
+      inicio: inicioAbs ?? inicio.xyz,
       cursor: [rx, ry, wz],
       toleranciaM: Math.max(tol, 0.05),
       forcar: opcoes.eixoForcado ?? null,
@@ -379,14 +396,14 @@ export function resolvePontoTubo3d(
     faceAtiva = inf.face ?? faceAtiva;
   }
   if (ehFim && inicio && declividade !== 0 && !p.ctrl && eixo !== 'z') {
-    wz = inicio.xyz[2] + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);
+    wz = (inicioAbs?.[2] ?? inicio.xyz[2]) + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);
   }
   const finalPt: V3 = [rx, ry, wz];
   return {
     porta: null,
     meio: null,
     cursor3d: finalPt,
-    pt: { xyz: finalPt, alvo: null },
+    pt: { xyz: paraRelativo(proj, nivel, finalPt), alvo: null },
     ...(rotuloEixo ? { rotuloEixo } : {}),
     ...(rotulo ? { rotulo } : {}),
     ...(eixo ? { eixo } : {}),
@@ -427,7 +444,7 @@ export function alvoLigar3d(
 
 /**
  * Marcadores 3D das portas livres compatíveis ao redor de `cursor3d` + destaque e dica na porta sob o cursor (`pega`).
- * Quando `ponta` é nula, aceita qualquer ligação de tubulação/eletroduto (opcionalmente filtrada por `dominio`).
+ * `cursor3d` e `opts.excluirOrigem` em z ABSOLUTO; os marcadores saem em z absoluto (prévia). Quando `ponta` é nula, aceita qualquer ligação de tubulação/eletroduto (opcionalmente filtrada por `dominio`).
  */
 export function marcadoresPortas3d(
   env: ToolEnv,
@@ -442,26 +459,28 @@ export function marcadoresPortas3d(
   const maximo = opts.maximo ?? 24;
   const dist = (pos: readonly [number, number, number]): number =>
     Math.hypot(pos[0] - cursor3d[0], pos[1] - cursor3d[1], pos[2] - cursor3d[2]);
-  const cand = semOrigem(ligacoesAbertas(proj), opts.excluirOrigem)
+  const cand = ligacoesAbertas(proj)
     .filter((ab) => {
+      const pos = posicaoAbsolutaDaLigacao(proj, ab);
+      if (opts.excluirOrigem && Math.hypot(pos[0] - (opts.excluirOrigem[0] ?? 0), pos[1] - (opts.excluirOrigem[1] ?? 0), pos[2] - (opts.excluirOrigem[2] ?? 0)) <= 1e-4) return false;
       if (!podeUsarNoPlano(env, ab.componentId)) return false;
       if (opts.excluirCompId && ab.componentId === opts.excluirCompId) return false;
       if (!DOMINIOS_DE_TUBO.has(ab.lig.dominio)) return false;
       if (opts.dominio !== undefined && ab.lig.dominio !== opts.dominio) return false;
       if (ponta && !portaCompativelCom(ponta, ab, bitolaLivre, proj)) return false;
-      return dist(ab.lig.posicaoMundo) <= raio;
+      return dist(pos) <= raio;
     })
-    .sort((a, b) => dist(a.lig.posicaoMundo) - dist(b.lig.posicaoMundo))
+    .sort((a, b) => dist(posicaoAbsolutaDaLigacao(proj, a)) - dist(posicaoAbsolutaDaLigacao(proj, b)))
     .slice(0, maximo);
 
   const out: SegmentoPrevia3D[] = [];
   for (const ab of cand) {
     if (pega && ab.componentId === pega.componentId && ab.lig.id === pega.lig.id) continue;
-    const pos = ab.lig.posicaoMundo;
+    const pos = posicaoAbsolutaDaLigacao(proj, ab);
     out.push({ a: pos, b: pos, point: pos, portKind: 'livre', normal: ab.lig.direcaoMundo });
   }
   if (pega) {
-    const pos = pega.lig.posicaoMundo;
+    const pos = posicaoAbsolutaDaLigacao(proj, pega);
     out.push({
       a: pos,
       b: pos,
@@ -475,16 +494,18 @@ export function marcadoresPortas3d(
 }
 
 /** Prévia 3D dos segmentos planejados para `TuboTool`, `LigarTool` e `PecaLinhaTool`. */
-export function segmentosVerificacao3d(inicio: PontoTubo | null, pt: PontoTubo, v: Verificacao | null): SegmentoPrevia3D[] {
-  const out: SegmentoPrevia3D[] = [{ a: pt.xyz, b: pt.xyz, point: pt.xyz }];
+export function segmentosVerificacao3d(inicio: PontoTubo | null, pt: PontoTubo, v: Verificacao | null, elevacao = 0): SegmentoPrevia3D[] {
+  // `PontoTubo.xyz` é relativo ao nível de gravação; a prévia 3D é absoluta: soma a elevação do nível (único ponto de conversão).
+  const abs = (q: readonly number[]): V3 => [q[0] ?? 0, q[1] ?? 0, (q[2] ?? 0) + elevacao];
+  const out: SegmentoPrevia3D[] = [{ a: abs(pt.xyz), b: abs(pt.xyz), point: abs(pt.xyz) }];
   if (!inicio) return out;
   if (v?.bloqueio) {
-    out.push({ a: inicio.xyz, b: pt.xyz, dashed: true, invalid: true });
+    out.push({ a: abs(inicio.xyz), b: abs(pt.xyz), dashed: true, invalid: true });
     return out;
   }
   const rota = v && v.pts.length > 2 ? v.pts : [inicio, pt];
   for (let k = 1; k < rota.length; k++) {
-    out.push({ a: rota[k - 1]!.xyz, b: rota[k]!.xyz, dashed: true });
+    out.push({ a: abs(rota[k - 1]!.xyz), b: abs(rota[k]!.xyz), dashed: true });
   }
   return out;
 }

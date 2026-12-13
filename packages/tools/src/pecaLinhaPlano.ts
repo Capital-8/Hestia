@@ -19,6 +19,7 @@ import {
 } from '@hestia/model';
 import { aplicarPlanoPecaEmLinha, aplicarRemoverPlanoPeca, ehCaixaPassagem, passoInserirPecaEmLinha, posicionarPecaEmLinha, recuosEfetivosDaPeca } from './pecaLinhaAplicar.ts';
 import { pontoDoTresD, type Raio3D } from './planoTresD.ts';
+import { paraRelativo, zRelativo } from './quadroZ.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { MARGEM } from './tuboDividir.ts';
 import {
@@ -205,7 +206,11 @@ export function alvoDeTubo3d(
   const id = res?.origem === 'tubo' ? res.elementId : (opts.hit3d ?? res?.elementId ?? null);
   const T = id ? trechoDoProjeto(p, id) : null;
   if (!T || !ehTuboRealFam(p.componentFamilies?.[T.tubo.c.familyId] as Familia)) return null;
-  const pt = res?.ponto ?? ([raw.x, raw.y, opts.hitZ ?? (T.a[2] + T.b[2]) / 2] as const);
+  // `res.ponto` / `hitZ` são z ABSOLUTO; `T` está no quadro do nível do tubo (z relativo): converte aqui (ver `quadroZ.ts`).
+  const nivelT = T.tubo.c.levelId;
+  const pt = res?.ponto
+    ? paraRelativo(p, nivelT, res.ponto)
+    : ([raw.x, raw.y, opts.hitZ !== undefined ? zRelativo(p, nivelT, opts.hitZ) : (T.a[2] + T.b[2]) / 2] as const);
   const d = sub(T.b, T.a);
   const l2 = dot(d, d);
   const u = l2 > 1e-9 ? Math.max(0, Math.min(1, dot(sub(pt, T.a), d) / l2)) : 0.5;

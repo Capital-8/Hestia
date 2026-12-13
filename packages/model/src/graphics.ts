@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- catálogo total de categorias, pesos, overrides, rótulos e do mapeamento por kind num só registro (ADR 0060); dividir perderia a leitura única que mantém as tabelas totais em sincronia. */
 import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
@@ -30,11 +31,12 @@ export type GraphicsCategory =
   | 'footing'
   | 'ceiling'
   | 'ramp'
+  | 'pool'
   | 'component'
   | 'plumbingFixture'
   | 'electricalFixture'
   | 'mechanicalEquipment';
-export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
+export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
 /** Nome da categoria nas mensagens de validação, no idioma pedido. */
 export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCategory, string> {
   return {
@@ -57,6 +59,7 @@ export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCatego
     footing: t(lang, 'md_cat_footing'),
     ceiling: t(lang, 'md_cat_ceiling'),
     ramp: t(lang, 'md_cat_ramp'),
+    pool: t(lang, 'md_cat_pool'),
     component: t(lang, 'md_cat_component'),
     plumbingFixture: t(lang, 'md_cat_plumbing_fixture'),
     electricalFixture: t(lang, 'md_cat_electrical_fixture'),
@@ -232,6 +235,7 @@ export const DEFAULT_CATEGORY_STYLES: Record<GraphicsCategory, CategoryLineStyle
   footing: { cutWeight: 4, projectionWeight: 1 },
   ceiling: { cutWeight: 3, projectionWeight: 1 },
   ramp: { cutWeight: 4, projectionWeight: 2 },
+  pool: { cutWeight: 3, projectionWeight: 2 },
   component: { cutWeight: 2, projectionWeight: 1 },
   plumbingFixture: { cutWeight: 2, projectionWeight: 1 },
   electricalFixture: { cutWeight: 2, projectionWeight: 1 },
@@ -265,6 +269,7 @@ export const defaultOverrides = (): Record<GraphicsCategory, CategoryOverride> =
   footing: defaultOverride(),
   ceiling: defaultOverride(),
   ramp: defaultOverride(),
+  pool: defaultOverride(),
   component: defaultOverride(),
   plumbingFixture: defaultOverride(),
   electricalFixture: defaultOverride(),
@@ -378,6 +383,7 @@ export function categoriaDoElemento(
     case 'roof': return 'roof';
     case 'stair': return 'stair';
     case 'ramp': return 'ramp';
+    case 'pool': return 'pool';
     case 'railing': return 'railing';
     case 'mass': return 'mass';
     case 'room': return 'room';

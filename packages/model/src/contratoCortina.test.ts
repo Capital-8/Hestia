@@ -34,6 +34,8 @@ const lerArquivos = (rels: string[]) => rels.map((rel) => [rel, readFileSync(joi
 
 /** Arquivos de produção que leem `layers` de um tipo de parede (lista da fase 0, §12 risco 1). */
 const PONTOS_PERMITIDOS_LAYERS = new Set([
+  // Falso positivo: lê as camadas do FORRO resolvido (face inferior) para o topo da parede; não é camada de tipo de parede.
+  'packages/engine/src/wallZ.ts',
   // Falso positivo: lê `r.layers[0]` de lajes e pisos JÁ RESOLVIDOS (não as camadas de um tipo de parede); só cita wallTypes ao montar o projeto de teste.
   'tests/termino-camada-matriz.ts',
   // Varredura das esquadrias (só testes): soma as camadas do tipo para conferir o volume removido pelo furo.

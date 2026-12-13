@@ -5,12 +5,14 @@ import { slabTypes } from './slab.ts';
 import { roofTypes } from './roof.ts';
 import { stairTypes } from './stair.ts';
 import { rampTypes } from './ramp.ts';
+import { poolTypes } from './pool.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
 import { curtainWallTypes } from './wallCurtainPresets.ts';
 import { columnTypes } from './column.ts';
 import { beamTypes } from './beam.ts';
 import { footingTypes } from './footing.ts';
 import { makeLevel } from './level.ts';
+import { materiaisTecidosDoCatalogo } from './catalogoMateriaisUnico.ts';
 import { ot } from './catalogoAberturasBase.ts';
 import { catalogoJanelas } from './catalogoJanelas.ts';
 import { catalogoPortas } from './catalogoPortas.ts';
@@ -65,12 +67,23 @@ export function materials(lang: Lang = 'pt'): Material[] {
     mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd'),
     mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0 }),
     mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2' }),
+    // Água da piscina: azul transparente simples (o shader de água fica para depois).
+    mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', { gloss: 0.85, opacity: 0.55 }),
     ...materiaisExtras(lang),
   ];
 }
 
 /** Materiais padrão em PT (compatibilidade); use `materials(lang)` para o idioma ativo. */
 export const DEFAULT_MATERIALS: Material[] = materials('pt');
+
+/**
+ * Biblioteca de materiais da interface (gerenciador e aba Materiais do render): os materiais do projeto + os tecidos
+ * do catálogo único. NÃO é `DEFAULT_MATERIALS`: um projeto novo/antigo continua só com os materiais de antes; o tecido
+ * entra no projeto quando aplicado. Respeita o filtro de categoria `tecido` (`render.materials.cat.fabric`).
+ */
+export function catalogoMateriais(lang: Lang = 'pt'): Material[] {
+  return [...materials(lang), ...materiaisTecidosDoCatalogo(lang)];
+}
 
 const L = (fn: Layer['function'], materialId: string, thickness: number, wraps = false): Layer => ({
   function: fn,
@@ -310,6 +323,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     roofTypes: toRecord(roofTypes(activeLang)),
     stairTypes: toRecord(stairTypes(activeLang)),
     rampTypes: toRecord(rampTypes(activeLang)),
+    poolTypes: toRecord(poolTypes(activeLang)),
     tiposGuardaCorpo: toRecord(tiposGuardaCorpo(activeLang)),
     openingTypes: toRecord(openingTypeCatalog(activeLang)),
     columnTypes: toRecord(columnTypes(activeLang)),

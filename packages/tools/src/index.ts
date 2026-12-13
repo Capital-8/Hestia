@@ -129,6 +129,7 @@ export * from './rampPreview.ts';
 export * from './rampLiveMessages.ts';
 export * from './rampLiveSession.ts';
 export { RampTool } from './rampTool.ts';
+export { PoolContourTool, PoolTool } from './poolTool.ts';
 export { rampGripAt, rampHandlePreview, rampHold, type RampGrip } from './rampGrips.ts';
 export { StairRunTool } from './stairRunTool.ts';
 export { applyStairGrip, arcApex, stairGripAt, stairHandlePreview, stairHold, type StairChainKey, type StairGrip } from './stairGrips.ts';
@@ -177,6 +178,12 @@ export {
   type OpcoesTraco3D,
 } from './planoTresD.ts';
 export * from './traco3d.ts';
+export * from './quadroZ.ts';
+export * from './modosFerramenta.ts';
+export * from './planoTrabalho3d.ts';
+export * from './calculadorPosicao3d.ts';
+export * from './servicoSnap3d.ts';
+export * from './cotasTemporarias3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

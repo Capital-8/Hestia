@@ -11,11 +11,13 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReac
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
+import { Familia3DAlcasValor } from './Familia3DAlcasValor.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
 import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
+import { texturas3d } from '../../editor/texturas3d.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
 import { menuDaPeca } from './familiaMenuPeca.ts';
@@ -155,7 +157,7 @@ export function Familia3D({
     if (canvas === null || container === null) return;
     let visualizador: VisualizadorFamilia;
     try {
-      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, fitas: fitasRef.current });
+      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, materiaisVisuais: {}, texturas: texturas3d, fitas: fitasRef.current });
     } catch {
       setIndisponivel(true);
       return;
@@ -188,6 +190,8 @@ export function Familia3D({
   }, []);
 
   useEffect(() => { visualizadorRef.current?.definirMateriais(materiais.cores); }, [materiais]);
+  useEffect(() => { visualizadorRef.current?.definirMateriaisVisuais(materiais.porId, texturas3d); }, [materiais]);
+  useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
   useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
   useEffect(() => { visualizadorRef.current?.definirVaos(vaos); }, [vaos]);
@@ -276,7 +280,7 @@ export function Familia3D({
   useEffect(() => { visualizadorRef.current?.definirCorte(corteEfetivo); }, [corteEfetivo]);
 
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
-  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, pecas, vaos, explodir);
+  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, familia, env, pecas, vaos, explodir);
   const gesto = useFachadaGesto(visualizadorRef, canvasRef, familia, env);
 
   const aoVista = (nome: Vista3D): void => {
@@ -366,6 +370,7 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          {sel === null && <Familia3DAlcasValor visualizadorRef={visualizadorRef} familia={familia} env={env} />}
           {gesto.texto !== null && (
             <div className={`fam3d-badge fam3d-badge-cota${gesto.invalido ? ' fam3d-badge-aviso' : ''}`} role="status" aria-live="polite">
               <span className="fam3d-badge-medida">{gesto.texto}</span>

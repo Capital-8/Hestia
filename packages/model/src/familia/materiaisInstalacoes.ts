@@ -1,3 +1,8 @@
+import {
+  definicoesPorFonte,
+  materialDoCatalogoUnico,
+  type GrupoInstalacao,
+} from '../catalogoMateriaisUnico.ts';
 import type { Material } from '../types.ts';
 
 /*
@@ -5,12 +10,15 @@ import type { Material } from '../types.ts';
  * material do corpo agora é resolvido como o da peça: id de material do projeto, id deste catálogo (`comp_*`), ou um apelido de
  * família (`mat_*`, mapa abaixo). Sem material, ou material desconhecido, o corpo sai em cinza neutro (nunca madeira). Cores e
  * brilho são APARÊNCIA de projeto, não dado de fabricante.
+ *
+ * 0.2.9: a lista é a visão de instalações do catálogo ÚNICO (`catalogoMateriaisUnico.ts`), com a mesma textura/rugosidade
+ * do editor, do 3D e do render.
  */
 
 export interface MaterialInstalacao {
   id: string;
   nome: string;
-  grupo: 'plastico' | 'metal' | 'mineral' | 'neutro';
+  grupo: GrupoInstalacao;
   cor: string;
   gloss: number;
   opacity: number;
@@ -20,26 +28,15 @@ export interface MaterialInstalacao {
 
 export const MATERIAL_NEUTRO = 'comp_cinza_neutro';
 
-export const MATERIAIS_INSTALACOES: readonly MaterialInstalacao[] = [
-  { id: 'comp_pvc_branco', nome: 'PVC branco (esgoto)', grupo: 'plastico', cor: '#f1f1ec', gloss: 0.42, opacity: 1, hachura: 'solid' },
-  { id: 'comp_pvc_bege', nome: 'PVC bege (esgoto reforçado)', grupo: 'plastico', cor: '#d9cdb1', gloss: 0.4, opacity: 1, hachura: 'solid' },
-  { id: 'comp_pvc_marrom', nome: 'PVC marrom (água fria soldável)', grupo: 'plastico', cor: '#a8592e', gloss: 0.4, opacity: 1, hachura: 'solid' },
-  { id: 'comp_pvc_azul', nome: 'PVC azul (água fria)', grupo: 'plastico', cor: '#2f6db0', gloss: 0.4, opacity: 1, hachura: 'solid' },
-  { id: 'comp_pvc_cinza', nome: 'PVC cinza (eletroduto, ventilação)', grupo: 'plastico', cor: '#8d9399', gloss: 0.35, opacity: 1, hachura: 'solid' },
-  // Corrugado Tigreflex (F2): cores PROVISÓRIAS de aparência, CONFERIR contra o catálogo (o catálogo transcrito não traz a cor).
-  { id: 'comp_pvc_amarelo', nome: 'PVC amarelo (eletroduto corrugado, CONFERIR)', grupo: 'plastico', cor: '#e8c21c', gloss: 0.38, opacity: 1, hachura: 'solid' },
-  { id: 'comp_pvc_laranja', nome: 'PVC laranja (eletroduto corrugado reforçado, CONFERIR)', grupo: 'plastico', cor: '#e07a1f', gloss: 0.38, opacity: 1, hachura: 'solid' },
-  { id: 'comp_aco_galv', nome: 'Aço galvanizado', grupo: 'metal', cor: '#aeb5bc', gloss: 0.7, opacity: 1, hachura: 'diagonal' },
-  { id: 'comp_aco', nome: 'Aço', grupo: 'metal', cor: '#8a9098', gloss: 0.65, opacity: 1, hachura: 'diagonal' },
-  { id: 'comp_concreto', nome: 'Concreto', grupo: 'mineral', cor: '#a8a59e', gloss: 0.12, opacity: 1, hachura: 'cross' },
-  { id: 'comp_cromado', nome: 'Metal cromado', grupo: 'metal', cor: '#d2d6dc', gloss: 0.9, opacity: 1, hachura: 'diagonal' },
-  { id: 'comp_latao', nome: 'Latão', grupo: 'metal', cor: '#c8a24b', gloss: 0.78, opacity: 1, hachura: 'diagonal' },
-  { id: 'comp_vermelho_incendio', nome: 'Esmalte vermelho (incêndio)', grupo: 'metal', cor: '#c4221d', gloss: 0.55, opacity: 1, hachura: 'solid' },
-  { id: 'comp_preto_fosco', nome: 'Polímero preto fosco', grupo: 'plastico', cor: '#2b2e33', gloss: 0.25, opacity: 1, hachura: 'solid' },
-  { id: 'comp_branco_eletrico', nome: 'Termoplástico branco', grupo: 'plastico', cor: '#f3f2ed', gloss: 0.45, opacity: 1, hachura: 'solid' },
-  { id: 'comp_cinza_quadro', nome: 'Chapa pintada cinza', grupo: 'metal', cor: '#c6cbd0', gloss: 0.45, opacity: 1, hachura: 'solid' },
-  { id: MATERIAL_NEUTRO, nome: 'Neutro (sem material)', grupo: 'neutro', cor: '#a9adb2', gloss: 0.3, opacity: 1, hachura: 'solid' },
-];
+export const MATERIAIS_INSTALACOES: readonly MaterialInstalacao[] = definicoesPorFonte('instalacao').map((d) => ({
+  id: d.id,
+  nome: d.nomes.pt,
+  grupo: d.grupoInstalacao ?? 'neutro',
+  cor: d.cor,
+  gloss: d.gloss,
+  opacity: d.opacidade,
+  hachura: (d.hachura === 'diagonal' || d.hachura === 'cross' ? d.hachura : 'solid'),
+}));
 
 const POR_ID: Readonly<Record<string, MaterialInstalacao>> = Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, m]));
 
@@ -84,8 +81,18 @@ export const OPCOES_MATERIAL_CORPO: ReadonlyArray<{ apelido: string; nome: strin
   { apelido: 'mat_vidro', nome: 'Vidro' },
 ];
 
+/** Material visual de instalações: mesma aparência do catálogo único (textura/rugosidade/metal). */
 export function materialDaInstalacao(m: MaterialInstalacao): Material {
-  return { id: m.id, name: m.nome, color: m.cor, hatch: m.hachura, gloss: m.gloss, opacity: m.opacity, cost: 0, unit: 'm2' };
+  return materialDoCatalogoUnico(m.id) ?? {
+    id: m.id,
+    name: m.nome,
+    color: m.cor,
+    hatch: m.hachura,
+    gloss: m.gloss,
+    opacity: m.opacity,
+    cost: 0,
+    unit: 'm2',
+  };
 }
 
 /**

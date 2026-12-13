@@ -11,6 +11,7 @@ import {
   matrizDoComponente,
   materialDaInstalacao,
   materialDoAcabamento,
+  materialDoCatalogoUnico,
   resolverMaterialVisualCorpo,
   resolverMaterialVisualPeca,
   type FacePeca,
@@ -27,15 +28,17 @@ import { batchOf, ofElement, type SolidBatch } from './solids.ts';
  * Testes em `componentSolids.test.ts`. Modelo a seguir: `genericSolids.ts` (mesmo formato de `SolidBatch`, mesmo picking por elemento).
  */
 
-/** Ids dos materiais de tela dos componentes (5 bases por papel + catálogo de acabamentos de marcenaria/pedra/metal/vidro). */
+/**
+ * Ids dos materiais de tela dos componentes (5 bases por papel + catálogo de acabamentos de marcenaria/pedra/metal/vidro/
+ * tecido + instalações). 0.2.9: todos vêm do catálogo ÚNICO, com a mesma textura/escala/veio/rugosidade do editor e do
+ * render.
+ */
 export const MATERIAIS_DE_COMPONENTE: Readonly<Record<Id, Material>> = {
   ...Object.fromEntries(ACABAMENTOS_MOVEIS.map((a) => [a.id, materialDoAcabamento(a)])),
   ...Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, materialDaInstalacao(m)])),
-  comp_corpo: { id: 'comp_corpo', name: 'Componente · corpo', color: '#c9a176', hatch: 'solid', gloss: 0.25, opacity: 1, cost: 0, unit: 'm2' },
-  comp_porta: { id: 'comp_porta', name: 'Componente · porta', color: '#ede7dc', hatch: 'solid', gloss: 0.4, opacity: 1, cost: 0, unit: 'm2' },
-  comp_tampo: { id: 'comp_tampo', name: 'Componente · tampo', color: '#e9e5dc', hatch: 'solid', gloss: 0.6, opacity: 1, cost: 0, unit: 'm2' },
-  comp_fundo: { id: 'comp_fundo', name: 'Componente · fundo', color: '#c2b59f', hatch: 'solid', gloss: 0.15, opacity: 1, cost: 0, unit: 'm2' },
-  comp_rodape: { id: 'comp_rodape', name: 'Componente · rodapé', color: '#3c4046', hatch: 'solid', gloss: 0.3, opacity: 1, cost: 0, unit: 'm2' },
+  ...Object.fromEntries(
+    (['comp_corpo', 'comp_porta', 'comp_tampo', 'comp_fundo', 'comp_rodape'] as const).map((id) => [id, materialDoCatalogoUnico(id)!]),
+  ),
 };
 
 /** Material do corpo no projeto (fichas K1 e K2): material do projeto, id do catálogo, apelido `mat_*` ou cinza neutro; nunca mais a madeira fixa. */

@@ -9,7 +9,7 @@ import {
   comandosTornarMaterialUnico,
   hashCacheEsferaMaterial,
   listarMateriaisNaCena,
-  materials as catalogMaterialsOf,
+  catalogoMateriais as catalogMaterialsOf,
   normalizarMaterial,
   renderOf,
   type AlvoMaterialElemento,

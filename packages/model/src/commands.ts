@@ -15,6 +15,7 @@ import {
   isColumn,
   isBeam,
   isFooting,
+  isPool,
   type Ceiling,
   type CeilingType,
   type Column,
@@ -35,6 +36,8 @@ import {
   type StairLanding,
   type StairRun,
   type StairType,
+  type Pool,
+  type PoolType,
   type Ramp,
   type RampType,
   type JoinConfig,
@@ -58,6 +61,7 @@ import { isOpeningPlane } from './openingPlane.ts';
 import { changesWallEnds, clampOffset, rehostOpenings, wallEndsPatchOf, type WallEndsPatch } from './hostedOffset.ts';
 import { applyElementLevel, hasLevel, type SetElementLevel } from './elementLevel.ts';
 import { transformStair } from './stairTransform.ts';
+import { poolTypes } from './pool.ts';
 import { transformRamp } from './rampTransform.ts';
 import { semOrigemMassa, transformCad, transformCeiling, transformFloor, transformRoof, transformSlab } from './transformPlanar.ts';
 import { CONJUNTO_PADRAO_ID, normalizarConjunto } from './conjuntosSimbolos.ts';
@@ -200,6 +204,11 @@ export type Command =
   | { type: 'upsertStairType'; stairType: StairType }
   | { type: 'deleteStairType'; id: Id }
   | { type: 'addRamp'; ramp: Omit<Ramp, 'order'> } | { type: 'upsertRampType'; rampType: RampType } | { type: 'deleteRampType'; id: Id }
+  // Piscina (0.2.9): geometria, tipos e elementos internos. Apagar usa `deleteElements`.
+  | { type: 'addPool'; pool: Omit<Pool, 'order'> }
+  | { type: 'updatePool'; id: Id; patch: Partial<Omit<Pool, 'id' | 'kind' | 'order'>> }
+  | { type: 'upsertPoolType'; poolType: PoolType }
+  | { type: 'deletePoolType'; id: Id }
   // Guarda-corpo (decisão 0055 §4.4): tratados em guardaCorpoCommands.ts.
   | { type: 'addGuardaCorpo'; guardaCorpo: Omit<GuardaCorpo, 'order'> }
   | { type: 'updateGuardaCorpo'; id: Id; patch: Partial<Omit<GuardaCorpo, 'id' | 'kind' | 'order'>> }
@@ -231,7 +240,7 @@ export type Command =
   | { type: 'deleteSlabType'; id: Id }
   | { type: 'upsertFloorType'; floorType: FloorType }
   | { type: 'deleteFloorType'; id: Id }
-  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> }
+  | { type: 'updateElements'; ids: Id[]; patch: Partial<Wall> | Partial<Opening> | Partial<Floor> | Partial<Slab> | Partial<Ceiling> | Partial<Roof> | Partial<Stair> | Partial<Ramp> | Partial<Room> | Partial<Column> | Partial<Beam> | Partial<Footing> | Partial<Pool> }
   | { type: 'detachOutline'; id: Id }
   | { type: 'relinkOutline'; id: Id }
   | { type: 'detachCeilingRoom'; id: Id }
@@ -656,6 +665,26 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       if (Object.values(p.elements).some((e) => isStair(e) && e.typeId === c.id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
       if (Object.keys(p.stairTypes).length <= 1) throw new Error(t(lang, 'md_cmd_last_stair_type'));
       delete p.stairTypes[c.id];
+      break;
+    }
+    case 'addPool': {
+      p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t]));
+      if (!p.poolTypes[c.pool.typeId]) throw new Error(t(lang, 'md_cmd_pool_type_missing'));
+      p.elements[c.pool.id] = { ...c.pool, order: p.nextOrder++ };
+      break;
+    }
+    case 'updatePool': {
+      const el = p.elements[c.id];
+      if (!isPool(el)) throw new Error(t(lang, 'md_cmd_pool_missing'));
+      p.elements[c.id] = { ...el, ...c.patch };
+      break;
+    }
+    case 'upsertPoolType': p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t])); p.poolTypes[c.poolType.id] = c.poolType; break;
+    case 'deletePoolType': {
+      p.poolTypes ??= Object.fromEntries(poolTypes(lang).map((t) => [t.id, t]));
+      if (Object.values(p.elements).some((e) => isPool(e) && e.typeId === c.id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
+      if (Object.keys(p.poolTypes).length <= 1) throw new Error(t(lang, 'md_cmd_last_pool_type'));
+      delete p.poolTypes[c.id];
       break;
     }
     case 'addRamp':

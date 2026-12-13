@@ -4,6 +4,7 @@ import { ToolBase } from './base.ts';
 import { planejarLigacao, type AlternativaLigacao, type DestinoLigacao } from './ligarRota.ts';
 import { componentAt } from './pick.ts';
 import { alvoLigar3d, marcadoresPortas3d } from './planoTresD.ts';
+import { elevacaoDoNivel, nivelDoComponente, posicaoAbsolutaDaLigacao } from './quadroZ.ts';
 import { mundoParaVista, type QuadroVista } from './planoVista.ts';
 import { pickRoomAt } from './roomPick.ts';
 import { dnDaPortaNoMundo, ligacoesAbertas, semOrigem, type LigacaoAberta } from './tuboApoio.ts';
@@ -328,7 +329,7 @@ export class LigarTool extends ToolBase {
     const proj = this.env.project();
     const mpp = this.env.metersPerPixel();
     if (p.ray3d || p.hitZ !== undefined) {
-      const zCursor = p.hitZ ?? this.origem?.lig.posicaoMundo[2] ?? 0;
+      const zCursor = p.hitZ ?? (this.origem ? posicaoAbsolutaDaLigacao(proj, this.origem)[2] : 0);
       this.lastPtr3d = { cursor: [p.raw.x, p.raw.y, zCursor] };
     } else {
       this.lastPtr3d = null;
@@ -367,7 +368,7 @@ export class LigarTool extends ToolBase {
           this.hoverPorta,
           true,
           {
-            excluirOrigem: this.origem?.lig.posicaoMundo,
+            excluirOrigem: this.origem ? posicaoAbsolutaDaLigacao(this.env.project(), this.origem) : undefined,
             excluirCompId: this.origem?.componentId,
             dominio: this.origem?.lig.dominio,
           },
@@ -375,16 +376,20 @@ export class LigarTool extends ToolBase {
       );
     }
     if (this.origem) {
-      const o = this.origem.lig.posicaoMundo;
+      const o = posicaoAbsolutaDaLigacao(this.env.project(), this.origem);
       out.push({ a: o, b: o, point: o });
     }
     const alt = this.atual();
     if (!alt) return out;
+    // As rotas do Ligar estão no quadro do nível do dono da origem (z relativo); a prévia 3D é absoluta (ver `quadroZ.ts`).
+    const nivelRota = nivelDoComponente(this.env.project(), this.origem?.componentId ?? '');
+    const dz = nivelRota === null ? 0 : elevacaoDoNivel(this.env.project(), nivelRota);
+    const abs = (q: readonly number[]): [number, number, number] => [q[0] ?? 0, q[1] ?? 0, (q[2] ?? 0) + dz];
     if (alt.bloqueado !== undefined && alt.trechoBloqueado) {
-      out.push({ a: alt.trechoBloqueado.a, b: alt.trechoBloqueado.b, dashed: true, invalid: true });
+      out.push({ a: abs(alt.trechoBloqueado.a), b: abs(alt.trechoBloqueado.b), dashed: true, invalid: true });
       return out;
     }
-    for (const s of [...alt.esticados, ...alt.fantasmas]) out.push({ a: s.a, b: s.b, dashed: true });
+    for (const s of [...alt.esticados, ...alt.fantasmas]) out.push({ a: abs(s.a), b: abs(s.b), dashed: true });
     return out;
   }
 

@@ -12,13 +12,13 @@ import { Lista, vars } from '../kit/index.ts';
 /** Cor da amostra; sem cor conhecida, a classe CSS usa o cinza neutro do tema. */
 const corDoVisual = (id: string): string | undefined => corDoMaterialInstalacao(id) ?? MAPA_ACABAMENTOS[id]?.cor;
 
-export function FamiliaCorpoMaterial({ corpo, movel, aplicar }: { corpo: Corpo; movel: boolean; aplicar: (material: string | undefined) => void }): ReactElement {
+export function FamiliaCorpoMaterial({ corpo, movel, aplicar, seguirParametro = false }: { corpo: Corpo; movel: boolean; aplicar: (material: string | undefined) => void; seguirParametro?: boolean }): ReactElement {
   const { t } = useT();
   const atual = corpo.material ?? '';
   const opcoes = movel ? OPCOES_MATERIAL_MOVEL : OPCOES_MATERIAL_CORPO;
   const ehOpcao = opcoes.some((o) => o.apelido === atual);
   const visual = resolverMaterialVisualCorpo(atual === '' ? null : atual, {}, (id) => MAPA_ACABAMENTOS[id] !== undefined);
-  const rotuloSem = atual === '' ? t('fam_corpo_sem_material') : ehOpcao ? t('fam_corpo_sem_material') : t('fam_corpo_material_personalizado', { id: atual });
+  const rotuloSem = atual === '' ? t('fam_corpo_sem_material') : ehOpcao ? t('fam_corpo_sem_material') : seguirParametro ? 'Segue o acabamento do móvel' : t('fam_corpo_material_personalizado', { id: atual });
   return (
     <label className="fam-corpo-material">
       <span>{t('fame_mat_corpo')}</span>

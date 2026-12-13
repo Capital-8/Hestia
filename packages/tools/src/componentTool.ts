@@ -4,7 +4,7 @@ import { KITS, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
-import { pontoDoTresD } from './planoTresD.ts';
+import { ServicoSnap3D, type ResultadoSnap3D } from './servicoSnap3d.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
 import { pickRoomAt } from './roomPick.ts';
@@ -48,6 +48,8 @@ export class ComponentTool extends ToolBase {
   private mirrored = false;
   private lastPointer: PointerInfo | null = null;
   private ultimo3d: [number, number, number] | null = null;
+  /** Snaps/inferência 3D compartilhados com o traçado MEP (extremidade, meio, interseção, face). */
+  private readonly snap3d = new ServicoSnap3D();
   private segs3d: SegmentoPrevia3D[] = [];
 
   preview3d(): SegmentoPrevia3D[] {
@@ -118,14 +120,14 @@ export class ComponentTool extends ToolBase {
    * Instância de prévia (id fixo) ou a que será inserida, na posição e com a rotação/espelho correntes. Luminária de
    * teto nasce presa ao forro do nível (`zInicialNoNivel`); piso, parede e móveis continuam em z = 0.
    */
-  private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number): Component {
+  private draft(familia: Familia, at: Vec2, id: string, zRelOverride?: number, levelId: Id = this.env.levelId()): Component {
     const ori = decomporParaComponente(this.giro3d.matriz);
     const base: Component = {
       id,
       kind: 'component',
       familyId: familia.id,
       typeId: this.env.options().componentTypeId ?? null,
-      levelId: this.env.levelId(),
+      levelId,
       x: at.x,
       y: at.y,
       z: zRelOverride ?? 0,
@@ -182,11 +184,10 @@ export class ComponentTool extends ToolBase {
       return;
     }
     if (p.ray3d || p.hitZ !== undefined) {
-      const pt = this.resolverPonto3d(p);
-      this.ultimo3d = pt;
-      const c = this.draft(familia, { x: pt[0], y: pt[1] }, 'preview', pt[2] - levelElevation(this.env.project(), this.env.levelId()));
-      this.segs3d = previa3dDoComponente(this.env.project(), c);
-      this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: pt[0], y: pt[1] } });
+      const { c, r } = this.instancia3d(familia, p, 'preview');
+      this.ultimo3d = r.ponto;
+      this.segs3d = [...previa3dDoComponente(this.env.project(), c), ...this.previaCaixaDeTeto(c), ...r.guias.filter((g) => g.label)];
+      this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: r.x, y: r.y } });
       return;
     }
     this.ultimo3d = null;
@@ -195,9 +196,36 @@ export class ComponentTool extends ToolBase {
     this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: inf.point });
   }
 
-  private resolverPonto3d(p: PointerInfo): [number, number, number] {
-    const raio = p.ray3d ?? { origem: [p.raw.x, p.raw.y, (p.hitZ ?? levelElevation(this.env.project(), this.env.levelId())) + 10] as const, direcao: [0, 0, -1] as const };
-    return pontoDoTresD(this.env, raio, { travarZ: p.ctrl, ultimoPonto: this.ultimo3d ?? undefined, candidatosSuperficie: p.superficies3d }).ponto;
+  /** Ponto do cálculo único (plano de trabalho + snaps), com o nível e o z relativo a gravar. */
+  private resolverPonto3d(p: PointerInfo): ResultadoSnap3D {
+    return this.snap3d.resolver(this.env, p, { ...(this.env.options().plano3d ? { plano: this.env.options().plano3d } : {}), ...(this.ultimo3d ? { ultimoPonto: this.ultimo3d } : {}), lang: this.uiLang() });
+  }
+
+  /**
+   * Instância da prévia e do clique: UMA função para os dois. A luminária de teto sem superfície sob o cursor nasce no forro do nível
+   * (`zInicialNoNivel`); com superfície/snap/Ctrl vale a cota apontada. O nível é o do plano de trabalho (nunca o ativo com z deslocado).
+   */
+  private instancia3d(familia: Familia, p: PointerInfo, id: string): { c: Component; r: ResultadoSnap3D } {
+    const r = this.resolverPonto3d(p);
+    // Peça de teto apontada para o TOPO de uma laje/piso (face de cima): a cota apontada é a do piso do pavimento, não a do forro;
+    // a luminária fica na cota do forro do nível. Apontar para a face de baixo da laje (ou Ctrl travando a cota) vale como apontado.
+    const deTeto = zInicialNoNivel(this.env.project(), familia, r.levelId, resolverComponente(this.env.project(), { id, kind: 'component', familyId: familia.id, typeId: this.env.options().componentTypeId ?? null, levelId: r.levelId, order: 0, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: '' } as Component).env) !== null;
+    const noTopo = r.plano.modo === 'face' && r.plano.normal[2] > 0.5 && r.origem === 'superficie' && !p.ctrl;
+    const apontou = (r.origem !== 'plano' || Math.abs(r.z) > 1e-9) && !(deTeto && noTopo);
+    return { c: this.draft(familia, { x: r.x, y: r.y }, id, apontou ? r.z : undefined, r.levelId), r };
+  }
+
+  /** Caixa octogonal que o clique grava acima da luminária de teto: aparece também na prévia (mesmo plano `planejarCaixaDeTeto`). */
+  private previaCaixaDeTeto(c: Component): SegmentoPrevia3D[] {
+    if (this.env.options().caixaNoForro === false) return [];
+    const proj = this.env.project();
+    const plano = planejarCaixaDeTeto(proj, c);
+    if (!plano) return [];
+    const add = plano.comandos.find((cmd) => cmd.type === 'addComponent');
+    const fam = plano.comandos.find((cmd) => cmd.type === 'upsertFamily');
+    if (!add || add.type !== 'addComponent') return [];
+    const projComFam = fam && fam.type === 'upsertFamily' ? { ...proj, componentFamilies: { ...(proj.componentFamilies ?? {}), [fam.family.id]: fam.family } } : proj;
+    return previa3dDoComponente(projComFam, { ...add.component, order: 0 } as Component).filter((s) => !s.point);
   }
 
   override click(p: PointerInfo): void {
@@ -215,9 +243,7 @@ export class ComponentTool extends ToolBase {
       const zRel = pt.z - levelElevation(this.env.project(), this.env.levelId());
       c = this.draft(familia, { x: pt.x, y: pt.y }, newId('cm'), zRel);
     } else if (p.ray3d || p.hitZ !== undefined) {
-      const pt = this.resolverPonto3d(p);
-      const zRel = pt[2] - levelElevation(this.env.project(), this.env.levelId());
-      c = this.draft(familia, { x: pt[0], y: pt[1] }, newId('cm'), zRel);
+      c = this.instancia3d(familia, p, newId('cm')).c;
     } else {
       c = this.draft(familia, at, newId('cm'));
     }

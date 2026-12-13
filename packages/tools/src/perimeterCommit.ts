@@ -1,8 +1,9 @@
 import type { SketchDraft } from '@hestia/geom';
-import { followsRoom, isCeiling, isFloor, isRoof, isSlab, locateDetailRegion, type Id, type Project } from '@hestia/model';
+import { followsRoom, isCeiling, isFloor, isRoof, isSlab, locateDetailRegion, poolHoles, poolOutline, poolTypeOf, type Id, type Project } from '@hestia/model';
 import { editDraft, finish, SKETCH_DEFAULTS } from './perimeterSession.ts';
 import { areaSides, commitArea } from './perimeterCommitArea.ts';
 import { commitRegion } from './perimeterCommitRegion.ts';
+import { commitPool } from './perimeterCommitPool.ts';
 import { commitRoof, roofSides } from './perimeterCommitRoof.ts';
 import { refuse as refuseBase, withDefaults } from './perimeterCommitShared.ts';
 import type { CommitPerimeterOptions, CommitPerimeterResult, PerimeterBarOptions } from './perimeterCommitTypes.ts';
@@ -33,6 +34,7 @@ function mostCommon(values: number[]): number | undefined {
  */
 export function perimeterOptionsOf(project: Project, elementId: Id): PerimeterBarOptions | null {
   const el = project.elements[elementId];
+  if (!el) return null;
   if (isRoof(el)) {
     return {
       overhang: mostCommon(el.edgeOverhangs) ?? SKETCH_DEFAULTS.overhang,
@@ -48,6 +50,7 @@ export function perimeterOptionsOf(project: Project, elementId: Id): PerimeterBa
   if (isCeiling(el)) {
     return { overhang: SKETCH_DEFAULTS.overhang, slopePct: SKETCH_DEFAULTS.slopePct, extendToCore: false, heightOffset: el.heightOffset, followRoom: followsRoom(el) };
   }
+  if (el.kind === 'pool') return { overhang: SKETCH_DEFAULTS.overhang, slopePct: SKETCH_DEFAULTS.slopePct, extendToCore: false, heightOffset: 0 };
   return null;
 }
 
@@ -69,6 +72,9 @@ export function draftFromElement(project: Project, elementId: Id): SketchDraft |
   if (isFloor(el) || isSlab(el) || isCeiling(el)) {
     const { outer, holes } = areaSides(project, el);
     return { ...editDraft(el.kind, el.id, outer, holes), defaults };
+  }
+  if (el.kind === 'pool') {
+    return { ...editDraft('pool', el.id, poolOutline(el, poolTypeOf(project.poolTypes, el.typeId)), poolHoles(el)), defaults };
   }
   return null;
 }
@@ -94,6 +100,7 @@ export function commitPerimeter(project: Project, draft: SketchDraft, opts: Comm
     return { ok: false, message: translate(lang, 'tl_msg_perimeter_incomplete', { reason: first?.message ?? translate(lang, 'tl_msg_empty_sketch') }), issues: r.issues };
   }
   if (d.target === 'filledRegion') return commitRegion(project, { editing: d.editing }, r.outer, r.holes, opts, lang);
+  if (d.target === 'pool') return commitPool(project, d.editing, r.outer, r.holes, opts, lang);
   if (d.editing) {
     const el = project.elements[d.editing];
     if (!el || el.kind !== d.target) return refuseBase(translate(lang, 'tl_msg_editing_not_found'));

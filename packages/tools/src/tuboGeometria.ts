@@ -1,5 +1,5 @@
 import { ligacaoNoMundo, resolverComponente, type PontoSegmento } from '@hestia/engine';
-import { isComponent, type Component, type Id, type Project } from '@hestia/model';
+import { isComponent, levelElevation, type Component, type Id, type Project } from '@hestia/model';
 
 /* Geometria dos tubos do projeto usada pela ferramenta Tubo e pela verificação de viabilidade (extraída do `tuboTool.ts` na ficha B2). */
 
@@ -53,3 +53,11 @@ export function tuboSob(p: Project, familiaId: string, ponto: PontoSegmento, tol
   return null;
 }
 
+
+/** Extremos do tubo em z ABSOLUTO (elevação do nível do tubo somada); o resto é igual a `extremosDoTubo`. Usar nos cálculos do 3D. */
+export function extremosDoTuboAbs(p: Project, c: Component): ExtremosTubo | null {
+  const ext = extremosDoTubo(p, c);
+  if (!ext) return null;
+  const dz = levelElevation(p, c.levelId);
+  return dz === 0 ? ext : { ...ext, a: [ext.a[0], ext.a[1], ext.a[2] + dz], b: [ext.b[0], ext.b[1], ext.b[2] + dz] };
+}

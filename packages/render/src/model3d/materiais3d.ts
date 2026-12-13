@@ -117,7 +117,10 @@ export class Materiais3D {
     const base = tex?.opacity ?? m?.opacity ?? 1;
     const colorOf = ov.color ?? m?.color ?? fallback;
     const color = clareamento > 0 ? mix(colorOf, paper, clareamento) : colorOf;
-    const tx = style === 'realistic' ? chaveDaTextura(m, this.texturas) : '';
+    // 0.2.9: o catálogo único declara `comp_*` como textura também nos componentes; o gerador procedural local
+    // (`obterTexturasAcabamento`) traz cor + relevo, então ele vence o provedor genérico (que só tem a cor).
+    const proceduralLocal = Boolean(tex?.map && m?.aparencia?.textura?.imagemId?.startsWith('comp_'));
+    const tx = style === 'realistic' && !proceduralLocal ? chaveDaTextura(m, this.texturas) : '';
     // Mapas procedurais do mobiliário (acabamentos de componentes): só quando o material não tem textura do catálogo.
     const usarMapa = Boolean(tex?.map && !tx && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded'));
     const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', usarMapa ? 'tex' : '', clareamento, opacidade].join('|');

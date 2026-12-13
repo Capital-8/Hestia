@@ -1166,3 +1166,12 @@ select option, select optgroup { line-height: 1.4; }
 .oc-spacer {
   flex: 1;
 }
+
+/* Barra do plano de trabalho 3D (0.2.9): canto superior do viewport, acima da cena. */
+.plano3d-barra { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: max-content; max-width: calc(100% - 16px); z-index: 6; display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 3px; box-shadow: 0 1px 3px var(--line-strong); }
+
+/* Cotas temporárias do plano de trabalho 3D (0.2.9): rótulos clicáveis sobre a cena. */
+.cotas3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 4; }
+.cota3d { position: absolute; left: var(--x); top: var(--y); transform: translate(-50%, -50%); pointer-events: auto; font-family: var(--font-mono); font-size: 11px; background: var(--sheet); border: 1px solid var(--accent); color: var(--accent); padding: 1px 5px; border-radius: 3px; white-space: nowrap; cursor: text; }
+.cota3d:hover { background: var(--accent); color: var(--sheet); }
+.cota3d-edita { padding: 0; border: 0; background: transparent; }

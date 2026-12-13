@@ -24,6 +24,7 @@ const CATEGORY_KEY: Record<GraphicsCategory, keyof Dict> = {
   beam: 'cvn_cat_beam',
   footing: 'cvn_cat_footing',
   ceiling: 'cvn_cat_ceiling',
+  pool: 'cvn_cat_pool',
   ramp: 'cvn_cat_ramp',
   component: 'cvn_cat_component',
   plumbingFixture: 'cvn_cat_plumbing_fixture',
@@ -45,7 +46,7 @@ export interface GraphicsCategoryGroup {
  */
 export const CATEGORY_GROUPS: readonly GraphicsCategoryGroup[] = [
   { id: 'general', labelKey: 'cvn_catgrp_general', categories: ['site', 'lot', 'generic', 'annotation'] },
-  { id: 'architecture', labelKey: 'cvn_catgrp_architecture', categories: ['wall', 'door', 'window', 'floor', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'mass', 'room'] },
+  { id: 'architecture', labelKey: 'cvn_catgrp_architecture', categories: ['wall', 'door', 'window', 'floor', 'ceiling', 'roof', 'stair', 'ramp', 'pool', 'railing', 'mass', 'room'] },
   { id: 'structure', labelKey: 'cvn_catgrp_structure', categories: ['column', 'beam', 'footing', 'slab'] },
   { id: 'components', labelKey: 'cvn_catgrp_components', categories: ['component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'] },
 ];

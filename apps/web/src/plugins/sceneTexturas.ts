@@ -143,5 +143,10 @@ export function texturasDaImagem(imagemId: string, m: MapeamentoDaTextura, catal
 export function texturasDoMaterial(m: Material, catalogo: TexturasCatalogo | null, base: string): TexturasDaImagem | null {
   const t = materialEfetivo(m).aparencia.textura;
   if (!t) return null;
+  // 0.2.9: receita procedural `comp_*` (acabamentos e tecidos do catálogo único) vira o mesmo slot Color planar em metros
+  // que o modelo único/resolvedor emite; o armazém materializa o PNG pelo gerador do 3D.
+  if (t.imagemId.startsWith('comp_')) {
+    return { campos: camposDaProcedural(t.imagemId, t), texturas: [texturaProcedural(t.imagemId)] };
+  }
   return texturasDaImagem(t.imagemId, t, catalogo, base);
 }

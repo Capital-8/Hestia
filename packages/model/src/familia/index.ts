@@ -25,6 +25,9 @@ export * from './caixariaOperacoes.ts';
 export * from './caixariaAcabamento.ts';
 export * from './caixariaResolver.ts';
 export * from './medidasFinais.ts';
+export * from './alcasFamilia.ts';
+export * from './estofadoMalha.ts';
+export * from './tecido.ts';
 export * from './fechamento.ts';
 export * from './alinharAninhados.ts';
 export * from './encaixeAninhados.ts';
@@ -65,3 +68,4 @@ export { TIGRE_TIGREFLEX_AMARELO, TIGRE_TIGREFLEX_REFORCADO, TIGRE_CAIXA_PASSAGE
 export { itemKrona as itemKronaPublico } from './biblioteca/kronaEsgotoApoio.ts';
 export * from './materiaisInstalacoes.ts';
 export * from './destinosCategoria.ts';
+export * from './opcoesGerador.ts';

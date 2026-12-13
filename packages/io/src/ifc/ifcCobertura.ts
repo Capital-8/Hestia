@@ -52,6 +52,7 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   roof: ok(['IfcRoof', 'IfcSlab (ROOF)'], 'ifcElements.ts', ['roof']),
   stair: ok(['IfcStair', 'IfcStairFlight'], 'ifcElements.ts', ['stair']),
   ramp: ok(['IfcRamp', 'IfcRampFlight'], 'ifcElements.ts', ['ramp']),
+  pool: ok(['IfcBuildingElementProxy'], 'ifcPool.ts', ['pool']),
   railing: ok(['IfcRailing'], 'ifcGuardaCorpo.ts', ['railing'], { wasm: 'tests/kernel-gc-integracao.wasm.test.ts' }),
   mass: ok(['IfcBuildingElementProxy'], 'ifcMassa.ts', ['mass'], { wasm: 'tests/kernel-massa-exporta.wasm.test.ts' }),
   terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', [], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),

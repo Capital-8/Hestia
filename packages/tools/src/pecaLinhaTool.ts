@@ -1,4 +1,4 @@
-import { familiaDaBiblioteca, levelElevation, type Component } from '@hestia/model';
+import { familiaDaBiblioteca, type Component } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { lerComprimentoDigitado } from './desenhoPolilinha.ts';
 import { posicionarPecaEmLinha, rotacionarNoEixo } from './pecaLinhaAplicar.ts';
@@ -12,6 +12,7 @@ import {
   type RefPecaLinha,
 } from './pecaLinhaPlano.ts';
 import { mundoParaVista } from './planoVista.ts';
+import { elevacaoDoNivel } from './quadroZ.ts';
 import { previa3dDoComponente } from './rotacaoTresEixos.ts';
 import { itensPlanoNaVista, quadroAtivo } from './tuboCorteHelper.ts';
 import { aplicarPlanoTrecho, itensDoPlanoTrecho, type PlanoTrecho } from './tuboPegadoresPlano.ts';
@@ -45,14 +46,21 @@ export class PecaLinhaTool extends ToolBase {
   private pontoSnap3d: readonly [number, number, number] | null = null;
   private motivoBloq: string | null = null;
 
+  /**
+   * Prévia 3D em z ABSOLUTO (ver `quadroZ.ts`). O alvo, o ponto de snap e o plano estão no quadro do nível do tubo (z relativo,
+   * como o motor grava); a elevação desse nível é somada aqui, num só lugar.
+   */
   preview3d(): SegmentoPrevia3D[] {
-    const base = this.pontoSnap3d ? [{ a: this.pontoSnap3d, b: this.pontoSnap3d, point: this.pontoSnap3d }] : [];
+    const dz = this.alvo ? elevacaoDoNivel(this.env.project(), this.alvo.tubo.c.levelId) : 0;
+    const abs = (q: readonly number[]): [number, number, number] => [q[0] ?? 0, q[1] ?? 0, (q[2] ?? 0) + dz];
+    const sn = this.pontoSnap3d ? abs(this.pontoSnap3d) : null;
+    const base = sn ? [{ a: sn, b: sn, point: sn }] : [];
     if (!this.plano) return base;
     if (this.plano.bloqueado !== undefined && this.plano.trechoBloqueado) {
-      return [...base, { a: this.plano.trechoBloqueado.a, b: this.plano.trechoBloqueado.b, dashed: true, invalid: true }];
+      return [...base, { a: abs(this.plano.trechoBloqueado.a), b: abs(this.plano.trechoBloqueado.b), dashed: true, invalid: true }];
     }
     const corpoPeca = this.previaCorpo3d();
-    return [...base, ...corpoPeca, ...[...this.plano.esticados, ...this.plano.fantasmas].map((s) => ({ a: s.a, b: s.b, dashed: true }))];
+    return [...base, ...corpoPeca, ...[...this.plano.esticados, ...this.plano.fantasmas].map((s) => ({ a: abs(s.a), b: abs(s.b), dashed: true }))];
   }
 
   private previaCorpo3d(): SegmentoPrevia3D[] {
@@ -77,7 +85,8 @@ export class PecaLinhaTool extends ToolBase {
     if (!pos) return [];
     const giro = this.env.options().pecaLinhaGiro ?? this.giro;
     const ori = rotacionarNoEixo(pos.rotation, pos.inclinacao, u, giro);
-    const levelId = this.env.levelId();
+    // A peça nasce no nível do tubo, com o z relativo a ele (`pos.z` já está nesse quadro).
+    const levelId = T.tubo.c.levelId;
     const comp: Component = {
       id: 'preview-peca-linha',
       kind: 'component',
@@ -86,7 +95,7 @@ export class PecaLinhaTool extends ToolBase {
       levelId,
       x: pos.x,
       y: pos.y,
-      z: pos.z - levelElevation(proj, levelId),
+      z: pos.z,
       rotation: ori.rotation,
       inclinacao: ori.inclinacao,
       mirrored: false,
