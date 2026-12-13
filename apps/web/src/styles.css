@@ -1166,3 +1166,6 @@ select option, select optgroup { line-height: 1.4; }
 .oc-spacer {
   flex: 1;
 }
+
+/* Barra do plano de trabalho 3D (0.2.9): canto superior do viewport, acima da cena. */
+.plano3d-barra { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); z-index: 6; display: flex; gap: 6px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 3px; box-shadow: 0 1px 3px var(--line-strong); }

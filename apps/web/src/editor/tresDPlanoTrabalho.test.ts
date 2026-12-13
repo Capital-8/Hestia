@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { PerspectiveCamera } from 'three';
 import { createEmptyProject, makeLevel, makeSlab, makeWall, ProjectStore } from '@hestia/model';
-import { dicaSnap3dEmTela, pontoDeInsercao3d } from './tresDPlanoTrabalho.ts';
+import { dicaSnap3dEmTela, pontoDeInsercao3d, previaDoPlano3d } from './tresDPlanoTrabalho.ts';
 import type { PointerInfo, SegmentoPrevia3D } from '@hestia/tools';
 
 const camera = new PerspectiveCamera(60, 1, 0.1, 100);
@@ -69,5 +69,23 @@ describe('cálculo único da inserção no 3D (pontoDeInsercao3d)', () => {
     const r = pontoDeInsercao3d(p, 'lv_0', ptr(4, 0, [{ elementId: 'w2', ponto: [4, 0, 4.2], distancia: 5 }]), { modo: 'nivel' }, false);
     expect(r.pontoNaParede).toBeUndefined();
     expect(r.nivelId).toBe('lv_0');
+  });
+});
+
+describe('grade e indicador do plano de trabalho no 3D', () => {
+  it('desenha a grade no plano do nível com o rótulo "Plano: Pav. 2 (+3.00 m)" e muda para o plano da face', () => {
+    const s = new ProjectStore(createEmptyProject('t'));
+    s.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Pav. 2', elevation: 3 }) });
+    s.exec({ type: 'addSlab', slab: makeSlab({ id: 'sl2', typeId: 'ls_mac12', levelId: 'lv_1', boundary: [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 8 }, { x: 0, y: 8 }], heightOffset: 0 }) });
+    const ptr: PointerInfo = { raw: { x: 4, y: 4 }, shift: false, ctrl: false, alt: false, ray3d: { origem: [4, 4, 12], direcao: [0, 0, -1] }, superficies3d: [{ elementId: 'sl2', ponto: [4, 4, 3], distancia: 9 }] };
+    const nivel = previaDoPlano3d(s.project, 'lv_1', ptr, { modo: 'nivel' }, 'pt')!;
+    expect(nivel.plano.nivelId).toBe('lv_1');
+    expect(nivel.segs.find((q) => q.label)?.label).toContain('Pav. 2');
+    expect(nivel.segs.filter((q) => q.dashed).length).toBe(26);
+    expect(nivel.segs.every((q) => Math.abs(q.a[2] - 3) < 1e-9)).toBe(true);
+    const face = previaDoPlano3d(s.project, 'lv_0', ptr, { modo: 'face' }, 'en')!;
+    expect(face.plano).toMatchObject({ modo: 'face', nivelId: 'lv_1' });
+    expect(face.segs.find((q) => q.label)?.label).toContain('Plane');
+    expect(previaDoPlano3d(s.project, 'lv_0', { raw: { x: 0, y: 0 }, shift: false, ctrl: false, alt: false }, { modo: 'nivel' }, 'pt')).toBeNull();
   });
 });

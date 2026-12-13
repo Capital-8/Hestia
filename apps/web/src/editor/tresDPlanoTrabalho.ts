@@ -2,7 +2,8 @@ import { Vector3, type Camera, type Object3D } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
-import { calcularPonto3d, paredeSobPonteiro3d, type ConfigPlano3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
+import type { Lang } from './i18n.ts';
+import { calcularPonto3d, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -54,10 +55,15 @@ export function montarPointer3d(
   };
 }
 
-/** Sincroniza os segmentos 3D da prévia da ferramenta ativa sobre a cena (`PreviaTresD`). */
-export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean): SegmentoPrevia3D[] {
+/**
+ * Sincroniza os segmentos 3D da prévia da ferramenta ativa sobre a cena (`PreviaTresD`). `extra` entra depois dos da ferramenta
+ * (a grade do plano de trabalho); a dica em tela continua preferindo a porta ativa e o rótulo da ferramenta.
+ */
+export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, extra: readonly SegmentoPrevia3D[] = []): SegmentoPrevia3D[] {
   let previa = POR_CENA.get(cena);
-  if (!ativo || !tool.preview3d) {
+  const segsDaFerramenta = ativo && tool.preview3d ? tool.preview3d() : [];
+  const segs = [...segsDaFerramenta, ...(ativo ? extra : [])];
+  if (segs.length === 0) {
     previa?.atualizar([]);
     return [];
   }
@@ -67,9 +73,16 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean):
   } else if (previa.grupo.parent !== cena) {
     cena.add(previa.grupo);
   }
-  const segs = tool.preview3d();
   previa.atualizar(segs);
   return segs;
+}
+
+/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador do plano; `null` sem raio. */
+export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang): { plano: PlanoTrabalho3D; segs: SegmentoPrevia3D[] } | null {
+  if (!ptr.ray3d) return null;
+  const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
+  const centro = pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto;
+  return { plano, segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)) };
 }
 
 const tmpVec3 = new Vector3();
