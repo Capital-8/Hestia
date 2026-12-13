@@ -14,7 +14,7 @@ const UNIDADE: Readonly<Record<string, string>> = { angulo: '°', comprimento: '
 export function Familia3DAlcasValor({ visualizadorRef, familia, env }: {
   visualizadorRef: RefObject<VisualizadorFamilia | null>;
   familia: Familia;
-  env: Readonly<Record<string, Valor>>;
+  env: Readonly<Record<string, unknown>>;
 }): ReactElement | null {
   const alcas = useMemo(() => resolverAlcas(familia, env as Record<string, Valor>), [familia, env]);
   const refs = useRef<Map<string, HTMLDivElement>>(new Map());

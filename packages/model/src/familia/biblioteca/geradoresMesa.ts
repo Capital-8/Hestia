@@ -1,5 +1,5 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
-import type { Perfil } from '../tiposCorpo.ts';
+import type { Corpo, Perfil } from '../tiposCorpo.ts';
 import { bloco, contornoElipse, contornoOval, nova } from './novosApoio.ts';
 import { caixa, cilindro, pernaConica, pernaQuadrada } from './geradoresFormas.ts';
 import { acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, calc, comVeio, MADEIRA, medida, opcao, veio } from './geradoresApoio.ts';
@@ -84,7 +84,7 @@ function corpos(): Familia['corpos'] {
     ['4', 'traseiro direito', 'lx2 + eP / 2', 'ly2 + eP / 2'],
   ] as const;
   const naoCentral = 'posicao != "central"';
-  const out: NonNullable<Familia['corpos']> = [];
+  const out: Corpo[] = [];
   for (const [n, nome, x, y] of pernas) {
     out.push(pernaQuadrada(`pernaR${n}`, `Perna ${nome} afunilada`, x, y, '0', 'eP', 'eP * 0.7', 'hB', 'acabPes', { quando: `pernas == "retas" && ${naoCentral}` }));
     out.push(pernaConica(`pernaM${n}`, `Perna de metal ${nome}`, x, y, '0', 'eP', '32', 'hB', 'acabPes', { quando: `pernas == "metal" && ${naoCentral}` }));
@@ -95,7 +95,7 @@ function corpos(): Familia['corpos'] {
     });
     out.push(caixa(`blocoT${n}`, `Bloco quadrado da perna ${nome}`, x, y, hT, 'eP', 'eP', '90', '2', '2', 'acabPes', { quando: `pernas == "torneadas" && ${naoCentral}` }));
   }
-  const av = (id: string, nome: string, x: string, y: string, dx: string, dy: string): Familia['corpos'] extends infer U ? NonNullable<U>[number] : never =>
+  const av = (id: string, nome: string, x: string, y: string, dx: string, dy: string): Corpo =>
     caixa(id, nome, `(${x}) + (${dx}) / 2`, `(${y}) + (${dy}) / 2`, 'hB - hAv', dx, dy, 'hAv', '1', '1.5', 'acabPes', { quando: naoCentral });
   out.push(
     av('aventalFCorpo', 'Avental frontal', 'lx1 + eP', 'ly1', 'lx2 - lx1 - eP', 'eAv'),
