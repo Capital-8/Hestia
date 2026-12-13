@@ -1,4 +1,4 @@
-import { GRUPO_FERRAGENS, type Catalogo } from '@hestia/model';
+import { ehMaterialMetal, GRUPO_FERRAGENS, type Catalogo } from '@hestia/model';
 import { areaFace } from './medidas.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
 import type { CorpoResolvido } from './corposTipos.ts';
@@ -14,17 +14,37 @@ export type VeioNaLista = 'comprimento' | 'largura' | 'livre' | null;
 export type LadoFita = 'c1' | 'c2' | 'l1' | 'l2';
 
 /**
- * Grupos de peças que são ferragem e têm lista própria: puxador e corrediça (`ferragens`) e pés (`pes`). Elas
- * continuam no 3D, mas não entram na lista de peças nem nos totais por chapa e espessura.
+ * Grupos de peças que são SEMPRE ferragem e têm lista própria: puxador e corrediça (`ferragens`). Elas continuam no 3D,
+ * mas não entram na lista de peças nem nos totais por chapa e espessura. Os pés (`pes`) dependem do material: metal é
+ * ferragem, madeira/MDF/maciço (não metálico) é peça (ver `pecaEhFerragem`).
  */
-export const GRUPOS_FERRAGEM: readonly string[] = [GRUPO_FERRAGENS, 'pes'];
+export const GRUPOS_FERRAGEM: readonly string[] = [GRUPO_FERRAGENS];
 const GRUPOS_FERRAGEM_SET: ReadonlySet<string> = new Set(GRUPOS_FERRAGEM);
 
 /** O cabideiro da caixaria guarda o vão em `grupo` (para editar o espaço), então é reconhecido pelo id. */
 const ID_CABIDEIRO = /^cx_cabideiro_/;
 
+/**
+ * Materiais metálicos que a classificação central (`ehMaterialMetal`, por categoria/id) ainda não reconhece pelo id.
+ * Texto normalizado (minúsculas e sem acento): cobre `mat_ferro`, `mat_latao` etc.
+ */
+const MATERIAL_METAL_EXTRA = /ferro|latao|zamac|titanio/;
+
+/** `true` quando o material do pé é metálico → o pé é ferragem; madeira/MDF/maciço/desconhecido → peça. */
+function materialDePeEhMetal(material: string | null): boolean {
+  if (material === null || material.trim() === '') return false;
+  if (ehMaterialMetal({ id: material, name: '' })) return true;
+  const normalizado = material.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return MATERIAL_METAL_EXTRA.test(normalizado);
+}
+
+/**
+ * Peça que sai da lista de peças e vai para a lista de ferragens: puxador/corrediça, cabideiro e pé de METAL.
+ * Pé de madeira/MDF (ou qualquer material não metálico) continua peça.
+ */
 function pecaEhFerragem(p: PecaResolvida): boolean {
-  return GRUPOS_FERRAGEM_SET.has(p.grupo ?? '') || ID_CABIDEIRO.test(p.id);
+  if (GRUPOS_FERRAGEM_SET.has(p.grupo ?? '') || ID_CABIDEIRO.test(p.id)) return true;
+  return p.grupo === 'pes' && materialDePeEhMetal(p.material);
 }
 
 export interface LinhaLista {
@@ -231,7 +251,8 @@ function compararLinhas(a: LinhaLista, b: LinhaLista): number {
  * Grupo = mesma chave de: chapa (ou material), espessura, comprimento, largura, veio, os 4 lados de fita, e a lista de usinagens (tipo, face, u, v, diametro, largura,
  * comprimento, profundidade, na ordem). Peças idênticas viram uma linha com `quantidade` somada. Ordem das linhas: por `chapa ?? material ?? ''`, depois
  * `espessura` decrescente, `comprimento` decrescente, `largura` decrescente e `nome`. Não altera a entrada.
- * Peças de ferragem (`GRUPOS_FERRAGEM` ou o cabideiro `cx_cabideiro_*`) ficam fora: elas têm a lista de ferragens própria.
+ * Peças de ferragem (`GRUPOS_FERRAGEM`, o cabideiro `cx_cabideiro_*` ou o pé de material metálico) ficam fora: elas têm a
+ * lista de ferragens própria.
  * `corpos` (opcional) são os corpos de forma livre da família: entram como linhas maciças com material e caixa envolvente.
  */
 export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly CorpoResolvido[] = []): LinhaLista[] {

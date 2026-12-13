@@ -55,12 +55,25 @@ describe('pés do módulo na resolução', () => {
     expect(resolverFamilia(f).ferragens.find((g) => g.id === 'cx_fer_pes')?.quantidade).toBe(6);
   });
 
-  it('pés sem chapa: ficam fora das linhas com chapa (plano de corte) e aparecem na lista', () => {
+  it('pés de metal sem chapa: ficam fora das linhas com chapa (plano de corte) e vão para a lista de ferragens', () => {
+    // premissa atualizada: liberado pelo dono 12/12 (pé de metal é ferragem; só pé não metálico é peça)
     const f = comPes();
-    const pecas = resolverFamilia(f).pecas;
-    const pes = pecas.filter((p) => p.grupo === 'pes');
+    const r = resolverFamilia(f);
+    const pes = r.pecas.filter((p) => p.grupo === 'pes');
     expect(pes.every((p) => p.chapa === null)).toBe(true);
-    const linhaPes = listaDePecas(pecas).find((l) => l.material === 'mat_aluminio');
+    expect(pes.every((p) => p.material === 'mat_aluminio')).toBe(true);
+    const linhas = listaDePecas(r.pecas);
+    expect(linhas.filter((l) => l.chapa !== null).some((l) => l.ids.some((id) => id.startsWith('cx_pe_')))).toBe(false);
+    expect(linhas.some((l) => l.material === 'mat_aluminio')).toBe(false);
+    expect(r.ferragens.find((g) => g.id === 'cx_fer_pes')?.quantidade).toBe(4);
+  });
+
+  it('pés de madeira: continuam fora do plano de corte e aparecem na lista de peças', () => {
+    const f = comPes();
+    const pecas = resolverFamilia(f).pecas.map((p) => (p.grupo === 'pes' ? { ...p, material: 'madeira_macica' } : p));
+    const linhas = listaDePecas(pecas);
+    const linhaPes = linhas.find((l) => l.ids.some((id) => id.startsWith('cx_pe_')));
+    expect(linhaPes?.material).toBe('madeira_macica');
     expect(linhaPes?.quantidade).toBe(4);
     expect(linhaPes?.chapa).toBeNull();
   });
