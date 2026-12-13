@@ -10,6 +10,7 @@ import { aquecerBibliotecaEmLotes, desenharMiniatura } from './familia/preaquece
 import { ALTURA_CARTAO, ESPACO_CARTAO, calcularJanelaGrade, colunasDaGrade, posicaoDoItem } from './familia/gradeVirtual.ts';
 import { tm } from './moveisTextos.ts';
 import { Icon } from './Icon.tsx';
+import { miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './familia/miniatura3d.ts';
 import { miniaturaDaFamilia, miniaturaDaFamiliaEmCache, type RetanguloMiniatura } from './familia/familiaMiniatura.ts';
 import { informacoesDaFamilia } from './informacoesTipo.ts';
 import { MINIATURA_LG } from './miniaturas.ts';
@@ -166,6 +167,11 @@ export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia
   // desenho real entra no tempo ocioso (o pré-aquecimento quase sempre já o deixou pronto).
   const emCache = (): boolean => (ehFamiliaMep(familia) ? silhuetaMepEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura) : miniaturaDaFamiliaEmCache(familia, MINIATURA_LG.largura, MINIATURA_LG.altura));
   const [pronta, setPronta] = useState(emCache);
+  const [url3d, setUrl3d] = useState<string | null>(() => miniatura3dEmCache(familia));
+  useEffect(() => {
+    if (url3d !== null || !temMiniatura3d(familia)) return undefined;
+    return agendarMiniatura(() => setUrl3d(miniatura3dDaFamilia(familia)));
+  }, [familia, url3d]);
   useEffect(() => {
     if (pronta) return undefined;
     return agendarMiniatura(() => {
@@ -173,6 +179,9 @@ export const Miniatura = memo(function Miniatura({ familia }: { familia: Familia
       setPronta(true);
     });
   }, [familia, pronta]);
+  if (url3d !== null) {
+    return <img className="rv-thumb-svg" src={url3d} alt={tm('mov_miniatura_de', { nome: familia.nome })} style={{ objectFit: 'contain' }} />;
+  }
   if (!pronta) {
     return (
       <svg viewBox={`0 0 ${MINIATURA_LG.largura} ${MINIATURA_LG.altura}`} role="img" aria-label={tm('mov_miniatura_de', { nome: familia.nome })} className="pal-mini-espera">

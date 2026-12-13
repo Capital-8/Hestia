@@ -61,7 +61,7 @@ const corDoRetangulo = (r: RetanguloMiniatura): string => {
 };
 
 /** Miniatura 3D com o material real (geradores): gerada fora da primeira pintura e refeita quando as texturas chegam. */
-function Miniatura3d({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement | null {
+function Miniatura3d({ familia, largura, altura, fallback }: { familia: Familia; largura: number; altura: number; fallback: ReturnType<typeof miniaturaDaFamilia> }): ReactElement | null {
   const [url, setUrl] = useState<string | null>(() => miniatura3dEmCache(familia));
   useEffect(() => {
     let vivo = true;
@@ -78,13 +78,22 @@ function Miniatura3d({ familia, largura, altura }: { familia: Familia; largura: 
     });
     return () => { vivo = false; window.clearTimeout(timer); window.clearTimeout(refazer); solta(); };
   }, [familia]);
-  if (url === null) return null;
+  if (url === null) {
+    return (
+      <svg viewBox={`0 0 ${fallback.largura} ${fallback.altura}`} width={largura} height={altura} aria-hidden="true">
+        {fallback.retangulos.map((r, i) => (
+          <rect key={`${r.papel}-${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={corDoRetangulo(r)} fillOpacity={r.vazio ? 0.28 : 0.92} stroke="var(--line-strong)" strokeWidth={0.5} />
+        ))}
+      </svg>
+    );
+  }
   return <img src={url} width={largura} height={altura} alt="" style={{ objectFit: 'contain' }} />;
 }
 
 function Miniatura({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement {
   const miniatura = useMemo(() => miniaturaDaFamilia(familia, largura, altura), [familia, largura, altura]);
-  if (temMiniatura3d(familia)) return <Miniatura3d familia={familia} largura={largura} altura={altura} />;
+  const tem3d = temMiniatura3d(familia);
+  if (tem3d) return <Miniatura3d familia={familia} largura={largura} altura={altura} fallback={miniatura} />;
   return (
     <svg viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} width={largura} height={altura} aria-hidden="true">
       {miniatura.retangulos.map((r, i) => (

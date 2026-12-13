@@ -14,6 +14,10 @@ export const TECIDO = 'comp_tecido_linho';
 export const COURO = 'comp_tecido_couro';
 export const MADEIRA = 'comp_carvalho';
 export const METAL = 'comp_aluminio';
+export const CHENILLE = 'comp_tecido_chenille';
+export const LA = 'comp_tecido_la';
+export const ALGODAO = 'comp_tecido_algodao';
+export const CAMURCA = 'comp_tecido_camurca';
 
 /** Madeiras, metal e preto: estrutura (pés, pernas, cabeceira de madeira). */
 export const OPCOES_ESTRUTURA: ReadonlyArray<readonly [string, string]> = [
@@ -25,11 +29,18 @@ export const OPCOES_ESTRUTURA: ReadonlyArray<readonly [string, string]> = [
 
 /** Opções de acabamento: o VALOR é o id de material (peça e corpo leem o parâmetro). */
 export const OPCOES_ACABAMENTO: ReadonlyArray<readonly [string, string]> = [
-  [TECIDO, 'Tecido'],
+  [TECIDO, 'Tecido (linho)'],
+  ['comp_tecido_chenille', 'Tecido (chenille)'],
+  ['comp_tecido_la', 'Tecido (lã)'],
+  ['comp_tecido_algodao', 'Tecido (algodão)'],
+  ['comp_tecido_veludo', 'Veludo'],
+  ['comp_tecido_camurca', 'Camurça'],
   [COURO, 'Couro'],
+  ['comp_tecido_couro_sintetico', 'Couro sintético'],
   [MADEIRA, 'Madeira clara'],
   ['comp_nogueira', 'Madeira escura'],
   [METAL, 'Metal'],
+  ['comp_grafite', 'Preto'],
 ];
 
 export const OPCOES_VEIO: ReadonlyArray<readonly [string, string]> = [
