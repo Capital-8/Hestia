@@ -53,3 +53,18 @@ describe('cenaEnviavel', () => {
     expect(saida.textures.map((t) => t.id)).toEqual(['ok']);
   });
 });
+
+describe('cenaEnviavel — referência pendurada', () => {
+  it('material que cita textura que a cena não tem volta à cor (o sidecar recusaria a cena inteira)', () => {
+    const mapeamento = { scaleMeters: 1, rotation: 0, offset: [0, 0], repeat: true } as unknown as SceneMaterial['textureMapping'];
+    const pendurado = material('difusor', [{ slot: 'color', textureId: 'proc-inexistente' }], { textureMapping: mapeamento });
+    const pronto = material('ok', [{ slot: 'color', textureId: 'ok' }]);
+    const cena = { textures: [textura('ok', B3, 'ok.png')], materials: [pendurado, pronto] };
+    const saida = cenaEnviavel(cena);
+    expect(saida).not.toBe(cena);
+    expect('textures' in saida.materials[0]!).toBe(false);
+    expect('textureMapping' in saida.materials[0]!).toBe(false);
+    expect(saida.materials[1]).toBe(pronto);
+    expect(saida.textures.map((t) => t.id)).toEqual(['ok']);
+  });
+});

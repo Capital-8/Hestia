@@ -319,3 +319,15 @@ describe('W9e — acabamento com textura e material desconhecido', () => {
     expect(out.get('e1')!.groups).toEqual([{ start: 0, count: 3, materialId: 'mat_base' }]);
   });
 });
+
+describe('luminária acesa: o difusor emissivo herda a textura e ela existe na cena', () => {
+  it('toda textura citada por um material está em `textures` (senão o sidecar recusa a cena e o 1º quadro não chega)', () => {
+    const p = projeto([{ id: 'lum1', familiaId: 'fam_luz_spot_embutir', x: 1 }]);
+    const c = contratoDe(p);
+    const difusor = c.materials.find((m) => m.id.startsWith('comp_vidro_incolor~lum_'));
+    expect(difusor, 'material do difusor emissivo').toBeDefined();
+    const ids = new Set(c.textures.map((t) => t.id));
+    const penduradas = c.materials.flatMap((m) => (m.textures ?? []).filter((t) => !ids.has(t.textureId)).map((t) => `${m.id} -> ${t.textureId}`));
+    expect(penduradas).toEqual([]);
+  });
+});
