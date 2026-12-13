@@ -177,6 +177,9 @@ export {
   type OpcoesTraco3D,
 } from './planoTresD.ts';
 export * from './traco3d.ts';
+export * from './quadroZ.ts';
+export * from './planoTrabalho3d.ts';
+export * from './calculadorPosicao3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';
