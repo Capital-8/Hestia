@@ -222,6 +222,18 @@ function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind
 
 /** Tecido: trama periódica (frequência `s.trama`) + poros (couro/camurça) + macro-variação; o relevo acompanha a trama. */
 function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'tecido' }>): [Rgb, number] {
+  if (s.poros >= 0.5) {
+    // Couro e camurça: grão irregular de poros (sem trama em grade, que aparecia como ladrilho de perto). Ruído periódico em
+    // duas escalas: o grão (cerca de 6 mm) e a marmorização lenta; os poros são pequenas covas mais escuras.
+    const grao = fbmPeriodico(u, v, 26, 26, 3, s.seed + 5);
+    const fino = fbmPeriodico(u, v, 52, 52, 2, s.seed + 9);
+    const lento = fbmPeriodico(u, v, 4, 4, 2, s.seed + 31);
+    const cova = Math.max(0, 0.42 - grao) * 2.4;
+    const t = clamp01(0.5 + 0.34 * (grao - 0.5) + 0.12 * (fino - 0.5) + 0.1 * (lento - 0.5) - 0.18 * cova * s.poros);
+    const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+    const relevo = 128 + ((grao - 0.5) * 70 + (fino - 0.5) * 30 - cova * 40) * s.bumpStrength;
+    return [rgb, relevo];
+  }
   const ondaU = 0.5 + 0.5 * Math.sin(u * s.trama * Math.PI * 2);
   const ondaV = 0.5 + 0.5 * Math.sin(v * s.trama * Math.PI * 2);
   const trama = 0.5 * ondaU + 0.5 * ondaV;

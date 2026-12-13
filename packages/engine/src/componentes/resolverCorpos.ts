@@ -233,6 +233,7 @@ function corpoUnico(
     ...(c.furar !== undefined && c.furar.length > 0 ? { furar: [...c.furar] } : {}),
     material: materialDoCorpo(c, env),
     detalhe3d: c.detalhe3d !== undefined ? [...c.detalhe3d] : null,
+    ...(c.variarVeio !== undefined ? { variarVeio: c.variarVeio } : {}),
     vistas: c.vistas !== undefined ? [...c.vistas] : null,
     grupo: c.grupo ?? null,
     ...(deformar !== undefined && deformar.length > 0 ? { deformar } : {}),

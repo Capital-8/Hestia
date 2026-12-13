@@ -163,4 +163,9 @@ export interface Corpo {
   /** Faces/medidas travadas (cadeado) a planos de referência (F4). */
   travas?: TravaCorpo[];
   grupo?: string;
+  /**
+   * Variação do veio da textura do material por peça repetida (tábuas coladas): `tabuas` desloca a textura por índice;
+   * `cruzado` gira o veio 90° (travessa de topo). Não muda cor nem material.
+   */
+  variarVeio?: 'tabuas' | 'cruzado';
 }

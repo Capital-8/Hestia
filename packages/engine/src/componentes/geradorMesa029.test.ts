@@ -73,7 +73,7 @@ describe('mesa: base com saia, espiga, taco de canto e fixação do tampo', () =
     for (const n of ['1', '2', '3', '4']) expect(l).toContain(`tacoCanto${n}`);
     expect(l).toContain('grampoF1F');
     expect(l).toContain('travessaTopoE');
-    expect(l).toContain('tabuaB');
+    expect(l).toContain('tabuaMacica');
   });
   it('na vista explodida as pernas se afastam e os rasgos aparecem', () => {
     const e = resolver('explodida_juncoes');
@@ -165,9 +165,15 @@ describe('mesa: tampos', () => {
   });
   it('maciço: tábuas alternadas em outra tonalidade e travessas de topo; lâmina: fita de borda', () => {
     const m = resolver('jantar_classica');
-    const alternada = (m.corpos ?? []).filter((c) => c.id === 'tabuaB');
-    expect(alternada.length).toBeGreaterThanOrEqual(2);
-    expect(alternada[0]!.material).toBe('comp_freijo');
+    // Mesmo material e mesma cor em todas as tábuas; só o deslocamento do veio muda, pelo índice.
+    const tabuas = (m.corpos ?? []).filter((c) => c.id === 'tabuaMacica');
+    expect(tabuas.length).toBeGreaterThanOrEqual(5);
+    expect(new Set(tabuas.map((c) => c.material))).toEqual(new Set(['comp_nogueira']));
+    expect(tabuas.every((c) => c.variarVeio === 'tabuas')).toBe(true);
+    expect(new Set(tabuas.map((c) => c.indice)).size).toBe(tabuas.length);
+    const travessa = (m.corpos ?? []).find((c) => c.id === 'travessaTopoE')!;
+    expect(travessa.variarVeio).toBe('cruzado');
+    expect(travessa.material).toBe('comp_nogueira');
     const l = resolver('escritorio_u');
     expect(ids(l)).toContain('fitaBorda');
   });
