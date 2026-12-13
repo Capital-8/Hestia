@@ -1,6 +1,5 @@
 import type { PecaResolvida } from '@hestia/engine';
 import {
-  definirFitaDaPeca,
   definirFitaPreset,
   definirMaterialDaFace,
   fitaSeguePreset,
@@ -152,16 +151,17 @@ export function tratarSonda3D(
 
   if (st.modo3d === 'material_conta_gotas') {
     if (peca === undefined) return;
+    const faceSonda = sonda.facePeca ?? null;
     const capturar = st.ferramentaMaterial === 'conta_gotas' || sonda.alt;
     if (capturar) {
-      const daFace = sonda.facePeca === null ? undefined : peca.faces?.[sonda.facePeca]?.material;
+      const daFace = faceSonda === null ? undefined : peca.faces?.[faceSonda]?.material;
       const mat = daFace ?? peca.material ?? 'comp_carvalho';
       st.set({ materialAtivo: mat });
       useAvisoDesfazer.getState().mostrar(t('fame_mat_capturado', { nome: mat }), () => {}, 2500);
       return;
     }
-    if (st.materialNaFace && sonda.facePeca !== null) {
-      const face = sonda.facePeca;
+    if (st.materialNaFace && faceSonda !== null) {
+      const face = faceSonda;
       executarPeca(t('fame_mat_face'), (f) => definirMaterialDaFace(f, peca.id, face, st.materialAtivo));
       return;
     }

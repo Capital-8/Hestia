@@ -157,7 +157,7 @@ export class VisualizadorFamilia {
         if (visual === undefined) return;
         visual.peca = peca;
         visual.mesh.name = `${peca.nome} #${peca.indice}`;
-        visual.material.color.setHex(corDaPeca(peca, this.materiais));
+        this.aplicarCoresDaPeca(visual);
         visual.mesh.visible = this.pecaVisivelNaTela(peca);
       });
       this.aplicarSelecao();
@@ -173,8 +173,8 @@ export class VisualizadorFamilia {
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
       const materiais = criarMateriaisPeca(peca, this.materiais, this.opacidade, this.raioX);
-      const material = geometria.groups.length > 0 ? materiais : materiais[0]!;
-      const mesh = new THREE.Mesh(geometria, material);
+      const material = materiais[0]!;
+      const mesh = new THREE.Mesh(geometria, geometria.groups.length > 0 ? materiais : material);
       mesh.name = `${peca.nome} #${peca.indice}`;
       mesh.position.fromArray(deslocamentoDeExplosao(peca, this.fatorExplosao, this.esfera.centro));
       mesh.visible = this.pecaVisivelNaTela(peca);
@@ -188,7 +188,7 @@ export class VisualizadorFamilia {
       const fitas = montarFitasPeca(peca, this.fitas, this.geoCaixa, (cor) => this.materialDeFita(cor));
       for (const faixa of fitas) mesh.add(faixa);
       this.raiz.add(mesh);
-      this.visuais.push({ peca, mesh, material, geometria, arestas, materialArestas, marcadores, fitas });
+      this.visuais.push({ peca, mesh, material, materiais, geometria, arestas, materialArestas, marcadores, fitas });
     });
     this.assinaturaPecas = assinatura;
     this.vaosOverlay.definirPecasLimites(this.pecas);
@@ -266,18 +266,21 @@ export class VisualizadorFamilia {
   definirMateriais(materiais: Readonly<Record<string, string>>): void {
     if (this.destruido) return;
     this.materiais = materiais;
-    for (const v of this.visuais) {
-      if (Array.isArray(v.material)) {
-        v.material.forEach((material, i) => {
-          const face = ORDEM_FACES[i];
-          if (face !== undefined) material.color.setHex(corDaFace(v.peca, face, this.materiais));
-        });
-      } else {
-        v.material.color.setHex(corDaPeca(v.peca, this.materiais));
-      }
-    }
+    for (const v of this.visuais) this.aplicarCoresDaPeca(v);
     this.aplicarSelecao();
     this.agendarDesenho();
+  }
+
+  /** Repinta o material único ou as faces da peça a partir do mapa id→cor atual. */
+  private aplicarCoresDaPeca(visual: PecaNaCena): void {
+    if (visual.materiais !== undefined) {
+      visual.materiais.forEach((material, i) => {
+        const face = ORDEM_FACES[i];
+        if (face !== undefined) material.color.setHex(corDaFace(visual.peca, face, this.materiais));
+      });
+    } else {
+      visual.material.color.setHex(corDaPeca(visual.peca, this.materiais));
+    }
   }
 
   /** Atualiza as fitas do catálogo (cor/espessura) e refaz as faixas de borda das peças. */

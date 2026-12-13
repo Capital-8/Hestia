@@ -8,19 +8,21 @@ import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
 export interface PecaNaCena {
   peca: PecaResolvida;
   mesh: THREE.Mesh;
-  /** Um material por face (ordem de `ORDEM_FACES`) quando a peça tem grupos; senão um só. */
-  material: THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[];
+  /** Material principal da peça (primeira face); para operar em todas as faces, use `materiaisDaPeca`. */
+  material: THREE.MeshStandardMaterial;
+  /** Um material por face (ordem de `ORDEM_FACES`) quando a peça tem grupos; ausente = só `material`. */
+  materiais?: THREE.MeshStandardMaterial[];
   geometria: THREE.BufferGeometry;
   arestas: THREE.LineSegments;
   materialArestas: THREE.LineBasicMaterial;
   marcadores: THREE.Mesh[];
   /** Faixas de fita de borda (filhas do mesh da peça, com material compartilhado por cor). */
-  fitas: THREE.Mesh[];
+  fitas?: THREE.Mesh[];
 }
 
 /** Materiais de uma peça sempre como lista (uma peça sem UV/faces tem um único material). */
-export function materiaisDaPeca(visual: Pick<PecaNaCena, 'material'>): readonly THREE.MeshStandardMaterial[] {
-  return Array.isArray(visual.material) ? visual.material : [visual.material];
+export function materiaisDaPeca(visual: Pick<PecaNaCena, 'material' | 'materiais'>): readonly THREE.MeshStandardMaterial[] {
+  return visual.materiais ?? [visual.material];
 }
 
 export const DIRECOES_DE_VISTA: Readonly<Record<'iso' | 'frente' | 'lateral' | 'planta', THREE.Vector3>> = {
@@ -219,7 +221,7 @@ export function visivelComOcultas(
 
 /** Opacidade das peças sólidas (as vazias não mudam); com raio-X, as frentes ficam translúcidas. */
 export function aplicarOpacidadeNasPecas(
-  visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[],
+  visuais: readonly Pick<PecaNaCena, 'peca' | 'material' | 'materiais'>[],
   opacidade: number,
   raioX = false,
 ): void {
