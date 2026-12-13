@@ -180,3 +180,15 @@ export function gerarPanoSobreContorno(o: OpcoesPano): MalhaTecido {
   return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
 }
 
+
+/**
+ * Pregas de uma cortina (ou qualquer pano franzido): dado o pano disponível e a largura que ele ocupa, devolve a
+ * profundidade (amplitude) da onda por prega, de modo que o comprimento de tecido por prega seja constante. A família de
+ * cortina usa exatamente esta relação em fórmulas (amp = √(pano² − largura²) / 4 por prega, limitada a `ampMax`).
+ */
+export function amplitudeDePrega(panoTotal: number, larguraOcupada: number, pregas: number, ampMax = Infinity): number {
+  if (!(pregas > 0)) return 0;
+  const c = panoTotal / pregas;
+  const p = larguraOcupada / pregas;
+  return Math.min(ampMax, Math.sqrt(Math.max(0, c * c - p * p)) / 4);
+}
