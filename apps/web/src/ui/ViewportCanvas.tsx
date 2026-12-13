@@ -17,7 +17,8 @@ import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
 import { alcaLigacao3dSob, ligacaoPuxavel, selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
-import { dicaSnap3dEmTela, montarPointer3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
+import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
+import { configPlano3d } from '../editor/plano3d.ts';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
 import { commitLevelElevation } from '../editor/commitLevelElevation.ts';
@@ -1206,6 +1207,26 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     return undefined;
   };
   /**
+   * Inserção ao vivo da Biblioteca no 3D: prévia e clique passam pelo MESMO cálculo (`pontoDeInsercao3d`: plano de trabalho,
+   * hospedagem em parede pela parede do raio, nível da peça = nível do plano).
+   */
+  const moverInsercao3d = (s: Pt, semEncaixe: boolean, mods: Mods): void => {
+    const rect = host.current!.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const cam = model.current.orbit.camera;
+    const ativa = useInsercaoBloco.getState().ativo;
+    const ptr = montarPointer3d(cam, model.current.scene, rect, s, mods, (id) => editor.bloqueadoNaVista(id), levelElevation(editor.project, useUi.getState().levelId));
+    const r = pontoDeInsercao3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), Boolean(ativa && (ativa.familia.hospedagem === 'parede' || ativa.posePrevia)));
+    moverInsercaoBloco(r.ponto, {
+      semEncaixe,
+      ...(r.pontoNaParede ? { pontoNaParede: r.pontoNaParede } : {}),
+      cameraPos: { x: cam.position.x, y: cam.position.y },
+      nivelId: r.nivelId,
+      zRel: r.zRel,
+      ...(r.alturaCliqueMm !== undefined ? { alturaCliqueMm: r.alturaCliqueMm } : {}),
+    });
+  };
+  /**
    * Realce ao passar o cursor sobre o 3D. Um raio por quadro (não por evento de ponteiro): o último ponto ganha.
    */
   const hover3d = useRef<{ at: Pt | null; mods: Mods; frame: number; gizmo: AlcaGizmoComponente | null; alca: { componentId: Id; ligacaoId: string } | null }>({ at: null, mods: { shift: false, ctrl: false, alt: false }, frame: 0, gizmo: null, alca: null });
@@ -1387,12 +1408,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const insercaoAtiva = useInsercaoBloco.getState().ativo;
     if (insercaoAtiva && insercaoAtiva.origem === 'clique' && e.button === 0 && !spaceDown.current && !e.altKey && (view === '3d' || view === 'plan')) {
       if (view === '3d') {
-        const rect = host.current!.getBoundingClientRect();
-        const cam = model.current.orbit.camera;
-        const parede = paredeSobCursor3d(s);
-        const piso = pontoNoPlanoHorizontal(cam, ndcDoPonto(s, rect), levelElevation(editor.project, useUi.getState().levelId));
-        const ponto = parede ?? piso;
-        if (ponto) moverInsercaoBloco(ponto, { semEncaixe: e.altKey, ...(parede ? { pontoNaParede: parede } : {}), cameraPos: { x: cam.position.x, y: cam.position.y } });
+        moverInsercao3d(s, e.altKey, modsDe(e));
       } else {
         const v = editor.viewport();
         if (v) moverInsercaoBloco(screenToWorld(v, s), { semEncaixe: e.altKey });
@@ -1653,18 +1669,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const insercao = useInsercaoBloco.getState().ativo;
     if (insercao && d.mode === 'none') {
       if (view === '3d') {
-        const rect = host.current!.getBoundingClientRect();
-        const cam = model.current.orbit.camera;
-        const parede = paredeSobCursor3d(s);
-        const piso = pontoNoPlanoHorizontal(cam, ndcDoPonto(s, rect), levelElevation(editor.project, useUi.getState().levelId));
-        const ponto = parede ?? piso;
-        if (ponto) {
-          moverInsercaoBloco(ponto, {
-            semEncaixe: e.altKey,
-            ...(parede ? { pontoNaParede: parede } : {}),
-            cameraPos: { x: cam.position.x, y: cam.position.y },
-          });
-        }
+        moverInsercao3d(s, e.altKey, modsDe(e));
         return;
       }
       if (view === 'plan') {

@@ -1,8 +1,8 @@
 import { Vector3, type Camera, type Object3D } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
-import type { Id } from '@hestia/model';
+import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
-import type { PointerInfo, SegmentoPrevia3D, Tool } from '@hestia/tools';
+import { calcularPonto3d, paredeSobPonteiro3d, type ConfigPlano3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -92,4 +92,47 @@ export function dicaSnap3dEmTela(
     y: (-tmpVec3.y * 0.5 + 0.5) * rect.height,
     text: ativa.label!,
   };
+}
+
+/** Resultado do cálculo único para a inserção ao vivo da Biblioteca (peças, pontos elétricos, quadro) no 3D. */
+export interface PontoInsercao3D {
+  ponto: { x: number; y: number };
+  /** Ponto tocado na parede (a hospedagem usa a parede do raio, mesmo quando o raio acerta porta/janela). */
+  pontoNaParede?: { x: number; y: number };
+  /** Nível em que a peça nasce (regra de nível) e a cota relativa a ele. */
+  nivelId: Id;
+  zRel: number;
+  /** Cota (mm, relativa ao nível) do ponto apontado na parede. */
+  alturaCliqueMm?: number;
+  plano: PlanoTrabalho3D;
+}
+
+/**
+ * Cálculo ÚNICO do ponto de inserção no 3D (prévia e clique chamam isto): plano de trabalho -> ponto no plano -> hospedagem em
+ * parede. Peça hospedada em parede (ponto elétrico, quadro, arandela) entra na parede do raio mesmo em outro pavimento (a parede
+ * define o nível); as demais só usam parede do nível do plano. Puro (sem three), testável.
+ */
+export function pontoDeInsercao3d(
+  projeto: Project,
+  nivelAtivo: Id,
+  ptr: PointerInfo,
+  cfg: ConfigPlano3D,
+  hospedadaEmParede: boolean,
+): PontoInsercao3D {
+  const env = { project: () => projeto, levelId: () => nivelAtivo } as unknown as ToolEnv;
+  const calc = calcularPonto3d(env, ptr, { plano: cfg, semSnaps: true });
+  const parede = paredeSobPonteiro3d(env, ptr);
+  const usaParede = parede !== null && (hospedadaEmParede || calc.plano.modo === 'face' || parede.nivelId === calc.plano.nivelId);
+  if (parede && usaParede) {
+    const elev = levelElevation(projeto, parede.nivelId);
+    return {
+      ponto: { x: parede.ponto[0], y: parede.ponto[1] },
+      pontoNaParede: { x: parede.ponto[0], y: parede.ponto[1] },
+      nivelId: parede.nivelId,
+      zRel: 0,
+      alturaCliqueMm: Math.round((parede.ponto[2] - elev) * 1000),
+      plano: calc.plano,
+    };
+  }
+  return { ponto: { x: calc.x, y: calc.y }, nivelId: calc.levelId, zRel: calc.origem === 'superficie' ? calc.z : 0, plano: calc.plano };
 }

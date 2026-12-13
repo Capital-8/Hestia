@@ -3,7 +3,7 @@ import { familiaDaBiblioteca, type Id, type ProjectStore } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { t as traduzir, useI18n, type Lang } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { iniciarInsercaoBloco, useInsercaoBloco, type ContextoConfirmacaoBloco } from '../viewport/inserirBloco.ts';
+import { iniciarInsercaoBloco, refazerPreviaInsercao, useInsercaoBloco, type ContextoConfirmacaoBloco, type ContextoPreviaBloco, type PosePrevia } from '../viewport/inserirBloco.ts';
 import { ribbonTxt } from './i18n-extra.ts';
 
 /*
@@ -73,6 +73,8 @@ function lerTeclas(e: KeyboardEvent): void {
   teclas.ctrl = e.ctrlKey || e.metaKey;
   teclas.alt = e.altKey;
   teclas.shift = e.shiftKey;
+  // A altura e o agrupamento mudam com as teclas: a prévia refaz no mesmo ponto, sem esperar o mouse.
+  refazerPreviaInsercao();
 }
 
 function escutarTeclas(): void {
@@ -90,16 +92,17 @@ function escutarTeclas(): void {
   });
 }
 
-/** Grava o ponto na parede sob o cursor. Devolve o id do dispositivo ou `null` (com o motivo na barra de estado). */
-export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoConfirmacaoBloco, t: TeclasDoPonto = teclas): Id | null {
+type PlanoDoClique = { ok: true; achada: NonNullable<ReturnType<typeof localizarParedeNoPonto>>; plano: ReturnType<typeof planejarPontoNaParede> } | { ok: false; motivo: string };
+
+/**
+ * UM planejador para a prévia e o clique (0.2.9): a parede sob o ponto, as teclas e a altura da nota de projeto viram o plano
+ * completo. A gravação executa o plano; a prévia só lê dele a pose do dispositivo (o que se vê é o que fica).
+ */
+export function planejarPontoDoClique(def: DefinicaoPontoEletrico, ctx: Omit<ContextoConfirmacaoBloco, 'rascunho'>, t: TeclasDoPonto = teclas): PlanoDoClique {
   const lang = useI18n.getState().lang;
-  const nome = nomeDoPonto(def, lang);
   const alvo = ctx.pontoNaParede ?? ctx.ponto;
   const achada = localizarParedeNoPonto(ctx.store.project, ctx.levelId, alvo);
-  if (!achada) {
-    useUi.setState({ status: traduzir(lang, 'm51_status_sem_parede') });
-    return null;
-  }
+  if (!achada) return { ok: false, motivo: traduzir(lang, 'm51_status_sem_parede') };
   const o = opcoesDasTeclas(t);
   const plano = planejarPontoNaParede(ctx.store.project, {
     familiaId: ctx.familia.id,
@@ -111,11 +114,34 @@ export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoCo
     agrupar: o.agrupar,
     nivelAltura: o.nivelAltura,
     empilhar: o.empilhar,
+    ...(ctx.alturaCliqueMm !== undefined ? { alturaCliqueMm: ctx.alturaCliqueMm } : {}),
   });
-  if (!plano.ok || !plano.dispositivoId) {
-    useUi.setState({ status: plano.motivo ?? traduzir(lang, 'm51_status_nao_colocou') });
+  if (!plano.ok || !plano.dispositivoId) return { ok: false, motivo: plano.motivo ?? traduzir(lang, 'm51_status_nao_colocou') };
+  return { ok: true, achada, plano };
+}
+
+/** Pose final do dispositivo (cota da nota de projeto, face da parede, giro) para a prévia ao vivo; `null` sem parede/recusa (a barra explica). */
+export function previaDoPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoPreviaBloco, t: TeclasDoPonto = teclas): PosePrevia | null {
+  const r = planejarPontoDoClique(def, ctx, t);
+  if (!r.ok) {
+    useUi.setState({ status: r.motivo });
     return null;
   }
+  const disp = r.plano.criar.find((c) => c.id === r.plano.dispositivoId);
+  if (!disp) return null;
+  return { x: disp.x, y: disp.y, z: disp.z, rotation: disp.rotation, ...(disp.values ? { values: disp.values } : {}) };
+}
+
+/** Grava o ponto na parede sob o cursor. Devolve o id do dispositivo ou `null` (com o motivo na barra de estado). */
+export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoConfirmacaoBloco, t: TeclasDoPonto = teclas): Id | null {
+  const lang = useI18n.getState().lang;
+  const nome = nomeDoPonto(def, lang);
+  const r = planejarPontoDoClique(def, ctx, t);
+  if (!r.ok) {
+    useUi.setState({ status: r.motivo });
+    return null;
+  }
+  const plano = r.plano;
   ctx.store.transaction(traduzir(lang, 'm51_transacao', { nome }), () => {
     for (const c of comandosDoPlano(plano)) ctx.store.exec(c);
   });
@@ -126,7 +152,7 @@ export function gravarPontoEletrico(def: DefinicaoPontoEletrico, ctx: ContextoCo
     status: aviso ?? traduzir(lang, plano.agrupou ? 'm51_colocado_caixa_existente' : 'm51_colocado_caixa_nova', { nome }),
     previewTick: s.previewTick + 1,
   }));
-  return plano.dispositivoId;
+  return plano.dispositivoId ?? null;
 }
 
 /** A família do item existe na biblioteca ou no projeto? (as de M50 podem faltar numa base antiga) */
@@ -145,6 +171,7 @@ export function iniciarPontoEletrico(id: ItemPontoEletrico, store: ProjectStore 
   const ok = iniciarInsercaoBloco(def.familiaId, 'clique', store, {
     ...(def.tipoId ? { tipoId: def.tipoId } : {}),
     aoConfirmar: (ctx) => gravarPontoEletrico(def, ctx),
+    posePrevia: (ctx) => previaDoPontoEletrico(def, ctx),
   });
   if (ok) {
     escutarTeclas();
