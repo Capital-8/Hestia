@@ -7064,5 +7064,5 @@ fn awb_keep_cast(settings: &RenderSettings, sun: [f32; 3]) -> f32 {
         t * t * (3.0 - 2.0 * t)
     };
     let z = sun[2];
-    (1.0 - ss(0.0, 0.2, z)) * ss(-0.12, -0.04, z)
+    (1.0 - ss(0.04, 0.24, z)) * ss(-0.12, -0.04, z)
 }
