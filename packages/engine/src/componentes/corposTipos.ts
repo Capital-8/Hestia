@@ -63,6 +63,8 @@ export interface CorpoResolvido {
   detalhe3d: NivelDetalhe[] | null;
   vistas: VistaFamilia[] | null;
   grupo: string | null;
+  /** Variação do veio da textura por índice (tábuas) ou veio cruzado; ausente = textura única do material. */
+  variarVeio?: 'tabuas' | 'cruzado';
   /** Pilha de deformadores já resolvida (0.2.9); ausente = sem deformação. */
   deformar?: DeformadorResolvido[];
   /** Cópia de matriz ou espelho (0.2.9); ausente = o corpo original, no lugar. */

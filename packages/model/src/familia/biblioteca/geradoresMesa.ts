@@ -77,7 +77,6 @@ function parametros(): Parametro[] {
     medida('espVidro', 'Espessura do vidro', 12, 8, 19, 1),
     simNao('juncoes', 'Mostrar junções (vista explodida)', false),
     opcao('acab', 'Tampo (madeira)', 'comp_carvalho', MAD),
-    opcao('acabTabua2', 'Tábuas alternadas e fita de borda', 'comp_madeira_clara', MAD),
     opcao('acabPedra', 'Tampo (pedra)', 'comp_calacatta', PEDRAS),
     opcao('acabVidro', 'Tampo (vidro)', 'comp_vidro_incolor', VIDROS),
     opcao('acabPes', 'Pernas, cavalete e pedestal', 'comp_nogueira', ESTRUTURA),
@@ -87,7 +86,7 @@ function parametros(): Parametro[] {
     veio(),
     medida('raioQuina', 'Raio das quinas', 45, 0, 150, 5),
     // Espessuras e alturas.
-    calc('espT', 'Espessura do tampo', 'tampo == "vidro" ? espVidro : tampo == "pedra" ? espPedra : tampo == "laminado" ? 30 : 36'),
+    calc('espT', 'Espessura do tampo', 'tampo == "vidro" ? espVidro : tampo == "pedra" ? espPedra : tampo == "laminado" ? 30 : 40'),
     calc('hB', 'Altura da base', 'A - espT'),
     calc('eP', 'Espessura da perna', 'pernas == "metal" ? 40 : 60'),
     // Layout das pernas (saia): nos cantos ou recuadas pelo balanço.
@@ -216,7 +215,7 @@ function barra(
 
 /** Nó de solda: cordão em torno da emenda (cubo arredondado levemente maior que o perfil). */
 const solda = (id: string, nome: string, x: string, y: string, z: string, quando: string): Corpo =>
-  caixa(id, nome, x, y, `(${z}) - (tuboMetal + 16) / 2`, 'tuboMetal + 16', 'tuboMetal + 16', 'tuboMetal + 16', '6', '5', 'acabMetal', { quando });
+  caixa(id, nome, x, y, `(${z}) - (tuboMetal + 16) / 2`, 'tx + 22', 'ty + 16', 'tuboMetal + 16', '6', '5', 'acabMetal', { quando });
 
 /** Sapata niveladora: base de rosca sob o pé (disco). */
 const sapata = (id: string, nome: string, x: string, y: string, quando: string): Corpo =>
@@ -303,16 +302,16 @@ function detalhesTampo(): Corpo[] {
   const RET = 'formato == "retangular" && fExt == 0';
   const out: Corpo[] = [];
   out.push(
-    // Tábuas pares em outra tonalidade, coladas no sentido do veio (comprimento), rente ao tampo.
-    fina('tabuaB', 'Tábua alternada (variação de cor)', 'L / 2', '(2 * i - 0.5) * wTab', 'A - 0.4',
-      'L - 24 - (travessasTopo ? 140 : 0)', 'wTab - 1.2', '0.7', 'acabTabua2', { quando: `tampo == "macico" && ${RET} && bordaEspecial != "faca"`, repetir: 'floor(nTab / 2)' }),
-    fina('travessaTopoE', 'Travessa de topo esquerda', '35', 'P / 2', 'A - 0.4', '68', 'P - 24', '0.7', 'acabTabua2', { quando: `tampo == "macico" && ${RET} && travessasTopo && bordaEspecial != "faca"` }),
-    fina('travessaTopoD', 'Travessa de topo direita', 'L - 35', 'P / 2', 'A - 0.4', '68', 'P - 24', '0.7', 'acabTabua2', { quando: `tampo == "macico" && ${RET} && travessasTopo && bordaEspecial != "faca"` }),
+    // Tábuas coladas: a mesma textura da madeira, deslocada por tábua (veio contínuo no comprimento, tom quase igual).
+    fina('tabuaMacica', 'Tábua colada (veio deslocado)', 'L / 2', '(i - 0.5) * wTab', 'A - 0.4',
+      'L - 24 - (travessasTopo ? 140 : 0)', 'wTab - 0.6', '0.7', 'acab', { quando: `tampo == "macico" && ${RET} && bordaEspecial != "faca"`, repetir: 'nTab', variarVeio: 'tabuas' }),
+    fina('travessaTopoE', 'Travessa de topo esquerda (veio cruzado)', '35', 'P / 2', 'A - 0.4', '68', 'P - 24', '0.7', 'acab', { quando: `tampo == "macico" && ${RET} && travessasTopo && bordaEspecial != "faca"`, variarVeio: 'cruzado' }),
+    fina('travessaTopoD', 'Travessa de topo direita (veio cruzado)', 'L - 35', 'P / 2', 'A - 0.4', '68', 'P - 24', '0.7', 'acab', { quando: `tampo == "macico" && ${RET} && travessasTopo && bordaEspecial != "faca"`, variarVeio: 'cruzado' }),
     // Fita de borda (lâmina sobre MDF): anel fino rente à borda, em outra tonalidade.
     {
       id: 'fitaBorda', nome: 'Fita de borda', papel: 'corpo',
       forma: { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L + 0.8', altura: 'P + 0.8', espessura: '2.4', raioCanto: 'clamp(raioTampo, 1, min(L, P) / 2 - 1)' }, comprimento: 'espT - 1' },
-      quadro: { origem: ['L / 2', 'P / 2', 'hB + 0.5'] }, material: 'acabTabua2', quando: `tampo == "laminado" && ${RET} && borda != "chanfrada" && bordaEspecial != "faca"`,
+      quadro: { origem: ['L / 2', 'P / 2', 'hB + 0.5'] }, material: 'acab', quando: `tampo == "laminado" && ${RET} && borda != "chanfrada" && bordaEspecial != "faca"`,
     },
   );
   // Borda engrossada (meia-esquadria): anel colado sob o tampo, recuado da borda.
@@ -330,10 +329,10 @@ function corposSaia(): Corpo[] {
   const S = 'fSaia == 1';
   const out: Corpo[] = [];
   const pernas = [
-    ['1', 'frontal esquerdo', 'lx1 + eP / 2 - ex', 'ly1 + eP / 2 - ex', 1, 1],
-    ['2', 'frontal direito', 'lx2 + eP / 2 + ex', 'ly1 + eP / 2 - ex', -1, 1],
-    ['3', 'traseiro esquerdo', 'lx1 + eP / 2 - ex', 'ly2 + eP / 2 + ex', 1, -1],
-    ['4', 'traseiro direito', 'lx2 + eP / 2 + ex', 'ly2 + eP / 2 + ex', -1, -1],
+    ['1', 'frontal esquerdo', 'lx1 + eP / 2 - ex', 'ly1 + eP / 2', 1, 1],
+    ['2', 'frontal direito', 'lx2 + eP / 2 + ex', 'ly1 + eP / 2', -1, 1],
+    ['3', 'traseiro esquerdo', 'lx1 + eP / 2 - ex', 'ly2 + eP / 2', 1, -1],
+    ['4', 'traseiro direito', 'lx2 + eP / 2 + ex', 'ly2 + eP / 2', -1, -1],
   ] as const;
   const perfilTorneado: Perfil = {
     tipo: 'poligono',
@@ -390,8 +389,8 @@ function corposSaia(): Corpo[] {
   const ym = '(ly1 + ly2 + eP) / 2';
   const yF = 'ly1 + recuoSaia + eAv / 2';
   const yT = 'ly2 + eP - recuoSaia - eAv / 2';
-  const xE = 'lx1 + recuoSaia + eAv / 2';
-  const xD = 'lx2 + eP - recuoSaia - eAv / 2';
+  const xE = 'lx1 + recuoSaia + eAv / 2 - ex';
+  const xD = 'lx2 + eP - recuoSaia - eAv / 2 + ex';
   out.push(
     caixa('aventalFCorpo', 'Avental frontal', xm, yF, zS, lenX, 'eAv', 'hAv', '1', '1.5', 'acabSaia', { quando: S }),
     caixa('aventalTCorpo', 'Avental traseiro', xm, yT, zS, lenX, 'eAv', 'hAv', '1', '1.5', 'acabSaia', { quando: S }),
@@ -405,12 +404,12 @@ function corposSaia(): Corpo[] {
   );
   // Rasgos (mortises) nas faces das pernas, visíveis na vista explodida: caixa escura rente à face.
   const rasgo = (id: string, nome: string, cx: string, cy: string, w: string, d: string): Corpo =>
-    fina(id, nome, cx, cy, `${zS} + 12`, w, d, 'hAv - 24', 'acabSapata', { quando: `${S} && pernas != "metal" && juncoes` });
+    fina(id, nome, cx, cy, `${zS} + 12`, w, d, 'hAv - 24', 'acab', { quando: `${S} && pernas != "metal" && juncoes` });
   out.push(
-    rasgo('rasgoF1', 'Rasgo da perna frontal esquerda', 'lx1 + eP - ex + 0.2', yF, '0.8', 'eAv / 3 + 2'),
-    rasgo('rasgoF2', 'Rasgo da perna frontal direita', 'lx2 + ex - 0.2', yF, '0.8', 'eAv / 3 + 2'),
-    rasgo('rasgoT1', 'Rasgo da perna traseira esquerda', 'lx1 + eP - ex + 0.2', yT, '0.8', 'eAv / 3 + 2'),
-    rasgo('rasgoT2', 'Rasgo da perna traseira direita', 'lx2 + ex - 0.2', yT, '0.8', 'eAv / 3 + 2'),
+    rasgo('rasgoF1', 'Rasgo da perna frontal esquerda', 'lx1 + eP - ex + 0.6', yF, '1.4', 'eAv / 3 + 4'),
+    rasgo('rasgoF2', 'Rasgo da perna frontal direita', 'lx2 + ex - 0.6', yF, '1.4', 'eAv / 3 + 4'),
+    rasgo('rasgoT1', 'Rasgo da perna traseira esquerda', 'lx1 + eP - ex + 0.6', yT, '1.4', 'eAv / 3 + 4'),
+    rasgo('rasgoT2', 'Rasgo da perna traseira direita', 'lx2 + ex - 0.6', yT, '1.4', 'eAv / 3 + 4'),
   );
   // Fixação do tampo com folga: grampos em Z (aba presa na saia, aba solta sob o tampo com furo oblongo).
   const grampo = (id: string, nome: string, cx: string, cy: string, sinal: number, horizontalX: boolean): Corpo[] => {
@@ -432,8 +431,8 @@ function corposSaia(): Corpo[] {
     ...grampo('grampoF2', 'Grampo Z frontal 2', `${xm} + 0.25 * (${lenX})`, 'ly1 + recuoSaia + eAv + 1.5', 1, true),
     ...grampo('grampoT1', 'Grampo Z traseiro 1', `${xm} - 0.25 * (${lenX})`, 'ly2 + eP - recuoSaia - eAv - 1.5', -1, true),
     ...grampo('grampoT2', 'Grampo Z traseiro 2', `${xm} + 0.25 * (${lenX})`, 'ly2 + eP - recuoSaia - eAv - 1.5', -1, true),
-    ...grampo('grampoE', 'Grampo Z lateral esquerdo', 'lx1 + recuoSaia + eAv + 1.5', ym, 1, false),
-    ...grampo('grampoD', 'Grampo Z lateral direito', 'lx2 + eP - recuoSaia - eAv - 1.5', ym, -1, false),
+    ...grampo('grampoE', 'Grampo Z lateral esquerdo', 'lx1 + recuoSaia + eAv + 1.5 - ex', ym, 1, false),
+    ...grampo('grampoD', 'Grampo Z lateral direito', 'lx2 + eP - recuoSaia - eAv - 1.5 + ex', ym, -1, false),
   );
   // Pedra e vidro: calços de borracha sobre as pernas, sem grampo (nada trava o tampo).
   for (const [n, , x, y] of pernas) {
@@ -631,21 +630,21 @@ const TIPOS: Familia['tipos'] = [
   { id: 'mesa_torneada', nome: 'Mesa de pernas torneadas', valores: { L: 1600, P: 900, pernas: 'torneadas' } },
   { id: 'mesa_central', nome: 'Mesa de coluna central', valores: { L: 1200, P: 1200, formato: 'redondo', posicao: 'central', lugares: 4 } },
   { id: 'mesa_metal', nome: 'Mesa de pernas de metal', valores: { L: 1400, P: 800, pernas: 'metal', borda: 'reta' } },
-  { id: 'jantar_classica', nome: 'Jantar clássica com saia, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, acab: 'comp_nogueira', acabPes: 'comp_nogueira', acabSaia: 'comp_nogueira', acabTabua2: 'comp_freijo', travessasTopo: true, borda: 'reta' } },
+  { id: 'jantar_classica', nome: 'Jantar clássica com saia, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, acab: 'comp_nogueira', acabPes: 'comp_nogueira', acabSaia: 'comp_nogueira', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete', nome: 'Cavalete rústica em I, 2,20 × 0,95', valores: { L: 2200, P: 950, lugares: 8, base: 'cavalete', formaCavalete: 'I', balanco: 220, acab: 'comp_carvalho', acabPes: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
-  { id: 'jantar_cavalete_A', nome: 'Cavalete em A com laminado, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'A', tampo: 'laminado', balanco: 200, acab: 'comp_nogueira', acabTabua2: 'comp_nogueira', acabPes: 'comp_grafite' } },
+  { id: 'jantar_cavalete_A', nome: 'Cavalete em A com laminado, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'A', tampo: 'laminado', balanco: 200, acab: 'comp_nogueira', acabPes: 'comp_grafite' } },
   { id: 'pedestal_pedra', nome: 'Redonda de pedra com pedestal, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', tampo: 'pedra', espPedra: 25, borda: 'reta', lugares: 4, acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica' } },
   { id: 'pedestal_oval_duplo', nome: 'Oval maciça com pedestal duplo, 2,40 × 1,10', valores: { L: 2400, P: 1100, formato: 'oval', base: 'pedestalDuplo', lugares: 8, acab: 'comp_carvalho', acabPes: 'comp_nogueira', borda: 'arredondada', balanco: 300 } },
   { id: 'jantar_x_vidro', nome: 'Base em X com vidro, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'metalX', tampo: 'vidro', espVidro: 12, acabMetal: 'comp_inox_escovado', acabVidro: 'comp_vidro_incolor', balanco: 250 } },
   { id: 'jantar_trapezio_pedra', nome: 'Base trapézio com pedra, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, base: 'metalTrapezio', tampo: 'pedra', espPedra: 25, acabMetal: 'comp_laton', acabPedra: 'comp_preto_sg', bordaEspecial: 'engrossada', borda: 'reta', balanco: 260 } },
-  { id: 'jantar_esqui', nome: 'Base esqui com maciço, 2,00 × 0,95', valores: { L: 2000, P: 950, lugares: 8, base: 'metalEsqui', acab: 'comp_nogueira', acabTabua2: 'comp_freijo', acabMetal: 'comp_aco_preto_fosco', bordaEspecial: 'faca', balanco: 250 } },
-  { id: 'escritorio_u', nome: 'Escritório em U invertido, 1,40 × 0,70', valores: { L: 1400, P: 700, uso: 'escritorio', lugares: 2, base: 'metalU', tampo: 'laminado', acab: 'comp_offwhite', acabTabua2: 'comp_offwhite', acabMetal: 'comp_aco_preto_fosco', balanco: 70, borda: 'reta' } },
-  { id: 'escritorio_chapa', nome: 'Escritório com chapa dobrada, 1,60 × 0,75', valores: { L: 1600, P: 750, uso: 'escritorio', lugares: 2, base: 'metalU', perfilMetal: 'chapa', tampo: 'laminado', acab: 'comp_carvalho', acabTabua2: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco', balanco: 80 } },
+  { id: 'jantar_esqui', nome: 'Base esqui com maciço, 2,00 × 0,95', valores: { L: 2000, P: 950, lugares: 8, base: 'metalEsqui', acab: 'comp_nogueira', acabMetal: 'comp_aco_preto_fosco', bordaEspecial: 'faca', balanco: 250 } },
+  { id: 'escritorio_u', nome: 'Escritório em U invertido, 1,40 × 0,70', valores: { L: 1400, P: 700, uso: 'escritorio', lugares: 2, base: 'metalU', tampo: 'laminado', acab: 'comp_offwhite', acabMetal: 'comp_aco_preto_fosco', balanco: 70, borda: 'reta' } },
+  { id: 'escritorio_chapa', nome: 'Escritório com chapa dobrada, 1,60 × 0,75', valores: { L: 1600, P: 750, uso: 'escritorio', lugares: 2, base: 'metalU', perfilMetal: 'chapa', tampo: 'laminado', acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco', balanco: 80 } },
   { id: 'centro_pedra', nome: 'Centro de pedra, 1,10 × 0,60', valores: { L: 1100, P: 600, A: 400, uso: 'centro', lugares: 1, base: 'metalU', tampo: 'pedra', espPedra: 25, acabMetal: 'comp_laton', acabPedra: 'comp_calacatta', bordaEspecial: 'engrossada', borda: 'reta', balanco: 80 } },
   { id: 'lateral_redonda', nome: 'Lateral redonda, Ø 0,50', valores: { L: 500, P: 500, A: 550, uso: 'lateral', lugares: 1, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', colunaPedestal: 'torneada', acab: 'comp_nogueira', acabPes: 'comp_nogueira', borda: 'arredondada' } },
   { id: 'bancada_alta', nome: 'Bancada alta de apoio, 1,80 × 0,70', valores: { L: 1800, P: 700, A: 1000, uso: 'bancada', lugares: 4, base: 'metalTrapezio', tampo: 'macico', acab: 'comp_carvalho', acabMetal: 'comp_aco_preto_fosco', balanco: 120, borda: 'reta' } },
-  { id: 'extensivel_borboleta', nome: 'Extensível borboleta fechada, 1,40 × 0,90', valores: { L: 1400, P: 900, lugares: 4, extensivel: 'borboleta', ext: 450, acab: 'comp_carvalho', acabTabua2: 'comp_carvalho' } },
-  { id: 'extensivel_borboleta_aberta', nome: 'Extensível borboleta aberta', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'borboleta', aberta: true, ext: 450, acab: 'comp_carvalho', acabTabua2: 'comp_carvalho' } },
+  { id: 'extensivel_borboleta', nome: 'Extensível borboleta fechada, 1,40 × 0,90', valores: { L: 1400, P: 900, lugares: 4, extensivel: 'borboleta', ext: 450, acab: 'comp_carvalho' } },
+  { id: 'extensivel_borboleta_aberta', nome: 'Extensível borboleta aberta', valores: { L: 1400, P: 900, lugares: 6, extensivel: 'borboleta', aberta: true, ext: 450, acab: 'comp_carvalho' } },
   { id: 'extensivel_avulsos', nome: 'Extensível com tampos avulsos (aberta)', valores: { L: 1600, P: 900, lugares: 8, extensivel: 'avulsos', aberta: true, ext: 600, acab: 'comp_nogueira' } },
   { id: 'explodida_juncoes', nome: 'Junções da saia (vista explodida)', valores: { L: 1600, P: 900, juncoes: true } },
 ];
