@@ -18,7 +18,8 @@ export interface PatchSelecao {
 }
 
 export interface AcoesDeSelecao {
-  selecionarPeca: (id: string | null) => void;
+  /** Seleciona a peça; `somar` (Shift/Ctrl) alterna na seleção múltipla. */
+  selecionarPeca: (id: string | null, somar?: boolean) => void;
   selecionarAninhado: (id: string | null, somar?: boolean) => void;
   set: (patch: PatchSelecao) => void;
 }
@@ -33,7 +34,7 @@ export function aplicarDecisaoSelecao(
   if (decisao.tipo === 'peca' && peca !== undefined) {
     const acao = acaoDoClique(peca, somar);
     if (acao.tipo === 'aninhado') acoes.selecionarAninhado(acao.id, acao.somar);
-    else acoes.selecionarPeca(acao.id);
+    else acoes.selecionarPeca(acao.id, somar);
     acoes.set({ vaoSel: null, parteSel: decisao.parteId, vaoDoUltimoClique: vaoDoClique });
     return;
   }

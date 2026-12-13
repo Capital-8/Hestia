@@ -1,6 +1,6 @@
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar, Lista } from '../kit/index.ts';
+import { Alternar, Botao, Lista } from '../kit/index.ts';
 import { limitarPosicao, type LimitesPorEixo, type Vista3D } from './familia3d.ts';
 import type { Corte, EixoCorte } from './familiaStore.ts';
 
@@ -18,6 +18,13 @@ export interface Familia3DControlesProps {
   corte: Corte;
   aoCorte: (patch: Partial<Corte>) => void;
   limites: LimitesPorEixo;
+  /** Raio-X: frentes translúcidas para ver o interior. */
+  raioX: boolean;
+  aoRaioX: (ativo: boolean) => void;
+  /** Peça isolada no 3D (`null` = nenhuma). */
+  isolar: string | null;
+  sel: string | null;
+  aoIsolar: (id: string | null) => void;
 }
 
 const VISTAS: ReadonlyArray<readonly [Vista3D, string]> = [
@@ -38,6 +45,11 @@ export function Familia3DControles({
   corte,
   aoCorte,
   limites,
+  raioX,
+  aoRaioX,
+  isolar,
+  sel,
+  aoIsolar,
 }: Familia3DControlesProps): ReactElement {
   const { t } = useT();
   const faixa = limites[corte.eixo];
@@ -85,6 +97,18 @@ export function Familia3DControles({
           onChange={(e) => aoCorte({ posicao: Number(e.target.value) })}
         />
       </label>
+      <div className="fam3d-campo" title={t('famf_raio_x_dica')}>
+        <Alternar checked={raioX} onChange={aoRaioX}>{t('famf_raio_x')}</Alternar>
+      </div>
+      <Botao
+        variante="small"
+        ligado={isolar !== null}
+        disabled={sel === null && isolar === null}
+        title={t('famf_isolar_dica')}
+        onClick={() => aoIsolar(isolar !== null ? null : sel)}
+      >
+        {t('famf_isolar')}
+      </Botao>
     </div>
   );
 }

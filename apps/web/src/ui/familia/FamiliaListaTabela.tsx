@@ -1,6 +1,6 @@
 import type { FerragemResolvida, LinhaLista, ResumoLista } from '@hestia/engine';
 import { chapaPorId, type Catalogo } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
 import { tm } from '../moveisTextos.ts';
 
@@ -30,7 +30,7 @@ function identificacao(catalogo: Catalogo, linha: LinhaLista): string {
   return linha.material ?? '—';
 }
 
-export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: PropsLista): ReactElement {
+export const FamiliaListaTabela = memo(function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: PropsLista): ReactElement {
   return (
     <div className="fam-lista-aba-conteudo">
       <div className="fam-tabela fam-lista-rolagem">
@@ -153,4 +153,4 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
       </div>
     </div>
   );
-}
+});

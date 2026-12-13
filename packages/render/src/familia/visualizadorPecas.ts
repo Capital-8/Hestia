@@ -66,9 +66,10 @@ export function criarMaterialPeca(
   peca: PecaResolvida,
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
+  raioX = false,
 ): THREE.MeshStandardMaterial {
   const vazio = peca.vazio;
-  const opacidade = vazio ? 0.35 : opacidadePadrao;
+  const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
   return new THREE.MeshStandardMaterial({
     color: corDaPeca(peca, materiais),
     flatShading: true,
@@ -77,8 +78,42 @@ export function criarMaterialPeca(
     side: THREE.DoubleSide,
     transparent: vazio || opacidade < 1,
     opacity: opacidade,
-    depthWrite: !vazio,
+    depthWrite: !vazio && opacidade >= 1,
   });
+}
+
+/** Opacidade efetiva da peça: o raio-X deixa as frentes (portas e gavetas) translúcidas para ver o interior. */
+export function opacidadeDaPeca(
+  peca: Pick<PecaResolvida, 'papel' | 'vazio'>,
+  opacidade: number,
+  raioX: boolean,
+): number {
+  if (peca.vazio) return 0.35;
+  if (raioX && (peca.papel === 'porta' || peca.papel === 'frente_gaveta')) return Math.min(opacidade, 0.22);
+  return opacidade;
+}
+
+/**
+ * Assinatura da GEOMETRIA de uma peça resolvida (tudo o que muda a malha ou os marcadores). Material, fita e cor ficam de
+ * fora: quando só a aparência muda, o visualizador reaproveita a malha em vez de reconstruir todas as peças.
+ */
+export function assinaturaGeometriaPeca(peca: PecaResolvida): string {
+  return [
+    peca.id,
+    peca.indice,
+    peca.origem.join(','),
+    peca.tamanho.join(','),
+    peca.espessura,
+    peca.contorno?.join(',') ?? '',
+    peca.vazio ? '1' : '0',
+    peca.detalhe3d?.join(',') ?? '',
+    JSON.stringify(peca.usinagens),
+  ].join('|');
+}
+
+/** Assinatura da geometria da lista inteira, na ordem em que o visualizador desenha. */
+export function assinaturaGeometriaPecas(pecas: readonly PecaResolvida[]): string {
+  return pecas.map(assinaturaGeometriaPeca).join(';');
 }
 
 /**
@@ -103,13 +138,36 @@ export function previewFaceDaPeca(
   mesh.position.setComponent(eixo, base[eixo]! + (minM - escala * min0));
 }
 
-/** Opacidade das peças sólidas (as vazias não mudam). */
-export function aplicarOpacidadeNasPecas(visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[], opacidade: number): void {
+/** Visibilidade final da peça: esconde tudo o que não é a peça isolada (todas as instâncias do id). */
+export function visivelComIsolamento(visivel: boolean, id: string, isolada: string | null): boolean {
+  return visivel && (isolada === null || id === isolada);
+}
+
+/**
+ * Visibilidade final com o Hide do editor de famílias: além do isolamento, some toda instância de um id oculto. As duas
+ * coisas são só de visualização; a lista de peças e o plano de corte não mudam.
+ */
+export function visivelComOcultas(
+  visivel: boolean,
+  id: string,
+  isolada: string | null,
+  ocultas: ReadonlySet<string>,
+): boolean {
+  return visivelComIsolamento(visivel, id, isolada) && !ocultas.has(id);
+}
+
+/** Opacidade das peças sólidas (as vazias não mudam); com raio-X, as frentes ficam translúcidas. */
+export function aplicarOpacidadeNasPecas(
+  visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[],
+  opacidade: number,
+  raioX = false,
+): void {
   for (const visual of visuais) {
     if (visual.peca.vazio) continue;
-    visual.material.opacity = opacidade;
-    visual.material.transparent = opacidade < 1;
-    visual.material.depthWrite = opacidade >= 1;
+    const efetiva = opacidadeDaPeca(visual.peca, opacidade, raioX);
+    visual.material.opacity = efetiva;
+    visual.material.transparent = efetiva < 1;
+    visual.material.depthWrite = efetiva >= 1;
     visual.material.needsUpdate = true;
   }
 }
@@ -142,10 +200,10 @@ export function posicionarVista(
  */
 export function aplicarSelecaoNasVisuais(
   visuais: readonly PecaNaCena[],
-  opcoes: { selecionada: number | null; grupo: ReadonlySet<number>; alerta: ReadonlySet<number>; detalhe: NivelDetalhe3d },
+  opcoes: { selecionada: number | null; selecionadas?: ReadonlySet<number>; grupo: ReadonlySet<number>; alerta: ReadonlySet<number>; detalhe: NivelDetalhe3d },
 ): void {
   visuais.forEach((visual, indice) => {
-    const ativa = indice === opcoes.selecionada || (opcoes.grupo.has(indice) && visual.mesh.visible);
+    const ativa = indice === opcoes.selecionada || opcoes.selecionadas?.has(indice) === true || (opcoes.grupo.has(indice) && visual.mesh.visible);
     const alerta = opcoes.alerta.has(indice) && visual.mesh.visible;
     visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
     visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);

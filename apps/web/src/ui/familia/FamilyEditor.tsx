@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { arrastarPlano, encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
@@ -12,10 +12,13 @@ import { FamiliaDialogos } from './FamiliaDialogos.tsx';
 import { FamiliaDisciplina } from './FamiliaDisciplina.tsx';
 import { FamiliaFaixa } from './FamiliaFaixa.tsx';
 import { NavegadorFamilia, PropriedadesFamilia } from './FamiliaPaineis.tsx';
+import { FAMILIAS_GALERIA } from './familiaNovo.ts';
+import { aquecerBibliotecaEmLotes } from './preaquecerGaleria.ts';
 import { FamiliaFrontal } from './FamiliaFrontal.tsx';
 import { FamiliaVista } from './FamiliaVista.tsx';
 import { confirmarFrente } from './frente3dClique.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
+import { idsSelecionados, resolverSequenciaOcultar } from './familiaOcultar.ts';
 import { proximoAlvoSelecao, subirNivelSelecao } from './selecaoClique.ts';
 import { resolucaoCorrente, useFamilia, useResolucao, type DetalheFamilia, type VistaFamilia } from './familiaStore.ts';
 import './familia.css';
@@ -43,8 +46,19 @@ function ativarModoPeloTeclado(modo: ModoInteracao3DFamilia): void {
   s.set({ modo3d: modo, ferramenta: null, vaosMarcados: [] });
 }
 
+/** Agenda o pré-aquecimento da galeria fora do caminho crítico da edição. */
+function agendarOcioso(tarefa: () => void): void {
+  const janela = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
+  if (typeof janela.requestIdleCallback === 'function') janela.requestIdleCallback(tarefa, { timeout: 1000 });
+  else window.setTimeout(tarefa, 300);
+}
 /** Atalhos de teclado no editor (S/P/G/D/H/V/F/?/Tab/Esc/Del/Ctrl+Z/Y); ignora campos editáveis. */
 function useAtalhos(aoAlternarAjuda: () => void): void {
+  const visBuf = useRef('');
+  const visTimer = useRef<number | undefined>(undefined);
+  useEffect(() => () => {
+    if (visTimer.current !== undefined) window.clearTimeout(visTimer.current);
+  }, []);
   useEffect(() => {
     const onKey = (e: KeyboardEvent): void => {
       const s = useFamilia.getState();
@@ -61,6 +75,41 @@ function useAtalhos(aoAlternarAjuda: () => void): void {
       }
 
       if (e.altKey || s.dialogo !== null) return;
+
+      // HH oculta a seleção e HR reexibe tudo, como no projeto. H sozinho continua sendo a ferramenta Prateleira: a
+      // sequência só espera quando há peça selecionada (ou quando o R pode completar HR); sem seleção, H age na hora.
+      const pendente = visBuf.current;
+      const temSelecao = idsSelecionados(s).length > 0;
+      // HR é H seguido de R, como no projeto; sem ocultas e sem seleção, H sozinho nem entra na sequência.
+      if (pendente !== '' || (tecla === 'h' && (temSelecao || s.pecasOcultas.length > 0))) {
+        const seq = resolverSequenciaOcultar(pendente, tecla);
+        if (seq?.tipo === 'acao') {
+          e.preventDefault();
+          visBuf.current = '';
+          if (visTimer.current !== undefined) { window.clearTimeout(visTimer.current); visTimer.current = undefined; }
+          if (seq.acao === 'ocultar') s.ocultarPecas();
+          else s.mostrarTodasPecas();
+          return;
+        }
+        if (seq?.tipo === 'pendente') {
+          e.preventDefault();
+          visBuf.current = seq.buffer;
+          if (visTimer.current !== undefined) window.clearTimeout(visTimer.current);
+          visTimer.current = window.setTimeout(() => {
+            const pendenteAgora = visBuf.current;
+            visBuf.current = '';
+            visTimer.current = undefined;
+            // H sozinho (sem o segundo H) volta a ser a ferramenta Prateleira.
+            if (pendenteAgora === 'H') ativarModoPeloTeclado('prateleira');
+          }, 400);
+          return;
+        }
+      }
+      if (pendente !== '') {
+        visBuf.current = '';
+        if (visTimer.current !== undefined) { window.clearTimeout(visTimer.current); visTimer.current = undefined; }
+      }
+
       if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
         e.preventDefault();
         aoAlternarAjuda();
@@ -69,6 +118,11 @@ function useAtalhos(aoAlternarAjuda: () => void): void {
       const noFoco = alvo === null || alvo === document.body || alvo.tagName === 'CANVAS';
       if (e.key === 'Tab' && !e.shiftKey && s.modo3d === 'selecionar' && noFoco) {
         e.preventDefault();
+        // Com peças sobrepostas sob o último clique, Tab pega a que está escondida atrás; sem sobreposição, troca o alvo.
+        if (s.candidatosClique.length > 1) {
+          s.ciclarPecaSobClique();
+          return;
+        }
         s.set({ alvoSelecao: proximoAlvoSelecao(s.alvoSelecao) });
         return;
       }
@@ -140,18 +194,33 @@ export function FamilyEditor(): ReactElement | null {
   const portas = useFamilia((s) => s.portas);
   const detalhe = useFamilia((s) => s.detalhe);
   const mostrarPlanos = useFamilia((s) => s.mostrarPlanos);
+  const ocultas = useFamilia((s) => s.pecasOcultas);
   const sel = useFamilia((s) => s.sel);
   const tipoId = useFamilia((s) => s.tipoId);
   const res = useResolucao();
   const projeto = useProject();
   useAtalhos(() => setAjudaAberta((a) => !a));
   const { t } = useT();
+  useEffect(() => {
+    if (!aberta || dialogo === 'novo') return undefined;
+    let cancelar: (() => void) | null = null;
+    const timer = window.setTimeout(() => {
+      cancelar = aquecerBibliotecaEmLotes(FAMILIAS_GALERIA, agendarOcioso);
+    }, 1200);
+    return () => {
+      window.clearTimeout(timer);
+      cancelar?.();
+    };
+  }, [aberta, dialogo]);
   if (!aberta) return null;
   const set = useFamilia.getState().set;
   const tipo = familia.tipos.find((x) => x.id === tipoId);
   const dividida = frontalLado && (vista === '3d' || vista === 'frente');
   const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} corpos={res.corpos ?? []} ligacoes={res.ligacoes ?? []} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
-  const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} />;
+  const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} ocultas={ocultas} />;
+  const vista2d = vista === 'frente' ? frontal : vista === '3d' ? null : (
+    <FamiliaVista pecas={res.pecas} corpos={res.corpos ?? []} simbolos={res.simbolos ?? []} familia={familia} env={res.env} mostrarPlanos={mostrarPlanos} onArrastarPlano={(id, mmPos) => { const vals: Record<string, number> = {}; for (const pl of familia.planos) if (typeof res.env[pl.id] === 'number') vals[pl.id] = res.env[pl.id] as number; executarPeca('Arrastar plano de referência', (f) => arrastarPlano(f, id, mmPos, vals)); }} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} ocultas={ocultas} />
+  );
   const detChave = DETALHES.find(([d]) => d === detalhe)?.[1] ?? 'fame_detalhe_fino';
   return (
     <div className="fam-root" role="region" aria-label={t('famc_nav_titulo')}>
@@ -190,11 +259,11 @@ export function FamilyEditor(): ReactElement | null {
             </div>
           </div>
           <div className={`fam-canvas${dividida ? ' fam-canvas-lado' : ''}`}>
+            {/* O 3D fica montado ao trocar de aba: voltar para ele não recria renderer, malhas e câmera (ganho de ~1 s). */}
+            <div className={`fam-metade fam-slot-3d${!dividida && vista !== '3d' ? ' fam-oculto' : ''}`}>{vista3d}</div>
             {dividida
-              ? <><div className="fam-metade">{vista3d}</div><div className="fam-metade">{frontal}</div></>
-              : vista === '3d' ? vista3d
-                : vista === 'frente' ? frontal
-                  : <FamiliaVista pecas={res.pecas} corpos={res.corpos ?? []} simbolos={res.simbolos ?? []} familia={familia} env={res.env} mostrarPlanos={mostrarPlanos} onArrastarPlano={(id, mmPos) => { const vals: Record<string, number> = {}; for (const pl of familia.planos) if (typeof res.env[pl.id] === 'number') vals[pl.id] = res.env[pl.id] as number; executarPeca('Arrastar plano de referência', (f) => arrastarPlano(f, id, mmPos, vals)); }} vista={vista} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={0} portas={portas} detalhe={detalhe} luz={familia.luz} />}
+              ? <div className="fam-metade">{frontal}</div>
+              : vista2d !== null ? <div className="fam-slot">{vista2d}</div> : null}
           </div>
           <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
         </div>

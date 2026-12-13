@@ -7,16 +7,18 @@ import {
   type Familia,
 } from '@hestia/model';
 import { VisualizadorFamilia, type AlvoSelecao3D } from '@hestia/render';
-import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
-import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
+import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
+import { menuDaPeca } from './familiaMenuPeca.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
@@ -92,9 +94,18 @@ export function Familia3D({
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const alvoSelecao = useFamilia((s) => s.alvoSelecao);
   const parteSel = useFamilia((s) => s.parteSel);
+  const pecasSel = useFamilia((s) => s.pecasSel);
+  const raioX = useFamilia((s) => s.raioX);
+  const isolarPeca = useFamilia((s) => s.isolarPeca);
+  const pecasOcultas = useFamilia((s) => s.pecasOcultas);
+  const [menuPeca, setMenuPeca] = useState<{ x: number; y: number } | null>(null);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
-  const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
+  const indicesSelecionados = useMemo(() => {
+    const ids = new Set(pecasSel);
+    if (sel !== null) ids.add(sel);
+    return indicesDasPecas(pecas, [...ids]);
+  }, [pecas, pecasSel, sel]);
   const corteEfetivo = useMemo(
     () => ({ ...corte, posicao: limitarPosicao(corte.posicao, limites[corte.eixo]) }),
     [corte, limites],
@@ -234,7 +245,10 @@ export function Familia3D({
   }, [alvoPorta, temFrentes]);
 
   useEffect(() => { visualizadorRef.current?.selecionarVao(vaoSel); }, [vaoSel]);
-  useEffect(() => { visualizadorRef.current?.selecionar(indiceSel); }, [indiceSel, aninhadosSel]);
+  useEffect(() => { visualizadorRef.current?.definirSelecionadas(indicesSelecionados); }, [indicesSelecionados]);
+  useEffect(() => { visualizadorRef.current?.definirRaioX(raioX); }, [raioX]);
+  useEffect(() => { visualizadorRef.current?.definirIsolar(isolarPeca); }, [isolarPeca]);
+  useEffect(() => { visualizadorRef.current?.definirOcultas(pecasOcultas); }, [pecasOcultas]);
 
   const indicesAlerta = useMemo(() => diagnosticoDeGeometria(pecas, env).indices, [pecas, env]);
   useEffect(() => { visualizadorRef.current?.definirAlertaPecas(indicesAlerta); }, [indicesAlerta]);
@@ -257,13 +271,45 @@ export function Familia3D({
     visualizadorRef.current?.vista(nome);
   };
 
+  const aoMenuContexto = (e: MouseEventReact<HTMLDivElement>): void => {
+    // Só o canvas abre o menu da peça; a barra de controles por cima mantém o comportamento normal.
+    if (!(e.target instanceof HTMLCanvasElement)) return;
+    e.preventDefault();
+    const id = visualizadorRef.current?.idPecaNoPonto(e.clientX, e.clientY) ?? null;
+    if (id === null) { setMenuPeca(null); return; }
+    const st = useFamilia.getState();
+    if (!st.pecasSel.includes(id)) st.selecionarPeca(id);
+    setMenuPeca({ x: e.clientX, y: e.clientY });
+  };
+
+  const escolherNoMenu = (id: string): void => {
+    const st = useFamilia.getState();
+    if (id === 'ocultarPeca') st.ocultarPecas();
+    else if (id === 'ocultarOutrasPecas') st.ocultarOutrasPecas();
+    else if (id === 'mostrarTodasPecas') st.mostrarTodasPecas();
+    setMenuPeca(null);
+  };
+
+  const itensMenuPeca = menuDaPeca({
+    ocultar: t('famf_ocultar'),
+    ocultarDica: t('famf_ocultar_dica'),
+    ocultarOutras: t('famf_ocultar_outras'),
+    ocultarOutrasDica: t('famf_ocultar_outras_dica'),
+    mostrarTudo: t('famf_mostrar_tudo'),
+    mostrarTudoDica: t('famf_mostrar_tudo_dica'),
+    nadaOculto: t('famf_nada_oculto'),
+  }, pecasOcultas.length > 0);
+
   return (
-    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length}>
+    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length} onContextMenu={aoMenuContexto}>
       {indisponivel ? (
         <p className="fam3d-aviso" role="alert">3D indisponível neste navegador (WebGL)</p>
       ) : (
         <>
           <canvas ref={canvasRef} className="fam3d-canvas" aria-label="Família, vista 3D" />
+          {menuPeca !== null && (
+            <PopupMenu x={menuPeca.x} y={menuPeca.y} items={itensMenuPeca} onPick={escolherNoMenu} onClose={() => setMenuPeca(null)} />
+          )}
           <Familia3DControles
             aoVista={aoVista}
             explodir={explodir}
@@ -273,6 +319,11 @@ export function Familia3D({
             corte={corte}
             aoCorte={(patch) => useFamilia.setState((s) => ({ corte: { ...s.corte, ...patch } }))}
             limites={limites}
+            raioX={raioX}
+            aoRaioX={(v) => useFamilia.getState().set({ raioX: v })}
+            isolar={isolarPeca}
+            sel={sel}
+            aoIsolar={(id) => useFamilia.getState().set({ isolarPeca: id })}
           />
           {arrastoGizmo !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">
