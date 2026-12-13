@@ -64,7 +64,8 @@ use render_raster::params::{
 };
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
-    pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
+    capture_batch_spp, extract_window_portals, pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal,
+    CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_PORTALS, PATHTRACE_MAX_BOUNCES, PATHTRACE_SUN_ANGULAR_TAN,
 };
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
@@ -1753,6 +1754,7 @@ struct RtScene {
     bounds: ([f32; 3], [f32; 3]),
     tri_surfaces: Option<(wgpu::Buffer, u64)>,
     has_glass: bool,
+    portals: Option<Vec<PtPortal>>,
 }
 
 /// Buffers HDR + GBuffer lidos da GPU para filtragem Intel OIDN em thread de CPU paralela (`G-profissional`).
@@ -3364,6 +3366,7 @@ impl FrameGraph {
                             bounds: finished.world.bounds,
                             tri_surfaces,
                             has_glass: false,
+                            portals: None,
                         });
                     }
                 }
@@ -3406,6 +3409,7 @@ impl FrameGraph {
                         bounds: world.bounds,
                         tri_surfaces: None,
                         has_glass: tri_has_glass,
+                        portals: None,
                     });
                 }
                 if need_surfaces {
@@ -5284,6 +5288,97 @@ impl FrameGraph {
         Ok(out)
     }
 
+    fn read_tile_aux_pair(
+        &self,
+        albedo_tex: &wgpu::Texture,
+        normal_tex: &wgpu::Texture,
+        size: u32,
+        staging: &wgpu::Buffer,
+    ) -> Result<(Vec<u8>, Vec<u8>), FrameError> {
+        let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let alb_unp = size.checked_mul(4).ok_or_else(|| FrameError::Gpu("overflow albedo".to_owned()))?;
+        let alb_pad = alb_unp.div_ceil(align) * align;
+        let alb_bytes_total = u64::from(alb_pad) * u64::from(size);
+        let nrm_unp = size.checked_mul(8).ok_or_else(|| FrameError::Gpu("overflow normal".to_owned()))?;
+        let nrm_pad = nrm_unp.div_ceil(align) * align;
+        let nrm_bytes_total = u64::from(nrm_pad) * u64::from(size);
+        let total = alb_bytes_total + nrm_bytes_total;
+
+        let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("hestia.tile.aux_copy"),
+        });
+        let extent = wgpu::Extent3d {
+            width: size,
+            height: size,
+            depth_or_array_layers: 1,
+        };
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: albedo_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(alb_pad),
+                    rows_per_image: Some(size),
+                },
+            },
+            extent,
+        );
+        encoder.copy_texture_to_buffer(
+            wgpu::TexelCopyTextureInfo {
+                texture: normal_tex,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            wgpu::TexelCopyBufferInfo {
+                buffer: staging,
+                layout: wgpu::TexelCopyBufferLayout {
+                    offset: alb_bytes_total,
+                    bytes_per_row: Some(nrm_pad),
+                    rows_per_image: Some(size),
+                },
+            },
+            extent,
+        );
+        self.gpu.queue.submit(Some(encoder.finish()));
+
+        let slice = staging.slice(..total);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        slice.map_async(wgpu::MapMode::Read, move |result| {
+            let _ = sender.send(result);
+        });
+        self.gpu
+            .device
+            .poll(wgpu::PollType::wait_indefinitely())
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+        receiver
+            .recv()
+            .map_err(|error| FrameError::Gpu(error.to_string()))?
+            .map_err(|error| FrameError::Gpu(error.to_string()))?;
+
+        let data = slice.get_mapped_range().map_err(|error| FrameError::Gpu(error.to_string()))?;
+        let mut alb_out = Vec::with_capacity(alb_unp as usize * size as usize);
+        for row in 0..size as usize {
+            let start = row * alb_pad as usize;
+            alb_out.extend_from_slice(&data[start..start + alb_unp as usize]);
+        }
+        let mut nrm_out = Vec::with_capacity(nrm_unp as usize * size as usize);
+        let nrm_base = alb_bytes_total as usize;
+        for row in 0..size as usize {
+            let start = nrm_base + row * nrm_pad as usize;
+            nrm_out.extend_from_slice(&data[start..start + nrm_unp as usize]);
+        }
+        drop(data);
+        staging.unmap();
+        Ok((alb_out, nrm_out))
+    }
+
     fn read_awb_bytes(&self) -> Result<[u8; 16], FrameError> {
         let staging = create_readback_sized(&self.gpu.device, 16, "hestia.oidn.awb_readback");
         let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -5878,16 +5973,21 @@ impl FrameGraph {
         let (preview_w, preview_h) = crate::captura_blocos::preview_canvas_dimensions(target_w, target_h);
         let orig_size = (self.width, self.height);
 
-        if orig_size != (coarse_w, coarse_h) {
-            self.resize(coarse_w, coarse_h);
-        }
+        let usable_base = opts.base.filter(|b| {
+            b.width > 0
+                && b.height > 0
+                && b.pixels.len() == (b.width as usize) * (b.height as usize) * 4
+                && ((b.width as f64 / b.height as f64) / (target_w as f64 / target_h as f64) - 1.0).abs() < 0.02
+        });
 
-        // Pass 0: prévia rápida granulada inteira (aquece IBL, nuvens, BVH/PT e congela exposição;
-        // `path_tracer_override = Some(true)` já ativo evita aquecimento DDGI desnecessário).
+        // Pass 0: prévia rápida granulada inteira (aquece IBL, AWB, nuvens, BVH/PT e congela exposição).
         let prev_pt_override = self.path_tracer_override;
         let prev_spp_override = self.pt_spp_override;
         self.path_tracer_override = Some(true);
         self.pt_spp_override = Some(COARSE_PASS_SPP);
+        if orig_size != (coarse_w, coarse_h) {
+            self.resize(coarse_w, coarse_h);
+        }
         let prep_res = self.begin_capture_with_progress_and_deadline(scene, camera, settings, opts.cancel, opts.deadline_at, &mut |_, _| {});
         let state_prep = match prep_res {
             Ok(prep) => prep,
@@ -5932,12 +6032,7 @@ impl FrameGraph {
         );
         // Fundo do canvas ao vivo: a prévia congelada (o que o usuário já via) quando a proporção bate com a imagem;
         // senão, o quadro granulado da Pass 0 suavizado (nunca o ruído cru, que mostra pontos roxos/brancos).
-        let mut live_canvas = match opts.base.filter(|b| {
-            b.width > 0
-                && b.height > 0
-                && b.pixels.len() == (b.width as usize) * (b.height as usize) * 4
-                && ((b.width as f64 / b.height as f64) / (target_w as f64 / target_h as f64) - 1.0).abs() < 0.02
-        }) {
+        let mut live_canvas = match usable_base {
             Some(base) => crate::captura_blocos::upscale_rgba8_bilinear(&base.pixels, base.width, base.height, preview_w, preview_h),
             None => {
                 let suave = crate::captura_blocos::suavizar_quadro_granulado(&coarse_frame.pixels, coarse_w, coarse_h, 3);
@@ -6054,14 +6149,23 @@ impl FrameGraph {
                 let uploaded = built.and_then(|bvh| GpuBvh::upload(&self.gpu, &bvh, &pt_world.positions, &pt_world.indices).ok());
                 self.rt_scene = uploaded.map(|bvh| {
                     let (buf, bytes) = upload_tri_surfaces(&self.gpu, &pt_surfs.surfaces);
+                    let portals = hg.then(|| extract_window_portals(&pt_world.positions, &pt_world.indices, &pt_surfs.surfaces));
                     RtScene {
                         key: pt_world.key,
                         bvh,
                         bounds: pt_world.bounds,
                         tri_surfaces: Some((buf, bytes)),
                         has_glass: hg,
+                        portals,
                     }
                 });
+            }
+        }
+        if self.rt_scene.as_ref().is_some_and(|rt| rt.tri_surfaces.is_some() && rt.has_glass && rt.portals.is_none()) {
+            let (pt_world, pt_surfs, _) = self.world_cache.pathtrace_triangles_and_surfaces(scene);
+            let extracted = extract_window_portals(&pt_world.positions, &pt_world.indices, &pt_surfs.surfaces);
+            if let Some(rt) = self.rt_scene.as_mut() {
+                rt.portals = Some(extracted);
             }
         }
         let Some(rt_scene) = self.rt_scene.as_ref().filter(|rt| rt.tri_surfaces.is_some()) else {
@@ -6095,6 +6199,8 @@ impl FrameGraph {
             return Ok(crate::captura_blocos::TiledCaptureResult { frame, pending_oidn: None });
         };
         let has_glass = rt_scene.has_glass;
+        let portals_owned: Vec<PtPortal> = rt_scene.portals.clone().unwrap_or_default();
+        let has_portals = !portals_owned.is_empty();
         if profile_on {
             prof_scene_prep_ms = scene_prep_t0.elapsed().as_secs_f64() * 1000.0;
         }
@@ -6118,10 +6224,13 @@ impl FrameGraph {
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
         let night_boost = (1.0 - daylight) * (LIGHT_NIGHT_BOOST - 1.0);
 
-        let tile_cap = CAPTURE_PT_TILE_SIZE;
+        let tile_cap = CAPTURE_PT_TILE_SIZE.max(384);
         let saved_tex_bytes = self.gpu.texture_bytes;
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
+        let aux_align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+        let aux_staging_bytes = u64::from((tile_cap * 4).div_ceil(aux_align) * aux_align + (tile_cap * 8).div_ceil(aux_align) * aux_align) * u64::from(tile_cap);
+        let aux_staging = create_readback_sized(&self.gpu.device, aux_staging_bytes, "hestia.tile.aux_readback");
         let edges_radius_m = render_raster::edges_cpu::edges_radius_m(&settings.quality);
         let mut tile_edges = edges_radius_m.map(|_| EdgesPass::new(&mut self.gpu, tile_cap, tile_cap));
         let focal_px = 0.5 * target_h as f32 / (0.5 * camera.fov_y).tan();
@@ -6146,6 +6255,12 @@ impl FrameGraph {
             };
             orcamento_adaptativo(settings.quality.capture, boosted, has_glass)
         };
+        let adaptive_rse = if use_ai_denoise {
+            (orc.noise_target * 0.65).clamp(0.03, 0.075)
+        } else {
+            (orc.noise_target * 0.85).clamp(0.015, 0.04)
+        };
+        tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
         let mut full_hdr_rgb = vec![0.0_f32; total_px * 3];
         let mut full_albedo_rgb = vec![0.0_f32; total_px * 3];
@@ -6225,15 +6340,23 @@ impl FrameGraph {
                     let mut aux_batches = 0_u32;
                     let mut batch_idx = 0_u32;
                     let mut all_sky = !has_glass;
+                    let mut tile_has_sky = true;
                     let mut needs_aa = false;
+                    let aa_batches = CAPTURE_AA_SUBPIXEL_BATCHES;
+                    let mut last_tile_inv_vp = Mat4::IDENTITY;
+                    let mut used_tile_edges = false;
                     {
                         loop {
-                            let batch = if needs_aa {
-                                orc.next_batch_spp(samples_done).min(CAPTURE_AA_EDGE_BATCH_SPP)
-                            } else {
-                                orc.next_batch_spp(samples_done)
-                            };
-                            let jitter = tile_aa_jitter_ndc(batch_idx, target_w, target_h);
+                            let cur_batch_idx = batch_idx;
+                            let batch = capture_batch_spp(
+                                orc.max_spp,
+                                orc.min_sky_spp,
+                                orc.min_spp,
+                                samples_done,
+                                needs_aa,
+                                cur_batch_idx,
+                                aa_batches,
+                            );
                             if batch == 0 {
                                 break;
                             }
@@ -6241,229 +6364,254 @@ impl FrameGraph {
                                 tile_loop_err = Some(err);
                                 break 'tiles;
                             }
-                            let Some(tile_vp) = camera.sub_frustum_view_projection(target_w, target_h, tile.x, tile.y, tile_cap, tile_cap, jitter, true) else {
-                                tile_loop_err = Some(FrameError::InvalidCamera("sub-frustum singular".to_owned()));
-                                break 'tiles;
-                            };
-                            let Some(tile_inv_vp) = tile_vp.inverse() else {
-                                tile_loop_err = Some(FrameError::InvalidCamera("inversa sub-frustum singular".to_owned()));
-                                break 'tiles;
-                            };
-                            let tile_frustum = render_raster::Frustum::from_view_projection(&tile_vp);
-                            let tile_culling = cull(&upload.entities, &tile_frustum);
-                            let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
-                                tile_culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
-                            } else {
-                                (Vec::new(), tile_culling.visible.clone())
-                            };
+                            let need_gbuffer = cur_batch_idx == 0 || (needs_aa && cur_batch_idx < aa_batches);
+                            if need_gbuffer {
+                                let jitter = if needs_aa && cur_batch_idx + 1 >= aa_batches {
+                                    [0.0, 0.0]
+                                } else {
+                                    tile_aa_jitter_ndc(cur_batch_idx, target_w, target_h)
+                                };
+                                let Some(tile_vp) = camera.sub_frustum_view_projection(target_w, target_h, tile.x, tile.y, tile_cap, tile_cap, jitter, true) else {
+                                    tile_loop_err = Some(FrameError::InvalidCamera("sub-frustum singular".to_owned()));
+                                    break 'tiles;
+                                };
+                                let Some(tile_inv_vp) = tile_vp.inverse() else {
+                                    tile_loop_err = Some(FrameError::InvalidCamera("inversa sub-frustum singular".to_owned()));
+                                    break 'tiles;
+                                };
+                                last_tile_inv_vp = tile_inv_vp;
+                                let tile_frustum = render_raster::Frustum::from_view_projection(&tile_vp);
+                                let tile_culling = cull(&upload.entities, &tile_frustum);
+                                let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
+                                    tile_culling.visible.iter().cloned().partition(|entity| entity.id == GROUND_ENTITY_ID)
+                                } else {
+                                    (Vec::new(), tile_culling.visible.clone())
+                                };
 
-                            let tile_uniforms = FrameUniforms {
-                                view_proj: mat4_to_uniform(&tile_vp),
-                                inv_view_proj: mat4_to_uniform(&tile_inv_vp),
-                                camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
-                                sun_dir: [sun[0], sun[1], sun[2], 0.0],
-                                sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
-                                sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
-                                sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
-                                depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
-                                lighting: [
-                                    AMBIENT_STRENGTH,
-                                    sky_visibility_for_frame,
-                                    f32::from(u8::from(self.ibl_brdf_ready || self.ibl_key.is_some())),
-                                    night_boost,
-                                ],
-                                screen: [tile_cap as f32, tile_cap as f32, 1.0 / tile_cap as f32, 1.0 / tile_cap as f32],
-                                prev_view_proj: mat4_to_uniform(&tile_vp),
-                                jitter: [0.0; 4],
-                            };
-                            self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&tile_uniforms));
-
-                            let batch_gb_t0 = Instant::now();
-                            let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                                label: Some("hestia.tile.gbuffer_sky"),
-                            });
-                            {
-                                let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                    label: Some("tile-gbuffer"),
-                                    color_attachments: &[
-                                        Some(clear_attachment(&tile_targets.gbuffer_albedo.view)),
-                                        Some(clear_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                        Some(clear_attachment(&tile_targets.gbuffer_material.view)),
-                                        Some(clear_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                        Some(clear_attachment(&tile_targets.gbuffer_velocity.view)),
-                                        Some(clear_attachment(&tile_targets.gbuffer_ext.view)),
+                                let tile_uniforms = FrameUniforms {
+                                    view_proj: mat4_to_uniform(&tile_vp),
+                                    inv_view_proj: mat4_to_uniform(&tile_inv_vp),
+                                    camera_pos: [camera.position.x, camera.position.y, camera.position.z, 1.0],
+                                    sun_dir: [sun[0], sun[1], sun[2], 0.0],
+                                    sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], 1.0],
+                                    sky_zenith: [ddgi_sky.zenith[0], ddgi_sky.zenith[1], ddgi_sky.zenith[2], 1.0],
+                                    sky_horizon: [ddgi_sky.horizon[0], ddgi_sky.horizon[1], ddgi_sky.horizon[2], 1.0],
+                                    depth_ab: [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS],
+                                    lighting: [
+                                        AMBIENT_STRENGTH,
+                                        sky_visibility_for_frame,
+                                        f32::from(u8::from(self.ibl_brdf_ready || self.ibl_key.is_some())),
+                                        night_boost,
                                     ],
-                                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                        view: &tile_targets.gbuffer_depth_view,
-                                        depth_ops: Some(wgpu::Operations {
-                                            load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
-                                            store: wgpu::StoreOp::Store,
-                                        }),
-                                        stencil_ops: None,
-                                    }),
-                                    timestamp_writes: None,
-                                    occlusion_query_set: None,
-                                    multiview_mask: None,
-                                });
-                                self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
-                            }
-                            if !ground_draws.is_empty() {
-                                g_enc.copy_texture_to_texture(
-                                    depth_copy(&tile_targets.gbuffer_depth),
-                                    depth_copy(&tile_targets.ground_project_depth),
-                                    wgpu::Extent3d {
-                                        width: tile_cap,
-                                        height: tile_cap,
-                                        depth_or_array_layers: 1,
-                                    },
-                                );
-                                let project_depth_bind = self
-                                    .pipelines
-                                    .ground_depth_bind_group(&self.gpu.device, &tile_targets.ground_project_depth_view);
-                                let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                    label: Some("tile-gbuffer-ground"),
-                                    color_attachments: &[
-                                        Some(load_attachment(&tile_targets.gbuffer_albedo.view)),
-                                        Some(load_attachment(&tile_targets.gbuffer_normal_rough.view)),
-                                        Some(load_attachment(&tile_targets.gbuffer_material.view)),
-                                        Some(load_attachment(&tile_targets.gbuffer_geom_normal.view)),
-                                        Some(load_attachment(&tile_targets.gbuffer_velocity.view)),
-                                        Some(load_attachment(&tile_targets.gbuffer_ext.view)),
-                                    ],
-                                    depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
-                                        view: &tile_targets.gbuffer_depth_view,
-                                        depth_ops: Some(wgpu::Operations {
-                                            load: wgpu::LoadOp::Load,
-                                            store: wgpu::StoreOp::Store,
-                                        }),
-                                        stencil_ops: None,
-                                    }),
-                                    timestamp_writes: None,
-                                    occlusion_query_set: None,
-                                    multiview_mask: None,
-                                });
-                                self.pipelines
-                                    .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
-                            }
-                            let used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
-                                let _ = edges.prepare(
-                                    &mut self.gpu,
-                                    EdgesPrepare {
-                                        width: tile_cap,
-                                        height: tile_cap,
-                                        radius_mm: radius_m * 1_000.0,
-                                        enabled: true,
-                                        focal_px,
-                                        depth_ab: [depth_a, depth_b],
-                                    },
-                                );
-                                edges.record(
-                                    &mut g_enc,
-                                    &tile_targets.gbuffer_normal_rough.view,
-                                    &tile_targets.gbuffer_geom_normal.view,
-                                    &tile_targets.gbuffer_depth_view,
-                                );
-                                true
-                            } else {
-                                false
-                            };
+                                    screen: [tile_cap as f32, tile_cap as f32, 1.0 / tile_cap as f32, 1.0 / tile_cap as f32],
+                                    prev_view_proj: mat4_to_uniform(&tile_vp),
+                                    jitter: [0.0; 4],
+                                };
+                                self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&tile_uniforms));
 
-                            if profile_on {
-                                prof_gbuffer_ms += batch_gb_t0.elapsed().as_secs_f64() * 1000.0;
-                            }
-                            let batch_sky_t0 = Instant::now();
-                            if let Some(link) = self.atmosphere.as_mut() {
-                                prof_sky_calls += 1;
-                                link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
-                                link.set_capture_cloud_batch(Some(batch_idx));
-                                link.set_frame_astronomy(
-                                    &self.gpu.queue,
-                                    &frame_sky.astro,
-                                    frame_sky.pre_exp_scale,
-                                    Some(frame_sky.cloud_lighting),
-                                );
-                                link.encode_sky(
-                                    &self.gpu.device,
-                                    &self.gpu.queue,
-                                    &mut g_enc,
-                                    &tile_targets,
-                                    mat4_to_uniform(&tile_inv_vp),
-                                    [camera.position.x, camera.position.y, camera.position.z],
-                                    &frame_sky.atm_sky,
-                                    settings,
-                                    &atmosphere_plan,
-                                    true,
-                                    1,
-                                );
-                            } else {
-                                let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
-                                    label: Some("tile-sky-fallback"),
-                                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                                        view: &tile_targets.sky_color.view,
-                                        depth_slice: None,
-                                        resolve_target: None,
-                                        ops: wgpu::Operations {
-                                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                                            store: wgpu::StoreOp::Store,
+                                let batch_gb_t0 = Instant::now();
+                                let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                                    label: Some("hestia.tile.gbuffer_sky"),
+                                });
+                                {
+                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                        label: Some("tile-gbuffer"),
+                                        color_attachments: &[
+                                            Some(clear_attachment(&tile_targets.gbuffer_albedo.view)),
+                                            Some(clear_attachment(&tile_targets.gbuffer_normal_rough.view)),
+                                            Some(clear_attachment(&tile_targets.gbuffer_material.view)),
+                                            Some(clear_attachment(&tile_targets.gbuffer_geom_normal.view)),
+                                            Some(clear_attachment(&tile_targets.gbuffer_velocity.view)),
+                                            Some(clear_attachment(&tile_targets.gbuffer_ext.view)),
+                                        ],
+                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                            view: &tile_targets.gbuffer_depth_view,
+                                            depth_ops: Some(wgpu::Operations {
+                                                load: wgpu::LoadOp::Clear(DEPTH_CLEAR_REVERSE_Z),
+                                                store: wgpu::StoreOp::Store,
+                                            }),
+                                            stencil_ops: None,
+                                        }),
+                                        timestamp_writes: None,
+                                        occlusion_query_set: None,
+                                        multiview_mask: None,
+                                    });
+                                    self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
+                                }
+                                if !ground_draws.is_empty() {
+                                    g_enc.copy_texture_to_texture(
+                                        depth_copy(&tile_targets.gbuffer_depth),
+                                        depth_copy(&tile_targets.ground_project_depth),
+                                        wgpu::Extent3d {
+                                            width: tile_cap,
+                                            height: tile_cap,
+                                            depth_or_array_layers: 1,
                                         },
-                                    })],
-                                    depth_stencil_attachment: None,
-                                    timestamp_writes: None,
-                                    occlusion_query_set: None,
-                                    multiview_mask: None,
-                                });
-                                pass.set_pipeline(&self.pipelines.sky);
-                                pass.set_bind_group(0, &self.frame_bind, &[]);
-                                pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
-                            }
-                            if profile_on {
-                                prof_sky_ms += batch_sky_t0.elapsed().as_secs_f64() * 1000.0;
-                            }
-                            let batch_gsub_t0 = Instant::now();
-                            self.gpu.queue.submit(Some(g_enc.finish()));
-                            if profile_on {
-                                prof_gbuffer_submit_ms += batch_gsub_t0.elapsed().as_secs_f64() * 1000.0;
-                            }
-
-                            if aux_batches < CAPTURE_AUX_AVG_BATCHES {
-                                let aux_t0 = Instant::now();
-                                prof_aux_reads += 1;
-                                let Ok(alb_bytes) = self.read_texture_tight(&tile_targets.gbuffer_albedo.texture, tile_cap, tile_cap, 4) else {
-                                    tile_loop_err = Some(FrameError::Gpu("leitura albedo do bloco falhou".to_owned()));
-                                    break 'tiles;
-                                };
-                                let Ok(nrm_bytes) = self.read_texture_tight(&tile_targets.gbuffer_normal_rough.texture, tile_cap, tile_cap, 8) else {
-                                    tile_loop_err = Some(FrameError::Gpu("leitura normal do bloco falhou".to_owned()));
-                                    break 'tiles;
-                                };
-                                let batch_albedo = unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap)
-                                    .unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
-                                let batch_normal = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
-                                    .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
-
-                                for (sum, value) in albedo_sum.iter_mut().zip(&batch_albedo) {
-                                    *sum += *value;
+                                    );
+                                    let project_depth_bind = self
+                                        .pipelines
+                                        .ground_depth_bind_group(&self.gpu.device, &tile_targets.ground_project_depth_view);
+                                    let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                        label: Some("tile-gbuffer-ground"),
+                                        color_attachments: &[
+                                            Some(load_attachment(&tile_targets.gbuffer_albedo.view)),
+                                            Some(load_attachment(&tile_targets.gbuffer_normal_rough.view)),
+                                            Some(load_attachment(&tile_targets.gbuffer_material.view)),
+                                            Some(load_attachment(&tile_targets.gbuffer_geom_normal.view)),
+                                            Some(load_attachment(&tile_targets.gbuffer_velocity.view)),
+                                            Some(load_attachment(&tile_targets.gbuffer_ext.view)),
+                                        ],
+                                        depth_stencil_attachment: Some(wgpu::RenderPassDepthStencilAttachment {
+                                            view: &tile_targets.gbuffer_depth_view,
+                                            depth_ops: Some(wgpu::Operations {
+                                                load: wgpu::LoadOp::Load,
+                                                store: wgpu::StoreOp::Store,
+                                            }),
+                                            stencil_ops: None,
+                                        }),
+                                        timestamp_writes: None,
+                                        occlusion_query_set: None,
+                                        multiview_mask: None,
+                                    });
+                                    self.pipelines
+                                        .draw_gbuffer_ground(&mut pass, &self.frame_bind, &material_set, &project_depth_bind, &ground_draws);
                                 }
-                                for (sum, value) in normal_sum.iter_mut().zip(&batch_normal) {
-                                    *sum += *value;
+                                used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
+                                    let _ = edges.prepare(
+                                        &mut self.gpu,
+                                        EdgesPrepare {
+                                            width: tile_cap,
+                                            height: tile_cap,
+                                            radius_mm: radius_m * 1_000.0,
+                                            enabled: true,
+                                            focal_px,
+                                            depth_ab: [depth_a, depth_b],
+                                        },
+                                    );
+                                    edges.record(
+                                        &mut g_enc,
+                                        &tile_targets.gbuffer_normal_rough.view,
+                                        &tile_targets.gbuffer_geom_normal.view,
+                                        &tile_targets.gbuffer_depth_view,
+                                    );
+                                    true
+                                } else {
+                                    false
+                                };
+
+                                if profile_on {
+                                    prof_gbuffer_ms += batch_gb_t0.elapsed().as_secs_f64() * 1000.0;
                                 }
-                                if aux_batches == 0 && all_sky {
-                                    'sky_chk: for ly in 0..tile.height {
-                                        for lx in 0..tile.width {
-                                            let i3 = ((ly * tile_cap + lx) * 3) as usize;
-                                            if batch_normal[i3].abs() > 1e-4 || batch_normal[i3 + 1].abs() > 1e-4 || batch_normal[i3 + 2].abs() > 1e-4 {
-                                                all_sky = false;
-                                                break 'sky_chk;
-                                            }
-                                        }
+                                let need_sky_pass = cur_batch_idx == 0 || tile_has_sky;
+                                let batch_sky_t0 = Instant::now();
+                                if need_sky_pass {
+                                    if let Some(link) = self.atmosphere.as_mut() {
+                                        prof_sky_calls += 1;
+                                        link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
+                                        link.set_capture_cloud_batch(Some(cur_batch_idx));
+                                        link.set_frame_astronomy(
+                                            &self.gpu.queue,
+                                            &frame_sky.astro,
+                                            frame_sky.pre_exp_scale,
+                                            Some(frame_sky.cloud_lighting),
+                                        );
+                                        link.encode_sky(
+                                            &self.gpu.device,
+                                            &self.gpu.queue,
+                                            &mut g_enc,
+                                            &tile_targets,
+                                            mat4_to_uniform(&tile_inv_vp),
+                                            [camera.position.x, camera.position.y, camera.position.z],
+                                            &frame_sky.atm_sky,
+                                            settings,
+                                            &atmosphere_plan,
+                                            true,
+                                            1,
+                                        );
+                                    } else {
+                                        let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                                            label: Some("tile-sky-fallback"),
+                                            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                                                view: &tile_targets.sky_color.view,
+                                                depth_slice: None,
+                                                resolve_target: None,
+                                                ops: wgpu::Operations {
+                                                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                                                    store: wgpu::StoreOp::Store,
+                                                },
+                                            })],
+                                            depth_stencil_attachment: None,
+                                            timestamp_writes: None,
+                                            occlusion_query_set: None,
+                                            multiview_mask: None,
+                                        });
+                                        pass.set_pipeline(&self.pipelines.sky);
+                                        pass.set_bind_group(0, &self.frame_bind, &[]);
+                                        pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
                                     }
                                 }
-                                if aux_batches == 0 {
-                                    needs_aa = tile_has_edges(tile, tile_cap, &batch_albedo, &batch_normal);
-                                }
-                                aux_batches += 1;
                                 if profile_on {
-                                    prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
+                                    prof_sky_ms += batch_sky_t0.elapsed().as_secs_f64() * 1000.0;
+                                }
+                                let batch_gsub_t0 = Instant::now();
+                                self.gpu.queue.submit(Some(g_enc.finish()));
+                                if profile_on {
+                                    prof_gbuffer_submit_ms += batch_gsub_t0.elapsed().as_secs_f64() * 1000.0;
+                                }
+
+                                if cur_batch_idx == 0 {
+                                    let aux_t0 = Instant::now();
+                                    prof_aux_reads += 1;
+                                    let Ok((alb_bytes, nrm_bytes)) = self.read_tile_aux_pair(
+                                        &tile_targets.gbuffer_albedo.texture,
+                                        &tile_targets.gbuffer_normal_rough.texture,
+                                        tile_cap,
+                                        &aux_staging,
+                                    ) else {
+                                        tile_loop_err = Some(FrameError::Gpu("leitura aux do bloco falhou".to_owned()));
+                                        break 'tiles;
+                                    };
+                                    let batch_albedo = unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap)
+                                        .unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                    let batch_normal = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
+                                        .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
+
+                                    for (sum, value) in albedo_sum.iter_mut().zip(&batch_albedo) {
+                                        *sum += *value;
+                                    }
+                                    for (sum, value) in normal_sum.iter_mut().zip(&batch_normal) {
+                                        *sum += *value;
+                                    }
+                                    let mut any_sky = false;
+                                    let mut any_geom = false;
+                                    for ly in 0..tile.height {
+                                        for lx in 0..tile.width {
+                                            let i3 = ((ly * tile_cap + lx) * 3) as usize;
+                                            let is_geom = batch_normal[i3].abs() > 1e-4
+                                                || batch_normal[i3 + 1].abs() > 1e-4
+                                                || batch_normal[i3 + 2].abs() > 1e-4;
+                                            if is_geom {
+                                                any_geom = true;
+                                            } else {
+                                                any_sky = true;
+                                            }
+                                            if any_sky && any_geom {
+                                                break;
+                                            }
+                                        }
+                                        if any_sky && any_geom {
+                                            break;
+                                        }
+                                    }
+                                    tile_has_sky = any_sky;
+                                    if any_geom {
+                                        all_sky = false;
+                                    }
+                                    needs_aa = tile_has_edges(tile, tile_cap, &batch_albedo, &batch_normal);
+                                    aux_batches += 1;
+                                    if profile_on {
+                                        prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
+                                    }
                                 }
                             }
                             prof_batches += 1;
@@ -6482,8 +6630,14 @@ impl FrameGraph {
                                 sky_oct_view: Some(self.ibl.prefiltered_view()),
                             };
                             let reset_batch = samples_done == 0;
+                            let portal_flag = if has_portals && !all_sky && (interior_day || sky_visibility_for_frame < 0.85) {
+                                PATHTRACE_FLAG_HAS_PORTALS
+                            } else {
+                                0
+                            };
+                            let batch_flags = base_flags | portal_flag;
                             let pt_uniform = PathTraceUniform {
-                                inv_view_proj: mat4_to_uniform(&tile_inv_vp),
+                                inv_view_proj: mat4_to_uniform(&last_tile_inv_vp),
                                 camera_pos: [camera.position.x, camera.position.y, camera.position.z, PATHTRACE_SUN_ANGULAR_TAN],
                                 sun_dir: [sun[0], sun[1], sun[2], f32::from(u8::from(ground.entity.is_some()))],
                                 sun_color: [sky.sun_color[0], sky.sun_color[1], sky.sun_color[2], AMBIENT_STRENGTH],
@@ -6492,7 +6646,7 @@ impl FrameGraph {
                                 ground_color: [ground_color[0], ground_color[1], ground_color[2], settings.ground.roughness as f32],
                                 lighting: [fog_density_pt, night_boost, PATHTRACE_FIREFLY_CLAMP, sky_visibility_for_frame],
                                 counts: [tile_cap, tile_cap, 0, orc.max_bounces],
-                                flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), base_flags],
+                                flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), batch_flags],
                                 tile: [tile.x, tile.y, tile.width, tile.height],
                             };
                             let pt_t0 = Instant::now();
@@ -6506,9 +6660,18 @@ impl FrameGraph {
                             if profile_on {
                                 prof_pt_dispatch_ms += pt_t0.elapsed().as_secs_f64() * 1000.0;
                             }
-                            // Bloco com arestas ainda sem as posições subpixel mínimas e com lotes por vir: pula a leitura
-                            // (síncrona) do acumulador, que só serviria para decidir a convergência.
-                            if needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES && orc.next_batch_spp(samples_done) > 0 {
+                            let min_non_sky_spp = if use_ai_denoise && orc.max_spp >= 64 {
+                                orc.min_spp.max(32)
+                            } else {
+                                orc.min_spp
+                            };
+                            let can_stop_now = samples_done >= orc.max_spp
+                                || (all_sky && cur_batch_idx == 0)
+                                || (samples_done >= min_non_sky_spp && !(needs_aa && cur_batch_idx + 1 < aa_batches));
+                            let read_now = samples_done >= orc.max_spp
+                                || (all_sky && cur_batch_idx == 0)
+                                || can_stop_now;
+                            if !read_now {
                                 continue;
                             }
                             let ptr_t0 = Instant::now();
@@ -6521,10 +6684,19 @@ impl FrameGraph {
                                 }
                             }
                             let valid_acc = crate::captura_blocos::extract_valid_accum(tile, tile_cap, &tile_accum);
-                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky);
-                            // Bloco com arestas: não encerra antes de ter visto posições subpixel suficientes, senão a
-                            // variância (nula na maioria dos pixels) o dá por convergido com 2 deslocamentos só.
-                            let stop_tile = converged && !(needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES);
+                            let mut eval_orc = orc;
+                            if use_ai_denoise && samples_done >= 32 {
+                                let target_floor = if samples_done >= 64 {
+                                    0.30_f32
+                                } else if samples_done >= 48 {
+                                    0.24_f32
+                                } else {
+                                    0.15_f32
+                                };
+                                eval_orc.noise_target = eval_orc.noise_target.max(target_floor);
+                            }
+                            let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, eval_orc, all_sky);
+                            let stop_tile = converged && can_stop_now;
                             if profile_on {
                                 prof_pt_read_ms += ptr_t0.elapsed().as_secs_f64() * 1000.0;
                             }
@@ -6674,7 +6846,7 @@ impl FrameGraph {
             1
         };
         let reported_samples = opts.explicit_samples.filter(|&n| n > 0).unwrap_or(avg_spp);
-        let mut stats = coarse_frame.stats.clone();
+        let mut stats = coarse_frame.stats;
         stats.width = target_w;
         stats.height = target_h;
         stats.taa = false;
@@ -6818,12 +6990,6 @@ pub fn run_frame(graph: &mut FrameGraph, scene: &SceneSnapshot, camera: &Camera,
 // Multiplicador base de luz ambiente antes da escala do interior (W66 / DDGI).
 const AMBIENT_STRENGTH: f32 = 0.35;
 
-/// Lotes mínimos (posições subpixel distintas) de um bloco com arestas antes de poder convergir.
-const CAPTURE_AA_MIN_BATCHES: u32 = 6;
-
-/// Amostras por lote nos blocos com arestas depois do 1º lote: mais posições subpixel por amostra gasta.
-const CAPTURE_AA_EDGE_BATCH_SPP: u32 = 4;
-
 /// `true` se o bloco (região válida `tile.width × tile.height` de um G-buffer `stride × stride`) tem
 /// descontinuidade de albedo ou de normal entre pixels vizinhos: aresta de geometria, de material ou céu.
 fn tile_has_edges(tile: render_raster::pathtrace_tile::BlocoCaptura, stride: u32, albedo: &[f32], normal: &[f32]) -> bool {
@@ -6848,9 +7014,6 @@ fn tile_has_edges(tile: render_raster::pathtrace_tile::BlocoCaptura, stride: u32
     }
     false
 }
-
-/// Lotes cujos guias (albedo/normal do OIDN) são lidos da GPU e promediados; os demais só rasterizam.
-const CAPTURE_AUX_AVG_BATCHES: u32 = 2;
 
 /// Sequência de Halton (base `base`) no índice `i >= 1`, em `[0, 1)`.
 fn halton(mut i: u32, base: u32) -> f32 {
