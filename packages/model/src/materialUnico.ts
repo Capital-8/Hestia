@@ -169,7 +169,11 @@ export function paraSceneMaterial(id: string, m: MaterialUnico): SceneMaterial {
 
 /** `FonteTextura` de uma textura de material do projeto (`aparencia.textura.imagemId`). */
 function fonteDaImagem(imagemId: string): FonteTextura {
-  return imagemId.startsWith('proc:') || imagemId.startsWith('basica:') ? { tipo: 'procedural', receita: imagemId } : { tipo: 'catalogo', imagemId };
+  // 0.2.9: `comp_*` é a receita do gerador procedural do 3D (`texturasMobiliario.ts`), a mesma que o render
+  // materializa em PNG. Antes só `proc:`/`basica:` eram tratados como procedurais.
+  return imagemId.startsWith('proc:') || imagemId.startsWith('basica:') || imagemId.startsWith('comp_')
+    ? { tipo: 'procedural', receita: imagemId }
+    : { tipo: 'catalogo', imagemId };
 }
 
 /**
@@ -189,14 +193,14 @@ export function metalDoMaterial(m: Material): number {
  */
 function pbrEstendido(fonte: FonteCategoria, cor: string, aparencia?: MaterialAparencia): Pick<MaterialUnico, 'sheen' | 'anisotropia' | 'alturaEscala'> {
   const out: Pick<MaterialUnico, 'sheen' | 'anisotropia' | 'alturaEscala'> = {};
-  const sheen = aparencia?.sheen;
+  const sheen = aparencia?.semSheen === true ? undefined : aparencia?.sheen;
   if (sheen) {
     out.sheen = {
       cor: sheen.cor !== undefined && HEX.test(sheen.cor) ? sheen.cor : cor,
       rugosidade: clamp01(finito(sheen.rugosidade) ? sheen.rugosidade : 0.5),
       intensidade: clamp01(finito(sheen.intensidade) ? sheen.intensidade : 1),
     };
-  } else if (categoriaDeMaterial(fonte) === 'tecido') {
+  } else if (aparencia?.semSheen !== true && categoriaDeMaterial(fonte) === 'tecido') {
     out.sheen = { cor, rugosidade: 0.5, intensidade: 0.7 };
   }
   const anisotropia = aparencia?.anisotropia;

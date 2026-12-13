@@ -34,7 +34,8 @@ type SpecAcabamento =
   | { kind: 'marmore'; base: Rgb; veio: Rgb; ouro: Rgb; intensidadeVeio: number; roughness: number; seed: number }
   | { kind: 'granito'; base: Rgb; escuro: Rgb; claro: Rgb; brilho: Rgb; roughness: number; metalness: number; seed: number }
   | { kind: 'metal'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; metalness: number; seed: number }
-  | { kind: 'vidro'; base: Rgb; brilho: Rgb; roughness: number; metalness: number; opacity: number; seed: number };
+  | { kind: 'vidro'; base: Rgb; brilho: Rgb; roughness: number; metalness: number; opacity: number; seed: number }
+  | { kind: 'tecido'; base: Rgb; escuro: Rgb; claro: Rgb; roughness: number; bumpStrength: number; seed: number; trama: number; poros: number };
 
 const hexRgb = (hex: string): Rgb => [
   parseInt(hex.slice(1, 3), 16),
@@ -78,11 +79,23 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_vidro_bronze: { kind: 'vidro', base: hexRgb('#8a6a4a'), brilho: hexRgb('#b08d68'), roughness: 0.08, metalness: 0.15, opacity: 0.4, seed: 903 },
   comp_vidro_verde: { kind: 'vidro', base: hexRgb('#5f8f7f'), brilho: hexRgb('#86b5a4'), roughness: 0.08, metalness: 0.15, opacity: 0.4, seed: 904 },
   comp_vidro_fume: { kind: 'vidro', base: hexRgb('#49525c'), brilho: hexRgb('#65717e'), roughness: 0.08, metalness: 0.15, opacity: 0.42, seed: 901 },
+
+  // Tecidos 0.2.9: trama simples + poros (couro/camurça) gerados aqui, os mesmos pixels que o render materializa.
+  comp_tecido_couro: { kind: 'tecido', base: hexRgb('#6b4a35'), escuro: hexRgb('#4e3425'), claro: hexRgb('#866247'), roughness: 0.62, bumpStrength: 1.2, seed: 3101, trama: 10, poros: 0.9 },
+  comp_tecido_couro_sintetico: { kind: 'tecido', base: hexRgb('#4a3a33'), escuro: hexRgb('#322621'), claro: hexRgb('#625047'), roughness: 0.55, bumpStrength: 0.9, seed: 3102, trama: 8, poros: 0.7 },
+  comp_tecido_veludo: { kind: 'tecido', base: hexRgb('#3f2a4a'), escuro: hexRgb('#2a1a33'), claro: hexRgb('#574061'), roughness: 0.88, bumpStrength: 0.7, seed: 3103, trama: 26, poros: 0.1 },
+  comp_tecido_camurca: { kind: 'tecido', base: hexRgb('#8a6a4f'), escuro: hexRgb('#6e523b'), claro: hexRgb('#a58466'), roughness: 0.82, bumpStrength: 0.8, seed: 3104, trama: 6, poros: 0.6 },
+  comp_tecido_algodao: { kind: 'tecido', base: hexRgb('#e8e2d6'), escuro: hexRgb('#cfc7b8'), claro: hexRgb('#f5f1e9'), roughness: 0.8, bumpStrength: 0.5, seed: 3105, trama: 32, poros: 0.05 },
+  comp_tecido_chenille: { kind: 'tecido', base: hexRgb('#b9a58f'), escuro: hexRgb('#9b8771'), claro: hexRgb('#d2bea8'), roughness: 0.85, bumpStrength: 1.1, seed: 3106, trama: 5, poros: 0.2 },
+  comp_tecido_la: { kind: 'tecido', base: hexRgb('#9a8f7d'), escuro: hexRgb('#7f7463'), claro: hexRgb('#b3a894'), roughness: 0.88, bumpStrength: 0.9, seed: 3107, trama: 14, poros: 0.15 },
+  comp_tecido_voil: { kind: 'tecido', base: hexRgb('#f0ece4'), escuro: hexRgb('#ded8cd'), claro: hexRgb('#fbf8f2'), roughness: 0.7, bumpStrength: 0.3, seed: 3108, trama: 40, poros: 0.02 },
+  comp_tecido_blackout: { kind: 'tecido', base: hexRgb('#25262a'), escuro: hexRgb('#16171a'), claro: hexRgb('#3a3b40'), roughness: 0.92, bumpStrength: 0.4, seed: 3109, trama: 22, poros: 0.05 },
 };
 
 const cache = new Map<string, TexturasAcabamento>();
 
 const clampByte = (v: number): number => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
 const smoothstep = (t: number): number => t * t * (3 - 2 * t);
 
@@ -204,6 +217,19 @@ function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind
   return mixRgb(s.base, s.brilho, 0.25 * reflexo + 0.15 * suave);
 }
 
+/** Tecido: trama periódica (frequência `s.trama`) + poros (couro/camurça) + macro-variação; o relevo acompanha a trama. */
+function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'tecido' }>): [Rgb, number] {
+  const ondaU = 0.5 + 0.5 * Math.sin(u * s.trama * Math.PI * 2);
+  const ondaV = 0.5 + 0.5 * Math.sin(v * s.trama * Math.PI * 2);
+  const trama = 0.5 * ondaU + 0.5 * ondaV;
+  const poros = fbmPeriodico(u, v, 16, 16, 2, s.seed + 7);
+  const macro = fbmPeriodico(u, v, 3, 3, 2, s.seed + 31);
+  const t = clamp01(0.45 * trama + s.poros * 0.35 * poros + 0.2 * macro);
+  const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
+  const relevo = 128 + (trama - 0.5) * 52 * s.bumpStrength + (poros - 0.5) * 38 * s.poros * s.bumpStrength;
+  return [rgb, relevo];
+}
+
 /**
  * Pixels puros de um acabamento (cor e, quando houver, relevo). É a ÚNICA geração: o `DataTexture` do 3D e o PNG do
  * render (B3.5) saem daqui, então os dois mostram exatamente a mesma madeira/mármore.
@@ -225,6 +251,7 @@ function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: U
       else if (spec.kind === 'marmore') [rgb, altura] = gerarPixelMarmore(u, v, spec);
       else if (spec.kind === 'granito') [rgb, altura] = gerarPixelGranito(u, v, spec);
       else if (spec.kind === 'metal') [rgb, altura] = gerarPixelMetal(u, v, spec);
+      else if (spec.kind === 'tecido') [rgb, altura] = gerarPixelTecido(u, v, spec);
       else rgb = gerarPixelVidro(u, v, spec);
 
       const idx = (y * TAMANHO_TEX + x) * 4;

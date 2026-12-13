@@ -1,6 +1,8 @@
 /* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
 import { malhaDasPecas, recortarMalhaPorVazios, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
+import type { Material } from '@hestia/model';
 import * as THREE from 'three';
+import type { TexturasProvedor3D } from '../model3d/texturas3d.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
 import {
@@ -32,6 +34,10 @@ import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual
 export interface OpcoesVisualizador {
   /** Mapa id de material do projeto → "#rrggbb" (opcional). */
   materiais?: Readonly<Record<string, string>>;
+  /** Aparência completa do catálogo único por id (textura, escala/veio e rugosidade) — opcional. */
+  materiaisVisuais?: Readonly<Record<string, Material>>;
+  /** Provedor de texturas do 3D (opcional; sem ele o material fica na cor/rugosidade). */
+  texturas?: TexturasProvedor3D | null;
   /** Fitas do catálogo por id (cor e espessura) para desenhar a faixa de borda no 3D (opcional). */
   fitas?: Readonly<Record<string, FitaVisual>>;
 }
@@ -50,6 +56,8 @@ import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizado
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
   private materiais: Readonly<Record<string, string>>;
+  private materiaisVisuais: Readonly<Record<string, Material>>;
+  private texturas: TexturasProvedor3D | null;
   private fitas: Readonly<Record<string, FitaVisual>>;
   private readonly materiaisDeFita = new Map<number, THREE.MeshStandardMaterial>();
   private readonly renderer: THREE.WebGLRenderer;
@@ -115,6 +123,8 @@ export class VisualizadorFamilia {
   constructor(canvas: HTMLCanvasElement, opcoes: OpcoesVisualizador = {}) {
     this.canvas = canvas;
     this.materiais = opcoes.materiais ?? {};
+    this.materiaisVisuais = opcoes.materiaisVisuais ?? {};
+    this.texturas = opcoes.texturas ?? null;
     this.fitas = opcoes.fitas ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
@@ -172,7 +182,10 @@ export class VisualizadorFamilia {
     const solidas = this.corpos.some((c) => c.vazio) ? recortarMalhaPorVazios(bruta, this.corpos) : bruta;
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
-      const materiais = criarMateriaisPeca(peca, this.materiais, this.opacidade, this.raioX);
+      const materiais = criarMateriaisPeca(peca, this.materiais, this.opacidade, this.raioX, {
+        materiaisVisuais: this.materiaisVisuais,
+        texturas: this.texturas,
+      });
       const material = materiais[0]!;
       const mesh = new THREE.Mesh(geometria, geometria.groups.length > 0 ? materiais : material);
       mesh.name = `${peca.nome} #${peca.indice}`;
@@ -207,7 +220,10 @@ export class VisualizadorFamilia {
     if (this.destruido) return;
     const tinhaVazio = this.corpos.some((c) => c.vazio);
     this.corpos = corpos;
-    this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe);
+    this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe, {
+      materiaisVisuais: this.materiaisVisuais,
+      texturas: this.texturas,
+    });
     if (this.pecas.length > 0 && (tinhaVazio || corpos.some((c) => c.vazio))) {
       // Os vazios recortam os sólidos: a malha precisa ser montada de novo mesmo com a mesma lista de peças.
       this.assinaturaPecas = null;
@@ -269,6 +285,24 @@ export class VisualizadorFamilia {
     for (const v of this.visuais) this.aplicarCoresDaPeca(v);
     this.aplicarSelecao();
     this.agendarDesenho();
+  }
+
+  /**
+   * Atualiza a aparência completa (catálogo único) e o provedor de texturas. Como textura/escala/rugosidade entram na
+   * criação do material, as peças e corpos são remontados quando já existem (raro: só quando o material muda).
+   */
+  definirMateriaisVisuais(materiaisVisuais: Readonly<Record<string, Material>>, texturas: TexturasProvedor3D | null = this.texturas): void {
+    if (this.destruido) return;
+    this.materiaisVisuais = materiaisVisuais;
+    this.texturas = texturas;
+    this.atualizarAparencia();
+  }
+
+  /** Remonta peças e corpos para aplicar textura/rugosidade que chegou depois (provedor 3D). */
+  atualizarAparencia(): void {
+    if (this.destruido) return;
+    if (this.pecas.length > 0) this.definirPecas(this.pecas);
+    if (this.corpos.length > 0) this.definirCorpos(this.corpos);
   }
 
   /** Repinta o material único ou as faces da peça a partir do mapa id→cor atual. */

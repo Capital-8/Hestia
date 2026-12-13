@@ -1,9 +1,49 @@
-import type { FacePeca } from '@hestia/model';
+import type { FacePeca, Material } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
+import { aplicarTexturaTriplanar, type TexturasProvedor3D } from '../model3d/texturas3d.ts';
 import { corDaFace, corDaPeca, distanciaDeEnquadramento, ORDEM_FACES, type NivelDetalhe3d } from './logica.ts';
 import { fitasDaPeca, type FitaVisual } from './fitasVisual.ts';
 import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
+
+/**
+ * Aparência completa do editor de famílias (0.2.9): o mesmo `Material` do catálogo único que o 3D normal e o render usam.
+ * O provedor de texturas é opcional; sem ele o material fica na cor, rugosidade e metal (nunca lança).
+ */
+export interface ContextoAparenciaPecas {
+  materiaisVisuais?: Readonly<Record<string, Material>>;
+  texturas?: TexturasProvedor3D | null;
+}
+
+/** Id de material de uma face, na precedência face → peça. */
+function idMaterialDaFace(peca: PecaResolvida, face?: FacePeca): string | null {
+  return (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? null;
+}
+
+const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
+
+/** Aplica a aparência do catálogo (cor, rugosidade, metal, opacidade e textura planar em metros) ao material do editor. */
+export function aplicarAparenciaEditor(
+  mat: THREE.MeshStandardMaterial,
+  visual: Material | undefined,
+  opacidade: number,
+  contexto: ContextoAparenciaPecas | undefined,
+): THREE.MeshStandardMaterial {
+  if (visual === undefined) return mat;
+  mat.color.set(visual.color);
+  mat.roughness = clamp01(visual.aparencia?.rugosidade ?? 1 - visual.gloss * 0.75);
+  mat.metalness = clamp01(visual.aparencia?.metal ?? (visual.category === 'metal' ? 0.5 : 0.02));
+  const op = Math.min(opacidade, visual.opacity);
+  mat.opacity = op;
+  mat.transparent = op < 1;
+  mat.depthWrite = op >= 1;
+  const textura = visual.aparencia?.textura;
+  if (textura !== undefined && contexto?.texturas) {
+    const mapas = contexto.texturas.obter(textura.imagemId);
+    if (mapas?.cor) aplicarTexturaTriplanar(mat, mapas, textura);
+  }
+  return mat;
+}
 
 export interface PecaNaCena {
   peca: PecaResolvida;
@@ -106,11 +146,13 @@ export function criarMaterialPeca(
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
   raioX = false,
+  contexto?: ContextoAparenciaPecas,
 ): THREE.MeshStandardMaterial {
   const vazio = peca.vazio;
   const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
-  return new THREE.MeshStandardMaterial({
-    color: corDaPeca(peca, materiais),
+  const visual = peca.material === null ? undefined : contexto?.materiaisVisuais?.[peca.material];
+  const mat = new THREE.MeshStandardMaterial({
+    color: visual !== undefined ? visual.color : corDaPeca(peca, materiais),
     flatShading: true,
     metalness: 0.02,
     roughness: 0.72,
@@ -119,6 +161,7 @@ export function criarMaterialPeca(
     opacity: opacidade,
     depthWrite: !vazio && opacidade >= 1,
   });
+  return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
 }
 
 /** Opacidade efetiva da peça: o raio-X deixa as frentes (portas e gavetas) translúcidas para ver o interior. */
@@ -167,19 +210,25 @@ export function criarMateriaisPeca(
   materiais: Readonly<Record<string, string>>,
   opacidadePadrao: number,
   raioX = false,
+  contexto?: ContextoAparenciaPecas,
 ): THREE.MeshStandardMaterial[] {
   const vazio = peca.vazio;
   const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
-  return ORDEM_FACES.map((face) => new THREE.MeshStandardMaterial({
-    color: corDaFace(peca, face, materiais),
-    flatShading: true,
-    metalness: 0.02,
-    roughness: 0.72,
-    side: THREE.DoubleSide,
-    transparent: vazio || opacidade < 1,
-    opacity: opacidade,
-    depthWrite: !vazio && opacidade >= 1,
-  }));
+  return ORDEM_FACES.map((face) => {
+    const id = idMaterialDaFace(peca, face);
+    const visual = id === null ? undefined : contexto?.materiaisVisuais?.[id];
+    const mat = new THREE.MeshStandardMaterial({
+      color: visual !== undefined ? visual.color : corDaFace(peca, face, materiais),
+      flatShading: true,
+      metalness: 0.02,
+      roughness: 0.72,
+      side: THREE.DoubleSide,
+      transparent: vazio || opacidade < 1,
+      opacity: opacidade,
+      depthWrite: !vazio && opacidade >= 1,
+    });
+    return vazio ? mat : aplicarAparenciaEditor(mat, visual, opacidade, contexto);
+  });
 }
 
 /**

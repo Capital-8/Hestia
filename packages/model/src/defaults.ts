@@ -11,6 +11,7 @@ import { columnTypes } from './column.ts';
 import { beamTypes } from './beam.ts';
 import { footingTypes } from './footing.ts';
 import { makeLevel } from './level.ts';
+import { materiaisTecidosDoCatalogo } from './catalogoMateriaisUnico.ts';
 import { ot } from './catalogoAberturasBase.ts';
 import { catalogoJanelas } from './catalogoJanelas.ts';
 import { catalogoPortas } from './catalogoPortas.ts';
@@ -71,6 +72,15 @@ export function materials(lang: Lang = 'pt'): Material[] {
 
 /** Materiais padrão em PT (compatibilidade); use `materials(lang)` para o idioma ativo. */
 export const DEFAULT_MATERIALS: Material[] = materials('pt');
+
+/**
+ * Biblioteca de materiais da interface (gerenciador e aba Materiais do render): os materiais do projeto + os tecidos
+ * do catálogo único. NÃO é `DEFAULT_MATERIALS`: um projeto novo/antigo continua só com os materiais de antes; o tecido
+ * entra no projeto quando aplicado. Respeita o filtro de categoria `tecido` (`render.materials.cat.fabric`).
+ */
+export function catalogoMateriais(lang: Lang = 'pt'): Material[] {
+  return [...materials(lang), ...materiaisTecidosDoCatalogo(lang)];
+}
 
 const L = (fn: Layer['function'], materialId: string, thickness: number, wraps = false): Layer => ({
   function: fn,

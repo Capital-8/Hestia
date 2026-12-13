@@ -16,6 +16,7 @@ import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from 
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
+import { texturas3d } from '../../editor/texturas3d.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
 import { menuDaPeca } from './familiaMenuPeca.ts';
@@ -155,7 +156,7 @@ export function Familia3D({
     if (canvas === null || container === null) return;
     let visualizador: VisualizadorFamilia;
     try {
-      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, fitas: fitasRef.current });
+      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, materiaisVisuais: {}, texturas: texturas3d, fitas: fitasRef.current });
     } catch {
       setIndisponivel(true);
       return;
@@ -188,6 +189,8 @@ export function Familia3D({
   }, []);
 
   useEffect(() => { visualizadorRef.current?.definirMateriais(materiais.cores); }, [materiais]);
+  useEffect(() => { visualizadorRef.current?.definirMateriaisVisuais(materiais.porId, texturas3d); }, [materiais]);
+  useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
   useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
   useEffect(() => { visualizadorRef.current?.definirVaos(vaos); }, [vaos]);

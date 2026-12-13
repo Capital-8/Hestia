@@ -31,8 +31,10 @@ export {
   TAMANHO_TEXTURA_ACABAMENTO,
   VERSAO_GERADOR_ACABAMENTO,
   gerarRgbaAcabamento,
+  obterTexturasAcabamento,
   temAcabamentoProcedural,
   type RgbaAcabamento,
+  type TexturasAcabamento,
 } from './model3d/texturasMobiliario.ts';
 export * from './model3d/pick3d.ts';
 export * from './model3d/previaTresD.ts';

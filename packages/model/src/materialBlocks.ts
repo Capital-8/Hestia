@@ -98,6 +98,8 @@ export interface MaterialAparencia {
   textura?: MaterialTextura;
   /** W55: sheen de tecido (aditivo; ausente = a categoria decide). */
   sheen?: { cor?: string; rugosidade?: number; intensidade?: number };
+  /** 0.2.9: tecido sem o lóbulo de sheen (couro: especular suave e relevo de poros). Ausente = categoria decide. */
+  semSheen?: boolean;
   /** W55: anisotropia de metal escovado (aditivo; ausente = a categoria decide). */
   anisotropia?: { forca?: number; rotacaoGraus?: number };
   /** W55: relevo do POM em metros (aditivo; sem textura de altura o render não o aplica). */
@@ -330,6 +332,7 @@ export function normalizarMaterial(m: Material): Material {
     const anisotropia = limpaAnisotropia(a.anisotropia);
     const altura = limpaAltura(a.altura);
     if (sheen) ap.sheen = sheen;
+    if (a.semSheen === true) ap.semSheen = true;
     if (anisotropia) ap.anisotropia = anisotropia;
     if (altura) ap.altura = altura;
     if (typeof a.normalEscala === 'number' && Number.isFinite(a.normalEscala)) {
