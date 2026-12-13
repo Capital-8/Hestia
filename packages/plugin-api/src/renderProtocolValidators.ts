@@ -133,7 +133,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
     if (typeof skybox.sunFromBrightest !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.sky.skybox.sunFromBrightest', 'booleano'));
   }
   inRange('atmosphere.exposure.target', exp.target, 0.05, 0.95, out);
-  inRange('atmosphere.exposure.ev', exp.ev, -5, 5, out);
+  inRange('atmosphere.exposure.ev', exp.ev, -18, 10, out);
   inRange('atmosphere.exposure.adaptationSpeed', exp.adaptationSpeed, 0.1, 10, out);
   if (typeof exp.auto !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.exposure.auto', 'booleano'));
   if (exp.mode !== undefined) oneOf('atmosphere.exposure.mode', exp.mode, ['auto', 'interior', 'manual'], out);

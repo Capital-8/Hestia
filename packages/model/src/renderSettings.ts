@@ -121,6 +121,124 @@ export const RENDER_CLOUD_PRESET_VALUES: Readonly<Record<RenderCloudPreset, { de
   cirrus: { density: 0.06, variety: 0.5, cirrus: 0.85, altocumulus: 0.1 },
 };
 
+/** Predefinições completas de céu e ambiente (Parte A): hora/sol, cobertura, névoa, raios e noite. */
+export type RenderSkyScenePresetId =
+  | 'morningCumulus'
+  | 'middayClear'
+  | 'partlyCloudy'
+  | 'overcastPreRain'
+  | 'cirrusSky'
+  | 'afternoonSilver'
+  | 'pinkSunset'
+  | 'sunRays'
+  | 'fullMoonNight';
+
+export const RENDER_SKY_SCENE_PRESETS: readonly RenderSkyScenePresetId[] = [
+  'morningCumulus',
+  'middayClear',
+  'partlyCloudy',
+  'overcastPreRain',
+  'cirrusSky',
+  'afternoonSilver',
+  'pinkSunset',
+  'sunRays',
+  'fullMoonNight',
+];
+
+export interface RenderSkyScenePreset {
+  timeOfDay: number;
+  date?: string;
+  clouds: {
+    style: 'layered';
+    preset?: RenderCloudPreset;
+    density: number;
+    variety: number;
+    cirrus: number;
+    altocumulus: number;
+    baseHeight: number;
+    thickness: number;
+    offsetX: number;
+    offsetZ: number;
+    haze: number;
+    skyBoost: number;
+  };
+  fog?: { density: number };
+  sun?: { moonIntensity?: number; starBrightness?: number };
+  exposure?: { auto?: boolean; mode?: RenderExposureMode; ev?: number };
+  grade?: { nightLook?: boolean };
+  photo?: { godRays?: number; lensFlare?: number };
+}
+
+/** Valores exatos das 8 folhas de céu diurno/poente + Noite de lua cheia (1 clique, editáveis depois). */
+export const RENDER_SKY_SCENE_PRESET_VALUES: Readonly<Record<RenderSkyScenePresetId, RenderSkyScenePreset>> = {
+  morningCumulus: {
+    timeOfDay: 9.0,
+    clouds: { style: 'layered', preset: 'partly', density: 0.45, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  middayClear: {
+    timeOfDay: 12.5,
+    clouds: { style: 'layered', preset: 'few', density: 0.35, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  partlyCloudy: {
+    timeOfDay: 14.5,
+    clouds: { style: 'layered', preset: 'partly', density: 0.5, variety: 0.5, cirrus: 0.15, altocumulus: 0.25, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  overcastPreRain: {
+    timeOfDay: 13.0,
+    clouds: { style: 'layered', preset: 'overcast', density: 0.9, variety: 0.4, cirrus: 0.0, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  cirrusSky: {
+    timeOfDay: 11.0,
+    clouds: { style: 'layered', preset: 'cirrus', density: 0.0, variety: 0.5, cirrus: 0.7, altocumulus: 0.15, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  afternoonSilver: {
+    timeOfDay: 16.75,
+    clouds: { style: 'layered', preset: 'partly', density: 0.48, variety: 0.55, cirrus: 0.2, altocumulus: 0.15, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  pinkSunset: {
+    timeOfDay: 18.21,
+    clouds: { style: 'layered', density: 0.52, variety: 0.5, cirrus: 0.55, altocumulus: 0.0, baseHeight: 1200, thickness: 800, offsetX: 0, offsetZ: 0, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0 },
+  },
+  sunRays: {
+    timeOfDay: 16.75,
+    clouds: { style: 'layered', preset: 'partly', density: 0.48, variety: 0.68, cirrus: 0.0, altocumulus: 0.05, baseHeight: 1200, thickness: 2200, offsetX: 1150, offsetZ: 80, haze: 0.2, skyBoost: 0.3 },
+    fog: { density: 0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    photo: { godRays: 0.9, lensFlare: 0.45 },
+  },
+  fullMoonNight: {
+    date: '2025-04-12',
+    timeOfDay: 21.37,
+    clouds: { style: 'layered', preset: 'few', density: 0.15, variety: 0.5, cirrus: 0.1, altocumulus: 0.0, baseHeight: 1200, thickness: 2400, offsetX: 0, offsetZ: 0, haze: 0.15, skyBoost: 0.2 },
+    fog: { density: 0 },
+    sun: { moonIntensity: 1.0, starBrightness: 1.0 },
+    exposure: { auto: true, mode: 'auto', ev: 0 },
+    grade: { nightLook: true },
+    photo: { godRays: 0 },
+  },
+};
+
 export interface RenderWindSettings {
   strength: number;
   direction: number;
@@ -169,6 +287,8 @@ export interface RenderGradeSettings {
   bloom: number;
   lensFlare: number;
   chromaticAberration: number;
+  /** Aparência perceptual noturna (padrão ligada quando ausente). */
+  nightLook?: boolean;
 }
 
 /** `settings.atmosphere` inteiro; o mesmo conteúdo em projeto e fio (`SCHEMAS §1`). */
@@ -1153,7 +1273,7 @@ function normalizeExposure(raw: unknown, path: string, ctx: NormalizeCtx): Rende
     auto: mode !== 'manual',
     mode,
     target: numOf(s.target, 0.18, 0.05, 0.95, `${path}.target`, ctx),
-    ev: numOf(s.ev, 0, -5, 5, `${path}.ev`, ctx),
+    ev: numOf(s.ev, 0, -18, 10, `${path}.ev`, ctx),
     adaptationSpeed: numOf(s.adaptationSpeed, 2, 0.1, 10, `${path}.adaptationSpeed`, ctx),
   };
 }
@@ -1170,6 +1290,7 @@ function normalizeGrade(raw: unknown, path: string, ctx: NormalizeCtx): RenderGr
     bloom: numOf(s.bloom, 0.1, 0, 1, `${path}.bloom`, ctx),
     lensFlare: numOf(s.lensFlare, 0.1, 0, 1, `${path}.lensFlare`, ctx),
     chromaticAberration: numOf(s.chromaticAberration, 0, 0, 1, `${path}.chromaticAberration`, ctx),
+    ...(s.nightLook === undefined ? {} : { nightLook: boolOf(s.nightLook, true, `${path}.nightLook`, ctx) }),
   };
 }
 
@@ -2075,6 +2196,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     bloom: a.grade.bloom,
     lensFlare: a.grade.lensFlare,
     chromaticAberration: a.grade.chromaticAberration,
+    ...(typeof a.grade.nightLook === 'boolean' ? { nightLook: a.grade.nightLook } : {}),
   },
   // Aditivo: só entra no fio quando o projeto materializa o bloco; ausente mantém o hash antigo.
   ...(a.volumetric !== undefined
