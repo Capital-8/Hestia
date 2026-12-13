@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 126 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 181 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -225,6 +225,7 @@ const IDS_DA_FAIXA = [
   'copySelection', 'cutSelection', 'pasteAligned', 'syncLinked', 'unlinkLinked', 'pasteAlignedLevels', 'delete',
   'zoomFit', 'thinLines', 'grid', 'underlay', 'roofProjection', 'showMass', 'pisosDaMassa', 'paredesDaMassa',
   'graphicsVisibility', 'view3d', 'renderLive', 'renderGallery', 'genElevations',
+  'attachWallsBelowRoof',
   'newSheet', 'addViewSheet', 'publishSheets', 'sheetsPerLevel',
   'materials', 'externalTools', 'pluginManager', 'importCad', 'importFurniture', 'myBlocks', 'manageCad',
   'levels', 'levelTool', 'lineWeights', 'penSets', 'units', 'shortcutsConfig', 'shortcuts',

@@ -37,7 +37,7 @@ describe('perfis de atalho', () => {
     // Ficha M01: no perfil simples as 26 letras e os 10 dígitos já são comandos e a letra V esgotou as combinações de
     // duas teclas; as ferramentas novas (Ligar, Peça em linha, Bandeja, Interruptor, Grade no ambiente e Rota de fuga)
     // recebem sequência só no perfil Revit até alguma tecla ser liberada.
-    const semTeclaNoSimples = new Set(['ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga']);
+    const semTeclaNoSimples = new Set(['ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'detachall']);
     for (const perfil of perfis) {
       for (const id of ferramentas) {
         if (perfil === 'simples' && semTeclaNoSimples.has(id)) continue;

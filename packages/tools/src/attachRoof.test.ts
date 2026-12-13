@@ -139,14 +139,16 @@ describe('Anexar topo: aviso de cobertura (C2)', () => {
     expect(ctx.last()).toContain('está fora deste telhado; o topo fica na altura normal');
   });
 
-  it('parede curva: entra com aviso e não segue o telhado', () => {
+  it('parede curva: entra e acompanha o telhado (perfil pelo arco, sem aviso de curva)', () => {
     const ctx = withRoof();
     ctx.store.exec({ type: 'addWall', wall: makeWall({ id: 'arc', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 1, y: 2 }, b: { x: 5, y: 2 }, sag: 0.5 }) });
     ctx.env.setSelection(['arc']);
     clickAt(tool('attachroof', ctx.env), 3, 1);
     expect(wallById(ctx.store.project, 'arc').attachTopToRoof).toBe(true);
-    expect(ctx.last()).toContain('"arc" é curva e não acompanha o telhado');
-    expect(wallZRange(ctx.store.project, wallById(ctx.store.project, 'arc')).profile).toBeUndefined();
+    expect(ctx.last()).not.toContain('não acompanha o telhado');
+    const z = wallZRange(ctx.store.project, wallById(ctx.store.project, 'arc'));
+    expect(z.profile).toBeDefined();
+    expect(z.height).toBeCloseTo(3.192, 2);
   });
 });
 

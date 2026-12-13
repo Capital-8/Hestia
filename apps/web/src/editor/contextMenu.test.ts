@@ -87,7 +87,7 @@ describe('planta com elemento selecionado', () => {
 
   it('ordem do Revit com seleção', () => {
     const m = buildContextMenu(sel);
-    expect(ids(m)).toEqual(['copySelection', 'pasteAligned', 'pasteAlignedLevels', 'repeat', 'recentes', 'hide', 'isolate', 'override', 'createSimilar', 'selectAll', 'faceStudio', 'facePaint3d', 'clearFacePaints', 'delete', 'locate', 'zoomRegion', 'zoomOut2x', 'zoomFit', 'panPrev', 'panNext', 'browser', 'properties']);
+    expect(ids(m)).toEqual(['copySelection', 'pasteAligned', 'pasteAlignedLevels', 'repeat', 'recentes', 'hide', 'isolate', 'override', 'createSimilar', 'selectAll', 'faceStudio', 'facePaint3d', 'clearFacePaints', 'attachTopBase', 'detachTopBase', 'detachAll', 'delete', 'locate', 'zoomRegion', 'zoomOut2x', 'zoomFit', 'panPrev', 'panNext', 'browser', 'properties']);
   });
 
   it('entradas de pintura de face aparecem só para seleção única de parede, piso ou laje', () => {
