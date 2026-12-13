@@ -48,12 +48,12 @@ describe('catálogo de tipos do criador', () => {
   });
 
   it('o tipo padrão de cada grupo tem modelo na biblioteca', () => {
-    expect(familiaBaseParaTipo('sofa')?.id).toBe('fam_sofa');
-    expect(familiaBaseParaTipo('cama')?.id).toBe('fam_cama');
+    expect(familiaBaseParaTipo('sofa')?.id).toBe('fam_gerador_sofa');
+    expect(familiaBaseParaTipo('cama')?.id).toBe('fam_gerador_cama');
     expect(familiaBaseParaTipo('cozinha')?.id).toBe('fam_partida_balcao');
     expect(familiaBaseParaTipo('armario')?.id).toBe('fam_partida_aereo');
-    expect(familiaBaseParaTipo('mesa')?.id).toBe('fam_mesa');
-    expect(familiaBaseParaTipo('cadeira')).toBeUndefined();
+    expect(familiaBaseParaTipo('mesa')?.id).toBe('fam_gerador_mesa');
+    expect(familiaBaseParaTipo('cadeira')?.id).toBe('fam_gerador_cadeira');
     expect(familiaBaseParaTipo('nao_existe')).toBeUndefined();
   });
 });
@@ -71,13 +71,22 @@ describe('ponto de partida', () => {
   });
 
   it('tipos sem modelo abrem um corpo simples paramétrico editável', () => {
-    for (const id of ['cadeira', 'colchao', 'travesseiro', 'cabeceira'] as const) {
+    for (const id of ['cabeceira'] as const) {
       const familia = pontoDePartida(id, { nome: id });
       expect(familia.criadorTipo, id).toBe(id);
       expect(familia.corpos?.length, id).toBeGreaterThan(0);
       expect(familia.pecas, id).toEqual([]);
       expect(familia.parametros.map((p) => p.id), id).toEqual(['L', 'A', 'P']);
       expect(familia.corpos?.every((c) => c.forma.tipo === 'extrusao'), id).toBe(true);
+      expect(validarFamilia(familia).filter((p) => p.nivel === 'erro'), id).toEqual([]);
+    }
+  });
+
+  it('os tipos com gerador abrem o gerador correspondente', () => {
+    for (const id of ['sofa', 'poltrona', 'cama', 'colchao', 'travesseiro', 'cadeira', 'banqueta', 'mesa'] as const) {
+      const familia = pontoDePartida(id, { nome: id });
+      expect(familia.criadorTipo, id).toBe(id);
+      expect(familia.corposSubstituemPecas3d, id).toBe(true);
       expect(validarFamilia(familia).filter((p) => p.nivel === 'erro'), id).toEqual([]);
     }
   });

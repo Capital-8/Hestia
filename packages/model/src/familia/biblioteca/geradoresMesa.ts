@@ -148,7 +148,7 @@ function corpos(): Familia['corpos'] {
 
 export const FAMILIA_GERADOR_MESA: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_mesa',
-  nome: 'Mesa (gerador)',
+  nome: 'Mesa',
   categoria: 'mobiliario',
   descricao: 'Mesa paramétrica de jantar, apoio ou escritório: tampo retangular, redondo ou oval, borda reta/arredondada/chanfrada, pernas retas/torneadas/metal nos cantos, recuadas ou central. As opções refazem a mesa; a alça ajusta o raio das quinas.',
   parametros: parametros(),

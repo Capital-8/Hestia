@@ -120,10 +120,10 @@ function corpos(): Corpo[] {
           id: `vivoBraco${lado}`, nome: lado === 'E' ? 'Vivo do braço esquerdo' : 'Vivo do braço direito', papel: 'corpo',
           forma: {
             tipo: 'extrusao',
-            perfil: { tipo: 'retanguloOco', largura: 'bracoL - 4', altura: 'hArm - hp - 4', espessura: '10', raioCanto: 'braco == "curvo" ? bracoL / 2 - 3 : min(max(raioQuina, 40), bracoL / 2 - 3)' },
-            comprimento: '10', arredondarArestas: '4.9',
+            perfil: { tipo: 'retanguloOco', largura: 'bracoL + 2', altura: 'hArm - hp + 2', espessura: '14', raioCanto: 'braco == "curvo" ? bracoL / 2 : min(max(raioQuina, 40), bracoL / 2) + 1' },
+            comprimento: '14', arredondarArestas: '6.9',
           },
-          quadro: { origem: [x!, 'yMain + 9', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
+          quadro: { origem: [x!, 'yMain + 8', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
           material: 'acab', quando: `${tem} && costura != "nenhuma"`,
         },
       ];
@@ -206,7 +206,7 @@ function alcas(): Familia['alcas'] {
 function gerar(poltrona: boolean): Familia {
   return comCorposNo3d(nova({
     id: poltrona ? 'fam_gerador_poltrona' : 'fam_gerador_sofa',
-    nome: poltrona ? 'Poltrona (gerador)' : 'Sofá (gerador)',
+    nome: poltrona ? 'Poltrona' : 'Sofá',
     categoria: 'mobiliario',
     descricao: poltrona
       ? 'Poltrona paramétrica com braço reto/curvo/fino/largo/sem, encosto alto/baixo/almofadas, pés e estofado congelado. As opções refazem a forma; as alças na tela ajustam braço, encosto, quinas e fofura.'

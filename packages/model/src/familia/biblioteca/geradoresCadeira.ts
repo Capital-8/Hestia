@@ -364,7 +364,7 @@ function gerar(banqueta: boolean): Familia {
   const m = montar(banqueta);
   return comCorposNo3d(nova({
     id: banqueta ? 'fam_gerador_banqueta' : 'fam_gerador_cadeira',
-    nome: banqueta ? 'Banqueta (gerador)' : 'Cadeira (gerador)',
+    nome: banqueta ? 'Banqueta' : 'Cadeira',
     categoria: 'mobiliario',
     descricao: banqueta
       ? 'Banqueta paramétrica montada como marcenaria: pernas afuniladas ou torneadas com avental e travessas encaixados na mesma cota, assento de madeira ou estofado, ou pernas em X. As opções refazem a forma; o estofado fica congelado e pode ser refeito.'

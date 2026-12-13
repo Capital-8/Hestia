@@ -51,12 +51,12 @@ function parametros(): Parametro[] {
     calc('W', 'Largura do suporte', 'L + 2 * transp'),
     calc('dois', 'Número de folhas', 'lados == "dois" ? 2 : 1'),
     calc('wFecha', 'Largura de cada folha fechada', 'dois == 2 ? W / 2 + 20 : W'),
-    calc('wPilha', 'Pilha da folha toda aberta', 'wFecha * 0.18'),
+    calc('wPilha', 'Pilha da folha toda aberta', 'wFecha * 0.29'),
     calc('wP', 'Largura da folha agora', 'wPilha + (wFecha - wPilha) * (1 - abertura)'),
     calc('pano', 'Comprimento de pano por folha', 'wFecha * franzido'),
     calc('porPrega', 'Largura por prega', 'wP / pregas'),
     calc('panoPrega', 'Pano por prega', 'pano / pregas'),
-    calc('amp', 'Profundidade da prega', 'min(90, sqrt(max(0, panoPrega * panoPrega - porPrega * porPrega)) / 4)'),
+    calc('amp', 'Profundidade da prega', 'min(120, sqrt(max(0, panoPrega * panoPrega - porPrega * porPrega)) / 4)'),
     calc('zBarra', 'Cota da barra', 'barra == "piso" ? 15 : hPeit + 25'),
     // O pano pende 14 mm abaixo do trilho: ganchos e patins fazem a ponte.
     calc('zTopo', 'Topo do pano', 'A - 4'),
@@ -167,7 +167,7 @@ function pecas(): Peca[] {
 
 export const FAMILIA_GERADOR_CORTINA: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_cortina',
-  nome: 'Cortina (gerador)',
+  nome: 'Cortina',
   categoria: 'mobiliario',
   hospedagem: 'parede',
   descricao: 'Cortina pendurada em trilho ou varão, de uma ou duas folhas, aberta, meio aberta ou fechada (abertura de 0 a 1), com pregas calculadas pelo módulo de tecido (pano constante: abrindo, as pregas ficam mais fundas), barra até o piso ou o peitoril e largura da janela mais transpasse. Voil é translúcido.',
