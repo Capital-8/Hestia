@@ -2462,5 +2462,421 @@
     "fr": "Raccorde les ports ouverts de tous les appareils sélectionnés au réseau ou à la colonne du même système. Fonctionne avec une sélection mixte et affiche le résumé dans la barre.",
     "it": "Collega gli attacchi aperti di tutti gli apparecchi selezionati alla rete o alla colonna dello stesso sistema. Funziona con selezione mista e mostra il riepilogo nella barra.",
     "pl": "Łączy otwarte przyłącza wszystkich wybranych urządzeń z siecią lub pionem tego samego systemu. Działa przy zaznaczeniu mieszanym i pokazuje podsumowanie na pasku."
+  },
+  {
+    "pt": "Hidráulica: dimensionamento e quantitativos",
+    "es": "Hidráulica: dimensionamiento y cuantitativos",
+    "de": "Sanitär: Dimensionierung und Mengen",
+    "fr": "Plomberie : dimensionnement et quantitatifs",
+    "it": "Idraulica: dimensionamento e computi",
+    "pl": "Hydraulika: wymiarowanie i zestawienia"
+  },
+  {
+    "pt": "Dimensionamento simplificado por trecho (unidades de descarga no esgoto, peso e velocidade na água) e quantitativos de traçado. Valores típicos de mercado, a conferir pelo responsável técnico.",
+    "es": "Dimensionamiento simplificado por tramo (unidades de descarga en el desagüe, peso y velocidad en el agua) y cuantitativos de trazado. Valores típicos de mercado, a revisar por el responsable técnico.",
+    "de": "Vereinfachte Dimensionierung je Abschnitt (Anschlusswerte im Abwasser, Gewicht und Geschwindigkeit im Wasser) und Mengen der Trasse. Marktübliche Werte, durch die fachliche Verantwortung zu prüfen.",
+    "fr": "Dimensionnement simplifié par tronçon (unités de décharge pour l'évacuation, poids et vitesse pour l'eau) et quantitatifs de tracé. Valeurs typiques du marché, à vérifier par le responsable technique.",
+    "it": "Dimensionamento semplificato per tratto (unità di scarico per lo scarico, peso e velocità per l'acqua) e computi del tracciato. Valori tipici di mercato, da verificare da parte del responsabile tecnico.",
+    "pl": "Uproszczone wymiarowanie odcinka (jednostki odpływu w kanalizacji, ciężar i prędkość w wodzie) oraz zestawienia trasy. Typowe wartości rynkowe, do sprawdzenia przez osobę odpowiedzialną technicznie."
+  },
+  {
+    "pt": "Diagrama unifilar",
+    "es": "Diagrama unifilar",
+    "de": "Einliniendiagramm",
+    "fr": "Schéma unifilaire",
+    "it": "Schema unifilare",
+    "pl": "Schemat jednokreskowy"
+  },
+  {
+    "pt": "Aplicar bitola",
+    "es": "Aplicar diámetro",
+    "de": "Nennweite anwenden",
+    "fr": "Appliquer le diamètre",
+    "it": "Applica diametro",
+    "pl": "Zastosuj średnicę"
+  },
+  {
+    "pt": "Editar sistema",
+    "es": "Editar sistema",
+    "de": "System bearbeiten",
+    "fr": "Modifier le système",
+    "it": "Modifica sistema",
+    "pl": "Edytuj system"
+  },
+  {
+    "pt": "Selecione um tubo ou eletroduto.",
+    "es": "Seleccione una tubería o canalización.",
+    "de": "Wählen Sie ein Rohr oder eine Leitung aus.",
+    "fr": "Sélectionnez un tuyau ou un conduit.",
+    "it": "Seleziona un tubo o una canalina.",
+    "pl": "Wybierz rurę lub kanał."
+  },
+  {
+    "pt": "A peça selecionada não está em um sistema.",
+    "es": "La pieza seleccionada no está en un sistema.",
+    "de": "Das ausgewählte Teil ist in keinem System.",
+    "fr": "La pièce sélectionnée n'appartient à aucun système.",
+    "it": "Il componente selezionato non è in un sistema.",
+    "pl": "Wybrany element nie należy do systemu."
+  },
+  {
+    "pt": "Reaplicar tipo",
+    "es": "Reaplicar tipo",
+    "de": "Typ erneut anwenden",
+    "fr": "Réappliquer le type",
+    "it": "Riapplica tipo",
+    "pl": "Zastosuj ponownie typ"
+  },
+  {
+    "pt": "Caixa de passagem",
+    "es": "Caja de paso",
+    "de": "Abzweigdose",
+    "fr": "Boîte de dérivation",
+    "it": "Scatola di derivazione",
+    "pl": "Puszka odgałęźna"
+  },
+  {
+    "pt": "Selecione um eletroduto.",
+    "es": "Seleccione una canalización.",
+    "de": "Wählen Sie eine Leitung aus.",
+    "fr": "Sélectionnez un conduit.",
+    "it": "Seleziona una canalina.",
+    "pl": "Wybierz kanał."
+  },
+  {
+    "pt": "Selecione um telhado, piso, laje, forro ou região preenchida",
+    "es": "Seleccione un tejado, piso, losa, techo o región rellena",
+    "de": "Wählen Sie ein Dach, einen Boden, eine Decke, eine Rohdecke oder einen gefüllten Bereich aus",
+    "fr": "Sélectionnez un toit, un sol, une dalle, un plafond ou une région remplie",
+    "it": "Seleziona un tetto, un pavimento, una soletta, un controsoffitto o una regione riempita",
+    "pl": "Wybierz dach, podłogę, strop, sufit lub region wypełniony"
+  },
+  {
+    "pt": "Lista as plantas de origem que esta planta desenha como linhas (projeções entre plantas).",
+    "es": "Enumera las plantas de origen que esta planta dibuja como líneas (proyecciones entre plantas).",
+    "de": "Listet die Ursprungsgeschosse auf, die dieser Plan als Linien zeichnet (Geschossprojektionen).",
+    "fr": "Liste les niveaux d'origine que ce plan dessine en lignes (projections entre niveaux).",
+    "it": "Elenca i piani di origine che questo piano disegna come linee (proiezioni tra piani).",
+    "pl": "Wyświetla rzuty źródłowe, które ten rzut rysuje jako linie (rzuty między kondygnacjami)."
+  },
+  {
+    "pt": "Só em planta de piso.",
+    "es": "Solo en planta de piso.",
+    "de": "Nur im Grundriss.",
+    "fr": "Uniquement en plan d'étage.",
+    "it": "Solo in pianta del piano.",
+    "pl": "Tylko w rzucie kondygnacji."
+  },
+  {
+    "pt": "Trocar bitola",
+    "es": "Cambiar diámetro",
+    "de": "Nennweite ändern",
+    "fr": "Changer le diamètre",
+    "it": "Cambia diametro",
+    "pl": "Zmień średnicę"
+  },
+  {
+    "pt": "Declividade",
+    "es": "Pendiente",
+    "de": "Gefälle",
+    "fr": "Pente",
+    "it": "Pendenza",
+    "pl": "Spadek"
+  },
+  {
+    "pt": "Inserir peça em linha",
+    "es": "Insertar accesorio en línea",
+    "de": "Formstück in Linie einfügen",
+    "fr": "Insérer un raccord en ligne",
+    "it": "Inserisci raccordo in linea",
+    "pl": "Wstaw kształtkę w linii"
+  },
+  {
+    "pt": "Modificar | Regiões preenchidas",
+    "es": "Modificar | Regiones rellenas",
+    "de": "Ändern | Gefüllte Bereiche",
+    "fr": "Modifier | Régions remplies",
+    "it": "Modifica | Regioni riempite",
+    "pl": "Modyfikuj | Regiony wypełnione"
+  },
+  {
+    "pt": "Modificar | Eletroduto",
+    "es": "Modificar | Canalización",
+    "de": "Ändern | Leitung",
+    "fr": "Modifier | Conduit",
+    "it": "Modifica | Canalina",
+    "pl": "Modyfikuj | Kanał"
+  },
+  {
+    "pt": "Modificar | Tubo",
+    "es": "Modificar | Tubería",
+    "de": "Ändern | Rohr",
+    "fr": "Modifier | Tuyau",
+    "it": "Modifica | Tubo",
+    "pl": "Modyfikuj | Rura"
+  },
+  {
+    "pt": "Analisar sistemas",
+    "es": "Analizar sistemas",
+    "de": "Systeme analysieren",
+    "fr": "Analyser les systèmes",
+    "it": "Analizza sistemi",
+    "pl": "Analizuj systemy"
+  },
+  {
+    "pt": "Dimensionar",
+    "es": "Dimensionar",
+    "de": "Dimensionieren",
+    "fr": "Dimensionner",
+    "it": "Dimensiona",
+    "pl": "Wymiaruj"
+  },
+  {
+    "pt": "Quantitativos",
+    "es": "Cuantitativos",
+    "de": "Mengen",
+    "fr": "Quantitatifs",
+    "it": "Computi",
+    "pl": "Zestawienia ilościowe"
+  },
+  {
+    "pt": "Caixa",
+    "es": "Caja",
+    "de": "Dose",
+    "fr": "Boîte",
+    "it": "Scatola",
+    "pl": "Puszka"
+  },
+  {
+    "pt": "Fiação",
+    "es": "Cableado",
+    "de": "Verkabelung",
+    "fr": "Câblage",
+    "it": "Cablaggio",
+    "pl": "Okablowanie"
+  },
+  {
+    "pt": "Quadro",
+    "es": "Cuadro",
+    "de": "Schaltschrank",
+    "fr": "Tableau",
+    "it": "Quadro",
+    "pl": "Rozdzielnica"
+  },
+  {
+    "pt": "Dispositivo",
+    "es": "Dispositivo",
+    "de": "Gerät",
+    "fr": "Dispositif",
+    "it": "Dispositivo",
+    "pl": "Urządzenie"
+  },
+  {
+    "pt": "Mais",
+    "es": "Más",
+    "de": "Mehr",
+    "fr": "Plus",
+    "it": "Altro",
+    "pl": "Więcej"
+  },
+  {
+    "pt": "Bandeja/eletrocalha",
+    "es": "Bandeja/canaleta",
+    "de": "Kabelrinne/Kanal",
+    "fr": "Chemin de câbles",
+    "it": "Passerella/canaletta",
+    "pl": "Korytko/grzebień"
+  },
+  {
+    "pt": "Dados e telefone",
+    "es": "Datos y teléfono",
+    "de": "Daten und Telefon",
+    "fr": "Données et téléphone",
+    "it": "Dati e telefono",
+    "pl": "Dane i telefon"
+  },
+  {
+    "pt": "Equipamento elétrico",
+    "es": "Equipo eléctrico",
+    "de": "Elektrisches Gerät",
+    "fr": "Équipement électrique",
+    "it": "Apparecchiatura elettrica",
+    "pl": "Urządzenie elektryczne"
+  },
+  {
+    "pt": "Famílias elétricas",
+    "es": "Familias eléctricas",
+    "de": "Elektrische Familien",
+    "fr": "Familles électriques",
+    "it": "Famiglie elettriche",
+    "pl": "Rodziny elektryczne"
+  },
+  {
+    "pt": "Hidráulica",
+    "es": "Hidráulica",
+    "de": "Sanitär",
+    "fr": "Plomberie",
+    "it": "Idraulica",
+    "pl": "Hydraulika"
+  },
+  {
+    "pt": "Registro",
+    "es": "Válvula",
+    "de": "Absperrventil",
+    "fr": "Robinet",
+    "it": "Valvola",
+    "pl": "Zawór"
+  },
+  {
+    "pt": "Prumada",
+    "es": "Montante",
+    "de": "Steigleitung",
+    "fr": "Colonne montante",
+    "it": "Colonna montante",
+    "pl": "Pion"
+  },
+  {
+    "pt": "Ralo",
+    "es": "Sumidero",
+    "de": "Ablauf",
+    "fr": "Siphon de sol",
+    "it": "Scarico a pavimento",
+    "pl": "Wpust"
+  },
+  {
+    "pt": "Caixa d'água",
+    "es": "Depósito de agua",
+    "de": "Wassertank",
+    "fr": "Réservoir d'eau",
+    "it": "Serbatoio d'acqua",
+    "pl": "Zbiornik wody"
+  },
+  {
+    "pt": "Caixa de inspeção",
+    "es": "Arqueta de inspección",
+    "de": "Kontrollschacht",
+    "fr": "Regard de visite",
+    "it": "Pozzetto d'ispezione",
+    "pl": "Studzienka kontrolna"
+  },
+  {
+    "pt": "Caixa de gordura",
+    "es": "Separador de grasas",
+    "de": "Fettabscheider",
+    "fr": "Bac à graisse",
+    "it": "Separatore di grassi",
+    "pl": "Separator tłuszczu"
+  },
+  {
+    "pt": "Sifão",
+    "es": "Sifón",
+    "de": "Siphon",
+    "fr": "Siphon",
+    "it": "Sifone",
+    "pl": "Syfon"
+  },
+  {
+    "pt": "Acessórios",
+    "es": "Accesorios",
+    "de": "Zubehör",
+    "fr": "Accessoires",
+    "it": "Accessori",
+    "pl": "Akcesoria"
+  },
+  {
+    "pt": "Barrilete",
+    "es": "Distribuidor",
+    "de": "Verteiler",
+    "fr": "Collecteur",
+    "it": "Collettore",
+    "pl": "Rozdzielacz"
+  },
+  {
+    "pt": "Famílias hidráulicas",
+    "es": "Familias hidráulicas",
+    "de": "Sanitärfamilien",
+    "fr": "Familles de plomberie",
+    "it": "Famiglie idrauliche",
+    "pl": "Rodziny hydrauliczne"
+  },
+  {
+    "pt": "Terminal de ar",
+    "es": "Terminal de aire",
+    "de": "Luftauslass",
+    "fr": "Terminal d'air",
+    "it": "Terminale aria",
+    "pl": "Nawiewnik"
+  },
+  {
+    "pt": "Famílias de HVAC",
+    "es": "Familias de HVAC",
+    "de": "HVAC-Familien",
+    "fr": "Familles CVC",
+    "it": "Famiglie HVAC",
+    "pl": "Rodziny HVAC"
+  },
+  {
+    "pt": "Detector",
+    "es": "Detector",
+    "de": "Melder",
+    "fr": "Détecteur",
+    "it": "Rivelatore",
+    "pl": "Czujka"
+  },
+  {
+    "pt": "Sprinkler",
+    "es": "Rociador",
+    "de": "Sprinkler",
+    "fr": "Sprinkler",
+    "it": "Sprinkler",
+    "pl": "Tryskacz"
+  },
+  {
+    "pt": "Iluminação de emergência",
+    "es": "Iluminación de emergencia",
+    "de": "Notbeleuchtung",
+    "fr": "Éclairage de secours",
+    "it": "Illuminazione di emergenza",
+    "pl": "Oświetlenie awaryjne"
+  },
+  {
+    "pt": "Grade de chuveiros",
+    "es": "Rejilla de rociadores",
+    "de": "Sprinklergitter",
+    "fr": "Grille de sprinklers",
+    "it": "Griglia di sprinkler",
+    "pl": "Siatka tryskaczy"
+  },
+  {
+    "pt": "Placas",
+    "es": "Señales",
+    "de": "Schilder",
+    "fr": "Panneaux",
+    "it": "Cartelli",
+    "pl": "Znaki"
+  },
+  {
+    "pt": "Ligações",
+    "es": "Conexiones",
+    "de": "Verbindungen",
+    "fr": "Connexions",
+    "it": "Connessioni",
+    "pl": "Połączenia"
+  },
+  {
+    "pt": "Aparar/estender",
+    "es": "Recortar/Extender",
+    "de": "Kürzen/Verlängern",
+    "fr": "Ajuster/Prolonger",
+    "it": "Taglia/Estendi",
+    "pl": "Przytnij/Wydłuż"
+  },
+  {
+    "pt": "Unir",
+    "es": "Unir",
+    "de": "Verbinden",
+    "fr": "Joindre",
+    "it": "Unisci",
+    "pl": "Połącz"
   }
 ]

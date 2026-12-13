@@ -7,7 +7,9 @@ import { painelHvac } from './sistemas/hvac.ts';
 import { painelIncendio } from './sistemas/incendio.ts';
 import { painelGuia } from './sistemas/guia.ts';
 import { painelPlantasDisciplina } from './sistemas/plantas.ts';
+import { painelLigacoes } from './sistemas/ligacoes.ts';
 import { painelMecanico } from './sistemas/mecanico.ts';
+import { painelAnalisarSistemas } from './sistemas/analisar.ts';
 import { act, panel, soon, soonS, split, stack, t, tool, type RibbonItem, type RibbonPanel, type RibbonTab, type RibbonTabId, type Txt } from './model.ts';
 
 /**
@@ -57,22 +59,20 @@ export const TABS_SOON: RibbonTab[] = [
     p('pre-divisao', t('Divisão', 'Divide'), [t('Dividir peça', 'Divide Part')], [t('Juntas', 'Joints')]),
   ),
   tab('sistemas', t('Sistemas', 'Systems'),
-    // Cada painel lê a tabela de destinos (J1): o que a pessoa classifica no editor de famílias aparece aqui sozinho.
-    // Os painéis vivem em `sistemas/` desde a ficha M01; o painel Incêndio entra na aba pela M61 (feito).
+    // Decisão do dono (12/12): faixa por disciplina, no padrão da aba Arquitetura. Guia e Plantas ficam à esquerda; as
+    // disciplinas seguem sempre nesta ordem: Hidráulica, Elétrico, Incêndio, HVAC e Ligações. Hidráulica e Elétrico são
+    // as últimas a recolher; os grupos da direita viram um botão só no "Mais painéis".
     painelGuia(),
     painelPlantasDisciplina(),
     painelHidraulica(),
     painelEletrico(),
-    painelHvac(),
     painelIncendio(),
+    painelHvac(),
+    painelLigacoes(),
+    // Grupo Mecânico já existente (Equipamento em breve e Componente); fica depois dos cinco grupos por disciplina.
     painelMecanico(),
   ),
-  tab('analisar', t('Analisar', 'Analyze'),
-    p('ana-espacos', t('Espaços e zonas', 'Spaces & Zones'), [t('Espaço', 'Space')], [t('Zona', 'Zone')]),
-    p('ana-relatorios', t('Relatórios e tabelas', 'Reports & Schedules'), [t('Relatório de carga', 'Load Report')], [t('Tabela de carga', 'Load Schedule')]),
-    p('ana-energia', t('Energia', 'Energy'), [t('Otimização de energia', 'Energy Optimization')]),
-    p('ana-verificacao', t('Verificação', 'Check'), [t('Verificar sistemas', 'Check Systems')]),
-  ),
+  tab('analisar', t('Analisar', 'Analyze'), painelAnalisarSistemas()),
   tab('massa', t('Massa e terreno', 'Massing & Site'),
     panel('mas-massa', t('Modelo de massa', 'Conceptual Mass'),
       ...(MASSA_NA_FAIXA

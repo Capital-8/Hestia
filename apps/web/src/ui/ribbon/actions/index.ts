@@ -8,6 +8,7 @@ import { incendioActions } from './incendio.ts';
 import type { ActionDef } from './ctx.ts';
 import { eletricaActions } from './eletrica.ts';
 import { manageActions } from './manage.ts';
+import { mepActions } from './mep.ts';
 import { scheduleActions } from './schedules.ts';
 import { selectionActions } from './selection.ts';
 import { sheetActions } from './sheets.ts';
@@ -34,4 +35,5 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   ...disciplinasActions,
   ...incendioActions,
   ...guiaActions,
+  ...mepActions,
 };

@@ -1,29 +1,33 @@
-import { act, panel, stack, t, tool, type RibbonPanel } from '../model.ts';
+import { act, mais, panel, soonS, stack, t, tool, type RibbonPanel } from '../model.ts';
 
 /**
- * Painel Hidráulica e tubulação da aba Sistemas (ficha M01: extraído de `tabsSoon.ts`, mesmo conteúdo).
- * O grupo de uso diário (traçar e ligar) fica na ferramenta grande e na pilha ao lado; quantitativos e navegador
- * seguem visíveis como botões grandes, sem menu "Mais".
+ * Painel Hidráulica da aba Sistemas (decisão do dono, 12/12: faixa por disciplina). Cada ferramenta grande tem três
+ * pequenas empilhadas ao lado; o que é raro fica no "Mais ▾" do próprio grupo. Os itens de família abrem a Biblioteca
+ * hidráulica, onde a família correspondente já está (nada de ferramenta nova inventada).
  */
 export function painelHidraulica(): RibbonPanel {
-  return panel('sis-hidraulica', t('Hidráulica e tubulação', 'Plumbing & Piping'),
+  return panel('sis-hidraulica', t('Hidráulica', 'Plumbing'),
     tool('tubo', 'large', { label: t('Tubo', 'Pipe'), icon: 'mepTubo' }),
     stack(
-      tool('ligar', 'small', { label: t('Ligar', 'Connect'), icon: 'mepLigar' }),
-      act('ligarTodasPortas', 'small'),
-      tool('pecaLinha', 'small', { label: t('Peça em linha', 'Inline fitting'), icon: 'mepPecaLinha' }),
+      act('pecasDoTipo', 'small', t('Conexão', 'Fitting')),
+      tool('pecaLinha', 'small', { label: t('Registro', 'Valve'), icon: 'mepPecaLinha' }),
+      act('familiasHidro', 'small', t('Prumada', 'Riser')),
     ),
-    // Auditoria P2-2: a ação central da hidráulica ganha botão grande com rótulo (antes era um ícone pequeno sem legenda).
     act('aparelhoSanitario', 'large'),
-    act('familiasHidro', 'large'),
     stack(
-      act('verificarRede', 'small', t('Verificar rede', 'Check network')),
-      act('pecasDoTipo', 'small'),
-      act('notasProjeto', 'small'),
+      act('familiasHidro', 'small', t('Ralo', 'Drain')),
+      act('familiasHidro', 'small', t("Caixa d'água", 'Water tank')),
+      act('familiasHidro', 'small', t('Caixa de inspeção', 'Inspection box')),
     ),
-    act('catalogoMep', 'large'),
-    act('quantitativosHidraulicos', 'large'),
-    act('navegadorSistemas', 'large'),
-    act('etiquetasMep', 'large'),
-    act('plantaHidro', 'large'));
+    mais(t('Mais', 'More'),
+      act('familiasHidro', 'small', t('Caixa de gordura', 'Grease trap')),
+      act('familiasHidro', 'small', t('Sifão', 'Trap')),
+      soonS(t('Tubo flexível', 'Flex duct'), 'mepTuboFlexivel'),
+      act('familiasHidro', 'small', t('Acessórios', 'Accessories')),
+      act('familiasHidro', 'small', t('Barrilete', 'Manifold')),
+      act('catalogoMep', 'small', t('Catálogo de tubos', 'Pipe catalog')),
+      act('familiasHidro', 'small', t('Famílias hidráulicas', 'Plumbing families')),
+      act('plantaHidro', 'small'),
+    ),
+  );
 }

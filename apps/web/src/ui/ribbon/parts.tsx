@@ -192,6 +192,7 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
       <div ref={box} className="rb-split small">
         <button className={cls('rb-btn rb-small rb-iconly', f.on && 'on')} title={f.title} aria-label={label} disabled={f.disabled} onClick={f.onClick}>
           <Icon name={f.icon} size={16} />
+          {item.label ? <span className="rb-lbl-s">{label}</span> : null}
         </button>
         <button className="rb-btn rb-arrow" aria-haspopup="menu" aria-label={label} onClick={open}>▾</button>
         {menu}
@@ -203,7 +204,7 @@ function Split({ item, ctx, lang }: { item: Extract<RibbonItem, { kind: 'split' 
       <button className="rb-btn rb-large rb-top" title={f.title} aria-label={label} disabled={f.disabled} onClick={f.onClick}>
         <Icon name={f.icon} size={28} />
       </button>
-      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={f.title} onClick={open}>
+      <button className="rb-btn rb-bottom" aria-haspopup="menu" title={label} onClick={open}>
         <span className="rb-lbl">{label} ▾</span>
       </button>
       {menu}
@@ -279,11 +280,13 @@ function Leaf({ item, ctx, lang }: { item: RibbonItem; ctx: RibbonCtx; lang: Lan
   return <Btn f={f} size={item.kind === 'stack' ? 'small' : item.size} />;
 }
 
-export function PanelView({ panel, ctx, lang }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang }): ReactElement {
+export function PanelView({ panel, ctx, lang, titleFirst = false }: { panel: RibbonPanel; ctx: RibbonCtx; lang: Lang; titleFirst?: boolean }): ReactElement {
+  const title = <div className="rb-title">{txt(panel.title, lang)}</div>;
   return (
     <div className="rb-panel" data-panel={panel.id} role="group" aria-label={txt(panel.title, lang)}>
+      {titleFirst ? title : null}
       <div className="rb-cols">{panel.items.map((it, i) => <ItemView key={i} item={it} ctx={ctx} lang={lang} />)}</div>
-      <div className="rb-title">{txt(panel.title, lang)}</div>
+      {titleFirst ? null : title}
     </div>
   );
 }

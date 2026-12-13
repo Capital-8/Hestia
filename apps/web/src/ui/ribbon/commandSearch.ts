@@ -20,38 +20,48 @@ function leaves(items: RibbonItem[]): RibbonItem[] {
 }
 
 export function allCommands(lang: Lang): Command[] {
-  const seen = new Set<string>();
+  // O mesmo id pode aparecer com rótulos diferentes (ex.: a biblioteca hidráulica como "Ralo" e "Caixa d'água");
+  // cada rótulo continua achável na busca, sem perder o nome padrão do comando.
+  const vistos = new Set<string>();
+  const ids = new Set<string>();
   const out: Command[] = [];
+  const add = (id: string, label: string, where: string, run: () => void): void => {
+    const chave = `${id}\u0000${label}`;
+    if (vistos.has(chave)) return;
+    vistos.add(chave);
+    ids.add(id);
+    out.push({ id, label, where, run });
+  };
   for (const tab of TABS) {
     for (const panel of tab.panels) {
+      const where = `${txt(tab.label, lang)} › ${txt(panel.title, lang)}`;
       for (const it of leaves(panel.items)) {
         if (it.kind === 'tool') {
           const id = `tool:${it.tool}`;
-          if (seen.has(id)) continue;
-          seen.add(id);
-          out.push({ id, label: it.label ? txt(it.label, lang) : toolLabel(it.tool, lang), where: `${txt(tab.label, lang)} › ${txt(panel.title, lang)}`, run: () => editor.setTool(it.tool) });
+          const label = it.label ? txt(it.label, lang) : toolLabel(it.tool, lang);
+          const run = (): void => editor.setTool(it.tool);
+          add(id, label, where, run);
+          const padrao = toolLabel(it.tool, lang);
+          if (it.label && padrao !== label) add(id, padrao, where, run);
         } else if (it.kind === 'action') {
           const id = `act:${it.action}`;
-          if (seen.has(id)) continue;
-          seen.add(id);
           const def = ACTIONS[it.action];
-          out.push({ id, label: txt(it.label ?? def.label, lang), where: `${txt(tab.label, lang)} › ${txt(panel.title, lang)}`, run: def.run });
+          const label = txt(it.label ?? def.label, lang);
+          add(id, label, where, def.run);
+          const padrao = txt(def.label, lang);
+          if (it.label && padrao !== label) add(id, padrao, where, def.run);
         }
       }
     }
   }
   // SUPLEMENTOS (fase J): o gerenciador também se acha pela busca de comandos, não só pelo botão da faixa.
-  if (!seen.has('act:pluginManager')) {
-    seen.add('act:pluginManager');
+  if (!ids.has('act:pluginManager')) {
     const def = ACTIONS.pluginManager;
-    out.push({ id: 'act:pluginManager', label: txt(def.label, lang), where: txt(SUPLEMENTOS_TAB.label, lang), run: def.run });
+    add('act:pluginManager', txt(def.label, lang), txt(SUPLEMENTOS_TAB.label, lang), def.run);
   }
   // SUPLEMENTOS: comandos contribuídos por manifestos (permissão `ui.commands` já conferida pelo registro).
   for (const pc of pluginRegistry.commands()) {
-    const id = `plug:${pc.qid}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    out.push({ id, label: txt(pc.title, lang), where: `${txt(SUPLEMENTOS_TAB.label, lang)} › ${pc.pluginName}`, run: () => runPluginCommand(pc.qid) });
+    add(`plug:${pc.qid}`, txt(pc.title, lang), `${txt(SUPLEMENTOS_TAB.label, lang)} › ${pc.pluginName}`, () => runPluginCommand(pc.qid));
   }
   return out;
 }

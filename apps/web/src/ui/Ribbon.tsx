@@ -120,7 +120,7 @@ export function Ribbon(): ReactElement {
     }
     if (activeId === 'ctx' && pasteTab && pastePreview) {
       const niveis = ctx.p.levels.filter((l) => pastePreview.levelIds.includes(l.id)).map((l) => l.name);
-      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} /> }));
+      const items: FitItem[] = pasteTab.tab.panels.map((panel) => ({ key: panel.id, priority: prioridadeDoPainel(panel.id), node: <PanelView panel={panel} ctx={ctx} lang={lang} />, menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst /> }));
       // V verde confirma (um único desfazer); X vermelho cancela e volta à vista de origem.
       items.push({
         key: 'colar-alinhado',
@@ -150,6 +150,8 @@ export function Ribbon(): ReactElement {
         node: activeId === 'ctx' && panel.id === 'desenhar' && isGalleryDrawTool(ctx.tool)
           ? <DrawGalleryPanel tool={ctx.tool} />
           : <PanelView panel={panel} ctx={ctx} lang={lang} />,
+        // Recolhido, o grupo vira um botão só no "Mais painéis"; dentro dele o nome do grupo vem primeiro.
+        menu: <PanelView panel={panel} ctx={ctx} lang={lang} titleFirst />,
       })) ?? [];
       // Com uma porta/janela selecionada, a aba contextual ganha os controles de inversão e o alternador de etiquetas.
       const only = activeId === 'ctx' && ctx.selection.length === 1 ? ctx.p.elements[ctx.selection[0]!] : undefined;

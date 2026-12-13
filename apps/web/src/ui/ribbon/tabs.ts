@@ -7,7 +7,7 @@ import { TABS_SOON } from './tabsSoon.ts';
 const BY_ID = new Map<RibbonTabId, RibbonTab>([TAB_ARQUITETURA, TAB_ESTRUTURA, TAB_INSERIR, TAB_ANOTAR, TAB_VISTA, TAB_GERENCIAR, TAB_MODIFICAR, ...TABS_SOON].map((tb) => [tb.id, tb]));
 
 export const TAB_ORDER: RibbonTabId[] = [
-  'arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'inserir', 'anotar', 'analisar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar',
+  'arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar',
 ];
 
 export const TABS: RibbonTab[] = TAB_ORDER.map((id) => {

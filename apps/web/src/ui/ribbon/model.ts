@@ -21,6 +21,8 @@ export type ActionId =
   | 'cotasAuto' | 'dimensionFamilies' | 'typeProps' | 'properties' | 'browser' | 'sameType' | 'sameName' | 'moveLevel' | 'delete'
   | 'zoomFit' | 'thinLines' | 'grid' | 'underlay' | 'roofProjection' | 'graphicsVisibility' | 'view3d' | 'renderLive' | 'renderGallery' | 'genElevations' | 'newSheet'
   | 'materials' | 'levels' | 'levelTool' | 'lineWeights' | 'lineStyles' | 'penSets' | 'units' | 'shortcutsConfig' | 'shortcuts' | 'importCad' | 'manageCad' | 'verificarRede' | 'circuitos' | 'quantitativosEletricos' | 'quantitativosHidraulicos' | 'quadroDeCargas' | 'navegadorSistemas' | 'etiquetasMep' | 'notasProjeto' | 'tabelasDimensionamento' | 'pecasDoTipo' | 'aparelhoSanitario'
+  // 0.2.9, faixa Sistemas por disciplina: aba Analisar e aba contextual de Tubo/Eletroduto.
+  | 'diagramaUnifilar' | 'aplicarBitola' | 'editarSistemaMep' | 'reaplicarTipo' | 'caixaPassagem'
   // 0.2.9, auditoria de usabilidade P2-1: ligar em lote as portas abertas da seleção (inclusive mista).
   | 'ligarTodasPortas'
   | 'familiasHidro' | 'familiasEletrico' | 'familiasHvac' | 'familiasEstrutura' | 'catalogoMep'
@@ -92,6 +94,16 @@ export const act = (action: ActionId, size: Size = 'large', label?: Txt): Ribbon
 export const soon = (label: Txt, icon?: string, size: Size = 'large'): RibbonItem => ({ kind: 'soon', label, size, ...(icon ? { icon } : {}) });
 export const soonS = (label: Txt, icon?: string): RibbonItem => soon(label, icon, 'small');
 export const split = (main: RibbonItem, menu: RibbonItem[], label?: Txt): RibbonItem => ({ kind: 'split', main, menu, size: main.kind === 'stack' ? 'large' : main.size, ...(label ? { label } : {}) });
+/**
+ * "Mais ▾" do grupo usando o botão dividido que o resto da faixa já conhece: o primeiro item vira o atalho do ícone e o
+ * menu guarda o restante. Assim os inventários existentes (que atravessam `split`) continuam vendo todas as ferramentas.
+ */
+export const mais = (label: Txt, ...items: RibbonItem[]): RibbonItem => {
+  const [main, ...rest] = items;
+  if (!main) throw new Error('grupo "Mais" sem itens');
+  // O botão do grupo é grande só para o rótulo "Mais ▾" aparecer; o menu abre no rodapé do botão.
+  return split({ ...main, size: 'large' } as RibbonItem, rest, label);
+};
 export const plantasDisciplina = (size: Size = 'large'): RibbonItem => ({ kind: 'plantasDisciplina', size, icon: 'plan' });
 export const stack = (...items: RibbonItem[]): RibbonItem => ({ kind: 'stack', items });
 export const option = (label: Txt, icon: string, test: (o: ToolOptions) => boolean, patch: Partial<ToolOptions>, restart?: ToolId): RibbonItem => ({ kind: 'option', label, icon, size: 'small', test, patch, ...(restart ? { restart } : {}) });
