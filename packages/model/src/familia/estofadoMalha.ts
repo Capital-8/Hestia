@@ -32,6 +32,8 @@ export interface OpcoesEstofado {
   coroa?: number;
   /** Travesseiro/almofada de enchimento: retângulo achatado nas bordas, centro estufado, costura fina no perímetro. */
   travesseiro?: boolean;
+  /** Pano caído sobre o móvel (lençol): topo levemente abaulado, quina e queda com dobras; `altura` = topo + queda. */
+  pano?: boolean;
 }
 
 export const MIN_ESTOFADO_M = 0.001;
@@ -91,12 +93,126 @@ function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: nu
   return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
 }
 
+
+/**
+ * Pano caído (lençol/cobertura): superfície com espessura de 3 mm que cobre o topo, faz a quina com um raio pequeno e cai
+ * pelos lados com dobras (ondas que crescem com a queda), cantos que soltam para fora e barra ondulada. Determinístico.
+ * A planta da quina é uma superelipse quase retangular; as medidas do contêiner já incluem a folga das dobras (15 mm).
+ */
+function gerarMalhaPano(largura: number, profundidade: number, altura: number, fofo: number): MalhaEstofada {
+  const folga = 0.015;
+  const esp = 0.003;
+  const rf = 0.022;
+  const a = largura / 2 - folga - rf;
+  const b = profundidade / 2 - folga - rf;
+  const cx = largura / 2;
+  const cy = profundidade / 2;
+  const n = 14;
+  const N = 288;
+  const MT = 14;
+  const MF = 6;
+  const MW = 30;
+  const topo = altura - esp;
+  const queda = Math.max(0.01, topo - rf - 0.004);
+  const coroa = 0.008 + 0.012 * fofo;
+  const amp = 0.006 + 0.008 * fofo;
+  // Superelipse amostrada em comprimento de arco uniforme (denso primeiro, depois reamostrado).
+  const densos: Array<{ x: number; y: number; t: number }> = [];
+  const ND = 4000;
+  for (let i = 0; i < ND; i++) {
+    const t = (2 * Math.PI * i) / ND;
+    const c = Math.cos(t), sn = Math.sin(t);
+    densos.push({ x: a * Math.sign(c) * Math.pow(Math.abs(c), 2 / n), y: b * Math.sign(sn) * Math.pow(Math.abs(sn), 2 / n), t });
+  }
+  const cum: number[] = [0];
+  for (let i = 1; i <= ND; i++) {
+    const p0 = densos[i - 1]!, p1 = densos[i % ND]!;
+    cum.push(cum[i - 1]! + Math.hypot(p1.x - p0.x, p1.y - p0.y));
+  }
+  const total = cum[ND]!;
+  const pe: Array<{ x: number; y: number; nx: number; ny: number; s: number; canto: number }> = [];
+  let acum = 0;
+  let k = 0;
+  for (let i = 0; i < N; i++) {
+    const alvo = (total * i) / N;
+    while (k + 1 < ND && cum[k + 1]! < alvo) k++;
+    const f = (alvo - cum[k]!) / Math.max(1e-12, cum[k + 1]! - cum[k]!);
+    const p0 = densos[k]!, p1 = densos[(k + 1) % ND]!;
+    const x = p0.x + (p1.x - p0.x) * f;
+    const y = p0.y + (p1.y - p0.y) * f;
+    const gx = Math.pow(Math.abs(x / a), n - 1) * Math.sign(x) / a;
+    const gy = Math.pow(Math.abs(y / b), n - 1) * Math.sign(y) / b;
+    const g = Math.hypot(gx, gy) || 1;
+    acum = alvo;
+    // Peso de canto: 1 na quina, cai rápido ao longo do lado.
+    const canto = Math.pow(Math.abs(x / a), 10) * Math.pow(Math.abs(y / b), 10);
+    pe.push({ x, y, nx: gx / g, ny: gy / g, s: acum, canto: Math.min(1, canto * 1.6) });
+  }
+  const perim = total;
+  const lambda1 = Math.max(0.05, Math.min(0.15, perim / 24));
+  const posicoes: number[] = [];
+  const indices: number[] = [];
+  // Superfície `lado` (0 = externa, 1 = interna, recuada pela espessura).
+  const perfil: Array<{ r: number; fase: number; w: number }> = [];
+  for (let j = 0; j <= MT; j++) perfil.push({ r: j / MT, fase: 0, w: -1 });
+  for (let j = 1; j <= MF; j++) perfil.push({ r: 1, fase: j / MF, w: -2 });
+  for (let j = 1; j <= MW; j++) perfil.push({ r: 1, fase: 1, w: j / MW });
+  const linhas = perfil.length;
+  const ponto = (i: number, j: number, lado: number): [number, number, number] => {
+    const p = pe[i]!;
+    const q = perfil[j]!;
+    const e = lado === 0 ? 0 : esp;
+    const s = p.s;
+    if (q.w === -1) {
+      const r = q.r;
+      const ondaTopo = 0.0012 * Math.sin((2 * Math.PI * s) / (lambda1 * 1.7) + 1.3) * r * r;
+      return [cx + p.x * r, cy + p.y * r, topo - coroa * Math.pow(r, 3) + ondaTopo - e];
+    }
+    if (q.w === -2) {
+      const ang = (Math.PI / 2) * q.fase;
+      const out = rf * Math.sin(ang) - (lado === 0 ? 0 : e * Math.sin(ang));
+      const dz = rf * (1 - Math.cos(ang));
+      return [cx + p.x + p.nx * out, cy + p.y + p.ny * out, topo - coroa - dz - (lado === 0 ? 0 : e * Math.cos(ang))];
+    }
+    const w = q.w;
+    const onda = amp * Math.pow(w, 1.15) * (0.65 * Math.sin((2 * Math.PI * s) / lambda1) + 0.35 * Math.sin((2 * Math.PI * s) / (lambda1 * 0.47) + 2.1));
+    const flare = 0.011 * p.canto * Math.pow(w, 1.4);
+    const out = rf + onda + flare - (lado === 0 ? 0 : e);
+    const barra = 0.007 * w * w * (0.5 + 0.5 * Math.sin((2 * Math.PI * s) / (lambda1 * 1.3) + 0.6)) + 0.010 * p.canto * w * w;
+    return [cx + p.x + p.nx * out, cy + p.y + p.ny * out, topo - coroa - rf - queda * w + barra];
+  };
+  // Duas cascas: externa e interna.
+  const idx = (lado: number, i: number, j: number): number => lado * N * linhas + i * linhas + j;
+  for (let lado = 0; lado < 2; lado++) {
+    for (let i = 0; i < N; i++) for (let j = 0; j < linhas; j++) posicoes.push(...ponto(i, j, lado));
+  }
+  for (let lado = 0; lado < 2; lado++) {
+    for (let i = 0; i < N; i++) {
+      const k = (i + 1) % N;
+      for (let j = 0; j + 1 < linhas; j++) {
+        const a0 = idx(lado, i, j), a1 = idx(lado, k, j), a2 = idx(lado, k, j + 1), a3 = idx(lado, i, j + 1);
+        if (lado === 0) indices.push(a0, a1, a2, a0, a2, a3);
+        else indices.push(a0, a2, a1, a0, a3, a2);
+      }
+    }
+  }
+  // Barra: fecha a espessura entre as duas cascas.
+  const u = linhas - 1;
+  for (let i = 0; i < N; i++) {
+    const k = (i + 1) % N;
+    const o0 = idx(0, i, u), o1 = idx(0, k, u), n0 = idx(1, i, u), n1 = idx(1, k, u);
+    indices.push(o0, n1, o1, o0, n0, n1);
+  }
+  return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
+}
+
 export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const largura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.larguraM) ? o.larguraM : 0.5);
   const profundidade = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.profundidadeM) ? o.profundidadeM : 0.5);
   const altura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.alturaM) ? o.alturaM : 0.1);
   const fofo = limiar(Number.isFinite(o.fofo) ? o.fofo : 0.6, 0, 1);
   const segmentos = Math.round(limiar(Number.isFinite(o.segmentos ?? 16) ? (o.segmentos ?? 16) : 16, 6, 32));
+  if (o.pano === true) return gerarMalhaPano(largura, profundidade, altura, fofo);
   if (o.travesseiro === true) return gerarMalhaTravesseiro(largura, profundidade, altura, fofo, segmentos);
   const nLat = segmentos;
   const nLon = Math.min(80, Math.max(8, Math.round(segmentos * 2.5)));
@@ -161,8 +277,8 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
 export function corpoEstofado(
   id: string,
   nome: string,
-  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string },
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean },
+  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string; pano?: string },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
 ): Corpo {
   const malha = gerarMalhaEstofado(iniciais);
@@ -176,6 +292,7 @@ export function corpoEstofado(
     ...(medidas.quadrado === undefined ? {} : { quadrado: medidas.quadrado }),
     ...(medidas.coroa === undefined ? {} : { coroa: medidas.coroa }),
     ...(medidas.travesseiro === undefined ? {} : { travesseiro: medidas.travesseiro }),
+    ...(medidas.pano === undefined ? {} : { pano: medidas.pano }),
   };
   return {
     id,
@@ -247,6 +364,7 @@ export function refazerEstofado(f: Familia): string | null {
     const quadrado = e.quadrado === undefined ? undefined : numero(e.quadrado, env);
     const coroa = e.coroa === undefined ? undefined : numero(e.coroa, env);
     const travesseiro = verdadeiro(e.travesseiro, env);
+    const pano = verdadeiro(e.pano, env);
     if (largura === null || profundidade === null || altura === null || fofo === null || (e.segmentos !== undefined && segmentos === null)) {
       return `não foi possível avaliar o estofado do corpo “${corpo.nome}”`;
     }
@@ -260,6 +378,7 @@ export function refazerEstofado(f: Familia): string | null {
       ...(coroa === null || coroa === undefined ? {} : { coroa }),
       costura: verdadeiro(e.costura, env),
       travesseiro,
+      pano,
     });
     novos.push({ corpo, estofado: e, malha });
   }

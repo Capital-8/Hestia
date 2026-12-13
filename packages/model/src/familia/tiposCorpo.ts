@@ -104,6 +104,8 @@ export interface GeracaoEstofado {
   coroa?: Expr;
   /** Malha de travesseiro (retângulo achatado nas bordas, centro estufado); ausente/falso = almofada de caixa. */
   travesseiro?: Expr;
+  /** Pano (lençol/cobertura) caído sobre um móvel: topo, quina e queda com dobras; a `altura` é o topo mais a queda. Ausente/falso = almofada. */
+  pano?: Expr;
 }
 
 export interface QuadroCorpo {

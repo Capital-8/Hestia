@@ -30,6 +30,10 @@ function parametrosCama(): Parametro[] {
     simNao('bau', 'Baú sob a base', false),
     simNao('travesseiros', 'Travesseiros', true),
     acabamento('acab', 'Acabamento', TECIDO),
+    simNao('lencol', 'Lençol sobre o colchão', true),
+    medida('caimento', 'Altura do caimento do lençol', 300, 100, 600, 10),
+    simNao('dobraLencol', 'Dobra do lençol perto da cabeceira', true),
+    acabamento('acabLencol', 'Cor do lençol', TECIDO),
     opcao('acabPes', 'Material dos pés e da cabeceira de madeira', MADEIRA, OPCOES_ESTRUTURA),
     veio('veio', 'Direção do veio', 'b'),
     numero('fofo', 'Fofura do estofado', 0.35, 0, 1, 0.05),
@@ -37,11 +41,15 @@ function parametrosCama(): Parametro[] {
     medida('raioQuina', 'Raio das quinas', 30, 0, 120, 5),
     calc('ePe', 'Espessura do pé', 'pes == "palito" ? 40 : 60'),
     calc('recuoPe', 'Recuo dos pés', 'pes == "embutido" ? 80 : 40'),
-    calc('pColchao', 'Profundidade útil', 'P - 60'),
     calc('espCab', 'Espessura da cabeceira', 'cabeceira == "madeira" ? 60 : 100'),
+    calc('pColchao', 'Profundidade útil (frente da cabeceira na altura da base)', 'P - (A - hp) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira)'),
     calc('zColchao', 'Topo da base', 'hp + hBase'),
+    calc('pMat', 'Profundidade do colchão (rente à cabeceira)', 'P - (A - zColchao) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira)'),
+    calc('zTopC', 'Topo do colchão', 'zColchao + hColchao'),
+    calc('caimE', 'Caimento efetivo do lençol', 'min(caimento, zTopC - 15)'),
+    calc('zApoio', 'Cota onde os travesseiros apoiam', 'lencol ? (dobraLencol ? zTopC + 14 : zTopC - 2) : zTopC - 6'),
     calc('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
-    calc('wTrav', 'Largura do travesseiro', 'min(650, (L - 80 - 30 * (nTrav - 1)) / nTrav)'),
+    calc('wTrav', 'Largura do travesseiro', 'min(650, (L - 120 - 30 * (nTrav - 1)) / nTrav)'),
   ];
 }
 
@@ -101,14 +109,28 @@ function corposCama(): Corpo[] {
     placaInclinada('cabeceiraEstofada', 'Cabeceira estofada', 'L / 2', 'P', '0', 'L', 'A', 'espCab', 'inclinacaoCabeceira', 'raioQuina', '30', 'acab', { quando: 'cabeceira != "madeira"' }),
     placaInclinada('cabeceiraMadeiraCorpo', 'Cabeceira de madeira', 'L / 2', 'P', '0', 'L', 'A', '60', 'inclinacaoCabeceira', '12', '6', 'acabPes', { quando: 'cabeceira == "madeira"' }),
     // Colchão (estofado congelado) e travesseiros.
-    ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pColchao - espCab * 0.4', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }),
+    ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pMat', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }),
+    // Lençol: pano caído sobre o colchão (topo, quina com raio pequeno, queda com dobras até `caimento`).
+    estofado('lencol', 'Lençol', {
+      largura: 'L - 20 + 42', profundidade: 'pMat + 22', altura: 'caimE + 16', fofo: 'fofo', pano: '1',
+    }, { larguraM: 1.402, profundidadeM: 1.802, alturaM: 0.316, fofo: 0.35, pano: true }, {
+      material: 'acabLencol', quando: 'lencol',
+      quadro: { origem: ['10 - 21', '-21', 'zTopC + 2 - (caimE + 16)'] },
+    }),
+    // Dobra do lençol (virada para baixo perto da cabeceira): faixa arredondada sobre o pano.
+    caixa('lencolDobra', 'Dobra do lençol', 'L / 2', 'pMat - 18 - 130', 'zTopC - 3', 'L - 20 - 8', '260', '20', '8', '9', 'acabLencol', { quando: 'lencol && dobraLencol' }),
+    // Travesseiros: inclinados, com a borda de baixo afundada no colchão e o alto encostado na cabeceira, dentro da largura.
     estofado('travesseiro', 'Travesseiro', {
-      largura: 'wTrav', profundidade: '380', altura: '270', fofo: '1', costura: 'false', travesseiro: '1',
-    }, { larguraM: 0.65, profundidadeM: 0.38, alturaM: 0.27, fofo: 1, costura: false, travesseiro: true }, {
+      largura: 'wTrav', profundidade: '400', altura: '130', fofo: '1', costura: 'false', travesseiro: '1',
+    }, { larguraM: 0.65, profundidadeM: 0.4, alturaM: 0.13, fofo: 1, costura: false, travesseiro: true }, {
       material: 'acab', quando: 'travesseiros', repetir: 'nTrav',
       quadro: {
-        origem: ['L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2', 'P - espCab - 25 - 380 * cos(52)', 'zColchao + hColchao - 30'],
-        rotacao: ['52', '0', '0'],
+        origem: [
+          'L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2',
+          'P - (A - (zApoio - 22 + 400 * sin(62) + 65 * cos(62))) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira) - 400 * cos(62) + 65 * sin(62) - 2',
+          'zApoio - 22',
+        ],
+        rotacao: ['62', '0', '0'],
       },
     }),
   ];
