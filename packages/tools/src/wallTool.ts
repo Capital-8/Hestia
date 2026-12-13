@@ -1,6 +1,6 @@
 import { add, arcFromSagitta, cross, dist, mul, norm, sagFromThreePoints, sub, v2, type Vec2 } from '@hestia/geom';
 import { exteriorOffset } from '@hestia/engine';
-import { formatQuantity, makeWall, wallThicknessOf, wallTiltIssue, unitsOf, type ResolvedUnits, type Wall } from '@hestia/model';
+import { formatQuantity, makeWall, wallThicknessOf, wallTiltIssue, unitsOf, type Id, type ResolvedUnits, type Wall } from '@hestia/model';
 import { ToolBase, makeId, viewPlanId } from './base.ts';
 import { draftAngleItemsForConnection } from './anglePreview.ts';
 import { segmentLengthDim } from './dims/providers/wall.ts';
@@ -11,12 +11,9 @@ import { pontoPorComprimento } from './desenhoPolilinha.ts';
 import { lengthUnitName, parseQuantityText } from './numeric.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
 import { effectiveWallTop } from './wallPlacement.ts';
-import { arcCenterEnds, arcTangent } from './sketchShapesArc.ts';
-import { circleSegments, ellipseSegments, polygonSegments, splineSegments, type WallSegment } from './wallShapes.ts';
 import { refuseWallOverlap } from './wallOverlapGuard.ts';
-import type { DictKey } from './i18n.ts';
-
-type PointShape = 'polygon' | 'circle' | 'ellipse' | 'spline' | 'arc-center' | 'arc-tangent';
+import { FormasParedeTool } from './wallShapesTool.ts';
+import { TracoParede3d } from './wallTool3d.ts';
 
 const fmt = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
 
@@ -27,6 +24,8 @@ const fmt = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length',
 export class WallTool extends ToolBase {
   readonly id = 'wall';
   readonly label = 'Parede';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_wall');
   }
@@ -44,11 +43,41 @@ export class WallTool extends ToolBase {
   /** Cadeia inclinada: chave de sessão do desfazer (uma cadeia = um passo). Zera ao terminar a cadeia. */
   private tiltSession: object | null = null;
 
-  /** Formas por pontos (polígono, círculo, elipse, spline): centro/pontos já clicados. */
-  private pts: Vec2[] = [];
+  /** Formas por pontos (polígono, círculo, elipse, spline, arcos): módulo próprio, com a mesma captura da planta. */
+  private readonly formas = new FormasParedeTool({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    snap: (p, extra) => this.snapWall(p, extra ?? {}),
+    band: () => this.band(),
+    parede: (a, b, sag) => this.wallAt(a, b, sag),
+    criarForma: (rotulo, paredes) => this.criarForma(rotulo, paredes),
+    reiniciar: () => this.reset(),
+    preview: (items) => {
+      this.items = items;
+    },
+  });
+
+  /** Traço da vista 3D (onda 2): plano de trabalho, snaps e entrada numérica da base comum. */
+  private readonly t3d = new TracoParede3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    band: () => this.band(),
+    parede: (a, b, sag, nivel) => this.wallAt(a, b, sag, nivel),
+    gravar: (a, b, nivel) => this.commit(a, b, 0, nivel),
+    iniciarCadeia: (nivel, x, y) => {
+      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), nivel, x, y);
+      this.count = 0;
+    },
+    terminarCadeia: () => this.reset(),
+    segmentos: () => this.count,
+    limparItens: () => {
+      this.items = [];
+    },
+  });
 
   protected reset(): void {
-    this.pts = [];
     this.startPt = null;
     this.chordEnd = null;
     this.first = null;
@@ -60,132 +89,17 @@ export class WallTool extends ToolBase {
     this.lastPointer = null;
     this.lastPoint = null;
     this.tiltSession = null;
+    this.formas.reiniciar();
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.startPt !== null || this.pts.length > 0;
-  }
-
-  /** Modo de forma por pontos ativo, ou null (reta, arco e retângulo têm caminho próprio). */
-  private pointShape(): PointShape | null {
-    const s = this.env.options().wallShape;
-    return s === 'polygon' || s === 'circle' || s === 'ellipse' || s === 'spline' || s === 'arc-center' || s === 'arc-tangent' ? s : null;
-  }
-
-  /** Segmentos da forma com o cursor em `c` (null: ainda faltam pontos). `closeSpline`: o cursor fecha a spline. */
-  private shapeSegments(c: Vec2, _preview: boolean): WallSegment[] | null {
-    const o = this.env.options();
-    const tol = o.wallFitTol ?? 0.005;
-    const k = this.pointShape();
-    const p0 = this.pts[0];
-    if (!k || !p0) return null;
-    if (k === 'arc-center' || k === 'arc-tangent') {
-      const p1 = this.pts[1];
-      // Antes do segundo ponto não há arco; a prévia fica só com os pontos (raio / tangente).
-      if (!p1) return null;
-      const segs = k === 'arc-center'
-        // Percurso para o lado do cursor em relação ao raio inicial (arco de até 180°).
-        ? arcCenterEnds(p0, p1, c, cross(sub(p1, p0), sub(c, p0)) > 0)
-        : arcTangent(p0, sub(p1, p0), c);
-      return segs.map((s) => ({ a: s.a, b: s.b, sag: s.sag ?? 0 }));
-    }
-    if (k === 'polygon') return polygonSegments(p0, c, o.wallPolygonSides ?? 6, o.wallPolygonCircumscribed ?? false);
-    if (k === 'circle') return circleSegments(p0, dist(p0, c), Math.atan2(c.y - p0.y, c.x - p0.x));
-    if (k === 'ellipse') {
-      const p1 = this.pts[1];
-      // Segundo ponto: semieixo e rotação. Antes dele, a prévia é o círculo pelo cursor.
-      if (!p1) return circleSegments(p0, dist(p0, c), Math.atan2(c.y - p0.y, c.x - p0.x));
-      const rx = dist(p0, p1);
-      const u = norm(sub(p1, p0));
-      const ry = Math.abs((c.x - p0.x) * -u.y + (c.y - p0.y) * u.x);
-      return ellipseSegments(p0, rx, ry, Math.atan2(u.y, u.x), tol);
-    }
-    const closed = this.pts.length >= 3 && this.splineCloses(c);
-    const pts = closed || dist(this.pts[this.pts.length - 1]!, c) < 1e-6 ? this.pts : [...this.pts, c];
-    return splineSegments(pts, closed, tol, undefined);
-  }
-
-  private splineCloses(c: Vec2): boolean {
-    return this.pts.length >= 3 && dist(c, this.pts[0]!) < Math.max(0.02, this.env.metersPerPixel() * 8);
-  }
-
-  private movePointShape(p: PointerInfo): void {
-    const inf = this.snapWall(p, { from: this.pts[this.pts.length - 1] });
-    this.lastPoint = inf.point;
-    this.items = [];
-    if (this.pts.length === 0) {
-      this.items.push({ kind: 'point', at: inf.point });
-      this.env.say(this.pointShape() === 'arc-center' ? this.t('tl_msg_arc_center_c') : this.hint);
-      return;
-    }
-    const segs = this.shapeSegments(inf.point, true);
-    const { thickness, sMid } = this.band();
-    const arcK = this.pointShape();
-    if ((arcK === 'arc-center' || arcK === 'arc-tangent') && this.pts.length === 1) {
-      // Segundo ponto ainda por clicar: mostra o raio (centro→cursor) ou a direção da tangente (início→cursor).
-      this.items.push({ kind: 'point', at: this.pts[0]! }, { kind: 'wallBand', a: this.pts[0]!, b: inf.point, thickness, sMid });
-      this.env.say(arcK === 'arc-center' ? this.t('tl_msg_arc_center_s') : this.t('tl_msg_arc_tan_t'));
-      return;
-    }
-    for (const s of segs ?? []) this.items.push({ kind: 'wallBand', a: s.a, b: s.b, thickness, sMid, sag: s.sag });
-    const k = this.pointShape();
-    this.env.say(
-      k === 'arc-center' ? this.t('tl_msg_arc_center_e')
-        : k === 'arc-tangent' ? this.t('tl_msg_arc_tan_e')
-        : k === 'spline' ? this.t('tl_msg_shape_spline')
-        : k === 'ellipse' ? (this.pts.length === 1 ? this.t('tl_msg_shape_axis_tip') : this.t('tl_msg_shape_axis_second'))
-        : this.t('tl_msg_shape_radius'),
-    );
-  }
-
-  private clickPointShape(p: PointerInfo): void {
-    const inf = this.snapWall(p, { from: this.pts[this.pts.length - 1] });
-    const c = inf.point;
-    const k = this.pointShape()!;
-    const last = this.pts[this.pts.length - 1];
-    if (!last) {
-      this.pts = [c];
-      return;
-    }
-    if (k === 'spline') {
-      if (this.splineCloses(c)) return this.commitShape(c);
-      if (dist(last, c) < 0.02) return;
-      this.pts = [...this.pts, c];
-      return;
-    }
-    if ((k === 'arc-center' || k === 'arc-tangent' || k === 'ellipse') && this.pts.length === 1) {
-      if (dist(last, c) < 0.02) return;
-      this.pts = [last, c];
-      return;
-    }
-    this.commitShape(c);
-  }
-
-  /** Cria todas as paredes da forma em UMA transação (um desfazer). Qualquer lado sobreposto ou curto recusa a forma inteira. */
-  private commitShape(c: Vec2): void {
-    const segs = this.shapeSegments(c, false);
-    if (!segs || segs.length === 0 || segs.some((s) => dist(s.a, s.b) < 0.01)) {
-      this.env.say(this.t('tl_msg_shape_invalid'));
-      return;
-    }
-    const walls = segs.map((s) => this.wallAt(s.a, s.b, s.sag));
-    if (walls.some((w) => refuseWallOverlap(this.env, w))) return;
-    if (this.tiltRefused(walls)) return;
-    const k = this.pointShape();
-    const desfazer: Record<PointShape, DictKey> = { 'arc-center': 'tl_undo_wall_arc_center', 'arc-tangent': 'tl_undo_wall_arc_tangent', polygon: 'tl_undo_wall_polygon', circle: 'tl_undo_wall_circle', ellipse: 'tl_undo_wall_ellipse', spline: 'tl_undo_wall_spline' };
-    this.env.transaction(this.t(desfazer[k!]), () => {
-      for (const wall of walls) this.env.exec({ type: 'addWall', wall });
-    });
-    this.reset();
-    this.env.say(this.hint);
+    return this.startPt !== null || this.t3d.ativo() || this.formas.emAndamento();
   }
 
   override confirm(): void {
     // Enter na spline: termina aberta, se já há pontos suficientes.
-    if (this.pointShape() === 'spline' && this.pts.length >= 2) {
-      this.commitShape(this.pts[this.pts.length - 1]!);
-      return;
-    }
+    if (this.formas.confirmar()) return;
     super.confirm();
   }
 
@@ -206,11 +120,17 @@ export class WallTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
-    if (!this.startPt || this.pointShape() || this.isRect()) return null;
+    // No 3D o campo é o da base comum (comprimento/ângulo/altura), como no traçado MEP.
+    if (this.t3d.ativo()) return this.t3d.prompt();
+    if (!this.startPt || this.formas.ativa() || this.isRect()) return null;
     return this.chordEnd ? 'Flecha do arco' : this.isArc() ? 'Comprimento da corda' : this.t('tl_inp_length');
   }
 
-  override tab(): void {
+  override tab(_reverso = false): void {
+    if (this.t3d.ativo()) {
+      this.env.say(this.t3d.tab());
+      return;
+    }
     this.alignmentCycle += 1;
     if (this.lastPointer) this.move(this.lastPointer);
   }
@@ -292,14 +212,34 @@ export class WallTool extends ToolBase {
   }
 
   tempDims(_overrides: Readonly<Record<string, DimRef>> = {}): TempDim[] {
-    if (!this.startPt || !this.lastPoint || this.pointShape() || this.isRect()) return [];
+    if (!this.startPt || !this.lastPoint || this.formas.ativa() || this.isRect()) return [];
     return [segmentLengthDim(this.startPt, this.lastPoint)];
+  }
+
+  /** Prévia da ferramenta no 3D (volume da parede + guias de snap + comprimento/ângulo). */
+  preview3d() {
+    return this.t3d.previsao();
+  }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor) */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Setas no 3D escolhem o eixo X/Y/Z (Shift trava o último), como no traçado MEP. */
+  onKey(tecla: string): boolean {
+    return this.t3d.tecla(tecla);
   }
 
   override move(p: PointerInfo): void {
     this.lastPointer = p;
-    if (this.pointShape()) {
-      this.movePointShape(p);
+    this.raw = p.raw;
+    if (this.est3d(p)) {
+      this.t3d.move(p);
+      return;
+    }
+    if (this.formas.ativa()) {
+      this.formas.move(p);
       return;
     }
     if (this.isRect()) {
@@ -359,15 +299,15 @@ export class WallTool extends ToolBase {
   }
 
   /** Parede montada a partir do gesto (ainda fora do projeto), com as opções atuais da barra. */
-  private wallAt(a: Vec2, b: Vec2, sag = 0): Omit<Wall, 'order'> {
+  private wallAt(a: Vec2, b: Vec2, sag = 0, levelId: Id = this.env.levelId()): Omit<Wall, 'order'> {
     const o = this.env.options();
     // Gravidade: só quando a barra não traz um deslocamento próprio (0 ou ausente).
     const baseOffset = o.wallBaseOffset ? o.wallBaseOffset : (this.baseDoTerreno ?? 0);
-    const top = effectiveWallTop(o, this.env.project(), this.env.levelId(), baseOffset);
+    const top = effectiveWallTop(o, this.env.project(), levelId, baseOffset);
     return makeWall({
       id: makeId('w'),
       typeId: o.wallTypeId,
-      levelId: this.env.levelId(),
+      levelId,
       a,
       b,
       baseOffset,
@@ -381,6 +321,18 @@ export class WallTool extends ToolBase {
       sag,
       ...(o.wallTilt ? { tilt: o.wallTilt } : {}),
     });
+  }
+
+  /** Forma por pontos: recusa inteira se algum lado sobrepõe ou não aceita a inclinação; grava tudo num desfazer. */
+  private criarForma(rotulo: string, paredes: Omit<Wall, 'order'>[]): boolean {
+    if (paredes.some((wall) => refuseWallOverlap(this.env, wall))) return false;
+    if (this.tiltRefused(paredes)) return false;
+    this.env.transaction(rotulo, () => {
+      for (const wall of paredes) this.env.exec({ type: 'addWall', wall });
+    });
+    this.reset();
+    this.env.say(this.hint);
+    return true;
   }
 
   /**
@@ -400,9 +352,9 @@ export class WallTool extends ToolBase {
     return false;
   }
 
-  private commit(a: Vec2, b: Vec2, sag = 0): void {
+  private commit(a: Vec2, b: Vec2, sag = 0, levelId: Id = this.env.levelId()): void {
     if (dist(a, b) < 0.01) return;
-    const wall = this.wallAt(a, b, sag);
+    const wall = this.wallAt(a, b, sag, levelId);
     // Decisão 0044: não cria parede em cima de outra (mesmo critério do aviso C14).
     if (refuseWallOverlap(this.env, wall)) return;
     if (this.tiltRefused([wall])) return;
@@ -427,8 +379,13 @@ export class WallTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
-    if (this.pointShape()) {
-      this.clickPointShape(p);
+    this.raw = p.raw;
+    if (this.est3d(p)) {
+      this.t3d.clique(p);
+      return;
+    }
+    if (this.formas.ativa()) {
+      this.formas.click(p);
       return;
     }
     if (this.isRect()) {
@@ -460,7 +417,8 @@ export class WallTool extends ToolBase {
   }
 
   override type(text: string): boolean {
-    if (this.pointShape() || this.isRect() || !this.startPt) return false;
+    if (this.t3d.ativo()) return this.t3d.digitou(text);
+    if (this.formas.ativa() || this.isRect() || !this.startPt) return false;
     const v = parseQuantityText(text, unitsOf(this.env.project()), 'length');
     if (v === null) {
       this.env.say(`Valor inválido. Digite um número em ${lengthUnitName(unitsOf(this.env.project()))}.`);
