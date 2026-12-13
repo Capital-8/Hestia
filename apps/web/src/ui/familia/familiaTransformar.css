@@ -92,3 +92,33 @@
 .fam-tr-ponto-linha {
   display: contents;
 }
+
+.fam-tr-valor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.fam-tr-valor .input {
+  min-width: 0;
+  flex: 1;
+}
+
+.fam-tr-promover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fam-tr-promover label {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.fam-tr-promover-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

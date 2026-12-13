@@ -2,7 +2,6 @@ import type { Env, Espelho, Matriz, EixoGeometrico } from '@hestia/model';
 import { LIMITES_TRANSFORMACAO } from '@hestia/model';
 import { identidade, multiplicarMatrizes, reflexao, rotacaoEmEixo, translacao } from './transformacoesMalha.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
-import type { ErroResolucao } from './pecas.ts';
 
 /*
  * Resolução de DEFORMADORES, MATRIZ e ESPELHO (0.2.9, etapa B). Texto em mm/graus → números em m/rad. Nunca lança: um erro

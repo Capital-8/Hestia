@@ -26,8 +26,9 @@ function formula(v: unknown, onde: string, out: Problema[]): void {
 }
 
 /**
- * Campos de expressão das transformações, na mesma forma de `listarCamposDeExpressao`. `permiteIN` é verdadeiro quando o
- * item tem `matriz` (as cópias fornecem i/n), menos na própria quantidade da matriz.
+ * Campos de expressão das transformações, na mesma forma de `listarCamposDeExpressao`. `permiteIN` vale só para os
+ * DEFORMADORES: com matriz, cada cópia recebe `i`/`n`. A matriz e o espelho são resolvidos antes das cópias e por isso
+ * nunca aceitam `i`/`n`.
  */
 export function camposDeTransformacoes(item: unknown, base: string, permiteIN: boolean): CampoExpressao[] {
   if (!ehObjeto(item)) return [];
@@ -64,6 +65,7 @@ export function camposDeTransformacoes(item: unknown, base: string, permiteIN: b
     }
   });
 
+  // A matriz e o espelho são resolvidos UMA vez, antes das cópias: `i`/`n` não existem nos campos deles.
   const m = item.matriz;
   if (ehObjeto(m)) {
     const onde = `${base}.matriz`;
@@ -71,19 +73,19 @@ export function camposDeTransformacoes(item: unknown, base: string, permiteIN: b
     switch (m.tipo) {
       case 'linear': {
         const passo = comoArray<unknown>(m.passo);
-        for (let i = 0; i < 3; i++) add(`${onde}.passo[${i}]`, passo[i], true, permiteIN);
+        for (let i = 0; i < 3; i++) add(`${onde}.passo[${i}]`, passo[i], true, false);
         break;
       }
       case 'circular': {
-        if (m.angulo !== undefined) add(`${onde}.angulo`, m.angulo, false, permiteIN);
+        if (m.angulo !== undefined) add(`${onde}.angulo`, m.angulo, false, false);
         const centro = comoArray<unknown>(m.centro);
-        for (let i = 0; i < 3; i++) if (centro[i] !== undefined) add(`${onde}.centro[${i}]`, centro[i], false, permiteIN);
+        for (let i = 0; i < 3; i++) if (centro[i] !== undefined) add(`${onde}.centro[${i}]`, centro[i], false, false);
         break;
       }
       case 'curva': {
         comoArray<unknown>(m.pontos).forEach((p, j) => {
           const t = comoArray<unknown>(p);
-          for (let i = 0; i < 3; i++) add(`${onde}.pontos[${j}][${i}]`, t[i], true, permiteIN);
+          for (let i = 0; i < 3; i++) add(`${onde}.pontos[${j}][${i}]`, t[i], true, false);
         });
         break;
       }
@@ -93,7 +95,7 @@ export function camposDeTransformacoes(item: unknown, base: string, permiteIN: b
   }
 
   if (ehObjeto(item.espelho) && item.espelho.posicao !== undefined) {
-    add(`${base}.espelho.posicao`, item.espelho.posicao, false, permiteIN);
+    add(`${base}.espelho.posicao`, item.espelho.posicao, false, false);
   }
   return out;
 }
@@ -136,11 +138,17 @@ function validarDeformadores(item: Record<string, unknown>, base: string, out: P
       if (d.divisoes !== undefined && div.length !== 3) out.push(criarProblema('tipo', 'divisões precisa de 3 números', `${onde}.divisoes`));
       const validas: number[] = [];
       div.forEach((v, i) => {
+        if (v === undefined) return;
+        if (typeof v !== 'string' || v.trim() === '') {
+          out.push(criarProblema('tipo', 'a divisão precisa ser uma fórmula de texto', `${onde}.divisoes[${i}]`));
+          return;
+        }
         const n = inteiroLiteral(v, 2, LIMITES_TRANSFORMACAO.divisaoGrade);
-        if (v !== undefined && n === undefined) {
+        // Fórmula (não literal) é aceita: a faixa de 2 a 8 é conferida na resolução, com o valor já calculado.
+        if (n !== undefined) validas.push(n);
+        else if (/^-?\d+(?:\.\d+)?$/.test(v.trim())) {
           out.push(criarProblema('faixa', `a divisão ${i} precisa ser um inteiro de 2 a ${LIMITES_TRANSFORMACAO.divisaoGrade}`, `${onde}.divisoes[${i}]`));
         }
-        if (n !== undefined) validas.push(n);
       });
       if (d.pontos !== undefined) {
         if (!Array.isArray(d.pontos)) {
@@ -215,6 +223,7 @@ function validarEspelho(item: Record<string, unknown>, base: string, out: Proble
     return;
   }
   if (!eixoValido(e.eixo)) out.push(criarProblema('tipo', 'eixo do espelho precisa ser x, y ou z', `${onde}.eixo`));
+  if (e.vivo !== undefined && typeof e.vivo !== 'boolean') out.push(criarProblema('tipo', 'vivo precisa ser verdadeiro ou falso', `${onde}.vivo`));
   if (e.posicao !== undefined) formula(e.posicao, `${onde}.posicao`, out);
 }
 

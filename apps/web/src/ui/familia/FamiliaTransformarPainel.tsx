@@ -7,16 +7,19 @@ import {
   definirMatriz,
   definirPontoGrade,
   editarDeformador,
+  promoverTransformacaoParaParametro,
   removerDeformador,
   somarDeslocamento,
   type AlvoTransformacao,
+  type CampoTransformacao,
 } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Abas, Alternar, Aviso, Botao, CampoTexto, Dica, LinhaCampo, Lista, Secao } from '../kit/index.ts';
 import { useCorpoSel } from './familiaCorpo.ts';
 import { useFamilia, type AbaTransformar } from './familiaStore.ts';
-import { FamiliaGradeTela } from './FamiliaGradeTela.tsx';
+import { FamiliaTransformarGrade } from './FamiliaTransformarGrade.tsx';
+import { FamiliaPromoverValor } from './FamiliaPromoverValor.tsx';
 import type { PlanoGrade } from './gradeArrasto.ts';
 import './familiaTransformar.css';
 
@@ -50,26 +53,6 @@ function texto(v: string | undefined): string {
   return v ?? '';
 }
 
-/** Ponto de uma grade 3×3×3 editado na interface. */
-function PontoGrade({ rotulo, ponto, valores, aoMudar }: {
-  rotulo: string;
-  ponto: number;
-  valores: [string, string, string];
-  aoMudar: (ponto: number, eixo: 0 | 1 | 2, valor: string) => void;
-}): ReactElement {
-  const { t } = useT();
-  return (
-    <div className="fam-tr-ponto">
-      <span className="fam-tr-ponto-rot">{rotulo}</span>
-      {([0, 1, 2] as const).map((eixo) => (
-        <label key={eixo} className="fam-tr-ponto-campo">
-          <span>{t(eixo === 0 ? 'fam_tr_ponto_x' : eixo === 1 ? 'fam_tr_ponto_y' : 'fam_tr_ponto_z')}</span>
-          <CampoTexto value={valores[eixo]} onCommit={(v) => aoMudar(ponto, eixo, v)} />
-        </label>
-      ))}
-    </div>
-  );
-}
 
 export interface FamiliaTransformarPainelProps {
   /** Família para renderização estática/teste; ausente = a do editor. */
@@ -108,15 +91,18 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
     : familia.corpos?.find((c) => c.id === alvo.id);
   if (item === undefined) return null;
 
-  const executar = (rotulo: string, receita: (f: Familia) => string | null): void => {
-    setErro(useFamilia.getState().executar(rotulo, receita));
+  const executar = (rotulo: string, receita: (f: Familia) => string | null): string | null => {
+    const motivo = useFamilia.getState().executar(rotulo, receita);
+    setErro(motivo);
+    return motivo;
   };
   const deformar = item.deformar ?? [];
   const matriz = item.matriz;
   const espelho = item.espelho;
 
-  const mudar = (k: number, patch: Record<string, unknown>): void =>
+  const mudar = (k: number, patch: Record<string, unknown>): void => {
     executar('Editar deformador', (f) => editarDeformador(f, alvo, k, patch));
+  };
 
   const mudarMatriz = (patch: Partial<Matriz>): void => {
     if (matriz === undefined) return;
@@ -128,14 +114,25 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
     executar('Editar espelho', (f) => definirEspelho(f, alvo, { ...espelho, ...patch }));
   };
 
+  /** Botão "→P" do valor: transforma o texto atual em parâmetro (o móvel continua paramétrico). */
+  const promover = (local: CampoTransformacao, rotulo: string, sufixo: string): ReactElement => (
+    <FamiliaPromoverValor
+      rotulo={rotulo}
+      sugestaoId={`${alvo.id}_${sufixo}`}
+      sugestaoNome={`${item.nome} ${rotulo}`}
+      aoPromover={(id, nome) => executar('Promover a parâmetro', (f) => promoverTransformacaoParaParametro(f, alvo, local, id, nome))}
+    />
+  );
+
   const painelDeformar = (
     <>
       <Secao titulo={t('fam_tr_deformadores')}>
         {deformar.length === 0 && <Dica>{t('fam_tr_sem_deformador')}</Dica>}
         {deformar.map((d, k) => {
-          const rotulo = t(TIPOS_DEFORMADOR_UI.find((x) => x.valor === d.tipo)?.rotulo ?? 'fam_tr_grade');          return (
+          const rotulo = t(TIPOS_DEFORMADOR_UI.find((x) => x.valor === d.tipo)?.rotulo ?? 'fam_tr_grade');
+          return (
             <Secao key={k} titulo={`${rotulo} ${k + 1}`} acoes={<Botao variante="small" onClick={() => executar('Remover deformador', (f) => removerDeformador(f, alvo, k))}>{t('fam_tr_remover')}</Botao>}>
-              {d.tipo !== 'grade' && (
+              {d.tipo !== 'grade' && d.tipo !== 'inflar' && (
                 <LinhaCampo rotulo={t('fam_tr_eixo')}>
                   {(id) => <Lista id={id} value={d.eixo} opcoes={EIXOS} onChange={(v) => mudar(k, { eixo: v })} ariaLabel={t('fam_tr_eixo')} />}
                 </LinhaCampo>
@@ -146,87 +143,69 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
                     {(id) => <Lista id={id} value={d.para ?? 'x'} opcoes={EIXOS} onChange={(v) => mudar(k, { para: v })} ariaLabel={t('fam_tr_para')} />}
                   </LinhaCampo>
                   <LinhaCampo rotulo={t('fam_tr_angulo')}>
-                    {(id) => <CampoTexto id={id} value={d.angulo} onCommit={(v) => mudar(k, { angulo: v })} />}
+                    {(id) => (
+                      <div className="fam-tr-valor">
+                        <CampoTexto id={id} value={d.angulo} onCommit={(v) => mudar(k, { angulo: v })} />
+                        {promover({ tipo: 'deformador', indice: k, campo: 'angulo' }, t('fam_tr_angulo'), `deformar_${k}_angulo`)}
+                      </div>
+                    )}
                   </LinhaCampo>
                 </>
               )}
               {d.tipo === 'afunilar' && (
                 <LinhaCampo rotulo={t('fam_tr_escala')}>
-                  {(id) => <CampoTexto id={id} value={d.escala} onCommit={(v) => mudar(k, { escala: v })} />}
+                  {(id) => (
+                    <div className="fam-tr-valor">
+                      <CampoTexto id={id} value={d.escala} onCommit={(v) => mudar(k, { escala: v })} />
+                      {promover({ tipo: 'deformador', indice: k, campo: 'escala' }, t('fam_tr_escala'), `deformar_${k}_escala`)}
+                    </div>
+                  )}
                 </LinhaCampo>
               )}
               {d.tipo === 'torcer' && (
                 <LinhaCampo rotulo={t('fam_tr_angulo')}>
-                  {(id) => <CampoTexto id={id} value={d.angulo} onCommit={(v) => mudar(k, { angulo: v })} />}
+                  {(id) => (
+                    <div className="fam-tr-valor">
+                      <CampoTexto id={id} value={d.angulo} onCommit={(v) => mudar(k, { angulo: v })} />
+                      {promover({ tipo: 'deformador', indice: k, campo: 'angulo' }, t('fam_tr_angulo'), `deformar_${k}_angulo`)}
+                    </div>
+                  )}
                 </LinhaCampo>
               )}
               {d.tipo === 'inflar' && (
                 <LinhaCampo rotulo={t('fam_tr_distancia')}>
-                  {(id) => <CampoTexto id={id} value={d.distancia} onCommit={(v) => mudar(k, { distancia: v })} />}
+                  {(id) => (
+                    <div className="fam-tr-valor">
+                      <CampoTexto id={id} value={d.distancia} onCommit={(v) => mudar(k, { distancia: v })} />
+                      {promover({ tipo: 'deformador', indice: k, campo: 'distancia' }, t('fam_tr_distancia'), `deformar_${k}_distancia`)}
+                    </div>
+                  )}
                 </LinhaCampo>
               )}
               {d.tipo === 'grade' && (
-                <>
-                  <Dica>{t('fam_tr_grade_dica')}</Dica>
-                  <LinhaCampo rotulo={t('fam_tr_grade_camada')}>
-                    {(id) => (
-                      <Lista
-                        id={id}
-                        value={String(camada)}
-                        opcoes={[0, 1, 2].map((n) => ({ valor: String(n), rotulo: String(n + 1) }))}
-                        onChange={(v) => setCamada(Number(v))}
-                        ariaLabel={t('fam_tr_grade_camada')}
-                      />
-                    )}
-                  </LinhaCampo>
-                  <LinhaCampo rotulo={t('fam_tr_tipo')}>
-                    {(id) => (
-                      <Lista
-                        id={id}
-                        value={planoGrade}
-                        opcoes={[{ valor: 'xy', rotulo: 'X/Y' }, { valor: 'xz', rotulo: 'X/Z' }, { valor: 'yz', rotulo: 'Y/Z' }]}
-                        onChange={(v) => setPlanoGrade(v as PlanoGrade)}
-                        ariaLabel={t('fam_tr_tipo')}
-                      />
-                    )}
-                  </LinhaCampo>
-                  <FamiliaGradeTela
-                    divisoes={[3, 3, 3]}
-                    camada={camada}
-                    plano={planoGrade}
-                    pontos={d.pontos ?? []}
-                    aoArrastar={(indice, delta) => {
-                      const atual = (d.pontos ?? [])[indice] ?? ['0', '0', '0'];
-                      const novo: [string, string, string] = [
-                        somarDeslocamento(atual[0] ?? '0', delta[0]),
-                        somarDeslocamento(atual[1] ?? '0', delta[1]),
-                        somarDeslocamento(atual[2] ?? '0', delta[2]),
-                      ];
-                      executar('Mover ponto da grade', (f) => definirPontoGrade(f, alvo, k, indice, novo));
-                    }}
-                  />
-                  <div className="fam-tr-grade">
-                    {Array.from({ length: 9 }, (_, j) => {
-                      const ponto = j + 9 * camada;
-                      const atual = (d.pontos ?? [])[ponto] ?? ['0', '0', '0'];
-                      return (
-                        <PontoGrade
-                          key={ponto}
-                          rotulo={t('fam_tr_grade_ponto', { n: ponto + 1 })}
-                          ponto={ponto}
-                          valores={atual}
-                          aoMudar={(p, eixo, valor) => {
-                            const pontos = [...(d.pontos ?? [])];
-                            const base = pontos[p] ?? ['0', '0', '0'];
-                            const novo: [string, string, string] = [base[0] ?? '0', base[1] ?? '0', base[2] ?? '0'];
-                            novo[eixo] = valor;
-                            executar('Mover ponto da grade', (f) => definirPontoGrade(f, alvo, k, p, novo));
-                          }}
-                        />
-                      );
-                    })}
-                  </div>
-                </>
+                <FamiliaTransformarGrade
+                  deformador={d}
+                  camada={camada}
+                  plano={planoGrade}
+                  aoMudarCamada={setCamada}
+                  aoMudarPlano={setPlanoGrade}
+                  aoArrastar={(indice, delta) => {
+                    const atual = (d.pontos ?? [])[indice] ?? ['0', '0', '0'];
+                    const novo: [string, string, string] = [
+                      somarDeslocamento(atual[0] ?? '0', delta[0]),
+                      somarDeslocamento(atual[1] ?? '0', delta[1]),
+                      somarDeslocamento(atual[2] ?? '0', delta[2]),
+                    ];
+                    executar('Mover ponto da grade', (f) => definirPontoGrade(f, alvo, k, indice, novo));
+                  }}
+                  aoMudarPonto={(ponto, eixo, valor) => {
+                    const pontos = [...(d.pontos ?? [])];
+                    const base = pontos[ponto] ?? ['0', '0', '0'];
+                    const novo: [string, string, string] = [base[0] ?? '0', base[1] ?? '0', base[2] ?? '0'];
+                    novo[eixo] = valor;
+                    executar('Mover ponto da grade', (f) => definirPontoGrade(f, alvo, k, ponto, novo));
+                  }}
+                />
               )}
             </Secao>
           );
@@ -274,18 +253,26 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
               )}
             </LinhaCampo>
             <LinhaCampo rotulo={t('fam_tr_quantidade')}>
-              {(id) => <CampoTexto id={id} value={matriz.quantidade} onCommit={(v) => mudarMatriz({ quantidade: v } as Partial<Matriz>)} />}
+              {(id) => (
+                <div className="fam-tr-valor">
+                  <CampoTexto id={id} value={matriz.quantidade} onCommit={(v) => mudarMatriz({ quantidade: v } as Partial<Matriz>)} />
+                  {promover({ tipo: 'matriz', campo: 'quantidade' }, t('fam_tr_quantidade'), 'matriz_quantidade')}
+                </div>
+              )}
             </LinhaCampo>
             {matriz.tipo === 'linear' && (
               <LinhaCampo rotulo={t('fam_tr_passo')}>
                 {() => (
                   <div className="fam-tr-triplo">
                     {([0, 1, 2] as const).map((i) => (
-                      <CampoTexto key={i} value={matriz.passo[i] ?? '0'} ariaLabel={`${t('fam_tr_passo')} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
-                        const passo: [string, string, string] = [matriz.passo[0], matriz.passo[1], matriz.passo[2]];
-                        passo[i] = v;
-                        mudarMatriz({ passo } as Partial<Matriz>);
-                      }} />
+                      <div key={i} className="fam-tr-valor">
+                        <CampoTexto value={matriz.passo[i] ?? '0'} ariaLabel={`${t('fam_tr_passo')} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
+                          const passo: [string, string, string] = [matriz.passo[0], matriz.passo[1], matriz.passo[2]];
+                          passo[i] = v;
+                          mudarMatriz({ passo } as Partial<Matriz>);
+                        }} />
+                        {promover({ tipo: 'matriz-passo', eixo: i }, `${t('fam_tr_passo')} ${EIXOS[i]!.rotulo}`, `matriz_passo_${i}`)}
+                      </div>
                     ))}
                   </div>
                 )}
@@ -297,17 +284,25 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
                   {(id) => <Lista id={id} value={matriz.eixo} opcoes={EIXOS} onChange={(v) => mudarMatriz({ eixo: v as EixoGeometrico } as Partial<Matriz>)} ariaLabel={t('fam_tr_eixo')} />}
                 </LinhaCampo>
                 <LinhaCampo rotulo={t('fam_tr_angulo_total')}>
-                  {(id) => <CampoTexto id={id} value={texto(matriz.angulo)} onCommit={(v) => mudarMatriz({ angulo: v } as Partial<Matriz>)} />}
+                  {(id) => (
+                    <div className="fam-tr-valor">
+                      <CampoTexto id={id} value={texto(matriz.angulo)} onCommit={(v) => mudarMatriz({ angulo: v } as Partial<Matriz>)} />
+                      {promover({ tipo: 'matriz', campo: 'angulo' }, t('fam_tr_angulo_total'), 'matriz_angulo')}
+                    </div>
+                  )}
                 </LinhaCampo>
                 <LinhaCampo rotulo={t('fam_tr_centro')}>
                   {() => (
                     <div className="fam-tr-triplo">
                       {([0, 1, 2] as const).map((i) => (
-                        <CampoTexto key={i} value={matriz.centro?.[i] ?? '0'} ariaLabel={`${t('fam_tr_centro')} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
-                          const centro: [string, string, string] = [matriz.centro?.[0] ?? '0', matriz.centro?.[1] ?? '0', matriz.centro?.[2] ?? '0'];
-                          centro[i] = v;
-                          mudarMatriz({ centro } as Partial<Matriz>);
-                        }} />
+                        <div key={i} className="fam-tr-valor">
+                          <CampoTexto value={matriz.centro?.[i] ?? '0'} ariaLabel={`${t('fam_tr_centro')} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
+                            const centro: [string, string, string] = [matriz.centro?.[0] ?? '0', matriz.centro?.[1] ?? '0', matriz.centro?.[2] ?? '0'];
+                            centro[i] = v;
+                            mudarMatriz({ centro } as Partial<Matriz>);
+                          }} />
+                          {promover({ tipo: 'matriz-centro', eixo: i }, `${t('fam_tr_centro')} ${EIXOS[i]!.rotulo}`, `matriz_centro_${i}`)}
+                        </div>
                       ))}
                     </div>
                   )}
@@ -322,11 +317,14 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
                       {matriz.pontos.map((p, k) => (
                         <div key={k} className="fam-tr-ponto-linha">
                           {([0, 1, 2] as const).map((i) => (
-                            <CampoTexto key={i} value={p[i] ?? '0'} ariaLabel={`${t('fam_tr_pontos_curva')} ${k + 1} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
-                              const pontos = matriz.pontos.map((q) => [...q] as [string, string, string]);
-                              pontos[k]![i] = v;
-                              mudarMatriz({ pontos } as Partial<Matriz>);
-                            }} />
+                            <div key={i} className="fam-tr-valor">
+                              <CampoTexto value={p[i] ?? '0'} ariaLabel={`${t('fam_tr_pontos_curva')} ${k + 1} ${EIXOS[i]!.rotulo}`} onCommit={(v) => {
+                                const pontos = matriz.pontos.map((q) => [...q] as [string, string, string]);
+                                pontos[k]![i] = v;
+                                mudarMatriz({ pontos } as Partial<Matriz>);
+                              }} />
+                              {promover({ tipo: 'matriz-ponto', ponto: k, eixo: i }, `${t('fam_tr_pontos_curva')} ${k + 1} ${EIXOS[i]!.rotulo}`, `matriz_ponto_${k}_${i}`)}
+                            </div>
                           ))}
                         </div>
                       ))}
@@ -358,11 +356,14 @@ export function FamiliaTransformarPainel(props: FamiliaTransformarPainelProps = 
               {(id) => <Lista id={id} value={espelho.eixo} opcoes={EIXOS} onChange={(v) => mudarEspelho({ eixo: v as EixoGeometrico })} ariaLabel={t('fam_tr_eixo')} />}
             </LinhaCampo>
             <LinhaCampo rotulo={t('fam_tr_posicao_plano')}>
-              {(id) => <CampoTexto id={id} value={texto(espelho.posicao)} onCommit={(v) => mudarEspelho({ posicao: v })} />}
+              {(id) => (
+                <div className="fam-tr-valor">
+                  <CampoTexto id={id} value={texto(espelho.posicao)} onCommit={(v) => mudarEspelho({ posicao: v })} />
+                  {promover({ tipo: 'espelho', campo: 'posicao' }, t('fam_tr_posicao_plano'), 'espelho_posicao')}
+                </div>
+              )}
             </LinhaCampo>
-            <LinhaCampo rotulo={t('fam_tr_espelho_vivo')} dica={t('fam_tr_espelho_dica')}>
-              {(id) => <Alternar id={id} checked={espelho.vivo !== false} onChange={(v) => mudarEspelho({ vivo: v })}>{t('fam_tr_espelho_vivo')}</Alternar>}
-            </LinhaCampo>
+            <Dica>{t('fam_tr_espelho_vivo')}: {t('fam_tr_espelho_dica')}</Dica>
             <Botao variante="small" onClick={() => executar('Remover espelho', (f) => definirEspelho(f, alvo, null))}>{t('fam_tr_remover_espelho')}</Botao>
           </>
         )}

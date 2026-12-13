@@ -129,26 +129,26 @@ function aplicarCurvar(m: Malha, inicioV: number, b: Caixa, d: Extract<Deformado
   if (Math.abs(d.angulo) < 1e-12) return;
   const e = INDICE_EIXO[d.eixo];
   const p = INDICE_EIXO[d.para];
-  const comprimento = b.max[e] - b.min[e];
+  const comprimento = b.max[e]! - b.min[e]!;
   if (!(comprimento > 1e-9)) return;
   const raio = comprimento / d.angulo;
   for (let v = inicioV; v < m.positions.length / 3; v++) {
-    const a = m.positions[v * 3 + e]! - b.min[e];
-    const bCoord = m.positions[v * 3 + p]! - b.min[p];
+    const a = m.positions[v * 3 + e]! - b.min[e]!;
+    const bCoord = m.positions[v * 3 + p]! - b.min[p]!;
     const theta = (a / comprimento) * d.angulo;
     const r = raio - bCoord;
-    m.positions[v * 3 + e] = b.min[e] + r * Math.sin(theta);
-    m.positions[v * 3 + p] = b.min[p] + raio - r * Math.cos(theta);
+    m.positions[v * 3 + e] = b.min[e]! + r * Math.sin(theta);
+    m.positions[v * 3 + p] = b.min[p]! + raio - r * Math.cos(theta);
   }
 }
 
 function aplicarAfunilar(m: Malha, inicioV: number, b: Caixa, d: Extract<DeformadorResolvido, { tipo: 'afunilar' }>): void {
   const e = INDICE_EIXO[d.eixo];
   const [q1, q2] = planoDe(d.eixo).map((x) => INDICE_EIXO[x]) as [number, number];
-  const comprimento = b.max[e] - b.min[e];
+  const comprimento = b.max[e]! - b.min[e]!;
   if (!(comprimento > 1e-9)) return;
   for (let v = inicioV; v < m.positions.length / 3; v++) {
-    const t = fracao(m.positions[v * 3 + e]!, b.min[e], b.max[e]);
+    const t = fracao(m.positions[v * 3 + e]!, b.min[e]!, b.max[e]!);
     const s = 1 + (d.escala - 1) * t;
     for (const q of [q1, q2]) {
       const centro = (b.min[q]! + b.max[q]!) / 2;
@@ -160,13 +160,13 @@ function aplicarAfunilar(m: Malha, inicioV: number, b: Caixa, d: Extract<Deforma
 function aplicarTorcer(m: Malha, inicioV: number, b: Caixa, d: Extract<DeformadorResolvido, { tipo: 'torcer' }>): void {
   if (Math.abs(d.angulo) < 1e-12) return;
   const e = INDICE_EIXO[d.eixo];
-  const comprimento = b.max[e] - b.min[e];
+  const comprimento = b.max[e]! - b.min[e]!;
   if (!(comprimento > 1e-9)) return;
   const [q1, q2] = planoDe(d.eixo).map((x) => INDICE_EIXO[x]) as [number, number];
   const c1 = (b.min[q1]! + b.max[q1]!) / 2;
   const c2 = (b.min[q2]! + b.max[q2]!) / 2;
   for (let v = inicioV; v < m.positions.length / 3; v++) {
-    const t = fracao(m.positions[v * 3 + e]!, b.min[e], b.max[e]);
+    const t = fracao(m.positions[v * 3 + e]!, b.min[e]!, b.max[e]!);
     const theta = d.angulo * t;
     const c = Math.cos(theta);
     const s = Math.sin(theta);
@@ -193,9 +193,9 @@ function normaisMedias(m: Malha, inicioV: number): { indice: Map<string, number>
       soma.push(0, 0, 0);
       contagem.push(0);
     }
-    soma[i * 3] += m.normals[v * 3] ?? 0;
-    soma[i * 3 + 1] += m.normals[v * 3 + 1] ?? 0;
-    soma[i * 3 + 2] += m.normals[v * 3 + 2] ?? 0;
+    soma[i * 3] = (soma[i * 3] ?? 0) + (m.normals[v * 3] ?? 0);
+    soma[i * 3 + 1] = (soma[i * 3 + 1] ?? 0) + (m.normals[v * 3 + 1] ?? 0);
+    soma[i * 3 + 2] = (soma[i * 3 + 2] ?? 0) + (m.normals[v * 3 + 2] ?? 0);
     contagem[i] = (contagem[i] ?? 0) + 1;
   }
   for (let i = 0; i < contagem.length; i++) {
@@ -310,7 +310,11 @@ export function aplicarDeformadores(m: Malha, inicioV: number, inicioT: number, 
   recalcularNormais(m, inicioT);
 }
 
-/** Aplica transformação e deformadores a um item recém-emitido na malha. */
+/**
+ * Aplica os deformadores e, DEPOIS, a transformação de matriz/espelho ao item recém-emitido na malha. A ordem importa: a
+ * deformação acontece no lugar do item (o mesmo formato em todas as cópias) e a matriz/espelho reposiciona a cópia pronta —
+ * o espelho de uma peça curva fica simétrico, e a matriz circular repete a mesma forma em cada posição.
+ */
 export function aplicarTransformacoesDoItem(
   m: Malha,
   inicioV: number,
@@ -318,6 +322,6 @@ export function aplicarTransformacoesDoItem(
   transformacao: TransformacaoResolvida | undefined,
   defs: readonly DeformadorResolvido[] | undefined,
 ): void {
-  if (transformacao !== undefined) aplicarTransformacao(m, inicioV, inicioT, transformacao);
   if (defs !== undefined && defs.length > 0) aplicarDeformadores(m, inicioV, inicioT, defs);
+  if (transformacao !== undefined) aplicarTransformacao(m, inicioV, inicioT, transformacao);
 }

@@ -7,6 +7,9 @@ import {
   definirDeformadores,
   definirPontoGrade,
   editarDeformador,
+  escreverCampoTransformacao,
+  lerCampoTransformacao,
+  promoverTransformacaoParaParametro,
   refletirDeltaEspelho,
   removerDeformador,
   somarDeslocamento,
@@ -85,6 +88,17 @@ describe('validação das transformações', () => {
     expect(validarFamilia(sem).some((x) => x.codigo === 'referencia' && x.onde === 'peca:base.deformar[0].angulo')).toBe(true);
   });
 
+  it('a matriz e o espelho são resolvidos antes das cópias: os campos deles não liberam i/n', () => {
+    const f = nova();
+    peca(f, 'base').matriz = { tipo: 'linear', quantidade: '3', passo: ['i * 10', '0', '0'] };
+    expect(validarFamilia(f).some((x) => x.codigo === 'referencia' && x.onde === 'peca:base.matriz.passo[0]')).toBe(true);
+
+    const g = nova();
+    peca(g, 'prat').matriz = criarMatrizPadrao('linear');
+    peca(g, 'prat').espelho = { eixo: 'x', posicao: 'i * 10' };
+    expect(validarFamilia(g).some((x) => x.codigo === 'referencia' && x.onde === 'peca:prat.espelho.posicao')).toBe(true);
+  });
+
   it('listarCamposDeExpressao inclui as fórmulas do deformador, da matriz e do espelho', () => {
     const f = nova();
     const p = peca(f, 'base');
@@ -134,9 +148,9 @@ describe('edição paramétrica das transformações', () => {
     const f = nova();
     adicionarDeformador(f, alvoPeca, 'grade');
     expect(definirPontoGrade(f, alvoPeca, 0, 13, ['10', '-5', '0'])).toBeNull();
-    const grade = peca(f, 'base').deformar![0];
+    const grade = peca(f, 'base').deformar![0]!;
     expect(grade.tipo).toBe('grade');
-    if (grade.tipo === 'grade') expect(grade.pontos![13]).toEqual(['10', '-5', '0']);
+    if (grade.tipo === 'grade') expect(grade.pontos?.[13]).toEqual(['10', '-5', '0']);
     expect(definirPontoGrade(f, alvoPeca, 0, 99, ['0', '0', '0'])).not.toBeNull();
   });
 
@@ -158,5 +172,61 @@ describe('edição paramétrica das transformações', () => {
     expect(f.corpos![0]!.deformar).toHaveLength(1);
     expect(f.corpos![0]!.matriz?.tipo).toBe('linear');
     expect(f.corpos![0]!.espelho?.eixo).toBe('y');
+    // A matriz do corpo também libera i/n nas fórmulas do corpo e do deformador.
+    f.corpos![0]!.deformar = [{ tipo: 'torcer', eixo: 'z', angulo: 'i * 5' }];
+    expect(validarFamilia(f).some((p) => p.codigo === 'referencia' && p.onde.startsWith('corpos[corpo1]'))).toBe(false);
   });
 });
+
+describe('valor da transformação vira parâmetro', () => {
+  it('ângulo do deformador vira parâmetro de ângulo e o campo passa a usar o id', () => {
+    const f = nova();
+    adicionarDeformador(f, alvoPeca, 'curvar');
+    expect(promoverTransformacaoParaParametro(f, alvoPeca, { tipo: 'deformador', indice: 0, campo: 'angulo' }, 'inclinacaoEncosto', 'Inclinação do encosto')).toBeNull();
+    const p = f.parametros.find((x) => x.id === 'inclinacaoEncosto')!;
+    expect(p).toMatchObject({ tipo: 'angulo', escopo: 'tipo', padrao: 15, min: -360, max: 360, passo: 1 });
+    expect(peca(f, 'base').deformar![0]).toMatchObject({ tipo: 'curvar', angulo: 'inclinacaoEncosto' });
+    expect(validarFamilia(f)).toEqual([]);
+  });
+
+  it('quantidade da matriz vira inteiro; fórmula vira parâmetro derivado', () => {
+    const f = nova();
+    adicionarMatriz(f, alvoPeca, 'linear');
+    expect(promoverTransformacaoParaParametro(f, alvoPeca, { tipo: 'matriz', campo: 'quantidade' }, 'nRipas', 'Número de ripas')).toBeNull();
+    expect(f.parametros.find((x) => x.id === 'nRipas')).toMatchObject({ tipo: 'inteiro', padrao: 3, min: 1, max: 64 });
+    expect(peca(f, 'base').matriz).toMatchObject({ tipo: 'linear', quantidade: 'nRipas' });
+
+    const g = nova();
+    adicionarDeformador(g, alvoPeca, 'inflar');
+    expect(editarDeformador(g, alvoPeca, 0, { distancia: 'A/2' })).toBeNull();
+    expect(promoverTransformacaoParaParametro(g, alvoPeca, { tipo: 'deformador', indice: 0, campo: 'distancia' }, 'pressao', 'Pressão da almofada')).toBeNull();
+    expect(g.parametros.find((x) => x.id === 'pressao')).toMatchObject({ tipo: 'numero', padrao: 0, formula: 'A/2', grupo: 'Derivados' });
+    expect(validarFamilia(g)).toEqual([]);
+  });
+
+  it('com id repetido nada muda; ler e escrever cobrem matriz e espelho', () => {
+    const f = nova();
+    adicionarDeformador(f, alvoPeca, 'torcer');
+    const antes = structuredClone(peca(f, 'base'));
+    const total = f.parametros.length;
+    expect(promoverTransformacaoParaParametro(f, alvoPeca, { tipo: 'deformador', indice: 0, campo: 'angulo' }, 'L', 'Largura')).not.toBeNull();
+    expect(f.parametros).toHaveLength(total);
+    expect(peca(f, 'base')).toEqual(antes);
+
+    adicionarMatriz(f, alvoPeca, 'circular');
+    ativarEspelho(f, alvoPeca, 'x');
+    expect(lerCampoTransformacao(peca(f, 'base'), { tipo: 'matriz', campo: 'angulo' })).toBe('360');
+    expect(escreverCampoTransformacao(peca(f, 'base'), { tipo: 'matriz-centro', eixo: 1 }, 'P/2')).toBeNull();
+    expect(peca(f, 'base').matriz).toMatchObject({ tipo: 'circular', centro: ['0', 'P/2', '0'] });
+    expect(lerCampoTransformacao(peca(f, 'base'), { tipo: 'espelho', campo: 'posicao' })).toBe('L/2');
+  });
+
+  it('valor de uma grade também pode virar parâmetro (divisão inteira)', () => {
+    const f = nova();
+    adicionarDeformador(f, alvoPeca, 'grade');
+    expect(promoverTransformacaoParaParametro(f, alvoPeca, { tipo: 'grade-divisao', indice: 0, eixo: 0 }, 'divisaoX', 'Divisões em X')).toBeNull();
+    expect(f.parametros.find((x) => x.id === 'divisaoX')).toMatchObject({ tipo: 'inteiro', padrao: 3, min: 2, max: 8 });
+    expect(validarFamilia(f)).toEqual([]);
+  });
+});
+

@@ -1,4 +1,4 @@
-import type { PlanoGrade } from './gradeArrasto.ts';
+import type { PlanoGrade, PontoTela } from './gradeArrasto.ts';
 import { deltaDoArrasto, eixosDoPlano, pontoMaisProximo, pontosDaCamada, posicaoNaTela } from './gradeArrasto.ts';
 import { useEffect, useRef, useState, type PointerEvent as PointerEventReact, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
@@ -41,7 +41,7 @@ function desenhar(
   pontos: ReadonlyArray<readonly [string, string, string]>,
   selecionado: number | null,
   arrasto: { indice: number; dx: number; dy: number } | null,
-): Array<{ indice: number; x: number; y: number }> {
+): Array<{ ponto: PontoTela; x: number; y: number }> {
   const ctx = canvas.getContext('2d');
   if (ctx === null) return [];
   const dpr = typeof window === 'undefined' ? 1 : Math.min(window.devicePixelRatio || 1, 2);
@@ -74,7 +74,7 @@ function desenhar(
   }
 
   const visiveis = pontosDaCamada(divisoes, camada);
-  const posicoes: Array<{ indice: number; x: number; y: number }> = [];
+  const posicoes: Array<{ ponto: PontoTela; x: number; y: number }> = [];
   for (const ponto of visiveis) {
     const [baseX, baseY] = posicaoNaTela(ponto, divisoes, util, MARGEM);
     const p = pontos[ponto.indice] ?? ['0', '0', '0'];
@@ -82,7 +82,7 @@ function desenhar(
     const emArrasto = arrasto?.indice === ponto.indice ? arrasto : null;
     const x = baseX + desloc[coluna] / MM_POR_PX + (emArrasto?.dx ?? 0);
     const y = baseY - desloc[linha] / MM_POR_PX + (emArrasto?.dy ?? 0);
-    posicoes.push({ indice: ponto.indice, x, y });
+    posicoes.push({ ponto, x, y });
     const ativo = ponto.indice === selecionado;
     ctx.beginPath();
     ctx.fillStyle = ativo ? '#0078d4' : '#ffffff';
@@ -98,7 +98,7 @@ function desenhar(
 export function FamiliaGradeTela({ divisoes, camada, plano, pontos, aoArrastar }: FamiliaGradeTelaProps): ReactElement {
   const { t } = useT();
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const posicoes = useRef<Array<{ indice: number; x: number; y: number }>>([]);
+  const posicoes = useRef<Array<{ ponto: PontoTela; x: number; y: number }>>([]);
   const [selecionado, setSelecionado] = useState<number | null>(null);
   const [arrasto, setArrasto] = useState<{ indice: number; dx: number; dy: number; x0: number; y0: number } | null>(null);
 

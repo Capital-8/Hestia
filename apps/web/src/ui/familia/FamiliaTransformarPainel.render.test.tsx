@@ -1,6 +1,5 @@
 import { FAMILIA_ARMARIO, adicionarDeformador, adicionarMatriz, ativarEspelho } from '@hestia/model';
 import type { Familia } from '@hestia/model';
-import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { t } from '../../editor/i18n.ts';
@@ -9,7 +8,7 @@ import { FamiliaTransformarPainel } from './FamiliaTransformarPainel.tsx';
 const nova = (): Familia => structuredClone(FAMILIA_ARMARIO);
 const alvoPeca = { tipo: 'peca' as const, id: 'base' };
 const render = (familia: Familia, alvo = alvoPeca, aba: 'deformar' | 'repetir' = 'deformar'): string => {
-  return renderToStaticMarkup(createElement(FamiliaTransformarPainel, { familia, alvo, aba }));
+  return renderToStaticMarkup(<FamiliaTransformarPainel familia={familia} alvo={alvo} aba={aba} />);
 };
 
 describe('abas Deformar e Repetir/espelhar', () => {
@@ -31,6 +30,8 @@ describe('abas Deformar e Repetir/espelhar', () => {
     expect(html).toContain('Ângulo (graus)');
     expect(html).toContain('value="15"');
     expect(html).toContain('Remover');
+    expect(html).toContain('→P');
+    expect(html).toContain('Promover a parâmetro');
     expect(html).not.toContain('input type="checkbox"');
   });
 

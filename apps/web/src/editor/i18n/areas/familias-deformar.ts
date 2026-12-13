@@ -50,6 +50,11 @@ export const PT_DEFORMAR = {
   fam_tr_espelho_vivo: 'Simetria ao vivo',
   fam_tr_espelho_dica: 'A cópia é derivada: mudar parâmetros ou o lado de origem atualiza o espelho.',
   fam_tr_erro: 'Não foi possível aplicar: {motivo}',
+  fam_tr_promover: 'Promover a parâmetro',
+  fam_tr_parametro_id: 'Id do parâmetro',
+  fam_tr_parametro_nome: 'Nome do parâmetro',
+  fam_tr_promover_dica: 'O valor vira parâmetro; fórmulas viram um derivado.',
+  fam_tr_cancelar: 'Cancelar',
 };
 
 type D = Record<keyof typeof PT_DEFORMAR, string>;
@@ -101,6 +106,11 @@ export const EN_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Live symmetry',
   fam_tr_espelho_dica: 'The copy is derived: changing parameters or the source side updates the mirror.',
   fam_tr_erro: 'Could not apply: {motivo}',
+  fam_tr_promover: 'Promote to parameter',
+  fam_tr_parametro_id: 'Parameter id',
+  fam_tr_parametro_nome: 'Parameter name',
+  fam_tr_promover_dica: 'The value becomes a parameter; formulas become a derived one.',
+  fam_tr_cancelar: 'Cancel',
 };
 
 export const ES_DEFORMAR: D = {
@@ -150,6 +160,11 @@ export const ES_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Simetría en vivo',
   fam_tr_espelho_dica: 'La copia es derivada: cambiar parámetros o el lado de origen actualiza el espejo.',
   fam_tr_erro: 'No se pudo aplicar: {motivo}',
+  fam_tr_promover: 'Promover a parámetro',
+  fam_tr_parametro_id: 'Id del parámetro',
+  fam_tr_parametro_nome: 'Nombre del parámetro',
+  fam_tr_promover_dica: 'El valor pasa a parámetro; las fórmulas se vuelven derivadas.',
+  fam_tr_cancelar: 'Cancelar',
 };
 
 export const DE_DEFORMAR: D = {
@@ -199,6 +214,11 @@ export const DE_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Lebende Symmetrie',
   fam_tr_espelho_dica: 'Die Kopie ist abgeleitet: Parameter oder Ursprungsseite ändern den Spiegel.',
   fam_tr_erro: 'Konnte nicht angewendet werden: {motivo}',
+  fam_tr_promover: 'Zu Parameter machen',
+  fam_tr_parametro_id: 'Parameter-Id',
+  fam_tr_parametro_nome: 'Parameter-Name',
+  fam_tr_promover_dica: 'Der Wert wird ein Parameter; Formeln werden zu einem abgeleiteten Wert.',
+  fam_tr_cancelar: 'Abbrechen',
 };
 
 export const FR_DEFORMAR: D = {
@@ -248,6 +268,11 @@ export const FR_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Symétrie en direct',
   fam_tr_espelho_dica: 'La copie est dérivée : changer les paramètres ou le côté source met à jour le miroir.',
   fam_tr_erro: 'Impossible d’appliquer : {motivo}',
+  fam_tr_promover: 'Promouvoir en paramètre',
+  fam_tr_parametro_id: 'Id du paramètre',
+  fam_tr_parametro_nome: 'Nom du paramètre',
+  fam_tr_promover_dica: 'La valeur devient un paramètre ; les formules deviennent un dérivé.',
+  fam_tr_cancelar: 'Annuler',
 };
 
 export const IT_DEFORMAR: D = {
@@ -297,6 +322,11 @@ export const IT_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Simmetria dal vivo',
   fam_tr_espelho_dica: 'La copia è derivata: cambiare i parametri o il lato di origine aggiorna lo specchio.',
   fam_tr_erro: 'Impossibile applicare: {motivo}',
+  fam_tr_promover: 'Promuovi a parametro',
+  fam_tr_parametro_id: 'Id del parametro',
+  fam_tr_parametro_nome: 'Nome del parametro',
+  fam_tr_promover_dica: 'Il valore diventa un parametro; le formule diventano un derivato.',
+  fam_tr_cancelar: 'Annulla',
 };
 
 export const PL_DEFORMAR: D = {
@@ -346,4 +376,9 @@ export const PL_DEFORMAR: D = {
   fam_tr_espelho_vivo: 'Symetria na żywo',
   fam_tr_espelho_dica: 'Kopia jest pochodna: zmiana parametrów lub strony źródłowej aktualizuje odbicie.',
   fam_tr_erro: 'Nie udało się zastosować: {motivo}',
+  fam_tr_promover: 'Promuj do parametru',
+  fam_tr_parametro_id: 'Id parametru',
+  fam_tr_parametro_nome: 'Nazwa parametru',
+  fam_tr_promover_dica: 'Wartość staje się parametrem; formuły stają się pochodną.',
+  fam_tr_cancelar: 'Anuluj',
 };

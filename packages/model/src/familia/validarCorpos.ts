@@ -21,7 +21,7 @@ const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
   if (!ehObjeto(corpo)) return [];
-  const permiteIN = corpo.repetir !== undefined;
+  const permiteIN = corpo.repetir !== undefined || corpo.matriz !== undefined;
   const out: CampoExpressao[] = [];
   const add = (lugar: string, valor: unknown, obrigatorio: boolean, IN: boolean): void => {
     out.push({ onde: `${onde}.${lugar}`, valor, obrigatorio, permiteIN: IN });

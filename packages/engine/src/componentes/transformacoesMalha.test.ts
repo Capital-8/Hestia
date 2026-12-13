@@ -6,6 +6,7 @@ import { resolverFamilia } from './resolver.ts';
 import {
   aplicarDeformadores,
   aplicarTransformacao,
+  aplicarTransformacoesDoItem,
   bernstein,
   identidade,
   multiplicarMatrizes,
@@ -183,3 +184,93 @@ describe('resolução paramétrica', () => {
     expect(pernas[1]!.transformacao?.espelha).toBe(true);
   });
 });
+
+describe('ordem entre deformação e matriz/espelho', () => {
+  it('deforma primeiro e espelha depois: o resultado é o mesmo do caminho manual', () => {
+    const defs: DeformadorResolvido[] = [{ tipo: 'curvar', eixo: 'z', para: 'x', angulo: Math.PI / 2 }];
+    const t: TransformacaoResolvida = { matriz: reflexao('x', 0.5), espelha: true };
+    const manual = caixaUnitaria();
+    aplicarDeformadores(manual, 0, 0, defs);
+    aplicarTransformacao(manual, 0, 0, t);
+    const combinado = caixaUnitaria();
+    aplicarTransformacoesDoItem(combinado, 0, 0, t, defs);
+    expect(combinado.positions).toEqual(manual.positions);
+    expect(combinado.normals).toEqual(manual.normals);
+    expect(combinado.indices).toEqual(manual.indices);
+  });
+
+  it('o espelho de uma peça curva fica simétrico em relação ao plano', () => {
+    const defs: DeformadorResolvido[] = [{ tipo: 'curvar', eixo: 'z', para: 'x', angulo: Math.PI / 3 }];
+    const fonte = caixaUnitaria();
+    aplicarDeformadores(fonte, 0, 0, defs);
+    const copia = caixaUnitaria();
+    aplicarTransformacoesDoItem(copia, 0, 0, { matriz: reflexao('x', 0.5), espelha: true }, defs);
+    // Cada vértice da cópia é o reflexo do vértice correspondente da fonte no plano x = 0,5.
+    for (let v = 0; v < fonte.positions.length / 3; v++) {
+      expect(copia.positions[v * 3]!).toBeCloseTo(1 - fonte.positions[v * 3]!, 12);
+      expect(copia.positions[v * 3 + 1]!).toBeCloseTo(fonte.positions[v * 3 + 1]!, 12);
+      expect(copia.positions[v * 3 + 2]!).toBeCloseTo(fonte.positions[v * 3 + 2]!, 12);
+    }
+  });
+});
+
+describe('matriz ao longo de curva', () => {
+  it('distribui as cópias pelo comprimento do caminho, inclusive nas pontas', () => {
+    const f = novo();
+    peca(f, 'base').matriz = { tipo: 'curva', quantidade: '3', pontos: [['0', '0', '0'], ['1000', '0', '0']], alinhar: false };
+    const res = resolverFamilia(f);
+    const copias = res.pecas.filter((p) => p.id === 'base');
+    expect(copias).toHaveLength(3);
+    expect(copias.map((c) => c.transformacao!.matriz[3])).toEqual([0, 0.5, 1]);
+    expect(copias.map((c) => c.transformacao!.matriz[7])).toEqual([0, 0, 0]);
+  });
+
+  it('alinhar gira a cópia para acompanhar a tangente', () => {
+    const f = novo();
+    peca(f, 'base').matriz = { tipo: 'curva', quantidade: '2', pontos: [['0', '0', '0'], ['0', '1000', '0']], alinhar: true };
+    const res = resolverFamilia(f);
+    const copias = res.pecas.filter((p) => p.id === 'base');
+    // Tangente em +Y: giro de 90° em Z leva o eixo local X para +Y.
+    expect(copias[1]!.transformacao!.matriz[0]).toBeCloseTo(0, 9);
+    expect(copias[1]!.transformacao!.matriz[4]).toBeCloseTo(1, 9);
+  });
+});
+
+describe('malha final com espelho e matriz', () => {
+  /** Caixa (m) dos vértices da cópia `indice` na malha composta. */
+  function caixaDaCopia(m: Malha, indice: number): { min: [number, number, number]; max: [number, number, number] } {
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (let t = 0; t < m.pecaDoTriangulo.length; t++) {
+      if (m.pecaDoTriangulo[t] !== indice) continue;
+      for (let k = 0; k < 3; k++) {
+        const v = m.indices[t * 3 + k]!;
+        for (let e = 0; e < 3; e++) {
+          const valor = m.positions[v * 3 + e]!;
+          if (valor < min[e]!) min[e] = valor;
+          if (valor > max[e]!) max[e] = valor;
+        }
+      }
+    }
+    return { min, max };
+  }
+
+  it('a cópia espelhada fica do outro lado do plano, com a malha refeita', () => {
+    const f = novo();
+    const p = peca(f, 'base');
+    p.origem = ['100', '0', '0'];
+    p.tamanho = ['100', '100'];
+    p.espelho = { eixo: 'x', posicao: '0', vivo: true };
+    const res = resolverFamilia(f);
+    const copias = res.pecas.filter((x) => x.id === 'base');
+    expect(copias).toHaveLength(2);
+    const malha = malhaDasPecas(res.pecas).solidas;
+    const fonte = caixaDaCopia(malha, res.pecas.indexOf(copias[0]!));
+    const espelho = caixaDaCopia(malha, res.pecas.indexOf(copias[1]!));
+    expect(fonte.min[0]).toBeCloseTo(0.1, 9);
+    expect(fonte.max[0]).toBeCloseTo(0.2, 9);
+    expect(espelho.min[0]).toBeCloseTo(-0.2, 9);
+    expect(espelho.max[0]).toBeCloseTo(-0.1, 9);
+  });
+});
+

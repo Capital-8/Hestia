@@ -1,5 +1,6 @@
 import { compilar } from './expressao.ts';
-import type { Familia, Peca } from './tipos.ts';
+import { adicionarParametro } from './edicaoParametros.ts';
+import type { Familia, Parametro, Peca } from './tipos.ts';
 import type { Corpo } from './tiposCorpo.ts';
 import {
   criarDeformadorPadrao,
@@ -160,7 +161,8 @@ export function definirEspelho(f: Familia, alvo: AlvoTransformacao, espelho: Esp
   if (typeof achado === 'string') return achado;
   const novo = { ...achado.item } as Peca | Corpo;
   if (espelho === null) delete (novo as { espelho?: Espelho }).espelho;
-  else novo.espelho = { ...espelho, vivo: espelho.vivo !== false };
+  // A cópia é sempre derivada (simetria ao vivo): `vivo` fica gravado como documentação, nunca como cópia congelada.
+  else novo.espelho = { ...espelho, vivo: true };
   return gravar(f, achado, novo);
 }
 
@@ -213,6 +215,175 @@ export function refletirDeltaEspelho(espelho: Espelho, delta: readonly [number, 
   const i = espelho.eixo === 'x' ? 0 : espelho.eixo === 'y' ? 1 : 2;
   saida[i] = -saida[i];
   return saida;
+}
+
+
+/** Campo de uma transformação que aceita virar parâmetro (a interface usa o mesmo caminho para ler e escrever). */
+export type CampoTransformacao =
+  | { tipo: 'deformador'; indice: number; campo: 'angulo' | 'escala' | 'distancia' }
+  | { tipo: 'grade-divisao'; indice: number; eixo: 0 | 1 | 2 }
+  | { tipo: 'grade-ponto'; indice: number; ponto: number; eixo: 0 | 1 | 2 }
+  | { tipo: 'matriz'; campo: 'quantidade' | 'angulo' }
+  | { tipo: 'matriz-passo'; eixo: 0 | 1 | 2 }
+  | { tipo: 'matriz-centro'; eixo: 0 | 1 | 2 }
+  | { tipo: 'matriz-ponto'; ponto: number; eixo: 0 | 1 | 2 }
+  | { tipo: 'espelho'; campo: 'posicao' };
+
+/** Texto atual do campo de transformação, ou `undefined` quando o caminho não existe naquele tipo de item. */
+export function lerCampoTransformacao(item: Peca | Corpo, campo: CampoTransformacao): string | undefined {
+  switch (campo.tipo) {
+    case 'deformador': {
+      const d = item.deformar?.[campo.indice];
+      if (d === undefined) return undefined;
+      if (d.tipo === 'grade') return undefined;
+      if (campo.campo === 'angulo' && (d.tipo === 'curvar' || d.tipo === 'torcer')) return d.angulo;
+      if (campo.campo === 'escala' && d.tipo === 'afunilar') return d.escala;
+      if (campo.campo === 'distancia' && d.tipo === 'inflar') return d.distancia;
+      return undefined;
+    }
+    case 'grade-divisao': {
+      const d = item.deformar?.[campo.indice];
+      return d?.tipo === 'grade' ? d.divisoes?.[campo.eixo] : undefined;
+    }
+    case 'grade-ponto': {
+      const d = item.deformar?.[campo.indice];
+      return d?.tipo === 'grade' ? d.pontos?.[campo.ponto]?.[campo.eixo] : undefined;
+    }
+    case 'matriz': {
+      if (item.matriz === undefined) return undefined;
+      if (campo.campo === 'quantidade') return item.matriz.quantidade;
+      return item.matriz.tipo === 'circular' ? item.matriz.angulo : undefined;
+    }
+    case 'matriz-passo': return item.matriz?.tipo === 'linear' ? item.matriz.passo[campo.eixo] : undefined;
+    case 'matriz-centro': return item.matriz?.tipo === 'circular' ? item.matriz.centro?.[campo.eixo] : undefined;
+    case 'matriz-ponto': return item.matriz?.tipo === 'curva' ? item.matriz.pontos[campo.ponto]?.[campo.eixo] : undefined;
+    case 'espelho': return item.espelho?.posicao;
+  }
+}
+
+/** Escreve o texto no campo (cópia nova do item) e devolve o motivo quando o caminho não existe. */
+export function escreverCampoTransformacao(item: Peca | Corpo, campo: CampoTransformacao, texto: string): string | null {
+  switch (campo.tipo) {
+    case 'deformador': {
+      const d = item.deformar?.[campo.indice];
+      if (d === undefined || d.tipo === 'grade') return `deformador ${campo.indice} não aceita ${campo.campo}`;
+      if (campo.campo === 'angulo' && (d.tipo === 'curvar' || d.tipo === 'torcer')) d.angulo = texto;
+      else if (campo.campo === 'escala' && d.tipo === 'afunilar') d.escala = texto;
+      else if (campo.campo === 'distancia' && d.tipo === 'inflar') d.distancia = texto;
+      else return `deformador ${campo.indice} não aceita ${campo.campo}`;
+      return null;
+    }
+    case 'grade-divisao': {
+      const d = item.deformar?.[campo.indice];
+      if (d?.tipo !== 'grade') return `deformador ${campo.indice} não é uma grade`;
+      d.divisoes = [...(d.divisoes ?? ['3', '3', '3'])] as [string, string, string];
+      d.divisoes[campo.eixo] = texto;
+      return null;
+    }
+    case 'grade-ponto': {
+      const d = item.deformar?.[campo.indice];
+      if (d?.tipo !== 'grade') return `deformador ${campo.indice} não é uma grade`;
+      const pontos = [...(d.pontos ?? [])];
+      const atual = pontos[campo.ponto] ?? ['0', '0', '0'];
+      const novo: [string, string, string] = [atual[0], atual[1], atual[2]];
+      novo[campo.eixo] = texto;
+      pontos[campo.ponto] = novo;
+      d.pontos = pontos;
+      return null;
+    }
+    case 'matriz': {
+      if (item.matriz === undefined) return 'a matriz não existe';
+      if (campo.campo === 'quantidade') item.matriz.quantidade = texto;
+      else if (item.matriz.tipo === 'circular') item.matriz.angulo = texto;
+      else return `a matriz ${item.matriz.tipo} não tem ângulo`;
+      return null;
+    }
+    case 'matriz-passo': {
+      if (item.matriz?.tipo !== 'linear') return 'a matriz não é linear';
+      item.matriz.passo[campo.eixo] = texto;
+      return null;
+    }
+    case 'matriz-centro': {
+      if (item.matriz?.tipo !== 'circular') return 'a matriz não é circular';
+      const centro: [string, string, string] = [item.matriz.centro?.[0] ?? '0', item.matriz.centro?.[1] ?? '0', item.matriz.centro?.[2] ?? '0'];
+      centro[campo.eixo] = texto;
+      item.matriz.centro = centro;
+      return null;
+    }
+    case 'matriz-ponto': {
+      if (item.matriz?.tipo !== 'curva') return 'a matriz não é ao longo de curva';
+      const pontos = item.matriz.pontos.map((p) => [...p] as [string, string, string]);
+      const atual = pontos[campo.ponto];
+      if (atual === undefined) return `ponto ${campo.ponto} não existe`;
+      atual[campo.eixo] = texto;
+      item.matriz.pontos = pontos;
+      return null;
+    }
+    case 'espelho': {
+      if (item.espelho === undefined) return 'o espelho não existe';
+      item.espelho.posicao = texto;
+      return null;
+    }
+  }
+}
+
+type TipoPromovido = 'angulo' | 'inteiro' | 'numero' | 'comprimento';
+
+function tipoDoCampo(campo: CampoTransformacao): TipoPromovido {
+  if (campo.tipo === 'deformador') return campo.campo === 'angulo' ? 'angulo' : campo.campo === 'escala' ? 'numero' : 'comprimento';
+  if (campo.tipo === 'grade-divisao') return 'inteiro';
+  if (campo.tipo === 'matriz' && campo.campo === 'quantidade') return 'inteiro';
+  if (campo.tipo === 'matriz' && campo.campo === 'angulo') return 'angulo';
+  return 'comprimento';
+}
+
+/**
+ * Promove o VALOR de um deformador, matriz ou espelho a parâmetro (ex.: "inclinação do encosto"). Número literal vira
+ * parâmetro do tipo do campo (ângulo, inteiro, número ou comprimento); fórmula vira parâmetro `numero` derivado, igual à
+ * promoção das medidas da peça. Com erro, a família fica exatamente como estava.
+ */
+export function promoverTransformacaoParaParametro(
+  f: Familia,
+  alvo: AlvoTransformacao,
+  campo: CampoTransformacao,
+  novoId: string,
+  nome: string,
+): string | null {
+  const achado = localizar(f, alvo);
+  if (typeof achado === 'string') return achado;
+  const texto = lerCampoTransformacao(achado.item, campo);
+  if (texto === undefined) return 'o campo não existe nesta transformação';
+  const limpo = texto.trim();
+  if (limpo === '') return 'o campo está vazio';
+
+  const numero = /^-?(?:\d+(?:\.\d+)?|\.\d+)$/.test(limpo) && Number.isFinite(Number(limpo)) ? Number(limpo) : undefined;
+  const tipo = tipoDoCampo(campo);
+  let parametro: Parametro;
+  if (numero === undefined) {
+    parametro = { id: novoId, nome, tipo: 'numero', escopo: 'tipo', padrao: 0, formula: texto, grupo: 'Derivados' };
+  } else if (tipo === 'angulo') {
+    parametro = { id: novoId, nome, tipo: 'angulo', escopo: 'tipo', padrao: numero, min: -360, max: 360, passo: 1 };
+  } else if (tipo === 'inteiro') {
+    const divisao = campo.tipo === 'grade-divisao';
+    parametro = { id: novoId, nome, tipo: 'inteiro', escopo: 'tipo', padrao: numero, min: divisao ? 2 : 1, max: divisao ? LIMITES_TRANSFORMACAO.divisaoGrade : LIMITES_TRANSFORMACAO.copias, passo: 1 };
+  } else if (tipo === 'numero') {
+    parametro = { id: novoId, nome, tipo: 'numero', escopo: 'tipo', padrao: numero };
+  } else {
+    parametro = { id: novoId, nome, tipo: 'comprimento', escopo: 'tipo', padrao: numero, min: -100000, max: 100000, passo: 1 };
+  }
+
+  const erroParametro = adicionarParametro(f, parametro);
+  if (erroParametro !== null) return erroParametro;
+
+  const novo = structuredClone(achado.item) as Peca | Corpo;
+  const erroCampo = escreverCampoTransformacao(novo, campo, novoId);
+  if (erroCampo !== null) {
+    f.parametros.pop();
+    return erroCampo;
+  }
+  const erroGravar = gravar(f, achado, novo);
+  if (erroGravar !== null) f.parametros.pop();
+  return erroGravar;
 }
 
 /** Verdadeiro quando o item tem alguma transformação nova (útil para marcar o painel e a lista). */
