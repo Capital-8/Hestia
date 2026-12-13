@@ -22,6 +22,7 @@ import {
 export {
   comandosAplicarMaterialNoElemento,
   comandosEditarMaterialNaInstancia,
+  comandosSubstituirMaterial,
   comandosTornarMaterialUnico,
 } from './materialAplicar.ts';
 
@@ -76,6 +77,11 @@ export interface OpcoesEscopoMaterial {
   substituirEmTodosElementos?: boolean;
   /** Nome opcional ao clonar material com Tornar único. */
   novoNome?: string;
+  /**
+   * Alcance do "Tornar único" em blocos e componentes: `'elemento'` troca todas as faces do elemento
+   * clicado que usam o material; `'face'` só a face (slot) clicada. Ausente = só a face clicada.
+   */
+  escopo?: 'elemento' | 'face';
 }
 
 /** Remove sufixo de sub-peça de entidade (`furn#0` -> `furn`). */
@@ -135,7 +141,7 @@ export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' |
   return blake3OfText(JSON.stringify(payload)).slice(0, 16);
 }
 
-function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ materialId: Id; origem: OrigemMaterialElemento }> {
+export function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ materialId: Id; origem: OrigemMaterialElemento }> {
   const out: Array<{ materialId: Id; origem: OrigemMaterialElemento }> = [];
   const push = (materialId: Id | undefined, origem: OrigemMaterialElemento): void => {
     if (typeof materialId === 'string' && materialId.length > 0) {
@@ -315,4 +321,72 @@ export function resolverSlotInstancia(
   }
 
   return undefined;
+}
+
+/** Resumo de uso de um material no projeto: contagem para o aviso do conta-gotas. */
+export interface ResumoUsoMaterial {
+  materialId: Id;
+  /** Faces/camadas/slots que usam o material (cada ocorrência conta uma). */
+  faces: number;
+  elementos: number;
+  pavimentos: number;
+  elementIds: Id[];
+  levelIds: Id[];
+}
+
+/** Conta onde o material é usado: faces, elementos e pavimentos distintos. */
+export function resumirUsoMaterial(project: Project, materialId: Id): ResumoUsoMaterial {
+  const base = baseMaterialIdDe(materialId);
+  const elementIds: Id[] = [];
+  const levels = new Set<Id>();
+  let faces = 0;
+  for (const id of Object.keys(project.elements).sort()) {
+    const el = project.elements[id];
+    if (!el) continue;
+    const n = coletarMateriaisDeElemento(project, el).filter((i) => i.materialId === base).length;
+    if (n === 0) continue;
+    faces += n;
+    elementIds.push(el.id);
+    const lv = (el as { levelId?: Id }).levelId;
+    if (typeof lv === 'string' && lv.length > 0) levels.add(lv);
+  }
+  return {
+    materialId: base,
+    faces,
+    elementos: elementIds.length,
+    pavimentos: levels.size,
+    elementIds,
+    levelIds: [...levels].sort(),
+  };
+}
+
+/** Slots (blocos/componentes) de um elemento cujo material efetivo é `materialId`. */
+export function slotsDoElementoComMaterial(project: Project, elementId: Id, materialId: Id): SlotId[] {
+  const base = baseMaterialIdDe(materialId);
+  const el = project.elements[baseEntityIdDe(elementId)];
+  const out: SlotId[] = [];
+  if (!el) return out;
+  if (el.kind === 'furniture') {
+    const furn = el as Furniture;
+    const asset = project.furniture?.assets[furn.assetId];
+    asset?.materials.forEach((fm, idx) => {
+      const slot = slotDeBloco(asset, idx);
+      const sob = furn.sobreposicoes?.[slot];
+      const efetivo = sob?.tipo === 'ref' ? sob.materialId : fm.name || `bloco:${slot}`;
+      if (efetivo !== undefined && baseMaterialIdDe(efetivo) === base && SLOT_RE.test(slot)) out.push(slot);
+    });
+  } else if (isComponent(el)) {
+    const comp = el as Component;
+    for (const v of Object.values(comp.values ?? {})) {
+      if (typeof v !== 'string' || !(v.startsWith('comp_') || v.startsWith('mat_'))) continue;
+      const slot = slotDeComponente(v);
+      const sob = comp.sobreposicoes?.[slot];
+      const efetivo = sob?.tipo === 'ref' ? sob.materialId : v;
+      if (baseMaterialIdDe(efetivo) === base && SLOT_RE.test(slot) && !out.includes(slot)) out.push(slot);
+    }
+    for (const [slot, sob] of Object.entries(comp.sobreposicoes ?? {})) {
+      if (sob.tipo === 'ref' && baseMaterialIdDe(sob.materialId) === base && SLOT_RE.test(slot) && !out.includes(slot)) out.push(slot);
+    }
+  }
+  return out;
 }
