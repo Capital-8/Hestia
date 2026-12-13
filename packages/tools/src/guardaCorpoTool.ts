@@ -2,9 +2,12 @@ import {
   DEFAULT_TIPO_GUARDA_CORPO_ID,
   LIMITES_GUARDA_CORPO,
   isGuardaCorpo,
+  isRamp,
+  isStair,
   makeGuardaCorpo,
   newId,
   type HospedeiroGC,
+  type HospedeiroManual,
   type Id,
   type LadoGC,
   type LadoHospedado,
@@ -20,6 +23,7 @@ import { segmentLengthDim } from './dims/providers/wall.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 import type { PointerInfo, PreviewItem, ToolEnv } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
+import { TracoGuardaCorpo3d } from './railingTool3d.ts';
 
 /** Lado ligado nos dois lados de uma escada ou rampa, nos lances e nos patamares (o padrão do botão de criar). */
 const LIGADO: LadoHospedado = { lance: true, patamar: true };
@@ -83,22 +87,91 @@ export function removerGuardaCorpoDeHospedeiro(env: Pick<ToolEnv, 'project' | 'e
 export class GuardaCorpoTool extends ToolBase {
   readonly id = 'railing';
   readonly label = 'Guarda-corpo';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_railing');
   }
   private readonly r = new RascunhoPolilinha();
   private last: Vec2 | null = null;
+  /** Traço 3D (onda 2): caminho ou hospedagem automática em escada/rampa/borda de laje. */
+  private readonly t3d = new TracoGuardaCorpo3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    typeId: () => tipoGuardaCorpoValido(this.env.project(), this.env.options().railingTypeId ?? null),
+    altura: () => this.alturaDoTipo(),
+    criarManual: (pontos, levelId, cotaBase, uso, referenciaId) => this.criarManual3d(pontos, levelId, cotaBase, uso, referenciaId),
+    criarHospedado: (hostId, tipo) => this.criarHospedado3d(hostId, tipo),
+  });
+
+  /** Caminho manual no 3D: um só `addGuardaCorpo` (um passo de desfazer), com a cota do primeiro ponto. */
+  private criarManual3d(pontos: PontoCaminhoGC[], levelId: Id, cotaBase: number, uso: HospedeiroManual['uso'], referenciaId: Id | undefined): { id: Id } | { error: string } {
+    const p = this.env.project();
+    const typeId = tipoGuardaCorpoValido(p, this.env.options().railingTypeId ?? null);
+    if (!typeId) return { error: this.t('tl_msg_railing_no_type') };
+    const gc = makeGuardaCorpo({
+      id: newId('gc'), levelId, typeId, cotaBase,
+      hospedeiro: {
+        tipo: 'manual', uso, caminho: pontos, fechado: false, ladoDeslocamento: 'esquerdo',
+        ...(referenciaId ? { referenciaId } : {}),
+      },
+    });
+    this.env.transaction(this.t('tl_undo_create_railing'), () => this.env.exec({ type: 'addGuardaCorpo', guardaCorpo: gc }));
+    this.env.setSelection([gc.id]);
+    return { id: gc.id };
+  }
+
+  /** Escada/rampa sob o clique: um `addGuardaCorpo` hospedado, nos dois lados e com a base no degrau. */
+  private criarHospedado3d(hostId: Id, tipo: 'escada' | 'rampa'): { id: Id } | { error: string } {
+    const p = this.env.project();
+    const e = p.elements[hostId];
+    if (temGuardaCorpoDeHospedeiro(p, hostId)) return { error: this.t('tl_msg_railing_host_exists') };
+    const host: HospedeiroGC | null = tipo === 'escada' && isStair(e)
+      ? { tipo: 'escada', escadaId: hostId, lados: ladosAmbosGC(), posicaoBase: 'degrau' }
+      : tipo === 'rampa' && isRamp(e)
+        ? { tipo: 'rampa', rampaId: hostId, lados: ladosAmbosGC(), posicaoBase: 'degrau' }
+        : null;
+    if (!host) return { error: this.t('tl_msg_railing_no_host') };
+    const levelId = e && 'levelId' in e ? (e as { levelId: Id }).levelId : this.env.levelId();
+    let out: { id: Id } | { error: string } | undefined;
+    this.env.transaction(this.t('tl_undo_create_railing'), () => {
+      out = criarGuardaCorpo(this.env, levelId, host, { typeId: this.env.options().railingTypeId ?? null, noMessage: this.t('tl_msg_railing_no_type') });
+    });
+    return out ?? { error: this.t('tl_msg_railing_no_type') };
+  }
 
   protected reset(): void {
     this.r.limpar();
     this.last = null;
     this.items = [];
     this.inf = null;
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.r.ativo;
+    return this.r.ativo || this.t3d.ativo();
   }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor). */
+  private est3d(p: PointerInfo): boolean { return p.ray3d !== undefined || p.hitZ !== undefined; }
+
+  /** Altura do tipo ativo (a prévia mostra a altura real). */
+  private alturaDoTipo(): number {
+    const p = this.env.project();
+    const id = tipoGuardaCorpoValido(p, this.env.options().railingTypeId ?? null);
+    return (id ? p.tiposGuardaCorpo?.[id]?.altura : undefined) ?? 1.1;
+  }
+
+  preview3d() { return this.t3d.previsao(); }
+
+  /** Tab no 3D alterna o campo (comprimento/ângulo/altura); na planta, o padrão. */
+  override tab(reverso?: boolean): void {
+    if (this.t3d.ativo()) { this.env.say(this.t3d.tab()); return; } super.tab(reverso);
+  }
+
+  /** Setas no 3D escolhem o eixo X/Y/Z (Shift trava o último). */
+  onKey(tecla: string): boolean { return this.t3d.tecla(tecla); }
 
   /** Captura no núcleo comum: o último ponto vira `from` (Orto, Polar, perpendicular e rastreios, como na parede). */
   private snapGC(p: PointerInfo): Vec2 {
@@ -106,6 +179,7 @@ export class GuardaCorpoTool extends ToolBase {
   }
 
   override move(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.mover(p); return; }
     const q = this.snapGC(p);
     this.last = q;
     const pts = this.r.pts;
@@ -126,10 +200,12 @@ export class GuardaCorpoTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    if (this.t3d.ativo()) return this.t3d.prompt();
     return this.r.ativo ? this.t('tl_inp_length') : null;
   }
 
   override click(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.clique(p); return; }
     this.acrescentar(this.snapGC(p));
   }
 
@@ -144,6 +220,10 @@ export class GuardaCorpoTool extends ToolBase {
 
   /** `C` fecha o laço (com três pontos ou mais) e conclui. */
   override type(text: string): boolean {
+    if (this.t3d.ativo()) {
+      if (text.toLowerCase() === 'c') { this.t3d.confirmar(); return true; }
+      return this.t3d.digitou(text);
+    }
     if (text.toLowerCase() === 'c' && this.r.pts.length >= 3) {
       this.finish(true);
       return true;
@@ -158,9 +238,16 @@ export class GuardaCorpoTool extends ToolBase {
 
   /** Enter conclui o caminho aberto (com dois pontos ou mais). */
   override confirm(): void {
+    if (this.t3d.ativo()) { this.t3d.confirmar(); return; }
     if (this.r.pts.length >= 2) this.finish(false);
     else if (this.r.pts.length === 1) this.env.say(this.t('tl_msg_railing_min'));
     else super.confirm();
+  }
+
+  /** Esc cancela o caminho do 3D sem gravar; sem caminho, sai como as demais. */
+  override cancel(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
+    super.cancel();
   }
 
   private finish(fechado: boolean): void {

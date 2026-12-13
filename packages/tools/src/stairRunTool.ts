@@ -14,6 +14,9 @@ import { DEFAULT_STAIR_RUN_OPTIONS, planStairRun, planStairRunFree, type StairRu
 import { planSpiralRun, SPIRAL_DEFAULT_INNER, SPIRAL_MIN_SWEEP, wrapAngle, type SpiralPlan } from './stairSpiralRun.ts';
 import { stairTypeForShape } from './stairRunTypes.ts';
 import { StairLiveSession, type StairLiveConfig, type StairLiveEvent } from './stairLiveSession.ts';
+import { TracoEscada3d } from './stairTool3d.ts';
+import { dadosDaEscada3d } from './stairTool3dDono.ts';
+import { gravarEscada3d, type GravacaoEscada3d } from './stairGravar3d.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
 import { fmtNumLang, t as translate, type Lang } from './i18n.ts';
 
@@ -79,6 +82,8 @@ function caracolItems(plan: SpiralPlan, cur: Vec2, units: ResolvedUnits, ctx: Tr
 export class StairRunTool extends ToolBase {
   readonly id = 'stairrun';
   readonly label = 'Escada (reta/L/U/caracol)';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_stair_run');
   }
@@ -89,6 +94,16 @@ export class StairRunTool extends ToolBase {
   private session: StairLiveSession | null = null;
   /** N e T fixados pelo "Ajustar" (tecla A); limpos ao reiniciar a ferramenta. */
   private fixed: StairFixed | undefined;
+  /** Traço 3D (onda 2): clique-clique do lance, patamar ao encadear e prévia com os degraus. */
+  private readonly t3d = new TracoEscada3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    dados: () => dadosDaEscada3d(this.env, this.opts.typeId),
+    opcoes: () => this.creation(),
+    gravar: (g: GravacaoEscada3d) => gravarEscada3d(this.env, g, this.t('tl_undo_create_stair')),
+    encadear: () => this.env.options().chain !== false,
+  });
 
   private get opts(): StairRunToolOptions {
     return this.env.options().stairRun ?? DEFAULT_STAIR_RUN_OPTIONS;
@@ -114,10 +129,21 @@ export class StairRunTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.sp = emptySpiral();
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.origin !== null || (this.session?.state ?? 'IDLE') !== 'IDLE';
+    return this.origin !== null || (this.session?.state ?? 'IDLE') !== 'IDLE' || this.t3d.ativo();
+  }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor). */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Prévia da escada no 3D (degraus, guias e o rótulo do lance). */
+  preview3d() {
+    return this.t3d.previsao();
   }
 
   override start(): void {
@@ -134,6 +160,7 @@ export class StairRunTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    if (this.t3d.ativo()) return this.t3d.prompt();
     if (this.free) return this.session?.state === 'ORIGIN' || this.session?.state === 'DRAWING' ? this.t('tl_inp_length_m') : null;
     if (this.spiralOn) {
       if (this.origin === null) return null;
@@ -144,6 +171,7 @@ export class StairRunTool extends ToolBase {
 
   /** Enter: no desenho livre conclui (com aviso se faltam espelhos); nos demais, o padrão da base. */
   override confirm(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     if (this.free && this.session && this.session.state !== 'IDLE') {
       this.handleLive(this.session.finish());
       return;
@@ -163,6 +191,7 @@ export class StairRunTool extends ToolBase {
 
   /** Esc: descarta o rascunho da escada livre; um 2º Esc sai da ferramenta (como nas demais). */
   override cancel(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     if (this.free && this.busy()) {
       this.reset();
       this.items = [];
@@ -236,7 +265,19 @@ export class StairRunTool extends ToolBase {
     return true;
   }
 
+  /** Tab no 3D alterna o campo (comprimento/ângulo/altura); na planta, o padrão. */
+  override tab(reverso?: boolean): void {
+    if (this.t3d.ativo()) { this.env.say(this.t3d.tab()); return; }
+    super.tab(reverso);
+  }
+
+  /** Setas no 3D escolhem o eixo X/Y/Z (Shift trava o último). */
+  onKey(tecla: string): boolean {
+    return this.t3d.tecla(tecla);
+  }
+
   override move(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.mover(p); return; }
     if (this.free) {
       this.liveMove(p);
       return;
@@ -257,6 +298,7 @@ export class StairRunTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.clique(p); return; }
     if (this.free) {
       this.liveClick(p);
       return;
@@ -285,6 +327,7 @@ export class StairRunTool extends ToolBase {
    * depois a varredura (graus), com o sentido do primeiro movimento ou o da opção. Na escada livre: o comprimento.
    */
   override type(text: string): boolean {
+    if (this.t3d.ativo()) return this.t3d.digitou(text);
     if (this.free) return this.liveType(text);
     if (this.spiralOn) return this.spiralType(text);
     if (this.origin === null) return false;

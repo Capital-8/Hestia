@@ -12,6 +12,7 @@ import { rotuloInclinacao, textoResultaInclinacao } from './rampLiveMessages.ts'
 import { DEFAULT_RAMP_OPTIONS, type RampToolOptions } from './rampOptions.ts';
 import { RampLiveSession, type LiveEvent, type RampLiveConfig } from './rampLiveSession.ts';
 import { rampPartsPreview } from './rampPreview.ts';
+import { gravarRampa3d, TracoRampa3d } from './rampTool3d.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
 import { fmtNumLang, type Lang } from './i18n.ts';
 
@@ -36,6 +37,8 @@ const flightsText = (n: number, lang: Lang): string => (lang === 'en' ? `${n} ${
 export class RampTool extends ToolBase {
   readonly id = 'ramp';
   readonly label = 'Rampa';
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_ramp');
   }
@@ -44,6 +47,14 @@ export class RampTool extends ToolBase {
   private session: RampLiveSession | null = null;
   /** Dados da última chamada de `build` para o rótulo ao vivo (falta/sobra); evita recalcular o desnível. */
   private live: { H: number; type: RampType; mode: RampInputMode; slope: number | undefined } | null = null;
+  /** Traço 3D (onda 2): clique-clique do lance com a inclinação e o patamar do tipo. */
+  private readonly t3d = new TracoRampa3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    dados: () => { const p = this.env.project(); const id = rampTypeId(p, this.opts.typeId); return { type: id ? p.rampTypes[id] ?? null : null, opts: this.opts }; },
+    gravar: (plan, input) => gravarRampa3d(this.env, plan, input, this.t('tl_undo_create_ramp')),
+  });
 
   private get opts(): RampToolOptions {
     return this.env.options().ramp ?? DEFAULT_RAMP_OPTIONS;
@@ -58,11 +69,18 @@ export class RampTool extends ToolBase {
     this.session?.cancel();
     this.items = [];
     this.inf = null;
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.origin !== null || (this.session?.state ?? 'IDLE') !== 'IDLE';
+    return this.origin !== null || (this.session?.state ?? 'IDLE') !== 'IDLE' || this.t3d.ativo();
   }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor). */
+  private est3d(p: PointerInfo): boolean { return p.ray3d !== undefined || p.hitZ !== undefined; }
+
+  /** Prévia da rampa no 3D (lance, patamar, inclinação e aviso de máxima). */
+  preview3d() { return this.t3d.previsao(); }
 
   override start(): void {
     this.reset();
@@ -78,12 +96,14 @@ export class RampTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    if (this.t3d.ativo()) return this.t3d.prompt();
     if (this.free) return this.session?.state === 'ORIGIN' || this.session?.state === 'DRAWING' ? this.t('tl_inp_length_m') : null;
     return this.origin !== null ? this.t('tl_inp_angle') : null;
   }
 
   /** Enter: no desenho livre conclui (com aviso se falta desnível); nos demais, o padrão da base. */
   override confirm(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     if (this.free && this.session && this.session.state !== 'IDLE') {
       this.handleLive(this.session.finish());
       return;
@@ -93,6 +113,7 @@ export class RampTool extends ToolBase {
 
   /** Esc: descarta o rascunho; um 2º Esc sai da ferramenta (como nas demais). */
   override cancel(): void {
+    if (this.t3d.ativo()) { this.t3d.encerrar(); return; }
     if (this.free && this.busy()) {
       this.reset();
       this.items = [];
@@ -150,7 +171,16 @@ export class RampTool extends ToolBase {
     else this.env.options().ramp = next;
   }
 
+  /** Tab no 3D alterna o campo (comprimento/ângulo/altura); na planta, o padrão. */
+  override tab(reverso?: boolean): void {
+    if (this.t3d.ativo()) { this.env.say(this.t3d.tab()); return; } super.tab(reverso);
+  }
+
+  /** Setas no 3D escolhem o eixo X/Y/Z (Shift trava o último). */
+  onKey(tecla: string): boolean { return this.t3d.tecla(tecla); }
+
   override move(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.mover(p); return; }
     if (this.free) {
       this.liveMove(p);
       return;
@@ -204,6 +234,7 @@ export class RampTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.est3d(p)) { this.items = []; this.t3d.clique(p); return; }
     if (this.free) {
       this.liveClick(p);
       return;
@@ -223,6 +254,7 @@ export class RampTool extends ToolBase {
   }
 
   override type(text: string): boolean {
+    if (this.t3d.ativo()) return this.t3d.digitou(text);
     if (this.free) return this.liveType(text);
     if (this.origin === null) return false;
     const v = parseNumber(text);

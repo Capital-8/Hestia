@@ -28,14 +28,15 @@ const P = (tresD: SuporteTresD, corte = false): ModosDaFerramenta => ({ planta: 
 export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   select: P('sim', true),
   // Desenho de modelo que o 3D ainda não faz: o aviso substitui o "cai na seleção".
-  stair: P('nao'), stairrun: P('nao'),
+  // Escada, rampa e guarda-corpo desenham na vista 3D (onda 2): lance a lance, com patamar e hospedagem.
+  stair: P('sim'), stairrun: P('sim'),
   // Parede desenha na vista 3D (onda 2): plano de trabalho, snaps e prévia iguais ao clique.
   wall: P('sim'),
   // Pilar, viga e sapata inseridos direto na vista 3D (onda 2), pela base comum.
   column: P('sim'), beam: P('sim'), footing: P('sim'),
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada.
   door: P('sim'), window: P('sim'),
-  ramp: P('nao'), railing: P('nao'), room: P('nao'), roomsep: P('nao'), slope: P('comoSelecao'), mass: P('comoSelecao'),
+  ramp: P('sim'), railing: P('sim'), room: P('nao'), roomsep: P('nao'), slope: P('comoSelecao'), mass: P('comoSelecao'),
   // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
   floor: P('sim'), slab: P('sim'), ceiling: P('sim'), roof: P('sim'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
   // Já funcionam no 3D (declaram pick3d + hover3d/preview3d ou só pick3d).
