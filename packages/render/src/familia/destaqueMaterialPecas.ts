@@ -62,7 +62,7 @@ export class DestaqueMaterialPecas {
     const passo = (): void => {
       const ms = performance.now() - inicio;
       const t = Math.min(1, ms / PULSO_MS);
-      this.preenchimento.opacity = ms >= PULSO_MS ? 0 : 0.42 * (0.5 - 0.5 * Math.cos(Math.PI * 4 * t)) * (1 - t * t * 0.5);
+      this.preenchimento.opacity = ms >= PULSO_MS ? 0.2 : 0.2 + 0.4 * (0.5 - 0.5 * Math.cos(Math.PI * 4 * t)) * (1 - t * t * 0.5);
       this.redesenhar();
       if (ms < PULSO_MS) this.raf = requestAnimationFrame(passo);
     };

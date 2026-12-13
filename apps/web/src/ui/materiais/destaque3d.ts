@@ -49,11 +49,15 @@ interface Estado {
 }
 const estados = new WeakMap<THREE.Object3D, Estado>();
 
-/** Opacidade do preenchimento no instante `ms` do pulso (0 fora do pulso). */
+/** Tinta que fica depois do pulso (com a casa inteira na tela, só o contorno some). */
+export const DESTAQUE_TINTA_FIXA = 0.2;
+const PICO = 0.6;
+
+/** Opacidade do preenchimento no instante `ms` do pulso; depois do pulso fica a tinta fixa. */
 export function opacidadeDoPulso(ms: number): number {
-  if (ms >= DESTAQUE_PULSO_MS || ms < 0) return 0;
+  if (ms >= DESTAQUE_PULSO_MS || ms < 0) return DESTAQUE_TINTA_FIXA;
   const t = ms / DESTAQUE_PULSO_MS;
-  return 0.42 * (0.5 - 0.5 * Math.cos(Math.PI * 4 * t)) * (1 - t * t * 0.5);
+  return DESTAQUE_TINTA_FIXA + (PICO - DESTAQUE_TINTA_FIXA) * (0.5 - 0.5 * Math.cos(Math.PI * 4 * t)) * (1 - t * t * 0.5);
 }
 
 export function desligarDestaque3d(root: THREE.Object3D): void {
