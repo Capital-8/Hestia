@@ -3,6 +3,7 @@ import type { Vec2 } from '@hestia/geom';
 import { avaliarEncontro, bitolaPermitida, declividadePadraoDoTubo, tipoSemConexoes, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, formatQuantity, isComponent, notaDe, unitsOf, type Component, type Id } from '@hestia/model';
 import { ToolBase } from './base.ts';
+import { contextoDeTraco } from './desenhoPolilinha.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { CONFIG_TUBO, type ConfigTraco, type OpcoesTraco } from './tuboToolConfig.ts';
 import { alertaDeAngulo, avisoComSugestao, itensDoBloqueio, type BloqueioTubo } from './tuboBloqueio.ts';
@@ -224,7 +225,7 @@ export class TuboTool extends ToolBase {
       at = { x: diretoNaPorta.lig.posicaoMundo[0], y: diretoNaPorta.lig.posicaoMundo[1] };
       this.inf = { point: at, kind: 'endpoint', guides: [] };
     } else {
-      const snapped = this.snap(p, de ? { from: de } : {}).point;
+      const snapped = this.snap(p, contextoDeTraco(de)).point;
       if (de && (p.shift || this.env.options().orthoLock)) {
         at = Math.abs(snapped.x - de.x) >= Math.abs(snapped.y - de.y) ? { x: snapped.x, y: de.y } : { x: de.x, y: snapped.y };
       } else if (de) {

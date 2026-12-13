@@ -25,6 +25,13 @@ const RAIO_PICK = 12;
 /** Escala de leitura da tela: 1 px = 2 mm (só para o desenho e o arrasto). */
 const MM_POR_PX = 2;
 
+/** Cor do tema para o canvas (que não aceita `var(--...)`): lê o valor calculado do token, com reserva segura. */
+function corDoToken(canvas: HTMLCanvasElement, nome: string, reserva: string): string {
+  if (typeof window === 'undefined') return reserva;
+  const v = getComputedStyle(canvas).getPropertyValue(nome).trim();
+  return v || reserva;
+}
+
 function numeroDaFormula(v: string | undefined): number {
   if (v === undefined) return 0;
   const limpo = v.trim();
@@ -52,12 +59,19 @@ function desenhar(
   const [coluna, linha] = eixosDoPlano(plano);
   const util = LADO - 2 * MARGEM;
 
+  const corAcento = corDoToken(canvas, '--accent', 'blue');
+  const corFundo = corDoToken(canvas, '--sheet', 'white');
+  const corMoldura = corDoToken(canvas, '--line-strong', 'gray');
+  const corGrade = corDoToken(canvas, '--line', 'gray');
+
   // Moldura e linhas da grade.
-  ctx.strokeStyle = 'rgba(120,120,120,0.55)';
+  ctx.globalAlpha = 0.55;
+  ctx.strokeStyle = corMoldura;
   ctx.lineWidth = 1;
   ctx.strokeRect(MARGEM, MARGEM, util, util);
   const [dx, dy] = divisoes;
-  ctx.strokeStyle = 'rgba(120,120,120,0.25)';
+  ctx.globalAlpha = 0.25;
+  ctx.strokeStyle = corGrade;
   for (let i = 1; i < dx - 1; i++) {
     const x = MARGEM + (i / (dx - 1)) * util;
     ctx.beginPath();
@@ -73,6 +87,7 @@ function desenhar(
     ctx.stroke();
   }
 
+  ctx.globalAlpha = 1;
   const visiveis = pontosDaCamada(divisoes, camada);
   const posicoes: Array<{ ponto: PontoTela; x: number; y: number }> = [];
   for (const ponto of visiveis) {
@@ -85,8 +100,8 @@ function desenhar(
     posicoes.push({ ponto, x, y });
     const ativo = ponto.indice === selecionado;
     ctx.beginPath();
-    ctx.fillStyle = ativo ? '#0078d4' : '#ffffff';
-    ctx.strokeStyle = ativo ? '#005a9e' : '#0078d4';
+    ctx.fillStyle = ativo ? corAcento : corFundo;
+    ctx.strokeStyle = corAcento;
     ctx.lineWidth = 1.5;
     ctx.arc(x, y, ativo ? 5 : 4, 0, Math.PI * 2);
     ctx.fill();
