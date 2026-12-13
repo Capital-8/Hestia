@@ -37,7 +37,7 @@ import { armazenamentoDoNavegador } from './meusModelos.ts';
  */
 export type VistaFamilia = '3d' | 'frente' | 'lateral' | 'planta';
 export type DetalheFamilia = 'grosso' | 'medio' | 'fino';
-export type DialogoFamilia = null | 'parametros' | 'tipos' | 'pecas' | 'novo' | 'catalogo' | 'catalogoMep' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz';
+export type DialogoFamilia = null | 'parametros' | 'tipos' | 'pecas' | 'novo' | 'catalogo' | 'catalogoMep' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz' | 'trocarPeca';
 export type EixoCorte = 'x' | 'y' | 'z';
 
 export interface Corte {

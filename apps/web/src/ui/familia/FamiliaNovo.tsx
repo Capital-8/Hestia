@@ -1,68 +1,142 @@
-import { criarFamiliaCaixaria, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
-import { useEffect, useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
+import { BIBLIOTECA_BASE, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
-import { FamiliaNovoCartao } from './FamiliaNovoCartao.tsx';
-import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
-import { agruparPorDisciplina, CATEGORIAS, criarCopiaDeFamilia, DISCIPLINAS_GALERIA, disciplinaDaFamilia, ehModeloDeCaixaria, FAMILIAS_GALERIA, filtrarFamilias, fonteDaGaleria, type CategoriaGaleria, type DisciplinaGaleria } from './familiaNovo.ts';
-import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
-import { modelosBase, type ChaveModelo } from './modelosBase.ts';
+import { Icon } from '../Icon.tsx';
+import { MINIATURA_LG, MINIATURA_SM } from '../miniaturas.ts';
+import { Aviso, Botao, CampoTexto, Dica, Lista } from '../kit/index.ts';
+import { camadasDaFamilia } from './camadas.ts';
+import { copiaParaTipo, familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, pontoDePartida, tipoCriador, tiposCriador, familiaDeMalhaImportada, type TipoCriadorId } from './criadorMoveis.ts';
+import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, type RecenteCriador } from './criadorRecentes.ts';
+import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
+import { normalizarTexto, registrarIdAberto } from './familiaNovo.ts';
 import { useFamilia } from './familiaStore.ts';
+import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
+import { lerMeusModelosDoNavegador } from './meusModelos.ts';
 import { Janela } from './FamiliaJanela.tsx';
-import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelos, lerMeusModelosDoNavegador, mesclarMeusModelos, removerModeloDoNavegador } from './meusModelos.ts';
 import './familiaNovo.css';
 
-/** Diálogo "Novo módulo": árvore de categorias, busca e galeria da biblioteca base (mais "Meus modelos"). */
+/*
+ * Tela inicial do criador de móveis (0.2.9): "Novo componente" em três colunas — começar por tipo, começar de um
+ * modelo (galeria filtrada, com miniaturas) e recentes + abrir arquivo. Um clique abre o MESMO editor com o móvel
+ * padrão do tipo; os tipos sem modelo na biblioteca abrem com um corpo simples paramétrico. Sem assistente passo a passo.
+ */
 
-function contarPorCategoria(familias: readonly Familia[]): Record<CategoriaGaleria, number> {
-  const contagem: Partial<Record<CategoriaGaleria, number>> = { todas: familias.length, meus: 0 };
-  for (const f of familias) contagem[f.categoria] = (contagem[f.categoria] ?? 0) + 1;
-  return contagem as Record<CategoriaGaleria, number>;
-}
+type TipoFiltro = 'todos' | 'meus' | TipoCriadorId;
 
-/** Chave de rótulo de cada disciplina do filtro (o `t` precisa de uma chave literal). */
-const ROTULO_DISCIPLINA: Record<string, ChaveModelo> = {
-  arquitetura: 'galeria_disc_arquitetura',
-  hidrossanitario: 'galeria_disc_hidrossanitario',
-  eletrico: 'galeria_disc_eletrico',
-  hvac: 'galeria_disc_hvac',
-  estrutura: 'galeria_disc_estrutura',
+const ICONE_TIPO: Readonly<Record<TipoCriadorId, string>> = {
+  armario: 'front',
+  guarda_roupa: 'door',
+  cozinha: 'layers',
+  estante: 'layers',
+  painel: 'slab',
+  sofa: 'style',
+  poltrona: 'style',
+  puff: 'cube',
+  cama: 'front',
+  colchao: 'slab',
+  travesseiro: 'cube',
+  cabeceira: 'wall',
+  cadeira: 'column',
+  banqueta: 'column',
+  banco: 'column',
+  mesa: 'slab',
+  branco: 'plus',
+  importado: 'open',
 };
 
-function contarPorDisciplina(familias: readonly Familia[]): Record<string, number> {
-  const contagem: Record<string, number> = {};
-  for (const f of familias) contagem[disciplinaDaFamilia(f)] = (contagem[disciplinaDaFamilia(f)] ?? 0) + 1;
-  return contagem;
+const corDoRetangulo = (r: RetanguloMiniatura): string => {
+  if (r.vazio) return 'var(--fam-fundo)';
+  if (r.papel === 'porta' || r.papel === 'frente_gaveta') return 'var(--fam-porta)';
+  if (r.papel === 'tampo') return 'var(--fam-tampo)';
+  if (r.papel === 'fundo' || r.papel === 'generica') return 'var(--fam-fundo)';
+  return 'var(--fam-corpo)';
+};
+
+function Miniatura({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement {
+  const miniatura = useMemo(() => miniaturaDaFamilia(familia, largura, altura), [familia, largura, altura]);
+  return (
+    <svg viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} width={largura} height={altura} aria-hidden="true">
+      {miniatura.retangulos.map((r, i) => (
+        <rect key={`${r.papel}-${i}`} x={r.x} y={r.y} width={r.w} height={r.h} fill={corDoRetangulo(r)} fillOpacity={r.vazio ? 0.28 : 0.92} stroke="var(--line-strong)" strokeWidth={0.5} />
+      ))}
+    </svg>
+  );
+}
+
+/** Cartão da galeria: um clique abre o modelo (cópia editável) no mesmo editor. */
+function CartaoModelo({ familia, aoAbrir }: { familia: Familia; aoAbrir: () => void }): ReactElement {
+  const { t } = useT();
+  return (
+    <button type="button" className="fam-criador-card" onClick={aoAbrir} title={t('cr_modelo_de', { nome: familia.nome })}>
+      <span className="fam-criador-card-img"><Miniatura familia={familia} largura={MINIATURA_LG.largura} altura={MINIATURA_LG.altura} /></span>
+      <b>{familia.nome}</b>
+      <small>{familia.descricao ?? ''}</small>
+    </button>
+  );
+}
+
+function RecenteLinha({ recente, aoAbrir, aoRemover }: { recente: RecenteCriador; aoAbrir: () => void; aoRemover: () => void }): ReactElement {
+  const { t } = useT();
+  const tipo = tipoCriador(recente.tipo);
+  return (
+    <li className="fam-criador-recente">
+      <button type="button" className="fam-criador-recente-abrir" onClick={aoAbrir} title={t('cr_modelo_de', { nome: recente.familia.nome })}>
+        <Miniatura familia={recente.familia} largura={MINIATURA_SM.largura} altura={MINIATURA_SM.altura} />
+        <span className="fam-criador-recente-txt">
+          <b>{recente.familia.nome}</b>
+          {tipo !== undefined && <small>{t(tipo.rotulo)}</small>}
+        </span>
+      </button>
+      <Botao variante="icon" icone="close" aria-label={t('cr_remover_recente')} title={t('cr_remover_recente')} onClick={aoRemover} />
+    </li>
+  );
+}
+
+/** Abre a família no MESMO editor de famílias, com a aba principal do tipo e a primeira forma/peça selecionada. */
+function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
+  if (tipo !== null) familia.criadorTipo = tipo;
+  registrarIdAberto(familia.id);
+  const estado = useFamilia.getState();
+  estado.novaFamilia(familia);
+  const camadas = camadasDaFamilia(familia.categoria, familia.criadorTipo);
+  estado.set({ dialogo: null, vista: '3d', modo3d: 'selecionar', vaosMarcados: [], camadaAtiva: camadas[0]!, alvoSelecao: 'peca' });
+  estado.selecionarPeca(familia.pecas[0]?.id ?? null);
 }
 
 export function FamiliaNovo(): ReactElement {
-  const [categoria, setCategoria] = useState<CategoriaGaleria>('todas');
-  const [disciplina, setDisciplina] = useState<DisciplinaGaleria>('todas');
-  const [busca, setBusca] = useState('');
-  const [meus, setMeus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
-  const [sel, setSel] = useState<string | null>(null);
-  /** Remoção de família em uso no projeto: o primeiro clique no × só troca o rótulo; o segundo apaga. */
-  const [pedido, setPedido] = useState<{ id: string; usados: number } | null>(null);
-  const [aviso, setAviso] = useState<{ texto: string; erro: boolean } | null>(null);
   const { t } = useT();
-
-  const partidas = useMemo(() => modelosDePartida(), []);
-  /** Modelos-base primeiro, depois a biblioteca; a ordem final agrupa por disciplina. */
-  const galeria = useMemo(() => agruparPorDisciplina([...modelosBase(t), ...FAMILIAS_GALERIA]), [t]);
-  const contagem = useMemo(() => {
-    const c = contarPorCategoria(galeria);
-    return { ...c, todas: (c.todas ?? 0) + partidas.length, marcenaria: (c.marcenaria ?? 0) + partidas.length, partida: partidas.length, meus: meus.length };
-  }, [galeria, meus.length, partidas.length]);
-  const contagemDisciplina = useMemo(() => contarPorDisciplina([...partidas, ...galeria]), [partidas, galeria]);
-  const fonte = useMemo(() => fonteDaGaleria(categoria, galeria, partidas, meus), [categoria, galeria, partidas, meus]);
-  const lista = useMemo(() => filtrarFamilias(fonte, categoria, busca, disciplina), [fonte, categoria, busca, disciplina]);
-  // A galeria abre com poucos cartões e completa em tempo ocioso: a primeira pintura não resolve centenas de miniaturas.
-  const chaveFiltro = `${categoria}|${disciplina}|${busca}`;
+  const [filtro, setFiltro] = useState<TipoFiltro>('todos');
+  const [busca, setBusca] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+  const [recentes, setRecentes] = useState<RecenteCriador[]>(() => lerRecentesDoNavegador());
+  const [meus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
   const [limite, setLimite] = useState(LOTE_INICIAL_GALERIA);
+  const arquivoRef = useRef<HTMLInputElement | null>(null);
+  const modelo3dRef = useRef<HTMLInputElement | null>(null);
+
+  const todas = useMemo(() => {
+    const mapa = new Map<string, Familia>();
+    for (const f of [...meus, ...modelosDePartida(), ...BIBLIOTECA_BASE]) {
+      if (!mapa.has(f.id) && familiasDeMoveis([f]).length > 0) mapa.set(f.id, f);
+    }
+    return [...mapa.values()];
+  }, [meus]);
+
+  const termos = useMemo(() => normalizarTexto(busca).split(/\s+/).filter((x) => x !== ''), [busca]);
+  const lista = useMemo(() => {
+    const base = filtro === 'meus' ? meus : filtro === 'todos' ? todas : modelosDoTipo(filtro, todas);
+    return base.filter((f) => {
+      if (termos.length === 0) return true;
+      const texto = normalizarTexto(`${f.nome} ${f.descricao ?? ''}`);
+      return termos.every((x) => texto.includes(x));
+    });
+  }, [filtro, meus, todas, termos]);
+
+  // A galeria abre com poucos cartões e completa em tempo ocioso: a primeira pintura não resolve centenas de miniaturas.
   useEffect(() => {
     setLimite(LOTE_INICIAL_GALERIA);
-  }, [chaveFiltro]);
+  }, [filtro, busca]);
   useEffect(() => {
     if (limite >= lista.length) return undefined;
     let cancelado = false;
@@ -80,190 +154,144 @@ export function FamiliaNovo(): ReactElement {
     };
   }, [limite, lista.length]);
   const visiveis = lista.slice(0, limite);
-  const selecionada = lista.find((f) => f.id === sel) ?? null;
 
-  const escolherCategoria = (id: CategoriaGaleria): void => {
-    setCategoria(id);
-    setSel(null);
-    setPedido(null);
-    setAviso(null);
+  const opcoesFiltro = useMemo(() => [
+    { valor: 'todos', rotulo: t('cr_modelo_todos') },
+    { valor: 'meus', rotulo: t('cr_modelo_meus') },
+    ...tiposCriador().filter((tipo) => tipo.grupo !== 'livre').map((tipo) => ({ valor: tipo.id, rotulo: t(tipo.rotulo) })),
+  ], [t]);
+
+  const abrir = (familia: Familia, tipo: TipoCriadorId | null): void => {
+    setErro(null);
+    abrirNoEditor(familia, tipo);
+    setRecentes(registrarRecenteNoNavegador(familia, tipo));
   };
 
-  /** Baixa "Meus modelos" inteiro num arquivo `hestia-familia` (o mesmo formato de Abrir e salvar). */
-  const exportar = (): void => {
-    if (meus.length === 0) {
-      setAviso({ texto: t('fam_meus_nada_exportar'), erro: true });
+  const abrirTipo = (id: TipoCriadorId): void => {
+    const info = tipoCriador(id);
+    if (info === undefined) return;
+    if (id === 'importado') {
+      modelo3dRef.current?.click();
       return;
     }
-    const nome = 'meus-modelos.hestia-familia.json';
-    baixarTexto(nome, serializar(exportarFamilias(meus)));
-    setAviso({ texto: t('fam_meus_exportado', { n: meus.length, nome }), erro: false });
+    abrir(pontoDePartida(id, { nome: t(info.rotulo) }), id);
   };
 
-  /** Lê um arquivo `hestia-familia` e guarda as famílias válidas em "Meus modelos"; só lê dados, nunca executa nada. */
-  const importar = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
+  const abrirModelo = (familia: Familia): void => {
+    const doFiltro = filtro !== 'todos' && filtro !== 'meus' ? filtro : null;
+    abrir(copiaParaTipo(familia, doFiltro ?? inferirTipo(familia)), doFiltro ?? inferirTipo(familia));
+  };
+
+  const abrirRecente = (recente: RecenteCriador): void => {
+    const tipo = tipoCriador(recente.tipo)?.id ?? inferirTipo(recente.familia);
+    abrir(structuredClone(recente.familia), tipo);
+  };
+
+  const removerRecente = (id: string): void => {
+    setRecentes(removerRecenteDoNavegador(id));
+  };
+
+  const abrirArquivo = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
     const arquivo = e.target.files?.[0];
     e.target.value = '';
     if (!arquivo) return;
-    let resultado: ResultadoImportacao;
     try {
-      resultado = lerArquivo(await arquivo.text());
+      const resultado = lerArquivo(await arquivo.text());
+      const familia = resultado.familias[0];
+      if (familia === undefined) {
+        setErro(t('cr_arquivo_vazio'));
+        return;
+      }
+      abrir(familia, inferirTipo(familia));
     } catch (falha) {
-      setAviso({ texto: t('fam_meus_erro_importar', { motivo: falha instanceof Error ? falha.message : t('fam_meus_nenhum') }), erro: true });
-      return;
+      setErro(t('cr_arquivo_erro', { motivo: falha instanceof Error ? falha.message : t('cr_arquivo_vazio') }));
     }
-    if (resultado.familias.length === 0) {
-      setAviso({ texto: t('fam_meus_erro_importar', { motivo: t('fam_meus_nenhum') }), erro: true });
-      return;
-    }
-    const storage = armazenamentoDoNavegador();
-    if (storage === null) {
-      setAviso({ texto: t('fam_meus_sem_armazenamento'), erro: true });
-      return;
-    }
-    mesclarMeusModelos(storage, resultado.familias);
-    const salvos = lerMeusModelos(storage);
-    setMeus(salvos);
-    if (salvos.length === 0) {
-      setAviso({ texto: t('fam_meus_sem_armazenamento'), erro: true });
-      return;
-    }
-    const guardadas = resultado.familias.filter((f) => salvos.some((x) => x.id === f.id)).length;
-    const partes = [t('fam_meus_importado', { n: guardadas })];
-    if (resultado.ignoradas.length > 0) {
-      const motivos = resultado.ignoradas.map((i) => `${i.nome} (${i.motivo})`).join('; ');
-      partes.push(t('fam_meus_ignorados', { n: resultado.ignoradas.length, motivos }));
-    }
-    setAviso({ texto: partes.join(' '), erro: false });
   };
 
-  const criarFamilia = (familia: Familia | null): void => {
-    if (familia === null) return;
-    const nova = criarCopiaDeFamilia(familia);
-    const estado = useFamilia.getState();
-    estado.novaFamilia(nova);
-    if (ehModeloDeCaixaria(nova)) {
-      estado.selecionarPeca(null);
-      estado.set({ dialogo: null, modo3d: 'selecionar', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+  const importar3d = async (e: ChangeEvent<HTMLInputElement>): Promise<void> => {
+    const arquivo = e.target.files?.[0];
+    e.target.value = '';
+    if (!arquivo) return;
+    const forma = await importarArquivoParaMalha(arquivo);
+    if (typeof forma === 'string') {
+      setErro(t('cr_importar_3d_erro', { motivo: forma }));
       return;
     }
-    estado.selecionarPeca(nova.pecas[0]?.id ?? null);
-    estado.set({ dialogo: null });
-  };
-
-  const criar = (): void => criarFamilia(selecionada);
-
-  const criarCaixariaDoZero = (): void => {
-    const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado', id: novoIdDeCaixaria() });
-    const estado = useFamilia.getState();
-    estado.novaFamilia(nova);
-    estado.selecionarPeca(null);
-    estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
-  };
-
-  /** Remove direto de "Meus modelos"; a faixa oferece Desfazer por 8 s (a cópia volta ao fim da lista). */
-  const remover = (familia: Familia): void => {
-    const copia = structuredClone(familia);
-    setMeus(removerModeloDoNavegador(copia.id));
-    setPedido(null);
-    if (sel === copia.id) setSel(null);
-    useAvisoDesfazer.getState().mostrar(`Modelo “${copia.nome}” removido.`, () => setMeus(guardarModeloNoNavegador(copia)), 8000);
-  };
-
-  /** × de "Meus modelos": sem uso no projeto remove na hora; em uso, o primeiro clique pede o segundo no próprio botão. */
-  const pedirRemocao = (familia: Familia): void => {
-    const usados = usosNoProjeto(familia.id);
-    if (usados >= 1 && pedido?.id !== familia.id) {
-      setPedido({ id: familia.id, usados });
-      return;
-    }
-    remover(familia);
+    const nome = arquivo.name.replace(/\.[^.]+$/, '') || t('cr_tipo_importado');
+    abrir(familiaDeMalhaImportada(forma, nome), 'importado');
   };
 
   return (
-    <Janela
-      titulo="Novo ▸ Família ▸ Escolha o modelo"
-      larga
-      aoOk={criar}
-      rotuloOk={t('mov_criar')}
-      okDesabilitado={selecionada === null}
-      rodape={
-        <>
-          <button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>
-          <span className="fam-mut">{selecionada === null ? 'Escolha um modelo da galeria' : (selecionada.id.startsWith('fam_partida_') ? t('famf_partida_dica') : `Cópia de “${selecionada.nome}”`)}</span>
-        </>
-      }
-    >
-      <div className="fam-novo-grid">
-        <ul className="fam-tree fam-novo-categorias">
-          <li className="h">Biblioteca</li>
-          <li className={categoria === 'todas' ? 'sel' : ''}>
-            <button type="button" onClick={() => escolherCategoria('todas')}>Todas <span className="fam-novo-cont">{contagem.todas}</span></button>
-          </li>
-          {CATEGORIAS.map((c) => (
-            <li key={c.id} className={categoria === c.id ? 'sel' : ''}>
-              <button type="button" onClick={() => escolherCategoria(c.id)}>{c.id === 'partida' ? t('famf_cat_partida') : c.rotulo} <span className="fam-novo-cont">{contagem[c.id] ?? 0}</span></button>
-            </li>
-          ))}
-        </ul>
-        <div className="fam-novo-main">
-          <div className="fam-novo-busca" role="group" aria-label={t('galeria_disc_titulo')}>
-            <button type="button" className={`fam-bt${disciplina === 'todas' ? ' pri' : ''}`} aria-pressed={disciplina === 'todas'} onClick={() => setDisciplina('todas')}>
-              {t('galeria_disc_todas')} <span className="fam-novo-cont">{galeria.length}</span>
-            </button>
-            {DISCIPLINAS_GALERIA.map((d) => (
-              <button key={d} type="button" className={`fam-bt${disciplina === d ? ' pri' : ''}`} aria-pressed={disciplina === d} onClick={() => setDisciplina(d)}>
-                {t(ROTULO_DISCIPLINA[d] ?? 'galeria_disc_todas')} <span className="fam-novo-cont">{contagemDisciplina[d] ?? 0}</span>
-              </button>
+    <Janela titulo={t('cr_titulo')} larga>
+      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
+      <div className="fam-criador-grid">
+        <section className="fam-criador-col" aria-label={t('cr_col_tipo')}>
+          <h3>{t('cr_col_tipo')}</h3>
+          <div className="fam-criador-scroll">
+            {GRUPOS.map((grupo) => (
+              <div key={grupo.id} className="fam-criador-grupo">
+                <div className="fam-criador-grupo-t">{t(grupo.rotulo)}</div>
+                <div className="fam-criador-tipos">
+                  {grupo.tipos.map((id) => {
+                    const tipo = tipoCriador(id);
+                    if (tipo === undefined) return null;
+                    return (
+                      <button key={id} type="button" className="fam-criador-tipo" onClick={() => abrirTipo(id)} title={t(tipo.rotulo)}>
+                        <Icon name={ICONE_TIPO[id]} size={18} />
+                        <span>{t(tipo.rotulo)}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
             ))}
           </div>
-          <div className="fam-novo-busca">
-            <input
-              className="fam-f"
-              type="search"
-              value={busca}
-              placeholder="Buscar por nome ou descrição"
-              aria-label="Buscar modelos"
-              onChange={(e) => setBusca(e.target.value)}
-            />
+          <input ref={arquivoRef} type="file" accept=".json,application/json" hidden aria-label={t('cr_abrir_arquivo')} onChange={(e) => { void abrirArquivo(e); }} />
+          <input ref={modelo3dRef} type="file" accept=".glb,.gltf,.obj,.skp" hidden aria-label={t('cr_importar_3d')} onChange={(e) => { void importar3d(e); }} />
+        </section>
+
+        <section className="fam-criador-col" aria-label={t('cr_col_modelo')}>
+          <h3>{t('cr_col_modelo')}</h3>
+          <div className="fam-criador-filtro">
+            <Lista value={filtro} opcoes={opcoesFiltro} ariaLabel={t('cr_tipo_filtro')} onChange={(v) => setFiltro(v as TipoFiltro)} />
+            <CampoTexto value={busca} onCommit={setBusca} onChange={setBusca} placeholder={t('cr_modelo_busca')} ariaLabel={t('cr_modelo_busca')} />
           </div>
-          {categoria === 'meus' && (
-            <div className="fam-meus-acoes">
-              <button type="button" className="fam-bt" title={t('fam_meus_exportar_dica')} onClick={exportar}>{t('fam_meus_exportar')}</button>
-              <label className="fam-bt" title={t('fam_meus_importar_dica')}>
-                {t('fam_meus_importar')}
-                <input type="file" accept=".json,application/json" hidden aria-label={t('fam_meus_importar')} onChange={(e) => { void importar(e); }} />
-              </label>
-              {aviso !== null && (
-                <span className={`fam-msg${aviso.erro ? ' erro' : ''}`} role={aviso.erro ? 'alert' : 'status'}>{aviso.texto}</span>
-              )}
-            </div>
-          )}
-          <FamiliaAvisoDesfazer />
-          <div className="fam-gal-scroll">
+          <div className="fam-criador-contagem">{t('cr_modelo_contagem', { n: lista.length })}</div>
+          <div className="fam-criador-scroll">
             {lista.length === 0 ? (
-              <div className="fam-hint">
-                {categoria === 'meus'
-                  ? 'Nenhum modelo guardado ainda. Use “Guardar em Meus modelos” em Abrir e salvar.'
-                  : 'Nenhum modelo encontrado com essa busca.'}
-              </div>
+              <Dica>{t('cr_modelo_vazio')}</Dica>
             ) : (
-              <div className="fam-gal">
-                {visiveis.map((f) => (
-                  <FamiliaNovoCartao
-                    key={f.id}
-                    familia={f}
-                    selecionada={f.id === sel}
-                    onSelecionar={() => setSel(f.id)}
-                    onCriar={() => criarFamilia(f)}
-                    onRemover={categoria === 'meus' ? () => pedirRemocao(f) : undefined}
-                    rotuloRemover={categoria === 'meus' && pedido?.id === f.id ? `Excluir (${pedido.usados} em uso)` : undefined}
-                  />
-                ))}
+              <div className="fam-criador-galeria">
+                {visiveis.map((f) => <CartaoModelo key={f.id} familia={f} aoAbrir={() => abrirModelo(f)} />)}
               </div>
             )}
           </div>
-        </div>
+        </section>
+
+        <section className="fam-criador-col" aria-label={t('cr_col_recentes')}>
+          <h3>{t('cr_col_recentes')}</h3>
+          <div className="fam-criador-acoes">
+            <Botao onClick={() => arquivoRef.current?.click()} title={t('cr_abrir_arquivo_dica')}>{t('cr_abrir_arquivo')}</Botao>
+            <Botao onClick={() => modelo3dRef.current?.click()} title={t('cr_importar_3d_dica')}>{t('cr_importar_3d')}</Botao>
+          </div>
+          <Dica>{t('cr_recentes_dica')}</Dica>
+          <div className="fam-criador-scroll">
+            {recentes.length === 0 ? (
+              <Dica>{t('cr_recentes_vazio')}</Dica>
+            ) : (
+              <ul className="fam-criador-recentes">
+                {recentes.map((r) => (
+                  <RecenteLinha
+                    key={r.familia.id}
+                    recente={r}
+                    aoAbrir={() => abrirRecente(r)}
+                    aoRemover={() => removerRecente(r.familia.id)}
+                  />
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
       </div>
     </Janela>
   );

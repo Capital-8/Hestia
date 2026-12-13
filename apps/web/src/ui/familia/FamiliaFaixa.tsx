@@ -218,9 +218,10 @@ export function FamiliaFaixa(): ReactElement {
   const { t } = useT();
   const camadaAtiva = useFamilia((s) => s.camadaAtiva);
   const categoria = useFamilia((s) => s.historico.atual.categoria);
+  const criadorTipo = useFamilia((s) => s.historico.atual.criadorTipo);
   const nivel = useFamilia((s) => s.nivel);
   const selecionarCamada = useFamilia((s) => s.selecionarCamada);
-  const camadas = camadasDaFamilia(categoria);
+  const camadas = camadasDaFamilia(categoria, criadorTipo);
   /** Não deixa a faixa presa numa camada que a categoria esconde (cadeira/sofá/cama não têm Caixa/Interior/Fachada). */
   const camada = camadas.includes(camadaAtiva) ? camadaAtiva : camadas[0]!;
   const [mensagem, setMensagem] = useState<string | null>(null);

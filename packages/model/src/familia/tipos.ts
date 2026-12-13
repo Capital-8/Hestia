@@ -324,4 +324,10 @@ export interface Familia {
   ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
   tipos: Tipo[];
   tipoPadrao?: string;
+  /**
+   * Tipo do criador de móveis que originou a família (0.2.9; ex.: `'sofa'`, `'cadeira'`, `'importado'`). Ausente nos
+   * arquivos antigos e nas famílias que não vieram da tela "Novo componente". Só decide a aba principal e o painel do
+   * editor; não muda a geometria nem a resolução.
+   */
+  criadorTipo?: string;
 }

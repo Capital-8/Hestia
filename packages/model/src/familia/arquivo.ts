@@ -59,6 +59,7 @@ const CAMPOS_FAMILIA = [
   'montagemTeto',
   'tipos',
   'tipoPadrao',
+  'criadorTipo',
   'caixaria',
   // Versão 2 (ADR 0061, CONTRATO.md §9): representações e corpos novos.
   'corpos',
