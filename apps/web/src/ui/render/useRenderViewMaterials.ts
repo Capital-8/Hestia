@@ -360,11 +360,11 @@ export function useRenderViewMaterials(opts: {
       editor.store,
       cur.pickedTarget,
       escopo,
-      (n) => traduzir('matpro_copia_nome', { name: n }),
+      (n) => traduzir(lang, 'matpro_copia_nome', { name: n }),
       base,
     );
     if (res.materialId) selecionarMaterialRender(res.materialId, { ...cur.pickedTarget, materialId: res.materialId });
-  }, []);
+  }, [lang]);
   const onSubstituir = useCallback((mat: Material, soSelecionados: boolean) => {
     const cur = stateRef.current;
     if (cur.somenteLeitura || !cur.pickedTarget) return;

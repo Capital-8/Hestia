@@ -38,7 +38,7 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
   const { t, lang } = useT();
   const p = useProject();
   const [sel, setSel] = useState<string>(pickFor && p.materials[pickFor] ? pickFor : (Object.keys(p.materials)[0] ?? ''));
-  const [q, setQ] = useState('');
+  const [q] = useState('');
   const [aba, setAba] = useState<Aba>('identidade');
   const [forma, setForma] = useState<PreviewShape>('sphere');
   const [cenario, setCenario] = useState(true);
@@ -121,8 +121,6 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
             grupos={grupos}
             total={total}
             sel={sel}
-            q={q}
-            onQ={setQ}
             onSelect={selecionar}
             onAdd={() => add()}
             onDuplicate={() => draft && add(draft)}

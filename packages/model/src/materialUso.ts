@@ -354,7 +354,10 @@ export function resumirUsoMaterial(project: Project, materialId: Id): ResumoUsoM
     if (n === 0) continue;
     faces += n;
     elementIds.push(el.id);
-    const lv = (el as { levelId?: Id }).levelId;
+    const direto = (el as { levelId?: Id }).levelId;
+    // Portas e janelas não têm pavimento próprio: valem o da parede hospedeira.
+    const hospedeira = (el as { wallId?: Id; hostId?: Id }).wallId ?? (el as { hostId?: Id }).hostId;
+    const lv = direto ?? (hospedeira ? (project.elements[hospedeira] as { levelId?: Id } | undefined)?.levelId : undefined);
     if (typeof lv === 'string' && lv.length > 0) levels.add(lv);
   }
   return {

@@ -61,7 +61,7 @@ export function acaoSubstituir(
   const cmds = comandosSubstituirMaterial(loja.project, deId, para, elementIds ? { elementIds } : {});
   if (cmds.length === 0) return NADA;
   const antes = resumirUsoMaterial(loja.project, deId).elementIds.length;
-  loja.exec({ type: 'batch', commands: cmds }, 'render.materials.replace');
+  loja.exec({ type: 'batch', commands: cmds }, 'matpro_substituir');
   const depois = resumirUsoMaterial(loja.project, deId).elementIds.length;
   return { materialId: para.id, afetados: Math.max(0, antes - depois) };
 }

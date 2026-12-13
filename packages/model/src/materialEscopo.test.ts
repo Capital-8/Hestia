@@ -156,3 +156,35 @@ describe('miniaturas e biblioteca', () => {
     expect(filtrarBibliotecaMateriais(mats, usados, fav, { categoria: 'madeira' }).itens.map((m) => m.id)).toEqual(['mat_a']);
   });
 });
+
+describe('esquadrias no conta-gotas', () => {
+  function comPorta() {
+    const p = cena();
+    const ot = Object.values(p.openingTypes).find((t) => t.kind === 'door' && t.frameMaterialId);
+    expect(ot).toBeDefined();
+    const mat = ot!.frameMaterialId;
+    for (const [id, host] of [['d1', 'w1'], ['d2', 'w3']] as const) {
+      (p.elements as Record<string, unknown>)[id] = {
+        id, kind: 'door', typeId: ot!.id, hostId: host, offset: 1, flipHand: false, flipFacing: false, order: 20,
+      };
+    }
+    return { p, mat, tipo: ot!.id };
+  }
+  it('conta o pavimento pela parede hospedeira', () => {
+    const { p, mat } = comPorta();
+    const r = resumirUsoMaterial(p, mat);
+    expect(r.levelIds).toEqual(['lv_0', 'lv_1']);
+  });
+  it('tornar único numa porta copia o tipo só para ela e desfaz em 1 passo', () => {
+    const { p, mat, tipo } = comPorta();
+    const store = new ProjectStore(p);
+    const res = comandosTornarMaterialUnico(store.project, { entityId: 'd1', materialId: mat, origem: 'projeto' }, { novoNome: 'X (cópia)' });
+    expect(res).not.toBeNull();
+    store.exec({ type: 'batch', commands: res!.commands }, 'unico');
+    expect((store.project.elements.d1 as { typeId: string }).typeId).not.toBe(tipo);
+    expect((store.project.elements.d2 as { typeId: string }).typeId).toBe(tipo);
+    expect(resumirUsoMaterial(store.project, res!.novoMaterial.id).elementIds).toEqual(['d1']);
+    store.undo();
+    expect((store.project.elements.d1 as { typeId: string }).typeId).toBe(tipo);
+  });
+});

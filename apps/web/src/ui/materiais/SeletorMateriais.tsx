@@ -118,7 +118,7 @@ export const SeletorMateriais = memo(function SeletorMateriais({
       {itens.length === 0 ? (
         <p className="sm-vazio">{t('matpro_vazio')}</p>
       ) : (
-        <div className="sm-grade" data-compacto={compacto ? 'true' : undefined} style={altura ? vars({ '--sm-altura': `${altura}px` }) : undefined}>
+        <div className="sm-grade" data-compacto={compacto ? 'true' : undefined} style={vars({ '--sm-altura': altura ? `${altura}px` : undefined })}>
           {itens.map((m) => {
             const fav = favoritos.has(m.id);
             return (

@@ -8,8 +8,6 @@ interface Props {
   grupos: GrupoMateriais[];
   total: number;
   sel: string;
-  q: string;
-  onQ: (v: string) => void;
   onSelect: (id: string) => void;
   onAdd: () => void;
   onDuplicate: () => void;
@@ -19,14 +17,14 @@ interface Props {
 }
 
 /** Lista à esquerda do navegador: busca, grupos por classe e miniatura esférica de cada material. */
-export function MaterialList({ grupos, total, sel, q, onQ, onSelect, onAdd, onDuplicate, canDuplicate, usados }: Props): ReactElement {
+export function MaterialList({ grupos, total, sel, onSelect, onAdd, onDuplicate, canDuplicate, usados }: Props): ReactElement {
   const { t } = useT();
   return (
     <div className="mat-lista">
       {total === 0 ? (
         <Vazio>{t('dlt_mat_empty_project')}</Vazio>
       ) : (
-        <SeletorMateriais materiais={grupos.flatMap((g) => g.itens)} usados={usados} atual={sel} altura={420} onEscolher={(m) => onSelect(m.id)} />
+        <SeletorMateriais materiais={grupos.flatMap((g) => g.itens)} usados={usados} atual={sel} altura={300} onEscolher={(m) => onSelect(m.id)} />
       )}
       <div className="mat-lista-botoes">
         <Botao variante="small" onClick={onAdd}>{t('dlt_mat_new_button')}</Botao>

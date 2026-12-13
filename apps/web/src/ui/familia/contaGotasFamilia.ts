@@ -17,7 +17,7 @@ import {
 
 export interface UsoMaterialPeca {
   pecaId: string;
-  /** Faces com este material explícito (`min`/`max`); vazio com `inteira` = a peça toda usa. */
+  /** Faces com este material explícito; vazio com `inteira` = a peça toda usa. */
   faces: FacePeca[];
   /** A peça usa o material no corpo (não só em faces avulsas). */
   inteira: boolean;
@@ -30,7 +30,7 @@ export interface ContaGotasFamilia {
   clicada: { pecaId: string; face: FacePeca | null } | null;
 }
 
-const FACES: readonly FacePeca[] = ['min', 'max'];
+const FACES: readonly FacePeca[] = ['frente', 'fundo', 'topo', 'base', 'esq', 'dir'];
 
 export function usosDoMaterial(pecas: readonly PecaResolvida[], materialId: string): UsoMaterialPeca[] {
   const out: UsoMaterialPeca[] = [];
@@ -42,9 +42,9 @@ export function usosDoMaterial(pecas: readonly PecaResolvida[], materialId: stri
   return out;
 }
 
-/** Contagem do aviso: cada face destacada conta uma; uma peça inteira conta as duas faces. */
+/** Contagem do aviso: cada face destacada conta uma; uma peça inteira conta as seis faces. */
 export function resumoFamilia(usos: readonly UsoMaterialPeca[]): { faces: number; elementos: number; pavimentos: number } {
-  const faces = usos.reduce((n, u) => n + (u.inteira ? 2 : u.faces.length), 0);
+  const faces = usos.reduce((n, u) => n + (u.inteira ? 6 : u.faces.length), 0);
   return { faces, elementos: usos.length, pavimentos: usos.length > 0 ? 1 : 0 };
 }
 

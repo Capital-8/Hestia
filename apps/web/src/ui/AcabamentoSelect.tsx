@@ -122,7 +122,7 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
         type="button"
         className="select acab-sel-btn"
         aria-label={rotulo}
-        aria-haspopup="dialog"
+        aria-haspopup="listbox"
         aria-expanded={aberto}
         aria-controls={aberto ? idLista : undefined}
         onClick={() => (aberto ? fechar(false) : abrir())}
@@ -135,7 +135,7 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
         <span className="acab-sel-seta" aria-hidden="true">▾</span>
       </button>
       {aberto && createPortal(
-        <div ref={lista} id={idLista} className="acab-sel-lista" role="dialog" aria-label={rotulo} style={pos} onPointerDown={(e) => e.stopPropagation()}>
+        <div ref={lista} id={idLista} className="acab-sel-lista" role="group" aria-label={rotulo} style={pos} onPointerDown={(e) => e.stopPropagation()}>
           <button type="button" className="btn small acab-sel-padrao" onClick={() => escolher(0)}>{tm('mov_padrao_movel')}</button>
           <SeletorMateriais
             materiais={materiaisSeletor}

@@ -57,7 +57,17 @@ export interface ContextoReatribuicao {
   feitos: Set<string>;
 }
 
-type MapaTipos = 'wallTypes' | 'floorTypes' | 'slabTypes' | 'ceilingTypes' | 'roofTypes' | 'columnTypes' | 'beamTypes';
+type MapaTipos =
+  | 'wallTypes'
+  | 'floorTypes'
+  | 'slabTypes'
+  | 'ceilingTypes'
+  | 'roofTypes'
+  | 'columnTypes'
+  | 'beamTypes'
+  | 'openingTypes'
+  | 'stairTypes'
+  | 'rampTypes';
 
 /** Troca o material de um tipo do elemento: clona (padrão), reaproveita o clone do lote ou edita no lugar. */
 function comandosTipo<T extends { id: Id; name: string }>(
@@ -181,6 +191,36 @@ function comandosReatribuirElemento(
     const t = project.beamTypes[el.typeId];
     if (!t) return [];
     comandosTipo(out, ctx, 'beamTypes', project.beamTypes, t, el.id, (x) => ({ ...x, materialId: destinoId }), (x) => ({ type: 'upsertBeamType', beamType: x }));
+    return out;
+  }
+
+  if ((el.kind === 'door' || el.kind === 'window') && project.openingTypes) {
+    const t = project.openingTypes[el.typeId];
+    if (!t) return [];
+    const troca = (x: typeof t): typeof t => {
+      const n = { ...x };
+      for (const k of ['frameMaterialId', 'leafMaterialId', 'glassMaterialId', 'hardwareMaterialId'] as const) {
+        if (n[k] && baseMaterialIdDe(n[k]!) === baseMat) n[k] = destinoId;
+      }
+      if (n.threshold?.materialId && baseMaterialIdDe(n.threshold.materialId) === baseMat) n.threshold = { ...n.threshold, materialId: destinoId };
+      if (n.sillBoard?.materialId && baseMaterialIdDe(n.sillBoard.materialId) === baseMat) n.sillBoard = { ...n.sillBoard, materialId: destinoId };
+      return n;
+    };
+    comandosTipo(out, ctx, 'openingTypes', project.openingTypes, t, el.id, troca, (x) => ({ type: 'upsertOpeningType', openingType: x }));
+    return out;
+  }
+
+  if (el.kind === 'stair' && project.stairTypes) {
+    const t = project.stairTypes[el.typeId];
+    if (!t) return [];
+    comandosTipo(out, ctx, 'stairTypes', project.stairTypes, t, el.id, (x) => ({ ...x, materialId: destinoId }), (x) => ({ type: 'upsertStairType', stairType: x }));
+    return out;
+  }
+
+  if (el.kind === 'ramp' && project.rampTypes) {
+    const t = project.rampTypes[el.typeId];
+    if (!t) return [];
+    comandosTipo(out, ctx, 'rampTypes', project.rampTypes, t, el.id, (x) => ({ ...x, materialId: destinoId }), (x) => ({ type: 'upsertRampType', rampType: x }));
     return out;
   }
 
@@ -377,6 +417,7 @@ export function comandosSubstituirMaterial(
   const MAPAS: ReadonlyArray<[string, MapaTipos]> = [
     ['wall', 'wallTypes'], ['floor', 'floorTypes'], ['slab', 'slabTypes'],
     ['ceiling', 'ceilingTypes'], ['roof', 'roofTypes'], ['column', 'columnTypes'], ['beam', 'beamTypes'],
+    ['door', 'openingTypes'], ['window', 'openingTypes'], ['stair', 'stairTypes'], ['ramp', 'rampTypes'],
   ];
   const porTipo = new Map<string, { todos: boolean }>();
   for (const el of Object.values(project.elements)) {

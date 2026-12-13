@@ -4,7 +4,7 @@ import { aplicarNaClicada, resumoFamilia, usosDoMaterial } from './contaGotasFam
 
 const pecas = [
   { id: 'cx_a', material: 'comp_carvalho' },
-  { id: 'cx_b', material: 'comp_branco', faces: { max: { material: 'comp_carvalho' } } },
+  { id: 'cx_b', material: 'comp_branco', faces: { topo: { material: 'comp_carvalho' } } },
   { id: 'cx_c', material: 'comp_branco' },
 ] as unknown as PecaResolvida[];
 
@@ -12,8 +12,8 @@ describe('conta-gotas da família', () => {
   it('acha peças inteiras e faces avulsas e conta como o 3D normal', () => {
     const usos = usosDoMaterial(pecas, 'comp_carvalho');
     expect(usos.map((u) => u.pecaId)).toEqual(['cx_a', 'cx_b']);
-    expect(usos[1]).toMatchObject({ inteira: false, faces: ['max'] });
-    expect(resumoFamilia(usos)).toEqual({ faces: 3, elementos: 2, pavimentos: 1 });
+    expect(usos[1]).toMatchObject({ inteira: false, faces: ['topo'] });
+    expect(resumoFamilia(usos)).toEqual({ faces: 7, elementos: 2, pavimentos: 1 });
     expect(resumoFamilia([])).toEqual({ faces: 0, elementos: 0, pavimentos: 0 });
   });
   it('aplicar na clicada recusa peça inexistente (mesma regra do modelo)', () => {

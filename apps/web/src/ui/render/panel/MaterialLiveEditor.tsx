@@ -12,7 +12,7 @@ import {
 } from '@hestia/model';
 import { useT, type Dict } from '../../../editor/i18n.ts';
 import { Icon } from '../../Icon.tsx';
-import { Segmentado } from '../../kit/index.ts';
+import { Lista, Segmentado } from '../../kit/index.ts';
 import { MaterialThumb } from '../../materiais/MaterialThumb.tsx';
 import { MaterialAlbedoChannel } from './MaterialAlbedoChannel.tsx';
 import { MaterialOpticsChannels } from './MaterialOpticsChannels.tsx';
@@ -200,19 +200,14 @@ export const MaterialLiveEditor = memo(function MaterialLiveEditor({
         <label className="rp-label" htmlFor="rp-mat-type">
           {t('render.materials.type.label')}
         </label>
-        <select
+        <Lista
           id="rp-mat-type"
-          className="rp-select"
           value={tipo}
           disabled={readOnly}
-          onChange={(e) => commit(aplicarTipoMaterial(draft, e.target.value as MaterialTipoRender))}
-        >
-          {MATERIAL_TIPOS_RENDER.map((tp) => (
-            <option key={tp} value={tp}>
-              {t(TIPO_LABEL_KEYS[tp])}
-            </option>
-          ))}
-        </select>
+          ariaLabel={t('render.materials.type.label')}
+          opcoes={MATERIAL_TIPOS_RENDER.map((tp) => ({ valor: tp, rotulo: t(TIPO_LABEL_KEYS[tp]) }))}
+          onChange={(v) => commit(aplicarTipoMaterial(draft, v as MaterialTipoRender))}
+        />
       </div>
 
       <MaterialAlbedoChannel
