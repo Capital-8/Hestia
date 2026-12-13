@@ -10,7 +10,7 @@ use crate::upload::{UploadedEntity, Vertex};
 /// Formato da máscara (cobertura 0/1).
 pub const MASK_FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::R8Unorm;
 /// Espessura do contorno em pixels de tela.
-pub const OUTLINE_PX: f32 = 1.6;
+pub const OUTLINE_PX: f32 = 2.6;
 
 #[repr(C)]
 #[derive(Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -267,7 +267,7 @@ impl HighlightPass {
             }
         }
         let uniform = ComposeUniform {
-            amounts: [fill_alpha, outline_alpha, OUTLINE_PX, 0.0],
+            amounts: [fill_alpha, outline_alpha, OUTLINE_PX * (ldr_size.1 as f32 / 1080.0).max(1.0), 0.0],
             color: [rgb[0], rgb[1], rgb[2], 0.0],
             size: [ldr_size.0 as f32, ldr_size.1 as f32, self.mask_size.0 as f32, self.mask_size.1 as f32],
         };

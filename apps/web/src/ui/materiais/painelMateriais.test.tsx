@@ -56,11 +56,11 @@ describe('SeletorMateriais', () => {
 });
 
 describe('destaque 3D', () => {
-  it('pulso: começa e termina transparente, pulsa no meio e nunca passa de 42%', () => {
-    expect(opacidadeDoPulso(0)).toBeCloseTo(0, 5);
-    expect(opacidadeDoPulso(DESTAQUE_PULSO_MS)).toBe(0);
-    expect(opacidadeDoPulso(250)).toBeGreaterThan(0.3);
-    for (let ms = 0; ms < DESTAQUE_PULSO_MS; ms += 7) expect(opacidadeDoPulso(ms)).toBeLessThanOrEqual(0.42 + 1e-9);
+  it('pulso: começa e termina na tinta fixa, pulsa no meio e nunca passa de 60%', () => {
+    expect(opacidadeDoPulso(0)).toBeCloseTo(0.2, 5);
+    expect(opacidadeDoPulso(DESTAQUE_PULSO_MS)).toBeCloseTo(0.2, 5);
+    expect(opacidadeDoPulso(250)).toBeGreaterThan(0.5);
+    for (let ms = 0; ms < DESTAQUE_PULSO_MS; ms += 7) expect(opacidadeDoPulso(ms)).toBeLessThanOrEqual(0.6 + 1e-9);
   });
 });
 

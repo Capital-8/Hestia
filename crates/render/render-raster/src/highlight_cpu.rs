@@ -11,7 +11,9 @@ pub const PULSE_MS: u64 = 1000;
 /// Períodos de pulso dentro de [`PULSE_MS`].
 pub const PULSE_CYCLES: f32 = 2.0;
 /// Opacidade máxima do preenchimento verde.
-pub const FILL_ALPHA_MAX: f32 = 0.42;
+pub const FILL_ALPHA_MAX: f32 = 0.6;
+/// Tinta verde que fica depois do pulso, junto do contorno (com a casa inteira na tela o contorno sozinho some).
+pub const HOLD_FILL_ALPHA: f32 = 0.2;
 /// Passo (ms) em que a prévia pede quadro novo durante o pulso.
 pub const PULSE_TICK_MS: u64 = 33;
 /// Cor do destaque em sRGB (o `ldr` já é sRGB codificado).
@@ -49,7 +51,7 @@ pub fn id_set(ids: &[String]) -> HashSet<String> {
 pub fn params_at(mode: Mode, elapsed_ms: u64) -> FrameParams {
     if mode == Mode::Outline || elapsed_ms >= PULSE_MS {
         return FrameParams {
-            fill_alpha: 0.0,
+            fill_alpha: HOLD_FILL_ALPHA,
             outline_alpha: 1.0,
         };
     }
@@ -58,7 +60,7 @@ pub fn params_at(mode: Mode, elapsed_ms: u64) -> FrameParams {
     let onda = 0.5 - 0.5 * (std::f32::consts::TAU * PULSE_CYCLES * t).cos();
     let envelope = 1.0 - t * t * 0.5;
     FrameParams {
-        fill_alpha: FILL_ALPHA_MAX * onda * envelope,
+        fill_alpha: HOLD_FILL_ALPHA + (FILL_ALPHA_MAX - HOLD_FILL_ALPHA) * onda * envelope,
         outline_alpha: 1.0,
     }
 }
@@ -99,19 +101,19 @@ mod tests {
     #[test]
     fn pulso_comeca_zerado_pulsa_e_termina_so_com_contorno() {
         let ini = params_at(Mode::Pulse, 0);
-        assert!(ini.fill_alpha.abs() < 1e-6);
+        assert!((ini.fill_alpha - HOLD_FILL_ALPHA).abs() < 1e-6);
         let meio = params_at(Mode::Pulse, 250);
         assert!(meio.fill_alpha > 0.2 && meio.fill_alpha <= FILL_ALPHA_MAX);
         assert!((meio.outline_alpha - 1.0).abs() < 1e-6);
         let fim = params_at(Mode::Pulse, PULSE_MS);
-        assert_eq!(fim.fill_alpha, 0.0);
+        assert_eq!(fim.fill_alpha, HOLD_FILL_ALPHA);
         assert_eq!(fim.outline_alpha, 1.0);
     }
 
     #[test]
-    fn modo_contorno_nao_tem_preenchimento() {
+    fn modo_contorno_so_tem_a_tinta_fixa() {
         for ms in [0, 100, 700, 5000] {
-            assert_eq!(params_at(Mode::Outline, ms).fill_alpha, 0.0);
+            assert_eq!(params_at(Mode::Outline, ms).fill_alpha, HOLD_FILL_ALPHA);
         }
     }
 
@@ -119,7 +121,7 @@ mod tests {
     fn preenchimento_nunca_passa_do_maximo() {
         for ms in 0..PULSE_MS {
             let f = params_at(Mode::Pulse, ms).fill_alpha;
-            assert!((0.0..=FILL_ALPHA_MAX + 1e-6).contains(&f), "ms={ms} f={f}");
+            assert!((HOLD_FILL_ALPHA - 1e-6..=FILL_ALPHA_MAX + 1e-6).contains(&f), "ms={ms} f={f}");
         }
     }
 

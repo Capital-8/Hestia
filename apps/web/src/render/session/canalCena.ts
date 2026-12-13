@@ -138,7 +138,10 @@ export class CanalCena {
   /** Confirmação de mensagem numerada do backend; libera coalescimento e consolida hashes enviados. */
   aoAck(mensagem: Record<string, unknown>): void {
     if (this.seqEmVoo === null) return;
-    if (mensagem.re !== this.seqEmVoo) return;
+    // O sidecar confirma com `{ t: 'ack', ack: <seq> }`; `re` é o formato dos dublês de teste. Aceita os dois, senão a primeira
+    // cena com blobs nunca é confirmada e toda edição seguinte fica coalescida para sempre (achado no e2e real do conta-gotas).
+    const confirmada = typeof mensagem.ack === 'number' ? mensagem.ack : mensagem.re;
+    if (confirmada !== this.seqEmVoo) return;
     for (const h of this.hashesEmVoo) this.hashesNoBackend.add(h);
     this.hashesEmVoo = [];
     this.seqEmVoo = null;
