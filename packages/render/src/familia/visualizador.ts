@@ -23,6 +23,7 @@ import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } fro
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
 import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
+import { AlcasFamilia, type AlcaFamiliaVisual } from './alcasFamilia.ts';
 import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
@@ -66,6 +67,7 @@ export class VisualizadorFamilia {
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
   private readonly alcasPeca: AlcasPeca;
+  private readonly alcasFamilia: AlcasFamilia;
   private readonly raiz = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly geoDisco = new THREE.CylinderGeometry(1, 1, 1, 24);
@@ -117,6 +119,8 @@ export class VisualizadorFamilia {
   private inicioToque: { x: number; y: number } | null = null;
   private quadro: number | null = null;
   private enquadrou = false;
+  /** Enquadrou só com as peças (corpos ainda não tinham malha): reenquadra uma vez quando os corpos chegam. */
+  private enquadrouSemCorpos = false;
   private destruido = false;
 
   /** Cria renderer (antialias, fundo transparente), cena, câmera em perspectiva (fov 40°), luzes (hemisférica + direcional) e controles de órbita. Não inicia o laço de desenho sozinho: desenha sob demanda (`requestAnimationFrame` só quando algo muda). */
@@ -128,6 +132,7 @@ export class VisualizadorFamilia {
     this.fitas = opcoes.fitas ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
+    this.alcasFamilia = new AlcasFamilia(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
@@ -210,6 +215,7 @@ export class VisualizadorFamilia {
     this.aplicarSelecao();
     if (!this.enquadrou && this.visuais.length > 0) {
       this.enquadrou = true;
+      this.enquadrouSemCorpos = !this.corposCena.temMalha();
       this.vista('iso');
     }
     this.agendarDesenho();
@@ -234,6 +240,9 @@ export class VisualizadorFamilia {
     if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
       this.enquadrou = true;
       this.vista('iso');
+    } else if (this.enquadrouSemCorpos && this.corposCena.temMalha()) {
+      this.enquadrouSemCorpos = false;
+      this.vista('iso');
     }
     this.agendarDesenho();
   }
@@ -248,10 +257,23 @@ export class VisualizadorFamilia {
   /** Marcadores das ligações (ficha C2b): disco na seção e seta na direção, na cor do domínio; a selecionada fica realçada. Lista vazia limpa. */
   definirLigacoes(ligacoes: readonly LigacaoResolvida[], selecionada: string | null): void { this.ligacoesCena.definir(ligacoes, selecionada); this.agendarDesenho(); }
 
-  /** Esfera de enquadramento: das peças quando há peças; sem peças, dos corpos (se houver). */
+  /**
+   * Esfera de enquadramento das PEÇAS e dos CORPOS. Os corpos podem passar das peças (pernas torneadas, almofadas e
+   * capas de estofado); enquadrar só as peças cortava a cadeira inteira no editor.
+   */
   private esferaAtual(): { centro: [number, number, number]; raio: number } {
-    if (this.pecas.length > 0) return esferaDeEnquadramento(this.pecas);
-    return this.corposCena.esfera() ?? esferaDeEnquadramento(this.pecas);
+    const pecas = esferaDeEnquadramento(this.pecas);
+    const corpos = this.corposCena.esfera();
+    if (corpos === null) return pecas;
+    if (this.pecas.length === 0) return corpos;
+    const min: [number, number, number] = [0, 0, 0];
+    const max: [number, number, number] = [0, 0, 0];
+    for (let eixo = 0; eixo < 3; eixo++) {
+      min[eixo] = Math.min(pecas.centro[eixo]! - pecas.raio, corpos.centro[eixo]! - corpos.raio);
+      max[eixo] = Math.max(pecas.centro[eixo]! + pecas.raio, corpos.centro[eixo]! + corpos.raio);
+    }
+    const centro: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    return { centro, raio: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 };
   }
 
   /** Realça a peça de índice `indice` da lista passada a `definirPecas` (arestas azuis e brilho); `null` limpa. */
@@ -534,6 +556,16 @@ export class VisualizadorFamilia {
   /** NDC da câmera desta vista para o pixel (CSS). */
   ndcDoPonteiro(clientX: number, clientY: number): { x: number; y: number } { return this.gizmoAninhado.ndc(clientX, clientY); }
   camera(): THREE.Camera { return this.cameraVista; }
+  /** Posição, em pixels CSS dentro do canvas, de um ponto da família (metros); `null` se estiver atrás da câmera. */
+  projetarPonto(p: readonly [number, number, number]): { x: number; y: number } | null {
+    this.cameraVista.updateMatrixWorld();
+    const v = new THREE.Vector3(p[0], p[1], p[2]);
+    this.raiz.localToWorld(v);
+    v.project(this.cameraVista);
+    if (!(v.z >= -1 && v.z <= 1)) return null;
+    const r = this.canvas.getBoundingClientRect();
+    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height };
+  }
   /** Liga/desliga o controle de órbita (desligado durante o arrasto do gizmo). */
   bloquearOrbita(bloquear: boolean): void { this.controles.enabled = !bloquear; }
   /** Preview do arrasto: soma `dM` (m) aos meshes de `indices` e ao gizmo. Não grava nada. */
@@ -543,6 +575,14 @@ export class VisualizadorFamilia {
   /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
   definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
 
+  /** Alças dos parâmetros do gerador (posições em metros); `null` ou lista vazia esconde. */
+  definirAlcasFamilia(alvo: readonly AlcaFamiliaVisual[] | null): void { this.alcasFamilia.definirAlvo(alvo); }
+  /** Id da alça de parâmetro sob o pixel (CSS), ou null. */
+  pickAlcaFamilia(clientX: number, clientY: number): string | null { return this.alcasFamilia.pick(clientX, clientY); }
+  /** Realça a alça de parâmetro sob o pixel. */
+  hoverAlcaFamilia(clientX: number, clientY: number): string | null { return this.alcasFamilia.hover(clientX, clientY); }
+  /** Realça a alça de parâmetro `id` (ou nenhuma). */
+  realcarAlcaFamilia(id: string | null): void { this.alcasFamilia.definirRealce(id); }
   /** Alças de redimensionar da peça selecionada (caixa em metros); `null` esconde. Não inicia arrasto: quem decide é a web. */
   definirAlcasPeca(alvo: AlvoAlcasPeca | null): void { this.alcasPeca.definirAlvo(alvo); }
   /** Id da alça da peça sob o pixel (CSS), ou null. Não altera nada. */
@@ -641,6 +681,7 @@ export class VisualizadorFamilia {
     this.controles.dispose();
     this.gizmoAninhado.destruir();
     this.alcasPeca.destruir();
+    this.alcasFamilia.destruir();
     this.limparPecas();
     this.corposCena.destruir();
     this.ligacoesCena.destruir();
@@ -703,6 +744,7 @@ export class VisualizadorFamilia {
   private readonly aoMudarControles = (): void => {
     this.gizmoAninhado.atualizar();
     this.alcasPeca.atualizar();
+    this.alcasFamilia.atualizar();
     this.agendarDesenho();
   };
 

@@ -1,4 +1,4 @@
-import { BIBLIOTECA_BASE, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, criarFamiliaCaixaria, lerArquivo, modelosDePartida, temOpcoesDeMovel, type Familia } from '@hestia/model';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
@@ -12,7 +12,10 @@ import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
 import { normalizarTexto, registrarIdAberto } from './familiaNovo.ts';
 import { useFamilia } from './familiaStore.ts';
 import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
-import { lerMeusModelosDoNavegador } from './meusModelos.ts';
+import { guardarModeloNoNavegador, lerMeusModelosDoNavegador, removerModeloDoNavegador } from './meusModelos.ts';
+import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { Janela } from './FamiliaJanela.tsx';
 import './familiaNovo.css';
 
@@ -65,14 +68,23 @@ function Miniatura({ familia, largura, altura }: { familia: Familia; largura: nu
 }
 
 /** Cartão da galeria: um clique abre o modelo (cópia editável) no mesmo editor. */
-function CartaoModelo({ familia, aoAbrir }: { familia: Familia; aoAbrir: () => void }): ReactElement {
+function CartaoModelo({ familia, aoAbrir, aoRemover, rotuloRemover }: { familia: Familia; aoAbrir: () => void; aoRemover?: () => void; rotuloRemover?: string }): ReactElement {
   const { t } = useT();
-  return (
+  const cartao = (
     <button type="button" className="fam-criador-card" onClick={aoAbrir} title={t('cr_modelo_de', { nome: familia.nome })}>
       <span className="fam-criador-card-img"><Miniatura familia={familia} largura={MINIATURA_LG.largura} altura={MINIATURA_LG.altura} /></span>
       <b>{familia.nome}</b>
       <small>{familia.descricao ?? ''}</small>
     </button>
+  );
+  if (aoRemover === undefined) return cartao;
+  return (
+    <div className="fam-criador-card-wrap">
+      {cartao}
+      <span className="fam-criador-card-x">
+        <Botao variante="icon" icone="close" aria-label={rotuloRemover ?? 'Excluir modelo'} title={rotuloRemover ?? 'Excluir modelo'} onClick={aoRemover} />
+      </span>
+    </div>
   );
 }
 
@@ -101,7 +113,8 @@ function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
   estado.novaFamilia(familia);
   const camadas = camadasDaFamilia(familia.categoria, familia.criadorTipo);
   estado.set({ dialogo: null, vista: '3d', modo3d: 'selecionar', vaosMarcados: [], camadaAtiva: camadas[0]!, alvoSelecao: 'peca' });
-  estado.selecionarPeca(familia.pecas[0]?.id ?? null);
+  // Gerador de móvel abre sem peça selecionada: o painel mostra as Opções do móvel logo de cara.
+  estado.selecionarPeca(temOpcoesDeMovel(familia) ? null : (familia.pecas[0]?.id ?? null));
 }
 
 export function FamiliaNovo(): ReactElement {
@@ -110,7 +123,8 @@ export function FamiliaNovo(): ReactElement {
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState<string | null>(null);
   const [recentes, setRecentes] = useState<RecenteCriador[]>(() => lerRecentesDoNavegador());
-  const [meus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
+  const [meus, setMeus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
+  const [pedido, setPedido] = useState<{ id: string; usados: number } | null>(null);
   const [limite, setLimite] = useState(LOTE_INICIAL_GALERIA);
   const arquivoRef = useRef<HTMLInputElement | null>(null);
   const modelo3dRef = useRef<HTMLInputElement | null>(null);
@@ -221,8 +235,38 @@ export function FamiliaNovo(): ReactElement {
     abrir(familiaDeMalhaImportada(forma, nome), 'importado');
   };
 
+  const criarCaixariaDoZero = (): void => {
+    const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado', id: novoIdDeCaixaria() });
+    const estado = useFamilia.getState();
+    estado.novaFamilia(nova);
+    estado.selecionarPeca(null);
+    estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+  };
+
+  /** Remove direto de "Meus modelos"; a faixa oferece Desfazer por 8 s (a cópia volta ao fim da lista). */
+  const remover = (familia: Familia): void => {
+    const copia = structuredClone(familia);
+    setMeus(removerModeloDoNavegador(copia.id));
+    setPedido(null);
+    useAvisoDesfazer.getState().mostrar(`Modelo “${copia.nome}” removido.`, () => setMeus(guardarModeloNoNavegador(copia)), 8000);
+  };
+
+  /** × de "Meus modelos": sem uso no projeto remove na hora; em uso, o primeiro clique pede o segundo no próprio botão. */
+  const pedirRemocao = (familia: Familia): void => {
+    const usados = usosNoProjeto(familia.id);
+    if (usados >= 1 && pedido?.id !== familia.id) {
+      setPedido({ id: familia.id, usados });
+      return;
+    }
+    remover(familia);
+  };
+
   return (
-    <Janela titulo={t('cr_titulo')} larga>
+    <Janela
+      titulo={t('cr_titulo')}
+      larga
+      rodape={<button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>}
+    >
       {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
       <div className="fam-criador-grid">
         <section className="fam-criador-col" aria-label={t('cr_col_tipo')}>
@@ -257,12 +301,21 @@ export function FamiliaNovo(): ReactElement {
             <CampoTexto value={busca} onCommit={setBusca} onChange={setBusca} placeholder={t('cr_modelo_busca')} ariaLabel={t('cr_modelo_busca')} />
           </div>
           <div className="fam-criador-contagem">{t('cr_modelo_contagem', { n: lista.length })}</div>
+          <FamiliaAvisoDesfazer />
           <div className="fam-criador-scroll">
             {lista.length === 0 ? (
               <Dica>{t('cr_modelo_vazio')}</Dica>
             ) : (
               <div className="fam-criador-galeria">
-                {visiveis.map((f) => <CartaoModelo key={f.id} familia={f} aoAbrir={() => abrirModelo(f)} />)}
+                {visiveis.map((f) => (
+                  <CartaoModelo
+                    key={f.id}
+                    familia={f}
+                    aoAbrir={() => abrirModelo(f)}
+                    aoRemover={filtro === 'meus' ? () => pedirRemocao(f) : undefined}
+                    rotuloRemover={filtro === 'meus' && pedido?.id === f.id ? `Excluir (${pedido.usados} em uso)` : undefined}
+                  />
+                ))}
               </div>
             )}
           </div>

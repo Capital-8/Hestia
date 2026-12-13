@@ -62,6 +62,12 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
     }
     cores[m.id] = m.color;
   }
+  // Apelidos `mat_*` das peças/corpos das famílias novas: o 3D pinta pelo acabamento `comp_*` equivalente. Sem isto a
+  // peça de estofado/couro/madeira cai no bege neutro e o material escolhido no gerador não aparece.
+  for (const [apelido, acabamento] of Object.entries(MAPA_MATERIAL_PECA)) {
+    const cor = cores[acabamento];
+    if (cor !== undefined) cores[apelido] = cor;
+  }
 
   return {
     lista: Array.from(porId.values()),

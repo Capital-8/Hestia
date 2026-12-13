@@ -76,10 +76,11 @@ export function validarReferencias(f: Familia): Problema[] {
   for (const item of comoArray<unknown>(f.pecas)) {
     if (!ehObjeto(item) || typeof item.material !== 'string') continue;
     const parametro = parametrosPorId.get(item.material);
-    if (parametro && parametro.tipo !== 'material' && parametro.tipo !== 'chapa') {
+    // 0.2.9: enum de materiais (tecidos, couro, madeira, metal) também pode escolher a aparência de uma peça.
+    if (parametro && parametro.tipo !== 'material' && parametro.tipo !== 'chapa' && parametro.tipo !== 'enum') {
       out.push(criarProblema(
         'referencia',
-        `material “${item.material}” precisa apontar para parâmetro material ou chapa`,
+        `material “${item.material}” precisa apontar para parâmetro material, chapa ou enum de materiais`,
         `peca:${texto(item.id)}.material`,
       ));
     }

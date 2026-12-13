@@ -1,4 +1,4 @@
-import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
+import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, refazerEstofado, temOpcoesDeMovel, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Alternar, Lista } from '../kit/index.ts';
@@ -33,6 +33,7 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
   const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
   const corpo = familia.corpos?.find((c) => c.id === corpoId);
+  const avancado = useFamilia((s) => s.nivel === 'avancado');
   const [erro, setErro] = useState<string | null>(null);
 
   if (corpo === undefined) return <div className="fam-hint">{t('fam_corpo_sem_selecao')}</div>;
@@ -71,6 +72,8 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
     else selecionarCorpo(null);
   };
 
+  const refazer = (): void => setErro(executarCorpo(t('fam_ger_refazer_estofado'), (f) => refazerEstofado(f)));
+
   const trocarForma = (tipo: TipoForma): void => {
     if (tipo === corpo.forma.tipo) return;
     setErro(aplicar('Trocar forma', { forma: criarCorpoPadrao(tipo, corpo.id, { movel: ehCategoriaDeMovel(familia.categoria) }).forma }));
@@ -79,12 +82,36 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
   const vistas = corpo.vistas ?? VISTAS_CORPO;
   const detalhes = corpo.detalhe3d ?? NIVEIS_CORPO;
 
+  // Gerador de móvel no nível Básico: só o que a pessoa precisa para uma almofada, braço ou pé (nome e material).
+  if (temOpcoesDeMovel(familia) && !avancado) {
+    return (
+      <div className="fam-corpo-painel">
+        <div className="fam-grp">
+          <div className="fam-gh">{t('fam_corpo_painel')}: {corpo.nome}</div>
+          <p className="fam-hint">Troque o material só desta peça. Sem escolha, ela segue a opção de acabamento do móvel. Para mexer em medidas e forma, passe para o nível Avançado.</p>
+          <FamiliaCorpoMaterial key={`sel-material:${corpo.material ?? ''}`} corpo={corpo} movel={ehCategoriaDeMovel(familia.categoria)} seguirParametro={familia.parametros.some((p) => p.id === corpo.material)} aplicar={(material) => aplicar('Editar material', { material })} />
+          <CampoCorpo key={`nome:${corpo.nome}`} id={`fcn-${corpo.id}-nome`} rotulo={t('fam_corpo_nome')} valor={corpo.nome} formula={false} gravar={(texto) => aplicar('Renomear corpo', { nome: texto })} />
+          <div className="fam-corpo-acoes">
+            {corpo.estofado !== undefined && (
+              <button type="button" className="fam-bt" title={t('fam_ger_refazer_dica')} onClick={refazer}>{t('fam_ger_refazer_estofado')}</button>
+            )}
+            <button type="button" className="fam-bt" onClick={() => selecionarCorpo(null)}>Voltar às opções</button>
+          </div>
+          {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="fam-corpo-painel">
       <div className="fam-grp">
         <div className="fam-gh">{t('fam_corpo_painel')}: {corpo.nome}</div>
         <p className="fam-hint">{t('fam_corpo_formula_dica')}</p>
         <div className="fam-corpo-acoes">
+          {(familia.corpos ?? []).some((c) => c.estofado !== undefined) && (
+            <button type="button" className="fam-bt" title={t('fam_ger_refazer_dica')} onClick={refazer}>{t('fam_ger_refazer_estofado')}</button>
+          )}
           <button type="button" className="fam-bt" title={t('fam_corpo_excluir_dica')} onClick={excluir}>{t('fam_corpo_excluir')}</button>
         </div>
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}

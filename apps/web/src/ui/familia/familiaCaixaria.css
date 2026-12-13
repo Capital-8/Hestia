@@ -343,3 +343,12 @@
   color: var(--accent);
   font-weight: 600;
 }
+
+/* Valor digitável ao lado de cada alça do gerador (0.2.9). */
+.fam3d-alcas-valor { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.fam3d-alca-valor { position: absolute; left: 0; top: 0; pointer-events: auto; }
+.fam3d-alca-valor button, .fam3d-alca-valor input {
+  font: 12px/1.2 system-ui, sans-serif; padding: 3px 8px; border-radius: 10px; border: 1px solid #8b5cf6;
+  background: #fff; color: #3b1d8f; cursor: text; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
+}
+.fam3d-alca-valor input { width: 86px; cursor: auto; }

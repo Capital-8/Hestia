@@ -302,3 +302,16 @@
 .fam-pl-cota { stroke: var(--accent); fill: var(--accent); stroke-width: 1; }
 .fam-pl-cota-pt { fill: var(--sheet); }
 .fam-pl-cota-pt.travada { fill: var(--accent); }
+
+/* Painel "Opções do móvel" (geradores de móveis, 0.2.9). */
+.fam-opc { display: flex; flex-direction: column; gap: 8px; }
+.fam-opc-lin { display: flex; flex-direction: column; gap: 3px; }
+.fam-opc-rot { font-size: 11px; color: var(--text-mut, #667); }
+.fam-opc-medidas { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.fam-opc-medidas .fam-opc-faixa { display: none; }
+.fam-opc-num { display: grid; grid-template-columns: 1fr 78px; align-items: center; column-gap: 8px; }
+.fam-opc-num .fam-opc-rot { grid-column: 1; }
+.fam-opc-num .fam-opc-faixa { grid-column: 1 / -1; font-size: 10px; color: var(--text-mut, #889); }
+.fam-opc-medidas .fam-opc-num { display: flex; flex-direction: column; align-items: stretch; }
+.fam-opc-finos summary { cursor: pointer; font-size: 12px; margin-bottom: 6px; }
+.fam-opc-finos .fam-opc-lin { margin-bottom: 6px; }
