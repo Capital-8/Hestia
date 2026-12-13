@@ -9,8 +9,9 @@ import {
   type RotulosListaCorte,
   type RotulosSvgChapa,
 } from '@hestia/engine';
-import type { Catalogo, Project } from '@hestia/model';
+import type { Catalogo, Material, Project } from '@hestia/model';
 import { chapaPorId } from '@hestia/model';
+import { nomeDoIdentificador } from './familiaLista.ts';
 
 /*
  * Apoio puro da "Lista de corte" e do "Plano de chapa" (E12): escopo (projeto inteiro ou um móvel), agrupamento da
@@ -87,14 +88,24 @@ export interface GrupoDeMaterial {
 }
 
 /** Agrupa as linhas por chapa (nome do catálogo) ou, sem chapa, por material, na ordem em que cada grupo aparece. */
-export function agruparPorMaterial(linhas: readonly LinhaLista[], catalogo: Catalogo): GrupoDeMaterial[] {
+export function agruparPorMaterial(
+  linhas: readonly LinhaLista[],
+  catalogo: Catalogo,
+  materiais: readonly Material[] = [],
+): GrupoDeMaterial[] {
   const grupos = new Map<string, GrupoDeMaterial>();
   for (const linha of linhas) {
     const chave = linha.chapa ?? linha.material ?? '';
     let grupo = grupos.get(chave);
     if (grupo === undefined) {
       const chapa = linha.chapa === null ? undefined : chapaPorId(catalogo, linha.chapa);
-      grupo = { chave, nome: chapa?.nome ?? (chave === '' ? '—' : chave), pecas: 0, areaM2: 0, linhas: [] };
+      grupo = {
+        chave,
+        nome: chave === '' ? '—' : chapa?.nome ?? nomeDoIdentificador(catalogo, materiais, chave),
+        pecas: 0,
+        areaM2: 0,
+        linhas: [],
+      };
       grupos.set(chave, grupo);
     }
     grupo.pecas += linha.quantidade;

@@ -6,7 +6,18 @@ import {
   type PlanoCorte,
   type VeioNaLista,
 } from '@hestia/engine';
-import { chapaPorId, defaultUnits, formatQuantity, type Catalogo, type Chapa, type Valor } from '@hestia/model';
+import {
+  ACABAMENTOS_MOVEIS,
+  CATALOGO_PADRAO,
+  DEFAULT_MATERIALS,
+  chapaPorId,
+  defaultUnits,
+  formatQuantity,
+  type Catalogo,
+  type Chapa,
+  type Material,
+  type Valor,
+} from '@hestia/model';
 
 /*
  * Apoio puro do diálogo "Lista de peças": peças efetivas (com ou sem as cavilhas automáticas), recorte por chapa,
@@ -115,6 +126,39 @@ export function nomeDoArquivo(familiaId: string, tipoId: string, ext: string): s
   const tipo = limparNome(tipoId) || 'tipo';
   const extensao = limparNome(ext) || 'arquivo';
   return `${familia}-${tipo}.${extensao}`;
+}
+
+const DEFAULT_CHAPAS_POR_ID = new Map(CATALOGO_PADRAO.chapas.map((chapa) => [chapa.id, chapa]));
+
+/** Ids de material sintéticos usados pela Biblioteca (não existem em `Project.materials`). */
+const NOMES_DE_MATERIAL_SINTETICO: Readonly<Record<string, string>> = {
+  madeira_macica: 'Madeira maciça',
+  mat_estofado: 'Estofado',
+};
+
+/**
+ * Nome legível de um id da lista: chapa do catálogo, material (do projeto ou dos acabamentos), fita ou ferragem.
+ * Sem correspondência, devolve o próprio id (nunca esconde o dado); vazio vira `—`.
+ */
+export function nomeDoIdentificador(
+  catalogo: Catalogo,
+  materiais: readonly Material[],
+  id: string | null | undefined,
+): string {
+  if (id === null || id === undefined || id === '') return '—';
+  const chapa = chapaPorId(catalogo, id) ?? DEFAULT_CHAPAS_POR_ID.get(id);
+  if (chapa !== undefined) return chapa.nome;
+  const material = materiais.find((m) => m.id === id) ?? DEFAULT_MATERIALS.find((m) => m.id === id);
+  if (material !== undefined) return material.name;
+  const acabamento = ACABAMENTOS_MOVEIS.find((a) => a.id === id);
+  if (acabamento !== undefined) return acabamento.nome;
+  const sintetico = NOMES_DE_MATERIAL_SINTETICO[id];
+  if (sintetico !== undefined) return sintetico;
+  const fita = catalogo.fitas.find((f) => f.id === id);
+  if (fita !== undefined) return fita.nome;
+  const ferragem = catalogo.ferragens.find((f) => f.id === id);
+  if (ferragem !== undefined) return ferragem.nome;
+  return id;
 }
 
 /** Medida em milímetros, sem unidade, até 3 casas e vírgula decimal. */

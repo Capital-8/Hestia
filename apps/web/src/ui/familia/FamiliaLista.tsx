@@ -10,6 +10,7 @@ import { FamiliaListaCusto } from './FamiliaListaCusto.tsx';
 import { FamiliaListaEtiquetas } from './FamiliaListaEtiquetas.tsx';
 import { FamiliaListaTabela } from './FamiliaListaTabela.tsx';
 import { nomeDoArquivo, pecasEfetivas, textoDimensoesEnv } from './familiaLista.ts';
+import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import type { AjustesPorChapa } from './familiaPlanoChapa.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import { tm } from '../moveisTextos.ts';
@@ -50,13 +51,14 @@ export function FamiliaLista(): ReactElement {
   const cavilhas = useFamilia((s) => s.cavilhas);
   const set = useFamilia((s) => s.set);
   const resolucao = useResolucao();
+  const materiais = useMateriaisFamilia().lista;
   const [aba, setAba] = useState<AbaLista>('lista');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [ajustesChapa, setAjustesChapa] = useState<AjustesPorChapa>({});
 
   const tipo = familia.tipos.find((t) => t.id === tipoId);
   const efetivas = useMemo(() => pecasEfetivas(resolucao.pecas, cavilhas), [resolucao.pecas, cavilhas]);
-  const linhas = useMemo(() => listaDePecas(efetivas), [efetivas]);
+  const linhas = useMemo(() => listaDePecas(efetivas, resolucao.corpos), [efetivas, resolucao.corpos]);
   const resumo = useMemo(() => resumirLista(linhas), [linhas]);
   const tipoDoArquivo = tipoId ?? familia.tipoPadrao ?? 'tipo';
   const nomeDoCorte = `${familia.id}-${tipoDoArquivo}`;
@@ -118,14 +120,14 @@ export function FamiliaLista(): ReactElement {
           aria-labelledby={`fam-lista-aba-${aba}`}
         >
           {aba === 'lista' && (
-            <FamiliaListaTabela linhas={linhas} resumo={resumo} ferragens={resolucao.ferragens} catalogo={catalogo} />
+            <FamiliaListaTabela linhas={linhas} resumo={resumo} ferragens={resolucao.ferragens} catalogo={catalogo} materiais={materiais} />
           )}
           {aba === 'listacorte' && (
-            <FamiliaListaCortePainel linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} aoVerPlano={() => setAba('corte')} />
+            <FamiliaListaCortePainel linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} aoVerPlano={() => setAba('corte')} materiais={materiais} />
           )}
           {aba === 'corte' && <FamiliaListaCorte linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} ajustes={ajustesChapa} aoMudarAjustes={setAjustesChapa} />}
           {aba === 'custo' && <FamiliaListaCusto resumo={resumo} catalogo={catalogo} ferragens={resolucao.ferragens} />}
-          {aba === 'etiquetas' && <FamiliaListaEtiquetas linhas={linhas} />}
+          {aba === 'etiquetas' && <FamiliaListaEtiquetas linhas={linhas} catalogo={catalogo} materiais={materiais} />}
         </div>
       </div>
     </Janela>

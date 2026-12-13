@@ -204,9 +204,11 @@ export function compilarPreenchimento(
         origem: [formatarAfim(caixa.x0, 'L'), formatarAfim(midY, 'P'), formatarAfim(zCab, 'A')],
         tamanho: [formatarAfim(subAfim(caixa.x1, caixa.x0), 'L'), '25'],
         espessura: '25',
-        material: 'aluminio',
+        material: 'mat_aluminio',
         grupo: vao.id,
+        detalhe3d: ['grosso', 'medio', 'fino'],
       });
+      ferragens.push({ id: idUnico(`cx_fer_cabideiro_${vid}`, ferragensUsadas), nome: 'Cabideiro', quantidade: '1' });
       ferragens.push({ id: idUnico(`cx_fer_suporte_cab_${vid}`, ferragensUsadas), nome: 'Suporte de cabideiro', quantidade: '2' });
       break;
     }

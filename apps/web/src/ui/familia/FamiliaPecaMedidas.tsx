@@ -24,8 +24,11 @@ const CHAVE_DO_EIXO: Record<'largura' | 'profundidade' | 'altura', keyof Dict> =
   altura: 'famf_altura',
 };
 
-/** Rótulo do eixo para a peça: o eixo da chapa vira "Espessura". */
-export function chaveDoEixoDaPeca(peca: Pick<PecaResolvida, 'eixo'>, eixo: EixoPeca3): keyof Dict {
+/** Rótulo do eixo para a peça: o eixo da espessura (o menor lado) vira "Espessura". */
+export function chaveDoEixoDaPeca(
+  peca: Pick<PecaResolvida, 'eixo'> & Partial<Pick<PecaResolvida, 'extensao'>>,
+  eixo: EixoPeca3,
+): keyof Dict {
   return eixoDaEspessura(peca) === eixo ? 'famf_espessura' : CHAVE_DO_EIXO[NOME_DO_EIXO[eixo]];
 }
 

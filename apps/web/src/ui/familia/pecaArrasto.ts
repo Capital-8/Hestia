@@ -208,9 +208,21 @@ export function pecaPodeSerArrastada(
   return instancias.length === 1 && !instancias[0]!.vazio && instancias[0]!.deAninhado === null;
 }
 
-/** Eixo da espessura da peça no mundo (a face grande oposta ao `mover`): x → 0, y → 1, z → 2. */
-export function eixoDaEspessura(peca: Pick<PecaResolvida, 'eixo'>): EixoPeca3 {
-  return peca.eixo === 'x' ? 0 : peca.eixo === 'y' ? 1 : 2;
+/**
+ * Eixo da espessura da peça no mundo (a face grande oposta ao `mover`): x → 0, y → 1, z → 2.
+ * Com `extensao`, vale o menor dos três lados: numa peça maciça (perna 40 × 40 × 420) a espessura é 40, não a altura.
+ */
+export function eixoDaEspessura(
+  peca: Pick<PecaResolvida, 'eixo'> & Partial<Pick<PecaResolvida, 'extensao'>>,
+): EixoPeca3 {
+  const doEixo: EixoPeca3 = peca.eixo === 'x' ? 0 : peca.eixo === 'y' ? 1 : 2;
+  const extensao = peca.extensao;
+  if (extensao === undefined) return doEixo;
+  let menor = doEixo;
+  for (let eixo = 0; eixo < 3; eixo++) {
+    if (extensao[eixo]! < extensao[menor]!) menor = eixo as EixoPeca3;
+  }
+  return menor;
 }
 
 /** Peça que é prateleira ou divisória da caixaria (ganha a alça de mover no eixo da espessura). */
