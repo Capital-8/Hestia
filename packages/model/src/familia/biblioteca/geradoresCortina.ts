@@ -58,6 +58,8 @@ function parametros(): Parametro[] {
     calc('porPrega', 'Largura por prega', 'wP / pregas'),
     calc('panoPrega', 'Pano por prega', 'pano / pregas'),
     calc('amp', 'Profundidade da prega', 'min(120, sqrt(max(0, panoPrega * panoPrega - porPrega * porPrega)) / 4)'),
+    calc('ampP', 'Profundidade das pregas na pilha', 'min(110, wP * 0.5)'),
+    calc('pilha', 'Pano recolhido (pilha)?', 'abertura >= 0.8 ? 1 : 0'),
     calc('zBarra', 'Cota da barra', 'barra == "piso" ? 15 : hPeit + 25'),
     // O pano pende 14 mm abaixo do trilho: ganchos e patins fazem a ponte.
     calc('zTopo', 'Topo do pano', 'A - 4'),
@@ -69,7 +71,15 @@ function parametros(): Parametro[] {
 }
 
 /** Folha de pano: malha congelada (pregas macias) esticada por largura da folha, amplitude e altura. */
-function folha(id: string, nome: string, x0: string, quando: string, semente: number): Corpo {
+function folha(id: string, nome: string, x0: string, quando: string, semente: number, pilha = false): Corpo {
+  if (pilha) {
+    // Pano recolhido: poucas pregas fundas, irregulares e sobrepostas (a malha da folha aberta teria dezenas de vincos finos).
+    return estofado(id, nome, {
+      largura: 'wP', profundidade: '2 * ampP + 12', altura: 'hPano', fofo: '0', cortina: '1', pregas: '5', semente: String(semente + 10),
+    }, { larguraM: 0.2, profundidadeM: 0.232, alturaM: 2.481, fofo: 0, cortina: true, pregas: 5, semente: semente + 10 }, {
+      material: 'acab', quando: `(${quando}) && pilha == 1`, quadro: { origem: [x0, 'yR - ampP - 6', 'zBarra'] },
+    });
+  }
   return estofado(id, nome, {
     largura: 'wP', profundidade: '2 * amp + 12', altura: 'hPano', fofo: '0', cortina: '1', pregas: 'pregas', semente: String(semente),
   }, { ...INICIAL, semente }, { material: 'acab', quando, quadro: { origem: [x0, 'yR - amp - 6', 'zBarra'] } });
@@ -118,8 +128,10 @@ function corpos(): Corpo[] {
   const T = 'suporte == "trilho"';
   const V = 'suporte == "varao"';
   const out: Corpo[] = [
-    folha('folhaEsq', 'Folha esquerda', '0', esq, 1),
-    folha('folhaDir', 'Folha direita', 'W - wP', dir, 2),
+    folha('folhaEsq', 'Folha esquerda', '0', `(${esq}) && pilha == 0`, 1),
+    folha('folhaDir', 'Folha direita', 'W - wP', `(${dir}) && pilha == 0`, 2),
+    folha('pilhaEsq', 'Pilha esquerda (pano recolhido)', '0', esq, 1, true),
+    folha('pilhaDir', 'Pilha direita (pano recolhido)', 'W - wP', dir, 2, true),
     // Trilho: perfil C (alma por cima, duas abas laterais com o canal para os patins) e tampas nas pontas.
     caixa('trilhoAlma', 'Trilho (alma)', 'W / 2', 'yR', 'A + 23', 'W', '30', '3', '1', '0.5', MAT, { quando: T }),
     caixa('trilhoAbaF', 'Trilho (aba da frente)', 'W / 2', 'yR - 13.5', 'A + 10', 'W', '3', '16', '1', '0.5', MAT, { quando: T }),

@@ -240,6 +240,8 @@ export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
   const q1 = 0.5 + 0.5 * Math.sin(sm * 4.1 + 0.3);
   const q2 = 0.5 + 0.5 * Math.sin(sm * 7.7 + 1.1);
   const q3 = 0.5 + 0.5 * Math.sin(sm * 2.3 + 2.0);
+  // Pano recolhido (pilha): pregas muito mais fundas que largas. As dobras tombam de lado e se sobrepõem, vistas de frente.
+  const pilha = Math.min(1, Math.max(0, (profundidade / passo - 1.2) / 2.5));
   const ponto = (u: number, v: number): { x: number; y: number; sobe: number; w: number } => {
     const t0 = u * pregas;
     const solta = smooth(0.03, 0.65, v);
@@ -250,11 +252,11 @@ export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
       + solta * 0.2 * Math.sin(0.37 * t0 * (1 + q3) + 3 * v + ph * 0.7) * bordas;
     const irregular = (0.14 + 0.16 * q2) * Math.sin(2 * Math.PI * (0.33 + 0.2 * q1) * t0 + 1.3 + ph) * smooth(0.04, 1, v) * bordas;
     const t = t0 + deriva + irregular;
-    const variacao = 1 + (0.12 + 0.3 * solta) * (Math.sin((2.1 + 0.6 * q3) * t0 + 0.7 + ph) + 0.6 * Math.sin((4.6 + q1) * t0 + 1.9 + ph * 1.7)) / 1.6;
+    const variacao = 1 + (0.12 + 0.3 * solta + 0.35 * pilha) * (Math.sin((2.1 + 0.6 * q3) * t0 + 0.7 + ph) + 0.6 * Math.sin((4.6 + q1) * t0 + 1.9 + ph * 1.7)) / 1.6;
     const h2 = 0.04 + 0.2 * smooth(0, 1, v);
     const w = Math.max(-1, Math.min(1, (((Math.cos(2 * Math.PI * t) + h2 * Math.cos(4 * Math.PI * t + 0.8)) / (1 + h2)) * variacao * envelope) / 1.2));
     // Inclinação em "S" das dobras (cresce abaixo da fita) e balanço lento do conjunto, como o pano que cede ao próprio peso.
-    const inclina = (0.12 + 0.1 * q2) * passo * smooth(0.04, 0.5, v) * bordas * Math.sin(2 * Math.PI * t + 0.6);
+    const inclina = (0.12 + 0.1 * q2 + pilha * (0.55 + 0.25 * q3)) * passo * smooth(0.02, 0.4, v) * bordas * Math.sin(2 * Math.PI * t + 0.6 + pilha * 1.6 * Math.sin(2 * Math.PI * 0.8 * v + ph));
     const balanco = 0.012 * (0.5 + q1) * Math.sin(Math.PI * u) * Math.sin((1.3 + 0.7 * q3) * Math.PI * u + 0.5 + ph) * smooth(0.3, 1, v);
     const x = Math.min(largura, Math.max(0, u * largura + inclina + balanco));
     // Barra: onde a dobra é funda o pano gasta comprimento e a barra sobe; no ponto mais liso ela toca z = 0.

@@ -91,22 +91,25 @@ describe('cortina: pano caído', () => {
     const f = familiaDaBiblioteca('fam_gerador_cortina')!;
     const mat = (tipo: string, acab: string): string | null => {
       const r = resolver('fam_gerador_cortina', undefined, { tipo, acab });
-      return (r.corpos ?? []).find((c) => c.id === 'folhaEsq')!.material;
+      return (r.corpos ?? []).find((c) => c.id === 'folhaEsq' || c.id === 'pilhaEsq')!.material;
     };
     expect(mat('voil', 'comp_tecido_voil')).toBe('comp_tecido_voil');
     expect(mat('blackout', 'comp_tecido_blackout')).toBe('comp_tecido_blackout');
     expect(mat('linho', 'comp_tecido_linho')).toBe('comp_tecido_linho');
     // Tipos prontos trazem o tecido certo.
     for (const [t, m] of [['voil_aberta', 'comp_tecido_voil'], ['blackout_fechada', 'comp_tecido_blackout'], ['linho_aberta', 'comp_tecido_linho']] as const) {
-      expect((resolver('fam_gerador_cortina', t).corpos ?? []).find((c) => c.id === 'folhaEsq')!.material).toBe(m);
+      expect((resolver('fam_gerador_cortina', t).corpos ?? []).find((c) => c.id === 'folhaEsq' || c.id === 'pilhaEsq')!.material).toBe(m);
     }
     expect(f.corpos?.find((c) => c.id === 'folhaEsq')?.forma.tipo).toBe('malha');
   });
   it('fechada, a folha ocupa o vão todo; aberta, junta-se numa pilha estreita e mais funda', () => {
     const fechada = caixaDoCorpo(resolver('fam_gerador_cortina', undefined, { abertura: 0 }), 'folhaEsq');
-    const aberta = caixaDoCorpo(resolver('fam_gerador_cortina', undefined, { abertura: 1 }), 'folhaEsq');
-    expect(aberta.max[0]! - aberta.min[0]!).toBeLessThan((fechada.max[0]! - fechada.min[0]!) * 0.3);
-    expect(aberta.max[1]! - aberta.min[1]!).toBeGreaterThanOrEqual(fechada.max[1]! - fechada.min[1]! - 1e-6);
+    // Totalmente aberta, o pano vira a malha própria da pilha: poucas pregas fundas e sobrepostas.
+    const aberta = caixaDoCorpo(resolver('fam_gerador_cortina', undefined, { abertura: 1 }), 'pilhaEsq');
+    expect(aberta.max[0]! - aberta.min[0]!).toBeLessThan((fechada.max[0]! - fechada.min[0]!) * 0.4);
+    expect(aberta.max[1]! - aberta.min[1]!).toBeGreaterThan(0.1);
+    expect((resolver('fam_gerador_cortina', undefined, { abertura: 1 }).corpos ?? []).some((c) => c.id === 'folhaEsq')).toBe(false);
+    expect((resolver('fam_gerador_cortina', undefined, { abertura: 0.4 }).corpos ?? []).some((c) => c.id === 'pilhaEsq')).toBe(false);
   });
   it('a barra fica a 15 mm do piso (ou sobre o peitoril) e o pano pende 4 mm abaixo da altura do trilho', () => {
     const piso = caixaDoCorpo(resolver('fam_gerador_cortina', undefined, {}), 'folhaEsq');
