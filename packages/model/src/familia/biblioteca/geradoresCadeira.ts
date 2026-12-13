@@ -1,6 +1,6 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo, Perfil } from '../tiposCorpo.ts';
-import { bloco, nova } from './novosApoio.ts';
+import { bloco, nova, placaX } from './novosApoio.ts';
 import { caixa, pernaQuadrada } from './geradoresFormas.ts';
 import {
   acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, TECIDO, medida, numero, opcao, simNao, veio,
@@ -28,7 +28,7 @@ function parametros(banqueta: boolean): Parametro[] {
   return [
     medida('L', 'Largura', banqueta ? 380 : 450, 300, banqueta ? 480 : 620),
     medida('A', 'Altura total', banqueta ? 650 : 900, banqueta ? 550 : 760, banqueta ? 800 : 1100),
-    medida('P', 'Profundidade', banqueta ? 380 : 480, 300, banqueta ? 480 : 620),
+    medida('P', 'Profundidade', banqueta ? 380 : 460, 300, banqueta ? 480 : 620),
     medida('hA', 'Altura do assento', banqueta ? 650 : 450, 380, banqueta ? 800 : 520),
     opcao('assento', 'Assento', 'madeira', ASSENTOS),
     ...(banqueta ? [] : [opcao('encosto', 'Encosto', 'reto', ENCOSTOS)]),
@@ -191,7 +191,16 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
     ];
     const poligonoUp: Array<[string, string]> = [['ybF', 'zAssento'], ['ybR', 'zAssento'], [topoR, 'A'], [topoF, 'A']];
     for (const [n, nome, x] of [['3', 'esquerda', '0'], ['4', 'direita', 'L - ePerna']] as const) {
-      pecas.push(bloco(`perna${n}`, `Perna traseira ${nome} (parte reta)`, x, 'ybF', '0', 'ePerna', 'ePerna', 'zAssento', 'acabPes', { quando: semX, veio: 'a' }));
+      // Uma única peça contínua (perna + montante), cortada de uma prancha: o contorno é o perfil lateral dobrado.
+      pecas.push(
+        placaX(`perna${n}`, `Perna traseira ${nome} contínua com o montante (peça única)`, 'bloco', x, '0', '0', 'P', 'A', 'ePerna', 'acabPes', {
+          quando: R, veio: 'a', contorno: { tipo: 'poligono', pontos: poligonoR },
+        }),
+        placaX(`montante${n === '3' ? 'E' : 'D'}`, `Montante ${nome} (sobre o bloco da perna torneada ou o trilho)`, 'bloco', x, '0', '0', 'P', 'A', 'ePerna', 'acabPes', {
+          quando: 'pernas != "retas"', veio: 'a', contorno: { tipo: 'poligono', pontos: poligonoUp },
+        }),
+        bloco(`pernaTorn${n}`, `Perna traseira ${nome} torneada (bloco quadrado + torneado)`, x, 'ybF', '0', 'ePerna', 'ePerna', 'zAssento', 'acabPes', { quando: T, veio: 'a' }),
+      );
       corpos.push({
         id: `pernaTras${n}`, nome: `Perna traseira ${nome} contínua com o montante`, papel: 'corpo',
         forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: poligonoR }, comprimento: 'ePerna', arredondarArestas: '1.5' },
@@ -209,10 +218,6 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
         quadro: { origem: [x, '0', '0'], rotacao: ['90', '0', '90'] }, material: 'acabPes', quando: 'pernas != "retas"',
       });
     }
-    pecas.push(
-      bloco('montanteE', 'Montante esquerdo (inclinado, contínuo com a perna)', '0', 'ybF', 'zAssento', 'ePerna', 'ePerna', '(A - zAssento) / cI', 'acabPes', { inclinacao: '-iEf', veio: 'a' }),
-      bloco('montanteD', 'Montante direito (inclinado, contínuo com a perna)', 'L - ePerna', 'ybF', 'zAssento', 'ePerna', 'ePerna', '(A - zAssento) / cI', 'acabPes', { inclinacao: '-iEf', veio: 'a' }),
-    );
   }
 
   // --- Avental (saia) no topo das pernas, na mesma cota ----------------------------------------------------------
@@ -377,7 +382,7 @@ function gerar(banqueta: boolean): Familia {
         { id: 'banqueta_torneada', nome: 'Banqueta de pernas torneadas', valores: { A: 650, hA: 650, pernas: 'torneadas' } },
       ]
       : [
-        { id: 'cadeira_jantar', nome: 'Cadeira de jantar (450 × 480)', valores: { L: 450, P: 480, A: 900, hA: 450 } },
+        { id: 'cadeira_jantar', nome: 'Cadeira de jantar (450 × 460)', valores: { L: 450, P: 460, A: 900, hA: 450 } },
         { id: 'cadeira_estofada', nome: 'Cadeira estofada', valores: { L: 460, P: 490, A: 920, assento: 'estofado' } },
         { id: 'cadeira_curva', nome: 'Cadeira de encosto curvo', valores: { L: 460, P: 500, A: 920, encosto: 'curvo' } },
         { id: 'cadeira_torneada', nome: 'Cadeira de pernas torneadas', valores: { pernas: 'torneadas' } },

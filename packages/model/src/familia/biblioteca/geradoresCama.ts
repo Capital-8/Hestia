@@ -57,6 +57,41 @@ function pecasCama(): Peca[] {
   ];
 }
 
+
+/**
+ * Colchão como o real: caixa de lados retos e quinas arredondadas (tecido), camada de topo estofada (pillow top) e dois
+ * vivos (cordões) nítidos em volta, um na borda de cima e outro na de baixo. `idEst` é o corpo de estofado (refazível).
+ */
+function partesColchao(
+  idEst: string, nome: string, x0: string, y0: string, z0: string, w: string, d: string, h: string, rc: string, costura: string,
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number },
+  extra: { quando?: string } = {},
+): Corpo[] {
+  const hTop = 'min(60, (' + h + ') * 0.3)';
+  const hBox = `(${h}) - ${hTop}`;
+  const q = extra.quando === undefined ? {} : { quando: extra.quando };
+  const vivo = (id: string, nomeV: string, z: string): Corpo => ({
+    id, nome: nomeV, papel: 'corpo',
+    forma: {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retanguloOco', largura: `(${w}) + 9`, altura: `(${d}) + 9`, espessura: '10', raioCanto: `(${rc}) + 4.5` },
+      comprimento: '12', arredondarArestas: '4.9',
+    },
+    quadro: { origem: [`(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z] }, material: 'acab',
+    quando: extra.quando === undefined ? `${costura}` : `(${extra.quando}) && ${costura}`,
+  });
+  return [
+    caixa(`${idEst}Caixa`, `${nome} (lados)`, `(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z0, w, d, hBox, rc, '3', 'acab', q),
+    vivo(`${idEst}VivoBaixo`, 'Vivo da borda de baixo', `(${z0}) + 5`),
+    vivo(`${idEst}VivoTopo`, 'Vivo da borda de cima', `(${z0}) + ${hBox} - 6.5`),
+    estofado(idEst, nome, {
+      largura: w, profundidade: d, altura: hTop, fofo: 'fofo', costura: 'false', quadrado: '0.97',
+    }, { ...iniciais, alturaM: 0.06, fofo: 0.35, costura: false, quadrado: 0.97 }, {
+      material: 'acab', quadro: { origem: [x0, y0, `(${z0}) + ${hBox}`] }, ...q,
+    }),
+  ];
+}
+
 function corposCama(): Corpo[] {
   const out: Corpo[] = [
     caixa('base', 'Base da cama', 'L / 2', 'pColchao / 2', 'hp', 'L', 'pColchao', 'hBase', 'raioQuina', '12', 'acab'),
@@ -66,11 +101,7 @@ function corposCama(): Corpo[] {
     placaInclinada('cabeceiraEstofada', 'Cabeceira estofada', 'L / 2', 'P', '0', 'L', 'A', 'espCab', 'inclinacaoCabeceira', 'raioQuina', '30', 'acab', { quando: 'cabeceira != "madeira"' }),
     placaInclinada('cabeceiraMadeiraCorpo', 'Cabeceira de madeira', 'L / 2', 'P', '0', 'L', 'A', '60', 'inclinacaoCabeceira', '12', '6', 'acabPes', { quando: 'cabeceira == "madeira"' }),
     // Colchão (estofado congelado) e travesseiros.
-    estofado('colchao', 'Colchão', {
-      largura: 'L - 20', profundidade: 'pColchao - espCab * 0.4', altura: 'hColchao', fofo: 'fofo', costura: 'true', quadrado: '0.9',
-    }, { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25, fofo: 0.35, costura: true, quadrado: 0.9 }, {
-      material: 'acab', quadro: { origem: ['10', '0', 'zColchao'] },
-    }),
+    ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pColchao - espCab * 0.4', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }),
     estofado('travesseiro', 'Travesseiro', {
       largura: 'wTrav', profundidade: '380', altura: '270', fofo: '1', costura: 'false', travesseiro: '1',
     }, { larguraM: 0.65, profundidadeM: 0.38, alturaM: 0.27, fofo: 1, costura: false, travesseiro: true }, {
@@ -148,11 +179,7 @@ export const FAMILIA_GERADOR_COLCHAO: Familia = comCorposNo3d(nova({
   parametros: parametrosColchao(),
   pecas: [bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A', 'acab', { papel: 'base' })],
   corpos: [
-    estofado('colchaoEstofado', 'Colchão estofado', {
-      largura: 'L', profundidade: 'P', altura: 'A', fofo: 'fofo', costura: 'costura != "nenhuma"', quadrado: 'bordaArredondada ? 0.9 : 0.99',
-    }, { larguraM: 1.38, profundidadeM: 1.88, alturaM: 0.25, fofo: 0.35, costura: true, quadrado: 0.9 }, {
-      material: 'acab',
-    }),
+    ...partesColchao('colchaoEstofado', 'Colchão estofado', '0', '0', '0', 'L', 'P', 'A', 'bordaArredondada ? 50 : 8', 'costura != "nenhuma"', { larguraM: 1.38, profundidadeM: 1.88, alturaM: 0.25 }),
   ],
   alcas: [alca('alcaFofoColchao', 'fofo', ['L / 2', 'P / 2', 'A + 20'], 'z', 0.5, { passo: 0.05 })],
   ferragens: [],
