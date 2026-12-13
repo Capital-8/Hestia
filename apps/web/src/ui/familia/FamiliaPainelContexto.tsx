@@ -29,6 +29,8 @@ import { SecaoAcabFita, SecaoAcabMaterial } from './FamiliaSecoesAcabamento.tsx'
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
+import { FamiliaSecaoTipo } from './FamiliaSecaoTipo.tsx';
+import { tipoCriador } from './criadorMoveis.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 import './familiaCaixaria.css';
@@ -142,6 +144,10 @@ function PainelAninhado({ familia, secoes }: { familia: Familia; secoes: readonl
 }
 
 const SEM_CAIXARIA_OK: readonly SecaoPainel[] = ['ferramenta_ativa', 'medidas', 'conferencia', 'modulos', 'previa'];
+/** Móvel sem caixaria (sofá, cama, assento, mesa): materiais e fita funcionam sem a árvore de vãos. */
+const SEM_CAIXARIA_MOVEIS: readonly SecaoPainel[] = [
+  ...SEM_CAIXARIA_OK, 'tipo_opcoes', 'acab_material', 'acab_fita',
+];
 
 /** Blocos do móvel inteiro (nada selecionado) da camada ativa. */
 function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly SecaoPainel[] }): ReactElement {
@@ -149,10 +155,16 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
   const medidas = useMedidasDaGrade();
   const nivelAvancado = useFamilia((s) => s.nivel === 'avancado');
   const cx: Caixaria | undefined = familia.caixaria;
-  /** Sem a árvore da caixaria só medidas, conferência, módulos e prévia funcionam: o resto vira o convite a preparar o móvel. */
+  const infoTipo = tipoCriador(familia.criadorTipo);
+  const tipoDeMarcenaria = infoTipo === undefined ? familia.categoria === 'marcenaria' : infoTipo.grupo === 'marcenaria';
+  /**
+   * Sem a árvore da caixaria a marcenaria só mostra medidas, conferência, módulos e prévia e convida a preparar o móvel;
+   * os demais tipos do criador mantêm as opções do tipo e os materiais, porque não têm vãos.
+   */
+  const permitidos = tipoDeMarcenaria ? SEM_CAIXARIA_OK : SEM_CAIXARIA_MOVEIS;
   const blocos: Array<SecaoPainel | 'sem_caixaria'> = cx !== undefined ? [...secoes] : [
-    ...secoes.filter((id) => SEM_CAIXARIA_OK.includes(id)),
-    ...(secoes.some((id) => !SEM_CAIXARIA_OK.includes(id)) ? ['sem_caixaria' as const] : []),
+    ...secoes.filter((id) => permitidos.includes(id)),
+    ...(tipoDeMarcenaria && secoes.some((id) => !permitidos.includes(id)) ? ['sem_caixaria' as const] : []),
   ];
   return (
     <>
@@ -203,6 +215,7 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
           case 'conferencia': return <Conferencia key={id} />;
           case 'modulos': return <SecaoModulos key={id} familia={familia} />;
           case 'previa': return <Grupo key={id} titulo={t('famc_mont_previa')}><Flexionar /></Grupo>;
+          case 'tipo_opcoes': return <FamiliaSecaoTipo key={id} familia={familia} />;
           default: return null;
         }
       })}

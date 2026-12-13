@@ -204,9 +204,9 @@ export function FamilyEditor(): ReactElement | null {
   /** Categoria sem caixaria (cadeira, sofá, cama): se a camada ativa é Caixa/Interior/Fachada, cai na primeira visível. */
   useEffect(() => {
     const s = useFamilia.getState();
-    const visiveis = camadasDaFamilia(familia.categoria);
+    const visiveis = camadasDaFamilia(familia.categoria, familia.criadorTipo);
     if (!visiveis.includes(s.camadaAtiva)) s.selecionarCamada(visiveis[0]!);
-  }, [familia.id, familia.categoria]);
+  }, [familia.id, familia.categoria, familia.criadorTipo]);
   const { t } = useT();
   useEffect(() => {
     if (!aberta || dialogo === 'novo') return undefined;

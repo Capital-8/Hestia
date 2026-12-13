@@ -36,3 +36,54 @@
 
 .fam-meus-acoes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0; }
 .fam-meus-acoes > label.fam-bt { cursor: pointer; }
+
+/* Tela inicial "Novo componente" (0.2.9): três colunas — tipo, galeria e recentes/arquivo. */
+.fam-criador-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr) minmax(0, 1fr); gap: 10px; min-height: 430px; }
+.fam-criador-col { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 8px; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+.fam-criador-col > h3 { margin: 0 0 8px; font-size: 12px; color: var(--fg); }
+.fam-criador-scroll { flex: 1; min-height: 0; overflow: auto; padding-right: 2px; }
+.fam-criador-grupo { margin-bottom: 10px; }
+.fam-criador-grupo-t { margin-bottom: 4px; font-size: 11px; color: var(--fg-faint); text-transform: uppercase; letter-spacing: .04em; }
+.fam-criador-tipos { display: flex; flex-wrap: wrap; gap: 4px; }
+.fam-criador-tipo {
+  display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px;
+  font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+}
+.fam-criador-tipo:hover { border-color: var(--accent); background: var(--accent-soft); }
+.fam-criador-tipo:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.fam-criador-filtro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 4px; }
+.fam-criador-filtro .kit-lista, .fam-criador-filtro .kit-texto, .fam-criador-filtro .input { min-width: 0; width: 100%; }
+.fam-criador-contagem { margin-bottom: 6px; color: var(--fg-faint); font-size: 11px; }
+.fam-criador-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
+.fam-criador-card {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 6px;
+  font: inherit; text-align: left; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 4px; cursor: pointer;
+}
+.fam-criador-card:hover { border-color: var(--accent); background: var(--accent-soft); }
+.fam-criador-card-img { display: block; width: 100%; padding: 4px; background: var(--fam-fundo); border-radius: 3px; }
+.fam-criador-card-img svg { display: block; width: 100%; height: auto; }
+.fam-criador-card > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-criador-card > small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-faint); }
+.fam-criador-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.fam-criador-recentes { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.fam-criador-recente { display: flex; align-items: center; gap: 4px; }
+.fam-criador-recente-abrir {
+  display: flex; align-items: center; gap: 6px; flex: 1; min-width: 0; padding: 3px;
+  font: inherit; text-align: left; color: var(--fg); background: transparent; border: 1px solid transparent; border-radius: 4px; cursor: pointer;
+}
+.fam-criador-recente-abrir:hover { border-color: var(--accent); background: var(--accent-soft); }
+.fam-criador-recente-abrir svg { flex: none; }
+.fam-criador-recente-txt { display: flex; flex-direction: column; min-width: 0; }
+.fam-criador-recente-txt > b, .fam-criador-recente-txt > small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-criador-recente-txt > small { color: var(--fg-faint); }
+.fam-tipo-painel .fam-tipo-nome { font-weight: 600; margin-bottom: 4px; }
+.fam-tipo-contagens { display: flex; gap: 10px; color: var(--fg-faint); font-size: 11px; margin-bottom: 6px; }
+.fam-troca-busca { margin-bottom: 8px; }
+.fam-troca-lista { list-style: none; margin: 0; padding: 0; max-height: 420px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; }
+.fam-troca-item { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; align-items: center; gap: 8px; padding: 4px 8px; border-bottom: 1px solid var(--line); }
+.fam-troca-item:last-child { border-bottom: 0; }
+.fam-troca-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 980px) {
+  .fam-criador-grid { grid-template-columns: 1fr; min-height: 0; }
+  .fam-criador-col { max-height: 46vh; }
+}

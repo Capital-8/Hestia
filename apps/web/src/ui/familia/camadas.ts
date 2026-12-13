@@ -1,6 +1,7 @@
 import type { AlvoSelecao3D, ModoInteracao3DFamilia } from '@hestia/render';
 import type { CategoriaFamilia } from '@hestia/model';
 import type { Dict } from '../../editor/i18n.ts';
+import { tipoCriador } from './criadorMoveis.ts';
 
 /*
  * Casca por CAMADAS do editor de famílias (E3, 0.2.7). Funções puras: qual ferramenta pertence a qual camada, qual camada
@@ -8,18 +9,27 @@ import type { Dict } from '../../editor/i18n.ts';
  * Nada aqui toca o DOM nem o store: a faixa e o painel só desenham o que estas funções devolvem (e os testes provam).
  */
 
-export type CamadaFamilia = 'caixa' | 'interior' | 'fachada' | 'acabamento' | 'montagem';
+/** Aba principal dos móveis que não são marcenaria (0.2.9): cada tipo abre a sua, ao lado de Acabamento e Montagem. */
+export type AbaTipoCriador = 'estofado' | 'cama' | 'assento' | 'mesa' | 'formas';
+export type CamadaFamilia = 'caixa' | 'interior' | 'fachada' | 'acabamento' | 'montagem' | AbaTipoCriador;
 export type NivelFamilia = 'basico' | 'avancado';
 
 /** Camadas na ordem da faixa. */
 export const CAMADAS: readonly CamadaFamilia[] = ['caixa', 'interior', 'fachada', 'acabamento', 'montagem'];
 export const CAMADA_INICIAL: CamadaFamilia = 'caixa';
 
+/** Abas de tipo, na ordem em que o editor as oferece quando a família não é marcenaria. */
+export const ABAS_TIPO: readonly AbaTipoCriador[] = ['estofado', 'cama', 'assento', 'mesa', 'formas'];
+
 /**
- * Camadas que fazem sentido numa família. Caixa, Interior e Fachada são a caixaria de MARCENARIA; cadeira, sofá e cama
- * (mobiliário) e as demais categorias só têm Acabamento e Montagem. `CAMADAS` continua sendo a lista completa.
+ * Camadas que fazem sentido numa família. Caixa, Interior e Fachada são a caixaria de MARCENARIA; os demais móveis do
+ * criador abrem a aba do tipo (`sofa` → Estofado, `cama` → Cama, `cadeira` → Assento, `mesa` → Mesa; livre → Formas) e
+ * mantêm Acabamento (materiais e fita) e Montagem (produção). `CAMADAS` continua sendo a lista completa de marcenaria.
  */
-export function camadasDaFamilia(categoria: CategoriaFamilia): readonly CamadaFamilia[] {
+export function camadasDaFamilia(categoria: CategoriaFamilia, criadorTipo?: string): readonly CamadaFamilia[] {
+  const tipo = tipoCriador(criadorTipo);
+  if (tipo?.grupo === 'marcenaria') return CAMADAS;
+  if (tipo?.aba !== null && tipo?.aba !== undefined) return [tipo.aba, 'acabamento', 'montagem'];
   if (categoria === 'marcenaria') return CAMADAS;
   return ['acabamento', 'montagem'];
 }
@@ -36,6 +46,11 @@ export const INFO_CAMADA: Readonly<Record<CamadaFamilia, InfoCamada>> = {
   fachada: { icone: 'front', chave: 'famc_cam_fachada', dicaChave: 'famc_cam_fachada_dica' },
   acabamento: { icone: 'style', chave: 'famc_cam_acabamento', dicaChave: 'famc_cam_acabamento_dica' },
   montagem: { icone: 'component', chave: 'famc_cam_montagem', dicaChave: 'famc_cam_montagem_dica' },
+  estofado: { icone: 'style', chave: 'famc_cam_estofado', dicaChave: 'famc_cam_estofado_dica' },
+  cama: { icone: 'front', chave: 'famc_cam_cama', dicaChave: 'famc_cam_cama_dica' },
+  assento: { icone: 'column', chave: 'famc_cam_assento', dicaChave: 'famc_cam_assento_dica' },
+  mesa: { icone: 'slab', chave: 'famc_cam_mesa', dicaChave: 'famc_cam_mesa_dica' },
+  formas: { icone: 'beam', chave: 'famc_cam_formas', dicaChave: 'famc_cam_formas_dica' },
 };
 
 /** Diálogos que uma ferramenta da faixa abre (subconjunto de `DialogoFamilia`, sem importar o store). */
@@ -107,6 +122,12 @@ export const FERRAMENTAS: readonly FerramentaCamada[] = [
   { id: 'parametros', camada: 'montagem', icone: 'type', chave: 'famc_ferr_parametros', dicaChave: 'famc_ferr_parametros_dica', abre: 'parametros', avancado: true, grupo: 'tecnico' },
   { id: 'tipos', camada: 'montagem', icone: 'layers', chave: 'famc_ferr_tipos', dicaChave: 'famc_ferr_tipos_dica', abre: 'tipos', avancado: true, grupo: 'tecnico' },
   { id: 'encaixe', camada: 'montagem', icone: 'joins', chave: 'famc_ferr_encaixe', dicaChave: 'famc_ferr_encaixe_dica', abre: 'encaixe', avancado: true, grupo: 'tecnico' },
+  // Tipos que não são marcenaria (0.2.9): a aba do tipo usa as formas do corpo, os materiais e a produção.
+  selecionar('estofado', 'peca'),
+  selecionar('cama', 'peca'),
+  selecionar('assento', 'peca'),
+  selecionar('mesa', 'peca'),
+  selecionar('formas', 'peca'),
 ];
 
 /** Ferramentas visíveis numa camada, na ordem da faixa; no Básico, sem as de Avançado. */
@@ -190,6 +211,8 @@ export type SecaoPainel =
   | 'acab_laterais' | 'acab_material' | 'acab_fita' | 'acab_ferragens' | 'acab_fechar'
   // móvel, camada Montagem
   | 'conferencia' | 'modulos' | 'previa'
+  // móvel, aba do tipo (estofado, cama, assento, mesa, formas)
+  | 'tipo_opcoes'
   // peça
   | 'peca_voltar' | 'peca_controles' | 'peca_nome' | 'peca_medidas' | 'peca_fabricacao' | 'peca_acoes'
   | 'peca_usinagens' | 'peca_arranjo' | 'peca_identidade' | 'peca_vinculo' | 'peca_formulas'
@@ -214,6 +237,11 @@ const MOVEL_POR_CAMADA: Readonly<Record<CamadaFamilia, readonly EntradaSecao[]>>
   fachada: [s('fachada_geral'), s('fachada_cortes', true), s('fachada_registro', true), s('fachada_avisos')],
   acabamento: [s('acab_laterais'), s('acab_material'), s('acab_fita'), s('acab_ferragens'), s('acab_fechar', true)],
   montagem: [s('conferencia'), s('modulos'), s('previa', true)],
+  estofado: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
+  cama: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
+  assento: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
+  mesa: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
+  formas: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
 };
 
 const POR_CONTEXTO: Readonly<Record<Exclude<ContextoPainel, 'movel'>, readonly EntradaSecao[]>> = {
