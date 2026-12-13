@@ -15,6 +15,7 @@
 //! referência continua sendo `bruneton_cpu`/`multiplo` e o gradiente analítico do raster é o
 //! fallback automático quando a geração do céu GPU não está disponível.
 
+pub mod astronomy;
 pub mod bruneton_cpu;
 pub mod climate;
 pub mod cloud_gpu_job;
