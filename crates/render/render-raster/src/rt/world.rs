@@ -605,6 +605,16 @@ pub struct WorldTriCache {
     pt_entries: HashMap<String, (CachedEntityOpaque, bool)>,
     pub cache_hits: usize,
     pub cache_misses: usize,
+    /// Assinatura da última montagem (ordem, ids e assinaturas das entidades; com ou sem superfícies) e a chave
+    /// resultante. Permite saber, sem remontar 100 mil+ triângulos, que a geometria de mundo não mudou.
+    ultima_montagem: Option<UltimaMontagem>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct UltimaMontagem {
+    assinatura: u64,
+    com_superficies: bool,
+    key: u64,
 }
 
 impl WorldTriCache {
@@ -628,6 +638,33 @@ impl WorldTriCache {
         self.pt_entries.clear();
         self.cache_hits = 0;
         self.cache_misses = 0;
+        self.ultima_montagem = None;
+    }
+
+    /// Assinatura barata (uma passada pelas entidades, sem tocar nos vértices) de tudo que decide a
+    /// geometria opaca de mundo: ordem, ids e a assinatura de cada entidade.
+    fn assinatura_da_cena(scene: &SceneSnapshot) -> u64 {
+        let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+        mix_bytes(&mut hash, &(scene.entities.len() as u64).to_le_bytes());
+        for entity in &scene.entities {
+            mix_bytes(&mut hash, entity.id.as_bytes());
+            mix_bytes(&mut hash, &entity_opaque_signature(scene, entity).to_le_bytes());
+        }
+        hash
+    }
+
+    /// Chave de mundo da última montagem de [`Self::opaque_triangles_and_surfaces`] **se a cena não mudou
+    /// desde então** (e, com `need_surfaces`, se a montagem já levou superfícies); `None` caso contrário.
+    ///
+    /// Custa uma passada pelas entidades, em vez de remontar e fazer hash de todos os vértices e índices
+    /// a cada quadro da prévia (≈ 120 ms por quadro numa cena de 300 mil triângulos).
+    #[must_use]
+    pub fn chave_se_inalterada(&self, scene: &SceneSnapshot, need_surfaces: bool) -> Option<u64> {
+        let ultima = self.ultima_montagem?;
+        if need_surfaces && !ultima.com_superficies {
+            return None;
+        }
+        (ultima.assinatura == Self::assinatura_da_cena(scene)).then_some(ultima.key)
     }
 
     /// Monta os triângulos opacos (e superfícies quando `need_surfaces = true`) reaproveitando
@@ -684,6 +721,11 @@ impl WorldTriCache {
             )),
         });
         let key = fnv_key(&positions, &indices);
+        self.ultima_montagem = Some(UltimaMontagem {
+            assinatura: Self::assinatura_da_cena(scene),
+            com_superficies: need_surfaces,
+            key,
+        });
         let world = WorldTriangles {
             positions,
             indices,
@@ -960,6 +1002,59 @@ mod tests {
         scene.entities.pop();
         let _ = cache.opaque_triangles_and_surfaces(&scene, false);
         assert_eq!(cache.len(), 3);
+    }
+
+    #[test]
+    fn chave_se_inalterada_so_responde_com_a_cena_igual_a_ultima_montagem() {
+        let mut scene = empty_scene();
+        let mut wall_mat = SceneMaterial::renderer_default();
+        wall_mat.id = "alvenaria".into();
+        scene.materials.push(wall_mat);
+        for k in 0..3_u32 {
+            let x = k as f32 * 3.0;
+            let mut e = SceneEntity::new(format!("e{k}"), "wall");
+            e.material_ids = vec!["alvenaria".into()];
+            e.mesh = Some(SceneMesh {
+                positions: vec![x, 0.0, 0.0, x + 1.0, 0.0, 0.0, x + 1.0, 0.0, 1.0, x, 0.0, 1.0],
+                indices: vec![0, 1, 2, 0, 2, 3],
+                groups: vec![MeshGroup {
+                    start: 0,
+                    count: 6,
+                    material_id: Some("alvenaria".into()),
+                }],
+                hash: format!("blake3:{k:064}"),
+                ..SceneMesh::default()
+            });
+            scene.entities.push(e);
+        }
+        let mut cache = WorldTriCache::new();
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None, "sem montagem prévia não há chave");
+        let (w, _) = cache.opaque_triangles_and_surfaces(&scene, false);
+        assert_eq!(cache.chave_se_inalterada(&scene, false), Some(w.key));
+        assert_eq!(cache.chave_se_inalterada(&scene, true), None, "pediu superfícies que a montagem não levou");
+        let (w_s, s) = cache.opaque_triangles_and_surfaces(&scene, true);
+        assert!(s.is_some());
+        assert_eq!(w_s.key, w.key);
+        assert_eq!(cache.chave_se_inalterada(&scene, true), Some(w.key));
+        assert_eq!(cache.chave_se_inalterada(&scene, false), Some(w.key), "com superfícies também vale sem pedir");
+
+        // Mover uma entidade, esconder, trocar a ordem ou remover: a chave some até remontar.
+        let original = scene.clone();
+        scene.entities[1].transform.0[12] = 10.0;
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None);
+        let (w2, _) = cache.opaque_triangles_and_surfaces(&scene, false);
+        assert_ne!(w2.key, w.key);
+        assert_eq!(cache.chave_se_inalterada(&scene, false), Some(w2.key));
+        scene = original;
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None, "voltar à cena antiga também exige remontar");
+        scene.entities.swap(0, 2);
+        let _ = cache.opaque_triangles_and_surfaces(&scene, false);
+        scene.entities.swap(0, 2);
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None, "a ordem das entidades conta");
+        scene.entities.pop();
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None);
+        cache.clear();
+        assert_eq!(cache.chave_se_inalterada(&scene, false), None);
     }
 
     #[test]

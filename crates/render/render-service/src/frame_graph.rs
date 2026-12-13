@@ -3100,7 +3100,16 @@ impl FrameGraph {
         let rt_bvh_needed = rt_samples > 0 || light_shadow_wanted || gi_plan.enabled || pt_wanted;
         let need_surfaces = gi_plan.enabled || pt_wanted;
         let async_bvh = !still && matches!(readback, Readback::Async | Readback::Present | Readback::ExposureOnly);
-        let rt_skip = if !rt_bvh_needed {
+        // Prévia: se nenhuma entidade mudou desde o BVH em uso, não remonta nem faz hash de centenas de milhares
+        // de triângulos a cada quadro (custava ~120 ms por quadro numa cena de 300 mil triângulos).
+        let rt_inalterado = rt_bvh_needed
+            && async_bvh
+            && self.rt_scene.as_ref().is_some_and(|rt_scene| {
+                !rt_scene.has_glass
+                    && (!need_surfaces || rt_scene.tri_surfaces.is_some())
+                    && self.world_cache.chave_se_inalterada(scene, need_surfaces) == Some(rt_scene.key)
+            });
+        let rt_skip = if !rt_bvh_needed || rt_inalterado {
             None
         } else {
             let (world, surfaces_opt, tri_has_glass) = if pt_wanted && still {
