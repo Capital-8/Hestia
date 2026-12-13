@@ -17,6 +17,7 @@ import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMe
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
 import { marcadoresPortas3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { elevacaoDoNivel, paraAbsoluto } from './quadroZ.ts';
 import { previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
@@ -52,6 +53,8 @@ export class TuboTool extends ToolBase {
   /** Eixo escolhido pelas setas; Shift trava o último eixo inferido. */
   private eixoForcado: Eixo3D | null = null;
   private ultimoEixo: Eixo3D | null = null;
+  /** Eixo do mundo que a inferência do ponto atual escolheu (a prévia pinta a guia: X vermelho, Y verde, Z azul). */
+  private eixoDaGuia: Eixo3D | null = null;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
   private face3d: Face3D | null = null;
   /** Dica da inferência 3D (eixo, face, referência) para a prévia. */
@@ -180,6 +183,7 @@ export class TuboTool extends ToolBase {
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
     this.eixoAtivo = null;
+    this.eixoDaGuia = null;
     this.rotulo3d = null;
     const q = quadroAtivo(this.env);
     if (q) {
@@ -199,6 +203,7 @@ export class TuboTool extends ToolBase {
       });
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
       this.rotulo3d = r.rotulo ?? null;
+      this.eixoDaGuia = r.eixo ?? null;
       if (r.eixo) this.ultimoEixo = r.eixo;
       if (r.face) this.face3d = r.face;
       if (r.rotuloEixo && this.inicio) {
@@ -310,16 +315,18 @@ export class TuboTool extends ToolBase {
     const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
     if (p.ray3d || p.hitZ !== undefined) {
       this.segs3d = [
-        ...segmentosVerificacao3d(this.inicio, pt, v),
-        ...marcadoresPortas3d(this.env, this.cursor3d ?? pt.xyz, pontaAtual, this.porta, this.bitolaLivre(ctx), {
-          excluirOrigem: this.inicio?.xyz,
+        ...segmentosVerificacao3d(this.inicio, pt, v, elevacaoDoNivel(this.env.project(), this.env.levelId())),
+        ...marcadoresPortas3d(this.env, this.cursor3d ?? paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz), pontaAtual, this.porta, this.bitolaLivre(ctx), {
+          excluirOrigem: this.inicio ? paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz) : undefined,
           excluirCompId: this.inicio?.alvo?.componentId,
         }),
       ];
       if (this.inicio) {
         const comprimento = Math.hypot(pt.xyz[0] - this.inicio.xyz[0], pt.xyz[1] - this.inicio.xyz[1], pt.xyz[2] - this.inicio.xyz[2]);
         const medida = formatQuantity(unitsOf(this.env.project()), 'length', comprimento);
-        this.segs3d.push({ a: pt.xyz, b: pt.xyz, point: pt.xyz, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
+        const ptAbs = paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz);
+        if (this.eixoDaGuia) this.segs3d.push({ a: paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz), b: ptAbs, eixo: this.eixoDaGuia });
+        this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
       }
     } else {
       this.segs3d = [];

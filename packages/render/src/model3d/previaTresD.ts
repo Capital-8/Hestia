@@ -17,6 +17,10 @@ export interface SegmentoPrevia3DVisual {
   portKind?: 'livre' | 'ativa';
   normal?: readonly [number, number, number];
   label?: string;
+  /** Eixo do mundo que o segmento indica (inferência 3D): X vermelho, Y verde, Z azul. */
+  eixo?: 'x' | 'y' | 'z';
+  /** Linha da grade do plano de trabalho: traço fino e discreto. */
+  grade?: boolean;
 }
 
 export interface Raio3DVisual {
@@ -27,6 +31,8 @@ export interface Raio3DVisual {
 const COR_VALIDA = 0x16a34a;
 const COR_INVALIDA = 0xdc2626;
 const COR_GUIA = 0x0284c7;
+const COR_EIXO = { x: 0xef4444, y: 0x22c55e, z: 0x3b82f6 } as const;
+const COR_GRADE = 0x94a3b8;
 const RENDER_ORDER_PREVIA = 42;
 const CRUZ_TAMANHO_M = 0.06;
 /** Raio (m) do anel da porta livre: grande o bastante para a alça "+" do 3D ser vista e clicada. */
@@ -119,6 +125,12 @@ export class PreviaTresD {
   private geos: THREE.BufferGeometry[] = [];
   private readonly matValida = new THREE.LineBasicMaterial({ color: COR_VALIDA, depthTest: false, depthWrite: false, toneMapped: false });
   private readonly matInvalida = new THREE.LineBasicMaterial({ color: COR_INVALIDA, depthTest: false, depthWrite: false, toneMapped: false });
+  private readonly matEixos = {
+    x: new THREE.LineBasicMaterial({ color: COR_EIXO.x, depthTest: false, depthWrite: false, toneMapped: false }),
+    y: new THREE.LineBasicMaterial({ color: COR_EIXO.y, depthTest: false, depthWrite: false, toneMapped: false }),
+    z: new THREE.LineBasicMaterial({ color: COR_EIXO.z, depthTest: false, depthWrite: false, toneMapped: false }),
+  };
+  private readonly matGrade = new THREE.LineBasicMaterial({ color: COR_GRADE, transparent: true, opacity: 0.4, depthTest: false, depthWrite: false, toneMapped: false });
   private readonly matTracejada = new THREE.LineDashedMaterial({
     color: COR_GUIA,
     dashSize: 0.08,
@@ -135,13 +147,15 @@ export class PreviaTresD {
   }
 
   atualizar(segs: readonly SegmentoPrevia3DVisual[]): void {
-    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.portKind ?? ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
+    const chave = segs.map((s) => `${s.a.map((v) => v.toFixed(4)).join(',')}>${s.b.map((v) => v.toFixed(4)).join(',')}${s.dashed ? 'd' : ''}${s.invalid ? 'x' : ''}${s.portKind ?? ''}${s.eixo ?? ''}${s.grade ? 'g' : ''}${s.point ? '@' + s.point.map((v) => v.toFixed(4)).join(',') : ''}`).join('|'); // units-ok: chave interna de cache
     if (chave === this.assinatura) return;
     this.assinatura = chave;
     this.limparMalhas();
     if (!segs.length) return;
 
-    const linhas = segs.filter((s) => !s.portKind);
+    const grade = segs.filter((s) => s.grade && !s.portKind);
+    const eixos = segs.filter((s) => s.eixo && !s.grade && !s.portKind);
+    const linhas = segs.filter((s) => !s.portKind && !s.grade && !s.eixo);
     const solidos = linhas.filter((s) => !s.invalid && !s.dashed);
     const tracejados = linhas.filter((s) => !s.invalid && s.dashed);
     const invalidos = linhas.filter((s) => s.invalid);
@@ -150,6 +164,8 @@ export class PreviaTresD {
     const portasLivres = segs.filter((s) => s.portKind === 'livre');
     const portasAtivas = segs.filter((s) => s.portKind === 'ativa');
 
+    this.adicionarLinhas(posicoesDeSegmentos(grade), this.matGrade, false);
+    for (const e of ['x', 'y', 'z'] as const) this.adicionarLinhas(posicoesDeSegmentos(eixos.filter((s) => s.eixo === e)), this.matEixos[e], false);
     this.adicionarLinhas(posicoesDeSegmentos(solidos), this.matValida, false);
     this.adicionarLinhas(posicoesDeSegmentos(tracejados), this.matTracejada, true);
     this.adicionarLinhas(posicoesDeSegmentos(invalidos), this.matInvalida, false);
@@ -183,5 +199,7 @@ export class PreviaTresD {
     this.matValida.dispose();
     this.matInvalida.dispose();
     this.matTracejada.dispose();
+    this.matGrade.dispose();
+    for (const m of Object.values(this.matEixos)) m.dispose();
   }
 }

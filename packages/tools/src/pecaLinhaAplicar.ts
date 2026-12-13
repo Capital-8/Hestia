@@ -197,7 +197,7 @@ export function passoInserirPecaEmLinha(
       if (!posF || !rA || !rB) return false;
       const oriF = rotacionarNoEixo(posF.rotation, posF.inclinacao, u, giro);
       const cidF = newId('cm');
-      env.exec({ type: 'addComponent', component: { id: cidF, kind: 'component', familyId: fam.id, typeId: posF.typeId ?? null, levelId: env.levelId(), x: posF.x, y: posF.y, z: posF.z, rotation: oriF.rotation, inclinacao: oriF.inclinacao, mirrored: false, values: posF.values, mark: '' } });
+      env.exec({ type: 'addComponent', component: { id: cidF, kind: 'component', familyId: fam.id, typeId: posF.typeId ?? null, levelId: c.levelId, x: posF.x, y: posF.y, z: posF.z, rotation: oriF.rotation, inclinacao: oriF.inclinacao, mirrored: false, values: posF.values, mark: '' } });
       env.exec({ type: 'connectComponents', a: cidF, ligacaoA: posF.ligacoes[0]!, b: idRedA, ligacaoB: T.tubo.idB });
       env.exec({ type: 'connectComponents', a: cidF, ligacaoA: posF.ligacoes[1]!, b: idRedB, ligacaoB: T.tubo.idA });
       const recF = recuosEfetivosDaPeca(fam, posF);
@@ -230,7 +230,7 @@ export function passoInserirPecaEmLinha(
         kind: 'component',
         familyId: fam.id,
         typeId: pos.typeId ?? null,
-        levelId: env.levelId(),
+        levelId: c.levelId,
         x: pos.x,
         y: pos.y,
         z: pos.z,

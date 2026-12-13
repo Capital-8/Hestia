@@ -34,7 +34,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
@@ -49,7 +49,7 @@ import { desfazerOuRefazer } from './historyStatus.ts';
 import { keptFloorType } from './typeActions.ts'; import { keptSlabType } from './slabTypeActions.ts'; import { PerimeterMode } from './perimeterMode.ts';
 import { gravarAutosave } from './autosave.ts';
 import { AUTOSAVE_KEY, AUTOSAVE_SALVO_KEY, safeGet, safeSet } from './storage.ts';
-import { t, useI18n } from './i18n.ts';
+import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
@@ -159,7 +159,7 @@ const VIS_SEQUENCES: Record<string, VisCommand> = {
   V6: 'hideInView', V7: 'hideCategoryInView', V8: 'revealHidden', V9: 'unhideInView', V0: 'unhideCategoryInView',
 };
 
-/** Ferramentas que funcionam na vista de corte/elevação. As demais continuam exclusivas da planta. */
+/** Ferramentas que funcionam na vista de corte/elevação. As demais continuam exclusivas da planta. Espelho do contrato de modos (`modosFerramenta.ts`): `modosFerramenta.test.ts` confere que as duas listas são iguais. */
 const SECTION_TOOLS = new Set<ToolId>(['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component']);
 
 export class Editor {
@@ -801,6 +801,10 @@ export class Editor {
     const disciplinaRede = disciplinaParaTracar(id, st, this.store.project);
     const avisarRede = disciplinaRede !== null;
     this.activate(id);
+    // Contrato de modos (0.2.9): ferramenta de desenho sem versão 3D avisa já ao ser escolhida no 3D (o clique também avisa).
+    if (st.view === '3d' && precisaAvisoNoTresD(id)) {
+      useUi.setState({ status: { key: 'eds_msg_ferramenta_sem_3d', args: { ferramenta: toolLabel(id, useI18n.getState().lang) } } });
+    }
     // Decisão do dono (B9): a disciplina NÃO muda; só avisa que a rede fica em meio-tom e não se seleciona. A barra oferece o botão
     // "Mudar para <disciplina>" (ficha M61), que continua sendo uma escolha do usuário.
     if (avisarRede) {

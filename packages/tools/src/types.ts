@@ -266,6 +266,8 @@ export type BeamDrawShape =
 export interface ToolOptions {
   /** Capturas ligadas; ausente = padrão. */
   snap?: SnapOptions;
+  /** Plano de trabalho 3D (0.2.9): nível ativo (padrão), face sob o cursor ou outro nível. Ver `planoTrabalho3d.ts`. */
+  plano3d?: import('./planoTrabalho3d.ts').ConfigPlano3D;
   /** Anexar topo/base: 'top' (padrão) ou 'base'. Lido pela ferramenta `attachroof` a cada aplicação. */
   attachKind?: 'top' | 'base';
   wallTypeId: Id;
@@ -506,6 +508,10 @@ export interface SegmentoPrevia3D {
   portKind?: 'livre' | 'ativa';
   normal?: readonly [number, number, number];
   label?: string;
+  /** Eixo do mundo que o segmento indica (inferência 3D): a vista pinta X vermelho, Y verde, Z azul. */
+  eixo?: 'x' | 'y' | 'z';
+  /** Linha da grade do plano de trabalho (traço fino e discreto, sem tracejado azul). */
+  grade?: boolean;
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */

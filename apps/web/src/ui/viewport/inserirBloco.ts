@@ -44,7 +44,25 @@ export interface ContextoConfirmacaoBloco {
   store: ProjectStore;
   /** Família em inserção (a da biblioteca ou a já presente no projeto). */
   familia: Familia;
+  /** Cota (mm, relativa ao nível) do ponto apontado no 3D, quando a vista a conhece (parede/ponto elétrico a usam). */
+  alturaCliqueMm?: number;
 }
+
+/** Pose que o gancho de prévia devolve: a MESMA que a gravação vai produzir (prévia = clique). `null` = não há como posicionar agora. */
+export interface PosePrevia {
+  x: number;
+  y: number;
+  z: number;
+  rotation: number;
+  /** Valores de instância que fazem parte da pose final (ex.: `hInst`, a altura de instalação do ponto elétrico). */
+  values?: NonNullable<Component['values']>;
+  /** Texto para a barra de status (o motivo de uma recusa ou o resumo da colocação). */
+  status?: string;
+}
+
+/** Contexto do gancho de prévia: o ponto já resolvido pelo cálculo único (plano de trabalho, hospedagem, nível). */
+export type ContextoPreviaBloco = Omit<ContextoConfirmacaoBloco, 'rascunho'> & { rascunho: Component };
+export type PosePreviaBloco = (ctx: ContextoPreviaBloco) => PosePrevia | null;
 
 /**
  * Gancho opcional (M51): quem inicia a inserção assume a gravação (ex.: ponto elétrico dentro de caixa). Devolve o id
@@ -55,6 +73,11 @@ export type AoConfirmarBloco = (ctx: ContextoConfirmacaoBloco) => Id | null;
 /** Opções de quem inicia a inserção: gancho de gravação (M51) e tipo/valores já escolhidos (paletas do preventivo, M94). */
 export interface OpcoesInsercaoBloco {
   aoConfirmar?: AoConfirmarBloco;
+  /**
+   * Prévia = clique (0.2.9): devolve a pose FINAL (a que o `aoConfirmar` vai gravar) para a prévia mostrar altura, caixa e
+   * rotação reais, sem esperar o clique. Usa o mesmo planejador do `aoConfirmar`.
+   */
+  posePrevia?: PosePreviaBloco;
   /** Tipo da família a usar no rascunho e em cada cópia seguinte (padrão: o `tipoPadrao`). */
   tipoId?: Id;
   /** Valores de instância já escolhidos: entram no rascunho e em cada cópia seguinte. */
@@ -90,12 +113,25 @@ export interface InsercaoBlocoAtiva {
   paredeSnap?: number;
   vizinhoSnap?: Id;
   aoConfirmar?: AoConfirmarBloco;
+  posePrevia?: PosePreviaBloco;
+  /** Projeto de onde a inserção nasceu (o gancho de prévia lê o projeto vivo dele). */
+  store?: ProjectStore;
+  /** Último ponto 3D (nível do plano de trabalho, cota relativa e altura do clique): refazer a prévia reaproveita o mesmo ponto. */
+  ultimoNivel?: Id;
+  ultimoZRel?: number;
+  ultimaAlturaMm?: number;
 }
 
 export interface OpcoesMoverInsercao {
   semEncaixe: boolean;
   pontoNaParede?: Vec2;
   cameraPos?: Vec2;
+  /** 3D: nível do plano de trabalho onde a peça nasce (a regra de nível: nunca o ativo com z deslocado). */
+  nivelId?: Id;
+  /** 3D: cota (m) relativa a esse nível, quando o cursor está numa superfície acima do plano (ex.: sobre uma bancada). */
+  zRel?: number;
+  /** 3D: cota (mm) do ponto apontado, relativa ao nível (altura do clique na parede). */
+  alturaCliqueMm?: number;
 }
 
 interface InsercaoBlocoStore {
@@ -219,6 +255,8 @@ export function iniciarInsercaoBloco(
       ultimoPonto: null,
       ultimoSemEncaixe: false,
       ...(opcoes.aoConfirmar ? { aoConfirmar: opcoes.aoConfirmar } : {}),
+      ...(opcoes.posePrevia ? { posePrevia: opcoes.posePrevia } : {}),
+      store,
     },
   });
   useUi.setState((s) => ({
@@ -230,8 +268,12 @@ export function iniciarInsercaoBloco(
 
 /** Atualiza a prévia ao vivo da inserção aplicando encaixe em parede e móveis vizinhos. */
 export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): InsercaoBlocoAtiva | null {
-  const cur = useInsercaoBloco.getState().ativo;
-  if (!cur) return null;
+  const atual = useInsercaoBloco.getState().ativo;
+  if (!atual) return null;
+  // Regra de nível (3D): a peça nasce no nível do plano de trabalho; ao trocar, corpos, faces e o rascunho passam para esse nível.
+  const cur = opcoes.nivelId && opcoes.nivelId !== atual.levelId && atual.projetoPrevia.levels.some((l) => l.id === opcoes.nivelId)
+    ? trocarNivelDaInsercao(atual, opcoes.nivelId)
+    : atual;
 
   const elevacao = levelElevation(cur.projetoPrevia, cur.levelId);
   // Seletor de encaixe da interface: `opcoes.semEncaixe` é só o Alt; o modo Livre e o vizinho vêm do seletor.
@@ -259,6 +301,9 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     ...cur,
     ultimoPonto: { ...ponto },
     ultimoSemEncaixe: opcoes.semEncaixe,
+    ultimoNivel: cur.levelId,
+    ultimoZRel: opcoes.zRel,
+    ultimaAlturaMm: opcoes.alturaCliqueMm,
     ...(opcoes.pontoNaParede ? { ultimoPontoParede: { ...opcoes.pontoNaParede } } : { ultimoPontoParede: undefined }),
     ...(opcoes.cameraPos ? { ultimoCamPos: { ...opcoes.cameraPos } } : { ultimoCamPos: undefined }),
     paredeSnap: resultado.parede,
@@ -269,14 +314,60 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
       y: resultado.pose.y,
       rotation: resultado.pose.rotation,
       mirrored: resultado.pose.mirrored,
+      // Superfície acima do plano (bancada, laje do nível): a cota apontada vale; sem ela, a altura de nascimento do nível.
+      ...(opcoes.zRel !== undefined && Math.abs(opcoes.zRel) > 1e-9 ? { z: opcoes.zRel } : {}),
     },
   };
+  // Prévia = clique: o gancho devolve a pose FINAL (a do planejador que também grava) e ela vira o rascunho mostrado.
+  let status: string = textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe);
+  if (cur.posePrevia) {
+    const pose = cur.posePrevia({
+      ponto: { ...ponto },
+      ...(opcoes.pontoNaParede ? { pontoNaParede: { ...opcoes.pontoNaParede } } : {}),
+      rascunho: proximo.rascunho,
+      levelId: cur.levelId,
+      store: cur.store ?? editor.store,
+      familia: cur.familia,
+      ...(opcoes.alturaCliqueMm !== undefined ? { alturaCliqueMm: opcoes.alturaCliqueMm } : {}),
+    });
+    if (pose) {
+      proximo.rascunho = { ...proximo.rascunho, x: pose.x, y: pose.y, z: pose.z, rotation: pose.rotation, ...(pose.values ? { values: { ...(proximo.rascunho.values ?? {}), ...pose.values } } : {}) };
+      if (pose.status) status = pose.status;
+    }
+  }
   useInsercaoBloco.setState({ ativo: proximo });
-  useUi.setState((s) => ({
-    status: textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe),
-    previewTick: s.previewTick + 1,
-  }));
+  useUi.setState((s) => ({ status, previewTick: s.previewTick + 1 }));
   return proximo;
+}
+
+/** Passa a inserção para o nível `nivelId`: rascunho, corpos vizinhos e faces de parede daquele nível. */
+function trocarNivelDaInsercao(cur: InsercaoBlocoAtiva, nivelId: Id): InsercaoBlocoAtiva {
+  const rascunho = { ...criarRascunhoNoNivel(cur.projetoPrevia, cur.familia, nivelId, cur.rascunho.id, cur.extras), rotation: cur.rotacaoBase, mirrored: cur.mirrored };
+  return {
+    ...cur,
+    levelId: nivelId,
+    rascunho,
+    caixa: caixaLocalDoComponente(cur.projetoPrevia, rascunho) ?? cur.caixa,
+    outros: corposDoNivel(cur.projetoPrevia, nivelId, new Set([cur.rascunho.id])),
+    faces: facesDasParedes(cur.projetoPrevia, nivelId),
+  };
+}
+
+/**
+ * Refaz a prévia no último ponto com os mesmos parâmetros (teclas Ctrl/Alt/Shift mudaram, o plano de trabalho mudou, R girou).
+ * A prévia nunca fica velha em relação ao que o clique gravaria.
+ */
+export function refazerPreviaInsercao(): void {
+  const cur = useInsercaoBloco.getState().ativo;
+  if (!cur?.ultimoPonto) return;
+  moverInsercaoBloco(cur.ultimoPonto, {
+    semEncaixe: cur.ultimoSemEncaixe,
+    ...(cur.ultimoPontoParede ? { pontoNaParede: cur.ultimoPontoParede } : {}),
+    ...(cur.ultimoCamPos ? { cameraPos: cur.ultimoCamPos } : {}),
+    ...(cur.ultimoNivel ? { nivelId: cur.ultimoNivel } : {}),
+    ...(cur.ultimoZRel !== undefined ? { zRel: cur.ultimoZRel } : {}),
+    ...(cur.ultimaAlturaMm !== undefined ? { alturaCliqueMm: cur.ultimaAlturaMm } : {}),
+  });
 }
 
 /** Gira o bloco em inserção (em radianos) e recalcula a prévia no último ponto. */
@@ -363,6 +454,7 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
       levelId: cur.levelId,
       store,
       familia: cur.familia,
+      ...(cur.ultimaAlturaMm !== undefined ? { alturaCliqueMm: cur.ultimaAlturaMm } : {}),
     });
     if (idCriado === null) return null;
     if (!manterAtivo) {

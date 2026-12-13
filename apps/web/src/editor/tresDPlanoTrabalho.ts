@@ -1,8 +1,9 @@
 import { Vector3, type Camera, type Object3D } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
-import type { Id } from '@hestia/model';
+import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
-import type { PointerInfo, SegmentoPrevia3D, Tool } from '@hestia/tools';
+import type { Lang } from './i18n.ts';
+import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -54,10 +55,15 @@ export function montarPointer3d(
   };
 }
 
-/** Sincroniza os segmentos 3D da prévia da ferramenta ativa sobre a cena (`PreviaTresD`). */
-export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean): SegmentoPrevia3D[] {
+/**
+ * Sincroniza os segmentos 3D da prévia da ferramenta ativa sobre a cena (`PreviaTresD`). `extra` entra depois dos da ferramenta
+ * (a grade do plano de trabalho); a dica em tela continua preferindo a porta ativa e o rótulo da ferramenta.
+ */
+export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, extra: readonly SegmentoPrevia3D[] = []): SegmentoPrevia3D[] {
   let previa = POR_CENA.get(cena);
-  if (!ativo || !tool.preview3d) {
+  const segsDaFerramenta = ativo && tool.preview3d ? tool.preview3d() : [];
+  const segs = [...segsDaFerramenta, ...(ativo ? extra : [])];
+  if (segs.length === 0) {
     previa?.atualizar([]);
     return [];
   }
@@ -67,9 +73,31 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean):
   } else if (previa.grupo.parent !== cena) {
     cena.add(previa.grupo);
   }
-  const segs = tool.preview3d();
   previa.atualizar(segs);
   return segs;
+}
+
+/** O que o plano de trabalho mostra ao redor do cursor: grade com indicador, o ponto sobre o plano e as cotas temporárias. */
+export interface PreviaDoPlano3D {
+  plano: PlanoTrabalho3D;
+  segs: SegmentoPrevia3D[];
+  /** Ponto do cursor sobre o plano (absoluto). */
+  centro: [number, number, number];
+  cotas: CotaTemp3D[];
+}
+
+/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador, e as cotas temporárias do ponto; `null` sem raio. */
+export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang, ignorar?: (id: Id) => boolean): PreviaDoPlano3D | null {
+  if (!ptr.ray3d) return null;
+  const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
+  const c = pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto;
+  const centro: [number, number, number] = [c[0], c[1], c[2]];
+  return {
+    plano,
+    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)),
+    centro,
+    cotas: cotasDoPlano(projeto, plano, centro, ignorar ? { ignorar } : {}),
+  };
 }
 
 const tmpVec3 = new Vector3();
@@ -92,4 +120,47 @@ export function dicaSnap3dEmTela(
     y: (-tmpVec3.y * 0.5 + 0.5) * rect.height,
     text: ativa.label!,
   };
+}
+
+/** Resultado do cálculo único para a inserção ao vivo da Biblioteca (peças, pontos elétricos, quadro) no 3D. */
+export interface PontoInsercao3D {
+  ponto: { x: number; y: number };
+  /** Ponto tocado na parede (a hospedagem usa a parede do raio, mesmo quando o raio acerta porta/janela). */
+  pontoNaParede?: { x: number; y: number };
+  /** Nível em que a peça nasce (regra de nível) e a cota relativa a ele. */
+  nivelId: Id;
+  zRel: number;
+  /** Cota (mm, relativa ao nível) do ponto apontado na parede. */
+  alturaCliqueMm?: number;
+  plano: PlanoTrabalho3D;
+}
+
+/**
+ * Cálculo ÚNICO do ponto de inserção no 3D (prévia e clique chamam isto): plano de trabalho -> ponto no plano -> hospedagem em
+ * parede. Peça hospedada em parede (ponto elétrico, quadro, arandela) entra na parede do raio mesmo em outro pavimento (a parede
+ * define o nível); as demais só usam parede do nível do plano. Puro (sem three), testável.
+ */
+export function pontoDeInsercao3d(
+  projeto: Project,
+  nivelAtivo: Id,
+  ptr: PointerInfo,
+  cfg: ConfigPlano3D,
+  hospedadaEmParede: boolean,
+): PontoInsercao3D {
+  const env = { project: () => projeto, levelId: () => nivelAtivo } as unknown as ToolEnv;
+  const calc = calcularPonto3d(env, ptr, { plano: cfg, semSnaps: true });
+  const parede = paredeSobPonteiro3d(env, ptr);
+  const usaParede = parede !== null && (hospedadaEmParede || calc.plano.modo === 'face' || parede.nivelId === calc.plano.nivelId);
+  if (parede && usaParede) {
+    const elev = levelElevation(projeto, parede.nivelId);
+    return {
+      ponto: { x: parede.ponto[0], y: parede.ponto[1] },
+      pontoNaParede: { x: parede.ponto[0], y: parede.ponto[1] },
+      nivelId: parede.nivelId,
+      zRel: 0,
+      alturaCliqueMm: Math.round((parede.ponto[2] - elev) * 1000),
+      plano: calc.plano,
+    };
+  }
+  return { ponto: { x: calc.x, y: calc.y }, nivelId: calc.levelId, zRel: calc.origem === 'superficie' ? calc.z : 0, plano: calc.plano };
 }
