@@ -28,7 +28,9 @@ const P = (tresD: SuporteTresD, corte = false): ModosDaFerramenta => ({ planta: 
 export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   select: P('sim', true),
   // Desenho de modelo que o 3D ainda não faz: o aviso substitui o "cai na seleção".
-  wall: P('nao'), door: P('nao'), window: P('nao'), column: P('nao'), beam: P('nao'), footing: P('nao'), stair: P('nao'), stairrun: P('nao'),
+  door: P('nao'), window: P('nao'), column: P('nao'), beam: P('nao'), footing: P('nao'), stair: P('nao'), stairrun: P('nao'),
+  // Parede desenha na vista 3D (onda 2): plano de trabalho, snaps e prévia iguais ao clique.
+  wall: P('sim'),
   ramp: P('nao'), railing: P('nao'), room: P('nao'), roomsep: P('nao'), slope: P('comoSelecao'), mass: P('comoSelecao'),
   // Perímetro: abre o esboço na planta do nível.
   floor: P('abrePlanta'), slab: P('abrePlanta'), ceiling: P('abrePlanta'), roof: P('abrePlanta'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
