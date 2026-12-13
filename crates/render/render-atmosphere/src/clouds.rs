@@ -1117,6 +1117,13 @@ impl CloudsGpu {
         self.key.is_some() && !self.job_active
     }
 
+    /// O cache corrente é uma geração COMPLETA feita com esta chave e este número de passadas? `ready` só diz que não há
+    /// geração em curso: com a hora do dia (ou as nuvens) mudada depois, o cache pronto é do estado ANTIGO.
+    #[must_use]
+    pub fn is_current_for(&self, key: CloudCacheKey, accum_samples: u32) -> bool {
+        self.key == Some(key) && self.job_accum == accum_samples.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1)) && !self.job_active
+    }
+
     /// `true` depois que o cache fechou ao menos uma geração convergida inteira (evita mostrar bloco
     /// parcialmente convergido ou neutro).
     #[must_use]

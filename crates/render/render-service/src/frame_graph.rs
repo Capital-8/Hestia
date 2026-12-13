@@ -2206,6 +2206,19 @@ impl FrameGraph {
         self.atmosphere.as_ref().is_some_and(|link| !link.clouds_active() || link.cloud_cache_ready())
     }
 
+    /// O cache de nuvens da captura já é uma geração completa do estado de `settings` (e da câmera)? Diferente de
+    /// [`Self::is_cloud_cache_warm`], que aceita o cache "pronto" de uma hora/nuvens anteriores.
+    pub fn capture_cloud_cache_current(&mut self, camera: &Camera, settings: &RenderSettings) -> bool {
+        let plan = QualityPlan::for_capture(settings);
+        let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
+        let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
+        let snapshot = self.capture_cloud_snapshot;
+        self.atmosphere.as_mut().is_none_or(|link| {
+            link.set_still_cloud_snapshot(snapshot);
+            link.still_cloud_cache_current(camera_pos, settings, &atmosphere_plan)
+        })
+    }
+
     /// Garante múltiplos passes completos do DDGI em captura still antes das amostras jitteradas (W37).
     #[allow(clippy::too_many_arguments)]
     fn prepare_capture_gi(
@@ -2622,7 +2635,17 @@ impl FrameGraph {
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
         if self.is_cloud_cache_warm(settings, plan) {
-            return Ok(());
+            // "Pronto" não basta: com a hora/as nuvens mudadas depois da última geração, o cache pronto é do estado antigo.
+            let snapshot = self.capture_cloud_snapshot;
+            let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
+            let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
+            let atual = self.atmosphere.as_mut().is_none_or(|link| {
+                link.set_still_cloud_snapshot(snapshot);
+                link.still_cloud_cache_current(camera_pos, settings, &atmosphere_plan)
+            });
+            if atual {
+                return Ok(());
+            }
         }
         camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
