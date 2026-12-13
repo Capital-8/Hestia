@@ -17,6 +17,7 @@ import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMe
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
 import { marcadoresPortas3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
+import { elevacaoDoNivel, paraAbsoluto } from './quadroZ.ts';
 import { previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
@@ -310,16 +311,17 @@ export class TuboTool extends ToolBase {
     const aceitaDn = (id: Id): boolean => this.aceitaDnDiferenteNaPorta(ctx, id);
     if (p.ray3d || p.hitZ !== undefined) {
       this.segs3d = [
-        ...segmentosVerificacao3d(this.inicio, pt, v),
-        ...marcadoresPortas3d(this.env, this.cursor3d ?? pt.xyz, pontaAtual, this.porta, this.bitolaLivre(ctx), {
-          excluirOrigem: this.inicio?.xyz,
+        ...segmentosVerificacao3d(this.inicio, pt, v, elevacaoDoNivel(this.env.project(), this.env.levelId())),
+        ...marcadoresPortas3d(this.env, this.cursor3d ?? paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz), pontaAtual, this.porta, this.bitolaLivre(ctx), {
+          excluirOrigem: this.inicio ? paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz) : undefined,
           excluirCompId: this.inicio?.alvo?.componentId,
         }),
       ];
       if (this.inicio) {
         const comprimento = Math.hypot(pt.xyz[0] - this.inicio.xyz[0], pt.xyz[1] - this.inicio.xyz[1], pt.xyz[2] - this.inicio.xyz[2]);
         const medida = formatQuantity(unitsOf(this.env.project()), 'length', comprimento);
-        this.segs3d.push({ a: pt.xyz, b: pt.xyz, point: pt.xyz, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
+        const ptAbs = paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz);
+        this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
       }
     } else {
       this.segs3d = [];

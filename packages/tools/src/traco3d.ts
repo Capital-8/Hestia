@@ -6,18 +6,20 @@ import {
   isFloor,
   isSlab,
   isWall,
+  levelElevation,
   type Id,
   type Project,
   type ResolvedUnits,
 } from '@hestia/model';
 import { t as translate, type Lang } from './i18n.ts';
 import { parseQuantityText } from './numeric.ts';
-import { extremosDoTubo } from './tuboGeometria.ts';
+import { extremosDoTuboAbs } from './tuboGeometria.ts';
 import type { Superficie3DInfo } from './types.ts';
 
 /*
  * Inferência do traçado MEP no 3D (T-traço): eixos do mundo, face sob o cursor, referências (extremidade, meio,
  * interseção, alinhamento) e paralelos/perpendiculares a elementos. Funções puras: não alteram o projeto e não lançam.
+ * Todos os pontos (início, cursor, referências, resultado) estão em z ABSOLUTO (ver `quadroZ.ts`).
  */
 
 export type V3 = [number, number, number];
@@ -158,7 +160,7 @@ function referenciasProximas(p: Project, cursor: readonly [number, number, numbe
   const raio = Math.max(2, tol * 20);
   for (const el of Object.values(p.elements)) {
     if (isComponent(el)) {
-      const ext = extremosDoTubo(p, el);
+      const ext = extremosDoTuboAbs(p, el);
       if (ext) {
         const a: V3 = [ext.a[0], ext.a[1], ext.a[2]];
         const b: V3 = [ext.b[0], ext.b[1], ext.b[2]];
@@ -167,7 +169,7 @@ function referenciasProximas(p: Project, cursor: readonly [number, number, numbe
         adicionarReferencia(out, { ponto: mul(add(a, b), 0.5) as V3, rotulo: translate(lang, 'tl_3d_ref_midpoint'), tipo: 'tubo' });
         if (dist(mul(add(a, b), 0.5), cursor) <= raio) tubosPerto.push({ a, b });
       } else {
-        const q: V3 = [el.x, el.y, el.z];
+        const q: V3 = [el.x, el.y, el.z + levelElevation(p, el.levelId)];
         if (dist(q, cursor) <= raio) adicionarReferencia(out, { ponto: q, rotulo: translate(lang, 'tl_3d_ref_point'), tipo: 'ponto' });
       }
       continue;
@@ -231,7 +233,7 @@ function candidatosDeElemento(p: Project, inicio: V3, cursor: V3, lang: Lang): C
   const nomeParede = translate(lang, 'tl_3d_ref_wall');
   for (const el of Object.values(p.elements)) {
     if (isComponent(el)) {
-      const ext = extremosDoTubo(p, el);
+      const ext = extremosDoTuboAbs(p, el);
       if (!ext) continue;
       const mid = mul(add(ext.a, ext.b), 0.5);
       if (dist(mid, centro) > raio) continue;
