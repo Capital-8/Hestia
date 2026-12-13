@@ -84,8 +84,9 @@ describe('aba Sistemas por disciplina (12/12)', () => {
     expect(rotulos('sis-eletrico')).toEqual(expect.arrayContaining([
       'Bandeja/eletrocalha', 'Dados e telefone', 'Equipamento elétrico', 'Famílias elétricas',
     ]));
+    // premissa atualizada: liberado pelo dono 12/12 (a grade de chuveiros fica só como "Sprinkler" na pilha; saiu do "Mais ▾")
     expect(rotulos('sis-incendio')).toEqual(expect.arrayContaining([
-      'Alarme', 'Iluminação de emergência', 'Rota de fuga', 'Grade de chuveiros', 'Placas',
+      'Alarme', 'Iluminação de emergência', 'Rota de fuga', 'Placas',
     ]));
     expect(rotulos('sis-hvac')).toEqual(expect.arrayContaining(['Tubo flexível', 'Acessórios', 'Famílias de HVAC']));
     expect(rotulos('sis-ligacoes')).toEqual(expect.arrayContaining(['Aparar/estender', 'Unir', 'Reaplicar tipo']));

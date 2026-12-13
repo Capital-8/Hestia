@@ -17,8 +17,9 @@ const allPanels = (): RibbonPanel[] => TABS.flatMap((tb) => tb.panels);
 
 describe('faixa guiada por dados', () => {
   it('abas na ordem do Revit 2024, Modificar por último', () => {
-    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'inserir', 'anotar', 'analisar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
-    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Inserir', 'Anotar', 'Analisar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
+    // premissa atualizada: liberado pelo dono 12/12 (Analisar vem logo depois de Sistemas)
+    expect(TAB_ORDER).toEqual(['arquitetura', 'estrutura', 'aco', 'premoldado', 'sistemas', 'analisar', 'inserir', 'anotar', 'massa', 'colaborar', 'vista', 'gerenciar', 'suplementos', 'modificar']);
+    expect(TABS.map((tb) => txt(tb.label, 'pt'))).toEqual(['Arquitetura', 'Estrutura', 'Aço', 'Pré-moldado', 'Sistemas', 'Analisar', 'Inserir', 'Anotar', 'Massa e terreno', 'Colaborar', 'Vista', 'Gerenciar', 'Suplementos', 'Modificar']);
   });
 
   it('título contextual composto também traduz (não cai em inglês)', () => {

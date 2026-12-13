@@ -14,11 +14,10 @@ export function painelIncendio(): RibbonPanel {
       tool('gradeAmbiente', 'small', { label: t('Sprinkler', 'Sprinkler'), icon: 'mepEquipamento' }),
     ),
     mais(t('Mais', 'More'),
-      // M97/M98: alarme, emergência, rota de fuga, grade de chuveiros e placas
+      // M97/M98: alarme, emergência, rota de fuga e placas
       act('incAcionador', 'small', t('Alarme', 'Alarm')),
       act('incBlocoEmergencia', 'small', t('Iluminação de emergência', 'Emergency lighting')),
       tool('rotaFuga', 'small', { label: t('Rota de fuga', 'Escape route'), icon: 'mepEquipamento' }),
-      tool('gradeAmbiente', 'small', { label: t('Grade de chuveiros', 'Sprinkler grid'), icon: 'mepEquipamento' }),
       act('incPlacaExtintor', 'small', t('Placas', 'Signs')),
       act('incPlacaSaida', 'small'),
       act('incPlacaHidrante', 'small'),

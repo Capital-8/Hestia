@@ -7,6 +7,9 @@ import { painelIncendio } from './sistemas/incendio.ts';
 
 const ids = (items: readonly RibbonItem[]): string[] =>
   items.flatMap((i) => (i.kind === 'action' ? [i.action] : i.kind === 'split' ? ids([i.main, ...i.menu]) : i.kind === 'stack' ? ids(i.items) : []));
+// premissa atualizada: liberado pelo dono 12/12 (ferramentas podem estar em pilha ou no "Mais ▾")
+const ferramentasDe = (items: readonly RibbonItem[]): string[] =>
+  items.flatMap((i) => (i.kind === 'tool' ? [i.tool] : i.kind === 'split' ? ferramentasDe([i.main, ...i.menu]) : i.kind === 'stack' ? ferramentasDe(i.items) : []));
 
 describe('painel Incêndio', () => {
   const todos = ids(painelIncendio().items);
@@ -23,7 +26,10 @@ describe('painel Incêndio', () => {
   });
 
   it('M96: Grade no ambiente (ferramenta) e Conferir chuveiros e detectores', () => {
-    expect(painelIncendio().items.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []))).toContain('gradeAmbiente');
+    // premissa atualizada: liberado pelo dono 12/12 (a grade de chuveiros fica só como "Sprinkler" na pilha)
+    const pilha = painelIncendio().items.find((i) => i.kind === 'stack');
+    expect(pilha && pilha.kind === 'stack' ? ferramentasDe(pilha.items) : []).toContain('gradeAmbiente');
+    expect(ferramentasDe(painelIncendio().items).filter((x) => x === 'gradeAmbiente')).toHaveLength(1);
     expect(todos).toContain('incConferirChuveiros');
   });
 
@@ -33,7 +39,8 @@ describe('painel Incêndio', () => {
 
   it('M98: Rota de fuga (ferramenta), Sugerir placas e Conferir rotas', () => {
     const itens = painelIncendio().items;
-    const ferramentas = itens.flatMap((i) => (i.kind === 'tool' ? [i.tool] : []));
+    // premissa atualizada: liberado pelo dono 12/12
+    const ferramentas = ferramentasDe(itens);
     expect(ferramentas).toContain('rotaFuga');
     expect(todos).toContain('incSugerirPlacas');
     expect(todos).toContain('incConferirRotas');

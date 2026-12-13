@@ -211,6 +211,8 @@ const IDS_MEP029_FRENTE_D = [
   'proximoPasso',
   // M97
   'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme',
+  // premissa atualizada: liberado pelo dono 12/12 (aba Analisar e menu de contexto do Tubo/Eletroduto)
+  'aplicarBitola', 'caixaPassagem', 'diagramaUnifilar', 'editarSistemaMep', 'reaplicarTipo',
 ] as const;
 
 /** Ids da faixa antes da extração por área (paridade da composição); `penSets` e `lightFixture` vieram da release 0.2.8; as 12 do MEP (famílias por sistema, circuitos, quantitativos, etiquetas, navegador e verificar rede) da junção 0.2.9. */

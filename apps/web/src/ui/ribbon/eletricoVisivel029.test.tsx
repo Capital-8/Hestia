@@ -20,7 +20,8 @@ describe('grupo Elétrico visível na aba Sistemas (A1)', () => {
       expect(prioridadeDoPainel(id)).toBeGreaterThan(prioridadeDoPainel('sis-hvac'));
       expect(prioridadeDoPainel(id)).toBeGreaterThan(prioridadeDoPainel('sis-mecanico'));
       expect(prioridadeDoPainel(id)).toBeGreaterThan(prioridadeDoPainel('painel-generico'));
-      expect(prioridadeDoPainel('sis-incendio')).toBeGreaterThan(prioridadeDoPainel(id));
+      // premissa atualizada: liberado pelo dono 12/12
+      expect(prioridadeDoPainel(id)).toBeGreaterThan(prioridadeDoPainel('sis-incendio'));
     }
   });
 });
@@ -29,7 +30,8 @@ describe('botões do painel Elétrico com rótulo visível (A2)', () => {
   it('o painel leva a marca data-panel e os botões pequenos trazem o texto', () => {
     const html = renderToStaticMarkup(<PanelView panel={painelEletrico()} ctx={ctx()} lang="pt" />);
     expect(html).toContain('data-panel="sis-eletrico"');
-    for (const rotulo of ['Ligar', 'Comando de luz', 'Luminária', 'Quadro de cargas', 'Notas de projeto']) {
+    // premissa atualizada: liberado pelo dono 12/12
+    for (const rotulo of ['Caixa', 'Fiação', 'Quadro', 'Tomada', 'Interruptor', 'Dispositivo']) {
       expect(html).toContain(`<span class="rb-lbl-s">${rotulo}</span>`);
     }
   });

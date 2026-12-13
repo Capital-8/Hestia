@@ -55,8 +55,9 @@ describe('cobertura do preventivo só na planta de incêndio (P2-7)', () => {
 
 describe('grupo Incêndio visível na aba Sistemas (P2-2)', () => {
   it('o painel Incêndio tem prioridade de recolhimento maior que os demais painéis MEP', () => {
-    expect(prioridadeDoPainel('sis-incendio')).toBeGreaterThan(prioridadeDoPainel('sis-hidraulica'));
-    expect(prioridadeDoPainel('sis-incendio')).toBeGreaterThan(prioridadeDoPainel('sis-eletrico'));
+    // premissa atualizada: liberado pelo dono 12/12 (Hidráulica e Elétrico recolhem por último, depois do Incêndio)
+    expect(prioridadeDoPainel('sis-hidraulica')).toBeGreaterThan(prioridadeDoPainel('sis-incendio'));
+    expect(prioridadeDoPainel('sis-eletrico')).toBeGreaterThan(prioridadeDoPainel('sis-incendio'));
     expect(prioridadeDoPainel('sis-incendio')).toBeGreaterThan(prioridadeDoPainel('sis-hvac'));
     expect(prioridadeDoPainel('sis-incendio')).toBeGreaterThan(prioridadeDoPainel('sis-mecanico'));
   });
