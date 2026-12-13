@@ -11,6 +11,7 @@ import {
   faceCells,
   turnAzimuth,
   viewForZone,
+  visibleFaces,
   zoneAtPoint,
   zoneById,
   type CubeZone,
@@ -35,10 +36,11 @@ interface ViewCubeProps {
 
 /**
  * ViewCube: cubo em CSS 3D sobre a vista 3D, com as 26 zonas (6 faces, 12 arestas, 8 cantos) e um anel de bússola
- * (N, L, S, O em pt-BR; N, E, S, W em EN) no chão. Gira com a câmera. Em perspectiva o cubo é desenhado com
- * profundidade (`perspective`), e em ortogonal fica chapado, como sempre foi; o teste de acerto usa a mesma projeção
- * da vista (`zoneAtPoint` para o cubo, `ringHit` para o anel), e não o teste de acerto do navegador, que falha em
- * costuras de faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até
+ * (N, L, S, O em pt-BR; N, E, S, W em EN) no chão. Gira com a câmera. Em perspectiva o cubo é desenhado com uma câmera
+ * própria, fixa e independente da cena (`perspective` constante), e em ortogonal fica chapado, como sempre foi. O
+ * culling é feito pela geometria (`visibleFaces`), não pelo `backface-visibility` do navegador, que em perspectiva
+ * escondia faces válidas ao girar; o teste de acerto usa a mesma projeção da vista (`zoneAtPoint` para o cubo,
+ * `ringHit` para o anel), e não o teste de acerto do navegador, que falha em costuras de faces giradas. Arrastar sobre o cubo orbita; sobre o anel, gira só o azimute. Clicar numa zona anima até
  * a vista dela; clicar numa letra leva ao azimute dela. As células são botões para o teclado (Tab e Enter). Não cria
  * renderizador WebGL.
  *
@@ -58,6 +60,8 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
   const [, forcar] = useState(0);
   const stageRef = useRef<HTMLDivElement>(null);
   const cubeRef = useRef<HTMLDivElement>(null);
+  /** Faces na ordem de `CUBE_FACES`: a visibilidade é escrita direto no DOM (culling próprio, sem re-render). */
+  const facesRef = useRef<Array<HTMLDivElement | null>>([]);
   /** Letras da bússola (HTML): posição e transparência escritas direto no estilo, sem re-render. */
   const letrasRef = useRef<Array<HTMLDivElement | null>>([]);
   /** Nós do anel para a escrita imperativa; refeitos se o React substituir os elementos (`isConnected`). */
@@ -74,6 +78,15 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
     const el = orbit.elevation;
     const cube = cubeRef.current;
     if (cube) cube.style.transform = cubeMatrix(az, el);
+    // Culling próprio: só as faces de frente para a câmera do cubo ficam visíveis. O `backface-visibility` do
+    // navegador é enganado pela perspectiva e escondia faces válidas ao girar (o defeito relatado).
+    const visiveis = visibleFaces(az, el, orbit.ortho);
+    facesRef.current.forEach((node, i) => {
+      if (!node) return;
+      const visible = visiveis.includes(CUBE_FACES[i]!);
+      const value = visible ? 'visible' : 'hidden';
+      if (node.style.visibility !== value) node.style.visibility = value;
+    });
     const stage = stageRef.current;
     if (!stage) return;
     const a = anelRef.current;
@@ -206,6 +219,15 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
     ringHover?.key === key ? 'var(--select)' : key === 'N' ? 'var(--accent)' : 'var(--fg-soft)';
 
   const cubeStyle = { transform: cubeMatrix(orbit.azimuth, orbit.elevation), '--vc-half': `${CUBE_HALF_PX}px` } as CSSProperties;
+  /**
+   * Câmera própria do cubo: a perspectiva é sempre esta, fixa e independente do FOV/posição da cena, e o centro do
+   * invólucro é o centro do cubo. Em ortogonal não há `perspective` (o cubo fica chapado, como sempre foi).
+   */
+  const perspStyle: CSSProperties = {
+    width: CUBE_HALF_PX * 2,
+    height: CUBE_HALF_PX * 2,
+    ...(orbit.ortho ? {} : { perspective: `${CUBE_PERSPECTIVE_PX}px`, perspectiveOrigin: '50% 50%' }),
+  };
   const letraStyle = (key: CompassKey): CSSProperties => ({
     position: 'absolute',
     left: '50%',
@@ -245,10 +267,15 @@ export function ViewCube({ model }: ViewCubeProps): ReactElement {
       >
         <ViewCubeRing azimuth={orbit.azimuth} elevation={orbit.elevation} hover={ringHover?.key ?? null} layer="back" />
         {/* Em perspectiva o cubo ganha profundidade; em ortogonal fica chapado (sem `perspective`), como antes. */}
-        <div className="vc-cube-persp" style={orbit.ortho ? undefined : { perspective: `${CUBE_PERSPECTIVE_PX}px` }}>
+        <div className="vc-cube-persp" style={perspStyle}>
           <div className="vc-cube" ref={cubeRef} style={cubeStyle}>
-            {faces.map(({ face, cells }) => (
-              <div key={face} className={`vc-face vc-face--${face}`} style={{ transform: FACE_TRANSFORM[face] }}>
+            {faces.map(({ face, cells }, fi) => (
+              <div
+                key={face}
+                ref={(el) => { facesRef.current[fi] = el; }}
+                className={`vc-face vc-face--${face}`}
+                style={{ transform: FACE_TRANSFORM[face] }}
+              >
                 {cells.map(({ row, col, zone }) => (
                   <button
                     key={`${row}${col}`}

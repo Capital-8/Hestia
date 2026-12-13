@@ -140,6 +140,16 @@ export function turnAzimuth(azimuth: number, dir: 1 | -1): number {
   return azimuth + (dir * Math.PI) / 2;
 }
 
+/** Normal de saída de cada face no mundo (x leste, y norte, z para cima). */
+export const FACE_NORMAL_WORLD: Record<Face, Sign3> = {
+  front: [0, -1, 0],
+  back: [0, 1, 0],
+  right: [1, 0, 0],
+  left: [-1, 0, 0],
+  top: [0, 0, 1],
+  bottom: [0, 0, -1],
+};
+
 /** Base de uma face no cubo: o vetor normal (para fora) e os vetores de linha (direita) e coluna (cima), vistos de fora. */
 interface FrameOfFace {
   n: Sign3;
@@ -147,12 +157,12 @@ interface FrameOfFace {
   u: Sign3;
 }
 const FACE_FRAME: Record<Face, FrameOfFace> = {
-  front: { n: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1] },
-  back: { n: [0, 1, 0], r: [-1, 0, 0], u: [0, 0, 1] },
-  right: { n: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] },
-  left: { n: [-1, 0, 0], r: [0, -1, 0], u: [0, 0, 1] },
-  top: { n: [0, 0, 1], r: [1, 0, 0], u: [0, 1, 0] },
-  bottom: { n: [0, 0, -1], r: [1, 0, 0], u: [0, -1, 0] },
+  front: { n: FACE_NORMAL_WORLD.front, r: [1, 0, 0], u: [0, 0, 1] },
+  back: { n: FACE_NORMAL_WORLD.back, r: [-1, 0, 0], u: [0, 0, 1] },
+  right: { n: FACE_NORMAL_WORLD.right, r: [0, 1, 0], u: [0, 0, 1] },
+  left: { n: FACE_NORMAL_WORLD.left, r: [0, -1, 0], u: [0, 0, 1] },
+  top: { n: FACE_NORMAL_WORLD.top, r: [1, 0, 0], u: [0, 1, 0] },
+  bottom: { n: FACE_NORMAL_WORLD.bottom, r: [1, 0, 0], u: [0, -1, 0] },
 };
 
 /**
@@ -175,6 +185,48 @@ export const CUBE_HALF_PX = 32;
  * (o canto mais próximo chega a ~59 px do centro) e pequena o bastante para a profundidade aparecer.
  */
 export const CUBE_PERSPECTIVE_PX = CUBE_HALF_PX * 5;
+
+/**
+ * Profundidade mínima (n·d) para a face estar de frente para a câmera na perspectiva do cubo. O olho fica a
+ * `CUBE_PERSPECTIVE_PX` do plano central, então o plano da face (a meio lado do centro) só é visto de fora quando
+ * `distância·(n·d) > meio lado`, isto é, `n·d > 32/160 = 0,2`. Em ortogonal o raio é paralelo e basta `n·d > 0`.
+ */
+export const CUBE_MIN_FACE_DEPTH_PERSPECTIVE = CUBE_HALF_PX / CUBE_PERSPECTIVE_PX;
+
+/** Profundidade (unidades de meio lado, na direção da câmera) do centro de uma face: quanto maior, mais perto do observador. */
+export function faceDepth(face: Face, azimuth: number, elevation: number): number {
+  const n = FACE_NORMAL_WORLD[face];
+  const d = cameraBasis(azimuth, elevation).toCamera;
+  return n[0]! * d.x + n[1]! * d.y + n[2]! * d.z;
+}
+
+/**
+ * A face está de frente para a câmera e deve ser desenhada? O culling é feito aqui, pela geometria da câmera própria do
+ * cubo, e NÃO pelo `backface-visibility` do navegador: em perspectiva a regra do navegador usa a normal projetada e
+ * chega a esconder faces que a câmera do cubo vê (era o defeito das faces que sumiam ao girar). O teste de acerto
+ * (`zoneAtPoint`) usa a mesma regra, então o desenho e o clique continuam concordando.
+ */
+export function faceVisible(face: Face, azimuth: number, elevation: number, ortho = true): boolean {
+  const depth = faceDepth(face, azimuth, elevation);
+  return ortho ? depth > 1e-9 : depth > CUBE_MIN_FACE_DEPTH_PERSPECTIVE + 1e-9;
+}
+
+/**
+ * Faces visíveis na orientação dada, da mais distante para a mais próxima (ordem de pintura de um sólido convexo).
+ * Sempre há pelo menos uma; as faces de trás nunca entram, nas duas projeções.
+ */
+export function visibleFaces(azimuth: number, elevation: number, ortho = true): Face[] {
+  const { toCamera: d } = cameraBasis(azimuth, elevation);
+  const depths = CUBE_FACES.map((face) => {
+    const n = FACE_NORMAL_WORLD[face];
+    return n[0]! * d.x + n[1]! * d.y + n[2]! * d.z;
+  });
+  return CUBE_FACES
+    .map((face, i) => ({ face, depth: depths[i]! }))
+    .filter(({ depth }) => (ortho ? depth > 1e-9 : depth > CUBE_MIN_FACE_DEPTH_PERSPECTIVE + 1e-9))
+    .sort((a, b) => a.depth - b.depth)
+    .map(({ face }) => face);
+}
 
 /** Centro de uma célula no espaço do cubo (cubo de lado 2, centrado na origem), para os testes e a projeção. */
 export function cellCenter(face: Face, row: number, col: number): [number, number, number] {
