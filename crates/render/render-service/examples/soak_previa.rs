@@ -281,6 +281,7 @@ fn trecho(s: &mut Sessao, caso: &Caso, set: &WireSettings, mov: Mov, secs: f64, 
     let mut ultimo_quadro: Option<Instant> = None;
     let mut cam = pose(caso, mov, 0.0);
     let mut n0 = m.quadros;
+    let mut serie = std::env::var("HESTIA_SERIE").ok().and_then(|p| std::fs::OpenOptions::new().create(true).append(true).open(p).ok());
     while ini.elapsed().as_secs_f64() < secs {
         if Instant::now() >= prox_pose {
             prox_pose += Duration::from_millis(16);
@@ -298,6 +299,9 @@ fn trecho(s: &mut Sessao, caso: &Caso, set: &WireSettings, mov: Mov, secs: f64, 
             let agora = Instant::now();
             if let Some(u) = ultimo_quadro {
                 m.intervalos.push((agora - u).as_secs_f64() * 1000.0);
+                if let Some(f) = serie.as_mut() {
+                    let _ = writeln!(f, "{:.1} {:.1}", ini.elapsed().as_secs_f64() * 1000.0, (agora - u).as_secs_f64() * 1000.0);
+                }
             }
             ultimo_quadro = Some(agora);
             m.quadros += 1;
