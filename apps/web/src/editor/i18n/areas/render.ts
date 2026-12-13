@@ -2518,7 +2518,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.sky.scenePreset.middayClear': 'Mediodía despejado',
   'render.sky.scenePreset.partlyCloudy': 'Parcialmente nuboso',
   'render.sky.scenePreset.overcastPreRain': 'Nublado pre-lluvia',
-  'render.sky.scenePreset.cirrusSky': 'Cirros',
+  'render.sky.scenePreset.cirrusSky': 'Cielo con cirros',
   'render.sky.scenePreset.afternoonSilver': 'Tarde a contraluz',
   'render.sky.scenePreset.pinkSunset': 'Atardecer rosado',
   'render.sky.scenePreset.sunRays': 'Rayos de sol',
