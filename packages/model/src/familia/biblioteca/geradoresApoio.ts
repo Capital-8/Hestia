@@ -99,6 +99,7 @@ export interface MedidasEstofado {
   panoRaio?: string;
   cortina?: string;
   pregas?: string;
+  semente?: string;
 }
 
 /** Corpo de estofado congelado, já com a receita de "Refazer estofado". */
@@ -106,7 +107,7 @@ export function estofado(
   id: string,
   nome: string,
   medidas: MedidasEstofado,
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number; cortina?: boolean; pregas?: number },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number; cortina?: boolean; pregas?: number; semente?: number },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma'>> = {},
 ): Corpo {
   return corpoEstofado(id, nome, {
@@ -123,6 +124,7 @@ export function estofado(
     ...(medidas.panoRaio === undefined ? {} : { panoRaio: medidas.panoRaio }),
     ...(medidas.cortina === undefined ? {} : { cortina: medidas.cortina }),
     ...(medidas.pregas === undefined ? {} : { pregas: medidas.pregas }),
+    ...(medidas.semente === undefined ? {} : { semente: medidas.semente }),
   }, iniciais, extra);
 }
 

@@ -113,6 +113,8 @@ export interface GeracaoEstofado {
   cortina?: Expr;
   /** Número de pregas da cortina; ausente = 10. */
   pregas?: Expr;
+  /** Semente do padrão das dobras da cortina; ausente = 0. */
+  semente?: Expr;
 }
 
 export interface QuadroCorpo {

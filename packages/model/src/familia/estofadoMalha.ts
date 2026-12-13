@@ -41,6 +41,8 @@ export interface OpcoesEstofado {
   cortina?: boolean;
   /** Número de pregas da cortina; padrão 10. */
   pregas?: number;
+  /** Semente do padrão das dobras da cortina (folhas diferentes, dobras diferentes). */
+  semente?: number;
 }
 
 export const MIN_ESTOFADO_M = 0.001;
@@ -149,7 +151,7 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const altura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.alturaM) ? o.alturaM : 0.1);
   const fofo = limiar(Number.isFinite(o.fofo) ? o.fofo : 0.6, 0, 1);
   const segmentos = Math.round(limiar(Number.isFinite(o.segmentos ?? 16) ? (o.segmentos ?? 16) : 16, 6, 32));
-  if (o.cortina === true) return gerarCortinaCaida({ largura, profundidade, altura, pregas: Number.isFinite(o.pregas ?? NaN) ? (o.pregas as number) : 10 });
+  if (o.cortina === true) return gerarCortinaCaida({ largura, profundidade, altura, pregas: Number.isFinite(o.pregas ?? NaN) ? (o.pregas as number) : 10, semente: o.semente ?? 0 });
   if (o.pano === true) return gerarPanoSobreContorno({ largura, profundidade, altura, fofo, raioCanto: Number.isFinite(o.panoRaioM ?? NaN) ? (o.panoRaioM as number) : 0.04 });
   if (o.travesseiro === true) return gerarMalhaTravesseiro(largura, profundidade, altura, fofo, segmentos, o.costura === true);
   const nLat = segmentos;
@@ -215,8 +217,8 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
 export function corpoEstofado(
   id: string,
   nome: string,
-  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string; pano?: string; panoRaio?: string; cortina?: string; pregas?: string },
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number; cortina?: boolean; pregas?: number },
+  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string; pano?: string; panoRaio?: string; cortina?: string; pregas?: string; semente?: string },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number; cortina?: boolean; pregas?: number; semente?: number },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
 ): Corpo {
   const malha = gerarMalhaEstofado(iniciais);
@@ -234,6 +236,7 @@ export function corpoEstofado(
     ...(medidas.panoRaio === undefined ? {} : { panoRaio: medidas.panoRaio }),
     ...(medidas.cortina === undefined ? {} : { cortina: medidas.cortina }),
     ...(medidas.pregas === undefined ? {} : { pregas: medidas.pregas }),
+    ...(medidas.semente === undefined ? {} : { semente: medidas.semente }),
   };
   return {
     id,
@@ -309,6 +312,7 @@ export function refazerEstofado(f: Familia): string | null {
     const panoRaio = e.panoRaio === undefined ? null : numero(e.panoRaio, env);
     const cortina = verdadeiro(e.cortina, env);
     const pregas = e.pregas === undefined ? null : numero(e.pregas, env);
+    const semente = e.semente === undefined ? null : numero(e.semente, env);
     if (largura === null || profundidade === null || altura === null || fofo === null || (e.segmentos !== undefined && segmentos === null)) {
       return `não foi possível avaliar o estofado do corpo “${corpo.nome}”`;
     }
@@ -325,6 +329,7 @@ export function refazerEstofado(f: Familia): string | null {
       pano,
       cortina,
       ...(pregas === null ? {} : { pregas }),
+      ...(semente === null ? {} : { semente }),
       ...(panoRaio === null ? {} : { panoRaioM: panoRaio / 1000 }),
     });
     novos.push({ corpo, estofado: e, malha });

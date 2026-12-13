@@ -202,6 +202,8 @@ export interface OpcoesCortinaCaida {
   altura: number;
   /** Número de pregas (ondas) ao longo da largura. */
   pregas: number;
+  /** Semente do padrão das dobras: folhas com sementes diferentes têm dobras diferentes. */
+  semente?: number;
 }
 
 /**
@@ -212,57 +214,60 @@ export interface OpcoesCortinaCaida {
  *  - no alto as pregas são mais fundas (presas pelos ganchos) e vão se abrindo e suavizando rumo à barra;
  *  - o comprimento de tecido que cai é constante: onde a prega é funda a barra sobe um pouco, onde é rasa ela desce (barra ondulada);
  *  - a malha é normalizada na caixa: ao esticar a largura/profundidade/altura, as pregas se juntam e se aprofundam juntas.
- * Determinística: mesmos valores geram os mesmos arrays.
+ * No alto as pregas são regulares (presas pelos ganchos da fita franzidora); para baixo elas se abrem, ficam irregulares, de
+ * profundidades diferentes e inclinam-se em "S" (dobras que se sobrepõem, mais visíveis quando a folha se junta numa pilha).
+ * Determinística: mesmos valores e semente geram os mesmos arrays.
  */
 export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
   const largura = Math.max(0.01, o.largura);
   const profundidade = Math.max(0.01, o.profundidade);
   const altura = Math.max(0.05, o.altura);
   const pregas = Math.max(2, Math.round(o.pregas));
+  const ph = (Number.isFinite(o.semente ?? NaN) ? (o.semente as number) : 0) * 2.399;
   const esp = 0.0025;
   const margem = Math.min(profundidade / 2 - 0.0005, esp + 0.0035);
   const amp = Math.max(0.0005, profundidade / 2 - margem);
-  const NU = pregas * 12;
-  const NV = 36;
+  const NU = pregas * 14;
+  const NV = 40;
+  const passo = largura / pregas;
   const smooth = (e0: number, e1: number, x: number): number => {
     const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
     return t * t * (3 - 2 * t);
   };
-  // Altura relativa de cada prega: suave, sem sorteio (mesma cortina sempre).
-  const variacao = (t: number): number =>
-    1 + 0.24 * (Math.sin(2.3 * t + 0.7) + 0.6 * Math.sin(5.1 * t + 1.9)) / 1.6;
+  // Posição (x, y), altura relativa da barra e fase da prega no ponto (u, v); v = 0 no topo e 1 na barra.
+  const ponto = (u: number, v: number): { x: number; y: number; sobe: number; w: number } => {
+    const t0 = u * pregas;
+    const solta = smooth(0.04, 0.7, v);
+    const bordas = Math.min(1, 6 * Math.min(u, 1 - u));
+    const envelope = (1 - 0.4 * smooth(0.2, 1, v)) * (1 + 0.07 * Math.sin(9 * v + 1.2 + ph) * solta);
+    const deriva = (0.34 * solta) * Math.sin(2.1 * Math.PI * v + 1.15 * t0 + ph) * bordas;
+    const irregular = 0.13 * Math.sin(2 * Math.PI * 0.41 * t0 + 1.3 + ph) * smooth(0.05, 1, v) * bordas;
+    const t = t0 + deriva + irregular;
+    const variacao = 1 + (0.12 + 0.28 * solta) * (Math.sin(2.3 * t0 + 0.7 + ph) + 0.6 * Math.sin(5.1 * t0 + 1.9 + ph * 1.7)) / 1.6;
+    const h2 = 0.1 + 0.28 * smooth(0, 1, v);
+    const w = Math.max(-1, Math.min(1, (((Math.cos(2 * Math.PI * t) + h2 * Math.cos(4 * Math.PI * t + 0.8)) / (1 + h2)) * variacao * envelope) / 1.2));
+    // Inclinação em "S" das dobras (cresce abaixo da fita) e leve balanço da barra.
+    const inclina = 0.12 * passo * smooth(0.04, 0.5, v) * bordas * Math.sin(2 * Math.PI * t + 0.6);
+    const balanco = 0.004 * Math.sin(Math.PI * u) * Math.sin(1.7 * Math.PI * u + 0.5 + ph) * smooth(0.5, 1, v);
+    const x = Math.min(largura, Math.max(0, u * largura + inclina + balanco));
+    // Barra: onde a dobra é funda o pano gasta comprimento e a barra sobe; no ponto mais liso ela toca z = 0.
+    const sobe = (0.014 * w * w + 0.01 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t * 1.7 + 2 + ph))) * smooth(0.55, 1, v);
+    return { x, y: profundidade / 2 + amp * w, sobe, w };
+  };
   const grade: Array<Array<{ x: number; y: number; z: number; nx: number; ny: number }>> = [];
   for (let j = 0; j <= NV; j++) {
-    const v = j / NV; // 0 = topo, 1 = barra
+    const v = j / NV;
     const linha: Array<{ x: number; y: number; z: number; nx: number; ny: number }> = [];
-    const envelope = 1 - 0.42 * smooth(0.2, 1, v) + 0.06 * Math.sin(9 * v + 1.2) * smooth(0.1, 0.6, v);
-    const onda = (u: number): number => {
-      // A fase desliza com a altura (vincos em leve diagonal) e some nas bordas para a folha manter a largura.
-      const deriva = 0.3 * Math.sin(2.1 * Math.PI * v + 3.1 * u * pregas * 0.37) * Math.sin(Math.PI * u);
-      // Largura das pregas irregular (umas mais largas, outras mais estreitas), crescendo rumo à barra.
-      const irregular = 0.11 * Math.sin(2 * Math.PI * u * pregas * 0.41 + 1.3) * smooth(0, 1, v) / Math.max(1, pregas) * pregas * 0.5;
-      const t = u * pregas + deriva * v + irregular;
-      const c = Math.cos(2 * Math.PI * t);
-      const h2 = 0.17 * Math.cos(4 * Math.PI * t + 0.8);
-      return ((c + h2) / 1.17) * variacao(u * pregas) * envelope;
-    };
     for (let i = 0; i <= NU; i++) {
       const u = i / NU;
-      const du = 1 / (NU * 4);
-      const w = onda(u);
-      const dw = (onda(Math.min(1, u + du)) - onda(Math.max(0, u - du))) / (Math.min(1, u + du) - Math.max(0, u - du));
-      // Balanço lateral leve da barra (o pano não cai perfeitamente reto).
-      const balanco = 0.004 * Math.sin(Math.PI * u) * Math.sin(1.7 * Math.PI * u + 0.5) * smooth(0.5, 1, v);
-      const x = Math.min(largura, Math.max(0, u * largura + balanco));
-      const y = profundidade / 2 + amp * Math.max(-1, Math.min(1, w));
-      // Tangente no plano x-y para deslocar a casca pela normal (e não só em y).
-      const tx = largura;
-      const ty = amp * dw;
+      const du = 1 / (NU * 6);
+      const p0 = ponto(Math.max(0, u - du), v);
+      const p1 = ponto(Math.min(1, u + du), v);
+      const p = ponto(u, v);
+      const tx = p1.x - p0.x;
+      const ty = p1.y - p0.y;
       const n = Math.hypot(tx, ty) || 1;
-      // Barra: onde a prega é funda (|w| grande) o pano gasta comprimento na dobra e a barra sobe (no ponto mais liso ela toca z = 0).
-      const sobe = 0.009 * w * w * smooth(0.5, 1, v);
-      const z = altura * (sobe + (1 - sobe) * (1 - v));
-      linha.push({ x, y, z, nx: -ty / n, ny: tx / n });
+      linha.push({ x: p.x, y: p.y, z: altura * (p.sobe + (1 - p.sobe) * (1 - v)), nx: -ty / n, ny: tx / n });
     }
     grade.push(linha);
   }
@@ -281,8 +286,16 @@ export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
       }
     }
   }
+  // As duas faces seguem a topologia da grade (giro fixo): onde a dobra se vira em "S" a normal vira junto, sem inverter.
+  for (let j = 0; j < NV; j++) {
+    for (let i = 0; i < NU; i++) {
+      const a = id(0, i, j), b = id(0, i + 1, j), c = id(0, i + 1, j + 1), d = id(0, i, j + 1);
+      indices.push(a, b, c, a, c, d);
+      const e = id(1, i, j), f = id(1, i + 1, j), g = id(1, i + 1, j + 1), h = id(1, i, j + 1);
+      indices.push(e, g, f, e, h, g);
+    }
+  }
   const quad = (a: number, b: number, c: number, d: number, fora: [number, number, number]): void => {
-    // Escolhe o giro do triângulo que aponta para `fora` (a normal geométrica sai da face).
     const pa = [posicoes[a * 3]!, posicoes[a * 3 + 1]!, posicoes[a * 3 + 2]!];
     const pb = [posicoes[b * 3]!, posicoes[b * 3 + 1]!, posicoes[b * 3 + 2]!];
     const pc = [posicoes[c * 3]!, posicoes[c * 3 + 1]!, posicoes[c * 3 + 2]!];
@@ -292,12 +305,6 @@ export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
     if (dot >= 0) indices.push(a, b, c, a, c, d);
     else indices.push(a, c, b, a, d, c);
   };
-  for (let lado = 0; lado < 2; lado++) {
-    const fora: [number, number, number] = lado === 0 ? [0, 1, 0] : [0, -1, 0];
-    for (let j = 0; j < NV; j++) {
-      for (let i = 0; i < NU; i++) quad(id(lado, i, j), id(lado, i + 1, j), id(lado, i + 1, j + 1), id(lado, i, j + 1), fora);
-    }
-  }
   // Fechamentos: topo, barra e as duas laterais.
   for (let i = 0; i < NU; i++) {
     quad(id(0, i, 0), id(1, i, 0), id(1, i + 1, 0), id(0, i + 1, 0), [0, 0, 1]);

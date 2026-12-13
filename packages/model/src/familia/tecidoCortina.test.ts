@@ -34,7 +34,7 @@ describe('gerarCortinaCaida', () => {
   });
   it('o topo fica preso na altura nominal e a barra sobe onde a prega é funda (barra ondulada)', () => {
     let topo = 0; let barraMin = 1e9; let barraMax = -1e9;
-    const nl = 37; const nc = 121;
+    const nl = 41; const nc = 141;
     for (let i = 0; i < nc; i++) {
       topo = Math.max(topo, m.posicoes[(0 * nc + i) * 3 + 2]!);
       const z = m.posicoes[((nl - 1) * nc + i) * 3 + 2]!;
@@ -45,11 +45,15 @@ describe('gerarCortinaCaida', () => {
     expect(barraMax - barraMin).toBeGreaterThan(0.005);
     expect(barraMax - barraMin).toBeLessThan(0.08);
   });
+  it('sementes diferentes dão dobras diferentes e a mesma semente repete', () => {
+    expect(gerarCortinaCaida({ ...o, semente: 2 }).posicoes).not.toEqual(m.posicoes);
+    expect(gerarCortinaCaida({ ...o, semente: 2 })).toEqual(gerarCortinaCaida({ ...o, semente: 2 }));
+  });
   it('as pregas variam de uma para outra (nada de zigue-zague regular)', () => {
-    const nc = 121;
+    const nc = 141;
     const picos: number[] = [];
     for (let i = 1; i < nc - 1; i++) {
-      const y = (k: number): number => m.posicoes[(10 * nc + k) * 3 + 1]!;
+      const y = (k: number): number => m.posicoes[(12 * nc + k) * 3 + 1]!;
       if (y(i) > y(i - 1) && y(i) >= y(i + 1)) picos.push(y(i));
     }
     expect(picos.length).toBeGreaterThanOrEqual(8);

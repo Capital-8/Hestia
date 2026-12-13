@@ -140,3 +140,26 @@ describe('almofada com vivo', () => {
     expect(c.max[2]! - c.min[2]!).toBeGreaterThan(0.12);
   });
 });
+
+describe('sofá: uma almofada de encosto por assento, todas iguais', () => {
+  const nomes = (r: ReturnType<typeof resolverFamilia>): string[] => (r.corpos ?? []).filter((c) => c.id === 'almofadaEncosto').map((c) => c.nome);
+  it('sofá de 2, 3 e 4 lugares tem uma almofada solta por lugar, de mesmo tamanho', () => {
+    for (const n of [2, 3, 4]) {
+      const r = resolver('fam_gerador_sofa', undefined, { lugares: n, L: 600 * n + 400 });
+      expect(nomes(r)).toHaveLength(n);
+      const caixas = (r.corpos ?? []).filter((c) => c.id === 'almofadaEncosto').map((c) => {
+        const m = malhaDosCorpos([c]).solidas;
+        let min = 1e9, max = -1e9;
+        for (let v = 0; v < m.positions.length / 3; v++) { min = Math.min(min, m.positions[v * 3]!); max = Math.max(max, m.positions[v * 3]!); }
+        return max - min;
+      });
+      for (const w of caixas) expect(w).toBeCloseTo(caixas[0]!, 3);
+    }
+  });
+  it('poltrona tem uma; no capitonê o encosto trabalhado dispensa as soltas; os braços têm coxim e vivo', () => {
+    expect(nomes(resolver('fam_gerador_poltrona', 'poltrona_padrao'))).toHaveLength(1);
+    expect(nomes(resolver('fam_gerador_sofa', 'sofa_capitone'))).toHaveLength(0);
+    const ids = (resolver('fam_gerador_sofa', 'sofa3').corpos ?? []).map((c) => c.id);
+    for (const id of ['coximBracoE', 'coximBracoD', 'vivoBracoE', 'vivoBracoD']) expect(ids).toContain(id);
+  });
+});

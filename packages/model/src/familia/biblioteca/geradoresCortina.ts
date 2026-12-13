@@ -68,10 +68,10 @@ function parametros(): Parametro[] {
 }
 
 /** Folha de pano: malha congelada (pregas macias) esticada por largura da folha, amplitude e altura. */
-function folha(id: string, nome: string, x0: string, quando: string): Corpo {
+function folha(id: string, nome: string, x0: string, quando: string, semente: number): Corpo {
   return estofado(id, nome, {
-    largura: 'wP', profundidade: '2 * amp + 12', altura: 'hPano', fofo: '0', cortina: '1', pregas: 'pregas',
-  }, INICIAL, { material: 'acab', quando, quadro: { origem: [x0, 'yR - amp - 6', 'zBarra'] } });
+    largura: 'wP', profundidade: '2 * amp + 12', altura: 'hPano', fofo: '0', cortina: '1', pregas: 'pregas', semente: String(semente),
+  }, { ...INICIAL, semente }, { material: 'acab', quando, quadro: { origem: [x0, 'yR - amp - 6', 'zBarra'] } });
 }
 
 /** Peças repetidas por prega (patim com gancho no trilho; anel no varão): `i` vai de 1 a `nPeca`. */
@@ -117,8 +117,8 @@ function corpos(): Corpo[] {
   const T = 'suporte == "trilho"';
   const V = 'suporte == "varao"';
   const out: Corpo[] = [
-    folha('folhaEsq', 'Folha esquerda', '0', esq),
-    folha('folhaDir', 'Folha direita', 'W - wP', dir),
+    folha('folhaEsq', 'Folha esquerda', '0', esq, 1),
+    folha('folhaDir', 'Folha direita', 'W - wP', dir, 2),
     // Trilho: perfil C (alma por cima, duas abas laterais com o canal para os patins) e tampas nas pontas.
     caixa('trilhoAlma', 'Trilho (alma)', 'W / 2', 'yR', 'A + 23', 'W', '30', '3', '1', '0.5', MAT, { quando: T }),
     caixa('trilhoAbaF', 'Trilho (aba da frente)', 'W / 2', 'yR - 13.5', 'A + 10', 'W', '3', '16', '1', '0.5', MAT, { quando: T }),
