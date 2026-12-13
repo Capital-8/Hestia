@@ -47,7 +47,7 @@ function parametrosCama(): Parametro[] {
     calc('pMat', 'Profundidade do colchão (rente à cabeceira)', 'P - (A - zColchao) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira)'),
     calc('zTopC', 'Topo do colchão', 'zColchao + hColchao'),
     calc('caimE', 'Caimento efetivo do lençol', 'min(caimento, zTopC - 15)'),
-    calc('zApoio', 'Cota onde os travesseiros apoiam', 'lencol ? (dobraLencol ? zTopC + 14 : zTopC - 2) : zTopC - 6'),
+    calc('zApoio', 'Cota onde os travesseiros apoiam', 'lencol ? (dobraLencol ? zTopC + 6 : zTopC - 7) : zTopC - 12'),
     calc('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
     calc('wTrav', 'Largura do travesseiro', 'min(650, (L - 120 - 30 * (nTrav - 1)) / nTrav)'),
   ];
@@ -70,6 +70,12 @@ function pecasCama(): Peca[] {
  * Colchão como o real: caixa de lados retos e quinas arredondadas (tecido), camada de topo estofada (pillow top) e dois
  * vivos (cordões) nítidos em volta, um na borda de cima e outro na de baixo. `idEst` é o corpo de estofado (refazível).
  */
+/** Corpo de malha com pontas rígidas no esticamento: o pano mantém quinas, saliências e dobras do tamanho real ao mudar L/P/A. */
+function comPontasRigidas(corpo: Corpo, ancoras: { xMin: number; xMax: number; yMin: number; yMax: number; zMin: number; zMax: number }): Corpo {
+  if (corpo.forma.tipo === 'malha') corpo.forma.ancoras = ancoras;
+  return corpo;
+}
+
 function partesColchao(
   idEst: string, nome: string, x0: string, y0: string, z0: string, w: string, d: string, h: string, rc: string, costura: string,
   iniciais: { larguraM: number; profundidadeM: number; alturaM: number },
@@ -111,14 +117,15 @@ function corposCama(): Corpo[] {
     // Colchão (estofado congelado) e travesseiros.
     ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pMat', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }),
     // Lençol: pano caído sobre o colchão (topo, quina com raio pequeno, queda com dobras até `caimento`).
-    estofado('lencol', 'Lençol', {
-      largura: 'L - 20 + 42', profundidade: 'pMat + 22', altura: 'caimE + 16', fofo: 'fofo', pano: '1',
-    }, { larguraM: 1.402, profundidadeM: 1.802, alturaM: 0.316, fofo: 0.35, pano: true }, {
+    comPontasRigidas(estofado('lencol', 'Lençol', {
+      // Contorno do pano a 2 mm da borda do colchão, mais 20 de raio da quina e 45 de folga das dobras (nada entra no colchão).
+      largura: 'L - 20 + 2 * (2 + 20 + 45)', profundidade: 'pMat - 14 + 2 * (20 + 45)', altura: 'caimE + 16', fofo: 'fofo', pano: '1', panoRaio: '42',
+    }, { larguraM: 1.494, profundidadeM: 1.896, alturaM: 0.316, fofo: 0.35, pano: true, panoRaioM: 0.042 }, {
       material: 'acabLencol', quando: 'lencol',
-      quadro: { origem: ['10 - 21', '-21', 'zTopC + 2 - (caimE + 16)'] },
-    }),
+      quadro: { origem: ['10 - 67', '-67', 'zTopC + 6 - (caimE + 16)'] },
+    }), { xMin: 0.074, xMax: 0.926, yMin: 0.058, yMax: 0.942, zMin: 0, zMax: 0.84 }),
     // Dobra do lençol (virada para baixo perto da cabeceira): faixa arredondada sobre o pano.
-    caixa('lencolDobra', 'Dobra do lençol', 'L / 2', 'pMat - 18 - 130', 'zTopC - 3', 'L - 20 - 8', '260', '20', '8', '9', 'acabLencol', { quando: 'lencol && dobraLencol' }),
+    caixa('lencolDobra', 'Dobra do lençol', 'L / 2', 'pMat - 30 - 130', 'zTopC + 1', 'L - 20 - 40', '260', '16', '8', '7', 'acabLencol', { quando: 'lencol && dobraLencol' }),
     // Travesseiros: inclinados, com a borda de baixo afundada no colchão e o alto encostado na cabeceira, dentro da largura.
     estofado('travesseiro', 'Travesseiro', {
       largura: 'wTrav', profundidade: '400', altura: '130', fofo: '1', costura: 'false', travesseiro: '1',
@@ -127,7 +134,7 @@ function corposCama(): Corpo[] {
       quadro: {
         origem: [
           'L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2',
-          'P - (A - (zApoio - 22 + 400 * sin(62) + 65 * cos(62))) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira) - 400 * cos(62) + 65 * sin(62) - 2',
+          'P - (A - (zApoio - 22 + 400 * sin(62) + 65 * cos(62))) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira) - 400 * cos(62) + 65 * sin(62) - 32',
           'zApoio - 22',
         ],
         rotacao: ['62', '0', '0'],

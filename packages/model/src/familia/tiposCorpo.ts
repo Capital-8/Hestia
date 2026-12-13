@@ -106,6 +106,8 @@ export interface GeracaoEstofado {
   travesseiro?: Expr;
   /** Pano (lençol/cobertura) caído sobre um móvel: topo, quina e queda com dobras; a `altura` é o topo mais a queda. Ausente/falso = almofada. */
   pano?: Expr;
+  /** Raio (mm) das quinas do contorno do pano; ausente = 40. */
+  panoRaio?: Expr;
 }
 
 export interface QuadroCorpo {
