@@ -55,6 +55,9 @@ import { selecionarNivelNoClique } from './nivelPick3d.ts';
 import { NivelCotaEditor, type NivelCotaEditorHandle } from './NivelCotaEditor.tsx';
 import { PlanLabels, type PlanLabelsHandle } from './PlanLabels';
 import { ViewportOverlays } from './ViewportOverlays.tsx';
+import { ContaGotas3D } from './materiais/ContaGotas3D.tsx';
+import { acharMaterialSob } from './materiais/destaque3d.ts';
+import { useContaGotas3d } from './materiais/contaGotas3dStore.ts';
 import { abrirMenuDeContexto, viewDoMenu } from './useCanvasContextMenu.ts';
 import { useDark } from './useDark.ts';
 import { encerrarGesto, iniciarGesto, interacaoAtiva, marcarInteracao, msAteLiberar } from '../editor/interacaoAtiva.ts';
@@ -2123,7 +2126,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     // Clique no vazio deseleciona.
     if (!d.moved && d.pick && paneState().view === '3d') {
       const fp = paneState().facePaint;
-      if (fp.active) {
+      if (useContaGotas3d.getState().ativo) {
+        // Conta-gotas de material: captura o material sob o cursor e destaca todas as superfícies que o usam.
+        const r = host.current!.getBoundingClientRect();
+        const ndc = { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 };
+        const achado = acharMaterialSob(model.current.scene, model.current.orbit.camera, ndc);
+        if (achado) useContaGotas3d.getState().capturar({ materialId: achado.materialId, elementId: achado.elementId });
+        else useContaGotas3d.getState().definirAtivo(false);
+      } else if (fp.active) {
         const r = host.current!.getBoundingClientRect();
         const ndc = { x: (s.x / r.width) * 2 - 1, y: 1 - (s.y / r.height) * 2 };
         const hit = pickFace(model.current.scene, model.current.orbit.camera, ndc, editor.project);
@@ -2398,6 +2408,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
       <NivelCotaEditor ref={cotaRef} />
       {ui.view === '3d' && <PlanoBarra niveis={editor.project.levels} />}
+      {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
       {ui.view === '3d' && (
         <Cotas3DOverlay
           vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }}

@@ -352,3 +352,35 @@
   background: #fff; color: #3b1d8f; cursor: text; white-space: nowrap; box-shadow: 0 1px 4px rgba(0, 0, 0, .18);
 }
 .fam3d-alca-valor input { width: 86px; cursor: auto; }
+
+.fam-mat-atual {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+  color: var(--fg);
+  cursor: pointer;
+  text-align: left;
+}
+
+.fam-mat-atual:hover {
+  border-color: var(--accent);
+}
+
+.fam-mat-atual .rp-sphere-wrap.is-sm {
+  width: 36px;
+  height: 36px;
+}
+
+.fam-mat-atual-nome {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}

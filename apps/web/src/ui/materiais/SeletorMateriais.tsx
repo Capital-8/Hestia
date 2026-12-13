@@ -75,7 +75,7 @@ export const SeletorMateriais = memo(function SeletorMateriais({
     <div className="sm-root" data-testid="seletor-materiais">
       <div className="sm-top">
         <div className="sm-busca">
-          <CampoTexto value={busca} onChange={setBusca} placeholder={t('matpro_busca')} ariaLabel={t('matpro_busca')} />
+          <CampoTexto value={busca} onCommit={setBusca} onChange={setBusca} placeholder={t('matpro_busca')} ariaLabel={t('matpro_busca')} />
         </div>
       </div>
       <div className="sm-chips" role="group" aria-label={t('matpro_f_todos', { n: contagens.todos })}>

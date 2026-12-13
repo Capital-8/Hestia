@@ -5,7 +5,7 @@ export interface MaterialSphereThumbProps {
   material: Material;
   size: 96 | 256;
   url?: string | null;
-  studio?: 'neutral' | 'light' | 'dark';
+  studio?: 'neutral' | 'light' | 'dark' | 'exterior';
   /** Forma da miniatura (a imagem do motor já vem nela); `sphere` é o padrão. */
   forma?: 'sphere' | 'cloth' | 'slab';
   hoverZoom?: boolean;

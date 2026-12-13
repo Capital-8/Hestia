@@ -1,4 +1,5 @@
 /* eslint-disable max-lines -- estado único do editor (seleção, visibilidade, camadas, diálogos e catálogo) num só store. */
+import type { ContaGotasFamilia } from './contaGotasFamilia.ts';
 import {
   CATALOGO_PADRAO,
   FAMILIA_ARMARIO,
@@ -141,6 +142,8 @@ export interface FamiliaState {
   ferramentaMaterial: 'pincel' | 'conta_gotas';
   /** Fita de borda ativa para aplicação por clique no 3D (E9). */
   fitaAtiva: string;
+  /** Conta-gotas (0.2.9): material capturado e onde ele é usado (destaque no 3D e painel de ações). */
+  contaGotas: ContaGotasFamilia | null;
   /** Raio-X: frentes translúcidas no 3D para ver o interior. */
   raioX: boolean;
   /** Aba do painel de transformações: Deformar ou Repetir/espelhar. */
@@ -327,6 +330,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     materialNaFace: true,
     ferramentaMaterial: 'pincel',
     fitaAtiva: 'fita_pvc_1',
+    contaGotas: null,
     abrir: () => set({ aberta: true }),
     ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),
     familia: () => get().historico.atual,

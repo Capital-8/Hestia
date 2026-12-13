@@ -295,7 +295,7 @@ pub fn build_studio_scene(
     let (time_of_day, sun_intensity, ground_color, ground_roughness, key_intensity, key_color, rim) = match studio {
         StudioPreset::Neutral => (10.5, 0.0, "#d6d8dc", 0.85, 520.0, "#fff8ee", false),
         StudioPreset::Light => (12.0, 0.0, "#eef0f4", 0.78, 640.0, "#ffffff", false),
-        StudioPreset::Dark => (20.5, 0.25, "#1c2028", 0.45, 55.0, "#fff6ea", true),
+        StudioPreset::Dark => (20.5, 0.25, "#1c2028", 0.45, 420.0, "#fff6ea", true),
         StudioPreset::Exterior => (13.0, 0.6, "#8a9b6a", 0.92, 300.0, "#fffaf0", false),
     };
 
@@ -345,7 +345,7 @@ pub fn build_studio_scene(
             position: Vec3::new(-1.6, 1.2, 1.8),
             direction: None,
             color: "#dbeafe".to_owned(),
-            intensity: 35.0,
+            intensity: 240.0,
             unit: "cd".to_owned(),
             range: Some(12.0),
             inner_cone_deg: None,
@@ -362,6 +362,11 @@ pub fn build_studio_scene(
     settings.atmosphere.time_of_day = time_of_day;
     settings.atmosphere.sun.intensity = sun_intensity;
     settings.atmosphere.clouds.density = 0.0;
+    if matches!(studio, StudioPreset::Dark) {
+        // Noite: sem adaptação automática (ela estourava a esfera num fundo escuro); exposição fixa.
+        settings.atmosphere.exposure.auto = false;
+        settings.atmosphere.exposure.ev = -1.0;
+    }
     settings.ground.mode = GroundMode::Plane;
     settings.ground.color = ground_color.to_owned();
     settings.ground.roughness = ground_roughness;
