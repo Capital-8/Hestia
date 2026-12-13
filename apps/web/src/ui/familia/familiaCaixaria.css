@@ -23,7 +23,7 @@
 .fam3d-badge-aviso {
   top: 10px;
   bottom: auto;
-  color: #b91c1c;
+  color: var(--danger);
 }
 
 .fam3d-badge-modo {
@@ -302,7 +302,7 @@
   background:
     radial-gradient(circle at 32% 28%, rgb(255 255 255 / calc(0.25 + var(--rp-mat-spec, 0.4) * 0.65)) 0%, rgb(255 255 255 / 0) 38%),
     radial-gradient(circle at 68% 72%, rgb(0 0 0 / calc(0.35 + var(--rp-mat-metal, 0) * 0.25)) 0%, transparent 58%),
-    var(--rp-mat-color, #9aa0a6);
+    var(--rp-mat-color, var(--fg-faint));
   box-shadow: inset -4px -5px 10px rgb(0 0 0 / 38%), 0 2px 5px rgb(0 0 0 / 22%);
 }
 .fam-fita-cruz {

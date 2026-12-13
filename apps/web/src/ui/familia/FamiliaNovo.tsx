@@ -8,6 +8,8 @@ import { camadasDaFamilia } from './camadas.ts';
 import { copiaParaTipo, familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, pontoDePartida, tipoCriador, tiposCriador, familiaDeMalhaImportada, type TipoCriadorId } from './criadorMoveis.ts';
 import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, type RecenteCriador } from './criadorRecentes.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
+import { limparMiniatura3d, miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './miniatura3d.ts';
+import { texturas3d } from '../../editor/texturas3d.ts';
 import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
 import { normalizarTexto, registrarIdAberto, aberturaNoEditor } from './familiaNovo.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -58,8 +60,31 @@ const corDoRetangulo = (r: RetanguloMiniatura): string => {
   return 'var(--fam-corpo)';
 };
 
+/** Miniatura 3D com o material real (geradores): gerada fora da primeira pintura e refeita quando as texturas chegam. */
+function Miniatura3d({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement | null {
+  const [url, setUrl] = useState<string | null>(() => miniatura3dEmCache(familia));
+  useEffect(() => {
+    let vivo = true;
+    let timer = 0;
+    const gerar = (): void => {
+      const u = miniatura3dDaFamilia(familia);
+      if (vivo && u !== null) setUrl(u);
+    };
+    if (miniatura3dEmCache(familia) === null) timer = window.setTimeout(gerar, 0);
+    let refazer = 0;
+    const solta = texturas3d.aoMudar(() => {
+      window.clearTimeout(refazer);
+      refazer = window.setTimeout(() => { limparMiniatura3d(familia); gerar(); }, 400);
+    });
+    return () => { vivo = false; window.clearTimeout(timer); window.clearTimeout(refazer); solta(); };
+  }, [familia]);
+  if (url === null) return null;
+  return <img src={url} width={largura} height={altura} alt="" style={{ objectFit: 'contain' }} />;
+}
+
 function Miniatura({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement {
   const miniatura = useMemo(() => miniaturaDaFamilia(familia, largura, altura), [familia, largura, altura]);
+  if (temMiniatura3d(familia)) return <Miniatura3d familia={familia} largura={largura} altura={altura} />;
   return (
     <svg viewBox={`0 0 ${miniatura.largura} ${miniatura.altura}`} width={largura} height={altura} aria-hidden="true">
       {miniatura.retangulos.map((r, i) => (

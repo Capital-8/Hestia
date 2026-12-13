@@ -196,14 +196,15 @@ pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &Cele
             let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
             let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
             let ecl_tint = [1.45, 0.25, 0.04];
+            let elev_sin = celestial.moon.dir_world[2].clamp(0.15, 1.0);
             lighting.sun_direction = celestial.moon.dir_world;
             for c in 0..3 {
                 let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
-                lighting.sun_irradiance[c] = e_moon * w * t;
-                let sky_m = e_moon * w * 0.09 * [0.75, 0.90, 1.25][c];
+                lighting.sun_irradiance[c] = e_moon * w * (0.36 * elev_sin) * t;
+                let sky_m = e_moon * w * 0.042 * [0.55, 0.78, 1.32][c];
                 lighting.sky_irradiance[c] = sky_m;
-                lighting.sky_irradiance_top[c] = sky_m * 0.85;
-                lighting.ground_irradiance[c] = 0.1 * (e_moon * w * 0.5 + sky_m);
+                lighting.sky_irradiance_top[c] = sky_m * 0.80;
+                lighting.ground_irradiance[c] = 0.06 * (e_moon * w * 0.35 + sky_m);
             }
         }
     }
