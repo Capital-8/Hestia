@@ -106,12 +106,14 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       {tool === 'floor' && (
         <Group title={t('pra_pgrp_placement_floor')}>
           <Row label={t('pra_fld_top_offset')} htmlFor="place-floor-offset"><NumField id="place-floor-offset" value={o.floorOffset} quantity="length" onCommit={(v) => set({ floorOffset: v })} /></Row>
+          <Row label={t('pra_fld_pick_walls')}><Check id="place-floor-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>
         </Group>
       )}
       {(tool === 'slab' || tool === 'slope') && (
         <Group title={tool === 'slope' ? t('pra_pgrp_placement_slope') : t('pra_pgrp_placement_slab')}>
           {tool === 'slab' && <>
             <Row label={t('pra_fld_top_offset')} htmlFor="place-slab-offset"><NumField id="place-slab-offset" value={o.slabOffset} quantity="length" onCommit={(v) => set({ slabOffset: v })} /></Row>
+            <Row label={t('pra_fld_pick_walls')}><Check id="place-slab-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>
           </>}
           <Row label={t('pra_fld_slope_percent')} htmlFor="place-slab-slope"><NumField id="place-slab-slope" value={o.slabSlopePercent / 100} quantity="slope" onCommit={(v) => set({ slabSlopePercent: v * 100 })} /></Row>
         </Group>
@@ -119,6 +121,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
       {tool === 'ceiling' && (
         <Group title={t('pra_pgrp_placement_ceiling')}>
           <Row label={t('pra_fld_top_elevation')} htmlFor="place-ceiling-offset"><NumField id="place-ceiling-offset" value={o.ceilingOffset ?? 2.6} quantity="length" onCommit={(v) => set({ ceilingOffset: v })} /></Row>
+          <Row label={t('pra_fld_pick_walls')}><Check id="place-ceiling-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>
         </Group>
       )}
       {(tool === 'roof' || tool === 'roofextrusion') && (
@@ -126,6 +129,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           <Row label={t('pra_fld_inclination')} htmlFor="place-roof-slope"><NumField id="place-roof-slope" value={(o.roofSlope ?? 30) / 100} quantity="slope" min={0.001} onCommit={(v) => set({ roofSlope: v * 100 })} /></Row>
           <Row label={t('pra_fld_eave_overhang')} htmlFor="place-roof-overhang"><NumField id="place-roof-overhang" value={o.roofOverhang ?? 0.5} quantity="length" min={0} onCommit={(v) => set({ roofOverhang: v })} /></Row>
           <Row label={t('pra_fld_eave_elevation')} htmlFor="place-roof-offset"><NumField id="place-roof-offset" value={o.roofOffset ?? roofAutoOffset(p, levelId)} quantity="length" onCommit={(v) => set({ roofOffset: v })} /></Row>
+          {tool === 'roof' && <Row label={t('pra_fld_pick_walls')}><Check id="place-roof-pick-walls" checked={o.outlinePickWalls === true} onChange={(v) => set({ outlinePickWalls: v })} /></Row>}
           <div className="prow"><span /><button className="btn small" onClick={() => set({ roofOffset: null })}>{t('pra_btn_auto_elevation')}</button></div>
         </Group>
       )}

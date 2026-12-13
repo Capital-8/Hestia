@@ -1,22 +1,12 @@
-import { ToolBase } from './base.ts';
+import { ContornoTool3d } from './contornoTool3d.ts';
 
 /**
- * Forro (Revit: Ceiling). Sem modos próprios: o contorno é criado pelo modo "Criar/Editar perímetro" (com "Por ambiente"
- * para o forro que acompanha o ambiente), para onde a faixa desvia a escolha (`PerimeterMode.intercepta`). A classe fica
- * no registro de ferramentas e não chega a ser ativada.
+ * Forro (Revit: Ceiling). Na planta, a faixa abre "Criar/Editar perímetro" (com "Por ambiente"); na vista 3D (onda 2),
+ * o contorno é desenhado no plano do nível clicado, na cota do forro (pé-direito da barra).
  */
-export class CeilingTool extends ToolBase {
+export class CeilingTool extends ContornoTool3d {
   readonly id = 'ceiling';
   readonly label = 'Forro';
-  override get hint(): string {
-    return this.t('tl_hint_ceiling');
-  }
-
-  protected reset(): void {
-    // Sem estado próprio: nada a limpar.
-  }
-
-  protected busy(): boolean {
-    return false;
-  }
+  protected readonly alvo = 'ceiling' as const;
+  protected readonly undoLabel = 'Criar forro';
 }

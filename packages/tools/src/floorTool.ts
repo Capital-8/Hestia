@@ -1,21 +1,12 @@
-import { ToolBase } from './base.ts';
+import { ContornoTool3d } from './contornoTool3d.ts';
 
 /**
- * Piso (Revit: Floor). Sem modos próprios: o contorno é criado pelo modo "Criar/Editar perímetro", para onde a faixa
- * desvia a escolha (`PerimeterMode.intercepta`). A classe fica no registro de ferramentas e não chega a ser ativada.
+ * Piso (Revit: Floor). Na planta, a faixa abre "Criar/Editar perímetro"; na vista 3D (onda 2), o contorno é desenhado
+ * direto no plano do nível clicado, com a espessura do tipo.
  */
-export class FloorTool extends ToolBase {
+export class FloorTool extends ContornoTool3d {
   readonly id = 'floor';
   readonly label = 'Piso';
-  override get hint(): string {
-    return this.t('tl_hint_floor');
-  }
-
-  protected reset(): void {
-    // Sem estado próprio: nada a limpar.
-  }
-
-  protected busy(): boolean {
-    return false;
-  }
+  protected readonly alvo = 'floor' as const;
+  protected readonly undoLabel = 'Criar piso';
 }

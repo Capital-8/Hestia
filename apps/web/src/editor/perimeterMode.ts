@@ -4,6 +4,7 @@ import { DEFAULT_CEILING_HEIGHT, isFloor, isRoof, isSlab, locateDetailRegion, ty
 import {
   OUTLINE_LOCKED_MSG,
   PerimeterTool,
+  MODOS_DAS_FERRAMENTAS,
   type ToolId,
   SKETCH_DEFAULTS,
   commitPerimeter,
@@ -342,6 +343,8 @@ export class PerimeterMode {
    */
   intercepta(id: ToolId): boolean {
     if (!this.ativo) {
+      // No 3D, piso/laje/forro/telhado declaram 'sim' e desenham direto (onda 2): não abrem o esboço na planta.
+      if (useUi.getState().view === '3d' && MODOS_DAS_FERRAMENTAS[id]?.tresD === 'sim') return false;
       const alvo = alvoDaFerramenta(id);
       const ui = useUi.getState();
       // Em corte/elevação e na planta de área a região continua com a ferramenta de polígono: o esboço de perímetro é de
