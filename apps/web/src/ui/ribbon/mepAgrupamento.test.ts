@@ -18,6 +18,8 @@ const aba = (id: string): RibbonTab => {
 };
 
 const itensDaAba = (): RibbonItem[] => aba('sistemas').panels.flatMap((p) => p.items);
+// premissa atualizada: liberado pelo dono 12/12 — as ferramentas de análise foram para a aba Analisar; as diárias e a contagem valem para Sistemas + Analisar.
+const itensSistemasEAnalisar = (): RibbonItem[] => [...itensDaAba(), ...aba('analisar').panels.flatMap((p) => p.items)];
 
 /** Todas as folhas, contando o principal e o menu dos splits. */
 const folhas = (items: readonly RibbonItem[]): RibbonItem[] =>
@@ -69,21 +71,21 @@ describe('aba Sistemas: agrupamento MEP (0.2.9)', () => {
   });
 
   it('todas as ferramentas diárias continuam na aba, visíveis sem abrir menu', () => {
-    const visiveis = new Set(foraDeMenu(itensDaAba()).map(idDe).filter(Boolean));
+    const visiveis = new Set(foraDeMenu(itensSistemasEAnalisar()).map(idDe).filter(Boolean));
     for (const d of DIARIAS) expect(visiveis.has(d.id), d.rotulo).toBe(true);
     // O menu do ponto elétrico continua existindo, mas o botão principal (Ponto elétrico) é a tomada.
     expect(visiveis.has('act:pontoTomada')).toBe(true);
   });
 
   it('a contagem total de ferramentas da aba não diminui', () => {
-    const chaves = new Set(folhas(itensDaAba()).map((it) => {
+    const chaves = new Set(folhas(itensSistemasEAnalisar()).map((it) => {
       const id = idDe(it);
       if (id) return id;
       if (it.kind === 'soon') return `soon:${txt(it.label, 'pt')}`;
       if (it.kind === 'plantasDisciplina') return 'plantasDisciplina';
       return null;
     }).filter((x): x is string => x !== null));
-    // Valor literal do inventário atual: 73 chaves únicas na aba (Tubo/Ligar/Notas repetidos entre painéis contam uma vez).
+    // Valor literal do inventário (Sistemas + Analisar): 73 chaves únicas (Tubo/Ligar/Notas repetidos entre painéis contam uma vez).
     expect(chaves.size).toBeGreaterThanOrEqual(73);
   });
 

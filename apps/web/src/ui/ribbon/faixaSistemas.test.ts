@@ -20,7 +20,8 @@ describe('faixa por sistema', () => {
     // Reagrupamento MEP (0.2.9): Tubo grande; Ligar, Peça em linha e Aparelho sanitário na primeira pilha;
     // Verificar rede, Peças do tipo e Notas de projeto na segunda. O inventário de ações não muda, só a ordem.
     // Inventário atualizado (dono 11/12): "Ligar todas as portas" na faixa, junto do Ligar.
-    expect(acoes(painel('sistemas', 'sis-hidraulica'))).toEqual(['tool:tubo', 'tool:ligar', 'ligarTodasPortas', 'tool:pecaLinha', 'aparelhoSanitario', 'familiasHidro', 'verificarRede', 'pecasDoTipo', 'notasProjeto', 'catalogoMep', 'quantitativosHidraulicos', 'navegadorSistemas', 'etiquetasMep', 'plantaHidro']);
+    // premissa atualizada: liberado pelo dono 12/12 — grupo Hidráulica no modelo por disciplina (Tubo + Conexão/Registro/Prumada; Aparelho + Ralo/Caixa d'água/Caixa de inspeção); análise foi para a aba Analisar.
+    expect(acoes(painel('sistemas', 'sis-hidraulica'))).toEqual(['tool:tubo', 'pecasDoTipo', 'tool:pecaLinha', 'familiasHidro', 'aparelhoSanitario', 'familiasHidro', 'familiasHidro', 'familiasHidro']);
   });
   it('Sistemas > Elétrico e HVAC abrem a Biblioteca no grupo', () => {
     expect(acoes(painel('sistemas', 'sis-eletrico'))).toContain('familiasEletrico');
