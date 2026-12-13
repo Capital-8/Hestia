@@ -3,9 +3,12 @@ import { POLE_ELEVATION, cameraBasis } from '@hestia/render';
 import {
   CUBE_FACES,
   CUBE_MIN_FACE_DEPTH_PERSPECTIVE,
+  FACE_NORMAL_CSS,
   FACE_NORMAL_WORLD,
+  applyMatrixValues,
   cellCenter,
   cellSign,
+  cubeMatrixValues,
   cubeZones,
   faceCells,
   faceDepth,
@@ -149,6 +152,26 @@ describe('visibilidade das faces em qualquer orientação', () => {
         // A face mais próxima está do lado da câmera; as de trás ficam fora da lista.
         expect(faceDepth(visible[visible.length - 1]!, az, el)).toBeGreaterThan(ortho ? 0 : CUBE_MIN_FACE_DEPTH_PERSPECTIVE);
       }
+  });
+});
+
+describe('o desenho (matriz CSS) e o culling concordam', () => {
+  it('as faces mostradas são exatamente as de normal voltada para a câmera depois da matriz CSS do cubo', () => {
+    // A normal de cada face no espaço local CSS, girada pela matriz que o componente escreve, tem z = n·d (n·d em
+    // unidades de meio lado). A profundidade mínima em perspectiva é 32/160 = 0,2; em ortogonal, qualquer z > 0.
+    const minDepth = HALF / EYE;
+    for (const [az, el] of [...VIEWS, ...CORNERS, ...EDGES]) {
+      const m = cubeMatrixValues(az, el);
+      for (const ortho of [true, false]) {
+        const byCss = CUBE_FACES.filter((f) => {
+          const z = applyMatrixValues(m, FACE_NORMAL_CSS[f])[2];
+          return ortho ? z > 1e-9 : z > minDepth + 1e-9;
+        });
+        expect([...visibleFaces(az, el, ortho)].sort(), `az ${az} el ${el} ${ortho ? 'ortho' : 'persp'}`).toEqual(
+          [...byCss].sort(),
+        );
+      }
+    }
   });
 });
 
