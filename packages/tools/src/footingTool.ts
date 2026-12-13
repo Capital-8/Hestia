@@ -7,11 +7,13 @@ import {
   isFooting,
   makeFooting,
   type Column,
+  type Footing,
   type FootingType,
   type Id,
   type Project,
 } from '@hestia/model';
 import { ToolBase, makeId } from './base.ts';
+import { TracoSapata3d } from './footingTool3d.ts';
 import {
   footingPresetOffset,
   isAnchorNumKey,
@@ -92,6 +94,8 @@ export function placeFootingsAtColumns(env: ToolEnv, columnIds?: Id[]): Id[] {
 export class FootingTool extends ToolBase {
   readonly id = 'footing';
   readonly label = 'Sapata';
+  readonly pick3d = true;
+  readonly hover3d = true;
 
   override get hint(): string {
     const mode = this.env.options().footingMode ?? 'free';
@@ -101,11 +105,27 @@ export class FootingTool extends ToolBase {
   private tempRotation = 0;
   private lastPointer: PointerInfo | null = null;
 
+  /** Traço 3D (onda 2): clique no nível de fundação, com o centro do pilar capturado; mesma transação da planta. */
+  private readonly t3d = new TracoSapata3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    tipo: () => this.activeType(),
+    rotacao: () => this.effectiveRotation(),
+    modoColunas: () => (this.env.options().footingMode ?? 'free') === 'atColumns',
+    sapata: (at, levelId, columnId) => this.sapataNoNivel(at, levelId, columnId),
+    gravar: (sapata) => {
+      this.env.transaction('Criar sapata', () => this.env.exec({ type: 'addFooting', footing: sapata }));
+    },
+    pilarComSapata: (columnId) => Object.values(this.env.project().elements).some((e) => isFooting(e) && e.columnId === columnId),
+  });
+
   protected reset(): void {
     this.items = [];
     this.inf = null;
     this.tempRotation = 0;
     this.lastPointer = null;
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
@@ -195,8 +215,45 @@ export class FootingTool extends ToolBase {
     return findFootingType(p, typeId);
   }
 
+  /** Sapata montada no nível do plano 3D (a prévia e o clique usam o mesmo objeto). */
+  private sapataNoNivel(at: Vec2, levelId: Id, columnId: Id | null): Footing {
+    const o = this.env.options();
+    const { eccentricityX, eccentricityY } = this.activeEccentricity();
+    return {
+      ...makeFooting({
+        id: makeId('ft'),
+        typeId: this.activeType().id,
+        levelId,
+        at,
+        rotation: this.effectiveRotation(),
+        heightOffset: o.footingHeightOffset ?? 0,
+        eccentricityX,
+        eccentricityY,
+        columnId,
+        mark: o.placementMark ?? '',
+        comments: o.placementComments ?? '',
+      }),
+      order: 0,
+    };
+  }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor) */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Prévia da ferramenta no 3D (volume da sapata + guias de snap). */
+  preview3d() {
+    return this.t3d.previsao();
+  }
+
   override move(p: PointerInfo): void {
     this.lastPointer = p;
+    if (this.est3d(p)) {
+      this.items = [];
+      this.t3d.mover(p);
+      return;
+    }
     const mode = this.env.options().footingMode ?? 'free';
     if (mode === 'atColumns') {
       this.moveAtColumns(p);
@@ -254,6 +311,11 @@ export class FootingTool extends ToolBase {
 
   override click(p: PointerInfo): void {
     this.lastPointer = p;
+    if (this.est3d(p)) {
+      this.items = [];
+      this.t3d.clique(p);
+      return;
+    }
     const mode = this.env.options().footingMode ?? 'free';
     if (mode === 'atColumns') {
       this.clickAtColumns(p);

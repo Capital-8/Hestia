@@ -1,16 +1,20 @@
+/* eslint-disable max-lines -- a ferramenta acumula as formas de viga (reta/retângulo/arcos/círculo/polígonos/elipse/face) e o traço 3D clique-clique; a máquina de estados é única (planta e 3D compartilham tipo, alinhamento e transação), dividir perderia o estado compartilhado. */
 import { angleOf, dist, sagFromThreePoints, sub, type Vec2 } from '@hestia/geom';
 import {
   beamLength,
   beamPolygon,
   findBeamType,
+  levelElevation,
   makeBeam,
   unitsOf,
+  type Beam,
   type BeamJustify,
   type BeamType,
   type Id,
   type Project,
 } from '@hestia/model';
 import { ToolBase, makeId } from './base.ts';
+import { TracoViga3d } from './beamTool3d.ts';
 import {
   BEAM_SHAPE_KIND,
   beamArcPreview,
@@ -49,6 +53,8 @@ export function defaultBeamTypeId(p: Project): Id {
 export class BeamTool extends ToolBase {
   readonly id = 'beam';
   readonly label = 'Viga';
+  readonly pick3d = true;
+  readonly hover3d = true;
 
   override get hint(): string {
     if (this.shapeStep) return beamShapePromptMsg(this.shapeStep, this.uiLang());
@@ -66,6 +72,20 @@ export class BeamTool extends ToolBase {
   private first: Vec2 | null = null;
   private count = 0;
 
+  /** Traço 3D (onda 2): clique-clique encadeado, topo no apoio/nível do plano, com a mesma transação da planta. */
+  private readonly t3d = new TracoViga3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    texto: (chave, args) => this.t(chave, args),
+    tipo: () => this.activeType(),
+    justificar: () => this.activeJustify(),
+    viga: (a, b, levelId, zTopo) => this.vigaNoTopo(a, b, levelId, zTopo),
+    gravar: (viga) => {
+      this.env.transaction('Criar viga', () => this.env.exec({ type: 'addBeam', beam: viga }));
+    },
+    encadear: () => this.env.options().chain,
+  });
+
   protected reset(): void {
     this.startPt = null;
     this.chordEnd = null;
@@ -78,10 +98,11 @@ export class BeamTool extends ToolBase {
     this.count = 0;
     this.items = [];
     this.inf = null;
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.startPt !== null || this.shapeStep !== null;
+    return this.startPt !== null || this.shapeStep !== null || this.t3d.ativo();
   }
 
   private currentShape(): BeamDrawShape {
@@ -101,6 +122,10 @@ export class BeamTool extends ToolBase {
   }
 
   override tab(): void {
+    if (this.t3d.ativo()) {
+      this.env.say(this.t3d.tab());
+      return;
+    }
     const s = this.currentShape();
     if (s === 'pick-face') {
       this.cycle += 1;
@@ -119,6 +144,7 @@ export class BeamTool extends ToolBase {
   }
 
   onKey(k: string): boolean {
+    if (this.t3d.tecla(k)) return true;
     if (k === ' ') {
       this.space();
       return true;
@@ -138,6 +164,7 @@ export class BeamTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    if (this.t3d.ativo()) return this.t3d.prompt();
     const s = this.currentShape();
     if (this.shapeStep) return beamShapeInputPrompt(this.shapeStep, this.uiLang(), this.t('tl_inp_length'));
     if (!this.startPt || s === 'rect') return null;
@@ -169,6 +196,36 @@ export class BeamTool extends ToolBase {
     return this.env.options().beamJustify ?? 'center';
   }
 
+  /** Viga montada no 3D: o TOPO na cota absoluta do apoio/plano; o nível e o zOffset saem daí. */
+  private vigaNoTopo(a: Vec2, b: Vec2, levelId: Id, zTopo: number): Beam {
+    const o = this.env.options();
+    const type = this.activeType();
+    return {
+      ...makeBeam({
+        id: makeId('bm'),
+        typeId: type.id,
+        levelId,
+        a,
+        b,
+        justify: this.activeJustify(),
+        zOffset: zTopo - levelElevation(this.env.project(), levelId),
+        mark: o.placementMark ?? '',
+        comments: o.placementComments ?? '',
+      }),
+      order: 0,
+    };
+  }
+
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor) */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Prévia da ferramenta no 3D (volume da viga + guias de snap + cota do trecho). */
+  preview3d() {
+    return this.t3d.previsao();
+  }
+
   private rectSegments(a: Vec2, c: Vec2): Array<[Vec2, Vec2]> {
     const p1 = { x: c.x, y: a.y };
     const p3 = { x: a.x, y: c.y };
@@ -178,6 +235,11 @@ export class BeamTool extends ToolBase {
   override move(p: PointerInfo): void {
     this.lastPointer = p;
     this.raw = p.raw;
+    if (this.est3d(p)) {
+      this.items = [];
+      this.t3d.mover(p);
+      return;
+    }
     const s = this.currentShape();
     if (s === 'pick-face') {
       const res = previewBeamPickFace(this.env, p.raw, this.cycle, this.activeJustify(), this.activeType(), this.uiLang());
@@ -338,6 +400,11 @@ export class BeamTool extends ToolBase {
 
   override click(p: PointerInfo): void {
     this.raw = p.raw;
+    if (this.est3d(p)) {
+      this.items = [];
+      this.t3d.clique(p);
+      return;
+    }
     const s = this.currentShape();
     if (s === 'pick-face') {
       const pick = faceAt(this.env, p.raw, PICK_PX * this.env.metersPerPixel(), this.cycle);
@@ -394,6 +461,7 @@ export class BeamTool extends ToolBase {
   }
 
   override type(text: string): boolean {
+    if (this.t3d.ativo()) return this.t3d.digitou(text);
     const s = this.currentShape();
     if (this.shapeStep && BEAM_SHAPE_KIND[s]) {
       const st = this.shapeStep;
