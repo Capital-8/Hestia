@@ -20,7 +20,7 @@ import {
 import type { Corpo } from './tiposCorpo.ts';
 
 export { adicionarParametro, excluirParametro };
-export { adicionarPeca, arranjoLinear, duplicarPeca, espelharPecaEmX, excluirPeca, moverPecaNaLista } from './edicaoPecas.ts';
+export { adicionarPeca, arranjoLinear, DESLOCAMENTO_COPIA_MM, duplicarPeca, espelharPecaEmX, excluirPeca, moverPecaNaLista, type OpcoesDuplicarPeca } from './edicaoPecas.ts';
 export { adicionarTipo, definirValorDeTipo, duplicarTipo, excluirTipo } from './edicaoTipos.ts';
 export { adicionarConector, editarConector, excluirConector, adicionarEscolha, editarEscolha, excluirEscolha } from './edicaoEncaixe.ts';
 export {

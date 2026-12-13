@@ -1,4 +1,4 @@
-import { duplicarPeca } from '@hestia/model';
+import { DESLOCAMENTO_COPIA_MM, duplicarPeca } from '@hestia/model';
 import { useEffect } from 'react';
 import { excluirPecaDoEditor } from './familiaExclusao.ts';
 import { idAdicionado, idsDePecas } from './familiaPeca.ts';
@@ -26,7 +26,7 @@ export function AtalhosPeca(): null {
       if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'd') {
         e.preventDefault();
         const antes = idsDePecas(estado.familia());
-        const motivo = executarPeca('Duplicar peça', (f) => duplicarPeca(f, estado.sel!));
+        const motivo = executarPeca('Duplicar peça', (f) => duplicarPeca(f, estado.sel!, { deslocamentoMm: DESLOCAMENTO_COPIA_MM }));
         if (motivo !== null) return;
         const novo = idAdicionado(antes, idsDePecas(useFamilia.getState().familia()));
         if (novo !== null) useFamilia.getState().selecionarPeca(novo);

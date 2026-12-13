@@ -195,4 +195,16 @@ export function tratarSonda3D(
     sonda.somar,
     sonda.espaco?.vaoId ?? null,
   );
+
+  // Guarda todas as peças sob o mesmo pixel (da mais próxima para a mais distante): Tab percorre a que está escondida.
+  if (decisao.tipo !== 'peca') {
+    st.set({ candidatosClique: [], indiceClique: 0 });
+    return;
+  }
+  const indices = sonda.indicesPeca ?? (sonda.indicePeca === null ? [] : [sonda.indicePeca]);
+  const candidatosClique = indices
+    .map((i) => pecas[i])
+    .filter((p): p is PecaResolvida => p !== undefined && p.deAninhado === null)
+    .map((p) => p.id);
+  st.set({ candidatosClique, indiceClique: 0 });
 }

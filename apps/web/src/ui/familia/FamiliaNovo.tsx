@@ -1,5 +1,5 @@
 import { criarFamiliaCaixaria, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
-import { useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
+import { useEffect, useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
 import { FamiliaNovoCartao } from './FamiliaNovoCartao.tsx';
@@ -7,6 +7,7 @@ import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { agruparPorDisciplina, CATEGORIAS, criarCopiaDeFamilia, DISCIPLINAS_GALERIA, disciplinaDaFamilia, ehModeloDeCaixaria, FAMILIAS_GALERIA, filtrarFamilias, fonteDaGaleria, type CategoriaGaleria, type DisciplinaGaleria } from './familiaNovo.ts';
 import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
 import { modelosBase, type ChaveModelo } from './modelosBase.ts';
+import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
 import { useFamilia } from './familiaStore.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelos, lerMeusModelosDoNavegador, mesclarMeusModelos, removerModeloDoNavegador } from './meusModelos.ts';
@@ -56,6 +57,29 @@ export function FamiliaNovo(): ReactElement {
   const contagemDisciplina = useMemo(() => contarPorDisciplina([...partidas, ...galeria]), [partidas, galeria]);
   const fonte = useMemo(() => fonteDaGaleria(categoria, galeria, partidas, meus), [categoria, galeria, partidas, meus]);
   const lista = useMemo(() => filtrarFamilias(fonte, categoria, busca, disciplina), [fonte, categoria, busca, disciplina]);
+  // A galeria abre com poucos cartões e completa em tempo ocioso: a primeira pintura não resolve centenas de miniaturas.
+  const chaveFiltro = `${categoria}|${disciplina}|${busca}`;
+  const [limite, setLimite] = useState(LOTE_INICIAL_GALERIA);
+  useEffect(() => {
+    setLimite(LOTE_INICIAL_GALERIA);
+  }, [chaveFiltro]);
+  useEffect(() => {
+    if (limite >= lista.length) return undefined;
+    let cancelado = false;
+    let timer = 0;
+    const agendar = (): void => {
+      if (cancelado) return;
+      setLimite((atual) => proximoLimiteGaleria(atual, lista.length));
+    };
+    const janela = window as Window & { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => number };
+    if (typeof janela.requestIdleCallback === 'function') janela.requestIdleCallback(agendar, { timeout: 500 });
+    else timer = window.setTimeout(agendar, 16);
+    return () => {
+      cancelado = true;
+      if (timer !== 0) window.clearTimeout(timer);
+    };
+  }, [limite, lista.length]);
+  const visiveis = lista.slice(0, limite);
   const selecionada = lista.find((f) => f.id === sel) ?? null;
 
   const escolherCategoria = (id: CategoriaGaleria): void => {
@@ -225,7 +249,7 @@ export function FamiliaNovo(): ReactElement {
               </div>
             ) : (
               <div className="fam-gal">
-                {lista.map((f) => (
+                {visiveis.map((f) => (
                   <FamiliaNovoCartao
                     key={f.id}
                     familia={f}

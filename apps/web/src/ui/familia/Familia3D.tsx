@@ -11,7 +11,7 @@ import { useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
-import { indiceDaPeca, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
+import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
 import { indicesDoGrupo } from './familiaAninhadoSel.ts';
 import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
@@ -92,9 +92,16 @@ export function Familia3D({
   const temFrentes = useFamilia((s) => temFrentesNaFamilia(s.historico.atual));
   const alvoSelecao = useFamilia((s) => s.alvoSelecao);
   const parteSel = useFamilia((s) => s.parteSel);
+  const pecasSel = useFamilia((s) => s.pecasSel);
+  const raioX = useFamilia((s) => s.raioX);
+  const isolarPeca = useFamilia((s) => s.isolarPeca);
 
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
-  const indiceSel = useMemo(() => indiceDaPeca(pecas, sel), [pecas, sel]);
+  const indicesSelecionados = useMemo(() => {
+    const ids = new Set(pecasSel);
+    if (sel !== null) ids.add(sel);
+    return indicesDasPecas(pecas, [...ids]);
+  }, [pecas, pecasSel, sel]);
   const corteEfetivo = useMemo(
     () => ({ ...corte, posicao: limitarPosicao(corte.posicao, limites[corte.eixo]) }),
     [corte, limites],
@@ -234,7 +241,9 @@ export function Familia3D({
   }, [alvoPorta, temFrentes]);
 
   useEffect(() => { visualizadorRef.current?.selecionarVao(vaoSel); }, [vaoSel]);
-  useEffect(() => { visualizadorRef.current?.selecionar(indiceSel); }, [indiceSel, aninhadosSel]);
+  useEffect(() => { visualizadorRef.current?.definirSelecionadas(indicesSelecionados); }, [indicesSelecionados]);
+  useEffect(() => { visualizadorRef.current?.definirRaioX(raioX); }, [raioX]);
+  useEffect(() => { visualizadorRef.current?.definirIsolar(isolarPeca); }, [isolarPeca]);
 
   const indicesAlerta = useMemo(() => diagnosticoDeGeometria(pecas, env).indices, [pecas, env]);
   useEffect(() => { visualizadorRef.current?.definirAlertaPecas(indicesAlerta); }, [indicesAlerta]);
@@ -273,6 +282,11 @@ export function Familia3D({
             corte={corte}
             aoCorte={(patch) => useFamilia.setState((s) => ({ corte: { ...s.corte, ...patch } }))}
             limites={limites}
+            raioX={raioX}
+            aoRaioX={(v) => useFamilia.getState().set({ raioX: v })}
+            isolar={isolarPeca}
+            sel={sel}
+            aoIsolar={(id) => useFamilia.getState().set({ isolarPeca: id })}
           />
           {arrastoGizmo !== null && (
             <div className="fam3d-badge" role="status" aria-live="polite">

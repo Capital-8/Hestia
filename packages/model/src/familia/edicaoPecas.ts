@@ -55,11 +55,20 @@ export function excluirPeca(f: Familia, id: string): string | null {
   return null;
 }
 
+/** Deslocamento (mm) da cópia ao duplicar uma peça: o suficiente para ela aparecer fora da original. */
+export const DESLOCAMENTO_COPIA_MM = 50; // CONFERIR: valor típico de edição (conferir)
+
+export interface OpcoesDuplicarPeca {
+  /** Desloca a cópia neste eixo X (mm, fórmula) para não nascer escondida atrás da original. */
+  deslocamentoMm?: number;
+}
+
 /**
  * Duplica a peça logo depois da original, com id novo (`<id>_2`, `<id>_3`… o primeiro livre) e nome `<nome> (cópia)`, copiando
- * tudo (cópia profunda). Devolve o erro; o id novo fica em `f.pecas[índice+1].id`.
+ * tudo (cópia profunda). Com `deslocamentoMm`, a cópia nasce deslocada em X (fórmula relativa à origem original). Devolve o
+ * erro; o id novo fica em `f.pecas[índice+1].id`.
  */
-export function duplicarPeca(f: Familia, id: string): string | null {
+export function duplicarPeca(f: Familia, id: string, opcoes: OpcoesDuplicarPeca = {}): string | null {
   if (!Array.isArray(f.pecas)) return 'a família não tem lista de peças';
   const indice = f.pecas.findIndex((p) => p?.id === id);
   if (indice < 0) return `peça “${id}” não existe`;
@@ -68,6 +77,16 @@ export function duplicarPeca(f: Familia, id: string): string | null {
   const copia = clonarSeguro(original);
   copia.id = idLivre(original.id, f.pecas.map((p) => p.id));
   copia.nome = `${original.nome} (cópia)`;
+
+  const deslocamento = opcoes.deslocamentoMm;
+  if (typeof deslocamento === 'number' && Number.isFinite(deslocamento) && deslocamento !== 0 && Array.isArray(copia.origem)) {
+    const atual = copia.origem[0];
+    if (typeof atual === 'string') {
+      const sinal = deslocamento > 0 ? '+' : '-';
+      copia.origem = [`(${atual}) ${sinal} ${Math.abs(deslocamento)}`, copia.origem[1], copia.origem[2]];
+    }
+  }
+
   f.pecas.splice(indice + 1, 0, copia);
   return null;
 }

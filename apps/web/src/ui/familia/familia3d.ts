@@ -22,6 +22,17 @@ export function indiceDaPeca(pecas: readonly PecaResolvida[], id: string | null)
   return indice >= 0 ? indice : null;
 }
 
+/** Índices de TODAS as instâncias das peças com os ids dados, na ordem da lista resolvida (seleção múltipla). */
+export function indicesDasPecas(pecas: readonly PecaResolvida[], ids: readonly string[]): number[] {
+  if (ids.length === 0) return [];
+  const procurados = new Set(ids);
+  const indices: number[] = [];
+  pecas.forEach((peca, indice) => {
+    if (procurados.has(peca.id)) indices.push(indice);
+  });
+  return indices;
+}
+
 /** Limites de cada eixo da caixa envolvente das peças não vazias; eixos sem peças ficam `null`. */
 export function limitesDaFamilia(pecas: readonly PecaResolvida[]): LimitesPorEixo {
   const caixa = caixaEnvolvente(pecas);

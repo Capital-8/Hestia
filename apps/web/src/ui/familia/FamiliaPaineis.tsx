@@ -1,9 +1,10 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
 import { BIBLIOTECA_BASE } from '@hestia/model';
-import type { ReactElement, ReactNode } from 'react';
+import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
+import { montarArvorePecas, type NoPecasArvore } from './arvorePecas.ts';
 import { FamiliaCorpoLista } from './FamiliaCorpoLista.tsx';
 import { FamiliaCorpoPainel } from './FamiliaCorpoPainel.tsx';
 import { FamiliaLigacoesPainel } from './FamiliaLigacoesPainel.tsx';
@@ -30,6 +31,57 @@ const Li = ({ cls = '', id, children, onClick }: { cls?: string; id?: string; ch
   );
 };
 
+/** Rótulo de um nó de grupo que não é vão da caixaria. */
+function rotuloDoGrupo(id: string, t: ReturnType<typeof useT>['t']): string {
+  if (id === 'ferragens') return t('famf_arvore_ferragens');
+  if (id === 'pes') return t('famf_arvore_pes');
+  return id;
+}
+
+interface NoPecasProps {
+  no: NoPecasArvore;
+  contagem: ReadonlyMap<string, number>;
+  comErro: ReadonlySet<string>;
+}
+
+/** Uma linha de peça: assina só o próprio estado de seleção, para a lista não redesenhar inteira a cada clique. */
+function PecaLi({ peca, nivel, n, erro }: { peca: { id: string; nome: string }; nivel: number; n: number; erro: boolean }): ReactElement {
+  const { t } = useT();
+  const ativa = useFamilia((s) => peca.id === s.sel || s.pecasSel.includes(peca.id));
+  return (
+    <li
+      className={`fam-peca-arvore${ativa ? ' sel' : ''}`}
+      style={{ paddingLeft: 18 + nivel * 12 }}
+      title={t('famf_peca_dica_multi')}
+      onClick={(e) => {
+        useCorpoSel.getState().selecionar(null);
+        useFamilia.getState().selecionarPeca(peca.id, e.shiftKey || e.ctrlKey || e.metaKey);
+      }}
+    >
+      {peca.nome}
+      <span className="fam-mut">{n === 0 ? t('famc_nav_oculta') : `×${n}`}</span>
+      {erro && <span className="fam-err">!</span>}
+    </li>
+  );
+}
+
+/** Um nó da árvore de peças: o cabeçalho do vão/grupo, as peças dele e os vãos filhos. */
+function NoPecas({ no, contagem, comErro }: NoPecasProps): ReactElement {
+  const { t } = useT();
+  const rotulo = no.tipo === 'vao' ? t('famf_arvore_vao', { n: no.ordem }) : no.tipo === 'grupo' ? rotuloDoGrupo(no.id, t) : null;
+  return (
+    <>
+      {rotulo !== null && (
+        <li className="fam-peca-grupo" style={{ paddingLeft: 12 + no.nivel * 12 }}>▾ {rotulo}</li>
+      )}
+      {no.pecas.map((peca) => (
+        <PecaLi key={peca.id} peca={peca} nivel={no.nivel} n={contagem.get(peca.id) ?? 0} erro={comErro.has(peca.id)} />
+      ))}
+      {no.filhos.map((filho) => <NoPecas key={`${filho.tipo}:${filho.id}`} no={filho} contagem={contagem} comErro={comErro} />)}
+    </>
+  );
+}
+
 export function NavegadorFamilia(): ReactElement {
   const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
@@ -39,7 +91,21 @@ export function NavegadorFamilia(): ReactElement {
   const projeto = useProject();
   const res = useResolucao();
   const aninhados = Array.isArray(familia.aninhados) ? familia.aninhados : [];
-  const familiasVisiveis = familiasParaAninhar(BIBLIOTECA_BASE, Object.values(projeto.componentFamilies ?? {}), familia.id);
+  const familiasVisiveis = useMemo(() => familiasParaAninhar(BIBLIOTECA_BASE, Object.values(projeto.componentFamilies ?? {}), familia.id), [projeto.componentFamilies, familia.id]);
+  const arvore = useMemo(() => montarArvorePecas(familia), [familia]);
+  const contagem = useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const peca of res.pecas) mapa.set(peca.id, (mapa.get(peca.id) ?? 0) + 1);
+    return mapa;
+  }, [res.pecas]);
+  const comErro = useMemo(() => {
+    const idos = new Set<string>();
+    for (const erro of res.erros) {
+      if (!erro.onde.startsWith('peca:')) continue;
+      idos.add(erro.onde.slice('peca:'.length).split(/[.[]/)[0] ?? '');
+    }
+    return idos;
+  }, [res.erros]);
   const derivados = familia.parametros.filter((p) => p.formula !== undefined).length;
   const nomes = familia.parametros.slice(0, 6).map((p) => p.id).join(' · ');
   const avancado = useFamilia((s) => s.nivel === 'avancado');
@@ -61,17 +127,7 @@ export function NavegadorFamilia(): ReactElement {
       )}
       <Li cls="h">▾ {avancado ? `Peças (${familia.pecas.length} definidas, ${res.pecas.length} resolvidas)` : t('famc_nav_pecas', { n: familia.pecas.length })}</Li>
       {avancado && <li className="fam-peca-acoes-li"><FamiliaPecaAcoes /></li>}
-      {familia.pecas.map((p) => {
-        const n = res.pecas.filter((x) => x.id === p.id).length;
-        const erro = res.erros.some((e) => e.onde.startsWith(`peca:${p.id}.`));
-        return (
-          <Li key={p.id} cls="l2" id={p.id}>
-            {p.nome}
-            <span className="fam-mut">{n === 0 ? t('famc_nav_oculta') : `×${n}`}</span>
-            {erro && <span className="fam-err">!</span>}
-          </Li>
-        );
-      })}
+      <NoPecas no={arvore} contagem={contagem} comErro={comErro} />
       <FamiliaCorpoLista />
       <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
       <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>

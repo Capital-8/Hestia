@@ -1,4 +1,4 @@
-import { duplicarPeca, espelharPecaEmX, moverPecaNaLista, type Familia } from '@hestia/model';
+import { DESLOCAMENTO_COPIA_MM, duplicarPeca, espelharPecaEmX, moverPecaNaLista, type Familia } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { Icon } from '../Icon.tsx';
 import { idAdicionado, idsDePecas } from './familiaPeca.ts';
@@ -62,7 +62,7 @@ export function FamiliaPecaAcoes(): ReactElement {
           setAncoraNova((atual) => (atual === null ? rect : null));
         }}
       />
-      <Botao rotulo="Duplicar" icone="copy" dica="Duplicar a peça selecionada (Ctrl+D)" desabilitado={semSelecao} onClick={() => comSelecao('Duplicar peça', duplicarPeca)} />
+      <Botao rotulo="Duplicar" icone="copy" dica="Duplicar a peça selecionada (Ctrl+D)" desabilitado={semSelecao} onClick={() => comSelecao('Duplicar peça', (f, id) => duplicarPeca(f, id, { deslocamentoMm: DESLOCAMENTO_COPIA_MM }))} />
       <Botao rotulo="Excluir" icone="trash" dica="Excluir a peça selecionada (Delete); Ctrl+Z desfaz" desabilitado={semSelecao} onClick={() => { if (sel !== null) excluirPecaDoEditor(sel); }} />
       <Botao rotulo="Subir" icone="up" dica="Subir na lista" desabilitado={semSelecao} onClick={() => comSelecao('Subir peça', (f, id) => moverPecaNaLista(f, id, -1))} />
       <Botao rotulo="Descer" icone="down" dica="Descer na lista" desabilitado={semSelecao} onClick={() => comSelecao('Descer peça', (f, id) => moverPecaNaLista(f, id, 1))} />

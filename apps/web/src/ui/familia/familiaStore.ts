@@ -54,6 +54,11 @@ export interface FamiliaState {
   /** Valores do Flexionar: fora do histórico, um por parâmetro. */
   valores: Record<string, Valor>;
   sel: string | null;
+  /** Peças selecionadas (várias com Shift/Ctrl); a última clicada é a principal (`sel`). */
+  pecasSel: string[];
+  /** Peças sob o último clique do 3D, da mais próxima para a mais distante; Tab percorre as escondidas. */
+  candidatosClique: string[];
+  indiceClique: number;
   /** Ids dos módulos aninhados selecionados (vários com Shift/Ctrl); a seleção de aninhado não usa `sel`. */
   aninhadosSel: string[];
   vista: VistaFamilia;
@@ -129,6 +134,10 @@ export interface FamiliaState {
   materialAtivo: string;
   /** Fita de borda ativa para aplicação por clique no 3D (E9). */
   fitaAtiva: string;
+  /** Raio-X: frentes translúcidas no 3D para ver o interior. */
+  raioX: boolean;
+  /** Isolar peça no 3D (id da peça; `null` = mostrar todas). */
+  isolarPeca: string | null;
   abrir: () => void;
   ocultar: () => void;
   familia: () => Familia;
@@ -139,7 +148,10 @@ export interface FamiliaState {
   setValor: (id: string, v: Valor) => void;
   limparValor: (id: string) => void;
   escolherTipo: (id: string) => void;
-  selecionarPeca: (id: string | null) => void;
+  /** Seleciona uma peça; `somar` (Shift/Ctrl) alterna a peça na seleção múltipla. */
+  selecionarPeca: (id: string | null, somar?: boolean) => void;
+  /** Tab no 3D: passa para a próxima peça sob o último clique (a que estava escondida atrás). */
+  ciclarPecaSobClique: () => void;
   selecionarAninhado: (id: string | null, somar?: boolean) => void;
   novaFamilia: (f: Familia) => void;
   setCatalogo: (c: Catalogo) => void;
@@ -173,6 +185,14 @@ const marcadosValidos = (f: Familia, ids: string[]): string[] => {
   return validos.length === ids.length ? ids : validos;
 };
 
+/** Mantém só os ids de peças que ainda existem na família (devolve a mesma lista quando nada sai). */
+const pecasSelValidas = (f: Familia, ids: string[]): string[] => {
+  if (ids.length === 0) return ids;
+  const existentes = new Set(Array.isArray(f.pecas) ? f.pecas.map((p) => p.id) : []);
+  const validos = ids.filter((id) => existentes.has(id));
+  return validos.length === ids.length ? ids : validos;
+};
+
 /** Mantém só os ids de aninhados que ainda existem na família (devolve a mesma lista quando nada sai). */
 const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
   if (ids.length === 0) return ids;
@@ -190,14 +210,20 @@ export const useFamilia = create<FamiliaState>((set, get) => {
   const ligar = (h: HistoricoFamilia<Familia>): void => {
     cancelarAssinatura?.();
     cancelarAssinatura = h.assinar(() => {
-      set((s) => ({
-        historico: h,
-        versao: s.versao + 1,
-        sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : null,
-        aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
-        vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
-        vaosMarcados: marcadosValidos(h.atual, s.vaosMarcados),
-      }));
+      set((s) => {
+        const pecasSel = pecasSelValidas(h.atual, s.pecasSel);
+        const isolarPeca = s.isolarPeca !== null && h.atual.pecas.some((p) => p.id === s.isolarPeca) ? s.isolarPeca : null;
+        return {
+          historico: h,
+          versao: s.versao + 1,
+          sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : (pecasSel.at(-1) ?? null),
+          pecasSel,
+          isolarPeca,
+          aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
+          vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
+          vaosMarcados: marcadosValidos(h.atual, s.vaosMarcados),
+        };
+      });
     });
   };
 
@@ -211,6 +237,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     tipoId,
     valores,
     sel: null,
+    pecasSel: [],
+    candidatosClique: [],
+    indiceClique: 0,
     aninhadosSel: [],
     vista: '3d',
     frontalLado: false,
@@ -219,6 +248,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     detalhe: 'fino',
     mostrarPlanos: true,
     opacidade: 1,
+    raioX: false,
+    isolarPeca: null,
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },
     dialogo: null,
     aninhadoEmEdicao: null,
@@ -299,14 +330,49 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
       set({ tipoId: id, valores: {} });
     },
-    selecionarPeca: (id) => set({ sel: id, aninhadosSel: [] }),
+    selecionarPeca: (id, somar = false) => set((s) => {
+      // Clicar na lista de peças não pode deixar o realce azul preso na parte da frente anterior.
+      const limparParte = { parteSel: null, candidatosClique: [], indiceClique: 0 };
+      if (id === null) {
+        return { sel: null, pecasSel: [], aninhadosSel: [], isolarPeca: null, ...limparParte };
+      }
+      if (!somar) {
+        return { sel: id, pecasSel: [id], aninhadosSel: [], isolarPeca: s.isolarPeca === null ? null : id, ...limparParte };
+      }
+      const presente = s.pecasSel.includes(id);
+      const pecasSel = presente ? s.pecasSel.filter((x) => x !== id) : [...s.pecasSel, id];
+      const sel = presente ? (pecasSel.at(-1) ?? null) : id;
+      return {
+        sel,
+        pecasSel,
+        aninhadosSel: [],
+        isolarPeca: s.isolarPeca === null ? null : sel,
+        ...limparParte,
+      };
+    }),
+    ciclarPecaSobClique: () => set((s) => {
+      const existentes = new Set(s.historico.atual.pecas.map((p) => p.id));
+      const candidatos = s.candidatosClique.filter((id) => existentes.has(id));
+      if (candidatos.length < 2) return { candidatosClique: candidatos, indiceClique: 0 };
+      const indiceClique = (s.indiceClique + 1) % candidatos.length;
+      const id = candidatos[indiceClique]!;
+      return {
+        sel: id,
+        pecasSel: [id],
+        candidatosClique: candidatos,
+        indiceClique,
+        aninhadosSel: [],
+        parteSel: null,
+        isolarPeca: s.isolarPeca === null ? null : id,
+      };
+    }),
     selecionarAninhado: (id, somar = false) => set((s) => {
-      if (id === null) return { aninhadosSel: [] };
+      if (id === null) return { aninhadosSel: [], pecasSel: [], candidatosClique: [], indiceClique: 0, isolarPeca: null };
       // Selecionar módulo aninhado tira a peça própria da seleção (o gizmo e o diálogo seguem o módulo).
-      if (!somar) return { sel: null, aninhadosSel: [id] };
+      if (!somar) return { sel: null, pecasSel: [], candidatosClique: [], indiceClique: 0, aninhadosSel: [id], isolarPeca: null };
       const presente = s.aninhadosSel.includes(id);
       const aninhadosSel = presente ? s.aninhadosSel.filter((x) => x !== id) : [...s.aninhadosSel, id];
-      return { sel: null, aninhadosSel };
+      return { sel: null, pecasSel: [], candidatosClique: [], indiceClique: 0, aninhadosSel, isolarPeca: null };
     }),
     novaFamilia: (f) => {
       const novo = new HistoricoFamilia<Familia>(structuredClone(f));
@@ -317,12 +383,16 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         versao: s.versao + 1,
         ...estado,
         sel: null,
+        pecasSel: [],
+        candidatosClique: [],
+        indiceClique: 0,
         aninhadosSel: [],
         vaoSel: null,
         hoverVao: null,
         parteSel: null,
         vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
+        isolarPeca: null,
       }));
     },
     setCatalogo: (c) => set({ catalogo: c }),

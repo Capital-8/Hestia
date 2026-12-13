@@ -5,6 +5,7 @@ import {
   criarDetalhePadrao,
   criarLigacaoPadrao,
   criarSimboloPadrao,
+  DESLOCAMENTO_COPIA_MM,
   duplicarCorpo,
   duplicarLigacao,
   duplicarPeca,
@@ -85,7 +86,7 @@ export const espelharPeca: AcaoAba = (nome) => {
 export const copiarPeca: AcaoAba = (nome) => {
   const id = useFamilia.getState().sel;
   if (id === null) return 'Selecione uma peça primeiro';
-  return sobre(nome, (f) => duplicarPeca(f, id));
+  return sobre(nome, (f) => duplicarPeca(f, id, { deslocamentoMm: DESLOCAMENTO_COPIA_MM }));
 };
 
 export const espelharLigacao: AcaoAba = (nome) => {

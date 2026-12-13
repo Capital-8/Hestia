@@ -24,6 +24,29 @@ export function prepararRaycasterCanvas(
   return true;
 }
 
+/** Todas as peças visíveis sob o pixel CSS, da mais próxima para a mais distante, sem repetir índices. */
+export function pecasSobRaycaster(
+  raycaster: THREE.Raycaster,
+  camera: THREE.Camera,
+  canvas: HTMLCanvasElement,
+  visuais: readonly PecaNaCena[],
+  indiceDoObjeto: WeakMap<THREE.Object3D, number>,
+  clientX: number,
+  clientY: number,
+): Array<{ indice: number; distancia: number }> {
+  if (!prepararRaycasterCanvas(raycaster, camera, canvas, clientX, clientY)) return [];
+  const alvos = visuais.filter((v) => v.mesh.visible).map((v) => v.mesh);
+  const achados: Array<{ indice: number; distancia: number }> = [];
+  const vistos = new Set<number>();
+  for (const hit of raycaster.intersectObjects(alvos, false)) {
+    const indice = indiceDoObjeto.get(hit.object);
+    if (indice === undefined || vistos.has(indice)) continue;
+    vistos.add(indice);
+    achados.push({ indice, distancia: hit.distance });
+  }
+  return achados;
+}
+
 /** Índice da peça visível sob o pixel CSS e a distância até ela, ou null. */
 export function pecaSobRaycaster(
   raycaster: THREE.Raycaster,
@@ -34,12 +57,7 @@ export function pecaSobRaycaster(
   clientX: number,
   clientY: number,
 ): { indice: number; distancia: number } | null {
-  if (!prepararRaycasterCanvas(raycaster, camera, canvas, clientX, clientY)) return null;
-  const alvos = visuais.filter((v) => v.mesh.visible).map((v) => v.mesh);
-  const primeiro = raycaster.intersectObjects(alvos, false)[0];
-  if (!primeiro) return null;
-  const indice = indiceDoObjeto.get(primeiro.object);
-  return indice === undefined ? null : { indice, distancia: primeiro.distance };
+  return pecasSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, clientX, clientY)[0] ?? null;
 }
 
 /** Verifica se a peça bloqueia o hover de espaço no modo Selecionar conforme o alvo ativo. */
@@ -64,11 +82,13 @@ export function montarSondaClique(
   indiceDoObjeto: WeakMap<THREE.Object3D, number>,
   vaosOverlay: VaosOverlay,
 ): SondaClique3D {
-  const peca = pecaSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
+  const achadas = pecasSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
+  const peca = achadas[0] ?? null;
   const preparado = prepararRaycasterCanvas(raycaster, camera, canvas, evento.clientX, evento.clientY);
   return {
     indicePeca: peca?.indice ?? null,
     distanciaPeca: peca?.distancia ?? null,
+    indicesPeca: achadas.map((a) => a.indice),
     espaco: preparado ? vaosOverlay.sondarVao(raycaster, evento.clientX, evento.clientY) : null,
     fachada: preparado ? pontoNoPlanoDaFachada(raycaster.ray, 0) : null,
     somar: evento.shiftKey || evento.ctrlKey || evento.metaKey,

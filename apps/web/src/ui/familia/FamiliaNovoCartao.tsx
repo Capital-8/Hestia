@@ -1,5 +1,5 @@
 import type { Familia } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { memo, type ReactElement } from 'react';
 import { MINIATURA_LG } from '../miniaturas.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 
@@ -35,7 +35,7 @@ function Miniatura({ familia }: { familia: Familia }): ReactElement {
   );
 }
 
-export function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar, onRemover, rotuloRemover }: FamiliaNovoCartaoProps): ReactElement {
+export const FamiliaNovoCartao = memo(function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar, onRemover, rotuloRemover }: FamiliaNovoCartaoProps): ReactElement {
   return (
     <div className={`fam-novo-card${selecionada ? ' sel' : ''}`}>
       <button type="button" className="fam-tpl" onClick={onSelecionar} onDoubleClick={onCriar} title="Clique para selecionar; duplo clique para criar">
@@ -57,4 +57,4 @@ export function FamiliaNovoCartao({ familia, selecionada, onSelecionar, onCriar,
       )}
     </div>
   );
-}
+});
