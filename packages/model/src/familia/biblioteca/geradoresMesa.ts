@@ -1,7 +1,8 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Perfil } from '../tiposCorpo.ts';
 import { bloco, contornoElipse, contornoOval, nova } from './novosApoio.ts';
-import { acabamento, alca, calc, comVeio, medida, opcao, veio } from './geradoresApoio.ts';
+import { cilindro, pernaConica } from './geradoresFormas.ts';
+import { acabamento, alca, OPCOES_ESTRUTURA, calc, comVeio, MADEIRA, medida, opcao, veio } from './geradoresApoio.ts';
 
 /*
  * Gerador de MESA (0.2.9): tampo retangular/redondo/oval, borda reta/arredondada/chanfrada, pernas retas/torneadas/metal
@@ -23,7 +24,8 @@ function parametros(): Parametro[] {
     opcao('borda', 'Borda', 'arredondada', BORDAS),
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     opcao('posicao', 'Posição das pernas', 'canto', POSICOES),
-    acabamento(),
+    acabamento('acab', 'Acabamento do tampo', MADEIRA),
+    opcao('acabPes', 'Material das pernas', MADEIRA, OPCOES_ESTRUTURA),
     veio(),
     medida('raioQuina', 'Raio das quinas', 45, 0, 150, 5),
     calc('espT', 'Espessura do tampo', 'formato == "retangular" ? 30 : 25'),
@@ -35,29 +37,28 @@ function parametros(): Parametro[] {
     calc('lx2', 'Pé direito X', 'formato == "retangular" ? L - ix - eP : L / 2 + L * 0.28 - eP'),
     calc('ly1', 'Pé frontal Y', 'formato == "retangular" ? iy : P / 2 - P * 0.28'),
     calc('ly2', 'Pé traseiro Y', 'formato == "retangular" ? P - iy - eP : P / 2 + P * 0.28 - eP'),
-    calc('raioTampo', 'Raio do tampo', 'borda == "arredondada" ? raioQuina : (borda == "chanfrada" ? 18 : 0)'),
+    calc('raioTampo', 'Raio do tampo', 'borda == "arredondada" ? max(raioQuina, 1) : 1'),
   ];
 }
 
 function pecas(): Peca[] {
   const borda = { tipo: 'retangulo' as const, raioCanto: 'raioTampo' };
+  const E = 'acabPes';
   return [
     bloco('tampoRet', 'Tampo retangular', '0', '0', 'hB', 'L', 'P', 'espT', 'acab', {
-      papel: 'tampo', quando: 'formato == "retangular"', contorno: borda, veio: 'a',
+      papel: 'tampo', quando: 'formato == "retangular" && borda != "chanfrada"', contorno: borda, veio: 'a',
     }),
     bloco('tampoRed', 'Tampo redondo', '0', '0', 'hB', 'L', 'P', 'espT', 'acab', {
-      papel: 'tampo', quando: 'formato == "redondo"', contorno: contornoElipse('L', 'P'), veio: 'a',
+      papel: 'tampo', quando: 'formato == "redondo" && borda != "chanfrada"', contorno: contornoElipse('L', 'P'), veio: 'a',
     }),
     bloco('tampoOval', 'Tampo oval', '0', '0', 'hB', 'L', 'P', 'espT', 'acab', {
-      papel: 'tampo', quando: 'formato == "oval"', contorno: contornoOval('L', 'P'), veio: 'a',
+      papel: 'tampo', quando: 'formato == "oval" && borda != "chanfrada"', contorno: contornoOval('L', 'P'), veio: 'a',
     }),
-    bloco('pe1', 'Pé frontal esquerdo', 'lx1', 'ly1', '0', 'eP', 'eP', 'hB', 'acab', { quando: 'pernas != "torneadas" && posicao != "central"' }),
-    bloco('pe2', 'Pé frontal direito', 'lx2', 'ly1', '0', 'eP', 'eP', 'hB', 'acab', { quando: 'pernas != "torneadas" && posicao != "central"' }),
-    bloco('pe3', 'Pé traseiro esquerdo', 'lx1', 'ly2', '0', 'eP', 'eP', 'hB', 'acab', { quando: 'pernas != "torneadas" && posicao != "central"' }),
-    bloco('pe4', 'Pé traseiro direito', 'lx2', 'ly2', '0', 'eP', 'eP', 'hB', 'acab', { quando: 'pernas != "torneadas" && posicao != "central"' }),
-    bloco('baseCentral', 'Sapata central', 'L / 2 - 180', 'P / 2 - 180', '0', '360', '360', '40', 'acab', { quando: 'posicao == "central"' }),
-    bloco('colunaCentral', 'Coluna central', 'L / 2 - 80', 'P / 2 - 80', '40', '160', '160', 'hB - 40', 'acab', { quando: 'posicao == "central"', contorno: { tipo: 'retangulo', raioCanto: '40' } }),
-    bloco('travessa', 'Travessa de apoio', 'lx1 + eP', 'ly1 + eP', 'hB - 80', 'lx2 - lx1 - eP', '60', '60', 'acab', { quando: 'pernas == "retas" && posicao != "central"' }),
+    bloco('pe1', 'Pé frontal esquerdo', 'lx1', 'ly1', '0', 'eP', 'eP', 'hB', E, { quando: 'pernas == "retas" && posicao != "central"' }),
+    bloco('pe2', 'Pé frontal direito', 'lx2', 'ly1', '0', 'eP', 'eP', 'hB', E, { quando: 'pernas == "retas" && posicao != "central"' }),
+    bloco('pe3', 'Pé traseiro esquerdo', 'lx1', 'ly2', '0', 'eP', 'eP', 'hB', E, { quando: 'pernas == "retas" && posicao != "central"' }),
+    bloco('pe4', 'Pé traseiro direito', 'lx2', 'ly2', '0', 'eP', 'eP', 'hB', E, { quando: 'pernas == "retas" && posicao != "central"' }),
+    bloco('travessa', 'Travessa de apoio', 'lx1 + eP', 'ly1 + eP', 'hB - 80', 'lx2 - lx1 - eP', '60', '60', E, { quando: 'pernas == "retas" && posicao != "central" && formato == "retangular"' }),
   ];
 }
 
@@ -72,30 +73,49 @@ function corpos(): Familia['corpos'] {
     ['pernaT3', 'Pé torneado traseiro esquerdo', 'lx1 + eP / 2', 'ly2 + eP / 2'],
     ['pernaT4', 'Pé torneado traseiro direito', 'lx2 + eP / 2', 'ly2 + eP / 2'],
   ] as const;
+  const tubos = pernas.map(([id, nome, x, y]) => pernaConica(id.replace('pernaT', 'pernaM'), nome.replace('torneado', 'de metal'), x, y, '0', 'eP', '32', 'hB', 'acabPes', {
+    quando: 'pernas == "metal" && posicao != "central"',
+  }));
+  const chanfro = '14';
+  const ponteiras = [['1', 'lx1', 'ly1'], ['2', 'lx2', 'ly1'], ['3', 'lx1', 'ly2'], ['4', 'lx2', 'ly2']].map(([n, x, y]) =>
+    cilindro(`ponteira${n}`, `Ponteira da perna ${n}`, `${x} + eP / 2`, `${y} + eP / 2`, '0', 'eP * 0.92', '8', '3', 'acabPes', { quando: 'pernas == "retas" && posicao != "central"' }));
   return [
+    ...ponteiras,
     {
       id: 'saiaTampo', nome: 'Saia do tampo retangular', papel: 'corpo' as const,
-      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'retangulo' as const, largura: 'L - 80', altura: 'P - 80', raioCanto: 'min(40, max(4, raioTampo))' }, comprimento: '30', arredondarArestas: '4' },
-      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
-      material: 'acab', quando: 'formato == "retangular"',
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'retangulo' as const, largura: 'L - 2 * ix - 40', altura: 'P - 2 * iy - 40', raioCanto: '6' }, comprimento: '70', arredondarArestas: '3' },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB - 70'] as [string, string, string] },
+      material: 'acabPes', quando: 'formato == "retangular" && pernas != "metal" && posicao != "central"',
+    },
+    // Tampo de borda chanfrada: o mesmo tampo, como corpo com o chanfro nas arestas.
+    {
+      id: 'tampoChanfrado', nome: 'Tampo chanfrado', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'retangulo' as const, largura: 'L', altura: 'P', raioCanto: '1' }, comprimento: 'espT', chanfrarArestas: chanfro },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "retangular" && borda == "chanfrada"',
     },
     {
-      id: 'saiaTampoRedondo', nome: 'Saia do tampo redondo', papel: 'corpo' as const,
-      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'circulo' as const, diametro: 'min(L, P) - 80', segmentos: '32' }, comprimento: '30', arredondarArestas: '4' },
-      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
-      material: 'acab', quando: 'formato == "redondo"',
+      id: 'tampoChanfradoRedondo', nome: 'Tampo redondo chanfrado', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'circulo' as const, diametro: 'min(L, P)', segmentos: '48' }, comprimento: 'espT', chanfrarArestas: chanfro },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "redondo" && borda == "chanfrada"',
     },
     {
-      id: 'saiaTampoOval', nome: 'Saia do tampo oval', papel: 'corpo' as const,
-      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'circulo' as const, diametro: 'min(L, P) - 80', segmentos: '32' }, comprimento: '30', arredondarArestas: '4' },
-      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
-      material: 'acab', quando: 'formato == "oval"',
+      id: 'tampoChanfradoOval', nome: 'Tampo oval chanfrado', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'poligono' as const, pontos: (contornoOval('L', 'P') as { pontos: Array<[string, string]> }).pontos }, comprimento: 'espT', chanfrarArestas: chanfro },
+      quadro: { origem: ['0', '0', 'hB'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "oval" && borda == "chanfrada"',
     },
+    // Base central (mesa de coluna): disco de apoio e coluna redonda.
+    cilindro('baseCentralDisco', 'Base central', 'L / 2', 'P / 2', '0', 'min(500, min(L, P) * 0.45)', '35', '10', 'acabPes', { quando: 'posicao == "central"' }),
+    cilindro('colunaCentralCorpo', 'Coluna central', 'L / 2', 'P / 2', '30', 'min(180, min(L, P) * 0.18)', 'hB - 30', '6', 'acabPes', { quando: 'posicao == "central"' }),
+    cilindro('colunaCentralTopo', 'Apoio sob o tampo', 'L / 2', 'P / 2', 'hB - 40', 'min(420, min(L, P) * 0.4)', '40', '8', 'acabPes', { quando: 'posicao == "central"' }),
+    ...tubos,
     ...pernas.map(([id, nome, x, y]) => ({
       id, nome, papel: 'corpo' as const,
       forma: { tipo: 'revolucao' as const, perfil, angulo: '360', segmentos: '24' },
       quadro: { origem: [x, y, '0'] as [string, string, string] },
-      material: 'acab',
+      material: 'acabPes',
       quando: 'pernas == "torneadas" && posicao != "central"',
     })),
   ];
