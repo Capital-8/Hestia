@@ -121,8 +121,8 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
         let d2 = vec3<f32>(d.y * 3.1 + 0.37, -d.x * 3.1 + 0.11, d.z * 3.1 + 0.53);
         let s2 = sample_cloud_shape(d2);
         let k = 1.0 - smoothstep(60.0, 200.0, fw);
-        pw = mix(pw, 0.52 * s.r + 0.48 * s2.r, k);
-        low = mix(low, 0.52 * low + 0.48 * (0.625 * s2.g + 0.25 * s2.b + 0.125 * s2.a), k);
+        pw = mix(pw, 0.42 * s.r + 0.58 * s2.r, k);
+        low = mix(low, 0.42 * low + 0.58 * (0.625 * s2.g + 0.25 * s2.b + 0.125 * s2.a), k);
     }
     var base = ly_remap(pw, -(1.0 - low) * 0.9, 1.0);
     // Relevo orgânico na base (lóbulos em couve-flor visíveis de baixo a 45° tanto em cúmulos quanto no nublado).
@@ -142,7 +142,7 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
         let vis = 1.0 - smoothstep(45.0, 160.0, fw);
         if (vis > 0.0) {
             let curl = sample_cloud_curl(vec2<f32>(d.x * 2.0, d.y * 2.0 + evo_z));
-            let dd = vec3<f32>(d.x * 9.0 + curl.x * 0.35, d.y * 9.0 + curl.y * 0.35, d.z * 9.0 + hf * 0.6);
+            let dd = vec3<f32>(d.x * 9.0 + curl.x * 0.12, d.y * 9.0 + curl.y * 0.12, d.z * 9.0 + hf * 0.6);
             let det_s = sample_cloud_detail(dd);
             var det = 0.625 * det_s.r + 0.25 * det_s.g + 0.125 * det_s.b;
             // Terceira e quarta escalas para couve-flor em torre cheia de lóbulos nítidos em 45°.
@@ -154,8 +154,8 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
             }
             // Bolhas convexas de couve-flor (1 - det) esculpidas na borda mantendo contornos firmes sem esfiapar.
             let dm = 1.0 - det;
-            let ero = mix(0.36, 0.52, clamp(hf * 2.2, 0.0, 1.0)) + 0.06 * vis3;
-            let edge_ero = 1.0 - 0.55 * smoothstep(0.35, 0.85, base);
+            let ero = mix(0.46, 0.62, clamp(hf * 2.0, 0.0, 1.0)) + 0.08 * vis3;
+            let edge_ero = 1.0 - 0.58 * smoothstep(0.32, 0.80, base);
             base = ly_remap(base, dm * ero * edge_ero * vis, 1.0);
         }
     }
@@ -174,16 +174,18 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
     let ay = cross(sun, ax);
     var tau = 0.0;
     var t = 0.0;
-    var step = select(18.0, 30.0, ly_live);
-    let growth = select(1.75, 1.55, ly_live);
+    var step = select(14.0, 26.0, ly_live);
+    let growth = select(1.75, 2.15, ly_live);
     let n = select(min(max(steps, 3u), 6u), min(max(steps, 3u), 4u), ly_live);
     for (var k = 0u; k < n; k++) {
         let a = (f32(k) + j) * 2.39996;
         let r = step * 0.5 * (f32(k) + j) / f32(n);
-        let q = p + sun * (t + step * (0.5 + 0.3 * (j - 0.5))) + (ax * cos(a) + ay * sin(a)) * r;
-        if (q.z >= top || q.z < base) {
+        let q_axis = p + sun * (t + step * (0.5 + 0.3 * (j - 0.5)));
+        if (q_axis.z >= top || q_axis.z < base) {
             break;
         }
+        var q = q_axis + (ax * cos(a) + ay * sin(a)) * r;
+        q.z = clamp(q.z, base + 2.0, top - 2.0);
         let col = ly_cu_column(vec2<f32>(q.x, q.y), 0.0, select(100.0, 260.0, ly_live));
         // Na captura, só a primeira amostra usa o detalhe; na prévia ao vivo pula curl/detalhe na luz.
         let use_fine = !ly_live && (k == 0u);
@@ -195,12 +197,14 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
         t += step;
         step *= growth;
     }
-    // Amostra longa (sombra das torres vizinhas); na prévia dispensa se já está opaco.
+    // Amostra longa (sombra das torres vizinhas); na prévia cobre 480 m contíguos sem ponto cego.
     if (!ly_live || tau < 3.5) {
-        let qf = p + sun * (t + 900.0);
+        let far_dist = select(900.0, 480.0, ly_live);
+        var qf = p + sun * (t + far_dist);
         if (qf.z < top && qf.z >= base) {
+            qf.z = clamp(qf.z, base + 2.0, top - 2.0);
             let col = ly_cu_column(vec2<f32>(qf.x, qf.y), 0.0, 300.0);
-            tau += ly_cu_density(qf, col, 300.0, false) * 900.0;
+            tau += ly_cu_density(qf, col, 300.0, false) * far_dist;
         }
     }
     return tau;
@@ -252,20 +256,20 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let sky = mix(sky_raw, ov_lead, 0.88 * overcast);
     // Auto-oclusão: relevo de couve-flor em dia claro (0,24), barrigas pesadas no nublado (0,58) e poente (0,75).
     let thick_above = col.x * (1.0 - rel);
-    let occ_k = mix(0.46, 0.16, high_sun_clear);
+    let occ_k = mix(0.46, 0.12, high_sun_clear);
     let partial_occ = (1.0 - overcast) * occ_k * smoothstep(0.16, 0.82, col.x * (0.35 + 0.65 * col.y) * (1.0 - rel));
     let occ_ov = 1.0 - overcast * 0.58 * smoothstep(0.22, 0.86, col.x * (0.40 + 0.60 * col.y) * (1.0 - rel));
-    let occ_dusk = 1.0 - 0.75 * low_sun_a * (1.0 - overcast) * smoothstep(0.20, 0.72, col.x);
+    let occ_dusk = 1.0 - 0.82 * low_sun_a * (1.0 - overcast) * smoothstep(0.18, 0.68, col.x);
     let occ = (1.0 - overcast * 0.48 * smoothstep(0.55, 0.95, thick_above)) * (1.0 - partial_occ) * occ_ov * occ_dusk;
     let low_sun = 1.0 - smoothstep(-0.05, 0.22, frame.sun_dir.z);
     let dusk_twilight = smoothstep(-0.10, -0.02, frame.sun_dir.z);
     // Céu do poente ilumina só as bordas muito finas, mantendo núcleos escuros contra o céu em brasa.
     let dusk_thin = 1.0 - 0.90 * smoothstep(0.18, 0.64, col.x);
     let glow = (frame.sun_light.rgb * vec3<f32>(2.15, 0.50, 0.08) * 0.008 + sky_lum * vec3<f32>(1.50, 0.36, 0.16) * 0.018 * dusk_twilight) * low_sun * (0.2 + 0.8 * (1.0 - rel)) * dusk_thin;
-    let dusk_depth = mix(1.0, 0.05, low_sun_a * (1.0 - overcast));
-    let base_floor = mix(mix(0.18, 0.76, high_sun_clear), 0.18, overcast);
-    let day_lift = mix(1.0, 2.45, high_sun_clear);
-    let sky_day = mix(sky, vec3<f32>(sky_lum * 1.00, sky_lum * 1.04, max(sky.b, sky_lum * 1.16)), 0.45 * high_sun_clear);
+    let dusk_depth = mix(1.0, 0.03, low_sun_a * (1.0 - overcast));
+    let base_floor = mix(mix(0.18, 0.95, high_sun_clear), 0.18, overcast);
+    let day_lift = mix(1.0, 3.10, high_sun_clear);
+    let sky_day = mix(sky, vec3<f32>(sky_lum * 1.15, sky_lum * 1.16, max(sky.b, sky_lum * 1.20)), 0.65 * high_sun_clear);
     return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 0.64, overcast) * day_lift * (sky_day * (base_floor + 0.90 * rel * rel) * dusk_depth + ground * 0.55) + glow) * occ;
 }
 
@@ -356,25 +360,34 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let fwd = smoothstep(0.50, 0.92, mu);
             let back_dramatic = fwd * (1.0 - smoothstep(0.45, 0.62, sun.z)) * (1.0 - low_sun) * (1.0 - overcast) * near_drama;
             let day_white = smoothstep(0.48, 0.66, sun.z) * (1.0 - overcast);
-            let tau_k = mix(mix(mix(0.46, 1.25, low_sun), 1.25, back_dramatic), 1.35, overcast);
-            let tau_sun = tau_k * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
+            let tau_k = mix(mix(mix(mix(0.46, 0.32, day_white), 1.25, low_sun), 1.25, back_dramatic), 1.35, overcast);
+            let tau_sun = tau_k * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339)) + select(0.12, 0.65, ly_live) * rho * step;
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol alto: cristas brancas brilhantes preservando relevo; sol baixo: bordas laranja vivo e miolos escuros.
             let crest = exp(-0.45 * tau_sun);
             let tint = mix(vec3<f32>(1.0 + 0.85 * day_white * crest), mix(vec3<f32>(2.45, 0.76, 0.10), vec3<f32>(3.05, 0.62, 0.04), under), low_sun);
-            // Contra o sol: borda prateada limpa e contínua sem pontinhos esparsos; miolo vira cinza-ardósia escuro.
-            let fwd_core = pow(max(mu, 0.0), 48.0);
-            let fwd_rim = pow(max(mu, 0.0), 14.0);
+            // Contra o sol: borda prateada branca estourada só na borda externa em dia/tarde (zero no pôr do sol -> zero faíscas).
+            let fwd_core = pow(max(mu, 0.0), 26.0);
+            let fwd_rim = pow(max(mu, 0.0), 8.0);
             let rho_ok = smoothstep(0.0012, 0.009, rho);
-            let edge_thin = exp(-0.42 * tau_sun) * (0.15 + 0.85 * out.transmittance) * rho_ok * near_fade;
-            let silver_k = (fwd_core * 65.0 + fwd_rim * 24.0) * edge_thin * (1.0 - 0.55 * day_white * (1.0 - smoothstep(0.90, 0.99, mu))) * (1.0 - overcast);
+            let silver_day = smoothstep(0.06, 0.22, sun.z);
+            let edge_thin = exp(-0.92 * tau_sun) * pow(max(out.transmittance, 0.0), 1.30) * rho_ok * near_fade;
+            let silver_raw = (fwd_core * 95.0 + fwd_rim * 38.0) * edge_thin * silver_day * (1.0 - 0.65 * day_white * (1.0 - smoothstep(0.92, 0.99, mu))) * (1.0 - overcast);
+            let silver_k = select(silver_raw, min(silver_raw, 10.0), ly_live);
             let silver = silver_k * vec3<f32>(1.15, 1.18, 1.25);
             let back_amb = mix(vec3<f32>(1.0), vec3<f32>(0.68, 0.78, 0.96), back_dramatic);
             let core_dark = 1.0 - 0.78 * back_dramatic * smoothstep(0.40, 2.0, tau_sun);
-            let dusk_core_dark = 1.0 - 0.86 * low_sun * (1.0 - overcast) * smoothstep(0.55, 1.9, tau_sun);
+            let dusk_core_dark = 1.0 - mix(0.86, 0.95, smoothstep(0.22, 0.58, dir.z)) * low_sun * (1.0 - overcast) * smoothstep(select(0.25, 0.0, ly_live), select(1.25, 0.85, ly_live), tau_sun);
             let ov_belly = 1.0 - overcast * 0.36 * smoothstep(0.40, 0.92, col.x * col.y);
-            let under_glow = 1.80 * under * exp(-1.40 * tau_sun);
-            let source = sun_term * frame.sun_light.rgb * (tint * (1.0 + under_glow) + silver) * core_dark * dusk_core_dark + ly_ambient(p, col) * back_amb * core_dark * ov_belly;
+            let sun_dusk_cap = mix(sun_term, min(sun_term, vec3<f32>(1.10)), low_sun);
+            let sun_eff = select(sun_dusk_cap, min(sun_term, vec3<f32>(0.65)), ly_live);
+            let under_glow = select(1.25, 0.15, ly_live) * under * exp(-1.65 * tau_sun);
+            let lobe_relief = (0.64 + 0.64 * smoothstep(0.0, 0.055, rho)) * (0.55 + 0.45 * exp(-0.25 * min(tau_sun, 8.0)));
+            let deep_ms = day_white * (0.78 + 0.32 * smoothstep(0.0, 0.70, hf_l)) * (0.52 + 0.48 * exp(-0.18 * min(tau_sun, 10.0))) * lobe_relief;
+            let live_dusk_cap = select(1.0, mix(1.0, 0.36, low_sun), ly_live);
+            let direct_body = sun_eff * frame.sun_light.rgb * tint * (1.0 + under_glow) * core_dark * dusk_core_dark * live_dusk_cap + deep_ms * frame.sun_light.rgb * vec3<f32>(0.98, 0.99, 1.02);
+            let amb_relief = mix(1.0, lobe_relief, day_white * 0.65);
+            let source = direct_body + sun_eff * frame.sun_light.rgb * silver * dusk_core_dark + ly_ambient(p, col) * amb_relief * back_amb * core_dark * ov_belly;
             let extinction = exp(-rho * step);
             let weight = out.transmittance * (1.0 - extinction);
             out.radiance += source * weight;
@@ -471,25 +484,29 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
         if (rho > 0.0003) {
             // Luz: 3 passos até o sol dentro da laje fina.
             var tau_sun = 0.0;
-            if (sun.z > 0.02) {
-                let to_top = (LY_ALTO_BASE_M + LY_ALTO_THICK_M - p.z) / sun.z;
+            if (sun.z > -0.05) {
+                let sun_la = normalize3(vec3<f32>(sun.x, sun.y, max(sun.z, 0.035)));
+                let to_top = (LY_ALTO_BASE_M + LY_ALTO_THICK_M - p.z) / sun_la.z;
                 let ls = min(to_top, 900.0) / 3.0;
                 for (var k = 0u; k < 3u; k++) {
-                    let q = p + sun * (f32(k) + 0.5) * ls;
+                    let q = p + sun_la * (f32(k) + 0.5) * ls;
                     tau_sun += ly_alto_density(q, cov, 400.0) * ls;
                 }
             }
+            tau_sun += select(0.10, 0.85, ly_live) * rho * dt;
             let hh = clamp((p.z - LY_ALTO_BASE_M) / LY_ALTO_THICK_M, 0.0, 1.0);
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_ALTO_SIGMA, mu);
+            let sun_eff_a = select(sun_term, min(sun_term, vec3<f32>(0.55)), ly_live);
             let low_sun_a = 1.0 - smoothstep(-0.02, 0.22, sun.z);
             let sky_base_a = frame.sky_light_top.rgb;
             let sky_a_lum = dot(sky_base_a, vec3<f32>(0.2126, 0.7152, 0.0722));
             let sky_a_dusk = vec3<f32>(sky_a_lum * 0.55, sky_a_lum * 0.30, sky_a_lum * 0.40);
             let sky = mix(sky_base_a, sky_a_dusk, 0.85 * low_sun_a) * mix(1.0, 1.25, hh);
-            let alto_tint = mix(vec3<f32>(1.0), vec3<f32>(2.80, 0.52, 0.06), low_sun_a * (1.0 - 0.45 * hh));
+            let alto_tint = mix(vec3<f32>(1.0), vec3<f32>(select(2.80, 1.35, ly_live), 0.52, 0.06), low_sun_a * (1.0 - 0.45 * hh));
             let fwd_a = pow(max(mu, 0.0), 4.0);
             let alto_amb_scale = mix(1.0, 0.35, low_sun_a);
-            let source = sun_term * frame.sun_light.rgb * alto_tint * pow(vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w), vec3<f32>(0.5)) * (1.0 + 2.0 * fwd_a * out.transmittance)
+            let alto_ratio = min(pow(vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w), vec3<f32>(0.5)), vec3<f32>(select(3.0, 1.8, ly_live)));
+            let source = sun_eff_a * frame.sun_light.rgb * alto_tint * alto_ratio * (1.0 + select(2.0, 0.35, ly_live) * fwd_a * out.transmittance)
                 + (1.0 + 0.9 * max(mu, 0.0) * max(mu, 0.0)) * CLOUD_AMBIENT * alto_amb_scale * (sky * (0.55 + 0.45 * hh) + frame.ground_light.rgb * mix(vec3<f32>(1.0), vec3<f32>(1.15, 0.50, 0.35), low_sun_a) * 0.15 * (1.0 - hh));
             let extinction = exp(-rho * dt);
             let weight = out.transmittance * (1.0 - extinction);
@@ -574,9 +591,9 @@ fn ly_cirrus_hooks(r2: vec2<f32>, fib: f32, fw: f32) -> f32 {
         let ang = (h2 - 0.5) * 0.55;
         let p_rot = ly_rot(d, cos(ang), sin(ang));
         let u = p_rot.x / 5200.0;
-        let curve = (h1 - 0.5) * 1250.0 * u * u;
+        let curve = (h1 - 0.5) * 420.0 * u * u;
         let py = p_rot.y - curve;
-        let w_spine = mix(180.0, 1450.0, smoothstep(-0.85, 0.80, u));
+        let w_spine = mix(420.0, 2100.0, smoothstep(-0.85, 0.75, u));
         var barb = 0.5;
         var fine_h = 0.5;
         if (vis_q > 0.01) {
@@ -620,14 +637,16 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     let brk = fbm2(vec2<f32>(r2.x / 2400.0, r2.y / 1400.0) + vec2<f32>(2.3, 7.1), LY_SEED_A ^ 0x55u, 3u);
     let blob = smoothstep(thr - 0.02, thr + 0.24, band + (brk - 0.5) * 0.08 * visf);
     let fib = ly_cirrus_fibers(r2, fw);
-    let strands = pow(smoothstep(0.40, 0.78, fib), 1.35) * mix(1.0, 0.45 + 0.55 * smoothstep(0.28, 0.72, brk), 0.55 * visf);
+    let strands = pow(smoothstep(0.32, 0.66, fib), 1.15) * mix(1.0, 0.45 + 0.55 * smoothstep(0.28, 0.72, brk), 0.55 * visf);
     let tuft = fbm2(vec2<f32>(r2.x / 9200.0, r2.y / 6400.0) + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
     let gaps = smoothstep(0.28, 0.72, tuft);
-    let hooks = ly_cirrus_hooks(r2, fib, fw) * smoothstep(thr - 0.14, thr + 0.10, band);
+    let low_sun_ci = 1.0 - smoothstep(0.0, 0.22, frame.sun_dir.z);
+    let hooks = ly_cirrus_hooks(r2, fib, fw) * smoothstep(thr - 0.14, thr + 0.10, band) * (1.0 - 0.78 * low_sun_ci);
+    let up_day_ci = mix(1.0, 1.95, smoothstep(0.30, 0.72, dir.z) * smoothstep(0.18, 0.35, frame.sun_dir.z));
     let low_twi = 1.0 - smoothstep(-0.02, 0.04, frame.sun_dir.z);
     let twi_fade = 1.0 - 0.45 * low_twi;
-    let dusk_ci = 1.0 - 0.65 * (1.0 - smoothstep(0.0, 0.20, frame.sun_dir.z)) * smoothstep(0.15, 0.45, dir.z);
-    return (blob * 0.76 * strands * gaps + 0.95 * hooks) * (0.75 + 1.05 * amount) * twi_fade * dusk_ci;
+    let dusk_ci = 1.0 - 0.28 * (1.0 - smoothstep(0.0, 0.20, frame.sun_dir.z)) * smoothstep(0.15, 0.45, dir.z);
+    return (blob * 0.76 * strands * gaps * up_day_ci + 0.95 * hooks) * (0.75 + 1.05 * amount) * twi_fade * dusk_ci;
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {
@@ -639,7 +658,7 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     let sun_light = sun_octaves(0.002, phases);
     // Sol baixo sem sair do horizonte mantém laranja nos cirros; abaixo de zero suaviza para crepúsculo limpo.
     let low_sun = (1.0 - smoothstep(0.0, 0.24, frame.sun_dir.z)) * smoothstep(-0.04, 0.02, frame.sun_dir.z);
-    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.88, 0.62, 0.34), low_sun);
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(2.35, 0.52, 0.14), low_sun);
     let sky_ci_lum = dot(frame.sky_light_top.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let sky_ci = mix(frame.sky_light_top.rgb, vec3<f32>(sky_ci_lum * 0.95, sky_ci_lum * 0.56, max(frame.sky_light_top.b, sky_ci_lum * 1.12)), 0.8 * low_sun);
     let source = sun_light * frame.sun_light.rgb * ratio * 1.75 * tint + CLOUD_AMBIENT * sky_ci * 1.7;

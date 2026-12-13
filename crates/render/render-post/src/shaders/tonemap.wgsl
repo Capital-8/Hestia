@@ -180,7 +180,7 @@ const LENS_SUN_PEAK_CAP: f32 = 15000.0;
 const LENS_GLARE_CORE_PX: f32 = 5.0;
 const LENS_GLARE_GAIN: f32 = 3.5;
 const LENS_SPIKE_GAIN: f32 = 9.0e-3;
-const LENS_GHOST_GAIN: f32 = 1.2e-4;
+const LENS_GHOST_GAIN: f32 = 0.50e-4;
 const LENS_BLADES_LINES: u32 = 3u;
 const LENS_PI: f32 = 3.14159265;
 
@@ -188,24 +188,22 @@ fn luma709(c: vec3<f32>) -> f32 {
     return dot(c, vec3<f32>(0.2126, 0.7152, 0.0722));
 }
 
-// Pico de brilho do disco solar (máximo de 5 amostras em torno do centro do sol).
+// Brilho ponderado do disco solar (centro + 4 vizinhos): evita vazar reflexo quando uma nuvem tapa parte do disco.
 fn sun_probe(sun_px: vec2<f32>, hdr_dim: vec2<i32>, scale_px: f32) -> vec3<f32> {
     let max_c = hdr_dim - 1;
     let step = max(2.0 * scale_px, 1.0);
-    var best = vec3<f32>(0.0);
+    var acc = vec3<f32>(0.0);
     for (var k = 0; k < 5; k = k + 1) {
         var off = vec2<f32>(0.0);
-        if (k == 1) { off = vec2<f32>(step, 0.0); }
-        if (k == 2) { off = vec2<f32>(-step, 0.0); }
-        if (k == 3) { off = vec2<f32>(0.0, step); }
-        if (k == 4) { off = vec2<f32>(0.0, -step); }
+        var w = 0.40;
+        if (k == 1) { off = vec2<f32>(step, 0.0); w = 0.15; }
+        if (k == 2) { off = vec2<f32>(-step, 0.0); w = 0.15; }
+        if (k == 3) { off = vec2<f32>(0.0, step); w = 0.15; }
+        if (k == 4) { off = vec2<f32>(0.0, -step); w = 0.15; }
         let c = clamp(vec2<i32>(round(sun_px + off)), vec2<i32>(0), max_c);
-        let t = max(textureLoad(hdr, c, 0).rgb, vec3<f32>(0.0));
-        if (luma709(t) > luma709(best)) {
-            best = t;
-        }
+        acc += max(textureLoad(hdr, c, 0).rgb, vec3<f32>(0.0)) * w;
     }
-    return best;
+    return acc;
 }
 
 fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
@@ -279,7 +277,20 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
             ghosts += cs[i] * disc * (0.15 + 0.45 * rim);
         }
     }
-    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * ghost_k * (0.35 + 0.65 * edge)) * (vis * vis);
+    let max_c = hdr_dim - 1;
+    let clear_r = 10.0 * scale_px;
+    var l_ring = 0.0;
+    for (var j = 0; j < 4; j = j + 1) {
+        var roff = vec2<f32>(clear_r, 0.0);
+        if (j == 1) { roff = vec2<f32>(-clear_r, 0.0); }
+        if (j == 2) { roff = vec2<f32>(0.0, clear_r); }
+        if (j == 3) { roff = vec2<f32>(0.0, -clear_r); }
+        let rc = clamp(vec2<i32>(round(sun_px + roff)), vec2<i32>(0), max_c);
+        l_ring += luma709(max(textureLoad(hdr, rc, 0).rgb, vec3<f32>(0.0))) * 0.25;
+    }
+    let clear_sky = smoothstep(LENS_SUN_MIN_LUMA * 2.0, LENS_SUN_FULL_LUMA * 0.75, l_ring);
+    let ghost_vis = pow(smoothstep(0.60, 1.0, vis), 3.0) * clear_sky;
+    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * ghost_k * (0.35 + 0.65 * edge)) * ghost_vis;
 
     return (tint * (glare + spike_term) + ghost_term) * vis;
 }

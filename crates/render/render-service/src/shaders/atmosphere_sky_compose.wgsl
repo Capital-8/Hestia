@@ -174,9 +174,11 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             let new_c_tau = max(0.0, c_tau_b * eff_scale);
             let new_ci_tau = max(0.0, ci_tau_b * cirrus_gain);
             let tr_live = exp(-(new_c_tau + new_ci_tau));
-            let old_opacity = max(1.0 - tr_tex.r, 1e-5);
+            // Usa opacidade bruta pré-aérea (não tr_tex.r diluído) para evitar faíscas nas bases distantes na prévia.
+            let old_raw_op = max(1.0 - exp(-(c_tau_b + ci_tau_b)), 1.0e-4);
             let new_opacity = clamp(1.0 - tr_live, 0.0, 1.0);
-            var rad_live = select(vec3<f32>(0.0), rad_tex.rgb * (new_opacity / old_opacity), tr_tex.r < 0.99999);
+            let rad_scale = clamp(new_opacity / old_raw_op, 0.0, 2.0);
+            var rad_live = select(vec3<f32>(0.0), rad_tex.rgb * rad_scale, (c_tau_b + ci_tau_b) > 1.0e-4);
             let latent = clamp((base_cov + cov_shift - 0.28) / 0.72, 0.0, 1.0);
             let expand_w = max(0.0, latent - clamp(c_tau_b * 1.8, 0.0, 1.0)) * clamp(cov_shift * 2.0, 0.0, 1.0);
             let tr_expand = exp(-expand_w * 0.9 * max(cumulus_gain, 0.35));
