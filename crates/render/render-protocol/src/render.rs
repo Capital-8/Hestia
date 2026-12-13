@@ -2023,6 +2023,66 @@ impl RenderPerfSetMsg {
     }
 }
 
+/// `render.highlight.set` (interface → render, aditivo 0.2.9): materiais a destacar no palco (conta-gotas).
+///
+/// Overlay do motor: não altera cena, materiais nem hash de settings. Lista vazia desliga o destaque.
+/// `modo` `pulse` mistura verde translúcido pulsando por ~1 s e depois vira contorno; `outline` vai
+/// direto ao contorno (painel já aberto).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderHighlightSetMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub material_ids: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<HighlightMode>,
+}
+
+/// Modo inicial do destaque.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HighlightMode {
+    Pulse,
+    Outline,
+}
+
+/// Teto de materiais num destaque (defesa contra mensagens enormes).
+pub const HIGHLIGHT_MAX_MATERIALS: usize = 256;
+
+impl RenderHighlightSetMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if self.material_ids.len() > HIGHLIGHT_MAX_MATERIALS {
+            return Err(ProtocolError::bad_request(format!(
+                "render.highlight.set.materialIds excede {HIGHLIGHT_MAX_MATERIALS}"
+            )));
+        }
+        if self.material_ids.iter().any(|id| id.is_empty() || id.len() > 256) {
+            return Err(ProtocolError::bad_request("render.highlight.set.materialIds contém id vazio ou longo demais"));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod highlight_tests {
+    use super::*;
+
+    #[test]
+    fn highlight_roundtrip_e_validacao() {
+        let ok = r#"{"t":"render.highlight.set","seq":3,"materialIds":["mat_tinta"],"mode":"pulse"}"#;
+        let msg = crate::envelope::decode_str(ok, &crate::ProtocolLimits::desktop()).unwrap();
+        let raw = msg.encode_canonical_string().unwrap();
+        assert!(raw.contains("\"t\":\"render.highlight.set\""));
+        assert_eq!(crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap(), msg);
+        let vazio = r#"{"t":"render.highlight.set","seq":4,"materialIds":[]}"#;
+        assert!(crate::envelope::decode_str(vazio, &crate::ProtocolLimits::desktop()).is_ok());
+        let ruim = r#"{"t":"render.highlight.set","seq":5,"materialIds":[""]}"#;
+        assert!(crate::envelope::decode_str(ruim, &crate::ProtocolLimits::desktop()).is_err());
+        let sem = r#"{"t":"render.highlight.set","seq":6}"#;
+        assert!(crate::envelope::decode_str(sem, &crate::ProtocolLimits::desktop()).is_err());
+    }
+}
+
 #[cfg(test)]
 mod samples_tests {
     use super::*;

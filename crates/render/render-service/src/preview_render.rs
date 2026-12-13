@@ -375,6 +375,8 @@ pub struct PreviewRenderer {
     nivel_detectado: NivelQualidade,
     /// Escolha manual via `render.perf.set` `(level, min_scale_pct)` quando enviada pela interface.
     perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
+    /// Destaque de material do conta-gotas (overlay do motor; fora da cena, dos materiais e do hash).
+    highlight: Option<crate::dispatch::HighlightState>,
     /// Nível efetivo da máquina (`Basico..=Referencia`), atualizado na abertura/settings/override.
     nivel_maquina: NivelQualidade,
     /// Orçamento estático da máquina selecionado via `render_core::niveis`.
@@ -516,6 +518,7 @@ impl PreviewRenderer {
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
             perf_override: None,
+            highlight: None,
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
@@ -586,6 +589,7 @@ impl PreviewRenderer {
             orcamento: ControladorOrcamento::com_alvo_ms(f64::from(orcamento_nivel.ms_alvo_gpu)),
             nivel_detectado,
             perf_override: None,
+            highlight: None,
             nivel_maquina: nivel_detectado,
             orcamento_nivel,
             repouso: RefinoRepouso::novo(),
@@ -742,6 +746,31 @@ impl PreviewRenderer {
         self.perf_override = override_cfg;
     }
 
+    /// Destaque de material (`render.highlight.set`): só guarda o pedido; o desenho é do `FrameGraph`.
+    pub fn set_highlight(&mut self, highlight: Option<crate::dispatch::HighlightState>) {
+        self.highlight = highlight;
+    }
+
+    /// Opacidades do destaque neste instante (`None` = desligado).
+    fn highlight_frame(&self, now_ms: u64) -> Option<crate::frame_graph::HighlightFrame> {
+        let hl = self.highlight.as_ref()?;
+        let elapsed = now_ms.saturating_sub(hl.start_ms);
+        let p = render_raster::highlight_cpu::params_at(hl.mode, elapsed);
+        Some(crate::frame_graph::HighlightFrame {
+            ids: hl.ids.clone(),
+            fill_alpha: p.fill_alpha,
+            outline_alpha: p.outline_alpha,
+        })
+    }
+
+    /// Bits altos do campo `overrides` da chave: mudam a cada passo do pulso e uma vez no contorno.
+    fn highlight_key_bits(&self, now_ms: u64) -> u64 {
+        self.highlight.as_ref().map_or(0, |hl| {
+            let elapsed = now_ms.saturating_sub(hl.start_ms);
+            u64::from(render_raster::highlight_cpu::key_tick(hl.revision, hl.mode, elapsed)) << 40
+        })
+    }
+
     pub fn tick(&mut self, input: PreviewInput<'_>) -> Result<Option<Vec<u8>>, String> {
         let now_ms = input.now_ms;
         let result = self.tick_inner(input);
@@ -867,7 +896,7 @@ impl PreviewRenderer {
             materials_revision: input.scene.material_revision(),
             camera_revision: input.camera_revision,
             settings_revision: input.settings_revision,
-            overrides: input.overrides,
+            overrides: input.overrides | self.highlight_key_bits(input.now_ms),
         };
         if self.settings_cache.as_ref().map(|(revision, _)| *revision) != Some(input.settings_revision) {
             let core = to_core_settings(input.settings)?;
@@ -1060,6 +1089,7 @@ impl PreviewRenderer {
             self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, snapshot));
         }
 
+        let highlight_frame = self.highlight_frame(input.now_ms);
         // Borrows disjuntos: o grafo é `&mut` e os caches são `&`; nenhum clone de cena por frame.
         let Self {
             graph,
@@ -1081,6 +1111,7 @@ impl PreviewRenderer {
         let render_started = std::time::Instant::now();
         let seq = self.proxima_seq;
         graph.set_preview_orcamento_nivel(Some(self.orcamento_nivel));
+        graph.set_highlight(highlight_frame);
         let frame: Frame = graph
             .run_preview_frame_com_repouso(scene, input.camera, settings, economia, &plano_repouso)
             .map_err(|error| error.to_string())?;

@@ -109,6 +109,8 @@ pub struct SceneUpload {
     pub upload_bytes: u64,
     /// Tabela de materiais da cena. O índice 0 é o neutro de fallback (entidade sem material).
     pub materials: Vec<MaterialEntry>,
+    /// Id de cena de cada entrada de `materials` (mesmo índice; vazio no neutro e em grupos sem material).
+    pub material_ids: Vec<String>,
 }
 
 struct CachedMesh {
@@ -323,6 +325,7 @@ impl MeshUploader {
         // Tabela de materiais: a ordem é a da primeira aparição (determinística). Índice 0 = neutro.
         let mut materials = vec![MaterialEntry::plain(MaterialGpu::neutral(), false)];
         let mut material_index: HashMap<u64, u32> = HashMap::new();
+        let mut material_ids: Vec<String> = vec![String::new()];
 
         for entity in scene.entities.iter().chain(extra_entities) {
             if !entity.visible {
@@ -406,6 +409,7 @@ impl MeshUploader {
                     };
                     let index = materials.len() as u32;
                     materials.push(entry);
+                    material_ids.push(material.map(|m| m.id.clone()).unwrap_or_default());
                     material_index.insert(signature, index);
                     index
                 };
@@ -435,6 +439,7 @@ impl MeshUploader {
             uv_fallback_groups,
             upload_bytes,
             materials,
+            material_ids,
         }
     }
 

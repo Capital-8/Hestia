@@ -571,6 +571,7 @@ fn render_preview(
         overrides: dispatch.overrides.applied_count(),
     };
     renderer.set_perf_override(dispatch.perf_override());
+    renderer.set_highlight(dispatch.highlight().cloned());
     let tick_started = Instant::now();
     let result = renderer.tick(input);
     let tick_ms = tick_started.elapsed().as_secs_f64() * 1_000.0;
@@ -1126,6 +1127,14 @@ fn dispatch_message(
                 "settings",
                 &format!("render.perf.set level={:?} minScalePct={:?}", perf.level, perf.min_scale_pct),
             );
+        }
+        Message::RenderHighlightSet(hl) => {
+            let mode = match hl.mode {
+                Some(render_protocol::HighlightMode::Outline) => render_raster::highlight_cpu::Mode::Outline,
+                _ => render_raster::highlight_cpu::Mode::Pulse,
+            };
+            dispatch.set_highlight(&hl.material_ids, mode, peer.now_ms());
+            logger.debug("settings", &format!("render.highlight.set n={} mode={mode:?}", hl.material_ids.len()));
         }
         Message::RenderCancel(cancel) => {
             let requested_active = dispatch.job_id() == Some(cancel.job_id.as_str());

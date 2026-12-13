@@ -610,6 +610,7 @@ pub fn required_capabilities(kind: MessageKind) -> &'static [&'static str] {
         MessageKind::CameraUpdate => &["camera.read"],
         MessageKind::RenderSettingsSet
         | MessageKind::RenderPerfSet
+        | MessageKind::RenderHighlightSet
         | MessageKind::RenderCancel
         | MessageKind::RenderJobStop
         | MessageKind::RenderJobPause
