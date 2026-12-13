@@ -1,0 +1,35 @@
+import { useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Icon } from '../Icon.tsx';
+import { FORMAS_FAIXA, ICONE_FORMA, ROTULO_FORMA, criarCorpoNoEditor } from './familiaCorpo.ts';
+
+/*
+ * Grupo "Formas" da faixa do editor de móveis (0.2.9): extrusão, revolução, varredura, transição e malha criam um corpo
+ * direto na família aberta, sem passar pelo botão "Sistemas" (instalações). As recusas do modelo aparecem ao lado.
+ */
+
+export function FamiliaFaixaFormas(): ReactElement {
+  const { t } = useT();
+  const [erro, setErro] = useState<string | null>(null);
+  const criar = (tipo: (typeof FORMAS_FAIXA)[number]): void => setErro(criarCorpoNoEditor(tipo));
+  return (
+    <>
+      <span className="fam-ferrs-sep" aria-hidden="true" />
+      <span className="fam-ferrs-grupo" title={t('fam_formas_dica')}>{t('fam_formas')}</span>
+      {FORMAS_FAIXA.map((tipo) => (
+        <span key={tipo} className="fam-ferrs-item">
+          <button
+            type="button"
+            className="fam-tb-btn"
+            title={`${t(ROTULO_FORMA[tipo])}\n— ${t('fam_corpo_criar_dica', { forma: t(ROTULO_FORMA[tipo]) })}`}
+            aria-label={t(ROTULO_FORMA[tipo])}
+            onClick={() => criar(tipo)}
+          >
+            <Icon name={ICONE_FORMA[tipo]} size={22} />
+          </button>
+        </span>
+      ))}
+      {erro !== null && <span className="fam-msg erro" role="alert">{erro}</span>}
+    </>
+  );
+}

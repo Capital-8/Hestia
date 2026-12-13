@@ -6,13 +6,14 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import {
-  CAMADAS,
+  camadasDaFamilia,
   ferramentasDaCamada,
   INFO_CAMADA,
   selecionarEstaAtivo,
   type FerramentaCamada,
 } from './camadas.ts';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
+import { FamiliaFaixaFormas } from './FamiliaFaixaFormas.tsx';
 import { FamiliaFaixaSistemas } from './FamiliaFaixaSistemas.tsx';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { useConferencia } from './FamiliaConferencia.tsx';
@@ -215,9 +216,13 @@ function BarraContexto(): ReactElement {
 
 export function FamiliaFaixa(): ReactElement {
   const { t } = useT();
-  const camada = useFamilia((s) => s.camadaAtiva);
+  const camadaAtiva = useFamilia((s) => s.camadaAtiva);
+  const categoria = useFamilia((s) => s.historico.atual.categoria);
   const nivel = useFamilia((s) => s.nivel);
   const selecionarCamada = useFamilia((s) => s.selecionarCamada);
+  const camadas = camadasDaFamilia(categoria);
+  /** Não deixa a faixa presa numa camada que a categoria esconde (cadeira/sofá/cama não têm Caixa/Interior/Fachada). */
+  const camada = camadas.includes(camadaAtiva) ? camadaAtiva : camadas[0]!;
   const [mensagem, setMensagem] = useState<string | null>(null);
   /** Recusa por id já usado no projeto por outra família: o botão Substituir repete o carregamento com `substituir`. */
   const [substituivel, setSubstituivel] = useState(false);
@@ -250,7 +255,7 @@ export function FamiliaFaixa(): ReactElement {
       )}
       <div className="fam-camadas">
         <div className="fam-camadas-abas" role="tablist" aria-label={t('famc_camadas_aria')}>
-          {CAMADAS.map((c) => (
+          {camadas.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={camada === c} className={`fam-camada${camada === c ? ' on' : ''}`}
               title={t(INFO_CAMADA[c].dicaChave)} onClick={() => selecionarCamada(c)}>
               <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(INFO_CAMADA[c].chave)}</span>
@@ -271,6 +276,7 @@ export function FamiliaFaixa(): ReactElement {
             <BotaoFerramenta f={f} aoCarregar={() => carregar()} />
           </span>
         ))}
+        <FamiliaFaixaFormas />
       </div>
       <BarraContexto />
       <FamiliaFaixaSistemas />

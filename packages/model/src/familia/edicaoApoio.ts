@@ -119,6 +119,7 @@ export function percorrerFamilia(f: Familia, v: VisitaFamilia): void {
     tamanho.forEach((t, i) => add(`${base}.tamanho[${i}]`, t, (novo) => { p.tamanho[i] = novo; }));
 
     add(`${base}.espessura`, p.espessura, (novo) => { p.espessura = novo; });
+    add(`${base}.inclinacao`, p.inclinacao, (novo) => { p.inclinacao = novo; });
     add(`${base}.repetir`, p.repetir, (novo) => { p.repetir = novo; });
     add(`${base}.quando`, p.quando, (novo) => { p.quando = novo; });
 
@@ -129,6 +130,10 @@ export function percorrerFamilia(f: Familia, v: VisitaFamilia): void {
         if (!Array.isArray(ponto)) return;
         ponto.forEach((t, j) => add(`${base}.contorno[${k}][${j}]`, t, (novo) => { ponto[j] = novo; }));
       });
+      const raios = Array.isArray(contorno.raios) ? contorno.raios : [];
+      raios.forEach((t, k) => add(`${base}.contorno.raios[${k}]`, t, (novo) => { raios[k] = novo; }));
+    } else if (contorno !== undefined && contorno.tipo === 'retangulo') {
+      add(`${base}.contorno.raioCanto`, contorno.raioCanto, (novo) => { contorno.raioCanto = novo; });
     }
 
     for (const u of lista<Usinagem>(p.usinagens)) {

@@ -59,7 +59,16 @@ export function listarCamposDeExpressao(f: Familia): CampoExpressao[] {
           }
         });
       }
+      const raios = comoArray<unknown>(contorno.raios);
+      const total = Math.max(pontos.length, raios.length);
+      for (let k = 0; k < total; k++) {
+        if (k < raios.length) out.push(campo(`${base}.contorno.raios[${k}]`, raios[k], false, permiteIN));
+      }
+    } else if (ehObjeto(contorno) && contorno.tipo === 'retangulo' && contorno.raioCanto !== undefined) {
+      out.push(campo(`${base}.contorno.raioCanto`, contorno.raioCanto, false, permiteIN));
     }
+
+    if (ehObjeto(p) && p.inclinacao !== undefined) out.push(campo(`${base}.inclinacao`, p.inclinacao, false, permiteIN));
 
     for (const u of comoArray<Usinagem>(ehObjeto(p) ? p.usinagens : undefined)) {
       const ub = `${base}.usinagem:${texto(u?.id)}`;

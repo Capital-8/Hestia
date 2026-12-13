@@ -24,16 +24,26 @@ export function pontosDoPlano(p: PecaResolvida): readonly number[] {
   return [0, 0, a, 0, a, b, 0, b];
 }
 
-/** Ponto (u, v) do plano da chapa, na espessura w, para o mundo. */
-export function paraMundo(eixo: PecaResolvida['eixo'], origem: readonly [number, number, number], u: number, v: number, w: number): Ponto3 {
+/** Ponto (u, v) do plano da chapa, na espessura w, para o mundo. `inclinacao` (rad) gira em torno de `u` na borda v=0. */
+export function paraMundo(eixo: PecaResolvida['eixo'], origem: readonly [number, number, number], u: number, v: number, w: number, inclinacao = 0): Ponto3 {
+  const [rv, rw] = rotacionarPlano(v, w, inclinacao);
   const e = EIXOS[eixo];
-  return [origem[0] + w * e.w[0] + u * e.u[0] + v * e.v[0], origem[1] + w * e.w[1] + u * e.u[1] + v * e.v[1], origem[2] + w * e.w[2] + u * e.u[2] + v * e.v[2]];
+  return [origem[0] + rw * e.w[0] + u * e.u[0] + rv * e.v[0], origem[1] + rw * e.w[1] + u * e.u[1] + rv * e.v[1], origem[2] + rw * e.w[2] + u * e.u[2] + rv * e.v[2]];
 }
 
-/** Direção (nu, nv, nw) no espaço do plano para direção no mundo (sem translação). */
-export function direcaoParaMundo(eixo: PecaResolvida['eixo'], nu: number, nv: number, nw: number): Ponto3 {
+/** Direção (nu, nv, nw) no espaço do plano para direção no mundo (sem translação), com a inclinação da chapa. */
+export function direcaoParaMundo(eixo: PecaResolvida['eixo'], nu: number, nv: number, nw: number, inclinacao = 0): Ponto3 {
+  const [rv, rw] = rotacionarPlano(nv, nw, inclinacao);
   const e = EIXOS[eixo];
-  return [nw * e.w[0] + nu * e.u[0] + nv * e.v[0], nw * e.w[1] + nu * e.u[1] + nv * e.v[1], nw * e.w[2] + nu * e.u[2] + nv * e.v[2]];
+  return [rw * e.w[0] + nu * e.u[0] + rv * e.v[0], rw * e.w[1] + nu * e.u[1] + rv * e.v[1], rw * e.w[2] + nu * e.u[2] + rv * e.v[2]];
+}
+
+/** Rotação da chapa em torno do eixo `u` (na borda v = 0): v fica mais curto e ganha componente em w. */
+function rotacionarPlano(v: number, w: number, inclinacao: number): [number, number] {
+  if (inclinacao === 0) return [v, w];
+  const c = Math.cos(inclinacao);
+  const s = Math.sin(inclinacao);
+  return [v * c - w * s, v * s + w * c];
 }
 
 function normalizar(v: Ponto3): Ponto3 {
@@ -109,15 +119,15 @@ export function tampas(m: Malha, p: PecaResolvida, pontos: readonly number[], in
   for (let i = 0; i + 1 < pontos.length; i += 2) anel.push({ x: pontos[i]!, y: pontos[i + 1]! });
   if (anel.length < 3) return;
   const plana = triangulate([anel]);
-  const normalInferior = normalizar(direcaoParaMundo(p.eixo, 0, 0, -1));
-  const normalSuperior = normalizar(direcaoParaMundo(p.eixo, 0, 0, 1));
+  const normalInferior = normalizar(direcaoParaMundo(p.eixo, 0, 0, -1, p.inclinacao ?? 0));
+  const normalSuperior = normalizar(direcaoParaMundo(p.eixo, 0, 0, 1, p.inclinacao ?? 0));
   const inferior: Ponto3[] = [];
   const superior: Ponto3[] = [];
   for (let i = 0; i + 1 < plana.positions.length; i += 2) {
     const u = plana.positions[i]!;
     const v = plana.positions[i + 1]!;
-    inferior.push(paraMundo(p.eixo, p.origem, u, v, 0));
-    superior.push(paraMundo(p.eixo, p.origem, u, v, p.espessura));
+    inferior.push(paraMundo(p.eixo, p.origem, u, v, 0, p.inclinacao ?? 0));
+    superior.push(paraMundo(p.eixo, p.origem, u, v, p.espessura, p.inclinacao ?? 0));
   }
   for (let t = 0; t + 2 < plana.indices.length; t += 3) {
     const a = plana.indices[t]!;
@@ -141,11 +151,11 @@ export function paredes(m: Malha, p: PecaResolvida, pontos: readonly number[], i
     const dv = qv - pv;
     const comprimento = Math.hypot(du, dv);
     if (comprimento < 1e-12) continue;
-    const normal = normalizar(direcaoParaMundo(p.eixo, dv / comprimento, -du / comprimento, 0));
-    const a = paraMundo(p.eixo, p.origem, pu, pv, 0);
-    const b = paraMundo(p.eixo, p.origem, qu, qv, 0);
-    const c = paraMundo(p.eixo, p.origem, qu, qv, p.espessura);
-    const d = paraMundo(p.eixo, p.origem, pu, pv, p.espessura);
+    const normal = normalizar(direcaoParaMundo(p.eixo, dv / comprimento, -du / comprimento, 0, p.inclinacao ?? 0));
+    const a = paraMundo(p.eixo, p.origem, pu, pv, 0, p.inclinacao ?? 0);
+    const b = paraMundo(p.eixo, p.origem, qu, qv, 0, p.inclinacao ?? 0);
+    const c = paraMundo(p.eixo, p.origem, qu, qv, p.espessura, p.inclinacao ?? 0);
+    const d = paraMundo(p.eixo, p.origem, pu, pv, p.espessura, p.inclinacao ?? 0);
     empurrarTriangulo(m, p, a, b, c, normal, indicePeca);
     empurrarTriangulo(m, p, a, c, d, normal, indicePeca);
   }

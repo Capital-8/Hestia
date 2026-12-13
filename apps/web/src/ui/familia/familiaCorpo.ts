@@ -1,6 +1,7 @@
 import {
   adicionarCorpo,
   criarCorpoPadrao,
+  ehCategoriaDeMovel,
   type Corpo,
   type Familia,
   type FormaCorpo,
@@ -28,6 +29,9 @@ export type Receita = (rascunho: Familia) => string | null;
 type Registro = Record<string, unknown>;
 
 export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha'];
+
+/** Formas que saem da faixa do editor de móveis no grupo "Formas" (as cinco da ficha, sem a mesclada). */
+export const FORMAS_FAIXA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'transicao', 'malha'];
 
 export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   extrusao: 'cube',
@@ -229,8 +233,9 @@ export function selecionarCorpo(id: string | null): void {
 /** Cria um corpo padrão da forma pedida no histórico (um passo de desfazer) e o seleciona. Devolve a recusa, se houver. */
 export function criarCorpoNoEditor(tipo: TipoForma): string | null {
   const estado = useFamilia.getState();
-  const id = proximoIdCorpo(estado.familia());
-  const motivo = estado.executar('Novo corpo', (f) => adicionarCorpo(f, criarCorpoPadrao(tipo, id)));
+  const familia = estado.familia();
+  const id = proximoIdCorpo(familia);
+  const motivo = estado.executar('Novo corpo', (f) => adicionarCorpo(f, criarCorpoPadrao(tipo, id, { movel: ehCategoriaDeMovel(familia.categoria) })));
   if (motivo === null) selecionarCorpo(id);
   return motivo;
 }

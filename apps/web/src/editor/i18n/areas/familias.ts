@@ -15,6 +15,7 @@ import { PT_MODELOS, EN_MODELOS, ES_MODELOS, DE_MODELOS, FR_MODELOS, IT_MODELOS,
 import { PT_INSTANCIA, EN_INSTANCIA, ES_INSTANCIA, DE_INSTANCIA, FR_INSTANCIA, IT_INSTANCIA, PL_INSTANCIA } from './familiasInstancia.ts';
 import { PT_ABAS, EN_ABAS, ES_ABAS, DE_ABAS, FR_ABAS, IT_ABAS, PL_ABAS } from './familiasAbas.ts';
 import { PT_ABAS_DICAS, EN_ABAS_DICAS, ES_ABAS_DICAS, DE_ABAS_DICAS, FR_ABAS_DICAS, IT_ABAS_DICAS, PL_ABAS_DICAS } from './familiasAbasDicas.ts';
+import { PT_CURVAS, EN_CURVAS, ES_CURVAS, DE_CURVAS, FR_CURVAS, IT_CURVAS, PL_CURVAS } from './familias-curvas.ts';
 
 /**
  * Shard de dicionário: editor de famílias (reativado como EXPERIMENTAL) e "Meus modelos" (exportar/importar arquivo).
@@ -97,6 +98,7 @@ export const PT_FAMILIAS = {
   ...PT_INSTANCIA,
   ...PT_ABAS,
   ...PT_ABAS_DICAS,
+  ...PT_CURVAS,
 } as const;
 
 type D = Record<keyof typeof PT_FAMILIAS, string>;
@@ -152,6 +154,7 @@ export const EN_FAMILIAS: D = {
   ...EN_INSTANCIA,
   ...EN_ABAS,
   ...EN_ABAS_DICAS,
+  ...EN_CURVAS,
 };
 
 export const ES_FAMILIAS: D = {
@@ -205,6 +208,7 @@ export const ES_FAMILIAS: D = {
   ...ES_INSTANCIA,
   ...ES_ABAS,
   ...ES_ABAS_DICAS,
+  ...ES_CURVAS,
 };
 
 export const DE_FAMILIAS: D = {
@@ -258,6 +262,7 @@ export const DE_FAMILIAS: D = {
   ...DE_INSTANCIA,
   ...DE_ABAS,
   ...DE_ABAS_DICAS,
+  ...DE_CURVAS,
 };
 
 export const FR_FAMILIAS: D = {
@@ -311,6 +316,7 @@ export const FR_FAMILIAS: D = {
   ...FR_INSTANCIA,
   ...FR_ABAS,
   ...FR_ABAS_DICAS,
+  ...FR_CURVAS,
 };
 
 export const IT_FAMILIAS: D = {
@@ -364,6 +370,7 @@ export const IT_FAMILIAS: D = {
   ...IT_INSTANCIA,
   ...IT_ABAS,
   ...IT_ABAS_DICAS,
+  ...IT_CURVAS,
 };
 
 export const PL_FAMILIAS: D = {
@@ -417,4 +424,5 @@ export const PL_FAMILIAS: D = {
   ...PL_INSTANCIA,
   ...PL_ABAS,
   ...PL_ABAS_DICAS,
+  ...PL_CURVAS,
 };

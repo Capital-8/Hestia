@@ -3,7 +3,7 @@ import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
 import { resolverSimbolos } from './simbolosResolvidos.ts';
 import type { SimboloResolvido } from './corposTipos.ts';
-import { orientarAntiHorario, validarContorno } from './contorno.ts';
+import { arredondarContorno, orientarAntiHorario, retanguloArredondado, validarContorno } from './contorno.ts';
 import type { EntradaResolucao, ErroResolucao, FerragemResolvida, PecaResolvida, ResolucaoFamilia, UsinagemResolvida } from './pecas.ts';
 
 /*
@@ -205,9 +205,36 @@ function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<s
         if (cu === null || cv === null) ok = false; else pts.push(metros(cu), metros(cv));
       });
       if (!ok) continue;
-      const motivo = validarContorno(pts);
+      const raios: number[] = [];
+      let raiosOk = true;
+      (p.contorno.raios ?? []).forEach((r, k) => {
+        const cr = numero(r, e, `peca:${p.id}.contorno.raios[${k}]`, erros);
+        if (cr === null) raiosOk = false; else raios.push(metros(cr));
+      });
+      if (!raiosOk) continue;
+      const poligono = raios.some((r) => r !== 0) ? arredondarContorno(pts, raios) : orientarAntiHorario(pts);
+      if (typeof poligono === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: poligono }); continue; }
+      const motivo = validarContorno(poligono);
       if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); continue; }
-      contorno = orientarAntiHorario(pts);
+      contorno = poligono;
+    } else if (p.contorno?.tipo === 'retangulo') {
+      const raioCanto = p.contorno.raioCanto;
+      if (raioCanto === undefined) continue;
+      const r = numero(raioCanto, e, `peca:${p.id}.contorno.raioCanto`, erros);
+      if (r === null) continue;
+      if (r === 0) continue;
+      const arredondado = retanguloArredondado(metros(a), metros(b), metros(r));
+      if (typeof arredondado === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: arredondado }); continue; }
+      const motivo = validarContorno(arredondado);
+      if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); continue; }
+      contorno = arredondado;
+    }
+    let inclinacao: number | undefined;
+    if (p.inclinacao !== undefined) {
+      const inc = numero(p.inclinacao, e, `peca:${p.id}.inclinacao`, erros);
+      if (inc === null) continue;
+      if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); continue; }
+      if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
     }
     const [ox, oy, oz] = o as [number, number, number];
     const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
@@ -230,6 +257,7 @@ function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<s
       espessura: metros(esp),
       extensao,
       contorno,
+      ...(inclinacao !== undefined ? { inclinacao } : {}),
       material,
       chapa,
       ...(faces !== undefined ? { faces } : {}),

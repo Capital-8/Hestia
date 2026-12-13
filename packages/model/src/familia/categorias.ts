@@ -72,6 +72,19 @@ export const CLASSE_IFC_DA_CATEGORIA: Record<CategoriaFamilia, ClasseIfc> = {
   chapa_estrutural: 'IFCPLATE',
 };
 
+/** Categorias de MOBILIÁRIO (móvel): usam materiais e formas curvas de móvel, não de instalações. */
+export const CATEGORIAS_DE_MOVEL: readonly CategoriaFamilia[] = ['marcenaria', 'mobiliario'];
+
+/** `true` para marcenaria/mobiliário: a família é um móvel. */
+export function ehCategoriaDeMovel(categoria: CategoriaFamilia): boolean {
+  return CATEGORIAS_DE_MOVEL.includes(categoria);
+}
+
+/** Categorias com caixaria de marcenaria (Caixa/Interior/Fachada): só `marcenaria` tem essas camadas. */
+export function temCaixariaDeMarcenaria(categoria: CategoriaFamilia): boolean {
+  return categoria === 'marcenaria';
+}
+
 /** Classe IFC de exportação: a sobrescrita `Familia.ifc.classe` ganha; senão, a da categoria. */
 export function classeIfcDaFamilia(f: Familia): ClasseIfc {
   return f.ifc?.classe ?? CLASSE_IFC_DA_CATEGORIA[f.categoria];
