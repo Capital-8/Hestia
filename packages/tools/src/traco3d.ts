@@ -7,6 +7,7 @@ import {
   isSlab,
   isWall,
   levelElevation,
+  wallTopElevation,
   type Id,
   type Project,
   type ResolvedUnits,
@@ -94,6 +95,10 @@ export function faceDaSuperficie(p: Project, hit: Superficie3DInfo | null | unde
   if (!e) return null;
   const ponto: V3 = [hit.ponto[0], hit.ponto[1], hit.ponto[2]];
   if (isWall(e)) {
+    // O topo da parede é uma face horizontal (o raio que o toca define o plano na cota do topo, que é o apoio das vigas).
+    if (Math.abs(hit.ponto[2] - wallTopElevation(p, e)) <= 0.02) {
+      return { elementId: e.id, tipo: 'parede', ponto, normal: [0, 0, 1] };
+    }
     const d = norm([e.b.x - e.a.x, e.b.y - e.a.y, 0]);
     if (!d) return null;
     return { elementId: e.id, tipo: 'parede', ponto, normal: [-d[1], d[0], 0] };
