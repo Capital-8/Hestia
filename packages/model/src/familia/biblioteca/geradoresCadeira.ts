@@ -1,8 +1,9 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
+import type { Perfil } from '../tiposCorpo.ts';
 import { bloco, nova } from './novosApoio.ts';
 import {
-  acabamento, alca, angulo, calc, estofado, medida, numero, opcao, simNao,
+  acabamento, alca, angulo, calc, comVeio, estofado, medida, numero, opcao, simNao, veio,
 } from './geradoresApoio.ts';
 
 /*
@@ -26,6 +27,7 @@ function parametros(banqueta: boolean): Parametro[] {
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     ...(banqueta ? [] : [simNao('bracos', 'Braços', false)]),
     acabamento(),
+    veio(),
     numero('fofo', 'Fofura do estofado', 0.55, 0, 1, 0.05),
     ...(banqueta ? [] : [angulo('inclinacaoEncosto', 'Inclinação do encosto', 6, -5, 25), medida('raioQuina', 'Raio das quinas', 20, 0, 80, 5)]),
     calc('ePerna', 'Espessura da perna', 'pernas == "retas" ? 40 : 34'),
@@ -81,7 +83,7 @@ function corpos(banqueta: boolean): Corpo[] {
     {
       id: 'saiaAssento', nome: 'Saia do assento', papel: 'corpo',
       forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L - 6', altura: 'P - 6', raioCanto: 'min(20, min(L, P) / 4)' }, comprimento: '30', arredondarArestas: '8' },
-      quadro: { origem: ['3', '3', 'zAssento - 10'] }, material: 'acab',
+      quadro: { origem: ['L / 2', 'P / 2', 'zAssento - 10'] }, material: 'acab',
     },
     estofado('assentoEstofado', 'Almofada do assento', {
       largura: 'L - 10', profundidade: 'P - 10', altura: '55', fofo: 'fofo', costura: 'true',
@@ -97,37 +99,45 @@ function corpos(banqueta: boolean): Corpo[] {
       material: 'acab', quando: 'assento == "estofado" && encosto != "vazado"',
       quadro: { origem: ['45', 'P - 100', 'hA + 60'], rotacao: ['-inclinacaoEncosto', '0', '0'] },
     }));
-    // Pernas torneadas: uma revolução com perfil de torneado clássico.
-    const perfil = {
-      tipo: 'poligono' as const,
-      pontos: [
-        ['1', '0'], ['rPerna', '0'], ['rPerna', '60'], ['rPerna * 0.62', '110'], ['rPerna', '160'],
-        ['rPerna', 'zAssento - 40'], ['rPerna * 0.8', 'zAssento - 20'], ['rPerna', 'zAssento'], ['1', 'zAssento'],
-      ],
-    };
-    for (const [id, nome, x, y] of [
-      ['pernaT1', 'Perna torneada frontal esquerda', 'rPerna', 'rPerna'],
-      ['pernaT2', 'Perna torneada frontal direita', 'L - rPerna', 'rPerna'],
-      ['pernaT3', 'Perna torneada traseira esquerda', 'rPerna', 'P - rPerna'],
-      ['pernaT4', 'Perna torneada traseira direita', 'L - rPerna', 'P - rPerna'],
-    ]) {
-      out.push({
-        id, nome, papel: 'corpo', forma: { tipo: 'revolucao', perfil, angulo: '360', segmentos: '24' },
-        quadro: { origem: [x, y, '0'] }, material: 'acab', quando: 'pernas == "torneadas"',
-      });
-    }
-    // Pernas em X: dois pares de montantes inclinados (frente e fundo).
-    for (const [id, nome, y, rz] of [
-      ['pernaXE1', 'Perna em X frontal esquerda', '0', '24'],
-      ['pernaXE2', 'Perna em X frontal direita', '0', '-24'],
-      ['pernaXT1', 'Perna em X traseira esquerda', 'P - 30', '24'],
-      ['pernaXT2', 'Perna em X traseira direita', 'P - 30', '-24'],
-    ]) {
-      out.push({
-        id, nome, papel: 'corpo', forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: '34', altura: '30', raioCanto: '8' }, comprimento: 'zAssento', arredondarArestas: '6' },
-        quadro: { origem: [rz === '24' ? 'L / 2 - 20' : 'L / 2 - 20', y, '0'], rotacao: ['0', rz, '0'] }, material: 'acab', quando: 'pernas == "emX"',
-      });
-    }
+  }
+  // Pernas torneadas (cadeira e banqueta): uma revolução com perfil de torneado clássico em cada canto.
+  const perfilTorneado: Perfil = {
+    tipo: 'poligono',
+    pontos: [
+      ['1', '0'], ['rPerna', '0'], ['rPerna', '60'], ['rPerna * 0.62', '110'], ['rPerna', '160'],
+      ['rPerna', 'zAssento - 40'], ['rPerna * 0.8', 'zAssento - 20'], ['rPerna', 'zAssento'], ['1', 'zAssento'],
+    ],
+  };
+  for (const [id, nome, x, y] of [
+    ['pernaT1', 'Perna torneada frontal esquerda', 'rPerna', 'rPerna'],
+    ['pernaT2', 'Perna torneada frontal direita', 'L - rPerna', 'rPerna'],
+    ['pernaT3', 'Perna torneada traseira esquerda', 'rPerna', 'P - rPerna'],
+    ['pernaT4', 'Perna torneada traseira direita', 'L - rPerna', 'P - rPerna'],
+  ] as const) {
+    out.push({
+      id, nome, papel: 'corpo', forma: { tipo: 'revolucao', perfil: perfilTorneado, angulo: '360', segmentos: '24' },
+      quadro: { origem: [x, y, '0'] }, material: 'acab', quando: 'pernas == "torneadas"',
+    });
+  }
+  // Pernas em X: duas lâminas diagonais cruzadas de cada lado (vista lateral em X), do piso ao assento.
+  const diagonal = 'sqrt(P * P + zAssento * zAssento)';
+  for (const [id, nome, x, y, rz] of [
+    ['pernaXFE1', 'Perna em X esquerda (frente ao fundo)', 'ePerna / 2', '0', '-atan2(P, zAssento)'],
+    ['pernaXFE2', 'Perna em X esquerda (fundo à frente)', 'ePerna / 2', 'P', 'atan2(P, zAssento)'],
+    ['pernaXFD1', 'Perna em X direita (frente ao fundo)', 'L - ePerna / 2', '0', '-atan2(P, zAssento)'],
+    ['pernaXFD2', 'Perna em X direita (fundo à frente)', 'L - ePerna / 2', 'P', 'atan2(P, zAssento)'],
+  ] as const) {
+    out.push({
+      id, nome, papel: 'corpo',
+      forma: {
+        tipo: 'extrusao',
+        perfil: { tipo: 'retangulo', largura: 'ePerna', altura: '26', raioCanto: '6' },
+        comprimento: diagonal,
+        arredondarArestas: '4',
+      },
+      quadro: { origem: [x, y, '0'], rotacao: [rz, '0', '0'] },
+      material: 'acab', quando: 'pernas == "emX"',
+    });
   }
   return out;
 }
@@ -150,7 +160,7 @@ function gerar(banqueta: boolean): Familia {
       ? 'Banqueta paramétrica com assento de madeira ou estofado e pernas retas, torneadas ou em X. As opções refazem a forma; o estofado fica congelado e pode ser refeito.'
       : 'Cadeira paramétrica com assento de madeira/estofado, encosto reto/curvo/vazado, pernas retas/torneadas/em X e braços opcionais. O encosto inclina e o estofado é gerado e congelado (refaça pelo painel do corpo).',
     parametros: parametros(banqueta),
-    pecas: pecas(banqueta),
+    pecas: pecas(banqueta).map((p) => comVeio(p)),
     corpos: corpos(banqueta),
     alcas: alcas(banqueta),
     ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '16' }, { id: 'pe', nome: 'Pé regulável', quantidade: '4' }],

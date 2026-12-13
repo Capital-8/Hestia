@@ -1,6 +1,7 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
+import type { Perfil } from '../tiposCorpo.ts';
 import { bloco, contornoElipse, contornoOval, nova } from './novosApoio.ts';
-import { acabamento, alca, calc, medida, opcao } from './geradoresApoio.ts';
+import { acabamento, alca, calc, comVeio, medida, opcao, veio } from './geradoresApoio.ts';
 
 /*
  * Gerador de MESA (0.2.9): tampo retangular/redondo/oval, borda reta/arredondada/chanfrada, pernas retas/torneadas/metal
@@ -23,6 +24,7 @@ function parametros(): Parametro[] {
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     opcao('posicao', 'Posição das pernas', 'canto', POSICOES),
     acabamento(),
+    veio(),
     medida('raioQuina', 'Raio das quinas', 45, 0, 150, 5),
     calc('espT', 'Espessura do tampo', 'formato == "retangular" ? 30 : 25'),
     calc('hB', 'Altura da base', 'A - espT'),
@@ -60,8 +62,8 @@ function pecas(): Peca[] {
 }
 
 function corpos(): Familia['corpos'] {
-  const perfil = {
-    tipo: 'poligono' as const,
+  const perfil: Perfil = {
+    tipo: 'poligono',
     pontos: [['1', '0'], ['40', '0'], ['40', '80'], ['26', '140'], ['40', '200'], ['40', 'hB - 40'], ['30', 'hB - 20'], ['34', 'hB'], ['1', 'hB']],
   };
   const pernas = [
@@ -72,10 +74,22 @@ function corpos(): Familia['corpos'] {
   ] as const;
   return [
     {
-      id: 'bordaTampo', nome: 'Borda arredondada do tampo', papel: 'corpo' as const,
-      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'retangulo' as const, largura: 'L - 6', altura: 'P - 6', raioCanto: 'max(1, raioTampo)' }, comprimento: '12', arredondarArestas: '4' },
-      quadro: { origem: ['3', '3', 'hB - 6'] as [string, string, string] },
-      material: 'acab',
+      id: 'saiaTampo', nome: 'Saia do tampo retangular', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'retangulo' as const, largura: 'L - 80', altura: 'P - 80', raioCanto: 'min(40, max(4, raioTampo))' }, comprimento: '30', arredondarArestas: '4' },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "retangular"',
+    },
+    {
+      id: 'saiaTampoRedondo', nome: 'Saia do tampo redondo', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'circulo' as const, diametro: 'min(L, P) - 80', segmentos: '32' }, comprimento: '30', arredondarArestas: '4' },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "redondo"',
+    },
+    {
+      id: 'saiaTampoOval', nome: 'Saia do tampo oval', papel: 'corpo' as const,
+      forma: { tipo: 'extrusao' as const, perfil: { tipo: 'circulo' as const, diametro: 'min(L, P) - 80', segmentos: '32' }, comprimento: '30', arredondarArestas: '4' },
+      quadro: { origem: ['L / 2', 'P / 2', 'hB - 30'] as [string, string, string] },
+      material: 'acab', quando: 'formato == "oval"',
     },
     ...pernas.map(([id, nome, x, y]) => ({
       id, nome, papel: 'corpo' as const,
@@ -93,7 +107,7 @@ export const FAMILIA_GERADOR_MESA: Familia = nova({
   categoria: 'mobiliario',
   descricao: 'Mesa paramétrica de jantar, apoio ou escritório: tampo retangular, redondo ou oval, borda reta/arredondada/chanfrada, pernas retas/torneadas/metal nos cantos, recuadas ou central. As opções refazem a mesa; a alça ajusta o raio das quinas.',
   parametros: parametros(),
-  pecas: pecas(),
+  pecas: pecas().map((p) => comVeio(p)),
   corpos: corpos(),
   alcas: [alca('alcaQuinaMesa', 'raioQuina', ['L', '0', 'hB + espT'], 'x', 1000, { sentido: -1, passo: 5, quando: 'borda == "arredondada"' })],
   ferragens: [{ id: 'cavilha', nome: 'Cavilha 8 × 30', quantidade: '8' }, { id: 'minifix', nome: 'Parafuso minifix', quantidade: '4' }],

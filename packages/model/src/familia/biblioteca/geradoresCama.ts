@@ -1,7 +1,7 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import { bloco, nova, placaY } from './novosApoio.ts';
-import { acabamento, alca, angulo, calc, estofado, medida, numero, opcao, simNao } from './geradoresApoio.ts';
+import { acabamento, alca, angulo, calc, comVeio, estofado, medida, numero, opcao, simNao, veio } from './geradoresApoio.ts';
 
 /*
  * Geradores de CAMA, COLCHÃO e TRAVESSEIRO/ALMOFADA (0.2.9). A cama tem cabeceira estofada/madeira/capitonê, baú, pés e
@@ -25,6 +25,7 @@ function parametrosCama(): Parametro[] {
     opcao('pes', 'Pés', 'palito', PES_CAMA),
     simNao('bau', 'Baú sob a base', false),
     acabamento('acab', 'Acabamento', 'mat_estofado'),
+    veio('veio', 'Direção do veio', 'b'),
     numero('fofo', 'Fofura do estofado', 0.6, 0, 1, 0.05),
     angulo('inclinacaoCabeceira', 'Inclinação da cabeceira', 5, -5, 20),
     medida('raioQuina', 'Raio das quinas', 30, 0, 120, 5),
@@ -59,10 +60,10 @@ function corposCama(): Corpo[] {
       material: 'acab', quadro: { origem: ['10', '10', 'hp + hBase'] },
     }),
     estofado('cabeceiraEstofada', 'Almofada da cabeceira', {
-      largura: 'L - 60', profundidade: '90', altura: 'A - 80', fofo: 'fofo', costura: 'cabeceira == "capitone"',
-    }, { larguraM: 1.32, profundidadeM: 0.09, alturaM: 0.92, fofo: 0.7, costura: true }, {
+      largura: 'L - 60', profundidade: '70', altura: 'A - 80', fofo: 'fofo', costura: 'cabeceira == "capitone"',
+    }, { larguraM: 1.32, profundidadeM: 0.07, alturaM: 0.92, fofo: 0.7, costura: true }, {
       material: 'acab', quando: 'cabeceira != "madeira"',
-      quadro: { origem: ['30', 'P - 120', '40'], rotacao: ['-inclinacaoCabeceira', '0', '0'] },
+      quadro: { origem: ['30', 'P - 150', '40'], rotacao: ['-inclinacaoCabeceira', '0', '0'] },
     }),
   ];
 }
@@ -73,7 +74,7 @@ export const FAMILIA_GERADOR_CAMA: Familia = nova({
   categoria: 'mobiliario',
   descricao: 'Cama paramétrica de solteiro a king, com cabeceira estofada/madeira/capitonê, baú opcional, pés e colchão de estofado congelado. As opções refazem a forma; as alças ajustam a inclinação e as quinas.',
   parametros: parametrosCama(),
-  pecas: pecasCama(),
+  pecas: pecasCama().map((p) => comVeio(p)),
   corpos: corposCama(),
   alcas: [
     alca('alcaCabeceira', 'inclinacaoCabeceira', ['L / 2', 'P - 60', 'A - 10'], 'y', 180, { passo: 1 }),
@@ -107,7 +108,7 @@ function parametrosColchao(): Parametro[] {
 
 function pecasColchao(): Peca[] {
   return [
-    bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A - 8', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'raioBorda' } }),
+    bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A - 8', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'raioBorda' }, detalhe3d: ['grosso'] }),
     bloco('vivoE', 'Vivo esquerdo', '0', '0', 'A - 12', '8', 'P', '12', 'acab', { quando: 'costura != "nenhuma"' }),
     bloco('vivoD', 'Vivo direito', 'L - 8', '0', 'A - 12', '8', 'P', '12', 'acab', { quando: 'costura != "nenhuma"' }),
     bloco('vivoF', 'Vivo frontal', '8', '0', 'A - 12', 'L - 16', '8', '12', 'acab', { quando: 'costura != "nenhuma"' }),
@@ -158,7 +159,7 @@ export const FAMILIA_GERADOR_TRAVESSEIRO: Familia = nova({
   descricao: 'Travesseiro ou almofada paramétrica: tamanho, altura, costura e fofura. A malha inflada é gerada e congelada, com a alça "fofo" na tela e o botão "Refazer estofado".',
   parametros: parametrosTravesseiro(),
   pecas: [
-    bloco('nucleo', 'Núcleo do travesseiro', '0', '0', '0', 'L', 'P', 'A - 12', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'min(60, A / 2)' } }),
+    bloco('nucleo', 'Núcleo do travesseiro', '0', '0', '0', 'L', 'P', 'A - 12', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'min(60, A / 2)' }, detalhe3d: ['grosso'] }),
     bloco('vivo', 'Vivo do travesseiro', '6', '6', 'A - 10', 'L - 12', '10', '10', 'acab', { quando: 'costura != "nenhuma"' }),
   ],
   corpos: [

@@ -201,6 +201,11 @@ export interface Peca {
   /** Fita de borda por lado do plano da chapa (norte, sul, leste, oeste): id de fita ou 'nenhuma'. */
   fita?: { n?: string; s?: string; l?: string; o?: string };
   veio?: 'a' | 'b' | 'livre';
+  /**
+   * Id de parâmetro `enum` cujo valor (`a`, `b` ou `livre`) define o veio (0.2.9). Ausente = `veio`.
+   * Serve aos geradores, em que a direção do veio é uma opção do móvel; valor inválido cai no `veio` literal.
+   */
+  veioParametro?: string;
   usinagens?: Usinagem[];
   /** `i` (1..n) e `n` ficam disponíveis nas fórmulas da peça. */
   repetir?: Expr;

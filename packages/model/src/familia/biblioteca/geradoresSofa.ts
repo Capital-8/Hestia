@@ -60,8 +60,8 @@ function pecas(): Peca[] {
     bloco('pe2', 'Pé frontal direito', 'L - 80', '30', '0', '50', '50', 'hp', 'acab', { quando: 'pes != "base"' }),
     bloco('pe3', 'Pé traseiro esquerdo', '30', 'P - 80', '0', '50', '50', 'hp', 'acab', { quando: 'pes != "base"' }),
     bloco('pe4', 'Pé traseiro direito', 'L - 80', 'P - 80', '0', '50', '50', 'hp', 'acab', { quando: 'pes != "base"' }),
-    bloco('bracoE', 'Braço esquerdo', '0', 'yMain', 'hp + 100', 'bracoL', 'pMain', 'A - hp - 140', 'acab', { quando: 'braco != "sem"' }),
-    bloco('bracoD', 'Braço direito', 'L - bracoL', 'yMain', 'hp + 100', 'bracoL', 'pMain', 'A - hp - 140', 'acab', { quando: 'braco != "sem"' }),
+    bloco('bracoE', 'Braço esquerdo', '0', 'yMain', 'hp + 100', 'bracoL', 'pMain', 'braco == "curvo" ? A - hp - 200 : A - hp - 140', 'acab', { quando: 'braco != "sem"' }),
+    bloco('bracoD', 'Braço direito', 'L - bracoL', 'yMain', 'hp + 100', 'bracoL', 'pMain', 'braco == "curvo" ? A - hp - 200 : A - hp - 140', 'acab', { quando: 'braco != "sem"' }),
     bloco('costas', 'Costas', 'bracoL', 'P - encostoP', 'hp + 100', 'L - 2 * bracoL', 'encostoP', 'hEncosto - hp - 100', 'acab', {
       papel: 'painel', inclinacao: '-inclinacaoEncosto', veio: 'a',
     }),
@@ -119,34 +119,25 @@ function corpos(): Corpo[] {
       quadro: { origem: ['L - bracoL - min(420, wLugar * 0.8) - 30', 'P - encostoP - 300', 'hp + 100 + hAssento'] },
     }),
   ];
-  // Braço curvo: varredura de perfil retangular numa trajetória que se afasta do móvel.
-  const perfil = { tipo: 'retangulo' as const, largura: 'bracoL * 0.6', altura: '70', raioCanto: '24' };
+  // Braço curvo: varredura mesclada de perfil retangular numa trajetória que se afasta do móvel (para dentro).
+  const perfilA = { tipo: 'retangulo' as const, largura: 'bracoL * 0.7', altura: '70', raioCanto: '12' };
+  const perfilB = { tipo: 'retangulo' as const, largura: 'bracoL * 0.45', altura: '70', raioCanto: 'min(35, bracoL * 0.22)' };
   out.push(
     {
       id: 'bracoCurvoE', nome: 'Braço curvo esquerdo', papel: 'corpo', forma: {
-        tipo: 'varredura', perfil, caminho: {
-          pontos: [['bracoL / 2', 'yMain + 20', 'A - 50'], ['bracoL / 2 - curvaBraco', 'yMain + pMain / 2', 'A - 20'], ['bracoL / 2', 'yMain + pMain - 20', 'A - 50']],
+        tipo: 'varreduraMesclada', perfilA, perfilB, caminho: {
+          pontos: [['bracoL / 2', 'yMain + 20', 'A - 50'], ['bracoL / 2 + curvaBraco', 'yMain + pMain / 2', 'A - 20'], ['bracoL / 2', 'yMain + pMain - 20', 'A - 50']],
           raios: ['min(220, pMain / 2)'], segmentosPorCurva: '10',
         },
       }, quadro: { origem: ['0', '0', '0'] }, material: 'acab', quando: 'braco == "curvo"',
     },
     {
       id: 'bracoCurvoD', nome: 'Braço curvo direito', papel: 'corpo', forma: {
-        tipo: 'varredura', perfil, caminho: {
-          pontos: [['L - bracoL / 2', 'yMain + 20', 'A - 50'], ['L - bracoL / 2 + curvaBraco', 'yMain + pMain / 2', 'A - 20'], ['L - bracoL / 2', 'yMain + pMain - 20', 'A - 50']],
+        tipo: 'varreduraMesclada', perfilA, perfilB, caminho: {
+          pontos: [['L - bracoL / 2', 'yMain + 20', 'A - 50'], ['L - bracoL / 2 - curvaBraco', 'yMain + pMain / 2', 'A - 20'], ['L - bracoL / 2', 'yMain + pMain - 20', 'A - 50']],
           raios: ['min(220, pMain / 2)'], segmentosPorCurva: '10',
         },
       }, quadro: { origem: ['0', '0', '0'] }, material: 'acab', quando: 'braco == "curvo"',
-    },
-    {
-      id: 'bracoRetoE', nome: 'Travessa do braço esquerdo', papel: 'corpo', forma: {
-        tipo: 'extrusao', perfil, comprimento: 'pMain', arredondarArestas: '18',
-      }, quadro: { origem: ['bracoL / 2', 'yMain', 'A - 70'], rotacao: ['90', '0', '0'] }, material: 'acab', quando: 'braco == "reto" || braco == "fino" || braco == "largo"',
-    },
-    {
-      id: 'bracoRetoD', nome: 'Travessa do braço direito', papel: 'corpo', forma: {
-        tipo: 'extrusao', perfil, comprimento: 'pMain', arredondarArestas: '18',
-      }, quadro: { origem: ['L - bracoL / 2', 'yMain', 'A - 70'], rotacao: ['90', '0', '0'] }, material: 'acab', quando: 'braco == "reto" || braco == "fino" || braco == "largo"',
     },
   );
   return out;

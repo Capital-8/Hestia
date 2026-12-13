@@ -90,7 +90,7 @@ export function estofado(
   nome: string,
   medidas: MedidasEstofado,
   iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean },
-  extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
+  extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma'>> = {},
 ): Corpo {
   return corpoEstofado(id, nome, {
     largura: medidas.largura,
@@ -105,4 +105,9 @@ export function estofado(
 /** Peça de chapa com acabamento escolhido pelo parâmetro `acab` (enum de materiais). */
 export function comAcabamento(p: Peca, acab = 'acab'): Peca {
   return { ...p, material: acab };
+}
+
+/** Peça com a direção do veio vinda do parâmetro `veio` (enum a/b/livre), mantendo o literal como reserva. */
+export function comVeio(p: Peca, parametro = 'veio'): Peca {
+  return { ...p, veioParametro: parametro };
 }
