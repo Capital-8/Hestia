@@ -1,4 +1,4 @@
-import { BIBLIOTECA_BASE, criarFamiliaCaixaria, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, GERADORES_CORTINA, GERADORES_MOVEIS, criarFamiliaCaixaria, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
@@ -137,7 +137,7 @@ export function FamiliaNovo(): ReactElement {
 
   const todas = useMemo(() => {
     const mapa = new Map<string, Familia>();
-    for (const f of [...meus, ...modelosDePartida(), ...BIBLIOTECA_BASE]) {
+    for (const f of [...meus, ...modelosDePartida(), ...BIBLIOTECA_BASE, ...GERADORES_MOVEIS, ...GERADORES_CORTINA]) {
       if (!mapa.has(f.id) && familiasDeMoveis([f]).length > 0) mapa.set(f.id, f);
     }
     return [...mapa.values()];

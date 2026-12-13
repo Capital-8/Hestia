@@ -90,24 +90,51 @@ function corpos(): Corpo[] {
     caixa('baseChaise', 'Base da chaise', 'chaise == "esquerda" ? wChaise / 2 : L - wChaise / 2', '(yMain + 80) / 2', 'hp', 'wChaise', 'yMain + 80', 'hBase', rq, '25', 'acab', { quando: 'chaise != "nenhuma"' }),
     // Pés
     ...pesDoSofa(),
-    // Braços retos/finos/largos/curvos: caixa estofada ao longo da profundidade, com topo arredondado no curvo.
-    ...[['E', 'bracoL / 2', 'bE'], ['D', 'L - bracoL / 2', 'bD']].map(([lado, x, larguraDoLado]): Corpo => ({
-      id: `braco${lado}`, nome: lado === 'E' ? 'Braço esquerdo' : 'Braço direito', papel: 'corpo',
-      forma: {
-        tipo: 'extrusao',
-        perfil: {
-          tipo: 'retangulo', largura: 'bracoL', altura: 'hArm - hp',
-          raioCanto: 'braco == "curvo" ? bracoL / 2 - 1 : min(raioQuina, bracoL / 2 - 1)',
+    // Braços retos/finos/largos/curvos: corpo estofado de arestas boleadas, com almofada de braço (coxim) por cima e vivo na face da frente.
+    ...[['E', 'bracoL / 2', 'bE'], ['D', 'L - bracoL / 2', 'bD']].flatMap(([lado, x, larguraDoLado]): Corpo[] => {
+      const tem = `braco != "sem" && ${larguraDoLado} > 0`;
+      const coxim = `braco != "curvo" && ${tem}`;
+      return [
+        {
+          id: `braco${lado}`, nome: lado === 'E' ? 'Braço esquerdo' : 'Braço direito', papel: 'corpo',
+          forma: {
+            tipo: 'extrusao',
+            perfil: {
+              tipo: 'retangulo', largura: 'bracoL', altura: 'braco == "curvo" ? hArm - hp : hArm - hp - 60',
+              raioCanto: 'braco == "curvo" ? bracoL / 2 - 1 : min(max(raioQuina, 40), bracoL / 2 - 1)',
+            },
+            comprimento: 'pMain',
+            arredondarArestas: 'min(40, bracoL / 2 - 2)',
+          },
+          quadro: { origem: [x!, 'P', 'braco == "curvo" ? hp + (hArm - hp) / 2 : hp + (hArm - hp - 60) / 2'], rotacao: ['90', '0', '0'] },
+          material: 'acab', quando: tem,
         },
-        comprimento: 'pMain',
-        arredondarArestas: 'min(30, bracoL / 2 - 2)',
-      },
-      quadro: { origem: [x!, 'P', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
-      material: 'acab', quando: `braco != "sem" && ${larguraDoLado} > 0`,
-    })),
+        // Coxim do braço: estofado macio sobre o topo (costura aparente), do tamanho do braço.
+        estofado(`coximBraco${lado}`, lado === 'E' ? 'Coxim do braço esquerdo' : 'Coxim do braço direito', {
+          largura: 'bracoL', profundidade: 'pMain', altura: '90', fofo: '0.65', costura: 'costura != "nenhuma"', quadrado: '0.9',
+        }, { larguraM: 0.16, profundidadeM: 0.7, alturaM: 0.09, fofo: 0.65, costura: true, quadrado: 0.9 }, {
+          material: 'acab', quando: coxim, quadro: { origem: [`(${x!}) - bracoL / 2`, 'yMain', 'hArm - 90'] },
+        }),
+        // Vivo (cordão) em volta da face da frente do braço.
+        {
+          id: `vivoBraco${lado}`, nome: lado === 'E' ? 'Vivo do braço esquerdo' : 'Vivo do braço direito', papel: 'corpo',
+          forma: {
+            tipo: 'extrusao',
+            perfil: { tipo: 'retanguloOco', largura: 'bracoL - 4', altura: 'hArm - hp - 4', espessura: '10', raioCanto: 'braco == "curvo" ? bracoL / 2 - 3 : min(max(raioQuina, 40), bracoL / 2 - 3)' },
+            comprimento: '10', arredondarArestas: '4.9',
+          },
+          quadro: { origem: [x!, 'yMain + 9', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
+          material: 'acab', quando: `${tem} && costura != "nenhuma"`,
+        },
+      ];
+    }),
     // Encosto (alto/baixo): um painel por lugar, encostados e inclinados.
     placaInclinada('costas', 'Encosto', 'x0Assento + (i - 0.5) * wLugar', 'P', 'zAss + 60', 'wLugar - 3', 'hCostas - 60', 'encostoP', inc, rq, '35', 'acab', {
       quando: 'encosto != "almofadas"', repetir: 'nAssentos',
+    }),
+    // Fundo das costas: painel contínuo atrás das almofadas do encosto (por trás o sofá é fechado, sem vãos entre os lugares).
+    placaInclinada('costasFundo', 'Fundo das costas', 'x0Assento + wLugar * nAssentos / 2', 'P - 6', 'zAss + 60', 'wLugar * nAssentos', 'hCostas - 90', '60', inc, rq, '20', 'acab', {
+      quando: 'encosto != "almofadas"',
     }),
     // Encosto de almofadas: painel baixo de apoio e uma almofada por lugar.
     placaInclinada('costasApoio', 'Apoio do encosto', 'x0Assento + wLugar * nAssentos / 2', 'P', 'zAss + 60', 'wLugar * nAssentos', 'hCostas - 160', 'encostoP', inc, rq, '25', 'acab', {
@@ -132,18 +159,12 @@ function corpos(): Corpo[] {
       material: 'acab', quando: 'chaise != "nenhuma"',
       quadro: { origem: ['chaise == "esquerda" ? 1 : L - wChaise + 1', '8', 'zAss'] },
     }),
-    // Almofadas soltas encostadas nas costas, uma em cada ponta.
-    estofado('almofada1', 'Almofada solta esquerda', {
-      largura: 'min(420, wLugar * 0.8)', profundidade: '400', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
-    }, { larguraM: 0.42, profundidadeM: 0.4, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
-      material: 'acab', quando: 'almofadas',
-      quadro: { origem: ['x0Assento + 30', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
-    }),
-    estofado('almofada2', 'Almofada solta direita', {
-      largura: 'min(420, wLugar * 0.8)', profundidade: '400', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
-    }, { larguraM: 0.42, profundidadeM: 0.4, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
-      material: 'acab', quando: 'almofadas',
-      quadro: { origem: ['x0Assento + wLugar * nAssentos - min(420, wLugar * 0.8) - 30', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
+    // Almofada de encosto solta, uma por assento e todas iguais (no capitonê o próprio encosto é o estofado trabalhado).
+    estofado('almofadaEncosto', 'Almofada de encosto solta', {
+      largura: 'wLugar - 70', profundidade: 'min(430, hCostas - 140)', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
+    }, { larguraM: 0.55, profundidadeM: 0.43, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
+      material: 'acab', quando: 'almofadas && encosto != "almofadas" && costura != "capitone"', repetir: 'nAssentos',
+      quadro: { origem: ['x0Assento + (i - 1) * wLugar + 35', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
   ];
   // Capitonê: duas fileiras de botões na face do encosto (3 por lugar).

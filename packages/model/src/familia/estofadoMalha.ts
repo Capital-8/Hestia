@@ -1,7 +1,7 @@
 import type { Corpo, GeracaoEstofado } from './tiposCorpo.ts';
 import type { Familia, Valor } from './tipos.ts';
 import { tentar } from './expressao.ts';
-import { gerarPanoSobreContorno } from './tecido.ts';
+import { gerarCortinaCaida, gerarPanoSobreContorno } from './tecido.ts';
 
 /*
  * Estofado congelado (0.2.9): a malha de uma almofada/colchão é gerada aqui, por uma superelipsoide com expoente de
@@ -37,6 +37,12 @@ export interface OpcoesEstofado {
   pano?: boolean;
   /** Raio das quinas do contorno do pano, em metros (a quina do colchão coberto). */
   panoRaioM?: number;
+  /** Folha de cortina pendurada (pano caído com pregas macias): `profundidade` é o dobro da amplitude das pregas mais a margem. */
+  cortina?: boolean;
+  /** Número de pregas da cortina; padrão 10. */
+  pregas?: number;
+  /** Semente do padrão das dobras da cortina (folhas diferentes, dobras diferentes). */
+  semente?: number;
 }
 
 export const MIN_ESTOFADO_M = 0.001;
@@ -49,53 +55,95 @@ function potencia(v: number, p: number): number {
   return Math.sign(v) * Math.pow(Math.abs(v), p);
 }
 
-/**
- * Gera a malha fechada de uma almofada. Determinística, sem aleatoriedade: mesmos valores geram os mesmos arrays.
- * As medidas são congeladas na base (`dimensaoBase`); o motor estica a malha ao mudar L/P/A.
- */
-function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: number, fofo: number, n: number): MalhaEstofada {
-  const a = 2.6;
-  const b = 0.7 - 0.3 * fofo;
-  const nx = 2 * Math.max(5, Math.round(n * 0.75));
-  const ny = 2 * Math.max(4, Math.round(n * 0.55));
-  const hx = (u: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), a)), b);
+function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: number, fofo: number, n: number, vivo: boolean): MalhaEstofada {
+  // Almofada/travesseiro de enchimento: casca de cima e de baixo (espelhada), unidas por uma faixa estreita de costura no
+  // perímetro; o topo é abaulado (coroa) e os cantos "puxam" para dentro, como numa almofada cheia. Com `vivo`, um cordão
+  // (vivo) acompanha a costura. Tudo cabe na caixa [0, largura] × [0, profundidade] × [0, altura].
+  const nx = 2 * Math.max(6, Math.round(n * 0.8));
+  const ny = 2 * Math.max(5, Math.round(n * 0.6));
+  const rv = vivo ? Math.min(0.0055, altura * 0.06, largura * 0.05, profundidade * 0.05) : 0;
+  const ee = Math.max(0.0015, rv * 0.55);
+  const expoente = 0.6 - 0.2 * fofo;
+  const hx = (u: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), 2.1)), expoente);
+  // Amostras mais densas perto da borda (onde a casca curva mais).
+  const amostra = (t: number): number => Math.sin((Math.PI / 2) * t);
+  const a = largura / 2 - rv;
+  const b = profundidade / 2 - rv;
+  const cx = largura / 2;
+  const cy = profundidade / 2;
+  const mid = altura / 2;
+  const meio = altura / 2 - ee;
   const posicoes: number[] = [];
   const indices: number[] = [];
-  const id = (i: number, j: number, lado: 0 | 1): number => {
-    const borda = i === 0 || j === 0 || i === nx || j === ny;
-    // Borda compartilhada entre a face de cima e a de baixo (a costura).
-    return lado === 0 || borda ? i * (ny + 1) + j : (nx + 1) * (ny + 1) + (i - 1) * (ny - 1) + (j - 1);
-  };
-  const topo: number[] = [];
+  const idTopo = (i: number, j: number): number => i * (ny + 1) + j;
   for (let i = 0; i <= nx; i++) {
     for (let j = 0; j <= ny; j++) {
-      const u = (2 * i) / nx - 1;
-      const v = (2 * j) / ny - 1;
-      // Cantos levemente "puxados" para fora: os pontinhos típicos de um travesseiro.
-      const puxa = 1 + 0.035 * Math.pow(Math.abs(u) * Math.abs(v), 3);
-      const x = Math.max(-1, Math.min(1, u * puxa));
-      const y = Math.max(-1, Math.min(1, v * puxa));
-      topo.push(largura / 2 + (largura / 2) * x, profundidade / 2 + (profundidade / 2) * y, altura / 2 + (altura / 2) * (0.16 + 0.84 * hx(u) * hx(v)));
+      const u = amostra((2 * i) / nx - 1);
+      const v = amostra((2 * j) / ny - 1);
+      // Cantos puxados para dentro (a almofada "amassa" nos cantos) e levemente em ponta no perímetro.
+      const canto = Math.pow(Math.abs(u) * Math.abs(v), 2);
+      const k = 1 - 0.05 * canto;
+      const z = ee + (meio - 0.0004) * hx(u) * hx(v) * (1 - 0.2 * canto);
+      posicoes.push(cx + a * u * k, cy + b * v * k, mid + z);
     }
   }
-  posicoes.push(...topo);
-  for (let i = 1; i < nx; i++) {
-    for (let j = 1; j < ny; j++) {
-      const k = (i * (ny + 1) + j) * 3;
-      posicoes.push(topo[k]!, topo[k + 1]!, altura - topo[k + 2]!);
+  const nTopo = (nx + 1) * (ny + 1);
+  for (let i = 0; i <= nx; i++) {
+    for (let j = 0; j <= ny; j++) {
+      const k = idTopo(i, j) * 3;
+      posicoes.push(posicoes[k]!, posicoes[k + 1]!, 2 * mid - posicoes[k + 2]!);
     }
   }
   for (let i = 0; i < nx; i++) {
     for (let j = 0; j < ny; j++) {
-      const a0 = id(i, j, 0), a1 = id(i + 1, j, 0), a2 = id(i + 1, j + 1, 0), a3 = id(i, j + 1, 0);
+      const a0 = idTopo(i, j), a1 = idTopo(i + 1, j), a2 = idTopo(i + 1, j + 1), a3 = idTopo(i, j + 1);
       indices.push(a0, a1, a2, a0, a2, a3);
-      const b0 = id(i, j, 1), b1 = id(i + 1, j, 1), b2 = id(i + 1, j + 1, 1), b3 = id(i, j + 1, 1);
-      indices.push(b0, b2, b1, b0, b3, b2);
+      indices.push(nTopo + a0, nTopo + a2, nTopo + a1, nTopo + a0, nTopo + a3, nTopo + a2);
+    }
+  }
+  // Perímetro (sentido anti-horário visto de cima): j = 0 (i crescente), i = nx, j = ny (i decrescente), i = 0.
+  const anel: number[] = [];
+  for (let i = 0; i < nx; i++) anel.push(idTopo(i, 0));
+  for (let j = 0; j < ny; j++) anel.push(idTopo(nx, j));
+  for (let i = nx; i > 0; i--) anel.push(idTopo(i, ny));
+  for (let j = ny; j > 0; j--) anel.push(idTopo(0, j));
+  // Faixa da costura entre a borda de cima e a de baixo.
+  for (let k = 0; k < anel.length; k++) {
+    const p0 = anel[k]!, p1 = anel[(k + 1) % anel.length]!;
+    indices.push(p0, nTopo + p0, nTopo + p1, p0, nTopo + p1, p1);
+  }
+  if (vivo) {
+    // Cordão do vivo: tubo de seção circular por todo o perímetro, centrado na costura e encostado na borda da caixa.
+    const seg = 8;
+    const base = posicoes.length / 3;
+    const centro: Array<[number, number]> = [];
+    for (const p of anel) {
+      const x = posicoes[p * 3]!, y = posicoes[p * 3 + 1]!;
+      const dx = x - cx, dy = y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      centro.push([x + (dx / d) * rv * 0.05, y + (dy / d) * rv * 0.05]);
+    }
+    const r = rv * 0.9;
+    for (let k = 0; k < centro.length; k++) {
+      const [x, y] = centro[k]!;
+      const dx = x - cx, dy = y - cy;
+      const d = Math.hypot(dx, dy) || 1;
+      for (let s = 0; s < seg; s++) {
+        const ang = (2 * Math.PI * s) / seg;
+        posicoes.push(x + (dx / d) * r * Math.cos(ang), y + (dy / d) * r * Math.cos(ang), mid + r * Math.sin(ang));
+      }
+    }
+    for (let k = 0; k < centro.length; k++) {
+      const k2 = (k + 1) % centro.length;
+      for (let s = 0; s < seg; s++) {
+        const s2 = (s + 1) % seg;
+        const q0 = base + k * seg + s, q1 = base + k2 * seg + s, q2 = base + k2 * seg + s2, q3 = base + k * seg + s2;
+        indices.push(q0, q2, q1, q0, q3, q2);
+      }
     }
   }
   return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
 }
-
 
 export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const largura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.larguraM) ? o.larguraM : 0.5);
@@ -103,8 +151,9 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const altura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.alturaM) ? o.alturaM : 0.1);
   const fofo = limiar(Number.isFinite(o.fofo) ? o.fofo : 0.6, 0, 1);
   const segmentos = Math.round(limiar(Number.isFinite(o.segmentos ?? 16) ? (o.segmentos ?? 16) : 16, 6, 32));
+  if (o.cortina === true) return gerarCortinaCaida({ largura, profundidade, altura, pregas: Number.isFinite(o.pregas ?? NaN) ? (o.pregas as number) : 10, semente: o.semente ?? 0 });
   if (o.pano === true) return gerarPanoSobreContorno({ largura, profundidade, altura, fofo, raioCanto: Number.isFinite(o.panoRaioM ?? NaN) ? (o.panoRaioM as number) : 0.04 });
-  if (o.travesseiro === true) return gerarMalhaTravesseiro(largura, profundidade, altura, fofo, segmentos);
+  if (o.travesseiro === true) return gerarMalhaTravesseiro(largura, profundidade, altura, fofo, segmentos, o.costura === true);
   const nLat = segmentos;
   const nLon = Math.min(80, Math.max(8, Math.round(segmentos * 2.5)));
   // `p` arredonda o perfil vertical (almofada de borda reta → travesseiro inflado); `q` é o quanto a planta é retangular.
@@ -168,8 +217,8 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
 export function corpoEstofado(
   id: string,
   nome: string,
-  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string; pano?: string; panoRaio?: string },
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number },
+  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string; pano?: string; panoRaio?: string; cortina?: string; pregas?: string; semente?: string },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean; pano?: boolean; panoRaioM?: number; cortina?: boolean; pregas?: number; semente?: number },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
 ): Corpo {
   const malha = gerarMalhaEstofado(iniciais);
@@ -185,6 +234,9 @@ export function corpoEstofado(
     ...(medidas.travesseiro === undefined ? {} : { travesseiro: medidas.travesseiro }),
     ...(medidas.pano === undefined ? {} : { pano: medidas.pano }),
     ...(medidas.panoRaio === undefined ? {} : { panoRaio: medidas.panoRaio }),
+    ...(medidas.cortina === undefined ? {} : { cortina: medidas.cortina }),
+    ...(medidas.pregas === undefined ? {} : { pregas: medidas.pregas }),
+    ...(medidas.semente === undefined ? {} : { semente: medidas.semente }),
   };
   return {
     id,
@@ -258,6 +310,9 @@ export function refazerEstofado(f: Familia): string | null {
     const travesseiro = verdadeiro(e.travesseiro, env);
     const pano = verdadeiro(e.pano, env);
     const panoRaio = e.panoRaio === undefined ? null : numero(e.panoRaio, env);
+    const cortina = verdadeiro(e.cortina, env);
+    const pregas = e.pregas === undefined ? null : numero(e.pregas, env);
+    const semente = e.semente === undefined ? null : numero(e.semente, env);
     if (largura === null || profundidade === null || altura === null || fofo === null || (e.segmentos !== undefined && segmentos === null)) {
       return `não foi possível avaliar o estofado do corpo “${corpo.nome}”`;
     }
@@ -272,6 +327,9 @@ export function refazerEstofado(f: Familia): string | null {
       costura: verdadeiro(e.costura, env),
       travesseiro,
       pano,
+      cortina,
+      ...(pregas === null ? {} : { pregas }),
+      ...(semente === null ? {} : { semente }),
       ...(panoRaio === null ? {} : { panoRaioM: panoRaio / 1000 }),
     });
     novos.push({ corpo, estofado: e, malha });

@@ -1,6 +1,6 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo, Perfil } from '../tiposCorpo.ts';
-import { bloco, contornoElipse, contornoOval, nova } from './novosApoio.ts';
+import { bloco, contornoElipse, nova } from './novosApoio.ts';
 import { caixa, cilindro, pernaConica, pernaQuadrada } from './geradoresFormas.ts';
 import { acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, calc, comVeio, MADEIRA, medida, opcao, veio } from './geradoresApoio.ts';
 
@@ -54,7 +54,7 @@ function pecas(): Peca[] {
       papel: 'tampo', quando: 'formato == "redondo" && borda != "chanfrada"', contorno: contornoElipse('L', 'P'), veio: 'a',
     }),
     bloco('tampoOval', 'Tampo oval', '0', '0', 'hB', 'L', 'P', 'espT', 'acab', {
-      papel: 'tampo', quando: 'formato == "oval" && borda != "chanfrada"', contorno: contornoOval('L', 'P'), veio: 'a',
+      papel: 'tampo', quando: 'formato == "oval" && borda != "chanfrada"', contorno: contornoElipse('L', 'P', 96), veio: 'a',
     }),
     bloco('pe1', 'Pé frontal esquerdo', 'lx1', 'ly1', '0', 'eP', 'eP', 'hB', E, { quando: 'posicao != "central"' }),
     bloco('pe2', 'Pé frontal direito', 'lx2', 'ly1', '0', 'eP', 'eP', 'hB', E, { quando: 'posicao != \"central\"' }),
@@ -120,7 +120,7 @@ function corpos(): Familia['corpos'] {
     },
     {
       id: 'tampoOvalCorpo', nome: 'Tampo oval', papel: 'corpo',
-      forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: (contornoOval('L', 'P') as { pontos: Array<[string, string]> }).pontos }, comprimento: 'espT', arredondarArestas: `clamp(${aresta}, 0, espT / 2 - 1)` },
+      forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: (contornoElipse('L', 'P', 96) as { pontos: Array<[string, string]> }).pontos }, comprimento: 'espT', arredondarArestas: `clamp(${aresta}, 0, espT / 2 - 1)` },
       quadro: { origem: ['0', '0', 'hB'] }, material: 'acab', ...comum('formato == "oval" && borda != "chanfrada"'),
     },
     {
@@ -135,7 +135,7 @@ function corpos(): Familia['corpos'] {
     },
     {
       id: 'tampoChanfradoOval', nome: 'Tampo oval chanfrado', papel: 'corpo',
-      forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: (contornoOval('L', 'P') as { pontos: Array<[string, string]> }).pontos }, comprimento: 'espT', chanfrarArestas: chanfro },
+      forma: { tipo: 'extrusao', perfil: { tipo: 'poligono', pontos: (contornoElipse('L', 'P', 96) as { pontos: Array<[string, string]> }).pontos }, comprimento: 'espT', chanfrarArestas: chanfro },
       quadro: { origem: ['0', '0', 'hB'] }, material: 'acab', ...comum('formato == "oval" && borda == "chanfrada"'),
     },
     // Base central (mesa de coluna): sapata, coluna e prato sob o tampo, uma peça em cima da outra.

@@ -109,6 +109,12 @@ export interface GeracaoEstofado {
   pano?: Expr;
   /** Raio (mm) das quinas do contorno do pano; ausente = 40. */
   panoRaio?: Expr;
+  /** Folha de cortina pendurada (pano caído com pregas macias); a `profundidade` é o dobro da amplitude das pregas mais a margem. */
+  cortina?: Expr;
+  /** Número de pregas da cortina; ausente = 10. */
+  pregas?: Expr;
+  /** Semente do padrão das dobras da cortina; ausente = 0. */
+  semente?: Expr;
 }
 
 export interface QuadroCorpo {
