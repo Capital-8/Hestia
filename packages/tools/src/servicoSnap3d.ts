@@ -109,12 +109,13 @@ export class ServicoSnap3D {
       cursor: calc.ponto,
       toleranciaM: tol,
       forcar: pedido.inicio ? forcar : null,
-      face: ptr.ctrl ? null : this.face,
+      // A face ativa é a do primeiro ponto de um traçado (com `inicio`); numa colocação de ponto único ela não persiste (senão a última parede apontada prenderia o ponto no plano dela).
+      face: ptr.ctrl || !pedido.inicio ? null : this.face,
       faceSobCursor: ptr.ctrl ? null : faceSob,
       lang: pedido.lang,
     });
     if (inf.eixo) this.ultimoEixo = inf.eixo;
-    if (inf.face) this.face = inf.face;
+    if (pedido.inicio && inf.face) this.face = inf.face;
 
     // Origem do cálculo (porta, tubo, aparelho) vale mais do que a inferência "livre"; referência/eixo/paralelo/face da inferência vencem a superfície.
     const origemForte = calc.origem === 'porta' || calc.origem === 'tubo' || calc.origem === 'aparelho';

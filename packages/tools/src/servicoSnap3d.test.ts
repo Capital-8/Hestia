@@ -115,3 +115,16 @@ describe('ServicoSnap3D: distância digitada com Tab', () => {
     expect(snap.campo).toBe('comprimento');
   });
 });
+
+describe('ServicoSnap3D: ponto único não herda a face de uma passagem anterior', () => {
+  it('apontar uma parede e depois o piso não prende o ponto no plano da parede', () => {
+    const ctx = cena();
+    const snap = new ServicoSnap3D();
+    const naParede: PointerInfo = { ...ptr(4, 0, 4.0), superficies3d: [{ elementId: 'parede_x', ponto: [4, -0.09, 4.0], distancia: 5 }] };
+    snap.resolver(ctx.env, naParede, { semSnaps: true });
+    expect(snap.face).toBeNull();
+    const livre = snap.resolver(ctx.env, ptr(5.5, 5.5, 3.0), { semSnaps: true });
+    expect(livre.ponto[0]).toBeCloseTo(5.5, 6);
+    expect(livre.ponto[1]).toBeCloseTo(5.5, 6);
+  });
+});

@@ -16,7 +16,7 @@ export function PlanoTrabalho3DBarra({ niveis }: { niveis: readonly { id: string
   useUi((s) => s.options.plano3d); // reage à troca de modo
   const cfg = configPlano3d();
   return (
-    <div className="plano3d-barra" data-testid="plano3d-barra">
+    <div className="plano3d-barra" data-testid="plano3d-barra" onPointerDown={(e) => e.stopPropagation()} onPointerUp={(e) => e.stopPropagation()} onPointerMove={(e) => e.stopPropagation()}>
       <Segmentado<ModoPlano3D>
         ariaLabel={t('eds_plano3d_aria')}
         value={cfg.modo}

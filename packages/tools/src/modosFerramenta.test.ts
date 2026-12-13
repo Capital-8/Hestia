@@ -1,9 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { createTool } from './index.ts';
 import { ferramentaFuncionaNaVista, ferramentasDeCorte, MODOS_DAS_FERRAMENTAS, precisaAvisoNoTresD } from './modosFerramenta.ts';
 import type { ToolId } from './registry.ts';
 import { makeEnv } from './testEnv.ts';
 
+const aqui = dirname(fileURLToPath(import.meta.url));
 const ids = Object.keys(MODOS_DAS_FERRAMENTAS) as ToolId[];
 
 describe('contrato de modos por ferramenta', () => {
@@ -11,6 +15,13 @@ describe('contrato de modos por ferramenta', () => {
     expect([...ferramentasDeCorte()].sort()).toEqual(
       ['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component'].sort(),
     );
+  });
+
+  it('a lista SECTION_TOOLS do controlador é a mesma do contrato (uma não diverge da outra)', () => {
+    const fonte = readFileSync(join(aqui, '../../../apps/web/src/editor/controller.ts'), 'utf8');
+    const linha = fonte.split('\n').find((l) => l.includes('const SECTION_TOOLS')) ?? '';
+    const noControlador = [...linha.matchAll(/'([A-Za-z]+)'/g)].map((m) => m[1]!).sort();
+    expect(noControlador).toEqual([...ferramentasDeCorte()].sort());
   });
 
   it('o declarado no 3D bate com o que a ferramenta declara em código (pick3d)', () => {

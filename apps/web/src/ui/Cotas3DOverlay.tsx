@@ -1,9 +1,9 @@
-import { useState, type ReactElement } from 'react';
+import { useEffect, useState, type ReactElement } from 'react';
 import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import { formatQuantity, unitsOf } from '@hestia/model';
 import type { CotaTemp3D, PlanoTrabalho3D } from '@hestia/tools';
-import { useCotas3d } from '../editor/cotas3d.ts';
+import { publicarCotas3d, segurarCotas3d, useCotas3d } from '../editor/cotas3d.ts';
 import { editor } from '../editor/controller.ts';
 import { useT } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
@@ -25,6 +25,30 @@ export function projetarParaTela(camera: Camera, rect: { width: number; height: 
   return { x: (tmp.x * 0.5 + 0.5) * rect.width, y: (-tmp.y * 0.5 + 0.5) * rect.height };
 }
 
+/**
+ * Posição do rótulo na tela: no meio da cota, mas nunca a menos de `AFASTAMENTO_PX` do cursor (que é a ponta `a`): o rótulo
+ * clicável não pode cobrir o ponto onde o usuário vai clicar para colocar o elemento.
+ */
+const AFASTAMENTO_PX = 40;
+export function posicaoDoRotulo(v: VistaDasCotas, c: CotaTemp3D): { x: number; y: number } | null {
+  const pa = projetarParaTela(v.camera, v.rect, c.a);
+  const pb = projetarParaTela(v.camera, v.rect, c.b);
+  if (!pa || !pb) return null;
+  let ux = pb.x - pa.x;
+  let uy = pb.y - pa.y;
+  const len = Math.hypot(ux, uy);
+  if (len < 1) {
+    // Cota quase pontual na tela: usa a direção da cota no mundo (1 m adiante) para saber para que lado afastar o rótulo.
+    const um = projetarParaTela(v.camera, v.rect, [c.a[0] + c.dir[0], c.a[1] + c.dir[1], c.a[2] + c.dir[2]]);
+    ux = um ? um.x - pa.x : 1;
+    uy = um ? um.y - pa.y : 0;
+  }
+  const n = Math.hypot(ux, uy) || 1;
+  // Metade da cota, mas nunca a menos de AFASTAMENTO_PX do cursor (cota curta: o rótulo passa do elemento, ao longo da mesma direção).
+  const d = Math.max(AFASTAMENTO_PX, len / 2);
+  return { x: pa.x + (ux / n) * d, y: pa.y + (uy / n) * d };
+}
+
 export interface VistaDasCotas {
   camera: Camera;
   rect: { width: number; height: number };
@@ -36,24 +60,26 @@ export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCota
   useUi((s) => s.previewTick); // a câmera e o cursor se movem: reprojeta
   const [aberta, setAberta] = useState<string | null>(null);
   const desenhando = useDesenhandoNo3d();
+  // Terminou a ferramenta/inserção: as cotas e o congelamento somem (não valem para a próxima).
+  useEffect(() => { if (!desenhando) publicarCotas3d(null); }, [desenhando]);
   const v = vista();
   if (!desenhando || !v || !plano || cotas.length === 0) return null;
   const units = unitsOf(editor.project);
   return (
     <div className="cotas3d" role="group" aria-label={t('eds_cota3d_aria')} data-testid="cotas3d">
       {cotas.map((c) => {
-        const meio = [(c.a[0] + c.b[0]) / 2, (c.a[1] + c.b[1]) / 2, (c.a[2] + c.b[2]) / 2];
-        const pos = projetarParaTela(v.camera, v.rect, meio);
+        const pos = posicaoDoRotulo(v, c);
         if (!pos) return null;
         const estilo = vars({ '--x': `${Math.round(pos.x)}px`, '--y': `${Math.round(pos.y)}px` });
         if (aberta === c.key) {
           return (
-            <span key={c.key} className="cota3d cota3d-edita" style={estilo} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setAberta(null); } }} onPointerDown={(e) => e.stopPropagation()}>
+            <span key={c.key} className="cota3d cota3d-edita" style={estilo} onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setAberta(null); segurarCotas3d(false); } }} onPointerDown={(e) => e.stopPropagation()}>
               <CampoNumero
                 value={c.valor}
                 quantity="length"
                 onCommit={(valor) => {
                   setAberta(null);
+                  segurarCotas3d(false);
                   if (valor >= 0) aoDigitar(c, valor, plano);
                 }}
               />
@@ -69,7 +95,9 @@ export function Cotas3DOverlay({ vista, aoDigitar }: { vista: () => VistaDasCota
             title={t('eds_cota3d_editar')}
             data-testid={`cota3d-${c.direcao}`}
             onPointerDown={(e) => e.stopPropagation()}
-            onClick={() => setAberta(c.key)}
+            onPointerEnter={() => segurarCotas3d(true)}
+            onPointerLeave={() => segurarCotas3d(false)}
+            onClick={() => { segurarCotas3d(true); setAberta(c.key); }}
           >
             {formatQuantity(units, 'length', c.valor)}
           </button>

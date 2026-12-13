@@ -207,7 +207,11 @@ export class ComponentTool extends ToolBase {
    */
   private instancia3d(familia: Familia, p: PointerInfo, id: string): { c: Component; r: ResultadoSnap3D } {
     const r = this.resolverPonto3d(p);
-    const apontou = r.origem !== 'plano' || Math.abs(r.z) > 1e-9;
+    // Peça de teto apontada para o TOPO de uma laje/piso (face de cima): a cota apontada é a do piso do pavimento, não a do forro;
+    // a luminária fica na cota do forro do nível. Apontar para a face de baixo da laje (ou Ctrl travando a cota) vale como apontado.
+    const deTeto = zInicialNoNivel(this.env.project(), familia, r.levelId, resolverComponente(this.env.project(), { id, kind: 'component', familyId: familia.id, typeId: this.env.options().componentTypeId ?? null, levelId: r.levelId, order: 0, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: '' } as Component).env) !== null;
+    const noTopo = r.plano.modo === 'face' && r.plano.normal[2] > 0.5 && r.origem === 'superficie' && !p.ctrl;
+    const apontou = (r.origem !== 'plano' || Math.abs(r.z) > 1e-9) && !(deTeto && noTopo);
     return { c: this.draft(familia, { x: r.x, y: r.y }, id, apontou ? r.z : undefined, r.levelId), r };
   }
 

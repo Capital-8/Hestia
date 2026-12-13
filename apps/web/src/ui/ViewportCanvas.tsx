@@ -1230,15 +1230,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const rect = host.current!.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return;
     const ptr = montarPointer3d(model.current.orbit.camera, model.current.scene, rect, s, mods, (id) => editor.bloqueadoNaVista(id), levelElevation(editor.project, useUi.getState().levelId));
-    moverInsercaoComPonteiro(ptr, semEncaixe);
+    moverInsercaoComPonteiro(ptr, semEncaixe, s);
   };
   /** Núcleo da inserção 3D a partir de um ponteiro já montado (do mouse ou sintético, quando uma cota é digitada). */
-  const moverInsercaoComPonteiro = (ptr: PointerInfo, semEncaixe: boolean): void => {
+  const moverInsercaoComPonteiro = (ptr: PointerInfo, semEncaixe: boolean, pontoPx?: Pt): void => {
     const cam = model.current.orbit.camera;
     const ativa = useInsercaoBloco.getState().ativo;
     const pv = previaDoPlano3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), useI18n.getState().lang);
     planoSegs.current = pv?.segs ?? [];
-    publicarCotas3d(pv);
+    publicarCotas3d(pv, pontoPx);
     const r = pontoDeInsercao3d(editor.project, useUi.getState().levelId, ptr, configPlano3d(), Boolean(ativa && (ativa.familia.hospedagem === 'parede' || ativa.posePrevia)));
     moverInsercaoBloco(r.ponto, {
       semEncaixe,
@@ -1356,9 +1356,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       if (editor.activeTool.preview3d && r && r.width > 0 && r.height > 0) {
         const elev = levelElevation(editor.project, paneState().levelId);
         const ptr3d = montarPointer3d(model.current.orbit.camera, model.current.scene, r, s, m, (id) => editor.bloqueadoNaVista(id), elev);
+        // Só com ?debug=1: o e2e confere o ponteiro 3D (raio e superfícies) que a ferramenta recebeu.
+        if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestiaPtr3d: ptr3d });
         const pv = previaDoPlano3d(editor.project, paneState().levelId, ptr3d, configPlano3d(), useI18n.getState().lang);
         planoSegs.current = pv?.segs ?? [];
-        publicarCotas3d(pv);
+        publicarCotas3d(pv, s);
         return ptr3d;
       }
       const el = elementoSelecionavel3d(s);

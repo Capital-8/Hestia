@@ -53,6 +53,8 @@ export class TuboTool extends ToolBase {
   /** Eixo escolhido pelas setas; Shift trava o último eixo inferido. */
   private eixoForcado: Eixo3D | null = null;
   private ultimoEixo: Eixo3D | null = null;
+  /** Eixo do mundo que a inferência do ponto atual escolheu (a prévia pinta a guia: X vermelho, Y verde, Z azul). */
+  private eixoDaGuia: Eixo3D | null = null;
   /** Face do primeiro clique: o traçado continua no plano dela enquanto o cursor não apontar outra face. */
   private face3d: Face3D | null = null;
   /** Dica da inferência 3D (eixo, face, referência) para a prévia. */
@@ -181,6 +183,7 @@ export class TuboTool extends ToolBase {
   /** Ponto do cursor: captura geral, trava de eixo (Shift ou Orto) e encaixe numa ligação aberta compatível. */
   private ponto(p: PointerInfo, ctx: ContextoTraco, ehFim: boolean): PontoTubo {
     this.eixoAtivo = null;
+    this.eixoDaGuia = null;
     this.rotulo3d = null;
     const q = quadroAtivo(this.env);
     if (q) {
@@ -200,6 +203,7 @@ export class TuboTool extends ToolBase {
       });
       this.porta = r.porta; this.meio = r.meio; this.cursor3d = r.cursor3d;
       this.rotulo3d = r.rotulo ?? null;
+      this.eixoDaGuia = r.eixo ?? null;
       if (r.eixo) this.ultimoEixo = r.eixo;
       if (r.face) this.face3d = r.face;
       if (r.rotuloEixo && this.inicio) {
@@ -321,6 +325,7 @@ export class TuboTool extends ToolBase {
         const comprimento = Math.hypot(pt.xyz[0] - this.inicio.xyz[0], pt.xyz[1] - this.inicio.xyz[1], pt.xyz[2] - this.inicio.xyz[2]);
         const medida = formatQuantity(unitsOf(this.env.project()), 'length', comprimento);
         const ptAbs = paraAbsoluto(this.env.project(), this.env.levelId(), pt.xyz);
+        if (this.eixoDaGuia) this.segs3d.push({ a: paraAbsoluto(this.env.project(), this.env.levelId(), this.inicio.xyz), b: ptAbs, eixo: this.eixoDaGuia });
         this.segs3d.push({ a: ptAbs, b: ptAbs, point: ptAbs, label: this.rotulo3d ? `${this.rotulo3d} · ${medida}` : medida });
       }
     } else {

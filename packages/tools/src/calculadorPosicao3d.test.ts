@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   createEmptyProject,
+  FAMILIA_ARMARIO,
   familiaDaBiblioteca,
   isComponent,
   levelElevation,
@@ -79,19 +80,20 @@ describe('Componente no 3D: prévia = clique', () => {
   it('modo face na laje do pavimento 2 com o térreo ativo: prévia e peça saem no pavimento 2 (z abs 3,0), nível 1, z 0', () => {
     const ctx = ambiente('lv_0');
     ctx.env.options().plano3d = { modo: 'face' };
-    const f = familiaDaBiblioteca('fam_luz_plafon')!;
-    ctx.store.exec({ type: 'upsertFamily', family: structuredClone(f) });
+    const f = { ...structuredClone(FAMILIA_ARMARIO), id: 'fam_armario_3d', nome: 'Armário 3D', categoria: 'equipamento' as const, ligacoes: [] };
+    ctx.store.exec({ type: 'upsertFamily', family: f });
     ctx.env.options().componentFamilyId = f.id;
     const t = tool('component', ctx.env);
     const p = sobreLaje(4, 4);
     t.move(p);
     const previa = t.preview3d?.() ?? [];
     expect(previa.length).toBeGreaterThan(0);
+    expect(previa.find((s) => s.point)!.point![2]).toBeCloseTo(3.0, 5);
     t.click(p);
-    const lum = comps(ctx).find((c) => c.familyId === 'fam_luz_plafon')!;
-    expect(lum.levelId).toBe('lv_1');
-    expect(lum.z + levelElevation(ctx.store.project, lum.levelId)).toBeCloseTo(3.0, 5);
-    expect(lum.z).toBeCloseTo(0, 5);
+    const peca = comps(ctx).find((c) => c.familyId === f.id)!;
+    expect(peca.levelId).toBe('lv_1');
+    expect(peca.z + levelElevation(ctx.store.project, peca.levelId)).toBeCloseTo(3.0, 5);
+    expect(peca.z).toBeCloseTo(0, 5);
   });
 
   it('luminária de teto sem superfície nasce no forro do nível (não no piso), igual na prévia e no clique; a caixa aparece na prévia', () => {
@@ -193,5 +195,29 @@ describe('cota temporária editada move o elemento (clicar e digitar)', () => {
     expect(lum.y).toBeCloseTo(novo[1], 6);
     const depois = cotasDoPlano(ctx.store.project, plano, [novo[0], novo[1], 3.0]).find((c) => c.direcao === 'v-')!;
     expect(depois.valor).toBeCloseTo(1.5, 6);
+  });
+});
+
+describe('luminária de teto apontada para o topo da laje (modo face)', () => {
+  it('fica na cota do forro do pavimento (não no piso); apontando a face de baixo da laje vale a cota apontada', () => {
+    const ctx = ambiente('lv_0');
+    ctx.env.options().plano3d = { modo: 'face' };
+    ctx.env.options().caixaNoForro = false;
+    const f = familiaDaBiblioteca('fam_luz_plafon')!;
+    ctx.store.exec({ type: 'upsertFamily', family: structuredClone(f) });
+    ctx.env.options().componentFamilyId = f.id;
+    const t = tool('component', ctx.env);
+    t.click(sobreLaje(4, 4));
+    const lum = comps(ctx).find((c) => c.familyId === 'fam_luz_plafon')!;
+    expect(lum.levelId).toBe('lv_1');
+    expect(lum.z).toBeGreaterThan(2.5); // forro do pavimento 2 (pé-direito ~3,0): antes ficava em z = 0 (no piso)
+    expect(lum.z).toBeLessThan(3.2);
+    // face de baixo da laje (raio de baixo para cima): vale a cota apontada (z = base da laje - 0 no nível)
+    const baixoDaLaje: PointerInfo = { raw: { x: 2, y: 2 }, shift: false, ctrl: false, alt: false, ray3d: { origem: [2, 2, -4], direcao: [0, 0, 1] }, superficies3d: [{ elementId: 'sl_p2', ponto: [2, 2, 2.88], distancia: 6.9 }], hit3d: 'sl_p2', hitZ: 2.88 };
+    t.click(baixoDaLaje);
+    const outras = comps(ctx).filter((c) => c.familyId === 'fam_luz_plafon');
+    expect(outras).toHaveLength(2);
+    const sob = outras.find((c) => Math.abs(c.x - 2) < 0.5 || Math.abs(c.y - 2) < 0.5)!;
+    expect(sob.z + levelElevation(ctx.store.project, sob.levelId)).toBeCloseTo(2.88, 2);
   });
 });
