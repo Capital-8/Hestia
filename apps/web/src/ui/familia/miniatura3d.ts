@@ -35,7 +35,7 @@ export function miniatura3dEmCache(f: Familia): string | null {
 }
 
 /** Gera (ou devolve do cache) a imagem 3D do tipo padrão da família; `null` sem WebGL. */
-export function miniatura3dDaFamilia(f: Familia, largura = 260, altura = 180): string | null {
+export function miniatura3dDaFamilia(f: Familia, largura = 520, altura = 360): string | null {
   const guardada = cache.get(f.id);
   if (guardada !== undefined) return guardada;
   try {
@@ -96,7 +96,7 @@ function enquadrarImagem(origem: HTMLCanvasElement): string | null {
     }
   }
   if (x1 < x0 || y1 < y0) return null;
-  const margem = 8;
+  const margem = 10;
   x0 = Math.max(0, x0 - margem);
   y0 = Math.max(0, y0 - margem);
   x1 = Math.min(w - 1, x1 + margem);
