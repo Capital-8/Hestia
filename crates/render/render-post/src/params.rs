@@ -222,6 +222,22 @@ impl ToneParams {
         }
     }
 
+    /// Empacota supressão de dither (bit 0) e força de aparência noturna 0..1 (bits 1..8) em `dither[2]`.
+    /// Quando `strength <= 0.0`, mantém exatamente `0.0` ou `1.0` como antes.
+    #[must_use]
+    pub fn with_night_look(mut self, suppress_bayer: bool, strength: f32) -> Self {
+        let s = strength.clamp(0.0, 1.0);
+        let bit0 = u32::from(suppress_bayer);
+        let encoded = if s <= 0.0 {
+            bit0
+        } else {
+            let q = (s * 255.0).round() as u32;
+            bit0 | (q.max(1) << 1)
+        };
+        self.dither[2] = encoded as f32;
+        self
+    }
+
     /// Ativa nitidez leve anti-ringing (`tone.dither.y`) direto no passe `tonemap` quando a prévia
     /// usa escala reduzida (`G-upscale`), evitando uma passada intermediária inteira em VRAM.
     #[must_use]
@@ -457,5 +473,18 @@ mod tests {
             ToneParams::from_settings(&settings).bloom,
             ToneParams::from_settings(&settings).without_grade_look().bloom
         );
+    }
+
+    #[test]
+    fn night_look_empacota_sem_alterar_caminho_diurno() {
+        let base = ToneParams::from_settings(&render_core::settings::RenderSettings::default());
+        assert_eq!(base.with_night_look(false, 0.0).dither[2], 0.0);
+        assert_eq!(base.with_night_look(true, 0.0).dither[2], 1.0);
+        let on = base.with_night_look(false, 1.0).dither[2] as u32;
+        assert_eq!(on & 1, 0);
+        assert_eq!(on >> 1, 255);
+        let both = base.with_night_look(true, 0.5).dither[2] as u32;
+        assert_eq!(both & 1, 1);
+        assert!((both >> 1) >= 127);
     }
 }

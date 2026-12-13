@@ -25,6 +25,7 @@
 //! 3. o disco solar pode passar do teto do `Rgba16Float`; ele é limitado na composição.
 
 use bytemuck::{Pod, Zeroable};
+use render_atmosphere::astronomy::CelestialState;
 use render_atmosphere::climate::{effective_clouds_for, EffectiveClouds};
 use render_atmosphere::cloud_gpu_job::{plan_cloud_gpu, CloudGpuPoll, CloudJobStatus, CloudsGpuJob};
 use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
@@ -36,7 +37,7 @@ use render_atmosphere::clouds_cache::{
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
-use render_atmosphere::gpu_params::{SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
+use render_atmosphere::gpu_params::{AstroUniform, SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
 use render_atmosphere::ibl::IblCloudInputs;
 use render_atmosphere::params::{
     CLOUD_STEPS_DRAFT, CLOUD_STEPS_HIGH, CLOUD_STEPS_MAX, CLOUD_STEPS_MEDIUM, FOG_STEPS_DRAFT, FOG_STEPS_HIGH, FOG_STEPS_MAX, FOG_STEPS_MEDIUM,
@@ -165,6 +166,54 @@ pub struct CloudPreviewSnapshot {
 #[must_use]
 pub fn project_seconds(settings: &RenderSettings) -> f32 {
     (settings.atmosphere.time_of_day * 3600.0) as f32
+}
+
+/// Iluminação física das nuvens pelo Sol ou pela Lua à noite (com cor de horizonte/eclipse lunar).
+#[must_use]
+pub fn cloud_lighting_from_celestial(settings: &RenderSettings, celestial: &CelestialState) -> CloudLighting {
+    let mut lighting = CloudLighting::from_settings(settings);
+    let solar_obsc = celestial.eclipse.solar_obscuration as f32;
+    if solar_obsc > 0.001 {
+        let unc = (1.0 - solar_obsc).clamp(0.0005, 1.0);
+        let sky_unc = unc.max(0.002);
+        for c in 0..3 {
+            lighting.sun_irradiance[c] *= unc;
+            lighting.sky_irradiance[c] *= sky_unc;
+            lighting.sky_irradiance_top[c] *= sky_unc;
+            lighting.ground_irradiance[c] *= unc.max(0.002);
+        }
+    }
+    let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
+    let moon_elev_deg = celestial.moon.elevation_apparent_rad.to_degrees() as f32;
+    let moon_i = (settings.atmosphere.sun.moon_intensity as f32).max(0.0) * settings.sun_intensity();
+    if sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && moon_i > 0.0 {
+        let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
+        if e_moon > 0.0 {
+            let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
+            let sun_gone = ((-sun_elev_deg - 0.8) / 1.2).clamp(0.0, 1.0);
+            let w = moon_up * sun_gone;
+            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+            let base_tint = [1.0 + 0.40 * hor_warm, 1.0 - 0.20 * hor_warm, 1.0 - 0.65 * hor_warm];
+            let ecl_tint = [1.45, 0.25, 0.04];
+            lighting.sun_direction = celestial.moon.dir_world;
+            for c in 0..3 {
+                let t = (base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb).max(0.02);
+                lighting.sun_irradiance[c] = e_moon * w * t;
+                let sky_m = e_moon * w * 0.09 * [0.75, 0.90, 1.25][c];
+                lighting.sky_irradiance[c] = sky_m;
+                lighting.sky_irradiance_top[c] = sky_m * 0.85;
+                lighting.ground_irradiance[c] = 0.1 * (e_moon * w * 0.5 + sky_m);
+            }
+        }
+    }
+    lighting
+}
+
+/// Versão a partir apenas de `RenderSettings` (para chaves e cache de captura).
+#[must_use]
+pub fn cloud_lighting_for_frame(settings: &RenderSettings) -> CloudLighting {
+    cloud_lighting_from_celestial(settings, &CelestialState::from_settings(settings))
 }
 
 /// Quanto a hora do projeto desloca/evolui as nuvens, em time-lapse: 1 h do relógio do projeto
@@ -1296,6 +1345,12 @@ pub struct AtmosphereLink {
     /// W41: quadros de prévia já codificados (o passe de nuvens só é instalado a partir do 2º,
     /// depois de o 1º quadro sem nuvens já ter sido submetido/publicado).
     preview_frames: u32,
+    /// Pré-exposição HDR da cena (`S_scene = 2^pre_exp_stops`, 1,0 de dia/poente).
+    pre_exp_scale: f32,
+    /// `true` quando o céu astronômico físico está alimentando `SkyGpu`.
+    astro_active: bool,
+    /// Sobrescrita de iluminação noturna/eclipse para as nuvens.
+    cloud_lighting_override: Option<CloudLighting>,
 }
 
 impl AtmosphereLink {
@@ -1583,7 +1638,24 @@ impl AtmosphereLink {
             live_idle_frames: 0,
             shadow_live_seeded: 0,
             preview_frames: 0,
+            pre_exp_scale: 1.0,
+            astro_active: false,
+            cloud_lighting_override: None,
         })
+    }
+
+    /// Configura estado astronômico (Lua, Sol real, eclipses), pré-exposição noturna e luz lunar das nuvens.
+    pub fn set_frame_astronomy(
+        &mut self,
+        queue: &wgpu::Queue,
+        astro: &AstroUniform,
+        pre_exp_scale: f32,
+        cloud_lighting: Option<CloudLighting>,
+    ) {
+        self.pre_exp_scale = pre_exp_scale;
+        self.astro_active = astro.night_params[3] > 0.5;
+        self.cloud_lighting_override = cloud_lighting;
+        self.sky.set_astronomy(queue, astro);
     }
 
     /// F6: informa se a prévia está em refino estacionário (`idle_refining = true`) para congelar
@@ -1703,7 +1775,8 @@ impl AtmosphereLink {
         sky_params: &SkyParams,
         sky_scale: f32,
     ) {
-        self.sky.encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING * sky_scale);
+        self.sky
+            .encode_capture(queue, encoder, target, sky_params, SKY_RADIANCE_TO_WORKING * sky_scale * self.pre_exp_scale);
     }
 
     /// `true` quando o cache de direção corrente já completou uma geração.
@@ -1736,7 +1809,7 @@ impl AtmosphereLink {
         Some(IblCloudInputs {
             radiance: clouds.radiance_view(),
             transmittance: clouds.transmittance_view(),
-            scale: SKY_RADIANCE_TO_WORKING,
+            scale: SKY_RADIANCE_TO_WORKING * self.pre_exp_scale,
             fade: self.cloud_ibl_fade,
         })
     }
@@ -2013,7 +2086,9 @@ impl AtmosphereLink {
                         perfil_log(&format!("encode_sky: até antes_lighting {ms:.1} ms"));
                     }
                 }
-                let lighting = CloudLighting::from_settings(settings);
+                let lighting = self
+                    .cloud_lighting_override
+                    .unwrap_or_else(|| cloud_lighting_for_frame(settings));
                 {
                     let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
                     if ms > 50.0 {
@@ -2288,10 +2363,20 @@ impl AtmosphereLink {
             inv_view_proj,
             camera_pos: [camera_pos[0], camera_pos[1], camera_pos[2], 1.0],
             // W68: `skyIntensity` multiplica o céu visível (a captura do IBL usa a mesma escala).
-            params: [SKY_RADIANCE_TO_WORKING * settings.sky_intensity(), clouds_on, night, cloud_light_scale],
+            params: [
+                SKY_RADIANCE_TO_WORKING * settings.sky_intensity() * self.pre_exp_scale,
+                clouds_on,
+                night,
+                cloud_light_scale,
+            ],
             cloud_shift: [cloud_shift_vec[0], cloud_shift_vec[1], cloud_layer_m, cloud_flow_param],
             cloud_live,
-            cloud_fade: [cloud_fade, if live_on { 1.0 } else { 0.0 }, 0.0, 0.0],
+            cloud_fade: [
+                cloud_fade,
+                if live_on { 1.0 } else { 0.0 },
+                if self.astro_active { 1.0 } else { 0.0 },
+                0.0,
+            ],
         };
         {
             let ms = perfil_t0.elapsed().as_secs_f64() * 1e3;
@@ -2347,7 +2432,7 @@ impl AtmosphereLink {
         }
 
         // Irradiância difusa 1×1: física (lx) → interface do `screen.wgsl`.
-        let scale: [f32; 4] = [SKY_IRRADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        let scale: [f32; 4] = [SKY_IRRADIANCE_TO_WORKING * self.pre_exp_scale, 0.0, 0.0, 0.0];
         queue.write_buffer(&self.irradiance_uniform, 0, bytemuck::bytes_of(&scale));
         let irradiance_bind = device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.atmosphere.irradiance.textures"),
@@ -2409,7 +2494,7 @@ impl AtmosphereLink {
             self.set_capture_visible_cloud_blocks(visible_blocks);
         }
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
-        let lighting = CloudLighting::from_settings(settings);
+        let lighting = cloud_lighting_for_frame(settings);
         let center = shadow_center(camera_pos);
         let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
         let clouds = self.clouds.as_mut()?;
@@ -2436,7 +2521,7 @@ impl AtmosphereLink {
             return true;
         };
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
-        let lighting = CloudLighting::from_settings(settings);
+        let lighting = cloud_lighting_for_frame(settings);
         let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos));
         clouds.is_current_for(key, CLOUD_CACHE_ACCUM_SAMPLES)
     }
@@ -2512,7 +2597,7 @@ impl AtmosphereLink {
                 depth_or_array_layers: 1,
             },
         );
-        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING, 0.0, 0.0, 0.0];
+        let params: [f32; 4] = [SKY_RADIANCE_TO_WORKING * self.pre_exp_scale, 0.0, 0.0, 0.0];
         queue.write_buffer(&self.fog_uniform, 0, bytemuck::bytes_of(&params));
         let result_view = self.fog.as_ref().expect("névoa criada").result_view();
         let bind = device.create_bind_group(&wgpu::BindGroupDescriptor {

@@ -238,7 +238,8 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     // Crepúsculo/poente: aquece o ambiente das sombras das nuvens (R bem acima de G e sem matar a luminância),
     // evitando que nuvens escuras no HDR caiam para cinza-amarelado/oliva após o tonemap.
     let overcast = smoothstep(0.6, 0.95, frame.cloud.z);
-    let low_sun_a = 1.0 - smoothstep(0.0, 0.22, frame.sun_dir.z);
+    let moon_night = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let low_sun_a = (1.0 - smoothstep(0.0, 0.22, frame.sun_dir.z)) * (1.0 - moon_night);
     let high_sun_clear = smoothstep(0.50, 0.68, frame.sun_dir.z) * (1.0 - overcast);
     let sky_mix = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, rel);
     let sky_lum = dot(sky_mix, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -261,7 +262,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let occ_ov = 1.0 - overcast * 0.58 * smoothstep(0.22, 0.86, col.x * (0.40 + 0.60 * col.y) * (1.0 - rel));
     let occ_dusk = 1.0 - 0.82 * low_sun_a * (1.0 - overcast) * smoothstep(0.18, 0.68, col.x);
     let occ = (1.0 - overcast * 0.48 * smoothstep(0.55, 0.95, thick_above)) * (1.0 - partial_occ) * occ_ov * occ_dusk;
-    let low_sun = 1.0 - smoothstep(-0.05, 0.22, frame.sun_dir.z);
+    let low_sun = (1.0 - smoothstep(-0.05, 0.22, frame.sun_dir.z)) * (1.0 - moon_night);
     let dusk_twilight = smoothstep(-0.10, -0.02, frame.sun_dir.z);
     // Céu do poente ilumina só as bordas muito finas, mantendo núcleos escuros contra o céu em brasa.
     let dusk_thin = 1.0 - 0.90 * smoothstep(0.18, 0.64, col.x);
@@ -656,8 +657,9 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     }
     let ratio = vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w);
     let sun_light = sun_octaves(0.002, phases);
-    // Sol baixo sem sair do horizonte mantém laranja nos cirros; abaixo de zero suaviza para crepúsculo limpo.
-    let low_sun = (1.0 - smoothstep(0.0, 0.24, frame.sun_dir.z)) * smoothstep(-0.04, 0.02, frame.sun_dir.z);
+    // Sol baixo sem sair do horizonte mantém laranja nos cirros; abaixo de zero ou sob luz lunar preserva cor neutra/fria.
+    let moon_night = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    let low_sun = (1.0 - smoothstep(0.0, 0.24, frame.sun_dir.z)) * smoothstep(-0.04, 0.02, frame.sun_dir.z) * (1.0 - moon_night);
     let tint = mix(vec3<f32>(1.0), vec3<f32>(2.35, 0.52, 0.14), low_sun);
     let sky_ci_lum = dot(frame.sky_light_top.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let sky_ci = mix(frame.sky_light_top.rgb, vec3<f32>(sky_ci_lum * 0.95, sky_ci_lum * 0.56, max(frame.sky_light_top.b, sky_ci_lum * 1.12)), 0.8 * low_sun);
@@ -688,6 +690,20 @@ fn march_layers(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
     out.cumulus_tau = (cu.raw_tau + al.raw_tau) * fade;
     out.cirrus_tau = ci.cirrus_tau * fade;
     out.base_cov = clamp(max(cu.cov, al.cov * 0.7), 0.0, 1.0) * fade;
+    // Coroa difrativa e halo de 22° ao redor da Lua atrás de nuvens finas/cirros.
+    let moon_night_top = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+    if (moon_night_top > 0.01 && sun.z > -0.02 && mu > 0.75) {
+        let tot_tau = out.cumulus_tau + out.cirrus_tau;
+        let thin_bell = tot_tau * exp(-tot_tau * 1.15);
+        if (thin_bell > 1e-4) {
+            let theta = acos(clamp(mu, -1.0, 1.0));
+            let inner = exp(-theta * 26.0) * vec3<f32>(1.15, 0.96, 0.74);
+            let ring_w = exp(-theta * 18.0) * smoothstep(0.008, 0.024, theta);
+            let rainbow = 0.5 + 0.5 * vec3<f32>(cos(theta * 54.0), cos(theta * 64.0), cos(theta * 76.0));
+            let ci_halo = exp(-pow((theta - 0.384) / 0.032, 2.0)) * (out.cirrus_tau * exp(-out.cirrus_tau)) * vec3<f32>(0.90, 0.96, 1.05);
+            out.radiance += (inner + rainbow * ring_w * 0.65 + ci_halo) * frame.sun_light.rgb * (2.6 * thin_bell * moon_night_top);
+        }
+    }
     if (fade > 0.001) {
         let mid_p = vec3<f32>(0.0, 0.0, frame.cloud.x + 0.5 * ly_thick());
         let ref_rgb = frame.sun_light.rgb * 0.15 + ly_ambient(mid_p, vec2<f32>(1.0, 1.0));

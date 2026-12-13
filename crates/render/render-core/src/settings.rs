@@ -1080,7 +1080,7 @@ impl Exposure {
 
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.exposure.target", self.target, 0.05, 0.95, push);
-        range("atmosphere.exposure.ev", self.ev, -5.0, 5.0, push);
+        range("atmosphere.exposure.ev", self.ev, -18.0, 10.0, push);
         range("atmosphere.exposure.adaptationSpeed", self.adaptation_speed, 0.1, 10.0, push);
         if let Some(mode) = self.mode {
             if mode.is_auto() != self.auto {
@@ -1105,6 +1105,9 @@ pub struct Grade {
     /// os projetos antigos se passasse a valer). Mantido por compatibilidade.
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
+    /// Aparência perceptual noturna (padrão ligada quando ausente).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_look: Option<bool>,
 }
 
 impl Default for Grade {
@@ -1118,11 +1121,17 @@ impl Default for Grade {
             bloom: 0.1,
             lens_flare: 0.1,
             chromatic_aberration: 0.0,
+            night_look: None,
         }
     }
 }
 
 impl Grade {
+    /// Aparência noturna efetiva (padrão ligada).
+    #[must_use]
+    pub fn effective_night_look(&self) -> bool {
+        self.night_look.unwrap_or(true)
+    }
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         range("atmosphere.grade.saturation", self.saturation, 0.0, 2.0, push);
         range("atmosphere.grade.colorTemperature", self.color_temperature, 2000.0, 12_000.0, push);
@@ -2287,5 +2296,21 @@ mod tests {
         assert!(!off.quality.ai_denoise_enabled());
         assert_eq!(off.validate(), Vec::new());
         assert_ne!(off.settings_hash(), LEGACY_HASH);
+    }
+
+    #[test]
+    fn night_look_e_aditivo_e_ev_aceita_faixa_noturna() {
+        let legacy_s = legacy();
+        assert!(legacy_s.atmosphere.grade.effective_night_look());
+        assert_eq!(legacy_s.settings_hash(), LEGACY_HASH);
+        assert!(!legacy_s.to_canonical_string().contains("\"nightLook\""));
+
+        let mut value: serde_json::Value = serde_json::from_str(LEGACY_JSON).expect("JSON");
+        value["atmosphere"]["exposure"]["ev"] = serde_json::json!(-15.0);
+        value["atmosphere"]["grade"]["nightLook"] = serde_json::json!(false);
+        let night = RenderSettings::from_json_str(&value.to_string()).expect("config noturna");
+        assert!(!night.atmosphere.grade.effective_night_look());
+        assert_eq!(night.atmosphere.exposure.ev, -15.0);
+        assert_eq!(night.validate(), Vec::new());
     }
 }

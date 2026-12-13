@@ -32,6 +32,9 @@
 
 use std::time::Instant;
 
+use render_atmosphere::astronomy::CelestialState;
+use render_atmosphere::clouds_cpu::CloudLighting;
+use render_atmosphere::gpu_params::AstroUniform;
 use render_atmosphere::ibl::{cloud_patch_plan, IblGpu, IblInputs, IblPlan, SkyIblKey, PREFILTER_BASE_SIZE, PREFILTER_FORMAT};
 use render_atmosphere::{solar, SkyParams};
 use render_core::scene::{SceneHash, SceneSnapshot};
@@ -229,11 +232,171 @@ pub const fn frame_settling(clouds: bool, exposure: bool, temporal_warmup: u32) 
 
 /// `ToneParams` do tonemap da captura: EV congelado quando a exposição é automática, senão o EV dos settings.
 /// O tonemap final e o tonemap rápido dos blocos ao vivo usam a MESMA função (exposição e cor idênticas).
-fn capture_tone_params(settings: &RenderSettings, frozen_ev: Option<f32>) -> ToneParams {
+fn capture_tone_params_with_sky(
+    settings: &RenderSettings,
+    frozen_ev: Option<f32>,
+    pre_exp_stops: f32,
+    night_look_strength: f32,
+) -> ToneParams {
     let auto_exposure = settings.atmosphere.exposure.effective_mode().is_auto();
-    match frozen_ev {
+    let tone = match frozen_ev {
         Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
-        _ => ToneParams::from_settings(settings),
+        _ => ToneParams::from_settings(settings).with_exposure_ev(settings.atmosphere.exposure.ev as f32 + pre_exp_stops),
+    };
+    tone.with_night_look(false, night_look_strength)
+}
+
+/// Estado completo de céu, astronomia, luz direcional (Sol ou Lua), nuvens e pré-exposição noturna do quadro.
+struct FrameSkyState {
+    /// Parâmetros físicos de iluminação de cena (direção solar ou lunar para sombras, IBL, direto e DDGI; escalado por `S_scene`).
+    light_sky: SkyParams,
+    /// Parâmetros passados ao `SkyGpu` (direção sempre solar real; a Lua entra via `astro`).
+    atm_sky: SkyParams,
+    astro: AstroUniform,
+    cloud_lighting: CloudLighting,
+    pre_exp_stops: f32,
+    pre_exp_scale: f32,
+    daylight: f32,
+    solar_obscuration: f32,
+    night_ev_limit: f32,
+    night_ev_cap: Option<f32>,
+    night_look_strength: f32,
+    ibl_dir: [f32; 3],
+}
+
+fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::scene::SceneLight]) -> FrameSkyState {
+    let celestial = CelestialState::from_settings(settings);
+    let mut atm_sky = SkyParams::from_settings(settings);
+    atm_sky.sun_direction = celestial.sun.dir_world;
+    let solar_obsc = celestial.eclipse.solar_obscuration as f32;
+    if solar_obsc > 0.001 {
+        let unc = (1.0 - solar_obsc).clamp(0.0005, 1.0);
+        let sky_unc = unc.max(0.002);
+        for c in &mut atm_sky.sun_color {
+            *c *= unc;
+        }
+        for v in atm_sky
+            .zenith
+            .iter_mut()
+            .chain(atm_sky.horizon.iter_mut())
+            .chain(atm_sky.irradiance.iter_mut())
+        {
+            *v *= sky_unc;
+        }
+    }
+    let mut light_sky = atm_sky;
+    let sun_elev_deg = celestial.sun.elevation_apparent_rad.to_degrees() as f32;
+    let moon_elev_deg = celestial.moon.elevation_apparent_rad.to_degrees() as f32;
+    let sun_cfg = &settings.atmosphere.sun;
+    let moon_i = (sun_cfg.moon_intensity as f32).max(0.0) * settings.sun_intensity();
+    let sky_scale = settings.sky_intensity();
+    let daylight = solar::ramp(sun_elev_deg, -8.0, 4.0);
+    let moon_up = ((moon_elev_deg + 0.3) / 1.0).clamp(0.0, 1.0);
+    let sun_gone = ((-sun_elev_deg - 0.8) / 1.2).clamp(0.0, 1.0);
+    let e_moon = celestial.moon.illuminance_lux as f32 * moon_i;
+    let moon_dir_active = sun_elev_deg < -0.8 && moon_elev_deg > -0.3 && e_moon > 0.0;
+    if sun_elev_deg < -0.8 {
+        if moon_dir_active {
+            let w = moon_up * sun_gone;
+            light_sky.sun_direction = celestial.moon.dir_world;
+            let direct_base =
+                (e_moon / std::f32::consts::PI) * crate::atmosphere_link::SKY_RADIANCE_TO_WORKING * w;
+            let hor_warm = (1.0 - (moon_elev_deg / 10.0).clamp(0.0, 1.0)).powi(2);
+            let umb = celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32;
+            let base_tint = [0.93 + 0.42 * hor_warm, 0.97 - 0.20 * hor_warm, 1.08 - 0.68 * hor_warm];
+            let ecl_tint = [1.45, 0.25, 0.04];
+            for c in 0..3 {
+                let t = base_tint[c] + (ecl_tint[c] - base_tint[c]) * umb;
+                light_sky.sun_color[c] = direct_base * t;
+            }
+            let moon_sky_r = (e_moon / 98_000.0).max(0.0) * sky_scale * w;
+            let airglow_z = [1.4e-8_f32 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
+            let z_base = [0.22 * moon_sky_r, 0.42 * moon_sky_r, 0.78 * moon_sky_r];
+            let h_base = [0.68 * moon_sky_r, 0.78 * moon_sky_r, 0.92 * moon_sky_r];
+            for c in 0..3 {
+                light_sky.zenith[c] = z_base[c].max(airglow_z[c]);
+                light_sky.horizon[c] = h_base[c].max(airglow_z[c] * 1.4);
+                light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
+            }
+        } else if sun_elev_deg < -12.0 {
+            let dark_f = ((-sun_elev_deg - 12.0) / 6.0).clamp(0.0, 1.0);
+            let target_z = [1.4e-8 * sky_scale, 2.0e-8 * sky_scale, 3.2e-8 * sky_scale];
+            let target_h = [2.0e-8 * sky_scale, 2.8e-8 * sky_scale, 4.4e-8 * sky_scale];
+            for c in 0..3 {
+                light_sky.zenith[c] = light_sky.zenith[c] * (1.0 - dark_f) + target_z[c] * dark_f;
+                light_sky.horizon[c] = light_sky.horizon[c] * (1.0 - dark_f) + target_h[c] * dark_f;
+                light_sky.irradiance[c] = light_sky.horizon[c] * 0.65 + light_sky.zenith[c] * 0.35;
+            }
+        }
+    }
+    let astro = AstroUniform::from_celestial(&celestial, sun_cfg.moon_size, sun_cfg.moon_intensity, sun_cfg.star_brightness);
+    let cloud_lighting = crate::atmosphere_link::cloud_lighting_from_celestial(settings, &celestial);
+
+    let night_ramp = ((-sun_elev_deg - 1.0) / 11.0).clamp(0.0, 1.0);
+    let artificial_scale = settings.artificial_light_scale();
+    let max_light = scene_lights
+        .iter()
+        .map(|l| l.intensity as f32)
+        .fold(0.0_f32, f32::max)
+        * artificial_scale;
+    let max_source = max_light.max(settings.lamp_brightness().max(0.0));
+    let max_safe_stops = if max_source > 15.0 {
+        (60_000.0 / max_source).log2().clamp(0.0, 12.0)
+    } else {
+        12.0
+    };
+    let pre_exp_stops = max_safe_stops * night_ramp;
+    let pre_exp_scale = pre_exp_stops.exp2();
+    if pre_exp_scale != 1.0 {
+        for c in &mut light_sky.sun_color {
+            *c *= pre_exp_scale;
+        }
+        for v in light_sky
+            .zenith
+            .iter_mut()
+            .chain(light_sky.horizon.iter_mut())
+            .chain(light_sky.irradiance.iter_mut())
+        {
+            *v *= pre_exp_scale;
+        }
+    }
+
+    let has_lamps = !scene_lights.is_empty() && artificial_scale > 0.0;
+    let expo_mode = settings.atmosphere.exposure.effective_mode();
+    let night_ev_limit = if night_ramp <= 0.0 {
+        exposure_ev_limit_for(expo_mode, daylight)
+    } else {
+        let base = exposure_ev_limit_for(expo_mode, daylight);
+        base + (16.0 - base) * night_ramp
+    };
+    let night_ev_cap = if night_ramp <= 0.0 {
+        None
+    } else {
+        let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
+        let scene_lit = if has_lamps { 1.0 } else { moon_gain };
+        Some(1.8 + (7.5 - 1.8) * scene_lit)
+    };
+    let night_look_strength = if settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
+        let ecl_preserve = (1.0 - celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32 * 0.92).max(0.08);
+        0.85 * night_ramp * ecl_preserve
+    } else {
+        0.0
+    };
+    let ibl_dir = light_sky.sun_direction;
+
+    FrameSkyState {
+        light_sky,
+        atm_sky,
+        astro,
+        cloud_lighting,
+        pre_exp_stops,
+        pre_exp_scale,
+        daylight,
+        solar_obscuration: solar_obsc,
+        night_ev_limit,
+        night_ev_cap,
+        night_look_strength,
+        ibl_dir,
     }
 }
 
@@ -1275,6 +1438,8 @@ pub struct FrameGraph {
     still_last_pt_ready: bool,
     last_interior_day: bool,
     last_depth_ab: [f32; 2],
+    last_pre_exp_stops: f32,
+    last_night_look_strength: f32,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1861,6 +2026,8 @@ impl FrameGraph {
             still_last_pt_ready: false,
             last_interior_day: false,
             last_depth_ab: [0.0, 1.0],
+            last_pre_exp_stops: 0.0,
+            last_night_look_strength: 0.0,
         }
     }
 
@@ -2235,8 +2402,9 @@ impl FrameGraph {
         }
         guard.check()?;
         progress(0.0);
-        let sky = SkyParams::from_settings(settings);
-        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let sky = frame_sky.light_sky;
+        let daylight = frame_sky.daylight;
         let night = 1.0 - daylight;
         let ground = ground_plane(settings, scene, camera.far);
         let ground_color = ground
@@ -2649,7 +2817,8 @@ impl FrameGraph {
         }
         camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
-        let sky = SkyParams::from_settings(settings);
+        let frame_sky = compute_frame_sky(settings, &[]);
+        let sky = frame_sky.atm_sky;
         ensure_atmosphere_link!(self, &sky);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
@@ -2902,9 +3071,11 @@ impl FrameGraph {
             .inverse()
             .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
-        let sky = SkyParams::from_settings(settings);
-        // 1 de dia, 0 com o sol bem abaixo do horizonte: limita a auto-exposição e realça as luzes artificiais à noite.
-        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let sky = frame_sky.light_sky;
+        let daylight = frame_sky.daylight;
+        self.last_pre_exp_stops = frame_sky.pre_exp_stops;
+        self.last_night_look_strength = frame_sky.night_look_strength;
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
         // Apenas a captura still muda para o cache estático de direções de nuvens (`clouds.encode`);
@@ -2929,7 +3100,7 @@ impl FrameGraph {
         // W68: o multiplicador global (0..4, 0 quando desligadas) entra na intensidade antes do upload
         // (e controla também o acendimento das lâmpadas visíveis); com o padrão 1 a lista do projeto é
         // usada sem cópia e a saída é a de antes.
-        let artificial_scale = settings.artificial_light_scale();
+        let artificial_scale = settings.artificial_light_scale() * frame_sky.pre_exp_scale;
         let mut scaled_lights = Vec::new();
         let scene_lights = if artificial_scale == 1.0 {
             scene.lights.as_slice()
@@ -2970,7 +3141,7 @@ impl FrameGraph {
             texture_max_side: plan.texture_max_side,
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
-            emissive_scale: settings.lamp_brightness(),
+            emissive_scale: settings.lamp_brightness() * frame_sky.pre_exp_scale,
         };
         let upload = self
             .uploader
@@ -3048,7 +3219,7 @@ impl FrameGraph {
         } else {
             1.0
         };
-        let exposure_ev_cap = exposure_ev_cap_for(interior_day);
+        let exposure_ev_cap = frame_sky.night_ev_cap.unwrap_or_else(|| exposure_ev_cap_for(interior_day));
 
         // Sombra do sol (F2.4): cascatas da câmera e volume em profundidade do AABB da cena inteira
         // (casters fora do frustum também projetam). Sombra desligada ⇒ nenhuma cascata.
@@ -3364,9 +3535,10 @@ impl FrameGraph {
         }
         // Still com EV congelado: o uniform já leva o EV medido no primeiro quadro da captura; sem
         // isso, prévia e primeiro quadro do still usam o EV manual (a auto-exposição o sobrescreve).
+        let manual_ev_hdr = settings.atmosphere.exposure.ev as f32 + frame_sky.pre_exp_stops;
         let tone = match frozen_ev {
             Some(ev) if auto_exposure => ToneParams::from_settings(settings).with_exposure_ev(ev),
-            _ => ToneParams::from_settings(settings),
+            _ => ToneParams::from_settings(settings).with_exposure_ev(manual_ev_hdr),
         };
         // A saturação e a vinheta passam a ser da grade: zera as do tonemap para não aplicar duas vezes.
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
@@ -3404,12 +3576,19 @@ impl FrameGraph {
         } else {
             tone
         };
-        self.lens_sun = self.lens_sun_for(camera, aspect, sky.sun_direction);
-        let tone = tone.with_grain_seed(grain_seed).with_sun_fx(self.lens_sun);
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+            None
+        } else {
+            self.lens_sun_for(camera, aspect, frame_sky.atm_sky.sun_direction)
+        };
+        let tone = tone
+            .with_night_look(suppress_bayer, frame_sky.night_look_strength)
+            .with_grain_seed(grain_seed)
+            .with_sun_fx(self.lens_sun);
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
-        let exposure_ev_limit = exposure_ev_limit_for(exposure_mode, daylight);
+        let exposure_ev_limit = frame_sky.night_ev_limit;
         if auto_exposure {
             self.exposure.update(&self.gpu.queue, {
                 let mut params = ExposureParams::from_settings(settings, EXPOSURE_FRAME_DT_S, still);
@@ -3794,11 +3973,17 @@ impl FrameGraph {
         // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
         //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
         //    a chave, porque a direção do sol é uniforme por quadro).
-        ensure_atmosphere_link!(self, &sky);
+        ensure_atmosphere_link!(self, &frame_sky.atm_sky);
         let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());
             link.set_capture_cloud_batch(None);
+            link.set_frame_astronomy(
+                &self.gpu.queue,
+                &frame_sky.astro,
+                frame_sky.pre_exp_scale,
+                Some(frame_sky.cloud_lighting),
+            );
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
                 &self.gpu.device,
@@ -3807,7 +3992,7 @@ impl FrameGraph {
                 &self.targets,
                 mat4_to_uniform(&inv_view_projection),
                 [camera.position.x, camera.position.y, camera.position.z],
-                &sky,
+                &frame_sky.atm_sky,
                 settings,
                 &atmosphere_plan,
                 cloud_capture_mode,
@@ -3901,16 +4086,16 @@ impl FrameGraph {
         if ibl_on {
             let sky_scale = settings.sky_intensity();
             let look = self.atmosphere.as_ref().map_or(1.0, AtmosphereLink::sky_look);
-            let key = SkyIblKey::from_sun_scaled(sun, sky_scale).with_look(look);
-            if self.ibl_last_sun == Some(sun) {
+            let key = SkyIblKey::from_sun_scaled(frame_sky.ibl_dir, sky_scale * frame_sky.pre_exp_scale).with_look(look);
+            if self.ibl_last_sun == Some(frame_sky.ibl_dir) {
                 self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
             } else {
-                self.ibl_last_sun = Some(sun);
+                self.ibl_last_sun = Some(frame_sky.ibl_dir);
                 self.ibl_stable_frames = 0;
             }
-            let sun_moved_enough = self
-                .ibl_sun
-                .is_none_or(|baked| sun[0] * baked[0] + sun[1] * baked[1] + sun[2] * baked[2] < IBL_PREVIEW_MIN_COS);
+            let sun_moved_enough = self.ibl_sun.is_none_or(|baked| {
+                frame_sky.ibl_dir[0] * baked[0] + frame_sky.ibl_dir[1] * baked[1] + frame_sky.ibl_dir[2] * baked[2] < IBL_PREVIEW_MIN_COS
+            });
             let refresh_prefilter = self.ibl_key.is_none()
                 || (cloud_capture_mode && self.ibl_key != Some(key))
                 || (!cloud_capture_mode && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
@@ -3923,7 +4108,7 @@ impl FrameGraph {
             if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
                 let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
                 if refresh_prefilter {
-                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &sky, sky_scale);
+                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &frame_sky.atm_sky, sky_scale);
                 }
                 let inputs = IblInputs { sky: &self.ibl_capture_view };
                 if refresh_prefilter || (cloud_changed && cloud_capture_mode) {
@@ -3933,7 +4118,7 @@ impl FrameGraph {
                     self.ibl_cloud_patch = 0;
                     if refresh_prefilter {
                         self.ibl_key = Some(key);
-                        self.ibl_sun = Some(sun);
+                        self.ibl_sun = Some(frame_sky.ibl_dir);
                     }
                 } else if cloud_changed {
                     // Prévia: um bloco por quadro (≤ 2048 texels) até a cadeia inteira acompanhar.
@@ -4363,7 +4548,7 @@ impl FrameGraph {
                     &self.targets.gbuffer_depth_view,
                     mat4_to_uniform(&inv_view_projection),
                     [camera.position.x, camera.position.y, camera.position.z],
-                    &sky,
+                    &frame_sky.atm_sky,
                     settings,
                     &atmosphere_plan,
                 );
@@ -5329,7 +5514,7 @@ impl FrameGraph {
             }
         }
 
-        let tone = capture_tone_params(settings, frozen_ev);
+        let tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
@@ -5627,7 +5812,7 @@ impl FrameGraph {
         let awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
         // Blocos ao vivo com a mesma exposição, AWB, curva e estilo do tonemap final (o EV MAIOR escurece).
         let live_tone = crate::captura_blocos::LiveTone::from_tone(
-            &capture_tone_params(settings, frozen_ev),
+            &capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength),
             settings.effective_photo().color_look,
             awb_bytes.as_ref(),
         );
@@ -5656,9 +5841,16 @@ impl FrameGraph {
         check_guard(opts.cancel, opts.deadline_at)?;
 
         // Pass 1: grade centro-para-fora em blocos 64×64 com sub-frustum exato e worker OIDN paralelo.
-        let sky = SkyParams::from_settings(settings);
-        self.lens_sun = self.lens_sun_for(camera, target_w as f32 / target_h as f32, sky.sun_direction);
-        let daylight = solar::ramp(solar::from_settings(settings).elevation, -8.0, 4.0);
+        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let sky = frame_sky.light_sky;
+        self.last_pre_exp_stops = frame_sky.pre_exp_stops;
+        self.last_night_look_strength = frame_sky.night_look_strength;
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+            None
+        } else {
+            self.lens_sun_for(camera, target_w as f32 / target_h as f32, frame_sky.atm_sky.sun_direction)
+        };
+        let daylight = frame_sky.daylight;
         let atmosphere_plan = AtmospherePlan::from_settings(settings, state_prep.plan.tier, true).for_production();
         let fog_density_pt = if atmosphere_plan.fog && settings.atmosphere.fog.density > 0.0 {
             settings.atmosphere.fog.density as f32
@@ -5670,7 +5862,7 @@ impl FrameGraph {
             .material
             .as_ref()
             .map_or_else(|| srgb_hex_to_linear(&settings.ground.color), |mat| srgb_hex_to_linear(&mat.color));
-        let artificial_scale = settings.artificial_light_scale();
+        let artificial_scale = settings.artificial_light_scale() * frame_sky.pre_exp_scale;
         let mut scaled_lights = Vec::new();
         let scene_lights = if artificial_scale == 1.0 {
             scene.lights.as_slice()
@@ -5710,7 +5902,7 @@ impl FrameGraph {
             texture_max_side: state_prep.plan.texture_max_side,
             normal_strength: tex_cfg.normal_strength as f32,
             global_anti_tiling: tex_cfg.anti_tiling,
-            emissive_scale: settings.lamp_brightness(),
+            emissive_scale: settings.lamp_brightness() * frame_sky.pre_exp_scale,
         };
         let upload = self
             .uploader
@@ -6059,6 +6251,12 @@ impl FrameGraph {
                             if let Some(link) = self.atmosphere.as_mut() {
                                 link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
                                 link.set_capture_cloud_batch(Some(batch_idx));
+                                link.set_frame_astronomy(
+                                    &self.gpu.queue,
+                                    &frame_sky.astro,
+                                    frame_sky.pre_exp_scale,
+                                    Some(frame_sky.cloud_lighting),
+                                );
                                 link.encode_sky(
                                     &self.gpu.device,
                                     &self.gpu.queue,
@@ -6066,7 +6264,7 @@ impl FrameGraph {
                                     &tile_targets,
                                     mat4_to_uniform(&tile_inv_vp),
                                     [camera.position.x, camera.position.y, camera.position.z],
-                                    &sky,
+                                    &frame_sky.atm_sky,
                                     settings,
                                     &atmosphere_plan,
                                     true,

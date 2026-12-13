@@ -460,6 +460,18 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     color *= tone.exposure;
     color *= tone.awb_gain.rgb;
 
+    // Aparência perceptual noturna (mesópica/escotópica) opcional em cenas de baixa luminância.
+    let dither_z_bits = u32(max(tone.dither.z, 0.0) + 0.5);
+    let suppress_dither = (dither_z_bits & 1u) != 0u;
+    let night_look = clamp(f32(dither_z_bits >> 1u) / 255.0, 0.0, 1.0);
+    if (night_look > 0.0) {
+        let luma_n = dot(max(color, vec3<f32>(0.0)), vec3<f32>(0.2126, 0.7152, 0.0722));
+        let mesopic_w = night_look * (1.0 - smoothstep(0.55, 2.2, luma_n));
+        let rod_lum = dot(max(color, vec3<f32>(0.0)), vec3<f32>(0.08, 0.62, 0.30));
+        let rod_tint = rod_lum * vec3<f32>(0.68, 0.86, 1.32);
+        color = mix(color, rod_tint, 0.58 * mesopic_w);
+    }
+
     // Tonemap local (G-foto): equilibra janelas e sombras usando a camada base log2(L) em ¼.
     if (tone.photo.x > 1.0e-4) {
         let uv01 = clamp(in.position.xy / max(size, vec2<f32>(1.0)), vec2<f32>(0.0), vec2<f32>(1.0));
@@ -496,7 +508,7 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     }
 
     let sample = u32(tone.dither.x);
-    let offset = select(dither_lsb(u32(coord.x), u32(coord.y), sample), 0.0, tone.dither.z > 0.5);
+    let offset = select(dither_lsb(u32(coord.x), u32(coord.y), sample), 0.0, suppress_dither);
 
     // Caminho neutro estrito (W36) quando Look e Grão estão desligados.
     if (tone.photo.z <= 1.0e-4 && tone.photo.w <= 1.0e-4) {

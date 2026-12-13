@@ -196,8 +196,10 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             color = mix(color, sky_bg * transmittance + sun_excess * sun_tr + radiance, fade);
         }
     }
-    // Céu noturno: piso azul escuro (o céu físico sem lua é preto); sanitiza NaN/Inf antes do pós.
-    color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
+    // Céu noturno: sem o céu astronômico físico usa piso azul escuro; com astronomia física, preserva preto real sem lua.
+    if (compose.cloud_fade.z < 0.5) {
+        color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
+    }
     let safe_color = vec3<f32>(
         select(0.0, color.x, color.x >= 0.0 && color.x <= 1.0e30),
         select(0.0, color.y, color.y >= 0.0 && color.y <= 1.0e30),

@@ -373,6 +373,8 @@ pub struct GradeSettings {
     pub bloom: f64,
     pub lens_flare: f64,
     pub chromatic_aberration: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub night_look: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -775,7 +777,7 @@ impl RenderSettings {
         range("sky.skybox.brightness", a.sky.skybox.brightness, 0.0, 2.0)?;
 
         range("exposure.target", a.exposure.target, 0.05, 0.95)?;
-        range("exposure.ev", a.exposure.ev, -5.0, 5.0)?;
+        range("exposure.ev", a.exposure.ev, -18.0, 10.0)?;
         range("exposure.adaptationSpeed", a.exposure.adaptation_speed, 0.1, 10.0)?;
         if let Some(mode) = a.exposure.mode {
             if mode.is_auto() != a.exposure.auto {
