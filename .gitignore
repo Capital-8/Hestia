@@ -28,3 +28,4 @@ scripts/ia/ponte-local.env
 
 # Cache do Python (validador local das regras do IFC).
 __pycache__/
+tsconfig.tsbuildinfo
