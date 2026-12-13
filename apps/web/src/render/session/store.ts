@@ -252,6 +252,22 @@ export class RenderSessionStore extends RenderSessionBase {
     return true;
   }
 
+  /**
+   * Liga o destaque de material no palco (overlay do motor; instantâneo, sem refazer cena nem
+   * materiais). Lista vazia desliga. Devolve `false` quando o motor não anuncia o recurso.
+   */
+  destacarMateriais(materialIds: readonly string[], modo: 'pulse' | 'outline' = 'pulse'): boolean {
+    if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return false;
+    if (this.backendInfo.estado !== 'pronta') return false;
+    if (!this.backendInfo.features?.includes('highlight')) return false;
+    this.transporte.enviar({
+      t: 'render.highlight.set',
+      materialIds: materialIds.slice(0, 256) as string[],
+      ...(materialIds.length > 0 ? { mode: modo } : {}),
+    });
+    return true;
+  }
+
   /** Consulta não-bloqueante de 1 pixel no palco (`render.pick` -> `render.pick.result`). */
   escolherNoPalco(x: number, y: number, timeoutMs = 1_500): Promise<RenderPickResultMsg | null> {
     if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return Promise.resolve(null);

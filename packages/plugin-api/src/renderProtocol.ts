@@ -382,6 +382,17 @@ export interface RenderSettingsSetMsg extends Envelope {
   settings: RenderSettings;
 }
 
+/**
+ * `render.highlight.set` (interface → render, aditivo 0.2.9): destaque de material do conta-gotas.
+ * Overlay do motor, fora da cena, dos materiais e do hash de settings. Lista vazia desliga.
+ */
+export interface RenderHighlightSetMsg extends Envelope {
+  t: 'render.highlight.set';
+  materialIds: string[];
+  /** `pulse` (padrão): verde pulsando ~1 s e depois contorno; `outline`: direto ao contorno. */
+  mode?: 'pulse' | 'outline';
+}
+
 /** `render.perf.set` (interface → render, aditivo FP-30): preferência manual da máquina fora do hash. */
 export interface RenderPerfSetMsg extends Envelope {
   t: 'render.perf.set';

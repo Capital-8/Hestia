@@ -182,6 +182,18 @@ export function validateMessageShape(
       if (value.settings === undefined) out.push(bad('settings', 'render.settings.set exige settings'));
       else out.push(...validateRenderSettings(value.settings));
       break;
+    case 'render.highlight.set':
+      if (
+        !Array.isArray(value.materialIds) ||
+        value.materialIds.length > 256 ||
+        value.materialIds.some((id) => typeof id !== 'string' || id.length === 0 || id.length > 256)
+      ) {
+        out.push(bad('materialIds', 'render.highlight.set.materialIds inválido'));
+      }
+      if (value.mode !== undefined && value.mode !== 'pulse' && value.mode !== 'outline') {
+        out.push(bad('mode', 'render.highlight.set.mode inválido'));
+      }
+      break;
     case 'render.perf.set':
       if (
         value.level !== undefined &&

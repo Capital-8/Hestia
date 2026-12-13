@@ -303,6 +303,8 @@ export function projectRenderMessage(raw: unknown): WireObject {
       mapChild(body, 'settings', cleanRenderSettings);
       return withEnvelope(raw, body);
     }
+    case 'render.highlight.set':
+      return withEnvelope(raw, pick(raw, ['materialIds', 'mode']));
     case 'render.perf.set':
       return withEnvelope(raw, pick(raw, ['level', 'minScalePct']));
     case 'render.still.request': {

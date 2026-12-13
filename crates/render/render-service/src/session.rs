@@ -33,7 +33,7 @@ use crate::host::{build_hello, HelloConfig, HostState};
 use crate::job::{ActiveJob, JobProgressEvent, OutputPolicy, StillOutcome};
 use crate::lifecycle::Shutdown;
 use crate::log::Logger;
-use crate::material_preview::{render_studio_sphere_png_with_studio, MaterialPreviewJob, MaterialPreviewQueue, SphereDiskCache};
+use crate::material_preview::{render_studio_png, take_preview_extras, MaterialPreviewJob, MaterialPreviewQueue, PreviewExtras, SphereDiskCache};
 use crate::params::HANDSHAKE_TIMEOUT_MS;
 use crate::pick::{pick_scene_pixel, PickHit};
 use crate::preview_render::{camera_to_core, PreviewInput, PreviewRenderer};
@@ -111,6 +111,8 @@ struct Peer {
     job_log: Option<(String, Instant)>,
     /// Fila de baixa prioridade para esferas PBR (`G-materiais-vivo`).
     material_queue: MaterialPreviewQueue,
+    /// Forma/giro das miniaturas pedidas, por hash (o hash do pedido já os distingue).
+    preview_extras: std::collections::HashMap<String, PreviewExtras>,
     /// Grafo leve dedicado às esferas 96/256 px (nunca disputa o canvas principal da prévia).
     studio_graph: Option<FrameGraph>,
     /// Cache em disco de esferas renderizadas, quando `HESTIA_SPHERE_CACHE_DIR` está definido.
@@ -265,6 +267,7 @@ fn run_connection_inner(
         known_jobs: BTreeSet::new(),
         job_log: None,
         material_queue: MaterialPreviewQueue::new(),
+        preview_extras: std::collections::HashMap::new(),
         studio_graph: None,
         sphere_cache: std::env::var_os("HESTIA_SPHERE_CACHE_DIR").map(|dir| SphereDiskCache::new(PathBuf::from(dir))),
     };
@@ -662,6 +665,7 @@ fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger:
         return None;
     }
 
+    let extras = peer.preview_extras.remove(&job.hash).unwrap_or_default();
     if peer.studio_graph.is_none() {
         match FrameGraph::new(job.size, job.size) {
             Ok(graph) => peer.studio_graph = Some(graph),
@@ -688,7 +692,7 @@ fn drain_material_preview_tick(peer: &mut Peer, dispatch: &mut Dispatch, logger:
     }
 
     let graph = peer.studio_graph.as_mut()?;
-    let reply = match render_studio_sphere_png_with_studio(graph, job.material, job.textures, job.size, job.studio) {
+    let reply = match render_studio_png(graph, job.material, job.textures, job.size, job.studio, extras) {
         Ok(png_bytes) => {
             if let Some(cache) = peer.sphere_cache.as_ref() {
                 let _ = cache.put(&job.hash, job.size, &png_bytes);
@@ -1666,9 +1670,15 @@ fn dispatch_message(
                     }
                 }
             } else {
-                let mat: Result<SceneMaterial, _> = serde_json::from_value(req.material);
+                let mut material_json = req.material;
+                let extras = take_preview_extras(&mut material_json);
+                let mat: Result<SceneMaterial, _> = serde_json::from_value(material_json);
                 let texs: Result<Vec<SceneTexture>, _> = req.textures.unwrap_or_default().into_iter().map(serde_json::from_value).collect();
                 if let (Ok(material), Ok(textures)) = (mat, texs) {
+                    if peer.preview_extras.len() > 512 {
+                        peer.preview_extras.clear();
+                    }
+                    peer.preview_extras.insert(req.hash.clone(), extras);
                     peer.material_queue.enqueue(MaterialPreviewJob {
                         hash: req.hash,
                         size: req.size,

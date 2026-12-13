@@ -1788,6 +1788,8 @@ pub enum StudioPreset {
     Neutral,
     Light,
     Dark,
+    /// Céu aberto e chão de grama (aditivo 0.2.9).
+    Exterior,
 }
 
 /// `render.materialPreview` (host → plugin, `G-materiais-vivo`): renderiza esfera PBR em cena fixa "estúdio".
