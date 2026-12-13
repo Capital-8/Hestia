@@ -1,6 +1,7 @@
-import type { LadoFitaPeca, Material, Peca } from '@hestia/model';
+import type { LadoFitaPeca, Material, Peca, PresetFita } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Botao } from '../kit/index.ts';
 import { MaterialSphereThumb } from '../render/panel/MaterialSphereThumb.tsx';
 
 /*
@@ -63,16 +64,17 @@ interface PropsFitaBox {
   fita: Peca['fita'] | undefined;
   fitaAtiva: string;
   aoAlternarLado: (lado: LadoFitaPeca, proximo: string | undefined) => void;
-  aoAplicarTodas: () => void;
+  /** Aplica um padrão pronto trocando o mapa inteiro (4 lados, só frente ou frente e laterais). */
+  aoAplicarPreset: (preset: PresetFita) => void;
   aoLimparTodas: () => void;
 }
 
-/** Diagrama clicável dos 4 lados da peça (Frente/Norte, Fundo/Sul, Dir./Leste, Esq./Oeste) para ligar ou tirar a fita. */
+/** Diagrama clicável dos 4 lados da peça (Frente, Fundo, Direita, Esquerda) e padrões prontos de fita. */
 export function SeletorFitaQuatroLados({
   fita,
   fitaAtiva,
   aoAlternarLado,
-  aoAplicarTodas,
+  aoAplicarPreset,
   aoLimparTodas,
 }: PropsFitaBox): ReactElement {
   const { t } = useT();
@@ -102,8 +104,10 @@ export function SeletorFitaQuatroLados({
         <div className="fam-fita-bot">{btn('s', t('fame_fita_fundo'), 'h')}</div>
       </div>
       <div className="fam-cx-acoes-lin">
-        <button type="button" className="fam-bt" onClick={aoAplicarTodas}>{t('fame_fita_4lados')}</button>
-        <button type="button" className="fam-bt" onClick={aoLimparTodas}>{t('fame_fita_limpar')}</button>
+        <Botao onClick={() => aoAplicarPreset('quatro_lados')}>{t('fame_fita_4lados')}</Botao>
+        <Botao onClick={() => aoAplicarPreset('so_frente')}>{t('fame_fita_so_frente')}</Botao>
+        <Botao onClick={() => aoAplicarPreset('frente_laterais')}>{t('fame_fita_frente_laterais')}</Botao>
+        <Botao onClick={aoLimparTodas}>{t('fame_fita_limpar')}</Botao>
       </div>
     </div>
   );

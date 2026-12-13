@@ -1,5 +1,5 @@
-import type { FerragemResolvida, LinhaLista, ResumoLista } from '@hestia/engine';
-import { chapaPorId, type Catalogo } from '@hestia/model';
+import { fitasPorMaterial, type FerragemResolvida, type LinhaLista, type ResumoLista } from '@hestia/engine';
+import { chapaPorId, fitaPorId, type Catalogo } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
 import { tm } from '../moveisTextos.ts';
@@ -13,11 +13,11 @@ interface PropsLista {
   catalogo: Catalogo;
 }
 
-const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov_fita_c1' | 'mov_fita_c2' | 'mov_fita_l1' | 'mov_fita_l2' }> = [
-  { chave: 'c1', rotulo: 'mov_fita_c1' },
-  { chave: 'c2', rotulo: 'mov_fita_c2' },
-  { chave: 'l1', rotulo: 'mov_fita_l1' },
-  { chave: 'l2', rotulo: 'mov_fita_l2' },
+const LADOS_FITA: ReadonlyArray<{ chave: 'n' | 's' | 'l' | 'o'; rotulo: 'mov_fita_frente' | 'mov_fita_fundo' | 'mov_fita_esq' | 'mov_fita_dir' }> = [
+  { chave: 'n', rotulo: 'mov_fita_frente' },
+  { chave: 's', rotulo: 'mov_fita_fundo' },
+  { chave: 'l', rotulo: 'mov_fita_dir' },
+  { chave: 'o', rotulo: 'mov_fita_esq' },
 ];
 
 function nomeDaChapa(catalogo: Catalogo, id: string | null): string {
@@ -28,6 +28,11 @@ function nomeDaChapa(catalogo: Catalogo, id: string | null): string {
 function identificacao(catalogo: Catalogo, linha: LinhaLista): string {
   if (linha.chapa !== null) return nomeDaChapa(catalogo, linha.chapa);
   return linha.material ?? '—';
+}
+
+function nomeDaFita(catalogo: Catalogo, id: string | null): string | undefined {
+  if (id === null) return undefined;
+  return fitaPorId(catalogo, id)?.nome ?? id;
 }
 
 export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: PropsLista): ReactElement {
@@ -67,9 +72,9 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
                 <td className="n">{textoMm(linha.espessura)}</td>
                 <td className="fam-lista-veio">{simboloVeio(linha.veio)}</td>
                 {LADOS_FITA.map((lado) => {
-                  const fita = linha.fita[lado.chave];
+                  const fita = linha.fitaLados?.[lado.chave] ?? null;
                   return (
-                    <td key={lado.chave} className="fam-lista-fita-col" title={fita ?? undefined}>
+                    <td key={lado.chave} className="fam-lista-fita-col" title={nomeDaFita(catalogo, fita)}>
                       {fita === null ? '' : '✔'}
                     </td>
                   );
@@ -108,13 +113,16 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
         </div>
 
         <div className="fam-lista-resumo-bloco">
-          <div className="fam-lista-resumo-titulo">{tm('mov_lista_fita_tipo')}</div>
+          <div className="fam-lista-resumo-titulo">{tm('mov_lista_fita_material')}</div>
           {resumo.fitaMetros.length === 0
             ? <div className="fam-hint">{tm('mov_sem_fita')}</div>
             : (
               <ul className="fam-lista-resumo-lista">
-                {resumo.fitaMetros.map((item) => (
-                  <li key={item.fita}>{item.fita}: {textoMetros(item.metros)}</li>
+                {fitasPorMaterial(resumo.fitaMetros, catalogo).map((item) => (
+                  <li key={item.material}>
+                    {item.material}: {textoMetros(item.metros)}
+                    <span className="fam-mut" title={item.fitas.join(' / ')}>{item.fitas.join(' / ')}</span>
+                  </li>
                 ))}
               </ul>
             )}

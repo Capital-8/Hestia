@@ -1,6 +1,7 @@
 import type { PecaResolvida } from '@hestia/engine';
 import {
-  definirFitaDaPeca,
+  definirFitaPreset,
+  fitaSeguePreset,
   definirMaterialDaFrente,
   definirMaterialDaPeca,
   definirTamponamentosCaixaria,
@@ -169,8 +170,9 @@ export function tratarSonda3D(
 
   if (st.modo3d === 'fita_borda') {
     if (peca === undefined) return;
-    const prox = peca.fita?.n ? undefined : st.fitaAtiva;
-    executarPeca(t('fame_ferr_fita'), (f) => definirFitaDaPeca(f, peca.id, 'n', prox));
+    // Padrão "só a frente": troca o mapa inteiro, então a peça fica com UM lado (nunca 3 ou 4 por acaso).
+    const ligar = !fitaSeguePreset(peca, 'so_frente', st.fitaAtiva);
+    executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, peca.id, 'so_frente', ligar ? st.fitaAtiva : undefined));
     return;
   }
 

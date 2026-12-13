@@ -1,6 +1,7 @@
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { corDaPeca, distanciaDeEnquadramento, type NivelDetalhe3d } from './logica.ts';
+import { fitasDaPeca, type FitaVisual } from './fitasVisual.ts';
 import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
 
 export interface PecaNaCena {
@@ -11,6 +12,8 @@ export interface PecaNaCena {
   arestas: THREE.LineSegments;
   materialArestas: THREE.LineBasicMaterial;
   marcadores: THREE.Mesh[];
+  /** Faixas de fita de borda (filhas do mesh da peça, com material compartilhado por cor). */
+  fitas: THREE.Mesh[];
 }
 
 export const DIRECOES_DE_VISTA: Readonly<Record<'iso' | 'frente' | 'lateral' | 'planta', THREE.Vector3>> = {
@@ -60,6 +63,21 @@ export function montarMarcadoresPeca(
     criados.push(mesh);
   }
   return criados;
+}
+
+/** Monta as faixas de fita da peça com a caixa unitária; `materialDaCor` reaproveita o material por cor. */
+export function montarFitasPeca(
+  peca: PecaResolvida,
+  fitas: Readonly<Record<string, FitaVisual>>,
+  geoCaixa: THREE.BoxGeometry,
+  materialDaCor: (cor: number) => THREE.Material,
+): THREE.Mesh[] {
+  return fitasDaPeca(peca, fitas).map((faixa) => {
+    const mesh = new THREE.Mesh(geoCaixa, materialDaCor(faixa.cor));
+    mesh.position.fromArray(faixa.centro);
+    mesh.scale.fromArray(faixa.tamanho);
+    return mesh;
+  });
 }
 
 export function criarMaterialPeca(

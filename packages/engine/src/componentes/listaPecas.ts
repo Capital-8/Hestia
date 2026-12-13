@@ -28,6 +28,8 @@ export interface LinhaLista {
   veio: VeioNaLista;
   /** Fita por lado: c1 e c2 são os lados de COMPRIMENTO, l1 e l2 os de LARGURA (id da fita ou `null`). */
   fita: Record<LadoFita, string | null>;
+  /** Fita nos lados da própria peça (`n` = frente, `s` = fundo, `l` = direita, `o` = esquerda), sem a rotação da lista. */
+  fitaLados?: Record<'n' | 's' | 'l' | 'o', string | null>;
   /** Usinagens por peça. */
   furos: number;
   rasgos: number;
@@ -59,6 +61,15 @@ interface UsinagemChave {
 
 function ladoDaFita(p: PecaResolvida, lado: 'n' | 's' | 'l' | 'o'): string | null {
   return p.fita?.[lado] ?? null;
+}
+
+function fitaDosLadosDaPeca(p: PecaResolvida): Record<'n' | 's' | 'l' | 'o', string | null> {
+  return {
+    n: ladoDaFita(p, 'n'),
+    s: ladoDaFita(p, 's'),
+    l: ladoDaFita(p, 'l'),
+    o: ladoDaFita(p, 'o'),
+  };
 }
 
 /** Reposiciona a peça na orientação da lista: comprimento = maior dimensão, largura = menor. */
@@ -118,6 +129,7 @@ function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly Us
     o.fita.c2,
     o.fita.l1,
     o.fita.l2,
+    fitaDosLadosDaPeca(p),
     usinagens,
   ]);
 }
@@ -168,6 +180,7 @@ export function listaDePecas(pecas: readonly PecaResolvida[]): LinhaLista[] {
       material: p.material,
       veio: o.veio,
       fita: o.fita,
+      fitaLados: fitaDosLadosDaPeca(p),
       furos: contagem.furos,
       rasgos: contagem.rasgos,
       recortes: contagem.recortes,
@@ -238,6 +251,34 @@ export function resumirLista(linhas: readonly LinhaLista[]): ResumoLista {
       .sort((a, b) => a.fita.localeCompare(b.fita)),
     usinagens,
   };
+}
+
+/** Metros de fita agrupados por material (ou pelo nome, quando a fita do catálogo não declara material). */
+export interface FitaPorMaterial {
+  material: string;
+  metros: number;
+  /** Nomes das fitas do catálogo que entraram no grupo, na ordem do catálogo. */
+  fitas: string[];
+}
+
+/**
+ * Agrupa os metros de fita por material do catálogo (`material`; ausente = `nome`; fita fora do catálogo = o id).
+ * Ordem alfabética do material. Não altera a entrada.
+ */
+export function fitasPorMaterial(fitaMetros: readonly { fita: string; metros: number }[], catalogo: Catalogo): FitaPorMaterial[] {
+  const grupos = new Map<string, FitaPorMaterial>();
+  for (const item of fitaMetros) {
+    const daFita = catalogo.fitas.find((f) => f.id === item.fita);
+    const material = daFita?.material?.trim() || daFita?.nome || item.fita;
+    const nome = daFita?.nome ?? item.fita;
+    const grupo = grupos.get(material);
+    if (grupo === undefined) grupos.set(material, { material, metros: item.metros, fitas: [nome] });
+    else {
+      grupo.metros += item.metros;
+      if (!grupo.fitas.includes(nome)) grupo.fitas.push(nome);
+    }
+  }
+  return [...grupos.values()].sort((a, b) => a.material.localeCompare(b.material));
 }
 
 export interface CustoEstimado {

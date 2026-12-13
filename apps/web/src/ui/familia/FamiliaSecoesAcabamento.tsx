@@ -1,6 +1,7 @@
-import { definirMaterialDoCorpo, type Caixaria } from '@hestia/model';
+import { definirFitaPreset, definirMaterialDoCorpo, type Caixaria, type PresetFita } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Botao } from '../kit/index.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
@@ -60,7 +61,12 @@ export function SecaoAcabFita(): ReactElement {
   const fitas = useFamilia((s) => s.catalogo.fitas);
   const fitaAtiva = useFamilia((s) => s.fitaAtiva);
   const modo3d = useFamilia((s) => s.modo3d);
+  const sel = useFamilia((s) => s.sel);
   const set = useFamilia.getState().set;
+  const aplicarPreset = (preset: PresetFita): void => {
+    if (sel === null) return;
+    executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, sel, preset, fitaAtiva));
+  };
 
   return (
     <div className="fam-grp">
@@ -74,6 +80,13 @@ export function SecaoAcabFita(): ReactElement {
           opcoes={fitas.map((f): [string, string] => [f.id, f.nome])}
           onChange={(v) => set({ fitaAtiva: v })}
         />
+      )}
+      {sel !== null && (
+        <div className="fam-cx-acoes-lin">
+          <Botao onClick={() => aplicarPreset('quatro_lados')}>{t('fame_fita_4lados')}</Botao>
+          <Botao onClick={() => aplicarPreset('so_frente')}>{t('fame_fita_so_frente')}</Botao>
+          <Botao onClick={() => aplicarPreset('frente_laterais')}>{t('fame_fita_frente_laterais')}</Botao>
+        </div>
       )}
       <div className="fam-cx-acoes-lin">
         <button

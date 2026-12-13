@@ -13,6 +13,24 @@ type FitaPeca = NonNullable<Peca['fita']>;
 
 export type LadoFitaPeca = 'n' | 's' | 'l' | 'o';
 
+/**
+ * Padrões de fita prontos. `n` é a FRENTE da peça, `s` o fundo, `l` a direita e `o` a esquerda (mesmos nomes do
+ * diagrama da peça na interface). Os padrões trocam o mapa inteiro: não sobram lados da fita anterior.
+ */
+export type PresetFita = 'quatro_lados' | 'so_frente' | 'frente_laterais';
+
+/** Lados de cada padrão, na ordem em que aparecem na interface. */
+export const LADOS_DO_PRESET_FITA: Readonly<Record<PresetFita, readonly LadoFitaPeca[]>> = {
+  quatro_lados: ['n', 's', 'l', 'o'],
+  so_frente: ['n'],
+  frente_laterais: ['n', 'l', 'o'],
+};
+
+/** Lados (cópia nova) do padrão de fita. Determinístico; nunca lança. */
+export function ladosDoPresetFita(preset: PresetFita): LadoFitaPeca[] {
+  return [...LADOS_DO_PRESET_FITA[preset]];
+}
+
 function limparTexto(valor: string | undefined): string | undefined {
   if (valor === undefined) return undefined;
   const limpo = valor.trim();
@@ -125,6 +143,45 @@ export function definirFitaQuatroLados(f: Familia, pecaId: string, fitaId: strin
   if (limpo === undefined) delete peca.fita;
   else peca.fita = fita;
   return null;
+}
+
+/**
+ * Aplica um padrão de fita à peça, TROCANDO o mapa inteiro: os lados fora do padrão ficam sem fita. Com `fitaId`
+ * `undefined` o padrão também limpa os seus lados. É o caminho determinístico para "só a frente" não deixar três lados.
+ */
+export function definirFitaPreset(
+  f: Familia,
+  pecaId: string,
+  preset: PresetFita,
+  fitaId: string | undefined,
+): string | null {
+  const peca = f.pecas.find((p) => p.id === pecaId);
+  if (peca === undefined) return `peça “${pecaId}” não existe`;
+  const limpo = limparTexto(fitaId);
+  const fita: FitaPeca = {};
+  if (limpo !== undefined) {
+    for (const lado of LADOS_DO_PRESET_FITA[preset]) fita[lado] = limpo;
+  }
+  const vazia = Object.keys(fita).length === 0;
+  if (f.caixaria !== undefined && pecaId.startsWith('cx_')) {
+    // Mapa vazio é a sobreposição que apaga até a fita padrão compilada (como `definirFitaQuatroLados(undefined)`).
+    garantirEntrada(f.caixaria, pecaId).fita = fita;
+    limparEntradaSeVazia(f.caixaria, pecaId);
+    sincronizarCaixaria(f);
+    return null;
+  }
+  if (vazia) delete peca.fita;
+  else peca.fita = fita;
+  return null;
+}
+
+/** `true` quando a fita da peça é exatamente a do padrão (mesmos lados e a mesma fita ativa). */
+export function fitaSeguePreset(peca: { fita?: FitaPeca | null }, preset: PresetFita, fitaId: string | undefined): boolean {
+  const limpo = limparTexto(fitaId);
+  const lados = LADOS_DO_PRESET_FITA[preset];
+  if (limpo === undefined) return Object.keys(peca.fita ?? {}).length === 0;
+  const chaves = Object.keys(peca.fita ?? {});
+  return chaves.length === lados.length && lados.every((lado) => peca.fita?.[lado] === limpo);
 }
 
 /** Define (ou limpa com `undefined`) o material de uma parte da fachada (`FrenteModulo`). */

@@ -69,6 +69,11 @@ function validarChapa(bruto: Record<string, unknown>, id: string, problemas: Pro
 function validarFita(bruto: Record<string, unknown>, id: string, problemas: ProblemaCatalogo[]): void {
   validarNome(bruto, 'fita', id, problemas);
 
+  const material = bruto['material'];
+  if (material !== undefined && typeof material !== 'string') {
+    problemas.push(problema('valor', 'material inválido (texto)', ondeDe('fita', id, 'material')));
+  }
+
   const espessura = bruto['espessura'];
   if (!numeroFinito(espessura) || espessura <= 0) problemas.push(problema('valor', 'espessura inválida', ondeDe('fita', id, 'espessura')));
 

@@ -140,9 +140,19 @@ function planoVazio(quantas: number): PlanoCorte {
   return { chapas: [], naoCouberam: Array.from({ length: quantas }, (_, i) => i), areaPecas: 0, areaChapas: 0, aproveitamento: 0 };
 }
 
+/** Espessuras das fitas do catálogo por id (mm), para descontar da medida de corte. */
+export function espessurasDeFita(catalogo: Catalogo): Record<string, number> {
+  const mapa: Record<string, number> = {};
+  for (const fita of catalogo.fitas) {
+    if (Number.isFinite(fita.espessura) && fita.espessura > 0) mapa[fita.id] = fita.espessura;
+  }
+  return mapa;
+}
+
 /**
  * Plano de chapa de uma lista de corte. Uma entrada por chapa do catálogo usada, na ordem do catálogo. `ajustes` é por
- * id de chapa. Linhas sem chapa do catálogo vão para `semChapa`.
+ * id de chapa. Linhas sem chapa do catálogo vão para `semChapa`. As medidas de corte descontam a espessura das fitas do
+ * catálogo (`espessurasDeFita`).
  */
 export function planoDeChapas(
   linhas: readonly LinhaLista[],
@@ -169,7 +179,7 @@ export function planoDeChapas(
     const chapa = chapaPorId(catalogo, entrada.id) ?? entrada;
     const config = configDaChapa(chapa, ajustes[chapa.id], kerfPadrao);
     const erro = erroDaConfig(config);
-    const pecas = pecasParaCorte(doPlano);
+    const pecas = pecasParaCorte(doPlano, espessurasDeFita(catalogo));
     const plano = erro === null ? melhorPlanoDeCorte(pecas, config) : planoVazio(pecas.length);
     const areaBruta = plano.chapas.length * config.largura * config.altura;
     porChapa.push({
@@ -219,6 +229,7 @@ export function multiplicarLinhas(linhas: readonly LinhaLista[], n: number): Lin
     ...linha,
     nomes: [...linha.nomes],
     fita: { ...linha.fita },
+    ...(linha.fitaLados !== undefined ? { fitaLados: { ...linha.fitaLados } } : {}),
     quantidade: linha.quantidade * vezes,
     ids: Array.from({ length: vezes }, () => linha.ids).flat(),
   }));

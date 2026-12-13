@@ -41,6 +41,7 @@ function conferirChapa(bruto: Record<string, unknown>): string | null {
 
 function conferirFita(bruto: Record<string, unknown>): string | null {
   if (!textoNaoVazio(bruto['nome'])) return 'nome ausente ou vazio';
+  if (bruto['material'] !== undefined && typeof bruto['material'] !== 'string') return 'material inválido';
   if (!numeroFinito(bruto['espessura'])) return 'espessura inválida';
   if (!numeroFinito(bruto['altura'])) return 'altura inválida';
   if (bruto['custoM'] !== undefined && !numeroFinito(bruto['custoM'])) return 'custo por metro inválido';
@@ -79,6 +80,7 @@ function copiarFita(bruto: Record<string, unknown>): Fita {
     espessura: bruto['espessura'] as number,
     altura: bruto['altura'] as number,
   };
+  if (bruto['material'] !== undefined) fita.material = bruto['material'] as string;
   if (bruto['custoM'] !== undefined) fita.custoM = bruto['custoM'] as number;
   if (bruto['cor'] !== undefined) fita.cor = bruto['cor'] as string;
   return fita;

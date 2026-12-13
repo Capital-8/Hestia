@@ -30,6 +30,8 @@ import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual
 export interface OpcoesVisualizador {
   /** Mapa id de material do projeto → "#rrggbb" (opcional). */
   materiais?: Readonly<Record<string, string>>;
+  /** Fitas do catálogo por id (cor e espessura) para desenhar a faixa de borda no 3D (opcional). */
+  fitas?: Readonly<Record<string, FitaVisual>>;
 }
 
 export interface CortePlano {
@@ -39,12 +41,15 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
+import type { FitaVisual } from './fitasVisual.ts';
 import { prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
   private materiais: Readonly<Record<string, string>>;
+  private fitas: Readonly<Record<string, FitaVisual>>;
+  private readonly materiaisDeFita = new Map<number, THREE.MeshStandardMaterial>();
   private readonly renderer: THREE.WebGLRenderer;
   private readonly cena = new THREE.Scene();
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
@@ -100,6 +105,7 @@ export class VisualizadorFamilia {
   constructor(canvas: HTMLCanvasElement, opcoes: OpcoesVisualizador = {}) {
     this.canvas = canvas;
     this.materiais = opcoes.materiais ?? {};
+    this.fitas = opcoes.fitas ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -152,8 +158,10 @@ export class VisualizadorFamilia {
       mesh.add(arestas);
       const marcadores = montarMarcadoresPeca(peca, this.geoDisco, this.geoCaixa, this.matMarcador);
       for (const marcador of marcadores) mesh.add(marcador);
+      const fitas = montarFitasPeca(peca, this.fitas, this.geoCaixa, (cor) => this.materialDeFita(cor));
+      for (const faixa of fitas) mesh.add(faixa);
       this.raiz.add(mesh);
-      this.visuais.push({ peca, mesh, material, geometria, arestas, materialArestas, marcadores });
+      this.visuais.push({ peca, mesh, material, geometria, arestas, materialArestas, marcadores, fitas });
     });
     this.vaosOverlay.definirPecasLimites(this.pecas);
     this.selecionada = selecionadaAnterior !== null && selecionadaAnterior < this.visuais.length ? selecionadaAnterior : null;
@@ -222,6 +230,24 @@ export class VisualizadorFamilia {
     }
     this.aplicarSelecao();
     this.agendarDesenho();
+  }
+
+  /** Atualiza as fitas do catálogo (cor/espessura) e refaz as faixas de borda das peças. */
+  definirFitas(fitas: Readonly<Record<string, FitaVisual>>): void {
+    if (this.destruido) return;
+    this.fitas = fitas;
+    if (this.pecas.length > 0) this.definirPecas(this.pecas);
+    else this.agendarDesenho();
+  }
+
+  /** Material compartilhado por cor de fita (uma instância por cor). */
+  private materialDeFita(cor: number): THREE.MeshStandardMaterial {
+    let material = this.materiaisDeFita.get(cor);
+    if (material === undefined) {
+      material = new THREE.MeshStandardMaterial({ color: cor, metalness: 0, roughness: 0.65, side: THREE.DoubleSide });
+      this.materiaisDeFita.set(cor, material);
+    }
+    return material;
   }
 
   definirRealceGrupo(indices: readonly number[]): void {
@@ -503,6 +529,8 @@ export class VisualizadorFamilia {
     this.geoDisco.dispose();
     this.geoCaixa.dispose();
     this.matMarcador.dispose();
+    for (const material of this.materiaisDeFita.values()) material.dispose();
+    this.materiaisDeFita.clear();
     this.ouvintes.clear();
     this.ouvintesPassarVao.clear();
     this.ouvintesClicarVao.clear();

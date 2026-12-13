@@ -1,7 +1,9 @@
 import {
   PRESETS_CHAPA,
+  fitasPorMaterial,
   planoChapasCsv,
   planoDeChapas,
+  resumirLista,
   svgDaChapa,
   svgDoPlanoCompleto,
   tamanhoDaFonte,
@@ -15,7 +17,7 @@ import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { CampoNumero } from './FamiliaParametrosCampos.tsx';
 import { tm } from '../moveisTextos.ts';
 import { pecasForaDoPlano } from './familiaCorte.ts';
-import { nomeDoArquivo, textoMm, textoPercentual } from './familiaLista.ts';
+import { nomeDoArquivo, textoMetros, textoMm, textoPercentual } from './familiaLista.ts';
 import {
   comAjuste,
   comTamanho,
@@ -240,6 +242,7 @@ export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto', ajus
   };
   const plano = useMemo(() => planoDeChapas(linhas, catalogo, ajustes), [linhas, catalogo, ajustes]);
   const semChapa = linhasSemChapa(linhas, catalogo);
+  const fitas = useMemo(() => fitasPorMaterial(resumirLista(linhas).fitaMetros, catalogo), [linhas, catalogo]);
 
   if (plano.porChapa.length === 0) {
     return <p className="fam-hint">{tm('mov_corte_sem_chapa')}</p>;
@@ -264,6 +267,11 @@ export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto', ajus
       </div>
 
       {semChapa > 0 && <p className="fam-hint">{tm('famcorte_sem_chapa', { n: semChapa })}</p>}
+      {fitas.length > 0 && (
+        <p className="fam-hint">
+          {tm('mov_lista_fita_material')}: {fitas.map((item) => `${item.material} ${textoMetros(item.metros)}`).join(' · ')}
+        </p>
+      )}
 
       {plano.porChapa.map((item) => (
         <SecaoDaChapa key={item.chapaId} item={item} ajustes={ajustes} aoMudar={mudar} nomeBase={nomeBase} />

@@ -81,6 +81,13 @@ export function Familia3D({
   const [indisponivel, setIndisponivel] = useState(false);
 
   const materiais = useMateriaisFamilia();
+  const catalogo = useFamilia((s) => s.catalogo);
+  const fitas = useMemo(
+    () => Object.fromEntries(catalogo.fitas.map((f) => [f.id, { cor: f.cor, espessura: f.espessura }])),
+    [catalogo],
+  );
+  const fitasRef = useRef(fitas);
+  fitasRef.current = fitas;
   const modo3d = useFamilia((s) => s.modo3d);
   const ligacaoSel = useLigacaoSel((s) => s.id);
   const alvoPorta = useFamilia((s) => s.alvoPorta);
@@ -133,7 +140,7 @@ export function Familia3D({
     if (canvas === null || container === null) return;
     let visualizador: VisualizadorFamilia;
     try {
-      visualizador = new VisualizadorFamilia(canvas, { materiais: {} });
+      visualizador = new VisualizadorFamilia(canvas, { materiais: {}, fitas: fitasRef.current });
     } catch {
       setIndisponivel(true);
       return;
@@ -166,6 +173,7 @@ export function Familia3D({
   }, []);
 
   useEffect(() => { visualizadorRef.current?.definirMateriais(materiais.cores); }, [materiais]);
+  useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
   useEffect(() => { visualizadorRef.current?.definirVaos(vaos); }, [vaos]);
   useEffect(() => { visualizadorRef.current?.definirAuxiliarLuz(auxiliarLuz); }, [auxiliarLuz]);
