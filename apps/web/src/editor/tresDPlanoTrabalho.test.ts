@@ -81,7 +81,7 @@ describe('grade e indicador do plano de trabalho no 3D', () => {
     const nivel = previaDoPlano3d(s.project, 'lv_1', ptr, { modo: 'nivel' }, 'pt')!;
     expect(nivel.plano.nivelId).toBe('lv_1');
     expect(nivel.segs.find((q) => q.label)?.label).toContain('Pav. 2');
-    expect(nivel.segs.filter((q) => q.dashed).length).toBe(26);
+    expect(nivel.segs.filter((q) => q.grade).length).toBe(26);
     expect(nivel.segs.every((q) => Math.abs(q.a[2] - 3) < 1e-9)).toBe(true);
     const face = previaDoPlano3d(s.project, 'lv_0', ptr, { modo: 'face' }, 'en')!;
     expect(face.plano).toMatchObject({ modo: 'face', nivelId: 'lv_1' });

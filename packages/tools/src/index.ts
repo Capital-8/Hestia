@@ -181,6 +181,7 @@ export * from './quadroZ.ts';
 export * from './modosFerramenta.ts';
 export * from './planoTrabalho3d.ts';
 export * from './calculadorPosicao3d.ts';
+export * from './servicoSnap3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

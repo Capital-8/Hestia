@@ -508,6 +508,10 @@ export interface SegmentoPrevia3D {
   portKind?: 'livre' | 'ativa';
   normal?: readonly [number, number, number];
   label?: string;
+  /** Eixo do mundo que o segmento indica (inferência 3D): a vista pinta X vermelho, Y verde, Z azul. */
+  eixo?: 'x' | 'y' | 'z';
+  /** Linha da grade do plano de trabalho (traço fino e discreto, sem tracejado azul). */
+  grade?: boolean;
 }
 
 /** Contrato único de ferramenta (docs/01 §7). A ferramenta nunca altera o modelo: ela emite comandos. */

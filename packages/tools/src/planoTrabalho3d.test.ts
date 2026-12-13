@@ -97,7 +97,7 @@ describe('plano de trabalho 3D', () => {
     const g = segmentosDaGrade(pl, [2.13, 2.07, 3], 0.5, 3, 'X');
     const todos = g.flatMap((s) => [s.a, s.b]);
     expect(todos.every((q) => Math.abs(q[2] - 3) < 1e-9)).toBe(true);
-    expect(g.filter((s) => s.dashed)).toHaveLength(14);
+    expect(g.filter((s) => s.grade)).toHaveLength(14);
     expect(g.find((s) => s.label)?.point).toEqual([2, 2, 3]);
   });
 });

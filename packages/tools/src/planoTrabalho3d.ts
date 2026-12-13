@@ -237,8 +237,8 @@ export function segmentosDaGrade(plano: PlanoTrabalho3D, centro: readonly number
   const out: SegmentoPrevia3D[] = [];
   for (let k = -celulas; k <= celulas; k++) {
     const d = k * passo;
-    out.push({ a: pt(cu - meia, cv + d), b: pt(cu + meia, cv + d), dashed: true });
-    out.push({ a: pt(cu + d, cv - meia), b: pt(cu + d, cv + meia), dashed: true });
+    out.push({ a: pt(cu - meia, cv + d), b: pt(cu + meia, cv + d), grade: true });
+    out.push({ a: pt(cu + d, cv - meia), b: pt(cu + d, cv + meia), grade: true });
   }
   if (rotulo) {
     const c = pt(cu, cv);

@@ -4,7 +4,7 @@ import { KITS, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type
 import { ToolBase } from './base.ts';
 import { pegadaPreviewItems } from './componentGhost.ts';
 import { hospedeiroDaPecaNoPonto } from './hospedagemInsercao.ts';
-import { calcularPonto3d, type PontoCalculado3D } from './calculadorPosicao3d.ts';
+import { ServicoSnap3D, type ResultadoSnap3D } from './servicoSnap3d.ts';
 import { pontoDaVista } from './planoVista.ts';
 import { quadroAtivo } from './tuboCorteHelper.ts';
 import { pickRoomAt } from './roomPick.ts';
@@ -48,6 +48,8 @@ export class ComponentTool extends ToolBase {
   private mirrored = false;
   private lastPointer: PointerInfo | null = null;
   private ultimo3d: [number, number, number] | null = null;
+  /** Snaps/inferência 3D compartilhados com o traçado MEP (extremidade, meio, interseção, face). */
+  private readonly snap3d = new ServicoSnap3D();
   private segs3d: SegmentoPrevia3D[] = [];
 
   preview3d(): SegmentoPrevia3D[] {
@@ -184,7 +186,7 @@ export class ComponentTool extends ToolBase {
     if (p.ray3d || p.hitZ !== undefined) {
       const { c, r } = this.instancia3d(familia, p, 'preview');
       this.ultimo3d = r.ponto;
-      this.segs3d = [...previa3dDoComponente(this.env.project(), c), ...this.previaCaixaDeTeto(c)];
+      this.segs3d = [...previa3dDoComponente(this.env.project(), c), ...this.previaCaixaDeTeto(c), ...r.guias.filter((g) => g.label)];
       this.items.push(...pegadaPreviewItems(this.env.project(), c), { kind: 'point', at: { x: r.x, y: r.y } });
       return;
     }
@@ -195,15 +197,15 @@ export class ComponentTool extends ToolBase {
   }
 
   /** Ponto do cálculo único (plano de trabalho + snaps), com o nível e o z relativo a gravar. */
-  private resolverPonto3d(p: PointerInfo): PontoCalculado3D {
-    return calcularPonto3d(this.env, p, { ...(this.env.options().plano3d ? { plano: this.env.options().plano3d } : {}), ...(this.ultimo3d ? { ultimoPonto: this.ultimo3d } : {}) });
+  private resolverPonto3d(p: PointerInfo): ResultadoSnap3D {
+    return this.snap3d.resolver(this.env, p, { ...(this.env.options().plano3d ? { plano: this.env.options().plano3d } : {}), ...(this.ultimo3d ? { ultimoPonto: this.ultimo3d } : {}), lang: this.uiLang() });
   }
 
   /**
    * Instância da prévia e do clique: UMA função para os dois. A luminária de teto sem superfície sob o cursor nasce no forro do nível
    * (`zInicialNoNivel`); com superfície/snap/Ctrl vale a cota apontada. O nível é o do plano de trabalho (nunca o ativo com z deslocado).
    */
-  private instancia3d(familia: Familia, p: PointerInfo, id: string): { c: Component; r: PontoCalculado3D } {
+  private instancia3d(familia: Familia, p: PointerInfo, id: string): { c: Component; r: ResultadoSnap3D } {
     const r = this.resolverPonto3d(p);
     const apontou = r.origem !== 'plano' || Math.abs(r.z) > 1e-9;
     return { c: this.draft(familia, { x: r.x, y: r.y }, id, apontou ? r.z : undefined, r.levelId), r };
