@@ -98,6 +98,12 @@ export interface GeracaoEstofado {
   segmentos?: Expr;
   /** Costura de topo (groove equatorial) quando verdadeira. */
   costura?: Expr;
+  /** Planta retangular (0 = elipse, 1 = quinas vivas); ausente = 0,3. */
+  quadrado?: Expr;
+  /** Abaulamento do topo; ausente = derivado da fofura. */
+  coroa?: Expr;
+  /** Malha de travesseiro (retângulo achatado nas bordas, centro estufado); ausente/falso = almofada de caixa. */
+  travesseiro?: Expr;
 }
 
 export interface QuadroCorpo {

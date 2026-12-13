@@ -64,3 +64,4 @@ export { TIGRE_TIGREFLEX_AMARELO, TIGRE_TIGREFLEX_REFORCADO, TIGRE_CAIXA_PASSAGE
 export { itemKrona as itemKronaPublico } from './biblioteca/kronaEsgotoApoio.ts';
 export * from './materiaisInstalacoes.ts';
 export * from './destinosCategoria.ts';
+export * from './opcoesGerador.ts';

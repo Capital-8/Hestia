@@ -1,4 +1,4 @@
-import { criarFamiliaCaixaria, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
+import { criarFamiliaCaixaria, temOpcoesDeMovel, exportarFamilias, modelosDePartida, lerArquivo, serializar, type Familia, type ResultadoImportacao } from '@hestia/model';
 import { useEffect, useMemo, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
@@ -147,7 +147,8 @@ export function FamiliaNovo(): ReactElement {
       estado.set({ dialogo: null, modo3d: 'selecionar', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
       return;
     }
-    estado.selecionarPeca(nova.pecas[0]?.id ?? null);
+    // Gerador de móvel abre sem peça selecionada: o painel mostra as Opções do móvel logo de cara.
+    estado.selecionarPeca(temOpcoesDeMovel(nova) ? null : (nova.pecas[0]?.id ?? null));
     estado.set({ dialogo: null });
   };
 

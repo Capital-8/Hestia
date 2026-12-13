@@ -1,5 +1,5 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
-import { BIBLIOTECA_BASE } from '@hestia/model';
+import { BIBLIOTECA_BASE, temOpcoesDeMovel } from '@hestia/model';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -142,10 +142,14 @@ export function NavegadorFamilia(): ReactElement {
       )}
       <NoPecas no={arvore} contagem={contagem} comErro={comErro} />
       <FamiliaCorpoLista />
-      <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
-      <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>
-      <li className="l2 fam-lig-li"><FamiliaDetalhePainel /></li>
-      <li className="l2 fam-lig-li"><FamiliaSimboloPainel /></li>
+      {(avancado || !temOpcoesDeMovel(familia)) && (
+        <>
+          <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
+          <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>
+          <li className="l2 fam-lig-li"><FamiliaDetalhePainel /></li>
+          <li className="l2 fam-lig-li"><FamiliaSimboloPainel /></li>
+        </>
+      )}
       <Li cls="h">▾ {t('famc_nav_aninhados', { n: aninhados.length })}</Li>
       {aninhados.length === 0 && (
         <Li cls="l2"><span className="fam-mut">{t('famc_nav_nenhum_aninhado')}</span></Li>

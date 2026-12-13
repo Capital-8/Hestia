@@ -26,6 +26,12 @@ export interface OpcoesEstofado {
   segmentos?: number;
   /** Groove de costura no equador (a "costura" do vivo). */
   costura?: boolean;
+  /** Planta: 0 = elipse, 1 = retângulo de quinas vivas (padrão 0,8: retângulo de quinas arredondadas). */
+  quadrado?: number;
+  /** Abaulamento do topo (0 = chato, 1 = muito estufado no centro); padrão cresce com a fofura. */
+  coroa?: number;
+  /** Travesseiro/almofada de enchimento: retângulo achatado nas bordas, centro estufado, costura fina no perímetro. */
+  travesseiro?: boolean;
 }
 
 export const MIN_ESTOFADO_M = 0.001;
@@ -42,15 +48,62 @@ function potencia(v: number, p: number): number {
  * Gera a malha fechada de uma almofada. Determinística, sem aleatoriedade: mesmos valores geram os mesmos arrays.
  * As medidas são congeladas na base (`dimensaoBase`); o motor estica a malha ao mudar L/P/A.
  */
+function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: number, fofo: number, n: number): MalhaEstofada {
+  const a = 2.2;
+  const b = 0.95 - 0.35 * fofo;
+  const nx = 2 * Math.max(5, Math.round(n * 0.75));
+  const ny = 2 * Math.max(4, Math.round(n * 0.55));
+  const hx = (u: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), a)), b);
+  const posicoes: number[] = [];
+  const indices: number[] = [];
+  const id = (i: number, j: number, lado: 0 | 1): number => {
+    const borda = i === 0 || j === 0 || i === nx || j === ny;
+    // Borda compartilhada entre a face de cima e a de baixo (a costura).
+    return lado === 0 || borda ? i * (ny + 1) + j : (nx + 1) * (ny + 1) + (i - 1) * (ny - 1) + (j - 1);
+  };
+  const topo: number[] = [];
+  for (let i = 0; i <= nx; i++) {
+    for (let j = 0; j <= ny; j++) {
+      const u = (2 * i) / nx - 1;
+      const v = (2 * j) / ny - 1;
+      // Cantos levemente "puxados" para fora: os pontinhos típicos de um travesseiro.
+      const puxa = 1 + 0.035 * Math.pow(Math.abs(u) * Math.abs(v), 3);
+      const x = Math.max(-1, Math.min(1, u * puxa));
+      const y = Math.max(-1, Math.min(1, v * puxa));
+      topo.push(largura / 2 + (largura / 2) * x, profundidade / 2 + (profundidade / 2) * y, altura / 2 + (altura / 2) * hx(u) * hx(v));
+    }
+  }
+  posicoes.push(...topo);
+  for (let i = 1; i < nx; i++) {
+    for (let j = 1; j < ny; j++) {
+      const k = (i * (ny + 1) + j) * 3;
+      posicoes.push(topo[k]!, topo[k + 1]!, altura - topo[k + 2]!);
+    }
+  }
+  for (let i = 0; i < nx; i++) {
+    for (let j = 0; j < ny; j++) {
+      const a0 = id(i, j, 0), a1 = id(i + 1, j, 0), a2 = id(i + 1, j + 1, 0), a3 = id(i, j + 1, 0);
+      indices.push(a0, a1, a2, a0, a2, a3);
+      const b0 = id(i, j, 1), b1 = id(i + 1, j, 1), b2 = id(i + 1, j + 1, 1), b3 = id(i, j + 1, 1);
+      indices.push(b0, b2, b1, b0, b3, b2);
+    }
+  }
+  return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
+}
+
 export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const largura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.larguraM) ? o.larguraM : 0.5);
   const profundidade = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.profundidadeM) ? o.profundidadeM : 0.5);
   const altura = Math.max(MIN_ESTOFADO_M, Number.isFinite(o.alturaM) ? o.alturaM : 0.1);
   const fofo = limiar(Number.isFinite(o.fofo) ? o.fofo : 0.6, 0, 1);
-  const segmentos = Math.round(limiar(Number.isFinite(o.segmentos ?? 12) ? (o.segmentos ?? 12) : 12, 6, 32));
+  const segmentos = Math.round(limiar(Number.isFinite(o.segmentos ?? 16) ? (o.segmentos ?? 16) : 16, 6, 32));
+  if (o.travesseiro === true) return gerarMalhaTravesseiro(largura, profundidade, altura, fofo, segmentos);
   const nLat = segmentos;
-  const nLon = Math.min(64, Math.max(8, segmentos * 2));
-  const p = 0.42 + 0.58 * fofo;
+  const nLon = Math.min(80, Math.max(8, Math.round(segmentos * 2.5)));
+  // `p` arredonda o perfil vertical (almofada de borda reta → travesseiro inflado); `q` é o quanto a planta é retangular.
+  const p = 0.24 + 0.56 * fofo;
+  const q = 0.12 + 0.88 * (1 - limiar(Number.isFinite(o.quadrado ?? 0.3) ? (o.quadrado ?? 0.8) : 0.8, 0, 1));
+  const coroa = limiar(Number.isFinite(o.coroa ?? NaN) ? (o.coroa ?? 0) : 0.06 + 0.3 * fofo, 0, 0.9);
   const a = largura / 2;
   const b = profundidade / 2;
   const c = altura / 2;
@@ -59,12 +112,14 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
   const vertice = (lat: number, lon: number): number => {
     const cl = Math.cos(lat);
     const sl = Math.sin(lat);
-    let x = potencia(cl, p) * potencia(Math.cos(lon), p);
-    let y = potencia(cl, p) * potencia(Math.sin(lon), p);
-    const z = potencia(sl, p);
+    let x = potencia(cl, p) * potencia(Math.cos(lon), q);
+    let y = potencia(cl, p) * potencia(Math.sin(lon), q);
+    let z = potencia(sl, p);
+    // Topo abaulado: a face de cima desce de leve rumo às bordas; o fundo fica chato para assentar no móvel.
+    if (z > 0) z *= 1 - coroa * Math.min(1, (x * x + y * y) / 2);
     // Costura: uma cava estreita no equador (z = 0), sem fechar a malha.
     if (o.costura === true) {
-      const k = 1 - 0.055 * Math.exp(-((z / 0.16) ** 2));
+      const k = 1 - 0.022 * Math.exp(-((z / 0.1) ** 2));
       x *= k;
       y *= k;
     }
@@ -106,8 +161,8 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
 export function corpoEstofado(
   id: string,
   nome: string,
-  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string },
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean },
+  medidas: { largura: string; profundidade: string; altura: string; fofo: string; segmentos?: string; costura?: string; quadrado?: string; coroa?: string; travesseiro?: string },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
 ): Corpo {
   const malha = gerarMalhaEstofado(iniciais);
@@ -118,6 +173,9 @@ export function corpoEstofado(
     fofo: medidas.fofo,
     ...(medidas.segmentos === undefined ? {} : { segmentos: medidas.segmentos }),
     ...(medidas.costura === undefined ? {} : { costura: medidas.costura }),
+    ...(medidas.quadrado === undefined ? {} : { quadrado: medidas.quadrado }),
+    ...(medidas.coroa === undefined ? {} : { coroa: medidas.coroa }),
+    ...(medidas.travesseiro === undefined ? {} : { travesseiro: medidas.travesseiro }),
   };
   return {
     id,
@@ -186,6 +244,9 @@ export function refazerEstofado(f: Familia): string | null {
     const altura = numero(e.altura, env);
     const fofo = numero(e.fofo, env);
     const segmentos = e.segmentos === undefined ? undefined : numero(e.segmentos, env);
+    const quadrado = e.quadrado === undefined ? undefined : numero(e.quadrado, env);
+    const coroa = e.coroa === undefined ? undefined : numero(e.coroa, env);
+    const travesseiro = verdadeiro(e.travesseiro, env);
     if (largura === null || profundidade === null || altura === null || fofo === null || (e.segmentos !== undefined && segmentos === null)) {
       return `não foi possível avaliar o estofado do corpo “${corpo.nome}”`;
     }
@@ -195,7 +256,10 @@ export function refazerEstofado(f: Familia): string | null {
       alturaM: altura / 1000,
       fofo,
       ...(segmentos === null || segmentos === undefined ? {} : { segmentos }),
+      ...(quadrado === null || quadrado === undefined ? {} : { quadrado }),
+      ...(coroa === null || coroa === undefined ? {} : { coroa }),
       costura: verdadeiro(e.costura, env),
+      travesseiro,
     });
     novos.push({ corpo, estofado: e, malha });
   }

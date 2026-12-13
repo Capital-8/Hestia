@@ -1,0 +1,104 @@
+import { definirOpcaoParametro, parametrosEditaveis, temOpcoesDeMovel, type Parametro, type Valor } from '@hestia/model';
+import { useState, type ReactElement } from 'react';
+import { Alternar, CampoNumero, Dica, Lista, Segmentado } from '../kit/index.ts';
+import { useFamilia, useResolucao } from './familiaStore.ts';
+
+/*
+ * Painel "Opções do móvel" (0.2.9): num gerador de móvel (sofá, cama, cadeira, mesa), cada opção vira um controle direto, com
+ * prévia imediata no 3D. Modelo (tipo) em cima; depois as medidas; depois as opções (botões, caixa de marcar ou número); por
+ * último os ajustes finos, recolhidos. Cada escolha é um passo de desfazer e vale também para o móvel ao ser inserido.
+ */
+
+const MEDIDAS = ['L', 'A', 'P'];
+const eNumero = (p: Parametro): boolean => p.tipo === 'comprimento' || p.tipo === 'numero' || p.tipo === 'inteiro' || p.tipo === 'angulo';
+
+function faixa(p: Parametro): string {
+  const un = p.tipo === 'comprimento' ? ' mm' : p.tipo === 'angulo' ? '°' : '';
+  return p.min !== undefined && p.max !== undefined ? `${p.min} a ${p.max}${un}` : '';
+}
+
+function Linha({ p, valor, aplicar }: { p: Parametro; valor: Valor | undefined; aplicar: (v: Valor) => void }): ReactElement {
+  const rotulo = p.nome;
+  if (p.tipo === 'booleano') {
+    return <div className="fam-opc-lin"><Alternar checked={valor === true} onChange={(v) => aplicar(v)}>{rotulo}</Alternar></div>;
+  }
+  if (p.tipo === 'enum') {
+    const ops = (p.opcoes ?? []).map((o) => ({ valor: String(o.valor), rotulo: o.rotulo ?? String(o.valor) }));
+    const curto = ops.length <= 4 && ops.reduce((n, o) => n + o.rotulo.length, 0) <= 30;
+    return (
+      <div className="fam-opc-lin">
+        <div className="fam-opc-rot">{rotulo}</div>
+        {curto
+          ? <Segmentado value={String(valor)} opcoes={ops} onChange={(v) => aplicar(v)} ariaLabel={rotulo} />
+          : <Lista ariaLabel={rotulo} value={String(valor)} opcoes={ops} onChange={(v) => aplicar(v)} />}
+      </div>
+    );
+  }
+  const un = p.tipo === 'comprimento' ? 'mm' : p.tipo === 'angulo' ? '°' : undefined;
+  return (
+    <div className="fam-opc-lin fam-opc-num">
+      <div className="fam-opc-rot" title={faixa(p)}>{rotulo}{un === undefined ? '' : ` (${un})`}</div>
+      <CampoNumero
+        value={typeof valor === 'number' ? valor : null}
+        decimals={p.tipo === 'inteiro' ? 0 : p.tipo === 'numero' ? 2 : 0}
+        {...(p.min === undefined ? {} : { min: p.min })}
+        {...(p.max === undefined ? {} : { max: p.max })}
+        title={faixa(p)}
+        onCommit={(n) => aplicar(n)}
+      />
+      <span className="fam-opc-faixa">{faixa(p)}</span>
+    </div>
+  );
+}
+
+export function FamiliaOpcoesMovel(): ReactElement | null {
+  const familia = useFamilia((s) => s.historico.atual);
+  const executar = useFamilia((s) => s.executar);
+  const tipoId = useFamilia((s) => s.tipoId);
+  const res = useResolucao();
+  const [erro, setErro] = useState<string | null>(null);
+  if (!temOpcoesDeMovel(familia)) return null;
+  const params = parametrosEditaveis(familia);
+  const medidas = MEDIDAS.map((id) => params.find((p) => p.id === id)).filter((p): p is Parametro => p !== undefined);
+  const eAcab = (p: Parametro): boolean => p.id.startsWith('acab');
+  // Materiais primeiro (trocar tecido/madeira é o pedido mais comum), depois as opções de forma na ordem da família.
+  const opcoes = params
+    .filter((p) => !MEDIDAS.includes(p.id) && (p.tipo === 'enum' || p.tipo === 'booleano' || p.tipo === 'inteiro'))
+    .sort((a, b) => Number(eAcab(b)) - Number(eAcab(a)));
+  const finos = params.filter((p) => !MEDIDAS.includes(p.id) && !opcoes.includes(p) && eNumero(p));
+  const aplicar = (p: Parametro) => (v: Valor): void => {
+    const motivo = executar(`Opção: ${p.nome}`, (f) => definirOpcaoParametro(f, p.id, v));
+    setErro(motivo);
+    if (motivo === null) useFamilia.getState().limparValor(p.id);
+  };
+  const escolherModelo = (id: string): void => {
+    executar('Modelo do móvel', (f) => { f.tipoPadrao = id; return null; });
+    useFamilia.getState().escolherTipo(id);
+  };
+  const valorDe = (p: Parametro): Valor | undefined => (res.env[p.id] as Valor | undefined) ?? p.padrao;
+  return (
+    <div className="fam-grp fam-opc" data-testid="opcoes-movel">
+      <div className="fam-gh">Opções do móvel</div>
+      {familia.tipos.length > 1 && (
+        <div className="fam-opc-lin">
+          <div className="fam-opc-rot">Modelo</div>
+          <Lista ariaLabel="Modelo do móvel" value={tipoId ?? familia.tipoPadrao ?? ''} opcoes={familia.tipos.map((t) => ({ valor: t.id, rotulo: t.nome }))} onChange={escolherModelo} />
+        </div>
+      )}
+      {medidas.length > 0 && (
+        <div className="fam-opc-medidas">
+          {medidas.map((p) => <Linha key={p.id} p={p} valor={valorDe(p)} aplicar={aplicar(p)} />)}
+        </div>
+      )}
+      {opcoes.map((p) => <Linha key={p.id} p={p} valor={valorDe(p)} aplicar={aplicar(p)} />)}
+      {finos.length > 0 && (
+        <details className="fam-opc-finos">
+          <summary>Ajustes finos ({finos.length})</summary>
+          {finos.map((p) => <Linha key={p.id} p={p} valor={valorDe(p)} aplicar={aplicar(p)} />)}
+        </details>
+      )}
+      {erro !== null && <Dica>{erro}</Dica>}
+      <Dica>Dica: arraste as alças roxas no 3D para curva, inclinação, quinas e fofura. Clique numa peça da lista para trocar o tecido ou a madeira dela.</Dica>
+    </div>
+  );
+}

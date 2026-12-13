@@ -1,4 +1,5 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
+import { temOpcoesDeMovel } from '@hestia/model';
 import {
   espelharCaixariaEmX,
   garantirCaixaria,
@@ -27,6 +28,7 @@ import { Conferencia } from './FamiliaConferencia.tsx';
 import { SecaoFerragensPadrao } from './FamiliaFerragens.tsx';
 import { SecaoAcabFita, SecaoAcabMaterial } from './FamiliaSecoesAcabamento.tsx';
 import { FamiliaMedidasFinais } from './FamiliaMedidasFinais.tsx';
+import { FamiliaOpcoesMovel } from './FamiliaOpcoesMovel.tsx';
 import { PainelEspaco } from './FamiliaPainelEspaco.tsx';
 import { PainelPeca } from './FamiliaPainelPeca.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -152,10 +154,11 @@ function PainelMovel({ familia, secoes }: { familia: Familia; secoes: readonly S
   /** Sem a árvore da caixaria só medidas, conferência, módulos e prévia funcionam: o resto vira o convite a preparar o móvel. */
   const blocos: Array<SecaoPainel | 'sem_caixaria'> = cx !== undefined ? [...secoes] : [
     ...secoes.filter((id) => SEM_CAIXARIA_OK.includes(id)),
-    ...(secoes.some((id) => !SEM_CAIXARIA_OK.includes(id)) ? ['sem_caixaria' as const] : []),
+    ...(secoes.some((id) => !SEM_CAIXARIA_OK.includes(id)) && !temOpcoesDeMovel(familia) ? ['sem_caixaria' as const] : []),
   ];
   return (
     <>
+      <FamiliaOpcoesMovel />
       {blocos.map((id) => {
         switch (id) {
           case 'sem_caixaria': return <SemCaixaria key={id} />;

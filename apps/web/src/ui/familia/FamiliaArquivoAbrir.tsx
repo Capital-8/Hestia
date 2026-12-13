@@ -1,4 +1,4 @@
-import { lerArquivo, type Familia, type ResultadoImportacao } from '@hestia/model';
+import { lerArquivo, temOpcoesDeMovel, type Familia, type ResultadoImportacao } from '@hestia/model';
 import { useState, type ChangeEvent, type ReactElement } from 'react';
 import { registrarIdAberto } from './familiaNovo.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -28,7 +28,8 @@ export function FamiliaArquivoAbrir(): ReactElement {
   const abrir = (familia: Familia): void => {
     const estado = useFamilia.getState();
     estado.novaFamilia(familia);
-    estado.selecionarPeca(familia.pecas[0]?.id ?? null);
+    // Gerador de móvel abre sem peça selecionada: o painel mostra as Opções do móvel logo de cara.
+    estado.selecionarPeca(temOpcoesDeMovel(familia) ? null : (familia.pecas[0]?.id ?? null));
     registrarIdAberto(familia.id);
     estado.set({ dialogo: null });
   };

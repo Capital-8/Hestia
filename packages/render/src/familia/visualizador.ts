@@ -111,6 +111,8 @@ export class VisualizadorFamilia {
   private inicioToque: { x: number; y: number } | null = null;
   private quadro: number | null = null;
   private enquadrou = false;
+  /** Enquadrou só com as peças (corpos ainda não tinham malha): reenquadra uma vez quando os corpos chegam. */
+  private enquadrouSemCorpos = false;
   private destruido = false;
 
   /** Cria renderer (antialias, fundo transparente), cena, câmera em perspectiva (fov 40°), luzes (hemisférica + direcional) e controles de órbita. Não inicia o laço de desenho sozinho: desenha sob demanda (`requestAnimationFrame` só quando algo muda). */
@@ -200,6 +202,7 @@ export class VisualizadorFamilia {
     this.aplicarSelecao();
     if (!this.enquadrou && this.visuais.length > 0) {
       this.enquadrou = true;
+      this.enquadrouSemCorpos = !this.corposCena.temMalha();
       this.vista('iso');
     }
     this.agendarDesenho();
@@ -221,6 +224,9 @@ export class VisualizadorFamilia {
     if (!this.enquadrou && (this.visuais.length > 0 || this.corposCena.temMalha())) {
       this.enquadrou = true;
       this.vista('iso');
+    } else if (this.enquadrouSemCorpos && this.corposCena.temMalha()) {
+      this.enquadrouSemCorpos = false;
+      this.vista('iso');
     }
     this.agendarDesenho();
   }
@@ -235,10 +241,23 @@ export class VisualizadorFamilia {
   /** Marcadores das ligações (ficha C2b): disco na seção e seta na direção, na cor do domínio; a selecionada fica realçada. Lista vazia limpa. */
   definirLigacoes(ligacoes: readonly LigacaoResolvida[], selecionada: string | null): void { this.ligacoesCena.definir(ligacoes, selecionada); this.agendarDesenho(); }
 
-  /** Esfera de enquadramento: das peças quando há peças; sem peças, dos corpos (se houver). */
+  /**
+   * Esfera de enquadramento das PEÇAS e dos CORPOS. Os corpos podem passar das peças (pernas torneadas, almofadas e
+   * capas de estofado); enquadrar só as peças cortava a cadeira inteira no editor.
+   */
   private esferaAtual(): { centro: [number, number, number]; raio: number } {
-    if (this.pecas.length > 0) return esferaDeEnquadramento(this.pecas);
-    return this.corposCena.esfera() ?? esferaDeEnquadramento(this.pecas);
+    const pecas = esferaDeEnquadramento(this.pecas);
+    const corpos = this.corposCena.esfera();
+    if (corpos === null) return pecas;
+    if (this.pecas.length === 0) return corpos;
+    const min: [number, number, number] = [0, 0, 0];
+    const max: [number, number, number] = [0, 0, 0];
+    for (let eixo = 0; eixo < 3; eixo++) {
+      min[eixo] = Math.min(pecas.centro[eixo]! - pecas.raio, corpos.centro[eixo]! - corpos.raio);
+      max[eixo] = Math.max(pecas.centro[eixo]! + pecas.raio, corpos.centro[eixo]! + corpos.raio);
+    }
+    const centro: [number, number, number] = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, (min[2] + max[2]) / 2];
+    return { centro, raio: Math.hypot(max[0] - min[0], max[1] - min[1], max[2] - min[2]) / 2 };
   }
 
   /** Realça a peça de índice `indice` da lista passada a `definirPecas` (arestas azuis e brilho); `null` limpa. */

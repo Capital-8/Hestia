@@ -1,4 +1,4 @@
-import type { AlcaFamilia, Eixo, Parametro, Peca } from '../tipos.ts';
+import type { AlcaFamilia, Eixo, Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import { corpoEstofado } from '../estofadoMalha.ts';
 import { booleano, comprimento, derivado } from './geralApoio.ts';
@@ -9,16 +9,26 @@ import { enumerado, inteiro } from './novosApoio.ts';
  * com veio, alças arrastáveis e o atalho do corpo de estofado congelado. As fórmulas trabalham em mm.
  */
 
-export const TECIDO = 'mat_estofado';
-export const COURO = 'mat_couro';
-export const MADEIRA = 'mat_madeira_clara';
-export const METAL = 'mat_metal';
+// Ids do catálogo de acabamentos de móvel (`ACABAMENTOS_MOVEIS`): são as chaves do mapa de cores do 3D do editor.
+export const TECIDO = 'comp_tecido_linho';
+export const COURO = 'comp_couro';
+export const MADEIRA = 'comp_carvalho';
+export const METAL = 'comp_aluminio';
+
+/** Madeiras, metal e preto: estrutura (pés, pernas, cabeceira de madeira). */
+export const OPCOES_ESTRUTURA: ReadonlyArray<readonly [string, string]> = [
+  [MADEIRA, 'Madeira clara'],
+  ['comp_nogueira', 'Madeira escura'],
+  [METAL, 'Metal'],
+  ['comp_grafite', 'Preto'],
+];
 
 /** Opções de acabamento: o VALOR é o id de material (peça e corpo leem o parâmetro). */
 export const OPCOES_ACABAMENTO: ReadonlyArray<readonly [string, string]> = [
   [TECIDO, 'Tecido'],
   [COURO, 'Couro'],
-  [MADEIRA, 'Madeira'],
+  [MADEIRA, 'Madeira clara'],
+  ['comp_nogueira', 'Madeira escura'],
   [METAL, 'Metal'],
 ];
 
@@ -82,6 +92,9 @@ export interface MedidasEstofado {
   fofo?: string;
   segmentos?: string;
   costura?: string;
+  quadrado?: string;
+  coroa?: string;
+  travesseiro?: string;
 }
 
 /** Corpo de estofado congelado, já com a receita de "Refazer estofado". */
@@ -89,7 +102,7 @@ export function estofado(
   id: string,
   nome: string,
   medidas: MedidasEstofado,
-  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean },
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean; quadrado?: number; coroa?: number; travesseiro?: boolean },
   extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma'>> = {},
 ): Corpo {
   return corpoEstofado(id, nome, {
@@ -99,6 +112,9 @@ export function estofado(
     fofo: medidas.fofo ?? 'fofo',
     ...(medidas.segmentos === undefined ? {} : { segmentos: medidas.segmentos }),
     ...(medidas.costura === undefined ? {} : { costura: medidas.costura }),
+    ...(medidas.quadrado === undefined ? {} : { quadrado: medidas.quadrado }),
+    ...(medidas.coroa === undefined ? {} : { coroa: medidas.coroa }),
+    ...(medidas.travesseiro === undefined ? {} : { travesseiro: medidas.travesseiro }),
   }, iniciais, extra);
 }
 
@@ -110,4 +126,9 @@ export function comAcabamento(p: Peca, acab = 'acab'): Peca {
 /** Peça com a direção do veio vinda do parâmetro `veio` (enum a/b/livre), mantendo o literal como reserva. */
 export function comVeio(p: Peca, parametro = 'veio'): Peca {
   return { ...p, veioParametro: parametro };
+}
+
+/** Marca a família para mostrar só os corpos no 3D; as peças ficam como estrutura de referência (corte, orçamento e caixa nominal). */
+export function comCorposNo3d(f: Familia): Familia {
+  return { ...f, corposSubstituemPecas3d: true };
 }
