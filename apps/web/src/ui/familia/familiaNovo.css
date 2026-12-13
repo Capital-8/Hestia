@@ -54,6 +54,8 @@
 .fam-criador-filtro { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; margin-bottom: 4px; }
 .fam-criador-filtro .kit-lista, .fam-criador-filtro .kit-texto, .fam-criador-filtro .input { min-width: 0; width: 100%; }
 .fam-criador-contagem { margin-bottom: 6px; color: var(--fg-faint); font-size: 11px; }
+.fam-criador-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-bottom: 6px; }
+.fam-criador-faixa > .kit-aviso { flex: 1 1 100%; margin: 0; }
 .fam-criador-galeria { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 6px; }
 .fam-criador-card {
   display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 6px;

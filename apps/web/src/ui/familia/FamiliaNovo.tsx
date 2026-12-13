@@ -1,4 +1,4 @@
-import { BIBLIOTECA_BASE, criarFamiliaCaixaria, lerArquivo, modelosDePartida, temOpcoesDeMovel, type Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, criarFamiliaCaixaria, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
@@ -9,13 +9,15 @@ import { copiaParaTipo, familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, po
 import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, type RecenteCriador } from './criadorRecentes.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
-import { normalizarTexto, registrarIdAberto } from './familiaNovo.ts';
+import { normalizarTexto, registrarIdAberto, aberturaNoEditor } from './familiaNovo.ts';
 import { useFamilia } from './familiaStore.ts';
 import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
-import { guardarModeloNoNavegador, lerMeusModelosDoNavegador, removerModeloDoNavegador } from './meusModelos.ts';
+import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelosDoNavegador, removerModeloDoNavegador } from './meusModelos.ts';
+import { importarTextoEmMeus, NOME_ARQUIVO_MEUS_MODELOS, textoDeExportacao } from './meusModelosArquivo.ts';
 import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
+import { FaixaMeusModelos, type AvisoMeusModelos } from './FamiliaNovoMeus.tsx';
 import { Janela } from './FamiliaJanela.tsx';
 import './familiaNovo.css';
 
@@ -105,16 +107,19 @@ function RecenteLinha({ recente, aoAbrir, aoRemover }: { recente: RecenteCriador
   );
 }
 
-/** Abre a família no MESMO editor de famílias, com a aba principal do tipo e a primeira forma/peça selecionada. */
+/**
+ * Abre a família no MESMO editor de famílias, com a aba principal do tipo e a primeira forma/peça selecionada. Caixaria
+ * abre com o espaço raiz selecionado (pronta para dividir/prateleirar); gerador abre sem peça (painel das Opções).
+ */
 function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
   if (tipo !== null) familia.criadorTipo = tipo;
   registrarIdAberto(familia.id);
   const estado = useFamilia.getState();
   estado.novaFamilia(familia);
+  const abertura = aberturaNoEditor(familia);
   const camadas = camadasDaFamilia(familia.categoria, familia.criadorTipo);
-  estado.set({ dialogo: null, vista: '3d', modo3d: 'selecionar', vaosMarcados: [], camadaAtiva: camadas[0]!, alvoSelecao: 'peca' });
-  // Gerador de móvel abre sem peça selecionada: o painel mostra as Opções do móvel logo de cara.
-  estado.selecionarPeca(temOpcoesDeMovel(familia) ? null : (familia.pecas[0]?.id ?? null));
+  estado.set({ dialogo: null, vista: '3d', modo3d: 'selecionar', vaosMarcados: [], vaoSel: abertura.vaoSel, camadaAtiva: camadas[0]!, alvoSelecao: 'peca' });
+  estado.selecionarPeca(abertura.peca);
 }
 
 export function FamiliaNovo(): ReactElement {
@@ -125,6 +130,7 @@ export function FamiliaNovo(): ReactElement {
   const [recentes, setRecentes] = useState<RecenteCriador[]>(() => lerRecentesDoNavegador());
   const [meus, setMeus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
   const [pedido, setPedido] = useState<{ id: string; usados: number } | null>(null);
+  const [avisoMeus, setAvisoMeus] = useState<AvisoMeusModelos | null>(null);
   const [limite, setLimite] = useState(LOTE_INICIAL_GALERIA);
   const arquivoRef = useRef<HTMLInputElement | null>(null);
   const modelo3dRef = useRef<HTMLInputElement | null>(null);
@@ -243,6 +249,40 @@ export function FamiliaNovo(): ReactElement {
     estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
   };
 
+  /** Baixa "Meus modelos" inteiro no arquivo `hestia-familia` (mesmo formato de Abrir e salvar). */
+  const exportarMeus = (): void => {
+    const texto = textoDeExportacao(meus);
+    if (texto === null) {
+      setAvisoMeus({ texto: t('fam_meus_nada_exportar'), erro: true });
+      return;
+    }
+    baixarTexto(NOME_ARQUIVO_MEUS_MODELOS, texto);
+    setAvisoMeus({ texto: t('fam_meus_exportado', { n: meus.length, nome: NOME_ARQUIVO_MEUS_MODELOS }), erro: false });
+  };
+
+  /** Importa um arquivo `hestia-familia` em "Meus modelos": valida, mescla por id (nunca duplica) e relata o que entrou. */
+  const importarMeus = async (arquivo: File): Promise<void> => {
+    setAvisoMeus(null);
+    const storage = armazenamentoDoNavegador();
+    if (storage === null) {
+      setAvisoMeus({ texto: t('fam_meus_sem_armazenamento'), erro: true });
+      return;
+    }
+    const resultado = importarTextoEmMeus(storage, await arquivo.text());
+    if (!resultado.ok) {
+      const motivo = resultado.motivo === 'invalido' ? (resultado.detalhe ?? t('fam_meus_nenhum')) : t('fam_meus_nenhum');
+      setAvisoMeus({ texto: resultado.motivo === 'armazenamento' ? t('fam_meus_sem_armazenamento') : t('fam_meus_erro_importar', { motivo }), erro: true });
+      return;
+    }
+    setMeus(resultado.lista);
+    const partes = [t('fam_meus_importado', { n: resultado.guardadas })];
+    if (resultado.ignoradas.length > 0) {
+      const motivos = resultado.ignoradas.map((i) => `${i.nome} (${i.motivo})`).join('; ');
+      partes.push(t('fam_meus_ignorados', { n: resultado.ignoradas.length, motivos }));
+    }
+    setAvisoMeus({ texto: partes.join(' '), erro: false });
+  };
+
   /** Remove direto de "Meus modelos"; a faixa oferece Desfazer por 8 s (a cópia volta ao fim da lista). */
   const remover = (familia: Familia): void => {
     const copia = structuredClone(familia);
@@ -265,7 +305,7 @@ export function FamiliaNovo(): ReactElement {
     <Janela
       titulo={t('cr_titulo')}
       larga
-      rodape={<button type="button" className="fam-bt" onClick={criarCaixariaDoZero}>Criar caixaria do zero</button>}
+      rodape={<Botao onClick={criarCaixariaDoZero}>{t('cr_caixaria_zero')}</Botao>}
     >
       {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
       <div className="fam-criador-grid">
@@ -300,6 +340,7 @@ export function FamiliaNovo(): ReactElement {
             <Lista value={filtro} opcoes={opcoesFiltro} ariaLabel={t('cr_tipo_filtro')} onChange={(v) => setFiltro(v as TipoFiltro)} />
             <CampoTexto value={busca} onCommit={setBusca} onChange={setBusca} placeholder={t('cr_modelo_busca')} ariaLabel={t('cr_modelo_busca')} />
           </div>
+          {filtro === 'meus' && <FaixaMeusModelos aviso={avisoMeus} aoExportar={exportarMeus} aoImportar={(arquivo) => { void importarMeus(arquivo); }} />}
           <div className="fam-criador-contagem">{t('cr_modelo_contagem', { n: lista.length })}</div>
           <FamiliaAvisoDesfazer />
           <div className="fam-criador-scroll">

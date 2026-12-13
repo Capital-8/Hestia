@@ -1,4 +1,4 @@
-import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, GERADORES_MOVEIS, ROTULO_CATEGORIA, type CategoriaFamilia, type Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, GERADORES_MOVEIS, ROTULO_CATEGORIA, temOpcoesDeMovel, type CategoriaFamilia, type Familia } from '@hestia/model';
 
 /*
  * Apoio puro do diálogo "Novo módulo": filtro da galeria, ids das cópias do usuário e o registro dos ids já abertos
@@ -151,4 +151,26 @@ export function fonteDaGaleria(categoria: CategoriaGaleria, base: readonly Famil
 /** Cópia para o editor: modelo de partida (com caixaria) abre no 3D e sem peça selecionada, pronto para dividir espaços. */
 export function ehModeloDeCaixaria(f: Familia): boolean {
   return f.caixaria !== undefined;
+}
+
+/** Como a família abre no editor: espaço selecionado (caixaria), sem peça (gerador) ou a primeira peça selecionada. */
+export interface AberturaNoEditor {
+  /** A família tem caixaria (modelo modulado ou "Em branco"): abre no espaço raiz, pronto para dividir. */
+  caixaria: boolean;
+  /** Espaço selecionado ao abrir (só caixaria); os demais abrem com o móvel inteiro. */
+  vaoSel: string | null;
+  /** Peça selecionada ao abrir; `null` quando o painel deve mostrar o móvel inteiro ou as Opções do móvel. */
+  peca: string | null;
+}
+
+/**
+ * Estado de seleção com que o editor abre a família: caixaria seleciona o espaço raiz (o painel do espaço aparece e o
+ * usuário já pode dividir/prateleirar), gerador de móvel abre sem peça (painel das Opções do móvel) e o resto seleciona a
+ * primeira peça.
+ */
+export function aberturaNoEditor(familia: Familia): AberturaNoEditor {
+  if (ehModeloDeCaixaria(familia)) {
+    return { caixaria: true, vaoSel: familia.caixaria?.raiz.id ?? null, peca: null };
+  }
+  return { caixaria: false, vaoSel: null, peca: temOpcoesDeMovel(familia) ? null : (familia.pecas[0]?.id ?? null) };
 }
