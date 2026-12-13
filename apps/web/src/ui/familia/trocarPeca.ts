@@ -44,6 +44,7 @@ export function aplicarPecaDaBiblioteca(familia: Familia, alvoId: string, opcao:
   const nova = structuredClone(opcao.peca);
   nova.id = alvo.id;
   nova.origem = alvo.origem;
+  // Só peça de caixaria precisa ser desvinculada (a chamada cria a caixaria padrão se faltar; peça manual não pede).
   if (alvo.id.startsWith('cx_')) desvincularPecaCaixaria(familia, alvo.id);
   familia.pecas[indice] = nova;
   return 'ok';

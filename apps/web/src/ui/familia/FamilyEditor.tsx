@@ -42,7 +42,8 @@ const DETALHES: ReadonlyArray<[DetalheFamilia, keyof Dict]> = [
 function ativarModoPeloTeclado(modo: ModoInteracao3DFamilia): void {
   const s = useFamilia.getState();
   const camada = camadaDoModo(modo);
-  if (camada !== null && !camadasDaFamilia(s.familia().categoria).includes(camada)) return;
+  const familia = s.familia();
+  if (camada !== null && !camadasDaFamilia(familia.categoria, familia.criadorTipo).includes(camada)) return;
   if (camada !== null && s.camadaAtiva !== camada) s.selecionarCamada(camada);
   s.set({ modo3d: modo, ferramenta: null, vaosMarcados: [] });
 }

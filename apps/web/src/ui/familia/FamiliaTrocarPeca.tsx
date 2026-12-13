@@ -23,7 +23,6 @@ function combina(opcao: PecaDaBiblioteca, termos: readonly string[]): boolean {
 
 export function FamiliaTrocarPeca(): ReactElement {
   const { t } = useT();
-  const familia = useFamilia((s) => s.historico.atual);
   const sel = useFamilia((s) => s.sel);
   const [busca, setBusca] = useState('');
   const opcoes = useMemo(() => pecasDaBiblioteca([...BIBLIOTECA_BASE, ...modelosDePartida()]), []);

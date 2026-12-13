@@ -40,7 +40,9 @@ describe('catálogo de tipos do criador', () => {
       else if (tipo.grupo === 'cama') expect(tipo.aba).toBe('cama');
       else if (tipo.grupo === 'assentos') expect(tipo.aba).toBe('assento');
       else if (tipo.grupo === 'mesas') expect(tipo.aba).toBe('mesa');
-      else expect(tipo.aba).toBe('formas');
+      else if (tipo.id === 'importado') expect(tipo.aba).toBe('formas');
+      // Em branco é uma caixaria vazia: abre as abas de marcenaria, não uma aba de tipo.
+      else expect(tipo.aba).toBeNull();
     }
     expect(tipoCriador('nao_existe')).toBeUndefined();
   });
@@ -94,6 +96,18 @@ describe('ponto de partida', () => {
     expect(a.id).not.toBe(b.id);
     a.corpos![0]!.nome = 'mudou';
     expect(b.corpos![0]!.nome).not.toBe('mudou');
+  });
+
+  it('todo tipo da tela abre uma família válida e paramétrica (menos o importado, que vem do arquivo 3D)', () => {
+    for (const tipo of tiposCriador()) {
+      if (tipo.id === 'importado') continue;
+      const familia = pontoDePartida(tipo.id, { nome: tipo.id });
+      expect(familia.criadorTipo, tipo.id).toBe(tipo.id);
+      expect(familia.parametros.length, tipo.id).toBeGreaterThan(0);
+      expect(familia.tipos.length, tipo.id).toBeGreaterThan(0);
+      expect((familia.pecas.length + (familia.corpos?.length ?? 0)), tipo.id).toBeGreaterThan(0);
+      expect(validarFamilia(familia).filter((p) => p.nivel === 'erro'), tipo.id).toEqual([]);
+    }
   });
 
   it('o tipo escolhido sobrevive ao arquivo de famílias (campo opcional, versão 2 intacta)', () => {

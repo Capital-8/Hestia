@@ -43,4 +43,15 @@ describe('aplicar peça da biblioteca', () => {
     expect(aplicarPecaDaBiblioteca(familia, `cx_${id}`, opcao)).toBe('ok');
     expect(familia.caixaria?.pecasDesvinculadas).toContain(`cx_${id}`);
   });
+
+  it('trocar peça fora da caixaria não cria caixaria na família', () => {
+    const familia: Familia = clone(FAMILIA_ARMARIO);
+    delete familia.caixaria;
+    familia.pecas[0]!.id = 'peca_manual';
+    const opcao = pecasDaBiblioteca([SOFA])[0]!;
+    expect(aplicarPecaDaBiblioteca(familia, 'peca_manual', opcao)).toBe('ok');
+    expect(familia.caixaria).toBeUndefined();
+    expect(familia.pecas[0]!.id).toBe('peca_manual');
+    expect(familia.pecas[0]!.nome).toBe(opcao.peca.nome);
+  });
 });

@@ -23,7 +23,8 @@ describe('abas por tipo no editor de móveis', () => {
     expect(camadasDaFamilia('mobiliario', 'cadeira')).toEqual(['assento', 'acabamento', 'montagem']);
     expect(camadasDaFamilia('mobiliario', 'banco')).toEqual(['assento', 'acabamento', 'montagem']);
     expect(camadasDaFamilia('mobiliario', 'mesa')).toEqual(['mesa', 'acabamento', 'montagem']);
-    expect(camadasDaFamilia('marcenaria', 'branco')).toEqual(['formas', 'acabamento', 'montagem']);
+    // "Em branco" cria uma caixaria vazia: as abas de marcenaria continuam (Caixa/Interior/Fachada).
+    expect(camadasDaFamilia('marcenaria', 'branco')).toEqual(['caixa', 'interior', 'fachada', 'acabamento', 'montagem']);
     expect(camadasDaFamilia('mobiliario', 'importado')).toEqual(['formas', 'acabamento', 'montagem']);
   });
 

@@ -75,27 +75,6 @@ const MODELOS_POR_TIPO: Readonly<Record<Exclude<TipoCriadorId, 'branco' | 'impor
   mesa: ['fam_mesa', 'fam_mesa_jantar', 'fam_mesa_jantar_redonda', 'fam_mesa_jantar_oval', 'fam_mesa_centro', 'fam_mesa_lateral', 'fam_mesa_escritorio', 'fam_bancada_alta'],
 };
 
-const ABA_POR_TIPO: Readonly<Record<TipoCriadorId, AbaTipoCriador | null>> = {
-  armario: null,
-  guarda_roupa: null,
-  cozinha: null,
-  estante: null,
-  painel: null,
-  sofa: 'estofado',
-  poltrona: 'estofado',
-  puff: 'estofado',
-  cama: 'cama',
-  colchao: 'cama',
-  travesseiro: 'cama',
-  cabeceira: 'cama',
-  cadeira: 'assento',
-  banqueta: 'assento',
-  banco: 'assento',
-  mesa: 'mesa',
-  branco: 'formas',
-  importado: 'formas',
-};
-
 const TIPOS: readonly TipoCriadorInfo[] = [
   { id: 'armario', grupo: 'marcenaria', rotulo: 'cr_tipo_armario', aba: null, categoria: 'marcenaria', modelos: MODELOS_POR_TIPO.armario },
   { id: 'guarda_roupa', grupo: 'marcenaria', rotulo: 'cr_tipo_guarda_roupa', aba: null, categoria: 'marcenaria', modelos: MODELOS_POR_TIPO.guarda_roupa },
@@ -113,7 +92,8 @@ const TIPOS: readonly TipoCriadorInfo[] = [
   { id: 'banqueta', grupo: 'assentos', rotulo: 'cr_tipo_banqueta', aba: 'assento', categoria: 'mobiliario', modelos: MODELOS_POR_TIPO.banqueta },
   { id: 'banco', grupo: 'assentos', rotulo: 'cr_tipo_banco', aba: 'assento', categoria: 'mobiliario', modelos: MODELOS_POR_TIPO.banco },
   { id: 'mesa', grupo: 'mesas', rotulo: 'cr_tipo_mesa', aba: 'mesa', categoria: 'mobiliario', modelos: MODELOS_POR_TIPO.mesa },
-  { id: 'branco', grupo: 'livre', rotulo: 'cr_tipo_branco', aba: 'formas', categoria: 'marcenaria', modelos: [] },
+  // "Em branco" abre uma caixaria vazia: valem as abas Caixa/Interior/Fachada (a caixaria já existe).
+  { id: 'branco', grupo: 'livre', rotulo: 'cr_tipo_branco', aba: null, categoria: 'marcenaria', modelos: [] },
   { id: 'importado', grupo: 'livre', rotulo: 'cr_tipo_importado', aba: 'formas', categoria: 'mobiliario', modelos: [] },
 ];
 
