@@ -24,7 +24,7 @@ export const PERFIL_REVIT: ShortcutMap = {
   move: 'MV', copy: 'CO', rotate: 'RO', mirror: 'MM', array: 'AR', offset: 'OF', parallel: 'PP', trim: 'TR', align: 'AL', joins: 'UG',
   split: 'SL', measure: 'ME', level: 'LL', section: 'CT', rehost: 'TH', atalhos: 'KS', unidades: 'UN', createSimilar: 'CS',
   detailLine: 'DL', filledRegion: 'RP', tag: 'TG', grid: 'GR', mass: 'MA', component: 'CM', furniture: 'MO', tubo: 'PI', eletroduto: 'CN',
-  ligar: 'LG', pecaLinha: 'PL', bandeja: 'BD', interruptor: 'IT', gradeAmbiente: 'GA', rotaFuga: 'RF',
+  ligar: 'LG', pecaLinha: 'PL', bandeja: 'BD', interruptor: 'IT', gradeAmbiente: 'GA', rotaFuga: 'RF', pool: 'PS', poolContour: 'PO',
   spotElevation: 'EL', spotCoordinate: 'SC', revisionCloud: 'RC', northArrow: 'NA',
   terrain: 'TP', terrainEdit: 'ET', terrainLabel: 'RL', terrainSpot: 'PC', terrainRegion: 'RG', lot: 'LP',
   // Visibilidade (Revit): HH/HC/HI/IC/HR são temporários; EH/VH são permanentes na vista; RH revela; EU/VU reexibe.
