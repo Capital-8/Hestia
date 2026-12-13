@@ -175,7 +175,7 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
     var tau = 0.0;
     var t = 0.0;
     var step = 30.0;
-    let n = max(steps, 3u);
+    let n = select(max(steps, 3u), min(max(steps, 3u), 4u), ly_live);
     for (var k = 0u; k < n; k++) {
         let a = (f32(k) + j) * 2.39996;
         let r = step * 0.5 * (f32(k) + j) / f32(n);
@@ -183,17 +183,24 @@ fn ly_cu_light_tau(p: vec3<f32>, sun: vec3<f32>, steps: u32, j: f32) -> f32 {
         if (q.z >= top || q.z < base) {
             break;
         }
-        let col = ly_cu_column(vec2<f32>(q.x, q.y), 0.0, 100.0);
-        // As duas primeiras amostras usam o detalhe: o relevo de couve-flor faz sombra em si mesmo.
-        tau += ly_cu_density(q, col, select(100.0, 20.0, k < 2u), k < 2u) * step;
+        let col = ly_cu_column(vec2<f32>(q.x, q.y), 0.0, select(100.0, 260.0, ly_live));
+        // Na captura, as duas primeiras amostras usam o detalhe; na prévia ao vivo pula curl/detalhe na luz.
+        let use_fine = !ly_live && (k < 2u);
+        let sample_fw = select(select(100.0, 20.0, k < 2u), 260.0, ly_live);
+        tau += ly_cu_density(q, col, sample_fw, use_fine) * step;
+        if (tau > 5.0) {
+            break;
+        }
         t += step;
         step *= 1.55;
     }
-    // Amostra longa (sombra das torres vizinhas).
-    let qf = p + sun * (t + 900.0);
-    if (qf.z < top && qf.z >= base) {
-        let col = ly_cu_column(vec2<f32>(qf.x, qf.y), 0.0, 300.0);
-        tau += ly_cu_density(qf, col, 300.0, false) * 900.0;
+    // Amostra longa (sombra das torres vizinhas); na prévia dispensa se já está opaco.
+    if (!ly_live || tau < 3.5) {
+        let qf = p + sun * (t + 900.0);
+        if (qf.z < top && qf.z >= base) {
+            let col = ly_cu_column(vec2<f32>(qf.x, qf.y), 0.0, 300.0);
+            tau += ly_cu_density(qf, col, 300.0, false) * 900.0;
+        }
     }
     return tau;
 }
@@ -276,7 +283,8 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
     var w_sum = 0.0;
     var col = vec2<f32>(0.0);
     var col_xy = vec2<f32>(1.0e9);
-    let max_iters = max(frame.march.x * 8u, 240u);
+    let max_iters = select(max(frame.march.x * 8u, 240u), clamp(frame.march.x * 2u, 36u, 88u), ly_live);
+    let move_scale = select(1.0, clamp(64.0 / f32(max(frame.march.x, 16u)), 1.0, 2.5), ly_live);
     var inside = false;
     var backed = false;
     var empty_run = 0u;
@@ -284,9 +292,10 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
         if (t >= interval.y || out.transmittance < 0.01) {
             break;
         }
-        let coarse = select(clamp(t * 0.011, 6.0, 55.0), clamp(t * 0.018, 10.0, 85.0), ly_live);
-        // Dentro da nuvem o passo é fino (a superfície não fica em degraus de um passo grosso).
-        let step = select(coarse, max(coarse * 0.28, 3.0), inside);
+        let coarse = select(clamp(t * 0.011, 6.0, 55.0), clamp(t * 0.022 * move_scale, 14.0, 120.0 * move_scale), ly_live);
+        // Dentro da nuvem o passo é fino na captura; na prévia ao vivo acompanha o orçamento sem picos.
+        let fine_step = select(max(coarse * 0.28, 3.0), max(coarse * 0.52, 10.0), ly_live);
+        let step = select(coarse, fine_step, inside);
         if (first) {
             t += jitter * coarse;
             first = false;
@@ -411,7 +420,7 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
         return out;
     }
     let sun = normalize3(frame.sun_dir.xyz);
-    let steps = 14u;
+    let steps = select(14u, 6u, ly_live);
     let dt = (interval.y - interval.x) / f32(steps);
     var t_sum = 0.0;
     var w_sum = 0.0;
@@ -636,25 +645,31 @@ fn ly_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     let top = base + ly_thick();
     let iv = slab_interval(point, sun, base, top, 60000.0);
     if (iv.y > iv.x) {
-        let n = 28u;
+        let n = 12u;
         let dt = (iv.y - iv.x) / f32(n);
         for (var i = 0u; i < n; i++) {
             let q = point + sun * (iv.x + (f32(i) + 0.5) * dt);
-            let col = ly_cu_column(vec2<f32>(q.x, q.y), 0.0, 150.0);
-            tau += ly_cu_density(q, col, 120.0, false) * dt;
-        }
-    }
-    if (frame.cirrus.w > 0.001) {
-        let iva = slab_interval(point, sun, LY_ALTO_BASE_M, LY_ALTO_BASE_M + LY_ALTO_THICK_M, 90000.0);
-        if (iva.y > iva.x) {
-            let n = 6u;
-            let dt = (iva.y - iva.x) / f32(n);
-            for (var i = 0u; i < n; i++) {
-                let q = point + sun * (iva.x + (f32(i) + 0.5) * dt);
-                tau += ly_alto_density(q, ly_alto_column(vec2<f32>(q.x, q.y)), 150.0) * dt;
+            let col = ly_cu_column(vec2<f32>(q.x, q.y), 0.0, 300.0);
+            tau += ly_cu_density(q, col, 300.0, false) * dt;
+            if (tau > 5.0) {
+                break;
             }
         }
     }
-    tau += ly_cirrus_tau(sun) * 0.5;
+    if (frame.cirrus.w > 0.001 && tau < 5.0) {
+        let iva = slab_interval(point, sun, LY_ALTO_BASE_M, LY_ALTO_BASE_M + LY_ALTO_THICK_M, 90000.0);
+        if (iva.y > iva.x) {
+            let n = 4u;
+            let dt = (iva.y - iva.x) / f32(n);
+            for (var i = 0u; i < n; i++) {
+                let q = point + sun * (iva.x + (f32(i) + 0.5) * dt);
+                tau += ly_alto_density(q, ly_alto_column(vec2<f32>(q.x, q.y)), 300.0) * dt;
+                if (tau > 5.0) {
+                    break;
+                }
+            }
+        }
+    }
+    tau += 0.08 * frame.cirrus.x;
     return clamp(exp(-tau), 0.0, 1.0);
 }
