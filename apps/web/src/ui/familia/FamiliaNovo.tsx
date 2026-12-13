@@ -87,7 +87,7 @@ function Miniatura3d({ familia, largura, altura, fallback }: { familia: Familia;
       </svg>
     );
   }
-  return <img src={url} width={largura} height={altura} alt="" style={{ objectFit: 'contain' }} />;
+  return <img src={url} width={largura} height={altura} alt="" className="fam-criador-miniatura" />;
 }
 
 function Miniatura({ familia, largura, altura }: { familia: Familia; largura: number; altura: number }): ReactElement {
