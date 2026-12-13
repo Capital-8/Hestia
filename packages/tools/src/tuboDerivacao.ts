@@ -107,9 +107,18 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
  * domínio. Projeto que já tem o tubo (inclusive fixtures) não ganha conexões novas por trás.
  */
 export function garantirFamilias(env: ToolEnv, ctx: ContextoTraco, regras: RegrasConexao | null, derivando = false): void {
-  // Derivação (ficha F5) pede o tê, a junção e a redução mesmo num projeto cujo tubo já existe sem elas (tubo da paleta).
-  if (!derivando && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
-  const ids = new Set<string>([ctx.familia.id, ...(regras ? Object.values(regras) : [])]);
+  // Derivação (ficha F5) pede o tê, a junção e a redução mesmo num projeto cujo tubo já existe sem elas (tubo da paleta). E um
+  // projeto antigo/minimal pode ter a família do tubo sem as peças de conexão: conferir todas (antes o tubo presente fazia a
+  // função sair cedo e o traçado ligava trechos de 90° direto, sem curva/joelho — união sem conexão).
+  // Fora do eletroduto, projeto que já tem o tubo (inclusive fixtures) mantém o traçado de sempre: as peças só entram junto com a
+  // família do tubo. O eletroduto é o caso da ficha e-rotas: mesmo com a família no projeto (paleta/teste), a união de 90° precisa
+  // da curva/joelho no projeto, senão os trechos ligariam direto sem conexão.
+  const eletrico = ctx.familia.categoria === 'eletroduto';
+  if (!eletrico && !derivando && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
+  // A família do TUBO do tipo (`regras.tubo`) não entra por aqui: quem desenha já traz a dele (`ctx.familia.id`) e acrescentar
+  // outro tubo ao projeto mudaria a família padrão de quem desenha sem escolher uma (o teste com tubo de fixture, por exemplo).
+  const pecas = regras ? Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id) : [];
+  const ids = new Set<string>([ctx.familia.id, ...pecas]);
   for (const id of ids) {
     if (env.project().componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
