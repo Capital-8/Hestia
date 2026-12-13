@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- construtor único de sólidos da vista 3D; já vinha acima do limite antes do UV por face (0.2.9). */
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
 import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
 import { chaveMaterialDaCamada, wallLayerTexturaOf, type GraphicsCategory, type Id, type Project } from '@hestia/model';
@@ -27,6 +28,8 @@ export interface SolidBatch {
   positions: number[];
   normals: number[];
   indices: number[];
+  /** Coordenadas de textura (u,v por vértice; 0.2.9), quando a geometria tem UV de caixa. */
+  uvs?: number[];
   /** Elemento de cada faixa de `indices` (picking e realce na vista 3D, decisão 0016). */
   ids: ElementRange[];
   /** Peças do mesmo `group` formam uma peça física: as arestas internas do grupo não são desenhadas. */
@@ -44,6 +47,7 @@ export interface LoteSolido {
   positions: ArrayLike<number>;
   normals?: ArrayLike<number>;
   indices: ArrayLike<number>;
+  uvs?: ArrayLike<number>;
   ids: ElementRange[];
   group?: string;
 }
@@ -444,6 +448,7 @@ export function appendSolid(b: SolidBatch, f: SolidBatch): void {
   const i0 = b.indices.length;
   for (const x of f.positions) b.positions.push(x);
   for (const n of f.normals) b.normals.push(n);
+  if (b.uvs !== undefined && f.uvs !== undefined) for (const u of f.uvs) b.uvs.push(u);
   for (const i of f.indices) b.indices.push(i + v0);
   for (const r of f.ids) b.ids.push({ id: r.id, start: r.start + i0, count: r.count });
 }

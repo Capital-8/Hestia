@@ -1,4 +1,5 @@
 import { adicionarPeca } from './malhaGeometria.ts';
+import type { FacePeca } from '@hestia/model';
 import type { PecaResolvida } from './pecas.ts';
 
 /*
@@ -16,6 +17,10 @@ export interface Malha {
   indices: number[];
   /** Para cada TRIÂNGULO, o índice da peça (em `pecas` de entrada) a que pertence. */
   pecaDoTriangulo: number[];
+  /** u,v por vértice (0.2.9; projeção de caixa em metros, girada pelo veio da face). Ausente em malhas sem UV. */
+  uvs?: number[];
+  /** Face da peça de cada TRIÂNGULO (0.2.9), para material por face no 3D e no render. */
+  faceDoTriangulo?: FacePeca[];
 }
 
 export interface MalhasDasPecas {

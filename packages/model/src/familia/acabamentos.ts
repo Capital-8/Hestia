@@ -142,6 +142,8 @@ export function resolverMaterialVisualPeca(
 ): string {
   const vals = c.values;
   const chave = papel === 'tampo' ? 'acabTampo' : papel === 'porta' || papel === 'frente_gaveta' ? 'acabPorta' : 'acabCorpo';
+  // Aparência explícita por face/peça (0.2.9): id do catálogo de acabamentos vence o padrão por papel.
+  if (materialPeca !== undefined && MAPA_ACABAMENTOS[materialPeca] !== undefined) return materialPeca;
   const ov = vals?.[chave];
   if (materialPeca !== undefined && MATERIAIS_PACOTE_SET.has(materialPeca)) {
     return acabamentoValido(ov) ? ov : materialPeca;

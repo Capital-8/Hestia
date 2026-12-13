@@ -134,7 +134,14 @@ function transformarMalha(m: Malha, mat: number[], espelha: boolean): Malha {
       indices[i + 1] = troca;
     }
   }
-  return { positions, normals, indices, pecaDoTriangulo: m.pecaDoTriangulo.slice() };
+  return {
+    positions,
+    normals,
+    indices,
+    pecaDoTriangulo: m.pecaDoTriangulo.slice(),
+    ...(m.uvs !== undefined ? { uvs: m.uvs.slice() } : {}),
+    ...(m.faceDoTriangulo !== undefined ? { faceDoTriangulo: m.faceDoTriangulo.slice() } : {}),
+  };
 }
 
 /**

@@ -134,6 +134,10 @@ export interface FamiliaState {
   recuoFrentePadrao: number;
   /** Material ativo selecionado para pintura / conta-gotas no 3D (E9). */
   materialAtivo: string;
+  /** Aplicar o material só na face clicada (0.2.9; desligado = peça inteira). */
+  materialNaFace: boolean;
+  /** Ferramenta de material: pincel (aplica) ou conta-gotas (captura). */
+  ferramentaMaterial: 'pincel' | 'conta_gotas';
   /** Fita de borda ativa para aplicação por clique no 3D (E9). */
   fitaAtiva: string;
   /** Raio-X: frentes translúcidas no 3D para ver o interior. */
@@ -316,6 +320,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     partesDivisao: 1,
     recuoFrentePadrao: 0,
     materialAtivo: 'comp_carvalho',
+    materialNaFace: true,
+    ferramentaMaterial: 'pincel',
     fitaAtiva: 'fita_pvc_1',
     abrir: () => set({ aberta: true }),
     ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),

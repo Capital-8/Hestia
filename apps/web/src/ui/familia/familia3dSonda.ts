@@ -1,6 +1,7 @@
 import type { PecaResolvida } from '@hestia/engine';
 import {
   definirFitaDaPeca,
+  definirMaterialDaFace,
   definirMaterialDaFrente,
   definirMaterialDaPeca,
   definirTamponamentosCaixaria,
@@ -149,10 +150,17 @@ export function tratarSonda3D(
 
   if (st.modo3d === 'material_conta_gotas') {
     if (peca === undefined) return;
-    if (sonda.alt) {
-      const mat = peca.material ?? 'comp_carvalho';
+    const capturar = st.ferramentaMaterial === 'conta_gotas' || sonda.alt;
+    if (capturar) {
+      const daFace = sonda.facePeca === null ? undefined : peca.faces?.[sonda.facePeca]?.material;
+      const mat = daFace ?? peca.material ?? 'comp_carvalho';
       st.set({ materialAtivo: mat });
       useAvisoDesfazer.getState().mostrar(t('fame_mat_capturado', { nome: mat }), () => {}, 2500);
+      return;
+    }
+    if (st.materialNaFace && sonda.facePeca !== null) {
+      const face = sonda.facePeca;
+      executarPeca(t('fame_mat_face'), (f) => definirMaterialDaFace(f, peca.id, face, st.materialAtivo));
       return;
     }
     if ((peca.papel === 'porta' || peca.papel === 'frente_gaveta') && cx !== undefined && sonda.fachada !== null) {
@@ -163,6 +171,7 @@ export function tratarSonda3D(
         return;
       }
     }
+    // Pincel: pinta a face sob o cursor (0.2.9) ou, com "só na face" desligado, a peça inteira.
     executarPeca(t('fame_mat_peca'), (f) => definirMaterialDaPeca(f, peca.id, st.materialAtivo));
     return;
   }

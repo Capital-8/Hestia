@@ -1,4 +1,4 @@
-import type { FaceExternaCaixa, VaoResolvido } from '@hestia/model';
+import type { FaceExternaCaixa, FacePeca, VaoResolvido } from '@hestia/model';
 
 export type ModoInteracao3DFamilia =
   | 'selecionar'
@@ -53,6 +53,8 @@ export interface SondaClique3D {
   distanciaPeca: number | null;
   /** Todas as peças sob o clique, da mais próxima para a mais distante (Tab percorre as escondidas). */
   indicesPeca?: number[];
+  /** Face da peça sob o clique (0.2.9; `frente`, `fundo`, `topo`, `base`, `esq`, `dir`), `null` sem peça. */
+  facePeca: FacePeca | null;
   /** Espaço (folha) sob o clique, atravessando todas as peças. */
   espaco: CliqueVao3D | null;
   /** Ponto (mm) no plano da fachada: x da esquerda, z do início da grade; `null` se o raio não cruza o plano. */

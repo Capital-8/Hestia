@@ -1,16 +1,23 @@
+import type { FacePeca } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
-import { corDaPeca, distanciaDeEnquadramento, type NivelDetalhe3d } from './logica.ts';
+import { corDaFace, corDaPeca, distanciaDeEnquadramento, ORDEM_FACES, type NivelDetalhe3d } from './logica.ts';
 import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
 
 export interface PecaNaCena {
   peca: PecaResolvida;
   mesh: THREE.Mesh;
-  material: THREE.MeshStandardMaterial;
+  /** Um material por face (ordem de `ORDEM_FACES`) quando a peça tem grupos; senão um só. */
+  material: THREE.MeshStandardMaterial | THREE.MeshStandardMaterial[];
   geometria: THREE.BufferGeometry;
   arestas: THREE.LineSegments;
   materialArestas: THREE.LineBasicMaterial;
   marcadores: THREE.Mesh[];
+}
+
+/** Materiais de uma peça sempre como lista (uma peça sem UV/faces tem um único material). */
+export function materiaisDaPeca(visual: Pick<PecaNaCena, 'material'>): readonly THREE.MeshStandardMaterial[] {
+  return Array.isArray(visual.material) ? visual.material : [visual.material];
 }
 
 export const DIRECOES_DE_VISTA: Readonly<Record<'iso' | 'frente' | 'lateral' | 'planta', THREE.Vector3>> = {
@@ -27,6 +34,9 @@ export function malhaDaPeca(m: Malha, indice: number): Malha {
   const normals: number[] = [];
   const indices: number[] = [];
   const pecaDoTriangulo: number[] = [];
+  const uvs: number[] = [];
+  const faceDoTriangulo: FacePeca[] = [];
+  const temUvs = m.uvs !== undefined;
   for (let t = 0; t < m.pecaDoTriangulo.length; t++) {
     if (m.pecaDoTriangulo[t] !== indice) continue;
     const base = positions.length / 3;
@@ -34,11 +44,20 @@ export function malhaDaPeca(m: Malha, indice: number): Malha {
       const vertice = m.indices[t * 3 + v]!;
       positions.push(m.positions[vertice * 3]!, m.positions[vertice * 3 + 1]!, m.positions[vertice * 3 + 2]!);
       normals.push(m.normals[vertice * 3]!, m.normals[vertice * 3 + 1]!, m.normals[vertice * 3 + 2]!);
+      if (temUvs) uvs.push(m.uvs![vertice * 2] ?? 0, m.uvs![vertice * 2 + 1] ?? 0);
     }
     indices.push(base, base + 1, base + 2);
     pecaDoTriangulo.push(indice);
+    if (m.faceDoTriangulo !== undefined) faceDoTriangulo.push(m.faceDoTriangulo[t]!);
   }
-  return { positions, normals, indices, pecaDoTriangulo };
+  return {
+    positions,
+    normals,
+    indices,
+    pecaDoTriangulo,
+    ...(temUvs ? { uvs } : {}),
+    ...(faceDoTriangulo.length > 0 ? { faceDoTriangulo } : {}),
+  };
 }
 
 export function montarMarcadoresPeca(
@@ -117,6 +136,30 @@ export function assinaturaGeometriaPecas(pecas: readonly PecaResolvida[]): strin
 }
 
 /**
+ * Um material por face (0.2.9), na ordem de `ORDEM_FACES` para casar com os grupos da geometria. Cada face usa a
+ * aparência dela (`Peca.faces`), senão a da peça. Peças vazias seguem azuis e translúcidas.
+ */
+export function criarMateriaisPeca(
+  peca: PecaResolvida,
+  materiais: Readonly<Record<string, string>>,
+  opacidadePadrao: number,
+  raioX = false,
+): THREE.MeshStandardMaterial[] {
+  const vazio = peca.vazio;
+  const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
+  return ORDEM_FACES.map((face) => new THREE.MeshStandardMaterial({
+    color: corDaFace(peca, face, materiais),
+    flatShading: true,
+    metalness: 0.02,
+    roughness: 0.72,
+    side: THREE.DoubleSide,
+    transparent: vazio || opacidade < 1,
+    opacity: opacidade,
+    depthWrite: !vazio && opacidade >= 1,
+  }));
+}
+
+/**
  * Prévia do arrasto de uma face: escala o mesh da peça no `eixo` para a faixa [`minM`, `maxM`] (m), mantendo a face oposta.
  * A malha tem as posições absolutas da família, então a escala é em torno da origem do mundo: x' = s·x + t, com t levando a
  * face mínima de `min0` para `minM`. `base` é o deslocamento de explosão do mesh.
@@ -165,10 +208,12 @@ export function aplicarOpacidadeNasPecas(
   for (const visual of visuais) {
     if (visual.peca.vazio) continue;
     const efetiva = opacidadeDaPeca(visual.peca, opacidade, raioX);
-    visual.material.opacity = efetiva;
-    visual.material.transparent = efetiva < 1;
-    visual.material.depthWrite = efetiva >= 1;
-    visual.material.needsUpdate = true;
+    for (const material of materiaisDaPeca(visual)) {
+      material.opacity = efetiva;
+      material.transparent = efetiva < 1;
+      material.depthWrite = efetiva >= 1;
+      material.needsUpdate = true;
+    }
   }
 }
 
@@ -206,8 +251,10 @@ export function aplicarSelecaoNasVisuais(
     const ativa = indice === opcoes.selecionada || opcoes.selecionadas?.has(indice) === true || (opcoes.grupo.has(indice) && visual.mesh.visible);
     const alerta = opcoes.alerta.has(indice) && visual.mesh.visible;
     visual.arestas.visible = (ativa || alerta) && visual.mesh.visible;
-    visual.material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);
-    visual.material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
+    for (const material of materiaisDaPeca(visual)) {
+      material.emissive.setHex(alerta ? 0x8a1010 : ativa ? 0x0e2a4a : 0);
+      material.emissiveIntensity = alerta ? 0.8 : ativa ? 0.5 : 0;
+    }
     for (const marcador of visual.marcadores) marcador.visible = marcadoresVisiveis(opcoes.detalhe, ativa);
   });
 }

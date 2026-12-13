@@ -1,4 +1,6 @@
 export * from './tipos.ts';
+// `FacePeca` das peças (frente/fundo/topo/base/esq/dir) vence o homônimo interno de `caixariaAjustes` (min/max).
+export type { FacePeca } from './tipos.ts';
 export * from './acabamentos.ts';
 export * from './tiposCaixaria.ts';
 export * from './tiposCorpo.ts';

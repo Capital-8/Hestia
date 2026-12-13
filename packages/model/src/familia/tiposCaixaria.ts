@@ -4,7 +4,7 @@
  */
 
 import type { RegistroFrentes } from './frentesModulo.ts';
-import type { Peca } from './tipos.ts';
+import type { AcabamentoFace, FacePeca, FuncaoMaterial, Peca } from './tipos.ts';
 
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
@@ -189,7 +189,14 @@ export interface AjustePecaCaixaria {
 
 /** Sobreposição de material e fita de borda numa peça `cx_*` (E9), preservada entre compilações. */
 export interface AcabamentoPecaCaixaria {
+  /** Aparência visual da peça (`material`, como sempre foi; 0.2.9 separa da chapa). */
   material?: string;
+  /** Aparência explícita (0.2.9); tem precedência sobre `material`. */
+  aparencia?: string;
+  /** Chapa de produção preservada quando a aparência muda (0.2.9). */
+  chapa?: string;
+  /** Aparência por face (0.2.9). */
+  faces?: Partial<Record<FacePeca, AcabamentoFace>>;
   fita?: Peca['fita'];
 }
 
@@ -209,6 +216,8 @@ export interface Caixaria {
   acabamentos?: Record<string, AcabamentoPecaCaixaria>;
   /** Material padrão aplicado às peças estruturais do corpo (`corpo`). Ausente = `corpo`. */
   materialCorpo?: string;
+  /** Aparência por função no móvel inteiro (0.2.9); a peça individual ainda vence. */
+  materiaisPorFuncao?: Partial<Record<FuncaoMaterial, string>>;
   /** Registro de frentes do módulo (linhas extras da grade e frentes por área). Ausente = sem frentes. */
   frentes?: RegistroFrentes;
   /** Ferragens padrão do móvel (E10): puxador, dobradiça e corrediça escolhidos por imagem. */

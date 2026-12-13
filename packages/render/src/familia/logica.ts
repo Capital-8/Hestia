@@ -1,3 +1,4 @@
+import type { FacePeca } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import { BufferGeometry, Float32BufferAttribute, Uint32BufferAttribute } from 'three';
 
@@ -36,6 +37,26 @@ export function corDaPeca(p: PecaResolvida, materiais: Readonly<Record<string, s
   if (p.vazio) return COR_VAZIO;
   if (p.material !== null) {
     const texto = materiais[p.material];
+    if (texto !== undefined) {
+      const cor = corDoTexto(texto);
+      if (cor !== null) return cor;
+    }
+  }
+  return CORES_POR_PAPEL[p.papel] ?? COR_PADRAO;
+}
+
+/** Ordem fixa das faces na geometria (o índice do grupo é a posição nesta lista). */
+export const ORDEM_FACES: readonly FacePeca[] = ['frente', 'fundo', 'esq', 'dir', 'base', 'topo'];
+
+/**
+ * Cor de UMA face: a aparência da face vence, depois a da peça e, por fim, a cor por papel. É o que o visualizador usa
+ * nos materiais por face (0.2.9).
+ */
+export function corDaFace(p: PecaResolvida, face: FacePeca, materiais: Readonly<Record<string, string>> = {}): number {
+  if (p.vazio) return COR_VAZIO;
+  const material = p.faces?.[face]?.material ?? p.material;
+  if (material !== null && material !== undefined) {
+    const texto = materiais[material];
     if (texto !== undefined) {
       const cor = corDoTexto(texto);
       if (cor !== null) return cor;
@@ -105,12 +126,34 @@ export function pecaVisivel(p: PecaResolvida, detalhe: NivelDetalhe3d, portas: b
   return PAPEIS_GROSSO.has(p.papel);
 }
 
-/** Geometria do three a partir da malha: atributos `position` e `normal` (3 componentes, Float32) e `index` (Uint32). */
+/** Geometria do three a partir da malha: `position`, `normal`, UV (0.2.9) e `index`; grupos por face quando há `faceDoTriangulo`. */
 export function geometriaDaMalha(m: Malha): BufferGeometry {
   const g = new BufferGeometry();
   g.setAttribute('position', new Float32BufferAttribute(m.positions, 3));
   g.setAttribute('normal', new Float32BufferAttribute(m.normals, 3));
-  g.setIndex(new Uint32BufferAttribute(m.indices, 1));
+  if (m.uvs !== undefined && m.uvs.length === (m.positions.length / 3) * 2) {
+    g.setAttribute('uv', new Float32BufferAttribute(m.uvs, 2));
+  }
+  if (m.faceDoTriangulo !== undefined && m.faceDoTriangulo.length > 0) {
+    // Reordena os triângulos por face para cada material (grupo) ser uma faixa contígua de índices.
+    const porFace = new Map<FacePeca, number[]>();
+    for (let t = 0; t < m.faceDoTriangulo.length; t++) {
+      const face = m.faceDoTriangulo[t]!;
+      let lista = porFace.get(face);
+      if (lista === undefined) porFace.set(face, (lista = []));
+      lista.push(m.indices[t * 3]!, m.indices[t * 3 + 1]!, m.indices[t * 3 + 2]!);
+    }
+    const indices: number[] = [];
+    for (let i = 0; i < ORDEM_FACES.length; i++) {
+      const lista = porFace.get(ORDEM_FACES[i]!);
+      if (lista === undefined || lista.length === 0) continue;
+      g.addGroup(indices.length, lista.length, i);
+      for (const v of lista) indices.push(v);
+    }
+    g.setIndex(new Uint32BufferAttribute(indices, 1));
+  } else {
+    g.setIndex(new Uint32BufferAttribute(m.indices, 1));
+  }
   return g;
 }
 

@@ -49,22 +49,26 @@ export function juntarLote(fontes: readonly LoteSolido[]): LoteSolido {
   }
   // Sem normais em alguma fonte (genéricos, sombreamento chapado no shader), o lote juntado também não tem.
   const comNormais = fontes.every((f) => f.normals);
+  const comUvs = fontes.every((f) => f.uvs !== undefined && f.uvs.length === (f.positions.length / 3) * 2);
   const positions = new Array<number>(nPos);
   const normals = new Array<number>(comNormais ? nNor : 0);
+  const uvs = new Array<number>(comUvs ? (nPos / 3) * 2 : 0);
   const indices = new Array<number>(nIdx);
   const ids: SolidBatch['ids'] = [];
   let p = 0;
   let n = 0;
+  let u = 0;
   let k = 0;
   for (const f of fontes) {
     const vBase = p / 3;
     const iBase = k;
     for (let j = 0; j < f.positions.length; j++) positions[p++] = f.positions[j]!;
     if (comNormais) for (let j = 0; j < f.normals!.length; j++) normals[n++] = f.normals![j]!;
+    if (comUvs) for (let j = 0; j < f.uvs!.length; j++) uvs[u++] = f.uvs![j]!;
     for (let j = 0; j < f.indices.length; j++) indices[k++] = f.indices[j]! + vBase;
     for (const r of f.ids) ids.push({ id: r.id, start: r.start + iBase, count: r.count });
   }
-  return { materialId: fontes[0]!.materialId, category: fontes[0]!.category, positions, ...(comNormais ? { normals } : {}), indices, ids };
+  return { materialId: fontes[0]!.materialId, category: fontes[0]!.category, positions, ...(comNormais ? { normals } : {}), ...(comUvs ? { uvs } : {}), indices, ids };
 }
 
 /** Os lotes juntados por chave: um lote por grupo (ver `agruparLotes`). Lotes vazios saem. */
@@ -79,6 +83,7 @@ export function geometriaDoLote(b: LoteSolido): THREE.BufferGeometry {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(b.positions, 3));
   if (b.normals) g.setAttribute('normal', new THREE.Float32BufferAttribute(b.normals, 3));
+  if (b.uvs !== undefined) g.setAttribute('uv', new THREE.Float32BufferAttribute(b.uvs, 2));
   g.setIndex(Array.from(b.indices));
   return g;
 }

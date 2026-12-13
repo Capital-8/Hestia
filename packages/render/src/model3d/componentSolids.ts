@@ -13,6 +13,7 @@ import {
   materialDoAcabamento,
   resolverMaterialVisualCorpo,
   resolverMaterialVisualPeca,
+  type FacePeca,
   type Id,
   type Material,
   type Project,
@@ -87,11 +88,17 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
     const fam = familiaDoComponente(p, c);
     const mundo = malhaDeCorposNoMundo(p, c, res);
     const ocultarPecas = fam?.corposSubstituemPecas3d === true && mundo !== null && (res.corpos ?? []).some((x) => !x.vazio && corpoVisivel3d(x, 'fino'));
+    /** Material visual de uma face: aparência explícita (face, depois peça) ou o padrão do papel, como antes. */
+    const materialDaFace = (peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
+      const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
+      if (explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)) return explicito;
+      return resolverMaterialVisualPeca(c, peca.papel, explicito);
+    };
     if (!ocultarPecas) {
       for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {
         const peca = res.pecas[malha.pecaDoTriangulo[t]!];
         if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
-        adicionar(resolverMaterialVisualPeca(c, peca.papel, peca.material ?? undefined), malha, t);
+        adicionar(materialDaFace(peca, malha.faceDoTriangulo?.[t]), malha, t);
       }
     }
     // Corpos (ficha B2): sólidos no mundo pela matriz da instância e a elevação do nível; vazios ficam de fora, como as peças vazias.
@@ -117,11 +124,16 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
 
 /** Copia um triângulo da malha para o lote, com os vértices e as normais próprios (sombreamento chapado). */
 function pushTriangulo(batch: SolidBatch, malha: Malha, triangulo: number): void {
+  const temUv = malha.uvs !== undefined && malha.uvs.length === (malha.positions.length / 3) * 2;
+  const usarUv = temUv && (batch.uvs !== undefined || batch.positions.length === 0);
+  if (usarUv && batch.uvs === undefined) batch.uvs = [];
   const base = batch.positions.length / 3;
   for (let k = 0; k < 3; k++) {
     const i = malha.indices[triangulo * 3 + k]!;
     batch.positions.push(malha.positions[i * 3]!, malha.positions[i * 3 + 1]!, malha.positions[i * 3 + 2]!);
     batch.normals.push(malha.normals[i * 3]!, malha.normals[i * 3 + 1]!, malha.normals[i * 3 + 2]!);
+    // Lote que já tem UV recebe 0,0 nos triângulos sem UV, para o atributo continuar casando com os vértices.
+    if (batch.uvs !== undefined) batch.uvs.push(...(usarUv ? [malha.uvs![i * 2] ?? 0, malha.uvs![i * 2 + 1] ?? 0] : [0, 0]));
   }
   batch.indices.push(base, base + 1, base + 2);
 }
