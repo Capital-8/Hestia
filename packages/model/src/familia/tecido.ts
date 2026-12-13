@@ -192,3 +192,120 @@ export function amplitudeDePrega(panoTotal: number, larguraOcupada: number, preg
   const p = larguraOcupada / pregas;
   return Math.min(ampMax, Math.sqrt(Math.max(0, c * c - p * p)) / 4);
 }
+
+export interface OpcoesCortinaCaida {
+  /** Largura (m) que a folha ocupa. */
+  largura: number;
+  /** Profundidade total (m) da folha franzida: o dobro da amplitude das pregas mais a margem do tecido. */
+  profundidade: number;
+  /** Altura (m) da folha, do varão (topo) à barra. */
+  altura: number;
+  /** Número de pregas (ondas) ao longo da largura. */
+  pregas: number;
+}
+
+/**
+ * Folha de CORTINA pendurada (pano que cai de verdade): casca dupla fechada, no espaço [0, largura] × [0, profundidade] × [0, altura],
+ * com o topo preso no varão (z = altura) e a barra solta embaixo (z ≈ 0).
+ *  - as pregas são ondas macias (seno com um harmônico leve), com altura variando de uma prega para outra e fase que desliza com a
+ *    altura, então os vincos descem em leve diagonal, sem o zigue-zague regular;
+ *  - no alto as pregas são mais fundas (presas pelos ganchos) e vão se abrindo e suavizando rumo à barra;
+ *  - o comprimento de tecido que cai é constante: onde a prega é funda a barra sobe um pouco, onde é rasa ela desce (barra ondulada);
+ *  - a malha é normalizada na caixa: ao esticar a largura/profundidade/altura, as pregas se juntam e se aprofundam juntas.
+ * Determinística: mesmos valores geram os mesmos arrays.
+ */
+export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
+  const largura = Math.max(0.01, o.largura);
+  const profundidade = Math.max(0.01, o.profundidade);
+  const altura = Math.max(0.05, o.altura);
+  const pregas = Math.max(2, Math.round(o.pregas));
+  const esp = 0.0025;
+  const margem = Math.min(profundidade / 2 - 0.0005, esp + 0.0035);
+  const amp = Math.max(0.0005, profundidade / 2 - margem);
+  const NU = pregas * 12;
+  const NV = 36;
+  const smooth = (e0: number, e1: number, x: number): number => {
+    const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0)));
+    return t * t * (3 - 2 * t);
+  };
+  // Altura relativa de cada prega: suave, sem sorteio (mesma cortina sempre).
+  const variacao = (t: number): number =>
+    1 + 0.24 * (Math.sin(2.3 * t + 0.7) + 0.6 * Math.sin(5.1 * t + 1.9)) / 1.6;
+  const grade: Array<Array<{ x: number; y: number; z: number; nx: number; ny: number }>> = [];
+  for (let j = 0; j <= NV; j++) {
+    const v = j / NV; // 0 = topo, 1 = barra
+    const linha: Array<{ x: number; y: number; z: number; nx: number; ny: number }> = [];
+    const envelope = 1 - 0.42 * smooth(0.2, 1, v) + 0.06 * Math.sin(9 * v + 1.2) * smooth(0.1, 0.6, v);
+    const onda = (u: number): number => {
+      // A fase desliza com a altura (vincos em leve diagonal) e some nas bordas para a folha manter a largura.
+      const deriva = 0.3 * Math.sin(2.1 * Math.PI * v + 3.1 * u * pregas * 0.37) * Math.sin(Math.PI * u);
+      // Largura das pregas irregular (umas mais largas, outras mais estreitas), crescendo rumo à barra.
+      const irregular = 0.11 * Math.sin(2 * Math.PI * u * pregas * 0.41 + 1.3) * smooth(0, 1, v) / Math.max(1, pregas) * pregas * 0.5;
+      const t = u * pregas + deriva * v + irregular;
+      const c = Math.cos(2 * Math.PI * t);
+      const h2 = 0.17 * Math.cos(4 * Math.PI * t + 0.8);
+      return ((c + h2) / 1.17) * variacao(u * pregas) * envelope;
+    };
+    for (let i = 0; i <= NU; i++) {
+      const u = i / NU;
+      const du = 1 / (NU * 4);
+      const w = onda(u);
+      const dw = (onda(Math.min(1, u + du)) - onda(Math.max(0, u - du))) / (Math.min(1, u + du) - Math.max(0, u - du));
+      // Balanço lateral leve da barra (o pano não cai perfeitamente reto).
+      const balanco = 0.004 * Math.sin(Math.PI * u) * Math.sin(1.7 * Math.PI * u + 0.5) * smooth(0.5, 1, v);
+      const x = Math.min(largura, Math.max(0, u * largura + balanco));
+      const y = profundidade / 2 + amp * Math.max(-1, Math.min(1, w));
+      // Tangente no plano x-y para deslocar a casca pela normal (e não só em y).
+      const tx = largura;
+      const ty = amp * dw;
+      const n = Math.hypot(tx, ty) || 1;
+      // Barra: onde a prega é funda (|w| grande) o pano gasta comprimento na dobra e a barra sobe (no ponto mais liso ela toca z = 0).
+      const sobe = 0.009 * w * w * smooth(0.5, 1, v);
+      const z = altura * (sobe + (1 - sobe) * (1 - v));
+      linha.push({ x, y, z, nx: -ty / n, ny: tx / n });
+    }
+    grade.push(linha);
+  }
+  const posicoes: number[] = [];
+  const indices: number[] = [];
+  const nl = NV + 1;
+  const nc = NU + 1;
+  const id = (lado: number, i: number, j: number): number => lado * nl * nc + j * nc + i;
+  for (let lado = 0; lado < 2; lado++) {
+    const sinal = lado === 0 ? 1 : -1;
+    for (let j = 0; j <= NV; j++) {
+      for (let i = 0; i <= NU; i++) {
+        const p = grade[j]![i]!;
+        // A casca desloca pela normal da onda (no plano x-y), não só em y.
+        posicoes.push(Math.min(largura, Math.max(0, p.x + sinal * p.nx * (esp / 2))), p.y + sinal * p.ny * (esp / 2), p.z);
+      }
+    }
+  }
+  const quad = (a: number, b: number, c: number, d: number, fora: [number, number, number]): void => {
+    // Escolhe o giro do triângulo que aponta para `fora` (a normal geométrica sai da face).
+    const pa = [posicoes[a * 3]!, posicoes[a * 3 + 1]!, posicoes[a * 3 + 2]!];
+    const pb = [posicoes[b * 3]!, posicoes[b * 3 + 1]!, posicoes[b * 3 + 2]!];
+    const pc = [posicoes[c * 3]!, posicoes[c * 3 + 1]!, posicoes[c * 3 + 2]!];
+    const ux = pb[0]! - pa[0]!, uy = pb[1]! - pa[1]!, uz = pb[2]! - pa[2]!;
+    const wx = pc[0]! - pa[0]!, wy = pc[1]! - pa[1]!, wz = pc[2]! - pa[2]!;
+    const dot = (uy * wz - uz * wy) * fora[0] + (uz * wx - ux * wz) * fora[1] + (ux * wy - uy * wx) * fora[2];
+    if (dot >= 0) indices.push(a, b, c, a, c, d);
+    else indices.push(a, c, b, a, d, c);
+  };
+  for (let lado = 0; lado < 2; lado++) {
+    const fora: [number, number, number] = lado === 0 ? [0, 1, 0] : [0, -1, 0];
+    for (let j = 0; j < NV; j++) {
+      for (let i = 0; i < NU; i++) quad(id(lado, i, j), id(lado, i + 1, j), id(lado, i + 1, j + 1), id(lado, i, j + 1), fora);
+    }
+  }
+  // Fechamentos: topo, barra e as duas laterais.
+  for (let i = 0; i < NU; i++) {
+    quad(id(0, i, 0), id(1, i, 0), id(1, i + 1, 0), id(0, i + 1, 0), [0, 0, 1]);
+    quad(id(0, i, NV), id(1, i, NV), id(1, i + 1, NV), id(0, i + 1, NV), [0, 0, -1]);
+  }
+  for (let j = 0; j < NV; j++) {
+    quad(id(0, 0, j), id(1, 0, j), id(1, 0, j + 1), id(0, 0, j + 1), [-1, 0, 0]);
+    quad(id(0, NU, j), id(1, NU, j), id(1, NU, j + 1), id(0, NU, j + 1), [1, 0, 0]);
+  }
+  return { posicoes, indices, dimensaoBase: [largura, profundidade, altura] };
+}

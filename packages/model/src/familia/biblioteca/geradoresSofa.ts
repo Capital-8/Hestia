@@ -109,6 +109,10 @@ function corpos(): Corpo[] {
     placaInclinada('costas', 'Encosto', 'x0Assento + (i - 0.5) * wLugar', 'P', 'zAss + 60', 'wLugar - 3', 'hCostas - 60', 'encostoP', inc, rq, '35', 'acab', {
       quando: 'encosto != "almofadas"', repetir: 'nAssentos',
     }),
+    // Fundo das costas: painel contínuo atrás das almofadas do encosto (por trás o sofá é fechado, sem vãos entre os lugares).
+    placaInclinada('costasFundo', 'Fundo das costas', 'x0Assento + wLugar * nAssentos / 2', 'P - 6', 'zAss + 60', 'wLugar * nAssentos', 'hCostas - 90', '60', inc, rq, '20', 'acab', {
+      quando: 'encosto != "almofadas"',
+    }),
     // Encosto de almofadas: painel baixo de apoio e uma almofada por lugar.
     placaInclinada('costasApoio', 'Apoio do encosto', 'x0Assento + wLugar * nAssentos / 2', 'P', 'zAss + 60', 'wLugar * nAssentos', 'hCostas - 160', 'encostoP', inc, rq, '25', 'acab', {
       quando: 'encosto == "almofadas"',

@@ -245,7 +245,7 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
   nivel('', 'zS1', semX);
   if (banqueta) nivel('2', 'zS2', `${semX} && zAssento > 480`);
 
-  // --- Pernas em X (cada lado: trilho sob o assento, sapata no piso, duas barras que se cruzam com parafuso) ------
+  // --- Pernas em X (cada lado: trilho sob o assento, sapata no piso, duas barras lado a lado que se cruzam sem se tocar, presas por um parafuso) ------
   const PF = banqueta ? 'P' : 'ybR';
   for (const [lado, x] of [['E', '0'], ['D', 'L - ePerna']] as const) {
     pecas.push(
@@ -264,17 +264,17 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
   const comp = `sqrt((${PF} - 2 * ${m}) * (${PF} - 2 * ${m}) + ${dz} * ${dz})`;
   const ang = `atan2(${PF} - 2 * ${m}, ${dz})`;
   for (const [id, nome, x, y, rz] of [
-    ['pernaXE1', 'Barra em X esquerda (frente ao fundo)', 'ePerna / 2', m, `-${ang}`],
-    ['pernaXE2', 'Barra em X esquerda (fundo à frente)', 'ePerna / 2', `${PF} - ${m}`, ang],
-    ['pernaXD1', 'Barra em X direita (frente ao fundo)', 'L - ePerna / 2', m, `-${ang}`],
-    ['pernaXD2', 'Barra em X direita (fundo à frente)', 'L - ePerna / 2', `${PF} - ${m}`, ang],
+    ['pernaXE1', 'Barra em X esquerda (frente ao fundo)', 'ePerna / 4', m, `-${ang}`],
+    ['pernaXE2', 'Barra em X esquerda (fundo à frente)', '3 * ePerna / 4', `${PF} - ${m}`, ang],
+    ['pernaXD1', 'Barra em X direita (frente ao fundo)', 'L - ePerna + ePerna / 4', m, `-${ang}`],
+    ['pernaXD2', 'Barra em X direita (fundo à frente)', 'L - ePerna + 3 * ePerna / 4', `${PF} - ${m}`, ang],
   ] as const) {
     corpos.push({
       id, nome, papel: 'corpo',
-      forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'ePerna', altura: '26', raioCanto: '2' }, comprimento: comp },
+      forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'ePerna / 2', altura: '40', raioCanto: '2' }, comprimento: comp },
       quadro: { origem: [x, y, zIni], rotacao: [rz, '0', '0'] }, material: 'acabPes', quando: X,
     });
-    pecas.push(bloco(`${id}P`, nome, `(${x}) - ePerna / 2`, `(${y}) - 13`, zIni, 'ePerna', '26', comp, 'acabPes', { quando: X, inclinacao: rz }));
+    pecas.push(bloco(`${id}P`, nome, `(${x}) - ePerna / 4`, `(${y}) - 20`, zIni, 'ePerna / 2', '40', comp, 'acabPes', { quando: X, inclinacao: rz }));
   }
   for (const [id, nome, x] of [['pivoE', 'Parafuso do X esquerdo', '-4'], ['pivoD', 'Parafuso do X direito', 'L - ePerna - 4']] as const) {
     corpos.push({
