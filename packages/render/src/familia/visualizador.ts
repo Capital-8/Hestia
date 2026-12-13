@@ -732,6 +732,13 @@ export class VisualizadorFamilia {
 
   private notificarPassarVao(hover: HoverVao3D | null): void { this.notificar(this.ouvintesPassarVao, hover); }
 
+  /** Desenha agora e devolve a imagem do canvas (PNG em data URL): para miniaturas 3D com o material real. */
+  capturar(): string {
+    if (this.destruido) return '';
+    this.renderer.render(this.cena, this.cameraVista);
+    return this.canvas.toDataURL('image/png');
+  }
+
   private agendarDesenho(): void {
     if (this.destruido || this.quadro !== null) return;
     this.quadro = requestAnimationFrame(() => {

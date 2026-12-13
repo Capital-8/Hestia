@@ -235,23 +235,30 @@ export function gerarCortinaCaida(o: OpcoesCortinaCaida): MalhaTecido {
     return t * t * (3 - 2 * t);
   };
   // Posição (x, y), altura relativa da barra e fase da prega no ponto (u, v); v = 0 no topo e 1 na barra.
+  // A semente muda as fases E as frequências: duas folhas com sementes diferentes não têm o mesmo desenho de dobras.
+  const sm = Number.isFinite(o.semente ?? NaN) ? (o.semente as number) : 0;
+  const q1 = 0.5 + 0.5 * Math.sin(sm * 4.1 + 0.3);
+  const q2 = 0.5 + 0.5 * Math.sin(sm * 7.7 + 1.1);
+  const q3 = 0.5 + 0.5 * Math.sin(sm * 2.3 + 2.0);
   const ponto = (u: number, v: number): { x: number; y: number; sobe: number; w: number } => {
     const t0 = u * pregas;
-    const solta = smooth(0.04, 0.7, v);
-    const bordas = Math.min(1, 6 * Math.min(u, 1 - u));
-    const envelope = (1 - 0.4 * smooth(0.2, 1, v)) * (1 + 0.07 * Math.sin(9 * v + 1.2 + ph) * solta);
-    const deriva = (0.34 * solta) * Math.sin(2.1 * Math.PI * v + 1.15 * t0 + ph) * bordas;
-    const irregular = 0.13 * Math.sin(2 * Math.PI * 0.41 * t0 + 1.3 + ph) * smooth(0.05, 1, v) * bordas;
+    const solta = smooth(0.03, 0.65, v);
+    const bordas = Math.min(1, 5 * Math.min(u, 1 - u));
+    // Mais macio: as pregas perdem a profundidade e o vinco rumo à barra, e as cristas ficam arredondadas.
+    const envelope = (1 - 0.5 * smooth(0.15, 1, v)) * (1 + 0.1 * Math.sin((8 + 3 * q1) * v + 1.2 + ph) * solta);
+    const deriva = solta * (0.3 + 0.25 * q2) * Math.sin((1.7 + 0.8 * q1) * Math.PI * v + (0.9 + 0.5 * q3) * t0 + ph) * bordas
+      + solta * 0.2 * Math.sin(0.37 * t0 * (1 + q3) + 3 * v + ph * 0.7) * bordas;
+    const irregular = (0.14 + 0.16 * q2) * Math.sin(2 * Math.PI * (0.33 + 0.2 * q1) * t0 + 1.3 + ph) * smooth(0.04, 1, v) * bordas;
     const t = t0 + deriva + irregular;
-    const variacao = 1 + (0.12 + 0.28 * solta) * (Math.sin(2.3 * t0 + 0.7 + ph) + 0.6 * Math.sin(5.1 * t0 + 1.9 + ph * 1.7)) / 1.6;
-    const h2 = 0.1 + 0.28 * smooth(0, 1, v);
+    const variacao = 1 + (0.12 + 0.3 * solta) * (Math.sin((2.1 + 0.6 * q3) * t0 + 0.7 + ph) + 0.6 * Math.sin((4.6 + q1) * t0 + 1.9 + ph * 1.7)) / 1.6;
+    const h2 = 0.04 + 0.2 * smooth(0, 1, v);
     const w = Math.max(-1, Math.min(1, (((Math.cos(2 * Math.PI * t) + h2 * Math.cos(4 * Math.PI * t + 0.8)) / (1 + h2)) * variacao * envelope) / 1.2));
-    // Inclinação em "S" das dobras (cresce abaixo da fita) e leve balanço da barra.
-    const inclina = 0.12 * passo * smooth(0.04, 0.5, v) * bordas * Math.sin(2 * Math.PI * t + 0.6);
-    const balanco = 0.004 * Math.sin(Math.PI * u) * Math.sin(1.7 * Math.PI * u + 0.5 + ph) * smooth(0.5, 1, v);
+    // Inclinação em "S" das dobras (cresce abaixo da fita) e balanço lento do conjunto, como o pano que cede ao próprio peso.
+    const inclina = (0.12 + 0.1 * q2) * passo * smooth(0.04, 0.5, v) * bordas * Math.sin(2 * Math.PI * t + 0.6);
+    const balanco = 0.012 * (0.5 + q1) * Math.sin(Math.PI * u) * Math.sin((1.3 + 0.7 * q3) * Math.PI * u + 0.5 + ph) * smooth(0.3, 1, v);
     const x = Math.min(largura, Math.max(0, u * largura + inclina + balanco));
     // Barra: onde a dobra é funda o pano gasta comprimento e a barra sobe; no ponto mais liso ela toca z = 0.
-    const sobe = (0.014 * w * w + 0.01 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t * 1.7 + 2 + ph))) * smooth(0.55, 1, v);
+    const sobe = (0.016 * w * w + 0.012 * (0.5 + 0.5 * Math.sin(2 * Math.PI * t * 1.7 + 2 + ph))) * smooth(0.5, 1, v);
     return { x, y: profundidade / 2 + amp * w, sobe, w };
   };
   const grade: Array<Array<{ x: number; y: number; z: number; nx: number; ny: number }>> = [];

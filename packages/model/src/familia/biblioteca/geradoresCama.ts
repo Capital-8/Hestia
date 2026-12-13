@@ -164,7 +164,7 @@ function corposCama(): Corpo[] {
 
 export const FAMILIA_GERADOR_CAMA: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_cama',
-  nome: 'Cama (gerador)',
+  nome: 'Cama',
   categoria: 'mobiliario',
   descricao: 'Cama paramétrica de solteiro a king, com cabeceira estofada/madeira/capitonê, baú opcional, pés e colchão de estofado congelado. As opções refazem a forma; as alças ajustam a inclinação e as quinas.',
   parametros: parametrosCama(),
@@ -202,7 +202,7 @@ function parametrosColchao(): Parametro[] {
 
 export const FAMILIA_GERADOR_COLCHAO: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_colchao',
-  nome: 'Colchão (gerador)',
+  nome: 'Colchão',
   categoria: 'mobiliario',
   descricao: 'Colchão paramétrico com espessura, borda arredondada, costura/pesponto e fofura. A malha é gerada e congelada; o botão "Refazer estofado" reconstrói a almofada com os valores atuais.',
   parametros: parametrosColchao(),
@@ -234,7 +234,7 @@ function parametrosTravesseiro(): Parametro[] {
 
 export const FAMILIA_GERADOR_TRAVESSEIRO: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_travesseiro',
-  nome: 'Travesseiro / almofada (gerador)',
+  nome: 'Travesseiro / almofada',
   categoria: 'mobiliario',
   descricao: 'Travesseiro ou almofada paramétrica: tamanho, altura, costura e fofura. A malha inflada é gerada e congelada, com a alça "fofo" na tela e o botão "Refazer estofado".',
   parametros: parametrosTravesseiro(),
