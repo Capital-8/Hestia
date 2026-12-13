@@ -3391,14 +3391,14 @@ impl FrameGraph {
         let suppress_bayer = !still && repouso.acumulando && repouso.amostra_indice >= 16;
         let tone = if still || repouso.use_capture_plan {
             ToneParams {
-                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, f32::from(u8::from(suppress_bayer)), 0.0],
+                dither: [(sample.unwrap_or(1) - 1) as f32, 0.0, f32::from(u8::from(suppress_bayer)), tone.dither[3]],
                 ..tone
             }
         } else if upscaling_hdr {
             tone.with_rcas(upscale_rcas_strength)
         } else if suppress_bayer {
             ToneParams {
-                dither: [0.0, 0.0, 1.0, 0.0],
+                dither: [0.0, 0.0, 1.0, tone.dither[3]],
                 ..tone
             }
         } else {

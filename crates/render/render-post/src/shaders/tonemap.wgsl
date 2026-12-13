@@ -237,7 +237,7 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
     let glare = peak * LENS_GLARE_GAIN * flare * glow_k * pow(1.0 + q * q, -1.5);
 
     // Pontas de difração: LENS_BLADES_LINES retas pelo sol (6 pontas), giro fixo à câmera.
-    // Comprimento da estrela cresce com o controle (padrão curto).
+    // Comprimento da estrela cresce com o controle (padrão curto); atrás de nuvem fina a estrela cai antes do halo.
     let star_len = 5.0 + 14.0 * star_k;
     var spikes = 0.0;
     // Direções fixas (15°, 75°, 135°): evita trigonometria por pixel.
@@ -253,7 +253,7 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
             spikes += exp(-(perp * perp) / (2.0 * width * width)) * core * pow(1.0 + along / star_len, -2.6);
         }
     }
-    let spike_term = peak * LENS_SPIKE_GAIN * flare * (1.2 * star_k) * spikes;
+    let spike_term = peak * LENS_SPIKE_GAIN * flare * (1.2 * star_k) * spikes * vis;
 
     // Reflexos de lente (ghosts) ao longo da reta imagem→sol; mais fortes com o sol perto da borda.
     let center = 0.5 * size;
@@ -279,21 +279,21 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
             ghosts += cs[i] * disc * (0.15 + 0.45 * rim);
         }
     }
-    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * ghost_k * (0.35 + 0.65 * edge));
+    let ghost_term = ghosts * (peak * LENS_GHOST_GAIN * flare * ghost_k * (0.35 + 0.65 * edge)) * (vis * vis);
 
     return (tint * (glare + spike_term) + ghost_term) * vis;
 }
 
 
 // Raios de luz em tela (opcional, `lens_fx.w` = força 0..1): desfoque radial do céu claro em direção ao sol. O que bloqueia
-// (parede, móvel) é mais escuro que o céu e fica de fora da máscara, então os raios nascem das frestas. Só com o sol à
-// frente da câmera; sol fora do quadro vale até uma margem de meia imagem, com brilho de referência fixo.
-const GODRAY_TAPS: i32 = 40;
-const GODRAY_RANGE: f32 = 0.55;
-const GODRAY_DECAY: f32 = 0.965;
-const GODRAY_GAIN: f32 = 1.0;
-const GODRAY_SKY_LO: f32 = 0.35;
-const GODRAY_SKY_HI: f32 = 0.9;
+// (parede, móvel ou nuvem espessa) é mais escuro que o céu e fica de fora da máscara, então os raios nascem das frestas.
+// Só com o sol à frente da câmera; quando nuvem tapa o disco, sonda frestas ao redor do sol sem ativar em interior escuro.
+const GODRAY_TAPS: i32 = 56;
+const GODRAY_RANGE: f32 = 0.88;
+const GODRAY_DECAY: f32 = 0.976;
+const GODRAY_GAIN: f32 = 3.2;
+const GODRAY_SKY_LO: f32 = 0.36;
+const GODRAY_SKY_HI: f32 = 0.85;
 
 fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
     let strength = tone.lens_fx.w;
@@ -302,21 +302,47 @@ fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
     if (any(sun_px < -margin) || any(sun_px >= size + margin)) {
         return vec3<f32>(0.0);
     }
+    let scale_px = max(size.y / 1080.0, 0.25);
+    let lo = GODRAY_SKY_LO / max(tone.exposure, 1.0e-6);
+    let hi = GODRAY_SKY_HI / max(tone.exposure, 1.0e-6);
+    let cap = 1.6 / max(tone.exposure, 1.0e-6);
     var vis = 0.6;
     if (all(sun_px >= vec2<f32>(0.0)) && all(sun_px < size)) {
-        let l_sun = luma709(sun_probe(sun_px, hdr_dim, max(size.y / 1080.0, 0.25)));
-        vis = clamp((log2(max(l_sun, 1.0)) - log2(LENS_SUN_MIN_LUMA)) / (log2(LENS_SUN_FULL_LUMA) - log2(LENS_SUN_MIN_LUMA)), 0.0, 1.0);
+        let l_sun = luma709(sun_probe(sun_px, hdr_dim, scale_px));
+        let vis_direct = clamp((log2(max(l_sun, 1.0)) - log2(LENS_SUN_MIN_LUMA)) / (log2(LENS_SUN_FULL_LUMA) - log2(LENS_SUN_MIN_LUMA)), 0.0, 1.0);
+        // Se uma nuvem espessa tampa o sol, as brechas/borda prateada em volta do disco alimentam os raios.
+        let max_c = hdr_dim - 1;
+        var ring_luma = 0.0;
+        let ring_r1 = 48.0 * scale_px;
+        let ring_r2 = 115.0 * scale_px;
+        let ring_r3 = 185.0 * scale_px;
+        let ring_dirs = array<vec2<f32>, 8>(
+            vec2<f32>(1.0, 0.0),
+            vec2<f32>(0.7071, 0.7071),
+            vec2<f32>(0.0, 1.0),
+            vec2<f32>(-0.7071, 0.7071),
+            vec2<f32>(-1.0, 0.0),
+            vec2<f32>(-0.7071, -0.7071),
+            vec2<f32>(0.0, -1.0),
+            vec2<f32>(0.7071, -0.7071),
+        );
+        for (var k = 0u; k < 8u; k = k + 1u) {
+            let p1 = clamp(vec2<i32>(round(sun_px + ring_dirs[k] * ring_r1)), vec2<i32>(0), max_c);
+            let p2 = clamp(vec2<i32>(round(sun_px + ring_dirs[k] * ring_r2)), vec2<i32>(0), max_c);
+            let p3 = clamp(vec2<i32>(round(sun_px + ring_dirs[k] * ring_r3)), vec2<i32>(0), max_c);
+            ring_luma = max(ring_luma, luma709(max(textureLoad(hdr, p1, 0).rgb, vec3<f32>(0.0))));
+            ring_luma = max(ring_luma, luma709(max(textureLoad(hdr, p2, 0).rgb, vec3<f32>(0.0))));
+            ring_luma = max(ring_luma, luma709(max(textureLoad(hdr, p3, 0).rgb, vec3<f32>(0.0))));
+        }
+        let vis_ring = smoothstep(lo, hi, ring_luma) * 0.95;
+        vis = max(vis_direct, vis_ring);
     }
     if (vis <= 0.0) {
         return vec3<f32>(0.0);
     }
-    // "Céu claro" medido já exposto (exposição automática): abaixo de `lo` é obstáculo/interior; cada amostra é limitada
-    // em `hi` para o disco do sol não dominar a soma.
-    let lo = GODRAY_SKY_LO / max(tone.exposure, 1.0e-6);
-    let hi = GODRAY_SKY_HI / max(tone.exposure, 1.0e-6);
     let to_sun = sun_px - frag;
     let dist = length(to_sun);
-    let falloff = pow(clamp(1.0 - dist / (GODRAY_RANGE * size.y * 1.6), 0.0, 1.0), 2.0);
+    let falloff = pow(clamp(1.0 - dist / (size.y * 1.45), 0.0, 1.0), 1.35);
     if (falloff <= 0.0) {
         return vec3<f32>(0.0);
     }
@@ -332,7 +358,7 @@ fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
         let t = max(textureLoad(hdr, c, 0).rgb, vec3<f32>(0.0));
         let l = luma709(t);
         let m = smoothstep(lo, hi, l);
-        acc += t * (min(1.0, hi / max(l, 1.0e-4)) * m * weight);
+        acc += t * (min(1.0, cap / max(l, 1.0e-4)) * m * weight);
         weight = weight * GODRAY_DECAY;
         pos = pos + step;
     }
@@ -344,7 +370,12 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     let coord = vec2<i32>(in.position.xy);
     let hdr_dim = vec2<i32>(textureDimensions(hdr));
     let size = vec2<f32>(hdr_dim);
-    var color = textureLoad(hdr, coord, 0).rgb;
+    let hdr_raw = textureLoad(hdr, coord, 0).rgb;
+    var color = vec3<f32>(
+        select(0.0, hdr_raw.x, hdr_raw.x >= 0.0 && hdr_raw.x <= 1.0e30),
+        select(0.0, hdr_raw.y, hdr_raw.y >= 0.0 && hdr_raw.y <= 1.0e30),
+        select(0.0, hdr_raw.z, hdr_raw.z >= 0.0 && hdr_raw.z <= 1.0e30),
+    );
 
     // Aberração cromática radial sutil nas bordas (G-foto): 0 = desligada.
     if (tone.lens_fx.x > 1.0e-4) {

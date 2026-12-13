@@ -157,6 +157,10 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             rad_tex = sample_cloud(cloud_radiance, uv);
             tr_tex = sample_cloud(cloud_transmittance, uv);
         }
+        let max_c = max(color.r, max(color.g, color.b));
+        let scale_bg = min(1.0, 1.4 / max(max_c, 1.0e-5));
+        let sky_bg = color * scale_bg;
+        let sun_excess = max(color - sky_bg, vec3<f32>(0.0));
         if (compose.cloud_live.w > 0.5) {
             let c_tau_b = tr_tex.g;
             let ci_tau_b = tr_tex.b;
@@ -179,14 +183,23 @@ fn fs_sky_compose(in: VsOut) -> @location(0) vec4<f32> {
             let expand_opacity = 1.0 - tr_expand;
             rad_live += vec3<f32>(ref_lum) * expand_opacity * 0.92;
             let final_tr = min(tr_live, tr_expand);
-            color = mix(color, color * final_tr + rad_live * compose.params.x * compose.params.w, fade);
+            // Atenuação Beer-Lambert real do disco e brilho solares pela espessura óptica da nuvem (sem vazar por trás de nuvens grossas).
+            let sun_tr = exp(-(new_c_tau + new_ci_tau) * 1.45);
+            color = mix(color, sky_bg * final_tr + sun_excess * sun_tr + rad_live * compose.params.x * compose.params.w, fade);
         } else {
             let transmittance = tr_tex.r;
             let radiance = rad_tex.rgb * compose.params.x * compose.params.w;
-            color = mix(color, color * transmittance + radiance, fade);
+            let tau_sun_ray = max(tr_tex.g, 0.0) + max(tr_tex.b, 0.0);
+            let sun_tr = exp(-tau_sun_ray * 1.45);
+            color = mix(color, sky_bg * transmittance + sun_excess * sun_tr + radiance, fade);
         }
     }
-    // Céu noturno: piso azul escuro (o céu físico sem lua é preto).
+    // Céu noturno: piso azul escuro (o céu físico sem lua é preto); sanitiza NaN/Inf antes do pós.
     color = max(color, vec3<f32>(0.002, 0.004, 0.010) * compose.params.z);
-    return vec4<f32>(min(color, vec3<f32>(HDR_F16_MAX)), 1.0);
+    let safe_color = vec3<f32>(
+        select(0.0, color.x, color.x >= 0.0 && color.x <= 1.0e30),
+        select(0.0, color.y, color.y >= 0.0 && color.y <= 1.0e30),
+        select(0.0, color.z, color.z >= 0.0 && color.z <= 1.0e30),
+    );
+    return vec4<f32>(min(safe_color, vec3<f32>(HDR_F16_MAX)), 1.0);
 }
