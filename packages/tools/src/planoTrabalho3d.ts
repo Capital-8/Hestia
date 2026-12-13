@@ -11,7 +11,7 @@ import {
 } from '@hestia/model';
 import { t as translate, type Lang } from './i18n.ts';
 import { faceDaSuperficie, type Face3D } from './traco3d.ts';
-import type { Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo } from './types.ts';
+import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo } from './types.ts';
 
 /*
  * Plano de trabalho 3D (0.2.9, base comum das ferramentas de desenho no 3D).
@@ -245,4 +245,24 @@ export function segmentosDaGrade(plano: PlanoTrabalho3D, centro: readonly number
     out.push({ a: c, b: c, point: c, label: rotulo });
   }
   return out;
+}
+
+/**
+ * Ponteiro 3D sintético que cai exatamente sobre `ponto` (absoluto) no plano de trabalho: o raio entra pela normal do plano.
+ * É como "clicar e digitar" (cota editada) vira o mesmo clique que a ferramenta já entende.
+ */
+export function ponteiroSobrePonto3d(plano: PlanoTrabalho3D, ponto: readonly number[], mods: { shift: boolean; ctrl: boolean; alt: boolean } = { shift: false, ctrl: false, alt: false }): PointerInfo {
+  const n = plano.normal;
+  const p0 = ponto[0] ?? 0;
+  const p1 = ponto[1] ?? 0;
+  const p2 = ponto[2] ?? 0;
+  return {
+    raw: { x: p0, y: p1 },
+    ...mods,
+    ray3d: { origem: [p0 + n[0] * 10, p1 + n[1] * 10, p2 + n[2] * 10], direcao: [-n[0], -n[1], -n[2]] },
+    hitZ: p2,
+    ...(plano.modo === 'face' && plano.elementoId
+      ? { hit3d: plano.elementoId, superficies3d: [{ elementId: plano.elementoId, ponto: [p0, p1, p2] as const, distancia: 10 }] }
+      : { superficies3d: [] }),
+  };
 }

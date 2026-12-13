@@ -39,11 +39,16 @@ export function PlanoTrabalho3DBarra({ niveis }: { niveis: readonly { id: string
   );
 }
 
-/** A barra só aparece no 3D com uma ferramenta que desenha no 3D ou uma inserção da Biblioteca ativa. */
-export function PlanoBarra({ niveis }: { niveis: readonly { id: string; name: string }[] }): ReactElement | null {
+/** Há uma ferramenta que desenha no 3D ou uma inserção da Biblioteca ativa? (a barra, a grade e as cotas só existem então) */
+export function useDesenhandoNo3d(): boolean {
   const inserindo = useInsercaoBloco((s) => s.ativo !== null);
   const tool = useUi((s) => s.tool) as ToolId;
-  const desenha = tool !== 'select' && MODOS_DAS_FERRAMENTAS[tool]?.tresD === 'sim';
-  if (!inserindo && !desenha) return null;
+  return inserindo || (tool !== 'select' && MODOS_DAS_FERRAMENTAS[tool]?.tresD === 'sim');
+}
+
+/** A barra só aparece no 3D com uma ferramenta que desenha no 3D ou uma inserção da Biblioteca ativa. */
+export function PlanoBarra({ niveis }: { niveis: readonly { id: string; name: string }[] }): ReactElement | null {
+  const desenhando = useDesenhandoNo3d();
+  if (!desenhando) return null;
   return <PlanoTrabalho3DBarra niveis={niveis} />;
 }

@@ -90,3 +90,28 @@ describe('ServicoSnap3D', () => {
     expect(snap.eixoForcado).toBeNull();
   });
 });
+
+describe('ServicoSnap3D: distância digitada com Tab', () => {
+  it('Tab percorre comprimento, ângulo e altura; o texto vira o ponto absoluto', () => {
+    const ctx = cena();
+    const snap = new ServicoSnap3D();
+    const inicio = [1, 1, 3.0] as const;
+    const cursor = [4, 1, 3.0] as const;
+    expect(snap.prompt('pt')).toMatch(/omprimento/);
+    const comp = snap.digitar(ctx.env, '2', inicio, cursor);
+    expect(comp).toMatchObject({ xyz: [expect.closeTo(3, 6), expect.closeTo(1, 6), expect.closeTo(3, 6)] });
+    snap.tab('pt');
+    expect(snap.campo).toBe('angulo');
+    const ang = snap.digitar(ctx.env, '90', inicio, cursor) as { xyz: number[] };
+    expect(ang.xyz[0]).toBeCloseTo(1, 6);
+    expect(ang.xyz[1]).toBeCloseTo(4, 6);
+    snap.tab('pt');
+    expect(snap.campo).toBe('altura');
+    const alt = snap.digitar(ctx.env, '5', inicio, cursor) as { xyz: number[] };
+    expect(alt.xyz[2]).toBeCloseTo(5, 6);
+    // coordenada relativa vale em qualquer campo
+    expect(snap.digitar(ctx.env, '1;2;0.5', inicio, cursor)).toMatchObject({ xyz: [2, 3, 3.5] });
+    snap.reiniciar();
+    expect(snap.campo).toBe('comprimento');
+  });
+});

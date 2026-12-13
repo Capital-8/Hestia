@@ -1,7 +1,7 @@
 import { calcularPonto3d, type OpcoesCalculo3D, type PontoCalculado3D } from './calculadorPosicao3d.ts';
 import type { Lang } from './i18n.ts';
 import { faceDaSuperficie, inferirTraco3d, type Eixo3D, type Face3D, type TipoInferencia3D } from './traco3d.ts';
-import { eixoDaSeta } from './tuboTraco3dDigitacao.ts';
+import { CAMPOS_VALOR, eixoDaSeta, mensagemDoCampo, promptDoCampo, proximoCampo, resolverDigitacao3d, type AlvoDigitado3D, type CampoValor3D } from './tuboTraco3dDigitacao.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 /*
@@ -48,7 +48,40 @@ export class ServicoSnap3D {
   /** Face ativa (a do primeiro ponto): mantém o traço no plano dela. */
   face: Face3D | null = null;
 
+  /** Campo da distância digitada: Tab alterna comprimento, ângulo e altura (o mesmo da entrada numérica do traçado MEP). */
+  campo: CampoValor3D = 'comprimento';
+
+  /** Tab: próximo campo da digitação; devolve a mensagem do campo para a barra de status. */
+  tab(lang: Lang = 'pt'): string {
+    this.campo = proximoCampo(this.campo);
+    return mensagemDoCampo(this.campo, lang);
+  }
+
+  /** Rótulo do campo numérico pendente ("Comprimento", "Ângulo (°)", "Altura (Z)"). */
+  prompt(lang: Lang = 'pt'): string {
+    return promptDoCampo(this.campo, lang);
+  }
+
+  /**
+   * Distância digitada com Tab (comprimento, ângulo ou altura) a partir de `inicio`, ou `x;y;z` relativo: devolve o ponto absoluto
+   * (ou o erro para a barra). Serve a qualquer ferramenta com ponto anterior: o mesmo resultado que o traçado MEP já dá.
+   */
+  digitar(env: Pick<ToolEnv, 'project' | 'say'>, texto: string, inicio: readonly [number, number, number], cursor: readonly [number, number, number], lang: Lang = 'pt'): AlvoDigitado3D | null {
+    return resolverDigitacao3d(env, {
+      text: texto,
+      campo: this.campo,
+      inicio,
+      ref: { x: cursor[0], y: cursor[1] },
+      cursor3d: [cursor[0], cursor[1], cursor[2]],
+      quadro: null,
+      declividade: 0,
+      cotaLivre: cursor[2],
+      lang,
+    });
+  }
+
   reiniciar(): void {
+    this.campo = CAMPOS_VALOR[0]!;
     this.eixoForcado = null;
     this.ultimoEixo = null;
     this.face = null;

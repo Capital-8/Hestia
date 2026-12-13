@@ -168,3 +168,30 @@ describe('Móvel importado no 3D: prévia e nível do plano', () => {
     setFurnitureToPlace(null);
   });
 });
+
+describe('cota temporária editada move o elemento (clicar e digitar)', () => {
+  it('Componente no pavimento 2: digitar 1,50 m na cota até a parede coloca a peça a 1,50 m da face', async () => {
+    const { cotasDoPlano, pontoPorCota } = await import('./cotasTemporarias3d.ts');
+    const { ponteiroSobrePonto3d, resolverPlanoTrabalho } = await import('./planoTrabalho3d.ts');
+    const ctx = ambiente('lv_1');
+    const f = familiaDaBiblioteca('fam_luz_plafon')!;
+    ctx.store.exec({ type: 'upsertFamily', family: structuredClone(f) });
+    ctx.env.options().componentFamilyId = f.id;
+    ctx.env.options().caixaNoForro = false;
+    const p = ptr(4, 3);
+    const plano = resolverPlanoTrabalho(ctx.store.project, { modo: 'nivel' }, 'lv_1', p);
+    const cota = cotasDoPlano(ctx.store.project, plano, [4, 3, 3.0]).find((c) => c.direcao === 'v-')!;
+    expect(cota).toBeDefined(); // a parede sul (y = 0) está a ~3 m, menos meia espessura
+    const novo = pontoPorCota(cota, 1.5);
+    const t = tool('component', ctx.env);
+    const sint = ponteiroSobrePonto3d(plano, novo);
+    t.move(sint);
+    t.click(sint);
+    const lum = comps(ctx).find((c) => c.familyId === 'fam_luz_plafon')!;
+    expect(lum.levelId).toBe('lv_1');
+    // o elemento é posicionado pelo canto (origem da família); a distância até a parede vale o digitado no ponto apontado
+    expect(lum.y).toBeCloseTo(novo[1], 6);
+    const depois = cotasDoPlano(ctx.store.project, plano, [novo[0], novo[1], 3.0]).find((c) => c.direcao === 'v-')!;
+    expect(depois.valor).toBeCloseTo(1.5, 6);
+  });
+});

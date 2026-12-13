@@ -3,7 +3,7 @@ import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
 import type { Lang } from './i18n.ts';
-import { calcularPonto3d, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
+import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -77,12 +77,27 @@ export function sincronizarPrevia3d(cena: Object3D, tool: Tool, ativo: boolean, 
   return segs;
 }
 
-/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador do plano; `null` sem raio. */
-export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang): { plano: PlanoTrabalho3D; segs: SegmentoPrevia3D[] } | null {
+/** O que o plano de trabalho mostra ao redor do cursor: grade com indicador, o ponto sobre o plano e as cotas temporárias. */
+export interface PreviaDoPlano3D {
+  plano: PlanoTrabalho3D;
+  segs: SegmentoPrevia3D[];
+  /** Ponto do cursor sobre o plano (absoluto). */
+  centro: [number, number, number];
+  cotas: CotaTemp3D[];
+}
+
+/** Grade discreta do plano de trabalho ao redor do ponto (passo 0,5 m, 6 células) com o indicador, e as cotas temporárias do ponto; `null` sem raio. */
+export function previaDoPlano3d(projeto: Project, nivelAtivo: Id, ptr: PointerInfo, cfg: ConfigPlano3D, lang: Lang, ignorar?: (id: Id) => boolean): PreviaDoPlano3D | null {
   if (!ptr.ray3d) return null;
   const plano = resolverPlanoTrabalho(projeto, cfg, nivelAtivo, ptr);
-  const centro = pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto;
-  return { plano, segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)) };
+  const c = pontoNoPlanoDeTrabalho(plano, ptr.ray3d) ?? plano.ponto;
+  const centro: [number, number, number] = [c[0], c[1], c[2]];
+  return {
+    plano,
+    segs: segmentosDaGrade(plano, centro, 0.5, 6, rotuloDoPlano(projeto, plano, lang)),
+    centro,
+    cotas: cotasDoPlano(projeto, plano, centro, ignorar ? { ignorar } : {}),
+  };
 }
 
 const tmpVec3 = new Vector3();
