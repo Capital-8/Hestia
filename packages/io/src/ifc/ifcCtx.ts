@@ -46,6 +46,8 @@ export interface IfcCtx {
   products?: Map<Id, number>;
   /** Id STEP do `IFCPROJECT`, alvo do `Hestia_Project`. Sem ele, o pset acha o projeto pelo GlobalId. */
   project?: number;
+  /** Cota resolvida dos pilares (anexos do motor): sobrepõe `columnElevationSpan`. Ausente = cota do modelo. */
+  columnSpans?: Record<Id, { z0: number; z1: number }>;
   /** Avisos de exportação (ex.: cortina sem geometria do kernel). Ausente = os avisos não são coletados. */
   avisos?: string[];
 }

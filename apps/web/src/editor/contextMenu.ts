@@ -96,6 +96,9 @@ const TEXTOS = {
   selectAllVisible: 'edc_ctx_select_all_visible',
   selectAllProject: 'edc_ctx_select_all_project',
   delete: 'edc_ctx_delete',
+  attachTopBase: 'edc_ctx_attach_top_base',
+  detachTopBase: 'edc_ctx_detach_top_base',
+  detachAll: 'edc_ctx_detach_all',
   snapOverrides: 'edc_ctx_snap_overrides',
   steering: 'edc_ctx_steering',
   shortcutSpace: 'edc_ctx_space',
@@ -230,6 +233,13 @@ export function buildContextMenu(ctx: ContextMenuCtx): MenuEntry[] {
         { id: 'faceStudio', label: T('faceStudio') },
         { id: 'facePaint3d', label: T('facePaint3d') },
         { id: 'clearFacePaints', label: T('clearFacePaints') },
+      ]);
+    }
+    if (ctx.selectionKinds.length === 1 && (kind === 'wall' || kind === 'column')) {
+      grupos.push([
+        { id: 'attachTopBase', label: T('attachTopBase') },
+        { id: 'detachTopBase', label: T('detachTopBase') },
+        { id: 'detachAll', label: T('detachAll') },
       ]);
     }
     grupos.push([{ id: 'delete', label: T('delete') }, ...locate]);

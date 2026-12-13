@@ -2878,5 +2878,21 @@
     "fr": "Joindre",
     "it": "Unisci",
     "pl": "Połącz"
+  },
+  {
+    "pt": "Anexar paredes de baixo",
+    "es": "Adjuntar muros inferiores",
+    "de": "Untere Wände anfügen",
+    "fr": "Attacher les murs du dessous",
+    "it": "Collega i muri sottostanti",
+    "pl": "Dołącz ściany poniżej"
+  },
+  {
+    "pt": "Anexa o topo das paredes que ficam sob o telhado selecionado. Um clique; Ctrl+Z desfaz.",
+    "es": "Adjunta la parte superior de los muros bajo el tejado seleccionado. Un clic; Ctrl+Z deshace.",
+    "de": "Fügt die Oberkante der Wände unter dem gewählten Dach an. Ein Klick; Ctrl+Z macht rückgängig.",
+    "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
+    "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
+    "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
   }
 ]

@@ -5,9 +5,7 @@ import {
   beamProfileRingSZ,
   beamsOnLevel,
   categoriaDoElemento,
-  columnElevationSpan,
   columnPolygon,
-  columnsOnLevel,
   findBeamType,
   findColumnType,
   findFootingType,
@@ -20,6 +18,7 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
+import { resolveColumnsOnLevel } from '@hestia/engine';
 import { emitFace, extrudePolygon, ofElement, push, type SolidBatch } from './solids.ts';
 
 function emitBeamSegment(
@@ -120,10 +119,11 @@ export function buildStructuralSolids(
   const byMat = new Map<string, SolidBatch>();
 
   // Pilares: extrusão de z0 a z1.
-  for (const c of columnsOnLevel(p, levelId)) {
+  for (const rc of resolveColumnsOnLevel(p, levelId)) {
+    const c = rc.column;
     if (oculto?.(c.id)) continue;
     const type = findColumnType(p, c.typeId);
-    const span = columnElevationSpan(p, c);
+    const span = { z0: rc.z0, z1: rc.z1 };
     const poly = columnPolygon(c, type);
     const cat = categoriaDoElemento(c, p);
     if (!cat) continue;

@@ -146,6 +146,8 @@ export interface IfcRampGeo {
  */
 export interface IfcGeometry {
   walls: IfcWallGeo[];
+  /** Cota resolvida de cada pilar (anexos a piso/laje/telhado); ausente = `columnElevationSpan` do modelo. */
+  columnSpans?: Record<Id, { z0: number; z1: number }>;
   openings: IfcOpeningGeo[];
   floors: Array<{ floorId: Id; prisms: IfcPrism[] }>;
   slabs: Array<{ slabId: Id; prisms: IfcPrism[] }>;

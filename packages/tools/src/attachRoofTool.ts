@@ -1,8 +1,9 @@
-import { formatQuantity, isFloor, isOpening, isRoof, isSlab, isWall, proximoNivelAcima, unitsOf, type Command, type Element, type Id, type Project, type ResolvedUnits, type Wall } from '@hestia/model';
+import { formatQuantity, isCeiling, isColumn, isFloor, isOpening, isRoof, isSlab, isWall, proximoNivelAcima, unitsOf, type Command, type Element, type Id, type Project, type ResolvedUnits, type Wall } from '@hestia/model';
 import { resolveAllRoofs, roofAxisReport } from '@hestia/engine';
 import { ToolBase } from './base.ts';
 import { pickAt } from './pick.ts';
 import { pickFloorAt } from './floorPick.ts';
+import { pickCeilingAt } from './ceilingPick.ts';
 import { pickRoofAt } from './roofPick.ts';
 import { pickSlabAt } from './slabPick.ts';
 import type { PointerInfo, ToolEnv } from './types.ts';
@@ -30,6 +31,16 @@ function wallUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number, env?
   if (isWall(e)) return e.id;
   return isOpening(e) ? e.hostId : null;
 }
+/** Pilar sob o cursor (o anexo topo/base também vale para pilares, com recorte e justificação no painel). */
+function columnUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number, env?: ToolEnv): Id | null {
+  if (info.hit3d !== undefined) {
+    const e = info.hit3d ? p.elements[info.hit3d] : undefined;
+    return e && isColumn(e) ? e.id : null;
+  }
+  const hit = pickAt(p, levelId, info.raw, mpp, env);
+  const e = hit ? p.elements[hit.id] : undefined;
+  return e && isColumn(e) ? e.id : null;
+}
 
 /**
  * Nível de topo de uma parede de base `base` quando o alvo é laje/piso do nível `alvo`, pela mesma regra do "Topo no piso"
@@ -43,7 +54,7 @@ export function nivelDeTopoPiso(p: Project, base: Id, alvo: Id): Id | 'abaixo' |
 }
 
 /** Alvo do topo: telhado (`attachTopToRoof`) ou laje/piso (`attachTopToFloor`, no nível do elemento). */
-type Alvo = { kind: 'roof'; id: Id } | { kind: 'nivel'; id: Id; levelId: Id };
+type Alvo = { kind: 'roof'; id: Id } | { kind: 'nivel'; id: Id; levelId: Id } | { kind: 'ceiling'; id: Id; levelId: Id };
 
 /**
  * Alvo sob o cursor, nesta ordem: telhado, laje, piso. Na 3D, o que a vista destaca (`hit3d`), sem cair para a planta;
@@ -53,6 +64,7 @@ function alvoUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number): Alv
   if (info.hit3d !== undefined) {
     const e: Element | undefined = info.hit3d ? p.elements[info.hit3d] : undefined;
     if (e && isRoof(e)) return { kind: 'roof', id: e.id };
+    if (e && isCeiling(e)) return { kind: 'ceiling', id: e.id, levelId: e.levelId };
     if (e && (isSlab(e) || isFloor(e))) return { kind: 'nivel', id: e.id, levelId: e.levelId };
     return null;
   }
@@ -64,6 +76,9 @@ function alvoUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number): Alv
   const piso = pickFloorAt(p, levelId, info.raw, mpp, false);
   const fl = piso ? p.elements[piso] : undefined;
   if (piso && fl && isFloor(fl)) return { kind: 'nivel', id: piso, levelId: fl.levelId };
+  const forro = pickCeilingAt(p, levelId, info.raw, mpp);
+  const ce = forro ? p.elements[forro] : undefined;
+  if (forro && ce && isCeiling(ce)) return { kind: 'ceiling', id: forro, levelId: ce.levelId };
   return null;
 }
 
@@ -72,7 +87,6 @@ function alvoUnder(p: Project, levelId: Id, info: PointerInfo, mpp: number): Alv
  * sob o telhado. Parede curva não acompanha telhado (o perfil é só de parede reta).
  */
 export function roofCoverNote(p: Project, w: Wall, roofId: Id, lang: Lang = 'pt'): string | null {
-  if (w.sag !== 0) return translate(lang, 'tl_msg_roof_curve', { id: w.id });
   const rs = resolveAllRoofs(p).filter((r) => r.roofId === roofId);
   const rep = roofAxisReport({ ...w, attachTopRoofId: roofId }, rs);
   if (!rep || rep.uncovered <= UNCOVERED_TOL) return null;
@@ -93,8 +107,12 @@ type Stage = 'walls' | 'roof';
 export class AttachRoofTool extends ToolBase {
   readonly id = 'attachroof';
   readonly label = 'Anexar topo';
+  /** Topo (padrão) ou base, escolhido na barra de opções (Revit: Attach Top/Base). */
+  private get modo(): 'top' | 'base' {
+    return this.env.options().attachKind === 'base' ? 'base' : 'top';
+  }
   override get hint(): string {
-    return this.t('tl_hint_attach_roof');
+    return this.t(this.modo === 'base' ? 'tl_hint_attach_base' : 'tl_hint_attach_roof');
   }
   readonly pick3d = true;
   private stage: Stage = 'walls';
@@ -114,11 +132,11 @@ export class AttachRoofTool extends ToolBase {
   override start(): void {
     this.reset();
     const p = this.env.project();
-    const sel = this.env.selection().filter((id) => isWall(p.elements[id]));
+    const sel = this.env.selection().filter((id) => isWall(p.elements[id]) || isColumn(p.elements[id]));
     if (sel.length) {
       this.walls = sel;
       this.toRoof();
-    } else this.env.say(this.t('tl_hint_attach_roof'));
+    } else this.env.say(this.hint);
   }
 
   private toRoof(): void {
@@ -151,7 +169,7 @@ export class AttachRoofTool extends ToolBase {
     const levelId = this.env.levelId();
     const mpp = this.env.metersPerPixel();
     if (this.stage === 'walls') {
-      const w = wallUnder(pr, levelId, p, mpp, this.env);
+      const w = wallUnder(pr, levelId, p, mpp, this.env) ?? columnUnder(pr, levelId, p, mpp, this.env);
       if (!w) {
         const onRoof = !!p.hit3d && isRoof(pr.elements[p.hit3d]);
         this.env.say(this.t(onRoof ? 'tl_msg_that_is_roof' : 'tl_msg_click_wall_then_enter'));
@@ -164,7 +182,7 @@ export class AttachRoofTool extends ToolBase {
     const alvo = alvoUnder(pr, levelId, p, mpp);
     if (!alvo) {
       // Se clicou numa parede na etapa do telhado, troca a seleção para essa parede
-      const w = wallUnder(pr, levelId, p, mpp, this.env);
+      const w = wallUnder(pr, levelId, p, mpp, this.env) ?? columnUnder(pr, levelId, p, mpp, this.env);
       if (w) {
         this.walls = [w];
         this.env.setSelection([w]);
@@ -193,32 +211,59 @@ export class AttachRoofTool extends ToolBase {
     return outroNivel ? 'tl_msg_attach_roof_other_level' : 'tl_msg_attach_pick_roof';
   }
 
-  /** Grava o alvo nas paredes escolhidas, em um único comando (um passo de desfazer). Conclui a ferramenta. */
+  /** Grava o alvo nas paredes e pilares escolhidos, em um único comando (um passo de desfazer). Conclui a ferramenta. */
   private apply(alvo: Alvo): void {
     const pr = this.env.project();
-    const ids = this.walls.filter((id) => isWall(pr.elements[id]));
+    const ids = this.walls.filter((id) => isWall(pr.elements[id]) || isColumn(pr.elements[id]));
     if (!ids.length) {
       this.toWalls();
       this.env.say(this.t('tl_msg_walls_gone'));
       return;
     }
+    const walls = ids.filter((id) => isWall(pr.elements[id]));
+    const cols = ids.filter((id) => isColumn(pr.elements[id]));
     let notes: string[] = [];
-    if (alvo.kind === 'roof') {
-      notes = ids.flatMap((id) => {
+    const base = this.modo === 'base';
+    if (base) {
+      if (alvo.kind !== 'nivel') {
+        this.env.say(this.t('tl_msg_base_pick_floor'));
+        return;
+      }
+      const sameLevel = ids.filter((id) => {
+        const e = pr.elements[id];
+        return (isWall(e) || isColumn(e)) && e.levelId === alvo.levelId;
+      });
+      if (!sameLevel.length) {
+        this.env.say(this.t('tl_msg_base_other_level'));
+        return;
+      }
+      this.env.exec({ type: 'updateElements', ids: sameLevel, patch: { attachBottomToFloor: true } });
+      ids.length = 0;
+      ids.push(...sameLevel);
+    } else if (alvo.kind === 'roof') {
+      notes = walls.flatMap((id) => {
         const w = pr.elements[id];
         const note = isWall(w) ? roofCoverNote(pr, w, alvo.id, this.uiLang()) : null;
         return note ? [note] : [];
       });
-      this.env.exec({ type: 'updateElements', ids, patch: { attachTopToRoof: true, attachTopRoofId: alvo.id, attachTopRoofFull: true, attachTopToFloor: false } });
+      const cmds: Command[] = [];
+      if (walls.length) cmds.push({ type: 'updateElements', ids: walls, patch: { attachTopToRoof: true, attachTopRoofId: alvo.id, attachTopRoofFull: true, attachTopToFloor: false, attachTopToCeilingId: undefined } });
+      if (cols.length) cmds.push({ type: 'updateElements', ids: cols, patch: { attachTopToRoof: true, attachTopRoofId: alvo.id, attachTopToFloor: false, attachCut: 'column', attachJustify: 'min', attachOffset: 0 } });
+      this.env.exec(cmds.length === 1 ? cmds[0]! : { type: 'batch', commands: cmds });
+    } else if (alvo.kind === 'ceiling') {
+      const cmds: Command[] = [];
+      if (walls.length) cmds.push({ type: 'updateElements', ids: walls, patch: { attachTopToCeilingId: alvo.id, attachTopToFloor: false, attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined } });
+      if (cols.length) cmds.push({ type: 'updateElements', ids: cols, patch: { attachTopToFloor: false, attachTopToRoof: false, attachTopRoofId: undefined } });
+      if (cmds.length) this.env.exec(cmds.length === 1 ? cmds[0]! : { type: 'batch', commands: cmds });
     } else {
       // Laje/piso: o topo segue o nível que o botão "Topo no piso" usaria (nível acima da base, ou o do próprio elemento
       // quando ele está acima da base). Abaixo da base, ou sem nível acima, não grava nada.
       const grupos = new Map<Id, Id[]>();
       let erro: 'tl_msg_attach_floor_below_base' | 'tl_msg_attach_floor_no_level_above' | null = null;
       for (const id of ids) {
-        const w = pr.elements[id];
-        if (!isWall(w)) continue;
-        const r = nivelDeTopoPiso(pr, w.levelId, alvo.levelId);
+        const e = pr.elements[id];
+        if (!isWall(e) && !isColumn(e)) continue;
+        const r = nivelDeTopoPiso(pr, e.levelId, alvo.levelId);
         if (r === 'abaixo') erro = 'tl_msg_attach_floor_below_base';
         else if (r === 'semNivelAcima') erro ??= 'tl_msg_attach_floor_no_level_above';
         else grupos.set(r, [...(grupos.get(r) ?? []), id]);
@@ -230,12 +275,12 @@ export class AttachRoofTool extends ToolBase {
       const cmds: Command[] = [...grupos].map(([topLevelId, wids]) => ({
         type: 'updateElements',
         ids: wids,
-        patch: { attachTopToFloor: true, topLevelId, attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined },
+        patch: { attachTopToFloor: true, topLevelId, attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined, attachTopToCeilingId: undefined },
       }));
       this.env.exec(cmds.length === 1 ? cmds[0]! : { type: 'batch', commands: cmds });
     }
     this.reset();
-    const done = this.t('tl_msg_top_attached', { n: ids.length });
+    const done = this.t(base ? 'tl_msg_base_attached' : 'tl_msg_top_attached', { n: ids.length });
     const more = notes.length > 1 ? this.t('tl_msg_and_more', { n: notes.length - 1 }) : '';
     this.env.say(notes.length ? `${done}${this.t('tl_msg_warning_note', { msg: `${notes[0]}${more}` })}.${this.t('tl_msg_ctrl_z_undo')}` : `${done}${this.t('tl_msg_ctrl_z_undo')}`);
     this.env.done();
@@ -297,14 +342,81 @@ export class DetachRoofTool extends ToolBase {
     const pr = this.env.project();
     const attached = ids.filter((id) => {
       const w = pr.elements[id];
-      return isWall(w) && (w.attachTopToRoof === true || w.attachTopToFloor === true);
+      return isWall(w) && (w.attachTopToRoof === true || w.attachTopToFloor === true || w.attachBottomToFloor === true || w.attachTopToCeilingId !== undefined);
     });
     if (!attached.length) {
       this.env.say(this.t('tl_msg_attach_none'));
       return;
     }
-    // Solta o telhado e também a laje/piso (o mesmo que "Topo no piso" desligado).
-    this.env.exec({ type: 'updateElements', ids: attached, patch: { attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined, attachTopToFloor: false } });
+    // Solta o telhado, a laje/piso e o forro; a base só quando também estiver anexada.
+    this.env.exec({ type: 'updateElements', ids: attached, patch: { attachTopToRoof: false, attachTopRoofId: undefined, attachTopRoofFull: undefined, attachTopToFloor: false, attachTopToCeilingId: undefined, ...(attached.some((id) => { const w = pr.elements[id]; return isWall(w) && w.attachBottomToFloor === true; }) ? { attachBottomToFloor: false } : {}) } });
     this.env.say(this.t('tl_msg_top_detached', { n: attached.length }));
+  }
+}
+
+
+/**
+ * Desanexar tudo (Revit: Detach All): solta o topo e a base das paredes selecionadas (telhado, laje/piso, forro e
+ * piso/laje da base) num só passo de desfazer. Clicar numa parede solta só ela.
+ */
+export class DetachAllTool extends ToolBase {
+  readonly id = 'detachall';
+  readonly label = 'Desanexar tudo';
+  override get hint(): string {
+    return this.t('tl_hint_detach_all');
+  }
+  readonly pick3d = true;
+
+  protected reset(): void {
+    this.items = [];
+    this.inf = null;
+  }
+
+  protected busy(): boolean {
+    return false;
+  }
+
+  private selectedWalls(): Id[] {
+    const pr = this.env.project();
+    return this.env.selection().filter((id) => isWall(pr.elements[id]));
+  }
+
+  override start(): void {
+    this.reset();
+    const sel = this.selectedWalls();
+    if (sel.length) this.detachAll(sel);
+    else this.env.say(this.hint);
+  }
+
+  override confirm(): void {
+    const sel = this.selectedWalls();
+    if (sel.length) this.detachAll(sel);
+    else this.env.say(this.t('tl_msg_select_walls_enter'));
+  }
+
+  override click(p: PointerInfo): void {
+    this.raw = p.raw;
+    const w = wallUnder(this.env.project(), this.env.levelId(), p, this.env.metersPerPixel(), this.env);
+    if (!w) {
+      this.env.say(this.t('tl_msg_click_attached_wall'));
+      return;
+    }
+    this.detachAll([w]);
+  }
+
+  private detachAll(ids: Id[]): void {
+    this.env.exec({
+      type: 'updateElements',
+      ids,
+      patch: {
+        attachTopToRoof: false,
+        attachTopRoofId: undefined,
+        attachTopRoofFull: undefined,
+        attachTopToFloor: false,
+        attachTopToCeilingId: undefined,
+        attachBottomToFloor: false,
+      },
+    });
+    this.env.say(this.t('tl_msg_all_detached', { n: ids.length }));
   }
 }
