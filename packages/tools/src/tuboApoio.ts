@@ -10,10 +10,13 @@ export function dnDaPortaNoMundo(l: Pick<LigacaoResolvida, 'diametro'> & { dnNom
   return typeof l.dnNominal === 'number' ? l.dnNominal : Math.round(l.diametro * 1000);
 }
 
-/** As duas pontas do tubo: a ligação do início (menor z local) e a do fim (maior z local). */
+/**
+ * As duas pontas do tubo: a ligação do início (menor z local) e a do fim (maior z local). O DN nominal pode vir da família ou
+ * do painel da ferramenta (o trecho em curso nasce com o DN escolhido, como as portas no mundo).
+ */
 export interface PontasDoTubo {
-  inicio: LigacaoResolvida;
-  fim: LigacaoResolvida;
+  inicio: LigacaoResolvida & { dnNominal?: number };
+  fim: LigacaoResolvida & { dnNominal?: number };
 }
 
 /** Contexto da ferramenta: a família do tubo e as pontas dela. */
@@ -139,7 +142,9 @@ export function ligacaoProxima(
   for (const c of abertas) {
     if (Math.abs(c.lig.posicaoMundo[0] - x) > tolerancia || Math.abs(c.lig.posicaoMundo[1] - y) > tolerancia) continue;
     const livre = bitolaLivre || aceitaDnDiferente?.(c.componentId) === true;
-    const alvo: LigacaoNoMundo = { ...ponta, ...(livre ? { diametro: c.lig.diametro } : {}), posicaoMundo: [x, y, c.lig.posicaoMundo[2]], direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]] };
+    // Bitola livre (há redução no projeto): o DN nominal da ponta em curso também cede ao da porta, senão a comparação por DN
+    // recusaria justamente o encontro que a redução existe para resolver.
+    const alvo: LigacaoNoMundo = { ...ponta, ...(livre ? { diametro: c.lig.diametro, dnNominal: c.lig.dnNominal } : {}), posicaoMundo: [x, y, c.lig.posicaoMundo[2]], direcaoMundo: [-c.lig.direcaoMundo[0], -c.lig.direcaoMundo[1], -c.lig.direcaoMundo[2]] };
     const r = encaixarLigacoes(alvo, [c.lig], tolerancia);
     if (r === null) continue;
     const d = Math.hypot(r.deslocamento[0], r.deslocamento[1], r.deslocamento[2]);

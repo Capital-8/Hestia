@@ -157,7 +157,10 @@ export class TuboTool extends ToolBase {
       this.env.say(`${this.cfg.nome}: a família escolhida precisa de duas ligações (início e fim).`);
       return null;
     }
-    return { familia, pontas };
+    // A ponta do trecho em curso nasce com o DN do painel. Sem ele a captura de porta compararia o diâmetro do tubo (DN, 20 mm)
+    // com o `De` da caixa/dispositivo (25 mm para o DN 20) e recusaria a entrada mesmo com bitola nominal igual.
+    const comDn = (l: typeof pontas.inicio): typeof pontas.inicio => ({ ...l, dnNominal: this.opc.dn });
+    return { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) } };
   }
 
   /** Há redução no projeto: a captura de porta ignora a bitola. */

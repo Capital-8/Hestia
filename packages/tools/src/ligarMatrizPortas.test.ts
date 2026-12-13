@@ -30,6 +30,7 @@ const TOMADA = 'fam_tomada_2p_t';
 const INTERRUPTOR = 'fam_interruptor_simples';
 const LUMINARIA = 'fam_luminaria_arandela';
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
+const FAMILIA_REDUCAO = 'fam_eletroduto_reducao';
 
 type Ctx = ReturnType<typeof makeEnv>;
 
@@ -73,7 +74,9 @@ const CODIGOS_CRITICOS = new Set(['conexao_afastada', 'incompativel', 'ligacao_i
 const FAMILIA_CONEXAO = /(curva|luva|joelho|reducao|juncao|_te_)/;
 
 function garantirFamilias(ctx: Ctx, ids: readonly string[]): void {
-  for (const id of ids) {
+  // Um projeto elétrico real tem a peça de redução do domínio: sem ela o snap do eletroduto não aceita porta de outra bitola
+  // (a caixa 4×2/4×4 e o quadro têm entrada DN 25 e o eletroduto da matriz é DN 20).
+  for (const id of [...ids, FAMILIA_REDUCAO]) {
     if (ctx.store.project.componentFamilies?.[id]) continue;
     const fam = familiaDaBiblioteca(id);
     if (fam) ctx.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
@@ -90,7 +93,7 @@ function colocar(ctx: Ctx, familyId: string, x: number, y: number, z: number, ro
     component: {
       id, kind: 'component', familyId,
       typeId: fam.tipoPadrao ?? fam.tipos[0]?.id ?? null,
-      levelId: 'lv_0', x, y, z, rotation: rot, mirrored: false, values: {}, mark: id,
+      levelId: 'lv_0', x, y, z, rotation: rot, mirrored: false, values: { hInst: 0 }, mark: id,
     } as unknown as Component,
   });
   return id;
@@ -167,7 +170,6 @@ function destinoViavel(p: Project, origem: LigacaoAberta, destinos: readonly Lig
   return null;
 }
 
-const caixaDoQuadro = (ctx: Ctx, qd: Id): LigacaoAberta[] => ligacoesAbertas(ctx.store.project).filter((l) => l.componentId === qd);
 const caixasPorPorta = (ctx: Ctx, comp: Id, ids: readonly string[]): LigacaoAberta[] => {
   const abertas = ligacoesAbertas(ctx.store.project);
   return ids.flatMap((id) => abertas.filter((l) => l.componentId === comp && l.lig.id === id));
@@ -195,7 +197,7 @@ function ligar(ctx: Ctx, origem: LigacaoAberta, destinos: readonly LigacaoAberta
   const achado = destinoViavel(ctx.store.project, origem, destinos);
   expect(achado, 'sem rota viável (Ligar)').not.toBeNull();
   const res = aplicarPlanoTrecho(ctx.env, achado!.alt, 'matriz Ligar', { ensaiar: false });
-  expect(res.ok, `apply Ligar: ${res.motivo ?? ''}`).toBe(true);
+  expect(res.ok, `apply Ligar: ${res.ok ? '' : res.motivo}`).toBe(true);
   conferir(ctx, [
     { componentId: origem.componentId, ligacaoId: origem.lig.id },
     { componentId: achado!.alvo.componentId, ligacaoId: achado!.alvo.lig.id },
@@ -246,6 +248,8 @@ function eletrodutoAMao(ctx: Ctx, origem: LigacaoAberta, destinos: readonly Liga
     opcoesEletroduto.declividade = 0;
     const t = tool('eletroduto', rascunho.env);
     clickAt(t, origem.lig.posicaoMundo[0], origem.lig.posicaoMundo[1]);
+    // Entradas de topo e de base do mesmo elemento coincidem em planta: o painel de altura escolhe qual o clique pega, como o usuário.
+    opcoesEletroduto.z = alvo.lig.posicaoMundo[2];
     clickAt(t, alvo.lig.posicaoMundo[0], alvo.lig.posicaoMundo[1]);
     t.cancel();
     const novos = Object.keys(rascunho.store.project.elements).length > antes;
@@ -255,7 +259,9 @@ function eletrodutoAMao(ctx: Ctx, origem: LigacaoAberta, destinos: readonly Liga
     err = null;
     // Grava o mesmo traçado no projeto real.
     const t2 = tool('eletroduto', ctx.env);
+    opcoesEletroduto.z = origem.lig.posicaoMundo[2];
     clickAt(t2, origem.lig.posicaoMundo[0], origem.lig.posicaoMundo[1]);
+    opcoesEletroduto.z = alvo.lig.posicaoMundo[2];
     clickAt(t2, alvo.lig.posicaoMundo[0], alvo.lig.posicaoMundo[1]);
     t2.cancel();
     conferir(ctx, [
@@ -402,7 +408,7 @@ describe('matriz de portas elétricas: união a trecho existente', () => {
     const tl = tool('ligar', ctx.env);
     clickAt(tl, orig.lig.posicaoMundo[0], orig.lig.posicaoMundo[1]);
     clickAt(tl, 2, 0);
-    tl.key('c');
+    tl.key?.('c');
     tl.cancel();
     const caixas = Object.values(ctx.store.project.elements).filter(isComponent).filter((c) => c.familyId === 'fam_caixa_passagem');
     expect(caixas.length).toBe(1);
