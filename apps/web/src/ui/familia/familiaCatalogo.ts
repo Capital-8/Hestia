@@ -8,7 +8,7 @@ import { validarCatalogo, type Catalogo, type Chapa, type FerragemCatalogo, type
 export type CampoChapa =
   | 'id' | 'nome' | 'material' | 'espessura' | 'largura' | 'altura' | 'veio' | 'refilo' | 'custoM2' | 'cor';
 
-export type CampoFita = 'id' | 'nome' | 'espessura' | 'altura' | 'custoM' | 'cor';
+export type CampoFita = 'id' | 'nome' | 'material' | 'espessura' | 'altura' | 'custoM' | 'cor';
 
 export type CampoFerragem = 'id' | 'nome' | 'codigo' | 'unidade' | 'custo';
 
@@ -169,6 +169,12 @@ export function editarFitaEm(catalogo: Catalogo, indice: number, campo: CampoFit
     case 'nome':
       nova.nome = texto.trim();
       break;
+    case 'material': {
+      const material = texto.trim();
+      if (material === '') delete nova.material;
+      else nova.material = material;
+      break;
+    }
     case 'cor': {
       const cor = texto.trim();
       if (cor === '') delete nova.cor;
@@ -296,7 +302,7 @@ export function adicionarChapa(catalogo: Catalogo): Catalogo {
 /** Acrescenta uma fita com id automático e valores iniciais razoáveis. */
 export function adicionarFita(catalogo: Catalogo): Catalogo {
   const id = novoIdUnico('fita', catalogo.fitas.map((f) => f.id));
-  const fita: Fita = { id, nome: 'Nova fita', espessura: 0.45, altura: 22, custoM: 0 };
+  const fita: Fita = { id, nome: 'Nova fita', material: 'PVC', espessura: 0.45, altura: 22, custoM: 0 };
   return comFitas(catalogo, [...catalogo.fitas, fita]);
 }
 

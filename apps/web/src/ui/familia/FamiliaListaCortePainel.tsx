@@ -1,10 +1,10 @@
-import { listaCorteCsv, type LinhaLista } from '@hestia/engine';
-import type { Catalogo } from '@hestia/model';
+import { fitasPorMaterial, listaCorteCsv, resumirLista, type LinhaLista } from '@hestia/engine';
+import { fitaPorId, type Catalogo } from '@hestia/model';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { tm } from '../moveisTextos.ts';
 import { agruparPorMaterial, rotulosDoCsv } from './familiaPlanoChapa.ts';
-import { nomeDoArquivo, simboloVeio, textoArea, textoMm } from './familiaLista.ts';
+import { nomeDoArquivo, simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
 import './familiaPlanoChapa.css';
 
 /**
@@ -23,17 +23,19 @@ interface PropsPainel {
   topo?: ReactNode;
 }
 
-const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov_fita_c1' | 'mov_fita_c2' | 'mov_fita_l1' | 'mov_fita_l2' }> = [
-  { chave: 'c1', rotulo: 'mov_fita_c1' },
-  { chave: 'c2', rotulo: 'mov_fita_c2' },
-  { chave: 'l1', rotulo: 'mov_fita_l1' },
-  { chave: 'l2', rotulo: 'mov_fita_l2' },
+const LADOS_FITA: ReadonlyArray<{ chave: 'n' | 's' | 'l' | 'o'; rotulo: 'mov_fita_frente' | 'mov_fita_fundo' | 'mov_fita_esq' | 'mov_fita_dir' }> = [
+  { chave: 'n', rotulo: 'mov_fita_frente' },
+  { chave: 's', rotulo: 'mov_fita_fundo' },
+  { chave: 'l', rotulo: 'mov_fita_dir' },
+  { chave: 'o', rotulo: 'mov_fita_esq' },
 ];
 
 export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano, topo }: PropsPainel): ReactElement {
   const [mensagem, setMensagem] = useState<string | null>(null);
   const grupos = useMemo(() => agruparPorMaterial(linhas, catalogo), [linhas, catalogo]);
   const totalPecas = grupos.reduce((soma, grupo) => soma + grupo.pecas, 0);
+  const resumo = useMemo(() => resumirLista(linhas), [linhas]);
+  const fitas = useMemo(() => fitasPorMaterial(resumo.fitaMetros, catalogo), [resumo, catalogo]);
   const csv = (): string => listaCorteCsv(linhas, catalogo, rotulosDoCsv((k) => tm(k)).lista);
 
   const copiar = async (): Promise<void> => {
@@ -63,6 +65,12 @@ export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano
           </button>
         )}
       </div>
+
+      {fitas.length > 0 && (
+        <p className="fam-hint">
+          {tm('mov_lista_fita_material')}: {fitas.map((item) => `${item.material} ${textoMetros(item.metros)}`).join(' · ')}
+        </p>
+      )}
 
       {linhas.length === 0
         ? <p className="fam-hint">{tm('famcorte_sem_pecas')}</p>
@@ -96,8 +104,8 @@ export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano
                       <td className="n">{textoMm(linha.espessura)}</td>
                       <td className="fam-lista-veio">{simboloVeio(linha.veio)}</td>
                       {LADOS_FITA.map((lado) => {
-                        const fita = linha.fita[lado.chave];
-                        return <td key={lado.chave} className="fam-lista-fita-col" title={fita ?? undefined}>{fita === null ? '' : '✔'}</td>;
+                        const fita = linha.fitaLados?.[lado.chave] ?? null;
+                        return <td key={lado.chave} className="fam-lista-fita-col" title={fita === null ? undefined : (fitaPorId(catalogo, fita)?.nome ?? fita)}>{fita === null ? '' : '✔'}</td>;
                       })}
                     </tr>
                   ))}

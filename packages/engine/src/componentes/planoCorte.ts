@@ -333,15 +333,42 @@ export function planoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCo
   };
 }
 
-/** Uma `PecaParaCorte` por UNIDADE de cada linha (`quantidade` vezes), com `id` = `<nome> #<k>` (k de 1 a quantidade), na ordem das linhas. */
-export function pecasParaCorte(linhas: readonly LinhaLista[]): PecaParaCorte[] {
+/**
+ * Medida de CORTE de uma linha: a medida final menos a espessura das fitas dos dois lados opostos. `espessurasFita`
+ * mapeia id de fita → espessura em mm; fita sem espessura conhecida não desconta. Nunca devolve medida negativa.
+ */
+export function medidaDeCorteDaLinha(
+  linha: Pick<LinhaLista, 'comprimento' | 'largura' | 'fita'>,
+  espessurasFita: Readonly<Record<string, number>> = {},
+): { comprimento: number; largura: number } {
+  const espessura = (lado: 'c1' | 'c2' | 'l1' | 'l2'): number => {
+    const id = linha.fita[lado];
+    if (id === null) return 0;
+    const valor = espessurasFita[id];
+    return typeof valor === 'number' && Number.isFinite(valor) && valor > 0 ? valor : 0;
+  };
+  return {
+    comprimento: Math.max(0, linha.comprimento - espessura('c1') - espessura('c2')),
+    largura: Math.max(0, linha.largura - espessura('l1') - espessura('l2')),
+  };
+}
+
+/**
+ * Uma `PecaParaCorte` por UNIDADE de cada linha (`quantidade` vezes), com `id` = `<nome> #<k>` (k de 1 a quantidade), na ordem das linhas.
+ * Com `espessurasFita` (id → mm), a medida de corte já desconta a fita dos lados opostos (ver `medidaDeCorteDaLinha`).
+ */
+export function pecasParaCorte(
+  linhas: readonly LinhaLista[],
+  espessurasFita: Readonly<Record<string, number>> = {},
+): PecaParaCorte[] {
   const pecas: PecaParaCorte[] = [];
   for (const linha of linhas) {
+    const medida = medidaDeCorteDaLinha(linha, espessurasFita);
     for (let k = 1; k <= linha.quantidade; k++) {
       pecas.push({
         id: `${linha.nome} #${k}`,
-        comprimento: linha.comprimento,
-        largura: linha.largura,
+        comprimento: medida.comprimento,
+        largura: medida.largura,
         veio: linha.veio,
       });
     }

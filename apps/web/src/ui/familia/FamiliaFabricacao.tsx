@@ -1,7 +1,7 @@
 import {
   definirChapaDaPeca,
   definirFitaDaPeca,
-  definirFitaQuatroLados,
+  definirFitaPreset,
   definirGiroDaFace,
   definirMaterialDaFace,
   definirMaterialDaPeca,
@@ -10,6 +10,7 @@ import {
   type Fita,
   type LadoFitaPeca,
   type Peca,
+  type PresetFita,
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
@@ -59,11 +60,12 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
   const materiaisParam = familia.parametros.filter((p) => p.tipo === 'chapa' || p.tipo === 'material');
   const fitas = catalogo.fitas;
 
+  // Os mesmos nomes do diagrama do Básico e das colunas da lista: Frente, Fundo, Direita, Esquerda.
   const lados: ReadonlyArray<{ lado: LadoFita; rotulo: string }> = [
-    { lado: 'n', rotulo: t('fame_fita_n') },
-    { lado: 's', rotulo: t('fame_fita_s') },
-    { lado: 'l', rotulo: t('fame_fita_l') },
-    { lado: 'o', rotulo: t('fame_fita_o') },
+    { lado: 'n', rotulo: t('fame_fita_frente') },
+    { lado: 's', rotulo: t('fame_fita_fundo') },
+    { lado: 'l', rotulo: t('fame_fita_dir') },
+    { lado: 'o', rotulo: t('fame_fita_esq') },
   ];
 
   const veios: ReadonlyArray<{ valor: '' | 'a' | 'b' | 'livre'; rotulo: string }> = [
@@ -101,8 +103,8 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
     executarPeca(t('fame_ferr_fita'), (f) => definirFitaDaPeca(f, peca.id, lado, valor));
   };
 
-  const aplicarQuatroLados = (valor: string | undefined): void => {
-    executarPeca(t('fame_fita_4lados'), (f) => definirFitaQuatroLados(f, peca.id, valor));
+  const aplicarPreset = (preset: PresetFita): void => {
+    executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, peca.id, preset, fitaAtiva));
   };
 
   return (
@@ -135,8 +137,8 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
         fita={peca.fita}
         fitaAtiva={fitaAtiva}
         aoAlternarLado={trocarFita}
-        aoAplicarTodas={() => aplicarQuatroLados(fitaAtiva)}
-        aoLimparTodas={() => aplicarQuatroLados(undefined)}
+        aoAplicarPreset={aplicarPreset}
+        aoLimparTodas={() => executarPeca(t('fame_fita_limpar'), (f) => definirFitaPreset(f, peca.id, 'quatro_lados', undefined))}
       />
       {nivel === 'avancado' && (
         <>

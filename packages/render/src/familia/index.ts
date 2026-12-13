@@ -2,6 +2,7 @@ export * from './auxiliarLuz.ts';
 export * from './corDoDominio.ts';
 export * from './logica.ts';
 export * from './tiposVisualizador.ts';
+export * from './fitasVisual.ts';
 export * from './visualizador.ts';
 export { LigacoesNaCena } from './visualizadorLigacoes.ts';
 export { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';

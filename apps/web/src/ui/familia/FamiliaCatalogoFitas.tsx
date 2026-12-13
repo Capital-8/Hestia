@@ -1,9 +1,10 @@
 import type { Catalogo } from '@hestia/model';
 import type { ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
 import { CampoNumero, CampoTexto } from './FamiliaParametrosCampos.tsx';
 import { adicionarFita, editarFitaEm, removerFitaEm, type CampoFita } from './familiaCatalogo.ts';
 
-/** Aba Fitas do catálogo: tabela editável com espessura, altura e custo por metro. */
+/** Aba Fitas do catálogo: tabela editável com material, cor, espessura, altura e custo por metro. */
 
 interface Props {
   catalogo: Catalogo;
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function FamiliaCatalogoFitas({ catalogo, aoMudar }: Props): ReactElement {
+  const { t } = useT();
   const gravarTexto = (indice: number, campo: CampoFita) => (texto: string): boolean | string => {
     const r = editarFitaEm(catalogo, indice, campo, texto);
     if (!r.ok) return r.motivo;
@@ -39,18 +41,20 @@ export function FamiliaCatalogoFitas({ catalogo, aoMudar }: Props): ReactElement
         <table className="fam-cat-tabela">
           <thead>
             <tr>
-              <th>Id</th><th>Nome</th><th className="num">Espessura (mm)</th>
+              <th>Id</th><th>Nome</th><th>{t('fame_ferr_material')}</th><th>{t('mov_luz_cor')}</th><th className="num">Espessura (mm)</th>
               <th className="num">Altura (mm)</th><th className="num">Custo/m</th><th />
             </tr>
           </thead>
           <tbody>
             {catalogo.fitas.length === 0 && (
-              <tr><td colSpan={6} className="fam-hint">Nenhuma fita. Use “Nova fita”.</td></tr>
+              <tr><td colSpan={8} className="fam-hint">Nenhuma fita. Use “Nova fita”.</td></tr>
             )}
             {catalogo.fitas.map((f, i) => (
               <tr key={i}>
                 <td><CampoTexto valor={f.id} ariaLabel={`Id da fita ${i + 1}`} aoGravar={gravarTexto(i, 'id')} classe="mono" /></td>
                 <td><CampoTexto valor={f.nome} ariaLabel={`Nome da fita ${i + 1}`} aoGravar={gravarTexto(i, 'nome')} /></td>
+                <td><CampoTexto valor={f.material ?? ''} ariaLabel={`${t('fame_ferr_material')} ${i + 1}`} aoGravar={gravarTexto(i, 'material')} /></td>
+                <td><CampoTexto valor={f.cor ?? ''} ariaLabel={`${t('mov_luz_cor')} ${i + 1}`} aoGravar={gravarTexto(i, 'cor')} classe="mono" /></td>
                 <td className="num"><CampoNumero valor={f.espessura} ariaLabel={`Espessura da fita ${i + 1}`} aoGravar={gravarNumero(i, 'espessura')} /></td>
                 <td className="num"><CampoNumero valor={f.altura} ariaLabel={`Altura da fita ${i + 1}`} aoGravar={gravarNumero(i, 'altura')} /></td>
                 <td className="num"><CampoNumero valor={f.custoM} ariaLabel={`Custo por metro da fita ${i + 1}`} aoGravar={gravarCusto(i)} /></td>
