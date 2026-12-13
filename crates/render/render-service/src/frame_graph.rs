@@ -84,7 +84,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
-use crate::post_plan::{bloom_plan_for, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
+use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::repouso::PlanoRepouso;
 use crate::rt_bvh_async::AsyncBvhBuilder;
 use crate::shadow_denoise_link::ShadowDenoiseLink;
@@ -1455,6 +1455,8 @@ pub struct FrameGraph {
     last_depth_ab: [f32; 2],
     last_pre_exp_stops: f32,
     last_night_look_strength: f32,
+    last_daylight: f32,
+    last_sun_up: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2046,6 +2048,8 @@ impl FrameGraph {
             last_depth_ab: [0.0, 1.0],
             last_pre_exp_stops: 0.0,
             last_night_look_strength: 0.0,
+            last_daylight: 1.0,
+            last_sun_up: true,
         }
     }
 
@@ -3101,6 +3105,8 @@ impl FrameGraph {
         let daylight = frame_sky.daylight;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
+        self.last_daylight = frame_sky.daylight;
+        self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
         let still = matches!(exposure, ExposureFrame::Still { .. });
         let repouso = if still { PlanoRepouso::inativo() } else { self.repouso };
         // Apenas a captura still muda para o cache estático de direções de nuvens (`clouds.encode`);
@@ -3606,10 +3612,27 @@ impl FrameGraph {
         } else {
             self.lens_sun_for(camera, aspect, frame_sky.atm_sky.sun_direction)
         };
-        let tone = tone
+        let mut tone = tone
             .with_night_look(suppress_bayer, frame_sky.night_look_strength)
             .with_grain_seed(grain_seed)
             .with_sun_fx(self.lens_sun);
+        if !self.last_sun_up || frame_sky.daylight <= 0.01 {
+            tone.lens_fx[1] = 0.0;
+        }
+        let bloom_plan = if pos.bloom_down {
+            let effective_ev = if auto_exposure {
+                frozen_ev.or(self.preview_exposure_ev)
+            } else {
+                None
+            };
+            let plan = bloom_plan_for_hdr(settings, interior_day, frame_sky.pre_exp_stops, frame_sky.daylight, effective_ev);
+            if frame_sky.daylight <= 0.5 || frame_sky.pre_exp_stops.abs() > 1e-4 {
+                tone.bloom[0] = plan.intensity;
+            }
+            Some(plan)
+        } else {
+            None
+        };
         self.tonemap.update(&self.gpu.queue, tone);
         // Mesmo limite de EV que o passe aplica (a noite reduz para `EXPOSURE_NIGHT_EV_LIMIT`);
         // o sinal de convergência da W32 precisa usar exatamente este valor.
@@ -3644,7 +3667,7 @@ impl FrameGraph {
         if !pos.motion_blur {
             self.post.motion_blur = None;
         }
-        if pos.bloom_down {
+        if let Some(plan) = bloom_plan {
             // Bloom é brilho de baixa frequência: no modo upscale em movimento roda em resolução interna
             // (`render_size`), e no repouso/100 % roda em resolução cheia (`display_width × display_height`).
             let (bw, bh) = if upscaling_hdr {
@@ -3652,8 +3675,13 @@ impl FrameGraph {
             } else {
                 (self.display_width, self.display_height)
             };
-            self.post
-                .ensure_bloom(&self.gpu.device, &self.gpu.queue, bw, bh, bloom_plan_for(settings, interior_day));
+            self.post.ensure_bloom(
+                &self.gpu.device,
+                &self.gpu.queue,
+                bw,
+                bh,
+                plan,
+            );
         }
         if pos.grade {
             self.post.ensure_grade(
@@ -5525,17 +5553,25 @@ impl FrameGraph {
         let cas_on = pos.sharpen && src_w == dst_w && src_h == dst_h && custom_hdr.is_none();
         let depth_ab = (self.last_depth_ab[0], self.last_depth_ab[1]);
 
-        if !pos.bloom_down {
+        let bloom_plan = if !pos.bloom_down {
             self.post.bloom = None;
+            None
         } else {
+            let effective_ev = if settings.atmosphere.exposure.effective_mode().is_auto() {
+                frozen_ev.or(self.preview_exposure_ev)
+            } else {
+                None
+            };
+            let plan = bloom_plan_for_hdr(settings, self.last_interior_day, self.last_pre_exp_stops, self.last_daylight, effective_ev);
             self.post.ensure_bloom(
                 &self.gpu.device,
                 &self.gpu.queue,
                 dst_w,
                 dst_h,
-                bloom_plan_for(settings, self.last_interior_day),
+                plan,
             );
-        }
+            Some(plan)
+        };
         if !pos.grade {
             self.post.grade = None;
         } else {
@@ -5564,7 +5600,15 @@ impl FrameGraph {
             }
         }
 
-        let tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
+        let mut tone = capture_tone_params_with_sky(settings, frozen_ev, self.last_pre_exp_stops, self.last_night_look_strength);
+        if !self.last_sun_up || self.last_daylight <= 0.01 {
+            tone.lens_fx[1] = 0.0;
+        }
+        if let Some(bp) = bloom_plan {
+            if self.last_daylight <= 0.5 || self.last_pre_exp_stops.abs() > 1e-4 {
+                tone.bloom[0] = bp.intensity;
+            }
+        }
         let tone = if pos.grade { tone.without_grade_look() } else { tone };
         let photo = settings.effective_photo();
         self.tonemap.ensure_look_lut(&self.gpu.queue, photo.color_look);
@@ -5812,6 +5856,22 @@ impl FrameGraph {
         check_guard(opts.cancel, opts.deadline_at)?;
 
         let started = Instant::now();
+        let profile_on = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
+        let mut prof_coarse_ms = 0.0_f64;
+        let mut prof_scene_prep_ms = 0.0_f64;
+        let mut prof_gbuffer_ms = 0.0_f64;
+        let mut prof_sky_ms = 0.0_f64;
+        let mut prof_gbuffer_submit_ms = 0.0_f64;
+        let mut prof_aux_read_ms = 0.0_f64;
+        let mut prof_pt_dispatch_ms = 0.0_f64;
+        let mut prof_pt_read_ms = 0.0_f64;
+        let mut prof_extract_ms = 0.0_f64;
+        let mut prof_batches = 0_u32;
+        let mut prof_sky_calls = 0_u32;
+        let mut prof_aux_reads = 0_u32;
+        let mut prof_pt_reads = 0_u32;
+        let mut prof_aa_tiles = 0_u32;
+
         let target_w = opts.target_w.max(2);
         let target_h = opts.target_h.max(2);
         let (coarse_w, coarse_h) = crate::captura_blocos::coarse_dimensions(target_w, target_h);
@@ -5857,6 +5917,10 @@ impl FrameGraph {
         self.path_tracer_override = prev_pt_override;
         self.pt_spp_override = prev_spp_override;
         let coarse_frame = coarse_res?;
+        if profile_on {
+            prof_coarse_ms = started.elapsed().as_secs_f64() * 1000.0;
+        }
+        let scene_prep_t0 = Instant::now();
 
         let frozen_ev = initial_ev.or_else(|| coarse_frame.stats.exposure_ev.map(|ev| ev as f32));
         let awb_bytes = if self.awb_has_result { self.read_awb_bytes().ok() } else { None };
@@ -5895,6 +5959,8 @@ impl FrameGraph {
         let sky = frame_sky.light_sky;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
+        self.last_daylight = frame_sky.daylight;
+        self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
         self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
             None
         } else {
@@ -6029,6 +6095,9 @@ impl FrameGraph {
             return Ok(crate::captura_blocos::TiledCaptureResult { frame, pending_oidn: None });
         };
         let has_glass = rt_scene.has_glass;
+        if profile_on {
+            prof_scene_prep_ms = scene_prep_t0.elapsed().as_secs_f64() * 1000.0;
+        }
 
         let interior_day = self.last_interior_day;
         let sky_visibility_for_frame = if interior_day {
@@ -6209,6 +6278,7 @@ impl FrameGraph {
                             };
                             self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&tile_uniforms));
 
+                            let batch_gb_t0 = Instant::now();
                             let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                 label: Some("hestia.tile.gbuffer_sky"),
                             });
@@ -6298,7 +6368,12 @@ impl FrameGraph {
                                 false
                             };
 
+                            if profile_on {
+                                prof_gbuffer_ms += batch_gb_t0.elapsed().as_secs_f64() * 1000.0;
+                            }
+                            let batch_sky_t0 = Instant::now();
                             if let Some(link) = self.atmosphere.as_mut() {
+                                prof_sky_calls += 1;
                                 link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
                                 link.set_capture_cloud_batch(Some(batch_idx));
                                 link.set_frame_astronomy(
@@ -6341,9 +6416,18 @@ impl FrameGraph {
                                 pass.set_bind_group(0, &self.frame_bind, &[]);
                                 pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
                             }
+                            if profile_on {
+                                prof_sky_ms += batch_sky_t0.elapsed().as_secs_f64() * 1000.0;
+                            }
+                            let batch_gsub_t0 = Instant::now();
                             self.gpu.queue.submit(Some(g_enc.finish()));
+                            if profile_on {
+                                prof_gbuffer_submit_ms += batch_gsub_t0.elapsed().as_secs_f64() * 1000.0;
+                            }
 
                             if aux_batches < CAPTURE_AUX_AVG_BATCHES {
+                                let aux_t0 = Instant::now();
+                                prof_aux_reads += 1;
                                 let Ok(alb_bytes) = self.read_texture_tight(&tile_targets.gbuffer_albedo.texture, tile_cap, tile_cap, 4) else {
                                     tile_loop_err = Some(FrameError::Gpu("leitura albedo do bloco falhou".to_owned()));
                                     break 'tiles;
@@ -6378,7 +6462,11 @@ impl FrameGraph {
                                     needs_aa = tile_has_edges(tile, tile_cap, &batch_albedo, &batch_normal);
                                 }
                                 aux_batches += 1;
+                                if profile_on {
+                                    prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
+                                }
                             }
+                            prof_batches += 1;
                             batch_idx += 1;
                             let bent_view_ref = if used_tile_edges {
                                 tile_edges.as_ref().and_then(|e| e.view()).unwrap_or(&tile_targets.gbuffer_normal_rough.view)
@@ -6407,6 +6495,7 @@ impl FrameGraph {
                                 flags: [batch, u32::from(reset_batch), u32::from(settings.shadows.enabled), base_flags],
                                 tile: [tile.x, tile.y, tile.width, tile.height],
                             };
+                            let pt_t0 = Instant::now();
                             let mut pt_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                 label: Some("hestia.tile.pathtrace"),
                             });
@@ -6414,11 +6503,16 @@ impl FrameGraph {
                             self.gpu.queue.submit(Some(pt_enc.finish()));
                             tile_pt.finish_batch(reset_batch, batch);
                             samples_done = samples_done.saturating_add(batch);
+                            if profile_on {
+                                prof_pt_dispatch_ms += pt_t0.elapsed().as_secs_f64() * 1000.0;
+                            }
                             // Bloco com arestas ainda sem as posições subpixel mínimas e com lotes por vir: pula a leitura
                             // (síncrona) do acumulador, que só serviria para decidir a convergência.
                             if needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES && orc.next_batch_spp(samples_done) > 0 {
                                 continue;
                             }
+                            let ptr_t0 = Instant::now();
+                            prof_pt_reads += 1;
                             match tile_pt.read_accum(&self.gpu.queue) {
                                 Ok(acc) => tile_accum = acc,
                                 Err(e) => {
@@ -6430,11 +6524,20 @@ impl FrameGraph {
                             let (converged, _) = avaliar_convergencia_bloco(&valid_acc, samples_done, orc, all_sky);
                             // Bloco com arestas: não encerra antes de ter visto posições subpixel suficientes, senão a
                             // variância (nula na maioria dos pixels) o dá por convergido com 2 deslocamentos só.
-                            if converged && !(needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES) {
+                            let stop_tile = converged && !(needs_aa && batch_idx < CAPTURE_AA_MIN_BATCHES);
+                            if profile_on {
+                                prof_pt_read_ms += ptr_t0.elapsed().as_secs_f64() * 1000.0;
+                            }
+                            if stop_tile {
                                 break;
                             }
                         }
                     }
+
+                    if needs_aa {
+                        prof_aa_tiles += 1;
+                    }
+                    let ext_t0 = Instant::now();
 
                     let inv_batches = 1.0 / (aux_batches.max(1) as f32);
                     let tile_albedo_rgb: Vec<f32> = albedo_sum.iter().map(|v| v * inv_batches).collect();
@@ -6504,6 +6607,9 @@ impl FrameGraph {
                         }
                     }
                     (opts.on_progress)(tiles_completed, total_tiles);
+                    if profile_on {
+                        prof_extract_ms += ext_t0.elapsed().as_secs_f64() * 1000.0;
+                    }
                 }
 
                 if tile_loop_err.is_some() {
@@ -6601,7 +6707,20 @@ impl FrameGraph {
                     stats.oidn_ms = None;
                 }
             }
+            let tm_t0 = Instant::now();
             let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;
+            if profile_on {
+                let prof_oidn_ms = stats.oidn_ms.unwrap_or(0.0);
+                let prof_tonemap_ms = tm_t0.elapsed().as_secs_f64() * 1000.0;
+                let total_ms = started.elapsed().as_secs_f64() * 1000.0;
+                eprintln!(
+                    "CAPTURE_PROFILE w={} h={} tiles={} aa_tiles={} batches={} sky_calls={} aux_reads={} pt_reads={} avg_spp={:.1} total_ms={:.0} coarse_prep_ms={:.0} scene_prep_ms={:.0} gbuffer_ms={:.0} sky_clouds_ms={:.0} gb_submit_ms={:.0} aux_read_ms={:.0} pt_dispatch_ms={:.0} pt_readback_ms={:.0} extract_ms={:.0} oidn_ms={:.0} tonemap_ms={:.0}",
+                    target_w, target_h, tiles_completed, prof_aa_tiles, prof_batches, prof_sky_calls, prof_aux_reads, prof_pt_reads,
+                    if tiles_completed > 0 { spp_sum as f64 / f64::from(tiles_completed) } else { 0.0 },
+                    total_ms, prof_coarse_ms, prof_scene_prep_ms, prof_gbuffer_ms, prof_sky_ms, prof_gbuffer_submit_ms,
+                    prof_aux_read_ms, prof_pt_dispatch_ms, prof_pt_read_ms, prof_extract_ms, prof_oidn_ms, prof_tonemap_ms
+                );
+            }
             stats.cpu_ms = started.elapsed().as_secs_f64() * 1000.0;
             return Ok(crate::captura_blocos::TiledCaptureResult {
                 frame: Frame {

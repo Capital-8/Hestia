@@ -270,15 +270,15 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
 }
 
 /// Renderiza o disco lunar completo (albedo, relevo em espaço tangente, fotometria de regolito, luz cinérea e eclipses) + máscara em `a`.
-fn moon_disk_eval(dir: vec3<f32>) -> vec4<f32> {
+fn moon_disk_eval(dir: vec3<f32>, aa_hint: f32) -> vec4<f32> {
     if (astro.night_params.w < 0.5 || astro.moon_dir_rad.w <= 0.0) {
         return vec4<f32>(0.0);
     }
     let mc = moon_disk_coords(dir);
-    if (mc.x > 1.015) {
+    if (mc.x > 1.015 + aa_hint) {
         return vec4<f32>(0.0);
     }
-    let disk_mask = 1.0 - smoothstep(0.985, 1.005, mc.x);
+    let disk_mask = 1.0 - smoothstep(1.0 - aa_hint, 1.0 + aa_hint * 0.5, mc.x);
     if (disk_mask <= 0.0) {
         return vec4<f32>(0.0);
     }
@@ -514,6 +514,7 @@ fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
+    let moon_aa = clamp(length(fwidth(dir)) / max(astro.moon_dir_rad.w, 1e-4) * 0.75, 0.012, 0.14);
     let sun = normalize(sky.sun_dir.xyz);
     var sky_rgb: vec3<f32>;
     if (sky.sun_dir.w > 0.5) {
@@ -544,7 +545,7 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
         }
         sky_rgb += night_sky_radiance(dir, sun);
     }
-    let moon = moon_disk_eval(dir);
+    let moon = moon_disk_eval(dir, moon_aa);
     let sky_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let stars = star_field(dir, sky_lum, moon.a);
     let radiance = sky_rgb + stars + moon.rgb + sun_disk(dir);

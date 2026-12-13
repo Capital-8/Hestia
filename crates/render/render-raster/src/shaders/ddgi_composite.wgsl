@@ -133,8 +133,7 @@ fn sh9_fallback(bent: vec3<f32>, sky_visibility: f32) -> vec3<f32> {
     for (var k = 0u; k < 9u; k = k + 1u) {
         out = out + ambient_sh[k].xyz * basis[k];
     }
-    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
-    return (max(out, vec3<f32>(0.0)) / PI + vec3<f32>(0.008, 0.011, 0.018) * night) * ddgi.params.w * clamp(sky_visibility, 0.0, 1.0);
+    return (max(out, vec3<f32>(0.0)) / PI) * ddgi.params.w * clamp(sky_visibility, 0.0, 1.0);
 }
 
 fn volume_fade(rel: vec3<f32>) -> f32 {

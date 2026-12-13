@@ -221,17 +221,15 @@ fn pt_ggx_sample_vndf(u1: f32, u2: f32, alpha: f32, n: vec3<f32>, v: vec3<f32>) 
 
 fn pt_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let d = normalize(dir);
-    let night = pt.sky_zenith.w;
-    let moonlight = vec3<f32>(0.008, 0.011, 0.018) * night;
     if ((pt.flags.w & PT_FLAG_HAS_SKY_OCT) != 0u) {
         let uv = pt_oct_encode(d) * 0.5 + vec2<f32>(0.5);
         let sky_oct_rad = textureSampleLevel(sky_oct, sky_oct_sampler, uv, 0.0).rgb;
-        return max(sky_oct_rad * (1.0 - night * 0.5) + moonlight, vec3<f32>(0.0));
+        return max(sky_oct_rad, vec3<f32>(0.0));
     }
     let t = clamp(d.z * 0.5 + 0.5, 0.0, 1.0);
     let sky_rad = mix(pt.sky_horizon.rgb, pt.sky_zenith.rgb, pow(t, 0.65));
     // Um raio que já escapou da geometria pelo BVH enxerga o céu físico real sem atenuação de sala fechada (`pt.lighting.w`).
-    return max(sky_rad * (1.0 - night * 0.85) + moonlight, vec3<f32>(0.0));
+    return max(sky_rad, vec3<f32>(0.0));
 }
 
 fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
