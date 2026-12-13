@@ -32,10 +32,17 @@ export type V3c = [number, number, number];
 export interface OpcoesCalculo3D {
   /** Modo do plano de trabalho (padrão: nível ativo). */
   plano?: ConfigPlano3D;
+  /**
+   * Plano já resolvido pela ferramenta (piso/laje/forro/telhado na cota do tipo/deslocamento). Quando presente, substitui
+   * `plano` e o nível ativo: o ponto, o nível e o z relativo saem deste plano.
+   */
+  planoFixo?: PlanoTrabalho3D;
   /** Último ponto (absoluto), usado só com `travarZ` (Ctrl trava a cota). */
   ultimoPonto?: readonly [number, number, number];
   /** Sem snaps de portas, tubos e aparelhos (só superfície/plano). */
   semSnaps?: boolean;
+  /** Ignora as superfícies sob o cursor: o ponto fica no plano (usado pelo contorno na cota do tipo). */
+  semSuperficies?: boolean;
   excluirCompId?: Id;
 }
 
@@ -70,11 +77,11 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
   const proj = env.project();
   const cfg = opcoes.plano ?? CONFIG_PLANO_PADRAO;
   const permitido = (id: Id): boolean => podeUsarNoPlano(env, id);
-  const plano = resolverPlanoTrabalho(proj, cfg, env.levelId(), ptr, permitido);
+  const plano = opcoes.planoFixo ?? resolverPlanoTrabalho(proj, cfg, env.levelId(), ptr, permitido);
   const raio = ptr.ray3d ?? { origem: [ptr.raw.x, ptr.raw.y, (ptr.hitZ ?? plano.elevacao) + 10] as const, direcao: [0, 0, -1] as const };
 
   const todas = ptr.superficies3d ?? [];
-  const candidatas = plano.modo === 'face'
+  const candidatas = opcoes.semSuperficies ? [] : plano.modo === 'face'
     ? todas.filter((s) => s.elementId === plano.elementoId || p_ehHospedeiro(proj, s.elementId, plano.elementoId))
     : todas.filter((s) => {
       const nivelDela = nivelDaSuperficie(proj, s.elementId, s.ponto[2]);
@@ -85,8 +92,8 @@ export function calcularPonto3d(env: ToolEnv, ptr: PointerInfo, opcoes: OpcoesCa
     candidatosSuperficie: candidatas,
     travarZ: ptr.ctrl,
     ...(ptr.ctrl && opcoes.ultimoPonto ? { ultimoPonto: opcoes.ultimoPonto } : {}),
-    cotaPadrao: plano.elevacao,
-    ...(candidatas.length === 0 ? { semSuperficies: true } : {}),
+    cotaPadrao: plano.ponto[2],
+    ...(opcoes.semSuperficies || candidatas.length === 0 ? { semSuperficies: true } : {}),
     ...(opcoes.semSnaps ? { semSnaps: true } : {}),
     ...(opcoes.excluirCompId ? { excluirCompId: opcoes.excluirCompId } : {}),
   });

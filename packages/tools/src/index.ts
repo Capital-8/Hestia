@@ -184,6 +184,8 @@ export * from './planoTrabalho3d.ts';
 export * from './calculadorPosicao3d.ts';
 export * from './servicoSnap3d.ts';
 export * from './cotasTemporarias3d.ts';
+export * from './contorno3d.ts';
+export * from './contornoTool3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

@@ -427,6 +427,8 @@ export interface ToolOptions {
   floorOffset: number;
   /** Estender até o núcleo (perímetro do piso): o contorno avança por baixo do reboco até a face do núcleo. Ausente = falso. */
   floorCore?: boolean;
+  /** Piso, laje, forro e telhado no 3D: escolher paredes (o clique na parede acrescenta a face/eixo ao contorno). Ausente = falso. */
+  outlinePickWalls?: boolean;
   /** Parede paralela: distância medida entre faces (padrão) ou entre eixos. */
   offsetFrom?: 'axis' | 'face';
   /** Tipo, deslocamento do topo (m) e inclinação (%) da ferramenta Laje e de "Definir inclinação". */

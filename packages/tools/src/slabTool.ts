@@ -1,22 +1,12 @@
-import { ToolBase } from './base.ts';
+import { ContornoTool3d } from './contornoTool3d.ts';
 
 /**
- * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Sem modos próprios: o contorno é criado pelo modo "Criar/Editar
- * perímetro", para onde a faixa desvia a escolha (`PerimeterMode.intercepta`). A classe fica no registro de ferramentas
- * e não chega a ser ativada.
+ * Laje (Revit: Floor estrutural / ArchiCAD: Slab). Na planta, a faixa abre "Criar/Editar perímetro"; na vista 3D
+ * (onda 2), o contorno é desenhado no plano do nível clicado, na cota do deslocamento da barra.
  */
-export class SlabTool extends ToolBase {
+export class SlabTool extends ContornoTool3d {
   readonly id = 'slab';
   readonly label = 'Laje';
-  override get hint(): string {
-    return this.t('tl_hint_slab');
-  }
-
-  protected reset(): void {
-    // Sem estado próprio: nada a limpar.
-  }
-
-  protected busy(): boolean {
-    return false;
-  }
+  protected readonly alvo = 'slab' as const;
+  protected readonly undoLabel = 'Criar laje';
 }

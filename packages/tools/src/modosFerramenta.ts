@@ -7,7 +7,7 @@ import type { ToolId } from './registry.ts';
  *
  *  planta : funciona na planta.
  *  tresD  : 'sim'        recebe movimento/clique/prévia no 3D (declara `pick3d`);
- *           'abrePlanta' piso/laje/forro/telhado: a faixa abre o esboço em planta (o perímetro leva a vista para lá);
+ *           'abrePlanta' a faixa abre o esboço em planta (o perímetro leva a vista para lá);
  *           'comoSelecao' o 3D ainda não a implementa e o clique continua selecionando (ferramentas de modificação e anotação;
  *                         não muda de comportamento até a onda de ferramentas);
  *           'nao'        ferramenta de desenho que AINDA não existe no 3D: o clique mostra aviso claro (nunca seleciona em silêncio).
@@ -36,8 +36,8 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada.
   door: P('sim'), window: P('sim'),
   ramp: P('nao'), railing: P('nao'), room: P('nao'), roomsep: P('nao'), slope: P('comoSelecao'), mass: P('comoSelecao'),
-  // Perímetro: abre o esboço na planta do nível.
-  floor: P('abrePlanta'), slab: P('abrePlanta'), ceiling: P('abrePlanta'), roof: P('abrePlanta'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
+  // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
+  floor: P('sim'), slab: P('sim'), ceiling: P('sim'), roof: P('sim'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
   // Já funcionam no 3D (declaram pick3d + hover3d/preview3d ou só pick3d).
   component: P('sim', true), tubo: P('sim', true), eletroduto: P('sim', true), bandeja: P('sim', true), ligar: P('sim', true), pecaLinha: P('sim', true),
   furniture: P('sim'), curtainDoor: P('sim'), curtainWindow: P('sim'), curtainGridLine: P('sim'), attachroof: P('sim'), detachroof: P('sim'), detachall: P('sim'),
