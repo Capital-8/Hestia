@@ -1,7 +1,10 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import { bloco, nova, placaY } from './novosApoio.ts';
-import { acabamento, alca, angulo, calc, comVeio, estofado, medida, numero, opcao, simNao, veio } from './geradoresApoio.ts';
+import { botao, caixa, cilindro, pernaConica, pernaQuadrada, placaInclinada } from './geradoresFormas.ts';
+import { acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, medida, METAL, numero, opcao, simNao, TECIDO, veio } from './geradoresApoio.ts';
+
+const COURO_METAL = METAL;
 
 /*
  * Geradores de CAMA, COLCHÃO e TRAVESSEIRO/ALMOFADA (0.2.9). A cama tem cabeceira estofada/madeira/capitonê, baú, pés e
@@ -13,10 +16,11 @@ const CABECEIRAS: ReadonlyArray<readonly [string, string]> = [['estofada', 'Esto
 const PES_CAMA: ReadonlyArray<readonly [string, string]> = [['palito', 'Palito'], ['quadrado', 'Quadrado'], ['embutido', 'Embutido']];
 const COSTURAS: ReadonlyArray<readonly [string, string]> = [['nenhuma', 'Nenhuma'], ['pesponto', 'Pesponto'], ['vivo', 'Vivo']];
 
+
 function parametrosCama(): Parametro[] {
   return [
     medida('L', 'Largura', 1380, 880, 2000),
-    medida('A', 'Altura da cabeceira', 1000, 700, 1300),
+    medida('A', 'Altura da cabeceira', 1000, 800, 1300),
     medida('P', 'Comprimento', 1940, 1900, 2150),
     medida('hp', 'Altura dos pés', 120, 60, 200),
     medida('hBase', 'Altura da base', 200, 100, 320),
@@ -24,51 +28,81 @@ function parametrosCama(): Parametro[] {
     opcao('cabeceira', 'Cabeceira', 'estofada', CABECEIRAS),
     opcao('pes', 'Pés', 'palito', PES_CAMA),
     simNao('bau', 'Baú sob a base', false),
-    acabamento('acab', 'Acabamento', 'mat_estofado'),
+    simNao('travesseiros', 'Travesseiros', true),
+    acabamento('acab', 'Acabamento', TECIDO),
+    opcao('acabPes', 'Material dos pés e da cabeceira de madeira', MADEIRA, OPCOES_ESTRUTURA),
     veio('veio', 'Direção do veio', 'b'),
-    numero('fofo', 'Fofura do estofado', 0.6, 0, 1, 0.05),
+    numero('fofo', 'Fofura do estofado', 0.35, 0, 1, 0.05),
     angulo('inclinacaoCabeceira', 'Inclinação da cabeceira', 5, -5, 20),
     medida('raioQuina', 'Raio das quinas', 30, 0, 120, 5),
-    calc('ePe', 'Espessura do pé', 'pes == "palito" ? 35 : 55'),
-    calc('recuoPe', 'Recuo dos pés', 'pes == "embutido" ? 80 : 30'),
+    calc('ePe', 'Espessura do pé', 'pes == "palito" ? 40 : 60'),
+    calc('recuoPe', 'Recuo dos pés', 'pes == "embutido" ? 80 : 40'),
     calc('pColchao', 'Profundidade útil', 'P - 60'),
+    calc('espCab', 'Espessura da cabeceira', 'cabeceira == "madeira" ? 60 : 100'),
+    calc('zColchao', 'Topo da base', 'hp + hBase'),
+    calc('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
+    calc('wTrav', 'Largura do travesseiro', 'min(650, (L - 80 - 30 * (nTrav - 1)) / nTrav)'),
   ];
 }
 
 function pecasCama(): Peca[] {
   return [
-    bloco('pe1', 'Pé frontal esquerdo', 'recuoPe', 'recuoPe', '0', 'ePe', 'ePe', 'hp', 'acab'),
-    bloco('pe2', 'Pé frontal direito', 'L - recuoPe - ePe', 'recuoPe', '0', 'ePe', 'ePe', 'hp', 'acab'),
-    bloco('pe3', 'Pé traseiro esquerdo', 'recuoPe', 'P - 60 - ePe', '0', 'ePe', 'ePe', 'hp', 'acab'),
-    bloco('pe4', 'Pé traseiro direito', 'L - recuoPe - ePe', 'P - 60 - ePe', '0', 'ePe', 'ePe', 'hp', 'acab'),
-    bloco('base', 'Base da cama', '0', '0', 'hp', 'L', 'pColchao', 'hBase', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'raioQuina' }, veio: 'a' }),
-    bloco('bauFrente', 'Frente do baú', '40', '0', 'hp + 40', 'L - 80', '18', 'hBase - 80', 'acab', { quando: 'bau', papel: 'frente_gaveta' }),
-    bloco('bauPuxador', 'Puxador do baú', 'L / 2 - 120', '0', 'hp + hBase / 2', '240', '18', '20', 'mat_metal', { quando: 'bau' }),
-    bloco('cabeceiraMadeira', 'Cabeceira de madeira', '0', 'P - 60', '0', 'L', 'A', '60', 'acab', { quando: 'cabeceira == "madeira"', papel: 'painel', veio: 'b' }),
-    placaY('cabeceiraBase', 'Painel da cabeceira', 'painel', '0', 'P - 60', '0', 'L', 'A', '60', 'acab', { quando: 'cabeceira != "madeira"', inclinacao: '-inclinacaoCabeceira' }),
-    bloco('botaoCab1', 'Botão do capitonê (linha 1)', 'L / 4 - 18', 'P - 70', 'A * 0.62', '36', '20', '36', 'acab', { quando: 'cabeceira == "capitone"', contorno: { tipo: 'retangulo', raioCanto: '9' } }),
-    bloco('botaoCab2', 'Botão do capitonê (linha 2)', 'L / 2 - 18', 'P - 70', 'A * 0.62', '36', '20', '36', 'acab', { quando: 'cabeceira == "capitone"', contorno: { tipo: 'retangulo', raioCanto: '9' } }),
-    bloco('botaoCab3', 'Botão do capitonê (linha 3)', '3 * L / 4 - 18', 'P - 70', 'A * 0.62', '36', '20', '36', 'acab', { quando: 'cabeceira == "capitone"', contorno: { tipo: 'retangulo', raioCanto: '9' } }),
+    bloco('baseEstr', 'Base da cama (estrutura)', '0', '0', 'hp', 'L', 'pColchao', 'hBase', 'acab', { papel: 'base', veio: 'a' }),
+    bloco('pe1Estr', 'Pé frontal esquerdo', 'recuoPe', 'recuoPe', '0', 'ePe', 'ePe', 'hp', 'acabPes'),
+    bloco('pe2Estr', 'Pé frontal direito', 'L - recuoPe - ePe', 'recuoPe', '0', 'ePe', 'ePe', 'hp', 'acabPes'),
+    bloco('pe3Estr', 'Pé traseiro esquerdo', 'recuoPe', 'pColchao - recuoPe - ePe', '0', 'ePe', 'ePe', 'hp', 'acabPes'),
+    bloco('pe4Estr', 'Pé traseiro direito', 'L - recuoPe - ePe', 'pColchao - recuoPe - ePe', '0', 'ePe', 'ePe', 'hp', 'acabPes'),
+    placaY('cabeceiraMadeira', 'Cabeceira de madeira', 'painel', '0', 'P - 60', '0', 'L', 'A', '60', 'acabPes', { quando: 'cabeceira == "madeira"', veio: 'b' }),
+    placaY('cabeceiraPainel', 'Painel da cabeceira estofada', 'painel', '0', 'P - espCab', '0', 'L', 'A', 'espCab', 'acab', { quando: 'cabeceira != "madeira"' }),
   ];
 }
 
 function corposCama(): Corpo[] {
-  return [
+  const out: Corpo[] = [
+    caixa('base', 'Base da cama', 'L / 2', 'pColchao / 2', 'hp', 'L', 'pColchao', 'hBase', 'raioQuina', '12', 'acab'),
+    caixa('bauFrente', 'Frente do baú', 'L / 2', '-2', 'hp + 30', 'L - 120', '8', 'hBase - 60', '14', '3', 'acab', { quando: 'bau' }),
+    caixa('bauPuxador', 'Puxador do baú', 'L / 2', '-12', 'hp + hBase / 2 - 10', '240', '14', '20', '8', '5', COURO_METAL, { quando: 'bau' }),
+    // Cabeceira estofada (ou capitonê): placa inclinada, chegando ao piso.
+    placaInclinada('cabeceiraEstofada', 'Cabeceira estofada', 'L / 2', 'P', '0', 'L', 'A', 'espCab', 'inclinacaoCabeceira', 'raioQuina', '30', 'acab', { quando: 'cabeceira != "madeira"' }),
+    placaInclinada('cabeceiraMadeiraCorpo', 'Cabeceira de madeira', 'L / 2', 'P', '0', 'L', 'A', '60', 'inclinacaoCabeceira', '12', '6', 'acabPes', { quando: 'cabeceira == "madeira"' }),
+    // Colchão (estofado congelado) e travesseiros.
     estofado('colchao', 'Colchão', {
-      largura: 'L - 20', profundidade: 'pColchao - 20', altura: 'hColchao', fofo: 'fofo', costura: 'true',
-    }, { larguraM: 1.36, profundidadeM: 1.86, alturaM: 0.25, fofo: 0.55, costura: true }, {
-      material: 'acab', quadro: { origem: ['10', '10', 'hp + hBase'] },
+      largura: 'L - 20', profundidade: 'pColchao - espCab * 0.4', altura: 'hColchao', fofo: 'fofo', costura: 'true', quadrado: '0.9',
+    }, { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25, fofo: 0.35, costura: true, quadrado: 0.9 }, {
+      material: 'acab', quadro: { origem: ['10', '0', 'zColchao'] },
     }),
-    estofado('cabeceiraEstofada', 'Almofada da cabeceira', {
-      largura: 'L - 60', profundidade: '70', altura: 'A - 80', fofo: 'fofo', costura: 'cabeceira == "capitone"',
-    }, { larguraM: 1.32, profundidadeM: 0.07, alturaM: 0.92, fofo: 0.7, costura: true }, {
-      material: 'acab', quando: 'cabeceira != "madeira"',
-      quadro: { origem: ['30', 'P - 150', '40'], rotacao: ['-inclinacaoCabeceira', '0', '0'] },
+    estofado('travesseiro', 'Travesseiro', {
+      largura: 'wTrav', profundidade: '380', altura: '270', fofo: '1', costura: 'false', travesseiro: '1',
+    }, { larguraM: 0.65, profundidadeM: 0.38, alturaM: 0.27, fofo: 1, costura: false, travesseiro: true }, {
+      material: 'acab', quando: 'travesseiros', repetir: 'nTrav',
+      quadro: {
+        origem: ['L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2', 'P - espCab - 25 - 380 * cos(52)', 'zColchao + hColchao - 30'],
+        rotacao: ['52', '0', '0'],
+      },
     }),
   ];
+  // Pés.
+  for (const [n, x, y] of [['1', 'recuoPe + ePe / 2', 'recuoPe + ePe / 2'], ['2', 'L - recuoPe - ePe / 2', 'recuoPe + ePe / 2'], ['3', 'recuoPe + ePe / 2', 'pColchao - recuoPe - ePe / 2'], ['4', 'L - recuoPe - ePe / 2', 'pColchao - recuoPe - ePe / 2']] as const) {
+    out.push(
+      pernaConica(`peP${n}`, `Pé palito ${n}`, x, y, '0', 'ePe', '26', 'hp + 10', 'acabPes', { quando: 'pes == "palito"' }),
+      pernaQuadrada(`peQ${n}`, `Pé quadrado ${n}`, x, y, '0', 'ePe', '44', 'hp + 10', 'acabPes', { quando: 'pes == "quadrado"' }),
+      cilindro(`peE${n}`, `Pé embutido ${n}`, x, y, '0', 'ePe', 'hp + 10', '6', 'acabPes', { quando: 'pes == "embutido"' }),
+    );
+  }
+  // Capitonê: botões em losango na face da cabeceira (4 por fileira, 3 fileiras).
+  const fil = [['A', 0.92, 0], ['B', 0.85, 1], ['C', 0.78, 0]] as const;
+  for (const [id, f, desloca] of fil) {
+    const v = `(A * ${f} / cos(inclinacaoCabeceira))`;
+    out.push(botao(`botaoCab${id}`, `Botões do capitonê (fileira ${id})`,
+      `L / 2 + (i - 2.5${desloca === 1 ? ' + 0.5' : ''}) * L / 5`,
+      `P - ${v} * sin(inclinacaoCabeceira) - espCab * cos(inclinacaoCabeceira)`,
+      `${v} * cos(inclinacaoCabeceira) + espCab * sin(inclinacaoCabeceira)`,
+      '38', 'inclinacaoCabeceira', 'acab', { quando: 'cabeceira == "capitone"', repetir: '4' }));
+  }
+  return out;
 }
 
-export const FAMILIA_GERADOR_CAMA: Familia = nova({
+export const FAMILIA_GERADOR_CAMA: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_cama',
   nome: 'Cama (gerador)',
   categoria: 'mobiliario',
@@ -91,7 +125,7 @@ export const FAMILIA_GERADOR_CAMA: Familia = nova({
     { id: 'queen_capitone', nome: 'Queen capitonê', valores: { L: 1580, P: 2040, cabeceira: 'capitone' } },
   ],
   tipoPadrao: 'casal',
-});
+}));
 
 function parametrosColchao(): Parametro[] {
   return [
@@ -101,32 +135,22 @@ function parametrosColchao(): Parametro[] {
     simNao('bordaArredondada', 'Borda arredondada', true),
     opcao('costura', 'Costura', 'vivo', COSTURAS),
     acabamento(),
-    numero('fofo', 'Fofura', 0.55, 0, 1, 0.05),
+    numero('fofo', 'Fofura', 0.35, 0, 1, 0.05),
     calc('raioBorda', 'Raio da borda', 'bordaArredondada ? min(80, A / 2) : 0'),
   ];
 }
 
-function pecasColchao(): Peca[] {
-  return [
-    bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A - 8', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'raioBorda' }, detalhe3d: ['grosso'] }),
-    bloco('vivoE', 'Vivo esquerdo', '0', '0', 'A - 12', '8', 'P', '12', 'acab', { quando: 'costura != "nenhuma"' }),
-    bloco('vivoD', 'Vivo direito', 'L - 8', '0', 'A - 12', '8', 'P', '12', 'acab', { quando: 'costura != "nenhuma"' }),
-    bloco('vivoF', 'Vivo frontal', '8', '0', 'A - 12', 'L - 16', '8', '12', 'acab', { quando: 'costura != "nenhuma"' }),
-    bloco('vivoT', 'Vivo traseiro', '8', 'P - 8', 'A - 12', 'L - 16', '8', '12', 'acab', { quando: 'costura != "nenhuma"' }),
-  ];
-}
-
-export const FAMILIA_GERADOR_COLCHAO: Familia = nova({
+export const FAMILIA_GERADOR_COLCHAO: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_colchao',
   nome: 'Colchão (gerador)',
   categoria: 'mobiliario',
   descricao: 'Colchão paramétrico com espessura, borda arredondada, costura/pesponto e fofura. A malha é gerada e congelada; o botão "Refazer estofado" reconstrói a almofada com os valores atuais.',
   parametros: parametrosColchao(),
-  pecas: pecasColchao(),
+  pecas: [bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A', 'acab', { papel: 'base' })],
   corpos: [
     estofado('colchaoEstofado', 'Colchão estofado', {
-      largura: 'L', profundidade: 'P', altura: 'A', fofo: 'fofo', costura: 'costura != "nenhuma"',
-    }, { larguraM: 1.38, profundidadeM: 1.88, alturaM: 0.25, fofo: 0.55, costura: true }, {
+      largura: 'L', profundidade: 'P', altura: 'A', fofo: 'fofo', costura: 'costura != "nenhuma"', quadrado: 'bordaArredondada ? 0.9 : 0.99',
+    }, { larguraM: 1.38, profundidadeM: 1.88, alturaM: 0.25, fofo: 0.35, costura: true, quadrado: 0.9 }, {
       material: 'acab',
     }),
   ],
@@ -139,7 +163,7 @@ export const FAMILIA_GERADOR_COLCHAO: Familia = nova({
     { id: 'colchao_king', nome: 'King (1930 × 2030)', valores: { L: 1930, P: 2030, A: 300 } },
   ],
   tipoPadrao: 'colchao_casal',
-});
+}));
 
 function parametrosTravesseiro(): Parametro[] {
   return [
@@ -152,20 +176,17 @@ function parametrosTravesseiro(): Parametro[] {
   ];
 }
 
-export const FAMILIA_GERADOR_TRAVESSEIRO: Familia = nova({
+export const FAMILIA_GERADOR_TRAVESSEIRO: Familia = comCorposNo3d(nova({
   id: 'fam_gerador_travesseiro',
   nome: 'Travesseiro / almofada (gerador)',
   categoria: 'mobiliario',
   descricao: 'Travesseiro ou almofada paramétrica: tamanho, altura, costura e fofura. A malha inflada é gerada e congelada, com a alça "fofo" na tela e o botão "Refazer estofado".',
   parametros: parametrosTravesseiro(),
-  pecas: [
-    bloco('nucleo', 'Núcleo do travesseiro', '0', '0', '0', 'L', 'P', 'A - 12', 'acab', { papel: 'base', contorno: { tipo: 'retangulo', raioCanto: 'min(60, A / 2)' }, detalhe3d: ['grosso'] }),
-    bloco('vivo', 'Vivo do travesseiro', '6', '6', 'A - 10', 'L - 12', '10', '10', 'acab', { quando: 'costura != "nenhuma"' }),
-  ],
+  pecas: [bloco('nucleo', 'Núcleo do travesseiro', '0', '0', '0', 'L', 'P', 'A', 'acab', { papel: 'base' })],
   corpos: [
     estofado('almofadaEstofada', 'Almofada estofada', {
-      largura: 'L', profundidade: 'P', altura: 'A', fofo: 'fofo', costura: 'costura != "nenhuma"',
-    }, { larguraM: 0.5, profundidadeM: 0.3, alturaM: 0.12, fofo: 0.8, costura: true }, {
+      largura: 'L', profundidade: 'P', altura: 'A', fofo: 'fofo', costura: 'costura != "nenhuma"', travesseiro: '1',
+    }, { larguraM: 0.5, profundidadeM: 0.3, alturaM: 0.12, fofo: 0.8, costura: true, travesseiro: true }, {
       material: 'acab',
     }),
   ],
@@ -178,6 +199,6 @@ export const FAMILIA_GERADOR_TRAVESSEIRO: Familia = nova({
     { id: 'travesseiro_kids', nome: 'Travesseiro infantil 400 × 250 × 90', valores: { L: 400, P: 250, A: 90 } },
   ],
   tipoPadrao: 'travesseiro_50x30',
-});
+}));
 
 export const GERADORES_CAMA: Familia[] = [FAMILIA_GERADOR_CAMA, FAMILIA_GERADOR_COLCHAO, FAMILIA_GERADOR_TRAVESSEIRO];
