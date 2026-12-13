@@ -6,6 +6,7 @@ import { cotasDoRetangulo } from './fachadaDesenho.ts';
 import { contextoDaFachada } from './fachadaGestoNucleo.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
+import { semOcultas } from './familiaOcultar.ts';
 import { useFamilia } from './familiaStore.ts';
 import { ControleFrontal, VISUAL_VAZIO, chaveDaDicaFrontal, ferramentaDoModo, type EfeitoFrontal, type EntradaFrontal, type TeclasFrontal, type VisualFrontal } from './frontalGesto.ts';
 import {
@@ -41,6 +42,8 @@ export interface FamiliaFrontalProps {
   pecas: readonly PecaResolvida[];
   /** Mostra as portas e frentes de gaveta (o mesmo interruptor do 3D). */
   portas: boolean;
+  /** Peças ocultas no editor (só visualização). */
+  ocultas?: readonly string[];
 }
 
 const TOL_PX = 6;
@@ -82,7 +85,7 @@ function Retangulo({ q, r, ...resto }: PropsRetangulo): ReactElement {
   return <rect x={t.x} y={t.y} width={Math.max(0.5, t.w)} height={Math.max(0.5, t.h)} {...resto} />;
 }
 
-export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalProps): ReactElement {
+export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: FamiliaFrontalProps): ReactElement {
   const { t } = useT();
   const raiz = useRef<HTMLDivElement | null>(null);
   const [dim, setDim] = useState({ w: 760, h: 440 });
@@ -117,7 +120,10 @@ export function FamiliaFrontal({ familia, env, pecas, portas }: FamiliaFrontalPr
   }, []);
 
   const pecasF = useMemo(() => pecasDoFrontal(pecas), [pecas]);
-  const pecasVisiveis = useMemo(() => (portas ? pecasF : pecasF.filter((p) => p.classe !== 'fachada')), [pecasF, portas]);
+  const pecasVisiveis = useMemo(
+    () => semOcultas(portas ? pecasF : pecasF.filter((p) => p.classe !== 'fachada'), ocultas),
+    [pecasF, portas, ocultas],
+  );
   const vaos = useMemo(() => (familia.caixaria ? resolverVaosCaixaria(familia, env) : []), [familia, env]);
   const ctxF = useMemo(() => contextoDaFachada(familia, env), [familia, env]);
   const limites = useMemo(() => limitesDoFrontal(pecasF), [pecasF]);

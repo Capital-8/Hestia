@@ -47,7 +47,12 @@
 .fam-tree li.h { font-weight: 600; padding-left: 6px; background: var(--ribbon); margin-top: 3px; }
 .fam-tree li.l2 { padding-left: 32px; }
 .fam-tree li.fam-peca-grupo { padding-top: 2px; padding-bottom: 2px; color: var(--fg-soft); font-weight: 600; }
-.fam-tree li.fam-peca-arvore { cursor: pointer; }
+.fam-tree li.fam-peca-arvore { cursor: pointer; display: flex; align-items: center; gap: 6px; padding-left: var(--fam-rec); }
+.fam-tree li.fam-peca-grupo { padding-left: var(--fam-rec); }
+.fam-tree li.fam-peca-arvore.oculta { color: var(--fg-faint); }
+.fam-tree li.fam-peca-arvore .fam-peca-olho { display: inline-flex; margin-left: auto; }
+.fam-tree li.fam-peca-ocultas { display: flex; align-items: center; gap: 8px; }
+.fam-tree li.fam-peca-ocultas .btn { margin-left: auto; }
 .fam-tree li.fam-peca-arvore:hover { background: var(--accent-soft); }
 .fam-tree li.sel { background: var(--accent-soft); color: var(--accent); }
 .fam-tree li:not(.h):hover { background: var(--accent-soft); }

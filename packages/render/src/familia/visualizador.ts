@@ -39,8 +39,8 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, visivelComIsolamento, type PecaNaCena } from './visualizadorPecas.ts';
-import { prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
+import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
+import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
 export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
@@ -94,6 +94,8 @@ export class VisualizadorFamilia {
   private opacidade = 1;
   private raioX = false;
   private isolada: string | null = null;
+  /** Peças ocultas pelo Hide do editor de famílias (só visualização; não altera a lista de peças). */
+  private pecasOcultas: ReadonlySet<string> = new Set();
   private detalhe: NivelDetalhe3d = 'fino';
   private portas = true;
   private substituirPecasPorCorpos = false;
@@ -431,6 +433,25 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
+  /** Peças ocultas no editor (ids da lista de `definirPecas`); todas as instâncias do id somem. Só visualização. */
+  definirOcultas(ids: readonly string[]): void {
+    if (this.destruido) return;
+    const proximo = new Set(ids);
+    const atual = this.pecasOcultas;
+    if (proximo.size === atual.size && [...proximo].every((id) => atual.has(id))) return;
+    this.pecasOcultas = proximo;
+    this.atualizarVisibilidadePecas();
+    this.aplicarSelecao();
+    this.agendarDesenho();
+  }
+
+  /** Id da peça visível sob o pixel (CSS), respeitando o isolamento e as ocultas; `null` fora das peças. */
+  idPecaNoPonto(clientX: number, clientY: number): string | null {
+    if (this.destruido) return null;
+    const achada = pecaSobRaycaster(this.raycaster, this.cameraVista, this.canvas, this.visuais, this.indiceDoObjeto, clientX, clientY);
+    return achada === null ? null : (this.pecas[achada.indice]?.id ?? null);
+  }
+
   /** Gizmo de mover do módulo aninhado (só modo mover); `null` oculta. Não inicia arrasto: quem decide é a web. */
   definirGizmoAninhado(alvo: AlvoComponente3D | null): void { this.gizmoAninhado.definirAlvo(alvo); }
   /** Id da alça de mover sob o pixel (CSS), ou null. Não altera nada. */
@@ -479,7 +500,7 @@ export class VisualizadorFamilia {
 
   private pecaVisivelNaTela(peca: PecaResolvida): boolean {
     if (this.substituirPecasPorCorpos && this.detalhe !== 'grosso' && this.corposCena.temMalha()) return false;
-    return visivelComIsolamento(pecaVisivel(peca, this.detalhe, this.portas), peca.id, this.isolada);
+    return visivelComOcultas(pecaVisivel(peca, this.detalhe, this.portas), peca.id, this.isolada, this.pecasOcultas);
   }
 
   private atualizarVisibilidadePecas(): void {

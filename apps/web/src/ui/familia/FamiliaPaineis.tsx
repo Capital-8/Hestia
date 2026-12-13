@@ -3,6 +3,7 @@ import { BIBLIOTECA_BASE } from '@hestia/model';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
+import { Botao, vars } from '../kit/index.ts';
 import { familiasParaAninhar, nomeDaFamilia } from './familiaAninhado.ts';
 import { montarArvorePecas, type NoPecasArvore } from './arvorePecas.ts';
 import { FamiliaCorpoLista } from './FamiliaCorpoLista.tsx';
@@ -14,6 +15,7 @@ import { FamiliaSimboloPainel } from './FamiliaSimboloPainel.tsx';
 import { useCorpoSel } from './familiaCorpo.ts';
 import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
 import { FamiliaPecaAcoes } from './FamiliaPecaAcoes.tsx';
+import { OlhoPeca } from './FamiliaPecaOlho.tsx';
 import { PainelContexto } from './FamiliaPainelContexto.tsx';
 import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
@@ -48,10 +50,11 @@ interface NoPecasProps {
 function PecaLi({ peca, nivel, n, erro }: { peca: { id: string; nome: string }; nivel: number; n: number; erro: boolean }): ReactElement {
   const { t } = useT();
   const ativa = useFamilia((s) => peca.id === s.sel || s.pecasSel.includes(peca.id));
+  const oculta = useFamilia((s) => s.pecasOcultas.includes(peca.id));
   return (
     <li
-      className={`fam-peca-arvore${ativa ? ' sel' : ''}`}
-      style={{ paddingLeft: 18 + nivel * 12 }}
+      className={`fam-peca-arvore${ativa ? ' sel' : ''}${oculta ? ' oculta' : ''}`}
+      style={vars({ '--fam-rec': `${18 + nivel * 12}px` })}
       title={t('famf_peca_dica_multi')}
       onClick={(e) => {
         useCorpoSel.getState().selecionar(null);
@@ -61,6 +64,7 @@ function PecaLi({ peca, nivel, n, erro }: { peca: { id: string; nome: string }; 
       {peca.nome}
       <span className="fam-mut">{n === 0 ? t('famc_nav_oculta') : `×${n}`}</span>
       {erro && <span className="fam-err">!</span>}
+      <OlhoPeca id={peca.id} />
     </li>
   );
 }
@@ -72,7 +76,7 @@ function NoPecas({ no, contagem, comErro }: NoPecasProps): ReactElement {
   return (
     <>
       {rotulo !== null && (
-        <li className="fam-peca-grupo" style={{ paddingLeft: 12 + no.nivel * 12 }}>▾ {rotulo}</li>
+        <li className="fam-peca-grupo" style={vars({ '--fam-rec': `${12 + no.nivel * 12}px` })}>▾ {rotulo}</li>
       )}
       {no.pecas.map((peca) => (
         <PecaLi key={peca.id} peca={peca} nivel={no.nivel} n={contagem.get(peca.id) ?? 0} erro={comErro.has(peca.id)} />
@@ -109,6 +113,7 @@ export function NavegadorFamilia(): ReactElement {
   const derivados = familia.parametros.filter((p) => p.formula !== undefined).length;
   const nomes = familia.parametros.slice(0, 6).map((p) => p.id).join(' · ');
   const avancado = useFamilia((s) => s.nivel === 'avancado');
+  const ocultas = useFamilia((s) => s.pecasOcultas.length);
   return (
     <ul className="fam-tree">
       {avancado && (
@@ -127,6 +132,14 @@ export function NavegadorFamilia(): ReactElement {
       )}
       <Li cls="h">▾ {avancado ? `Peças (${familia.pecas.length} definidas, ${res.pecas.length} resolvidas)` : t('famc_nav_pecas', { n: familia.pecas.length })}</Li>
       {avancado && <li className="fam-peca-acoes-li"><FamiliaPecaAcoes /></li>}
+      {ocultas > 0 && (
+        <li className="fam-peca-acoes-li fam-peca-ocultas">
+          <span className="fam-mut">{t('famf_ocultas', { n: ocultas })}</span>
+          <Botao variante="small" title={t('famf_mostrar_tudo_dica')} onClick={() => useFamilia.getState().mostrarTodasPecas()}>
+            {t('famf_mostrar_tudo')}
+          </Botao>
+        </li>
+      )}
       <NoPecas no={arvore} contagem={contagem} comErro={comErro} />
       <FamiliaCorpoLista />
       <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>

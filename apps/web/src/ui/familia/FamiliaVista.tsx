@@ -3,6 +3,7 @@ import type { Familia, FonteDeLuz, PlanoReferencia } from '@hestia/model';
 import { useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { corDaPeca, mm, visiveis, type Pt } from './familiaDesenho.ts';
+import { semOcultas } from './familiaOcultar.ts';
 import { FamiliaVistaPlanos, posPlanoM } from './FamiliaVistaPlanos.tsx';
 import type { DetalheFamilia, VistaFamilia } from './familiaStore.ts';
 
@@ -27,6 +28,8 @@ export interface FamiliaVistaProps {
   detalhe: DetalheFamilia;
   /** Bloco `luz` da família: na planta desenha o símbolo de luminária (círculo com raios). */
   luz?: FonteDeLuz;
+  /** Peças ocultas no editor (só visualização): não são desenhadas nem entram no enquadramento. */
+  ocultas?: readonly string[];
 }
 
 const fmt = (pts: Pt[]): string => pts.map((p) => p.join(',')).join(' ');
@@ -142,14 +145,14 @@ function PrimitivoVistaSvg({ p }: { p: PrimitivoResolvido }): ReactElement | nul
   }
 }
 
-export function FamiliaVista({ pecas, corpos = [], simbolos = [], familia, env, mostrarPlanos = true, onArrastarPlano, vista, sel, onSel, explodir, portas, detalhe, luz }: FamiliaVistaProps): ReactElement {
+export function FamiliaVista({ pecas, corpos = [], simbolos = [], familia, env, mostrarPlanos = true, onArrastarPlano, vista, sel, onSel, explodir, portas, detalhe, luz, ocultas = [] }: FamiliaVistaProps): ReactElement {
   const { t } = useT();
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [arrasto, setArrasto] = useState<{ plano: PlanoReferencia; mm: number } | null>(null);
 
   const simbolosVisiveis = simbolos.filter((s) => simboloMatchVista(s, vista, detalhe));
   const substitui = simbolosVisiveis.some((s) => s.substituiGeometria);
-  const ps = substitui ? [] : visiveis(pecas, detalhe, portas, explodir * 0.07);
+  const ps = substitui ? [] : semOcultas(visiveis(pecas, detalhe, portas, explodir * 0.07), ocultas);
   const corposVisiveis = substitui ? [] : corpos.filter((c) => !c.vazio && (!c.detalhe3d || c.detalhe3d.includes(detalhe)));
   const formas = substitui ? [] : [...formas2d(ps, vista), ...caixasDosCorpos(corposVisiveis, vista)];
   const ptsSimbolos = simbolosVisiveis.flatMap((s) => s.primitivos.flatMap(pontosDePrimitivoSvg));

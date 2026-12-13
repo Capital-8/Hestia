@@ -143,6 +143,19 @@ export function visivelComIsolamento(visivel: boolean, id: string, isolada: stri
   return visivel && (isolada === null || id === isolada);
 }
 
+/**
+ * Visibilidade final com o Hide do editor de famílias: além do isolamento, some toda instância de um id oculto. As duas
+ * coisas são só de visualização; a lista de peças e o plano de corte não mudam.
+ */
+export function visivelComOcultas(
+  visivel: boolean,
+  id: string,
+  isolada: string | null,
+  ocultas: ReadonlySet<string>,
+): boolean {
+  return visivelComIsolamento(visivel, id, isolada) && !ocultas.has(id);
+}
+
 /** Opacidade das peças sólidas (as vazias não mudam); com raio-X, as frentes ficam translúcidas. */
 export function aplicarOpacidadeNasPecas(
   visuais: readonly Pick<PecaNaCena, 'peca' | 'material'>[],

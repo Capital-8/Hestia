@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- estado único do editor (seleção, visibilidade, camadas, diálogos e catálogo) num só store. */
 import {
   CATALOGO_PADRAO,
   FAMILIA_ARMARIO,
@@ -27,6 +28,7 @@ import {
   type NivelFamilia,
 } from './camadas.ts';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
+import { idsSelecionados, mostrarNaLista, ocultarNaLista, ocultasValidas, outrasPecas } from './familiaOcultar.ts';
 import { armazenamentoDoNavegador } from './meusModelos.ts';
 
 /**
@@ -138,6 +140,19 @@ export interface FamiliaState {
   raioX: boolean;
   /** Isolar peça no 3D (id da peça; `null` = mostrar todas). */
   isolarPeca: string | null;
+  /**
+   * Peças ocultas só na visualização do editor (as mesmas de Hide in View no projeto). Fora da família e do histórico:
+   * duram enquanto o editor estiver aberto e não mudam a lista de peças nem o plano de corte.
+   */
+  pecasOcultas: string[];
+  /** Oculta as peças dadas (padrão: a seleção atual; uma ou várias). */
+  ocultarPecas: (ids?: readonly string[]) => void;
+  /** Deixa visíveis só as peças dadas (padrão: a seleção); as demais ficam ocultas (Ocultar outras/isolar). */
+  ocultarOutrasPecas: (ids?: readonly string[]) => void;
+  /** Mostra todas as peças de novo (HR). */
+  mostrarTodasPecas: () => void;
+  /** Alterna uma peça pelo ícone de olho da árvore. */
+  alternarPecaOculta: (id: string) => void;
   abrir: () => void;
   ocultar: () => void;
   familia: () => Familia;
@@ -219,6 +234,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
           sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : (pecasSel.at(-1) ?? null),
           pecasSel,
           isolarPeca,
+          pecasOcultas: ocultasValidas(h.atual, s.pecasOcultas),
           aninhadosSel: aninhadosSelValidos(h.atual, s.aninhadosSel),
           vaoSel: vaoValidoNaFamilia(h.atual, s.vaoSel),
           vaosMarcados: marcadosValidos(h.atual, s.vaosMarcados),
@@ -250,6 +266,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     opacidade: 1,
     raioX: false,
     isolarPeca: null,
+    pecasOcultas: [],
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },
     dialogo: null,
     aninhadoEmEdicao: null,
@@ -366,6 +383,50 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         isolarPeca: s.isolarPeca === null ? null : id,
       };
     }),
+    ocultarPecas: (ids) => set((s) => {
+      const alvo = ids === undefined ? idsSelecionados(s) : [...new Set(ids)];
+      if (alvo.length === 0) return {};
+      const pecasOcultas = ocultarNaLista(s.pecasOcultas, alvo);
+      const escondidas = new Set(pecasOcultas);
+      const pecasSel = s.pecasSel.filter((id) => !escondidas.has(id));
+      return {
+        pecasOcultas,
+        pecasSel,
+        sel: s.sel !== null && escondidas.has(s.sel) ? (pecasSel.at(-1) ?? null) : s.sel,
+        candidatosClique: s.candidatosClique.filter((id) => !escondidas.has(id)),
+        indiceClique: 0,
+        isolarPeca: s.isolarPeca !== null && escondidas.has(s.isolarPeca) ? null : s.isolarPeca,
+      };
+    }),
+    ocultarOutrasPecas: (ids) => set((s) => {
+      const alvo = ids === undefined ? idsSelecionados(s) : [...new Set(ids)];
+      if (alvo.length === 0) return {};
+      const manter = new Set(alvo);
+      const pecasOcultas = outrasPecas(s.historico.atual.pecas.map((p) => p.id), alvo);
+      const pecasSel = s.pecasSel.filter((id) => manter.has(id));
+      return {
+        pecasOcultas,
+        pecasSel,
+        sel: s.sel !== null && manter.has(s.sel) ? s.sel : (pecasSel.at(-1) ?? null),
+        candidatosClique: s.candidatosClique.filter((id) => manter.has(id)),
+        indiceClique: 0,
+        isolarPeca: null,
+      };
+    }),
+    mostrarTodasPecas: () => set({ pecasOcultas: [], isolarPeca: null }),
+    alternarPecaOculta: (id) => set((s) => {
+      if (s.pecasOcultas.includes(id)) return { pecasOcultas: mostrarNaLista(s.pecasOcultas, [id]) };
+      const pecasOcultas = ocultarNaLista(s.pecasOcultas, [id]);
+      const pecasSel = s.pecasSel.filter((x) => x !== id);
+      return {
+        pecasOcultas,
+        pecasSel,
+        sel: s.sel === id ? (pecasSel.at(-1) ?? null) : s.sel,
+        candidatosClique: s.candidatosClique.filter((x) => x !== id),
+        indiceClique: 0,
+        isolarPeca: s.isolarPeca === id ? null : s.isolarPeca,
+      };
+    }),
     selecionarAninhado: (id, somar = false) => set((s) => {
       if (id === null) return { aninhadosSel: [], pecasSel: [], candidatosClique: [], indiceClique: 0, isolarPeca: null };
       // Selecionar módulo aninhado tira a peça própria da seleção (o gizmo e o diálogo seguem o módulo).
@@ -393,6 +454,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
         isolarPeca: null,
+        pecasOcultas: [],
       }));
     },
     setCatalogo: (c) => set({ catalogo: c }),
