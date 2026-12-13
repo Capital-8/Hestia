@@ -73,6 +73,9 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_aco_galv: { kind: 'metal', base: hexRgb('#aeb5bc'), escuro: hexRgb('#949ba3'), claro: hexRgb('#c8ced4'), roughness: 0.34, metalness: 0.7, seed: 921 },
   comp_aco: { kind: 'metal', base: hexRgb('#8a9098'), escuro: hexRgb('#6f757d'), claro: hexRgb('#a6acb3'), roughness: 0.38, metalness: 0.72, seed: 922 },
   comp_aluminio: { kind: 'metal', base: hexRgb('#b9bec4'), escuro: hexRgb('#9ea5ad'), claro: hexRgb('#d3d8de'), roughness: 0.28, metalness: 0.72, seed: 801 },
+  comp_aco_preto_fosco: { kind: 'metal', base: hexRgb('#2a2c2f'), escuro: hexRgb('#1f2124'), claro: hexRgb('#383b3f'), roughness: 0.55, metalness: 0.6, seed: 803 },
+  comp_inox_escovado: { kind: 'metal', base: hexRgb('#c3c6c9'), escuro: hexRgb('#a9adb1'), claro: hexRgb('#dadde0'), roughness: 0.34, metalness: 0.8, seed: 804 },
+  comp_laton: { kind: 'metal', base: hexRgb('#c2a04e'), escuro: hexRgb('#9d7f35'), claro: hexRgb('#dcbd6c'), roughness: 0.3, metalness: 0.8, seed: 805 },
   comp_cobre: { kind: 'metal', base: hexRgb('#b47a4c'), escuro: hexRgb('#8f5b32'), claro: hexRgb('#cf9668'), roughness: 0.28, metalness: 0.72, seed: 802 },
 
   comp_vidro_incolor: { kind: 'vidro', base: hexRgb('#cfe6ea'), brilho: hexRgb('#eaf6f8'), roughness: 0.06, metalness: 0.1, opacity: 0.3, seed: 902 },
