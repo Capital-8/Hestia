@@ -17,7 +17,11 @@ export interface PedidoEsferaMaterial {
   /** Id do material no catálogo padrão quando ainda não foi editado (permite pré-gerada embutida). */
   catalogPresetId?: string;
   /** Fundo/iluminação de estúdio (`G-profissional`, aditivo). */
-  studio?: 'neutral' | 'light' | 'dark';
+  studio?: 'neutral' | 'light' | 'dark' | 'exterior';
+  /** Forma do objeto da miniatura: esfera (padrão), pano dobrado (tecido) ou placa com relevo (piso/revestimento). */
+  forma?: 'sphere' | 'cloth' | 'slab';
+  /** Giro da câmera em graus (prévia grande giratória); quantizado por quem pede. */
+  yawDeg?: number;
 }
 
 export interface OpcoesFilaEsferas {

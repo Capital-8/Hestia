@@ -18,6 +18,7 @@ import {
   RENDER_DESKTOP_LIMITS,
   RENDER_WEB_LIMITS,
   baseEntityIdDe,
+  baseMaterialIdDe,
   classificarOrigemEntidade,
   renderOf,
   resolverSlotInstancia,
@@ -184,6 +185,7 @@ export class IntegracaoRenderView {
           pedido.textures,
           10_000,
           pedido.studio,
+          { ...(pedido.forma ? { forma: pedido.forma } : {}), ...(pedido.yawDeg ? { yawDeg: pedido.yawDeg } : {}) },
         );
         return res?.thumbBase64 ? `data:image/png;base64,${res.thumbBase64}` : null;
       },
@@ -477,6 +479,23 @@ export class IntegracaoRenderView {
   finalizarPreviaMaterial(): void {
     if (!this.store) return;
     this.limitadorMaterial.finalizar();
+  }
+
+  /**
+   * Destaque de material no palco (overlay do motor, instantâneo): liga o verde pulsando + contorno em
+   * todas as faces dos materiais de cena que descendem de `materialIdBase`. `null` desliga.
+   * Devolve `false` quando o motor não oferece o recurso (a UI mostra só o aviso com a contagem).
+   */
+  destacarMaterial(materialIdBase: string | null, modo: 'pulse' | 'outline' = 'pulse', extras: readonly string[] = []): boolean {
+    const store = this.store;
+    if (!store) return false;
+    if (!materialIdBase) return store.destacarMateriais([]);
+    const base = baseMaterialIdDe(materialIdBase);
+    const ids = new Set<string>([base, ...extras.filter(Boolean)]);
+    for (const m of store.cenaAtual()?.materials ?? []) {
+      if (baseMaterialIdDe(m.id) === base) ids.add(m.id);
+    }
+    return store.destacarMateriais([...ids], modo);
   }
 
   /** Conta-gotas não bloqueante (G-Buffer / `render.pick`, com fallback BVH CPU). */

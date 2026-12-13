@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useMemo, useRef, useState, type ReactElement } from 'react';
-import { hashCacheEsferaMaterial, type Material } from '@hestia/model';
+import { hashMiniaturaMaterial, type Material } from '@hestia/model';
 import { CHAVE_ESFERA } from '../../../render/materiais/filaEsferas.ts';
 import { MaterialSphereThumb } from './MaterialSphereThumb.tsx';
 
@@ -35,7 +35,7 @@ const REQUEST_SPHERE_DEBOUNCE_MS = 90;
 export function hashEsferaMemoizado(material: Material): string {
   let cached = HASH_CACHE.get(material);
   if (!cached) {
-    cached = hashCacheEsferaMaterial(material);
+    cached = hashMiniaturaMaterial(material);
     HASH_CACHE.set(material, cached);
   }
   return cached;

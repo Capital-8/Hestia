@@ -452,3 +452,8 @@ export function filtrarBibliotecaMateriais(
 export function idsMateriaisEmUso(project: Project): Set<Id> {
   return new Set(listarMateriaisNaCena(project).map((u) => u.materialId));
 }
+
+/** Hash de cache da miniatura exibida na UI: inclui a forma própria do material (esfera, pano ou placa) e o giro. */
+export function hashMiniaturaMaterial(material: Material, studio?: 'neutral' | 'light' | 'dark' | 'exterior', yawDeg = 0): string {
+  return hashCacheEsferaMaterial(material, studio, { shape: formaMiniaturaDoMaterial(material), yawDeg });
+}

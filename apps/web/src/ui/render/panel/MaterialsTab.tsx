@@ -2,7 +2,7 @@ import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } fr
 import {
   DEFAULT_MATERIALS,
   categoriaFiltroDoMaterial,
-  hashCacheEsferaMaterial,
+  hashMiniaturaMaterial,
   type AlvoMaterialElemento,
   type CategoriaFiltroBiblioteca,
   type FiltroOrigemMaterial,
@@ -178,7 +178,7 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   );
 
   const selectedHash = useMemo(
-    () => (selectedMaterial ? hashCacheEsferaMaterial(selectedMaterial, studio) : null),
+    () => (selectedMaterial ? hashMiniaturaMaterial(selectedMaterial, studio) : null),
     [selectedMaterial, studio],
   );
   const selectedUrl256 = selectedHash ? (sphereUrls.get(CHAVE_ESFERA(selectedHash, 256)) ?? null) : null;

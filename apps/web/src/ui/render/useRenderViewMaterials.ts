@@ -7,7 +7,8 @@ import {
   comandosAplicarMaterialNoElemento,
   comandosEditarMaterialNaInstancia,
   comandosTornarMaterialUnico,
-  hashCacheEsferaMaterial,
+  formaMiniaturaDoMaterial,
+  hashMiniaturaMaterial,
   listarMateriaisNaCena,
   catalogoMateriais as catalogMaterialsOf,
   normalizarMaterial,
@@ -161,8 +162,9 @@ export function useRenderViewMaterials(opts: {
   };
 
   const requestSphere = useCallback(
-    (mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark'): void => {
-      const hash = hashCacheEsferaMaterial(mat, studio);
+    (mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark' | 'exterior', yawDeg = 0): void => {
+      const forma = formaMiniaturaDoMaterial(mat);
+      const hash = hashMiniaturaMaterial(mat, studio, yawDeg);
       const fila = integracao.filaEsferas();
       if (fila.obterUrl(hash, size)) return;
       const bundle = converterMaterialParaScene(editor.project, mat);
@@ -174,6 +176,8 @@ export function useRenderViewMaterials(opts: {
         textures: bundle.textures as unknown as Array<Record<string, unknown>>,
         catalogPresetId: mat.id,
         ...(studio && studio !== 'neutral' ? { studio } : {}),
+        ...(forma !== 'sphere' ? { forma } : {}),
+        ...(yawDeg ? { yawDeg } : {}),
       };
       if (size === 256) limitadorEsferaRef.current?.empurrar(pedido);
       else fila.solicitar(pedido);
