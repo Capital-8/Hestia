@@ -1,7 +1,7 @@
 import type { FerragemResolvida, LinhaLista, ResumoLista } from '@hestia/engine';
-import { chapaPorId, type Catalogo } from '@hestia/model';
+import type { Catalogo, Material } from '@hestia/model';
 import type { ReactElement } from 'react';
-import { simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
+import { nomeDoIdentificador, simboloVeio, textoArea, textoMetros, textoMm } from './familiaLista.ts';
 import { tm } from '../moveisTextos.ts';
 
 /** Aba Lista: tabela de peças agrupadas, resumo de áreas/fitas/usinagens e tabela de ferragens. */
@@ -11,6 +11,8 @@ interface PropsLista {
   resumo: ResumoLista;
   ferragens: readonly FerragemResolvida[];
   catalogo: Catalogo;
+  /** Materiais do projeto/acabamentos para trocar ids por nomes; ausente = catálogo padrão. */
+  materiais?: readonly Material[];
 }
 
 const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov_fita_c1' | 'mov_fita_c2' | 'mov_fita_l1' | 'mov_fita_l2' }> = [
@@ -20,17 +22,11 @@ const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov
   { chave: 'l2', rotulo: 'mov_fita_l2' },
 ];
 
-function nomeDaChapa(catalogo: Catalogo, id: string | null): string {
-  if (id === null) return '—';
-  return chapaPorId(catalogo, id)?.nome ?? id;
+function identificacao(catalogo: Catalogo, materiais: readonly Material[], linha: LinhaLista): string {
+  return nomeDoIdentificador(catalogo, materiais, linha.chapa ?? linha.material);
 }
 
-function identificacao(catalogo: Catalogo, linha: LinhaLista): string {
-  if (linha.chapa !== null) return nomeDaChapa(catalogo, linha.chapa);
-  return linha.material ?? '—';
-}
-
-export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: PropsLista): ReactElement {
+export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo, materiais = [] }: PropsLista): ReactElement {
   return (
     <div className="fam-lista-aba-conteudo">
       <div className="fam-tabela fam-lista-rolagem">
@@ -61,7 +57,7 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
                 <td className="n">{linha.quantidade}</td>
                 <td title={linha.nomes.join(' / ')}>{linha.nome}</td>
                 <td>{linha.papel}</td>
-                <td>{identificacao(catalogo, linha)}</td>
+                <td>{identificacao(catalogo, materiais, linha)}</td>
                 <td className="n">{textoMm(linha.comprimento)}</td>
                 <td className="n">{textoMm(linha.largura)}</td>
                 <td className="n">{textoMm(linha.espessura)}</td>
@@ -69,7 +65,7 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
                 {LADOS_FITA.map((lado) => {
                   const fita = linha.fita[lado.chave];
                   return (
-                    <td key={lado.chave} className="fam-lista-fita-col" title={fita ?? undefined}>
+                    <td key={lado.chave} className="fam-lista-fita-col" title={fita === null ? undefined : nomeDoIdentificador(catalogo, materiais, fita)}>
                       {fita === null ? '' : '✔'}
                     </td>
                   );
@@ -98,8 +94,8 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
             : (
               <ul className="fam-lista-resumo-lista">
                 {resumo.porChapa.map((item) => (
-                  <li key={`${item.chapa ?? 'sem'}-${item.espessura}`}>
-                    {nomeDaChapa(catalogo, item.chapa)} · {textoMm(item.espessura)} mm — {textoArea(item.area, 4)}
+                  <li key={`${item.chapa ?? 'sem'}-${item.material ?? ''}-${item.espessura}`}>
+                    {nomeDoIdentificador(catalogo, materiais, item.chapa ?? item.material)} · {textoMm(item.espessura)} mm — {textoArea(item.area, 4)}
                     <span className="fam-mut">{item.pecas} {tm('mov_pecas_min')}</span>
                   </li>
                 ))}
@@ -114,7 +110,7 @@ export function FamiliaListaTabela({ linhas, resumo, ferragens, catalogo }: Prop
             : (
               <ul className="fam-lista-resumo-lista">
                 {resumo.fitaMetros.map((item) => (
-                  <li key={item.fita}>{item.fita}: {textoMetros(item.metros)}</li>
+                  <li key={item.fita}>{nomeDoIdentificador(catalogo, materiais, item.fita)}: {textoMetros(item.metros)}</li>
                 ))}
               </ul>
             )}

@@ -1,16 +1,31 @@
-import type { Catalogo } from '@hestia/model';
+import { GRUPO_FERRAGENS, type Catalogo } from '@hestia/model';
 import { areaFace } from './medidas.ts';
+import { malhaDosCorpos } from './corposMalha.ts';
+import type { CorpoResolvido } from './corposTipos.ts';
 import type { FerragemResolvida, PecaResolvida, UsinagemResolvida } from './pecas.ts';
 import { numeroComCasas, numeroSemZeros, paraMilimetros } from './listaPecasNumero.ts';
 
 /*
- * Lista de peças de fábrica (ADR 0049 §3.3; método do Promob: lista por módulo com chapa, medidas, veio, fita e usinagem).
- * Testes em `listaPecas.test.ts`. Puras e numéricas. Medidas da lista em MILÍMETROS (como o marceneiro lê), arredondadas a
- * 3 casas; áreas em m2. O texto da família é em mm e as peças resolvidas em metros: converta aqui.
+ * Lista de peças de fábrica (ADR 0049 §3.3): medidas em MILÍMETROS (arredondadas a 3 casas) e áreas em m2. O texto da
+ * família é em mm e as peças resolvidas em metros: converta aqui. Testes em `listaPecas.test.ts`.
  */
 
 export type VeioNaLista = 'comprimento' | 'largura' | 'livre' | null;
 export type LadoFita = 'c1' | 'c2' | 'l1' | 'l2';
+
+/**
+ * Grupos de peças que são ferragem e têm lista própria: puxador e corrediça (`ferragens`) e pés (`pes`). Elas
+ * continuam no 3D, mas não entram na lista de peças nem nos totais por chapa e espessura.
+ */
+export const GRUPOS_FERRAGEM: readonly string[] = [GRUPO_FERRAGENS, 'pes'];
+const GRUPOS_FERRAGEM_SET: ReadonlySet<string> = new Set(GRUPOS_FERRAGEM);
+
+/** O cabideiro da caixaria guarda o vão em `grupo` (para editar o espaço), então é reconhecido pelo id. */
+const ID_CABIDEIRO = /^cx_cabideiro_/;
+
+function pecaEhFerragem(p: PecaResolvida): boolean {
+  return GRUPOS_FERRAGEM_SET.has(p.grupo ?? '') || ID_CABIDEIRO.test(p.id);
+}
 
 export interface LinhaLista {
   /** Nome da primeira peça do grupo e todos os nomes distintos, na ordem em que aparecem. */
@@ -44,6 +59,8 @@ interface PecaOrientada {
   espessura: number;
   fita: Record<LadoFita, string | null>;
   veio: VeioNaLista;
+  /** Peça maciça (bloco): a menor das três medidas é a espessura, não o eixo da chapa. */
+  macica: boolean;
 }
 
 interface UsinagemChave {
@@ -61,19 +78,36 @@ function ladoDaFita(p: PecaResolvida, lado: 'n' | 's' | 'l' | 'o'): string | nul
   return p.fita?.[lado] ?? null;
 }
 
-/** Reposiciona a peça na orientação da lista: comprimento = maior dimensão, largura = menor. */
+/**
+ * Reposiciona a peça na orientação da lista: comprimento = maior dimensão, largura = menor.
+ * Peça maciça (sem chapa e com o eixo da espessura maior que uma das medidas do plano, como a perna 40 × 40 × 420):
+ * as três medidas entram na ordem comprimento > largura > espessura, então a espessura é o menor lado (40), nunca a altura.
+ */
 function orientar(p: PecaResolvida): PecaOrientada {
   const [a, b] = p.tamanho;
   const maiorNoComprimento = a >= b;
   const fita: Record<LadoFita, string | null> = maiorNoComprimento
     ? { c1: ladoDaFita(p, 's'), c2: ladoDaFita(p, 'n'), l1: ladoDaFita(p, 'o'), l2: ladoDaFita(p, 'l') }
     : { c1: ladoDaFita(p, 'o'), c2: ladoDaFita(p, 'l'), l1: ladoDaFita(p, 's'), l2: ladoDaFita(p, 'n') };
+  const macica = p.chapa === null && p.espessura > Math.min(a, b);
+  if (macica) {
+    const ordenadas = [a, b, p.espessura].sort((x, y) => y - x);
+    return {
+      comprimento: paraMilimetros(ordenadas[0]!),
+      largura: paraMilimetros(ordenadas[1]!),
+      espessura: paraMilimetros(ordenadas[2]!),
+      fita,
+      veio: orientarVeio(p.veio, maiorNoComprimento),
+      macica: true,
+    };
+  }
   return {
     comprimento: paraMilimetros(maiorNoComprimento ? a : b),
     largura: paraMilimetros(maiorNoComprimento ? b : a),
     espessura: paraMilimetros(p.espessura),
     fita,
     veio: orientarVeio(p.veio, maiorNoComprimento),
+    macica: false,
   };
 }
 
@@ -105,6 +139,51 @@ function contarUsinagens(usinagens: readonly UsinagemResolvida[]): { furos: numb
     else contagem.recortes++;
   }
   return contagem;
+}
+
+/**
+ * Corpo de forma livre (extrusão, revolução, varredura, transição, malha) como peça da lista: caixa envolvente da malha
+ * resolvida, com material e as três medidas. A menor medida é a espessura e as outras duas viram comprimento e largura.
+ * Corpo vazio ou sem malha válida fica de fora. Não entra no plano de chapa (`chapa` é `null`).
+ */
+function corpoComoPeca(corpo: CorpoResolvido): PecaResolvida | null {
+  if (corpo.vazio) return null;
+  const { positions } = malhaDosCorpos([corpo], { semCortes: true }).solidas;
+  if (positions.length < 3) return null;
+  const min: [number, number, number] = [Infinity, Infinity, Infinity];
+  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+  for (let i = 0; i + 2 < positions.length; i += 3) {
+    for (let eixo = 0; eixo < 3; eixo++) {
+      const valor = positions[i + eixo]!;
+      if (valor < min[eixo]!) min[eixo] = valor;
+      if (valor > max[eixo]!) max[eixo] = valor;
+    }
+  }
+  const dims: [number, number, number] = [max[0] - min[0], max[1] - min[1], max[2] - min[2]];
+  if (!(dims[0] > 0 && dims[1] > 0 && dims[2] > 0)) return null;
+  const eixo = dims[0] <= dims[1] && dims[0] <= dims[2] ? 'x' : dims[1] <= dims[2] ? 'y' : 'z';
+  const indiceDoEixo = eixo === 'x' ? 0 : eixo === 'y' ? 1 : 2;
+  const outros = [0, 1, 2].filter((i) => i !== indiceDoEixo);
+  return {
+    id: `corpo:${corpo.id}:${corpo.indice}`,
+    nome: corpo.nome,
+    indice: corpo.indice,
+    papel: 'bloco',
+    eixo,
+    vazio: false,
+    origem: min,
+    tamanho: [dims[outros[0]!]!, dims[outros[1]!]!],
+    espessura: dims[indiceDoEixo]!,
+    extensao: dims,
+    contorno: null,
+    material: corpo.material,
+    fita: null,
+    veio: null,
+    grupo: corpo.grupo,
+    chapa: null,
+    usinagens: [],
+    deAninhado: null,
+  };
 }
 
 function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly UsinagemChave[]): string {
@@ -140,11 +219,18 @@ function compararLinhas(a: LinhaLista, b: LinhaLista): number {
  * Grupo = mesma chave de: chapa (ou material), espessura, comprimento, largura, veio, os 4 lados de fita, e a lista de usinagens (tipo, face, u, v, diametro, largura,
  * comprimento, profundidade, na ordem). Peças idênticas viram uma linha com `quantidade` somada. Ordem das linhas: por `chapa ?? material ?? ''`, depois
  * `espessura` decrescente, `comprimento` decrescente, `largura` decrescente e `nome`. Não altera a entrada.
+ * Peças de ferragem (`GRUPOS_FERRAGEM` ou o cabideiro `cx_cabideiro_*`) ficam fora: elas têm a lista de ferragens própria.
+ * `corpos` (opcional) são os corpos de forma livre da família: entram como linhas maciças com material e caixa envolvente.
  */
-export function listaDePecas(pecas: readonly PecaResolvida[]): LinhaLista[] {
+export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly CorpoResolvido[] = []): LinhaLista[] {
   const grupos = new Map<string, LinhaLista>();
-  for (const p of pecas) {
-    if (p.vazio) continue;
+  const daLista = [...pecas];
+  for (const corpo of corpos) {
+    const p = corpoComoPeca(corpo);
+    if (p !== null) daLista.push(p);
+  }
+  for (const p of daLista) {
+    if (p.vazio || pecaEhFerragem(p)) continue;
     const o = orientar(p);
     const usinagens = usinagensParaChave(p.usinagens);
     const chave = chaveDoGrupo(p, o, usinagens);
@@ -171,7 +257,7 @@ export function listaDePecas(pecas: readonly PecaResolvida[]): LinhaLista[] {
       furos: contagem.furos,
       rasgos: contagem.rasgos,
       recortes: contagem.recortes,
-      area: areaFace(p),
+      area: o.macica ? (o.comprimento * o.largura) / 1e6 : areaFace(p),
       ids: [p.id],
     });
   }
@@ -182,8 +268,8 @@ export interface ResumoLista {
   totalPecas: number;
   /** m2 somados (quantidade × área). */
   areaM2: number;
-  /** Por chapa (id ou `null`) e espessura (mm), ordenado por id (nulo por último) e espessura. */
-  porChapa: Array<{ chapa: string | null; espessura: number; area: number; pecas: number }>;
+  /** Por chapa (id ou `null`) ou material (id quando não há chapa) e espessura (mm), ordenado por id (nulo por último) e espessura. */
+  porChapa: Array<{ chapa: string | null; material: string | null; espessura: number; area: number; pecas: number }>;
   /** Metros de cada fita, ordenado por id: soma de quantidade × comprimento (ou largura) dos lados com fita. */
   fitaMetros: Array<{ fita: string; metros: number }>;
   usinagens: { furos: number; rasgos: number; recortes: number };
@@ -204,20 +290,20 @@ const LADOS: readonly LadoFita[] = ['c1', 'c2', 'l1', 'l2'];
 export function resumirLista(linhas: readonly LinhaLista[]): ResumoLista {
   let totalPecas = 0;
   let areaM2 = 0;
-  const porChapa = new Map<string, { chapa: string | null; espessura: number; area: number; pecas: number }>();
+  const porChapa = new Map<string, ResumoLista['porChapa'][number]>();
   const fitas = new Map<string, number>();
   const usinagens = { furos: 0, rasgos: 0, recortes: 0 };
   for (const l of linhas) {
     const area = l.quantidade * l.area;
     totalPecas += l.quantidade;
     areaM2 += area;
-    const chave = JSON.stringify([l.chapa, l.espessura]);
+    const chave = JSON.stringify([l.chapa, l.material, l.espessura]);
     const item = porChapa.get(chave);
     if (item !== undefined) {
       item.area += area;
       item.pecas += l.quantidade;
     } else {
-      porChapa.set(chave, { chapa: l.chapa, espessura: l.espessura, area, pecas: l.quantidade });
+      porChapa.set(chave, { chapa: l.chapa, material: l.material, espessura: l.espessura, area, pecas: l.quantidade });
     }
     for (const lado of LADOS) {
       const fita = l.fita[lado];
@@ -320,11 +406,15 @@ export function listaPecasCsv(linhas: readonly LinhaLista[]): string {
   return [CABECALHO_CSV, ...corpo].join('\n');
 }
 
-/** Etiqueta de uma linha para impressão: texto de 3 linhas — `"<nome>"`, `"<comprimento> x <largura> x <espessura> mm  |  <chapa ou material>"` e `"Fita: C1 <x> C2 <x> L1 <x> L2 <x>  |  Veio: <x>"` (vazio = "-"); medidas sem zeros à toa. */
-export function etiquetaDaLinha(l: LinhaLista): string[] {
-  const identificacao = l.chapa ?? l.material ?? '-';
-  const dimensoes = `${numeroSemZeros(l.comprimento, 3)} x ${numeroSemZeros(l.largura, 3)} x ${numeroSemZeros(l.espessura, 3)} mm  |  ${identificacao}`;
-  const fita = `Fita: C1 ${l.fita.c1 ?? '-'} C2 ${l.fita.c2 ?? '-'} L1 ${l.fita.l1 ?? '-'} L2 ${l.fita.l2 ?? '-'}`;
+/**
+ * Etiqueta de uma linha para impressão: texto de 3 linhas — `"<nome>"`, `"<comprimento> x <largura> x <espessura> mm  |  <chapa ou material>"` e
+ * `"Fita: C1 <x> C2 <x> L1 <x> L2 <x>  |  Veio: <x>"` (vazio = "-"); medidas sem zeros à toa. `rotulo` (opcional) troca os ids de chapa,
+ * material e fita por nomes legíveis; sem ele a etiqueta mantém os ids (planilha e conferência).
+ */
+export function etiquetaDaLinha(l: LinhaLista, rotulo?: (id: string) => string): string[] {
+  const nome = (id: string | null): string => (id === null ? '-' : rotulo?.(id) ?? id);
+  const dimensoes = `${numeroSemZeros(l.comprimento, 3)} x ${numeroSemZeros(l.largura, 3)} x ${numeroSemZeros(l.espessura, 3)} mm  |  ${nome(l.chapa ?? l.material)}`;
+  const fita = `Fita: C1 ${nome(l.fita.c1)} C2 ${nome(l.fita.c2)} L1 ${nome(l.fita.l1)} L2 ${nome(l.fita.l2)}`;
   const veio = `Veio: ${l.veio ?? '-'}`;
   return [l.nome, dimensoes, `${fita}  |  ${veio}`];
 }

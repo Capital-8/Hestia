@@ -9,6 +9,7 @@ import { FamiliaListaCorte } from './familia/FamiliaListaCorte.tsx';
 import { FamiliaListaCortePainel } from './familia/FamiliaListaCortePainel.tsx';
 import { FamiliaListaTabela } from './familia/FamiliaListaTabela.tsx';
 import { nomeDoArquivo, textoArea, textoMoeda } from './familia/familiaLista.ts';
+import { useMateriaisFamilia } from './familia/familiaMateriais3d.ts';
 import {
   ESCOPO_PROJETO,
   escopoValido,
@@ -183,6 +184,7 @@ export function OrcamentoProjeto(): ReactElement | null {
   const aberta = useOrcamento((s) => s.aberta);
   const fechar = useOrcamento((s) => s.fechar);
   const p = useProject();
+  const materiais = useMateriaisFamilia().lista;
   const [aba, setAba] = useState<AbaOrcamento>('resumo');
   const [nivelId, setNivelId] = useState<Id | null>(null);
   const [mensagem, setMensagem] = useState<keyof Dict | null>(null);
@@ -315,10 +317,11 @@ export function OrcamentoProjeto(): ReactElement | null {
                       resumo={orcamento.resumo}
                       ferragens={ferragensParaTabela(orcamento.ferragens)}
                       catalogo={catalogo}
+                      materiais={materiais}
                     />
                   )}
                   {aba === 'listacorte' && (
-                    <FamiliaListaCortePainel linhas={linhasCorte} catalogo={catalogo} nomeBase={nomeCorte} aoVerPlano={() => setAba('corte')} />
+                    <FamiliaListaCortePainel linhas={linhasCorte} catalogo={catalogo} nomeBase={nomeCorte} aoVerPlano={() => setAba('corte')} materiais={materiais} />
                   )}
                   {aba === 'corte' && (
                     <FamiliaListaCorte

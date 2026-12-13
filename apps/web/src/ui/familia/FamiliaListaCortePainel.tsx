@@ -1,5 +1,5 @@
 import { listaCorteCsv, type LinhaLista } from '@hestia/engine';
-import type { Catalogo } from '@hestia/model';
+import type { Catalogo, Material } from '@hestia/model';
 import { useMemo, useState, type ReactElement, type ReactNode } from 'react';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { tm } from '../moveisTextos.ts';
@@ -21,6 +21,8 @@ interface PropsPainel {
   aoVerPlano?: () => void;
   /** Controles acima da tabela (seletor de móvel, por exemplo). */
   topo?: ReactNode;
+  /** Materiais do projeto/acabamentos para trocar ids por nomes; ausente = catálogo padrão. */
+  materiais?: readonly Material[];
 }
 
 const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov_fita_c1' | 'mov_fita_c2' | 'mov_fita_l1' | 'mov_fita_l2' }> = [
@@ -30,9 +32,9 @@ const LADOS_FITA: ReadonlyArray<{ chave: 'c1' | 'c2' | 'l1' | 'l2'; rotulo: 'mov
   { chave: 'l2', rotulo: 'mov_fita_l2' },
 ];
 
-export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano, topo }: PropsPainel): ReactElement {
+export function FamiliaListaCortePainel({ linhas, catalogo, nomeBase, aoVerPlano, topo, materiais = [] }: PropsPainel): ReactElement {
   const [mensagem, setMensagem] = useState<string | null>(null);
-  const grupos = useMemo(() => agruparPorMaterial(linhas, catalogo), [linhas, catalogo]);
+  const grupos = useMemo(() => agruparPorMaterial(linhas, catalogo, materiais), [linhas, catalogo, materiais]);
   const totalPecas = grupos.reduce((soma, grupo) => soma + grupo.pecas, 0);
   const csv = (): string => listaCorteCsv(linhas, catalogo, rotulosDoCsv((k) => tm(k)).lista);
 
