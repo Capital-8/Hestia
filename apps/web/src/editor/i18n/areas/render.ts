@@ -2516,7 +2516,7 @@ export const ES_RENDER: Record<keyof typeof PT_RENDER, string> = {
   'render.sky.scenePreset.hint': 'Un clic ajusta sol, nubes, neblina, rayos y exposición; los controles siguen libres.',
   'render.sky.scenePreset.morningCumulus': 'Mañana con cúmulos',
   'render.sky.scenePreset.middayClear': 'Mediodía despejado',
-  'render.sky.scenePreset.partlyCloudy': 'Parcialmente nublado',
+  'render.sky.scenePreset.partlyCloudy': 'Parcialmente nuboso',
   'render.sky.scenePreset.overcastPreRain': 'Nublado pre-lluvia',
   'render.sky.scenePreset.cirrusSky': 'Cirros',
   'render.sky.scenePreset.afternoonSilver': 'Tarde a contraluz',
