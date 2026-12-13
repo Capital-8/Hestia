@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { aplicarTexturaDoMaterial, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -1557,8 +1557,13 @@ export class ModelScene {
       const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialOf = (id: Id): Material | undefined =>
-      materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialOf = (id: Id): Material | undefined => {
+      const veio = lerVeio(id);
+      if (veio === null) return materialBaseOf(id);
+      const base = materialBaseOf(veio.base);
+      return base === undefined ? undefined : materialComVeio(base, veio.tipo, veio.variante, id);
+    };
     // Caminho de referência (`instanciar: false`): cada nível tem as suas malhas. Caminho padrão: os sólidos vão para os
     // lotes globais por categoria/material (o gestor de GPU os junta e atualiza por faixa).
     const lotes: LoteSolido[] = [];

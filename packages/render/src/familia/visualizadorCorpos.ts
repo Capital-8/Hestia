@@ -1,5 +1,5 @@
 import { malhaDosCorpos, type CorpoResolvido, type Malha } from '@hestia/engine';
-import type { Material } from '@hestia/model';
+import { materialComVeio, type Material } from '@hestia/model';
 import * as THREE from 'three';
 import { corDoCorpo, corpoVisivel3d, esferaDaMalhaDosCorpos } from './corposVisual.ts';
 import { geometriaDaMalha, type NivelDetalhe3d } from './logica.ts';
@@ -20,19 +20,8 @@ interface CorpoNaCena {
 /** Opacidade do corpo vazio (fantasma), igual à da peça vazia. */
 const OPACIDADE_VAZIO = 0.35;
 
-/**
- * Tábuas coladas: a MESMA textura do material, deslocada por tábua (e girada 90° na travessa de topo). Não troca o
- * material nem a cor; só o trecho do veio que cada peça mostra. O deslocamento é determinístico pelo índice.
- */
 function comVeioVariado(m: Material, corpo: CorpoResolvido): Material {
-  const t = m.aparencia?.textura;
-  if (corpo.variarVeio === undefined || t === undefined || m.aparencia === undefined) return m;
-  const k = corpo.indice;
-  const frac = (x: number): number => x - Math.floor(x);
-  const dx = frac(k * 0.61803398875) * t.escalaMetros;
-  const dy = frac(k * 0.41421356237 + 0.3) * t.escalaMetros;
-  const rotacao = corpo.variarVeio === 'cruzado' ? t.rotacao + 90 : t.rotacao;
-  return { ...m, aparencia: { ...m.aparencia, textura: { ...t, rotacao, deslocamento: [t.deslocamento[0] + dx, t.deslocamento[1] + dy] } } };
+  return corpo.variarVeio === undefined ? m : materialComVeio(m, corpo.variarVeio, ((corpo.indice % 8) + 8) % 8);
 }
 
 function criarMaterialCorpo(

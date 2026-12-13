@@ -5,6 +5,7 @@ export * from './materialEditorMeta.ts';
 export * from './categoriaMaterial.ts';
 export * from './materialUnico.ts';
 export * from './catalogoMateriaisUnico.ts';
+export * from './veioVariado.ts';
 export * from './materialUso.ts';
 export * from './sobreposicoes.ts';
 export * from './sobreposicaoCommands.ts';

@@ -5,6 +5,8 @@ import {
   dimmerDaLuzDaInstancia,
   familiaDoComponente,
   isComponent,
+  ajusteDoVeio,
+  lerVeio,
   luzDaInstancia,
   luzDaInstanciaAcesa,
   meshHashOf,
@@ -133,6 +135,8 @@ export function extractElementMeshes(
   const materialDoGrupo = (chave: string, id: string): string | null => {
     if (chave === '') return materialIdOf(id);
     if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const veio = lerVeio(chave);
+    if (veio !== null && materialIdsValidos.has(veio.base)) return chave;
     const dec = decodificarChaveMaterialDaCamada(chave);
     if (dec.baseId !== chave && materialIdsValidos.has(dec.baseId)) return chave;
     const i = chave.lastIndexOf('#');
@@ -360,7 +364,8 @@ export function buildSceneContent(
     const brilhoDifusor = luzCena?.visibleLamp === true && dimmer > 0 ? Math.round(18 * dimmer * 100) / 100 : 0;
     const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
-    if (!instancia && !(brilhoDifusor > 0)) continue;
+    const temVeio = malha.groups.some((g) => typeof g.materialId === 'string' && lerVeio(g.materialId) !== null);
+    if (!instancia && !(brilhoDifusor > 0) && !temVeio) continue;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     if (instancia) {
       for (const slot of Object.keys(instancia).sort()) {
@@ -374,6 +379,31 @@ export function buildSceneContent(
     const grupos = malha.groups.map((g) => {
       let materialId = g.materialId;
       if (!materialId) return g;
+      const veio = lerVeio(materialId);
+      if (veio !== null) {
+        // Veio variado por tábua: a mesma textura deslocada (mesma conta do 3D), sem trocar material nem cor.
+        const slot = slotDeComponente(veio.base);
+        const r0 = resolverMaterial(ctx, { tipo: 'componente', materialId: veio.base, ...(instancia ? { instancia } : {}) }, slot);
+        const m0 = r0?.material;
+        if (r0 === null || m0 === undefined || Object.keys(m0.texturas).length === 0 || instancia?.[slot] !== undefined) {
+          materialId = r0?.id ?? veio.base;
+          if (r0 !== null && r0.id !== veio.base && instancia) variantesDeComponente.set(r0.id, { materialId: veio.base, instancia });
+          mudou = true;
+          return { ...g, materialId };
+        }
+        const a = ajusteDoVeio(veio.tipo, veio.variante, m0.mapeamento.sizeM);
+        const sintetica: SobreposicoesDe = {
+          ...(instancia ?? {}),
+          [slot]: { tipo: 'ajuste', mapeamento: { deslocamentoM: [m0.mapeamento.deslocamentoM[0] + a.dx, m0.mapeamento.deslocamentoM[1] + a.dy], rotacaoGraus: m0.mapeamento.rotacaoGraus + a.rotacaoExtra } },
+        };
+        const r = resolverMaterial(ctx, { tipo: 'componente', materialId: veio.base, instancia: sintetica }, slot);
+        if (r) {
+          variantesDeComponente.set(r.id, { materialId: veio.base, instancia: sintetica });
+          materialId = r.id;
+        } else materialId = veio.base;
+        mudou = true;
+        return { ...g, materialId };
+      }
       if (instancia) {
         const r = resolverMaterial(ctx, { tipo: 'componente', materialId, instancia }, slotDeComponente(materialId));
         if (r && r.id !== materialId) {

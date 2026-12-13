@@ -3,6 +3,9 @@ import * as THREE from 'three';
 /** Dimensão (px) das texturas procedurais de marcenaria/pedra/metal (potência de 2 para mipmaps e repeat). */
 export const TAMANHO_TEXTURA_ACABAMENTO = 128;
 const TAMANHO_TEX = TAMANHO_TEXTURA_ACABAMENTO;
+/** Madeira em 256 px (cerca de 3 mm por pixel no ladrilho de 0,74 m) para as linhas finas do veio; o resto em 128 px. */
+const TAMANHO_MADEIRA = 256;
+const tamanhoDoAcabamento = (spec: { kind: string }): number => (spec.kind === 'madeira' ? TAMANHO_MADEIRA : TAMANHO_TEX);
 
 /**
  * Versão do gerador das texturas de acabamento (B3.5): entra na chave do armazém de texturas do render. Mudar os pixels
@@ -84,8 +87,8 @@ const SPECS: Readonly<Record<string, SpecAcabamento>> = {
   comp_vidro_fume: { kind: 'vidro', base: hexRgb('#49525c'), brilho: hexRgb('#65717e'), roughness: 0.08, metalness: 0.15, opacity: 0.42, seed: 901 },
 
   // Tecidos 0.2.9: trama simples + poros (couro/camurça) gerados aqui, os mesmos pixels que o render materializa.
-  comp_tecido_couro: { kind: 'tecido', base: hexRgb('#6b4a35'), escuro: hexRgb('#4e3425'), claro: hexRgb('#866247'), roughness: 0.62, bumpStrength: 1.2, seed: 3101, trama: 12, poros: 0.9 },
-  comp_tecido_couro_sintetico: { kind: 'tecido', base: hexRgb('#4a3a33'), escuro: hexRgb('#322621'), claro: hexRgb('#625047'), roughness: 0.55, bumpStrength: 0.9, seed: 3102, trama: 10, poros: 0.7 },
+  comp_tecido_couro: { kind: 'tecido', base: hexRgb('#6b4a35'), escuro: hexRgb('#4e3425'), claro: hexRgb('#866247'), roughness: 0.48, bumpStrength: 1.2, seed: 3101, trama: 12, poros: 0.9 },
+  comp_tecido_couro_sintetico: { kind: 'tecido', base: hexRgb('#4a3a33'), escuro: hexRgb('#322621'), claro: hexRgb('#625047'), roughness: 0.42, bumpStrength: 0.9, seed: 3102, trama: 10, poros: 0.7 },
   comp_tecido_veludo: { kind: 'tecido', base: hexRgb('#3f2a4a'), escuro: hexRgb('#2a1a33'), claro: hexRgb('#574061'), roughness: 0.88, bumpStrength: 0.7, seed: 3103, trama: 40, poros: 0.1 },
   comp_tecido_camurca: { kind: 'tecido', base: hexRgb('#8a6a4f'), escuro: hexRgb('#6e523b'), claro: hexRgb('#a58466'), roughness: 0.82, bumpStrength: 0.8, seed: 3104, trama: 30, poros: 0.6 },
   comp_tecido_algodao: { kind: 'tecido', base: hexRgb('#e8e2d6'), escuro: hexRgb('#cfc7b8'), claro: hexRgb('#f5f1e9'), roughness: 0.8, bumpStrength: 0.5, seed: 3105, trama: 32, poros: 0.05 },
@@ -146,8 +149,8 @@ function fbmPeriodico(u: number, v: number, px: number, py: number, oitavas: num
   return soma / norm;
 }
 
-function criarTextura(dados: Uint8Array, colorSpace: THREE.ColorSpace): THREE.DataTexture {
-  const tex = new THREE.DataTexture(dados, TAMANHO_TEX, TAMANHO_TEX, THREE.RGBAFormat);
+function criarTextura(dados: Uint8Array, colorSpace: THREE.ColorSpace, tam: number = TAMANHO_TEX): THREE.DataTexture {
+  const tex = new THREE.DataTexture(dados, tam, tam, THREE.RGBAFormat);
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.magFilter = THREE.LinearFilter;
@@ -158,15 +161,33 @@ function criarTextura(dados: Uint8Array, colorSpace: THREE.ColorSpace): THREE.Da
   return tex;
 }
 
+/** Madeira maciça: linhas finas retas ao longo da tábua (u), ondulação suave, estrias de fibra e poucos nós pequenos. */
 function gerarPixelMadeira(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'madeira' }>): [Rgb, number] {
-  const warp = fbmPeriodico(u, v, 2, 6, 3, s.seed);
-  const fase = (v * 9 + warp * 2.15) * Math.PI * 2;
-  const aneis = Math.pow(0.5 + 0.5 * Math.sin(fase), 0.72);
-  const fibras = ruidoPeriodico(u, v, 8, 64, s.seed + 17);
-  const variacaoMacro = fbmPeriodico(u, v, 2, 2, 2, s.seed + 43);
-  const t = 0.62 * aneis + 0.28 * fibras + 0.1 * variacaoMacro;
+  // Nós ocasionais (2 por ladrilho de 0,74 m, cerca de 1 cm de raio): as linhas se curvam em volta deles.
+  let no = 0;
+  let curva = 0;
+  for (let k = 0; k < 2; k++) {
+    const ku = hashPeriodico(k, 0, 7, 7, s.seed + 71);
+    const kv = hashPeriodico(k, 1, 7, 7, s.seed + 83);
+    let du = u - ku;
+    let dv = v - kv;
+    du -= Math.round(du);
+    dv -= Math.round(dv);
+    const raio = 0.016 + 0.008 * hashPeriodico(k, 2, 7, 7, s.seed + 97);
+    const d2 = (du / 2.4) * (du / 2.4) + dv * dv;
+    const g = Math.exp(-d2 / (raio * raio));
+    no = Math.max(no, g);
+    curva += (dv >= 0 ? 1 : -1) * g * 0.7;
+  }
+  const ondula = fbmPeriodico(u, v, 2, 3, 2, s.seed) - 0.5;
+  const fase = (v * 70 + ondula * 1.4 + curva) * Math.PI * 2;
+  const linhas = Math.pow(0.5 + 0.5 * Math.sin(fase), 3);
+  const estrias = ruidoPeriodico(u, v, 5, 150, s.seed + 17);
+  const finas = ruidoPeriodico(u, v, 14, 300, s.seed + 29);
+  const macro = fbmPeriodico(u, v, 2, 2, 2, s.seed + 43);
+  const t = clamp01(0.5 + 0.3 * (linhas - 0.4) + 0.3 * (estrias - 0.5) + 0.1 * (finas - 0.5) + 0.12 * (macro - 0.5) - 0.4 * no);
   const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
-  const relevo = 128 + (0.5 - aneis) * 44 * s.bumpStrength + (fibras - 0.5) * 34 * s.bumpStrength;
+  const relevo = 128 - (linhas - 0.4) * 14 * s.bumpStrength + (estrias - 0.5) * 16 * s.bumpStrength - no * 22 * s.bumpStrength;
   return [rgb, relevo];
 }
 
@@ -223,15 +244,18 @@ function gerarPixelVidro(u: number, v: number, s: Extract<SpecAcabamento, { kind
 /** Tecido: trama periódica (frequência `s.trama`) + poros (couro/camurça) + macro-variação; o relevo acompanha a trama. */
 function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kind: 'tecido' }>): [Rgb, number] {
   if (s.poros >= 0.5) {
-    // Couro e camurça: grão irregular de poros (sem trama em grade, que aparecia como ladrilho de perto). Ruído periódico em
-    // duas escalas: o grão (cerca de 6 mm) e a marmorização lenta; os poros são pequenas covas mais escuras.
-    const grao = fbmPeriodico(u, v, 26, 26, 3, s.seed + 5);
-    const fino = fbmPeriodico(u, v, 52, 52, 2, s.seed + 9);
-    const lento = fbmPeriodico(u, v, 4, 4, 2, s.seed + 31);
-    const cova = Math.max(0, 0.42 - grao) * 2.4;
-    const t = clamp01(0.5 + 0.34 * (grao - 0.5) + 0.12 * (fino - 0.5) + 0.1 * (lento - 0.5) - 0.18 * cova * s.poros);
+    // Couro e camurça: grão de poros em rede de sulcos finos (sem trama em grade) com manchas quase nulas e vincos leves.
+    // O ladrilho tem 0,16 m: o grão tem cerca de 3 mm; os vincos têm um período de 5 a 8 cm.
+    const grao = fbmPeriodico(u, v, 44, 44, 2, s.seed + 5);
+    const fino = fbmPeriodico(u, v, 96, 96, 1, s.seed + 9);
+    const lento = fbmPeriodico(u, v, 3, 3, 2, s.seed + 31);
+    const dobra = fbmPeriodico(u, v, 2, 2, 3, s.seed + 53);
+    const sulco = 1 - smoothstep(Math.min(1, Math.abs(grao - 0.5) / 0.13));
+    const vinco = 1 - smoothstep(Math.min(1, Math.abs(dobra - 0.5) / 0.035));
+    const fosco = s.poros >= 0.8 ? 1 : 0.7;
+    const t = clamp01(0.5 + 0.1 * (fino - 0.5) + 0.05 * (lento - 0.5) - 0.34 * sulco * fosco - 0.08 * vinco);
     const rgb = t < 0.5 ? mixRgb(s.escuro, s.base, t * 2) : mixRgb(s.base, s.claro, (t - 0.5) * 2);
-    const relevo = 128 + ((grao - 0.5) * 70 + (fino - 0.5) * 30 - cova * 40) * s.bumpStrength;
+    const relevo = 128 + (-sulco * 36 * fosco - vinco * 22 + (fino - 0.5) * 12) * s.bumpStrength;
     return [rgb, relevo];
   }
   const ondaU = 0.5 + 0.5 * Math.sin(u * s.trama * Math.PI * 2);
@@ -251,15 +275,16 @@ function gerarPixelTecido(u: number, v: number, s: Extract<SpecAcabamento, { kin
  * render (B3.5) saem daqui, então os dois mostram exatamente a mesma madeira/mármore.
  */
 function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: Uint8Array | null } {
-  const n = TAMANHO_TEX * TAMANHO_TEX;
+  const T = tamanhoDoAcabamento(spec);
+  const n = T * T;
   const cor = new Uint8Array(n * 4);
   const precisaBump = spec.kind !== 'vidro';
   const bump = precisaBump ? new Uint8Array(n * 4) : null;
 
-  for (let y = 0; y < TAMANHO_TEX; y++) {
-    const v = y / TAMANHO_TEX;
-    for (let x = 0; x < TAMANHO_TEX; x++) {
-      const u = x / TAMANHO_TEX;
+  for (let y = 0; y < T; y++) {
+    const v = y / T;
+    for (let x = 0; x < T; x++) {
+      const u = x / T;
       let rgb: Rgb;
       let altura = 128;
       if (spec.kind === 'madeira') [rgb, altura] = gerarPixelMadeira(u, v, spec);
@@ -270,7 +295,7 @@ function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: U
       else if (spec.kind === 'tecido') [rgb, altura] = gerarPixelTecido(u, v, spec);
       else rgb = gerarPixelVidro(u, v, spec);
 
-      const idx = (y * TAMANHO_TEX + x) * 4;
+      const idx = (y * T + x) * 4;
       cor[idx] = clampByte(rgb[0]);
       cor[idx + 1] = clampByte(rgb[1]);
       cor[idx + 2] = clampByte(rgb[2]);
@@ -291,8 +316,9 @@ function gerarPixelsAcabamento(spec: SpecAcabamento): { cor: Uint8Array; bump: U
 
 function construirTextura(spec: SpecAcabamento): TexturasAcabamento {
   const { cor, bump } = gerarPixelsAcabamento(spec);
-  const map = criarTextura(cor, THREE.SRGBColorSpace);
-  const bumpMap = bump ? criarTextura(bump, THREE.NoColorSpace) : undefined;
+  const tam = tamanhoDoAcabamento(spec);
+  const map = criarTextura(cor, THREE.SRGBColorSpace, tam);
+  const bumpMap = bump ? criarTextura(bump, THREE.NoColorSpace, tam) : undefined;
   return {
     map,
     ...(bumpMap ? { bumpMap } : {}),
@@ -317,7 +343,8 @@ export function temAcabamentoProcedural(materialId: string): boolean {
 export function gerarRgbaAcabamento(materialId: string): RgbaAcabamento | null {
   const spec = SPECS[materialId];
   if (!spec) return null;
-  return { largura: TAMANHO_TEX, altura: TAMANHO_TEX, rgba: gerarPixelsAcabamento(spec).cor };
+  const tam = tamanhoDoAcabamento(spec);
+  return { largura: tam, altura: tam, rgba: gerarPixelsAcabamento(spec).cor };
 }
 
 /**
