@@ -11,6 +11,7 @@
 
 use bytemuck::{Pod, Zeroable};
 
+use crate::astronomy::CelestialState;
 use crate::SkyParams;
 
 // As constantes físicas moram em `params.rs` (dono dos números do crate); aqui só se reexporta.
@@ -200,6 +201,94 @@ impl SkyUniform {
             sun_dir: [sun_dir[0], sun_dir[1], sun_dir[2], 0.0],
             screen: [w, h, 1.0 / w, 1.0 / h],
             geometry: [SUN_RADIUS_DEG.to_radians(), SUN_RADIUS_TERMINATOR_RAD, EYE_ALTITUDE_KM, 0.0],
+        }
+    }
+}
+
+/// Uniforme astronômico (112 B: 7 × `vec4`), `AstroFrame` em `sky_gpu.wgsl`.
+///
+/// Padrão `disabled()` preserva integralmente os testes antigos do `SkyGpu`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct AstroUniform {
+    /// `xyz` = direção aparente refratada da Lua; `w` = raio angular real em rad (`0` = Lua desligada).
+    pub moon_dir_rad: [f32; 4],
+    /// `xyz` = eixo tangente leste da face visível; `w` = fator de achatamento vertical da Lua.
+    pub moon_right_flat: [f32; 4],
+    /// `xyz` = eixo tangente norte da face visível; `w` = fator fotométrico de fase `0..1`.
+    pub moon_up_phase: [f32; 4],
+    /// `xyz` = direção aparente do Sol real; `w` = raio angular solar real em rad (`0` = usar legado).
+    pub sun_true_rad: [f32; 4],
+    /// `xyz` = eixo da sombra da Terra na Lua; `w` = raio angular da umbra em rad.
+    pub eclipse_shadow: [f32; 4],
+    /// `x` = raio da penumbra (rad); `y` = obscuração solar (`0..1`); `z` = achatamento solar; `w` = `moon_intensity`.
+    pub eclipse_extra: [f32; 4],
+    /// `x` = iluminância lunar no topo da atmosfera (lx); `y` = `star_brightness`; `z` = luz cinérea (`0..1`); `w` = ativo (`1.0`).
+    pub night_params: [f32; 4],
+}
+
+impl AstroUniform {
+    /// Modo legado (Lua e astronomia desativadas: céu idêntico ao anterior).
+    #[must_use]
+    pub const fn disabled() -> Self {
+        Self {
+            moon_dir_rad: [0.0, 0.0, -1.0, 0.0],
+            moon_right_flat: [1.0, 0.0, 0.0, 1.0],
+            moon_up_phase: [0.0, 1.0, 0.0, 0.0],
+            sun_true_rad: [0.0, 0.0, 1.0, 0.0],
+            eclipse_shadow: [0.0, 0.0, -1.0, 0.0],
+            eclipse_extra: [0.0, 0.0, 1.0, 0.0],
+            night_params: [0.0, 0.0, 0.0, 0.0],
+        }
+    }
+
+    /// Constrói a partir do estado celeste e dos parâmetros de Lua/estrelas do projeto.
+    #[must_use]
+    pub fn from_celestial(c: &CelestialState, moon_size: f64, moon_intensity: f64, star_brightness: f64) -> Self {
+        let moon_r = (c.moon.angular_radius_rad * moon_size.clamp(0.5, 5.0)) as f32;
+        let earthshine = (1.0 - c.moon.illuminated_fraction).powf(0.85).clamp(0.0, 1.0) as f32;
+        // Iluminância lunar equivalente acima da atmosfera modulada pela fase e eclipse (a atenuação atmosférica entra no shader via LUT).
+        let moon_toa_equiv_lux =
+            (0.278 * c.moon.phase_brightness_factor * (384_400.0 / c.moon.topo_distance_km).powi(2) * c.eclipse.lunar_eclipse_dimming * moon_intensity)
+                as f32;
+        Self {
+            moon_dir_rad: [c.moon.dir_world[0], c.moon.dir_world[1], c.moon.dir_world[2], moon_r],
+            moon_right_flat: [
+                c.moon.right_world[0],
+                c.moon.right_world[1],
+                c.moon.right_world[2],
+                c.moon.disk_flatten as f32,
+            ],
+            moon_up_phase: [
+                c.moon.up_world[0],
+                c.moon.up_world[1],
+                c.moon.up_world[2],
+                c.moon.phase_brightness_factor as f32,
+            ],
+            sun_true_rad: [
+                c.sun.dir_world[0],
+                c.sun.dir_world[1],
+                c.sun.dir_world[2],
+                c.sun.angular_radius_rad as f32,
+            ],
+            eclipse_shadow: [
+                c.eclipse.earth_shadow_dir_world[0],
+                c.eclipse.earth_shadow_dir_world[1],
+                c.eclipse.earth_shadow_dir_world[2],
+                c.eclipse.umbra_radius_rad as f32,
+            ],
+            eclipse_extra: [
+                c.eclipse.penumbra_radius_rad as f32,
+                c.eclipse.solar_obscuration as f32,
+                c.sun.disk_flatten as f32,
+                moon_intensity.clamp(0.0, 2.0) as f32,
+            ],
+            night_params: [
+                moon_toa_equiv_lux.max(0.0),
+                star_brightness.clamp(0.0, 3.0) as f32,
+                earthshine,
+                1.0,
+            ],
         }
     }
 }

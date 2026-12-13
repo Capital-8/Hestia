@@ -267,6 +267,7 @@ export interface ExposureSettings { auto: boolean; mode?: 'auto' | 'interior' | 
 export interface GradeSettings {
   autoContrast: boolean; saturation: number; colorTemperature: number; colorTemperatureStrength: number;
   vignette: number; bloom: number; lensFlare: number; chromaticAberration: number;
+  nightLook?: boolean;
 }
 export interface RenderAtmosphere {
   timeOfDay: number; date: string; timeZone: number; latitude: number; longitude: number; trueNorthOffset: number;

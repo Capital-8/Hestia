@@ -163,6 +163,17 @@ export const ImageSection = memo(function ImageSection({
         onCommit={(colorLookStrength) => onCommit(photoPatch({ colorLookStrength }), 'render.undo.photoLookStrength')}
         onReset={() => onCommit(photoPatch({ colorLookStrength: DEFAULT_RENDER_PHOTO.colorLookStrength }), 'render.undo.resetPhotoLookStrength')}
       />
+      <ToggleField
+        id="rp-grade-night-look"
+        label={tr('render.image.nightLook.label')}
+        scope="project"
+        checked={grade.nightLook ?? true}
+        hint={tr('render.image.nightLook.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(nightLook) => onCommit(atmospherePatch({ grade: { nightLook } }), 'render.undo.nightLook')}
+        onReset={() => onCommit(atmospherePatch({ grade: { nightLook: true } }), 'render.undo.resetNightLook')}
+      />
 
       <Group id="photo-wb" label={tr('render.image.group.whiteBalance')} />
       <ToggleField

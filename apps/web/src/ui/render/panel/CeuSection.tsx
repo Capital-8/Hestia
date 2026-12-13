@@ -21,13 +21,20 @@ import {
   type RenderAtmosphere,
   type RenderDeepPartial,
 } from '@hestia/model';
-import { LAYERED_HAZE_DEFAULT, LAYERED_SKY_BOOST_DEFAULT, RENDER_CLOUD_PRESETS, type RenderCloudPreset } from '@hestia/model';
+import {
+  LAYERED_HAZE_DEFAULT,
+  LAYERED_SKY_BOOST_DEFAULT,
+  RENDER_CLOUD_PRESETS,
+  RENDER_SKY_SCENE_PRESETS,
+  type RenderCloudPreset,
+  type RenderSkyScenePresetId,
+} from '@hestia/model';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
 import { Botao } from '../../kit/index.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { NumberField, ToggleField } from './fields.tsx';
 import { fogStepsProblem, SKY_LIMITS } from './limits.ts';
-import { atmospherePatch, cloudPresetPatch } from './projectSettings.ts';
+import { atmospherePatch, cloudPresetPatch, skyScenePresetPatch } from './projectSettings.ts';
 
 /** Campos da atmosfera usados pela seção (o resto do bloco não é tocado). */
 export type SkyAtmosphere = Pick<RenderAtmosphere, 'clouds' | 'wind' | 'fog' | 'sun' | 'volumetric'>;
@@ -84,6 +91,21 @@ export const CeuSection = memo(function CeuSection({ atmosphere, advanced, disab
             onClick={() => onCommit(cloudPresetPatch(preset), 'render.undo.cloudPreset')}
           >
             {tr(`render.sky.preset.${preset}`)}
+          </Botao>
+        ))}
+      </div>
+      <Group id="sky-scene-presets" label={tr('render.sky.scenePreset.group')} />
+      <div className="rp-field rp-presets" role="group" aria-label={tr('render.sky.scenePreset.label')} title={tr('render.sky.scenePreset.hint')}>
+        {RENDER_SKY_SCENE_PRESETS.map((id: RenderSkyScenePresetId) => (
+          <Botao
+            key={id}
+            variante="small"
+            disabled={disabled}
+            title={disabled ? disabledReason : tr('render.sky.scenePreset.hint')}
+            data-sky-preset={id}
+            onClick={() => onCommit(skyScenePresetPatch(id), 'render.undo.skyScenePreset')}
+          >
+            {tr(`render.sky.scenePreset.${id}`)}
           </Botao>
         ))}
       </div>

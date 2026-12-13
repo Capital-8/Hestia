@@ -24,6 +24,7 @@ import {
   DEFAULT_RENDER_VOLUMETRIC,
   DEFAULT_RENDER_WIND,
   RENDER_CLOUD_PRESET_VALUES,
+  RENDER_SKY_SCENE_PRESET_VALUES,
   type ProjectRender,
   type RenderCloudPreset,
   type RenderCloudSettings,
@@ -36,6 +37,7 @@ import {
   type RenderLightingSettings,
   type RenderPhotoSettings,
   type RenderShadowsSettings,
+  type RenderSkyScenePresetId,
   type RenderSunSettings,
   type RenderTextureQuality,
   type RenderTexturesSettings,
@@ -86,6 +88,21 @@ export function atmospherePatch(patch: {
 export function cloudPresetPatch(preset: RenderCloudPreset): RenderDeepPartial<ProjectRender> {
   const v = RENDER_CLOUD_PRESET_VALUES[preset];
   return atmospherePatch({ clouds: { style: 'layered', preset, density: v.density, variety: v.variety, cirrus: v.cirrus, altocumulus: v.altocumulus } });
+}
+
+/** Patch de predefinição completa de cena de céu (sol/hora, cobertura, névoa, raios e noite; editável depois). */
+export function skyScenePresetPatch(id: RenderSkyScenePresetId): RenderDeepPartial<ProjectRender> {
+  const p = RENDER_SKY_SCENE_PRESET_VALUES[id];
+  const atmosphere: RenderDeepPartial<ProjectRender>['atmosphere'] = {
+    timeOfDay: p.timeOfDay,
+    ...(p.date !== undefined ? { date: p.date } : {}),
+    clouds: { ...p.clouds },
+    ...(p.fog !== undefined ? { fog: { ...p.fog } } : {}),
+    ...(p.sun !== undefined ? { sun: { ...p.sun } } : {}),
+    ...(p.exposure !== undefined ? { exposure: { ...p.exposure } } : {}),
+    ...(p.grade !== undefined ? { grade: { ...p.grade } } : {}),
+  };
+  return p.photo !== undefined ? { atmosphere, photo: { ...p.photo } } : { atmosphere };
 }
 
 /** Patch da lente (`Project.render.lens`): mesmo construtor puro de `atmospherePatch`. */

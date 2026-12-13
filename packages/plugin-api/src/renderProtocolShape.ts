@@ -42,7 +42,7 @@ const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest'] as co
 const EXPOSURE_KEYS = ['auto', 'mode', 'target', 'ev', 'adaptationSpeed'] as const;
 const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
-  'vignette', 'bloom', 'lensFlare', 'chromaticAberration',
+  'vignette', 'bloom', 'lensFlare', 'chromaticAberration', 'nightLook',
 ] as const;
 const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
