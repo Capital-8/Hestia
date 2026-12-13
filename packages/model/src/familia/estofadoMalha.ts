@@ -49,8 +49,8 @@ function potencia(v: number, p: number): number {
  * As medidas são congeladas na base (`dimensaoBase`); o motor estica a malha ao mudar L/P/A.
  */
 function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: number, fofo: number, n: number): MalhaEstofada {
-  const a = 2.2;
-  const b = 0.95 - 0.35 * fofo;
+  const a = 2.6;
+  const b = 0.7 - 0.3 * fofo;
   const nx = 2 * Math.max(5, Math.round(n * 0.75));
   const ny = 2 * Math.max(4, Math.round(n * 0.55));
   const hx = (u: number): number => Math.pow(Math.max(0, 1 - Math.pow(Math.abs(u), a)), b);
@@ -70,7 +70,7 @@ function gerarMalhaTravesseiro(largura: number, profundidade: number, altura: nu
       const puxa = 1 + 0.035 * Math.pow(Math.abs(u) * Math.abs(v), 3);
       const x = Math.max(-1, Math.min(1, u * puxa));
       const y = Math.max(-1, Math.min(1, v * puxa));
-      topo.push(largura / 2 + (largura / 2) * x, profundidade / 2 + (profundidade / 2) * y, altura / 2 + (altura / 2) * hx(u) * hx(v));
+      topo.push(largura / 2 + (largura / 2) * x, profundidade / 2 + (profundidade / 2) * y, altura / 2 + (altura / 2) * (0.16 + 0.84 * hx(u) * hx(v)));
     }
   }
   posicoes.push(...topo);
@@ -119,7 +119,7 @@ export function gerarMalhaEstofado(o: OpcoesEstofado): MalhaEstofada {
     if (z > 0) z *= 1 - coroa * Math.min(1, (x * x + y * y) / 2);
     // Costura: uma cava estreita no equador (z = 0), sem fechar a malha.
     if (o.costura === true) {
-      const k = 1 - 0.022 * Math.exp(-((z / 0.1) ** 2));
+      const k = 1 - 0.035 * Math.exp(-((z / 0.12) ** 2));
       x *= k;
       y *= k;
     }

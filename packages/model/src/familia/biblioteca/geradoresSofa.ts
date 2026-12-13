@@ -117,7 +117,7 @@ function corpos(): Corpo[] {
       largura: 'wLugar - 8', profundidade: 'min(500, hCostas - 40)', altura: '170', fofo: 'fofo', costura: 'costura != "nenhuma"', quadrado: '0.85',
     }, { larguraM: 0.62, profundidadeM: 0.45, alturaM: 0.17, fofo: 0.4, costura: true, quadrado: 0.85 }, {
       material: 'acab', repetir: 'nAssentos', quando: 'encosto == "almofadas"',
-      quadro: { origem: ['x0Assento + (i - 1) * wLugar + 4', 'P - encostoP - 20 + 30 * sin(' + inc + ')', 'zAss + hAssento - 10'], rotacao: ['90 - ' + inc + ' - 4', '0', '0'] },
+      quadro: { origem: ['x0Assento + (i - 1) * wLugar + 4', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
     // Almofadas de assento, alinhadas e encostadas, e a da chaise.
     estofado('assento1', 'Almofada de assento', {
@@ -137,13 +137,13 @@ function corpos(): Corpo[] {
       largura: 'min(420, wLugar * 0.8)', profundidade: '400', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
     }, { larguraM: 0.42, profundidadeM: 0.4, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
       material: 'acab', quando: 'almofadas',
-      quadro: { origem: ['x0Assento + 30', 'P - encostoP - 10', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc + ' - 12', '0', '0'] },
+      quadro: { origem: ['x0Assento + 30', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
     estofado('almofada2', 'Almofada solta direita', {
       largura: 'min(420, wLugar * 0.8)', profundidade: '400', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
     }, { larguraM: 0.42, profundidadeM: 0.4, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
       material: 'acab', quando: 'almofadas',
-      quadro: { origem: ['x0Assento + wLugar * nAssentos - min(420, wLugar * 0.8) - 30', 'P - encostoP - 10', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc + ' - 12', '0', '0'] },
+      quadro: { origem: ['x0Assento + wLugar * nAssentos - min(420, wLugar * 0.8) - 30', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
   ];
   // Capitonê: duas fileiras de botões na face do encosto (3 por lugar).

@@ -33,7 +33,7 @@ function parametros(banqueta: boolean): Parametro[] {
     veio(),
     numero('fofo', 'Fofura do estofado', 0.55, 0, 1, 0.05),
     ...(banqueta ? [] : [angulo('inclinacaoEncosto', 'Inclinação do encosto', 6, -5, 25), medida('raioQuina', 'Raio das quinas', 20, 0, 80, 5), medida('curvaEncosto', 'Curva do encosto', 70, 0, 160, 5)]),
-    calc('ePerna', 'Espessura da perna', 'pernas == "retas" ? 40 : 34'),
+    calc('ePerna', 'Espessura da perna', 'pernas == "torneadas" ? 34 : 40'),
     calc('zAssento', 'Base do assento', banqueta ? 'A - 40' : 'hA - 40'),
     calc('zEncosto', 'Base do encosto', banqueta ? 'A' : 'hA'),
     calc('rPerna', 'Raio da perna torneada', 'max(18, ePerna / 2)'),
@@ -53,24 +53,31 @@ function pecas(banqueta: boolean): Peca[] {
     bloco('perna4', 'Perna traseira direita', 'L - ePerna', 'P - ePerna', '0', 'ePerna', 'ePerna', 'zAssento', E, { quando: 'pernas == "retas"' }),
     bloco('travessaF', 'Travessa frontal', 'ePerna', '0', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', E, { quando: 'pernas == "retas"' }),
     bloco('travessaT', 'Travessa traseira', 'ePerna', 'P - 20', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', E, { quando: 'pernas == "retas"' }),
+    bloco('travessaLE', 'Travessa lateral esquerda', '0', 'ePerna', 'zAssento - 100', '20', 'P - 2 * ePerna', '30', E, { quando: 'pernas == "retas"' }),
+    bloco('travessaLD', 'Travessa lateral direita', 'L - 20', 'ePerna', 'zAssento - 100', '20', 'P - 2 * ePerna', '30', E, { quando: 'pernas == "retas"' }),
+    // Pernas em X: trilho sob o assento e sapata no piso de cada lado, onde as duas barras terminam (junção limpa).
+    bloco('trilhoE', 'Trilho esquerdo sob o assento', '0', '0', 'zAssento - 45', 'ePerna', 'P', '45', E, { quando: 'pernas == "emX"' }),
+    bloco('trilhoD', 'Trilho direito sob o assento', 'L - ePerna', '0', 'zAssento - 45', 'ePerna', 'P', '45', E, { quando: 'pernas == "emX"' }),
+    bloco('sapataE', 'Sapata esquerda no piso', '0', '0', '0', 'ePerna', 'P', '20', E, { quando: 'pernas == "emX"' }),
+    bloco('sapataD', 'Sapata direita no piso', 'L - ePerna', '0', '0', 'ePerna', 'P', '20', E, { quando: 'pernas == "emX"' }),
   ];
   if (!banqueta) {
     out.push(
-      bloco('montanteE', 'Montante esquerdo', '0', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"' }),
-      bloco('montanteD', 'Montante direito', 'L - 40', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"' }),
-      bloco('encostoReto', 'Encosto reto', '40', 'P - 40', 'hA + 40', 'L - 80', '36', 'hEnc - 40', E, {
+      bloco('montanteE', 'Montante esquerdo', '0', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"', inclinacao: '-inclinacaoEncosto' }),
+      bloco('montanteD', 'Montante direito', 'L - 40', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"', inclinacao: '-inclinacaoEncosto' }),
+      bloco('encostoReto', 'Encosto reto', '40', 'P - 40', 'hA + 40', 'L - 80', '30', 'hEnc - 40', E, {
         quando: 'encosto == "reto"', inclinacao: '-inclinacaoEncosto', veio: 'a',
       }),
       bloco('encostoVazado', 'Travessa do encosto vazado', '40', 'P - 40', 'A - 90', 'L - 80', '30', '70', E, {
-        quando: 'encosto == "vazado"',
+        quando: 'encosto == "vazado"', inclinacao: '-inclinacaoEncosto',
       }),
       bloco('encostoVazado2', 'Travessa do meio do encosto vazado', '40', 'P - 40', 'A - 190', 'L - 80', '30', '60', E, {
-        quando: 'encosto == "vazado"',
+        quando: 'encosto == "vazado"', inclinacao: '-inclinacaoEncosto',
       }),
-      bloco('bracoE', 'Braço esquerdo', '0', '0', 'hA + 160', '45', 'P', '30', E, { quando: 'bracos' }),
-      bloco('bracoD', 'Braço direito', 'L - 45', '0', 'hA + 160', '45', 'P', '30', E, { quando: 'bracos' }),
-      bloco('apoioBE', 'Apoio do braço esquerdo', '0', '0', 'hA', '40', '40', '160', E, { quando: 'bracos' }),
-      bloco('apoioBD', 'Apoio do braço direito', 'L - 40', '0', 'hA', '40', '40', '160', E, { quando: 'bracos' }),
+      bloco('bracoE', 'Braço esquerdo', '0', '0', 'hA + 160', 'ePerna', 'P', '30', E, { quando: 'bracos' }),
+      bloco('bracoD', 'Braço direito', 'L - ePerna', '0', 'hA + 160', 'ePerna', 'P', '30', E, { quando: 'bracos' }),
+      bloco('apoioBE', 'Apoio do braço esquerdo', '0', '0', 'hA', 'ePerna', 'ePerna', '160', E, { quando: 'bracos' }),
+      bloco('apoioBD', 'Apoio do braço direito', 'L - ePerna', '0', 'hA', 'ePerna', 'ePerna', '160', E, { quando: 'bracos' }),
     );
   }
   return out;
@@ -133,23 +140,34 @@ function corpos(banqueta: boolean): Corpo[] {
       quadro: { origem: [x, y, '0'] }, material: 'acabPes', quando: 'pernas == "torneadas"',
     });
   }
-  // Pernas em X: duas lâminas diagonais cruzadas de cada lado (vista lateral em X), do piso ao assento.
-  const diagonal = 'sqrt(P * P + zAssento * zAssento)';
+  // Pernas em X: em cada lado, duas barras que se cruzam no meio (com parafuso) e terminam dentro do trilho (em cima) e da
+  // sapata (no piso), sem atravessar nem deixar vão.
+  const m = '45';
+  const dz = '(zAssento - 32)';
+  const comp = `sqrt((P - 2 * ${m}) * (P - 2 * ${m}) + ${dz} * ${dz})`;
+  const ang = `atan2(P - 2 * ${m}, ${dz})`;
   for (const [id, nome, x, y, rz] of [
-    ['pernaXFE1', 'Perna em X esquerda (frente ao fundo)', 'ePerna / 2', '0', '-atan2(P, zAssento)'],
-    ['pernaXFE2', 'Perna em X esquerda (fundo à frente)', 'ePerna / 2', 'P', 'atan2(P, zAssento)'],
-    ['pernaXFD1', 'Perna em X direita (frente ao fundo)', 'L - ePerna / 2', '0', '-atan2(P, zAssento)'],
-    ['pernaXFD2', 'Perna em X direita (fundo à frente)', 'L - ePerna / 2', 'P', 'atan2(P, zAssento)'],
+    ['pernaXE1', 'Barra em X esquerda (frente ao fundo)', 'ePerna / 2', m, `-${ang}`],
+    ['pernaXE2', 'Barra em X esquerda (fundo à frente)', 'ePerna / 2', `P - ${m}`, ang],
+    ['pernaXD1', 'Barra em X direita (frente ao fundo)', 'L - ePerna / 2', m, `-${ang}`],
+    ['pernaXD2', 'Barra em X direita (fundo à frente)', 'L - ePerna / 2', `P - ${m}`, ang],
   ] as const) {
     out.push({
       id, nome, papel: 'corpo',
       forma: {
         tipo: 'extrusao',
-        perfil: { tipo: 'retangulo', largura: 'ePerna', altura: '26', raioCanto: '6' },
-        comprimento: diagonal,
-        arredondarArestas: '4',
+        perfil: { tipo: 'retangulo', largura: 'ePerna', altura: '26', raioCanto: '2' },
+        comprimento: comp,
       },
-      quadro: { origem: [x, y, '0'], rotacao: [rz, '0', '0'] },
+      quadro: { origem: [x, y, '10'], rotacao: [rz, '0', '0'] },
+      material: 'acabPes', quando: 'pernas == "emX"',
+    });
+  }
+  for (const [id, nome, x] of [['pivoE', 'Parafuso do X esquerdo', '-4'], ['pivoD', 'Parafuso do X direito', 'L - ePerna - 4']] as const) {
+    out.push({
+      id, nome, papel: 'corpo',
+      forma: { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '30', segmentos: '20' }, comprimento: 'ePerna + 8', arredondarArestas: '3' },
+      quadro: { origem: [x, 'P / 2', '(10 + zAssento - 22) / 2'], rotacao: ['0', '90', '0'] },
       material: 'acabPes', quando: 'pernas == "emX"',
     });
   }
