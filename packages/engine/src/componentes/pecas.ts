@@ -1,5 +1,6 @@
 import type { Eixo, FacePeca, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
+import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
 /*
  * CONTRATO das peças resolvidas (ADR 0049 §5.1). É a FRONTEIRA com o Rust: só números (metros, arredondados a 1 µm),
@@ -74,6 +75,10 @@ export interface PecaResolvida {
   deAninhado: string | null;
   /** Níveis de detalhe em que a peça aparece (da `Peca`); ausente = decide o papel. */
   detalhe3d?: NivelDetalhe[];
+  /** Pilha de deformadores já resolvida (0.2.9); ausente = sem deformação. */
+  deformar?: DeformadorResolvido[];
+  /** Cópia de matriz ou espelho (0.2.9); ausente = a peça original, no lugar. */
+  transformacao?: TransformacaoResolvida;
 }
 
 /** Ferragem resolvida (quantidade já calculada) para a lista de peças e o custo. */

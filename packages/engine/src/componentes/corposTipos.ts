@@ -1,4 +1,5 @@
 import type { AncoraMalha, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
+import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
 /*
  * CONTRATO dos corpos e ligações RESOLVIDOS (ADR 0061 §D2/§D3, CONTRATO.md §2.3). É a FRONTEIRA com o Rust, como
@@ -62,6 +63,10 @@ export interface CorpoResolvido {
   detalhe3d: NivelDetalhe[] | null;
   vistas: VistaFamilia[] | null;
   grupo: string | null;
+  /** Pilha de deformadores já resolvida (0.2.9); ausente = sem deformação. */
+  deformar?: DeformadorResolvido[];
+  /** Cópia de matriz ou espelho (0.2.9); ausente = o corpo original, no lugar. */
+  transformacao?: TransformacaoResolvida;
 }
 
 export interface LigacaoResolvida {

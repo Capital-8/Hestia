@@ -39,6 +39,7 @@ export type VistaFamilia = '3d' | 'frente' | 'lateral' | 'planta';
 export type DetalheFamilia = 'grosso' | 'medio' | 'fino';
 export type DialogoFamilia = null | 'parametros' | 'tipos' | 'pecas' | 'novo' | 'catalogo' | 'catalogoMep' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz' | 'trocarPeca';
 export type EixoCorte = 'x' | 'y' | 'z';
+export type AbaTransformar = 'deformar' | 'repetir';
 
 export interface Corte {
   ativo: boolean;
@@ -142,6 +143,8 @@ export interface FamiliaState {
   fitaAtiva: string;
   /** Raio-X: frentes translúcidas no 3D para ver o interior. */
   raioX: boolean;
+  /** Aba do painel de transformações: Deformar ou Repetir/espelhar. */
+  abaTransformar: AbaTransformar;
   /** Isolar peça no 3D (id da peça; `null` = mostrar todas). */
   isolarPeca: string | null;
   /**
@@ -269,6 +272,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     mostrarPlanos: true,
     opacidade: 1,
     raioX: false,
+    abaTransformar: 'deformar',
     isolarPeca: null,
     pecasOcultas: [],
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },

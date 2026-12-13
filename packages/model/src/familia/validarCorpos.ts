@@ -3,6 +3,7 @@ import type { Familia } from './tipos.ts';
 import { LIMITES_CORPO } from './tiposCorpo.ts';
 import type { CampoExpressao } from './validarCampos.ts';
 import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
+import { camposDeTransformacoes } from './validarTransformacoes.ts';
 import { camposDoPerfil, exigirPositivo, literal, temFuros, validarPerfil } from './validarPerfil.ts';
 import type { Problema } from './validar.ts';
 
@@ -20,7 +21,7 @@ const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
   if (!ehObjeto(corpo)) return [];
-  const permiteIN = corpo.repetir !== undefined;
+  const permiteIN = corpo.repetir !== undefined || corpo.matriz !== undefined;
   const out: CampoExpressao[] = [];
   const add = (lugar: string, valor: unknown, obrigatorio: boolean, IN: boolean): void => {
     out.push({ onde: `${onde}.${lugar}`, valor, obrigatorio, permiteIN: IN });
@@ -36,6 +37,7 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
 
   if (corpo.repetir !== undefined) add('repetir', corpo.repetir, false, false);
   if (corpo.quando !== undefined) add('quando', corpo.quando, false, permiteIN);
+  out.push(...camposDeTransformacoes(corpo, onde, permiteIN));
   comoArray<unknown>(corpo.travas).forEach((t, k) => {
     if (ehObjeto(t) && t.deslocamento !== undefined) add(`travas[${k}].deslocamento`, t.deslocamento, false, permiteIN);
   });

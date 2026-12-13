@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
 import { FORMAS_FAIXA, ICONE_FORMA, ROTULO_FORMA, criarCorpoNoEditor } from './familiaCorpo.ts';
+import { useFamilia } from './familiaStore.ts';
 
 /*
  * Grupo "Formas" da faixa do editor de móveis (0.2.9): extrusão, revolução, varredura, transição e malha criam um corpo
@@ -29,6 +30,29 @@ export function FamiliaFaixaFormas(): ReactElement {
           </button>
         </span>
       ))}
+      <span className="fam-ferrs-sep" aria-hidden="true" />
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn"
+          title={t('fam_tr_aba_deformar')}
+          aria-label={t('fam_tr_aba_deformar')}
+          onClick={() => useFamilia.getState().set({ abaTransformar: 'deformar' })}
+        >
+          <Icon name="style" size={22} />
+        </button>
+      </span>
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn"
+          title={t('fam_tr_aba_repetir')}
+          aria-label={t('fam_tr_aba_repetir')}
+          onClick={() => useFamilia.getState().set({ abaTransformar: 'repetir' })}
+        >
+          <Icon name="component" size={22} />
+        </button>
+      </span>
       {erro !== null && <span className="fam-msg erro" role="alert">{erro}</span>}
     </>
   );

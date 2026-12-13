@@ -1,0 +1,124 @@
+/* Abas Deformar / Repetir-espelhar do editor de móveis (0.2.9). Só layout; os controles são do kit. */
+
+.fam-tr {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.fam-tr .kit-abas-lista {
+  flex-wrap: wrap;
+}
+
+.fam-tr-add {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.fam-tr-add .select,
+.fam-tr-add .kit-lista {
+  min-width: 0;
+  flex: 1;
+}
+
+.fam-tr-triplo {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  width: 100%;
+  min-width: 0;
+}
+
+.fam-tr-triplo .input {
+  min-width: 0;
+  width: 100%;
+}
+
+.fam-tr-grade {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.fam-tr-grade-tela {
+  display: block;
+  width: 200px;
+  height: 200px;
+  max-width: 100%;
+  margin: 2px auto 4px;
+  background: var(--superficie-2, #fafafa);
+  border: 1px solid var(--borda, #d0d0d0);
+  border-radius: 4px;
+  touch-action: none;
+  cursor: crosshair;
+}
+
+.fam-tr-ponto {
+  display: grid;
+  grid-template-columns: 62px repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  align-items: center;
+}
+
+.fam-tr-ponto-rot {
+  font-size: 11px;
+  opacity: 0.8;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fam-tr-ponto-campo {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.fam-tr-ponto-campo span {
+  font-size: 10px;
+  opacity: 0.7;
+}
+
+.fam-tr-ponto-campo .input {
+  min-width: 0;
+  width: 100%;
+}
+
+.fam-tr-ponto-linha {
+  display: contents;
+}
+
+.fam-tr-valor {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  width: 100%;
+}
+
+.fam-tr-valor .input {
+  min-width: 0;
+  flex: 1;
+}
+
+.fam-tr-promover {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.fam-tr-promover label {
+  font-size: 11px;
+  opacity: 0.8;
+}
+
+.fam-tr-promover-acoes {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}

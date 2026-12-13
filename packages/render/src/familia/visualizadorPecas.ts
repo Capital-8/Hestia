@@ -147,6 +147,9 @@ export function assinaturaGeometriaPeca(peca: PecaResolvida): string {
     peca.vazio ? '1' : '0',
     peca.detalhe3d?.join(',') ?? '',
     JSON.stringify(peca.usinagens),
+    // Deformadores e cópia de matriz/espelho (0.2.9): mudam a malha mesmo com origem/tamanho iguais.
+    peca.deformar === undefined ? '' : JSON.stringify(peca.deformar),
+    peca.transformacao === undefined ? '' : `${peca.transformacao.matriz.join(',')}|${peca.transformacao.espelha ? '1' : '0'}`,
   ].join('|');
 }
 
