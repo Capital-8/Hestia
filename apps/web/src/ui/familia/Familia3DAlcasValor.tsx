@@ -1,0 +1,93 @@
+import { definirValorParametro, resolverAlcas, type Familia, type Valor } from '@hestia/model';
+import type { VisualizadorFamilia } from '@hestia/render';
+import { useEffect, useMemo, useRef, useState, type ReactElement, type RefObject } from 'react';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { useFamilia } from './familiaStore.ts';
+
+/*
+ * Valor ao lado de cada alça do gerador (0.2.9): um botão com o valor atual junto da seta no 3D; clicar abre um campo para
+ * digitar o valor exato (Enter aplica na hora, Esc fecha). A posição acompanha a câmera.
+ */
+
+const UNIDADE: Readonly<Record<string, string>> = { angulo: '°', comprimento: ' mm' };
+
+export function Familia3DAlcasValor({ visualizadorRef, familia, env }: {
+  visualizadorRef: RefObject<VisualizadorFamilia | null>;
+  familia: Familia;
+  env: Readonly<Record<string, Valor>>;
+}): ReactElement | null {
+  const alcas = useMemo(() => resolverAlcas(familia, env as Record<string, Valor>), [familia, env]);
+  const refs = useRef<Map<string, HTMLDivElement>>(new Map());
+  const [editando, setEditando] = useState<string | null>(null);
+  const [texto, setTexto] = useState('');
+  const [erro, setErro] = useState<string | null>(null);
+
+  useEffect(() => {
+    let quadro = 0;
+    const laco = (): void => {
+      const v = visualizadorRef.current;
+      for (const a of alcas) {
+        const el = refs.current.get(a.id);
+        if (el === undefined) continue;
+        const pt = v?.projetarPonto(a.posicao) ?? null;
+        if (pt === null) { el.style.visibility = 'hidden'; continue; }
+        el.style.visibility = 'visible';
+        el.style.transform = `translate(${Math.round(pt.x + 14)}px, ${Math.round(pt.y - 30)}px)`;
+      }
+      quadro = requestAnimationFrame(laco);
+    };
+    quadro = requestAnimationFrame(laco);
+    return () => cancelAnimationFrame(quadro);
+  }, [alcas, visualizadorRef]);
+
+  if (alcas.length === 0) return null;
+
+  const aplicar = (parametro: string, nome: string): void => {
+    const n = Number(texto.replace(',', '.'));
+    if (!Number.isFinite(n)) { setErro('?'); return; }
+    const rotulo = `${nome}: ${n}`;
+    const motivo = useFamilia.getState().executar(rotulo, (f) => definirValorParametro(f, parametro, n));
+    setErro(motivo);
+    if (motivo === null) {
+      setEditando(null);
+      useAvisoDesfazer.getState().mostrar(rotulo, () => useFamilia.getState().desfazer());
+    }
+  };
+
+  return (
+    <div className="fam3d-alcas-valor" aria-label="Valores das alças">
+      {alcas.map((a) => {
+        const p = familia.parametros.find((q) => q.id === a.parametro);
+        const nome = p?.nome ?? a.parametro;
+        const un = UNIDADE[p?.tipo ?? ''] ?? '';
+        const valor = Math.round(a.valor * 100) / 100;
+        return (
+          <div key={a.id} className="fam3d-alca-valor" ref={(el) => { if (el === null) refs.current.delete(a.id); else refs.current.set(a.id, el); }}>
+            {editando === a.id ? (
+              <>
+                <input
+                  autoFocus
+                  aria-label={nome}
+                  value={texto}
+                  inputMode="decimal"
+                  onChange={(e) => setTexto(e.target.value)}
+                  onBlur={() => setEditando(null)}
+                  onKeyDown={(e) => {
+                    e.stopPropagation();
+                    if (e.key === 'Enter') aplicar(a.parametro, nome);
+                    else if (e.key === 'Escape') setEditando(null);
+                  }}
+                />
+                {erro !== null && <span role="alert">{erro}</span>}
+              </>
+            ) : (
+              <button type="button" title={nome} aria-label={`${nome}: ${valor}${un}`} onClick={() => { setTexto(String(valor)); setErro(null); setEditando(a.id); }}>
+                {nome}: {valor}{un}
+              </button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}

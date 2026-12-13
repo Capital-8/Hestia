@@ -522,6 +522,16 @@ export class VisualizadorFamilia {
   /** NDC da câmera desta vista para o pixel (CSS). */
   ndcDoPonteiro(clientX: number, clientY: number): { x: number; y: number } { return this.gizmoAninhado.ndc(clientX, clientY); }
   camera(): THREE.Camera { return this.cameraVista; }
+  /** Posição, em pixels CSS dentro do canvas, de um ponto da família (metros); `null` se estiver atrás da câmera. */
+  projetarPonto(p: readonly [number, number, number]): { x: number; y: number } | null {
+    this.cameraVista.updateMatrixWorld();
+    const v = new THREE.Vector3(p[0], p[1], p[2]);
+    this.raiz.localToWorld(v);
+    v.project(this.cameraVista);
+    if (!(v.z >= -1 && v.z <= 1)) return null;
+    const r = this.canvas.getBoundingClientRect();
+    return { x: ((v.x + 1) / 2) * r.width, y: ((1 - v.y) / 2) * r.height };
+  }
   /** Liga/desliga o controle de órbita (desligado durante o arrasto do gizmo). */
   bloquearOrbita(bloquear: boolean): void { this.controles.enabled = !bloquear; }
   /** Preview do arrasto: soma `dM` (m) aos meshes de `indices` e ao gizmo. Não grava nada. */

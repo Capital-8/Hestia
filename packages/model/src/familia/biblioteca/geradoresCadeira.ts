@@ -325,7 +325,7 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
     const zB = 'hS + 170';
     const yF = `(ybF + (${zB} + 15 - zAssento) * tI)`;
     pecas.push(bloco(`braco${n}`, `Braço ${nome}`, x, '0', zB, 'ePerna', yF, '30', 'acabPes', { quando: 'bracos', veio: 'a' }));
-    corpos.push(caixa(`braco${n}Corpo`, `Braço ${nome}`, `(${x}) + ePerna / 2`, `(${yF}) / 2`, zB, 'ePerna', yF, '30', '10', '4', 'acabPes', { quando: 'bracos' }));
+    corpos.push(caixa(`braco${n}Corpo`, `Braço ${nome}`, `(${x}) + ePerna / 2`, `(${yF}) / 2`, zB, 'ePerna', yF, '30', '4', '2.5', 'acabPes', { quando: 'bracos' }));
   }
   return { pecas, corpos };
 }

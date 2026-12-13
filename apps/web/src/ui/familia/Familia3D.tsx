@@ -11,6 +11,7 @@ import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReac
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
+import { Familia3DAlcasValor } from './Familia3DAlcasValor.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
 import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
 import { tratarCliqueFace3D, tratarCliqueVao3D, tratarSonda3D } from './familia3dSonda.ts';
@@ -339,6 +340,7 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          {sel === null && <Familia3DAlcasValor visualizadorRef={visualizadorRef} familia={familia} env={env} />}
           {gesto.texto !== null && (
             <div className={`fam3d-badge fam3d-badge-cota${gesto.invalido ? ' fam3d-badge-aviso' : ''}`} role="status" aria-live="polite">
               <span className="fam3d-badge-medida">{gesto.texto}</span>
