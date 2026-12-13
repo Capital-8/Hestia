@@ -1,13 +1,18 @@
 import type { ReactElement } from 'react';
+import { temOpcoesDeMovel } from '@hestia/model';
 import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
 import { ICONE_FORMA, ROTULO_FORMA, selecionarCorpo, useCorpoSel } from './familiaCorpo.ts';
-import { useFamilia } from './familiaStore.ts';
+import { useFamilia, useResolucao } from './familiaStore.ts';
 
 /** Lista de corpos no navegador da família (ícone por forma). Selecionar aqui seleciona o corpo no painel de propriedades. */
 export function FamiliaCorpoLista(): ReactElement {
   const { t } = useT();
-  const corpos = useFamilia((s) => s.historico.atual.corpos) ?? [];
+  const familia = useFamilia((s) => s.historico.atual);
+  const res = useResolucao();
+  // Gerador de móvel: só os corpos ativos para as opções escolhidas (o resto fica escondido, sem sumir da família).
+  const ativos = temOpcoesDeMovel(familia) ? new Set((res.corpos ?? []).map((c) => c.id)) : null;
+  const corpos = (familia.corpos ?? []).filter((c) => ativos === null || ativos.has(c.id));
   const selecionado = useCorpoSel((s) => s.id);
   return (
     <>

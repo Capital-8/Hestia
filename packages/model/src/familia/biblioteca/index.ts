@@ -40,6 +40,7 @@ import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
 import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
+import { GERADORES_MOVEIS } from './geradores.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -49,6 +50,7 @@ import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 
 export { FAMILIA_GAVETA };
 export { NOVAS as FAMILIAS_NOVAS };
+export * from './geradores.ts';
 export { ILUMINACAO };
 export { DISCIPLINAS_EXEMPLO };
 /*
@@ -111,7 +113,9 @@ export const IDS_OBRIGATORIOS = {
   disciplinasExemplo: ['fam_vaso_sanitario', 'fam_lavatorio', 'fam_ralo', 'fam_tomada', 'fam_interruptor', 'fam_luminaria_teto', 'fam_quadro_distribuicao', 'fam_difusor_teto'],
 } as const;
 
-/** Família da biblioteca (base ou MEP) pelo id; `undefined` se não existe em nenhuma das duas. */
+/** Família da biblioteca (base, MEP ou geradores) pelo id; `undefined` se não existe em nenhuma. */
 export function familiaDaBiblioteca(id: string): Familia | undefined {
-  return BIBLIOTECA_BASE.find((f) => f.id === id) ?? BIBLIOTECA_MEP.find((f) => f.id === id);
+  return BIBLIOTECA_BASE.find((f) => f.id === id)
+    ?? BIBLIOTECA_MEP.find((f) => f.id === id)
+    ?? GERADORES_MOVEIS.find((f) => f.id === id);
 }

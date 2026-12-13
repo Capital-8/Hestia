@@ -93,6 +93,18 @@ function textoDe(valor: string | undefined, env: Env): string | null {
   return typeof v === 'string' ? v : valor;
 }
 
+/**
+ * Veio da peça (0.2.9): o parâmetro enum quando ele resolve para `a`/`b`/`livre`; senão o veio literal.
+ * Os geradores de móveis expõem a direção do veio como opção e caem no literal ao abrir arquivos antigos.
+ */
+function veioDe(p: Peca, env: Env): PecaResolvida['veio'] {
+  if (p.veioParametro !== undefined) {
+    const v = env[p.veioParametro];
+    if (v === 'a' || v === 'b' || v === 'livre') return v;
+  }
+  return p.veio ?? null;
+}
+
 const FACES_PECA: ReadonlySet<string> = new Set(['frente', 'fundo', 'topo', 'base', 'esq', 'dir']);
 
 /** Normaliza o giro da textura de caixa para 0/90/180/270; qualquer outro valor vira 0. */
@@ -304,7 +316,7 @@ function resolverPecaUnica(
     ...(faces !== undefined ? { faces } : {}),
     usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
     fita: p.fita ? { ...p.fita } : null,
-    veio: p.veio ?? null,
+    veio: veioDe(p, e),
     grupo: p.grupo ?? null,
     deAninhado: null,
     ...(p.detalhe3d !== undefined ? { detalhe3d: [...p.detalhe3d] } : {}),

@@ -89,6 +89,28 @@ export type FormaCorpo =
 export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'tampa' | 'visor';
 export type VistaFamilia = 'planta' | 'corte' | 'elevacao' | '3d';
 
+/** Parâmetros da malha de estofado congelada (mm e fator 0..1). */
+export interface GeracaoEstofado {
+  largura: Expr;
+  profundidade: Expr;
+  altura: Expr;
+  /** 0 = mais reto/quadrado, 1 = mais fofo/redondo. */
+  fofo: Expr;
+  segmentos?: Expr;
+  /** Costura de topo (groove equatorial) quando verdadeira. */
+  costura?: Expr;
+  /** Planta retangular (0 = elipse, 1 = quinas vivas); ausente = 0,3. */
+  quadrado?: Expr;
+  /** Abaulamento do topo; ausente = derivado da fofura. */
+  coroa?: Expr;
+  /** Malha de travesseiro (retângulo achatado nas bordas, centro estufado); ausente/falso = almofada de caixa. */
+  travesseiro?: Expr;
+  /** Pano (lençol/cobertura) caído sobre um móvel: topo, quina e queda com dobras; a `altura` é o topo mais a queda. Ausente/falso = almofada. */
+  pano?: Expr;
+  /** Raio (mm) das quinas do contorno do pano; ausente = 40. */
+  panoRaio?: Expr;
+}
+
 export interface QuadroCorpo {
   origem: Ponto3;
   /** Graus ao redor de X, Y e Z da família, nesta ordem de leitura `[rx, ry, rz]`. Ausente = sem rotação. */
@@ -110,6 +132,11 @@ export interface Corpo {
   papel: PapelCorpo;
   forma: FormaCorpo;
   quadro: QuadroCorpo;
+  /**
+   * Receita do estofado congelado (0.2.9): quando presente, `forma` é uma malha gerada por `gerarMalhaEstofado` e o
+   * botão "Refazer estofado" reconstrói a malha com estes parâmetros. Ausente = malha comum/importada.
+   */
+  estofado?: GeracaoEstofado;
   /** Vazio: subtrai dos sólidos (v1: fantasma e aviso; subtração real só na ficha F-CSG). */
   vazio?: boolean;
   /** Ids de outros corpos de EXTRUSÃO com perfil oco cujo vão (furo do perfil) é subtraído deste corpo na malha (D2); aditivo, sem bump. */
