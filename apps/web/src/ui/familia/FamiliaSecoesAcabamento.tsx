@@ -1,6 +1,7 @@
-import { definirMaterialDoCorpo, type Caixaria } from '@hestia/model';
+import { definirMaterialDaFuncao, definirMaterialDoCorpo, type Caixaria, type FuncaoMaterial } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Alternar } from '../kit/index.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
@@ -8,15 +9,19 @@ import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /*
- * Blocos de Acabamento (E9): material padrão do corpo, ferramenta Material (esferas + conta-gotas no 3D) e ferramenta
- * Fita de borda por clique.
+ * Blocos de Acabamento (E9): material padrão do corpo, materiais por função (0.2.9), ferramenta Material (pincel e
+ * conta-gotas no 3D, aplicando na face clicada ou na peça) e ferramenta Fita de borda por clique.
  */
+
+const FUNCOES: readonly FuncaoMaterial[] = ['externo', 'interno', 'frente', 'fundo', 'tampo'];
 
 export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
   const { t } = useT();
   const materiais = useMateriaisFamilia();
   const materialAtivo = useFamilia((s) => s.materialAtivo);
   const modo3d = useFamilia((s) => s.modo3d);
+  const ferramenta = useFamilia((s) => s.ferramentaMaterial);
+  const materialNaFace = useFamilia((s) => s.materialNaFace);
   const set = useFamilia.getState().set;
 
   return (
@@ -24,13 +29,27 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
       <div className="fam-gh">{t('famc_acab_material')}</div>
       <div className="fam-hint">{t('fame_mat_dica')}</div>
       {cx !== undefined && (
-        <FamiliaMaterialPicker
-          materiais={materiais.lista}
-          atual={cx.materialCorpo}
-          rotulo={t('fame_mat_corpo')}
-          permitirPadrao
-          aoEscolher={(mat) => executarPeca(t('fame_mat_corpo'), (f) => definirMaterialDoCorpo(f, mat))}
-        />
+        <>
+          <FamiliaMaterialPicker
+            materiais={materiais.lista}
+            atual={cx.materialCorpo}
+            rotulo={t('fame_mat_corpo')}
+            permitirPadrao
+            aoEscolher={(mat) => executarPeca(t('fame_mat_corpo'), (f) => definirMaterialDoCorpo(f, mat))}
+          />
+          <div className="fam-gh">{t('fame_mat_funcao')}</div>
+          {FUNCOES.map((funcao) => (
+            <FamiliaMaterialPicker
+              key={funcao}
+              materiais={materiais.lista}
+              atual={cx.materiaisPorFuncao?.[funcao]}
+              rotulo={t(`fame_funcao_${funcao}` as 'fame_funcao_externo')}
+              permitirPadrao
+              limite={40}
+              aoEscolher={(mat) => executarPeca(t(`fame_funcao_${funcao}` as 'fame_funcao_externo'), (f) => definirMaterialDaFuncao(f, funcao, mat))}
+            />
+          ))}
+        </>
       )}
       <FamiliaMaterialPicker
         materiais={materiais.lista}
@@ -44,9 +63,28 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
       <div className="fam-cx-acoes-lin">
         <button
           type="button"
+          className={`fam-bt${ferramenta === 'pincel' ? ' on' : ''}`}
+          title={t('fame_ferr_pincel_dica')}
+          onClick={() => set({ ferramentaMaterial: 'pincel', modo3d: 'material_conta_gotas' })}
+        >
+          {t('fame_ferr_pincel')}
+        </button>
+        <button
+          type="button"
+          className={`fam-bt${ferramenta === 'conta_gotas' ? ' on' : ''}`}
+          title={t('fame_ferr_conta_gotas_dica')}
+          onClick={() => set({ ferramentaMaterial: 'conta_gotas', modo3d: 'material_conta_gotas' })}
+        >
+          {t('fame_ferr_conta_gotas')}
+        </button>
+      </div>
+      <Alternar checked={materialNaFace} onChange={(v) => set({ materialNaFace: v })}>{t('fame_mat_so_face')}</Alternar>
+      <div className="fam-cx-acoes-lin">
+        <button
+          type="button"
           className={`fam-bt${modo3d === 'material_conta_gotas' ? ' on' : ''}`}
           title={t('fame_ferr_material_dica')}
-          onClick={() => set({ modo3d: modo3d === 'material_conta_gotas' ? 'selecionar' : 'material_conta_gotas' })}
+          onClick={() => set({ modo3d: modo3d === 'material_conta_gotas' ? 'selecionar' : 'material_conta_gotas', ferramentaMaterial: 'pincel' })}
         >
           {t('fame_ferr_material')}
         </button>

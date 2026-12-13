@@ -111,6 +111,29 @@ export interface CotaPlano {
 // ───────────────────────── peças ─────────────────────────
 
 export type Eixo = 'x' | 'y' | 'z';
+
+/**
+ * Face da peça no sistema local da família (0.2.9): frente (−Y), fundo (+Y), topo (+Z), base (−Z), esq. (−X) e dir. (+X).
+ * A chapa é um prisma; as duas faces largas caem no par de faces do eixo da espessura e as bordas nas outras quatro.
+ */
+export type FacePeca = 'frente' | 'fundo' | 'topo' | 'base' | 'esq' | 'dir';
+
+/** Aparência visual de uma face (0.2.9). Ausente = a aparência da peça inteira. */
+export interface AcabamentoFace {
+  /** Id de material/aparencia (projeto, acabamento ou parâmetro); ausente = a aparência da peça. */
+  material?: string;
+  /** Direção do veio nesta face (A ao longo de u, B ao longo de v, livre). */
+  veio?: 'a' | 'b' | 'livre';
+  /** Giro da textura de caixa nesta face (graus): 0, 90, 180 ou 270. */
+  giro?: 0 | 90 | 180 | 270;
+}
+
+/**
+ * Função de produção do material no móvel inteiro (0.2.9): externo (estrutura aparente), interno (prateleiras,
+ * divisórias e gavetas), frente (portas e frentes de gaveta), fundo e tampo.
+ */
+export type FuncaoMaterial = 'externo' | 'interno' | 'frente' | 'fundo' | 'tampo';
+
 export type PapelPeca =
   | 'lateral' | 'base' | 'topo' | 'travessa' | 'prateleira' | 'divisoria' | 'fundo' | 'porta' | 'frente_gaveta'
   | 'tampo' | 'rodape' | 'painel' | 'bloco' | 'generica';
@@ -153,8 +176,17 @@ export interface Peca {
   contorno?: Contorno;
   /** Vazio (Revit): subtrai dos sólidos da família em vez de somar. */
   vazio?: boolean;
-  /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. */
+  /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. Aparência visual da peça inteira. */
   material?: string;
+  /**
+   * Chapa de PRODUÇÃO (0.2.9): id de parâmetro `chapa` (ex.: `corpo`) ou id de chapa do catálogo (ex.: `mdf18`).
+   * Ausente = `material`, como sempre foi. Escolher a aparência (`material`/`aparencia`) não muda a chapa.
+   */
+  chapa?: string;
+  /** Aparência visual explícita (0.2.9); ausente = `material` ou, no mínimo, a chapa. */
+  aparencia?: string;
+  /** Aparência por face (0.2.9). Face ausente = a aparência da peça inteira. */
+  faces?: Partial<Record<FacePeca, AcabamentoFace>>;
   /** Fita de borda por lado do plano da chapa (norte, sul, leste, oeste): id de fita ou 'nenhuma'. */
   fita?: { n?: string; s?: string; l?: string; o?: string };
   veio?: 'a' | 'b' | 'livre';

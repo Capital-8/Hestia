@@ -1,4 +1,4 @@
-import { LIMITES, ordemDeAvaliacao, tentar, type Env, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
+import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
 import { resolverSimbolos } from './simbolosResolvidos.ts';
@@ -82,6 +82,35 @@ function materialDe(p: Peca, env: Env): string | null {
   if (p.material === undefined) return null;
   const v = env[p.material];
   return typeof v === 'string' ? v : p.material;
+}
+
+/** Texto de um id de material/chapa/aparência: valor do env quando é string, senão o próprio id. */
+function textoDe(valor: string | undefined, env: Env): string | null {
+  if (valor === undefined) return null;
+  const v = env[valor];
+  return typeof v === 'string' ? v : valor;
+}
+
+const FACES_PECA: ReadonlySet<string> = new Set(['frente', 'fundo', 'topo', 'base', 'esq', 'dir']);
+
+/** Normaliza o giro da textura de caixa para 0/90/180/270; qualquer outro valor vira 0. */
+function giroDeFace(giro: number | undefined): 0 | 90 | 180 | 270 {
+  return giro === 90 || giro === 180 || giro === 270 ? giro : 0;
+}
+
+/** Aparência por face resolvida (0.2.9); `material` nulo herda o da peça. */
+function resolverFaces(p: Peca, env: Env): PecaResolvida['faces'] | undefined {
+  if (p.faces === undefined) return undefined;
+  const saida: NonNullable<PecaResolvida['faces']> = {};
+  for (const [face, acabamento] of Object.entries(p.faces)) {
+    if (!FACES_PECA.has(face) || acabamento === undefined) continue;
+    saida[face as FacePeca] = {
+      material: textoDe(acabamento.material, env),
+      veio: acabamento.veio ?? null,
+      giro: giroDeFace(acabamento.giro),
+    };
+  }
+  return Object.keys(saida).length > 0 ? saida : undefined;
 }
 
 /** Usinagens da peça (instância `e`, com `i`/`n` da peça); erro numa usinagem descarta só ela. Dimensões em m, plano `a × b` (m). */
@@ -182,6 +211,13 @@ function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<s
     }
     const [ox, oy, oz] = o as [number, number, number];
     const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
+    // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
+    const chapa = p.chapa !== undefined
+      ? textoDe(p.chapa, env)
+      : p.material !== undefined && chapas.has(p.material) && typeof env[p.material] === 'string' ? String(env[p.material]) : null;
+    // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
+    const material = p.aparencia !== undefined ? textoDe(p.aparencia, env) : p.material !== undefined ? materialDe(p, env) : chapa;
+    const faces = resolverFaces(p, env);
     saida.push({
       id: p.id,
       nome: p.repetir !== undefined && n > 1 ? `${p.nome} ${i}` : p.nome,
@@ -194,8 +230,9 @@ function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<s
       espessura: metros(esp),
       extensao,
       contorno,
-      material: materialDe(p, env),
-      chapa: p.material !== undefined && chapas.has(p.material) && typeof env[p.material] === 'string' ? String(env[p.material]) : null,
+      material,
+      chapa,
+      ...(faces !== undefined ? { faces } : {}),
       usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
       fita: p.fita ? { ...p.fita } : null,
       veio: p.veio ?? null,

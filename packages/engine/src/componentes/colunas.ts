@@ -61,6 +61,8 @@ export interface MetaPeca {
   grupo: string | null;
   deAninhado: string | null;
   chapa: string | null;
+  /** Aparência por face (0.2.9); ausente mantém o contrato antigo. */
+  faces?: PecaResolvida['faces'];
   /** Ids das usinagens da peça, na ordem das colunas. */
   usinagens: string[];
 }
@@ -192,6 +194,7 @@ export function metaDasPecas(pecas: readonly PecaResolvida[]): MetaPeca[] {
     grupo: p.grupo,
     deAninhado: p.deAninhado,
     chapa: p.chapa,
+    ...(p.faces !== undefined ? { faces: p.faces } : {}),
     usinagens: p.usinagens.map((u) => u.id),
   }));
 }
@@ -221,6 +224,7 @@ export function deColunas(c: ColunasPecas, meta: readonly MetaPeca[]): PecaResol
       grupo: m.grupo,
       deAninhado: m.deAninhado,
       chapa: m.chapa,
+      ...(m.faces !== undefined ? { faces: m.faces } : {}),
       usinagens: usinagensDaPeca(c, m, i),
     });
   }

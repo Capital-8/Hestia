@@ -5,6 +5,7 @@ export * from './medidas.ts';
 export * from './colunas.ts';
 export * from './aninhados.ts';
 export * from './malha.ts';
+export { faceDaNormal } from './malhaGeometria.ts';
 export * from './furacao.ts';
 export * from './listaPecas.ts';
 export * from './planoCorte.ts';

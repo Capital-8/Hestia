@@ -4,10 +4,12 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { trocarAuxiliarLuz, type DadosAuxiliarLuz } from './auxiliarLuz.ts';
 import {
+  corDaFace,
   corDaPeca,
   deslocamentoDeExplosao,
   esferaDeEnquadramento,
   geometriaDaMalha,
+  ORDEM_FACES,
   pecaVisivel,
   type NivelDetalhe3d,
 } from './logica.ts';
@@ -39,7 +41,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { aplicarSelecaoNasVisuais, criarMaterialPeca, malhaDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, type PecaNaCena } from './visualizadorPecas.ts';
 import { prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
 export class VisualizadorFamilia {
@@ -140,7 +142,8 @@ export class VisualizadorFamilia {
     const solidas = this.corpos.some((c) => c.vazio) ? recortarMalhaPorVazios(bruta, this.corpos) : bruta;
     this.pecas.forEach((peca, indice) => {
       const geometria = geometriaDaMalha(malhaDaPeca(peca.vazio ? vazios : solidas, indice));
-      const material = criarMaterialPeca(peca, this.materiais, this.opacidade);
+      const materiais = criarMateriaisPeca(peca, this.materiais, this.opacidade);
+      const material = geometria.groups.length > 0 ? materiais : materiais[0]!;
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${peca.nome} #${peca.indice}`;
       mesh.position.fromArray(deslocamentoDeExplosao(peca, this.fatorExplosao, this.esfera.centro));
@@ -218,7 +221,14 @@ export class VisualizadorFamilia {
     if (this.destruido) return;
     this.materiais = materiais;
     for (const v of this.visuais) {
-      v.material.color.setHex(corDaPeca(v.peca, this.materiais));
+      if (Array.isArray(v.material)) {
+        v.material.forEach((material, i) => {
+          const face = ORDEM_FACES[i];
+          if (face !== undefined) material.color.setHex(corDaFace(v.peca, face, this.materiais));
+        });
+      } else {
+        v.material.color.setHex(corDaPeca(v.peca, this.materiais));
+      }
     }
     this.aplicarSelecao();
     this.agendarDesenho();
@@ -519,7 +529,7 @@ export class VisualizadorFamilia {
       visual.arestas.geometry.dispose();
       visual.materialArestas.dispose();
       visual.geometria.dispose();
-      visual.material.dispose();
+      for (const material of materiaisDaPeca(visual)) material.dispose();
     }
     this.visuais = [];
     this.pecas = [];

@@ -121,9 +121,11 @@ function submalhaPorIndice(m: Malha, indice: number): Malha {
       const vi = m.indices[t * 3 + k]!;
       s.positions.push(m.positions[vi * 3]!, m.positions[vi * 3 + 1]!, m.positions[vi * 3 + 2]!);
       s.normals.push(m.normals[vi * 3]!, m.normals[vi * 3 + 1]!, m.normals[vi * 3 + 2]!);
+      if (m.uvs !== undefined) s.uvs = [...(s.uvs ?? []), m.uvs[vi * 2] ?? 0, m.uvs[vi * 2 + 1] ?? 0];
     }
     s.indices.push(base, base + 1, base + 2);
     s.pecaDoTriangulo.push(indice);
+    if (m.faceDoTriangulo !== undefined) s.faceDoTriangulo = [...(s.faceDoTriangulo ?? []), m.faceDoTriangulo[t]!];
   }
   return s;
 }

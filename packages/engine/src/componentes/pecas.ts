@@ -1,4 +1,4 @@
-import type { Eixo, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 
 /*
@@ -31,7 +31,15 @@ export interface UsinagemResolvida {
   profundidade: number;
 }
 
+/** Aparência resolvida de uma face (0.2.9): `material` nulo herda o da peça; `giro` orienta a UV de caixa. */
+export interface AcabamentoFaceResolvido {
+  material: string | null;
+  veio: 'a' | 'b' | 'livre' | null;
+  giro: 0 | 90 | 180 | 270;
+}
+
 export interface PecaResolvida {
+
   /** Id da peça na família (várias peças repetidas compartilham o id e diferem em `indice`). */
   id: string;
   nome: string;
@@ -50,13 +58,15 @@ export interface PecaResolvida {
   extensao: [number, number, number];
   /** Contorno poligonal no plano da chapa, pares (u, v) em m, anti-horário, origem no canto mínimo; `null` = retângulo `tamanho`. */
   contorno: number[] | null;
-  /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). */
+  /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). Aparência visual da peça. */
   material: string | null;
+  /** Chapa de PRODUÇÃO (0.2.9). `null` = peça de material livre, como antes. */
+  chapa: string | null;
+  /** Aparência por face (0.2.9); face ausente herda `material`. */
+  faces?: Partial<Record<FacePeca, AcabamentoFaceResolvido>>;
   fita: { n?: string; s?: string; l?: string; o?: string } | null;
   veio: 'a' | 'b' | 'livre' | null;
   grupo: string | null;
-  /** Id da chapa (valor do parâmetro `chapa` a que o `material` da peça se refere); `null` em peça de material livre. */
-  chapa: string | null;
   usinagens: UsinagemResolvida[];
   /** Id do `Aninhado` de que a peça veio (peças da própria família: `null`). */
   deAninhado: string | null;

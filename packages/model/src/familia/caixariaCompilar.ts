@@ -320,7 +320,7 @@ export function compilarCaixaria(f: Familia): { pecas: Peca[]; ferragens: Ferrag
   const ferPes = ferragemDePes(cx);
   if (ferPes) ferragens.push({ ...ferPes, id: idUnico(ferPes.id, ferragensUsadas) });
 
-  return { pecas: aplicarAcabamentosDePecas(pecas, cx), ferragens };
+  return { pecas: aplicarAcabamentosDePecas(pecas, cx, f.parametros), ferragens };
 }
 
 function garantirParametro(f: Familia, p: Parametro): void {

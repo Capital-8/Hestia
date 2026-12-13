@@ -1,4 +1,5 @@
 import { triangulate, type Vec2 } from '@hestia/geom';
+import type { FacePeca } from '@hestia/model';
 import type { Malha } from './malha.ts';
 import type { PecaResolvida } from './pecas.ts';
 
@@ -41,8 +42,44 @@ function normalizar(v: Ponto3): Ponto3 {
   return [v[0] / comprimento, v[1] / comprimento, v[2] / comprimento];
 }
 
+/** Face da peça a partir da normal da face (eixos locais da família: −Y frente, +Y fundo, −X esq., +X dir., −Z base, +Z topo). */
+export function faceDaNormal(normal: readonly [number, number, number] | readonly number[]): FacePeca {
+  const x = normal[0] ?? 0;
+  const y = normal[1] ?? 0;
+  const z = normal[2] ?? 0;
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  const az = Math.abs(z);
+  if (ax >= ay && ax >= az) return x >= 0 ? 'dir' : 'esq';
+  if (ay >= az) return y >= 0 ? 'fundo' : 'frente';
+  return z >= 0 ? 'topo' : 'base';
+}
+
+/** UV de caixa (metros) do ponto na face, girada pelo veio da face (0/90/180/270). */
+function uvDoPonto(p: PecaResolvida, ponto: Ponto3, face: FacePeca, giro: 0 | 90 | 180 | 270): [number, number] {
+  const dx = ponto[0] - p.origem[0];
+  const dy = ponto[1] - p.origem[1];
+  const dz = ponto[2] - p.origem[2];
+  let u: number;
+  let v: number;
+  if (face === 'esq' || face === 'dir') {
+    u = dy;
+    v = dz;
+  } else if (face === 'frente' || face === 'fundo') {
+    u = dx;
+    v = dz;
+  } else {
+    u = dx;
+    v = dy;
+  }
+  if (giro === 90) return [-v, u];
+  if (giro === 180) return [-u, -v];
+  if (giro === 270) return [v, -u];
+  return [u, v];
+}
+
 /** Emite um triângulo com vértices próprios e normal unitária; corrige a ordem para a normal sair para fora. */
-function empurrarTriangulo(m: Malha, a: Ponto3, b: Ponto3, c: Ponto3, normal: Ponto3, indicePeca: number): void {
+function empurrarTriangulo(m: Malha, p: PecaResolvida, a: Ponto3, b: Ponto3, c: Ponto3, normal: Ponto3, indicePeca: number): void {
   const u: Ponto3 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
   const v: Ponto3 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
   const cruz: Ponto3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
@@ -50,12 +87,20 @@ function empurrarTriangulo(m: Malha, a: Ponto3, b: Ponto3, c: Ponto3, normal: Po
   const segundo = alinhado ? b : c;
   const terceiro = alinhado ? c : b;
   const base = m.positions.length / 3;
-  for (const p of [a, segundo, terceiro]) {
-    m.positions.push(p[0], p[1], p[2]);
+  // A primeira peça com UV liga as arrays; malhas vazias continuam sem os campos (compatibilidade do contrato).
+  if (m.uvs === undefined) m.uvs = [];
+  if (m.faceDoTriangulo === undefined) m.faceDoTriangulo = [];
+  const face = faceDaNormal(normal);
+  const giro = p.faces?.[face]?.giro ?? 0;
+  for (const ponto of [a, segundo, terceiro]) {
+    m.positions.push(ponto[0], ponto[1], ponto[2]);
     m.normals.push(normal[0], normal[1], normal[2]);
+    const [uv0, uv1] = uvDoPonto(p, ponto, face, giro);
+    m.uvs.push(uv0, uv1);
   }
   m.indices.push(base, base + 1, base + 2);
   m.pecaDoTriangulo.push(indicePeca);
+  m.faceDoTriangulo.push(face);
 }
 
 /** Tampas inferior (w = 0, normal −w) e superior (w = espessura, normal +w), trianguladas por `triangulate`. */
@@ -78,8 +123,8 @@ export function tampas(m: Malha, p: PecaResolvida, pontos: readonly number[], in
     const a = plana.indices[t]!;
     const b = plana.indices[t + 1]!;
     const c = plana.indices[t + 2]!;
-    empurrarTriangulo(m, inferior[a]!, inferior[b]!, inferior[c]!, normalInferior, indicePeca);
-    empurrarTriangulo(m, superior[a]!, superior[b]!, superior[c]!, normalSuperior, indicePeca);
+    empurrarTriangulo(m, p, inferior[a]!, inferior[b]!, inferior[c]!, normalInferior, indicePeca);
+    empurrarTriangulo(m, p, superior[a]!, superior[b]!, superior[c]!, normalSuperior, indicePeca);
   }
 }
 
@@ -101,8 +146,8 @@ export function paredes(m: Malha, p: PecaResolvida, pontos: readonly number[], i
     const b = paraMundo(p.eixo, p.origem, qu, qv, 0);
     const c = paraMundo(p.eixo, p.origem, qu, qv, p.espessura);
     const d = paraMundo(p.eixo, p.origem, pu, pv, p.espessura);
-    empurrarTriangulo(m, a, b, c, normal, indicePeca);
-    empurrarTriangulo(m, a, c, d, normal, indicePeca);
+    empurrarTriangulo(m, p, a, b, c, normal, indicePeca);
+    empurrarTriangulo(m, p, a, c, d, normal, indicePeca);
   }
 }
 
