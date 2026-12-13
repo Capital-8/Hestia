@@ -211,18 +211,18 @@ fn sunset_warmth_impl(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, is_octa: b
     if (k_sun <= 0.0) {
         return rgb_clean;
     }
-    let strata = 1.0 + 0.24 * sin(h * 26.0 + toward * 2.0) * exp(-h * 2.0) * (0.35 + 0.65 * toward);
+    let strata = 1.0 + 0.12 * sin(h * 30.0 + toward * 2.0) * exp(-h * 3.8) * (0.35 + 0.65 * toward);
     let clean_base = vec3<f32>(rgb_clean.r, min(rgb_clean.g, mix(rgb_clean.g, rgb_clean.b * 0.86 + rgb_clean.r * 0.14, k_sun * 0.75)), rgb_clean.b);
     let warm_hor = vec3<f32>(2.48, 0.98, 0.05);
-    let warm_mid = vec3<f32>(2.82, 0.68, 0.04);
-    let warm_hi = mix(vec3<f32>(1.18, 0.36, 0.26), vec3<f32>(2.65, 0.52, 0.04), toward);
-    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.02, 0.22, h)), warm_hi, smoothstep(0.22, 0.76, h));
-    let hue_anti = mix(vec3<f32>(1.68, 0.74, 0.46), vec3<f32>(0.80, 0.60, 1.12), smoothstep(0.04, 0.42, h));
+    let warm_mid = vec3<f32>(3.05, 0.50, 0.02);
+    let warm_hi = mix(vec3<f32>(0.48, 0.34, 0.68), vec3<f32>(2.85, 0.34, 0.02), pow(toward, 1.3));
+    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.02, 0.22, h)), warm_hi, smoothstep(0.22, 0.72, h));
+    let hue_anti = mix(vec3<f32>(1.68, 0.74, 0.46), vec3<f32>(0.50, 0.46, 1.05), smoothstep(0.04, 0.42, h));
     let hue = mix(hue_anti, hue_solar, smoothstep(0.05, 0.68, toward));
     let band = 1.0 - 0.12 * smoothstep(0.0, mix(0.75, 1.25, toward), h);
     let k = k_sun * band * mix(0.78, 1.0, toward);
-    let glow_band = 1.0 + 0.42 * k_sun * pow(toward, 1.2) * smoothstep(0.03, 0.18, h) * (1.0 - smoothstep(0.45, 0.85, h));
-    let zenith_deep = mix(1.0, 0.86, k_sun * smoothstep(0.42, 0.88, h));
+    let glow_band = 1.0 + 0.52 * k_sun * pow(toward, 1.2) * smoothstep(0.02, 0.18, h) * (1.0 - smoothstep(0.45, 0.85, h));
+    let zenith_deep = mix(1.0, 0.68, k_sun * smoothstep(0.38, 0.88, h));
     return mix(clean_base, lum * hue * strata * glow_band * zenith_deep, 0.96 * k);
 }
 
