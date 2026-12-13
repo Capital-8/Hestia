@@ -25,7 +25,7 @@ function parametros(): Parametro[] {
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     opcao('posicao', 'Posição das pernas', 'canto', POSICOES),
     acabamento('acab', 'Acabamento do tampo', MADEIRA),
-    opcao('acabPes', 'Material das pernas', MADEIRA, OPCOES_ESTRUTURA),
+    opcao('acabPes', 'Material das pernas', 'comp_nogueira', OPCOES_ESTRUTURA),
     veio(),
     medida('raioQuina', 'Raio das quinas', 45, 0, 150, 5),
     calc('espT', 'Espessura do tampo', 'formato == "retangular" ? 30 : 25'),

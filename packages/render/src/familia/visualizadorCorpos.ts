@@ -45,6 +45,8 @@ export class CorposNaCena {
   readonly grupo = new THREE.Group();
   private visuais: CorpoNaCena[] = [];
   private malhas: Malha[] = [];
+  /** Opacidade própria do material do catálogo (ex.: voil) por malha: o controle de opacidade nunca a torna mais opaca. */
+  private opacidadeMaterial = new WeakMap<THREE.Material, number>();
 
   /** Recria as malhas dos corpos. Lista vazia: não chama `malhaDosCorpos` (custo zero para famílias sem corpos). */
   definir(corpos: readonly CorpoResolvido[], materiais: Readonly<Record<string, string>>, opacidade: number, detalhe: NivelDetalhe3d, contexto?: ContextoAparenciaPecas): void {
@@ -56,6 +58,8 @@ export class CorposNaCena {
       if (malha.indices.length === 0) return;
       const geometria = geometriaDaMalha(malha);
       const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto);
+      const visualMat = corpo.material === null || corpo.vazio ? undefined : contexto?.materiaisVisuais?.[corpo.material];
+      this.opacidadeMaterial.set(material, visualMat?.opacity ?? 1);
       const mesh = new THREE.Mesh(geometria, material);
       mesh.name = `${corpo.nome} #${corpo.indice}`;
       mesh.visible = corpoVisivel3d(corpo, detalhe);
@@ -79,9 +83,10 @@ export class CorposNaCena {
   definirOpacidade(opacidade: number): void {
     for (const visual of this.visuais) {
       if (visual.corpo.vazio) continue;
-      visual.material.opacity = opacidade;
-      visual.material.transparent = opacidade < 1;
-      visual.material.depthWrite = opacidade >= 1;
+      const op = Math.min(opacidade, this.opacidadeMaterial.get(visual.material) ?? 1);
+      visual.material.opacity = op;
+      visual.material.transparent = op < 1;
+      visual.material.depthWrite = op >= 1;
       visual.material.needsUpdate = true;
     }
   }

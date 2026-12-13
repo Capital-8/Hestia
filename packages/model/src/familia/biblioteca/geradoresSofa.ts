@@ -3,7 +3,7 @@ import type { Corpo } from '../tiposCorpo.ts';
 import { bloco, nova, placaX, placaY } from './novosApoio.ts';
 import { botao, caixa, cilindro, pernaConica, pernaQuadrada, placaInclinada } from './geradoresFormas.ts';
 import {
-  acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, calc, contar, estofado, medida, MADEIRA, numero, angulo, opcao, simNao,
+  acabamento, CAMURCA, LA, alca, comCorposNo3d, OPCOES_ESTRUTURA, calc, contar, estofado, medida, MADEIRA, numero, angulo, opcao, simNao,
 } from './geradoresApoio.ts';
 
 /*
@@ -33,7 +33,8 @@ function parametros(poltrona: boolean): Parametro[] {
     opcao('pes', 'Pés', 'palito', PES),
     opcao('costura', 'Costura', 'vivo', COSTURAS),
     simNao('almofadas', 'Almofadas soltas', true),
-    acabamento(),
+    acabamento('acab', 'Estrutura e assento', LA),
+    acabamento('acabAlmofada', 'Almofadas de encosto', CAMURCA),
     opcao('acabPes', 'Material dos pés', MADEIRA, OPCOES_ESTRUTURA),
     numero('fofo', 'Fofura do estofado', 0.35, 0, 1, 0.05),
     angulo('inclinacaoEncosto', 'Inclinação do encosto', 8, -5, 30),
@@ -115,15 +116,15 @@ function corpos(): Corpo[] {
         }, { larguraM: 0.16, profundidadeM: 0.7, alturaM: 0.09, fofo: 0.65, costura: true, quadrado: 0.9 }, {
           material: 'acab', quando: coxim, quadro: { origem: [`(${x!}) - bracoL / 2`, 'yMain', 'hArm - 90'] },
         }),
-        // Vivo (cordão) em volta da face da frente do braço.
+        // Vivo (cordão) numa costura recuada da face da frente do braço: rente, sem sair da silhueta.
         {
           id: `vivoBraco${lado}`, nome: lado === 'E' ? 'Vivo do braço esquerdo' : 'Vivo do braço direito', papel: 'corpo',
           forma: {
             tipo: 'extrusao',
-            perfil: { tipo: 'retanguloOco', largura: 'bracoL + 2', altura: 'hArm - hp + 2', espessura: '14', raioCanto: 'braco == "curvo" ? bracoL / 2 : min(max(raioQuina, 40), bracoL / 2) + 1' },
-            comprimento: '14', arredondarArestas: '6.9',
+            perfil: { tipo: 'retanguloOco', largura: 'bracoL - 44', altura: 'hArm - hp - 44', espessura: '10', raioCanto: 'braco == "curvo" ? (bracoL - 44) / 2 : max(10, min(raioQuina, (bracoL - 44) / 2)) ' },
+            comprimento: '10', arredondarArestas: '4.9',
           },
-          quadro: { origem: [x!, 'yMain + 8', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
+          quadro: { origem: [x!, 'yMain + 4', 'hp + (hArm - hp) / 2'], rotacao: ['90', '0', '0'] },
           material: 'acab', quando: `${tem} && costura != "nenhuma"`,
         },
       ];
@@ -143,7 +144,7 @@ function corpos(): Corpo[] {
     estofado('costasAlmofada', 'Almofada do encosto', {
       largura: 'wLugar - 8', profundidade: 'min(500, hCostas - 40)', altura: '170', fofo: 'fofo', costura: 'costura != "nenhuma"', quadrado: '0.85',
     }, { larguraM: 0.62, profundidadeM: 0.45, alturaM: 0.17, fofo: 0.4, costura: true, quadrado: 0.85 }, {
-      material: 'acab', repetir: 'nAssentos', quando: 'encosto == "almofadas"',
+      material: 'acabAlmofada', repetir: 'nAssentos', quando: 'encosto == "almofadas"',
       quadro: { origem: ['x0Assento + (i - 1) * wLugar + 4', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
     // Almofadas de assento, alinhadas e encostadas, e a da chaise.
@@ -163,7 +164,7 @@ function corpos(): Corpo[] {
     estofado('almofadaEncosto', 'Almofada de encosto solta', {
       largura: 'wLugar - 70', profundidade: 'min(430, hCostas - 140)', altura: '130', fofo: '0.7', costura: 'costura != "nenhuma"', travesseiro: '1',
     }, { larguraM: 0.55, profundidadeM: 0.43, alturaM: 0.13, fofo: 0.7, costura: true, travesseiro: true }, {
-      material: 'acab', quando: 'almofadas && encosto != "almofadas" && costura != "capitone"', repetir: 'nAssentos',
+      material: 'acabAlmofada', quando: 'almofadas && encosto != "almofadas" && costura != "capitone"', repetir: 'nAssentos',
       quadro: { origem: ['x0Assento + (i - 1) * wLugar + 35', 'P - encostoP * cos(' + inc + ') + (hAssento - 65) * tan(' + inc + ') - 3', 'zAss + hAssento - 5'], rotacao: ['90 - ' + inc, '0', '0'] },
     }),
   ];

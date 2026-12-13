@@ -2,7 +2,7 @@ import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import { bloco, nova, placaY } from './novosApoio.ts';
 import { botao, caixa, cilindro, pernaConica, pernaQuadrada, placaInclinada } from './geradoresFormas.ts';
-import { acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, medida, METAL, numero, opcao, simNao, TECIDO, veio } from './geradoresApoio.ts';
+import { ALGODAO, CAMURCA, CHENILLE, acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, medida, METAL, numero, opcao, simNao, veio } from './geradoresApoio.ts';
 
 const COURO_METAL = METAL;
 
@@ -29,11 +29,16 @@ function parametrosCama(): Parametro[] {
     opcao('pes', 'Pés', 'palito', PES_CAMA),
     simNao('bau', 'Baú sob a base', false),
     simNao('travesseiros', 'Travesseiros', true),
-    acabamento('acab', 'Acabamento', TECIDO),
+    acabamento('acab', 'Cabeceira e base (estofado)', CHENILLE),
+    acabamento('acabColchao', 'Colchão', ALGODAO),
     simNao('lencol', 'Lençol sobre o colchão', true),
     medida('caimento', 'Altura do caimento do lençol', 300, 100, 600, 10),
     simNao('dobraLencol', 'Dobra do lençol perto da cabeceira', true),
-    acabamento('acabLencol', 'Cor do lençol', TECIDO),
+    acabamento('acabLencol', 'Lençol', ALGODAO),
+    acabamento('acabManta', 'Edredom / manta', CAMURCA),
+    simNao('almofadasDeco', 'Almofadas decorativas', true),
+    acabamento('acabTrav', 'Travesseiros', ALGODAO),
+    acabamento('acabAlmofada', 'Almofadas decorativas (tecido)', CAMURCA),
     opcao('acabPes', 'Material dos pés e da cabeceira de madeira', MADEIRA, OPCOES_ESTRUTURA),
     veio('veio', 'Direção do veio', 'b'),
     numero('fofo', 'Fofura do estofado', 0.35, 0, 1, 0.05),
@@ -79,11 +84,12 @@ function comPontasRigidas(corpo: Corpo, ancoras: { xMin: number; xMax: number; y
 function partesColchao(
   idEst: string, nome: string, x0: string, y0: string, z0: string, w: string, d: string, h: string, rc: string, costura: string,
   iniciais: { larguraM: number; profundidadeM: number; alturaM: number },
-  extra: { quando?: string } = {},
+  extra: { quando?: string; mat?: string } = {},
 ): Corpo[] {
   const hTop = 'min(60, (' + h + ') * 0.3)';
   const hBox = `(${h}) - ${hTop}`;
   const q = extra.quando === undefined ? {} : { quando: extra.quando };
+  const mat = extra.mat ?? 'acab';
   const vivo = (id: string, nomeV: string, z: string): Corpo => ({
     id, nome: nomeV, papel: 'corpo',
     forma: {
@@ -91,17 +97,17 @@ function partesColchao(
       perfil: { tipo: 'retanguloOco', largura: `(${w}) + 9`, altura: `(${d}) + 9`, espessura: '10', raioCanto: `(${rc}) + 4.5` },
       comprimento: '12', arredondarArestas: '4.9',
     },
-    quadro: { origem: [`(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z] }, material: 'acab',
+    quadro: { origem: [`(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z] }, material: mat,
     quando: extra.quando === undefined ? `${costura}` : `(${extra.quando}) && ${costura}`,
   });
   return [
-    caixa(`${idEst}Caixa`, `${nome} (lados)`, `(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z0, w, d, hBox, rc, '3', 'acab', q),
+    caixa(`${idEst}Caixa`, `${nome} (lados)`, `(${x0}) + (${w}) / 2`, `(${y0}) + (${d}) / 2`, z0, w, d, hBox, rc, '3', mat, q),
     vivo(`${idEst}VivoBaixo`, 'Vivo da borda de baixo', `(${z0}) + 5`),
     vivo(`${idEst}VivoTopo`, 'Vivo da borda de cima', `(${z0}) + ${hBox} - 6.5`),
     estofado(idEst, nome, {
       largura: w, profundidade: d, altura: hTop, fofo: 'fofo', costura: 'false', quadrado: '0.97',
     }, { ...iniciais, alturaM: 0.06, fofo: 0.35, costura: false, quadrado: 0.97 }, {
-      material: 'acab', quadro: { origem: [x0, y0, `(${z0}) + ${hBox}`] }, ...q,
+      material: mat, quadro: { origem: [x0, y0, `(${z0}) + ${hBox}`] }, ...q,
     }),
   ];
 }
@@ -115,7 +121,7 @@ function corposCama(): Corpo[] {
     placaInclinada('cabeceiraEstofada', 'Cabeceira estofada', 'L / 2', 'P', '0', 'L', 'A', 'espCab', 'inclinacaoCabeceira', 'raioQuina', '30', 'acab', { quando: 'cabeceira != "madeira"' }),
     placaInclinada('cabeceiraMadeiraCorpo', 'Cabeceira de madeira', 'L / 2', 'P', '0', 'L', 'A', '60', 'inclinacaoCabeceira', '12', '6', 'acabPes', { quando: 'cabeceira == "madeira"' }),
     // Colchão (estofado congelado) e travesseiros.
-    ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pMat', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }),
+    ...partesColchao('colchao', 'Colchão', '10', '0', 'zColchao', 'L - 20', 'pMat', 'hColchao', '40', '1 > 0', { larguraM: 1.36, profundidadeM: 1.88, alturaM: 0.25 }, { mat: 'acabColchao' }),
     // Lençol: pano caído sobre o colchão (topo, quina com raio pequeno, queda com dobras até `caimento`).
     comPontasRigidas(estofado('lencol', 'Lençol', {
       // Contorno do pano a 2 mm da borda do colchão, mais 20 de raio da quina e 45 de folga das dobras (nada entra no colchão).
@@ -125,12 +131,12 @@ function corposCama(): Corpo[] {
       quadro: { origem: ['10 - 67', '-67', 'zTopC + 6 - (caimE + 16)'] },
     }), { xMin: 0.074, xMax: 0.926, yMin: 0.058, yMax: 0.942, zMin: 0, zMax: 0.84 }),
     // Dobra do lençol (virada para baixo perto da cabeceira): faixa arredondada sobre o pano.
-    caixa('lencolDobra', 'Dobra do lençol', 'L / 2', 'pMat - 30 - 130', 'zTopC + 1', 'L - 20 - 40', '260', '16', '8', '7', 'acabLencol', { quando: 'lencol && dobraLencol' }),
+    caixa('lencolDobra', 'Edredom (dobra sobre o lençol)', 'L / 2', 'pMat - 30 - 130', 'zTopC + 1', 'L - 20 - 40', '260', '16', '8', '7', 'acabManta', { quando: 'lencol && dobraLencol' }),
     // Travesseiros: inclinados, com a borda de baixo afundada no colchão e o alto encostado na cabeceira, dentro da largura.
     estofado('travesseiro', 'Travesseiro', {
       largura: 'wTrav', profundidade: '400', altura: '130', fofo: '1', costura: 'false', travesseiro: '1',
     }, { larguraM: 0.65, profundidadeM: 0.4, alturaM: 0.13, fofo: 1, costura: false, travesseiro: true }, {
-      material: 'acab', quando: 'travesseiros', repetir: 'nTrav',
+      material: 'acabTrav', quando: 'travesseiros', repetir: 'nTrav',
       quadro: {
         origem: [
           'L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2',
@@ -139,6 +145,13 @@ function corposCama(): Corpo[] {
         ],
         rotacao: ['62', '0', '0'],
       },
+    }),
+    // Duas almofadas decorativas apoiadas sobre o edredom, na frente dos travesseiros, de outro tecido.
+    estofado('almofadaDeco', 'Almofada decorativa', {
+      largura: '400', profundidade: '300', altura: '110', fofo: '0.9', costura: 'true', travesseiro: '1',
+    }, { larguraM: 0.4, profundidadeM: 0.3, alturaM: 0.11, fofo: 0.9, costura: true, travesseiro: true }, {
+      material: 'acabAlmofada', quando: 'almofadasDeco && lencol && dobraLencol', repetir: '2',
+      quadro: { origem: ['L / 2 + (i - 1.5) * 380 - 200', 'pMat - 560', 'zTopC + 12'], rotacao: ['14', '0', '0'] },
     }),
   ];
   // Pés.
@@ -194,7 +207,7 @@ function parametrosColchao(): Parametro[] {
     medida('A', 'Espessura', 250, 120, 400),
     simNao('bordaArredondada', 'Borda arredondada', true),
     opcao('costura', 'Costura', 'vivo', COSTURAS),
-    acabamento(),
+    acabamento('acab', 'Tecido', ALGODAO),
     numero('fofo', 'Fofura', 0.35, 0, 1, 0.05),
     calc('raioBorda', 'Raio da borda', 'bordaArredondada ? min(80, A / 2) : 0'),
   ];
@@ -227,7 +240,7 @@ function parametrosTravesseiro(): Parametro[] {
     medida('A', 'Altura', 120, 60, 250),
     medida('P', 'Profundidade', 300, 180, 600),
     opcao('costura', 'Costura', 'vivo', COSTURAS),
-    acabamento(),
+    acabamento('acab', 'Tecido', ALGODAO),
     numero('fofo', 'Fofura', 0.8, 0, 1, 0.05),
   ];
 }

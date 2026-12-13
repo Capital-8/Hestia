@@ -28,7 +28,7 @@ const TECIDOS: ReadonlyArray<readonly [string, string]> = [
   ['comp_tecido_algodao', 'Algodão'],
   ['comp_tecido_veludo', 'Veludo'],
 ];
-const MAT = 'comp_aluminio';
+const MAT = 'acabFerragem';
 const PREGAS = 10;
 // Ponto de partida da malha congelada (tipo padrão: voil meio aberta): largura da folha, profundidade (2 × amplitude + margem) e altura.
 const INICIAL = { larguraM: 0.5133, profundidadeM: 0.1042, alturaM: 2.481, fofo: 0, cortina: true, pregas: PREGAS };
@@ -45,6 +45,7 @@ function parametros(): Parametro[] {
     opcao('barra', 'Barra', 'piso', BARRAS),
     medida('hPeit', 'Altura do peitoril', 900, 300, 1400),
     opcao('acab', 'Tecido (material)', 'comp_tecido_voil', TECIDOS),
+    opcao('acabFerragem', 'Trilho / varão (metal)', 'comp_aluminio', [['comp_aluminio', 'Alumínio'], ['comp_grafite', 'Preto'], ['comp_cobre', 'Cobre'], ['comp_carvalho', 'Madeira clara']]),
     numero('abertura', 'Abertura (0 fechada, 1 aberta)', 0.5, 0, 1, 0.05),
     numero('franzido', 'Franzido (pano por vão)', 2.2, 1.2, 3.5, 0.1),
     contar('pregas', 'Número de pregas por folha', PREGAS, 4, 24),

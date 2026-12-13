@@ -14,8 +14,20 @@ const cache = new Map<string, string>();
 let canvas: HTMLCanvasElement | null = null;
 let visualizador: VisualizadorFamilia | null = null;
 
-export function temMiniatura3d(f: Familia): boolean {
-  return f.corposSubstituemPecas3d === true;
+export function temMiniatura3d(_f: Familia): boolean {
+  return typeof document !== 'undefined' && webglDisponivel();
+}
+
+let webgl: boolean | null = null;
+function webglDisponivel(): boolean {
+  if (webgl === null) {
+    try {
+      webgl = document.createElement('canvas').getContext('webgl2') !== null || document.createElement('canvas').getContext('webgl') !== null;
+    } catch {
+      webgl = false;
+    }
+  }
+  return webgl;
 }
 
 export function miniatura3dEmCache(f: Familia): string | null {
@@ -41,7 +53,7 @@ export function miniatura3dDaFamilia(f: Familia, largura = 260, altura = 180): s
     visualizador.definirMateriaisVisuais(mats.porId, texturas3d);
     visualizador.definirPecas(r.pecas);
     visualizador.definirCorpos((r.corpos ?? []) as CorpoResolvido[]);
-    visualizador.definirSubstituirPecasPorCorpos(true);
+    visualizador.definirSubstituirPecasPorCorpos(f.corposSubstituemPecas3d === true);
     visualizador.vista('iso');
     const bruta = visualizador.capturar();
     if (bruta === '' || bruta === 'data:,') return null;

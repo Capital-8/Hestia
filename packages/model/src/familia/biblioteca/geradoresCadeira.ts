@@ -3,7 +3,7 @@ import type { Corpo, Perfil } from '../tiposCorpo.ts';
 import { bloco, nova, placaX } from './novosApoio.ts';
 import { caixa, pernaQuadrada } from './geradoresFormas.ts';
 import {
-  acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, TECIDO, medida, numero, opcao, simNao, veio,
+  acabamento, CHENILLE, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, medida, numero, opcao, simNao, veio,
 } from './geradoresApoio.ts';
 
 /*
@@ -34,7 +34,7 @@ function parametros(banqueta: boolean): Parametro[] {
     ...(banqueta ? [] : [opcao('encosto', 'Encosto', 'reto', ENCOSTOS)]),
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     ...(banqueta ? [] : [simNao('bracos', 'Braços', false)]),
-    acabamento('acab', 'Estofado (tecido ou couro)', TECIDO),
+    acabamento('acab', 'Estofado (tecido ou couro)', CHENILLE),
     opcao('acabPes', 'Material da estrutura (pernas)', MADEIRA, OPCOES_ESTRUTURA),
     veio(),
     numero('fofo', 'Fofura do estofado', 0.55, 0, 1, 0.05),
