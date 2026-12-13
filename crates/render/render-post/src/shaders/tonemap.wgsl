@@ -289,11 +289,11 @@ fn sun_lens_effects(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec
 // (parede, móvel ou nuvem espessa) é mais escuro que o céu e fica de fora da máscara, então os raios nascem das frestas.
 // Só com o sol à frente da câmera; quando nuvem tapa o disco, sonda frestas ao redor do sol sem ativar em interior escuro.
 const GODRAY_TAPS: i32 = 56;
-const GODRAY_RANGE: f32 = 0.88;
-const GODRAY_DECAY: f32 = 0.976;
-const GODRAY_GAIN: f32 = 3.2;
-const GODRAY_SKY_LO: f32 = 0.36;
-const GODRAY_SKY_HI: f32 = 0.85;
+const GODRAY_RANGE: f32 = 0.90;
+const GODRAY_DECAY: f32 = 0.978;
+const GODRAY_GAIN: f32 = 3.6;
+const GODRAY_SKY_LO: f32 = 0.14;
+const GODRAY_SKY_HI: f32 = 0.38;
 
 fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
     let strength = tone.lens_fx.w;
@@ -305,7 +305,7 @@ fn god_rays(frag: vec2<f32>, size: vec2<f32>, hdr_dim: vec2<i32>) -> vec3<f32> {
     let scale_px = max(size.y / 1080.0, 0.25);
     let lo = GODRAY_SKY_LO / max(tone.exposure, 1.0e-6);
     let hi = GODRAY_SKY_HI / max(tone.exposure, 1.0e-6);
-    let cap = 1.6 / max(tone.exposure, 1.0e-6);
+    let cap = 0.65 / max(tone.exposure, 1.0e-6);
     var vis = 0.6;
     if (all(sun_px >= vec2<f32>(0.0)) && all(sun_px < size)) {
         let l_sun = luma709(sun_probe(sun_px, hdr_dim, scale_px));

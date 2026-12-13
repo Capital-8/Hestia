@@ -366,8 +366,8 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let fwd_core = pow(max(mu, 0.0), 48.0);
             let fwd_rim = pow(max(mu, 0.0), 14.0);
             let rho_ok = smoothstep(0.0012, 0.009, rho);
-            let edge_thin = exp(-0.55 * tau_sun) * (0.15 + 0.85 * out.transmittance) * rho_ok * near_fade;
-            let silver_k = (fwd_core * 58.0 + fwd_rim * 18.0) * edge_thin * (1.0 - 0.55 * day_white * (1.0 - smoothstep(0.90, 0.99, mu))) * (1.0 - overcast);
+            let edge_thin = exp(-0.42 * tau_sun) * (0.15 + 0.85 * out.transmittance) * rho_ok * near_fade;
+            let silver_k = (fwd_core * 65.0 + fwd_rim * 24.0) * edge_thin * (1.0 - 0.55 * day_white * (1.0 - smoothstep(0.90, 0.99, mu))) * (1.0 - overcast);
             let silver = silver_k * vec3<f32>(1.15, 1.18, 1.25);
             let back_amb = mix(vec3<f32>(1.0), vec3<f32>(0.68, 0.78, 0.96), back_dramatic);
             let core_dark = 1.0 - 0.78 * back_dramatic * smoothstep(0.40, 2.0, tau_sun);
@@ -521,9 +521,9 @@ fn ly_cirrus_fibers_dir(r2: vec2<f32>, fw: f32) -> f32 {
     var fib = 0.0;
     var amp = 1.0;
     var norm = 0.0;
-    var f = vec2<f32>(r2.x / 5500.0, r2.y / 950.0);
+    var f = vec2<f32>(r2.x / 2600.0, r2.y / 1050.0);
     for (var o = 0u; o < 5u; o++) {
-        let wavelength = 950.0 / pow(2.0, f32(o));
+        let wavelength = 1050.0 / pow(2.0, f32(o));
         if (o >= 3u && fw > 1.5 * wavelength) {
             break;
         }
@@ -534,7 +534,7 @@ fn ly_cirrus_fibers_dir(r2: vec2<f32>, fw: f32) -> f32 {
         let val = select(n, mix(n, ridge, rw), o >= 1u);
         fib += amp * (vis * val + (1.0 - vis) * 0.5);
         norm += amp;
-        f = ly_rot(f, 0.9986, 0.0523) * vec2<f32>(1.96, 2.02) + vec2<f32>(13.0, 7.0);
+        f = ly_rot(f, 0.9703, 0.2419) * vec2<f32>(1.96, 2.02) + vec2<f32>(13.0, 7.0);
         amp *= 0.56;
     }
     return fib / max(norm, 1e-3);
@@ -542,9 +542,9 @@ fn ly_cirrus_fibers_dir(r2: vec2<f32>, fw: f32) -> f32 {
 
 fn ly_cirrus_fibers(r2: vec2<f32>, fw: f32) -> f32 {
     let f0 = ly_cirrus_fibers_dir(r2, fw);
-    let r_alt = ly_rot(r2 + vec2<f32>(1900.0, -700.0), 0.96126, 0.27564);
+    let r_alt = ly_rot(r2 + vec2<f32>(1900.0, -700.0), 0.8480, 0.5299);
     let f1 = ly_cirrus_fibers_dir(r_alt, fw);
-    return mix(f0, f1, 0.30);
+    return mix(f0, f1, 0.42);
 }
 
 // Plumas em pena/gancho de cirro em grade 2×2: ângulo quase alinhado ao vento com espinha curva e barbas oblíquas.
@@ -617,7 +617,7 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
         return 0.0;
     }
     let visf = 1.0 - smoothstep(40.0, 200.0, fw);
-    let brk = fbm2(vec2<f32>(r2.x / 4800.0, r2.y / 950.0) + vec2<f32>(2.3, 7.1), LY_SEED_A ^ 0x55u, 3u);
+    let brk = fbm2(vec2<f32>(r2.x / 2400.0, r2.y / 1400.0) + vec2<f32>(2.3, 7.1), LY_SEED_A ^ 0x55u, 3u);
     let blob = smoothstep(thr - 0.02, thr + 0.24, band + (brk - 0.5) * 0.08 * visf);
     let fib = ly_cirrus_fibers(r2, fw);
     let strands = pow(smoothstep(0.40, 0.78, fib), 1.35) * mix(1.0, 0.45 + 0.55 * smoothstep(0.28, 0.72, brk), 0.55 * visf);
