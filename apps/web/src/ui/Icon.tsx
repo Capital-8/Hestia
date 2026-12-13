@@ -121,7 +121,7 @@ const R: Record<string, string> = {
   cube: p('s1', 'M16 3L28 10L16 17L4 10Z') + p('s2', 'M4 10L16 17V30L4 23Z') + p('s3', 'M16 17L28 10V23L16 30Z'),
   sun: '<circle class="ic-fa" cx="16" cy="16" r="6"/>' + p('ac', 'M16 3V7M16 25V29M3 16H7M25 16H29M7 7L9.5 9.5M22.5 22.5L25 25M7 25L9.5 22.5M22.5 9.5L25 7'),
   layers: p('s3', 'M3 21L16 15L29 21L16 27Z') + p('s2', 'M3 15L16 9L29 15L16 21Z') + p('bl', 'M3 9L16 3L29 9L16 15Z'),
-  materialSphere: '<circle cx="16" cy="16" r="13" fill="#0b3a78"/>' + `<path fill="#62b8f5" d="${ESFERA_XADREZ}"/>` + '<circle cx="16" cy="16" r="13" fill="url(#ic-esfera-volume)"/>' + '<ellipse cx="11.6" cy="10.2" rx="3.2" ry="2.2" transform="rotate(-35 11.6 10.2)" fill="url(#ic-esfera-brilho)"/>' + '<circle class="ic-ln" cx="16" cy="16" r="13"/>',
+  materialSphere: '<circle cx="16" cy="16" r="13" fill="var(--accent)"/>' + `<path fill="var(--accent-fg)" d="${ESFERA_XADREZ}"/>` + '<circle cx="16" cy="16" r="13" fill="url(#ic-esfera-volume)"/>' + '<ellipse cx="11.6" cy="10.2" rx="3.2" ry="2.2" transform="rotate(-35 11.6 10.2)" fill="url(#ic-esfera-brilho)"/>' + '<circle class="ic-ln" cx="16" cy="16" r="13"/>',
   paintBucket:
     p('s2', 'M11 8L21 16L14 25L4 17Z') +
     p('s3', 'M11 8L21 16L19 18L9 10Z') +
@@ -258,8 +258,8 @@ export function IconDefs(): ReactElement {
         <radialGradient id="ic-esfera-volume" cx="0.38" cy="0.32" r="0.85">
           <stop offset="0" stopColor="#ffffff" stopOpacity={0.32} />
           <stop offset="0.35" stopColor="#ffffff" stopOpacity={0} />
-          <stop offset="0.62" stopColor="#00243f" stopOpacity={0} />
-          <stop offset="1" stopColor="#00243f" stopOpacity={0.7} />
+          <stop offset="0.62" stopColor="var(--accent-soft)" stopOpacity={0} />
+          <stop offset="1" stopColor="var(--accent-soft)" stopOpacity={0.7} />
         </radialGradient>
         <radialGradient id="ic-esfera-brilho" cx="0.5" cy="0.5" r="0.5">
           <stop offset="0" stopColor="#ffffff" stopOpacity={0.95} />
