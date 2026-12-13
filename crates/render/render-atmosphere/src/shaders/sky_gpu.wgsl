@@ -233,36 +233,34 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
     if (astro_on && astro.moon_dir_rad.w > 0.0 && dot(dir, normalize(astro.moon_dir_rad.xyz)) > 0.96) {
         let mc = moon_disk_coords(dir);
         unoccluded = smoothstep(0.988, 1.004, mc.x);
-        // Coroa solar e cromosfera emergem suavemente durante a quase-totalidade e a totalidade.
+        // Coroa solar e cromosfera concentram-se em ~1–2 diâmetros solares (queda rápida ~100× em 1 raio) sobre fundo escuro.
         if (obsc > 0.85 && mc.x >= 0.992) {
             let tot_k = pow(smoothstep(0.85, 0.995, obsc), 2.2);
             let phi = atan2(mc.z, mc.y);
             let radial_r = max(mc.x - 1.0, 0.0);
             let phi_b = phi + 0.08 * sin(2.0 * phi) * radial_r;
-            // Streamers coronais assimétricos (7 raios em ângulos, larguras e alcances irregulares) + plumas polares finas.
             let angs = array<f32, 7>(0.18, 0.76, 1.52, -0.34, -1.28, 2.58, -2.42);
-            let sigs = array<f32, 7>(0.17, 0.12, 0.22, 0.14, 0.19, 0.15, 0.21);
-            let lens = array<f32, 7>(2.6, 3.8, 1.7, 3.2, 2.1, 3.5, 1.9);
-            let amps = array<f32, 7>(1.05, 0.72, 1.20, 0.85, 0.95, 0.78, 1.10);
+            let sigs = array<f32, 7>(0.09, 0.07, 0.13, 0.08, 0.11, 0.08, 0.12);
+            let lens = array<f32, 7>(0.95, 1.35, 0.75, 1.18, 0.85, 1.25, 0.80);
+            let amps = array<f32, 7>(0.42, 0.28, 0.50, 0.34, 0.38, 0.30, 0.45);
             var rays = 0.0;
             for (var si = 0u; si < 7u; si = si + 1u) {
                 var dphi = abs(phi_b - angs[si]);
                 dphi = min(dphi, TAU - dphi);
-                let w = sigs[si] * (1.0 + 0.12 * radial_r);
+                let w = sigs[si] * (1.0 + 0.08 * radial_r);
                 let prof = exp(-(dphi * dphi) / (2.0 * w * w));
-                rays += amps[si] * prof * exp(-radial_r * (1.05 / lens[si]));
+                rays += amps[si] * prof * exp(-radial_r * (4.2 / lens[si]));
             }
-            let polar_mask = smoothstep(0.55, 0.92, abs(sin(phi)));
-            let plumes = polar_mask * (0.45 * pow(0.5 + 0.5 * cos(phi * 19.0 + 0.4), 3.0) + 0.25 * pow(0.5 + 0.5 * cos(phi * 31.0 - 1.1), 4.0)) * exp(-radial_r * 2.2);
-            let inner_ring = exp(-radial_r * 16.5) * 1.25;
-            let outer_fade = 1.0 - smoothstep(4.8, 8.8, mc.x);
-            let k_corona = (inner_ring + rays * 0.92 + plumes) * outer_fade;
-            // Cromosfera branca-rosada/violeta colada à borda lunar + proeminências estreitas discretas.
-            let prom = (exp(-pow(min(abs(phi - 0.82), TAU - abs(phi - 0.82)) / 0.045, 2.0))
-                      + exp(-pow(min(abs(phi + 1.95), TAU - abs(phi + 1.95)) / 0.038, 2.0)) * 0.85
-                      + exp(-pow(min(abs(phi - 2.35), TAU - abs(phi - 2.35)) / 0.040, 2.0)) * 0.70) * exp(-radial_r * 24.0);
-            let chromo = (exp(-radial_r * 52.0) * smoothstep(0.96, 1.0, obsc)) * vec3<f32>(2.1, 0.38, 2.15)
-                       + prom * smoothstep(0.98, 1.0, obsc) * vec3<f32>(2.4, 0.35, 1.55);
+            let polar_mask = smoothstep(0.58, 0.94, abs(sin(phi)));
+            let plumes = polar_mask * (0.18 * pow(0.5 + 0.5 * cos(phi * 19.0 + 0.4), 3.0) + 0.11 * pow(0.5 + 0.5 * cos(phi * 31.0 - 1.1), 4.0)) * exp(-radial_r * 5.2);
+            let inner_ring = 1.45 * exp(-radial_r * 11.5) + 0.32 * exp(-radial_r * 5.0);
+            let outer_fade = 1.0 - smoothstep(2.6, 4.2, mc.x);
+            let k_corona = (inner_ring + rays + plumes) * outer_fade;
+            let prom = (exp(-pow(min(abs(phi - 0.82), TAU - abs(phi - 0.82)) / 0.042, 2.0))
+                      + exp(-pow(min(abs(phi + 1.95), TAU - abs(phi + 1.95)) / 0.035, 2.0)) * 0.85
+                      + exp(-pow(min(abs(phi - 2.35), TAU - abs(phi - 2.35)) / 0.038, 2.0)) * 0.70) * exp(-radial_r * 32.0);
+            let chromo = (exp(-radial_r * 46.0) * smoothstep(0.96, 1.0, obsc)) * vec3<f32>(1.95, 0.36, 2.35)
+                       + prom * smoothstep(0.98, 1.0, obsc) * vec3<f32>(2.3, 0.34, 1.65);
             let corona_rad = (vec3<f32>(0.98, 1.00, 1.06) * k_corona + chromo) * (2400.0 * tot_k) * t;
             corona = corona_rad * smoothstep(0.992, 1.005, mc.x);
         }
@@ -362,13 +360,15 @@ fn night_sky_radiance(dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
         let sky_grad_col = mix(vec3<f32>(0.68, 0.82, 1.12), vec3<f32>(0.20, 0.42, 1.42), elev_k) * mix(1.05, 0.45, elev_k);
         let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate * 0.50) * sky_grad_col;
         out += m_scat;
-        // Faixa visível de extinção atmosférica junto ao horizonte no nascer lunar (cinturão crepuscular + bruma lunar).
+        // Faixa avermelhada de extinção só rente ao horizonte (< 0,7°), subindo rápido para céu azul-escuro de crepúsculo.
         let low_m = 1.0 - smoothstep(0.0, 0.16, max(moon_d.z, 0.0));
-        let ext_band = exp(-max(dir.z, 0.0) * 32.0) * smoothstep(-0.008, 0.006, dir.z) * low_m;
         let twi_haze = smoothstep(-0.18, -0.04, sun.z) * (1.0 - smoothstep(-0.01, 0.06, sun.z));
-        let forward_m = pow(max(dot(dir, moon_d), 0.0), 6.0);
-        let hor_col = mix(vec3<f32>(0.16, 0.19, 0.28), vec3<f32>(0.42, 0.24, 0.15), forward_m);
-        out += hor_col * (ext_band * (0.25 + 1.45 * twi_haze) * moon_gate);
+        let ext_band = exp(-max(dir.z, 0.0) * 165.0) * smoothstep(-0.004, 0.003, dir.z) * low_m;
+        let forward_m = pow(max(dot(dir, moon_d), 0.0), 4.0);
+        let hor_red = mix(vec3<f32>(0.90, 0.35, 0.25), vec3<f32>(3.6, 0.95, 0.32), forward_m);
+        out += hor_red * (ext_band * (0.25 + 1.25 * twi_haze) * moon_gate);
+        let twi_blue = vec3<f32>(0.35, 0.95, 2.85) * smoothstep(0.002, 0.024, dir.z) * twi_haze * low_m;
+        out += twi_blue * moon_gate;
         // Auréola circunlunar sutil em ar limpo (zera quando a lua escurece em eclipses totais).
         let mc = moon_disk_coords(dir);
         let halo_r = select(
@@ -526,13 +526,15 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     if (astro.night_params.w > 0.5) {
         let twi_fade = smoothstep(-0.26, -0.07, sun.z);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
-        let ecl_dim = select(1.0, max(1.0 - 0.9998 * pow(obsc, 1.35), 0.0002), obsc > 0.001);
+        let ecl_dim = select(1.0, max(1.0 - 0.99984 * pow(obsc, 1.35), 0.00016), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;
-        // Crepúsculo náutico: abaixo de −4° de sol o fundo passa para azul-ozônio profundo (sem tom roxo).
-        if (sun.z < -0.06) {
-            let deep_twi = smoothstep(-0.06, -0.15, sun.z);
+        // Crepúsculo náutico/oposto ao poente: mantém azul-escuro profundo em vez de marrom ou roxo.
+        if (sun.z < -0.025) {
+            let anti_sun = clamp(0.5 - 0.5 * dot(normalize(vec2<f32>(dir.x, dir.y) + vec2<f32>(1e-5, 0.0)), normalize(vec2<f32>(sun.x, sun.y) + vec2<f32>(1e-5, 0.0))), 0.0, 1.0);
+            let k_twi = smoothstep(-0.025, -0.075, sun.z) * anti_sun + smoothstep(-0.06, -0.15, sun.z) * (1.0 - anti_sun);
             let s_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-            sky_rgb = mix(sky_rgb, s_lum * vec3<f32>(0.08, 0.32, 1.24) * 0.60, 0.98 * deep_twi);
+            let up_blue = smoothstep(0.005, 0.045, max(dir.z, 0.0));
+            sky_rgb = mix(sky_rgb, s_lum * vec3<f32>(0.08, 0.32, 1.24) * 0.62, 0.98 * k_twi * mix(0.65, 1.0, up_blue));
         }
         if (obsc > 0.88) {
             let ecl_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
@@ -578,10 +580,15 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     }
     sky_rgb = sunset_warmth_impl(layered_zenith(sky_rgb, dir, sun), dir, sun, true);
     if (astro.night_params.w > 0.5) {
-        let twi_fade = smoothstep(-0.31, -0.14, sun.z);
+        let twi_fade = smoothstep(-0.14, -0.02, sun.z);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
-        let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
+        let ecl_dim = select(1.0, max(1.0 - 0.99984 * pow(obsc, 1.35), 0.00016), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;
+        if (sun.z < -0.025) {
+            let k_twi = smoothstep(-0.025, -0.10, sun.z);
+            let s_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+            sky_rgb = mix(sky_rgb, s_lum * vec3<f32>(0.12, 0.34, 1.15) * 0.45, 0.95 * k_twi);
+        }
         sky_rgb += night_sky_radiance(dir, sun);
     }
     let radiance = sky_rgb * sky.geometry.w;
