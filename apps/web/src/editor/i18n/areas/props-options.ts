@@ -3,6 +3,8 @@
 export const PT_PROPS_OPTIONS = {
   // Barra de opções — geral
   pro_tool_options: 'Opções da ferramenta',
+  pro_shaft_base: 'Base do poço',
+  pro_shaft_top: 'Topo do poço',
   pro_settings_in_props: 'Configurações em Propriedades',
   pro_area_plan_note: 'Planta de área — anotação',
   pro_auto_dim_title: 'Cotas automáticas da planta de área ativa',
@@ -418,6 +420,8 @@ export const PT_PROPS_OPTIONS = {
 export const EN_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Options bar — general
   pro_tool_options: 'Tool options',
+  pro_shaft_base: 'Shaft base',
+  pro_shaft_top: 'Shaft top',
   pro_settings_in_props: 'Settings in Properties',
   pro_area_plan_note: 'Area plan — annotation',
   pro_auto_dim_title: 'Automatic dimensions of the active area plan',
@@ -833,6 +837,8 @@ export const EN_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 export const ES_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Barra de opciones — general
   pro_tool_options: 'Opciones de la herramienta',
+  pro_shaft_base: 'Base del pozo',
+  pro_shaft_top: 'Parte superior del pozo',
   pro_settings_in_props: 'Configuración en Propiedades',
   pro_area_plan_note: 'Plano de área — anotación',
   pro_auto_dim_title: 'Cotas automáticas de la planta de área activa',
@@ -1248,6 +1254,8 @@ export const ES_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 export const DE_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Optionsleiste — allgemein
   pro_tool_options: 'Werkzeugoptionen',
+  pro_shaft_base: 'Schachtbasis',
+  pro_shaft_top: 'Schachtoberseite',
   pro_settings_in_props: 'Einstellungen in Eigenschaften',
   pro_area_plan_note: 'Bereichsplan — Beschriftung',
   pro_auto_dim_title: 'Automatische Bemaßung des aktiven Bereichsplans',
@@ -1663,6 +1671,8 @@ export const DE_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 export const FR_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Barre d'options — général
   pro_tool_options: "Options de l'outil",
+  pro_shaft_base: 'Base de la trémie',
+  pro_shaft_top: 'Haut de la trémie',
   pro_settings_in_props: 'Paramètres dans Propriétés',
   pro_area_plan_note: 'Plan de zone — annotation',
   pro_auto_dim_title: 'Cotes automatiques du plan de zone actif',
@@ -2078,6 +2088,8 @@ export const FR_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 export const IT_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Barra delle opzioni — generale
   pro_tool_options: 'Opzioni dello strumento',
+  pro_shaft_base: 'Base del pozzo',
+  pro_shaft_top: 'Sommità del pozzo',
   pro_settings_in_props: 'Impostazioni in Proprietà',
   pro_area_plan_note: 'Pianta di area — annotazione',
   pro_auto_dim_title: 'Quote automatiche della pianta di area attiva',
@@ -2493,6 +2505,8 @@ export const IT_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
 export const PL_PROPS_OPTIONS: Record<keyof typeof PT_PROPS_OPTIONS, string> = {
   // Pasek opcji — ogólne
   pro_tool_options: 'Opcje narzędzia',
+  pro_shaft_base: 'Podstawa szybu',
+  pro_shaft_top: 'Góra szybu',
   pro_settings_in_props: 'Ustawienia we właściwościach',
   pro_area_plan_note: 'Plan obszaru — adnotacja',
   pro_auto_dim_title: 'Automatyczne wymiary aktywnego planu obszaru',

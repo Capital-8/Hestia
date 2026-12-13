@@ -178,6 +178,7 @@ export {
   type OpcoesTraco3D,
 } from './planoTresD.ts';
 export * from './traco3d.ts';
+export * from './snapMalha3d.ts';
 export * from './quadroZ.ts';
 export * from './modosFerramenta.ts';
 export * from './planoTrabalho3d.ts';
@@ -186,6 +187,9 @@ export * from './servicoSnap3d.ts';
 export * from './cotasTemporarias3d.ts';
 export * from './contorno3d.ts';
 export * from './contornoTool3d.ts';
+export * from './roomSeparatorTool3d.ts';
+export * from './abertura3d.ts';
+export * from './aberturaTool3d.ts';
 export * from './columnTool.ts';
 export * from './beamTool.ts';
 export * from './footingTool.ts';

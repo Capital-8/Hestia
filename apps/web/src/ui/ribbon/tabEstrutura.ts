@@ -50,9 +50,9 @@ export const TAB_ESTRUTURA: RibbonTab = {
     panel(
       'est-abertura',
       t('Abertura', 'Opening'),
-      soon(t('Shaft', 'Shaft'), 'shaft'),
+      tool('openingShaft', 'large', { label: t('Shaft', 'Shaft'), icon: 'shaft' }),
       stack(
-        soonS(t('Por face', 'By Face'), 'opening'),
+        tool('openingFace', 'small', { label: t('Por face', 'By Face'), icon: 'opening' }),
         soonS(t('Parede', 'Wall'), 'opening'),
         soonS(t('Vertical', 'Vertical'), 'opening'),
       ),
