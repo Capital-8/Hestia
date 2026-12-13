@@ -25,6 +25,7 @@ import {
 import { openingDimProvider, type OpeningDimSubject } from './dims/providers/opening.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
 import { TracoEsquadria3d, type PosicaoEsquadriaNaParede } from './openingTool3d.ts';
+import { TracoEsquadriaCorte } from './openingToolCorte.ts';
 import type { PointerInfo, SegmentoPrevia3D } from './types.ts';
 
 /**
@@ -73,6 +74,17 @@ export class OpeningTool extends ToolBase {
     colocar: (paredeId, offset, intencao) => this.place(paredeId, offset, intencao),
     dizer: (mensagem) => this.env.say(mensagem),
   });
+  /** Traço na vista de corte/elevação: parede apontada e posição ao longo dela pelo mapeamento único da vista. */
+  private readonly tcorte = new TracoEsquadriaCorte({
+    env: this.env,
+    lang: () => this.uiLang(),
+    tipo: () => this.id,
+    typeId: () => this.typeId(),
+    intencao: () => this.intent(1),
+    posicao: (paredeId, centro, nivelId, tolM) => this.posicaoNaParede(paredeId, centro, nivelId, tolM),
+    colocar: (paredeId, offset, intencao) => this.place(paredeId, offset, intencao),
+    dizer: (mensagem) => this.env.say(mensagem),
+  });
 
   constructor(env: ConstructorParameters<typeof ToolBase>[0], kind: 'door' | 'window') {
     super(env);
@@ -88,6 +100,7 @@ export class OpeningTool extends ToolBase {
     this.lastPointer = null;
     this.paredeRecusada = false;
     this.t3d.reiniciar();
+    this.tcorte.reiniciar();
   }
 
   protected busy(): boolean {
@@ -95,7 +108,7 @@ export class OpeningTool extends ToolBase {
   }
 
   blocked(): boolean {
-    return this.paredeRecusada || this.t3d.bloqueado();
+    return this.paredeRecusada || this.t3d.bloqueado() || this.tcorte.bloqueado();
   }
 
   private typeId(): string {
@@ -132,7 +145,7 @@ export class OpeningTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
-    return this.current || this.t3d.emAndamento() ? this.t('tl_inp_wall_offset') : null;
+    return this.current || this.t3d.emAndamento() || this.tcorte.emAndamento() ? this.t('tl_inp_wall_offset') : null;
   }
 
   /** Posição na parede pelas mesmas regras da planta (capturas, folga, sobreposição e perpendiculares). */
@@ -215,6 +228,11 @@ export class OpeningTool extends ToolBase {
     return p.ray3d !== undefined || p.hitZ !== undefined;
   }
 
+  /** A vista ativa é corte/elevação (o controlador entrega `(t, z)` no `raw`). */
+  private estCorte(): boolean {
+    return this.env.isSectionView?.() === true || !!this.env.section?.();
+  }
+
   /** Prévia da porta/janela na vista 3D (vão bruto nas duas faces + guias da base comum). */
   preview3d(): SegmentoPrevia3D[] {
     return this.t3d.previsao();
@@ -230,6 +248,18 @@ export class OpeningTool extends ToolBase {
       this.raw = p.raw;
       this.lastPointer = p;
       this.t3d.mover(p);
+      return;
+    }
+    if (this.estCorte()) {
+      this.items = [];
+      this.dimSubject = null;
+      this.current = null;
+      this.inf = null;
+      this.paredeRecusada = false;
+      this.raw = p.raw;
+      this.lastPointer = p;
+      this.tcorte.mover(p);
+      this.items = this.tcorte.previa();
       return;
     }
     this.items = [];
@@ -400,6 +430,11 @@ export class OpeningTool extends ToolBase {
       this.t3d.clique(p);
       return;
     }
+    if (this.estCorte()) {
+      this.tcorte.clique(p);
+      this.items = this.tcorte.previa();
+      return;
+    }
     this.move(p);
     if (this.current) this.place(this.current.wallId, this.current.offset);
   }
@@ -408,6 +443,7 @@ export class OpeningTool extends ToolBase {
     const v = parseQuantityText(text, unitsOf(this.env.project()), 'length');
     if (v === null) return false;
     if (this.t3d.emAndamento()) return this.t3d.digitar(v);
+    if (this.estCorte()) return this.tcorte.digitar(v);
     if (!this.current) return false;
     const off = this.resolve(v, this.current.wallId);
     if (off === null) {

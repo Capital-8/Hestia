@@ -32,10 +32,10 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   stair: P('sim'), stairrun: P('sim'),
   // Parede desenha na vista 3D (onda 2): plano de trabalho, snaps e prévia iguais ao clique.
   wall: P('sim'),
-  // Pilar, viga e sapata inseridos direto na vista 3D (onda 2), pela base comum.
-  column: P('sim'), beam: P('sim'), footing: P('sim'),
-  // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada.
-  door: P('sim'), window: P('sim'),
+  // Pilar, viga e sapata inseridos direto na vista 3D (onda 2), pela base comum. A viga também desenha no corte/elevação.
+  column: P('sim'), beam: P('sim', true), footing: P('sim'),
+  // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada; no corte/elevação, na parede vista de frente ou cortada.
+  door: P('sim', true), window: P('sim', true),
   ramp: P('sim'), railing: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
   // Abertura na laje/piso/forro/telhado (onda 2): esboço na face e poço entre níveis.
   openingFace: P('sim'), openingShaft: P('sim'),
@@ -69,6 +69,12 @@ export function ferramentaFuncionaNaVista(id: ToolId, vista: VistaDaFerramenta):
 /** No 3D, a ferramenta é de desenho e ainda não existe aqui: o clique deve avisar em vez de selecionar. */
 export function precisaAvisoNoTresD(id: ToolId): boolean {
   return MODOS_DAS_FERRAMENTAS[id]?.tresD === 'nao';
+}
+
+/** No corte/elevação, a ferramenta não é suportada: o controlador mostra o aviso claro em vez de trocar de vista. */
+export function precisaAvisoCorte(id: ToolId): boolean {
+  const m = MODOS_DAS_FERRAMENTAS[id];
+  return !!m && !m.corte;
 }
 
 /** Ferramentas aceitas no corte e na elevação. */
