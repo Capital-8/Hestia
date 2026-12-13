@@ -87,11 +87,11 @@ impl SkyParams {
             horizon[1] * 0.65 + zenith[1] * 0.35,
             horizon[2] * 0.65 + zenith[2] * 0.35,
         ];
-        // 0.2.9 — céu em camadas: no poente (sol abaixo de ~9°) a luz do céu e do sol na cena aquece junto
-        // com o céu visto (interiores dourados). Céu de sempre e meio-dia: valores exatamente os de antes.
+        // 0.2.9 — céu em camadas: no poente (sol abaixo de ~13°) a luz do céu e do sol na cena aquece para
+        // dourado/âmbar verdadeiro (não bege nem rosado). Céu de sempre e meio-dia: valores exatamente os de antes.
         let (mut sun_color, mut zenith, mut horizon, mut irradiance) = (sun_color, zenith, horizon, irradiance);
         if settings.atmosphere.clouds.is_layered() {
-            let k = (1.0 - solar::ramp(sun.elevation, -1.0, 9.0)) * solar::ramp(sun.elevation, -7.0, -2.0);
+            let k = (1.0 - solar::ramp(sun.elevation, 1.0, 13.0)) * solar::ramp(sun.elevation, -7.0, -2.0);
             if k > 0.0 {
                 let warm = |c: &mut [f32; 3], t: [f32; 3]| {
                     let lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
@@ -99,11 +99,11 @@ impl SkyParams {
                         c[i] += (lum * t[i] - c[i]) * k;
                     }
                 };
-                warm(&mut zenith, [1.5, 0.9, 0.65]);
-                warm(&mut horizon, [1.9, 0.83, 0.33]);
-                warm(&mut irradiance, [1.8, 0.85, 0.4]);
-                sun_color[1] *= 1.0 - 0.2 * k;
-                sun_color[2] *= 1.0 - 0.6 * k;
+                warm(&mut zenith, [1.55, 0.96, 0.38]);
+                warm(&mut horizon, [2.05, 1.08, 0.18]);
+                warm(&mut irradiance, [1.95, 1.04, 0.22]);
+                sun_color[1] *= 1.0 - 0.14 * k;
+                sun_color[2] *= 1.0 - 0.78 * k;
             }
         }
         let mut params = Self {

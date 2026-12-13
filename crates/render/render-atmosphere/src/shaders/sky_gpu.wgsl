@@ -207,17 +207,17 @@ fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
 }
 
 // 0.2.9 — luz do céu na cena (só a captura do IBL): no poente o céu inteiro banha a cena de luz dourada,
-// não só a faixa do horizonte. Mesmo portão do `sunset_warmth` (céu em camadas, sol abaixo de ~9°).
+// não só a faixa do horizonte. Mesmo portão do `sunset_warmth` (céu em camadas, sol abaixo de ~13°).
 fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     if (sky_look().z < 0.5) {
         return rgb;
     }
-    let k = (1.0 - smoothstep(-0.02, 0.16, sun.z)) * smoothstep(-0.12, -0.04, sun.z);
+    let k = (1.0 - smoothstep(0.017, 0.225, sun.z)) * smoothstep(-0.12, -0.04, sun.z);
     if (k <= 0.0) {
         return rgb;
     }
     let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    return mix(rgb, lum * vec3<f32>(1.75, 0.86, 0.48), 0.6 * k);
+    return mix(rgb, lum * vec3<f32>(1.92, 1.04, 0.22), 0.80 * k);
 }
 
 @fragment
