@@ -267,7 +267,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     // Céu do poente ilumina só as bordas muito finas, mantendo núcleos escuros contra o céu em brasa.
     let dusk_thin = 1.0 - 0.90 * smoothstep(0.18, 0.64, col.x);
     let glow = (frame.sun_light.rgb * vec3<f32>(2.15, 0.50, 0.08) * 0.008 + sky_lum * vec3<f32>(1.50, 0.36, 0.16) * 0.018 * dusk_twilight) * low_sun * (0.2 + 0.8 * (1.0 - rel)) * dusk_thin;
-    let dusk_depth = mix(1.0, 0.03, low_sun_a * (1.0 - overcast));
+    let dusk_depth = mix(mix(1.0, 0.03, low_sun_a * (1.0 - overcast)), 0.24, moon_night);
     let base_floor = mix(mix(0.18, 0.95, high_sun_clear), 0.18, overcast);
     let day_lift = mix(1.0, 3.10, high_sun_clear);
     let sky_day = mix(sky, vec3<f32>(sky_lum * 1.15, sky_lum * 1.16, max(sky.b, sky_lum * 1.20)), 0.65 * high_sun_clear);
@@ -354,8 +354,9 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let hf_l = clamp((p.z - base) / thick, 0.0, 1.0);
             let under = low_k * (1.0 - smoothstep(0.0, 0.35, hf_l));
             let overcast = smoothstep(0.6, 0.95, frame.cloud.z);
+            let moon_night_cu = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
             let sun_l = normalize3(vec3<f32>(sun.x, sun.y, max(sun.z, 0.035)));
-            let low_sun = 1.0 - smoothstep(-0.02, 0.22, sun.z);
+            let low_sun = (1.0 - smoothstep(-0.02, 0.22, sun.z)) * (1.0 - moon_night_cu);
             let near_fade = 1.0 - smoothstep(14000.0, 26000.0, t);
             let near_drama = 1.0 - smoothstep(5500.0, 11500.0, t);
             let fwd = smoothstep(0.50, 0.92, mu);
@@ -498,14 +499,15 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
             let hh = clamp((p.z - LY_ALTO_BASE_M) / LY_ALTO_THICK_M, 0.0, 1.0);
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_ALTO_SIGMA, mu);
             let sun_eff_a = select(sun_term, min(sun_term, vec3<f32>(0.55)), ly_live);
-            let low_sun_a = 1.0 - smoothstep(-0.02, 0.22, sun.z);
+            let moon_night_a = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
+            let low_sun_a = (1.0 - smoothstep(-0.02, 0.22, sun.z)) * (1.0 - moon_night_a);
             let sky_base_a = frame.sky_light_top.rgb;
             let sky_a_lum = dot(sky_base_a, vec3<f32>(0.2126, 0.7152, 0.0722));
             let sky_a_dusk = vec3<f32>(sky_a_lum * 0.55, sky_a_lum * 0.30, sky_a_lum * 0.40);
             let sky = mix(sky_base_a, sky_a_dusk, 0.85 * low_sun_a) * mix(1.0, 1.25, hh);
             let alto_tint = mix(vec3<f32>(1.0), vec3<f32>(select(2.80, 1.35, ly_live), 0.52, 0.06), low_sun_a * (1.0 - 0.45 * hh));
             let fwd_a = pow(max(mu, 0.0), 4.0);
-            let alto_amb_scale = mix(1.0, 0.35, low_sun_a);
+            let alto_amb_scale = mix(mix(1.0, 0.35, low_sun_a), 0.28, moon_night_a);
             let alto_ratio = min(pow(vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w), vec3<f32>(0.5)), vec3<f32>(select(3.0, 1.8, ly_live)));
             let source = sun_eff_a * frame.sun_light.rgb * alto_tint * alto_ratio * (1.0 + select(2.0, 0.35, ly_live) * fwd_a * out.transmittance)
                 + (1.0 + 0.9 * max(mu, 0.0) * max(mu, 0.0)) * CLOUD_AMBIENT * alto_amb_scale * (sky * (0.55 + 0.45 * hh) + frame.ground_light.rgb * mix(vec3<f32>(1.0), vec3<f32>(1.15, 0.50, 0.35), low_sun_a) * 0.15 * (1.0 - hh));
@@ -694,14 +696,14 @@ fn march_layers(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
     let moon_night_top = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
     if (moon_night_top > 0.01 && sun.z > -0.02 && mu > 0.75) {
         let tot_tau = out.cumulus_tau + out.cirrus_tau;
-        let thin_bell = tot_tau * exp(-tot_tau * 1.15);
+        let thin_bell = tot_tau * exp(-tot_tau * 0.95);
         if (thin_bell > 1e-4) {
             let theta = acos(clamp(mu, -1.0, 1.0));
-            let inner = exp(-theta * 26.0) * vec3<f32>(1.15, 0.96, 0.74);
-            let ring_w = exp(-theta * 18.0) * smoothstep(0.008, 0.024, theta);
+            let inner = exp(-theta * 24.0) * vec3<f32>(1.18, 0.94, 0.66);
+            let ring_w = exp(-theta * 14.0) * smoothstep(0.006, 0.022, theta);
             let rainbow = 0.5 + 0.5 * vec3<f32>(cos(theta * 54.0), cos(theta * 64.0), cos(theta * 76.0));
             let ci_halo = exp(-pow((theta - 0.384) / 0.032, 2.0)) * (out.cirrus_tau * exp(-out.cirrus_tau)) * vec3<f32>(0.90, 0.96, 1.05);
-            out.radiance += (inner + rainbow * ring_w * 0.65 + ci_halo) * frame.sun_light.rgb * (2.6 * thin_bell * moon_night_top);
+            out.radiance += (inner + rainbow * ring_w * 1.25 + ci_halo) * frame.sun_light.rgb * (16.0 * thin_bell * moon_night_top);
         }
     }
     if (fade > 0.001) {

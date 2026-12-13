@@ -369,12 +369,15 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         let base = exposure_ev_limit_for(expo_mode, daylight);
         base + (16.0 - base) * night_ramp
     };
-    let night_ev_cap = if night_ramp <= 0.0 {
-        None
-    } else {
+    let night_ev_cap = if night_ramp > 0.0 {
+        // Preserva o breu realista da noite: lua cheia fica ~4 stops abaixo da luz do dia (~0,2 lx vs 100 000 lx).
         let moon_gain = (e_moon / 0.05).clamp(0.0, 1.0);
-        let scene_lit = if has_lamps { 1.0 } else { moon_gain };
-        Some(1.8 + (7.5 - 1.8) * scene_lit)
+        Some(if has_lamps { 5.8 } else { 1.8 + 1.1 * moon_gain })
+    } else if solar_obsc > 0.92 {
+        // Totalidade solar: evita que a auto-exposição em telefoto clareie o fundo para cinza claro.
+        Some(0.8)
+    } else {
+        None
     };
     let night_look_strength = if settings.atmosphere.grade.effective_night_look() && night_ramp > 0.0 {
         let ecl_preserve = (1.0 - celestial.eclipse.lunar_umbral_magnitude.clamp(0.0, 1.0) as f32 * 0.92).max(0.08);
