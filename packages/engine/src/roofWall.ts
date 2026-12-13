@@ -121,18 +121,18 @@ function curveBreakpoints(L: number, covered: (t: number) => boolean): number[] 
 }
 
 /**
- * Perfil superior de uma parede reta anexada ao telhado (decisão 0008, item 6): a cota do topo é a face INFERIOR do telhado
- * ao longo do eixo (cota da face superior menos a espessura total), relativa à base `baseZ`. Só o trecho do eixo coberto
- * pelo telhado segue o telhado; o trecho sem telhado fica na altura normal `normalTop` (absoluta), com um degrau no limite.
- * Amostras: extremos do eixo, cada divisa entre águas e cada borda do telhado que o eixo cruza, e um ponto médio entre duas
- * amostras seguidas. Entre telhados que cobrem o mesmo ponto vale a face inferior mais baixa acima da base da parede (o
- * telhado pode estar em qualquer nível: ver `axisRoofs`). Sem nenhum trecho coberto, null (a parede segue a altura normal).
- * Parede curva não usa perfil. `half` > 0 (metade da espessura, `Wall.attachTopRoofFull`): o topo vale o ponto mais baixo
- * entre o eixo e as duas faces. Nas divisas entre águas o perfil ganha quebra onde o eixo cruza; o corte exato pelas
- * faces é conservador (a parede nunca fura a água; sobra no máximo inclinação × meia espessura na face mais alta).
+ * Perfil superior de uma parede (reta ou curva) anexada ao telhado (decisão 0008, item 6): a cota do topo é a face
+ * INFERIOR do telhado ao longo do eixo (cota da face superior menos a espessura total), relativa à base `baseZ`. Só o
+ * trecho do eixo coberto pelo telhado segue o telhado; o trecho sem telhado fica na altura normal `normalTop` (absoluta),
+ * com um degrau no limite. Amostras: extremos do eixo, cada divisa entre águas e cada borda do telhado que o eixo cruza,
+ * e um ponto médio entre duas amostras seguidas; na parede curva, amostras a cada passo do arco e as entradas/saídas do
+ * telhado. Entre telhados que cobrem o mesmo ponto vale a face inferior mais baixa acima da base da parede (o telhado pode
+ * estar em qualquer nível: ver `axisRoofs`). Sem nenhum trecho coberto, null (a parede segue a altura normal).
+ * `half` > 0 (metade da espessura, `Wall.attachTopRoofFull`): o topo vale o ponto mais baixo entre o eixo e as duas faces.
+ * Nas divisas entre águas o perfil ganha quebra onde o eixo cruza; o corte exato pelas faces é conservador (a parede nunca
+ * fura a água; sobra no máximo inclinação × meia espessura na face mais alta).
  */
 export function roofWallProfile(w: Wall, roofs: ResolvedRoof[], baseZ: number, normalTop: number, half = 0, pick: RoofBottomPick = 'min'): ProfilePoint[] | null {
-  if (w.sag !== 0) return null;
   const ax = axisRoofs(w, roofs, baseZ, half, pick);
   if (!ax) return null;
   const { L, bps, bottomAt } = ax;

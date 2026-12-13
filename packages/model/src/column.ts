@@ -20,6 +20,11 @@ export interface ColumnType {
   cost: number;
 }
 
+/** Corte do pilar no alvo anexado (comando Anexar topo/base): corta o pilar, corta o alvo ou não corta. */
+export type ColumnAttachCut = 'column' | 'target' | 'none';
+/** Justificação do pilar no alvo: face de baixo, meio ou face de cima do alvo. */
+export type ColumnAttachJustify = 'min' | 'center' | 'max';
+
 export interface Column {
   id: Id;
   kind: 'column';
@@ -34,6 +39,20 @@ export interface Column {
   mark: string;
   comments: string;
   order: number;
+  /** Base anexada ao piso ou laje do nível (face superior no ponto do pilar). Ausente = false. */
+  attachBottomToFloor?: boolean;
+  /** Topo anexado ao piso/laje do nível de topo (face inferior no ponto do pilar). Ausente = false. */
+  attachTopToFloor?: boolean;
+  /** Topo anexado ao telhado (face inferior; `attachTopRoofId` escolhe um telhado). Ausente = false. */
+  attachTopToRoof?: boolean;
+  /** Telhado escolhido; ausente = qualquer um que cubra o ponto do pilar. */
+  attachTopRoofId?: Id;
+  /** Recorte no anexo: corta o pilar (padrão), corta o alvo ou não corta. Só intenção: o corpo é o mesmo. */
+  attachCut?: ColumnAttachCut;
+  /** Justificação no alvo: mínimo (face de baixo), meio (centro da espessura) ou máximo (face de cima). */
+  attachJustify?: ColumnAttachJustify;
+  /** Afastamento (m) do topo/base até a face de referência do alvo. Positivo afasta para dentro do pilar. */
+  attachOffset?: number;
 }
 
 export function columnTypes(lang: Lang = 'pt'): ColumnType[] {

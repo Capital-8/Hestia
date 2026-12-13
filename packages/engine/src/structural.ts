@@ -25,6 +25,10 @@ import {
   type Id,
   type Project,
 } from '@hestia/model';
+import { resolveAllFloors, type ResolvedFloor } from './floors.ts';
+import { resolveAllRoofs, roofThickness, roofTopAt, type ResolvedRoof } from './roofs.ts';
+import { resolveAllSlabs, type ResolvedSlab } from './slabs.ts';
+import { facesAt } from './wallAttach.ts';
 
 /** Pilar resolvido em planta e cota, com geometria e quantitativos calculados. */
 export interface ResolvedColumn {
@@ -68,12 +72,67 @@ export interface ResolvedFooting {
   cost: number;
 }
 
+/**
+ * Cota da base e do topo do pilar com os anexos (comando Anexar topo/base): piso/laje na base, piso/laje ou telhado no
+ * topo, com justificação (face de baixo, meio ou de cima do alvo) e afastamento. O pilar é medido no seu ponto (é uma
+ * peça pontual em planta). Sem anexos, é a cota do modelo (`columnElevationSpan`). Nunca lança.
+ */
+export function columnZRange(
+  p: Project,
+  c: Column,
+  floors: ResolvedFloor[] = resolveAllFloors(p),
+  slabs: ResolvedSlab[] = resolveAllSlabs(p),
+  roofs?: ResolvedRoof[],
+): { z0: number; z1: number; height: number } {
+  const nominal = columnElevationSpan(p, c);
+  let z0 = nominal.z0;
+  let z1 = nominal.z1;
+  const offset = c.attachOffset ?? 0;
+  if (c.attachBottomToFloor === true) {
+    const faces = facesAt(c.levelId, c.at, floors, slabs);
+    if (faces.tops.length) z0 = Math.max(...faces.tops) + offset;
+  }
+  if (c.attachTopToRoof === true) {
+    const list = roofs ?? resolveAllRoofs(p);
+    const rs = c.attachTopRoofId ? list.filter((r) => r.roofId === c.attachTopRoofId) : list;
+    let bottom: number | null = null;
+    let top: number | null = null;
+    for (const r of rs) {
+      const face = roofTopAt(r, c.at);
+      if (face === null) continue;
+      const b = face - roofThickness(r);
+      if (b <= z0 + 0.01) continue;
+      if (bottom === null || b < bottom) {
+        bottom = b;
+        top = face;
+      }
+    }
+    if (bottom !== null && top !== null) {
+      const j = c.attachJustify ?? 'min';
+      z1 = (j === 'max' ? top : j === 'center' ? (bottom + top) / 2 : bottom) + offset;
+    }
+  } else if (c.attachTopToFloor === true && c.topLevelId) {
+    const faces = facesAt(c.topLevelId, c.at, floors, slabs);
+    if (faces.bottoms.length && faces.tops.length) {
+      const lo = Math.min(...faces.bottoms);
+      const hi = Math.max(...faces.tops);
+      const j = c.attachJustify ?? 'min';
+      z1 = (j === 'max' ? hi : j === 'center' ? (lo + hi) / 2 : lo) + offset;
+    }
+  }
+  const height = Math.max(0.05, z1 - z0);
+  return { z0, z1: z0 + height, height };
+}
+
 /** Resolve pilares de um nível com polígono, cota (z0..z1), volume, fôrma e custo. */
 export function resolveColumnsOnLevel(p: Project, levelId: Id): ResolvedColumn[] {
+  const floors = resolveAllFloors(p);
+  const slabs = resolveAllSlabs(p);
+  const roofs = resolveAllRoofs(p);
   return columnsOnLevel(p, levelId).map((c) => {
     const type = findColumnType(p, c.typeId);
     const polygon = columnPolygon(c, type);
-    const { z0, z1, height } = columnElevationSpan(p, c);
+    const { z0, z1, height } = columnZRange(p, c, floors, slabs, roofs);
     const sectionArea = columnSectionArea(type);
     const volume = sectionArea * height;
     const areaFormwork = columnSectionPerimeter(type) * height;

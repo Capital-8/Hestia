@@ -460,7 +460,8 @@ export function resolveLevelTs(p: Project, levelId: Id, cache: ResolveCache = sh
     for (const f of group) {
       const z = wz.get(f.wall.id)!;
       const camadas = core.layers.get(f.wall.id) ?? [];
-      const layers = withProfile(withBottomProfile(camadas, f, z.bottomProfile), f, z.profile);
+      const ends = estrutura.ends.get(f.wall.id)!;
+      const layers = withProfile(withBottomProfile(camadas, f, ends, z.bottomProfile), f, ends, z.profile);
       const rw: ResolvedWall = {
         wallId: f.wall.id,
         a: f.a,

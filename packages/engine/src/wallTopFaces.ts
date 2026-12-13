@@ -52,7 +52,7 @@ const arcSteps = (length: number): number => Math.max(8, Math.min(64, Math.ceil(
 
 /** Altura do topo (relativa à base) em cada ponto do perfil. */
 function stations(f: WallFrame, height: number, profile: ProfilePoint[] | undefined): Array<{ t: number; h: number }> {
-  if (profile && profile.length >= 2 && !f.arc) return profile.map((q) => ({ t: q.t, h: q.h }));
+  if (profile && profile.length >= 2) return profile.map((q) => ({ t: q.t, h: q.h }));
   if (f.arc) {
     const n = arcSteps(f.length);
     return Array.from({ length: n + 1 }, (_, i) => ({ t: (f.length * i) / n, h: height }));
