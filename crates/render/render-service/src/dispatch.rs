@@ -517,6 +517,15 @@ pub struct Tick {
     pub ack_timeout: Option<u32>,
 }
 
+/// Destaque de material pedido pelo conta-gotas (`render.highlight.set`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HighlightState {
+    pub ids: std::collections::HashSet<String>,
+    pub mode: render_raster::highlight_cpu::Mode,
+    pub start_ms: u64,
+    pub revision: u32,
+}
+
 /// Estado da thread `control`.
 #[derive(Debug)]
 pub struct Dispatch {
@@ -529,6 +538,8 @@ pub struct Dispatch {
     first_scene: bool,
     camera_mode: CameraMode,
     perf_override: Option<(Option<EscolhaNivelMaquina>, Option<u32>)>,
+    highlight: Option<HighlightState>,
+    highlight_rev: u32,
     job: Option<String>,
     resync_id: u64,
     stats: DispatchStats,
@@ -547,6 +558,8 @@ impl Dispatch {
             first_scene: false,
             camera_mode: CameraMode::FollowHestia,
             perf_override: None,
+            highlight: None,
+            highlight_rev: 0,
             job: None,
             resync_id: 0,
             stats: DispatchStats::default(),
@@ -580,6 +593,7 @@ impl Dispatch {
         self.settings = SettingsState::new();
         self.overrides = OverrideStore::new();
         self.perf_override = None;
+        self.highlight = None;
         self.phase = SessionPhase::AwaitingScene;
         self.first_scene = false;
     }
@@ -683,6 +697,26 @@ impl Dispatch {
         }
         self.refresh_phase();
         Ok(change)
+    }
+
+    /// `render.highlight.set`: liga o destaque de material (lista vazia desliga). Fora do settings/hash.
+    pub fn set_highlight(&mut self, material_ids: &[String], mode: render_raster::highlight_cpu::Mode, now_ms: u64) {
+        if material_ids.is_empty() {
+            self.highlight = None;
+            return;
+        }
+        self.highlight_rev = self.highlight_rev.wrapping_add(1);
+        self.highlight = Some(HighlightState {
+            ids: render_raster::highlight_cpu::id_set(material_ids),
+            mode,
+            start_ms: now_ms,
+            revision: self.highlight_rev,
+        });
+    }
+
+    #[must_use]
+    pub const fn highlight(&self) -> Option<&HighlightState> {
+        self.highlight.as_ref()
     }
 
     /// Aplica preferência manual de desempenho (`render.perf.set`), fora do settings/hash.

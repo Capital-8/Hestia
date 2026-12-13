@@ -22,6 +22,7 @@ import {
 export {
   comandosAplicarMaterialNoElemento,
   comandosEditarMaterialNaInstancia,
+  comandosSubstituirMaterial,
   comandosTornarMaterialUnico,
 } from './materialAplicar.ts';
 
@@ -76,6 +77,11 @@ export interface OpcoesEscopoMaterial {
   substituirEmTodosElementos?: boolean;
   /** Nome opcional ao clonar material com Tornar único. */
   novoNome?: string;
+  /**
+   * Alcance do "Tornar único" em blocos e componentes: `'elemento'` troca todas as faces do elemento
+   * clicado que usam o material; `'face'` só a face (slot) clicada. Ausente = só a face clicada.
+   */
+  escopo?: 'elemento' | 'face';
 }
 
 /** Remove sufixo de sub-peça de entidade (`furn#0` -> `furn`). */
@@ -122,7 +128,11 @@ export function categoriaFiltroDoMaterial(m: Material): CategoriaFiltroBibliotec
 }
 
 /** Chave determinística (16 hex BLAKE3) de cache das esferas PBR (ignora `id`/`name`). */
-export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' | 'light' | 'dark'): string {
+export function hashCacheEsferaMaterial(
+  material: Material,
+  studio?: 'neutral' | 'light' | 'dark' | 'exterior',
+  forma?: { shape?: FormaMiniatura; yawDeg?: number },
+): string {
   const norm = normalizarMaterial(material);
   const payload = {
     color: norm.color.toLowerCase(),
@@ -131,11 +141,14 @@ export function hashCacheEsferaMaterial(material: Material, studio?: 'neutral' |
     category: norm.category ?? '',
     aparencia: norm.aparencia ?? null,
     ...(studio && studio !== 'neutral' ? { studio } : {}),
+    // Forma e giro só entram quando fogem do padrão (esfera sem giro): os hashes antigos continuam válidos.
+    ...(forma?.shape && forma.shape !== 'sphere' ? { shape: forma.shape } : {}),
+    ...(forma?.yawDeg ? { yaw: Math.round(forma.yawDeg) } : {}),
   };
   return blake3OfText(JSON.stringify(payload)).slice(0, 16);
 }
 
-function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ materialId: Id; origem: OrigemMaterialElemento }> {
+export function coletarMateriaisDeElemento(project: Project, el: Element): Array<{ materialId: Id; origem: OrigemMaterialElemento }> {
   const out: Array<{ materialId: Id; origem: OrigemMaterialElemento }> = [];
   const push = (materialId: Id | undefined, origem: OrigemMaterialElemento): void => {
     if (typeof materialId === 'string' && materialId.length > 0) {
@@ -315,4 +328,135 @@ export function resolverSlotInstancia(
   }
 
   return undefined;
+}
+
+/** Resumo de uso de um material no projeto: contagem para o aviso do conta-gotas. */
+export interface ResumoUsoMaterial {
+  materialId: Id;
+  /** Faces/camadas/slots que usam o material (cada ocorrência conta uma). */
+  faces: number;
+  elementos: number;
+  pavimentos: number;
+  elementIds: Id[];
+  levelIds: Id[];
+}
+
+/** Conta onde o material é usado: faces, elementos e pavimentos distintos. */
+export function resumirUsoMaterial(project: Project, materialId: Id): ResumoUsoMaterial {
+  const base = baseMaterialIdDe(materialId);
+  const elementIds: Id[] = [];
+  const levels = new Set<Id>();
+  let faces = 0;
+  for (const id of Object.keys(project.elements).sort()) {
+    const el = project.elements[id];
+    if (!el) continue;
+    const n = coletarMateriaisDeElemento(project, el).filter((i) => i.materialId === base).length;
+    if (n === 0) continue;
+    faces += n;
+    elementIds.push(el.id);
+    const direto = (el as { levelId?: Id }).levelId;
+    // Portas e janelas não têm pavimento próprio: valem o da parede hospedeira.
+    const hospedeira = (el as { wallId?: Id; hostId?: Id }).wallId ?? (el as { hostId?: Id }).hostId;
+    const lv = direto ?? (hospedeira ? (project.elements[hospedeira] as { levelId?: Id } | undefined)?.levelId : undefined);
+    if (typeof lv === 'string' && lv.length > 0) levels.add(lv);
+  }
+  return {
+    materialId: base,
+    faces,
+    elementos: elementIds.length,
+    pavimentos: levels.size,
+    elementIds,
+    levelIds: [...levels].sort(),
+  };
+}
+
+/** Slots (blocos/componentes) de um elemento cujo material efetivo é `materialId`. */
+export function slotsDoElementoComMaterial(project: Project, elementId: Id, materialId: Id): SlotId[] {
+  const base = baseMaterialIdDe(materialId);
+  const el = project.elements[baseEntityIdDe(elementId)];
+  const out: SlotId[] = [];
+  if (!el) return out;
+  if (el.kind === 'furniture') {
+    const furn = el as Furniture;
+    const asset = project.furniture?.assets[furn.assetId];
+    asset?.materials.forEach((fm, idx) => {
+      const slot = slotDeBloco(asset, idx);
+      const sob = furn.sobreposicoes?.[slot];
+      const efetivo = sob?.tipo === 'ref' ? sob.materialId : fm.name || `bloco:${slot}`;
+      if (efetivo !== undefined && baseMaterialIdDe(efetivo) === base && SLOT_RE.test(slot)) out.push(slot);
+    });
+  } else if (isComponent(el)) {
+    const comp = el as Component;
+    for (const v of Object.values(comp.values ?? {})) {
+      if (typeof v !== 'string' || !(v.startsWith('comp_') || v.startsWith('mat_'))) continue;
+      const slot = slotDeComponente(v);
+      const sob = comp.sobreposicoes?.[slot];
+      const efetivo = sob?.tipo === 'ref' ? sob.materialId : v;
+      if (baseMaterialIdDe(efetivo) === base && SLOT_RE.test(slot) && !out.includes(slot)) out.push(slot);
+    }
+    for (const [slot, sob] of Object.entries(comp.sobreposicoes ?? {})) {
+      if (sob.tipo === 'ref' && baseMaterialIdDe(sob.materialId) === base && SLOT_RE.test(slot) && !out.includes(slot)) out.push(slot);
+    }
+  }
+  return out;
+}
+
+/** Forma do objeto na miniatura: esfera, pano dobrado (tecido) ou placa com relevo (piso/revestimento). */
+export type FormaMiniatura = 'sphere' | 'cloth' | 'slab';
+
+/** Forma da miniatura por categoria: tecido = pano; madeira, pedra, concreto e cerâmica = placa; o resto = esfera. */
+export function formaMiniaturaDoMaterial(m: Pick<Material, 'id' | 'name' | 'category'>): FormaMiniatura {
+  const cat = categoriaDeMaterial(m);
+  if (cat === 'tecido') return 'cloth';
+  if (cat === 'madeira' || cat === 'pedra' || cat === 'concreto' || cat === 'ceramica' || cat === 'ceramicaPolida') return 'slab';
+  return 'sphere';
+}
+
+export type FiltroUsoBiblioteca = 'todos' | 'em-uso' | 'nao-usados';
+
+export interface FiltroBiblioteca {
+  busca?: string;
+  categoria?: CategoriaFiltroBiblioteca;
+  somenteFavoritos?: boolean;
+  uso?: FiltroUsoBiblioteca;
+}
+
+export interface ResultadoBiblioteca {
+  itens: Material[];
+  /** Contagens sobre o universo já filtrado por busca/categoria/favoritos (para os rótulos dos chips). */
+  contagens: { todos: number; emUso: number; naoUsados: number };
+}
+
+/**
+ * Filtra a biblioteca única de materiais: busca por nome/id, categoria, favoritos e uso no projeto
+ * (`Em uso` = algum elemento usa; `Não usados` = nenhum). Mesma função para o gerenciador, os componentes e
+ * o editor de móveis.
+ */
+export function filtrarBibliotecaMateriais(
+  materiais: readonly Material[],
+  usados: ReadonlySet<Id>,
+  favoritos: ReadonlySet<Id>,
+  filtro: FiltroBiblioteca = {},
+): ResultadoBiblioteca {
+  const q = (filtro.busca ?? '').trim().toLowerCase();
+  const base = materiais.filter((m) => {
+    if (filtro.categoria && filtro.categoria !== 'todos' && categoriaFiltroDoMaterial(m) !== filtro.categoria) return false;
+    if (filtro.somenteFavoritos && !favoritos.has(m.id)) return false;
+    if (q && !m.name.toLowerCase().includes(q) && !m.id.toLowerCase().includes(q)) return false;
+    return true;
+  });
+  const emUso = base.filter((m) => usados.has(m.id)).length;
+  const uso = filtro.uso ?? 'todos';
+  const itens = uso === 'em-uso' ? base.filter((m) => usados.has(m.id)) : uso === 'nao-usados' ? base.filter((m) => !usados.has(m.id)) : base;
+  return { itens, contagens: { todos: base.length, emUso, naoUsados: base.length - emUso } };
+}
+
+/** Ids de materiais em uso no projeto (elementos, tipos e sobreposições), a partir de [`listarMateriaisNaCena`]. */
+export function idsMateriaisEmUso(project: Project): Set<Id> {
+  return new Set(listarMateriaisNaCena(project).map((u) => u.materialId));
+}
+
+/** Hash de cache da miniatura exibida na UI: inclui a forma própria do material (esfera, pano ou placa) e o giro. */
+export function hashMiniaturaMaterial(material: Material, studio?: 'neutral' | 'light' | 'dark' | 'exterior', yawDeg = 0): string {
+  return hashCacheEsferaMaterial(material, studio, { shape: formaMiniaturaDoMaterial(material), yawDeg });
 }

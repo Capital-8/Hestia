@@ -7,7 +7,9 @@ import {
   comandosAplicarMaterialNoElemento,
   comandosEditarMaterialNaInstancia,
   comandosTornarMaterialUnico,
-  hashCacheEsferaMaterial,
+  formaMiniaturaDoMaterial,
+  hashMiniaturaMaterial,
+  type ResumoUsoMaterial,
   listarMateriaisNaCena,
   catalogoMateriais as catalogMaterialsOf,
   normalizarMaterial,
@@ -17,6 +19,9 @@ import {
   type Project,
 } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { useUi } from '../../editor/state.ts';
+import { acaoSubstituir, acaoTornarUnico, elementosQueUsam, resumoDoConta } from '../materiais/contaGotasAcoes.ts';
+import { registrarProvedorMiniaturas, useMiniaturasMateriais } from '../materiais/miniaturasMateriais.ts';
 import type { Lang } from '../../editor/i18n.ts';
 import {
   alternarContaGotasRender,
@@ -24,6 +29,7 @@ import {
   selecionarMaterialRender,
   useRenderView,
 } from '../../editor/renderView.ts';
+import { t as traduzir } from '../../editor/i18n.ts';
 import { emCampoEditavel } from '../../render/camera/input.ts';
 import type { IntegracaoRenderView } from '../../render/integracao/sessaoView.ts';
 import { criarLimitadorEsferaEditor, type PedidoEsferaMaterial } from '../../render/materiais/filaEsferas.ts';
@@ -143,6 +149,35 @@ export function useRenderViewMaterials(opts: {
   }, [integracao, materialsTabAtiva]);
 
   const sceneMaterials = useMemo(() => listarMateriaisNaCena(projeto), [projeto]);
+
+  // Miniaturas do motor para o gerenciador, os componentes e o editor de móveis (mesma fila e mesmo cache).
+  useEffect(() => {
+    const fila = integracao.filaEsferas();
+    useMiniaturasMateriais.getState().publicar(fila.snapshotUrls());
+    const unsub = fila.assinar(() => useMiniaturasMateriais.getState().publicar(fila.snapshotUrls()));
+    registrarProvedorMiniaturas({
+      solicitar: (mat, size, studio, yawDeg) => requestSphereRef.current?.(mat, size, studio, yawDeg),
+    });
+    return () => {
+      unsub();
+      registrarProvedorMiniaturas(null);
+    };
+  }, [integracao]);
+
+  // Conta-gotas: contagem do material capturado e destaque no palco enquanto a aba/painel está aberto.
+  const resumoUso: ResumoUsoMaterial | null = useMemo(
+    () => (s.pickedTarget ? resumoDoConta(projeto, s.pickedTarget.materialId) : null),
+    [projeto, s.pickedTarget],
+  );
+  const alvoDestaque = s.pickedTarget?.materialId ?? null;
+  useEffect(() => {
+    if (!materialsTabAtiva || !alvoDestaque) return;
+    integracao.destacarMaterial(alvoDestaque, 'pulse', s.pickedTarget?.sceneMaterialId ? [s.pickedTarget.sceneMaterialId] : []);
+    return () => {
+      integracao.destacarMaterial(null);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- o destaque segue o clique (alvo), não cada edição do projeto
+  }, [integracao, materialsTabAtiva, alvoDestaque, s.pickedTarget]);
   const catalogMaterials = useMemo(() => catalogMaterialsOf(lang), [lang]);
 
   const stateRef = useRef({
@@ -160,9 +195,11 @@ export function useRenderViewMaterials(opts: {
     catalogMaterials,
   };
 
+  const requestSphereRef = useRef<((mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark' | 'exterior', yawDeg?: number) => void) | null>(null);
   const requestSphere = useCallback(
-    (mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark'): void => {
-      const hash = hashCacheEsferaMaterial(mat, studio);
+    (mat: Material, size: 96 | 256, studio?: 'neutral' | 'light' | 'dark' | 'exterior', yawDeg = 0): void => {
+      const forma = formaMiniaturaDoMaterial(mat);
+      const hash = hashMiniaturaMaterial(mat, studio, yawDeg);
       const fila = integracao.filaEsferas();
       if (fila.obterUrl(hash, size)) return;
       const bundle = converterMaterialParaScene(editor.project, mat);
@@ -174,12 +211,16 @@ export function useRenderViewMaterials(opts: {
         textures: bundle.textures as unknown as Array<Record<string, unknown>>,
         catalogPresetId: mat.id,
         ...(studio && studio !== 'neutral' ? { studio } : {}),
+        ...(forma !== 'sphere' ? { forma } : {}),
+        ...(yawDeg ? { yawDeg } : {}),
       };
       if (size === 256) limitadorEsferaRef.current?.empurrar(pedido);
       else fila.solicitar(pedido);
     },
     [integracao],
   );
+
+  requestSphereRef.current = requestSphere;
 
   const applyMaterialToTarget = useCallback((mat: Material, alvo: AlvoMaterialElemento): void => {
     if (stateRef.current.somenteLeitura) return;
@@ -304,6 +345,40 @@ export function useRenderViewMaterials(opts: {
       materialId: res.novoMaterial.id,
     });
   }, []);
+  const onTornarUnicoEscopo = useCallback((escopo: 'elemento' | 'face') => {
+    const cur = stateRef.current;
+    if (cur.somenteLeitura || !cur.pickedTarget) return;
+    const base = resolverMaterialParaEdicao({
+      project: editor.project,
+      materialsMap: editor.project.materials,
+      sceneMaterials: cur.sceneMaterials,
+      catalog: cur.catalogMaterials,
+      selectedId: cur.selectedMaterialId ?? cur.pickedTarget.materialId,
+      pickedTarget: cur.pickedTarget,
+    });
+    const res = acaoTornarUnico(
+      editor.store,
+      cur.pickedTarget,
+      escopo,
+      (n) => traduzir(lang, 'matpro_copia_nome', { name: n }),
+      base,
+    );
+    if (res.materialId) selecionarMaterialRender(res.materialId, { ...cur.pickedTarget, materialId: res.materialId });
+  }, [lang]);
+  const onSubstituir = useCallback((mat: Material, soSelecionados: boolean) => {
+    const cur = stateRef.current;
+    if (cur.somenteLeitura || !cur.pickedTarget) return;
+    const de = cur.pickedTarget.materialId;
+    const sel = useUi.getState().selection as string[];
+    const res = acaoSubstituir(editor.store, de, mat, soSelecionados ? sel : undefined);
+    if (res.materialId) selecionarMaterialRender(mat.id, { ...cur.pickedTarget, materialId: mat.id });
+  }, []);
+  const onSelecionarTodos = useCallback(() => {
+    const alvo = stateRef.current.pickedTarget;
+    if (!alvo) return;
+    useUi.setState({ selection: elementosQueUsam(editor.project, alvo.materialId), selectedLevel: null });
+  }, []);
+  const onDesfazer = useCallback(() => editor.undo(), []);
   const onApplyCatalogMaterial = useCallback((mat: Material) => {
     const target = stateRef.current.pickedTarget;
     if (!target) return;
@@ -331,6 +406,11 @@ export function useRenderViewMaterials(opts: {
       onCommit,
       onMakeUnique,
       onApplyCatalogMaterial,
+      resumoUso,
+      onTornarUnicoEscopo,
+      onSubstituir,
+      onSelecionarTodos,
+      onDesfazer,
       onRequestSphere: requestSphere,
       onScrollActivity,
     }),
@@ -350,6 +430,11 @@ export function useRenderViewMaterials(opts: {
       onCommit,
       onMakeUnique,
       onApplyCatalogMaterial,
+      resumoUso,
+      onTornarUnicoEscopo,
+      onSubstituir,
+      onSelecionarTodos,
+      onDesfazer,
       requestSphere,
       onScrollActivity,
     ],

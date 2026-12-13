@@ -2,6 +2,8 @@ import { definirFitaPreset, definirMaterialDaFuncao, definirMaterialDoCorpo, typ
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Alternar, Botao } from '../kit/index.ts';
+import { ContaGotasPainel } from '../materiais/ContaGotasPainel.tsx';
+import { aplicarNaClicada, criarCopiaDoMaterial, resumoFamilia, substituirNaFamilia } from './contaGotasFamilia.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
@@ -23,10 +25,38 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
   const ferramenta = useFamilia((s) => s.ferramentaMaterial);
   const materialNaFace = useFamilia((s) => s.materialNaFace);
   const set = useFamilia.getState().set;
+  const contaGotas = useFamilia((s) => s.contaGotas);
 
   return (
     <div className="fam-grp">
       <div className="fam-gh">{t('famc_acab_material')}</div>
+      {contaGotas && modo3d === 'material_conta_gotas' ? (
+        <ContaGotasPainel
+          resumo={{ materialId: contaGotas.materialId, ...resumoFamilia(contaGotas.pecas), elementIds: contaGotas.pecas.map((u) => u.pecaId), levelIds: [] }}
+          nomeMaterial={materiais.lista.find((m) => m.id === contaGotas.materialId)?.name ?? contaGotas.materialId}
+          materiais={materiais.lista}
+          usados={new Set(contaGotas.pecas.length > 0 ? [contaGotas.materialId] : [])}
+          selecionados={0}
+          onEditar={() => set({ materialAtivo: contaGotas.materialId, ferramentaMaterial: 'pincel' })}
+          onTornarUnico={(escopo) => {
+            const base = materiais.lista.find((m) => m.id === contaGotas.materialId);
+            const clicada = contaGotas.clicada;
+            if (!base || !clicada) return;
+            const copia = criarCopiaDoMaterial(base, t('matpro_copia_nome', { name: base.name }));
+            executarPeca(t('matpro_tornar_unico'), (f) => aplicarNaClicada(f, clicada, escopo, copia.id));
+            set({ materialAtivo: copia.id, contaGotas: { ...contaGotas, materialId: copia.id, pecas: [] } });
+          }}
+          onSubstituir={(mat) => {
+            executarPeca(t('matpro_substituir'), (f) => substituirNaFamilia(f, contaGotas.pecas, mat.id));
+            set({ materialAtivo: mat.id, contaGotas: null });
+          }}
+          onSelecionarTodos={() => {
+            const ids = contaGotas.pecas.map((u) => u.pecaId);
+            set({ pecasSel: ids });
+          }}
+          onDesfazer={() => void useFamilia.getState().desfazer()}
+        />
+      ) : null}
       <div className="fam-hint">{t('fame_mat_dica')}</div>
       {cx !== undefined && (
         <>

@@ -22,6 +22,7 @@ import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteraca
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
+import { DestaqueMaterialPecas } from './destaqueMaterialPecas.ts';
 import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
 import { AlcasFamilia, type AlcaFamiliaVisual } from './alcasFamilia.ts';
 import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
@@ -283,6 +284,16 @@ export class VisualizadorFamilia {
     this.selecionadas = this.selecionada === null ? new Set() : new Set([this.selecionada]);
     this.aplicarSelecao();
     this.agendarDesenho();
+  }
+
+  private destaqueMaterial: DestaqueMaterialPecas | null = null;
+
+  /** Destaque verde (conta-gotas) nas peças dadas por índice da lista de `definirPecas`; `[]` desliga. */
+  definirDestaqueMaterial(indices: readonly number[]): void {
+    if (this.destruido) return;
+    this.destaqueMaterial ??= new DestaqueMaterialPecas(this.raiz, () => this.agendarDesenho());
+    const malhas = indices.flatMap((i) => (this.visuais[i] ? [this.visuais[i]!.mesh] : []));
+    this.destaqueMaterial.definir(malhas);
   }
 
   /** Realça VÁRIAS peças (índices da lista de `definirPecas`): Shift/Ctrl+clique. `[]` limpa. */

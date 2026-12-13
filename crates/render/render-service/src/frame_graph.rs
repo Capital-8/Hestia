@@ -441,6 +441,14 @@ fn next_capture_ev(frozen: Option<f32>, measured: Option<f32>) -> Option<f32> {
     frozen.filter(|ev| ev.is_finite()).or_else(|| measured.filter(|ev| ev.is_finite()))
 }
 
+/// Destaque de material para um quadro da prévia: ids base e opacidades já calculadas no tempo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct HighlightFrame {
+    pub ids: std::collections::HashSet<String>,
+    pub fill_alpha: f32,
+    pub outline_alpha: f32,
+}
+
 /// Frame renderizado: LDR RGBA8 (sRGB codificado pelo tonemap desde a W36) + estatísticas.
 /// `encode` não acontece aqui.
 #[derive(Debug, Clone)]
@@ -1275,6 +1283,10 @@ pub struct FrameGraph {
     /// Estado atual do grupo 1 binding 8: `true` = normal curvada do [`EdgesPass`]; `false` = normal
     /// do GBuffer. Só muda ao ligar/desligar o efeito (recria o bind group uma vez).
     edges_bound: bool,
+    /// Destaque de material (conta-gotas): máscara + composição sobre o `ldr`, só na prévia.
+    highlight_pass: render_raster::highlight::HighlightPass,
+    /// Destaque ativo para o próximo quadro da prévia (`None` = desligado, custo zero).
+    highlight: Option<HighlightFrame>,
     /// `shadow.csm` (F2.4); recriado só quando resolução ou cascatas mudam.
     shadow: ShadowMap,
     /// Luzes artificiais do `fs_direct` (W16a): grupo 3, contagem + storage de pontual/spot e área.
@@ -1909,6 +1921,7 @@ impl FrameGraph {
         let edges = EdgesPass::new(&mut gpu, width, height);
         let texture_bind = pipelines.texture_bind_group(&gpu.device, &targets, &targets.gbuffer_normal_rough.view);
         let edges_bound = false;
+        let highlight_pass = render_raster::highlight::HighlightPass::new(&gpu.device, &pipelines.frame_layout, render_raster::gbuffer::LDR_FORMAT, width, height);
         // Mapa de sombra mínimo (1 cascata de 1²) só para o grupo 2 existir; com sombra ligada o
         // `ensure` do frame o troca pelo tamanho do plano.
         let shadow = ShadowMap::new(&mut gpu, &pipelines, 1, 1);
@@ -1933,6 +1946,8 @@ impl FrameGraph {
             texture_bind,
             edges,
             edges_bound,
+            highlight_pass,
+            highlight: None,
             shadow,
             lights,
             ies_cache_key: None,
@@ -2165,6 +2180,12 @@ impl FrameGraph {
     /// atmosfera permanece (tabelas do céu, ruído e cache de nuvens), o IBL não refaz o pré-filtro
     /// e a exposição automática conserva o EV/histórico — trocar 0,5↔1,0 na prévia não faz as
     /// nuvens sumirem nem a exposição piscar.
+    /// Liga (`Some`) ou desliga (`None`) o destaque de material no `ldr` da prévia. Só guarda o estado:
+    /// nada é recriado nem recompilado, e a captura final nunca o desenha.
+    pub fn set_highlight(&mut self, frame: Option<HighlightFrame>) {
+        self.highlight = frame;
+    }
+
     pub fn resize(&mut self, width: u32, height: u32) {
         self.resize_with_render_scale(width, height, render_post::upscale_cpu::MOVING_RENDER_SCALE_MAX_PCT);
     }
@@ -2190,6 +2211,7 @@ impl FrameGraph {
         // W69: o alvo do chanfro é do tamanho interno; recria junto com os alvos.
         self.edges.resize(&mut self.gpu, width, height);
         self.edges_bound = false;
+        self.highlight_pass.resize(&self.gpu.device, width, height);
         self.texture_bind = self
             .pipelines
             .texture_bind_group(&self.gpu.device, &self.targets, &self.targets.gbuffer_normal_rough.view);
@@ -4867,6 +4889,31 @@ impl FrameGraph {
             .texture_bind_group_for_photo_views(&self.gpu.device, color_view, bloom_view, base_luma_view);
         self.tonemap.render(&mut encoder, &self.targets, &self.tonemap_uniform_bind, &tonemap_input);
         passes.push(PassRun::new("tonemap", PassStatus::Executed));
+
+        // 10b. destaque de material (conta-gotas): só na prévia (leitura assíncrona); a captura não o desenha.
+        if let (Some(highlight), Readback::Async | Readback::Present) = (self.highlight.as_ref(), &readback) {
+            let flags: Vec<bool> = upload
+                .material_ids
+                .iter()
+                .map(|id| !id.is_empty() && highlight.ids.contains(render_raster::highlight_cpu::base_id(id)))
+                .collect();
+            let draws = self.highlight_pass.record(
+                &self.gpu.device,
+                &self.gpu.queue,
+                &mut encoder,
+                &self.frame_bind,
+                &self.targets.gbuffer_depth_view,
+                &self.targets.ldr.view,
+                (self.display_width, self.display_height),
+                &project_draws,
+                &material_set,
+                &flags,
+                highlight.fill_alpha,
+                highlight.outline_alpha,
+                render_raster::highlight_cpu::HIGHLIGHT_RGB,
+            );
+            let _ = draws;
+        }
 
         // 11. encode: fora do frame time (a chamada é de quem consome o frame).
         passes.push(PassRun::new("encode", PassStatus::OutsideFrame));

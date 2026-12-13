@@ -18,6 +18,7 @@ import {
 } from '@hestia/model';
 import type { CliqueFace3D, CliqueVao3D, SondaClique3D } from '@hestia/render';
 import type { Dict } from '../../editor/i18n.ts';
+import { usosDoMaterial } from './contaGotasFamilia.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
@@ -156,7 +157,8 @@ export function tratarSonda3D(
     if (capturar) {
       const daFace = faceSonda === null ? undefined : peca.faces?.[faceSonda]?.material;
       const mat = daFace ?? peca.material ?? 'comp_carvalho';
-      st.set({ materialAtivo: mat });
+      const usos = usosDoMaterial(pecas, mat);
+      st.set({ materialAtivo: mat, contaGotas: { materialId: mat, pecas: usos, clicada: { pecaId: peca.id, face: faceSonda } } });
       useAvisoDesfazer.getState().mostrar(t('fame_mat_capturado', { nome: mat }), () => {}, 2500);
       return;
     }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactElement } from 'react';
 import { createPortal } from 'react-dom';
-import { ACABAMENTOS_MOVEIS, MATERIAIS_PACOTE_MOVEIS } from '@hestia/model';
+import { ACABAMENTOS_MOVEIS, MATERIAIS_PACOTE_MOVEIS, listarMateriaisNaCena, normalizarMaterial, type Material } from '@hestia/model';
+import { SeletorMateriais } from './materiais/SeletorMateriais.tsx';
 import { useProject } from '../editor/controller.ts';
 import { combinarMateriaisComPacote } from '../editor/garantirMateriaisPacote.ts';
 import { useT } from '../editor/i18n.ts';
@@ -47,8 +48,7 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
     ];
   }, [lang, materiais]);
   const [aberto, setAberto] = useState(false);
-  const [ativo, setAtivo] = useState(0);
-  const [pos, setPos] = useState<CSSProperties>({});
+    const [pos, setPos] = useState<CSSProperties>({});
   const botao = useRef<HTMLButtonElement>(null);
   const lista = useRef<HTMLDivElement>(null);
   const atual = misto ? null : itens.find((i) => i.id === valor) ?? null;
@@ -60,8 +60,6 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
     const sobe = abaixo < 180 && r.top > abaixo;
     const altura = Math.max(120, Math.min(320, sobe ? r.top - 8 : abaixo));
     setPos({ left: r.left, width: Math.max(r.width, 200), maxHeight: altura, ...(sobe ? { bottom: window.innerHeight - r.top + 2 } : { top: r.bottom + 2 }) });
-    const i = itens.findIndex((x) => x.id === valor);
-    setAtivo(misto || i < 0 ? 0 : i);
     setAberto(true);
   };
   const fechar = useCallback((devolveFoco: boolean): void => {
@@ -95,36 +93,25 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
     };
   }, [aberto, fechar]);
 
-  // Teclado no documento enquanto aberta: continua valendo se o foco sair do botão.
-  const estado = useRef({ ativo, n: itens.length });
-  estado.current = { ativo, n: itens.length };
-  const escolherRef = useRef(escolher);
-  escolherRef.current = escolher;
+  // Esc fecha sem alterar (a escolha em si é do seletor único de materiais).
   useEffect(() => {
     if (!aberto) return;
     const tecla = (e: KeyboardEvent): void => {
-      const { ativo: a, n } = estado.current;
-      const consome = (): void => { e.preventDefault(); e.stopPropagation(); };
-      switch (e.key) {
-        case 'ArrowDown': consome(); setAtivo((a + 1) % n); return;
-        case 'ArrowUp': consome(); setAtivo((a - 1 + n) % n); return;
-        case 'Home': consome(); setAtivo(0); return;
-        case 'End': consome(); setAtivo(n - 1); return;
-        case 'Enter':
-        case ' ': consome(); escolherRef.current(a); return;
-        case 'Escape': consome(); fechar(true); return;
-        case 'Tab': fechar(false); return;
-        default:
-      }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fechar(true); }
     };
     window.addEventListener('keydown', tecla, true);
     return () => window.removeEventListener('keydown', tecla, true);
   }, [aberto, fechar]);
 
-  // Mantém o item ativo visível.
-  useEffect(() => {
-    if (aberto) lista.current?.querySelector<HTMLElement>('[data-ativo="1"]')?.scrollIntoView({ block: 'nearest' });
-  }, [aberto, ativo]);
+  const projeto = useProject();
+  const usados = useMemo(() => new Set(listarMateriaisNaCena(projeto).map((u) => u.materialId)), [projeto]);
+  const materiaisSeletor = useMemo<Material[]>(
+    () =>
+      itens
+        .filter((i) => i.id !== '')
+        .map((i) => materiais[i.id] ?? normalizarMaterial({ id: i.id, name: i.nome, color: i.cor ?? '#c8ccd0', hatch: 'none', gloss: 0.3, opacity: 1, cost: 0, unit: 'm2' })),
+    [itens, materiais],
+  );
 
   const idLista = `${id}-lista`;
   return (
@@ -148,21 +135,16 @@ export function AcabamentoSelect({ id, rotulo, valor, misto, onEscolher }: Props
         <span className="acab-sel-seta" aria-hidden="true">▾</span>
       </button>
       {aberto && createPortal(
-        <div ref={lista} id={idLista} className="acab-sel-lista" role="listbox" aria-label={rotulo} style={pos} onPointerDown={(e) => e.stopPropagation()}>
-          {itens.map((it, i) => (
-            <div
-              key={it.id}
-              role="option"
-              aria-selected={!misto && it.id === valor}
-              data-ativo={i === ativo ? '1' : '0'}
-              className={`acab-sel-item${i === ativo ? ' ativo' : ''}${!misto && it.id === valor ? ' atual' : ''}`}
-              onPointerEnter={() => setAtivo(i)}
-              onClick={() => escolher(i)}
-            >
-              <span className="acab-sel-amostra" style={it.cor ? { background: it.cor } : undefined} aria-hidden="true" />
-              <span className="acab-sel-nome">{it.nome}</span>
-            </div>
-          ))}
+        <div ref={lista} id={idLista} className="acab-sel-lista" role="group" aria-label={rotulo} style={pos} onPointerDown={(e) => e.stopPropagation()}>
+          <button type="button" className="btn small acab-sel-padrao" onClick={() => escolher(0)}>{tm('mov_padrao_movel')}</button>
+          <SeletorMateriais
+            materiais={materiaisSeletor}
+            usados={usados}
+            atual={misto ? undefined : valor}
+            compacto
+            altura={260}
+            onEscolher={(m) => { fechar(true); if (misto || m.id !== valor) onEscolher(m.id); }}
+          />
         </div>,
         document.body,
       )}

@@ -43,6 +43,8 @@ pub mod gi_trace;
 pub mod gi_trace_cpu;
 pub mod gpu;
 pub mod ground_mask;
+pub mod highlight;
+pub mod highlight_cpu;
 pub mod ies_cpu;
 pub mod ies_lights;
 pub mod interior;

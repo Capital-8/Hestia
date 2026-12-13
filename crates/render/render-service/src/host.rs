@@ -157,6 +157,7 @@ pub fn features_efetivas() -> Vec<String> {
         "material-live",
         "pick",
         "material-preview",
+        "highlight",
         // 1.3 (aditivo): aceitos e guardados pelo sidecar; o render ainda não os usa (`feature_parsed_not_rendered`).
         "lights",
         "material.emissive",

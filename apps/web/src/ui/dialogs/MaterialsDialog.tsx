@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState, type ReactElement } from 'react';
-import { materialUsage, newId, type Material } from '@hestia/model';
+import { listarMateriaisNaCena, materialUsage, newId, type Material } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { cmpTexto, useT, type Dict } from '../../editor/i18n.ts';
@@ -38,7 +38,7 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
   const { t, lang } = useT();
   const p = useProject();
   const [sel, setSel] = useState<string>(pickFor && p.materials[pickFor] ? pickFor : (Object.keys(p.materials)[0] ?? ''));
-  const [q, setQ] = useState('');
+  const [q] = useState('');
   const [aba, setAba] = useState<Aba>('identidade');
   const [forma, setForma] = useState<PreviewShape>('sphere');
   const [cenario, setCenario] = useState(true);
@@ -51,6 +51,7 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
     [p.materials, q, lang],
   );
   const total = Object.keys(p.materials).length;
+  const usados = useMemo(() => new Set(listarMateriaisNaCena(p).map((u) => u.materialId)), [p]);
   const used = draft ? materialUsage(p, draft.id) : 0;
 
   const commit = (next: Material | undefined = draft): void => {
@@ -120,12 +121,11 @@ export function MaterialsDialog({ pickFor, onPick, onClose }: { pickFor?: string
             grupos={grupos}
             total={total}
             sel={sel}
-            q={q}
-            onQ={setQ}
             onSelect={selecionar}
             onAdd={() => add()}
             onDuplicate={() => draft && add(draft)}
             canDuplicate={!!draft}
+            usados={usados}
           />
           {draft ? (
             <div className="mat-detalhe" onBlur={() => commit()}>

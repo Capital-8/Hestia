@@ -86,6 +86,7 @@ if (new URLSearchParams(location.search).has('debug')) {
       model: m,
       engine: e,
       actions: () => import('./actions/registry.ts'),
+      renderView: () => import('./editor/renderView.ts'),
       session: () => import('./session/host.ts'),
       tools: t,
       useFamilia: f.useFamilia,

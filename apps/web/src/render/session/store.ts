@@ -252,6 +252,22 @@ export class RenderSessionStore extends RenderSessionBase {
     return true;
   }
 
+  /**
+   * Liga o destaque de material no palco (overlay do motor; instantâneo, sem refazer cena nem
+   * materiais). Lista vazia desliga. Devolve `false` quando o motor não anuncia o recurso.
+   */
+  destacarMateriais(materialIds: readonly string[], modo: 'pulse' | 'outline' = 'pulse'): boolean {
+    if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return false;
+    if (this.backendInfo.estado !== 'pronta') return false;
+    if (!this.backendInfo.features?.includes('highlight')) return false;
+    this.transporte.enviar({
+      t: 'render.highlight.set',
+      materialIds: materialIds.slice(0, 256) as string[],
+      ...(materialIds.length > 0 ? { mode: modo } : {}),
+    });
+    return true;
+  }
+
   /** Consulta não-bloqueante de 1 pixel no palco (`render.pick` -> `render.pick.result`). */
   escolherNoPalco(x: number, y: number, timeoutMs = 1_500): Promise<RenderPickResultMsg | null> {
     if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return Promise.resolve(null);
@@ -279,7 +295,8 @@ export class RenderSessionStore extends RenderSessionBase {
     material: Record<string, unknown>,
     textures?: Array<Record<string, unknown>>,
     timeoutMs = 10_000,
-    studio?: 'neutral' | 'light' | 'dark',
+    studio?: 'neutral' | 'light' | 'dark' | 'exterior',
+    extras?: { forma?: 'sphere' | 'cloth' | 'slab'; yawDeg?: number },
   ): Promise<RenderMaterialPreviewResultMsg | null> {
     if (this.estadoAtual !== 'preview' && this.estadoAtual !== 'paused') return Promise.resolve(null);
     if (this.backendInfo.estado !== 'pronta') return Promise.resolve(null);
@@ -300,7 +317,11 @@ export class RenderSessionStore extends RenderSessionBase {
         id,
         hash,
         size,
-        material,
+        // Forma e giro viajam na chave reservada `_preview` do material (o motor a remove antes de ler o material).
+        material:
+          extras && ((extras.forma && extras.forma !== 'sphere') || extras.yawDeg)
+            ? { ...material, _preview: { shape: extras.forma ?? 'sphere', yawDeg: extras.yawDeg ?? 0 } }
+            : material,
         ...(textures && textures.length > 0 ? { textures } : {}),
         ...(studio && studio !== 'neutral' ? { studio } : {}),
       });

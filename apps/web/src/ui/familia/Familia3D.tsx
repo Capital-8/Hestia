@@ -194,6 +194,18 @@ export function Familia3D({
   useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
   useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
+  // Conta-gotas: destaque verde em todas as peças que usam o material capturado (some ao sair da ferramenta).
+  const contaGotas = useFamilia((s) => s.contaGotas);
+  const modoMaterial = useFamilia((s) => s.modo3d === 'material_conta_gotas');
+  useEffect(() => {
+    const v = visualizadorRef.current;
+    if (!v) return;
+    if (!contaGotas || !modoMaterial) {
+      v.definirDestaqueMaterial([]);
+      return;
+    }
+    v.definirDestaqueMaterial(indicesDasPecas(pecas, contaGotas.pecas.map((u) => u.pecaId)));
+  }, [contaGotas, modoMaterial, pecas]);
   useEffect(() => { visualizadorRef.current?.definirVaos(vaos); }, [vaos]);
   useEffect(() => { visualizadorRef.current?.definirAuxiliarLuz(auxiliarLuz); }, [auxiliarLuz]);
   useEffect(() => { visualizadorRef.current?.definirModoInteracao(modo3d, espessuraPadrao); }, [modo3d, espessuraPadrao]);

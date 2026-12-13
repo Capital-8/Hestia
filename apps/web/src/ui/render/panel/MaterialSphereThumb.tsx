@@ -5,7 +5,9 @@ export interface MaterialSphereThumbProps {
   material: Material;
   size: 96 | 256;
   url?: string | null;
-  studio?: 'neutral' | 'light' | 'dark';
+  studio?: 'neutral' | 'light' | 'dark' | 'exterior';
+  /** Forma da miniatura (a imagem do motor já vem nela); `sphere` é o padrão. */
+  forma?: 'sphere' | 'cloth' | 'slab';
   hoverZoom?: boolean;
   draggable?: boolean;
   selected?: boolean;
@@ -24,6 +26,7 @@ export const MaterialSphereThumb = memo(function MaterialSphereThumb({
   size,
   url,
   studio,
+  forma = 'sphere',
   hoverZoom = false,
   draggable = false,
   selected = false,
@@ -51,6 +54,7 @@ export const MaterialSphereThumb = memo(function MaterialSphereThumb({
     size === 256 ? 'is-lg' : 'is-sm',
     hoverZoom ? 'has-hover-zoom' : '',
     selected ? 'is-selected' : '',
+    forma !== 'sphere' ? `forma-${forma}` : '',
     className ?? '',
   ]
     .filter(Boolean)

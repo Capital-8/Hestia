@@ -6,3 +6,6 @@
 .acab-sel-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; cursor: pointer; }
 .acab-sel-item.ativo { background: var(--accent-soft); }
 .acab-sel-item.atual .acab-sel-nome { font-weight: 600; }
+
+.acab-sel-lista { width: 340px; padding: 6px; }
+.acab-sel-padrao { margin-bottom: 6px; }

@@ -2,15 +2,18 @@ import { memo, useCallback, useEffect, useMemo, useState, type ReactElement } fr
 import {
   DEFAULT_MATERIALS,
   categoriaFiltroDoMaterial,
-  hashCacheEsferaMaterial,
+  hashMiniaturaMaterial,
   type AlvoMaterialElemento,
   type CategoriaFiltroBiblioteca,
   type FiltroOrigemMaterial,
   type Material,
   type Project,
+  type ResumoUsoMaterial,
   type UsoMaterialCena,
 } from '@hestia/model';
 import { useT } from '../../../editor/i18n.ts';
+import { useUi } from '../../../editor/state.ts';
+import { ContaGotasPainel } from '../../materiais/ContaGotasPainel.tsx';
 import { CHAVE_ESFERA } from '../../../render/materiais/filaEsferas.ts';
 import { Icon } from '../../Icon.tsx';
 import { MaterialLiveEditor, type StudioPreset } from './MaterialLiveEditor.tsx';
@@ -40,6 +43,12 @@ export interface RenderPanelMaterialsProps {
   onRequestSphere?: (material: Material, size: 96 | 256, studio?: StudioPreset) => void;
   onScrollActivity?: () => void;
   onUserImageFile?: (file: File) => void;
+  /** Conta-gotas: contagem e ações do material capturado. */
+  resumoUso?: ResumoUsoMaterial | null;
+  onTornarUnicoEscopo?: (escopo: 'elemento' | 'face') => void;
+  onSubstituir?: (material: Material, soSelecionados: boolean) => void;
+  onSelecionarTodos?: () => void;
+  onDesfazer?: () => void;
 }
 
 const ORIGIN_FILTERS = [
@@ -140,6 +149,8 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
     [filteredLibrary],
   );
 
+  const nSelecionados = useUi((s) => s.selection.length);
+  const usadosIds = useMemo(() => new Set(sceneMaterials.map((u) => u.materialId)), [sceneMaterials]);
   const selectedUso = selectedId ? sceneMaterials.find((u) => u.materialId === selectedId) : undefined;
   const selectedMaterial: Material | null = useMemo(
     () =>
@@ -178,7 +189,7 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
   );
 
   const selectedHash = useMemo(
-    () => (selectedMaterial ? hashCacheEsferaMaterial(selectedMaterial, studio) : null),
+    () => (selectedMaterial ? hashMiniaturaMaterial(selectedMaterial, studio) : null),
     [selectedMaterial, studio],
   );
   const selectedUrl256 = selectedHash ? (sphereUrls.get(CHAVE_ESFERA(selectedHash, 256)) ?? null) : null;
@@ -234,6 +245,22 @@ export const MaterialsTab = memo(function MaterialsTab(props: RenderPanelMateria
           {t('render.materials.library')}
         </button>
       </div>
+
+      {props.resumoUso && pickedTarget && selectedMaterial && props.onTornarUnicoEscopo && props.onSubstituir && props.onSelecionarTodos ? (
+        <ContaGotasPainel
+          resumo={props.resumoUso}
+          nomeMaterial={selectedMaterial.name}
+          readOnly={props.readOnly}
+          materiais={catalog}
+          usados={usadosIds}
+          selecionados={nSelecionados}
+          onEditar={() => document.getElementById('rp-mat-type')?.scrollIntoView({ block: 'center' })}
+          onTornarUnico={props.onTornarUnicoEscopo}
+          onSubstituir={props.onSubstituir}
+          onSelecionarTodos={props.onSelecionarTodos}
+          onDesfazer={props.onDesfazer}
+        />
+      ) : null}
 
       {selectedMaterial && props ? (
         <MaterialLiveEditor
