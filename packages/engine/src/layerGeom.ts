@@ -1,9 +1,9 @@
-import { dot, intersectSegments, ringArea, sub, type Ring, type Vec2 } from '@hestia/geom';
+import { dot, intersectSegments, ringArea, sub, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { layerSpans, type ProfilePoint } from '@hestia/model';
 import { planeHit, pointAt, sAtDepth, toLocal, type WallFrame } from './frame.ts';
 import { miterBreaks, miterPoint } from './joinSides.ts';
 import type { EndSpec, SideSpec, StepRun, WallEnds } from './joinTypes.ts';
-import { clipBandsToBottom, clipBandsToProfile } from './profile.ts';
+import { clipBandsToBottom, clipBandsToProfile, profileSegments } from './profile.ts';
 import type { Membrane, ResolvedLayer } from './types.ts';
 
 const MIN_AREA = 1e-9;
@@ -229,17 +229,99 @@ export function membranesOf(f: WallFrame, ends: WallEnds): Membrane[] {
     });
 }
 
-/**
- * Base por trecho (só parede reta, decisão 0023 §6): recorta as faixas pela cota da base do perfil derivado de `wallZRange`.
- * Sem perfil, as camadas ficam como estavam.
- */
-export function withBottomProfile(layers: ResolvedLayer[], f: WallFrame, pts: ProfilePoint[] | null | undefined): ResolvedLayer[] {
-  if (!pts || f.wall.sag !== 0 || pts.length < 2) return layers;
-  return layers.map((l) => ({ ...l, bands: clipBandsToBottom(l.bands, f.a, f.u, f.length, pts) }));
+/** Limites de espessura (s) de uma faixa, medidos nos vértices do polígono dela. */
+function bandLimits(f: WallFrame, band: ResolvedLayer['bands'][number]): { sLo: number; sHi: number } {
+  let sLo = Infinity;
+  let sHi = -Infinity;
+  for (const poly of band.poly) {
+    for (const ring of poly) {
+      for (const p of ring) {
+        const s = toLocal(f, p).s;
+        if (s < sLo) sLo = s;
+        if (s > sHi) sHi = s;
+      }
+    }
+  }
+  return { sLo, sHi };
 }
 
-/** Perfil superior (só parede reta): recorta as faixas de cada camada pelo topo poligonal (do modelo ou do telhado). */
-export function withProfile(layers: ResolvedLayer[], f: WallFrame, pts: ProfilePoint[] | null | undefined = f.wall.topProfile): ResolvedLayer[] {
-  if (!pts || f.wall.sag !== 0 || pts.length < 2) return layers;
-  return layers.map((l) => ({ ...l, bands: clipBandsToProfile(l.bands, f.a, f.u, f.length, pts) }));
+/** Anel da faixa entre `t0` e `t1` no arco: as duas faces de arco e as tampas radiais (ou as pontas da junção). */
+function arcBandRing(f: WallFrame, ends: WallEnds, sLo: number, sHi: number, t0: number, t1: number): Ring {
+  const n = Math.max(1, Math.ceil((t1 - t0) / 0.1));
+  const pt = (t: number, s: number): Vec2 => (t <= 1e-9 ? endPoint(f, 'a', ends.a, s) : t >= f.length - 1e-9 ? endPoint(f, 'b', ends.b, s) : pointAt(f, t, s));
+  const outer: Vec2[] = [];
+  const inner: Vec2[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = t0 + ((t1 - t0) * i) / n;
+    outer.push(pt(t, sHi));
+    inner.push(pt(t, sLo));
+  }
+  return [...outer, ...inner.reverse()];
+}
+
+/**
+ * Recorta as faixas de uma parede curva pelo perfil superior. Cada trecho do perfil vira um anel de arco entre as duas
+ * faces; o topo do trecho é a reta que liga as alturas nas duas pontas (aproximação plana do arco em cada trecho). O anel
+ * é construído a partir do eixo, sem booleana: as camadas finas (membranas) não correm o risco de sumir no recorte.
+ */
+function clipArcBandsToProfile(bands: ResolvedLayer['bands'], f: WallFrame, ends: WallEnds, pts: ProfilePoint[]): ResolvedLayer['bands'] {
+  const L = f.length;
+  const out: ResolvedLayer['bands'] = [];
+  for (const band of bands) {
+    const { sLo, sHi } = bandLimits(f, band);
+    if (!Number.isFinite(sLo) || !Number.isFinite(sHi) || sHi - sLo < 1e-9) continue;
+    for (const s of profileSegments(pts, 0, L, [band.z0, band.z1])) {
+      const mn = Math.min(s.fa, s.fb);
+      const mx = Math.max(s.fa, s.fb);
+      if (mx <= band.z0 + 1e-7) continue;
+      const poly: MultiPolygon = [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]];
+      if (mn >= band.z1 - 1e-7) {
+        out.push({ z0: band.z0, z1: band.z1, poly });
+      } else if (mx - mn < 1e-7) {
+        out.push({ z0: band.z0, z1: mn, poly });
+      } else {
+        const a = pointAt(f, s.ta, 0);
+        const b = pointAt(f, s.tb, 0);
+        const len = Math.hypot(b.x - a.x, b.y - a.y);
+        out.push({
+          z0: band.z0,
+          z1: mx,
+          poly,
+          ...(len > 1e-9 ? { slope: { o: a, d: { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, t0: 0, t1: len, h0: s.fa, h1: s.fb } } : {}),
+        });
+      }
+    }
+  }
+  return out;
+}
+
+/** Base por trecho (reta) ou por anéis do arco (curva), decisão 0023 §6: recorta as faixas pela base derivada de `wallZRange`. */
+export function withBottomProfile(layers: ResolvedLayer[], f: WallFrame, ends: WallEnds, pts: ProfilePoint[] | null | undefined): ResolvedLayer[] {
+  if (!pts || pts.length < 2) return layers;
+  if (f.wall.sag === 0) return layers.map((l) => ({ ...l, bands: clipBandsToBottom(l.bands, f.a, f.u, f.length, pts) }));
+  // Base curva: cada trecho vira um anel com a cota da base no ponto mais alto do trecho (a parede nunca fica abaixo do perfil).
+  return layers.map((l) => ({
+    ...l,
+    bands: l.bands.flatMap((band) => {
+      const { sLo, sHi } = bandLimits(f, band);
+      if (!Number.isFinite(sLo) || !Number.isFinite(sHi) || sHi - sLo < 1e-9) return [band];
+      const out: ResolvedLayer['bands'] = [];
+      for (const s of profileSegments(pts, 0, f.length, [band.z0, band.z1])) {
+        const mn = Math.min(s.fa, s.fb);
+        const mx = Math.max(s.fa, s.fb);
+        if (mn >= band.z1 - 1e-7) continue;
+        const poly: MultiPolygon = [[arcBandRing(f, ends, sLo, sHi, s.ta, s.tb)]];
+        if (mx <= band.z0 + 1e-7) out.push({ ...band, poly });
+        else out.push({ ...band, z0: mx, poly });
+      }
+      return out;
+    }),
+  }));
+}
+
+/** Perfil superior (reta ou curva): recorta as faixas de cada camada pelo topo poligonal (do modelo ou do telhado). */
+export function withProfile(layers: ResolvedLayer[], f: WallFrame, ends: WallEnds, pts: ProfilePoint[] | null | undefined = f.wall.topProfile): ResolvedLayer[] {
+  if (!pts || pts.length < 2) return layers;
+  if (f.wall.sag === 0) return layers.map((l) => ({ ...l, bands: clipBandsToProfile(l.bands, f.a, f.u, f.length, pts) }));
+  return layers.map((l) => ({ ...l, bands: clipArcBandsToProfile(l.bands, f, ends, pts) }));
 }

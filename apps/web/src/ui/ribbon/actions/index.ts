@@ -13,6 +13,7 @@ import { scheduleActions } from './schedules.ts';
 import { selectionActions } from './selection.ts';
 import { sheetActions } from './sheets.ts';
 import { structureActions } from './structure.ts';
+import { telhadoActions } from './telhado.ts';
 import { terrainActions } from './terrain.ts';
 import { viewActions } from './view.ts';
 
@@ -29,6 +30,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   ...scheduleActions,
   ...structureActions,
   ...terrainActions,
+  ...telhadoActions,
   ...collabActions,
   ...aparelhosActions,
   ...eletricaActions,

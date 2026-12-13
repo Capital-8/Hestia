@@ -2423,6 +2423,24 @@ impl AtmosphereLink {
         Some(run)
     }
 
+    /// O cache de nuvens já é uma geração completa do estado que a captura vai pedir (mesma chave do quadro de captura)?
+    /// Sem nuvens ligadas não há cache a esperar (`true`). Diferente de [`Self::cloud_cache_ready`], que só diz que não
+    /// há geração em curso: depois de mudar a hora/as nuvens na prévia o cache "pronto" é o antigo, e a captura o
+    /// mostrava nos primeiros blocos enquanto a geração nova recomeçava (bloco com nuvens de outra hora).
+    #[must_use]
+    pub fn still_cloud_cache_current(&self, camera_pos: [f32; 3], settings: &RenderSettings, plan: &AtmospherePlan) -> bool {
+        if !self.clouds_active() {
+            return true;
+        }
+        let Some(clouds) = self.clouds.as_ref() else {
+            return true;
+        };
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = CloudLighting::from_settings(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos));
+        clouds.is_current_for(key, CLOUD_CACHE_ACCUM_SAMPLES)
+    }
+
     /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em
     /// curso. `None` restaura a marcha completa (prévia). Sem nuvens montadas, não faz nada.
     pub fn set_capture_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {

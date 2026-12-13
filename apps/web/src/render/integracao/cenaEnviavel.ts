@@ -27,13 +27,29 @@ function semReferencias(material: SceneMaterial, removidas: ReadonlySet<string>)
   return restantes.length > 0 ? { ...resto, textures: restantes, ...(textureMapping ? { textureMapping } : {}) } : resto;
 }
 
-/** A cena sem as texturas que o sidecar recusaria; os materiais ficam com a cor. Sem pendência: o próprio objeto. */
+/** Materiais que citam uma textura que a cena não tem (referência pendurada): o sidecar recusaria a cena inteira. */
+function referenciasPendentes(cena: { textures: SceneTexture[]; materials: SceneMaterial[] }, conhecidas: ReadonlySet<string>): Set<string> {
+  const pendentes = new Set<string>();
+  for (const material of cena.materials) {
+    for (const t of material.textures ?? []) if (!conhecidas.has(t.textureId)) pendentes.add(t.textureId);
+  }
+  return pendentes;
+}
+
+/**
+ * A cena sem as texturas que o sidecar recusaria; os materiais ficam com a cor. Também solta a referência a textura
+ * inexistente na cena (sem isso uma única referência pendurada derruba a cena inteira e a abertura trava no teto).
+ * Sem pendência: o próprio objeto.
+ */
 export function cenaEnviavel<T extends { textures: SceneTexture[]; materials: SceneMaterial[] }>(cena: T): T {
-  if (cena.textures.every(texturaEnviavel)) return cena;
   const removidas = new Set(cena.textures.filter((t) => !texturaEnviavel(t)).map((t) => t.id));
+  const restantes = removidas.size === 0 ? cena.textures : cena.textures.filter(texturaEnviavel);
+  const penduradas = referenciasPendentes(cena, new Set(restantes.map((t) => t.id)));
+  for (const id of removidas) penduradas.add(id);
+  if (removidas.size === 0 && penduradas.size === 0) return cena;
   return {
     ...cena,
-    textures: cena.textures.filter(texturaEnviavel),
-    materials: cena.materials.map((material) => semReferencias(material, removidas)),
+    textures: restantes,
+    materials: cena.materials.map((material) => semReferencias(material, penduradas)),
   };
 }

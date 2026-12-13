@@ -1,4 +1,5 @@
 import type { Expr, NivelDetalhe } from './tipos.ts';
+import type { Deformador, Espelho, Matriz } from './transformacoes.ts';
 
 /*
  * CONTRATO dos CORPOS paramétricos (ADR 0061 §D2; especificação completa em docs/familias-parametricas/CONTRATO.md).
@@ -116,6 +117,12 @@ export interface Corpo {
   /** Id de parâmetro `material` ou id de material do projeto. */
   material?: string;
   repetir?: Expr;
+  /** Pilha de deformadores paramétricos (0.2.9); ausente = corpo sem deformação. */
+  deformar?: Deformador[];
+  /** Matriz paramétrica (0.2.9); substitui `repetir` quando presente. */
+  matriz?: Matriz;
+  /** Espelho derivado (0.2.9); a cópia é refeita a cada resolução. */
+  espelho?: Espelho;
   quando?: Expr;
   detalhe3d?: NivelDetalhe[];
   /** Vistas em que o corpo aparece; ausente = todas. */

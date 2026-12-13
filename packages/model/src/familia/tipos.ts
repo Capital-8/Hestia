@@ -13,6 +13,7 @@ import type { Caixaria } from './tiposCaixaria.ts';
 import type { Corpo } from './tiposCorpo.ts';
 import type { Ligacao } from './tiposLigacao.ts';
 import type { ClasseIfc, DetalheFamilia, Simbolo2D, TabelaFamilia, Verificacao } from './tiposRepresentacao.ts';
+import type { Deformador, Espelho, Matriz } from './transformacoes.ts';
 
 export const FAMILIA_FORMATO = 'hestia-familia';
 export const FAMILIA_VERSAO = 2;
@@ -204,6 +205,12 @@ export interface Peca {
   usinagens?: Usinagem[];
   /** `i` (1..n) e `n` ficam disponíveis nas fórmulas da peça. */
   repetir?: Expr;
+  /** Pilha de deformadores paramétricos (0.2.9); ausente = peça sem deformação. */
+  deformar?: Deformador[];
+  /** Matriz paramétrica (0.2.9); substitui `repetir` quando presente. */
+  matriz?: Matriz;
+  /** Espelho derivado (0.2.9); a cópia é refeita a cada resolução. */
+  espelho?: Espelho;
   /** A peça só existe quando a fórmula é verdadeira. */
   quando?: Expr;
   detalhe3d?: NivelDetalhe[];
@@ -324,4 +331,10 @@ export interface Familia {
   ifc?: { classe: ClasseIfc; tipoPredefinido?: string };
   tipos: Tipo[];
   tipoPadrao?: string;
+  /**
+   * Tipo do criador de móveis que originou a família (0.2.9; ex.: `'sofa'`, `'cadeira'`, `'importado'`). Ausente nos
+   * arquivos antigos e nas famílias que não vieram da tela "Novo componente". Só decide a aba principal e o painel do
+   * editor; não muda a geometria nem a resolução.
+   */
+  criadorTipo?: string;
 }

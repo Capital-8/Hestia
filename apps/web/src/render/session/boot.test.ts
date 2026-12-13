@@ -149,6 +149,23 @@ describe('prepararSessao', () => {
     expect(backend.enviados.map((m) => m.t)).toEqual(['welcome', 'scene.snapshot', 'render.settings.set', 'camera.update']);
   });
 
+  it('cena recusada pelo sidecar (bad_request não fatal) falha na hora com o motivo, sem esperar o teto', async () => {
+    const backend = new BackendFalso();
+    const relogio = new RelogioFalso();
+    const promessa = prepararSessao(opcoes(backend, relogio, new Promise<void>(() => undefined)));
+    await assentar();
+    backend.emitir({ t: 'error', error: { code: 'bad_request', fatal: false, message: 'invalid scene: materials.textures[0].textureId: textura "x" não existe no snapshot' } });
+    await expect(promessa).rejects.toMatchObject({ codigo: 'scene_invalid', retryable: false });
+    // um bad_request qualquer (fora de cena) continua não derrubando a preparação
+    const backend2 = new BackendFalso();
+    const relogio2 = new RelogioFalso();
+    const p2 = prepararSessao(opcoes(backend2, relogio2, new Promise<void>(() => undefined)));
+    await assentar();
+    backend2.emitir({ t: 'error', error: { code: 'bad_request', fatal: false, message: 'camera inválida' } });
+    relogio2.avancar(101);
+    await expect(p2).rejects.toMatchObject({ codigo: 'timeout' });
+  });
+
   it('sem raiz de saída não confirma shm: welcome cai no fallback ws', async () => {
     const backend = new BackendFalso();
     const resultado = await prepararSessao({ ...opcoes(backend, new RelogioFalso(), Promise.resolve()), outputRoots: [] });

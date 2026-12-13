@@ -9,6 +9,7 @@ import { malhaVarredura } from './corposMalhaVarredura.ts';
 import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
 import { malhaImportada } from './corposMalhaImportada.ts';
 import { caixasSobrepoem, subtrairMalha } from './corposCsg.ts';
+import { aplicarTransformacoesDoItem } from './transformacoesMalha.ts';
 
 /*
  * Agregador das malhas dos corpos (CONTRATO.md §2.3 "Malha"): despacha as formas (extrusão, revolução, varredura,
@@ -88,6 +89,8 @@ function noQuadro(origem: Malha, corpo: CorpoResolvido): Malha {
   }
   saida.indices = origem.indices.slice();
   saida.pecaDoTriangulo = origem.pecaDoTriangulo.slice();
+  // Deformadores e cópia de matriz/espelho (0.2.9): a malha chega aqui no quadro do corpo, antes do CSG.
+  aplicarTransformacoesDoItem(saida, 0, 0, corpo.transformacao, corpo.deformar);
   return saida;
 }
 

@@ -7,7 +7,7 @@ import { toolLabel } from '../../editor/i18n.ts';
 import type { PastePreviewState } from '../../editor/pasteLevels/types.ts';
 import { perimeterContextTab, type PerimeterContextTab } from '../perimeter/PerimeterRibbonPanels.tsx';
 import { idRegiaoEditavel } from '../perimeter/perimeterEditavel.ts';
-import { act, option, panel, soonS, stack, t, tool, type RibbonPanel, type RibbonTab, type Txt } from './model.ts';
+import { act, option, panel, stack, t, tool, type RibbonPanel, type RibbonTab, type Txt } from './model.ts';
 import { P_CLIPBOARD, P_CREATE, P_GEOMETRY, P_MEASURE, P_MODIFY, P_PROPS, P_SELECT, P_SELECTION_EXTRA, P_VIEW_MOD } from './panelsShared.ts';
 
 /**
@@ -46,13 +46,13 @@ const PERIMETRO = panel('perimetro', t('Perímetro', 'Perimeter'), act('editPeri
 
 /** Painéis do assunto de cada categoria selecionada. */
 const CATEGORY: Record<string, { label: Txt; panels: RibbonPanel[] }> = {
-  wall: { label: t('Paredes', 'Walls'), panels: [panel('modificar-parede', t('Modificar parede', 'Modify Wall'), stack(tool('attachroof', 'small'), tool('detachroof', 'small'), soonS(t('Editar perfil', 'Edit Profile'), 'soon')), act('wallTilt'), stack(act('tiltFollow', 'small'), act('tiltWedge', 'small')))] },
+  wall: { label: t('Paredes', 'Walls'), panels: [panel('modificar-parede', t('Modificar parede', 'Modify Wall'), stack(tool('attachroof', 'small'), tool('detachroof', 'small'), tool('detachall', 'small')), act('wallTilt'), stack(act('tiltFollow', 'small'), act('tiltWedge', 'small')))] },
   door: { label: t('Portas', 'Doors'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   window: { label: t('Janelas', 'Windows'), panels: [panel('hospedeiro', t('Hospedeiro', 'Host'), tool('rehost'))] },
   floor: { label: t('Pisos', 'Floors'), panels: [PERIMETRO] },
   slab: { label: t('Lajes', 'Slabs'), panels: [panel('editar-forma', t('Editar forma', 'Shape Editing'), tool('slope')), PERIMETRO] },
   ceiling: { label: t('Forros', 'Ceilings'), panels: [PERIMETRO] },
-  roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow')), PERIMETRO] },
+  roof: { label: t('Telhados', 'Roofs'), panels: [panel('modificar-telhado', t('Modificar telhado', 'Modify Roof'), tool('roofarrow'), act('attachWallsBelowRoof')), PERIMETRO] },
   stair: { label: t('Escadas', 'Stairs'), panels: [panel('escada', t('Escada', 'Stair'), act('stairSketch'), act('stairTypes'), act('schedStairs', 'large', t('Tabela de escadas', 'Stair Schedule')))] },
   ramp: { label: t('Rampas', 'Ramps'), panels: [panel('rampa', t('Rampa', 'Ramp'), act('rampTypes'), act('schedRamps', 'large', t('Tabela de rampas', 'Ramp Schedule')))] },
   room: { label: t('Ambientes', 'Rooms'), panels: [panel('ambiente', t('Ambiente', 'Room'), tool('roomsep'))] },

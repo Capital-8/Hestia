@@ -46,7 +46,8 @@ export function bandVolume(band: LayerBand): number {
   return area * (bandTopAt(band, { x: cx / area, y: cy / area }) - band.z0);
 }
 
-interface Seg {
+/** Trecho linear do perfil entre `ta` e `tb`, com a altura em cada ponta. */
+export interface ProfileSpan {
   ta: number;
   tb: number;
   fa: number;
@@ -54,9 +55,9 @@ interface Seg {
 }
 
 /** Quebra o perfil em trechos lineares entre `lo` e `hi`, também nos pontos em que ele cruza as alturas `zs`. */
-function segments(pts: ProfilePoint[], lo: number, hi: number, zs: number[]): Seg[] {
+export function profileSegments(pts: ProfilePoint[], lo: number, hi: number, zs: number[]): ProfileSpan[] {
   const ts = [...new Set([lo, hi, ...pts.map((q) => Math.min(hi, Math.max(lo, q.t)))])].sort((a, b) => a - b);
-  const out: Seg[] = [];
+  const out: ProfileSpan[] = [];
   for (let i = 0; i + 1 < ts.length; i++) {
     const ta = ts[i]!;
     const tb = ts[i + 1]!;
@@ -89,7 +90,7 @@ export function clipBandsToProfile(bands: LayerBand[], a: Vec2, u: Vec2, length:
   const out: LayerBand[] = [];
   const strip = (ta: number, tb: number): MultiPolygon => [[orientedRect(a.x + u.x * ((ta + tb) / 2), a.y + u.y * ((ta + tb) / 2), u.x, u.y, (tb - ta) / 2, STRIP_HALF)]];
   for (const band of bands) {
-    const segs = segments(pts, lo, hi, [band.z0, band.z1]);
+    const segs = profileSegments(pts, lo, hi, [band.z0, band.z1]);
     // Agrupa trechos vizinhos de mesma altura (inteiros ou com o mesmo topo plano) para não fatiar à toa.
     let group: { ta: number; tb: number; z1: number } | null = null;
     const flush = (): void => {

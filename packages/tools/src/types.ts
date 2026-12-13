@@ -266,6 +266,8 @@ export type BeamDrawShape =
 export interface ToolOptions {
   /** Capturas ligadas; ausente = padrão. */
   snap?: SnapOptions;
+  /** Anexar topo/base: 'top' (padrão) ou 'base'. Lido pela ferramenta `attachroof` a cada aplicação. */
+  attachKind?: 'top' | 'base';
   wallTypeId: Id;
   locationLine: LocationLine;
   wallHeight: number;

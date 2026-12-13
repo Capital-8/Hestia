@@ -323,6 +323,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
     w,
     ctx: bodyContext,
     lang,
+    ...(geo.columnSpans ? { columnSpans: geo.columnSpans } : {}),
     storeys: new Map(),
     materials: new Map(),
     walls: new Map(),

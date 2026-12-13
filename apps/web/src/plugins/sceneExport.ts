@@ -455,10 +455,18 @@ export function buildSceneContent(
   }
   // Difusores iluminados por luminárias com `lampadaVisivel: true` (`G-luminarias`).
   for (const [id, d] of [...difusoresEmissivos].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const base =
-      materiais.get(d.baseId) ??
-      resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId })?.scene ??
-      resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId })?.scene;
+    let base = materiais.get(d.baseId);
+    if (!base) {
+      // O difusor herda a textura do material base; se o base não entrou na cena por outro caminho, a `SceneTexture`
+      // procedural dele precisa entrar aqui, senão o material referencia uma textura que não existe no snapshot e o
+      // sidecar recusa a cena inteira (primeiro frame que nunca chega).
+      const r = resolverMaterial(ctx, { tipo: 'componente', materialId: d.baseId }) ?? resolverMaterial(ctx, { tipo: 'projeto', materialId: d.baseId });
+      if (r) {
+        const procedural = procedurais ? texturaProceduralDoMaterial(r.material) : null;
+        if (procedural) sceneTextures.set(procedural.id, procedural);
+        base = r.scene;
+      }
+    }
     const sceneMat: SceneMaterial = {
       ...(base ?? { id, name: id, color: d.color, gloss: 0.3, opacity: 1 }),
       id,

@@ -27,7 +27,7 @@ import { ParallelTool } from './parallelTool.ts';
 import { RoofTool } from './roofTool.ts';
 import { RoofExtrusionTool } from './roofExtrusionTool.ts';
 import { RoofArrowTool } from './roofArrowTool.ts';
-import { AttachRoofTool, DetachRoofTool } from './attachRoofTool.ts';
+import { AttachRoofTool, DetachAllTool, DetachRoofTool } from './attachRoofTool.ts';
 import { StairTool } from './stairTool.ts';
 import { StairRunTool } from './stairRunTool.ts';
 import { RampTool } from './rampTool.ts';
@@ -64,11 +64,11 @@ import { InterruptorTool } from './interruptorTool.ts';
 import { GradeAmbienteTool } from './gradeAmbienteTool.ts';
 import { RotaFugaTool } from './rotaFugaTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
+export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'railing' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
   { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'railing', 'room'] },
-  { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof'] },
+  { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof', 'detachall'] },
   { title: 'Anotar', tools: ['level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'tag', 'northArrow'] },
   { title: 'Medir', tools: ['measure'] },
 ];
@@ -150,6 +150,8 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new AttachRoofTool(env);
     case 'detachroof':
       return new DetachRoofTool(env);
+    case 'detachall':
+      return new DetachAllTool(env);
     case 'stair':
       return new StairTool(env);
     case 'stairrun':
@@ -281,6 +283,7 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   rehost: 'Trocar anfitriã',
   attachroof: 'Anexar topo',
   detachroof: 'Desanexar topo',
+  detachall: 'Desanexar tudo',
   stair: 'Escada por croqui',
   stairrun: 'Escada (reta/L/U/caracol)',
   ramp: 'Rampa',

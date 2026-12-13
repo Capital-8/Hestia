@@ -19,6 +19,10 @@ import { dadosAuxiliarLuz, luzDaFamilia } from './familiaLuz.ts';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { useLigacaoSel } from './FamiliaLigacoesPainel.tsx';
 import { menuDaPeca } from './familiaMenuPeca.ts';
+import { menuDaPecaCriador } from './criadorMenuPeca.ts';
+import { criarVariacao } from './criadorMoveis.ts';
+import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
+import { armazenamentoDoNavegador, guardarModelo, lerMeusModelos, removerModelo } from './meusModelos.ts';
 import { useFamilia, type Corte, type DetalheFamilia } from './familiaStore.ts';
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
@@ -290,23 +294,46 @@ export function Familia3D({
     setMenuPeca({ x: e.clientX, y: e.clientY });
   };
 
+  /** Guarda uma cópia do móvel inteiro em "Meus modelos" com id novo; a faixa de aviso desfaz em 8 s. */
+  const salvarVariacao = (): void => {
+    const storage = armazenamentoDoNavegador();
+    const aviso = useAvisoDesfazer.getState();
+    if (storage === null) {
+      aviso.mostrar(t('cr_variacao_erro'), () => undefined, 5000);
+      return;
+    }
+    const variacao = criarVariacao(familia, lerMeusModelos(storage).map((f) => f.id));
+    guardarModelo(storage, variacao);
+    aviso.mostrar(t('cr_variacao_salva', { nome: variacao.nome }), () => { removerModelo(storage, variacao.id); }, 8000);
+  };
+
   const escolherNoMenu = (id: string): void => {
     const st = useFamilia.getState();
     if (id === 'ocultarPeca') st.ocultarPecas();
     else if (id === 'ocultarOutrasPecas') st.ocultarOutrasPecas();
     else if (id === 'mostrarTodasPecas') st.mostrarTodasPecas();
+    else if (id === 'trocarPeca') st.set({ dialogo: 'trocarPeca' });
+    else if (id === 'salvarVariacao') salvarVariacao();
     setMenuPeca(null);
   };
 
-  const itensMenuPeca = menuDaPeca({
-    ocultar: t('famf_ocultar'),
-    ocultarDica: t('famf_ocultar_dica'),
-    ocultarOutras: t('famf_ocultar_outras'),
-    ocultarOutrasDica: t('famf_ocultar_outras_dica'),
-    mostrarTudo: t('famf_mostrar_tudo'),
-    mostrarTudoDica: t('famf_mostrar_tudo_dica'),
-    nadaOculto: t('famf_nada_oculto'),
-  }, pecasOcultas.length > 0);
+  const itensMenuPeca = [
+    ...menuDaPeca({
+      ocultar: t('famf_ocultar'),
+      ocultarDica: t('famf_ocultar_dica'),
+      ocultarOutras: t('famf_ocultar_outras'),
+      ocultarOutrasDica: t('famf_ocultar_outras_dica'),
+      mostrarTudo: t('famf_mostrar_tudo'),
+      mostrarTudoDica: t('famf_mostrar_tudo_dica'),
+      nadaOculto: t('famf_nada_oculto'),
+    }, pecasOcultas.length > 0),
+    ...menuDaPecaCriador({
+      trocar: t('cr_menu_trocar'),
+      trocarDica: t('cr_menu_trocar_dica'),
+      variacao: t('cr_menu_variacao'),
+      variacaoDica: t('cr_menu_variacao_dica'),
+    }, pecasSel.length > 0),
+  ];
 
   return (
     <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length} onContextMenu={aoMenuContexto}>

@@ -1,8 +1,10 @@
 import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
+import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
 import { resolverSimbolos } from './simbolosResolvidos.ts';
 import type { SimboloResolvido } from './corposTipos.ts';
+import type { TransformacaoResolvida } from './transformacoesTipos.ts';
 import { arredondarContorno, orientarAntiHorario, retanguloArredondado, validarContorno } from './contorno.ts';
 import type { EntradaResolucao, ErroResolucao, FerragemResolvida, PecaResolvida, ResolucaoFamilia, UsinagemResolvida } from './pecas.ts';
 
@@ -175,102 +177,142 @@ function resolverUsinagens(p: Peca, e: Env, espessura: number, a: number, b: num
 }
 
 function resolverPeca(p: Peca, env: Record<string, Valor>, chapas: ReadonlySet<string>, erros: Erros): PecaResolvida[] {
+  const numeroLocal = (src: string, onde: string): number | null => numero(src, env, onde, erros);
+  // MATRIZ (0.2.9): a contagem vem dela e cada cópia leva a sua transformação. `repetir` continua valendo quando não há matriz.
+  const matriz = p.matriz === undefined ? null : resolverMatriz(p.matriz, { env, numero: numeroLocal }, `peca:${p.id}.matriz`);
+  if (p.matriz !== undefined && matriz === null) return [];
+  const espelho = p.espelho === undefined ? null : resolverEspelhoParaCopia(p.espelho, { env, numero: numeroLocal }, `peca:${p.id}.espelho`);
+  if (p.espelho !== undefined && espelho === null) return [];
+
   let n = 1;
-  if (p.repetir !== undefined) {
+  if (matriz === null && p.repetir !== undefined) {
     const r = numero(p.repetir, env, `peca:${p.id}.repetir`, erros);
     if (r === null) return [];
     n = Math.max(0, Math.min(LIMITES.repeticao, Math.floor(r)));
   }
+  const total = matriz === null ? n : matriz.quantidade;
   const saida: PecaResolvida[] = [];
-  for (let i = 1; i <= n; i++) {
-    const e: Env = p.repetir !== undefined ? { ...env, i, n } : env;
+  for (let i = 1; i <= total; i++) {
+    const e: Env = p.repetir !== undefined || matriz !== null ? { ...env, i, n: total } : env;
     if (p.quando !== undefined) {
       const q = tentar(p.quando, e);
       if (!q.ok) { erros.push({ onde: `peca:${p.id}.quando`, mensagem: q.erro.message }); continue; }
       if (!(typeof q.valor === 'string' ? q.valor !== '' : Boolean(q.valor))) continue;
     }
-    const o = p.origem.map((s, k) => numero(s, e, `peca:${p.id}.origem[${k}]`, erros));
-    const t = p.tamanho.map((s, k) => numero(s, e, `peca:${p.id}.tamanho[${k}]`, erros));
-    const esp = numero(p.espessura, e, `peca:${p.id}.espessura`, erros);
-    if (o.includes(null) || t.includes(null) || esp === null) continue;
-    const [a, b] = t as [number, number];
-    if (!(a > 0 && b > 0 && esp > 0)) { erros.push({ onde: `peca:${p.id}.dimensao`, mensagem: `dimensão ≤ 0 (${a} × ${b} × ${esp} mm)` }); continue; }
-    let contorno: number[] | null = null;
-    if (p.contorno?.tipo === 'poligono') {
-      const pts: number[] = [];
-      let ok = true;
-      p.contorno.pontos.forEach(([u, v], k) => {
-        const cu = numero(u, e, `peca:${p.id}.contorno[${k}][0]`, erros);
-        const cv = numero(v, e, `peca:${p.id}.contorno[${k}][1]`, erros);
-        if (cu === null || cv === null) ok = false; else pts.push(metros(cu), metros(cv));
-      });
-      if (!ok) continue;
-      const raios: number[] = [];
-      let raiosOk = true;
-      (p.contorno.raios ?? []).forEach((r, k) => {
-        const cr = numero(r, e, `peca:${p.id}.contorno.raios[${k}]`, erros);
-        if (cr === null) raiosOk = false; else raios.push(metros(cr));
-      });
-      if (!raiosOk) continue;
-      const poligono = raios.some((r) => r !== 0) ? arredondarContorno(pts, raios) : orientarAntiHorario(pts);
-      if (typeof poligono === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: poligono }); continue; }
-      const motivo = validarContorno(poligono);
-      if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); continue; }
-      contorno = poligono;
-    } else if (p.contorno?.tipo === 'retangulo') {
-      const raioCanto = p.contorno.raioCanto;
-      if (raioCanto === undefined) continue;
-      const r = numero(raioCanto, e, `peca:${p.id}.contorno.raioCanto`, erros);
-      if (r === null) continue;
-      if (r === 0) continue;
-      const arredondado = retanguloArredondado(metros(a), metros(b), metros(r));
-      if (typeof arredondado === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: arredondado }); continue; }
-      const motivo = validarContorno(arredondado);
-      if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); continue; }
-      contorno = arredondado;
+    const transformacao = matriz === null ? undefined : matriz.transformacao(i);
+    if (p.deformar !== undefined) {
+      const defs = resolverDeformadores(p.deformar, { env: e, numero: (src, onde) => numero(src, e, onde, erros) }, `peca:${p.id}.deformar`);
+      if (defs === null) continue;
+      const resolvida = resolverPecaUnica(p, e, chapas, erros, i, total, transformacao, defs);
+      if (resolvida !== null) {
+        saida.push(resolvida);
+        if (espelho !== null) saida.push({ ...resolvida, nome: `${resolvida.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+      }
+      continue;
     }
-    let inclinacao: number | undefined;
-    if (p.inclinacao !== undefined) {
-      const inc = numero(p.inclinacao, e, `peca:${p.id}.inclinacao`, erros);
-      if (inc === null) continue;
-      if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); continue; }
-      if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
+    const resolvida = resolverPecaUnica(p, e, chapas, erros, i, total, transformacao, undefined);
+    if (resolvida !== null) {
+      saida.push(resolvida);
+      if (espelho !== null) saida.push({ ...resolvida, nome: `${resolvida.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
     }
-    const [ox, oy, oz] = o as [number, number, number];
-    const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
-    // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
-    const chapa = p.chapa !== undefined
-      ? textoDe(p.chapa, env)
-      : p.material !== undefined && chapas.has(p.material) && typeof env[p.material] === 'string' ? String(env[p.material]) : null;
-    // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
-    const material = p.aparencia !== undefined ? textoDe(p.aparencia, env) : p.material !== undefined ? materialDe(p, env) : chapa;
-    const faces = resolverFaces(p, env);
-    saida.push({
-      id: p.id,
-      nome: p.repetir !== undefined && n > 1 ? `${p.nome} ${i}` : p.nome,
-      indice: i,
-      papel: p.papel,
-      eixo: p.eixo,
-      vazio: p.vazio === true,
-      origem: [metros(ox), metros(oy), metros(oz)],
-      tamanho: [metros(a), metros(b)],
-      espessura: metros(esp),
-      extensao,
-      contorno,
-      ...(inclinacao !== undefined ? { inclinacao } : {}),
-      material,
-      chapa,
-      ...(faces !== undefined ? { faces } : {}),
-      usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
-      fita: p.fita ? { ...p.fita } : null,
-      veio: p.veio ?? null,
-      grupo: p.grupo ?? null,
-      deAninhado: null,
-      ...(p.detalhe3d !== undefined ? { detalhe3d: [...p.detalhe3d] } : {}),
-    });
   }
   return saida;
 }
+
+/** Uma peça resolvida para a repetição `i` (o `n` já vai no ambiente). `null` quando alguma fórmula falha. */
+function resolverPecaUnica(
+  p: Peca,
+  e: Env,
+  chapas: ReadonlySet<string>,
+  erros: Erros,
+  i: number,
+  total: number,
+  transformacao: TransformacaoResolvida | undefined,
+  deformar: PecaResolvida['deformar'],
+): PecaResolvida | null {
+  const o = p.origem.map((s, k) => numero(s, e, `peca:${p.id}.origem[${k}]`, erros));
+  const t = p.tamanho.map((s, k) => numero(s, e, `peca:${p.id}.tamanho[${k}]`, erros));
+  const esp = numero(p.espessura, e, `peca:${p.id}.espessura`, erros);
+  if (o.includes(null) || t.includes(null) || esp === null) return null;
+  const [a, b] = t as [number, number];
+  if (!(a > 0 && b > 0 && esp > 0)) { erros.push({ onde: `peca:${p.id}.dimensao`, mensagem: `dimensão ≤ 0 (${a} × ${b} × ${esp} mm)` }); return null; }
+  let contorno: number[] | null = null;
+  if (p.contorno?.tipo === 'poligono') {
+    const pts: number[] = [];
+    let ok = true;
+    p.contorno.pontos.forEach(([u, v], k) => {
+      const cu = numero(u, e, `peca:${p.id}.contorno[${k}][0]`, erros);
+      const cv = numero(v, e, `peca:${p.id}.contorno[${k}][1]`, erros);
+      if (cu === null || cv === null) ok = false; else pts.push(metros(cu), metros(cv));
+    });
+    if (!ok) return null;
+    const raios: number[] = [];
+    let raiosOk = true;
+    (p.contorno.raios ?? []).forEach((r, k) => {
+      const cr = numero(r, e, `peca:${p.id}.contorno.raios[${k}]`, erros);
+      if (cr === null) raiosOk = false; else raios.push(metros(cr));
+    });
+    if (!raiosOk) return null;
+    const poligono = raios.some((r) => r !== 0) ? arredondarContorno(pts, raios) : orientarAntiHorario(pts);
+    if (typeof poligono === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: poligono }); return null; }
+    const motivo = validarContorno(poligono);
+    if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); return null; }
+    contorno = poligono;
+  } else if (p.contorno?.tipo === 'retangulo') {
+    const raioCanto = p.contorno.raioCanto;
+    if (raioCanto === undefined) return null;
+    const r = numero(raioCanto, e, `peca:${p.id}.contorno.raioCanto`, erros);
+    if (r === null) return null;
+    if (r === 0) return null;
+    const arredondado = retanguloArredondado(metros(a), metros(b), metros(r));
+    if (typeof arredondado === 'string') { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: arredondado }); return null; }
+    const motivo = validarContorno(arredondado);
+    if (motivo) { erros.push({ onde: `peca:${p.id}.contorno`, mensagem: motivo }); return null; }
+    contorno = arredondado;
+  }
+  let inclinacao: number | undefined;
+  if (p.inclinacao !== undefined) {
+    const inc = numero(p.inclinacao, e, `peca:${p.id}.inclinacao`, erros);
+    if (inc === null) return null;
+    if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); return null; }
+    if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
+  }
+  const [ox, oy, oz] = o as [number, number, number];
+  const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
+  // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
+  const chapa = p.chapa !== undefined
+    ? textoDe(p.chapa, e)
+    : p.material !== undefined && chapas.has(p.material) && typeof e[p.material] === 'string' ? String(e[p.material]) : null;
+  // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
+  const material = p.aparencia !== undefined ? textoDe(p.aparencia, e) : p.material !== undefined ? materialDe(p, e) : chapa;
+  const faces = resolverFaces(p, e);
+  return {
+    id: p.id,
+    nome: (p.repetir !== undefined || p.matriz !== undefined) && total > 1 ? `${p.nome} ${i}` : p.nome,
+    indice: i,
+    papel: p.papel,
+    eixo: p.eixo,
+    vazio: p.vazio === true,
+    origem: [metros(ox), metros(oy), metros(oz)],
+    tamanho: [metros(a), metros(b)],
+    espessura: metros(esp),
+    extensao,
+    contorno,
+    ...(inclinacao !== undefined ? { inclinacao } : {}),
+    material,
+    chapa,
+    ...(faces !== undefined ? { faces } : {}),
+    usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
+    fita: p.fita ? { ...p.fita } : null,
+    veio: p.veio ?? null,
+    grupo: p.grupo ?? null,
+    deAninhado: null,
+    ...(p.detalhe3d !== undefined ? { detalhe3d: [...p.detalhe3d] } : {}),
+    ...(deformar !== undefined && deformar.length > 0 ? { deformar } : {}),
+    ...(transformacao !== undefined ? { transformacao } : {}),
+  };
+}
+
 
 function resolverFerragens(f: Familia, env: Env, erros: Erros): FerragemResolvida[] {
   const saida: FerragemResolvida[] = [];

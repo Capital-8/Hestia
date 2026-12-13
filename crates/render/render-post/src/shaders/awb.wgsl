@@ -108,6 +108,8 @@ fn cs_solve() {
         let avg_luma = dot(avg, REC709_LUMA);
         if (avg_luma > 1.0e-4) {
             var gain = clamp(vec3<f32>(avg_luma) / max(avg, vec3<f32>(1.0e-4)), vec3<f32>(GAIN_MIN), vec3<f32>(GAIN_MAX));
+            // Só temperatura (azul-amarelo): o verde segue a média geométrica de R e B, sem corrigir o matiz verde-magenta.
+            gain.g = sqrt(gain.r * gain.b);
             let gluma = max(dot(gain, REC709_LUMA), 1.0e-4);
             wanted = gain / gluma;
         }

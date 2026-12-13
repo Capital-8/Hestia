@@ -8,6 +8,7 @@ import {
   openingGeometry,
   resolveFloors,
   resolveCeilings,
+  resolveAllColumns,
   resolveLevel,
   resolveRamps,
   resolveRoofs,
@@ -364,8 +365,10 @@ export function ifcGeometryOf(p: Project): IfcGeometry {
   const railings = railingsOf(p);
   const terrenos = terrenosOf(p);
   const masses = massesOf(p);
+  const columnSpans = Object.fromEntries(resolveAllColumns(p).map((c) => [c.id, { z0: c.z0, z1: c.z1 }] as const));
   return {
     walls,
+    columnSpans,
     openings: openingsOf(p),
     floors,
     slabs,

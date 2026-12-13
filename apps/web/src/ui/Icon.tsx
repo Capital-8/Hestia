@@ -67,6 +67,7 @@ const R: Record<string, string> = {
   rehost: p('s3', 'M3 5H9V27H3Z') + p('s3', 'M23 5H29V27H23Z') + p('ac', 'M12 11H20M20 21H12') + p('fa', 'M21 11L17 8V14ZM11 21L15 18V24Z'),
   attachroof: p('s1', 'M3 15L16 5L29 15Z') + p('s2', 'M6 15H26V28H6Z') + p('ac', 'M16 25V19') + p('fa', 'M16 16L12.5 20.5H19.5Z'),
   detachroof: p('s1', 'M3 10L16 2L29 10Z') + p('s2', 'M6 19H26V29H6Z') + p('ac', 'M16 12V16') + p('fa', 'M16 18L12.5 13.5H19.5Z'),
+  detachall: p('s1', 'M3 10L16 2L29 10Z') + p('s2', 'M6 19H26V29H6Z') + p('ac', 'M10 14L22 26M22 14L10 26'),
   sametype: p('bl', 'M4 4H14V14H4Z') + p('bl', 'M18 4H28V14H18Z') + p('bl', 'M4 18H14V28H4Z') + p('bl', 'M18 18H28V28H18Z'),
   samename: p('s1', 'M3 7H29V25H3Z') + '<text class="ic-tx" x="16" y="20" text-anchor="middle">Aa</text>',
 

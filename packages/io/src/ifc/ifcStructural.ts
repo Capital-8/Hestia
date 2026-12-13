@@ -27,7 +27,8 @@ export function addStructural(c: IfcCtx): void {
     const st = storeyOf(c, col.levelId);
     if (!st) continue;
     const type = findColumnType(c.p, col.typeId);
-    const span = columnElevationSpan(c.p, col);
+    const cs = c.columnSpans?.[col.id];
+    const span = cs ? { z0: cs.z0, z1: cs.z1, height: cs.z1 - cs.z0 } : columnElevationSpan(c.p, col);
     const poly = columnPolygon(col, type);
     const solid = extrudeSolid(c.w, [poly], span.z0 - st.elev, span.height);
     const shape = bodyShape(c.w, c.ctx, 'SweptSolid', [solid]);

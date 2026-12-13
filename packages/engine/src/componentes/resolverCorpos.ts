@@ -3,7 +3,9 @@ import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
 import { resolverPerfil } from './corposPerfil.ts';
+import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
 import type { CaminhoResolvido, CorpoResolvido, FormaCorpoResolvida, LigacaoResolvida, PerfilResolvido } from './corposTipos.ts';
+import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 import type { ErroResolucao } from './pecas.ts';
 
 /*
@@ -203,7 +205,15 @@ function materialDoCorpo(c: Corpo, env: Env): string | null {
 }
 
 /** Um corpo já com `i`/`n` no ambiente: quadro, forma e atributos. Erro de qualquer parte descarta o corpo. */
-function corpoUnico(c: Corpo, nome: string, indice: number, env: Env, erros: ErroResolucao[]): CorpoResolvido | null {
+function corpoUnico(
+  c: Corpo,
+  nome: string,
+  indice: number,
+  env: Env,
+  erros: ErroResolucao[],
+  transformacao?: TransformacaoResolvida,
+  deformar?: DeformadorResolvido[],
+): CorpoResolvido | null {
   const onde = (campo: string): string => `corpos[${c.id}].quadro.${campo}`;
   const origem = c.quadro.origem.map((s, k) => numero(s, env, onde(`origem[${k}]`), erros));
   const graus = (c.quadro.rotacao ?? ['0', '0', '0']).map((s, k) => numero(s, env, onde(`rotacao[${k}]`), erros));
@@ -225,28 +235,48 @@ function corpoUnico(c: Corpo, nome: string, indice: number, env: Env, erros: Err
     detalhe3d: c.detalhe3d !== undefined ? [...c.detalhe3d] : null,
     vistas: c.vistas !== undefined ? [...c.vistas] : null,
     grupo: c.grupo ?? null,
+    ...(deformar !== undefined && deformar.length > 0 ? { deformar } : {}),
+    ...(transformacao !== undefined ? { transformacao } : {}),
   };
 }
 
-/** `repetir` e `quando` do corpo (mesma regra da `Peca`): devolve um corpo por repetição válida. */
+/** `repetir`, `matriz` e `espelho` do corpo (mesma regra da `Peca`): devolve um corpo por cópia válida. */
 function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[]): CorpoResolvido[] {
+  const numeroLocal = (src: string, onde: string): number | null => numero(src, env, onde, erros);
+  const matriz = c.matriz === undefined ? null : resolverMatriz(c.matriz, { env, numero: numeroLocal }, `corpos[${c.id}].matriz`);
+  if (c.matriz !== undefined && matriz === null) return [];
+  const espelho = c.espelho === undefined ? null : resolverEspelhoParaCopia(c.espelho, { env, numero: numeroLocal }, `corpos[${c.id}].espelho`);
+  if (c.espelho !== undefined && espelho === null) return [];
+
   let n = 1;
-  if (c.repetir !== undefined) {
+  if (matriz === null && c.repetir !== undefined) {
     const r = numero(c.repetir, env, `corpos[${c.id}].repetir`, erros);
     if (r === null) return [];
     n = Math.max(0, Math.min(LIMITES.repeticao, Math.floor(r)));
   }
+  const total = matriz === null ? n : matriz.quantidade;
   const saida: CorpoResolvido[] = [];
-  for (let i = 1; i <= n; i++) {
-    const e: Env = c.repetir !== undefined ? { ...env, i, n } : env;
+  for (let i = 1; i <= total; i++) {
+    const e: Env = c.repetir !== undefined || matriz !== null ? { ...env, i, n: total } : env;
     if (c.quando !== undefined) {
       const q = tentar(c.quando, e);
       if (!q.ok) { erros.push({ onde: `corpos[${c.id}].quando`, mensagem: q.erro.message }); continue; }
       if (!ehVerdadeiro(q.valor)) continue;
     }
-    const nome = c.repetir !== undefined && n > 1 ? `${c.nome} ${i}` : c.nome;
-    const corpo = corpoUnico(c, nome, i, e, erros);
-    if (corpo !== null) saida.push(corpo);
+    const nome = (c.repetir !== undefined || matriz !== null) && total > 1 ? `${c.nome} ${i}` : c.nome;
+    const transformacao = matriz === null ? undefined : matriz.transformacao(i);
+    let defs: DeformadorResolvido[] | undefined;
+    if (c.deformar !== undefined) {
+      const resolvidos = resolverDeformadores(c.deformar, { env: e, numero: (src, onde) => numero(src, e, onde, erros) }, `corpos[${c.id}].deformar`);
+      if (resolvidos === null) continue;
+      defs = resolvidos;
+    }
+    const corpo = corpoUnico(c, nome, i, e, erros, transformacao, defs);
+    if (corpo === null) continue;
+    saida.push(corpo);
+    if (espelho !== null) {
+      saida.push({ ...corpo, nome: `${corpo.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+    }
   }
   return saida;
 }

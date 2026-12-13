@@ -521,6 +521,11 @@ export interface Wall {
    * Ausente/false (paredes antigas): só o eixo, como antes.
    */
   attachTopRoofFull?: boolean;
+  /**
+   * Topo anexado ao forro escolhido (comando Anexar topo/base): a parede sobe (ou desce) até a face INFERIOR do forro.
+   * Ausente = nenhum forro escolhido. Cálculo no engine (`wallZRange`), como o telhado e o piso.
+   */
+  attachTopToCeilingId?: Id;
   locationLine: LocationLine;
   /** Inverte qual lado é o externo (padrão: externo à esquerda de a→b). */
   flipped: boolean;
