@@ -40,13 +40,13 @@ describe('contrato de modos por ferramenta', () => {
   });
 
   it('desenho que ainda não existe no 3D avisa; o que já existe não', () => {
-    for (const id of ['column', 'beam', 'stair', 'ramp', 'railing', 'room'] as ToolId[]) {
+    for (const id of ['stair', 'ramp', 'railing', 'room'] as ToolId[]) {
       expect(precisaAvisoNoTresD(id), id).toBe(true);
       expect(ferramentaFuncionaNaVista(id, 'tresD'), id).toBe(false);
       expect(ferramentaFuncionaNaVista(id, 'planta'), id).toBe(true);
       expect(ferramentaFuncionaNaVista(id, 'corte'), id).toBe(false);
     }
-    for (const id of ['wall', 'door', 'window', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component', 'furniture', 'select'] as ToolId[]) {
+    for (const id of ['wall', 'door', 'window', 'column', 'beam', 'footing', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'component', 'furniture', 'select'] as ToolId[]) {
       expect(precisaAvisoNoTresD(id), id).toBe(false);
       expect(ferramentaFuncionaNaVista(id, 'tresD'), id).toBe(true);
     }
