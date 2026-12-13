@@ -140,6 +140,9 @@ pub fn estimate_awb_gain(samples: &[([f32; 3], f32)]) -> [f32; 3] {
         (avg_luma / avg[1].max(1e-4)).clamp(AWB_GAIN_MIN, AWB_GAIN_MAX),
         (avg_luma / avg[2].max(1e-4)).clamp(AWB_GAIN_MIN, AWB_GAIN_MAX),
     ];
+    // O balanço de branco corrige a temperatura (eixo azul-amarelo), não o matiz (verde-magenta): sem isto, uma
+    // dominante vermelho-magenta natural (pôr do sol) era "corrigida" somando VERDE e saía verde-oliva nas nuvens.
+    gain[1] = (gain[0] * gain[2]).sqrt();
     let gain_luma = luma_rec709(gain).max(1e-4);
     for c in &mut gain {
         *c /= gain_luma;
@@ -382,6 +385,17 @@ mod tests {
         let gain = estimate_awb_gain(&scene);
         assert!(gain[2] > gain[0], "AWB deve subir o azul e baixar o vermelho em cena quente: {gain:?}");
         assert!((luma_rec709(gain) - 1.0).abs() < 1e-4, "luma preservada: {gain:?}");
+    }
+
+    #[test]
+    fn awb_nao_soma_verde_para_corrigir_dominante_magenta_do_poente() {
+        // Parede iluminada pelo poente: muito vermelho, pouco verde, azul médio (dominante vermelho-magenta).
+        let cena = vec![([0.60, 0.16, 0.30], 0.4); 32];
+        let gain = estimate_awb_gain(&cena);
+        // O ganho do verde fica entre o do vermelho e o do azul (média geométrica): só temperatura, sem deslocar o matiz.
+        assert!((gain[1] * gain[1] - gain[0] * gain[2]).abs() < 1e-4, "{gain:?}");
+        assert!(gain[1] <= gain[0].max(gain[2]) && gain[1] >= gain[0].min(gain[2]), "{gain:?}");
+        assert!((luma_rec709(gain) - 1.0).abs() < 1e-4, "{gain:?}");
     }
 
     #[test]

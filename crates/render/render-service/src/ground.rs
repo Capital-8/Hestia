@@ -138,15 +138,76 @@ fn plane(color: &str, roughness: f32, scene: &SceneSnapshot, camera_far: f32) ->
 
 /// Centro XY e extensão máxima XY das entidades visíveis, em coordenadas de mundo.
 /// Cena sem nada visível: origem e extensão zero.
+///
+/// Sem alocar: roda a cada quadro da prévia e, sem `aabb`, percorre todos os vértices da cena (centenas de
+/// milhares numa obra grande); antes cada entidade copiava seus pontos para um `Vec` só para somar o mínimo e o máximo.
 fn footprint(scene: &SceneSnapshot) -> (f32, f32, f32) {
-    let mut bounds: Option<[f32; 4]> = None;
-    for entity in scene.entities.iter().filter(|entity| entity.visible) {
-        for point in world_points(entity) {
-            bounds = Some(match bounds {
-                None => [point.x, point.y, point.x, point.y],
-                Some([min_x, min_y, max_x, max_y]) => [min_x.min(point.x), min_y.min(point.y), max_x.max(point.x), max_y.max(point.y)],
-            });
+    // Prévia: a cena quase nunca muda entre quadros, mas o percurso pelos vértices custava ~20 ms por quadro numa obra
+    // grande. A assinatura abaixo só olha o que decide o resultado (visibilidade, transformação, caixa e identidade da
+    // malha) e só vale quando toda malha sem caixa traz o hash do conteúdo.
+    if let Some(assinatura) = assinatura_da_extensao(scene) {
+        if let Some(valor) = FOOTPRINT_CACHE.with(|c| c.get().filter(|(a, _)| *a == assinatura).map(|(_, v)| v)) {
+            return valor;
         }
+        let valor = footprint_calculado(scene);
+        FOOTPRINT_CACHE.with(|c| c.set(Some((assinatura, valor))));
+        return valor;
+    }
+    footprint_calculado(scene)
+}
+
+thread_local! {
+    /// Último `(assinatura, (centro_x, centro_y, extensão))`; por thread (o renderizador roda numa só).
+    static FOOTPRINT_CACHE: std::cell::Cell<Option<(u64, (f32, f32, f32))>> = const { std::cell::Cell::new(None) };
+}
+
+/// `None` quando alguma entidade visível precisa dos vértices mas não tem hash de conteúdo (não dá para saber se mudou).
+fn assinatura_da_extensao(scene: &SceneSnapshot) -> Option<u64> {
+    let mut hash = 0xcbf2_9ce4_8422_2325_u64;
+    let mut mistura = |bytes: &[u8]| {
+        for b in bytes {
+            hash = (hash ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+    };
+    mistura(&(scene.entities.len() as u64).to_le_bytes());
+    for entity in scene.entities.iter().filter(|entity| entity.visible) {
+        mistura(entity.id.as_bytes());
+        for f in entity.transform.0 {
+            mistura(&f.to_bits().to_le_bytes());
+        }
+        let caixa = entity.aabb.or_else(|| entity.mesh.as_ref().and_then(|mesh| mesh.aabb));
+        match caixa {
+            Some(c) => {
+                mistura(&[1]);
+                for f in c {
+                    mistura(&f.to_bits().to_le_bytes());
+                }
+            }
+            None => {
+                mistura(&[0]);
+                if let Some(mesh) = entity.mesh.as_ref() {
+                    if mesh.hash.is_empty() && !mesh.positions.is_empty() {
+                        return None;
+                    }
+                    mistura(mesh.hash.as_bytes());
+                    mistura(&(mesh.positions.len() as u64).to_le_bytes());
+                }
+            }
+        }
+    }
+    Some(hash)
+}
+
+fn footprint_calculado(scene: &SceneSnapshot) -> (f32, f32, f32) {
+    let mut bounds: Option<[f32; 4]> = None;
+    let mut acumula = |point: Vec3| {
+        bounds = Some(match bounds {
+            None => [point.x, point.y, point.x, point.y],
+            Some([min_x, min_y, max_x, max_y]) => [min_x.min(point.x), min_y.min(point.y), max_x.max(point.x), max_y.max(point.y)],
+        });
+    };
+    for entity in scene.entities.iter().filter(|entity| entity.visible) {
+        for_each_world_point(entity, &mut acumula);
     }
     match bounds {
         None => (0.0, 0.0, 0.0),
@@ -155,27 +216,26 @@ fn footprint(scene: &SceneSnapshot) -> (f32, f32, f32) {
 }
 
 /// Pontos de mundo que delimitam a entidade: AABB local (oito cantos) transformado, ou posições.
-fn world_points(entity: &SceneEntity) -> Vec<Vec3> {
+fn for_each_world_point(entity: &SceneEntity, f: &mut impl FnMut(Vec3)) {
     let local_box = entity.aabb.or_else(|| entity.mesh.as_ref().and_then(|mesh| mesh.aabb));
-    let local: Vec<Vec3> = match local_box {
+    match local_box {
         Some([min_x, min_y, min_z, max_x, max_y, max_z]) => {
-            let mut corners = Vec::with_capacity(8);
             for x in [min_x, max_x] {
                 for y in [min_y, max_y] {
                     for z in [min_z, max_z] {
-                        corners.push(Vec3::new(x, y, z));
+                        f(entity.transform.transform_point(Vec3::new(x, y, z)));
                     }
                 }
             }
-            corners
         }
-        None => entity
-            .mesh
-            .as_ref()
-            .map(|mesh| mesh.positions.chunks_exact(3).map(|p| Vec3::new(p[0], p[1], p[2])).collect())
-            .unwrap_or_default(),
-    };
-    local.into_iter().map(|point| entity.transform.transform_point(point)).collect()
+        None => {
+            if let Some(mesh) = entity.mesh.as_ref() {
+                for p in mesh.positions.chunks_exact(3) {
+                    f(entity.transform.transform_point(Vec3::new(p[0], p[1], p[2])));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -376,5 +436,52 @@ mod tests {
         let plan = ground_plane(&settings(GroundMode::Plane), &scene, 1000.0);
         let mesh = plan_mesh(&plan);
         assert_eq!(mesh.positions[0], -500.0, "cena sem visíveis usa a meia-largura mínima");
+    }
+
+    #[test]
+    fn extensao_sem_aabb_usa_os_vertices_transformados() {
+        // Sem `aabb`, a extensão vem das posições da malha já levadas ao mundo (translação em X de 100 m; o x vai de 100 a 200).
+        let mut entity = SceneEntity::new("malha", "wall");
+        entity.mesh = Some(SceneMesh {
+            positions: vec![0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 4.0, 0.0],
+            indices: vec![0, 1, 2],
+            ..SceneMesh::default()
+        });
+        entity.transform.0[12] = 100.0;
+        let scene = snapshot(vec![entity], Terrain::default());
+        let plan = ground_plane(&settings(GroundMode::Plane), &scene, 5000.0);
+        let mesh = plan_mesh(&plan);
+        // centro (150, 2), extensão 100 m → meia-largura 20 × 100 = 2000 m.
+        assert_eq!(mesh.positions[0], 150.0 - 2000.0);
+        assert_eq!(mesh.positions[1], 2.0 - 2000.0);
+    }
+
+    #[test]
+    fn extensao_em_cache_acompanha_mudancas_da_cena() {
+        let malha = |dx: f32| {
+            let mut entity = SceneEntity::new("m", "wall");
+            entity.mesh = Some(SceneMesh {
+                hash: "blake3:abc".into(),
+                positions: vec![0.0, 0.0, 0.0, 100.0, 0.0, 0.0, 100.0, 4.0, 0.0],
+                indices: vec![0, 1, 2],
+                ..SceneMesh::default()
+            });
+            entity.transform.0[12] = dx;
+            entity
+        };
+        let primeira = snapshot(vec![malha(0.0)], Terrain::default());
+        let a = footprint(&primeira);
+        assert_eq!(footprint(&primeira), a, "segunda chamada vem do cache e é igual");
+        let movida = snapshot(vec![malha(500.0)], Terrain::default());
+        let b = footprint(&movida);
+        assert_eq!(b.0, a.0 + 500.0, "mover a entidade invalida o cache");
+        assert_eq!(footprint_calculado(&movida), b);
+        // Sem hash de conteúdo não há cache: a mudança dos vértices é vista na hora.
+        let mut sem_hash = malha(0.0);
+        sem_hash.mesh.as_mut().unwrap().hash.clear();
+        let c = footprint(&snapshot(vec![sem_hash.clone()], Terrain::default()));
+        sem_hash.mesh.as_mut().unwrap().positions = vec![0.0, 0.0, 0.0, 300.0, 0.0, 0.0, 300.0, 4.0, 0.0];
+        let d = footprint(&snapshot(vec![sem_hash], Terrain::default()));
+        assert_ne!(c, d);
     }
 }

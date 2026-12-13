@@ -300,7 +300,16 @@ export async function prepararSessao(opcoes: OpcoesPreparo): Promise<ResultadoPr
   const pararMensagens = backend.aoMensagem((mensagem) => {
     if (mensagem.t !== 'error') return;
     const falha = falhaFatalDeMensagem(mensagem);
-    if (falha) falhar(new ErroSessaoRender(falha.code, falha.message, falha.retryable));
+    if (falha) {
+      falhar(new ErroSessaoRender(falha.code, falha.message, falha.retryable));
+      return;
+    }
+    // Cena inicial recusada pelo sidecar (`bad_request`, não fatal): sem cena não haverá primeiro quadro. Falha na hora
+    // com o motivo, em vez de esperar o teto de 60 s para dizer só "o primeiro frame não chegou a tempo".
+    const erro = mensagem.error as { code?: unknown; message?: unknown } | null | undefined;
+    if (erro?.code === 'bad_request' && typeof erro.message === 'string' && erro.message.startsWith('invalid scene')) {
+      falhar(new ErroSessaoRender('scene_invalid', `o renderizador recusou a cena: ${erro.message}`, false));
+    }
   });
   const pararFechamento = backend.aoFechar((motivo) => falhar(new ErroSessaoRender('backend_crash', motivo)));
 
