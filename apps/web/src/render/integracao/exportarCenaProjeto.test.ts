@@ -68,7 +68,7 @@ describe('exportarCenaDoProjeto', () => {
     const e = exportarCenaDoProjeto(projetoDaFixture(), { revision: 7 });
     expect(e.resumo.entidades).toBe(3);
     expect(e.resumo.luzes).toBe(0);
-    expect(e.resumo.materiais).toBe(77); // catálogo padrão + pacote PBR 1K CC0 (móveis, esquadrias e fachadas)
+    expect(e.resumo.materiais).toBe(78); // catálogo padrão (inclui a água da piscina, mat_agua) + pacote PBR 1K CC0 (móveis, esquadrias e fachadas)
     expect(e.resumo.triangulos).toBe(240); // a parede tem malha (antes saía vazia: níveis vinham do editor, não do projeto)
     expect(e.resumo.bytes).toBeGreaterThan(0);
     expect(e.cena.revision).toBe(7);

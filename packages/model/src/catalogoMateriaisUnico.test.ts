@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ESCALA_MATERIAL_PROCEDURAL_M,
+  ESCALA_TECIDO_M,
   MAPA_MATERIAL_PECA,
   idCanonicoDeMaterial,
   materialDoCatalogoUnico,
@@ -49,10 +50,9 @@ describe('catálogo único — um id, um material', () => {
       expect(m.aparencia, a.id).toEqual(doCatalogo.aparencia);
       expect(m.color, a.id).toBe(doCatalogo.color);
       expect(m.aparencia?.textura?.imagemId, a.id).toBe(a.id === 'comp_tecido_linho' ? 'basica:Fabric030' : a.id);
-      expect(m.aparencia?.textura?.escalaMetros, a.id).toBeCloseTo(
-        a.id === 'comp_tecido_linho' ? 0.45 : ESCALA_MATERIAL_PROCEDURAL_M,
-        12,
-      );
+      const escalaEsperada =
+        a.id === 'comp_tecido_linho' ? 0.45 : a.id.startsWith('comp_tecido_') ? ESCALA_TECIDO_M : ESCALA_MATERIAL_PROCEDURAL_M;
+      expect(m.aparencia?.textura?.escalaMetros, a.id).toBeCloseTo(escalaEsperada, 12);
       expect(m.aparencia?.textura?.rotacao, a.id).toBe(0);
     }
     for (const inst of MATERIAIS_INSTALACOES) {
@@ -126,7 +126,7 @@ describe('catálogo único — tecidos com parâmetros de render', () => {
     const projeto = deMaterialDoProjeto(materialDoCatalogoUnico('mat_veludo')!);
     const peca = unico('comp_tecido_veludo');
     expect(projeto.texturas.cor).toEqual({ fonte: { tipo: 'procedural', receita: 'comp_tecido_veludo' } });
-    expect(projeto.mapeamento.sizeM).toBeCloseTo(ESCALA_MATERIAL_PROCEDURAL_M, 12);
+    expect(projeto.mapeamento.sizeM).toBeCloseTo(ESCALA_TECIDO_M, 12);
     expect(projeto.sheen).toEqual(peca.sheen);
     expect(projeto.rugosidade).toBe(0.88);
   });
