@@ -190,20 +190,20 @@ fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     // Do lado oposto ao sol, neutraliza o excesso de verde do Rayleigh antes de aquecer, evitando faixa oliva.
     let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let clean_base = vec3<f32>(rgb.r, min(rgb.g, mix(rgb.g, rgb.b * 0.86 + rgb.r * 0.14, k_sun * 0.75)), rgb.b);
-    // Paleta solar: âmbar vivo no horizonte -> laranja-vermelho saturado a 15–40° -> púrpura/índigo escuro no zênite.
-    let warm_hor = vec3<f32>(2.40, 0.78, 0.12);
-    let warm_mid = vec3<f32>(2.45, 0.42, 0.14);
-    let warm_hi = mix(vec3<f32>(0.65, 0.24, 0.72), vec3<f32>(1.55, 0.28, 0.34), toward);
-    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.02, 0.24, h)), warm_hi, smoothstep(0.24, 0.72, h));
-    // Lado oposto ao sol: Cinturão de Vênus (salmão-rosado suave baixo, azul-violeta crepuscular acima).
-    let hue_anti = mix(vec3<f32>(1.55, 0.60, 0.50), vec3<f32>(0.68, 0.48, 1.15), smoothstep(0.04, 0.40, h));
-    let hue = mix(hue_anti, hue_solar, smoothstep(0.05, 0.75, toward));
-    let band = 1.0 - 0.18 * smoothstep(0.0, mix(0.65, 1.15, toward), h);
-    let k = k_sun * band * mix(0.75, 1.0, toward);
-    // Faixas horizontais de brilho quente entre 4° e 32° e escurecimento gradual no zênite para dar profundidade a 45°.
-    let glow_band = 1.0 + 0.35 * k_sun * pow(toward, 1.4) * smoothstep(0.03, 0.18, h) * (1.0 - smoothstep(0.28, 0.62, h));
-    let zenith_deep = mix(1.0, 0.55, k_sun * smoothstep(0.32, 0.78, h));
-    return mix(clean_base, lum * hue * strata * glow_band * zenith_deep, 0.94 * k);
+    // Paleta solar: âmbar vivo no horizonte -> laranja-vermelho saturado a 15–40° -> laranja-rosado limpo no alto (sem arroxeado/acinzentado).
+    let warm_hor = vec3<f32>(2.45, 0.86, 0.14);
+    let warm_mid = vec3<f32>(2.55, 0.52, 0.20);
+    let warm_hi = mix(vec3<f32>(1.78, 0.56, 0.42), vec3<f32>(2.32, 0.54, 0.36), toward);
+    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.02, 0.24, h)), warm_hi, smoothstep(0.24, 0.78, h));
+    // Lado oposto ao sol: pêssego-dourado baixo transitando para azul crepuscular limpo sem oliva nem roxo pesado.
+    let hue_anti = mix(vec3<f32>(1.72, 0.72, 0.46), vec3<f32>(0.82, 0.62, 1.10), smoothstep(0.04, 0.42, h));
+    let hue = mix(hue_anti, hue_solar, smoothstep(0.05, 0.70, toward));
+    let band = 1.0 - 0.14 * smoothstep(0.0, mix(0.75, 1.25, toward), h);
+    let k = k_sun * band * mix(0.78, 1.0, toward);
+    // Faixas horizontais de brilho quente voltadas ao sol sem escurecer nem acinzentar o alto a 45°.
+    let glow_band = 1.0 + 0.32 * k_sun * pow(toward, 1.3) * smoothstep(0.03, 0.20, h) * (1.0 - smoothstep(0.35, 0.72, h));
+    let zenith_deep = mix(1.0, 0.88, k_sun * smoothstep(0.42, 0.88, h));
+    return mix(clean_base, lum * hue * strata * glow_band * zenith_deep, 0.96 * k);
 }
 
 // 0.2.9 — luz do céu na cena (só a captura do IBL): no poente o céu inteiro banha a cena de luz dourada,

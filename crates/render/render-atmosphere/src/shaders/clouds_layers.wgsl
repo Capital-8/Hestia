@@ -76,9 +76,9 @@ fn ly_cu_column(xy: vec2<f32>, h_rel: f32, fw: f32) -> vec2<f32> {
     let thr = 0.62 - 0.58 * pow(amount, 1.2);
     let overcast = smoothstep(0.6, 0.95, amount);
     // Teto da cobertura: só o nublado fecha o céu; no resto o volume 3D sempre abre buracos.
-    // 0.2.9 — tarde (sol entre ~6° e ~28°, fora do poente): convecção se desfazendo, mais céu aberto.
-    let aft = smoothstep(0.10, 0.20, frame.sun_dir.z) * (1.0 - smoothstep(0.40, 0.52, frame.sun_dir.z));
-    var cov = ly_remap(m, thr - 0.06 + 0.10 * aft, thr + 0.26) * 0.80;
+    // 0.2.9 — tarde contra o sol (sol entre ~7° e ~34°, fora do poente): bancos mais abertos com céu azul visível.
+    let aft = smoothstep(0.12, 0.24, frame.sun_dir.z) * (1.0 - smoothstep(0.44, 0.58, frame.sun_dir.z));
+    var cov = ly_remap(m, thr - 0.06 + 0.17 * aft, thr + 0.26 + 0.05 * aft) * 0.80;
     // Nublado: camada contínua (a cobertura só ondula), o volume 3D faz as ondulações da base.
     cov = mix(cov, 0.86 + 0.14 * ly_remap(m, 0.3, 0.7), overcast);
     let t_raw = fbm2(qw * 0.35 + vec2<f32>(1.3, 8.1), LY_SEED_E, 2u);
@@ -124,9 +124,11 @@ fn ly_cu_density(p: vec3<f32>, col: vec2<f32>, fw: f32, fine: bool) -> f32 {
         low = mix(low, 0.6 * low + 0.4 * (0.625 * s2.g + 0.25 * s2.b + 0.125 * s2.a), k);
     }
     var base = ly_remap(pw, -(1.0 - low) * 0.9, 1.0);
+    // Relevo orgânico na base (sem custo extra): quebra o aspecto chapado olhando de baixo a 45°.
+    let base_sculpt = mix(smoothstep(0.0, 0.14, hf + 0.09 * (low - 0.45)), 1.0, smoothstep(0.55, 0.92, frame.cloud.z));
     // Cobertura afinando com a altura (torres mais estreitas que a base).
     let cov = col.x * mix(1.0, 0.82, hf);
-    base = ly_remap(base * grad, 1.0 - cov, 1.0);
+    base = ly_remap(base * grad * base_sculpt, 1.0 - cov, 1.0);
     // Contraste: a nuvem real tem borda definida (sem véu fino espalhado).
     base = smoothstep(0.0, 0.30, base) * base;
     if (base <= 0.0) {
@@ -232,16 +234,18 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     // Sob o nublado o céu azul fica tapado: a luz ambiente vira cinza neutro.
     let overcast0 = smoothstep(0.6, 0.95, frame.cloud.z);
     let sky = mix(sky_raw, vec3<f32>(dot(sky_raw, vec3<f32>(0.2126, 0.7152, 0.0722))), 0.8 * overcast0);
-    // Nublado: a base sob as partes mais espessas recebe menos céu (ondulações escuras na base).
+    // Auto-oclusão ambiente de base: no nublado e nos cúmulos parciais/poente, núcleos espessos ficam mais
+    // escuros que as bordas finas, dando relevo 3D real olhando de baixo a 45°.
     let overcast = smoothstep(0.6, 0.95, frame.cloud.z);
     let thick_above = col.x * (1.0 - rel);
-    let occ = 1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above);
+    let partial_occ = (1.0 - overcast) * 0.46 * smoothstep(0.18, 0.85, col.x * (0.35 + 0.65 * col.y) * (1.0 - rel));
+    let occ = (1.0 - overcast * 0.55 * smoothstep(0.55, 0.95, thick_above)) * (1.0 - partial_occ);
     let low_sun = 1.0 - smoothstep(-0.02, 0.22, frame.sun_dir.z);
     // Céu do poente (horizonte em brasa) ilumina a base por baixo: coral/âmbar limpo sem excesso de verde.
-    let glow = frame.sun_light.rgb * vec3<f32>(1.35, 0.42, 0.22) * 0.040 * low_sun * (0.2 + 0.8 * (1.0 - rel));
+    let glow = frame.sun_light.rgb * vec3<f32>(1.35, 0.42, 0.22) * 0.026 * low_sun * (0.2 + 0.8 * (1.0 - rel));
     // No poente, sombras um pouco mais profundas para contrastar com as bases em brasa sem lavar a 45°.
-    let dusk_depth = mix(1.0, 0.55, low_sun_a * (1.0 - overcast));
-    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.22 + 0.95 * rel * rel) * dusk_depth + ground * 0.65) + glow) * occ;
+    let dusk_depth = mix(1.0, 0.52, low_sun_a * (1.0 - overcast));
+    return (LY_AMBIENT_GAIN * CLOUD_AMBIENT * mix(1.0, 1.35, overcast) * (sky * (0.22 + 0.95 * rel * rel) * dusk_depth + ground * 0.55) + glow) * occ;
 }
 
 fn ly_footprint(t: f32) -> f32 {
@@ -314,24 +318,25 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
                 }
             }
             empty_run = 0u;
-            // Sol rasante: perto da base a luz chega por baixo do teto (passa sob a camada) — a base acende em
-            // faixas quentes enquanto o miolo e o topo do lado oposto ficam na sombra.
-            let low_k = 1.0 - smoothstep(0.0, 0.12, sun.z);
+            // Sol rasante: mantém o feixe rasante dentro da camada (não aponta para fora da base) para os lóbulos
+            // inferiores fazerem auto-sombra real entre si (relevo preservado no poente a 45°).
+            let low_k = 1.0 - smoothstep(0.0, 0.14, sun.z);
             let hf_l = clamp((p.z - base) / thick, 0.0, 1.0);
             let under = low_k * (1.0 - smoothstep(0.0, 0.35, hf_l));
-            let sun_l = normalize3(vec3<f32>(sun.x, sun.y, mix(sun.z, -0.12, under)));
+            let sun_l = normalize3(vec3<f32>(sun.x, sun.y, max(sun.z, 0.035)));
             let tau_sun = 0.52 * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339));
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol baixo: luz direta laranja/vermelha limpa (G baixo para não cruzar para amarelo-oliva).
             let low_sun = 1.0 - smoothstep(-0.02, 0.22, sun.z);
-            let tint = mix(vec3<f32>(1.0), mix(vec3<f32>(1.78, 0.70, 0.30), vec3<f32>(2.15, 0.50, 0.22), under), low_sun);
-            // 0.2.9 — contra o sol: bordas finas (pouca nuvem na frente e até o sol) ganham o forro prateado
-            // do lóbulo para a frente; o miolo espesso continua escuro (volume preservado).
-            let fwd = pow(max(mu, 0.0), 4.0);
-            let silver = fwd * out.transmittance * exp(-0.3 * tau_sun) * 2.6;
-            // O céu em volta do sol é o mais claro: o lado sombreado visto contra o sol recebe mais luz difusa.
-            let back_amb = 1.0 + 1.5 * max(mu, 0.0) * max(mu, 0.0);
-            let source = sun_term * frame.sun_light.rgb * tint * (1.0 + 3.0 * under + silver) + ly_ambient(p, col) * back_amb;
+            let tint = mix(vec3<f32>(1.0), mix(vec3<f32>(1.82, 0.68, 0.28), vec3<f32>(2.15, 0.48, 0.20), under), low_sun);
+            // 0.2.9 — contra o sol: bordas finas ganham forro prateado intenso + halo suave; miolo espesso mantém relevo.
+            let fwd_sharp = pow(max(mu, 0.0), 6.0);
+            let fwd_halo = pow(max(mu, 0.0), 2.5);
+            let silver = (fwd_sharp * 4.5 + fwd_halo * 1.35) * out.transmittance * exp(-0.40 * tau_sun);
+            // O céu em volta do sol é mais claro: lado sombreado contra o sol recebe luz difusa limpa sem chapar.
+            let back_amb = 1.0 + 1.8 * max(mu, 0.0) * max(mu, 0.0);
+            let under_glow = 1.35 * under * exp(-0.35 * tau_sun);
+            let source = sun_term * frame.sun_light.rgb * tint * (1.0 + under_glow + silver) + ly_ambient(p, col) * back_amb;
             let extinction = exp(-rho * step);
             let weight = out.transmittance * (1.0 - extinction);
             out.radiance += source * weight;
@@ -482,10 +487,10 @@ fn ly_cirrus_fibers(r2: vec2<f32>, fw: f32, c: f32, sn: f32) -> f32 {
     return fib / max(norm, 1e-3);
 }
 
-// Mechas e penas de cirro (sem corte em borda de célula): cada célula tem uma mecha curva contida
-// estritamente dentro do domínio 3×3 (envelope radial suave antes da borda) e quebrada em fios finos.
+// Mechas e penas de cirro: fibras lisas e levemente curvas ao longo do vento (sem espirais nem
+// ondulação de impressão digital), contidas suavemente dentro da vizinhança 3×3.
 fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
-    let cell_m = 14000.0;
+    let cell_m = 16000.0;
     let c0 = floor(r2 / cell_m);
     var acc = 0.0;
     let vis = 1.0 - smoothstep(140.0, 480.0, fw);
@@ -497,32 +502,30 @@ fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
             let h1 = hash_unit(ci.x, ci.y, 1, LY_SEED_D);
             let h2 = hash_unit(ci.x, ci.y, 2, LY_SEED_D);
             let h3 = hash_unit(ci.x, ci.y, 3, LY_SEED_D);
-            if (h3 > 0.55) {
+            if (h3 > 0.50) {
                 continue;
             }
             let center = (c + vec2<f32>(0.25 + 0.5 * h1, 0.25 + 0.5 * h2)) * cell_m;
-            // Deforma suavemente a coordenada local para que a pena curve organicamente sem arco geométrico.
-            let w_off = vec2<f32>(
-                noise2(r2 / 3200.0 + vec2<f32>(h1 * 13.0, 2.1), LY_SEED_B),
-                noise2(r2 / 3200.0 + vec2<f32>(4.7, h2 * 17.0), LY_SEED_C)
-            ) - vec2<f32>(0.5);
-            let d = (r2 - center) + w_off * 1100.0;
-            let max_r = 5200.0;
+            let d = r2 - center;
+            let max_r = 5800.0;
             let r = length(d);
             if (r > max_r) {
                 continue;
             }
-            // Envelope suave que zera antes da vizinhança 3×3: nunca gera corte reto.
             let env = 1.0 - smoothstep(max_r * 0.45, max_r, r);
-            let ang = 6.2831853 * h2 + 0.55 * (r / max_r) * select(-1.0, 1.0, h1 > 0.5);
+            // Orientação alinhada ao fluxo dominante com variação discreta (±20°), sem redemoinhos.
+            let ang = (h2 - 0.5) * 0.70;
             let p_rot = ly_rot(d, cos(ang), sin(ang));
-            // Cabeça densa alongada e cauda esfiapada (2.2:1 com estrias bem finas ao longo do eixo).
-            let head = exp(-dot(p_rot / vec2<f32>(2200.0, 620.0), p_rot / vec2<f32>(2200.0, 620.0)));
-            let n1 = noise2(vec2<f32>(p_rot.x / 2600.0, p_rot.y / 140.0), LY_SEED_E + u32(h1 * 97.0));
-            let n2 = noise2(vec2<f32>(p_rot.x / 1400.0, p_rot.y / 65.0) + vec2<f32>(5.0, 3.0), LY_SEED_A + u32(h2 * 83.0));
+            // Curvatura parabólica suave e longa (sem ondas periódicas).
+            let bend = (h1 - 0.5) * 420.0;
+            let u = p_rot.x / 2600.0;
+            let py = p_rot.y - bend * u * u;
+            let head = exp(-(u * u + (py / 580.0) * (py / 580.0)));
+            let n1 = noise2(vec2<f32>(p_rot.x / 3400.0, py / 130.0), LY_SEED_E + u32(h1 * 97.0));
+            let n2 = noise2(vec2<f32>(p_rot.x / 1800.0, py / 58.0) + vec2<f32>(5.0, 3.0), LY_SEED_A + u32(h2 * 83.0));
             let ridge = 1.0 - abs(2.0 * n2 - 1.0);
-            let fib = mix(0.45, mix(n1, 0.45 * n1 + 0.55 * ridge * ridge, vis2), vis);
-            acc = max(acc, env * head * smoothstep(0.28, 0.78, fib));
+            let fib = mix(0.45, mix(n1, 0.40 * n1 + 0.60 * ridge * ridge, vis2), vis);
+            acc = max(acc, env * head * smoothstep(0.32, 0.78, fib));
         }
     }
     return acc;
@@ -539,11 +542,11 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     // Largura do pixel projetada no plano (esticada pela inclinação).
     let fw = max(frame.ground_light.w, 1e-5) * dist / max(dir.z, 0.05);
     let rp = ly_rot(plane, CIRRUS_ROT_COS, CIRRUS_ROT_SIN);
-    // Deformação de domínio em duas etapas: as fibras curvam, ganham ganchos e mudam de rumo pelo céu.
-    let w1 = vec2<f32>(fbm2(rp / 21000.0 + vec2<f32>(1.7, 9.2), LY_SEED_C ^ 0x77u, 3u), fbm2(rp / 21000.0 + vec2<f32>(6.1, 2.7), LY_SEED_D ^ 0x33u, 3u)) - vec2<f32>(0.5);
-    let r1 = rp + w1 * 3200.0;
-    let w2 = vec2<f32>(fbm2(r1 / 5200.0 + vec2<f32>(4.1, 2.3), LY_SEED_A ^ 0x19u, 3u), fbm2(r1 / 5200.0 + vec2<f32>(8.8, 5.3), LY_SEED_B ^ 0x6du, 3u)) - vec2<f32>(0.5);
-    let r2 = r1 + w2 * 650.0;
+    // Deformação de domínio suave em grande escala: fibras levemente curvas sem ondas em redemoinho.
+    let w1 = vec2<f32>(fbm2(rp / 36000.0 + vec2<f32>(1.7, 9.2), LY_SEED_C ^ 0x77u, 2u), fbm2(rp / 36000.0 + vec2<f32>(6.1, 2.7), LY_SEED_D ^ 0x33u, 2u)) - vec2<f32>(0.5);
+    let r1 = rp + w1 * 1500.0;
+    let w2 = vec2<f32>(noise2(r1 / 9500.0 + vec2<f32>(4.1, 2.3), LY_SEED_A ^ 0x19u), noise2(r1 / 9500.0 + vec2<f32>(8.8, 5.3), LY_SEED_B ^ 0x6du)) - vec2<f32>(0.5);
+    let r2 = r1 + w2 * 140.0;
     // Manchas (presença controlada pela quantidade) com borda longa e difusa.
     let band = fbm2(r1 / 26000.0 + vec2<f32>(3.3, 5.5), LY_SEED_E ^ 0x11u, 3u);
     let thr = mix(0.80, 0.30, clamp(amount, 0.0, 1.0));
