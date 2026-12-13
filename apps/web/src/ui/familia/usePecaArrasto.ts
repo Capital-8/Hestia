@@ -1,5 +1,5 @@
 import type { PecaResolvida } from '@hestia/engine';
-import type { VaoResolvido } from '@hestia/model';
+import { definirValorParametro, resolverAlcas, type Familia, type Valor, type VaoResolvido } from '@hestia/model';
 import {
   alvosDeAlcaDoMovel,
   caixaDoMovel,
@@ -55,6 +55,22 @@ export interface EstadoArrastoPeca {
   aplicarUltima: (texto: string) => string | null;
 }
 
+interface ArrastoFamilia {
+  pid: number;
+  id: string;
+  parametro: string;
+  nome: string;
+  centro: Ponto3;
+  p0: Ponto3;
+  eixo: 0 | 1 | 2;
+  valor0: number;
+  valor: number;
+  ganho: number;
+  sentido: 1 | -1;
+  passo: number;
+  brutoM: number;
+}
+
 const arredonda1 = (v: number): number => Math.round(v * 10) / 10;
 
 function pecaAtiva(pecas: readonly PecaResolvida[], sel: string | null, desvinculadas: readonly string[] | undefined): PecaResolvida | null {
@@ -65,6 +81,8 @@ function pecaAtiva(pecas: readonly PecaResolvida[], sel: string | null, desvincu
 export function usePecaArrasto(
   visualizadorRef: RefObject<VisualizadorFamilia | null>,
   canvasRef: RefObject<HTMLCanvasElement | null>,
+  familiaAtual: Familia,
+  envAtual: Record<string, unknown>,
   pecas: readonly PecaResolvida[],
   vaos: readonly VaoResolvido[],
   explodir: number,
@@ -96,17 +114,28 @@ export function usePecaArrasto(
   const caixaMovelRef = useRef<CaixaMovel | null>(null);
   const arrastoRef = useRef<ArrastoPecaState | null>(null);
   const movelRef = useRef<ArrastoMovel | null>(null);
+  const familiaRef = useRef(familiaAtual);
+  const envGeradorRef = useRef(envAtual);
+  const alcasFamiliaRef = useRef(resolverAlcas(familiaAtual, envAtual as Record<string, Valor>));
+  const arrastoFamiliaRef = useRef<ArrastoFamilia | null>(null);
 
   useEffect(() => { tRef.current = t; }, [t]);
+  useEffect(() => {
+    familiaRef.current = familiaAtual;
+    envGeradorRef.current = envAtual;
+    alcasFamiliaRef.current = resolverAlcas(familiaAtual, envAtual as Record<string, Valor>);
+  }, [familiaAtual, envAtual]);
 
   useEffect(() => {
     pecasRef.current = pecas;
     vaosRef.current = vaos;
     pecaRef.current = peca;
     caixaMovelRef.current = caixaMovel;
+    alcasFamiliaRef.current = resolverAlcas(familiaAtual, envAtual as Record<string, Valor>);
     const vis = visualizadorRef.current;
     if (vis === null || vis === undefined) return;
     if (peca !== null) {
+      vis.definirAlcasFamilia(null);
       vis.definirAlcasPeca({
         min: peca.origem,
         max: [peca.origem[0]! + peca.extensao[0]!, peca.origem[1]! + peca.extensao[1]!, peca.origem[2]! + peca.extensao[2]!],
@@ -114,8 +143,14 @@ export function usePecaArrasto(
       });
       return;
     }
+    if (alcasFamiliaRef.current.length > 0) {
+      vis.definirAlcasPeca(null);
+      vis.definirAlcasFamilia(alcasFamiliaRef.current.map((a) => ({ id: a.id, posicao: a.posicao, eixo: a.eixo, sentido: a.sentido })));
+      return;
+    }
+    vis.definirAlcasFamilia(null);
     vis.definirAlcasPeca(alvosDeAlcaDoMovel(caixaMovel));
-  }, [visualizadorRef, pecas, vaos, peca, caixaMovel]);
+  }, [visualizadorRef, familiaAtual, envAtual, pecas, vaos, peca, caixaMovel]);
 
   useEffect(() => { setUltimaSel((u) => (u !== null && u.pecaId === sel ? u : null)); }, [sel]);
 
@@ -129,6 +164,7 @@ export function usePecaArrasto(
     const encerrar = (pid: number | null, desfazerPrevia: boolean): void => {
       arrastoRef.current = null;
       movelRef.current = null;
+      arrastoFamiliaRef.current = null;
       if (pid !== null && canvas.hasPointerCapture(pid)) canvas.releasePointerCapture(pid);
       const v = visualizadorRef.current;
       if (v !== null && v !== undefined) {
@@ -142,6 +178,8 @@ export function usePecaArrasto(
             max: [p.origem[0]! + p.extensao[0]!, p.origem[1]! + p.extensao[1]!, p.origem[2]! + p.extensao[2]!],
             moverEixo: ehDivisaoMovel(p) ? eixoDaEspessura(p) : null,
           });
+        } else if (desfazerPrevia && alcasFamiliaRef.current.length > 0) {
+          v.definirAlcasFamilia(alcasFamiliaRef.current.map((a) => ({ id: a.id, posicao: a.posicao, eixo: a.eixo, sentido: a.sentido })));
         } else if (desfazerPrevia && caixaMovelRef.current !== null) {
           v.definirAlcasPeca(alvosDeAlcaDoMovel(caixaMovelRef.current));
         }
@@ -165,6 +203,27 @@ export function usePecaArrasto(
       const v = visualizadorRef.current;
       if (v === null || v === undefined || e.button !== 0 || e.altKey) return;
       const p = pecaRef.current;
+      if (p === null) {
+        const idFam = v.pickAlcaFamilia(e.clientX, e.clientY);
+        const alca = idFam === null ? undefined : alcasFamiliaRef.current.find((a) => a.id === idFam);
+        if (alca !== undefined) {
+          e.stopImmediatePropagation();
+          const centro: Ponto3 = { x: alca.posicao[0], y: alca.posicao[1], z: alca.posicao[2] };
+          const p0 = pontoDoAlvo(v, e.clientX, e.clientY, centro, alca.eixo);
+          if (p0 === null) return;
+          arrastoFamiliaRef.current = {
+            pid: e.pointerId, id: alca.id, parametro: alca.parametro,
+            nome: familiaRef.current.parametros.find((q) => q.id === alca.parametro)?.nome ?? alca.parametro,
+            centro, p0, eixo: alca.eixo, valor0: alca.valor, valor: alca.valor,
+            ganho: alca.ganho, sentido: alca.sentido, passo: alca.passo, brutoM: 0,
+          };
+          v.bloquearOrbita(true);
+          canvas.setPointerCapture(e.pointerId);
+          canvas.style.cursor = 'grabbing';
+          setTexto(tt('fam_ger_alca', { nome: arrastoFamiliaRef.current.nome, valor: arredonda1(alca.valor) }));
+          return;
+        }
+      }
       const id: IdAlcaPeca | null = v.pickAlcaPeca(e.clientX, e.clientY);
       if (id === null) return;
       if (p === null) {
@@ -214,6 +273,22 @@ export function usePecaArrasto(
     const aoMover = (e: PointerEvent): void => {
       const v = visualizadorRef.current;
       if (v === null || v === undefined) return;
+      const arrF = arrastoFamiliaRef.current;
+      if (arrF !== null) {
+        const pt = pontoDoAlvo(v, e.clientX, e.clientY, arrF.centro, arrF.eixo);
+        if (pt === null) return;
+        const bruto = projetarNoEixoM(arrF.p0, pt, EIXO_MUNDO[arrF.eixo]);
+        arrF.brutoM = bruto;
+        const passo = arrF.passo;
+        const brutoValor = arrF.valor0 + bruto * arrF.ganho * arrF.sentido;
+        const limitado = Math.min(
+          familiaRef.current.parametros.find((q) => q.id === arrF.parametro)?.max ?? Infinity,
+          Math.max(familiaRef.current.parametros.find((q) => q.id === arrF.parametro)?.min ?? -Infinity, brutoValor),
+        );
+        arrF.valor = Math.round(limitado / passo) * passo;
+        setTexto(tt('fam_ger_alca', { nome: arrF.nome, valor: arredonda1(arrF.valor) }));
+        return;
+      }
       const arrM = movelRef.current;
       if (arrM !== null) {
         const pt = pontoDoAlvo(v, e.clientX, e.clientY, arrM.centro, arrM.eixo);
@@ -228,8 +303,12 @@ export function usePecaArrasto(
       }
       const arr = arrastoRef.current;
       if (arr === null) {
-        if ((pecaRef.current !== null || caixaMovelRef.current !== null) && e.buttons === 0) {
-          canvas.style.cursor = v.hoverAlcaPeca(e.clientX, e.clientY) === null ? '' : 'grab';
+        if (e.buttons === 0) {
+          const fam = alcasFamiliaRef.current.length > 0 ? v.hoverAlcaFamilia(e.clientX, e.clientY) : null;
+          if (fam !== null) { canvas.style.cursor = 'grab'; return; }
+          if (pecaRef.current !== null || caixaMovelRef.current !== null) {
+            canvas.style.cursor = v.hoverAlcaPeca(e.clientX, e.clientY) === null ? '' : 'grab';
+          }
         }
         return;
       }
@@ -244,6 +323,18 @@ export function usePecaArrasto(
     };
 
     const aoSoltar = (e: PointerEvent): void => {
+      const arrF = arrastoFamiliaRef.current;
+      if (arrF !== null) {
+        e.stopImmediatePropagation();
+        const final = { ...arrF };
+        encerrar(final.pid, true);
+        if (Math.abs(final.valor - final.valor0) > 1e-9) {
+          const rotulo = tt('fam_ger_alca', { nome: final.nome, valor: arredonda1(final.valor) });
+          const erro = useFamilia.getState().executar(rotulo, (f) => definirValorParametro(f, final.parametro, final.valor));
+          if (erro === null) useAvisoDesfazer.getState().mostrar(rotulo, () => useFamilia.getState().desfazer());
+        }
+        return;
+      }
       const arrM = movelRef.current;
       if (arrM !== null) {
         e.stopImmediatePropagation();
@@ -260,12 +351,13 @@ export function usePecaArrasto(
     };
 
     const aoCancelarPonteiro = (e: PointerEvent): void => {
-      if (arrastoRef.current !== null || movelRef.current !== null) encerrar(e.pointerId, true);
+      if (arrastoRef.current !== null || movelRef.current !== null || arrastoFamiliaRef.current !== null) encerrar(e.pointerId, true);
     };
 
     const aoSair = (e: PointerEvent): void => {
-      if (arrastoRef.current === null && movelRef.current === null && (pecaRef.current !== null || caixaMovelRef.current !== null)) {
+      if (arrastoRef.current === null && movelRef.current === null && arrastoFamiliaRef.current === null && (pecaRef.current !== null || caixaMovelRef.current !== null || alcasFamiliaRef.current.length > 0)) {
         visualizadorRef.current?.hoverAlcaPeca(e.clientX, e.clientY);
+        visualizadorRef.current?.hoverAlcaFamilia(e.clientX, e.clientY);
         canvas.style.cursor = '';
       }
     };
@@ -273,6 +365,20 @@ export function usePecaArrasto(
     const aoTeclar = (e: KeyboardEvent): void => {
       const v = visualizadorRef.current;
       if (v === null || v === undefined) return;
+      const arrF = arrastoFamiliaRef.current;
+      if (arrF !== null) {
+        if (e.key === 'Escape') { e.stopImmediatePropagation(); encerrar(arrF.pid, true); return; }
+        if (e.key === 'Enter') {
+          e.stopImmediatePropagation(); e.preventDefault();
+          const final = { ...arrF };
+          encerrar(final.pid, true);
+          const rotulo = tt('fam_ger_alca', { nome: final.nome, valor: arredonda1(final.valor) });
+          const erro = useFamilia.getState().executar(rotulo, (f) => definirValorParametro(f, final.parametro, final.valor));
+          if (erro === null) useAvisoDesfazer.getState().mostrar(rotulo, () => useFamilia.getState().desfazer());
+          return;
+        }
+        return;
+      }
       const arrM = movelRef.current;
       if (arrM !== null) {
         if (e.key === 'Escape') { e.stopImmediatePropagation(); encerrar(arrM.pid, true); return; }

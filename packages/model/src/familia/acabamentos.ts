@@ -20,7 +20,8 @@ export type IdAcabamentoMovel =
   | 'comp_madeira_clara'
   | 'comp_aluminio'
   | 'comp_cobre'
-  | 'comp_tecido_linho';
+  | 'comp_tecido_linho'
+  | 'comp_couro';
 
 export interface AcabamentoMovel {
   id: IdAcabamentoMovel;
@@ -66,6 +67,7 @@ export const ACABAMENTOS_MOVEIS: readonly AcabamentoMovel[] = [
   { id: 'comp_aluminio', nome: 'Alumínio Escovado', grupo: 'metal', cor: '#b9bec4', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_inox' },
   { id: 'comp_cobre', nome: 'Bronze / Cobre', grupo: 'metal', cor: '#b47a4c', gloss: 0.78, opacity: 1, materialProjetoId: 'mat_aluminio_bronze' },
   { id: 'comp_tecido_linho', nome: 'Tecido Linho', grupo: 'tecido', cor: '#bfb7ab', gloss: 0.12, opacity: 1 },
+  { id: 'comp_couro', nome: 'Couro Legítimo', grupo: 'tecido', cor: '#8d6a4f', gloss: 0.32, opacity: 1 },
 ];
 
 export const MAPA_ACABAMENTOS: Readonly<Record<string, AcabamentoMovel>> = Object.fromEntries(
@@ -126,6 +128,8 @@ const MATERIAL_ESPECIAL: Readonly<Record<string, IdAcabamentoMovel>> = {
   mat_quartzo: 'comp_calacatta',
   mat_madeira_clara: 'comp_madeira_clara',
   mat_estofado: 'comp_offwhite',
+  mat_couro: 'comp_couro',
+  mat_tecido: 'comp_tecido_linho',
   mat_eletro: 'comp_branco',
   mat_ceramica: 'comp_branco',
   mat_preto: 'comp_grafite',

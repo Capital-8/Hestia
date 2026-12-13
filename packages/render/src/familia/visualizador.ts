@@ -21,6 +21,7 @@ import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } fro
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
 import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
+import { AlcasFamilia, type AlcaFamiliaVisual } from './alcasFamilia.ts';
 import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
@@ -58,6 +59,7 @@ export class VisualizadorFamilia {
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
   private readonly alcasPeca: AlcasPeca;
+  private readonly alcasFamilia: AlcasFamilia;
   private readonly raiz = new THREE.Group();
   private readonly raycaster = new THREE.Raycaster();
   private readonly geoDisco = new THREE.CylinderGeometry(1, 1, 1, 24);
@@ -118,6 +120,7 @@ export class VisualizadorFamilia {
     this.fitas = opcoes.fitas ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
+    this.alcasFamilia = new AlcasFamilia(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.localClippingEnabled = true;
@@ -509,6 +512,14 @@ export class VisualizadorFamilia {
   /** Guias do encaixe do arrasto (m) sobre a caixa; `caixa` null ou lista vazia escondem. */
   definirGuiasEncaixe(guias: readonly GuiaVisual[], caixa: CaixaVisual | null): void { this.gizmoAninhado.definirGuiasEncaixe(guias, caixa); }
 
+  /** Alças dos parâmetros do gerador (posições em metros); `null` ou lista vazia esconde. */
+  definirAlcasFamilia(alvo: readonly AlcaFamiliaVisual[] | null): void { this.alcasFamilia.definirAlvo(alvo); }
+  /** Id da alça de parâmetro sob o pixel (CSS), ou null. */
+  pickAlcaFamilia(clientX: number, clientY: number): string | null { return this.alcasFamilia.pick(clientX, clientY); }
+  /** Realça a alça de parâmetro sob o pixel. */
+  hoverAlcaFamilia(clientX: number, clientY: number): string | null { return this.alcasFamilia.hover(clientX, clientY); }
+  /** Realça a alça de parâmetro `id` (ou nenhuma). */
+  realcarAlcaFamilia(id: string | null): void { this.alcasFamilia.definirRealce(id); }
   /** Alças de redimensionar da peça selecionada (caixa em metros); `null` esconde. Não inicia arrasto: quem decide é a web. */
   definirAlcasPeca(alvo: AlvoAlcasPeca | null): void { this.alcasPeca.definirAlvo(alvo); }
   /** Id da alça da peça sob o pixel (CSS), ou null. Não altera nada. */
@@ -607,6 +618,7 @@ export class VisualizadorFamilia {
     this.controles.dispose();
     this.gizmoAninhado.destruir();
     this.alcasPeca.destruir();
+    this.alcasFamilia.destruir();
     this.limparPecas();
     this.corposCena.destruir();
     this.ligacoesCena.destruir();
@@ -669,6 +681,7 @@ export class VisualizadorFamilia {
   private readonly aoMudarControles = (): void => {
     this.gizmoAninhado.atualizar();
     this.alcasPeca.atualizar();
+    this.alcasFamilia.atualizar();
     this.agendarDesenho();
   };
 

@@ -1,3 +1,4 @@
+import { PT_GERADORES, EN_GERADORES, ES_GERADORES, DE_GERADORES, FR_GERADORES, IT_GERADORES, PL_GERADORES } from './familiasGeradores.ts';
 import { PT_CORPO, EN_CORPO, ES_CORPO, DE_CORPO } from './familiasCorpo.ts';
 import { FR_CORPO, IT_CORPO, PL_CORPO } from './familiasCorpoOutros.ts';
 import { PT_LIGACAO, EN_LIGACAO, ES_LIGACAO, DE_LIGACAO, FR_LIGACAO, IT_LIGACAO, PL_LIGACAO } from './familiasLigacao.ts';
@@ -82,6 +83,7 @@ export const PT_FAMILIAS = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Altura (z)',
   tubo_sem_familia: 'Nenhuma família de tubo no projeto: carregue uma família com duas ligações.',
+  ...PT_GERADORES,
   ...PT_CORPO,
   ...PT_LIGACAO,
   ...PT_DETALHE,
@@ -138,6 +140,7 @@ export const EN_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Height (z)',
   tubo_sem_familia: 'No pipe family in the project: load a family with two connections.',
+  ...EN_GERADORES,
   ...EN_CORPO,
   ...EN_LIGACAO,
   ...EN_DETALHE,
@@ -192,6 +195,7 @@ export const ES_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Altura (z)',
   tubo_sem_familia: 'No hay familia de tubería en el proyecto: cargue una familia con dos conexiones.',
+  ...ES_GERADORES,
   ...ES_CORPO,
   ...ES_LIGACAO,
   ...ES_DETALHE,
@@ -246,6 +250,7 @@ export const DE_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Höhe (z)',
   tubo_sem_familia: 'Keine Rohrfamilie im Projekt: Laden Sie eine Familie mit zwei Anschlüssen.',
+  ...DE_GERADORES,
   ...DE_CORPO,
   ...DE_LIGACAO,
   ...DE_DETALHE,
@@ -300,6 +305,7 @@ export const FR_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Hauteur (z)',
   tubo_sem_familia: 'Aucune famille de tuyau dans le projet : chargez une famille à deux raccords.',
+  ...FR_GERADORES,
   ...FR_CORPO,
   ...FR_LIGACAO,
   ...FR_DETALHE,
@@ -354,6 +360,7 @@ export const IT_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Altezza (z)',
   tubo_sem_familia: 'Nessuna famiglia di tubo nel progetto: carica una famiglia con due connessioni.',
+  ...IT_GERADORES,
   ...IT_CORPO,
   ...IT_LIGACAO,
   ...IT_DETALHE,
@@ -408,6 +415,7 @@ export const PL_FAMILIAS: D = {
   tubo_dn: 'DN (mm)',
   tubo_altura: 'Wysokość (z)',
   tubo_sem_familia: 'Brak rodziny rur w projekcie: wczytaj rodzinę z dwoma przyłączami.',
+  ...PL_GERADORES,
   ...PL_CORPO,
   ...PL_LIGACAO,
   ...PL_DETALHE,

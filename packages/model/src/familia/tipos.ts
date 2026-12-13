@@ -275,6 +275,24 @@ export interface Escolha {
   zona: string;
 }
 
+/**
+ * Alça de arrasto de um parâmetro do gerador (0.2.9): o editor mostra uma seta na posição dada (mm, fórmulas) e o
+ * arrasto grava o parâmetro com o ganho em unidades por metro. Ausente = família sem alças próprias.
+ */
+export interface AlcaFamilia {
+  id: string;
+  parametro: string;
+  posicao: [Expr, Expr, Expr];
+  eixo: Eixo;
+  /** Sentido positivo do arrasto no eixo (padrão 1). */
+  sentido?: 1 | -1;
+  /** Unidades do parâmetro por metro arrastado (ex.: 1000 mm/m, 180 graus/m). */
+  ganho: number;
+  passo?: number;
+  /** Alça só aparece quando a fórmula é verdadeira (ex.: braço curvo). */
+  quando?: Expr;
+}
+
 export interface Familia {
   formato: typeof FAMILIA_FORMATO;
   versao: number;
@@ -310,6 +328,8 @@ export interface Familia {
   caixaria?: Caixaria;
   /** Sólidos paramétricos de forma curva ou seção livre (ADR 0061 §D2); ausente = só peças. */
   corpos?: Corpo[];
+  /** Alças de arrasto dos parâmetros do gerador (0.2.9); ausente = só as alças globais do móvel. */
+  alcas?: AlcaFamilia[];
   /** Quando true, no detalhe médio/fino do 3D os `corpos` substituem visualmente as `pecas` nominais (F7). */
   corposSubstituemPecas3d?: boolean;
   /** Pontos de conexão tipados de MEP e estrutura (ADR 0061 §D3); ausente = nenhum. */

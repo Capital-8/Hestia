@@ -1,4 +1,4 @@
-import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
+import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, refazerEstofado, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Alternar, Lista } from '../kit/index.ts';
@@ -71,6 +71,8 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
     else selecionarCorpo(null);
   };
 
+  const refazer = (): void => setErro(executarCorpo(t('fam_ger_refazer_estofado'), (f) => refazerEstofado(f)));
+
   const trocarForma = (tipo: TipoForma): void => {
     if (tipo === corpo.forma.tipo) return;
     setErro(aplicar('Trocar forma', { forma: criarCorpoPadrao(tipo, corpo.id, { movel: ehCategoriaDeMovel(familia.categoria) }).forma }));
@@ -85,6 +87,9 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         <div className="fam-gh">{t('fam_corpo_painel')}: {corpo.nome}</div>
         <p className="fam-hint">{t('fam_corpo_formula_dica')}</p>
         <div className="fam-corpo-acoes">
+          {(familia.corpos ?? []).some((c) => c.estofado !== undefined) && (
+            <button type="button" className="fam-bt" title={t('fam_ger_refazer_dica')} onClick={refazer}>{t('fam_ger_refazer_estofado')}</button>
+          )}
           <button type="button" className="fam-bt" title={t('fam_corpo_excluir_dica')} onClick={excluir}>{t('fam_corpo_excluir')}</button>
         </div>
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}

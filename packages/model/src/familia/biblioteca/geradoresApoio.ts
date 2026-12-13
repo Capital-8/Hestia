@@ -1,0 +1,108 @@
+import type { AlcaFamilia, Eixo, Parametro, Peca } from '../tipos.ts';
+import type { Corpo } from '../tiposCorpo.ts';
+import { corpoEstofado } from '../estofadoMalha.ts';
+import { booleano, comprimento, derivado } from './geralApoio.ts';
+import { enumerado, inteiro } from './novosApoio.ts';
+
+/*
+ * Apoio dos geradores paramétricos de móveis (0.2.9): opções em português (como o resto da Biblioteca), materiais
+ * com veio, alças arrastáveis e o atalho do corpo de estofado congelado. As fórmulas trabalham em mm.
+ */
+
+export const TECIDO = 'mat_estofado';
+export const COURO = 'mat_couro';
+export const MADEIRA = 'mat_madeira_clara';
+export const METAL = 'mat_metal';
+
+/** Opções de acabamento: o VALOR é o id de material (peça e corpo leem o parâmetro). */
+export const OPCOES_ACABAMENTO: ReadonlyArray<readonly [string, string]> = [
+  [TECIDO, 'Tecido'],
+  [COURO, 'Couro'],
+  [MADEIRA, 'Madeira'],
+  [METAL, 'Metal'],
+];
+
+export const OPCOES_VEIO: ReadonlyArray<readonly [string, string]> = [
+  ['a', 'Ao comprimento'],
+  ['b', 'Na largura'],
+  ['livre', 'Livre'],
+];
+
+export function acabamento(id = 'acab', nome = 'Acabamento', padrao: string = TECIDO): Parametro {
+  return enumerado(id, nome, padrao, OPCOES_ACABAMENTO);
+}
+
+export function veio(id = 'veio', nome = 'Direção do veio', padrao = 'a'): Parametro {
+  return enumerado(id, nome, padrao, OPCOES_VEIO);
+}
+
+export function numero(id: string, nome: string, padrao: number, min: number, max: number, passo = 0.05): Parametro {
+  return { id, nome, tipo: 'numero', escopo: 'instancia', padrao, min, max, passo, grupo: 'Gerador' };
+}
+
+export function angulo(id: string, nome: string, padrao: number, min: number, max: number): Parametro {
+  return { id, nome, tipo: 'angulo', escopo: 'instancia', padrao, min, max, passo: 1, grupo: 'Gerador' };
+}
+
+export function opcao(id: string, nome: string, padrao: string, opcoes: ReadonlyArray<readonly [string, string]>): Parametro {
+  return enumerado(id, nome, padrao, opcoes);
+}
+
+export function simNao(id: string, nome: string, padrao: boolean): Parametro {
+  return booleano(id, nome, padrao);
+}
+
+export function medida(id: string, nome: string, padrao: number, min: number, max: number, passo = 10): Parametro {
+  return comprimento(id, nome, padrao, min, max, passo);
+}
+
+export function calc(id: string, nome: string, formula: string): Parametro {
+  return derivado(id, nome, formula);
+}
+
+export function contar(id: string, nome: string, padrao: number, min: number, max: number): Parametro {
+  return inteiro(id, nome, padrao, min, max);
+}
+
+export function alca(
+  id: string,
+  parametro: string,
+  posicao: [string, string, string],
+  eixo: Eixo,
+  ganho: number,
+  extras: { sentido?: 1 | -1; passo?: number; quando?: string } = {},
+): AlcaFamilia {
+  return { id, parametro, posicao, eixo, ganho, ...extras };
+}
+
+export interface MedidasEstofado {
+  largura: string;
+  profundidade: string;
+  altura: string;
+  fofo?: string;
+  segmentos?: string;
+  costura?: string;
+}
+
+/** Corpo de estofado congelado, já com a receita de "Refazer estofado". */
+export function estofado(
+  id: string,
+  nome: string,
+  medidas: MedidasEstofado,
+  iniciais: { larguraM: number; profundidadeM: number; alturaM: number; fofo: number; segmentos?: number; costura?: boolean },
+  extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma' | 'quadro'>> = {},
+): Corpo {
+  return corpoEstofado(id, nome, {
+    largura: medidas.largura,
+    profundidade: medidas.profundidade,
+    altura: medidas.altura,
+    fofo: medidas.fofo ?? 'fofo',
+    ...(medidas.segmentos === undefined ? {} : { segmentos: medidas.segmentos }),
+    ...(medidas.costura === undefined ? {} : { costura: medidas.costura }),
+  }, iniciais, extra);
+}
+
+/** Peça de chapa com acabamento escolhido pelo parâmetro `acab` (enum de materiais). */
+export function comAcabamento(p: Peca, acab = 'acab'): Peca {
+  return { ...p, material: acab };
+}

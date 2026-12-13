@@ -272,7 +272,7 @@ export function Familia3D({
   useEffect(() => { visualizadorRef.current?.definirCorte(corteEfetivo); }, [corteEfetivo]);
 
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
-  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, pecas, vaos, explodir);
+  const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, familia, env, pecas, vaos, explodir);
   const gesto = useFachadaGesto(visualizadorRef, canvasRef, familia, env);
 
   const aoVista = (nome: Vista3D): void => {
