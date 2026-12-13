@@ -8,7 +8,7 @@ import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d,
 import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
-import { useT } from '../editor/i18n.ts';
+import { toolLabel, useI18n, useT } from '../editor/i18n.ts';
 import { openFaceStudioTab } from '../editor/viewTabActions.ts';
 import { transfer } from '../editor/transfer.ts';
 import { consumirManterCameraDaPrevia, guardarCamera, limparPreviaPreparada, montarPrevia, previaPreparada, restaurarCamera, type CameraDaPrevia } from '../editor/pastePreview.ts';
@@ -28,7 +28,7 @@ import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../e
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
-import { dimLeaderPath } from '@hestia/tools';
+import { dimLeaderPath, precisaAvisoNoTresD, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
@@ -2124,6 +2124,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           }
         }
         editor.pointer('click', infoDe(s, modsDe(e)));
+      } else if (precisaAvisoNoTresD(editor.activeTool.id as ToolId)) {
+        // Contrato de modos (0.2.9): ferramenta de desenho que ainda não existe no 3D avisa, em vez de cair na seleção em silêncio.
+        useUi.setState({ status: { key: 'eds_msg_ferramenta_sem_3d', args: { ferramenta: toolLabel(editor.activeTool.id as ToolId, useI18n.getState().lang) } } });
       } else {
         const hit = pick3dAt(s);
         const bruto = elementBrutoAt3d(s);
