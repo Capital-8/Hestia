@@ -47,6 +47,7 @@ export const DISCIPLINE_OF_KIND: Record<Element['kind'], ElementDiscipline> = {
   roof: 'arquitetura',
   stair: 'arquitetura',
   ramp: 'arquitetura',
+  pool: 'arquitetura',
   railing: 'arquitetura',
   mass: 'arquitetura',
   room: 'arquitetura',

@@ -70,6 +70,8 @@ export * from './stairTransform.ts';
 export * from './stairFit.ts';
 export * from './ramp.ts';
 export * from './rampTypes.ts';
+export * from './poolTypes.ts';
+export * from './pool.ts';
 export * from './rampTransform.ts';
 export * from './validateRamps.ts';
 export * from './terrainTypes.ts';

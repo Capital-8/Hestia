@@ -16,7 +16,7 @@ const projeto = (): ProjectStore => {
 describe('linhas de origem', () => {
   it('lista as categorias gráficas e as de peça, cada uma com o padrão e sem remapeamento', () => {
     const { graficas, pecas } = linhasDeOrigem(projeto().project);
-    expect(graficas).toHaveLength(23);
+    expect(graficas).toHaveLength(24);
     expect(pecas.map((l) => l.id)).toEqual(['extintor', 'hidrante', 'chuveiro', 'detector', 'alarme', 'emergencia', 'placas', 'gas']);
     expect(pecas.find((l) => l.id === 'detector')).toMatchObject({ chave: 'peca:detector', padrao: 'eletrico', atual: 'eletrico', remapeada: false });
     expect(pecas.find((l) => l.id === 'extintor')).toMatchObject({ padrao: 'hidrossanitario', remapeada: false });

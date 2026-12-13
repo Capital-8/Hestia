@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- a seção reúne a montagem do corte de todos os elementos numa passada só (o cálculo de cada um já vive em `section*.ts`); dividir perderia a ordem de oclusão e o contrato único de origem. */
 import { difference, intersection, machineNumber, orientedRect, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { openingLineConvention, openingProfilesOf, openingType, openingsOfWall, materialEfetivoDoBatente, wallsOnLevel, type HatchKind, type Id, type OpeningGlassKind, type OpeningLineConvention, type Project } from '@hestia/model';
 import { bandTopAt } from './profile.ts';
@@ -22,6 +23,7 @@ import { sectionOfRamps } from './sectionRamps.ts';
 import { sectionOfStructural } from './sectionStructural.ts';
 import { visibleRoofEdges } from './sectionRoofEdgesVis.ts';
 import { sectionOfComponents } from './sectionComponents.ts';
+import { sectionOfPools } from './pool.ts';
 import { sectionOfFurniture } from './sectionFurniture.ts';
 import { OCCLUSION_RANK, visibleParts, type OcclusionItem } from './sectionOcclusion.ts';
 import { uniqueOrigins, type SectionPart } from './sectionParts.ts';
@@ -64,6 +66,7 @@ export interface SectionOrigin {
   columnId?: Id;
   beamId?: Id;
   footingId?: Id;
+  poolId?: Id;
 }
 
 /**
@@ -338,6 +341,11 @@ export function sectionLevelPart(p: Project, levelId: Id, line: SectionLine): Se
   beyond.push(...rk.beyond);
   snapRings.push(...rk.snapRings);
   grow(rk.zMin, rk.zMax);
+  // Piscinas do nível: caixa com espessura, revestimento, borda, água e fundo inclinado (decisão do dono, 13/12).
+  const pl = sectionOfPools(p, levelId, line);
+  for (const c of pl.cut) for (const poly of c.polygons) addCut(c.materialId, poly, { poolId: c.poolId });
+  for (const b of pl.beyond) for (const poly of b.polygons) beyond.push({ poolId: b.poolId, materialId: b.materialId, layerIndex: 0, depth: 0, polygons: [poly] });
+  if (pl.cut.length > 0) grow(pl.zMin, pl.zMax);
   // Elementos estruturais: pilares, vigas e sapatas (corte e elevação).
   const st = sectionOfStructural(p, levelId, line);
   for (const c of st.cut) addCut(c.materialId, c.polygon, c.origin);

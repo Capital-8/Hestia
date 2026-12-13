@@ -77,6 +77,14 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Editar tipo de rampa';
     case 'deleteRampType':
       return 'Excluir tipo de rampa';
+    case 'addPool':
+      return 'Criar piscina';
+    case 'updatePool':
+      return 'Alterar piscina';
+    case 'upsertPoolType':
+      return 'Editar tipo de piscina';
+    case 'deletePoolType':
+      return 'Excluir tipo de piscina';
     case 'addOpening':
       return c.opening.kind === 'door' ? 'Inserir porta' : 'Inserir janela';
     case 'updateElements':

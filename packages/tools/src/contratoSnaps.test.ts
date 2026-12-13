@@ -44,6 +44,7 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   slab: { fonte: { arquivo: 'tools/src/floorPick.ts', simbolo: 'slabsOnLevel' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'floorEdges' } },
   stair: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaEscada' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   ramp: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaRampa' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
+  pool: { fonte: null, ligacao: null, motivo: 'TODO: a piscina ainda não alimenta o índice de snap da planta; o contorno e as alças são pontos de captura da própria ferramenta.' },
   railing: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDoGuarda' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   column: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDoPilar' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   beam: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaViga' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },

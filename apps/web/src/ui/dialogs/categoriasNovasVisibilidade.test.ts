@@ -65,7 +65,7 @@ describe('diálogo de visibilidade lista as categorias novas (etapa 4.5d)', () =
 
   it('cada linha traz a caixa de visibilidade marcada e os pesos por categoria', () => {
     const out = html('lv_0');
-    expect(out.match(/id="gv-[A-Za-z]+-vis"/g)).toHaveLength(23);
+    expect(out.match(/id="gv-[A-Za-z]+-vis"/g)).toHaveLength(24);
     expect(out).toMatch(/id="gv-column-vis"[^>]*checked=""/);
     expect(out).toContain('id="gv-column-cut"');
     expect(out).toContain('id="gv-column-proj"');

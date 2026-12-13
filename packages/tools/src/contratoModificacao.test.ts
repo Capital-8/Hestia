@@ -47,6 +47,7 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   roof: { mover: 'selectedRoofs', colar: 'roofs', alinhar: 'ringFeatures' },
   stair: { mover: 'selectedStairs', colar: 'stairs', alinhar: 'stairRampFeatures' },
   ramp: { mover: 'selectedRamps', colar: 'ramps', alinhar: 'stairRampFeatures' },
+  pool: { mover: null, colar: null, alinhar: null, motivo: 'TODO: a piscina ainda não entra em selectedMovables nem no Colar por pavimentos; move e copia pela própria ferramenta e pelas propriedades.' },
   railing: { mover: 'selectedGuardaCorpos', colar: 'railings', alinhar: 'railingFeatures' },
   terrain: {
     mover: 'selectedTerrenosComRegioes',
@@ -121,6 +122,7 @@ const CORTE: Record<Element['kind'], MarcaCorte> = {
   roof: { mover: 'isRoof', alinhar: null, previa: 'movidos', motivo: 'TODO: a água do telhado é inclinada e não oferece linha horizontal ou vertical segura para alinhar; no corte ele só se move.' },
   stair: { mover: 'isStair', alinhar: 'isStair', previa: 'movidos' },
   ramp: { mover: 'isRamp', alinhar: 'isRamp', previa: 'movidos' },
+  pool: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o corte da piscina já é desenhado, mas mover e alinhar na vista ainda não a levam.' },
   railing: { mover: 'isGuardaCorpo', alinhar: 'guardaCorpoPieces', previa: 'isGuardaCorpo' },
   terrain: {
     mover: 'isTerrain',

@@ -41,6 +41,7 @@ export const TAB_ARQUITETURA: RibbonTab = {
       t('Circulação', 'Circulation'),
       split(tool('railing', 'large', { label: t('Guarda-corpo', 'Railing') }), [act('railingForHost', 'small', t('Da escada ou rampa selecionada', 'From selected stair or ramp'))]),
       tool('ramp', 'large', { label: t('Rampa', 'Ramp') }),
+      split(tool('pool', 'large', { label: t('Piscina', 'Pool'), icon: 'ramp' }), [tool('poolContour', 'small', { label: t('Piscina por contorno (linhas e arcos)', 'Pool by Outline (lines and arcs)') })]),
       split(tool('stairrun', 'large', { label: t('Escada', 'Stair') }), [
         tool('stairrun', 'small', { label: t('Escada por lances', 'Stair by Run') }),
         tool('stair', 'small'),

@@ -31,6 +31,7 @@ export const CATEGORY_REGISTRY: Record<GraphicsCategory, { disciplina: ElementDi
   footing: { disciplina: 'estrutura' },
   ceiling: { disciplina: 'arquitetura' },
   ramp: { disciplina: 'arquitetura' },
+  pool: { disciplina: 'arquitetura' },
   component: { disciplina: 'arquitetura' },
   plumbingFixture: { disciplina: 'hidrossanitario' },
   electricalFixture: { disciplina: 'eletrico' },

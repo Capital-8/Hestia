@@ -28,7 +28,10 @@ function center(p: Project, element: Element): { x: number; y: number } {
   }
   if (element.kind === 'room') return element.point;
   if (element.kind === 'component') return { x: element.x, y: element.y };
-  if ('boundary' in element && element.boundary.length) return { x: element.boundary.reduce((s, q) => s + q.x, 0) / element.boundary.length, y: element.boundary.reduce((s, q) => s + q.y, 0) / element.boundary.length };
+  if ('boundary' in element && (element.boundary?.length ?? 0) > 0) {
+    const b = element.boundary!;
+    return { x: b.reduce((s, q) => s + q.x, 0) / b.length, y: b.reduce((s, q) => s + q.y, 0) / b.length };
+  }
   return { x: 0, y: 0 };
 }
 

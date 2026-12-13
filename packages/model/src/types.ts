@@ -7,6 +7,7 @@ import type { NorthArrowFamily, RevisionCloudFamily, SpotFamily, TextFamily } fr
 import type { DimensionFamily } from './dimensionFamily.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
+import type { Pool, PoolType } from './poolTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -71,6 +72,7 @@ export type { Column, ColumnType, ColumnShape } from './column.ts';
 export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
+export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolType } from './poolTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 export type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -943,7 +945,7 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture;
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
 export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
@@ -1244,6 +1246,8 @@ export interface Project {
   stairTypes: Record<Id, StairType>;
   /** Tipos de rampa (Revit: Ramp Type). Mesmo papel dos demais mapas de tipos. */
   rampTypes: Record<Id, RampType>;
+  /** Tipos de piscina (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
+  poolTypes?: Record<Id, PoolType>;
   /** Tipos de guarda-corpo e corrimão (decisão 0055). Mesmo papel dos demais mapas de tipos; a migração 23 → 24 semeia os iniciais. */
   tiposGuardaCorpo: Record<Id, TipoGuardaCorpo>;
   openingTypes: Record<Id, OpeningType>;
@@ -1397,3 +1401,4 @@ export const isColumn = (e: Element | undefined): e is Column => e?.kind === 'co
 export const isBeam = (e: Element | undefined): e is Beam => e?.kind === 'beam';
 export const isFooting = (e: Element | undefined): e is Footing => e?.kind === 'footing';
 export const isComponent = (e: Element | undefined): e is Component => e?.kind === 'component';
+export const isPool = (e: Element | undefined): e is Pool => e?.kind === 'pool';

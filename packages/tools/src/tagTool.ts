@@ -17,7 +17,7 @@ function anchorOf(p: Project, id: Id): Vec2 | null {
     return { x: (e.a.x + e.b.x) / 2, y: (e.a.y + e.b.y) / 2 };
   }
   if (e.kind === 'room') return e.point;
-  if ('boundary' in e && e.boundary.length) return { x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length };
+  if ('boundary' in e && (e.boundary?.length ?? 0) > 0 && e.boundary) return { x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length };
   return null;
 }
 
