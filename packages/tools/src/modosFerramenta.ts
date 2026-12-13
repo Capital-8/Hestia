@@ -45,6 +45,7 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   grid: P('comoSelecao'), paste: P('comoSelecao'), plugin: P('comoSelecao'), terrain: P('comoSelecao'), terrainEdit: P('comoSelecao'),
   terrainLabel: P('comoSelecao'), terrainSpot: P('comoSelecao'), terrainRegion: P('comoSelecao'), lot: P('comoSelecao'), interruptor: P('comoSelecao'),
   gradeAmbiente: P('comoSelecao'), rotaFuga: P('comoSelecao'),
+  pool: P('abrePlanta'), poolContour: P('abrePlanta'),
 };
 
 /** A ferramenta funciona (de fato) na vista? 'comoSelecao' e 'abrePlanta' contam como "não é um erro": seguem o comportamento próprio. */
