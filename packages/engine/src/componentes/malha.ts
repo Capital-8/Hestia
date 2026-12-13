@@ -1,4 +1,5 @@
 import { adicionarPeca } from './malhaGeometria.ts';
+import { aplicarTransformacoesDoItem } from './transformacoesMalha.ts';
 import type { FacePeca } from '@hestia/model';
 import type { PecaResolvida } from './pecas.ts';
 
@@ -46,7 +47,11 @@ export function malhaDasPecas(pecas: readonly PecaResolvida[]): MalhasDasPecas {
   const vazios = malhaVazia();
   for (let indice = 0; indice < pecas.length; indice++) {
     const peca = pecas[indice]!;
-    adicionarPeca(peca.vazio ? vazios : solidas, peca, indice);
+    const destino = peca.vazio ? vazios : solidas;
+    const inicioV = destino.positions.length / 3;
+    const inicioT = destino.indices.length / 3;
+    adicionarPeca(destino, peca, indice);
+    aplicarTransformacoesDoItem(destino, inicioV, inicioT, peca.transformacao, peca.deformar);
   }
   return { solidas, vazios };
 }

@@ -10,6 +10,7 @@ import { FamiliaCorpoLista } from './FamiliaCorpoLista.tsx';
 import { FamiliaCorpoPainel } from './FamiliaCorpoPainel.tsx';
 import { FamiliaLigacoesPainel } from './FamiliaLigacoesPainel.tsx';
 import { FamiliaDetalhePainel } from './FamiliaDetalhePainel.tsx';
+import { FamiliaTransformarPainel } from './FamiliaTransformarPainel.tsx';
 import { FamiliaPlanosPainel } from './FamiliaPlanosPainel.tsx';
 import { FamiliaSimboloPainel } from './FamiliaSimboloPainel.tsx';
 import { useCorpoSel } from './familiaCorpo.ts';
@@ -195,6 +196,7 @@ export function PropriedadesFamilia(): ReactElement {
     return (
       <>
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+        <FamiliaTransformarPainel />
         <FamiliaCorpoPainel corpoId={corpoSel} />
       </>
     );
@@ -203,6 +205,7 @@ export function PropriedadesFamilia(): ReactElement {
     <>
       <AtalhosPeca />
       {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
+      <FamiliaTransformarPainel />
       <PainelContexto />
     </>
   );

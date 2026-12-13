@@ -1,5 +1,6 @@
 import type { Aninhado, Familia, Ferragem, Parametro, Peca, PlanoReferencia, Usinagem } from './tipos.ts';
 import { comoArray, ehObjeto, texto } from './validarComum.ts';
+import { camposDeTransformacoes } from './validarTransformacoes.ts';
 
 /*
  * Lista todos os campos de expressão de uma família, com o `onde` que a regra 6 manda usar. As regras 2 (tamanho) e 7
@@ -35,7 +36,8 @@ export function listarCamposDeExpressao(f: Familia): CampoExpressao[] {
   for (const p of comoArray<Peca>(f.pecas)) {
     const base = `peca:${texto(p?.id)}`;
     const repetir = ehObjeto(p) ? p.repetir : undefined;
-    const permiteIN = repetir !== undefined;
+    const matriz = ehObjeto(p) ? p.matriz : undefined;
+    const permiteIN = repetir !== undefined || matriz !== undefined;
 
     const origem = comoArray<unknown>(ehObjeto(p) ? p.origem : undefined);
     for (let i = 0; i < 3; i++) out.push(campo(`${base}.origem[${i}]`, origem[i], true, permiteIN));
@@ -69,6 +71,8 @@ export function listarCamposDeExpressao(f: Familia): CampoExpressao[] {
     }
 
     if (ehObjeto(p) && p.inclinacao !== undefined) out.push(campo(`${base}.inclinacao`, p.inclinacao, false, permiteIN));
+
+    out.push(...camposDeTransformacoes(p, base, permiteIN));
 
     for (const u of comoArray<Usinagem>(ehObjeto(p) ? p.usinagens : undefined)) {
       const ub = `${base}.usinagem:${texto(u?.id)}`;

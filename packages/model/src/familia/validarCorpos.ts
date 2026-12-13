@@ -3,6 +3,7 @@ import type { Familia } from './tipos.ts';
 import { LIMITES_CORPO } from './tiposCorpo.ts';
 import type { CampoExpressao } from './validarCampos.ts';
 import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
+import { camposDeTransformacoes } from './validarTransformacoes.ts';
 import { camposDoPerfil, exigirPositivo, literal, temFuros, validarPerfil } from './validarPerfil.ts';
 import type { Problema } from './validar.ts';
 
@@ -36,6 +37,7 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
 
   if (corpo.repetir !== undefined) add('repetir', corpo.repetir, false, false);
   if (corpo.quando !== undefined) add('quando', corpo.quando, false, permiteIN);
+  out.push(...camposDeTransformacoes(corpo, onde, permiteIN));
   comoArray<unknown>(corpo.travas).forEach((t, k) => {
     if (ehObjeto(t) && t.deslocamento !== undefined) add(`travas[${k}].deslocamento`, t.deslocamento, false, permiteIN);
   });
