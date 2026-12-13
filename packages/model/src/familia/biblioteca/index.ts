@@ -41,6 +41,7 @@ import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
 import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
+import { GERADORES_CORTINA } from './geradoresCortina.ts';
 
 /*
  * Biblioteca base de famílias AUTORAIS do Hestia (ADR 0049 §3.3: nenhum ativo de terceiros). Cada grupo vive em seu arquivo; este
@@ -51,6 +52,7 @@ import { GERADORES_MOVEIS } from './geradores.ts';
 export { FAMILIA_GAVETA };
 export { NOVAS as FAMILIAS_NOVAS };
 export * from './geradores.ts';
+export * from './geradoresCortina.ts';
 export { ILUMINACAO };
 export { DISCIPLINAS_EXEMPLO };
 /*
@@ -117,5 +119,6 @@ export const IDS_OBRIGATORIOS = {
 export function familiaDaBiblioteca(id: string): Familia | undefined {
   return BIBLIOTECA_BASE.find((f) => f.id === id)
     ?? BIBLIOTECA_MEP.find((f) => f.id === id)
-    ?? GERADORES_MOVEIS.find((f) => f.id === id);
+    ?? GERADORES_MOVEIS.find((f) => f.id === id)
+    ?? GERADORES_CORTINA.find((f) => f.id === id);
 }

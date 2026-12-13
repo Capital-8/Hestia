@@ -1,4 +1,4 @@
-import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, GERADORES_MOVEIS, ROTULO_CATEGORIA, type CategoriaFamilia, type Familia } from '@hestia/model';
+import { BIBLIOTECA_BASE, BIBLIOTECA_MEP, DISCIPLINA_DA_CATEGORIA, GERADORES_CORTINA, GERADORES_MOVEIS, ROTULO_CATEGORIA, type CategoriaFamilia, type Familia } from '@hestia/model';
 
 /*
  * Apoio puro do diálogo "Novo módulo": filtro da galeria, ids das cópias do usuário e o registro dos ids já abertos
@@ -54,7 +54,7 @@ export function agruparPorDisciplina(familias: readonly Familia[]): Familia[] {
 }
 
 /** Galeria da biblioteca: os móveis (ordem de sempre), os geradores paramétricos e as famílias MEP por disciplina. */
-export const FAMILIAS_GALERIA: readonly Familia[] = [...BIBLIOTECA_BASE, ...GERADORES_MOVEIS, ...agruparPorDisciplina(BIBLIOTECA_MEP)];
+export const FAMILIAS_GALERIA: readonly Familia[] = [...BIBLIOTECA_BASE, ...GERADORES_MOVEIS, ...GERADORES_CORTINA, ...agruparPorDisciplina(BIBLIOTECA_MEP)];
 
 /** Minúsculas e sem acento, para busca por nome ou descrição. */
 export function normalizarTexto(texto: string): string {
