@@ -250,6 +250,8 @@ select option, select optgroup { line-height: 1.4; }
 .prow > div > .check { padding: 0 6px; font-size: 11px; }
 .prow .val.soft { color: var(--fg-soft); }
 .prow > div > .btn { margin: 0 4px; height: 18px; padding: 0 8px; font-size: 11px; }
+/* Linha de botões de uma seção de propriedades (ações do tipo, abaixo das linhas de campo). */
+.props-acoes { display: flex; gap: 6px; margin-top: 6px; }
 /* Parâmetro somente leitura: célula sombreada. Quando vem do tipo, o selo "tipo" avisa onde se altera. */
 .prow.ro > label, .prow.ro > .lbl, .prow.ro > .val, .prow.ro > div { background: var(--ro); }
 .prow.ro > div { color: var(--fg-soft); }

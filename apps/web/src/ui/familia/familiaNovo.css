@@ -64,6 +64,7 @@
 .fam-criador-card:hover { border-color: var(--accent); background: var(--accent-soft); }
 .fam-criador-card-img { display: block; width: 100%; padding: 4px; background: var(--fam-fundo); border-radius: 3px; }
 .fam-criador-card-img svg { display: block; width: 100%; height: auto; }
+.fam-criador-miniatura { object-fit: contain; }
 .fam-criador-card > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fam-criador-card > small { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg-faint); }
 .fam-criador-acoes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }

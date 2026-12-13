@@ -99,7 +99,7 @@ export function PoolProperties({ pools }: { pools: Pool[] }): ReactElement {
         <LinhaCampo rotulo={t('pro_pool_comments')}>
           <CampoTexto value={comum(pools, (x) => x.comments).mixed ? '' : (single?.comments ?? '')} mixed={comum(pools, (x) => x.comments).mixed} onCommit={(v) => patch({ comments: v })} ariaLabel={t('pro_pool_comments')} />
         </LinhaCampo>
-        <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+        <div className="props-acoes">
           <Botao variante="small" onClick={() => {
             const nome = `${type.name} (${t('pro_pool_copy')})`;
             duplicatePoolType(editor.store, ids[0]!, nome);
