@@ -4,6 +4,7 @@ import {
   isCeiling,
   isComponent,
   isFloor,
+  isFurniture,
   isSlab,
   isWall,
   levelElevation,
@@ -14,6 +15,7 @@ import {
 } from '@hestia/model';
 import { t as translate, type Lang } from './i18n.ts';
 import { parseQuantityText } from './numeric.ts';
+import { faceMalha3dEm, pontosMalha3dPerto } from './snapMalha3d.ts';
 import { extremosDoTuboAbs } from './tuboGeometria.ts';
 import type { Superficie3DInfo } from './types.ts';
 
@@ -25,7 +27,7 @@ import type { Superficie3DInfo } from './types.ts';
 
 export type V3 = [number, number, number];
 export type Eixo3D = 'x' | 'y' | 'z';
-export type TipoFace3D = 'parede' | 'laje' | 'piso' | 'forro';
+export type TipoFace3D = 'parede' | 'laje' | 'piso' | 'forro' | 'componente' | 'movei';
 
 export interface Face3D {
   elementId: Id;
@@ -84,7 +86,11 @@ function rotuloDaFace(face: Face3D, lang: Lang): string {
       ? 'tl_3d_face_slab'
       : face.tipo === 'forro'
         ? 'tl_3d_face_ceiling'
-        : 'tl_3d_face_floor';
+        : face.tipo === 'componente'
+          ? 'tl_3d_face_component'
+          : face.tipo === 'movei'
+            ? 'tl_3d_face_furniture'
+            : 'tl_3d_face_floor';
   return translate(lang, chave);
 }
 
@@ -106,6 +112,12 @@ export function faceDaSuperficie(p: Project, hit: Superficie3DInfo | null | unde
   if (isSlab(e)) return { elementId: e.id, tipo: 'laje', ponto, normal: [0, 0, 1] };
   if (isFloor(e)) return { elementId: e.id, tipo: 'piso', ponto, normal: [0, 0, 1] };
   if (isCeiling(e)) return { elementId: e.id, tipo: 'forro', ponto, normal: [0, 0, 1] };
+  // Componente de família e móvel importado: a face vem do triângulo da malha sob o ponto (normal própria).
+  if (isComponent(e) || isFurniture(e)) {
+    const f = faceMalha3dEm(p, e.id, ponto);
+    if (!f) return null;
+    return { elementId: e.id, tipo: isComponent(e) ? 'componente' : 'movei', ponto, normal: f.normal };
+  }
   return null;
 }
 
@@ -119,7 +131,7 @@ export function projetarNoPlano(face: Face3D, ponto: readonly [number, number, n
 interface Referencia {
   ponto: V3;
   rotulo: string;
-  tipo: 'tubo' | 'parede' | 'ponto';
+  tipo: 'tubo' | 'parede' | 'ponto' | 'componente' | 'movei';
   /** Natureza do ponto (para classificar o resultado). */
   natureza: 'extremidade' | 'meio' | 'interseccao' | 'ponto';
 }
@@ -211,6 +223,12 @@ function referenciasProximas(p: Project, cursor: readonly [number, number, numbe
       if (q && dist(q, cursor) <= raio) adicionarReferencia(out, { ponto: q, rotulo: translate(lang, 'tl_3d_ref_intersection'), tipo: 'tubo', natureza: 'interseccao' });
     }
   }
+  // Imãs de malha (componentes de família e móveis importados): só os vértices e meios de aresta perto do cursor, pelo
+  // índice espacial do projeto. A face desses elementos é tratada em `faceDaSuperficie`.
+  pontosMalha3dPerto(p, cursor, Math.max(tol, 0.05) * 1.5, (q) => {
+    const rotulo = translate(lang, q.kind === 'endpoint' ? 'tl_3d_ref_endpoint' : 'tl_3d_ref_midpoint');
+    adicionarReferencia(out, { ponto: q.p, rotulo, tipo: q.alvo, natureza: q.kind === 'endpoint' ? 'extremidade' : 'meio' });
+  });
   return out;
 }
 
@@ -323,7 +341,16 @@ function alinhadoCom(refs: readonly Referencia[], inicio: V3, dir: V3, tol: numb
 }
 
 function nomeDoTipo(r: Referencia, lang: Lang): string {
-  return translate(lang, r.tipo === 'tubo' ? 'tl_3d_ref_pipe' : r.tipo === 'parede' ? 'tl_3d_ref_wall' : 'tl_3d_ref_point');
+  const chave = r.tipo === 'tubo'
+    ? 'tl_3d_ref_pipe'
+    : r.tipo === 'parede'
+      ? 'tl_3d_ref_wall'
+      : r.tipo === 'componente'
+        ? 'tl_3d_ref_component'
+        : r.tipo === 'movei'
+          ? 'tl_3d_ref_furniture'
+          : 'tl_3d_ref_point';
+  return translate(lang, chave);
 }
 
 /**

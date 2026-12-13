@@ -36,7 +36,9 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   column: P('sim'), beam: P('sim'), footing: P('sim'),
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada.
   door: P('sim'), window: P('sim'),
-  ramp: P('sim'), railing: P('sim'), room: P('nao'), roomsep: P('nao'), slope: P('comoSelecao'), mass: P('comoSelecao'),
+  ramp: P('sim'), railing: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
+  // Abertura na laje/piso/forro/telhado (onda 2): esboço na face e poço entre níveis.
+  openingFace: P('sim'), openingShaft: P('sim'),
   // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
   floor: P('sim'), slab: P('sim'), ceiling: P('sim'), roof: P('sim'), roofarrow: P('abrePlanta'), roofextrusion: P('abrePlanta'), perimeter: P('abrePlanta'),
   // Já funcionam no 3D (declaram pick3d + hover3d/preview3d ou só pick3d).

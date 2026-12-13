@@ -442,6 +442,9 @@ export interface ToolOptions {
   roofTypeId?: Id;
   roofSlope?: number;
   roofOverhang?: number;
+  /** Poço (abertura na laje/piso): níveis de base e de topo escolhidos na barra. Ausentes = o nível da face e o seguinte. */
+  shaftBaseLevelId?: Id;
+  shaftTopLevelId?: Id;
   /** Deslocamento do beiral (m). `null` = automático: altura da parede mais alta do nível, ou 2,8 m sem paredes. */
   roofOffset?: number | null;
   /** Grade (ferramenta `grid`): modo de desenho e tipo. Ausente = linha, primeiro tipo padrão. */

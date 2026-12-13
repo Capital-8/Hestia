@@ -30,6 +30,7 @@ import { StructuralOptionsBar } from './StructuralOptionsBar.tsx';
 import { FacePaintOptionsBar } from './FacePaintOptionsBar.tsx';
 import { ProfundidadeVistaCampo } from './ProfundidadeVistaCampo.tsx';
 import { AttachRoofOptionsBar } from './AttachRoofOptionsBar.tsx';
+import { AberturaOptionsBar } from './AberturaOptionsBar.tsx';
 import { LINE_STYLE_FINA, formatQuantity, openingFamilies, openingFamilyOf, DIM_FAMILY_PADRAO, defaultDimensionFamilyIdOf, dimensionFamiliesOf, defaultTagFamilyIdOf, tagFamiliesOf, type LocationLine } from '@hestia/model';
 
 /** Inclinação das paredes novas (graus no campo; o mesmo valor `wallTilt` do painel de Propriedades). Exportado para os testes. */
@@ -374,6 +375,7 @@ export function OptionsBar(): ReactElement {
       {tool === 'grid' && <GridOptionsBar />}
       {(tool === 'terrain' || tool === 'terrainEdit' || tool === 'terrainRegion') && <TerrainOptionsBar tool={tool} />}
       {tool === 'attachroof' && <AttachRoofOptionsBar />}
+      {tool === 'openingShaft' && <AberturaOptionsBar tool="openingShaft" />}
       {(tool === 'column' || tool === 'beam' || tool === 'footing') && <StructuralOptionsBar tool={tool} />}
       {tool === 'align' && (
         <label>{t('pro_align_prefer')}<select id="opt-alignprefer" className="select" value={o.alignPrefer ?? 'faces'} onChange={(e) => set({ alignPrefer: e.target.value as NonNullable<typeof o.alignPrefer> })}><option value="faces">{t('pro_align_faces')}</option><option value="eixos">{t('pro_align_axes')}</option><option value="nucleo">{t('pro_align_core')}</option></select></label>

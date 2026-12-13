@@ -207,7 +207,17 @@ export function rotuloDoPlano(p: Project, plano: PlanoTrabalho3D, lang: Lang = '
   const nome = p.levels.find((l) => l.id === plano.nivelId)?.name ?? plano.nivelId;
   const cota = `${plano.elevacao >= 0 ? '+' : ''}${plano.elevacao.toFixed(2)} m`;
   if (plano.modo === 'face' && plano.face) {
-    const chave = plano.face.tipo === 'parede' ? 'tl_3d_face_wall' : plano.face.tipo === 'laje' ? 'tl_3d_face_slab' : plano.face.tipo === 'forro' ? 'tl_3d_face_ceiling' : 'tl_3d_face_floor';
+    const chave = plano.face.tipo === 'parede'
+      ? 'tl_3d_face_wall'
+      : plano.face.tipo === 'laje'
+        ? 'tl_3d_face_slab'
+        : plano.face.tipo === 'forro'
+          ? 'tl_3d_face_ceiling'
+          : plano.face.tipo === 'componente'
+            ? 'tl_3d_face_component'
+            : plano.face.tipo === 'movei'
+              ? 'tl_3d_face_furniture'
+              : 'tl_3d_face_floor';
     return translate(lang, 'tl_plano_rotulo_face', { face: translate(lang, chave), nivel: nome });
   }
   return translate(lang, plano.modo === 'outroNivel' ? 'tl_plano_rotulo_outro' : 'tl_plano_rotulo_nivel', { nivel: nome, cota });
