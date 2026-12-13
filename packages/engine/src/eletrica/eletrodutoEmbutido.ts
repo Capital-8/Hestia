@@ -79,6 +79,13 @@ const TRECHO_MINIMO_M = 0.16;
 const DESVIOS: readonly [number, number, number] = [TRECHO_MINIMO_M, 0.005, TRECHO_MINIMO_M];
 /** Tolerância angular (cosseno) do encaixe entre trechos: 90° ou alinhados; outro ângulo não tem peça no tipo rígido. */
 const TOLERANCIA_ANGULO = 0.02;
+/**
+ * Trechos "alinhados" no rígido: só valem como luva os que são praticamente colineares (≈ 2,5°, a mesma tolerância do encaixe das
+ * ligações). A folga antiga (0,02, ≈ 11°) deixava passar a inclinação que absorve o desvio de profundidade entre duas portas; no
+ * eletroduto rígido esse encontro não tem curva e a ferramenta recusava a rota inteira. Sem caminho ortogonal embutido, a rota
+ * automática cai no traçado externo em 90° (com os joelhos do tipo).
+ */
+const TOLERANCIA_ALINHADO_RIGIDO = 0.001;
 const COMPRIMENTO_MINIMO_TRECHO = 0.01;
 
 const eixoDe = (e: EixoLocal): number => (e[0] !== 0 ? 0 : e[1] !== 0 ? 1 : 2);
@@ -182,7 +189,7 @@ function validarCaminho(
   if (!flexivel) {
     for (let i = 1; i < dirs.length; i++) {
       const dot = produto(dirs[i - 1]!, dirs[i]!);
-      if (!(Math.abs(dot) <= TOLERANCIA_ANGULO || Math.abs(Math.abs(dot) - 1) <= TOLERANCIA_ANGULO)) return false;
+      if (!(Math.abs(dot) <= TOLERANCIA_ANGULO || 1 - Math.abs(dot) <= TOLERANCIA_ALINHADO_RIGIDO)) return false;
     }
   }
   return true;
@@ -251,9 +258,15 @@ function caminhosLocais(
       p = [p[0] + e[0] * l, p[1] + e[1] * l, p[2] + e[2] * l];
       brutos.push(p);
     });
-    const pontos = suavizarProfundidade(brutos, saida, chegada, saida !== null, chegada !== null, meia, flexivel);
-    if (!validarCaminho(pontos, saida, chegada, saida !== null, chegada !== null, meia, flexivel)) return;
-    todos.push({ pontos, comprimento: comprimentoDaPolilinha(pontos), trechos: pontos.length - 1 });
+    const suave = suavizarProfundidade(brutos, saida, chegada, saida !== null, chegada !== null, meia, flexivel);
+    // A inclinação que absorve o desvio de profundidade é preferida (menos trechos), mas só vale se encaixa; no rígido ela costuma
+    // ser recusada (o encontro deixaria de ser 0°/45°/90°) e o pulo ortogonal bruto é a alternativa embutida.
+    const candidatos = suave.length === brutos.length && suave.every((q, k) => q[0] === brutos[k]?.[0] && q[1] === brutos[k]?.[1] && q[2] === brutos[k]?.[2]) ? [brutos] : [suave, brutos];
+    for (const pontos of candidatos) {
+      if (!validarCaminho(pontos, saida, chegada, saida !== null, chegada !== null, meia, flexivel)) continue;
+      todos.push({ pontos, comprimento: comprimentoDaPolilinha(pontos), trechos: pontos.length - 1 });
+      break;
+    }
   };
   const gerar = (seq: EixoLocal[]): void => {
     if (seq.length > 0) avaliar(seq);

@@ -407,7 +407,12 @@ export class TuboTool extends ToolBase {
       if (!r.conexao && r.motivoPeca?.peca === 'luva') avisos.push(`A família ${regras.luva} não tem as ligações esperadas: trechos ligados direto.`);
     }
     // Sem nenhuma conexão do domínio no projeto o tubo liga direto (como antes); com elas, ângulo sem regra fica sem ligação.
-    if (!r.conexao) return temConexoes(projeto, regras) ? undefined : direto();
+    // Luva que o catálogo não tem na bitola: a fala já diz que os trechos ficam ligados direto, então a união é feita sem peça
+    // (antes a união ficava sem NENHUMA ligação, com as duas pontas abertas).
+    if (!r.conexao) {
+      if (r.motivoPeca?.peca === 'luva') return direto();
+      return temConexoes(projeto, regras) ? undefined : direto();
+    }
     // Luva: trechos em linha reta e do mesmo DN se ligam direto (o tubo é contínuo, não precisa de peça).
     // Emenda entre barras (F6b): 'bolsa_direta' liga sem peça; 'luva' entra mesmo no tipo cujo traçado em linha reta liga direto.
     if (pt.emenda === 'bolsa_direta' || (r.conexao.tipo === 'luva' && !this.cfg.luvaEmLinha && pt.emenda !== 'luva')) return direto();

@@ -217,9 +217,13 @@ function excentrica(lista: LigacaoResolvida[], conexao: ConexaoEncontro, r: M3):
 /** Decompõe `R = Rz(rotation)·Ry(i0)·Rz(i1)` (convenção do modelo). */
 function decompor(r: M3): { rotation: number; inclinacao: [number, number] } {
   const c = Math.max(-1, Math.min(1, r[2][2]));
-  const i0 = Math.acos(c);
-  if (Math.sin(i0) > 1e-9) return { rotation: Math.atan2(r[1][2], r[0][2]), inclinacao: [i0, Math.atan2(r[2][1], -r[2][0])] };
-  return { rotation: c > 0 ? Math.atan2(r[1][0], r[0][0]) : Math.atan2(-r[1][0], -r[0][0]), inclinacao: [i0, 0] };
+  // |sin i0| vem das duas entradas que deveriam ser zero só quando i0 = 0 ou π. Perto da singularidade o `acos` deixa resíduo e a
+  // conta de `atan2` com zeros de sinal trocado devolvia giro π com rotação 0 (uma peça girada 180°), em vez do giro real.
+  const s = Math.hypot(r[0][2], r[1][2]);
+  if (s > 1e-9) return { rotation: Math.atan2(r[1][2], r[0][2]), inclinacao: [Math.atan2(s, c), Math.atan2(r[2][1], -r[2][0])] };
+  const i0 = c > 0 ? 0 : Math.PI;
+  const rotation = c > 0 ? Math.atan2(r[1][0], r[0][0]) : Math.atan2(-r[1][0], -r[0][0]);
+  return { rotation, inclinacao: [i0, 0] };
 }
 
 /** Permutações de `0..n-1` em ordem fixa (n pequeno: 2 ou 3). */
