@@ -8,7 +8,7 @@ import {
   toLocal,
   type OpeningPlanPath,
 } from '@hestia/engine';
-import { dimensionSettingsOf, markAssignments, isWall, newId, paredeAceitaEsquadria, openingTagFamilyId, openingTypeById, openingType, openingsOfWall, unitsOf, type DetailLevel, type Opening, type OpeningType, type Project, type Wall, type WallType } from '@hestia/model';
+import { dimensionSettingsOf, markAssignments, isWall, newId, paredeAceitaEsquadria, openingTagFamilyId, openingTypeById, openingType, openingsOfWall, unitsOf, type DetailLevel, type Id, type Opening, type OpeningType, type Project, type Wall, type WallType } from '@hestia/model';
 import { ToolBase, addSectionTag, makeId, viewPlanId } from './base.ts';
 import { hostUnder, occupiedRanges } from './infer.ts';
 import { parseQuantityText } from './numeric.ts';
@@ -24,7 +24,8 @@ import {
 } from './openingPlacement.ts';
 import { openingDimProvider, type OpeningDimSubject } from './dims/providers/opening.ts';
 import type { DimRef, TempDim } from './dims/types.ts';
-import type { PointerInfo } from './types.ts';
+import { TracoEsquadria3d, type PosicaoEsquadriaNaParede } from './openingTool3d.ts';
+import type { PointerInfo, SegmentoPrevia3D } from './types.ts';
 
 /**
  * Cache da prévia: os traços LOCAIS do vão (não dependem do `offset`) valem enquanto o tipo, a parede, as inversões e o
@@ -45,6 +46,9 @@ interface PreviewCache {
 export class OpeningTool extends ToolBase {
   readonly id: 'door' | 'window';
   readonly label: string;
+  /** No 3D, recebe o raio no movimento (prévia) e no clique (gravação). */
+  readonly pick3d = true;
+  readonly hover3d = true;
   override get hint(): string {
     return this.t('tl_hint_opening', { label: this.t(this.id === 'door' ? 'tl_tool_door' : 'tl_tool_window') });
   }
@@ -58,6 +62,17 @@ export class OpeningTool extends ToolBase {
   private previewCache: PreviewCache | null = null;
   /** Esquadria da prévia para as cotas dinâmicas; null sem parede sob o cursor. */
   private dimSubject: OpeningDimSubject | null = null;
+  /** Traço na vista 3D (onda 2): mesma hospedagem, capturas e transação de um passo da planta. */
+  private readonly t3d = new TracoEsquadria3d({
+    env: this.env,
+    lang: () => this.uiLang(),
+    tipo: () => this.id,
+    typeId: () => this.typeId(),
+    intencao: (lado) => this.intent(lado),
+    posicao: (paredeId, centro, nivelId, tolM) => this.posicaoNaParede(paredeId, centro, nivelId, tolM),
+    colocar: (paredeId, offset, intencao) => this.place(paredeId, offset, intencao),
+    dizer: (mensagem) => this.env.say(mensagem),
+  });
 
   constructor(env: ConstructorParameters<typeof ToolBase>[0], kind: 'door' | 'window') {
     super(env);
@@ -72,6 +87,7 @@ export class OpeningTool extends ToolBase {
     this.lastSide = 1;
     this.lastPointer = null;
     this.paredeRecusada = false;
+    this.t3d.reiniciar();
   }
 
   protected busy(): boolean {
@@ -79,7 +95,7 @@ export class OpeningTool extends ToolBase {
   }
 
   blocked(): boolean {
-    return this.paredeRecusada;
+    return this.paredeRecusada || this.t3d.bloqueado();
   }
 
   private typeId(): string {
@@ -107,16 +123,28 @@ export class OpeningTool extends ToolBase {
   }
 
   /** Intenção corrente: dobradiça e sentido já com os toggles (Espaço/Tab) por cima do modo das opções. */
-  private intent(): { flipHand: boolean; flipFacing: boolean } {
+  private intent(lado: 1 | -1 = this.lastSide): { flipHand: boolean; flipFacing: boolean } {
     const o = this.env.options();
     return {
       flipHand: (o.openingFlipHand ?? false) !== this.flipHand,
-      flipFacing: facingForCursor(this.lastSide, o) !== this.flipFacing,
+      flipFacing: facingForCursor(lado, o) !== this.flipFacing,
     };
   }
 
   override inputPrompt(): string | null {
-    return this.current ? this.t('tl_inp_wall_offset') : null;
+    return this.current || this.t3d.emAndamento() ? this.t('tl_inp_wall_offset') : null;
+  }
+
+  /** Posição na parede pelas mesmas regras da planta (capturas, folga, sobreposição e perpendiculares). */
+  private posicaoNaParede(wallId: Id, centro: number, nivelId: Id = this.env.levelId(), tolM?: number): PosicaoEsquadriaNaParede | null {
+    const p = this.env.project();
+    const t = openingTypeById(p, this.typeId());
+    const f = frameOfWall(p, wallId);
+    if (!t || !f) return null;
+    const neighbors = perpendicularNeighbors(p, wallId, nivelId);
+    const alinhado = this.snapOffset(centro, wallId, t.width, neighbors, tolM);
+    const offset = this.resolve(alinhado.offset, wallId, neighbors);
+    return { largura: t.width, comprimento: f.length, offset, alinhado: alinhado.offset, nota: alinhado.note };
   }
 
   private resolve(offset: number, wallId: string, neighbors = perpendicularNeighbors(this.env.project(), wallId, this.env.levelId())): number | null {
@@ -140,12 +168,12 @@ export class OpeningTool extends ToolBase {
    * batente ou eixo), no centro do trecho livre entre as perpendiculares, ou a `openingClear` da face delas. Só com a
    * captura ligada (F3 desliga). Digitar a distância não passa por aqui: é exata.
    */
-  private snapOffset(offset: number, wallId: string, width: number, neighbors: PerpendicularWall[]): { offset: number; note: string | null } {
+  private snapOffset(offset: number, wallId: string, width: number, neighbors: PerpendicularWall[], tolM?: number): { offset: number; note: string | null } {
     if (this.env.options().snap?.enabled === false) return { offset, note: null };
     const pr = this.env.project();
     const f = frameOfWall(pr, wallId);
     if (!f) return { offset, note: null };
-    const tol = 10 * this.env.metersPerPixel();
+    const tol = tolM ?? 10 * this.env.metersPerPixel();
     const h = width / 2;
     const targets: Array<{ c: number; note: string }> = [
       { c: h + 0.01, note: this.t('tl_note_wall_start') },
@@ -182,7 +210,28 @@ export class OpeningTool extends ToolBase {
     return best ? { offset: best.c, note: best.note } : { offset, note: null };
   }
 
+  /** O ponteiro veio da vista 3D? (a planta e o corte não mandam raio nem cota sob o cursor) */
+  private est3d(p: PointerInfo): boolean {
+    return p.ray3d !== undefined || p.hitZ !== undefined;
+  }
+
+  /** Prévia da porta/janela na vista 3D (vão bruto nas duas faces + guias da base comum). */
+  preview3d(): SegmentoPrevia3D[] {
+    return this.t3d.previsao();
+  }
+
   override move(p: PointerInfo): void {
+    if (this.est3d(p)) {
+      this.items = [];
+      this.dimSubject = null;
+      this.current = null;
+      this.inf = null;
+      this.paredeRecusada = false;
+      this.raw = p.raw;
+      this.lastPointer = p;
+      this.t3d.mover(p);
+      return;
+    }
     this.items = [];
     this.dimSubject = null;
     this.raw = p.raw;
@@ -313,9 +362,9 @@ export class OpeningTool extends ToolBase {
     return openingDimProvider.compute({ project, levelId: this.env.levelId(), settings: dimensionSettingsOf(project), overrides }, subject);
   }
 
-  private place(wallId: string, offset: number): void {
+  private place(wallId: string, offset: number, intencao: { flipHand: boolean; flipFacing: boolean } = this.intent()): void {
     const options = this.env.options();
-    const { flipHand, flipFacing } = this.intent();
+    const { flipHand, flipFacing } = intencao;
     const o: Opening = {
       id: makeId(this.id === 'door' ? 'd' : 'j'),
       kind: this.id,
@@ -347,14 +396,19 @@ export class OpeningTool extends ToolBase {
   }
 
   override click(p: PointerInfo): void {
+    if (this.est3d(p)) {
+      this.t3d.clique(p);
+      return;
+    }
     this.move(p);
     if (this.current) this.place(this.current.wallId, this.current.offset);
   }
 
   override type(text: string): boolean {
-    if (!this.current) return false;
     const v = parseQuantityText(text, unitsOf(this.env.project()), 'length');
     if (v === null) return false;
+    if (this.t3d.emAndamento()) return this.t3d.digitar(v);
+    if (!this.current) return false;
     const off = this.resolve(v, this.current.wallId);
     if (off === null) {
       this.env.say(this.t('tl_msg_opening_position'));
