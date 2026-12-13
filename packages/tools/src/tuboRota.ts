@@ -2,7 +2,7 @@ import { avaliarDerivacao, avaliarEncontro, planejarCaminhoEmbutido, posicionarC
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
-import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, planejarCaminhoNaBase, planejarCaminhoOrtogonal, type CaminhoOrtogonal, type Eixo } from './tuboCaminho.ts';
+import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, planejarCaminhoNaBase, type CaminhoOrtogonal, type Eixo } from './tuboCaminho.ts';
 import { semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { planejarPrumada, recuosDoJoelho, type ModoCota, type PlanoPrumada } from './tuboPrumada.ts';
 import { sugestaoDeBloqueio } from './tuboBloqueio.ts';
@@ -79,20 +79,47 @@ function unitario(u: readonly number[], v: readonly number[]): [number, number, 
   return [((v[0] ?? 0) - (u[0] ?? 0)) / n, ((v[1] ?? 0) - (u[1] ?? 0)) / n, ((v[2] ?? 0) - (u[2] ?? 0)) / n];
 }
 
+/**
+ * Caminhos ortogonais candidatos para o traçado que sai e chega DE FRENTE às portas (ficha C8a/F5). Devolve os pontos
+ * intermediários de cada alternativa, na ordem de preferência (menos trechos, menor comprimento, `modo`); vazio quando as pontas
+ * não têm direção (o plano de sempre resolve) ou quando nenhum caminho existe. A ferramenta testa cada alternativa com as peças e
+ * os recuos reais: o primeiro caminho "mais curto" pode não caber nas curvas, e o próximo (ex.: sair pela lateral e contornar a
+ * caixa) é que é viável.
+ */
+function caminhosComEntradas(e: EntradaRota, a: PontoTubo, b: PontoTubo): Array<{ modo: ModoCota; intermediarios: PontoSegmento[] }> {
+  const saida = a.direcao ? eixoDaDirecao(a.direcao) : null;
+  const dirB = b.direcao ? eixoDaDirecao(b.direcao) : null;
+  const obliquo = Boolean((a.direcao && !saida) || (b.direcao && !dirB));
+  if (!(saida || dirB || obliquo) || (!(e.respeitaEntradas || obliquo)) || e.declividade !== 0 || e.modo === 'diagonal') return [];
+  const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
+  const recuo = Math.max(r0, r1);
+  const minimo = recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05;
+  const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_SEM_CURVA;
+  if (obliquo) {
+    const caminho = planejarCaminhoNaBase(a.xyz, b.xyz, a.direcao ?? null, b.direcao ?? null, e.modo, minimo, desvio);
+    return caminho ? [{ modo: e.modo, intermediarios: caminho.intermediarios }] : [];
+  }
+  const out: Array<{ modo: ModoCota; intermediarios: PontoSegmento[] }> = [];
+  const vistos = new Set<string>();
+  for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
+    for (const c of listarCaminhosOrtogonais(a.xyz, b.xyz, saida ? [saida] : null, dirB ? [eixoOposto(dirB)] : null, modo, minimo, desvio, 12)) {
+      const chave = c.intermediarios.map((q) => q.map((v) => Math.round(v * 1000)).join(',')).join('|');
+      if (vistos.has(chave)) continue;
+      vistos.add(chave);
+      out.push({ modo, intermediarios: c.intermediarios });
+    }
+  }
+  return out;
+}
+
 /** Plano do trecho sem derivação. Com entrada de caixa ou dispositivo numa ponta (ficha C8a) o caminho é calculado em 90° respeitando a direção dela; sem caminho cai no plano de sempre, com aviso. */
 export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, avisos: string[]): PlanoPrumada {
+  const candidatos = caminhosComEntradas(e, a, b);
+  if (candidatos.length > 0) return { bloqueio: null, intermediarios: candidatos[0]!.intermediarios };
   const saida = a.direcao ? eixoDaDirecao(a.direcao) : null;
   const dirB = b.direcao ? eixoDaDirecao(b.direcao) : null;
   const obliquo = Boolean((a.direcao && !saida) || (b.direcao && !dirB));
   if ((saida || dirB || obliquo) && (e.respeitaEntradas || obliquo) && e.declividade === 0 && e.modo !== 'diagonal') {
-    const [r0, r1] = recuosDoJoelho(e.projeto, e.regras, e.dn, [0, 0, 0], [1, 0, 0], [1, 1, 0]);
-    const recuo = Math.max(r0, r1);
-    const minimo = recuo > 0 ? 2 * recuo + MARGEM_ENTRE_JOELHOS : 0.05;
-    const desvio = recuo > 0 ? Math.max(3 * recuo, minimo) : DESVIO_SEM_CURVA;
-    const caminho = obliquo
-      ? planejarCaminhoNaBase(a.xyz, b.xyz, a.direcao ?? null, b.direcao ?? null, e.modo, minimo, desvio)
-      : planejarCaminhoOrtogonal(a.xyz, b.xyz, saida, dirB ? eixoOposto(dirB) : null, e.modo, minimo, desvio);
-    if (caminho) return { bloqueio: null, intermediarios: caminho.intermediarios };
     avisos.push('Sem caminho em 90° que respeite a direção das entradas: o trecho foi ligado direto e a rede pode acusar ligação incompatível.');
   }
   return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
@@ -378,6 +405,23 @@ export function verificarTraco(e: EntradaRota, a0: PontoTubo, b0: PontoTubo, avi
         return v;
       }
     }
+  }
+  // Traçado que sai e chega de frente para as portas: testa as alternativas em 90° com as peças e os recuos reais (a primeira
+  // pode não caber e a seguinte, contornando a caixa, caber). Sem nenhuma, cai no plano de sempre com o aviso histórico.
+  const candidatosEntradas = caminhosComEntradas(e, a, b);
+  if (candidatosEntradas.length > 0) {
+    let primeiro: Verificacao | null = null;
+    for (const c of candidatosEntradas) {
+      const pts: PontoTubo[] = [a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b];
+      const avisosCaminho: string[] = [];
+      const v = conferirCadeia(e, { pts, dns: pts.slice(1).map(() => e.dn) }, avisosCaminho, false);
+      if (!v.bloqueio) {
+        avisos.push(...avisosCaminho);
+        return v;
+      }
+      primeiro ??= v;
+    }
+    if (primeiro) return primeiro;
   }
   const plano = planoSemDerivacao(e, a, b, avisos);
   if (plano.bloqueio !== null) return { bloqueio: { motivo: plano.bloqueio, sugestao: sugestaoDeBloqueio(e.regras, 'angulo', a, b, undefined, () => true), naFala: false }, pts: [], cadeia: [] };
