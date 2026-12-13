@@ -53,6 +53,7 @@ export { casadorDeVertices, tiltPlanMap, wallJoinPlanMap, type PlanMap } from '.
 export * from './faces.ts';
 export * from './wallTopFaces.ts';
 export * from './slabs.ts';
+export * from './pool.ts';
 export * from './slabQuantities.ts';
 export * from './slabSchedule.ts';
 export * from './ceilings.ts';

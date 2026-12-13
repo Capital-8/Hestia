@@ -8,6 +8,7 @@ import type { FloorResolveOptions } from './floors.ts';
 import { coverUnderside, cutStairOpenings } from './stairOpenings.ts';
 import { holesFor, openingsOnLevel } from './levelOpenings.ts';
 import { despachanteDeLajes } from './resolveDespacho.ts';
+import { poolHolesForSlab } from './pool.ts';
 
 /** Cota da face superior da inclinação: definida no modelo (a validação também a usa). */
 export { slabRiseAt } from '@hestia/model';
@@ -104,7 +105,9 @@ function calcularLajes(p: Project, levelId: Id, opts: FloorResolveOptions): Reso
     });
     const bottomZ = z;
     const core = layerCoreFlags(type.layers);
-    const base: MultiPolygon = [[boundary, ...holes]];
+    // Piscina no mesmo nível recorta a laje (decisão do dono, 13/12): o contorno externo vira furo.
+    const poolHoles = poolHolesForSlab(p, s);
+    const base: MultiPolygon = [[boundary, ...holes, ...poolHoles]];
     const underside = coverUnderside(bottomZ, s.slope, [boundary, ...holes]);
     const cut = memoCut((m) => cutStairOpenings(m, holesFor(openings, underside)));
     const polygon = cut(base);

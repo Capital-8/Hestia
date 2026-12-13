@@ -81,7 +81,7 @@ function tagAnchor(p: Project, tag: ElementTag): Vec2 | null {
   if (e.kind === 'room') return e.point;
   // Componente MEP (tomada, interruptor, luminária, quadro, caixa, tubo): a etiqueta nasce no ponto de inserção.
   if (e.kind === 'component') return { x: e.x, y: e.y };
-  if ('boundary' in e && e.boundary.length) return { x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length };
+  if ('boundary' in e && (e.boundary?.length ?? 0) > 0 && e.boundary) return { x: e.boundary.reduce((s, q) => s + q.x, 0) / e.boundary.length, y: e.boundary.reduce((s, q) => s + q.y, 0) / e.boundary.length };
   return null;
 }
 

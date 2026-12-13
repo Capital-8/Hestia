@@ -24,6 +24,7 @@ import { t, type Lang } from './i18n.ts';
 import { ladosPadrao, makeLot } from './lot.ts';
 import { makeMass, secaoCirculo } from './mass.ts';
 import { makePlanView, type Discipline } from './planView.ts';
+import { makePool } from './pool.ts';
 import { disciplineLabel } from './planViewCommands.ts';
 import { makeRamp } from './ramp.ts';
 import { comandosDoPresetPreventivo } from './preventivoPreset.ts';
@@ -245,6 +246,21 @@ function rampa(): Command {
     generatedBy: 'straight',
   };
   return { type: 'addRamp', ramp: makeRamp({ id: 'cd_rampa', typeId: 'rmt_nbr9050', levelId: PAV2, height: 0.25, components: [run], mark: 'RP-01' }) };
+}
+
+/** Piscina retangular no quintal do térreo (categoria `pool`, cobertura do modelo de teste). */
+function piscina(): Command {
+  return {
+    type: 'addPool',
+    pool: makePool({
+      id: 'cd_piscina',
+      levelId: TERREO,
+      typeId: 'pool_alvenaria',
+      shape: 'rect',
+      params: { center: { x: 8, y: 5.5 }, width: 3, length: 4 },
+      mark: 'PI-01',
+    }),
+  };
 }
 
 const GUARDA_CORPO: Command = {
@@ -541,6 +557,7 @@ export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   cmds.push(TELHADO);
   cmds.push(escada());
   cmds.push(rampa());
+  cmds.push(piscina());
   cmds.push(GUARDA_CORPO);
   for (const c of ESTRUTURA) cmds.push(c);
   for (const c of ambientes(lang)) cmds.push(c);

@@ -5,6 +5,7 @@ import { slabTypes } from './slab.ts';
 import { roofTypes } from './roof.ts';
 import { stairTypes } from './stair.ts';
 import { rampTypes } from './ramp.ts';
+import { poolTypes } from './pool.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
 import { curtainWallTypes } from './wallCurtainPresets.ts';
 import { columnTypes } from './column.ts';
@@ -65,6 +66,8 @@ export function materials(lang: Lang = 'pt'): Material[] {
     mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd'),
     mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0 }),
     mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2' }),
+    // Água da piscina: azul transparente simples (o shader de água fica para depois).
+    mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', { gloss: 0.85, opacity: 0.55 }),
     ...materiaisExtras(lang),
   ];
 }
@@ -310,6 +313,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     roofTypes: toRecord(roofTypes(activeLang)),
     stairTypes: toRecord(stairTypes(activeLang)),
     rampTypes: toRecord(rampTypes(activeLang)),
+    poolTypes: toRecord(poolTypes(activeLang)),
     tiposGuardaCorpo: toRecord(tiposGuardaCorpo(activeLang)),
     openingTypes: toRecord(openingTypeCatalog(activeLang)),
     columnTypes: toRecord(columnTypes(activeLang)),

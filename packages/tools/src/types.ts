@@ -448,6 +448,9 @@ export interface ToolOptions {
   stairRun?: StairRunToolOptions;
   /** Rampa (ferramenta `ramp`). Ausente = reta, modo comprimento e padrões do tipo. */
   ramp?: RampToolOptions;
+  /** Piscina (ferramenta `pool`): tipo e forma pronta. Ausentes = primeiro tipo do projeto e retangular. */
+  poolTypeId?: Id;
+  poolShape?: 'rect' | 'lshape' | 'oval' | 'circle' | 'free';
   /** Massa (ferramenta `mass`): modo, perfil, altura (m) e lados do polígono. Ausente = padrões da ficha T1a (extrusão, círculo, 9 m, 6 lados). */
   mass?: { modo: ModoMassa; perfil: PerfilTipo; altura: number; lados: number };
   /** Componente (ferramenta `component`): família escolhida na barra de opções. Ausente = nenhuma. */

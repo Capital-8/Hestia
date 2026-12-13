@@ -94,6 +94,7 @@ const CATEGORY_LAYER: Record<GraphicsCategory, string> = {
   beam: 'CORTE_LAJE',
   footing: 'CORTE_LAJE',
   ceiling: 'CORTE_PISO',
+  pool: 'PISCINA',
   ramp: 'CORTE_ESCADA',
   component: 'CORTE_IMPORTADO',
   plumbingFixture: 'CORTE_IMPORTADO',

@@ -381,6 +381,7 @@ export const DXF_CATEGORY_COLORS: Record<GraphicsCategory, number> = {
   beam: 4,
   footing: 4,
   ceiling: 5,
+  pool: 0,
   ramp: 6,
   component: 8,
   plumbingFixture: 8,

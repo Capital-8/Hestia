@@ -11,6 +11,7 @@ const TITLE_KEY: Record<SketchTarget, keyof Dict> = {
   slab: 'pro_pm_title_slab',
   ceiling: 'pro_pm_title_ceiling',
   filledRegion: 'pro_pm_title_region',
+  pool: 'pro_pm_title_pool',
 };
 
 /** Chave do nome da ferramenta: barra de opções e aba "Modificar | …". */
@@ -20,6 +21,7 @@ const TOOL_KEY: Record<SketchTarget, keyof Dict> = {
   slab: 'pro_pm_tool_slab',
   ceiling: 'pro_pm_tool_ceiling',
   filledRegion: 'pro_pm_tool_region',
+  pool: 'pro_pm_tool_pool',
 };
 
 /** O que Concluir grava, para o rótulo do botão ("grava o telhado"). */
@@ -29,6 +31,7 @@ const SAVES_KEY: Record<SketchTarget, keyof Dict> = {
   slab: 'pro_pm_saves_slab',
   ceiling: 'pro_pm_saves_ceiling',
   filledRegion: 'pro_pm_saves_region',
+  pool: 'pro_pm_saves_pool',
 };
 
 const ISSUE_KEY: Record<SketchIssueCode, keyof Dict> = {

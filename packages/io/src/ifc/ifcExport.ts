@@ -22,6 +22,7 @@ import { addStructural } from './ifcStructural.ts';
 import { addCurtainWalls, avisoCortinaSemKernel, footprintsDaCortina } from './ifcCurtainWall.ts';
 import { addRailings } from './ifcGuardaCorpo.ts';
 import { addMasses } from './ifcMassa.ts';
+import { addPools } from './ifcPool.ts';
 import { addGenerics } from './ifcGeneric.ts';
 import { addTerrenos, refElevationDoSitio } from './ifcTerreno.ts';
 import { addHestiaPsets } from './ifcHestia.ts';
@@ -356,6 +357,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addStructural(c);
   addRailings(c, geo);
   addMasses(c, geo);
+  addPools(c);
   addGenerics(c);
   addTerrenos(c, geo, { id: site, place: sitePlace });
   addMoveis(c);

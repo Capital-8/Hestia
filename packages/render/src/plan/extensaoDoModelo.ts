@@ -12,6 +12,8 @@ import {
   furnitureBounds,
   isOpening,
   isRamp,
+  poolOutline,
+  poolTypeOf,
   isStair,
   isWall,
   type Element,
@@ -89,6 +91,7 @@ const COLETORES: Coletores = {
   roof: { entra: true, pontos: (e) => e.boundary },
   stair: { entra: true, pontos: (e, p) => pontosDaEscada(p, e.id) },
   ramp: { entra: true, pontos: (e, p) => pontosDaRampa(p, e.id) },
+  pool: { entra: true, pontos: (e, p) => poolOutline(e, poolTypeOf(p.poolTypes, e.typeId)) },
   railing: {
     entra: true,
     pontos: (e, p) => {

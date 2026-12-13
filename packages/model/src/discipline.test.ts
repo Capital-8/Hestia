@@ -26,6 +26,7 @@ const ESPERADO_POR_KIND: Record<Element['kind'], 'arquitetura' | 'estrutura' | '
   roof: 'arquitetura',
   stair: 'arquitetura',
   ramp: 'arquitetura',
+  pool: 'arquitetura',
   railing: 'arquitetura',
   mass: 'arquitetura',
   room: 'arquitetura',
