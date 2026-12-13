@@ -292,7 +292,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             first = false;
         }
         let p = eye + dir * t;
-        let col_stride = select(18.0, 30.0, ly_live);
+        let col_stride = select(24.0, 30.0, ly_live);
         if (distance(vec2<f32>(p.x, p.y), col_xy) > col_stride) {
             col = ly_cu_column(vec2<f32>(p.x, p.y), (p.z - base) / thick, ly_footprint(t));
             col_xy = vec2<f32>(p.x, p.y);
@@ -464,71 +464,62 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
 
 // --- Cirros: lâmina 2D a ~9,5 km, fibrosa (estrias esticadas e curvadas) e translúcida ---
 
-// Fibras do cirro numa orientação fixa (cos, sin): ruído esticado ~4:1 em 3 oitavas, cada uma girada.
+// Fibras do cirro numa orientação fixa (cos, sin): ruído bem esticado (~9:1) em oitavas com rotação
+// mínima (~4°) e mistura suave de cristas finas para gerar mechas sedosas paralelas (sem borrão nem espiral).
 fn ly_cirrus_fibers(r2: vec2<f32>, fw: f32, c: f32, sn: f32) -> f32 {
     let rr = ly_rot(r2, c, sn);
     var fib = 0.0;
     var amp = 1.0;
     var norm = 0.0;
-    var f = vec2<f32>(rr.x / 4200.0, rr.y / 1000.0);
-    // 0.2.9: 5 oitavas (as 2 finas só quando o pixel as resolve): a fibra termina em fiapos, sem borrão.
+    var f = vec2<f32>(rr.x / 5800.0, rr.y / 640.0);
     for (var o = 0u; o < 5u; o++) {
-        let wavelength = 1000.0 / pow(1.9, f32(o));
+        let wavelength = 640.0 / pow(1.9, f32(o));
         if (o >= 3u && fw > 1.6 * wavelength) {
             break;
         }
         let vis = 1.0 - smoothstep(0.5 * wavelength, 1.6 * wavelength, fw);
         let n = noise2(f, LY_SEED_A + o * 977u);
-        fib += amp * (vis * n + (1.0 - vis) * 0.5);
+        let ridge = pow(1.0 - abs(2.0 * n - 1.0), 1.35);
+        let val = select(n, mix(n, ridge, 0.38), o >= 1u);
+        fib += amp * (vis * val + (1.0 - vis) * 0.5);
         norm += amp;
-        f = ly_rot(f, 0.955, 0.296) * vec2<f32>(1.9, 1.95) + vec2<f32>(11.0, 5.0);
-        amp *= 0.5;
+        f = ly_rot(f, 0.9975, 0.0698) * vec2<f32>(1.88, 1.92) + vec2<f32>(11.0, 5.0);
+        amp *= 0.52;
     }
     return fib / max(norm, 1e-3);
 }
 
-// Mechas e penas de cirro: fibras lisas e levemente curvas ao longo do vento (sem espirais nem
-// ondulação de impressão digital), contidas suavemente dentro da vizinhança 3×3.
-fn ly_cirrus_hooks(r2: vec2<f32>, fw: f32) -> f32 {
-    let cell_m = 16000.0;
-    let c0 = floor(r2 / cell_m);
+// Plumas esparsas de cirro em grade 2×2 (sem redemoinho, sem estrias curvas de impressão digital e sem corte
+// de borda): envelope alongado suave multiplicado pelo próprio campo de fibras sedosas.
+fn ly_cirrus_hooks(r2: vec2<f32>, fib: f32) -> f32 {
+    let cell_m = 18000.0;
+    let c0 = floor(r2 / cell_m - vec2<f32>(0.5));
     var acc = 0.0;
-    let vis = 1.0 - smoothstep(140.0, 480.0, fw);
-    let vis2 = 1.0 - smoothstep(35.0, 150.0, fw);
-    for (var dy = -1; dy <= 1; dy++) {
-        for (var dx = -1; dx <= 1; dx++) {
-            let c = c0 + vec2<f32>(f32(dx), f32(dy));
-            let ci = vec2<i32>(c);
-            let h1 = hash_unit(ci.x, ci.y, 1, LY_SEED_D);
-            let h2 = hash_unit(ci.x, ci.y, 2, LY_SEED_D);
-            let h3 = hash_unit(ci.x, ci.y, 3, LY_SEED_D);
-            if (h3 > 0.50) {
-                continue;
-            }
-            let center = (c + vec2<f32>(0.25 + 0.5 * h1, 0.25 + 0.5 * h2)) * cell_m;
-            let d = r2 - center;
-            let max_r = 5800.0;
-            let r = length(d);
-            if (r > max_r) {
-                continue;
-            }
-            let env = 1.0 - smoothstep(max_r * 0.45, max_r, r);
-            // Orientação alinhada ao fluxo dominante com variação discreta (±20°), sem redemoinhos.
-            let ang = (h2 - 0.5) * 0.70;
-            let p_rot = ly_rot(d, cos(ang), sin(ang));
-            // Curvatura parabólica suave e longa (sem ondas periódicas).
-            let bend = (h1 - 0.5) * 420.0;
-            let u = p_rot.x / 2600.0;
-            let py = p_rot.y - bend * u * u;
-            let head = exp(-(u * u + (py / 580.0) * (py / 580.0)));
-            let n1 = noise2(vec2<f32>(p_rot.x / 3400.0, py / 130.0), LY_SEED_E + u32(h1 * 97.0));
-            let n2 = noise2(vec2<f32>(p_rot.x / 1800.0, py / 58.0) + vec2<f32>(5.0, 3.0), LY_SEED_A + u32(h2 * 83.0));
-            let ridge = 1.0 - abs(2.0 * n2 - 1.0);
-            let fib = mix(0.45, mix(n1, 0.40 * n1 + 0.60 * ridge * ridge, vis2), vis);
-            acc = max(acc, env * head * smoothstep(0.32, 0.78, fib));
+    for (var k = 0; k < 4; k++) {
+        let c = c0 + vec2<f32>(f32(k & 1), f32(k >> 1u));
+        let ci = vec2<i32>(c);
+        let h1 = hash_unit(ci.x, ci.y, 1, LY_SEED_D);
+        let h2 = hash_unit(ci.x, ci.y, 2, LY_SEED_D);
+        let h3 = hash_unit(ci.x, ci.y, 3, LY_SEED_D);
+        if (h3 > 0.52) {
+            continue;
         }
+        let center = (c + vec2<f32>(0.35 + 0.30 * h1, 0.35 + 0.30 * h2)) * cell_m;
+        let d = r2 - center;
+        let max_r = 0.42 * cell_m;
+        let r = length(d);
+        if (r > max_r) {
+            continue;
+        }
+        let env = 1.0 - smoothstep(max_r * 0.42, max_r, r);
+        let ang = (h2 - 0.5) * 0.45;
+        let p_rot = ly_rot(d, cos(ang), sin(ang));
+        let u = p_rot.x / 3200.0;
+        let py = p_rot.y - (h1 - 0.5) * 260.0 * u;
+        let plume = exp(-(u * u + (py / 780.0) * (py / 780.0)));
+        acc = max(acc, env * plume);
     }
-    return acc;
+    return acc * smoothstep(0.26, 0.72, fib);
 }
 
 fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
@@ -542,35 +533,29 @@ fn ly_cirrus_tau(dir: vec3<f32>) -> f32 {
     // Largura do pixel projetada no plano (esticada pela inclinação).
     let fw = max(frame.ground_light.w, 1e-5) * dist / max(dir.z, 0.05);
     let rp = ly_rot(plane, CIRRUS_ROT_COS, CIRRUS_ROT_SIN);
-    // Deformação de domínio suave em grande escala: fibras levemente curvas sem ondas em redemoinho.
-    let w1 = vec2<f32>(fbm2(rp / 36000.0 + vec2<f32>(1.7, 9.2), LY_SEED_C ^ 0x77u, 2u), fbm2(rp / 36000.0 + vec2<f32>(6.1, 2.7), LY_SEED_D ^ 0x33u, 2u)) - vec2<f32>(0.5);
-    let r1 = rp + w1 * 1500.0;
-    let w2 = vec2<f32>(noise2(r1 / 9500.0 + vec2<f32>(4.1, 2.3), LY_SEED_A ^ 0x19u), noise2(r1 / 9500.0 + vec2<f32>(8.8, 5.3), LY_SEED_B ^ 0x6du)) - vec2<f32>(0.5);
-    let r2 = r1 + w2 * 140.0;
+    // Deformação bem suave em grande escala: fibras longas e levemente curvas, sem ondas ou espirais.
+    let w1 = vec2<f32>(fbm2(rp / 42000.0 + vec2<f32>(1.7, 9.2), LY_SEED_C ^ 0x77u, 2u), fbm2(rp / 42000.0 + vec2<f32>(6.1, 2.7), LY_SEED_D ^ 0x33u, 2u)) - vec2<f32>(0.5);
+    let r1 = rp + w1 * 1300.0;
+    let r2 = r1;
     // Manchas (presença controlada pela quantidade) com borda longa e difusa.
     let band = fbm2(r1 / 26000.0 + vec2<f32>(3.3, 5.5), LY_SEED_E ^ 0x11u, 3u);
     let thr = mix(0.80, 0.30, clamp(amount, 0.0, 1.0));
-    // 0.2.9 — bordas que se desfazem em tufos e fiapos (ruído isotrópico em 3 escalas, só quando o pixel o
-    // resolve): sem a borda longa e lisa que parecia borrão de movimento.
     let visf = 1.0 - smoothstep(40.0, 200.0, fw);
-    let brk = fbm2(r2 / 300.0 + vec2<f32>(2.3, 7.1), LY_SEED_A ^ 0x55u, 3u);
-    let blob = smoothstep(thr, thr + 0.22, band + (brk - 0.5) * 0.12 * visf);
+    let brk = fbm2(r2 / 420.0 + vec2<f32>(2.3, 7.1), LY_SEED_A ^ 0x55u, 3u);
+    let blob = smoothstep(thr, thr + 0.22, band + (brk - 0.5) * 0.10 * visf);
     if (band < thr - 0.12) {
         return 0.0;
     }
-    // Rumo das fibras: duas orientações fixas misturadas por um ruído lento (girar o domínio por um ângulo
-    // variável em torno da origem esticaria as fibras sem limite longe dela).
-    let mixw = smoothstep(0.35, 0.65, fbm2(r1 / 40000.0 + vec2<f32>(0.3, 0.9), LY_SEED_C, 2u));
+    let mixw = smoothstep(0.35, 0.65, fbm2(r1 / 48000.0 + vec2<f32>(0.3, 0.9), LY_SEED_C, 2u));
     let fa = ly_cirrus_fibers(r2, fw, 1.0, 0.0);
-    let fb = ly_cirrus_fibers(r2, fw, 0.6216, 0.7833);
+    let fb = ly_cirrus_fibers(r2, fw, 0.8660, 0.5000);
     let fib = mix(fa, fb, mixw);
-    let strands = smoothstep(0.45, 0.70, fib) * mix(1.0, 0.35 + 0.65 * smoothstep(0.30, 0.62, brk), 0.6 * visf);
-    // Tufos (cabeças das vírgulas) e falhas ao longo da fibra.
-    let tuft = fbm2(r2 / 3600.0 + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
-    let gaps = smoothstep(0.38, 0.72, tuft);
-    let veil = 0.012 + 0.04 * amount;
-    let hooks = ly_cirrus_hooks(r2, fw) * smoothstep(thr - 0.12, thr + 0.1, band);
-    return (blob * (veil + 0.65 * (0.2 + 0.8 * strands) * gaps) + 1.1 * hooks) * (0.7 + 1.0 * amount);
+    let strands = smoothstep(0.42, 0.72, fib) * mix(1.0, 0.30 + 0.70 * smoothstep(0.28, 0.64, brk), 0.55 * visf);
+    let tuft = fbm2(r2 / 4200.0 + vec2<f32>(8.0, 1.0), LY_SEED_B ^ 0x2du, 3u);
+    let gaps = smoothstep(0.35, 0.72, tuft);
+    let veil = 0.004 + 0.016 * amount;
+    let hooks = ly_cirrus_hooks(r2, fib) * smoothstep(thr - 0.10, thr + 0.12, band);
+    return (blob * (veil + 0.75 * (0.06 + 0.94 * strands) * gaps) + 0.85 * hooks) * (0.75 + 1.05 * amount);
 }
 
 fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) -> RayResult {

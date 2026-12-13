@@ -69,10 +69,14 @@ fn sample_lut(lut: texture_2d_array<f32>, mu_s: f32, mu: f32, nu: f32) -> vec3<f
 /// Radiância do céu (cd/m²): single sem fase × fase exata + múltiplo espalhamento.
 /// As LUTs guardam `L/HDR_SCALE` (Rgba16Float); a escala é desfeita aqui, uma vez.
 fn sky_radiance(mu_s: f32, mu: f32, nu: f32) -> vec3<f32> {
+    let look = sky_look();
     let rayleigh = sample_lut(rayleigh_lut, mu_s, mu, nu);
     let mie = sample_lut(mie_lut, mu_s, mu, nu);
-    let multi = sample_lut(sky_multi_lut, mu_s, mu, nu);
-    return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) * sky_look().x + multi) * LUT_HDR_SCALE;
+    let multi_raw = sample_lut(sky_multi_lut, mu_s, mu, nu);
+    // Em dia limpo no céu em camadas, reduz suavemente a névoa esbranquiçada de múltiplo espalhamento no alto.
+    let clean = select(0.0, clamp((1.0 - look.x) / 0.75, 0.0, 1.0), look.z > 0.5);
+    let multi_k = 1.0 - 0.30 * clean * smoothstep(0.10, 0.65, mu) * smoothstep(0.10, 0.30, mu_s);
+    return (rayleigh * phase_rayleigh(nu) + mie * phase_mie(nu) * look.x + multi_raw * multi_k) * LUT_HDR_SCALE;
 }
 
 // 0.2.9 — visual do céu em camadas, empacotado em `camera_pos.w` (`1,0` = céu de sempre, bit a bit):
@@ -90,15 +94,19 @@ fn sky_look() -> vec3<f32> {
     return vec3<f32>(mie_k, boost_q / 100.0, 1.0);
 }
 
-// Zênite do céu em camadas um pouco mais escuro e saturado com o sol alto (o pôr do sol não muda).
+// Zênite do céu em camadas mais azul e saturado em dia limpo com o sol alto (o pôr do sol não muda).
 fn layered_zenith(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
-    if (sky_look().z < 0.5) {
+    let look = sky_look();
+    if (look.z < 0.5) {
         return rgb;
     }
-    let w = smoothstep(0.15, 0.75, dir.z) * smoothstep(0.12, 0.30, sun.z);
-    let lum = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let sat = vec3<f32>(lum) + (rgb - vec3<f32>(lum)) * 1.3;
-    return mix(rgb, max(sat, vec3<f32>(0.0)) * 0.86, 0.7 * w);
+    let clean = clamp((1.2 - look.x) / 0.95, 0.0, 1.0);
+    let w = smoothstep(0.08, 0.68, dir.z) * smoothstep(0.12, 0.32, sun.z) * (0.45 + 0.55 * clean);
+    // Tira o excesso esbranquiçado/ciano para um azul cerúleo/cobalto vivo como nas fotos de dia limpo.
+    let tuned = rgb * vec3<f32>(0.82, 0.92, 1.12);
+    let lum = dot(tuned, vec3<f32>(0.2126, 0.7152, 0.0722));
+    let sat = vec3<f32>(lum) + (tuned - vec3<f32>(lum)) * (1.38 + 0.25 * clean);
+    return mix(rgb, max(sat, vec3<f32>(0.0)) * 0.76, 0.85 * w);
 }
 
 // Realce só do céu visto (não entra na luz da cena): saturação e contraste em torno do céu a 30°.
@@ -110,8 +118,8 @@ fn sky_boost(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     let lum = max(dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
     let ref_rgb = sky_radiance(clamp(sun.z, -1.0, 1.0), 0.5, 0.5 * sun.z);
     let ref_lum = max(dot(ref_rgb, vec3<f32>(0.2126, 0.7152, 0.0722)), 1e-6);
-    let new_lum = ref_lum * pow(lum / ref_lum, 1.0 + 0.4 * b);
-    let sat = vec3<f32>(lum) + (rgb - vec3<f32>(lum)) * (1.0 + 0.6 * b);
+    let new_lum = ref_lum * pow(lum / ref_lum, 1.0 + 0.35 * b);
+    let sat = vec3<f32>(lum) + (rgb - vec3<f32>(lum)) * (1.0 + 0.80 * b);
     return max(sat, vec3<f32>(0.0)) * (new_lum / lum);
 }
 
