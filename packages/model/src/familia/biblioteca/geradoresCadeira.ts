@@ -2,9 +2,11 @@ import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
 import type { Perfil } from '../tiposCorpo.ts';
 import { bloco, nova } from './novosApoio.ts';
+import { caixa, cilindro } from './geradoresFormas.ts';
 import {
-  acabamento, alca, angulo, calc, comVeio, estofado, medida, numero, opcao, simNao, veio,
+  acabamento, alca, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, TECIDO, medida, numero, opcao, simNao, veio,
 } from './geradoresApoio.ts';
+
 
 /*
  * Gerador de CADEIRA e BANQUETA (0.2.9): assento de madeira/estofado, encosto reto/curvo/vazado, pernas retas/torneadas/
@@ -26,79 +28,91 @@ function parametros(banqueta: boolean): Parametro[] {
     ...(banqueta ? [] : [opcao('encosto', 'Encosto', 'reto', ENCOSTOS)]),
     opcao('pernas', 'Pernas', 'retas', PERNAS),
     ...(banqueta ? [] : [simNao('bracos', 'Braços', false)]),
-    acabamento(),
+    acabamento('acab', 'Estofado (tecido ou couro)', TECIDO),
+    opcao('acabPes', 'Material da estrutura (pernas)', MADEIRA, OPCOES_ESTRUTURA),
     veio(),
     numero('fofo', 'Fofura do estofado', 0.55, 0, 1, 0.05),
-    ...(banqueta ? [] : [angulo('inclinacaoEncosto', 'Inclinação do encosto', 6, -5, 25), medida('raioQuina', 'Raio das quinas', 20, 0, 80, 5)]),
+    ...(banqueta ? [] : [angulo('inclinacaoEncosto', 'Inclinação do encosto', 6, -5, 25), medida('raioQuina', 'Raio das quinas', 20, 0, 80, 5), medida('curvaEncosto', 'Curva do encosto', 70, 0, 160, 5)]),
     calc('ePerna', 'Espessura da perna', 'pernas == "retas" ? 40 : 34'),
     calc('zAssento', 'Base do assento', banqueta ? 'A - 40' : 'hA - 40'),
     calc('zEncosto', 'Base do encosto', banqueta ? 'A' : 'hA'),
     calc('rPerna', 'Raio da perna torneada', 'max(18, ePerna / 2)'),
+    ...(banqueta ? [] : [calc('hEnc', 'Altura útil do encosto', 'A - hA - 40')]),
   ];
 }
 
 function pecas(banqueta: boolean): Peca[] {
+  const E = 'acabPes';
   const out: Peca[] = [
-    bloco('assentoMadeira', 'Assento de madeira', '0', '0', 'zAssento', 'L', 'P', '40', 'acab', {
+    bloco('assentoMadeira', 'Assento de madeira', '0', '0', 'zAssento', 'L', 'P', '40', E, {
       quando: 'assento == "madeira"', ...(banqueta ? {} : { contorno: { tipo: 'retangulo', raioCanto: 'raioQuina' } }), veio: 'a',
     }),
-    bloco('perna1', 'Perna frontal esquerda', '0', '0', '0', 'ePerna', 'ePerna', 'zAssento', 'acab', { quando: 'pernas == "retas"' }),
-    bloco('perna2', 'Perna frontal direita', 'L - ePerna', '0', '0', 'ePerna', 'ePerna', 'zAssento', 'acab', { quando: 'pernas == "retas"' }),
-    bloco('perna3', 'Perna traseira esquerda', '0', 'P - ePerna', '0', 'ePerna', 'ePerna', 'zAssento', 'acab', { quando: 'pernas == "retas"' }),
-    bloco('perna4', 'Perna traseira direita', 'L - ePerna', 'P - ePerna', '0', 'ePerna', 'ePerna', 'zAssento', 'acab', { quando: 'pernas == "retas"' }),
-    bloco('travessaF', 'Travessa frontal', 'ePerna', '0', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', 'acab', { quando: 'pernas == "retas" && assento == "madeira"' }),
-    bloco('travessaT', 'Travessa traseira', 'ePerna', 'P - 20', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', 'acab', { quando: 'pernas == "retas" && assento == "madeira"' }),
+    bloco('perna1', 'Perna frontal esquerda', '0', '0', '0', 'ePerna', 'ePerna', 'zAssento', E, { quando: 'pernas == "retas"' }),
+    bloco('perna2', 'Perna frontal direita', 'L - ePerna', '0', '0', 'ePerna', 'ePerna', 'zAssento', E, { quando: 'pernas == "retas"' }),
+    bloco('perna3', 'Perna traseira esquerda', '0', 'P - ePerna', '0', 'ePerna', 'ePerna', 'zAssento', E, { quando: 'pernas == "retas"' }),
+    bloco('perna4', 'Perna traseira direita', 'L - ePerna', 'P - ePerna', '0', 'ePerna', 'ePerna', 'zAssento', E, { quando: 'pernas == "retas"' }),
+    bloco('travessaF', 'Travessa frontal', 'ePerna', '0', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', E, { quando: 'pernas == "retas"' }),
+    bloco('travessaT', 'Travessa traseira', 'ePerna', 'P - 20', 'zAssento - 100', 'L - 2 * ePerna', '20', '30', E, { quando: 'pernas == "retas"' }),
   ];
   if (!banqueta) {
     out.push(
-      bloco('montanteE', 'Montante esquerdo', '0', 'P - 40', 'zEncosto', '40', '40', 'A - hA', 'acab'),
-      bloco('montanteD', 'Montante direito', 'L - 40', 'P - 40', 'zEncosto', '40', '40', 'A - hA', 'acab'),
-      bloco('encostoReto', 'Encosto reto', '40', 'P - 40', 'hA + 40', 'L - 80', '36', 'A - hA - 80', 'acab', {
+      bloco('montanteE', 'Montante esquerdo', '0', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"' }),
+      bloco('montanteD', 'Montante direito', 'L - 40', 'P - 40', 'zEncosto', '40', '40', 'A - hA', E, { quando: 'pernas == "retas" || encosto != "curvo"' }),
+      bloco('encostoReto', 'Encosto reto', '40', 'P - 40', 'hA + 40', 'L - 80', '36', 'hEnc - 40', E, {
         quando: 'encosto == "reto"', inclinacao: '-inclinacaoEncosto', veio: 'a',
       }),
-      bloco('encostoVazado', 'Travessa do encosto vazado', '40', 'P - 40', 'A - 80', 'L - 80', '36', '80', 'acab', {
+      bloco('encostoVazado', 'Travessa do encosto vazado', '40', 'P - 40', 'A - 90', 'L - 80', '30', '70', E, {
         quando: 'encosto == "vazado"',
       }),
-      bloco('encostoCurvo', 'Encosto curvo', '0', 'P - 60', 'hA + 40', 'L', '60', 'A - hA - 80', 'acab', {
-        quando: 'encosto == "curvo"',
-        contorno: {
-          tipo: 'poligono',
-          pontos: [
-            ['0', '0'], ['L', '0'], ['L', '60'],
-            ['L * 0.75', '20'], ['L * 0.5', '32'], ['L * 0.25', '20'], ['0', '60'],
-          ],
-        },
+      bloco('encostoVazado2', 'Travessa do meio do encosto vazado', '40', 'P - 40', 'A - 190', 'L - 80', '30', '60', E, {
+        quando: 'encosto == "vazado"',
       }),
-      bloco('bracoE', 'Braço esquerdo', '0', '0', 'hA + 160', '40', 'P - 40', '30', 'acab', { quando: 'bracos' }),
-      bloco('bracoD', 'Braço direito', 'L - 40', '0', 'hA + 160', '40', 'P - 40', '30', 'acab', { quando: 'bracos' }),
-      bloco('apoioBE', 'Apoio do braço esquerdo', '0', '0', 'hA', '40', '40', '160', 'acab', { quando: 'bracos' }),
-      bloco('apoioBD', 'Apoio do braço direito', 'L - 40', '0', 'hA', '40', '40', '160', 'acab', { quando: 'bracos' }),
+      bloco('bracoE', 'Braço esquerdo', '0', '0', 'hA + 160', '45', 'P', '30', E, { quando: 'bracos' }),
+      bloco('bracoD', 'Braço direito', 'L - 45', '0', 'hA + 160', '45', 'P', '30', E, { quando: 'bracos' }),
+      bloco('apoioBE', 'Apoio do braço esquerdo', '0', '0', 'hA', '40', '40', '160', E, { quando: 'bracos' }),
+      bloco('apoioBD', 'Apoio do braço direito', 'L - 40', '0', 'hA', '40', '40', '160', E, { quando: 'bracos' }),
     );
   }
   return out;
 }
 
 function corpos(banqueta: boolean): Corpo[] {
+  const ponteiras: Corpo[] = [
+    ['1', 'ePerna / 2', 'ePerna / 2'], ['2', 'L - ePerna / 2', 'ePerna / 2'], ['3', 'ePerna / 2', 'P - ePerna / 2'], ['4', 'L - ePerna / 2', 'P - ePerna / 2'],
+  ].map(([n, x, y]) => cilindro(`ponteira${n}`, `Ponteira da perna ${n}`, x!, y!, '0', 'ePerna * 0.92', '8', '3', 'acabPes', { quando: 'pernas == "retas"' }));
   const out: Corpo[] = [
-    {
-      id: 'saiaAssento', nome: 'Saia do assento', papel: 'corpo',
-      forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L - 6', altura: 'P - 6', raioCanto: 'min(20, min(L, P) / 4)' }, comprimento: '30', arredondarArestas: '8' },
-      quadro: { origem: ['L / 2', 'P / 2', 'zAssento - 10'] }, material: 'acab',
-    },
+    ...ponteiras,
+    // Moldura sob o assento estofado (de madeira) e travessas; a almofada fica por cima.
+    caixa('saiaAssento', 'Moldura do assento', 'L / 2', 'P / 2', 'zAssento - 10', 'L', 'P', '50', 'min(20, min(L, P) / 4)', '6', 'acabPes', { quando: 'assento == "estofado"' }),
     estofado('assentoEstofado', 'Almofada do assento', {
-      largura: 'L - 10', profundidade: 'P - 10', altura: '55', fofo: 'fofo', costura: 'true',
-    }, { larguraM: 0.45, profundidadeM: 0.46, alturaM: 0.055, fofo: 0.6, costura: true }, {
+      largura: 'L - 20', profundidade: 'P - 20', altura: '65', fofo: 'fofo', costura: 'true', quadrado: '0.85',
+    }, { larguraM: 0.43, profundidadeM: 0.44, alturaM: 0.065, fofo: 0.35, costura: true, quadrado: 0.85 }, {
       material: 'acab', quando: 'assento == "estofado"',
-      quadro: { origem: ['5', '5', 'zAssento'] },
+      quadro: { origem: ['10', '10', 'zAssento + 35'] },
     }),
   ];
   if (!banqueta) {
+    // Almofada do encosto: deitada na malha e posta em pé, encostada na peça do encosto reto.
     out.push(estofado('encostoEstofado', 'Almofada do encosto', {
-      largura: 'L - 90', profundidade: '70', altura: 'min(380, A - hA - 120)', fofo: 'fofo', costura: 'true',
-    }, { larguraM: 0.36, profundidadeM: 0.07, alturaM: 0.35, fofo: 0.7, costura: true }, {
-      material: 'acab', quando: 'assento == "estofado" && encosto != "vazado"',
-      quadro: { origem: ['45', 'P - 100', 'hA + 60'], rotacao: ['-inclinacaoEncosto', '0', '0'] },
+      largura: 'L - 100', profundidade: 'hEnc - 60', altura: '50', fofo: 'fofo', costura: 'true', quadrado: '0.85',
+    }, { larguraM: 0.35, profundidadeM: 0.35, alturaM: 0.05, fofo: 0.35, costura: true, quadrado: 0.85 }, {
+      material: 'acab', quando: 'assento == "estofado" && encosto == "reto"',
+      quadro: { origem: ['50', 'P - 40 - 8 - 0.5 * 0', 'hA + 60'], rotacao: ['90 - inclinacaoEncosto', '0', '0'] },
     }));
+    // Encosto curvo de verdade: varredura de um retângulo (altura do encosto × 26 mm) numa trajetória em arco.
+    out.push({
+      id: 'encostoCurvoCorpo', nome: 'Encosto curvo', papel: 'corpo',
+      forma: {
+        tipo: 'varredura',
+        perfil: { tipo: 'retangulo', largura: '26', altura: 'hEnc - 20', raioCanto: '6' },
+        caminho: {
+          pontos: [['30', '-curvaEncosto', '(hEnc - 20) / 2'], ['L / 2', '0', '(hEnc - 20) / 2'], ['L - 30', '-curvaEncosto', '(hEnc - 20) / 2']],
+          raios: ['L * 0.9'], segmentosPorCurva: '16',
+        },
+      },
+      quadro: { origem: ['0', 'P - 20', 'hA + 40'], rotacao: ['-inclinacaoEncosto', '0', '0'] },
+      material: 'acabPes', quando: 'encosto == "curvo"',
+    });
   }
   // Pernas torneadas (cadeira e banqueta): uma revolução com perfil de torneado clássico em cada canto.
   const perfilTorneado: Perfil = {
@@ -116,7 +130,7 @@ function corpos(banqueta: boolean): Corpo[] {
   ] as const) {
     out.push({
       id, nome, papel: 'corpo', forma: { tipo: 'revolucao', perfil: perfilTorneado, angulo: '360', segmentos: '24' },
-      quadro: { origem: [x, y, '0'] }, material: 'acab', quando: 'pernas == "torneadas"',
+      quadro: { origem: [x, y, '0'] }, material: 'acabPes', quando: 'pernas == "torneadas"',
     });
   }
   // Pernas em X: duas lâminas diagonais cruzadas de cada lado (vista lateral em X), do piso ao assento.
@@ -136,7 +150,7 @@ function corpos(banqueta: boolean): Corpo[] {
         arredondarArestas: '4',
       },
       quadro: { origem: [x, y, '0'], rotacao: [rz, '0', '0'] },
-      material: 'acab', quando: 'pernas == "emX"',
+      material: 'acabPes', quando: 'pernas == "emX"',
     });
   }
   return out;
