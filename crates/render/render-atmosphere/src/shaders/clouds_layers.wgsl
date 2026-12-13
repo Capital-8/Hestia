@@ -240,7 +240,7 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let overcast = smoothstep(0.6, 0.95, frame.cloud.z);
     let moon_night = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let low_sun_a = (1.0 - smoothstep(0.0, 0.22, frame.sun_dir.z)) * (1.0 - moon_night);
-    let high_sun_clear = smoothstep(0.50, 0.68, frame.sun_dir.z) * (1.0 - overcast);
+    let high_sun_clear = smoothstep(0.50, 0.68, frame.sun_dir.z) * (1.0 - overcast) * (1.0 - moon_night);
     let sky_mix = mix(frame.sky_light.rgb, frame.sky_light_top.rgb, rel);
     let sky_lum = dot(sky_mix, vec3<f32>(0.2126, 0.7152, 0.0722));
     // Poente: barrigas espessas ganham chumbo-ameixa escuro (R > B > G -> zero oliva) contrastando com o céu laranja.
@@ -361,7 +361,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let near_drama = 1.0 - smoothstep(5500.0, 11500.0, t);
             let fwd = smoothstep(0.50, 0.92, mu);
             let back_dramatic = fwd * (1.0 - smoothstep(0.45, 0.62, sun.z)) * (1.0 - low_sun) * (1.0 - overcast) * near_drama;
-            let day_white = smoothstep(0.48, 0.66, sun.z) * (1.0 - overcast);
+            let day_white = smoothstep(0.48, 0.66, sun.z) * (1.0 - overcast) * (1.0 - moon_night_cu);
             let tau_k = mix(mix(mix(mix(0.46, 0.32, day_white), 1.25, low_sun), 1.25, back_dramatic), 1.35, overcast);
             let tau_sun = tau_k * ly_cu_light_tau(p, sun_l, light_steps, fract(jitter * 7.31 + f32(iter) * 0.6180339)) + select(0.12, 0.65, ly_live) * rho * step;
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
@@ -372,7 +372,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let fwd_core = pow(max(mu, 0.0), 26.0);
             let fwd_rim = pow(max(mu, 0.0), 8.0);
             let rho_ok = smoothstep(0.0012, 0.009, rho);
-            let silver_day = smoothstep(0.06, 0.22, sun.z);
+            let silver_day = smoothstep(0.06, 0.22, sun.z) * (1.0 - moon_night_cu);
             let edge_thin = exp(-0.92 * tau_sun) * pow(max(out.transmittance, 0.0), 1.30) * rho_ok * near_fade;
             let silver_raw = (fwd_core * 95.0 + fwd_rim * 38.0) * edge_thin * silver_day * (1.0 - 0.65 * day_white * (1.0 - smoothstep(0.92, 0.99, mu))) * (1.0 - overcast);
             let silver_k = select(silver_raw, min(silver_raw, 10.0), ly_live);
@@ -665,7 +665,9 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     let tint = mix(vec3<f32>(1.0), vec3<f32>(2.35, 0.52, 0.14), low_sun);
     let sky_ci_lum = dot(frame.sky_light_top.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let sky_ci = mix(frame.sky_light_top.rgb, vec3<f32>(sky_ci_lum * 0.95, sky_ci_lum * 0.56, max(frame.sky_light_top.b, sky_ci_lum * 1.12)), 0.8 * low_sun);
-    let source = sun_light * frame.sun_light.rgb * ratio * 1.75 * tint + CLOUD_AMBIENT * sky_ci * 1.7;
+    let night_ci_scale = mix(1.0, 0.24, moon_night);
+    let night_ci_tint = mix(vec3<f32>(1.0), vec3<f32>(0.76, 0.88, 1.18), moon_night);
+    let source = (sun_light * frame.sun_light.rgb * ratio * 1.75 * tint + CLOUD_AMBIENT * sky_ci * 1.7) * night_ci_scale * night_ci_tint;
     let t = exp(-tau);
     return RayResult(source * (1.0 - t), t, 0.0, tau, 0.0, 0.0);
 }
@@ -692,19 +694,26 @@ fn march_layers(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
     out.cumulus_tau = (cu.raw_tau + al.raw_tau) * fade;
     out.cirrus_tau = ci.cirrus_tau * fade;
     out.base_cov = clamp(max(cu.cov, al.cov * 0.7), 0.0, 1.0) * fade;
-    // Coroa difrativa e halo de 22° ao redor da Lua atrás de nuvens finas/cirros.
+    // Coroa difrativa colada ao disco lunar (poucos graus) + halo de 22° fino e fraco só com cirrostrato.
     let moon_night_top = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
-    if (moon_night_top > 0.01 && sun.z > -0.02 && mu > 0.75) {
-        let tot_tau = out.cumulus_tau + out.cirrus_tau;
-        let thin_bell = tot_tau * exp(-tot_tau * 0.95);
-        if (thin_bell > 1e-4) {
-            let theta = acos(clamp(mu, -1.0, 1.0));
-            let inner = exp(-theta * 24.0) * vec3<f32>(1.18, 0.94, 0.66);
-            let ring_w = exp(-theta * 14.0) * smoothstep(0.006, 0.022, theta);
-            let rainbow = 0.5 + 0.5 * vec3<f32>(cos(theta * 54.0), cos(theta * 64.0), cos(theta * 76.0));
-            let ci_halo = exp(-pow((theta - 0.384) / 0.032, 2.0)) * (out.cirrus_tau * exp(-out.cirrus_tau)) * vec3<f32>(0.90, 0.96, 1.05);
-            out.radiance += (inner + rainbow * ring_w * 1.25 + ci_halo) * frame.sun_light.rgb * (16.0 * thin_bell * moon_night_top);
+    if (moon_night_top > 0.01 && sun.z > -0.02 && mu > 0.85) {
+        let theta = acos(clamp(mu, -1.0, 1.0));
+        var corona_rgb = vec3<f32>(0.0);
+        let eff_water = out.cumulus_tau + 0.45 * out.cirrus_tau;
+        let thin_water = eff_water * exp(-eff_water * 1.15);
+        if (theta < 0.115 && thin_water > 1e-4) {
+            let aureole = exp(-pow(theta / 0.020, 1.8)) * vec3<f32>(1.12, 0.98, 0.78) * 2.4;
+            let ring_env = smoothstep(0.014, 0.026, theta) * (1.0 - smoothstep(0.062, 0.108, theta)) * exp(-theta * 18.0);
+            let orders = 0.5 + 0.5 * vec3<f32>(cos(theta * 105.0 - 2.6), cos(theta * 128.0 - 2.6), cos(theta * 156.0 - 2.6));
+            corona_rgb += (aureole + orders * (1.35 * ring_env)) * thin_water;
         }
+        if (out.cirrus_tau > 0.015 && abs(theta - 0.384) < 0.05) {
+            let ci_thin = out.cirrus_tau * exp(-out.cirrus_tau * 1.1);
+            let h22 = smoothstep(0.362, 0.382, theta) * exp(-pow((theta - 0.384) / 0.014, 2.0));
+            let h22_col = mix(vec3<f32>(1.08, 0.96, 0.88), vec3<f32>(0.95, 0.98, 1.04), smoothstep(0.378, 0.398, theta));
+            corona_rgb += h22_col * (h22 * 0.55 * ci_thin);
+        }
+        out.radiance += corona_rgb * frame.sun_light.rgb * (2.6 * moon_night_top);
     }
     if (fade > 0.001) {
         let mid_p = vec3<f32>(0.0, 0.0, frame.cloud.x + 0.5 * ly_thick());
@@ -713,7 +722,7 @@ fn march_layers(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult {
     }
     // 0.2.9 — olhando para cima (~45°): saturação e relevo suaves sem recorte duro de canal (evita
     // manchas verde-oliva e posterização em alta resolução).
-    let up_k = smoothstep(0.25, 0.75, dir.z) * (1.0 - smoothstep(0.6, 0.95, frame.cloud.z));
+    let up_k = smoothstep(0.25, 0.75, dir.z) * (1.0 - smoothstep(0.6, 0.95, frame.cloud.z)) * (1.0 - moon_night_top);
     if (up_k > 0.0) {
         let lum = dot(out.radiance, vec3<f32>(0.2126, 0.7152, 0.0722));
         if (lum > 1e-6) {
