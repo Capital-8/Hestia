@@ -26,21 +26,21 @@ const componente = (id: string, materiais: Record<string, Material> = {}) =>
   resolverMaterial(contexto(materiais), { tipo: 'componente', materialId: id })!;
 
 describe('exportação ao render — catálogo único', () => {
-  it('veludo: mesma receita procedural, escala 1/1,35, rugosidade 0,88 e sheen do catálogo', () => {
+  it('veludo: mesma receita procedural, escala do tecido 0,16 m, rugosidade 0,88 e sheen do catálogo', () => {
     const r = componente('comp_tecido_veludo');
     expect(r.material.texturas.cor).toEqual({ fonte: { tipo: 'procedural', receita: 'comp_tecido_veludo' } });
     expect(r.scene.textures).toEqual([{ slot: 'color', textureId: idTexturaProcedural('comp_tecido_veludo') }]);
-    expect(r.scene.textureMapping?.scaleMeters).toBeCloseTo(0.7407, 4);
+    expect(r.scene.textureMapping?.scaleMeters).toBeCloseTo(0.16, 4);
     expect(r.scene.textureMapping?.rotationDeg).toBe(0);
     expect(r.scene.gloss).toBeCloseTo(0.12, 6);
     expect(r.scene.sheen).toEqual({ color: '#6a4a7a', roughness: 0.35, intensity: 0.95 });
   });
 
-  it('couro: sem sheen, especular suave (gloss 0,38) e relevo de poros na receita', () => {
+  it('couro: sem sheen, especular suave (gloss 0,52) e relevo de poros na receita', () => {
     const r = componente('comp_tecido_couro');
     expect(r.material.sheen).toBeUndefined();
     expect(r.scene.sheen).toBeUndefined();
-    expect(r.scene.gloss).toBeCloseTo(0.38, 6);
+    expect(r.scene.gloss).toBeCloseTo(0.52, 6);
     expect(r.scene.textures).toEqual([{ slot: 'color', textureId: idTexturaProcedural('comp_tecido_couro') }]);
   });
 

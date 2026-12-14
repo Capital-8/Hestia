@@ -164,12 +164,12 @@ describe('ir para o ponto de vista 3D', () => {
     expect(consumirCameraPendente()).toBeNull();
   });
 
-  it('com o modo de perímetro aberto o pedido é descartado (não fica câmera pendente)', () => {
+  it('com o esboço de piso aberto o pedido segue para o 3D (o piso também desenha no 3D)', () => {
     const s = new ProjectStore(createEmptyProject());
     const r = salvarPonto3DAction(s);
     const id = 'id' in r ? r.id : '';
     editor.setTool('floor');
     expect(irParaPonto3DAction(id, s)).toBeNull();
-    expect(consumirCameraPendente()).toBeNull();
+    expect(consumirCameraPendente()).not.toBeNull();
   });
 });

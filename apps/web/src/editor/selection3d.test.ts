@@ -73,9 +73,10 @@ describe('controlador na vista 3D: seleção e teclas', () => {
     expect(editor.project.elements.w2).toBeUndefined();
   });
 
-  it('teclas de ferramenta não trocam a ferramenta na vista 3D (sem desenho no 3D)', () => {
-    expect(editor.key(tecla('w'))).toBe(false);
-    expect(editor.activeTool.id).toBe('select');
+  it('tecla de ferramenta ativa a ferramenta também na vista 3D', () => {
+    editor.key(tecla('w'));
+    expect(editor.key(tecla('a'))).toBe(true);
+    expect(editor.activeTool.id).toBe('wall');
   });
 });
 

@@ -88,16 +88,16 @@ describe('catálogo único — tecidos com parâmetros de render', () => {
     expect(m.category).toBe('fabric');
     expect(m.aparencia?.semSheen).toBe(true);
     expect(m.aparencia?.relevoTipo).toBe('normal');
-    expect(u.rugosidade).toBe(0.62);
+    expect(u.rugosidade).toBe(0.48);
     expect(u.sheen).toBeUndefined();
     const s = paraSceneMaterial('comp_tecido_couro', u);
-    expect(s.gloss).toBeCloseTo(0.38, 6);
+    expect(s.gloss).toBeCloseTo(0.52, 6);
     expect(s.sheen).toBeUndefined();
   });
 
   it('couro sintético, camurça, linho, algodão, chenille, lã, voil e blackout têm rugosidade e sheen próprios', () => {
     const esperado = [
-      ['comp_tecido_couro_sintetico', 0.55, undefined],
+      ['comp_tecido_couro_sintetico', 0.42, undefined],
       ['comp_tecido_camurca', 0.82, { cor: '#a08060', rugosidade: 0.6, intensidade: 0.45 }],
       ['comp_tecido_linho', 0.88, { cor: '#bfb7ab', rugosidade: 0.55, intensidade: 0.5 }],
       ['comp_tecido_algodao', 0.8, { cor: '#e8e2d6', rugosidade: 0.6, intensidade: 0.45 }],

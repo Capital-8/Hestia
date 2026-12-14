@@ -1,7 +1,7 @@
 /**
  * B3.5 — texturas procedurais em PNG determinístico (`MATERIAL-UNICO.md §3`).
  *
- * Os pixels de `comp_carvalho` são os do gerador do 3D (`texturasMobiliario.ts`, 128×128): a mesma madeira que o
+ * Os pixels de `comp_carvalho` são os do gerador do 3D (`texturasMobiliario.ts`, 256×256): a mesma madeira que o
  * `DataTexture` mostra. Os de `proc:brick|tile` vêm do desenho de `texturasProcedurais3d.ts` (juntas de 6 px), calculados
  * à mão a partir das constantes. Os hashes são o retrato do PNG (regressão se os bytes mudarem).
  */
@@ -56,8 +56,8 @@ function lerPng(bytes: Uint8Array): { largura: number; altura: number; rgba: Uin
   return { largura, altura, rgba };
 }
 
-/** BLAKE3 do PNG de `comp_carvalho` (65 737 bytes): o retrato dos pixels do gerador do 3D em 128×128. */
-const HASH_CARVALHO = '191ca44cd712558fa91477e59eccff8e3ca30cfc84d420c4f9610b86e684ed04';
+/** BLAKE3 do PNG de `comp_carvalho` (262 488 bytes): o retrato dos pixels do gerador do 3D em 256×256. */
+const HASH_CARVALHO = '53d51588fed2f00382c78a33a04d6a3012da997548c443cbfb402f9b3c2807e6';
 
 const pixel = (r: { largura: number; rgba: Uint8Array }, x: number, y: number): number[] =>
   Array.from(r.rgba.slice((y * r.largura + x) * 4, (y * r.largura + x) * 4 + 4));
@@ -68,16 +68,16 @@ function decodificadorFalso(rgba: RgbaDecodificado): DecodificadorWebp {
 }
 
 describe('B3.5 — procedurais em PNG determinístico', () => {
-  it('acabamento comp_carvalho: 128×128 e 4 pixels literais do gerador do 3D', async () => {
+  it('acabamento comp_carvalho: 256×256 e 4 pixels literais do gerador do 3D', async () => {
     const r = await gerarPngProcedural('comp_carvalho');
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const png = lerPng(r.bytes);
-    expect([png.largura, png.altura]).toEqual([128, 128]);
-    expect(pixel(png, 0, 0)).toEqual([172, 129, 85, 255]);
-    expect(pixel(png, 1, 0)).toEqual([172, 129, 85, 255]);
-    expect(pixel(png, 64, 64)).toEqual([187, 145, 102, 255]);
-    expect(pixel(png, 127, 127)).toEqual([182, 140, 96, 255]);
+    expect([png.largura, png.altura]).toEqual([256, 256]);
+    expect(pixel(png, 0, 0)).toEqual([183, 141, 98, 255]);
+    expect(pixel(png, 1, 0)).toEqual([183, 141, 98, 255]);
+    expect(pixel(png, 64, 64)).toEqual([211, 173, 130, 255]);
+    expect(pixel(png, 127, 127)).toEqual([191, 150, 107, 255]);
   });
 
   it('PNG do acabamento tem hash estável em 3 gerações (bytes idênticos)', async () => {
@@ -174,7 +174,7 @@ describe('B3.5 — procedurais em PNG determinístico', () => {
   });
 
   it('gerarRgbaProcedural devolve as dimensões de cada família', async () => {
-    expect(await gerarRgbaProcedural('comp_nogueira')).toMatchObject({ largura: 128, altura: 128 });
+    expect(await gerarRgbaProcedural('comp_nogueira')).toMatchObject({ largura: 256, altura: 256 });
     expect(await gerarRgbaProcedural('proc:brick:#a84e38:#d6cfc4')).toMatchObject({ largura: 256, altura: 256 });
     expect(await gerarRgbaProcedural('proc:wood:#b68452:#8c5f32')).toBeNull();
     expect(await gerarRgbaProcedural('proc:brick:vermelho:#d6cfc4')).toBeNull();

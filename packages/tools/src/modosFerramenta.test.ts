@@ -13,7 +13,7 @@ const ids = Object.keys(MODOS_DAS_FERRAMENTAS) as ToolId[];
 describe('contrato de modos por ferramenta', () => {
   it('o corte aceita exatamente a lista histórica (sem regressão)', () => {
     expect([...ferramentasDeCorte()].sort()).toEqual(
-      ['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component'].sort(),
+      ['select', 'measure', 'level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'northArrow', 'tag', 'align', 'move', 'copy', 'tubo', 'eletroduto', 'bandeja', 'ligar', 'pecaLinha', 'component', 'door', 'window', 'beam'].sort(),
     );
   });
 

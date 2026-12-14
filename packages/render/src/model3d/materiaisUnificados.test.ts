@@ -38,12 +38,12 @@ describe('3D normal — catálogo único', () => {
     descartarTexturasMobiliario();
   });
 
-  it('couro: textura de poros e rugosidade 0,62 (sem lóbulo de sheen no 3D)', () => {
+  it('couro: textura de poros e rugosidade 0,48 (sem lóbulo de sheen no 3D)', () => {
     descartarTexturasMobiliario();
     const m = materialRealista('comp_tecido_couro');
     expect(m.map).toBeInstanceOf(THREE.DataTexture);
     expect(m.bumpMap).toBeInstanceOf(THREE.DataTexture);
-    expect(m.roughness).toBeCloseTo(0.62, 6);
+    expect(m.roughness).toBeCloseTo(0.48, 6);
     expect(MATERIAIS_DE_COMPONENTE.comp_tecido_couro?.aparencia?.semSheen).toBe(true);
     descartarTexturasMobiliario();
   });
