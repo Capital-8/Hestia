@@ -10,7 +10,7 @@ import { deslocamentoDoTerreno } from './gravidade.ts';
 import { pontoPorComprimento } from './desenhoPolilinha.ts';
 import { lengthUnitName, parseQuantityText } from './numeric.ts';
 import type { PointerInfo, PreviewItem } from './types.ts';
-import { effectiveWallTop } from './wallPlacement.ts';
+import { effectiveWallBaseLevel, effectiveWallTop } from './wallPlacement.ts';
 import { refuseWallOverlap } from './wallOverlapGuard.ts';
 import { FormasParedeTool } from './wallShapesTool.ts';
 import { TracoParede3d } from './wallTool3d.ts';
@@ -67,7 +67,7 @@ export class WallTool extends ToolBase {
     parede: (a, b, sag, nivel) => this.wallAt(a, b, sag, nivel),
     gravar: (a, b, nivel) => this.commit(a, b, 0, nivel),
     iniciarCadeia: (nivel, x, y) => {
-      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), nivel, x, y);
+      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), effectiveWallBaseLevel(this.env.options(), this.env.project(), nivel), x, y);
       this.count = 0;
     },
     terminarCadeia: () => this.reset(),
@@ -188,7 +188,7 @@ export class WallTool extends ToolBase {
     if (!this.startPt) {
       this.startPt = inf.point;
       this.first = inf.point;
-      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), this.env.levelId(), inf.point.x, inf.point.y);
+      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), effectiveWallBaseLevel(this.env.options(), this.env.project(), this.env.levelId()), inf.point.x, inf.point.y);
       this.count = 0;
       return;
     }
@@ -299,8 +299,10 @@ export class WallTool extends ToolBase {
   }
 
   /** Parede montada a partir do gesto (ainda fora do projeto), com as opções atuais da barra. */
-  private wallAt(a: Vec2, b: Vec2, sag = 0, levelId: Id = this.env.levelId()): Omit<Wall, 'order'> {
+  private wallAt(a: Vec2, b: Vec2, sag = 0, planeLevelId: Id = this.env.levelId()): Omit<Wall, 'order'> {
     const o = this.env.options();
+    // Restrição da base escolhida na criação (planta e 3D); sem escolha, o nível do plano de trabalho.
+    const levelId = effectiveWallBaseLevel(o, this.env.project(), planeLevelId);
     // Gravidade: só quando a barra não traz um deslocamento próprio (0 ou ausente).
     const baseOffset = o.wallBaseOffset ? o.wallBaseOffset : (this.baseDoTerreno ?? 0);
     const top = effectiveWallTop(o, this.env.project(), levelId, baseOffset);
@@ -396,7 +398,7 @@ export class WallTool extends ToolBase {
     if (!this.startPt) {
       this.startPt = inf.point;
       this.first = inf.point;
-      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), this.env.levelId(), inf.point.x, inf.point.y);
+      this.baseDoTerreno = deslocamentoDoTerreno(this.env, this.env.project(), effectiveWallBaseLevel(this.env.options(), this.env.project(), this.env.levelId()), inf.point.x, inf.point.y);
       this.count = 0;
       return;
     }

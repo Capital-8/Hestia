@@ -973,8 +973,12 @@ export class Editor {
     }
     // 3D e corte não trocam de ferramenta: só os atalhos de visibilidade atravessam o `key3d` (HH/HR/RH/EH...).
     if (ui.view === '3d' || ui.view === 'section') {
+      const prefixo = this.visBuf;
       const vis = this.atalhoVisibilidadeDaVista(k, e);
       if (vis !== null) return vis;
+      // 3D: a primeira letra de uma sequência de visibilidade (R de RH) segurou a tecla; se a segunda quebrou a sequência, a
+      // primeira volta ao casador das ferramentas (R + A = Rampa), senão os atalhos que começam por H/E/R nunca valeriam.
+      if (ui.view === '3d' && prefixo !== '' && /^[A-Za-z0-9]$/.test(k) && !casador.pendente) for (const ch of prefixo) this.aplicarAtalhoDeFerramenta(ch);
     }
     // Esc no modo de edição do sistema sai pelo "Concluir" (mostra o resumo) antes de qualquer outro cancelamento.
     if (k === 'Escape' && ui.edicaoSistema) {
@@ -1018,7 +1022,10 @@ export class Editor {
     const emEntrada3d =
       this.tool.preview3d !== undefined
       && (k === 'Enter' || k === 'Tab' || k === ' ' || (this.tool.id === 'eletroduto' && (k === 'c' || k === 'C')) || (this.tool.id === 'component' && (k === 'r' || k === 'R' || k === 'm' || k === 'M')) || (k === 'Backspace' && ui.typed.length > 0) || Boolean(this.tool.inputPrompt() && aceitaCaractereNumerico(k, ui.typed)));
-    if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
+    // Atalhos de ferramenta (letras/dígitos, sequências de 2 letras) valem no 3D como na planta: a câmera do 3D é só mouse, então
+    // as letras não colidem com a navegação; seguem para o casador (e para `onKey`/`key` da ferramenta) abaixo.
+    const atalhoDeFerramenta3d = ui.view === '3d' && !e.altKey && !ui.typed && !this.tool.freeText && /^[A-Za-z0-9]$/.test(k);
+    if (ui.view === '3d' && k !== 'Escape' && !emEntrada3d && !atalhoDeFerramenta3d && !(this.tool.pick3d && (k === 'Enter' || k === 'Tab')) && !(k === 'Tab' && this.tool.id === 'select')) return key3d(k, ui.selection, () => this.deleteSelection());
     if (k === 'Escape' && ui.view === '3d' && ui.facePaint.active) {
       useUi.setState({ facePaint: { ...ui.facePaint, active: false, mode: 'paint', hoverHit: null } });
       return true;
@@ -1110,6 +1117,11 @@ export class Editor {
     }
     // Teclas próprias da ferramenta (Componente: R gira, Shift+R gira ao contrário, M espelha), sem sequência de atalho em andamento.
     if (this.tool.key && !mod && useAtalhos.getState().pendente === '' && this.tool.key(k, e.shiftKey)) { this.bump(); return true; }
+    return this.aplicarAtalhoDeFerramenta(k);
+  }
+
+  /** Alimenta o casador de sequências com a tecla e executa o comando completo (ferramenta, diálogo ou visibilidade). */
+  private aplicarAtalhoDeFerramenta(k: string): boolean {
     const r = casador.tecla(k);
     if (!r.tratada) return false;
     if (r.comando === 'atalhos' || r.comando === 'unidades') useUi.setState({ dialog: r.comando === 'atalhos' ? 'shortcutsConfig' : 'units', dialogArg: null });

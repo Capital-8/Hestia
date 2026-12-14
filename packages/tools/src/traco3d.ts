@@ -37,7 +37,7 @@ export interface Face3D {
 }
 
 /** O que a inferência escolheu: referência (extremidade, meio, interseção, ponto), eixo do mundo, paralelo/perpendicular, face ou nada (livre). */
-export type TipoInferencia3D = 'extremidade' | 'meio' | 'interseccao' | 'ponto' | 'eixo' | 'paralelo' | 'perpendicular' | 'face' | 'livre';
+export type TipoInferencia3D = 'extremidade' | 'meio' | 'interseccao' | 'ponto' | 'eixo' | 'paralelo' | 'perpendicular' | 'face' | 'centro' | 'aresta' | 'livre';
 
 export interface ResultadoInferenciaTraco3D {
   ponto: V3;

@@ -1,9 +1,9 @@
-import { Vector3, type Camera, type Object3D } from 'three';
+import { Vector3, type Camera, type Object3D, type OrthographicCamera, type PerspectiveCamera } from 'three';
 import { idDoProjetoDoPick, lerIdEsquadriaCortina } from '@hestia/engine';
 import { levelElevation, type Id, type Project } from '@hestia/model';
 import { coletarSuperficies3d, PreviaTresD, raioDaCamera3d } from '@hestia/render';
 import type { Lang } from './i18n.ts';
-import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tool, type ToolEnv } from '@hestia/tools';
+import { calcularPonto3d, cotasDoPlano, paredeSobPonteiro3d, pontoNoPlanoDeTrabalho, resolverPlanoTrabalho, rotuloDoPlano, segmentosDaGrade, type ConfigPlano3D, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type Tela3DInfo, type Tool, type ToolEnv } from '@hestia/tools';
 
 /*
  * Ponte entre a vista 3D e as ferramentas com plano de trabalho sob o cursor (M22):
@@ -30,6 +30,33 @@ function pontoNoPlanoPadrao(ray: { origem: readonly [number, number, number]; di
   return { x: ray.origem[0], y: ray.origem[1] };
 }
 
+const tmpProj = new Vector3();
+
+/**
+ * A câmera da vista 3D em pixels para as ferramentas (`PointerInfo.tela3d`): metros por pixel na profundidade do ponto (perspectiva
+ * cresce com a distância; ortográfica é constante) e projeção mundo -> tela, para a tolerância dos snaps valer em PIXELS.
+ */
+export function telaDaCamera3d(camera: Camera, rect: { width: number; height: number }, pt: { x: number; y: number }): Tela3DInfo {
+  const larg = Math.max(rect.width, 1);
+  const alt = Math.max(rect.height, 1);
+  return {
+    cursorPx: [pt.x, pt.y],
+    metrosPorPixel(p) {
+      const orto = camera as OrthographicCamera;
+      if (orto.isOrthographicCamera) return (orto.top - orto.bottom) / Math.max(orto.zoom, 1e-9) / alt;
+      const persp = camera as PerspectiveCamera;
+      tmpProj.set(p[0], p[1], p[2]).applyMatrix4(camera.matrixWorldInverse);
+      const profundidade = Math.max(-tmpProj.z, 1e-3);
+      return (2 * profundidade * Math.tan((persp.fov * Math.PI) / 360)) / alt;
+    },
+    projetar(p) {
+      tmpProj.set(p[0], p[1], p[2]).project(camera);
+      if (tmpProj.z < -1 || tmpProj.z > 1) return null;
+      return [(tmpProj.x * 0.5 + 0.5) * larg, (-tmpProj.y * 0.5 + 0.5) * alt];
+    },
+  };
+}
+
 /** Constrói o `PointerInfo` 3D com `ray3d`, `superficies3d` não bloqueadas e fallback para ferramentas simples. */
 export function montarPointer3d(
   camera: Camera,
@@ -52,6 +79,7 @@ export function montarPointer3d(
     hitZ: topo ? topo.ponto[2] : undefined,
     ray3d,
     superficies3d,
+    tela3d: telaDaCamera3d(camera, rect, pt),
   };
 }
 

@@ -25,6 +25,7 @@ import { extremosDoTubo, extremosDoTuboAbs, type PontoTubo } from './tuboGeometr
 import { paraAbsoluto, paraRelativo, posicaoAbsolutaDaLigacao, zAbsoluto } from './quadroZ.ts';
 import { type MeioDeTubo } from './tuboMeio.ts';
 import { DOMINIOS_DE_TUBO } from './tuboOrigem.ts';
+import { planoHorizontalDoNivel, snapComoNaPlanta3d } from './snapPlano3d.ts';
 import { faceDaSuperficie, inferirTraco3d, type Eixo3D, type Face3D } from './traco3d.ts';
 import type { Lang } from './i18n.ts';
 import type { PointerInfo, Raio3DInfo, SegmentoPrevia3D, Superficie3DInfo, ToolEnv } from './types.ts';
@@ -394,6 +395,23 @@ export function resolvePontoTubo3d(
     rotulo = inf.rotulo || undefined;
     eixo = inf.eixo;
     faceAtiva = inf.face ?? faceAtiva;
+  }
+  // A régua da planta (extremidade, meio, interseção, perpendicular, faces e cantos de parede/laje, outros níveis) sobre o plano do ponto.
+  if (!p.ctrl && !opcoes.eixoForcado) {
+    const geo = snapComoNaPlanta3d(env, p, {
+      plano: planoHorizontalDoNivel(proj, nivel, wz),
+      cursor: [rx, ry, wz],
+      ...(inicioAbs ? { inicio: inicioAbs } : {}),
+      tolM: Math.max(tol, 0.005),
+      lang: opcoes.lang ?? 'pt',
+    });
+    if (geo) {
+      rx = geo.ponto[0];
+      ry = geo.ponto[1];
+      wz = geo.ponto[2];
+      rotulo = geo.rotulo || undefined;
+      eixo = undefined;
+    }
   }
   if (ehFim && inicio && declividade !== 0 && !p.ctrl && eixo !== 'z') {
     wz = (inicioAbs?.[2] ?? inicio.xyz[2]) + (declividade / 100) * Math.hypot(rx - inicio.xyz[0], ry - inicio.xyz[1]);

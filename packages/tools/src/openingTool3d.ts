@@ -7,6 +7,7 @@ import { paredeSobPonteiro3d } from './calculadorPosicao3d.ts';
 import { t as translate, type Lang } from './i18n.ts';
 import { anchorCenter, clampOpeningCenter, sideWithHysteresis } from './openingPlacement.ts';
 import { ServicoSnap3D } from './servicoSnap3d.ts';
+import { toleranciaDaCaptura3d } from './snapPlano3d.ts';
 import type { PointerInfo, SegmentoPrevia3D, ToolEnv } from './types.ts';
 
 /*
@@ -85,7 +86,9 @@ export class TracoEsquadria3d {
   }
 
   /** Tolerância de captura no 3D (3 px da vista, com piso de 2 cm): o tipo digitado não passa por aqui. */
-  private tol(): number {
+  private tol(p?: PointerInfo, ponto?: readonly [number, number, number]): number {
+    // Com a câmera do 3D a tolerância é a da planta (10 px de tela na profundidade do cursor); sem ela, o padrão antigo.
+    if (p?.tela3d && ponto) return Math.max(0.005, toleranciaDaCaptura3d(p, ponto));
     return Math.max(0.02, 3 * this.dono.env.metersPerPixel());
   }
 
@@ -114,7 +117,7 @@ export class TracoEsquadria3d {
     // Um só cálculo da base comum por evento: o ponto da face apontada (o mesmo na prévia e no clique).
     const r = this.snap.resolver(env, p, { plano: { modo: 'face' }, semSnaps: true, lang });
     const local = toLocal(f, { x: host.ponto[0], y: host.ponto[1] });
-    const tol = this.tol();
+    const tol = this.tol(p, host.ponto);
     this.lado = sideWithHysteresis(local.s - f.sMid, this.lado, tol);
     const { flipHand, flipFacing } = this.dono.intencao(this.lado);
     const centro = anchorCenter(local.t, tipo.width, flipHand, env.options().openingAnchor);

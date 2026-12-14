@@ -17,6 +17,7 @@ import { dxMaximoDaReducao } from './tuboExcentrica.ts';
 import { itensDoMeio, meioDeTubo, semDerivacao, type MeioDeTubo } from './tuboMeio.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type Verificacao } from './tuboRota.ts';
 import { eixosHospedeirosNoPonto, pontosParedeCurva, snapDirecaoHospedeiro } from './tuboEixoHospedeiro.ts';
+import { toleranciaDaCaptura3d } from './snapPlano3d.ts';
 import { marcadoresPortas3d, resolvePontoTubo3d, segmentosVerificacao3d } from './planoTresD.ts';
 import { elevacaoDoNivel, paraAbsoluto } from './quadroZ.ts';
 import { previewTuboNaVista, quadroAtivo, resolvePontoTuboNaVista } from './tuboCorteHelper.ts';
@@ -195,7 +196,8 @@ export class TuboTool extends ToolBase {
       return r.pt;
     }
     if (p.ray3d || p.hitZ !== undefined) {
-      const tol = Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
+      // 3D: tolerância em pixels de tela na profundidade do cursor (a escala da planta não vale na perspectiva).
+      const tol = p.tela3d ? toleranciaDaCaptura3d(p, [p.raw.x, p.raw.y, p.hitZ ?? 0]) : Math.max(TOLERANCIA_MINIMA, 10 * this.env.metersPerPixel());
       const eixoForcado = p.shift ? (this.eixoForcado ?? this.ultimoEixo) : this.eixoForcado;
       const r = resolvePontoTubo3d(this.env, p, ctx, this.inicio, ehFim, tol, this.bitolaLivre(ctx), this.opc.declividade, this.opc.z, {
         eixoForcado,

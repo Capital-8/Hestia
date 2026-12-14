@@ -71,7 +71,8 @@ export class TracoSapata3d {
   mover(p: PointerInfo): void {
     const r = this.resolver(p);
     const proj = this.dono.env.project();
-    const col = pilarMaisProximoEmPlanta(proj, r.x, r.y, this.tol(), (id) => podeUsarNoPlano(this.dono.env, id));
+    // O pilar é procurado sob o CURSOR (não sob o ponto inferido): um canto de pilar capturado pela régua da planta o afastaria do centro.
+    const col = pilarMaisProximoEmPlanta(proj, r.base[0], r.base[1], this.tol(), (id) => podeUsarNoPlano(this.dono.env, id));
     if (this.dono.modoColunas() && !col) {
       this.atual = null;
       this.segs = [];

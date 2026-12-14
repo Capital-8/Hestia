@@ -21,6 +21,7 @@ import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, 
 import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
 import { Cotas3DOverlay } from './Cotas3DOverlay.tsx';
+import { CotasEsquadria3DOverlay } from './CotasEsquadria3DOverlay.tsx';
 import { PlanoBarra } from './PlanoTrabalho3DBarra.tsx';
 import { LEVEL_DRAG_MIN_PX, LEVEL_GRIP_PX, levelBreakToggleHead, levelDragElevation, levelExtentAfterGrip, levelHeadAfterDrag, resolveSectionClick, resolveSectionLevelHover, sectionLevelAt, sectionLevelExtentCommand, sectionLevelGripAt, sectionLevelHeadCommand, sectionLevelHeadHandleAt } from '../editor/sectionLevel.ts';
 import { levelChipTransform, sectionLevelDragPreview } from '../editor/sectionLevelPreview.ts';
@@ -2414,6 +2415,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }}
           aoDigitar={aoDigitarCota3d}
         />
+      )}
+      {ui.view === '3d' && (
+        <CotasEsquadria3DOverlay vista={() => { const r = host.current?.getBoundingClientRect(); return r && r.width > 0 ? { camera: model.current.orbit.camera, rect: r } : null; }} />
       )}
       <GizmoInput3D ref={gizmoInputRef} />
       <div ref={caixaRef} style={CAIXA_DE_SELECAO_STYLE} />

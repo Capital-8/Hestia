@@ -2,11 +2,12 @@ import type { ReactElement } from 'react';
 import { wallModeOf, wallModePatch, type WallMode } from './wallModes.ts';
 import { LINE_STYLE_FINA, areaPlanOf, DEFAULT_FOOTING_TYPES, isOpeningDimRef, isWallDimRef, type LocationLine } from '@hestia/model';
 import { gravarFormaUltima } from '../editor/formaUltima.ts';
-import { DEFAULT_RAMP_OPTIONS, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
+import { DEFAULT_RAMP_OPTIONS, effectiveWallBaseLevel, roofAutoOffset, stairTypeForShape, type ToolId } from '@hestia/tools';
 import { editor, useProject } from '../editor/controller.ts';
 import { clearDimOverride, setDimOverride, useUi } from '../editor/state.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
+import { ListaSuspensa } from './kit/index.ts';
 import { LineLengthField } from './LineStyleFields.tsx';
 import { FootingEccentricityRows, StructuralAnchorCard, footingPresetOffset, matchingFootingPreset } from './footingEccentricity.tsx';
 import { useFormat } from './useUnits.ts';
@@ -52,7 +53,11 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
   const o = useUi((s) => s.options);
   const dimOverrides = useUi((s) => s.dimOverrides);
   // Restrição superior só oferece níveis acima da base efetiva (nível da planta + deslocamento da base).
-  const baseElevation = (p.levels.find((l) => l.id === levelId)?.elevation ?? 0) + (o.wallBaseOffset ?? 0);
+  // Restrição da base: a escolhida aqui (vale na planta e no 3D) ou, sem escolha, o nível do plano de trabalho.
+  const view3d = useUi((s) => s.view === '3d');
+  const nivelPlano = view3d && o.plano3d?.modo === 'outroNivel' && o.plano3d.nivelId ? o.plano3d.nivelId : levelId;
+  const nivelBase = effectiveWallBaseLevel(o, p, nivelPlano);
+  const baseElevation = (p.levels.find((l) => l.id === nivelBase)?.elevation ?? 0) + (o.wallBaseOffset ?? 0);
   const levelsAboveBase = p.levels.filter((l) => l.elevation > baseElevation + 1e-9);
   const currentTop = o.wallTopLevelId ? p.levels.find((l) => l.id === o.wallTopLevelId) : undefined;
   const topOptions = currentTop && !levelsAboveBase.some((l) => l.id === currentTop.id) ? [currentTop, ...levelsAboveBase] : levelsAboveBase;
@@ -77,7 +82,7 @@ export function PlacementProperties({ tool }: { tool: ToolId }): ReactElement {
           {wallModeOf(o) === 'polygonIn' || wallModeOf(o) === 'polygonOut' ? <Row label={t('pro_poly_sides')} htmlFor="place-wall-sides"><NumField id="place-wall-sides" value={o.wallPolygonSides ?? 6} decimals={0} min={3} max={64} onCommit={(v) => set({ wallPolygonSides: Math.min(64, Math.max(3, Math.round(v))) })} /></Row> : null}
           {wallModeOf(o) === 'ellipse' || wallModeOf(o) === 'spline' ? <Row label={t('pro_fit_tol')} htmlFor="place-wall-fittol"><NumField id="place-wall-fittol" value={o.wallFitTol ?? 0.005} quantity="smallLength" min={0.001} onCommit={(v) => set({ wallFitTol: Math.min(0.05, Math.max(0.001, v)) })} /></Row> : null}
           <Row label={t('prc_fld_tilt')} htmlFor="place-wall-tilt"><NumField id="place-wall-tilt" value={radDeGrau(o.wallTilt ?? 0)} quantity="angle" min={-TILT_MAX_RAD} max={TILT_MAX_RAD} strictRange onInvalid={avisoLimiteInclinacao} onCommit={(v) => set({ wallTilt: grauDeRad(v) })} /></Row>
-          <Row label={t('pra_fld_base_level')}><span className="val">{p.levels.find((l) => l.id === levelId)?.name ?? t('pra_msg_active_level')}</span></Row>
+          <Row label={t('pra_fld_base_level')}><ListaSuspensa id="place-wall-base-level" ariaLabel={t('pra_fld_base_level')} value={o.wallBaseLevelId ?? ''} opcoes={[{ valor: '', rotulo: `${t('pra_msg_active_level')} (${p.levels.find((l) => l.id === nivelPlano)?.name ?? ''})` }, ...p.levels.map((l) => ({ valor: l.id, rotulo: l.name }))]} onChange={(v) => set({ wallBaseLevelId: v || null })} /></Row>
           <Row label={t('pra_fld_base_offset')} htmlFor="place-wall-base"><NumField id="place-wall-base" value={o.wallBaseOffset ?? 0} quantity="length" onCommit={(v) => set({ wallBaseOffset: v })} /></Row>
           <Row label={t('pra_fld_top_level')} htmlFor="place-wall-top"><select id="place-wall-top" className="select" value={o.wallTopLevelId ?? ''} onChange={(e) => set({ wallTopLevelId: e.target.value || null })}><option value="">{t('pra_opt_by_height')}</option>{topOptions.map((l) => <option key={l.id} value={l.id} style={topBelowBase(l) ? { color: 'var(--danger, #b42318)' } : undefined}>{topBelowBase(l) ? t('prc_opt_up_to_below', { name: l.name }) : t('pra_opt_up_to', { name: l.name })}</option>)}</select></Row>
           {o.wallTopLevelId ? <Row label={t('pra_fld_top_offset')} htmlFor="place-wall-topoff"><NumField id="place-wall-topoff" value={o.wallTopOffset ?? 0} quantity="length" onCommit={(v) => set({ wallTopOffset: v })} /></Row> : <Row label={t('pra_fld_height')} htmlFor="place-wall-height"><NumField id="place-wall-height" value={o.wallHeight} quantity="length" min={0.1} onCommit={(v) => set({ wallHeight: v })} /></Row>}

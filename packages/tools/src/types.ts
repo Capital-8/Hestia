@@ -275,6 +275,8 @@ export interface ToolOptions {
   wallHeight: number;
   /** Restrições padrão para paredes novas. `null` mantém o topo livre e usa `wallHeight`. */
   wallBaseOffset?: number;
+  /** Restrição da base escolhida na criação (planta e 3D). Ausente/null = o nível do plano de trabalho (ativo, ou o do piso/face no 3D). */
+  wallBaseLevelId?: Id | null;
   wallTopLevelId?: Id | null;
   wallTopOffset?: number;
   wallFlipped?: boolean;
@@ -493,6 +495,18 @@ export interface PointerInfo {
   /** Vista 3D: raio do mouse no mundo e candidatos de superfície em ordem. */
   ray3d?: Raio3DInfo;
   superficies3d?: readonly Superficie3DInfo[];
+  /** Vista 3D: a câmera em pixels (tolerância dos snaps em pixels de tela, como na planta, e snap entre níveis pela tela). */
+  tela3d?: Tela3DInfo;
+}
+
+/** Câmera da vista 3D vista pelas ferramentas: só o que os snaps precisam, sem depender da biblioteca gráfica. */
+export interface Tela3DInfo {
+  /** Posição do cursor na tela (pixels do viewport). */
+  cursorPx: readonly [number, number];
+  /** Metros do mundo que um pixel de tela cobre na profundidade de `p` (perspectiva: cresce com a distância da câmera). */
+  metrosPorPixel(p: readonly [number, number, number]): number;
+  /** Ponto do mundo em pixels de tela; null atrás da câmera ou fora do volume visível. */
+  projetar(p: readonly [number, number, number]): readonly [number, number] | null;
 }
 
 export interface Raio3DInfo {

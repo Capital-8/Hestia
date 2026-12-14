@@ -25,9 +25,18 @@ export function effectiveWallTop(
 }
 
 /**
+ * Nível da restrição da base de uma parede nova: o escolhido na criação (planta e 3D) ou, sem escolha válida, o nível do
+ * plano de trabalho (o ativo na planta; o do piso/face/outro nível no 3D).
+ */
+export function effectiveWallBaseLevel(o: Pick<ToolOptions, 'wallBaseLevelId'>, p: Project, planeLevelId: Id): Id {
+  const id = o.wallBaseLevelId ?? null;
+  return id && p.levels.some((l) => l.id === id) ? id : planeLevelId;
+}
+
+/**
  * Estado de colocação de parede que volta ao padrão ao trocar de planta (como o `fillTopOpts` do BimCraft):
  * o topo, o deslocamento do topo e o deslocamento da base digitados numa planta não vazam para a seguinte.
  */
 export function resetWallPlacementOptions(o: ToolOptions): ToolOptions {
-  return { ...o, wallBaseOffset: 0, wallTopLevelId: null, wallTopOffset: 0 };
+  return { ...o, wallBaseLevelId: null, wallBaseOffset: 0, wallTopLevelId: null, wallTopOffset: 0 };
 }
