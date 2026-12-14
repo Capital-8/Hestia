@@ -15,6 +15,7 @@ import {
 } from '@hestia/model';
 import { ToolBase, makeId } from './base.ts';
 import { TracoViga3d } from './beamTool3d.ts';
+import { TracoVigaCorte, tipoDaVigaAtiva } from './beamToolCorte.ts';
 import {
   BEAM_SHAPE_KIND,
   beamArcPreview,
@@ -85,6 +86,18 @@ export class BeamTool extends ToolBase {
     },
     encadear: () => this.env.options().chain,
   });
+  /** Traço no corte/elevação: clique-clique entre pilares/pontos, topo na cota do primeiro clique. */
+  private readonly tcorte = new TracoVigaCorte({
+    env: this.env,
+    lang: () => this.uiLang(),
+    snap: (p) => this.snap(p),
+    tipo: () => tipoDaVigaAtiva(this.env.project(), this.env.options().beamTypeId),
+    justificar: () => this.activeJustify(),
+    gravar: (viga) => {
+      this.env.transaction('Criar viga', () => this.env.exec({ type: 'addBeam', beam: viga }));
+    },
+    dizer: (mensagem) => this.env.say(mensagem),
+  });
 
   protected reset(): void {
     this.startPt = null;
@@ -99,10 +112,11 @@ export class BeamTool extends ToolBase {
     this.items = [];
     this.inf = null;
     this.t3d.reiniciar();
+    this.tcorte.reiniciar();
   }
 
   protected busy(): boolean {
-    return this.startPt !== null || this.shapeStep !== null || this.t3d.ativo();
+    return this.startPt !== null || this.shapeStep !== null || this.t3d.ativo() || this.tcorte.ativo();
   }
 
   private currentShape(): BeamDrawShape {
@@ -221,6 +235,11 @@ export class BeamTool extends ToolBase {
     return p.ray3d !== undefined || p.hitZ !== undefined;
   }
 
+  /** A vista ativa é corte/elevação (o controlador entrega `(t, z)` no `raw`). */
+  private estCorte(): boolean {
+    return this.env.isSectionView?.() === true || !!this.env.section?.();
+  }
+
   /** Prévia da ferramenta no 3D (volume da viga + guias de snap + cota do trecho). */
   preview3d() {
     return this.t3d.previsao();
@@ -238,6 +257,10 @@ export class BeamTool extends ToolBase {
     if (this.est3d(p)) {
       this.items = [];
       this.t3d.mover(p);
+      return;
+    }
+    if (this.estCorte()) {
+      this.items = this.tcorte.mover(p);
       return;
     }
     const s = this.currentShape();
@@ -403,6 +426,11 @@ export class BeamTool extends ToolBase {
     if (this.est3d(p)) {
       this.items = [];
       this.t3d.clique(p);
+      return;
+    }
+    if (this.estCorte()) {
+      this.tcorte.clique(p);
+      this.items = this.tcorte.previa();
       return;
     }
     const s = this.currentShape();

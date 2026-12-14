@@ -1,9 +1,10 @@
 import type { SectionResult } from '@hestia/engine';
-import { pickSectionLevel, pickSectionLevelGrip, pickSectionLevelHeadHandle, screenToWorld, sectionLevelLine } from '@hestia/render';
+import { pickSectionLevel, pickSectionLevelGrip, pickSectionLevelHeadHandle, sectionLevelLine } from '@hestia/render';
 import { sectionLevelHeadIsZero, type Command, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { editor } from './controller.ts';
 import { useUi } from './state.ts';
 import type { ScreenPt, SectionHit } from './sectionPick.ts';
+import { telaParaDesenho } from './mapeamentoCorte.ts';
 
 /**
  * Seleção e edição da linha de nível no corte e na elevação (issue #46). O nível não é elemento do modelo: a seleção usa
@@ -107,7 +108,7 @@ function contexto(s: ScreenPt): Contexto | null {
   const result = sectionId ? editor.sectionOf(sectionId) : null;
   if (!v || !result || !sectionId) return null;
   const view = editor.project.views.find((x) => x.id === sectionId);
-  return { result, extents: view?.levelExtents, heads: view?.levelHeads, zoom: v.zoom, point: screenToWorld(v, s), sectionId };
+  return { result, extents: view?.levelExtents, heads: view?.levelHeads, zoom: v.zoom, point: telaParaDesenho(v, s), sectionId };
 }
 
 /** Nível sob o ponto da tela na vista de corte aberta (ou só o `onlyLevelId`, com a tolerância dada em pixels). */

@@ -162,6 +162,10 @@ export * from './dims/index.ts';
 export { sectionInferContext, type SectionInferOptions } from './sectionContext.ts';
 export { sectionSnapIndex, type SectionSnapIndex } from './sectionSnapIndex.ts';
 export { sectionSnapIndexDoProjeto } from './sectionSnapComGuardaCorpo.ts';
+export * from './mapeamentoCorte.ts';
+export * from './sectionHeightGrips.ts';
+export * from './openingToolCorte.ts';
+export * from './beamToolCorte.ts';
 export { resolveSectionAnnotations, resolveSectionDimensions, resolveSectionDimRef, sectionDimRefAt } from './sectionDimRefs.ts';
 export * from './planoVista.ts';
 export {

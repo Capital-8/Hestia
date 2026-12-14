@@ -1,8 +1,9 @@
 import type { SectionResult } from '@hestia/engine';
-import { pickGuardaCorpoNoCorte, pickMassaNoCorte, pickSection, pickSectionAnnotation, pickSectionLigacao, pickTerrenoNoCorte, screenToWorld, sectionStyleOf, type SectionAnnotationPick, type SectionLigacaoPick, type SectionPick } from '@hestia/render';
+import { pickGuardaCorpoNoCorte, pickMassaNoCorte, pickSection, pickSectionAnnotation, pickSectionLigacao, pickTerrenoNoCorte, sectionStyleOf, type SectionAnnotationPick, type SectionLigacaoPick, type SectionPick } from '@hestia/render';
 import { sectionAnnotationsOf, type Id, type Project } from '@hestia/model';
 import { editor } from './controller.ts';
 import { resolveSectionLevelHover, sectionLevelAt } from './sectionLevel.ts';
+import { telaParaDesenho } from './mapeamentoCorte.ts';
 import { useUi } from './state.ts';
 import { anotacoesSemOcultas } from './viewAnnotations.ts';
 import { visibilityOf } from './viewVisibility.ts';
@@ -43,7 +44,7 @@ export function sectionPickAt(s: ScreenPt): SectionHit | null {
   const id = useUi.getState().sectionId;
   const result = editor.sectionOf(id);
   if (!v || !result) return null;
-  const point = screenToWorld(v, s);
+  const point = telaParaDesenho(v, s);
   const view = editor.project.views.find((x) => x.id === id);
   // A escala é a da vista: o mesmo tamanho de papel da cota/texto que o desenho usa (antes ficava fixo em 1:100).
   // Oculto na vista não é alvo de clique (o mesmo conjunto efetivo que o desenho usa), nem as anotações ocultas.
@@ -69,7 +70,7 @@ export function pickSectionLigacaoAt(s: ScreenPt): SectionLigacaoPick | null {
   const id = useUi.getState().sectionId;
   const result = editor.sectionOf(id);
   if (!v || !result?.plano) return null;
-  const point = screenToWorld(v, s);
+  const point = telaParaDesenho(v, s);
   const vis = visibilityOf(editor.project, useUi.getState());
   return pickSectionLigacao(editor.project, result.plano, point, 10 / v.zoom, vis.hidden, vis.bloqueados);
 }

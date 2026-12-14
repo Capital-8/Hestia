@@ -33,7 +33,7 @@ import { comEdicaoDoTerreno, edicaoParaAVista, entrarPorDuploClique } from '../e
 import { ligarRepinturaDoTerreno } from '../editor/terrenoVista.ts';
 import { ponteiroEmControle } from './controlesDaVista.ts';
 import { dimensionFormatStyle, dimensionGeometry, dimensionStyleFor, dimensionText, sectionAnnotationsOf } from '@hestia/model';
-import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
+import { dimLeaderPath, nivelVizinho, precisaAvisoNoTresD, cotaComSnapNoCorte, pickSectionHeightGrip, sectionHeightCommand, sectionHeightGrips, type CotaTemp3D, type PlanoTrabalho3D, type PointerInfo, type SectionHeightGrip, type SegmentoPrevia3D, type ToolId } from '@hestia/tools';
 import { sectionDimensionPoints, type SectionDimensionGrip } from '@hestia/render';
 import { clickSelect3d, selectLevel, useUi } from '../editor/state.ts';
 import { usePanes } from '../editor/paneStore.ts';
@@ -799,6 +799,23 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           liveLabels.push({ at: { x: b.x, y: b.y }, text: t('cvv_preview_height', { value: formatQuantity(unitsOf(p), 'length', values.height, { lang }) }), dx: 6, dy: -8, tone: 'info' });
         }
       }
+      // Alças de altura do elemento selecionado: quadradinhos no topo/base (ou no perfil do telhado/desnível). Durante o
+      // arraste a cota nova sai num rótulo vivo, antes de qualquer gravação.
+      if (secResult && st.selection.length > 0) {
+        const grips = sectionHeightGrips(p, secResult, st.selection);
+        const hd = sectionHeightDrag.current;
+        const r = 3 / Math.max(v.zoom, 1);
+        for (const g of grips) {
+          const ativo = !!hd && hd.grip.id === g.id && hd.grip.kind === g.kind;
+          const at = ativo && hd ? { x: g.at.x, y: hd.z } : g.at;
+          liveStrokes.push({ pts: [{ x: at.x - r, y: at.y - r }, { x: at.x + r, y: at.y - r }, { x: at.x + r, y: at.y + r }, { x: at.x - r, y: at.y + r }], closed: true, widthPx: 1, color: theme.select, alpha: ativo ? 1 : 0.8 });
+        }
+        if (hd) {
+          const at = { x: hd.grip.at.x, y: hd.z };
+          liveStrokes.push({ pts: [{ x: at.x, y: hd.grip.at.y }, at], closed: false, widthPx: 1, color: theme.select, alpha: 0.7, dash: [3, 2] });
+          liveLabels.push({ at, text: formatQuantity(unitsOf(p), 'length', hd.z, { lang }), dx: 6, dy: -8, tone: 'info' });
+        }
+      }
       if (secResult && st.hover && st.hover !== st.selectedLevel) {
         // Nível sob o cursor (antes do clique): traço leve na cor de hover, sem as alças da seleção.
         if (secResult.levels.some((l) => l.levelId === st.hover)) {
@@ -1058,6 +1075,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   /** Bolinha da cabeça do nível em arraste (ponto de partida no desenho, cabeça de partida e cabeça da prévia; só grava ao soltar). */
   const sectionLevelHeadDrag = useRef<{ levelId: Id; from: Pt; startHead: SectionLevelHead | undefined; head: SectionLevelHead | undefined; start: Pt } | null>(null);
   const sectionLevelGripDrag = useRef<{ levelId: Id; grip: 'min' | 'max'; extent: SectionLevelExtent | null; start: Pt } | null>(null);
+  /** Alça de altura (topo/base, telhado ou desnível) em arraste no corte; só grava ao soltar. */
+  const sectionHeightDrag = useRef<{ grip: SectionHeightGrip; z: number; start: Pt } | null>(null);
   /** Último clique sem arrasto da Selecionar, para o duplo clique em cota. */
   const ultimoCliqueSel = useRef<CliqueAnterior | null>(null);
   /** Down adiado até a vista existir (D1): `load`/`newProject` limpam o mapa de viewports até o quadro seguinte. */
@@ -1107,7 +1126,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       };
       if (cancelarArrastoComEsc(e, arrastoComp.current, encerrar)) return;
-      if (e.key === 'Escape' && (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current)) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+      if (e.key === 'Escape' && (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current || sectionHeightDrag.current)) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; sectionHeightDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     };
     const up = (e: KeyboardEvent): void => {
       if (e.code === 'Space') spaceDown.current = false;
@@ -1614,6 +1633,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           return;
         }
       }
+      if (result && vNow && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && stNow.selection.length > 0) {
+        // Alças de altura do elemento selecionado (topo/base, beiral/cumeeira/inclinação, desnível de escada/rampa).
+        const grip = pickSectionHeightGrip(sectionHeightGrips(editor.project, result, stNow.selection), screenToWorld(vNow, s), 8 / vNow.zoom);
+        if (grip) {
+          sectionHeightDrag.current = { grip, z: grip.z, start: s };
+          drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+          if (paneState().hover) useUi.setState({ hover: null });
+          return;
+        }
+      }
       if (vNow && result && e.button === 0 && !spaceDown.current && !e.altKey && !isMiddleBtn && editor.activeTool.id === 'select' && stNow.selectedLevel && stNow.selection.length === 0) {
         // Nível selecionado: as alças das pontas e a própria linha arrastam (cota na vertical, extensão na horizontal).
         const nivel = stNow.selectedLevel;
@@ -1912,6 +1941,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         }
         return;
       }
+      if (sectionHeightDrag.current) {
+        const v = editor.viewport();
+        if (v) {
+          const hd = sectionHeightDrag.current;
+          hd.z = cotaComSnapNoCorte(editor.project, screenToWorld(v, s).y, 8 / v.zoom);
+          pedirQuadroDoGesto();
+        }
+        return;
+      }
       if (d.mode === 'tool') {
         if (!editor.viewport()) return;
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
@@ -2055,6 +2093,24 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           const kindKey = dragHandle.handle.kind === 'sill' ? 'cvv_sill_updated' : dragHandle.handle.kind === 'head' ? 'cvv_head_updated' : 'cvv_side_updated';
           useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t(kindKey) } } });
         }
+      }
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      return;
+    }
+    if (sectionHeightDrag.current) {
+      const hd = sectionHeightDrag.current;
+      sectionHeightDrag.current = null;
+      const r = sectionHeightCommand(editor.project, hd.grip, hd.z);
+      if (r.command) {
+        editor.applyCommand(r.command);
+        useUi.setState({ status: { key: 'cvv_undo_hint', args: { msg: t('cvv_head_updated') } } });
+      } else if (r.reason === 'locked') {
+        useUi.setState({ status: { key: 'cvv_height_locked' } });
+      } else if (r.reason === 'min') {
+        useUi.setState({ status: { key: 'cvv_height_min' } });
+      } else if (r.reason === 'roof-shape') {
+        useUi.setState({ status: { key: 'cvv_height_roof_shape' } });
       }
       useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
@@ -2278,7 +2334,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     pointers.current.delete(e.pointerId);
     gesture.current = null;
     rightPress.current = null;
-    if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
+    if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current || sectionHeightDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; sectionHeightDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     const d = drag.current;
     if (d.mode === 'marquee') ocultarCaixa();
     if (d.mode === 'gizmo') {
