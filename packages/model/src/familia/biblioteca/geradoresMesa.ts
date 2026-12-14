@@ -27,7 +27,7 @@ const BASES: ReadonlyArray<readonly [string, string]> = [
 ];
 const USOS: ReadonlyArray<readonly [string, string]> = [['jantar', 'Jantar'], ['escritorio', 'Escritório'], ['centro', 'Centro'], ['lateral', 'Lateral'], ['bancada', 'Bancada alta']];
 const EXTENSOES: ReadonlyArray<readonly [string, string]> = [['nao', 'Fixa'], ['borboleta', 'Borboleta (tampo central rebatível)'], ['avulsos', 'Tampos avulsos nas pontas']];
-const CAVALETES: ReadonlyArray<readonly [string, string]> = [['I', 'Pés em I'], ['A', 'Pés em A']];
+const CAVALETES: ReadonlyArray<readonly [string, string]> = [['I', 'Pés em I'], ['A', 'Pés em A'], ['X', 'Pés cruzados em X']];
 const COLUNAS: ReadonlyArray<readonly [string, string]> = [['cilindrica', 'Cilíndrica'], ['quadrada', 'Quadrada'], ['torneada', 'Torneada']];
 const PES_PEDESTAL: ReadonlyArray<readonly [string, string]> = [['disco', 'Disco'], ['cruz', 'Cruz'], ['estrela', 'Estrela (3 braços)']];
 const PERFIS_METAL: ReadonlyArray<readonly [string, string]> = [['tubo', 'Tubo quadrado'], ['chapa', 'Chapa dobrada']];
@@ -86,9 +86,9 @@ function parametros(): Parametro[] {
     veio(),
     medida('raioQuina', 'Raio das quinas', 45, 0, 150, 5),
     // Espessuras e alturas.
-    calc('espT', 'Espessura do tampo', 'tampo == "vidro" ? espVidro : tampo == "pedra" ? espPedra : tampo == "laminado" ? 30 : 40'),
+    calc('espT', 'Espessura do tampo', 'tampo == "vidro" ? espVidro : tampo == "pedra" ? espPedra : tampo == "laminado" ? 30 : base == "cavalete" ? 48 : 40'),
     calc('hB', 'Altura da base', 'A - espT'),
-    calc('eP', 'Espessura da perna', 'pernas == "metal" ? 40 : 60'),
+    calc('eP', 'Espessura da perna', 'pernas == "metal" ? 40 : (pernas == "retas" && tampo == "macico") ? 85 : 60'),
     // Layout das pernas (saia): nos cantos ou recuadas pelo balanço.
     calc('ix', 'Recuo X', 'posicao == "canto" ? 60 : balanco'),
     calc('iy', 'Recuo Y', 'posicao == "canto" ? 60 : min(balanco, P * 0.22)'),
@@ -450,11 +450,14 @@ function corposCavalete(): Corpo[] {
   const cxs: Array<[string, string]> = [['1', 'bx + 100'], ['2', 'L - bx - 100']];
   const zBarra = 'hB * 0.42';
   for (const [n, cx] of cxs) {
-    out.push(caixa(`sapataCav${n}`, `Sapata do cavalete ${n}`, cx, 'P / 2', '0', '110', footL, '70', '8', '5', 'acabPes', { quando: C }));
+    out.push(caixa(`sapataCav${n}`, `Sapata do cavalete ${n}`, cx, 'P / 2', '0', '110', footL, '70', '22', '5', 'acabPes', { quando: C }));
     out.push(caixa(`cabecaCav${n}`, `Cabeçote do cavalete ${n}`, cx, 'P / 2', 'hB - 70', `${tP} + 20`, headL, '70', '6', '4', 'acabPes', { quando: C }));
     out.push(caixa(`posteI${n}`, `Pé em I ${n}`, cx, 'P / 2', '70', tP, '120', 'hB - 140', '3', '2', 'acabPes', { quando: `${C} && formaCavalete == "I"` }));
     for (const [s, sinal] of [['a', 1], ['b', -1]] as const) {
       out.push(barra(`posteA${n}${s}`, `Pé em A ${n}${s}`, 'yz', [cx, `P / 2 + ${sinal} * (${footL}) * 0.36`, '70'], [cx, `P / 2 + ${sinal} * (${headL}) * 0.34`, 'hB - 70'], tP, '90', 'acabPes', `${C} && formaCavalete == "A"`));
+    }
+    for (const [s, sinal] of [['a', 1], ['b', -1]] as const) {
+      out.push(barra(`posteX${n}${s}`, `Pé em X ${n}${s}`, 'yz', [cx, `P / 2 + ${sinal} * (${footL}) * 0.4`, '70'], [cx, `P / 2 - ${sinal} * (${headL}) * 0.4`, 'hB - 70'], tP, '90', 'acabPes', `${C} && formaCavalete == "X"`));
     }
     out.push(caixa(`travessaA${n}`, `Travessa do A ${n}`, cx, 'P / 2', `${zBarra} - 40`, tP, `(${footL}) * 0.66`, '80', '3', '2', 'acabPes', { quando: `${C} && formaCavalete == "A"` }));
   }
@@ -474,7 +477,7 @@ function corposCavalete(): Corpo[] {
 function corposPedestal(): Corpo[] {
   const out: Corpo[] = [];
   const dmin = 'min(L, P)';
-  const colD = 'clamp(min(L, P) * 0.16, 90, 190)';
+  const colD = 'clamp(min(L, P) * 0.22, 100, 260)';
   const Pd = 'fPed == 1';
   const hCol = 'hB - 55 - 40';
   out.push(cilindro('peDisco', 'Pé em disco', 'L / 2', 'P / 2', '0', `min(560, ${dmin} * 0.55)`, '45', '10', 'acabPes', { quando: `${Pd} && pePedestal == "disco"` }));
@@ -633,6 +636,7 @@ const TIPOS: Familia['tipos'] = [
   { id: 'jantar_classica', nome: 'Jantar clássica com saia, 2,00 × 1,00', valores: { L: 2000, P: 1000, lugares: 8, acab: 'comp_nogueira', acabPes: 'comp_nogueira', acabSaia: 'comp_nogueira', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete', nome: 'Cavalete rústica em I, 2,20 × 0,95', valores: { L: 2200, P: 950, lugares: 8, base: 'cavalete', formaCavalete: 'I', balanco: 220, acab: 'comp_carvalho', acabPes: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
   { id: 'jantar_cavalete_A', nome: 'Cavalete em A com laminado, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'A', tampo: 'laminado', balanco: 200, acab: 'comp_nogueira', acabPes: 'comp_grafite' } },
+  { id: 'jantar_cavalete_X', nome: 'Cavalete em X rústica, 2,00 × 0,90', valores: { L: 2000, P: 900, lugares: 6, base: 'cavalete', formaCavalete: 'X', balanco: 220, acab: 'comp_carvalho', acabPes: 'comp_carvalho', travessasTopo: true, borda: 'reta' } },
   { id: 'pedestal_pedra', nome: 'Redonda de pedra com pedestal, Ø 1,20', valores: { L: 1200, P: 1200, formato: 'redondo', base: 'pedestal', pePedestal: 'disco', tampo: 'pedra', espPedra: 25, borda: 'reta', lugares: 4, acabPes: 'comp_aco_preto_fosco', colunaPedestal: 'cilindrica' } },
   { id: 'pedestal_oval_duplo', nome: 'Oval maciça com pedestal duplo, 2,40 × 1,10', valores: { L: 2400, P: 1100, formato: 'oval', base: 'pedestalDuplo', lugares: 8, acab: 'comp_carvalho', acabPes: 'comp_nogueira', borda: 'arredondada', balanco: 300 } },
   { id: 'jantar_x_vidro', nome: 'Base em X com vidro, 1,80 × 0,90', valores: { L: 1800, P: 900, lugares: 6, base: 'metalX', tampo: 'vidro', espVidro: 12, acabMetal: 'comp_inox_escovado', acabVidro: 'comp_vidro_incolor', balanco: 250 } },

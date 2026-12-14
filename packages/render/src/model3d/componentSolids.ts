@@ -3,6 +3,7 @@ import {
   ACABAMENTOS_MOVEIS,
   categoriaDoElemento,
   familiaDoComponente,
+  idComVeio,
   isComponent,
   levelElevation,
   type Component,
@@ -109,7 +110,7 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
       for (let t = 0; t < mundo.pecaDoTriangulo.length; t++) {
         const corpo = res.corpos?.[mundo.pecaDoTriangulo[t]!];
         if (!corpo || !corpoVisivel3d(corpo, 'fino')) continue;
-        adicionar(materialDoCorpo(p, corpo.material), mundo, t);
+        adicionar(corpo.variarVeio !== undefined ? idComVeio(materialDoCorpo(p, corpo.material), corpo.variarVeio, corpo.indice) : materialDoCorpo(p, corpo.material), mundo, t);
       }
     }
     for (const [materialId, triangulos] of porMaterial) {
