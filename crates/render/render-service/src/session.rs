@@ -509,6 +509,9 @@ fn render_preview(
         logger.warn("preview", "prévia sem o grafo da GPU e sem job ativo; reabrindo a prévia");
         *preview = None;
     }
+    if dispatch.preview_paused() && preview.is_none() {
+        return None;
+    }
     if preview.is_none() {
         if let Some(link) = &native {
             // Sem retângulo da interface ainda: espera (não é falha, só não há onde desenhar).
@@ -575,6 +578,7 @@ fn render_preview(
     };
     renderer.set_perf_override(dispatch.perf_override());
     renderer.set_highlight(dispatch.highlight().cloned());
+    renderer.set_paused(dispatch.preview_paused());
     let tick_started = Instant::now();
     let result = renderer.tick(input);
     let tick_ms = tick_started.elapsed().as_secs_f64() * 1_000.0;
@@ -612,6 +616,9 @@ fn render_preview(
                     emit_prepare_stage(peer, PrepareStage::Pronto, Some(renderer.warmup_hit()), Some(tick_ms));
                 }
                 *busy = renderer.aguardando_leitura();
+            }
+            if renderer.is_paused() && !renderer.aguardando_leitura() {
+                *busy = false;
             }
             if perfil && tick_ms > 40.0 {
                 let p = renderer.take_profile();
@@ -1080,6 +1087,8 @@ fn dispatch_message(
             if !welcome.resumed {
                 if dispatch.phase() != SessionPhase::AwaitingScene {
                     dispatch.begin_session(now);
+                } else {
+                    dispatch.set_preview_paused(false);
                 }
                 if let Some(renderer) = preview.as_mut() {
                     renderer.begin_session();
@@ -1581,6 +1590,20 @@ fn dispatch_message(
                 logger.info("job", &format!("job {}: retomada pedida", resume.job_id));
             }
         }
+        Message::PreviewPause(_) => {
+            dispatch.set_preview_paused(true);
+            if let Some(renderer) = preview.as_mut() {
+                renderer.set_paused(true);
+            }
+            logger.debug("preview", "prévia pausada por render.preview.pause");
+        }
+        Message::PreviewResume(_) => {
+            dispatch.set_preview_paused(false);
+            if let Some(renderer) = preview.as_mut() {
+                renderer.set_paused(false);
+            }
+            logger.debug("preview", "prévia retomada por render.preview.resume");
+        }
         Message::SceneMaterialsUpdate(upd) => {
             let materials: Result<Vec<SceneMaterial>, _> = upd.materials.into_iter().map(serde_json::from_value).collect();
             let textures: Result<Vec<SceneTexture>, _> = upd.textures.unwrap_or_default().into_iter().map(serde_json::from_value).collect();
@@ -1874,14 +1897,20 @@ fn on_scene(
     channel: &mut SceneChannel,
 ) -> Result<(), End> {
     let now = peer.now_ms();
-    let label = if matches!(message, Message::SceneSnapshot(_)) {
+    let is_snapshot = matches!(message, Message::SceneSnapshot(_));
+    let label = if is_snapshot {
         "scene.snapshot"
     } else {
         "scene.delta"
     };
     let seq = message.envelope().seq;
     match channel.on_json(message, scene, now) {
-        Ok(response) => emit_scene_response(peer, scene, dispatch, logger, response, label),
+        Ok(response) => {
+            if is_snapshot {
+                dispatch.set_preview_paused(false);
+            }
+            emit_scene_response(peer, scene, dispatch, logger, response, label)
+        }
         Err(error) => {
             // A recusa precisa deixar rastro: sem isto a cena some e o cliente fica em `preparing`.
             logger.warn("scene", &format!("{label} recusado: {} ({})", error.code, error.message));

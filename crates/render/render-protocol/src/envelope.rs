@@ -17,8 +17,8 @@ use crate::hello::{HelloMsg, WelcomeMsg};
 use crate::limits::{self, ProtocolLimits, MAX_JSON_DEPTH};
 use crate::render::{
     CameraUpdateMsg, JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobProgressMsg, RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg,
-    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderSettings,
-    RenderStateMsg, RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
+    RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, RenderPerfSetMsg, RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg,
+    RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMsg, RenderStatsMsg, SettingsSetMsg, StillRequest, VideoRequest, ViewportRectMsg,
 };
 use crate::scene::{SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};
 
@@ -55,6 +55,8 @@ pub enum MessageKind {
     RenderJobStop,
     RenderJobPause,
     RenderJobResume,
+    RenderPreviewPause,
+    RenderPreviewResume,
     RenderPick,
     RenderPickResult,
     RenderMaterialPreview,
@@ -93,6 +95,8 @@ impl MessageKind {
             Self::RenderJobStop => "render.job.stop",
             Self::RenderJobPause => "render.job.pause",
             Self::RenderJobResume => "render.job.resume",
+            Self::RenderPreviewPause => "render.preview.pause",
+            Self::RenderPreviewResume => "render.preview.resume",
             Self::RenderPick => "render.pick",
             Self::RenderPickResult => "render.pick.result",
             Self::RenderMaterialPreview => "render.materialPreview",
@@ -166,6 +170,8 @@ impl FromStr for MessageKind {
             "render.job.stop" => Self::RenderJobStop,
             "render.job.pause" => Self::RenderJobPause,
             "render.job.resume" => Self::RenderJobResume,
+            "render.preview.pause" => Self::RenderPreviewPause,
+            "render.preview.resume" => Self::RenderPreviewResume,
             "render.pick" => Self::RenderPick,
             "render.pick.result" => Self::RenderPickResult,
             "render.materialPreview" => Self::RenderMaterialPreview,
@@ -270,6 +276,10 @@ pub enum Message {
     JobPause(RenderJobPauseMsg),
     #[serde(rename = "render.job.resume")]
     JobResume(RenderJobResumeMsg),
+    #[serde(rename = "render.preview.pause")]
+    PreviewPause(RenderPreviewPauseMsg),
+    #[serde(rename = "render.preview.resume")]
+    PreviewResume(RenderPreviewResumeMsg),
     #[serde(rename = "render.pick")]
     RenderPick(RenderPickMsg),
     #[serde(rename = "render.pick.result")]
@@ -325,6 +335,8 @@ impl Message {
             Self::JobStop(_) => MessageKind::RenderJobStop,
             Self::JobPause(_) => MessageKind::RenderJobPause,
             Self::JobResume(_) => MessageKind::RenderJobResume,
+            Self::PreviewPause(_) => MessageKind::RenderPreviewPause,
+            Self::PreviewResume(_) => MessageKind::RenderPreviewResume,
             Self::RenderPick(_) => MessageKind::RenderPick,
             Self::RenderPickResult(_) => MessageKind::RenderPickResult,
             Self::RenderMaterialPreview(_) => MessageKind::RenderMaterialPreview,
@@ -363,6 +375,8 @@ impl Message {
             Self::JobStop(m) => &m.envelope,
             Self::JobPause(m) => &m.envelope,
             Self::JobResume(m) => &m.envelope,
+            Self::PreviewPause(m) => &m.envelope,
+            Self::PreviewResume(m) => &m.envelope,
             Self::RenderPick(m) => &m.envelope,
             Self::RenderPickResult(m) => &m.envelope,
             Self::RenderMaterialPreview(m) => &m.envelope,
@@ -401,6 +415,8 @@ impl Message {
             Self::JobStop(m) => &mut m.envelope,
             Self::JobPause(m) => &mut m.envelope,
             Self::JobResume(m) => &mut m.envelope,
+            Self::PreviewPause(m) => &mut m.envelope,
+            Self::PreviewResume(m) => &mut m.envelope,
             Self::RenderPick(m) => &mut m.envelope,
             Self::RenderPickResult(m) => &mut m.envelope,
             Self::RenderMaterialPreview(m) => &mut m.envelope,
@@ -517,6 +533,8 @@ impl Message {
             Self::JobStop(m) => m.validate(),
             Self::JobPause(m) => m.validate(),
             Self::JobResume(m) => m.validate(),
+            Self::PreviewPause(m) => m.validate(),
+            Self::PreviewResume(m) => m.validate(),
             Self::RenderPick(m) => m.validate(),
             Self::RenderPickResult(m) => m.validate(),
             Self::RenderMaterialPreview(m) => m.validate(),

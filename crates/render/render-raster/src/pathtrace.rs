@@ -14,7 +14,9 @@ use crate::frame_lights::FrameLights;
 use crate::gbuffer::FrameTargets;
 use crate::gpu::GpuContext;
 use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
-use crate::pathtrace_cpu::{PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_WORKGROUP_SIZE};
+use crate::pathtrace_cpu::{
+    PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE,
+};
 use crate::rt::GpuBvh;
 
 /// Código WGSL composto para o traceador de caminhos (reutiliza BVH, luzes, área e IES).
@@ -76,6 +78,7 @@ pub struct PathTracerPass {
     lights_layout: wgpu::BindGroupLayout,
     gbuffer_layout: wgpu::BindGroupLayout,
     uniform: wgpu::Buffer,
+    portals_buf: wgpu::Buffer,
     accum: wgpu::Buffer,
     readback: Option<(wgpu::Buffer, u64)>,
     sky_oct_sampler: wgpu::Sampler,
@@ -104,6 +107,7 @@ impl PathTracerPass {
                 storage_entry(2, true),
                 storage_entry(3, true),
                 storage_entry(4, false),
+                uniform_entry(5, std::mem::size_of::<PtPortalsUniform>() as u64),
             ],
         });
         let lights_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -158,6 +162,15 @@ impl PathTracerPass {
             mapped_at_creation: false,
         });
         gpu.account_buffer(std::mem::size_of::<PathTraceUniform>() as u64);
+        let portals_default = PtPortalsUniform::default();
+        let portals_buf = gpu.device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("hestia.pathtrace.portals"),
+            size: std::mem::size_of::<PtPortalsUniform>() as u64,
+            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+        gpu.queue.write_buffer(&portals_buf, 0, bytemuck::bytes_of(&portals_default));
+        gpu.account_buffer(std::mem::size_of::<PtPortalsUniform>() as u64);
 
         let sky_oct_sampler = gpu.device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("hestia.pathtrace.sky_oct.sampler"),
@@ -190,6 +203,7 @@ impl PathTracerPass {
             lights_layout,
             gbuffer_layout,
             uniform,
+            portals_buf,
             accum,
             readback: None,
             sky_oct_sampler,
@@ -204,6 +218,23 @@ impl PathTracerPass {
     /// Zera a contagem progressiva (chamado imediatamente ao sair do repouso / mover câmera).
     pub fn reset(&mut self) {
         self.samples = 0;
+    }
+
+    /// Atualiza os portais de abertura usados na amostragem por importância em interiores e a meta de RSE adaptativo.
+    pub fn set_portals_and_rse(&self, queue: &wgpu::Queue, portals: &[PtPortal], adaptive_rse: f32) {
+        let mut uniform = PtPortalsUniform::default();
+        let count = portals.len().min(PATHTRACE_MAX_PORTALS);
+        uniform.counts[0] = count as u32;
+        if adaptive_rse > 0.0 && adaptive_rse.is_finite() {
+            uniform.counts[1] = adaptive_rse.to_bits();
+        }
+        uniform.portals[..count].copy_from_slice(&portals[..count]);
+        queue.write_buffer(&self.portals_buf, 0, bytemuck::bytes_of(&uniform));
+    }
+
+    /// Atualiza os portais de abertura usados na amostragem por importância em interiores.
+    pub fn set_portals(&self, queue: &wgpu::Queue, portals: &[PtPortal]) {
+        self.set_portals_and_rse(queue, portals, 0.0);
     }
 
     /// Número de amostras acumuladas até agora.
@@ -289,6 +320,10 @@ impl PathTracerPass {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: self.accum.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: self.portals_buf.as_entire_binding(),
                 },
             ],
         });
@@ -563,5 +598,11 @@ mod tests {
         };
         assert_eq!(*span as usize, std::mem::size_of::<PathTraceUniform>());
         assert_eq!(members.len(), 11);
+    }
+
+    #[test]
+    fn portais_uniform_tem_tamanho_esperado() {
+        assert_eq!(std::mem::size_of::<PtPortal>(), 64);
+        assert_eq!(std::mem::size_of::<PtPortalsUniform>(), 1040);
     }
 }

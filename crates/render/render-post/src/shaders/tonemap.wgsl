@@ -421,15 +421,20 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
         color += load_bloom_bilinear(coord, bloom_dim, hdr_dim) * tone.bloom.x;
     }
 
+    let dither_z_bits = u32(max(tone.dither.z, 0.0) + 0.5);
+    let suppress_dither = (dither_z_bits & 1u) != 0u;
+    let night_look = clamp(f32(dither_z_bits >> 1u) / 255.0, 0.0, 1.0);
+
     // Efeitos de lente do sol (G-foto, `lensFlare`): glare, pontas de difração e reflexos ao longo do eixo imagem→sol. Dependem
     // do ângulo do sol à câmera (`bloom.yzw` = sol em NDC e raio do disco; `ToneParams::with_sun_fx`) e do brilho que o
-    // sol realmente tem no quadro (sol atrás de parede ou de nuvem espessa não gera nada).
+    // sol realmente tem no quadro (sol atrás de parede ou de nuvem espessa não gera nada). Em cenas noturnas (`night_look > 0`),
+    // nunca aplica o fallback de estrela de 6 pontas sobre a Lua.
     if (tone.lens_fx.w > 1.0e-4 && tone.bloom.w > 0.0) {
         color += god_rays(in.position.xy, size, hdr_dim);
     }
     if (tone.lens_fx.y > 1.0e-4 && tone.bloom.w > 0.0) {
         color += sun_lens_effects(in.position.xy, size, hdr_dim);
-    } else if (tone.lens_fx.y > 1.0e-4) {
+    } else if (tone.lens_fx.y > 1.0e-4 && night_look <= 0.0) {
         let bloom_dim = vec2<i32>(textureDimensions(bloom));
         let dirs = array<vec2<f32>, 6>(
             vec2<f32>(1.0, 0.0),
@@ -448,9 +453,10 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
                 let tap_coord = coord + vec2<i32>(round(dir * dist_px));
                 let tap = load_bloom_bilinear(tap_coord, bloom_dim, hdr_dim);
                 let l_tap = dot(tap, vec3<f32>(0.2126, 0.7152, 0.0722));
-                if (l_tap > 2.5) {
+                let l_exp = l_tap * tone.exposure;
+                if (l_exp > 2.5) {
                     let w_falloff = 1.0 / f32(s * 2);
-                    flare_acc += tap * ((l_tap - 2.5) / max(l_tap, 1.0e-4)) * w_falloff;
+                    flare_acc += tap * ((l_exp - 2.5) / max(l_exp, 1.0e-4)) * w_falloff;
                 }
             }
         }
@@ -461,9 +467,6 @@ fn fs_tonemap(in: VsOut) -> @location(0) vec4<f32> {
     color *= tone.awb_gain.rgb;
 
     // Aparência perceptual noturna (mesópica/escotópica) opcional em cenas de baixa luminância.
-    let dither_z_bits = u32(max(tone.dither.z, 0.0) + 0.5);
-    let suppress_dither = (dither_z_bits & 1u) != 0u;
-    let night_look = clamp(f32(dither_z_bits >> 1u) / 255.0, 0.0, 1.0);
     if (night_look > 0.0) {
         let luma_n = dot(max(color, vec3<f32>(0.0)), vec3<f32>(0.2126, 0.7152, 0.0722));
         let mesopic_w = night_look * (1.0 - smoothstep(0.55, 2.2, luma_n));

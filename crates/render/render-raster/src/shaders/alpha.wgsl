@@ -356,10 +356,9 @@ fn fs_alpha_reflect(in: VsOut, @builtin(front_facing) front: bool) -> @location(
         out = out + frame.sun_color.rgb * n_dot_l * diffuse_color + spec_sun;
     }
 
-    // 3. Luz hemisférica ambiente no vidro fosco (SH9 do céu + luar noturno).
-    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
+    // 3. Luz hemisférica ambiente no vidro fosco (SH9 do céu).
     let amb_scale = max(frame.lighting.x, 0.25);
-    let sky_irrad = max(sh9_irradiance(surf.n) / PI, vec3<f32>(0.0)) * amb_scale + vec3<f32>(0.008, 0.011, 0.018) * night;
+    let sky_irrad = max(sh9_irradiance(surf.n) / PI, vec3<f32>(0.0)) * amb_scale;
     out = out + diffuse_color * sky_irrad;
 
     // 4. Luzes artificiais pontuais/spot e de área no interior/exterior do vidro.
@@ -426,9 +425,8 @@ fn fs_alpha_direct(in: VsOut, @builtin(front_facing) front: bool) -> @location(0
         out = out + frame.sun_color.rgb * n_dot_l * diffuse_color + spec_sun;
     }
 
-    let night = clamp(frame.lighting.w / 119.0, 0.0, 1.0);
     let amb_scale = max(frame.lighting.x, 0.25);
-    let sky_irrad = max(sh9_irradiance(surf.n) / PI, vec3<f32>(0.0)) * amb_scale + vec3<f32>(0.008, 0.011, 0.018) * night;
+    let sky_irrad = max(sh9_irradiance(surf.n) / PI, vec3<f32>(0.0)) * amb_scale;
     out = out + diffuse_color * sky_irrad;
 
     let coord = vec2<i32>(clamp(in.clip.xy, vec2<f32>(0.0), frame.screen.xy - vec2<f32>(1.0)));

@@ -99,6 +99,9 @@ export interface RenderStageSessao {
   /** Pausa automática por aba oculta (`FLUXO §3.2`). */
   abaOculta?(): void;
   abaVisivel?(): void;
+  /** Pausa/retoma imediata do despacho GPU no backend ao ocultar, minimizar ou perder foco. */
+  pausarPreviaGpu?(): void;
+  retomarPreviaGpu?(): void;
 }
 
 /** Capacidades efetivas do backend para o palco (o `hello` já projetado pela sessão). */
@@ -593,14 +596,36 @@ export function RenderStage({
       const oculta = document.visibilityState === 'hidden';
       ocultaRef.current = oculta;
       aplicarVisibilidade(oculta, hudRef.current.pausado === true, efeitos);
+      if (oculta) sessaoRef.current.pausarPreviaGpu?.();
+      else if (typeof document.hasFocus !== 'function' || document.hasFocus()) sessaoRef.current.retomarPreviaGpu?.();
+    };
+    const aoDesfocar = (): void => {
+      controladorRef.current?.pausar();
+      sessaoRef.current.pausarPreviaGpu?.();
+    };
+    const aoFocar = (): void => {
+      sessaoRef.current.retomarPreviaGpu?.();
+      if (!ocultaRef.current && ativaRef.current && !hudRef.current.pausado) {
+        controladorRef.current?.retomar();
+      }
     };
     document.addEventListener('visibilitychange', aoMudar);
-    // Montagem já com a aba oculta não pode deixar o polling rodando.
+    const w = typeof window !== 'undefined' ? window : null;
+    w?.addEventListener('blur', aoDesfocar);
+    w?.addEventListener('focus', aoFocar);
+    // Montagem já com a aba oculta ou janela sem foco não pode deixar a GPU trabalhando.
     if (document.visibilityState === 'hidden') {
       ocultaRef.current = true;
       aplicarVisibilidade(true, hudRef.current.pausado === true, efeitos);
+      sessaoRef.current.pausarPreviaGpu?.();
+    } else if (typeof document.hasFocus === 'function' && !document.hasFocus()) {
+      aoDesfocar();
     }
-    return () => document.removeEventListener('visibilitychange', aoMudar);
+    return () => {
+      document.removeEventListener('visibilitychange', aoMudar);
+      w?.removeEventListener('blur', aoDesfocar);
+      w?.removeEventListener('focus', aoFocar);
+    };
   }, []);
 
   // Repouso do HUD: 6 s sem gesto escondem as dicas; a linha de estado continua (`UI §5.1`).

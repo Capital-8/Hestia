@@ -270,15 +270,15 @@ fn sun_disk(dir: vec3<f32>) -> vec3<f32> {
 }
 
 /// Renderiza o disco lunar completo (albedo, relevo em espaço tangente, fotometria de regolito, luz cinérea e eclipses) + máscara em `a`.
-fn moon_disk_eval(dir: vec3<f32>) -> vec4<f32> {
+fn moon_disk_eval(dir: vec3<f32>, aa_hint: f32) -> vec4<f32> {
     if (astro.night_params.w < 0.5 || astro.moon_dir_rad.w <= 0.0) {
         return vec4<f32>(0.0);
     }
     let mc = moon_disk_coords(dir);
-    if (mc.x > 1.015) {
+    if (mc.x > 1.015 + aa_hint) {
         return vec4<f32>(0.0);
     }
-    let disk_mask = 1.0 - smoothstep(0.985, 1.005, mc.x);
+    let disk_mask = 1.0 - smoothstep(1.0 - aa_hint, 1.0 + aa_hint * 0.5, mc.x);
     if (disk_mask <= 0.0) {
         return vec4<f32>(0.0);
     }
@@ -360,14 +360,14 @@ fn night_sky_radiance(dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
         let sky_grad_col = mix(vec3<f32>(0.68, 0.82, 1.12), vec3<f32>(0.20, 0.42, 1.42), elev_k) * mix(1.05, 0.45, elev_k);
         let m_scat = sky_radiance(mu_m, dir.z, dot(dir, moon_d)) * (moon_scale * moon_gate * 0.50) * sky_grad_col;
         out += m_scat;
-        // Faixa avermelhada de extinção só rente ao horizonte (< 0,7°), subindo rápido para céu azul-escuro de crepúsculo.
+        // Faixa avermelhada de extinção só rente ao horizonte (< 1°), subindo para céu azul-escuro de crepúsculo.
         let low_m = 1.0 - smoothstep(0.0, 0.16, max(moon_d.z, 0.0));
         let twi_haze = smoothstep(-0.18, -0.04, sun.z) * (1.0 - smoothstep(-0.01, 0.06, sun.z));
-        let ext_band = exp(-max(dir.z, 0.0) * 165.0) * smoothstep(-0.004, 0.003, dir.z) * low_m;
+        let ext_band = exp(-max(dir.z, 0.0) * 135.0) * smoothstep(-0.006, 0.004, dir.z) * low_m;
         let forward_m = pow(max(dot(dir, moon_d), 0.0), 4.0);
-        let hor_red = mix(vec3<f32>(0.90, 0.35, 0.25), vec3<f32>(3.6, 0.95, 0.32), forward_m);
-        out += hor_red * (ext_band * (0.25 + 1.25 * twi_haze) * moon_gate);
-        let twi_blue = vec3<f32>(0.35, 0.95, 2.85) * smoothstep(0.002, 0.024, dir.z) * twi_haze * low_m;
+        let hor_red = mix(vec3<f32>(0.18, 0.10, 0.12), vec3<f32>(0.42, 0.13, 0.06), forward_m);
+        out += hor_red * (ext_band * (0.20 + 1.15 * twi_haze) * moon_gate);
+        let twi_blue = vec3<f32>(0.025, 0.080, 0.240) * smoothstep(0.003, 0.032, dir.z) * twi_haze * low_m;
         out += twi_blue * moon_gate;
         // Auréola circunlunar sutil em ar limpo (zera quando a lua escurece em eclipses totais).
         let mc = moon_disk_coords(dir);
@@ -514,6 +514,7 @@ fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
 @fragment
 fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
     let dir = sky_direction(in.position.xy);
+    let moon_aa = clamp(length(fwidth(dir)) / max(astro.moon_dir_rad.w, 1e-4) * 0.75, 0.012, 0.14);
     let sun = normalize(sky.sun_dir.xyz);
     var sky_rgb: vec3<f32>;
     if (sky.sun_dir.w > 0.5) {
@@ -544,7 +545,7 @@ fn fs_sky(in: VsOut) -> @location(0) vec4<f32> {
         }
         sky_rgb += night_sky_radiance(dir, sun);
     }
-    let moon = moon_disk_eval(dir);
+    let moon = moon_disk_eval(dir, moon_aa);
     let sky_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let stars = star_field(dir, sky_lum, moon.a);
     let radiance = sky_rgb + stars + moon.rgb + sun_disk(dir);
@@ -580,15 +581,10 @@ fn fs_sky_octa(in: VsOut) -> @location(0) vec4<f32> {
     }
     sky_rgb = sunset_warmth_impl(layered_zenith(sky_rgb, dir, sun), dir, sun, true);
     if (astro.night_params.w > 0.5) {
-        let twi_fade = smoothstep(-0.14, -0.02, sun.z);
+        let twi_fade = smoothstep(-0.31, -0.14, sun.z);
         let obsc = clamp(astro.eclipse_extra.y, 0.0, 1.0);
-        let ecl_dim = select(1.0, max(1.0 - 0.99984 * pow(obsc, 1.35), 0.00016), obsc > 0.001);
+        let ecl_dim = select(1.0, max(1.0 - 0.9985 * pow(obsc, 1.35), 0.0015), obsc > 0.001);
         sky_rgb *= twi_fade * ecl_dim;
-        if (sun.z < -0.025) {
-            let k_twi = smoothstep(-0.025, -0.10, sun.z);
-            let s_lum = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-            sky_rgb = mix(sky_rgb, s_lum * vec3<f32>(0.12, 0.34, 1.15) * 0.45, 0.95 * k_twi);
-        }
         sky_rgb += night_sky_radiance(dir, sun);
     }
     let radiance = sky_rgb * sky.geometry.w;

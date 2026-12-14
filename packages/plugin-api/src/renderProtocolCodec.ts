@@ -24,6 +24,8 @@ import {
   type RenderJobStopMsg,
   type RenderJobPauseMsg,
   type RenderJobResumeMsg,
+  type RenderPreviewPauseMsg,
+  type RenderPreviewResumeMsg,
   type RenderHelloMsg,
   type RenderMaterialPreviewMsg,
   type RenderMaterialPreviewResultMsg,
@@ -61,7 +63,7 @@ export type RenderMessage =
   | SceneMaterialsUpdateMsg | RenderPickMsg | RenderPickResultMsg
   | RenderMaterialPreviewMsg | RenderMaterialPreviewResultMsg
   | StillRequest | PanoramaRequest | VideoRequest | RenderCancelMsg | RenderJobStopMsg
-  | RenderJobPauseMsg | RenderJobResumeMsg
+  | RenderJobPauseMsg | RenderJobResumeMsg | RenderPreviewPauseMsg | RenderPreviewResumeMsg
   | ViewportRectMsg | SceneDeltaMsg | RenderStateMsg | RenderStatsMsg
   | JobAcceptedMsg | JobProgressMsg | JobDoneMsg | JobErrorMsg;
 
@@ -70,6 +72,7 @@ export const RENDER_MESSAGE_TYPES: ReadonlySet<string> = new Set([
   'hello', 'welcome', 'scene.snapshot', 'scene.delta', 'scene.resync', 'scene.materials.update', 'camera.update',
   'render.settings.set', 'render.perf.set', 'render.highlight.set', 'render.still.request', 'render.video.request',
   'render.cancel', 'render.job.stop', 'render.job.pause', 'render.job.resume',
+  'render.preview.pause', 'render.preview.resume',
   'render.pick', 'render.pick.result', 'render.materialPreview', 'render.materialPreview.result',
   'viewport.rect', 'render.state', 'render.stats',
   'render.job.accepted', 'render.job.progress', 'render.job.done', 'render.job.error',

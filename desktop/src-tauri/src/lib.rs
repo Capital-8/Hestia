@@ -175,6 +175,10 @@ pub fn run() {
         .expect("erro ao iniciar o Hestia");
 
     app.run(|_app, evento| match evento {
+        tauri::RunEvent::WindowEvent {
+            event: tauri::WindowEvent::Focused(focado),
+            ..
+        } => render_nativo::definir_foco_janela(focado),
         // A janela filha da prévia nativa tem de sumir antes do toplevel ser destruído.
         tauri::RunEvent::WindowEvent {
             event: tauri::WindowEvent::CloseRequested { .. },

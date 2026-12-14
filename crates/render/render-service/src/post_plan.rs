@@ -242,6 +242,45 @@ pub fn bloom_plan_for(settings: &RenderSettings, interior_day: bool) -> BloomPla
     plan
 }
 
+/// Plano do bloom adaptado ao HDR pré-exposto do quadro (noite com pré-exposição e auto-exposição):
+/// de dia com `pre_exp_stops == 0` devolve o mesmo plano de [`bloom_plan_for`]; à noite escala o
+/// limiar para o EV efetivo e reduz a intensidade para preservar discos nítidos (~0,5° para a Lua).
+#[must_use]
+pub fn bloom_plan_for_hdr(
+    settings: &RenderSettings,
+    interior_day: bool,
+    pre_exp_stops: f32,
+    daylight: f32,
+    applied_ev: Option<f32>,
+) -> BloomPlan {
+    if daylight > 0.5 && pre_exp_stops.abs() <= 1e-4 {
+        return bloom_plan_for(settings, interior_day);
+    }
+    let day_k = (daylight * 2.0).clamp(0.0, 1.0);
+    let base_ev = if interior_day {
+        EXPOSURE_INTERIOR_APPLIED_EV_LIMIT + pre_exp_stops
+    } else if let Some(ev) = applied_ev.filter(|v| v.is_finite()) {
+        ev
+    } else {
+        settings.atmosphere.exposure.ev as f32 + pre_exp_stops
+    };
+    let night_boost_stops = 5.0 * (1.0 - day_k);
+    let threshold = bloom_threshold_for_ev(base_ev + night_boost_stops);
+    let night_day_w = day_k * day_k;
+    let mips = if day_k < 0.25 { 4 } else { BLOOM_MIPS_WIDE };
+    let mut plan = BloomPlan {
+        threshold,
+        knee: threshold * BLOOM_HIGHLIGHT_KNEE_FRACTION,
+        mips,
+        ..BloomPlan::from_settings(settings)
+    };
+    if interior_day {
+        plan.intensity *= BLOOM_INDOOR_INTENSITY_FACTOR;
+    }
+    plan.intensity *= 0.002 + 0.998 * night_day_w;
+    plan
+}
+
 /// Parâmetros da grade derivados do painel. No neutro devolve [`GradeParams::neutral`] bit a bit,
 /// então o `render_once` não roda o passe e a imagem não muda.
 #[must_use]
@@ -593,5 +632,22 @@ mod tests {
         });
         assert!(photo_uses_bloom(&settings));
         assert!(passes_de_pos(&settings, Tier::Medium).bloom_down);
+    }
+
+    #[test]
+    fn bloom_noturno_escala_com_pre_exposicao_e_suaviza_intensidade() {
+        let mut settings = settings_neutro();
+        settings.atmosphere.grade.bloom = 0.1;
+        // De dia com pre_exp_stops = 0 mantém exatamente o plano padrão.
+        assert_eq!(bloom_plan_for_hdr(&settings, false, 0.0, 1.0, None), bloom_plan_for(&settings, false));
+        // À noite com auto-exposição em EV efetivo -2,9 (pré-exposição 4096×): limiar sobe (+5,0 stops), mips compactos e intensidade ultra-suave preservando o disco de 0,5°.
+        let noite_auto = bloom_plan_for_hdr(&settings, false, 12.0, 0.0, Some(-2.9));
+        let expected_thresh = bloom_threshold_for_ev(-2.9 + 5.0);
+        assert!((noite_auto.threshold - expected_thresh).abs() < 1e-4, "threshold = {}", noite_auto.threshold);
+        assert!((noite_auto.intensity - 0.1 * 0.002).abs() < 1e-7, "intensity = {}", noite_auto.intensity);
+        assert_eq!(noite_auto.mips, 4);
+        // Em manual com pre_exp_stops = 12 e EV 0: acompanha 12 + 5,0 stops.
+        let noite_manual = bloom_plan_for_hdr(&settings, false, 12.0, 0.0, None);
+        assert!((noite_manual.threshold - bloom_threshold_for_ev(17.0)).abs() < 1e-1);
     }
 }

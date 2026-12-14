@@ -255,9 +255,8 @@ fn fs_planar(in: VsOut, @builtin(front_facing) front: bool) -> @location(0) vec4
         out = out + planar.sun_color.rgb * n_dot_l * (diffuse + PI * spec_s);
     }
 
-    let night = clamp(planar.lighting.w / 119.0, 0.0, 1.0);
     let amb_scale = max(planar.lighting.x, 0.25);
-    let sky_irrad = max(sh9_irradiance(n) / PI, vec3<f32>(0.0)) * amb_scale + vec3<f32>(0.008, 0.011, 0.018) * night;
+    let sky_irrad = max(sh9_irradiance(n) / PI, vec3<f32>(0.0)) * amb_scale;
     out = out + diffuse * sky_irrad * ao;
 
     let refl_dir = reflect(-view, n);

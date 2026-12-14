@@ -104,9 +104,7 @@ fn ddgi_atlas_uv(probe_index: u32, dir: vec3<f32>, inner_size: u32, tile_size: u
 fn ddgi_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let t = clamp(dir.z * 0.5 + 0.5, 0.0, 1.0);
     let sky_rad = mix(ddgi.sky_horizon.rgb, ddgi.sky_zenith.rgb, pow(t, 0.65));
-    let night = ddgi.sky_zenith.w;
-    let moonlight = vec3<f32>(0.008, 0.011, 0.018) * night;
-    return (sky_rad + moonlight) * ddgi.params.w;
+    return max(sky_rad, vec3<f32>(0.0)) * ddgi.params.w;
 }
 
 fn sample_prev_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, view: vec3<f32>) -> vec3<f32> {

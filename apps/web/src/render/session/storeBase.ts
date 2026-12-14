@@ -100,6 +100,8 @@ export class RenderSessionBase {
   protected reinicioAutomaticoFeito = false;
   /** Cancelamento do ponto de verificação do primeiro quadro; chamado ao sair de `preparing`. */
   private cancelarTimerVigia: (() => void) | null = null;
+  protected gpuPausadaPorJanela = false;
+  private pausaBackendEnviada = false;
   protected reqSeq = 0;
   protected picksPendentes = new Map<string, (res: RenderPickResultMsg | null) => void>();
   protected esferasPendentes = new Map<string, (res: RenderMaterialPreviewResultMsg | null) => void>();
@@ -255,6 +257,7 @@ export class RenderSessionBase {
     const entrouEmPreparo = resultado.estado === 'preparing' && this.estadoAtual !== 'preparing';
     this.estadoAtual = resultado.estado;
     this.pausa = resultado.pausa;
+    this.sincronizarPausaBackend();
     // M2: cria o sinal antes de notificar o snapshot `preparing`; um frame precoce encontra o sinal.
     if (entrouEmPreparo) this.primeiraFrame = this.novoSinalPrimeiroFrame();
     if (mudou) this.notificar();
@@ -344,7 +347,9 @@ export class RenderSessionBase {
         this.cameraRev = Math.max(this.cameraRev, resultado.cameraRev);
         this.canal.configurarBinario(Boolean(resultado.binarioAtivo), resultado.hashesEnviados);
         this.etapa = null;
+        this.pausaBackendEnviada = false;
         void this.aplicarEvento({ tipo: 'primeiro-frame' });
+        this.sincronizarPausaBackend();
         // M4: settings/câmera mudados durante `preparing` não podem ficar só no cliente.
         if (
           this.estadoAtual === 'preview' &&
@@ -469,8 +474,18 @@ export class RenderSessionBase {
 
   // ── encerramento ─────────────────────────────────────────────────────────
 
+  protected sincronizarPausaBackend(): void {
+    const querPausar = this.estadoAtual === 'paused' || this.gpuPausadaPorJanela;
+    if (this.backendInfo.estado !== 'pronta') return;
+    if (querPausar === this.pausaBackendEnviada) return;
+    this.pausaBackendEnviada = querPausar;
+    this.transporte.enviar({ t: querPausar ? 'render.preview.pause' : 'render.preview.resume' });
+  }
+
   protected async desligarBackend(): Promise<void> {
     this.cancelarVigia();
+    this.gpuPausadaPorJanela = false;
+    this.pausaBackendEnviada = false;
     this.backendInfo = { estado: 'ausente', protocolo: null, contrato: null, previa: null };
     this.etapa = null;
     this.primeiraFrame?.resolver();

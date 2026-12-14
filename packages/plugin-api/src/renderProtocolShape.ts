@@ -328,6 +328,9 @@ export function projectRenderMessage(raw: unknown): WireObject {
       return withEnvelope(raw, pick(raw, ['jobId']));
     case 'render.job.resume':
       return withEnvelope(raw, pick(raw, ['jobId']));
+    case 'render.preview.pause':
+    case 'render.preview.resume':
+      return withEnvelope(raw, {});
     case 'render.video.request': {
       const body = pick(raw, [
         'jobId', 'sceneRevision', 'cameraRev', 'camera', 'settingsRev', 'settings', 'settingsHash',

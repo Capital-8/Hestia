@@ -3625,6 +3625,7 @@ name = "render-atmosphere"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "png 0.17.16",
  "render-core",
  "render-raster",
  "wgpu",

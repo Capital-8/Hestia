@@ -22,11 +22,24 @@ struct PathTraceUniform {
     tile: vec4<u32>,
 };
 
+struct GpuPortal {
+    center_area: vec4<f32>,
+    u_half: vec4<f32>,
+    v_half: vec4<f32>,
+    normal_pad: vec4<f32>,
+};
+
+struct PtPortals {
+    counts: vec4<u32>,
+    rects: array<GpuPortal, 16>,
+};
+
 @group(0) @binding(0) var<uniform> pt: PathTraceUniform;
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
 @group(0) @binding(3) var<storage, read> tri_surfaces: array<GpuTriSurface>;
 @group(0) @binding(4) var<storage, read_write> accum: array<vec4<f32>>;
+@group(0) @binding(5) var<uniform> pt_portals: PtPortals;
 
 @group(1) @binding(0) var<uniform> lights_count: LightsCount;
 @group(1) @binding(1) var<storage, read> lights: array<GpuLight>;
@@ -70,6 +83,10 @@ const PT_R2_ALPHA: vec2<f32> = vec2<f32>(0.7548776662, 0.5698402909);
 const PT_FLAG_HAS_GLASS: u32 = 1u;
 const PT_FLAG_HAS_SKY_OCT: u32 = 2u;
 const PT_FLAG_SUB_FRUSTUM_TILE: u32 = 4u;
+const PT_FLAG_ADAPTIVE_STOP: u32 = 8u;
+const PT_FLAG_HAS_PORTALS: u32 = 16u;
+const PT_MAX_PORTALS: u32 = 4u;
+const PT_PORTAL_MIX_PROB: f32 = 0.40;
 const PT_MAX_GLASS_STEPS: u32 = 6u;
 
 fn pt_pcg_hash(input: u32) -> u32 {
@@ -189,6 +206,102 @@ fn pt_cosine_hemisphere(u1: f32, u2: f32, n: vec3<f32>) -> vec3<f32> {
     return normalize(basis[0] * (r * cos(phi)) + basis[1] * (r * sin(phi)) + n * z);
 }
 
+fn pt_portal_hit_pdf_sa(p: vec3<f32>, dir: vec3<f32>, port: GpuPortal) -> f32 {
+    let pn = port.normal_pad.xyz;
+    let denom = dot(dir, pn);
+    if (abs(denom) <= 1e-4) {
+        return 0.0;
+    }
+    let t = dot(port.center_area.xyz - p, pn) / denom;
+    if (t <= 0.02) {
+        return 0.0;
+    }
+    let hit_d = p + dir * t - port.center_area.xyz;
+    let uh = port.u_half.xyz;
+    let vh = port.v_half.xyz;
+    let u2_len = max(dot(uh, uh), 1e-8);
+    let v2_len = max(dot(vh, vh), 1e-8);
+    let uc = dot(hit_d, uh) / u2_len;
+    let vc = dot(hit_d, vh) / v2_len;
+    if (abs(uc) > 1.0 || abs(vc) > 1.0) {
+        return 0.0;
+    }
+    let area = max(port.center_area.w, 1e-5);
+    return (t * t) / (area * abs(denom));
+}
+
+fn pt_portal_weight(p: vec3<f32>, n: vec3<f32>, geom_n: vec3<f32>, port: GpuPortal) -> f32 {
+    let to_c = port.center_area.xyz - p;
+    if (!(dot(to_c, geom_n) > 0.15 && dot(to_c, n) > 0.15)) {
+        return 0.0;
+    }
+    let d2 = max(dot(to_c, to_c), 0.04);
+    let dc = to_c * inverseSqrt(d2);
+    let cos_p = abs(dot(dc, port.normal_pad.xyz));
+    if (cos_p <= 0.10) {
+        return 0.0;
+    }
+    let cos_s = max(dot(dc, geom_n), 0.08);
+    return port.center_area.w * cos_s * cos_p / d2;
+}
+
+// Amostragem por mistura (45% portal de abertura + 55% cosseno) com MIS de 1 amostra sem viés e zero arrays locais.
+// Retorna dir no `.xyz` e fator escalar `pdf_cos / pdf_mix` no `.w` (`0.0` = sem portais, `-1.0` = direção rejeitada).
+fn pt_sample_diffuse_portals(p: vec3<f32>, n: vec3<f32>, geom_n: vec3<f32>, u2: vec2<f32>, u_sel: f32, u_branch: f32) -> vec4<f32> {
+    let n_port = min(pt_portals.counts.x, PT_MAX_PORTALS);
+    if (n_port == 0u) {
+        return vec4<f32>(0.0);
+    }
+    var w_sum = 0.0;
+    for (var i = 0u; i < n_port; i = i + 1u) {
+        w_sum = w_sum + pt_portal_weight(p, n, geom_n, pt_portals.rects[i]);
+    }
+    if (!(w_sum > 1e-5)) {
+        return vec4<f32>(0.0);
+    }
+
+    var cand_dir = n;
+    if (u_branch < PT_PORTAL_MIX_PROB) {
+        let w_goal = u_sel * w_sum;
+        var acc = 0.0;
+        var picked = 0u;
+        for (var i = 0u; i < n_port; i = i + 1u) {
+            acc = acc + pt_portal_weight(p, n, geom_n, pt_portals.rects[i]);
+            if (acc >= w_goal) {
+                picked = i;
+                break;
+            }
+        }
+        let port = pt_portals.rects[picked];
+        let q = port.center_area.xyz + port.u_half.xyz * (u2.x * 2.0 - 1.0) + port.v_half.xyz * (u2.y * 2.0 - 1.0);
+        let to_q = q - p;
+        let len2 = dot(to_q, to_q);
+        if (!(len2 > 1e-6)) {
+            return vec4<f32>(0.0, 0.0, 0.0, -1.0);
+        }
+        cand_dir = to_q * inverseSqrt(len2);
+    } else {
+        cand_dir = pt_cosine_hemisphere(u2.x, u2.y, n);
+    }
+
+    let n_dot_l = dot(n, cand_dir);
+    if (!(n_dot_l > 0.0) || !(dot(geom_n, cand_dir) > 0.0)) {
+        return vec4<f32>(cand_dir, -1.0);
+    }
+    let pdf_cos = n_dot_l / PT_PI;
+    var pdf_port = 0.0;
+    for (var j = 0u; j < n_port; j = j + 1u) {
+        let port = pt_portals.rects[j];
+        let wj = pt_portal_weight(p, n, geom_n, port);
+        if (wj > 0.0) {
+            pdf_port = pdf_port + (wj / w_sum) * pt_portal_hit_pdf_sa(p, cand_dir, port);
+        }
+    }
+    let pdf_mix = PT_PORTAL_MIX_PROB * pdf_port + (1.0 - PT_PORTAL_MIX_PROB) * pdf_cos;
+    let factor = min(pdf_cos / max(pdf_mix, 1e-6), 1.0 / (1.0 - PT_PORTAL_MIX_PROB));
+    return vec4<f32>(cand_dir, factor);
+}
+
 fn pt_ggx_sample_half(u1: f32, u2: f32, alpha: f32, n: vec3<f32>) -> vec3<f32> {
     let a = max(alpha, 1e-4);
     let uu1 = clamp(u1, 0.0, 0.999999);
@@ -221,17 +334,75 @@ fn pt_ggx_sample_vndf(u1: f32, u2: f32, alpha: f32, n: vec3<f32>, v: vec3<f32>) 
 
 fn pt_sky_miss(dir: vec3<f32>) -> vec3<f32> {
     let d = normalize(dir);
-    let night = pt.sky_zenith.w;
-    let moonlight = vec3<f32>(0.008, 0.011, 0.018) * night;
     if ((pt.flags.w & PT_FLAG_HAS_SKY_OCT) != 0u) {
         let uv = pt_oct_encode(d) * 0.5 + vec2<f32>(0.5);
         let sky_oct_rad = textureSampleLevel(sky_oct, sky_oct_sampler, uv, 0.0).rgb;
-        return max(sky_oct_rad * (1.0 - night * 0.5) + moonlight, vec3<f32>(0.0));
+        return max(sky_oct_rad, vec3<f32>(0.0));
     }
     let t = clamp(d.z * 0.5 + 0.5, 0.0, 1.0);
     let sky_rad = mix(pt.sky_horizon.rgb, pt.sky_zenith.rgb, pow(t, 0.65));
     // Um raio que já escapou da geometria pelo BVH enxerga o céu físico real sem atenuação de sala fechada (`pt.lighting.w`).
-    return max(sky_rad * (1.0 - night * 0.85) + moonlight, vec3<f32>(0.0));
+    return max(sky_rad, vec3<f32>(0.0));
+}
+
+fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, 64>;
+    var sp: u32 = 1u;
+    stack[0] = 0u;
+    var vis = vec3<f32>(1.0);
+
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = tris[index + i];
+                let h = tri_hit(tri, origin, dir, 1e-3, max_t);
+                if (h.x >= 0.0) {
+                    let surf = tri_surfaces[tri.prim];
+                    if (!pt_is_glass(surf)) {
+                        return vec3<f32>(0.0);
+                    }
+                    vis = vis * pt_glass_shadow_tint(surf);
+                    if (max(vis.r, max(vis.g, vis.b)) < 0.01) {
+                        return vec3<f32>(0.0);
+                    }
+                }
+            }
+            continue;
+        }
+
+        let node = nodes[index];
+        let near_l = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var near_r = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            near_r = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let entry_l = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let entry_r = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+
+        if (near_l >= 0.0 && near_r >= 0.0) {
+            if (near_l <= near_r) {
+                stack[sp] = entry_r;
+                stack[sp + 1u] = entry_l;
+            } else {
+                stack[sp] = entry_l;
+                stack[sp + 1u] = entry_r;
+            }
+            sp = sp + 2u;
+        } else if (near_l >= 0.0) {
+            stack[sp] = entry_l;
+            sp = sp + 1u;
+        } else if (near_r >= 0.0) {
+            stack[sp] = entry_r;
+            sp = sp + 1u;
+        }
+    }
+    return vis;
 }
 
 fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
@@ -239,27 +410,7 @@ fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f
         let sh = traverse(origin, dir, 1e-3, max_t, true);
         return select(vec3<f32>(0.0), vec3<f32>(1.0), sh.hit.prim == MISS);
     }
-    var vis = vec3<f32>(1.0);
-    var ro = origin;
-    var rem = max_t;
-    for (var step_i = 0u; step_i < 4u; step_i = step_i + 1u) {
-        let sh = traverse(ro, dir, 1e-3, rem, false);
-        if (sh.hit.prim == MISS) {
-            return vis;
-        }
-        let surf = tri_surfaces[sh.hit.prim];
-        if (!pt_is_glass(surf)) {
-            return vec3<f32>(0.0);
-        }
-        vis = vis * pt_glass_shadow_tint(surf);
-        let step_t = sh.hit.t + PT_RAY_BIAS_M;
-        if (step_t >= rem || max(vis.r, max(vis.g, vis.b)) < 0.01) {
-            return vis;
-        }
-        ro = ro + dir * step_t;
-        rem = rem - step_t;
-    }
-    return vis;
+    return pt_traverse_shadow_with_glass(origin, dir, max_t);
 }
 
 fn pt_clamp_firefly(rad: vec3<f32>, max_comp: f32) -> vec3<f32> {
@@ -293,6 +444,7 @@ fn pt_eval_direct_nee(
     roughness: f32,
     metalness: f32,
     is_primary: bool,
+    allow_local_lights: bool,
     rng: ptr<function, u32>,
 ) -> vec3<f32> {
     let diffuse = albedo * (1.0 - metalness);
@@ -324,7 +476,8 @@ fn pt_eval_direct_nee(
         }
     }
 
-    // 2. Luzes pontuais e spot + perfil fotométrico IES com WRS (no máximo 1 raio de sombra por vértice).
+    // 2. Luzes pontuais e spot + perfil fotométrico IES com WRS nos 2 primeiros vértices (bounce 0 e 1).
+    if (allow_local_lights) {
     let light_scale = PT_LIGHT_SCALE_BASE * (1.0 + pt.lighting.y);
     let n_pts = min(lights_count.count.x, PT_MAX_POINT_LIGHTS);
     var res_w_sum = 0.0;
@@ -332,6 +485,14 @@ fn pt_eval_direct_nee(
     var res_picked_idx = 0u;
     var res_picked_contrib = vec3<f32>(0.0);
     for (var i = 0u; i < n_pts; i = i + 1u) {
+        let to_l_pre = lights[i].pos_range.xyz - p;
+        if (dot(to_l_pre, geom_n) <= 0.0 && dot(to_l_pre, n) <= 0.0) {
+            continue;
+        }
+        let r_pre = lights[i].pos_range.w;
+        if (r_pre > 0.0 && dot(to_l_pre, to_l_pre) >= r_pre * r_pre) {
+            continue;
+        }
         let s = light_incident(p, lights[i]);
         if (s.visible) {
             let nl = max(dot(n, s.l), 0.0);
@@ -407,6 +568,7 @@ fn pt_eval_direct_nee(
         if (max(vis.r, max(vis.g, vis.b)) > 0.0) {
             out = out + area_picked_contrib * vis * (area_w_sum / area_picked_w);
         }
+    }
     }
 
     return out;
@@ -660,11 +822,13 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 }
             }
 
-            if (diffuse_bounces >= max_bounces) {
+            let eff_max_bounces = select(min(max_bounces, 4u), max_bounces, glass_steps > 0u);
+            if (diffuse_bounces >= eff_max_bounces) {
                 break;
             }
             let f0 = pt_f0_de(albedo, metal, spec_v);
-            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, diffuse_bounces == 0u && glass_steps == 0u, &rng);
+            let allow_local = diffuse_bounces == 0u || pt.sun_dir.z <= 0.0;
+            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, diffuse_bounces == 0u && glass_steps == 0u, allow_local, &rng);
             let contrib_v = throughput * direct;
             if (diffuse_bounces == 0u) {
                 rad = rad + contrib_v;
@@ -672,12 +836,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 rad = rad + pt_clamp_firefly(contrib_v, PT_INDIRECT_CLAMP);
             }
 
-            if (diffuse_bounces + 1u >= max_bounces) {
+            if (diffuse_bounces + 1u >= eff_max_bounces) {
                 break;
             }
             if (diffuse_bounces >= PT_RR_MIN_BOUNCE) {
                 let peak = max(throughput.r, max(throughput.g, throughput.b));
-                let surv = clamp(peak, PT_RR_MIN_PROB, PT_RR_MAX_PROB);
+                let max_p = select(0.65, 0.90, diffuse_bounces == 1u);
+                let scale_p = select(0.80, 1.0, diffuse_bounces == 1u);
+                let surv = clamp(peak * scale_p, PT_RR_MIN_PROB, max_p);
                 if (pt_rand(&rng) > surv) {
                     break;
                 }
@@ -714,13 +880,29 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 let weight = fres * clamp(g2_over_g1, 0.0, 1.0) / p_spec;
                 throughput = throughput * min(weight, vec3<f32>(2.5));
             } else {
-                next_dir = pt_cosine_hemisphere(u2.x, u2.y, n);
-                if (!(dot(geom_n, next_dir) > 0.0)) {
-                    break;
-                }
                 let p_diff = max(1.0 - p_spec, 1e-4);
                 let gi_gain = clamp(pt.sky_horizon.w, 0.0, 2.0);
-                throughput = throughput * (diffuse_col * gi_gain / p_diff);
+                var portal_handled = false;
+                if (diffuse_bounces == 0u && (pt.flags.w & PT_FLAG_HAS_PORTALS) != 0u && pt_portals.counts.x > 0u) {
+                    let u_sel = pt_rand(&rng);
+                    let u_br = pt_rand(&rng);
+                    let pr = pt_sample_diffuse_portals(p, n, geom_n, u2, u_sel, u_br);
+                    if (pr.w < 0.0) {
+                        break;
+                    }
+                    if (pr.w > 0.0) {
+                        next_dir = pr.xyz;
+                        throughput = throughput * (diffuse_col * gi_gain * pr.w / p_diff);
+                        portal_handled = true;
+                    }
+                }
+                if (!portal_handled) {
+                    next_dir = pt_cosine_hemisphere(u2.x, u2.y, n);
+                    if (!(dot(geom_n, next_dir) > 0.0)) {
+                        break;
+                    }
+                    throughput = throughput * (diffuse_col * gi_gain / p_diff);
+                }
             }
 
             let origin = p + geom_n * PT_RAY_BIAS_M;

@@ -53,6 +53,275 @@ pub const PATHTRACE_FLAG_HAS_GLASS: u32 = 1;
 pub const PATHTRACE_FLAG_HAS_SKY_OCT: u32 = 2;
 /// Bit de `PathTraceUniform.flags.w`: alvos dimensionados exatamente no bloco (`sub-frustum` 64×64).
 pub const PATHTRACE_FLAG_SUB_FRUSTUM_TILE: u32 = 4;
+/// Bit de `PathTraceUniform.flags.w`: saída antecipada por pixel já convergido (`m2_luma` Welford).
+pub const PATHTRACE_FLAG_ADAPTIVE_STOP: u32 = 8;
+/// Bit de `PathTraceUniform.flags.w`: buffer de portais de janela ativo para amostragem por importância (MIS).
+pub const PATHTRACE_FLAG_HAS_PORTALS: u32 = 16;
+/// Número máximo de portais de abertura enviados ao traceador de caminhos por captura.
+pub const PATHTRACE_MAX_PORTALS: usize = 16;
+/// Número máximo de passos Halton subpixel com GBuffer rasterizado antes de reusar o GBuffer em blocos com arestas.
+pub const CAPTURE_AA_SUBPIXEL_BATCHES: u32 = 4;
+
+/// Portal retangular de janela/claraboia para amostragem por importância em interiores (`64` bytes, alinhamento std140).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct PtPortal {
+    /// `xyz` = centro geométrico em mundo (m); `w` = área (m²).
+    pub center_area: [f32; 4],
+    /// `xyz` = semi-eixo U; `w` = `|u_half|`.
+    pub u_half: [f32; 4],
+    /// `xyz` = semi-eixo V; `w` = `|v_half|`.
+    pub v_half: [f32; 4],
+    /// `xyz` = normal unitária do plano da abertura; `w` = reservado.
+    pub normal_pad: [f32; 4],
+}
+
+impl Default for PtPortal {
+    fn default() -> Self {
+        Self {
+            center_area: [0.0; 4],
+            u_half: [0.0; 4],
+            v_half: [0.0; 4],
+            normal_pad: [0.0, 0.0, 1.0, 0.0],
+        }
+    }
+}
+
+/// Bloco uniforme de até [`PATHTRACE_MAX_PORTALS`] portais de abertura (`1040` bytes).
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, bytemuck::Pod, bytemuck::Zeroable)]
+pub struct PtPortalsUniform {
+    pub counts: [u32; 4],
+    pub portals: [PtPortal; PATHTRACE_MAX_PORTALS],
+}
+
+impl Default for PtPortalsUniform {
+    fn default() -> Self {
+        Self {
+            counts: [0; 4],
+            portals: [PtPortal::default(); PATHTRACE_MAX_PORTALS],
+        }
+    }
+}
+
+/// Escala o tamanho do lote na captura adaptativa: respeita exatamente `min_sky_spp` no lote 0 e `4 spp`
+/// durante as posições subpixel de AA, e depois acelera para lotes grandes de até `32 spp` para evitar
+/// múltiplos readbacks síncronos sem alterar a meta estatística final.
+#[must_use]
+pub fn capture_batch_spp(
+    max_spp: u32,
+    min_sky_spp: u32,
+    min_spp: u32,
+    samples_done: u32,
+    needs_aa: bool,
+    batch_idx: u32,
+    aa_batches: u32,
+) -> u32 {
+    if samples_done >= max_spp {
+        return 0;
+    }
+    let rem = max_spp - samples_done;
+    if batch_idx == 0 {
+        return min_sky_spp.min(rem).max(1);
+    }
+    if needs_aa && batch_idx < aa_batches {
+        return 4_u32.min(rem).max(1);
+    }
+    if !needs_aa && samples_done < min_spp {
+        return (min_spp - samples_done).min(rem).max(1);
+    }
+    rem.min(16).max(1)
+}
+
+/// Extrai até [`PATHTRACE_MAX_PORTALS`] retângulos de abertura agrupando triângulos de vidro/transparência
+/// coplanares e adjacentes da cena para guiar raios indiretos em interiores sem alterar a iluminação.
+#[must_use]
+pub fn extract_window_portals(positions: &[[f32; 3]], indices: &[u32], surfaces: &[crate::rt::GpuTriSurface]) -> Vec<PtPortal> {
+    #[derive(Clone, Copy)]
+    struct GlassTri {
+        min_b: [f32; 3],
+        max_b: [f32; 3],
+        centroid: [f32; 3],
+        normal: [f32; 3],
+        verts: [[f32; 3]; 3],
+    }
+
+    let tri_count = (indices.len() / 3).min(surfaces.len());
+    let mut gtris: Vec<GlassTri> = Vec::new();
+    for ti in 0..tri_count {
+        if surfaces[ti].emissive_flags[3] <= 1.5 {
+            continue;
+        }
+        let i0 = indices[ti * 3] as usize;
+        let i1 = indices[ti * 3 + 1] as usize;
+        let i2 = indices[ti * 3 + 2] as usize;
+        if i0 >= positions.len() || i1 >= positions.len() || i2 >= positions.len() {
+            continue;
+        }
+        let p0 = positions[i0];
+        let p1 = positions[i1];
+        let p2 = positions[i2];
+        let e1 = [p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]];
+        let e2 = [p2[0] - p0[0], p2[1] - p0[1], p2[2] - p0[2]];
+        let cr = [
+            e1[1] * e2[2] - e1[2] * e2[1],
+            e1[2] * e2[0] - e1[0] * e2[2],
+            e1[0] * e2[1] - e1[1] * e2[0],
+        ];
+        let area2 = (cr[0] * cr[0] + cr[1] * cr[1] + cr[2] * cr[2]).sqrt();
+        if area2 < 0.02 {
+            continue;
+        }
+        let inv = 1.0 / area2;
+        let normal = [cr[0] * inv, cr[1] * inv, cr[2] * inv];
+        let centroid = [
+            (p0[0] + p1[0] + p2[0]) / 3.0,
+            (p0[1] + p1[1] + p2[1]) / 3.0,
+            (p0[2] + p1[2] + p2[2]) / 3.0,
+        ];
+        let min_b = [
+            p0[0].min(p1[0]).min(p2[0]),
+            p0[1].min(p1[1]).min(p2[1]),
+            p0[2].min(p1[2]).min(p2[2]),
+        ];
+        let max_b = [
+            p0[0].max(p1[0]).max(p2[0]),
+            p0[1].max(p1[1]).max(p2[1]),
+            p0[2].max(p1[2]).max(p2[2]),
+        ];
+        gtris.push(GlassTri {
+            min_b,
+            max_b,
+            centroid,
+            normal,
+            verts: [p0, p1, p2],
+        });
+        if gtris.len() >= 2_048 {
+            break;
+        }
+    }
+    if gtris.is_empty() {
+        return Vec::new();
+    }
+
+    let mut visited = vec![false; gtris.len()];
+    let mut candidates: Vec<PtPortal> = Vec::new();
+    let mut queue = Vec::new();
+    let margin = 0.25_f32;
+    for seed in 0..gtris.len() {
+        if visited[seed] {
+            continue;
+        }
+        visited[seed] = true;
+        let n0 = gtris[seed].normal;
+        let c0 = gtris[seed].centroid;
+        let mut cluster = vec![seed];
+        queue.clear();
+        queue.push(seed);
+        while let Some(cur) = queue.pop() {
+            let a = gtris[cur];
+            for cand in 0..gtris.len() {
+                if visited[cand] {
+                    continue;
+                }
+                let b = gtris[cand];
+                let cos_n = n0[0] * b.normal[0] + n0[1] * b.normal[1] + n0[2] * b.normal[2];
+                if cos_n.abs() < 0.985 {
+                    continue;
+                }
+                let plane_d = (b.centroid[0] - c0[0]) * n0[0]
+                    + (b.centroid[1] - c0[1]) * n0[1]
+                    + (b.centroid[2] - c0[2]) * n0[2];
+                if plane_d.abs() > 0.12 {
+                    continue;
+                }
+                if a.max_b[0] + margin < b.min_b[0]
+                    || a.min_b[0] - margin > b.max_b[0]
+                    || a.max_b[1] + margin < b.min_b[1]
+                    || a.min_b[1] - margin > b.max_b[1]
+                    || a.max_b[2] + margin < b.min_b[2]
+                    || a.min_b[2] - margin > b.max_b[2]
+                {
+                    continue;
+                }
+                visited[cand] = true;
+                cluster.push(cand);
+                queue.push(cand);
+            }
+        }
+
+        let ref_up = if n0[2].abs() < 0.9 { [0.0, 0.0, 1.0] } else { [1.0, 0.0, 0.0] };
+        let u_axis = normalize3([
+            ref_up[1] * n0[2] - ref_up[2] * n0[1],
+            ref_up[2] * n0[0] - ref_up[0] * n0[2],
+            ref_up[0] * n0[1] - ref_up[1] * n0[0],
+        ]);
+        let v_axis = normalize3([
+            n0[1] * u_axis[2] - n0[2] * u_axis[1],
+            n0[2] * u_axis[0] - n0[0] * u_axis[2],
+            n0[0] * u_axis[1] - n0[1] * u_axis[0],
+        ]);
+        let mut u_min = f32::INFINITY;
+        let mut u_max = f32::NEG_INFINITY;
+        let mut v_min = f32::INFINITY;
+        let mut v_max = f32::NEG_INFINITY;
+        let mut w_sum = 0.0_f32;
+        let mut vert_n = 0_usize;
+        for &idx in &cluster {
+            for v in gtris[idx].verts {
+                let du = v[0] * u_axis[0] + v[1] * u_axis[1] + v[2] * u_axis[2];
+                let dv = v[0] * v_axis[0] + v[1] * v_axis[1] + v[2] * v_axis[2];
+                let dw = v[0] * n0[0] + v[1] * n0[1] + v[2] * n0[2];
+                u_min = u_min.min(du);
+                u_max = u_max.max(du);
+                v_min = v_min.min(dv);
+                v_max = v_max.max(dv);
+                w_sum += dw;
+                vert_n += 1;
+            }
+        }
+        let hu = (u_max - u_min) * 0.5;
+        let hv = (v_max - v_min) * 0.5;
+        if hu < 0.08 || hv < 0.08 || vert_n == 0 {
+            continue;
+        }
+        let area = 4.0 * hu * hv;
+        if area < 0.04 {
+            continue;
+        }
+        let u_mid = (u_min + u_max) * 0.5;
+        let v_mid = (v_min + v_max) * 0.5;
+        let w_mid = w_sum / (vert_n as f32);
+        let center = [
+            u_axis[0] * u_mid + v_axis[0] * v_mid + n0[0] * w_mid,
+            u_axis[1] * u_mid + v_axis[1] * v_mid + n0[1] * w_mid,
+            u_axis[2] * u_mid + v_axis[2] * v_mid + n0[2] * w_mid,
+        ];
+        // Mescla vidro duplo praticamente coincidente (< 25 cm entre centros coplanares).
+        let duplicate = candidates.iter().any(|existing| {
+            let dc = [
+                existing.center_area[0] - center[0],
+                existing.center_area[1] - center[1],
+                existing.center_area[2] - center[2],
+            ];
+            let dist2 = dc[0] * dc[0] + dc[1] * dc[1] + dc[2] * dc[2];
+            let cn = (existing.normal_pad[0] * n0[0] + existing.normal_pad[1] * n0[1] + existing.normal_pad[2] * n0[2]).abs();
+            dist2 < 0.0625 && cn > 0.985 && (existing.center_area[3] - area).abs() < existing.center_area[3] * 0.35
+        });
+        if duplicate {
+            continue;
+        }
+        candidates.push(PtPortal {
+            center_area: [center[0], center[1], center[2], area],
+            u_half: [u_axis[0] * hu, u_axis[1] * hu, u_axis[2] * hu, hu],
+            v_half: [v_axis[0] * hv, v_axis[1] * hv, v_axis[2] * hv, hv],
+            normal_pad: [n0[0], n0[1], n0[2], 0.0],
+        });
+    }
+    candidates.sort_by(|a, b| b.center_area[3].total_cmp(&a.center_area[3]));
+    candidates.truncate(PATHTRACE_MAX_PORTALS);
+    candidates
+}
 
 /// Hash determinístico PCG32 sobre `u32`.
 #[must_use]
@@ -356,5 +625,36 @@ mod tests {
             }
             assert_eq!(next_y, h);
         }
+    }
+
+    #[test]
+    fn portais_agrupam_vidro_coplanar_e_escalonam_lotes_pos_aa() {
+        assert_eq!(std::mem::size_of::<PtPortal>(), 64);
+        assert_eq!(std::mem::size_of::<PtPortalsUniform>(), 1040);
+
+        let positions = vec![
+            [0.0, 0.0, 1.0],
+            [2.0, 0.0, 1.0],
+            [2.0, 0.0, 2.5],
+            [0.0, 0.0, 2.5],
+        ];
+        let indices = vec![0, 1, 2, 0, 2, 3];
+        let glass = crate::rt::GpuTriSurface {
+            albedo_metal: [0.9, 0.95, 1.0, 0.1],
+            emissive_flags: [0.0, 0.0, 0.0, 7.5],
+            normal_pad: [0.0, 1.0, 0.0, 0.05],
+        };
+        let portals = extract_window_portals(&positions, &indices, &[glass, glass]);
+        assert_eq!(portals.len(), 1);
+        assert!((portals[0].center_area[3] - 3.0).abs() < 1e-4, "area={}", portals[0].center_area[3]);
+        assert!((portals[0].center_area[0] - 1.0).abs() < 1e-4);
+        assert!((portals[0].center_area[2] - 1.75).abs() < 1e-4);
+
+        // Escala de lotes pós-AA: respeita 4 spp nos 4 passos Halton e acelera para até 16 spp depois.
+        assert_eq!(capture_batch_spp(103, 4, 16, 0, true, 0, CAPTURE_AA_SUBPIXEL_BATCHES), 4);
+        assert_eq!(capture_batch_spp(103, 4, 16, 8, true, 2, CAPTURE_AA_SUBPIXEL_BATCHES), 4);
+        assert_eq!(capture_batch_spp(103, 4, 16, 16, true, 4, CAPTURE_AA_SUBPIXEL_BATCHES), 16);
+        assert_eq!(capture_batch_spp(103, 4, 16, 96, true, 9, CAPTURE_AA_SUBPIXEL_BATCHES), 7);
+        assert_eq!(capture_batch_spp(103, 4, 16, 4, false, 1, CAPTURE_AA_SUBPIXEL_BATCHES), 12);
     }
 }
