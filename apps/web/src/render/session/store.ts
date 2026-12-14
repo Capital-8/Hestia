@@ -148,6 +148,17 @@ export class RenderSessionStore extends RenderSessionBase {
     this.pausas.fecharGaleria();
   }
 
+  /** Pausa/retoma imediatamente o despacho de GPU no backend (minimizar, ocultar ou blur da janela). */
+  pausarPreviaGpu(): void {
+    this.gpuPausadaPorJanela = true;
+    this.sincronizarPausaBackend();
+  }
+
+  retomarPreviaGpu(): void {
+    this.gpuPausadaPorJanela = false;
+    this.sincronizarPausaBackend();
+  }
+
   // ── settings, cena e deltas ──────────────────────────────────────────────
 
   /** Hash do settings corrente (`settingsHash` canônico) — dedupe de envios no host (W72). */
@@ -383,6 +394,7 @@ export class RenderSessionStore extends RenderSessionBase {
     this.limparTimers();
     this.controle.limpar();
     if (jobVivo && !jobVivo.terminal) this.transporte.enviar({ t: 'render.cancel', jobId: jobVivo.jobId });
+    if (this.backendInfo.estado === 'pronta') this.transporte.enviar({ t: 'render.preview.pause' });
     this.estadoAtual = 'idle';
     this.pausa = null;
     this.resultado = null;

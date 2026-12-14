@@ -93,6 +93,8 @@ export const RENDER_REQUIRED_CAPABILITY: Readonly<Record<string, readonly string
   'render.job.stop': ['render.control'],
   'render.job.pause': ['render.control'],
   'render.job.resume': ['render.control'],
+  'render.preview.pause': ['render.control'],
+  'render.preview.resume': ['render.control'],
   'render.still.request': ['render.still'],
   'render.panorama.request': ['render.panorama'],
   'render.video.request': ['render.video'],
@@ -548,6 +550,8 @@ export interface RenderJobStopMsg extends Envelope { t: 'render.job.stop'; jobId
 /** G-video: pausar e retomar o job de vídeo entre quadros. */
 export interface RenderJobPauseMsg extends Envelope { t: 'render.job.pause'; jobId: string }
 export interface RenderJobResumeMsg extends Envelope { t: 'render.job.resume'; jobId: string }
+export interface RenderPreviewPauseMsg extends Envelope { t: 'render.preview.pause' }
+export interface RenderPreviewResumeMsg extends Envelope { t: 'render.preview.resume' }
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Contrato v2 (aditivo): viewport, delta de cena, estado e estatísticas

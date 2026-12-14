@@ -10,6 +10,8 @@ pub fn aplicar_rect(_rect: RectCss) -> bool {
     false
 }
 
+pub fn definir_foco_janela(_focado: bool) {}
+
 #[must_use]
 pub fn esta_ativo() -> bool {
     false

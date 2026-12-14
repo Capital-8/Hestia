@@ -232,6 +232,9 @@ export function validateMessageShape(
     case 'render.job.resume':
       if (!validJobId(value.jobId)) out.push(bad('jobId', 'render.job.resume exige jobId válido'));
       break;
+    case 'render.preview.pause':
+    case 'render.preview.resume':
+      break;
     case 'render.pick':
       if (!isNum(value.x) || value.x < 0 || value.x > 1) out.push(bad('x', 'render.pick.x fora de 0..=1'));
       if (!isNum(value.y) || value.y < 0 || value.y > 1) out.push(bad('y', 'render.pick.y fora de 0..=1'));

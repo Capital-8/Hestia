@@ -37,7 +37,7 @@ mod x11;
 #[path = "stub.rs"]
 mod ativo;
 
-pub use ativo::{encerrar, esta_ativo, iniciar_em_processo, parar_host, porta_embutida};
+pub use ativo::{definir_foco_janela, encerrar, esta_ativo, iniciar_em_processo, parar_host, porta_embutida};
 
 /// Bancada manual (`HESTIA_NATIVO_BANCO`): só existe com a feature `render-nativo` no Linux.
 pub fn banco_se_pedido(app: tauri::AppHandle) {

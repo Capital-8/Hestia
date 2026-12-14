@@ -605,6 +605,8 @@ export class IntegracaoRenderView {
       definirModo: (modo) => store.definirModo(modo),
       abaOculta: () => store.abaOculta(),
       abaVisivel: () => store.abaVisivel(),
+      pausarPreviaGpu: () => store.pausarPreviaGpu(),
+      retomarPreviaGpu: () => store.retomarPreviaGpu(),
     };
     return this.adaptador;
   }

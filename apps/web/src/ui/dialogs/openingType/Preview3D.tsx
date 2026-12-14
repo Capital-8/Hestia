@@ -60,9 +60,12 @@ export function Preview3D({
     if (canvas.parentElement !== el) el.appendChild(canvas);
     renderer.shadowMap.enabled = false;
     let frame = 0;
+    let disposed = false;
     let lastW = 0;
     let lastH = 0;
     const draw = (): void => {
+      frame = 0;
+      if (disposed) return;
       const w = Math.max(1, el.clientWidth);
       const h = Math.max(1, el.clientHeight);
       if (w !== lastW || h !== lastH) {
@@ -73,9 +76,13 @@ export function Preview3D({
         scene.orbit.setAspect(w, h);
       }
       renderer.render(scene.scene, scene.orbit.camera);
-      frame = requestAnimationFrame(draw);
     };
-    draw();
+    const schedule = (): void => {
+      if (!disposed && !frame) frame = requestAnimationFrame(draw);
+    };
+    schedule();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(schedule) : null;
+    ro?.observe(el);
     let drag: { x: number; y: number } | null = null;
     const down = (e: PointerEvent): void => {
       if (e.button !== 0) return;
@@ -86,6 +93,7 @@ export function Preview3D({
       if (!drag) return;
       scene.orbit.orbit(e.clientX - drag.x, e.clientY - drag.y);
       drag = { x: e.clientX, y: e.clientY };
+      schedule();
     };
     const up = (e: PointerEvent): void => {
       drag = null;
@@ -94,6 +102,7 @@ export function Preview3D({
     const wheel = (e: WheelEvent): void => {
       e.preventDefault();
       scene.orbit.zoom(e.deltaY);
+      schedule();
     };
     el.addEventListener('pointerdown', down);
     el.addEventListener('pointermove', move);
@@ -101,8 +110,10 @@ export function Preview3D({
     el.addEventListener('pointercancel', up);
     el.addEventListener('wheel', wheel, { passive: false });
     return () => {
+      disposed = true;
+      ro?.disconnect();
       if (fit > 0) camera.current = { azimuth: scene.orbit.azimuth, elevation: scene.orbit.elevation, factor: scene.orbit.distance / fit, typeId: type.id };
-      cancelAnimationFrame(frame);
+      if (frame) cancelAnimationFrame(frame);
       el.removeEventListener('pointerdown', down);
       el.removeEventListener('pointermove', move);
       el.removeEventListener('pointerup', up);

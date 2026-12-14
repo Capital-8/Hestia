@@ -411,6 +411,10 @@ pub struct PreviewRenderer {
     warmup_hit: bool,
     /// Último quadro lido da prévia (pixels RGBA8 como publicados); a captura o usa como fundo.
     ultimo_quadro: Option<QuadroBase>,
+    /// `true` após fechar o refino em repouso; zera ao mudar câmera, cena, ajustes ou retomar captura.
+    converged: bool,
+    /// `true` quando a interface pediu pausa da prévia (aba fechada/inativa, app oculto ou minimizado).
+    paused: bool,
 }
 
 impl PreviewRenderer {
@@ -538,6 +542,8 @@ impl PreviewRenderer {
             aquecimento: Aquecimento::novo("captura"),
             aquecimento_armado: true,
             warmup_hit,
+            converged: false,
+            paused: false,
         })
     }
 
@@ -609,6 +615,8 @@ impl PreviewRenderer {
             aquecimento: Aquecimento::novo("captura"),
             aquecimento_armado: true,
             warmup_hit: false,
+            converged: false,
+            paused: false,
         })
     }
 
@@ -646,6 +654,8 @@ impl PreviewRenderer {
         self.settings_cache = None;
         self.rendered = 0;
         self.warmup_hit = true;
+        self.converged = false;
+        self.paused = false;
     }
 
     /// Extrai o `FrameGraph` quente ao encerrar uma conexão temporária para reutilizá-lo na reconexão.
@@ -724,6 +734,29 @@ impl PreviewRenderer {
     #[must_use]
     pub fn aguardando_leitura(&self) -> bool {
         !self.submissoes.is_empty()
+    }
+
+    /// Pausa ou retoma o despacho de quadros GPU sem descartar o `FrameGraph` nem o último quadro.
+    pub fn set_paused(&mut self, paused: bool) {
+        if self.paused == paused {
+            return;
+        }
+        self.paused = paused;
+        if paused {
+            self.gate.settle(false);
+        } else if !self.converged {
+            self.gate.rearm();
+        }
+    }
+
+    #[must_use]
+    pub const fn is_paused(&self) -> bool {
+        self.paused
+    }
+
+    #[must_use]
+    pub const fn is_converged(&self) -> bool {
+        self.converged
     }
 
     /// `true` enquanto câmera/cena acabou de se mover (< 0,25 s do último repouso).
@@ -835,6 +868,7 @@ impl PreviewRenderer {
         if let Some(size) = step.resize {
             native.size = size;
             native.converged = false;
+            self.converged = false;
             // O resize do grafo e o `configure` da swapchain acontecem no ponto de redimensionar
             // do tique (uma vez). Os históricos (TAA, acumulação) morrem com os alvos: o refino
             // em repouso recomeça, como numa mudança de câmera.
@@ -887,6 +921,10 @@ impl PreviewRenderer {
         if self.native_step(input.now_ms) {
             return Ok(self.sink.take_ws_frame());
         }
+        // Quando a aba/janela está pausada, só drena leituras já em voo acima sem submeter trabalho novo à GPU.
+        if self.paused {
+            return Ok(self.sink.take_ws_frame());
+        }
         // W75: a 1ª prévia já saiu; o grafo da captura começa a ser preparado fora do laço.
         if self.rendered > 0 {
             self.agendar_aquecimento();
@@ -921,6 +959,7 @@ impl PreviewRenderer {
             self.idle_capture_seed = None;
             self.descartar_antes_seq = self.proxima_seq;
             self.gate.rearm();
+            self.converged = false;
             if let Some(native) = self.native.as_mut() {
                 native.converged = false;
             }
@@ -951,6 +990,7 @@ impl PreviewRenderer {
         let settings_uniforme = settings_mudou_apenas && !camera_movel && input.settings_class.is_some_and(|c| !c.is_rebuild());
         if camera_movel || mudanca_chave {
             self.idle_capture_seed = None;
+            self.converged = false;
             if let Some(native) = self.native.as_mut() {
                 native.converged = false;
             }
@@ -1009,7 +1049,8 @@ impl PreviewRenderer {
         if let (Some(native), Some((ms, _, _, _))) = (self.native.as_mut(), amostra) {
             native.last_gpu_ms = Some(ms);
         }
-        if concluido_parado && self.native.is_some() {
+        if concluido_parado {
+            self.converged = true;
             self.gate.settle(false);
             return Ok(self.sink.take_ws_frame());
         }
@@ -1065,7 +1106,7 @@ impl PreviewRenderer {
         // Durante refino em repouso mantém no máximo 1 quadro caro em voo: sobram ≥ 2 slots livres
         // no anel para que retomar movimento nunca bloqueie esperando GPU.
         if plano_repouso.em_repouso() && !self.submissoes.is_empty() {
-            if !self.native.as_ref().is_some_and(|native| native.converged) {
+            if !self.converged && !self.paused && !self.native.as_ref().is_some_and(|native| native.converged) {
                 self.gate.rearm();
             }
             return Ok(self.sink.take_ws_frame());
@@ -1133,16 +1174,15 @@ impl PreviewRenderer {
                 .join(","),
         });
         // W32 + G-repouso: continua admitindo a mesma chave até convergir nuvens/exposição/GI e amostras em repouso.
-        // Prévia nativa: convergido (teto da escada de refino atingido) não desenha mais nada até a
-        // próxima mudança (hash da cena/câmera/ajustes) ou `Expose`; a GPU fica em repouso. Nos
-        // canais antigos o teto de `PREVIEW_SETTLE_MAX_FRAMES` (300 quadros) continua valendo.
+        // Ao fechar a escada de refino (nativo, shm ou ws), para de despachar trabalho até haver mudança.
         let concluido_agora = self.repouso.concluido(&config_repouso);
-        let convergido_nativo = self.native.is_some() && concluido_agora && plano_repouso.estagio != EstagioRepouso::Movendo;
+        let convergido_agora = concluido_agora && plano_repouso.estagio != EstagioRepouso::Movendo;
+        self.converged = convergido_agora;
         self.gate
-            .settle((frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_nativo);
+            .settle((frame.stats.settling || (plano_repouso.em_repouso() && !concluido_agora)) && !convergido_agora);
         if let Some(native) = self.native.as_mut() {
-            native.last_settling = frame.stats.settling && !convergido_nativo;
-            native.converged = convergido_nativo;
+            native.last_settling = frame.stats.settling && !convergido_agora;
+            native.converged = convergido_agora;
             if plano_repouso.em_repouso() {
                 let amostras_agora = self.repouso.amostras_acumuladas().min(alvo_amostras);
                 native.last_state = Some((false, !concluido_agora, amostras_agora, alvo_amostras));
@@ -1218,6 +1258,7 @@ impl PreviewRenderer {
         self.ultima_pose = None;
         self.gate.settle(false);
         self.gate.rearm();
+        self.converged = false;
         // W75: o grafo pré-aquecido foi consumido pela captura; arma outro para a próxima.
         self.aquecimento_armado = true;
     }
@@ -1777,5 +1818,44 @@ mod tests {
             resolver_escala_preview_pct(alto_orc, 67, None, 1.0, false, 100, true, true, render_core::settings::PreviewQuality::Balanced,),
             75
         );
+    }
+
+    #[test]
+    fn pausa_e_convergencia_do_repouso_param_admissao_no_portao_sem_modo_nativo() {
+        let mut gate = PreviewGate::new(JANELA_DOS_TESTES_MS);
+        let k = key(7, 2, 1);
+        assert!(gate.admit(0, k));
+        gate.settle(true);
+        assert!(gate.admit(33, k));
+
+        // Ao entrar em pausa ou convergir sem modo nativo, `settle(false)` zera e o gate para
+        // de admitir a mesma chave até `rearm()` na retomada ou uma nova chave.
+        gate.settle(false);
+        assert!(!gate.admit(66, k));
+        assert!(!gate.admit(1_000, k));
+
+        // Retomar sem convergência rearma o portão para desenhar na hora.
+        gate.rearm();
+        assert!(gate.admit(1_000, k));
+
+        // O refino em repouso atinge `concluido` no estágio final e zera ao mudar estado.
+        let mut cfg = RefinoConfig::default();
+        cfg.atraso_inicial_ms = 250;
+        cfg.max_quadros = 3;
+        let mut repouso = RefinoRepouso::novo();
+        let inicio = repouso.observar(0, false, &cfg);
+        assert_eq!(inicio.estagio, EstagioRepouso::Movendo);
+        assert!(!repouso.concluido(&cfg));
+        let a = repouso.observar(300, false, &cfg);
+        assert!(a.estagio.em_repouso() && !a.plano.concluido);
+        for _ in 0..3 {
+            repouso.registrar_quadro_submetido();
+        }
+        let fim = repouso.observar(350, false, &cfg);
+        assert!(fim.plano.concluido && fim.estagio != EstagioRepouso::Movendo);
+        assert!(repouso.concluido(&cfg));
+        let retomou = repouso.observar(366, true, &cfg);
+        assert_eq!(retomou.estagio, EstagioRepouso::Movendo);
+        assert!(!repouso.concluido(&cfg));
     }
 }

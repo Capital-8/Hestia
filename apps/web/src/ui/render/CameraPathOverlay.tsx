@@ -35,9 +35,12 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
 
   useEffect(() => {
     if (typeof window === 'undefined' || keyframes.length === 0) return;
-    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+    let disposed = false;
     let lastSig = '';
-    const tick = (): void => {
+    const check = (): void => {
+      timerId = null;
+      if (disposed || (typeof document !== 'undefined' && document.hidden)) return;
       const c = cameraAtual();
       // units-ok: chave de cache da camera para comparacao de quadro
       const sig = `${c.position.x.toFixed(2)},${c.position.y.toFixed(2)},${c.position.z.toFixed(2)}|${c.target.x.toFixed(2)},${c.target.y.toFixed(2)},${c.target.z.toFixed(2)}|${c.fovY.toFixed(3)}`;
@@ -45,10 +48,25 @@ export const CameraPathOverlay = memo(function CameraPathOverlay({
         lastSig = sig;
         setCamSnapshot(c);
       }
-      rafId = window.requestAnimationFrame(tick);
+      timerId = setTimeout(check, 120);
     };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
+    const onVis = (): void => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (timerId !== null) {
+          clearTimeout(timerId);
+          timerId = null;
+        }
+      } else if (timerId === null && !disposed) {
+        check();
+      }
+    };
+    check();
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
+    return () => {
+      disposed = true;
+      if (timerId !== null) clearTimeout(timerId);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
+    };
   }, [cameraAtual, keyframes.length]);
 
   if (keyframes.length === 0 || width <= 0 || height <= 0) return null;

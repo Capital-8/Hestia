@@ -1,6 +1,7 @@
 //! Ciclo de vida da prévia nativa no Linux X11: janela filha + host do render dentro do app.
 
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::time::Duration;
@@ -38,8 +39,20 @@ fn ultimo_rect() -> MutexGuard<'static, Option<RectCss>> {
         .unwrap_or_else(std::sync::PoisonError::into_inner)
 }
 
-pub fn aplicar_rect(rect: RectCss) -> bool {
+static JANELA_FOCADA: AtomicBool = AtomicBool::new(true);
+
+/// Atualiza se a janela principal está em foco/visível e pausa a superfície nativa ao desfocar/minimizar.
+pub fn definir_foco_janela(focado: bool) {
+    JANELA_FOCADA.store(focado, Ordering::Relaxed);
+    if let Some(e) = estado().as_ref() {
+        let visivel = focado && ultimo_rect().as_ref().is_some_and(|r| r.visible);
+        e.apresentador.shared.set_visible(visivel);
+    }
+}
+
+pub fn aplicar_rect(mut rect: RectCss) -> bool {
     *ultimo_rect() = Some(rect.clone());
+    rect.visible = rect.visible && JANELA_FOCADA.load(Ordering::Relaxed);
     match estado().as_ref() {
         Some(e) => {
             e.apresentador.aplicar(rect);

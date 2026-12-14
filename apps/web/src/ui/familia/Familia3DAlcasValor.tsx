@@ -24,20 +24,43 @@ export function Familia3DAlcasValor({ visualizadorRef, familia, env }: {
 
   useEffect(() => {
     let quadro = 0;
+    let parado = false;
+    const cache = new Map<string, string>();
     const laco = (): void => {
+      quadro = 0;
+      if (parado || (typeof document !== 'undefined' && document.hidden)) return;
       const v = visualizadorRef.current;
       for (const a of alcas) {
         const el = refs.current.get(a.id);
         if (el === undefined) continue;
         const pt = v?.projetarPonto(a.posicao) ?? null;
-        if (pt === null) { el.style.visibility = 'hidden'; continue; }
-        el.style.visibility = 'visible';
-        el.style.transform = `translate(${Math.round(pt.x + 14)}px, ${Math.round(pt.y - 30)}px)`;
+        const next = pt === null ? 'H' : `${Math.round(pt.x + 14)},${Math.round(pt.y - 30)}`;
+        if (cache.get(a.id) !== next) {
+          cache.set(a.id, next);
+          if (pt === null) {
+            el.style.visibility = 'hidden';
+          } else {
+            el.style.visibility = 'visible';
+            el.style.transform = `translate(${Math.round(pt.x + 14)}px, ${Math.round(pt.y - 30)}px)`;
+          }
+        }
       }
       quadro = requestAnimationFrame(laco);
     };
-    quadro = requestAnimationFrame(laco);
-    return () => cancelAnimationFrame(quadro);
+    const onVis = (): void => {
+      if (typeof document !== 'undefined' && document.hidden) {
+        if (quadro) { cancelAnimationFrame(quadro); quadro = 0; }
+      } else if (!parado && !quadro) {
+        quadro = requestAnimationFrame(laco);
+      }
+    };
+    if (typeof document === 'undefined' || !document.hidden) quadro = requestAnimationFrame(laco);
+    if (typeof document !== 'undefined') document.addEventListener('visibilitychange', onVis);
+    return () => {
+      parado = true;
+      if (quadro) cancelAnimationFrame(quadro);
+      if (typeof document !== 'undefined') document.removeEventListener('visibilitychange', onVis);
+    };
   }, [alcas, visualizadorRef]);
 
   if (alcas.length === 0) return null;

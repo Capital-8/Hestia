@@ -541,6 +541,7 @@ pub struct Dispatch {
     highlight: Option<HighlightState>,
     highlight_rev: u32,
     job: Option<String>,
+    preview_paused: bool,
     resync_id: u64,
     stats: DispatchStats,
 }
@@ -561,6 +562,7 @@ impl Dispatch {
             highlight: None,
             highlight_rev: 0,
             job: None,
+            preview_paused: false,
             resync_id: 0,
             stats: DispatchStats::default(),
         }
@@ -580,6 +582,7 @@ impl Dispatch {
         self.sequencer = Sequencer::default();
         self.heartbeat = Heartbeat::new(now_ms);
         self.camera.rebase(now_ms);
+        self.preview_paused = false;
         outcome
     }
 
@@ -594,6 +597,7 @@ impl Dispatch {
         self.overrides = OverrideStore::new();
         self.perf_override = None;
         self.highlight = None;
+        self.preview_paused = false;
         self.phase = SessionPhase::AwaitingScene;
         self.first_scene = false;
     }
@@ -628,6 +632,15 @@ impl Dispatch {
     #[must_use]
     pub fn job_active(&self) -> bool {
         self.job.is_some()
+    }
+
+    pub fn set_preview_paused(&mut self, paused: bool) {
+        self.preview_paused = paused;
+    }
+
+    #[must_use]
+    pub const fn preview_paused(&self) -> bool {
+        self.preview_paused
     }
 
     #[must_use]
@@ -999,5 +1012,22 @@ mod tests {
         assert_eq!(dispatch.check_pins(&state, pins), Err(PinError::Busy));
         assert_eq!(PinError::Busy.code(), "busy");
         assert!(PinError::Busy.retryable());
+    }
+
+    #[test]
+    fn preview_pause_reseta_em_nova_sessao_e_nao_bloqueia_job() {
+        let mut dispatch = Dispatch::new(0);
+        assert!(!dispatch.preview_paused());
+        dispatch.set_preview_paused(true);
+        assert!(dispatch.preview_paused());
+        assert!(!dispatch.job_active());
+
+        dispatch.begin_session(100);
+        assert!(!dispatch.preview_paused());
+
+        dispatch.set_preview_paused(true);
+        let mut state = SceneState::default();
+        assert_eq!(dispatch.begin_connection(&mut state, 200), None);
+        assert!(!dispatch.preview_paused());
     }
 }

@@ -1472,6 +1472,34 @@ impl RenderJobResumeMsg {
     }
 }
 
+/// Pausa a prévia ao vivo enquanto a aba fica inativa, fechada ou minimizada (aditivo).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPreviewPauseMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+}
+
+impl RenderPreviewPauseMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
+/// Retoma a prévia ao vivo ao voltar para a aba ou restaurar o foco da janela (aditivo).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderPreviewResumeMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+}
+
+impl RenderPreviewResumeMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        Ok(())
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Pedido de vídeo por cenas (`render.video.request`, aditivo, G-video)
 // ---------------------------------------------------------------------------
@@ -2416,5 +2444,24 @@ mod samples_tests {
 
         let perf_bad = r#"{"t":"render.perf.set","seq":17,"minScalePct":40}"#;
         assert!(crate::envelope::decode_str(perf_bad, &crate::ProtocolLimits::desktop()).is_err());
+    }
+
+    #[test]
+    fn preview_pause_resume_roundtrip_and_capabilities() {
+        let pause = crate::envelope::Message::PreviewPause(RenderPreviewPauseMsg { envelope: envelope(18) });
+        let raw_pause = pause.encode_canonical_string().unwrap();
+        assert!(raw_pause.contains("\"t\":\"render.preview.pause\""));
+        let dec_pause = crate::envelope::decode_str(&raw_pause, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(dec_pause, pause);
+        assert!(dec_pause.check_capability(&["render.control".to_owned()]).is_ok());
+        assert!(dec_pause.check_capability(&[]).is_err());
+
+        let resume = crate::envelope::Message::PreviewResume(RenderPreviewResumeMsg { envelope: envelope(19) });
+        let raw_resume = resume.encode_canonical_string().unwrap();
+        assert!(raw_resume.contains("\"t\":\"render.preview.resume\""));
+        let dec_resume = crate::envelope::decode_str(&raw_resume, &crate::ProtocolLimits::desktop()).unwrap();
+        assert_eq!(dec_resume, resume);
+        assert!(dec_resume.check_capability(&["render.control".to_owned()]).is_ok());
+        assert!(dec_resume.check_capability(&[]).is_err());
     }
 }
