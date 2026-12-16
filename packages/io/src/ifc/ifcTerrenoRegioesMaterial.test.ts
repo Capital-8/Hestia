@@ -54,9 +54,11 @@ function projetoComRegioes(): Project {
         id: 'mat_deck_terreno',
         name: 'Deck Madeira',
         color: '#8b5a2b',
-        roughness: 0.7,
+        hatch: 'none',
         opacity: 1,
         gloss: 0.2,
+        cost: 0,
+        unit: 'm2',
       },
     },
     elements: {
