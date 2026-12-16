@@ -1,8 +1,11 @@
-import { forwardRef, useImperativeHandle, useRef } from 'react';
+import { forwardRef, useImperativeHandle, useLayoutEffect, useRef } from 'react';
 import { worldToScreen, type LabelOp, type Viewport } from '@hestia/render';
 
 /** Rótulos da planta (DOM sobre o canvas): etiquetas de tipo, cotas e textos de anotação (decisão 0019). */
-export interface PlanLabelsHandle { syncView(v: Viewport): void; }
+export interface PlanLabelsHandle {
+  /** Posiciona a camada na vista. `atuais`: os rótulos do zoom corrente (mesma estrutura dos renderizados); ausente = os renderizados. */
+  syncView(v: Viewport, atuais?: readonly LabelOp[]): void;
+}
 
 /** Margem (px) em torno da vista onde um rótulo ainda é montado: evita "pop" na borda ao arrastar. */
 export const MARGEM_ROTULO_PX = 96;
@@ -66,13 +69,16 @@ export function rotuloVisivelNaVista(l: LabelOp, v: Viewport, margem = MARGEM_RO
 export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: Viewport | null }>(function PlanLabels({ labels, v }, ref) {
   const nodes = useRef<Array<HTMLSpanElement | null>>([]);
   const masks = useRef<Array<SVGPolygonElement | null>>([]);
+  const ultimaVista = useRef<Viewport | null>(null);
+  const atuaisRef = useRef<readonly LabelOp[] | undefined>(undefined);
   /** Última visibilidade aplicada por índice: evita escrever `display` a cada quadro. */
   const visiveis = useRef<boolean[]>([]);
   const masksVisiveis = useRef<boolean[]>([]);
-  useImperativeHandle(ref, () => ({
-    syncView(view) {
+  const aplicar = (view: Viewport, atuais: readonly LabelOp[]): void => {
+      ultimaVista.current = view;
+      atuaisRef.current = atuais;
       let mostrados = 0;
-      labels.forEach((label, i) => {
+      atuais.forEach((label, i) => {
         if (label.maskBoundary) {
           const mask = masks.current[i];
           if (!mask) return;
@@ -97,10 +103,28 @@ export const PlanLabels = forwardRef<PlanLabelsHandle, { labels: LabelOp[]; v: V
         mostrados++;
         const screen = worldToScreen(view, label.at);
         // `left`/`top` ficam em 0: a posição fracionária vai no `translate3d`, composta no mesmo passo da rotação.
+        // Corpo, largura e deslocamento dependem do zoom: entram aqui, não na árvore do React (que não refaz a cada quadro).
+        if (label.fontPx !== undefined) {
+          const fonte = `${label.fontPx}px`;
+          if (node.style.fontSize !== fonte) node.style.fontSize = fonte;
+          if (label.widthPx !== undefined) {
+            const largura = `${label.widthPx}px`;
+            if (node.style.width !== largura) node.style.width = largura;
+          }
+        }
         node.style.transform = transformDoRotulo(label, screen.x + (label.dx ?? 0), screen.y + (label.dy ?? 0));
       });
-    },
+  };
+  const aplicarRef = useRef(aplicar);
+  aplicarRef.current = aplicar;
+  useImperativeHandle(ref, () => ({
+    syncView(view, atuais) { aplicarRef.current(view, atuais ?? labels); },
   }), [labels]);
+  // A árvore do React é refeita só quando rótulos ou tamanho mudam e nasce com a vista antiga: reposiciona na vista de agora.
+  useLayoutEffect(() => {
+    const vista = ultimaVista.current ?? v;
+    if (vista) aplicar(vista, atuaisRef.current && atuaisRef.current.length === labels.length ? atuaisRef.current : labels);
+  });
   return (
     <div className="labels" aria-hidden="true">
       {v && labels.some((l) => l.maskBoundary) ? (
