@@ -73,6 +73,20 @@ export type FormaCorpo =
   /** Mesclagem entre dois perfis ao longo de +Z (redução, cone, transição redondo → retangular). */
   | { tipo: 'transicao'; perfilA: Perfil; perfilB: Perfil; comprimento: Expr; desvio?: Ponto2 }
   /** Malha importada (GLB/glTF/OBJ/SKP) normalizada em [0..dx]×[0..dy]×[0..dz] m com estiramento por zonas (F6). */
+  /**
+   * Malha EDITÁVEL de polígonos (0.3.0, etapa C): `vertices` x,y,z NORMALIZADOS pelas medidas, `faces` com índices de vértice
+   * (anti-horário visto de fora), `vincos` com sharpness por aresta "a-b" e `subdivisao` 0..3 (Catmull-Clark). Ver `malhaEditavel.ts`.
+   */
+  | {
+      tipo: 'malhaEditavel';
+      largura: Expr;
+      profundidade: Expr;
+      altura: Expr;
+      vertices: number[];
+      faces: number[][];
+      vincos?: Record<string, number>;
+      subdivisao?: number;
+    }
   | {
       tipo: 'malha';
       largura: Expr;

@@ -44,6 +44,8 @@ export type FormaCorpoResolvida =
       indices: number[];
       dimensaoBase: [number, number, number];
       ancoras?: AncoraMalha;
+      /** Verdadeiro: `normais` já vêm prontas (malha editável) e não são recalculadas por vértice compartilhado. */
+      normaisProntas?: boolean;
     };
 
 export interface CorpoResolvido {

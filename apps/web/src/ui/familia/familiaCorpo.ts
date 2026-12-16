@@ -28,7 +28,7 @@ export type ChaveI18n = Parameters<ReturnType<typeof useT>['t']>[0];
 export type Receita = (rascunho: Familia) => string | null;
 type Registro = Record<string, unknown>;
 
-export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha'];
+export const TIPOS_FORMA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha', 'malhaEditavel'];
 
 /** Formas que saem da faixa do editor de móveis no grupo "Formas" (as cinco da ficha, sem a mesclada). */
 export const FORMAS_FAIXA: readonly TipoForma[] = ['extrusao', 'revolucao', 'varredura', 'transicao', 'malha'];
@@ -40,6 +40,7 @@ export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   varreduraMesclada: 'rebar',
   transicao: 'ramp',
   malha: 'cube',
+  malhaEditavel: 'cube',
 };
 
 export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
@@ -49,6 +50,7 @@ export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
   varreduraMesclada: 'fam_corpo_varredura_mesclada',
   transicao: 'fam_corpo_transicao',
   malha: 'fam_corpo_malha',
+  malhaEditavel: 'fam_me_titulo',
 };
 
 export const PAPEIS_CORPO: readonly PapelCorpo[] = ['generico', 'tubo', 'conexao', 'perfil', 'corpo', 'tampa', 'visor'];

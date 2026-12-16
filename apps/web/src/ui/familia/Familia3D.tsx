@@ -34,6 +34,8 @@ import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { useFachadaGesto } from './useFachadaGesto.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
+import { useEditorMalha } from './useEditorMalha.ts';
+import { converterPecaSelecionadaComAviso } from './malhaEditorEstado.ts';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -301,6 +303,7 @@ export function Familia3D({
   const arrastoGizmo = useGizmoAninhado(visualizadorRef, canvasRef, pecas, explodir);
   const cotaPeca = usePecaArrasto(visualizadorRef, canvasRef, familia, env, pecas, vaos, explodir);
   const gesto = useFachadaGesto(visualizadorRef, canvasRef, familia, env);
+  const textoMalha = useEditorMalha(visualizadorRef, canvasRef, corpos);
 
   const aoVista = (nome: Vista3D): void => {
     visualizadorRef.current?.vista(nome);
@@ -337,6 +340,7 @@ export function Familia3D({
     else if (id === 'mostrarTodasPecas') st.mostrarTodasPecas();
     else if (id === 'trocarPeca') st.set({ dialogo: 'trocarPeca' });
     else if (id === 'salvarVariacao') salvarVariacao();
+    else if (id === 'converterEditavel') converterPecaSelecionadaComAviso();
     setMenuPeca(null);
   };
 
@@ -356,6 +360,7 @@ export function Familia3D({
       variacao: t('cr_menu_variacao'),
       variacaoDica: t('cr_menu_variacao_dica'),
     }, pecasSel.length > 0),
+    { id: 'converterEditavel', label: t('fam_me_convertido'), disabled: sel === null, hint: t('fam_me_converter_dica') },
   ];
 
   return (
@@ -388,6 +393,11 @@ export function Familia3D({
             </div>
           )}
           <Familia3DCota estado={cotaPeca} />
+          {textoMalha !== null && (
+            <div className="fam3d-badge" role="status" aria-live="polite">
+              <span className="fam3d-badge-medida">{textoMalha}</span>
+            </div>
+          )}
           {sel === null && <Familia3DAlcasValor visualizadorRef={visualizadorRef} familia={familia} env={env} />}
           {gesto.texto !== null && (
             <div className={`fam3d-badge fam3d-badge-cota${gesto.invalido ? ' fam3d-badge-aviso' : ''}`} role="status" aria-live="polite">

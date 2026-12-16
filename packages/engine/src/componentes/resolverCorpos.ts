@@ -1,4 +1,4 @@
-import { LIMITES, LIMITES_CORPO, tentar, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
+import { LIMITES, LIMITES_CORPO, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
@@ -173,6 +173,35 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
         desvio = [metros(du), metros(dv)];
       }
       return { tipo: 'transicao', perfilA, perfilB, comprimento: metros(comprimento), desvio };
+    }
+    case 'malhaEditavel': {
+      const largura = positivo(forma.largura, env, onde('largura'), erros);
+      const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
+      const altura = positivo(forma.altura, env, onde('altura'), erros);
+      if (largura === null || profundidade === null || altura === null) return null;
+      const controle = { vertices: forma.vertices, faces: forma.faces, ...(forma.vincos !== undefined ? { vincos: forma.vincos } : {}) };
+      const motivo = problemaDaMalha(controle, forma.subdivisao ?? 0);
+      if (motivo !== null) {
+        erros.push({ onde: onde('vertices'), mensagem: motivo });
+        return null;
+      }
+      const tri = triangulosDaMalha(subdividir(controle, forma.subdivisao ?? 0), [metros(largura), metros(profundidade), metros(altura)]);
+      if (tri.indices.length / 3 > LIMITES_CORPO.triangulosPorCorpo) {
+        erros.push({ onde: onde('vertices'), mensagem: `a malha passa de ${LIMITES_CORPO.triangulosPorCorpo} triângulos` });
+        return null;
+      }
+      return {
+        tipo: 'malha',
+        largura: metros(largura),
+        profundidade: metros(profundidade),
+        altura: metros(altura),
+        posicoes: tri.positions,
+        normais: tri.normals,
+        indices: tri.indices,
+        // Posições já em metros: base = medida final, o estiramento fica como identidade.
+        dimensaoBase: [metros(largura), metros(profundidade), metros(altura)],
+        normaisProntas: true,
+      };
     }
     case 'malha': {
       const largura = positivo(forma.largura, env, onde('largura'), erros);

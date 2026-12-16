@@ -59,6 +59,11 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
   }
 }
 
+/** Malha do corpo no quadro DELE (sem origem, rotação, deformadores nem cortes): a base da conversão para malha editável. */
+export function malhaLocalDoCorpo(corpo: CorpoResolvido): Resultado {
+  return malhaDoCorpo(corpo);
+}
+
 function acrescentarNoQuadro(destino: Malha, m: Malha, indice: number): void {
   const base = destino.positions.length / 3;
   for (let i = 0; i < m.positions.length; i++) {

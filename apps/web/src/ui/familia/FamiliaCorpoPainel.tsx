@@ -1,7 +1,7 @@
 import { editarCorpo, excluirCorpo, criarCorpoPadrao, ehCategoriaDeMovel, refazerEstofado, temOpcoesDeMovel, type Corpo, type NivelDetalhe, type PapelCorpo, type VistaFamilia as VistaCorpo } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar, Lista } from '../kit/index.ts';
+import { Alternar, Botao, Lista } from '../kit/index.ts';
 import { FamiliaCorpoForma } from './FamiliaCorpoForma.tsx';
 import { CampoCorpo } from './FamiliaCorpoCampo.tsx';
 import { FamiliaCorpoMaterial } from './FamiliaCorpoMaterial.tsx';
@@ -19,6 +19,7 @@ import {
   type TipoForma,
 } from './familiaCorpo.ts';
 import { useFamilia } from './familiaStore.ts';
+import { converterCorpo } from './malhaEditorEstado.ts';
 import './familiaCorpo.css';
 
 /*
@@ -113,6 +114,9 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
             <button type="button" className="fam-bt" title={t('fam_ger_refazer_dica')} onClick={refazer}>{t('fam_ger_refazer_estofado')}</button>
           )}
           <button type="button" className="fam-bt" title={t('fam_corpo_excluir_dica')} onClick={excluir}>{t('fam_corpo_excluir')}</button>
+          {corpo.forma.tipo !== 'malhaEditavel' && (
+            <Botao title={t('fam_me_converter_dica')} onClick={() => setErro(converterCorpo(corpo.id))}>{t('fam_me_convertido')}</Botao>
+          )}
         </div>
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
       </div>

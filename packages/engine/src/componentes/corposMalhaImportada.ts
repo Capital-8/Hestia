@@ -95,6 +95,6 @@ export function malhaImportada(f: FormaMalha): Malha {
     );
   }
   saida.indices = f.indices.slice();
-  saida.normals = normaisPorVertice(saida.positions, saida.indices);
+  saida.normals = f.normaisProntas === true && f.normais?.length === f.posicoes.length ? f.normais.slice() : normaisPorVertice(saida.positions, saida.indices);
   return saida;
 }

@@ -111,7 +111,7 @@ function aplicarTravaNaForma(corpo: Corpo, alvo: AlvoTravaCorpo, expr: string): 
     return null;
   }
   const forma = corpo.forma;
-  if (forma.tipo === 'malha') {
+  if (forma.tipo === 'malha' || forma.tipo === 'malhaEditavel') {
     if (alvo === 'largura') { forma.largura = expr; return null; }
     if (alvo === 'comprimento') { forma.profundidade = expr; return null; }
     if (alvo === 'altura') { forma.altura = expr; return null; }
