@@ -1,4 +1,4 @@
-import { closestOnSegment, dist, type Vec2 } from '@hestia/geom';
+import { add, closestOnSegment, dist, dot, mul, perp, sub, type Vec2 } from '@hestia/geom';
 import {
   formatQuantity,
   insertSectionStep,
@@ -21,6 +21,7 @@ import {
 } from '@hestia/model';
 import type { GripHold } from './selectGrips.ts';
 import { langOf, t as translate } from './i18n.ts';
+import { lerComprimentoDigitado, pontoPorComprimento } from './desenhoPolilinha.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
 
 /** Alça da linha de corte/elevação: ponta `a`/`b`, vértice intermediário ou salto/degrau. */
@@ -183,12 +184,69 @@ function linePreview(v: SectionView, path: Vec2[], u: ReturnType<typeof unitsOf>
 /** Alça de ponta/vértice/salto da linha de corte/elevação: prévia ao vivo e gravação em um passo ao soltar. */
 export function sectionMarkHold(env: ToolEnv, g: SectionMarkGrip): GripHold {
   let point: Vec2 = g.at;
+  // Distância digitada grava na hora (um passo); depois disso o arrasto e a soltura não mudam mais nada.
+  let done = false;
   const viewOf = (): SectionView | undefined => env.project().views.find((v) => v.id === g.id);
   if (g.kind === 'end') return endHold(env, g, viewOf);
+  const commit = (): void => {
+    const v = viewOf();
+    if (!v) return;
+    const pathNow = sectionPath(env.project(), v);
+    const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
+    let ok = false;
+    if (g.kind === 'vertex') {
+      const vertices = (v.vertices ?? []).map((q) => ({ ...q }));
+      if (g.index < 0 || g.index >= vertices.length) return;
+      vertices[g.index] = point;
+      const simplified = simplifySectionVertices(a, b, vertices);
+      ok = commitPath(env, v, { vertices: simplified });
+    } else if (g.jog) {
+      const next = updateSectionJog(a, b, v.vertices ?? [], g.jog.vertexStart, point);
+      if (!next) return;
+      const simplified = simplifySectionVertices(a, b, next);
+      ok = commitPath(env, v, { vertices: simplified });
+    } else {
+      const step = insertSectionStep(a, b, v.vertices, g.segment, point, g.fraction);
+      if (!step) return;
+      const simplified = simplifySectionVertices(step.a, step.b, step.vertices);
+      const patch: { a?: Vec2; b?: Vec2; vertices?: Vec2[]; refs?: SectionView['refs'] } = { vertices: simplified };
+      if (step.movedA) patch.a = step.a;
+      if (step.movedB) patch.b = step.b;
+      if ((step.movedA || step.movedB) && v.refs) {
+        patch.refs = { ...v.refs, ...(step.movedA ? { a: undefined } : {}), ...(step.movedB ? { b: undefined } : {}) };
+      }
+      ok = commitPath(env, v, patch);
+    }
+    if (!ok) {
+      env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
+    }
+  };
+  /** Ponto a `v` da origem da alça, na direção atual: vértice a partir do próprio ponto; salto e degrau só perpendicular. */
+  const typedPoint = (v: number): Vec2 | null => {
+    if (g.kind === 'vertex') return pontoPorComprimento(g.at, point, v);
+    if (g.jog) {
+      const j = g.jog;
+      const s = dot(sub(point, j.baseStart), j.n) < 0 ? -1 : 1;
+      return add(j.baseStart, mul(j.n, s * v));
+    }
+    const viewNow = viewOf();
+    if (!viewNow) return null;
+    const pathNow = sectionPath(env.project(), viewNow);
+    const p0 = pathNow[g.segment], p1 = pathNow[g.segment + 1];
+    if (!p0 || !p1) return null;
+    const dseg = sub(p1, p0);
+    const l = Math.hypot(dseg.x, dseg.y);
+    if (l < 2 * SECTION_MIN_LENGTH) return null;
+    const n = perp({ x: dseg.x / l, y: dseg.y / l });
+    const off = dot(sub(point, p0), n);
+    const s = off < 0 ? -1 : 1;
+    return add(point, mul(n, s * v - off));
+  };
   return {
     at: g.at,
     keepsFocus: false,
     drag(_p, snap) {
+      if (done) return [];
       const v = viewOf();
       if (!v) return [];
       const pathNow = sectionPath(env.project(), v);
@@ -210,39 +268,20 @@ export function sectionMarkHold(env: ToolEnv, g: SectionMarkGrip): GripHold {
       const step = insertSectionStep(a, b, v.vertices, g.segment, point, g.fraction);
       return step ? linePreview(v, [step.a, ...step.vertices, step.b], u) : [];
     },
+    type(text) {
+      if (done) return false;
+      const d = lerComprimentoDigitado(env, text);
+      if (d === null) return false;
+      const next = typedPoint(d);
+      if (!next) return false;
+      point = next;
+      done = true;
+      commit();
+      return true;
+    },
     release() {
-      if (dist(point, g.at) <= 1e-6) return;
-      const v = viewOf();
-      if (!v) return;
-      const pathNow = sectionPath(env.project(), v);
-      const a = pathNow[0]!, b = pathNow[pathNow.length - 1]!;
-      let ok = false;
-      if (g.kind === 'vertex') {
-        const vertices = (v.vertices ?? []).map((q) => ({ ...q }));
-        if (g.index < 0 || g.index >= vertices.length) return;
-        vertices[g.index] = point;
-        const simplified = simplifySectionVertices(a, b, vertices);
-        ok = commitPath(env, v, { vertices: simplified });
-      } else if (g.jog) {
-        const next = updateSectionJog(a, b, v.vertices ?? [], g.jog.vertexStart, point);
-        if (!next) return;
-        const simplified = simplifySectionVertices(a, b, next);
-        ok = commitPath(env, v, { vertices: simplified });
-      } else {
-        const step = insertSectionStep(a, b, v.vertices, g.segment, point, g.fraction);
-        if (!step) return;
-        const simplified = simplifySectionVertices(step.a, step.b, step.vertices);
-        const patch: { a?: Vec2; b?: Vec2; vertices?: Vec2[]; refs?: SectionView['refs'] } = { vertices: simplified };
-        if (step.movedA) patch.a = step.a;
-        if (step.movedB) patch.b = step.b;
-        if ((step.movedA || step.movedB) && v.refs) {
-          patch.refs = { ...v.refs, ...(step.movedA ? { a: undefined } : {}), ...(step.movedB ? { b: undefined } : {}) };
-        }
-        ok = commitPath(env, v, patch);
-      }
-      if (!ok) {
-        env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
-      }
+      if (done || dist(point, g.at) <= 1e-6) return;
+      commit();
     },
   };
 }
@@ -253,10 +292,29 @@ function endHold(
   viewOf: () => SectionView | undefined,
 ): GripHold {
   let point: Vec2 = g.at;
+  let done = false;
+  const commit = (): void => {
+    const v = viewOf();
+    if (!v) return;
+    const pts = sectionPoints(env.project(), v);
+    const other = g.end === 'a' ? pts.b : pts.a;
+    if (dist(point, other) < SECTION_MIN_LENGTH) {
+      env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
+      return;
+    }
+    const nextA = g.end === 'a' ? point : pts.a;
+    const nextB = g.end === 'b' ? point : pts.b;
+    const vertices = simplifySectionVertices(nextA, nextB, v.vertices);
+    const refs = v.refs ? { ...v.refs, [g.end]: undefined } : undefined;
+    if (!commitPath(env, v, { ...(g.end === 'a' ? { a: point } : { b: point }), vertices, refs })) {
+      env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
+    }
+  };
   return {
     at: g.at,
     keepsFocus: false,
     drag(_p, snap) {
+      if (done) return [];
       const v = viewOf();
       if (!v) return [];
       const pts = sectionPoints(env.project(), v);
@@ -271,23 +329,22 @@ function endHold(
         { kind: 'label', at: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, text: formatQuantity(u, 'length', dist(a, b)) },
       ];
     },
-    release() {
-      if (dist(point, g.at) <= 1e-6) return;
+    type(text) {
+      if (done) return false;
       const v = viewOf();
-      if (!v) return;
+      if (!v) return false;
+      const d = lerComprimentoDigitado(env, text);
+      if (d === null) return false;
+      // Comprimento a partir da outra ponta, na direção atual do cursor (como o comprimento digitado da parede).
       const pts = sectionPoints(env.project(), v);
-      const other = g.end === 'a' ? pts.b : pts.a;
-      if (dist(point, other) < SECTION_MIN_LENGTH) {
-        env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
-        return;
-      }
-      const nextA = g.end === 'a' ? point : pts.a;
-      const nextB = g.end === 'b' ? point : pts.b;
-      const vertices = simplifySectionVertices(nextA, nextB, v.vertices);
-      const refs = v.refs ? { ...v.refs, [g.end]: undefined } : undefined;
-      if (!commitPath(env, v, { ...(g.end === 'a' ? { a: point } : { b: point }), vertices, refs })) {
-        env.say(translate(langOf(env), 'tl_msg_section_zero_grip'));
-      }
+      point = pontoPorComprimento(g.end === 'a' ? pts.b : pts.a, point, d);
+      done = true;
+      commit();
+      return true;
+    },
+    release() {
+      if (done || dist(point, g.at) <= 1e-6) return;
+      commit();
     },
   };
 }

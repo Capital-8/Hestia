@@ -5,7 +5,7 @@ import { ofertarMudancaDeDisciplina } from './ofertaDisciplina.ts';
 import { useSyncExternalStore } from 'react';
 import { CorteProvisorio } from './sectionLevelOptimistic.ts';
 import type { Vec2 } from '@hestia/geom';
-import { cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
+import { aoMudarKernelPendente, cotasAutomaticas, cotasAutomaticasSubstituidas, cotasSecaoAutomaticasSubstituidas, cotasVerticaisSecao, KernelPendente, LevelResolveCache, resolveRooms, servicoTerreno, subelementosDaCortina, temTerreno, type AutoCotaOptions, type AutoCotaSecaoOptions, type ResolvedLevel, type SectionResult } from '@hestia/engine';
 import {
   ProjectStore,
   copyLinkOf, syncWholeLinkCommand,
@@ -37,6 +37,7 @@ import {
 import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
+import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS } from './corteTentativa.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
 import { criarClienteResolucao } from './resolveWorker.ts';
 import { vperf } from './vperf.ts';
@@ -582,7 +583,7 @@ export class Editor {
     return this.sectionCache.get(id)?.value ?? null;
   }
 
-  private requestSection(id: Id): void {
+  private requestSection(id: Id, tentativa = 0): void {
     const project = this.project;
     if (this.sectionPending.get(id) === project) return;
     this.sectionPending.set(id, project);
@@ -610,8 +611,22 @@ export class Editor {
       },
       (e: unknown) => {
         if (this.sectionPending.get(id) === project) this.sectionPending.delete(id);
-        if (!(e instanceof ResolucaoCancelada)) console.error('corte', e);
-        else if (this.precalculando) this.agendarPrecalculoDeVistas();
+        if (e instanceof ResolucaoCancelada) {
+          if (this.precalculando) this.agendarPrecalculoDeVistas();
+          return;
+        }
+        // Falha (ex.: o kernel/geometria ainda não estavam prontos no worker): sem nova tentativa a vista ficava vazia
+        // até a próxima edição. Tenta de novo com espera crescente ou quando o kernel avisar; depois desiste e loga.
+        if (tentativa >= ESPERAS_CORTE_MS.length) { console.error('corte', e); return; }
+        agendarNovaTentativaDoCorte(
+          tentativa,
+          () => {
+            if (this.project !== project || !this.project.views.some((x) => x.id === id)) return;
+            if (this.sectionCache.get(id)?.project === project) return;
+            this.requestSection(id, tentativa + 1);
+          },
+          aoMudarKernelPendente,
+        );
       },
     );
   }

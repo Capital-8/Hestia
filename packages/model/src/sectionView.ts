@@ -50,6 +50,7 @@ export {
   insertSectionVertex,
   removeLastSectionJog,
   removeSectionVertex,
+  setSectionSegmentLength,
   sectionJogsOf,
   sectionPathLength,
   sectionPathLengthPoints,
