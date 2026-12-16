@@ -7,7 +7,7 @@ import { useUi } from './state.ts';
 import { annotationIdsOfType, annotationTypeOf, selectedAnnotations } from './viewAnnotations.ts';
 
 /** Ordem canônica de exibição/seleção das categorias coladas (a mesma do motor). */
-const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'railings', 'masses'];
+const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'railings', 'brises', 'masses'];
 
 /** Achata os ids de um nível na ordem canônica. */
 const idsOfPaste = (ids: PasteIds): Id[] => PASTE_ORDER.flatMap((key) => ids[key]);
@@ -28,6 +28,7 @@ const counts = (c: ClipBuffer): Counts => ({
   beams: c.beams?.length ?? 0,
   footings: c.footings?.length ?? 0,
   railings: c.railings?.length ?? 0,
+  brises: c.brises?.length ?? 0,
   masses: c.masses?.length ?? 0,
 });
 
@@ -47,6 +48,7 @@ interface Counts {
   beams: number;
   footings: number;
   railings: number;
+  brises: number;
   masses: number;
 }
 
@@ -66,6 +68,7 @@ const COUNT_KEYS: Record<keyof Counts, readonly [keyof Dict, keyof Dict]> = {
   beams: ['edc_count_beam_one', 'edc_count_beam_many'],
   footings: ['edc_count_footing_one', 'edc_count_footing_many'],
   railings: ['edc_count_railing_one', 'edc_count_railing_many'],
+  brises: ['edc_count_brise_one', 'edc_count_brise_many'],
   masses: ['edc_count_mass_one', 'edc_count_mass_many'],
 };
 
@@ -98,6 +101,7 @@ function originLevelIdsOf(c: ClipBuffer): Id[] {
     ...(c.beams ?? []),
     ...(c.footings ?? []),
     ...(c.railings ?? []),
+    ...(c.brises ?? []),
     ...(c.masses ?? []),
   ];
   return [...new Set(elements.map((e) => e.levelId))];
@@ -121,6 +125,7 @@ function elementCountOf(c: ClipBuffer): number {
     (c.beams?.length ?? 0) +
     (c.footings?.length ?? 0) +
     (c.railings?.length ?? 0) +
+    (c.brises?.length ?? 0) +
     (c.masses?.length ?? 0)
   );
 }
@@ -207,9 +212,10 @@ export class Transfer {
       beams: r.beamIds.length,
       footings: r.footingIds.length,
       railings: r.railingIds.length,
+      brises: r.briseIds.length,
       masses: r.massIds.length,
     };
-    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.railingIds, ...r.massIds];
+    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.railingIds, ...r.briseIds, ...r.massIds];
     useUi.setState({ selection: ids, status: { key: 'edc_pasted_in_place', args: { description: describe(pasted, lang) } } });
     return true;
   }

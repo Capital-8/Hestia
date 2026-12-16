@@ -3,10 +3,12 @@ import { refitStairToHeight, type SectionOrigin, type SectionResult } from '@hes
 import {
   beamElevationSpan,
   beamTypeMap,
+  briseResolvido,
   ceilingTypeThickness,
   columnElevationSpan,
   floorTypeThickness,
   isBeam,
+  isBrise,
   isCeiling,
   isColumn,
   isFloor,
@@ -44,7 +46,7 @@ import {
  * deles, para múltiplos de 5 cm.
  */
 
-export type SectionHeightTarget = 'wall' | 'column' | 'beam' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp';
+export type SectionHeightTarget = 'wall' | 'column' | 'beam' | 'brise' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp';
 export type SectionHeightGripKind = 'base' | 'top' | 'roof-eave' | 'roof-ridge' | 'roof-slope';
 
 export interface SectionHeightGrip {
@@ -90,7 +92,7 @@ export const COTA_PASSO = 0.05;
 
 /** Origem do corte pertence ao elemento? */
 function origemDoElemento(origin: SectionOrigin, id: Id): boolean {
-  return origin.wallId === id || origin.columnId === id || origin.beamId === id || origin.floorId === id || origin.slabId === id || origin.ceilingId === id || origin.roofId === id || origin.stairId === id || origin.rampId === id;
+  return origin.wallId === id || origin.columnId === id || origin.beamId === id || origin.briseId === id || origin.floorId === id || origin.slabId === id || origin.ceilingId === id || origin.roofId === id || origin.stairId === id || origin.rampId === id;
 }
 
 /** Caixa visível (t, z) do elemento no resultado do corte/elevação; null quando ele não aparece. */
@@ -115,6 +117,7 @@ function faixaDoElemento(p: Project, e: Element): { z0: number; z1: number } | n
   if (isWall(e)) return { z0: wallBaseElevation(p, e), z1: wallTopElevation(p, e) };
   if (isColumn(e)) { const s = columnElevationSpan(p, e); return { z0: s.z0, z1: s.z1 }; }
   if (isBeam(e)) { const s = beamElevationSpan(p, e); return { z0: s.z0, z1: s.z1 }; }
+  if (isBrise(e)) { const r = briseResolvido(p, e); return { z0: r.baseZ, z1: r.topoZ }; }
   if (isFloor(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top - floorTypeThickness(p.floorTypes[e.typeId]!), z1: top }; }
   if (isSlab(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top - slabTypeThickness(p.slabTypes[e.typeId]!), z1: top }; }
   if (isCeiling(e)) { const top = levelElevation(p, e.levelId) + e.heightOffset; return { z0: top - ceilingTypeThickness(p.ceilingTypes[e.typeId]!), z1: top }; }
@@ -128,6 +131,7 @@ const alvoDoElemento = (e: Element): SectionHeightTarget | null => {
   if (isWall(e)) return 'wall';
   if (isColumn(e)) return 'column';
   if (isBeam(e)) return 'beam';
+  if (isBrise(e)) return 'brise';
   if (isFloor(e)) return 'floor';
   if (isSlab(e)) return 'slab';
   if (isCeiling(e)) return 'ceiling';
@@ -309,6 +313,20 @@ export function sectionHeightCommand(p: Project, grip: SectionHeightGrip, z: num
     const zOffset = grip.kind === 'top' ? alvo - levelElevation(p, e.levelId) : alvo + depth - levelElevation(p, e.levelId);
     if (Math.abs(round3(zOffset) - e.zOffset) < EPS) return semComando(alvo, 'no-change');
     return { command: { type: 'updateElements', ids: [e.id], patch: { zOffset: round3(zOffset) } }, z: alvo, reason: 'ok' };
+  }
+
+  if (grip.target === 'brise' && isBrise(e)) {
+    if (grip.kind === 'top') {
+      const altura = round3(alvo - atual.z0);
+      if (altura < 0.05) return semComando(alvo, 'min');
+      if (Math.abs(altura - (atual.z1 - atual.z0)) < EPS) return semComando(alvo, 'no-change');
+      return { command: { type: 'updateBrise', id: e.id, patch: { altura } }, z: alvo, reason: 'ok' };
+    }
+    const altura = round3(atual.z1 - alvo);
+    if (altura < 0.05) return semComando(alvo, 'min');
+    const cotaBase = round3(alvo - levelElevation(p, e.levelId));
+    if (Math.abs(cotaBase - e.cotaBase) < EPS && Math.abs(altura - (atual.z1 - atual.z0)) < EPS) return semComando(alvo, 'no-change');
+    return { command: { type: 'updateBrise', id: e.id, patch: { cotaBase, altura } }, z: alvo, reason: 'ok' };
   }
 
   if ((grip.target === 'floor' || grip.target === 'slab' || grip.target === 'ceiling') && (isFloor(e) || isSlab(e) || isCeiling(e))) {
