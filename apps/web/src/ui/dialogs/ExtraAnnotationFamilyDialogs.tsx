@@ -306,7 +306,7 @@ export function NorthArrowFamiliesDialog(): ReactElement {
           value={draft.style}
           onChange={(v) => patch({ style: v as NorthArrowFamily['style'] })}
           opcoes={[
-            { valor: 'nbr-minimal', rotulo: 'Minimalista (círculo + seta)' },
+            { valor: 'minimal', rotulo: 'Minimalista (círculo + seta)' },
             { valor: 'compass', rotulo: 'Bússola B&W (metade preenchida)' },
             { valor: 'wind-rose', rotulo: 'Rosa dos Ventos (N/S/L/O)' },
           ]}

@@ -1139,7 +1139,7 @@ export interface ProjectSettings {
   autoMarks?: boolean;
   /** Unidades do projeto (ausente = padrões de `defaultUnits()`). */
   units?: UnitsSettings;
-  /** Perfil de norma do guarda-corpo do projeto (ausente = `nbr-br`). Só gera avisos. */
+  /** Perfil de norma do guarda-corpo do projeto (ausente = `perfil_br`). Só gera avisos. */
   normaGuardaCorpoId?: Id;
   /** Etiquetas MEP da planta (ficha F8): cada categoria liga e desliga; ausente = tudo desligado. Aditivo, sem bump de SCHEMA_VERSION. */
   etiquetasMep?: Partial<EtiquetasMep>;

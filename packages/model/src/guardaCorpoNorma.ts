@@ -1,6 +1,7 @@
 import type { Id, Project } from './types.ts';
 import type { TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import { t, type Lang } from './i18n.ts';
+import { comAliasesLegados, idCatalogoNeutro } from './migrarIdsCatalogo.ts';
 
 // Perfil de norma do guarda-corpo (decisão 0055, §4.3). Só gera avisos: nunca bloqueia nada.
 
@@ -69,15 +70,15 @@ export interface PerfilNorma {
   uso: 'geral' | 'residencial' | 'publico' | 'saida-emergencia';
 }
 
-/** Perfil do projeto quando nenhum é escolhido: o Brasil composto. */
-export const NORMA_GC_PADRAO_ID: Id = 'nbr-br';
+/** Perfil do projeto quando nenhum é escolhido: o composto brasileiro. */
+export const NORMA_GC_PADRAO_ID: Id = 'perfil_br';
 
 const fonte = (norma: string, item: string, verificado: boolean): FonteNormaGC => ({ norma, item, verificado });
 
 /** Presets de norma no idioma pedido. Os valores são os da decisão 0055 §4.3; os "a conferir" saem com `verificado: false`. */
 export function perfisNormaPadrao(lang: Lang = 'pt'): Record<Id, PerfilNorma> {
   const br: PerfilNorma = {
-    id: 'nbr-br',
+    id: 'perfil_br',
     name: t(lang, 'md_gc_norm_br'),
     pais: 'BR',
     uso: 'geral',
@@ -126,7 +127,7 @@ export function perfisNormaPadrao(lang: Lang = 'pt'): Record<Id, PerfilNorma> {
     },
   };
   const ibc: PerfilNorma = {
-    id: 'ibc-us',
+    id: 'perfil_us',
     name: t(lang, 'md_gc_norm_ibc'),
     pais: 'US',
     uso: 'geral',
@@ -167,7 +168,7 @@ export function perfisNormaPadrao(lang: Lang = 'pt'): Record<Id, PerfilNorma> {
     },
   };
   const uk: PerfilNorma = {
-    id: 'uk-k',
+    id: 'perfil_gb',
     name: t(lang, 'md_gc_norm_uk'),
     pais: 'GB',
     uso: 'geral',
@@ -197,7 +198,7 @@ export function perfisNormaPadrao(lang: Lang = 'pt'): Record<Id, PerfilNorma> {
 }
 
 /** Presets em PT (compatibilidade); use `perfisNormaPadrao(lang)` para o idioma ativo. */
-export const PERFIS_NORMA_PADRAO: Record<Id, PerfilNorma> = perfisNormaPadrao('pt');
+export const PERFIS_NORMA_PADRAO: Record<Id, PerfilNorma> = comAliasesLegados(perfisNormaPadrao('pt'));
 
 /**
  * Perfis disponíveis no projeto. Projeto sem `perfisNorma` lê os presets; o primeiro comando de escrita grava o
@@ -213,13 +214,19 @@ export function materializarPerfisNorma(p: Project, lang: Lang = 'pt'): Record<I
   return p.perfisNorma;
 }
 
+/** Normaliza um id de perfil de norma (aceita os ids antigos como alias). */
+export function idPerfilNormaNeutro(id: Id): Id {
+  return idCatalogoNeutro(id);
+}
+
 /** Perfil que vale para o tipo: o do próprio tipo, senão o do projeto, senão o Brasil composto. */
 export function normaDe(p: Pick<Project, 'perfisNorma' | 'settings'>, tipo: Pick<TipoGuardaCorpo, 'normaId'> | null): PerfilNorma {
   const perfis = perfisNormaDo(p);
-  const id = tipo?.normaId ?? p.settings.normaGuardaCorpoId ?? NORMA_GC_PADRAO_ID;
+  const bruto = tipo?.normaId ?? p.settings.normaGuardaCorpoId ?? NORMA_GC_PADRAO_ID;
+  const id = idPerfilNormaNeutro(bruto);
   const padrao = PERFIS_NORMA_PADRAO[NORMA_GC_PADRAO_ID];
   if (!padrao) throw new Error(`perfil de norma padrão ausente: ${NORMA_GC_PADRAO_ID}`);
-  return perfis[id] ?? perfis[NORMA_GC_PADRAO_ID] ?? padrao;
+  return perfis[id] ?? perfis[bruto] ?? perfis[NORMA_GC_PADRAO_ID] ?? padrao;
 }
 
 /** 1ª mensagem de erro de um perfil de norma, ou null: nome vazio, limite não positivo, faixa invertida. */

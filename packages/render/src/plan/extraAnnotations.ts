@@ -253,7 +253,7 @@ export function symbolAnnotationOps(
       return add(sym.at, { x: pt.x * c - pt.y * s, y: pt.x * s + pt.y * c });
     };
 
-    if (fam.style === 'nbr-minimal') {
+    if (fam.style === 'minimal' || fam.style === 'nbr-minimal') {
       strokes.push({ pts: circlePts(sym.at, r, 32), closed: true, ...strokeStyle });
       const tip = rot({ x: 0, y: r * 1.15 });
       const left = rot({ x: -r * 0.42, y: -r * 0.45 });

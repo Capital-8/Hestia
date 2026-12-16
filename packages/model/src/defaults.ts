@@ -7,6 +7,7 @@ import { slabTypes } from './slab.ts';
 import { roofTypes } from './roof.ts';
 import { stairTypes } from './stair.ts';
 import { rampTypes } from './ramp.ts';
+import { comAliasesLegados } from './migrarIdsCatalogo.ts';
 import { poolTypes } from './pool.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
 import { tiposBrise } from './brise.ts';
@@ -336,7 +337,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
     ceilingTypes: toRecord(ceilingTypes(activeLang)),
     roofTypes: toRecord(roofTypes(activeLang)),
     stairTypes: toRecord(stairTypes(activeLang)),
-    rampTypes: toRecord(rampTypes(activeLang)),
+    rampTypes: comAliasesLegados(toRecord(rampTypes(activeLang))),
     poolTypes: toRecord(poolTypes(activeLang)),
     tiposGuardaCorpo: toRecord(tiposGuardaCorpo(activeLang)),
     tiposBrise: toRecord(tiposBrise(activeLang)),

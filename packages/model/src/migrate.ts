@@ -14,6 +14,7 @@ import { DEFAULT_BEAM_TYPES } from './beam.ts';
 import { DEFAULT_FOOTING_TYPES } from './footing.ts';
 import { DEFAULT_STAIR_CALC_RULE } from './stairTypes.ts';
 import { migrarIdsEletrica } from './migrarIdsEletrica.ts';
+import { comAliasesLegados, migrarIdsCatalogo } from './migrarIdsCatalogo.ts';
 import { migrarMesasSeparadas } from './migrarMesasMoveis.ts';
 import { migrarOpticaDoCatalogo } from './materialOpticaMigracao.ts';
 import { SCHEMA_VERSION, type PlanSymbol, type Project } from './types.ts';
@@ -496,6 +497,8 @@ export function migrateProject(raw: unknown): Project {
   }
   // Ids da linha elétrica sem nome de empresa (famílias e tipo de tubulação): projeto salvo com os ids antigos é reescrito aqui.
   obj = migrarIdsEletrica(obj);
+  // Ids neutros dos catálogos (rampas, perfis de norma do guarda-corpo, cotas e seta norte): troca os antigos pelos novos.
+  obj = migrarIdsCatalogo(obj);
   // Moveis importados (`Project.furniture`, `elements` com kind 'furniture'): campo opcional e aditivo, sem reescrita de
   // dados; o bump para 30 (migracao 29 → 30) e o que faz um programa antigo recusar o arquivo. Projeto antigo nao o tem
   // e abre igual (os arrays ja estao em base64 no JSON).
@@ -514,5 +517,7 @@ export function migrateProject(raw: unknown): Project {
   } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  return migrarMesasSeparadas(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))));
+  const final = migrarMesasSeparadas(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))));
+  comAliasesLegados(final.rampTypes);
+  return final;
 }

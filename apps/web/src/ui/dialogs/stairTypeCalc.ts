@@ -1,5 +1,5 @@
 import { riserCountFor, treadFor } from '@hestia/engine';
-import { DEFAULT_STAIR_CALC_RULE, STAIR_CALC_PRESETS, type StairCalcRule, type StairType } from '@hestia/model';
+import { DEFAULT_STAIR_CALC_RULE, STAIR_CALC_PRESETS, idPresetEscadaNeutro, type StairCalcRule, type StairType } from '@hestia/model';
 
 /** Campos do tipo que entram no cálculo do piso (os mesmos do motor, sem duplicar a fórmula). */
 export type StairCalcInput = Pick<
@@ -73,7 +73,9 @@ export function computeStairCalc(type: StairCalcInput, floorToFloor: number): St
   };
 }
 
-export type StairPresetId = 'hestia' | 'nbr9050' | 'nbr9077' | 'ibc' | 'custom';
+export type StairPresetId = 'hestia' | 'faixa_63_65' | 'faixa_63_64' | 'faixa_60_65' | 'custom';
+/** Alias dos ids antigos das predefinições, aceito nas chamadas para projetos/testes antigos. */
+export type StairPresetIdLegado = 'nbr9050' | 'nbr9077' | 'ibc';
 
 export interface StairDialogPreset {
   id: Exclude<StairPresetId, 'custom'>;
@@ -83,21 +85,21 @@ export interface StairDialogPreset {
   rule: StairCalcRule;
 }
 
-/** Regra de uma predefinição de norma do modelo; sem predefinição própria (Hestia), usa a regra padrão. */
-function ruleOf(id: 'nbr9050' | 'nbr9077' | 'ibc'): StairCalcRule {
+/** Regra de uma predefinição do modelo; sem predefinição própria (Hestia), usa a regra padrão. */
+function ruleOf(id: 'faixa_63_65' | 'faixa_63_64' | 'faixa_60_65'): StairCalcRule {
   const preset = STAIR_CALC_PRESETS.find((p) => p.id === id);
   return preset ? { ...preset.rule } : { ...DEFAULT_STAIR_CALC_RULE };
 }
 
 /**
  * Predefinições do diálogo: as dimensões vêm da especificação e a regra de cálculo vem de `STAIR_CALC_PRESETS` do modelo
- * (fonte única), para o modal nunca divergir do motor. São valores de referência; a norma vigente deve ser conferida.
+ * (fonte única), para o modal nunca divergir do motor. São valores de referência (conferir a norma vigente).
  */
 export const STAIR_DIALOG_PRESETS: readonly StairDialogPreset[] = [
   { id: 'hestia', maxRiser: 0.18, minTread: 0.28, minRunWidth: 0.8, rule: { ...DEFAULT_STAIR_CALC_RULE } },
-  { id: 'nbr9050', maxRiser: 0.18, minTread: 0.28, minRunWidth: 1.2, rule: ruleOf('nbr9050') },
-  { id: 'nbr9077', maxRiser: 0.18, minTread: 0.28, minRunWidth: 1.1, rule: ruleOf('nbr9077') },
-  { id: 'ibc', maxRiser: 0.178, minTread: 0.279, minRunWidth: 1.118, rule: ruleOf('ibc') },
+  { id: 'faixa_63_65', maxRiser: 0.18, minTread: 0.28, minRunWidth: 1.2, rule: ruleOf('faixa_63_65') },
+  { id: 'faixa_63_64', maxRiser: 0.18, minTread: 0.28, minRunWidth: 1.1, rule: ruleOf('faixa_63_64') },
+  { id: 'faixa_60_65', maxRiser: 0.178, minTread: 0.279, minRunWidth: 1.118, rule: ruleOf('faixa_60_65') },
 ];
 
 const near = (x: number | undefined, y: number): boolean => typeof x === 'number' && Math.abs(x - y) <= 1e-9;
@@ -126,8 +128,8 @@ export function matchPreset(type: StairCalcInput & Pick<StairType, 'minRunWidth'
  * Patch com TODOS os campos da predefinição (dimensões + regra), para aplicar em um único `set`. A predefinição não é
  * gravada no tipo: "Personalizado" aparece sozinho quando nenhum conjunto de campos casa.
  */
-export function applyPreset(_type: StairCalcInput, id: StairPresetId): Partial<StairType> {
-  const preset = STAIR_DIALOG_PRESETS.find((p) => p.id === id);
+export function applyPreset(_type: StairCalcInput, id: StairPresetId | StairPresetIdLegado): Partial<StairType> {
+  const preset = STAIR_DIALOG_PRESETS.find((p) => p.id === idPresetEscadaNeutro(id));
   if (!preset) return {};
   return {
     maxRiser: preset.maxRiser,

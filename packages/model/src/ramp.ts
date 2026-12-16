@@ -4,9 +4,10 @@ import { DEFAULT_STAIR_OPENING_MARGIN } from './stair.ts';
 import type { Ramp, RampNormRow, RampType } from './rampTypes.ts';
 import { defaultUnits } from './units.ts';
 import { formatQuantity } from './unitsFormat.ts';
+import { comAliasFindLegado, idCatalogoNeutro } from './migrarIdsCatalogo.ts';
 
 /** Tipo de rampa usado por padrão quando o projeto não escolhe outro. */
-export const defaultRampTypeId: Id = 'rmt_nbr9050';
+export const defaultRampTypeId: Id = 'rmt_concreto_padrao';
 
 /** Inclinação padrão (fração): 1:12 = 8,33 %. */
 export const DEFAULT_RAMP_SLOPE = 1 / 12;
@@ -14,15 +15,15 @@ export const DEFAULT_RAMP_SLOPE = 1 / 12;
 /** Tolerância ao comparar inclinações (fração). */
 export const RAMP_SLOPE_EPS = 1e-6;
 
-/** Tabela da NBR 9050 (fonte secundária; conferir a norma vigente). Em ordem crescente de `maxSlope`. */
-export const DEFAULT_RAMP_NORM_NBR9050: RampNormRow[] = [
+/** Tabela de referência (fonte secundária; conferir a norma vigente). Em ordem crescente de `maxSlope`. */
+export const DEFAULT_RAMP_NORM_PADRAO: RampNormRow[] = [
   { maxSlope: 0.05, maxRise: 1.5, maxFlights: null },
   { maxSlope: 0.0625, maxRise: 1.0, maxFlights: null },
   { maxSlope: 1 / 12, maxRise: 0.8, maxFlights: 15 },
 ];
 
-/** Tabela do ADA 2010 (§405, fonte primária). */
-export const DEFAULT_RAMP_NORM_ADA: RampNormRow[] = [
+/** Tabela de referência alternativa (fonte primária). */
+export const DEFAULT_RAMP_NORM_ACESSIVEL: RampNormRow[] = [
   { maxSlope: 1 / 12, maxRise: 0.762, maxFlights: null },
 ];
 
@@ -49,6 +50,7 @@ export function makeRamp(r: RampInput): Omit<Ramp, 'order'> {
     mark: '',
     comments: '',
     ...r,
+    typeId: idCatalogoNeutro(r.typeId),
   };
 }
 
@@ -56,7 +58,7 @@ export function makeRamp(r: RampInput): Omit<Ramp, 'order'> {
 export function rampTypes(lang: Lang = 'pt'): RampType[] {
   return [
     {
-      id: 'rmt_nbr9050',
+      id: 'rmt_concreto_padrao',
       name: t(lang, 'md_ramp_nbr9050'),
       code: 'RP-01',
       description: t(lang, 'md_ramp_nbr9050_desc'),
@@ -68,13 +70,13 @@ export function rampTypes(lang: Lang = 'pt'): RampType[] {
       defaultSlope: 1 / 12,
       landingMinLength: 1.2,
       minHeadroom: 2.1,
-      normProfile: 'nbr9050',
+      normProfile: 'padrao',
       normChecked: false,
-      normTable: DEFAULT_RAMP_NORM_NBR9050.map((row) => ({ ...row })),
+      normTable: DEFAULT_RAMP_NORM_PADRAO.map((row) => ({ ...row })),
       cost: 0,
     },
     {
-      id: 'rmt_ada',
+      id: 'rmt_concreto_acessivel',
       name: t(lang, 'md_ramp_ada'),
       code: 'RP-02',
       description: t(lang, 'md_ramp_ada_desc'),
@@ -86,16 +88,16 @@ export function rampTypes(lang: Lang = 'pt'): RampType[] {
       defaultSlope: 1 / 12,
       landingMinLength: 1.525,
       minHeadroom: 2.1,
-      normProfile: 'ada',
+      normProfile: 'acessivel',
       normChecked: true,
-      normTable: DEFAULT_RAMP_NORM_ADA.map((row) => ({ ...row })),
+      normTable: DEFAULT_RAMP_NORM_ACESSIVEL.map((row) => ({ ...row })),
       cost: 0,
     },
   ];
 }
 
 /** Tipos de rampa em PT (compatibilidade); use `rampTypes(lang)` para o idioma ativo. */
-export const DEFAULT_RAMP_TYPES: RampType[] = rampTypes('pt');
+export const DEFAULT_RAMP_TYPES: RampType[] = comAliasFindLegado(rampTypes('pt'));
 
 /** 1ª mensagem de erro do tipo de rampa, ou null. */
 export function rampTypeIssue(tipo: RampType, lang: Lang = 'pt'): string | null {

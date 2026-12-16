@@ -247,7 +247,7 @@ function rampa(): Command {
     path: [],
     generatedBy: 'straight',
   };
-  return { type: 'addRamp', ramp: makeRamp({ id: 'cd_rampa', typeId: 'rmt_nbr9050', levelId: PAV2, height: 0.25, components: [run], mark: 'RP-01' }) };
+  return { type: 'addRamp', ramp: makeRamp({ id: 'cd_rampa', typeId: 'rmt_concreto_padrao', levelId: PAV2, height: 0.25, components: [run], mark: 'RP-01' }) };
 }
 
 /** Piscina retangular no quintal do térreo (categoria `pool`, cobertura do modelo de teste). */
