@@ -37,3 +37,11 @@ export function agendarNovaTentativaDoCorte(
     soltar();
   };
 }
+
+/**
+ * Um resultado de corte pedido na geração `tokenPedido` só vale se ainda for a geração atual: quando o kernel fica pronto
+ * a geração muda, e o que foi calculado antes (possivelmente sem o kernel) não entra no cache. Devolve true se guardar.
+ */
+export function guardaResultadoDoCorte(valor: unknown, tokenPedido: number, tokenAtual: number): boolean {
+  return valor !== null && valor !== undefined && tokenPedido === tokenAtual;
+}

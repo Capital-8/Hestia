@@ -2,6 +2,11 @@ import { machineNumber } from '@hestia/geom';
 import { sectionLineOf, type Id, type Project } from '@hestia/model';
 import { assinaturasDoProjeto, hashTexto } from './assinaturasNivel.ts';
 import { assembleSection, sectionLevelPart, type SectionLevelPart, type SectionLine, type SectionResult } from './section.ts';
+import { kernelPendente } from './kernelDespacho.ts';
+
+/** Estado do kernel Rust neste processo: uma parte calculada sem o kernel pronto não pode ser reaproveitada depois. */
+export type EstadoKernelCorte = 'pendente' | 'pronto';
+export const estadoDoKernelCorte = (): EstadoKernelCorte => (kernelPendente() ? 'pendente' : 'pronto');
 
 /**
  * Corte incremental: guarda a parte de cada pavimento (`sectionLevelPart`) e a refaz só quando o conteúdo que ela lê muda.
@@ -15,8 +20,8 @@ export class SecaoIncremental {
   /** Quantos pavimentos foram recalculados na última chamada (diagnóstico e testes). */
   recalculados = 0;
 
-  calcular(p: Project, line: SectionLine, levelIds: Id[] = p.levels.map((l) => l.id)): SectionResult {
-    const chaves = chavesDoCorte(p, line);
+  calcular(p: Project, line: SectionLine, levelIds: Id[] = p.levels.map((l) => l.id), estadoKernel: EstadoKernelCorte = estadoDoKernelCorte()): SectionResult {
+    const chaves = chavesDoCorte(p, line, estadoKernel);
     const partes: SectionLevelPart[] = [];
     this.recalculados = 0;
     for (const id of levelIds) {
@@ -37,7 +42,7 @@ export class SecaoIncremental {
 }
 
 /** Chave de conteúdo da parte de cada pavimento no corte da linha. */
-export function chavesDoCorte(p: Project, line: SectionLine): Map<Id, string> {
+export function chavesDoCorte(p: Project, line: SectionLine, estadoKernel: EstadoKernelCorte = estadoDoKernelCorte()): Map<Id, string> {
   const a = assinaturasDoProjeto(p);
   const conteudo = (id: Id): string => a.nivel.get(id) ?? '-';
   const telhados = a.comTelhado.map((id) => conteudo(id)).join('|');
@@ -48,7 +53,7 @@ export function chavesDoCorte(p: Project, line: SectionLine): Map<Id, string> {
     const abaixo = i > 0 ? conteudo(a.ordem[i - 1]!) : '-';
     const acima = i < a.ordem.length - 1 ? conteudo(a.ordem[i + 1]!) : '-';
     const deTelhado = a.anexadosAoTelhado.has(id) ? telhados : '-';
-    out.set(id, hashTexto([linha, a.global, a.horizontais, abaixo, conteudo(id), acima, deTelhado].join('|')));
+    out.set(id, hashTexto([linha, a.global, a.horizontais, abaixo, conteudo(id), acima, deTelhado, `kernel:${estadoKernel}`].join('|')));
   });
   return out;
 }
