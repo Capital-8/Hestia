@@ -1,7 +1,7 @@
 /*
  * Alinhamento da redução EXCÊNTRICA (ficha B6b, decisão do dono em 2026-11-26). Folha pura, sem imports do motor.
  *
- * A redução excêntrica do catálogo (Krona esgoto) tem as duas bocas com eixos distintos: o eixo da boca MENOR fica deslocado de
+ * A redução excêntrica do catálogo (esgoto PVC) tem as duas bocas com eixos distintos: o eixo da boca MENOR fica deslocado de
  * `Dx = (De - Db) / 2` (lido da própria família: posição da ligação menor, nada vem de constante nem de norma) em relação ao eixo da boca
  * MAIOR. O catálogo desenha o lado do deslocamento (+X local da família) como a geratriz COMUM das duas bocas (a tangente que não muda).
  *

@@ -1,7 +1,7 @@
 import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
- * Tigre, linha soldável (água fria, ficha técnica de 07/2025). Transcrição MANUAL das tabelas "Dimensões (mm)" do texto
+ * Linha soldável (água fria, ficha técnica de 07/2025). Transcrição MANUAL das tabelas "Dimensões (mm)" do texto
  * do pdftotext. Cotas em mm; a linha d em polegada (rosca) NÃO foi transcrita. Todo item nasce CONFERIR.
  * O significado das letras de conexão é nosso (cota do desenho): só a conferência humana fecha isso.
  */
@@ -27,7 +27,7 @@ const FONTE = {
   fabricante: TIGRE_FABRICANTE,
   documento: 'Ficha Técnica Linha Soldável (água fria)',
   edicao: 'impressa como 07/2025',
-  url: 'https://tigresite.s3.amazonaws.com/2025/08/FT_Linha-Soldavel.pdf',
+  url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
   sha256: '028a01d642092744377d1405556058c164603ccfc460c95b2d11c84662388b0d',
 };
 
@@ -367,8 +367,8 @@ const ITENS_CONEXAO_C = [
 ];
 
 export const TIGRE_SOLDAVEL = catalogoComum({
-  id: 'catalogo_tigre_soldavel',
-  nome: 'Tigre Linha Soldável (água fria)',
+  id: 'catalogo_agua_fria_soldavel',
+  nome: 'Linha Soldável (água fria)',
   dominio: 'agua_fria',
   fonte: FONTE,
   itens: [...ITENS_TUBO, ...ITENS_ADAPTADOR, ...ITENS_CONEXAO_A, ...ITENS_CONEXAO_B, ...ITENS_CONEXAO_C],

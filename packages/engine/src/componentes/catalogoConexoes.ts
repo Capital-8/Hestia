@@ -77,7 +77,7 @@ const par = (...p: [number, number][]): readonly (readonly [number, number])[] =
 
 /** Chave: família do tubo (`regras.tubo`) → catálogo da série. */
 export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
-  fam_krona_esgoto_tubo_corte: {
+  fam_pvc_esgoto_tubo_corte: {
     serie: 'esgoto PVC',
     pecas: {
       luva: { bitolas: dn(40, 50, 75, 100, 150, 200) },
@@ -89,7 +89,7 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
       tampao: { bitolas: dn(40, 50, 75, 100, 150, 200) },
     },
   },
-  fam_krona_soldavel_tubo_corte: {
+  fam_pvc_soldavel_tubo_corte: {
     serie: 'água fria soldável',
     pecas: {
       luva: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
