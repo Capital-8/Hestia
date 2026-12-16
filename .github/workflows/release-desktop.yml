@@ -268,18 +268,3 @@ jobs:
           arquivos=(apps/web/dist/index.html apps/web/dist/geom_wasm.wasm apps/web/dist/*Worker-*.js)
           gh release upload "$TAG" "${arquivos[@]}" --clobber
           echo "app web publicado em $TAG: ${arquivos[*]}"
-
-  # Quando um runner não é alocado a tempo, o GitHub cancela o job da matriz. Nesse caso
-  # reexecuta apenas os jobs que falharam/cancelaram, uma única vez (run_attempt == 1).
-  reexecutar-cancelados:
-    needs: release
-    if: ${{ always() && needs.release.result == 'cancelled' && github.run_attempt == 1 }}
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Reexecutar jobs cancelados
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
-        run: gh run rerun "${{ github.run_id }}" --failed
