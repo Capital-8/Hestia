@@ -1,4 +1,4 @@
-import type { Id, Project } from '@hestia/model';
+import { materialDoTerrenoParaCena, type Id, type Project } from '@hestia/model';
 import { ifcGuid } from './ifcGuid.ts';
 import { t, type Lang } from '../i18n.ts';
 import { OMIT, stepString, type StepWriter } from './ifcStep.ts';
@@ -62,7 +62,7 @@ export const langOf = (c: IfcCtx): Lang => c.lang ?? 'pt';
 export function materialOf(c: IfcCtx, materialId: Id): number {
   const known = c.materials.get(materialId);
   if (known !== undefined) return known;
-  const name = c.p.materials[materialId]?.name ?? t(langOf(c), 'io_ifc_material_undefined');
+  const name = materialDoTerrenoParaCena(c.p, materialId)?.name ?? t(langOf(c), 'io_ifc_material_undefined');
   const id = c.w.add('IFCMATERIAL', [stepString(name), OMIT, OMIT]);
   c.materials.set(materialId, id);
   return id;
