@@ -93,7 +93,7 @@ describe('stair-riser-below-min (espelho abaixo do mínimo do tipo)', () => {
       const w = has(s, 'stair-riser-below-min');
       expect(w).toHaveLength(1);
       expect(w[0]).toMatchObject({ severity: 'warning', stairId: 'st1' });
-      expect(w[0]!.message).toMatch(/^Espelho de 0,\d{3} m abaixo do mínimo de 0,175 m do tipo \(NBR 9050\)\.$/);
+      expect(w[0]!.message).toMatch(/^Espelho de 0,\d{3} m abaixo do mínimo de 0,175 m do tipo \(referência\)\.$/);
     });
   }
   it('abaixo da norma fixa: só o aviso existente (stair-riser-range), sem duplicar', () => {
@@ -157,7 +157,7 @@ describe('stair-tread-type-range (piso na linha de caminhada fora do tipo)', () 
       comTipo(s, { minTread: 0.3, maxTread: 0.34 });
       const w = has(s, 'stair-tread-type-range');
       expect(w.length).toBeGreaterThan(0);
-      expect(w[0]!.message).toContain('fora da faixa do tipo (0,30 a 0,34 m) (NBR 9050)');
+      expect(w[0]!.message).toContain('fora da faixa do tipo (0,30 a 0,34 m)');
       expect(w[0]!.componentIndex).toBeDefined();
     }
   });
@@ -184,7 +184,7 @@ describe('stair-tread-type-range (piso na linha de caminhada fora do tipo)', () 
   });
 });
 
-describe('trecho contínuo > 3,20 m sem patamar (NBR 9050)', () => {
+describe('trecho contínuo > 3,20 m sem patamar', () => {
   it('reta, L, U, leque e caracol: aviso de subida, sem duplicar', () => {
     const casos: Array<[Comps, number]> = [[reta(20), 3.6], [lN(18, 2), 7.2], [uN(18, 2), 7.2], [lequeN(20), 3.6], [caracolOk(20), 3.6]];
     for (const [comps, top] of casos) {
@@ -199,7 +199,7 @@ describe('trecho contínuo > 3,20 m sem patamar (NBR 9050)', () => {
     const w = has(s, 'stair-flight-rise');
     expect(w).toHaveLength(1);
     expect(w[0]).toMatchObject({ severity: 'warning', stairId: 'st1', componentIndex: 0 });
-    expect(w[0]!.message).toBe('Trecho contínuo sobe 3,60 m sem patamar; a NBR 9050 limita a 3,20 m entre patamares.');
+    expect(w[0]!.message).toBe('Trecho contínuo sobe 3,60 m sem patamar; o valor de referência limita a 3,20 m entre patamares.');
   });
   it('com patamar entre os lances (L): cada trecho <= 3,20 m, sem aviso', () => {
     expect(subida(storeWith({ components: lN(9, 9) }, 6.0))).toEqual([]);

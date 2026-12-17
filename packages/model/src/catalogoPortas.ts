@@ -3,7 +3,7 @@ import { openingName, type Lang } from './i18n.ts';
 import type { OpeningType } from './openingTypes.ts';
 
 /**
- * Catálogo brasileiro de portas (NBR 15930: "80 x 210" é a FOLHA, não o vão). Os tipos daqui têm `nominalRef: 'leaf'`:
+ * Catálogo brasileiro de portas ("80 x 210" é a FOLHA, não o vão). Os tipos daqui têm `nominalRef: 'leaf'`:
  * a largura e a altura são da folha (para folha dupla, o conjunto) e o vão sai do motor. O portão de garagem usa o vão
  * como medida, então não tem `nominalRef`. Códigos a partir de P-12: P-01 a P-11 e V-01 estão em defaults.ts, com os
  * ids que os projetos salvos já referenciam.

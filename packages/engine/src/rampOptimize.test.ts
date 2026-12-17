@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_RAMP_TYPES, type RampType } from '@hestia/model';
 import { optimizeRamp } from './rampLive.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 const S = 1 / 12;
 
 describe('optimizeRamp — exemplos da especificação', () => {

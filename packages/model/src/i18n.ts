@@ -121,9 +121,9 @@ const PT = {
   md_dim_fit_outside: 'Sempre fora, com linha de chamada',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T de 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T de 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T de 60 a 65 cm, aproximação do Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T de 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T de 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T de 60 a 65 cm, aproximação do Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Porta de giro',
@@ -287,10 +287,10 @@ const PT = {
   md_stair_max_tread: 'O piso máximo precisa ser maior ou igual ao piso mínimo.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampa de concreto (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolítica de concreto, face lisa, limites da NBR 9050 (a conferir)',
-  md_ramp_ada: 'Rampa de concreto (ADA)',
-  md_ramp_ada_desc: 'Rampa monolítica de concreto, limites do ADA (1:12, 30 in por lance)',
+  md_ramp_concreto_padrao: 'Rampa de concreto',
+  md_ramp_concreto_padrao_desc: 'Rampa monolítica de concreto, face lisa, limites de referência (a conferir)',
+  md_ramp_concreto_acessivel: 'Rampa de concreto acessível',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolítica de concreto, limites de referência (1:12, 30 in por lance)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'A inclinação padrão deve ser maior que zero.',
@@ -660,10 +660,10 @@ const PT = {
   md_gc_type_chapa_perfurada: 'Chapa perfurada',
   md_gc_type_chapa_perfurada_desc: 'Chapa de aço de 2 mm com furos de 8 mm a cada 15 mm, com corrimão tubular.',
   md_gc_type_corrimao_parede: 'Corrimão de parede',
-  md_gc_type_corrimao_parede_desc: 'Só corrimão fixado na parede, sem preenchimento; duas alturas, 0,92 e 0,70 m (NBR 9050, a conferir).',
-  md_gc_norm_br: 'Brasil (NBR 9077, 14718 e 9050, o mais restritivo)',
-  md_gc_norm_ibc: 'EUA (IBC 2021)',
-  md_gc_norm_uk: 'Reino Unido (Parte K)',
+  md_gc_type_corrimao_parede_desc: 'Só corrimão fixado na parede, sem preenchimento; duas alturas, 0,92 e 0,70 m (a conferir).',
+  md_gc_norm_br: 'Brasil (o mais restritivo)',
+  md_gc_norm_us: 'EUA',
+  md_gc_norm_uk: 'Reino Unido',
   md_gc_norm_name_empty: 'O perfil de norma precisa de um nome.',
   md_gc_norm_positive: 'Os limites da norma devem ser maiores que zero.',
   md_gc_norm_range: 'O valor mínimo da norma não pode ser maior que o máximo.',
@@ -882,9 +882,9 @@ const EN: Record<Key, string> = {
   md_dim_fit_inside: 'Keep inside the segment',
   md_dim_fit_outside: 'Always outside, with a leader',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T from 63 to 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T from 63 to 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T from 60 to 65 cm, Revit approximation)',
+  md_stt_preset_faixa_63_65: '(2R + T from 63 to 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T from 63 to 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T from 60 to 65 cm, Revit approximation)',
 
   md_of_door_swing: 'Hinged Door',
   md_of_door_double: 'Double Door',
@@ -1037,10 +1037,10 @@ const EN: Record<Key, string> = {
   md_stair_min_riser_max: 'The minimum riser must be smaller than the maximum riser.',
   md_stair_max_tread: 'The maximum tread must be greater than or equal to the minimum tread.',
 
-  md_ramp_nbr9050: 'Concrete Ramp (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Monolithic concrete ramp, smooth surface, NBR 9050 limits (to be verified)',
-  md_ramp_ada: 'Concrete Ramp (ADA)',
-  md_ramp_ada_desc: 'Monolithic concrete ramp, ADA limits (1:12, 30 in per flight)',
+  md_ramp_concreto_padrao: 'Concrete Ramp',
+  md_ramp_concreto_padrao_desc: 'Monolithic concrete ramp, smooth surface, reference limits (to be verified)',
+  md_ramp_concreto_acessivel: 'Accessible Concrete Ramp',
+  md_ramp_concreto_acessivel_desc: 'Monolithic concrete ramp, reference limits (1:12, 30 in per flight)',
 
   md_ramp_slope_positive: 'The default slope must be greater than zero.',
   md_ramp_structural_positive: 'The structural thickness must be greater than zero.',
@@ -1402,9 +1402,9 @@ const EN: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Perforated sheet',
   md_gc_type_chapa_perfurada_desc: '2 mm steel sheet with 8 mm holes every 15 mm, with tubular handrail.',
   md_gc_type_corrimao_parede: 'Wall handrail',
-  md_gc_type_corrimao_parede_desc: 'Handrail only, fixed to the wall, no infill; two heights, 0.92 and 0.70 m (NBR 9050, to be checked).',
-  md_gc_norm_br: 'Brazil (NBR 9077, 14718 and 9050, the most restrictive)',
-  md_gc_norm_ibc: 'USA (IBC 2021)',
+  md_gc_type_corrimao_parede_desc: 'Handrail only, fixed to the wall, no infill; two heights, 0.92 and 0.70 m (to be checked).',
+  md_gc_norm_br: 'Brazil (the most restrictive)',
+  md_gc_norm_us: 'USA',
   md_gc_norm_uk: 'United Kingdom (Part K)',
   md_gc_norm_name_empty: 'The norm profile needs a name.',
   md_gc_norm_positive: 'Norm limits must be greater than zero.',
@@ -1749,9 +1749,9 @@ const ES: Record<Key, string> = {
   md_dim_fit_outside: 'Siempre fuera, con directriz',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T de 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T de 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T de 60 a 65 cm, aproximación de Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T de 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T de 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T de 60 a 65 cm, aproximación de Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Puerta batiente',
@@ -1915,10 +1915,10 @@ const ES: Record<Key, string> = {
   md_stair_max_tread: 'La huella máxima debe ser mayor o igual que la huella mínima.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampa de hormigón (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolítica de hormigón, cara lisa, límites de la NBR 9050 (a verificar)',
-  md_ramp_ada: 'Rampa de hormigón (ADA)',
-  md_ramp_ada_desc: 'Rampa monolítica de hormigón, límites de la ADA (1:12, 30 in por tramo)',
+  md_ramp_concreto_padrao: 'Rampa de hormigón',
+  md_ramp_concreto_padrao_desc: 'Rampa monolítica de hormigón, cara lisa, límites de referencia (a verificar)',
+  md_ramp_concreto_acessivel: 'Rampa de hormigón accesible',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolítica de hormigón, límites de referencia (1:12, 30 in por tramo)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'La pendiente predeterminada debe ser mayor que cero.',
@@ -2288,10 +2288,10 @@ const ES: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Chapa perforada',
   md_gc_type_chapa_perfurada_desc: 'Chapa de acero de 2 mm con agujeros de 8 mm cada 15 mm, con pasamanos tubular.',
   md_gc_type_corrimao_parede: 'Pasamanos de pared',
-  md_gc_type_corrimao_parede_desc: 'Solo pasamanos fijado a la pared, sin relleno; dos alturas, 0,92 y 0,70 m (NBR 9050, por verificar).',
-  md_gc_norm_br: 'Brasil (NBR 9077, 14718 y 9050, el más restrictivo)',
-  md_gc_norm_ibc: 'EE. UU. (IBC 2021)',
-  md_gc_norm_uk: 'Reino Unido (Parte K)',
+  md_gc_type_corrimao_parede_desc: 'Solo pasamanos fijado a la pared, sin relleno; dos alturas, 0,92 y 0,70 m (por verificar).',
+  md_gc_norm_br: 'Brasil (el más restrictivo)',
+  md_gc_norm_us: 'EE. UU.',
+  md_gc_norm_uk: 'Reino Unido',
   md_gc_norm_name_empty: 'El perfil de norma necesita un nombre.',
   md_gc_norm_positive: 'Los límites de la norma deben ser mayores que cero.',
   md_gc_norm_range: 'El mínimo de la norma no puede ser mayor que el máximo.',
@@ -2517,9 +2517,9 @@ const DE: Record<Key, string> = {
   md_dim_fit_outside: 'Immer außen, mit Bezugslinie',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T von 63 bis 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T von 63 bis 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T von 60 bis 65 cm, Revit-Näherung)',
+  md_stt_preset_faixa_63_65: '(2R + T von 63 bis 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T von 63 bis 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T von 60 bis 65 cm, Revit-Näherung)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Drehtür',
@@ -2683,10 +2683,10 @@ const DE: Record<Key, string> = {
   md_stair_max_tread: 'Die maximale Trittstufe muss größer oder gleich der minimalen Trittstufe sein.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Betonrampe (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Massive Betonrampe, glatte Oberfläche, Grenzwerte der NBR 9050 (zu prüfen)',
-  md_ramp_ada: 'Betonrampe (ADA)',
-  md_ramp_ada_desc: 'Massive Betonrampe, ADA-Grenzwerte (1:12, 30 in pro Lauf)',
+  md_ramp_concreto_padrao: 'Betonrampe',
+  md_ramp_concreto_padrao_desc: 'Massive Betonrampe, glatte Oberfläche, Referenzgrenzwerte (zu prüfen)',
+  md_ramp_concreto_acessivel: 'Barrierefreie Betonrampe',
+  md_ramp_concreto_acessivel_desc: 'Massive Betonrampe, Referenzgrenzwerte (1:12, 30 in pro Lauf)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'Die Standardneigung muss größer als null sein.',
@@ -3056,9 +3056,9 @@ const DE: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Lochblech',
   md_gc_type_chapa_perfurada_desc: '2 mm Stahlblech mit 8 mm Löchern alle 15 mm, mit Rohrhandlauf.',
   md_gc_type_corrimao_parede: 'Wandhandlauf',
-  md_gc_type_corrimao_parede_desc: 'Nur Handlauf an der Wand befestigt, ohne Füllung; zwei Höhen, 0,92 und 0,70 m (NBR 9050, zu prüfen).',
-  md_gc_norm_br: 'Brasilien (NBR 9077, 14718 und 9050, der strengste Wert)',
-  md_gc_norm_ibc: 'USA (IBC 2021)',
+  md_gc_type_corrimao_parede_desc: 'Nur Handlauf an der Wand befestigt, ohne Füllung; zwei Höhen, 0,92 und 0,70 m (zu prüfen).',
+  md_gc_norm_br: 'Brasilien (der strengste Wert)',
+  md_gc_norm_us: 'USA',
   md_gc_norm_uk: 'Vereinigtes Königreich (Part K)',
   md_gc_norm_name_empty: 'Das Normprofil braucht einen Namen.',
   md_gc_norm_positive: 'Normgrenzwerte müssen größer als null sein.',
@@ -3285,9 +3285,9 @@ const FR: Record<Key, string> = {
   md_dim_fit_outside: 'Toujours à l\'extérieur, avec une ligne de repère',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T de 63 à 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T de 63 à 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T de 60 à 65 cm, approximation Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T de 63 à 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T de 63 à 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T de 60 à 65 cm, approximation Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Porte à battant',
@@ -3451,10 +3451,10 @@ const FR: Record<Key, string> = {
   md_stair_max_tread: 'La marche maximale doit être supérieure ou égale à la marche minimale.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampe en béton (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampe monolithique en béton, surface lisse, limites de la NBR 9050 (à vérifier)',
-  md_ramp_ada: 'Rampe en béton (ADA)',
-  md_ramp_ada_desc: 'Rampe monolithique en béton, limites de l\'ADA (1:12, 30 in par volée)',
+  md_ramp_concreto_padrao: 'Rampe en béton',
+  md_ramp_concreto_padrao_desc: 'Rampe monolithique en béton, surface lisse, limites de référence (à vérifier)',
+  md_ramp_concreto_acessivel: 'Rampe en béton accessible',
+  md_ramp_concreto_acessivel_desc: 'Rampe monolithique en béton, limites de référence (1:12, 30 in par volée)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'La pente par défaut doit être supérieure à zéro.',
@@ -3824,9 +3824,9 @@ const FR: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Tôle perforée',
   md_gc_type_chapa_perfurada_desc: 'Tôle en acier de 2 mm à trous de 8 mm tous les 15 mm, avec main courante tubulaire.',
   md_gc_type_corrimao_parede: 'Main courante murale',
-  md_gc_type_corrimao_parede_desc: 'Main courante seule fixée au mur, sans remplissage ; deux hauteurs, 0,92 et 0,70 m (NBR 9050, à vérifier).',
-  md_gc_norm_br: 'Brésil (NBR 9077, 14718 et 9050, le plus restrictif)',
-  md_gc_norm_ibc: 'États-Unis (IBC 2021)',
+  md_gc_type_corrimao_parede_desc: 'Main courante seule fixée au mur, sans remplissage ; deux hauteurs, 0,92 et 0,70 m (à vérifier).',
+  md_gc_norm_br: 'Brésil (le plus restrictif)',
+  md_gc_norm_us: 'États-Unis',
   md_gc_norm_uk: 'Royaume-Uni (Partie K)',
   md_gc_norm_name_empty: 'Le profil de norme doit avoir un nom.',
   md_gc_norm_positive: 'Les limites de la norme doivent être supérieures à zéro.',
@@ -4053,9 +4053,9 @@ const IT: Record<Key, string> = {
   md_dim_fit_outside: 'Sempre fuori, con una linea di richiamo',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T da 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T da 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T da 60 a 65 cm, approssimazione di Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T da 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T da 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T da 60 a 65 cm, approssimazione di Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Porta a battente',
@@ -4219,10 +4219,10 @@ const IT: Record<Key, string> = {
   md_stair_max_tread: 'La pedata massima deve essere maggiore o uguale alla pedata minima.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampa in calcestruzzo (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolitica in calcestruzzo, superficie liscia, limiti della NBR 9050 (da verificare)',
-  md_ramp_ada: 'Rampa in calcestruzzo (ADA)',
-  md_ramp_ada_desc: 'Rampa monolitica in calcestruzzo, limiti ADA (1:12, 30 in per rampa)',
+  md_ramp_concreto_padrao: 'Rampa in calcestruzzo',
+  md_ramp_concreto_padrao_desc: 'Rampa monolitica in calcestruzzo, superficie liscia, limiti di riferimento (da verificare)',
+  md_ramp_concreto_acessivel: 'Rampa in calcestruzzo accessibile',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolitica in calcestruzzo, limiti di riferimento (1:12, 30 in per rampa)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'La pendenza predefinita deve essere maggiore di zero.',
@@ -4592,10 +4592,10 @@ const IT: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Lamiera forata',
   md_gc_type_chapa_perfurada_desc: 'Lamiera di acciaio da 2 mm con fori da 8 mm ogni 15 mm, con corrimano tubolare.',
   md_gc_type_corrimao_parede: 'Corrimano a parete',
-  md_gc_type_corrimao_parede_desc: 'Solo corrimano fissato alla parete, senza riempimento; due altezze, 0,92 e 0,70 m (NBR 9050, da verificare).',
-  md_gc_norm_br: 'Brasile (NBR 9077, 14718 e 9050, il più restrittivo)',
-  md_gc_norm_ibc: 'USA (IBC 2021)',
-  md_gc_norm_uk: 'Regno Unito (Parte K)',
+  md_gc_type_corrimao_parede_desc: 'Solo corrimano fissato alla parete, senza riempimento; due altezze, 0,92 e 0,70 m (da verificare).',
+  md_gc_norm_br: 'Brasile (il più restrittivo)',
+  md_gc_norm_us: 'USA',
+  md_gc_norm_uk: 'Regno Unito',
   md_gc_norm_name_empty: 'Il profilo normativo deve avere un nome.',
   md_gc_norm_positive: 'I limiti della norma devono essere maggiori di zero.',
   md_gc_norm_range: 'Il minimo della norma non può essere maggiore del massimo.',
@@ -4834,9 +4834,9 @@ const PL: Record<Key, string> = {
   md_dim_fit_outside: 'Zawsze na zewnątrz, z linią odniesienia',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T od 63 do 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T od 63 do 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T od 60 do 65 cm, przybliżenie Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T od 63 do 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T od 63 do 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T od 60 do 65 cm, przybliżenie Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Drzwi skrzydłowe',
@@ -5000,10 +5000,10 @@ const PL: Record<Key, string> = {
   md_stair_max_tread: 'Maksymalna stopnica musi być większa lub równa minimalnej stopnicy.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampa betonowa (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolityczna betonowa, gładka powierzchnia, granice NBR 9050 (do sprawdzenia)',
-  md_ramp_ada: 'Rampa betonowa (ADA)',
-  md_ramp_ada_desc: 'Rampa monolityczna betonowa, granice ADA (1:12, 30 in na bieg)',
+  md_ramp_concreto_padrao: 'Rampa betonowa',
+  md_ramp_concreto_padrao_desc: 'Rampa monolityczna betonowa, gładka powierzchnia, granice referencyjne (do sprawdzenia)',
+  md_ramp_concreto_acessivel: 'Rampa betonowa dostępna',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolityczna betonowa, granice referencyjne (1:12, 30 in na bieg)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'Domyślne nachylenie musi być większe od zera.',
@@ -5373,9 +5373,9 @@ const PL: Record<Key, string> = {
   md_gc_type_chapa_perfurada: 'Blacha perforowana',
   md_gc_type_chapa_perfurada_desc: 'Blacha stalowa 2 mm z otworami 8 mm co 15 mm, z rurową poręczą.',
   md_gc_type_corrimao_parede: 'Poręcz ścienna',
-  md_gc_type_corrimao_parede_desc: 'Tylko poręcz przymocowana do ściany, bez wypełnienia; dwie wysokości, 0,92 i 0,70 m (NBR 9050, do sprawdzenia).',
-  md_gc_norm_br: 'Brazylia (NBR 9077, 14718 i 9050, najbardziej restrykcyjne)',
-  md_gc_norm_ibc: 'USA (IBC 2021)',
+  md_gc_type_corrimao_parede_desc: 'Tylko poręcz przymocowana do ściany, bez wypełnienia; dwie wysokości, 0,92 i 0,70 m (do sprawdzenia).',
+  md_gc_norm_br: 'Brazylia (najbardziej restrykcyjne)',
+  md_gc_norm_us: 'USA',
   md_gc_norm_uk: 'Wielka Brytania (Part K)',
   md_gc_norm_name_empty: 'Profil normy musi mieć nazwę.',
   md_gc_norm_positive: 'Limity normy muszą być większe od zera.',

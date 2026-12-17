@@ -541,7 +541,7 @@ export interface RenderSavedView {
   name?: string;
   /** Céu da cena: data, hora, local, nuvens… (opcional; ausente = só a câmera, como antes). */
   atmosphere?: RenderAtmosphere;
-  /** Quando foi salva (ISO 8601). */
+  /** Quando foi salva (data e hora padrão). */
   savedAt?: string;
   /** Miniatura WebP/JPEG compacta (`data:image/...`, ≤ 96 KiB) capturada da prévia ao salvar (`G-video`). */
   thumb?: string;

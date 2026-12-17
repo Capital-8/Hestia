@@ -9,18 +9,18 @@ import {
   type ManifestV2Issue,
 } from './index.ts';
 
-/** Manifesto de script que contribui uma ação (`com.exemplo:cotas.nbr`). */
+/** Manifesto de script que contribui uma ação (`com.exemplo:cotas.padrao`). */
 const script = (over: Record<string, unknown> = {}): Record<string, unknown> => ({
   manifestVersion: 2,
   id: 'com.exemplo.cotas',
-  name: 'Cotas NBR',
+  name: 'Cotas padrão',
   version: '1.0.0',
   hestiaApi: '1.0',
   runtime: 'script',
   entry: 'main.js',
   capabilities: ['model.read', 'model.write', 'actions.model', 'actions.contribute'],
   contributes: {
-    actions: [{ id: 'cotas.nbr', title: 'Cotas NBR 6492', group: 'model', params: { type: 'object', properties: { nivel: { type: 'string' } } }, mutates: true, handler: 'cotas' }],
+    actions: [{ id: 'cotas.padrao', title: 'Cotas padrão', group: 'model', params: { type: 'object', properties: { nivel: { type: 'string' } } }, mutates: true, handler: 'cotas' }],
   },
   ...over,
 });
@@ -36,7 +36,7 @@ describe('ações contribuídas: manifesto 2.x', () => {
     expect(issues(r)).toEqual([]);
     if (!r.ok) return;
     expect(r.manifest.contributes.actions).toEqual([
-      { id: 'cotas.nbr', title: 'Cotas NBR 6492', group: 'model', params: { type: 'object', properties: { nivel: { type: 'string' } } }, mutates: true, handler: 'cotas' },
+      { id: 'cotas.padrao', title: 'Cotas padrão', group: 'model', params: { type: 'object', properties: { nivel: { type: 'string' } } }, mutates: true, handler: 'cotas' },
     ]);
   });
 
@@ -75,14 +75,14 @@ describe('ações contribuídas: manifesto 2.x', () => {
 
   it('validateContributes confere a permissão e o grupo sem passar pelo manifesto inteiro', () => {
     const ok = validateContributes(
-      { actions: [{ id: 'cotas.nbr', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
+      { actions: [{ id: 'cotas.padrao', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
       { runtime: 'script', capabilities: ['model.read', 'actions.contribute'], i18n: {} },
     );
     expect(ok.issues).toEqual([]);
-    expect(ok.value.actions?.[0]?.id).toBe('cotas.nbr');
+    expect(ok.value.actions?.[0]?.id).toBe('cotas.padrao');
 
     const falta = validateContributes(
-      { actions: [{ id: 'cotas.nbr', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
+      { actions: [{ id: 'cotas.padrao', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
       { runtime: 'script', capabilities: ['model.read'], i18n: {} },
     );
     expect(falta.issues).toEqual([{ code: 'missing_capability', path: 'contributes.actions', capability: 'actions.contribute' }]);

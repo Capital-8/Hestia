@@ -32,7 +32,7 @@ export interface ProjetoDaBiblioteca {
   pasta: string;
   /** Nome do projeto (campo `name` do documento), para exibir. */
   nome: string;
-  /** Última gravação, ISO 8601 (ordena a lista da tela inicial). */
+  /** Última gravação, formato de data e hora padrão (ordena a lista da tela inicial). */
   modificadoEm: string;
   /** Miniatura `data:` URL (JPEG/WebP), ou `null` quando o projeto ainda não foi salvo com uma. */
   miniatura: string | null;

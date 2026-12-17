@@ -24,7 +24,7 @@ import { areaPlanDxf, planDxf, sectionDxf } from './dxfExport.ts';
  * quando a estrutura do R2000 estava incompleta.
  */
 
-const rampType = createEmptyProject().rampTypes.rmt_nbr9050!;
+const rampType = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 
 /** Projeto completo: ambiente com acentos, cota, texto livre, rampa, objeto importado, corte e planta de área. */
 function rico(template: 'house2' | 'house-premium'): Project {

@@ -56,14 +56,14 @@ describe('cálculo do piso do tipo de escada', () => {
 });
 
 describe('predefinições do diálogo', () => {
-  it('aplicar NBR 9050 e reconhecer pela comparação dos campos', () => {
+  it('aplicar faixa 63–65 e reconhecer pela comparação dos campos', () => {
     const t: StairType = { ...base(), ...applyPreset(calcOf(base()), 'faixa_63_65') };
     expect(matchPreset(calcOf(t))).toBe('faixa_63_65');
     expect(t.minRunWidth).toBeCloseTo(1.2, 9);
   });
 
   it('mudar um campo em 1 mm deixa de casar (Personalizado)', () => {
-    const t: StairType = { ...base(), ...applyPreset(calcOf(base()), 'nbr9050'), maxRiser: 0.181 };
+    const t: StairType = { ...base(), ...applyPreset(calcOf(base()), 'faixa_63_65'), maxRiser: 0.181 };
     expect(matchPreset(calcOf(t))).toBe('custom');
   });
 

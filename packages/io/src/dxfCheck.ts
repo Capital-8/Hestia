@@ -46,7 +46,7 @@ export function dxfProblems2000(text: string): string[] {
   if (!last || last[0] !== 0 || last[1] !== 'EOF') problems.push('o arquivo não termina em 0/EOF');
   if (pairs.filter(([c, v]) => c === 0 && v === 'EOF').length !== 1) problems.push('EOF ausente ou repetido');
   for (const [c, v] of pairs) {
-    if (/[^\x20-\x7e]/.test(v)) problems.push(`valor não ASCII no código ${c} (o AC1015 lê em ANSI; use \\U+XXXX)`);
+    if (/[^\x20-\x7e]/.test(v)) problems.push(`valor não ASCII no código ${c} (o AC1015 lê em página de código legada; use \\U+XXXX)`);
     if (c !== 1 && NUMERIC.has(c) && !Number.isFinite(Number(v))) problems.push(`valor não numérico no código ${c}: "${v}"`);
   }
 

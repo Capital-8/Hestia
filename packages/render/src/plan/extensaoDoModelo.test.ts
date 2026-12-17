@@ -206,7 +206,7 @@ describe('contrato: todo kind de elemento está classificado na extensão do mod
 });
 
 function makeRampDeTeste() {
-  const tipo = createEmptyProject().rampTypes.rmt_nbr9050!;
+  const tipo = createEmptyProject().rampTypes.rmt_concreto_padrao!;
   return makeRamp({
     id: 'rp1',
     typeId: tipo.id,

@@ -93,9 +93,9 @@ export function StairBlondelCard({ type, heightCm }: { type: StairType; heightCm
       <FamilySection title={t.stt_bl_presets_title} defaultOpen={false}>
         <ul>
           <li>{t.stt_bl_p_hestia}</li>
-          <li>{t.stt_bl_p_nbr9050}</li>
-          <li>{t.stt_bl_p_nbr9077}</li>
-          <li>{t.stt_bl_p_ibc}</li>
+          <li>{t.stt_bl_p_faixa_63_65}</li>
+          <li>{t.stt_bl_p_faixa_63_64}</li>
+          <li>{t.stt_bl_p_faixa_60_65}</li>
         </ul>
         <FamilyHint tone="faint">{t.stt_bl_p_foot}</FamilyHint>
       </FamilySection>

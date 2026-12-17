@@ -221,7 +221,7 @@ export const DEFAULT_LINE_WEIGHTS: ReadonlyArray<readonly [number, number, numbe
 ];
 
 /**
- * Pesos padrão por categoria, na escolha do Hestia (NBR 6492 A.1: corte com hachura = larga; projeção, janela/porta e
+ * Pesos padrão por categoria, na escolha do Hestia (referência A.1: corte com hachura = larga; projeção, janela/porta e
  * escada simplificadas = larga/estreita; escolha dependente da escala, ver 0015 §2). Calibrados para que os traços da
  * planta fiquem perto dos de antes (px fixos) num zoom de ~45 px/m, 1:100: laje, telhado e escada de corte subiram/desceram
  * de peso para casar a faixa de contorno (1,5 px), o espigão (1,6 px) e o espelho (1,4 px).

@@ -5,7 +5,7 @@ import { pickRampAt, rampEndpoints, rampIdsInBox, rampSnapPoints, selectedRamps 
 import { createRampFromPlan } from './rampCommands.ts';
 import { makeEnv } from './testEnv.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 
 /** Rampa reta de 1 lance, de (0,0) a (9,60,0), com 1,50 m de largura. */
 function setup() {

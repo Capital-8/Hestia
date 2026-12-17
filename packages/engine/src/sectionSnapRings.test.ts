@@ -69,7 +69,7 @@ describe('anéis de captura: escada livre em L e rampa', () => {
   });
 
   it('rampa: a seção longitudinal expõe anéis com hostId da rampa', () => {
-    const type = createEmptyProject().rampTypes.rmt_nbr9050!;
+    const type = createEmptyProject().rampTypes.rmt_concreto_padrao!;
     const planR = planRamp({ start: v(0, 0), dir: v(1, 0), H: 0.8, type, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12 });
     if ('error' in planR) throw new Error(planR.error);
     const store = new ProjectStore(createEmptyProject());

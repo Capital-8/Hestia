@@ -65,7 +65,7 @@ const suportesNenhum = (materialId: string): SuportesGC => ({
 
 /**
  * Extensão horizontal do corrimão de agarrar nas duas pontas (m): o prolongamento mínimo que a norma pede nas pontas da escada e da rampa
- * (NBR 9050, 0,30 m, a conferir; ADR 0055 §8). Só vale em guarda-corpo hospedado em escada ou rampa.
+ * (0,30 m, a conferir; ADR 0055 §8). Só vale em guarda-corpo hospedado em escada ou rampa.
  */
 export const EXTENSAO_CORRIMAO_PADRAO = 0.3;
 
@@ -236,7 +236,7 @@ export function tiposGuardaCorpo(lang: Lang = 'pt'): TipoGuardaCorpo[] {
     }),
     base('gct_corrimao_parede', 'GC-07', ['md_gc_type_corrimao_parede', 'md_gc_type_corrimao_parede_desc'], 0.92, {
       // Sem preenchimento: corrimão fixado na parede ao lado da escada (decisão 0055 §12, ponto 6).
-      // Duas alturas (0,92 e 0,70 m, NBR 9050, a conferir): dois corrimãos no mesmo tipo.
+      // Duas alturas (0,92 e 0,70 m, referência, a conferir): dois corrimãos no mesmo tipo.
       corrimaos: [
         { ...corrimaoPadrao('Corrimão superior', 'corrimao', 'direita', 0.92, circular(0.045), METAL), afastamento: 0.04, extensaoInicio: { estilo: 'parede', comprimento: 0.3, maisPiso: true }, extensaoFim: { estilo: 'parede', comprimento: 0.3, maisPiso: true } },
         { ...corrimaoPadrao('Corrimão inferior', 'corrimao', 'direita', 0.7, circular(0.045), METAL), afastamento: 0.04, extensaoInicio: { estilo: 'parede', comprimento: 0.3, maisPiso: true }, extensaoFim: { estilo: 'parede', comprimento: 0.3, maisPiso: true } },

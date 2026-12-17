@@ -17,7 +17,7 @@ export const setHandleHeight = (t: OpeningType, metros: number): OpeningType => 
 export const setHandleInset = (t: OpeningType, metros: number): OpeningType => ferragem(t, 'handleInset', arredondaMetros(metros));
 export const setHinges = (t: OpeningType, quantidade: number): OpeningType => ferragem(t, 'hinges', Math.round(quantidade));
 
-/** Folga do vão (m) de um eixo ('w' ou 'h'); o outro eixo mantém o valor efetivo. Igual ao padrão NBR 15930-2 tira o campo. */
+/** Folga do vão (m) de um eixo ('w' ou 'h'); o outro eixo mantém o valor efetivo. Igual ao padrão referência tira o campo. */
 export function setSpanGap(t: OpeningType, eixo: 'w' | 'h', metros: number): OpeningType {
   return withOpeningField(t, 'spanGap', { ...openingSpanGap(t), [eixo]: arredondaMetros(metros) }, OPENING_SPAN_GAP_DEFAULTS);
 }

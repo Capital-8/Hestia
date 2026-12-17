@@ -9,7 +9,7 @@ import type { PointerInfo } from './types.ts';
 
 const v = (x: number, y: number): Vec2 => ({ x, y });
 const pointer = (raw: Vec2): PointerInfo => ({ raw, shift: false, ctrl: false, alt: false });
-const type = createEmptyProject().rampTypes.rmt_nbr9050!;
+const type = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 
 function withFree() {
   const ctx = makeEnv();

@@ -89,3 +89,19 @@ describe('ids neutros dos catálogos (sem nome de norma)', () => {
     expect(JSON.stringify(migrateProject(JSON.parse(JSON.stringify(aberto))))).toBe(JSON.stringify(salvo));
   });
 });
+
+describe('migração de arquivos antigos (sem nome de norma)', () => {
+  it('fixture salvo com ids antigos de rampa abre só com ids neutros', async () => {
+    const { readFileSync } = await import('node:fs');
+    const cru = JSON.parse(readFileSync(new URL('../../../tests/fixtures/mep029-pesado.json', import.meta.url), 'utf8')) as Record<string, unknown>;
+    expect(JSON.stringify(cru)).toMatch(/rmt_nbr9050/);
+    const aberto = JSON.stringify(migrateProject(cru));
+    expect(aberto).not.toMatch(/rmt_nbr9050|rmt_ada|nbr-minimal/);
+    expect(aberto).toMatch(/rmt_concreto_padrao/);
+  });
+
+  it('estilo antigo da seta norte e perfil antigo de rampa são reescritos em qualquer profundidade', () => {
+    const r = migrarIdsCatalogo({ a: { b: [{ style: 'nbr-minimal', typeId: 'rmt_ada' }] } });
+    expect(r).toEqual({ a: { b: [{ style: 'minimal', typeId: 'rmt_concreto_acessivel' }] } });
+  });
+});

@@ -3,7 +3,7 @@ import { ProjectStore, createEmptyProject, formatRampRatio, makeLevel, makeRamp,
 import { planRamp, rampQuantities, resolveRamps } from '@hestia/engine';
 import { percentFieldToSlope, rampSummaryLines, slopeToPercentField } from './rampFormat.ts';
 
-const type = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const type = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 
 describe('rampFormat', () => {
   it('converte a inclinação entre fração e campo em %', () => {

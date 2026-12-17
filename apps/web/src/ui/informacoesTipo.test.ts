@@ -64,7 +64,7 @@ describe('linhas por tipo de elemento', () => {
       { rotulo: 'Piso mín.', valor: '28 cm' },
       { rotulo: 'Largura mín.', valor: '80 cm' },
     ]);
-    expect(informacoesDoTipo({ kind: 'ramp', type: p.rampTypes.rmt_nbr9050! }, 'pt', units)).toEqual([
+    expect(informacoesDoTipo({ kind: 'ramp', type: p.rampTypes.rmt_concreto_padrao! }, 'pt', units)).toEqual([
       { rotulo: 'Largura', valor: '150 cm' },
       { rotulo: 'Largura mín.', valor: '120 cm' },
       { rotulo: 'Inclinação', valor: '8,3%' },

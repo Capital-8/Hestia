@@ -19,7 +19,7 @@ import { resolveProfile } from './openingProfiles.ts';
 type Presets = Readonly<Record<Id, ProfilePreset>>;
 type Axis = 'cols' | 'rows';
 
-/** Folga padrão vão × folha (NBR 15930-2). Cópia local de `OPENING_SPAN_GAP_DEFAULTS` para não criar ciclo com openingNominal.ts. */
+/** Folga padrão vão × folha. Cópia local de `OPENING_SPAN_GAP_DEFAULTS` para não criar ciclo com openingNominal.ts. */
 const GAP_DEFAULT = { w: 0.08, h: 0.05 };
 const EPS = 1e-6;
 

@@ -3,7 +3,7 @@ import { openingNormIssues, portaSoleiraIssues, portaVaoLivreIssues, portaVidroI
 
 const base = (over: Partial<PortaNormaInput> = {}): PortaNormaInput => ({ id: 'p1', vaoLivreLarguraM: 0.9, vaoLivreAlturaM: 2.2, ...over });
 
-describe('vão livre de porta (NBR 9050, aviso)', () => {
+describe('vão livre de porta (aviso)', () => {
   it('0,80 x 2,10 m exatos: sem aviso', () => {
     expect(portaVaoLivreIssues(base({ vaoLivreLarguraM: 0.8, vaoLivreAlturaM: 2.1 }))).toEqual([]);
   });
@@ -11,7 +11,6 @@ describe('vão livre de porta (NBR 9050, aviso)', () => {
     const r = portaVaoLivreIssues(base({ vaoLivreLarguraM: 0.75 }));
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ severity: 'warning', code: 'porta-vao-livre-menor', elementId: 'p1' });
-    expect(r[0]!.message).toContain('NBR 9050');
     expect(r[0]!.message).toContain('resumo público, conferir a norma vigente');
     expect(r[0]!.message).toContain('0,75 x 2,2 m');
   });
@@ -23,7 +22,7 @@ describe('vão livre de porta (NBR 9050, aviso)', () => {
   });
 });
 
-describe('soleira em rota acessível (NBR 9050, aviso)', () => {
+describe('soleira em rota acessível (aviso)', () => {
   it('5 mm na rota acessível: sem aviso (limite é "acima de 5 mm")', () => {
     expect(portaSoleiraIssues(base({ rotaAcessivel: true, soleiraMm: 5 }))).toEqual([]);
   });
@@ -31,7 +30,6 @@ describe('soleira em rota acessível (NBR 9050, aviso)', () => {
     const r = portaSoleiraIssues(base({ rotaAcessivel: true, soleiraMm: 6 }));
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ severity: 'warning', code: 'porta-soleira-acima-5mm', elementId: 'p1' });
-    expect(r[0]!.message).toContain('NBR 9050');
     expect(r[0]!.message).toContain('resumo público, conferir a norma vigente');
   });
   it('6 mm fora da rota acessível: sem aviso', () => {
@@ -43,12 +41,11 @@ describe('soleira em rota acessível (NBR 9050, aviso)', () => {
   });
 });
 
-describe('vidro em porta (NBR 7199:2025, aviso)', () => {
-  it('porta com vidro não seguro: aviso citando a NBR 7199:2025', () => {
+describe('vidro em porta (aviso)', () => {
+  it('porta com vidro não seguro: aviso com o resumo público', () => {
     const r = portaVidroIssues(base({ comVidro: true, vidroSeguro: false }));
     expect(r).toHaveLength(1);
     expect(r[0]).toMatchObject({ severity: 'warning', code: 'porta-vidro-nao-seguro', elementId: 'p1' });
-    expect(r[0]!.message).toContain('NBR 7199:2025');
     expect(r[0]!.message).toContain('resumo público, conferir a norma vigente');
   });
   it('vidro seguro: sem aviso', () => {

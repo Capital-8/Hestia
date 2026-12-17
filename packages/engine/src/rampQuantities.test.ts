@@ -4,7 +4,7 @@ import { planRamp, type RampPlan } from './rampPlan.ts';
 import { resolveRamps, type ResolvedRamp } from './ramps.ts';
 import { rampQuantities } from './rampQuantities.ts';
 
-const type = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const type = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 const comps = (plan: RampPlan): Array<StairRun | StairLanding> =>
   plan.parts.map((x, i) => (x.kind === 'run' ? { id: `c${i}`, kind: 'run', ...x.run } : { id: `c${i}`, kind: 'landing', ...x.landing }));
 

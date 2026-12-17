@@ -4,7 +4,7 @@ import { planRamp, type RampPlan } from './rampPlan.ts';
 import { resolveRamps, type ResolvedRamp } from './ramps.ts';
 import { rampIssueList, rampIssuesOf, rampNormIssues } from './rampIssues.ts';
 
-const type = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const type = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 const okPlan = (r: ReturnType<typeof planRamp>): RampPlan => {
   if ('error' in r) throw new Error(r.error);
   return r;

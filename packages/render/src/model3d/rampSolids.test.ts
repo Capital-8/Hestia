@@ -3,7 +3,7 @@ import { createEmptyProject, makeLevel, makeRamp, ProjectStore, type StairLandin
 import { planRamp, resolveRamps, type RampPlan, type ResolvedRamp } from '@hestia/engine';
 import { buildRampSolids } from './rampSolids.ts';
 
-const TYPE = createEmptyProject().rampTypes.rmt_nbr9050!;
+const TYPE = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 
 const componentsOf = (plan: RampPlan): Array<StairRun | StairLanding> =>
   plan.parts.map((x, i) => (x.kind === 'run' ? { id: `c${i}`, kind: 'run', ...x.run } : { id: `c${i}`, kind: 'landing', ...x.landing }));

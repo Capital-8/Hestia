@@ -26,7 +26,7 @@ const flightPrism = (): IfcPrism => ({
 /** Projeto enxuto com uma rampa sintética (o teste exercita o io, sem o motor). */
 function projectWith(shape: RampGeoShape, ramps: IfcRampGeo[]): { p: Project; geo: IfcGeometry } {
   const base = createEmptyProject('Teste');
-  const ramp = { id: 'rp1', kind: 'ramp', typeId: 'rmt_nbr9050', levelId: 'lv_0', shape } as unknown as Ramp;
+  const ramp = { id: 'rp1', kind: 'ramp', typeId: 'rmt_concreto_padrao', levelId: 'lv_0', shape } as unknown as Ramp;
   const p: Project = { ...base, elements: { ...base.elements, rp1: ramp } };
   const geo: IfcGeometry = { walls: [], openings: [], floors: [], slabs: [], roofs: [], stairs: [], ramps };
   return { p, geo };
@@ -92,9 +92,9 @@ describe('exportIfc: formas em L e em U', () => {
 describe('exportIfc: nome do tipo e ausência de rampa', () => {
   it('o nome do tipo sai pelo stepString, com acento escapado', () => {
     const { p, geo } = projectWith('straight', [rampGeo('straight', 1, 0)]);
-    const nome = 'Rampa de concreto (NBR 9050) — aço';
-    const type = p.rampTypes.rmt_nbr9050!;
-    const q: Project = { ...p, rampTypes: { ...p.rampTypes, rmt_nbr9050: { ...type, name: nome } } };
+    const nome = 'Rampa de concreto — aço';
+    const type = p.rampTypes.rmt_concreto_padrao!;
+    const q: Project = { ...p, rampTypes: { ...p.rampTypes, rmt_concreto_padrao: { ...type, name: nome } } };
     const text = exportIfc(q, geo, { timestamp: TS });
     expect(text).toContain(stepString(nome));
     expect(text).toContain('\\X2\\');

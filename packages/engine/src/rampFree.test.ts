@@ -6,7 +6,7 @@ import { planRampFree } from './rampFree.ts';
 import { stairLandingPolygon } from './stairSketch.ts';
 import type { StairComponentSketch } from './stairGenerators.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 const v = (x: number, y: number): Vec2 => ({ x, y });
 const S = 1 / 12;
 const free = (path: Vec2[], H: number, extra: Partial<Parameters<typeof planRampFree>[3]> = {}) =>

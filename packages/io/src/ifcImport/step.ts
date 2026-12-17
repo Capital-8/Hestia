@@ -1,5 +1,5 @@
 /**
- * Leitor de texto STEP (ISO 10303-21), o formato dos arquivos IFC. Sem dependências: um tokenizador que percorre a string
+ * Leitor de texto STEP (STEP, formato do IFC), o formato dos arquivos IFC. Sem dependências: um tokenizador que percorre a string
  * uma vez e guarda cada entidade como uma lista de parâmetros tipados. Tolerante de propósito — o que não interessa fica
  * opaco, e o importador decide depois o que sabe ler.
  *

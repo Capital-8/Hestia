@@ -13,7 +13,7 @@ export type SheetOrientation = 'landscape' | 'portrait';
 export const SHEET_SIZES: readonly SheetSize[] = ['A0', 'A1', 'A2', 'A3', 'A4'];
 export const SHEET_ORIENTATIONS: readonly SheetOrientation[] = ['landscape', 'portrait'];
 
-/** Dimensões da folha ISO 216 em mm, na orientação de retrato (largura × altura). */
+/** Dimensões da folha em mm, na orientação de retrato (largura × altura). */
 export const SHEET_PAPER_MM: Record<SheetSize, { w: number; h: number }> = {
   A0: { w: 841, h: 1189 },
   A1: { w: 594, h: 841 },

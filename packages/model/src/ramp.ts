@@ -59,9 +59,9 @@ export function rampTypes(lang: Lang = 'pt'): RampType[] {
   return [
     {
       id: 'rmt_concreto_padrao',
-      name: t(lang, 'md_ramp_nbr9050'),
+      name: t(lang, 'md_ramp_concreto_padrao'),
       code: 'RP-01',
-      description: t(lang, 'md_ramp_nbr9050_desc'),
+      description: t(lang, 'md_ramp_concreto_padrao_desc'),
       materialId: 'mat_concreto',
       structuralDepth: 0.15,
       landingThickness: 0.15,
@@ -77,9 +77,9 @@ export function rampTypes(lang: Lang = 'pt'): RampType[] {
     },
     {
       id: 'rmt_concreto_acessivel',
-      name: t(lang, 'md_ramp_ada'),
+      name: t(lang, 'md_ramp_concreto_acessivel'),
       code: 'RP-02',
-      description: t(lang, 'md_ramp_ada_desc'),
+      description: t(lang, 'md_ramp_concreto_acessivel_desc'),
       materialId: 'mat_concreto',
       structuralDepth: 0.15,
       landingThickness: 0.15,

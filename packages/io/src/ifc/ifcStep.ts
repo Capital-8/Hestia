@@ -1,5 +1,5 @@
 /**
- * Escritor de texto STEP (ISO 10303-21) para o IFC4, sem dependências. Cada entidade vira uma linha `#n=TIPO(...);` com ids
+ * Escritor de texto STEP (STEP, formato do IFC) para o IFC4, sem dependências. Cada entidade vira uma linha `#n=TIPO(...);` com ids
  * sequenciais a partir de #1, na ordem em que é criada: a mesma entrada dá o mesmo texto (determinismo).
  */
 

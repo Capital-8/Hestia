@@ -107,18 +107,18 @@ describe('portas de ação/sessão/captura no app', () => {
     const chamadas: Array<{ handler: string; params: unknown }> = [];
     const defs = contributedActionDefs(
       PID,
-      [{ id: 'cotas.nbr', title: 'Cotas NBR', group: 'model', mutates: true, handler: 'cotas' }],
+      [{ id: 'cotas.padrao', title: 'Cotas padrão', group: 'model', mutates: true, handler: 'cotas' }],
       async (handler, params) => {
         chamadas.push({ handler, params });
         return { commands: [{ type: 'addDimension', params }], result: { criadas: 2 } };
       },
     );
-    expect(defs[0]?.id).toBe('com.exemplo.cotas:cotas.nbr');
+    expect(defs[0]?.id).toBe('com.exemplo.cotas:cotas.padrao');
     expect(actionIdIssue(defs[0]!.id)).toBeNull();
-    expect(defs[0]).toMatchObject({ group: 'model', headless: true, mutates: true, title: { pt: 'Cotas NBR', en: 'Cotas NBR' } });
+    expect(defs[0]).toMatchObject({ group: 'model', headless: true, mutates: true, title: { pt: 'Cotas padrão', en: 'Cotas padrão' } });
 
     const registro = createActionRegistry(defs);
-    const r = await registro.run('com.exemplo.cotas:cotas.nbr', { nivel: 'lv_0' }, { sessionId: PID, pluginId: PID, rev: 1, read: () => ({}), newId: () => 'x' });
+    const r = await registro.run('com.exemplo.cotas:cotas.padrao', { nivel: 'lv_0' }, { sessionId: PID, pluginId: PID, rev: 1, read: () => ({}), newId: () => 'x' });
     expect(chamadas).toEqual([{ handler: 'cotas', params: { nivel: 'lv_0' } }]);
     expect(r.commands).toEqual([{ type: 'addDimension', params: { nivel: 'lv_0' } }]);
     expect(r.result).toEqual({ criadas: 2 });
@@ -189,10 +189,10 @@ describe('portas de ação/sessão/captura no app', () => {
 describe('publicação das ações contribuídas (supSink)', () => {
   const manifesto = (runtime: 'script' | 'external' = 'script'): Record<string, unknown> => {
     const raw: Record<string, unknown> = {
-      manifestVersion: 2, id: PID, name: 'Cotas NBR', version: '1.0.0', hestiaApi: '1.0', runtime,
+      manifestVersion: 2, id: PID, name: 'Cotas padrão', version: '1.0.0', hestiaApi: '1.0', runtime,
       ...(runtime === 'script' ? { entry: 'main.js' } : { external: { kind: 'agent' } }),
       capabilities: ['model.read', 'actions.contribute'],
-      contributes: { actions: [{ id: 'cotas.nbr', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
+      contributes: { actions: [{ id: 'cotas.padrao', title: 'Cotas', group: 'model', mutates: true, handler: 'cotas' }] },
     };
     const r = validateManifestAny(raw);
     if (!r.ok) throw new Error(JSON.stringify(r.issues));
@@ -212,7 +212,7 @@ describe('publicação das ações contribuídas (supSink)', () => {
       },
     );
     const undo = sink.register(PID, manifesto(), ['model.read', 'actions.contribute']);
-    expect(publicadas).toEqual([`${PID}:cotas.nbr`]);
+    expect(publicadas).toEqual([`${PID}:cotas.padrao`]);
     expect(registry.has(PID)).toBe(true);
     undo();
     expect(publicadas).toEqual([]);

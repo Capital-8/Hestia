@@ -158,7 +158,7 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
     expect(gableTriangles(out.strokes)).toHaveLength(0);
   });
 
-  it('planta de cobertura: 5 setas no sentido certo, 5 percentuais, 2 cotas NBR 6492 sobre as cumeeiras e sem triângulos nos oitões', () => {
+  it('planta de cobertura: 5 setas no sentido certo, 5 percentuais, 2 cotas sobre as cumeeiras e sem triângulos nos oitões', () => {
     const proj = loadBugProject();
     const roofs = resolveRoofs(proj, 'lv_0');
     const out = resolverZoom(roofOps(roofs, proj, LIGHT, false, 'medium', VIEW, { planMode: true }), VIEW.zoom);
@@ -191,7 +191,7 @@ describe('linhas, empenas e setas de inclinação na planta com telhados unidos 
     expect(ridges).toContain('+3,43');
     expect(out.labels.some((l) => l.text.includes('▲'))).toBe(false);
 
-    // Alvos P&B NBR 6492 centrados exatamente no ponto médio das duas cumeeiras (círculo + 2 traços de cruzeta por alvo).
+    // Alvos P&B centrados exatamente no ponto médio das duas cumeeiras (círculo + 2 traços de cruzeta por alvo).
     const alvos = out.strokes.filter((s) => s.role === 'cota-cumeeira');
     expect(alvos).toHaveLength(6);
     expect(out.fills.filter((f) => f.simbolo === true)).toHaveLength(4);

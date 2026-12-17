@@ -11,7 +11,7 @@ const comVidroDe = (t: OpeningType): boolean => t.leafStyle === 'glass' || t.lea
  * Dados normativos de cada PORTA do projeto, resolvidos do modelo (docs/estudo-esquadrias/24, §3). Vão livre = o próprio vão do tipo, SEM
  * descontar o batente (cota superior: porta 0,90 x 2,10 não avisa; descontar o batente faria todo vão 2,10 avisar, e o catálogo usa o
  * vão como medida nominal. A faixa de verificações do diálogo, `openingChecks`, é mais rigorosa). Soleira vem de `threshold`. A rota acessível não existe
- * no modelo: fica indefinida, então o aviso de soleira (NBR 9050) não dispara até haver esse dado. Vidro: sem `glassKind` não há aviso.
+ * no modelo: fica indefinida, então o aviso de soleira não dispara até haver esse dado. Vidro: sem `glassKind` não há aviso.
  */
 export function portasParaNorma(p: Project): PortaNormaInput[] {
   const out: PortaNormaInput[] = [];

@@ -55,7 +55,7 @@ export function quadrantPts(c: Vec2, r: number, startAng: number): Vec2[] {
 }
 
 /**
- * Geometria do alvo P&B (círculo com dois quadrantes opostos cheios, NBR 6492 / Revit) centrado em `c`: a mesma da cota de
+ * Geometria do alvo P&B (círculo com dois quadrantes opostos cheios, referência / Revit) centrado em `c`: a mesma da cota de
  * elevação em planta. Reaproveitada pelo símbolo de nível do corte e da elevação.
  */
 export function targetBwGeometry(c: Vec2, r: number): { circle: Vec2[]; quadrants: [Vec2[], Vec2[]] } {
@@ -98,7 +98,7 @@ export function spotAnnotationOps(
       const valText = `${fam.prefix}${formatMeasure(p, medida, fam.unit, fam.precision, showUnit)}`;
 
       if (look.isSection) {
-        // Símbolo técnico NBR 6492 / Revit em corte: triângulo invertido apoiado na linha horizontal.
+        // Símbolo técnico referência / Revit em corte: triângulo invertido apoiado na linha horizontal.
         const h = fam.symbolMm * mPerMm;
         const hw = h * 0.65;
         const tip = spot.target;
@@ -115,7 +115,7 @@ export function spotAnnotationOps(
         const textPos = { x: (tip.x + lineEndX) / 2, y: tip.y + h + fam.textMm * 0.65 * mPerMm };
         labels.push({ ...noteLabel(textPos, valText, fam.textMm, scale, 0), ...(isSel ? { color: selectColor } : {}) });
       } else {
-        // Símbolo técnico NBR 6492 / Revit em planta: círculo alvo com quadrantes opostos P&B.
+        // Símbolo técnico referência / Revit em planta: círculo alvo com quadrantes opostos P&B.
         const c = spot.target;
         if (fam.planSymbol === 'target-bw') {
           fills.push({ polygons: [[quadrantPts(c, r, 0)]], color, alpha: 1 });
@@ -253,7 +253,7 @@ export function symbolAnnotationOps(
       return add(sym.at, { x: pt.x * c - pt.y * s, y: pt.x * s + pt.y * c });
     };
 
-    if (fam.style === 'minimal' || fam.style === 'nbr-minimal') {
+    if (fam.style === 'minimal') {
       strokes.push({ pts: circlePts(sym.at, r, 32), closed: true, ...strokeStyle });
       const tip = rot({ x: 0, y: r * 1.15 });
       const left = rot({ x: -r * 0.42, y: -r * 0.45 });

@@ -421,7 +421,7 @@ describe('escada caracol: tipos, poste e metadado do croqui', () => {
   it('no poste, a sobreposição precisa ser menor que a espessura do degrau; nos outros estilos não é conferida contra ela', () => {
     expect(stairTypeIssue({ runStyle: 'post', treadThickness: 0.05, treadOverlap: 0.05 })).toMatch(/menor que a espessura/);
     expect(stairTypeIssue({ runStyle: 'post', treadThickness: 0.05, treadOverlap: 0.049 })).toBeNull();
-    // Espelho mínimo (NBR 9050: 0,16–0,18 m): positivo e menor que o máximo.
+    // Espelho mínimo (0,16–0,18 m): positivo e menor que o máximo.
     const base = { runStyle: 'assembled' as const, treadThickness: 0.03, treadOverlap: 0 };
     expect(stairTypeIssue({ ...base, minRiser: 0.16, maxRiser: 0.18 })).toBeNull();
     expect(stairTypeIssue({ ...base, minRiser: 0, maxRiser: 0.18 })).toMatch(/espelho mínimo/);
@@ -492,12 +492,12 @@ describe('regra de cálculo do tipo de escada', () => {
     }
   });
 
-  it('as predefinições trazem as faixas da NBR 9050, da NBR 9077 e do IBC', () => {
+  it('as predefinições trazem as faixas das três referências de faixa', () => {
     expect(STAIR_CALC_PRESETS.map((p) => p.id)).toEqual(['faixa_63_65', 'faixa_63_64', 'faixa_60_65']);
-    const [nbr9050, nbr9077, ibc] = STAIR_CALC_PRESETS;
-    expect(nbr9050!.rule).toMatchObject({ calcRiserFactor: 2, calcTreadFactor: 1, calcTarget: 0.63, calcMin: 0.63, calcMax: 0.65, maxTread: 0.32 });
-    expect(nbr9077!.rule).toMatchObject({ calcMin: 0.63, calcMax: 0.64, calcTarget: 0.63, maxTread: 0.32 });
-    expect(ibc!.rule).toMatchObject({ calcMin: 0.6, calcMax: 0.65, calcTarget: 0.63, maxTread: 0.32 });
+    const [faixa6365, faixa6364, faixa6065] = STAIR_CALC_PRESETS;
+    expect(faixa6365!.rule).toMatchObject({ calcRiserFactor: 2, calcTreadFactor: 1, calcTarget: 0.63, calcMin: 0.63, calcMax: 0.65, maxTread: 0.32 });
+    expect(faixa6364!.rule).toMatchObject({ calcMin: 0.63, calcMax: 0.64, calcTarget: 0.63, maxTread: 0.32 });
+    expect(faixa6065!.rule).toMatchObject({ calcMin: 0.6, calcMax: 0.65, calcTarget: 0.63, maxTread: 0.32 });
   });
 
   it('a validação do tipo exige fatores positivos, alvo na faixa e piso máximo ≥ mínimo', () => {

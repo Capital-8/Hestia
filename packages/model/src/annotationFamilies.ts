@@ -5,7 +5,7 @@ export type LeaderArrowStyle = 'arrow' | 'dot' | 'slash' | 'none';
 export type SpotPlanSymbol = 'target-bw' | 'crosshair' | 'circle';
 export type SpotSectionSymbol = 'triangle-bw' | 'triangle-open' | 'arrow';
 export type SpotCoordBase = 'project' | 'survey' | 'relative';
-export type NorthArrowStyle = 'minimal' | 'nbr-minimal' | 'compass' | 'wind-rose';
+export type NorthArrowStyle = 'minimal' | 'compass' | 'wind-rose';
 /** Norte para o qual a seta aponta: o verdadeiro do projeto (`Localizacao`) ou o +y do projeto. */
 export type NorthArrowIndica = 'verdadeiro' | 'projeto';
 

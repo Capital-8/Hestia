@@ -121,7 +121,7 @@ function medir(p: Project) {
   return { z, g, portas, cob, res, fileirasKernel: linhasK, avisos: (servicoCortina().avisos(p) ?? []).map((a) => a.codigo), topoMin: (a: number, b: number) => topoNoIntervalo(z.profile, z.height, a, b).min };
 }
 
-/** Vão esperado de cada tipo de esquadria: largura, altura e peitoril (m). Porta = folha + 0,08 x 0,05 (NBR 15930-2); janela = o próprio tipo. */
+/** Vão esperado de cada tipo de esquadria: largura, altura e peitoril (m). Porta = folha + 0,08 x 0,05; janela = o próprio tipo. */
 const TIPOS = {
   p15: { id: 'ot_pgiro90', largura: 0.98, altura: 2.15, peitoril: 0 },
   correr: { id: 'ot_pcorrer_160_alu', largura: 1.68, altura: 2.15, peitoril: 0 },

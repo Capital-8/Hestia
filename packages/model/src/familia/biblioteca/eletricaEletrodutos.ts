@@ -16,7 +16,7 @@ export const FAMILIA_ELETRODUTO_RIGIDO: Familia = familiaEletrica({
   id: 'fam_eletroduto_rigido',
   nome: 'Eletroduto rígido de PVC',
   categoria: 'eletroduto',
-  descricao: 'Eletroduto rígido de PVC: anel De × (De − 2e) ao longo do comprimento L (mm). Uma ligação em cada ponta, fluxo nos dois sentidos. DN 20 a 50. CONFERIR dimensões (NBR 15465).',
+  descricao: 'Eletroduto rígido de PVC: anel De × (De − 2e) ao longo do comprimento L (mm). Uma ligação em cada ponta, fluxo nos dois sentidos. DN 20 a 50. CONFERIR dimensões.',
   parametros: [parametroDnEletrico(), deEletrico(), espessuraEletrica(), dimensao('L', 'Comprimento', 1000), dimensao('A', 'Altura (diâmetro externo)', 25), dimensao('P', 'Profundidade (diâmetro externo)', 25)],
   corpos: [corpoEletrico('tubo', 'Eletroduto', 'tubo', { tipo: 'extrusao', perfil: anelEletrico(), comprimento: 'L' }, { origem: ['0', '0', '0'] })],
   ligacoes: [ligacaoEletrica('a', 'Ponta A', 'eletroduto', ['0', '0', '0'], ['0', '0', '-1']), ligacaoEletrica('b', 'Ponta B', 'eletroduto', ['0', '0', 'L'], ['0', '0', '1'])],

@@ -14,7 +14,7 @@ import type { FloorType, Id, Level, SectionView, SlabType } from './types.ts';
  * norte e sul com o programa completo (sala/cozinha, dois dormitórios — um suíte — e dois banheiros) e oeste e leste
  * como unidades compactas (sala/cozinha, dormitório e banheiro). Piso a piso 2,80 m: 10 pavimentos, 28,00 m até o topo.
  *
- * Critérios de projeto (NBR 9050 no essencial): circulação de 1,20 m dentro das unidades, portas de 0,80 nos ambientes
+ * Critérios de projeto (referência no essencial): circulação de 1,20 m dentro das unidades, portas de 0,80 nos ambientes
  * e 0,90 na entrada, banheiro com 1,50 m de giro, cada ambiente com janela própria e ventilação cruzada (as unidades
  * norte/sul abrem nas duas faces pelo núcleo de escada ventilado; oeste/leste abrem em duas fachadas opostas).
  *

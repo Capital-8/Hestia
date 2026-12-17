@@ -351,7 +351,7 @@ export function stairNormIssues(rs: ResolvedStair, norms: StairNorms = DEFAULT_S
   return out;
 }
 
-/** Aviso fixo de todo lance de caracol (decisão 0014 §1 item 6, e): não é saída de emergência (RT 11 e IT 11 SP). */
+/** Aviso fixo de todo lance de caracol (decisão 0014 §1 item 6, e): não é saída de emergência (regra de saída de emergência). */
 export const SPIRAL_EXIT_MESSAGE = t('pt', 'egb_issue_stair_spiral_egress');
 
 /** Parâmetros do caracol para os avisos: varredura (rad), raios e nº de espelhos (N) do lance. */

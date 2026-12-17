@@ -17,7 +17,7 @@ const straight = (y0: number): StairRun => ({
   risers: Array.from({ length: 16 }, (_, k) => ln(k * 0.28, y0 - 1, k * 0.28, y0 + 1)),
   path: [],
 });
-const rampType = { ...createEmptyProject().rampTypes.rmt_nbr9050! };
+const rampType = { ...createEmptyProject().rampTypes.rmt_concreto_padrao! };
 const rampParts = (y: number): Array<StairRun | StairLanding> => {
   const pl = planRamp({ start: v(0, y), dir: v(1, 0), H: 0.8, type: rampType, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12 });
   if ('error' in pl) throw new Error(pl.error);

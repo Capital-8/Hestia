@@ -90,10 +90,10 @@ const GR = GLASS_REBATE_DEFAULTS;
 
 /** 18 presets iniciais. Dimensões marcadas em `confirmed` vêm de R2 (pesquisa F0); rebaixo e seção são sempre a validar. */
 export const OPENING_PROFILE_PRESETS: readonly ProfilePreset[] = [
-  preset('prf_mad_batente_3x14', 'Madeira batente 3×14', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.03, depth: 0.14, stopWidth: 0.015 }, ['visibleWidth', 'depth'], 'R2/SINAPI 90801 (30×140 mm)'),
+  preset('prf_mad_batente_3x14', 'Madeira batente 3×14', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.03, depth: 0.14, stopWidth: 0.015 }, ['visibleWidth', 'depth'], 'R2/tabela de referência (30×140 mm)'),
   preset('prf_mad_batente_5x9', 'Madeira batente 5×9 (padrão Hestia)', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.05, depth: 0.09, stopWidth: 0.015 }, [], 'defaults.ts (OPENING_FRAME_DEFAULTS); usado na migração'),
   preset('prf_mad_aduela_3', 'Madeira aduela 3', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.03, depth: 0.14, stopWidth: 0.015 }, ['visibleWidth'], 'E3 §2 (aduela J = 0,03)'),
-  preset('prf_mad_marco_3x7', 'Madeira marco 3×7', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.03, depth: 0.07, glassRebate: GR }, ['depth'], 'R2/SINAPI (marco 7×3; orientação a validar)'),
+  preset('prf_mad_marco_3x7', 'Madeira marco 3×7', ['frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.03, depth: 0.07, glassRebate: GR }, ['depth'], 'R2/tabela de referência (marco 7×3; orientação a validar)'),
   preset('prf_mad_caixilho_35x70', 'Madeira caixilho 3,5×7', ['sash', 'frame'], { material: 'wood', section: 'rect_rebate', visibleWidth: 0.035, depth: 0.07, glassRebate: GR }, ['visibleWidth', 'depth'], 'R2 (caixilho 3,5×7 cm)'),
   preset('prf_mad_folha_35', 'Madeira folha 3,5', ['sash'], { material: 'wood', section: 'rect', visibleWidth: 0.07, depth: 0.035, glassRebate: GR }, ['depth'], 'R2 (folha de porta 3,5 cm, edital Joinville)'),
   preset('prf_mad_montante_4x9', 'Madeira montante 4×9', ['divider'], { material: 'wood', section: 'T', visibleWidth: 0.04, depth: 0.09, stopWidth: 0.015, glassRebate: GR }, [], 'openingModelContext.ts (SIDELIGHT_MULLION 0,04)'),
