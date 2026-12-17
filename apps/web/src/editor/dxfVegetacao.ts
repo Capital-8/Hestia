@@ -1,11 +1,10 @@
-import type { DxfLineEntity, DxfPolylineEntity } from '@hestia/io';
+import { DXF_LAYER_VEGETACAO as LAYER_VEGETACAO, type DxfLineEntity, type DxfPolylineEntity } from '@hestia/io';
 import { plantasDoProjeto } from '@hestia/engine';
 import type { Id, Project } from '@hestia/model';
-import { obterEspecieVegetacao } from '@hestia/render';
-import { simboloPlanta } from '@hestia/render';
+import { obterEspecieVegetacao, simboloPlanta } from '@hestia/render';
 
 /** Camada do DXF para os símbolos de vegetação em planta. */
-export const DXF_LAYER_VEGETACAO = 'HESTIA_VEGETACAO';
+export const DXF_LAYER_VEGETACAO = LAYER_VEGETACAO;
 /** Cor ACI da camada (verde), a mesma da categoria `vegetacao` na tabela de camadas. */
 export const DXF_COR_VEGETACAO = 3;
 

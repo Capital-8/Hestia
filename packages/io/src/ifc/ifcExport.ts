@@ -359,7 +359,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addStructural(c);
   addRailings(c, geo);
   addBrises(c);
-  addVegetacao(c);
+  addVegetacao(c, { id: site, place: sitePlace });
   addMasses(c, geo);
   addPools(c);
   addGenerics(c);

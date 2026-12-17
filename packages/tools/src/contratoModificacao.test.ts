@@ -99,6 +99,9 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
     alinhar: null,
     motivo: 'TODO: o móvel importado move, gira, espelha e copia pelo `transform` (Mover, Girar, Espelhar, Copiar, Matriz), cola por Ctrl+C/Ctrl+V (o bloco viaja no buffer) e se edita nas Propriedades; o Alinhar não tem linhas dele.',
   },
+  planta: { mover: 'selectedVegetacao', colar: null, alinhar: null, motivo: 'TODO: a planta ainda não entra no Colar (clipboard.ts) nem no Alinhar (alignFeatures.ts); move, gira, espelha e copia pela transformação comum.' },
+  espalhamento: { mover: 'selectedVegetacao', colar: null, alinhar: null, motivo: 'TODO: o espalhamento ainda não entra no Colar (clipboard.ts) nem no Alinhar (alignFeatures.ts); move, gira, espelha e copia pela transformação comum.' },
+  trepadeira: { mover: null, colar: null, alinhar: null, motivo: 'TODO: a trepadeira segue a parede hospedeira e ainda não entra em Mover/Copiar/Colar/Alinhar.' },
 };
 
 /**
@@ -148,6 +151,9 @@ const CORTE: Record<Element['kind'], MarcaCorte> = {
   footing: { mover: 'isFooting', alinhar: 'isFooting', previa: 'movidos' },
   component: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o componente ainda não aparece como peça movível no corte e na elevação (o desenho do corte o mostra, mas mover pela vista não existe).' },
   furniture: { mover: null, alinhar: null, previa: null, motivo: 'TODO: o corte e a elevação já desenham o móvel importado (silhueta e região cortada, `sectionFurniture.ts`, com `furnitureId` na origem), mas Mover, Alinhar e a prévia da vista ainda não o tratam.' },
+  planta: { mover: null, alinhar: null, previa: null, motivo: 'TODO: a silhueta da planta já aparece no corte e na elevação, mas Mover, Copiar, Alinhar e a prévia da vista ainda não a tratam.' },
+  espalhamento: { mover: null, alinhar: null, previa: null, motivo: 'TODO: as plantas do espalhamento já aparecem no corte e na elevação, mas Mover, Copiar, Alinhar e a prévia da vista ainda não as tratam.' },
+  trepadeira: { mover: null, alinhar: null, previa: null, motivo: 'TODO: a trepadeira é folhagem de fachada e ainda não entra nas ferramentas de corte/elevação.' },
 };
 
 /**
@@ -256,6 +262,8 @@ describe('contrato: todo kind de elemento está classificado nas ferramentas de 
         footing: 'isFooting',
         mass: 'transformMass',
         furniture: 'transformFurniture',
+        planta: 'transformPlanta',
+        espalhamento: 'transformEspalhamento',
       }[kind];
       expect(guarda, `${kind}: falta o símbolo do comando transform no teste-guarda`).toBeDefined();
       expect(cmd, `${kind}: o comando transform não trata este kind`).toContain(guarda!);

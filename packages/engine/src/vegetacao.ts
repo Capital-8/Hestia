@@ -1,13 +1,18 @@
-import { dist, pointInRing, type Vec2 } from '@hestia/geom';
+import { convexHull, dist, pointInRing, type Vec2 } from '@hestia/geom';
 import {
   isFloor,
   isPlanta,
   isPool,
   isSlab,
+  isTerrain,
+  isTerrainRegion,
   isWall,
   isEspalhamento,
   isTrepadeira,
   LIMITES_VEGETACAO,
+  MATERIAL_TERRENO_PADRAO,
+  materialExplicitoDaRegiao,
+  materialExplicitoDoTerreno,
   levelElevation,
   poolOutline,
   poolTypeOf,
@@ -19,6 +24,7 @@ import {
   type Planta,
   type PortePlanta,
   type Project,
+  type Terrain,
   type Trepadeira,
 } from '@hestia/model';
 import { buildFrame, normalAt, pointAt } from './frame.ts';
@@ -286,6 +292,40 @@ export interface QuantitativoVegetacao {
   total: number;
   /** Área (m²) coberta por forração (espalhamento de plantas de porte pequeno): soma das áreas das regiões e faixas. */
   areaForracao: number;
+  /** Área (m²) de grama da superfície do terreno e das regiões de terreno com material de grama (`mat_grama`). */
+  areaGrama: number;
+}
+
+function areaDaBordaTerreno(t: Terrain): number {
+  const pts: Vec2[] = [];
+  if (t.borda && t.borda.length >= 6) {
+    for (let i = 0; i + 1 < t.borda.length; i += 2) pts.push({ x: t.borda[i]!, y: t.borda[i + 1]! });
+    return areaPoligono(pts);
+  }
+  for (let i = 0; i + 2 < t.pontos.length; i += 3) pts.push({ x: t.pontos[i]!, y: t.pontos[i + 1]! });
+  for (const c of t.curvas) for (let i = 0; i + 1 < c.xy.length; i += 2) pts.push({ x: c.xy[i]!, y: c.xy[i + 1]! });
+  for (const q of t.quebras) for (let i = 0; i + 2 < q.xyz.length; i += 3) pts.push({ x: q.xyz[i]!, y: q.xyz[i + 1]! });
+  const h = convexHull(pts);
+  return h.length >= 3 ? areaPoligono(h) : 0;
+}
+
+function areaGramaDoProjeto(p: Project): number {
+  const regioes = Object.values(p.elements).filter(isTerrainRegion);
+  let total = 0;
+  for (const t of Object.values(p.elements).filter(isTerrain)) {
+    const areaTerreno = areaDaBordaTerreno(t);
+    const materialTerreno = materialExplicitoDoTerreno(p, t) ?? MATERIAL_TERRENO_PADRAO;
+    const regs = regioes.filter((r) => r.terrenoId === t.id);
+    const areaRegiao = (r: (typeof regs)[number]): number => areaPoligono(r.contorno);
+    const materialRegiao = (r: (typeof regs)[number]): string => materialExplicitoDaRegiao(p, r) ?? MATERIAL_TERRENO_PADRAO;
+    if (materialTerreno === MATERIAL_TERRENO_PADRAO) {
+      const naoGrama = regs.filter((r) => materialRegiao(r) !== MATERIAL_TERRENO_PADRAO).reduce((s, r) => s + areaRegiao(r), 0);
+      total += Math.max(0, areaTerreno - naoGrama);
+    } else {
+      total += regs.filter((r) => materialRegiao(r) === MATERIAL_TERRENO_PADRAO).reduce((s, r) => s + areaRegiao(r), 0);
+    }
+  }
+  return total;
 }
 
 /** Quantitativo por espécie, com porte pela altura média; a área de forração soma espalhamentos de porte pequeno. */
@@ -307,7 +347,7 @@ export function quantitativoVegetacao(p: Project, levelId?: Id): QuantitativoVeg
     const alt = e.mistura.reduce((s, m) => s + m.altura * m.peso, 0) / e.mistura.reduce((s, m) => s + m.peso, 0);
     if (e.forma !== 'cerca' && portePorAltura(alt) === 'pequeno') areaForracao += areaDoEspalhamento(e);
   }
-  return { linhas, total: linhas.reduce((s, l) => s + l.quantidade, 0), areaForracao };
+  return { linhas, total: linhas.reduce((s, l) => s + l.quantidade, 0), areaForracao, areaGrama: areaGramaDoProjeto(p) };
 }
 
 /** Folha de trepadeira numa face de parede: posição 3D, normal da face e tamanho. */

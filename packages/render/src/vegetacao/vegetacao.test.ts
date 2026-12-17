@@ -31,13 +31,13 @@ describe('Catálogo e gerador 3D de vegetação 0.3.0', () => {
           let finiteOk = true;
           let maxLeafWeight = 0;
           for (let i = 0; i < lod.positions.length; i++) {
-            if (!Number.isFinite(lod.positions[i])) {
+            if (!Number.isFinite(lod.positions[i]!)) {
               finiteOk = false;
               break;
             }
           }
           for (let i = 0; i < lod.windWeights.length; i++) {
-            const w = lod.windWeights[i];
+            const w = lod.windWeights[i]!;
             if (!Number.isFinite(w) || w < 0 || w > 1.001) {
               finiteOk = false;
               break;
@@ -46,7 +46,7 @@ describe('Catálogo e gerador 3D de vegetação 0.3.0', () => {
           }
           let indexOk = true;
           for (let i = 0; i < lod.indices.length; i++) {
-            if (lod.indices[i] >= lod.vertexCount) {
+            if (lod.indices[i]! >= lod.vertexCount) {
               indexOk = false;
               break;
             }
@@ -65,8 +65,8 @@ describe('Catálogo e gerador 3D de vegetação 0.3.0', () => {
 
   it('palmeira imperial tem altura real (15-25 m) e copa larga (8-10 m)', () => {
     const palmeira = gerarMalhaVegetacao({ especieId: 'palmeira_imperial', idade: 'adulta' });
-    const spanX = palmeira.lod0.boundsMax[0] - palmeira.lod0.boundsMin[0];
-    const spanY = palmeira.lod0.boundsMax[1] - palmeira.lod0.boundsMin[1];
+    const spanX = palmeira.lod0.boundsMax[0]! - palmeira.lod0.boundsMin[0]!;
+    const spanY = palmeira.lod0.boundsMax[1]! - palmeira.lod0.boundsMin[1]!;
     expect(palmeira.alturaM).toBeGreaterThanOrEqual(15);
     expect(palmeira.alturaM).toBeLessThanOrEqual(25);
     expect(Math.max(spanX, spanY)).toBeGreaterThanOrEqual(8.0);

@@ -101,6 +101,7 @@ import { StairTypeDialog } from '../dialogs/StairTypeDialog.tsx';
 import { SupplementsDialog } from '../dialogs/SupplementsDialog.tsx';
 import { UnitsDialog } from '../dialogs/UnitsDialog.tsx';
 import { WallScheduleDialog } from '../dialogs/WallScheduleDialog.tsx';
+import { VegetacaoScheduleDialog } from '../vegetacao/VegetacaoScheduleDialog.tsx';
 import { WallTiltDialog } from '../dialogs/WallTiltDialog.tsx';
 import { WallTypeDialog } from '../dialogs/WallTypeDialog.tsx';
 import { GuardaCorpoTypeDialog } from '../dialogs/guardaCorpoType/index.tsx';
@@ -205,6 +206,7 @@ function casos(): Caso[] {
     { nome: 'normaGuardaCorpo', el: () => h(NormaGuardaCorpoDialog) },
     { nome: 'rampSchedule', el: () => h(RampScheduleDialog) },
     { nome: 'guardaCorpoSchedule', el: () => h(GuardaCorpoScheduleDialog) },
+    { nome: 'vegetacaoSchedule', el: () => h(VegetacaoScheduleDialog) },
     { nome: 'massPisos', el: () => h(MassPisosDialog) },
     { nome: 'massParedes', el: () => h(MassParedesDialog) },
     { nome: 'massSchedule', el: () => h(MassScheduleDialog) },
@@ -305,7 +307,7 @@ const KINDS_DO_SWITCH = [
   'projections', 'filledRegionTypes',
   'wallType', 'floorType', 'floorSchedule', 'roomSchedule', 'roomCategories', 'slabType', 'slabSchedule', 'ceilingType', 'ceilingSchedule',
   'roofType', 'roofSchedule', 'gridType', 'stairType', 'stairSchedule', 'rampType', 'guardaCorpoType', 'massSecoes', 'normaGuardaCorpo',
-  'rampSchedule', 'guardaCorpoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',
+  'rampSchedule', 'guardaCorpoSchedule', 'vegetacaoSchedule', 'massPisos', 'massParedes', 'massSchedule', 'openingSchedule', 'openingType', 'materials', 'levels',
   'units', 'hostedLoss', 'confirmacao', 'roofStep', 'alerta', 'areaMerge', 'dimensions', 'dimensionFamilies', 'start', 'shortcuts',
   'shortcutsConfig', 'schedule', 'sheet', 'stampEditor', 'sheetTemplates', 'sheetLayout', 'addView', 'renumberSheets', 'wallTilt', 'publish', 'revision', 'graphicsVisibility',
   'disciplineConfig', 'lineWeights', 'lineStyles', 'penSets', 'dxfLayers', 'importCad', 'importFurniture', 'manageCad', 'experimentos', 'optionalComponents',

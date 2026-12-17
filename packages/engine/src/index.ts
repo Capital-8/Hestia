@@ -192,3 +192,4 @@ export { GERADORES, geradoresCritico } from './fixtureCriticoGeradores.ts';
 export { ESPERADO_RACIONAL, aleatoriaCritico, racionalCritico } from './fixtureCriticoRacional.ts';
 export * from './poolParts.ts';
 export * from './vegetacao.ts';
+export * from './vegetacaoSchedule.ts';

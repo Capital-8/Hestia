@@ -61,6 +61,9 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   component: { fonte: null, ligacao: null, motivo: 'TODO: o componente encaixa na parede e nos vizinhos pelo próprio arrasto (componentDrag); a pegada dele ainda não alimenta o índice de snap da planta.' },
   generic: { fonte: null, ligacao: null, motivo: 'TODO: o objeto importado tem malha em coordenadas de mundo; ainda não há pontos de snap derivados dela.' },
   furniture: { fonte: null, ligacao: null, motivo: 'TODO: a planta desenha só um contorno simples do móvel (overlay da interface, `furnitureFootprint`); os cantos e arestas dele ainda não são pontos de snap.' },
+  planta: { fonte: null, ligacao: null, motivo: 'TODO: a planta ainda não entra no índice de snap da planta (o centro e a copa são capturados pela própria ferramenta e pela seleção).' },
+  espalhamento: { fonte: null, ligacao: null, motivo: 'TODO: o espalhamento ainda não entra no índice de snap da planta (o traçado e a cerca são pontos de captura da própria ferramenta).' },
+  trepadeira: { fonte: null, ligacao: null, motivo: 'TODO: a trepadeira ainda não entra no índice de snap da planta (o eixo da parede hospedeira já fornece os pontos).' },
 };
 
 describe('contrato: todo kind de elemento está classificado na captura (snap) de planta', () => {

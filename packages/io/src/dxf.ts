@@ -241,6 +241,8 @@ export const DXF_LAYER_RAMP_TEXT = 'RAMPA_TEXTO';
 /** Marcas de corte e elevação em planta (linha, setas e rótulo), separadas por tipo. */
 export const DXF_LAYER_CORTES = 'CORTES';
 export const DXF_LAYER_ELEVACOES = 'ELEVACOES';
+/** Símbolos de vegetação em planta (copa com o diâmetro real e marca do tronco), na categoria `vegetacao`. */
+export const DXF_LAYER_VEGETACAO = 'HESTIA_VEGETACAO';
 
 /** Camada de cada estado de vão e de parede fora do corte. */
 const OPENING_LAYER: Record<DxfViewState, string> = {
@@ -464,6 +466,8 @@ const FIXED_LINE_ROLE = new Map<string, DxfLineRole>([
   [DXF_LAYER_FOOTING, cut('slab')],
   // Massa conceitual: peso de corte da categoria 'mass' (a linha cortada) para todas as linhas dela.
   [DXF_LAYER_MASS, cut('mass')],
+  // Vegetação: peso de corte da categoria própria (a tabela de penas do projeto).
+  [DXF_LAYER_VEGETACAO, cut('vegetacao')],
 ]);
 
 /** Papel de uma camada pelo nome. `undefined` = sem categoria (sai com -3). `PAREDE_<material>` é corte de parede. */
