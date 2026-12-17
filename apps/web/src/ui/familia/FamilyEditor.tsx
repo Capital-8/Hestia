@@ -187,6 +187,7 @@ export function FamilyEditor(): ReactElement | null {
   const [ajudaAberta, setAjudaAberta] = useState(false);
   const aberta = useFamilia((s) => s.aberta);
   const dialogo = useFamilia((s) => s.dialogo);
+  const escolhendoTipo = useFamilia((s) => s.escolhendoTipo);
   const familia = useFamilia((s) => s.historico.atual);
   const vista = useFamilia((s) => s.vista);
   const frontalLado = useFamilia((s) => s.frontalLado);
@@ -221,6 +222,17 @@ export function FamilyEditor(): ReactElement | null {
     };
   }, [aberta, dialogo]);
   if (!aberta) return null;
+  /** Ao abrir o criador vem sempre a escolha do tipo: nenhum móvel (nem o último) fica carregado atrás dela. */
+  if (escolhendoTipo) {
+    return (
+      <div className="fam-root fam-root-escolha" role="region" aria-label={t('famc_nav_titulo')} data-testid="fam-escolha-tipo">
+        <div className="fam-doctabs">
+          <button onClick={() => useFamilia.getState().ocultar()} title={t('fame_voltar_projeto_dica')}>{projeto.name}</button>
+        </div>
+        <FamiliaDialogos />
+      </div>
+    );
+  }
   const set = useFamilia.getState().set;
   const tipo = familia.tipos.find((x) => x.id === tipoId);
   const dividida = frontalLado && (vista === '3d' || vista === 'frente');

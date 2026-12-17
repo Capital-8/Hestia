@@ -24,10 +24,12 @@ export interface FamiliaJanelaProps {
   onExcluir?: () => void;
   onDuplicar?: () => void;
   onNovo?: () => void;
+  /** Fechar por Esc, ✕ ou clique fora (padrão: só fecha o diálogo). */
+  aoFechar?: () => void;
 }
 
-export function Janela({ titulo, children, rodape, larga, id, aoOk, rotuloOk, okDesabilitado, onExcluir, onDuplicar, onNovo }: FamiliaJanelaProps): ReactElement {
-  const fechar = (): void => useFamilia.getState().set({ dialogo: null });
+export function Janela({ titulo, children, rodape, larga, id, aoOk, rotuloOk, okDesabilitado, onExcluir, onDuplicar, onNovo, aoFechar }: FamiliaJanelaProps): ReactElement {
+  const fechar = aoFechar ?? ((): void => useFamilia.getState().set({ dialogo: null }));
   return (
     <JanelaKit
       id={id}

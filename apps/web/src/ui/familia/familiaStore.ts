@@ -52,6 +52,8 @@ export interface Corte {
 export interface FamiliaState {
   /** Aba da família à frente do projeto. */
   aberta: boolean;
+  /** Ao abrir o criador a tela é a escolha do tipo (nenhum móvel carregado); some ao abrir um móvel de verdade. */
+  escolhendoTipo: boolean;
   historico: HistoricoFamilia<Familia>;
   /** Sobe a cada mudança do histórico (inclusive desfazer, refazer e nova família). */
   versao: number;
@@ -261,6 +263,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
 
   return {
     aberta: false,
+    escolhendoTipo: false,
     historico: historicoInicial,
     versao: 0,
     tipoId,
@@ -335,8 +338,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     ferramentaMaterial: 'pincel',
     fitaAtiva: 'fita_pvc_1',
     contaGotas: null,
-    abrir: () => set({ aberta: true }),
-    ocultar: () => set({ aberta: false, dialogo: null, aninhadoEmEdicao: null }),
+    abrir: () => set({ aberta: true, escolhendoTipo: true, dialogo: 'novo' }),
+    ocultar: () => set({ aberta: false, escolhendoTipo: false, dialogo: null, aninhadoEmEdicao: null }),
     familia: () => get().historico.atual,
     executar: (rotulo, receita) => {
       try {
@@ -459,6 +462,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       const estado = estadoInicial(novo.atual);
       set((s) => ({
         historico: novo,
+        escolhendoTipo: false,
         versao: s.versao + 1,
         ...estado,
         sel: null,

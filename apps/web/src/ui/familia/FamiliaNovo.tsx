@@ -158,6 +158,7 @@ function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
 
 export function FamiliaNovo(): ReactElement {
   const { t } = useT();
+  const escolhendoTipo = useFamilia((x) => x.escolhendoTipo);
   const [filtro, setFiltro] = useState<TipoFiltro>('todos');
   const [busca, setBusca] = useState('');
   const [erro, setErro] = useState<string | null>(null);
@@ -339,6 +340,7 @@ export function FamiliaNovo(): ReactElement {
     <Janela
       titulo={t('cr_titulo')}
       larga
+      aoFechar={escolhendoTipo ? () => useFamilia.getState().ocultar() : undefined}
       rodape={<Botao onClick={criarCaixariaDoZero}>{t('cr_caixaria_zero')}</Botao>}
     >
       {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
@@ -402,6 +404,11 @@ export function FamiliaNovo(): ReactElement {
             <Botao onClick={() => arquivoRef.current?.click()} title={t('cr_abrir_arquivo_dica')}>{t('cr_abrir_arquivo')}</Botao>
             <Botao onClick={() => modelo3dRef.current?.click()} title={t('cr_importar_3d_dica')}>{t('cr_importar_3d')}</Botao>
           </div>
+          {recentes[0] !== undefined && (
+            <Botao onClick={() => abrirRecente(recentes[0]!)} title={t('cr_continuar_dica', { nome: recentes[0].familia.nome })}>
+              {t('cr_continuar_ultimo', { nome: recentes[0].familia.nome })}
+            </Botao>
+          )}
           <Dica>{t('cr_recentes_dica')}</Dica>
           <div className="fam-criador-scroll">
             {recentes.length === 0 ? (
