@@ -26,8 +26,8 @@ describe('abas por tipo no editor de móveis', () => {
   // Cama, Assento, Mesa); agora cada tipo mostra só as partes que ele tem (Pés, Braços, Encosto, Tampo...).
   it('cada tipo não marcenaria abre as abas das suas partes e mantém Materiais e Produção', () => {
     const fim = ['acabamento', 'montagem'];
-    expect(camadasDaFamilia('mobiliario', 'sofa')).toEqual(['parte_assento', 'parte_encosto', 'parte_bracos', 'parte_pes', 'parte_estrutura', ...fim]);
-    expect(camadasDaFamilia('mobiliario', 'poltrona')).toEqual(['parte_assento', 'parte_encosto', 'parte_bracos', 'parte_pes', 'parte_estrutura', ...fim]);
+    expect(camadasDaFamilia('mobiliario', 'sofa')).toEqual(['parte_assento', 'parte_encosto', 'parte_bracos', 'parte_pes', ...fim]);
+    expect(camadasDaFamilia('mobiliario', 'poltrona')).toEqual(['parte_assento', 'parte_encosto', 'parte_bracos', 'parte_pes', ...fim]);
     expect(camadasDaFamilia('mobiliario', 'puff')).toEqual(['parte_assento', 'parte_pes', 'parte_estrutura', ...fim]);
     expect(camadasDaFamilia('mobiliario', 'cama')).toEqual(['parte_estrutura', 'parte_cabeceira', 'parte_pes', 'parte_colchao', ...fim]);
     expect(camadasDaFamilia('mobiliario', 'colchao')).toEqual(['parte_colchao', ...fim]);

@@ -37,8 +37,8 @@ export const CATEGORIAS_DA_ABA: Readonly<Record<AbaParte, readonly CategoriaPart
 
 /** Abas de cada tipo do criador, na ordem da faixa (as que o móvel aberto não tem somem: ver `abasComPartes`). */
 const ABAS_DO_TIPO: Readonly<Record<string, readonly AbaParte[]>> = {
-  sofa: ['assento', 'encosto', 'bracos', 'pes', 'estrutura'],
-  poltrona: ['assento', 'encosto', 'bracos', 'pes', 'estrutura'],
+  sofa: ['assento', 'encosto', 'bracos', 'pes'],
+  poltrona: ['assento', 'encosto', 'bracos', 'pes'],
   puff: ['assento', 'pes', 'estrutura'],
   cama: ['estrutura', 'cabeceira', 'pes', 'colchao'],
   colchao: ['colchao'],
@@ -61,6 +61,20 @@ export function abasDoTipo(criadorTipo: string | undefined): readonly AbaParte[]
 /** Aba que mostra uma categoria de parte no tipo dado (ou `null`: a parte existe, mas o tipo não tem aba para ela). */
 export function abaDaCategoria(criadorTipo: string | undefined, categoria: CategoriaParte): AbaParte | null {
   return abasDoTipo(criadorTipo).find((a) => CATEGORIAS_DA_ABA[a].includes(categoria)) ?? null;
+}
+
+/**
+ * Camada que mostra uma parte no tipo dado: a aba da parte nos móveis com abas por parte; nas camadas de marcenaria,
+ * a camada onde ela vive (Caixa, Interior ou Fachada). `null` quando o tipo não tem lugar para a categoria.
+ */
+export function camadaDaParte(criadorTipo: string | undefined, categoria: CategoriaParte): CamadaFamilia | null {
+  const aba = abaDaCategoria(criadorTipo, categoria);
+  if (aba !== null) return camadaDaAba(aba);
+  if (tipoCriador(criadorTipo)?.grupo !== 'marcenaria') return null;
+  if (categoria === 'porta') return 'fachada';
+  if (categoria === 'prateleira' || categoria === 'divisoria' || categoria === 'gaveta') return 'interior';
+  if (categoria === 'caixa' || categoria === 'estrutura' || categoria === 'tampo' || categoria === 'travessa' || categoria === 'pe') return 'caixa';
+  return null;
 }
 export type NivelFamilia = 'basico' | 'avancado';
 

@@ -1,5 +1,5 @@
 import { clonarSeguro } from './dependencias.ts';
-import { compilar, referencias, renomearNoTexto } from './expressao.ts';
+import { compilar, referencias } from './expressao.ts';
 import { idLivre, idsOcupados, idValido, lista, nomeBase, percorrerFamilia } from './edicaoApoio.ts';
 import { dependenciasDaFamilia as dependenciasDosParametros } from './grafo.ts';
 import { parametrosEditaveis } from './opcoesGerador.ts';
@@ -129,6 +129,49 @@ export function parteDoItem(partes: readonly ParteMovel[], tipo: 'corpo' | 'peca
 }
 
 // ───────────────────────────────────────── dependências ─────────────────────────────────────────
+
+/**
+ * Renomeia referências preservando o texto original (espaços e parênteses): o "Editar só este" pode ser desfeito sem
+ * reescrever as fórmulas da família na forma canônica. Ignora literais de texto e membros depois do ponto (`corpo.esp`).
+ */
+function renomearPreservando(src: string, mapa: ReadonlyMap<string, string>): string {
+  const c = compilar(src);
+  if ('erro' in c) return src;
+  const nomes = referencias(c.no);
+  if (!nomes.some((n) => mapa.has(n.includes('.') ? n.slice(0, n.indexOf('.')) : n))) return src;
+  let saida = '';
+  let i = 0;
+  while (i < src.length) {
+    const ch = src[i]!;
+    if (ch === '"' || ch === "'") {
+      let j = i + 1;
+      saida += ch;
+      while (j < src.length) {
+        const atual = src[j]!;
+        saida += atual;
+        j++;
+        if (atual === '\\' && j < src.length) {
+          saida += src[j]!;
+          j++;
+          continue;
+        }
+        if (atual === ch) break;
+      }
+      i = j;
+      continue;
+    }
+    if (/[A-Za-z_]/.test(ch) && (i === 0 || !/[A-Za-z0-9_.]/.test(src[i - 1]!))) {
+      const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(i));
+      const ident = m === null ? ch : m[0];
+      saida += mapa.get(ident) ?? ident;
+      i += ident.length;
+      continue;
+    }
+    saida += ch;
+    i += 1;
+  }
+  return saida;
+}
 
 export type PapelDependencia = 'forma' | 'posicao' | 'variante' | 'material';
 
@@ -342,7 +385,7 @@ export function separarItem(f: Familia, tipo: 'corpo' | 'peca', id: string): str
     const c: Parametro = clonarSeguro(p);
     c.id = novoId.get(p.id)!;
     c.grupo = `${PREFIXO_SOLO}${id}`;
-    if (c.formula !== undefined) for (const [de, para] of novoId) c.formula = renomearNoTexto(c.formula, de, para);
+    if (c.formula !== undefined) c.formula = renomearPreservando(c.formula, novoId);
     novos.push(c);
   }
   // Fórmulas e material do item passam a usar as cópias.
@@ -350,14 +393,15 @@ export function separarItem(f: Familia, tipo: 'corpo' | 'peca', id: string): str
   percorrerFamilia(f, {
     formula: (onde, texto, gravar) => {
       if (!onde.startsWith(prefixo)) return;
-      let t = texto;
-      for (const [de, para] of novoId) t = renomearNoTexto(t, de, para);
+      const t = renomearPreservando(texto, novoId);
       if (t !== texto) gravar(t);
     },
   });
   if (item.material !== undefined && novoId.has(item.material)) item.material = novoId.get(item.material)!;
   f.parametros.push(...novos);
-  item.grupo = `${PREFIXO_SOLO}${id}`;
+  const itemComGrupo = item as typeof item & { grupoAntes?: string };
+  if (itemComGrupo.grupo !== undefined) itemComGrupo.grupoAntes = itemComGrupo.grupo;
+  itemComGrupo.grupo = `${PREFIXO_SOLO}${id}`;
   return null;
 }
 
@@ -374,16 +418,19 @@ export function reunirItem(f: Familia, tipo: 'corpo' | 'peca', id: string): stri
     return i > 0 ? idC.slice(0, i) : idC;
   };
   const prefixo = `${tipo}:${id}.`;
+  const volta = new Map(copias.map((c) => [c.id, original(c.id)] as const));
   percorrerFamilia(f, {
     formula: (onde, texto, gravar) => {
       if (!onde.startsWith(prefixo)) return;
-      let t = texto;
-      for (const c of copias) t = renomearNoTexto(t, c.id, original(c.id));
+      const t = renomearPreservando(texto, volta);
       if (t !== texto) gravar(t);
     },
   });
   for (const c of copias) if (item.material === c.id) item.material = original(c.id);
   f.parametros = f.parametros.filter((p) => p.grupo !== marca);
-  delete item.grupo;
+  const itemComGrupo = item as typeof item & { grupoAntes?: string };
+  if (itemComGrupo.grupoAntes !== undefined) itemComGrupo.grupo = itemComGrupo.grupoAntes;
+  else delete itemComGrupo.grupo;
+  delete itemComGrupo.grupoAntes;
   return null;
 }

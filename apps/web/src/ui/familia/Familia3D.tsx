@@ -6,13 +6,14 @@ import {
   retanguloDaParteMm,
   type Familia,
 } from '@hestia/model';
-import type { VisualizadorFamilia, AlvoSelecao3D } from '@hestia/render';
+import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
-import { useT, type Dict } from '../../editor/i18n.ts';
+import { useT } from '../../editor/i18n.ts';
 import { calcularPartes, indicesDaParte, type PartesDoMovel } from './partesMovel.ts';
 import { tratarSondaParte, tratarSobrevooParte } from './parteSonda.ts';
 import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
+import { Familia3DAlvoSelecao, Familia3DBadgeVao } from './Familia3DAvisos3D.tsx';
 import { Familia3DAlcasValor } from './Familia3DAlcasValor.tsx';
 import { Familia3DCota } from './Familia3DCota.tsx';
 import { indicesDasPecas, limitesDaFamilia, limitarPosicao, type Vista3D } from './familia3d.ts';
@@ -32,7 +33,6 @@ import { liberarVisualizadorFamilia, obterVisualizadorFamilia } from './visualiz
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { medidasParaGrade } from './frentesTela.ts';
-import { chaveDoModo3d } from './modo3dRotulo.ts';
 import { useFachadaGesto } from './useFachadaGesto.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
@@ -107,7 +107,6 @@ export function Familia3D({
   const ligacaoSel = useLigacaoSel((s) => s.id);
   const alvoPorta = useFamilia((s) => s.alvoPorta);
   const vaoSel = useFamilia((s) => s.vaoSel);
-  const hoverVao = useFamilia((s) => s.hoverVao);
   const aninhadosSel = useFamilia((s) => s.aninhadosSel);
   const mostrarPlanos = useFamilia((s) => s.mostrarPlanos);
   const vaosMarcados = useFamilia((s) => s.vaosMarcados);
@@ -125,7 +124,6 @@ export function Familia3D({
   const parteMovelSel = useFamilia((s) => s.parteMovelSel);
   const parteMovelHover = useFamilia((s) => s.parteMovelHover);
   const hoverParteId = parteMovelHover?.parteId ?? null;
-  const hoverItemId = parteMovelHover?.itemId ?? null;
   const temCaixaria = familia.caixaria !== undefined;
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indicesSelecionados = useMemo(() => {
@@ -137,11 +135,8 @@ export function Familia3D({
   const realceDaParte = useMemo(() => {
     const dela = indicesDaParte(partes.partes.find((p) => p.id === parteMovelSel), corpos, pecas);
     const hoverParte = partes.partes.find((p) => p.id === hoverParteId);
-    const hover = temCaixaria && hoverItemId !== null
-      ? { corpos: [], pecas: pecas.flatMap((p, i) => (p.id === hoverItemId ? [i] : [])) }
-      : indicesDaParte(hoverParte, corpos, pecas);
-    return { sel: dela, hover };
-  }, [partes, parteMovelSel, hoverParteId, hoverItemId, corpos, pecas, temCaixaria]);
+    return { sel: dela, hover: indicesDaParte(hoverParte, corpos, pecas) };
+  }, [partes, parteMovelSel, hoverParteId, corpos, pecas]);
   const corteEfetivo = useMemo(
     () => ({ ...corte, posicao: limitarPosicao(corte.posicao, limites[corte.eixo]) }),
     [corte, limites],
@@ -440,16 +435,7 @@ export function Familia3D({
               <span className="fam3d-badge-medida">{gesto.texto}</span>
             </div>
           )}
-          {modo3d === 'selecionar' && temCaixaria && (
-            <div className="fam3d-alvo" role="group" aria-label={t('famf_sel_alvo')}>
-              <span>{t('famf_sel_alvo')}</span>
-              {(['peca', 'espaco', 'fachada'] as AlvoSelecao3D[]).map((a) => (
-                <button key={a} type="button" className={alvoSelecao === a ? 'on' : ''} aria-pressed={alvoSelecao === a}
-                  title={t(`famf_sel_alvo_${a}_dica` as keyof Dict)}
-                  onClick={() => useFamilia.getState().set({ alvoSelecao: a })}>{t(`famf_sel_alvo_${a}` as keyof Dict)}</button>
-              ))}
-            </div>
-          )}
+          {modo3d === 'selecionar' && temCaixaria && <Familia3DAlvoSelecao />}
           {parteMovelHover !== null && (
             <div className="fam3d-parte-nome" data-testid="fam-parte-nome" role="status" style={{ left: parteMovelHover.x + 14, top: parteMovelHover.y + 14 }}>
               {parteMovelHover.nome}
@@ -460,32 +446,7 @@ export function Familia3D({
               <span className="fam3d-badge-medida">{avisoMarcas}</span>
             </div>
           )}
-          {hoverVao !== null && (
-            <div className="fam3d-badge" role="status" aria-live="polite">
-              <span className="fam3d-badge-modo">{t(chaveDoModo3d(modo3d) ?? 'famf_rb_selecionar')}</span>
-              <span className="fam3d-badge-medida">
-                {Math.round(hoverVao.medidaInicioMm)} mm | {Math.round(hoverVao.medidaFimMm)} mm
-              </span>
-              {modo3d === 'porta' && !temFrentes && (
-                <button
-                  type="button"
-                  className="fam3d-badge-voltar"
-                  onClick={() => useFamilia.getState().set({ alvoPorta: alvoPorta === 'inteiro' ? 'vao' : 'inteiro' })}
-                >
-                  {alvoPorta === 'inteiro' ? `${t('famf_onde_porta')}: ${t('famf_movel_inteiro')}` : `${t('famf_onde_porta')}: ${t('famf_so_este_espaco')}`}
-                </button>
-              )}
-              {modo3d !== 'selecionar' && (
-                <button
-                  type="button"
-                  className="fam3d-badge-voltar"
-                  onClick={() => useFamilia.getState().set({ modo3d: 'selecionar' })}
-                >
-                  {t('famf_rb_selecionar')}
-                </button>
-              )}
-            </div>
-          )}
+          <Familia3DBadgeVao modo3d={modo3d} temFrentes={temFrentes} />
         </>
       )}
     </div>

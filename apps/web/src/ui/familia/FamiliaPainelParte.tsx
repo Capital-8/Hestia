@@ -50,7 +50,8 @@ export function PainelParteMovel({ camada }: { camada: CamadaFamilia }): ReactEl
   const [erro, setErro] = useState<string | null>(null);
   const aba = abaDaCamada(camada);
   const daAba: ParteMovel[] = aba === null ? partes : partesDaAba(partes, aba);
-  const parte = partes.find((p) => p.id === parteMovelSel && (aba === null || daAba.includes(p))) ?? daAba[0];
+  const selecionada = parteMovelSel === null ? undefined : partes.find((p) => p.id === parteMovelSel);
+  const parte = selecionada ?? daAba[0];
   // Sem parte clicada, a aba abre na primeira parte dela: o painel nunca fica vazio nem mostra o móvel inteiro.
   useEffect(() => {
     if (parte !== undefined && parteMovelSel === null) useFamilia.getState().selecionarParteMovel(parte.id, null);
@@ -108,7 +109,7 @@ export function PainelParteMovel({ camada }: { camada: CamadaFamilia }): ReactEl
       <div className="fam-cx-acoes-lin par-acoes">
         {parte.separada ? (
           <button type="button" className="fam-bt" data-testid="par-voltar-grupo" title={t('par_voltar_grupo_dica')} onClick={reunir}>{t('par_voltar_grupo')}</button>
-        ) : parte.itens.length > 1 && (
+        ) : (
           <button type="button" className="fam-bt" data-testid="par-editar-so-este" title={t('par_editar_so_este_dica')} onClick={separar}>{t('par_editar_so_este', { nome: item.nome })}</button>
         )}
       </div>
