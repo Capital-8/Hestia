@@ -62,7 +62,7 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
     SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
-use render_raster::idle_rt::IdleRtPass;
+use render_raster::idle_rt::{IdleRtCompile, IdleRtPass, IdleRtPipelines};
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
     pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
@@ -1483,6 +1483,9 @@ pub struct FrameGraph {
     sky_seen: SkySeenMap,
     /// Indireta por raio da prévia parada (criada no primeiro repouso; `None` = só DDGI + SSR).
     idle_rt: Option<IdleRtPass>,
+    /// Pipelines do repouso compilando fora da linha do quadro / prontos para o próximo repouso.
+    idle_rt_compile: Option<IdleRtCompile>,
+    idle_rt_pipelines: Option<IdleRtPipelines>,
     /// Tamanho em que o passe não coube no dispositivo (não tenta de novo a cada quadro).
     idle_rt_failed: Option<(u32, u32)>,
     idle_rt_enabled: bool,
@@ -2117,6 +2120,8 @@ impl FrameGraph {
             ibl_brdf_ready: false,
             sky_seen,
             idle_rt: None,
+            idle_rt_compile: None,
+            idle_rt_pipelines: None,
             idle_rt_failed: None,
             idle_rt_enabled: true,
             idle_scene: None,
@@ -3700,8 +3705,26 @@ impl FrameGraph {
         if self.idle_rt.is_some() && !idle_fits {
             self.drop_idle_rt();
         }
-        if !still && repouso.acumulando && self.idle_rt_enabled && self.rt_scene.is_some() && self.idle_rt.is_none() && self.idle_rt_failed != Some((self.width, self.height)) {
-            match IdleRtPass::new(&mut self.gpu, self.width, self.height) {
+        // A compilação começa assim que há cena com raios (mesmo em movimento) e nunca bloqueia o quadro: até
+        // ficar pronta, a prévia parada segue com DDGI + SSR.
+        let idle_rt_possible = !still && self.idle_rt_enabled && self.rt_scene.is_some() && self.idle_rt_failed != Some((self.width, self.height));
+        if idle_rt_possible && self.idle_rt.is_none() && self.idle_rt_pipelines.is_none() {
+            let compile = self.idle_rt_compile.get_or_insert_with(|| IdleRtPass::compile_in_background(&mut self.gpu));
+            match compile.poll() {
+                Ok(Some(pipelines)) => {
+                    self.idle_rt_pipelines = Some(pipelines);
+                    self.idle_rt_compile = None;
+                }
+                Ok(None) => {}
+                Err(()) => {
+                    self.idle_rt_compile = None;
+                    self.idle_rt_failed = Some((self.width, self.height));
+                }
+            }
+        }
+        if idle_rt_possible && repouso.acumulando && self.idle_rt.is_none() && self.idle_rt_pipelines.is_some() {
+            let pipelines = self.idle_rt_pipelines.take().expect("pipelines prontos");
+            match IdleRtPass::with_pipelines(&mut self.gpu, pipelines, self.width, self.height) {
                 Ok(mut pass) => {
                     pass.set_sky_seen_view(self.sky_seen.view().clone());
                     self.gpu.texture_bytes += pass.texture_bytes();

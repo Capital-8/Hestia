@@ -76,6 +76,112 @@ pub const fn idle_rt_guide_bytes(width: u32, height: u32) -> u64 {
     (width as u64 * height as u64 * (4 + IDLE_RT_FILL_WORDS) + cw as u64 * ch as u64 * 2) * 4
 }
 
+/// Pipelines do passe, compiláveis fora da linha do quadro.
+pub struct IdleRtPipelines {
+    bindings: PathTraceBindings,
+    out_layout: wgpu::BindGroupLayout,
+    trace: wgpu::ComputePipeline,
+    filters: [wgpu::ComputePipeline; 5],
+    spec_filters: [wgpu::ComputePipeline; 4],
+    clear: wgpu::ComputePipeline,
+    resolve: wgpu::ComputePipeline,
+    surface_resolve: wgpu::ComputePipeline,
+}
+
+impl IdleRtPipelines {
+    fn compile(device: &wgpu::Device, bindings: PathTraceBindings, cache: Option<wgpu::PipelineCache>) -> Self {
+        let out_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.idle_rt.out"),
+            entries: &[
+                storage_tex_write(0, HDR_FORMAT),
+                storage_tex_write(1, HDR_FORMAT),
+                tex_2d_entry(2, wgpu::TextureSampleType::Float { filterable: false }),
+                storage_tex_write(3, HDR_FORMAT),
+                storage_entry(4, false),
+                tex_2d_entry(5, wgpu::TextureSampleType::Float { filterable: false }),
+            ],
+        });
+        let shader = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("hestia.idle_rt"),
+            source: wgpu::ShaderSource::Wgsl(IDLE_RT_WGSL.as_str().into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.idle_rt"),
+            bind_group_layouts: &[
+                Some(&bindings.bvh_layout),
+                Some(&bindings.lights_layout),
+                Some(&bindings.gbuffer_layout),
+                Some(&out_layout),
+            ],
+            immediate_size: 0,
+        });
+        let pipeline = |entry: &str| {
+            device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+                label: Some(entry),
+                layout: Some(&layout),
+                module: &shader,
+                entry_point: Some(entry),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                cache: cache.as_ref(),
+            })
+        };
+        let trace = pipeline("cs_idle_trace");
+        let filters = [
+            "cs_idle_filter",
+            "cs_idle_filter_2",
+            "cs_idle_filter_4",
+            "cs_idle_filter_8",
+            "cs_idle_filter_16",
+        ]
+        .map(pipeline);
+        let spec_filters = [
+            "cs_idle_spec_filter_1",
+            "cs_idle_spec_filter_2",
+            "cs_idle_spec_filter_4",
+            "cs_idle_spec_filter_8",
+        ]
+        .map(pipeline);
+        let clear = pipeline("cs_idle_clear");
+        let resolve = pipeline("cs_idle_resolve");
+        let surface_resolve = pipeline("cs_idle_surface_resolve");
+        Self {
+            bindings,
+            out_layout,
+            trace,
+            filters,
+            spec_filters,
+            clear,
+            resolve,
+            surface_resolve,
+        }
+    }
+}
+
+/// Compilação em andamento (`poll` devolve os pipelines uma vez, quando ficam prontos).
+pub struct IdleRtCompile {
+    rx: Option<std::sync::mpsc::Receiver<IdleRtPipelines>>,
+}
+
+impl IdleRtCompile {
+    /// Pipelines prontos, sem esperar; `Err` se a linha de compilação caiu.
+    ///
+    /// # Errors
+    /// A linha de compilação terminou sem entregar.
+    pub fn poll(&mut self) -> Result<Option<IdleRtPipelines>, ()> {
+        let Some(rx) = self.rx.as_ref() else {
+            return Err(());
+        };
+        match rx.try_recv() {
+            Ok(p) => {
+                self.rx = None;
+                Ok(Some(p))
+            }
+            Err(std::sync::mpsc::TryRecvError::Empty) => Ok(None),
+            Err(std::sync::mpsc::TryRecvError::Disconnected) => Err(()),
+        }
+    }
+}
+
 /// Passe da indireta por raio no repouso.
 pub struct IdleRtPass {
     device: wgpu::Device,
@@ -123,70 +229,50 @@ impl IdleRtPass {
     /// # Errors
     /// Acumulador maior que o limite de ligação do dispositivo (a prévia segue só com DDGI + SSR).
     pub fn new(gpu: &mut GpuContext, width: u32, height: u32) -> Result<Self, String> {
+        let bindings = PathTraceBindings::new(gpu);
+        let pipelines = IdleRtPipelines::compile(&gpu.device, bindings, gpu.pipeline_cache().cloned());
+        Self::with_pipelines(gpu, pipelines, width, height)
+    }
+
+    /// Começa a compilar os pipelines numa linha própria: o primeiro uso de um código novo leva segundos no
+    /// driver e não pode cair dentro de um quadro da prévia.
+    #[must_use]
+    pub fn compile_in_background(gpu: &mut GpuContext) -> IdleRtCompile {
+        let device = gpu.device.clone();
+        let cache = gpu.pipeline_cache().cloned();
+        let bindings = PathTraceBindings::new(gpu);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let spawned = std::thread::Builder::new().name("hestia-idle-rt-compile".into()).spawn(move || {
+            let _ = tx.send(IdleRtPipelines::compile(&device, bindings, cache));
+        });
+        IdleRtCompile { rx: spawned.is_ok().then_some(rx) }
+    }
+
+    /// Cria o passe com pipelines já compilados (alvos e memória do tamanho pedido).
+    ///
+    /// # Errors
+    /// Acumulador maior que o limite de ligação do dispositivo (a prévia segue só com DDGI + SSR).
+    pub fn with_pipelines(gpu: &mut GpuContext, pipelines: IdleRtPipelines, width: u32, height: u32) -> Result<Self, String> {
         let (width, height) = (width.max(1), height.max(1));
         let accum_bytes = idle_rt_accum_bytes(width, height);
         let limits = gpu.device.limits();
         if accum_bytes > limits.max_storage_buffer_binding_size
+            || idle_rt_guide_bytes(width, height) > limits.max_storage_buffer_binding_size
             || limits.max_storage_textures_per_shader_stage < 4
             || limits.max_storage_buffers_per_shader_stage < 8
         {
             return Err(format!("IdleRtPass: {accum_bytes} B não cabem no limite do dispositivo"));
         }
-        let bindings = PathTraceBindings::new(gpu);
-        let out_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-            label: Some("hestia.idle_rt.out"),
-            entries: &[
-                storage_tex_write(0, HDR_FORMAT),
-                storage_tex_write(1, HDR_FORMAT),
-                tex_2d_entry(2, wgpu::TextureSampleType::Float { filterable: false }),
-                storage_tex_write(3, HDR_FORMAT),
-                storage_entry(4, false),
-                tex_2d_entry(5, wgpu::TextureSampleType::Float { filterable: false }),
-            ],
-        });
-        let shader = gpu.device.create_shader_module(wgpu::ShaderModuleDescriptor {
-            label: Some("hestia.idle_rt"),
-            source: wgpu::ShaderSource::Wgsl(IDLE_RT_WGSL.as_str().into()),
-        });
-        let layout = gpu.device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: Some("hestia.idle_rt"),
-            bind_group_layouts: &[
-                Some(&bindings.bvh_layout),
-                Some(&bindings.lights_layout),
-                Some(&bindings.gbuffer_layout),
-                Some(&out_layout),
-            ],
-            immediate_size: 0,
-        });
-        let pipeline = |entry: &str| {
-            gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
-                label: Some(entry),
-                layout: Some(&layout),
-                module: &shader,
-                entry_point: Some(entry),
-                compilation_options: wgpu::PipelineCompilationOptions::default(),
-                cache: gpu.pipeline_cache(),
-            })
-        };
-        let trace = pipeline("cs_idle_trace");
-        let filters = [
-            "cs_idle_filter",
-            "cs_idle_filter_2",
-            "cs_idle_filter_4",
-            "cs_idle_filter_8",
-            "cs_idle_filter_16",
-        ]
-        .map(pipeline);
-        let spec_filters = [
-            "cs_idle_spec_filter_1",
-            "cs_idle_spec_filter_2",
-            "cs_idle_spec_filter_4",
-            "cs_idle_spec_filter_8",
-        ]
-        .map(pipeline);
-        let clear = pipeline("cs_idle_clear");
-        let resolve = pipeline("cs_idle_resolve");
-        let surface_resolve = pipeline("cs_idle_surface_resolve");
+        let IdleRtPipelines {
+            bindings,
+            out_layout,
+            trace,
+            filters,
+            spec_filters,
+            clear,
+            resolve,
+            surface_resolve,
+        } = pipelines;
         let uniform_bytes = std::mem::size_of::<PathTraceUniform>() as u64;
         let uniform = gpu.device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("hestia.idle_rt.uniform"),
