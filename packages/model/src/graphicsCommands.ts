@@ -14,6 +14,7 @@ import {
   type View3DSettings,
   type ViewGraphics,
 } from './graphics.ts';
+import { defaultPenTable, type PenEntry, type PenKey } from './penTable.ts';
 import { disciplinaExiste } from './disciplineProfile.ts';
 import { isDisciplineId, type Discipline } from './planView.ts';
 import type { Id, Project } from './types.ts';
@@ -47,7 +48,16 @@ function mergeOverrides(
 function mergeProject(cur: ProjectGraphics, patch: DeepPartial<ProjectGraphics>): ProjectGraphics {
   const categories = {} as Record<GraphicsCategory, CategoryLineStyle>;
   for (const c of GRAPHICS_CATEGORIES) categories[c] = { ...cur.categories[c], ...patch.categories?.[c] } as CategoryLineStyle;
-  return { ...cur, ...patch, categories, detailByScale: { ...cur.detailByScale, ...patch.detailByScale } } as ProjectGraphics;
+  const out = { ...cur, ...patch, categories, detailByScale: { ...cur.detailByScale, ...patch.detailByScale } } as ProjectGraphics;
+  if (patch.penTable) {
+    // A tabela de penas mescla linha a linha sobre a efetiva (ou o padrão): o patch pode trazer só as linhas que mudam.
+    const base = cur.penTable ?? defaultPenTable();
+    const rows = { ...base.rows };
+    // A linha do patch SUBSTITUI a entrada (assim "restaurar" tira cor e traço próprios); sem `mm`, vale o da tabela atual.
+    for (const [k, e] of Object.entries(patch.penTable.rows ?? {})) rows[k as PenKey] = { mm: base.rows[k as PenKey].mm, ...(e as object) } as PenEntry;
+    out.penTable = { mode: patch.penTable.mode ?? base.mode, rows };
+  }
+  return out;
 }
 
 function mergeLevel(cur: ViewGraphics, patch: DeepPartial<ViewGraphics>): ViewGraphics {

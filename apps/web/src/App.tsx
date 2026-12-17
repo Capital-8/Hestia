@@ -91,9 +91,7 @@ import { OpeningScheduleDialog } from './ui/dialogs/OpeningScheduleDialog.tsx';
 import { GraphicsVisibilityDialog } from './ui/dialogs/GraphicsVisibilityDialog.tsx';
 import { ProjectionsDialog } from './ui/dialogs/ProjectionsDialog.tsx';
 import { DisciplineConfigDialog } from './ui/dialogs/DisciplineConfigDialog.tsx';
-import { LineWeightsDialog } from './ui/dialogs/LineWeightsDialog.tsx';
-import { PenSetsDialog } from './ui/dialogs/PenSetsDialog.tsx';
-import { LineStylesDialog } from './ui/dialogs/LineStylesDialog.tsx';
+import { PenasDialog } from './ui/dialogs/penas/PenasDialog.tsx';
 import { FilledRegionTypesDialog } from './ui/dialogs/FilledRegionTypesDialog.tsx';
 import { DxfExportDialog } from './ui/dialogs/DxfExportDialog.tsx';
 import { ImportCadDialog } from './ui/dialogs/ImportCadDialog.tsx';
@@ -283,12 +281,12 @@ function Dialogs(): ReactElement | null {
       return arg ? <ProjectionsDialog target={arg} /> : null;
     case 'disciplineConfig':
       return <DisciplineConfigDialog />;
+    // Uma janela só (penas) no lugar das de espessuras de linha, estilos de linha e conjuntos de penas: os três comandos da faixa a abrem.
     case 'lineWeights':
-      return <LineWeightsDialog />;
     case 'penSets':
-      return <PenSetsDialog />;
+      return <PenasDialog key="penas" />;
     case 'lineStyles':
-      return <LineStylesDialog />;
+      return <PenasDialog key="penas" abaInicial="avancado" />;
     case 'filledRegionTypes':
       return <FilledRegionTypesDialog />;
     case 'dxfLayers':

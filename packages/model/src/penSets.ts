@@ -9,6 +9,7 @@ import {
   type ProjectGraphics,
 } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
+import { penTableIssues, type PenTable } from './penTable.ts';
 import type { Id } from './types.ts';
 
 /**
@@ -32,6 +33,8 @@ export interface UserPenSet {
   lineWeights: ProjectGraphics['lineWeights'];
   categories: Record<GraphicsCategory, CategoryLineStyle>;
   estiloPrancha: boolean;
+  /** Tabela única de penas do conjunto (janela de penas). Ausente em conjuntos antigos. */
+  penTable?: PenTable;
 }
 
 /** Cópia profunda da tabela de pesos, sem compartilhar referência com o padrão. */
@@ -110,6 +113,7 @@ export function userPenSetIssues(s: UserPenSet, lang: Lang = 'pt'): string[] {
     out.push(t(lang, 'md_penset_id_invalid'));
   }
   out.push(...graphicsIssues({ ...graphicsOf({}), lineWeights: s.lineWeights, categories: s.categories }, lang));
+  if (s.penTable) out.push(...penTableIssues(s.penTable, lang));
   return out;
 }
 

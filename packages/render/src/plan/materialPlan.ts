@@ -60,8 +60,12 @@ export function corPadraoSuperficie(m: Material | undefined, ctx: CtxPlanoMateri
  * Hachura em mm de papel (passo de 1,5 mm e linha de 0,13/0,09 mm na escala da vista) em linha oculta com o estilo de
  * prancha; nos demais casos, `undefined` (o passo de tela de sempre).
  */
-export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala'> | undefined): HachuraPapel | undefined {
-  return pt?.visual === 'hiddenLine' && pt.prancha === true && pt.escala !== undefined && pt.escala > 0 ? hachuraDePrancha(pt.escala) : undefined;
+export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escala' | 'pen'> | undefined): HachuraPapel | undefined {
+  if (!(pt?.visual === 'hiddenLine' && pt.prancha === true && pt.escala !== undefined && pt.escala > 0)) return undefined;
+  const h = hachuraDePrancha(pt.escala);
+  // Tabela única de penas: a linha da hachura vem da linha "hachura" da tabela (a mesma na tela, no PDF e no DXF).
+  const mm = pt.pen?.hatch?.papel?.mm;
+  return mm === undefined ? h : { ...h, lineMm: mm };
 }
 
 /**
@@ -71,3 +75,5 @@ export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escal
 export function corDaHachuraPrancha(color: string, pt: Pick<PlanPaint, 'visual' | 'prancha'> | undefined, ink: string, paper: string): string {
   return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.2) : color;
 }
+
+export { divisasDeCamada } from './penas.ts';

@@ -15,7 +15,7 @@ import {
   planGraphicsOf,
   planViewsOf,
   sectionGraphicsOf,
-  buildTemplate,
+  buildTemplate, comTabelaDePenas,
   createEmptyProject,
   migrateProject,
   serializeProject,
@@ -1606,7 +1606,8 @@ export class Editor {
 
   // ---------- arquivo ----------
   newProject(id: TemplateId): void {
-    this.load(buildTemplate(id, useI18n.getState().lang), 'projeto.hestia.json');
+    // Projeto novo já nasce com a tabela única de penas (janela de penas); os abertos de arquivo seguem como estavam.
+    this.load(comTabelaDePenas(buildTemplate(id, useI18n.getState().lang)), 'projeto.hestia.json');
   }
 
   /** Apaga o cache persistente de geometria (níveis resolvidos). Falha silenciosa. */

@@ -6,11 +6,9 @@ import {
   dxfComponentEntities,
   dxfGenericEntities,
   dxfLuminariaEntities,
-  dxfLayerCanonical,
   dxfLayerName,
   dxfLayerStyleOf,
   dxfLayersOf,
-  dxfLineRoleOf,
   DXF_LINE_WEIGHT_DEFAULT,
   DXF_LAYER_COMPONENTE,
   DXF_LAYER_COTAS,
@@ -23,10 +21,9 @@ import {
   DXF_LAYER_CURTAIN_GLASS,
   DXF_LAYER_CURTAIN_MULLION,
   DXF_LAYER_CURTAIN_SOLID,
-  dxfLineWeight,
+  dxfLayerCanonical,
   dxfSectionLayersOf,
   dxfSectionLayerStyleOf,
-  dxfSectionLineRoleOf,
   exportSectionDxf,
   notesDxfOf,
   sectionMarksDxfOf,
@@ -42,7 +39,9 @@ import {
   type DxfUnit,
   type DxfViewState,
 } from '@hestia/io';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, planGraphicsOf, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { clustersSemDivisaFina, larguraDaEntidade, lineWeightsOf, paredeNoCorte, sectionLineWeightsOf } from './dxfPenas.ts';
+export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
@@ -74,30 +73,6 @@ function dxfStateOf(cls: ViewClass | undefined): DxfViewState | null {
   if (cls === undefined || cls === 'cut') return 'cut';
   if (cls === 'hidden') return null;
   return cls;
-}
-
-/**
- * Largura de linha (centésimos de mm) de cada camada da planta: o peso da categoria na escala da vista (decisão 0015 §2
- * item 7). Corte e projeção usam o peso próprio; a substituição da vista (`overrides[cat].cutWeight` e `projectionWeight`)
- * vale sobre o do projeto. A escala da vista entra pela tabela `lineWeightMm`. Marcas de escada saem com 0.
- */
-export function lineWeightsOf(p: Project, levelId: Id, geo: DxfLevelGeometry, planId?: Id): Record<string, number> {
-  const pg = graphicsOf(p);
-  const vg = planGraphicsOf(p, levelId, planId);
-  const out: Record<string, number> = {};
-  for (const layer of dxfLayersOf(p, geo)) {
-    const role = dxfLineRoleOf(layer);
-    if (role === undefined) continue;
-    if (role === 'annotation') {
-      out[layer] = 0;
-      continue;
-    }
-    const over = vg.overrides[role.category];
-    const base = pg.categories[role.category];
-    const weight = role.view === 'cut' ? (over.cutWeight ?? base.cutWeight) : (over.projectionWeight ?? base.projectionWeight);
-    out[layer] = dxfLineWeight(lineWeightMm(pg.lineWeights, weight, vg.scale) * 100);
-  }
-  return out;
 }
 
 /** Junta as anotações do nível com as do CAD (o CAD sai mesmo com a categoria 'anotação' oculta). */
@@ -224,7 +199,8 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
       // Parede inclinada: o símbolo de planta lê a cota do corte no contorno comprimido (cosseno da inclinação), como a planta.
       const contorno = porContorno && rw ? simboloPlantaDoContorno(g, rw.baseZ, cutAbs, rw.tilt ? Math.cos((rw.tilt * Math.PI) / 180) : 1) : null;
       const symbol: DxfSymbolPath[] = contorno ? contorno.map((s) => ({ pts: s.pts, closed: s.closed, dashed: s.dash !== undefined })) : symbolModelo;
-      return [{ center: g.center, u: g.u, width: g.width, thickness: g.thickness, state, symbol }];
+      const lineWeight = larguraDaEntidade(p, vg.overrides, o.kind, state === 'cut' ? 'cut' : 'projection', vg.scale);
+      return [{ center: g.center, u: g.u, width: g.width, thickness: g.thickness, state, symbol, ...(lineWeight === undefined ? {} : { lineWeight }) }];
     }),
   );
   const roofs = resolveRoofs(p, levelId);
@@ -254,7 +230,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
       const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined), height = roomLabelSizesFor(family, vg.scale).nameMm * vg.scale / 1000;
       return text ? [{ at, text, height, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
-    clusters: shown('wall') ? view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w)))) : [],
+    clusters: shown('wall') ? clustersSemDivisaFina(p, vg.scale, view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w))))) : [],
     openings,
     wallOutlines: shown('wall') ? view.outlines.map((o) => ({ state: o.cls, polygons: o.shape })) : [],
     roofProjections: shown('roof') && showRoofProjection ? roofs.filter((r) => view.hidden.has(r.roofId)).flatMap((r) => roofFootprint(r)) : [],
@@ -439,29 +415,6 @@ function sectionCategoryOf(p: Project, o: SectionOrigin): GraphicsCategory {
 }
 
 /**
- * Largura de linha (centésimos de mm) de cada camada do corte/elevação: o peso da categoria na escala da vista
- * (decisão 0015 §2.7), com a substituição da vista valendo sobre o peso do projeto. Níveis são anotação (0).
- */
-export function sectionLineWeightsOf(p: Project, geo: DxfSectionGeometry): Record<string, number> {
-  const pg = graphicsOf(p);
-  const vg = sectionGraphicsOf(p);
-  const out: Record<string, number> = {};
-  for (const layer of dxfSectionLayersOf(geo)) {
-    const role = dxfSectionLineRoleOf(layer);
-    if (role === undefined) continue;
-    if (role === 'annotation') {
-      out[layer] = 0;
-      continue;
-    }
-    const over = vg.overrides[role.category];
-    const base = pg.categories[role.category];
-    const weight = role.view === 'cut' ? (over.cutWeight ?? base.cutWeight) : (over.projectionWeight ?? base.projectionWeight);
-    out[layer] = dxfLineWeight(lineWeightMm(pg.lineWeights, weight, vg.scale) * 100);
-  }
-  return out;
-}
-
-/**
  * Geometria do corte/elevação para o DXF, a partir do mesmo `computeSection` da tela. Categoria oculta na vista
  * (`sectionGraphics.overrides[cat].visible === false`) não sai. As camadas levam a largura da categoria na escala.
  */
@@ -495,7 +448,11 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
     }
     const cats = [...new Set(sources.map((o) => sectionCategoryOf(p, o)))];
     const cat = cats.find(shown);
-    if (cat) cut.push({ category: cat, polygons });
+    if (!cat) continue;
+    // Tabela de penas: divisa de camada da parede com a espessura própria (estrutura ou revestimento), sem as que não cabem.
+    const parede = cat === 'wall' && r.materialId ? paredeNoCorte(p, r.materialId, polygons, vg.scale) : undefined;
+    if (parede && parede.polygons.length === 0) continue;
+    cut.push({ category: cat, polygons: parede?.polygons ?? polygons, ...(parede?.lineWeight === undefined ? {} : { lineWeight: parede.lineWeight }) });
   }
   const beyond: DxfSectionItem[] = section.beyond.flatMap((b) => {
     if (b.roofId !== undefined) return [];
@@ -514,7 +471,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   cut.push(...massa.cut);
   beyond.push(...massa.beyond);
   // Vão com contorno: os anéis saem com arcos (bulge) na polilinha, em vez dos polígonos em cordas.
-  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
+  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) === undefined ? {} : { lineWeight: larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) }), ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
   const allShown = GRAPHICS_CATEGORIES.every(shown);
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;

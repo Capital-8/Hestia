@@ -29,6 +29,8 @@ export interface DxfSectionItem {
   polygons: DxfPolygons;
   /** Vão com contorno: os anéis com arcos. Presente = sai no lugar de `polygons` (que segue igual para a tela). */
   arcos?: DxfArcoRing[];
+  /** Espessura própria do item (370, centésimos de mm): divisas de camada da parede no corte, na camada comum. Ausente = a da camada. */
+  lineWeight?: number;
 }
 
 /** Geometria do corte/elevação para o DXF. */
@@ -154,26 +156,27 @@ interface Shape {
   /** Fechada (padrão); o terreno do corte traz também linhas abertas. */
   closed?: boolean;
   dashed?: boolean;
+  lineWeight?: number;
 }
 
 /** Polilinhas fechadas do desenho, na ordem de pintura (projeção antes do corte). */
 function shapesOf(geo: DxfSectionGeometry): Shape[] {
   const out: Shape[] = [];
-  const push = (layer: string, polygons: DxfPolygons): void => {
+  const push = (layer: string, polygons: DxfPolygons, lineWeight?: number): void => {
     for (const poly of polygons) {
       for (const ring of poly) {
         const pts = openRing(ring);
-        if (pts) out.push({ layer, pts });
+        if (pts) out.push({ layer, pts, ...(lineWeight === undefined ? {} : { lineWeight }) });
       }
     }
   };
   for (const b of geo.beyond) push(dxfSectionLayerOf(b.category, 'projection'), b.polygons);
   for (const o of geo.openings ?? []) {
     const layer = dxfSectionLayerOf(o.category, o.cut ? 'cut' : 'projection');
-    if (o.arcos === undefined) push(layer, o.polygons);
-    else for (const a of o.arcos) out.push({ layer, pts: a.pts, bulges: a.bulges });
+    if (o.arcos === undefined) push(layer, o.polygons, o.lineWeight);
+    else for (const a of o.arcos) out.push({ layer, pts: a.pts, bulges: a.bulges, ...(o.lineWeight === undefined ? {} : { lineWeight: o.lineWeight }) });
   }
-  for (const c of geo.cut) push(dxfSectionLayerOf(c.category), c.polygons);
+  for (const c of geo.cut) push(dxfSectionLayerOf(c.category), c.polygons, c.lineWeight);
   if (geo.silhouette) push(DXF_SECTION_LAYER_SILHOUETTE, geo.silhouette);
   for (const tn of geo.terrain ?? []) {
     if (tn.pts.length >= 2) out.push({ layer: dxfSectionLayerOf('site'), pts: tn.pts, closed: tn.closed, ...(tn.dashed === true ? { dashed: true } : {}) });
@@ -215,7 +218,7 @@ export function sectionDxfDocOf(geo: DxfSectionGeometry, lang: Lang = 'pt'): Dxf
     return { name: dxfLayerName(name, lang), color: style.color, linetype: style.linetype, lineWeight: style.lineWeight };
   });
   const entities: DxfDocEntity[] = [
-    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.bulges === undefined ? {} : { bulges: s.bulges }), ...(s.dashed === true ? { dashed: true } : {}) })),
+    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.bulges === undefined ? {} : { bulges: s.bulges }), ...(s.dashed === true ? { dashed: true } : {}), ...(s.lineWeight === undefined ? {} : { lineWeight: s.lineWeight }) })),
     ...(geo.lines ?? []).map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(dxfSectionLayerOf(l.category, 'projection'), lang), a: l.a, b: l.b })),
     ...noteHatches,
     ...noteRegions,

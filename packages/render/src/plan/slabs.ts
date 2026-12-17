@@ -90,7 +90,7 @@ export function slabOpsOf(p: Project, s: ResolvedSlab, theme: PlanTheme, dark: b
   if (detail !== 'coarse') {
     out.fills.push({ polygons: region, color: mix(theme.ink, fillBase, 0.35), alpha: 1, contour: true, faixa: espessuraDeCorte(paint) });
     // Linha de membrana na face da própria camada (P8): ela pode ir ao núcleo da parede.
-    for (const l of s.layers) if (l.membrane) out.strokes.push(...membraneLineOps(l.polygon, theme));
+    for (const l of s.layers) if (l.membrane) out.strokes.push(...membraneLineOps(l.polygon, theme, paint.pen?.hidden));
     if (s.slope && at) {
       // Deslocamento vertical da etiqueta de percentual: equivalente a 12 px de tela no zoom/escala padrão (1,2 mm de papel).
       out.strokes.push(...slopeArrow(s.slope.dir, at, v, theme, espessuraDeCorte(paint)));

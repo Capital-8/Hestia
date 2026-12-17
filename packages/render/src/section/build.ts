@@ -8,7 +8,7 @@ import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyle
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
@@ -406,7 +406,9 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
           fills.push({ polygons, color: fillColor(color, pt), alpha: pt.alpha * pt.opacidade, hatch });
         }
         const line = cutLineColor(estC.borda, pt);
-        for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
+        // Tabela única de penas: na parede, a divisa de estrutura e a de revestimento têm cada uma a sua linha, e a que não cabe
+        // no papel (camada mais fina que as duas linhas) não se desenha. O contorno externo da parede é a silhueta (corte).
+        for (const { ring, divisa } of divisasDeCamada(cat === 'wall' ? pt : undefined, p, r.materialId, polygons, style.scale)) strokes.push({ pts: [...ring], closed: true, ...strokeWidth(divisa ?? cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
         if (revealParts && revealParts.length > 0) for (const part of revealParts) revealOutline(part.polygons);

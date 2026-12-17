@@ -64,6 +64,8 @@ export interface DxfOpening {
    * os estados. Sem ele, o vão sai como retângulo fechado (`ABERTURAS` no corte, a camada do estado na projeção).
    */
   symbol?: DxfSymbolPath[];
+  /** Espessura de linha própria deste vão (370, centésimos de mm); ausente = a da camada. */
+  lineWeight?: number;
 }
 
 /**
@@ -313,6 +315,8 @@ interface Shape {
   closed?: boolean;
   /** Tracejado no próprio traço (além da camada, quando a camada é contínua). */
   dashed?: boolean;
+  /** Espessura própria (370, centésimos de mm): vãos de porta e janela com valores diferentes na camada comum. */
+  lineWeight?: number;
   /** Elevação (m) da polilinha: só as curvas de nível do terreno (LWPOLYLINE com o código 38). */
   elevation?: number;
 }
@@ -541,12 +545,12 @@ function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[
     // Decisão X1 (docs/aberturas/A-pesquisa.md §5): o símbolo de planta vale em todas as camadas de vãos, corte
     // (ABERTURAS) e projeção (ABERTURA_*). Sem símbolo, o vão sai como retângulo fechado, como antes.
     if (!o.symbol) {
-      out.push({ layer: OPENING_LAYER[state], pts: openingRect(o) });
+      out.push({ layer: OPENING_LAYER[state], pts: openingRect(o), ...(o.lineWeight === undefined ? {} : { lineWeight: o.lineWeight }) });
       continue;
     }
     // O símbolo do corte vai à `ABERTURA_SIMBOLO`; o da projeção, à camada do estado (tracejado, cinza, ...).
     const layer = state === 'cut' ? DXF_LAYER_OPENING_SYMBOL : OPENING_LAYER[state];
-    for (const s of o.symbol) out.push({ layer, pts: s.pts, closed: s.closed, dashed: s.dashed === true });
+    for (const s of o.symbol) out.push({ layer, pts: s.pts, closed: s.closed, dashed: s.dashed === true, ...(o.lineWeight === undefined ? {} : { lineWeight: o.lineWeight }) });
   }
   for (const boundary of geo.notes?.regions ?? []) if (boundary.length >= 3) push(DXF_LAYER_DETALHE, [[boundary]]);
   for (const pl of geo.notes?.polylines ?? []) if (pl.pts.length >= 2) out.push({ layer: pl.layer, pts: pl.pts, closed: pl.closed });
@@ -597,7 +601,7 @@ export function dxfDocOf(project: Project, levelId: Id, geo: DxfLevelGeometry, l
     return { name: dxfLayerName(name, lang), color: style.color, linetype: style.linetype, lineWeight: style.lineWeight };
   });
   const entities: DxfDocEntity[] = [
-    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
+    ...shapes.map((s): DxfDocEntity => ({ kind: 'polyline', layer: dxfLayerName(s.layer, lang), points: s.pts, closed: s.closed !== false, ...(s.dashed === true ? { dashed: true } : {}), ...(s.lineWeight === undefined ? {} : { lineWeight: s.lineWeight }), ...(s.elevation === undefined ? {} : { elevation: s.elevation }) })),
     ...lines.map((l): DxfDocEntity => ({ kind: 'line', layer: dxfLayerName(l.layer, lang), a: l.a, b: l.b })),
     ...(geo.notes?.hatches ?? []).map((h): DxfDocEntity => ({ ...h, layer: dxfLayerName(DXF_LAYER_DETALHE, lang) })),
     ...texts.map((t) => dxfTextEntity({ ...t, layer: dxfLayerName(t.layer, lang) })),
