@@ -180,6 +180,7 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
       inRange('quality.sharpness.strength', q.sharpness.strength ?? 0.4, 0, 1, out);
     }
   }
+  if (q.previewFog !== undefined && typeof q.previewFog !== 'boolean') out.push(issue('invalid_settings', 'quality.previewFog', 'booleano'));
   if (q.machineLevel !== undefined) {
     oneOf('quality.machineLevel', q.machineLevel, ['auto', 'basico', 'medio', 'alto', 'referencia'], out);
   }

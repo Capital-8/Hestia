@@ -104,11 +104,13 @@ fn main() {
         }
         let media = |v: &[f64]| v.iter().sum::<f64>() / v.len().max(1) as f64;
         println!(
-            "repouso quadros={} raios={} ms_inicio={:.1} ms_fim={:.1} total_s={:.1}",
+            "repouso quadros={} raios={} ms_inicio={:.1} ms_fim={:.1} ms_max={:.1} acima70={} total_s={:.1}",
             ms.len(),
             graph.idle_rt_frames(),
             media(&ms[..ms.len().min(60)]),
             media(&ms[ms.len().saturating_sub(60)..]),
+            ms.iter().copied().fold(0.0, f64::max),
+            ms.iter().filter(|&&q| q > 70.0).count(),
             inicio.elapsed().as_secs_f64()
         );
         let pronto = ultimo.expect("prévia em repouso sem pixels");

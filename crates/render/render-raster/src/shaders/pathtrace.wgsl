@@ -168,6 +168,25 @@ fn pt_sign_nz(v: vec2<f32>) -> vec2<f32> {
     return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
 }
 
+// Orienta e restringe a normal perturbada ao hemisfério da normal geométrica e voltada para a câmera.
+fn pt_orient_and_clamp_normal(n_in: vec3<f32>, geom_in: vec3<f32>, view: vec3<f32>) -> vec3<f32> {
+    let g = select(geom_in, -geom_in, dot(geom_in, view) < 0.0);
+    var n = select(n_in, -n_in, dot(n_in, g) < 0.0);
+    let g_nv = max(dot(g, view), 1e-4);
+    let min_nv = min(0.05, max(0.5 * g_nv, 0.005));
+    let n_nv = dot(n, view);
+    if (n_nv < min_nv) {
+        let t = clamp((min_nv - n_nv) / max(g_nv - n_nv, 1e-4), 0.0, 1.0);
+        n = normalize(mix(n, g, t));
+    }
+    return n;
+}
+
+// Bias adaptativo para o ponto reconstruído do GBuffer em ângulos rasantes.
+fn pt_primary_bias(p: vec3<f32>, cam_pos: vec3<f32>) -> f32 {
+    return clamp(PT_RAY_BIAS_M + 0.00025 * distance(p, cam_pos) + 0.00008 * length(p), PT_RAY_BIAS_M, 0.006);
+}
+
 fn pt_oct_decode(e: vec2<f32>) -> vec3<f32> {
     var n = vec3<f32>(e.x, e.y, 1.0 - abs(e.x) - abs(e.y));
     if (n.z < 0.0) {
@@ -786,7 +805,8 @@ fn pt_eval_direct_nee(
     let skip_spec = !is_primary && roughness >= 0.45 && metalness < 0.25;
     let alpha = roughness * roughness;
     let n_dot_v = max(dot(n, v), 1e-4);
-    let p_shadow = p + geom_n * PT_RAY_BIAS_M;
+    let ray_bias = select(PT_RAY_BIAS_M, pt_primary_bias(p, pt.camera_pos.xyz), is_primary);
+    let p_shadow = p + geom_n * ray_bias;
     var out = vec3<f32>(0.0);
 
     // 1. Sol com disco solar suave (0.53°) via shadow ray no BVH.
@@ -1173,9 +1193,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         if (dot(geom_n0, view0) < 0.0) {
             geom_n0 = -geom_n0;
         }
-        if (dot(n0, view0) < 0.0) {
-            n0 = -n0;
-        }
+        n0 = pt_orient_and_clamp_normal(n0, geom_n0, view0);
         let ext0 = textureLoad(gbuffer_ext, coord, 0);
         coat0 = clamp(ext0.r, 0.0, 1.0);
         coat_rough0 = ext0.g;
@@ -1506,17 +1524,28 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (p_spec > 0.0 && pt_rand(&rng) < p_spec) {
                 let r_eff = mix(rough, max(coat_rough0 * coat_rough0, PT_ROUGHNESS_FLOOR), coat * 0.65);
                 let alpha = r_eff * r_eff;
-                let h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
+                var h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, n, v);
                 next_dir = reflect(-v, h_vec);
-                let n_dot_l = dot(n, next_dir);
+                var n_dot_l = dot(n, next_dir);
+                var spec_nv = n_dot_v;
                 if (!(n_dot_l > 0.0) || !(dot(geom_n, next_dir) > 0.0)) {
+                    h_vec = pt_ggx_sample_vndf(u2.x, u2.y, alpha, geom_n, v);
+                    next_dir = reflect(-v, h_vec);
+                    if (!(dot(geom_n, next_dir) > 0.0)) {
+                        next_dir = reflect(-v, geom_n);
+                        h_vec = geom_n;
+                    }
+                    n_dot_l = max(dot(geom_n, next_dir), 1e-4);
+                    spec_nv = max(dot(geom_n, v), 1e-4);
+                }
+                if (!(dot(geom_n, next_dir) > 0.0)) {
                     break;
                 }
                 let v_dot_h = max(dot(v, h_vec), 1e-4);
                 let fres = pt_f_schlick(v_dot_h, max(f0, vec3<f32>(0.04 * coat)));
-                let vis = pt_v_smith_ggx(n_dot_l, n_dot_v, alpha);
+                let vis = pt_v_smith_ggx(n_dot_l, spec_nv, alpha);
                 let a2 = alpha * alpha;
-                let g2_over_g1 = 2.0 * n_dot_l * (n_dot_v + sqrt(n_dot_v * n_dot_v * (1.0 - a2) + a2)) * vis;
+                let g2_over_g1 = 2.0 * n_dot_l * (spec_nv + sqrt(spec_nv * spec_nv * (1.0 - a2) + a2)) * vis;
                 let weight = fres * clamp(g2_over_g1, 0.0, 1.0) / p_spec;
                 throughput = throughput * min(weight, vec3<f32>(2.5));
                 straight = false;
@@ -1544,13 +1573,17 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (!portal_handled) {
                     next_dir = pt_cosine_hemisphere(u2.x, u2.y, n);
                     if (!(dot(geom_n, next_dir) > 0.0)) {
+                        next_dir = pt_cosine_hemisphere(u2.x, u2.y, geom_n);
+                    }
+                    if (!(dot(geom_n, next_dir) > 0.0)) {
                         break;
                     }
                     throughput = throughput * (diffuse_col * gi_gain / p_diff);
                 }
             }
 
-            let origin = p + geom_n * PT_RAY_BIAS_M;
+            let bounce_bias = select(PT_RAY_BIAS_M, pt_primary_bias(p, pt.camera_pos.xyz), diffuse_bounces == 0u && glass_steps == 0u);
+            let origin = p + geom_n * bounce_bias;
             let tr = traverse(origin, next_dir, 1e-4, PT_MAX_DIST, false);
             var hit_dist = PT_MAX_DIST;
             var hit_tri = false;

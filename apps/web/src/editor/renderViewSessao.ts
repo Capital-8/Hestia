@@ -95,7 +95,7 @@ function sessaoValida(valor: unknown): RenderViewSessionState | null {
   const maxFps = s.maxFps === 0 || s.maxFps === 30 ? s.maxFps : 60;
   // r13/FP-13: `previewScale` saiu do painel; sessões antigas com a chave continuam legíveis e
   // a chave é ignorada na leitura (sem migração e sem quebrar o F5).
-  return { preview, temporalAA: s.temporalAA !== false, maxFps };
+  return { preview, temporalAA: s.temporalAA !== false, maxFps, ...(s.previewFog === false ? { previewFog: false } : {}) };
 }
 
 /** Casca guardada, ou `null` quando não há nada válido. */

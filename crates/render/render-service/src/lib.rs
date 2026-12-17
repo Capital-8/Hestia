@@ -28,6 +28,7 @@ mod gi_cpu;
 pub mod gi_link;
 pub mod gi_plan;
 pub mod ground;
+pub mod hdri_env;
 pub mod heartbeat;
 pub mod ies_loader;
 pub mod lamp_mesh;

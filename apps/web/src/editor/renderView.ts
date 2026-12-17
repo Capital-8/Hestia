@@ -76,6 +76,8 @@ export interface RenderViewSessionState {
   preview: 'draft' | 'balanced' | 'high';
   temporalAA: boolean;
   maxFps: 0 | 30 | 60;
+  /** Névoa na prévia (ausente = ligada); não afeta a captura. */
+  previewFog?: boolean;
 }
 
 /** Capacidades efetivas anunciadas pelo `hello`/plano de prévia (`T-V1-050`). */

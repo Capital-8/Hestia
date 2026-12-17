@@ -1068,8 +1068,13 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // F2.5: o AO e a bent normal vêm do GTAO (`ao.wgsl`); a irradiância SH9 é lida no bent normal.
     let occlusion = textureLoad(ao_texture, coord, 0);
     let world = world_from_depth(in.position.xy, depth);
-    // O AO do material + micro-AO de frestas multiplicam o do GTAO — só no ambiente, nunca no sol.
-    let crevice = micro_crevice_ao(coord, world, normal);
+    let view = normalize(frame.camera_pos.xyz - world);
+    var geom = oct_decode(textureLoad(gbuffer_geom_normal, coord, 0).xy);
+    if (dot(geom, view) < 0.0) {
+        geom = -geom;
+    }
+    // O AO do material + micro-AO de frestas multiplicam o do GTAO — usa normal geométrica como no `fs_direct`.
+    let crevice = micro_crevice_ao(coord, world, geom);
     let ao = clamp(clamp(occlusion.a, 0.0, 1.0) * material_ao * crevice, 0.0, 1.0);
     let bent_length = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_length, bent_length > 1e-6);
@@ -1082,7 +1087,6 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
     // Intensidade do ambiente da F1 (`lighting.x`), agora multiplicada pela oclusão do GTAO.
     let diffuse = albedo * (1.0 - metalness) * irradiance * frame.lighting.x * ao;
     // Reflexo do céu analítico (sem o disco solar) pelo envBRDF de Karis, com oclusão especular.
-    let view = normalize(frame.camera_pos.xyz - world);
     let n_dot_v = max(dot(normal, view), 1e-4);
     let reflection_dir = reflect(-view, normal);
     let f0 = f0_de(albedo, metalness, specular_value);

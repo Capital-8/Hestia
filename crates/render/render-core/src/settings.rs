@@ -1019,6 +1019,8 @@ pub struct Skybox {
     pub rotation: f64,
     pub brightness: f64,
     pub sun_from_brightest: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_as_lighting: Option<bool>,
 }
 
 impl Default for Skybox {
@@ -1028,6 +1030,18 @@ impl Default for Skybox {
             rotation: 0.0,
             brightness: 1.0,
             sun_from_brightest: true,
+            use_as_lighting: None,
+        }
+    }
+}
+
+impl Skybox {
+    /// `true` quando o mapa 360 também ilumina a cena (`useAsLighting` ausente = ligado).
+    #[must_use]
+    pub const fn use_as_lighting_enabled(&self) -> bool {
+        match self.use_as_lighting {
+            Some(v) => v,
+            None => true,
         }
     }
 }
@@ -1377,6 +1391,10 @@ pub struct Quality {
     /// ausente = `auto` e preserva o `settingsHash` existente.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_level: Option<crate::niveis::EscolhaNivelMaquina>,
+    /// Névoa na prévia (aditivo, de sessão): `false` desliga a névoa/raios de sol só na prévia interativa; a
+    /// captura segue a cena. Ausente = ligada e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fog: Option<bool>,
 }
 
 impl Default for Quality {
@@ -1396,11 +1414,18 @@ impl Default for Quality {
             sharpness: None,
             ai_denoise: None,
             machine_level: None,
+            preview_fog: None,
         }
     }
 }
 
 impl Quality {
+    /// Névoa na prévia interativa (ausente = ligada). Não vale para a captura.
+    #[must_use]
+    pub fn preview_fog_enabled(&self) -> bool {
+        self.preview_fog.unwrap_or(true)
+    }
+
     fn validate(&self, push: &mut dyn FnMut(&str, String)) {
         if !matches!(self.max_fps, 0 | 30 | 60) {
             push("quality.maxFps", format!("maxFps = {} deve ser 0, 30 ou 60", self.max_fps));
@@ -1896,6 +1921,20 @@ mod tests {
         contradictory.atmosphere.exposure.auto = false;
         contradictory.atmosphere.exposure.mode = Some(ExposureMode::Interior);
         assert!(contradictory.validate().iter().any(|issue| issue.field == "atmosphere.exposure.mode"));
+    }
+
+    #[test]
+    fn nevoa_na_previa_e_aditiva_e_ausente_fica_ligada() {
+        let mut settings = RenderSettings::default();
+        assert!(settings.quality.preview_fog_enabled());
+        let fio = serde_json::to_value(&settings).expect("serializa");
+        assert!(fio["quality"].get("previewFog").is_none(), "ausente não entra no fio nem no hash");
+        settings.quality.preview_fog = Some(false);
+        let fio = serde_json::to_value(&settings).expect("serializa");
+        assert_eq!(fio["quality"]["previewFog"], false);
+        let volta: RenderSettings = serde_json::from_value(fio).expect("lê");
+        assert!(!volta.quality.preview_fog_enabled());
+        assert!(volta.atmosphere.volumetric_enabled(), "a névoa da cena (captura) não muda");
     }
 
     /// W59: `atmosphere.volumetric` é aditivo; ausente = ligado com intensidade 0,5 (densidade

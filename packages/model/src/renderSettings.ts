@@ -63,6 +63,8 @@ export interface RenderSkybox {
   rotation: number;
   brightness: number;
   sunFromBrightest: boolean;
+  /** Usa a imagem também como iluminação da cena (ausente = `true`). */
+  useAsLighting?: boolean;
   /** `blake3:…` do arquivo (D-R-HDRI-HASH = A). Aditivo; ausente = não calculado. */
   hash?: string;
 }
@@ -372,6 +374,8 @@ export interface RenderQualitySettings {
   aiDenoise?: boolean;
   /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
   machineLevel?: 'auto' | 'basico' | 'medio' | 'alto' | 'referencia';
+  /** Névoa na prévia: `false` a desliga só na prévia interativa. Ausente = ligada e hash antigo preservado. */
+  previewFog?: boolean;
 }
 
 /** `Project.render.quality` — o subconjunto persistido (`SCHEMAS §1.2`). */
@@ -650,6 +654,8 @@ export interface RenderSessionSettings {
     preview?: RenderPreviewPreset;
     temporalAA?: boolean;
     maxFps?: RenderMaxFps;
+    /** Névoa na prévia (ausente = ligada); a captura segue sempre a cena. */
+    previewFog?: boolean;
   };
 }
 
@@ -954,7 +960,7 @@ export const DEFAULT_RENDER_VIDEO: RenderVideoSettings = {
   samplesPerFrame: 16,
   name: 'video',
 };
-export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<NonNullable<RenderSessionSettings['quality']>>;
+export const DEFAULT_RENDER_SESSION_QUALITY = { preview: 'balanced', temporalAA: true, maxFps: 60 } as const satisfies Required<Omit<NonNullable<RenderSessionSettings['quality']>, 'previewFog'>>;
 
 export const RENDER_QUALITY_PRESETS: readonly RenderQualityPreset[] = ['draft', 'medium', 'high', 'ultra', 'capture'];
 export const RENDER_QUALITY_LEVELS: readonly RenderQualityLevel[] = ['draft', 'medium', 'high', 'ultra'];
@@ -1251,6 +1257,12 @@ function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderS
     brightness: numOf(s.brightness, 1, 0, 2, `${path}.brightness`, ctx),
     sunFromBrightest: boolOf(s.sunFromBrightest, true, `${path}.sunFromBrightest`, ctx),
   };
+  delete out.useAsLighting;
+  if (typeof s.useAsLighting === 'boolean') {
+    out.useAsLighting = s.useAsLighting;
+  } else if (s.useAsLighting !== undefined) {
+    markInvalid(ctx, `${path}.useAsLighting`);
+  }
   delete out.hash;
   const hash = optionalText(s.hash, `${path}.hash`, ctx);
   if (hash !== undefined) {
@@ -2226,7 +2238,7 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     : {}),
 });
 
-function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps } {
+function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPreviewPreset; temporalAA: boolean; maxFps: RenderMaxFps; previewFog?: false } {
   const q = session.quality ?? {};
   const preview = q.preview ?? DEFAULT_RENDER_SESSION_QUALITY.preview;
   const temporalAA = q.temporalAA ?? DEFAULT_RENDER_SESSION_QUALITY.temporalAA;
@@ -2238,7 +2250,10 @@ function sessionQualityOf(session: RenderSessionSettings): { preview: RenderPrev
   if (!(RENDER_MAX_FPS as readonly number[]).includes(maxFps)) {
     throw new Error(`Sessão de render inválida em "quality.maxFps": ${String(maxFps)}.`);
   }
-  return { preview, temporalAA, maxFps };
+  if (q.previewFog !== undefined && typeof q.previewFog !== 'boolean') {
+    throw new Error(`Sessão de render inválida em "quality.previewFog": ${String(q.previewFog)}.`);
+  }
+  return { preview, temporalAA, maxFps, ...(q.previewFog === false ? { previewFog: false as const } : {}) };
 }
 
 /**
@@ -2278,6 +2293,8 @@ export function renderSettingsOf(p: Pick<Project, 'render' | 'localizacao'>, ses
       denoise: false,
       temporalAA: sq.temporalAA,
       maxFps: sq.maxFps,
+      // Aditivo: ligada (padrão) fica fora do fio e o hash antigo não muda.
+      ...(sq.previewFog === false ? { previewFog: false } : {}),
     },
     shadows: { enabled: render.shadows.enabled, quality: render.shadows.quality, sharpness: render.shadows.sharpness, cloudShadow: render.shadows.cloudShadow },
     ground: { mode: render.ground.mode, color: render.ground.color, roughness: render.ground.roughness },

@@ -85,6 +85,83 @@ pub const GATHER_MAX_HEIGHT: u32 = 1080;
 // fonte: calibração Casa Vitrine (2026-12-15) — 48 raios + filtro ficam a menos de 1 ΔE da referência de 200 spp.
 pub const GATHER_SAMPLES: u32 = 48;
 
+/// Quadros com jitter da névoa da captura (a prévia os junta no TAA; 16 passos da marcha × 16 fases).
+pub const FOG_FRAMES: u32 = 16;
+
+/// Névoa/raios de sol da imagem inteira: `rgb` = luz espalhada, `a` = transmitância do fundo.
+#[derive(Debug, Clone, PartialEq)]
+pub struct FogLayer {
+    width: u32,
+    height: u32,
+    rgba: Vec<[f32; 4]>,
+    frames: u32,
+}
+
+impl FogLayer {
+    #[must_use]
+    pub fn new(width: u32, height: u32) -> Self {
+        Self {
+            width,
+            height,
+            rgba: vec![[0.0; 4]; width as usize * height as usize],
+            frames: 0,
+        }
+    }
+
+    /// Soma um quadro lido da GPU (RGBA16F sem preenchimento de linha).
+    pub fn add(&mut self, rgba16f: &[u8]) {
+        for (px, raw) in self.rgba.iter_mut().zip(rgba16f.chunks_exact(8)) {
+            for (c, v) in px.iter_mut().enumerate() {
+                let value = render_post::oidn::f16_bits_to_f32(u16::from_le_bytes([raw[c * 2], raw[c * 2 + 1]]));
+                *v += if value.is_finite() { value.max(0.0) } else { 0.0 };
+            }
+        }
+        self.frames += 1;
+    }
+
+    /// Média dos quadros somados; `None` se nenhum chegou.
+    #[must_use]
+    pub fn finish(mut self) -> Option<Self> {
+        if self.frames == 0 {
+            return None;
+        }
+        let inv = 1.0 / self.frames as f32;
+        for px in &mut self.rgba {
+            for v in px {
+                *v *= inv;
+            }
+        }
+        self.frames = 1;
+        Some(self)
+    }
+
+    fn sample(&self, u: f32, v: f32) -> [f32; 4] {
+        let x = (u * self.width as f32 - 0.5).clamp(0.0, (self.width - 1) as f32);
+        let y = (v * self.height as f32 - 0.5).clamp(0.0, (self.height - 1) as f32);
+        let (x0, y0) = (x as usize, y as usize);
+        let (x1, y1) = ((x0 + 1).min(self.width as usize - 1), (y0 + 1).min(self.height as usize - 1));
+        let (fx, fy) = (x - x0 as f32, y - y0 as f32);
+        let at = |px: usize, py: usize| self.rgba[py * self.width as usize + px];
+        let (a, b, c, d) = (at(x0, y0), at(x1, y0), at(x0, y1), at(x1, y1));
+        std::array::from_fn(|i| (a[i] * (1.0 - fx) + b[i] * fx) * (1.0 - fy) + (c[i] * (1.0 - fx) + d[i] * fx) * fy)
+    }
+
+    /// `HDR = HDR · transmitância + luz espalhada` na região válida do bloco (mesma conta da prévia). O quarto
+    /// canal do acumulador (variância/marca de vidro) não muda.
+    pub fn apply_to_tile(&self, tile: BlocoCaptura, tile_stride_w: u32, target: (u32, u32), accum: &mut [[f32; 4]]) {
+        for ly in 0..tile.height {
+            let v = ((tile.y + ly) as f32 + 0.5) / target.1 as f32;
+            for lx in 0..tile.width {
+                let fog = self.sample(((tile.x + lx) as f32 + 0.5) / target.0 as f32, v);
+                let px = &mut accum[(ly * tile_stride_w + lx) as usize];
+                for c in 0..3 {
+                    px[c] = px[c] * fog[3] + fog[c];
+                }
+            }
+        }
+    }
+}
+
 /// Tamanho do G-buffer da coleta para um alvo `(largura, altura)`, preservando a proporção.
 #[must_use]
 pub fn gather_dimensions(target_w: u32, target_h: u32) -> (u32, u32) {
@@ -694,6 +771,35 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nevoa_da_captura_compoe_como_a_previa_e_preserva_o_quarto_canal() {
+        let quadro = |r: f32, a: f32| {
+            let mut v = Vec::new();
+            for _ in 0..4 {
+                for c in [r, 0.5, 0.0, a] {
+                    v.extend_from_slice(&render_post::oidn::f32_to_f16_bits(c).to_le_bytes());
+                }
+            }
+            v
+        };
+        let mut layer = FogLayer::new(2, 2);
+        layer.add(&quadro(1.0, 1.0));
+        layer.add(&quadro(3.0, 0.5));
+        let layer = layer.finish().expect("dois quadros");
+        let tile = BlocoCaptura {
+            id: 0,
+            x: 2,
+            y: 0,
+            width: 2,
+            height: 4,
+        };
+        let mut accum = vec![[4.0, 4.0, 4.0, -7.0]; 3 * 4];
+        layer.apply_to_tile(tile, 3, (4, 4), &mut accum);
+        assert_eq!(accum[0], [4.0 * 0.75 + 2.0, 4.0 * 0.75 + 0.5, 3.0, -7.0]);
+        assert_eq!(accum[2], [4.0, 4.0, 4.0, -7.0], "fora da região válida do bloco");
+        assert!(FogLayer::new(2, 2).finish().is_none(), "sem quadro não há névoa");
+    }
     use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
     fn luma8(rgba: &[u8]) -> f64 {

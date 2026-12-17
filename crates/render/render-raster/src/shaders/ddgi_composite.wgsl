@@ -41,7 +41,7 @@ struct DdgiFrame {
 @group(1) @binding(4) var gbuffer_geom_normal: texture_2d<f32>;
 @group(1) @binding(5) var ao_texture: texture_2d<f32>;
 @group(1) @binding(6) var<uniform> ambient_sh: array<vec4<f32>, 9>;
-// Coleta difusa por raio do repouso (célula 2×2; alfa = amostras, 0 = sem dado; 1×1 = passe desligado).
+// Coleta por raio do repouso, resolução cheia (alfa = amostras + 16 × peso do reflexo traçado; 1×1 = desligado).
 @group(1) @binding(7) var idle_diffuse: texture_2d<f32>;
 
 @group(2) @binding(0) var<uniform> ddgi: DdgiFrame;
@@ -313,54 +313,29 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
 }
 
 // Amostras por célula a partir das quais a coleta por raio substitui de todo as sondas.
-const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 4.0;
+const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 8.0;
 
-// Irradiância da coleta no repouso, reamostrada das 4 células vizinhas no mesmo plano. `a` = confiança.
-fn idle_diffuse_at(coord: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> vec4<f32> {
+struct IdleIndirect {
+    irradiance: vec3<f32>,
+    // Quanto da irradiância vem da coleta por raio (o resto, das sondas).
+    confidence: f32,
+    // Quanto do especular ambiente já é reflexo traçado (`ssr_composite.wgsl`).
+    traced_specular: f32,
+};
+
+// Coleta do repouso já resolvida por `cs_idle_surface_resolve` para a superfície que este pixel mostra.
+fn idle_diffuse_at(coord: vec2<i32>) -> IdleIndirect {
+    var out: IdleIndirect;
     let dims = vec2<i32>(textureDimensions(idle_diffuse));
-    if (dims.x < 2) {
-        return vec4<f32>(0.0);
+    if (coord.x >= dims.x || coord.y >= dims.y || dims.x < 2) {
+        return out;
     }
-    let f = vec2<f32>(coord) * 0.5;
-    let base = vec2<i32>(floor(f));
-    let frac = f - floor(f);
-    let cam_dist = length(frame.camera_pos.xyz - world);
-    let tol = 0.004 + 0.002 * cam_dist;
-    let max_sep = 0.35 + 0.03 * cam_dist;
-    var sum = vec3<f32>(0.0);
-    var n_sum = 0.0;
-    var w_sum = 0.0;
-    for (var i = 0; i < 9; i = i + 1) {
-        let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
-        let c = clamp(base + off, vec2<i32>(0), dims - vec2<i32>(1));
-        let s = textureLoad(idle_diffuse, c, 0);
-        if (s.a <= 0.0) {
-            continue;
-        }
-        let rep = c * 2;
-        let raw = textureLoad(gbuffer_depth, rep, 0);
-        if (raw <= 0.0) {
-            continue;
-        }
-        let p = world_from_depth_comp(vec2<f32>(rep) + vec2<f32>(0.5), raw);
-        if (length(p - world) > max_sep) {
-            continue;
-        }
-        var nq = oct_decode_comp(textureLoad(gbuffer_geom_normal, rep, 0).xy);
-        if (dot(nq, normalize(frame.camera_pos.xyz - p)) < 0.0) {
-            nq = -nq;
-        }
-        let d = abs(vec2<f32>(off) - frac);
-        let tent = max(1.5 - d, vec2<f32>(0.0));
-        let w = tent.x * tent.y * pow(max(dot(nq, geom_n), 0.0), 16.0) * exp(-abs(dot(p - world, geom_n)) / tol);
-        sum = sum + s.rgb * w;
-        n_sum = n_sum + s.a * w;
-        w_sum = w_sum + w;
-    }
-    if (w_sum <= 1e-3) {
-        return vec4<f32>(0.0);
-    }
-    return vec4<f32>(sum / w_sum, clamp(n_sum / w_sum / IDLE_DIFFUSE_FULL_SAMPLES, 0.0, 1.0));
+    let s = textureLoad(idle_diffuse, coord, 0);
+    let steps = floor(s.a / 16.0);
+    out.irradiance = s.rgb;
+    out.confidence = clamp((s.a - steps * 16.0) / IDLE_DIFFUSE_FULL_SAMPLES, 0.0, 1.0);
+    out.traced_specular = clamp(steps / 15.0, 0.0, 1.0);
+    return out;
 }
 
 @fragment
@@ -389,13 +364,13 @@ fn fs_ddgi_composite(@builtin(position) position: vec4<f32>) -> @location(0) vec
     let bent_len = length(occlusion.xyz);
     let bent = select(normal, occlusion.xyz / bent_len, bent_len > 1e-6);
 
-    let idle = idle_diffuse_at(coord, world, geom_n);
-    var irradiance = idle.rgb;
-    if (idle.a < 0.999) {
-        irradiance = mix(eval_ddgi(world, normal, geom_n, view, bent), idle.rgb, idle.a);
+    let idle = idle_diffuse_at(coord);
+    var irradiance = idle.irradiance;
+    if (idle.confidence < 0.999) {
+        irradiance = mix(eval_ddgi(world, normal, geom_n, view, bent), idle.irradiance, idle.confidence);
     }
     // A coleta por raio já enxerga a oclusão do ambiente; sobra só a do próprio material.
-    let ao_eff = mix(ao, material_ao, idle.a);
+    let ao_eff = mix(ao, material_ao, idle.confidence);
     let rough_spec_mix = 1.0 - (1.0 - roughness) * (1.0 - roughness);
     let f0_est = vec3<f32>(0.04) * (1.0 - metalness) + albedo * metalness;
     let rough_spec_gain = mix(0.35, 0.65, smoothstep(0.55, 0.70, roughness));

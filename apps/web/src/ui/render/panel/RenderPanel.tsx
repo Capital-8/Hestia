@@ -113,7 +113,7 @@ export interface RenderPanelProps {
 }
 
 const OUTPUT_RESET_KEYS = ['width', 'height', 'formats', 'samples', 'alpha', 'dir'] as const;
-const SESSION_RESET_KEYS = ['preview', 'temporalAA', 'maxFps'] as const;
+const SESSION_RESET_KEYS = ['preview', 'temporalAA', 'maxFps', 'previewFog'] as const;
 const EDGES_RESET_KEYS = ['enabled', 'radiusMm'] as const;
 const IDLE_REFINEMENT_RESET_KEYS = ['enabled', 'maxLevel'] as const;
 const SHARPNESS_RESET_KEYS = ['enabled', 'strength'] as const;
