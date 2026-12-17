@@ -53,6 +53,9 @@ interface EstadoMalhaSel {
   segmentosChanfro: number;
   /** Simetria ao vivo: o que se faz de um lado vale no espelho (plano no meio da malha). */
   simetria: EixoSimetria | null;
+  /** Elemento sob o ponteiro (realce ao passar o mouse). */
+  realce: string | null;
+  definirRealce: (id: string | null) => void;
   definirModo: (modo: ModoSelecaoMalha) => void;
   definirSelecao: (corpoId: string | null, modo: ModoSelecaoMalha, ids: string[]) => void;
   limpar: () => void;
@@ -70,7 +73,9 @@ export const useMalhaSel = create<EstadoMalhaSel>((set) => ({
   larguraChanfro: 10,
   segmentosChanfro: 1,
   simetria: null,
-  definirModo: (modo) => set({ modo, ids: [] }),
+  realce: null,
+  definirRealce: (realce) => set({ realce }),
+  definirModo: (modo) => set({ modo, ids: [], realce: null }),
   definirSelecao: (corpoId, modo, ids) => set({ corpoId, modo, ids }),
   limpar: () => set({ ids: [] }),
   definirDistancia: (mm) => set({ distanciaExtrusao: Number.isFinite(mm) ? mm : DISTANCIA_EXTRUSAO_PADRAO_MM }),

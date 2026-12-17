@@ -95,8 +95,8 @@ function dentroDoPoligono(px: number, py: number, pts: readonly PontoTela[]): bo
   return dentro;
 }
 
-export const RAIO_VERTICE_PX = 12;
-export const RAIO_ARESTA_PX = 8;
+export const RAIO_VERTICE_PX = 14;
+export const RAIO_ARESTA_PX = 10;
 
 /**
  * Elemento do modo `modo` sob (px, py): o vértice mais perto (até 12 px), a aresta mais perto (até 8 px) ou a face da frente

@@ -121,6 +121,9 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
       </div>
 
+      {/* Malha editável: as ferramentas, o material da face e a subdivisão ficam logo no topo, sem rolar o painel. */}
+      {corpo.forma.tipo === 'malhaEditavel' && <FamiliaCorpoForma corpo={corpo} />}
+
       <div className="fam-grp">
         <div className="fam-gh">{t('fam_corpo_identidade')}</div>
         <CampoCorpo key={`nome:${corpo.nome}`} id={`fcn-${corpo.id}-nome`} rotulo={t('fam_corpo_nome')} valor={corpo.nome} formula={false} gravar={(texto) => aplicar('Renomear corpo', { nome: texto })} />
@@ -137,7 +140,7 @@ export function FamiliaCorpoPainel({ corpoId }: { corpoId: string }): ReactEleme
         </div>
       </div>
 
-      <FamiliaCorpoForma corpo={corpo} />
+      {corpo.forma.tipo !== 'malhaEditavel' && <FamiliaCorpoForma corpo={corpo} />}
 
       <div className="fam-grp">
         <div className="fam-gh">{t('fam_corpo_quadro')}</div>

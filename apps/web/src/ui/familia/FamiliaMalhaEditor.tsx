@@ -64,7 +64,41 @@ export function FamiliaMalhaEditor({ corpo }: { corpo: Corpo }): ReactElement {
           ]}
           onChange={(m) => useMalhaSel.getState().definirModo(m)}
         />
+        <Segmentado<string>
+          ariaLabel={t('fam_me_simetria')}
+          value={simetria ?? 'n'}
+          opcoes={[
+            { valor: 'n', rotulo: t('fam_me_sim_nenhuma'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'x', rotulo: t('fam_me_sim_x'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'y', rotulo: t('fam_me_sim_y'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'z', rotulo: t('fam_me_sim_z'), titulo: t('fam_me_simetria_dica') },
+          ]}
+          onChange={(v) => useMalhaSel.getState().definirSimetria(v === 'n' ? null : (v as EixoSimetria))}
+        />
+      </Secao>
+      {modo === 'face' && ids.length > 0 && malha !== null && (
+        <Secao titulo={t('fam_me_material_face')}>
+          <FamiliaCorpoMaterial
+            key={`mf:${ids.join(',')}:${materialDaFace(malha, Number(ids[0]))}`}
+            corpo={{ ...corpo, material: materialDaFace(malha, Number(ids[0])) || undefined }}
+            movel={ehCategoriaDeMovel(categoria)}
+            aplicar={(material) => aplicar(materialDasFaces(corpo.id, material ?? null))}
+          />
+          <Dica>{t('fam_me_material_face_dica')}</Dica>
+        </Secao>
+      )}
+      <Secao titulo={t('fam_me_subdivisao')}>
+        <Segmentado
+          ariaLabel={t('fam_me_subdivisao')}
+          value={String(nivel)}
+          opcoes={Array.from({ length: NIVEL_MAX_SUBDIVISAO + 1 }, (_, n) => ({ valor: String(n), rotulo: String(n) }))}
+          onChange={(v) => aplicar(definirSubdivisao(corpo.id, Number(v)))}
+        />
+        <Dica>{t('fam_me_subdivisao_dica')}</Dica>
+      </Secao>
+      <Secao titulo={t('fam_me_ferramentas')}>
         <Dica>{t('fam_me_dica')}</Dica>
+        {modo !== 'vertice' && <Dica>{t('fam_me_laco_sel')}</Dica>}
         {malha !== null && <Dica>{t('fam_me_resumo', { v: String(numeroDeVertices(malha)), f: String(malha.faces.length) })}</Dica>}
         <Dica>{ids.length === 0 ? t('fam_me_nada') : t('fam_me_selecao', { n: String(ids.length) })}</Dica>
         {centro !== null && (
@@ -85,17 +119,6 @@ export function FamiliaMalhaEditor({ corpo }: { corpo: Corpo }): ReactElement {
             ))}
           </>
         )}
-        <Segmentado<string>
-          ariaLabel={t('fam_me_simetria')}
-          value={simetria ?? 'n'}
-          opcoes={[
-            { valor: 'n', rotulo: t('fam_me_sim_nenhuma'), titulo: t('fam_me_simetria_dica') },
-            { valor: 'x', rotulo: t('fam_me_sim_x'), titulo: t('fam_me_simetria_dica') },
-            { valor: 'y', rotulo: t('fam_me_sim_y'), titulo: t('fam_me_simetria_dica') },
-            { valor: 'z', rotulo: t('fam_me_sim_z'), titulo: t('fam_me_simetria_dica') },
-          ]}
-          onChange={(v) => useMalhaSel.getState().definirSimetria(v === 'n' ? null : (v as EixoSimetria))}
-        />
         {modo === 'face' && (
           <>
             <LinhaCampo rotulo={t('fam_me_distancia')}>
@@ -132,26 +155,6 @@ export function FamiliaMalhaEditor({ corpo }: { corpo: Corpo }): ReactElement {
           </>
         )}
         {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
-      </Secao>
-      {modo === 'face' && ids.length > 0 && malha !== null && (
-        <Secao titulo={t('fam_me_material_face')}>
-          <FamiliaCorpoMaterial
-            key={`mf:${ids.join(',')}:${materialDaFace(malha, Number(ids[0]))}`}
-            corpo={{ ...corpo, material: materialDaFace(malha, Number(ids[0])) || undefined }}
-            movel={ehCategoriaDeMovel(categoria)}
-            aplicar={(material) => aplicar(materialDasFaces(corpo.id, material ?? null))}
-          />
-          <Dica>{t('fam_me_material_face_dica')}</Dica>
-        </Secao>
-      )}
-      <Secao titulo={t('fam_me_subdivisao')}>
-        <Segmentado
-          ariaLabel={t('fam_me_subdivisao')}
-          value={String(nivel)}
-          opcoes={Array.from({ length: NIVEL_MAX_SUBDIVISAO + 1 }, (_, n) => ({ valor: String(n), rotulo: String(n) }))}
-          onChange={(v) => aplicar(definirSubdivisao(corpo.id, Number(v)))}
-        />
-        <Dica>{t('fam_me_subdivisao_dica')}</Dica>
       </Secao>
       <Secao titulo={t('fam_me_medidas')}>
         <FamiliaCorpoMedidasMalha corpo={corpo} />

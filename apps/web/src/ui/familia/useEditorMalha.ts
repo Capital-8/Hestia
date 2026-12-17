@@ -1,5 +1,5 @@
 import type { CorpoResolvido } from '@hestia/engine';
-import { moverComSimetria, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type Vec3 } from '@hestia/model';
+import { anelDeArestas, faixaDeFaces, lacoDeArestas, moverComSimetria, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type Vec3 } from '@hestia/model';
 import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
@@ -105,6 +105,7 @@ export function useEditorMalha(
   const familia = useFamilia((s) => s.historico.atual);
   const previa = useFamilia((s) => s.previaMalha);
   const modo = useMalhaSel((s) => s.modo);
+  const realce = useMalhaSel((s) => s.realce);
   const ids = useMalhaSel((s) => s.ids);
   const corpo = corpoId === null ? undefined : familia.corpos?.find((c) => c.id === corpoId);
   const ativo = vista === '3d' && modo3d === 'selecionar' && corpo?.forma.tipo === 'malhaEditavel';
@@ -131,8 +132,8 @@ export function useEditorMalha(
       v.definirEditorMalha(null);
       return;
     }
-    v.definirEditorMalha({ pontos: pontosNaFamilia(malha, quadro), faces: malha.faces, modo, selecionados: ids });
-  }, [visualizadorRef, ativo, corpoId, resolvido, familia, previa, modo, ids]);
+    v.definirEditorMalha({ pontos: pontosNaFamilia(malha, quadro), faces: malha.faces, modo, selecionados: ids, realce });
+  }, [visualizadorRef, ativo, corpoId, resolvido, familia, previa, modo, ids, realce]);
 
   useEffect(() => () => visualizadorRef.current?.definirEditorMalha(null), [visualizadorRef]);
 
@@ -186,13 +187,36 @@ export function useEditorMalha(
       if (motivo !== null) useAvisoDesfazer.getState().mostrar(motivo, () => undefined);
     };
 
+    /** Alt+clique ou duplo clique: laço/anel de arestas ou faixa de faces (Shift no Alt: anel em vez de laço). */
+    const selecionarLaco = (e: MouseEvent): boolean => {
+      const v = visualizadorRef.current;
+      const q = quadroRef.current;
+      const malha = malhaDoCorpoId(id);
+      if (v === null || v === undefined || q === null || malha === null) return false;
+      const s = useMalhaSel.getState();
+      if (s.modo === 'vertice') return false;
+      const tl = telas(v, malha, q);
+      const alvo = escolherElemento(malha, s.modo, tl, e.clientX, e.clientY);
+      if (alvo === null) return false;
+      e.stopImmediatePropagation();
+      e.preventDefault();
+      if (s.modo === 'aresta') s.definirSelecao(id, 'aresta', e.shiftKey && e.altKey ? anelDeArestas(malha, alvo) : lacoDeArestas(malha, alvo));
+      else {
+        const perto = escolherElemento(malha, 'aresta', tl, e.clientX, e.clientY);
+        s.definirSelecao(id, 'face', faixaDeFaces(malha, Number(alvo), perto ?? undefined).map(String));
+      }
+      return true;
+    };
+
     const aoDescer = (e: PointerEvent): void => {
       const v = visualizadorRef.current;
-      if (v === null || v === undefined || e.button !== 0 || e.altKey) return;
+      if (v === null || v === undefined || e.button !== 0) return;
       const q = quadroRef.current;
       const malha = malhaDoCorpoId(id);
       if (q === null || malha === null) return;
       const s = useMalhaSel.getState();
+      if (e.altKey && selecionarLaco(e)) return;
+      if (e.altKey) return;
       const achado = escolherElemento(malha, s.modo, telas(v, malha, q), e.clientX, e.clientY);
       const somar = e.shiftKey || e.ctrlKey || e.metaKey;
       if (achado === null) {
@@ -231,7 +255,17 @@ export function useEditorMalha(
     const aoMover = (e: PointerEvent): void => {
       const arr = arrastoRef.current;
       const v = visualizadorRef.current;
-      if (arr === null || v === null || v === undefined) return;
+      if (v === null || v === undefined) return;
+      if (arr === null) {
+        // Realce ao passar o mouse: mostra o que o clique pegaria.
+        const q = quadroRef.current;
+        const malha = malhaDoCorpoId(id);
+        if (q === null || malha === null) return;
+        const s = useMalhaSel.getState();
+        const achado = escolherElemento(malha, s.modo, telas(v, malha, q), e.clientX, e.clientY);
+        if (achado !== s.realce) s.definirRealce(achado);
+        return;
+      }
       if (!arr.moveu && Math.hypot(e.clientX - arr.x0, e.clientY - arr.y0) < LIMIAR_ARRASTO_PX) return;
       const d = deltaDoPonteiro(v, e, arr);
       if (d === null) return;
@@ -317,6 +351,9 @@ export function useEditorMalha(
     canvas.addEventListener('pointermove', aoMover);
     canvas.addEventListener('pointerup', aoSoltar, true);
     canvas.addEventListener('pointercancel', aoCancelar);
+    const aoSair = (): void => useMalhaSel.getState().definirRealce(null);
+    canvas.addEventListener('pointerleave', aoSair);
+    canvas.addEventListener('dblclick', selecionarLaco, true);
     window.addEventListener('keydown', aoTeclar, true);
     window.addEventListener('keyup', aoSoltarTecla, true);
     return () => {
@@ -324,6 +361,9 @@ export function useEditorMalha(
       canvas.removeEventListener('pointermove', aoMover);
       canvas.removeEventListener('pointerup', aoSoltar, true);
       canvas.removeEventListener('pointercancel', aoCancelar);
+      canvas.removeEventListener('pointerleave', aoSair);
+      canvas.removeEventListener('dblclick', selecionarLaco, true);
+      useMalhaSel.getState().definirRealce(null);
       window.removeEventListener('keydown', aoTeclar, true);
       window.removeEventListener('keyup', aoSoltarTecla, true);
       encerrar(true);

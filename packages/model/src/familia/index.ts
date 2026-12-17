@@ -74,3 +74,4 @@ export * from './edicaoMalhaEditavel.ts';
 export * from './malhaEditavelOps.ts';
 export * from './malhaEditavelChanfro.ts';
 export * from './malhaEditavelSimetria.ts';
+export * from './malhaEditavelSelecao.ts';

@@ -13,10 +13,15 @@ export interface DadosEditorMalha {
   modo: 'vertice' | 'aresta' | 'face';
   /** Vértices, arestas ("a-b") e faces selecionados, já como texto. */
   selecionados: readonly string[];
+  /** Elemento sob o ponteiro (mesmo formato), realçado antes do clique. */
+  realce?: string | null;
 }
 
 const COR_ARESTA = 0x3b82f6;
 const COR_SELECAO = 0xff9f1a;
+const COR_REALCE = 0x111827; // escuro: legível sobre o fundo claro e sobre a madeira
+/** Opacidade do véu da face selecionada: baixa, para não mudar a cor aparente do material. */
+export const OPACIDADE_VEU = 0.12;
 
 function chave(a: number, b: number): string {
   return a < b ? `${a}-${b}` : `${b}-${a}`;
@@ -83,7 +88,32 @@ export class EditorMalhaNaCena {
       if (tri.length > 0) {
         const g = new THREE.BufferGeometry();
         g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
-        this.adicionar(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COR_SELECAO, transparent: true, opacity: 0.35, depthTest: false, side: THREE.DoubleSide })));
+        // Véu leve: a face selecionada segue legível (cor e textura do material da face aparecem); o contorno laranja marca a seleção.
+        this.adicionar(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COR_SELECAO, transparent: true, opacity: OPACIDADE_VEU, depthTest: false, side: THREE.DoubleSide })));
+      }
+      const contorno: number[] = [];
+      for (const id of d.selecionados) {
+        const f = d.faces[Number(id)];
+        if (f === undefined) continue;
+        for (let i = 0; i < f.length; i++) contorno.push(...P(f[i]!), ...P(f[(i + 1) % f.length]!));
+      }
+      linhas(contorno, COR_SELECAO);
+    }
+
+    const r = d.realce;
+    if (r !== null && r !== undefined && !sel.has(r)) {
+      if (d.modo === 'aresta') {
+        const [a, b] = r.split('-').map(Number) as [number, number];
+        linhas([...P(a), ...P(b)], COR_REALCE);
+      } else if (d.modo === 'face') {
+        const f = d.faces[Number(r)];
+        const tri: number[] = [];
+        if (f !== undefined) for (let i = 1; i + 1 < f.length; i++) tri.push(...P(f[0]!), ...P(f[i]!), ...P(f[i + 1]!));
+        if (tri.length > 0) {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(tri, 3));
+          this.adicionar(new THREE.Mesh(g, new THREE.MeshBasicMaterial({ color: COR_REALCE, transparent: true, opacity: 0.2, depthTest: false, side: THREE.DoubleSide })));
+        }
       }
     }
 
@@ -104,6 +134,12 @@ export class EditorMalhaNaCena {
     };
     pontos(claros, d.modo === 'vertice' ? COR_ARESTA : 0x93c5fd, d.modo === 'vertice' ? 8 : 5);
     pontos(escolhidos, COR_SELECAO, 11);
+    if (d.modo === 'vertice' && r !== null && r !== undefined && !sel.has(r)) pontos([...P(Number(r))], COR_REALCE, 13);
+    // Aresta sob o ponteiro: a linha branca (1 px) ganha as pontas em branco para ser vista de longe.
+    if (d.modo === 'aresta' && r !== null && r !== undefined && !sel.has(r)) {
+      const [ea, eb] = r.split('-').map(Number) as [number, number];
+      pontos([...P(ea), ...P(eb)], COR_REALCE, 10);
+    }
   }
 
   private limpar(): void {
