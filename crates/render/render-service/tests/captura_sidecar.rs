@@ -1263,10 +1263,48 @@ fn previa_em_repouso(s: &mut Sessao, segundos: u64) -> Vec<u8> {
 /// Variáveis para explorar cenários: `HESTIA_DIAG_APP_SETTINGS=1` (settings padrão do app),
 /// `HESTIA_DIAG_HORA=<h>`, `HESTIA_DIAG_PNG=<dir>` (grava os PNGs).
 fn medir_previa_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, CapturaFeita) {
+    medir_previa_e_captura_com(nome, sala, &|s| previa_em_repouso(s, 7))
+}
+
+/// Como [`medir_previa_e_captura`], com a prévia lida só depois que o refino em repouso se declara concluído.
+fn medir_previa_convergida_e_captura(nome: &str, sala: &CenaSala) -> (f64, f64, Vec<u8>, CapturaFeita) {
+    medir_previa_e_captura_com(nome, sala, &previa_convergida)
+}
+
+/// Quadros mínimos antes de aceitar o silêncio como convergência (o refino em repouso tem 256).
+const QUADROS_MIN_CONVERGENCIA: u64 = 64;
+/// Tempo sem quadro novo que caracteriza o fim do refino (bem acima do quadro mais lento da coleta).
+const SILENCIO_CONVERGENCIA: Duration = Duration::from_secs(4);
+/// Teto de espera: sem convergir até aqui, o teste falha em vez de medir uma imagem pela metade.
+const TETO_CONVERGENCIA: Duration = Duration::from_secs(150);
+
+/// Última prévia do refino em repouso concluído. O sidecar para de mandar quadros quando a escada fecha, então a
+/// espera é pelo estágio dele, e não por um tempo fixo que dependia da carga da máquina.
+fn previa_convergida(s: &mut Sessao) -> Vec<u8> {
+    let inicio = Instant::now();
+    let primeira = s.previas;
+    let (mut vistas, mut ultima) = (s.previas, Instant::now());
+    loop {
+        s.ler();
+        if s.previas != vistas {
+            vistas = s.previas;
+            ultima = Instant::now();
+        }
+        let quadros = vistas - primeira;
+        if quadros >= QUADROS_MIN_CONVERGENCIA && ultima.elapsed() >= SILENCIO_CONVERGENCIA {
+            eprintln!("[convergência] {quadros} quadros em {:.1} s", (ultima - inicio).as_secs_f64());
+            break;
+        }
+        assert!(inicio.elapsed() < TETO_CONVERGENCIA, "a prévia não convergiu em {TETO_CONVERGENCIA:?} ({quadros} quadros)");
+    }
+    previa_em_repouso(s, 0)
+}
+
+fn medir_previa_e_captura_com(nome: &str, sala: &CenaSala, ler_previa: &dyn Fn(&mut Sessao) -> Vec<u8>) -> (f64, f64, Vec<u8>, CapturaFeita) {
     let sidecar = Sidecar::iniciar_com(nome, &[], true);
     let mut s = Sessao::nova(&sidecar);
     abrir_sessao(&mut s, sala, &format!("s_{nome}"));
-    let previa = previa_em_repouso(&mut s, 7);
+    let previa = ler_previa(&mut s);
     let lum_previa = luminancia_linear(&previa);
     let job = format!("job_{nome}");
     iniciar_still(&mut s, &job, sala, 1, 960, 540, 32);
@@ -1464,7 +1502,7 @@ fn previa_de_interior_diurno_fica_perto_da_captura_final() {
             }
         }
     }
-    let (lp, lc, previa, captura) = medir_previa_e_captura("previa-captura", &sala);
+    let (lp, lc, previa, captura) = medir_previa_convergida_e_captura("previa-captura", &sala);
     let razao = lp / lc;
     eprintln!(
         "[previa x captura] prévia={lp:.5} captura={lc:.5} razão={razao:.3} EV done={}",
@@ -1541,7 +1579,7 @@ fn previa_de_interior_iluminado_so_pelo_ceu_fica_perto_da_captura_final() {
         sala.settings["atmosphere"]["exposure"]["mode"] = json!("auto");
         sala.settings["atmosphere"]["sun"]["intensity"] = json!(sun_intensity);
 
-        let (lp, lc, previa, captura) = medir_previa_e_captura(rotulo, &sala);
+        let (lp, lc, previa, captura) = medir_previa_convergida_e_captura(rotulo, &sala);
         let razao = lp / lc;
         let razao_int = razao_interior_sem_ceu(&previa, 1920, 1080, &captura);
         eprintln!(
