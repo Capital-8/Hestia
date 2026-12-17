@@ -4,12 +4,11 @@ import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, divisaCabeNoPapel, materiaisDeEstrutura, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
-import { espessuraDoPoligono } from '../plan/penas.ts';
-import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura } from '../plan/materialPlan.ts';
+import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
 import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
@@ -104,7 +103,6 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const { detail, paint, visual, saved } = style;
   // Arame e grosso não têm superfícies: no arame só contornos; no grosso, só os contornos do modelo.
   const wire = visual === 'wireframe';
-  const estruturaDaParede = style.paint.wall.pen ? materiaisDeEstrutura(p) : new Set<string>();
   const noFill = wire || detail === 'coarse';
   const cutWidth = (c: GraphicsCategory): Espessura => (saved ? paint[c].cut : { widthPx: 1 });
   const projWidth = (c: GraphicsCategory): Espessura => (saved ? paint[c].proj : { widthPx: 1 });
@@ -410,11 +408,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
         const line = cutLineColor(estC.borda, pt);
         // Tabela única de penas: na parede, a divisa de estrutura e a de revestimento têm cada uma a sua linha, e a que não cabe
         // no papel (camada mais fina que as duas linhas) não se desenha. O contorno externo da parede é a silhueta (corte).
-        const linhaDaCamada = cat === 'wall' && pt.pen ? (estruturaDaParede.has(r.materialId) ? pt.pen['wall.structure'] : pt.pen['wall.finish']) : undefined;
-        for (const poly of polygons) {
-          if (linhaDaCamada?.papel && !divisaCabeNoPapel(espessuraDoPoligono(poly), style.scale, linhaDaCamada.papel.mm)) continue;
-          for (const ring of poly) strokes.push({ pts: ring, closed: true, ...strokeWidth(linhaDaCamada ?? cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
-        }
+        for (const { ring, divisa } of divisasDeCamada(cat === 'wall' ? pt : undefined, p, r.materialId, polygons, style.scale)) strokes.push({ pts: [...ring], closed: true, ...strokeWidth(divisa ?? cutWidth(cat)), color: line, alpha: linhaOpacidade(pt) });
         // Reveal do corte unido: contorna só as peças reveladas (sem `parts`, a região inteira, se alguma origem foi revelada).
         const revealParts = parts?.filter((part) => isRevealed(ownerOf(part.origin)?.id));
         if (revealParts && revealParts.length > 0) for (const part of revealParts) revealOutline(part.polygons);

@@ -40,6 +40,13 @@ function corte(p: Project, escala: number): PlanDrawList {
   return buildSectionDrawList({ project, section, viewport: { cx: 3, cy: 1.5, zoom: 100, width: 900, height: 700 }, theme: LIGHT, dark: false, showGrid: false });
 }
 
+/** Projeto antigo com gráficos salvos (pesos próprios), mas sem a tabela nova. */
+function comPesosSalvos(): Project {
+  const s = new ProjectStore(buildTemplate('house2'));
+  s.exec({ type: 'setProjectGraphics', patch: { categories: { wall: { cutWeight: 7 } }, detailByScale: { fineMax: 60 } } as never });
+  return s.project;
+}
+
 const sha = (x: unknown): string => createHash('sha1').update(JSON.stringify(x)).digest('hex');
 
 const IMPRESSOES = {
@@ -47,12 +54,15 @@ const IMPRESSOES = {
   planta100: sha(planta(buildTemplate('house2'), 100)),
   corte50: sha(corte(buildTemplate('house2'), 50)),
   corte100: sha(corte(buildTemplate('house2'), 100)),
+  salvos50: sha(planta(comPesosSalvos(), 50)),
+  salvos100: sha(planta(comPesosSalvos(), 100)),
+  salvosCorte50: sha(corte(comPesosSalvos(), 50)),
 };
 
 describe('projeto antigo sem tabela de penas', () => {
   it('imprime as impressões digitais (uso na geração)', () => {
     if (process.env.PENAS_IMPRIMIR) console.log('IMPRESSOES', JSON.stringify(IMPRESSOES));
-    expect(Object.values(IMPRESSOES)).toHaveLength(4);
+    expect(Object.values(IMPRESSOES)).toHaveLength(7);
   });
 
   it('o modelo de casa não traz tabela salva', () => {
@@ -81,4 +91,7 @@ const GOLDEN = {
   planta100: '88ab5682e34b1b065147bf3d120032edc1f344bd',
   corte50: '12265898a97329187540dac38b597c0fce8e882d',
   corte100: '767de05b91893060d7db05d5bb08d6d7c5ef017e',
+  salvos50: '78177dd3c9f1de71d0ae3f4c919e3b6078a44308',
+  salvos100: '1f6a581667cff69601d79276731f1d339d90aac6',
+  salvosCorte50: 'f663ca4500fd04b0f7b45ae335c3411a3a6fe5c0',
 };

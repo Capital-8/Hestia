@@ -75,3 +75,5 @@ export function papelDaHachura(pt: Pick<PlanPaint, 'visual' | 'prancha' | 'escal
 export function corDaHachuraPrancha(color: string, pt: Pick<PlanPaint, 'visual' | 'prancha'> | undefined, ink: string, paper: string): string {
   return pt?.visual === 'hiddenLine' && pt.prancha === true ? mix(ink, paper, 0.2) : color;
 }
+
+export { divisasDeCamada } from './penas.ts';

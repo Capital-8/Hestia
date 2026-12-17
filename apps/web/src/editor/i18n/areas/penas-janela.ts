@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- tabela de tradução (7 idiomas); a paridade é garantida pelo tipo. */
 /* Janela de penas (0.3.0): tabela única de espessuras, prévia, folha de teste e aba Avançado. Chaves pen_*. Sete idiomas; a paridade é garantida pelo tipo. */
 
 export const PT_PENAS_JANELA = {
