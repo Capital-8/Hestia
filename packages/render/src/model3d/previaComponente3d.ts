@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { levelElevation, type Component, type Project } from '@hestia/model';
+import { levelElevation, materialDoCatalogoUnico, type Component, type Project } from '@hestia/model';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
 import { arestasDosLotes, geometriaDoLote } from './lotesMalha3d.ts';
 import { aplicarMapeamentoTriplanar } from './materiais3d.ts';
@@ -54,9 +54,10 @@ export class PreviaComponente3D {
     const lotes = buildComponentSolids(rascunhoProjeto, componente.levelId);
     for (const lote of lotes) {
       const geo = geometriaDoLote(lote);
-      const def = MATERIAIS_DE_COMPONENTE[lote.materialId];
+      const definicao = MATERIAIS_DE_COMPONENTE[lote.materialId] ?? materialDoCatalogoUnico(lote.materialId);
+      const def = definicao;
       const tex = obterTexturasAcabamento(lote.materialId);
-      const corHex = def?.color ?? '#c9a176';
+      const corHex = def?.color ?? materialDoCatalogoUnico(lote.materialId)?.color ?? '#c9a176';
       const opacidadeBase = tex?.opacity ?? def?.opacity ?? 1;
       const opacity = Math.min(0.84, opacidadeBase * 0.86);
       const mat = new THREE.MeshLambertMaterial({

@@ -88,13 +88,15 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   if (!porChave) { porChave = new Map<string, ResolucaoFamilia>(); MEMORIA.set(biblioteca, porChave); }
   const familia = biblioteca[c.familyId];
   const valores = valoresDoComponente(p, c, familia);
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${chaveDosValores(valores)}`;
+  const lang = p.lang ?? 'pt';
+  const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
   // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
   // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
   const porConteudo = familia && familia.aninhados.length === 0
-    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${chaveDosValores(valores)}`
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}`
     : null;
   const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
   if (doConteudo) {
@@ -106,6 +108,8 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
       tipoId: c.typeId ?? undefined,
       valores,
       biblioteca: (id) => biblioteca[id],
+      lang,
+      tetoMm,
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);

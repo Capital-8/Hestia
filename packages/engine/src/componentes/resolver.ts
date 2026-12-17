@@ -364,7 +364,7 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
     }
-    corposR = resolverCorposDaFamilia(f, env);
+    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) });
     erros.push(...corposR.erros);
     const simb = resolverSimbolos(f, env);
     for (const d of simb.diagnosticos) erros.push({ onde: ondeDoSimbolo(d.onde), mensagem: d.mensagem });
@@ -388,10 +388,10 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
  * não se resolvem aqui (use `resolverFamilia`).
  */
 const RESOLUCOES_DA_FAMILIA = new WeakMap<Familia, Map<string, ResolucaoFamilia>>();
-export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores'> = {}): ResolucaoFamilia {
+export function resolverFamiliaEmCache(f: Familia, entrada: Pick<EntradaResolucao, 'tipoId' | 'valores' | 'lang' | 'tetoMm'> = {}): ResolucaoFamilia {
   let porEntrada = RESOLUCOES_DA_FAMILIA.get(f);
   if (!porEntrada) RESOLUCOES_DA_FAMILIA.set(f, (porEntrada = new Map()));
-  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null]);
+  const chave = JSON.stringify([entrada.tipoId ?? null, entrada.valores ? Object.entries(entrada.valores).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)) : null, entrada.lang ?? null, entrada.tetoMm ?? null]);
   let r = porEntrada.get(chave);
   if (!r) porEntrada.set(chave, (r = resolverFamilia(f, entrada)));
   return r;

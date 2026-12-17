@@ -239,5 +239,7 @@ export * from './wallLayerMaterial.ts';
 export * from './familia/biblioteca/kitsDados.ts';
 export * from './familia/biblioteca/legendaEletrica.ts';
 export * from './familia/biblioteca/legendaIncendio.ts';
+export * from './familia/biblioteca/placaFace.ts';
+export * from './familia/biblioteca/placaDesenho.ts';
 export * from './notasProjetoPadrao.ts';
 export * from './materialOpticaMigracao.ts';

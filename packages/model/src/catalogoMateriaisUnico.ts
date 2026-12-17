@@ -1,6 +1,7 @@
 import type { Lang } from './i18n.ts';
 import type { MaterialAparencia, MaterialTipoRender } from './materialBlocks.ts';
 import type { HatchKind, Material } from './types.ts';
+import { CORES_PLACA } from './familia/biblioteca/placaFaceCores.ts';
 
 /**
  * Catálogo ÚNICO de materiais de peça (0.2.9, regra do dono de 13/12): o mesmo registro serve o gerenciador de
@@ -24,7 +25,7 @@ export const ESCALA_TECIDO_M = 0.16;
 
 export type GrupoMovel = 'madeira' | 'laca' | 'pedra' | 'vidro' | 'metal' | 'tecido';
 export type GrupoInstalacao = 'plastico' | 'metal' | 'mineral' | 'neutro';
-export type FonteMaterialUnico = 'movel' | 'papel' | 'instalacao' | 'tecido' | 'terreno';
+export type FonteMaterialUnico = 'movel' | 'papel' | 'instalacao' | 'placa' | 'tecido' | 'terreno';
 
 export interface NomesMaterialUnico {
   pt: string;
@@ -131,6 +132,16 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_branco_eletrico', apelidos: ['mat_eletro'], nomes: { pt: 'Termoplástico branco', en: 'White thermoplastic', es: 'Termoplástico blanco' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f3f2ed', gloss: 0.45, opacidade: 1, rugosidade: 0.66 },
   { id: 'comp_cinza_quadro', apelidos: ['mat_cinza_quadro'], nomes: { pt: 'Chapa pintada cinza', en: 'Painted gray sheet', es: 'Chapa pintada gris' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'metal', cor: '#c6cbd0', gloss: 0.45, opacidade: 1, rugosidade: 0.66, metal: 0.4, tipo: 'metal' },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
+
+  // Faces das placas de sinalização: as cores são as constantes únicas da face (verde, vermelho, branco, amarelo,
+  // preto e os dois claros). Fonte própria `placa`: não entra na lista de instalações nem no mapa de componentes.
+  { id: 'comp_placa_verde', apelidos: ['mat_placa_verde'], nomes: { pt: 'Placa verde', en: 'Green sign', es: 'Placa verde' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.verde, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
+  { id: 'comp_placa_vermelho', apelidos: ['mat_placa_vermelho'], nomes: { pt: 'Placa vermelha', en: 'Red sign', es: 'Placa roja' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.vermelho, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
+  { id: 'comp_placa_branco', apelidos: ['mat_placa_branco'], nomes: { pt: 'Placa branca', en: 'White sign', es: 'Placa blanca' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.branco, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
+  { id: 'comp_placa_amarelo', apelidos: ['mat_placa_amarelo'], nomes: { pt: 'Placa amarela', en: 'Yellow sign', es: 'Placa amarilla' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.amarelo, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
+  { id: 'comp_placa_preto', apelidos: ['mat_placa_preto'], nomes: { pt: 'Placa preta', en: 'Black sign', es: 'Placa negra' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.preto, gloss: 0.25, opacidade: 1, rugosidade: 0.75 },
+  { id: 'comp_placa_claro_foto', apelidos: ['mat_placa_claro_foto'], nomes: { pt: 'Placa clara fotoluminescente', en: 'Pale photoluminescent sign', es: 'Placa clara fotoluminiscente' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.claroFotoluminescente, gloss: 0.2, opacidade: 1, rugosidade: 0.8 },
+  { id: 'comp_placa_claro_ilum', apelidos: ['mat_placa_claro_ilum'], nomes: { pt: 'Placa clara iluminada', en: 'Bright illuminated sign', es: 'Placa clara iluminada' }, fonte: 'placa', hachura: 'solid', categoria: 'paint', cor: CORES_PLACA.claroIluminada, gloss: 0.2, opacidade: 1, rugosidade: 0.8 },
 
   // Terreno e regiões (grama, terra, brita, cascalho): mesma receita procedural no 3D, na prévia e no render.
   { id: 'comp_grama', apelidos: ['mat_grama'], nomes: { pt: 'Grama', en: 'Grass', es: 'Césped', classePt: 'Terrenos', classeEn: 'Ground', classeEs: 'Terrenos' }, fonte: 'terreno', hachura: 'grass', categoria: 'other', cor: '#7f9f5c', gloss: 0.08, opacidade: 1, rugosidade: 0.92, texturaId: 'comp_grama', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M, idCatalogoProjeto: 'mat_grama' },

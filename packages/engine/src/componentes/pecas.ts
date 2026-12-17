@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, Lang, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -105,6 +105,10 @@ export interface EntradaResolucao {
   biblioteca?: (id: string) => Familia | undefined;
   /** Interno: profundidade de aninhamento corrente (limite `LIMITE_ANINHAMENTO`). */
   profundidade?: number;
+  /** Idioma do projeto (textos padrão das placas); ausente = português. */
+  lang?: Lang;
+  /** Altura do teto (mm) usada nas hastes da montagem suspensa; ausente = 2800 mm. */
+  tetoMm?: number;
 }
 
 export interface ResolucaoFamilia {

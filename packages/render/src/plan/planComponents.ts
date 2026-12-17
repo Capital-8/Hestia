@@ -12,6 +12,8 @@ import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRI
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
+import { combinacoesPlaca, dadosPlacaDesenho, ehFamiliaPlacaParametrica } from '@hestia/model';
+import { desenhoPlacaEmPlanta } from './planPlacas.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -320,9 +322,36 @@ export function componentsPlanOps(
   const etq: EtiquetaMep[] = [];
   const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   const zNivel = levelElevation(p, levelId);
+  // Placas de sinalização: a chamada numerada usa o mesmo número da legenda da vista (combinações do nível).
+  const numeroDasPlacas = new Map<string, number>();
+  const temPlaca = Object.values(p.componentFamilies ?? {}).some((f) => ehFamiliaPlacaParametrica(f));
+  if (temPlaca) {
+    for (const comb of combinacoesPlaca(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }) })) {
+      for (const id of comb.componentes) numeroDasPlacas.set(id, comb.numero);
+    }
+  }
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
+      const familia = p.componentFamilies?.[e.familyId];
+      if (ehFamiliaPlacaParametrica(familia)) {
+        const lang = tubo.lang ?? p.lang ?? 'pt';
+        const dados = dadosPlacaDesenho(familia!, resolverComponente(p, e).env, lang);
+        if (dados) {
+          const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
+          const des = desenhoPlacaEmPlanta(e, dados, {
+            escala,
+            ...(tubo.modoPlaca === undefined ? {} : { modo: tubo.modoPlaca }),
+            numero: numeroDasPlacas.get(e.id) ?? 1,
+            theme,
+            lang,
+          });
+          fills.push(...des.fills);
+          strokes.push(...des.strokes);
+          labels.push(...des.labels);
+          continue;
+        }
+      }
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
     } else if (p.componentFamilies?.[e.familyId]?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {

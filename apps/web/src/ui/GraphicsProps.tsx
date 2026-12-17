@@ -8,6 +8,7 @@ import { planDialogTarget } from '../editor/viewIdentity.ts';
 import { useUi } from '../editor/state.ts';
 import { view3dSettingsOf } from '../editor/vista3dSalva.ts';
 import { Check, Group, NumField, Row } from './fields.tsx';
+import { Segmentado } from './kit/index.ts';
 import { categoriesInGroups, categoryLabel, detailLabel, partialLabel, PLAN_SCALES, visualStyleLabel } from './graphicsLabels.ts';
 
 /** Ordem dos níveis de detalhe na lista (do automático ao fino). */
@@ -55,6 +56,17 @@ export function LevelGraphicsGroup({ levelId, planViewId }: { levelId: Id; planV
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="lg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
       <Row label={t('prd_fld_elevation_lines')}><Check id="lg-elev-lines" checked={g.elevationLines !== false} onChange={(x) => edit({ elevationLines: x })} /></Row>
+      <Row label={t('prd_fld_plates_plan')}>
+        <Segmentado
+          ariaLabel={t('prd_fld_plates_plan')}
+          value={g.modoPlaca ?? 'deitada'}
+          opcoes={[
+            { valor: 'deitada', rotulo: t('prd_opt_plates_flat') },
+            { valor: 'codigo', rotulo: t('prd_opt_plates_code') },
+          ]}
+          onChange={(v) => edit({ modoPlaca: v as 'deitada' | 'codigo' })}
+        />
+      </Row>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
       {error && <div className="vr-error" role="alert">{error}</div>}
       <div className="prow"><span /><button className="btn small" onClick={() => useUi.setState({ dialog: 'graphicsVisibility', dialogArg: planDialogTarget(levelId, planViewId) })}>{t('prd_btn_visibility_graphics')}</button></div>

@@ -118,6 +118,7 @@ export * from './wallJunction.ts';
 export * from './autoCotas.ts';
 export * from './autoCotasSecao.ts';
 export * from './projectIssues.ts';
+export * from './placaIssues.ts';
 export * from './resolveLevels.ts';
 export * from './wallPlanes.ts';
 export * from './openingStoneContext.ts';

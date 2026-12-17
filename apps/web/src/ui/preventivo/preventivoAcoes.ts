@@ -25,11 +25,11 @@ export type TipoExtintor = (typeof EXTINTORES_PALETA)[number]['id'];
 
 /** Placas da M93: família de cada botão e, quando há, a nota que dá a altura de instalação (`hInst`). */
 export const PLACAS_PALETA = [
-  { id: 'saida', familia: 'fam_inc_placa_saida', notaAltura: 'incendio.placaSaida.altura' },
-  { id: 'extintor', familia: 'fam_inc_placa_extintor' },
-  { id: 'hidrante', familia: 'fam_inc_placa_hidrante' },
-  { id: 'alarme', familia: 'fam_inc_placa_alarme' },
-  { id: 'seta', familia: 'fam_inc_placa_seta', notaAltura: 'incendio.placaSaida.altura' },
+  { id: 'saida', familia: 'fam_inc_placa_saida', notaAltura: 'incendio.placa.altura' },
+  { id: 'extintor', familia: 'fam_inc_placa_extintor', notaAltura: 'incendio.placa.altura' },
+  { id: 'hidrante', familia: 'fam_inc_placa_hidrante', notaAltura: 'incendio.placa.altura' },
+  { id: 'alarme', familia: 'fam_inc_placa_alarme', notaAltura: 'incendio.placa.altura' },
+  { id: 'seta', familia: 'fam_inc_placa_seta', notaAltura: 'incendio.placa.altura' },
 ] as const;
 
 export type TipoPlaca = (typeof PLACAS_PALETA)[number]['id'];
@@ -62,7 +62,7 @@ export function iniciarExtintor(tipo: TipoExtintor): boolean {
 export function iniciarPlaca(tipo: TipoPlaca): boolean {
   const item = PLACAS_PALETA.find((x) => x.id === tipo);
   if (!item) return false;
-  const extras: OpcoesInsercaoBloco = 'notaAltura' in item ? { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } } : {};
+  const extras: OpcoesInsercaoBloco = { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } };
   return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
 }
 
@@ -123,7 +123,9 @@ export function aplicarSugestaoDePlacas(): void {
           type: 'addComponent',
           component: {
             id: newId('cm'), kind: 'component', familyId: x.familiaId, typeId: null, levelId: sug.nivelId, x: x.posicao.x, y: x.posicao.y, z: 0,
-            rotation: x.rotation, mirrored: false, mark: '', values: { hInst: x.hInstMm },
+            rotation: x.rotation, mirrored: false, mark: '',
+            values: { hInst: x.hInstMm, montagem: x.montagem, L: x.L, A: x.A, conteudo: x.conteudo },
+            ...(x.hospedeiro ? { hospedeiro: x.hospedeiro } : {}),
           },
         });
       }

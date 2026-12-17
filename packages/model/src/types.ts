@@ -56,6 +56,7 @@ import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdent
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
 import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
+import type { Lang } from './i18n.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -984,8 +985,34 @@ export interface HospedeiroDePecaPlaca {
   profundidadeMm: number;
 }
 
-/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje ou forro que ela acompanha. */
-export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca;
+/** Peça hospedada numa abertura (porta): acima do vão ou na folha, acompanha a porta quando ela embaralha/muda de vão. */
+export interface HospedeiroDePecaAbertura {
+  tipo: 'abertura';
+  id: Id;
+  lado: LadoDaFaceHospedeira;
+  /** 'sobre' = acima da verga (montagem sobre porta); 'folha' = na folha, quando não cabe sob o teto. */
+  posicao: 'sobre' | 'folha';
+  /** Deslocamento (m) ao longo da parede a partir do centro do vão; 0 = centralizada. */
+  deslocamentoAoLongo: number;
+  /** Profundidade (mm) de embutir a partir da face; negativa afasta na frente da face (placa). */
+  profundidadeMm: number;
+}
+
+/** Peça hospedada num componente (equipamento): guarda o deslocamento relativo no sistema local do hospedeiro. */
+export interface HospedeiroDePecaComponente {
+  tipo: 'componente';
+  id: Id;
+  /** Deslocamento (m) da origem do componente hospedeiro até a origem da placa, no sistema local do hospedeiro. */
+  dx: number;
+  dy: number;
+  /** Diferença de rotação (rad) entre a peça e o hospedeiro. */
+  dRotacao: number;
+  /** Cota relativa (m) da peça em relação à do hospedeiro. */
+  dz: number;
+}
+
+/** Vínculo de hospedagem de uma peça (0.2.9, campo aditivo): parede, laje/forro, abertura ou componente que ela acompanha. */
+export type HospedeiroDePeca = HospedeiroDePecaParede | HospedeiroDePecaPlaca | HospedeiroDePecaAbertura | HospedeiroDePecaComponente;
 
 /**
  * Instância de um componente (móvel, louça, equipamento) no projeto (ADR 0049). Aponta para uma família do projeto
@@ -1048,6 +1075,8 @@ export interface Component {
   topOffset?: number;
   /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
   cutHost?: boolean;
+  /** Posição da chamada numerada da placa na planta (m, no plano do nível); ausente = posição automática. Aditivo. */
+  chamadaPlaca?: Vec2;
 }
 
 /** União entre módulos de um conjunto: o que o encaixe faz nas faces em contato. */
@@ -1260,6 +1289,8 @@ export type ViewHiddenTarget =
 export interface Project {
   schemaVersion: number;
   name: string;
+  /** Idioma do projeto (textos padrão das famílias e das placas); ausente em arquivo antigo = português. */
+  lang?: Lang;
   levels: Level[];
   materials: Record<Id, Material>;
   wallTypes: Record<Id, WallType>;

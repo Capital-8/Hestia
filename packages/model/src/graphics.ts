@@ -5,6 +5,7 @@ import type { Discipline } from './planView.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
 import { defaultPenTable, penTableIssues, penTableOf, type PenTable } from './penTable.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
+import type { ModoPlantaPlaca } from './familia/biblioteca/placaFaceTipos.ts';
 
 /**
  * Gráficos de vista (decisão 0015): pesos de linha por escala, estilo por categoria, estilo visual, visibilidade e
@@ -172,6 +173,8 @@ export interface ViewGraphics {
    * de corte em tinta cheia). Fica no tipo só para os arquivos que o gravaram abrirem sem erro.
    */
   estiloPrancha?: boolean;
+  /** Placas de sinalização na planta: face rebatida no plano (padrão) ou símbolo com código. Aditivo, ausente = 'deitada'. */
+  modoPlaca?: ModoPlantaPlaca;
 }
 
 /** Gráficos do modelo 3D (o app tem uma vista 3D). */
@@ -564,6 +567,7 @@ function overrideIssues(o: Record<GraphicsCategory, CategoryOverride>, lang: Lan
 
 function viewIssues(g: ViewGraphics, lang: Lang): string[] {
   const out: string[] = [];
+  if (g.modoPlaca !== undefined && g.modoPlaca !== 'deitada' && g.modoPlaca !== 'codigo') out.push(t(lang, 'md_gfx_plate_mode'));
   if (!Number.isInteger(g.scale) || g.scale < 1 || g.scale > 5000) out.push(t(lang, 'md_gfx_scale'));
   if (!DETAIL_OPTIONS.includes(g.detail)) out.push(t(lang, 'md_gfx_detail_option'));
   if (!PLAN_VISUAL_STYLES.includes(g.style)) out.push(t(lang, 'md_gfx_plan_style'));

@@ -1,4 +1,5 @@
 import {
+  definicaoMaterialUnico,
   definicoesPorFonte,
   materialDoCatalogoUnico,
   type GrupoInstalacao,
@@ -64,6 +65,13 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_preto: 'comp_preto_fosco',
   mat_eletro: 'comp_branco_eletrico',
   mat_cinza_quadro: 'comp_cinza_quadro',
+  mat_placa_verde: 'comp_placa_verde',
+  mat_placa_vermelho: 'comp_placa_vermelho',
+  mat_placa_branco: 'comp_placa_branco',
+  mat_placa_amarelo: 'comp_placa_amarelo',
+  mat_placa_preto: 'comp_placa_preto',
+  mat_placa_claro_foto: 'comp_placa_claro_foto',
+  mat_placa_claro_ilum: 'comp_placa_claro_ilum',
 };
 
 /** Opções do seletor de material do corpo no editor: apelido de família, nome e cor (para a amostra). */
@@ -105,7 +113,7 @@ export function resolverMaterialVisualCorpo(material: string | null | undefined,
   // `mat_pvc_branco` existe também no pacote de esquadrias; em corpos MEP antigos ele continua mapeando para `comp_pvc_branco`.
   if (material === 'mat_pvc_branco' && apelido !== undefined) return apelido;
   if (materiaisDoProjeto[material] !== undefined) return material;
-  if (POR_ID[material] !== undefined || conhecidos(material)) return material;
+  if (POR_ID[material] !== undefined || conhecidos(material) || definicaoMaterialUnico(material) !== undefined) return material;
   return apelido !== undefined ? apelido : MATERIAL_NEUTRO;
 }
 

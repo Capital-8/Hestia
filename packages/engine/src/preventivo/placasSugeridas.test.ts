@@ -19,7 +19,7 @@ describe('sugerirPlacas', () => {
     expect(saida).toHaveLength(1);
     expect(saida[0]!.parede).toBe('ext_0');
     expect(Math.abs(saida[0]!.posicao.x)).toBeLessThan(0.05);
-    expect(saida[0]!.hInstMm).toBe(2300);
+    expect(saida[0]!.hInstMm).toBe(2200);
     // A frente (−Y local) olha para +x (para dentro da sala): rotação = atan2(−d.y, −d.x) com d = (0, −1), ou seja π/2.
     expect(Math.sin(saida[0]!.rotation)).toBeGreaterThan(0.99);
   });

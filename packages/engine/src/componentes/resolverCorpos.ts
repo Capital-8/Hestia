@@ -1,6 +1,7 @@
 import { LIMITES, LIMITES_CORPO, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
+import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
 import { resolverPerfil } from './corposPerfil.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
@@ -355,7 +356,7 @@ function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
 }
 
 /** Resolve corpos e ligações da família. `env` é o ambiente final de `resolverFamilia` (parâmetros e derivados já avaliados). */
-export function resolverCorposDaFamilia(f: Familia, env: Env): ResultadoCorposDaFamilia {
+export function resolverCorposDaFamilia(f: Familia, env: Env, opcoesPlaca: OpcoesPlacaCorpos = {}): ResultadoCorposDaFamilia {
   const erros: ErroResolucao[] = [];
   const declarados = f.corpos ?? [];
   if (declarados.length > LIMITES_CORPO.corpos) {
@@ -363,6 +364,8 @@ export function resolverCorposDaFamilia(f: Familia, env: Env): ResultadoCorposDa
   }
   const corpos: CorpoResolvido[] = [];
   for (const c of declarados.slice(0, LIMITES_CORPO.corpos)) corpos.push(...corposDoItem(c, env, erros));
+  const gerados = corposDaPlaca(f, env, opcoesPlaca);
+  corpos.push(...gerados);
 
   let caixaCorpos: CaixaCorpos | null = null;
   if (corpos.length > 0) {

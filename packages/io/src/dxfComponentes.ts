@@ -1,4 +1,4 @@
-import { isComponent, type Component, type Id, type Project } from '@hestia/model';
+import { ehFamiliaPlacaParametrica, isComponent, type Component, type Id, type Project } from '@hestia/model';
 import { pegadaDoComponente } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfPolylineEntity } from './dxfDoc.ts';
@@ -24,7 +24,7 @@ const pointOf = (q: { x: number; y: number }): DxfPoint => ({ x: q.x, y: q.y });
  */
 export function dxfComponentEntities(p: Project, levelId: Id, layer = DXF_LAYER_COMPONENTE, hidden?: ReadonlySet<Id>): DxfPolylineEntity[] {
   const components = Object.values(p.elements)
-    .filter((e): e is Component => isComponent(e) && e.levelId === levelId && !p.componentFamilies?.[e.familyId]?.luz && !hidden?.has(e.id))
+    .filter((e): e is Component => isComponent(e) && e.levelId === levelId && !p.componentFamilies?.[e.familyId]?.luz && !ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId]) && !hidden?.has(e.id))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const out: DxfPolylineEntity[] = [];
   for (const comp of components) {

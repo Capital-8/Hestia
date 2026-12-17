@@ -1,5 +1,7 @@
 import {
   classeIfcDaFamilia,
+  dadosPlacaDesenho,
+  ehFamiliaPlacaParametrica,
   isComponent,
   levelElevation,
   MAPA_ACABAMENTOS,
@@ -9,12 +11,13 @@ import {
   resolverMaterialVisualCorpo,
   sistemaPadraoDoDominio,
   type Component,
+  type DadosPlacaDesenho,
   type Familia,
   type FonteDeLuz,
   type Project,
 } from '@hestia/model';
 import { caixaDoComponente, malhaDoComponente, malhaDosCorpos, resolverComponente, type Malha, type ResolucaoFamilia } from '@hestia/engine';
-import { gid, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
+import { gid, langOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { faceSetOf, tessellatedShape } from './ifcGeneric.ts';
 import { addPropertySet, type PropValue } from './ifcProperties.ts';
 import { localPlacement } from './ifcSolids.ts';
@@ -25,6 +28,29 @@ import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 
 /** Nome do property set dos componentes de marcenaria e equipamentos colocados no projeto. */
 const PSET_NAME = 'Hestia_Componente';
+/** Property set dos dados próprios da placa de sinalização (conteúdo, textos, tecnologia, tamanho e altura). */
+export const PSET_PLACA = 'Hestia_Placa';
+
+/** Propriedades da placa para o IFC: conteúdo, textos, modo, tecnologia, face, montagem, tamanho, altura e anotação. */
+export function propriedadesDaPlaca(d: DadosPlacaDesenho): Array<[string, PropValue]> {
+  const props: Array<[string, PropValue]> = [
+    ['Conteudo', d.conteudo],
+    ['Texto', d.texto],
+    ['Texto2', d.texto2 ?? ''],
+    ['Modo', d.modo],
+    ['Tecnologia', d.tecnologia],
+    ['Face', d.face],
+    ['Montagem', d.montagem],
+    ['Largura', d.larguraMm],
+    ['Altura', d.alturaMm],
+    ['AlturaBase', d.baseMm],
+    ['AlturaAnotacao', d.alturaAnotacaoM],
+    ['Fluxo', d.fluxoLm],
+    ['Potencia', d.potenciaW],
+  ];
+  if (d.seta !== null) props.push(['Seta', d.seta]);
+  return props;
+}
 
 /** Property set próprio da luminária (`LUMINARIA §5 L6`): fluxo, temperatura, feixe, fontes e sombra. */
 export const PSET_LUZ = 'Pset_LightFixtureTypeCommon';
@@ -370,6 +396,10 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
+  if (familia && ehFamiliaPlacaParametrica(familia)) {
+    const dados = dadosPlacaDesenho(familia, res.env, langOf(c));
+    if (dados) addPropertySet(c, `pset:placa:${comp.id}`, PSET_PLACA, propriedadesDaPlaca(dados), produto);
+  }
   if (familia) addTipoDoComponente(c, comp, familia, classe, res, produto, tipos);
   addPortas(c, comp, res, st, produto, portas, classe);
   finalizarProdutoMep(c, comp, classe, res, faceSet, produto);

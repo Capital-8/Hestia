@@ -1,4 +1,13 @@
-import { LEGENDA_INCENDIO, familiaDaBiblioteca, familiaDoComponente, type Component, type Project } from '@hestia/model';
+import {
+  LEGENDA_INCENDIO,
+  combinacoesPlaca,
+  ehFamiliaPlacaParametrica,
+  familiaDaBiblioteca,
+  familiaDoComponente,
+  rotuloLegendaPlaca,
+  type Component,
+  type Project,
+} from '@hestia/model';
 import { numeroMep } from '../orcamentoMep.ts';
 
 /*
@@ -17,6 +26,10 @@ export interface LinhaIncendio {
   tipoId: string;
   rotulo: string;
   quantidade: number;
+  /** Número da combinação (só nas placas: o mesmo da legenda). */
+  numero?: number;
+  /** Chave da combinação das placas (conteúdo + tecnologia + face + seta + tamanho). */
+  chave?: string;
 }
 
 /** Ordem da legenda por família. */
@@ -72,6 +85,7 @@ export function quantitativosIncendio(p: Project): LinhaIncendio[] {
       continue;
     }
     if (!e.familyId.startsWith(PREFIXO_INCENDIO)) continue;
+    if (ehFamiliaPlacaParametrica(familiaDoComponente(p, e) ?? familiaDaBiblioteca(e.familyId))) continue;
     const tipoId = tipoDaInstancia(p, e);
     const chave = `${e.familyId}\u0000${tipoId}`;
     const linha = porFamiliaETipo.get(chave);
@@ -90,11 +104,21 @@ export function quantitativosIncendio(p: Project): LinhaIncendio[] {
     return porFamilia !== 0 ? porFamilia : compararTipo(a.tipoId, b.tipoId);
   });
 
+  // Placas: uma linha por combinação (conteúdo + tecnologia + face + seta + tamanho), numerada como a legenda.
+  const linhasDePlaca: LinhaIncendio[] = combinacoesPlaca(p).map((comb) => ({
+    familiaId: comb.dados.familiaId,
+    tipoId: 'combinacao',
+    rotulo: rotuloLegendaPlaca(comb, 'pt'),
+    quantidade: comb.quantidade,
+    numero: comb.numero,
+    chave: comb.chave,
+  }));
+
   const linhasDeTubo = [...tuboPorDn.entries()]
     .sort(([dnA], [dnB]) => dnA - dnB)
     .map(([dn, mm]): LinhaIncendio => ({ familiaId: ID_TUBO_INCENDIO, tipoId: String(dn), rotulo: `Tubo de incêndio DN ${dn}`, quantidade: metrosComUmaCasa(mm) }));
 
-  return [...linhas, ...linhasDeTubo];
+  return [...linhas, ...linhasDePlaca, ...linhasDeTubo];
 }
 
 /** Texto do quantitativo: uma linha por item e "Total de peças: N" ao final (o tubo não conta como peça); vazio sem linhas. */
@@ -104,6 +128,7 @@ export function quantitativosIncendioTexto(linhas: readonly LinhaIncendio[]): st
   const corpo = linhas.map((l) => {
     if (l.familiaId === ID_TUBO_INCENDIO) return `${numeroMep(l.quantidade, 1)} m × ${l.rotulo}`;
     pecas += l.quantidade;
+    if (l.numero !== undefined) return `${numeroMep(l.quantidade, 0)} × ${l.numero}. ${l.rotulo}`;
     return `${numeroMep(l.quantidade, 0)} × ${l.rotulo} (${l.tipoId})`;
   });
   return [...corpo, `Total de peças: ${numeroMep(pecas, 0)}`].join('\n');

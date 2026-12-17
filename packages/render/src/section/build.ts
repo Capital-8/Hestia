@@ -4,7 +4,7 @@ import { terrenoCorteOps, terrenoCorteRealce } from './terreno.ts';
 import { loteCorteOps } from './lote.ts';
 import { massaCorteOps } from './massa.ts';
 import { CLOSED, corposNoCorte, openingLinePaths, roofDrawingsOf, semFrestas, type ProjectedRing, type SectionBeyond, type SectionOpening, type SectionOrigin, type SectionResult } from '@hestia/engine';
-import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
+import { categoriaDoElemento, conjuntoSimbolosAtivo, cotaExibida, dimensionStyleOf, formatQuantity, GRAPHICS_CATEGORIES, MAPA_ACABAMENTOS, materialDoAcabamento, materialDoCatalogoUnico, SECTION_TEXT_MM, unitsOf, type Apresentacao, type GraphicsCategory, type HatchKind, type Id, type Material, type OpeningGlassKind, type Project, type ResolvedUnits, type Tone } from '@hestia/model';
 import { MATERIAIS_DE_COMPONENTE } from '../model3d/componentSolids.ts';
 import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/glassAppearance.ts';
 import { mix } from '../plan/color.ts';
@@ -18,7 +18,10 @@ import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
+import { desenhoPlacaNoCorte } from './sectionPlacas.ts';
+import { ehFamiliaPlacaParametrica } from '@hestia/model';
 import { ownerOf } from './pick.ts';
+import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './highlight.ts';
 import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
@@ -79,57 +82,6 @@ const HATCH_ZOOM_EPS = 1e-3;
 
 const ringsOf = (m: MultiPolygon): Ring[] => m.flatMap((p) => p);
 
-/** Chave de um segmento (sem sentido) a 0,1 mm, para achar a divisa que duas faixas da mesma camada compartilham. */
-const chaveDoSegmento = (a: Vec2, b: Vec2): string => {
-  const f = (q: Vec2): string => `${Math.round(q.x * 1e4)},${Math.round(q.y * 1e4)}`;
-  const ka = f(a), kb = f(b);
-  return ka < kb ? `${ka}|${kb}` : `${kb}|${ka}`;
-};
-
-/**
- * Emendas de facetas: numa parede curva (e inclinada) a face vista além do corte vem em uma faixa por faceta do arco, e a divisa
- * entre duas faixas da MESMA parede e camada é só a emenda da triangulação do arco, não uma aresta real. Devolve, por faixa, as
- * chaves dos segmentos que ela divide com outra faixa da mesma parede e camada (o contorno real de cada uma fica intacto).
- */
-function emendasDeFacetas(beyond: readonly SectionBeyond[]): Map<SectionBeyond, Set<string>> {
-  const dono = new Map<string, Set<SectionBeyond>>();
-  for (const b of beyond) {
-    if (b.wallId === undefined) continue;
-    const grupo = `${b.wallId}|${b.layerIndex}|${b.materialId}|`;
-    for (const ring of b.polygons.flat()) {
-      for (let i = 0; i < ring.length; i++) {
-        const k = grupo + chaveDoSegmento(ring[i]!, ring[(i + 1) % ring.length]!);
-        (dono.get(k) ?? dono.set(k, new Set()).get(k)!).add(b);
-      }
-    }
-  }
-  const out = new Map<SectionBeyond, Set<string>>();
-  for (const [k, bs] of dono) {
-    if (bs.size < 2) continue;
-    for (const b of bs) (out.get(b) ?? out.set(b, new Set()).get(b)!).add(k);
-  }
-  return out;
-}
-
-/** O anel como traços: com `emendas`, os segmentos que são emenda de faceta saem, e o resto vira polilinhas abertas. */
-function tracosSemEmendas(ring: Ring, grupo: string, emendas: ReadonlySet<string> | undefined): Array<{ pts: Ring; closed: boolean }> {
-  if (!emendas || ring.length < 3) return [{ pts: ring, closed: true }];
-  const n = ring.length;
-  const emenda = (i: number): boolean => emendas.has(grupo + chaveDoSegmento(ring[i]!, ring[(i + 1) % n]!));
-  if (!Array.from({ length: n }, (_, i) => i).some(emenda)) return [{ pts: ring, closed: true }];
-  const out: Array<{ pts: Ring; closed: boolean }> = [];
-  let corrente: Ring = [];
-  // Começa num segmento que é emenda, para não partir uma sequência de segmentos reais no meio.
-  const ini = Array.from({ length: n }, (_, i) => i).find(emenda)!;
-  for (let m = 1; m <= n; m++) {
-    const i = (ini + m) % n;
-    if (emenda(i)) { if (corrente.length > 1) out.push({ pts: corrente, closed: false }); corrente = []; continue; }
-    if (corrente.length === 0) corrente.push(ring[i]!);
-    corrente.push(ring[(i + 1) % n]!);
-  }
-  if (corrente.length > 1) out.push({ pts: corrente, closed: false });
-  return out;
-}
 const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${formatQuantity(u, 'length', Math.abs(z), { withUnit: false })}`;
 
 /**
@@ -138,7 +90,7 @@ const fmt = (u: ResolvedUnits, z: number): string => `${z >= 0 ? '+' : '−'}${f
  */
 const categoryOf = (o: SectionOrigin, p: Project): GraphicsCategory => ownerOf(o, p)?.kind ?? 'wall';
 
-const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined);
+const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPONENTE[id] ?? (MAPA_ACABAMENTOS[id] ? materialDoAcabamento(MAPA_ACABAMENTOS[id]!) : undefined) ?? materialDoCatalogoUnico(id);
 
 /**
  * Lista de desenho do corte/elevação: x = distância ao longo da linha, y = cota. Os polígonos já são a parte visível
@@ -551,6 +503,12 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       if (e.kind !== 'component' || isHidden(e.id)) continue;
       const cat = categoriaDoElemento(e, p) ?? 'component';
       if (!paint[cat].visible) continue;
+      if (ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId])) {
+        const pl = desenhoPlacaNoCorte(p, e, s.plano, theme, { widthPx: symbolWidth(cat).widthPx }, input.lang ?? 'pt');
+        fills.push(...pl.fills);
+        strokes.push(...pl.strokes);
+        continue;
+      }
       const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth(cat), detail, conjuntoSimbolosAtivo(p, { sectionPlano: s.plano }), style.scale);
       strokes.push(...sb.strokes);
       labels.push(...sb.labels);

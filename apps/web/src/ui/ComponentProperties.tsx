@@ -13,6 +13,8 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
+import { ehFamiliaPlaca } from './placaPropriedades.ts';
 import { ComponenteCondutores } from './ComponenteCondutores.tsx';
 import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
 import { selecaoTemPortasMep } from './componentPropMep.ts';
@@ -108,6 +110,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
   const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
   const parametros = familia ? parametrosDeInstancia(familia) : [];
+  const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
     // Tubo com tipo de tubulação: escolher outro tipo (outro DN) troca a bitola pelo motor de rede (conexões, redução, alerta).
@@ -258,9 +261,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
     );
   };
 
-  const x = comumDe(components, (c) => c.x);
-  const y = comumDe(components, (c) => c.y);
-  const z = comumDe(components, (c) => c.z);
+  const x = comumDe(components, (c) => c.x), y = comumDe(components, (c) => c.y), z = comumDe(components, (c) => c.z);
   const rotacao = comumDe(components, (c) => c.rotation);
   const espelhado = comumDe(components, (c) => c.mirrored);
   const marca = comumDe(components, (c) => c.mark);
@@ -322,7 +323,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         )}
         {familia && tipoDaFamiliaDeTubo(familia.id) ? <ReaplicarTipoBotao elementoId={components[0]?.id} /> : null}
       </Group>
-      {familia && (
+      {familia && !placaParametrica && (
         <Group title={t('mov_grp_parametros')}>
           {parametros.length === 0 ? (
             <div className="hint">{t('mov_familia_sem_parametros')}</div>
@@ -331,6 +332,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           )}
         </Group>
       )}
+      {familia && placaParametrica && <ComponentePropriedadesPlaca familia={familia} components={components} />}
       {familia && <ComponentPropEscolhas familia={familia} components={components} />}
       {familia && <ComponentFotometria familia={familia} components={components} />}
       {noPiso.length > 0 && (
