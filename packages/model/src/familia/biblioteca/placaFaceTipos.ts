@@ -31,6 +31,17 @@ export type FaceDaPlaca = (typeof FACES_PLACA)[number];
 export const MONTAGENS_PLACA = ['parede', 'sobre_porta', 'bandeira', 'suspensa'] as const;
 export type MontagemPlaca = (typeof MONTAGENS_PLACA)[number];
 
+/** Como a placa aparece na planta: face rebatida no plano (padrão) ou símbolo com código. */
+export const MODOS_PLANTA_PLACA = ['deitada', 'codigo'] as const;
+export type ModoPlantaPlaca = (typeof MODOS_PLANTA_PLACA)[number];
+
+/** Direção da seta derivada do conteúdo da placa (a seta faz parte da combinação e do quantitativo). */
+export type SetaPlaca =
+  | 'direita' | 'diag_sup_dir' | 'cima' | 'diag_sup_esq'
+  | 'esquerda' | 'diag_inf_esq' | 'baixo' | 'diag_inf_dir'
+  | 'escada_subindo' | 'escada_descendo'
+  | null;
+
 export const CONTEUDOS_PLACA = [
   'saida_direita',
   'saida_diag_sup_dir',

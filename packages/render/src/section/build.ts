@@ -18,6 +18,8 @@ import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
+import { desenhoPlacaNoCorte } from './sectionPlacas.ts';
+import { ehFamiliaPlacaParametrica } from '@hestia/model';
 import { ownerOf } from './pick.ts';
 import { emendasDeFacetas, tracosSemEmendas } from './sectionEmendas.ts';
 import { highlightOps } from './sectionHighlight.ts';
@@ -488,6 +490,12 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       if (e.kind !== 'component' || isHidden(e.id)) continue;
       const cat = categoriaDoElemento(e, p) ?? 'component';
       if (!paint[cat].visible) continue;
+      if (ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId])) {
+        const pl = desenhoPlacaNoCorte(p, e, s.plano, theme, { widthPx: symbolWidth(cat).widthPx }, input.lang ?? 'pt');
+        fills.push(...pl.fills);
+        strokes.push(...pl.strokes);
+        continue;
+      }
       const sb = simbolosDoCorte(p, e, s.plano, theme.inkSoft, symbolWidth(cat), detail, conjuntoSimbolosAtivo(p, { sectionPlano: s.plano }), style.scale);
       strokes.push(...sb.strokes);
       labels.push(...sb.labels);

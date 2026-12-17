@@ -1,6 +1,6 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { corpoNaPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
-import { matrizDoComponente, type Component, type ConjuntoSimbolos } from '@hestia/model';
+import { matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -40,6 +40,12 @@ export interface OpcoesTubo {
   sink?: EtiquetaMep[];
   /** Conjunto de símbolos ativo desta vista; ausente = os símbolos das famílias. */
   conjuntoSimbolos?: ConjuntoSimbolos;
+  /** Planta da vista (para o número da chamada da placa seguir a legenda da mesma vista). */
+  planId?: Id;
+  /** Opção da vista para as placas: face rebatida no plano (padrão) ou símbolo com código. */
+  modoPlaca?: ModoPlantaPlaca;
+  /** Idioma dos textos padrão das placas e das chamadas. */
+  lang?: Lang;
 }
 
 type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2; za: number; dz: number };
