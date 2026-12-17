@@ -378,7 +378,7 @@ impl IdleRtPass {
         let slices = idle_rt_slices(self.width, self.height);
         let rows = self.height.div_ceil(8 * IDLE_RT_BLOCK);
         let (row0, row1) = (rows * self.slice / slices, rows * (self.slice + 1) / slices);
-        uniform.tile = [self.still_frame, row0 * 8, self.width, self.height];
+        uniform.tile = [self.still_frame, row0 * 8, u32::from(!tracing), 0];
         self.still_frame = self.still_frame.wrapping_add(1);
         if inputs.sky_oct_view.is_some() {
             uniform.flags[3] |= PATHTRACE_FLAG_HAS_SKY_OCT;

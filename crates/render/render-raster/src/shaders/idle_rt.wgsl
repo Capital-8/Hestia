@@ -19,8 +19,6 @@ const IDLE_COVER_MIN_WEIGHT: f32 = 0.05;
 const IDLE_FILL_DIFFUSE_RAYS: u32 = 2u;
 const IDLE_FILL_SPEC_RAYS: u32 = 2u;
 const IDLE_GLASS_RAYS: u32 = 2u;
-// Varreduras até toda célula e todo pixel terem sido visitados (antes disso falta amostra em toda parte).
-const IDLE_FILL_MIN_SWEEPS: u32 = 16u;
 // Amostras difusas por célula que contam como coleta completa (igual a `ddgi_composite.wgsl`).
 const IDLE_FULL_SAMPLES: f32 = 8.0;
 const IDLE_SPEC_WEIGHT_STEPS: f32 = 15.0;
@@ -949,7 +947,8 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         return;
     }
     let dist = length(s.pos - pt.camera_pos.xyz);
-    let can_fill = pt.counts.z >= IDLE_FILL_MIN_SWEEPS;
+    // `tile.z = 1`: a coleta fechou; o traço próprio só entra depois, para nenhum quadro somar os dois custos.
+    let can_fill = pt.tile.z != 0u;
 
     // Difusa: 3×3 células donas da mesma face.
     let cells = vec2<i32>(textureDimensions(idle_filter_in));
