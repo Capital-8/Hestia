@@ -117,18 +117,18 @@ fn layered_zenith(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     }
     let clean = clamp((1.2 - look.x) / 0.95, 0.0, 1.0);
     let sun_ok = smoothstep(0.14, 0.36, sun.z) * (0.45 + 0.55 * clean);
-    // Horizonte diurno: troca o bege/cinza-arroxeado por azul celeste limpo (mais forte com sol alto da manhã/meio-dia).
+    // Horizonte diurno suave e azul celeste natural, evitando faixa plana ciano no horizonte.
     let morning_sun = smoothstep(0.45, 0.68, sun.z);
-    let w_low = smoothstep(-0.04, 0.01, dir.z) * (1.0 - smoothstep(0.16, 0.46, dir.z)) * sun_ok;
+    let w_low = smoothstep(-0.04, 0.02, dir.z) * (1.0 - smoothstep(0.14, 0.44, dir.z)) * sun_ok;
     let l_low = dot(rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let hor_clean = mix(rgb * vec3<f32>(0.62, 0.88, 1.38), l_low * vec3<f32>(0.48, 0.90, 1.65), 0.72 + 0.22 * morning_sun);
-    let base = mix(rgb, hor_clean, mix(0.86, 0.99, morning_sun) * w_low);
-    // Zênite e faixa média diurna: azul cerúleo/cobalto vivo como nas fotos de dia limpo.
+    let hor_clean = mix(rgb * vec3<f32>(0.76, 0.92, 1.24), l_low * vec3<f32>(0.68, 0.94, 1.38), 0.52 + 0.18 * morning_sun);
+    let base = mix(rgb, hor_clean, mix(0.58, 0.76, morning_sun) * w_low);
+    // Zênite e faixa média diurna: azul cerúleo natural preservando o gradiente atmosférico.
     let w = smoothstep(0.08, 0.62, dir.z) * sun_ok;
-    let tuned = base * vec3<f32>(0.76, 0.92, 1.18);
+    let tuned = base * vec3<f32>(0.80, 0.94, 1.15);
     let lum = dot(tuned, vec3<f32>(0.2126, 0.7152, 0.0722));
-    let sat = vec3<f32>(lum) + (tuned - vec3<f32>(lum)) * (1.46 + 0.25 * clean);
-    return mix(base, max(sat, vec3<f32>(0.0)) * 0.78, 0.88 * w);
+    let sat = vec3<f32>(lum) + (tuned - vec3<f32>(lum)) * (1.34 + 0.20 * clean);
+    return mix(base, max(sat, vec3<f32>(0.0)) * 0.84, 0.82 * w);
 }
 
 // Realce só do céu visto (não entra na luz da cena): saturação e contraste em torno do céu a 30°.
@@ -451,16 +451,17 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
         out += m_scat;
         let blue_vis = mix(vec3<f32>(0.00018, 0.00046, 0.00145), vec3<f32>(0.00007, 0.00022, 0.00085), elev_k);
         let blue_ibl = mix(vec3<f32>(0.00044, 0.00045, 0.00047), vec3<f32>(0.00024, 0.00025, 0.00027), elev_k);
-        let moon_blue_fill = select(blue_vis, blue_ibl, neutral_ibl) * clamp(moon_lux / 0.27, 0.0, 1.5) * smoothstep(-0.02, 0.06, dir.z);
+        let night_ground_haze = smoothstep(-0.14, 0.06, dir.z);
+        let moon_blue_fill = select(blue_vis, blue_ibl, neutral_ibl) * clamp(moon_lux / 0.27, 0.0, 1.5) * mix(0.18, 1.0, night_ground_haze);
         out += moon_blue_fill * moon_gate;
-        // Faixa avermelhada de extinção só rente ao horizonte (< 1°), subindo para céu azul-escuro de crepúsculo.
+        // Faixa sutil de extinção perto do horizonte sem criar degrau visível em dir.z = 0.
         let low_m = 1.0 - smoothstep(0.0, 0.16, max(moon_d.z, 0.0));
         let twi_haze = smoothstep(-0.18, -0.04, sun.z) * (1.0 - smoothstep(-0.01, 0.06, sun.z));
-        let ext_band = exp(-max(dir.z, 0.0) * 135.0) * smoothstep(-0.006, 0.004, dir.z) * low_m;
+        let ext_band = exp(-max(dir.z, 0.0) * 90.0) * smoothstep(-0.04, 0.01, dir.z) * low_m;
         let forward_m = pow(max(dot(dir, moon_d), 0.0), 4.0);
         let hor_red = mix(vec3<f32>(0.18, 0.10, 0.12), vec3<f32>(0.42, 0.13, 0.06), forward_m);
-        out += hor_red * (ext_band * (0.20 + 1.15 * twi_haze) * moon_gate);
-        let twi_blue = vec3<f32>(0.025, 0.080, 0.240) * smoothstep(0.003, 0.032, dir.z) * twi_haze * low_m;
+        out += hor_red * (ext_band * (0.16 + 0.90 * twi_haze) * moon_gate);
+        let twi_blue = vec3<f32>(0.025, 0.080, 0.240) * smoothstep(-0.04, 0.032, dir.z) * twi_haze * low_m;
         out += twi_blue * moon_gate;
         // Auréola circunlunar sutil fixa ao tamanho físico real 1× (sem pontas nem lavagem de céu).
         let moon_phys_r = select(astro.moon_dir_rad.w, astro.visual_scales.z, astro.visual_scales.z > 0.0);
@@ -473,17 +474,20 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
         let halo_scale = clamp(moon_lux / 0.278, 0.0, 1.5);
         if (halo_r > 0.96 && halo_r < 8.0 && halo_scale > 1e-4) {
             let t_m = sun_transmittance(clamp(moon_d.z, -0.02, 1.0));
-            let base_m = (MOON_SURFACE_BASE * 0.032 * halo_scale) * t_m * vec3<f32>(0.96, 0.97, 1.00);
+            let base_m = (MOON_SURFACE_BASE * 0.008 * halo_scale) * t_m * vec3<f32>(0.96, 0.97, 1.00);
             let halo = 0.012 * exp(-max(halo_r - 1.0, 0.0) * 2.6) * smoothstep(0.96, 1.04, halo_r) * (1.0 - smoothstep(2.2, 4.5, halo_r));
             halo_out = base_m * halo * moon_gate;
         }
     }
-    // Luminescência atmosférica noturna residual quando o crepúsculo acabou e há céu acima do horizonte.
+    // Luminescência atmosférica noturna residual com transição contínua no horizonte.
     let night_gate = 1.0 - smoothstep(-0.31, -0.14, sun.z);
-    let hor_up = smoothstep(-0.02, 0.06, dir.z);
-    let airglow_band = 1.0 + 0.45 * exp(-max(dir.z, 0.0) * 5.5);
+    let hor_up = mix(0.20, 1.0, smoothstep(-0.12, 0.06, dir.z));
+    let airglow_band = 1.0 + 0.40 * exp(-max(dir.z, 0.0) * 5.5);
     let airglow_col = select(vec3<f32>(0.00014, 0.00021, 0.00034), vec3<f32>(0.00021, 0.00022, 0.00024), neutral_ibl);
     out += airglow_col * (night_gate * hor_up * airglow_band);
+    if (dir.z < 0.0) {
+        out *= mix(1.0, 0.28, smoothstep(0.0, -0.22, dir.z));
+    }
     return NightSkySplit(out, halo_out);
 }
 
@@ -516,15 +520,15 @@ fn star_layer(uv_face: vec2<f32>, face: u32, scale: f32, layer: u32, density: f3
     }
     let center = vec2<f32>(0.22 + 0.56 * rnd.y, 0.22 + 0.56 * rnd.z);
     let d = length(f - center);
-    let r = mix(0.032, 0.068, fract(rnd.x * 13.7));
+    let r = mix(0.015, 0.036, fract(rnd.x * 13.7));
     if (d > r * 2.2) {
         return vec3<f32>(0.0);
     }
-    let profile = exp(-(d * d) / (r * r * 0.38));
-    let mag = pow(fract(rnd.y * 19.3), 2.8);
+    let profile = exp(-(d * d) / (r * r * 0.34));
+    let mag = pow(fract(rnd.y * 19.3), 4.0);
     let tint_k = fract(rnd.z * 23.1);
-    let col = mix(vec3<f32>(0.76, 0.87, 1.24), vec3<f32>(1.24, 0.94, 0.68), tint_k);
-    return col * (profile * (0.04 + 0.96 * mag) * amp);
+    let col = mix(vec3<f32>(0.78, 0.88, 1.20), vec3<f32>(1.18, 0.96, 0.74), tint_k);
+    return col * (profile * (0.02 + 0.98 * mag) * amp);
 }
 
 /// Campo estelar pontual procedural (apenas em `fs_sky`, suprimido pelo disco da Lua e pelo céu diurno).
@@ -552,16 +556,15 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     }
     let uv01 = uv * 0.5 + 0.5;
     let galactic = exp(-pow(dot(dir, normalize(vec3<f32>(0.42, -0.78, 0.46))), 2.0) * 14.0);
-    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 0.42);
-    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.14);
-    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.040);
+    var s = star_layer(uv01, face, 115.0, 1u, 0.16, 0.36);
+    s += star_layer(uv01, face, 230.0, 2u, 0.24 + 0.14 * galactic, 0.12);
+    s += star_layer(uv01, face, 420.0, 3u, 0.20 + 0.24 * galactic, 0.035);
     let t_star = sun_transmittance(clamp(dir.z, 0.01, 1.0));
     return s * (vis * star_b) * t_star;
 }
 
-// 0.2.9 — pôr/nascer do sol: horizonte dourado/âmbar e céu alto com faixas saturadas laranja/vermelho,
-// transitando para púrpura/azul crepuscular limpo. Abaixo do horizonte (`sun.z < 0`) fica só uma faixa baixa
-// crepuscular no horizonte solar sem tingir paredes/chão/teto da cena no mapa octaédrico (`is_octa`).
+// Poente e crepúsculo fotograficamente equilibrados: ouro/damasco no horizonte solar, rosa/coral suave
+// na faixa média, azul-índigo limpo no zênite e faixa anti-solar rosada natural.
 fn sunset_warmth_impl(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, is_octa: bool) -> vec3<f32> {
     if (sky_look().z < 0.5) {
         return rgb;
@@ -574,38 +577,32 @@ fn sunset_warmth_impl(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, is_octa: b
     let dome_gate = smoothstep(-0.015, 0.025, sun.z);
     let twilight_horizon = smoothstep(-0.06, -0.005, sun.z) * (1.0 - dome_gate) * (1.0 - smoothstep(0.01, 0.16, h)) * pow(toward, 1.4);
     let k_sky = low * (dome_gate + 0.65 * twilight_horizon);
-    // Na captura octaédrica (IBL / iluminação indireta de interiores e cenas) mantém o céu quase neutro
-    // para que tetos, paredes e o crepúsculo não fiquem laranja/vermelho chapados.
     let octa_gate = select(1.0, 0.14 * (1.0 - smoothstep(0.03, 0.22, h)) * dome_gate, is_octa);
     let k_sun = k_sky * octa_gate;
-    // Transição crepuscular limpa do horizonte dourado para azul-ardósia escuro no alto (zero faixa esverdeada).
     let twi_zone = twilight_horizon * (1.0 - dome_gate) * select(1.0, 0.10, is_octa);
-    let rgb_twi = mix(rgb, lum * vec3<f32>(1.65, 0.78, 0.34), 0.55 * twi_zone);
-    let rgb_clean = vec3<f32>(rgb_twi.r, min(rgb_twi.g, mix(rgb_twi.g, rgb_twi.b * 0.90 + rgb_twi.r * 0.10, (1.0 - dome_gate) * 0.65)), rgb_twi.b);
+    let rgb_twi = mix(rgb, lum * vec3<f32>(1.45, 0.86, 0.52), 0.52 * twi_zone);
+    let rgb_clean = vec3<f32>(rgb_twi.r, min(rgb_twi.g, mix(rgb_twi.g, rgb_twi.b * 0.90 + rgb_twi.r * 0.10, (1.0 - dome_gate) * 0.55)), rgb_twi.b);
     if (k_sun <= 0.0) {
         return rgb_clean;
     }
-    let strata = 1.0 + 0.16 * sin(h * 30.0 + toward * 2.0) * exp(-h * 2.1) * (0.35 + 0.65 * toward);
-    let clean_base = vec3<f32>(rgb_clean.r, min(rgb_clean.g, mix(rgb_clean.g, rgb_clean.b * 0.86 + rgb_clean.r * 0.14, k_sun * 0.75)), rgb_clean.b);
-    let warm_hor = vec3<f32>(2.48, 0.98, 0.05);
-    let warm_mid = vec3<f32>(3.05, 0.50, 0.02);
-    let warm_hi = mix(vec3<f32>(0.36, 0.22, 0.56), vec3<f32>(3.35, 0.26, 0.01), pow(toward, 1.2));
-    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.02, 0.22, h)), warm_hi, smoothstep(0.18, 0.76, h));
-    let hue_anti = mix(vec3<f32>(1.68, 0.74, 0.46), vec3<f32>(0.50, 0.46, 1.05), smoothstep(0.04, 0.42, h));
-    let hue = mix(hue_anti, hue_solar, smoothstep(0.05, 0.68, toward));
-    let band = 1.0 - 0.12 * smoothstep(0.0, mix(0.75, 1.25, toward), h);
-    let k = k_sun * band * mix(0.78, 1.0, toward);
-    let glow_band = 1.0 + 0.58 * k_sun * pow(toward, 1.15) * smoothstep(0.02, 0.18, h) * (1.0 - smoothstep(0.62, 0.92, h));
-    let zenith_deep = mix(1.0, 0.68, k_sun * smoothstep(0.38, 0.88, h));
-    return mix(clean_base, lum * hue * strata * glow_band * zenith_deep, 0.96 * k);
+    let clean_base = vec3<f32>(rgb_clean.r, min(rgb_clean.g, mix(rgb_clean.g, rgb_clean.b * 0.88 + rgb_clean.r * 0.12, k_sun * 0.55)), rgb_clean.b);
+    let warm_hor = vec3<f32>(1.88, 1.04, 0.38);
+    let warm_mid = vec3<f32>(1.56, 0.80, 0.48);
+    let warm_hi = mix(vec3<f32>(0.42, 0.58, 1.18), vec3<f32>(0.76, 0.56, 0.82), pow(toward, 1.5));
+    let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.01, 0.18, h)), warm_hi, smoothstep(0.14, 0.56, h));
+    let hue_anti = mix(vec3<f32>(1.18, 0.82, 0.88), vec3<f32>(0.38, 0.54, 1.16), smoothstep(0.04, 0.36, h));
+    let hue = mix(hue_anti, hue_solar, smoothstep(0.12, 0.72, toward));
+    let k = k_sun * (1.0 - 0.18 * smoothstep(0.20, 0.80, h)) * mix(0.68, 0.94, toward);
+    let glow_band = 1.0 + 0.32 * k_sun * pow(toward, 1.4) * (1.0 - smoothstep(0.06, 0.32, h));
+    let zenith_deep = mix(1.0, 0.76, k_sun * smoothstep(0.35, 0.85, h));
+    return mix(clean_base, lum * hue * glow_band * zenith_deep, 0.68 * k);
 }
 
 fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     return sunset_warmth_impl(rgb, dir, sun, false);
 }
 
-// 0.2.9 — luz do céu na cena (só a captura do IBL): sem tingimento extra para manter tetos/sombras naturais
-// em interiores, deixando o dourado para a luz direta do sol que entra pelas aberturas.
+// Luz do céu na cena: sem tingimento extra para manter interiores e brancos equilibrados.
 fn ibl_sunset_tint(rgb: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
     let _unused = sun.z;
     return rgb;
@@ -630,7 +627,11 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     sky_rgb = sunset_warmth(layered_zenith(sky_rgb, eval_dir, sun), eval_dir, sun);
     sky_rgb = sky_boost(sky_rgb, sun);
     if (below_day) {
-        sky_rgb *= mix(1.0, 0.58, smoothstep(0.0, -0.25, dir.z));
+        let down_t = smoothstep(0.0, -0.06, dir.z);
+        let l_haze = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
+        let muted_ground = vec3<f32>(l_haze) * vec3<f32>(0.50, 0.50, 0.54);
+        sky_rgb = mix(sky_rgb, muted_ground, 0.90 * down_t);
+        sky_rgb *= mix(1.0, 0.24, smoothstep(0.0, -0.14, dir.z));
     }
     var moon_halo = vec3<f32>(0.0);
     if (astro.night_params.w > 0.5) {
