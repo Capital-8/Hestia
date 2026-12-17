@@ -127,7 +127,7 @@ describe('planejarTrocaDeBitola: recusas e casos sem mudança', () => {
     const plano = planejarTrocaDeBitola(store.project, tubos[0]!, 63);
     expect(plano.ok).toBe(false);
     expect(plano.recusa?.codigo).toBe('bitola_fora_da_lista');
-    expect(plano.recusa?.motivo).toBe('DN 63 não existe na linha esgoto da Krona. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
+    expect(plano.recusa?.motivo).toBe('DN 63 não existe na linha esgoto PVC. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
     expect(plano.recusa?.bitolas).toEqual([40, 50, 75, 100, 150, 200, 250]);
     expect(plano.comandos).toEqual([]);
   });

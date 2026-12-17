@@ -106,7 +106,7 @@ describe('conexões coladas (tubo curto da F1)', () => {
     expect(codigos(s.project)).toEqual(expect.arrayContaining(['conexoes_coladas']));
     const antes = Object.keys(s.project.elements).length;
     const pl = corrige(s, achar(s.project, 'conexoes_coladas'));
-    expect(pl.descricao).toBe('Inserir tubo curto de 10 mm entre Joelho 90° soldável Krona e Luva de redução soldável Krona');
+    expect(pl.descricao).toBe('Inserir tubo curto de 10 mm entre Joelho 90° soldável e Luva de redução soldável');
     expect(Object.keys(s.project.elements).length).toBe(antes + 1);
     expect(codigos(s.project).filter((c) => c !== 'ligacao_aberta')).toEqual([]);
   });
