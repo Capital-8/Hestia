@@ -76,7 +76,7 @@ jobs:
         working-directory: desktop
         run: npm ci
 
-      - name: Baixar Intel OIDN 2.3.3 CPU (resources/oidn)
+      - name: Baixar biblioteca de redução de ruído 2.3.3 CPU (resources/oidn)
         env:
           PLATFORM: ${{ matrix.platform }}
         shell: bash
