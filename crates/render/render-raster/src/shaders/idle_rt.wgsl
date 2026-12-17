@@ -13,6 +13,17 @@ const IDLE_BLOCK: u32 = 4u;
 const IDLE_CELL: u32 = 2u;
 // Rugosidade até a qual o reflexo é traçado (a mesma do SSR: acima disso o lobo é quase difuso).
 const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.59;
+const IDLE_SPEC_FADE_START: f32 = 0.38;
+// Sem vizinho da mesma superfície abaixo deste peso, o pixel traça a própria amostra (`cs_idle_surface_resolve`).
+const IDLE_COVER_MIN_WEIGHT: f32 = 0.05;
+const IDLE_FILL_DIFFUSE_RAYS: u32 = 2u;
+const IDLE_FILL_SPEC_RAYS: u32 = 2u;
+const IDLE_GLASS_RAYS: u32 = 2u;
+// Varreduras até toda célula e todo pixel terem sido visitados (antes disso falta amostra em toda parte).
+const IDLE_FILL_MIN_SWEEPS: u32 = 16u;
+// Amostras difusas por célula que contam como coleta completa (igual a `ddgi_composite.wgsl`).
+const IDLE_FULL_SAMPLES: f32 = 8.0;
+const IDLE_SPEC_WEIGHT_STEPS: f32 = 15.0;
 const IDLE_MAX_STEPS: u32 = 10u;
 const IDLE_DIFFUSE_BOUNCES: u32 = 2u;
 const IDLE_SPEC_BOUNCES: u32 = 1u;
@@ -22,6 +33,12 @@ const IDLE_SPEC_BOUNCES: u32 = 1u;
 @group(3) @binding(2) var idle_filter_in: texture_2d<f32>;
 // Camada opaca (o que está atrás do vidro também reflete); a outra guarda só a lâmina da frente.
 @group(3) @binding(3) var idle_opaque_out: texture_storage_2d<rgba16float, write>;
+// Superfície a que cada média acumulada pertence. O jitter do TAA faz o mesmo pixel ver ora a face de uma peça
+// fina, ora a lateral, ora o fundo; sem esta guia a média misturava as três e era lida como se fosse a do quadro.
+// Pixel `i`: `4i` = distâncias (opaco, vidro), `+1` = normal geométrica, `+2` = rugosidade + visitas, `+3` = normal.
+// Célula difusa `c`: `4wh + 2c` = distância, `+1` = normal geométrica.
+@group(3) @binding(4) var<storage, read_write> idle_guide: array<u32>;
+@group(3) @binding(5) var idle_spec_in: texture_2d<f32>;
 // Reflexo secundário em vidro abaixo deste Fresnel é desprezado (sorteá-lo só trocaria 8 % de luz por grão).
 const IDLE_SECOND_FRESNEL_MIN: f32 = 0.15;
 
@@ -326,36 +343,77 @@ fn idle_surface(coord: vec2<i32>) -> IdleSurface {
 }
 
 // Reflexo da lâmina da frente (vidro liso ou água): radiância e distância da câmera; 0 = não há lâmina.
-fn idle_glass(coord: vec2<i32>, s: IdleSurface, rng: ptr<function, u32>) -> vec4<f32> {
+// O subpixel é próprio da visita: o do TAA tem o mesmo período da ordem do bloco, e cada pixel via sempre a mesma
+// posição — o reflexo de peças finas saía pontilhado em vez de promediado.
+fn idle_glass(coord: vec2<i32>, visit_idx: u32, rng: ptr<function, u32>) -> vec4<f32> {
     if ((pt.flags.w & PT_FLAG_HAS_GLASS) == 0u) {
         return vec4<f32>(0.0);
     }
-    let uv = (vec2<f32>(coord) + vec2<f32>(0.5)) / vec2<f32>(f32(pt.counts.x), f32(pt.counts.y));
-    let q = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
-    let near = pt.inv_view_proj * vec4<f32>(q, 1.0, 1.0);
-    let far = pt.inv_view_proj * vec4<f32>(q, 0.1, 1.0);
-    let ro = near.xyz / near.w;
-    let rd = normalize(far.xyz / far.w - ro);
-    let max_t = select(PT_MAX_DIST, max(length(s.pos - ro) - 0.002, 1e-3), s.valid);
-    let g = traverse(ro, rd, 1e-3, max_t, false);
-    if (g.hit.prim == MISS || !pt_is_glass(tri_surfaces[g.hit.prim])) {
-        return vec4<f32>(0.0);
+    var sum = vec3<f32>(0.0);
+    var hits = 0.0;
+    var dist = 0.0;
+    for (var k = 0u; k < IDLE_GLASS_RAYS; k = k + 1u) {
+        let sub = pt_lds2(u32(coord.y) * pt.counts.x + u32(coord.x), visit_idx * IDLE_GLASS_RAYS + k, 2u);
+        let uv = (vec2<f32>(coord) + sub) / vec2<f32>(f32(pt.counts.x), f32(pt.counts.y));
+        let q = vec2<f32>(uv.x * 2.0 - 1.0, 1.0 - uv.y * 2.0);
+        let near = pt.inv_view_proj * vec4<f32>(q, 1.0, 1.0);
+        let far = pt.inv_view_proj * vec4<f32>(q, 0.1, 1.0);
+        let ro = near.xyz / near.w;
+        let rd = normalize(far.xyz / far.w - ro);
+        let g = traverse(ro, rd, 1e-3, PT_MAX_DIST, false);
+        if (g.hit.prim == MISS || !pt_is_glass(tri_surfaces[g.hit.prim])) {
+            continue;
+        }
+        let surf = tri_surfaces[g.hit.prim];
+        // Vidro fosco e tecido espalham: ficam com o caminho do raster.
+        if (pt_is_fabric(surf) || surf.normal_pad.w > 0.5) {
+            continue;
+        }
+        let p = ro + rd * g.hit.t;
+        let d = length(p - pt.camera_pos.xyz);
+        if (hits > 0.0 && !idle_same_pane(d, dist)) {
+            continue;
+        }
+        var n = surf.normal_pad.xyz;
+        if (pt_is_water(surf)) {
+            n = pt_water_up_normal(surf, p);
+        }
+        if (dot(n, rd) > 0.0) {
+            n = -n;
+        }
+        sum = sum + idle_radiance(p + n * PT_RAY_BIAS_M, reflect(rd, n), true, 0.0, true, rng);
+        hits = hits + 1.0;
+        dist = d;
     }
-    let surf = tri_surfaces[g.hit.prim];
-    // Vidro fosco e tecido espalham: ficam com o caminho do raster.
-    if (pt_is_fabric(surf) || surf.normal_pad.w > 0.5) {
-        return vec4<f32>(0.0);
+    return select(vec4<f32>(0.0), vec4<f32>(sum / max(hits, 1.0), dist), hits > 0.0);
+}
+
+// Mesma lâmina, pela distância à câmera (a água vista de raspão varia muito dentro do pixel).
+fn idle_same_pane(a: f32, b: f32) -> bool {
+    return abs(a - b) < 0.03 + 0.04 * b;
+}
+
+// Radiância especular média do lobo GGX em `rays` direções estratificadas.
+fn idle_specular_lobe(s: IdleSurface, rough: f32, seed: u32, first: u32, rays: u32, rng: ptr<function, u32>) -> vec3<f32> {
+    let origin = s.pos + s.geom_n * pt_primary_bias(s.pos, pt.camera_pos.xyz);
+    let clamp_spec = max(pt.lighting.z * 0.65, 24.0);
+    var sum = vec3<f32>(0.0);
+    for (var ri = 0u; ri < rays; ri = ri + 1u) {
+        let ur = pt_lds2(seed, first + ri, 1u);
+        let qs = select(ur, vec2<f32>((f32(ri & 1u) + ur.x) * 0.5, (f32(ri >> 1u) + ur.y) * 0.5), rays == 4u);
+        let hk = pt_ggx_sample_vndf(qs.x, qs.y, rough * rough, s.n, s.view);
+        var dk = reflect(-s.view, hk);
+        if (dot(dk, s.geom_n) <= 0.0) {
+            dk = reflect(-s.view, s.geom_n);
+        }
+        sum = sum + pt_clamp_firefly(idle_radiance(origin, dk, true, rough * 5.0, false, rng), clamp_spec);
     }
-    let p = ro + rd * g.hit.t;
-    var n = surf.normal_pad.xyz;
-    if (pt_is_water(surf)) {
-        n = pt_water_up_normal(surf, p);
-    }
-    if (dot(n, rd) > 0.0) {
-        n = -n;
-    }
-    let rad = idle_radiance(p + n * PT_RAY_BIAS_M, reflect(rd, n), true, 0.0, true, rng);
-    return vec4<f32>(rad, length(p - pt.camera_pos.xyz));
+    return sum / f32(rays);
+}
+
+fn idle_no_specular(coord: vec2<i32>) -> bool {
+    let mat = textureLoad(gbuffer_material, coord, 0);
+    return (u32(round(mat.a * 255.0)) & 1u) != 0u && mat.r <= 0.0 && textureLoad(gbuffer_ext, coord, 0).r <= 0.0;
 }
 
 // Reflexo da superfície opaca polida do G-buffer (mesmo atrás de vidro); 0 = fosca ou céu.
@@ -363,32 +421,74 @@ fn idle_opaque(coord: vec2<i32>, s: IdleSurface, visit_idx: u32, rng: ptr<functi
     if (!s.valid) {
         return vec4<f32>(0.0);
     }
-    var rough = clamp(textureLoad(gbuffer_normal_rough, coord, 0).w, PT_ROUGHNESS_FLOOR, 1.0);
-    let ext = textureLoad(gbuffer_ext, coord, 0);
-    if (ext.r > 0.05) {
-        rough = min(rough, max(ext.g * ext.g, PT_ROUGHNESS_FLOOR));
-    }
-    let mat = textureLoad(gbuffer_material, coord, 0);
-    let no_spec = (u32(round(mat.a * 255.0)) & 1u) != 0u;
-    if (rough >= IDLE_SPEC_MAX_ROUGHNESS || (no_spec && mat.r <= 0.0 && ext.r <= 0.0)) {
+    let rough = idle_surface_rough(coord);
+    if (rough >= IDLE_SPEC_MAX_ROUGHNESS || idle_no_specular(coord)) {
         return vec4<f32>(0.0);
     }
     let px_seed = u32(coord.y) * pt.counts.x + u32(coord.x);
-    let spec_bias = pt_primary_bias(s.pos, pt.camera_pos.xyz);
-    let o_spec = s.pos + s.geom_n * spec_bias;
-    let clamp_spec = max(pt.lighting.z * 0.65, 24.0);
-    var sum_spec = vec3<f32>(0.0);
-    for (var ri = 0u; ri < 4u; ri = ri + 1u) {
-        let ur = pt_lds2(px_seed, visit_idx * 4u + ri, 1u);
-        let qs = vec2<f32>((f32(ri & 1u) + ur.x) * 0.5, (f32(ri >> 1u) + ur.y) * 0.5);
-        let hk = pt_ggx_sample_vndf(qs.x, qs.y, rough * rough, s.n, s.view);
-        var dk = reflect(-s.view, hk);
-        if (dot(dk, s.geom_n) <= 0.0) {
-            dk = reflect(-s.view, s.geom_n);
-        }
-        sum_spec = sum_spec + pt_clamp_firefly(idle_radiance(o_spec, dk, true, rough * 5.0, false, rng), clamp_spec);
+    let rad = idle_specular_lobe(s, rough, px_seed, visit_idx * 4u, 4u, rng);
+    return vec4<f32>(rad, length(s.pos - pt.camera_pos.xyz));
+}
+
+// Duas distâncias em log2 de 16 bits (erro relativo < 0,02 %).
+fn idle_pack_dists(d: vec2<f32>) -> u32 {
+    let q = vec2<u32>(clamp(log2(vec2<f32>(1.0) + max(d, vec2<f32>(0.0))) * 4095.9375 + 0.5, vec2<f32>(0.0), vec2<f32>(65535.0)));
+    return q.x | (q.y << 16u);
+}
+
+fn idle_unpack_dists(v: u32) -> vec2<f32> {
+    return exp2(vec2<f32>(f32(v & 0xFFFFu), f32(v >> 16u)) / 4095.9375) - vec2<f32>(1.0);
+}
+
+fn idle_guide_cell(idx: u32) -> u32 {
+    return pt.counts.x * pt.counts.y * 4u + idx * 2u;
+}
+
+// Ponto à distância `dist` da câmera no centro do pixel `coord`, com a normal guardada na guia.
+fn idle_guide_surface(coord: vec2<i32>, dist: f32, normal_bits: u32) -> IdleSurface {
+    var out: IdleSurface;
+    if (dist <= 0.0) {
+        return out;
     }
-    return vec4<f32>(sum_spec * 0.25, length(s.pos - pt.camera_pos.xyz));
+    out.valid = true;
+    let dir = normalize(idle_world(coord, 0.5) - pt.camera_pos.xyz);
+    out.pos = pt.camera_pos.xyz + dir * dist;
+    out.view = -dir;
+    out.geom_n = pt_oct_decode(unpack2x16snorm(normal_bits));
+    out.n = out.geom_n;
+    return out;
+}
+
+// Superfície dona da média especular do pixel.
+fn idle_opaque_owner(coord: vec2<i32>, dist: f32) -> IdleSurface {
+    let g = (u32(coord.y) * pt.counts.x + u32(coord.x)) * 4u;
+    var out = idle_guide_surface(coord, dist, idle_guide[g + 1u]);
+    out.n = pt_oct_decode(unpack2x16snorm(idle_guide[g + 3u]));
+    return out;
+}
+
+// Superfície dona da média difusa da célula (na captura não há jitter: é a do próprio G-buffer).
+fn idle_cell_owner(cell: vec2<i32>) -> IdleSurface {
+    if (pt.flags.y != 0u) {
+        return idle_surface(cell * i32(IDLE_CELL));
+    }
+    let cw = (pt.counts.x + 1u) / IDLE_CELL;
+    let g = idle_guide_cell(u32(cell.y) * cw + u32(cell.x));
+    return idle_guide_surface(cell * i32(IDLE_CELL), bitcast<f32>(idle_guide[g]), idle_guide[g + 1u]);
+}
+
+// Mesma face: normal alinhada e ponto no plano (folga de um pixel visto de lado).
+fn idle_same_surface(a: IdleSurface, b: IdleSurface) -> bool {
+    if (!a.valid || !b.valid || dot(a.geom_n, b.geom_n) < 0.9) {
+        return false;
+    }
+    let dist = length(a.pos - pt.camera_pos.xyz);
+    return abs(dot(a.pos - b.pos, a.geom_n)) < 0.006 + 0.004 * dist;
+}
+
+// Peso do reflexo traçado sobre o ambiente pré-filtrado, por rugosidade (igual a `ssr_composite.wgsl`).
+fn idle_traced_weight(rough: f32) -> f32 {
+    return 1.0 - smoothstep(IDLE_SPEC_FADE_START, IDLE_SPEC_MAX_ROUGHNESS, rough);
 }
 
 // Duas camadas especulares por pixel em inteiros de 15 bits (log2) dentro da mantissa de um f32 normal
@@ -435,50 +535,100 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     if (pt.flags.y == 0u) {
     // Especular: 1 visita a cada 16 quadros por pixel; na 1ª volta o valor preenche o resto do bloco.
     let here = idle_surface(vec2<i32>(px));
-    let glass = idle_glass(vec2<i32>(px), here, &rng);
+    let glass = idle_glass(vec2<i32>(px), frame / 16u, &rng);
     let opaque = idle_opaque(vec2<i32>(px), here, frame / 16u, &rng);
     let s_idx = px.y * w + px.x;
-    let visits = f32(frame / 16u) + 1.0;
+    let g_idx = s_idx * 4u;
+    // Média só entre visitas que viram a mesma superfície; visita a outra peça não altera a guardada.
     var g_mean = glass.rgb;
+    var g_dist = glass.w;
+    var g_n = select(0u, 1u, glass.w > 0.0);
     var o_mean = opaque.rgb;
+    var o_dist = opaque.w;
+    var o_n = select(0u, 1u, opaque.w > 0.0);
+    var o_normal = pack2x16snorm(pt_oct_encode(here.geom_n));
+    var o_shading = pack2x16snorm(pt_oct_encode(here.n));
+    var o_rough = idle_surface_rough(vec2<i32>(px));
     if (frame >= 16u) {
         let prev = accum[s_idx];
-        g_mean = mix(idle_unpack(prev.xy), glass.rgb, 1.0 / visits);
-        o_mean = mix(idle_unpack(prev.zw), opaque.rgb, 1.0 / visits);
+        let dists = idle_unpack_dists(idle_guide[g_idx]);
+        let info = idle_guide[g_idx + 2u];
+        let prev_g = (info >> 24u) & 0xFFu;
+        let prev_o = (info >> 16u) & 0xFFu;
+        if (prev_g > 0u) {
+            g_mean = idle_unpack(prev.xy);
+            g_n = prev_g;
+            if (glass.w > 0.0 && idle_same_pane(glass.w, dists.y)) {
+                g_n = min(prev_g + 1u, 255u);
+                g_mean = mix(g_mean, glass.rgb, 1.0 / f32(g_n));
+            }
+            g_dist = dists.y;
+        }
+        if (prev_o > 0u) {
+            let owner = idle_guide_surface(vec2<i32>(px), dists.x, idle_guide[g_idx + 1u]);
+            o_mean = idle_unpack(prev.zw);
+            o_n = prev_o;
+            if (opaque.w > 0.0 && idle_same_surface(here, owner)) {
+                o_n = min(prev_o + 1u, 255u);
+                o_mean = mix(o_mean, opaque.rgb, 1.0 / f32(o_n));
+            }
+            o_dist = dists.x;
+            o_normal = idle_guide[g_idx + 1u];
+            o_shading = idle_guide[g_idx + 3u];
+            o_rough = f32(info & 0xFFFFu) / 65535.0;
+        }
     }
     accum[s_idx] = vec4<f32>(idle_pack(g_mean), idle_pack(o_mean));
+    idle_guide[g_idx] = idle_pack_dists(vec2<f32>(o_dist, g_dist));
+    idle_guide[g_idx + 1u] = o_normal;
+    idle_guide[g_idx + 2u] = (g_n << 24u) | (o_n << 16u) | u32(clamp(o_rough, 0.0, 1.0) * 65535.0 + 0.5);
+    idle_guide[g_idx + 3u] = o_shading;
     if (frame < 16u) {
-        let here_rough = select(1.0, idle_surface_rough(vec2<i32>(px)), here.valid);
         for (var k = frame + 1u; k < 16u; k = k + 1u) {
             let q = base + idle_block_offset(k);
             if (q.x < w && q.y < h && (frame == 0u || all(q / IDLE_CELL == px / IDLE_CELL))) {
-                textureStore(idle_spec_out, vec2<i32>(q), vec4<f32>(g_mean, glass.w));
+                textureStore(idle_spec_out, vec2<i32>(q), vec4<f32>(g_mean, g_dist));
                 let sq = idle_surface(vec2<i32>(q));
-                let q_ok = here.valid && sq.valid
+                let q_rough = idle_surface_rough(vec2<i32>(q));
+                let q_ok = opaque.w > 0.0 && here.valid && sq.valid
                     && dot(sq.n, here.n) > 0.92
                     && abs(dot(sq.pos - here.pos, here.geom_n)) < 0.08
-                    && abs(idle_surface_rough(vec2<i32>(q)) - here_rough) < 0.15;
+                    && abs(q_rough - o_rough) < 0.15;
                 if (q_ok) {
                     let q_dist = length(sq.pos - pt.camera_pos.xyz);
+                    let gq = (q.y * w + q.x) * 4u;
+                    idle_guide[gq] = idle_pack_dists(vec2<f32>(q_dist, g_dist));
+                    idle_guide[gq + 1u] = pack2x16snorm(pt_oct_encode(sq.geom_n));
+                    idle_guide[gq + 2u] = u32(clamp(q_rough, 0.0, 1.0) * 65535.0 + 0.5);
+                    idle_guide[gq + 3u] = pack2x16snorm(pt_oct_encode(sq.n));
                     textureStore(idle_opaque_out, vec2<i32>(q), vec4<f32>(o_mean, q_dist));
                 }
             }
         }
     }
-    textureStore(idle_spec_out, vec2<i32>(px), vec4<f32>(min(g_mean, vec3<f32>(PT_HDR_F16_MAX)), glass.w));
-    textureStore(idle_opaque_out, vec2<i32>(px), vec4<f32>(min(o_mean, vec3<f32>(PT_HDR_F16_MAX)), opaque.w));
+    textureStore(idle_spec_out, vec2<i32>(px), vec4<f32>(min(g_mean, vec3<f32>(PT_HDR_F16_MAX)), g_dist));
+    textureStore(idle_opaque_out, vec2<i32>(px), vec4<f32>(min(o_mean, vec3<f32>(PT_HDR_F16_MAX)), o_dist));
 
     }
 
-    // Difusa: célula 2×2 do pixel, sempre no mesmo pixel representante (superfície estável).
+    // Difusa: célula 2×2 do pixel, sempre no mesmo pixel representante e na mesma superfície (guia).
     let cell = px / IDLE_CELL;
     let cw = (w + 1u) / IDLE_CELL;
     let rep = vec2<i32>(cell * IDLE_CELL);
     let s = idle_surface(rep);
     var d_out = vec4<f32>(0.0);
     let d_idx = w * h + cell.y * cw + cell.x;
-    if (s.valid) {
-        let first = frame < 4u;
+    let still = pt.flags.y != 0u;
+    let first = frame < 4u || (!still && accum[d_idx].w <= 0.0);
+    let cg = idle_guide_cell(cell.y * cw + cell.x);
+    let owner_ok = still || first || idle_same_surface(s, idle_cell_owner(vec2<i32>(cell)));
+    if (first) {
+        // Zera a célula: sem superfície agora, a 1ª visita válida a ocupa.
+        accum[d_idx] = vec4<f32>(0.0);
+    }
+    if (!owner_ok) {
+        d_out = accum[d_idx];
+    } else if (s.valid) {
         let d_prev = accum[d_idx];
         let d_n = select(d_prev.w, 0.0, first);
         let cell_seed = cell.y * cw + cell.x;
@@ -494,10 +644,21 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let mean = select(mix(d_prev.rgb, rad, 1.0 / (d_n + 1.0)), rad, first);
         accum[d_idx] = vec4<f32>(mean, d_n + 1.0);
         d_out = vec4<f32>(min(mean, vec3<f32>(PT_HDR_F16_MAX)), d_n + 1.0);
+        if (!still && first) {
+            idle_guide[cg] = bitcast<u32>(length(s.pos - pt.camera_pos.xyz));
+            idle_guide[cg + 1u] = pack2x16snorm(pt_oct_encode(s.geom_n));
+        }
     }
     if (frame == 0u) {
         let c0 = base / IDLE_CELL;
         for (var k = 0u; k < 4u; k = k + 1u) {
+            let ck = c0 + vec2<u32>(k & 1u, k >> 1u);
+            if (!still && any(ck != cell) && ck.x < cw && ck.y * IDLE_CELL < h) {
+                let sk = idle_surface(vec2<i32>(ck * IDLE_CELL));
+                let gk = idle_guide_cell(ck.y * cw + ck.x);
+                idle_guide[gk] = bitcast<u32>(select(0.0, length(sk.pos - pt.camera_pos.xyz), sk.valid));
+                idle_guide[gk + 1u] = pack2x16snorm(pt_oct_encode(select(vec3<f32>(0.0, 0.0, 1.0), sk.geom_n, sk.valid)));
+            }
             textureStore(idle_diff_out, vec2<i32>(c0 + vec2<u32>(k & 1u, k >> 1u)), vec4<f32>(d_out.rgb, d_out.a * 0.25));
         }
     }
@@ -533,7 +694,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
         return;
     }
     let center = textureLoad(idle_filter_in, c, 0);
-    let s = idle_surface(c * i32(IDLE_CELL));
+    let s = idle_cell_owner(c);
     if (!s.valid || center.a <= 0.0) {
         textureStore(idle_diff_out, c, center);
         return;
@@ -563,7 +724,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
             if (t.a <= 0.0) {
                 continue;
             }
-            let sq = idle_surface(q * i32(IDLE_CELL));
+            let sq = idle_cell_owner(q);
             if (!sq.valid) {
                 continue;
             }
@@ -578,7 +739,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
             }
             if (stride >= 2) {
                 let mid_c = (c + q) / 2;
-                let sm = idle_surface(mid_c * i32(IDLE_CELL));
+                let sm = idle_cell_owner(mid_c);
                 let sm_dist = select(cam_dist, length(sm.pos - pt.camera_pos.xyz), sm.valid);
                 let is_fg_occluder = sm.valid && sm_dist < cam_dist - 0.35;
                 if (!is_fg_occluder && (!sm.valid || dot(sm.geom_n, s.geom_n) < 0.7 || abs(dot(sm.pos - s.pos, s.geom_n)) > tol * 2.5)) {
@@ -615,6 +776,10 @@ fn idle_surface_rough(coord: vec2<i32>) -> f32 {
     return rough;
 }
 
+fn idle_owner_rough(coord: vec2<i32>) -> f32 {
+    return f32(idle_guide[(u32(coord.y) * pt.counts.x + u32(coord.x)) * 4u + 2u] & 0xFFFFu) / 65535.0;
+}
+
 // Filtro à-trous determinístico guiado por plano geométrico, distância no mundo, normal e rugosidade.
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_spec_filter_1(@builtin(global_invocation_id) gid: vec3<u32>) {
@@ -644,7 +809,7 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
         textureStore(idle_opaque_out, c, center);
         return;
     }
-    let rough = idle_surface_rough(c);
+    let rough = idle_owner_rough(c);
     let stride_gain = select(
         select(
             select(smoothstep(0.03, 0.09, rough), smoothstep(0.05, 0.14, rough), stride >= 4),
@@ -658,7 +823,7 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
         textureStore(idle_opaque_out, c, center);
         return;
     }
-    let s = idle_surface(c);
+    let s = idle_opaque_owner(c, center.a);
     if (!s.valid) {
         textureStore(idle_opaque_out, c, center);
         return;
@@ -699,11 +864,11 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
             if (t.a <= 0.0) {
                 continue;
             }
-            let sq = idle_surface(q);
+            let sq = idle_opaque_owner(q, t.a);
             if (!sq.valid) {
                 continue;
             }
-            let rq = idle_surface_rough(q);
+            let rq = idle_owner_rough(q);
             let plane = abs(dot(sq.pos - s.pos, s.geom_n));
             let d_world = length(sq.pos - s.pos);
             let w_n = pow(max(dot(sq.n, s.n), 0.0), n_exp) * pow(max(dot(sq.geom_n, s.geom_n), 0.0), 16.0);
@@ -765,12 +930,126 @@ fn cs_idle_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     textureStore(idle_opaque_out, coord, vec4<f32>(0.0));
 }
 
+// Entrega da prévia parada, em resolução cheia e para a superfície que ESTE quadro mostra em cada pixel:
+//   * `idle_diff_out`: irradiância; alfa = amostras (até 8) + 16 × peso do reflexo traçado em 15 passos;
+//   * `idle_opaque_out`: reflexo; alfa 1 = reamostrado dos vizinhos, 2 = traçado aqui em qualquer rugosidade.
+// Peças mais finas que a grade (lateral de ripa, quina de perfil) não têm vizinho da própria face. Para elas o
+// ambiente sem oclusão vazava céu; aqui o próprio pixel traça. As direções são as mesmas na tela toda a cada
+// quadro (nunca há grão) e a média temporal do repouso as integra.
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
+    if (gid.x >= pt.counts.x || gid.y >= pt.counts.y) {
+        return;
+    }
+    let coord = vec2<i32>(gid.xy);
+    let s = idle_surface(coord);
+    if (!s.valid) {
+        textureStore(idle_diff_out, coord, vec4<f32>(0.0));
+        textureStore(idle_opaque_out, coord, vec4<f32>(0.0));
+        return;
+    }
+    let dist = length(s.pos - pt.camera_pos.xyz);
+    let can_fill = pt.counts.z >= IDLE_FILL_MIN_SWEEPS;
+
+    // Difusa: 3×3 células donas da mesma face.
+    let cells = vec2<i32>(textureDimensions(idle_filter_in));
+    let tol = 0.004 + 0.002 * dist;
+    let max_sep = 0.35 + 0.03 * dist;
+    let f = vec2<f32>(coord) * 0.5;
+    let base = vec2<i32>(floor(f));
+    var irr = vec3<f32>(0.0);
+    var n_sum = 0.0;
+    var w_sum = 0.0;
+    for (var i = 0; i < 9; i = i + 1) {
+        let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+        let c = clamp(base + off, vec2<i32>(0), cells - vec2<i32>(1));
+        let t = textureLoad(idle_filter_in, c, 0);
+        if (t.a <= 0.0) {
+            continue;
+        }
+        let q = idle_cell_owner(c);
+        if (!q.valid || length(q.pos - s.pos) > max_sep) {
+            continue;
+        }
+        let tent = max(vec2<f32>(1.5) - abs(vec2<f32>(off) - (f - floor(f))), vec2<f32>(0.0));
+        let w = tent.x * tent.y * pow(max(dot(q.geom_n, s.geom_n), 0.0), 16.0) * exp(-abs(dot(q.pos - s.pos, s.geom_n)) / tol);
+        irr = irr + t.rgb * w;
+        n_sum = n_sum + t.a * w;
+        w_sum = w_sum + w;
+    }
+    let fill = can_fill && w_sum < IDLE_COVER_MIN_WEIGHT;
+    let still_frame = pt.tile.x;
+    var rng = pt_pcg_hash(still_frame * 1664525u + 1013904223u);
+    var samples = 0.0;
+    if (fill) {
+        let origin = s.pos + s.geom_n * pt_primary_bias(s.pos, pt.camera_pos.xyz);
+        irr = vec3<f32>(0.0);
+        for (var ri = 0u; ri < IDLE_FILL_DIFFUSE_RAYS; ri = ri + 1u) {
+            let u = pt_lds2(0u, still_frame * IDLE_FILL_DIFFUSE_RAYS + ri, 0u);
+            irr = irr + idle_radiance(origin, pt_cosine_hemisphere(u.x, u.y, s.geom_n), false, 0.0, false, &rng);
+        }
+        irr = irr / f32(IDLE_FILL_DIFFUSE_RAYS);
+        samples = IDLE_FULL_SAMPLES;
+    } else if (w_sum > 1e-3) {
+        irr = irr / w_sum;
+        samples = min(n_sum / w_sum, IDLE_FULL_SAMPLES);
+    }
+
+    // Especular: 3×3 pixels donos da mesma face.
+    let rough = idle_surface_rough(coord);
+    var spec = vec4<f32>(0.0);
+    var spec_weight = 0.0;
+    if (!idle_no_specular(coord)) {
+        var need = fill;
+        if (!fill && rough < IDLE_SPEC_MAX_ROUGHNESS) {
+            let dims = vec2<i32>(textureDimensions(idle_spec_in));
+            let n_exp = mix(48.0, 12.0, rough);
+            var sw = 0.0;
+            for (var i = 0; i < 9; i = i + 1) {
+                let off = vec2<i32>(i % 3 - 1, i / 3 - 1);
+                let q = coord + off;
+                if (q.x < 0 || q.y < 0 || q.x >= dims.x || q.y >= dims.y) {
+                    continue;
+                }
+                let t = textureLoad(idle_spec_in, q, 0);
+                if (t.a <= 0.0) {
+                    continue;
+                }
+                let o = idle_opaque_owner(q, t.a);
+                let d2 = off.x * off.x + off.y * off.y;
+                let w = select(select(0.25, 1.0, d2 == 0), 0.08, d2 == 2)
+                    * pow(max(dot(o.geom_n, s.geom_n), 0.0), 16.0)
+                    * pow(max(dot(o.n, s.n), 0.0), n_exp)
+                    * exp(-abs(dot(o.pos - s.pos, s.geom_n)) / (tol * 2.0))
+                    * exp(-abs(idle_owner_rough(q) - rough) * 14.0);
+                spec = spec + vec4<f32>(max(t.rgb, vec3<f32>(0.0)) * w, 0.0);
+                sw = sw + w;
+            }
+            if (sw > 1e-2) {
+                spec = vec4<f32>(spec.rgb / sw, 1.0);
+                spec_weight = idle_traced_weight(rough);
+            } else {
+                spec = vec4<f32>(0.0);
+                need = can_fill;
+            }
+        }
+        if (need) {
+            spec = vec4<f32>(idle_specular_lobe(s, rough, 1u, still_frame * IDLE_FILL_SPEC_RAYS, IDLE_FILL_SPEC_RAYS, &rng), 2.0);
+            spec_weight = 1.0;
+        }
+    }
+    let q_weight = floor(spec_weight * IDLE_SPEC_WEIGHT_STEPS + 0.5);
+    textureStore(idle_diff_out, coord, vec4<f32>(min(irr, vec3<f32>(PT_HDR_F16_MAX)), samples + 16.0 * q_weight));
+    textureStore(idle_opaque_out, coord, vec4<f32>(min(spec.rgb, vec3<f32>(PT_HDR_F16_MAX)), spec.a));
+}
+
 // Saiu do repouso: zera os alvos (alfa 0 = quem compõe volta a DDGI + SSR).
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_clear(@builtin(global_invocation_id) gid: vec3<u32>) {
     textureStore(idle_spec_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
     textureStore(idle_opaque_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
-    if (gid.x < (pt.counts.x + 1u) / IDLE_CELL && gid.y < (pt.counts.y + 1u) / IDLE_CELL) {
+    let diff_dims = textureDimensions(idle_diff_out);
+    if (gid.x < diff_dims.x && gid.y < diff_dims.y) {
         textureStore(idle_diff_out, vec2<i32>(gid.xy), vec4<f32>(0.0));
     }
 }

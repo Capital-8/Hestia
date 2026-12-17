@@ -4954,7 +4954,9 @@ impl FrameGraph {
             let reflective = scene_has_reflective_materials(scene, &visible_ids);
             let ssr_orc = still || self.preview_orcamento_nivel.is_none_or(|orc| orc.ssr);
             let ssr_allowed = still || (repouso.ssr_habilitado.unwrap_or(true) && ssr_orc);
-            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && reflective && ssr_allowed);
+            // O reflexo traçado da prévia parada também entra por esta composição, inclusive em materiais foscos.
+            let idle_resolved = idle_rt_wanted && idle_scene_current && self.idle_rt.as_ref().is_some_and(|idle| idle.frames() > 0);
+            let ssr_active = self.ssr_override.unwrap_or(plan.tier != Tier::Draft && (reflective || idle_resolved) && ssr_allowed);
             let ssr_glass_bind = if ssr_active {
                 let ambient_bind = self.ao.ambient_bind_group().expect("AO preparado antes do SSR");
                 let mirror = detect_planar_mirror(scene, &visible_ids, camera.position);
