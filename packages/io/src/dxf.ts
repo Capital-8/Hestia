@@ -371,6 +371,7 @@ export const DXF_CATEGORY_COLORS: Record<GraphicsCategory, number> = {
   stair: 6,
   railing: 9,
   brise: 9,
+  vegetacao: 3,
   site: 34,
   lot: 1,
   mass: 8,

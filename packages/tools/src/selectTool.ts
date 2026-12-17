@@ -14,6 +14,7 @@ import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, 
 import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, columnIdsInBox, beamIdsInBox, footingIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
+import { pickVegetacaoAt, vegetacaoIdsInBox } from './vegetacaoPick.ts';
 import { pickTerrenoAt, pickTerrenosInBox } from './terrainPick.ts';
 import { registrarAlcasDaRegiao, removerVerticeDaRegiao } from './terrainRegionHandles.ts';
 import { registrarAlcasDaPiscina } from './poolHandles.ts';
@@ -73,7 +74,7 @@ type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'op
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
   id: Id;
-  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
+  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'vegetacao' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
 }
 
 const fmtLen = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
@@ -106,7 +107,7 @@ function expandirConjuntos(p: Project, ids: readonly Id[]): Id[] {
  * Categorias de modelo: na planta de área elas só se selecionam (clique e janela). Arrasto, alças e fantasmas de mover
  * são de edição, e a planta de área é vista de análise/anotação. Anotação, vista e separador de ambiente não são modelo.
  */
-const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
+const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'vegetacao', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
 const ehModelo = (kind: AnyHit['kind']): boolean => MODELO.has(kind);
 
 export class SelectTool extends ToolBase {
@@ -336,6 +337,8 @@ export class SelectTool extends ToolBase {
     if (rl && sel(rl)) return { id: rl, kind: 'railing' };
     const br = pickBriseAt(vp, lv, at, mpp, hidden);
     if (br && sel(br)) return { id: br, kind: 'brise' };
+    const veg = pickVegetacaoAt(vp, lv, at, mpp, hidden);
+    if (veg && sel(veg)) return { id: veg, kind: 'vegetacao' };
     const col = pickColumnAt(vp, lv, at, mpp);
     if (col) return { id: col, kind: 'column' };
     const bm = pickBeamAt(vp, lv, at, mpp);
@@ -973,6 +976,7 @@ export class SelectTool extends ToolBase {
           ...beamIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...footingIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...briseIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
+          ...vegetacaoIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
           ...componentIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, vista),
           ...(ly && !ly.grids ? [] : gridIdsInBox(pr, this.downPt, p.raw)),
           ...(ly && !ly.sectionMarks ? [] : sectionMarkIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, this.planId())),

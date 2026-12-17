@@ -17,6 +17,8 @@ import {
   isFooting,
   isPool,
   isBrise,
+  isPlanta,
+  isEspalhamento,
   type Ceiling,
   type CeilingType,
   type Column,
@@ -134,6 +136,7 @@ import { applyCeilingCommand } from './ceilingCommands.ts';
 import { applyPluginContentCommand, type PluginContentCommand } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 import { applyGuardaCorpoCommand } from './guardaCorpoCommands.ts';
 import { applyBriseCommand, transformBrise } from './briseCommands.ts';
+import { applyVegetacaoCommand, soltarVegetacaoDeHospedeiros, transformEspalhamento, transformPlanta, vegetacaoDependenteDe } from './vegetacaoCommands.ts';
 import { applyTerrainCommand } from './terrainCommands.ts';
 import { applyLotCommand } from './lotCommands.ts';
 import { isTerrain, isTerrainRegion, transformTerrain, transformTerrainRegion } from './terrain.ts';
@@ -224,6 +227,17 @@ export type Command =
   | { type: 'deletePerfilNorma'; id: Id }
   | { type: 'setNormaGuardaCorpo'; id: Id }
   // Brise / painel de ripas: comandos próprios em briseCommands.ts.
+  // Vegetação (0.3.0): comandos próprios em vegetacaoCommands.ts.
+  | { type: 'addPlanta'; planta: Omit<import('./vegetacaoTypes.ts').Planta, 'order'> }
+  | { type: 'updatePlanta'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Planta, 'id' | 'kind' | 'order'>> }
+  | { type: 'deletePlanta'; id: Id }
+  | { type: 'addEspalhamento'; espalhamento: Omit<import('./vegetacaoTypes.ts').Espalhamento, 'order'> }
+  | { type: 'updateEspalhamento'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Espalhamento, 'id' | 'kind' | 'order'>> }
+  | { type: 'deleteEspalhamento'; id: Id }
+  | { type: 'addTrepadeira'; trepadeira: Omit<import('./vegetacaoTypes.ts').Trepadeira, 'order'> }
+  | { type: 'updateTrepadeira'; id: Id; patch: Partial<Omit<import('./vegetacaoTypes.ts').Trepadeira, 'id' | 'kind' | 'order'>> }
+  | { type: 'deleteTrepadeira'; id: Id }
+  | { type: 'setVento'; vento: Partial<import('./vegetacaoTypes.ts').VentoCena> }
   | { type: 'addBrise'; brise: Omit<Brise, 'order'> }
   | { type: 'updateBrise'; id: Id; patch: Partial<Omit<Brise, 'id' | 'kind' | 'order'>> }
   | { type: 'deleteBrise'; id: Id }
@@ -422,6 +436,9 @@ function removeIds(p: Project, ids: Id[]): void {
   for (const e of Object.values(p.elements)) if (isTerrainRegion(e) && doomed.has(e.terrenoId)) doomed.add(e.id);
   // Peças hospedadas no que está sendo apagado ficam soltas, no lugar, mantendo a geometria e as conexões (0.2.9).
   soltarPecasDeHospedeirosExcluidos(p, [...doomed]);
+  // Trepadeira some com a parede; planta e espalhamento apoiados numa laje apagada voltam ao terreno (0.3.0).
+  for (const id of vegetacaoDependenteDe(p, doomed)) doomed.add(id);
+  soltarVegetacaoDeHospedeiros(p, doomed);
   unlinkFootingsOfDeletedColumns(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
@@ -485,6 +502,8 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
   );
   syncLinkedFootingsOnTransform(p, c);
   transformEach(p, c, isBrise, transformBrise);
+  transformEach(p, c, isPlanta, transformPlanta);
+  transformEach(p, c, isEspalhamento, transformEspalhamento);
   transformEach(p, c, isRoom, (r, t) => ({
     ...r,
     point: applyTransform(t, r.point),
@@ -596,7 +615,7 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
 }
 
 function applyCommandBase(p: Project, c: Command, lang: Lang): void {
-  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
+  if (applyFacePaintCommand(p, c) || applyStructuralCommand(p, c, lang) || applyPluginContentCommand(p, c, lang) || applyCeilingCommand(p, c, lang) || applyRoomCommand(p, c, lang) || applyAreaPlanCommand(p, c, lang) || applyPlanViewCommand(p, c, lang) || applyProjectionCommand(p, c, lang) || applyOutlineCommand(p, c, lang) || applyCopyLinkCommand(p, c) || applyGuardaCorpoCommand(p, c, lang) || applyBriseCommand(p, c, lang) || applyVegetacaoCommand(p, c, lang) || applyMassCommand(p, c, lang) || applyTerrainCommand(p, c, lang) || applyLotCommand(p, c, lang) || applyCurtainCommand(p, c, lang) || applyCurtainOpeningCommand(p, c, lang) || applyFurnitureCommand(p, c, lang) || applySobreposicaoCommand(p, c, lang) || applyCurtainHostCommand(p, c, lang)) return;
   switch (c.type) {
     case 'addWall': {
       if (c.wall.tilt !== undefined) {

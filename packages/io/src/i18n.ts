@@ -200,6 +200,7 @@ const PT = {
   io_dxf_group_sections: 'Cortes e elevações',
   io_dxf_group_sheets: 'Pranchas',
   io_ifc_brise_without_level: 'Brise {name} sem nível válido ou sem ripas: não exportado.',
+  io_ifc_planta_without_level: 'Planta {name} sem nível válido: não exportada.',
 } as const;
 
 export type IoKey = keyof typeof PT;
@@ -389,6 +390,7 @@ const EN: Record<IoKey, string> = {
   io_dxf_group_sections: 'Sections and Elevations',
   io_dxf_group_sheets: 'Sheets',
   io_ifc_brise_without_level: 'Brise {name} has no valid level or slats: not exported.',
+  io_ifc_planta_without_level: 'Plant {name} has no valid level: not exported.',
 };
 
 const ES: Record<IoKey, string> = {
@@ -585,6 +587,7 @@ const ES: Record<IoKey, string> = {
   io_dxf_group_sections: 'Cortes y alzados',
   io_dxf_group_sheets: 'Planos',
   io_ifc_brise_without_level: 'Brise {name} sin nivel válido o sin lamas: no exportado.',
+  io_ifc_planta_without_level: 'Planta {name} sin nivel válido: no exportada.',
 };
 
 const DE: Record<IoKey, string> = {
@@ -772,6 +775,7 @@ const DE: Record<IoKey, string> = {
   io_dxf_group_sections: 'Schnitte und Ansichten',
   io_dxf_group_sheets: 'Pläne',
   io_ifc_brise_without_level: 'Brise {name} ohne gültige Ebene oder Lamellen: nicht exportiert.',
+  io_ifc_planta_without_level: 'Pflanze {name} ohne gültige Ebene: nicht exportiert.',
 };
 
 const FR: Record<IoKey, string> = {
@@ -959,6 +963,7 @@ const FR: Record<IoKey, string> = {
   io_dxf_group_sections: 'Coupes et élévations',
   io_dxf_group_sheets: 'Feuilles',
   io_ifc_brise_without_level: 'Brise {name} sans niveau valide ou sans lames : non exporté.',
+  io_ifc_planta_without_level: 'Plante {name} sans niveau valide : non exportée.',
 };
 
 const IT: Record<IoKey, string> = {
@@ -1146,6 +1151,7 @@ const IT: Record<IoKey, string> = {
   io_dxf_group_sections: 'Sezioni e prospetti',
   io_dxf_group_sheets: 'Fogli',
   io_ifc_brise_without_level: 'Brise {name} senza livello valido o senza doghe: non esportato.',
+  io_ifc_planta_without_level: 'Pianta {name} senza livello valido: non esportata.',
 };
 
 const PL: Record<IoKey, string> = {
@@ -1333,6 +1339,7 @@ const PL: Record<IoKey, string> = {
   io_dxf_group_sections: 'Przekroje i elewacje',
   io_dxf_group_sheets: 'Arkusze',
   io_ifc_brise_without_level: 'Brise {name} bez prawidłowego poziomu lub listew: nie wyeksportowany.',
+  io_ifc_planta_without_level: 'Roślina {name} bez prawidłowego poziomu: nie wyeksportowano.',
 };
 
 /** Dicionário PT do pacote (exportado para o shard de i18n do app). */

@@ -186,6 +186,9 @@ function syncOne(
     case 'railing':
       return null;
     case 'brise':
+    case 'planta':
+    case 'espalhamento':
+    case 'trepadeira':
       return null;
     // terreno e região de terreno: as cotas são absolutas e o terreno é um só para todos os níveis, então não entram no vínculo de andar-tipo.
     case 'pool':

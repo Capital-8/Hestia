@@ -118,12 +118,26 @@ const COLETORES: Coletores = {
   column: { entra: true, pontos: (e, p) => columnPolygon(e, findColumnType(p, e.typeId)) },
   beam: { entra: true, pontos: (e, p) => beamPolygon(e, findBeamType(p, e.typeId)) },
   brise: { entra: true, pontos: (e, p) => brisePontosExtensao(p, e) },
+  // Vegetação (0.3.0): a planta entra pela caixa da copa; o espalhamento, pela caixa do traçado mais o raio; a trepadeira, pelo eixo da parede.
+  planta: { entra: true, pontos: (e) => caixaDePontos([e.at], e.copa / 2) },
+  espalhamento: { entra: true, pontos: (e) => caixaDePontos(e.tracado, e.forma === 'regiao' ? 0 : e.raio) },
+  trepadeira: { entra: true, pontos: (e, p) => { const w = p.elements[e.hostId]; return isWall(w) ? [w.a, w.b] : []; } },
   footing: { entra: true, pontos: (e, p) => footingPolygon(e, findFootingType(p, e.typeId)) },
   // O móvel entra pela pegada em planta (as peças dele aparecem no corte e na elevação).
   component: { entra: true, pontos: (e, p) => pontosDeMulti(pegadaDoComponente(p, e)) },
   // O móvel importado entra pela caixa da malha em planta (a planta desenha o contorno dela; corte e elevação ainda não projetam a malha).
   furniture: { entra: true, pontos: (e, p) => pontosDoMovel(e, p) },
 };
+
+/** Quatro cantos da caixa dos pontos, afastada de `folga` (m). */
+function caixaDePontos(pts: readonly { x: number; y: number }[], folga: number): Pontos {
+  if (pts.length === 0) return [];
+  const x0 = Math.min(...pts.map((q) => q.x)) - folga;
+  const x1 = Math.max(...pts.map((q) => q.x)) + folga;
+  const y0 = Math.min(...pts.map((q) => q.y)) - folga;
+  const y1 = Math.max(...pts.map((q) => q.y)) + folga;
+  return [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
+}
 
 function pontosDoMovel(e: Do<'furniture'>, p: Project): Pontos {
   const asset = p.furniture?.assets[e.assetId];

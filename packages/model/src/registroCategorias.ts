@@ -21,6 +21,7 @@ export const CATEGORY_REGISTRY: Record<GraphicsCategory, { disciplina: ElementDi
   stair: { disciplina: 'arquitetura' },
   railing: { disciplina: 'arquitetura' },
   brise: { disciplina: 'arquitetura' },
+  vegetacao: { disciplina: 'arquitetura' },
   mass: { disciplina: 'arquitetura' },
   site: { disciplina: 'arquitetura' },
   lot: { disciplina: 'arquitetura' },

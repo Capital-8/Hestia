@@ -38,6 +38,7 @@ import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from 
 import { arestasDasCaixas, criarCaixaUnitaria, geometriaDeCaixas } from './caixas3d.ts';
 import { buildCeilingSolids, buildFloorSolids, buildLevelSolids, buildRoofSolids, buildSlabSolids, filtrarParedesDoNivel, type ElementRange, type LoteSolido, type SolidBatch } from './solids.ts';
 import { buildPoolSolids } from './poolSolids.ts';
+import { Vegetacao3d } from './vegetacao3d.ts';
 import { buildBriseSolids } from './briseSolids.ts';
 import { Materiais3D } from './materiais3d.ts';
 import type { TexturasProvedor3D } from './texturas3d.ts';
@@ -338,6 +339,8 @@ export class ModelScene {
   fonteTerreno: FonteTerreno = fonteDoServicoTerreno;
   /** Lote 3D das massas, um grupo por nível, com chave de geometria e chave de cor próprias; o cache de peças por massa fica em `massas`. */
   private massaNaCena: EntradaMassa[] = [];
+  /** Vegetação instanciada (0.3.0): plantas, espalhamentos e trepadeiras, com assinatura própria. */
+  private readonly vegetacao = new Vegetacao3d();
   private readonly massas = new CacheDeMassas3d();
   private cache: CacheMalhas;
   private sequencia = 0;
@@ -623,6 +626,8 @@ export class ModelScene {
     this.atualizarTerreno(p, levels, opt);
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
+    this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false);
+    this.model.add(this.vegetacao.grupo);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
       const res = this.lotes.atualizar(
@@ -882,6 +887,7 @@ export class ModelScene {
     for (const g of this.terrenoNaCena) this.model.add(g.grupo);
     this.model.add(this.lote3d);
     for (const g of this.massaNaCena) this.model.add(g.grupo);
+    this.model.add(this.vegetacao.grupo);
     const res = this.lotes.atualizar(this.cenaNiveis, { instanciar: true, arestas: this.frame.edges, sombras: this.frame.shadows }, true);
     for (const m of res.solidas) this.model.add(m);
     for (const m of res.instanciadas) this.model.add(m);
@@ -1861,6 +1867,7 @@ export class ModelScene {
     this.guardaCorpoNaCena = [];
     for (const g of this.massaNaCena) this.liberarMassa(g);
     this.massaNaCena = [];
+    this.vegetacao.dispose();
     this.massas.limpar();
     for (const g of this.cortinaNaCena) this.liberarCortina(g);
     this.cortinaNaCena = [];

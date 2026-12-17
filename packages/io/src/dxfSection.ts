@@ -84,6 +84,7 @@ const CATEGORY_LAYER: Record<GraphicsCategory, string> = {
   stair: 'CORTE_ESCADA',
   railing: 'CORTE_GUARDA_CORPO',
   brise: 'CORTE_BRISE',
+  vegetacao: 'CORTE_VEGETACAO',
   site: 'CORTE_TERRENO',
   lot: 'CORTE_LOTE',
   mass: 'CORTE_MASSA',

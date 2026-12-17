@@ -17,6 +17,7 @@ import { belowFloorOps, type FloorOps } from './floors.ts';
 import { floorAndSlabOps } from './surfaces.ts';
 import { poolOps } from './pools.ts';
 import { briseOps } from './brise.ts';
+import { vegetacaoOps } from './vegetacao.ts';
 import { belowRoomOps, roomOps } from './rooms.ts';
 import { ceilingFills } from './ceilings.ts';
 import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
@@ -418,6 +419,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.floors && !areaPlan) addOps(poolOps(p, input.levelId, hidden, theme, input.dark, paint.pool, scale), paint.pool, !rp);
   // Brises / painéis de ripas do nível: corte das ripas no plano de corte, no estilo da categoria própria.
   if (profile.walls !== 'hidden' && !rp) addOps(briseOps(p, input.levelId, hidden, theme, input.dark, paint.brise, view?.cutZ, scale), paint.brise, !rp);
+  // Vegetação do nível (0.3.0): símbolo por planta com o diâmetro real da copa, no estilo da categoria `vegetacao`.
+  if (!rp) addOps(vegetacaoOps(p, input.levelId, hidden, theme, input.dark, paint.vegetacao, scale), paint.vegetacao, !rp);
   // Ambientes sobre os pisos (preenchimento leve e etiqueta com nome, número e área) e sob as paredes (decisão 0018).
   if (profile.rooms) {
     if (areaPlan) {

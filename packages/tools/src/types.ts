@@ -385,6 +385,24 @@ export interface ToolOptions {
   columnRotation?: number;
   /** Ponto de ancoragem/lançamento em planta para colocação de pilares (centrado por padrão). */
   columnAnchor?: StructuralAnchorPreset;
+  /** Vegetação (0.3.0): espécie e medidas da planta, mistura e regra do pincel, e a trepadeira. */
+  plantaEspecieId?: string;
+  plantaAltura?: number;
+  plantaCopa?: number;
+  plantaGiro?: number;
+  /** Variar escala e giro a cada clique (padrão ligado). */
+  plantaVariar?: boolean;
+  pincelModo?: 'pintar' | 'borracha' | 'regiao' | 'cerca';
+  pincelRaio?: number;
+  pincelDensidade?: number;
+  pincelMistura?: import('@hestia/model').ItemMisturaVegetacao[];
+  pincelVariacaoEscala?: number;
+  pincelVariacaoGiro?: number;
+  pincelDistanciaMinima?: number;
+  pincelPermitirConstrucao?: boolean;
+  trepadeiraCobertura?: number;
+  trepadeiraEspessura?: number;
+  trepadeiraAltura?: number;
   beamTypeId?: Id;
   beamJustify?: BeamJustify;
   beamZOffset?: number;

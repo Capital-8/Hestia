@@ -9,6 +9,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Stair, StairType } from './stairTypes.ts';
 import type { Pool, PoolType } from './poolTypes.ts';
 import type { Brise, TipoBrise } from './briseTypes.ts';
+import type { Espalhamento, Planta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
 import type { Ramp, RampType } from './rampTypes.ts';
 import type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
 import type { Terrain, TerrainRegion } from './terrainTypes.ts';
@@ -75,6 +76,7 @@ export type { Beam, BeamType, BeamShape, BeamJustify } from './beam.ts';
 export type { Footing, FootingType } from './footing.ts';
 export type { Stair, StairCurve, StairGenerator, StairLanding, StairRun, StairRunStyle, StairSpiralParams, StairType, StairUndersideStyle } from './stairTypes.ts';
 export type { Pool, PoolInternal, PoolInternalKind, PoolMepKind, PoolMepPoint, PoolShape, PoolShapeParams, PoolSide, PoolSpaLink, PoolTrough, PoolType } from './poolTypes.ts';
+export type { BorrachaEspalhamento, Espalhamento, FormaEspalhamento, HospedeiroPlanta, ItemMisturaVegetacao, Planta, PortePlanta, Trepadeira, VentoCena } from './vegetacaoTypes.ts';
 export type { Brise, EstruturaBrise, ModulosBrise, SecaoRipaBrise, SentidoRipasBrise, TipoBrise, TipoModuloBrise } from './briseTypes.ts';
 export type { Ramp, RampInputMode, RampNormProfile, RampNormRow, RampShape, RampType } from './rampTypes.ts';
 export type { GuardaCorpo, TipoGuardaCorpo } from './guardaCorpoTypes.ts';
@@ -950,7 +952,7 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
-export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
+export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool | Planta | Espalhamento | Trepadeira;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */
 export type LadoDaFaceHospedeira = 'esquerda' | 'direita';
@@ -1276,6 +1278,8 @@ export interface Project {
   tiposGuardaCorpo: Record<Id, TipoGuardaCorpo>;
   /** Tipos de brise/painel de ripas (0.2.9). Ausente em arquivo antigo: os tipos prontos valem por leitura, sem mudar o esquema. */
   tiposBrise?: Record<Id, TipoBrise>;
+  /** Vento da cena (0.3.0): velocidade e direção, lidos pelo render e pela vista 3D. Ausente em arquivo antigo = padrão, sem mudar o esquema. */
+  vento?: VentoCena;
   openingTypes: Record<Id, OpeningType>;
   /** Famílias de componentes do projeto (ADR 0049), por id; ausente = nenhuma. As instâncias (`Component`) apontam para elas. */
   componentFamilies?: Record<Id, Familia>;
@@ -1429,6 +1433,9 @@ export const isOpening = (e: Element | undefined): e is Opening => e?.kind === '
 export const isStair = (e: Element | undefined): e is Stair => e?.kind === 'stair';
 export const isRamp = (e: Element | undefined): e is Ramp => e?.kind === 'ramp';
 export const isGuardaCorpo = (e: Element | undefined): e is GuardaCorpo => e?.kind === 'railing';
+export const isPlanta = (e: Element | undefined): e is Planta => e?.kind === 'planta';
+export const isEspalhamento = (e: Element | undefined): e is Espalhamento => e?.kind === 'espalhamento';
+export const isTrepadeira = (e: Element | undefined): e is Trepadeira => e?.kind === 'trepadeira';
 export const isBrise = (e: Element | undefined): e is Brise => e?.kind === 'brise';
 export const isRoom = (e: Element | undefined): e is Room => e?.kind === 'room';
 export const isGeneric = (e: Element | undefined): e is Generic => e?.kind === 'generic';

@@ -35,7 +35,7 @@ import {
   type RenderDeepPartial,
 } from '@hestia/model';
 import { resolveLevelTs } from '@hestia/engine';
-import { ModelScene } from '@hestia/render';
+import { ModelScene, conteudoDeVegetacao } from '@hestia/render';
 import type { Object3D } from 'three';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
@@ -96,7 +96,7 @@ function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectI
   const ocultos = visibilidade?.ocultos;
   const mesmoProjeto = headless !== null && headless.projectId === projectId;
   try {
-    if (!headless || !mesmoProjeto || !projetoIgualSemRender(headless.projeto, p) || headless.visibilidade !== chave) {
+    if (!headless || !mesmoProjeto || !projetoIgualSemRender(headless.projeto, p, ['render', 'vento']) || headless.visibilidade !== chave) {
       const cena = mesmoProjeto ? headless!.cena : new ModelScene({ moveis: { sincrono: true } });
       if (!mesmoProjeto && headless) {
         headless.cena.dispose();
@@ -176,7 +176,13 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
   const conteudo = completarMapasDaBiblioteca(bruto, p, { ...texturas, locais: emDesktopComRender() });
   const luzes = conteudo.lights ?? [];
   diag(`montarCena: visibilidade+cenaFonte ${Math.round(t1 - t0)} ms, buildSceneContent ${Math.round(agoraMs() - t1)} ms: entidades=${conteudo.entities.length} materiais=${conteudo.materials.length} texturas=${conteudo.textures.length} luzes=${luzes.length}`);
-  const terrainEntityId = terrenoDaCena(conteudo.entities);
+  // Vegetação por instâncias (0.3.0): ativos por espécie, uma entidade por planta e o vento da cena.
+  const vegetacao = conteudoDeVegetacao(p, visibilidade.ocultos);
+  const comVegetacao = vegetacao.entities.length > 0;
+  const entidades = comVegetacao ? [...conteudo.entities, ...(vegetacao.entities as unknown as SceneEntity[])] : conteudo.entities;
+  const materiais = comVegetacao ? [...conteudo.materials, ...(vegetacao.materials as unknown as typeof conteudo.materials)] : conteudo.materials;
+  const texturasCena = comVegetacao ? [...conteudo.textures, ...(vegetacao.textures as unknown as typeof conteudo.textures)] : conteudo.textures;
+  const terrainEntityId = terrenoDaCena(entidades);
   return {
     contract: RENDER_CONTRACT,
     projectId,
@@ -187,9 +193,9 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     // O hash de cena é validado no formato pelo Rust; a cena viva do Hestia ainda não tem
     // canonicalizador TS (F1.5 cobre settings). Valor válido + DV-74 até F2.
     sceneHash: { algo: 'sha256', value: '0'.repeat(64) },
-    entities: conteudo.entities,
-    materials: conteudo.materials,
-    textures: conteudo.textures,
+    entities: entidades,
+    materials: materiais,
+    textures: texturasCena,
     // units-ok: comentario tecnico sobre unidade do contrato 1.3
     // 1.3: luzes artificiais (cd/cd/m²) já convertidas; ausente sem luminária, como nos snapshots anteriores.
     ...(luzes.length > 0 ? { lights: luzes } : {}),
@@ -198,7 +204,7 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
       ...(terrainEntityId ? { entityId: terrainEntityId } : {}),
       planeFallback: { color: '#9d9c96', roughness: 0.95 },
     },
-    overrides: {},
+    overrides: comVegetacao ? (vegetacao.overrides as SceneSnapshot['overrides']) : {},
   };
 }
 

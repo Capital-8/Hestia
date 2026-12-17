@@ -36,7 +36,7 @@ export const MODOS_DAS_FERRAMENTAS: Record<ToolId, ModosDaFerramenta> = {
   column: P('sim'), beam: P('sim', true), footing: P('sim'),
   // Porta e janela inseridas direto na vista 3D (onda 2), hospedadas na parede apontada; no corte/elevação, na parede vista de frente ou cortada.
   door: P('sim', true), window: P('sim', true),
-  ramp: P('sim'), railing: P('sim'), brise: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
+  ramp: P('sim'), railing: P('sim'), brise: P('sim'), planta: P('sim'), pincel: P('sim'), trepadeira: P('sim'), room: P('sim'), roomsep: P('sim'), slope: P('comoSelecao'), mass: P('comoSelecao'),
   // Abertura na laje/piso/forro/telhado (onda 2): esboço na face e poço entre níveis.
   openingFace: P('sim'), openingShaft: P('sim'),
   // Perímetro: na planta abre o esboço; no 3D, piso, laje, forro e telhado desenham direto no plano do nível (onda 2).
