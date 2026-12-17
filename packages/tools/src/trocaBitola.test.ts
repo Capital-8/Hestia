@@ -59,7 +59,7 @@ describe('troca de bitola na Krona esgoto', () => {
     const antes = ctx.store.project;
     const r = trocarBitolaDoTubo(ctx.env, t0.id, 63);
     expect(r.ok).toBe(false);
-    expect(r.recusa).toBe('DN 63 não existe na linha esgoto da Krona. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
+    expect(r.recusa).toBe('DN 63 não existe na linha esgoto PVC. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
     expect(textoDaTroca(r)).toBe(r.recusa);
     expect(ctx.store.project).toBe(antes);
   });
