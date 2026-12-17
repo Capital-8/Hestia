@@ -53,6 +53,17 @@ export function aplicarTextoPlacaTodasIguais(store: ProjectStore, ids: readonly 
   return alvos.length;
 }
 
+/** Arrasta a chamada numerada da placa para o ponto dado (m, no plano do nível), numa transação de desfazer. */
+export function moverChamadaPlaca(store: ProjectStore, id: Id, at: { x: number; y: number }): boolean {
+  const alvo = store.project.elements[id];
+  if (!isComponent(alvo)) return false;
+  if (!Number.isFinite(at.x) || !Number.isFinite(at.y)) return false;
+  store.transaction('Placa: mover chamada', () => {
+    store.exec({ type: 'updateComponent', id, patch: { chamadaPlaca: { x: at.x, y: at.y } } });
+  });
+  return true;
+}
+
 /** Grava L e A (mm) nas placas selecionadas, limitados à faixa da família, numa transação. */
 export function aplicarTamanhoPlaca(store: ProjectStore, ids: readonly Id[], larguraMm: number, alturaMm: number): boolean {
   const L = Math.min(6000, Math.max(1, Math.round(larguraMm * 1000) / 1000));

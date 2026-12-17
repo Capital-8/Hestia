@@ -76,6 +76,9 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
   const largura = comum((e) => (typeof e.L === 'number' ? e.L : 300));
   const altura = comum((e) => (typeof e.A === 'number' ? e.A : 150));
   const hInst = comum((e) => (typeof e.hInst === 'number' ? e.hInst : 0));
+  const fluxo = comum((e) => (typeof e.fluxo === 'number' ? e.fluxo : 30));
+  const potencia = comum((e) => (typeof e.potencia === 'number' ? e.potencia : 3));
+  const alturaAnot = comum((e) => (typeof e.alturaAnot === 'number' ? e.alturaAnot : hInst.valor / 1000));
   const texto = comum((e) => (typeof e.texto === 'string' ? e.texto : ''));
   const texto2 = comum((e) => (typeof e.texto2 === 'string' ? e.texto2 : ''));
   const langProjeto: Lang = p.lang ?? lang;
@@ -220,6 +223,47 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
           />
         )}
       </LinhaCampo>
+      {(tecnologia.misto || tecnologia.valor === 'iluminada') && (
+        <>
+          <LinhaCampo rotulo={t('placa_fluxo')}>
+            {(idCampo) => (
+              <CampoNumero
+                id={idCampo}
+                min={0}
+                max={5000}
+                value={fluxo.misto ? null : fluxo.valor}
+                mixed={fluxo.misto}
+                onCommit={(v) => gravar('fluxo', v)}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('placa_potencia')}>
+            {(idCampo) => (
+              <CampoNumero
+                id={idCampo}
+                min={0}
+                max={500}
+                value={potencia.misto ? null : potencia.valor}
+                mixed={potencia.misto}
+                onCommit={(v) => gravar('potencia', v)}
+              />
+            )}
+          </LinhaCampo>
+          <LinhaCampo rotulo={t('placa_altura_anot')}>
+            {(idCampo) => (
+              <CampoNumero
+                id={idCampo}
+                quantity="length"
+                min={0}
+                max={20}
+                value={alturaAnot.misto ? null : alturaAnot.valor}
+                mixed={alturaAnot.misto}
+                onCommit={(v) => gravar('alturaAnot', v)}
+              />
+            )}
+          </LinhaCampo>
+        </>
+      )}
       <LinhaCampo rotulo={t('placa_texto')}>
         {(idCampo) => (
           <CampoTexto

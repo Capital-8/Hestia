@@ -1,4 +1,4 @@
-import { legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
+import { LEGENDA_INCENDIO, combinacoesPlaca, isComponent, legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
@@ -61,9 +61,14 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
     ...projectView3DPoints(p).map((ponto) => ({ key: `3d:${ponto.id}`, label: ponto.name, view: { kind: '3d' as const, pointId: ponto.id } })),
     { key: '3d', label: t(lang, 'dlc_src_3d_default'), view: { kind: '3d' } },
   ];
-  // Legendas elétricas e tabelas MEP (G4): só aparecem quando o projeto tem o que desenhar. Ficam depois das vistas.
+  // Legendas elétricas/incêndio/placas e tabelas MEP (G4): só aparecem quando a vista tem o que desenhar.
+  const temLegenda = (levelId: string): boolean => {
+    if (legendaDaVista(p, levelId).length > 0 || combinacoesPlaca(p, { levelId }).length > 0) return true;
+    const ids = new Set(LEGENDA_INCENDIO.map((i) => i.familiaId));
+    return Object.values(p.elements).some((e) => isComponent(e) && e.levelId === levelId && ids.has(e.familyId));
+  };
   const legendas: FonteVista[] = p.levels
-    .filter((l) => legendaDaVista(p, l.id).length > 0)
+    .filter((l) => temLegenda(l.id))
     .map((l): FonteVista => ({
       key: `legend:${l.id}:`,
       label: `${t(lang, 'cvs_ins_legend_name')} · ${l.name}`,
@@ -85,6 +90,9 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   if (temMep) {
     tabelas.push({ key: 'table:eletrico', label: t(lang, 'cvs_ins_table_electrical'), view: { kind: 'mepTable', table: 'eletrico' } });
     tabelas.push({ key: 'table:hidraulico', label: t(lang, 'cvs_ins_table_hydraulic'), view: { kind: 'mepTable', table: 'hidraulico' } });
+  }
+  if (combinacoesPlaca(p).length > 0) {
+    tabelas.push({ key: 'table:placas', label: t(lang, 'cvs_ins_table_plates'), view: { kind: 'mepTable', table: 'placas' } });
   }
   // Tabelas e quadros do programa (D-1/D-8): listados quando há o que desenhar; a lista de desenhos aparece quando o
   // projeto já tem prancha (a capa). A área continua na vista própria `areaTable`.

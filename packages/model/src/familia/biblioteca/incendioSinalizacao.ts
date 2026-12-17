@@ -69,6 +69,10 @@ function parametroTexto(id: string, nome: string): Parametro {
   return { id, nome, tipo: 'texto', escopo: 'instancia', padrao: '', grupo: 'Placa' };
 }
 
+function parametroNumero(id: string, nome: string, padrao: number, min: number, max: number, passo: number): Parametro {
+  return { id, nome, tipo: 'numero', escopo: 'instancia', padrao, min, max, passo, grupo: 'Placa' };
+}
+
 /** Parâmetros comuns das placas: face paramétrica, largura, altura, espessura derivada e altura de instalação. */
 function parametrosPlaca(L: number, A: number, hInst: number, conteudo: ConteudoPlaca): Parametro[] {
   return [
@@ -84,6 +88,10 @@ function parametrosPlaca(L: number, A: number, hInst: number, conteudo: Conteudo
     comprimento('P', 'Espessura', 15, 5, 50, 1), // legado: a geometria usa Eface, derivada da tecnologia
     derivado('Eface', 'Espessura da placa', `tecnologia == "iluminada" ? ${ESPESSURA_PLACA_ILUMINADA} : ${ESPESSURA_PLACA_FOTOLUMINESCENTE}`),
     comprimento('hInst', 'Altura da base (piso → base)', hInst, 0, 3000, 10), // CONFERIR: valor típico de mercado (conferir)
+    // Anotação da placa iluminada (editável): fluxo (lm), potência (W) e altura (m). CONFERIR: valores típicos de mercado (conferir).
+    parametroNumero('fluxo', 'Fluxo da anotação (lm)', 30, 0, 5000, 1),
+    parametroNumero('potencia', 'Potência da anotação (W)', 3, 0, 500, 0.5),
+    parametroNumero('alturaAnot', 'Altura da anotação (m)', Math.round(hInst) / 1000, 0, 20, 0.01),
   ];
 }
 

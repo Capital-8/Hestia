@@ -15,6 +15,7 @@ import {
   type FacePlaca,
   type FormaFace,
   type ModoFace,
+  type SetaPlaca,
   type TecnologiaFace,
 } from './placaFaceTipos.ts';
 
@@ -24,14 +25,17 @@ export {
   FACES_PLACA,
   MONTAGENS_PLACA,
   MODOS_FACE,
+  MODOS_PLANTA_PLACA,
   TECNOLOGIAS_FACE,
   type ConteudoPlaca,
   type FaceDaPlaca,
   type FacePlaca,
   type FormaFace,
   type ModoFace,
+  type ModoPlantaPlaca,
   type MontagemPlaca,
   type PontoFace,
+  type SetaPlaca,
   type TecnologiaFace,
 } from './placaFaceTipos.ts';
 export { temGlifoPlaca } from './placaFaceFonte.ts';
@@ -161,6 +165,23 @@ export const TEXTOS_PADRAO_PLACA: Record<Lang, Record<ConteudoPlaca, string>> = 
 
 export function textoPadraoPlaca(conteudo: ConteudoPlaca, lang: Lang): string {
   return TEXTOS_PADRAO_PLACA[lang][conteudo];
+}
+
+/** Direção da seta (derivada do conteúdo) para a combinação da legenda e o quantitativo. */
+export function setaDaPlaca(conteudo: ConteudoPlaca): SetaPlaca {
+  switch (conteudo) {
+    case 'saida_direita': return 'direita';
+    case 'saida_diag_sup_dir': return 'diag_sup_dir';
+    case 'saida_cima': return 'cima';
+    case 'saida_diag_sup_esq': return 'diag_sup_esq';
+    case 'saida_esquerda': return 'esquerda';
+    case 'saida_diag_inf_esq': return 'diag_inf_esq';
+    case 'saida_baixo': return 'baixo';
+    case 'saida_diag_inf_dir': return 'diag_inf_dir';
+    case 'saida_escada_subindo': return 'escada_subindo';
+    case 'saida_escada_descendo': return 'escada_descendo';
+    default: return null;
+  }
 }
 
 /** Aviso (não bloqueio): projeto em português com o texto principal de saída em outra língua. */

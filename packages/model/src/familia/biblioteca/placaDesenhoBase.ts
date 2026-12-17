@@ -1,0 +1,233 @@
+/*
+ * Desenho, legenda, chamada e quantitativo das placas de sinalização de emergência.
+ * Módulo puro (sem render, sem interface): parte do `facePlaca` já existente e devolve geometria em METROS
+ * no plano do nível (planta), além das combinações numeradas da legenda e do quantitativo.
+ * Sem nomes de normas, órgãos ou terceiros. Valores típicos de mercado (conferir) quando aplicável.
+ */
+import type { Lang } from '../../i18n.ts';
+import type { Component, Id, Project } from '../../types.ts';
+import type { Familia, Valor } from '../tipos.ts';
+import { tentar, type Env } from '../expressao.ts';
+import { setaDaPlaca, textoPadraoPlaca } from './placaFace.ts';
+import {
+  CONTEUDOS_PLACA,
+  FACES_PLACA,
+  MONTAGENS_PLACA,
+  MODOS_FACE,
+  TECNOLOGIAS_FACE,
+  type ConteudoPlaca,
+  type FaceDaPlaca,
+  type ModoFace,
+  type MontagemPlaca,
+  type SetaPlaca,
+  type TecnologiaFace,
+} from './placaFaceTipos.ts';
+
+export { setaDaPlaca } from './placaFace.ts';
+export type { ModoPlantaPlaca, SetaPlaca } from './placaFaceTipos.ts';
+
+/** Largura máxima do desenho da placa na planta, em mm de papel (tamanho fixo, independente do tamanho real). */
+export const LARGURA_PAPEL_PLACA_MM = 14;
+/** Raio do círculo da chamada numerada, em mm de papel. */
+export const RAIO_CHAMADA_PLACA_MM = 3;
+/** Corpo do número da chamada, em mm de papel. */
+export const FONTE_CHAMADA_PLACA_MM = 2.2;
+/** Corpo do código (modo símbolo com código), em mm de papel. */
+export const FONTE_CODIGO_PLACA_MM = 1.9;
+/** Corpo da linha de largura × altura (modo símbolo com código), em mm de papel. */
+export const FONTE_DIMENSOES_PLACA_MM = 1.5;
+/** Fluxo padrão da placa iluminada (lm). CONFERIR: valor típico de mercado (conferir). */
+export const FLUXO_PADRAO_PLACA_LM = 30;
+/** Potência padrão da placa iluminada (W). CONFERIR: valor típico de mercado (conferir). */
+export const POTENCIA_PADRAO_PLACA_W = 3;
+/** Altura da base que separa o círculo (>= 1,80 m) do losango (> 0,50 m) no símbolo com código. */
+export const BASE_PLACA_CIRCULO_M = 1.8;
+/** Altura da base que separa o quadrado (<= 0,50 m) do losango no símbolo com código. */
+export const BASE_PLACA_QUADRADO_M = 0.5;
+
+export type FormaSimboloCodigoPlaca = 'circulo' | 'quadrado' | 'losango';
+
+export interface DadosPlacaDesenho {
+  familiaId: Id;
+  conteudo: ConteudoPlaca;
+  modo: ModoFace;
+  /** Texto principal efetivo (o informado ou o padrão do idioma). */
+  texto: string;
+  texto2?: string;
+  lang: Lang;
+  tecnologia: TecnologiaFace;
+  face: FaceDaPlaca;
+  montagem: MontagemPlaca;
+  larguraMm: number;
+  alturaMm: number;
+  /** Altura da base (piso → base) em mm, como no parâmetro `hInst`. */
+  baseMm: number;
+  /** Altura da anotação da placa (m), editável; padrão = base em metros. */
+  alturaAnotacaoM: number;
+  fluxoLm: number;
+  potenciaW: number;
+  seta: SetaPlaca;
+}
+export type DadosPlaca = DadosPlacaDesenho;
+
+/** `true` para as famílias de placa com face paramétrica (as cinco `fam_inc_placa_*` da biblioteca). */
+export function ehFamiliaPlacaParametrica(familia: Pick<Familia, 'id' | 'parametros'> | undefined): boolean {
+  return familia !== undefined && familia.id.startsWith('fam_inc_placa_') && familia.parametros.some((p) => p.id === 'conteudo');
+}
+
+/** Avalia o ambiente da família (valores do tipo/instância e fórmulas) sem depender do motor. */
+export function ambientePlaca(familia: Familia, tipoId: Id | null | undefined, values?: Record<string, Valor>): Env {
+  const tipo = familia.tipos.find((t) => t.id === (tipoId ?? familia.tipoPadrao));
+  const env: Record<string, Valor> = { ...(values ?? {}) };
+  for (const p of familia.parametros) {
+    if (p.formula === undefined) env[p.id] = values?.[p.id] ?? tipo?.valores[p.id] ?? p.padrao;
+  }
+  for (let rodada = 0; rodada <= familia.parametros.length; rodada++) {
+    let mudou = false;
+    for (const p of familia.parametros) {
+      if (p.formula === undefined) continue;
+      const r = tentar(p.formula, env);
+      if (r.ok && env[p.id] !== r.valor) {
+        env[p.id] = r.valor;
+        mudou = true;
+      }
+    }
+    if (!mudou) break;
+  }
+  return env;
+}
+
+function texto(env: Env, id: string): string {
+  const v = env[id];
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function numero(env: Env, id: string): number | undefined {
+  const v = env[id];
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function opcao<T extends string>(valor: unknown, opcoes: readonly T[], padrao: T): T {
+  return typeof valor === 'string' && (opcoes as readonly string[]).includes(valor) ? (valor as T) : padrao;
+}
+
+/** Dados normalizados da placa a partir da família e do ambiente resolvido; `null` se não for placa paramétrica. */
+export function dadosPlacaDesenho(familia: Familia, env: Env, lang: Lang = 'pt'): DadosPlacaDesenho | null {
+  if (!ehFamiliaPlacaParametrica(familia)) return null;
+  const conteudo = opcao<ConteudoPlaca>(env.conteudo, CONTEUDOS_PLACA, 'saida_direita');
+  const modo = opcao<ModoFace>(env.modo, MODOS_FACE, 'figura');
+  const tecnologia = opcao<TecnologiaFace>(env.tecnologia, TECNOLOGIAS_FACE, 'fotoluminescente');
+  const face = opcao<FaceDaPlaca>(env.face, FACES_PLACA, 'simples');
+  const montagem = opcao<MontagemPlaca>(env.montagem, MONTAGENS_PLACA, 'parede');
+  const larguraMm = Math.max(numero(env, 'L') ?? 300, 1);
+  const alturaMm = Math.max(numero(env, 'A') ?? 150, 1);
+  const baseMm = Math.max(numero(env, 'hInst') ?? 0, 0);
+  const informado = texto(env, 'texto');
+  const textoPrincipal = informado !== '' ? informado : textoPadraoPlaca(conteudo, lang);
+  const texto2 = texto(env, 'texto2');
+  const alturaInformada = numero(env, 'alturaAnot');
+  return {
+    familiaId: familia.id,
+    conteudo,
+    modo,
+    texto: textoPrincipal,
+    ...(texto2 !== '' ? { texto2 } : {}),
+    lang,
+    tecnologia,
+    face,
+    montagem,
+    larguraMm,
+    alturaMm,
+    baseMm,
+    alturaAnotacaoM: alturaInformada ?? baseMm / 1000,
+    fluxoLm: numero(env, 'fluxo') ?? FLUXO_PADRAO_PLACA_LM,
+    potenciaW: numero(env, 'potencia') ?? POTENCIA_PADRAO_PLACA_W,
+    seta: setaDaPlaca(conteudo),
+  };
+}
+
+/** Dados da placa do componente; `null` quando a família do projeto não é placa paramétrica. */
+export function dadosPlacaDoComponente(p: Project, c: Component): DadosPlacaDesenho | null {
+  const familia = p.componentFamilies?.[c.familyId];
+  if (!familia) return null;
+  const lang = p.lang ?? 'pt';
+  return dadosPlacaDesenho(familia, ambientePlaca(familia, c.typeId, c.values), lang);
+}
+
+export function fmtCompacto(n: number): string {
+  const r = Math.round(n * 1000) / 1000;
+  return String(Object.is(r, -0) ? 0 : r);
+}
+
+function fmtComLang(n: number, casas: number, lang: Lang): string {
+  const s = n.toFixed(casas);
+  return lang === 'en' ? s : s.replace('.', ',');
+}
+
+function fmtCurtoComLang(n: number, lang: Lang): string {
+  const s = String(Number(n.toFixed(2)));
+  return lang === 'en' ? s : s.replace('.', ',');
+}
+
+/** Texto de largura × altura em mm para o símbolo com código. */
+export function textoDimensoesPlaca(larguraMm: number, alturaMm: number): string {
+  return `${fmtCompacto(larguraMm)} × ${fmtCompacto(alturaMm)} mm`;
+}
+
+/** Forma do símbolo com código conforme a altura da base: círculo >= 1,80 m; quadrado <= 0,50 m; losango no meio. */
+export function formaSimboloCodigoPlaca(baseM: number): FormaSimboloCodigoPlaca {
+  if (baseM >= BASE_PLACA_CIRCULO_M) return 'circulo';
+  if (baseM <= BASE_PLACA_QUADRADO_M) return 'quadrado';
+  return 'losango';
+}
+
+const CODIGOS_CURTOS: Readonly<Record<Exclude<ConteudoPlaca, `saida_${string}`>, string>> = {
+  extintor: 'EXT',
+  mangotinho: 'MNG',
+  abrigo_hidrante: 'HID',
+  alarme_sonoro: 'ALM',
+  acionador_alarme: 'ACM',
+  telefone_emergencia: 'TEL',
+  proibido_fumar: 'PFU',
+  proibido_elevador_incendio: 'PEI',
+  risco_choque_eletrico: 'RCE',
+};
+
+/** Código curto do conteúdo para o símbolo da planta. */
+export function codigoPlacaConteudo(conteudo: ConteudoPlaca, lang: Lang = 'pt'): string {
+  if (conteudo.startsWith('saida_')) return textoPadraoPlaca(conteudo, lang);
+  return CODIGOS_CURTOS[conteudo as Exclude<ConteudoPlaca, `saida_${string}`>] ?? conteudo;
+}
+
+/** Símbolo gráfico da seta (texto curto); vazio quando o conteúdo não tem seta. */
+export function simboloSetaPlaca(seta: SetaPlaca): string {
+  switch (seta) {
+    case 'direita': return '→';
+    case 'diag_sup_dir': return '↗';
+    case 'cima': return '↑';
+    case 'diag_sup_esq': return '↖';
+    case 'esquerda': return '←';
+    case 'diag_inf_esq': return '↙';
+    case 'baixo': return '↓';
+    case 'diag_inf_dir': return '↘';
+    case 'escada_subindo': return '↑';
+    case 'escada_descendo': return '↓';
+    default: return '';
+  }
+}
+
+/** Anotação editável da placa iluminada: fluxo (lm), potência (W) e altura (m). */
+export function textoAnotacaoIluminadaPlaca(dados: Pick<DadosPlacaDesenho, 'fluxoLm' | 'potenciaW' | 'alturaAnotacaoM' | 'lang'>): string {
+  const fluxo = fmtCurtoComLang(dados.fluxoLm, dados.lang);
+  const potencia = fmtCurtoComLang(dados.potenciaW, dados.lang);
+  return `${fluxo} lm · ${potencia} W · ${fmtComLang(dados.alturaAnotacaoM, 2, dados.lang)} m`;
+}
+
+/** Ângulo (rad) girado para o texto ficar legível na planta (nunca de cabeça para baixo), na faixa (-π/2, π/2]. */
+export function anguloLeituraPlaca(rad: number): number {
+  const pi = Math.PI;
+  let a = rad % pi;
+  if (a > pi / 2) a -= pi;
+  if (a <= -pi / 2) a += pi;
+  return a;
+}

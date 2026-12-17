@@ -49,6 +49,7 @@ import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 import { projectionStrokes } from './projections.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
+import { ehFamiliaPlacaParametrica } from '@hestia/model';
 
 import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
@@ -654,7 +655,31 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     }
     // Componentes têm categoria própria por disciplina da família (adendo 1 do ADR 0060): o estilo genérico não manda
     // neles; a ocultação da categoria deles já chega por `hidden`.
-    const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale, conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }) });
+    // As placas de sinalização ficam na parede acima do corte (base 1,80–2,30 m): o intervalo de vista não as esconde;
+    // continuam respeitando a categoria oculta, o Hide in View e o meio-tom.
+    let hiddenComponentes = hidden;
+    if (hidden && view) {
+      const copia = new Set(hidden);
+      let mudou = false;
+      for (const e of Object.values(p.elements)) {
+        if (e.kind !== 'component' || !copia.has(e.id)) continue;
+        if (!ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId])) continue;
+        if (view.categoryHidden.has(e.id) || input.hidden?.has(e.id)) continue;
+        copia.delete(e.id);
+        mudou = true;
+      }
+      if (mudou) hiddenComponentes = copia;
+    }
+    const comp = componentsPlanOps(p, input.levelId, theme, hiddenComponentes, style.visual === 'shaded', detail, wire, {
+      zoom: v.zoom,
+      limiar: (z) => limiares.registrar(z),
+      etiquetas: etiquetasMepDe(p.settings),
+      escala: scale,
+      conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }),
+      modoPlaca: planGraphicsOf(p, input.levelId, input.planId).modoPlaca ?? 'deitada',
+      ...(input.planId === undefined ? {} : { planId: input.planId }),
+      ...(input.lang === undefined ? {} : { lang: input.lang }),
+    });
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
     const linhaDeComponente = paint.component.pen?.['component.view'];
