@@ -30,6 +30,17 @@ export function FamiliaFaixaFormas(): ReactElement {
           </button>
         </span>
       ))}
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn"
+          title={`${t('fam_me_criar')}\n— ${t('fam_me_criar_dica')}`}
+          aria-label={t('fam_me_criar')}
+          onClick={() => setErro(criarCorpoNoEditor('malhaEditavel'))}
+        >
+          <Icon name="mesh" size={22} />
+        </button>
+      </span>
       <span className="fam-ferrs-sep" aria-hidden="true" />
       <span className="fam-ferrs-item">
         <button

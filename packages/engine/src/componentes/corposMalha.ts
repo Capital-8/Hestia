@@ -9,6 +9,7 @@ import { malhaVarredura } from './corposMalhaVarredura.ts';
 import { malhaVarreduraMesclada } from './corposMalhaVarreduraMesclada.ts';
 import { malhaImportada } from './corposMalhaImportada.ts';
 import { caixasSobrepoem, subtrairMalha } from './corposCsg.ts';
+import { uvProjecaoCaixa } from './uvCaixa.ts';
 import { aplicarTransformacoesDoItem } from './transformacoesMalha.ts';
 
 /*
@@ -59,36 +60,58 @@ function malhaDoCorpo(corpo: CorpoResolvido): Resultado {
   }
 }
 
+/** Malha do corpo no quadro DELE (sem origem, rotação, deformadores nem cortes): a base da conversão para malha editável. */
+export function malhaLocalDoCorpo(corpo: CorpoResolvido): Resultado {
+  return malhaDoCorpo(corpo);
+}
+
 function acrescentarNoQuadro(destino: Malha, m: Malha, indice: number): void {
   const base = destino.positions.length / 3;
-  for (let i = 0; i < m.positions.length; i++) {
-    destino.positions.push(m.positions[i]!);
-    destino.normals.push(m.normals[i]!);
+  const pos = destino.positions;
+  const nor = destino.normals;
+  const mp = m.positions;
+  const mn = m.normals;
+  for (let i = 0; i < mp.length; i++) pos.push(mp[i]!);
+  for (let i = 0; i < mn.length; i++) nor.push(mn[i]!);
+  const ind = destino.indices;
+  const mi = m.indices;
+  for (let i = 0; i < mi.length; i++) ind.push(base + mi[i]!);
+  const pdt = destino.pecaDoTriangulo;
+  for (let t = 0; t < mi.length / 3; t++) pdt.push(indice);
+  // UV só segue quando é consistente com os vértices; corpos sem UV recebem zeros para o atributo continuar casando.
+  const uvValidos = m.uvs !== undefined && m.uvs.length === (m.positions.length / 3) * 2;
+  if (uvValidos || destino.uvs !== undefined) {
+    destino.uvs ??= new Array<number>(base * 2).fill(0);
+    if (uvValidos) for (const u of m.uvs!) destino.uvs.push(u);
+    else for (let i = 0; i < m.positions.length / 3; i++) destino.uvs.push(0, 0);
   }
-  for (const idx of m.indices) destino.indices.push(base + idx);
-  for (let t = 0; t < m.indices.length / 3; t++) destino.pecaDoTriangulo.push(indice);
 }
 
 function noQuadro(origem: Malha, corpo: CorpoResolvido): Malha {
   const r = corpo.rotacao;
-  const g = (k: number): number => r[k] ?? (k % 4 === 0 ? 1 : 0);
+  // Coeficientes da matriz do quadro, lidos uma vez (mesma ordem de operações que antes: `g(k)` por vértice).
+  const g0 = r[0] ?? 1, g1 = r[1] ?? 0, g2 = r[2] ?? 0;
+  const g3 = r[3] ?? 0, g4 = r[4] ?? 1, g5 = r[5] ?? 0;
+  const g6 = r[6] ?? 0, g7 = r[7] ?? 0, g8 = r[8] ?? 1;
+  const ox = corpo.origem[0], oy = corpo.origem[1], oz = corpo.origem[2];
   const saida = malhaVazia();
-  for (let i = 0; i < origem.positions.length; i += 3) {
-    const x = origem.positions[i]!;
-    const y = origem.positions[i + 1]!;
-    const z = origem.positions[i + 2]!;
-    saida.positions.push(
-      g(0) * x + g(1) * y + g(2) * z + corpo.origem[0],
-      g(3) * x + g(4) * y + g(5) * z + corpo.origem[1],
-      g(6) * x + g(7) * y + g(8) * z + corpo.origem[2],
-    );
-    const nx = origem.normals[i]!;
-    const ny = origem.normals[i + 1]!;
-    const nz = origem.normals[i + 2]!;
-    saida.normals.push(g(0) * nx + g(1) * ny + g(2) * nz, g(3) * nx + g(4) * ny + g(5) * nz, g(6) * nx + g(7) * ny + g(8) * nz);
+  const op = origem.positions;
+  const on = origem.normals;
+  const sp = saida.positions;
+  const sn = saida.normals;
+  for (let i = 0; i < op.length; i += 3) {
+    const x = op[i]!;
+    const y = op[i + 1]!;
+    const z = op[i + 2]!;
+    sp.push(g0 * x + g1 * y + g2 * z + ox, g3 * x + g4 * y + g5 * z + oy, g6 * x + g7 * y + g8 * z + oz);
+    const nx = on[i]!;
+    const ny = on[i + 1]!;
+    const nz = on[i + 2]!;
+    sn.push(g0 * nx + g1 * ny + g2 * nz, g3 * nx + g4 * ny + g5 * nz, g6 * nx + g7 * ny + g8 * nz);
   }
   saida.indices = origem.indices.slice();
   saida.pecaDoTriangulo = origem.pecaDoTriangulo.slice();
+  if (origem.uvs !== undefined) saida.uvs = origem.uvs.slice();
   // Deformadores e cópia de matriz/espelho (0.2.9): a malha chega aqui no quadro do corpo, antes do CSG.
   aplicarTransformacoesDoItem(saida, 0, 0, corpo.transformacao, corpo.deformar);
   return saida;
@@ -124,11 +147,11 @@ function submalhaPorIndice(m: Malha, indice: number): Malha {
       const vi = m.indices[t * 3 + k]!;
       s.positions.push(m.positions[vi * 3]!, m.positions[vi * 3 + 1]!, m.positions[vi * 3 + 2]!);
       s.normals.push(m.normals[vi * 3]!, m.normals[vi * 3 + 1]!, m.normals[vi * 3 + 2]!);
-      if (m.uvs !== undefined) s.uvs = [...(s.uvs ?? []), m.uvs[vi * 2] ?? 0, m.uvs[vi * 2 + 1] ?? 0];
+      if (m.uvs !== undefined) (s.uvs ??= []).push(m.uvs[vi * 2] ?? 0, m.uvs[vi * 2 + 1] ?? 0);
     }
     s.indices.push(base, base + 1, base + 2);
     s.pecaDoTriangulo.push(indice);
-    if (m.faceDoTriangulo !== undefined) s.faceDoTriangulo = [...(s.faceDoTriangulo ?? []), m.faceDoTriangulo[t]!];
+    if (m.faceDoTriangulo !== undefined) (s.faceDoTriangulo ??= []).push(m.faceDoTriangulo[t]!);
   }
   return s;
 }
@@ -179,6 +202,10 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
     if (triangulos > LIMITES_CORPO.triangulosPorCorpo) {
       erros.push(`corpos[${corpo.id}]: ${triangulos} triângulos passam do limite de ${LIMITES_CORPO.triangulosPorCorpo}`);
       return;
+    }
+    // Malha editável: UV de caixa no quadro do corpo (em metros), presa à peça e não ao mundo; vale para materiais em `uv-da-malha`.
+    if (corpo.forma.tipo === 'malha' && corpo.forma.normaisProntas === true && r.malha.uvs === undefined) {
+      r.malha.uvs = uvProjecaoCaixa(r.malha.positions, r.malha.normals);
     }
     const quadro = noQuadro(r.malha, corpo);
     if (corpo.vazio) {

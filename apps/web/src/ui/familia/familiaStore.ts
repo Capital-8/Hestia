@@ -7,6 +7,7 @@ import {
   encontrarVao,
   familiaDaBiblioteca,
   type Catalogo,
+  type MalhaControle,
   type EstiloPorta,
   type Familia,
   type MontagemFrente,
@@ -150,6 +151,8 @@ export interface FamiliaState {
   abaTransformar: AbaTransformar;
   /** Isolar peça no 3D (id da peça; `null` = mostrar todas). */
   isolarPeca: string | null;
+  /** Prévia da malha editável durante o arrasto (fora do histórico: soltar grava UM passo). `null` = sem prévia. */
+  previaMalha: { corpoId: string; malha: MalhaControle } | null;
   /**
    * Peças ocultas só na visualização do editor (as mesmas de Hide in View no projeto). Fora da família e do histórico:
    * duram enquanto o editor estiver aberto e não mudam a lista de peças nem o plano de corte.
@@ -277,6 +280,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     raioX: false,
     abaTransformar: 'deformar',
     isolarPeca: null,
+    previaMalha: null,
     pecasOcultas: [],
     corte: { ativo: false, eixo: 'y', posicao: 0.3 },
     dialogo: null,
@@ -488,6 +492,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
 
 interface CacheResolucao {
   versao: number;
+  previa: FamiliaState['previaMalha'];
   tipoId: string | null;
   valores: Record<string, Valor>;
   /** Versão do projeto: famílias de fora (aninhados) podem mudar com o projeto, não com o histórico da família. */
@@ -502,15 +507,28 @@ function familiaParaResolucao(id: string): Familia | undefined {
   return editor.store.project.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
 }
 
+/** A família com a malha de prévia no lugar da malha do corpo (só em memória); sem prévia, a própria família. */
+function familiaComPrevia(f: Familia, previa: FamiliaState['previaMalha']): Familia {
+  if (previa === null || f.corpos === undefined) return f;
+  return {
+    ...f,
+    corpos: f.corpos.map((c) =>
+      c.id === previa.corpoId && c.forma.tipo === 'malhaEditavel'
+        ? { ...c, forma: { ...c.forma, vertices: previa.malha.vertices, faces: previa.malha.faces, ...(previa.malha.vincos !== undefined ? { vincos: previa.malha.vincos } : {}), ...(previa.malha.materiais !== undefined ? { materiais: previa.malha.materiais } : {}) } }
+        : c,
+    ),
+  };
+}
+
 /** Resolução da família corrente, memoizada por (versão, tipo, valores e projeto): a mesma referência enquanto nada mudar. */
 export function resolucaoCorrente(): ResolucaoFamilia {
   const s = useFamilia.getState();
   const projetoVersao = editor.store.version;
-  if (cache !== null && cache.versao === s.versao && cache.tipoId === s.tipoId && cache.valores === s.valores && cache.projetoVersao === projetoVersao) {
+  if (cache !== null && cache.versao === s.versao && cache.previa === s.previaMalha && cache.tipoId === s.tipoId && cache.valores === s.valores && cache.projetoVersao === projetoVersao) {
     return cache.resolucao;
   }
-  const resolucao = resolverFamilia(s.historico.atual, { tipoId: s.tipoId ?? undefined, valores: s.valores, biblioteca: familiaParaResolucao });
-  cache = { versao: s.versao, tipoId: s.tipoId, valores: s.valores, projetoVersao, resolucao };
+  const resolucao = resolverFamilia(familiaComPrevia(s.historico.atual, s.previaMalha), { tipoId: s.tipoId ?? undefined, valores: s.valores, biblioteca: familiaParaResolucao });
+  cache = { versao: s.versao, previa: s.previaMalha, tipoId: s.tipoId, valores: s.valores, projetoVersao, resolucao };
   return resolucao;
 }
 
@@ -519,5 +537,6 @@ export function useResolucao(): ResolucaoFamilia {
   useFamilia((s) => s.versao);
   useFamilia((s) => s.tipoId);
   useFamilia((s) => s.valores);
+  useFamilia((s) => s.previaMalha);
   return resolucaoCorrente();
 }

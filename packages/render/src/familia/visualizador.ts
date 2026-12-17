@@ -25,6 +25,7 @@ import { conjuntoDoRealce } from './realceGrupo.ts';
 import { DestaqueMaterialPecas } from './destaqueMaterialPecas.ts';
 import { AlcasPeca, type AlvoAlcasPeca, type IdAlcaPeca } from './alcasPeca.ts';
 import { AlcasFamilia, type AlcaFamiliaVisual } from './alcasFamilia.ts';
+import { EditorMalhaNaCena, type DadosEditorMalha } from './editorMalha.ts';
 import { GizmoAninhado, type AlvoComponente3D, type CaixaVisual, type GuiaVisual } from './gizmoAninhado.ts';
 
 /*
@@ -67,6 +68,7 @@ export class VisualizadorFamilia {
   private readonly cameraVista = new THREE.PerspectiveCamera(40, 1, 0.01, 2000);
   private readonly controles: OrbitControls;
   private readonly gizmoAninhado: GizmoAninhado;
+  private readonly editorMalha: EditorMalhaNaCena;
   private readonly alcasPeca: AlcasPeca;
   private readonly alcasFamilia: AlcasFamilia;
   private readonly raiz = new THREE.Group();
@@ -132,6 +134,7 @@ export class VisualizadorFamilia {
     this.texturas = opcoes.texturas ?? null;
     this.fitas = opcoes.fitas ?? {};
     this.gizmoAninhado = new GizmoAninhado(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
+    this.editorMalha = new EditorMalhaNaCena(() => this.agendarDesenho());
     this.alcasPeca = new AlcasPeca(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.alcasFamilia = new AlcasFamilia(this.raiz, this.cameraVista, canvas, () => this.agendarDesenho());
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -148,7 +151,7 @@ export class VisualizadorFamilia {
     const hemisferica = new THREE.HemisphereLight(0xffffff, 0x5a5a5a, 2.2);
     const direcional = new THREE.DirectionalLight(0xffffff, 2.4);
     direcional.position.set(3, -4, 6);
-    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo);
+    this.raiz.add(this.vaosOverlay.grupo, this.corposCena.grupo, this.ligacoesCena.grupo, this.planosCena.grupo, this.editorMalha.grupo);
     this.cena.add(hemisferica, direcional, this.raiz);
 
     canvas.addEventListener('pointerdown', this.aoPointerDown);
@@ -572,6 +575,18 @@ export class VisualizadorFamilia {
   /** NDC da câmera desta vista para o pixel (CSS). */
   ndcDoPonteiro(clientX: number, clientY: number): { x: number; y: number } { return this.gizmoAninhado.ndc(clientX, clientY); }
   camera(): THREE.Camera { return this.cameraVista; }
+  /** Gaiola do editor de malha (arestas, vértices e seleção, em metros na família); `null` esconde. */
+  definirEditorMalha(dados: DadosEditorMalha | null): void { if (!this.destruido) this.editorMalha.definir(dados); }
+  /** Como `projetarPonto`, com a profundidade (NDC z, menor = mais perto da câmera) para escolher o elemento da frente. */
+  projetarPontoComProfundidade(p: readonly [number, number, number]): { x: number; y: number; z: number } | null {
+    this.cameraVista.updateMatrixWorld();
+    const v = new THREE.Vector3(p[0], p[1], p[2]);
+    this.raiz.localToWorld(v);
+    v.project(this.cameraVista);
+    if (!(v.z >= -1 && v.z <= 1)) return null;
+    const r = this.canvas.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height, z: v.z };
+  }
   /** Posição, em pixels CSS dentro do canvas, de um ponto da família (metros); `null` se estiver atrás da câmera. */
   projetarPonto(p: readonly [number, number, number]): { x: number; y: number } | null {
     this.cameraVista.updateMatrixWorld();
@@ -703,6 +718,7 @@ export class VisualizadorFamilia {
     this.controles.removeEventListener('change', this.aoMudarControles);
     this.controles.dispose();
     this.gizmoAninhado.destruir();
+    this.editorMalha.destruir();
     this.alcasPeca.destruir();
     this.alcasFamilia.destruir();
     this.limparPecas();
