@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { frameOfWall } from '@hestia/engine';
+import { frameOfWall, openingPlaneIssues } from '@hestia/engine';
 import { ProjectStore, createEmptyProject, makeWall, view3dOf, type Layer, type Opening, type Project } from '@hestia/model';
 import { outline } from '@hestia/model/src/openingShape.ts';
 import { arcFromSagitta, arcPointAt } from '@hestia/geom';
@@ -118,4 +118,17 @@ describe('encaixe da esquadria curva no furo: folga ≤ 1 mm', () => {
       });
     }
   }
+});
+
+describe('vão em arco que não cabe no plano inclinado (sag 1,5, tilt 15°, w² > 0,4·R)', () => {
+  it('o programa avisa e a esquadria cai no plano vertical: caixilho em prumo dentro do furo, com recuo (não é encaixe de 1 mm)', () => {
+    const p = proj(1.5, 15, 'arco');
+    const avisos = openingPlaneIssues(p, 'pt').map((i) => i.code);
+    expect(avisos).toContain('aberturaPlanoVerticalNoArco');
+    const o = p.elements.o1 as Opening;
+    const f = frameOfWall(p, 'w1')!;
+    const a = caixasEPrismasDaAbertura(p, o, f, 0, 3, view3dOf(p))!;
+    // No plano vertical o furo é cisalhado pelo mapa da parede e o caixilho fica em prumo: a folga é o recuo (≤ h·tanθ), nunca maior.
+    expect(folgaMaxima(p, o, a)).toBeLessThan(1.6 * Math.tan((15 * Math.PI) / 180) + 0.02);
+  });
 });

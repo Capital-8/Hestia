@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { OpeningGeometry } from '@hestia/engine';
+import { refDaEsquadriaInclinada, type OpeningGeometry } from '@hestia/engine';
 import type { Project } from '@hestia/model';
 import { caixaDaPeca, deslocamentoDaPeca } from './geometriaPeca3d.ts';
 import type { OpeningPiece } from './openingParts.ts';
@@ -19,19 +19,8 @@ export function referencialDaEsquadria(p: Project, g: OpeningGeometry, pecas: re
   const w = p.elements[g.hostId];
   const tilt = w && w.kind === 'wall' ? w.tilt : undefined;
   if (!tilt) return null;
-  const th = (tilt * Math.PI) / 180;
-  const tn = Math.tan(th);
-  const cs = Math.cos(th);
-  if (g.tiltPlane === 'inclinado') {
-    return new THREE.Matrix4().makeTranslation(0, g.sill * tn, 0).multiply(new THREE.Matrix4().makeRotationX(-th));
-  }
-  const sgn = th >= 0 ? 1 : -1;
-  // Ponta da peça rumo à face de ancoragem (maior sgn·y + d/2): é ela que encosta na face.
-  let ponta = 0;
-  for (const piece of pecas) {
-    const b = caixaDaPeca(piece);
-    const dy = deslocamentoDaPeca(piece).dy;
-    ponta = Math.max(ponta, sgn > 0 ? b.s1 + dy : -(b.s0 + dy));
-  }
-  return new THREE.Matrix4().makeTranslation(0, g.sill * tn + sgn * (g.thickness / (2 * cs) - ponta), 0);
+  // A lei é a do motor (`refDaEsquadriaInclinada`), a mesma que o IFC usa.
+  const r = refDaEsquadriaInclinada(tilt, g.tiltPlane === 'inclinado' ? 'inclinado' : 'vertical', g.sill, g.thickness, pecas.map((piece) => ({ s0: caixaDaPeca(piece).s0, s1: caixaDaPeca(piece).s1, dy: deslocamentoDaPeca(piece).dy })));
+  if (!r) return null;
+  return new THREE.Matrix4().makeTranslation(0, r.ty, 0).multiply(new THREE.Matrix4().makeRotationX(r.rx));
 }

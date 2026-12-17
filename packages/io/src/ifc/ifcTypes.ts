@@ -86,6 +86,8 @@ export interface IfcOpeningGeo {
    * peças em caixa saem varridos ao longo do arco (ver `ifcOpeningCurva.ts`).
    */
   curva?: { radius: number; k: number; tn: number; sill: number };
+  /** Parede inclinada: inclinação (graus) e plano da esquadria (o mesmo do 3D). Com ela o vazio e as peças saem em Brep, no referencial do 3D. */
+  inclinacao?: { tilt: number; plano: 'inclinado' | 'vertical'; sill: number };
   /**
    * Forma do vão (arco, abatido, ogival, círculo), já dimensionada pelo vão bruto (`openingShapeOf`). Ausente = retângulo
    * `roughWidth` × `roughHeight`, como sempre. Com forma, o vazio segue o contorno no peitoril (`sillZ`).

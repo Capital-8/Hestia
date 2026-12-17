@@ -191,6 +191,20 @@ function fronteirasDoNo(nodes: readonly NodeWarp[]): Array<[Vec2, Vec2]> {
   }
   return segs;
 }
+/**
+ * Tira os anéis degenerados (menos de 3 vértices ou área nula) que a soldagem e a união deixam numa faixa, como o segmento de
+ * 9 cm que sobrava na faixa acima da porta em arco: ele põe a mesma aresta nos dois sentidos, as faces laterais se anulam entre
+ * si e abrem a face vizinha (resíduo de vetor-área). Um polígono sem anel externo válido sai inteiro.
+ */
+function semAneisDegenerados(poly: MultiPolygon): MultiPolygon {
+  const area = (r: Vec2[]): number => {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!; a += p.x * q.y - q.x * p.y; }
+    return Math.abs(a) / 2;
+  };
+  const valido = (r: Vec2[]): boolean => r.length >= 3 && area(r) > 1e-10;
+  return poly.map((pl) => (pl[0] && valido(pl[0]) ? pl.filter((r, i) => i === 0 || valido(r)) : [])).filter((pl) => pl.length > 0);
+}
 function refinaNo(poly: MultiPolygon, segs: ReadonlyArray<[Vec2, Vec2]>): MultiPolygon {
   if (!segs.length) return poly;
   return poly.map((pl) => pl.map((ring) => {
@@ -316,7 +330,7 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
   const cuts = rw.tiltCuts ?? [];
   const zOf = (v: Vec2, z: number): number => (cuts.length ? tiltCutZ(cuts, v.x, v.y, z) : z);
   const fronteiras = join?.all.nodes ? fronteirasDoNo(join.all.nodes) : [];
-  const cleaned = weldBands(weldBands(bands, SOLDA_INCLINADA).map((x) => ({ ...x, poly: refinaNo(union(x.poly), fronteiras) })), SOLDA_INCLINADA);
+  const cleaned = weldBands(weldBands(bands, SOLDA_INCLINADA).map((x) => ({ ...x, poly: refinaNo(union(x.poly), fronteiras) })), SOLDA_INCLINADA).map((x) => ({ ...x, poly: semAneisDegenerados(x.poly) })).filter((x) => x.poly.length > 0);
   // `onEdge` pede os vértices da mesma cota para cada aresta lateral: montar a lista uma vez por cota (antes: a cada aresta).
   const vertsMemo = new Map<number, Vec2[]>();
   const vertsAt = (z: number): Vec2[] => {

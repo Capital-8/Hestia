@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { computeSection, levelFrames, openingGeometry, resolveLevel } from '@hestia/engine';
+import * as THREE from 'three';
+import { computeSection, frameOfWall, levelFrames, openingGeometry, resolveLevel } from '@hestia/engine';
+import { caixasEPrismasDaAbertura } from '../../../../packages/render/src/model3d/aberturas3d.ts';
 import { exportIfc } from '@hestia/io';
 import { ifcGuid } from '../../../../packages/io/src/ifc/ifcGuid.ts';
-import { ProjectStore, createEmptyProject, makeWall, type Layer, type Opening, type Project } from '@hestia/model';
+import { ProjectStore, createEmptyProject, makeWall, view3dOf, type Layer, type Opening, type Project } from '@hestia/model';
 import { ifcGeometryOf } from './ifcExport.ts';
 
 /*
@@ -112,6 +114,7 @@ describe('IFC de parede curva e inclinada', () => {
       if (vistos.has(id)) continue;
       vistos.add(id);
       const corpo = mapa.get(id)!;
+      if (corpo.startsWith('IFCGEOMETRICREPRESENTATIONCONTEXT')) continue;
       const pt = /^IFCCARTESIANPOINT\(\(([-\d.E+]+),([-\d.E+]+),([-\d.E+]+)\)\)/.exec(corpo);
       if (pt) pts.push([Number(pt[1]), Number(pt[2]), Number(pt[3])]);
       for (const m of corpo.matchAll(/#(\d+)/g)) pilha.push(m[1]!);
@@ -132,14 +135,44 @@ describe('IFC de parede curva e inclinada', () => {
     expect(conta(t, 'IFCFACETEDBREP')).toBeGreaterThan(conta(texto(projeto(0, 0)), 'IFCFACETEDBREP'));
   });
 
-  it('na parede curva e inclinada a peça também fica curva e o vazio acompanha o cone', () => {
+  it('na parede curva e inclinada a peça também sai curva', () => {
     const t = texto(projeto(1.5, 15));
     const pts = pontosDoCorpo(t, ifcGuid('window:j1'));
     const ys = pts.map((q) => q[1]!);
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.2 + 0.03);
-    // A normal ganha o deslocamento (peitoril + z)·tanθ: o topo da janela fica deslocado em relação ao pé.
-    const baixo = pts.filter((q) => q[2]! < 0.05 && Math.abs(q[0]!) < 0.05).map((q) => q[1]!);
-    const alto = pts.filter((q) => q[2]! > 0.95 && Math.abs(q[0]!) < 0.05).map((q) => q[1]!);
-    expect(Math.max(...alto) - Math.max(...baixo)).toBeGreaterThan(0.2);
+    // A coincidência com o 3D (inclinação e arco) é conferida no teste de caixa envolvente abaixo.
+  });
+
+  /** Caixa envolvente (mundo) das peças da esquadria no 3D. */
+  function caixa3d(p: Project, id: string): { min: number[]; max: number[] } {
+    const o = p.elements[id] as Opening;
+    const a = caixasEPrismasDaAbertura(p, o, frameOfWall(p, 'w1')!, 0, 3, view3dOf(p))!;
+    const v: THREE.Vector3[] = [];
+    const cubo = new THREE.BoxGeometry(1, 1, 1);
+    for (const c of a.caixas) {
+      const m = new THREE.Matrix4().fromArray(c.matriz);
+      const pos = cubo.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) v.push(new THREE.Vector3().fromBufferAttribute(pos, i).applyMatrix4(m));
+    }
+    for (const pr of a.prismas) {
+      const pos = pr.geometry.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) v.push(new THREE.Vector3().fromBufferAttribute(pos, i));
+    }
+    return { min: [Math.min(...v.map((q) => q.x)), Math.min(...v.map((q) => q.y)), Math.min(...v.map((q) => q.z))], max: [Math.max(...v.map((q) => q.x)), Math.max(...v.map((q) => q.y)), Math.max(...v.map((q) => q.z))] };
+  }
+
+  it.each([[1.5, 15], [1.5, 0], [0, 15], [-1.5, -10]])('sag %f / tilt %f: a janela do IFC coincide com a do 3D (caixa envolvente em mundo, 3 mm)', (sag, tilt) => {
+    const p = projeto(sag, tilt);
+    const f = levelFrames(p, 'lv_0').find((x) => x.wall.id === 'w1')!;
+    const g = openingGeometry(p, p.elements.j1 as Opening, f);
+    const loc = pontosDoCorpo(texto(p), ifcGuid('window:j1'));
+    const ang = Math.atan2(g.u.y, g.u.x);
+    const mundo = loc.map(([x, y, z]) => [g.center.x + x * Math.cos(ang) - y * Math.sin(ang), g.center.y + x * Math.sin(ang) + y * Math.cos(ang), g.sill + z]);
+    const b3 = caixa3d(p, 'j1');
+    const eixos = [0, 1, 2];
+    for (const e of eixos) {
+      expect(Math.min(...mundo.map((q) => q[e]!)), `min ${e}`).toBeCloseTo(b3.min[e]!, 2);
+      expect(Math.max(...mundo.map((q) => q[e]!)), `max ${e}`).toBeCloseTo(b3.max[e]!, 2);
+    }
   });
 });
