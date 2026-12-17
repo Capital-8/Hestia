@@ -313,7 +313,7 @@ fn eval_ddgi(world_pos: vec3<f32>, normal: vec3<f32>, geom_n: vec3<f32>, view: v
 }
 
 // Amostras por célula a partir das quais a coleta por raio substitui de todo as sondas.
-const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 4.0;
+const IDLE_DIFFUSE_FULL_SAMPLES: f32 = 8.0;
 
 // Irradiância da coleta no repouso, reamostrada das 4 células vizinhas no mesmo plano. `a` = confiança.
 fn idle_diffuse_at(coord: vec2<i32>, world: vec3<f32>, geom_n: vec3<f32>) -> vec4<f32> {

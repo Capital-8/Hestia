@@ -185,22 +185,24 @@ fn sky_seen_uv(dir: vec3<f32>) -> vec2<f32> {
     return clamp(vec2<f32>(0.5 * (o.x + o.y) + 0.5, 0.5 * (o.x - o.y) + 0.5), vec2<f32>(0.0), vec2<f32>(1.0));
 }
 
-// Reflexo traçado no repouso para a lâmina a `dist` m da câmera, suavizado em 3×3 válido. `a` = validade.
+// Reflexo traçado no repouso para a lâmina a `dist` m da câmera, suavizado em 3×3 válido (tolera planos inclinados sem cruzar bordas).
 fn idle_specular_at(coord: vec2<i32>, dist: f32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(idle_specular));
     if (dims.x < 2 || coord.x >= dims.x || coord.y >= dims.y) {
         return vec4<f32>(0.0);
     }
     let max_c = dims - vec2<i32>(1);
-    let dist_tol = 0.02 + 0.015 * abs(dist);
+    let dist_tol = 0.06 + 0.05 * abs(dist);
+    let sigma_d = 0.04 + 0.03 * abs(dist);
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
         for (var dx = -1; dx <= 1; dx = dx + 1) {
             let s = textureLoad(idle_specular, clamp(coord + vec2<i32>(dx, dy), vec2<i32>(0), max_c), 0);
-            if (s.a > 0.0 && abs(s.a - dist) <= dist_tol) {
+            let dd = abs(s.a - dist);
+            if (s.a > 0.0 && dd <= dist_tol) {
                 let d2 = dx * dx + dy * dy;
-                let w = select(select(1.0, 2.0, d2 == 0), 0.5, d2 == 2);
+                let w = select(select(1.0, 2.0, d2 == 0), 0.5, d2 == 2) * exp(-dd / sigma_d);
                 sum = sum + s.rgb * w;
                 w_sum = w_sum + w;
             }
