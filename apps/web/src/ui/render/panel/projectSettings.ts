@@ -38,6 +38,7 @@ import {
   type RenderPhotoSettings,
   type RenderShadowsSettings,
   type RenderSkyScenePresetId,
+  type RenderSkybox,
   type RenderSunSettings,
   type RenderTextureQuality,
   type RenderTexturesSettings,
@@ -55,6 +56,11 @@ export function shadowsPatch(patch: Partial<RenderShadowsSettings>): RenderDeepP
 
 export function groundPatch(patch: Partial<RenderGroundSettings>): RenderDeepPartial<ProjectRender> {
   return { ground: patch };
+}
+
+/** Patch do fundo HDRI 360 (`Project.render.atmosphere.sky.skybox`, 0.3.0). */
+export function skyboxPatch(patch: Partial<RenderSkybox>): RenderDeepPartial<ProjectRender> {
+  return { atmosphere: { sky: { skybox: patch } } };
 }
 
 /** Campos de Sol e localização editáveis no painel (W10a; `UI §7.4`). */

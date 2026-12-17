@@ -538,3 +538,128 @@ export async function prepararTexturas<T extends ConteudoComTexturas>(
   const comBlocos = project ? await prepararTexturasEmbutidas(comProcedurais, project, deps) : comProcedurais;
   return prepararTexturasDoCatalogo(comBlocos, deps);
 }
+
+/** Converte canal sRGB de 8 bits (0..255) para luminância linear (0..1). */
+export function srgbByteToLinear(byte: number): number {
+  const c = Math.max(0, Math.min(255, byte)) / 255;
+  return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+/**
+ * Codifica matriz RGBA em ponto flutuante linear num arquivo `.hdr` RGBE sem compressão, compatível
+ * diretamente com o decodificador do núcleo de renderização.
+ */
+export function encodeRgbeHdr(width: number, height: number, rgbaLinear: Float32Array): Uint8Array {
+  if (!Number.isInteger(width) || !Number.isInteger(height) || width <= 0 || height <= 0) {
+    throw new Error('dimensões inválidas para HDRI');
+  }
+  const pixelCount = width * height;
+  if (rgbaLinear.length < pixelCount * 4) {
+    throw new Error('buffer RGBA insuficiente para HDRI');
+  }
+  const headerText = `#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y ${height} +X ${width}\n`;
+  const headerBytes = new TextEncoder().encode(headerText);
+  const out = new Uint8Array(headerBytes.length + pixelCount * 4);
+  out.set(headerBytes, 0);
+
+  let dst = headerBytes.length;
+  for (let i = 0; i < pixelCount; i += 1) {
+    const src = i * 4;
+    const r0 = rgbaLinear[src] ?? 0;
+    const g0 = rgbaLinear[src + 1] ?? 0;
+    const b0 = rgbaLinear[src + 2] ?? 0;
+    const r = Math.max(0, Number.isFinite(r0) ? r0 : 0);
+    const g = Math.max(0, Number.isFinite(g0) ? g0 : 0);
+    const b = Math.max(0, Number.isFinite(b0) ? b0 : 0);
+    const peak = Math.max(r, g, b);
+    if (peak < 1e-32) {
+      out[dst] = 0;
+      out[dst + 1] = 0;
+      out[dst + 2] = 0;
+      out[dst + 3] = 0;
+    } else {
+      const exp = Math.floor(Math.log2(peak)) + 1;
+      const scale = Math.pow(2, -exp) * 256;
+      out[dst] = Math.min(255, Math.max(0, Math.floor(r * scale)));
+      out[dst + 1] = Math.min(255, Math.max(0, Math.floor(g * scale)));
+      out[dst + 2] = Math.min(255, Math.max(0, Math.floor(b * scale)));
+      out[dst + 3] = Math.min(255, Math.max(0, exp + 128));
+    }
+    dst += 4;
+  }
+  return out;
+}
+
+/** Converte pixels sRGB de 8 bits (canvas `RGBA`) para bytes `.hdr` RGBE lineares. */
+export function rgba8ToRgbeHdr(width: number, height: number, rgba8: Uint8ClampedArray): Uint8Array {
+  const pixelCount = width * height;
+  if (rgba8.length < pixelCount * 4) {
+    throw new Error('buffer RGBA8 insuficiente para HDRI');
+  }
+  const linear = new Float32Array(pixelCount * 4);
+  for (let i = 0; i < pixelCount; i += 1) {
+    const o = i * 4;
+    linear[o] = srgbByteToLinear(rgba8[o] ?? 0);
+    linear[o + 1] = srgbByteToLinear(rgba8[o + 1] ?? 0);
+    linear[o + 2] = srgbByteToLinear(rgba8[o + 2] ?? 0);
+    linear[o + 3] = 1;
+  }
+  return encodeRgbeHdr(width, height, linear);
+}
+
+function nomeHdriSeguro(original: string, forHdrExt: boolean): string {
+  const base = original.replace(/\.[a-z0-9]+$/i, '').toLowerCase();
+  const slug = base.replace(/[^a-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'panorama';
+  const extOriginal = original.toLowerCase().endsWith('.exr') ? '.exr' : '.hdr';
+  const ext = forHdrExt ? '.hdr' : extOriginal;
+  return `hdri-${slug.slice(0, 48)}${ext}`;
+}
+
+/** Decodifica PNG/JPEG/WebP para pixels RGBA8 usando o ambiente DOM do navegador. */
+async function decodificarImagemNavegador(file: File): Promise<{ width: number; height: number; rgba8: Uint8ClampedArray }> {
+  if (typeof createImageBitmap !== 'function' || typeof document === 'undefined') {
+    throw new Error('conversão de PNG/JPEG para HDRI requer o ambiente gráfico do aplicativo');
+  }
+  const bitmap = await createImageBitmap(file);
+  try {
+    const canvas = document.createElement('canvas');
+    canvas.width = bitmap.width;
+    canvas.height = bitmap.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('contexto 2D indisponível para converter imagem HDRI');
+    ctx.drawImage(bitmap, 0, 0);
+    const imgData = ctx.getImageData(0, 0, bitmap.width, bitmap.height);
+    return { width: bitmap.width, height: bitmap.height, rgba8: imgData.data };
+  } finally {
+    bitmap.close();
+  }
+}
+
+/**
+ * Grava um mapa 360 equiretangular no cache do desktop. Arquivos `.hdr`/`.exr` vão intactos; `.png`/`.jpg`
+ * são convertidos no cliente para `.hdr` RGBE linear para manter o contrato do protocolo de renderização.
+ */
+export async function salvarHdriNoDesktop(
+  file: File,
+  gravar: GravadorDeTextura = gravarTexturaNoDesktop,
+): Promise<{ file: string; hash: string }> {
+  const lower = file.name.toLowerCase();
+  const isNativeHdr = lower.endsWith('.hdr') || lower.endsWith('.exr');
+  const isLdrPanorama = lower.endsWith('.png') || lower.endsWith('.jpg') || lower.endsWith('.jpeg') || lower.endsWith('.webp');
+  if (!isNativeHdr && !isLdrPanorama) {
+    throw new Error('formato de HDRI não suportado (use .hdr, .exr, .png ou .jpg)');
+  }
+
+  let nome: string;
+  let bytes: Uint8Array;
+  if (isNativeHdr) {
+    nome = nomeHdriSeguro(file.name, false);
+    bytes = new Uint8Array(await file.arrayBuffer());
+  } else {
+    nome = nomeHdriSeguro(file.name, true);
+    const decoded = await decodificarImagemNavegador(file);
+    bytes = rgba8ToRgbeHdr(decoded.width, decoded.height, decoded.rgba8);
+  }
+  const resposta = await gravar(nome, bytes);
+  return { file: nome, hash: hashDoContrato(resposta.blake3) };
+}

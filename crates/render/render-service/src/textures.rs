@@ -215,6 +215,12 @@ impl TextureLoader {
         self.attempted.clear();
     }
 
+    /// Raízes de textura atualmente configuradas.
+    #[must_use]
+    pub fn roots(&self) -> &[PathBuf] {
+        &self.roots
+    }
+
     /// `true` se a textura `id` está carregada com o hash `hash`.
     #[must_use]
     pub fn is_loaded(&self, id: &str, hash: &str) -> bool {

@@ -28,6 +28,8 @@ pub mod clouds_cpu;
 pub mod fog;
 pub mod fog_cpu;
 pub mod gpu_params;
+pub mod hdri;
+pub mod hdri_gpu;
 pub mod ibl;
 pub mod ibl_cpu;
 pub mod moon_textures;
