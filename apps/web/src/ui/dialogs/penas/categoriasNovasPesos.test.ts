@@ -4,18 +4,18 @@ import { renderToStaticMarkup } from 'react-dom/server';
 
 // `useProject` depende de useSyncExternalStore (sem obtentor para o servidor). A renderização estática lê o projeto
 // direto do store; o resto do controlador (e o `editor` real) continua igual.
-vi.mock('../../editor/controller.ts', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../editor/controller.ts')>();
+vi.mock('../../../editor/controller.ts', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../../editor/controller.ts')>();
   return { ...actual, useProject: () => actual.editor.store.project, useProjectVersion: () => 0 };
 });
 
 import { createEmptyProject, graphicsOf, type GraphicsCategory } from '@hestia/model';
-import { editor } from '../../editor/controller.ts';
-import { editProjectGraphics, type ProjectGraphicsPatch } from '../../editor/graphicsActions.ts';
-import { useI18n } from '../../editor/i18n.ts';
-import { LineWeightsDialog } from './LineWeightsDialog.tsx';
+import { editor } from '../../../editor/controller.ts';
+import { editProjectGraphics, type ProjectGraphicsPatch } from '../../../editor/graphicsActions.ts';
+import { useI18n } from '../../../editor/i18n.ts';
+import { PenasAvancado } from './PenasAvancado.tsx';
 
-const html = (): string => renderToStaticMarkup(createElement(LineWeightsDialog));
+const html = (): string => renderToStaticMarkup(createElement(PenasAvancado));
 
 /** Categorias novas, rótulo PT e pesos padrão escritos à mão. */
 const NOVAS: Array<[GraphicsCategory, string, number, number]> = [
@@ -45,7 +45,7 @@ const EDICOES: Array<[GraphicsCategory, number, number]> = [
 
 const pesoId = (c: GraphicsCategory, key: 'cutWeight' | 'projectionWeight'): string => `id="lwc-${c}-${key}"`;
 
-describe('diálogo de pesos de linha lista e edita as categorias novas (etapa 4.5d)', () => {
+describe('aba Avançado da janela de penas lista e edita as categorias novas (etapa 4.5d)', () => {
   beforeEach(() => {
     useI18n.setState({ lang: 'pt' });
     editor.load(createEmptyProject(), 'teste.hestia.json');

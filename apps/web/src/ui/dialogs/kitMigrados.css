@@ -21,18 +21,6 @@
 /* ---- OtherDialogs ---- */
 .lv-row-sel { background: var(--sel-bg, var(--accent-soft)); }
 
-/* ---- PenSetsDialog ---- */
-.pens-card { border: 1px solid var(--line-strong); border-radius: 4px; padding: 8px 10px; }
-.pens-card.atual { border-color: var(--accent); background: var(--accent-soft); }
-.pens-card-head { display: flex; align-items: center; gap: 8px; }
-.pens-card-head-baseline { display: flex; align-items: baseline; gap: 8px; }
-.pens-card-note { margin: 4px 0 0; font-size: 12px; }
-.pens-card-desc { margin: 4px 0; }
-.pens-section-title { font-size: 12px; margin: 12px 0 6px; }
-.pens-empty { margin: 0 0 8px; }
-.pens-input { flex: 1; min-width: 0; }
-.pens-custom { margin: 0 0 8px; }
-.pens-new-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
 
 /* ---- PluginBatchPreviewDialog ---- */
 .plugin-error-list { color: var(--danger); }

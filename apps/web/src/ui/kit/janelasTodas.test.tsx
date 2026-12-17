@@ -53,7 +53,7 @@ import { GuardaCorpoScheduleDialog } from '../dialogs/GuardaCorpoScheduleDialog.
 import { HostedLossDialog } from '../dialogs/HostedLossDialog.tsx';
 import { ImportCadDialog } from '../dialogs/ImportCadDialog.tsx';
 import { ImportFurnitureDialog } from '../dialogs/ImportFurnitureDialog.tsx';
-import { LineWeightsDialog } from '../dialogs/LineWeightsDialog.tsx';
+import { PenasDialog } from '../dialogs/penas/PenasDialog.tsx';
 import { ManageCadDialog } from '../dialogs/ManageCadDialog.tsx';
 import { MassParedesDialog } from '../dialogs/MassParedesDialog.tsx';
 import { MassPisosDialog } from '../dialogs/MassPisosDialog.tsx';
@@ -73,8 +73,6 @@ import { QuantitativosHidraulicosDialog } from '../dialogs/QuantitativosHidrauli
 import { RedeDiagnosticoDialog } from '../dialogs/RedeDiagnosticoDialog.tsx';
 import { OptionalComponentsDialog } from '../dialogs/OptionalComponentsDialog.tsx';
 import { LevelsDialog, OpeningTypeDialog, ShortcutsDialog, StartDialog } from '../dialogs/OtherDialogs.tsx';
-import { PenSetsDialog } from '../dialogs/PenSetsDialog.tsx';
-import { LineStylesDialog } from '../dialogs/LineStylesDialog.tsx';
 import { PluginResultDialog } from '../dialogs/PluginResultDialog.tsx';
 import { PublishDialog } from '../dialogs/PublishDialog.tsx';
 import { RampScheduleDialog } from '../dialogs/RampScheduleDialog.tsx';
@@ -238,9 +236,7 @@ function casos(): Caso[] {
     // Diálogos novos da 0.2.9 (#64b projeções, #68 tipos de região), registrados no inventário (dono 10/12).
     { nome: 'projections', el: () => h(ProjectionsDialog, { target: planDialogTarget('lv_0') }) },
     { nome: 'filledRegionTypes', el: () => h(FilledRegionTypesDialog) },
-    { nome: 'lineWeights', el: () => h(LineWeightsDialog) },
-    { nome: 'penSets', el: () => h(PenSetsDialog) },
-    { nome: 'lineStyles', el: () => h(LineStylesDialog) },
+    { nome: 'penas', el: () => h(PenasDialog) },
     { nome: 'dxfLayers', el: () => h(DxfExportDialog) },
     { nome: 'importCad', el: () => h(ImportCadDialog) },
     { nome: 'importFurniture', el: () => h(ImportFurnitureDialog, { importFn: (() => Promise.reject(new Error('x'))) as never }) },
