@@ -12,8 +12,9 @@ import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRI
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { combinacoesPlaca, dadosPlacaDesenho, ehFamiliaPlacaParametrica } from '@hestia/model';
+import { dadosAnotacaoEmergencia, dadosPlacaDesenho, desenharChamadaPreventivo, ehFamiliaPlacaParametrica, ehFamiliaPreventivoComChamada, itensLegendaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta } from './planPlacas.ts';
+import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -322,27 +323,23 @@ export function componentsPlanOps(
   const etq: EtiquetaMep[] = [];
   const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   const zNivel = levelElevation(p, levelId);
-  // Placas de sinalização: a chamada numerada usa o mesmo número da legenda da vista (combinações do nível).
-  const numeroDasPlacas = new Map<string, number>();
-  const temPlaca = Object.values(p.componentFamilies ?? {}).some((f) => ehFamiliaPlacaParametrica(f));
-  if (temPlaca) {
-    for (const comb of combinacoesPlaca(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }) })) {
-      for (const id of comb.componentes) numeroDasPlacas.set(id, comb.numero);
-    }
-  }
+  // Legenda numerada única: o mesmo número vale para a chamada na planta, a legenda e o quantitativo (placas inclusas).
+  const lang = tubo.lang ?? p.lang ?? 'pt';
+  const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
+  const numeros = new Map<string, number>();
+  const itensLegenda = itensLegendaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
+  for (const item of itensLegenda) for (const id of item.componentes) numeros.set(id, item.numero);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
       const familia = p.componentFamilies?.[e.familyId];
       if (ehFamiliaPlacaParametrica(familia)) {
-        const lang = tubo.lang ?? p.lang ?? 'pt';
         const dados = dadosPlacaDesenho(familia!, resolverComponente(p, e).env, lang);
         if (dados) {
-          const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
           const des = desenhoPlacaEmPlanta(e, dados, {
             escala,
             ...(tubo.modoPlaca === undefined ? {} : { modo: tubo.modoPlaca }),
-            numero: numeroDasPlacas.get(e.id) ?? 1,
+            numero: numeros.get(e.id) ?? 1,
             theme,
             lang,
           });
@@ -354,6 +351,27 @@ export function componentsPlanOps(
       }
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
+      if (ehFamiliaPreventivoComChamada(e.familyId)) {
+        const res = resolverComponente(p, e);
+        const caixa = caixaDoComponente(p, e, res);
+        const ancora: [number, number] = caixa
+          ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
+          : [e.x, e.y];
+        const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
+        const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
+        const chamada = desenharChamadaPreventivo(e, {
+          ancora,
+          escala,
+          numero: numeros.get(e.id) ?? 1,
+          lang,
+          corTinta: theme.ink,
+          anotacao,
+        });
+        const ops = chamadaPreventivoEmPlanta(chamada, { escala, theme });
+        fills.push(...ops.fills);
+        strokes.push(...ops.strokes);
+        labels.push(...ops.labels);
+      }
     } else if (p.componentFamilies?.[e.familyId]?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }

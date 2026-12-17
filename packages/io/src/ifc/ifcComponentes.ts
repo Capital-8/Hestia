@@ -1,7 +1,11 @@
 import {
   classeIfcDaFamilia,
+  dadosAnotacaoEmergencia,
   dadosPlacaDesenho,
   ehFamiliaPlacaParametrica,
+  ehFamiliaPreventivoComChamada,
+  numeroChamadaPreventivo,
+  textoAnotacaoEmergencia,
   isComponent,
   levelElevation,
   MAPA_ACABAMENTOS,
@@ -30,9 +34,11 @@ import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 const PSET_NAME = 'Hestia_Componente';
 /** Property set dos dados próprios da placa de sinalização (conteúdo, textos, tecnologia, tamanho e altura). */
 export const PSET_PLACA = 'Hestia_Placa';
+/** Property set dos dados próprios dos itens do preventivo (número da chamada e anotação de emergência). */
+export const PSET_PREVENTIVO = 'Hestia_Preventivo';
 
 /** Propriedades da placa para o IFC: conteúdo, textos, modo, tecnologia, face, montagem, tamanho, altura e anotação. */
-export function propriedadesDaPlaca(d: DadosPlacaDesenho): Array<[string, PropValue]> {
+export function propriedadesDaPlaca(d: DadosPlacaDesenho, numeroChamada?: number): Array<[string, PropValue]> {
   const props: Array<[string, PropValue]> = [
     ['Conteudo', d.conteudo],
     ['Texto', d.texto],
@@ -49,6 +55,7 @@ export function propriedadesDaPlaca(d: DadosPlacaDesenho): Array<[string, PropVa
     ['Potencia', d.potenciaW],
   ];
   if (d.seta !== null) props.push(['Seta', d.seta]);
+  if (numeroChamada !== undefined) props.push(['NumeroChamada', numeroChamada]);
   return props;
 }
 
@@ -396,9 +403,27 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
   ]);
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
+  const numeroChamada = numeroChamadaPreventivo(c.p, comp.id, { levelId: comp.levelId });
   if (familia && ehFamiliaPlacaParametrica(familia)) {
     const dados = dadosPlacaDesenho(familia, res.env, langOf(c));
-    if (dados) addPropertySet(c, `pset:placa:${comp.id}`, PSET_PLACA, propriedadesDaPlaca(dados), produto);
+    if (dados) addPropertySet(c, `pset:placa:${comp.id}`, PSET_PLACA, propriedadesDaPlaca(dados, numeroChamada ?? undefined), produto);
+  } else if (familia && ehFamiliaPreventivoComChamada(comp.familyId)) {
+    const props: Array<[string, PropValue]> = [
+      ['Familia', comp.familyId],
+      ['Tipo', comp.typeId ?? 'padrao'],
+      ['NumeroChamada', numeroChamada ?? 0],
+    ];
+    const dadosEmerg = dadosAnotacaoEmergencia(familia, res.env, langOf(c));
+    if (dadosEmerg) {
+      props.push(
+        ['NivelIluminacao', dadosEmerg.nivelLx],
+        ['Potencia', dadosEmerg.potenciaW],
+        ['AlturaAnotacao', Number(dadosEmerg.alturaM.toFixed(3))],
+        ['MostrarAnotacao', dadosEmerg.mostrar],
+        ['Anotacao', textoAnotacaoEmergencia(dadosEmerg, langOf(c))],
+      );
+    }
+    addPropertySet(c, `pset:preventivo:${comp.id}`, PSET_PREVENTIVO, props, produto);
   }
   if (familia) addTipoDoComponente(c, comp, familia, classe, res, produto, tipos);
   addPortas(c, comp, res, st, produto, portas, classe);

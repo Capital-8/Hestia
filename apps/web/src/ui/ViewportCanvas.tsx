@@ -94,6 +94,7 @@ import {
 import { previaDoComponenteEmPlanta } from './viewport/previaInsercaoBloco.ts';
 import { useFamilia } from './familia/familiaStore.ts';
 import { usePreventivoUi } from './preventivo/preventivoStore.ts';
+import { moverChamadaPreventivo, pickChamadaPreventivo } from './preventivo/chamadasPreventivo.ts';
 import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
 import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
@@ -1008,7 +1009,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const pointers = useRef(new Map<number, Pt>());
   /** `pick`: o ponteiro foi o botão esquerdo sem Espaço, então um clique sem arrasto na vista 3D escolhe um elemento (Shift pode ser pan). */
   /** `shiftPending`: Shift com ferramenta de desenho na planta; sem arrasto é clique com shift (trava ortogonal), com arrasto vira pan. */
-  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
+  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'chamada' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
+  /** Chamada numerada do preventivo em arrasto: componente, sessão única de desfazer e ponto de partida. */
+  const chamadaDrag = useRef<{ id: Id; sessao: object; start: Pt } | null>(null);
   // ---- gesto coalescido (WP-A1): os deltas do ponteiro viram UM orbit/pan e UM `previewTick` por quadro ----
   /** Órbita: acumula os deslocamentos e aplica a soma no quadro (nunca um `orbit()` por evento). */
   const orbitaRaf = useRef<CoalescedorDeDeltas | null>(null);
@@ -1746,6 +1749,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       drag.current = { mode: 'pan', start: s, last: s, moved: false, pick: false };
       return;
     }
+    // Chamada numerada do preventivo/placa: o botão esquerdo na Selecionar agarra o círculo e arrasta (um passo de desfazer).
+    if (e.button === 0 && !e.shiftKey && !e.ctrlKey && !e.metaKey && !e.altKey && !spaceDown.current && !emPrevia && !insercaoAtiva && editor.activeTool.id === 'select') {
+      const v = editor.viewport();
+      const stC = paneState();
+      if (v && stC.view === 'plan') {
+        const mundo = screenToWorld(v, s);
+        const escala = editor.viewScale();
+        const idChamada = pickChamadaPreventivo(editor.project, stC.levelId, mundo, 8 / v.zoom, escala);
+        if (idChamada) {
+          chamadaDrag.current = { id: idChamada, sessao: {}, start: s };
+          drag.current = { mode: 'chamada', start: s, last: s, moved: false, pick: false };
+          if (paneState().hover) useUi.setState({ hover: null });
+          return;
+        }
+      }
+    }
     drag.current = { mode: 'tool', start: s, last: s, moved: false, pick: false, shiftPending: shiftDraw };
     // Com Shift pendente, o 'down' só vai ao soltar (ver onUp), para não começar um gesto da ferramenta antes de saber se é pan.
     if (shiftDraw) return;
@@ -1917,6 +1936,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
         d.last = s;
       } else if (!paneState().pastePreview) pickHover3d(s, modsDe(e));
+      return;
+    }
+    if (d.mode === 'chamada') {
+      if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) d.moved = true;
+      const cd = chamadaDrag.current;
+      const vv = editor.viewport();
+      if (d.moved && cd && vv) {
+        const mundo = screenToWorld(vv, s);
+        moverChamadaPreventivo(editor.store, cd.id, mundo, cd.sessao);
+      }
+      d.last = s;
       return;
     }
     if (d.mode === 'pan') {
@@ -2166,6 +2196,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      return;
+    }
+    if (drag.current.mode === 'chamada') {
+      chamadaDrag.current = null;
+      drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+      const stU = useUi.getState();
+      if (stU.status) useUi.setState({ status: '' });
+      useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       return;
     }
     if (rightPress.current && e.button === 2) {
@@ -2422,6 +2460,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       gizmoDrag.current = null;
     }
     if (d.mode === 'componente') { cancelarArrasto3d(arrastoComp.current); arrastoComp.current = null; }
+    if (d.mode === 'chamada') { chamadaDrag.current = null; }
     if (d.mode === 'tool' && !downAdiado.current && !d.shiftPending) editor.activeTool.cancel?.();
     cancelarDownAdiado();
     drag.current = { mode: 'none', start: fim, last: fim, moved: false, pick: false };
@@ -2525,11 +2564,15 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           drag:
             drag.current.mode === 'marquee'
               ? 'none'
-              : drag.current.mode === 'componente' || drag.current.mode === 'gizmo'
+              : drag.current.mode === 'chamada'
                 ? drag.current.moved
                   ? 'pan'
                   : 'none'
-                : drag.current.mode,
+                : drag.current.mode === 'componente' || drag.current.mode === 'gizmo'
+                  ? drag.current.moved
+                    ? 'pan'
+                    : 'none'
+                  : drag.current.mode,
           moved: drag.current.moved,
           handle: handleAxis,
           // A ferramenta confere no próprio render: uma troca de ferramenta não deixa o "não permitido" para trás.

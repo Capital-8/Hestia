@@ -11,6 +11,11 @@ import {
   DXF_LAYER_PLACAS,
   DXF_LAYER_PLACAS_TEXTO,
   DXF_LAYER_PLACAS_CHAMADA,
+  dxfPreventivoEntities,
+  dxfPreventivoCamadas,
+  DXF_LAYER_INCENDIO,
+  DXF_LAYER_INCENDIO_TEXTO,
+  DXF_LAYER_INCENDIO_CHAMADA,
   dxfLayerName,
   dxfLayerStyleOf,
   dxfLayersOf,
@@ -321,6 +326,11 @@ const PLACA_LAYER_STYLES: Record<string, DxfLayerStyle> = {
   [DXF_LAYER_PLACAS_CHAMADA]: { color: 7, lineWeight: 0, linetype: 'CONTINUOUS' },
 };
 
+/** Estilos das camadas próprias dos itens do preventivo (chamadas e anotações). */
+const INCENDIO_LAYER_STYLES: Record<string, DxfLayerStyle> = {
+  [DXF_LAYER_INCENDIO]: { color: 1, lineWeight: DXF_LINE_WEIGHT_DEFAULT, linetype: 'CONTINUOUS' }, [DXF_LAYER_INCENDIO_TEXTO]: { color: 7, lineWeight: 0, linetype: 'CONTINUOUS' }, [DXF_LAYER_INCENDIO_CHAMADA]: { color: 7, lineWeight: 0, linetype: 'CONTINUOUS' },
+};
+
 export { areaPlanDxf } from './dxfAreaPlan.ts';
 
 /** DXF de uma planta de nível. `planId` (decisão 0060 §7): planta de disciplina, com os gráficos, a ocultação e as anotações dela. */
@@ -340,6 +350,8 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   const luminarias = dxfLuminariaEntities(p, levelId, DXF_LAYER_LUMINARIA, ocultos);
   // Placas de sinalização: camadas próprias (face/código, textos e chamada) com o mesmo desenho da planta.
   const placas = dxfPlacaEntities(p, levelId, { escala: vg.scale, hidden: ocultos, lang, modo: vg.modoPlaca ?? 'deitada' });
+  // Itens do preventivo: chamada numerada (legenda única) e anotação de emergência em camadas próprias.
+  const preventivo = dxfPreventivoEntities(p, levelId, { escala: vg.scale, hidden: ocultos, lang });
   // A camada dos importados entra com a cor da categoria (cinza), como as do nível.
   const genericLayer = dxfLayerName(DXF_LAYER_GENERIC, lang);
   const layers = generics.length > 0 && !doc.layers.some((l) => l.name === genericLayer)
@@ -353,12 +365,12 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   if (luminarias.length > 0 && !layers.some((l) => l.name === DXF_LAYER_LUMINARIA)) {
     layers.push({ name: DXF_LAYER_LUMINARIA, ...(p.dxfLayers?.[DXF_LAYER_LUMINARIA] ?? LUMINARIA_LAYER_STYLE) });
   }
-  for (const camada of dxfPlacaCamadas(placas)) {
+  for (const camada of [...dxfPlacaCamadas(placas), ...dxfPreventivoCamadas(preventivo)]) {
     if (!layers.some((l) => l.name === camada)) {
-      layers.push({ name: camada, ...(p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT)) });
+      layers.push({ name: camada, ...(p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? INCENDIO_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT)) });
     }
   }
-  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...placas] });
+  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...placas, ...preventivo] });
 }
 
 /** Alvo da tabela de camadas do diálogo de exportação (o que a vista atual exporta). */
@@ -417,9 +429,10 @@ export function dxfLayerTableOf(p: Project, target: DxfExportTarget, lang: Lang 
     }
     // Placas de sinalização: camadas próprias (face, textos e chamada).
     const placas = dxfPlacaEntities(p, target.levelId, { escala: vg.scale, hidden: ocultos, lang, modo: vg.modoPlaca ?? 'deitada' });
-    for (const camada of dxfPlacaCamadas(placas)) {
+    const preventivo = dxfPreventivoEntities(p, target.levelId, { escala: vg.scale, hidden: ocultos, lang });
+    for (const camada of [...dxfPlacaCamadas(placas), ...dxfPreventivoCamadas(preventivo)]) {
       if (rows.some((r) => r.name === camada)) continue;
-      rows.push({ name: camada, style: p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT) });
+      rows.push({ name: camada, style: p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? INCENDIO_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT) });
     }
     rows.sort((a, b) => a.name.localeCompare(b.name));
     return rows;

@@ -6,6 +6,7 @@ import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntra
 import { corposAlarmeParedeRealista, corposBlocoEmergenciaRealista, corposDetectorRealista } from './mepCorposIncendio.ts';
 import { simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
 import { comprimento } from './novosApoio.ts';
+import { NIVEL_ILUMINACAO_PADRAO_LX } from './emergenciaAnotacao.ts';
 
 /*
  * Detecção e alarme de incêndio (ficha M92): detectores de teto (fumaça e temperatura) e dispositivos de parede (acionador
@@ -142,17 +143,31 @@ export const FAMILIA_CENTRAL_ALARME: Familia = familiaParede(
 );
 
 /** Bloco de iluminação de emergência de parede (símbolo BE). */
-export const FAMILIA_BLOCO_EMERGENCIA: Familia = familiaParede(
+const BLOCO_EMERGENCIA_BASE: Familia = familiaParede(
   'fam_inc_bloco_emergencia',
   'Bloco de iluminação de emergência',
   'BE',
-  'Bloco de iluminação de emergência em bloco na face da parede, com altura de instalação hInst. Ponto de força e eletroduto saem do fundo. Símbolo de planta BE. CONFERIR dimensões e potência.',
+  'Bloco de iluminação de emergência em bloco na face da parede, com altura de instalação hInst, nível de iluminação (NI, lx), potência (P, W) e altura (H, m) anotados junto ao item na planta. Ponto de força e eletroduto saem do fundo. Símbolo de planta BE. CONFERIR dimensões, nível e potência.',
   300,
   120,
   60,
   2200,
   6,
 );
+
+/** Bloco de iluminação de emergência: potência e altura já existentes + nível de iluminação e liga/desliga da anotação. */
+export const FAMILIA_BLOCO_EMERGENCIA: Familia = (() => {
+  const parametros = BLOCO_EMERGENCIA_BASE.parametros.map((p) => {
+    if (p.id !== 'potencia') return p;
+    return { ...p, escopo: 'instancia' as const, nome: 'Potência da anotação (W)', grupo: 'Emergência' }; // CONFERIR: valor típico de mercado (conferir)
+  });
+  parametros.push(
+    // CONFERIR: valor típico de mercado (conferir) — nota incendio.emergencia.nivelIluminacao.
+    { id: 'nivelIluminacao', nome: 'Nível de iluminação (lx)', tipo: 'numero', escopo: 'instancia', padrao: NIVEL_ILUMINACAO_PADRAO_LX, min: 0, max: 5000, passo: 1, grupo: 'Emergência' },
+    { id: 'mostrarAnotacao', nome: 'Mostrar anotação na planta', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Emergência' },
+  );
+  return { ...BLOCO_EMERGENCIA_BASE, parametros };
+})();
 
 /** Detecção e alarme: detectores de teto e dispositivos de parede (ficha M92). */
 export const INCENDIO_DETECCAO: Familia[] = [FAMILIA_DETECTOR_FUMACA, FAMILIA_DETECTOR_TEMPERATURA, FAMILIA_ACIONADOR_MANUAL, FAMILIA_AVISADOR_SONORO, FAMILIA_CENTRAL_ALARME, FAMILIA_BLOCO_EMERGENCIA];

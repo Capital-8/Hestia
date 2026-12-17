@@ -1,4 +1,4 @@
-import { conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { abrirQuantitativoPreventivo, conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -112,10 +112,16 @@ export const incendioActions = {
     hint: t('Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.', 'Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.'),
     run: () => { conferirPreventivo('alarme'); },
   },
+  incQuantitativoPreventivo: {
+    label: t('Quantitativo do preventivo', 'Fire protection quantities'),
+    icon: 'mepQuantitativosEletricos',
+    hint: t('Abre a legenda numerada única e o quantitativo do preventivo, com exportação CSV e colocação na prancha. A numeração é a mesma da chamada na planta e das placas.', 'Opens the single numbered legend and fire protection quantities, with CSV export and placing on a sheet. Numbering matches the plan callouts and signs.'),
+    run: () => { abrirQuantitativoPreventivo(); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
-  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme',
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme' | 'incQuantitativoPreventivo',
   ActionDef
 >;

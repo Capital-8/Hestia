@@ -1073,7 +1073,7 @@ export interface Component {
   topOffset?: number;
   /** Recorta lajes, pisos, forros e telhados atravessados pela abertura vertical da família. Ausente = sim. */
   cutHost?: boolean;
-  /** Posição da chamada numerada da placa na planta (m, no plano do nível); ausente = posição automática. Aditivo. */
+  /** Posição da chamada numerada do item na planta (m, no plano do nível; placas e itens do preventivo); ausente = automática. Aditivo. */
   chamadaPlaca?: Vec2;
 }
 

@@ -4,7 +4,9 @@ import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
 import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
-import { abrirPainelPreventivo, alternarCoberturaPreventivo, definirSugestaoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { colocarQuantitativoPreventivoNaPrancha } from '../../editor/preventivoSheet.ts';
+import { activateView } from '../../editor/viewTabActions.ts';
 
 /*
  * Ações dos botões do painel Incêndio (fichas M94 a M98). Colocar é a colocação normal da Biblioteca (`iniciarInsercaoBloco`) com
@@ -72,7 +74,9 @@ export function iniciarPlaca(tipo: TipoPlaca): boolean {
  */
 export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
   const nota = ALTURAS_PREVENTIVO[familiaId];
-  const extras: OpcoesInsercaoBloco = nota ? { values: { hInst: notaPreventivo(editor.project, nota) } } : {};
+  const values: NonNullable<OpcoesInsercaoBloco['values']> = nota ? { hInst: notaPreventivo(editor.project, nota) } : {};
+  if (familiaId === 'fam_inc_bloco_emergencia') values.nivelIluminacao = notaPreventivo(editor.project, 'incendio.emergencia.nivelIluminacao');
+  const extras: OpcoesInsercaoBloco = Object.keys(values).length > 0 ? { values } : {};
   return iniciarInsercaoBloco(familiaId, 'clique', editor.store, extras);
 }
 
@@ -135,4 +139,24 @@ export function aplicarSugestaoDePlacas(): void {
     useUi.setState({ status: e instanceof Error ? e.message : String(e) });
   }
   definirSugestaoPreventivo(null);
+}
+
+
+/** Abre/fecha a janela do quantitativo e da legenda numerada do preventivo. */
+export function abrirQuantitativoPreventivo(): void {
+  alternarQuantitativoPreventivo();
+}
+
+/** Coloca o quantitativo do preventivo na prancha ativa (ou cria uma prancha) e abre-a. */
+export function colocarQuantitativoPreventivo(): void {
+  try {
+    const st = useUi.getState();
+    const sheetAtual = st.view === 'sheet' ? st.sheetId : null;
+    const r = colocarQuantitativoPreventivoNaPrancha(editor.store, sheetAtual);
+    if (r.criouPrancha) activateView({ kind: 'sheet', sheetId: r.sheetId });
+    useUi.setState({ status: { key: r.criouPrancha ? 'prv_qt_sem_prancha' : 'prv_qt_na_prancha' } });
+  } catch (e) {
+    useUi.setState({ status: e instanceof Error ? e.message : String(e) });
+  }
+  fecharQuantitativoPreventivo();
 }

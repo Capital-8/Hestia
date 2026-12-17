@@ -81,7 +81,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
   if (view.kind === 'mepLegend') return translate(lang, 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
-  if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : 'rn_sheet_plate_table');
+  if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');
   if (view.kind === 'unifilar') return translate(lang, 'rn_sheet_unifilar');
   if (view.kind === 'section') {

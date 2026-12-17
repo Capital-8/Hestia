@@ -76,8 +76,8 @@ export type SheetViewSource =
   | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
-  /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
-  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' }
+  /** Tabela MEP: quantitativos elétricos, hidráulicos, de sinalização (placas) ou do preventivo de incêndio. */
+  | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' | 'incendio' }
   /** Tabela do dimensionamento hidráulico simplificado (frente c-dimens), em mm de papel; não depende de escala. */
   | { kind: 'tabelaDimensionamentoHidraulico' }
   /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */

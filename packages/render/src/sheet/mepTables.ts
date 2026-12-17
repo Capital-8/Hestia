@@ -8,12 +8,10 @@ import {
   type QuantitativosHidraulicos,
 } from '@hestia/engine';
 import {
-  LEGENDA_INCENDIO,
-  combinacoesPlaca,
   conjuntoSimbolosAtivo,
-  isComponent,
+  itensLegendaPreventivo,
   legendaDaVista,
-  quantitativosPlacas,
+  linhasQuantitativoPreventivo,
   rotuloLegendaPlaca,
   unitsOf,
   type Project,
@@ -45,7 +43,7 @@ const HEAD_H_MM = 6;
 const ROW_H_MM = 5;
 const NOTE_H_MM = 9;
 
-export type TabelaMep = 'eletrico' | 'hidraulico' | 'placas';
+export type TabelaMep = 'eletrico' | 'hidraulico' | 'placas' | 'incendio';
 
 /** Tamanho da caixa (mm de papel) de cada tipo de legenda/tabela, já contando as linhas. */
 export interface TamanhoTabelaMep {
@@ -56,7 +54,7 @@ export interface TamanhoTabelaMep {
 const tituloDe = (view: SheetViewSource, lang: Lang): string => {
   if (view.kind === 'mepLegend') return t(lang, 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return t(lang, 'rn_sheet_load_schedule');
-  if (view.kind === 'mepTable') return t(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : 'rn_sheet_plate_table');
+  if (view.kind === 'mepTable') return t(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : view.table === 'incendio' ? 'rn_sheet_fire_table' : 'rn_sheet_plate_table');
   return '';
 };
 
@@ -188,8 +186,26 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
       titulo: tituloDe(view, lang),
       colunas: [t(lang, 'rn_col_no'), t(lang, 'rn_col_description'), t(lang, 'rn_col_quantity')],
       larguras: [16, 150, 24],
-      linhas: quantitativosPlacas(p, lang).map((l) => ({
-        celulas: [{ texto: String(l.numero) }, { texto: l.rotulo }, { texto: String(l.quantidade), direita: true }],
+      linhas: itensLegendaPreventivo(p, { lang })
+        .filter((i) => i.placa !== undefined)
+        .map((i) => ({
+          celulas: [{ texto: String(i.numero) }, { texto: i.rotulo }, { texto: String(i.quantidade), direita: true }],
+        })),
+      larguraMm: 200,
+    };
+  }
+  if (view.table === 'incendio') {
+    return {
+      titulo: tituloDe(view, lang),
+      colunas: [t(lang, 'rn_col_no'), t(lang, 'rn_col_description'), t(lang, 'rn_col_type'), t(lang, 'rn_col_quantity')],
+      larguras: [14, 116, 34, 24],
+      linhas: linhasQuantitativoPreventivo(p, lang).map((l) => ({
+        celulas: [
+          { texto: l.numero === undefined ? '' : String(l.numero) },
+          { texto: l.rotulo },
+          { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : l.tipoId },
+          { texto: l.unidade === 'm' ? `${numero(p, l.quantidade, 1)} m` : String(l.quantidade), direita: true },
+        ],
       })),
       larguraMm: 200,
     };
@@ -203,22 +219,15 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
   };
 }
 
-/** Linhas fixas da legenda de incêndio cujas famílias aparecem no nível (ou no projeto, sem nível). */
-function legendaIncendioDaVista(p: Project, levelId?: string): typeof LEGENDA_INCENDIO {
-  const presentes = new Set<string>();
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e)) continue;
-    if (levelId !== undefined && e.levelId !== levelId) continue;
-    presentes.add(e.familyId);
-  }
-  return LEGENDA_INCENDIO.filter((i) => presentes.has(i.familiaId));
+/** Linhas numeradas da legenda de incêndio (itens e placas) da vista, na ordem única 1..N. */
+function itensLegendaIncendioDaVista(p: Project, levelId: string | undefined, lang: Lang) {
+  return itensLegendaPreventivo(p, { ...(levelId === undefined ? {} : { levelId }), lang });
 }
 
-/** Número de linhas extras (incêndio + placas) da legenda automática da vista. */
-function linhasExtrasLegenda(p: Project, levelId?: string): number {
-  const incendio = legendaIncendioDaVista(p, levelId).length;
-  const placas = combinacoesPlaca(p, levelId === undefined ? {} : { levelId }).length;
-  return incendio + placas + (incendio > 0 || placas > 0 ? 2 : 0);
+/** Número de linhas extras (itens + placas) da legenda automática da vista. */
+function linhasExtrasLegenda(p: Project, levelId: string | undefined, lang: Lang): number {
+  const itens = itensLegendaIncendioDaVista(p, levelId, lang);
+  return itens.length + (itens.length > 0 ? 2 : 0);
 }
 
 function conteudoTabela(p: Project, view: SheetViewSource, lang: Lang): ConteudoTabela | null {
@@ -230,7 +239,7 @@ function conteudoTabela(p: Project, view: SheetViewSource, lang: Lang): Conteudo
 /** Tamanho (mm de papel) da legenda/tabela, contando as linhas — o mesmo usado na inserção e no desenho. */
 export function mepSheetSizeMm(p: Project, view: SheetViewSource, lang: Lang = 'pt'): TamanhoTabelaMep | null {
   if (view.kind === 'mepLegend') {
-    const linhas = legendaDaVista(p, view.levelId, view.planId).length + linhasExtrasLegenda(p, view.levelId);
+    const linhas = legendaDaVista(p, view.levelId, view.planId).length + linhasExtrasLegenda(p, view.levelId, lang);
     return { w: 130, h: TITLE_H_MM + HEAD_H_MM + Math.max(1, linhas) * 6 + PAD_MM * 2 + 2 };
   }
   const conteudo = conteudoTabela(p, view, lang);
@@ -291,8 +300,9 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const yBottom = vp.at.y + PAD_MM;
   out.texts.push(texto({ x: x0, y: yTop - 2.5 }, tituloDe(view, lang), TITLE_MM));
   const itens = legendaDaVista(p, view.levelId, view.planId);
-  const incendio = legendaIncendioDaVista(p, view.levelId);
-  const placas = combinacoesPlaca(p, view.levelId === undefined ? {} : { levelId: view.levelId });
+  const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
+  const incendio = incendioTodos.filter((i) => i.placa === undefined);
+  const placas = incendioTodos.filter((i) => i.placa !== undefined);
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
   let y = yTop - TITLE_H_MM - 4.5;
@@ -314,23 +324,29 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       if (y - 5 < yBottom) break;
       const boxW = 15;
       out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-      out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
-      out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
+      out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo ?? '', BODY_MM, INK, true));
+      const cx = x0 + boxW + 5;
+      const cy = y - 1.6;
+      const raio = 2.2;
+      const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
+      out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
+      out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
+      out.texts.push(texto({ x: x0 + boxW + 10, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
       y -= 6;
     }
   }
   if (y - 5 >= yBottom && placas.length > 0) {
     out.texts.push(texto({ x: x0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
     y -= HEAD_H_MM + 1;
-    for (const comb of placas) {
+    for (const item of placas) {
       if (y - 5 < yBottom) break;
       const cx = x0 + 3;
       const cy = y - 2.7;
       const raio = 2.2;
       const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
       out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
-      out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(comb.numero), BODY_MM, INK, true));
-      out.texts.push(texto({ x: x0 + 8, y: y - 1.3 }, rotuloLegendaPlaca(comb, lang), 1.8, INK));
+      out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
+      out.texts.push(texto({ x: x0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 1.8, INK));
       y -= 6;
     }
   }

@@ -1,7 +1,13 @@
+import type { Lang } from '../../i18n.ts';
+import type { Component, Id, Project } from '../../types.ts';
+import { combinacoesPlaca, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
+
 /*
  * Legenda dos símbolos de incêndio (ficha M99): extintores, hidrantes, chuveiro automático, detecção e alarme e sinalização.
  * Cada linha traz o id da família da biblioteca, o rótulo curto do quantitativo e o símbolo que aparece na prancha. A ordem
  * abaixo é a ordem da legenda e a ordem das linhas do quantitativo de incêndio. Símbolo é texto curto de desenho; sem norma.
+ * As funções de itens numerados reunem esta legenda e as combinações de placas numa sequência única (1..N), usada pela
+ * chamada da planta, pela legenda da prancha e pelo quantitativo.
  */
 
 export interface ItemLegendaIncendio {
@@ -31,3 +37,215 @@ export const LEGENDA_INCENDIO: readonly ItemLegendaIncendio[] = [
   { familiaId: 'fam_inc_placa_alarme', rotulo: 'Placa de alarme', simbolo: 'ALM' },
   { familiaId: 'fam_inc_placa_seta', rotulo: 'Placa de seta', simbolo: '→' },
 ];
+
+
+/** Prefixo das famílias de placa: a legenda numerada usa as combinações (`combinacoesPlaca`) no lugar da família. */
+const PREFIXO_PLACA = 'fam_inc_placa_';
+
+/** Família de item do preventivo que recebe chamada numerada na planta (tudo da legenda, menos as placas). */
+export function ehFamiliaPreventivoComChamada(familiaId: string): boolean {
+  return familiaId.startsWith('fam_inc_') && !familiaId.startsWith(PREFIXO_PLACA) && LEGENDA_INCENDIO.some((i) => i.familiaId === familiaId);
+}
+
+export interface ItemLegendaPreventivo {
+  /** Número único da legenda, da chamada na planta e das placas (1..N). */
+  numero: number;
+  chave: string;
+  familiaId: string;
+  rotulo: string;
+  simbolo?: string;
+  quantidade: number;
+  componentes: Id[];
+  /** Presente nas placas: combinação que define número, rótulo e dados. */
+  placa?: CombinacaoPlaca;
+}
+
+export interface OpcoesLegendaPreventivo {
+  levelId?: Id;
+  planId?: Id;
+  lang?: Lang;
+}
+
+function componentesOrdenados(p: Project, levelId?: Id): Component[] {
+  return Object.values(p.elements)
+    .filter((e): e is Component => e.kind === 'component' && (levelId === undefined || e.levelId === levelId))
+    .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/**
+ * Legenda numerada única do preventivo: uma linha por família presente (na ordem de `LEGENDA_INCENDIO`, sem as placas) e
+ * uma linha por combinação de placa, numeradas em sequência 1..N. Sem duplicar números entre itens e placas.
+ */
+export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ItemLegendaPreventivo[] {
+  const lang = opcoes.lang ?? p.lang ?? 'pt';
+  const componentes = componentesOrdenados(p, opcoes.levelId);
+  const linhas: ItemLegendaPreventivo[] = [];
+  let numero = 0;
+  for (const item of LEGENDA_INCENDIO) {
+    if (item.familiaId.startsWith(PREFIXO_PLACA)) continue;
+    const ids = componentes.filter((c) => c.familyId === item.familiaId).map((c) => c.id);
+    if (ids.length === 0) continue;
+    linhas.push({
+      numero: ++numero,
+      chave: `familia:${item.familiaId}`,
+      familiaId: item.familiaId,
+      rotulo: item.rotulo,
+      simbolo: item.simbolo,
+      quantidade: ids.length,
+      componentes: ids,
+    });
+  }
+  const opcoesPlaca: { levelId?: Id; planId?: Id } = {
+    ...(opcoes.levelId === undefined ? {} : { levelId: opcoes.levelId }),
+    ...(opcoes.planId === undefined ? {} : { planId: opcoes.planId }),
+  };
+  for (const comb of combinacoesPlaca(p, opcoesPlaca)) {
+    linhas.push({
+      numero: ++numero,
+      chave: `placa:${comb.chave}`,
+      familiaId: comb.dados.familiaId,
+      rotulo: rotuloLegendaPlaca(comb, lang),
+      quantidade: comb.quantidade,
+      componentes: comb.componentes,
+      placa: { ...comb, numero },
+    });
+  }
+  return linhas;
+}
+
+/** Número único de chamada de um componente (o mesmo da legenda e das placas); `null` quando não é item do preventivo. */
+export function numeroChamadaPreventivo(p: Project, componenteId: Id, opcoes: OpcoesLegendaPreventivo = {}): number | null {
+  for (const item of itensLegendaPreventivo(p, opcoes)) {
+    if (item.componentes.includes(componenteId)) return item.numero;
+  }
+  return null;
+}
+
+/** Linha do quantitativo do preventivo (por família/tipo e por combinação de placa, mais o tubo por DN). */
+export interface LinhaQuantitativoPreventivo {
+  /** Número da legenda única; ausente no tubo e em peças fora da legenda. */
+  numero?: number;
+  familiaId: string;
+  tipoId: string;
+  rotulo: string;
+  quantidade: number;
+  unidade: 'un' | 'm';
+  /** Chave da combinação das placas (conteúdo + tecnologia + face + seta + tamanho). */
+  chave?: string;
+}
+
+const ID_TUBO_INCENDIO = 'fam_tubo_inc';
+const ORDEM_LEGENDA = new Map<string, number>(LEGENDA_INCENDIO.map((item, indice) => [item.familiaId, indice]));
+const ROTULO_LEGENDA = new Map<string, string>(LEGENDA_INCENDIO.map((item) => [item.familiaId, item.rotulo]));
+
+function compararTipoNatural(a: string, b: string): number {
+  return a.localeCompare(b, 'pt', { numeric: true });
+}
+
+function tipoDaInstancia(p: Project, e: Component): string {
+  if (e.typeId !== null && e.typeId !== '') return e.typeId;
+  const familia = p.componentFamilies?.[e.familyId];
+  return familia?.tipoPadrao ?? 'padrao';
+}
+
+function dnDoTubo(p: Project, e: Component): number | null {
+  const direto = e.values?.DN;
+  if (typeof direto === 'number' && Number.isFinite(direto)) return direto;
+  const familia = p.componentFamilies?.[e.familyId];
+  const tipoId = e.typeId ?? familia?.tipoPadrao;
+  if (tipoId === undefined) return null;
+  const doTipo = familia?.tipos.find((t) => t.id === tipoId)?.valores.DN;
+  return typeof doTipo === 'number' && Number.isFinite(doTipo) ? doTipo : null;
+}
+
+/**
+ * Quantitativo do preventivo para a tela e para a prancha: itens por família e tipo (com o número da legenda única),
+ * placas por combinação (com a numeração continuada) e, ao final, o tubo somado por DN em metros (1 casa).
+ */
+export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opcoes: OpcoesLegendaPreventivo = {}): LinhaQuantitativoPreventivo[] {
+  const opcoesLegenda: OpcoesLegendaPreventivo = { ...opcoes, lang };
+  const legenda = itensLegendaPreventivo(p, opcoesLegenda);
+  const numeroPorFamilia = new Map<string, number>();
+  for (const item of legenda) if (item.placa === undefined) numeroPorFamilia.set(item.familiaId, item.numero);
+
+  const porFamiliaETipo = new Map<string, LinhaQuantitativoPreventivo>();
+  const tuboPorDn = new Map<number, number>();
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'component') continue;
+    if (opcoes.levelId !== undefined && e.levelId !== opcoes.levelId) continue;
+    if (e.familyId === ID_TUBO_INCENDIO) {
+      const l = e.values?.L;
+      if (typeof l !== 'number' || !Number.isFinite(l)) continue;
+      const dn = dnDoTubo(p, e);
+      if (dn === null) continue;
+      tuboPorDn.set(dn, (tuboPorDn.get(dn) ?? 0) + l);
+      continue;
+    }
+    if (!e.familyId.startsWith('fam_inc_') || e.familyId.startsWith(PREFIXO_PLACA)) continue;
+    // Placa de outro tipo/estrutura (se houver) também entra pela combinação; famílias de placa ficam de fora desta conta.
+    if (e.familyId.startsWith(PREFIXO_PLACA)) continue;
+    const tipoId = tipoDaInstancia(p, e);
+    const chave = `${e.familyId}\u0000${tipoId}`;
+    const numero = numeroPorFamilia.get(e.familyId);
+    const linha = porFamiliaETipo.get(chave);
+    if (linha) linha.quantidade += 1;
+    else {
+      porFamiliaETipo.set(chave, {
+        ...(numero === undefined ? {} : { numero }),
+        familiaId: e.familyId,
+        tipoId,
+        rotulo: ROTULO_LEGENDA.get(e.familyId) ?? p.componentFamilies?.[e.familyId]?.nome ?? e.familyId,
+        quantidade: 1,
+        unidade: 'un',
+      });
+    }
+  }
+  const itens = [...porFamiliaETipo.values()].sort((a, b) => {
+    const oa = ORDEM_LEGENDA.get(a.familiaId);
+    const ob = ORDEM_LEGENDA.get(b.familiaId);
+    if (oa !== undefined || ob !== undefined) {
+      const dif = (oa ?? Number.MAX_SAFE_INTEGER) - (ob ?? Number.MAX_SAFE_INTEGER);
+      if (dif !== 0) return dif;
+    }
+    const porFamilia = a.familiaId.localeCompare(b.familiaId);
+    return porFamilia !== 0 ? porFamilia : compararTipoNatural(a.tipoId, b.tipoId);
+  });
+
+  const placas: LinhaQuantitativoPreventivo[] = legenda
+    .filter((item) => item.placa !== undefined)
+    .map((item) => ({
+      numero: item.numero,
+      familiaId: item.familiaId,
+      tipoId: 'combinacao',
+      rotulo: item.rotulo,
+      quantidade: item.quantidade,
+      unidade: 'un',
+      chave: item.placa!.chave,
+    }));
+
+  const tubos: LinhaQuantitativoPreventivo[] = [...tuboPorDn.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([dn, mm]) => ({
+      familiaId: ID_TUBO_INCENDIO,
+      tipoId: String(dn),
+      rotulo: `Tubo de incêndio DN ${dn}`,
+      quantidade: Math.round(mm / 100) / 10,
+      unidade: 'm',
+    }));
+
+  return [...itens, ...placas, ...tubos];
+}
+
+/** Texto do quantitativo do preventivo (uma linha por item e o total de peças ao final); vazio sem linhas. */
+export function textoQuantitativoPreventivo(linhas: readonly LinhaQuantitativoPreventivo[]): string {
+  if (linhas.length === 0) return '';
+  let pecas = 0;
+  const corpo = linhas.map((l) => {
+    const qtd = String(l.quantidade).replace('.', ',');
+    const num = l.numero === undefined ? '' : `${l.numero}. `;
+    if (l.unidade === 'm') return `${qtd} m × ${l.rotulo}`;
+    pecas += l.quantidade;
+    return `${l.quantidade} × ${num}${l.rotulo} (${l.tipoId})`;
+  });
+  return [...corpo, `Total de peças: ${pecas}`].join('\n');
+}

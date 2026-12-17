@@ -4,3 +4,10 @@
 .prv-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 6px; border: 1px solid var(--line, #8884); border-radius: 4px; font-size: 13px; }
 .prv-msg { flex: 1 1 auto; min-width: 0; }
 .prv-barra { position: fixed; left: 50%; bottom: 56px; transform: translateX(-50%); z-index: 30; display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--panel, #fff); border: 1px solid var(--line, #8884); border-radius: 6px; box-shadow: 0 2px 10px #0003; font-size: 13px; }
+
+/* Quantitativo do preventivo: tabela na janela do kit. */
+.prv-quant-wrap { overflow-x: auto; max-width: 100%; }
+.prv-quant { border-collapse: collapse; width: 100%; font-size: 12px; }
+.prv-quant th, .prv-quant td { border-bottom: 1px solid var(--line); padding: 4px 8px; text-align: left; white-space: nowrap; }
+.prv-quant th { color: var(--fg-soft); font-weight: 600; }
+.prv-quant .num { text-align: right; font-variant-numeric: tabular-nums; }

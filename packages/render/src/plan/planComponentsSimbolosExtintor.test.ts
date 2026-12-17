@@ -65,8 +65,10 @@ describe('símbolo 2D do extintor (S3): o texto cabe no círculo', () => {
       it(`${familiaId} em 1:${escala}: caixa da sigla dentro do contorno circular de Ø${d} mm`, () => {
         const p = cena(familiaId);
         const r = componentsPlanOps(p, p.levels[0]!.id, LIGHT, undefined, false, 'coarse', false, { escala });
-        expect(r.labels).toHaveLength(1);
-        const rotulo = r.labels[0]!;
+        // A chamada numerada do preventivo entra como rótulo numérico; o texto do símbolo é o rótulo não numérico.
+        const doSimbolo = r.labels.filter((l) => !/^\d+$/.test(l.text));
+        expect(doSimbolo).toHaveLength(1);
+        const rotulo = doSimbolo[0]!;
         const alturaMm = alturaDoTextoMm(rotulo.papel?.fontMm, rotulo.papel?.escala);
 
         // O centro do símbolo é o centro do círculo: (1, 2) + raio.
@@ -103,7 +105,7 @@ describe('símbolo 2D com texto (S3): a caixa cabe no contorno desenhado', () =>
       const aneis = r.strokes.filter((s) => s.closed && s.pts.length >= 3).map((s) => s.pts);
       expect(aneis.length).toBeGreaterThan(0);
       expect(r.labels.length).toBeGreaterThan(0);
-      for (const rotulo of r.labels) {
+      for (const rotulo of r.labels.filter((l) => !/^\d+$/.test(l.text) && !/^NI:/.test(l.text))) {
         const alturaMm = alturaDoTextoMm(rotulo.papel?.fontMm, rotulo.papel?.escala);
         const cantos = cantosDoRotulo(rotulo.text, alturaMm).map((c) => ({ x: rotulo.at.x + c.x, y: rotulo.at.y + c.y }));
         const dentro = aneis.some((anel) => cantos.every((c) => pointInRing(c, anel)));

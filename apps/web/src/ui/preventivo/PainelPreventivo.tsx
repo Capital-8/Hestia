@@ -12,6 +12,7 @@ import { aplicarSugestaoDePlacas, cancelarSugestaoDePlacas } from './preventivoA
 import { previasDasRotas } from './rotasNaPlanta.ts';
 import { textoDoAvisoPreventivo } from './preventivoTextos.ts';
 import { VERIFICADORES_PREVENTIVO } from './verificadoresPreventivo.ts';
+import { QuantitativoPreventivo } from './QuantitativoPreventivo.tsx';
 import './preventivo.css';
 
 /*
@@ -133,5 +134,5 @@ export function PainelPreventivo(): ReactElement | null {
   useCoberturaPreventivo();
   useRotasDeFuga();
   const escopo = usePreventivoUi((s) => s.painel);
-  return <>{escopo === null ? null : <Conferencia escopo={escopo} />}<BarraSugestao /></>;
+  return <>{escopo === null ? null : <Conferencia escopo={escopo} />}<QuantitativoPreventivo /><BarraSugestao /></>;
 }
