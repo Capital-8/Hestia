@@ -68,12 +68,13 @@ function faixasComArestas(m: Malha, aneisOriginais: Pt2[][], comprimento: number
         const c = cruzV(aresta, geratriz);
         normais.push(normV(c) > 1e-12 ? unitV(c) : [0, 0, 1]);
       }
-      const cache = new Map<string, number>();
+      // Chave numérica: a suavidade depende só de `i`, então (nível, i) e, quando não suave, o lado identificam o vértice.
+      const cache = new Map<number, number>();
       const vert = (nivel: 0 | 1, i: number, lado: 0 | 1): number => {
         const ant = normais[(i - 1 + M) % M]!;
         const atu = normais[i]!;
         const suave = dotV(ant, atu) >= COS_SUAVE;
-        const chave = suave ? `${nivel}:${i}` : `${nivel}:${i}:${lado}`;
+        const chave = (nivel * M + i) * 2 + (suave ? 0 : lado);
         const hit = cache.get(chave);
         if (hit !== undefined) return hit;
         const nr = suave ? unitV(somaV(ant, atu)) : lado === 0 ? ant : atu;

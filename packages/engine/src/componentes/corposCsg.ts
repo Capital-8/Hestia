@@ -65,15 +65,24 @@ function inverterPoligono(p: Poligono): Poligono {
   return { v, plano: { n: [-p.plano.n[0], -p.plano.n[1], -p.plano.n[2]], w: -p.plano.w } };
 }
 
+/** Buffer de classificação reaproveitado por `dividir` (não é reentrante: a chamada não se aninha). */
+let tiposBuf = new Uint8Array(16);
+
 /** Parte `poly` pelo plano: coplanares vão para `cf`/`cb` conforme a normal, o resto para `f`/`b` (corta quem atravessa). */
 function dividir(plano: Plano, poly: Poligono, cf: Poligono[], cb: Poligono[], f: Poligono[], b: Poligono[]): void {
+  const pn = plano.n;
+  const pw = plano.w;
+  const nv = poly.v.length;
+  if (tiposBuf.length < nv) tiposBuf = new Uint8Array(nv * 2);
+  const tipos = tiposBuf;
   let tipoPoly = 0;
-  const tipos = poly.v.map((x) => {
-    const d = dot(plano.n, x.p) - plano.w;
+  for (let i = 0; i < nv; i++) {
+    const p = poly.v[i]!.p;
+    const d = pn[0] * p[0] + pn[1] * p[1] + pn[2] * p[2] - pw;
     const t = d < -EPS ? 2 : d > EPS ? 1 : 0;
+    tipos[i] = t;
     tipoPoly |= t;
-    return t;
-  });
+  }
   if (tipoPoly === 0) return void (dot(plano.n, poly.plano.n) > 0 ? cf : cb).push(poly);
   if (tipoPoly === 1) return void f.push(poly);
   if (tipoPoly === 2) return void b.push(poly);
@@ -117,12 +126,14 @@ class No {
   }
 
   recortar(lista: Poligono[]): Poligono[] {
+    // Lista vazia: nada a recortar nesta subárvore (sem efeito colateral); evita descer a árvore inteira à toa.
+    if (lista.length === 0) return [];
     if (!this.plano) return lista.slice();
     let f: Poligono[] = [];
     let b: Poligono[] = [];
     for (const p of lista) dividir(this.plano, p, f, b, f, b);
-    f = this.frente ? this.frente.recortar(f) : f;
-    b = this.tras ? this.tras.recortar(b) : [];
+    f = this.frente && f.length > 0 ? this.frente.recortar(f) : f;
+    b = this.tras && b.length > 0 ? this.tras.recortar(b) : [];
     return f.concat(b);
   }
 
@@ -132,8 +143,17 @@ class No {
     this.tras?.recortarPara(outro);
   }
 
+  /** Todos os polígonos da subárvore, em pré-ordem (mesma ordem de `polys`, depois frente, depois trás), sem copiar a cada nível. */
   todos(): Poligono[] {
-    return this.polys.concat(this.frente?.todos() ?? [], this.tras?.todos() ?? []);
+    const saida: Poligono[] = [];
+    this.coletar(saida);
+    return saida;
+  }
+
+  private coletar(saida: Poligono[]): void {
+    for (const p of this.polys) saida.push(p);
+    this.frente?.coletar(saida);
+    this.tras?.coletar(saida);
   }
 
   construir(lista: Poligono[]): void {
