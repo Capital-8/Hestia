@@ -3901,7 +3901,8 @@ impl FrameGraph {
         } else {
             tone
         };
-        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+        // Sob HDRI o Sol procedural não existe na imagem: sem flare/brilho de lente para ele.
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 || hdri_state.is_some() {
             None
         } else {
             self.lens_sun_for(camera, aspect, frame_sky.atm_sky.sun_direction)
@@ -5129,7 +5130,10 @@ impl FrameGraph {
             } else {
                 ((frame_sky.atm_sky.sun_direction[2] - 0.10) / 0.22).clamp(0.0, 1.0)
             };
-            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade;
+            // Sob HDRI o pico solar extraído não tem atmosfera correspondente na captura (sem raios
+            // volumétricos): a prévia também os omite para que as duas tenham a mesma aparência.
+            let hdri_gain = if hdri_state.is_some() { 0.0 } else { 1.0 };
+            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
@@ -6663,7 +6667,7 @@ impl FrameGraph {
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
-        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 || hdri_state.is_some() {
             None
         } else {
             self.lens_sun_for(camera, target_w as f32 / target_h as f32, frame_sky.atm_sky.sun_direction)

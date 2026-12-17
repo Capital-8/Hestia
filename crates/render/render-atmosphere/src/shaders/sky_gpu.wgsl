@@ -474,8 +474,8 @@ fn night_sky_radiance_split(dir: vec3<f32>, sun: vec3<f32>, neutral_ibl: bool) -
         let halo_scale = clamp(moon_lux / 0.278, 0.0, 1.5);
         if (halo_r > 0.96 && halo_r < 8.0 && halo_scale > 1e-4) {
             let t_m = sun_transmittance(clamp(moon_d.z, -0.02, 1.0));
-            let base_m = (MOON_SURFACE_BASE * 0.008 * halo_scale) * t_m * vec3<f32>(0.96, 0.97, 1.00);
-            let halo = 0.012 * exp(-max(halo_r - 1.0, 0.0) * 2.6) * smoothstep(0.96, 1.04, halo_r) * (1.0 - smoothstep(2.2, 4.5, halo_r));
+            let base_m = (MOON_SURFACE_BASE * 0.0016 * halo_scale) * t_m * vec3<f32>(0.96, 0.97, 1.00);
+            let halo = 0.012 * exp(-max(halo_r - 1.0, 0.0) * 2.6) * exp(-max(halo_r - 1.0, 0.0) * 4.4) * smoothstep(0.96, 1.04, halo_r) * (1.0 - smoothstep(1.6, 2.6, halo_r));
             halo_out = base_m * halo * moon_gate;
         }
     }
@@ -520,15 +520,15 @@ fn star_layer(uv_face: vec2<f32>, face: u32, scale: f32, layer: u32, density: f3
     }
     let center = vec2<f32>(0.22 + 0.56 * rnd.y, 0.22 + 0.56 * rnd.z);
     let d = length(f - center);
-    let r = mix(0.015, 0.036, fract(rnd.x * 13.7));
+    let r = mix(0.024, 0.050, fract(rnd.x * 13.7));
     if (d > r * 2.2) {
         return vec3<f32>(0.0);
     }
     let profile = exp(-(d * d) / (r * r * 0.34));
-    let mag = pow(fract(rnd.y * 19.3), 4.0);
+    let mag = pow(fract(rnd.y * 19.3), 2.8);
     let tint_k = fract(rnd.z * 23.1);
     let col = mix(vec3<f32>(0.78, 0.88, 1.20), vec3<f32>(1.18, 0.96, 0.74), tint_k);
-    return col * (profile * (0.02 + 0.98 * mag) * amp);
+    return col * (profile * (0.04 + 0.96 * mag) * amp);
 }
 
 /// Campo estelar pontual procedural (apenas em `fs_sky`, suprimido pelo disco da Lua e pelo céu diurno).
@@ -556,9 +556,9 @@ fn star_field(dir: vec3<f32>, sky_lum: f32, moon_mask: f32) -> vec3<f32> {
     }
     let uv01 = uv * 0.5 + 0.5;
     let galactic = exp(-pow(dot(dir, normalize(vec3<f32>(0.42, -0.78, 0.46))), 2.0) * 14.0);
-    var s = star_layer(uv01, face, 115.0, 1u, 0.16, 0.36);
-    s += star_layer(uv01, face, 230.0, 2u, 0.24 + 0.14 * galactic, 0.12);
-    s += star_layer(uv01, face, 420.0, 3u, 0.20 + 0.24 * galactic, 0.035);
+    var s = star_layer(uv01, face, 88.0, 1u, 0.20, 0.42);
+    s += star_layer(uv01, face, 180.0, 2u, 0.28 + 0.14 * galactic, 0.14);
+    s += star_layer(uv01, face, 350.0, 3u, 0.22 + 0.24 * galactic, 0.040);
     let t_star = sun_transmittance(clamp(dir.z, 0.01, 1.0));
     return s * (vis * star_b) * t_star;
 }
@@ -586,16 +586,16 @@ fn sunset_warmth_impl(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>, is_octa: b
         return rgb_clean;
     }
     let clean_base = vec3<f32>(rgb_clean.r, min(rgb_clean.g, mix(rgb_clean.g, rgb_clean.b * 0.88 + rgb_clean.r * 0.12, k_sun * 0.55)), rgb_clean.b);
-    let warm_hor = vec3<f32>(1.88, 1.04, 0.38);
-    let warm_mid = vec3<f32>(1.56, 0.80, 0.48);
+    let warm_hor = vec3<f32>(2.25, 1.02, 0.26);
+    let warm_mid = vec3<f32>(1.95, 0.76, 0.40);
     let warm_hi = mix(vec3<f32>(0.42, 0.58, 1.18), vec3<f32>(0.76, 0.56, 0.82), pow(toward, 1.5));
     let hue_solar = mix(mix(warm_hor, warm_mid, smoothstep(0.01, 0.18, h)), warm_hi, smoothstep(0.14, 0.56, h));
-    let hue_anti = mix(vec3<f32>(1.18, 0.82, 0.88), vec3<f32>(0.38, 0.54, 1.16), smoothstep(0.04, 0.36, h));
+    let hue_anti = mix(vec3<f32>(1.42, 0.80, 0.66), vec3<f32>(0.34, 0.52, 1.20), smoothstep(0.04, 0.36, h));
     let hue = mix(hue_anti, hue_solar, smoothstep(0.12, 0.72, toward));
     let k = k_sun * (1.0 - 0.18 * smoothstep(0.20, 0.80, h)) * mix(0.68, 0.94, toward);
     let glow_band = 1.0 + 0.32 * k_sun * pow(toward, 1.4) * (1.0 - smoothstep(0.06, 0.32, h));
     let zenith_deep = mix(1.0, 0.76, k_sun * smoothstep(0.35, 0.85, h));
-    return mix(clean_base, lum * hue * glow_band * zenith_deep, 0.68 * k);
+    return mix(clean_base, lum * hue * glow_band * zenith_deep, 0.82 * k);
 }
 
 fn sunset_warmth(rgb: vec3<f32>, dir: vec3<f32>, sun: vec3<f32>) -> vec3<f32> {
@@ -629,9 +629,8 @@ fn sky_seen_radiance(dir: vec3<f32>, sun: vec3<f32>) -> SkySeen {
     if (below_day) {
         let down_t = smoothstep(0.0, -0.06, dir.z);
         let l_haze = dot(sky_rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
-        let muted_ground = vec3<f32>(l_haze) * vec3<f32>(0.50, 0.50, 0.54);
-        sky_rgb = mix(sky_rgb, muted_ground, 0.90 * down_t);
-        sky_rgb *= mix(1.0, 0.24, smoothstep(0.0, -0.14, dir.z));
+        sky_rgb = mix(sky_rgb, vec3<f32>(l_haze) * 0.5 + sky_rgb * 0.5, 0.5 * down_t);
+        sky_rgb *= mix(1.0, 0.42, smoothstep(0.0, -0.20, dir.z));
     }
     var moon_halo = vec3<f32>(0.0);
     if (astro.night_params.w > 0.5) {

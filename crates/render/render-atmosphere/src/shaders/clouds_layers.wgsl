@@ -255,8 +255,8 @@ fn ly_ambient(p: vec3<f32>, col: vec2<f32>) -> vec3<f32> {
     let sky_lum = dot(sky_mix, vec3<f32>(0.2126, 0.7152, 0.0722));
     // Poente com contraste natural: base fria lavanda-ardósia contrastando com bordas aquecidas pelo sol.
     let sky_dusk = mix(
-        vec3<f32>(sky_lum * 0.64, sky_lum * 0.62, max(sky_mix.b * 0.85, sky_lum * 0.82)),
-        vec3<f32>(sky_lum * 0.92, sky_lum * 0.66, max(sky_mix.b * 0.95, sky_lum * 0.94)),
+        vec3<f32>(sky_lum * 0.66, sky_lum * 0.46, max(sky_mix.b * 0.85, sky_lum * 0.64)),
+        vec3<f32>(sky_lum * 0.95, sky_lum * 0.54, max(sky_mix.b * 0.90, sky_lum * 0.80)),
         rel,
     );
     let sky_raw = mix(sky_mix, sky_dusk, 0.65 * low_sun_a);
@@ -378,7 +378,7 @@ fn ly_march_cumulus(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<v
             let sun_term = ly_sun_octaves(tau_sun, phases) * powder_factor(rho / LY_CU_SIGMA, mu);
             // Sol alto: cristas brancas brilhantes preservando relevo; sol baixo: bordas laranja vivo e miolos escuros.
             let crest = exp(-0.45 * tau_sun);
-            let tint = mix(vec3<f32>(1.0 + 0.65 * day_white * crest), mix(vec3<f32>(1.48, 0.94, 0.56), vec3<f32>(1.65, 0.82, 0.42), under), low_sun);
+            let tint = mix(vec3<f32>(1.0 + 0.65 * day_white * crest), mix(vec3<f32>(1.95, 0.82, 0.34), vec3<f32>(2.15, 0.72, 0.26), under), low_sun);
             // Contra o sol: borda prateada branca estourada só na borda externa em dia/tarde (zero no pôr do sol -> zero faíscas).
             let fwd_core = pow(max(mu, 0.0), 26.0);
             let fwd_rim = pow(max(mu, 0.0), 8.0);
@@ -520,7 +520,7 @@ fn ly_march_alto(eye: vec3<f32>, dir: vec3<f32>, jitter: f32, phases: array<vec3
             let sky_a_lum = dot(sky_base_a, vec3<f32>(0.2126, 0.7152, 0.0722));
             let sky_a_dusk = vec3<f32>(sky_a_lum * 0.68, sky_a_lum * 0.66, max(sky_base_a.b * 0.92, sky_a_lum * 0.88));
             let sky = mix(sky_base_a, sky_a_dusk, 0.65 * low_sun_a) * mix(1.0, 1.25, hh);
-            let alto_tint = mix(vec3<f32>(1.0), vec3<f32>(1.45, 0.86, 0.44), low_sun_a * (1.0 - 0.45 * hh));
+            let alto_tint = mix(vec3<f32>(1.0), vec3<f32>(1.75, 0.74, 0.30), low_sun_a * (1.0 - 0.45 * hh));
             let fwd_a = pow(max(mu, 0.0), 4.0);
             let alto_amb_scale = mix(mix(1.0, 0.35, low_sun_a), 0.28, moon_night_a);
             let alto_ratio = min(pow(vec3<f32>(frame.sun_light.w, frame.sky_light.w, frame.sky_light_top.w), vec3<f32>(0.5)), vec3<f32>(2.2));
@@ -680,7 +680,7 @@ fn ly_cirrus_result(dir: vec3<f32>, phases: array<vec3<f32>, CLOUD_MS_OCTAVES>) 
     // Sol baixo sem sair do horizonte mantém laranja nos cirros; abaixo de zero ou sob luz lunar preserva cor neutra/fria.
     let moon_night = 1.0 - smoothstep(2.0, 15.0, dot(frame.sun_light.rgb, vec3<f32>(0.2126, 0.7152, 0.0722)));
     let low_sun = (1.0 - smoothstep(0.0, 0.24, frame.sun_dir.z)) * smoothstep(-0.04, 0.02, frame.sun_dir.z) * (1.0 - moon_night);
-    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.52, 0.88, 0.48), low_sun);
+    let tint = mix(vec3<f32>(1.0), vec3<f32>(1.95, 0.74, 0.30), low_sun);
     let sky_ci_lum = dot(frame.sky_light_top.rgb, vec3<f32>(0.2126, 0.7152, 0.0722));
     let sky_ci = mix(frame.sky_light_top.rgb, vec3<f32>(sky_ci_lum * 0.95, sky_ci_lum * 0.56, max(frame.sky_light_top.b, sky_ci_lum * 1.12)), 0.8 * low_sun);
     let night_ci_scale = mix(1.0, 0.24, moon_night);
