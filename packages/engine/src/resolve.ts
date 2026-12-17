@@ -1,7 +1,7 @@
 import {
   arcSample,
   boxOf,
-  boxesOverlap,
+  GradeDeCaixas,
   difference,
   expandBox,
   multiArea,
@@ -183,23 +183,27 @@ export function paint(items: Item[], isentos?: ReadonlySet<string>): Map<Item, M
   // só depois valem o núcleo mais robusto e a ordem de criação (paredes sobrepostas sem junção).
   const sorted = [...items].sort((x, y) => x.priority - y.priority || Number(y.through) - Number(x.through) || y.coreT - x.coreT || x.order - y.order || x.layerIndex - y.layerIndex);
   const result = new Map<Item, MultiPolygon>();
-  const higher: Item[] = [];
+  // Quem pode cortar `it` está antes dele na ordem (prioridade menor, ou igual e mais antigo): a grade acha só os vizinhos por caixa.
+  const vizinhos = new GradeDeCaixas(sorted.map((x) => x.box));
+  const pos = new Map<Item, number>(sorted.map((x, k) => [x, k]));
   let i = 0;
   while (i < sorted.length) {
     let j = i;
     while (j < sorted.length && sorted[j]!.priority === sorted[i]!.priority) j++;
     const group = sorted.slice(i, j);
-    const accepted: Item[] = [];
     for (const it of group) {
       const subs: MultiPolygon[] = [];
-      for (const h of higher) if (boxesOverlap(h.box, it.box) && alturasSeCruzam(h, it) && !isentos?.has(chaveDoPar(h.wallId, it.wallId))) subs.push(h.shape);
-      // Mesma prioridade: o mais antigo vence, então a camada nova não duplica a área do canto.
-      for (const g of accepted) if (g.wallId !== it.wallId && boxesOverlap(g.box, it.box) && alturasSeCruzam(g, it) && !isentos?.has(chaveDoPar(g.wallId, it.wallId))) subs.push(g.shape);
+      const k = pos.get(it)!;
+      for (const m of vizinhos.consulta(it.box)) {
+        if (m >= k) break;
+        const h = sorted[m]!;
+        // Prioridade menor corta sempre; de mesma prioridade, o mais antigo vence, então a camada nova não duplica a área do canto.
+        if (h.priority === it.priority && h.wallId === it.wallId) continue;
+        if (alturasSeCruzam(h, it) && !isentos?.has(chaveDoPar(h.wallId, it.wallId))) subs.push(h.shape);
+      }
       const vis = subs.length ? difference(it.shape, ...subs) : it.shape;
       result.set(it, vis.filter((p) => multiArea([p]) > MIN_AREA));
-      accepted.push(it);
     }
-    higher.push(...group);
     i = j;
   }
   return result;
@@ -222,15 +226,19 @@ export function clusterWalls(frames: WallFrame[], ends: Map<string, WallEnds>): 
     while (parent[r] !== r) r = parent[r]!;
     return r;
   };
+  // Vizinhança por grade (mesma ordem de visita do laço de todos contra todos).
+  const grade = new GradeDeCaixas(boxes);
   for (let i = 0; i < frames.length; i++) {
-    for (let j = i + 1; j < frames.length; j++) {
-      if (boxesOverlap(boxes[i]!, boxes[j]!)) parent[find(i)] = find(j);
+    for (const j of grade.consulta(boxes[i]!)) {
+      if (j > i) parent[find(i)] = find(j);
     }
   }
   const groups = new Map<number, WallFrame[]>();
   frames.forEach((f, i) => {
     const k = find(i);
-    groups.set(k, [...(groups.get(k) ?? []), f]);
+    const g = groups.get(k);
+    if (g) g.push(f);
+    else groups.set(k, [f]);
   });
   return [...groups.values()];
 }
