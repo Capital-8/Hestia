@@ -185,6 +185,17 @@ export function clienteDaCena(): ClienteCena {
   return clientePadrao;
 }
 
+/** Troca o cliente do worker de cena (testes: worker simulado). `null` volta ao cliente do app, criado sob demanda. */
+export function definirClienteDaCena(cliente: ClienteCena | null): void {
+  clientePadrao?.desligar();
+  clientePadrao = cliente;
+}
+
+/** Cancela o pedido de cena em andamento no worker (a promessa dele rejeita com `ResolucaoCancelada`). */
+export function cancelarCenaEmVoo(): void {
+  clientePadrao?.cancelar();
+}
+
 /** O worker de cena está ligado? Quando não, `montarCenaDoProjeto` (síncrono) é o caminho. */
 export function cenaEmWorkerDisponivel(): boolean {
   return clienteDaCena().disponivel;

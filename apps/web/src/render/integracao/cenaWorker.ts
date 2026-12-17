@@ -237,6 +237,9 @@ export class ClienteCena {
     return this.worker !== null;
   }
 
+  /** Tempo de extração dentro do worker no último pedido concluído, em ms (diagnóstico). */
+  ultimaExtracaoMs = 0;
+
   /** Quantas malhas reidratadas o cliente guarda (testes e diagnóstico). */
   get malhasGuardadas(): number {
     return this.malhas.size;
@@ -327,6 +330,7 @@ export class ClienteCena {
       p.rejeitar(new Error(r.erro));
       return;
     }
+    this.ultimaExtracaoMs = r.ms ?? 0;
     const porHash = new Map((r.buffers ?? []).map((b) => [b.hash, b] as const));
     const saida = new Map<string, SceneMesh>();
     for (const [id, meta] of r.entidades ?? []) {
