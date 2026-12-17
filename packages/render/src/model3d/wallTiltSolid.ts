@@ -436,7 +436,10 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
     // Triangula o polígono JÁ deslocado: o mapa é não linear no arco, e a triangulação da planta poderia inverter triângulos.
     const zAt = new Map<string, number>();
     const key = (x: number, y: number): string => `${x.toFixed(9)},${y.toFixed(9)}`; // units-ok: chave interna de vértice
-    const lift = (m: MultiPolygon): MultiPolygon => m.map((pl) => pl.map((r) => r.map((v) => {
+    // Em arco o mapa é não linear: a corda da tampa e a das faces laterais (que levam os vértices de junção das faixas vizinhas)
+    // se separam de alguns milímetros. A tampa recebe os mesmos vértices intermediários das faces e as duas ficam costuradas.
+    const comJuncoes = (r: Vec2[]): Vec2[] => (arcH ? r.flatMap((v, i) => [v, ...onEdge(v, r[(i + 1) % r.length]!, Z)]) : r);
+    const lift = (m: MultiPolygon): MultiPolygon => m.map((pl) => pl.map((r0) => comJuncoes(r0).map((v) => {
       const zz = zOf(v, Z);
       const [x, y] = map(v.x, v.y, zz);
       if (zz !== Z) zAt.set(key(x, y), zz);

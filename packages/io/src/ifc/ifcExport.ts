@@ -41,6 +41,7 @@ import { addItemStyles, addStyles } from './ifcStyles.ts';
 import { addTypeRelations, doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
 export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
+import { caixaCurvaBrep } from './ifcOpeningCurva.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcOpeningGeo, IfcPoint, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
@@ -206,8 +207,10 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
  * de o sólido existir, para manter a mesma ordem de entidades (e o mesmo texto STEP) do caminho retangular.
  */
 function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number, roughHeight: number): number {
-  const voidSolid = extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
-  const voidShape = bodyShape(c.w, c.ctx, 'SweptSolid', [voidSolid]);
+  const voidSolid = g.curva
+    ? caixaCurvaBrep(c.w, g.curva, { t0: -g.roughWidth / 2, t1: g.roughWidth / 2, s0: -(g.thickness + 0.02) / 2, s1: (g.thickness + 0.02) / 2, z0: g.roughBottomZ - g.sillZ, z1: g.roughBottomZ - g.sillZ + roughHeight }, g.roughBottomZ - g.sillZ)
+    : extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
+  const voidShape = bodyShape(c.w, c.ctx, g.curva ? 'Brep' : 'SweptSolid', [voidSolid]);
   return c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(name), OMIT, OMIT, ref(place()), ref(voidShape), OMIT, en('OPENING')]);
 }
 
@@ -247,7 +250,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
         (c.styleOnly ??= new Set()).add(part.materialId);
-        const solid = openingPartSolid(c.w, part);
+        const solid = g.curva && !part.profile ? caixaCurvaBrep(c.w, g.curva, part) : openingPartSolid(c.w, part);
         c.itemStyles?.push({ item: solid, materialId: part.materialId });
         items.push(solid);
       }
@@ -257,7 +260,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       c.itemStyles?.push({ item: body, materialId: t.frameMaterialId });
       items.push(body);
     }
-    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, 'SweptSolid', items) : null;
+    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, g.curva && g.parts?.some((q) => !q.profile) ? 'Brep' : 'SweptSolid', items) : null;
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
     // Ocorrência tipada (IfcRelDefinesByType): `PredefinedType`, `OperationType` e `PartitioningType` ficam só no TIPO e a

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { levelFrames, openingGeometry } from '@hestia/engine';
+import { buildOpeningModel, frameOfWall, levelFrames, openingGeometry, openingPlanWorldPaths } from '@hestia/engine';
 import { ProjectStore, createEmptyProject, makeWall, type Layer, type Opening, type Wall } from '@hestia/model';
 import { simboloNaCotaDoCorte } from './tiltOps.ts';
 
@@ -39,6 +39,21 @@ describe('planta: esquadrias em parede curva e inclinada', () => {
       expect(ci.g(id).width).toBeCloseTo(curva.g(id).width, 9);
       expect(ci.g(id).offset).toBeCloseTo(curva.g(id).offset, 9);
       expect(ci.g(id).center.x).toBeCloseTo(curva.g(id).center.x, 9);
+    }
+  });
+
+  it('os traços da esquadria na planta são curvos: os pontos do batente ficam sobre arcos concêntricos com a parede', () => {
+    for (const [sag, tilt] of [[1.5, 0], [1.5, 15]] as const) {
+      const { p } = montar(sag, tilt);
+      const f = frameOfWall(p, 'w')!;
+      const g = openingGeometry(p, p.elements.j as Opening, f);
+      const m = buildOpeningModel(p, p.elements.j as Opening, g, f);
+      const caminhos = openingPlanWorldPaths(g, m, { detail: 'high', angle: 0, showSwing: false, cutZ: 1.5 } as never).filter((c) => c.closed);
+      expect(caminhos.length).toBeGreaterThan(0);
+      const arc = f.arc!;
+      const raios = caminhos.flatMap((c) => c.pts.map((q) => Math.hypot(q.x - arc.center.x, q.y - arc.center.y)));
+      // Reta tangente: os cantos do vão de 1,2 m se afastariam do arco 1,2²/(8·3,75) ≈ 4,8 cm além da meia espessura; curvo: dentro dela.
+      for (const r of raios) expect(Math.abs(r - arc.radius)).toBeLessThan(0.1 + 0.02);
     }
   });
 });

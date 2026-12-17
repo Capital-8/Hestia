@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeSection, levelFrames, openingGeometry, resolveLevel } from '@hestia/engine';
 import { exportIfc } from '@hestia/io';
+import { ifcGuid } from '../../../../packages/io/src/ifc/ifcGuid.ts';
 import { ProjectStore, createEmptyProject, makeWall, type Layer, type Opening, type Project } from '@hestia/model';
 import { ifcGeometryOf } from './ifcExport.ts';
 
@@ -95,5 +96,50 @@ describe('IFC de parede curva e inclinada', () => {
     const curva = texto(projeto(1.5, 0));
     expect(ci).toContain('IFCFACETEDBREP');
     for (const tipo of ['IFCOPENINGELEMENT', 'IFCRELVOIDSELEMENT', 'IFCRELFILLSELEMENT', 'IFCDOOR', 'IFCWINDOW']) expect(conta(ci, tipo), tipo).toBe(conta(curva, tipo));
+  });
+
+  /** Pontos (x, y, z) dos sólidos do corpo da esquadria `guid`, no sistema local do vão. */
+  function pontosDoCorpo(t: string, guid: string): number[][] {
+    const mapa = new Map<string, string>();
+    for (const m of t.matchAll(/^#(\d+)\s*=\s*(.*)$/gm)) mapa.set(m[1]!, m[2]!);
+    const raiz = [...mapa].find(([, c]) => c.includes(`'${guid}'`))![1];
+    const forma = [...raiz.matchAll(/#(\d+)/g)].map((m) => m[1]!).find((id) => mapa.get(id)?.startsWith('IFCPRODUCTDEFINITIONSHAPE'))!;
+    const vistos = new Set<string>();
+    const pilha = [forma];
+    const pts: number[][] = [];
+    while (pilha.length) {
+      const id = pilha.pop()!;
+      if (vistos.has(id)) continue;
+      vistos.add(id);
+      const corpo = mapa.get(id)!;
+      const pt = /^IFCCARTESIANPOINT\(\(([-\d.E+]+),([-\d.E+]+),([-\d.E+]+)\)\)/.exec(corpo);
+      if (pt) pts.push([Number(pt[1]), Number(pt[2]), Number(pt[3])]);
+      for (const m of corpo.matchAll(/#(\d+)/g)) pilha.push(m[1]!);
+    }
+    return pts;
+  }
+
+  it('as peças da janela e o vazio saem como sólidos facetados curvos que acompanham o arco', () => {
+    const t = texto(projeto(1.5, 0));
+    const pts = pontosDoCorpo(t, ifcGuid('window:j1'));
+    expect(pts.length).toBeGreaterThan(100);
+    const ys = pts.map((q) => q[1]!);
+    // Janela de 1,2 m em arco de 3,75 m de raio: a flecha entre o centro e as ombreiras passa de 3 cm (caixa reta seria 0).
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.2 + 0.03);
+    const vazio = pontosDoCorpo(t, ifcGuid('void:j1'));
+    const yv = vazio.map((q) => q[1]!);
+    expect(Math.max(...yv) - Math.min(...yv)).toBeGreaterThan(0.22 + 0.03);
+    expect(conta(t, 'IFCFACETEDBREP')).toBeGreaterThan(conta(texto(projeto(0, 0)), 'IFCFACETEDBREP'));
+  });
+
+  it('na parede curva e inclinada a peça também fica curva e o vazio acompanha o cone', () => {
+    const t = texto(projeto(1.5, 15));
+    const pts = pontosDoCorpo(t, ifcGuid('window:j1'));
+    const ys = pts.map((q) => q[1]!);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.2 + 0.03);
+    // A normal ganha o deslocamento (peitoril + z)·tanθ: o topo da janela fica deslocado em relação ao pé.
+    const baixo = pts.filter((q) => q[2]! < 0.05 && Math.abs(q[0]!) < 0.05).map((q) => q[1]!);
+    const alto = pts.filter((q) => q[2]! > 0.95 && Math.abs(q[0]!) < 0.05).map((q) => q[1]!);
+    expect(Math.max(...alto) - Math.max(...baixo)).toBeGreaterThan(0.2);
   });
 });

@@ -162,6 +162,7 @@ function openingsOf(p: Project): IfcGeometry['openings'] {
       sillZ,
       thickness: g.thickness,
       parts: openingPartsOf(p, o, g, t, frame),
+      ...(g.curve ? { curva: { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((((host.tilt ?? 0) as number) * Math.PI) / 180), sill: g.sill } } : {}),
       ...(g.forma ? { forma: g.forma } : {}),
     });
   }

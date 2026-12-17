@@ -190,3 +190,4 @@ export { ESPERADO_PORTAS, portasCritico } from './fixtureCriticoPortas.ts';
 export { GERADORES, geradoresCritico } from './fixtureCriticoGeradores.ts';
 export { ESPERADO_RACIONAL, aleatoriaCritico, racionalCritico } from './fixtureCriticoRacional.ts';
 export * from './poolParts.ts';
+export { curvarPontoNoVao, cordaMaximaCurva, FLECHA_MAX_CURVA, type CurvaDoVao } from './esquadriaCurva.ts';

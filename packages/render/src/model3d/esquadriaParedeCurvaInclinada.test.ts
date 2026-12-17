@@ -52,7 +52,7 @@ function residuoDeArea(b: SolidBatch): number {
   }
   return Math.hypot(r[0]!, r[1]!, r[2]!);
 }
-const fechada = (b: SolidBatch): boolean => residuoDeArea(b) < 5e-2;
+const fechada = (b: SolidBatch): boolean => residuoDeArea(b) < 1e-4;
 const retirado = (sag: number, tilt: number, op: { kind: 'window' | 'door'; plano?: OpeningPlane }): number => vol(solids(parede(sag, tilt))) - vol(solids(parede(sag, tilt, op)));
 
 describe('vão em parede curva e inclinada (sag 1,5, tilt 15°, R = 3,75)', () => {
@@ -105,3 +105,15 @@ describe('vão que não cabe no arco inclinado (R = 3,25: w² > 0,4·R)', () => 
   });
 });
 
+describe('costura entre o corte inclinado e as faixas do arco (resíduo de vetor-área < 1e-4)', () => {
+  // Limite conhecido: porta com R ≈ 3,25 a 3,75 m e inclinação negativa, e janela sag 1 / tilt -10, ainda deixam resíduo de 1e-3 a 1e-1 m².
+  it.each([[1, 5], [1, 15], [1.5, 5], [1.5, 15], [1.5, -10]])('sag %f / tilt %f: janela e porta', (sag, tilt) => {
+    for (const kind of ['window', 'door'] as const) {
+      for (const b of solids(parede(sag, tilt, { kind }))) expect(residuoDeArea(b), `${kind}`).toBeLessThan(1e-4);
+    }
+  });
+  it('o corte vertical (vão que não cabe no arco inclinado) e o plano vertical declarado também fecham', () => {
+    for (const b of solids(parede(2, 5, { kind: 'window' }))) expect(residuoDeArea(b)).toBeLessThan(1e-4);
+    for (const b of solids(parede(1.5, 15, { kind: 'door', plano: 'vertical' }))) expect(residuoDeArea(b)).toBeLessThan(1e-4);
+  });
+});
