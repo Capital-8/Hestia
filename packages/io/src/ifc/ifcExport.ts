@@ -245,7 +245,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       formaValida && (g.curva || g.inclinacao)
         ? c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(t.name), OMIT, OMIT, ref(atZ(g.sillZ - st.elev)), ref(bodyShape(c.w, c.ctx, 'Brep', [perfilBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { plane: 'tz', pts: outline(g.forma!, CHORD_TOL), e0: -(g.thickness / 2 + MARGEM_FACE), e1: g.thickness / 2 + MARGEM_FACE }, g.curva)])), OMIT, en('OPENING')])
         : formaValida
-        ? addOpeningProfile(c.w, c.ctx, atZ(g.sillZ - st.elev), `void:${g.openingId}`, t.name, g.forma, { thickness: g.thickness }).opening
+        ? addOpeningProfile(c.w, c.ctx, atZ(g.sillZ - st.elev), `void:${g.openingId}`, t.name, g.forma!, { thickness: g.thickness }).opening
         : rectVoid(c, g, t.name, () => atZ(g.roughBottomZ - st.elev), roughHeight);
     c.w.add('IFCRELVOIDSELEMENT', [gid(`rvoid:${g.openingId}`), OMIT, OMIT, OMIT, ref(wallId), ref(voidId)]);
     // Esquadria detalhada do modelo único (batente, folha, vidro, montante, maçaneta...). Cada peça é um sólido com o

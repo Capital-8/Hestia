@@ -1,6 +1,6 @@
 import { arcSample, orientedRect, type MultiPolygon, type Ring } from '@hestia/geom';
 import type { WallFrame } from './frame.ts';
-import { openingPlaneOf, type Opening } from '@hestia/model';
+import { openingPlaneOf, type Opening, type OpeningShape } from '@hestia/model';
 import { inclinedFitsArc, type TiltCut } from './openingTilt.ts';
 import type { OpeningGeometry } from './types.ts';
 
@@ -63,6 +63,18 @@ export function openingTiltCut(g: OpeningGeometry, tiltDeg: number): TiltCut {
  */
 export function openingTiltPlane(o: Opening, f: WallFrame, roughWidth: number, shaped = false): { tiltPlane?: 'inclinado' } {
   return f.wall.tilt && openingPlaneOf(o) === 'inclinado' && (shaped || inclinedFitsArc(roughWidth, f.arc?.radius)) ? { tiltPlane: 'inclinado' } : {};
+}
+
+/**
+ * Vão RETANGULAR em parede em arco e inclinada, no plano inclinado e dentro do limite do corte reto: sai pelo contorno (o mesmo
+ * caminho do vão com forma, com o retângulo do vão bruto como polígono). O prisma de planta do corte reto deixava, nessa parede,
+ * fresta na verga, dentes sob a peitoril e leques de triangulação; o cortador radial do contorno encosta o caixilho no furo.
+ * Fora do limite `w² ≤ 0,4·R` segue o corte vertical e o aviso (`openingPlaneIssues`).
+ */
+export function formaRetangularNoArcoInclinado(o: Opening, f: WallFrame, rough: { width: number; height: number }): { forma?: OpeningShape } {
+  if (!f.arc || !f.wall.tilt || openingPlaneOf(o) !== 'inclinado' || !inclinedFitsArc(rough.width, f.arc.radius)) return {};
+  const { width: w, height: h } = rough;
+  return { forma: { kind: 'polygon', width: w, height: h, points: [{ u: 0, v: 0 }, { u: w, v: 0 }, { u: w, v: h }, { u: 0, v: h }] } };
 }
 
 /** Vãos 'inclinado' da parede inclinada para o sólido; objeto vazio quando não há. */

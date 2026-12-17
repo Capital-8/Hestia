@@ -108,13 +108,8 @@ describe('vão que não cabe no arco inclinado (R = 3,25: w² > 0,4·R)', () => 
 describe('costura entre o corte inclinado e as faixas do arco (resíduo de vetor-área < 1e-4)', () => {
   it.each([[1, 5], [1, 15], [1.5, 5], [1.5, 15], [1.5, -10], [-1.5, -15], [2, 5], [2, 15], [2, -10], [2.5, 5], [2.5, 15], [2.5, -10], [1, -10]])('sag %f / tilt %f: janela e porta', (sag, tilt) => {
     for (const kind of ['window', 'door'] as const) {
-      // Defeito conhecido e aberto (sliver na tampa de topo, 1,3e-3 m²): janela sag 1 / tilt -10. Mede, mas não esconde: ver it.fails abaixo.
-      if (sag === 1 && tilt === -10 && kind === 'window') continue;
       for (const b of solids(parede(sag, tilt, { kind }))) expect(residuoDeArea(b), `${kind}`).toBeLessThan(1e-4);
     }
-  });
-  it.fails('defeito conhecido: janela sag 1 / tilt -10 ainda deixa um resíduo de 1,3e-3 m² na tampa de topo', () => {
-    for (const b of solids(parede(1, -10, { kind: 'window' }))) expect(residuoDeArea(b)).toBeLessThan(1e-4);
   });
   it('o corte vertical (vão que não cabe no arco inclinado) e o plano vertical declarado também fecham', () => {
     for (const b of solids(parede(2, 5, { kind: 'window' }))) expect(residuoDeArea(b)).toBeLessThan(1e-4);

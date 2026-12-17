@@ -167,7 +167,7 @@ describe('IFC de parede curva e inclinada', () => {
     const g = openingGeometry(p, p.elements.j1 as Opening, f);
     const loc = pontosDoCorpo(texto(p), ifcGuid('window:j1'));
     const ang = Math.atan2(g.u.y, g.u.x);
-    const mundo = loc.map(([x, y, z]) => [g.center.x + x * Math.cos(ang) - y * Math.sin(ang), g.center.y + x * Math.sin(ang) + y * Math.cos(ang), g.sill + z]);
+    const mundo = loc.map(([x, y, z]) => x === undefined || y === undefined || z === undefined ? [0, 0, 0] : [g.center.x + x * Math.cos(ang) - y * Math.sin(ang), g.center.y + x * Math.sin(ang) + y * Math.cos(ang), g.sill + z]);
     const b3 = caixa3d(p, 'j1');
     const eixos = [0, 1, 2];
     for (const e of eixos) {

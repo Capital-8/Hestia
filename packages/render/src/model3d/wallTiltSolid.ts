@@ -59,6 +59,8 @@ type Pt = [number, number, number];
  * aqui basta cobrir o recorte do mesmo arco em cotas diferentes (~0,1 mm).
  */
 const SOLDA_INCLINADA = 2e-4;
+/** Desvio máximo (planta, m) de um vértice de junção à aresta (face lateral e tampa) em parede em arco com vão inclinado: o canto do vão (arco amostrado a 5 mm) e a corda da faixa vizinha se afastam em milímetros. */
+const TOL_JUNCAO_ARCO = 2.5e-3;
 
 /** Nível de junção efetivo de uma camada: cota e anel (um ponto por vértice de `raw`). */
 export interface TiltLevel { z: number; ring: Vec2[] }
@@ -380,7 +382,7 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
     for (const v of vertsAt(z)) {
       const tt = ((v.x - p.x) * dx + (v.y - p.y) * dy) / l2;
       if (tt <= 1e-9 || tt >= 1 - 1e-9) continue;
-      if (Math.hypot(p.x + dx * tt - v.x, p.y + dy * tt - v.y) > 5e-7) continue;
+      if (Math.hypot(p.x + dx * tt - v.x, p.y + dy * tt - v.y) > (arcH && cuts.length ? TOL_JUNCAO_ARCO : 5e-7)) continue;
       if (!hits.some((h) => Math.abs(h.t - tt) < 1e-9)) hits.push({ t: tt, v });
     }
     return hits.sort((m, n) => m.t - n.t).map((h) => h.v);

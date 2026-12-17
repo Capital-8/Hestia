@@ -88,7 +88,7 @@ await rep.step('2 · 3D: frente, trás e oblíqua', async () => {
   };
   await perto('o_porta', '3d-porta-perto', 1);
   await perto('o_porta', '3d-porta-topo', 1, 2.0, 1.4, -0.35);
-  await perto('o_janela', '3d-janela-base', 1, 1.0, 1.4, -0.05);
+  await perto('o_janela', '3d-janela-base', 1, 1.1, 0.7, -0.1);
   await perto('o_janela', '3d-janela-perto', 1);
   await perto('o_arco', '3d-arco-perto', 1);
   await perto('o_arco', '3d-arco-perto-tras', -1);
