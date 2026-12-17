@@ -22,6 +22,7 @@ import {
 import type { Viewport } from '../viewport.ts';
 import { outlineSelectionOps, type FloorOps, type OutlinedPart } from './floors.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
+import { penOuMm } from './penas.ts';
 import { defaultPaint, espessuraDeCorte, surfaceColor, type PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 
@@ -62,7 +63,7 @@ export function structuralPlanParts(
     const m = p.materials[t.materialId];
     const matColor = m?.color ?? '#b0a99f';
     footings.fills.push({ polygons: [[poly]], color: matColor, alpha: 0.35 });
-    footings.strokes.push({ pts: poly, closed: true, widthPx: 1, papel: { mm: 0.18, escala: scale }, color: theme.inkSoft, alpha: 0.85, dash: [6, 3] });
+    footings.strokes.push({ pts: poly, closed: true, widthPx: 1, papel: { mm: penOuMm(pc, 'hidden', 0.18), escala: scale }, color: theme.inkSoft, alpha: 0.85, dash: [6, 3] });
   }
 
   // Vigas: bordas tracejadas/projeção, linhas internas da alma em perfis I/T no detalhe fino/médio, eixo e código.
@@ -70,7 +71,7 @@ export function structuralPlanParts(
     if (hidden?.has(b.id)) continue;
     const t = findBeamType(p, b.typeId);
     const poly = beamPolygon(b, t);
-    beams.strokes.push({ pts: poly, closed: true, widthPx: 1, papel: { mm: 0.18, escala: scale }, color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
+    beams.strokes.push({ pts: poly, closed: true, widthPx: 1, papel: { mm: penOuMm(pc, 'hidden', 0.18), escala: scale }, color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
     if (detail !== 'coarse' && (t.shape === 'i-section' || t.shape === 't-section')) {
       if (Math.hypot(b.b.x - b.a.x, b.b.y - b.a.y) > 1e-6) {
         const { sMid } = beamJustifyOffsets(b, t);
@@ -80,7 +81,7 @@ export function structuralPlanParts(
             pts: beamAxisPolyline(b, s),
             closed: false,
             widthPx: 1,
-            papel: { mm: 0.13, escala: scale },
+            papel: { mm: penOuMm(pc, 'hidden', 0.13), escala: scale },
             color: theme.inkSoft,
             alpha: 0.65,
             dash: [3, 3],
@@ -88,7 +89,7 @@ export function structuralPlanParts(
         }
       }
     }
-    beams.strokes.push({ pts: beamAxisPolyline(b, 0), closed: false, widthPx: 1, papel: { mm: 0.13, escala: scale }, color: theme.inkSoft, alpha: 0.75, dash: [6, 3] });
+    beams.strokes.push({ pts: beamAxisPolyline(b, 0), closed: false, widthPx: 1, papel: { mm: penOuMm(pc, 'axis', 0.13), escala: scale }, color: theme.inkSoft, alpha: 0.75, dash: [6, 3] });
     if (p.settings.showTags) {
       beams.labels.push({ at: beamMidPoint(b), text: t.code, tone: 'info', dy: -8 });
     }

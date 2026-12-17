@@ -40,6 +40,11 @@ export interface MarkLook {
   color: string;
   /** Espessura do traço: em papel (a GPU aplica o zoom) ou em px. Ausente = 1,5 px (prévia), 1 px (elevação) ou 1,2 px. */
   espessura: Espessura;
+  /**
+   * Espessura do trecho do MEIO da linha, quando a tabela de penas separa as pontas (`espessura`) do meio (marca de corte:
+   * pontas grossas, meio fino). Ausente = a linha toda com `espessura`.
+   */
+  espessuraMeio?: Espessura;
   /** Corpo do texto em mm de papel. Ausente = o padrão do tipo de vista (`sectionMarkLookOf`). */
   fontMm: number;
   selectColor: string;
@@ -71,7 +76,14 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
   const espessura: Espessura = look?.espessura ?? { widthPx: m.dashed ? 1.5 : m.elevation ? 1 : 1.2 };
   const fontMm = look?.fontMm ?? sectionMarkLookOf(m.elevation ? 'elevation' : 'section', m.mark).textMm;
   const out: MarkOps = { fills: [], strokes: [], labels: [] };
-  for (const [a, b] of g.segments) out.strokes.push({ pts: [a, b], closed: false, ...espessura, color, alpha: m.dashed ? 0.95 : 1 });
+  // Pontas: setas, hastes e o trecho de linha perto de cada extremidade (e vértice); o resto é o meio.
+  const pontasMm = 12 * mPerMm;
+  const extremos = [m.a, m.b, ...(m.vertices ?? [])];
+  const ehPonta = (a: Vec2, b: Vec2): boolean => extremos.some((q) => dist(q, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }) < pontasMm);
+  for (const [a, b] of g.segments) {
+    const esp = look?.espessuraMeio && !ehPonta(a, b) ? look.espessuraMeio : espessura;
+    out.strokes.push({ pts: [a, b], closed: false, ...esp, color, alpha: m.dashed ? 0.95 : 1 });
+  }
   for (const ring of g.flags) out.fills.push({ polygons: [[ring]], color, alpha: 1 });
   for (const bub of g.bubbles) out.strokes.push({ pts: circulo(bub.at, bub.r), closed: true, ...espessura, color, alpha: m.dashed ? 0.95 : 1 });
   for (const l of g.labels) out.labels.push({ at: l.at, text: l.text, papel: { escala: scale, fontMm }, rotation: l.rotation, center: true, tone: m.elevation ? 'info' : 'accent' });
@@ -102,7 +114,8 @@ export function sectionMarksOf(
       theme,
       {
         color: paint.color ?? theme.ink,
-        espessura: espessuraDeCorte(paint),
+        espessura: paint.pen ? paint.pen['cutMark.ends'] : espessuraDeCorte(paint),
+        ...(paint.pen ? { espessuraMeio: paint.pen['cutMark.mid'] } : {}),
         fontMm: sectionMarkLookOf(view.kind, view.mark).textMm,
         selectColor: theme.select,
         scale,

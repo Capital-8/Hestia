@@ -108,6 +108,7 @@ export * from './graphicsCommands.ts';
 export * from './renderSettings.ts';
 export * from './renderCommands.ts';
 export * from './penSets.ts';
+export * from './penTable.ts';
 export * from './lineStyles.ts';
 export * from './lineStyleCommands.ts';
 export * from './filledRegionTypes.ts';

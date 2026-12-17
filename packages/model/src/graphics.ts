@@ -3,6 +3,7 @@ import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
+import { penTableIssues, penTableOf, type PenTable } from './penTable.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
 
 /**
@@ -138,6 +139,11 @@ export interface ProjectGraphics {
   categories: Record<GraphicsCategory, CategoryLineStyle>;
   /** Escalas (denominador) até onde cada nível de detalhe vale: fino até `fineMax`, médio até `mediumMax`, depois grosso. */
   detailByScale: { fineMax: number; mediumMax: number };
+  /**
+   * Tabela única de penas (janela de penas): uma linha por elemento, em mm de papel. Presente = o desenho, o PDF e o DXF usam
+   * os valores dela; ausente (projeto antigo) = a tabela de 16 pesos acima, como sempre foi. Projeto novo já nasce com ela.
+   */
+  penTable?: PenTable;
 }
 
 /** Gráficos de uma planta (um por nível). */
@@ -341,11 +347,13 @@ export function graphicsOf(p: Pick<Project, 'graphics'>): ProjectGraphics {
   const g = p.graphics;
   const categories = { ...DEFAULT_CATEGORY_STYLES };
   for (const c of GRAPHICS_CATEGORIES) categories[c] = { ...categories[c], ...(g?.categories?.[c] ?? {}) };
+  const penTable = penTableOf(p);
   return {
     // Tabela salva vazia não cai no padrão em silêncio: a validação a aponta.
     lineWeights: g?.lineWeights ?? DEFAULT_LINE_WEIGHTS,
     categories,
     detailByScale: { ...DEFAULT_PROJECT_GRAPHICS.detailByScale, ...(g?.detailByScale ?? {}) },
+    ...(penTable ? { penTable } : {}),
   };
 }
 

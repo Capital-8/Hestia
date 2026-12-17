@@ -15,6 +15,7 @@ import {
   type VisualStyle,
 } from '@hestia/model';
 import { espessuraDePapel } from '../plan/espessura.ts';
+import { penDaCategoria, penEspessuras, type PenEspessuras } from '../plan/penas.ts';
 import type { PlanPaint, PlanStyle, PlanVisual } from '../plan/style.ts';
 import type { Espessura } from '../plan/types.ts';
 
@@ -26,11 +27,12 @@ export interface SectionStyle extends PlanStyle {
 
 const isPlanVisual = (v: VisualStyle): v is PlanVisual => (PLAN_VISUAL_STYLES as readonly VisualStyle[]).includes(v);
 
-function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean): PlanPaint {
+function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, pen?: PenEspessuras): PlanPaint {
   const base = gp.categories[c];
   const espessura = (weight: number): Espessura => espessuraDePapel(lineWeightMm(gp.lineWeights, weight, scale), zoom, scale);
-  const cut = espessura(ov.cutWeight ?? base.cutWeight);
-  const proj = espessura(ov.projectionWeight ?? base.projectionWeight);
+  const dela = pen ? penDaCategoria(pen, c) : undefined;
+  const cut = ov.cutWeight !== undefined || !dela ? espessura(ov.cutWeight ?? base.cutWeight) : dela.cut;
+  const proj = ov.projectionWeight !== undefined || !dela ? espessura(ov.projectionWeight ?? base.projectionWeight) : dela.proj;
   return {
     visible: ov.visible,
     visual,
@@ -45,6 +47,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     projPx: proj.widthPx,
     cut,
     proj,
+    ...(pen ? { pen, ...(dela?.inner ? { inner: dela.inner } : {}) } : {}),
   };
 }
 
@@ -67,8 +70,9 @@ export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partia
   const saved = p.sectionGraphics !== undefined;
   const detail = saved ? detailOf(g, gp) : (p.settings.detail ?? 'medium');
   const paint = {} as Record<GraphicsCategory, PlanPaint>;
+  const pen = gp.penTable ? penEspessuras(gp.penTable, zoom, g.scale) : undefined;
   for (const c of GRAPHICS_CATEGORIES) {
-    const base = paintOf(gp, c, g.overrides[c], zoom, g.scale, visual, prancha);
+    const base = paintOf(gp, c, g.overrides[c], zoom, g.scale, visual, prancha, pen);
     const ap = apresentacoes?.[c] ? apresentacaoDe(apresentacoes[c]) : undefined;
     if (ap) {
       const halftone = ap.tone === 'halftone' || base.halftone;

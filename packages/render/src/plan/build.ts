@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
 import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -9,6 +9,7 @@ import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
+import { penOuMm } from './penas.ts';
 import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
@@ -464,13 +465,14 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       const wallLine = paint.wall.color ?? theme.inkSoft;
       for (const c of geo.clusters) {
         wallOps.fills.push({ polygons: c.silhouette, color: wallFill, alpha: 1 });
-        for (const ring of ringsOf(c.silhouette)) wallOps.strokes.push({ pts: ring, closed: true, widthPx: 1, papel: { mm: 0.25, escala: scale }, color: wallLine, alpha: 1 });
+        for (const ring of ringsOf(c.silhouette)) wallOps.strokes.push({ pts: ring, closed: true, widthPx: 1, papel: { mm: penOuMm(paint.wall, 'wall.view', 0.25), escala: scale }, color: wallLine, alpha: 1 });
       }
       // Paredes fora do corte: a área também mostra a projeção (decisão 0013 §4).
       if (view) wallOps.strokes.push(...wallOutlineOps(view, theme, espessuraDeProjecao(paint.wall)));
       if (coberturaAcima.length > 0) wallOps.strokes = wallOps.strokes.filter((s) => !sobCobertura(meioDoTraco(s)));
       addOps(wallOps, paint.wall, true);
     } else {
+      const estruturaDaParede = paint.wall.pen ? materiaisDeEstrutura(p) : new Set<Id>();
       for (const c of geo.clusters) {
         if (detail === 'coarse') wallOps.fills.push({ polygons: c.silhouette, color: mix(theme.inkSoft, fillBase, 0.5), alpha: 1 });
         const regions = detail === 'coarse' ? [] : c.regions;
@@ -482,10 +484,15 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
           wallOps.fills.push({ polygons: polys, color: surfaceColor(cp.fundo, fillBase, fillT, paint.wall), alpha: 1, hatch: hachuraDaRegiao(cp.padrao, thick, fine, paint.wall, theme.ink, fillBase) });
           // Linhas de interface entre materiais: só onde cabem sem virar mancha (fino: sempre). Linhas finas: peso de projeção.
           // O traço leva o zoom a partir do qual cabe (`zoomMin`) e o shader o esconde abaixo dele: a geometria não muda com o zoom.
+          // Tabela única de penas: a divisa de estrutura e a de revestimento têm cada uma a sua linha (a da parede em vista é outra),
+          // e a divisa que não cabe no papel (camada mais fina que as duas linhas) não se desenha, nem no detalhe fino.
+          const linhaDaCamada = paint.wall.pen ? (estruturaDaParede.has(r.materialId) ? paint.wall.pen['wall.structure'] : paint.wall.pen['wall.finish']) : undefined;
           for (const poly of polys) {
-            const zoomMin = fine ? undefined : zoomDaEspessura(espessuraEquivalente(poly), 1.6);
+            const eq = espessuraEquivalente(poly);
+            if (linhaDaCamada?.papel && !divisaCabeNoPapel(eq, scale, linhaDaCamada.papel.mm)) continue;
+            const zoomMin = fine ? undefined : zoomDaEspessura(eq, 1.6);
             if (zoomMin !== undefined && zoomMin > ZOOM_MAXIMO) continue;
-            for (const ring of poly) wallOps.strokes.push({ pts: ring, closed: true, ...paint.wall.proj, color: mix(theme.ink, fillBase, 0.35), alpha: 1, ...(zoomMin !== undefined ? { zoomMin } : {}) });
+            for (const ring of poly) wallOps.strokes.push({ pts: ring, closed: true, ...(linhaDaCamada ?? paint.wall.proj), color: mix(theme.ink, fillBase, 0.35), alpha: 1, ...(zoomMin !== undefined ? { zoomMin } : {}) });
           }
         }
         for (const ring of ringsOf(c.silhouette)) wallOps.strokes.push({ pts: ring, closed: true, ...paint.wall.cut, color: theme.ink, alpha: 1 });
@@ -497,7 +504,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       if (fine && !rp) {
         for (const [id, rw] of Object.entries(geo.walls)) {
           if (view?.cls.get(id) !== 'cut') continue;
-          for (const m of rw.membranes) wallOps.strokes.push({ pts: m.pts, closed: false, ...paint.wall.proj, color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
+          for (const m of rw.membranes) wallOps.strokes.push({ pts: m.pts, closed: false, ...(paint.wall.pen?.['wall.finish'] ?? paint.wall.proj), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] });
         }
       }
       // Paredes sob um telhado acima do corte: o telhado cobre as linhas e os símbolos; o contorno esmaecido entra no fim.
@@ -645,7 +652,10 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     // Componentes têm categoria própria por disciplina da família (adendo 1 do ADR 0060): o estilo genérico não manda
     // neles; a ocultação da categoria deles já chega por `hidden`.
     const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale, conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }) });
-    fills.push(...surfaces(comp.fills)); strokes.push(...comp.strokes); labels.push(...comp.labels);
+    // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
+    const linhaDeComponente = paint.component.pen?.['component.view'];
+    const compStrokes = linhaDeComponente ? comp.strokes.map((s) => (!s.papel && s.widthPx <= 1.2 ? { ...s, ...linhaDeComponente } : s)) : comp.strokes;
+    fills.push(...surfaces(comp.fills)); strokes.push(...compStrokes); labels.push(...comp.labels);
     // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
     const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
     fills.push(...surfaces(porSistema.fills)); strokes.push(...porSistema.strokes);

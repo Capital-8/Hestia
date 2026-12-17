@@ -5,6 +5,7 @@ import { roomLabelFamilyFor, roomLabelSizesFor, type DetailLevel, type Id, type 
 import { belowFloorOps, fmtArea, labelPoint, type FloorOps } from './floors.ts';
 import { roomTagLines } from './areaPlan.ts';
 import { ambientesDoNivel } from './resolucao.ts';
+import { penOuMm } from './penas.ts';
 import { surfaceColor, type PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
 import { fmtNumLang, t, type Lang } from '../i18n.ts';
@@ -112,7 +113,7 @@ export function roomOps(
     // Rótulo fora do ambiente: chamada reta até o ponto de referência (o rótulo é compartilhado por todas as vistas).
     if (room?.kind === 'room' && room.labelPosition && r.polygon && !pointInPolygon(room.labelPosition, r.polygon)) {
       const anchor = room.referencePoint ?? roomLabelAt(r);
-      if (anchor) out.strokes.push({ pts: [room.labelPosition, anchor], closed: false, widthPx: 1, papel: { mm: 0.13, escala: scale }, color: theme.ink, alpha: 0.95 });
+      if (anchor) out.strokes.push({ pts: [room.labelPosition, anchor], closed: false, widthPx: 1, papel: { mm: penOuMm(paint, 'dim', 0.13), escala: scale }, color: theme.ink, alpha: 0.95 });
     }
   }
   // O detalhe não muda mais o texto: o que entra no rótulo são os campos do ambiente (decisão 0037).
