@@ -85,8 +85,19 @@ const NOME_DO_PROBLEMA: Readonly<Record<string, string>> = {
 const chaveDeProblema = (d: { codigo: string; elementId?: Id; ligacaoId?: string }): string => `${d.codigo}|${d.elementId ?? ''}|${d.ligacaoId ?? ''}`;
 
 /** Problemas de rede que `depois` tem e `antes` não tinha (afastada, incompatível, colada, curvatura): o que a edição causou. */
+// O ensaio de cada alternativa compara com o MESMO projeto de antes: a rede dele é calculada uma vez (projetos são imutáveis).
+const problemasDaBase = new WeakMap<Project, Set<string>>();
+function problemasDeRede(p: Project): Set<string> {
+  let chaves = problemasDaBase.get(p);
+  if (!chaves) {
+    chaves = new Set(diagnosticarRede(p).filter((d) => CODIGOS_DE_REDE.has(d.codigo)).map(chaveDeProblema));
+    problemasDaBase.set(p, chaves);
+  }
+  return chaves;
+}
+
 export function problemasNovos(antes: Project, depois: Project): string[] {
-  const velhos = new Set(diagnosticarRede(antes).filter((d) => CODIGOS_DE_REDE.has(d.codigo)).map(chaveDeProblema));
+  const velhos = problemasDeRede(antes);
   return diagnosticarRede(depois).filter((d) => CODIGOS_DE_REDE.has(d.codigo) && !velhos.has(chaveDeProblema(d))).map((d) => {
     const nome = NOME_DO_PROBLEMA[d.codigo] ?? d.codigo;
     return d.motivo ? `${nome}: ${d.motivo}` : nome;
