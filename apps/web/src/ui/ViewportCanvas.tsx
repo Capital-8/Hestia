@@ -4,7 +4,7 @@ import { vperf } from '../editor/vperf.ts';
 import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
-import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, sameView, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
+import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
 import { cotaExibida, findExactFacePaint, formatQuantity, isComponent, isFacePaintableElement, levelElevation, unitsOf, view3dOf, view3dViewOf, type Component, type Id, type Project, type SectionLevelExtent, type SectionLevelHead } from '@hestia/model';
 import { useShallow } from 'zustand/react/shallow';
 import { editor } from '../editor/controller.ts';
@@ -98,6 +98,7 @@ import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
 import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
 import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
+import { mesmaEstruturaDeRotulos, mesmoQuadroDaVista } from './rotulosEstrutura.ts';
 
 interface Pt {
   x: number;
@@ -283,6 +284,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     vista3dEmUso.current = { ativa: agora, id: idAgora };
   }, [pane.fields, isActiveRef]);
   const [size, setSize] = useState({ w: 0, h: 0 });
+  /** Tamanho medido mais recente: o quadro lê dele (não do estado do React, que chega um commit depois) para câmera e buffer saírem do mesmo número. */
+  const sizeRef = useRef(size);
+  /** Último `render`: o ResizeObserver desenha na hora com o tamanho novo, antes da pintura. */
+  const renderRef = useRef<() => void>(() => undefined);
   // Rótulos da planta e a vista deles: o estado só troca quando o conteúdo ou a vista muda (`publish`).
   const [labels, setLabels] = useState<LabelOp[]>(NO_LABELS);
   const [labelView, setLabelView] = useState<Viewport | null>(null);
@@ -319,6 +324,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const quadroRef = useRef<QuadroPlanta | null>(null); // provisório na hora, exato depois da pintura (quadroPlanta.ts)
   const shownLabels = useRef<LabelOp[]>(NO_LABELS);
   const shownView = useRef<Viewport | null>(null);
+  /** Rótulos do zoom corrente (a árvore do React guarda os da última mudança estrutural). */
+  const latestLabels = useRef<LabelOp[]>(NO_LABELS);
   /** Último tamanho entregue à GPU: `setSize` só quando w, h ou dpr mudam (WP-A1). */
   const ultimoTamanho = useRef({ w: 0, h: 0, dpr: 0 });
   /** Visibilidade da vista memoizada (projeto + campos + `viewTemp`): fora isso não há o que recalcular (WP-A1). */
@@ -387,7 +394,9 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           cpuRef.current = canvas;
           useUi.setState({ gpu: 'cpu' });
         }
-        setSize({ w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) });
+        const medido = { w: Math.round(el.getBoundingClientRect().width), h: Math.round(el.getBoundingClientRect().height) };
+        sizeRef.current = medido;
+        setSize(medido);
         setReady(true);
         useUi.setState((s) => ({ previewTick: s.previewTick + 1 }));
       },
@@ -398,7 +407,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       const r = el.getBoundingClientRect();
       // Variação de 1 a 2 px (a barra de opções da ferramenta cresce 1 px) não refaz o buffer da GPU: `setSize` do three.js realoca
       // os buffers e custava ~200 ms a cada troca de ferramenta. A diferença de 1 px no canvas esticado é invisível.
-      setSize((atual) => tamanhoDoQuadro(atual, { w: Math.round(r.width), h: Math.round(r.height) }));
+      const atual = sizeRef.current;
+      const novo = tamanhoDoQuadro(atual, { w: Math.round(r.width), h: Math.round(r.height) });
+      if (novo === atual) return;
+      sizeRef.current = novo;
+      setSize(novo);
+      // O canvas é esticado por CSS: o layout novo já vale neste quadro, então buffer e câmera mudam juntos AGORA (o
+      // ResizeObserver roda antes da pintura). Esperar o commit do React pintava um quadro com a proporção antiga (achatado).
+      renderRef.current();
     });
     ro.observe(el);
     return () => {
@@ -418,8 +434,12 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
 
   /** Publica os rótulos e a vista só quando mudam: a planta não re-renderiza a cada quadro (`null`: sem planta). */
   const publish = (next: LabelOp[], vw: Viewport | null): void => {
-    if (next !== shownLabels.current) setLabels((shownLabels.current = next));
-    if (!sameView(shownView.current, vw)) setLabelView((shownView.current = vw && { ...vw }));
+    // Pan e zoom só trocam números (posição, corpo e largura em px): a camada DOM os aplica por quadro (`syncView`) e o React
+    // não re-renderiza. Só conteúdo/estrutura dos rótulos e o tamanho da vista passam pelo estado.
+    const estrutural = !mesmaEstruturaDeRotulos(shownLabels.current, next);
+    if (estrutural) setLabels((shownLabels.current = next));
+    latestLabels.current = next;
+    if (estrutural || !mesmoQuadroDaVista(shownView.current, vw)) setLabelView((shownView.current = vw && { ...vw }));
   };
 
   /**
@@ -567,7 +587,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // ---- desenho ----
   const renderQuadro = useCallback(() => {
     const st = paneState();
-    const { w, h } = size;
+    const { w, h } = sizeRef.current;
     if (!ready || w < 10 || h < 10 || !visibleRef.current) return;
     // Saiu da prévia do Colar alinhado: tira os fantasmas e devolve a câmera de antes do comando.
     if (!st.pastePreview && fantasmas.current) {
@@ -920,7 +940,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         drawPlanOnCanvas(cpuRef.current, { ...baseDl, fills: [...baseDl.fills, ...liveFills], strokes: [...baseDl.strokes, ...liveStrokes], labels }, v, dpr);
       }
       publish(labels, v);
-      labelLayer.current?.syncView(v);
+      labelLayer.current?.syncView(v, latestLabels.current);
       return;
     }
     secDl.current = null;
@@ -962,12 +982,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     publish(pf.labels, v);
     // Alinha a camada HTML de texto no mesmo requestAnimationFrame do canvas da planta.
     // Isso evita o atraso de um render React entre a câmera e o texto da cota durante pan/zoom.
-    labelLayer.current?.syncView(v);
+    labelLayer.current?.syncView(v, latestLabels.current);
   }, [size, ready, dark, sketch, paneId, rascunhoDaPrevia, iniciarMontagem3d, ajustarTamanhoGpu, visibilidadeDaVista, t, lang, paneState, isActiveRef, ownCamera, saved2d, clearFaceHighlight]);
 
   // Um quadro do rAF: o trabalho de CPU é medido do começo ao fim do desenho; com `?perf=1`, os contadores agrupam
   // draw calls/upload/rebuilds entre estes dois pontos. Sem perf, os métodos são no-op.
   const render = useCallback(() => medirQuadro(renderQuadro), [renderQuadro]);
+  renderRef.current = render;
 
   // Qualquer mudança do estado agenda um quadro; o quadro decide o que refazer (ver PlanFrame).
   useEffect(() => {
