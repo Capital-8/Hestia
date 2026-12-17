@@ -212,3 +212,18 @@ export function materiaisDeEstrutura(p: Pick<Project, 'wallTypes'>): ReadonlySet
 export function divisaCabeNoPapel(espessuraM: number, scale: number, mm: number): boolean {
   return (espessuraM * 1000) / scale >= 2 * mm;
 }
+
+/** Espessura equivalente (2·área/perímetro, em metros) de um polígono com furos: decide se a divisa de uma camada cabe no papel. */
+export function espessuraDoPoligono(poly: ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>): number {
+  const outer = poly[0];
+  if (!outer || outer.length < 3) return 0;
+  let per = 0;
+  let area = 0;
+  for (let i = 0; i < outer.length; i++) {
+    const a = outer[i]!;
+    const b = outer[(i + 1) % outer.length]!;
+    per += Math.hypot(a.x - b.x, a.y - b.y);
+    area += a.x * b.y - b.x * a.y;
+  }
+  return per > 0 ? Math.abs(area) / per : 0;
+}

@@ -53,7 +53,8 @@ function mergeProject(cur: ProjectGraphics, patch: DeepPartial<ProjectGraphics>)
     // A tabela de penas mescla linha a linha sobre a efetiva (ou o padrão): o patch pode trazer só as linhas que mudam.
     const base = cur.penTable ?? defaultPenTable();
     const rows = { ...base.rows };
-    for (const [k, e] of Object.entries(patch.penTable.rows ?? {})) rows[k as PenKey] = { ...base.rows[k as PenKey], ...(e as object) } as PenEntry;
+    // A linha do patch SUBSTITUI a entrada (assim "restaurar" tira cor e traço próprios); sem `mm`, vale o da tabela atual.
+    for (const [k, e] of Object.entries(patch.penTable.rows ?? {})) rows[k as PenKey] = { mm: base.rows[k as PenKey].mm, ...(e as object) } as PenEntry;
     out.penTable = { mode: patch.penTable.mode ?? base.mode, rows };
   }
   return out;

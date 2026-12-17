@@ -23,6 +23,8 @@ import {
   DXF_LAYER_CURTAIN_GLASS,
   DXF_LAYER_CURTAIN_MULLION,
   DXF_LAYER_CURTAIN_SOLID,
+  dxfLayerOfMaterial,
+  dxfLayerCanonical,
   dxfLineWeight,
   dxfSectionLayersOf,
   dxfSectionLayerStyleOf,
@@ -42,7 +44,7 @@ import {
   type DxfUnit,
   type DxfViewState,
 } from '@hestia/io';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, graphicsOf, planGraphicsOf, lineWeightMm, penKeysOfCategory, penMm, materiaisDeEstrutura, divisaCabeNoPapel, espessuraDoPoligono, type CategoryOverride, type PenKey, type ProjectGraphics, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
@@ -81,23 +83,65 @@ function dxfStateOf(cls: ViewClass | undefined): DxfViewState | null {
  * item 7). Corte e projeção usam o peso próprio; a substituição da vista (`overrides[cat].cutWeight` e `projectionWeight`)
  * vale sobre o do projeto. A escala da vista entra pela tabela `lineWeightMm`. Marcas de escada saem com 0.
  */
+/**
+ * Largura (mm de papel) de uma categoria na vista: a exceção da vista (peso 1 a 16) vale sobre tudo; sem ela, a tabela única
+ * de penas (quando o projeto tem uma) e, no projeto antigo, o peso da categoria na tabela de 16 pesos.
+ */
+function larguraDaCategoria(pg: ProjectGraphics, over: CategoryOverride, category: GraphicsCategory, view: 'cut' | 'projection', scale: number): number {
+  const exc = view === 'cut' ? over.cutWeight : over.projectionWeight;
+  if (pg.penTable && exc === undefined) {
+    const k = penKeysOfCategory(category);
+    return penMm(pg.penTable, view === 'cut' ? k.cut : k.view, scale);
+  }
+  const base = pg.categories[category];
+  return lineWeightMm(pg.lineWeights, exc ?? (view === 'cut' ? base.cutWeight : base.projectionWeight), scale);
+}
+
 export function lineWeightsOf(p: Project, levelId: Id, geo: DxfLevelGeometry, planId?: Id): Record<string, number> {
   const pg = graphicsOf(p);
   const vg = planGraphicsOf(p, levelId, planId);
   const out: Record<string, number> = {};
+  // Tabela única de penas: as camadas de material da parede levam a linha de estrutura ou de revestimento, como a tela e o PDF.
+  const linhaDaCamada = new Map<string, PenKey>();
+  if (pg.penTable) {
+    const estrutura = materiaisDeEstrutura(p);
+    for (const c of geo.clusters) for (const r of c.regions) {
+      const camada = dxfLayerCanonical(dxfLayerOfMaterial(p.materials[r.materialId]?.name ?? r.materialId));
+      if (linhaDaCamada.get(camada) !== 'wall.structure') linhaDaCamada.set(camada, estrutura.has(r.materialId) ? 'wall.structure' : 'wall.finish');
+    }
+  }
   for (const layer of dxfLayersOf(p, geo)) {
     const role = dxfLineRoleOf(layer);
     if (role === undefined) continue;
+    const chave = pg.penTable ? (linhaDaCamada.get(dxfLayerCanonical(layer)) ?? (role === 'annotation' ? 'dim' : undefined)) : undefined;
+    if (pg.penTable && chave) {
+      out[layer] = dxfLineWeight(penMm(pg.penTable, chave, vg.scale) * 100);
+      continue;
+    }
     if (role === 'annotation') {
       out[layer] = 0;
       continue;
     }
-    const over = vg.overrides[role.category];
-    const base = pg.categories[role.category];
-    const weight = role.view === 'cut' ? (over.cutWeight ?? base.cutWeight) : (over.projectionWeight ?? base.projectionWeight);
-    out[layer] = dxfLineWeight(lineWeightMm(pg.lineWeights, weight, vg.scale) * 100);
+    out[layer] = dxfLineWeight(larguraDaCategoria(pg, vg.overrides[role.category], role.category, role.view, vg.scale) * 100);
   }
   return out;
+}
+
+/**
+ * Tabela única de penas: a divisa de uma camada de parede que não cabe no papel (mais fina que as duas linhas) não sai, como na
+ * tela e no PDF. Projeto sem a tabela: nada muda.
+ */
+function clustersSemDivisaFina(p: Project, scale: number, clusters: DxfLevelGeometry['clusters']): DxfLevelGeometry['clusters'] {
+  const tabela = graphicsOf(p).penTable;
+  if (!tabela) return clusters;
+  const estrutura = materiaisDeEstrutura(p);
+  return clusters.map((c) => ({
+    ...c,
+    regions: c.regions.map((r) => {
+      const mm = penMm(tabela, estrutura.has(r.materialId) ? 'wall.structure' : 'wall.finish', scale);
+      return { ...r, polygons: r.polygons.filter((poly) => divisaCabeNoPapel(espessuraDoPoligono(poly), scale, mm)) };
+    }),
+  }));
 }
 
 /** Junta as anotações do nível com as do CAD (o CAD sai mesmo com a categoria 'anotação' oculta). */
@@ -254,7 +298,7 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
       const family = roomLabelFamilyFor(p.settings, room?.kind === 'room' ? room.labelFamilyId : undefined), height = roomLabelSizesFor(family, vg.scale).nameMm * vg.scale / 1000;
       return text ? [{ at, text, height, rotation: 0, layer: DXF_LAYER_ROOM_TEXT }] : [];
     }),
-    clusters: shown('wall') ? view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w)))) : [],
+    clusters: shown('wall') ? clustersSemDivisaFina(p, vg.scale, view.geo.clusters.filter((c) => !(c.wallIds.length > 0 && c.wallIds.every((w) => ocultosPlanta.has(w))))) : [],
     openings,
     wallOutlines: shown('wall') ? view.outlines.map((o) => ({ state: o.cls, polygons: o.shape })) : [],
     roofProjections: shown('roof') && showRoofProjection ? roofs.filter((r) => view.hidden.has(r.roofId)).flatMap((r) => roofFootprint(r)) : [],
@@ -450,13 +494,10 @@ export function sectionLineWeightsOf(p: Project, geo: DxfSectionGeometry): Recor
     const role = dxfSectionLineRoleOf(layer);
     if (role === undefined) continue;
     if (role === 'annotation') {
-      out[layer] = 0;
+      out[layer] = pg.penTable ? dxfLineWeight(penMm(pg.penTable, 'dim', vg.scale) * 100) : 0;
       continue;
     }
-    const over = vg.overrides[role.category];
-    const base = pg.categories[role.category];
-    const weight = role.view === 'cut' ? (over.cutWeight ?? base.cutWeight) : (over.projectionWeight ?? base.projectionWeight);
-    out[layer] = dxfLineWeight(lineWeightMm(pg.lineWeights, weight, vg.scale) * 100);
+    out[layer] = dxfLineWeight(larguraDaCategoria(pg, vg.overrides[role.category], role.category, role.view, vg.scale) * 100);
   }
   return out;
 }

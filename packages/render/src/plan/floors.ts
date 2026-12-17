@@ -8,7 +8,7 @@ import { holeMarkOps } from './holeMarks.ts';
 import { ALCA_PX, quadradoEm } from './marcadores.ts';
 import { juncaoDoNivel, pisosDoNivel } from './resolucao.ts';
 import { defaultPaint, espessuraDeCorte, surfaceColor, type PlanPaint } from './style.ts';
-import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
+import type { Espessura, FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 
 export interface FloorOps {
   fills: FillOp[];
@@ -19,8 +19,8 @@ export interface FloorOps {
 const empty = (): FloorOps => ({ fills: [], strokes: [], labels: [] });
 
 /** Linha da membrana de piso ou laje: o contorno (furos incluídos), fino e tracejado, como a membrana da parede (decisão 0023 §5). */
-export function membraneLineOps(polygon: MultiPolygon, theme: PlanTheme): StrokeOp[] {
-  return polygon.flat().map((ring) => ({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.9, dash: [6, 3] }));
+export function membraneLineOps(polygon: MultiPolygon, theme: PlanTheme, pen?: Espessura): StrokeOp[] {
+  return polygon.flat().map((ring) => ({ pts: ring, closed: true, widthPx: 1, ...(pen ?? {}), color: theme.inkSoft, alpha: 0.9, dash: [6, 3] }));
 }
 
 /** Área nas unidades do projeto, com o número de casas pedido, como nas demais etiquetas da planta. */
@@ -118,7 +118,7 @@ export function floorOpsOf(p: Project, f: ResolvedFloor, theme: PlanTheme, dark:
     // do corte do piso (decisão 0015 §2.1), em papel: o polígono da faixa sai com o zoom em `resolverZoom`.
     out.fills.push({ polygons: region, color: mix(theme.ink, fillBase, 0.35), alpha: 1, contour: true, faixa: espessuraDeCorte(paint) });
     // Linha de membrana na face da própria camada (P8): ela pode ir ao núcleo da parede.
-    for (const l of f.layers) if (l.membrane) out.strokes.push(...membraneLineOps(l.polygon, theme));
+    for (const l of f.layers) if (l.membrane) out.strokes.push(...membraneLineOps(l.polygon, theme, paint.pen?.hidden));
   }
   if (p.settings.showTags) {
     const code = p.floorTypes[f.typeId]?.code;

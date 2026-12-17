@@ -320,6 +320,8 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   // Arame: só contornos. Os preenchimentos de modelo somem (as faixas de contorno ficam); referências também.
   const wire = style.visual === 'wireframe';
   const surfaces = (fs: FillOp[]): FillOp[] => (wire ? [] : fs);
+  // Tabela única de penas: as linhas de apoio (pavimento de baixo, membranas) levam a linha "tracejado/escondido" da tabela.
+  const apoio = (ss: StrokeOp[]): StrokeOp[] => (paint.wall.pen ? ss.map((s) => (s.papel ? s : { ...s, ...paint.wall.pen!.hidden })) : ss);
   // Operações de uma categoria: o estilo dela (arame, transparência, meio-tom) e, sem linhas, só superfícies.
   const addOps = (ops: FloorOps, pt: PlanPaint, withLines: boolean): void => {
     const o = paintOps(ops, pt, fillBase);
@@ -360,36 +362,36 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     for (const c of below.clusters) {
       if (cruzam.size > 0 && c.wallIds.every((id) => cruzam.has(id))) continue;
       if (!wire) fills.push({ polygons: c.silhouette, color: theme.underlay, alpha: 0.22 });
-      if (!rp) for (const r of ringsOf(c.silhouette)) strokes.push({ pts: r, closed: true, widthPx: 1, color: theme.underlay, alpha: 0.7 });
+      if (!rp) for (const r of ringsOf(c.silhouette)) strokes.push({ pts: r, closed: true, widthPx: 1, ...(paint.wall.pen?.hidden ?? {}), color: theme.underlay, alpha: 0.7 });
     }
   }
 
   if (below && input.belowFloors) {
     const bf = belowFloorOps(input.belowFloors, theme);
     fills.push(...surfaces(bf.fills));
-    if (!rp) strokes.push(...bf.strokes);
+    if (!rp) strokes.push(...apoio(bf.strokes));
   }
   if (below && input.belowSlabs) {
     const bs = belowFloorOps(input.belowSlabs, theme);
     fills.push(...surfaces(bs.fills));
-    if (!rp) strokes.push(...bs.strokes);
+    if (!rp) strokes.push(...apoio(bs.strokes));
   }
   if (below && input.belowRooms) {
     const brm = belowRoomOps(input.belowRooms, theme);
     fills.push(...surfaces(brm.fills));
-    if (!rp) strokes.push(...brm.strokes);
+    if (!rp) strokes.push(...apoio(brm.strokes));
   }
   // Escadas do nível abaixo (decisão 0011 §1): apagadas, como as lajes de referência. As do nível, fora do intervalo, saem.
   if (below) {
     if (profile.stairs) {
       const bst = belowStairOps(escadasDoNivel(p, below.levelId), theme);
       fills.push(...surfaces(bst.fills));
-      if (!rp) strokes.push(...bst.strokes);
+      if (!rp) strokes.push(...apoio(bst.strokes));
     }
     if (profile.ramps) {
       const brp = belowRampOps(rampasDoNivel(p, below.levelId), theme);
       fills.push(...surfaces(brp.fills));
-      if (!rp) strokes.push(...brp.strokes);
+      if (!rp) strokes.push(...apoio(brp.strokes));
     }
   }
   if (below && input.belowRoofs && profile.roofs !== 'hidden') {
@@ -402,7 +404,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
         theme,
       );
       fills.push(...surfaces(br.fills));
-      strokes.push(...br.strokes);
+      strokes.push(...apoio(br.strokes));
     }
   }
 
@@ -642,7 +644,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       for (const e of Object.values(p.elements)) {
         if (!isGeneric(e) || e.levelId !== input.levelId || hidden?.has(e.id)) continue;
         const contorno = contornoDoGenerico(e);
-        if (contorno.length >= 3) strokes.push({ pts: contorno, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+        if (contorno.length >= 3) strokes.push({ pts: contorno, closed: true, widthPx: 1, ...(paint.generic.pen?.hidden ?? {}), color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
       }
       // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
       const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);
@@ -653,8 +655,9 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     // neles; a ocultação da categoria deles já chega por `hidden`.
     const comp = componentsPlanOps(p, input.levelId, theme, hidden, style.visual === 'shaded', detail, wire, { zoom: v.zoom, limiar: (z) => limiares.registrar(z), etiquetas: etiquetasMepDe(p.settings), escala: scale, conjuntoSimbolos: conjuntoSimbolosAtivo(p, { planId: input.planId }) });
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
+    // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
     const linhaDeComponente = paint.component.pen?.['component.view'];
-    const compStrokes = linhaDeComponente ? comp.strokes.map((s) => (!s.papel && s.widthPx <= 1.2 ? { ...s, ...linhaDeComponente } : s)) : comp.strokes;
+    const compStrokes = linhaDeComponente ? comp.strokes.map((s) => (!s.papel && s.widthPx <= 1.2 ? { ...s, ...(s.dash ? paint.component.pen!.hidden : linhaDeComponente) } : s)) : comp.strokes;
     fills.push(...surfaces(comp.fills)); strokes.push(...compStrokes); labels.push(...comp.labels);
     // Cor por sistema da planta (ficha M60): véu e contorno dos componentes que o filtro de sistemas da vista pinta.
     const porSistema = destaquesDeFiltroSistemas(p, input.levelId, input.planId, hidden);
@@ -665,7 +668,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (areaPlan) {
     if (profile.rooms) {
       strokes.push(...roomSeparatorStrokes(pNotas, input.levelId, paint.annotation, input.dark ? '#9ca3af' : theme.inkSoft, new Set(input.selection), theme.select));
-      const roomTags = areaPlanTagOps(p, areaPlan, scale, hidden, resolveRooms(p, input.levelId), input.hideLabelRoomId, input.dark);
+      const roomTags = areaPlanTagOps(p, areaPlan, scale, hidden, resolveRooms(p, input.levelId), input.hideLabelRoomId, input.dark, penOuMm(paint.annotation, 'dim', 0.13));
       strokes.push(...roomTags.strokes);
       labels.push(...roomTags.labels);
     }

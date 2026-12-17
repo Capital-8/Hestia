@@ -1,3 +1,4 @@
+import { penOuMm } from './penas.ts';
 import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import type { ResolvedRoom } from '@hestia/engine';
 import { areaLegendRows, areaTableRows, referenceDiagonals, resolveRooms, roomReferencePoint, schemeColor, schemeOf } from '@hestia/engine';
@@ -246,7 +247,7 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
           pts: ring,
           closed: true,
           widthPx: 1,
-          papel: { mm: 0.13, escala: scale },
+          papel: { mm: penOuMm(paint, 'room.view', 0.13), escala: scale },
           color: dark ? '#9ca3af' : '#6b7280',
           alpha: 1,
           ...(plan.graphics.outline === 'dashed' ? { dash: [4, 2] as [number, number] } : {}),
@@ -258,7 +259,7 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
       // ponto de referência do ambiente (o rótulo passa a ter chamada).
       const ref = room.labelPosition && pointInPolygon(room.labelPosition, r.polygon) ? room.labelPosition : referenceAt(room, r);
       for (const s of referenceDiagonals(r.polygon, ref)) {
-        out.strokes.push({ pts: [s.a, s.b], closed: false, widthPx: 1, papel: { mm: REF_MM, escala: scale }, color: dark ? '#9ca3af' : REF_COLOR, alpha: 0.9 });
+        out.strokes.push({ pts: [s.a, s.b], closed: false, widthPx: 1, papel: { mm: penOuMm(paint, 'axis', REF_MM), escala: scale }, color: dark ? '#9ca3af' : REF_COLOR, alpha: 0.9 });
       }
     }
   }
@@ -267,7 +268,7 @@ export function areaPlanRoomOps(p: Project, plan: AreaPlan, theme: PlanTheme, da
 }
 
 /** Etiquetas da planta (texto em duas linhas, halo e chamada). Desenhadas por cima das paredes. */
-export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden: ReadonlySet<Id> | undefined, resolved: readonly ResolvedRoom[], hideRoomId?: Id, dark = false): FloorOps {
+export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden: ReadonlySet<Id> | undefined, resolved: readonly ResolvedRoom[], hideRoomId?: Id, dark = false, dimMm: number = LEADER_MM): FloorOps {
   const out = empty();
   const ink = dark ? '#f3f4f6' : '#111827';
   const rooms = new Map(Object.values(p.elements).filter((e): e is Room => e.kind === 'room').map((r) => [r.id, r] as const));
@@ -302,7 +303,7 @@ export function areaPlanTagOps(p: Project, plan: AreaPlan, scale: number, hidden
     const explicit = room.labelLeader && room.labelLeader !== 'auto' ? room.labelLeader : null;
     const style = explicit ?? (room.labelPosition ? (inside ? 'none' : 'crossed') : tag ? tag.leader : inside ? 'none' : 'crossed');
     for (const pts of leaderLines(at, ref, box, style, scale)) {
-      out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: LEADER_MM, escala: scale }, color: ink, alpha: 0.95 });
+      out.strokes.push({ pts, closed: false, widthPx: 1, papel: { mm: dimMm, escala: scale }, color: ink, alpha: 0.95 });
     }
     const gap = lines.length > 1 ? (NAME_MM + TAG_GAP_MM) / 2 : 0;
     const firstDy = lines.length > 1 ? -gap : 0;
@@ -450,7 +451,7 @@ export function areaPlanOps(p: Project, plan: AreaPlan, theme: PlanTheme, dark: 
   out.fills.push(...rooms.fills);
   out.strokes.push(...rooms.strokes);
   out.labels.push(...rooms.labels);
-  const tags = areaPlanTagOps(p, plan, scale, hidden, resolved);
+  const tags = areaPlanTagOps(p, plan, scale, hidden, resolved, undefined, false, penOuMm(paint, 'dim', LEADER_MM));
   out.strokes.push(...tags.strokes);
   out.labels.push(...tags.labels);
   if (withFurniture) {

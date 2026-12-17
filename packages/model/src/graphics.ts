@@ -3,7 +3,7 @@ import { disciplinaBaseDoElemento } from './discipline.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Discipline } from './planView.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
-import { penTableIssues, penTableOf, type PenTable } from './penTable.ts';
+import { defaultPenTable, penTableIssues, penTableOf, type PenTable } from './penTable.ts';
 import type { DetailLevel, Element, Id, Project } from './types.ts';
 
 /**
@@ -534,6 +534,7 @@ function projectIssues(g: ProjectGraphics, lang: Lang): string[] {
   const { fineMax, mediumMax } = g.detailByScale;
   if (!Number.isFinite(fineMax) || !Number.isFinite(mediumMax)) out.push(t(lang, 'md_gfx_detail_finite'));
   else if (!(fineMax > 0) || fineMax > mediumMax) out.push(t(lang, 'md_gfx_detail_limits'));
+  if (g.penTable) out.push(...penTableIssues(g.penTable, lang));
   return out;
 }
 
@@ -603,4 +604,13 @@ function sameData(a: unknown, b: unknown): boolean {
 /** Verdadeiro quando a planta de um nível (já com os padrões) é igual ao padrão do Hestia. */
 export function isDefaultLevelGraphics(g: ViewGraphics): boolean {
   return sameData(g, DEFAULT_VIEW_GRAPHICS);
+}
+
+/**
+ * Projeto novo: grava a tabela única de penas padrão (por escala) junto com os gráficos completos. Projeto aberto de arquivo NÃO
+ * passa por aqui: sem tabela salva ele continua desenhando com a tabela de 16 pesos, exatamente como antes.
+ */
+export function comTabelaDePenas<P extends Pick<Project, 'graphics'>>(p: P): P {
+  if (p.graphics?.penTable) return p;
+  return { ...p, graphics: { ...graphicsOf(p), penTable: defaultPenTable('byScale') } };
 }
