@@ -85,7 +85,7 @@ export interface IfcOpeningGeo {
    * Parede em arco (só curva ou curva e inclinada): raio, sentido (`k`), tan(θ) e peitoril. Com ela, o vazio retangular e as
    * peças em caixa saem varridos ao longo do arco (ver `ifcOpeningCurva.ts`).
    */
-  curva?: { radius: number; k: number; tn: number; sill: number };
+  curva?: { radius: number; k: number; tn: number; sill: number; /** Furo retangular: ombreiras nas geratrizes do cone (ângulo `x / R`). */ radial?: boolean };
   /** Parede inclinada: inclinação (graus) e plano da esquadria (o mesmo do 3D). Com ela o vazio e as peças saem em Brep, no referencial do 3D. */
   inclinacao?: { tilt: number; plano: 'inclinado' | 'vertical'; sill: number };
   /**

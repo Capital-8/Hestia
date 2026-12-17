@@ -9,11 +9,13 @@ import {
   openingTypeById,
   profileHeightAt,
   validateOpeningShape,
+  outline,
+  CHORD_TOL,
   type Project,
   type Wall,
   type WallType,
 } from '@hestia/model';
-import { addOpeningProfile } from './ifcOpeningProfile.ts';
+import { addOpeningProfile, MARGEM_FACE } from './ifcOpeningProfile.ts';
 import { addOpeningQto } from './ifcOpeningLining.ts';
 import { openingPartSolid } from './ifcOpeningParts.ts';
 import { addComponents } from './ifcComponentes.ts';
@@ -41,7 +43,7 @@ import { addItemStyles, addStyles } from './ifcStyles.ts';
 import { addTypeRelations, doorOperationOf, MIRRORED_SUFFIX, openingCommonProps, openingGlazingProps, openingTypeEntity, windowPanels } from './ifcOpeningTypes.ts';
 export { doorOperation, doorOperationOf, glazingAreaFraction, windowLeafOperation, windowOperation, windowPartition, windowPartitionOf } from './ifcOpeningTypes.ts';
 import { gid, langOf, materialOf, optStr, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
-import { caixaBrep, mapaDasPecas, mapaDoFuro } from './ifcOpeningCurva.ts';
+import { caixaBrep, mapaDasPecas, mapaDoFuro, perfilBrep } from './ifcOpeningCurva.ts';
 import { axis3, bodyShape, direction, extrudeSolid, localPlacement, rectOf, tiltBrepSolid, tiltExtrudeSolid } from './ifcSolids.ts';
 import { en, list, num, OMIT, ref, StepWriter, stepString } from './ifcStep.ts';
 import type { IfcGeometry, IfcOpeningGeo, IfcPoint, IfcPolygon, IfcWallGeo } from './ifcTypes.ts';
@@ -210,7 +212,7 @@ function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number
   const voidSolid = g.curva || g.inclinacao
     ? caixaBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { t0: -g.roughWidth / 2, t1: g.roughWidth / 2, s0: -(g.thickness + 0.02) / 2, s1: (g.thickness + 0.02) / 2, z0: g.roughBottomZ - g.sillZ, z1: g.roughBottomZ - g.sillZ + roughHeight }, g.curva, g.roughBottomZ - g.sillZ)
     : extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
-  const voidShape = bodyShape(c.w, c.ctx, g.curva || g.inclinacao ? 'Brep' : 'SweptSolid', [voidSolid]);
+  const voidShape = bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts !== undefined ? 'Brep' : 'SweptSolid', [voidSolid]);
   return c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(name), OMIT, OMIT, ref(place()), ref(voidShape), OMIT, en('OPENING')]);
 }
 
@@ -237,8 +239,12 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
     // O cortador atravessa a parede 1 cm para cada lado: as faces laterais não ficam coplanares com as faces da parede,
     // que é o caso clássico de CSG com arestas soltas no web-ifc. O furo na face continua com o vão bruto.
     // Vão com forma (arco, ogival, círculo): o vazio segue o contorno, no peitoril. Forma inválida cai no retângulo.
+    const formaValida = !!g.forma && validateOpeningShape(g.forma).length === 0;
+    // Parede em arco e/ou inclinada: o vazio com forma sai em Brep, com a lei do furo do 3D (cortador radial e cisalhado).
     const voidId =
-      g.forma && validateOpeningShape(g.forma).length === 0
+      formaValida && (g.curva || g.inclinacao)
+        ? c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(t.name), OMIT, OMIT, ref(atZ(g.sillZ - st.elev)), ref(bodyShape(c.w, c.ctx, 'Brep', [perfilBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { plane: 'tz', pts: outline(g.forma!, CHORD_TOL), e0: -(g.thickness / 2 + MARGEM_FACE), e1: g.thickness / 2 + MARGEM_FACE }, g.curva)])), OMIT, en('OPENING')])
+        : formaValida
         ? addOpeningProfile(c.w, c.ctx, atZ(g.sillZ - st.elev), `void:${g.openingId}`, t.name, g.forma, { thickness: g.thickness }).opening
         : rectVoid(c, g, t.name, () => atZ(g.roughBottomZ - st.elev), roughHeight);
     c.w.add('IFCRELVOIDSELEMENT', [gid(`rvoid:${g.openingId}`), OMIT, OMIT, OMIT, ref(wallId), ref(voidId)]);
@@ -251,7 +257,9 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       for (const part of g.parts) {
         if (!(part.t1 - part.t0 > EPS && part.s1 - part.s0 > EPS && part.z1 - part.z0 > EPS)) continue;
         (c.styleOnly ??= new Set()).add(part.materialId);
-        const solid = (g.curva || g.inclinacao) && !part.profile ? caixaBrep(c.w, mapaPecas!, part, g.curva) : openingPartSolid(c.w, part);
+        const solid = !(g.curva || g.inclinacao) ? openingPartSolid(c.w, part)
+          : !part.profile ? caixaBrep(c.w, mapaPecas!, part, g.curva)
+          : perfilBrep(c.w, mapaPecas!, part.profile.plane === 'ts' ? { plane: 'ts', pts: part.profile.pts, e0: part.z0, e1: part.z1 } : part.profile.plane === 'sz' ? { plane: 'sz', pts: part.profile.pts, e0: part.t0, e1: part.t1 } : { plane: 'tz', pts: part.profile.pts, e0: part.s0, e1: part.s1 }, g.curva);
         c.itemStyles?.push({ item: solid, materialId: part.materialId });
         items.push(solid);
       }
@@ -261,7 +269,7 @@ function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
       c.itemStyles?.push({ item: body, materialId: t.frameMaterialId });
       items.push(body);
     }
-    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts?.some((q) => !q.profile) ? 'Brep' : 'SweptSolid', items) : null;
+    const shape = items.length > 0 ? bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts !== undefined ? 'Brep' : 'SweptSolid', items) : null;
     const family = stepString(openingFamilyName(t) ?? t.name);
     const name = stepString(t.name);
     // Ocorrência tipada (IfcRelDefinesByType): `PredefinedType`, `OperationType` e `PartitioningType` ficam só no TIPO e a

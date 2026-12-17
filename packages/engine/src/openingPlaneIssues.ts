@@ -2,6 +2,7 @@ import { openingHeight, openingPlaneOf, openingRough, openingsOfWall, openingTyp
 import { t as tr, type Lang } from './i18nMessages.ts';
 import { levelFrames } from './resolveFrames.ts';
 import { inclinedFitsArc } from './openingTilt.ts';
+import { formaDoVao } from './openingCut.ts';
 
 /**
  * Aviso F2.8: abertura em plano 'inclinado' (declarado ou padrão da janela) numa parede de arco inclinada cujo vão não
@@ -18,7 +19,8 @@ export function openingPlaneIssues(p: Project, lang: Lang = 'pt'): ValidationIss
         if (openingPlaneOf(o) !== 'inclinado') continue;
         const t = openingType(p, o);
         const w = openingRough({ ...t, height: openingHeight(t, o) }).width;
-        if (inclinedFitsArc(w, f.arc.radius)) continue;
+        // Vão com forma: furo por contorno, segue o plano inclinado em qualquer raio (ver `openingTiltPlane`).
+        if (formaDoVao(t, openingHeight(t, o)).forma || inclinedFitsArc(w, f.arc.radius)) continue;
         out.push({ severity: 'warning', code: 'aberturaPlanoVerticalNoArco', message: tr(lang, 'egb_issue_opening_plane_arc', { id: o.id }), elementId: o.id });
       }
     }

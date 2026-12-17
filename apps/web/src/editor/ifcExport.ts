@@ -163,7 +163,7 @@ function openingsOf(p: Project): IfcGeometry['openings'] {
       thickness: g.thickness,
       parts: openingPartsOf(p, o, g, t, frame),
       ...(host.tilt ? { inclinacao: { tilt: host.tilt, plano: g.tiltPlane === 'inclinado' ? ('inclinado' as const) : ('vertical' as const), sill: g.sill } } : {}),
-      ...(g.curve ? { curva: { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((((host.tilt ?? 0) as number) * Math.PI) / 180), sill: g.sill } } : {}),
+      ...(g.curve ? { curva: { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((((host.tilt ?? 0) as number) * Math.PI) / 180), sill: g.sill, ...(host.tilt && !g.forma ? { radial: true } : {}) } } : {}),
       ...(g.forma ? { forma: g.forma } : {}),
     });
   }

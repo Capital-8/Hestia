@@ -18,7 +18,7 @@ export function curvaDoVao(p: Project, g: OpeningGeometry): CurvaDoVao | null {
   if (!g.curve) return null;
   const w = p.elements[g.hostId];
   const tilt = w && w.kind === 'wall' ? w.tilt ?? 0 : 0;
-  return { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((tilt * Math.PI) / 180), sill: g.sill };
+  return { radius: g.curve.arc.radius, k: g.curve.arc.k, tn: Math.tan((tilt * Math.PI) / 180), sill: g.sill, ...(tilt && !g.forma ? { radial: true } : {}) };
 }
 
 /** Subdivide as arestas cujo desvio em x passa de `lim`, pelo ponto médio (arestas iguais dividem igual: sem trinca). */

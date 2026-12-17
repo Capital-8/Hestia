@@ -54,9 +54,15 @@ export function openingTiltCut(g: OpeningGeometry, tiltDeg: number): TiltCut {
   };
 }
 
-/** Plano efetivo do vão na parede inclinada (F2.8): `{ tiltPlane: 'inclinado' }` só quando vale o corte inclinado e ele cabe. */
-export function openingTiltPlane(o: Opening, f: WallFrame, roughWidth: number): { tiltPlane?: 'inclinado' } {
-  return f.wall.tilt && openingPlaneOf(o) === 'inclinado' && inclinedFitsArc(roughWidth, f.arc?.radius) ? { tiltPlane: 'inclinado' } : {};
+/**
+ * Plano efetivo do vão na parede inclinada (F2.8): `{ tiltPlane: 'inclinado' }` só quando vale o corte inclinado e ele cabe.
+ * O limite `w² ≤ 0,4·R` é do corte em RETÂNGULO (prisma reto em planta, que se afasta das faces em arco). O vão com FORMA
+ * (`shaped`) é furado pelo contorno, com o cortador radial e a largura tangencial do caixilho (`cortador_curvo`), sem esse
+ * desvio: ele segue o plano inclinado em qualquer raio. Se o furo por contorno não estiver disponível (sem o cliente do kernel)
+ * o vão cai no retângulo e `openingShapeIssues` já avisa que a forma foi ignorada.
+ */
+export function openingTiltPlane(o: Opening, f: WallFrame, roughWidth: number, shaped = false): { tiltPlane?: 'inclinado' } {
+  return f.wall.tilt && openingPlaneOf(o) === 'inclinado' && (shaped || inclinedFitsArc(roughWidth, f.arc?.radius)) ? { tiltPlane: 'inclinado' } : {};
 }
 
 /** Vãos 'inclinado' da parede inclinada para o sólido; objeto vazio quando não há. */
