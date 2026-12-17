@@ -9,7 +9,7 @@
  * `StepWriter`. O `Item` do `IFCSTYLEDITEM` fica `$`: `IfcMaterial` não é `IfcRepresentationItem`; o vínculo com o
  * material é o `RepresentedMaterial` do `IFCMATERIALDEFINITIONREPRESENTATION`, a forma canônica para material.
  */
-import type { Material } from '@hestia/model';
+import { materialDoTerrenoParaCena, type Material } from '@hestia/model';
 import type { IfcCtx } from './ifcCtx.ts';
 import { en, list, num, OMIT, ref, stepString } from './ifcStep.ts';
 
@@ -74,14 +74,14 @@ export function addStyles(c: IfcCtx): void {
   c.styles ??= new Map();
   for (const id of [...c.materials.keys()].sort()) {
     const material = c.materials.get(id);
-    const m = c.p.materials[id];
+    const m = materialDoTerrenoParaCena(c.p, id);
     if (material === undefined || m === undefined) continue;
     c.styles.set(id, addMaterialStyle(c, m, material));
   }
   // Materiais só de peça (vidro, aço, concreto de uma esquadria): ficam sem `IFCMATERIAL`, só com o `IFCSURFACESTYLE`
   // que as peças usam. Um `IFCMATERIAL` que nenhum produto associa é recurso órfão (regra IFC106).
   for (const id of [...(c.styleOnly ?? [])].sort()) {
-    const m = c.p.materials[id];
+    const m = materialDoTerrenoParaCena(c.p, id);
     if (m === undefined || c.styles.has(id)) continue;
     c.styles.set(id, addSurfaceStyle(c, m));
   }

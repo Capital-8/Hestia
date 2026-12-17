@@ -22,7 +22,7 @@ describe('catálogo MEP: dados da Krona (esgoto)', () => {
     expect(KRONA_ESGOTO.itens.every((i) => i.conferidoPor === undefined)).toBe(true);
   });
   it('tem a fonte rastreável (url e hash do PDF)', () => {
-    expect(KRONA_ESGOTO.fonte.url).toMatch(/^https:\/\/www\.krona\.com\.br\//);
+    expect(KRONA_ESGOTO.fonte.url).toBe('catálogo técnico do fabricante (PDF no arquivo do projeto)');
     expect(KRONA_ESGOTO.fonte.sha256).toMatch(/^[0-9a-f]{64}$/);
   });
   it('o De do tubo de esgoto NÃO é o DN (DN 100 = 101,6; DN 50 = 50,7; DN 75 = 75,5)', () => {

@@ -165,7 +165,7 @@ describe('fossas, filtro, sumidouro e vala (ficha F4): dimensionamento', () => {
       expect(p?.formula).toBeUndefined();
       expect(p?.grupo).toContain('CONFERIR');
     }
-    expect(f.descricao).toContain('CONFERIR: NBR 7229');
+    expect(f.descricao).toContain('CONFERIR: norma vigente');
   });
 
   it('volume útil geométrico: cilindro π/4·Di²·h e prisma (L−2e)(P−2e)·h, em litros', () => {

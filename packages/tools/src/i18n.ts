@@ -513,6 +513,7 @@ const PT = {
 
   tl_af_floor: 'piso',
   tl_af_railing: 'caminho do guarda-corpo',
+  tl_af_brise: 'linha do brise',
   tl_af_slab: 'laje',
   tl_af_roof: 'telhado',
   tl_af_ceiling: 'forro',
@@ -1669,6 +1670,7 @@ const EN: Record<DictKey, string> = {
 
   tl_af_floor: 'floor',
   tl_af_railing: 'railing path',
+  tl_af_brise: 'brise line',
   tl_af_slab: 'slab',
   tl_af_roof: 'roof',
   tl_af_ceiling: 'ceiling',
@@ -2896,6 +2898,7 @@ const ES: Record<DictKey, string> = {
 
   tl_af_floor: 'piso',
   tl_af_railing: 'recorrido de la barandilla',
+  tl_af_brise: 'línea del brise',
   tl_af_slab: 'losa',
   tl_af_roof: 'tejado',
   tl_af_ceiling: 'cielo raso',
@@ -4032,6 +4035,7 @@ const DE: Record<DictKey, string> = {
 
   tl_af_floor: 'Boden',
   tl_af_railing: 'Geländerverlauf',
+  tl_af_brise: 'Brise-Linie',
   tl_af_slab: 'Decke',
   tl_af_roof: 'Dach',
   tl_af_ceiling: 'Unterdecke',
@@ -5190,6 +5194,7 @@ const FR: Record<DictKey, string> = {
 
   tl_af_floor: 'sol',
   tl_af_railing: 'tracé du garde-corps',
+  tl_af_brise: 'ligne du brise',
   tl_af_slab: 'dalle',
   tl_af_roof: 'toit',
   tl_af_ceiling: 'plafond',
@@ -6352,6 +6357,7 @@ const IT: Record<DictKey, string> = {
 
   tl_af_floor: 'pavimento',
   tl_af_railing: 'percorso del parapetto',
+  tl_af_brise: 'linea del brise',
   tl_af_slab: 'soletta',
   tl_af_roof: 'tetto',
   tl_af_ceiling: 'soffitto',
@@ -7514,6 +7520,7 @@ const PL: Record<DictKey, string> = {
 
   tl_af_floor: 'podłoga',
   tl_af_railing: 'przebieg balustrady',
+  tl_af_brise: 'linia brise',
   tl_af_slab: 'strop',
   tl_af_roof: 'dach',
   tl_af_ceiling: 'sufit',

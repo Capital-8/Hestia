@@ -38,7 +38,7 @@ const MARGEM = 4;
 
 /**
  * Acima deste número de triângulos, os de mesma cor e faixa de profundidade viram um único `path` (ficha h-busca). Um tê
- * Krona chega a ~4.500 triângulos; sem agrupar, cada cartão criava milhares de elementos SVG e a busca travava.
+ * de catálogo chega a ~4.500 triângulos; sem agrupar, cada cartão criava milhares de elementos SVG e a busca travava.
  */
 export const LIMITE_TRIANGULOS_DESENHO = 120;
 

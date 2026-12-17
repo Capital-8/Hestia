@@ -37,7 +37,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const [, redesenhar] = useState(0);
   // Famílias elétricas só aparecem no painel do Eletroduto, nunca na lista do Tubo (e vice-versa).
   const doProjeto = Object.values(p.componentFamilies ?? {}).filter((f) => (f.ligacoes?.length ?? 0) >= 2 && (tipoDaFamiliaDeTubo(f.id)?.dominio === 'eletroduto') === eletrico && (!eletrico || tipoDaFamiliaDeTubo(f.id) !== undefined));
-  // Tipos de tubulação da biblioteca (Krona): aparecem mesmo antes de a família entrar no projeto (ela entra com o primeiro trecho).
+  // Tipos de tubulação da biblioteca: aparecem mesmo antes de a família entrar no projeto (ela entra com o primeiro trecho).
   const daBiblioteca = TIPOS_TUBULACAO.filter((tp) => (tp.dominio === 'eletroduto') === eletrico && !doProjeto.some((f) => f.id === tp.regras.tubo)).map((tp) => ({ id: tp.regras.tubo, nome: tp.rotulo }));
   const familias = [...doProjeto.map((f) => ({ id: f.id, nome: tipoDaFamiliaDeTubo(f.id)?.rotulo ?? f.nome })), ...daBiblioteca];
   const atual = escolhida ?? (eletrico ? FAMILIA_ELETRODUTO : FAMILIA_TUBO_PADRAO);
@@ -46,9 +46,9 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const bitolas = bitolasDoTubo(atual);
   const base = bitolas ?? DN_COMUNS;
   const dns = base.includes(opc.dn) ? base : [...base, opc.dn].sort((a, b) => a - b);
-  // Projeto sem nenhum tubo e sem escolha: o tipo padrão passa a ser o esgoto da Krona (o genérico segue na lista).
+  // Projeto sem nenhum tubo e sem escolha: o tipo padrão passa a ser o esgoto PVC (o genérico segue na lista).
   useEffect(() => {
-    if (!eletrico && escolhida === undefined && doProjeto.length === 0) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_krona_esgoto_tubo_corte', componentTypeId: null } }));
+    if (!eletrico && escolhida === undefined && doProjeto.length === 0) useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_esgoto_tubo_corte', componentTypeId: null } }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Ficha M30: no Tubo o tipo traz a declividade padrão (notas de projeto); digitar um valor vale sobre ela até trocar de tipo.
@@ -58,7 +58,7 @@ export function TuboProperties({ eletrico = false }: { eletrico?: boolean } = {}
   const trocarTipo = (id: string): void => {
     if (!eletrico) opcoesTubo.usarDeclividadePadrao = true;
     const lista = bitolasDoTubo(id);
-    // A bitola atual pode não existir no tipo novo (ex.: DN 63 na Krona): vai para 100 ou para a primeira da lista.
+    // A bitola atual pode não existir no tipo novo: vai para 100 ou para a primeira da lista.
     if (lista && !lista.includes(opc.dn)) opc.dn = lista.includes(100) ? 100 : (lista[0] ?? opc.dn);
     if (eletrico) { opcoesEletroduto.familiaId = id; editor.activeTool.refreshPreviewAtPointer?.(); }
     else useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: id, componentTypeId: null } }));

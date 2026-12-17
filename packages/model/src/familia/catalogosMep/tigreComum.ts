@@ -1,12 +1,12 @@
 import { CATALOGO_MEP_FORMATO, CATALOGO_MEP_VERSAO, type CatalogoMep, type FonteCatalogo, type ItemCatalogo, type LinhaCatalogo } from '../catalogoMep.ts';
 
 /*
- * Montagem comum dos catálogos Tigre (fase 3, ficha D5). Cada tabela impressa vira um item: uma lista de cotas por letra,
+ * Montagem comum dos catálogos de referência (fase 3, ficha D5). Cada tabela impressa vira um item: uma lista de cotas por letra,
  * na mesma ordem das bitolas da tabela. Assim a transcrição fica igual à página do PDF, coluna por coluna.
  * Todo item nasce CONFERIR: ninguém comparou com o PDF ainda.
  */
 
-export const TIGRE_FABRICANTE = 'Tigre';
+export const TIGRE_FABRICANTE = 'fabricante';
 
 export type Cotas = Readonly<Record<string, readonly number[]>>;
 
@@ -30,8 +30,8 @@ export interface TabelaTigre {
 /** Monta um item a partir da tabela impressa. Falha cedo se alguma lista não bate com as bitolas (erro de transcrição). */
 export function tabelaComum(t: TabelaTigre): ItemCatalogo {
   for (const [letra, serie] of Object.entries(t.cotas)) {
-    if (!(letra in t.colunas)) throw new Error(`tigre: ${t.id} tem a coluna ${letra} sem significado`);
-    if (serie.length !== t.bitolas.length) throw new Error(`tigre: ${t.id} coluna ${letra} tem ${serie.length} cotas para ${t.bitolas.length} bitolas`);
+    if (!(letra in t.colunas)) throw new Error(`catalogo: ${t.id} tem a coluna ${letra} sem significado`);
+    if (serie.length !== t.bitolas.length) throw new Error(`catalogo: ${t.id} coluna ${letra} tem ${serie.length} cotas para ${t.bitolas.length} bitolas`);
   }
   const linhas: LinhaCatalogo[] = t.bitolas.map((bitola, i) => {
     const valores: Record<string, number> = {};

@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, idCatalogoNeutro, newId, type Beam, type Column, type Command, type Element, type Floor, type Footing,
+  applyCommand, copiarTerreno, idCatalogoNeutro, newId, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
   type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
@@ -246,6 +246,27 @@ function buildLevel(
     const id = mint('gc');
     ids.railings.push(id);
     commands.push({ type: 'addGuardaCorpo', guardaCorpo: { ...rest, id, levelId: dest.levelId, typeId, hospedeiro } });
+  }
+
+  // Brises: id novo, nível de destino e tipo com fallback.
+  for (const br of clip.brises ?? []) {
+    const dest = destOf(br.levelId);
+    const { order: _order, ...rest } = br;
+    const tipos = tiposBriseOf(p);
+    const typeId = tipos[br.typeId] ? br.typeId : Object.keys(tipos)[0];
+    if (!typeId) continue;
+    const id = mint('br');
+    ids.brises.push(id);
+    sources.brises.push(br.id);
+    const brise: Omit<Brise, 'order'> = {
+      ...structuredClone(rest),
+      id,
+      levelId: dest.levelId,
+      typeId,
+      ...(dest.extraZ ? { cotaBase: br.cotaBase + dest.extraZ } : {}),
+    };
+    commands.push({ type: 'addBrise', brise });
+    recordFresh(dest.levelId, { ...brise, order: 0 });
   }
 
   // Massas: id novo e nível de destino; seções, `arranjo` e `baseOffset` seguem como estavam (a base acompanha a cota do nível).

@@ -8,32 +8,32 @@ import { dimensao } from './tuboEsgotoApoio.ts';
 /*
  * Apoio das fossas, filtro, sumidouro e vala (ficha F4, ADR 0061). Dimensões em mm; volumes em litros (mm3 / 10^6).
  * AVISO: a fórmula do volume útil e todos os valores abaixo são DE MEMÓRIA e RAZOÁVEIS. Nenhuma família afirma atender à norma:
- * tudo é parâmetro editável. Cada valor de norma leva o comentário `CONFERIR: NBR 7229 (norma vigente)`.
+ * tudo é parâmetro editável. Cada valor normativo de referência leva o comentário `CONFERIR: norma vigente`.
  * Eixos: X largura (L), Y profundidade (P), Z altura (A), fundo em z = 0.
  */
 
 /** π, escrito uma vez só e interpolado nas fórmulas (a linguagem de fórmulas não tem constante π). */
 export const PI = 3.141592653589793;
-/** DNs de entrada e saída das fossas: 100 e 150. CONFERIR: NBR 7229 (norma vigente). */
+/** DNs de entrada e saída das fossas: 100 e 150. CONFERIR: norma vigente. */
 export const DNS_FOSSA = [100, 150] as const;
 
-// CONFERIR: NBR 7229 (norma vigente): contribuição diária de esgoto por pessoa (L/pessoa·dia).
+// CONFERIR: norma vigente: contribuição diária de esgoto por pessoa (L/pessoa·dia).
 export const PADRAO_CONTRIBUICAO = 130;
-// CONFERIR: NBR 7229 (norma vigente): tempo de detenção (dias).
+// CONFERIR: norma vigente: tempo de detenção (dias).
 export const PADRAO_DETENCAO = 1;
-// CONFERIR: NBR 7229 (norma vigente): taxa de acúmulo de lodo K (dias, conforme o intervalo de limpeza e a temperatura).
+// CONFERIR: norma vigente: taxa de acúmulo de lodo K (dias, conforme o intervalo de limpeza e a temperatura).
 export const PADRAO_TAXA_LODO = 65;
-// CONFERIR: NBR 7229 (norma vigente): contribuição de lodo fresco Lf (L/pessoa·dia).
+// CONFERIR: norma vigente: contribuição de lodo fresco Lf (L/pessoa·dia).
 export const PADRAO_LODO_FRESCO = 1;
-// CONFERIR: NBR 13969 (norma vigente): tempo de detenção do filtro anaeróbio (dias) e fator do volume útil.
+// CONFERIR: norma vigente: tempo de detenção do filtro anaeróbio (dias) e fator do volume útil.
 export const PADRAO_DETENCAO_FILTRO = 0.5;
 export const FATOR_FILTRO = 1.6;
 // CONFERIR: taxa de infiltração do solo (L/m2·dia): só o ensaio de percolação do terreno define.
 export const PADRAO_TAXA_INFILTRACAO = 60;
 
-/** Volume exigido (L) = 1000 + N · (C · T + K · Lf). CONFERIR: NBR 7229 (norma vigente). */
+/** Volume exigido (L) = 1000 + N · (C · T + K · Lf). CONFERIR: norma vigente. */
 export const FORMULA_VOLUME_EXIGIDO = '1000 + nContrib * (contribDia * tempoDetencao + taxaLodo * lodoFresco)';
-/** Volume exigido do filtro (L) = fator · N · C · T. CONFERIR: NBR 13969 (norma vigente). */
+/** Volume exigido do filtro (L) = fator · N · C · T. CONFERIR: norma vigente. */
 export const FORMULA_VOLUME_FILTRO = 'fatorFiltro * nContrib * contribDia * tempoDetencao';
 
 /** Volume exigido (L) em TypeScript, com a mesma fórmula, para dimensionar os tipos. */
@@ -111,7 +111,7 @@ export const tipoDe = (id: string, nome: string, valores: Record<string, Valor>)
 
 /** Verificação de volume útil abaixo do exigido (contribuintes demais): AVISO, porque a fórmula e as tabelas são CONFERIR. */
 export function verificacaoVolume(): Verificacao {
-  return { id: 'volumeInsuficiente', severidade: 'aviso', condicao: 'volumeUtil < volumeExigido', mensagem: 'Volume útil de {volumeUtil} L menor que o exigido de {volumeExigido} L para {nContrib} contribuintes (CONFERIR: NBR 7229, norma vigente)' };
+  return { id: 'volumeInsuficiente', severidade: 'aviso', condicao: 'volumeUtil < volumeExigido', mensagem: 'Volume útil de {volumeUtil} L menor que o exigido de {volumeExigido} L para {nContrib} contribuintes (CONFERIR: norma vigente)' };
 }
 
 /** Verificações geométricas comuns: DN cabe, entrada abaixo da tampa, saída acima da entrada. */

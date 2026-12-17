@@ -1,4 +1,4 @@
-﻿import { len, type Transform, type Vec2 } from '@hestia/geom';
+import { len, type Transform, type Vec2 } from '@hestia/geom';
 import { isGeneric, unitsOf, type Element, type Id, type Project } from '@hestia/model';
 import { ToolBase } from './base.ts';
 import { pasteAlignedCommand, type ClipBuffer } from './clipboard.ts';
@@ -70,6 +70,7 @@ function fallbackCenter(c: ClipBuffer): Vec2 | null {
     if (g.outline) for (const q of g.outline) add(q);
     else for (let i = 0; i + 1 < g.mesh.positions.length; i += 3) add({ x: g.mesh.positions[i]!, y: g.mesh.positions[i + 1]! });
   }
+  for (const br of c.brises ?? []) { add(br.a); add(br.b); }
   // Componente sem pegada resolvida (família ausente) ainda tem a origem como âncora.
   for (const comp of c.components ?? []) add({ x: comp.x, y: comp.y });
   for (const f of c.furnitures ?? []) add({ x: f.x, y: f.y });
@@ -91,6 +92,7 @@ function elementsOf(c: ClipBuffer): Element[] {
     ...(c.generics ?? []),
     ...(c.cad ?? []),
     ...(c.railings ?? []),
+    ...(c.brises ?? []),
     ...(c.terrains ?? []),
     ...(c.terrainRegions ?? []),
     ...(c.lots ?? []),
@@ -114,6 +116,7 @@ function idsOf(c: ClipBuffer): Id[] {
     ...(c.generics ?? []).map((e) => e.id),
     ...(c.cad ?? []).map((e) => e.id),
     ...(c.railings ?? []).map((e) => e.id),
+    ...(c.brises ?? []).map((e) => e.id),
     ...(c.terrains ?? []).map((e) => e.id),
     ...(c.terrainRegions ?? []).map((e) => e.id),
     ...(c.lots ?? []).map((e) => e.id),
@@ -214,7 +217,7 @@ export class PasteTool extends ToolBase {
         notifyWallOverlap(this.env, conflito);
         return;
       }
-      const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.railingIds, ...r.massIds, ...r.terrainIds, ...r.terrainRegionIds, ...r.lotIds, ...r.componentIds, ...r.furnitureIds];
+      const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.railingIds, ...r.briseIds, ...r.massIds, ...r.terrainIds, ...r.terrainRegionIds, ...r.lotIds, ...r.componentIds, ...r.furnitureIds];
     this.env.transaction('Colar', () => {
       this.env.exec(r.command);
       if (len(this.delta) > 1e-9) {

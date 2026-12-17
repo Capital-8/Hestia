@@ -53,8 +53,8 @@ import './familiaDialogos.css';
 
 type Fonte = 'esgoto' | 'soldavel' | 'eletrica' | 'meus';
 const FONTES: ReadonlyArray<{ id: Fonte; rotulo: string }> = [
-  { id: 'esgoto', rotulo: 'Krona — esgoto' },
-  { id: 'soldavel', rotulo: 'Krona — água fria soldável' },
+  { id: 'esgoto', rotulo: 'Catálogo — esgoto' },
+  { id: 'soldavel', rotulo: 'Catálogo — água fria soldável' },
   { id: 'eletrica', rotulo: 'Catálogo — elétrica' },
   { id: 'meus', rotulo: 'Meus catálogos' },
 ];

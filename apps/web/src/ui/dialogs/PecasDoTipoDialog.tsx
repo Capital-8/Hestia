@@ -11,7 +11,7 @@ import {
 } from './pecasDoTipoModelo.ts';
 import './pecasDoTipo.css';
 
-const TIPO_PADRAO = 'krona_esgoto';
+const TIPO_PADRAO = 'pvc_esgoto';
 
 const ROTULO_FUNCAO: Record<string, keyof Dict> = {
   tubo: 'm31_fn_tubo', curva90: 'm31_fn_curva90', curva45: 'm31_fn_curva45', te: 'm31_fn_te', juncao45: 'm31_fn_juncao45', luva: 'm31_fn_luva', reducao: 'm31_fn_reducao', tampao: 'm31_fn_tampao', registro: 'm31_fn_registro', valvula: 'm31_fn_valvula',

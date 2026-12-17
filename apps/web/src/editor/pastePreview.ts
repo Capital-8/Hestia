@@ -1,7 +1,10 @@
 import type { Vec2 } from '@hestia/geom';
 import {
   ProjectStore,
+  brisePontosExtensao,
+  briseResolvido,
   isBeam,
+  isBrise,
   isCad,
   isCeiling,
   isColumn,
@@ -262,6 +265,7 @@ function elementosDoBuffer(clip: ClipBuffer): Element[] {
     ...(extras.columns ?? []),
     ...(extras.beams ?? []),
     ...(extras.footings ?? []),
+    ...(clip.brises ?? []),
   ];
 }
 
@@ -329,6 +333,10 @@ function caixaDeElemento(p: Project, e: Element, deltaZ: number): CaixaDaPrevia 
     const b = caixaDosPontos(pontos, z0, z1);
     const half = 0.5;
     return b && { min: { x: b.min.x - half, y: b.min.y - half, z: b.min.z }, max: { x: b.max.x + half, y: b.max.y + half, z: b.max.z } };
+  } else if (isBrise(e)) {
+    pontos.push(...brisePontosExtensao(p, e));
+    z0 = zNivel + e.cotaBase;
+    z1 = z0 + briseResolvido(p, e).altura;
   } else {
     return null;
   }
