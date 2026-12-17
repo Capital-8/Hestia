@@ -1,4 +1,4 @@
-import { dimensoesEstofado, ehCategoriaDeMovel, inflarEstofado } from '@hestia/model';
+import { dimensoesEstofado, ehCategoriaDeMovel, inflarEstofado, OPCOES_MATERIAL_CORPO, OPCOES_MATERIAL_MOVEL } from '@hestia/model';
 import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Aviso, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Segmentado } from '../kit/index.ts';
@@ -35,6 +35,16 @@ export function FamiliaEstofadoDialogo(): ReactElement {
   const opcoes = useMemo(() => opcoesDeEstofado(params), [params]);
   const malha = useMemo(() => inflarEstofado(opcoes), [opcoes]);
   const dimensoes = useMemo(() => dimensoesEstofado(opcoes), [opcoes]);
+  const materiais = useMemo(
+    () => (movel ? OPCOES_MATERIAL_MOVEL : OPCOES_MATERIAL_CORPO).map((o) => ({ valor: o.apelido, rotulo: o.nome })),
+    [movel],
+  );
+  const opcoesMaterial = (atual: string | undefined): Array<{ valor: string; rotulo: string }> => {
+    const valor = atual ?? '';
+    const base = [{ valor: '', rotulo: t('fam_est_segue_corpo') }, ...materiais];
+    if (valor !== '' && !materiais.some((o) => o.valor === valor)) base.push({ valor, rotulo: valor });
+    return base;
+  };
 
   const mudar = (patch: Partial<ParametrosEstofado>): void => {
     setParams((atual) => ({ ...atual, ...patch }));
@@ -133,6 +143,98 @@ export function FamiliaEstofadoDialogo(): ReactElement {
                 />
               )}
             </LinhaCampo>
+          </Secao>
+
+          <Secao titulo={t('fam_est_acabamentos')}>
+            <LinhaCampo rotulo={t('fam_est_vivo')} dica={t('fam_est_vivo_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_vivo')}
+                  value={params.vivo ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ vivo: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.vivo && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_vivo_diametro')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.5} max={60} value={params.vivoDiametroMm} onCommit={(v) => mudar({ vivoDiametroMm: v })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_vivo_material')}>
+                  {(lid) => (
+                    <Lista
+                      id={lid}
+                      ariaLabel={t('fam_est_vivo_material')}
+                      value={params.vivoMaterial ?? ''}
+                      opcoes={opcoesMaterial(params.vivoMaterial)}
+                      onChange={(v) => mudar({ vivoMaterial: v === '' ? undefined : v })}
+                    />
+                  )}
+                </LinhaCampo>
+              </>
+            )}
+            <LinhaCampo rotulo={t('fam_est_costura_rebaixada')} dica={t('fam_est_costura_rebaixada_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_costura_rebaixada')}
+                  value={params.costuraRebaixada ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ costuraRebaixada: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.costuraRebaixada && (
+              <LinhaCampo rotulo={t('fam_est_costura_rebaixada_profundidade')}>
+                {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.1} max={60} value={params.costuraRebaixadaMm} onCommit={(v) => mudar({ costuraRebaixadaMm: v })} />}
+              </LinhaCampo>
+            )}
+            <LinhaCampo rotulo={t('fam_est_gomos_comprimento')} dica={t('fam_est_gomos_dica')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={24} value={params.gomosComprimento} onCommit={(v) => mudar({ gomosComprimento: Math.max(0, Math.min(24, Math.round(v))) })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_gomos_largura')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={24} value={params.gomosLargura} onCommit={(v) => mudar({ gomosLargura: Math.max(0, Math.min(24, Math.round(v))) })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_gomos_profundidade')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0} max={60} value={params.gomosProfundidadeMm} onCommit={(v) => mudar({ gomosProfundidadeMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_pesponto')} dica={t('fam_est_pesponto_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_pesponto')}
+                  value={params.pesponto ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ pesponto: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.pesponto && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_pesponto_passo')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={1} max={100} value={params.pespontoPassoMm} onCommit={(v) => mudar({ pespontoPassoMm: v })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_pesponto_material')}>
+                  {(lid) => (
+                    <Lista
+                      id={lid}
+                      ariaLabel={t('fam_est_pesponto_material')}
+                      value={params.pespontoMaterial ?? ''}
+                      opcoes={opcoesMaterial(params.pespontoMaterial)}
+                      onChange={(v) => mudar({ pespontoMaterial: v === '' ? undefined : v })}
+                    />
+                  )}
+                </LinhaCampo>
+              </>
+            )}
           </Secao>
 
           <Dica>{t('fam_est_dica')}</Dica>

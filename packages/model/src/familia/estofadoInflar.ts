@@ -1,5 +1,8 @@
 import { chaveAresta, VINCO_VIVO, type MalhaControle } from './malhaEditavel.ts';
+import { adicionarAcabamentos, LIMITE_TRIANGULOS_PESPONTO } from './estofadoAcabamentos.ts';
 import type { Corpo } from './tiposCorpo.ts';
+
+export { LIMITE_TRIANGULOS_PESPONTO };
 
 /*
  * Estofado inflado GERADO E CONGELADO (0.3.0): uma almofada/colchão é uma malha editável comum, fechada e manifold,
@@ -34,11 +37,32 @@ export interface OpcoesEstofadoInflar {
   divisoes: number;
   /** Raio dos cantos do retângulo, em metros (limitado à metade da menor medida). */
   raioCantoM?: number;
+  /** Vivo (cordão) ao longo da linha de costura da borda, em cima e embaixo. */
+  vivo?: boolean;
+  /** Diâmetro do vivo, em metros (padrão 0,006 = 6 mm). */
+  vivoDiametroM?: number;
+  /** Material próprio do vivo (id de material); ausente = o material do corpo. */
+  vivoMaterial?: string;
+  /** Costura rebaixada: profundidade do sulco suave ao longo da linha de costura, em metros (0 = sem sulco). */
+  costuraRebaixadaM?: number;
+  /** Gomos: número de divisões no comprimento (v/depth); 0 ou 1 = sem linhas internas. */
+  gomosComprimento?: number;
+  /** Gomos: número de divisões na largura (u/width); 0 ou 1 = sem linhas internas. */
+  gomosLargura?: number;
+  /** Profundidade das linhas de gomos, em metros. */
+  gomosProfundidadeM?: number;
+  /** Pesponto: traços curtos ao longo das costuras, como geometria leve. */
+  pesponto?: boolean;
+  /** Passo entre os traços do pesponto, em metros (padrão 0,01 = 10 mm). */
+  pespontoPassoM?: number;
+  /** Material (cor) do pesponto; ausente = o material do corpo. */
+  pespontoMaterial?: string;
 }
 
 const MIN_M = 0.001;
 const DIVISOES_MIN = 4;
 const DIVISOES_MAX = 44;
+const GOMO_MAX_DIVISOES = 24;
 
 interface MedidasNormalizadas {
   contorno: ContornoEstofado;
@@ -50,6 +74,16 @@ interface MedidasNormalizadas {
   vincoBorda: number;
   divisoes: number;
   raioCantoM: number;
+  vivo: boolean;
+  vivoDiametroM: number;
+  vivoMaterial: string;
+  costuraRebaixadaM: number;
+  gomosComprimento: number;
+  gomosLargura: number;
+  gomosProfundidadeM: number;
+  pesponto: boolean;
+  pespontoPassoM: number;
+  pespontoMaterial: string;
 }
 
 const numero = (v: number | undefined, reserva: number): number =>
@@ -67,6 +101,15 @@ function normalizar(o: OpcoesEstofadoInflar): MedidasNormalizadas {
   const divisoes = Math.min(DIVISOES_MAX, Math.max(DIVISOES_MIN, bruto));
   const raioPadrao = Math.min(larguraM, profundidadeM) * 0.15;
   const raioCantoM = Math.min(Math.min(larguraM, profundidadeM) / 2, Math.max(0, numero(o.raioCantoM, raioPadrao)));
+  const altura = espessuraBordaM + pressaoM + pressaoBaseM;
+  const dimensaoMin = Math.min(larguraM, profundidadeM, altura);
+  const vivoDiametroM = Math.min(Math.max(0.0005, numero(o.vivoDiametroM, 0.006)), dimensaoMin * 0.35);
+  const limiteSulco = Math.min(altura * 0.45, Math.max(0, espessuraBordaM * 0.45));
+  const costuraRebaixadaM = Math.min(limiteSulco, Math.max(0, numero(o.costuraRebaixadaM, 0)));
+  const gomosComprimento = Math.min(GOMO_MAX_DIVISOES, Math.max(0, Math.floor(numero(o.gomosComprimento, 0))));
+  const gomosLargura = Math.min(GOMO_MAX_DIVISOES, Math.max(0, Math.floor(numero(o.gomosLargura, 0))));
+  const gomosProfundidadeM = Math.min(altura * 0.45, Math.max(0, numero(o.gomosProfundidadeM, 0)));
+  const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
   return {
     contorno: o.contorno === 'circulo' ? 'circulo' : 'retangulo',
     larguraM,
@@ -77,6 +120,16 @@ function normalizar(o: OpcoesEstofadoInflar): MedidasNormalizadas {
     vincoBorda,
     divisoes,
     raioCantoM,
+    vivo: o.vivo === true,
+    vivoDiametroM,
+    vivoMaterial: texto(o.vivoMaterial),
+    costuraRebaixadaM,
+    gomosComprimento,
+    gomosLargura,
+    gomosProfundidadeM,
+    pesponto: o.pesponto === true,
+    pespontoPassoM: Math.max(0.001, numero(o.pespontoPassoM, 0.01)),
+    pespontoMaterial: texto(o.pespontoMaterial),
   };
 }
 
@@ -216,7 +269,9 @@ function pontoDoContorno(
 
 /**
  * Malha editável de almofada/colchão inflada: fechada, manifold, normais para fora, determinística e simétrica nos dois
- * eixos centrais. Devolve `MalhaControle` com vértices normalizados [0, 1]³ e vincos na linha de costura.
+ * eixos centrais. Devolve `MalhaControle` com vértices normalizados [0, 1]³ e vincos na linha de costura. Os acabamentos
+ * de costura (vivo, costura rebaixada com gomos e pesponto) são acrescentados como geometria fechada na mesma malha; o
+ * corpo principal mantém os mesmos vértices e faces de base.
  */
 export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
   const m = normalizar(o);
@@ -226,6 +281,28 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
   const n = m.divisoes;
   const lado = n + 1;
   const base = lado * lado;
+
+  const perfilSulco = (u: number, v: number): number => {
+    if (m.costuraRebaixadaM <= 0) return 0;
+    const borda = Math.max(Math.abs(u), Math.abs(v));
+    const t = Math.min(1, Math.max(0, 1 - (1 - borda) / 0.25));
+    return t * t * (3 - 2 * t);
+  };
+  const perfilGomos = (coord: number, divisoes: number): number => {
+    if (divisoes < 2) return 0;
+    const passo = 2 / divisoes;
+    const largura = Math.min(0.5, passo * 0.45);
+    let maior = 0;
+    for (let k = 1; k < divisoes; k++) {
+      const d = Math.abs(coord - (-1 + (2 * k) / divisoes));
+      if (d < largura) {
+        const t = 1 - d / largura;
+        const s = t * t * (3 - 2 * t);
+        if (s > maior) maior = s;
+      }
+    }
+    return maior;
+  };
 
   const vertices: number[] = [];
   const topo = (i: number, j: number): number => j * lado + i;
@@ -239,7 +316,12 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
       const [x, y] = pontoDoContorno(u, v, a, b, m.contorno, m.raioCantoM);
       const raio = Math.max(Math.abs(u), Math.abs(v));
       const bojo = 1 - raio * raio;
-      const zTopo = m.pressaoBaseM + m.espessuraBordaM + m.pressaoM * bojo;
+      let zTopo = m.pressaoBaseM + m.espessuraBordaM + m.pressaoM * bojo;
+      const sulco = m.costuraRebaixadaM > 0 ? m.costuraRebaixadaM * perfilSulco(u, v) : 0;
+      const gomos = m.gomosProfundidadeM > 0
+        ? m.gomosProfundidadeM * Math.max(perfilGomos(u, m.gomosLargura), perfilGomos(v, m.gomosComprimento))
+        : 0;
+      if (sulco + gomos > 0) zTopo = Math.max(0.0001 * altura, zTopo - sulco - gomos);
       const xNorm = (x + a) / m.larguraM;
       const yNorm = (y + b) / m.profundidadeM;
       vertices.push(xNorm === 0 ? 0 : xNorm, yNorm === 0 ? 0 : yNorm, zTopo / altura);
@@ -251,7 +333,8 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
       const u = coord(i);
       const [x, y] = pontoDoContorno(u, v, a, b, m.contorno, m.raioCantoM);
       const raio = Math.max(Math.abs(u), Math.abs(v));
-      const zBase = m.pressaoBaseM * raio * raio;
+      let zBase = m.pressaoBaseM * raio * raio;
+      if (m.costuraRebaixadaM > 0) zBase += m.costuraRebaixadaM * perfilSulco(u, v);
       const xNorm = (x + a) / m.larguraM;
       const yNorm = (y + b) / m.profundidadeM;
       vertices.push(xNorm === 0 ? 0 : xNorm, yNorm === 0 ? 0 : yNorm, zBase === 0 ? 0 : zBase / altura);
@@ -290,7 +373,40 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
     faces.push([t0, f0, f1, t1]);
   }
 
+  /** Converte a posição normalizada de um vértice da malha para metros centralizados em XY e com z a partir da base. */
+  const emMetros = (v: number): [number, number, number] => [
+    (vertices[v * 3]! - 0.5) * m.larguraM,
+    (vertices[v * 3 + 1]! - 0.5) * m.profundidadeM,
+    vertices[v * 3 + 2]! * altura,
+  ];
+  const anelDe = (idx: (i: number, j: number) => number): Array<[number, number, number]> =>
+    contorno.map(([i, j]) => emMetros(idx(i, j)));
+
+  const { inicioVivo, fimVivo, inicioPesponto, fimPesponto } = adicionarAcabamentos(
+    vertices,
+    faces,
+    anelDe(topo),
+    anelDe(fundo),
+    {
+      vivo: m.vivo,
+      vivoDiametroM: m.vivoDiametroM,
+      pesponto: m.pesponto,
+      pespontoPassoM: m.pespontoPassoM,
+      larguraM: m.larguraM,
+      profundidadeM: m.profundidadeM,
+      altura,
+    },
+  );
+
   const malha: MalhaControle = { vertices, faces };
+  const materialVivo = m.vivo ? m.vivoMaterial : '';
+  const materialPesponto = m.pesponto ? m.pespontoMaterial : '';
+  if (materialVivo !== '' || materialPesponto !== '') {
+    const materiais = faces.map(() => '');
+    for (let i = inicioVivo; i < fimVivo; i++) materiais[i] = materialVivo;
+    for (let i = inicioPesponto; i < fimPesponto; i++) materiais[i] = materialPesponto;
+    malha.materiais = materiais;
+  }
   if (m.vincoBorda > 0) {
     const vinco = Math.min(VINCO_VIVO, Math.max(1, Math.round(m.vincoBorda * VINCO_VIVO)));
     const vincos: Record<string, number> = {};
@@ -332,6 +448,7 @@ export function corpoEstofadoInflado(
       vertices: malha.vertices,
       faces: malha.faces,
       ...(malha.vincos !== undefined ? { vincos: malha.vincos } : {}),
+      ...(malha.materiais !== undefined ? { materiais: malha.materiais } : {}),
     },
     material: 'mat_estofado',
     ...extra,
