@@ -109,6 +109,13 @@ export interface FamiliaState {
   alvoSelecao: AlvoSelecao3D;
   /** Parte da fachada selecionada (id da frente ou da célula aberta). */
   parteSel: string | null;
+  /** Parte do móvel clicada (pés, braços, encosto...: `partes.ts` do modelo) e o item exato que recebeu o clique. */
+  parteMovelSel: string | null;
+  itemParteSel: { tipo: 'corpo' | 'peca'; id: string } | null;
+  /** Parte sob o mouse (realce e nome); `null` fora de qualquer parte. */
+  parteMovelHover: { parteId: string; itemId: string; nome: string; x: number; y: number } | null;
+  /** Seleciona a parte do móvel (todos os itens dela ficam realçados); `null` limpa. Tira a peça, o vão e a frente da seleção. */
+  selecionarParteMovel: (parteId: string | null, item?: { tipo: 'corpo' | 'peca'; id: string } | null) => void;
   /** Conferência automática aberta na barra lateral (a faixa mostra a contagem). */
   conferenciaAberta: boolean;
   /** Espaço sob o último clique do Selecionar: para onde a peça selecionada sobe com Esc. */
@@ -314,6 +321,12 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     hoverVao: null,
     alvoSelecao: 'peca',
     parteSel: null,
+    parteMovelSel: null,
+    itemParteSel: null,
+    parteMovelHover: null,
+    selecionarParteMovel: (parteId, item = null) => set(parteId === null
+      ? { parteMovelSel: null, itemParteSel: null }
+      : { parteMovelSel: parteId, itemParteSel: item, sel: null, pecasSel: [], aninhadosSel: [], vaoSel: null, parteSel: null, candidatosClique: [], indiceClique: 0, isolarPeca: null }),
     conferenciaAberta: true,
     vaoDoUltimoClique: null,
     folhasDesenho: 1,
@@ -370,7 +383,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     },
     selecionarPeca: (id, somar = false) => set((s) => {
       // Clicar na lista de peças não pode deixar o realce azul preso na parte da frente anterior.
-      const limparParte = { parteSel: null, candidatosClique: [], indiceClique: 0 };
+      const limparParte = { parteSel: null, parteMovelSel: null, itemParteSel: null, candidatosClique: [], indiceClique: 0 };
       if (id === null) {
         return { sel: null, pecasSel: [], aninhadosSel: [], isolarPeca: null, ...limparParte };
       }
@@ -473,6 +486,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         vaoSel: null,
         hoverVao: null,
         parteSel: null,
+        parteMovelSel: null,
+        itemParteSel: null,
+        parteMovelHover: null,
         vaoDoUltimoClique: null,
         aninhadoEmEdicao: null,
         isolarPeca: null,

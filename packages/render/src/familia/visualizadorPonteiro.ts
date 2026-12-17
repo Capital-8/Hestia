@@ -89,11 +89,15 @@ export function montarSondaClique(
   visuais: readonly PecaNaCena[],
   indiceDoObjeto: WeakMap<THREE.Object3D, number>,
   vaosOverlay: VaosOverlay,
+  corpoSob?: (clientX: number, clientY: number) => { indice: number; distancia: number } | null,
 ): SondaClique3D {
   const achadas = pecasSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
   const peca = pecaSobRaycaster(raycaster, camera, canvas, visuais, indiceDoObjeto, evento.clientX, evento.clientY);
+  const corpo = corpoSob?.(evento.clientX, evento.clientY) ?? null;
   const preparado = prepararRaycasterCanvas(raycaster, camera, canvas, evento.clientX, evento.clientY);
   return {
+    indiceCorpo: corpo?.indice ?? null,
+    distanciaCorpo: corpo?.distancia ?? null,
     indicePeca: peca?.indice ?? null,
     distanciaPeca: peca?.distancia ?? null,
     indicesPeca: achadas.map((a) => a.indice),
@@ -119,6 +123,7 @@ export interface ContextoPointerUp {
   vaosOverlay: VaosOverlay;
   temOuvintesSonda: boolean;
   emitirSonda: (s: SondaClique3D) => void;
+  corpoSob?: (clientX: number, clientY: number) => { indice: number; distancia: number } | null;
   selecionar: (i: number | null) => void;
   emitirSelecionar: (i: number | null, somar: boolean) => void;
   selecionarVao: (id: string | null) => void;
@@ -148,7 +153,7 @@ export function tratarPointerUpVisualizador(ctx: ContextoPointerUp): void {
 
   if (modoInteracao === 'selecionar' || modoInteracao === 'material_conta_gotas' || modoInteracao === 'fita_borda') {
     if (ctx.temOuvintesSonda) {
-      ctx.emitirSonda(montarSondaClique(evento, raycaster, camera, canvas, visuais, indiceDoObjeto, vaosOverlay));
+      ctx.emitirSonda(montarSondaClique(evento, raycaster, camera, canvas, visuais, indiceDoObjeto, vaosOverlay, ctx.corpoSob));
       return;
     }
     if (modoInteracao !== 'selecionar') return;

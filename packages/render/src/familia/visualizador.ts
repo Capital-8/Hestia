@@ -18,7 +18,7 @@ import {
 import { CorposNaCena } from './visualizadorCorpos.ts';
 import { LigacoesNaCena } from './visualizadorLigacoes.ts';
 import { PlanosNaCena, type Plano3D } from './visualizadorPlanos.ts';
-import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
+import type { AlvoSelecao3D, CliqueFace3D, CliqueVao3D, HoverVao3D, ModoInteracao3DFamilia, SobrevooParte3D, SondaClique3D, VaoResolvido } from './tiposVisualizador.ts';
 import { pontoNoPlanoDaFachada, type GradeFachada, type RetanguloFachadaMm } from './fachadaOverlay.ts';
 import { VaosOverlay } from './vaosOverlay.ts';
 import { conjuntoDoRealce } from './realceGrupo.ts';
@@ -89,6 +89,10 @@ export class VisualizadorFamilia {
   private readonly ouvintesClicarVao = new Set<(clique: CliqueVao3D) => void>();
   private readonly ouvintesClicarFace = new Set<(clique: CliqueFace3D) => void>();
   private readonly ouvintesSonda = new Set<(sonda: SondaClique3D) => void>();
+  private readonly ouvintesSobrevoo = new Set<(sobrevoo: SobrevooParte3D | null) => void>();
+  private ultimoSobrevoo = '';
+  /** Peças realçadas pelo mouse em cima (nome da parte); além do grupo e da seleção. */
+  private hoverPecas: ReadonlySet<number> = new Set();
   /** Alvo do clique na ferramenta Selecionar (muda o que bloqueia o hover do espaço). */
   private alvoSelecao: AlvoSelecao3D = 'peca';
   private readonly indiceDoObjeto = new WeakMap<THREE.Object3D, number>();
@@ -401,6 +405,32 @@ export class VisualizadorFamilia {
     return () => {
       this.ouvintesSonda.delete(cb);
     };
+  }
+
+  /**
+   * Mouse em cima, na ferramenta Selecionar: entrega o corpo e a peça mais próximos do ponteiro (ou `null` ao sair do 3D),
+   * só quando muda. A web decide o que realçar e o nome a mostrar. Devolve a função que cancela.
+   */
+  aoSobrevoar(cb: (sobrevoo: SobrevooParte3D | null) => void): () => void {
+    this.ouvintesSobrevoo.add(cb);
+    return () => {
+      this.ouvintesSobrevoo.delete(cb);
+    };
+  }
+
+  /** Realce por corpo (índices da lista de `definirCorpos`): `selecionados` em azul com contorno, `sobrevoados` em azul claro. */
+  definirRealceCorpos(selecionados: readonly number[], sobrevoados: readonly number[]): void {
+    if (this.destruido) return;
+    this.corposCena.definirRealce(selecionados, sobrevoados);
+    this.agendarDesenho();
+  }
+
+  /** Realce de peças pelo mouse em cima (índices da lista de `definirPecas`); `[]` limpa. */
+  definirRealcePecasSobrevoadas(indices: readonly number[]): void {
+    if (this.destruido) return;
+    this.hoverPecas = conjuntoDoRealce(indices, this.visuais.length);
+    this.aplicarSelecao();
+    this.agendarDesenho();
   }
 
   /** Alvo do Selecionar: com `espaco` o hover do espaço nunca é bloqueado por peça; com `fachada` não há hover de espaço. */
@@ -737,6 +767,7 @@ export class VisualizadorFamilia {
     this.ouvintesClicarVao.clear();
     this.ouvintesClicarFace.clear();
     this.ouvintesSonda.clear();
+    this.ouvintesSobrevoo.clear();
     this.cena.clear();
     this.renderer.dispose();
   }
@@ -757,7 +788,7 @@ export class VisualizadorFamilia {
 
   /** Liga/desliga as arestas azuis e o brilho conforme a peça selecionada; marcadores somem no detalhe grosso (menos na selecionada). */
   private aplicarSelecao(): void {
-    aplicarSelecaoNasVisuais(this.visuais, { selecionada: this.selecionada, selecionadas: this.selecionadas, grupo: this.grupoRealce, alerta: this.alertaPecas, detalhe: this.detalhe });
+    aplicarSelecaoNasVisuais(this.visuais, { selecionada: this.selecionada, selecionadas: this.selecionadas, grupo: this.hoverPecas.size === 0 ? this.grupoRealce : new Set([...this.grupoRealce, ...this.hoverPecas]), alerta: this.alertaPecas, detalhe: this.detalhe });
   }
 
   /** Prepara o raycaster a partir da posição do ponteiro em coordenadas CSS; devolve falso se o canvas não tem área. */
@@ -813,10 +844,33 @@ export class VisualizadorFamilia {
       indiceDoObjeto: this.indiceDoObjeto, vaosOverlay: this.vaosOverlay,
       notificarPassarVao: (h) => this.notificarPassarVao(h), agendarDesenho: () => this.agendarDesenho(),
     });
+    this.sobrevoarPartes(evento);
   };
+
+  /** Corpo e peça sob o ponteiro, entregues aos ouvintes só quando mudam (nada roda sem ouvinte nem fora do Selecionar). */
+  private sobrevoarPartes(evento: PointerEvent): void {
+    if (this.ouvintesSobrevoo.size === 0 || evento.buttons !== 0) return;
+    if (this.modoInteracao !== 'selecionar' || !this.prepararRaycaster(evento.clientX, evento.clientY)) return;
+    const corpo = this.corposCena.corpoSobRaio(this.raycaster);
+    const peca = pecaSobRaycaster(this.raycaster, this.cameraVista, this.canvas, this.visuais, this.indiceDoObjeto, evento.clientX, evento.clientY);
+    const nenhum = corpo === null && peca === null;
+    // Corpo e peça sobrepostos: vale o mais próximo da câmera.
+    const usarCorpo = corpo !== null && (peca === null || corpo.distancia <= peca.distancia);
+    const chave = nenhum ? '' : usarCorpo ? `c${corpo.indice}` : `p${peca!.indice}`;
+    if (chave === this.ultimoSobrevoo) {
+      if (!nenhum) this.notificar(this.ouvintesSobrevoo, { indiceCorpo: usarCorpo ? corpo.indice : null, indicePeca: usarCorpo ? null : peca!.indice, clientX: evento.clientX, clientY: evento.clientY });
+      return;
+    }
+    this.ultimoSobrevoo = chave;
+    this.notificar(this.ouvintesSobrevoo, nenhum ? null : { indiceCorpo: usarCorpo ? corpo.indice : null, indicePeca: usarCorpo ? null : peca!.indice, clientX: evento.clientX, clientY: evento.clientY });
+  }
 
   private readonly aoPointerLeave = (): void => {
     if (this.destruido) return;
+    if (this.ultimoSobrevoo !== '') {
+      this.ultimoSobrevoo = '';
+      this.notificar(this.ouvintesSobrevoo, null);
+    }
     const { mudouHoverVao, mudouVisual } = this.vaosOverlay.limparHover();
     if (mudouHoverVao) this.notificarPassarVao(null);
     if (mudouVisual) this.agendarDesenho();
@@ -832,6 +886,7 @@ export class VisualizadorFamilia {
       canvas: this.canvas, visuais: this.visuais, pecas: this.pecas, indiceDoObjeto: this.indiceDoObjeto,
       vaosOverlay: this.vaosOverlay, temOuvintesSonda: this.ouvintesSonda.size > 0,
       emitirSonda: (s) => this.notificar(this.ouvintesSonda, s),
+      corpoSob: (cx, cy) => (this.prepararRaycaster(cx, cy) ? this.corposCena.corpoSobRaio(this.raycaster) : null),
       selecionar: (i) => this.selecionar(i),
       emitirSelecionar: (i, somar) => { for (const cb of Array.from(this.ouvintes)) cb(i, somar); },
       selecionarVao: (id) => this.selecionarVao(id),

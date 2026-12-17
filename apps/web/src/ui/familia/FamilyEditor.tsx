@@ -5,6 +5,7 @@ import { useProject } from '../../editor/controller.ts';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { Alternar, Botao, Lista } from '../kit/index.ts';
 import { camadaDoModo, camadasDaFamilia } from './camadas.ts';
+import { usePartes } from './partesMovel.ts';
 import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
 import { Familia3D } from './Familia3D.tsx';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
@@ -161,6 +162,11 @@ function useAtalhos(aoAlternarAjuda: () => void): void {
           return;
         }
       }
+      if (e.key === 'Escape' && s.parteMovelSel !== null && s.modo3d === 'selecionar') {
+        e.preventDefault();
+        s.selecionarParteMovel(null);
+        return;
+      }
       if (e.key === 'Escape') {
         if (s.modo3d === 'frente' && s.vaosMarcados.length > 0) { e.preventDefault(); s.limparMarcados(); return; }
         if (s.modo3d !== 'selecionar') { e.preventDefault(); s.set({ modo3d: 'selecionar', vaosMarcados: [] }); }
@@ -202,13 +208,14 @@ export function FamilyEditor(): ReactElement | null {
   const tipoId = useFamilia((s) => s.tipoId);
   const res = useResolucao();
   const projeto = useProject();
+  const { categorias } = usePartes();
   useAtalhos(() => setAjudaAberta((a) => !a));
   /** Categoria sem caixaria (cadeira, sofá, cama): se a camada ativa é Caixa/Interior/Fachada, cai na primeira visível. */
   useEffect(() => {
     const s = useFamilia.getState();
-    const visiveis = camadasDaFamilia(familia.categoria, familia.criadorTipo);
+    const visiveis = camadasDaFamilia(familia.categoria, familia.criadorTipo, categorias);
     if (!visiveis.includes(s.camadaAtiva)) s.selecionarCamada(visiveis[0]!);
-  }, [familia.id, familia.categoria, familia.criadorTipo]);
+  }, [familia.id, familia.categoria, familia.criadorTipo, categorias]);
   const { t } = useT();
   useEffect(() => {
     if (!aberta || dialogo === 'novo') return undefined;

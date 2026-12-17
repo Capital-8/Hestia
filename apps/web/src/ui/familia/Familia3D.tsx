@@ -9,6 +9,8 @@ import {
 import type { VisualizadorFamilia, AlvoSelecao3D } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
+import { calcularPartes, indicesDaParte, type PartesDoMovel } from './partesMovel.ts';
+import { tratarSondaParte, tratarSobrevooParte } from './parteSonda.ts';
 import { PopupMenu } from '../PopupMenu.tsx';
 import { Familia3DControles } from './Familia3DControles.tsx';
 import { Familia3DAlcasValor } from './Familia3DAlcasValor.tsx';
@@ -89,6 +91,8 @@ export function Familia3D({
   const pecasRef = useRef(pecas);
   const envRef = useRef(env);
   const onSelRef = useRef(onSel);
+  const corposRef = useRef(corpos);
+  const partesRef = useRef<PartesDoMovel | null>(null);
   const [indisponivel, setIndisponivel] = useState(false);
 
   const materiais = useMateriaisFamilia();
@@ -116,12 +120,28 @@ export function Familia3D({
   const pecasOcultas = useFamilia((s) => s.pecasOcultas);
   const [menuPeca, setMenuPeca] = useState<{ x: number; y: number } | null>(null);
 
+  const partes = useMemo(() => calcularPartes(familia, corpos, pecas), [familia, corpos, pecas]);
+  partesRef.current = partes;
+  const parteMovelSel = useFamilia((s) => s.parteMovelSel);
+  const parteMovelHover = useFamilia((s) => s.parteMovelHover);
+  const hoverParteId = parteMovelHover?.parteId ?? null;
+  const hoverItemId = parteMovelHover?.itemId ?? null;
+  const temCaixaria = familia.caixaria !== undefined;
   const limites = useMemo(() => limitesDaFamilia(pecas), [pecas]);
   const indicesSelecionados = useMemo(() => {
     const ids = new Set(pecasSel);
     if (sel !== null) ids.add(sel);
     return indicesDasPecas(pecas, [...ids]);
   }, [pecas, pecasSel, sel]);
+  /** Itens da parte clicada e da parte sob o mouse: o 3D realça todos de uma vez (corpos e peças). */
+  const realceDaParte = useMemo(() => {
+    const dela = indicesDaParte(partes.partes.find((p) => p.id === parteMovelSel), corpos, pecas);
+    const hoverParte = partes.partes.find((p) => p.id === hoverParteId);
+    const hover = temCaixaria && hoverItemId !== null
+      ? { corpos: [], pecas: pecas.flatMap((p, i) => (p.id === hoverItemId ? [i] : [])) }
+      : indicesDaParte(hoverParte, corpos, pecas);
+    return { sel: dela, hover };
+  }, [partes, parteMovelSel, hoverParteId, hoverItemId, corpos, pecas, temCaixaria]);
   const corteEfetivo = useMemo(
     () => ({ ...corte, posicao: limitarPosicao(corte.posicao, limites[corte.eixo]) }),
     [corte, limites],
@@ -153,6 +173,7 @@ export function Familia3D({
   useEffect(() => { pecasRef.current = pecas; }, [pecas]);
   useEffect(() => { envRef.current = env; }, [env]);
   useEffect(() => { onSelRef.current = onSel; }, [onSel]);
+  useEffect(() => { corposRef.current = corpos; }, [corpos]);
 
   useEffect(() => {
     const container = containerRef.current;
@@ -171,7 +192,13 @@ export function Familia3D({
     visualizador.redimensionar(container.clientWidth || 1, container.clientHeight || 1);
     visualizadorRef.current = visualizador;
     const cancelarSelecao = visualizador.aoSondar((sonda) => {
+      if (partesRef.current !== null && tratarSondaParte(sonda, partesRef.current.partes, corposRef.current, pecasRef.current)) return;
       tratarSonda3D(sonda, pecasRef.current, envRef.current, (id) => onSelRef.current(id), tRef.current);
+    });
+    const cancelarSobrevoo = visualizador.aoSobrevoar((sobrevoo) => {
+      if (partesRef.current === null) return;
+      const ret = container.getBoundingClientRect();
+      tratarSobrevooParte(sobrevoo, partesRef.current.partes, corposRef.current, pecasRef.current, ret, tRef.current);
     });
     const cancelarHoverVao = visualizador.aoPassarVao((hover) => {
       useFamilia.getState().set({ hoverVao: hover });
@@ -186,6 +213,8 @@ export function Familia3D({
     observador.observe(container);
     return () => {
       cancelarSelecao();
+      cancelarSobrevoo();
+      useFamilia.setState({ parteMovelHover: null });
       cancelarHoverVao();
       cancelarCliqueVao();
       cancelarCliqueFace();
@@ -282,7 +311,14 @@ export function Familia3D({
   }, [alvoPorta, temFrentes]);
 
   useEffect(() => { visualizadorRef.current?.selecionarVao(vaoSel); }, [vaoSel]);
-  useEffect(() => { visualizadorRef.current?.definirSelecionadas(indicesSelecionados); }, [indicesSelecionados]);
+  useEffect(() => {
+    const juntos = [...new Set([...indicesSelecionados, ...realceDaParte.sel.pecas])];
+    visualizadorRef.current?.definirSelecionadas(juntos);
+  }, [indicesSelecionados, realceDaParte]);
+  useEffect(() => {
+    visualizadorRef.current?.definirRealceCorpos(realceDaParte.sel.corpos, realceDaParte.hover.corpos);
+    visualizadorRef.current?.definirRealcePecasSobrevoadas(realceDaParte.hover.pecas);
+  }, [realceDaParte, corpos]);
   useEffect(() => { visualizadorRef.current?.definirRaioX(raioX); }, [raioX]);
   useEffect(() => { visualizadorRef.current?.definirIsolar(isolarPeca); }, [isolarPeca]);
   useEffect(() => { visualizadorRef.current?.definirOcultas(pecasOcultas); }, [pecasOcultas]);
@@ -404,7 +440,7 @@ export function Familia3D({
               <span className="fam3d-badge-medida">{gesto.texto}</span>
             </div>
           )}
-          {modo3d === 'selecionar' && (
+          {modo3d === 'selecionar' && temCaixaria && (
             <div className="fam3d-alvo" role="group" aria-label={t('famf_sel_alvo')}>
               <span>{t('famf_sel_alvo')}</span>
               {(['peca', 'espaco', 'fachada'] as AlvoSelecao3D[]).map((a) => (
@@ -412,6 +448,11 @@ export function Familia3D({
                   title={t(`famf_sel_alvo_${a}_dica` as keyof Dict)}
                   onClick={() => useFamilia.getState().set({ alvoSelecao: a })}>{t(`famf_sel_alvo_${a}` as keyof Dict)}</button>
               ))}
+            </div>
+          )}
+          {parteMovelHover !== null && (
+            <div className="fam3d-parte-nome" data-testid="fam-parte-nome" role="status" style={{ left: parteMovelHover.x + 14, top: parteMovelHover.y + 14 }}>
+              {parteMovelHover.nome}
             </div>
           )}
           {avisoMarcas !== null && (
