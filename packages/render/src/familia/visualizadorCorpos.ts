@@ -1,4 +1,4 @@
-import { malhaDosCorpos, type CorpoResolvido, type Malha } from '@hestia/engine';
+import { malhaDosCorpos, uvProjecaoCaixa, type CorpoResolvido, type Malha } from '@hestia/engine';
 import { materialComVeio, type Material } from '@hestia/model';
 import * as THREE from 'three';
 import { corDoCorpo, corpoVisivel3d, esferaDaMalhaDosCorpos } from './corposVisual.ts';
@@ -61,7 +61,8 @@ export class CorposNaCena {
     corpos.forEach((corpo, indice) => {
       const malha = malhaDaPeca(corpo.vazio ? vazios : solidas, indice);
       if (malha.indices.length === 0) return;
-      const geometria = geometriaDaMalha(malha);
+      // Corpos não trazem UV: projeção de caixa em metros, para o material com textura ficar na escala real.
+      const geometria = geometriaDaMalha(malha.uvs === undefined ? { ...malha, uvs: uvProjecaoCaixa(malha.positions, malha.normals) } : malha);
       const material = criarMaterialCorpo(corpo, materiais, opacidade, contexto);
       const visualMat = corpo.material === null || corpo.vazio ? undefined : contexto?.materiaisVisuais?.[corpo.material];
       this.opacidadeMaterial.set(material, visualMat?.opacity ?? 1);

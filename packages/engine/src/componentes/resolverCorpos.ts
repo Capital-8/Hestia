@@ -1,4 +1,4 @@
-import { LIMITES, LIMITES_CORPO, tentar, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
+import { LIMITES, LIMITES_CORPO, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
@@ -174,6 +174,48 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
       }
       return { tipo: 'transicao', perfilA, perfilB, comprimento: metros(comprimento), desvio };
     }
+    case 'malhaEditavel': {
+      const largura = positivo(forma.largura, env, onde('largura'), erros);
+      const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
+      const altura = positivo(forma.altura, env, onde('altura'), erros);
+      if (largura === null || profundidade === null || altura === null) return null;
+      const controle = { vertices: forma.vertices, faces: forma.faces, ...(forma.vincos !== undefined ? { vincos: forma.vincos } : {}), ...(forma.materiais !== undefined ? { materiais: forma.materiais } : {}) };
+      const motivo = problemaDaMalha(controle, forma.subdivisao ?? 0);
+      if (motivo !== null) {
+        erros.push({ onde: onde('vertices'), mensagem: motivo });
+        return null;
+      }
+      const final = subdividir(controle, forma.subdivisao ?? 0);
+      const tri = triangulosDaMalha(final, [metros(largura), metros(profundidade), metros(altura)]);
+      let porMaterial: Array<{ material: string; indices: number[] }> | undefined;
+      if (final.materiais !== undefined) {
+        const grupos = new Map<string, number[]>();
+        tri.faceDoTriangulo.forEach((face, t) => {
+          const mat = final.materiais![face] ?? '';
+          const lista = grupos.get(mat) ?? [];
+          lista.push(tri.indices[t * 3]!, tri.indices[t * 3 + 1]!, tri.indices[t * 3 + 2]!);
+          grupos.set(mat, lista);
+        });
+        porMaterial = [...grupos].map(([material, indices]) => ({ material, indices }));
+      }
+      if (tri.indices.length / 3 > LIMITES_CORPO.triangulosPorCorpo) {
+        erros.push({ onde: onde('vertices'), mensagem: `a malha passa de ${LIMITES_CORPO.triangulosPorCorpo} triângulos` });
+        return null;
+      }
+      return {
+        tipo: 'malha',
+        largura: metros(largura),
+        profundidade: metros(profundidade),
+        altura: metros(altura),
+        posicoes: tri.positions,
+        normais: tri.normals,
+        indices: tri.indices,
+        // Posições já em metros: base = medida final, o estiramento fica como identidade.
+        dimensaoBase: [metros(largura), metros(profundidade), metros(altura)],
+        normaisProntas: true,
+        ...(porMaterial !== undefined ? { porMaterial } : {}),
+      };
+    }
     case 'malha': {
       const largura = positivo(forma.largura, env, onde('largura'), erros);
       const profundidade = positivo(forma.profundidade, env, onde('profundidade'), erros);
@@ -241,6 +283,17 @@ function corpoUnico(
   };
 }
 
+/** Divide o corpo de malha editável com materiais por face em um corpo por material; os demais passam direto. */
+function separarPorMaterial(corpo: CorpoResolvido, env: Env): CorpoResolvido[] {
+  const f = corpo.forma;
+  if (f.tipo !== 'malha' || f.porMaterial === undefined) return [corpo];
+  const { porMaterial, ...resto } = f;
+  return porMaterial.map(({ material, indices }) => {
+    const resolvido = material === '' ? corpo.material : typeof env[material] === 'string' ? (env[material] as string) : material;
+    return { ...corpo, material: resolvido, forma: { ...resto, indices } };
+  });
+}
+
 /** `repetir`, `matriz` e `espelho` do corpo (mesma regra da `Peca`): devolve um corpo por cópia válida. */
 function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[]): CorpoResolvido[] {
   const numeroLocal = (src: string, onde: string): number | null => numero(src, env, onde, erros);
@@ -272,11 +325,14 @@ function corposDoItem(c: Corpo, env: Env, erros: ErroResolucao[]): CorpoResolvid
       if (resolvidos === null) continue;
       defs = resolvidos;
     }
-    const corpo = corpoUnico(c, nome, i, e, erros, transformacao, defs);
-    if (corpo === null) continue;
-    saida.push(corpo);
-    if (espelho !== null) {
-      saida.push({ ...corpo, nome: `${corpo.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+    const unico = corpoUnico(c, nome, i, e, erros, transformacao, defs);
+    if (unico === null) continue;
+    // Malha editável com material por face: um corpo por material (mesma geometria, mesma biblioteca de materiais).
+    for (const corpo of separarPorMaterial(unico, e)) {
+      saida.push(corpo);
+      if (espelho !== null) {
+        saida.push({ ...corpo, nome: `${corpo.nome} (espelhada)`, transformacao: comporEspelho(transformacao, espelho) });
+      }
     }
   }
   return saida;

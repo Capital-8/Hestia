@@ -4,6 +4,7 @@ import { MATERIAL_MOVEL_PADRAO } from './acabamentos.ts';
 import type { Aninhado, Expr, Familia, Peca } from './tipos.ts';
 import { LIMITES_CORPO, type Caminho, type Corpo, type FormaCorpo, type Perfil, type Ponto3 } from './tiposCorpo.ts';
 import { validarCorpos } from './validarCorpos.ts';
+import { caixaControle } from './malhaEditavel.ts';
 
 /*
  * Operações de edição dos CORPOS paramétricos (ficha B6; semântica em docs/familias-parametricas/CONTRATO.md §2). Mesmo contrato
@@ -175,6 +176,16 @@ export function criarCorpoPadrao(tipo: FormaCorpo['tipo'], id: string, opcoes: O
       });
     case 'transicao':
       return comMaterial({ id, nome: 'Transição', papel: 'generico', quadro, forma: { tipo, perfilA: circulo('100'), perfilB: circulo('50'), comprimento: '200' } });
+    case 'malhaEditavel': {
+      const caixa = caixaControle();
+      return comMaterial({
+        id,
+        nome: 'Malha editável',
+        papel: movel ? 'corpo' : 'generico',
+        quadro,
+        forma: { tipo, largura: '400', profundidade: '400', altura: '400', vertices: caixa.vertices, faces: caixa.faces },
+      });
+    }
     case 'malha':
       return comMaterial({
         id,

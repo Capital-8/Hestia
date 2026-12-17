@@ -44,6 +44,10 @@ export type FormaCorpoResolvida =
       indices: number[];
       dimensaoBase: [number, number, number];
       ancoras?: AncoraMalha;
+      /** Verdadeiro: `normais` já vêm prontas (malha editável) e não são recalculadas por vértice compartilhado. */
+      normaisProntas?: boolean;
+      /** Malha editável com material por face: triângulos (índices em `indices`) de cada material; o resolvedor separa em corpos. */
+      porMaterial?: Array<{ material: string; indices: number[] }>;
     };
 
 export interface CorpoResolvido {

@@ -6,6 +6,7 @@ import { comoArray, criarProblema, ehObjeto, texto } from './validarComum.ts';
 import { camposDeTransformacoes } from './validarTransformacoes.ts';
 import { camposDoPerfil, exigirPositivo, literal, temFuros, validarPerfil } from './validarPerfil.ts';
 import type { Problema } from './validar.ts';
+import { problemaDaMalha } from './malhaEditavel.ts';
 
 /*
  * Validação dos corpos paramétricos (CONTRATO §2.2, §2.3, §2.5), regra 10 de `validarFamilia`. Só o que dá para conferir sem
@@ -16,7 +17,7 @@ import type { Problema } from './validar.ts';
  * estouro de triângulos. Nunca lança.
  */
 
-const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha']);
+const FORMAS = new Set(['extrusao', 'revolucao', 'varredura', 'varreduraMesclada', 'transicao', 'malha', 'malhaEditavel']);
 
 /** Todos os campos de fórmula de um corpo, com o `onde` de cada um (inclui o perfil e o caminho). */
 export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
@@ -90,6 +91,7 @@ export function camposDoCorpo(corpo: unknown, onde: string): CampoExpressao[] {
       }
       break;
     case 'malha':
+    case 'malhaEditavel':
       add('forma.largura', forma.largura, true, permiteIN);
       add('forma.profundidade', forma.profundidade, true, permiteIN);
       add('forma.altura', forma.altura, true, permiteIN);
@@ -190,9 +192,23 @@ function validarForma(forma: Record<string, unknown>, onde: string, out: Problem
     case 'malha':
       validarMalha(forma, base, out);
       break;
+    case 'malhaEditavel':
+      validarMalhaEditavel(forma, base, out);
+      break;
     default:
       break;
   }
+}
+
+function validarMalhaEditavel(forma: Record<string, unknown>, base: string, out: Problema[]): void {
+  exigirPositivo(forma.largura, `${base}.largura`, out);
+  exigirPositivo(forma.profundidade, `${base}.profundidade`, out);
+  exigirPositivo(forma.altura, `${base}.altura`, out);
+  const motivo = problemaDaMalha(
+    { vertices: forma.vertices as number[], faces: forma.faces as number[][], ...(forma.vincos !== undefined ? { vincos: forma.vincos as Record<string, number> } : {}), ...(forma.materiais !== undefined ? { materiais: forma.materiais as string[] } : {}) },
+    forma.subdivisao === undefined ? 0 : (forma.subdivisao as number),
+  );
+  if (motivo !== null) out.push(criarProblema('tipo', motivo, `${base}.vertices`));
 }
 
 function validarMalha(forma: Record<string, unknown>, base: string, out: Problema[]): void {
