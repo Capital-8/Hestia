@@ -6,7 +6,6 @@ import {
   dxfComponentEntities,
   dxfGenericEntities,
   dxfLuminariaEntities,
-  dxfLayerCanonical,
   dxfLayerName,
   dxfLayerStyleOf,
   dxfLayersOf,

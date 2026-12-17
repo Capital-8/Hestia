@@ -1,0 +1,17 @@
+/* Janela de penas: só tokens do tema. */
+.pen-aba { display: flex; flex-direction: column; gap: 10px; }
+.pen-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+.pen-tabelas { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: auto; }
+.pen-tabela th, .pen-tabela td { padding: 2px 6px; }
+.pen-nome { text-align: left; cursor: pointer; font-weight: 500; white-space: nowrap; user-select: none; }
+.pen-linha:hover .pen-nome { color: var(--accent); }
+.pen-linha.escolhida { background: var(--accent-soft); }
+.pen-linha.escolhida .pen-nome { color: var(--accent); }
+.pen-vazio { background: var(--bg-soft, transparent); }
+.pen-saida { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pen-cor { width: 36px; height: 24px; padding: 0; }
+.pen-previa { position: sticky; top: 0; display: flex; flex-direction: column; gap: 8px; }
+.pen-previa-svg { width: 100%; height: auto; color: var(--fg); background: var(--bg-elev, transparent); border: 1px solid var(--line-strong); border-radius: 4px; }
+.pen-folha { max-height: 420px; overflow: auto; border: 1px solid var(--line-strong); border-radius: 4px; background: var(--bg-elev, transparent); color: var(--fg); }
+.pen-ls-grid { display: grid; grid-template-columns: 1fr 1fr 220px; gap: 12px; align-items: start; }
+.pen-ls-previa { min-width: 0; }
