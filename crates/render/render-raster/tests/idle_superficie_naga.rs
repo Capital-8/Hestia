@@ -1,7 +1,7 @@
 //! Prévia parada: a indireta é resolvida para a superfície que cada pixel mostra no quadro (com jitter do TAA),
 //! e peças mais finas que a grade traçam a própria amostra só depois que a coleta fecha.
 
-use render_raster::idle_rt::{idle_rt_cells, idle_rt_guide_bytes, IDLE_RT_FILL_WORDS, IDLE_RT_WGSL};
+use render_raster::idle_rt::{idle_rt_cells, idle_rt_guide_bytes, IDLE_RT_FILL_RECORD_WORDS, IDLE_RT_WGSL};
 use wgpu::naga::front::wgsl;
 use wgpu::naga::valid::{Capabilities, ValidationFlags, Validator};
 
@@ -28,14 +28,22 @@ fn traco_proprio_so_com_a_coleta_fechada() {
 }
 
 #[test]
-fn guia_tem_quatro_palavras_por_pixel_duas_por_celula_e_a_memoria_do_traco() {
+fn guia_e_memoria_esparsa_do_traco_cabem_em_qhd() {
     let (cw, ch) = idle_rt_cells(1280, 720);
-    assert_eq!(IDLE_RT_FILL_WORDS, 18);
-    assert_eq!(idle_rt_guide_bytes(1280, 720), (1280 * 720 * (4 + 18) + u64::from(cw) * u64::from(ch) * 2) * 4);
+    assert_eq!(IDLE_RT_FILL_RECORD_WORDS, 13);
+    assert_eq!(idle_rt_guide_bytes(1280, 720), (1280 * 720 * 4 + u64::from(cw) * u64::from(ch) * 2 + 1280 * 720 / 4 * 13) * 4);
+    // ≈ 7,3 palavras por pixel: 108 MB em QHD (eram 22 palavras, 324 MB).
+    assert!(idle_rt_guide_bytes(2560, 1440) < 110 * 1024 * 1024);
 }
 
 #[test]
 fn traco_proprio_para_quando_converge() {
     assert!(IDLE_RT_WGSL.contains("const IDLE_FILL_CONVERGED: u32 = 16u;"));
     assert!(IDLE_RT_WGSL.contains("if (n >= IDLE_FILL_CONVERGED) {\n            return out;"));
+}
+
+#[test]
+fn registro_esparso_so_o_dono_escreve() {
+    assert!(IDLE_RT_WGSL.contains("fn idle_fill_find("));
+    assert!(IDLE_RT_WGSL.contains("if (rec == IDLE_FILL_NONE) {\n        return out;"));
 }

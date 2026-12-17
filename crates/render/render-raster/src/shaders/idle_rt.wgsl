@@ -22,7 +22,12 @@ const IDLE_GLASS_RAYS: u32 = 2u;
 // Traço próprio: três superfícies guardadas por pixel (o jitter alterna entre face, lateral e fundo); passadas estas visitas, a média
 // fica e o pixel para de traçar.
 const IDLE_FILL_SLOTS: u32 = 3u;
-const IDLE_FILL_SLOT_WORDS: u32 = 6u;
+const IDLE_FILL_SLOT_WORDS: u32 = 4u;
+// Memória esparsa: só os pixels que traçam (peças finas) ocupam registro; 1 registro a cada 4 pixels.
+const IDLE_FILL_RECORD_WORDS: u32 = 1u + IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS;
+const IDLE_FILL_PIXELS_PER_RECORD: u32 = 2u;
+const IDLE_FILL_PROBES: u32 = 16u;
+const IDLE_FILL_NONE: u32 = 0xFFFFFFFFu;
 const IDLE_FILL_CONVERGED: u32 = 16u;
 // Amostras difusas por célula que contam como coleta completa (igual a `ddgi_composite.wgsl`).
 const IDLE_FULL_SAMPLES: f32 = 8.0;
@@ -1031,9 +1036,12 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     if (!can_fill) {
         // Coleta em andamento: o cache do traço próprio começa limpo quando ela fechar.
-        let base_w = idle_fill_base(coord);
-        for (var k = 0u; k < IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS; k = k + 1u) {
-            idle_guide[base_w + k] = 0u;
+        let r = u32(coord.y) * pt.counts.x + u32(coord.x);
+        if (r < idle_fill_records()) {
+            let base_w = idle_fill_record_base(r);
+            for (var k = 0u; k < IDLE_FILL_RECORD_WORDS; k = k + 1u) {
+                idle_guide[base_w + k] = 0u;
+            }
         }
     } else if (fill || need_spec) {
         let own = idle_fill(coord, s, rough, dist);
@@ -1056,22 +1064,64 @@ struct IdleFill {
     specular: vec3<f32>,
 };
 
-// Depois da guia (4 palavras por pixel + 2 por célula): `IDLE_FILL_SLOTS` superfícies por pixel.
-fn idle_fill_base(coord: vec2<i32>) -> u32 {
+fn idle_fill_records() -> u32 {
+    return max(pt.counts.x * pt.counts.y / IDLE_FILL_PIXELS_PER_RECORD, 1u);
+}
+
+fn idle_fill_record_base(r: u32) -> u32 {
     let cw = (pt.counts.x + 1u) / IDLE_CELL;
     let ch = (pt.counts.y + 1u) / IDLE_CELL;
-    let start = pt.counts.x * pt.counts.y * 4u + cw * ch * 2u;
-    return start + (u32(coord.y) * pt.counts.x + u32(coord.x)) * IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS;
+    return pt.counts.x * pt.counts.y * 4u + cw * ch * 2u + r * IDLE_FILL_RECORD_WORDS;
+}
+
+// Registro do pixel (sondagem linear a partir do hash). Sem registro, reserva um vazio e devolve NONE neste quadro:
+// só o dono escreve dados, então dois pixels que disputam o mesmo registro nunca misturam médias.
+fn idle_fill_find(coord: vec2<i32>) -> u32 {
+    let key = u32(coord.y) * pt.counts.x + u32(coord.x) + 1u;
+    let n = idle_fill_records();
+    let h = pt_pcg_hash(key) % n;
+    var free = IDLE_FILL_NONE;
+    for (var k = 0u; k < IDLE_FILL_PROBES; k = k + 1u) {
+        let base = idle_fill_record_base((h + k) % n);
+        let owner = idle_guide[base];
+        if (owner == key) {
+            return base;
+        }
+        if (owner == 0u && free == IDLE_FILL_NONE) {
+            free = base;
+        }
+    }
+    if (free != IDLE_FILL_NONE) {
+        idle_guide[free] = key;
+    }
+    return IDLE_FILL_NONE;
+}
+
+// Cor HDR em 32 bits (expoente comum, 9 bits por canal).
+fn idle_pack_rgb9e5(c: vec3<f32>) -> u32 {
+    let v = clamp(c, vec3<f32>(0.0), vec3<f32>(65408.0));
+    let m = max(max(v.x, v.y), v.z);
+    let e = clamp(floor(log2(max(m, 1e-12))) + 1.0, -15.0, 16.0);
+    var scale = exp2(9.0 - e);
+    var q = vec3<u32>(min(round(v * scale), vec3<f32>(511.0)));
+    return q.x | (q.y << 9u) | (q.z << 18u) | (u32(e + 15.0) << 27u);
+}
+
+fn idle_unpack_rgb9e5(p: u32) -> vec3<f32> {
+    let e = f32(p >> 27u) - 15.0;
+    let q = vec3<f32>(f32(p & 511u), f32((p >> 9u) & 511u), f32((p >> 18u) & 511u));
+    return q * exp2(e - 9.0);
 }
 
 // Traço próprio com memória: média por superfície até convergir; depois só lê.
 fn idle_fill(coord: vec2<i32>, s: IdleSurface, rough: f32, dist: f32) -> IdleFill {
-    let base_w = idle_fill_base(coord);
+    let rec = idle_fill_find(coord);
+    let base_w = rec + 1u;
     let n_bits = pack2x16snorm(pt_oct_encode(s.geom_n));
     var slot = IDLE_FILL_SLOTS;
     var weakest = 0u;
     var weakest_n = 0xFFFFFFFFu;
-    for (var k = 0u; k < IDLE_FILL_SLOTS; k = k + 1u) {
+    for (var k = 0u; k < IDLE_FILL_SLOTS && rec != IDLE_FILL_NONE; k = k + 1u) {
         let w0 = base_w + k * IDLE_FILL_SLOT_WORDS;
         let tag = idle_guide[w0];
         let n = tag & 0xFFFFu;
@@ -1091,8 +1141,8 @@ fn idle_fill(coord: vec2<i32>, s: IdleSurface, rough: f32, dist: f32) -> IdleFil
     if (slot < IDLE_FILL_SLOTS) {
         let w0 = base_w + slot * IDLE_FILL_SLOT_WORDS;
         n = idle_guide[w0] & 0xFFFFu;
-        out.diffuse = idle_unpack(vec2<f32>(bitcast<f32>(idle_guide[w0 + 2u]), bitcast<f32>(idle_guide[w0 + 3u])));
-        out.specular = idle_unpack(vec2<f32>(bitcast<f32>(idle_guide[w0 + 4u]), bitcast<f32>(idle_guide[w0 + 5u])));
+        out.diffuse = idle_unpack_rgb9e5(idle_guide[w0 + 2u]);
+        out.specular = idle_unpack_rgb9e5(idle_guide[w0 + 3u]);
         if (n >= IDLE_FILL_CONVERGED) {
             return out;
         }
@@ -1115,15 +1165,14 @@ fn idle_fill(coord: vec2<i32>, s: IdleSurface, rough: f32, dist: f32) -> IdleFil
     let inv = 1.0 / f32(n + 1u);
     out.diffuse = mix(out.diffuse, d, inv);
     out.specular = mix(out.specular, sp, inv);
+    if (rec == IDLE_FILL_NONE) {
+        return out;
+    }
     let w0 = base_w + slot * IDLE_FILL_SLOT_WORDS;
-    let pd = idle_pack(out.diffuse);
-    let ps = idle_pack(out.specular);
     idle_guide[w0] = (idle_pack_dists(vec2<f32>(dist, 0.0)) << 16u) | (n + 1u);
     idle_guide[w0 + 1u] = n_bits;
-    idle_guide[w0 + 2u] = bitcast<u32>(pd.x);
-    idle_guide[w0 + 3u] = bitcast<u32>(pd.y);
-    idle_guide[w0 + 4u] = bitcast<u32>(ps.x);
-    idle_guide[w0 + 5u] = bitcast<u32>(ps.y);
+    idle_guide[w0 + 2u] = idle_pack_rgb9e5(out.diffuse);
+    idle_guide[w0 + 3u] = idle_pack_rgb9e5(out.specular);
     return out;
 }
 

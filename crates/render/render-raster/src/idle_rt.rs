@@ -66,14 +66,15 @@ pub const fn idle_rt_accum_bytes(width: u32, height: u32) -> u64 {
     (width as u64 * height as u64 + cw as u64 * ch as u64) * 16
 }
 
-/// Palavras por pixel da memória do traço próprio (3 superfícies × 6).
-pub const IDLE_RT_FILL_WORDS: u64 = 18;
+/// Palavras de um registro do traço próprio (dono + 3 superfícies × 4); 1 registro a cada 4 pixels.
+pub const IDLE_RT_FILL_RECORD_WORDS: u64 = 13;
 
 /// Bytes da guia de superfícies (4 palavras por pixel + 2 por célula difusa) e da memória do traço próprio.
 #[must_use]
 pub const fn idle_rt_guide_bytes(width: u32, height: u32) -> u64 {
     let (cw, ch) = idle_rt_cells(width, height);
-    (width as u64 * height as u64 * (4 + IDLE_RT_FILL_WORDS) + cw as u64 * ch as u64 * 2) * 4
+    let px = width as u64 * height as u64;
+    (px * 4 + cw as u64 * ch as u64 * 2 + (if px >= 2 { px / 2 } else { 1 }) * IDLE_RT_FILL_RECORD_WORDS) * 4
 }
 
 /// Pipelines do passe, compiláveis fora da linha do quadro.
