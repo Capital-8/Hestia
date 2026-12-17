@@ -11,10 +11,9 @@
 
 const IDLE_BLOCK: u32 = 4u;
 const IDLE_CELL: u32 = 2u;
-// Rugosidade até a qual o reflexo é traçado. Vai além do SSR: piso e parede acetinados (0,5–0,75) ainda refletem a
-// janela e a casa de forma visível; acima disso o lobo é quase difuso.
-const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.80;
-const IDLE_SPEC_FADE_START: f32 = 0.62;
+// Rugosidade até a qual o reflexo é traçado (a mesma do SSR: acima disso o lobo é quase difuso).
+const IDLE_SPEC_MAX_ROUGHNESS: f32 = 0.59;
+const IDLE_SPEC_FADE_START: f32 = 0.38;
 // Sem vizinho da mesma superfície abaixo deste peso, o pixel traça a própria amostra (`cs_idle_surface_resolve`).
 const IDLE_COVER_MIN_WEIGHT: f32 = 0.05;
 const IDLE_FILL_DIFFUSE_RAYS: u32 = 2u;

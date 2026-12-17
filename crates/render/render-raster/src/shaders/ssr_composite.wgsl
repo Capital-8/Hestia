@@ -70,8 +70,8 @@ const PLANAR_MATCH_DIST_M: f32 = 0.05;
 const SSR_ROUGH_FADE_START: f32 = 0.38;
 const SSR_MAX_ROUGHNESS: f32 = 0.59;
 // Reflexo traçado no repouso (`idle_rt.wgsl::IDLE_SPEC_*`).
-const TRACED_FADE_START: f32 = 0.62;
-const TRACED_MAX_ROUGHNESS: f32 = 0.80;
+const TRACED_FADE_START: f32 = 0.38;
+const TRACED_MAX_ROUGHNESS: f32 = 0.59;
 
 @vertex
 fn vs_ssr_composite(@builtin(vertex_index) index: u32) -> @builtin(position) vec4<f32> {
