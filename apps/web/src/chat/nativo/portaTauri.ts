@@ -68,7 +68,7 @@ function listenDoTauri(): ((evento: string, cb: (payload: unknown) => void) => P
         const payload = msg && typeof msg === 'object' && 'payload' in msg ? (msg as { payload: unknown }).payload : msg;
         cb(payload);
       }, false);
-      return invoke('plugin:event|listen', { event: evento, handler }).then((eventId) => () => {
+      return invoke('plugin:event|listen', { event: evento, target: { kind: 'Any' }, handler }).then((eventId) => () => {
         invoke('plugin:event|unlisten', { event: evento, eventId }).catch(() => undefined);
       });
     };
