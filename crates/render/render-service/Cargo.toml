@@ -16,6 +16,11 @@ name = "hestia-renderer"
 path = "src/main.rs"
 required-features = ["native"]
 
+[[bin]]
+name = "veg_studio"
+path = "src/bin/veg_studio.rs"
+required-features = ["native"]
+
 [features]
 default = ["native"]
 # socket, token, arquivos, logs em disco, supervisão (ARQUITETURA-RUST §2.5).

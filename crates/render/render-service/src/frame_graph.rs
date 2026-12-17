@@ -3489,22 +3489,51 @@ impl FrameGraph {
             self.path_tracer_state_key = None;
         }
         let wind_cfg = render_core::wind_params_from_scene(scene);
-        let wind_frozen = still || repouso.em_repouso() || repouso.acumulando || !wind_cfg.enabled || wind_cfg.intensity <= 1e-4;
-        let inst_wind = if wind_frozen {
-            self.last_wind_instant = None;
-            let frozen_t = if still || repouso.em_repouso() || repouso.acumulando { 0.0 } else { self.wind_time_s };
-            InstancedWindUniform {
-                wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, frozen_t],
-                prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, frozen_t],
-            }
+        let wind_dir = if wind_cfg.follow_sun {
+            let sx = frame_sky.light_sky.sun_direction[0];
+            let sy = frame_sky.light_sky.sun_direction[1];
+            let sl = (sx * sx + sy * sy).sqrt();
+            if sl > 1e-4 { [sx / sl, sy / sl] } else { wind_cfg.dir }
         } else {
-            self.prev_wind_time_s = self.wind_time_s;
-            let dt = self.last_wind_instant.map_or(0.016_f32, |t| t.elapsed().as_secs_f32().clamp(0.008, 0.05));
-            self.wind_time_s = (self.wind_time_s + dt) % 10_000.0;
-            self.last_wind_instant = Some(Instant::now());
-            InstancedWindUniform {
-                wind: [wind_cfg.dir[0], wind_cfg.dir[1], wind_cfg.intensity, self.wind_time_s],
-                prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], wind_cfg.intensity, self.prev_wind_time_s],
+            wind_cfg.dir
+        };
+        let wind_active = wind_cfg.enabled && wind_cfg.intensity > 1e-4;
+        let (inst_wind, wind_moving) = if let Some(t_det) = wind_cfg.time_sec {
+            self.last_wind_instant = None;
+            let strength = if wind_active { wind_cfg.intensity } else { 0.0 };
+            let freeze_step = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
+            let prev_t = if freeze_step { t_det } else { (t_det - 1.0 / 30.0).max(0.0) };
+            (
+                InstancedWindUniform {
+                    wind: [wind_dir[0], wind_dir[1], strength, t_det],
+                    prev_wind: [wind_dir[0], wind_dir[1], strength, prev_t],
+                },
+                !freeze_step,
+            )
+        } else {
+            let wind_frozen = still || repouso.em_repouso() || repouso.acumulando || !wind_active;
+            if wind_frozen {
+                self.last_wind_instant = None;
+                let frozen_t = if still || repouso.em_repouso() || repouso.acumulando { 0.0 } else { self.wind_time_s };
+                (
+                    InstancedWindUniform {
+                        wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
+                        prev_wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
+                    },
+                    false,
+                )
+            } else {
+                self.prev_wind_time_s = self.wind_time_s;
+                let dt = self.last_wind_instant.map_or(0.016_f32, |t| t.elapsed().as_secs_f32().clamp(0.008, 0.05));
+                self.wind_time_s = (self.wind_time_s + dt) % 10_000.0;
+                self.last_wind_instant = Some(Instant::now());
+                (
+                    InstancedWindUniform {
+                        wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.wind_time_s],
+                        prev_wind: [wind_dir[0], wind_dir[1], wind_cfg.intensity, self.prev_wind_time_s],
+                    },
+                    true,
+                )
             }
         };
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
@@ -3518,7 +3547,7 @@ impl FrameGraph {
             &frustum,
             inst_wind,
         );
-        if !wind_frozen && !instanced_list.batches.is_empty() {
+        if wind_moving && !instanced_list.batches.is_empty() {
             self.shadow_cache_key = None;
         }
         let grass_src_key = (scene.scene_hash.clone(), materials_fold);

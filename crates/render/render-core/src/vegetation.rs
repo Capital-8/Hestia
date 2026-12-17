@@ -37,16 +37,22 @@ pub const GRASS_MAX_SLOPE_COS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct WindParams {
     pub enabled: bool,
+    pub speed_kmh: f32,
     pub intensity: f32,
     pub dir: [f32; 2],
+    pub follow_sun: bool,
+    pub time_sec: Option<f32>,
 }
 
 impl Default for WindParams {
     fn default() -> Self {
         Self {
             enabled: true,
-            intensity: 0.35,
+            speed_kmh: 12.0,
+            intensity: 0.40,
             dir: [0.94, 0.34],
+            follow_sun: false,
+            time_sec: None,
         }
     }
 }
@@ -58,12 +64,33 @@ pub fn wind_params_from_scene(scene: &SceneSnapshot) -> WindParams {
         return WindParams::default();
     };
     let enabled = param_bool(params, "windEnabled").unwrap_or(true);
-    let intensity = param_f32(params, "windIntensity").unwrap_or(0.35).clamp(0.0, 2.0);
-    let dx = param_f32(params, "windDirX").unwrap_or(0.94);
-    let dy = param_f32(params, "windDirY").unwrap_or(0.34);
-    let len = (dx * dx + dy * dy).sqrt();
-    let dir = if len > 1e-4 { [dx / len, dy / len] } else { [0.94, 0.34] };
-    WindParams { enabled, intensity, dir }
+    let (speed_kmh, raw_intensity) = if let Some(speed) = param_f32(params, "windSpeedKmh") {
+        let s = speed.clamp(0.0, 120.0);
+        (s, (s / 30.0).clamp(0.0, 2.5))
+    } else {
+        let i = param_f32(params, "windIntensity").unwrap_or(0.40).clamp(0.0, 2.5);
+        (i * 30.0, i)
+    };
+    let intensity = if enabled { raw_intensity } else { 0.0 };
+    let follow_sun = param_bool(params, "windFollowSun").unwrap_or(false);
+    let dir = if let Some(deg) = param_f32(params, "windDirDeg") {
+        let rad = deg.to_radians();
+        [rad.cos(), rad.sin()]
+    } else {
+        let dx = param_f32(params, "windDirX").unwrap_or(0.94);
+        let dy = param_f32(params, "windDirY").unwrap_or(0.34);
+        let len = (dx * dx + dy * dy).sqrt();
+        if len > 1e-4 { [dx / len, dy / len] } else { [0.94, 0.34] }
+    };
+    let time_sec = param_f32(params, "windTimeSec").map(|t| t.max(0.0));
+    WindParams {
+        enabled,
+        speed_kmh,
+        intensity,
+        dir,
+        follow_sun,
+        time_sec,
+    }
 }
 
 /// Propriedades de gramado 3D associadas a um material (`Material.aparencia.grama`).
@@ -108,7 +135,7 @@ impl Default for FoliageParams {
     }
 }
 
-/// Metadados compactos por instância de vegetação lidos de `entity.name` (`veg|t=RRGGBB|w=0.37|a=1.00`).
+/// Metadados compactos por instância de vegetação lidos de `entity.name` (`veg|t=RRGGBB|w=0.37|a=1.00|p=1`).
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct VegetationInstanceMeta {
     /// Fator multiplicador linear (ou sRGB normalizado no upload) de variação entre plantas.
@@ -117,6 +144,8 @@ pub struct VegetationInstanceMeta {
     pub wind_phase: f32,
     /// Multiplicador de amplitude do vento (`0` = estático).
     pub wind_amp: f32,
+    /// Espécie palmácea (copa fecha levemente a favor do vento forte).
+    pub is_palm: bool,
 }
 
 impl Default for VegetationInstanceMeta {
@@ -125,6 +154,7 @@ impl Default for VegetationInstanceMeta {
             tint_srgb: [1.0, 1.0, 1.0],
             wind_phase: 0.0,
             wind_amp: 1.0,
+            is_palm: false,
         }
     }
 }
@@ -230,6 +260,8 @@ pub fn parse_vegetation_instance_meta(name: Option<&str>) -> VegetationInstanceM
                     meta.wind_amp = v.clamp(0.0, 2.0);
                 }
             }
+        } else if let Some(p) = part.strip_prefix("p=") {
+            meta.is_palm = p == "1" || p.eq_ignore_ascii_case("true");
         }
     }
     meta
@@ -299,9 +331,58 @@ mod tests {
         assert!((meta.wind_phase - 0.35).abs() < 1e-5);
         assert!((meta.wind_amp - 1.25).abs() < 1e-5);
 
+        let meta_palm = parse_vegetation_instance_meta(Some("veg|t=ffffff|w=0.2|a=1.0|p=1"));
+        assert!(meta_palm.is_palm);
+        assert!(!meta.is_palm);
+
         let refs = parse_vegetation_lod_refs(Some("l1=blake3:aaaa|l2=blake3:bbbb"));
         assert_eq!(refs.lod1_hash.as_deref(), Some("blake3:aaaa"));
         assert_eq!(refs.lod2_hash.as_deref(), Some("blake3:bbbb"));
+    }
+
+    #[test]
+    fn wind_params_le_velocidade_direcao_e_tempo_deterministico() {
+        let mut scene = SceneSnapshot {
+            contract: "render-scene/1.3".to_owned(),
+            project_id: "p".to_owned(),
+            project_name: String::new(),
+            revision: 1,
+            units: crate::scene::SceneUnits::default(),
+            axes: crate::scene::SceneAxes::default(),
+            scene_hash: crate::scene::SceneHash::sha256("00".repeat(32)),
+            entities: Vec::new(),
+            materials: Vec::new(),
+            textures: Vec::new(),
+            lights: Vec::new(),
+            camera: crate::Camera::default(),
+            terrain: crate::scene::Terrain::default(),
+            visibility: crate::scene::Visibility::default(),
+            overrides: BTreeMap::new(),
+        };
+        let mut params = BTreeMap::new();
+        params.insert("windEnabled".to_owned(), Value::Bool(true));
+        params.insert("windSpeedKmh".to_owned(), Value::from(60.0));
+        params.insert("windDirDeg".to_owned(), Value::from(90.0));
+        params.insert("windTimeSec".to_owned(), Value::from(4.25));
+        scene.overrides.insert(
+            "__hestia_wind".to_owned(),
+            MaterialOverride {
+                params: Some(params),
+                ..Default::default()
+            },
+        );
+        let w = wind_params_from_scene(&scene);
+        assert!(w.enabled);
+        assert!((w.speed_kmh - 60.0).abs() < 1e-5);
+        assert!((w.intensity - 2.0).abs() < 1e-5);
+        assert!(w.dir[0].abs() < 1e-5 && (w.dir[1] - 1.0).abs() < 1e-5);
+        assert_eq!(w.time_sec, Some(4.25));
+
+        // Vento desligado zera intensidade efetiva
+        scene.overrides.get_mut("__hestia_wind").unwrap().params.as_mut().unwrap().insert("windEnabled".to_owned(), Value::Bool(false));
+        let w_off = wind_params_from_scene(&scene);
+        assert!(!w_off.enabled);
+        assert_eq!(w_off.intensity, 0.0);
     }
 
     #[test]

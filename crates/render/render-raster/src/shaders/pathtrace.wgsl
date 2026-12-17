@@ -182,13 +182,13 @@ const PT_FOLIAGE_CLASS_MAX: f32 = -9.5;
 const PT_FOLIAGE_CLASS_BASE: f32 = 10.0;
 const PT_FOLIAGE_EXT_CODE_MIN: f32 = 100.0;
 const PT_FOLIAGE_EXT_CODE_MAX: f32 = 127.0;
-const PT_FOLIAGE_CHLOROPHYLL_TINT: vec3<f32> = vec3<f32>(1.15, 1.32, 0.58);
-const PT_FOLIAGE_BACK_DIFFUSE_W: f32 = 0.55;
-const PT_FOLIAGE_BACK_VIEW_W: f32 = 0.45;
-const PT_FOLIAGE_BACK_POW: f32 = 3.0;
+const PT_FOLIAGE_CHLOROPHYLL_TINT: vec3<f32> = vec3<f32>(1.65, 1.48, 0.28);
+const PT_FOLIAGE_BACK_DIFFUSE_W: f32 = 0.78;
+const PT_FOLIAGE_BACK_VIEW_W: f32 = 0.72;
+const PT_FOLIAGE_BACK_POW: f32 = 2.4;
 const PT_FOLIAGE_N_TILT: f32 = 0.35;
 const PT_FOLIAGE_FRONT_RETENTION: f32 = 0.35;
-const PT_FOLIAGE_TRANSMIT_GAIN: f32 = 0.85;
+const PT_FOLIAGE_TRANSMIT_GAIN: f32 = 0.92;
 
 fn pt_pcg_hash(input: u32) -> u32 {
     let state = input * 747796405u + 2891336453u;
@@ -1251,11 +1251,31 @@ fn pt_eval_direct_nee_foliage(
             }
             if (max(vis_back.r, max(vis_back.g, vis_back.b)) > 0.0) {
                 let back_ndotl = max(-n_dot_l_raw, 0.0);
+                let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -dot(geom_n, sun_sample));
                 let back_view = pow(clamp(dot(-v, normalize(sun_sample + n * PT_FOLIAGE_N_TILT)), 0.0, 1.0), PT_FOLIAGE_BACK_POW);
-                let trans_w = foliage_trans * (PT_FOLIAGE_BACK_DIFFUSE_W * back_ndotl + PT_FOLIAGE_BACK_VIEW_W * back_view);
+                let trans_w = foliage_trans * (PT_FOLIAGE_BACK_DIFFUSE_W * max(back_ndotl, grazing_back) + PT_FOLIAGE_BACK_VIEW_W * back_view);
                 out = out + diffuse * PT_FOLIAGE_CHLOROPHYLL_TINT * pt.sun_color.rgb * vis_back * (pt_cloud_shadow_vis(p) * trans_w);
             }
         }
+    }
+    if (is_primary && foliage_trans > 0.0) {
+        let sky_dir = normalize(vec3<f32>(
+            (pt_rand(rng) - 0.5) * 1.15,
+            (pt_rand(rng) - 0.5) * 1.15,
+            0.35 + pt_rand(rng) * 0.65,
+        ));
+        let sky_horiz = pt_sky_miss(normalize(vec3<f32>(sky_dir.x, sky_dir.y, 0.25)));
+        let sky_rad = pt_sky_miss(sky_dir);
+        let p_sky = p + vec3<f32>(0.0, 0.0, ray_bias * 2.0);
+        var vis_sky = vec3<f32>(1.0);
+        if (pt.flags.z != 0u) {
+            vis_sky = pt_shadow_visibility(p_sky, sky_dir, 4.5);
+        }
+        // Apenas folhas internas sombreadas recebem luz indireta do céu multi-espalhada na copa (sem dupla contagem no topo).
+        let canopy_occluded = vec3<f32>(1.0) - vis_sky;
+        let wrap_sky = 0.60 + 0.40 * max(n.z, 0.0);
+        let sky_fill = (sky_rad * 0.62 + sky_horiz * 0.38) * canopy_occluded * wrap_sky * (0.34 + 0.34 * foliage_trans);
+        out = out + diffuse * sky_fill;
     }
 
     // 2. Luzes pontuais e spot + perfil fotométrico com WRS estratificado (4 estratos no primário,
@@ -1964,6 +1984,9 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             if (gathered) {
                 // Sobra só o lobo especular: superfície fosca o sorteia menos, sem viés.
                 p_spec = select(clamp(w_spec * 6.0, 0.25, 1.0), 0.0, w_spec <= 1e-4);
+            }
+            if (foliage_trans > 0.0 && !gathered) {
+                p_spec = min(p_spec, 0.22);
             }
             let u2 = pt_lds2(pixel_seed, global_s, diffuse_bounces);
             var next_dir = n;

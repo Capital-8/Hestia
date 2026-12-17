@@ -97,10 +97,15 @@ fn grass_wind_disp(root: vec3<f32>, t_h: f32, h: f32, w: vec4<f32>) -> vec3<f32>
         return vec3<f32>(0.0);
     }
     let proj = dot(root.xy, w.xy);
+    let perp_xy = dot(root.xy, vec2<f32>(-w.y, w.x));
+    let gust = 0.72 + 0.28 * sin(proj * 0.28 - w.w * 1.15 + sin(perp_xy * 0.19 + w.w * 0.45) * 0.7);
     let wave = 0.65 * sin(proj * GRASS_WIND_SPATIAL_K1 - w.w * GRASS_WIND_FREQ_MAIN)
         + 0.35 * cos(root.x * GRASS_WIND_SPATIAL_K2 - root.y * 1.4 + w.w * GRASS_WIND_FREQ_GUST);
-    let amp = (0.45 + 0.55 * wave) * w.z * GRASS_WIND_SWAY_SCALE * h * (t_h * t_h);
-    let dip = -0.35 * abs(amp) * t_h;
+    // Vento forte deita a grama em ondas na direção predominante.
+    let lean = min(w.z * w.z * 0.22, 0.55) * gust;
+    let osc = (0.35 + 0.65 * wave) * w.z * GRASS_WIND_SWAY_SCALE * gust;
+    let amp = (lean + osc) * h * (t_h * t_h);
+    let dip = -0.38 * abs(amp) * t_h;
     return vec3<f32>(w.xy * amp, dip);
 }
 

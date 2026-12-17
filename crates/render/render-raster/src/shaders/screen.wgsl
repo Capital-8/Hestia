@@ -931,9 +931,10 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         direct = sun_shade + diffuse * sky_fill;
         if (is_foliage && subsurface_weight > 0.0 && sun.z > 0.0) {
             let back_ndotl = max(-n_dot_l_raw, 0.0);
-            let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 3.0);
-            let foliage_trans_w = subsurface_weight * (0.55 * back_ndotl + 0.45 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
-            let foliage_tint = albedo * vec3<f32>(1.15, 1.32, 0.58);
+            let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -geom_sun_cos);
+            let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 2.4);
+            let foliage_trans_w = subsurface_weight * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
+            let foliage_tint = albedo * vec3<f32>(1.65, 1.48, 0.28);
             direct = direct + foliage_tint * frame.sun_color.rgb * (visibility * cloud_visibility * foliage_trans_w);
         }
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
@@ -1146,9 +1147,11 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         let weight = min(mix(1.0, wrap, subsurface_weight) + back, 1.0);
         diffuse_term = diffuse * weight;
         if (ext_is_foliage(ext)) {
-            let sky_trans = subsurface_weight * (0.25 + 0.35 * max(-n_dot_sky, 0.0));
-            let sky_top = max(sh9_irradiance(vec3<f32>(0.0, 0.0, 1.0)) / PI, vec3<f32>(0.0)) * sky_visibility;
-            diffuse_term = diffuse_term + albedo * vec3<f32>(1.10, 1.24, 0.62) * sky_top * frame.lighting.x * ao * sky_trans;
+            let sky_trans = subsurface_weight * (0.35 + 0.40 * max(-n_dot_sky, 0.0));
+            let vis_soft = mix(0.35, 1.0, sky_visibility);
+            let sky_top = max(sh9_irradiance(vec3<f32>(0.0, 0.0, 1.0)) / PI, vec3<f32>(0.0)) * vis_soft;
+            let sky_side = max(sh9_irradiance(vec3<f32>(normal.x, normal.y, 0.35)) / PI, vec3<f32>(0.0)) * vis_soft;
+            diffuse_term = diffuse_term + albedo * (vec3<f32>(1.28, 1.25, 0.55) * sky_top * 0.6 + sky_side * 0.4) * frame.lighting.x * mix(0.38, 1.0, ao) * sky_trans;
         }
     }
 

@@ -17,7 +17,7 @@ use crate::gpu::GpuContext;
 use crate::material::{MaterialEntry, MaterialGpu, MaterialUploadConfig};
 use crate::pipeline::{MaterialSet, RasterPipelines};
 use crate::shadow::{ShadowFrame, SHADOW_DEPTH_FORMAT};
-use crate::upload::{srgb_to_linear, world_extents, GpuMesh, MeshUploader, Vertex};
+use crate::upload::{srgb_to_linear, world_extents, GpuMesh, MeshUploader};
 
 // spec: vegetação 0.3.0 §1 — distância máxima de troca para LOD1 (m).
 pub const VEGETATION_LOD1_DIST_M: f32 = 12.0;
@@ -46,7 +46,51 @@ impl Default for InstancedWindUniform {
     }
 }
 
-/// Dados por instância no storage buffer GPU (`160` bytes, alinhado a 16).
+/// Vértice de vegetação instanciada com pesos hierárquicos de vento (`48` bytes).
+/// `wind_weights`: `[peso_tronco, peso_galho, peso_folha, altura_norm]`.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
+pub struct InstancedVertex {
+    pub position: [f32; 3],
+    pub normal: [f32; 3],
+    pub uv: [f32; 2],
+    pub wind_weights: [f32; 4],
+}
+
+impl InstancedVertex {
+    #[must_use]
+    pub const fn layout() -> wgpu::VertexBufferLayout<'static> {
+        const ATTRIBUTES: [wgpu::VertexAttribute; 4] = [
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 0,
+                shader_location: 0,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x3,
+                offset: 12,
+                shader_location: 1,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x2,
+                offset: 24,
+                shader_location: 2,
+            },
+            wgpu::VertexAttribute {
+                format: wgpu::VertexFormat::Float32x4,
+                offset: 32,
+                shader_location: 3,
+            },
+        ];
+        wgpu::VertexBufferLayout {
+            array_stride: std::mem::size_of::<InstancedVertex>() as wgpu::BufferAddress,
+            step_mode: wgpu::VertexStepMode::Vertex,
+            attributes: &ATTRIBUTES,
+        }
+    }
+}
+
+/// Dados por instância no storage buffer GPU (`176` bytes, alinhado a 16).
 #[repr(C)]
 #[derive(Debug, Clone, Copy, PartialEq, Pod, Zeroable)]
 pub struct InstanceGpu {
@@ -56,6 +100,8 @@ pub struct InstanceGpu {
     pub tint_phase: [f32; 4],
     /// `x` = amplitude de vento; `y` = `min_z` local; `z` = `1 / altura`; `w` = índice do material.
     pub extra: [f32; 4],
+    /// `x` = palmeira (`0`/`1`); `y` = LOD2 simplificado (`0`/`1`); `z` = escala de vento; `w` = reservado.
+    pub wind_flags: [f32; 4],
 }
 
 /// Malha local residente na GPU (compartilhada entre todas as instâncias de mesmo `hash`).
@@ -146,7 +192,7 @@ impl InstancedRenderer {
                     module: &gbuffer_module,
                     entry_point: Some("vs_gbuffer_instanced"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: &[Some(InstancedVertex::layout())],
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -199,7 +245,7 @@ impl InstancedRenderer {
                     module: &shadow_module,
                     entry_point: Some("vs_shadow_instanced"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
-                    buffers: &[Some(Vertex::layout())],
+                    buffers: &[Some(InstancedVertex::layout())],
                 },
                 primitive: wgpu::PrimitiveState {
                     topology: wgpu::PrimitiveTopology::TriangleList,
@@ -433,6 +479,12 @@ impl InstancedRenderer {
                     normal_mat,
                     tint_phase: [tint_lin[0], tint_lin[1], tint_lin[2], meta.wind_phase],
                     extra: [meta.wind_amp, min_z, 1.0 / height, mat_idx as f32],
+                    wind_flags: [
+                        if meta.is_palm { 1.0 } else { 0.0 },
+                        if chosen_lod >= 2 { 1.0 } else { 0.0 },
+                        1.0,
+                        0.0,
+                    ],
                 };
                 let key = BatchKey {
                     mesh_hash: chosen_hash.clone(),
@@ -652,6 +704,21 @@ pub fn select_lod_with_hysteresis(distance_m: f32, prev_lod: u8) -> u8 {
 fn upload_local_mesh(gpu: &GpuContext, mesh: &SceneMesh) -> LocalAssetMesh {
     let vertex_count = mesh.positions.len() / 3;
     let has_uvs = mesh.uvs.len() >= vertex_count * 2;
+    let has_weights = mesh.wind_weights.len() >= vertex_count * 4;
+    let mut min_z = f32::INFINITY;
+    let mut max_z = f32::NEG_INFINITY;
+    let mut max_r = 0.25_f32;
+    if !has_weights {
+        for i in 0..vertex_count {
+            let x = mesh.positions[i * 3];
+            let y = mesh.positions[i * 3 + 1];
+            let z = mesh.positions[i * 3 + 2];
+            min_z = min_z.min(z);
+            max_z = max_z.max(z);
+            max_r = max_r.max((x * x + y * y).sqrt());
+        }
+    }
+    let h_span = (max_z - min_z).max(0.15);
     let mut vertices = Vec::with_capacity(vertex_count);
     for i in 0..vertex_count {
         let position = [mesh.positions[i * 3], mesh.positions[i * 3 + 1], mesh.positions[i * 3 + 2]];
@@ -661,7 +728,27 @@ fn upload_local_mesh(gpu: &GpuContext, mesh: &SceneMesh) -> LocalAssetMesh {
             [0.0, 0.0, 1.0]
         };
         let uv = if has_uvs { [mesh.uvs[i * 2], mesh.uvs[i * 2 + 1]] } else { [0.0, 0.0] };
-        vertices.push(Vertex { position, normal, uv });
+        let wind_weights = if has_weights {
+            [
+                mesh.wind_weights[i * 4],
+                mesh.wind_weights[i * 4 + 1],
+                mesh.wind_weights[i * 4 + 2],
+                mesh.wind_weights[i * 4 + 3],
+            ]
+        } else {
+            let h_norm = ((position[2] - min_z) / h_span).clamp(0.0, 1.0);
+            let r_norm = ((position[0] * position[0] + position[1] * position[1]).sqrt() / max_r).clamp(0.0, 1.0);
+            let trunk_w = h_norm * h_norm * 0.85;
+            let branch_w = h_norm * r_norm * 0.75;
+            let leaf_w = h_norm * r_norm;
+            [trunk_w, branch_w, leaf_w, h_norm]
+        };
+        vertices.push(InstancedVertex {
+            position,
+            normal,
+            uv,
+            wind_weights,
+        });
     }
     let points: Vec<Vec3> = vertices.iter().map(|v| Vec3::new(v.position[0], v.position[1], v.position[2])).collect();
     let bounds = Mat4::bounds_of_points(&points).unwrap_or([0.0; 6]);
@@ -733,6 +820,62 @@ fn normal_matrix_cols(m: &Mat4) -> [[f32; 4]; 4] {
     ]
 }
 
+/// Avalia exatamente o deslocamento de vento hierárquico em 3 níveis (espelho de `apply_wind_local` WGSL).
+#[must_use]
+pub fn eval_wind_local_cpu(pos: [f32; 3], weights: [f32; 4], inst: &InstanceGpu, w: [f32; 4]) -> [f32; 3] {
+    let strength = w[2] * inst.extra[0] * inst.wind_flags[2];
+    if strength <= 1e-4 {
+        return pos;
+    }
+    let h = ((pos[2] - inst.extra[1]) * inst.extra[2]).clamp(0.0, 1.0);
+    let trunk_w = weights[0];
+    let branch_w = weights[1];
+    let leaf_w = weights[2];
+    if h <= 0.01 && trunk_w <= 1e-4 && branch_w <= 1e-4 && leaf_w <= 1e-4 {
+        return pos;
+    }
+
+    let t = w[3];
+    let phase = inst.tint_phase[3] * std::f32::consts::TAU;
+    let dir = [w[0], w[1]];
+    let perp = [-dir[1], dir[0]];
+
+    let wx = inst.model[3][0] + pos[0];
+    let wy = inst.model[3][1] + pos[1];
+    let along = wx * dir[0] + wy * dir[1];
+    let cross_v = wx * perp[0] + wy * perp[1];
+    let gust = 0.72 + 0.28 * (along * 0.14 - t * 0.95 + (cross_v * 0.09 + t * 0.42).sin() * 0.8).sin();
+
+    let lean_mag = (strength * strength * 0.14).min(0.55) * gust;
+    let trunk_osc = (t * 0.85 + phase).sin() * 0.045 * strength * gust;
+    let trunk_along = (lean_mag + trunk_osc) * trunk_w;
+
+    if inst.wind_flags[1] > 0.5 {
+        let lod2_along = lean_mag * (trunk_w + 0.55 * branch_w) + trunk_osc * (trunk_w + 0.35 * branch_w);
+        let dz = -0.35 * (lod2_along * lod2_along) / h.max(0.25);
+        return [pos[0] + dir[0] * lod2_along, pos[1] + dir[1] * lod2_along, pos[2] + dz];
+    }
+
+    let branch_phase = phase + pos[0] * 1.15 + pos[1] * 0.95;
+    let is_palm = if inst.wind_flags[0] >= 0.5 { 1.0_f32 } else { 0.0 };
+    let palm_fold = is_palm * (strength * 0.55).clamp(0.0, 0.85) * 0.16 * branch_w;
+    let branch_osc = (t * 2.1 + branch_phase).sin() * 0.032 * strength * gust * branch_w;
+    let branch_perp = (t * 1.75 + branch_phase * 1.3).cos() * 0.020 * strength * gust * branch_w;
+
+    let leaf_phase = phase + pos[0] * 4.3 + pos[1] * 3.7 + pos[2] * 2.5;
+    let leaf_flutter = (t * 5.2 + leaf_phase).sin() * 0.018 * strength * gust * leaf_w;
+    let leaf_lift = (t * 4.7 + leaf_phase * 1.17).cos() * 0.008 * strength * leaf_w;
+
+    let total_along = trunk_along + branch_osc + palm_fold + 0.35 * lean_mag * branch_w;
+    let total_perp = branch_perp + leaf_flutter;
+    let dx = dir[0] * total_along + perp[0] * total_perp;
+    let dy = dir[1] * total_along + perp[1] * total_perp;
+    let horiz2 = dx * dx + dy * dy;
+    let palm_droop = -is_palm * (strength * 0.45).clamp(0.0, 0.6) * 0.08 * branch_w;
+    let dz = -0.35 * horiz2 / h.max(0.25) + leaf_lift + palm_droop;
+    [pos[0] + dx, pos[1] + dy, pos[2] + dz]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -759,5 +902,79 @@ mod tests {
             );
             validator.validate(&module).unwrap_or_else(|e| panic!("{nome} valid: {e}"));
         }
+    }
+
+    fn sample_instance(wx: f32, wy: f32, is_palm: bool, lod2: bool) -> InstanceGpu {
+        InstanceGpu {
+            model: [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [wx, wy, 0.0, 1.0],
+            ],
+            normal_mat: [
+                [1.0, 0.0, 0.0, 0.0],
+                [0.0, 1.0, 0.0, 0.0],
+                [0.0, 0.0, 1.0, 0.0],
+                [0.0, 0.0, 0.0, 1.0],
+            ],
+            tint_phase: [1.0, 1.0, 1.0, 0.25],
+            extra: [1.0, 0.0, 0.1, 0.0],
+            wind_flags: [if is_palm { 1.0 } else { 0.0 }, if lod2 { 1.0 } else { 0.0 }, 1.0, 0.0],
+        }
+    }
+
+    #[test]
+    fn vento_zero_produz_deslocamento_exatamente_nulo() {
+        let inst = sample_instance(2.0, 3.0, false, false);
+        let pos = [1.4, -0.8, 7.5];
+        let weights = [0.65, 0.80, 1.0, 0.75];
+        let out = eval_wind_local_cpu(pos, weights, &inst, [1.0, 0.0, 0.0, 12.34]);
+        assert_eq!(out, pos);
+    }
+
+    #[test]
+    fn vento_e_deterministico_para_o_mesmo_tempo() {
+        let inst = sample_instance(4.0, -1.5, false, false);
+        let pos = [1.2, 0.9, 6.0];
+        let weights = [0.55, 0.75, 0.95, 0.60];
+        let wind_a = [0.8, 0.6, 1.1, 3.75];
+        let wind_b = [0.8, 0.6, 1.1, 3.75];
+        let wind_c = [0.8, 0.6, 1.1, 4.40];
+        assert_eq!(eval_wind_local_cpu(pos, weights, &inst, wind_a), eval_wind_local_cpu(pos, weights, &inst, wind_b));
+        assert_ne!(eval_wind_local_cpu(pos, weights, &inst, wind_a), eval_wind_local_cpu(pos, weights, &inst, wind_c));
+    }
+
+    #[test]
+    fn vento_forte_gera_inclinacao_constante_e_rajadas_assincronas() {
+        let inst_a = sample_instance(0.0, 0.0, false, false);
+        let inst_b = sample_instance(12.0, 3.0, false, false);
+        let pos = [0.0, 0.0, 8.0];
+        let weights = [0.8, 0.6, 0.2, 0.8];
+        // Em vento forte (+X), media temporal inclina para +X constantemente
+        let mut sum_dx = 0.0_f32;
+        for step in 0..16 {
+            let t = step as f32 * 0.6;
+            let p = eval_wind_local_cpu(pos, weights, &inst_a, [1.0, 0.0, 1.8, t]);
+            sum_dx += p[0] - pos[0];
+        }
+        assert!(sum_dx / 16.0 > 0.15, "inclinacao media esperada em +X");
+        // Plantas em locais diferentes nao balancam em sincronia perfeita
+        let pa = eval_wind_local_cpu(pos, weights, &inst_a, [1.0, 0.0, 1.8, 2.5]);
+        let pb = eval_wind_local_cpu(pos, weights, &inst_b, [1.0, 0.0, 1.8, 2.5]);
+        assert!((pa[0] - pb[0]).abs() > 1e-3);
+    }
+
+    #[test]
+    fn palmeira_fecha_copa_a_favor_do_vento_forte() {
+        let tree = sample_instance(0.0, 0.0, false, false);
+        let palm = sample_instance(0.0, 0.0, true, false);
+        let pos = [3.5, 0.0, 15.0];
+        let weights = [0.6, 0.9, 0.4, 0.85];
+        let wind = [1.0, 0.0, 1.7, 1.2];
+        let p_tree = eval_wind_local_cpu(pos, weights, &tree, wind);
+        let p_palm = eval_wind_local_cpu(pos, weights, &palm, wind);
+        assert!(p_palm[0] > p_tree[0], "palmeira deve dobrar frondes a favor do vento");
+        assert!(p_palm[2] < p_tree[2], "frondes de palmeira descem ligeiramente sob vento forte");
     }
 }
