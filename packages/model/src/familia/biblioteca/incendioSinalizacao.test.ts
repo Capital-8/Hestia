@@ -24,11 +24,11 @@ const DIMENSOES: Readonly<Record<string, readonly [number, number]>> = {
 
 /** Altura da base padrão (mm), literal da ficha. */
 const H_INST: Readonly<Record<string, number>> = {
-  fam_inc_placa_saida: 2300,
+  fam_inc_placa_saida: 1800,
   fam_inc_placa_extintor: 1800,
   fam_inc_placa_hidrante: 1800,
   fam_inc_placa_alarme: 1800,
-  fam_inc_placa_seta: 2300,
+  fam_inc_placa_seta: 1800,
 };
 
 /** Texto que sai no símbolo de planta. */
@@ -143,38 +143,38 @@ describe('sinalização de emergência (ficha M93): parâmetros e tipos', () => 
     });
   }
 
-  it('fam_inc_placa_saida p300: hInst 2300, A 150 e topo da placa em 2450', () => {
+  it('fam_inc_placa_saida p300: hInst 1800, A 150 e topo da placa em 1950', () => {
     const env = ambiente(porId('fam_inc_placa_saida'), 'p300');
     expect(numero('L', env)).toBe(300);
     expect(numero('A', env)).toBe(150);
     expect(numero('P', env)).toBe(15);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2450);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(1950);
   });
 
   it('fam_inc_placa_saida p400: 400 × 200 na mesma altura de instalação', () => {
     const env = ambiente(porId('fam_inc_placa_saida'), 'p400');
     expect(numero('L', env)).toBe(400);
     expect(numero('A', env)).toBe(200);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2500);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(2000);
   });
 
-  it('fam_inc_placa_seta p300: 300 × 150 com a base em 2300', () => {
+  it('fam_inc_placa_seta p300: 300 × 150 com a base em 1800', () => {
     const env = ambiente(porId('fam_inc_placa_seta'), 'p300');
     expect(numero('L', env)).toBe(300);
     expect(numero('A', env)).toBe(150);
-    expect(numero('hInst', env)).toBe(2300);
-    expect(numero('hInst', env) + numero('A', env)).toBe(2450);
+    expect(numero('hInst', env)).toBe(1800);
+    expect(numero('hInst', env) + numero('A', env)).toBe(1950);
   });
 });
 
 describe('sinalização de emergência (ficha M93): peça e símbolo', () => {
-  it('fam_inc_placa_saida p300: chapa fotoluminescente 300 × 3 × 150 em z = 2300, material preto', () => {
+  it('fam_inc_placa_saida p300: chapa fotoluminescente 300 × 3 × 150 em z = 1800, material preto', () => {
     const f = porId('fam_inc_placa_saida');
     const env = ambiente(f, 'p300');
     const placa = peca(f, 'placa');
-    expect(placa.origem.map((e) => numero(e, env))).toEqual([0, 0, 2300]);
+    expect(placa.origem.map((e) => numero(e, env))).toEqual([0, 0, 1800]);
     expect(placa.tamanho.map((e) => numero(e, env))).toEqual([300, 3]);
     expect(numero(placa.espessura, env)).toBe(150);
     expect(placa.material).toBe('mat_preto');

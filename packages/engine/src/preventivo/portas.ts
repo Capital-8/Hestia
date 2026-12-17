@@ -21,6 +21,9 @@ export interface PortaDoNivel {
   vao: number;
   /** Espessura da parede (m). */
   espessura: number;
+  /** Altura da porta (mm) e peitoril/soleira (mm) para a placa sobre porta. */
+  alturaMm: number;
+  peitorilMm: number;
 }
 
 /** Portas (só `door`) do nível. Nível sem paredes ou porta sem parede válida ficam de fora. */
@@ -33,7 +36,7 @@ export function portasDoNivel(p: Project, nivelId: Id): PortaDoNivel[] {
       const f = frames.get(o.hostId);
       if (!f) continue;
       const g = openingGeometry(p, o, f);
-      out.push({ id: o.id, hostId: o.hostId, centro: g.center, u: g.u, n: g.n, larguraMm: g.width * 1000, vao: g.roughWidth, espessura: g.thickness });
+      out.push({ id: o.id, hostId: o.hostId, centro: g.center, u: g.u, n: g.n, larguraMm: g.width * 1000, vao: g.roughWidth, espessura: g.thickness, alturaMm: g.height * 1000, peitorilMm: g.sill * 1000 });
     }
   } catch {
     return out;

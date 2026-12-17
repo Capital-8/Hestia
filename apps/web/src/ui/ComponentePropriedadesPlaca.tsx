@@ -24,7 +24,7 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group } from './fields.tsx';
 import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Segmentado } from './kit/index.ts';
-import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, ehFamiliaPlaca, tamanhoPresetDe } from './placaPropriedades.ts';
+import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, ehFamiliaPlaca, reposicionarPlacaMontagem, tamanhoPresetDe } from './placaPropriedades.ts';
 import { aplicarValorDeParametro, comumDe, metrosParaMilimetros, milimetrosParaMetros } from './componentPropAcoes.ts';
 import './placaPropriedades.css';
 
@@ -92,6 +92,11 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
   const conteudoEfetivo: ConteudoPlaca = conteudo.misto ? 'saida_direita' : conteudo.valor;
 
   const gravar = (id: string, valor: string | number): void => {
+    if (id === 'montagem' && typeof valor === 'string' && ids.every((cid) => reposicionarPlacaMontagem(editor.store, cid, valor as MontagemPlaca))) {
+      setErro(null);
+      setAvisoAplicar(null);
+      return;
+    }
     const r = aplicarValorDeParametro(editor.store, ids, id, valor);
     if (!r.ok) setErro(r.erro);
     else { setErro(null); setAvisoAplicar(null); }
@@ -240,6 +245,7 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
           />
         )}
       </LinhaCampo>
+      {!montagem.misto && montagem.valor === 'suspensa' && <Aviso nivel="aviso">{t('placa_pos_suspensa')}</Aviso>}
       {avisoIdioma && <Aviso nivel="aviso">{t('placa_aviso_idioma')}</Aviso>}
       {erro && <Aviso nivel="erro">{erro}</Aviso>}
       <Dica>{t('placa_aplicar_texto_dica')}</Dica>
