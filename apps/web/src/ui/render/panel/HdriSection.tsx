@@ -151,37 +151,44 @@ export const HdriSection = memo(function HdriSection({
             <div className="rp-field-head" data-group={`hdri-${grupo}`}>
               <span className="rp-label">{tr(CHAVE_GRUPO[grupo])}</span>
             </div>
-            <div className="rp-presets" role="group" aria-label={tr(CHAVE_GRUPO[grupo])}>
+            <div className="rp-mat-grid" role="group" aria-label={tr(CHAVE_GRUPO[grupo])}>
               {HDRI_GALERIA_ITENS.filter((item) => item.grupo === grupo).map((item) => {
                 const situacaoItem = situacao[item.id] ?? { disponivel: false as const, motivo: 'carregando' as const };
                 const motivo = motivoItem(situacaoItem);
+                const aplicado = skybox.file === arquivoNoProjeto(item);
+                const desabilitado = fieldDisabled || !situacaoItem.disponivel;
+                const nome = tr(CHAVE_ITEM[item.id as keyof typeof CHAVE_ITEM]);
                 return (
-                  <Botao
+                  <button
                     key={item.id}
-                    variante="small"
-                    ligado={skybox.file === arquivoNoProjeto(item)}
-                    disabled={fieldDisabled || !situacaoItem.disponivel}
-                    title={motivo ?? tr(CHAVE_ITEM[item.id as keyof typeof CHAVE_ITEM])}
+                    type="button"
+                    className="rp-mat-card"
+                    aria-pressed={aplicado}
+                    aria-label={motivo ? `${nome} (${motivo})` : nome}
+                    disabled={desabilitado}
+                    title={motivo ?? nome}
                     data-hdri-gallery={item.id}
+                    style={{
+                      ...(aplicado ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 1px var(--accent)' } : {}),
+                      ...(desabilitado ? { opacity: 0.5, cursor: 'default' } : {}),
+                    }}
                     onClick={() => void aplicarDaGaleria(item)}
                   >
-                    <span className="rp-scene-thumb" aria-hidden="true">
-                      <img src={`${import.meta.env.BASE_URL ?? '/'}${item.miniatura}`} alt="" loading="lazy" />
-                    </span>{' '}
-                    {tr(CHAVE_ITEM[item.id as keyof typeof CHAVE_ITEM])}
-                  </Botao>
+                    <img
+                      src={`${import.meta.env.BASE_URL ?? '/'}${item.miniatura}`}
+                      alt=""
+                      loading="lazy"
+                      style={{ width: '100%', aspectRatio: '2 / 1', objectFit: 'cover', borderRadius: 'var(--r)' }}
+                    />
+                    <span className="rp-mat-card-name">{nome}</span>
+                  </button>
                 );
               })}
             </div>
           </div>
         ))}
-        <div className="rp-field rp-presets" role="group" aria-label={tr('render.hdri.gallery.own')}>
-          <Botao
-            variante="small"
-            disabled={fieldDisabled}
-            data-hdri-gallery="proprio"
-            onClick={() => fileRef.current?.click()}
-          >
+        <div className="rp-field">
+          <Botao variante="small" disabled={fieldDisabled} data-hdri-gallery="proprio" onClick={() => fileRef.current?.click()}>
             {tr('render.hdri.gallery.own')}
           </Botao>
         </div>
