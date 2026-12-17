@@ -299,6 +299,8 @@ export interface RenderQualitySettings {
   aiDenoise?: boolean;
   /** Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30). */
   machineLevel?: MachineLevelChoice;
+  /** Névoa na prévia (aditivo): `false` a desliga só na prévia interativa; ausente = ligada. */
+  previewFog?: boolean;
 }
 export interface RenderShadowSettings { enabled: boolean; quality: QualityLevel; sharpness: number; cloudShadow: boolean }
 export interface RenderGroundSettings { mode: GroundMode; color: string; roughness: number }

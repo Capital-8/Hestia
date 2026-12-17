@@ -44,7 +44,7 @@ const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',
   'vignette', 'bloom', 'lensFlare', 'chromaticAberration', 'nightLook',
 ] as const;
-const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel'] as const;
+const QUALITY_KEYS = ['preview', 'atmosphere', 'shadows', 'textures', 'capture', 'denoise', 'temporalAA', 'maxFps', 'edges', 'idleRefinement', 'movingRenderScale', 'sharpness', 'aiDenoise', 'machineLevel', 'previewFog'] as const;
 const IDLE_REFINEMENT_KEYS = ['enabled', 'maxLevel'] as const;
 const SHARPNESS_KEYS = ['enabled', 'strength'] as const;
 const SHADOW_KEYS = ['enabled', 'quality', 'sharpness', 'cloudShadow'] as const;

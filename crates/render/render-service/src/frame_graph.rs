@@ -5161,7 +5161,9 @@ impl FrameGraph {
             };
             // O pico solar extraído de um HDRI não tem atmosfera correspondente: prévia e captura omitem.
             let hdri_gain = if hdri_state.is_some() { 0.0 } else { 1.0 };
-            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain;
+            // "Névoa na prévia" desligada poupa a placa só no quadro interativo; a captura segue a cena.
+            let preview_gain = if fog_in_frame(still, settings) { 1.0 } else { 0.0 };
+            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain * preview_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
@@ -8038,6 +8040,11 @@ fn halton(mut i: u32, base: u32) -> f32 {
     r
 }
 
+/// `true` se este quadro mostra a névoa da cena: a captura sempre; a prévia, só com "Névoa na prévia" ligada.
+fn fog_in_frame(still: bool, settings: &RenderSettings) -> bool {
+    still || settings.quality.preview_fog_enabled()
+}
+
 /// Descrição da névoa de um quadro de captura traçado, para marchá-la uma vez na imagem inteira.
 struct CaptureFog {
     uniform: render_raster::volumetric::VolumetricUniform,
@@ -8379,6 +8386,15 @@ pub fn linear_color(hex: &str) -> [f32; 3] {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nevoa_na_previa_desligada_nao_tira_a_nevoa_da_captura() {
+        let mut settings = RenderSettings::default();
+        assert!(fog_in_frame(false, &settings) && fog_in_frame(true, &settings));
+        settings.quality.preview_fog = Some(false);
+        assert!(!fog_in_frame(false, &settings), "prévia poupa a placa");
+        assert!(fog_in_frame(true, &settings), "captura segue a cena");
+    }
 
     #[test]
     fn settling_do_frame_e_a_uniao_dos_trabalhos_pendentes() {

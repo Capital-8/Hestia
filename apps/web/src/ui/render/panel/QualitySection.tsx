@@ -36,6 +36,8 @@ export interface RenderPanelSession {
   preview: RenderPreviewPreset;
   temporalAA: boolean;
   maxFps: RenderMaxFps;
+  /** Névoa na prévia (ausente = ligada); não afeta a captura. */
+  previewFog?: boolean;
 }
 
 export const DEFAULT_PANEL_SESSION: RenderPanelSession = {
@@ -130,6 +132,17 @@ export const QualitySection = memo(function QualitySection({
         disabledReason={disabledReason}
         onCommit={(preview) => onChange({ preview })}
         onReset={() => onChange({ preview: DEFAULT_PANEL_SESSION.preview })}
+      />
+      <ToggleField
+        id="rp-preview-fog"
+        label={tr('render.quality.previewFog.label')}
+        scope="session"
+        checked={session.previewFog !== false}
+        hint={tr('render.quality.previewFog.hint')}
+        disabled={disabled}
+        disabledReason={disabledReason}
+        onCommit={(on) => onChange({ previewFog: on ? undefined : false })}
+        onReset={() => onChange({ previewFog: undefined })}
       />
       {advanced ? (
         <>

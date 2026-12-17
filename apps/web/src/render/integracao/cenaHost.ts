@@ -211,6 +211,7 @@ export function montarSettingsDoProjeto(p: Project, sessao: RenderViewSessionSta
         preview: sessao.preview,
         temporalAA: sessao.temporalAA,
         maxFps: sessao.maxFps,
+        ...(sessao.previewFog === false ? { previewFog: false } : {}),
       },
     },
     { limits: RENDER_DESKTOP_LIMITS },

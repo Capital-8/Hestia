@@ -432,6 +432,10 @@ pub struct QualitySettings {
     /// Escolha manual do nível da máquina (`auto|basico|medio|alto|referencia`, aditivo FP-30).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub machine_level: Option<EscolhaNivelMaquina>,
+    /// Névoa na prévia (aditivo, de sessão): `false` desliga a névoa/raios de sol só na prévia interativa; a
+    /// captura segue a cena. Ausente = ligada e hash antigo preservado.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_fog: Option<bool>,
 }
 
 /// Teto do refino progressivo em repouso (`G-repouso` / `G-pathtrace`): prévia, alto, captura
