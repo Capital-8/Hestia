@@ -116,7 +116,7 @@ function AbaPenas({ tabela, onError }: { tabela: PenTable | undefined; onError: 
     if (!k) return <td key={col} className="pen-vazio" />;
     return (
       <td key={col} onKeyDown={(e) => aoTeclar(e, r, col, lista)}>
-        <CampoNumero id={`pen-${r.id}-${col}`} value={efetiva.rows[k].mm} decimals={2} min={0.01} max={10} width={64} disabled={!ativa} onCommit={(v) => digitar(r, col, v)} />
+        <CampoNumero id={`pen-${r.id}-${col}`} value={efetiva.rows[k].mm} decimals={2} min={0.01} max={10} width={56} disabled={!ativa} onCommit={(v) => digitar(r, col, v)} />
       </td>
     );
   };
@@ -161,7 +161,7 @@ function AbaPenas({ tabela, onError }: { tabela: PenTable | undefined; onError: 
   );
   const linha = (r: PenRow, cols: readonly PenCol[], lista: readonly PenRow[]): ReactElement => (
     <tr key={r.id} className={escolhidas.has(r.id) ? 'pen-linha escolhida' : 'pen-linha'} data-pen-row={r.id}>
-      <th scope="row" className="pen-nome" onClick={(e) => aoClicarNome(r.id, e)} title={t('pen_sel_hint')}>{nomeDa(r)}</th>
+      <th scope="row" className="pen-nome" onClick={(e) => aoClicarNome(r.id, e)} title={r.id === 'site' ? t('pen_row_site_hint') : t('pen_sel_hint')}>{nomeDa(r)}</th>
       {cols.map((c) => celula(r, c, lista))}
       {estilo(r)}
       <td className="pen-saida km-soft">{saida(r)}</td>
@@ -202,7 +202,7 @@ function AbaPenas({ tabela, onError }: { tabela: PenTable | undefined; onError: 
         <label htmlFor="pen-conjunto">{t('pen_set_label')}</label>
         <Lista id="pen-conjunto" ariaLabel={t('pen_set_label')} disabled={!ativa} value={emUso ?? 'custom'} onChange={aplicarConjunto} opcoes={opcoesConjunto} />
         {usuarioAtual ? <Botao variante="danger" onClick={() => run(deleteUserPenSet(editor.store, usuarioAtual.id))}>{t('pen_set_delete')}</Botao> : null}
-        <CampoTexto id="pen-conjunto-nome" value={nomeNovo} placeholder={t('pen_set_name')} onCommit={setNomeNovo} />
+        <div className="pen-nome-conjunto"><CampoTexto id="pen-conjunto-nome" value={nomeNovo} placeholder={t('pen_set_name')} onCommit={setNomeNovo} /></div>
         <Botao disabled={!ativa || nomeNovo.trim() === ''} onClick={() => { const r = savePenTableSet(editor.store, nomeNovo); run(r); if (r.ok) setNomeNovo(''); }}>{t('pen_set_save')}</Botao>
       </div>
       <Dica>{t('pen_mode_hint')}</Dica>

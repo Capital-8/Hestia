@@ -1,9 +1,13 @@
 /* Janela de penas: só tokens do tema. */
 .pen-aba { display: flex; flex-direction: column; gap: 10px; }
-.pen-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 14px; align-items: start; }
+.pen-corpo { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 14px; align-items: start; }
 .pen-tabelas { display: flex; flex-direction: column; gap: 10px; min-width: 0; overflow: auto; }
 .pen-tabela th, .pen-tabela td { padding: 2px 6px; }
-.pen-nome { text-align: left; cursor: pointer; font-weight: 500; white-space: nowrap; user-select: none; }
+.pen-nome { text-align: left; cursor: pointer; font-weight: 500; white-space: normal; max-width: 200px; user-select: none; }
+.pen-nome-conjunto { width: 200px; }
+.pen-tabela { width: 100%; }
+.pen-tabela .btn { padding: 0 6px; font-size: 11px; white-space: nowrap; }
+.pen-folha svg { max-width: 100%; height: auto; }
 .pen-linha:hover .pen-nome { color: var(--accent); }
 .pen-linha.escolhida { background: var(--accent-soft); }
 .pen-linha.escolhida .pen-nome { color: var(--accent); }
