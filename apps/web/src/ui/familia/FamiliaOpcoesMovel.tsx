@@ -66,7 +66,7 @@ function EscolhaVisual({ p, valor, aplicar }: { p: Parametro; valor: Valor | und
   );
 }
 
-function Linha({ p, valor, aplicar }: { p: Parametro; valor: Valor | undefined; aplicar: (v: Valor) => void }): ReactElement {
+export function Linha({ p, valor, aplicar }: { p: Parametro; valor: Valor | undefined; aplicar: (v: Valor) => void }): ReactElement {
   const rotulo = p.nome;
   if (p.tipo === 'booleano') {
     return <div className="fam-opc-lin"><Alternar checked={valor === true} onChange={(v) => aplicar(v)}>{rotulo}</Alternar></div>;

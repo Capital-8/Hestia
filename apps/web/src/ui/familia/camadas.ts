@@ -1,5 +1,5 @@
 import type { AlvoSelecao3D, ModoInteracao3DFamilia } from '@hestia/render';
-import type { CategoriaFamilia } from '@hestia/model';
+import type { CategoriaFamilia, CategoriaParte } from '@hestia/model';
 import type { Dict } from '../../editor/i18n.ts';
 import { tipoCriador } from './criadorMoveis.ts';
 
@@ -11,7 +11,71 @@ import { tipoCriador } from './criadorMoveis.ts';
 
 /** Aba principal dos móveis que não são marcenaria (0.2.9): cada tipo abre a sua, ao lado de Acabamento e Montagem. */
 export type AbaTipoCriador = 'estofado' | 'cama' | 'assento' | 'mesa' | 'formas';
-export type CamadaFamilia = 'caixa' | 'interior' | 'fachada' | 'acabamento' | 'montagem' | AbaTipoCriador;
+/**
+ * Abas por PARTE do móvel (0.3.0): cada tipo mostra só as partes que ele tem. Cada aba agrupa uma ou mais categorias de
+ * parte (`partes.ts` do modelo): "Colchão e travesseiros" junta as duas; "Pernas e travessas" também.
+ */
+export type AbaParte = 'estrutura' | 'cabeceira' | 'pes' | 'colchao' | 'assento' | 'encosto' | 'bracos' | 'travessas' | 'tampo' | 'pes_travessas';
+export type CamadaParte = `parte_${AbaParte}`;
+export type CamadaFamilia = 'caixa' | 'interior' | 'fachada' | 'acabamento' | 'montagem' | AbaTipoCriador | CamadaParte;
+
+export const ABAS_PARTE: readonly AbaParte[] = ['estrutura', 'cabeceira', 'pes', 'colchao', 'assento', 'encosto', 'bracos', 'travessas', 'tampo', 'pes_travessas'];
+
+/** Categorias de parte que cada aba cobre. */
+export const CATEGORIAS_DA_ABA: Readonly<Record<AbaParte, readonly CategoriaParte[]>> = {
+  estrutura: ['estrutura'],
+  cabeceira: ['cabeceira'],
+  pes: ['pe'],
+  colchao: ['colchao', 'travesseiro'],
+  assento: ['assento'],
+  encosto: ['encosto'],
+  bracos: ['braco'],
+  travessas: ['travessa'],
+  tampo: ['tampo'],
+  pes_travessas: ['pe', 'travessa'],
+};
+
+/** Abas de cada tipo do criador, na ordem da faixa (as que o móvel aberto não tem somem: ver `abasComPartes`). */
+const ABAS_DO_TIPO: Readonly<Record<string, readonly AbaParte[]>> = {
+  sofa: ['assento', 'encosto', 'bracos', 'pes'],
+  poltrona: ['assento', 'encosto', 'bracos', 'pes'],
+  puff: ['assento', 'pes', 'estrutura'],
+  cama: ['estrutura', 'cabeceira', 'pes', 'colchao'],
+  colchao: ['colchao'],
+  travesseiro: ['colchao'],
+  cabeceira: ['cabeceira'],
+  cadeira: ['assento', 'encosto', 'pes_travessas'],
+  banqueta: ['assento', 'pes_travessas'],
+  banco: ['assento', 'pes_travessas'],
+  mesa: ['tampo', 'pes', 'travessas'],
+};
+
+export const camadaDaAba = (aba: AbaParte): CamadaParte => `parte_${aba}`;
+export const abaDaCamada = (camada: CamadaFamilia): AbaParte | null => (camada.startsWith('parte_') ? (camada.slice(6) as AbaParte) : null);
+
+/** Abas de parte de um tipo (vazio para marcenaria e tipos livres). */
+export function abasDoTipo(criadorTipo: string | undefined): readonly AbaParte[] {
+  return criadorTipo === undefined ? [] : (ABAS_DO_TIPO[criadorTipo] ?? []);
+}
+
+/** Aba que mostra uma categoria de parte no tipo dado (ou `null`: a parte existe, mas o tipo não tem aba para ela). */
+export function abaDaCategoria(criadorTipo: string | undefined, categoria: CategoriaParte): AbaParte | null {
+  return abasDoTipo(criadorTipo).find((a) => CATEGORIAS_DA_ABA[a].includes(categoria)) ?? null;
+}
+
+/**
+ * Camada que mostra uma parte no tipo dado: a aba da parte nos móveis com abas por parte; nas camadas de marcenaria,
+ * a camada onde ela vive (Caixa, Interior ou Fachada). `null` quando o tipo não tem lugar para a categoria.
+ */
+export function camadaDaParte(criadorTipo: string | undefined, categoria: CategoriaParte): CamadaFamilia | null {
+  const aba = abaDaCategoria(criadorTipo, categoria);
+  if (aba !== null) return camadaDaAba(aba);
+  if (tipoCriador(criadorTipo)?.grupo !== 'marcenaria') return null;
+  if (categoria === 'porta') return 'fachada';
+  if (categoria === 'prateleira' || categoria === 'divisoria' || categoria === 'gaveta') return 'interior';
+  if (categoria === 'caixa' || categoria === 'estrutura' || categoria === 'tampo' || categoria === 'travessa' || categoria === 'pe') return 'caixa';
+  return null;
+}
 export type NivelFamilia = 'basico' | 'avancado';
 
 /** Camadas na ordem da faixa. */
@@ -26,9 +90,11 @@ export const ABAS_TIPO: readonly AbaTipoCriador[] = ['estofado', 'cama', 'assent
  * criador abrem a aba do tipo (`sofa` → Estofado, `cama` → Cama, `cadeira` → Assento, `mesa` → Mesa; livre → Formas) e
  * mantêm Acabamento (materiais e fita) e Montagem (produção). `CAMADAS` continua sendo a lista completa de marcenaria.
  */
-export function camadasDaFamilia(categoria: CategoriaFamilia, criadorTipo?: string): readonly CamadaFamilia[] {
+export function camadasDaFamilia(categoria: CategoriaFamilia, criadorTipo?: string, categoriasPresentes?: ReadonlySet<CategoriaParte>): readonly CamadaFamilia[] {
   const tipo = tipoCriador(criadorTipo);
   if (tipo?.grupo === 'marcenaria') return CAMADAS;
+  const abas = abasDoTipo(criadorTipo).filter((a) => categoriasPresentes === undefined || CATEGORIAS_DA_ABA[a].some((c) => categoriasPresentes.has(c)));
+  if (abas.length > 0) return [...abas.map(camadaDaAba), 'acabamento', 'montagem'];
   if (tipo?.aba !== null && tipo?.aba !== undefined) return [tipo.aba, 'acabamento', 'montagem'];
   if (categoria === 'marcenaria') return CAMADAS;
   return ['acabamento', 'montagem'];
@@ -40,7 +106,21 @@ export interface InfoCamada {
   readonly dicaChave: keyof Dict;
 }
 
+const INFO_ABA: Readonly<Record<AbaParte, InfoCamada>> = {
+  estrutura: { icone: 'cube', chave: 'par_aba_estrutura', dicaChave: 'par_aba_estrutura_dica' },
+  cabeceira: { icone: 'wall', chave: 'par_aba_cabeceira', dicaChave: 'par_aba_cabeceira_dica' },
+  pes: { icone: 'column', chave: 'par_aba_pes', dicaChave: 'par_aba_pes_dica' },
+  colchao: { icone: 'slab', chave: 'par_aba_colchao', dicaChave: 'par_aba_colchao_dica' },
+  assento: { icone: 'style', chave: 'par_aba_assento', dicaChave: 'par_aba_assento_dica' },
+  encosto: { icone: 'front', chave: 'par_aba_encosto', dicaChave: 'par_aba_encosto_dica' },
+  bracos: { icone: 'beam', chave: 'par_aba_bracos', dicaChave: 'par_aba_bracos_dica' },
+  travessas: { icone: 'beamsystem', chave: 'par_aba_travessas', dicaChave: 'par_aba_travessas_dica' },
+  tampo: { icone: 'slab', chave: 'par_aba_tampo', dicaChave: 'par_aba_tampo_dica' },
+  pes_travessas: { icone: 'column', chave: 'par_aba_pes_travessas', dicaChave: 'par_aba_pes_travessas_dica' },
+};
+
 export const INFO_CAMADA: Readonly<Record<CamadaFamilia, InfoCamada>> = {
+  ...Object.fromEntries(ABAS_PARTE.map((a) => [camadaDaAba(a), INFO_ABA[a]])) as Record<CamadaParte, InfoCamada>,
   caixa: { icone: 'cube', chave: 'famc_cam_caixa', dicaChave: 'famc_cam_caixa_dica' },
   interior: { icone: 'beamsystem', chave: 'famc_cam_interior', dicaChave: 'famc_cam_interior_dica' },
   fachada: { icone: 'front', chave: 'famc_cam_fachada', dicaChave: 'famc_cam_fachada_dica' },
@@ -128,11 +208,38 @@ export const FERRAMENTAS: readonly FerramentaCamada[] = [
   selecionar('assento', 'peca'),
   selecionar('mesa', 'peca'),
   selecionar('formas', 'peca'),
+  ...ABAS_PARTE.map((a) => selecionar(camadaDaAba(a), 'peca')),
 ];
 
-/** Ferramentas visíveis numa camada, na ordem da faixa; no Básico, sem as de Avançado. */
-export function ferramentasDaCamada(camada: CamadaFamilia, nivel: NivelFamilia): FerramentaCamada[] {
-  return FERRAMENTAS.filter((f) => f.camada === camada && (nivel === 'avancado' || f.avancado !== true));
+/** O que o móvel aberto tem: decide quais ferramentas fazem efeito (um botão sem efeito não aparece). */
+export interface ContextoFerramentas {
+  /** O móvel tem caixaria (laterais, tampo e vãos). Sem ela, tamponamento não faz nada. */
+  readonly caixaria: boolean;
+  /** O 3D mostra os corpos no lugar das peças: pincel de material e fita de borda (por peça) não têm onde clicar. */
+  readonly corposSubstituemPecas: boolean;
+}
+
+/** Ferramentas visíveis numa camada, na ordem da faixa; no Básico, sem as de Avançado; com o contexto, sem as que não fazem efeito neste móvel. */
+export function ferramentasDaCamada(camada: CamadaFamilia, nivel: NivelFamilia, contexto?: ContextoFerramentas): FerramentaCamada[] {
+  return FERRAMENTAS.filter((f) => f.camada === camada && (nivel === 'avancado' || f.avancado !== true) && ferramentaFazEfeito(f, contexto));
+}
+
+/** A ferramenta faz efeito no móvel aberto? Sem contexto, vale tudo (comportamento antigo). */
+export function ferramentaFazEfeito(f: FerramentaCamada, contexto?: ContextoFerramentas): boolean {
+  if (contexto === undefined) return true;
+  if (f.modo3d === 'tamponamento') return contexto.caixaria;
+  if (f.modo3d === 'material_conta_gotas' || f.modo3d === 'fita_borda') return !contexto.corposSubstituemPecas;
+  return true;
+}
+
+/** As formas (extrusão, revolução...) só aparecem na aba de formas ou no Avançado: o móvel de um tipo não precisa delas de cara. */
+export function mostrarFormas(camada: CamadaFamilia, nivel: NivelFamilia): boolean {
+  return camada === 'formas' || nivel === 'avancado';
+}
+
+/** A faixa de Sistemas (ligações, símbolos, instalações) é de MEP: móveis só a veem no Avançado. */
+export function mostrarSistemas(categoria: CategoriaFamilia, nivel: NivelFamilia): boolean {
+  return nivel === 'avancado' || !(categoria === 'marcenaria' || categoria === 'mobiliario' || categoria === 'decoracao');
 }
 
 /** Camada dona de uma ferramenta pelo id (ou `null` se o id não existe). */
@@ -176,13 +283,15 @@ export function selecionarEstaAtivo(f: FerramentaCamada, modo: ModoInteracao3DFa
 // Painel de propriedades contextual
 
 /** O que a seleção atual é: decide o conteúdo do painel. */
-export type ContextoPainel = 'movel' | 'peca' | 'espaco' | 'fachada' | 'aninhado';
+export type ContextoPainel = 'movel' | 'parte' | 'peca' | 'espaco' | 'fachada' | 'aninhado';
 
 export interface SelecaoDoPainel {
   readonly sel: string | null;
   readonly aninhadosSel: readonly string[];
   readonly parteSel: string | null;
   readonly vaoSel: string | null;
+  /** Parte do móvel clicada no 3D (pés, braços...): o painel mostra só o que afeta a parte. */
+  readonly parteMovelSel?: string | null;
 }
 
 /**
@@ -192,6 +301,7 @@ export interface SelecaoDoPainel {
  */
 export function contextoDoPainel(sel: SelecaoDoPainel, camada: CamadaFamilia = CAMADA_INICIAL): ContextoPainel {
   if (sel.aninhadosSel.length > 0) return 'aninhado';
+  if (sel.parteMovelSel !== undefined && sel.parteMovelSel !== null) return 'parte';
   if (sel.sel !== null) return sel.parteSel !== null && camada === 'fachada' ? 'fachada' : 'peca';
   if (sel.parteSel !== null) return 'fachada';
   if (sel.vaoSel !== null) return 'espaco';
@@ -213,6 +323,8 @@ export type SecaoPainel =
   | 'conferencia' | 'modulos' | 'previa'
   // móvel, aba do tipo (estofado, cama, assento, mesa, formas)
   | 'tipo_opcoes'
+  // móvel, aba por parte (pés, braços, encosto...): a parte e os parâmetros que a afetam
+  | 'parte_movel'
   // peça
   | 'peca_voltar' | 'peca_controles' | 'peca_nome' | 'peca_medidas' | 'peca_fabricacao' | 'peca_acoes'
   | 'peca_usinagens' | 'peca_arranjo' | 'peca_identidade' | 'peca_vinculo' | 'peca_formulas'
@@ -242,9 +354,11 @@ const MOVEL_POR_CAMADA: Readonly<Record<CamadaFamilia, readonly EntradaSecao[]>>
   assento: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
   mesa: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
   formas: [s('tipo_opcoes'), s('conferencia'), s('modulos')],
+  ...Object.fromEntries(ABAS_PARTE.map((a) => [camadaDaAba(a), [s('parte_movel')]])) as unknown as Record<CamadaParte, readonly EntradaSecao[]>,
 };
 
 const POR_CONTEXTO: Readonly<Record<Exclude<ContextoPainel, 'movel'>, readonly EntradaSecao[]>> = {
+  parte: [s('parte_movel')],
   peca: [
     s('peca_voltar'), s('peca_controles'), s('peca_nome'), s('peca_medidas'), s('peca_fabricacao'), s('peca_acoes'),
     s('peca_usinagens', true), s('peca_arranjo', true), s('peca_vinculo', true), s('peca_identidade', true), s('peca_formulas', true),

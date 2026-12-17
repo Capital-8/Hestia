@@ -15,6 +15,7 @@ import { PT_CATALOGO, EN_CATALOGO, ES_CATALOGO, DE_CATALOGO, FR_CATALOGO, IT_CAT
 import { PT_REDE, EN_REDE, ES_REDE, DE_REDE, FR_REDE, IT_REDE, PL_REDE } from './familiasRede.ts';
 import { PT_MODELOS, EN_MODELOS, ES_MODELOS, DE_MODELOS, FR_MODELOS, IT_MODELOS, PL_MODELOS } from './familiasModelos.ts';
 import { PT_CRIADOR, EN_CRIADOR, ES_CRIADOR, DE_CRIADOR, FR_CRIADOR, IT_CRIADOR, PL_CRIADOR } from './familiasCriador.ts';
+import { PT_PARTES, EN_PARTES, ES_PARTES, DE_PARTES, FR_PARTES, IT_PARTES, PL_PARTES } from './familiasPartes.ts';
 import { PT_INSTANCIA, EN_INSTANCIA, ES_INSTANCIA, DE_INSTANCIA, FR_INSTANCIA, IT_INSTANCIA, PL_INSTANCIA } from './familiasInstancia.ts';
 import { PT_ABAS, EN_ABAS, ES_ABAS, DE_ABAS, FR_ABAS, IT_ABAS, PL_ABAS } from './familiasAbas.ts';
 import { PT_ABAS_DICAS, EN_ABAS_DICAS, ES_ABAS_DICAS, DE_ABAS_DICAS, FR_ABAS_DICAS, IT_ABAS_DICAS, PL_ABAS_DICAS } from './familiasAbasDicas.ts';
@@ -104,6 +105,7 @@ export const PT_FAMILIAS = {
   ...PT_CATALOGO,
   ...PT_MODELOS,
   ...PT_CRIADOR,
+  ...PT_PARTES,
   ...PT_INSTANCIA,
   ...PT_ABAS,
   ...PT_ABAS_DICAS,
@@ -165,6 +167,7 @@ export const EN_FAMILIAS: D = {
   ...EN_CATALOGO,
   ...EN_MODELOS,
   ...EN_CRIADOR,
+  ...EN_PARTES,
   ...EN_INSTANCIA,
   ...EN_ABAS,
   ...EN_ABAS_DICAS,
@@ -224,6 +227,7 @@ export const ES_FAMILIAS: D = {
   ...ES_CATALOGO,
   ...ES_MODELOS,
   ...ES_CRIADOR,
+  ...ES_PARTES,
   ...ES_INSTANCIA,
   ...ES_ABAS,
   ...ES_ABAS_DICAS,
@@ -283,6 +287,7 @@ export const DE_FAMILIAS: D = {
   ...DE_CATALOGO,
   ...DE_MODELOS,
   ...DE_CRIADOR,
+  ...DE_PARTES,
   ...DE_INSTANCIA,
   ...DE_ABAS,
   ...DE_ABAS_DICAS,
@@ -342,6 +347,7 @@ export const FR_FAMILIAS: D = {
   ...FR_CATALOGO,
   ...FR_MODELOS,
   ...FR_CRIADOR,
+  ...FR_PARTES,
   ...FR_INSTANCIA,
   ...FR_ABAS,
   ...FR_ABAS_DICAS,
@@ -401,6 +407,7 @@ export const IT_FAMILIAS: D = {
   ...IT_CATALOGO,
   ...IT_MODELOS,
   ...IT_CRIADOR,
+  ...IT_PARTES,
   ...IT_INSTANCIA,
   ...IT_ABAS,
   ...IT_ABAS_DICAS,
@@ -460,6 +467,7 @@ export const PL_FAMILIAS: D = {
   ...PL_CATALOGO,
   ...PL_MODELOS,
   ...PL_CRIADOR,
+  ...PL_PARTES,
   ...PL_INSTANCIA,
   ...PL_ABAS,
   ...PL_ABAS_DICAS,

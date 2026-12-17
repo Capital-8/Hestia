@@ -6,12 +6,16 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Icon } from '../Icon.tsx';
 import {
+  abaDaCamada,
   camadasDaFamilia,
   ferramentasDaCamada,
   INFO_CAMADA,
+  mostrarFormas,
+  mostrarSistemas,
   selecionarEstaAtivo,
   type FerramentaCamada,
 } from './camadas.ts';
+import { partesDaAba, usePartes } from './partesMovel.ts';
 import { carregarNoProjeto } from './carregarNoProjeto.ts';
 import { FamiliaFaixaFormas } from './FamiliaFaixaFormas.tsx';
 import { FamiliaFaixaSistemas } from './FamiliaFaixaSistemas.tsx';
@@ -221,7 +225,10 @@ export function FamiliaFaixa(): ReactElement {
   const criadorTipo = useFamilia((s) => s.historico.atual.criadorTipo);
   const nivel = useFamilia((s) => s.nivel);
   const selecionarCamada = useFamilia((s) => s.selecionarCamada);
-  const camadas = camadasDaFamilia(categoria, criadorTipo);
+  const { partes, categorias } = usePartes();
+  const temCaixaria = useFamilia((s) => s.historico.atual.caixaria !== undefined);
+  const corposSubstituemPecas = useFamilia((s) => s.historico.atual.corposSubstituemPecas3d === true);
+  const camadas = camadasDaFamilia(categoria, criadorTipo, categorias);
   /** Não deixa a faixa presa numa camada que a categoria esconde (cadeira/sofá/cama não têm Caixa/Interior/Fachada). */
   const camada = camadas.includes(camadaAtiva) ? camadaAtiva : camadas[0]!;
   const [mensagem, setMensagem] = useState<string | null>(null);
@@ -245,7 +252,15 @@ export function FamiliaFaixa(): ReactElement {
     // Depois de ativar a ferramenta: o `start` dela escreve o texto de ajuda, e o sucesso precisa ficar visível.
     useUi.setState({ status: `${r.familia.nome} carregada no projeto.` });
   };
-  const ferramentas = ferramentasDaCamada(camada, nivel);
+  const ferramentas = ferramentasDaCamada(camada, nivel, { caixaria: temCaixaria, corposSubstituemPecas });
+  /** Aba por parte: abre a primeira parte dela (os pés, os braços...) para o painel e o 3D já mostrarem o que ela edita. */
+  const abrirCamada = (c: (typeof camadas)[number]): void => {
+    selecionarCamada(c);
+    const aba = abaDaCamada(c);
+    const primeira = aba === null ? undefined : partesDaAba(partes, aba)[0];
+    if (primeira !== undefined) useFamilia.getState().selecionarParteMovel(primeira.id, null);
+    else if (aba === null) useFamilia.getState().selecionarParteMovel(null);
+  };
   return (
     <>
       {mensagem && (
@@ -258,7 +273,7 @@ export function FamiliaFaixa(): ReactElement {
         <div className="fam-camadas-abas" role="tablist" aria-label={t('famc_camadas_aria')}>
           {camadas.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={camada === c} className={`fam-camada${camada === c ? ' on' : ''}`}
-              title={t(INFO_CAMADA[c].dicaChave)} onClick={() => selecionarCamada(c)}>
+              title={t(INFO_CAMADA[c].dicaChave)} onClick={() => abrirCamada(c)}>
               <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(INFO_CAMADA[c].chave)}</span>
             </button>
           ))}
@@ -277,10 +292,10 @@ export function FamiliaFaixa(): ReactElement {
             <BotaoFerramenta f={f} aoCarregar={() => carregar()} />
           </span>
         ))}
-        <FamiliaFaixaFormas />
+        {mostrarFormas(camada, nivel) && <FamiliaFaixaFormas />}
       </div>
       <BarraContexto />
-      <FamiliaFaixaSistemas />
+      {mostrarSistemas(categoria, nivel) && <FamiliaFaixaSistemas />}
     </>
   );
 }
