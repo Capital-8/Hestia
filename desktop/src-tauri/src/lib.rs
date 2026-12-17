@@ -114,6 +114,9 @@ pub fn run() {
             render::render_preparar_pasta_saida,
             // W8 — cache local de texturas baixadas pelo front (nunca lê arquivo arbitrário).
             render::render_gravar_textura,
+            // 0.3.0 — galeria padrão de HDRI: presença e bytes só de nomes da lista fechada.
+            render::render_hdri_galeria_presentes,
+            render::render_hdri_galeria_ler,
             // W10c — galeria da pasta de saída (só metadados/bytes de .png/.exr dentro da pasta).
             render::render_listar_capturas,
             render::render_ler_captura,

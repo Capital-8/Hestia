@@ -261,7 +261,7 @@ export interface CloudSettings {
 }
 export interface WindSettings { strength: number; direction: number }
 export interface FogSettings { density: number; height: number; steps: number }
-export interface SkyboxSettings { file: string | null; rotation: number; brightness: number; sunFromBrightest: boolean }
+export interface SkyboxSettings { file: string | null; rotation: number; brightness: number; sunFromBrightest: boolean; /** Aditivo (0.3.0): ausente = fundo visível. */ showBackground?: boolean }
 export interface SkySettings {
   mode: SkyMode; updateInterval: number; horizonPlate: HorizonPlate; horizonRotation: number; skybox: SkyboxSettings;
 }

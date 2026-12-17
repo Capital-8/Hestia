@@ -6,7 +6,7 @@
  * ponto mais brilhante, rotação 0–360° e brilho 0–2.
  */
 
-import { memo, useRef, useState, type ReactElement } from 'react';
+import { memo, useEffect, useRef, useState, type ReactElement } from 'react';
 import {
   DEFAULT_RENDER_SKYBOX,
   type ProjectRender,
@@ -14,8 +14,20 @@ import {
   type RenderSkybox,
 } from '@hestia/model';
 import { t, useI18n, useT } from '../../../editor/i18n.ts';
+import {
+  aplicarItemDaGaleria,
+  arquivoNoProjeto,
+  dependenciasTauriGaleria,
+  HDRI_GALERIA_GRUPOS,
+  HDRI_GALERIA_ITENS,
+  situacaoDaGaleria,
+  type GrupoHdriGaleria,
+  type ItemHdriGaleria,
+  type SituacaoItemGaleria,
+} from '../../../render/hdriGaleria/galeria.ts';
 import { salvarHdriNoDesktop } from '../../../render/integracao/armazemTexturas.ts';
 import { Icon } from '../../Icon.tsx';
+import { Botao } from '../../kit/index.ts';
 import { DecimalField } from './DecimalField.tsx';
 import { Frame, ToggleField } from './fields.tsx';
 import { skyboxPatch } from './projectSettings.ts';
@@ -40,6 +52,22 @@ export interface HdriSectionProps {
   onPreview?: (patch: RenderDeepPartial<ProjectRender>) => void;
 }
 
+const GALERIA_DEPENDENCIAS = dependenciasTauriGaleria();
+
+const CHAVE_GRUPO = {
+  ceus: 'render.hdri.gallery.group.ceus',
+  estudio: 'render.hdri.gallery.group.estudio',
+} as const satisfies Record<GrupoHdriGaleria, string>;
+
+const CHAVE_ITEM = {
+  'ceu-limpo': 'render.hdri.gallery.item.ceu-limpo',
+  'parcialmente-nublado': 'render.hdri.gallery.item.parcialmente-nublado',
+  nublado: 'render.hdri.gallery.item.nublado',
+  'por-do-sol': 'render.hdri.gallery.item.por-do-sol',
+  crepusculo: 'render.hdri.gallery.item.crepusculo',
+  estudio: 'render.hdri.gallery.item.estudio',
+} as const;
+
 export const HdriSection = memo(function HdriSection({
   skybox,
   disabled,
@@ -51,10 +79,48 @@ export const HdriSection = memo(function HdriSection({
   const fileRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
   const [fileError, setFileError] = useState<string | null>(null);
+  const [listagem, setListagem] = useState<{ desktop: boolean; presentes: readonly string[] } | null>(null);
+
+  useEffect(() => {
+    let vivo = true;
+    GALERIA_DEPENDENCIAS.listarPresentes()
+      .then((resultado) => {
+        if (vivo) setListagem(resultado);
+      })
+      .catch(() => {
+        if (vivo) setListagem({ desktop: true, presentes: [] });
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  const situacao = situacaoDaGaleria(HDRI_GALERIA_ITENS, listagem);
+
+  const aplicarDaGaleria = async (item: ItemHdriGaleria): Promise<void> => {
+    setFileError(null);
+    setBusy(true);
+    try {
+      const aplicado = await aplicarItemDaGaleria(item, GALERIA_DEPENDENCIAS);
+      onCommit(
+        skyboxPatch({ file: aplicado.file, hash: aplicado.hash, showBackground: aplicado.showBackground }),
+        'render.undo.hdriGallery',
+      );
+    } catch {
+      setFileError(tr('render.hdri.gallery.error'));
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const hasFile = typeof skybox.file === 'string' && skybox.file.length > 0;
   const lightingEnabled = skybox.useAsLighting ?? true;
+  const showBackground = skybox.showBackground ?? true;
   const fieldDisabled = disabled || busy;
+  const motivoItem = (situacaoItem: SituacaoItemGaleria): string | undefined => {
+    if (situacaoItem.disponivel || situacaoItem.motivo === 'carregando') return undefined;
+    return situacaoItem.motivo === 'desktop' ? tr('render.hdri.gallery.unavailable.desktop') : tr('render.hdri.gallery.unavailable.missing');
+  };
 
   const handleFileChange = async (file: File): Promise<void> => {
     setFileError(null);
@@ -71,6 +137,56 @@ export const HdriSection = memo(function HdriSection({
 
   return (
     <div className="rp-fields">
+      <Frame
+        id="rp-hdri-gallery"
+        label={tr('render.hdri.gallery.title')}
+        scope="project"
+        hint={tr('render.hdri.gallery.hint')}
+        error={fileError}
+        disabled={fieldDisabled}
+        disabledReason={disabledReason}
+      >
+        {HDRI_GALERIA_GRUPOS.map((grupo: GrupoHdriGaleria) => (
+          <div key={grupo} className="rp-field">
+            <div className="rp-field-head" data-group={`hdri-${grupo}`}>
+              <span className="rp-label">{tr(CHAVE_GRUPO[grupo])}</span>
+            </div>
+            <div className="rp-presets" role="group" aria-label={tr(CHAVE_GRUPO[grupo])}>
+              {HDRI_GALERIA_ITENS.filter((item) => item.grupo === grupo).map((item) => {
+                const situacaoItem = situacao[item.id] ?? { disponivel: false as const, motivo: 'carregando' as const };
+                const motivo = motivoItem(situacaoItem);
+                return (
+                  <Botao
+                    key={item.id}
+                    variante="small"
+                    ligado={skybox.file === arquivoNoProjeto(item)}
+                    disabled={fieldDisabled || !situacaoItem.disponivel}
+                    title={motivo ?? tr(CHAVE_ITEM[item.id as keyof typeof CHAVE_ITEM])}
+                    data-hdri-gallery={item.id}
+                    onClick={() => void aplicarDaGaleria(item)}
+                  >
+                    <span className="rp-scene-thumb" aria-hidden="true">
+                      <img src={`${import.meta.env.BASE_URL ?? '/'}${item.miniatura}`} alt="" loading="lazy" />
+                    </span>{' '}
+                    {tr(CHAVE_ITEM[item.id as keyof typeof CHAVE_ITEM])}
+                  </Botao>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <div className="rp-field rp-presets" role="group" aria-label={tr('render.hdri.gallery.own')}>
+          <Botao
+            variante="small"
+            disabled={fieldDisabled}
+            data-hdri-gallery="proprio"
+            onClick={() => fileRef.current?.click()}
+          >
+            {tr('render.hdri.gallery.own')}
+          </Botao>
+        </div>
+      </Frame>
+
       <Frame
         id="rp-hdri-file"
         label={tr('render.hdri.file')}
@@ -147,6 +263,18 @@ export const HdriSection = memo(function HdriSection({
         disabledReason={disabled ? disabledReason : !hasFile ? tr('render.hdri.file.empty') : undefined}
         onCommit={(useAsLighting) => onCommit(skyboxPatch({ useAsLighting }), 'render.undo.hdriLighting')}
         onReset={() => onCommit(skyboxPatch({ useAsLighting: true }), 'render.undo.resetHdriLighting')}
+      />
+
+      <ToggleField
+        id="rp-hdri-show-background"
+        label={tr('render.hdri.showBackground')}
+        scope="project"
+        checked={showBackground}
+        hint={tr('render.hdri.showBackground.hint')}
+        disabled={fieldDisabled || !hasFile}
+        disabledReason={disabled ? disabledReason : !hasFile ? tr('render.hdri.file.empty') : undefined}
+        onCommit={(mostrar) => onCommit(skyboxPatch({ showBackground: mostrar }), 'render.undo.hdriShowBackground')}
+        onReset={() => onCommit(skyboxPatch({ showBackground: true }), 'render.undo.resetHdriShowBackground')}
       />
 
       <ToggleField
