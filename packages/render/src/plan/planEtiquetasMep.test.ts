@@ -4,8 +4,8 @@ import { componentsPlanOps } from './planComponents.ts';
 import { anguloLegivel, ancoraEtiquetaTubo, caixaDaEtiqueta, resolverColisoesEtiquetas, textoEtiquetaTubo, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { LIGHT, type LabelOp } from './types.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
-const TE = 'fam_krona_esgoto_te';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
+const TE = 'fam_pvc_esgoto_te';
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
 const H: Pick<Component, 'inclinacao'> = { inclinacao: [Math.PI / 2, 0] };
 const ESC = 50;

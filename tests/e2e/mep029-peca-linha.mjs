@@ -13,7 +13,7 @@ try {
   await rep.step('1. configura tubo de água fria DN 25 (2 m)', async () => {
     await page.evaluate(() => {
       const { editor, engine, model, useUi } = window.__hestia;
-      const fTubo = model.familiaDaBiblioteca('fam_krona_soldavel_tubo_corte');
+      const fTubo = model.familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte');
       const fReg = model.familiaDaBiblioteca('fam_agua_fria_registro_gaveta');
       if (!fTubo || !fReg) throw new Error('Famílias de água fria ausentes');
       const lv = useUi.getState().levelId;
@@ -59,7 +59,7 @@ try {
       const p = editor.store.project;
       const comps = Object.values(p.elements).filter((e) => e.kind === 'component');
       const regs = comps.filter((c) => c.familyId === 'fam_agua_fria_registro_gaveta');
-      const tubos = comps.filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+      const tubos = comps.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
       const errosRede = engine.diagnosticarRede(p).filter((d) =>
         ['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida'].includes(d.codigo),
       );
@@ -103,7 +103,7 @@ try {
       const comps = Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component');
       return {
         regs: comps.filter((c) => c.familyId === 'fam_agua_fria_registro_gaveta').length,
-        tubos: comps.filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte').length,
+        tubos: comps.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte').length,
       };
     });
     rep.check('remover fundiu tubo de volta', aposRem.regs === 0 && aposRem.tubos === 1, JSON.stringify(aposRem));

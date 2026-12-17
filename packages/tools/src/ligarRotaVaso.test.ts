@@ -11,7 +11,7 @@ import { makeEnv } from './testEnv.ts';
  * Krona tem diâmetro externo 101,6 mm; a porta do vaso declara DN 100. Antes, a comparação pelo externo bloqueava a ligação.
  */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const VASO = 'fam_vaso_sanitario';
 
 const problemasEstruturais = (p: Project): string[] =>

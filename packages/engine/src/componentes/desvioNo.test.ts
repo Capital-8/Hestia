@@ -25,7 +25,7 @@ describe('classificarEixos', () => {
 
 describe('resolverDesvio', () => {
   it('esgoto (tem curva45): duas curvas de 45° quando o desvio cabe', () => {
-    const r = resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]));
+    const r = resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]));
     expect(r.status).toBe('ok');
     expect(r.status === 'ok' && r.modo).toBe('duas_curvas_45');
   });
@@ -39,7 +39,7 @@ describe('resolverDesvio', () => {
     }
   });
   it('o desvio de 45° anda na mesma medida longitudinal e lateral', () => {
-    const r = resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]));
+    const r = resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]));
     if (r.status === 'ok') {
       expect(r.pontos[1][0] - r.pontos[0][0]).toBeCloseTo(0.5, 9);
       expect(r.pontos[1][1] - r.pontos[0][1]).toBeCloseTo(0.5, 9);
@@ -47,7 +47,7 @@ describe('resolverDesvio', () => {
     } else throw new Error('esperava ok');
   });
   it('deslocamento pequeno demais bloqueia com o mínimo viável e a sugestão', () => {
-    const r = resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0.02, 0.5]));
+    const r = resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0.02, 0.5]));
     expect(r.status).toBe('bloqueado');
     if (r.status === 'bloqueado') {
       expect(r.motivo).toMatch(/pequeno demais/);
@@ -56,20 +56,20 @@ describe('resolverDesvio', () => {
     }
   });
   it('o mínimo sugerido de fato resolve', () => {
-    const ruim = resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0.02, 0.5]));
+    const ruim = resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0.02, 0.5]));
     const min = ruim.status === 'bloqueado' ? ruim.minimo : 1;
-    expect(resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, min + 0.001, 0.5])).status).toBe('ok');
+    expect(resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, min + 0.001, 0.5])).status).toBe('ok');
   });
   it('pontas muito próximas ao longo do eixo bloqueiam pedindo mais distância', () => {
-    const r = resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [0.05, 0.5, 0.5]));
+    const r = resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [0.05, 0.5, 0.5]));
     expect(r.status).toBe('bloqueado');
     expect(r.status === 'bloqueado' && r.motivo).toMatch(/curta demais/);
   });
   it('no mesmo eixo não há desvio (a luva ou o tubo direto resolve)', () => {
-    expect(resolverDesvio(entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0, 0.5])).status).toBe('nenhum');
+    expect(resolverDesvio(entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0, 0.5])).status).toBe('nenhum');
   });
   it('pontas que não se encaram não geram desvio', () => {
-    const e = entrada('krona_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]);
+    const e = entrada('pvc_esgoto', 100, [0, 0, 0.5], [2, 0.5, 0.5]);
     expect(resolverDesvio({ ...e, b: { xyz: [2, 0.5, 0.5], saida: [1, 0, 0] } }).status).toBe('nenhum');
     expect(resolverDesvio({ ...e, b: { xyz: [2, 0.5, 0.5], saida: [0, 1, 0] } }).status).toBe('nenhum');
   });
@@ -79,7 +79,7 @@ describe('resolverDesvio', () => {
     expect(r.status === 'bloqueado' && r.motivo).toMatch(/não tem curva/);
   });
   it('funciona na vertical (prumada deslocada)', () => {
-    const e = entrada('krona_esgoto', 100, [0, 0, 0], [0, 0, 0]);
+    const e = entrada('pvc_esgoto', 100, [0, 0, 0], [0, 0, 0]);
     const r = resolverDesvio({ ...e, a: { xyz: [0, 0, 0], saida: [0, 0, 1] }, b: { xyz: [0.5, 0, 2], saida: [0, 0, -1] } });
     expect(r.status).toBe('ok');
   });

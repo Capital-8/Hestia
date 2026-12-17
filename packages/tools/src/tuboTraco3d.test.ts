@@ -7,7 +7,7 @@ import { opcoesTubo } from './tuboTool.ts';
 import { makeEnv, tool } from './testEnv.ts';
 import type { PointerInfo } from './types.ts';
 
-const FAMILIA = 'fam_krona_soldavel_tubo_corte';
+const FAMILIA = 'fam_pvc_soldavel_tubo_corte';
 const ERROS_REDE = new Set(['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida']);
 
 const ptr = (origem: readonly [number, number, number], extra: Partial<PointerInfo> = {}): PointerInfo => ({

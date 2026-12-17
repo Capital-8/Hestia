@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { resolverNo, type EntradaNo, type SolucaoNo, type TrechoNo } from './resolvedorNo.ts';
 import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 
-const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'krona_esgoto')!;
-const soldavel = TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel')!;
+const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_esgoto')!;
+const soldavel = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel')!;
 const graus = (g: number): [number, number, number] => [Math.cos((g * Math.PI) / 180), Math.sin((g * Math.PI) / 180), 0];
 const tr = (direcao: [number, number, number], dn: number): TrechoNo => ({ direcao, dn });
 

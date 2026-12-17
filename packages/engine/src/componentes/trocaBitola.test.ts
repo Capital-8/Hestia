@@ -13,7 +13,7 @@ import { planejarTrocaDeBitola } from './trocaBitola.ts';
  * decisão do nó, `posicionarConexao`, recuo das pontas), sem passar pela viabilidade do desenho para poder montar casos extremos.
  */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const GENERICO = 'fam_tubo_esgoto';
 type V3 = [number, number, number];
 
@@ -166,7 +166,7 @@ describe('planejarTrocaDeBitola: conexão incompatível vira redução na Krona'
     expect(ids(plano.comandos)).toEqual(['disconnectComponents', 'addComponent', 'addComponent', 'updateComponent', 'connectComponents', 'connectComponents', 'connectComponents']);
     expect(plano.conexoesRemovidas).toEqual([]);
     expect(plano.alertas).toEqual([]);
-    expect(plano.reducoesInseridas).toEqual([{ elementId: 't0_red_b', familiaId: 'fam_krona_esgoto_reducao_excentrica', dnMaior: 100, dnMenor: 75 }]);
+    expect(plano.reducoesInseridas).toEqual([{ elementId: 't0_red_b', familiaId: 'fam_pvc_esgoto_reducao_excentrica', dnMaior: 100, dnMenor: 75 }]);
     expect(plano.tubosInseridos).toEqual([{ elementId: 't0_tubo_b', familiaId: KRONA, dn: 100, comprimento: lacunaMinima(tipoDaFamiliaDeTubo(KRONA), 'curva90', 'reducao'), entre: [pecas[0]!, 't0_red_b'] }]);
     expect(plano.comandos.find((c) => c.type === 'deleteElements')).toBeUndefined();
     const prox = new ProjectStore(store.project);
@@ -181,7 +181,7 @@ describe('planejarTrocaDeBitola: conexão incompatível vira redução na Krona'
     const { store, tubos } = cadeia(KRONA, [[0, 0, 0.5], [1, 0, 0.5], [2, 0, 0.5]], 100, true);
     expect(porId(store.project, tubos[0]!).ligacoes).toBeDefined();
     const plano = planejarTrocaDeBitola(store.project, tubos[0]!, 50);
-    expect(plano.reducoesInseridas).toEqual([{ elementId: 't0_red_b', familiaId: 'fam_krona_esgoto_reducao_excentrica', dnMaior: 100, dnMenor: 50 }]);
+    expect(plano.reducoesInseridas).toEqual([{ elementId: 't0_red_b', familiaId: 'fam_pvc_esgoto_reducao_excentrica', dnMaior: 100, dnMenor: 50 }]);
     expect(plano.alertas).toEqual([]);
     const prox = new ProjectStore(store.project);
     for (const c of plano.comandos) prox.exec(c);
@@ -192,14 +192,14 @@ describe('planejarTrocaDeBitola: conexão incompatível vira redução na Krona'
 describe('planejarTrocaDeBitola: peça com tipo para o novo DN e redução', () => {
   it('Krona: tampão na ponta troca de DN, o tubo é reencurtado e a peça fica com DN 75', () => {
     const store = projetoCom(KRONA);
-    store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca('fam_krona_esgoto_tampao')!) });
+    store.exec({ type: 'upsertFamily', family: structuredClone(familiaDaBiblioteca('fam_pvc_esgoto_tampao')!) });
     const t = trechoDeTubo([0, 0, 0.5], [1, 0, 0.5], { id: KRONA }, 100, { id: 't0', levelId: 'lv_0' })!;
     store.exec({ type: 'addComponent', component: t });
-    const cap = posicionarConexao(store.project.componentFamilies!.fam_krona_esgoto_tampao!, [1, 0, 0.5], { tipo: 'luva', familiaId: 'fam_krona_esgoto_tampao', direcoes: [[-1, 0, 0]], diametros: [100] })!;
-    store.exec({ type: 'addComponent', component: { id: 'cap', kind: 'component', familyId: 'fam_krona_esgoto_tampao', typeId: null, levelId: 'lv_0', x: cap.x, y: cap.y, z: cap.z, rotation: cap.rotation, inclinacao: cap.inclinacao, mirrored: false, values: cap.values, mark: '' } });
+    const cap = posicionarConexao(store.project.componentFamilies!.fam_pvc_esgoto_tampao!, [1, 0, 0.5], { tipo: 'luva', familiaId: 'fam_pvc_esgoto_tampao', direcoes: [[-1, 0, 0]], diametros: [100] })!;
+    store.exec({ type: 'addComponent', component: { id: 'cap', kind: 'component', familyId: 'fam_pvc_esgoto_tampao', typeId: null, levelId: 'lv_0', x: cap.x, y: cap.y, z: cap.z, rotation: cap.rotation, inclinacao: cap.inclinacao, mirrored: false, values: cap.values, mark: '' } });
     store.exec({ type: 'connectComponents', a: 'cap', ligacaoA: cap.ligacoes[0] ?? '', b: 't0', ligacaoB: 'b' });
     const plano = planejarTrocaDeBitola(store.project, 't0', 75);
-    expect(plano.conexoesTrocadas).toEqual([{ elementId: 'cap', familiaAntes: 'fam_krona_esgoto_tampao', familiaDepois: 'fam_krona_esgoto_tampao', dnAntes: 100, dnDepois: 75 }]);
+    expect(plano.conexoesTrocadas).toEqual([{ elementId: 'cap', familiaAntes: 'fam_pvc_esgoto_tampao', familiaDepois: 'fam_pvc_esgoto_tampao', dnAntes: 100, dnDepois: 75 }]);
     expect(plano.alertas).toEqual([]);
     const up = plano.comandos.find((c) => c.type === 'updateComponent' && c.id === 'cap');
     expect(up).toMatchObject({ patch: { typeId: 'dn75', values: { DN: 75 } } });
@@ -241,7 +241,7 @@ describe('planejarTrocaDeBitola: peça com tipo para o novo DN e redução', () 
 describe('planejarTrocaDeBitola: viabilidade e declividade', () => {
   it('tubo curto entre dois joelhos que, no DN maior, não cabem: a conexão de maior recuo sai com alerta, nunca em silêncio', () => {
     const store = projetoCom(KRONA);
-    const j = store.project.componentFamilies!.fam_krona_esgoto_joelho90!;
+    const j = store.project.componentFamilies!.fam_pvc_esgoto_joelho90!;
     const tubo = trechoDeTubo([0, 0, 0.5], [0.09, 0, 0.5], { id: KRONA }, 50, { id: 't0', levelId: 'lv_0' })!;
     store.exec({ type: 'addComponent', component: tubo });
     const nivel = tubo.levelId;

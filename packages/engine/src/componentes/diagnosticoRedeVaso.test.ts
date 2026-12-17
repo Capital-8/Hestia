@@ -12,7 +12,7 @@ import { planejarEncaixeDoTuboNaPorta } from './trocaDnPeca.ts';
  * DN diferente (75 contra 100) continua incompatível até entrar a redução, que é o encaixe automático da porta.
  */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const VASO = 'fam_vaso_sanitario';
 
 function garantir(store: ProjectStore, id: Id): Familia {
@@ -88,7 +88,7 @@ describe('do catálogo na porta do vaso: compatibilidade pelo DN nominal', () =>
       for (const c of plano.comandos) store.exec(c);
     });
 
-    const reducoes = Object.values(store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_esgoto_reducao_excentrica');
+    const reducoes = Object.values(store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_esgoto_reducao_excentrica');
     expect(reducoes).toHaveLength(1);
     expect((store.project.elements[tuboId] as Component).values?.DN).toBe(75);
     expect(estruturais(store)).toEqual([]);

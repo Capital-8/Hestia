@@ -31,8 +31,8 @@ import {
  * 1 quadro por pavimento). Grava `tests/fixtures/mep029-pesado.json`.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const AGUA = 'fam_krona_soldavel_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const AGUA = 'fam_pvc_soldavel_tubo_corte';
 const FAMILIAS_ELETRICAS = [
   'fam_quadro_distribuicao_eletrico',
   'fam_krona_eletrica_caixa_4x4',

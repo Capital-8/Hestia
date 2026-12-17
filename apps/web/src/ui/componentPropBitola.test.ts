@@ -5,7 +5,7 @@ import { dnDoTipo, trocarDnPeloPainel, trocarTipoPeloPainel, tuboComTipoDeTubula
 
 /* Troca de bitola pelo painel (ficha B3): só tubo de família com tipo de tubulação passa pelo motor de rede; o resto fica como era. */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const GENERICO = 'fam_tubo_esgoto';
 
 function projeto(familia: string, dn = 100): { store: ProjectStore; tubo: Component } {

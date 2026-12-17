@@ -11,9 +11,9 @@ import { alinhamentoDoTipo, definirAlinhamentoExcentrica, TIPOS_TUBULACAO, tipoD
  * MENOR fica Dx ABAIXO do eixo do maior; 'topo' = Dx ACIMA. Ver `alinhamentoExcentrica.ts`.
  */
 
-const RED = 'fam_krona_esgoto_reducao_excentrica';
-const LUVA_RED = 'fam_krona_soldavel_luva_reducao';
-const TUBO_ESG = 'fam_krona_esgoto_tubo_corte';
+const RED = 'fam_pvc_esgoto_reducao_excentrica';
+const LUVA_RED = 'fam_pvc_soldavel_luva_reducao';
+const TUBO_ESG = 'fam_pvc_esgoto_tubo_corte';
 
 const familia = (id: string): Familia => {
   const f = (BIBLIOTECA_MEP as Familia[]).find((x) => x.id === id);
@@ -141,7 +141,7 @@ describe('luva de redução soldável (concêntrica): sem deslocamento e com rec
   });
 
   it('o resto das peças segue com recuo limitado a 0 (luva comum de duas bocas)', () => {
-    const luva = familia('fam_krona_soldavel_luva');
+    const luva = familia('fam_pvc_soldavel_luva');
     const pos = posicionarConexao(luva, [0, 0, 0], { tipo: 'luva', familiaId: luva.id, direcoes: [[-1, 0, 0], [1, 0, 0]], diametros: [25, 25] });
     expect(pos?.recuos.every((r) => r >= 0)).toBe(true);
   });
@@ -150,9 +150,9 @@ describe('luva de redução soldável (concêntrica): sem deslocamento e com rec
 describe('alinhamento editável por tipo de tubulação', () => {
   it('o esgoto da Krona declara fundo por padrão e o soldável não declara o campo (luva concêntrica)', () => {
     expect(tipoDaFamiliaDeTubo(TUBO_ESG)?.alinhamentoExcentrica).toBe('fundo');
-    expect(TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel')?.alinhamentoExcentrica).toBeUndefined();
+    expect(TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel')?.alinhamentoExcentrica).toBeUndefined();
     expect(tipoTemAlinhamentoExcentrica(TUBO_ESG)).toBe(true);
-    expect(tipoTemAlinhamentoExcentrica('fam_krona_soldavel_tubo_corte')).toBe(false);
+    expect(tipoTemAlinhamentoExcentrica('fam_pvc_soldavel_tubo_corte')).toBe(false);
   });
 
   it('trocar o campo do tipo muda o lado da posição sem passar alinhamento explícito', () => {
@@ -164,6 +164,6 @@ describe('alinhamento editável por tipo de tubulação', () => {
   });
 
   it('tipo sem o campo recusa a troca (o painel não mostra o seletor)', () => {
-    expect(definirAlinhamentoExcentrica('fam_krona_soldavel_tubo_corte', 'topo')).toBe(false);
+    expect(definirAlinhamentoExcentrica('fam_pvc_soldavel_tubo_corte', 'topo')).toBe(false);
   });
 });

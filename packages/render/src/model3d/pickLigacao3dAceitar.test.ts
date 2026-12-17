@@ -8,7 +8,7 @@ describe('pickLigacao3d com filtro de portas livres', () => {
   it('só considera as ligações aceitas pelo filtro e devolve null quando nenhuma passa', () => {
     const p = createEmptyProject('pick-alca');
     const lv = p.levels[0]!.id;
-    const fam = familiaDaBiblioteca('fam_krona_esgoto_tubo_corte')!;
+    const fam = familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte')!;
     applyCommand(p, { type: 'upsertFamily', family: structuredClone(fam) });
     const tubo = trechoDeTubo([0, 0, 1], [2, 0, 1], fam, 100, { id: 'tubo1', levelId: lv })!;
     applyCommand(p, { type: 'addComponent', component: tubo });

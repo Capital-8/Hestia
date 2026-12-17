@@ -139,7 +139,7 @@ describe('circulação pelo canal de ações', () => {
       id: rampa.id,
       kind: 'ramp',
       levelId: 'lv_0',
-      typeId: 'rmt_nbr9050',
+      typeId: 'rmt_concreto_padrao',
       topLevelId: 'lv_1',
       shape: 'straight',
       inputMode: 'slope',

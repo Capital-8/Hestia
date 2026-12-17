@@ -89,7 +89,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
   });
 
   it('ComponentTool atualiza prévia ao vivo sem mover o cursor em planta, corte e 3D e grava inclinação em X após 5 Espaços', () => {
-    for (const famId of ['fam_eletrica_curva90', 'fam_krona_esgoto_te', 'fam_caixa_passagem']) {
+    for (const famId of ['fam_eletrica_curva90', 'fam_pvc_esgoto_te', 'fam_caixa_passagem']) {
       const ctx = makeEnv();
       const fam = familiaDaBiblioteca(famId)!;
       ctx.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
@@ -179,7 +179,7 @@ describe('Rotação em 3 eixos com Espaço e prévia ao vivo em planta, corte e 
 
   it('PecaLinhaTool atualiza o fantasma 3D ao vivo ao pressionar Espaço sem mover o mouse', () => {
     const ctx = makeEnv();
-    const famTubo = familiaDaBiblioteca('fam_krona_soldavel_tubo_corte')!;
+    const famTubo = familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte')!;
     const famReg = familiaDaBiblioteca('fam_agua_fria_registro_gaveta')!;
     ctx.store.exec({ type: 'upsertFamily', family: structuredClone(famTubo) });
     ctx.store.exec({ type: 'upsertFamily', family: structuredClone(famReg) });

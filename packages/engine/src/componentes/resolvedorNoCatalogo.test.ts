@@ -4,7 +4,7 @@ import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 
 /* Resolvedor de nó casado com o catálogo da série (ficha catálogo): peça inexistente na bitola vira motivo estruturado. */
 
-const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'krona_esgoto')!;
+const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_esgoto')!;
 
 const ok = (s: SolucaoNo) => {
   if (s.status !== 'ok') throw new Error(`esperava ok, veio ${s.status}`);

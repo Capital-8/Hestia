@@ -163,7 +163,7 @@ describe('M22 — plano de trabalho sob o cursor e traçado no 3D', () => {
 
   it('TuboTool em 3D: traça em superfície, trava Z com Ctrl, aceita comprimento digitado e mostra preview3d', () => {
     const ctx = makeEnv();
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     const tubo = tool('tubo', ctx.env);
 
     const p1 = ptr3d([1, 1, 6], [0, 0, -1], {
@@ -185,7 +185,7 @@ describe('M22 — plano de trabalho sob o cursor e traçado no 3D', () => {
     expect(tubo.preview3d?.().some((s) => s.dashed && Math.abs(s.b[2] - 2.4) < 1e-4)).toBe(true);
     tubo.click(p2Ctrl);
 
-    const criados = comps(ctx).filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+    const criados = comps(ctx).filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
     expect(criados).toHaveLength(1);
     expect(criados[0]!.z).toBeCloseTo(2.4, 5);
     expect(criados[0]!.values?.L).toBeCloseTo(3000, 1);
@@ -194,13 +194,13 @@ describe('M22 — plano de trabalho sob o cursor e traçado no 3D', () => {
     const p3 = ptr3d([4, 3, 6], [0, 0, -1], { ctrl: true });
     tubo.move(p3);
     expect(tubo.type('1.5')).toBe(true);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte')).toHaveLength(2);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte')).toHaveLength(2);
     expect(errosDeRede(ctx)).toHaveLength(0);
   });
 
   it('LigarTool e PecaLinhaTool em 3D conectam pontas, inserem registro no tubo e passam em 0 erros de rede', () => {
     const ctx = makeEnv();
-    ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     const tubo = tool('tubo', ctx.env);
     tubo.click(ptr3d([1, 2, 6], [0, 0, -1], { superficies3d: [{ elementId: 's1', ponto: [1, 2, 1.0], distancia: 5 }] }));
     tubo.click(ptr3d([3, 2, 6], [0, 0, -1], { ctrl: true }));
@@ -220,7 +220,7 @@ describe('M22 — plano de trabalho sob o cursor e traçado no 3D', () => {
     ligar.tab();
     ligar.confirm();
 
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte').length).toBeGreaterThanOrEqual(3);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte').length).toBeGreaterThanOrEqual(3);
 
     // PecaLinhaTool: insere registro de gaveta sobre trecho 1..3 em Z=1.0
     ctx.env.options().pecaLinhaFamilyId = 'fam_agua_fria_registro_gaveta';

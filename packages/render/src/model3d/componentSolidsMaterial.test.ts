@@ -24,10 +24,10 @@ const materiais = (p: Project): string[] => {
 
 describe('material dos corpos no projeto', () => {
   it('tubo de esgoto da Krona: PVC branco, sem madeira', () => {
-    expect(materiais(projetoCom('fam_krona_esgoto_tubo', 'dn100'))).toEqual(['comp_pvc_branco']);
+    expect(materiais(projetoCom('fam_pvc_esgoto_tubo', 'dn100'))).toEqual(['comp_pvc_branco']);
   });
   it('joelho soldável da Krona: PVC marrom', () => {
-    expect(materiais(projetoCom('fam_krona_soldavel_joelho90', 'dn25'))).toEqual(['comp_pvc_marrom']);
+    expect(materiais(projetoCom('fam_pvc_soldavel_joelho90', 'dn25'))).toEqual(['comp_pvc_marrom']);
   });
   it('perfil estrutural: o material de aço do próprio projeto (id mat_aco, editável pelo usuário)', () => {
     const f = BIBLIOTECA_MEP.find((x) => x.id === 'fam_perfil_i');

@@ -22,8 +22,8 @@ import { planejarEncaixeDoTuboNaPorta, planejarTrocaDeDnDaPeca, planejarTrocaDeD
 
 const TUBO_ESGOTO = 'fam_tubo_esgoto';
 const RED_ESGOTO = 'fam_esgoto_reducao';
-const TUBO_SOLDAVEL = 'fam_krona_soldavel_tubo_corte';
-const RED_SOLDAVEL = 'fam_krona_soldavel_luva_reducao';
+const TUBO_SOLDAVEL = 'fam_pvc_soldavel_tubo_corte';
+const RED_SOLDAVEL = 'fam_pvc_soldavel_luva_reducao';
 const FAM_APARELHO = 'fam_teste_entrada_1_2';
 const RED_APARELHO = 'fam_teste_red_20_15';
 
@@ -166,7 +166,7 @@ describe('encaixe automático de DN em qualquer porta de ligação', () => {
     garantir(store, TUBO_SOLDAVEL);
     store.exec({ type: 'upsertFamily', family: structuredClone(familiaAparelho()) });
     store.exec({ type: 'upsertFamily', family: familiaReducao20x15() });
-    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'krona_soldavel', edicao: { regras: { reducao: RED_APARELHO } } });
+    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'pvc_soldavel', edicao: { regras: { reducao: RED_APARELHO } } });
     const aparelho = addComponente(store, 'ap_1', FAM_APARELHO, { DN: 15, L: 100, P: 100, A: 20 }, 1, 1, 0.2, 'entrada15');
     const porta = portaDo(store, aparelho.id, 'agua');
     const { tuboId, ligacaoTubo } = criarTuboAtePorta(store, 'tb_ap', TUBO_SOLDAVEL, 20, porta);

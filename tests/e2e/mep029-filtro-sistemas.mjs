@@ -26,9 +26,9 @@ try {
     await page.evaluate(() => {
       const { model, editor, useUi } = window.__hestia;
       const nivel = useUi.getState().levelId;
-      for (const f of ['fam_krona_esgoto_tubo_corte', 'fam_tomada']) editor.store.exec({ type: 'upsertFamily', family: structuredClone(model.familiaDaBiblioteca(f)) });
+      for (const f of ['fam_pvc_esgoto_tubo_corte', 'fam_tomada']) editor.store.exec({ type: 'upsertFamily', family: structuredClone(model.familiaDaBiblioteca(f)) });
       const mk = (id, f, x, y, extra = {}) => ({ id, kind: 'component', familyId: f, typeId: model.familiaDaBiblioteca(f).tipos[0]?.id ?? null, levelId: nivel, x, y, z: 0, rotation: 0, mirrored: false, mark: id, ...extra });
-      editor.store.exec({ type: 'addComponent', component: mk('es1', 'fam_krona_esgoto_tubo_corte', 2, 2, { values: { L: 2000 } }) });
+      editor.store.exec({ type: 'addComponent', component: mk('es1', 'fam_pvc_esgoto_tubo_corte', 2, 2, { values: { L: 2000 } }) });
       editor.store.exec({ type: 'addComponent', component: mk('tom1', 'fam_tomada', 4, 2) });
       editor.store.exec({ type: 'addCircuitoEletrico', circuito: { id: 'c2', nome: 'C2', tipo: 'tomadas_uso_geral', tensao: 127, cor: '#d9480f', pontos: [{ componenteId: 'tom1', potenciaVA: 600 }] } });
       editor.setViewport({ ...editor.viewport(), cx: 3, cy: 2, zoom: 160 });

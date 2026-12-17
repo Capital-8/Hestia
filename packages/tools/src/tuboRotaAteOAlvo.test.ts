@@ -15,9 +15,9 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * tipo; vertical (subir ou descer) + horizontais; L máximo pede ponto intermediário; declividade mantém o tubo reto inclinado.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const TE = 'fam_krona_esgoto_te';
-const JOELHO = 'fam_krona_esgoto_joelho90';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const TE = 'fam_pvc_esgoto_te';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
 const CORRUGADO = 'fam_eletroduto_corrugado_amarelo';
 type Ctx = ReturnType<typeof makeEnv>;
 
@@ -190,7 +190,7 @@ describe('alvo no MEIO de outro tubo', () => {
     opcoesTubo.dn = 100;
     clickAt(t, 2, 0);
     clickAt(t, 2, 3);
-    expect(daFamilia(ctx, 'fam_krona_esgoto_reducao_excentrica').length).toBeGreaterThanOrEqual(1);
+    expect(daFamilia(ctx, 'fam_pvc_esgoto_reducao_excentrica').length).toBeGreaterThanOrEqual(1);
     expect(daFamilia(ctx, TE)).toHaveLength(2);
   });
 
@@ -306,7 +306,7 @@ describe('tipos que não derivam: bloqueio com motivo e sugestão de caixa', () 
     expect(semDerivacao(CORRUGADO, null, 'eletroduto')?.sugestao).toMatch(/caixa/);
     expect(semDerivacao(FAMILIA_ELETRODUTO, tipoDaFamiliaDeTubo(FAMILIA_ELETRODUTO)?.regras ?? null, 'eletroduto')?.motivo).toMatch(/não tem tê/);
     expect(semDerivacao(ESG, tipoDaFamiliaDeTubo(ESG)?.regras ?? null, 'esgoto')).toBeNull();
-    expect(semDerivacao('fam_krona_soldavel_tubo_corte', tipoDaFamiliaDeTubo('fam_krona_soldavel_tubo_corte')?.regras ?? null, 'agua_fria')).toBeNull();
+    expect(semDerivacao('fam_pvc_soldavel_tubo_corte', tipoDaFamiliaDeTubo('fam_pvc_soldavel_tubo_corte')?.regras ?? null, 'agua_fria')).toBeNull();
   });
 });
 

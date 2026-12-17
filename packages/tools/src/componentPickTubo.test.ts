@@ -9,7 +9,7 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
  * pela ferramenta Tubo, em ângulo reto e em diagonal.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 const MPP = 0.01;
 
 beforeEach(() => {

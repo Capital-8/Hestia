@@ -43,7 +43,7 @@ try {
       const { editor, useUi } = window.__hestia;
       editor.setViewport({ ...editor.viewport(), cx: 3.5, cy: 1.6, zoom: 120 });
       editor.setTool('tubo');
-      useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_krona_soldavel_tubo_corte' } }));
+      useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_soldavel_tubo_corte' } }));
     });
     await page.waitForTimeout(200);
     await clicaMundo(3.0, 0.3);
@@ -54,7 +54,7 @@ try {
 
     const res = await page.evaluate(() => {
       const comps = Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component');
-      const t = comps.find((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+      const t = comps.find((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
       return { n: comps.length, x: t?.x, y: t?.y, z: t?.z, L: t?.values?.L, inc: t?.inclinacao?.[0] };
     });
     rep.check('prumada criada no corte', res.n === 1 && Math.abs((res.L ?? 0) - 2500) < 25, JSON.stringify(res));
@@ -77,7 +77,7 @@ try {
       const p = editor.store.project;
       const comps = Object.values(p.elements).filter((e) => e.kind === 'component');
       const regs = comps.filter((c) => c.familyId === 'fam_agua_fria_registro_gaveta');
-      const tubos = comps.filter((c) => c.familyId === 'fam_krona_soldavel_tubo_corte');
+      const tubos = comps.filter((c) => c.familyId === 'fam_pvc_soldavel_tubo_corte');
       const errosRede = engine.diagnosticarRede(p).filter((d) =>
         ['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida'].includes(d.codigo),
       );

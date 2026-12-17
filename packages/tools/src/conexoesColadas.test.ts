@@ -11,8 +11,8 @@ import { trocarBitolaDoTubo } from './trocaBitolaAplicar.ts';
  * com alerta. Casos do dono: soldável Krona DN 25 -> 32 e o equivalente no esgoto.
  */
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 type Ctx = ReturnType<typeof makeEnv>;
 type V2 = [number, number];
 
@@ -78,10 +78,10 @@ describe('caso do dono: soldável DN 25 saindo de um joelho, trecho trocado para
     trocarBitolaDoTubo(ctx.env, segundo.id, 32);
     const curto = tubos(ctx, SOL).find((c) => c.id.includes('_tubo_')) as Component;
     expect(L(curto)).toBeGreaterThanOrEqual(10 - 1e-6);
-    const joelho = comps(ctx).find((c) => c.familyId === 'fam_krona_soldavel_joelho90') as Component;
+    const joelho = comps(ctx).find((c) => c.familyId === 'fam_pvc_soldavel_joelho90') as Component;
     const vizinhosDoJoelho = Object.values(joelho.ligacoes ?? {}).map((x) => x.componenteId);
     expect(vizinhosDoJoelho).toContain(curto.id);
-    const luva = comps(ctx).find((c) => c.familyId === 'fam_krona_soldavel_luva_reducao') as Component;
+    const luva = comps(ctx).find((c) => c.familyId === 'fam_pvc_soldavel_luva_reducao') as Component;
     expect(Object.values(curto.ligacoes ?? {}).map((x) => x.componenteId).sort()).toEqual([joelho.id, luva.id].sort());
   });
 
@@ -195,7 +195,7 @@ describe('redução entre dois joelhos e falta de espaço', () => {
 });
 
 describe('pares diretos configuráveis (padrão: nenhum)', () => {
-  const tipo = TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel') as { paresDiretos: readonly ParDireto[] };
+  const tipo = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel') as { paresDiretos: readonly ParDireto[] };
   const original = tipo.paresDiretos;
   afterEach(() => { tipo.paresDiretos = original; });
 
@@ -223,7 +223,7 @@ describe('pares diretos configuráveis (padrão: nenhum)', () => {
 });
 
 describe('mínimo por tipo no traçado novo (redução, curva e tê vizinhos)', () => {
-  const tipo = TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel') as { trechoMinimoEntreConexoes: number };
+  const tipo = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel') as { trechoMinimoEntreConexoes: number };
   const original = tipo.trechoMinimoEntreConexoes;
   afterEach(() => { tipo.trechoMinimoEntreConexoes = original; });
 

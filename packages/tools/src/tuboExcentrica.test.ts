@@ -13,11 +13,11 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * (sem deslocamento) e a ponta do DN maior entra na bolsa grande (recuo negativo, tubo alongado).
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED = 'fam_krona_esgoto_reducao_excentrica';
-const LUVA_RED = 'fam_krona_soldavel_luva_reducao';
-const TE = 'fam_krona_esgoto_te';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED = 'fam_pvc_esgoto_reducao_excentrica';
+const LUVA_RED = 'fam_pvc_soldavel_luva_reducao';
+const TE = 'fam_pvc_esgoto_te';
 const ALINHAMENTOS = ['fundo', 'topo'] as const;
 type Ctx = ReturnType<typeof makeEnv>;
 type Trecho = [dn: number, a: [number, number], b: [number, number]];
@@ -145,7 +145,7 @@ for (const alinhamento of ALINHAMENTOS) {
       desenhar(ctx, [[100, [0, 0], [1, 0]]]);
       cadeia(ctx, 75, [[1, 0], [2, 0], [2, 1]]);
       expect(daFamilia(ctx, RED)).toHaveLength(1);
-      expect(daFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+      expect(daFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
       expect(rede(ctx)).toEqual([]);
     });
 

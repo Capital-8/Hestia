@@ -99,8 +99,8 @@ describe('Corrigir tudo que for seguro', () => {
   });
 
   it('o tampão não entra no Corrigir tudo (decisão do usuário)', () => {
-    const fam = structuredClone(familiaDaBiblioteca('fam_krona_soldavel_tubo_corte')!);
-    const tampao = structuredClone(familiaDaBiblioteca('fam_krona_soldavel_tampao')!);
+    const fam = structuredClone(familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte')!);
+    const tampao = structuredClone(familiaDaBiblioteca('fam_pvc_soldavel_tampao')!);
     const tubo: Component = { id: 't0', kind: 'component', familyId: fam.id, typeId: null, levelId: 'lv_0', order: 0, x: 0, y: 0, z: 0.5, rotation: 0, inclinacao: [Math.PI / 2, 0], mirrored: false, mark: '', values: { L: 1000, DN: 25 } };
     const s = new ProjectStore({ ...createEmptyProject('t'), componentFamilies: { [fam.id]: fam, [tampao.id]: tampao }, elements: { t0: tubo } });
     const itens = itensDaRede(s.project, (d) => d.codigo);

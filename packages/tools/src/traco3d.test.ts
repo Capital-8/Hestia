@@ -12,7 +12,7 @@ import {
 } from '@hestia/model';
 import { faceDaSuperficie, inferirTraco3d, lerCoordenadaRelativa, projetarNoPlano } from './traco3d.ts';
 
-const FAMILIA = 'fam_krona_soldavel_tubo_corte';
+const FAMILIA = 'fam_pvc_soldavel_tubo_corte';
 
 function projetoComTubos(tubos: Array<[number, number, number, number, number, number]>) {
   const store = new ProjectStore(createEmptyProject('t'));

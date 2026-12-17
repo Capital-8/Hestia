@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { resolverFamilia, resolverFamiliaEmCache } from './resolver.ts';
 
 describe('resolverFamiliaEmCache', () => {
-  const te = familiaDaBiblioteca('fam_krona_esgoto_te')!;
+  const te = familiaDaBiblioteca('fam_pvc_esgoto_te')!;
 
   it('devolve o mesmo resultado que resolverFamilia, sem refazer a conta na segunda vez', () => {
     const entrada = { valores: { DN: 100, L: 1000 } };
@@ -22,6 +22,6 @@ describe('resolverFamiliaEmCache', () => {
   });
 
   it('a mesma família da biblioteca é o mesmo objeto (o cache por objeto vale entre chamadas)', () => {
-    expect(familiaDaBiblioteca('fam_krona_esgoto_te')).toBe(te);
+    expect(familiaDaBiblioteca('fam_pvc_esgoto_te')).toBe(te);
   });
 });

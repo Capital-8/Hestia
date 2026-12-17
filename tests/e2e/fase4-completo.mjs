@@ -21,7 +21,7 @@ const shot = (nome) => page.screenshot({ path: `${OUT}/${nome}.png` });
 const info = (msg) => console.log(`  info  ${msg}`);
 const naoVerificado = (passo, motivo) => { console.log(`  NAO-VERIFICADO ${passo}: ${motivo}`); };
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z, lig: e.ligacoesLigadas ?? [] })));
 const snapshot = () => page.evaluate(() => JSON.stringify(window.__hestia.editor.store.project.elements));
 const status = () => page.evaluate(() => { const s = window.__hestia.useUi.getState().status; return typeof s === 'string' ? s : JSON.stringify(s ?? ''); });

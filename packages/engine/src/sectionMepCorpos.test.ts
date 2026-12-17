@@ -12,8 +12,8 @@ import { trechoDeTubo } from './componentes/orientarSegmento.ts';
 describe('P5a — corpos MEP em corte e elevação', () => {
   it('tubo e conexão aparecem em corposNoCorte no corte (cut) e na elevação além do plano (beyond)', () => {
     const p = createEmptyProject('p5a');
-    const fTubo = familiaDaBiblioteca('fam_krona_esgoto_tubo_corte')!;
-    const fJoe = familiaDaBiblioteca('fam_krona_esgoto_joelho90')!;
+    const fTubo = familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte')!;
+    const fJoe = familiaDaBiblioteca('fam_pvc_esgoto_joelho90')!;
     p.componentFamilies = { [fTubo.id]: structuredClone(fTubo), [fJoe.id]: structuredClone(fJoe) };
     const lv = p.levels[0]!.id;
 

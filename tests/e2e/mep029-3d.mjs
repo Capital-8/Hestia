@@ -91,7 +91,7 @@ try {
       const { editor, useUi } = window.__hestia;
       editor.setTool('tubo');
       useUi.setState((s) => ({
-        options: { ...s.options, componentFamilyId: 'fam_krona_soldavel_tubo_corte', tuboDeclividade: 0 },
+        options: { ...s.options, componentFamilyId: 'fam_pvc_soldavel_tubo_corte', tuboDeclividade: 0 },
       }));
     });
     await page.waitForTimeout(150);
@@ -121,7 +121,7 @@ try {
     const res = await page.evaluate(
       (zPrevia) => {
         const tubos = Object.values(window.__hestia.editor.store.project.elements).filter(
-          (e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte',
+          (e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte',
         );
         return { n: tubos.length, z: tubos[0]?.z ?? null, L: tubos[0]?.values?.L ?? null, prevZ: zPrevia };
       },
@@ -136,7 +136,7 @@ try {
     await page.evaluate(() => {
       const { editor, engine, model, useUi } = window.__hestia;
       const p = editor.store.project;
-      const fam = p.componentFamilies?.['fam_krona_soldavel_tubo_corte'] ?? model.familiaDaBiblioteca('fam_krona_soldavel_tubo_corte');
+      const fam = p.componentFamilies?.['fam_pvc_soldavel_tubo_corte'] ?? model.familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte');
       if (!p.componentFamilies?.[fam.id]) editor.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
       const tubo1 = Object.values(p.elements).find((e) => e.kind === 'component' && e.familyId === fam.id);
       const dn = Number(tubo1?.values?.DN ?? 50);
@@ -162,7 +162,7 @@ try {
       ({ s1, s2 }) => {
         const { editor, engine } = window.__hestia;
         const p = editor.store.project;
-        const tubos = Object.values(p.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte').length;
+        const tubos = Object.values(p.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte').length;
         const errosRede = engine.diagnosticarRede(p).filter((d) =>
           ['conexao_afastada', 'incompativel', 'ligacao_incompativel', 'conexoes_coladas', 'conexao_invalida'].includes(d.codigo),
         );

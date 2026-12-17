@@ -22,12 +22,12 @@ const rep = makeReporter();
 const shot = (nome) => page.screenshot({ path: `${OUT}/${nome}.png` });
 const info = (msg) => console.log(`  info  ${msg}`);
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED = 'fam_krona_esgoto_reducao_excentrica';
-const LUVA_RED = 'fam_krona_soldavel_luva_reducao';
-const TE = 'fam_krona_esgoto_te';
-const JOE = 'fam_krona_esgoto_joelho90';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED = 'fam_pvc_esgoto_reducao_excentrica';
+const LUVA_RED = 'fam_pvc_soldavel_luva_reducao';
+const TE = 'fam_pvc_esgoto_te';
+const JOE = 'fam_pvc_esgoto_joelho90';
 const DX = 13.07; // mm, (De - Db) / 2 do catálogo para 100 x 75 (CONFERIR no catálogo)
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z, lig: Object.values(e.ligacoes ?? {}).map((l) => l.componenteId) })));
 const extremos = (id) => page.evaluate((id) => {
