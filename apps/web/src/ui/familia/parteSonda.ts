@@ -18,8 +18,8 @@ type Traduzir = (k: keyof Dict, a?: Record<string, string | number>) => string;
 function itemDoClique(sonda: SondaClique3D, corpos: readonly CorpoResolvido[], pecas: readonly PecaResolvida[]): { tipo: 'corpo' | 'peca'; id: string } | null {
   if (corpos.length > 0) {
     const corpo = sonda.indiceCorpo == null ? undefined : corpos[sonda.indiceCorpo];
-    const maisPertoQuePeca = sonda.distanciaPeca == null || (sonda.distanciaCorpo ?? Number.POSITIVE_INFINITY) <= sonda.distanciaPeca;
-    return corpo !== undefined && maisPertoQuePeca ? { tipo: 'corpo', id: corpo.id } : null;
+    // As partes de um móvel com corpos são os corpos: a peça de lista de corte que fica na frente não rouba o clique.
+    return corpo !== undefined ? { tipo: 'corpo', id: corpo.id } : null;
   }
   const peca = sonda.indicePeca === null ? undefined : pecas[sonda.indicePeca];
   return peca === undefined ? null : { tipo: 'peca', id: peca.id };
@@ -28,10 +28,9 @@ function itemDoClique(sonda: SondaClique3D, corpos: readonly CorpoResolvido[], p
 /** Clique no 3D: seleciona a parte e leva a faixa para a aba dela. Devolve `true` quando tratou o clique. */
 export function tratarSondaParte(sonda: SondaClique3D, partes: readonly ParteMovel[], corpos: readonly CorpoResolvido[], pecas: readonly PecaResolvida[]): boolean {
   const st = useFamilia.getState();
-  console.log('DBG entrou', st.modo3d, st.familia().caixaria !== undefined, sonda.somar);
   if (st.modo3d !== 'selecionar' || st.familia().caixaria !== undefined || sonda.somar) return false;
   const item = itemDoClique(sonda, corpos, pecas);
-  console.log('DBG sonda', JSON.stringify({ ic: sonda.indiceCorpo, dc: sonda.distanciaCorpo, ip: sonda.indicePeca, dp: sonda.distanciaPeca, item }));
+  console.log('DBG', JSON.stringify({ ic: sonda.indiceCorpo, ip: sonda.indicePeca, nc: corpos.length, item, modo: st.modo3d, cx: st.familia().caixaria !== undefined }));
   if (item === null) return false;
   const parte = parteDoItem(partes, item.tipo, item.id);
   if (parte === undefined) return false;
