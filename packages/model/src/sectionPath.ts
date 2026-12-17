@@ -262,3 +262,35 @@ function isJogGroup(list: readonly Vec2[], i: number): boolean {
   if (!u12 || !u23 || !u34) return false;
   return Math.abs(cross2(d12, n)) < 1e-4 && Math.abs(cross2(d34, n)) < 1e-4 && Math.abs(dot(u, u23)) > 1 - 1e-6 && dot(u12, u34) < -1 + 1e-4;
 }
+
+/**
+ * Comprimento digitado de um trecho: a ponta da frente do trecho `segmentIndex` vai para `length` na direção atual dele,
+ * e o resto da linha acompanha (translação rígida). A ponta `a` nunca muda; `movedB` diz se a ponta `b` se moveu.
+ * Devolve null se o trecho não existe ou o comprimento não é positivo.
+ */
+export function setSectionSegmentLength(
+  a: Vec2,
+  b: Vec2,
+  vertices: readonly Vec2[] | undefined,
+  segmentIndex: number,
+  length: number,
+): { a: Vec2; b: Vec2; vertices: Vec2[]; movedB: boolean } | null {
+  const path = sectionPathPoints(a, b, vertices);
+  if (!Number.isInteger(segmentIndex) || segmentIndex < 0 || segmentIndex + 1 >= path.length) return null;
+  if (!Number.isFinite(length) || length < SECTION_MIN_LENGTH) return null;
+  const p = path[segmentIndex]!, q = path[segmentIndex + 1]!;
+  const d = sub(q, p);
+  const l = Math.hypot(d.x, d.y);
+  const dir = l < 1e-9 ? { x: 1, y: 0 } : { x: d.x / l, y: d.y / l };
+  const newQ = add(p, mul(dir, length));
+  const delta = sub(newQ, q);
+  const next = path.map((v, k) => (k > segmentIndex ? add(v, delta) : { ...v }));
+  next[segmentIndex + 1] = newQ;
+  const last = path[path.length - 1]!, nextLast = next[next.length - 1]!;
+  return {
+    a: { ...next[0]! },
+    b: { ...nextLast },
+    vertices: next.slice(1, -1).map((v) => ({ ...v })),
+    movedB: dist(last, nextLast) > 1e-9,
+  };
+}

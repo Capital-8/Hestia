@@ -45,6 +45,8 @@ export interface GripHold {
   drag(p: PointerInfo, snap: (extra: Partial<InferContext>) => Vec2): PreviewItem[];
   /** Ao soltar: grava a mudança; sem arrasto, um vértice de contorno vai para o foco. */
   release(p: PointerInfo, setFocus: (f: GripFocus) => void): void;
+  /** Distância digitada (Enter) durante o arraste: a alça grava o valor na direção atual. `false` recusa o número. */
+  type?(text: string): boolean;
 }
 
 /**

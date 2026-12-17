@@ -457,6 +457,8 @@ export class SelectTool extends ToolBase {
   }
 
   override inputPrompt(): string | null {
+    // Alça de linha de corte arrastada: o número digitado é a distância (como nas paredes e polilinhas).
+    if (this.mode === 'grip' && this.hold?.type) return this.t('tl_inp_length');
     if (this.mode !== 'idle') return null;
     if (this.singleWall()) return this.t('tl_inp_wall_length');
     if (this.singleBeam()) return this.t('tl_inp_beam_length');
@@ -474,6 +476,7 @@ export class SelectTool extends ToolBase {
 
   /** Digitar o comprimento: mantém a extremidade `a` e move `b` ao longo do eixo; para paredes, vizinhas em `b` acompanham. */
   override type(text: string): boolean {
+    if (this.mode === 'grip' && this.hold?.type) return this.hold.type(text);
     const w = this.singleWall();
     const beam = w ? null : this.singleBeam();
     if (!w && !beam) return false;
