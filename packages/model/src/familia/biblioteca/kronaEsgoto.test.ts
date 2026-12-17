@@ -46,7 +46,7 @@ describe('esgoto Krona: cadastro', () => {
     for (const x of KRONA_ESGOTO_FAMILIAS) {
       expect(x.disciplina).toBe('hidrossanitario');
       expect(validarFamilia(x).filter((p) => p.nivel === 'erro')).toEqual([]);
-      expect(x.descricao.length).toBeGreaterThan(0);
+      expect(x.descricao ?? '').not.toBe('');
       expect(x.descricao).not.toMatch(/Krona/);
       expect(x.descricao).toMatch(/Não afirma conformidade/);
     }
