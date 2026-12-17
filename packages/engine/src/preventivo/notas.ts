@@ -28,7 +28,13 @@ export type ChaveNotaPreventivo =
   | 'incendio.placaSaida.altura'
   | 'incendio.fuga.distanciaMax'
   | 'incendio.fuga.larguraMinSaida'
-  | 'incendio.fuga.larguraMinRota';
+  | 'incendio.fuga.larguraMinRota'
+  | 'incendio.gas.afastamentoPorta'
+  | 'incendio.gas.afastamentoJanela'
+  | 'incendio.gas.afastamentoRalo'
+  | 'incendio.ventilacao.areaMinima'
+  | 'incendio.suporteExtintor.alturaMin'
+  | 'incendio.suporteExtintor.alturaMax';
 
 /** Valor da nota do projeto (ou o padrão). Valor ausente, não numérico ou negativo cai no padrão; nunca lança. */
 export function notaPreventivo(p: Pick<Project, 'notasProjeto'>, chave: ChaveNotaPreventivo): number {

@@ -36,14 +36,14 @@ describe('preset Preventivo como configuração', () => {
     expect(p.categoryDiscipline).toBeUndefined();
   });
 
-  it('cria a disciplina (nome, cor) e manda as 7 categorias de incêndio para ela; idempotente', () => {
+  it('cria a disciplina (nome, cor) e manda as 10 categorias de incêndio para ela; idempotente', () => {
     const p = createEmptyProject('t');
-    expect(aplicarPresetPreventivo(p)).toBe(8);
+    expect(aplicarPresetPreventivo(p)).toBe(11);
     expect(disciplinasDoProjeto(p).find((d) => d.id === 'preventivo')).toEqual({ id: 'preventivo', name: 'Preventivo de incêndio', color: PRESET_PREVENTIVO.cor });
     for (const id of PRESET_PREVENTIVO.categoriasDePeca) expect(p.categoryDiscipline?.[chaveDePeca(id)]).toBe('preventivo');
     expect(p.categoryDiscipline?.['peca:gas']).toBeUndefined();
     expect(aplicarPresetPreventivo(p)).toBe(0);
-    for (const f of ['fam_inc_extintor_co2', 'fam_inc_hidrante_mangotinho', 'fam_inc_sprinkler_pendente', 'fam_inc_detector_temperatura', 'fam_inc_central_alarme', 'fam_inc_bloco_emergencia', 'fam_inc_placa_saida']) {
+    for (const f of ['fam_inc_extintor_co2', 'fam_inc_hidrante_mangotinho', 'fam_inc_sprinkler_pendente', 'fam_inc_detector_temperatura', 'fam_inc_central_alarme', 'fam_inc_bloco_emergencia', 'fam_inc_placa_saida', 'fam_inc_abrigo_gas', 'fam_inc_ventilacao_permanente', 'fam_inc_suporte_extintor']) {
       expect(disciplineOfElement(comp('x', f) as Element, p), f).toBe('preventivo');
     }
     // A tubulação de incêndio continua na hidráulica; peça de outro tipo não muda.
@@ -87,7 +87,7 @@ describe('planta do preventivo', () => {
     const nivel = s.project.levels[0]!;
     const plano = planejarPlantaPreventivo(s.project, nivel.id, 'pt', 'pv_prev')!;
     expect(plano.criada).toBe(true);
-    expect(plano.antes!.length).toBe(8);
+    expect(plano.antes!.length).toBe(11);
     expect(plano.nome).toBe(`${nivel.name} - Preventivo de incêndio`);
     s.transaction('x', () => {
       for (const c of plano.antes!) s.exec(c);

@@ -37,6 +37,9 @@ export const CATEGORIAS_DE_PECA: readonly CategoriaDePeca[] = [
   { id: 'alarme', nome: 'Alarme', familias: ['fam_inc_acionador_manual', 'fam_inc_avisador_sonoro', 'fam_inc_central_alarme'] },
   { id: 'emergencia', nome: 'Iluminação de emergência', familias: ['fam_inc_bloco_emergencia'] },
   { id: 'placas', nome: 'Placas de sinalização', familias: ['fam_inc_placa_saida', 'fam_inc_placa_extintor', 'fam_inc_placa_hidrante', 'fam_inc_placa_alarme', 'fam_inc_placa_seta'] },
+  { id: 'abrigoGas', nome: 'Abrigo de gás', familias: ['fam_inc_abrigo_gas'] },
+  { id: 'ventilacaoPermanente', nome: 'Ventilação permanente', familias: ['fam_inc_ventilacao_permanente'] },
+  { id: 'suporteExtintor', nome: 'Suportes de extintor', familias: ['fam_inc_suporte_extintor'] },
   { id: 'gas', nome: 'Rede de gás', familias: ['fam_tubo_gas', 'fam_gas_joelho90', 'fam_gas_joelho45', 'fam_gas_te', 'fam_gas_luva', 'fam_gas_uniao', 'fam_gas_reducao', 'fam_gas_registro', 'fam_gas_ponto', 'fam_prumada_gas'] },
 ];
 

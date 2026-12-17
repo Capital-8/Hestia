@@ -20,7 +20,7 @@ function volume(positions: number[], indices: number[]): number {
   return v;
 }
 
-/** Menor número de ligações esperado por família: tampão, ralos, difusores, terminais e pontos têm uma; extintor e placa, nenhuma. */
+/** Menor número de ligações esperado por família: tampão, ralos, difusores, terminais e pontos têm uma; extintor, placa, ventilação e suporte, nenhuma. */
 const MINIMO_LIGACOES: ReadonlyArray<{ quando: (id: string) => boolean; minimo: number }> = [
   { quando: (id) => id.endsWith('tampao'), minimo: 1 },
   {
@@ -31,7 +31,7 @@ const MINIMO_LIGACOES: ReadonlyArray<{ quando: (id: string) => boolean; minimo: 
     minimo: 1,
   },
   { quando: (id) => id === 'fam_grelha', minimo: 1 },
-  { quando: (id) => id.startsWith('fam_inc_extintor') || id.startsWith('fam_inc_placa'), minimo: 0 },
+  { quando: (id) => id.startsWith('fam_inc_extintor') || id.startsWith('fam_inc_placa') || id.startsWith('fam_inc_ventilacao') || id.startsWith('fam_inc_suporte'), minimo: 0 },
 ];
 
 function minimoLigacoes(id: string): number {

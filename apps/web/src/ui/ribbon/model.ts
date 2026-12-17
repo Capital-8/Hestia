@@ -53,6 +53,9 @@ export type ActionId =
   // 0.2.9, M97: alarme de incêndio e iluminação de emergência (colocar à mão e conferir)
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
+  | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

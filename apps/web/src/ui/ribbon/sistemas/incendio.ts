@@ -48,6 +48,17 @@ export function painelIncendio(): RibbonPanel {
       // M98: sugestão de placas e conferência das rotas
       act('incSugerirPlacas', 'small'),
       act('incConferirRotas', 'small'),
+      // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
+      act('incAbrigoGas1', 'small'),
+      act('incAbrigoGas2', 'small'),
+      act('incAbrigoGas4', 'small'),
+      act('incVentilacaoPar', 'small'),
+      act('incVentilacaoUnica', 'small'),
+      act('incSuporteExtintorParede', 'small'),
+      act('incSuporteExtintorPiso', 'small'),
+      act('incConferirAbrigoGas', 'small'),
+      act('incConferirVentilacao', 'small'),
+      act('incConferirSuporteExtintor', 'small'),
     ),
   );
 }

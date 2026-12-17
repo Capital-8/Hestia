@@ -133,6 +133,10 @@ const PREDEFINIDO_DA_FAMILIA: Readonly<Record<string, string>> = {
   fam_sensor_presenca: 'MOVEMENTSENSOR',
   fam_inc_detector_fumaca: 'SMOKESENSOR',
   fam_inc_detector_temperatura: 'HEATSENSOR',
+  // Gás e suporte no preventivo (0.3.0): proxy com tipo declarado pelo usuário.
+  fam_inc_abrigo_gas: 'USERDEFINED',
+  fam_inc_ventilacao_permanente: 'USERDEFINED',
+  fam_inc_suporte_extintor: 'USERDEFINED',
   // Reservatórios (IfcTankTypeEnum).
   fam_caixa_dagua: 'STORAGE',
   // Equipamentos hidráulicos.

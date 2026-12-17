@@ -48,7 +48,7 @@ export const PRESET_PREVENTIVO = {
   } satisfies Record<Lang, string>,
   cor: '#d6402b',
   /** Ids das categorias de peça (`categoriasDePeca.ts`) que vão para a disciplina. */
-  categoriasDePeca: ['extintor', 'hidrante', 'chuveiro', 'detector', 'alarme', 'emergencia', 'placas'],
+  categoriasDePeca: ['extintor', 'hidrante', 'chuveiro', 'detector', 'alarme', 'emergencia', 'placas', 'abrigoGas', 'ventilacaoPermanente', 'suporteExtintor'],
   filtro: FILTRO_DO_PREVENTIVO,
 } as const;
 

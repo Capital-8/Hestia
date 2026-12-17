@@ -98,6 +98,12 @@ const CHAVES = [
   'incendio.fuga.distanciaMax',
   'incendio.fuga.larguraMinSaida',
   'incendio.fuga.larguraMinRota',
+  'incendio.gas.afastamentoPorta',
+  'incendio.gas.afastamentoJanela',
+  'incendio.gas.afastamentoRalo',
+  'incendio.ventilacao.areaMinima',
+  'incendio.suporteExtintor.alturaMin',
+  'incendio.suporteExtintor.alturaMax',
 ];
 
 const valorDe = (chave: string): number | undefined => NOTAS_PADRAO.find((n) => n.chave === chave)?.valor;
@@ -138,6 +144,12 @@ describe('NOTAS_PADRAO (ficha M70)', () => {
   it('traz os limites de conferência citados na ficha', () => {
     expect(valorDe('eletrica.maxCircuitosPorEletroduto')).toBe(3);
     expect(valorDe('incendio.fuga.distanciaMax')).toBe(30000);
+    expect(valorDe('incendio.gas.afastamentoPorta')).toBe(1500);
+    expect(valorDe('incendio.gas.afastamentoJanela')).toBe(1000);
+    expect(valorDe('incendio.gas.afastamentoRalo')).toBe(1500);
+    expect(valorDe('incendio.ventilacao.areaMinima')).toBe(100);
+    expect(valorDe('incendio.suporteExtintor.alturaMin')).toBe(1000);
+    expect(valorDe('incendio.suporteExtintor.alturaMax')).toBe(1600);
   });
 
   it('cada grupo é um dos grupos conhecidos, na ordem das seções', () => {

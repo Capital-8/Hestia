@@ -76,6 +76,22 @@ export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
   return iniciarInsercaoBloco(familiaId, 'clique', editor.store, extras);
 }
 
+/** Abrigo de gás (0.3.0): coloca a central de botijões do tipo pedido, sem escolher a posição. */
+export function iniciarAbrigoGas(tipo: 'gas1' | 'gas2' | 'gas4' = 'gas2'): boolean {
+  return iniciarInsercaoBloco('fam_inc_abrigo_gas', 'clique', editor.store, { tipoId: tipo });
+}
+
+/** Ventilação permanente em parede (0.3.0): par (inferior e superior) ou única. */
+export function iniciarVentilacaoPermanente(modo: 'par' | 'unica' = 'par'): boolean {
+  return iniciarInsercaoBloco('fam_inc_ventilacao_permanente', 'clique', editor.store, { tipoId: modo });
+}
+
+/** Suporte de extintor (0.3.0): de parede ou de piso, com a altura da nota de mínimo. */
+export function iniciarSuporteExtintor(tipo: 'parede' | 'piso' = 'parede'): boolean {
+  const hInst = notaPreventivo(editor.project, 'incendio.suporteExtintor.alturaMin');
+  return iniciarInsercaoBloco('fam_inc_suporte_extintor', 'clique', editor.store, { tipoId: tipo, values: { hInst } });
+}
+
 /** Liga ou desliga a pintura da cobertura (alterna). */
 export function mostrarCobertura(c: CoberturaPreventivo): void {
   alternarCoberturaPreventivo(c);
