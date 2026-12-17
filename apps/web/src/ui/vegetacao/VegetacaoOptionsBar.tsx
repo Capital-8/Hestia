@@ -1,6 +1,6 @@
-import { useMemo, useState, type ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { ventoDoProjeto, type ItemMisturaVegetacao } from '@hestia/model';
-import { CATALOGO_VEGETACAO, especiesDoGrupo, type GrupoVegetacao } from '@hestia/render';
+import { CATALOGO_VEGETACAO, ESPECIES_PILOTO } from '@hestia/render';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
@@ -9,7 +9,8 @@ import { MiniaturaEspecie } from './MiniaturaEspecie.tsx';
 import { nomeDaEspecie } from './nomes.ts';
 import './vegetacao.css';
 
-const GRUPOS: readonly GrupoVegetacao[] = ['arvores', 'palmeiras', 'arbustos', 'forracoes', 'vasos'];
+/** A biblioteca mostra só as espécies com o visual aprovado; o catálogo completo segue valendo para abrir projetos. */
+const ESPECIES = ESPECIES_PILOTO.flatMap((id) => CATALOGO_VEGETACAO.filter((e) => e.id === id));
 
 type FerramentaVeg = 'planta' | 'pincel' | 'trepadeira';
 
@@ -20,9 +21,6 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
   const o = useUi((s) => s.options);
   const set = (patch: Partial<typeof o>): void => useUi.setState({ options: { ...useUi.getState().options, ...patch } });
   const ativa = o.plantaEspecieId ?? 'clusia';
-  const grupoDaAtiva = CATALOGO_VEGETACAO.find((e) => e.id === ativa)?.grupo ?? 'arbustos';
-  const [grupo, setGrupo] = useState<GrupoVegetacao>(grupoDaAtiva);
-  const especies = useMemo(() => especiesDoGrupo(grupo), [grupo]);
   const mistura = o.pincelMistura ?? [];
   const noPincel = tool === 'pincel';
   const modo = o.pincelModo ?? 'pintar';
@@ -45,16 +43,8 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
 
   return (
     <div className="veg-faixa">
-      <div className="veg-grupo">
-        <Segmentado
-          ariaLabel={t('veg_species')}
-          value={grupo}
-          opcoes={GRUPOS.map((g) => ({ valor: g, rotulo: t(`veg_g_${g}` as 'veg_g_arvores') }))}
-          onChange={setGrupo}
-        />
-      </div>
       <div className="veg-especies" role="listbox" aria-label={t('veg_species')}>
-        {especies.map((sp) => {
+        {ESPECIES.map((sp) => {
           const naMistura = mistura.find((m) => m.especieId === sp.id);
           const marcada = noPincel ? !!naMistura : sp.id === ativa;
           return (
