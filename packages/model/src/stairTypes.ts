@@ -139,29 +139,29 @@ export const DEFAULT_STAIR_CALC_RULE: StairCalcRule = {
 
 /** Predefinição de regra de cálculo oferecida ao tipo de escada. */
 export interface StairCalcPreset {
-  id: 'nbr9050' | 'nbr9077' | 'ibc';
+  id: 'faixa_63_65' | 'faixa_63_64' | 'faixa_60_65';
   label: string;
   rule: StairCalcRule;
 }
 
 /**
- * Predefinições de norma: NBR 9050 (2R + T entre 0,63 e 0,65 m), NBR 9077 (entre 0,63 e 0,64 m) e IBC.
- * O IBC é uma aproximação do "Stair Calculator" do Revit: 2R + T entre 0,60 e 0,65 m, alvo 0,63 m.
+ * Predefinições de referência: faixa de 0,63 a 0,65 m, faixa de 0,63 a 0,64 m e faixa de 0,60 a 0,65 m (valores
+ * típicos de mercado; conferir a norma vigente e o responsável técnico).
  */
 export function stairCalcPresets(lang: Lang = 'pt'): readonly StairCalcPreset[] {
   return [
     {
-      id: 'nbr9050',
+      id: 'faixa_63_65',
       label: t(lang, 'md_stt_preset_nbr9050'),
       rule: { ...DEFAULT_STAIR_CALC_RULE },
     },
     {
-      id: 'nbr9077',
+      id: 'faixa_63_64',
       label: t(lang, 'md_stt_preset_nbr9077'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMax: 0.64 },
     },
     {
-      id: 'ibc',
+      id: 'faixa_60_65',
       label: t(lang, 'md_stt_preset_ibc'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMin: 0.6 },
     },

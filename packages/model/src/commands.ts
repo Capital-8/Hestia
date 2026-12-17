@@ -70,6 +70,7 @@ import { CONJUNTO_PADRAO_ID, normalizarConjunto } from './conjuntosSimbolos.ts';
 import { isCad, type CadDrawing } from './cad.ts';
 import { stairTypeIssue } from './stair.ts';
 import { rampTypeIssue } from './ramp.ts';
+import { idCatalogoNeutro, perfilNormaRampaNeutro } from './migrarIdsCatalogo.ts';
 import { openingTypeIssue, toggleFavoriteIn } from './opening.ts';
 import { withBridgedComposition } from './openingCompositionOf.ts';
 import { comTerminoValido } from './termino.ts';
@@ -701,18 +702,28 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       delete p.poolTypes[c.id];
       break;
     }
-    case 'addRamp':
-      if (!p.rampTypes[c.ramp.typeId]) throw new Error(t(lang, 'md_cmd_ramp_type_missing'));
-      p.elements[c.ramp.id] = { ...c.ramp, order: p.nextOrder++ }; break;
-    case 'upsertRampType': {
-      const issue = rampTypeIssue(c.rampType, lang);
-      if (issue) throw new Error(issue);
-      p.rampTypes[c.rampType.id] = c.rampType; break;
+    case 'addRamp': {
+      const typeId = idCatalogoNeutro(c.ramp.typeId);
+      if (!p.rampTypes[typeId]) throw new Error(t(lang, 'md_cmd_ramp_type_missing'));
+      p.elements[c.ramp.id] = { ...c.ramp, typeId, order: p.nextOrder++ };
+      break;
     }
-    case 'deleteRampType':
-      if (Object.values(p.elements).some((e) => isRamp(e) && e.typeId === c.id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
+    case 'upsertRampType': {
+      const rampType = {
+        ...c.rampType,
+        id: idCatalogoNeutro(c.rampType.id),
+        normProfile: perfilNormaRampaNeutro(c.rampType.normProfile) as RampType['normProfile'],
+      };
+      const issue = rampTypeIssue(rampType, lang);
+      if (issue) throw new Error(issue);
+      p.rampTypes[rampType.id] = rampType; break;
+    }
+    case 'deleteRampType': {
+      const id = idCatalogoNeutro(c.id);
+      if (Object.values(p.elements).some((e) => isRamp(e) && idCatalogoNeutro(e.typeId) === id)) throw new Error(t(lang, 'md_cmd_type_in_use'));
       if (Object.keys(p.rampTypes).length <= 1) throw new Error(t(lang, 'md_cmd_last_ramp_type'));
-      delete p.rampTypes[c.id]; break;
+      delete p.rampTypes[id]; break;
+    }
     case 'addOpening': {
       const host = p.elements[c.opening.hostId];
       if (!isWall(host)) throw new Error(t(lang, 'md_cmd_opening_host_required'));

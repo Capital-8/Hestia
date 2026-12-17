@@ -1,7 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import {
-  DEFAULT_RAMP_NORM_ADA,
-  DEFAULT_RAMP_NORM_NBR9050,
+  DEFAULT_RAMP_NORM_ACESSIVEL,
+  DEFAULT_RAMP_NORM_PADRAO,
   rampTypeUsage,
   type RampNormProfile,
   type RampNormRow,
@@ -19,7 +19,7 @@ import { FAMILY } from '../typeFamilies.ts';
 import { RampSectionPreview } from './RampSectionPreview.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
 
-const PROFILES: ReadonlyArray<RampNormProfile> = ['custom', 'nbr9050', 'ada'];
+const PROFILES: ReadonlyArray<RampNormProfile> = ['custom', 'padrao', 'acessivel'];
 
 const fill = (s: string, params: Record<string, string>): string => s.replace(/\{(\w+)\}/g, (_, k: string) => params[k] ?? '');
 
@@ -34,7 +34,8 @@ const fill = (s: string, params: Record<string, string>): string => s.replace(/\
 export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
   const p = useProject();
   const t = dictOf(useI18n((s) => s.lang));
-  const profileLabel = (k: RampNormProfile): string => (k === 'custom' ? t.dlt_ramp_profile_custom : k === 'ada' ? 'ADA' : 'NBR 9050');
+  const profileLabel = (k: RampNormProfile): string =>
+    k === 'custom' ? t.dlt_ramp_profile_custom : k === 'acessivel' ? t.dlt_ramp_profile_accessible : t.dlt_ramp_profile_standard;
   const src = p.rampTypes[typeId];
   const [draft, setDraft] = useState<RampType | null>(src ? structuredClone(src) : null);
   const [current, setCurrent] = useState(typeId);
@@ -85,8 +86,8 @@ export function RampTypeDialog({ typeId }: { typeId: string }): ReactElement | n
   };
   const removeRow = (i: number): void => set({ normProfile: 'custom', normTable: draft.normTable.filter((_, k) => k !== i) });
   const setProfile = (profile: RampNormProfile): void => {
-    if (profile === 'ada') set({ normProfile: profile, normTable: DEFAULT_RAMP_NORM_ADA.map((row) => ({ ...row })), normChecked: true });
-    else if (profile === 'nbr9050') set({ normProfile: profile, normTable: DEFAULT_RAMP_NORM_NBR9050.map((row) => ({ ...row })), normChecked: false });
+    if (profile === 'acessivel') set({ normProfile: profile, normTable: DEFAULT_RAMP_NORM_ACESSIVEL.map((row) => ({ ...row })), normChecked: true });
+    else if (profile === 'padrao') set({ normProfile: profile, normTable: DEFAULT_RAMP_NORM_PADRAO.map((row) => ({ ...row })), normChecked: false });
     else set({ normProfile: profile });
   };
   return (

@@ -20,7 +20,7 @@ export interface CenaGCDeTeste {
 export function projetoGuardaCorpo(): CenaGCDeTeste {
   const s = new ProjectStore(createEmptyProject());
   s.exec({ type: 'addStair', stair: makeStair({ id: 'st1', typeId: defaultStairTypeId, levelId: 'lv_0', topOffset: -0.2, height: 2.8, components: [straight(17, 0.28)] }) });
-  const rampType = createEmptyProject().rampTypes.rmt_nbr9050!;
+  const rampType = createEmptyProject().rampTypes.rmt_concreto_padrao!;
   const plan = planRamp({ start: v(0, 5), dir: v(1, 0), H: 1.2, type: rampType, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12 }) as RampPlan;
   s.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_top', name: 'Topo', elevation: 1.2 }) });
   s.exec({

@@ -1,4 +1,5 @@
 import { rampBaseZ, rampTopZ } from './queries.ts';
+import { idCatalogoNeutro } from './migrarIdsCatalogo.ts';
 import { isRamp, type Project, type Ramp } from './types.ts';
 import { STAIR_MIN_HEIGHT } from './validateStairs.ts';
 import type { ValidationIssue } from './validate.ts';
@@ -10,7 +11,7 @@ function rampIssuesOf(p: Project, r: Ramp): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   const name = label(r);
   const push = (code: string, message: string): void => void out.push({ severity: 'error', code, message, elementId: r.id });
-  if (!p.rampTypes[r.typeId]) push('ramp-type-missing', `Rampa ${name} usa o tipo "${r.typeId}", que não existe no projeto.`);
+  if (!p.rampTypes[r.typeId] && !p.rampTypes[idCatalogoNeutro(r.typeId)]) push('ramp-type-missing', `Rampa ${name} usa o tipo "${r.typeId}", que não existe no projeto.`);
   const levelOk = p.levels.some((l) => l.id === r.levelId);
   if (!levelOk) push('ramp-level-missing', `Rampa ${name} está no nível "${r.levelId}", que não existe.`);
   const topOk = r.topLevelId === null || p.levels.some((l) => l.id === r.topLevelId);

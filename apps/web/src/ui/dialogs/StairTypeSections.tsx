@@ -81,9 +81,9 @@ const STYLE_DESC: Record<StairRunStyle, keyof Dict> = {
 const UNDER_LABEL: Record<StairUndersideStyle, keyof Dict> = { smooth: 'stt_under_smooth', stepped: 'stt_under_stepped' };
 const PRESET_LABEL: Record<Exclude<StairPresetId, 'custom'>, keyof Dict> = {
   hestia: 'stt_preset_hestia',
-  nbr9050: 'stt_preset_nbr9050',
-  nbr9077: 'stt_preset_nbr9077',
-  ibc: 'stt_preset_ibc',
+  faixa_63_65: 'stt_preset_nbr9050',
+  faixa_63_64: 'stt_preset_nbr9077',
+  faixa_60_65: 'stt_preset_ibc',
 };
 
 interface SectionProps {

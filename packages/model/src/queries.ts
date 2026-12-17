@@ -1,6 +1,7 @@
 import { arcFromSagitta, dist } from '@hestia/geom';
 import { criarCacheLista, criarCachePorNivel } from './nivelCache.ts';
 import { spanTypeOf } from './openingNominal.ts';
+import { idCatalogoNeutro } from './migrarIdsCatalogo.ts';
 import { profileMax } from './profile.ts';
 import { DEFAULT_VIEW_RANGE, type ViewRange } from './viewRange.ts';
 import { isOpening, isRamp, isStair, isWall, type Id, type Level, type Opening, type OpeningType, type Project, type Ramp, type Stair, type Wall, type WallType } from './types.ts';
@@ -209,4 +210,4 @@ export const ramps = criarCacheLista(isRamp);
 export const rampsOnLevel = criarCachePorNivel(isRamp);
 
 /** Quantas rampas usam o tipo de rampa. */
-export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => r.typeId === typeId).length;
+export const rampTypeUsage = (p: Project, typeId: Id): number => ramps(p).filter((r) => idCatalogoNeutro(r.typeId) === idCatalogoNeutro(typeId)).length;

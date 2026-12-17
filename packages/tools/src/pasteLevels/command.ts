@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, newId, type Beam, type Column, type Command, type Element, type Floor, type Footing,
+  applyCommand, copiarTerreno, idCatalogoNeutro, newId, type Beam, type Column, type Command, type Element, type Floor, type Footing,
   type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
@@ -140,7 +140,7 @@ function buildLevel(
       }
       warn('top-overflow');
     }
-    const typeId = p.rampTypes[r.typeId] ? r.typeId : rampTypeId(p);
+    const typeId = p.rampTypes[r.typeId] ? r.typeId : p.rampTypes[idCatalogoNeutro(r.typeId)] ? idCatalogoNeutro(r.typeId) : rampTypeId(p);
     const components = rest.components.map((c) => ({ ...c, id: mint('rc') }));
     commands.push({
       type: 'addRamp',

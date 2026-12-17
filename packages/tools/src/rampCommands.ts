@@ -1,6 +1,7 @@
 import { dist, type Vec2 } from '@hestia/geom';
 import {
   defaultRampTypeId,
+  idCatalogoNeutro,
   isRamp,
   levelAbove,
   makeRamp,
@@ -24,7 +25,8 @@ import { criarGuardaCorpo, ladosAmbosGC, temGuardaCorpoDeHospedeiro, type Railin
 
 /** Tipo de rampa válido: o pedido se existir no projeto, senão o padrão, senão o primeiro. */
 export function rampTypeId(p: Project, want?: Id): Id | null {
-  if (want && p.rampTypes[want]) return want;
+  const pedido = want ? idCatalogoNeutro(want) : undefined;
+  if (pedido && p.rampTypes[pedido]) return pedido;
   if (p.rampTypes[defaultRampTypeId]) return defaultRampTypeId;
   return Object.keys(p.rampTypes)[0] ?? null;
 }
@@ -84,11 +86,12 @@ export type RampCommandResult = { id: Id } | { error: string };
  */
 export function createRampFromPlan(env: ToolEnv, plan: RampPlan, input: RampCreateInput): RampCommandResult {
   const p = env.project();
-  if (!p.rampTypes[input.typeId]) return { error: 'Tipo de rampa inexistente' };
+  const typeId = idCatalogoNeutro(input.typeId);
+  if (!p.rampTypes[typeId]) return { error: 'Tipo de rampa inexistente' };
   const id = newId('rp');
   const ramp = makeRamp({
     id,
-    typeId: input.typeId,
+    typeId,
     levelId: input.levelId,
     topLevelId: input.topLevelId ?? levelAbove(p, input.levelId)?.id ?? null,
     baseOffset: input.baseOffset ?? 0,

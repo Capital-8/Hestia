@@ -20,7 +20,7 @@ export type ContributesIssue =
 export type I18nTable = Record<string, Record<string, string>>;
 
 const CONTRIB_ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
-/** Id de ação: minúsculas com pontos (`cotas.nbr`), o mesmo formato de `@hestia/action-api` (`ID_ACAO`). */
+/** Id de ação: minúsculas com pontos (`cotas.alturas`), o mesmo formato de `@hestia/action-api` (`ID_ACAO`). */
 const ACTION_ID = /^[a-z][a-z0-9]*(\.[a-z][a-z0-9]*)*$/;
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_.-]{0,39}$/;
 const ICON_RE = /^[a-z][A-Za-z0-9-]{0,39}$/;

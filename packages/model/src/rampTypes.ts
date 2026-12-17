@@ -6,7 +6,7 @@ import type { StairLanding, StairOpeningMode, StairRun } from './stairTypes.ts';
 export type RampShape = 'straight' | 'lshape' | 'ushape' | 'free';
 /** Modo de entrada usado na criação: 'length' = o comprimento manda e a inclinação sai; 'slope' = a inclinação manda e o comprimento sai. */
 export type RampInputMode = 'length' | 'slope';
-export type RampNormProfile = 'nbr9050' | 'ada' | 'custom';
+export type RampNormProfile = 'padrao' | 'acessivel' | 'custom';
 
 /** Uma linha da tabela de norma: até `maxSlope` (fração), cada lance vence no máximo `maxRise` (m); no máximo `maxFlights` lances (null = sem limite). */
 export interface RampNormRow {

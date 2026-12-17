@@ -5,7 +5,7 @@ export type LeaderArrowStyle = 'arrow' | 'dot' | 'slash' | 'none';
 export type SpotPlanSymbol = 'target-bw' | 'crosshair' | 'circle';
 export type SpotSectionSymbol = 'triangle-bw' | 'triangle-open' | 'arrow';
 export type SpotCoordBase = 'project' | 'survey' | 'relative';
-export type NorthArrowStyle = 'nbr-minimal' | 'compass' | 'wind-rose';
+export type NorthArrowStyle = 'minimal' | 'nbr-minimal' | 'compass' | 'wind-rose';
 /** Norte para o qual a seta aponta: o verdadeiro do projeto (`Localizacao`) ou o +y do projeto. */
 export type NorthArrowIndica = 'verdadeiro' | 'projeto';
 
@@ -152,7 +152,7 @@ export const TEXT_FAMILIES_DEFAULT: TextFamily[] = [
 ];
 
 export const SPOT_FAMILIES_DEFAULT: SpotFamily[] = [
-  { id: 'spot_elev_nbr', name: 'Alvo NBR 6492 (Planta / Corte)', kind: 'elevation', planSymbol: 'target-bw', sectionSymbol: 'triangle-bw', symbolMm: 3.6, textMm: 2.2, base: 'project', prefix: '', precision: 2, unit: 'project', showLeader: false },
+  { id: 'spot_elev_padrao', name: 'Alvo técnico (Planta / Corte)', kind: 'elevation', planSymbol: 'target-bw', sectionSymbol: 'triangle-bw', symbolMm: 3.6, textMm: 2.2, base: 'project', prefix: '', precision: 2, unit: 'project', showLeader: false },
   { id: 'spot_elev_rel', name: 'Nível Relativo (Corte P&B)', kind: 'elevation', planSymbol: 'crosshair', sectionSymbol: 'triangle-bw', symbolMm: 3.4, textMm: 2.2, base: 'relative', prefix: 'N.A. ', precision: 2, unit: 'project', showLeader: true },
   { id: 'spot_coord_proj', name: 'Coordenada Projeto (N/E)', kind: 'coordinate', planSymbol: 'target-bw', sectionSymbol: 'triangle-bw', symbolMm: 3.4, textMm: 2.0, base: 'project', prefix: '', precision: 2, unit: 'project', showLeader: true },
   { id: 'spot_coord_surv', name: 'Coordenada Topográfica (Levantamento)', kind: 'coordinate', planSymbol: 'crosshair', sectionSymbol: 'triangle-open', symbolMm: 3.4, textMm: 2.0, base: 'survey', prefix: '', precision: 2, unit: 'project', showLeader: true },
@@ -164,7 +164,7 @@ export const REV_CLOUD_FAMILIES_DEFAULT: RevisionCloudFamily[] = [
 ];
 
 export const NORTH_ARROW_FAMILIES_DEFAULT: NorthArrowFamily[] = [
-  { id: 'north_nbr', name: 'NBR Minimalista', style: 'nbr-minimal', diameterMm: 9, showCardinals: false, color: '#16181c' },
+  { id: 'north_minimal', name: 'Minimalista', style: 'minimal', diameterMm: 9, showCardinals: false, color: '#16181c' },
   { id: 'north_compass', name: 'Bússola Arquitetônica', style: 'compass', diameterMm: 11, showCardinals: true, color: '#16181c' },
   { id: 'north_rose', name: 'Rosa dos Ventos Clássica', style: 'wind-rose', diameterMm: 13, showCardinals: true, color: '#16181c' },
 ];

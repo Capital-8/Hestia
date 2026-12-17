@@ -1,7 +1,7 @@
 import type { Command } from './commands.ts';
 import { tipoGuardaCorpoIssue } from './guardaCorpo.ts';
 import { prunePlanElementTags } from './areaPlanCommands.ts';
-import { materializarPerfisNorma, NORMA_GC_PADRAO_ID, perfilNormaIssue, perfisNormaDo } from './guardaCorpoNorma.ts';
+import { idPerfilNormaNeutro, materializarPerfisNorma, NORMA_GC_PADRAO_ID, perfilNormaIssue, perfisNormaDo } from './guardaCorpoNorma.ts';
 import { t, type Lang } from './i18n.ts';
 import { isGuardaCorpo, type Id, type Project } from './types.ts';
 
@@ -23,8 +23,9 @@ export type GuardaCorpoCommand = Extract<
 
 /** Perfis de norma que um guarda-corpo ou tipo referencia, por id. */
 function normaEmUso(p: Project, id: Id): boolean {
-  if (Object.values(p.tiposGuardaCorpo ?? {}).some((tipo) => tipo.normaId === id)) return true;
-  return Object.values(p.elements).some((e) => isGuardaCorpo(e) && e.sobrescritas?.normaId === id);
+  const alvo = idPerfilNormaNeutro(id);
+  if (Object.values(p.tiposGuardaCorpo ?? {}).some((tipo) => tipo.normaId !== null && idPerfilNormaNeutro(tipo.normaId) === alvo)) return true;
+  return Object.values(p.elements).some((e) => isGuardaCorpo(e) && e.sobrescritas?.normaId != null && idPerfilNormaNeutro(e.sobrescritas.normaId) === alvo);
 }
 
 /**
@@ -66,21 +67,26 @@ export function applyGuardaCorpoCommand(p: Project, c: Command, lang: Lang = 'pt
       return true;
     }
     case 'upsertPerfilNorma': {
-      const issue = perfilNormaIssue(c.perfil, lang);
+      const perfil = { ...c.perfil, id: idPerfilNormaNeutro(c.perfil.id) };
+      const issue = perfilNormaIssue(perfil, lang);
       if (issue) throw new Error(issue);
-      materializarPerfisNorma(p, lang)[c.perfil.id] = c.perfil;
+      materializarPerfisNorma(p, lang)[perfil.id] = perfil;
       return true;
     }
     case 'deletePerfilNorma': {
-      if (!perfisNormaDo(p)[c.id]) throw new Error(t(lang, 'md_cmd_gc_norm_missing'));
-      if (c.id === (p.settings.normaGuardaCorpoId ?? NORMA_GC_PADRAO_ID)) throw new Error(t(lang, 'md_cmd_gc_norm_project'));
-      if (normaEmUso(p, c.id)) throw new Error(t(lang, 'md_cmd_gc_norm_in_use'));
-      delete materializarPerfisNorma(p, lang)[c.id];
+      const id = idPerfilNormaNeutro(c.id);
+      const perfis = perfisNormaDo(p);
+      if (!perfis[id] && !perfis[c.id]) throw new Error(t(lang, 'md_cmd_gc_norm_missing'));
+      if (id === idPerfilNormaNeutro(p.settings.normaGuardaCorpoId ?? NORMA_GC_PADRAO_ID)) throw new Error(t(lang, 'md_cmd_gc_norm_project'));
+      if (normaEmUso(p, id)) throw new Error(t(lang, 'md_cmd_gc_norm_in_use'));
+      delete materializarPerfisNorma(p, lang)[id];
       return true;
     }
     case 'setNormaGuardaCorpo': {
-      if (!perfisNormaDo(p)[c.id]) throw new Error(t(lang, 'md_cmd_gc_norm_missing'));
-      p.settings.normaGuardaCorpoId = c.id;
+      const id = idPerfilNormaNeutro(c.id);
+      const perfis = perfisNormaDo(p);
+      if (!perfis[id] && !perfis[c.id]) throw new Error(t(lang, 'md_cmd_gc_norm_missing'));
+      p.settings.normaGuardaCorpoId = id;
       return true;
     }
     default:
