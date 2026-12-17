@@ -1544,6 +1544,8 @@ pub struct FrameGraph {
     still_hdr_accum: Option<StillHdrAccumPass>,
     /// Estado da última amostra de captura still para decidir pós-cadeia no OIDN.
     still_last_pt_ready: bool,
+    /// Névoa/raios de sol do último quadro de captura traçado: a Pass 0 a descreve e os blocos a aplicam.
+    capture_fog: Option<CaptureFog>,
     last_interior_day: bool,
     last_enclosure_sky_vis: f32,
     last_depth_ab: [f32; 2],
@@ -2158,6 +2160,7 @@ impl FrameGraph {
             pt_spp_override: None,
             still_hdr_accum: None,
             still_last_pt_ready: false,
+            capture_fog: None,
             last_interior_day: false,
             last_enclosure_sky_vis: 1.0,
             last_depth_ab: [0.0, 1.0],
@@ -5130,8 +5133,9 @@ impl FrameGraph {
             0
         };
 
-        // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo; omitidos quando em path tracing.
-        if !pt_ready {
+        // 5c. W58: raios de sol volumétricos — de dia e com o CSM ativo. Na captura traçada o quadro só descreve a
+        // névoa (`capture_fog`); `run_tiled_capture` a marcha uma vez para a imagem inteira.
+        if !pt_ready || still {
             use render_raster::volumetric::{
                 camera_under_roof, density_for_coverage, density_for_setting, VolumetricUniform, VOLUMETRIC_ANISOTROPY_DEFAULT, VOLUMETRIC_MAX_DIST_M,
             };
@@ -5155,8 +5159,7 @@ impl FrameGraph {
             } else {
                 ((frame_sky.atm_sky.sun_direction[2] - 0.10) / 0.22).clamp(0.0, 1.0)
             };
-            // Sob HDRI o pico solar extraído não tem atmosfera correspondente na captura (sem raios
-            // volumétricos): a prévia também os omite para que as duas tenham a mesma aparência.
+            // O pico solar extraído de um HDRI não tem atmosfera correspondente: prévia e captura omitem.
             let hdri_gain = if hdri_state.is_some() { 0.0 } else { 1.0 };
             let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
@@ -5175,25 +5178,36 @@ impl FrameGraph {
                 screen: [0.0; 4],
             };
             let (w, h) = (self.width, self.height);
-            self.volumetric.record(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                &self.targets.gbuffer_depth_view,
-                &self.targets.hdr.view,
-                self.shadow.sample_bind_group(),
-                w,
-                h,
-                // W60/G-027-final/F6b: captura usa 1; movimento reduz volumetric para ¼ por eixo.
-                if still {
-                    1
-                } else if !repouso.em_repouso() && camera_moving {
-                    economia.volumetrico_downscale().max(4)
-                } else {
-                    repouso.volumetric_downscale.unwrap_or_else(|| economia.volumetrico_downscale())
-                },
-                frame,
-            );
+            if pt_ready {
+                self.capture_fog = shadow_frame.clone().filter(|_| density > 0.0 && sun_up).map(|shadow_frame| CaptureFog {
+                    uniform: frame,
+                    shadow_frame,
+                    shadow_params: ShadowParams {
+                        plan: plan.shadow,
+                        light_tan: light_tan(settings.shadows.sharpness),
+                    },
+                });
+            } else {
+                self.volumetric.record(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &self.targets.gbuffer_depth_view,
+                    &self.targets.hdr.view,
+                    self.shadow.sample_bind_group(),
+                    w,
+                    h,
+                    // W60/G-027-final/F6b: captura usa 1; movimento reduz volumetric para ¼ por eixo.
+                    if still {
+                        1
+                    } else if !repouso.em_repouso() && camera_moving {
+                        economia.volumetrico_downscale().max(4)
+                    } else {
+                        repouso.volumetric_downscale.unwrap_or_else(|| economia.volumetrico_downscale())
+                    },
+                    frame,
+                );
+            }
         }
 
         // dof (W21b): HDR + profundidade do GBuffer → `hdr.dof`. Foco automático roda no mesmo nó
@@ -6469,6 +6483,88 @@ impl FrameGraph {
         pass.gather_still(&self.gpu.queue, &inputs, uniform, crate::captura_blocos::GATHER_SAMPLES, &mut || keep_going())
     }
 
+    /// Névoa da captura: a mesma marcha da prévia (mapa de sombra do sol + G-buffer do projeto) para a imagem
+    /// inteira, até [`crate::captura_blocos::GATHER_MAX_WIDTH`], com a média de
+    /// [`crate::captura_blocos::FOG_FRAMES`] quadros com jitter no lugar do TAA. `None` = sem névoa nesta cena.
+    fn fog_layer_for_capture(
+        &mut self,
+        camera: &Camera,
+        target: (u32, u32),
+        entities: &[UploadedEntity],
+        material_set: &render_raster::pipeline::MaterialSet,
+    ) -> Result<Option<crate::captura_blocos::FogLayer>, FrameError> {
+        let Some(fog) = self.capture_fog.take() else {
+            return Ok(None);
+        };
+        let (w, h) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let saved_tex_bytes = self.gpu.texture_bytes;
+        let targets = FrameTargets::new(&mut self.gpu, w, h);
+        self.shadow
+            .ensure(&mut self.gpu, &self.pipelines, fog.shadow_params.plan.resolution, fog.shadow_params.plan.cascades);
+        // O mapa de sombra passa a ser o da captura: a prévia redesenha o dela no próximo quadro.
+        self.shadow_cache_key = None;
+        self.last_shadow_frame = None;
+        let (depth_a, depth_b) = camera.depth_reconstruction(true);
+        let casters: Vec<UploadedEntity> = entities.iter().filter(|entity| crate::ground::casts_shadow(&entity.id)).cloned().collect();
+        let mut layer = crate::captura_blocos::FogLayer::new(w, h);
+        for index in 0..crate::captura_blocos::FOG_FRAMES {
+            let Some(vp) = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, tile_aa_jitter_ndc(index, w, h), true) else {
+                break;
+            };
+            let Some(inv_vp) = vp.inverse() else {
+                break;
+            };
+            let mut frame = zero_uniforms(w, h);
+            frame.view_proj = mat4_to_uniform(&vp);
+            frame.prev_view_proj = frame.view_proj;
+            frame.inv_view_proj = mat4_to_uniform(&inv_vp);
+            frame.camera_pos = fog.uniform.camera_pos;
+            frame.sun_dir = fog.uniform.sun_dir;
+            frame.depth_ab = [depth_a, depth_b, GROUND_MASK_TOLERANCE_M, GROUND_MASK_DEPTH_STEPS];
+            self.gpu.queue.write_buffer(&self.frame_uniform, 0, bytemuck::bytes_of(&frame));
+            let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("hestia.capture.fog"),
+            });
+            if index == 0 {
+                self.shadow.render_with_materials_mask(
+                    &self.gpu,
+                    &mut encoder,
+                    &self.pipelines,
+                    fog.shadow_params,
+                    Some(&fog.shadow_frame),
+                    &casters,
+                    &material_set.transparent,
+                    u32::MAX,
+                );
+            }
+            self.encode_capture_gbuffer(&mut encoder, &targets, &vp, entities, material_set);
+            let mut uniform = fog.uniform;
+            uniform.inv_view_proj = frame.inv_view_proj;
+            uniform.params[3] = index as f32;
+            let texture = self
+                .volumetric
+                .record_layer(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &targets.gbuffer_depth_view,
+                    self.shadow.sample_bind_group(),
+                    w,
+                    h,
+                    1,
+                    uniform,
+                )
+                .cloned();
+            self.gpu.queue.submit(Some(encoder.finish()));
+            let Some(texture) = texture else {
+                break;
+            };
+            layer.add(&self.read_texture_tight(&texture, w, h, 8)?);
+        }
+        self.gpu.texture_bytes = saved_tex_bytes;
+        Ok(layer.finish())
+    }
+
     /// G-buffer de captura (bloco ou quadro da coleta) para a matriz `vp`, com a máscara de chão.
     fn encode_capture_gbuffer(
         &self,
@@ -6625,6 +6721,7 @@ impl FrameGraph {
             }
         };
         let initial_ev = state_prep.frozen_ev();
+        self.capture_fog = None;
         let coarse_res = self.render_once_cancellable(
             scene,
             camera,
@@ -6950,6 +7047,11 @@ impl FrameGraph {
         let prof_gather_ms = gather_t0.elapsed().as_secs_f64() * 1000.0;
         if profile_on {
             println!("CAPTURE_GATHER ms={prof_gather_ms:.0}");
+        }
+        let fog_t0 = Instant::now();
+        let fog_layer = self.fog_layer_for_capture(camera, (target_w, target_h), &upload.entities, &material_set)?;
+        if profile_on {
+            eprintln!("CAPTURE_FOG on={} ms={:.0}", fog_layer.is_some(), fog_t0.elapsed().as_secs_f64() * 1000.0);
         }
         tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
@@ -7604,6 +7706,9 @@ impl FrameGraph {
                     }
                     spp_sum += u64::from(samples_done);
                     tiles_completed = tiles_completed.saturating_add(1);
+                    if let Some(fog) = fog_layer.as_ref() {
+                        fog.apply_to_tile(tile, tile_cap, (target_w, target_h), &mut tile_accum);
+                    }
                     let worker_copy = crate::captura_blocos::extract_tile_to_full_buffers(
                         tile,
                         tile_cap,
@@ -7931,6 +8036,13 @@ fn halton(mut i: u32, base: u32) -> f32 {
         i /= base;
     }
     r
+}
+
+/// Descrição da névoa de um quadro de captura traçado, para marchá-la uma vez na imagem inteira.
+struct CaptureFog {
+    uniform: render_raster::volumetric::VolumetricUniform,
+    shadow_frame: ShadowFrame,
+    shadow_params: ShadowParams,
 }
 
 /// Deslocamento subpixel do lote `batch` (Halton 2,3 centrado em 0) em unidades NDC da imagem inteira.
