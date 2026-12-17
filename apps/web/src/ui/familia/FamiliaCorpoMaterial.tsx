@@ -12,7 +12,7 @@ import { Lista, vars } from '../kit/index.ts';
 /** Cor da amostra; sem cor conhecida, a classe CSS usa o cinza neutro do tema. */
 const corDoVisual = (id: string): string | undefined => corDoMaterialInstalacao(id) ?? MAPA_ACABAMENTOS[id]?.cor;
 
-export function FamiliaCorpoMaterial({ corpo, movel, aplicar, seguirParametro = false }: { corpo: Corpo; movel: boolean; aplicar: (material: string | undefined) => void; seguirParametro?: boolean }): ReactElement {
+export function FamiliaCorpoMaterial({ corpo, movel, aplicar, seguirParametro = false }: { corpo: Pick<Corpo, 'id' | 'material'>; movel: boolean; aplicar: (material: string | undefined) => void; seguirParametro?: boolean }): ReactElement {
   const { t } = useT();
   const atual = corpo.material ?? '';
   const opcoes = movel ? OPCOES_MATERIAL_MOVEL : OPCOES_MATERIAL_CORPO;

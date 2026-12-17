@@ -8,6 +8,7 @@ import { FamiliaLista } from './FamiliaLista.tsx';
 import { DialogoLuz } from './FamiliaLuz.tsx';
 import { FamiliaNovo } from './FamiliaNovo.tsx';
 import { DialogoEncaixe } from './FamiliaEncaixe.tsx';
+import { FamiliaEstofadoDialogo } from './FamiliaEstofadoDialogo.tsx';
 import { DialogoParametros } from './FamiliaParametros.tsx';
 import { DialogoTipos } from './FamiliaTipos.tsx';
 import { FamiliaTrocarPeca } from './FamiliaTrocarPeca.tsx';
@@ -27,5 +28,6 @@ export function FamiliaDialogos(): ReactElement | null {
   if (d === 'catalogoMep') return <FamiliaCatalogoMep />;
   if (d === 'novo') return <FamiliaNovo />;
   if (d === 'arquivo') return <FamiliaArquivo />;
+  if (d === 'estofado') return <FamiliaEstofadoDialogo />;
   return null;
 }

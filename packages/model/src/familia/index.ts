@@ -27,6 +27,7 @@ export * from './caixariaResolver.ts';
 export * from './medidasFinais.ts';
 export * from './alcasFamilia.ts';
 export * from './estofadoMalha.ts';
+export * from './estofadoInflar.ts';
 export * from './tecido.ts';
 export * from './fechamento.ts';
 export * from './alinharAninhados.ts';

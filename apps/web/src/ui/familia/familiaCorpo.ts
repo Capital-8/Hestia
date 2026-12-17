@@ -53,7 +53,7 @@ export const ROTULO_FORMA: Readonly<Record<TipoForma, ChaveI18n>> = {
   malhaEditavel: 'fam_me_titulo',
 };
 
-export const PAPEIS_CORPO: readonly PapelCorpo[] = ['generico', 'tubo', 'conexao', 'perfil', 'corpo', 'tampa', 'visor'];
+export const PAPEIS_CORPO: readonly PapelCorpo[] = ['generico', 'tubo', 'conexao', 'perfil', 'corpo', 'estofado', 'tampa', 'visor'];
 
 export const ROTULO_PAPEL: Readonly<Record<PapelCorpo, ChaveI18n>> = {
   generico: 'fam_corpo_papel_generico',
@@ -61,6 +61,7 @@ export const ROTULO_PAPEL: Readonly<Record<PapelCorpo, ChaveI18n>> = {
   conexao: 'fam_corpo_papel_conexao',
   perfil: 'fam_corpo_papel_perfil',
   corpo: 'fam_corpo_papel_corpo',
+  estofado: 'fam_corpo_papel_estofado',
   tampa: 'fam_corpo_papel_tampa',
   visor: 'fam_corpo_papel_visor',
 };
