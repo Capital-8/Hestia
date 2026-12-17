@@ -401,9 +401,10 @@ export function stairFills(
     out.fills.push(...post.fills);
     out.strokes.push(...post.strokes);
     const risers = risersInClimbOrder(s).filter((r) => r.z1 <= topZ + 1e-9);
-    for (const r of risers) out.strokes.push({ pts: riserPoints(r), closed: false, ...corte, color: theme.ink, alpha: 1 });
+    // Tabela de penas: espelho abaixo do corte é "em vista"; só a linha do corte é grossa, e o que está acima do corte é fino tracejado.
+    for (const r of risers) out.strokes.push({ pts: riserPoints(r), closed: false, ...(paint.pen ? projecao : corte), color: theme.ink, alpha: 1, ...(paint.pen && r.z1 > cutZ + EPS ? { dash: [4, 3] as [number, number] } : {}) });
     const walk = climbWalk(p, s, risers, arrival);
-    out.strokes.push(...climbArrow(walk, theme.ink, corte));
+    out.strokes.push(...climbArrow(walk, theme.ink, paint.pen ? projecao : corte));
     if (walk.length >= 2) {
       const u = norm(sub(walk[1]!, walk[0]!));
       out.labels.push({ at: walk[0]!, text: t(lang, 'rn_stair_up'), papel: { ...beside(u, STAIR_SOBE_OFFSET_MM, scale), fontMm: STAIR_TEXT_MM } });

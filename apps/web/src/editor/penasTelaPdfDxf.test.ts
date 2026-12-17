@@ -3,7 +3,7 @@ import { resolveLevel } from '@hestia/engine';
 import { ProjectStore, buildTemplate, type Project } from '@hestia/model';
 import { buildPlanDrawList, buildPlanDrawListPapel, LIGHT, partsOf, type PlanInput, type StrokeOp } from '@hestia/render';
 import { dxfLayersOf, dxfLayerOfMaterial, dxfLineWeight, DXF_LAYER_CONTOUR, DXF_LAYER_COTAS, DXF_LAYER_OPENING_SYMBOL } from '@hestia/io';
-import { dxfGeometryOf, lineWeightsOf } from './dxfExport.ts';
+import { dxfGeometryOf, lineWeightsOf, planDxf } from './dxfExport.ts';
 
 /**
  * Tela = PDF = DXF: a mesma espessura de papel da tabela única de penas chega ao desenho da tela, à folha do PDF e à largura
@@ -93,5 +93,29 @@ describe.each([50, 100])('tela, PDF e DXF com a mesma espessura em 1:%i', (escal
   it('o DXF guarda a largura em centésimos de mm válidos', () => {
     expect(dxfLineWeight(70)).toBe(70);
     expect(pesos[DXF_LAYER_CONTOUR]).toBe(70);
+  });
+});
+
+describe('DXF: espessura por entidade na camada comum', () => {
+  const diferente = (): Project => {
+    const s = new ProjectStore(buildTemplate('house2'));
+    s.exec({ type: 'setProjectGraphics', patch: { penTable: { mode: 'fixed', rows: { 'door.cut': { mm: 0.35 }, 'window.cut': { mm: 0.18 } } } } as never });
+    return s.project;
+  };
+
+  it('porta e janela com valores diferentes saem certas (370 em cada vão)', () => {
+    const p = diferente();
+    const geo = dxfGeometryOf(p, 'lv_0');
+    const pesos = new Set(geo.openings.map((o) => o.lineWeight));
+    expect(pesos.has(35)).toBe(true);
+    expect(pesos.has(18)).toBe(true);
+    const texto = planDxf(p, 'lv_0');
+    expect(texto).toContain('\r\n370\r\n35\r\n');
+    expect(texto).toContain('\r\n370\r\n18\r\n');
+  });
+
+  it('projeto antigo: nenhum vão leva espessura própria', () => {
+    const geo = dxfGeometryOf(buildTemplate('house2'), 'lv_0');
+    expect(geo.openings.every((o) => o.lineWeight === undefined)).toBe(true);
   });
 });

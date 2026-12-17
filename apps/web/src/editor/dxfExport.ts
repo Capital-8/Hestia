@@ -40,7 +40,7 @@ import {
   type DxfViewState,
 } from '@hestia/io';
 import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento, openingTypeById, planHiddenOf, planOf, planViewAnnotationsOf, planViewFor, projetoDaPlanta, GRAPHICS_CATEGORIES, planGraphicsOf, openingAngle2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, openingsOfWall, roomLabelFamilyFor, roomLabelSizesFor, sectionGraphicsOf, sectionLineOf, unitsOf, type DxfLayerStyle, type GraphicsCategory, type Id, type Project } from '@hestia/model';
-import { clustersSemDivisaFina, lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
+import { clustersSemDivisaFina, larguraDaEntidade, lineWeightsOf, paredeNoCorte, sectionLineWeightsOf } from './dxfPenas.ts';
 export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS } from './dxfConstantes.ts';
@@ -199,7 +199,8 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
       // Parede inclinada: o símbolo de planta lê a cota do corte no contorno comprimido (cosseno da inclinação), como a planta.
       const contorno = porContorno && rw ? simboloPlantaDoContorno(g, rw.baseZ, cutAbs, rw.tilt ? Math.cos((rw.tilt * Math.PI) / 180) : 1) : null;
       const symbol: DxfSymbolPath[] = contorno ? contorno.map((s) => ({ pts: s.pts, closed: s.closed, dashed: s.dash !== undefined })) : symbolModelo;
-      return [{ center: g.center, u: g.u, width: g.width, thickness: g.thickness, state, symbol }];
+      const lineWeight = larguraDaEntidade(p, vg.overrides, o.kind, state === 'cut' ? 'cut' : 'projection', vg.scale);
+      return [{ center: g.center, u: g.u, width: g.width, thickness: g.thickness, state, symbol, ...(lineWeight === undefined ? {} : { lineWeight }) }];
     }),
   );
   const roofs = resolveRoofs(p, levelId);
@@ -447,7 +448,11 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
     }
     const cats = [...new Set(sources.map((o) => sectionCategoryOf(p, o)))];
     const cat = cats.find(shown);
-    if (cat) cut.push({ category: cat, polygons });
+    if (!cat) continue;
+    // Tabela de penas: divisa de camada da parede com a espessura própria (estrutura ou revestimento), sem as que não cabem.
+    const parede = cat === 'wall' && r.materialId ? paredeNoCorte(p, r.materialId, polygons, vg.scale) : undefined;
+    if (parede && parede.polygons.length === 0) continue;
+    cut.push({ category: cat, polygons: parede?.polygons ?? polygons, ...(parede?.lineWeight === undefined ? {} : { lineWeight: parede.lineWeight }) });
   }
   const beyond: DxfSectionItem[] = section.beyond.flatMap((b) => {
     if (b.roofId !== undefined) return [];
@@ -466,7 +471,7 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   cut.push(...massa.cut);
   beyond.push(...massa.beyond);
   // Vão com contorno: os anéis saem com arcos (bulge) na polilinha, em vez dos polígonos em cordas.
-  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
+  const openings = section.openings.flatMap((o) => (shown(o.kind) && !hidden.has(o.openingId) ? [{ category: o.kind, polygons: o.polygons, cut: o.cut, ...(larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) === undefined ? {} : { lineWeight: larguraDaEntidade(p, vg.overrides, o.kind, o.cut ? 'cut' : 'projection', vg.scale) }), ...(o.contorno ? { arcos: o.contorno.aneis.map((ring) => ({ pts: ring.map((s) => s.a), bulges: ring.map((s) => s.bulge) })) } : {}) }] : []));
   const allShown = GRAPHICS_CATEGORIES.every(shown);
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;

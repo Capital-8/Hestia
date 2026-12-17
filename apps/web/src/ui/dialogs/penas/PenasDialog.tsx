@@ -137,13 +137,13 @@ function AbaPenas({ tabela, onError }: { tabela: PenTable | undefined; onError: 
           {cor ? <Botao title={t('pen_color_reset')} aria-label={t('pen_color_reset')} onClick={() => run(setPenStyle(editor.store, alvosDe(r), { ...(traco ? { dash: traco } : {}) }))}>x</Botao> : null}
         </td>
         <td>
-          <Lista
+          {PEN_ROWS_COM_TRACO.has(r.id) ? <Lista
             ariaLabel={`${t('pen_col_dash')}: ${nomeDa(r)}`}
             value={traco ?? AUTO}
-            disabled={!ativa || !PEN_ROWS_COM_TRACO.has(r.id)}
+            disabled={!ativa}
             onChange={(v) => run(setPenStyle(editor.store, alvosDe(r), { ...(cor ? { color: cor } : {}), ...(v === AUTO ? {} : { dash: v as PenDash }) }))}
             opcoes={[{ valor: AUTO, rotulo: t('pen_dash_auto') }, ...(Object.keys(DASH_KEY) as PenDash[]).map((d) => ({ valor: d, rotulo: t(DASH_KEY[d]) }))]}
-          />
+          /> : null}
         </td>
       </>
     );

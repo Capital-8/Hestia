@@ -89,3 +89,20 @@ export function sectionLineWeightsOf(p: Project, geo: DxfSectionGeometry): Recor
   return out;
 }
 
+
+/**
+ * Espessura própria (centésimos de mm, código 370) de uma entidade na camada comum, pela tabela de penas: porta e janela dividem a
+ * camada de vãos mas podem ter valores diferentes. Sem tabela no projeto, `undefined` (vale a da camada, como sempre).
+ */
+export function larguraDaEntidade(p: Project, overrides: Record<GraphicsCategory, CategoryOverride>, category: GraphicsCategory, view: 'cut' | 'projection', scale: number): number | undefined {
+  const pg = graphicsOf(p);
+  return pg.penTable ? dxfLineWeight(larguraDaCategoria(pg, overrides[category], category, view, scale) * 100) : undefined;
+}
+
+/** Espessura própria (370) e polígonos que cabem de uma região de parede no corte: estrutura ou revestimento. Sem tabela, o item segue como veio. */
+export function paredeNoCorte<P extends ReadonlyArray<ReadonlyArray<ReadonlyArray<{ x: number; y: number }>>>>(p: Project, materialId: string, polygons: P, scale: number): { polygons: P; lineWeight?: number } {
+  const tabela = graphicsOf(p).penTable;
+  if (!tabela) return { polygons };
+  const mm = penMm(tabela, materiaisDeEstrutura(p).has(materialId) ? 'wall.structure' : 'wall.finish', scale);
+  return { polygons: polygons.filter((poly) => divisaCabeNoPapel(espessuraDoPoligono(poly), scale, mm)) as unknown as P, lineWeight: dxfLineWeight(mm * 100) };
+}

@@ -51,6 +51,8 @@ export interface DxfPolylineEntity {
   dashed?: boolean;
   /** Cor ACI própria da entidade (código 62); ausente = ByLayer. */
   color?: number;
+  /** Espessura de linha própria da entidade, em centésimos de mm (código 370); ausente = a da camada. */
+  lineWeight?: number;
   /** Largura constante (códigos 40 e 41), em unidades do desenho. */
   width?: number;
   /** Arco do segmento que sai de cada vértice (código 42 do VERTEX, `bulge` = tan(θ/4); 0 = reta; positivo = anti-horário); mesmo tamanho de `points`. */
@@ -370,6 +372,7 @@ export function writeDxf2000(doc: DxfDoc): string {
       common(h(), 'LWPOLYLINE');
       if (e.color !== undefined) rec(62, e.color);
       if (e.dashed === true) rec(6, 'DASHED');
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       for (const [c, v] of [[100, 'AcDbPolyline'], [90, e.points.length], [70, e.closed === true ? 1 : 0], [38, len(e.elevation)]] as const) rec(c, v);
       for (const p of e.points) { rec(10, len(p.x)); rec(20, len(p.y)); }
     } else if (e.kind === 'polyline') {
@@ -377,6 +380,7 @@ export function writeDxf2000(doc: DxfDoc): string {
       common(handle, 'POLYLINE');
       if (e.color !== undefined) rec(62, e.color);
       if (e.dashed === true) rec(6, 'DASHED');
+      if (e.lineWeight !== undefined) rec(370, e.lineWeight);
       rec(100, 'AcDb2dPolyline');
       rec(66, 1);
       rec(10, len(0));

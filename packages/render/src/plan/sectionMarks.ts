@@ -45,6 +45,8 @@ export interface MarkLook {
    * pontas grossas, meio fino). Ausente = a linha toda com `espessura`.
    */
   espessuraMeio?: Espessura;
+  /** Espessura da bolha e do texto (anotação) quando a tabela de penas separa as pontas da bolha. Ausente = `espessura`. */
+  espessuraBolha?: Espessura;
   /** Corpo do texto em mm de papel. Ausente = o padrão do tipo de vista (`sectionMarkLookOf`). */
   fontMm: number;
   selectColor: string;
@@ -85,7 +87,7 @@ export function sectionMarkOps(m: MarkSpec, theme: PlanTheme, look?: Partial<Mar
     out.strokes.push({ pts: [a, b], closed: false, ...esp, color, alpha: m.dashed ? 0.95 : 1 });
   }
   for (const ring of g.flags) out.fills.push({ polygons: [[ring]], color, alpha: 1 });
-  for (const bub of g.bubbles) out.strokes.push({ pts: circulo(bub.at, bub.r), closed: true, ...espessura, color, alpha: m.dashed ? 0.95 : 1 });
+  for (const bub of g.bubbles) out.strokes.push({ pts: circulo(bub.at, bub.r), closed: true, ...(look?.espessuraBolha ?? espessura), color, alpha: m.dashed ? 0.95 : 1 });
   for (const l of g.labels) out.labels.push({ at: l.at, text: l.text, papel: { escala: scale, fontMm }, rotation: l.rotation, center: true, tone: m.elevation ? 'info' : 'accent' });
   return out;
 }
@@ -115,7 +117,7 @@ export function sectionMarksOf(
       {
         color: paint.color ?? theme.ink,
         espessura: paint.pen ? paint.pen['cutMark.ends'] : espessuraDeCorte(paint),
-        ...(paint.pen ? { espessuraMeio: paint.pen['cutMark.mid'] } : {}),
+        ...(paint.pen ? { espessuraMeio: paint.pen['cutMark.mid'], espessuraBolha: paint.pen.dim } : {}),
         fontMm: sectionMarkLookOf(view.kind, view.mark).textMm,
         selectColor: theme.select,
         scale,

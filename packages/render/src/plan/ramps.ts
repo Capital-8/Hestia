@@ -104,7 +104,7 @@ export function rampFills(
       for (const ring of above.flat()) out.strokes.push(outlineOps(ring, true, lineColor, projecao));
       const cut = cutLine(f, cutZ);
       if (cut) out.strokes.push({ pts: cut, closed: false, ...corte, color: theme.ink, alpha: 1 });
-      out.strokes.push(...climbArrow([f.start, f.end], theme.ink, corte));
+      out.strokes.push(...climbArrow([f.start, f.end], theme.ink, paint.pen ? espessuraDeProjecao(paint) : corte));
       const mid = { x: (f.start.x + f.end.x) / 2, y: (f.start.y + f.end.y) / 2 };
       const u = norm(sub(f.end, f.start));
       out.labels.push({ at: mid, text: rampSlopeText(f.slope), papel: { ...beside(u, RAMP_OFFSET_MM, scale), fontMm: RAMP_TEXT_MM } });
