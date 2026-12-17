@@ -232,9 +232,9 @@ export function ferramentaFazEfeito(f: FerramentaCamada, contexto?: ContextoFerr
   return true;
 }
 
-/** As formas (extrusão, revolução...) só aparecem na aba de formas ou no Avançado: o móvel de um tipo não precisa delas de cara. */
+/** As formas (extrusão, revolução...) aparecem na aba de formas, nas camadas de caixaria da marcenaria e no Avançado; o móvel de um tipo não precisa delas de cara. */
 export function mostrarFormas(camada: CamadaFamilia, nivel: NivelFamilia): boolean {
-  return camada === 'formas' || nivel === 'avancado';
+  return camada === 'formas' || CAMADAS.includes(camada) || nivel === 'avancado';
 }
 
 /** A faixa de Sistemas (ligações, símbolos, instalações) é de MEP: móveis só a veem no Avançado. */

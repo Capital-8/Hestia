@@ -16,6 +16,8 @@ import {
   makeCeiling,
   makeColumn,
   makeFooting,
+  makeEspalhamento,
+  makePlanta,
   makeLot,
   ladosPadrao,
   makeRamp,
@@ -68,6 +70,21 @@ export function projetoTodosOsElementos(): Project {
   store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'tg_ramp', typeId: 'rmt_nbr9050', levelId: nivel }) });
   store.exec({ type: 'addPool', pool: makePool({ id: 'tg_pool', levelId: nivel, typeId: 'pool_alvenaria', mark: 'PI-01', params: { center: { x: 52, y: 6 }, width: 3, length: 6 } }) });
   store.exec({ type: 'addBrise', brise: makeBrise({ id: 'tg_brise', levelId: nivel, typeId: 'brise_ripado_vertical', a: { x: 41, y: 1 }, b: { x: 45, y: 1 }, mark: 'BR-1' }) });
+  store.exec({ type: 'addPlanta', planta: makePlanta({ id: 'tg_planta', levelId: nivel, especieId: 'ipe_amarelo', at: { x: 56, y: 10 }, altura: 8.5, copa: 6, giro: 0.5, semente: 2 }) });
+  store.exec({
+    type: 'addEspalhamento',
+    espalhamento: makeEspalhamento({
+      id: 'tg_espalhamento',
+      levelId: nivel,
+      forma: 'regiao',
+      tracado: [{ x: 55, y: 11 }, { x: 57, y: 11 }, { x: 57, y: 13 }, { x: 55, y: 13 }],
+      mistura: [{ especieId: 'clusia', peso: 1, altura: 1.5, copa: 1.2 }],
+      densidade: 0.25,
+      distanciaMinima: 0.5,
+      semente: 5,
+      permitirSobreConstrucao: true,
+    }),
+  });
   const p: Project = structuredClone(store.project);
   p.componentFamilies = { ...(p.componentFamilies ?? {}), [FAMILIA_ARMARIO.id]: structuredClone(FAMILIA_ARMARIO) };
   p.elements.tg_comp = { id: 'tg_comp', kind: 'component', familyId: FAMILIA_ARMARIO.id, typeId: 'A80', levelId: nivel, order: 1, x: 60, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'M-01' };

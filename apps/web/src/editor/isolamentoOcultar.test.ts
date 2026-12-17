@@ -43,7 +43,7 @@ interface ElementoDoTeste {
   disciplina: ElementDiscipline;
 }
 
-/** Os 86 elementos do modelo de teste, um por linha, com o que se espera de cada eixo. */
+/** Os 89 elementos do modelo de teste, um por linha, com o que se espera de cada eixo. */
 const ELEMENTOS: readonly ElementoDoTeste[] = [
   // Térreo — arquitetura (paredes, aberturas, piso, forro, escada, ambientes e componentes).
   { id: 'cd_w_s', kind: 'wall', level: 'lv_0', categoria: 'wall', disciplina: 'arquitetura' },
@@ -117,6 +117,9 @@ const ELEMENTOS: readonly ElementoDoTeste[] = [
   { id: 'cd_rampa', kind: 'ramp', level: 'lv_1', categoria: 'ramp', disciplina: 'arquitetura' },
   { id: 'cd_guarda_corpo', kind: 'railing', level: 'lv_1', categoria: 'railing', disciplina: 'arquitetura' },
   { id: 'cd_brise', kind: 'brise', level: 'lv_0', categoria: 'brise', disciplina: 'arquitetura' },
+  { id: 'cd_planta', kind: 'planta', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
+  { id: 'cd_espalhamento', kind: 'espalhamento', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
+  { id: 'cd_trepadeira', kind: 'trepadeira', level: 'lv_0', categoria: 'vegetacao', disciplina: 'arquitetura' },
   { id: 'cd2_amb_dorm', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   { id: 'cd2_amb_banho', kind: 'room', level: 'lv_1', categoria: 'room', disciplina: 'arquitetura' },
   // Pavimento 2 — estrutura.
@@ -149,7 +152,7 @@ const DISCIPLINAS: readonly ElementDiscipline[] = ['arquitetura', 'estrutura', '
 const CATEGORIAS: readonly GraphicsCategory[] = [
   'wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'ramp', 'pool', 'railing', 'mass',
   'room', 'site', 'lot', 'generic', 'column', 'beam', 'footing', 'ceiling',
-  'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment',
+  'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment', 'vegetacao',
 ];
 
 /** Ids da tabela que atendem ao filtro. */

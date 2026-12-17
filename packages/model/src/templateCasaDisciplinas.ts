@@ -37,6 +37,7 @@ import { makeStair } from './stair.ts';
 import { makeTerrain, makeTerrainRegion } from './terrain.ts';
 import { MATERIAL_TERRENO_PADRAO } from './terrainMaterial.ts';
 import type { Component, Id, StairRun } from './types.ts';
+import { makeEspalhamento, makePlanta, makeTrepadeira } from './vegetacao.ts';
 import { makeWall } from './wall.ts';
 
 /**
@@ -45,7 +46,7 @@ import { makeWall } from './wall.ts';
  * curva), portas e janelas, piso, laje, forro, telhado, escada, rampa, guarda-corpo, ambientes, pilares, vigas, sapatas,
  * terreno, lote, massa, CAD, genérico (um proxy e três instalações importadas do IFC: tubo, duto e cabo, cuja disciplina
  * vem da classe de origem — adendo 3, fase 7), móvel importado, móveis de arquitetura e os componentes de exemplo das
- * disciplinas hidrossanitária, elétrica e HVAC. As quatro plantas de disciplina existem em CADA pavimento, com o nome padrão
+ * disciplinas hidrossanitária, elétrica e HVAC. A vegetação cobre planta, espalhamento e trepadeira (categoria `vegetacao`). As quatro plantas de disciplina existem em CADA pavimento, com o nome padrão
  * "<Nível> - <Disciplina>", para testar a troca de nível mantendo a disciplina.
  *
  * Anotações de teste (decisão 0060 §5): uma cota e um texto na planta de Estrutura do térreo, uma cota na de Elétrico do
@@ -460,6 +461,54 @@ const SITIO: Command[] = [
   genericoIfc('g_ifc_cable', 'IFCCABLESEGMENT', 'Cabo elétrico (IFC)', 9, 9.5),
 ];
 
+
+/** Vegetação: planta isolada, espalhamento por pincel/região e trepadeira numa parede (categoria `vegetacao`). */
+const VEGETACAO: Command[] = [
+  {
+    type: 'addPlanta',
+    planta: makePlanta({
+      id: 'cd_planta',
+      levelId: TERREO,
+      especieId: 'ipe_amarelo',
+      at: { x: 8.5, y: 8.5 },
+      altura: 6,
+      copa: 3,
+      giro: 0,
+      semente: 1,
+      mark: 'VE-01',
+    }),
+  },
+  {
+    type: 'addEspalhamento',
+    espalhamento: makeEspalhamento({
+      id: 'cd_espalhamento',
+      levelId: TERREO,
+      forma: 'regiao',
+      tracado: [{ x: 7, y: 8.5 }, { x: 8, y: 8.5 }, { x: 8, y: 9 }, { x: 7, y: 9 }],
+      densidade: 4,
+      distanciaMinima: 0.3,
+      mistura: [{ especieId: 'clusia', peso: 1, altura: 1.2, copa: 0.8 }],
+      semente: 3,
+      mark: 'VE-02',
+    }),
+  },
+  {
+    type: 'addTrepadeira',
+    trepadeira: makeTrepadeira({
+      id: 'cd_trepadeira',
+      levelId: TERREO,
+      hostId: 'cd_w_n',
+      face: 'a',
+      especieId: 'clusia',
+      cobertura: 0.6,
+      espessura: 0.15,
+      altura: 2.4,
+      semente: 1,
+      mark: 'VE-03',
+    }),
+  },
+];
+
 /** Móvel importado mínimo (um tapete raso) para cobrir o kind `furniture`. */
 function movelImportado(): Command[] {
   const asset = buildFurnitureAsset(
@@ -579,6 +628,7 @@ export function casaDisciplinas(cmds: Command[], lang: Lang = 'pt'): void {
   for (const c of ESTRUTURA) cmds.push(c);
   for (const c of ambientes(lang)) cmds.push(c);
   for (const c of SITIO) cmds.push(c);
+  for (const c of VEGETACAO) cmds.push(c);
   for (const c of movelImportado()) cmds.push(c);
   for (const c of COMPONENTES) cmds.push(c);
   for (const { id, levelId, discipline } of DISCIPLINAS) cmds.push(planta(id, levelId, discipline, lang));
