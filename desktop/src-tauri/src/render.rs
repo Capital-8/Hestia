@@ -1459,6 +1459,57 @@ pub async fn render_gravar_textura(
     .map_err(|e| format!("falha interna ao gravar a textura: {e}"))?
 }
 
+/// Arquivos da galeria padrão de HDRI (0.3.0): lista fechada; o comando nunca lê outro nome.
+const HDRI_GALERIA_ARQUIVOS: &[&str] = &[
+    "ceu-limpo.hdr",
+    "parcialmente-nublado.hdr",
+    "nublado.hdr",
+    "por-do-sol.hdr",
+    "crepusculo.hdr",
+    "estudio.hdr",
+];
+
+/// Pasta da galeria de HDRI, fora do git: `HESTIA_HDRI_GALERIA_DIR` (desenvolvimento) ou `<resource_dir>/hdri-galeria`.
+fn pasta_galeria_hdri(app: &AppHandle) -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("HESTIA_HDRI_GALERIA_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    app.path().resource_dir().ok().map(|dir| dir.join("hdri-galeria"))
+}
+
+/// Nomes da galeria presentes na pasta de recursos (lista vazia quando a pasta não existe).
+#[tauri::command]
+pub async fn render_hdri_galeria_presentes(app: AppHandle) -> Result<Vec<String>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let Some(dir) = pasta_galeria_hdri(&app) else {
+            return Vec::new();
+        };
+        HDRI_GALERIA_ARQUIVOS
+            .iter()
+            .filter(|nome| dir.join(nome).is_file())
+            .map(|nome| (*nome).to_owned())
+            .collect()
+    })
+    .await
+    .map_err(|e| format!("falha interna ao listar a galeria de HDRI: {e}"))
+}
+
+/// Bytes crus de um `.hdr` da galeria (`Response`, sem JSON). Nome fora da lista fechada é recusado.
+#[tauri::command]
+pub async fn render_hdri_galeria_ler(app: AppHandle, nome: String) -> Result<Response, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        if !HDRI_GALERIA_ARQUIVOS.contains(&nome.as_str()) {
+            return Err("arquivo fora da galeria de HDRI".to_owned());
+        }
+        let dir = pasta_galeria_hdri(&app)
+            .ok_or_else(|| "pasta de recursos da galeria de HDRI indisponível".to_owned())?;
+        std::fs::read(dir.join(&nome)).map_err(|e| format!("arquivo da galeria ausente: {nome} ({e})"))
+    })
+    .await
+    .map_err(|e| format!("falha interna ao ler a galeria de HDRI: {e}"))?
+    .map(Response::new)
+}
+
 /// Metadados de uma captura para a galeria (W10c), nunca o conteúdo.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

@@ -38,7 +38,7 @@ const CLOUDS_KEYS = ['auto', 'density', 'variety', 'cirrus', 'contrails', 'baseH
 const WIND_KEYS = ['strength', 'direction'] as const;
 const FOG_KEYS = ['density', 'height', 'steps'] as const;
 const SKY_KEYS = ['mode', 'updateInterval', 'horizonPlate', 'horizonRotation', 'skybox'] as const;
-const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest', 'useAsLighting'] as const;
+const SKYBOX_KEYS = ['file', 'rotation', 'brightness', 'sunFromBrightest', 'useAsLighting', 'showBackground'] as const;
 const EXPOSURE_KEYS = ['auto', 'mode', 'target', 'ev', 'adaptationSpeed'] as const;
 const GRADE_KEYS = [
   'autoContrast', 'saturation', 'colorTemperature', 'colorTemperatureStrength',

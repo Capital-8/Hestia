@@ -1,0 +1,54 @@
+{
+  "versao": 1,
+  "licenca": "CC0 1.0",
+  "itens": [
+    {
+      "id": "ceu-limpo",
+      "arquivo": "ceu-limpo.hdr",
+      "grupo": "ceus",
+      "tamanho": 4624289,
+      "sha256": "462a3cc63bfcd9fe0299137a0f33f4ade84e237f4cb6115fe46f5ab400693fe6",
+      "miniatura": "hdri-galeria/ceu-limpo.jpg"
+    },
+    {
+      "id": "parcialmente-nublado",
+      "arquivo": "parcialmente-nublado.hdr",
+      "grupo": "ceus",
+      "tamanho": 5451493,
+      "sha256": "5244534e9cf5b606f2ff513aa00ddb161b0a4826ffd88a0d3bd03ac29247d198",
+      "miniatura": "hdri-galeria/parcialmente-nublado.jpg"
+    },
+    {
+      "id": "nublado",
+      "arquivo": "nublado.hdr",
+      "grupo": "ceus",
+      "tamanho": 4335717,
+      "sha256": "312b1b04b7f10057a4f1418abc59d1166c8933cc93fc72051502edaf8d6b2fcd",
+      "miniatura": "hdri-galeria/nublado.jpg"
+    },
+    {
+      "id": "por-do-sol",
+      "arquivo": "por-do-sol.hdr",
+      "grupo": "ceus",
+      "tamanho": 4563204,
+      "sha256": "273003109ca1cfb798ce6b96e09ac8440f763d0ef0c376bbe77492613540b4a3",
+      "miniatura": "hdri-galeria/por-do-sol.jpg"
+    },
+    {
+      "id": "crepusculo",
+      "arquivo": "crepusculo.hdr",
+      "grupo": "ceus",
+      "tamanho": 4612798,
+      "sha256": "440d1b5d29c79bea0985a13777642df6829e80399602a9d5f39bc20203ae6d1b",
+      "miniatura": "hdri-galeria/crepusculo.jpg"
+    },
+    {
+      "id": "estudio",
+      "arquivo": "estudio.hdr",
+      "grupo": "estudio",
+      "tamanho": 6312947,
+      "sha256": "36724313c0fc66dab126ff90f081b85a0b1ef47be65eda1417bd20b033f0573f",
+      "miniatura": "hdri-galeria/estudio.jpg"
+    }
+  ]
+}

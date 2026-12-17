@@ -65,6 +65,11 @@ export interface RenderSkybox {
   sunFromBrightest: boolean;
   /** Usa a imagem também como iluminação da cena (ausente = `true`). */
   useAsLighting?: boolean;
+  /**
+   * Desenha a imagem como fundo visível (0.3.0, aditivo). Ausente = `true` (projetos antigos mantêm o fundo);
+   * `false` = o mapa só ilumina e reflete e o fundo fica liso de cor neutra.
+   */
+  showBackground?: boolean;
   /** `blake3:…` do arquivo (D-R-HDRI-HASH = A). Aditivo; ausente = não calculado. */
   hash?: string;
 }
@@ -1263,6 +1268,12 @@ function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderS
   } else if (s.useAsLighting !== undefined) {
     markInvalid(ctx, `${path}.useAsLighting`);
   }
+  delete out.showBackground;
+  if (typeof s.showBackground === 'boolean') {
+    out.showBackground = s.showBackground;
+  } else if (s.showBackground !== undefined) {
+    markInvalid(ctx, `${path}.showBackground`);
+  }
   delete out.hash;
   const hash = optionalText(s.hash, `${path}.hash`, ctx);
   if (hash !== undefined) {
@@ -2210,7 +2221,14 @@ const projectAtmosphere = (a: RenderAtmosphere): RenderAtmosphere => ({
     horizonPlate: a.sky.horizonPlate,
     horizonRotation: a.sky.horizonRotation,
     // `hash` é metadado do projeto, não campo do settings de fio.
-    skybox: { file: a.sky.skybox.file, rotation: a.sky.skybox.rotation, brightness: a.sky.skybox.brightness, sunFromBrightest: a.sky.skybox.sunFromBrightest },
+    skybox: {
+      file: a.sky.skybox.file,
+      rotation: a.sky.skybox.rotation,
+      brightness: a.sky.skybox.brightness,
+      sunFromBrightest: a.sky.skybox.sunFromBrightest,
+      // Aditivo: só entra no fio quando o fundo é ocultado, para o hash de projetos antigos não mudar.
+      ...(a.sky.skybox.showBackground === false ? { showBackground: false as const } : {}),
+    },
   },
   exposure: {
     auto: a.exposure.auto,

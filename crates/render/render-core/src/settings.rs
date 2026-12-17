@@ -1021,6 +1021,9 @@ pub struct Skybox {
     pub sun_from_brightest: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub use_as_lighting: Option<bool>,
+    /// Desenha a imagem como fundo (0.3.0, aditivo). `None` = `true`; `false` = fundo liso neutro.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_background: Option<bool>,
 }
 
 impl Default for Skybox {
@@ -1031,6 +1034,7 @@ impl Default for Skybox {
             brightness: 1.0,
             sun_from_brightest: true,
             use_as_lighting: None,
+            show_background: None,
         }
     }
 }
@@ -1040,6 +1044,15 @@ impl Skybox {
     #[must_use]
     pub const fn use_as_lighting_enabled(&self) -> bool {
         match self.use_as_lighting {
+            Some(v) => v,
+            None => true,
+        }
+    }
+
+    /// `true` quando a imagem aparece como fundo (`showBackground` ausente = ligado).
+    #[must_use]
+    pub const fn show_background_enabled(&self) -> bool {
+        match self.show_background {
             Some(v) => v,
             None => true,
         }

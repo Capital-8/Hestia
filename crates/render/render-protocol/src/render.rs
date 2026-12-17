@@ -325,6 +325,9 @@ pub struct SkyboxSettings {
     pub rotation: f64,
     pub brightness: f64,
     pub sun_from_brightest: bool,
+    /// Fundo visível (0.3.0, aditivo): ausente = `true`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub show_background: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

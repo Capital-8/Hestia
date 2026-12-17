@@ -132,6 +132,9 @@ export function validateRenderSettings(value: unknown): RenderValidationIssue[] 
     inRange('atmosphere.sky.skybox.rotation', skybox.rotation, 0, 360, out);
     inRange('atmosphere.sky.skybox.brightness', skybox.brightness, 0, 2, out);
     if (typeof skybox.sunFromBrightest !== 'boolean') out.push(issue('invalid_settings', 'atmosphere.sky.skybox.sunFromBrightest', 'booleano'));
+    if (skybox.showBackground !== undefined && typeof skybox.showBackground !== 'boolean') {
+      out.push(issue('invalid_settings', 'atmosphere.sky.skybox.showBackground', 'booleano'));
+    }
   }
   inRange('atmosphere.exposure.target', exp.target, 0.05, 0.95, out);
   inRange('atmosphere.exposure.ev', exp.ev, -18, 10, out);

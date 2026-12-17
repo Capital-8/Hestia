@@ -19,7 +19,12 @@ pub struct HdriFrameState {
     pub ibl_peak_clamp: f32,
     pub use_as_lighting: bool,
     pub sun_from_brightest: bool,
+    /// `false` = fundo liso neutro (só ilumina e reflete); ver `encode_background`.
+    pub show_background: bool,
 }
+
+/// Cor do fundo liso quando o mapa 360 não aparece (cinza médio linear, 0.3.0).
+const FUNDO_LISO_NEUTRO: wgpu::Color = wgpu::Color { r: 0.18, g: 0.18, b: 0.18, a: 1.0 };
 
 #[allow(dead_code)]
 struct CachedHdri {
@@ -126,6 +131,7 @@ impl HdriRuntime {
         let bright = sb.brightness as f32;
         let use_as_lighting = sb.use_as_lighting_enabled();
         let sun_from_brightest = sb.sun_from_brightest;
+        let show_background = sb.show_background_enabled();
         let sky_i = settings.sky_intensity();
         let sun_i = settings.sun_intensity();
         let lighting = cached.base.for_frame(rot, bright, sky_i, sun_i);
@@ -138,6 +144,7 @@ impl HdriRuntime {
             sun_i.to_bits(),
             u32::from(use_as_lighting),
             u32::from(sun_from_brightest),
+            u32::from(show_background),
         ] {
             sh = fnv1a_bytes(sh, &v.to_le_bytes());
         }
@@ -159,6 +166,7 @@ impl HdriRuntime {
             ibl_peak_clamp,
             use_as_lighting,
             sun_from_brightest,
+            show_background,
         })
     }
 
@@ -184,6 +192,28 @@ impl HdriRuntime {
         camera_pos: [f32; 3],
         state: &HdriFrameState,
     ) {
+        if !state.show_background {
+            // Fundo oculto (0.3.0): o passe do mapa não desenha; o alvo fica liso neutro.
+            // A iluminação e as reflexões do mapa continuam como antes (outros caminhos, não tocados).
+            let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("hdri-fundo-oculto"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(FUNDO_LISO_NEUTRO),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+            drop(pass);
+            return;
+        }
         if let Some(c) = self.cached.as_ref() {
             c.gpu.encode_background(
                 queue,
