@@ -1,6 +1,5 @@
 import type { GraphicsCategory } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
-import type { Id, Project } from './types.ts';
 
 export { materiaisDeEstrutura } from './wallType.ts';
 
