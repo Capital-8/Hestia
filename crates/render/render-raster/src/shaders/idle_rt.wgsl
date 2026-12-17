@@ -255,6 +255,16 @@ fn idle_radiance(origin0: vec3<f32>, dir0: vec3<f32>, specular: bool, lod: f32, 
         }
         let diffuse = albedo * (1.0 - metal);
         bounces = bounces + 1u;
+        if (!specular && bounces >= 1u) {
+            let gi_mid = idle_eval_ddgi_cache(p, n, n, -dir);
+            if (gi_mid.w > 0.15) {
+                var g_c = pt_clamp_firefly(thr * diffuse * gi_gain * gi_mid.rgb, clamp_ind);
+                let gl = pt_luma(g_c);
+                g_c = mix(vec3<f32>(gl), g_c, 0.82);
+                rad = rad + g_c;
+                break;
+            }
+        }
         if (bounces >= max_bounces) {
             let gi = idle_eval_ddgi_cache(p, n, n, -dir);
             if (gi.w > 1e-5) {
@@ -311,9 +321,7 @@ fn idle_surface(coord: vec2<i32>) -> IdleSurface {
     if (dot(out.geom_n, out.view) < 0.0) {
         out.geom_n = -out.geom_n;
     }
-    if (dot(out.n, out.view) < 0.0) {
-        out.n = -out.n;
-    }
+    out.n = pt_orient_and_clamp_normal(out.n, out.geom_n, out.view);
     return out;
 }
 
@@ -366,24 +374,21 @@ fn idle_opaque(coord: vec2<i32>, s: IdleSurface, visit_idx: u32, rng: ptr<functi
         return vec4<f32>(0.0);
     }
     let px_seed = u32(coord.y) * pt.counts.x + u32(coord.x);
-    let u0 = pt_lds2(px_seed, visit_idx * 2u, 1u);
-    let u1 = pt_lds2(px_seed, visit_idx * 2u + 1u, 1u);
-    let h0 = pt_ggx_sample_vndf(u0.x, u0.y, rough * rough, s.n, s.view);
-    let h1 = pt_ggx_sample_vndf(u1.x, u1.y, rough * rough, s.n, s.view);
-    var d0 = reflect(-s.view, h0);
-    if (dot(d0, s.geom_n) <= 0.0) {
-        d0 = reflect(-s.view, s.geom_n);
+    let spec_bias = pt_primary_bias(s.pos, pt.camera_pos.xyz);
+    let o_spec = s.pos + s.geom_n * spec_bias;
+    let clamp_spec = max(pt.lighting.z * 0.65, 24.0);
+    var sum_spec = vec3<f32>(0.0);
+    for (var ri = 0u; ri < 4u; ri = ri + 1u) {
+        let ur = pt_lds2(px_seed, visit_idx * 4u + ri, 1u);
+        let qs = vec2<f32>((f32(ri & 1u) + ur.x) * 0.5, (f32(ri >> 1u) + ur.y) * 0.5);
+        let hk = pt_ggx_sample_vndf(qs.x, qs.y, rough * rough, s.n, s.view);
+        var dk = reflect(-s.view, hk);
+        if (dot(dk, s.geom_n) <= 0.0) {
+            dk = reflect(-s.view, s.geom_n);
+        }
+        sum_spec = sum_spec + pt_clamp_firefly(idle_radiance(o_spec, dk, true, rough * 5.0, false, rng), clamp_spec);
     }
-    var d1 = reflect(-s.view, h1);
-    if (dot(d1, s.geom_n) <= 0.0) {
-        d1 = reflect(-s.view, s.geom_n);
-    }
-    let o_spec = s.pos + s.geom_n * PT_RAY_BIAS_M;
-    let rad = 0.5 * (
-        idle_radiance(o_spec, d0, true, rough * 5.0, false, rng)
-        + idle_radiance(o_spec, d1, true, rough * 5.0, false, rng)
-    );
-    return vec4<f32>(rad, length(s.pos - pt.camera_pos.xyz));
+    return vec4<f32>(sum_spec * 0.25, length(s.pos - pt.camera_pos.xyz));
 }
 
 // Duas camadas especulares por pixel em inteiros de 15 bits (log2) dentro da mantissa de um f32 normal
@@ -443,11 +448,20 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     }
     accum[s_idx] = vec4<f32>(idle_pack(g_mean), idle_pack(o_mean));
     if (frame < 16u) {
+        let here_rough = select(1.0, idle_surface_rough(vec2<i32>(px)), here.valid);
         for (var k = frame + 1u; k < 16u; k = k + 1u) {
             let q = base + idle_block_offset(k);
             if (q.x < w && q.y < h && (frame == 0u || all(q / IDLE_CELL == px / IDLE_CELL))) {
                 textureStore(idle_spec_out, vec2<i32>(q), vec4<f32>(g_mean, glass.w));
-                textureStore(idle_opaque_out, vec2<i32>(q), vec4<f32>(o_mean, opaque.w));
+                let sq = idle_surface(vec2<i32>(q));
+                let q_ok = here.valid && sq.valid
+                    && dot(sq.n, here.n) > 0.92
+                    && abs(dot(sq.pos - here.pos, here.geom_n)) < 0.08
+                    && abs(idle_surface_rough(vec2<i32>(q)) - here_rough) < 0.15;
+                if (q_ok) {
+                    let q_dist = length(sq.pos - pt.camera_pos.xyz);
+                    textureStore(idle_opaque_out, vec2<i32>(q), vec4<f32>(o_mean, q_dist));
+                }
             }
         }
     }
@@ -468,15 +482,15 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
         let d_prev = accum[d_idx];
         let d_n = select(d_prev.w, 0.0, first);
         let cell_seed = cell.y * cw + cell.x;
-        let u0 = pt_lds2(cell_seed, u32(d_n) * 2u, 0u);
-        let u1 = pt_lds2(cell_seed, u32(d_n) * 2u + 1u, 0u);
-        let dir0 = pt_cosine_hemisphere(u0.x, u0.y, s.geom_n);
-        let dir1 = pt_cosine_hemisphere(u1.x, u1.y, s.geom_n);
-        let o_bias = s.pos + s.geom_n * PT_RAY_BIAS_M;
-        let rad = 0.5 * (
-            idle_radiance(o_bias, dir0, false, 0.0, false, &rng)
-            + idle_radiance(o_bias, dir1, false, 0.0, false, &rng)
-        );
+        let o_bias = s.pos + s.geom_n * pt_primary_bias(s.pos, pt.camera_pos.xyz);
+        var sum_d = vec3<f32>(0.0);
+        for (var ri = 0u; ri < 4u; ri = ri + 1u) {
+            let ur = pt_lds2(cell_seed, u32(d_n) * 4u + ri, 0u);
+            let qs = vec2<f32>((f32(ri & 1u) + ur.x) * 0.5, (f32(ri >> 1u) + ur.y) * 0.5);
+            let dir_k = pt_cosine_hemisphere(qs.x, qs.y, s.geom_n);
+            sum_d = sum_d + idle_radiance(o_bias, dir_k, false, 0.0, false, &rng);
+        }
+        let rad = sum_d * 0.25;
         let mean = select(mix(d_prev.rgb, rad, 1.0 / (d_n + 1.0)), rad, first);
         accum[d_idx] = vec4<f32>(mean, d_n + 1.0);
         d_out = vec4<f32>(min(mean, vec3<f32>(PT_HDR_F16_MAX)), d_n + 1.0);
@@ -490,7 +504,7 @@ fn cs_idle_trace(@builtin(global_invocation_id) gid: vec3<u32>) {
     textureStore(idle_diff_out, vec2<i32>(cell), d_out);
 }
 
-// Filtro à-trous guiado pela geometria (3×3 com furo 1, 2, 4 e 8): tira o ruído da coleta antes da composição.
+// Filtro à-trous guiado pela geometria (3×3 com furo 1, 2, 4, 8 e 16): tira o ruído da coleta antes da composição.
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_filter(@builtin(global_invocation_id) gid: vec3<u32>) {
     idle_filter(gid, 1);
@@ -506,6 +520,10 @@ fn cs_idle_filter_4(@builtin(global_invocation_id) gid: vec3<u32>) {
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_filter_8(@builtin(global_invocation_id) gid: vec3<u32>) {
     idle_filter(gid, 8);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_filter_16(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_filter(gid, 16);
 }
 
 fn idle_filter(gid: vec3<u32>, stride: i32) {
@@ -524,10 +542,11 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
     let cam_dist = length(s.pos - pt.camera_pos.xyz);
     let tol = 0.006 + 0.004 * cam_dist;
     let occ_bias = min(0.014 + 0.0008 * cam_dist, 0.035);
-    // Filtro linear imparcial: preserva a média física da indireta (sem viés log/Reinhard em noites pré-expostas),
-    // contendo apenas picos isolados muito acima da vizinhança e do teto de firefly no 1º passe.
+    let d_sigma = 1.8 + 0.12 * f32(stride);
+    let d_sigma2 = d_sigma * d_sigma;
+    // Filtro linear imparcial: preserva a média física da indireta, contendo picos isolados muito acima da vizinhança no 1º passe.
     let center_l = max(pt_luma(center.rgb), 0.0);
-    let outlier_cap = max(center_l * 8.0, pt.lighting.z * 0.15);
+    let outlier_cap = max(center_l * 6.0, pt.lighting.z * 0.10);
     var sum = center.rgb * 4.0;
     var sum_n = center.a * 4.0;
     var w_sum = 4.0;
@@ -552,7 +571,7 @@ fn idle_filter(gid: vec3<u32>, stride: i32) {
             let w_n = pow(max(dot(sq.geom_n, s.geom_n), 0.0), 32.0);
             let w_k = select(1.0, 2.0, dx == 0 || dy == 0);
             let d_world = length(sq.pos - s.pos);
-            let w_dist = exp(-(d_world * d_world) / (1.8 * 1.8));
+            let w_dist = exp(-(d_world * d_world) / d_sigma2);
             let w = w_k * w_n * exp(-plane / tol) * w_dist;
             if (w <= 1e-4) {
                 continue;
@@ -596,7 +615,7 @@ fn idle_surface_rough(coord: vec2<i32>) -> f32 {
     return rough;
 }
 
-// Filtro à-trous determinístico guiado por rugosidade, normal e plano para o reflexo opaco em repouso.
+// Filtro à-trous determinístico guiado por plano geométrico, distância no mundo, normal e rugosidade.
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_spec_filter_1(@builtin(global_invocation_id) gid: vec3<u32>) {
     idle_spec_filter(gid, 1);
@@ -608,6 +627,10 @@ fn cs_idle_spec_filter_2(@builtin(global_invocation_id) gid: vec3<u32>) {
 @compute @workgroup_size(8, 8, 1)
 fn cs_idle_spec_filter_4(@builtin(global_invocation_id) gid: vec3<u32>) {
     idle_spec_filter(gid, 4);
+}
+@compute @workgroup_size(8, 8, 1)
+fn cs_idle_spec_filter_8(@builtin(global_invocation_id) gid: vec3<u32>) {
+    idle_spec_filter(gid, 8);
 }
 
 fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
@@ -623,8 +646,12 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
     }
     let rough = idle_surface_rough(c);
     let stride_gain = select(
-        select(smoothstep(0.08, 0.24, rough), smoothstep(0.22, 0.38, rough), stride >= 4),
-        1.0,
+        select(
+            select(smoothstep(0.03, 0.09, rough), smoothstep(0.05, 0.14, rough), stride >= 4),
+            smoothstep(0.08, 0.20, rough),
+            stride >= 8,
+        ),
+        smoothstep(0.015, 0.045, rough),
         stride == 1,
     );
     if (stride_gain <= 1e-3) {
@@ -636,12 +663,28 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
         textureStore(idle_opaque_out, c, center);
         return;
     }
-    let tol = 0.008 + 0.005 * center.a;
-    let dist_tol = 0.04 + 0.04 * center.a;
-    let k_comp = max(pt.lighting.z * 0.08, 4.0);
+    let cam_dist = length(s.pos - pt.camera_pos.xyz);
+    let tol = (0.012 + 0.005 * cam_dist) * (1.0 + 1.5 * rough);
+    let sigma_w = (0.35 + 0.12 * f32(stride)) * (0.6 + 1.4 * rough) + 0.04 * cam_dist;
+    let sigma_w2 = sigma_w * sigma_w;
+    let n_exp = mix(48.0, 12.0, clamp(rough, 0.0, 1.0));
     let center_rgb = max(center.rgb, vec3<f32>(0.0));
-    let center_l = max(pt_luma(center_rgb), 0.0);
-    var sum = select(center_rgb, center_rgb * (k_comp / (k_comp + center_l)), stride == 1) * 4.0;
+    var spec_cap = pt.lighting.z * 0.5;
+    if (stride == 1) {
+        var nb_l = pt_luma(center_rgb);
+        var nb_c = 1.0;
+        for (var r = 0u; r < 4u; r = r + 1u) {
+            let ro = select(vec2<i32>(0, select(-1, 1, (r & 1u) != 0u)), vec2<i32>(select(-1, 1, (r & 1u) != 0u), 0), r < 2u);
+            let rp = clamp(c + ro, vec2<i32>(0), dims - vec2<i32>(1));
+            let rt = textureLoad(idle_filter_in, rp, 0);
+            if (rt.a > 0.0) {
+                nb_l = nb_l + max(pt_luma(rt.rgb), 0.0);
+                nb_c = nb_c + 1.0;
+            }
+        }
+        spec_cap = max((nb_l / nb_c) * 4.5, pt.lighting.z * 0.15);
+    }
+    var sum = center_rgb * 4.0;
     var w_sum = 4.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
         for (var dx = -1; dx <= 1; dx = dx + 1) {
@@ -653,7 +696,7 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
                 continue;
             }
             let t = textureLoad(idle_filter_in, q, 0);
-            if (t.a <= 0.0 || abs(t.a - center.a) > dist_tol) {
+            if (t.a <= 0.0) {
                 continue;
             }
             let sq = idle_surface(q);
@@ -662,26 +705,23 @@ fn idle_spec_filter(gid: vec3<u32>, stride: i32) {
             }
             let rq = idle_surface_rough(q);
             let plane = abs(dot(sq.pos - s.pos, s.geom_n));
-            let w_n = pow(max(dot(sq.n, s.n), 0.0), 24.0);
-            let w_r = exp(-abs(rq - rough) * 14.0);
+            let d_world = length(sq.pos - s.pos);
+            let w_n = pow(max(dot(sq.n, s.n), 0.0), n_exp) * pow(max(dot(sq.geom_n, s.geom_n), 0.0), 16.0);
+            let w_r = exp(-abs(rq - rough) * 16.0);
+            let w_d = exp(-(d_world * d_world) / sigma_w2);
             let w_k = select(1.0, 2.0, dx == 0 || dy == 0);
-            let w = w_k * w_n * exp(-plane / tol) * w_r * stride_gain;
+            let w = w_k * w_n * exp(-plane / tol) * w_r * w_d * stride_gain;
             if (w <= 1e-4) {
                 continue;
             }
             let trgb = max(t.rgb, vec3<f32>(0.0));
             let tl = max(pt_luma(trgb), 0.0);
-            let t_term = select(trgb, trgb * (k_comp / (k_comp + tl)), stride == 1);
-            sum = sum + t_term * w;
+            let t_safe = select(trgb, trgb * select(1.0, spec_cap / max(tl, 1e-4), tl > spec_cap), stride == 1);
+            sum = sum + t_safe * w;
             w_sum = w_sum + w;
         }
     }
-    let m = sum / w_sum;
-    var out_rgb = m;
-    if (stride == 1) {
-        let ml = max(pt_luma(m), 0.0);
-        out_rgb = m * (k_comp / max(k_comp - ml, k_comp * 0.08));
-    }
+    let out_rgb = sum / w_sum;
     textureStore(idle_opaque_out, c, vec4<f32>(min(out_rgb, vec3<f32>(PT_HDR_F16_MAX)), center.a));
 }
 

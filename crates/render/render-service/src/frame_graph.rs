@@ -429,7 +429,7 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
     let night_lamp_ev_bias = if has_lamps && night_ramp > 0.3 { -1.25 * night_ramp } else { 0.0 };
     let day_ev_bias = -0.70 * day_k * (1.0 - sunset_k);
     let auto_ev_bias = sunset_ev_bias + night_lamp_ev_bias + day_ev_bias;
-    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 50.0 } else { 1.0 };
+    let sky_display_pre_exp = pre_exp_scale * if has_lamps && night_ramp > 0.5 && moon_dir_active { 34.0 } else { 1.0 };
     let ibl_dir = light_sky.sun_direction;
 
     FrameSkyState {
@@ -454,6 +454,29 @@ fn compute_frame_sky(settings: &RenderSettings, scene_lights: &[render_core::sce
         has_lamps,
         ibl_dir,
     }
+}
+
+fn write_sky_irradiance_1x1(queue: &wgpu::Queue, texture: &wgpu::Texture, irradiance: [f32; 3]) {
+    let irradiance_texel = [irradiance[0], irradiance[1], irradiance[2], 1.0];
+    queue.write_texture(
+        wgpu::TexelCopyTextureInfo {
+            texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        bytemuck::cast_slice(&irradiance_texel),
+        wgpu::TexelCopyBufferLayout {
+            offset: 0,
+            bytes_per_row: Some(4 * 4),
+            rows_per_image: Some(1),
+        },
+        wgpu::Extent3d {
+            width: SKY_IRRADIANCE_SIDE,
+            height: SKY_IRRADIANCE_SIDE,
+            depth_or_array_layers: 1,
+        },
+    );
 }
 
 /// Limite de EV-alvo do frame: interpola do teto noturno ao diurno e, no modo interior, aplica o
@@ -1412,6 +1435,8 @@ pub struct FrameGraph {
     /// Bytes das texturas da cena (F2.2b): carrega, confere o hash e registra no `uploader`.
     #[cfg(feature = "native")]
     textures: TextureLoader,
+    /// Cache e passes GPU de mapas 360 equiretangulares HDR (.hdr / .exr).
+    hdri: crate::hdri_env::HdriRuntime,
     /// Pós ligados sob demanda (W14a): bloom-down/up e grade. Vazio no caso neutro.
     post: PostPasses,
     /// Atmosfera física (W20a): céu GPU, nuvens e névoa; `None` = gradiente analítico.
@@ -2012,6 +2037,7 @@ impl FrameGraph {
         let readback = create_readback(&gpu.device, width, height);
         gpu.account_buffer(readback.size());
         let preview_readback = PreviewReadback::new(&gpu.device, width, height);
+        let hdri = crate::hdri_env::HdriRuntime::new(&gpu);
         Self {
             gpu,
             targets,
@@ -2067,6 +2093,7 @@ impl FrameGraph {
             prev_jitter: None,
             #[cfg(feature = "native")]
             textures: TextureLoader::new(texture_roots_from_env()),
+            hdri,
             post: PostPasses::default(),
             atmosphere: None,
             atmosphere_tried: false,
@@ -2145,6 +2172,47 @@ impl FrameGraph {
     #[cfg(feature = "native")]
     pub fn set_texture_roots(&mut self, roots: Vec<std::path::PathBuf>) {
         self.textures.set_roots(roots);
+        self.hdri.invalidate_failed();
+    }
+
+    fn resolve_frame_sky(
+        &mut self,
+        settings: &RenderSettings,
+        scene_lights: &[render_core::scene::SceneLight],
+    ) -> (FrameSkyState, Option<crate::hdri_env::HdriFrameState>) {
+        let mut frame_sky = compute_frame_sky(settings, scene_lights);
+        #[cfg(feature = "native")]
+        let roots = self.textures.roots().to_vec();
+        #[cfg(not(feature = "native"))]
+        let roots: Vec<std::path::PathBuf> = Vec::new();
+        let mut hdri_state = self.hdri.sync(&self.gpu, &roots, settings);
+        if let Some(hdri) = hdri_state.as_mut() {
+            let s = frame_sky.pre_exp_scale;
+            hdri.bg_scale *= s;
+            hdri.light_scale *= s;
+            hdri.ibl_peak_clamp *= s;
+            if hdri.use_as_lighting {
+                for c in 0..3 {
+                    frame_sky.light_sky.zenith[c] = hdri.lighting.zenith[c] * s;
+                    frame_sky.light_sky.horizon[c] = hdri.lighting.horizon[c] * s;
+                    frame_sky.light_sky.irradiance[c] = hdri.lighting.irradiance[c] * s;
+                }
+                if hdri.sun_from_brightest {
+                    frame_sky.light_sky.sun_direction = hdri.lighting.sun_direction;
+                    for c in 0..3 {
+                        frame_sky.light_sky.sun_color[c] = hdri.lighting.sun_color[c] * s;
+                    }
+                    frame_sky.ibl_dir = hdri.lighting.sun_direction;
+                }
+                let hdri_elev_deg = frame_sky.light_sky.sun_direction[2].clamp(-1.0, 1.0).asin().to_degrees();
+                frame_sky.daylight = solar::ramp(hdri_elev_deg, -8.0, 4.0).max(0.5);
+                frame_sky.night_ev_cap = None;
+                frame_sky.night_look_strength = 0.0;
+                frame_sky.sunset_k = 0.0;
+                frame_sky.sunset_local_tonemap = 0.0;
+            }
+        }
+        (frame_sky, hdri_state)
     }
 
     /// Contexto de GPU e alvos do último frame (leitura de depuração dos alvos do GBuffer).
@@ -2595,7 +2663,7 @@ impl FrameGraph {
         }
         guard.check()?;
         progress(0.0);
-        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let (frame_sky, _hdri_state) = self.resolve_frame_sky(settings, &scene.lights);
         let sky = frame_sky.light_sky;
         let daylight = frame_sky.daylight;
         let night = 1.0 - daylight;
@@ -3018,7 +3086,7 @@ impl FrameGraph {
         }
         camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
-        let frame_sky = compute_frame_sky(settings, &[]);
+        let (frame_sky, _hdri_state) = self.resolve_frame_sky(settings, &[]);
         let sky = frame_sky.atm_sky;
         ensure_atmosphere_link!(self, &sky);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
@@ -3272,7 +3340,7 @@ impl FrameGraph {
             .inverse()
             .ok_or_else(|| FrameError::InvalidCamera("view-projection sem inversa".to_owned()))?;
         let (depth_a, depth_b) = camera.depth_reconstruction(true);
-        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let (frame_sky, hdri_state) = self.resolve_frame_sky(settings, &scene.lights);
         let sky = frame_sky.light_sky;
         let daylight = frame_sky.daylight;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
@@ -3833,7 +3901,8 @@ impl FrameGraph {
         } else {
             tone
         };
-        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+        // Sob HDRI o Sol procedural não existe na imagem: sem flare/brilho de lente para ele.
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 || hdri_state.is_some() {
             None
         } else {
             self.lens_sun_for(camera, aspect, frame_sky.atm_sky.sun_direction)
@@ -4258,11 +4327,25 @@ impl FrameGraph {
         let rt_view = rt_executed.then(|| self.rt.output_view());
         let rt_visibility_view = rt_denoised.as_ref().or(rt_view);
 
-        // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; sem ligação, o gradiente analítico.
-        //    As tabelas são geradas uma vez (cache estável pelas SkyParams físicas; a hora não muda
-        //    a chave, porque a direção do sol é uniforme por quadro).
+        // 3. sky-atmosphere (W20a): céu físico GPU + nuvens; HDRI 360 opcional; sem ligação, gradiente analítico.
+        let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
         ensure_atmosphere_link!(self, &frame_sky.atm_sky);
-        let sky_backend = if let Some(link) = self.atmosphere.as_mut() {
+        let sky_backend = if hdri_lit {
+            if let Some(hdri) = hdri_state.as_ref() {
+                self.hdri.encode_background(
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &self.targets.sky_color.view,
+                    self.width,
+                    self.height,
+                    mat4_to_uniform(&inv_view_projection),
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    hdri,
+                );
+            }
+            write_sky_irradiance_1x1(&self.gpu.queue, &self.targets.sky_irradiance.texture, sky.irradiance);
+            sky_backend(false)
+        } else if let Some(link) = self.atmosphere.as_mut() {
             link.set_still_cloud_snapshot(if still { self.capture_cloud_snapshot } else { None });
             link.set_idle_refining(!still && repouso.em_repouso());
             link.set_capture_cloud_batch(None);
@@ -4278,7 +4361,7 @@ impl FrameGraph {
             } else {
                 manual_ev_hdr
             };
-            let disk_exp_gain = (ToneParams::from_settings(settings).with_exposure_ev(disk_ev).exposure * frame_sky.pre_exp_scale).clamp(1e-6, 1e6);
+            let disk_exp_gain = (ToneParams::from_settings(settings).with_exposure_ev(disk_ev).exposure * frame_sky.sky_display_pre_exp).clamp(1e-6, 1e6);
             link.set_frame_exposure_gain(disk_exp_gain);
             let perfil_sky = std::time::Instant::now();
             link.encode_sky(
@@ -4307,10 +4390,33 @@ impl FrameGraph {
                     crate::atmosphere_link::perfil_log(&format!("frame: encode_sky {ms:.1} ms"));
                 }
             }
+            if let Some(hdri) = hdri_state.as_ref() {
+                self.hdri.encode_background(
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &self.targets.sky_color.view,
+                    self.width,
+                    self.height,
+                    mat4_to_uniform(&inv_view_projection),
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    hdri,
+                );
+            }
             sky_backend(true)
         } else {
-            // Fallback declarado: exatamente o passe analítico da F1 e a transferência da 1×1.
-            {
+            if let Some(hdri) = hdri_state.as_ref() {
+                self.hdri.encode_background(
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &self.targets.sky_color.view,
+                    self.width,
+                    self.height,
+                    mat4_to_uniform(&inv_view_projection),
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    hdri,
+                );
+            } else {
+                // Fallback declarado: exatamente o passe analítico da F1 e a transferência da 1×1.
                 let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: Some("sky-atmosphere"),
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -4331,35 +4437,12 @@ impl FrameGraph {
                 pass.set_bind_group(0, &self.frame_bind, &[]);
                 pass.draw(0..FULLSCREEN_TRIANGLE_VERTICES, 0..1);
             }
-            // `sky.irradiance` é escrito por transferência de fila (1×1), não por um segundo render
-            // pass: o nó continua sendo um só e a GPU não vê passe fora do grafo (M3/F1.10).
-            let irradiance_texel = [sky.irradiance[0], sky.irradiance[1], sky.irradiance[2], 1.0];
-            self.gpu.queue.write_texture(
-                wgpu::TexelCopyTextureInfo {
-                    texture: &self.targets.sky_irradiance.texture,
-                    mip_level: 0,
-                    origin: wgpu::Origin3d::ZERO,
-                    aspect: wgpu::TextureAspect::All,
-                },
-                bytemuck::cast_slice(&irradiance_texel),
-                wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(4 * 4),
-                    rows_per_image: Some(1),
-                },
-                wgpu::Extent3d {
-                    width: SKY_IRRADIANCE_SIDE,
-                    height: SKY_IRRADIANCE_SIDE,
-                    depth_or_array_layers: 1,
-                },
-            );
+            write_sky_irradiance_1x1(&self.gpu.queue, &self.targets.sky_irradiance.texture, sky.irradiance);
             sky_backend(false)
         };
         passes.push(PassRun::new("sky-atmosphere", PassStatus::Executed));
-        // W32: trabalho pendente do cache de nuvens neste frame (consulta depois do `encode_sky`,
-        // que avança blocos e pode fechar a geração).
-        let cloud_settling = self.atmosphere.as_ref().is_some_and(AtmosphereLink::cloud_settling);
-        let clouds_run = match (self.atmosphere.is_some(), atmosphere_plan.clouds) {
+        let cloud_settling = !hdri_lit && self.atmosphere.as_ref().is_some_and(AtmosphereLink::cloud_settling);
+        let clouds_run = match (!hdri_lit && self.atmosphere.is_some(), atmosphere_plan.clouds) {
             (true, true) => PassStatus::Executed,
             (true, false) => PassStatus::NoOp("densidade de nuvens 0: nuvens desligadas"),
             (false, true) => PassStatus::NoOp("céu GPU indisponível: nuvens no gradiente analítico"),
@@ -4371,77 +4454,116 @@ impl FrameGraph {
             fog: PassStatus::NoOp("densidade de névoa 0: névoa desligada"),
             steps: atmosphere_plan.steps,
         };
-        // Sombra de nuvem 1×1 (0..1) no termo solar direto; branca quando as nuvens estão desligadas.
-        let cloud_shadow = self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view);
+        // Sombra de nuvem 1×1 (0..1) no termo solar direto; branca quando as nuvens estão desligadas ou sob HDRI iluminando.
+        let cloud_shadow = if hdri_lit {
+            None
+        } else {
+            self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view)
+        };
         self.shadow.set_visibility(&self.gpu.device, &self.pipelines, rt_visibility_view, cloud_shadow);
 
-        // W21 + W31: IBL especular do céu (preset ≥ medium e céu GPU disponível). A LUT de BRDF
-        // constante roda uma única vez; na prévia o pré-filtro usa histerese angular de 5°
-        // (`IBL_PREVIEW_MIN_COS`) e só refina ao sol exato depois de estabilizar 4 quadros.
-        let ibl_on = (pt_ready || IblPlan::from_tier(plan.tier).specular) && self.atmosphere.is_some();
+        // W21 + W31: IBL especular do céu ou HDRI 360 (quando "Usar como iluminação" está ativo).
+        let ibl_on = (pt_ready || IblPlan::from_tier(plan.tier).specular) && (self.atmosphere.is_some() || hdri_lit);
         if ibl_on {
             let sky_scale = settings.sky_intensity();
-            let look = self.atmosphere.as_ref().map_or(1.0, AtmosphereLink::sky_look);
-            let key = SkyIblKey::from_sun_scaled(frame_sky.ibl_dir, sky_scale * frame_sky.pre_exp_scale).with_look(look);
-            if self.ibl_last_sun == Some(frame_sky.ibl_dir) {
-                self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
-            } else {
-                self.ibl_last_sun = Some(frame_sky.ibl_dir);
-                self.ibl_stable_frames = 0;
-            }
-            let sun_moved_enough = self.ibl_sun.is_none_or(|baked| {
-                frame_sky.ibl_dir[0] * baked[0] + frame_sky.ibl_dir[1] * baked[1] + frame_sky.ibl_dir[2] * baked[2] < IBL_PREVIEW_MIN_COS
-            });
-            let refresh_prefilter = self.ibl_key.is_none()
-                || (cloud_capture_mode && self.ibl_key != Some(key))
-                || (!cloud_capture_mode && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
-            // W54: nuvens no mapa do ambiente — o cache de direção corrente (válido na captura)
-            // compõe cada amostra do pré-filtro. A geração muda só quando uma geração fecha.
-            let cloud_inputs = self.atmosphere.as_ref().and_then(AtmosphereLink::ibl_cloud_inputs);
-            let cloud_generation = self.atmosphere.as_ref().map_or(0, AtmosphereLink::cloud_cache_generation);
-            let cloud_target = cloud_inputs.is_some().then_some(cloud_generation);
-            let cloud_changed = self.ibl_cloud_generation != cloud_target;
-            if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
-                let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
-                if refresh_prefilter {
-                    link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &frame_sky.atm_sky, sky_scale);
-                }
-                let inputs = IblInputs { sky: &self.ibl_capture_view };
-                if refresh_prefilter || (cloud_changed && (cloud_capture_mode || repouso.em_repouso())) {
-                    // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
-                    self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
-                    self.ibl_cloud_generation = cloud_target;
+            if let Some(hdri) = hdri_state.as_ref().filter(|h| h.use_as_lighting) {
+                let key = SkyIblKey::from_sun_scaled(frame_sky.ibl_dir, sky_scale * frame_sky.pre_exp_scale)
+                    .with_extra(hdri.state_hash);
+                let refresh_prefilter = self.ibl_key != Some(key);
+                let cloud_changed = self.ibl_cloud_generation.is_some();
+                if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
+                    self.hdri.encode_ibl_capture(
+                        &self.gpu.queue,
+                        &mut encoder,
+                        &self.ibl_capture_view,
+                        hdri,
+                    );
+                    let inputs = IblInputs { sky: &self.ibl_capture_view };
+                    self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, None);
+                    self.ibl_cloud_generation = None;
                     self.ibl_cloud_patch = 0;
+                    self.ibl_key = Some(key);
+                    self.ibl_sun = Some(frame_sky.ibl_dir);
+                    if !self.ibl_brdf_ready {
+                        self.ibl.encode_brdf_lut(&mut encoder, &inputs);
+                        self.ibl_brdf_ready = true;
+                    }
+                }
+            } else {
+                let look = self.atmosphere.as_ref().map_or(1.0, AtmosphereLink::sky_look);
+                let key = SkyIblKey::from_sun_scaled(frame_sky.ibl_dir, sky_scale * frame_sky.pre_exp_scale).with_look(look);
+                if self.ibl_last_sun == Some(frame_sky.ibl_dir) {
+                    self.ibl_stable_frames = self.ibl_stable_frames.saturating_add(1);
+                } else {
+                    self.ibl_last_sun = Some(frame_sky.ibl_dir);
+                    self.ibl_stable_frames = 0;
+                }
+                let sun_moved_enough = self.ibl_sun.is_none_or(|baked| {
+                    frame_sky.ibl_dir[0] * baked[0] + frame_sky.ibl_dir[1] * baked[1] + frame_sky.ibl_dir[2] * baked[2] < IBL_PREVIEW_MIN_COS
+                });
+                let refresh_prefilter = self.ibl_key.is_none()
+                    || (cloud_capture_mode && self.ibl_key != Some(key))
+                    || (!cloud_capture_mode && (sun_moved_enough || (self.ibl_key != Some(key) && self.ibl_stable_frames >= 4)));
+                // W54: nuvens no mapa do ambiente — o cache de direção corrente (válido na captura)
+                // compõe cada amostra do pré-filtro. A geração muda só quando uma geração fecha.
+                let cloud_inputs = self.atmosphere.as_ref().and_then(AtmosphereLink::ibl_cloud_inputs);
+                let cloud_generation = self.atmosphere.as_ref().map_or(0, AtmosphereLink::cloud_cache_generation);
+                let cloud_target = cloud_inputs.is_some().then_some(cloud_generation);
+                let cloud_changed = self.ibl_cloud_generation != cloud_target;
+                if refresh_prefilter || !self.ibl_brdf_ready || cloud_changed {
+                    let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
                     if refresh_prefilter {
-                        self.ibl_key = Some(key);
-                        self.ibl_sun = Some(frame_sky.ibl_dir);
+                        link.encode_ibl_capture(&self.gpu.queue, &mut encoder, &self.ibl_capture_view, &frame_sky.atm_sky, sky_scale);
                     }
-                } else if cloud_changed {
-                    // Prévia: um bloco por quadro (≤ 2048 texels) até a cadeia inteira acompanhar.
-                    let patches = cloud_patch_plan();
-                    let index = (self.ibl_cloud_patch as usize).min(patches.len().saturating_sub(1));
-                    self.ibl.encode_prefilter_patch(&mut encoder, &inputs, cloud_inputs.as_ref(), patches[index]);
-                    self.ibl_cloud_patch += 1;
-                    if self.ibl_cloud_patch as usize >= patches.len() {
-                        self.ibl_cloud_patch = 0;
+                    let inputs = IblInputs { sky: &self.ibl_capture_view };
+                    if refresh_prefilter || (cloud_changed && (cloud_capture_mode || repouso.em_repouso())) {
+                        // Sol mudou ou é captura: a cadeia inteira sai com a nuvem corrente num quadro.
+                        self.ibl.encode_prefilter_clouds(&mut encoder, &inputs, cloud_inputs.as_ref());
                         self.ibl_cloud_generation = cloud_target;
+                        self.ibl_cloud_patch = 0;
+                        if refresh_prefilter {
+                            self.ibl_key = Some(key);
+                            self.ibl_sun = Some(frame_sky.ibl_dir);
+                        }
+                    } else if cloud_changed {
+                        // Prévia: um bloco por quadro (≤ 2048 texels) até a cadeia inteira acompanhar.
+                        let patches = cloud_patch_plan();
+                        let index = (self.ibl_cloud_patch as usize).min(patches.len().saturating_sub(1));
+                        self.ibl.encode_prefilter_patch(&mut encoder, &inputs, cloud_inputs.as_ref(), patches[index]);
+                        self.ibl_cloud_patch += 1;
+                        if self.ibl_cloud_patch as usize >= patches.len() {
+                            self.ibl_cloud_patch = 0;
+                            self.ibl_cloud_generation = cloud_target;
+                        }
+                    }
+                    if !self.ibl_brdf_ready {
+                        self.ibl.encode_brdf_lut(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
+                        self.ibl_brdf_ready = true;
                     }
                 }
-                if !self.ibl_brdf_ready {
-                    self.ibl.encode_brdf_lut(&mut encoder, &IblInputs { sky: &self.ibl_capture_view });
-                    self.ibl_brdf_ready = true;
-                }
+                let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
+                link.encode_sky_seen(
+                    &self.gpu.device,
+                    &self.gpu.queue,
+                    &mut encoder,
+                    &mut self.sky_seen,
+                    &frame_sky.atm_sky,
+                    sky_scale,
+                    frame_sky.astro.moon_dir_rad,
+                );
             }
-            let link = self.atmosphere.as_ref().expect("IBL ligado só com a ligação do céu");
-            link.encode_sky_seen(
-                &self.gpu.device,
-                &self.gpu.queue,
-                &mut encoder,
-                &mut self.sky_seen,
-                &frame_sky.atm_sky,
-                sky_scale,
-                frame_sky.astro.moon_dir_rad,
-            );
+        }
+        if let Some(hdri) = hdri_state.as_ref().filter(|h| h.use_as_lighting) {
+            if self.sky_seen.needs_update(hdri.state_hash) {
+                self.hdri.encode_sky_seen(
+                    &self.gpu.queue,
+                    &mut encoder,
+                    self.sky_seen.raw_view(),
+                    crate::sky_seen::SKY_SEEN_SIZE,
+                    hdri,
+                );
+                self.sky_seen.encode(&self.gpu.device, &self.gpu.queue, &mut encoder, None);
+            }
         }
         if ddgi_ready {
             // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
@@ -4490,7 +4612,7 @@ impl FrameGraph {
                 daylight,
                 settings.artificial_light_scale(),
                 settings.lamp_brightness(),
-            );
+            ) ^ hdri_state.as_ref().map_or(0, |s| s.state_hash);
             let reset_pt = first_still || repouso.limpar_acumulacao || self.path_tracer_state_key != Some(pt_key);
             let bent_normal_view = if edges_active {
                 self.edges.view().expect("alvo do chanfro criado no new")
@@ -4789,7 +4911,7 @@ impl FrameGraph {
                             daylight,
                             settings.artificial_light_scale(),
                             settings.lamp_brightness(),
-                        );
+                        ) ^ hdri_state.as_ref().map_or(0, |s| s.state_hash);
                         idle.set_cloud_shadow_view(cloud_shadow.cloned());
                         idle.encode(&self.gpu.queue, &mut encoder, &inputs, uniform, key);
                     } else {
@@ -5008,7 +5130,10 @@ impl FrameGraph {
             } else {
                 ((frame_sky.atm_sky.sun_direction[2] - 0.10) / 0.22).clamp(0.0, 1.0)
             };
-            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade;
+            // Sob HDRI o pico solar extraído não tem atmosfera correspondente na captura (sem raios
+            // volumétricos): a prévia também os omite para que as duas tenham a mesma aparência.
+            let hdri_gain = if hdri_state.is_some() { 0.0 } else { 1.0 };
+            let density = density_for_coverage(base_density, indoor) * outdoor_sun_fade * hdri_gain;
             let sun_up = sky.sun_direction[2] > 0.0 && shadows_enabled;
             let vol_frame = if taa_on || still {
                 self.volumetric_frame = self.volumetric_frame.wrapping_add(1);
@@ -6531,7 +6656,7 @@ impl FrameGraph {
         check_guard(opts.cancel, opts.deadline_at)?;
 
         // Pass 1: grade centro-para-fora em blocos 64×64 com sub-frustum exato e worker OIDN paralelo.
-        let frame_sky = compute_frame_sky(settings, &scene.lights);
+        let (frame_sky, hdri_state) = self.resolve_frame_sky(settings, &scene.lights);
         let sky = frame_sky.light_sky;
         self.last_pre_exp_stops = frame_sky.pre_exp_stops;
         self.last_night_look_strength = frame_sky.night_look_strength;
@@ -6542,7 +6667,7 @@ impl FrameGraph {
         self.last_has_lamps = frame_sky.has_lamps;
         self.last_daylight = frame_sky.daylight;
         self.last_sun_up = frame_sky.atm_sky.sun_direction[2] > -0.004;
-        self.lens_sun = if frame_sky.solar_obscuration > 0.92 {
+        self.lens_sun = if frame_sky.solar_obscuration > 0.92 || hdri_state.is_some() {
             None
         } else {
             self.lens_sun_for(camera, target_w as f32 / target_h as f32, frame_sky.atm_sky.sun_direction)
@@ -6732,7 +6857,12 @@ impl FrameGraph {
         let tile_targets = FrameTargets::new(&mut self.gpu, tile_cap, tile_cap);
         let mut tile_pt = PathTracerPass::new(&mut self.gpu, tile_cap, tile_cap).map_err(FrameError::Gpu)?;
         tile_pt.set_sky_seen_view(self.sky_seen.view().clone());
-        tile_pt.set_cloud_shadow_view(self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned());
+        let capture_cloud_shadow = if hdri_state.as_ref().is_some_and(|h| h.use_as_lighting) {
+            None
+        } else {
+            self.atmosphere.as_ref().and_then(AtmosphereLink::cloud_shadow_view).cloned()
+        };
+        tile_pt.set_cloud_shadow_view(capture_cloud_shadow);
         let aux_align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
         let aux_staging_bytes = u64::from((tile_cap * 4).div_ceil(aux_align) * aux_align + (tile_cap * 8).div_ceil(aux_align) * aux_align) * u64::from(tile_cap);
         let aux_staging = create_readback_sized(&self.gpu.device, aux_staging_bytes, "hestia.tile.aux_readback");
@@ -7002,7 +7132,22 @@ impl FrameGraph {
                                 let batch_sky_t0 = Instant::now();
                                 if encode_sky_in_g_enc {
                                     sky_encoded_this_batch = true;
-                                    if let Some(link) = self.atmosphere.as_mut() {
+                                    let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
+                                    if hdri_lit {
+                                        if let Some(hdri) = hdri_state.as_ref() {
+                                            self.hdri.encode_background(
+                                                &self.gpu.queue,
+                                                &mut g_enc,
+                                                &tile_targets.sky_color.view,
+                                                tile_cap,
+                                                tile_cap,
+                                                mat4_to_uniform(&tile_inv_vp),
+                                                [camera.position.x, camera.position.y, camera.position.z],
+                                                hdri,
+                                            );
+                                        }
+                                        write_sky_irradiance_1x1(&self.gpu.queue, &tile_targets.sky_irradiance.texture, sky.irradiance);
+                                    } else if let Some(link) = self.atmosphere.as_mut() {
                                         prof_sky_calls += 1;
                                         link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
                                         link.set_capture_cloud_batch(Some(cur_batch_idx));
@@ -7026,6 +7171,30 @@ impl FrameGraph {
                                             true,
                                             1,
                                         );
+                                        if let Some(hdri) = hdri_state.as_ref() {
+                                            self.hdri.encode_background(
+                                                &self.gpu.queue,
+                                                &mut g_enc,
+                                                &tile_targets.sky_color.view,
+                                                tile_cap,
+                                                tile_cap,
+                                                mat4_to_uniform(&tile_inv_vp),
+                                                [camera.position.x, camera.position.y, camera.position.z],
+                                                hdri,
+                                            );
+                                        }
+                                    } else if let Some(hdri) = hdri_state.as_ref() {
+                                        self.hdri.encode_background(
+                                            &self.gpu.queue,
+                                            &mut g_enc,
+                                            &tile_targets.sky_color.view,
+                                            tile_cap,
+                                            tile_cap,
+                                            mat4_to_uniform(&tile_inv_vp),
+                                            [camera.position.x, camera.position.y, camera.position.z],
+                                            hdri,
+                                        );
+                                        write_sky_irradiance_1x1(&self.gpu.queue, &tile_targets.sky_irradiance.texture, sky.irradiance);
                                     } else {
                                         let mut pass = g_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                                             label: Some("tile-sky-fallback"),
@@ -7175,7 +7344,22 @@ impl FrameGraph {
                                 && (cur_batch_idx < if all_sky { sky_max_batches } else { sky_min_batches });
                             if trace_sky_in_pt {
                                 let batch_sky_t0 = Instant::now();
-                                if let Some(link) = self.atmosphere.as_mut() {
+                                let hdri_lit = hdri_state.as_ref().is_some_and(|h| h.use_as_lighting);
+                                if hdri_lit {
+                                    if let Some(hdri) = hdri_state.as_ref() {
+                                        self.hdri.encode_background(
+                                            &self.gpu.queue,
+                                            &mut pt_enc,
+                                            &tile_targets.sky_color.view,
+                                            tile_cap,
+                                            tile_cap,
+                                            mat4_to_uniform(&last_tile_inv_vp),
+                                            [camera.position.x, camera.position.y, camera.position.z],
+                                            hdri,
+                                        );
+                                    }
+                                    write_sky_irradiance_1x1(&self.gpu.queue, &tile_targets.sky_irradiance.texture, sky.irradiance);
+                                } else if let Some(link) = self.atmosphere.as_mut() {
                                     prof_sky_calls += 1;
                                     link.set_still_cloud_snapshot(self.capture_cloud_snapshot);
                                     link.set_capture_cloud_batch(Some(cur_batch_idx));
@@ -7187,7 +7371,7 @@ impl FrameGraph {
                                     );
                                     link.set_ibl_pre_exp_scale(frame_sky.pre_exp_scale);
                                     let disk_exp_gain = (capture_tone_params_with_sky(settings, frozen_ev, frame_sky.pre_exp_stops, frame_sky.night_look_strength).exposure
-                                        * frame_sky.pre_exp_scale)
+                                        * frame_sky.sky_display_pre_exp)
                                         .clamp(1e-6, 1e6);
                                     link.set_frame_exposure_gain(disk_exp_gain);
                                     link.encode_sky(
@@ -7203,6 +7387,30 @@ impl FrameGraph {
                                         true,
                                         1,
                                     );
+                                    if let Some(hdri) = hdri_state.as_ref() {
+                                        self.hdri.encode_background(
+                                            &self.gpu.queue,
+                                            &mut pt_enc,
+                                            &tile_targets.sky_color.view,
+                                            tile_cap,
+                                            tile_cap,
+                                            mat4_to_uniform(&last_tile_inv_vp),
+                                            [camera.position.x, camera.position.y, camera.position.z],
+                                            hdri,
+                                        );
+                                    }
+                                } else if let Some(hdri) = hdri_state.as_ref() {
+                                    self.hdri.encode_background(
+                                        &self.gpu.queue,
+                                        &mut pt_enc,
+                                        &tile_targets.sky_color.view,
+                                        tile_cap,
+                                        tile_cap,
+                                        mat4_to_uniform(&last_tile_inv_vp),
+                                        [camera.position.x, camera.position.y, camera.position.z],
+                                        hdri,
+                                    );
+                                    write_sky_irradiance_1x1(&self.gpu.queue, &tile_targets.sky_irradiance.texture, sky.irradiance);
                                 } else {
                                     let mut pass = pt_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
                                         label: Some("tile-sky-fallback"),

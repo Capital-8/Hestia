@@ -70,6 +70,19 @@ impl SkyIblKey {
         Self(hash)
     }
 
+    /// Mistura um identificador extra (ex.: assinatura de HDRI/rotação/brilho) quando `extra != 0`.
+    #[must_use]
+    pub fn with_extra(self, extra: u64) -> Self {
+        if extra == 0 {
+            return self;
+        }
+        let mut hash = self.0;
+        for byte in extra.to_le_bytes() {
+            hash = (hash ^ u64::from(byte)).wrapping_mul(0x100_0000_01b3);
+        }
+        Self(hash)
+    }
+
     /// Assinatura FNV-1a dos bits da direção do sol (normalizada; vetor nulo cai no zênite).
     #[must_use]
     pub fn from_sun(sun_direction: [f32; 3]) -> Self {

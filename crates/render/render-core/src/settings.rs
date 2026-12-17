@@ -1019,6 +1019,8 @@ pub struct Skybox {
     pub rotation: f64,
     pub brightness: f64,
     pub sun_from_brightest: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub use_as_lighting: Option<bool>,
 }
 
 impl Default for Skybox {
@@ -1028,6 +1030,18 @@ impl Default for Skybox {
             rotation: 0.0,
             brightness: 1.0,
             sun_from_brightest: true,
+            use_as_lighting: None,
+        }
+    }
+}
+
+impl Skybox {
+    /// `true` quando o mapa 360 também ilumina a cena (`useAsLighting` ausente = ligado).
+    #[must_use]
+    pub const fn use_as_lighting_enabled(&self) -> bool {
+        match self.use_as_lighting {
+            Some(v) => v,
+            None => true,
         }
     }
 }

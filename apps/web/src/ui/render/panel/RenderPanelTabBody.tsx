@@ -16,6 +16,7 @@ import { QualitySection, type RenderPanelSession } from './QualitySection.tsx';
 import { OutputSection, type RenderPanelCapabilities } from './OutputSection.tsx';
 import { ShadowsSection, shadowsSummary } from './ShadowsSection.tsx';
 import { GroundSection, groundSummary } from './GroundSection.tsx';
+import { HdriSection, hdriSummary } from './HdriSection.tsx';
 import { CameraSection, cameraSummary } from './CameraSection.tsx';
 import { ImageSection, imageSummary } from './ImageSection.tsx';
 import { SunSection, sunSummary } from './SunSection.tsx';
@@ -247,6 +248,20 @@ export const RenderPanelTabBody = memo(function RenderPanelTabBody(props: Render
             <GroundSection
               ground={render.ground}
               advanced={ui.advanced}
+              disabled={!!blockReason}
+              disabledReason={blockReason ?? undefined}
+              onCommit={commitProject}
+              onPreview={pushPreview}
+            />
+          </TabSubSection>
+
+          <TabSubSection
+            id="hdri"
+            title={t('render.section.hdri')}
+            summary={hdriSummary(render.atmosphere.sky.skybox)}
+          >
+            <HdriSection
+              skybox={render.atmosphere.sky.skybox}
               disabled={!!blockReason}
               disabledReason={blockReason ?? undefined}
               onCommit={commitProject}

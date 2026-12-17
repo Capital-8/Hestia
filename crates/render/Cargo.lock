@@ -893,6 +893,7 @@ name = "render-atmosphere"
 version = "0.1.0"
 dependencies = [
  "bytemuck",
+ "flate2",
  "png",
  "render-core",
  "render-raster",

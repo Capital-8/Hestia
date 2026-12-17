@@ -229,14 +229,14 @@ fn sample_ssr_bilateral(coord: vec2<i32>, lin: f32, n: vec3<f32>, eff_rough: f32
     return textureLoad(ssr_resolved, clamp(coord / scale, vec2<i32>(0), trace_dims), 0);
 }
 
-// Acabamento determinístico 3×3 sobre o reflexo pré-filtrado pelo passe à-trous de `idle_rt`.
-fn idle_specular_filtered(coord: vec2<i32>, dist: f32, n: vec3<f32>, rough: f32) -> vec4<f32> {
+// Acabamento determinístico 3×3 sobre o reflexo pré-filtrado pelo passe à-trous de `idle_rt`, guiado por plano geométrico.
+fn idle_specular_filtered(coord: vec2<i32>, world: vec3<f32>, n: vec3<f32>, rough: f32) -> vec4<f32> {
     let dims = vec2<i32>(textureDimensions(idle_specular));
     if (dims.x < 2) {
         return vec4<f32>(0.0);
     }
-    let _r_hint = rough;
-    let dist_tol = 0.04 + 0.04 * dist;
+    let cam_dist = length(frame.camera_pos.xyz - world);
+    let plane_tol = (0.015 + 0.006 * cam_dist) * (1.0 + 1.5 * rough);
     var sum = vec3<f32>(0.0);
     var w_sum = 0.0;
     for (var dy = -1; dy <= 1; dy = dy + 1) {
@@ -246,16 +246,26 @@ fn idle_specular_filtered(coord: vec2<i32>, dist: f32, n: vec3<f32>, rough: f32)
                 continue;
             }
             let s = textureLoad(idle_specular, q, 0);
-            if (s.a <= 0.0 || abs(s.a - dist) > dist_tol) {
+            if (s.a <= 0.0) {
                 continue;
             }
-            let nq = textureLoad(gbuffer_normal_rough, q, 0).xyz;
-            if (dot(nq, nq) < 1e-6) {
+            let nd = textureLoad(gbuffer_depth, q, 0);
+            if (nd <= 0.0) {
                 continue;
             }
+            let nnr = textureLoad(gbuffer_normal_rough, q, 0);
+            if (dot(nnr.xyz, nnr.xyz) < 1e-6) {
+                continue;
+            }
+            let qw = world_from_depth(vec2<f32>(q) + vec2<f32>(0.5), nd);
+            let plane = abs(dot(qw - world, n));
+            let next_ext = textureLoad(gbuffer_ext, q, 0);
+            let qr = effective_roughness(nnr.w, next_ext);
             let d2 = dx * dx + dy * dy;
             let w_k = select(select(2.0, 4.0, d2 == 0), 1.0, d2 == 2);
-            let w = w_k * pow(max(dot(normalize(nq), n), 0.0), 16.0);
+            let w_n = pow(max(dot(normalize(nnr.xyz), n), 0.0), 16.0);
+            let w_r = exp(-abs(qr - rough) * 14.0);
+            let w = w_k * w_n * exp(-plane / plane_tol) * w_r;
             if (w <= 1e-4) {
                 continue;
             }
@@ -321,7 +331,7 @@ fn fs_ssr_composite(@builtin(position) pos: vec4<f32>) -> @location(0) vec4<f32>
     if (weight < 0.999) {
         world = world_from_depth(pos.xy, depth);
         have_world = true;
-        let t = idle_specular_filtered(coord, length(frame.camera_pos.xyz - world), normal, eff_rough);
+        let t = idle_specular_filtered(coord, world, normal, eff_rough);
         if (t.a > 0.5) {
             refl_rgb = t.rgb;
             weight = 1.0;

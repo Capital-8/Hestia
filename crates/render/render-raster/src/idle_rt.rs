@@ -72,8 +72,8 @@ pub struct IdleRtPass {
     bindings: PathTraceBindings,
     out_layout: wgpu::BindGroupLayout,
     trace: wgpu::ComputePipeline,
-    filters: [wgpu::ComputePipeline; 4],
-    spec_filters: [wgpu::ComputePipeline; 3],
+    filters: [wgpu::ComputePipeline; 5],
+    spec_filters: [wgpu::ComputePipeline; 4],
     clear: wgpu::ComputePipeline,
     resolve: wgpu::ComputePipeline,
     uniform: wgpu::Buffer,
@@ -140,8 +140,8 @@ impl IdleRtPass {
             })
         };
         let trace = pipeline("cs_idle_trace");
-        let filters = ["cs_idle_filter", "cs_idle_filter_2", "cs_idle_filter_4", "cs_idle_filter_8"].map(pipeline);
-        let spec_filters = ["cs_idle_spec_filter_1", "cs_idle_spec_filter_2", "cs_idle_spec_filter_4"].map(pipeline);
+        let filters = ["cs_idle_filter", "cs_idle_filter_2", "cs_idle_filter_4", "cs_idle_filter_8", "cs_idle_filter_16"].map(pipeline);
+        let spec_filters = ["cs_idle_spec_filter_1", "cs_idle_spec_filter_2", "cs_idle_spec_filter_4", "cs_idle_spec_filter_8"].map(pipeline);
         let clear = pipeline("cs_idle_clear");
         let resolve = pipeline("cs_idle_resolve");
         let uniform_bytes = std::mem::size_of::<PathTraceUniform>() as u64;
@@ -354,12 +354,12 @@ impl IdleRtPass {
             return;
         }
         self.slice = 0;
-        // Varredura fechada: filtra a difusa (0 → 1 → 2 → 1 → 2) e o especular (0 → 2 → 1 → 2).
-        for (filter, (input, out)) in self.filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
+        // Varredura fechada: filtra a difusa (0 → 2 → 1 → 2 → 1 → 2) e o especular (0 → 1 → 2 → 1 → 2).
+        for (filter, (input, out)) in self.filters.iter().zip([(0, 2), (2, 1), (1, 2), (2, 1), (1, 2)]) {
             run("idle-rt-filter", filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
         }
         let full = (self.width.div_ceil(8), self.height.div_ceil(8));
-        for (filter, (input, out)) in self.spec_filters.iter().zip([(0, 2), (2, 1), (1, 2)]) {
+        for (filter, (input, out)) in self.spec_filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
             run("idle-rt-spec-filter", filter, self.spec_out_bind(out, input), full);
         }
         self.frame += 1;
@@ -395,7 +395,7 @@ impl IdleRtPass {
             self.submit_still(queue, &base, &uniform, &self.trace, self.out_bind(0, 2), (self.width.div_ceil(block), self.height.div_ceil(block)));
         }
         let (cw, ch) = idle_rt_cells(self.width, self.height);
-        for (filter, (input, out)) in self.filters.iter().zip([(0, 1), (1, 2), (2, 1), (1, 2)]) {
+        for (filter, (input, out)) in self.filters.iter().zip([(0, 2), (2, 1), (1, 2), (2, 1), (1, 2)]) {
             self.submit_still(queue, &base, &uniform, filter, self.out_bind(out, input), (cw.div_ceil(8), ch.div_ceil(8)));
         }
         let full = (self.width.div_ceil(8), self.height.div_ceil(8));

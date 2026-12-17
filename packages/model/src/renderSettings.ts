@@ -63,6 +63,8 @@ export interface RenderSkybox {
   rotation: number;
   brightness: number;
   sunFromBrightest: boolean;
+  /** Usa a imagem também como iluminação da cena (ausente = `true`). */
+  useAsLighting?: boolean;
   /** `blake3:…` do arquivo (D-R-HDRI-HASH = A). Aditivo; ausente = não calculado. */
   hash?: string;
 }
@@ -1251,6 +1253,12 @@ function normalizeSkybox(raw: unknown, path: string, ctx: NormalizeCtx): RenderS
     brightness: numOf(s.brightness, 1, 0, 2, `${path}.brightness`, ctx),
     sunFromBrightest: boolOf(s.sunFromBrightest, true, `${path}.sunFromBrightest`, ctx),
   };
+  delete out.useAsLighting;
+  if (typeof s.useAsLighting === 'boolean') {
+    out.useAsLighting = s.useAsLighting;
+  } else if (s.useAsLighting !== undefined) {
+    markInvalid(ctx, `${path}.useAsLighting`);
+  }
   delete out.hash;
   const hash = optionalText(s.hash, `${path}.hash`, ctx);
   if (hash !== undefined) {
