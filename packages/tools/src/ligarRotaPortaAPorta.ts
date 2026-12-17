@@ -3,7 +3,7 @@ import { isComponent, type Project } from '@hestia/model';
 import { caimentoDaRota } from './ligarRotaCaimento.ts';
 import { cadeiaPelaLaje, cadeiasDoPlanejador, contextoDoTubo, verificarRotaComCaixas } from './ligarRotaTubo.ts';
 import { temConexoes, type LigacaoAberta } from './tuboApoio.ts';
-import { eixoDaDirecao, eixoOposto, EIXOS, listarCaminhosOrtogonais, type Eixo } from './tuboCaminho.ts';
+import { eixoDaDirecao, eixoOposto, EIXOS, enumerarCaminhosOrtogonais, ordenarCaminhosOrtogonais, planejarCaminhoNaBase, type Eixo } from './tuboCaminho.ts';
 import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
 import { recuosDoJoelho } from './tuboPrumada.ts';
 import { conferirCadeia, verificarTraco, type EntradaRota, type PlanoCadeia, type Verificacao } from './tuboRota.ts';
@@ -26,6 +26,12 @@ export const ehTuboDeProjeto = (p: Project, c: { familyId: string } & Parameters
 
 export const chaveRota = (pts: readonly PontoTubo[]): string =>
   pts.map((q) => `${Math.round(q.xyz[0] * 1000)},${Math.round(q.xyz[1] * 1000)},${Math.round(q.xyz[2] * 1000)}`).join('|');
+
+/** Alguma porta da ligação aponta fora dos eixos do mundo (parede em ângulo que não é múltiplo de 90°). */
+function portaObliqua(a: PontoTubo, b: PontoTubo): boolean {
+  const obliqua = (d: readonly number[] | undefined): boolean => d !== undefined && eixoDaDirecao(d as [number, number, number]) === null;
+  return obliqua(a.direcao) || obliqua(b.direcao);
+}
 
 function saidasEChegadas(p: Project, a: PontoTubo, b: PontoTubo, orig: LigacaoAberta, dest: LigacaoAberta | null, famTuboId: string): { saidas: readonly Eixo[] | null; chegadas: readonly Eixo[] | null } {
   const eixoA = eixoDaDirecao(orig.lig.direcaoMundo);
@@ -88,8 +94,21 @@ export function candidatosPortaAPorta(p: Project, e: EntradaRota, a: PontoTubo, 
     }
   }
   const adicionarEmAr = (): void => {
+    const minimoAr = flexivel ? Math.max(minimo, minimoFlex) : minimo;
+    const desvioAr = flexivel ? Math.max(desvio, minimoFlex) : desvio;
+    // Porta oblíqua (parede em outro ângulo): o trecho sai e chega alinhado à direção da própria porta. Os eixos do mundo não servem
+    // (o encaixe recusa a rede: "ligações precisam apontar uma para a outra"), então a busca gira para a base da porta.
+    if (portaObliqua(a, b)) {
+      for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
+        const c = planejarCaminhoNaBase(a.xyz, b.xyz, a.direcao ?? null, b.direcao ?? null, modo, minimoAr, desvioAr);
+        if (c) adicionarPts([a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b]);
+      }
+      return;
+    }
+    // A busca dos caminhos é a mesma para os dois modos: enumera uma vez e só reordena.
+    const todos = enumerarCaminhosOrtogonais(a.xyz, b.xyz, saidas, chegadas, minimoAr, desvioAr);
     for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
-      for (const c of listarCaminhosOrtogonais(a.xyz, b.xyz, saidas, chegadas, modo, flexivel ? Math.max(minimo, minimoFlex) : minimo, flexivel ? Math.max(desvio, minimoFlex) : desvio, 12)) {
+      for (const c of ordenarCaminhosOrtogonais(todos, modo, 12)) {
         adicionarPts([a, ...c.intermediarios.map((q): PontoTubo => ({ xyz: [q[0], q[1], q[2]], alvo: null })), b]);
       }
     }

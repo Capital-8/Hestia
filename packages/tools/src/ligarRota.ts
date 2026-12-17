@@ -270,6 +270,14 @@ export function declividadeDaLigacao(
   return sentidoInvertido ? -(padrao ?? 0) : (padrao ?? 0);
 }
 
+/** Ordem das alternativas: as do planejador por tipo de tubo primeiro, depois menos trechos, menor comprimento e, por último, a chave do traçado. */
+function ordenarAlternativas(x: AlternativaLigacao, y: AlternativaLigacao): number {
+  if ((x.doTubo === true) !== (y.doTubo === true)) return x.doTubo === true ? -1 : 1;
+  if (x.trechos !== y.trechos) return x.trechos - y.trechos;
+  if (Math.abs(x.comprimento - y.comprimento) > 1e-6) return x.comprimento - y.comprimento;
+  return chaveRota(x.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))).localeCompare(chaveRota(y.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))));
+}
+
 function bloqAlt(motivo: string, sugestao: string | null, a: V3, b: V3): AlternativaLigacao[] {
   return [{ ...bloqueio(motivo, sugestao, a, b), rotuloPeca: 'Direto', trechos: 0, comprimento: dist3(a, b) }];
 }
@@ -408,6 +416,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     const b = pontoDaLigacao(pPlan, alvoResolvido.alvo, famTuboId);
     const lista = candidatosPortaAPorta(pPlan, entrada, a, b, origem, alvoResolvido.alvo, famTuboId);
     let bloq: { motivo: string; sugestao: string | null } | null = null;
+    const pendentes: AlternativaLigacao[] = [];
     for (const v of lista) {
       if (v.bloqueio) {
         bloq ??= v.bloqueio;
@@ -415,13 +424,25 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
       }
       const alt = paraAlternativa(ctx, levelId, regras, dnOrig, v, luvaEmLinha, rotuloDePortaAPorta(v.pts, a.xyz[2], b.xyz[2], opc.lang ?? 'pt'));
       if (CADEIAS_DO_TUBO.has(v)) alt.doTubo = true;
-      if (opc.ensaiar === false) {
-        candidatas.push(alt);
-        continue;
+      pendentes.push(alt);
+    }
+    if (opc.ensaiar === false) {
+      candidatas.push(...pendentes);
+    } else {
+      // O ensaio grava num projeto descartável (caro): ensaia só as melhores, na ordem final, até `maxAlt` aprovadas. O resultado é o
+      // mesmo de ensaiar todas e depois ordenar; só não se gasta ensaio com as que seriam cortadas pelo limite.
+      const aceitas = new Set<AlternativaLigacao>();
+      const motivos = new Map<AlternativaLigacao, string>();
+      for (const alt of [...pendentes].sort(ordenarAlternativas)) {
+        if (aceitas.size >= maxAlt) break;
+        const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
+        if (ensaio.ok) aceitas.add(alt);
+        else motivos.set(alt, ensaio.motivo);
       }
-      const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
-      if (ensaio.ok) candidatas.push(alt);
-      else motivoDoEnsaio ??= ensaio.motivo;
+      for (const alt of pendentes) {
+        if (aceitas.has(alt)) candidatas.push(alt);
+        else motivoDoEnsaio ??= motivos.get(alt) ?? null;
+      }
     }
     if (candidatas.length === 0 && bloq) return bloqAlt(bloq.motivo, bloq.sugestao, origPos, destPos);
     // Rótulos repetidos (dois caminhos pelo forro, por exemplo) ganham número: "Pelo forro", "Pelo forro 2".
@@ -438,12 +459,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
     if (motivoDoEnsaio) return bloqAlt(`Não há rota viável entre os dois pontos: ${motivoDoEnsaio}`, 'Sugestão: mude a cota, aproxime os pontos ou escolha uma ponta de mesmo DN.', origPos, destPos);
     return bloqAlt('Não há rota viável entre os dois pontos.', 'Sugestão: mude a cota ou aproxime os pontos com a ferramenta Tubo.', origPos, destPos);
   }
-  candidatas.sort((x, y) => {
-    if ((x.doTubo === true) !== (y.doTubo === true)) return x.doTubo === true ? -1 : 1;
-    if (x.trechos !== y.trechos) return x.trechos - y.trechos;
-    if (Math.abs(x.comprimento - y.comprimento) > 1e-6) return x.comprimento - y.comprimento;
-    return chaveRota(x.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))).localeCompare(chaveRota(y.fantasmas.map((f) => ({ xyz: f.a, alvo: null }))));
-  });
+  candidatas.sort(ordenarAlternativas);
   // Sem o ensaio por alternativa (lote), a lista inteira volta: o chamador confere ao aplicar e as rotas curtas que
   // seriam descartadas pelo ensaio não podem empurrar as viáveis para fora do limite de `maxAlt`.
   return opc.ensaiar === false ? candidatas : candidatas.slice(0, maxAlt);
