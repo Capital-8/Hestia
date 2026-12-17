@@ -102,7 +102,7 @@ export type FormaCorpo =
       origemArquivo?: string;
     };
 
-export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'tampa' | 'visor';
+export type PapelCorpo = 'generico' | 'tubo' | 'conexao' | 'perfil' | 'corpo' | 'estofado' | 'tampa' | 'visor';
 export type VistaFamilia = 'planta' | 'corte' | 'elevacao' | '3d';
 
 /** Parâmetros da malha de estofado congelada (mm e fator 0..1). */

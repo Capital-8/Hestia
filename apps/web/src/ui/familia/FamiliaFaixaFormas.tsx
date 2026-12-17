@@ -41,6 +41,17 @@ export function FamiliaFaixaFormas(): ReactElement {
           <Icon name="mesh" size={22} />
         </button>
       </span>
+      <span className="fam-ferrs-item">
+        <button
+          type="button"
+          className="fam-tb-btn"
+          title={`${t('fam_est_botao')}\n— ${t('fam_est_botao_dica')}`}
+          aria-label={t('fam_est_botao')}
+          onClick={() => useFamilia.getState().set({ dialogo: 'estofado' })}
+        >
+          <Icon name="style" size={22} />
+        </button>
+      </span>
       <span className="fam-ferrs-sep" aria-hidden="true" />
       <span className="fam-ferrs-item">
         <button

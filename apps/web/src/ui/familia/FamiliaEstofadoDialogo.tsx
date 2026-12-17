@@ -1,0 +1,251 @@
+import { dimensoesEstofado, ehCategoriaDeMovel, inflarEstofado, OPCOES_MATERIAL_CORPO, OPCOES_MATERIAL_MOVEL } from '@hestia/model';
+import { useMemo, useState, type ReactElement } from 'react';
+import { useT } from '../../editor/i18n.ts';
+import { Aviso, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Segmentado } from '../kit/index.ts';
+import { FamiliaCorpoMaterial } from './FamiliaCorpoMaterial.tsx';
+import { FamiliaEstofadoPrevia } from './FamiliaEstofadoPrevia.tsx';
+import { Janela } from './FamiliaJanela.tsx';
+import {
+  criarEstofadoNoEditor,
+  materialPadraoDaFamilia,
+  normalizarDivisoes,
+  opcoesDeEstofado,
+  PARAMETROS_ESTOFADO_PADRAO,
+  PRESETS_ESTOFADO,
+  type ParametrosEstofado,
+  type PresetEstofadoId,
+} from './familiaEstofado.ts';
+import { useFamilia } from './familiaStore.ts';
+import './familiaEstofado.css';
+
+/*
+ * Painel do gerador de ESTOFADO (0.3.0): predefinições, os parâmetros da malha inflada, a prévia 3D e o material da
+ * mesma biblioteca dos outros corpos. "Criar" grava o corpo em UM passo de desfazer e fecha o painel.
+ */
+export function FamiliaEstofadoDialogo(): ReactElement {
+  const { t } = useT();
+  const categoria = useFamilia((s) => s.historico.atual.categoria);
+  const movel = ehCategoriaDeMovel(categoria);
+  const [presetId, setPresetId] = useState<PresetEstofadoId>(PRESETS_ESTOFADO[0]!.id);
+  const [params, setParams] = useState<ParametrosEstofado>({ ...PARAMETROS_ESTOFADO_PADRAO });
+  const [nome, setNome] = useState<string>(() => t(PRESETS_ESTOFADO[0]!.rotulo));
+  const [material, setMaterial] = useState<string | undefined>(() => materialPadraoDaFamilia(categoria));
+  const [erro, setErro] = useState<string | null>(null);
+
+  const opcoes = useMemo(() => opcoesDeEstofado(params), [params]);
+  const malha = useMemo(() => inflarEstofado(opcoes), [opcoes]);
+  const dimensoes = useMemo(() => dimensoesEstofado(opcoes), [opcoes]);
+  const materiais = useMemo(
+    () => (movel ? OPCOES_MATERIAL_MOVEL : OPCOES_MATERIAL_CORPO).map((o) => ({ valor: o.apelido, rotulo: o.nome })),
+    [movel],
+  );
+  const opcoesMaterial = (atual: string | undefined): Array<{ valor: string; rotulo: string }> => {
+    const valor = atual ?? '';
+    const base = [{ valor: '', rotulo: t('fam_est_segue_corpo') }, ...materiais];
+    if (valor !== '' && !materiais.some((o) => o.valor === valor)) base.push({ valor, rotulo: valor });
+    return base;
+  };
+
+  const mudar = (patch: Partial<ParametrosEstofado>): void => {
+    setParams((atual) => ({ ...atual, ...patch }));
+    setErro(null);
+  };
+
+  const escolherPreset = (id: string): void => {
+    const preset = PRESETS_ESTOFADO.find((p) => p.id === id);
+    if (preset === undefined) return;
+    setPresetId(preset.id);
+    setParams({ ...preset.parametros });
+    setNome(t(preset.rotulo));
+    setErro(null);
+  };
+
+  const criar = (): void => {
+    const motivo = criarEstofadoNoEditor(params, nome, material);
+    if (motivo !== null) {
+      setErro(motivo);
+      return;
+    }
+    useFamilia.getState().set({ dialogo: null });
+  };
+
+  return (
+    <Janela id="fam-estofado" titulo={t('fam_est_titulo')} aoOk={criar} rotuloOk={t('fam_est_criar')}>
+      <div className="fam-estofado">
+        <div className="fam-estofado-form">
+          <Secao titulo={t('fam_est_predefinicao')}>
+            <LinhaCampo rotulo={t('fam_est_predefinicao')}>
+              {(lid) => (
+                <Lista
+                  id={lid}
+                  value={presetId}
+                  opcoes={PRESETS_ESTOFADO.map((p) => ({ valor: p.id, rotulo: t(p.rotulo) }))}
+                  onChange={escolherPreset}
+                />
+              )}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_nome')}>
+              {(lid) => <CampoTexto id={lid} value={nome} onCommit={(v) => setNome(v.trim() === '' ? nome : v)} />}
+            </LinhaCampo>
+            <FamiliaCorpoMaterial corpo={{ id: 'estofado-novo', material }} movel={movel} aplicar={(m) => { setMaterial(m); setErro(null); }} />
+          </Secao>
+
+          <Secao titulo={t('fam_est_contorno')}>
+            <LinhaCampo rotulo={t('fam_est_contorno')} dica={t('fam_est_contorno_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_contorno')}
+                  value={params.contorno}
+                  opcoes={[
+                    { valor: 'retangulo', rotulo: t('fam_est_contorno_retangulo') },
+                    { valor: 'circulo', rotulo: t('fam_est_contorno_circulo') },
+                  ]}
+                  onChange={(v) => mudar({ contorno: v === 'circulo' ? 'circulo' : 'retangulo' })}
+                />
+              )}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_largura')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} value={params.larguraMm} onCommit={(v) => mudar({ larguraMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_profundidade')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} value={params.profundidadeMm} onCommit={(v) => mudar({ profundidadeMm: v })} />}
+            </LinhaCampo>
+            {params.contorno === 'retangulo' && (
+              <LinhaCampo rotulo={t('fam_est_raio_canto')}>
+                {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} value={params.raioCantoMm} onCommit={(v) => mudar({ raioCantoMm: v })} />}
+              </LinhaCampo>
+            )}
+          </Secao>
+
+          <Secao titulo={t('fam_est_ajustes')}>
+            <LinhaCampo rotulo={t('fam_est_espessura_borda')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} value={params.espessuraBordaMm} onCommit={(v) => mudar({ espessuraBordaMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_pressao')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} value={params.pressaoMm} onCommit={(v) => mudar({ pressaoMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_pressao_base')} dica={t('fam_est_pressao_base_dica')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} value={params.pressaoBaseMm} onCommit={(v) => mudar({ pressaoBaseMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_vinco')} dica={t('fam_est_vinco_dica')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={2} min={0} max={1} value={params.vincoBorda} onCommit={(v) => mudar({ vincoBorda: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_divisoes')} dica={t('fam_est_divisoes_dica')}>
+              {(lid, desc) => (
+                <CampoNumero
+                  id={lid}
+                  describedBy={desc}
+                  decimals={0}
+                  min={4}
+                  max={44}
+                  value={params.divisoes}
+                  onCommit={(v) => mudar({ divisoes: normalizarDivisoes(v) })}
+                />
+              )}
+            </LinhaCampo>
+          </Secao>
+
+          <Secao titulo={t('fam_est_acabamentos')}>
+            <LinhaCampo rotulo={t('fam_est_vivo')} dica={t('fam_est_vivo_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_vivo')}
+                  value={params.vivo ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ vivo: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.vivo && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_vivo_diametro')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.5} max={60} value={params.vivoDiametroMm} onCommit={(v) => mudar({ vivoDiametroMm: v })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_vivo_material')}>
+                  {(lid) => (
+                    <Lista
+                      id={lid}
+                      ariaLabel={t('fam_est_vivo_material')}
+                      value={params.vivoMaterial ?? ''}
+                      opcoes={opcoesMaterial(params.vivoMaterial)}
+                      onChange={(v) => mudar({ vivoMaterial: v === '' ? undefined : v })}
+                    />
+                  )}
+                </LinhaCampo>
+              </>
+            )}
+            <LinhaCampo rotulo={t('fam_est_costura_rebaixada')} dica={t('fam_est_costura_rebaixada_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_costura_rebaixada')}
+                  value={params.costuraRebaixada ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ costuraRebaixada: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.costuraRebaixada && (
+              <LinhaCampo rotulo={t('fam_est_costura_rebaixada_profundidade')}>
+                {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.1} max={60} value={params.costuraRebaixadaMm} onCommit={(v) => mudar({ costuraRebaixadaMm: v })} />}
+              </LinhaCampo>
+            )}
+            <LinhaCampo rotulo={t('fam_est_gomos_comprimento')} dica={t('fam_est_gomos_dica')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={24} value={params.gomosComprimento} onCommit={(v) => mudar({ gomosComprimento: Math.max(0, Math.min(24, Math.round(v))) })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_gomos_largura')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={24} value={params.gomosLargura} onCommit={(v) => mudar({ gomosLargura: Math.max(0, Math.min(24, Math.round(v))) })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_gomos_profundidade')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0} max={60} value={params.gomosProfundidadeMm} onCommit={(v) => mudar({ gomosProfundidadeMm: v })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_pesponto')} dica={t('fam_est_pesponto_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_pesponto')}
+                  value={params.pesponto ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ pesponto: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.pesponto && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_pesponto_passo')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={1} max={100} value={params.pespontoPassoMm} onCommit={(v) => mudar({ pespontoPassoMm: v })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_pesponto_material')}>
+                  {(lid) => (
+                    <Lista
+                      id={lid}
+                      ariaLabel={t('fam_est_pesponto_material')}
+                      value={params.pespontoMaterial ?? ''}
+                      opcoes={opcoesMaterial(params.pespontoMaterial)}
+                      onChange={(v) => mudar({ pespontoMaterial: v === '' ? undefined : v })}
+                    />
+                  )}
+                </LinhaCampo>
+              </>
+            )}
+          </Secao>
+
+          <Dica>{t('fam_est_dica')}</Dica>
+          {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
+        </div>
+
+        <div className="fam-estofado-previa-box">
+          <div className="fam-gh">{t('fam_est_previa_titulo')}</div>
+          <FamiliaEstofadoPrevia malha={malha} dimensoes={dimensoes} />
+        </div>
+      </div>
+    </Janela>
+  );
+}

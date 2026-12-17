@@ -257,12 +257,13 @@ function compararLinhas(a: LinhaLista, b: LinhaLista): number {
  */
 export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly CorpoResolvido[] = []): LinhaLista[] {
   const grupos = new Map<string, LinhaLista>();
-  const daLista = [...pecas];
+  // O corpo de estofado é uma peça não cortada: entra na lista como papel "estofado" e sem chapa.
+  const daLista: Array<{ p: PecaResolvida; papel: string }> = pecas.map((p) => ({ p, papel: p.papel }));
   for (const corpo of corpos) {
     const p = corpoComoPeca(corpo);
-    if (p !== null) daLista.push(p);
+    if (p !== null) daLista.push({ p, papel: corpo.papel === 'estofado' ? 'estofado' : p.papel });
   }
-  for (const p of daLista) {
+  for (const { p, papel } of daLista) {
     if (p.vazio || pecaEhFerragem(p)) continue;
     const o = orientar(p);
     const usinagens = usinagensParaChave(p.usinagens);
@@ -278,7 +279,7 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
     grupos.set(chave, {
       nome: p.nome,
       nomes: [p.nome],
-      papel: p.papel,
+      papel,
       quantidade: 1,
       comprimento: o.comprimento,
       largura: o.largura,
