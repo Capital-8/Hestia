@@ -183,7 +183,7 @@ describe('listenPadrao — casca Tauri v2 sem pacote npm', () => {
     const onState = vi.fn();
     const cancelar = assinarEventosNativos({ onState });
     expect(chamadas.map(([comando]) => comando)).toEqual(['plugin:event|listen']);
-    expect(chamadas[0]?.[1]).toEqual({ event: 'render:state', handler: 1 });
+    expect(chamadas[0]?.[1]).toEqual({ event: 'render:state', target: { kind: 'Any' }, handler: 1 });
 
     callbacks.get(1)?.({ event: 'render:state', id: 1, payload: ESTADO_VALIDO });
     expect(onState).toHaveBeenCalledWith({ mode: 'refining', samples: 320, targetSamples: 1024 });
