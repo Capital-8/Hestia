@@ -1,7 +1,20 @@
 import { malhaLocalDoCorpo, type CorpoResolvido } from '@hestia/engine';
 import {
-  centrarSelecao,
+  apagarFaces,
   centroDaSelecao,
+  chanfrarArestas,
+  definirMaterialFaces,
+  dissolverVertices,
+  ehMotivo,
+  inserirLaco,
+  insetFaces,
+  mesclarVertices,
+  mapaDeArestas,
+  moverComSimetria,
+  selecaoComSimetria,
+  verticesDaSelecao,
+  type EixoSimetria,
+  type ResultadoOp,
   converterCorpoEmEditavel,
   converterPecaEmEditavel,
   definirVinco,
@@ -35,10 +48,17 @@ interface EstadoMalhaSel {
   ids: string[];
   /** Distância (mm) usada pelo botão/tecla Extrudar. */
   distanciaExtrusao: number;
+  distanciaInset: number;
+  larguraChanfro: number;
+  segmentosChanfro: number;
+  /** Simetria ao vivo: o que se faz de um lado vale no espelho (plano no meio da malha). */
+  simetria: EixoSimetria | null;
   definirModo: (modo: ModoSelecaoMalha) => void;
   definirSelecao: (corpoId: string | null, modo: ModoSelecaoMalha, ids: string[]) => void;
   limpar: () => void;
   definirDistancia: (mm: number) => void;
+  definirParametro: (chave: 'distanciaInset' | 'larguraChanfro' | 'segmentosChanfro', valor: number) => void;
+  definirSimetria: (eixo: EixoSimetria | null) => void;
 }
 
 export const useMalhaSel = create<EstadoMalhaSel>((set) => ({
@@ -46,10 +66,16 @@ export const useMalhaSel = create<EstadoMalhaSel>((set) => ({
   modo: 'face',
   ids: [],
   distanciaExtrusao: DISTANCIA_EXTRUSAO_PADRAO_MM,
+  distanciaInset: 20,
+  larguraChanfro: 10,
+  segmentosChanfro: 1,
+  simetria: null,
   definirModo: (modo) => set({ modo, ids: [] }),
   definirSelecao: (corpoId, modo, ids) => set({ corpoId, modo, ids }),
   limpar: () => set({ ids: [] }),
   definirDistancia: (mm) => set({ distanciaExtrusao: Number.isFinite(mm) ? mm : DISTANCIA_EXTRUSAO_PADRAO_MM }),
+  definirParametro: (chave, valor) => set((s) => (Number.isFinite(valor) ? { ...s, [chave]: valor } : s)),
+  definirSimetria: (eixo) => set({ simetria: eixo }),
 }));
 
 /** Soma (Shift/Ctrl) ou troca a seleção: clicar de novo num selecionado somado o retira. */
@@ -111,7 +137,7 @@ export function extrudarSelecao(corpoId: string, distanciaMm: number): string | 
   const malha = malhaDoCorpoId(corpoId);
   const esc = medidasMm(corpoId);
   if (malha === null || esc === null) return 'o corpo não está disponível';
-  const r = extrudarFaces(malha, s.ids.map(Number), distanciaMm, esc);
+  const r = extrudarFaces(malha, selecaoComSimetria(malha, { modo: 'face', ids: s.ids }, s.simetria).ids.map(Number), distanciaMm, esc);
   if (r === null) return 'nada para extrudar';
   return gravar(corpoId, 'Extrudar face', r.malha);
 }
@@ -125,7 +151,9 @@ export function definirPosicaoSelecao(corpoId: string, eixo: 0 | 1 | 2, valorMm:
   const atual = centroDaSelecaoLocalMm(malha, { modo: s.modo, ids: s.ids }, esc);
   const alvo: Vec3 = [atual[0] / esc[0], atual[1] / esc[1], atual[2] / esc[2]];
   alvo[eixo] = esc[eixo] > 0 ? valorMm / esc[eixo] : 0;
-  return gravar(corpoId, 'Mover na malha', centrarSelecao(malha, { modo: s.modo, ids: s.ids }, alvo));
+  const c = centroDaSelecao(malha, { modo: s.modo, ids: s.ids });
+  const delta: Vec3 = [alvo[0] - c[0], alvo[1] - c[1], alvo[2] - c[2]];
+  return gravar(corpoId, 'Mover na malha', moverComSimetria(malha, verticesDaSelecao(malha, { modo: s.modo, ids: s.ids }), delta, s.simetria));
 }
 
 
@@ -141,7 +169,7 @@ export function vincarSelecao(corpoId: string, vincar: boolean): string | null {
   if (s.modo !== 'aresta' || s.ids.length === 0) return 'selecione uma ou mais arestas';
   const malha = malhaDoCorpoId(corpoId);
   if (malha === null) return 'o corpo não está disponível';
-  return gravar(corpoId, vincar ? 'Vincar arestas' : 'Soltar vinco', definirVinco(malha, s.ids, vincar ? VINCO_VIVO : 0));
+  return gravar(corpoId, vincar ? 'Vincar arestas' : 'Soltar vinco', definirVinco(malha, selecaoComSimetria(malha, { modo: 'aresta', ids: s.ids }, s.simetria).ids, vincar ? VINCO_VIVO : 0));
 }
 
 export function definirSubdivisao(corpoId: string, nivel: number): string | null {
@@ -186,4 +214,69 @@ export function converterCorpo(corpoId: string): string | null {
   const motivo = useFamilia.getState().executar('Converter para editável', (f) => converterCorpoEmEditavel(f, corpoId, r.malha.positions, r.malha.indices));
   if (motivo === null) prepararEdicao(corpoId);
   return motivo;
+}
+
+/** Aplica uma operação de modelagem à malha do corpo e grava UM passo; devolve o motivo da recusa ou `null`. */
+function aplicarOp(corpoId: string, rotulo: string, exigeModo: ModoSelecaoMalha, mensagem: string, op: (m: MalhaControle, sel: SelecaoMalha, esc: Vec3) => ResultadoOp): string | null {
+  const s = useMalhaSel.getState();
+  if (s.modo !== exigeModo || s.ids.length === 0) return mensagem;
+  const malha = malhaDoCorpoId(corpoId);
+  const esc = medidasMm(corpoId);
+  if (malha === null || esc === null) return 'o corpo não está disponível';
+  const r = op(malha, selecaoComSimetria(malha, { modo: s.modo, ids: s.ids }, s.simetria), esc);
+  if (ehMotivo(r)) return r;
+  return gravar(corpoId, rotulo, r.malha);
+}
+
+export function insetSelecao(corpoId: string, distanciaMm: number): string | null {
+  return aplicarOp(corpoId, 'Inset de face', 'face', 'selecione uma ou mais faces para o inset', (m, sel) => insetFaces(m, sel.ids.map(Number), distanciaMm, medidasMm(corpoId)!));
+}
+
+export function apagarFacesSelecao(corpoId: string): string | null {
+  const motivo = aplicarOp(corpoId, 'Apagar face', 'face', 'selecione uma ou mais faces para apagar', (m, sel) => apagarFaces(m, sel.ids.map(Number)));
+  if (motivo === null) useMalhaSel.getState().limpar();
+  return motivo;
+}
+
+export function chanfrarSelecao(corpoId: string, larguraMm: number, segmentos: number): string | null {
+  return aplicarOp(corpoId, 'Chanfrar arestas', 'aresta', 'selecione uma ou mais arestas para chanfrar', (m, sel, esc) => chanfrarArestas(m, sel.ids, larguraMm, segmentos, esc));
+}
+
+export function inserirLacoSelecao(corpoId: string): string | null {
+  const s = useMalhaSel.getState();
+  const motivo = aplicarOp(corpoId, 'Inserir laço de aresta', 'aresta', 'selecione uma aresta para o laço', (m, sel) => {
+    let atual: ResultadoOp = inserirLaco(m, sel.ids[0]!);
+    if (ehMotivo(atual)) return atual;
+    // o laço do lado espelhado, se a aresta espelhada ainda existe (um laço que já a cruzou a cortou junto)
+    for (const id of sel.ids.slice(1)) {
+      if (!mapaDeArestas(atual.malha).has(id)) continue;
+      const r = inserirLaco(atual.malha, id);
+      if (!ehMotivo(r)) atual = r;
+    }
+    return atual;
+  });
+  if (motivo === null) s.limpar();
+  return motivo;
+}
+
+export function mesclarSelecao(corpoId: string): string | null {
+  const motivo = aplicarOp(corpoId, 'Mesclar vértices', 'vertice', 'selecione dois ou mais vértices para mesclar', (m, sel) => mesclarVertices(m, sel.ids.map(Number)));
+  if (motivo === null) useMalhaSel.getState().limpar();
+  return motivo;
+}
+
+export function dissolverSelecao(corpoId: string): string | null {
+  const motivo = aplicarOp(corpoId, 'Dissolver vértices', 'vertice', 'selecione vértices para dissolver', (m, sel) => dissolverVertices(m, sel.ids.map(Number)));
+  if (motivo === null) useMalhaSel.getState().limpar();
+  return motivo;
+}
+
+/** Material (da biblioteca) das faces selecionadas; `null` volta ao material do corpo. */
+export function materialDasFaces(corpoId: string, material: string | null): string | null {
+  const s = useMalhaSel.getState();
+  if (s.modo !== 'face' || s.ids.length === 0) return 'selecione uma ou mais faces';
+  const malha = malhaDoCorpoId(corpoId);
+  if (malha === null) return 'o corpo não está disponível';
+  const faces = selecaoComSimetria(malha, { modo: 'face', ids: s.ids }, s.simetria).ids.map(Number);
+  return gravar(corpoId, 'Material da face', definirMaterialFaces(malha, faces, material));
 }

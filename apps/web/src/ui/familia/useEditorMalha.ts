@@ -1,5 +1,5 @@
 import type { CorpoResolvido } from '@hestia/engine';
-import { moverVertices, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type Vec3 } from '@hestia/model';
+import { moverComSimetria, normalUnitariaDaFace, verticesDaSelecao, type MalhaControle, type Vec3 } from '@hestia/model';
 import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import * as THREE from 'three';
@@ -18,8 +18,14 @@ import {
   type QuadroMalha,
 } from './malhaEditorGeo.ts';
 import {
+  apagarFacesSelecao,
+  chanfrarSelecao,
   definirPrevia,
+  dissolverSelecao,
   extrudarSelecao,
+  inserirLacoSelecao,
+  insetSelecao,
+  mesclarSelecao,
   gravarArrasto,
   malhaDoCorpoId,
   proximaSelecao,
@@ -230,7 +236,7 @@ export function useEditorMalha(
       const d = deltaDoPonteiro(v, e, arr);
       if (d === null) return;
       arr.moveu = true;
-      arr.malha = moverVertices(arr.base, arr.vertices, deltaParaNormalizado(arr.quadro, d));
+      arr.malha = moverComSimetria(arr.base, arr.vertices, deltaParaNormalizado(arr.quadro, d), useMalhaSel.getState().simetria);
       definirPrevia(arr.corpoId, arr.malha);
       setTexto(rotulo(d));
     };
@@ -271,11 +277,33 @@ export function useEditorMalha(
           motivo ?? `Face extrudada ${s.distanciaExtrusao} mm. Arraste a face ou digite a posição; Ctrl+Z desfaz`,
           () => useFamilia.getState().desfazer(),
         );
+      } else if (k === 'i') {
+        e.stopImmediatePropagation();
+        avisar(insetSelecao(id, s.distanciaInset), `Inset de ${s.distanciaInset} mm aplicado`);
+      } else if (k === 'b') {
+        e.stopImmediatePropagation();
+        avisar(chanfrarSelecao(id, s.larguraChanfro, s.segmentosChanfro), `Chanfro de ${s.larguraChanfro} mm aplicado`);
+      } else if (k === 'l') {
+        e.stopImmediatePropagation();
+        avisar(inserirLacoSelecao(id), 'Laço de aresta inserido');
+      } else if (k === 'm') {
+        e.stopImmediatePropagation();
+        avisar(mesclarSelecao(id), 'Vértices mesclados');
+      } else if (k === 'delete' || k === 'backspace') {
+        if (s.ids.length === 0 || s.modo === 'aresta') return;
+        e.stopImmediatePropagation();
+        e.preventDefault();
+        if (s.modo === 'face') avisar(apagarFacesSelecao(id), 'Face apagada');
+        else avisar(dissolverSelecao(id), 'Vértice dissolvido');
       } else if (k === 'k') {
         e.stopImmediatePropagation();
         const motivo = vincarSelecao(id, !e.shiftKey);
         if (motivo !== null) useAvisoDesfazer.getState().mostrar(motivo, () => undefined);
       }
+    };
+
+    const avisar = (motivo: string | null, ok: string): void => {
+      useAvisoDesfazer.getState().mostrar(motivo ?? `${ok}; Ctrl+Z desfaz`, motivo === null ? () => useFamilia.getState().desfazer() : () => undefined);
     };
 
     const aoSoltarTecla = (e: KeyboardEvent): void => {

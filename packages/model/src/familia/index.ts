@@ -71,3 +71,6 @@ export * from './destinosCategoria.ts';
 export * from './opcoesGerador.ts';
 export * from './malhaEditavel.ts';
 export * from './edicaoMalhaEditavel.ts';
+export * from './malhaEditavelOps.ts';
+export * from './malhaEditavelChanfro.ts';
+export * from './malhaEditavelSimetria.ts';

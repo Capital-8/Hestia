@@ -1,12 +1,20 @@
-import { NIVEL_MAX_SUBDIVISAO, numeroDeVertices, type Corpo, type MalhaControle, type ModoSelecaoMalha } from '@hestia/model';
+import { ehCategoriaDeMovel, materialDaFace, NIVEL_MAX_SUBDIVISAO, numeroDeVertices, type Corpo, type EixoSimetria, type MalhaControle, type ModoSelecaoMalha } from '@hestia/model';
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { Aviso, Botao, CampoNumero, Dica, LinhaCampo, Secao, Segmentado } from '../kit/index.ts';
-import { useResolucao } from './familiaStore.ts';
+import { FamiliaCorpoMaterial } from './FamiliaCorpoMaterial.tsx';
+import { useFamilia, useResolucao } from './familiaStore.ts';
 import { FamiliaCorpoMedidasMalha } from './FamiliaCorpoMedidasMalha.tsx';
 import {
+  apagarFacesSelecao,
   centroDaSelecaoLocalMm,
+  chanfrarSelecao,
   definirPosicaoSelecao,
+  dissolverSelecao,
+  inserirLacoSelecao,
+  insetSelecao,
+  materialDasFaces,
+  mesclarSelecao,
   definirSubdivisao,
   extrudarSelecao,
   malhaDoCorpoId,
@@ -27,6 +35,11 @@ export function FamiliaMalhaEditor({ corpo }: { corpo: Corpo }): ReactElement {
   const modo = useMalhaSel((s) => s.modo);
   const ids = useMalhaSel((s) => s.ids);
   const distancia = useMalhaSel((s) => s.distanciaExtrusao);
+  const distanciaInset = useMalhaSel((s) => s.distanciaInset);
+  const larguraChanfro = useMalhaSel((s) => s.larguraChanfro);
+  const segmentosChanfro = useMalhaSel((s) => s.segmentosChanfro);
+  const simetria = useMalhaSel((s) => s.simetria);
+  const categoria = useFamilia((s) => s.historico.atual.categoria);
   const [erro, setErro] = useState<string | null>(null);
   useResolucao();
   const forma = corpo.forma;
@@ -72,20 +85,65 @@ export function FamiliaMalhaEditor({ corpo }: { corpo: Corpo }): ReactElement {
             ))}
           </>
         )}
-        <LinhaCampo rotulo={t('fam_me_distancia')}>
-          {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} value={distancia} onCommit={(v) => useMalhaSel.getState().definirDistancia(v)} />}
-        </LinhaCampo>
-        <Botao variante="primary" title={t('fam_me_extrudar_dica')} disabled={modo !== 'face' || ids.length === 0} onClick={() => aplicar(extrudarSelecao(corpo.id, distancia))}>
-          {t('fam_me_extrudar')}
-        </Botao>
-        <Botao title={t('fam_me_vincar_dica')} disabled={modo !== 'aresta' || ids.length === 0} onClick={() => aplicar(vincarSelecao(corpo.id, true))}>
-          {t('fam_me_vincar')}
-        </Botao>
-        <Botao disabled={modo !== 'aresta' || ids.length === 0} onClick={() => aplicar(vincarSelecao(corpo.id, false))}>
-          {t('fam_me_soltar')}
-        </Botao>
+        <Segmentado<string>
+          ariaLabel={t('fam_me_simetria')}
+          value={simetria ?? 'n'}
+          opcoes={[
+            { valor: 'n', rotulo: t('fam_me_sim_nenhuma'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'x', rotulo: t('fam_me_sim_x'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'y', rotulo: t('fam_me_sim_y'), titulo: t('fam_me_simetria_dica') },
+            { valor: 'z', rotulo: t('fam_me_sim_z'), titulo: t('fam_me_simetria_dica') },
+          ]}
+          onChange={(v) => useMalhaSel.getState().definirSimetria(v === 'n' ? null : (v as EixoSimetria))}
+        />
+        {modo === 'face' && (
+          <>
+            <LinhaCampo rotulo={t('fam_me_distancia')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} value={distancia} onCommit={(v) => useMalhaSel.getState().definirDistancia(v)} />}
+            </LinhaCampo>
+            <Botao variante="primary" title={t('fam_me_extrudar_dica')} disabled={ids.length === 0} onClick={() => aplicar(extrudarSelecao(corpo.id, distancia))}>
+              {t('fam_me_extrudar')}
+            </Botao>
+            <LinhaCampo rotulo={t('fam_me_inset_dist')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.1} value={distanciaInset} onCommit={(v) => useMalhaSel.getState().definirParametro('distanciaInset', v)} />}
+            </LinhaCampo>
+            <Botao title={t('fam_me_inset_dica')} disabled={ids.length === 0} onClick={() => aplicar(insetSelecao(corpo.id, distanciaInset))}>{t('fam_me_inset')}</Botao>
+            <Botao variante="danger" disabled={ids.length === 0} onClick={() => aplicar(apagarFacesSelecao(corpo.id))}>{t('fam_me_apagar')}</Botao>
+          </>
+        )}
+        {modo === 'aresta' && (
+          <>
+            <LinhaCampo rotulo={t('fam_me_chanfro_larg')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={1} min={0.1} value={larguraChanfro} onCommit={(v) => useMalhaSel.getState().definirParametro('larguraChanfro', v)} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_me_chanfro_seg')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} max={8} strictRange value={segmentosChanfro} onCommit={(v) => useMalhaSel.getState().definirParametro('segmentosChanfro', Math.round(v))} />}
+            </LinhaCampo>
+            <Botao variante="primary" title={t('fam_me_chanfro_dica')} disabled={ids.length === 0} onClick={() => aplicar(chanfrarSelecao(corpo.id, larguraChanfro, segmentosChanfro))}>{t('fam_me_chanfrar')}</Botao>
+            <Botao title={t('fam_me_laco_dica')} disabled={ids.length === 0} onClick={() => aplicar(inserirLacoSelecao(corpo.id))}>{t('fam_me_laco')}</Botao>
+            <Botao title={t('fam_me_vincar_dica')} disabled={ids.length === 0} onClick={() => aplicar(vincarSelecao(corpo.id, true))}>{t('fam_me_vincar')}</Botao>
+            <Botao disabled={ids.length === 0} onClick={() => aplicar(vincarSelecao(corpo.id, false))}>{t('fam_me_soltar')}</Botao>
+          </>
+        )}
+        {modo === 'vertice' && (
+          <>
+            <Botao title={t('fam_me_mesclar_dica')} disabled={ids.length < 2} onClick={() => aplicar(mesclarSelecao(corpo.id))}>{t('fam_me_mesclar')}</Botao>
+            <Botao title={t('fam_me_dissolver_dica')} disabled={ids.length === 0} onClick={() => aplicar(dissolverSelecao(corpo.id))}>{t('fam_me_dissolver')}</Botao>
+          </>
+        )}
         {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
       </Secao>
+      {modo === 'face' && ids.length > 0 && malha !== null && (
+        <Secao titulo={t('fam_me_material_face')}>
+          <FamiliaCorpoMaterial
+            key={`mf:${ids.join(',')}:${materialDaFace(malha, Number(ids[0]))}`}
+            corpo={{ ...corpo, material: materialDaFace(malha, Number(ids[0])) || undefined }}
+            movel={ehCategoriaDeMovel(categoria)}
+            aplicar={(material) => aplicar(materialDasFaces(corpo.id, material ?? null))}
+          />
+          <Dica>{t('fam_me_material_face_dica')}</Dica>
+        </Secao>
+      )}
       <Secao titulo={t('fam_me_subdivisao')}>
         <Segmentado
           ariaLabel={t('fam_me_subdivisao')}

@@ -112,3 +112,4 @@ export {
 } from './dimensionamentoHidraulicoTipos.ts';
 export * from './dimensionamentoHidraulicoRede.ts';
 export * from './dimensionamentoHidraulico.ts';
+export * from './uvCaixa.ts';

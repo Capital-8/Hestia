@@ -205,7 +205,7 @@ function validarMalhaEditavel(forma: Record<string, unknown>, base: string, out:
   exigirPositivo(forma.profundidade, `${base}.profundidade`, out);
   exigirPositivo(forma.altura, `${base}.altura`, out);
   const motivo = problemaDaMalha(
-    { vertices: forma.vertices as number[], faces: forma.faces as number[][], ...(forma.vincos !== undefined ? { vincos: forma.vincos as Record<string, number> } : {}) },
+    { vertices: forma.vertices as number[], faces: forma.faces as number[][], ...(forma.vincos !== undefined ? { vincos: forma.vincos as Record<string, number> } : {}), ...(forma.materiais !== undefined ? { materiais: forma.materiais as string[] } : {}) },
     forma.subdivisao === undefined ? 0 : (forma.subdivisao as number),
   );
   if (motivo !== null) out.push(criarProblema('tipo', motivo, `${base}.vertices`));

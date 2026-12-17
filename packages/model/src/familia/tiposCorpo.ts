@@ -85,6 +85,8 @@ export type FormaCorpo =
       vertices: number[];
       faces: number[][];
       vincos?: Record<string, number>;
+      /** Material de cada face (mesmo tamanho de `faces`; '' = o do corpo): mesma biblioteca de materiais do corpo. */
+      materiais?: string[];
       subdivisao?: number;
     }
   | {

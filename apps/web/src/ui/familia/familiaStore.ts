@@ -514,7 +514,7 @@ function familiaComPrevia(f: Familia, previa: FamiliaState['previaMalha']): Fami
     ...f,
     corpos: f.corpos.map((c) =>
       c.id === previa.corpoId && c.forma.tipo === 'malhaEditavel'
-        ? { ...c, forma: { ...c.forma, vertices: previa.malha.vertices, faces: previa.malha.faces, ...(previa.malha.vincos !== undefined ? { vincos: previa.malha.vincos } : {}) } }
+        ? { ...c, forma: { ...c.forma, vertices: previa.malha.vertices, faces: previa.malha.faces, ...(previa.malha.vincos !== undefined ? { vincos: previa.malha.vincos } : {}), ...(previa.malha.materiais !== undefined ? { materiais: previa.malha.materiais } : {}) } }
         : c,
     ),
   };

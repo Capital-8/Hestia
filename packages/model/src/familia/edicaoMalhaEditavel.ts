@@ -34,6 +34,8 @@ export function gravarMalhaEditavel(f: Familia, corpoId: string, malha: MalhaCon
   };
   if (malha.vincos !== undefined && Object.keys(malha.vincos).length > 0) forma.vincos = { ...malha.vincos };
   else delete forma.vincos;
+  if (malha.materiais !== undefined && malha.materiais.some((x) => x !== '')) forma.materiais = malha.materiais.slice();
+  else delete forma.materiais;
   if (nivel === 0) delete forma.subdivisao;
   return editarCorpo(f, corpoId, { forma });
 }
@@ -46,6 +48,7 @@ export function malhaDoCorpoEditavel(corpo: Corpo | undefined): MalhaControle | 
     vertices: forma.vertices.slice(),
     faces: forma.faces.map((x) => x.slice()),
     ...(forma.vincos !== undefined ? { vincos: { ...forma.vincos } } : {}),
+    ...(forma.materiais !== undefined ? { materiais: forma.materiais.slice() } : {}),
   };
 }
 

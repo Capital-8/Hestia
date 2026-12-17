@@ -4,6 +4,7 @@ import {
   converterCorpoEmEditavel,
   converterPecaEmEditavel,
   criarCorpoPadrao,
+  definirMaterialFaces,
   exportarFamilias,
   extrudarFaces,
   gravarMalhaEditavel,
@@ -15,6 +16,7 @@ import {
 } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { malhaDosCorpos, malhaLocalDoCorpo } from './corposMalha.ts';
+import { uvProjecaoCaixa } from './uvCaixa.ts';
 import { volumeDaMalha } from './malha.ts';
 import { resolverFamilia } from './resolver.ts';
 
@@ -163,5 +165,45 @@ describe('salvar e abrir', () => {
     const b = malhaDosCorpos(resolverFamilia(lido.familias[0]!).corpos!).solidas;
     expect(b.positions).toEqual(a.positions);
     expect(b.indices).toEqual(a.indices);
+  });
+});
+
+describe('material por face e UV de caixa', () => {
+  it('faces com material próprio viram corpos separados, com a mesma geometria total e materiais da biblioteca', () => {
+    const f = comEditavel();
+    const m = malhaDoCorpoEditavel(f.corpos![0])!;
+    const com = definirMaterialFaces(m, [1], 'comp_branco');
+    expect(gravarMalhaEditavel(f, 'm1', com)).toBeNull();
+    const res = resolverFamilia(f);
+    expect(res.erros).toEqual([]);
+    const meus = res.corpos!.filter((c) => c.id === 'm1');
+    expect(meus).toHaveLength(2);
+    expect(meus.map((c) => c.material).sort()).toEqual(['comp_branco', 'comp_carvalho']);
+    const tri = meus.map((c) => (c.forma.tipo === 'malha' ? c.forma.indices.length / 3 : 0));
+    expect(tri.reduce((a, b) => a + b, 0)).toBe(12);
+    expect(tri.slice().sort((a, b) => a - b)).toEqual([2, 10]);
+    expect(volumeDaMalha(malhaDosCorpos(meus).solidas)).toBeCloseTo(0.4 ** 3, 9);
+  });
+
+  it('subdivisão mantém o material nas faces filhas', () => {
+    const f = comEditavel();
+    const m = definirMaterialFaces(malhaDoCorpoEditavel(f.corpos![0])!, [1], 'comp_branco');
+    expect(gravarMalhaEditavel(f, 'm1', m, 1)).toBeNull();
+    const meus = resolverFamilia(f).corpos!.filter((c) => c.id === 'm1');
+    const branco = meus.find((c) => c.material === 'comp_branco')!;
+    expect(branco.forma.tipo === 'malha' && branco.forma.indices.length / 3).toBe(4 * 2);
+  });
+
+  it('o material por face volta do arquivo', () => {
+    const f = comEditavel();
+    const m = definirMaterialFaces(malhaDoCorpoEditavel(f.corpos![0])!, [0, 2], 'comp_branco');
+    expect(gravarMalhaEditavel(f, 'm1', m)).toBeNull();
+    const lido = importarFamilias(JSON.parse(serializar(exportarFamilias([f]))));
+    expect(lido.ignoradas).toEqual([]);
+    expect(lido.familias[0]!.corpos).toEqual(f.corpos);
+  });
+
+  it('UV de caixa: o eixo dominante da normal escolhe o plano, em metros', () => {
+    expect(uvProjecaoCaixa([1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 0, 0, 0, 1, 0, 0, 0, 1])).toEqual([2, 3, 4, 6, 7, 8]);
   });
 });

@@ -15,6 +15,8 @@ export interface MalhaControle {
   vertices: number[];
   faces: number[][];
   vincos?: Record<string, number>;
+  /** Material de cada face (mesmo tamanho de `faces`; '' = o material do corpo). Ausente = todas com o do corpo. */
+  materiais?: string[];
 }
 
 export type ModoSelecaoMalha = 'vertice' | 'aresta' | 'face';
@@ -45,7 +47,28 @@ export function clonarMalha(m: MalhaControle): MalhaControle {
     vertices: m.vertices.slice(),
     faces: m.faces.map((f) => f.slice()),
     ...(m.vincos !== undefined ? { vincos: { ...m.vincos } } : {}),
+    ...(m.materiais !== undefined ? { materiais: m.materiais.slice() } : {}),
   };
+}
+
+/** Material da face `i` ('' = o do corpo). */
+export function materialDaFace(m: MalhaControle, i: number): string {
+  return m.materiais?.[i] ?? '';
+}
+
+/** Lista de materiais alinhada às faces (cria com '' se ainda não existia). */
+export function materiaisAlinhados(m: MalhaControle): string[] {
+  return m.faces.map((_, i) => m.materiais?.[i] ?? '');
+}
+
+/** Pôe `material` ('' ou null = o do corpo) nas faces indicadas. */
+export function definirMaterialFaces(m: MalhaControle, faces: readonly number[], material: string | null): MalhaControle {
+  const novo = clonarMalha(m);
+  const lista = materiaisAlinhados(m);
+  for (const f of faces) if (f >= 0 && f < lista.length) lista[f] = material ?? '';
+  if (lista.some((x) => x !== '')) novo.materiais = lista;
+  else delete novo.materiais;
+  return novo;
 }
 
 /** Cubo unitário [0..1]³ com 6 faces (quadriláteros) voltadas para fora. */
@@ -176,7 +199,7 @@ export function extrudarFaces(m: MalhaControle, faces: readonly number[], distan
   const nV = numeroDeVertices(novo);
   const novoDe = new Map<number, number>();
   const normalDe = new Map<number, Vec3>();
-  const arestasDirigidas = new Map<string, Array<[number, number]>>();
+  const arestasDirigidas = new Map<string, Array<[number, number, number]>>();
   for (const fi of escolhidas) {
     const face = m.faces[fi]!;
     const n = normalDaFace(m, face, esc);
@@ -188,7 +211,7 @@ export function extrudarFaces(m: MalhaControle, faces: readonly number[], distan
       normalDe.set(a, [acc[0] + n[0], acc[1] + n[1], acc[2] + n[2]]);
       const chave = chaveAresta(a, b);
       const lista = arestasDirigidas.get(chave) ?? [];
-      lista.push([a, b]);
+      lista.push([a, b, fi]);
       arestasDirigidas.set(chave, lista);
     }
   }
@@ -203,13 +226,16 @@ export function extrudarFaces(m: MalhaControle, faces: readonly number[], distan
   }
   for (const fi of escolhidas) novo.faces[fi] = m.faces[fi]!.map((v) => novoDe.get(v)!);
   const laterais: number[][] = [];
+  const materiaisLaterais: string[] = [];
   for (const lista of arestasDirigidas.values()) {
     if (lista.length !== 1) continue; // aresta interna da região: sem parede
-    const [a, b] = lista[0]!;
+    const [a, b, origem] = lista[0]!;
     laterais.push([a, b, novoDe.get(b)!, novoDe.get(a)!]);
+    materiaisLaterais.push(materialDaFace(m, origem));
   }
   // Com distância negativa a mesma ordem já deixa a parede voltada para dentro do poço (fora do sólido).
   novo.faces.push(...laterais);
+  if (novo.materiais !== undefined) novo.materiais.push(...materiaisLaterais);
   return { malha: novo, faces: escolhidas };
 }
 
@@ -274,6 +300,7 @@ export function problemaDaMalha(m: MalhaControle, niveis = 0): string | null {
       if (par === null || par[0] >= par[1] || par[1] >= n || !Number.isFinite(v) || v < 0) return `vinco inválido (${k})`;
     }
   }
+  if (m.materiais !== undefined && (m.materiais.length !== m.faces.length || m.materiais.some((x) => typeof x !== 'string'))) return 'materiais por face fora de sincronia com as faces';
   if (!Number.isInteger(niveis) || niveis < 0 || niveis > NIVEL_MAX_SUBDIVISAO) return `a subdivisão vai de 0 a ${NIVEL_MAX_SUBDIVISAO}`;
   if (facesDepoisDeSubdividir(m, niveis) > LIMITE_FACES_FINAL) return 'a subdivisão passa do limite de faces; use um nível menor';
   return null;
@@ -358,8 +385,10 @@ function umNivel(m: MalhaControle): MalhaControle {
   for (const chave of chaves) empurrar(pontoAresta.get(chave)!);
 
   const faces: number[][] = [];
+  const materiais: string[] = [];
   m.faces.forEach((f, fi) => {
     for (let i = 0; i < f.length; i++) {
+      materiais.push(materialDaFace(m, fi));
       const v = f[i]!;
       const prox = f[(i + 1) % f.length]!;
       const ant = f[(i + f.length - 1) % f.length]!;
@@ -368,6 +397,7 @@ function umNivel(m: MalhaControle): MalhaControle {
   });
 
   const resultado: MalhaControle = { vertices, faces };
+  if (m.materiais !== undefined) resultado.materiais = materiais;
   if (m.vincos !== undefined) {
     const vincos: Record<string, number> = {};
     for (const [chave, valor] of Object.entries(m.vincos)) {
@@ -393,6 +423,8 @@ export interface TriangulosMalha {
   positions: number[];
   normals: number[];
   indices: number[];
+  /** Face da malha (subdividida) de cada triângulo: liga o triângulo ao material da face. */
+  faceDoTriangulo: number[];
 }
 
 /**
@@ -415,6 +447,7 @@ export function triangulosDaMalha(m: MalhaControle, esc: Vec3, anguloSuaveGraus 
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
+  const faceDoTriangulo: number[] = [];
   m.faces.forEach((f, fi) => {
     const base = positions.length / 3;
     for (const v of f) {
@@ -429,9 +462,12 @@ export function triangulosDaMalha(m: MalhaControle, esc: Vec3, anguloSuaveGraus 
       const u = Math.hypot(n[0], n[1], n[2]) > 1e-12 ? unitario(n) : unit[fi]!;
       normals.push(u[0], u[1], u[2]);
     }
-    for (let i = 1; i + 1 < f.length; i++) indices.push(base, base + i, base + i + 1);
+    for (let i = 1; i + 1 < f.length; i++) {
+      indices.push(base, base + i, base + i + 1);
+      faceDoTriangulo.push(fi);
+    }
   });
-  return { positions, normals, indices };
+  return { positions, normals, indices, faceDoTriangulo };
 }
 
 /** Malha de controle por triângulos soldados (posições iguais viram um vértice), normalizada por `ref` (medida de cada eixo). */
