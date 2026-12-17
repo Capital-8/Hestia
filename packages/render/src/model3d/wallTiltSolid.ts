@@ -59,6 +59,8 @@ type Pt = [number, number, number];
  * aqui basta cobrir o recorte do mesmo arco em cotas diferentes (~0,1 mm).
  */
 const SOLDA_INCLINADA = 2e-4;
+/** Desvio máximo (planta, m) de um vértice de junção à aresta (face lateral e tampa) em parede em arco com vão inclinado: o canto do vão (arco amostrado a 5 mm) e a corda da faixa vizinha se afastam em milímetros. */
+const TOL_JUNCAO_ARCO = 2.5e-3;
 
 /** Nível de junção efetivo de uma camada: cota e anel (um ponto por vértice de `raw`). */
 export interface TiltLevel { z: number; ring: Vec2[] }
@@ -191,6 +193,20 @@ function fronteirasDoNo(nodes: readonly NodeWarp[]): Array<[Vec2, Vec2]> {
   }
   return segs;
 }
+/**
+ * Tira os anéis degenerados (menos de 3 vértices ou área nula) que a soldagem e a união deixam numa faixa, como o segmento de
+ * 9 cm que sobrava na faixa acima da porta em arco: ele põe a mesma aresta nos dois sentidos, as faces laterais se anulam entre
+ * si e abrem a face vizinha (resíduo de vetor-área). Um polígono sem anel externo válido sai inteiro.
+ */
+function semAneisDegenerados(poly: MultiPolygon): MultiPolygon {
+  const area = (r: Vec2[]): number => {
+    let a = 0;
+    for (let i = 0; i < r.length; i++) { const p = r[i]!, q = r[(i + 1) % r.length]!; a += p.x * q.y - q.x * p.y; }
+    return Math.abs(a) / 2;
+  };
+  const valido = (r: Vec2[]): boolean => r.length >= 3 && area(r) > 1e-10;
+  return poly.map((pl) => (pl[0] && valido(pl[0]) ? pl.filter((r, i) => i === 0 || valido(r)) : [])).filter((pl) => pl.length > 0);
+}
 function refinaNo(poly: MultiPolygon, segs: ReadonlyArray<[Vec2, Vec2]>): MultiPolygon {
   if (!segs.length) return poly;
   return poly.map((pl) => pl.map((ring) => {
@@ -316,7 +332,7 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
   const cuts = rw.tiltCuts ?? [];
   const zOf = (v: Vec2, z: number): number => (cuts.length ? tiltCutZ(cuts, v.x, v.y, z) : z);
   const fronteiras = join?.all.nodes ? fronteirasDoNo(join.all.nodes) : [];
-  const cleaned = weldBands(weldBands(bands, SOLDA_INCLINADA).map((x) => ({ ...x, poly: refinaNo(union(x.poly), fronteiras) })), SOLDA_INCLINADA);
+  const cleaned = weldBands(weldBands(bands, SOLDA_INCLINADA).map((x) => ({ ...x, poly: refinaNo(union(x.poly), fronteiras) })), SOLDA_INCLINADA).map((x) => ({ ...x, poly: semAneisDegenerados(x.poly) })).filter((x) => x.poly.length > 0);
   // `onEdge` pede os vértices da mesma cota para cada aresta lateral: montar a lista uma vez por cota (antes: a cada aresta).
   const vertsMemo = new Map<number, Vec2[]>();
   const vertsAt = (z: number): Vec2[] => {
@@ -366,7 +382,7 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
     for (const v of vertsAt(z)) {
       const tt = ((v.x - p.x) * dx + (v.y - p.y) * dy) / l2;
       if (tt <= 1e-9 || tt >= 1 - 1e-9) continue;
-      if (Math.hypot(p.x + dx * tt - v.x, p.y + dy * tt - v.y) > 5e-7) continue;
+      if (Math.hypot(p.x + dx * tt - v.x, p.y + dy * tt - v.y) > (arcH && cuts.length ? TOL_JUNCAO_ARCO : 5e-7)) continue;
       if (!hits.some((h) => Math.abs(h.t - tt) < 1e-9)) hits.push({ t: tt, v });
     }
     return hits.sort((m, n) => m.t - n.t).map((h) => h.v);
@@ -436,7 +452,10 @@ export function extrudeLayerTilted(b: SolidBatch, bands: LayerBand[], rw: Resolv
     // Triangula o polígono JÁ deslocado: o mapa é não linear no arco, e a triangulação da planta poderia inverter triângulos.
     const zAt = new Map<string, number>();
     const key = (x: number, y: number): string => `${x.toFixed(9)},${y.toFixed(9)}`; // units-ok: chave interna de vértice
-    const lift = (m: MultiPolygon): MultiPolygon => m.map((pl) => pl.map((r) => r.map((v) => {
+    // Em arco o mapa é não linear: a corda da tampa e a das faces laterais (que levam os vértices de junção das faixas vizinhas)
+    // se separam de alguns milímetros. A tampa recebe os mesmos vértices intermediários das faces e as duas ficam costuradas.
+    const comJuncoes = (r: Vec2[]): Vec2[] => (arcH ? r.flatMap((v, i) => [v, ...onEdge(v, r[(i + 1) % r.length]!, Z)]) : r);
+    const lift = (m: MultiPolygon): MultiPolygon => m.map((pl) => pl.map((r0) => comJuncoes(r0).map((v) => {
       const zz = zOf(v, Z);
       const [x, y] = map(v.x, v.y, zz);
       if (zz !== Z) zAt.set(key(x, y), zz);

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { GraphicsCategory, Id, Project } from '@hestia/model';
 import type { LoteSolido, SolidBatch } from './solids.ts';
-import { arestasPorAngulo } from './arestasRapidas3d.ts';
+import { arestasDeParede, arestasPorAngulo } from './arestasRapidas3d.ts';
 
 /**
  * Juntada dos lotes de um nível em malhas (desempenho 3D): cada grupo de categoria e material vira uma malha só, em vez de
@@ -146,7 +146,7 @@ export function arestasDosLotes(lotes: readonly LoteSolido[], angulo: number, se
     if (pularGenericos && b.category === 'generic') continue;
     // Mesmo critério e mesma saída do `THREE.EdgesGeometry`, sem o texto por vértice (ver `arestasRapidas3d.ts`).
     const limiar = b.category === 'roof' ? Math.min(angulo, ANGULO_ARESTA_TELHADO) : angulo;
-    for (const x of arestasPorAngulo(b.positions, b.indices, limiar)) pos.push(x);
+    for (const x of b.category === 'wall' ? arestasDeParede(b.positions, b.indices, limiar) : arestasPorAngulo(b.positions, b.indices, limiar)) pos.push(x);
   }
   if (!pos.length) return null;
   const out = new THREE.BufferGeometry();

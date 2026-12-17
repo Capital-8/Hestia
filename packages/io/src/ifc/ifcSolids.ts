@@ -204,8 +204,14 @@ export function tiltBrepSolid(w: StepWriter, polygon: IfcPolygon, map: TiltPlanM
   return w.add('IFCFACETEDBREP', [ref(w.add('IFCCLOSEDSHELL', [list(faces.map(ref))]))]);
 }
 
+/** Sólido fechado de faces triangulares (IFCFACETEDBREP): cada triângulo é uma face, com as normais para fora na ordem dada. */
+export function brepDeTriangulos(w: StepWriter, tris: ReadonlyArray<readonly [P3, P3, P3]>): number {
+  const faces = tris.map((t) => faceOf(w, [[t[0], t[1], t[2]]]));
+  return w.add('IFCFACETEDBREP', [ref(w.add('IFCCLOSEDSHELL', [list(faces.map(ref))]))]);
+}
+
 /** Ponto 3D, com a cota já calculada no plano. */
-interface P3 {
+export interface P3 {
   x: number;
   y: number;
   z: number;

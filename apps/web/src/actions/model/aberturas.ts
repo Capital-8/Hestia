@@ -10,7 +10,6 @@ import {
   formatQuantity,
   isWall,
   openingTypeById,
-  paredeAceitaEsquadria,
   unitsOf,
   wallLength,
   type Opening,
@@ -88,14 +87,6 @@ function abertura(ctx: Parameters<ActionDef['run']>[0], params: Readonly<Record<
     const host = p.elements[hostId];
     if (!isWall(host)) {
       throw new ActionError('not_found', `parede hospedeira inexistente: "${hostId}"`, { hostId });
-    }
-    // 0.2.7: parede curva E inclinada não aceita esquadria; o comando recusaria só ao aplicar, então a ação avisa já.
-    if (!paredeAceitaEsquadria(host)) {
-      throw new ActionError(
-        'invalid_params',
-        `a parede "${hostId}" é curva e inclinada ao mesmo tempo e não aceita porta nem janela`,
-        { hostId, sag: host.sag ?? 0, tilt: host.tilt ?? 0 },
-      );
     }
     comprimento = wallLength(host);
   }

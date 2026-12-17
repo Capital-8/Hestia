@@ -147,3 +147,57 @@ export function arestasPorAngulo(posicoes: ArrayLike<number>, indices: ArrayLike
   }
   return saida;
 }
+
+/**
+ * Arestas de uma malha de PAREDE: só as vincadas de verdade. Difere de `arestasPorAngulo` em dois pontos: (1) a aresta
+ * compartilhada por três ou mais triângulos (a malha do furo e as camadas de mesmo material encostadas deixam faces sobrepostas
+ * e leques de triangulação, que viravam linhas soltas sobre a parede) sai só se algum par de faces vizinhas se separa por mais
+ * do limiar; (2) o ângulo entre faces ignora o sentido da normal (duas folhas sobrepostas ao contrário são a mesma superfície,
+ * não um vinco de 180°). Aresta de um triângulo só (borda aberta) sai, como no `EdgesGeometry`.
+ */
+export function arestasDeParede(posicoes: ArrayLike<number>, indices: ArrayLike<number> | null, limiarGraus: number): number[] {
+  const limiarDot = Math.cos((Math.PI / 180) * limiarGraus);
+  const n = indices ? indices.length : Math.floor(posicoes.length / 3);
+  const nTri = Math.floor(n / 3);
+  const idVert = new Map<string, number>();
+  const idDe = (v: number): number => {
+    const k = `${Math.round(posicoes[3 * v]! * PRECISAO)},${Math.round(posicoes[3 * v + 1]! * PRECISAO)},${Math.round(posicoes[3 * v + 2]! * PRECISAO)}`;
+    let id = idVert.get(k);
+    if (id === undefined) { id = idVert.size; idVert.set(k, id); }
+    return id;
+  };
+  const normais: number[][] = [];
+  const porAresta = new Map<number, { tris: number[]; a: number; b: number; va: number; vb: number }>();
+  const N = 1 << 21;
+  for (let t = 0; t < nTri; t++) {
+    const v = [0, 1, 2].map((k) => (indices ? indices[3 * t + k]! : 3 * t + k));
+    const P = v.map((i) => [posicoes[3 * i]!, posicoes[3 * i + 1]!, posicoes[3 * i + 2]!]);
+    const u = [P[1]![0]! - P[0]![0]!, P[1]![1]! - P[0]![1]!, P[1]![2]! - P[0]![2]!];
+    const w = [P[2]![0]! - P[0]![0]!, P[2]![1]! - P[0]![1]!, P[2]![2]! - P[0]![2]!];
+    const nn = [u[1]! * w[2]! - u[2]! * w[1]!, u[2]! * w[0]! - u[0]! * w[2]!, u[0]! * w[1]! - u[1]! * w[0]!];
+    const l = Math.hypot(nn[0]!, nn[1]!, nn[2]!);
+    const ids = v.map(idDe);
+    if (l < 1e-12 || ids[0] === ids[1] || ids[1] === ids[2] || ids[0] === ids[2]) { normais.push([0, 0, 0]); continue; }
+    normais.push([nn[0]! / l, nn[1]! / l, nn[2]! / l]);
+    for (let k = 0; k < 3; k++) {
+      const a = ids[k]!, b = ids[(k + 1) % 3]!;
+      const lo = Math.min(a, b), hi = Math.max(a, b);
+      const chave = lo * N + hi;
+      let e = porAresta.get(chave);
+      if (!e) { e = { tris: [], a: lo, b: hi, va: a === lo ? v[k]! : v[(k + 1) % 3]!, vb: a === lo ? v[(k + 1) % 3]! : v[k]! }; porAresta.set(chave, e); }
+      e.tris.push(t);
+    }
+  }
+  const out: number[] = [];
+  for (const e of porAresta.values()) {
+    let sai = e.tris.length === 1;
+    for (let i = 0; !sai && i < e.tris.length; i++) {
+      for (let j = i + 1; j < e.tris.length; j++) {
+        const x = normais[e.tris[i]!]!, y = normais[e.tris[j]!]!;
+        if (Math.abs(x[0]! * y[0]! + x[1]! * y[1]! + x[2]! * y[2]!) <= limiarDot) { sai = true; break; }
+      }
+    }
+    if (sai) out.push(posicoes[3 * e.va]!, posicoes[3 * e.va + 1]!, posicoes[3 * e.va + 2]!, posicoes[3 * e.vb]!, posicoes[3 * e.vb + 1]!, posicoes[3 * e.vb + 2]!);
+  }
+  return out;
+}

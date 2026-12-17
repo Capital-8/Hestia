@@ -38,7 +38,7 @@ import { flatEnd } from './joinSides.ts';
 import { layerCoreFlags } from './junctionPlanar.ts';
 import { makeReturnClipper } from './clipReturn.ts';
 import { endReturns, insertMode, insertReturns } from './wrap.ts';
-import { cutHalfOf, formaDoVao, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
+import { cutHalfOf, formaDoVao, formaRetangularNoArcoInclinado, openingHole, openingTiltCuts, openingTiltPlane } from './openingCut.ts';
 import { breakpoints, type ZRange } from './resolveQuebras.ts';
 import { acumularRecortes, contornoDoGrupo, furoDePlanta, furosComRecorte, type ContornoDoCluster } from './resolveContorno.ts';
 import { attachTargets } from './attachTargets.ts';
@@ -248,6 +248,8 @@ export function openingGeometry(p: Project, o: Opening, f: WallFrame): OpeningGe
   // Altura efetiva da instância também define o vão bruto: a folga do tipo cresce o furo, não a esquadria.
   const height = openingHeight(t, o);
   const rough = openingRough({ ...t, height });
+  const formaReal = formaDoVao(t, height);
+  const forma = formaReal.forma ? formaReal : formaRetangularNoArcoInclinado(o, f, rough);
   return {
     openingId: o.id,
     hostId: o.hostId,
@@ -268,7 +270,7 @@ export function openingGeometry(p: Project, o: Opening, f: WallFrame): OpeningGe
     flipHand: o.flipHand,
     flipFacing: o.flipFacing,
     offset: o.offset,
-    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width), ...formaDoVao(t, height),
+    ...(f.arc ? { cutHalf: cutHalfOf(f, rough.width / 2), curve: { arc: f.arc, sMid: f.sMid } } : {}), ...openingTiltPlane(o, f, rough.width, !!formaReal.forma), ...forma,
   };
 }
 
