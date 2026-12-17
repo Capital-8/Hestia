@@ -9,7 +9,7 @@ import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, papelDaHachura } from './materialPlan.ts';
-import { penOuMm } from './penas.ts';
+import { comPena, penOuMm } from './penas.ts';
 import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
@@ -321,7 +321,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   const wire = style.visual === 'wireframe';
   const surfaces = (fs: FillOp[]): FillOp[] => (wire ? [] : fs);
   // Tabela única de penas: as linhas de apoio (pavimento de baixo, membranas) levam a linha "tracejado/escondido" da tabela.
-  const apoio = (ss: StrokeOp[]): StrokeOp[] => (paint.wall.pen ? ss.map((s) => (s.papel ? s : { ...s, ...paint.wall.pen!.hidden })) : ss);
+  const apoio = (ss: StrokeOp[]): StrokeOp[] => (paint.wall.pen ? ss.flatMap((s) => (s.papel ? [s] : comPena(s, 'hidden', paint.wall))) : ss);
   // Operações de uma categoria: o estilo dela (arame, transparência, meio-tom) e, sem linhas, só superfícies.
   const addOps = (ops: FloorOps, pt: PlanPaint, withLines: boolean): void => {
     const o = paintOps(ops, pt, fillBase);
@@ -362,7 +362,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
     for (const c of below.clusters) {
       if (cruzam.size > 0 && c.wallIds.every((id) => cruzam.has(id))) continue;
       if (!wire) fills.push({ polygons: c.silhouette, color: theme.underlay, alpha: 0.22 });
-      if (!rp) for (const r of ringsOf(c.silhouette)) strokes.push({ pts: r, closed: true, widthPx: 1, ...(paint.wall.pen?.hidden ?? {}), color: theme.underlay, alpha: 0.7 });
+      if (!rp) for (const r of ringsOf(c.silhouette)) strokes.push(...comPena({ pts: r, closed: true, widthPx: 1, color: theme.underlay, alpha: 0.7 }, 'hidden', paint.wall));
     }
   }
 
@@ -561,12 +561,13 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (!rp && view && paint.wall.visible && telhadosAcima.length > 0) {
     const cor = mix(roofEdgeColor(p, telhadosAcima[0]!, theme, input.dark, paint.roof), theme.ink, input.dark ? 0.55 : 0.25);
     const esp = espessuraDeProjecao(paint.roof);
+    const sob = (s: StrokeOp): StrokeOp[] => comPena(s, 'projection', paint.roof);
     for (const w of Object.values(geo.walls)) {
       if (w.layers.length === 0) continue;
       // Só paredes que estão sob a cobertura (o meio do eixo cai na pegada do telhado).
       if (!sobCobertura({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 })) continue;
       // O contorno da parede é a união das camadas (um só traço por face), sem os preenchimentos.
-      for (const ring of union(...w.layers.map((l) => l.cut)).flat()) strokes.push({ pts: ring, closed: true, ...esp, color: cor, alpha: 0.55, dash: [4, 2] });
+      for (const ring of union(...w.layers.map((l) => l.cut)).flat()) strokes.push(...sob({ pts: ring, closed: true, ...esp, color: cor, alpha: 0.55, dash: [4, 2] }));
     }
   }
 
@@ -644,7 +645,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       for (const e of Object.values(p.elements)) {
         if (!isGeneric(e) || e.levelId !== input.levelId || hidden?.has(e.id)) continue;
         const contorno = contornoDoGenerico(e);
-        if (contorno.length >= 3) strokes.push({ pts: contorno, closed: true, widthPx: 1, ...(paint.generic.pen?.hidden ?? {}), color: theme.inkSoft, alpha: 0.8, dash: [5, 3] });
+        if (contorno.length >= 3) strokes.push(...comPena({ pts: contorno, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 0.8, dash: [5, 3] }, 'hidden', paint.generic));
       }
       // CAD importado (fase 5): os traços e textos do desenho, finos e na cor de cada camada/entidade.
       const cad = cadPlanOps(semElementosOcultos(p, hidden), input.levelId, theme, style.scale);

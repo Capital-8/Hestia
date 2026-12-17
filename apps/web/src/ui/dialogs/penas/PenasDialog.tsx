@@ -23,6 +23,7 @@ import { PenasAvancado } from './PenasAvancado.tsx';
 import { PenasPreviaView } from './PenasPreviaView.tsx';
 import {
   COR_ENTRADA_PADRAO,
+  PEN_ROWS_COM_TRACO,
   PEN_ELEMENT_ROWS,
   PEN_SINGLE_ROWS,
   chavesDaLinha,
@@ -139,7 +140,7 @@ function AbaPenas({ tabela, onError }: { tabela: PenTable | undefined; onError: 
           <Lista
             ariaLabel={`${t('pen_col_dash')}: ${nomeDa(r)}`}
             value={traco ?? AUTO}
-            disabled={!ativa}
+            disabled={!ativa || !PEN_ROWS_COM_TRACO.has(r.id)}
             onChange={(v) => run(setPenStyle(editor.store, alvosDe(r), { ...(cor ? { color: cor } : {}), ...(v === AUTO ? {} : { dash: v as PenDash }) }))}
             opcoes={[{ valor: AUTO, rotulo: t('pen_dash_auto') }, ...(Object.keys(DASH_KEY) as PenDash[]).map((d) => ({ valor: d, rotulo: t(DASH_KEY[d]) }))]}
           />

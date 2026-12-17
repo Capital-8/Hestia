@@ -18,10 +18,11 @@ import {
   type Project,
   type ProjectGraphics,
   type VisualStyle,
+  penKeysOfCategory,
 } from '@hestia/model';
 import { mix } from './color.ts';
 import { espessuraDePapel } from './espessura.ts';
-import { penDaCategoria, penEspessuras, type PenEspessuras } from './penas.ts';
+import { penDaCategoria, penEspessuras, penTracos, type PenEspessuras, type PenTracos } from './penas.ts';
 import type { Espessura, FillOp, LabelOp, StrokeOp } from './types.ts';
 
 /** Estilo visual que a planta desenha (decisão 0015 §2.3): arame, linha oculta (o padrão) ou sombreado. */
@@ -60,6 +61,8 @@ export interface PlanPaint {
    * da tabela por chave: estrutura e revestimento da parede, hachura, eixo, marca de corte etc.
    */
   pen?: PenEspessuras;
+  /** Cor e traço próprios das linhas da tabela (junto de `pen`). */
+  penTraco?: PenTracos;
   /** Linhas de dentro da categoria (tabela única): divisas internas, degraus, linhas de camada. */
   inner?: Espessura;
 }
@@ -75,7 +78,7 @@ export interface PlanStyle {
 
 const isPlanVisual = (v: VisualStyle): v is PlanVisual => (PLAN_VISUAL_STYLES as readonly VisualStyle[]).includes(v);
 
-function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, apresentacao?: Apresentacao, pen?: PenEspessuras): PlanPaint {
+function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, apresentacao?: Apresentacao, pen?: PenEspessuras, tracos?: PenTracos): PlanPaint {
   const base = gp.categories[c];
   const espessura = (weight: number): Espessura => espessuraDePapel(lineWeightMm(gp.lineWeights, weight, scale), zoom, scale);
   // Com a tabela única de penas, a linha da categoria manda; a exceção da vista (peso 1–16) continua valendo sobre ela.
@@ -90,7 +93,8 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     visual,
     prancha,
     escala: scale,
-    color: ov.color ?? null,
+    // A cor própria da linha da tabela (corte da categoria) vale quando a vista não pede outra.
+    color: ov.color ?? (dela ? (tracos?.[penKeysOfCategory(c).cut]?.color ?? null) : null),
     halftone,
     clareamento,
     opacidade: ap?.opacidade ?? 1,
@@ -99,7 +103,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     projPx: proj.widthPx,
     cut,
     proj,
-    ...(pen ? { pen, ...(dela?.inner ? { inner: dela.inner } : {}) } : {}),
+    ...(pen ? { pen, ...(tracos ? { penTraco: tracos } : {}), ...(dela?.inner ? { inner: dela.inner } : {}) } : {}),
   };
 }
 
@@ -124,7 +128,8 @@ export function planStyleOf(p: Project, levelId: Id, zoom: number, scaleOverride
   const escala = scaleOverride && scaleOverride > 0 ? scaleOverride : g.scale;
   const paint = {} as Record<GraphicsCategory, PlanPaint>;
   const pen = gp.penTable ? penEspessuras(gp.penTable, zoom, escala) : undefined;
-  for (const c of GRAPHICS_CATEGORIES) paint[c] = paintOf(gp, c, g.overrides[c], zoom, escala, visual, prancha, apresentacoes?.[c], pen);
+  const tracos = gp.penTable ? penTracos(gp.penTable) : undefined;
+  for (const c of GRAPHICS_CATEGORIES) paint[c] = paintOf(gp, c, g.overrides[c], zoom, escala, visual, prancha, apresentacoes?.[c], pen, tracos);
   return { scale: escala, detail, visual, partial: g.partialStructure, paint };
 }
 

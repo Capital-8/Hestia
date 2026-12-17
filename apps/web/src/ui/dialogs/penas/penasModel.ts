@@ -101,3 +101,6 @@ export const PEN_PREVIEW_SCALES = [25, 50, 75, 100, 200] as const;
 
 /** Cor mostrada no seletor enquanto a linha usa a cor do tema. */
 export const COR_ENTRADA_PADRAO = '#808080';
+
+/** Linhas em que o traço (tracejado, traço e ponto...) vale: as que o desenho já traça (eixo, projeção, escondido). Nas demais a coluna fica desligada. */
+export const PEN_ROWS_COM_TRACO: ReadonlySet<string> = new Set(['axis', 'projection', 'hidden']);

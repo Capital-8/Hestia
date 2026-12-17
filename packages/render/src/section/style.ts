@@ -13,9 +13,10 @@ import {
   type ProjectGraphics,
   type Tone,
   type VisualStyle,
+  penKeysOfCategory,
 } from '@hestia/model';
 import { espessuraDePapel } from '../plan/espessura.ts';
-import { penDaCategoria, penEspessuras, type PenEspessuras } from '../plan/penas.ts';
+import { penDaCategoria, penEspessuras, penTracos, type PenEspessuras, type PenTracos } from '../plan/penas.ts';
 import type { PlanPaint, PlanStyle, PlanVisual } from '../plan/style.ts';
 import type { Espessura } from '../plan/types.ts';
 
@@ -27,7 +28,7 @@ export interface SectionStyle extends PlanStyle {
 
 const isPlanVisual = (v: VisualStyle): v is PlanVisual => (PLAN_VISUAL_STYLES as readonly VisualStyle[]).includes(v);
 
-function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, pen?: PenEspessuras): PlanPaint {
+function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride, zoom: number, scale: number, visual: PlanVisual, prancha: boolean, pen?: PenEspessuras, tracos?: PenTracos): PlanPaint {
   const base = gp.categories[c];
   const espessura = (weight: number): Espessura => espessuraDePapel(lineWeightMm(gp.lineWeights, weight, scale), zoom, scale);
   const dela = pen ? penDaCategoria(pen, c) : undefined;
@@ -38,7 +39,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     visual,
     prancha,
     escala: scale,
-    color: ov.color ?? null,
+    color: ov.color ?? (dela ? (tracos?.[penKeysOfCategory(c).cut]?.color ?? null) : null),
     halftone: ov.halftone,
     clareamento: ov.halftone ? 0.5 : 0,
     opacidade: 1,
@@ -47,7 +48,7 @@ function paintOf(gp: ProjectGraphics, c: GraphicsCategory, ov: CategoryOverride,
     projPx: proj.widthPx,
     cut,
     proj,
-    ...(pen ? { pen, ...(dela?.inner ? { inner: dela.inner } : {}) } : {}),
+    ...(pen ? { pen, ...(tracos ? { penTraco: tracos } : {}), ...(dela?.inner ? { inner: dela.inner } : {}) } : {}),
   };
 }
 
@@ -71,8 +72,9 @@ export function sectionStyleOf(p: Project, zoom: number, toneCategories?: Partia
   const detail = saved ? detailOf(g, gp) : (p.settings.detail ?? 'medium');
   const paint = {} as Record<GraphicsCategory, PlanPaint>;
   const pen = gp.penTable ? penEspessuras(gp.penTable, zoom, g.scale) : undefined;
+  const tracos = gp.penTable ? penTracos(gp.penTable) : undefined;
   for (const c of GRAPHICS_CATEGORIES) {
-    const base = paintOf(gp, c, g.overrides[c], zoom, g.scale, visual, prancha, pen);
+    const base = paintOf(gp, c, g.overrides[c], zoom, g.scale, visual, prancha, pen, tracos);
     const ap = apresentacoes?.[c] ? apresentacaoDe(apresentacoes[c]) : undefined;
     if (ap) {
       const halftone = ap.tone === 'halftone' || base.halftone;
