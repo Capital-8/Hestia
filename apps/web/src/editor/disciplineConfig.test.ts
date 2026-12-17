@@ -21,8 +21,8 @@ describe('linhasDaMatriz', () => {
   it('devolve uma linha por categoria, com a origem efetiva e as apresentações literais de Estrutura', () => {
     const s = projeto();
     const linhas = linhasDaMatriz(s.project, 'estrutura');
-    expect(linhas).toHaveLength(25);
-    expect(new Set(linhas.map((l) => l.categoria)).size).toBe(25);
+    expect(linhas).toHaveLength(26);
+    expect(new Set(linhas.map((l) => l.categoria)).size).toBe(26);
     const porCategoria = new Map(linhas.map((l) => [l.categoria, l]));
     expect(porCategoria.get('wall')).toEqual({
       categoria: 'wall',
@@ -107,6 +107,7 @@ describe('apresentação da disciplina inteira', () => {
         stair: { tone: 'hidden', clareamento: 0, opacidade: 1 },
         railing: { tone: 'hidden', clareamento: 0, opacidade: 1 },
         brise: { tone: 'hidden', clareamento: 0, opacidade: 1 },
+        vegetacao: { tone: 'hidden', clareamento: 0, opacidade: 1 },
         mass: { tone: 'hidden', clareamento: 0, opacidade: 1 },
         site: { tone: 'hidden', clareamento: 0, opacidade: 1 },
         lot: { tone: 'hidden', clareamento: 0, opacidade: 1 },
@@ -136,7 +137,7 @@ describe('slider global das referências', () => {
     const s = projeto();
     expect(definirOpacidadeDasReferencias(s, 'estrutura', 0.3)).toEqual({ ok: true, error: null });
     const perfil = s.project.disciplineProfiles!.estrutura!;
-    expect(Object.keys(perfil)).toHaveLength(16);
+    expect(Object.keys(perfil)).toHaveLength(17);
     expect(perfil.wall).toEqual({ tone: 'halftone', clareamento: 0.2, opacidade: 0.3 });
     expect(perfil.component).toEqual({ tone: 'halftone', clareamento: 0.2, opacidade: 0.3 });
     expect(Object.values(perfil).every((v) => typeof v === 'object' && v.tone === 'halftone' && v.opacidade === 0.3)).toBe(true);

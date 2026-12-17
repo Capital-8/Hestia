@@ -19,7 +19,7 @@ export type ShortcutMap = Partial<Record<ShortcutCommand, string>>;
  */
 export const PERFIL_REVIT: ShortcutMap = {
   wall: 'WA', door: 'DR', window: 'WN', curtainDoor: 'CP', curtainWindow: 'CJ', curtainGridLine: 'CG', floor: 'SB', slab: 'LJ', ceiling: 'FR', slope: 'IN', roof: 'TL', roofarrow: 'SI', roofextrusion: 'TE',
-  attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
+  attachroof: 'AT', detachroof: 'DT', detachall: 'DE', stair: 'ES', stairrun: 'LE', ramp: 'RA', railing: 'GC', brise: 'BR', planta: 'PA', pincel: 'PB', trepadeira: 'PT', room: 'RM', roomsep: 'RS', dimension: 'DI', angularDimension: 'DA', text: 'TX',
   // Abertura na laje/piso (onda 2): por face e poço. O perfil simples não tem sequência livre (ver comentário abaixo).
   openingFace: 'AF', openingShaft: 'AS',
   column: 'CL', beam: 'BM', footing: 'FT',

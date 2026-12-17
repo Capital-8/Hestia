@@ -15,7 +15,7 @@ export type PenMode = 'fixed' | 'byScale';
 /** Grupos com três colunas (cortado, linhas de dentro e em vista). A parede tem estrutura e revestimento no lugar de "dentro". */
 export const PEN_GROUPS = [
   'column', 'beam', 'footing', 'slab', 'floor', 'roof', 'stair', 'ramp', 'door', 'window', 'ceiling',
-  'railing', 'brise', 'component', 'mass', 'pool', 'room', 'generic',
+  'railing', 'brise', 'vegetacao', 'component', 'mass', 'pool', 'room', 'generic',
 ] as const;
 export type PenGroup = (typeof PEN_GROUPS)[number];
 
@@ -69,7 +69,7 @@ function defaultMm(): Record<PenKey, number> {
   for (const g of ['column', 'beam', 'footing', 'slab', 'floor'] as const) set(g, 0.5, 0.13, g === 'column' || g === 'beam' || g === 'footing' ? 0.25 : 0.13);
   for (const g of ['roof', 'stair', 'ramp'] as const) set(g, 0.5, 0.13, 0.25);
   for (const g of ['door', 'window'] as const) set(g, 0.25, 0.13, 0.13);
-  for (const g of ['ceiling', 'railing', 'brise', 'component', 'mass', 'pool', 'generic'] as const) set(g, 0.25, 0.13, 0.13);
+  for (const g of ['ceiling', 'railing', 'brise', 'vegetacao', 'component', 'mass', 'pool', 'generic'] as const) set(g, 0.25, 0.13, 0.13);
   set('room', 0.13, 0.13, 0.13);
   out['site.cut'] = 0.5; out['site.major'] = 0.25; out['site.minor'] = 0.13;
   out['lot.view'] = 0.5;
