@@ -69,6 +69,7 @@ export { itemCatalogo as itemCatalogoPublico } from './biblioteca/kronaEsgotoApo
 export * from './materiaisInstalacoes.ts';
 export * from './destinosCategoria.ts';
 export * from './opcoesGerador.ts';
+export * from './partes.ts';
 export * from './malhaEditavel.ts';
 export * from './edicaoMalhaEditavel.ts';
 export * from './malhaEditavelOps.ts';
