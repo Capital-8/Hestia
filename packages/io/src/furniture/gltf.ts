@@ -274,7 +274,7 @@ const GLASS_TRANSLUCENCY = 0.65;
 /** Opacidade de um material de vidro que o arquivo deixou opaco. */
 const GLASS_DEFAULT_OPACITY = 0.35;
 
-/** EOTF inversa (linear → sRGB, IEC 61966-2-1) de um canal 0..1: `emissiveFactor` do glTF é linear e o contrato pede sRGB. */
+/** EOTF inversa (linear → sRGB) de um canal 0..1: `emissiveFactor` do glTF é linear e o contrato pede sRGB. */
 const linearParaSrgb = (c: number): number => (c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(Math.max(0, c), 1 / 2.4) - 0.055);
 
 /** RGB linear 0..1 do glTF → `#rrggbb` sRGB do contrato (encode exato, sem `pow(2.2)`). */
