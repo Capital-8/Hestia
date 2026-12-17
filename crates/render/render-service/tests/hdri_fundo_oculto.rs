@@ -53,6 +53,20 @@ fn desvio_faixa_topo(pixels: &[u8], largura: usize, altura: usize) -> (f64, f64)
     (media, desvio)
 }
 
+/// Prévia é assíncrona: o quadro chega por `poll_preview_readback` depois de a GPU terminar.
+fn quadro_previa(grafo: &mut FrameGraph, snap: &SceneSnapshot, camera: &Camera, settings: &CoreSettings) -> Vec<u8> {
+    for _ in 0..12 {
+        grafo.run_preview_frame(snap, camera, settings).expect("quadro de prévia");
+        grafo.aguardar_gpu().expect("gpu");
+        if let Some(pronto) = grafo.poll_preview_readback().expect("leitura da prévia") {
+            if !pronto.pixels.is_empty() {
+                return pronto.pixels;
+            }
+        }
+    }
+    panic!("prévia não entregou pixels em 12 quadros");
+}
+
 fn salvar(dir: &Path, nome: &str, largura: u32, altura: u32, rgba: &[u8]) {
     let _ = render_post::write_png_atomic_srgb_overwriting(&dir.join(nome), largura, altura, rgba);
 }
@@ -73,10 +87,10 @@ fn fundo_oculto_fica_liso_e_visivel_continua_com_a_imagem() {
     let mut medidas = Vec::new();
     for (nome, mostrar) in [("fundo-visivel", true), ("fundo-oculto", false)] {
         let (snap, camera, settings) = cena(mostrar);
-        let quadro = grafo.run_preview_frame(&snap, &camera, &settings).expect("quadro de prévia");
-        assert_eq!(quadro.pixels.len(), (largura * altura * 4) as usize, "quadro RGBA8");
-        salvar(&saida, &format!("previa-{nome}.png"), largura, altura, &quadro.pixels);
-        let (media, desvio) = desvio_faixa_topo(&quadro.pixels, largura as usize, altura as usize);
+        let pixels = quadro_previa(&mut grafo, &snap, &camera, &settings);
+        assert_eq!(pixels.len(), (largura * altura * 4) as usize, "quadro RGBA8");
+        salvar(&saida, &format!("previa-{nome}.png"), largura, altura, &pixels);
+        let (media, desvio) = desvio_faixa_topo(&pixels, largura as usize, altura as usize);
         eprintln!("previa {nome}: média topo {media:.1}, desvio {desvio:.2}");
         medidas.push((nome, desvio));
         let (snap, camera, settings) = cena(mostrar);

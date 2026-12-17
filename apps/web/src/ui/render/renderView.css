@@ -1412,6 +1412,45 @@
   color: var(--fg-soft);
 }
 
+/* Galeria HDRI: 2 colunas no painel estreito, 3 quando a largura do grupo permite; células iguais. */
+.rp-hdri-grupo {
+  container-type: inline-size;
+}
+
+.rp-hdri-grupo .rp-hdri-grid {
+  grid-auto-rows: 1fr;
+}
+
+.rp-hdri-grupo .rp-hdri-grid > .rp-mat-card {
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.rp-hdri-grupo .rp-mat-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 2 / 1;
+  object-fit: cover;
+  border-radius: var(--r);
+}
+
+.rp-hdri-grupo .rp-mat-card[aria-pressed='true'] {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+
+.rp-hdri-grupo .rp-mat-card:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+@container (min-width: 300px) {
+  .rp-hdri-grupo .rp-hdri-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 .rp-sphere-wrap {
   position: relative;
   display: inline-flex;

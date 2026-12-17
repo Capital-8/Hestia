@@ -76,6 +76,11 @@ jobs:
         working-directory: desktop
         run: npm ci
 
+      - name: Preparar HDRI da galeria (resources/hdri-galeria, sha256 do manifesto)
+        env:
+          HESTIA_HDRI_GALERIA_URL: ${{ secrets.HESTIA_HDRI_GALERIA_URL }}
+        run: node scripts/preparar-hdri-galeria.mjs
+
       - name: Baixar Intel OIDN 2.3.3 CPU (resources/oidn)
         env:
           PLATFORM: ${{ matrix.platform }}

@@ -39,7 +39,8 @@
       "binaries/hestia-renderer"
     ],
     "resources": [
-      "resources/oidn/*"
+      "resources/oidn/*",
+      "resources/hdri-galeria/*"
     ],
     "icon": [
       "icons/32x32.png",

@@ -147,11 +147,11 @@ export const HdriSection = memo(function HdriSection({
         disabledReason={disabledReason}
       >
         {HDRI_GALERIA_GRUPOS.map((grupo: GrupoHdriGaleria) => (
-          <div key={grupo} className="rp-field">
+          <div key={grupo} className="rp-field rp-hdri-grupo">
             <div className="rp-field-head" data-group={`hdri-${grupo}`}>
               <span className="rp-label">{tr(CHAVE_GRUPO[grupo])}</span>
             </div>
-            <div className="rp-mat-grid" role="group" aria-label={tr(CHAVE_GRUPO[grupo])}>
+            <div className="rp-mat-grid rp-hdri-grid" role="group" aria-label={tr(CHAVE_GRUPO[grupo])}>
               {HDRI_GALERIA_ITENS.filter((item) => item.grupo === grupo).map((item) => {
                 const situacaoItem = situacao[item.id] ?? { disponivel: false as const, motivo: 'carregando' as const };
                 const motivo = motivoItem(situacaoItem);
@@ -168,18 +168,9 @@ export const HdriSection = memo(function HdriSection({
                     disabled={desabilitado}
                     title={motivo ?? nome}
                     data-hdri-gallery={item.id}
-                    style={{
-                      ...(aplicado ? { borderColor: 'var(--accent)', boxShadow: '0 0 0 1px var(--accent)' } : {}),
-                      ...(desabilitado ? { opacity: 0.5, cursor: 'default' } : {}),
-                    }}
                     onClick={() => void aplicarDaGaleria(item)}
                   >
-                    <img
-                      src={`${import.meta.env.BASE_URL ?? '/'}${item.miniatura}`}
-                      alt=""
-                      loading="lazy"
-                      style={{ width: '100%', aspectRatio: '2 / 1', objectFit: 'cover', borderRadius: 'var(--r)' }}
-                    />
+                    <img src={`${import.meta.env.BASE_URL ?? '/'}${item.miniatura}`} alt="" loading="lazy" />
                     <span className="rp-mat-card-name">{nome}</span>
                   </button>
                 );
