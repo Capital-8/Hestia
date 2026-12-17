@@ -19,6 +19,11 @@ const IDLE_COVER_MIN_WEIGHT: f32 = 0.05;
 const IDLE_FILL_DIFFUSE_RAYS: u32 = 2u;
 const IDLE_FILL_SPEC_RAYS: u32 = 2u;
 const IDLE_GLASS_RAYS: u32 = 2u;
+// Traço próprio: três superfícies guardadas por pixel (o jitter alterna entre face, lateral e fundo); passadas estas visitas, a média
+// fica e o pixel para de traçar.
+const IDLE_FILL_SLOTS: u32 = 3u;
+const IDLE_FILL_SLOT_WORDS: u32 = 6u;
+const IDLE_FILL_CONVERGED: u32 = 16u;
 // Amostras difusas por célula que contam como coleta completa (igual a `ddgi_composite.wgsl`).
 const IDLE_FULL_SAMPLES: f32 = 8.0;
 const IDLE_SPEC_WEIGHT_STEPS: f32 = 15.0;
@@ -977,19 +982,8 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
         w_sum = w_sum + w;
     }
     let fill = can_fill && w_sum < IDLE_COVER_MIN_WEIGHT;
-    let still_frame = pt.tile.x;
-    var rng = pt_pcg_hash(still_frame * 1664525u + 1013904223u);
     var samples = 0.0;
-    if (fill) {
-        let origin = s.pos + s.geom_n * pt_primary_bias(s.pos, pt.camera_pos.xyz);
-        irr = vec3<f32>(0.0);
-        for (var ri = 0u; ri < IDLE_FILL_DIFFUSE_RAYS; ri = ri + 1u) {
-            let u = pt_lds2(0u, still_frame * IDLE_FILL_DIFFUSE_RAYS + ri, 0u);
-            irr = irr + idle_radiance(origin, pt_cosine_hemisphere(u.x, u.y, s.geom_n), false, 0.0, false, &rng);
-        }
-        irr = irr / f32(IDLE_FILL_DIFFUSE_RAYS);
-        samples = IDLE_FULL_SAMPLES;
-    } else if (w_sum > 1e-3) {
+    if (w_sum > 1e-3) {
         irr = irr / w_sum;
         samples = min(n_sum / w_sum, IDLE_FULL_SAMPLES);
     }
@@ -998,6 +992,7 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
     let rough = idle_surface_rough(coord);
     var spec = vec4<f32>(0.0);
     var spec_weight = 0.0;
+    var need_spec = false;
     if (!idle_no_specular(coord)) {
         var need = fill;
         if (!fill && rough < IDLE_SPEC_MAX_ROUGHNESS) {
@@ -1032,14 +1027,104 @@ fn cs_idle_surface_resolve(@builtin(global_invocation_id) gid: vec3<u32>) {
                 need = can_fill;
             }
         }
-        if (need) {
-            spec = vec4<f32>(idle_specular_lobe(s, rough, 1u, still_frame * IDLE_FILL_SPEC_RAYS, IDLE_FILL_SPEC_RAYS, &rng), 2.0);
+        need_spec = need;
+    }
+    if (!can_fill) {
+        // Coleta em andamento: o cache do traço próprio começa limpo quando ela fechar.
+        let base_w = idle_fill_base(coord);
+        for (var k = 0u; k < IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS; k = k + 1u) {
+            idle_guide[base_w + k] = 0u;
+        }
+    } else if (fill || need_spec) {
+        let own = idle_fill(coord, s, rough, dist);
+        if (fill) {
+            irr = own.diffuse;
+            samples = IDLE_FULL_SAMPLES;
+        }
+        if (need_spec) {
+            spec = vec4<f32>(own.specular, 2.0);
             spec_weight = 1.0;
         }
     }
     let q_weight = floor(spec_weight * IDLE_SPEC_WEIGHT_STEPS + 0.5);
     textureStore(idle_diff_out, coord, vec4<f32>(min(irr, vec3<f32>(PT_HDR_F16_MAX)), samples + 16.0 * q_weight));
     textureStore(idle_opaque_out, coord, vec4<f32>(min(spec.rgb, vec3<f32>(PT_HDR_F16_MAX)), spec.a));
+}
+
+struct IdleFill {
+    diffuse: vec3<f32>,
+    specular: vec3<f32>,
+};
+
+// Depois da guia (4 palavras por pixel + 2 por célula): `IDLE_FILL_SLOTS` superfícies por pixel.
+fn idle_fill_base(coord: vec2<i32>) -> u32 {
+    let cw = (pt.counts.x + 1u) / IDLE_CELL;
+    let ch = (pt.counts.y + 1u) / IDLE_CELL;
+    let start = pt.counts.x * pt.counts.y * 4u + cw * ch * 2u;
+    return start + (u32(coord.y) * pt.counts.x + u32(coord.x)) * IDLE_FILL_SLOTS * IDLE_FILL_SLOT_WORDS;
+}
+
+// Traço próprio com memória: média por superfície até convergir; depois só lê.
+fn idle_fill(coord: vec2<i32>, s: IdleSurface, rough: f32, dist: f32) -> IdleFill {
+    let base_w = idle_fill_base(coord);
+    let n_bits = pack2x16snorm(pt_oct_encode(s.geom_n));
+    var slot = IDLE_FILL_SLOTS;
+    var weakest = 0u;
+    var weakest_n = 0xFFFFFFFFu;
+    for (var k = 0u; k < IDLE_FILL_SLOTS; k = k + 1u) {
+        let w0 = base_w + k * IDLE_FILL_SLOT_WORDS;
+        let tag = idle_guide[w0];
+        let n = tag & 0xFFFFu;
+        if (n > 0u) {
+            let sd = idle_unpack_dists(tag >> 16u).x;
+            if (idle_same_surface(s, idle_guide_surface(coord, sd, idle_guide[w0 + 1u]))) {
+                slot = k;
+            }
+        }
+        if (n < weakest_n) {
+            weakest_n = n;
+            weakest = k;
+        }
+    }
+    var out: IdleFill;
+    var n = 0u;
+    if (slot < IDLE_FILL_SLOTS) {
+        let w0 = base_w + slot * IDLE_FILL_SLOT_WORDS;
+        n = idle_guide[w0] & 0xFFFFu;
+        out.diffuse = idle_unpack(vec2<f32>(bitcast<f32>(idle_guide[w0 + 2u]), bitcast<f32>(idle_guide[w0 + 3u])));
+        out.specular = idle_unpack(vec2<f32>(bitcast<f32>(idle_guide[w0 + 4u]), bitcast<f32>(idle_guide[w0 + 5u])));
+        if (n >= IDLE_FILL_CONVERGED) {
+            return out;
+        }
+    } else {
+        slot = weakest;
+    }
+    // Sequência própria da superfície (índice de visita), igual na tela toda: sem grão.
+    var rng = pt_pcg_hash(n * 1664525u + 1013904223u);
+    let origin = s.pos + s.geom_n * pt_primary_bias(s.pos, pt.camera_pos.xyz);
+    var d = vec3<f32>(0.0);
+    for (var ri = 0u; ri < IDLE_FILL_DIFFUSE_RAYS; ri = ri + 1u) {
+        let u = pt_lds2(0u, n * IDLE_FILL_DIFFUSE_RAYS + ri, 0u);
+        d = d + idle_radiance(origin, pt_cosine_hemisphere(u.x, u.y, s.geom_n), false, 0.0, false, &rng);
+    }
+    d = d / f32(IDLE_FILL_DIFFUSE_RAYS);
+    var sp = vec3<f32>(0.0);
+    if (!idle_no_specular(coord)) {
+        sp = idle_specular_lobe(s, rough, 1u, n * IDLE_FILL_SPEC_RAYS, IDLE_FILL_SPEC_RAYS, &rng);
+    }
+    let inv = 1.0 / f32(n + 1u);
+    out.diffuse = mix(out.diffuse, d, inv);
+    out.specular = mix(out.specular, sp, inv);
+    let w0 = base_w + slot * IDLE_FILL_SLOT_WORDS;
+    let pd = idle_pack(out.diffuse);
+    let ps = idle_pack(out.specular);
+    idle_guide[w0] = (idle_pack_dists(vec2<f32>(dist, 0.0)) << 16u) | (n + 1u);
+    idle_guide[w0 + 1u] = n_bits;
+    idle_guide[w0 + 2u] = bitcast<u32>(pd.x);
+    idle_guide[w0 + 3u] = bitcast<u32>(pd.y);
+    idle_guide[w0 + 4u] = bitcast<u32>(ps.x);
+    idle_guide[w0 + 5u] = bitcast<u32>(ps.y);
+    return out;
 }
 
 // Saiu do repouso: zera os alvos (alfa 0 = quem compõe volta a DDGI + SSR).
