@@ -78,7 +78,7 @@ try {
 
   await rep.step('5. exporta as conferências em JSON', async () => {
     const [baixa] = await Promise.all([page.waitForEvent('download', { timeout: 15_000 }), page.getByRole('button', { name: 'Exportar conferências' }).click()]);
-    rep.check('arquivo conferencias-catalogo_krona_esgoto.json', baixa.suggestedFilename() === 'conferencias-catalogo_krona_esgoto.json', baixa.suggestedFilename());
+    rep.check('arquivo conferencias-catalogo_pvc_esgoto.json', baixa.suggestedFilename() === 'conferencias-catalogo_pvc_esgoto.json', baixa.suggestedFilename());
   });
 
   await rep.step('6. confere as 3 restantes e vê o item conferido por Fulana', async () => {

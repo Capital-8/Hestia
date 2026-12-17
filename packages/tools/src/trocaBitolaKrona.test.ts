@@ -10,8 +10,8 @@ import { trocarBitolaDoTubo } from './trocaBitolaAplicar.ts';
  * removendo a ligação, com aviso.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const RED_ESG = 'fam_krona_esgoto_reducao_excentrica';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const RED_ESG = 'fam_pvc_esgoto_reducao_excentrica';
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: ReturnType<typeof makeEnv>, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
 const atual = (ctx: ReturnType<typeof makeEnv>, c: Component): Component => ctx.store.project.elements[c.id] as Component;

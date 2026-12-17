@@ -26,7 +26,7 @@ try {
     await page.getByRole('button', { name: 'Tubo', exact: true }).first().click();
     await page.waitForSelector('#place-tubo-familia', { timeout: 15_000 });
     const sel = await page.locator('#place-tubo-familia').inputValue();
-    rep.check('tipo padrão = esgoto da Krona (projeto sem tubos)', sel === 'fam_krona_esgoto_tubo_corte', sel);
+    rep.check('tipo padrão = esgoto da Krona (projeto sem tubos)', sel === 'fam_pvc_esgoto_tubo_corte', sel);
     const dns = await page.locator('#place-tubo-dn option').allInnerTexts();
     rep.check('DN só da lista da Krona (sem 63)', dns.includes('100') && dns.includes('250') && !dns.includes('63'), dns.join(','));
     await page.locator('#place-tubo-dn').selectOption('100');
@@ -38,8 +38,8 @@ try {
     await clickWorld(page, 0, 3);
     await page.keyboard.press('Escape');
     const c = await comps();
-    const tubos = c.filter((x) => x.f === 'fam_krona_esgoto_tubo_corte');
-    const joelhos = c.filter((x) => x.f === 'fam_krona_esgoto_joelho90');
+    const tubos = c.filter((x) => x.f === 'fam_pvc_esgoto_tubo_corte');
+    const joelhos = c.filter((x) => x.f === 'fam_pvc_esgoto_joelho90');
     rep.check('3 trechos de tubo', tubos.length === 3, `${tubos.length}`);
     rep.check('2 joelhos da Krona', joelhos.length === 2, `${joelhos.length}`);
     const Ls = tubos.map((t) => Math.round(t.L * 10) / 10);

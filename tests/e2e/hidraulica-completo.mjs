@@ -20,9 +20,9 @@ const rep = makeReporter();
 const shot = (nome) => page.screenshot({ path: `${OUT}/${nome}.png` });
 const info = (msg) => console.log(`  info  ${msg}`);
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const JOE90 = 'fam_krona_esgoto_joelho90';
-const JOE45 = 'fam_krona_esgoto_joelho45';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const JOE90 = 'fam_pvc_esgoto_joelho90';
+const JOE45 = 'fam_pvc_esgoto_joelho45';
 const TUBOS_DN = (c) => c.filter((x) => x.f === ESG);
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z, inc: e.inclinacao?.[0] ?? null })));
 const snapshot = () => page.evaluate(() => JSON.stringify(window.__hestia.editor.store.project.elements));
@@ -201,7 +201,7 @@ try {
     const criados = novos(antesIds, depois);
     const removidos = antes.filter((c) => !ids(depois).has(c.id));
     info(`novos: ${criados.map((c) => `${c.f}(DN ${c.DN})`).join(', ') || 'nenhum'} | removidos: ${removidos.map((c) => `${c.f}(DN ${c.DN})`).join(', ') || 'nenhum'}`);
-    info(`peças após a troca: ${depois.map((c) => `${c.f.replace('fam_krona_esgoto_', '')}(DN ${c.DN}, x ${c.x}, y ${c.y})`).join(' | ')}`);
+    info(`peças após a troca: ${depois.map((c) => `${c.f.replace('fam_pvc_esgoto_', '')}(DN ${c.DN}, x ${c.x}, y ${c.y})`).join(' | ')}`);
     info(`status: ${await status()}`);
     rep.check('trecho virou DN 75 (campo Tipo do painel)', TUBOS_DN(depois).some((t) => t.DN === 75), TUBOS_DN(depois).map((t) => t.DN).join(','));
     rep.check('redução 100x75 da Krona entrou (família com "reducao")', criados.some((c) => /reducao/.test(c.f)), criados.map((c) => c.f).join(','));

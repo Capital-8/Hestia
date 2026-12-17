@@ -9,9 +9,9 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * (exceto a mensagem de ângulo, que segue exata), e o alerta some no próximo clique válido ou no Esc.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
-const REGRAS = { curva45: 'fam_krona_esgoto_joelho45', curva90: 'fam_krona_esgoto_joelho90' };
-const SEM_45 = { curva45: '', curva90: 'fam_krona_esgoto_joelho90' };
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
+const REGRAS = { curva45: 'fam_pvc_esgoto_joelho45', curva90: 'fam_pvc_esgoto_joelho90' };
+const SEM_45 = { curva45: '', curva90: 'fam_pvc_esgoto_joelho90' };
 
 beforeEach(() => {
   opcoesTubo.dn = 100;

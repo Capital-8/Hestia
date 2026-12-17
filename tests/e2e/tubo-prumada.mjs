@@ -17,7 +17,7 @@ const rep = makeReporter();
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, z: e.z, L: e.values?.L, inc: e.inclinacao?.[0] ?? null })));
 /** Orientação do tubo: inclinação interna 0 = vertical, 90° = horizontal; o resto é diagonal. */
 const orient = (t) => (t.inc === null || Math.abs(t.inc) < 1e-6 ? 'vertical' : Math.abs(t.inc - Math.PI / 2) < 1e-6 ? 'horizontal' : 'diagonal');
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 let antes = [];
 
 try {
@@ -55,7 +55,7 @@ try {
     const ids = new Set(antes.map((c) => c.id));
     const novos = todos.filter((c) => !ids.has(c.id));
     const tubos = novos.filter((c) => c.f === TUBO);
-    const joelhos = todos.filter((c) => c.f === 'fam_krona_esgoto_joelho90');
+    const joelhos = todos.filter((c) => c.f === 'fam_pvc_esgoto_joelho90');
     const ori = tubos.map(orient).sort().join(',');
     rep.check('2 trechos novos: um vertical e um horizontal', tubos.length === 2 && ori === 'horizontal,vertical', `${tubos.length} (${ori})`);
     rep.check('nenhum tubo diagonal na rede', !todos.filter((c) => c.f === TUBO).some((c) => orient(c) === 'diagonal'), todos.filter((c) => c.f === TUBO).map(orient).join(','));

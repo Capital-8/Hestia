@@ -245,7 +245,7 @@ const FOLGA_DN_MM = 2;
 
 /**
  * Verdadeiro se o trecho passa do DN máximo da faixa. Compara o DN NOMINAL da instância (parâmetro `DN`); o diâmetro da
- * ligação é o externo (DN 100 da Krona = 101,6 mm), que estouraria `dnMaxMm: 100` e tiraria o trecho da conferência.
+ * ligação é o externo (ex.: DN 100 de catálogo = 101,6 mm), que estouraria `dnMaxMm: 100` e tiraria o trecho da conferência.
  * Sem `DN` na família, cai no diâmetro da ligação com folga de `FOLGA_DN_MM`.
  */
 function dnAcimaDoLimite(p: Project, c: Component, lig: LigacaoNoMundo, limite: LimiteDeclividade): boolean {

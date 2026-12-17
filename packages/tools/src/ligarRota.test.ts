@@ -10,7 +10,7 @@ import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
 
 const ESG = 'fam_tubo_esgoto';
-const ESG_KRONA = 'fam_krona_esgoto_tubo_corte';
+const ESG_KRONA = 'fam_pvc_esgoto_tubo_corte';
 const ELE = FAMILIA_ELETRODUTO;
 
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);

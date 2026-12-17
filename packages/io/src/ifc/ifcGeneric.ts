@@ -54,8 +54,9 @@ export function faceSetOf(w: StepWriter, mesh: { positions: ArrayLike<number>; i
 }
 
 /** Representação do corpo em malha: `IFCSHAPEREPRESENTATION` `Tessellation` dentro de `IFCPRODUCTDEFINITIONSHAPE`. */
-export function tessellatedShape(w: StepWriter, ctx: number, faceSet: number): number {
-  const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", "'Tessellation'", list([ref(faceSet)])]);
+export function tessellatedShape(w: StepWriter, ctx: number, faceSet: number | readonly number[]): number {
+  const items = Array.isArray(faceSet) ? faceSet.map(ref) : [ref(faceSet as number)];
+  const rep = w.add('IFCSHAPEREPRESENTATION', [ref(ctx), "'Body'", "'Tessellation'", list(items)]);
   return w.add('IFCPRODUCTDEFINITIONSHAPE', [OMIT, OMIT, list([ref(rep)])]);
 }
 

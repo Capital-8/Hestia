@@ -64,7 +64,7 @@ try {
           heightOffset: 2.4,
         }),
       });
-      const fam = model.familiaDaBiblioteca('fam_krona_soldavel_tubo_corte');
+      const fam = model.familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte');
       editor.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
       editor.store.exec({
         type: 'addComponent',
@@ -92,7 +92,7 @@ try {
       window.__hestia.tools.opcoesTubo.dn = 25;
       window.__hestia.tools.opcoesTubo.z = 2.4;
       editor.setTool('tubo');
-      useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_krona_soldavel_tubo_corte', tuboDeclividade: 0 } }));
+      useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: 'fam_pvc_soldavel_tubo_corte', tuboDeclividade: 0 } }));
     });
     await page.waitForTimeout(150);
     await clica3d(1.5, 2, 2.4);
@@ -106,7 +106,7 @@ try {
     await page.waitForTimeout(250);
     const criado = await page.evaluate(() => {
       const tubos = Object.values(window.__hestia.editor.store.project.elements).filter(
-        (e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte' && e.id !== 'tubo_continuacao',
+        (e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte' && e.id !== 'tubo_continuacao',
       );
       const c = tubos[0];
       return c ? { n: tubos.length, x: c.x, y: c.y, z: c.z, L: c.values?.L } : { n: 0 };
@@ -138,7 +138,7 @@ try {
     await page.waitForTimeout(250);
     const zs = await page.evaluate(() => {
       const tubos = Object.values(window.__hestia.editor.store.project.elements).filter(
-        (e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte' && e.id !== 'tubo_continuacao',
+        (e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte' && e.id !== 'tubo_continuacao',
       );
       return tubos.map((c) => ({ z: c.z, L: c.values?.L }));
     });
@@ -171,7 +171,7 @@ try {
       const p = editor.store.project;
       const out = [];
       for (const e of Object.values(p.elements)) {
-        if (e.kind !== 'component' || e.familyId !== 'fam_krona_soldavel_tubo_corte' || e.id === 'tubo_continuacao') continue;
+        if (e.kind !== 'component' || e.familyId !== 'fam_pvc_soldavel_tubo_corte' || e.id === 'tubo_continuacao') continue;
         const ext = window.__hestia.tools.extremosDoTubo(p, e);
         if (ext) out.push(ext.a, ext.b);
       }
@@ -187,7 +187,7 @@ try {
   await rep.step('5. polilinha muda de direção e termina no duplo clique', async () => {
     const antesDe = await page.evaluate(() => {
       const { editor } = window.__hestia;
-      return Object.values(editor.store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte' && e.id !== 'tubo_continuacao').length;
+      return Object.values(editor.store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte' && e.id !== 'tubo_continuacao').length;
     });
     await clica3d(1.5, 7, 2.4);
     await clica3d(3.5, 7, 2.4);
@@ -195,7 +195,7 @@ try {
     await page.waitForTimeout(200);
     const depois = await page.evaluate(() => {
       const { editor } = window.__hestia;
-      return Object.values(editor.store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte' && e.id !== 'tubo_continuacao').length;
+      return Object.values(editor.store.project.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte' && e.id !== 'tubo_continuacao').length;
     });
     rep.check('polilinha criou mais de um trecho e mudou de direção', depois >= antesDe + 2, JSON.stringify({ antesDe, depois }));
     // Duplo clique no último ponto: dois cliques seguidos no mesmo lugar encerram.
@@ -224,7 +224,7 @@ try {
     const novo = await page.evaluate(() => {
       const { editor } = window.__hestia;
       const p = editor.store.project;
-      const tubos = Object.values(p.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_krona_soldavel_tubo_corte' && e.id !== 'tubo_continuacao');
+      const tubos = Object.values(p.elements).filter((e) => e.kind === 'component' && e.familyId === 'fam_pvc_soldavel_tubo_corte' && e.id !== 'tubo_continuacao');
       const vertical = tubos.filter((c) => Math.abs(c.x - 9) < 0.01 && Math.abs(c.y - 2) < 0.01);
       return { n: tubos.length, vertical: vertical.length };
     });

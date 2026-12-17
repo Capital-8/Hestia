@@ -14,7 +14,7 @@ export type LigacaoNoMundo = LigacaoResolvida & {
   posicaoMundo: [number, number, number];
   direcaoMundo: [number, number, number];
   /**
-   * DN nominal (mm) deste lado, quando a família o declara: o tubo da Krona tem diâmetro externo 101,6 mm no DN 100, mas a
+   * DN nominal (mm) deste lado, quando a família o declara: o tubo de catálogo tem diâmetro externo 101,6 mm no DN 100, mas a
    * conexão é feita pelo DN. Ausente = compare a medida resolvida (seção sem DN, peça de bitola ambígua).
    */
   dnNominal?: number;
@@ -44,7 +44,7 @@ function mesmaMedida(x: number, y: number): boolean {
 
 /**
  * Verdadeiro se as medidas de seção coincidem (diâmetro, ou largura e altura). Quando as duas pontas declaram DN nominal,
- * é o DN que manda: o diâmetro da ligação é o EXTERNO nas séries de catálogo (DN 100 da Krona = 101,6 mm) e não pode ser
+ * é o DN que manda: o diâmetro da ligação é o EXTERNO nas séries de catálogo (ex.: DN 100 = 101,6 mm) e não pode ser
  * comparado com o DN declarado de uma porta de aparelho. Sem DN de um dos lados, vale a medida resolvida de sempre.
  */
 function mesmasBitolas(a: LigacaoNoMundo, b: LigacaoNoMundo): boolean {
@@ -93,7 +93,7 @@ export function dnNominalDaPorta(res: ResolucaoFamilia, lig: LigacaoResolvida): 
   };
   const dn2 = numeroDoEnv(res.env, 'DN2') ?? nominais[1] ?? null;
   if (dn2 === null) {
-    // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (DN 100 da Krona = 101,6 mm). Dispositivo
+    // Tubo/eletroduto: o DN do tipo manda, mesmo com diâmetro externo diferente (ex.: DN 100 = 101,6 mm). Dispositivo
     // elétrico (caixa de parede, quadro, tomada): a porta é a entrada do eletroduto e o DN nominal da instância manda, mesmo
     // quando a expressão do diâmetro é o `De` do tipo (caixa 4×2 no DN 20 tem porta medida em 25 mm). A exceção é a porta com
     // diâmetro próprio declarado (`dEntrada` da caixa de passagem): aí vale a medida do conector. Fora disso, só usa o DN

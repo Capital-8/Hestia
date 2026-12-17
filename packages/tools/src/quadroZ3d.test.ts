@@ -21,7 +21,7 @@ import type { PointerInfo, ToolEnv } from './types.ts';
  * Os pavimentos de teste: lv_1 = 3,0 m e lv_2 = 5,8 m (a casa de alto padrão do mapa).
  */
 
-const TUBO = 'fam_krona_soldavel_tubo_corte';
+const TUBO = 'fam_pvc_soldavel_tubo_corte';
 const NIVEIS = [
   { id: 'lv_1', elevation: 3.0 },
   { id: 'lv_2', elevation: 5.8 },

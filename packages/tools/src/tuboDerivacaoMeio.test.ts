@@ -11,12 +11,12 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * até o alvo em outra cota usa vertical + horizontal com os joelhos do tipo. Esgoto e soldável Krona (valores do catálogo, CONFERIR).
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const TE = 'fam_krona_esgoto_te';
-const J45 = 'fam_krona_esgoto_juncao45';
-const JOELHO = 'fam_krona_esgoto_joelho90';
-const RED = 'fam_krona_esgoto_reducao_excentrica';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const TE = 'fam_pvc_esgoto_te';
+const J45 = 'fam_pvc_esgoto_juncao45';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
+const RED = 'fam_pvc_esgoto_reducao_excentrica';
 type Ctx = ReturnType<typeof makeEnv>;
 
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
@@ -202,8 +202,8 @@ describe('derivação com DN diferente: tubo curto da corrida + redução', () =
     opcoesTubo.dn = 25;
     clickAt(t, 2, 0);
     clickAt(t, 2, 2);
-    expect(daFamilia(ctx, 'fam_krona_soldavel_te')).toHaveLength(1);
-    expect(daFamilia(ctx, 'fam_krona_soldavel_luva_reducao')).toHaveLength(1);
+    expect(daFamilia(ctx, 'fam_pvc_soldavel_te')).toHaveLength(1);
+    expect(daFamilia(ctx, 'fam_pvc_soldavel_luva_reducao')).toHaveLength(1);
     expect(pecasColadas(ctx)).toEqual([]);
   });
 
@@ -211,8 +211,8 @@ describe('derivação com DN diferente: tubo curto da corrida + redução', () =
     const { ctx, t } = com(SOL, 25);
     clickAt(t, 2, 0);
     clickAt(t, 2, 1.5);
-    expect(daFamilia(ctx, 'fam_krona_soldavel_te')).toHaveLength(1);
-    expect(daFamilia(ctx, 'fam_krona_soldavel_luva_reducao')).toHaveLength(0);
+    expect(daFamilia(ctx, 'fam_pvc_soldavel_te')).toHaveLength(1);
+    expect(daFamilia(ctx, 'fam_pvc_soldavel_luva_reducao')).toHaveLength(0);
   });
 
   it('par de bitolas que o catálogo não tem (150 x 50) bloqueia com motivo e sugere o DN da corrida', () => {
@@ -244,7 +244,7 @@ describe('bloqueio onde o tipo não deriva', () => {
     clickAt(t, 1, 0);
     clickAt(t, 2, 1);
     // A rota em eixos entra no lugar do ramal solto: nunca uma junção que o catálogo não tem.
-    expect(daFamilia(ctx, 'fam_krona_soldavel_juncao45')).toHaveLength(0);
+    expect(daFamilia(ctx, 'fam_pvc_soldavel_juncao45')).toHaveLength(0);
     expect(comps(ctx).length).toBeGreaterThanOrEqual(antes);
   });
 

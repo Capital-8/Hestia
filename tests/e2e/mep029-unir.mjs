@@ -13,8 +13,8 @@ try {
   await rep.step('1. configura dois tubos ortogonais em cotas diferentes (0.2 m e 0.8 m)', async () => {
     await page.evaluate(() => {
       const { editor, engine, model, useUi } = window.__hestia;
-      const fEsg = model.familiaDaBiblioteca('fam_krona_esgoto_tubo_corte');
-      const fJoe = model.familiaDaBiblioteca('fam_krona_esgoto_joelho90');
+      const fEsg = model.familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte');
+      const fJoe = model.familiaDaBiblioteca('fam_pvc_esgoto_joelho90');
       if (!fEsg || !fJoe) throw new Error('Famílias Krona ausentes');
       const lv = useUi.getState().levelId;
       editor.store.transaction('setup-m14', () => {

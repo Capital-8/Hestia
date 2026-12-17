@@ -13,13 +13,13 @@ describe('sistemas do Tubo', () => {
   });
 
   it('o tipo padrão do esgoto é o primeiro da tabela (Krona) e o da ventilação é o novo', () => {
-    expect(tuboPadraoDoSistema('esgoto')).toBe('fam_krona_esgoto_tubo_corte');
+    expect(tuboPadraoDoSistema('esgoto')).toBe('fam_pvc_esgoto_tubo_corte');
     expect(tuboPadraoDoSistema('ventilacao')).toBe('fam_tubo_vent');
     expect(tuboPadraoDoSistema('eletrica_forca')).toBeUndefined();
   });
 
   it('a família de tubo diz o sistema; família sem tipo cai no esgoto', () => {
-    expect(sistemaDoTubo('fam_krona_soldavel_tubo_corte')).toBe('agua_fria');
+    expect(sistemaDoTubo('fam_pvc_soldavel_tubo_corte')).toBe('agua_fria');
     expect(sistemaDoTubo('fam_tubo_gas')).toBe('gas');
     expect(sistemaDoTubo('fam_qualquer')).toBe('esgoto');
     expect(sistemaDoTubo(undefined)).toBe('esgoto');

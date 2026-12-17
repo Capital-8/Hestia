@@ -32,8 +32,8 @@ describe('materiais das famílias MEP', () => {
       if (!f) throw new Error(id);
       return resolverMaterialVisualCorpo(resolverFamilia(f, { tipoId: f.tipos[0]?.id }).corpos?.[0]?.material ?? null, {}, conhecidos);
     };
-    expect(cor('fam_krona_esgoto_tubo')).toBe('comp_pvc_branco');
-    expect(cor('fam_krona_esgoto_reforcado_joelho90')).toBe('comp_pvc_bege');
-    expect(cor('fam_krona_soldavel_tubo')).toBe('comp_pvc_marrom');
+    expect(cor('fam_pvc_esgoto_tubo')).toBe('comp_pvc_branco');
+    expect(cor('fam_pvc_esgoto_reforcado_joelho90')).toBe('comp_pvc_bege');
+    expect(cor('fam_pvc_soldavel_tubo')).toBe('comp_pvc_marrom');
   });
 });

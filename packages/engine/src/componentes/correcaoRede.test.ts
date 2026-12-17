@@ -106,7 +106,7 @@ describe('conexões coladas (tubo curto da F1)', () => {
     expect(codigos(s.project)).toEqual(expect.arrayContaining(['conexoes_coladas']));
     const antes = Object.keys(s.project.elements).length;
     const pl = corrige(s, achar(s.project, 'conexoes_coladas'));
-    expect(pl.descricao).toBe('Inserir tubo curto de 10 mm entre Joelho 90° soldável Krona e Luva de redução soldável Krona');
+    expect(pl.descricao).toBe('Inserir tubo curto de 10 mm entre Joelho 90° soldável e Luva de redução soldável');
     expect(Object.keys(s.project.elements).length).toBe(antes + 1);
     expect(codigos(s.project).filter((c) => c !== 'ligacao_aberta')).toEqual([]);
   });
@@ -237,11 +237,11 @@ describe('declividade fora do limite', () => {
   });
 
   it('duas pontas ligadas: sem correção (mexer nas peças vizinhas é decisão do projeto)', () => {
-    const sx = novaLoja([ESG.tubo, 'fam_krona_esgoto_joelho90']);
+    const sx = novaLoja([ESG.tubo, 'fam_pvc_esgoto_joelho90']);
     const dj: V3[] = [[-1, 0, 0], [0, 1, 0]];
-    const ri = recuosDe(sx, 'fam_krona_esgoto_joelho90', 'curva90', dj, [50, 50]);
-    const j1 = addPeca(sx, 'j1', 'fam_krona_esgoto_joelho90', 'curva90', [0, 0, 0.5], [[0, 1, 0], [1, 0, 0]], [50, 50]);
-    const j2 = addPeca(sx, 'j2', 'fam_krona_esgoto_joelho90', 'curva90', [1, 0, 0.5], dj, [50, 50]);
+    const ri = recuosDe(sx, 'fam_pvc_esgoto_joelho90', 'curva90', dj, [50, 50]);
+    const j1 = addPeca(sx, 'j1', 'fam_pvc_esgoto_joelho90', 'curva90', [0, 0, 0.5], [[0, 1, 0], [1, 0, 0]], [50, 50]);
+    const j2 = addPeca(sx, 'j2', 'fam_pvc_esgoto_joelho90', 'curva90', [1, 0, 0.5], dj, [50, 50]);
     addTubo(sx, 't0', ESG.tubo, [(ri[0] ?? 0), 0, 0.5], [1 - (ri[0] ?? 0), 0, 0.5], 50);
     ligar(sx, 'j1', j1.ligacoes[1]!, 't0', 'a');
     ligar(sx, 'j2', j2.ligacoes[0]!, 't0', 'b');

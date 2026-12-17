@@ -19,7 +19,7 @@ function cena() {
   const store = new ProjectStore(createEmptyProject());
   store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Pav. 2', elevation: 3.0 }) });
   const ctx = makeEnv(store, { levelId: 'lv_1' });
-  ctx.env.options().componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+  ctx.env.options().componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
   opcoesTubo.dn = 25;
   opcoesTubo.z = 0;
   opcoesTubo.declividade = 0;

@@ -54,7 +54,7 @@ describe('catálogo próprio → família', () => {
     const comE = { ...meu, colunas: { ...meu.colunas, e: 'espessura' }, linhas: meu.linhas.map((l) => ({ ...l, valores: { ...l.valores, e: 1.8 } })) };
     const r = familiaDoItem(comE, { receita: 'joelho90', id: 'fam_copia', nome: 'Cópia', dominio: 'esgoto' });
     if (!r.ok) throw new Error(r.erros.join('; '));
-    const oficial = BIBLIOTECA_MEP.find((f) => f.id === 'fam_krona_esgoto_joelho90');
+    const oficial = BIBLIOTECA_MEP.find((f) => f.id === 'fam_pvc_esgoto_joelho90');
     const a = resolverFamilia(r.familia, { tipoId: 'dn100' }).ligacoes?.[1]?.posicao;
     const b = resolverFamilia(oficial!, { tipoId: 'dn100' }).ligacoes?.[1]?.posicao;
     expect(a).toEqual(b);

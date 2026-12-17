@@ -163,7 +163,7 @@ try {
           const mp = window.__mp;
           const { editor } = window.__hestia;
           mp.enquadra(5, -1.0, 40);
-          mp.ferramenta('tubo', { dn: 100, z: 0.5, familia: 'fam_krona_esgoto_tubo_corte' });
+          mp.ferramenta('tubo', { dn: 100, z: 0.5, familia: 'fam_pvc_esgoto_tubo_corte' });
           mp.clique(1.5, -1.1);
           await mp.esperar(25);
           await mp.raf();
@@ -183,7 +183,7 @@ try {
 
   // 2. Mover o mouse com Tubo e Eletroduto ativos
   if (quer('mouse')) for (const [rotulo, f, opc, fam] of [
-    ['mover mouse com Tubo (prévia)', 'tubo', { dn: 100, z: 0.5 }, 'fam_krona_esgoto_tubo_corte'],
+    ['mover mouse com Tubo (prévia)', 'tubo', { dn: 100, z: 0.5 }, 'fam_pvc_esgoto_tubo_corte'],
     ['mover mouse com Eletroduto (prévia)', 'eletroduto', { dn: 20, z: 1.5 }, undefined],
   ]) {
     if (f === 'eletroduto') await page.evaluate(() => window.__mp.disciplina('eletrico'));

@@ -25,7 +25,7 @@ describe('miniaturas MEP agrupadas (ficha h-busca)', () => {
   });
 
   it('o tê de esgoto Krona (~4.500 triângulos) desenha em dezenas de caminhos, não milhares', () => {
-    const familia = BIBLIOTECA_MEP.find((f) => f.id === 'fam_krona_esgoto_te') as Familia | undefined;
+    const familia = BIBLIOTECA_MEP.find((f) => f.id === 'fam_pvc_esgoto_te') as Familia | undefined;
     expect(familia).toBeDefined();
     const s = silhuetaMep(familia!, 120, 64);
     expect(s).not.toBeNull();

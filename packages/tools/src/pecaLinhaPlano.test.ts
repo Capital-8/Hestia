@@ -104,7 +104,7 @@ describe('M15 — Peça em linha: plano, divisão e remoção', () => {
     clickAt(t2, 0, 0);
     clickAt(t2, 2, 0);
     t2.cancel();
-    c2.store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'krona_soldavel', edicao: { regras: { reducao: '' } } });
+    c2.store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'pvc_soldavel', edicao: { regras: { reducao: '' } } });
     const bloqDn = planejarPecaEmLinha(c2.store.project, tubosDe(c2, SOL)[0]!.id, GAV, { s: 1, dnPeca: 90 });
     expect(bloqDn.bloqueado).toMatch(/DN diferente/i);
   });

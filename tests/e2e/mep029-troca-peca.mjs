@@ -13,9 +13,9 @@ try {
   await rep.step('1. cria canto com joelho 90° e seleciona a peça', async () => {
     await page.evaluate(() => {
       const { editor, engine, model, useUi } = window.__hestia;
-      const fTubo = model.familiaDaBiblioteca('fam_krona_esgoto_tubo_corte');
-      const fJoelho = model.familiaDaBiblioteca('fam_krona_esgoto_joelho90');
-      const fCurva = model.familiaDaBiblioteca('fam_krona_esgoto_curva90_longa');
+      const fTubo = model.familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte');
+      const fJoelho = model.familiaDaBiblioteca('fam_pvc_esgoto_joelho90');
+      const fCurva = model.familiaDaBiblioteca('fam_pvc_esgoto_curva90_longa');
       if (!fTubo || !fJoelho || !fCurva) throw new Error('Famílias da biblioteca ausentes');
       const lv = useUi.getState().levelId;
       editor.store.transaction('setup-m11', () => {
@@ -24,7 +24,7 @@ try {
         const t2 = engine.trechoDeTubo([2, 0, 0.5], [2, 2, 0.5], fTubo, 100, { id: 't2_m11', levelId: lv });
         const pos = engine.posicionarConexao(fJoelho, [2, 0, 0.5], {
           tipo: 'curva90',
-          familiaId: 'fam_krona_esgoto_joelho90',
+          familiaId: 'fam_pvc_esgoto_joelho90',
           direcoes: [[-1, 0, 0], [0, 1, 0]],
           diametros: [100, 100],
         });
@@ -64,7 +64,7 @@ try {
       );
       return { fam: j?.kind === 'component' ? j.familyId : null, errosRede };
     });
-    rep.check('peça trocada para curva 90 longa', res.fam === 'fam_krona_esgoto_curva90_longa', String(res.fam));
+    rep.check('peça trocada para curva 90 longa', res.fam === 'fam_pvc_esgoto_curva90_longa', String(res.fam));
     rep.check('Verificar rede sem erros', res.errosRede.length === 0, JSON.stringify(res.errosRede));
 
     await page.evaluate(() => window.__hestia.editor.store.undo());

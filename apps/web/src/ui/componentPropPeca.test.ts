@@ -3,9 +3,9 @@ import { diagnosticarRede, posicionarConexao, trechoDeTubo } from '@hestia/engin
 import { createEmptyProject, familiaDaBiblioteca, isComponent, ProjectStore, type Component } from '@hestia/model';
 import { reaplicarTipoPeloPainel, resumoPecasDaSelecao, trocarPecaPeloPainel } from './componentPropPeca.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
-const JOELHO = 'fam_krona_esgoto_joelho90';
-const CURVA = 'fam_krona_esgoto_curva90_longa';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
+const CURVA = 'fam_pvc_esgoto_curva90_longa';
 
 function cenarioJoelho() {
   const store = new ProjectStore(createEmptyProject('ui-m11'));
@@ -52,7 +52,7 @@ describe('componentPropPeca (M11 UI)', () => {
 
   it('reaplica regra do tipo pelo botão em 1 transação', () => {
     const store = cenarioJoelho();
-    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'krona_esgoto', edicao: { regras: { curva90: CURVA } } });
+    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'pvc_esgoto', edicao: { regras: { curva90: CURVA } } });
     const res = reaplicarTipoPeloPainel(store, 't1');
     expect(res.ok).toBe(true);
     expect(res.trocadas).toBe(1);

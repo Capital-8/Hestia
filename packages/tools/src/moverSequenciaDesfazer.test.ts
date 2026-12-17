@@ -7,7 +7,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * F12 (defeito 2 da F11): Mover um trecho que acaba emendado em barras (esgoto Krona DN 100 em U, trecho do meio levado 7 m) e um
  * Ctrl+Z devem devolver o projeto IDÊNTICO ao de antes (ids, poses e ligações).
  */
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 

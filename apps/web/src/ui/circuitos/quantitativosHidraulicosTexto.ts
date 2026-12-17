@@ -29,7 +29,7 @@ const ROTULO_CATEGORIA: Readonly<Record<string, string>> = {
   tampao: 'Tampão',
 };
 
-/** "Tubo Krona, DN 100": a família e a bitola. */
+/** "Tubo de esgoto PVC, DN 100": a família e a bitola. */
 export const textoDoTubo = (l: LinhaTuboHidraulico): string => `${l.nome}, ${bitolaTexto(l.bitola)}`;
 
 /** "Redução, DN 100 x DN 75": a conexão e as bitolas. */

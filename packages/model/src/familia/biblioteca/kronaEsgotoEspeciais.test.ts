@@ -42,13 +42,13 @@ const cota = (item: string, cod: string, col: string): number => {
 };
 
 const PECAS: { id: string; item: string; cods: string[]; lig: number; reforcada: boolean; dn?: number[] }[] = [
-  { id: 'fam_krona_esgoto_te_inspecao', item: 'te_de_inspecao_esgoto', cods: ['0728'], lig: 2, reforcada: false },
-  { id: 'fam_krona_esgoto_reforcado_te_inspecao', item: 'te_de_inspecao_esgoto_serie_reforcada', cods: ['1467', '1468', '1469'], lig: 2, reforcada: true },
-  { id: 'fam_krona_esgoto_juncao45_dupla', item: 'juncao_45_esgoto_dupla_primario', cods: ['0708', '0710'], lig: 4, reforcada: false },
-  { id: 'fam_krona_esgoto_reforcado_juncao45_dupla', item: 'juncao_dupla_esgoto_serie_reforcada', cods: ['1426'], lig: 4, reforcada: true, dn: [100] },
-  { id: 'fam_krona_esgoto_joelho90_visita', item: 'joelho_90_esgoto_com_visita', cods: ['0622'], lig: 2, reforcada: false },
-  { id: 'fam_krona_esgoto_reforcado_joelho90_visita', item: 'joelho_90_visita_esgoto_serie_reforcada', cods: ['1472'], lig: 2, reforcada: true },
-  { id: 'fam_krona_esgoto_reforcado_curva90_pe_coluna', item: 'curva_90_curta_pe_coluna_esgoto_serie_reforcada', cods: ['1409', '1410', '1411'], lig: 2, reforcada: true, dn: [75, 100, 150] },
+  { id: 'fam_pvc_esgoto_te_inspecao', item: 'te_de_inspecao_esgoto', cods: ['0728'], lig: 2, reforcada: false },
+  { id: 'fam_pvc_esgoto_reforcado_te_inspecao', item: 'te_de_inspecao_esgoto_serie_reforcada', cods: ['1467', '1468', '1469'], lig: 2, reforcada: true },
+  { id: 'fam_pvc_esgoto_juncao45_dupla', item: 'juncao_45_esgoto_dupla_primario', cods: ['0708', '0710'], lig: 4, reforcada: false },
+  { id: 'fam_pvc_esgoto_reforcado_juncao45_dupla', item: 'juncao_dupla_esgoto_serie_reforcada', cods: ['1426'], lig: 4, reforcada: true, dn: [100] },
+  { id: 'fam_pvc_esgoto_joelho90_visita', item: 'joelho_90_esgoto_com_visita', cods: ['0622'], lig: 2, reforcada: false },
+  { id: 'fam_pvc_esgoto_reforcado_joelho90_visita', item: 'joelho_90_visita_esgoto_serie_reforcada', cods: ['1472'], lig: 2, reforcada: true },
+  { id: 'fam_pvc_esgoto_reforcado_curva90_pe_coluna', item: 'curva_90_curta_pe_coluna_esgoto_serie_reforcada', cods: ['1409', '1410', '1411'], lig: 2, reforcada: true, dn: [75, 100, 150] },
 ];
 
 describe('Krona esgoto especiais (D3b): cadastro', () => {
@@ -56,7 +56,7 @@ describe('Krona esgoto especiais (D3b): cadastro', () => {
     expect(KRONA_ESGOTO_ESPECIAIS).toHaveLength(PECAS.length);
     expect(new Set(KRONA_ESGOTO_ESPECIAIS.map((x) => x.id)).size).toBe(PECAS.length);
     for (const x of KRONA_ESGOTO_ESPECIAIS) {
-      expect(x.id).toMatch(/^fam_krona_esgoto_/);
+      expect(x.id).toMatch(/^fam_pvc_esgoto_/);
       expect(x.categoria).toBe('conexao_tubo');
       expect(destinoDaFamilia(x.categoria)).toEqual({ aba: 'sistemas', painel: 'hidraulica' });
       expect(validarFamilia(x).filter((p) => p.nivel === 'erro')).toEqual([]);
@@ -90,7 +90,7 @@ describe('Krona esgoto especiais (D3b): cadastro', () => {
 
 describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
   it('tê de inspeção: corrida = C1, bolsa B, ramal até C2, tampa de diâmetro T e sem bolsa de ramal', () => {
-    const fam = f('fam_krona_esgoto_te_inspecao');
+    const fam = f('fam_pvc_esgoto_te_inspecao');
     const env = ambiente(fam, 'cod0728');
     const [a, b] = fam.ligacoes ?? [];
     expect(n('C', env)).toBe(cota('te_de_inspecao_esgoto', '0728', 'C1'));
@@ -103,7 +103,7 @@ describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
     expect(fam.ligacoes?.some((l) => l.id === 'c')).toBe(false);
   });
   it('tê de inspeção reforçado: B1, C1 e Z lidos do catálogo (1468)', () => {
-    const fam = f('fam_krona_esgoto_reforcado_te_inspecao');
+    const fam = f('fam_pvc_esgoto_reforcado_te_inspecao');
     const env = ambiente(fam, 'cod1468');
     const it = 'te_de_inspecao_esgoto_serie_reforcada';
     expect(n('B', env)).toBe(cota(it, '1468', 'B1'));
@@ -112,7 +112,7 @@ describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
     expect(n('Db', env)).toBe(cota(it, '1468', 'D'));
   });
   it('junção dupla: corrida C e dois ramais simétricos a 45°, a Z + B do cruzamento', () => {
-    const fam = f('fam_krona_esgoto_juncao45_dupla');
+    const fam = f('fam_pvc_esgoto_juncao45_dupla');
     const env = ambiente(fam, 'cod0710');
     const it = 'juncao_45_esgoto_dupla_primario';
     const [a, b, c, d] = fam.ligacoes ?? [];
@@ -126,7 +126,7 @@ describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
     expect(cx / cz).toBeCloseTo(1, 6);
   });
   it('joelho com visita: C total na vertical e bolsa horizontal a Z2 + B2 (0622)', () => {
-    const fam = f('fam_krona_esgoto_joelho90_visita');
+    const fam = f('fam_pvc_esgoto_joelho90_visita');
     const env = ambiente(fam, 'cod0622');
     const it = 'joelho_90_esgoto_com_visita';
     const [a, b] = fam.ligacoes ?? [];
@@ -136,7 +136,7 @@ describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
     expect(n('C', env)).toBe(cota(it, '0622', 'C'));
   });
   it('joelho com visita reforçado: Z1/Z2 e bolsas do catálogo (1472)', () => {
-    const fam = f('fam_krona_esgoto_reforcado_joelho90_visita');
+    const fam = f('fam_pvc_esgoto_reforcado_joelho90_visita');
     const env = ambiente(fam, 'cod1472');
     const it = 'joelho_90_visita_esgoto_serie_reforcada';
     expect(n('Z', env)).toBe(cota(it, '1472', 'Z1'));
@@ -145,7 +145,7 @@ describe('Krona esgoto especiais (D3b): cotas do catálogo', () => {
     expect(n('B2', env)).toBe(cota(it, '1472', 'B2'));
   });
   it('pé de coluna: pernas A1 ≠ A2 do catálogo, entradas das bolsas nelas (100: 125 e 120)', () => {
-    const fam = f('fam_krona_esgoto_reforcado_curva90_pe_coluna');
+    const fam = f('fam_pvc_esgoto_reforcado_curva90_pe_coluna');
     const it = 'curva_90_curta_pe_coluna_esgoto_serie_reforcada';
     const env = ambiente(fam, 'dn100');
     const [a, b] = fam.ligacoes ?? [];

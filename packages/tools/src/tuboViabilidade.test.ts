@@ -8,7 +8,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * não cria nada (nem tubo nem conexão) e mantém o início da cadeia. Famílias sem encaixe (F1) seguem como antes.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const falas = (ctx: Ctx): string[] => {
@@ -39,7 +39,7 @@ describe('viabilidade na ferramenta Tubo (Krona)', () => {
     t.move(P(1, 1));
     t.type?.('0.06'); // 60 mm: o tubo, depois do recuo de 58 mm do joelho, ficaria com 2 mm
     expect(comps(ctx)).toHaveLength(antes);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_esgoto_joelho90')).toHaveLength(0);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_pvc_esgoto_joelho90')).toHaveLength(0);
     expect(dita.some((m) => m.startsWith('Bloqueado: '))).toBe(true);
     expect(dita.join(' ')).toMatch(/mm/);
   });
@@ -55,7 +55,7 @@ describe('viabilidade na ferramenta Tubo (Krona)', () => {
     clickAt(t, 1, 1);
     const tubos = comps(ctx).filter((c) => c.familyId === ESGOTO);
     expect(tubos).toHaveLength(2);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
   });
 
   it('os mesmos trechos com 1 m passam, com joelho', () => {
@@ -66,7 +66,7 @@ describe('viabilidade na ferramenta Tubo (Krona)', () => {
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
-    expect(comps(ctx).filter((c) => c.familyId === 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+    expect(comps(ctx).filter((c) => c.familyId === 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
     expect(dita.some((m) => m.startsWith('Bloqueado'))).toBe(false);
   });
 
@@ -92,7 +92,7 @@ describe('viabilidade na ferramenta Tubo (Krona)', () => {
     opcoesTubo.z = 0.9;
     clickAt(t2, 1, 0); // prumada de 40 cm
     clickAt(t2, 2, 0);
-    expect(comps(ctx2).filter((c) => c.familyId === 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+    expect(comps(ctx2).filter((c) => c.familyId === 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
     expect(dita2.some((m) => m.startsWith('Bloqueado'))).toBe(false);
   });
 

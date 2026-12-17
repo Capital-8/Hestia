@@ -7,8 +7,8 @@ import { trechoDeTubo } from './orientarSegmento.ts';
 /* Redes de teste da correção guiada (ficha F10), montadas à mão com o catálogo Krona. Só para testes. */
 
 export type V3 = [number, number, number];
-export const SOL = { tubo: 'fam_krona_soldavel_tubo_corte', joelho: 'fam_krona_soldavel_joelho90', luva: 'fam_krona_soldavel_luva', reducao: 'fam_krona_soldavel_luva_reducao', tampao: 'fam_krona_soldavel_tampao' };
-export const ESG = { tubo: 'fam_krona_esgoto_tubo_corte', tampao: 'fam_krona_esgoto_tampao' };
+export const SOL = { tubo: 'fam_pvc_soldavel_tubo_corte', joelho: 'fam_pvc_soldavel_joelho90', luva: 'fam_pvc_soldavel_luva', reducao: 'fam_pvc_soldavel_luva_reducao', tampao: 'fam_pvc_soldavel_tampao' };
+export const ESG = { tubo: 'fam_pvc_esgoto_tubo_corte', tampao: 'fam_pvc_esgoto_tampao' };
 
 export const novaLoja = (familias: string[]): ProjectStore => {
   const s = new ProjectStore(createEmptyProject('t'));

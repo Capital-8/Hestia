@@ -47,8 +47,8 @@ try {
     await page.keyboard.press('Escape');
     await page.waitForTimeout(400);
     const c = await comps();
-    rep.check('tubos e joelhos criados', c.filter((x) => x.f === 'fam_krona_esgoto_tubo_corte').length >= 5 && c.filter((x) => x.f === 'fam_krona_esgoto_joelho90').length >= 3, `${c.length} componentes`);
-    rep.check('há tubo vertical (prumada)', c.some((x) => x.f === 'fam_krona_esgoto_tubo_corte' && (x.inc === null || Math.abs(x.inc) < 1e-6)));
+    rep.check('tubos e joelhos criados', c.filter((x) => x.f === 'fam_pvc_esgoto_tubo_corte').length >= 5 && c.filter((x) => x.f === 'fam_pvc_esgoto_joelho90').length >= 3, `${c.length} componentes`);
+    rep.check('há tubo vertical (prumada)', c.some((x) => x.f === 'fam_pvc_esgoto_tubo_corte' && (x.inc === null || Math.abs(x.inc) < 1e-6)));
   });
   await rep.step('3. captura da planta em 3 escalas (80, 20 e 300 px/m)', async () => {
     await page.keyboard.press('Escape');

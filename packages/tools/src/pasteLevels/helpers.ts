@@ -13,7 +13,7 @@ export const CATEGORY_ORDER: readonly (keyof PasteIds)[] = [
 ];
 
 export function emptySources(): Record<keyof PasteIds, Id[]> {
-  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], railings: [], masses: [], terrains: [], terrainRegions: [], lots: [] };
+  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], railings: [], brises: [], masses: [], terrains: [], terrainRegions: [], lots: [] };
 }
 
 /** Ids de um nível na ordem canônica (é a ordem de `sourceIds`/`members` do vínculo). */
@@ -40,6 +40,7 @@ export function hasContent(c: ClipBuffer, comTerreno = true): boolean {
     (c.beams?.length ?? 0) > 0 ||
     (c.footings?.length ?? 0) > 0 ||
     (c.railings?.length ?? 0) > 0 ||
+    (c.brises?.length ?? 0) > 0 ||
     (c.masses?.length ?? 0) > 0
   );
 }
@@ -61,6 +62,7 @@ export function sourceLevelsInClip(p: Project, c: ClipBuffer): Id[] {
     ...(c.beams ?? []).map((e) => e.levelId),
     ...(c.footings ?? []).map((e) => e.levelId),
     ...(c.railings ?? []).map((e) => e.levelId),
+    ...(c.brises ?? []).map((e) => e.levelId),
     ...(c.masses ?? []).map((e) => e.levelId),
     ...(c.terrains ?? []).map((e) => e.levelId),
     ...(c.terrainRegions ?? []).map((e) => e.levelId),
@@ -98,6 +100,8 @@ function geometryKey(e: Element): string | null {
       return `beam|${e.a.x},${e.a.y}|${e.b.x},${e.b.y}`;
     case 'footing':
       return `footing|${e.at.x},${e.at.y}|${e.rotation}`;
+    case 'brise':
+      return `brise|${e.a.x},${e.a.y}|${e.b.x},${e.b.y}`;
     default:
       return null;
   }

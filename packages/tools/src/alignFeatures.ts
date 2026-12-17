@@ -3,9 +3,9 @@ import { arcFromSagitta, arcLocal, arcPointAt, arcTangentAt, closestOnSegment, d
 import { ceilingOutline, frameOfWall, normalAt, pointAt, tangentAt, toLocal, type WallFrame } from '@hestia/engine';
 import { t as translate, type Lang } from './i18n.ts';
 import {
-  areaPlanOf, beamsOnLevel, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isCeiling, isColumn, isFloor, isFooting,
-  isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType, planAnnotationsOf, projectGrids,
-  wallsOfPlan, type Id, type Project, type StairCurve,
+  areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isBrise,
+  isCeiling, isColumn, isFloor, isFooting, isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType,
+  planAnnotationsOf, projectGrids, wallsOfPlan, type Id, type Project, type StairCurve,
 } from '@hestia/model';
 import type { EdgeRef } from './ringEdge.ts';
 import { componentCurvesOf, type ComponentPartKey } from './componentEdge.ts';
@@ -38,6 +38,7 @@ export type AlignKind =
   | 'arestaEscada'
   | 'arestaRampa'
   | 'caminhoGuardaCorpo'
+  | 'caminhoBrise'
   | 'arestaMassa'
   | 'linhaGrade'
   | 'linhaDetalhe'
@@ -62,7 +63,7 @@ export interface AlignLine {
  * vizinhos acompanham); `esboco` move a linha do esboço; `nenhum` serve só como referência.
  */
 export type AlignMove =
-  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id }
+  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id }
   | { policy: 'ponta'; wallId: Id; end: 'a' | 'b' }
   | { policy: 'pontaViga'; beamId: Id; end: 'a' | 'b' }
   | { policy: 'abertura'; openingId: Id; hostId: Id; anchor: 'inicio' | 'fim' | 'centro'; width: number }
@@ -397,6 +398,28 @@ function railingFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?
   return out;
 }
 
+/** Traçado e face das ripas do brise em planta: translada como parede ou guarda-corpo manual. */
+function briseFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isBrise(e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    const r = briseResolvido(p, e);
+    const segs: Array<{ tag: string; a: Vec2; b: Vec2 }> = [{ tag: 'eixo', a: e.a, b: e.b }];
+    if (Math.abs(r.afastamento) > 1e-6 && r.comprimento > 1e-9) {
+      segs.push({ tag: 'painel', a: brisePontoLocal(e, 0, r.afastamento), b: brisePontoLocal(e, r.comprimento, r.afastamento) });
+    }
+    const move: AlignMove = { policy: 'transladar', target: 'brise', id: e.id };
+    for (const s of segs) {
+      if (degenerate(s.a, s.b)) continue;
+      const d = segmentDistance(at, s.a, s.b);
+      if (d > tol) continue;
+      out.push(feature(`${e.id}:br:${s.tag}`, 'caminhoBrise', translate(lang, 'tl_af_brise'), e.id, line(s.a, sub(s.b, s.a)), move, d, { a: s.a, b: s.b }));
+    }
+  }
+  return out;
+}
+
 /** Linhas do esboço do perímetro em edição (retas; arcos ficam de fora do Alinhar). */
 function draftFeatures(draft: SketchDraft | undefined, at: Vec2, mpp: number): AlignFeature[] {
   if (!draft) return [];
@@ -502,7 +525,7 @@ export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   if (top) out.push(...top.features);
   out.push(...ringFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...stairRampFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
-  out.push(...railingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...bordasDoSitio(q));
+  out.push(...railingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...briseFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...bordasDoSitio(q));
   out.push(...columnFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...beamFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...footingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));

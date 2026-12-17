@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { componentsPlanOps } from './planComponents.ts';
 import { LIGHT, type StrokeOp } from './types.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 /** O eixo da família é Z (prumada); o traçado deita a peça com Ry(90°) e, nas conexões, gira o plano da curva com Rz(90°). */
 const H: Pick<Component, 'inclinacao'> = { inclinacao: [Math.PI / 2, 0] };
 const HP: Pick<Component, 'inclinacao'> = { inclinacao: [Math.PI / 2, Math.PI / 2] };
@@ -116,8 +116,8 @@ describe('planta do tubo reto (D1, Q1)', () => {
 
 describe('conexões na planta (D1, Q2)', () => {
   it('joelho 90°: contorno fechado com arcos (mais de 8 vértices) e sem retângulo da caixa', () => {
-    const p = projetoCom(['fam_krona_esgoto_joelho90']);
-    peca(p, 'j', 'fam_krona_esgoto_joelho90', HP);
+    const p = projetoCom(['fam_pvc_esgoto_joelho90']);
+    peca(p, 'j', 'fam_pvc_esgoto_joelho90', HP);
     const o = ops(p);
     const fechados = o.strokes.filter((s) => s.closed);
     expect(fechados).toHaveLength(1);
@@ -125,8 +125,8 @@ describe('conexões na planta (D1, Q2)', () => {
     expect(o.fills).toHaveLength(1);
   });
   it('joelho: a faixa tem a largura do diâmetro externo da bolsa na perna reta', () => {
-    const p = projetoCom(['fam_krona_esgoto_joelho90']);
-    peca(p, 'j', 'fam_krona_esgoto_joelho90', HP);
+    const p = projetoCom(['fam_pvc_esgoto_joelho90']);
+    peca(p, 'j', 'fam_pvc_esgoto_joelho90', HP);
     const pts = ops(p).strokes.find((s) => s.closed)!.pts;
     const xs = pts.map((v) => v.x), ys = pts.map((v) => v.y);
     const larg = Math.min(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
@@ -134,15 +134,15 @@ describe('conexões na planta (D1, Q2)', () => {
     expect(larg).toBeLessThan(0.5);
   });
   it('luva: um retângulo escalonado (bolsas + batente), sem linha interna', () => {
-    const p = projetoCom(['fam_krona_esgoto_luva']);
-    peca(p, 'l', 'fam_krona_esgoto_luva', HP);
+    const p = projetoCom(['fam_pvc_esgoto_luva']);
+    peca(p, 'l', 'fam_pvc_esgoto_luva', HP);
     const o = ops(p);
     expect(o.strokes).toHaveLength(1);
     expect(o.strokes[0]!.closed).toBe(true);
   });
   it('tê: um só contorno em T (a união apaga as linhas internas do ramal)', () => {
-    const p = projetoCom(['fam_krona_esgoto_te']);
-    peca(p, 'e', 'fam_krona_esgoto_te', HP);
+    const p = projetoCom(['fam_pvc_esgoto_te']);
+    peca(p, 'e', 'fam_pvc_esgoto_te', HP);
     const o = ops(p);
     expect(o.strokes).toHaveLength(1);
     const xs = o.strokes[0]!.pts.map((v) => v.x), ys = o.strokes[0]!.pts.map((v) => v.y);
@@ -150,8 +150,8 @@ describe('conexões na planta (D1, Q2)', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.05);
   });
   it('conexão em escala pequena vira o eixo (linha simples)', () => {
-    const p = projetoCom(['fam_krona_esgoto_joelho90']);
-    peca(p, 'j', 'fam_krona_esgoto_joelho90', HP);
+    const p = projetoCom(['fam_pvc_esgoto_joelho90']);
+    peca(p, 'j', 'fam_pvc_esgoto_joelho90', HP);
     const o = ops(p, 20);
     expect(o.strokes).toHaveLength(1);
     expect(o.strokes[0]!.closed).toBe(false);
@@ -170,16 +170,16 @@ describe('garantias (D1)', () => {
     expect(b.labels).toEqual(a.labels);
   });
   it('determinístico', () => {
-    const p = projetoCom([TUBO, 'fam_krona_esgoto_te']);
+    const p = projetoCom([TUBO, 'fam_pvc_esgoto_te']);
     peca(p, 't', TUBO, { ...H, rotation: 0.7 }, { L: 1000 });
-    peca(p, 'e', 'fam_krona_esgoto_te', { ...HP, x: 2 });
+    peca(p, 'e', 'fam_pvc_esgoto_te', { ...HP, x: 2 });
     expect(JSON.stringify(ops(p, 100))).toBe(JSON.stringify(ops(p, 100)));
   });
   it('peça girada, espelhada e inclinada não lança', () => {
-    const p = projetoCom([TUBO, 'fam_krona_esgoto_te', 'fam_krona_esgoto_curva45_longa']);
+    const p = projetoCom([TUBO, 'fam_pvc_esgoto_te', 'fam_pvc_esgoto_curva45_longa']);
     peca(p, 't', TUBO, { rotation: 2.3, mirrored: true, inclinacao: [0.02, 0.4] }, { L: 1000 });
-    peca(p, 'e', 'fam_krona_esgoto_te', { rotation: -1.1, mirrored: true });
-    peca(p, 'c', 'fam_krona_esgoto_curva45_longa', { rotation: 4, inclinacao: [0.3, 1] });
+    peca(p, 'e', 'fam_pvc_esgoto_te', { rotation: -1.1, mirrored: true });
+    peca(p, 'c', 'fam_pvc_esgoto_curva45_longa', { rotation: 4, inclinacao: [0.3, 1] });
     for (const z of [undefined, 5, 100, 1000]) expect(() => ops(p, z, true, 'fine')).not.toThrow();
   });
 });

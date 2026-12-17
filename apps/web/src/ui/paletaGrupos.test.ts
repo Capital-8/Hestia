@@ -20,15 +20,15 @@ describe('grupos da paleta por sistema', () => {
   });
   it('Hidráulica traz as 46 famílias da Krona (26 + 7 especiais do D3b esgoto, 13 soldável) e nenhum móvel', () => {
     const lista = ids('grupo:hidraulica');
-    expect(lista.filter((i) => i.startsWith('fam_krona_esgoto_'))).toHaveLength(33);
-    expect(lista.filter((i) => i.startsWith('fam_krona_soldavel_'))).toHaveLength(13);
+    expect(lista.filter((i) => i.startsWith('fam_pvc_esgoto_'))).toHaveLength(33);
+    expect(lista.filter((i) => i.startsWith('fam_pvc_soldavel_'))).toHaveLength(13);
     expect(lista).not.toContain('fam_comoda');
     for (const i of filtrarItensDaPaleta(itens, 'grupo:hidraulica', '')) expect(['tubulacao', 'conexao_tubo', 'terminal_hidraulico', 'reservatorio']).toContain(i.familia.categoria);
   });
   it('a busca vale dentro do grupo (soldável, sem acento)', () => {
     const lista = ids('grupo:hidraulica', 'soldavel');
-    expect(lista).toContain('fam_krona_soldavel_joelho90');
-    expect(lista.every((i) => !i.startsWith('fam_krona_esgoto_'))).toBe(true);
+    expect(lista).toContain('fam_pvc_soldavel_joelho90');
+    expect(lista.every((i) => !i.startsWith('fam_pvc_esgoto_'))).toBe(true);
   });
   it('Elétrico, HVAC e Estrutura têm famílias; perfis em Estrutura', () => {
     expect(ids('grupo:eletrico').length).toBeGreaterThan(5);

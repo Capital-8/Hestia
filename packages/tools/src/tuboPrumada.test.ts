@@ -12,8 +12,8 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
  * = 58 mm; joelho 45° DN 100 = 29,6 mm.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
-const SOLDAVEL = 'fam_krona_soldavel_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
+const SOLDAVEL = 'fam_pvc_soldavel_tubo_corte';
 type Ctx = ReturnType<typeof makeEnv>;
 const comps = (ctx: Ctx): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: Ctx, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
@@ -65,7 +65,7 @@ describe('subir primeiro', () => {
     const { ctx } = ambiente();
     trecho(ctx, [0, 0], 0, [3, 0], 2);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(2);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
     const L = Ls(ctx, ESGOTO);
     expect(L[0]).toBeCloseTo(2000 - 58, 2);
     expect(L[1]).toBeCloseTo(3000 - 58, 2);
@@ -74,7 +74,7 @@ describe('subir primeiro', () => {
   it('o joelho fica no pé da vertical, na cota final, e não sobra tubo diagonal', () => {
     const { ctx } = ambiente();
     trecho(ctx, [0, 0], 0, [3, 0], 2);
-    const j = porFamilia(ctx, 'fam_krona_esgoto_joelho90')[0];
+    const j = porFamilia(ctx, 'fam_pvc_esgoto_joelho90')[0];
     expect([j?.x, j?.y, j?.z]).toEqual([0, 0, 2]);
     const tubos = porFamilia(ctx, ESGOTO);
     expect(tubos.filter(vertical)).toHaveLength(1);
@@ -85,7 +85,7 @@ describe('subir primeiro', () => {
     const t = trecho(ctx, [0, 0], 0, [3, 0], 2);
     clickAt(t, 3, 2);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(3);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(2);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(2);
     expect(problemas(ctx)).toEqual([]);
   });
   it('desfazer volta o gesto inteiro (2 tubos e o joelho) em UM passo', () => {
@@ -100,7 +100,7 @@ describe('subir primeiro', () => {
     const { ctx } = ambiente(SOLDAVEL);
     trecho(ctx, [0, 0], 0, [2, 0], 1);
     expect(porFamilia(ctx, SOLDAVEL)).toHaveLength(2);
-    expect(porFamilia(ctx, 'fam_krona_soldavel_joelho90')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_soldavel_joelho90')).toHaveLength(1);
     expect(problemas(ctx)).toEqual([]);
   });
 });
@@ -110,7 +110,7 @@ describe('andar primeiro', () => {
     opcoesTubo.modoCota = 'andar_primeiro';
     const { ctx } = ambiente();
     trecho(ctx, [0, 0], 0, [3, 0], 2);
-    const j = porFamilia(ctx, 'fam_krona_esgoto_joelho90')[0];
+    const j = porFamilia(ctx, 'fam_pvc_esgoto_joelho90')[0];
     expect([j?.x, j?.y, j?.z]).toEqual([3, 0, 0]);
     const L = Ls(ctx, ESGOTO);
     expect(L[0]).toBeCloseTo(2000 - 58, 2);
@@ -139,7 +139,7 @@ describe('diagonal', () => {
     opcoesTubo.z = 1;
     clickAt(t, 3, 0);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(3);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho45')).toHaveLength(2);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho45')).toHaveLength(2);
     expect(problemas(ctx)).toEqual([]);
   });
   it('a 45° sozinha gera 1 tubo diagonal sem joelho', () => {
@@ -170,7 +170,7 @@ describe('casos limite', () => {
     trecho(ctx, [1, 1], 0, [1, 1], 2);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(1);
     expect(Number(porFamilia(ctx, ESGOTO)[0]?.values?.L)).toBeCloseTo(2000, 2);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(0);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(0);
   });
   it('desnível de 5 cm em DN 100 é BLOQUEADO (cota insuficiente) e nada é criado; 40 cm passa', () => {
     const { ctx, msgs } = ambiente();
@@ -197,7 +197,7 @@ describe('casos limite', () => {
     const { ctx } = ambiente();
     trecho(ctx, [0, 0], 0, [3, 0], 2);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(1);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(0);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(0);
     expect(Number(porFamilia(ctx, ESGOTO)[0]?.values?.L)).toBeCloseTo(Math.hypot(3, 0.03) * 1000, 2);
   });
   it('F1 genérica no padrão (subir primeiro) também sobe na vertical e anda na horizontal', () => {

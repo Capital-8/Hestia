@@ -9,7 +9,7 @@ import { clickAt, makeEnv, P, tool } from './testEnv.ts';
  * bloqueio do clique continua marcado enquanto o cursor anda; e o ângulo sem peça (60°) leva a sugestão de cota na fala e na prévia.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 
 beforeEach(() => {
   opcoesTubo.dn = 100;

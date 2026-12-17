@@ -175,10 +175,18 @@ export interface IfcGeometry {
   masses?: IfcMassaGeo[];
 }
 
+/** Parte da superfície proposta de um terreno (nula = terreno base; id = região de terreno). */
+export interface IfcTerrenoParteGeo {
+  regiaoId: Id | null;
+  mesh: { positions: number[]; indices: number[] };
+}
+
 /** Malha da superfície proposta de um terreno (`positions` x, y, z em metros; `indices` de três em três). */
 export interface IfcTerrenoGeo {
   terrenoId: Id;
   mesh: { positions: number[]; indices: number[] };
+  /** Partes da superfície separadas por região, para associar o material próprio de cada região no IFC. */
+  partes?: IfcTerrenoParteGeo[];
 }
 
 /** Massa conceitual resolvida pelo kernel: a malha `massa_malha` (lod 2) já separada por massa, com as quantidades de `quant_massa` quando existem. */

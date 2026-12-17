@@ -166,7 +166,7 @@ try {
   await rep.step('snaps 3D: o traçado do tubo pinta a guia do eixo X de vermelho e mostra a dica', async () => {
     await ev(() => {
       const { editor, useUi } = window.__hestia;
-      useUi.setState({ levelId: 'lv_1', options: { ...useUi.getState().options, plano3d: { modo: 'nivel' }, componentFamilyId: 'fam_krona_soldavel_tubo_corte' } });
+      useUi.setState({ levelId: 'lv_1', options: { ...useUi.getState().options, plano3d: { modo: 'nivel' }, componentFamilyId: 'fam_pvc_soldavel_tubo_corte' } });
       editor.setTool('tubo');
     });
     await mover(2, 6, 3.0);

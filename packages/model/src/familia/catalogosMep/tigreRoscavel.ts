@@ -1,7 +1,7 @@
 import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
- * Tigre, linha roscável (água fria, ficha técnica de 01/2014). Transcrição MANUAL das tabelas "Dimensões" do texto do pdftotext.
+ * Linha roscável (água fria, ficha técnica de 01/2014). Transcrição MANUAL das tabelas "Dimensões" do texto do pdftotext.
  * A bitola é a rosca em polegada (texto, não chave de busca). Cotas em mm. A cota D da rosca (em polegada) não entra no
  * item do tubo; a bucha de redução ficou de fora (pares de bitola ilegíveis no texto). Todo item nasce CONFERIR.
  */
@@ -30,13 +30,13 @@ const FONTE = {
   fabricante: TIGRE_FABRICANTE,
   documento: 'Ficha Técnica Linha Roscável (água fria)',
   edicao: 'impressa como 01/2014',
-  url: 'https://tigresite.s3.amazonaws.com/fichastecnica/fichas/default/files/produtos/ficha-tecnica/Linha_Roscavel.pdf',
+  url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
   sha256: 'fed95ca7b779392114eecb8c60a35fce248e32a06fe068e38e03ac06f3fcd665',
 };
 
 export const TIGRE_ROSCAVEL = catalogoComum({
-  id: 'catalogo_tigre_roscavel',
-  nome: 'Tigre Linha Roscável (água fria)',
+  id: 'catalogo_agua_fria_roscavel',
+  nome: 'Linha Roscável (água fria)',
   dominio: 'agua_fria',
   fonte: FONTE,
   itens: [

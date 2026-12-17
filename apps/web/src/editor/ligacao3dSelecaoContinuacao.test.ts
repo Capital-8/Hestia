@@ -9,7 +9,7 @@ import { ligacaoPuxavel } from './ligacao3dSelecao.ts';
  * a alça do trecho (comportamento antigo), então a permissão é explícita.
  */
 
-const FAMILIA = 'fam_krona_soldavel_tubo_corte';
+const FAMILIA = 'fam_pvc_soldavel_tubo_corte';
 
 function projetoComTubo() {
   const store = new ProjectStore(createEmptyProject('t'));

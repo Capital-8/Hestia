@@ -10,10 +10,10 @@ import { useUi } from './state.ts';
  * nos tubos. Tudo num passo de desfazer.
  */
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
 const GAV = 'fam_agua_fria_registro_gaveta';
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const JOELHO = 'fam_krona_esgoto_joelho90';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
 
 const familia = (id: string): Familia => structuredClone(familiaDaBiblioteca(id) as Familia);
 const componentes = (p: Project): Component[] => Object.values(p.elements).filter(isComponent);

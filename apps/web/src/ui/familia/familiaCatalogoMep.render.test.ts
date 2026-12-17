@@ -12,8 +12,8 @@ describe('diálogo Catálogos de tubos e conexões', () => {
   const html = renderToStaticMarkup(createElement(FamiliaCatalogoMep));
 
   it('mostra as três fontes e o aviso de transcrição automática, somente leitura', () => {
-    expect(html).toContain('Krona — esgoto');
-    expect(html).toContain('Krona — água fria soldável');
+    expect(html).toContain('Catálogo — esgoto');
+    expect(html).toContain('Catálogo — água fria soldável');
     expect(html).toContain('Meus catálogos');
     expect(html).toContain('Transcrição automática');
     expect(html).toContain('Somente leitura');

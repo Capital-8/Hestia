@@ -17,7 +17,7 @@ describe('diagnosticarRede em cache por projeto', () => {
   it('editar um tipo de tubulação (tabela em memória) invalida o guardado', () => {
     const p: Project = createEmptyProject('t');
     const a = diagnosticarRede(p);
-    const tubo = 'fam_krona_esgoto_tubo_corte';
+    const tubo = 'fam_pvc_esgoto_tubo_corte';
     const antes = geracaoDosTiposDeTubulacao();
     expect(definirComprimentoBarra('fam_que_nao_existe', 3000)).toBe(false);
     expect(geracaoDosTiposDeTubulacao()).toBe(antes);

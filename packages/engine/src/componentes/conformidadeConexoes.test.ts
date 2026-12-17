@@ -12,10 +12,10 @@ import { COMPRIMENTO_MINIMO_TRECHO, listarProblemasDeViabilidade } from './viabi
  * pura, resolvedor com a peça vizinha conhecida, mínimo por tipo na viabilidade e o diagnóstico `conexoes_coladas` da Verificar rede.
  */
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const JOELHO = 'fam_krona_soldavel_joelho90';
-const LUVA_RED = 'fam_krona_soldavel_luva_reducao';
-const tipoSol = TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel') as { paresDiretos: readonly ParDireto[]; trechoMinimoEntreConexoes: number };
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const JOELHO = 'fam_pvc_soldavel_joelho90';
+const LUVA_RED = 'fam_pvc_soldavel_luva_reducao';
+const tipoSol = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel') as { paresDiretos: readonly ParDireto[]; trechoMinimoEntreConexoes: number };
 const paresOriginais = tipoSol.paresDiretos;
 const minimoOriginal = tipoSol.trechoMinimoEntreConexoes;
 afterEach(() => { tipoSol.paresDiretos = paresOriginais; tipoSol.trechoMinimoEntreConexoes = minimoOriginal; });
@@ -46,7 +46,7 @@ describe('dado editável por tipo de tubulação', () => {
   it('categoriaDaFamilia acha a peça pelas regras do tipo e ignora tubo e outras famílias', () => {
     expect(categoriaDaFamilia(JOELHO)?.categoria).toBe('curva90');
     expect(categoriaDaFamilia(LUVA_RED)?.categoria).toBe('reducao');
-    expect(categoriaDaFamilia(JOELHO)?.tipo?.id).toBe('krona_soldavel');
+    expect(categoriaDaFamilia(JOELHO)?.tipo?.id).toBe('pvc_soldavel');
     expect(categoriaDaFamilia(SOL)).toBeNull();
     expect(categoriaDaFamilia('fam_qualquer_caixa')).toBeNull();
   });

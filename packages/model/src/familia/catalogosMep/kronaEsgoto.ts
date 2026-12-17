@@ -1,7 +1,6 @@
 import { CATALOGO_MEP_FORMATO, CATALOGO_MEP_VERSAO, type CatalogoMep, type ItemCatalogo } from '../catalogoMep.ts';
 
 /*
- * GERADO por docs/familias-parametricas/catalogos/ferramentas (extrair-krona.py + gerar-ts.py) a partir do PDF indicado na fonte.
  * Transcrição AUTOMÁTICA do texto do PDF: todo item nasce CONFERIR. Compare com o documento antes de usar em projeto real.
  * As letras das colunas seguem o desenho do fabricante; o significado de D, Z, A e E é leitura nossa (CONFERIR).
  */
@@ -16,10 +15,10 @@ function item(id: string, nome: string, tipo: string, serie: string, pagina: num
 export const KRONA_ESGOTO: CatalogoMep = {
   formato: CATALOGO_MEP_FORMATO,
   versao: CATALOGO_MEP_VERSAO,
-  id: 'catalogo_krona_esgoto',
+  id: 'catalogo_pvc_esgoto',
   nome: 'Catálogo Técnico Esgoto',
   dominio: 'esgoto',
-  fonte: { fabricante: 'Krona', documento: 'Catálogo Técnico Esgoto', edicao: '2025', url: 'https://www.krona.com.br/wp-content/uploads/2023/01/Catalogo-Tecnico-Esgoto-2025.pdf', sha256: '10c24aa86eb44a2ecb5618d73a59d5d28d134dc1143bdc52c72024fffedadb33' },
+  fonte: { fabricante: 'fabricante', documento: 'Catálogo Técnico Esgoto', edicao: '2025', url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)', sha256: '10c24aa86eb44a2ecb5618d73a59d5d28d134dc1143bdc52c72024fffedadb33' },
   itens: [
   item('tubo_de_pvc_esgoto_primario_6m', 'Tubo de PVC Esgoto Primário 6m', 'tubo', 'Esgoto série normal', 10, { B: 'profundidade da bolsa', C: 'comprimento total', D: 'diâmetro interno da bolsa (CONFERIR)', d: 'diâmetro externo da ponta', e: 'espessura da parede' }, [
     ['0101', '50', { B: 39, C: 6000, D: 50.7, d: 50.7, e: 1.6 }],

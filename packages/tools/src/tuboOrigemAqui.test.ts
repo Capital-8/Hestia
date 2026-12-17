@@ -11,9 +11,9 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
  * Meio de tubo como snap, caminhos em eixos e 'Criar tubo a partir daqui' (fase 4, ficha F5): unidades puras e a origem pela seleção.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
-const TE = 'fam_krona_esgoto_te';
-const JOELHO = 'fam_krona_esgoto_joelho90';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
+const TE = 'fam_pvc_esgoto_te';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
 const CAIXA = 'fam_eletrica_caixa_4x4';
 type Ctx = ReturnType<typeof makeEnv>;
 

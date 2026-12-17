@@ -10,7 +10,7 @@ import { aplicarTrocaDeBitola, textoDaTroca, trocarBitolaDoTubo } from './trocaB
  * o DN do primeiro. Krona esgoto (com redução desde a B6): a conexão sai e avisa; esgoto genérico da F1 (com redução): a redução entra.
  */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const GENERICO = 'fam_tubo_esgoto';
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: ReturnType<typeof makeEnv>, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
@@ -39,11 +39,11 @@ beforeEach(() => {
 describe('troca de bitola na Krona esgoto', () => {
   it('troca o primeiro trecho de DN 100 para DN 75: o joelho fica, entra a redução e não há alerta', () => {
     const { ctx, t0, t1 } = desenhar(KRONA);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
     const r = trocarBitolaDoTubo(ctx.env, t0.id, 75);
     expect(r.ok).toBe(true);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(1);
-    const reducoes = porFamilia(ctx, 'fam_krona_esgoto_reducao_excentrica');
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(1);
+    const reducoes = porFamilia(ctx, 'fam_pvc_esgoto_reducao_excentrica');
     expect(reducoes).toHaveLength(1);
     expect(reducoes[0]?.values?.COD).toBeDefined();
     expect(atual(ctx, t0).values?.DN).toBe(75);
@@ -59,7 +59,7 @@ describe('troca de bitola na Krona esgoto', () => {
     const antes = ctx.store.project;
     const r = trocarBitolaDoTubo(ctx.env, t0.id, 63);
     expect(r.ok).toBe(false);
-    expect(r.recusa).toBe('DN 63 não existe na linha esgoto da Krona. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
+    expect(r.recusa).toBe('DN 63 não existe na linha esgoto PVC. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
     expect(textoDaTroca(r)).toBe(r.recusa);
     expect(ctx.store.project).toBe(antes);
   });

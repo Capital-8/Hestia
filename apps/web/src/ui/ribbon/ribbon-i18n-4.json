@@ -1560,12 +1560,12 @@
     "pl": "Rury i połączenia"
   },
   {
-    "pt": "Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria da Krona entre elas): clique ou arraste para posicionar.",
-    "es": "Biblioteca de tubos, conexiones, cajas y depósitos (desagüe y agua fría de Krona, entre ellas): haga clic o arrastre para colocar.",
-    "de": "Bibliothek mit Rohren, Verbindungen, Kästen und Behältern (darunter Abwasser- und Kaltwasserrohre von Krona): anklicken oder ziehen, um zu platzieren.",
-    "fr": "Bibliothèque de tubes, raccords, boîtes et réservoirs (dont évacuations et eau froide Krona) : cliquez ou faites glisser pour placer.",
-    "it": "Libreria di tubi, raccordi, scatole e serbatoi (tra cui scarico e acqua fredda Krona): clic o trascina per posizionare.",
-    "pl": "Biblioteka rur, połączeń, skrzynek i zbiorników (m.in. kanalizacja i zimna woda Krona): kliknij lub przeciągnij, aby umieścić."
+    "pt": "Biblioteca de tubos, conexões, caixas e reservatórios (esgoto e água fria entre elas): clique ou arraste para posicionar.",
+    "es": "Biblioteca de tubos, conexiones, cajas y depósitos (desagüe y agua fría, entre ellas): haga clic o arrastre para colocar.",
+    "de": "Bibliothek mit Rohren, Verbindungen, Kästen und Behältern (darunter Abwasser- und Kaltwasserrohre): anklicken oder ziehen, um zu platzieren.",
+    "fr": "Bibliothèque de tubes, raccords, boîtes et réservoirs (dont évacuations et eau froide) : cliquez ou faites glisser pour placer.",
+    "it": "Libreria di tubi, raccordi, scatole e serbatoi (tra cui scarico e acqua fredda): clic o trascina per posizionare.",
+    "pl": "Biblioteka rur, połączeń, skrzynek i zbiorników (m.in. kanalizacja i zimna woda): kliknij lub przeciągnij, aby umieścić."
   },
   {
     "pt": "Dispositivos elétricos",
@@ -1624,12 +1624,12 @@
     "pl": "Katalog rur"
   },
   {
-    "pt": "Catálogos de fabricante (Krona) e os seus: ver as medidas, importar CSV e criar famílias de tubo e conexão.",
-    "es": "Catálogos de fabricante (Krona) y los propios: ver las medidas, importar CSV y crear familias de tubo y conexión.",
-    "de": "Herstellerkataloge (Krona) und eigene: Abmessungen ansehen, CSV importieren und Rohr- und Verbindungsfamilien erstellen.",
-    "fr": "Catalogues fabricant (Krona) et les vôtres : voir les dimensions, importer un CSV et créer des familles de tube et de raccord.",
-    "it": "Cataloghi del produttore (Krona) e i propri: vedere le misure, importare CSV e creare famiglie di tubo e raccordo.",
-    "pl": "Katalogi producentów (Krona) i własne: podgląd wymiarów, import CSV i tworzenie rodzin rur i połączeń."
+    "pt": "Catálogos de fabricante e os seus: ver as medidas, importar CSV e criar famílias de tubo e conexão.",
+    "es": "Catálogos de fabricante y los propios: ver las medidas, importar CSV y crear familias de tubo y conexión.",
+    "de": "Herstellerkataloge und eigene: Abmessungen ansehen, CSV importieren und Rohr- und Verbindungsfamilien erstellen.",
+    "fr": "Catalogues fabricant et les vôtres : voir les dimensions, importer un CSV et créer des familles de tube et de raccord.",
+    "it": "Cataloghi del produttore e i propri: vedere le misure, importare CSV e creare famiglie di tubo e raccordo.",
+    "pl": "Katalogi producentów i własne: podgląd wymiarów, import CSV i tworzenie rodzin rur i połączeń."
   },
   {
     "pt": "Circuitos",

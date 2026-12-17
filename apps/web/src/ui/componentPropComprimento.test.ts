@@ -6,7 +6,7 @@ import { trocarComprimentoPeloPainel } from './componentPropComprimento.ts';
 
 /* Comprimento digitável e troca de bitola pelo painel do trecho selecionado (ficha F6a, PARTE 2). */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const ELE = 'fam_eletrica_tubo_corte';
 const COR = 'fam_eletroduto_corrugado_amarelo';
 
