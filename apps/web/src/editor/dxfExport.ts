@@ -46,6 +46,7 @@ import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
+import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
@@ -350,6 +351,8 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   const componentes = dxfComponentEntities(p, levelId, DXF_LAYER_COMPONENTE, ocultos);
   // Luminárias (símbolo próprio): a mesma regra de ocultação dos componentes, já que são componentes de família.
   const luminarias = dxfLuminariaEntities(p, levelId, DXF_LAYER_LUMINARIA, ocultos);
+  // Vegetação (0.3.0): símbolos por planta com o diâmetro real da copa, na categoria própria.
+  const vegetacao = vg.overrides.vegetacao?.visible !== false ? dxfVegetacaoEntidades(p, levelId, DXF_LAYER_VEGETACAO, ocultos) : [];
   // A camada dos importados entra com a cor da categoria (cinza), como as do nível.
   const genericLayer = dxfLayerName(DXF_LAYER_GENERIC, lang);
   const layers = generics.length > 0 && !doc.layers.some((l) => l.name === genericLayer)
@@ -363,7 +366,10 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   if (luminarias.length > 0 && !layers.some((l) => l.name === DXF_LAYER_LUMINARIA)) {
     layers.push({ name: DXF_LAYER_LUMINARIA, ...(p.dxfLayers?.[DXF_LAYER_LUMINARIA] ?? LUMINARIA_LAYER_STYLE) });
   }
-  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias] });
+  if (vegetacao.length > 0 && !layers.some((l) => l.name === DXF_LAYER_VEGETACAO)) {
+    layers.push({ name: DXF_LAYER_VEGETACAO, ...(p.dxfLayers?.[DXF_LAYER_VEGETACAO] ?? { color: DXF_COR_VEGETACAO, lineWeight: DXF_LINE_WEIGHT_DEFAULT, linetype: 'CONTINUOUS' }) });
+  }
+  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao] });
 }
 
 /** Alvo da tabela de camadas do diálogo de exportação (o que a vista atual exporta). */

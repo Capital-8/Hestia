@@ -21,7 +21,9 @@ import { StairOptionsBar } from './StairOptionsBar.tsx';
 import { StairRunOptionsBar } from './StairRunOptionsBar.tsx';
 import { RampOptionsBar } from './RampOptionsBar.tsx';
 import { GuardaCorpoOptionsBar } from './GuardaCorpoOptionsBar.tsx';
+import { VegetacaoOptionsBar } from './vegetacao/VegetacaoOptionsBar.tsx';
 import { BriseOptionsBar } from './BriseOptionsBar.tsx';
+import { VegetacaoOptionsBar } from './vegetacao/VegetacaoOptionsBar.tsx';
 import { MassOptionsBar } from './MassOptionsBar.tsx';
 import { ComponentOptionsBar } from './ComponentOptionsBar.tsx';
 import { ArrayOptionsBar } from './ArrayOptionsBar.tsx';
@@ -336,6 +338,7 @@ export function OptionsBar(): ReactElement {
       {tool === 'ramp' && <RampOptionsBar />}
       {tool === 'railing' && <GuardaCorpoOptionsBar />}
       {tool === 'brise' && <BriseOptionsBar />}
+      {(tool === 'planta' || tool === 'pincel' || tool === 'trepadeira') && <VegetacaoOptionsBar tool={tool} />}
       {tool === 'mass' && <MassOptionsBar />}
       {tool === 'component' && <ComponentOptionsBar />}
       {(tool === 'door' || tool === 'window') && (

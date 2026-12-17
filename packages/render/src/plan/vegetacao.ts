@@ -14,7 +14,7 @@ const LIMITE_SIMBOLOS = 2500;
  * Vegetação em planta: um símbolo por planta (copa com o diâmetro real, tronco, folhas de palmeira, vaso), por espécie.
  * A espessura segue a tabela de penas da categoria `vegetacao`; a cor é a da espécie, salvo cor da categoria.
  */
-export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, theme: PlanTheme, dark: boolean, paint: PlanPaint, scale = 100): FloorOps {
+export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | undefined, _theme: PlanTheme, dark: boolean, paint: PlanPaint, scale = 100): FloorOps {
   const out: FloorOps = { fills: [], strokes: [], labels: [] };
   if (!paint.visible) return out;
   const corte = espessuraDeCorte(paint);

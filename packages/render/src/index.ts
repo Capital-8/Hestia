@@ -121,3 +121,6 @@ export * from './familia/usinagensMarcadores.ts';
 export * from './model3d/componentSolids.ts';
 export * from './model3d/gizmoComponenteTipos.ts';
 export { GizmoComponente3D } from './model3d/gizmoComponente3d.ts';
+export * from './plan/vegetacaoSimbolo.ts';
+export { vegetacaoOps } from './plan/vegetacao.ts';
+export { Vegetacao3d, assinaturaVegetacao } from './model3d/vegetacao3d.ts';
