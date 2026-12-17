@@ -2,6 +2,8 @@ import type { GraphicsCategory } from './graphics.ts';
 import { t, type Lang } from './i18n.ts';
 import type { Id, Project } from './types.ts';
 
+export { materiaisDeEstrutura } from './wallType.ts';
+
 /**
  * Tabela única de penas (janela de penas, 0.3.0): UMA linha por elemento, o valor em mm de papel digitado direto.
  * Os valores guardados valem em 1:100; o modo "por escala" ajusta o que sai no papel (ver `penMm`). Fica em
@@ -193,16 +195,6 @@ export function penTablePreset(id: PenTablePresetId, mode: PenMode = 'byScale'):
 /** Tabelas iguais (valor, cor, traço e modo)? */
 export function samePenTable(a: PenTable, b: PenTable): boolean {
   return a.mode === b.mode && PEN_KEYS.every((k) => a.rows[k].mm === b.rows[k].mm && a.rows[k].color === b.rows[k].color && a.rows[k].dash === b.rows[k].dash);
-}
-
-/**
- * Materiais que fazem a ESTRUTURA da parede (camadas de função estrutural nos tipos de parede). Os outros materiais das
- * paredes são revestimento. Um material em ambos os papéis conta como estrutura.
- */
-export function materiaisDeEstrutura(p: Pick<Project, 'wallTypes'>): ReadonlySet<Id> {
-  const out = new Set<Id>();
-  for (const wt of Object.values(p.wallTypes ?? {})) for (const l of wt.layers) if (l.function === 'structure') out.add(l.materialId);
-  return out;
 }
 
 /**

@@ -73,3 +73,17 @@ export function wallLayerTexturaOf(
   if (!wt || isCurtainType(wt)) return undefined;
   return wt.layers[layerIndex]?.textura;
 }
+
+/**
+ * Materiais que fazem a ESTRUTURA da parede (camadas de função estrutural nos tipos de parede). Os outros materiais das
+ * paredes são revestimento. Um material em ambos os papéis conta como estrutura.
+ */
+export function materiaisDeEstrutura(p: Pick<Project, 'wallTypes'>): ReadonlySet<Id> {
+  const out = new Set<Id>();
+  for (const wt of Object.values(p.wallTypes ?? {})) {
+    // Cortina: camada-sombra, sem estrutura de alvenaria.
+    if (isCurtainType(wt)) continue;
+    for (const l of wt.layers) if (l.function === 'structure') out.add(l.materialId);
+  }
+  return out;
+}
