@@ -94,7 +94,7 @@ interface DadosPlaca {
   /** Largura e altura da placa do primeiro tipo (mm). */
   L: number;
   A: number;
-  /** Altura da base (mm); 2300 na saída e na seta, 1800 nas demais. */
+  /** Altura da base (mm); 1800 em todas (nota incendio.placa.altura). */
   hInst: number;
   /** Texto que sai no símbolo de planta (sem as aspas da fórmula). */
   texto: string;
@@ -131,10 +131,10 @@ function familiaPlaca(d: DadosPlaca): Familia {
 export const FAMILIA_INC_PLACA_SAIDA: Familia = familiaPlaca({
   id: 'fam_inc_placa_saida',
   nome: 'Placa de saída de emergência',
-  descricao: 'Placa de parede de saída de emergência com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem em parede, sobre porta, bandeira ou suspensa. A altura de instalação (piso → base) vai em hInst; 2,30 m é o padrão da nota incendio.placaSaida.altura. Não tem ligação de rede.',
+  descricao: 'Placa de parede de saída de emergência com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem em parede, sobre porta, bandeira ou suspensa. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão da nota incendio.placa.altura. Não tem ligação de rede.',
   L: 300,
   A: 150,
-  hInst: 2300, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placaSaida.altura
+  hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: 'SAÍDA',
   conteudo: 'saida_direita',
   tipos: [
@@ -190,10 +190,10 @@ export const FAMILIA_INC_PLACA_ALARME: Familia = familiaPlaca({
 export const FAMILIA_INC_PLACA_SETA: Familia = familiaPlaca({
   id: 'fam_inc_placa_seta',
   nome: 'Placa de seta de rota de fuga',
-  descricao: 'Placa de parede de seta de rota de fuga com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 2,30 m é o padrão. Não tem ligação de rede.',
+  descricao: 'Placa de parede de seta de rota de fuga com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
   L: 300,
   A: 150,
-  hInst: 2300, // CONFERIR: valor típico de mercado (conferir)
+  hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: '→',
   conteudo: 'saida_direita',
   tipos: [{ id: 'p300', nome: 'Placa 300 × 150', valores: { L: 300, A: 150 } }],

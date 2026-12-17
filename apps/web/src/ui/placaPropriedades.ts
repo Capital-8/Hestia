@@ -1,5 +1,5 @@
-import { resolverComponente } from '@hestia/engine';
-import { isComponent, type Component, type Familia, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { planejarPlacaNoPonto, resolverComponente } from '@hestia/engine';
+import { isComponent, type Component, type Familia, type Id, type MontagemPlaca, type Project, type ProjectStore } from '@hestia/model';
 import { TAMANHOS_PADRAO_PLACA } from '@hestia/model';
 
 /*
@@ -63,6 +63,37 @@ export function aplicarTamanhoPlaca(store: ProjectStore, ids: readonly Id[], lar
     for (const c of alvos) {
       store.exec({ type: 'updateComponent', id: c.id, patch: { values: { ...(c.values ?? {}), L, A } } });
     }
+  });
+  return true;
+}
+
+
+/** Troca a montagem da placa selecionada e reposiciona pela regra nova (parede, sobre porta, bandeira ou suspensa). */
+export function reposicionarPlacaMontagem(store: ProjectStore, id: Id, montagem: MontagemPlaca): boolean {
+  const p = store.project;
+  const c = p.elements[id];
+  if (!isComponent(c)) return false;
+  const familia = p.componentFamilies?.[c.familyId];
+  if (!familia || !ehFamiliaPlaca(familia)) return false;
+  const candidato: Component = { ...c, values: { ...(c.values ?? {}), montagem } };
+  const env = resolverComponente(p, candidato).env;
+  const L = typeof env.L === 'number' && Number.isFinite(env.L) && env.L > 0 ? env.L : 300;
+  const E = env.tecnologia === 'iluminada' ? 0.06 : 0.003;
+  const lx = L / 2000;
+  const ly = E / 2;
+  const mx = c.mirrored ? -lx : lx;
+  const cos = Math.cos(c.rotation);
+  const sin = Math.sin(c.rotation);
+  const centro = { x: c.x + mx * cos - ly * sin, y: c.y + mx * sin + ly * cos };
+  const pos = planejarPlacaNoPonto(p, c.levelId, familia, candidato, centro, { montagem });
+  if (!pos) return false;
+  const values = { ...(c.values ?? {}), montagem: pos.montagem, hInst: pos.hInstMm, L: pos.L, A: pos.A, conteudo: pos.conteudo };
+  store.transaction('Reposicionar placa', () => {
+    store.exec({
+      type: 'updateComponent',
+      id,
+      patch: { x: pos.x, y: pos.y, z: pos.z, rotation: pos.rotation, values, ...(pos.hospedeiro ? { hospedeiro: pos.hospedeiro } : {}) },
+    });
   });
   return true;
 }

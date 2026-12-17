@@ -26,6 +26,8 @@ export type ChaveNotaPreventivo =
   | 'incendio.emergencia.altura'
   | 'incendio.emergencia.distanciaMax'
   | 'incendio.placaSaida.altura'
+  | 'incendio.placa.altura'
+  | 'incendio.placa.baseMinima'
   | 'incendio.fuga.distanciaMax'
   | 'incendio.fuga.larguraMinSaida'
   | 'incendio.fuga.larguraMinRota';
