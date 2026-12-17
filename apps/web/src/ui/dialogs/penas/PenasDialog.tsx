@@ -46,10 +46,9 @@ const AUTO = 'auto';
  * traz a tabela, o modo de escala, os conjuntos, a prévia e a folha de teste; a aba Avançado, o limite de detalhe, os estilos
  * de linha do usuário e a tabela de 16 pesos.
  */
-export function PenasDialog(): ReactElement {
+export function PenasDialog({ abaInicial = 'penas' }: { abaInicial?: 'penas' | 'avancado' }): ReactElement {
   const { t } = useT();
-  const aberta = useUi((s) => s.dialog);
-  const [aba, setAba] = useState<'penas' | 'avancado'>(aberta === 'lineStyles' ? 'avancado' : 'penas');
+  const [aba, setAba] = useState<'penas' | 'avancado'>(abaInicial);
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const p = useProject();
   const tabela = graphicsOf(p).penTable;

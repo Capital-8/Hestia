@@ -284,8 +284,9 @@ function Dialogs(): ReactElement | null {
     // Uma janela só (penas) no lugar das de espessuras de linha, estilos de linha e conjuntos de penas: os três comandos da faixa a abrem.
     case 'lineWeights':
     case 'penSets':
-    case 'lineStyles':
       return <PenasDialog key="penas" />;
+    case 'lineStyles':
+      return <PenasDialog key="penas" abaInicial="avancado" />;
     case 'filledRegionTypes':
       return <FilledRegionTypesDialog />;
     case 'dxfLayers':
