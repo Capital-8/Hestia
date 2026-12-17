@@ -38,7 +38,7 @@ describe('troca de bitola pelo painel de propriedades', () => {
     const antes = store.project;
     const r = trocarDnPeloPainel(store, [tubo], 63);
     expect(r.tratado).toBe(true);
-    expect(r.recusa).toContain('DN 63 não existe na linha esgoto da Krona');
+    expect(r.recusa).toContain('DN 63 não existe na linha esgoto PVC');
     expect(r.mensagem).toBe(r.recusa);
     expect(store.project).toBe(antes);
   });
