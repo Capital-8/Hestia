@@ -93,7 +93,7 @@ describe('stair-riser-below-min (espelho abaixo do mínimo do tipo)', () => {
       const w = has(s, 'stair-riser-below-min');
       expect(w).toHaveLength(1);
       expect(w[0]).toMatchObject({ severity: 'warning', stairId: 'st1' });
-      expect(w[0]!.message).toMatch(/^Espelho de 0,\d{3} m abaixo do mínimo de 0,175 m do tipo \(referência\)\.$/);
+      expect(w[0]!.message).toMatch(/^Espelho de 0,\d{3} m abaixo do mínimo de 0,175 m do tipo\.$/);
     });
   }
   it('abaixo da norma fixa: só o aviso existente (stair-riser-range), sem duplicar', () => {
