@@ -5,8 +5,9 @@
  */
 import type { Lang } from '../../i18n.ts';
 import { CORES_PLACA } from './placaFaceCores.ts';
-import { figuraDoConteudo, type TintaFigura } from './placaFaceFiguras.ts';
-import { formasDoTexto } from './placaFaceFonte.ts';
+import { figuraDoConteudo, setaDaSaida, direcaoSaida, type TintaFigura } from './placaFaceFiguras.ts';
+import { normalizarTextoPlaca } from './placaFaceFonte.ts';
+import { ajustarTexto } from './placaFaceTextoLay.ts';
 import { ajustarFormas, type CaixaFace } from './placaFaceGeom.ts';
 import {
   CONTEUDOS_PLACA,
@@ -18,13 +19,42 @@ import {
 } from './placaFaceTipos.ts';
 
 export { CORES_PLACA } from './placaFaceCores.ts';
-export { CONTEUDOS_PLACA, type ConteudoPlaca, type FacePlaca, type FormaFace, type ModoFace, type PontoFace, type TecnologiaFace } from './placaFaceTipos.ts';
+export {
+  CONTEUDOS_PLACA,
+  FACES_PLACA,
+  MONTAGENS_PLACA,
+  MODOS_FACE,
+  TECNOLOGIAS_FACE,
+  type ConteudoPlaca,
+  type FaceDaPlaca,
+  type FacePlaca,
+  type FormaFace,
+  type ModoFace,
+  type MontagemPlaca,
+  type PontoFace,
+  type TecnologiaFace,
+} from './placaFaceTipos.ts';
 export { temGlifoPlaca } from './placaFaceFonte.ts';
+
+/** Tamanhos padrão de mercado (mm) oferecidos pelo painel e pelos tipos. */
+export const TAMANHOS_PADRAO_PLACA = [
+  { id: '250x160', largura: 250, altura: 160 },
+  { id: '500x320', largura: 500, altura: 320 },
+  { id: '200x100', largura: 200, altura: 100 },
+  { id: '240x120', largura: 240, altura: 120 },
+  { id: '300x150', largura: 300, altura: 150 },
+  { id: '400x200', largura: 400, altura: 200 },
+  { id: '600x300', largura: 600, altura: 300 },
+  { id: '700x350', largura: 700, altura: 350 },
+  { id: '1000x500', largura: 1000, altura: 500 },
+] as const;
 
 export interface OpcoesFacePlaca {
   conteudo: ConteudoPlaca;
   modo: ModoFace;
   texto?: string;
+  /** Segunda linha opcional (idioma adicional), menor que a principal. */
+  texto2?: string;
   lang: Lang;
   largura: number;
   altura: number;
@@ -35,8 +65,13 @@ export interface PartesFacePlaca {
   face: FacePlaca;
   figura: FormaFace[];
   texto: FormaFace[];
+  texto2: FormaFace[];
   caixaFigura?: CaixaFace;
   caixaTexto?: CaixaFace;
+  /** Escala da maiúscula principal (altura da maiúscula em mm). */
+  escalaTexto?: number;
+  /** Linhas em que o texto principal foi quebrado. */
+  linhasTexto?: string[];
 }
 
 type TextoPorIdioma = Record<Lang, string>;
@@ -128,9 +163,25 @@ export function textoPadraoPlaca(conteudo: ConteudoPlaca, lang: Lang): string {
   return TEXTOS_PADRAO_PLACA[lang][conteudo];
 }
 
-function esquemaCores(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace): { corFundo: string; tinta: TintaFigura } {
+/** Aviso (não bloqueio): projeto em português com o texto principal de saída em outra língua. */
+export function avisoIdiomaTextoPlaca(conteudo: ConteudoPlaca, texto: string | undefined, lang: Lang): boolean {
+  if (lang !== 'pt' || !conteudo.startsWith('saida_')) return false;
+  const informado = texto === undefined ? '' : normalizarTextoPlaca(texto).trim();
+  if (informado === '') return false;
+  const emPt = normalizarTextoPlaca(textoPadraoPlaca(conteudo, 'pt')).trim();
+  if (informado === emPt) return false;
+  return IDIOMAS.some((l) => l !== 'pt' && normalizarTextoPlaca(textoPadraoPlaca(conteudo, l)).trim() === informado);
+}
+
+function esquemaCores(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace, modo: ModoFace): { corFundo: string; tinta: TintaFigura } {
   const claro = tecnologia === 'iluminada' ? CORES_PLACA.claroIluminada : CORES_PLACA.claroFotoluminescente;
   if (conteudo.startsWith('saida_')) {
+    if (modo === 'texto' && tecnologia === 'iluminada') {
+      return {
+        corFundo: CORES_PLACA.branco,
+        tinta: { cor: CORES_PLACA.vermelho, fundo: CORES_PLACA.branco, proibicao: CORES_PLACA.vermelho },
+      };
+    }
     return {
       corFundo: CORES_PLACA.verde,
       tinta: { cor: claro, fundo: CORES_PLACA.verde, proibicao: CORES_PLACA.vermelho },
@@ -158,23 +209,40 @@ function figuraNaEsquerda(conteudo: ConteudoPlaca): boolean {
   return conteudo === 'saida_esquerda' || conteudo === 'saida_diag_sup_esq' || conteudo === 'saida_diag_inf_esq';
 }
 
+interface RegioesFace {
+  figura?: CaixaFace;
+  texto?: CaixaFace;
+  seta?: CaixaFace;
+}
+
 function regioesFace(
   conteudo: ConteudoPlaca,
   modo: ModoFace,
   largura: number,
   altura: number,
-): { figura?: CaixaFace; texto?: CaixaFace } {
-  const m = Math.min(largura, altura) * 0.07;
+): RegioesFace {
+  const m = Math.min(largura, altura) * 0.06;
   const interno: CaixaFace = { x0: m, y0: m, x1: largura - m, y1: altura - m };
   if (modo === 'figura') return { figura: interno };
-  if (modo === 'texto') return { texto: interno };
+  if (modo === 'texto') {
+    if (conteudo.startsWith('saida_') && direcaoSaida(conteudo) !== null) {
+      const innerH = interno.y1 - interno.y0;
+      const gap = innerH * 0.07;
+      const setaH = innerH * 0.28;
+      return {
+        texto: { x0: interno.x0, y0: interno.y0 + setaH + gap, x1: interno.x1, y1: interno.y1 },
+        seta: { x0: interno.x0, y0: interno.y0, x1: interno.x1, y1: interno.y0 + setaH },
+      };
+    }
+    return { texto: interno };
+  }
 
-  const gap = Math.min(largura, altura) * 0.04;
+  const gap = Math.min(largura, altura) * 0.035;
   const innerW = interno.x1 - interno.x0;
   const innerH = interno.y1 - interno.y0;
   if (largura >= altura * 1.15) {
-    const figW = (innerW - gap) * 0.46;
-    const txtW = (innerW - gap) * 0.54;
+    const figW = (innerW - gap) * 0.45;
+    const txtW = (innerW - gap) * 0.55;
     if (figuraNaEsquerda(conteudo)) {
       return {
         figura: { x0: interno.x0, y0: interno.y0, x1: interno.x0 + figW, y1: interno.y1 },
@@ -186,7 +254,7 @@ function regioesFace(
       figura: { x0: interno.x0 + txtW + gap, y0: interno.y0, x1: interno.x1, y1: interno.y1 },
     };
   }
-  const figH = (innerH - gap) * 0.52;
+  const figH = (innerH - gap) * 0.5;
   const txtH = innerH - gap - figH;
   return {
     figura: { x0: interno.x0, y0: interno.y1 - figH, x1: interno.x1, y1: interno.y1 },
@@ -198,25 +266,45 @@ function regioesFace(
 export function facePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   const { conteudo, modo, lang, largura, altura, tecnologia } = opcoes;
   if (!(largura > 0) || !(altura > 0)) throw new Error('dimensões da placa devem ser positivas');
-  const { corFundo, tinta } = esquemaCores(conteudo, tecnologia);
+  const { corFundo, tinta } = esquemaCores(conteudo, tecnologia, modo);
   const regioes = regioesFace(conteudo, modo, largura, altura);
 
   let figura: FormaFace[] = [];
-  if (regioes.figura) figura = ajustarFormas(figuraDoConteudo(conteudo, tinta), regioes.figura);
+  if (regioes.seta) {
+    figura = ajustarFormas(setaDaSaida(conteudo, tinta.cor), regioes.seta);
+  } else if (regioes.figura) {
+    figura = ajustarFormas(figuraDoConteudo(conteudo, tinta), regioes.figura);
+  }
 
   let texto: FormaFace[] = [];
+  let texto2: FormaFace[] = [];
+  let escalaTexto: number | undefined;
+  let linhasTexto: string[] | undefined;
   if (regioes.texto) {
     const escolhido = opcoes.texto !== undefined && opcoes.texto.trim() !== '' ? opcoes.texto : textoPadraoPlaca(conteudo, lang);
-    texto = ajustarFormas(formasDoTexto(escolhido, tinta.cor), regioes.texto);
+    const ajuste = ajustarTexto(escolhido, opcoes.texto2, tinta.cor, regioes.texto, altura);
+    texto = ajuste.principal;
+    texto2 = ajuste.segunda;
+    escalaTexto = ajuste.escala;
+    linhasTexto = ajuste.linhas;
   }
 
   const face: FacePlaca = {
     largura,
     altura,
     corFundo,
-    formas: [...figura, ...texto],
+    formas: [...figura, ...texto, ...texto2],
   };
-  return { face, figura, texto, caixaFigura: regioes.figura, caixaTexto: regioes.texto };
+  return {
+    face,
+    figura,
+    texto,
+    texto2,
+    caixaFigura: regioes.figura ?? regioes.seta,
+    caixaTexto: regioes.texto,
+    escalaTexto,
+    linhasTexto,
+  };
 }
 
 /** Face completa da placa em mm, origem no canto inferior esquerdo, só polígonos. */
@@ -252,3 +340,4 @@ export function faceParaSvg(face: FacePlaca): string {
   linhas.push('</svg>');
   return linhas.join('\n');
 }
+

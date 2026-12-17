@@ -391,7 +391,7 @@ export class ModelScene {
       caixaUnitaria: this.caixaUnitaria,
       material: (categoria, materialId, extras) => {
         if (extras) return this.mats.face(extras, categoria);
-        const resolvido = (id: Id): Material | undefined => materialDaCena(this.projeto?.materials, id) ?? MATERIAIS_DE_COMPONENTE[id];
+        const resolvido = (id: Id): Material | undefined => materialDaCena(this.projeto?.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
         // Variante de veio (`<material>~veio<t|x><n>`): o mesmo material com a textura deslocada ou girada (peças repetidas, travessas).
         const veio = lerVeio(materialId);
         const base = veio === null ? undefined : resolvido(veio.base);
@@ -1623,7 +1623,7 @@ export class ModelScene {
       const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
-    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id];
+    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
     const materialOf = (id: Id): Material | undefined => {
       const veio = lerVeio(id);
       if (veio === null) return materialBaseOf(id);

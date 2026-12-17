@@ -19,9 +19,17 @@ export interface FacePlaca {
   formas: FormaFace[];
 }
 
-export type ModoFace = 'figura' | 'texto' | 'figura_texto';
+export const MODOS_FACE = ['figura', 'texto', 'figura_texto'] as const;
+export type ModoFace = (typeof MODOS_FACE)[number];
 
-export type TecnologiaFace = 'fotoluminescente' | 'iluminada';
+export const TECNOLOGIAS_FACE = ['fotoluminescente', 'iluminada'] as const;
+export type TecnologiaFace = (typeof TECNOLOGIAS_FACE)[number];
+
+export const FACES_PLACA = ['simples', 'dupla'] as const;
+export type FaceDaPlaca = (typeof FACES_PLACA)[number];
+
+export const MONTAGENS_PLACA = ['parede', 'sobre_porta', 'bandeira', 'suspensa'] as const;
+export type MontagemPlaca = (typeof MONTAGENS_PLACA)[number];
 
 export const CONTEUDOS_PLACA = [
   'saida_direita',

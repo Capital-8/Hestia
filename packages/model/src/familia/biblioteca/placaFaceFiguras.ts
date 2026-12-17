@@ -24,6 +24,19 @@ export interface TintaFigura {
   proibicao: string;
 }
 
+/** Amostra de Bézier cúbica em polígono (poucos segmentos, suficiente para as pontas curvas). */
+function cubica(p0: PontoFace, p1: PontoFace, p2: PontoFace, p3: PontoFace, n = 8): PontoFace[] {
+  const saida: PontoFace[] = [];
+  for (let i = 0; i <= n; i++) {
+    const t = i / n;
+    const u = 1 - t;
+    const x = u * u * u * p0[0] + 3 * u * u * t * p1[0] + 3 * u * t * t * p2[0] + t * t * t * p3[0];
+    const y = u * u * u * p0[1] + 3 * u * u * t * p1[1] + 3 * u * t * t * p2[1] + t * t * t * p3[1];
+    saida.push([x, y]);
+  }
+  return saida;
+}
+
 function seta(
   cx: number,
   cy: number,
@@ -56,86 +69,109 @@ function seta(
   );
 }
 
-/** Pessoa correndo para a direita, em quadro local aproximado 0..42 × 0..82. */
-function pessoaCorrendo(cor: string): FormaFace[] {
+/** Pessoa correndo para a direita, em quadro local aproximado 1..44 × 8..83: tronco inclinado, passada larga, braços em oposição. */
+export function pessoaCorrendo(cor: string): FormaFace[] {
   const formas: FormaFace[] = [];
-  formas.push(circulo(21.5, 72, 7.6, cor, 18));
-  formas.push(...traco([[20.5, 63], [26, 42]], 10, cor, true));
-  // Braço de trás e braço da frente, articulados.
-  formas.push(...traco([[19.5, 61], [11, 57], [5, 63]], 5.4, cor, true));
-  formas.push(...traco([[23, 61], [32, 57], [37, 64]], 5.4, cor, true));
-  // Perna de trás e perna da frente, articuladas.
-  formas.push(...traco([[24, 41], [16, 25], [8, 10]], 6, cor, true));
-  formas.push(...traco([[27, 41], [34, 26], [37, 10]], 6, cor, true));
-  formas.push(...traco([[8, 10], [2.5, 11]], 4.4, cor, true));
-  formas.push(...traco([[37, 10], [42, 8]], 4.4, cor, true));
+  // Cabeça inclinada para a frente e tronco em diagonal.
+  formas.push(circulo(31, 74, 7.4, cor, 18));
+  formas.push(...traco([[21, 41], [26, 53], [30, 63]], 11, cor, true));
+  // Braço da frente flexionado para cima; braço de trás para baixo.
+  formas.push(...traco([[29, 61], [37, 57], [41, 65]], 5.8, cor, true));
+  formas.push(...traco([[27, 59], [18, 54], [10, 50]], 5.8, cor, true));
+  // Passada larga: perna da frente à direita, perna de trás à esquerda, com os pés.
+  formas.push(...traco([[22, 42], [32, 29], [40, 14], [45, 12]], 6.5, cor, true));
+  formas.push(...traco([[21, 41], [12, 29], [5, 15], [1, 13]], 6.5, cor, true));
   return formas;
 }
 
-/** Porta entreaberta em quadro local aproximado 2..26 × 10..90. */
-function portaAberta(cor: string): FormaFace[] {
+/** Porta entreaberta em quadro local aproximado 2..22 × 12..90. */
+export function portaAberta(cor: string): FormaFace[] {
   return [
-    retangulo(2, 12, 8, 88, cor),
-    retangulo(2, 84, 26, 90, cor),
-    retangulo(20, 12, 26, 88, cor),
+    retangulo(2, 12, 6, 88, cor),
+    retangulo(2, 84, 22, 90, cor),
+    retangulo(18, 12, 22, 88, cor),
     poligono(
       [
-        [8, 78],
-        [8, 20],
-        [18, 15],
-        [18, 72],
+        [6, 78],
+        [6, 20],
+        [15, 15],
+        [15, 72],
       ],
       cor,
     ),
   ];
 }
 
-const PESSOA_SAIDA: CaixaFace = { x0: 0, y0: 8, x1: 42, y1: 88 };
+export const PESSOA_SAIDA: CaixaFace = { x0: 4, y0: 10, x1: 44, y1: 88 };
 
-const PESSOA_NA_SAIDA: CaixaFace = { x0: 27, y0: 10, x1: 66, y1: 86 };
+export const PESSOA_NA_SAIDA: CaixaFace = { x0: 29, y0: 10, x1: 71, y1: 88 };
 
 function pessoaNaSaida(cor: string): FormaFace[] {
   return ajustarFormas(pessoaCorrendo(cor), PESSOA_NA_SAIDA);
 }
 
+/** Ângulo da seta de saída para cada conteúdo direcional (graus, 0 = direita). */
+export function direcaoSaida(conteudo: ConteudoPlaca): number | null {
+  switch (conteudo) {
+    case 'saida_direita': return 0;
+    case 'saida_diag_sup_dir': return 45;
+    case 'saida_cima': return 90;
+    case 'saida_diag_sup_esq': return 135;
+    case 'saida_esquerda': return 180;
+    case 'saida_diag_inf_esq': return 225;
+    case 'saida_baixo': return 270;
+    case 'saida_diag_inf_dir': return 315;
+    case 'saida_escada_subindo': return 90;
+    case 'saida_escada_descendo': return 270;
+    default: return null;
+  }
+}
+
+/** Seta grande de saída em quadro local 0..100 × 0..100 (para o modo só texto). */
+export function setaDaSaida(conteudo: ConteudoPlaca, cor: string): FormaFace[] {
+  const graus = direcaoSaida(conteudo);
+  if (graus === null) return [];
+  return [seta(50, 50, 76, 18, 46, 28, graus, cor)];
+}
+
 function comporSaida(cor: string, graus: number, espelhar: boolean): FormaFace[] {
   let base = [...portaAberta(cor), ...pessoaNaSaida(cor)];
   if (espelhar) base = mapearFormas(base, ([x, y]) => [100 - x, y]);
-  const centroSeta = espelhar ? 18 : 82;
-  return [...base, seta(centroSeta, 50, 30, 9, 22, 13, graus, cor)];
+  const centroSeta = espelhar ? 14 : 86;
+  return [...base, seta(centroSeta, 52, 26, 8, 20, 12, graus, cor)];
 }
 
 function escada(cor: string, descendo: boolean): FormaFace[] {
   const pessoa = ajustarFormas(pessoaCorrendo(cor), PESSOA_SAIDA);
   const degraus: PontoFace[] = descendo
     ? [
-        [46, 66],
-        [46, 56],
-        [57, 56],
-        [57, 46],
-        [68, 46],
-        [68, 36],
-        [79, 36],
-        [79, 26],
-        [92, 26],
-        [92, 14],
+        [58, 68],
+        [58, 58],
+        [67, 58],
+        [67, 48],
+        [76, 48],
+        [76, 38],
+        [85, 38],
+        [85, 28],
+        [94, 28],
+        [94, 14],
       ]
     : [
-        [46, 14],
-        [46, 26],
-        [57, 26],
-        [57, 38],
-        [68, 38],
-        [68, 50],
-        [79, 50],
-        [79, 62],
-        [92, 62],
-        [92, 74],
+        [58, 14],
+        [58, 26],
+        [67, 26],
+        [67, 38],
+        [76, 38],
+        [76, 50],
+        [85, 50],
+        [85, 62],
+        [94, 62],
+        [94, 74],
       ];
   return [
     ...pessoa,
     ...traco(degraus, 5.2, cor, true),
-    seta(72, 82, 24, 8, 18, 10, descendo ? -45 : 45, cor),
+    seta(77, 84, 20, 7, 16, 9, descendo ? -45 : 45, cor),
   ];
 }
 
@@ -191,44 +227,34 @@ function extintor(tinta: TintaFigura): FormaFace[] {
 
 function mangotinho(cor: string): FormaFace[] {
   const formas: FormaFace[] = [];
-  // Suporte em L e carretel com rolos concêntricos, cubo e bico.
-  formas.push(...traco([[16, 14], [16, 84], [48, 84]], 6, cor, true));
-  formas.push(retangulo(9, 9, 30, 15, cor));
-  formas.push(anel(48, 50, 30, 25, cor, 36));
-  formas.push(anel(48, 50, 18, 13, cor, 28));
-  formas.push(circulo(48, 50, 5, cor, 14));
-  formas.push(...traco([[72, 66], [82, 74], [90, 80]], 5.2, cor, true));
-  formas.push(retanguloOrientado(91, 81, 14, 8, 40, cor));
+  // Suporte em esquadro baixo (pé e braço inclinado) e carretel com rolos concêntricos, cubo e bico.
+  formas.push(retangulo(8, 8, 40, 14, cor));
+  formas.push(...traco([[22, 14], [54, 46]], 8, cor, true));
+  formas.push(...traco([[38, 14], [56, 34]], 5, cor, true));
+  formas.push(anel(58, 52, 27, 16, cor, 36));
+  formas.push(anel(58, 52, 16, 9, cor, 28));
+  formas.push(circulo(58, 52, 5, cor, 14));
+  formas.push(...traco([[84, 68], [92, 78]], 5.5, cor, true));
+  formas.push(retanguloOrientado(93, 80, 14, 8, 42, cor));
   return formas;
 }
 
 function abrigoHidrante(cor: string): FormaFace[] {
   const formas: FormaFace[] = [];
-  // Armário em quadro, tubo de hidrante com volante e carretel abrigado.
-  formas.push(poligono(retanguloPontos(8, 8, 92, 92), cor, [retanguloPontos(16, 16, 84, 84)]));
-  formas.push(retangulo(64, 17, 72, 83, cor));
-  formas.push(
-    poligono(
-      [
-        [60, 58],
-        [76, 58],
-        [79, 61],
-        [79, 67],
-        [76, 70],
-        [60, 70],
-        [57, 67],
-        [57, 61],
-      ],
-      cor,
-    ),
-  );
-  formas.push(anel(68, 64, 12, 8, cor, 24));
-  formas.push(retangulo(57, 62, 79, 66, cor));
-  formas.push(retangulo(66, 53, 70, 75, cor));
-  formas.push(anel(37, 48, 20, 17, cor, 28));
-  formas.push(anel(37, 48, 13, 10, cor, 24));
-  formas.push(circulo(37, 48, 4, cor, 12));
-  formas.push(retangulo(54, 46, 65, 50, cor));
+  // Armário em quadro; à esquerda o carretel de mangueira, à direita o registro com volante, separados.
+  formas.push(poligono(retanguloPontos(6, 6, 94, 94), cor, [retanguloPontos(14, 14, 86, 86)]));
+  // Carretel de mangueira (esquerda): rolos concêntricos, cubo e bico.
+  formas.push(anel(32, 46, 17, 10, cor, 32));
+  formas.push(anel(32, 46, 10, 5, cor, 24));
+  formas.push(circulo(32, 46, 3.6, cor, 12));
+  formas.push(retanguloOrientado(32, 22, 14, 5, 0, cor));
+  // Registro/tubo vertical (direita) com volante de válvula.
+  formas.push(retangulo(73, 16, 79, 80, cor));
+  formas.push(retangulo(66, 54, 86, 62, cor));
+  formas.push(anel(76, 64, 12, 7, cor, 28));
+  formas.push(retangulo(75, 58, 77, 70, cor));
+  formas.push(retangulo(70, 63, 82, 65, cor));
+  formas.push(circulo(76, 64, 3, cor, 12));
   return formas;
 }
 
@@ -264,52 +290,29 @@ function alarmeSonoro(cor: string): FormaFace[] {
 }
 
 function acionadorAlarme(cor: string): FormaFace[] {
-  return [
-    poligono(retanguloPontos(16, 16, 84, 84), cor, [retanguloPontos(25, 25, 75, 75)]),
-    anel(50, 50, 18, 12, cor, 28),
-    circulo(50, 50, 5, cor, 14),
-  ];
+  const formas: FormaFace[] = [];
+  // Placa de parede com moldura e botão central de alarme.
+  formas.push(poligono(retanguloPontos(10, 10, 90, 90), cor, [retanguloPontos(18, 18, 82, 82)]));
+  formas.push(circulo(43, 57, 15, cor, 24));
+  // Mão vindo do canto inferior direito, com o dedo indicador apertando o botão.
+  formas.push(circulo(76, 27, 15, cor, 20));
+  formas.push(...traco([[96, 8], [77, 26]], 16, cor, true));
+  formas.push(...traco([[69, 38], [58, 47], [47, 56]], 9, cor, true));
+  formas.push(...traco([[66, 20], [58, 35]], 8.5, cor, true));
+  formas.push(circulo(66, 40, 5.5, cor, 12));
+  return formas;
 }
 
 function telefoneEmergencia(cor: string): FormaFace[] {
-  const base: FormaFace[] = [
-    // Aparelho visto de lado, depois inclinado a 45 graus.
-    poligono(
-      [
-        [8, 30],
-        [10, 28],
-        [22, 28],
-        [24, 30],
-        [24, 46],
-        [22, 48],
-        [10, 48],
-        [8, 46],
-      ],
-      cor,
-    ),
-    poligono(
-      [
-        [76, 30],
-        [78, 28],
-        [90, 28],
-        [92, 30],
-        [92, 46],
-        [90, 48],
-        [78, 48],
-        [76, 46],
-      ],
-      cor,
-    ),
-    ...traco([[16, 46], [28, 66], [50, 74], [72, 66], [84, 46]], 9, cor, true),
-  ];
-  const a = (45 * Math.PI) / 180;
-  const c = Math.cos(a);
-  const s = Math.sin(a);
-  return mapearFormas(base, ([x, y]) => {
-    const dx = x - 50;
-    const dy = y - 50;
-    return [50 + dx * c - dy * s, 50 + dx * s + dy * c];
-  });
+  // Fone telefônico clássico: duas cápsulas (auscultador e microfone) ligadas por um cabo em arco.
+  const base: FormaFace[] = [];
+  base.push(retanguloOrientado(16, 22, 26, 19, -12, cor));
+  base.push(retanguloOrientado(84, 22, 26, 19, 12, cor));
+  base.push(...traco([[18, 30], [20, 52], [32, 68], [50, 75], [68, 68], [80, 52], [82, 30]], 14, cor, true));
+  // Pequenos detalhes das cápsulas para reforçar a leitura do fone.
+  base.push(circulo(15, 19, 4, cor, 12));
+  base.push(circulo(85, 19, 4, cor, 12));
+  return base;
 }
 
 function proibicao(formas: FormaFace[], vermelho: string): FormaFace[] {
@@ -352,25 +355,17 @@ function proibidoElevador(tinta: TintaFigura): FormaFace[] {
       ),
     );
   }
-  simbolo.push(
-    poligono(
-      [
-        [64, 86],
-        [59, 76],
-        [62, 72],
-        [56, 73],
-        [54, 64],
-        [59, 58],
-        [65, 57],
-        [70, 61],
-        [71, 68],
-        [68, 70],
-        [69, 77],
-        [66, 80],
-      ],
-      cor,
-    ),
-  );
+  // Labareda com pontas curvas acima da cabine.
+  const labareda: PontoFace[] = [
+    ...cubica([56, 60], [52, 68], [52, 78], [48, 84], 7),
+    ...cubica([48, 84], [54, 82], [57, 77], [58, 72], 6),
+    ...cubica([58, 72], [60, 82], [64, 90], [70, 95], 8),
+    ...cubica([70, 95], [72, 84], [72, 75], [68, 66], 7),
+    ...cubica([68, 66], [72, 70], [77, 72], [79, 80], 6),
+    ...cubica([79, 80], [80, 70], [77, 62], [72, 58], 6),
+    ...cubica([72, 58], [66, 56], [60, 57], [56, 60], 6),
+  ];
+  simbolo.push(poligono(labareda, cor));
   const base = ajustarFormas(simbolo, { x0: 24, y0: 22, x1: 76, y1: 78 });
   return proibicao(base, tinta.proibicao);
 }

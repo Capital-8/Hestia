@@ -55,6 +55,7 @@ import type { MaterialAparencia, MaterialFisico, MaterialGraficos, MaterialIdent
 import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
 import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
+import type { Lang } from './i18n.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -1258,6 +1259,8 @@ export type ViewHiddenTarget =
 export interface Project {
   schemaVersion: number;
   name: string;
+  /** Idioma do projeto (textos padrão das famílias e das placas); ausente em arquivo antigo = português. */
+  lang?: Lang;
   levels: Level[];
   materials: Record<Id, Material>;
   wallTypes: Record<Id, WallType>;

@@ -3,6 +3,7 @@ import {
   CATALOGO_PADRAO,
   MAPA_MATERIAL_PECA,
   MATERIAIS_PACOTE_MOVEIS,
+  definicoesPorFonte,
   materialDoAcabamento,
   materialDoCatalogoUnico,
   type Material,
@@ -53,6 +54,13 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
     const m = materialDoAcabamento(a);
     porId.set(m.id, m);
     cores[m.id] = m.color;
+  }
+  for (const d of definicoesPorFonte('placa')) {
+    const m = materialDoCatalogoUnico(d.id);
+    if (m) {
+      porId.set(m.id, m);
+      cores[m.id] = m.color;
+    }
   }
   for (const m of materiaisProjeto) {
     if (!porId.has(m.id)) {

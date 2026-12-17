@@ -112,14 +112,15 @@ describe('face das placas de sinalização de emergência', () => {
       altura: 120,
       tecnologia: 'iluminada' as const,
     };
-    const curto = facePlaca({ ...base, texto: 'SAIDA' });
-    const longo = facePlaca({ ...base, texto: 'SAIDA'.repeat(15) });
-    const hCurto = alturaDasFormas(curto.formas);
-    const hLongo = alturaDasFormas(longo.formas);
+    // O modo texto de saída agora leva a seta abaixo do texto; a altura que encolhe é a do texto principal.
+    const curto = facePlacaPartes({ ...base, texto: 'SAIDA' });
+    const longo = facePlacaPartes({ ...base, texto: 'SAIDA'.repeat(15) });
+    const hCurto = alturaDasFormas(curto.texto);
+    const hLongo = alturaDasFormas(longo.texto);
     expect(hCurto).toBeGreaterThan(0);
     expect(hLongo).toBeGreaterThan(0);
-    expect(hLongo).toBeLessThan(hCurto * 0.5);
-    expect(violacoesDentroDaPlaca(longo)).toEqual([]);
+    expect(hLongo).toBeLessThan(hCurto * 0.6);
+    expect(violacoesDentroDaPlaca(longo.face)).toEqual([]);
   });
 
   it('texto informado pelo usuário substitui o padrão', () => {

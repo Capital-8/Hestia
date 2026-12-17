@@ -1,0 +1,68 @@
+import { resolverComponente } from '@hestia/engine';
+import { isComponent, type Component, type Familia, type Id, type Project, type ProjectStore } from '@hestia/model';
+import { TAMANHOS_PADRAO_PLACA } from '@hestia/model';
+
+/*
+ * Ações puras do painel da placa de sinalização (sem React): reconhecer a família, achar o tamanho padrão e aplicar o
+ * texto da placa selecionada às outras placas iguais (mesma família e mesmo conteúdo), numa transação só.
+ */
+
+export function ehFamiliaPlaca(familia: Familia): boolean {
+  return familia.id.startsWith('fam_inc_placa_') && familia.parametros.some((p) => p.id === 'conteudo');
+}
+
+export function tamanhoPresetDe(largura: number, altura: number): string {
+  const achado = TAMANHOS_PADRAO_PLACA.find((x) => Math.abs(x.largura - largura) < 1e-6 && Math.abs(x.altura - altura) < 1e-6);
+  return achado?.id ?? 'livre';
+}
+
+function textoDe(env: Record<string, unknown>, id: string): string {
+  const v = env[id];
+  return typeof v === 'string' ? v : '';
+}
+
+export function placasIguais(p: Project, fonte: Component): Component[] {
+  const familia = p.componentFamilies?.[fonte.familyId];
+  if (!familia || !ehFamiliaPlaca(familia)) return [];
+  const conteudo = resolverComponente(p, fonte).env.conteudo;
+  return Object.values(p.elements)
+    .filter((e): e is Component => isComponent(e) && e.id !== fonte.id && e.familyId === fonte.familyId && resolverComponente(p, e).env.conteudo === conteudo)
+    .sort((a, b) => (a.order !== b.order ? a.order - b.order : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+}
+
+/** Copia o texto principal e a segunda linha da primeira placa selecionada para as demais placas iguais. */
+export function aplicarTextoPlacaTodasIguais(store: ProjectStore, ids: readonly Id[]): number {
+  const fonte = ids.map((id) => store.project.elements[id]).find((e): e is Component => isComponent(e) && ehFamiliaPlaca(store.project.componentFamilies?.[e.familyId] ?? ({} as Familia)));
+  if (!fonte) return 0;
+  const familia = store.project.componentFamilies?.[fonte.familyId];
+  if (!familia || !ehFamiliaPlaca(familia)) return 0;
+  const envFonte = resolverComponente(store.project, fonte).env;
+  const texto = textoDe(envFonte, 'texto');
+  const texto2 = textoDe(envFonte, 'texto2');
+  const alvos = placasIguais(store.project, fonte).filter((c) => {
+    const env = resolverComponente(store.project, c).env;
+    return textoDe(env, 'texto') !== texto || textoDe(env, 'texto2') !== texto2;
+  });
+  if (alvos.length === 0) return 0;
+  store.transaction('Placa: aplicar texto às iguais', () => {
+    for (const alvo of alvos) {
+      const values = { ...(alvo.values ?? {}), texto, texto2 };
+      store.exec({ type: 'updateComponent', id: alvo.id, patch: { values } });
+    }
+  });
+  return alvos.length;
+}
+
+/** Grava L e A (mm) nas placas selecionadas, limitados à faixa da família, numa transação. */
+export function aplicarTamanhoPlaca(store: ProjectStore, ids: readonly Id[], larguraMm: number, alturaMm: number): boolean {
+  const L = Math.min(6000, Math.max(1, Math.round(larguraMm * 1000) / 1000));
+  const A = Math.min(6000, Math.max(1, Math.round(alturaMm * 1000) / 1000));
+  const alvos = ids.map((id) => store.project.elements[id]).filter(isComponent);
+  if (alvos.length === 0) return false;
+  store.transaction('mov_undo_parametro', () => {
+    for (const c of alvos) {
+      store.exec({ type: 'updateComponent', id: c.id, patch: { values: { ...(c.values ?? {}), L, A } } });
+    }
+  });
+  return true;
+}

@@ -170,12 +170,12 @@ describe('sinalização de emergência (ficha M93): parâmetros e tipos', () => 
 });
 
 describe('sinalização de emergência (ficha M93): peça e símbolo', () => {
-  it('fam_inc_placa_saida p300: chapa 300 × 15 × 150 em z = 2300, material preto', () => {
+  it('fam_inc_placa_saida p300: chapa fotoluminescente 300 × 3 × 150 em z = 2300, material preto', () => {
     const f = porId('fam_inc_placa_saida');
     const env = ambiente(f, 'p300');
     const placa = peca(f, 'placa');
     expect(placa.origem.map((e) => numero(e, env))).toEqual([0, 0, 2300]);
-    expect(placa.tamanho.map((e) => numero(e, env))).toEqual([300, 15]);
+    expect(placa.tamanho.map((e) => numero(e, env))).toEqual([300, 3]);
     expect(numero(placa.espessura, env)).toBe(150);
     expect(placa.material).toBe('mat_preto');
   });

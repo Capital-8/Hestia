@@ -326,6 +326,7 @@ export function createEmptyProject(nameOrLang?: string | Lang, lang: Lang = 'pt'
   return {
     schemaVersion: SCHEMA_VERSION,
     name: name ?? t(activeLang, 'md_doc_untitled_project'),
+    lang: activeLang,
     levels: [
       makeLevel({ id: 'lv_0', name: t(activeLang, 'md_doc_level_ground'), elevation: 0 }),
       makeLevel({ id: 'lv_1', name: t(activeLang, 'md_doc_level_n', { n: 2 }), elevation: 3 }),
