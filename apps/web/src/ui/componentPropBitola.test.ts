@@ -5,7 +5,7 @@ import { dnDoTipo, trocarDnPeloPainel, trocarTipoPeloPainel, tuboComTipoDeTubula
 
 /* Troca de bitola pelo painel (ficha B3): só tubo de família com tipo de tubulação passa pelo motor de rede; o resto fica como era. */
 
-const KRONA = 'fam_krona_esgoto_tubo_corte';
+const KRONA = 'fam_pvc_esgoto_tubo_corte';
 const GENERICO = 'fam_tubo_esgoto';
 
 function projeto(familia: string, dn = 100): { store: ProjectStore; tubo: Component } {
@@ -38,7 +38,7 @@ describe('troca de bitola pelo painel de propriedades', () => {
     const antes = store.project;
     const r = trocarDnPeloPainel(store, [tubo], 63);
     expect(r.tratado).toBe(true);
-    expect(r.recusa).toContain('DN 63 não existe na linha esgoto da Krona');
+    expect(r.recusa).toContain('DN 63 não existe na linha esgoto PVC');
     expect(r.mensagem).toBe(r.recusa);
     expect(store.project).toBe(antes);
   });

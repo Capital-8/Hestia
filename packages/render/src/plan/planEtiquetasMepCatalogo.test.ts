@@ -6,7 +6,7 @@ import { LIGHT } from './types.ts';
 
 /* Etiqueta opcional de conexão faltante (ficha catálogo): encontro sem peça marcado em vermelho na planta. */
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 
 function familiaTubo(): Familia {
   return {

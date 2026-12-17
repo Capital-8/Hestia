@@ -3,7 +3,7 @@ import { isComponent, type Component, type Familia, type Project, type ProjectSt
 import { textoDaTroca, trocarBitolaDoTubo, trocarDnDaPeca, type AmbienteTroca } from '@hestia/tools';
 
 /*
- * Troca de bitola pelo painel de propriedades (fase 3, ficha B3): para QUALQUER tubo (família com tipo de tubulação, Krona etc., ou a
+ * Troca de bitola pelo painel de propriedades (fase 3, ficha B3): para QUALQUER tubo (família com tipo de tubulação, ou a
  * família genérica da biblioteca), editar o DN (pelo tipo da família ou pelo parâmetro `DN`) chama o planejador e o aplicador do motor
  * de rede, em vez de só gravar o valor: as conexões do tubo são trocadas, ganham redução ou saem com alerta. Para PEÇA em linha
  * (registro, tê, joelho) o DN também passa pelo motor (`trocarDnDaPeca`): o tubo mantém o DN, a peça muda e entram as reduções dos dois

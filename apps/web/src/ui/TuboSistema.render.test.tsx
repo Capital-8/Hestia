@@ -9,7 +9,7 @@ const html = (atual: string): string => renderToStaticMarkup(createElement(TuboS
 
 describe('seletor de sistema do Tubo', () => {
   it('mostra o rótulo, o campo e o sistema da família escolhida', () => {
-    const h = html('fam_krona_soldavel_tubo_corte');
+    const h = html('fam_pvc_soldavel_tubo_corte');
     expect(h).toContain('id="place-tubo-sistema"');
     expect(h).toContain('Sistema');
     expect(h).toMatch(/<option value="agua_fria" selected="">Água fria<\/option>/);

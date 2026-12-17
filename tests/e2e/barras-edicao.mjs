@@ -18,7 +18,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed t
 page.on('pageerror', (e) => erros.push(`[pageerror] ${e.message}`));
 const rep = makeReporter();
 const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const ETUBO = 'fam_krona_eletrica_tubo_corte';
 const CORR = 'fam_tigre_tigreflex_amarelo';
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z })));
@@ -89,7 +89,7 @@ const verificarRede = async () => {
 };
 
 const ordem = async () => (await tubos(ESG)).sort((a, b) => a.x - b.x);
-const nLuvas = async () => (await luvas('fam_krona_esgoto_luva')).length;
+const nLuvas = async () => (await luvas('fam_pvc_esgoto_luva')).length;
 const foto = () => page.evaluate(() => JSON.stringify(window.__hestia.editor.store.project.elements));
 const pontaFinal = async () => { const t = await ordem(); const e = await extremos(t[t.length - 1].id); return e.a[0] > e.b[0] ? e.a : e.b; };
 
@@ -169,7 +169,7 @@ try {
     rep.check('divide a barra: 3 barras e 2 luvas', (await ordem()).length === 3 && (await nLuvas()) === 2, `${(await ordem()).length} barras, ${await nLuvas()} luvas`);
     await shot('05-dividido-na-barra');
     await desfazer();
-    const lv = (await luvas('fam_krona_esgoto_luva'))[0];
+    const lv = (await luvas('fam_pvc_esgoto_luva'))[0];
     await clickWorld(page, lv.x, lv.y);
     rep.check('na emenda: a luva sai e as barras ficam', (await ordem()).length === 2 && (await nLuvas()) === 0, `${(await ordem()).length} barras, ${await nLuvas()} luvas`);
     await shot('06-emenda-aberta');
@@ -193,7 +193,7 @@ try {
     await page.waitForTimeout(300);
     await page.keyboard.press('Escape');
     console.log('  status:', (await status()).slice(0, 240));
-    rep.check('duas curvas de 45° no desvio', (await luvas('fam_krona_esgoto_joelho45')).length === 2, `${(await luvas('fam_krona_esgoto_joelho45')).length}`);
+    rep.check('duas curvas de 45° no desvio', (await luvas('fam_pvc_esgoto_joelho45')).length === 2, `${(await luvas('fam_pvc_esgoto_joelho45')).length}`);
     rep.check('rede limpa', (await rede()).length === 0, (await rede()).join(','));
     await shot('08-desvio-no-traco');
     await desfazer();

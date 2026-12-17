@@ -20,9 +20,9 @@ const rep = makeReporter();
 const shot = (nome) => page.screenshot({ path: `${OUT}/${nome}.png` });
 const info = (msg) => console.log(`  info  ${msg}`);
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const JOE = 'fam_krona_soldavel_joelho90';
-const RED = 'fam_krona_soldavel_luva_reducao';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const JOE = 'fam_pvc_soldavel_joelho90';
+const RED = 'fam_pvc_soldavel_luva_reducao';
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z, lig: Object.values(e.ligacoes ?? {}).map((l) => l.componenteId) })));
 const snapshot = () => page.evaluate(() => JSON.stringify(window.__hestia.editor.store.project.elements));
 const perto = (v, m) => Math.abs(v - m) < 0.05;
@@ -119,7 +119,7 @@ try {
     const depois = await comps();
     const idsAntes = new Set(antes.map((x) => x.id));
     const novos = depois.filter((x) => !idsAntes.has(x.id));
-    info(`novos: ${novos.map((x) => `${x.f.replace('fam_krona_soldavel_', '')}(DN ${x.DN}, L ${x.L ? Number(x.L).toFixed(1) : '-'})`).join(', ') || 'nenhum'}; status: ${(await status()).slice(0, 160)}`);
+    info(`novos: ${novos.map((x) => `${x.f.replace('fam_pvc_soldavel_', '')}(DN ${x.DN}, L ${x.L ? Number(x.L).toFixed(1) : '-'})`).join(', ') || 'nenhum'}; status: ${(await status()).slice(0, 160)}`);
     rep.check('trecho virou DN 32', depois.some((x) => x.f === SOL && x.DN === 32));
     const red = depois.find((x) => x.f === RED);
     const curto = depois.find((x) => x.f === SOL && x.DN === 25 && /_tubo_/.test(x.id));

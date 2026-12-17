@@ -10,8 +10,8 @@ import { clickAt, makeEnv, tool } from './testEnv.ts';
  * (profundidade do catálogo) e o diagnóstico da rede não acusa afastamento nem incompatibilidade.
  */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
-const SOLDAVEL = 'fam_krona_soldavel_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
+const SOLDAVEL = 'fam_pvc_soldavel_tubo_corte';
 const comps = (ctx: ReturnType<typeof makeEnv>): Component[] => Object.values(ctx.store.project.elements).filter(isComponent);
 const porFamilia = (ctx: ReturnType<typeof makeEnv>, id: string): Component[] => comps(ctx).filter((c) => c.familyId === id);
 // declividade é verificada em diagnosticoRedeDn.test.ts; aqui só a geometria das conexões
@@ -50,7 +50,7 @@ describe('ferramenta Tubo com a Krona', () => {
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
     const tubos = porFamilia(ctx, ESGOTO);
-    const joelhos = porFamilia(ctx, 'fam_krona_esgoto_joelho90');
+    const joelhos = porFamilia(ctx, 'fam_pvc_esgoto_joelho90');
     expect(tubos).toHaveLength(2);
     expect(joelhos).toHaveLength(1);
     const L = tubos.map((c) => Number(c.values?.L ?? 0)).sort((a, b) => a - b);
@@ -78,7 +78,7 @@ describe('ferramenta Tubo com a Krona', () => {
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
     clickAt(t, 0, 1);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho90')).toHaveLength(2);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho90')).toHaveLength(2);
     expect(problemas(ctx)).toEqual([]);
   });
 
@@ -89,7 +89,7 @@ describe('ferramenta Tubo com a Krona', () => {
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 2, 1);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_joelho45')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_joelho45')).toHaveLength(1);
     const L = porFamilia(ctx, ESGOTO).map((c) => Number(c.values?.L ?? 0)).sort((a, b) => a - b);
     // Z do joelho 45° DN 100 = 29,6 mm; o segundo trecho tem 1414,2 mm de eixo a eixo.
     // O motor arredonda as posições das ligações a 1 µm: confere a 2 casas (0,005 mm).
@@ -107,7 +107,7 @@ describe('ferramenta Tubo com a Krona', () => {
     t.cancel();
     clickAt(t, 1, 1);
     clickAt(t, 1, 0);
-    expect(porFamilia(ctx, 'fam_krona_esgoto_te').length).toBe(1);
+    expect(porFamilia(ctx, 'fam_pvc_esgoto_te').length).toBe(1);
     expect(porFamilia(ctx, ESGOTO)).toHaveLength(3);
     expect(problemas(ctx)).toEqual([]);
   });
@@ -120,7 +120,7 @@ describe('ferramenta Tubo com a Krona', () => {
     clickAt(t, 0, 0);
     clickAt(t, 1, 0);
     clickAt(t, 1, 1);
-    expect(porFamilia(ctx, 'fam_krona_soldavel_joelho90')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_soldavel_joelho90')).toHaveLength(1);
     const L = porFamilia(ctx, SOLDAVEL).map((c) => Number(c.values?.L ?? 0)).sort((a, b) => a - b);
     expect(L[0]).toBeCloseTo(1000 - 11.4, 6);
     expect(problemas(ctx)).toEqual([]);
@@ -136,7 +136,7 @@ describe('ferramenta Tubo com a Krona', () => {
     t.cancel();
     clickAt(t, 1, 1);
     clickAt(t, 1.5, 0);
-    expect(porFamilia(ctx, 'fam_krona_soldavel_te')).toHaveLength(1);
+    expect(porFamilia(ctx, 'fam_pvc_soldavel_te')).toHaveLength(1);
     expect(problemas(ctx)).toEqual([]);
   });
 });

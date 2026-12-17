@@ -4,7 +4,7 @@ import { diagnosticarRede } from './diagnosticoRede.ts';
 
 /* "Verificar rede" com o catálogo da série (ficha catálogo): encontro sem peça e peça gravada fora da série. */
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 
 function familiaTubo(): Familia {
   return {
@@ -48,7 +48,7 @@ describe('diagnosticarRede com catálogo', () => {
   });
 
   it('peça gravada fora da série (tê DN 250) também aparece com o motivo', () => {
-    const te: Component = { ...tubo('te', 0), familyId: 'fam_krona_esgoto_te', values: { DN: 250 } };
+    const te: Component = { ...tubo('te', 0), familyId: 'fam_pvc_esgoto_te', values: { DN: 250 } };
     const lista = diagnosticarRede(projeto([te]));
     const semPeca = lista.filter((d) => d.codigo === 'conexao_sem_peca');
     expect(semPeca).toEqual([

@@ -36,14 +36,14 @@ describe('Etiquetar todos: categorias MEP', () => {
   beforeEach(() => { useUi.setState({ options: DEFAULT_OPTIONS }); });
 
   it('conta tomada, interruptor, luminária, quadro, caixa, eletroduto, tubo e louça pelos componentes da vista', () => {
-    const p = iniciar(['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luz_plafon', 'fam_quadro_distribuicao_eletrico', 'fam_caixa_4x2', 'fam_eletroduto_rigido', 'fam_krona_esgoto_tubo_corte', 'fam_vaso_sanitario']);
+    const p = iniciar(['fam_tomada_2p_t', 'fam_interruptor_simples', 'fam_luz_plafon', 'fam_quadro_distribuicao_eletrico', 'fam_caixa_4x2', 'fam_eletroduto_rigido', 'fam_pvc_esgoto_tubo_corte', 'fam_vaso_sanitario']);
     componente(p, 't1', 'fam_tomada_2p_t');
     componente(p, 'i1', 'fam_interruptor_simples');
     componente(p, 'l1', 'fam_luz_plafon');
     componente(p, 'q1', 'fam_quadro_distribuicao_eletrico');
     componente(p, 'c1', 'fam_caixa_4x2');
     componente(p, 'e1', 'fam_eletroduto_rigido');
-    componente(p, 'tu1', 'fam_krona_esgoto_tubo_corte');
+    componente(p, 'tu1', 'fam_pvc_esgoto_tubo_corte');
     componente(p, 'v1', 'fam_vaso_sanitario');
     const counts = untaggedCountsByCategory();
     expect(counts).toMatchObject({

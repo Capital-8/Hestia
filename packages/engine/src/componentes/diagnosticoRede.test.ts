@@ -122,8 +122,8 @@ describe('diagnosticarRede: ponta dentro da bolsa (ficha P2, famílias da Krona)
   // Tubo DN 100 (bolsa A em z = 0 saindo para −Z; ponta B em z = L) e joelho 90° DN 100 (bolsa A em z = −(Z + B), saindo para −Z).
   // Instâncias sem rotação: o eixo do tubo e o do braço A do joelho são ambos Z. Montagem: a ponta B do tubo entra na bolsa A
   // do joelho, 45 mm (profundidade B do joelho DN 100) para dentro da abertura.
-  const tubo = BIBLIOTECA_MEP.find((f) => f.id === 'fam_krona_esgoto_tubo');
-  const joelho = BIBLIOTECA_MEP.find((f) => f.id === 'fam_krona_esgoto_joelho90');
+  const tubo = BIBLIOTECA_MEP.find((f) => f.id === 'fam_pvc_esgoto_tubo');
+  const joelho = BIBLIOTECA_MEP.find((f) => f.id === 'fam_pvc_esgoto_joelho90');
   if (!tubo || !joelho) throw new Error('famílias da Krona ausentes');
   const comTipo = (c: Component, tipoId: string): Component => ({ ...c, typeId: tipoId });
   // A ligação B do tubo mede L mm do tubo (L padrão do tipo: 1000). Posicionamos o tubo em z = zt (m) com bolsa em zt.

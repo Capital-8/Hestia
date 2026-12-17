@@ -8,8 +8,8 @@ import { pickSection, pickSectionLigacao } from './pick.ts';
 function cenaMep(): { p: Project; tuboId: string; curvaId: string; portaLivre: [number, number, number] } {
   const p = createEmptyProject('m21');
   const lv = p.levels[0]!.id;
-  const fTubo = familiaDaBiblioteca('fam_krona_esgoto_tubo_corte')!;
-  const fCurva = familiaDaBiblioteca('fam_krona_esgoto_curva90_longa')!;
+  const fTubo = familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte')!;
+  const fCurva = familiaDaBiblioteca('fam_pvc_esgoto_curva90_longa')!;
   aplicar(p, { type: 'upsertFamily', family: structuredClone(fTubo) });
   aplicar(p, { type: 'upsertFamily', family: structuredClone(fCurva) });
   const tubo = trechoDeTubo([1, 2, 0.8], [3, 2, 0.8], fTubo, 100, { id: 'tubo1', levelId: lv })!;

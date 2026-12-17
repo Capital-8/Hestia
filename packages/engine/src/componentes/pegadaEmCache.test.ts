@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { pegadaDoComponente } from './instancia.ts';
 import { resolverComponente } from './instancia.ts';
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 
 function projeto(): Project {
   const base = createEmptyProject('t');

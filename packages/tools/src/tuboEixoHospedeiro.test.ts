@@ -120,7 +120,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
     });
     ctx.store.exec({ type: 'addSlab', slab: laje });
 
-    ctx.options.componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.options.componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     opcoesTubo.dn = 25;
     opcoesTubo.z = 0;
 
@@ -210,7 +210,7 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
       sag: 0.8284,
     });
     ctx.store.exec({ type: 'addWall', wall: paredeCurva90 });
-    ctx.options.componentFamilyId = 'fam_krona_soldavel_tubo_corte';
+    ctx.options.componentFamilyId = 'fam_pvc_soldavel_tubo_corte';
     opcoesTubo.dn = 25;
     opcoesTubo.z = 0.6;
     const rig = new TuboTool(ctx.env);
@@ -219,12 +219,12 @@ describe('Iniciar na porta e seguir eixo de parede inclinada, curva, viga e laje
     clickAt(rig, 14, 0);
 
     const tubosRig = Object.values(ctx.store.project.elements).filter(
-      (e): e is Component => isComponent(e) && e.familyId === 'fam_krona_soldavel_tubo_corte',
+      (e): e is Component => isComponent(e) && e.familyId === 'fam_pvc_soldavel_tubo_corte',
     );
     expect(tubosRig).toHaveLength(2);
     expect(
       Object.values(ctx.store.project.elements).some(
-        (e) => isComponent(e) && (e.familyId === 'fam_krona_soldavel_joelho45' || e.familyId === 'fam_krona_soldavel_joelho90'),
+        (e) => isComponent(e) && (e.familyId === 'fam_pvc_soldavel_joelho45' || e.familyId === 'fam_pvc_soldavel_joelho90'),
       ),
     ).toBe(true);
     expect(errosDeRede(ctx.store.project)).toEqual([]);

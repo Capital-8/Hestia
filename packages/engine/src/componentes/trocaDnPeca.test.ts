@@ -17,10 +17,10 @@ import { planejarTrocaDeDnDaPeca } from './trocaDnPeca.ts';
 
 /* Trocar o DN de uma peça em linha (registro, tê, joelho): o tubo mantém o DN, a peça muda e entram reduções dos dois lados. */
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED = 'fam_krona_soldavel_luva_reducao';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED = 'fam_pvc_soldavel_luva_reducao';
 const GAVETA = 'fam_agua_fria_registro_gaveta';
-const JOELHO = 'fam_krona_soldavel_joelho90';
+const JOELHO = 'fam_pvc_soldavel_joelho90';
 
 function garantirFamilia(store: ProjectStore, id: Id) {
   const fam = store.project.componentFamilies?.[id] ?? familiaDaBiblioteca(id);
@@ -190,7 +190,7 @@ describe('trocar o DN de uma peça em linha (o tubo mantém o DN)', () => {
 
   it('tê DN 25 → DN 32 com três tubos DN 25: uma redução por lado e nenhuma ponta solta', () => {
     const { store, pecaId, tubos } = criarTeEntreTresTubos(
-      'fam_krona_soldavel_te',
+      'fam_pvc_soldavel_te',
       25,
       [2, 2, 1],
       [[-1, 0, 0], [1, 0, 0], [0, 1, 0]],
@@ -216,7 +216,7 @@ describe('trocar o DN de uma peça em linha (o tubo mantém o DN)', () => {
 
   it('peça de bitola composta (tê de redução) é recusada com motivo, em vez de virar um tê comum', () => {
     const store = new ProjectStore(createEmptyProject('teste-dn2'));
-    const fam = familiaDaBiblioteca('fam_krona_esgoto_te_reducao')!;
+    const fam = familiaDaBiblioteca('fam_pvc_esgoto_te_reducao')!;
     store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
     store.exec({
       type: 'addComponent',

@@ -4,7 +4,7 @@ import { nosSemPeca } from './conexoesDoCatalogo.ts';
 
 /* Encontros de tubo sem peça (ficha catálogo): duas pontas abertas no mesmo ponto e a série sem a conexão. */
 
-const TUBO = 'fam_krona_esgoto_tubo_corte';
+const TUBO = 'fam_pvc_esgoto_tubo_corte';
 
 /** Família de tubo de teste com as duas pontas no eixo X (0 e 1000 mm), sob o id do tubo de esgoto real para achar o tipo. */
 function familia(dn: number): Familia {

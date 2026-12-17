@@ -11,7 +11,7 @@ import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 
 /* Catálogo de conexões por série (ficha catálogo): peça única, combinação e motivo estruturado com o nome da peça. */
 
-const ESGOTO = 'fam_krona_esgoto_tubo_corte';
+const ESGOTO = 'fam_pvc_esgoto_tubo_corte';
 const cat = (serie: CatalogoDaSerie) => serie;
 
 describe('dados do catálogo', () => {

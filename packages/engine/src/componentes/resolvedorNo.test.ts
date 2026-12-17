@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { resolverNo, type EntradaNo, type SolucaoNo, type TrechoNo } from './resolvedorNo.ts';
 import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 
-const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'krona_esgoto')!;
-const soldavel = TIPOS_TUBULACAO.find((t) => t.id === 'krona_soldavel')!;
+const esgoto = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_esgoto')!;
+const soldavel = TIPOS_TUBULACAO.find((t) => t.id === 'pvc_soldavel')!;
 const graus = (g: number): [number, number, number] => [Math.cos((g * Math.PI) / 180), Math.sin((g * Math.PI) / 180), 0];
 const tr = (direcao: [number, number, number], dn: number): TrechoNo => ({ direcao, dn });
 
@@ -90,7 +90,7 @@ describe('resolverNo: encontro de dois trechos', () => {
   it('bitola fora da lista do tipo', () => {
     const s = falha(resolverNo(encontro(esgoto, 90, 60)));
     expect(s.codigo).toBe('bitola_fora_da_lista');
-    expect(s.motivo).toBe('DN 60 não existe na linha esgoto da Krona. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
+    expect(s.motivo).toBe('DN 60 não existe na linha esgoto PVC. Bitolas: 40, 50, 75, 100, 150, 200, 250.');
     expect(falha(resolverNo(encontro(soldavel, 90, 32, 33))).codigo).toBe('bitola_fora_da_lista');
   });
   it('tipo sem luva: colinear do mesmo DN é direto', () => {

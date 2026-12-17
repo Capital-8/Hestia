@@ -6,7 +6,7 @@ import { comprimento, derivado, nova } from './novosApoio.ts';
 /*
  * Apoio da tubulação de água fria em PVC soldável (ficha F2, ADR 0061). O diâmetro nominal (DN, mm) é o diâmetro EXTERNO do
  * tubo soldável. Espessura de parede, comprimento do encaixe (bolsa) e tabelas de caixa vêm de valores por DN que são RAZOÁVEIS,
- * não confirmados em norma (NBR 5648 / NBR 15939) nem em catálogo de fabricante. Cada um tem o comentário CONFERIR.
+ * não confirmados em norma técnica nem em catálogo de fabricante. Cada um tem o comentário CONFERIR.
  * Eixos: o tubo reto cresce em +Z local; a ponta A fica na origem e aponta para −Z; a ponta B fica em z = L e aponta para +Z.
  */
 

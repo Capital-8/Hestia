@@ -112,7 +112,7 @@ describe('desempenho das ações da vistoria (menos de 300 ms)', () => {
     const montar = (id: string): { store: ProjectStore; env: AmbienteTroca } => {
       const store = new ProjectStore(createEmptyProject(id));
       const fReg = familiaDaBiblioteca('fam_agua_fria_registro_gaveta')!;
-      const fTubo = familiaDaBiblioteca('fam_krona_soldavel_tubo_corte')!;
+      const fTubo = familiaDaBiblioteca('fam_pvc_soldavel_tubo_corte')!;
       for (const f of [fReg, fTubo]) store.exec({ type: 'upsertFamily', family: structuredClone(f) });
       const centro: [number, number, number] = [2, 1, 1];
       const dirA: [number, number, number] = [-1, 0, 0];

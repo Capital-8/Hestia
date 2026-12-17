@@ -4,7 +4,7 @@ import { tipoDaFamiliaDeTubo } from './tiposTubulacao.ts';
 
 /* Encontro/derivação com o catálogo da série (ficha catálogo): o aviso do motor passa a nomear a peça que faltou. */
 
-const regras = tipoDaFamiliaDeTubo('fam_krona_esgoto_tubo_corte')!.regras;
+const regras = tipoDaFamiliaDeTubo('fam_pvc_esgoto_tubo_corte')!.regras;
 const tr = (a: [number, number, number], b: [number, number, number], dn: number) => ({ a, b, dn });
 
 describe('avaliarDerivacao com catálogo', () => {

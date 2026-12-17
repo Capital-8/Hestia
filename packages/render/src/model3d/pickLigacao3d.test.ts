@@ -8,7 +8,7 @@ describe('M21 — pickLigacao3d no 3D', () => {
   it('seleciona ligação dentro da tolerância em pixels e respeita ocultar/bloquear', () => {
     const p = createEmptyProject('m21-3d');
     const lv = p.levels[0]!.id;
-    const fTubo = familiaDaBiblioteca('fam_krona_esgoto_tubo_corte')!;
+    const fTubo = familiaDaBiblioteca('fam_pvc_esgoto_tubo_corte')!;
     aplicar(p, { type: 'upsertFamily', family: structuredClone(fTubo) });
     const tubo = trechoDeTubo([0, 0, 1], [2, 0, 1], fTubo, 100, { id: 'tubo_3d', levelId: lv })!;
     aplicar(p, { type: 'addComponent', component: tubo });

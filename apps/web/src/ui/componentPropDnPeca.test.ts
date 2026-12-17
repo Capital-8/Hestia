@@ -5,8 +5,8 @@ import { pecaComDn, trocarDnPeloPainel, trocarTipoPeloPainel } from './component
 
 /* Painel de propriedades: editar o DN de uma peça em linha passa pelo motor de rede (tubo mantém o DN e entram reduções). */
 
-const SOL = 'fam_krona_soldavel_tubo_corte';
-const RED = 'fam_krona_soldavel_luva_reducao';
+const SOL = 'fam_pvc_soldavel_tubo_corte';
+const RED = 'fam_pvc_soldavel_luva_reducao';
 const GAVETA = 'fam_agua_fria_registro_gaveta';
 
 function fixture(): { store: ProjectStore; peca: Component; tuboA: Id; tuboB: Id } {

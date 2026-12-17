@@ -37,11 +37,11 @@ beforeEach(() => {
   });
 });
 
-afterEach(() => { vi.unstubAllGlobals(); definirAlinhamentoExcentrica('fam_krona_esgoto_tubo_corte', 'fundo'); useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: undefined } })); });
+afterEach(() => { vi.unstubAllGlobals(); definirAlinhamentoExcentrica('fam_pvc_esgoto_tubo_corte', 'fundo'); useUi.setState((s) => ({ options: { ...s.options, componentFamilyId: undefined } })); });
 
 describe('seletor de alinhamento da excêntrica no painel do Tubo', () => {
   it('esgoto da Krona: mostra o seletor com Fundo selecionado por padrão', () => {
-    escolher('fam_krona_esgoto_tubo_corte');
+    escolher('fam_pvc_esgoto_tubo_corte');
     const h = html();
     expect(h).toContain('Alinh. excêntrica');
     expect(h).toContain('id="place-tubo-alinhamento"');
@@ -50,13 +50,13 @@ describe('seletor de alinhamento da excêntrica no painel do Tubo', () => {
   });
 
   it('com o tipo em topo, o seletor mostra Topo', () => {
-    escolher('fam_krona_esgoto_tubo_corte');
-    definirAlinhamentoExcentrica('fam_krona_esgoto_tubo_corte', 'topo');
+    escolher('fam_pvc_esgoto_tubo_corte');
+    definirAlinhamentoExcentrica('fam_pvc_esgoto_tubo_corte', 'topo');
     expect(html()).toMatch(/<option value="topo" selected="">Topo<\/option>/);
   });
 
   it('soldável da Krona (luva de redução concêntrica): sem o seletor', () => {
-    escolher('fam_krona_soldavel_tubo_corte');
+    escolher('fam_pvc_soldavel_tubo_corte');
     expect(html()).not.toContain('Alinh. excêntrica');
   });
 

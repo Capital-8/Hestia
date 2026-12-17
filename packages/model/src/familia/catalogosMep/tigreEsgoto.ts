@@ -1,9 +1,9 @@
 import { catalogoComum, tabelaComum, TIGRE_FABRICANTE } from './tigreComum.ts';
 
 /*
- * Tigre, esgoto predial: tubos das séries normal e reforçada (fichas técnicas em PDF, texto do pdftotext).
+ * Esgoto predial: tubos das séries normal e reforçada (fichas técnicas em PDF, texto do pdftotext).
  * Transcrição MANUAL, número a número. Conexões destas fichas ficaram de fora: os títulos das tabelas não aparecem
- * no texto extraído (ver o README de catálogos, seção Tigre). Todo item nasce CONFERIR.
+ * no texto extraído. Todo item nasce CONFERIR.
  */
 
 const TUBO_COLUNAS = {
@@ -20,7 +20,7 @@ const NORMAL_FONTE = {
   fabricante: TIGRE_FABRICANTE,
   documento: 'Ficha Técnica Linha Esgoto Série Normal',
   edicao: 'impressa como 03/2015 (URL de 2023)',
-  url: 'https://tigresite.s3.amazonaws.com/2023/07/FT_Esgoto-Serie-Normal_2023_final_compressed-1.pdf',
+  url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
   sha256: 'c9bd25d62ec26433b4c956f07b182f92e8c1ce2c5d962e58a429ee2bab45d43e',
 };
 
@@ -28,13 +28,13 @@ const REFORCADA_FONTE = {
   fabricante: TIGRE_FABRICANTE,
   documento: 'Ficha Técnica Esgoto Série Reforçada',
   edicao: 'impressa como 02/2015',
-  url: 'https://tigresite.s3.amazonaws.com/fichastecnica/fichas/default/files/produtos/ficha-tecnica/Esgoto Série Reforçada_2015.pdf',
+  url: 'catálogo técnico do fabricante (PDF no arquivo do projeto)',
   sha256: '15e0948b9a72b9d21e30df72805687336d148c3236adeee6d60884732e505c35',
 };
 
 export const TIGRE_ESGOTO_NORMAL = catalogoComum({
-  id: 'catalogo_tigre_esgoto_normal',
-  nome: 'Tigre Esgoto Série Normal',
+  id: 'catalogo_esgoto_serie_normal',
+  nome: 'Esgoto Série Normal',
   dominio: 'esgoto',
   fonte: NORMAL_FONTE,
   itens: [
@@ -74,8 +74,8 @@ export const TIGRE_ESGOTO_NORMAL = catalogoComum({
 });
 
 export const TIGRE_ESGOTO_REFORCADA = catalogoComum({
-  id: 'catalogo_tigre_esgoto_reforcada',
-  nome: 'Tigre Esgoto Série Reforçada',
+  id: 'catalogo_esgoto_serie_reforcada',
+  nome: 'Esgoto Série Reforçada',
   dominio: 'esgoto',
   fonte: REFORCADA_FONTE,
   itens: [

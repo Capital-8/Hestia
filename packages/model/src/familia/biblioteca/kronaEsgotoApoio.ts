@@ -8,7 +8,7 @@ import { comprimento, derivado, nova } from './novosApoio.ts';
 import { SISTEMA_ESGOTO } from './tuboEsgotoApoio.ts';
 
 /*
- * Apoio das famílias de esgoto construídas DIRETO do catálogo da Krona (fichas P3 e P4). Nenhuma medida é escrita aqui: cada
+ * Apoio das famílias de esgoto construídas do catálogo de referência (fichas P3 e P4). Nenhuma medida é escrita aqui: cada
  * parâmetro derivado é uma `busca(chave, ...)` gerada da tabela do catálogo (`catalogosMep/kronaEsgoto.ts`), então corrigir ou
  * trocar o catálogo corrige a família. Estado dos dados: CONFERIR (ver docs/familias-parametricas/catalogos/README.md).
  *
@@ -22,7 +22,7 @@ export const MATERIAL_KRONA_ESGOTO = 'mat_pvc';
 
 export function itemCatalogo(id: string): ItemCatalogo {
   const it = [...KRONA_ESGOTO.itens, ...KRONA_SOLDAVEL.itens].find((i) => i.id === id);
-  if (!it) throw new Error(`Catálogo da Krona: item “${id}” não existe`);
+  if (!it) throw new Error(`Catálogo de referência: item “${id}” não existe`);
   return it;
 }
 
@@ -124,7 +124,7 @@ export function parametrosDoItem(item: ItemCatalogo): Parametro[] {
   const ler = chave === 'DN' ? buscaDaColuna : buscaPorCodigo;
   const params = Object.keys(item.colunas).map((c) => {
     const expr = ler(item, c, chave);
-    if (!expr) throw new Error(`Catálogo da Krona: coluna ${c} sem valores em “${item.id}”`);
+    if (!expr) throw new Error(`Catálogo de referência: coluna ${c} sem valores em “${item.id}”`);
     return derivado(c, NOMES[c] ?? c, expr);
   });
   if (item.colunas.Aext !== undefined && item.colunas.e === undefined) params.push(derivado('e', 'Espessura da parede ((A − D) / 2; CONFERIR)', '(Aext - Db) / 2'));
@@ -180,7 +180,7 @@ export interface DadosKrona {
   ligacoes: Ligacao[];
   ifc: NonNullable<Familia['ifc']>;
   caixa: Caixa;
-  /** Texto da origem das medidas na descrição; padrão: o catálogo da Krona. */
+  /** Texto da origem das medidas na descrição; padrão: o catálogo de referência. */
   fonte?: string;
   /** Disciplina da família; padrão `hidrossanitario`. */
   disciplina?: Familia['disciplina'];
@@ -196,7 +196,7 @@ export function familiaCatalogo(d: DadosKrona): Familia {
     nome: d.nome,
     categoria: d.categoria,
     disciplina: d.disciplina ?? 'hidrossanitario',
-    descricao: `${d.descricao} Medidas lidas de ${d.fonte ?? `catálogo da Krona (${d.item.serie}, página ${d.item.pagina ?? '?'})`}; estado: ${d.item.estado}. Geometria simplificada. Não afirma conformidade com norma.`,
+    descricao: `${d.descricao} Medidas lidas de ${d.fonte ?? `catálogo do fabricante (${d.item.serie}, página ${d.item.pagina ?? '?'})`}; estado: ${d.item.estado}. Geometria simplificada. Não afirma conformidade com norma.`,
     parametros: [chave, ...parametrosDoItem(d.item), dimensaoCatalogo('L', 'Comprimento'), dimensaoCatalogo('A', 'Altura'), dimensaoCatalogo('P', 'Profundidade')],
     pecas: [],
     conectores: [],
@@ -217,7 +217,7 @@ export interface SpecCatalogo {
   ifc: NonNullable<Familia['ifc']>;
 }
 
-/** Material visual de cada linha de produto (cor do PVC da Krona: esgoto branco, reforçado bege, soldável marrom). */
+/** Material visual de cada linha de produto (cor do PVC: esgoto branco, reforçado bege, soldável marrom). */
 export const MATERIAL_POR_SERIE: Readonly<Record<SerieCatalogo, string>> = { normal: 'mat_pvc_branco', reforcada: 'mat_pvc_bege', soldavel: 'mat_pvc_marrom' };
 
 /** Corpos com o material trocado (a receita traz o apelido genérico `mat_pvc`). */

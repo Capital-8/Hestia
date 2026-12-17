@@ -5,11 +5,11 @@ import { opcoesTubo } from './tuboTool.ts';
 import { clickAt, makeEnv, tool } from './testEnv.ts';
 import { aplicarReaplicarTipo, aplicarTrocaDePeca, opcoesDeTrocaComum } from './trocaPecaAplicar.ts';
 
-const ESG_KRONA = 'fam_krona_esgoto_tubo_corte';
-const JOELHO = 'fam_krona_esgoto_joelho90';
-const CURVA = 'fam_krona_esgoto_curva90_longa';
-const TE = 'fam_krona_esgoto_te';
-const JUNCAO = 'fam_krona_esgoto_juncao45';
+const ESG_KRONA = 'fam_pvc_esgoto_tubo_corte';
+const JOELHO = 'fam_pvc_esgoto_joelho90';
+const CURVA = 'fam_pvc_esgoto_curva90_longa';
+const TE = 'fam_pvc_esgoto_te';
+const JUNCAO = 'fam_pvc_esgoto_juncao45';
 
 const semErrosRede = (p: ReturnType<typeof makeEnv>['store']['project']) =>
   diagnosticarRede(p).filter((d) =>
@@ -134,7 +134,7 @@ describe('trocaPecaAplicar (M11)', () => {
     const idB = fTubo.ligacoes![1]!.id;
     store.exec({ type: 'connectComponents', a: 'j1', ligacaoA: pos.ligacoes[0]!, b: 't1', ligacaoB: idB });
     store.exec({ type: 'connectComponents', a: 'j1', ligacaoA: pos.ligacoes[1]!, b: 't2', ligacaoB: idA });
-    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'krona_esgoto', edicao: { regras: { curva90: CURVA } } });
+    store.exec({ type: 'setTipoTubulacaoEdicao', tipoId: 'pvc_esgoto', edicao: { regras: { curva90: CURVA } } });
 
     const env = { project: () => store.project, exec: (c: Parameters<typeof store.exec>[0]) => store.exec(c), transaction: (l: string, fn: () => void) => store.transaction(l, fn), say: () => {}, done: () => {}, levelId: () => lv, selection: () => ['t1'], setSelection: () => {}, gridStep: () => 0.1, metersPerPixel: () => 0.01, options: () => ({} as never) };
     const snap = JSON.stringify(store.project);

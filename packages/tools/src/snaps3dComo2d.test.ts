@@ -17,7 +17,7 @@ import { isComponent } from '@hestia/model';
  * Cenário: sala de paredes 6 x 4 no térreo; uma parede transversal em x = 2; um piso isolado em (8..10, 0..3); lv_1 = 3 m.
  */
 
-const FAMILIA = 'fam_krona_soldavel_tubo_corte';
+const FAMILIA = 'fam_pvc_soldavel_tubo_corte';
 
 /** Câmera oblíqua de teste: x para a direita, y para cima na tela, z também sobe (0,4 por metro). `mpp` = metros por pixel. */
 function tela(mpp: number, cursor: readonly [number, number, number]): Tela3DInfo {

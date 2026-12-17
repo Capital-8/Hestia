@@ -12,7 +12,7 @@ import { comComponente, ID_TUBO_AQUI } from './componenteMenu.ts';
  * que ativa a ferramenta já com a origem na porta livre ou no meio do tubo clicado.
  */
 
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const CAIXA = 'fam_eletrica_caixa_4x4';
 
 const ctxCom = (kinds: string[], lang: 'pt' | 'en' = 'pt'): ContextMenuCtx => ({
@@ -85,7 +85,7 @@ describe('comando "Criar tubo a partir daqui"', () => {
     expect(opcoesTubo.z).toBeCloseTo(0.5, 6);
     estado.tool.move(P(2, 2));
     estado.tool.click(P(2, 2));
-    const tes = Object.values(store.project.elements).filter((e) => isComponent(e) && e.familyId === 'fam_krona_esgoto_te');
+    const tes = Object.values(store.project.elements).filter((e) => isComponent(e) && e.familyId === 'fam_pvc_esgoto_te');
     expect(tes).toHaveLength(1);
   });
 

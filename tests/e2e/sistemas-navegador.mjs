@@ -36,9 +36,9 @@ const cena = await page.evaluate(() => {
   const nivel = window.__hestia.useUi.getState().levelId;
   const comp = (id, familyId, x, y) => ({ id, kind: 'component', familyId, typeId: null, levelId: nivel, x, y, z: 0, rotation: 0, mirrored: false, mark: '' });
   const pecas = [
-    comp('tA', 'fam_krona_esgoto_tubo', 0, 0),
-    comp('jo', 'fam_krona_esgoto_joelho90', 1, 0),
-    comp('tB', 'fam_krona_esgoto_tubo', 1, 1),
+    comp('tA', 'fam_pvc_esgoto_tubo', 0, 0),
+    comp('jo', 'fam_pvc_esgoto_joelho90', 1, 0),
+    comp('tB', 'fam_pvc_esgoto_tubo', 1, 1),
     comp('cx', 'fam_caixa_passagem', 3, 0),
     comp('ed', 'fam_eletroduto_rigido', 2, 0),
     comp('to', 'fam_tomada_2p_t', 4, 0),
@@ -58,8 +58,8 @@ const cena = await page.evaluate(() => {
   const sis = 'sis_esg';
   const conecta = (a, la, b, lb, sistemaId) => e.exec({ type: 'connectComponents', a, ligacaoA: la, b, ligacaoB: lb, ...(sistemaId ? { sistemaId } : {}) });
   try {
-    conecta('tA', ligDe('fam_krona_esgoto_tubo')[1], 'jo', ligDe('fam_krona_esgoto_joelho90')[0], sis);
-    conecta('jo', ligDe('fam_krona_esgoto_joelho90')[1], 'tB', ligDe('fam_krona_esgoto_tubo')[0], sis);
+    conecta('tA', ligDe('fam_pvc_esgoto_tubo')[1], 'jo', ligDe('fam_pvc_esgoto_joelho90')[0], sis);
+    conecta('jo', ligDe('fam_pvc_esgoto_joelho90')[1], 'tB', ligDe('fam_pvc_esgoto_tubo')[0], sis);
   } catch (err) { return { erro: 'esgoto: ' + err.message }; }
   const eletro = ligDe('fam_eletroduto_rigido');
   const caixa = ligDe('fam_caixa_passagem');

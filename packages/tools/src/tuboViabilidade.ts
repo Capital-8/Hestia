@@ -45,7 +45,7 @@ function familiaDaConexao(p: Project, id: string): Familia | undefined {
   return p.componentFamilies?.[id] ?? familiaDaBiblioteca(id) ?? undefined;
 }
 
-/** Diâmetro externo (mm) da peça do tubo: o parâmetro `De` da família (Krona) ou, sem ele, o DN. */
+/** Diâmetro externo (mm) da peça do tubo: o parâmetro `De` da família ou, sem ele, o DN. */
 export function diametroExterno(familia: Familia, dn: number): number {
   const de = resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).env.De;
   return typeof de === 'number' && de > 0 ? de : dn;

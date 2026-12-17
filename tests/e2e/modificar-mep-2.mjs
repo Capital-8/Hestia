@@ -18,7 +18,7 @@ page.on('console', (m) => { if (m.type() === 'error' && !/status of 404|Failed t
 page.on('pageerror', (e) => erros.push(`[pageerror] ${e.message}`));
 const rep = makeReporter();
 const shot = (n) => page.screenshot({ path: `${OUT}/${n}.png` });
-const ESG = 'fam_krona_esgoto_tubo_corte';
+const ESG = 'fam_pvc_esgoto_tubo_corte';
 const ETUBO = 'fam_krona_eletrica_tubo_corte';
 const CORR = 'fam_tigre_tigreflex_amarelo';
 const comps = () => page.evaluate(() => Object.values(window.__hestia.editor.store.project.elements).filter((e) => e.kind === 'component').map((e) => ({ id: e.id, f: e.familyId, DN: e.values?.DN, L: e.values?.L, x: e.x, y: e.y, z: e.z })));

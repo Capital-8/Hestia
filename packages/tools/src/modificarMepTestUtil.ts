@@ -8,8 +8,8 @@ import type { PointerInfo } from './types.ts';
 
 /* Apoio dos testes da ficha F6a (ferramentas da aba Modificar sobre tubo e eletroduto): redes de exemplo e gestos. Não é exportado no índice. */
 
-export const ESG = 'fam_krona_esgoto_tubo_corte';
-export const SOL = 'fam_krona_soldavel_tubo_corte';
+export const ESG = 'fam_pvc_esgoto_tubo_corte';
+export const SOL = 'fam_pvc_soldavel_tubo_corte';
 export const ELE = FAMILIA_ELETRODUTO;
 export const COR = 'fam_eletroduto_corrugado_amarelo';
 export type Ctx = ReturnType<typeof makeEnv>;

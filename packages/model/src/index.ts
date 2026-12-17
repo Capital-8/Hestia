@@ -139,6 +139,7 @@ export * from './annotationFamilies.ts';
 export * from './terrainLotFamilies.ts';
 export * from './terrainTipo.ts';
 export * from './terrainMaterial.ts';
+export * from './migrarIdsHidraulica.ts';
 export * from './cotasBase.ts';
 export * from './tagText.ts';
 export * from './marks.ts';

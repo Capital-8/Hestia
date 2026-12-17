@@ -34,7 +34,7 @@ beforeEach(() => {
     setItem: (k: string, v: string) => void memoria.set(k, v),
     removeItem: (k: string) => void memoria.delete(k),
   });
-  escolher('fam_krona_esgoto_tubo_corte');
+  escolher('fam_pvc_esgoto_tubo_corte');
 });
 
 afterEach(() => {

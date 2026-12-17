@@ -84,7 +84,7 @@ describe('catálogos Tigre (ficha D5): carga e fonte', () => {
   it('os ids de catálogo são únicos e não colidem com os da Krona', () => {
     const ids = CATALOGOS.map((c) => c.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids.every((id) => id.startsWith('catalogo_tigre_') || id.startsWith('catalogo_eletroduto_corrugado_') || id === 'catalogo_caixa_passagem_parede')).toBe(true);
+    expect(ids.every((id) => id.startsWith('catalogo_esgoto_serie_') || id.startsWith('catalogo_agua_fria_') || id.startsWith('catalogo_eletroduto_corrugado_') || id === 'catalogo_caixa_passagem_parede')).toBe(true);
   });
 
   it('os ids de item são únicos dentro de cada catálogo', () => {
