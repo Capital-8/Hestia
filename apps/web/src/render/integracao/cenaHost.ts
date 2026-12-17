@@ -21,6 +21,7 @@ import {
   type RenderCamera,
   type RenderSettings,
   type SceneEntity,
+  type SceneMesh,
   type SceneSnapshot,
   type StillFormat,
 } from '@hestia/plugin-api';
@@ -44,6 +45,8 @@ import { visibilityOf } from '../../editor/viewVisibility.ts';
 import { baseAtual, carregarCatalogo, catalogoEmCache } from '../../editor/texturasOnline.ts';
 import { buildSceneContent } from '../../plugins/sceneExport.ts';
 import { CacheExtracaoCena } from '../../plugins/cacheExtracaoCena.ts';
+import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
+import { criarClienteCena, type ClienteCena } from './cenaWorker.ts';
 import { emDesktopComRender } from '../portaTauri.ts';
 import { avisoDeTexturaDeBloco, texturaLocalDeBloco } from './texturasBlocos.ts';
 import { completarMapasDaBiblioteca, imagemUsaCatalogo } from './complementosTextura.ts';
@@ -153,14 +156,48 @@ export function terrenoDaCena(
 
 /** Cena do projeto para `scene.snapshot`/`definirCena`. Nunca lança: projeto vazio vira cena vazia. */
 export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapshot {
+  return montarCena(p, opcoes, estadoDaVistaDeRender(p), null);
+}
+
+/**
+ * Mesma cena de `montarCenaDoProjeto`, com a geometria extraída fora da thread principal quando há worker (`cenaWorker.ts`):
+ * a thread principal só junta materiais, blocos, luzes e texturas. Sem worker, ou se ele falhar, monta no caminho síncrono
+ * (o resultado é o mesmo). Rejeita com `ResolucaoCancelada` quando um pedido mais novo substituiu este: quem chama descarta.
+ */
+export async function montarCenaDoProjetoAsync(p: Project, opcoes: OpcoesCena, cliente: ClienteCena | null = clienteDaCena()): Promise<SceneSnapshot> {
+  const visibilidade = estadoDaVistaDeRender(p);
+  if (!cliente?.disponivel) return montarCena(p, opcoes, visibilidade, null);
+  let malhas: Map<string, SceneMesh>;
+  try {
+    malhas = await cliente.extrair(p, [...(visibilidade.ocultos ?? [])]);
+  } catch (e) {
+    if (e instanceof ResolucaoCancelada) throw e;
+    diag(`montarCena: worker de cena falhou (${e instanceof Error ? e.message : String(e)}); montando na thread principal`);
+    return montarCena(p, opcoes, visibilidade, null);
+  }
+  return montarCena(p, opcoes, visibilidade, malhas);
+}
+
+/** O cliente do worker de cena do app (criado na primeira vez; indisponível sem `Worker`). */
+let clientePadrao: ClienteCena | null = null;
+export function clienteDaCena(): ClienteCena {
+  clientePadrao ??= criarClienteCena();
+  return clientePadrao;
+}
+
+/** O worker de cena está ligado? Quando não, `montarCenaDoProjeto` (síncrono) é o caminho. */
+export function cenaEmWorkerDisponivel(): boolean {
+  return clienteDaCena().disponivel;
+}
+
+function montarCena(p: Project, opcoes: OpcoesCena, visibilidade: EstadoDaVista, malhas: ReadonlyMap<string, SceneMesh> | null): SceneSnapshot {
   contarCenaMontada();
   const t0 = agoraMs();
   // DV-72: o render não depende de a Vista 3D ter sido aberta; na abertura fria monta a cena headless.
   // W9: os blocos levam a textura embutida só no desktop (o cache de texturas é do app nativo); web/WASM fica congelado.
   // A5: a visibilidade da vista 3D (ocultos, categorias desligadas) vale para blocos e componentes da biblioteca.
   const projectId = opcoes.projectId && opcoes.projectId !== '' ? opcoes.projectId : `projeto:${p.name}`;
-  const visibilidade = estadoDaVistaDeRender(p);
-  const fonte = cenaFonte(p, visibilidade, projectId);
+  const fonte = malhas ? null : cenaFonte(p, visibilidade, projectId);
   const t1 = agoraMs();
   const texturas = texturasDaCena(p);
   const bruto = buildSceneContent(
@@ -171,6 +208,7 @@ export function montarCenaDoProjeto(p: Project, opcoes: OpcoesCena): SceneSnapsh
     {},
     visibilidade,
     cacheExtracao,
+    malhas ?? undefined,
   );
   // W56: `basica:` ganha normal/rugosidade do catálogo homônimo e dos `.webp` locais empacotados (só no desktop).
   const conteudo = completarMapasDaBiblioteca(bruto, p, { ...texturas, locais: emDesktopComRender() });

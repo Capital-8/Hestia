@@ -16,7 +16,7 @@ import { lerCena3D } from '../../editor/vista3dAoVivo.ts';
 import { cameraInicial } from '../camera/orbit.ts';
 import type { Relogio } from '../supervisor.ts';
 import { CacheDeCena, chaveDaCena, reutilizarCena } from './cacheCena.ts';
-import { chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto } from './cenaHost.ts';
+import { cenaEmWorkerDisponivel, chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto, montarCenaDoProjetoAsync } from './cenaHost.ts';
 import { diag } from './diagRender.ts';
 import { PreAquecimento, type FasePreAquecimento, type JanelaDeSaida, type SupervisorAquecivel } from './preAquecimento.ts';
 import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
@@ -146,26 +146,41 @@ export class AberturaQuente {
     const projeto = editor.project;
     const chave = this.chaveAtual();
     if (this.cache.obter(projeto, chave)) return;
-    try {
-      const cena = montarCenaDoProjeto(projeto, { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) });
-      this.cache.guardar(projeto, chave, cena);
-      // Pré-codifica em segundo plano o empacotamento binário para eliminar custo na abertura.
+    const opcoes = { camera: cameraInicial(null), revision: 1, projectId: projectIdDoProjeto(projeto) };
+    // Com worker de cena a geometria sai da thread principal; sem ele monta aqui, como antes.
+    if (!cenaEmWorkerDisponivel()) {
       try {
-        const pacote = encodeSceneSnapshotBinary(cena);
-        const bytes = pacote.frames.reduce((acc, f) => acc + f.byteLength, 0);
-        this.preCodificada = { projeto, chave, bytes };
-        diag(`pré-aquecimento: cena montada e pré-codificada (entidades=${cena.entities.length}, bytes=${bytes})`);
+        this.aquecerCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
       } catch {
-        diag(`pré-aquecimento: cena montada (entidades=${cena.entities.length})`);
+        // Sem cena no cache a abertura monta na hora; o pré-aquecimento não pode falhar por causa disso.
       }
-      // Texturas pendentes são CPU/IO: grava em segundo plano e deixa o cache com a cena completa.
-      void prepararTexturasDaCena(cena, projeto)
-        .then((pronta) => {
-          if (pronta !== cena && editor.project === projeto) this.cache.guardar(projeto, chave, pronta);
-        })
-        .catch(() => undefined);
-    } catch {
-      // Sem cena no cache a abertura monta na hora; o pré-aquecimento não pode falhar por causa disso.
+      return;
     }
+    montarCenaDoProjetoAsync(projeto, opcoes).then(
+      (cena) => {
+        // O projeto mudou enquanto montava: a cena já não vale para a chave de agora.
+        if (editor.project === projeto) this.aquecerCenaMontada(projeto, chave, cena);
+      },
+      () => undefined,
+    );
+  }
+
+  private aquecerCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    this.cache.guardar(projeto, chave, cena);
+    // Pré-codifica em segundo plano o empacotamento binário para eliminar custo na abertura.
+    try {
+      const pacote = encodeSceneSnapshotBinary(cena);
+      const bytes = pacote.frames.reduce((acc, f) => acc + f.byteLength, 0);
+      this.preCodificada = { projeto, chave, bytes };
+      diag(`pré-aquecimento: cena montada e pré-codificada (entidades=${cena.entities.length}, bytes=${bytes})`);
+    } catch {
+      diag(`pré-aquecimento: cena montada (entidades=${cena.entities.length})`);
+    }
+    // Texturas pendentes são CPU/IO: grava em segundo plano e deixa o cache com a cena completa.
+    void prepararTexturasDaCena(cena, projeto)
+      .then((pronta) => {
+        if (pronta !== cena && editor.project === projeto) this.cache.guardar(projeto, chave, pronta);
+      })
+      .catch(() => undefined);
   }
 }

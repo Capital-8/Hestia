@@ -12,6 +12,7 @@
  */
 
 import type { RenderCamera, SceneMaterial, SceneSnapshot, SceneTexture } from '@hestia/plugin-api';
+import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { cleanRenderSettings, renderSettingsHash } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_VIDEO,
@@ -24,6 +25,7 @@ import {
   resolverSlotInstancia,
   type Material,
   type OrigemMaterialElemento,
+  type Project,
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
@@ -82,7 +84,7 @@ import {
   registrarFimCaptura,
   registrarPreparoRender,
 } from './metricasRender.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { cenaEmWorkerDisponivel, formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
@@ -810,18 +812,39 @@ export class IntegracaoRenderView {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
       this.revisao += 1;
+      const revisao = this.revisao;
       const projeto = editor.project;
       const chave = this.abertura.chaveAtual();
-      const cena = montarCenaDoProjeto(projeto, {
+      const opcoes = {
         camera: this.store.cameraAtual(),
-        revision: this.revisao,
+        revision: revisao,
         projectId: projectIdDoProjeto(projeto),
-      });
-      // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
-      this.abertura.guardar(projeto, chave, cena);
-      this.publicarCena(cenaEnviavel(cena));
-      void this.prepararTexturas(cena);
+      };
+      // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
+      // montagem é a de sempre, síncrona e no mesmo instante.
+      if (!cenaEmWorkerDisponivel()) {
+        this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+        return;
+      }
+      void montarCenaDoProjetoAsync(projeto, opcoes).then(
+        (cena) => {
+          // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
+          if (!this.aberto || !this.store || this.revisao !== revisao) return;
+          this.publicarCenaMontada(projeto, chave, cena);
+        },
+        (erro) => {
+          if (erro instanceof ResolucaoCancelada) return;
+          diag(`cena: montagem falhou (${erro instanceof Error ? erro.message : String(erro)})`);
+        },
+      );
     }, this.intervaloCenaMs);
+  }
+
+  private publicarCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+    this.abertura.guardar(projeto, chave, cena);
+    this.publicarCena(cenaEnviavel(cena));
+    void this.prepararTexturas(cena);
   }
 
   /**
