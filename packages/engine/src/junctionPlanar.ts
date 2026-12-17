@@ -1,4 +1,4 @@
-import { boxOf, boxesOverlap, difference, multiPoints, type MultiPolygon } from '@hestia/geom';
+import { GradeDeCaixas, boxOf, boxesOverlap, difference, multiPoints, type MultiPolygon } from '@hestia/geom';
 import { layerPriority, type Layer } from '@hestia/model';
 
 /**
@@ -125,13 +125,17 @@ const BOX_PAD = 1e-6;
 export function resolveJunction(pieces: readonly PlanarPiece[]): ResolvedPrism[][] {
   // Caixa de cada camada: pré-filtro barato para o par não entrar no `difference` quando não há sobreposição em planta.
   const boxes = pieces.map((t) => (t.poly.length ? boxOf(multiPoints(t.poly)) : null));
+  // Vizinhança por grade: só as caixas que encostam entram no teste, na mesma ordem de antes.
+  const vizinhas = new GradeDeCaixas(boxes);
   return pieces.map((t, i) => {
     if (t.external) return [];
     const bi = boxes[i];
-    const winners = pieces.filter((c, j) => {
-      const bj = boxes[j];
-      return j !== i && bi && bj && boxesOverlap(bi, bj, BOX_PAD) && pairCuts(c, t) && zOverlaps(t, c) && winsOver(c.meta, t.meta) === true;
-    });
+    const winners = bi
+      ? vizinhas
+          .consulta(bi, BOX_PAD)
+          .filter((j) => j !== i && boxesOverlap(bi, boxes[j]!, BOX_PAD) && pairCuts(pieces[j]!, t) && zOverlaps(t, pieces[j]!) && winsOver(pieces[j]!.meta, t.meta) === true)
+          .map((j) => pieces[j]!)
+      : [];
     if (winners.length === 0) return [{ poly: t.poly, z0: t.z0, z1: t.z1 }];
     // Mesma grade de EPS_Z das alturas de parede (resolve.ts): alturas quase iguais não criam fatias minúsculas.
     const grade = (z: number): number => Math.round(z / Z_EPS) * Z_EPS;

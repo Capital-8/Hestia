@@ -14,6 +14,7 @@
  * do kernel lançar, ele é desativado para o resto da sessão e a operação é refeita em TypeScript.
  */
 import * as ts from './boolean.ts';
+import { componentesDaUniao } from './uniaoPorComponentes.ts';
 import {
   desativarKernel,
   ErroKernelV1,
@@ -137,6 +138,9 @@ function noKernel<T>(nome: NomeOperacao, op: (k: ImplKernel) => T, aoFalhar: () 
 export function union(...ms: MultiPolygon[]): MultiPolygon {
   const parts = ms.filter((m) => m.length > 0);
   if (parts.length === 0) return [];
+  // Operandos que não se tocam são resolvidos por componente (a união global é superlinear); o resultado é o mesmo.
+  const comps = componentesDaUniao(parts);
+  if (comps) return comps.flatMap((ix) => union(...ix.map((i) => parts[i]!)));
   return noKernel('union', (k) => k.uniao(parts), () => ts.union(...parts));
 }
 
@@ -160,6 +164,8 @@ const UNIAO_PESADA_VERTICES = 500;
 export function unionClipper(...ms: MultiPolygon[]): MultiPolygon {
   const parts = ms.filter((m) => m.length > 0);
   if (parts.length === 0) return [];
+  const comps = componentesDaUniao(parts);
+  if (comps) return comps.flatMap((ix) => unionClipper(...ix.map((i) => parts[i]!)));
   if (parts.length >= 3) {
     const tamanhos = parts.map(verticesDe);
     if (Math.max(...tamanhos) >= UNIAO_PESADA_VERTICES) {
