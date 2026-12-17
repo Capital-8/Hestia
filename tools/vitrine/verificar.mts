@@ -174,6 +174,7 @@ for (const lv of ['lv_0', 'lv_1']) {
 // ambientes: todos resolvem, todos têm porta (ou vão/separação aberta), quartos e salas com janela
 {
   const prob: string[] = [], semPorta: string[] = [], semJanela: string[] = [];
+  const ambientes: { nome: string; luz: boolean; precisa: boolean; seps: string[] }[] = [];
   const areas: Record<string, number> = {};
   for (const lv of ['lv_0', 'lv_1']) {
     const rs = resolveRooms(p, lv) as any[];
@@ -190,12 +191,26 @@ for (const lv of ['lv_0', 'lv_1']) {
       const seps = (p.levels.find((l) => l.id === lv)!.roomSeparators ?? []).filter((s: any) => pointInMulti({ x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 }, borda));
       const cortina = els.filter((w) => w.kind === 'wall' && w.typeId === 'wt_v_cortina' && w.levelId === lv && pointInMulti({ x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 }, borda));
       if (!doAmbiente.some((o) => o.kind === 'door') && seps.length === 0 && cortina.length === 0) semPorta.push(room.name);
-      if (/suíte|sala|estar|escritório|jantar|cozinha/i.test(room.name) && !/closet|banho|circulação/i.test(room.name) && !doAmbiente.some((o) => o.kind === 'window' || ((p.elements[o.hostId] as any).typeId?.startsWith('wt_v_ext') && p.openingTypes[o.typeId]!.glassMaterialId)) && cortina.length === 0) semJanela.push(room.name);
+      const luz = doAmbiente.some((o) => o.kind === 'window' || ((p.elements[o.hostId] as any).typeId?.startsWith('wt_v_ext') && p.openingTypes[o.typeId]!.glassMaterialId)) || cortina.length > 0;
+      const precisa = /suíte|sala|estar|escritório|jantar|cozinha/i.test(room.name) && !/closet|banho|circulação/i.test(room.name);
+      ambientes.push({ nome: room.name, luz, precisa, seps: seps.map((s: any) => s.id) });
     }
+    // Ambiente integrado (ligado por linha de separação, sem parede) recebe a luz do vizinho: basta que algum ambiente
+    // do mesmo grupo integrado tenha janela/porta envidraçada externa.
+    const grupoTemLuz = (ini: number): boolean => {
+      const vis = new Set([ini]); const fila = [ini];
+      while (fila.length) {
+        const a = ambientes[fila.pop()!]!; if (a.luz) return true;
+        ambientes.forEach((b, j) => { if (!vis.has(j) && b.seps.some((id) => a.seps.includes(id))) { vis.add(j); fila.push(j); } });
+      }
+      return false;
+    };
+    ambientes.forEach((a, i) => { if (a.precisa && !grupoTemLuz(i)) semJanela.push(a.nome); });
+    ambientes.length = 0;
   }
   chk('todos os ambientes resolvem (circuito fechado)', prob.length === 0, prob.length ? prob.join('; ') : `${Object.keys(areas).length} ambientes`);
   chk('todo ambiente com porta ou passagem', semPorta.length === 0, semPorta.length ? `sem porta: ${semPorta.join(', ')}` : 'ok (ambientes integrados ligados por linha de separação)');
-  chk('quartos e salas com janela/porta envidraçada externa', semJanela.length === 0, semJanela.length ? `sem: ${semJanela.join(', ')}` : 'ok');
+  chk('quartos e salas com janela/porta envidraçada externa (própria ou do ambiente integrado)', semJanela.length === 0, semJanela.length ? `sem: ${semJanela.join(', ')}` : 'ok');
   const tot = (pref: string) => Object.entries(areas).filter(([k]) => k.startsWith(pref)).reduce((s, [, a]) => s + a, 0);
   console.log('ÁREAS', JSON.stringify(areas, null, 1));
   console.log(`área útil: térreo ${tot('Térreo').toFixed(1)} m², superior ${tot('Pavimento superior').toFixed(1)} m²`);

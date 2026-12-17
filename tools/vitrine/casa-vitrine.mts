@@ -476,23 +476,23 @@ const seps: Command[] = separadores.map(([nivel, a, b], i) => ({ type: 'addRoomS
 
 // ------------------------------------------------------------------ forros de gesso (onde há forro; o estar duplo mostra a laje)
 const forros: Command[] = [{ type: 'upsertCeilingType', ceilingType: { ...store.project.ceilingTypes.ct_gesso!, id: 'ct_v_gesso', name: 'Forro de gesso com estrutura 100 mm', layers: store.project.ceilingTypes.ct_gesso!.layers.map((l, i, t) => ({ ...l, thickness: i === 0 ? 0.1 - t.slice(1).reduce((q, r) => q + r.thickness, 0) : l.thickness })) } } as Command];
-let nF = 0;
-function F(nivel: string, r: V[], h: number): void {
-  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id: `FO-${++nF}`, typeId: 'ct_v_gesso', levelId: nivel, boundary: r, heightOffset: h + 0.1 }) /* topo = face de baixo + 100 mm */ } as Command);
+// Ids fixos, iguais aos do arquivo publicado (FO-3..FO-5 sumiram ao unir os forros do térreo social).
+function F(id: string, nivel: string, r: V[], h: number): void {
+  forros.push({ type: 'addCeiling', ceiling: makeCeiling({ id, typeId: 'ct_v_gesso', levelId: nivel, boundary: r, heightOffset: h + 0.1 }) /* topo = face de baixo + 100 mm */ } as Command);
 }
 // Placa + estrutura metálica (100 mm): face de baixo a 2,80 m e topo encostado na laje (2,90 m), sem fresta nas bordas
 // voltadas para o vazio; os spots ficam embutidos na espessura. Nas bordas do vazio o forro recua 10 cm da laje.
 const FORRO = 2.8;
 // Térreo social integrado (hall, jantar, cozinha e estar íntimo, sem parede entre eles): um forro único, sem fresta
-F(T, [P(1.6, 17.275), P(4.775, 17.275), P(4.775, 12.275), P(10.7, 12.275), P(10.7, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9), P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(18.4, 12.2), P(18.4, 16.3), P(10.7, 16.3), P(10.7, 21.9), P(1.6, 21.9)], FORRO); // sem cobrir a escada
-F(T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
-F(S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
-F(S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
-F(S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio
-F(S, rect(1.575, 6.475, 6.025, 9.925), FORRO); // suíte 2
-F(S, rect(6.175, 6.475, 10.625, 9.925), FORRO); // suíte 3
-F(S, rect(12.175, 5.075, 18.425, 8.925), FORRO); // suíte 4
-F(S, rect(13.575, 12.275, 18.425, 16.3), FORRO); // sala íntima
+F('FO-1', T, [P(1.6, 17.275), P(4.775, 17.275), P(4.775, 12.275), P(10.7, 12.275), P(10.7, 12.2), P(12.1, 12.2), P(12.1, 6.9), P(10.8, 6.9), P(10.8, 6.1), P(14.225, 6.1), P(14.225, 12.2), P(18.4, 12.2), P(18.4, 16.3), P(10.7, 16.3), P(10.7, 21.9), P(1.6, 21.9)], FORRO); // sem cobrir a escada
+F('FO-2', T, rect(14.375, 6.1, 18.4, 9.925), FORRO); // escritório
+F('FO-6', S, rect(4.775, 17.675, 10.625, 21.925), FORRO); // suíte máster
+F('FO-7', S, rect(4.775, 14.225, 8.325, 17.525), FORRO); // closet máster
+F('FO-8', S, rect(1.575, 12.875, 4.625, 16.325), FORRO); // estúdio
+F('FO-9', S, rect(1.575, 6.475, 6.025, 9.925), FORRO); // suíte 2
+F('FO-10', S, rect(6.175, 6.475, 10.625, 9.925), FORRO); // suíte 3
+F('FO-11', S, rect(12.175, 5.075, 18.425, 8.925), FORRO); // suíte 4
+F('FO-12', S, rect(13.575, 12.275, 18.425, 16.3), FORRO); // sala íntima
 
 // ------------------------------------------------------------------ móveis da biblioteca
 const familias = new Map([...BIBLIOTECA_BASE, ...BIBLIOTECA_MEP].map((f) => [f.id, f]));
