@@ -129,7 +129,6 @@ export function projetoVarredura(
   s.exec({
     type: 'addOpening',
     opening: { id: 'o_forma', kind: forma.kind, typeId: 'ot_forma', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } as Opening,
-    legado: true,
   });
   return s.project;
 }

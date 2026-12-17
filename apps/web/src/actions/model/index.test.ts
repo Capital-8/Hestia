@@ -283,19 +283,16 @@ describe('recusas', () => {
     expect(empilhada.id).toBeTruthy();
   });
 
-  it('recusa porta e janela em parede curva e inclinada ao mesmo tempo (bloqueio da 0.2.7)', async () => {
+  it('aceita porta e janela em parede curva e inclinada ao mesmo tempo (suportada desde a 0.3.0)', async () => {
     const c = cenario();
     await c.run('parede.criar', { a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, levelId: 'lv_0' });
     const w = c.ensaio.elements['w_1'] as { sag?: number; tilt?: number };
     w.sag = 0.5;
     w.tilt = 10;
-    const erro = await erroDe(c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_p80' }));
-    expect(erro.code).toBe('invalid_params');
-    expect(erro.details).toMatchObject({ hostId: 'w_1', sag: 0.5, tilt: 10 });
-    // Só curva (ou só inclinada) continua aceitando.
-    w.tilt = 0;
-    const ok = await c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_p80' });
-    expect(ok.id).toBeTruthy();
+    const porta = await c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_p80' });
+    expect(porta.id).toBeTruthy();
+    const janela = await c.run('abertura.criar', { hostId: 'w_1', typeId: 'ot_j120', offset: 4.5 });
+    expect(janela.id).toBeTruthy();
   });
 
   it('recusa abertura fora da parede, hospedeira que não é parede e tipo inexistente', async () => {

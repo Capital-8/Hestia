@@ -42,13 +42,10 @@ describe('avisosDaForma', () => {
     expect(avisosDaForma(p, 'o_nao_existe', 'pt')).toEqual([]);
   });
 
-  it('esquadria sem forma em parede curva e inclinada (projeto antigo): aviso de não suportada em pt e en', () => {
-    const base = createEmptyProject();
-    const s = new ProjectStore(base);
+  it('esquadria sem forma em parede curva e inclinada: sem aviso (a esquadria é suportada)', () => {
+    const s = new ProjectStore(createEmptyProject());
     s.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', height: 3, a: { x: 0, y: 0 }, b: { x: 6, y: 0 }, sag: 0.8, tilt: 8 }) });
-    s.exec({ type: 'addOpening', legado: true, opening: { id: 'o1', kind: 'window', typeId: 'ot_j120', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } });
-    expect(avisosDaForma(s.project, 'o1', 'pt').map((a) => a.code)).toEqual(['esquadria-em-parede-curva-inclinada']);
-    expect(avisosDaForma(s.project, 'o1', 'pt')[0]!.message).toContain('não suportada nesta versão');
-    expect(avisosDaForma(s.project, 'o1', 'en')[0]!.message).toContain('not supported in this version');
+    s.exec({ type: 'addOpening', opening: { id: 'o1', kind: 'window', typeId: 'ot_j120', hostId: 'w1', offset: 3, flipHand: false, flipFacing: false, sillOverride: null, mark: '' } });
+    expect(avisosDaForma(s.project, 'o1', 'pt')).toEqual([]);
   });
 });
