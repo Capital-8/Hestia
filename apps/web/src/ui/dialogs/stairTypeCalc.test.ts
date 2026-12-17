@@ -57,8 +57,8 @@ describe('cálculo do piso do tipo de escada', () => {
 
 describe('predefinições do diálogo', () => {
   it('aplicar NBR 9050 e reconhecer pela comparação dos campos', () => {
-    const t: StairType = { ...base(), ...applyPreset(calcOf(base()), 'nbr9050') };
-    expect(matchPreset(calcOf(t))).toBe('nbr9050');
+    const t: StairType = { ...base(), ...applyPreset(calcOf(base()), 'faixa_63_65') };
+    expect(matchPreset(calcOf(t))).toBe('faixa_63_65');
     expect(t.minRunWidth).toBeCloseTo(1.2, 9);
   });
 
@@ -69,7 +69,7 @@ describe('predefinições do diálogo', () => {
 
   it('o tipo padrão casa com o Padrão Hestia e cada predefinição tem todos os campos', () => {
     expect(matchPreset(calcOf(base()))).toBe('hestia');
-    expect(STAIR_DIALOG_PRESETS.map((p) => p.id)).toEqual(['hestia', 'nbr9050', 'nbr9077', 'ibc']);
+    expect(STAIR_DIALOG_PRESETS.map((p) => p.id)).toEqual(['hestia', 'faixa_63_65', 'faixa_63_64', 'faixa_60_65']);
     for (const p of STAIR_DIALOG_PRESETS) {
       const patch = applyPreset(calcOf(base()), p.id);
       expect(patch.maxRiser).toBe(p.maxRiser);

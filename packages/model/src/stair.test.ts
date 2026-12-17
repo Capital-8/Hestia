@@ -493,7 +493,7 @@ describe('regra de cálculo do tipo de escada', () => {
   });
 
   it('as predefinições trazem as faixas da NBR 9050, da NBR 9077 e do IBC', () => {
-    expect(STAIR_CALC_PRESETS.map((p) => p.id)).toEqual(['nbr9050', 'nbr9077', 'ibc']);
+    expect(STAIR_CALC_PRESETS.map((p) => p.id)).toEqual(['faixa_63_65', 'faixa_63_64', 'faixa_60_65']);
     const [nbr9050, nbr9077, ibc] = STAIR_CALC_PRESETS;
     expect(nbr9050!.rule).toMatchObject({ calcRiserFactor: 2, calcTreadFactor: 1, calcTarget: 0.63, calcMin: 0.63, calcMax: 0.65, maxTread: 0.32 });
     expect(nbr9077!.rule).toMatchObject({ calcMin: 0.63, calcMax: 0.64, calcTarget: 0.63, maxTread: 0.32 });

@@ -28,9 +28,9 @@ function straightPlan(extra: Partial<Parameters<typeof planRamp>[0]> = {}): Ramp
 describe('rampTypeId e draftRamp', () => {
   it('tipo pedido se existe, senão o padrão do projeto', () => {
     const { store } = makeEnv();
-    expect(rampTypeId(store.project, 'rmt_ada')).toBe('rmt_ada');
-    expect(rampTypeId(store.project, 'nao_existe')).toBe('rmt_nbr9050');
-    expect(rampTypeId(store.project)).toBe('rmt_nbr9050');
+    expect(rampTypeId(store.project, 'rmt_concreto_acessivel')).toBe('rmt_concreto_acessivel');
+    expect(rampTypeId(store.project, 'nao_existe')).toBe('rmt_concreto_padrao');
+    expect(rampTypeId(store.project)).toBe('rmt_concreto_padrao');
   });
 
   it('rascunho usa as opções de cota e a altura padrão sem nível acima', () => {
