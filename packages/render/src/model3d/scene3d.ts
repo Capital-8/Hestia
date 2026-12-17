@@ -109,6 +109,11 @@ export interface Scene3DOptions {
    * outro conteúdo — guardada, ela seria devolvida para sempre quando o nível correto chegasse (ver `montagem3dProgressiva`).
    */
   provisorios?: ReadonlySet<Id>;
+  /**
+   * Não monta linhas de aresta (nenhum estilo). Para quem só lê as malhas sólidas (a extração do render): as arestas por
+   * ângulo custam a quinta parte da montagem de um nível e nunca chegam ao contrato de cena.
+   */
+  semArestas?: boolean;
 }
 
 /** Ângulo (graus) acima do qual uma aresta da malha é desenhada. */
@@ -553,7 +558,7 @@ export class ModelScene {
     this.frame = {
       view: viewEfetiva,
       dark: opt.dark,
-      edges: isLineStyle(viewEfetiva.style) || viewEfetiva.edges,
+      edges: opt.semArestas !== true && (isLineStyle(viewEfetiva.style) || viewEfetiva.edges),
       shadows: viewEfetiva.style === 'realistic' && viewEfetiva.shadows,
     };
     this.mats.marco = { view: viewEfetiva, dark: opt.dark, apresentacoes: opt.apresentacoes };

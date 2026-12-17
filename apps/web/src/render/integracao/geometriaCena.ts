@@ -40,7 +40,7 @@ export class ExtratorDeGeometria {
     if (!this.cena || !projetoIgualSemRender(this.projeto, p) || this.chaveOcultos !== chave) {
       const cena = this.cena ?? new ModelScene({ moveis: { sincrono: true } });
       const niveis = p.levels.map((l) => resolveLevelTs(p, l.id));
-      cena.update(p, niveis, { edges: false, shadows: true, dark: false, ...(ocultos.length > 0 ? { hidden: new Set(ocultos) } : {}) });
+      cena.update(p, niveis, { edges: false, shadows: true, dark: false, semArestas: true, ...(ocultos.length > 0 ? { hidden: new Set(ocultos) } : {}) });
       this.cena = cena;
       this.projeto = p;
       this.chaveOcultos = chave;

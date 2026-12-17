@@ -108,7 +108,7 @@ function cenaFonte(p: Project, visibilidade: EstadoDaVista | undefined, projectI
       cena.texturas = texturas3d;
       const doEditor = editor.project === p;
       const niveis = p.levels.map((l) => (doEditor ? editor.resolved(l.id) : resolveLevelTs(p, l.id)));
-      cena.update(p, niveis, { edges: false, shadows: true, dark: false, ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}) });
+      cena.update(p, niveis, { edges: false, shadows: true, dark: false, semArestas: true, ...(ocultos && ocultos.size > 0 ? { hidden: ocultos } : {}) });
       headless = { projectId, projeto: p, visibilidade: chave, cena };
     }
     return headless.cena.scene;

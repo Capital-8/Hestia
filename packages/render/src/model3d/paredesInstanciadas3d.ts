@@ -79,6 +79,23 @@ export function caixasDaCamada(bands: readonly LayerBand[], baseZ: number, comAr
 }
 
 /**
+ * `fuseBands` por CONTEÚDO das faixas: a fusão é uma função pura (booleanas do Clipper, a parte mais cara da montagem do nível)
+ * e editar uma parede refaz o nível inteiro; as camadas das outras paredes chegam com as mesmas faixas e reaproveitam o
+ * resultado. A chave é o JSON das faixas (os números ida e volta sem perda); o resultado só é lido por quem chama.
+ */
+const FUSAO_EM_CACHE = new Map<string, LayerBand[]>();
+const TETO_FUSAO_EM_CACHE = 20000;
+function fuseBandsEmCache(faixas: LayerBand[]): LayerBand[] {
+  const chave = JSON.stringify(faixas);
+  const guardado = FUSAO_EM_CACHE.get(chave);
+  if (guardado) return guardado;
+  const fundido = fuseBands(faixas);
+  if (FUSAO_EM_CACHE.size >= TETO_FUSAO_EM_CACHE) FUSAO_EM_CACHE.delete(FUSAO_EM_CACHE.keys().next().value!);
+  FUSAO_EM_CACHE.set(chave, fundido);
+  return fundido;
+}
+
+/**
  * Sólidos das paredes do nível com caixas: como `buildLevelSolids`, mas a camada que `caixasDaCamada` aceita vira caixas e só
  * as outras são extrudadas (e entram no cache de camadas).
  */
@@ -99,7 +116,7 @@ export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | 
       // Parede inclinada (ou com faixa de junção inclinada) nunca vira caixa vertical: o sólido inclinado e os vãos 'inclinado' (F2.8) vêm da geometria.
       // Parede com vão por contorno (docs/estudo-esquadrias/36): o vão não corta as faixas (o furo é a malha do cliente), então a camada parece uma
       // caixa cheia; como caixa ela sairia SEM o furo. Fica como geometria (`wallLayerSolid` → `camadaFurada`).
-      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) ? null : caixasDaCamada(fuseBands(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
+      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) ? null : caixasDaCamada(fuseBandsEmCache(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
       const matId = wallLayerRenderMaterialId(p, rw, l);
       if (camada) {
         for (const matriz of camada.matrizes) caixas.push({ wallId: rw.wallId, materialId: matId, matriz });

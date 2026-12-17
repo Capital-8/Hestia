@@ -79,6 +79,55 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
     const cat = categoriaDoElemento(c, p);
     if (!cat) continue;
     const res = resolverComponente(p, c);
+    const contribuicao = contribuicaoDoComponente(p, c, res, cat);
+    for (const grupo of contribuicao.grupos) {
+      const batch = batchOf(batches, grupo.materialId, cat);
+      ofElement(batch, c.id, () => {
+        for (const trecho of grupo.trechos) acrescentarTrecho(batch, trecho);
+      });
+    }
+  }
+  return [...batches.entries()]
+    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+    .map(([, b]) => b)
+    .filter((b) => b.indices.length > 0);
+}
+
+/** Trechos consecutivos de triângulos de um material com a mesma situação de UV, já expandidos (vértices próprios por triângulo). */
+interface TrechoDeTriangulos {
+  temUv: boolean;
+  positions: number[];
+  normals: number[];
+  /** Só quando `temUv`. */
+  uvs: number[];
+}
+
+interface ContribuicaoDoComponente {
+  grupos: Array<{ materialId: Id; trechos: TrechoDeTriangulos[] }>;
+}
+
+/**
+ * O que o componente `c` põe nos lotes, por material, já expandido em triângulos. Depende só do elemento (identidade), da
+ * resolução da família, da cota do nível, dos materiais e das famílias do projeto: com tudo igual (editar uma parede, mover
+ * outro móvel) o resultado é o de antes e não se refaz a malha de milhares de triângulos do móvel inteiro.
+ */
+const CONTRIBUICAO_POR_COMPONENTE = new WeakMap<
+  Component,
+  { res: ResolucaoFamilia; cota: number; materiais: Project['materials']; familias: unknown; disciplinas: unknown; cat: string; contribuicao: ContribuicaoDoComponente }
+>();
+
+function contribuicaoDoComponente(p: Project, c: Component, res: ResolucaoFamilia, cat: string): ContribuicaoDoComponente {
+  const cota = levelElevation(p, c.levelId);
+  const guardada = CONTRIBUICAO_POR_COMPONENTE.get(c);
+  if (guardada && guardada.res === res && guardada.cota === cota && guardada.materiais === p.materials && guardada.familias === p.componentFamilies && guardada.disciplinas === p.disciplines && guardada.cat === cat) {
+    return guardada.contribuicao;
+  }
+  const contribuicao = montarContribuicao(p, c, res);
+  CONTRIBUICAO_POR_COMPONENTE.set(c, { res, cota, materiais: p.materials, familias: p.componentFamilies, disciplinas: p.disciplines, cat, contribuicao });
+  return contribuicao;
+}
+
+function montarContribuicao(p: Project, c: Component, res: ResolucaoFamilia): ContribuicaoDoComponente {
     const malha = malhaDoComponente(p, c, res).solidas;
     const porMaterial = new Map<Id, Array<{ malha: Malha; t: number }>>();
     const adicionar = (materialId: Id, malhaDoTriangulo: Malha, t: number): void => {
@@ -93,51 +142,87 @@ export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
     const mundo = malhaDeCorposNoMundo(p, c, res);
     const ocultarPecas = fam?.corposSubstituemPecas3d === true && mundo !== null && (res.corpos ?? []).some((x) => !x.vazio && corpoVisivel3d(x, 'fino'));
     /** Material visual de uma face: aparência explícita (face, depois peça) ou o padrão do papel, como antes. */
-    const materialDaFace = (peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
+    const materialDaFaceMemo = new Map<string, Id>();
+    const materialDaFace = (indicePeca: number, peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
+      // Um valor por (peça, face): a malha tem milhares de triângulos e só algumas faces; o resultado é o mesmo.
+      const chave = `${indicePeca}|${face ?? ''}`;
+      const guardado = materialDaFaceMemo.get(chave);
+      if (guardado !== undefined) return guardado;
+      const resolvido = materialDaFaceSemMemo(peca, face);
+      materialDaFaceMemo.set(chave, resolvido);
+      return resolvido;
+    };
+    const materialDaFaceSemMemo = (peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
       const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
       if (explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)) return explicito;
       return resolverMaterialVisualPeca(c, peca.papel, explicito);
     };
     if (!ocultarPecas) {
       for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {
-        const peca = res.pecas[malha.pecaDoTriangulo[t]!];
+        const indicePeca = malha.pecaDoTriangulo[t]!;
+        const peca = res.pecas[indicePeca];
         if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
-        adicionar(materialDaFace(peca, malha.faceDoTriangulo?.[t]), malha, t);
+        adicionar(materialDaFace(indicePeca, peca, malha.faceDoTriangulo?.[t]), malha, t);
       }
     }
     // Corpos (ficha B2): sólidos no mundo pela matriz da instância e a elevação do nível; vazios ficam de fora, como as peças vazias.
     if (mundo !== null) {
+      const materialDoCorpoMemo = new Map<number, Id | null>();
       for (let t = 0; t < mundo.pecaDoTriangulo.length; t++) {
-        const corpo = res.corpos?.[mundo.pecaDoTriangulo[t]!];
-        if (!corpo || !corpoVisivel3d(corpo, 'fino')) continue;
-        adicionar(corpo.variarVeio !== undefined ? idComVeio(materialDoCorpo(p, corpo.material), corpo.variarVeio, corpo.indice) : materialDoCorpo(p, corpo.material), mundo, t);
+        const indiceDoCorpo = mundo.pecaDoTriangulo[t]!;
+        let materialId = materialDoCorpoMemo.get(indiceDoCorpo);
+        if (materialId === undefined) {
+          const corpo = res.corpos?.[indiceDoCorpo];
+          materialId =
+            !corpo || !corpoVisivel3d(corpo, 'fino')
+              ? null
+              : corpo.variarVeio !== undefined
+                ? idComVeio(materialDoCorpo(p, corpo.material), corpo.variarVeio, corpo.indice)
+                : materialDoCorpo(p, corpo.material);
+          materialDoCorpoMemo.set(indiceDoCorpo, materialId);
+        }
+        if (materialId !== null) adicionar(materialId, mundo, t);
       }
     }
-    for (const [materialId, triangulos] of porMaterial) {
-      const batch = batchOf(batches, materialId, cat);
-      ofElement(batch, c.id, () => {
-        for (const { malha: m, t } of triangulos) pushTriangulo(batch, m, t);
-      });
-    }
-  }
-  return [...batches.entries()]
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([, b]) => b)
-    .filter((b) => b.indices.length > 0);
+    const grupos: ContribuicaoDoComponente['grupos'] = [];
+    for (const [materialId, triangulos] of porMaterial) grupos.push({ materialId, trechos: expandirTriangulos(triangulos) });
+    return { grupos };
 }
 
-/** Copia um triângulo da malha para o lote, com os vértices e as normais próprios (sombreamento chapado). */
-function pushTriangulo(batch: SolidBatch, malha: Malha, triangulo: number): void {
-  const temUv = malha.uvs !== undefined && malha.uvs.length === (malha.positions.length / 3) * 2;
-  const usarUv = temUv && (batch.uvs !== undefined || batch.positions.length === 0);
+/** Expande os triângulos em trechos consecutivos de mesma situação de UV (o que `pushTriangulo` decide por triângulo). */
+function expandirTriangulos(triangulos: ReadonlyArray<{ malha: Malha; t: number }>): TrechoDeTriangulos[] {
+  const trechos: TrechoDeTriangulos[] = [];
+  let atual: TrechoDeTriangulos | null = null;
+  for (const { malha, t } of triangulos) {
+    const temUv = malha.uvs !== undefined && malha.uvs.length === (malha.positions.length / 3) * 2;
+    if (!atual || atual.temUv !== temUv) {
+      atual = { temUv, positions: [], normals: [], uvs: [] };
+      trechos.push(atual);
+    }
+    for (let k = 0; k < 3; k++) {
+      const i = malha.indices[t * 3 + k]!;
+      atual.positions.push(malha.positions[i * 3]!, malha.positions[i * 3 + 1]!, malha.positions[i * 3 + 2]!);
+      atual.normals.push(malha.normals[i * 3]!, malha.normals[i * 3 + 1]!, malha.normals[i * 3 + 2]!);
+      if (temUv) atual.uvs.push(malha.uvs![i * 2] ?? 0, malha.uvs![i * 2 + 1] ?? 0);
+    }
+  }
+  return trechos;
+}
+
+/**
+ * Acrescenta um trecho ao lote com a mesma regra de UV de antes: o lote só ganha o atributo quando o primeiro trecho (lote
+ * ainda vazio) o tem; depois, trecho sem UV recebe 0,0 e trecho com UV em lote sem o atributo perde o UV.
+ */
+function acrescentarTrecho(batch: SolidBatch, trecho: TrechoDeTriangulos): void {
+  const usarUv = trecho.temUv && (batch.uvs !== undefined || batch.positions.length === 0);
   if (usarUv && batch.uvs === undefined) batch.uvs = [];
   const base = batch.positions.length / 3;
-  for (let k = 0; k < 3; k++) {
-    const i = malha.indices[triangulo * 3 + k]!;
-    batch.positions.push(malha.positions[i * 3]!, malha.positions[i * 3 + 1]!, malha.positions[i * 3 + 2]!);
-    batch.normals.push(malha.normals[i * 3]!, malha.normals[i * 3 + 1]!, malha.normals[i * 3 + 2]!);
-    // Lote que já tem UV recebe 0,0 nos triângulos sem UV, para o atributo continuar casando com os vértices.
-    if (batch.uvs !== undefined) batch.uvs.push(...(usarUv ? [malha.uvs![i * 2] ?? 0, malha.uvs![i * 2 + 1] ?? 0] : [0, 0]));
+  const n = trecho.positions.length / 3;
+  for (let i = 0; i < trecho.positions.length; i++) batch.positions.push(trecho.positions[i]!);
+  for (let i = 0; i < trecho.normals.length; i++) batch.normals.push(trecho.normals[i]!);
+  if (batch.uvs !== undefined) {
+    if (usarUv) for (let i = 0; i < trecho.uvs.length; i++) batch.uvs.push(trecho.uvs[i]!);
+    else for (let i = 0; i < n * 2; i++) batch.uvs.push(0);
   }
-  batch.indices.push(base, base + 1, base + 2);
+  for (let i = 0; i < n; i++) batch.indices.push(base + i);
 }
