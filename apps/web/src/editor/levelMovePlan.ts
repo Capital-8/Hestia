@@ -91,7 +91,7 @@ export interface LevelMoveStairPlan {
   added: number;
   /** Degraus removidos do fim dos últimos lances (espelho abaixo do mínimo do tipo). */
   removed: number;
-  /** Patamares inseridos pelo reajuste (NBR 9050: lance contínuo acima de 3,20 m). */
+  /** Patamares inseridos pelo reajuste (lance contínuo acima de 3,20 m). */
   landingsInserted?: number;
   /** Ainda falta patamar e o reajuste não pôde inseri-lo; `warning` explica. */
   landingNeeded?: boolean;

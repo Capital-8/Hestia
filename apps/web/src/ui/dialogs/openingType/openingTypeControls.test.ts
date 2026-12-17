@@ -155,7 +155,7 @@ describe('controles novos: alterar grava o campo no tipo', () => {
     expect('hinges' in setHinges(t, 3)).toBe(false);
   });
 
-  it('folga do vão: grava o eixo editado e mantém o outro; o padrão NBR 15930-2 tira o campo', () => {
+  it('folga do vão: grava o eixo editado e mantém o outro; o padrão de referência tira o campo', () => {
     const t: OpeningType = { ...nova('door_swing'), nominalRef: 'leaf' };
     expect(setSpanGap(t, 'w', 0.06).spanGap).toEqual({ w: 0.06, h: 0.05 });
     expect(setSpanGap({ ...t, spanGap: { w: 0.06, h: 0.03 } }, 'h', 0.05).spanGap).toEqual({ w: 0.06, h: 0.05 });

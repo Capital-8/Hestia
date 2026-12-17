@@ -87,9 +87,9 @@ export const PT_PACKAGES_MODEL = {
   md_dim_fit_outside: 'Sempre fora, com linha de chamada',
 
   // ---- predefinições de norma da escada -------------------------------------------------------------------
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T de 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T de 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T de 60 a 65 cm, aproximação do Revit)',
+  md_stt_preset_faixa_63_65: '(2R + T de 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T de 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T de 60 a 65 cm, aproximação do Revit)',
 
   // ---- famílias de abertura -------------------------------------------------------------------------------
   md_of_door_swing: 'Porta de giro',
@@ -217,10 +217,10 @@ export const PT_PACKAGES_MODEL = {
   md_stair_max_tread: 'O piso máximo precisa ser maior ou igual ao piso mínimo.',
 
   // ---- tipos de rampa padrão ------------------------------------------------------------------------------
-  md_ramp_nbr9050: 'Rampa de concreto (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolítica de concreto, face lisa, limites da NBR 9050 (a conferir)',
-  md_ramp_ada: 'Rampa de concreto (ADA)',
-  md_ramp_ada_desc: 'Rampa monolítica de concreto, limites do ADA (1:12, 30 in por lance)',
+  md_ramp_concreto_padrao: 'Rampa de concreto',
+  md_ramp_concreto_padrao_desc: 'Rampa monolítica de concreto, face lisa, limites de referência (a conferir)',
+  md_ramp_concreto_acessivel: 'Rampa de concreto acessível',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolítica de concreto, limites de referência (1:12, 30 in por lance)',
 
   // ---- validação do tipo de rampa -------------------------------------------------------------------------
   md_ramp_slope_positive: 'A inclinação padrão deve ser maior que zero.',
@@ -380,9 +380,9 @@ export const EN_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Keep inside the segment',
   md_dim_fit_outside: 'Always outside, with a leader',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2R + T from 63 to 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2R + T from 63 to 64 cm)',
-  md_stt_preset_ibc: 'IBC (2R + T from 60 to 65 cm, Revit approximation)',
+  md_stt_preset_faixa_63_65: '(2R + T from 63 to 65 cm)',
+  md_stt_preset_faixa_63_64: '(2R + T from 63 to 64 cm)',
+  md_stt_preset_faixa_60_65: '(2R + T from 60 to 65 cm, Revit approximation)',
 
   md_of_door_swing: 'Hinged Door',
   md_of_door_double: 'Double Door',
@@ -499,10 +499,10 @@ export const EN_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'The minimum riser must be smaller than the maximum riser.',
   md_stair_max_tread: 'The maximum tread must be greater than or equal to the minimum tread.',
 
-  md_ramp_nbr9050: 'Concrete Ramp (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Monolithic concrete ramp, smooth surface, NBR 9050 limits (to be verified)',
-  md_ramp_ada: 'Concrete Ramp (ADA)',
-  md_ramp_ada_desc: 'Monolithic concrete ramp, ADA limits (1:12, 30 in per flight)',
+  md_ramp_concreto_padrao: 'Concrete Ramp',
+  md_ramp_concreto_padrao_desc: 'Monolithic concrete ramp, smooth surface, reference limits (to be verified)',
+  md_ramp_concreto_acessivel: 'Accessible Concrete Ramp',
+  md_ramp_concreto_acessivel_desc: 'Monolithic concrete ramp, reference limits (1:12, 30 in per flight)',
 
   md_ramp_slope_positive: 'The default slope must be greater than zero.',
   md_ramp_structural_positive: 'The structural thickness must be greater than zero.',
@@ -657,9 +657,9 @@ export const ES_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Mantener dentro del tramo',
   md_dim_fit_outside: 'Siempre fuera, con línea de llamada',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2H + P de 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2H + P de 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2H + P de 60 a 65 cm, aproximación de Revit)',
+  md_stt_preset_faixa_63_65: '(2H + P de 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2H + P de 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2H + P de 60 a 65 cm, aproximación de Revit)',
 
   md_of_door_swing: 'Puerta de giro',
   md_of_door_double: 'Puerta doble',
@@ -776,10 +776,10 @@ export const ES_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'La contrahuella mínima debe ser menor que la contrahuella máxima.',
   md_stair_max_tread: 'El peldaño máximo debe ser mayor o igual que el peldaño mínimo.',
 
-  md_ramp_nbr9050: 'Rampa de hormigón (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolítica de hormigón, cara lisa, límites de la NBR 9050 (por comprobar)',
-  md_ramp_ada: 'Rampa de hormigón (ADA)',
-  md_ramp_ada_desc: 'Rampa monolítica de hormigón, límites de ADA (1:12, 30 in por tramo)',
+  md_ramp_concreto_padrao: 'Rampa de hormigón',
+  md_ramp_concreto_padrao_desc: 'Rampa monolítica de hormigón, cara lisa, límites de referencia (por comprobar)',
+  md_ramp_concreto_acessivel: 'Rampa de hormigón accesible',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolítica de hormigón, límites de referencia (1:12, 30 in por tramo)',
 
   md_ramp_slope_positive: 'La pendiente predeterminada debe ser mayor que cero.',
   md_ramp_structural_positive: 'El espesor estructural debe ser mayor que cero.',
@@ -934,9 +934,9 @@ export const DE_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Im Abschnitt halten',
   md_dim_fit_outside: 'Immer außen, mit Hinweis',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2S + A von 63 bis 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2S + A von 63 bis 64 cm)',
-  md_stt_preset_ibc: 'IBC (2S + A von 60 bis 65 cm, Revit-Näherung)',
+  md_stt_preset_faixa_63_65: '(2S + A von 63 bis 65 cm)',
+  md_stt_preset_faixa_63_64: '(2S + A von 63 bis 64 cm)',
+  md_stt_preset_faixa_60_65: '(2S + A von 60 bis 65 cm, Revit-Näherung)',
 
   md_of_door_swing: 'Drehtür',
   md_of_door_double: 'Doppeltür',
@@ -1053,10 +1053,10 @@ export const DE_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'Die minimale Setzstufe muss kleiner als die maximale Setzstufe sein.',
   md_stair_max_tread: 'Die maximale Trittstufe muss größer oder gleich der minimalen Trittstufe sein.',
 
-  md_ramp_nbr9050: 'Betonrampe (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Monolithische Betonrampe, glatte Oberfläche, NBR-9050-Grenzen (zu prüfen)',
-  md_ramp_ada: 'Betonrampe (ADA)',
-  md_ramp_ada_desc: 'Monolithische Betonrampe, ADA-Grenzen (1:12, 30 in pro Lauf)',
+  md_ramp_concreto_padrao: 'Betonrampe',
+  md_ramp_concreto_padrao_desc: 'Monolithische Betonrampe, glatte Oberfläche, Referenzgrenzen (zu prüfen)',
+  md_ramp_concreto_acessivel: 'Barrierefreie Betonrampe',
+  md_ramp_concreto_acessivel_desc: 'Monolithische Betonrampe, Referenzgrenzen (1:12, 30 in pro Lauf)',
 
   md_ramp_slope_positive: 'Die Standardneigung muss größer als null sein.',
   md_ramp_structural_positive: 'Die strukturelle Dicke muss größer als null sein.',
@@ -1211,9 +1211,9 @@ export const FR_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Garder dans le segment',
   md_dim_fit_outside: 'Toujours à l\'extérieur, avec une ligne de rappel',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2H + M de 63 à 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2H + M de 63 à 64 cm)',
-  md_stt_preset_ibc: 'IBC (2H + M de 60 à 65 cm, approximation Revit)',
+  md_stt_preset_faixa_63_65: '(2H + M de 63 à 65 cm)',
+  md_stt_preset_faixa_63_64: '(2H + M de 63 à 64 cm)',
+  md_stt_preset_faixa_60_65: '(2H + M de 60 à 65 cm, approximation Revit)',
 
   md_of_door_swing: 'Porte battante',
   md_of_door_double: 'Porte double',
@@ -1330,10 +1330,10 @@ export const FR_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'La contremarche minimale doit être inférieure à la contremarche maximale.',
   md_stair_max_tread: 'La marche maximale doit être supérieure ou égale à la marche minimale.',
 
-  md_ramp_nbr9050: 'Rampe béton (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampe monolithique béton, face lisse, limites NBR 9050 (à vérifier)',
-  md_ramp_ada: 'Rampe béton (ADA)',
-  md_ramp_ada_desc: 'Rampe monolithique béton, limites ADA (1:12, 30 in par volée)',
+  md_ramp_concreto_padrao: 'Rampe béton',
+  md_ramp_concreto_padrao_desc: 'Rampe monolithique béton, face lisse, limites de référence (à vérifier)',
+  md_ramp_concreto_acessivel: 'Rampe béton accessible',
+  md_ramp_concreto_acessivel_desc: 'Rampe monolithique béton, limites de référence (1:12, 30 in par volée)',
 
   md_ramp_slope_positive: 'La pente par défaut doit être supérieure à zéro.',
   md_ramp_structural_positive: 'L\'épaisseur structurelle doit être supérieure à zéro.',
@@ -1488,9 +1488,9 @@ export const IT_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Mantieni nel tratto',
   md_dim_fit_outside: 'Sempre fuori, con linea di richiamo',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2A + P da 63 a 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2A + P da 63 a 64 cm)',
-  md_stt_preset_ibc: 'IBC (2A + P da 60 a 65 cm, approssimazione Revit)',
+  md_stt_preset_faixa_63_65: '(2A + P da 63 a 65 cm)',
+  md_stt_preset_faixa_63_64: '(2A + P da 63 a 64 cm)',
+  md_stt_preset_faixa_60_65: '(2A + P da 60 a 65 cm, approssimazione Revit)',
 
   md_of_door_swing: 'Porta a battente',
   md_of_door_double: 'Porta doppia',
@@ -1607,10 +1607,10 @@ export const IT_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'L\'alzata minima deve essere minore dell\'alzata massima.',
   md_stair_max_tread: 'La pedata massima deve essere maggiore o uguale alla pedata minima.',
 
-  md_ramp_nbr9050: 'Rampa in calcestruzzo (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolitica in calcestruzzo, superficie liscia, limiti NBR 9050 (da verificare)',
-  md_ramp_ada: 'Rampa in calcestruzzo (ADA)',
-  md_ramp_ada_desc: 'Rampa monolitica in calcestruzzo, limiti ADA (1:12, 30 in per tratto)',
+  md_ramp_concreto_padrao: 'Rampa in calcestruzzo',
+  md_ramp_concreto_padrao_desc: 'Rampa monolitica in calcestruzzo, superficie liscia, limiti di riferimento (da verificare)',
+  md_ramp_concreto_acessivel: 'Rampa in calcestruzzo accessibile',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolitica in calcestruzzo, limiti di riferimento (1:12, 30 in per tratto)',
 
   md_ramp_slope_positive: 'La pendenza predefinita deve essere maggiore di zero.',
   md_ramp_structural_positive: 'Lo spessore strutturale deve essere maggiore di zero.',
@@ -1765,9 +1765,9 @@ export const PL_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_dim_fit_inside: 'Zachowaj w odcinku',
   md_dim_fit_outside: 'Zawsze na zewnątrz, z linią odniesienia',
 
-  md_stt_preset_nbr9050: 'NBR 9050 (2P + S od 63 do 65 cm)',
-  md_stt_preset_nbr9077: 'NBR 9077 (2P + S od 63 do 64 cm)',
-  md_stt_preset_ibc: 'IBC (2P + S od 60 do 65 cm, przybliżenie Revit)',
+  md_stt_preset_faixa_63_65: '(2P + S od 63 do 65 cm)',
+  md_stt_preset_faixa_63_64: '(2P + S od 63 do 64 cm)',
+  md_stt_preset_faixa_60_65: '(2P + S od 60 do 65 cm, przybliżenie Revit)',
 
   md_of_door_swing: 'Drzwi skrzydłowe',
   md_of_door_double: 'Drzwi dwuskrzydłowe',
@@ -1884,10 +1884,10 @@ export const PL_PACKAGES_MODEL: Record<keyof typeof PT_PACKAGES_MODEL, string> =
   md_stair_min_riser_max: 'Minimalna podstopnica musi być mniejsza niż maksymalna podstopnica.',
   md_stair_max_tread: 'Maksymalna stopnica musi być większa lub równa minimalnej stopnicy.',
 
-  md_ramp_nbr9050: 'Rampa betonowa (NBR 9050)',
-  md_ramp_nbr9050_desc: 'Rampa monolityczna betonowa, gładka powierzchnia, limity NBR 9050 (do sprawdzenia)',
-  md_ramp_ada: 'Rampa betonowa (ADA)',
-  md_ramp_ada_desc: 'Rampa monolityczna betonowa, limity ADA (1:12, 30 in na bieg)',
+  md_ramp_concreto_padrao: 'Rampa betonowa',
+  md_ramp_concreto_padrao_desc: 'Rampa monolityczna betonowa, gładka powierzchnia, limity referencyjne (do sprawdzenia)',
+  md_ramp_concreto_acessivel: 'Rampa betonowa dostępna',
+  md_ramp_concreto_acessivel_desc: 'Rampa monolityczna betonowa, limity referencyjne (1:12, 30 in na bieg)',
 
   md_ramp_slope_positive: 'Domyślne nachylenie musi być większe od zera.',
   md_ramp_structural_positive: 'Grubość konstrukcyjna musi być większa od zera.',

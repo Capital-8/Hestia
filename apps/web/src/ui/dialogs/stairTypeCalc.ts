@@ -1,5 +1,5 @@
 import { riserCountFor, treadFor } from '@hestia/engine';
-import { DEFAULT_STAIR_CALC_RULE, STAIR_CALC_PRESETS, idPresetEscadaNeutro, type StairCalcRule, type StairType } from '@hestia/model';
+import { DEFAULT_STAIR_CALC_RULE, STAIR_CALC_PRESETS, type StairCalcRule, type StairType } from '@hestia/model';
 
 /** Campos do tipo que entram no cálculo do piso (os mesmos do motor, sem duplicar a fórmula). */
 export type StairCalcInput = Pick<
@@ -74,8 +74,6 @@ export function computeStairCalc(type: StairCalcInput, floorToFloor: number): St
 }
 
 export type StairPresetId = 'hestia' | 'faixa_63_65' | 'faixa_63_64' | 'faixa_60_65' | 'custom';
-/** Alias dos ids antigos das predefinições, aceito nas chamadas para projetos/testes antigos. */
-export type StairPresetIdLegado = 'nbr9050' | 'nbr9077' | 'ibc';
 
 export interface StairDialogPreset {
   id: Exclude<StairPresetId, 'custom'>;
@@ -128,8 +126,8 @@ export function matchPreset(type: StairCalcInput & Pick<StairType, 'minRunWidth'
  * Patch com TODOS os campos da predefinição (dimensões + regra), para aplicar em um único `set`. A predefinição não é
  * gravada no tipo: "Personalizado" aparece sozinho quando nenhum conjunto de campos casa.
  */
-export function applyPreset(_type: StairCalcInput, id: StairPresetId | StairPresetIdLegado): Partial<StairType> {
-  const preset = STAIR_DIALOG_PRESETS.find((p) => p.id === idPresetEscadaNeutro(id));
+export function applyPreset(_type: StairCalcInput, id: StairPresetId): Partial<StairType> {
+  const preset = STAIR_DIALOG_PRESETS.find((p) => p.id === id);
   if (!preset) return {};
   return {
     maxRiser: preset.maxRiser,

@@ -53,7 +53,7 @@ const EPS = 1e-9;
 
 /** Opções da exportação. A data do cabeçalho entra como texto: com a mesma data o arquivo sai igual (determinismo). */
 export interface IfcExportOptions {
-  /** Data e hora do cabeçalho STEP (ISO 8601). Padrão: 1970-01-01T00:00:00. */
+  /** Data e hora do cabeçalho STEP (data e hora padrão). Padrão: 1970-01-01T00:00:00. */
   timestamp?: string;
   /** Idioma dos nomes padrão gravados no arquivo; padrão `'pt'` (comportamento anterior). */
   lang?: Lang;

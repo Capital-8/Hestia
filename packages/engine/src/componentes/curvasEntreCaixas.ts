@@ -2,7 +2,7 @@ import { isComponent, type Component, type Id, type Project } from '@hestia/mode
 import { TIPOS_TUBULACAO } from './tiposTubulacao.ts';
 
 /*
- * Curvas entre caixas (ficha C3). A NBR 5410 limita as curvas de um trecho de eletroduto entre dois pontos de puxada (caixas), mas o
+ * Curvas entre caixas (ficha C3). A referência limita as curvas de um trecho de eletroduto entre dois pontos de puxada (caixas), mas o
  * valor abaixo NÃO é norma verificada: é um dado editável provisório. Quem usar outro limite passa o número como argumento.
  */
 

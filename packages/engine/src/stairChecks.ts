@@ -115,14 +115,14 @@ export function stairRiserEvennessIssue(rs: ResolvedStair, lang: Lang = 'pt'): S
 }
 
 /**
- * Avisos de regra da escada em relação ao TIPO (espelho e piso do tipo, NBR 9050), além dos de norma fixa de
+ * Avisos de regra da escada em relação ao TIPO (espelho e piso do tipo), além dos de norma fixa de
  * `stairIssues.ts`. Quando a norma fixa já avisou o mesmo caso (`stair-riser-range`, `stair-tread-range`,
  * `stair-landing-rise`), não repete:
  * - `stair-riser-below-min`: espelho abaixo do mínimo do tipo;
  * - `stair-riser-range-impossible`: nenhum nº de espelhos N dá H ÷ N em [minRiser, maxRiser];
  * - `stair-riser-fixed`: modo `fixed` com espelho fora da faixa do tipo (o reajuste não corrige);
  * - `stair-tread-type-range`: piso na linha de caminhada fora de [minTread, maxTread] do tipo (vale p/ leque e caracol);
- * - `stair-flight-rise`: trecho contínuo entre patamares acima de 3,20 m (NBR 9050), mesmo com vários lances emendados;
+ * - `stair-flight-rise`: trecho contínuo entre patamares acima de 3,20 m, mesmo com vários lances emendados;
  * - `stair-riser-uneven`: ver `stairRiserEvennessIssue`.
  * O patamar com menos de 1,20 m já é `stair-landing-length`; o espelho acima do máximo, `stair-riser-too-high`.
  */

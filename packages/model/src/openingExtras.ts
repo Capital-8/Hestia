@@ -73,13 +73,13 @@ export const OPENING_SETTING_SYSTEMS: readonly OpeningSettingSystem[] = ['grapa'
 /**
  * Folga de assentamento por lado (m) de cada sistema, quando o tipo não informa `settingClearance`. Fonte: manual de
  * alumínio MGM (fabricante): grapa ~0,5 cm; espuma expansiva sem contramarco ~2 cm; contramarco 25 mm. Outras fontes
- * divergem (SINAPI 1 cm no contramarco; Hydro 3 a 5 cm): o manual do fabricante prevalece (docs/estudo-esquadrias/05 §6.1).
+ * divergem (tabela de referência 1 cm no contramarco; Hydro 3 a 5 cm): o manual do fabricante prevalece (docs/estudo-esquadrias/05 §6.1).
  */
 export const SETTING_CLEARANCE_DEFAULTS: Readonly<Record<OpeningSettingSystem, number>> = { grapa: 0.005, espuma: 0.02, contramarco: 0.025 };
 
 /**
- * Transpasse mínimo de referência da verga, por lado (m). [CONFLITO] 0,20 m é o atribuído à NBR 8545 (texto não lido);
- * 0,30 m é a prática SINAPI e o padrão do modelo. Abaixo deste valor sai só um aviso: o cálculo estrutural prevalece.
+ * Transpasse mínimo de referência da verga, por lado (m). [CONFLITO] 0,20 m é o atribuído à referência (texto não lido);
+ * 0,30 m é a prática de referência e o padrão do modelo. Abaixo deste valor sai só um aviso: o cálculo estrutural prevalece.
  */
 export const LINTEL_OVER_MIN = 0.2;
 

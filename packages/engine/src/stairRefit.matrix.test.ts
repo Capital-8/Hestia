@@ -21,7 +21,7 @@ const base = (): StairType => ({ ...createEmptyProject().stairTypes[defaultStair
 const mkType = (id: string, patch: Partial<StairType>): StairType => ({ ...base(), id, ...patch });
 
 const TYPES: StairType[] = [
-  mkType('t_nbr', {}),
+  mkType('t_padrao', {}),
   mkType('t_custom', { maxRiser: 0.175, minRiser: 0.15, minTread: 0.25, calcRiserFactor: 2, calcTreadFactor: 1, calcTarget: 0.64, maxTread: 0.35 }),
   mkType('t_ab', { maxRiser: 0.19, minRiser: 0.17, minTread: 0.26, calcRiserFactor: 1, calcTreadFactor: 1, calcTarget: 0.46, maxTread: 0.30 }),
   mkType('t_estreito', { maxRiser: 0.18, minRiser: 0.175 }),

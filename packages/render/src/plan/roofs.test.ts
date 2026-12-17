@@ -297,7 +297,7 @@ describe('aresta de empena e símbolo "define inclinação" (A10/A11)', () => {
 });
 
 describe('cota da cumeeira e planta de cobertura (D6)', () => {
-  it('cota absoluta da cumeeira com alvo P&B NBR 6492 no ponto médio, só com etiquetas ligadas', () => {
+  it('cota absoluta da cumeeira com alvo P&B no ponto médio, só com etiquetas ligadas', () => {
     const sem = ops([gable()]);
     expect(sem.labels.some((l) => l.text.startsWith('+'))).toBe(false);
     expect(sem.strokes.some((s) => s.role === 'cota-cumeeira')).toBe(false);

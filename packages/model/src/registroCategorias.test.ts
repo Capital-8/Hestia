@@ -121,7 +121,7 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
   ceiling: () => ({ ...makeCeiling({ id: 'e', typeId: 'ct_gesso', levelId: LV, boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }), order: 0 }),
   roof: () => ({ ...makeRoof({ id: 'e', typeId: 'rt_telha', levelId: LV, boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }), order: 0 }),
   stair: () => ({ ...makeStair({ id: 'e', typeId: 'stt_padrao', levelId: LV }), order: 0 }),
-  ramp: () => ({ ...makeRamp({ id: 'e', typeId: 'rmt_nbr9050', levelId: LV }), order: 0 }),
+  ramp: () => ({ ...makeRamp({ id: 'e', typeId: 'rmt_concreto_padrao', levelId: LV }), order: 0 }),
   railing: () => ({
     ...makeGuardaCorpo({
       id: 'e',

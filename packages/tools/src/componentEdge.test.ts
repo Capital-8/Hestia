@@ -81,10 +81,10 @@ describe('pick de aresta do componente', () => {
 
   it('pega a aresta da rampa do nível', () => {
     const ctx = makeEnv();
-    const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+    const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
     const plan = planRamp({ start: v(0, 0), dir: v(1, 0), H: 0.8, type, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12 });
     if ('error' in plan) throw new Error(plan.error);
-    const r = createRampFromPlan(ctx.env, plan, { typeId: 'rmt_nbr9050', levelId: 'lv_0', shape: 'straight', turn: 'left', inputMode: 'slope', slopeTarget: 1 / 12 });
+    const r = createRampFromPlan(ctx.env, plan, { typeId: 'rmt_concreto_padrao', levelId: 'lv_0', shape: 'straight', turn: 'left', inputMode: 'slope', slopeTarget: 1 / 12 });
     if (!('id' in r)) throw new Error(r.error);
     const ramp = ctx.store.project.elements[r.id] as Ramp;
     const part = ramp.components.findIndex((c) => c.kind === 'run');

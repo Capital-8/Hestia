@@ -145,7 +145,7 @@ describe('tabela de camadas do DXF (cor, tipo de linha e espessura)', () => {
 });
 
 describe('texto acentuado no DXF R2000', () => {
-  it('dxfEscapeText troca o que não é ASCII por \\U+XXXX (o AC1015 também lê em ANSI, não em UTF-8)', () => {
+  it('dxfEscapeText troca o que não é ASCII por \\U+XXXX (o AC1015 lê em página de código legada, não em UTF-8)', () => {
     expect(dxfEscapeText('Cozinha açaí')).toBe('Cozinha a\\U+00E7a\\U+00ED');
     expect(dxfEscapeText('12,66 m²')).toBe('12,66 m\\U+00B2');
     expect(dxfEscapeText('Sala 101')).toBe('Sala 101');

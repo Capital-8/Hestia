@@ -205,8 +205,8 @@ export function regionsDxfOf(p: Project, regions: readonly DetailRegion[], scale
 }
 
 /**
- * Texto para o grupo 1 do DXF: o que não é ASCII visível vira `\U+XXXX`. O AutoCAD lê o R2000 (AC1015) em ANSI (com
- * `$DWGCODEPAGE` ANSI_1252), então o UTF-8 cru sairia como dois caracteres por acento; e uma quebra de linha no valor
+ * Texto para o grupo 1 do DXF: o que não é ASCII visível vira `\U+XXXX`. O AutoCAD lê o R2000 (AC1015) em página de código legada (com
+ * `$DWGCODEPAGE` da página 1252), então o UTF-8 cru sairia como dois caracteres por acento; e uma quebra de linha no valor
  * partiria o par código/valor do arquivo. O `\U+XXXX` é lido por todas as versões do AutoCAD.
  */
 export function dxfEscapeText(text: string): string {

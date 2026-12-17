@@ -23,7 +23,7 @@ import type { Espessura, LabelOp, PapelRotulo, PlanTheme, StrokeOp } from './typ
 
 const empty = (): FloorOps => ({ fills: [], strokes: [], labels: [] });
 
-/** Diâmetro em mm de papel do alvo P&B NBR 6492 da cota da cumeeira. */
+/** Diâmetro em mm de papel do alvo P&B referência da cota da cumeeira. */
 const RIDGE_TARGET_MM = 2.8;
 
 /** Afastamento (m) para testar de que lado de uma divisa está cada água. */
@@ -281,7 +281,7 @@ export interface RoofOpsOptions {
  * planta de cobertura), para a grade da planta não competir com o tom. Fora do grosseiro: o contorno do beiral segue o
  * intervalo de vista (`beiralOps`): tracejado de projeção na cor da aresta acima do corte, cheio no corte; cumeeira,
  * espigão e rincão como arestas finas (rincão tracejado); empena em traço cheio mais escuro; por água, seta de caimento
- * (da subida para a descida) com o percentual. Não há rosa na planta pronta (a pegada rosa é só do modo de edição). A cumeeira mais alta leva alvo P&B NBR 6492 sobre a linha e a cota absoluta ("+5,70") ao lado, com etiquetas ligadas ou na planta de
+ * (da subida para a descida) com o percentual. Não há rosa na planta pronta (a pegada rosa é só do modo de edição). A cumeeira mais alta leva alvo P&B referência sobre a linha e a cota absoluta ("+5,70") ao lado, com etiquetas ligadas ou na planta de
  * cobertura; com etiquetas ligadas, código e área real no centroide da água maior. Os rótulos são posicionados sem
  * sobreposição (`evitarSobreposicao`).
  */
@@ -340,7 +340,7 @@ export function roofOps(roofs: ResolvedRoof[], p: Project, theme: PlanTheme, dar
     }
     if (planMode || p.settings.showTags) {
       const rd = highestRidge(r);
-      // Alvo P&B NBR 6492 exatamente sobre a cumeeira e cota ao lado (com chamada se o texto precisar ser afastado).
+      // Alvo P&B referência exatamente sobre a cumeeira e cota ao lado (com chamada se o texto precisar ser afastado).
       if (rd) {
         const rAlvo = mmNoModelo(RIDGE_TARGET_MM / 2, scale);
         const alvo = targetBwGeometry(rd.at, rAlvo);

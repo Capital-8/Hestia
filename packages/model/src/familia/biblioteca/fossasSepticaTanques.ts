@@ -20,7 +20,7 @@ import { parametroNumero } from './caixasHidroApoio.ts';
 
 /*
  * Fossa séptica cilíndrica e retangular e filtro anaeróbio (ficha F4). Todo valor de norma é parâmetro editável (CONFERIR:
- * NBR 7229 e NBR 13969, normas vigentes): a família NÃO afirma atender à norma. Os tipos são dimensionados por número de
+ * referência, normas vigentes): a família NÃO afirma atender à norma. Os tipos são dimensionados por número de
  * contribuintes com os padrões; a altura de cada tipo sai da conta (arredondada para cima a 50 mm), por isso o volume útil cobre o exigido.
  */
 

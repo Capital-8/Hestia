@@ -98,7 +98,7 @@ describe('buildOpeningModel: porta de giro padrão ot_p90', () => {
     expect(largura(f.box)).toBeCloseTo(2 * 0.411, 9);
     expect(f.box.t0).toBeCloseTo(-0.411, 9);
     expect(f.box.t1).toBeCloseTo(0.411, 9);
-    // Folga inferior padrão (`leafUndercut`, 0,007 m: piso seco, NBR 15930-2).
+    // Folga inferior padrão (`leafUndercut`, 0,007 m: piso seco).
     expect(f.box.z0).toBeCloseTo(0.007, 9);
     expect(f.box.z1).toBeCloseTo(2.061, 9);
     expect(f.box.s1 - f.box.s0).toBeCloseTo(0.04, 9);

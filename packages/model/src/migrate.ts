@@ -485,7 +485,7 @@ export function migrateProject(raw: unknown): Project {
     v += 1;
     obj.schemaVersion = v;
   }
-  // Espelho mínimo (NBR 9050): tipos de escada antigos não o têm; recebem 0,16 m (ou o máximo/2 se o máximo for menor).
+  // Espelho mínimo: tipos de escada antigos não o têm; recebem 0,16 m (ou o máximo/2 se o máximo for menor).
   // Idempotente e sem nova versão de esquema.
   if (obj.stairTypes && typeof obj.stairTypes === 'object') {
     const stairTypes = { ...(obj.stairTypes as Record<string, Record<string, unknown>>) };

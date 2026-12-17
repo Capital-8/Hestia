@@ -3,7 +3,7 @@ import { add, dist, mid, mul, type Vec2 } from '@hestia/geom';
 import { DEFAULT_RAMP_TYPES, makeRamp, type Ramp, type StairLanding, type StairRun } from '@hestia/model';
 import { planRamp, rampBasis, type RampPlan } from './rampPlan.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 const v = (x: number, y: number): Vec2 => ({ x, y });
 const plan = (extra: Partial<Parameters<typeof planRamp>[0]>) => planRamp({ start: v(0, 0), dir: v(1, 0), H: 0.8, type, shape: 'straight', turn: 'left', width: 1.5, mode: 'slope', slope: 1 / 12, ...extra });
 const ok = (r: ReturnType<typeof planRamp>): RampPlan => {

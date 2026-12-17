@@ -100,12 +100,12 @@ describe('validação das ferragens (openingHardwareIssue)', () => {
   });
 });
 
-describe('aviso da NBR 9050 para a maçaneta (openingHardwareWarning)', () => {
+describe('aviso da referência para a maçaneta (openingHardwareWarning)', () => {
   const porta = openingOptionSupport('door_swing');
 
   it('avisa fora de 0,80 a 1,10 m, mas não erra: a faixa de erro já é erro', () => {
-    expect(openingHardwareWarning({ handleHeight: 0.7 }, porta)).toMatch(/NBR 9050/);
-    expect(openingHardwareWarning({ handleHeight: 1.2 }, porta)).toMatch(/NBR 9050/);
+    expect(openingHardwareWarning({ handleHeight: 0.7 }, porta)).toMatch(/referência/);
+    expect(openingHardwareWarning({ handleHeight: 1.2 }, porta)).toMatch(/referência/);
     expect(openingHardwareWarning({ handleHeight: 0.9 }, porta)).toBeNull();
     expect(openingHardwareWarning({ handleHeight: 0.3 }, porta)).toBeNull();
     expect(openingHardwareWarning({ handleHeight: 0.7 }, openingOptionSupport('door_garage'))).toBeNull();
@@ -113,10 +113,10 @@ describe('aviso da NBR 9050 para a maçaneta (openingHardwareWarning)', () => {
 });
 
 describe('regra do tipo com as ferragens (openingTypeIssue e openingTypeWarning)', () => {
-  it('porta de giro com maçaneta de 0,30 m é recusada; com 0,70 m é aceita e avisa a NBR 9050', () => {
+  it('porta de giro com maçaneta de 0,30 m é recusada; com 0,70 m é aceita e avisa a referência', () => {
     expect(openingTypeIssue({ ...tipo('ot_p90'), handleHeight: 0.3 })).toMatch(/Altura da maçaneta/);
     expect(openingTypeIssue({ ...tipo('ot_p90'), handleHeight: 0.7 })).toBeNull();
-    expect(openingTypeWarning({ ...tipo('ot_p90'), handleHeight: 0.7 })).toMatch(/NBR 9050/);
+    expect(openingTypeWarning({ ...tipo('ot_p90'), handleHeight: 0.7 })).toMatch(/referência/);
   });
 
   it('janela e correr ignoram a maçaneta fora da faixa (o motor não a usa)', () => {

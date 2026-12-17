@@ -152,17 +152,17 @@ export function stairCalcPresets(lang: Lang = 'pt'): readonly StairCalcPreset[] 
   return [
     {
       id: 'faixa_63_65',
-      label: t(lang, 'md_stt_preset_nbr9050'),
+      label: t(lang, 'md_stt_preset_faixa_63_65'),
       rule: { ...DEFAULT_STAIR_CALC_RULE },
     },
     {
       id: 'faixa_63_64',
-      label: t(lang, 'md_stt_preset_nbr9077'),
+      label: t(lang, 'md_stt_preset_faixa_63_64'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMax: 0.64 },
     },
     {
       id: 'faixa_60_65',
-      label: t(lang, 'md_stt_preset_ibc'),
+      label: t(lang, 'md_stt_preset_faixa_60_65'),
       rule: { ...DEFAULT_STAIR_CALC_RULE, calcMin: 0.6 },
     },
   ];
@@ -194,7 +194,7 @@ export interface StairType {
   description: string;
   /** Espelho máximo (m). */
   maxRiser: number;
-  /** Espelho mínimo (m). NBR 9050: espelho entre 0,16 e 0,18 m. Sempre menor que `maxRiser`. */
+  /** Espelho mínimo (m). referência: espelho entre 0,16 e 0,18 m. Sempre menor que `maxRiser`. */
   minRiser: number;
   /** Piso mínimo (m). */
   minTread: number;

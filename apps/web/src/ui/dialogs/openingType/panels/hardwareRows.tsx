@@ -8,7 +8,7 @@ import type { PanelProps } from './panelKit.tsx';
 /**
  * Folga inferior da folha e, com maçaneta, a altura e o recuo dela. Faixas e padrões vêm de `HARDWARE_LIMITS` e
  * `HARDWARE_DEFAULTS` (packages/model/src/openingHardware.ts). O modelo confere ao salvar; aqui o erro e o aviso
- * (NBR 9050) aparecem logo abaixo, como os demais campos.
+ * aparecem logo abaixo, como os demais campos.
  */
 export function LeafHardwareRows({ d, onChange, support }: PanelProps): ReactElement | null {
   const { t } = useT();

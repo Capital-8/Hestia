@@ -33,7 +33,7 @@ function landing(id: string, x0: number, y0: number): StairLanding {
 function setup(): { project: Project; stairId: string; rampId: string; env: ReturnType<typeof makeEnv>['env'] } {
   const ctx = makeEnv();
   ctx.store.exec({ type: 'addStair', stair: makeStair({ id: 'st_teste', typeId: 'stt_monolitica', levelId: 'lv_0', components: [run('r1', 0)] }) });
-  ctx.store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'rp_teste', typeId: 'rmt_nbr9050', levelId: 'lv_0', components: [run('r1', 10, false)] }) });
+  ctx.store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'rp_teste', typeId: 'rmt_concreto_padrao', levelId: 'lv_0', components: [run('r1', 10, false)] }) });
   return { project: ctx.store.project, stairId: 'st_teste', rampId: 'rp_teste', env: ctx.env };
 }
 

@@ -153,7 +153,7 @@ describe('pasteAlignedToLevelsCommand', () => {
     store.exec({ type: 'addCeiling', ceiling: makeCeiling({ id: 'c1', typeId: 'ct_gesso', levelId: 'lv_0', roomId: 'r1', roomLinked: true, boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }) });
     store.exec({ type: 'addRoof', roof: makeRoof({ id: 't1', typeId: 'rt_ceramica', levelId: 'lv_0', boundary: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }] }) });
     store.exec({ type: 'addStair', stair: makeStair({ id: 's1', typeId: 'stt_monolitica', levelId: 'lv_0', topLevelId: 'lv_1', height: 3 }) });
-    store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'rp1', typeId: 'rmt_nbr9050', levelId: 'lv_0', topLevelId: 'lv_1', height: 3 }) });
+    store.exec({ type: 'addRamp', ramp: makeRamp({ id: 'rp1', typeId: 'rmt_concreto_padrao', levelId: 'lv_0', topLevelId: 'lv_1', height: 3 }) });
     store.exec({ type: 'addRoom', room: makeRoom({ id: 'r1', levelId: 'lv_0', name: 'Sala', number: '1', point: { x: 2, y: 1 } }) });
     wall(store, 'w1', 'lv_0', [0, 0], [4, 0]);
     wall(store, 'w2', 'lv_0', [4, 0], [4, 3]);

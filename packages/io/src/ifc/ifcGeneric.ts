@@ -49,7 +49,7 @@ export function faceSetOf(w: StepWriter, mesh: { positions: ArrayLike<number>; i
   const points: string[] = [];
   for (let i = 0; i < positions.length; i += 3) points.push(localPoint(positions, i, elev));
   const coords = w.add('IFCCARTESIANPOINTLIST3D', [list(points)]);
-  // Os cinco atributos do IFC4 (Coordinates, Normals, Closed, CoordIndex, PnIndex) saem explícitos: o ISO 10303-21 não aceita omitir o final.
+  // Os cinco atributos do IFC4 (Coordinates, Normals, Closed, CoordIndex, PnIndex) saem explícitos: o STEP não aceita omitir o final.
   return w.add('IFCTRIANGULATEDFACESET', [ref(coords), OMIT, OMIT, list(triples), OMIT]);
 }
 

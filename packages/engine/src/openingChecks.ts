@@ -16,7 +16,7 @@ import { t as tr, type Lang } from './i18nMessages.ts';
 /**
  * Verificações do tipo de abertura mostradas no diálogo (faixa "Verificações"). São avisos de projeto, não regras do
  * modelo: nada aqui impede salvar o tipo. Largura livre e altura comparam o vão útil (menos o batente) com os mínimos
- * usuais; a ventilação é a área nominal do vão vezes a fração de abertura da família (NBR 10821, valores usuais).
+ * usuais; a ventilação é a área nominal do vão vezes a fração de abertura da família (valores usuais).
  */
 export interface OpeningCheck {
   level: 'ok' | 'warn';
@@ -68,7 +68,7 @@ export function openingVentilationArea(raw: OpeningType): number {
 }
 
 /**
- * Lista de verificações do tipo, na ordem: largura livre (NBR 9050), altura livre, ventilação (janela), profundidade
+ * Lista de verificações do tipo, na ordem: largura livre, altura livre, ventilação (janela), profundidade
  * do batente contra o núcleo da parede, recuo do batente (só com `wallThickness` e recuo > 0) e presença de verga.
  * `coreThickness` é a espessura do núcleo (DEC-1); `wallThickness`, a da parede que hospeda o tipo.
  */

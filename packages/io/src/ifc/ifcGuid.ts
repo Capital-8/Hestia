@@ -1,4 +1,4 @@
-/** Alfabeto do IfcGloballyUniqueId (ISO 10303-21 / IFC): 64 símbolos, índice = valor do sexteto. */
+/** Alfabeto do IfcGloballyUniqueId (STEP / IFC): 64 símbolos, índice = valor do sexteto. */
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
 
 /** Hash de 32 bits (FNV-1a com semente e finalizador de avalanche); a semente gera 4 palavras independentes. */

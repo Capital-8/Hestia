@@ -6,7 +6,7 @@ import { clipboardFrom, pasteAlignedCommand } from './clipboard.ts';
 import { selectedMovables } from './edit.ts';
 import { makeEnv } from './testEnv.ts';
 
-const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_nbr9050')!;
+const type = DEFAULT_RAMP_TYPES.find((t) => t.id === 'rmt_concreto_padrao')!;
 
 function straightPlan(extra: Partial<Parameters<typeof planRamp>[0]> = {}): RampPlan {
   const r = planRamp({
@@ -49,7 +49,7 @@ describe('createRampFromPlan', () => {
     const { store, env, sel } = makeEnv();
     const shape: RampShape = 'straight';
     const r = createRampFromPlan(env, straightPlan(), {
-      typeId: 'rmt_nbr9050',
+      typeId: 'rmt_concreto_padrao',
       levelId: 'lv_0',
       shape,
       turn: 'left',
@@ -87,7 +87,7 @@ function createRamp(extra: Partial<Parameters<typeof planRamp>[0]> = {}): { ctx:
   const ctx = makeEnv();
   const plan = straightPlan(extra);
   const r = createRampFromPlan(ctx.env, plan, {
-    typeId: 'rmt_nbr9050',
+    typeId: 'rmt_concreto_padrao',
     levelId: 'lv_0',
     shape: (extra.shape ?? 'straight') as RampShape,
     turn: extra.turn ?? 'left',

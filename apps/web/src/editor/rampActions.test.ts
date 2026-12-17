@@ -4,7 +4,7 @@ import { planRamp, planRampFree, rampIssueList, regenRamp, type RampPlan } from 
 import { ProjectStore, createEmptyProject, makeLevel, makeRamp, type Ramp, type StairLanding, type StairRun } from '@hestia/model';
 import { adjustRamp, applyRegen, patchRamps } from './rampActions.ts';
 
-const type = createEmptyProject().rampTypes.rmt_nbr9050!;
+const type = createEmptyProject().rampTypes.rmt_concreto_padrao!;
 const comps = (plan: RampPlan): Array<StairRun | StairLanding> =>
   plan.parts.map((x, i) => (x.kind === 'run' ? { id: `c${i}`, kind: 'run', ...x.run } : { id: `c${i}`, kind: 'landing', ...x.landing }));
 

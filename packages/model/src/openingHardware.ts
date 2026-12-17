@@ -11,9 +11,9 @@ import type { OpeningOptionSupport } from './openingSupport.ts';
 
 /** Padrões do modelo (m). */
 export const HARDWARE_DEFAULTS = {
-  /** Folga inferior: piso seco (NBR 15930-2). */
+  /** Folga inferior: piso seco. */
   leafUndercut: 0.007,
-  /** Altura da maçaneta do piso (NBR 9050: 0,80 a 1,10 m). */
+  /** Altura da maçaneta do piso (0,80 a 1,10 m). */
   handleHeight: 1,
   /** Eixo da maçaneta a partir da borda livre da folha. */
   handleInset: 0.06,
@@ -21,14 +21,14 @@ export const HARDWARE_DEFAULTS = {
   hinges: 3,
 } as const;
 
-/** Faixas aceitas (erro fora delas) e a faixa da NBR 9050 para a maçaneta (só aviso). */
+/** Faixas aceitas (erro fora delas) e a faixa da referência para a maçaneta (só aviso). */
 export const HARDWARE_LIMITS = {
   leafUndercut: { min: 0, max: 0.05 },
   handleHeight: { min: 0.5, max: 1.5 },
   handleInset: { min: 0, max: 0.2 },
   hinges: { min: 0, max: 6 },
   threshold: { min: 0, max: 0.15 },
-  nbrHandleHeight: { min: 0.8, max: 1.1 },
+  refHandleHeight: { min: 0.8, max: 1.1 },
 } as const;
 
 /** Distância da dobradiça de cima e de baixo até as bordas da folha (m). */
@@ -158,10 +158,10 @@ export function openingHardwareIssue(t: OpeningHardwareRules, sup: OpeningOption
 }
 
 /**
- * Aviso (não erro): maçaneta fora da faixa da NBR 9050 (0,80 a 1,10 m). Fora da faixa de erro não avisa (já é erro).
+ * Aviso (não erro): maçaneta fora da faixa da referência (0,80 a 1,10 m). Fora da faixa de erro não avisa (já é erro).
  */
 export function openingHardwareWarning(t: Pick<OpeningType, 'handleHeight'>, sup: OpeningOptionSupport): string | null {
   if (!sup.handle || t.handleHeight === undefined || !dentro(t.handleHeight, HARDWARE_LIMITS.handleHeight)) return null;
-  if (dentro(t.handleHeight, HARDWARE_LIMITS.nbrHandleHeight)) return null;
-  return 'Altura da maçaneta fora da faixa da NBR 9050 (0,80 a 1,10 m): confira a altura.';
+  if (dentro(t.handleHeight, HARDWARE_LIMITS.refHandleHeight)) return null;
+  return 'Altura da maçaneta fora da faixa da referência (0,80 a 1,10 m): confira a altura.';
 }
