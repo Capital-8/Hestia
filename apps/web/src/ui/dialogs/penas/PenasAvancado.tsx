@@ -41,7 +41,7 @@ export function PenasAvancado(): ReactElement {
         <Dica>{t('dlt_lw_help')}</Dica>
       </Secao>
       <EstilosDeLinhaEditor />
-      <Secao titulo={t('pen_adv_legacy')} recolhivel aberta={false} estadoId="penas.legado">
+      <Secao titulo={t('pen_adv_legacy')} recolhivel estadoId="penas.legado">
         <table className="layers" aria-label={t('dlt_a11y_lw_table')}>
           <thead>
             <tr>

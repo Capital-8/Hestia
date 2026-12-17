@@ -236,7 +236,9 @@ function casos(): Caso[] {
     // Diálogos novos da 0.2.9 (#64b projeções, #68 tipos de região), registrados no inventário (dono 10/12).
     { nome: 'projections', el: () => h(ProjectionsDialog, { target: planDialogTarget('lv_0') }) },
     { nome: 'filledRegionTypes', el: () => h(FilledRegionTypesDialog) },
-    { nome: 'penas', el: () => h(PenasDialog) },
+    { nome: 'lineWeights', el: () => h(PenasDialog) },
+    { nome: 'penSets', el: () => h(PenasDialog) },
+    { nome: 'lineStyles', el: () => h(PenasDialog, { abaInicial: 'avancado' }) },
     { nome: 'dxfLayers', el: () => h(DxfExportDialog) },
     { nome: 'importCad', el: () => h(ImportCadDialog) },
     { nome: 'importFurniture', el: () => h(ImportFurnitureDialog, { importFn: (() => Promise.reject(new Error('x'))) as never }) },
