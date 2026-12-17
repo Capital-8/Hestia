@@ -47,6 +47,8 @@ pub struct MaterialSet {
     pub double_sided: Vec<bool>,
     /// Materiais transparentes (`alpha-pass`), pulados no GBuffer e nas sombras opacas.
     pub transparent: Vec<bool>,
+    /// Materiais com recorte alpha (`alphaMode = mask`), usam `shadow_masked` no CSM.
+    pub alpha_mask: Vec<bool>,
 }
 
 pub const GBUFFER_SHADER: &str = include_str!("shaders/gbuffer.wgsl");
@@ -116,6 +118,8 @@ pub struct RasterPipelines {
     pub gbuffer_ground_double_sided: wgpu::RenderPipeline,
     /// Passe de profundidade do CSM (depth-only, uma cascata por vez).
     pub shadow: wgpu::RenderPipeline,
+    /// Passe de profundidade do CSM com recorte alpha (`alphaMode = mask`).
+    pub shadow_masked: wgpu::RenderPipeline,
     pub sky: wgpu::RenderPipeline,
     pub direct: wgpu::RenderPipeline,
     pub ambient: wgpu::RenderPipeline,
@@ -398,6 +402,11 @@ impl RasterPipelines {
             bind_group_layouts: &[Some(&shadow_pass_layout)],
             immediate_size: 0,
         });
+        let shadow_masked_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("hestia.shadow.masked.layout"),
+            bind_group_layouts: &[Some(&shadow_pass_layout), Some(&material_layout)],
+            immediate_size: 0,
+        });
         // O céu escreve `sky.color`: não pode ter a mesma textura no bind group do passe.
         let sky_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.sky.layout"),
@@ -511,6 +520,42 @@ impl RasterPipelines {
             cache: None,
         });
 
+        let shadow_masked = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("hestia.shadow.masked.pipeline"),
+            layout: Some(&shadow_masked_layout),
+            vertex: wgpu::VertexState {
+                module: &shadow_module,
+                entry_point: Some("vs_shadow_masked"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                buffers: &[Some(Vertex::layout())],
+            },
+            primitive: wgpu::PrimitiveState {
+                topology: wgpu::PrimitiveTopology::TriangleList,
+                strip_index_format: None,
+                front_face: wgpu::FrontFace::Ccw,
+                cull_mode: None,
+                unclipped_depth: false,
+                polygon_mode: wgpu::PolygonMode::Fill,
+                conservative: false,
+            },
+            depth_stencil: Some(wgpu::DepthStencilState {
+                format: SHADOW_DEPTH_FORMAT,
+                depth_write_enabled: Some(true),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
+                stencil: wgpu::StencilState::default(),
+                bias: wgpu::DepthBiasState::default(),
+            }),
+            multisample: wgpu::MultisampleState::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &shadow_module,
+                entry_point: Some("fs_shadow_masked"),
+                compilation_options: wgpu::PipelineCompilationOptions::default(),
+                targets: &[],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+
         let screen_pipeline = |label: &'static str, entry: &'static str, blend: Option<wgpu::BlendState>, layout: &wgpu::PipelineLayout| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: Some(label),
@@ -557,6 +602,7 @@ impl RasterPipelines {
             gbuffer_ground,
             gbuffer_ground_double_sided,
             shadow,
+            shadow_masked,
             sky: screen_pipeline("hestia.sky.pipeline", "fs_sky", None, &sky_layout),
             direct: screen_pipeline("hestia.direct.pipeline", "fs_direct", Some(additive), &direct_layout),
             ambient: screen_pipeline("hestia.ambient.pipeline", "fs_ambient", Some(additive), &ambient_layout),
@@ -727,11 +773,13 @@ impl RasterPipelines {
             .collect();
         let double_sided = entries.iter().map(|entry| entry.double_sided).collect();
         let transparent = entries.iter().map(|entry| entry.transparent).collect();
+        let alpha_mask = entries.iter().map(|entry| entry.gpu.flags[0] == 1).collect();
         MaterialSet {
             buffer,
             binds,
             double_sided,
             transparent,
+            alpha_mask,
         }
     }
 

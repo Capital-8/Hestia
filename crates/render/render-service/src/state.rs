@@ -337,6 +337,7 @@ impl SceneState {
         if !self.mirror.has_snapshot {
             return None;
         }
+        let mut hydrated_veg_hashes = std::collections::HashSet::new();
         let mut snapshot = SceneSnapshot {
             contract: meta.contract.clone(),
             project_id: self.mirror.project_id.clone(),
@@ -345,7 +346,21 @@ impl SceneState {
             units: meta.units.clone(),
             axes: meta.axes.clone(),
             scene_hash: meta.scene_hash.clone(),
-            entities: self.mirror.entities.values().map(|entity| self.hydrated(entity)).collect(),
+            entities: self
+                .mirror
+                .entities
+                .values()
+                .map(|entity| {
+                    if render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
+                        if let Some(mesh) = entity.mesh.as_ref() {
+                            if !hydrated_veg_hashes.insert(mesh.hash.clone()) {
+                                return entity.clone();
+                            }
+                        }
+                    }
+                    self.hydrated(entity)
+                })
+                .collect(),
             materials: self.mirror.materials.values().cloned().collect(),
             textures: self.mirror.textures.values().cloned().collect(),
             lights: self.mirror.lights.values().cloned().collect(),

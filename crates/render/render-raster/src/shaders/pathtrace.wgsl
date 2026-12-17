@@ -34,12 +34,47 @@ struct PtPortals {
     rects: array<GpuPortal, 16>,
 };
 
+struct PtTlasParams {
+    instance_count: u32,
+    tlas_node_count: u32,
+    static_alpha_offset: u32,
+    static_alpha_count: u32,
+};
+
+struct PtTlasInstance {
+    inv_model: mat4x4<f32>,
+    model: mat4x4<f32>,
+    tint_flags: vec4<f32>,
+    offsets: vec4<u32>,
+};
+
+struct PtTriAlphaUv {
+    uv0: vec2<f32>,
+    uv1: vec2<f32>,
+    uv2: vec2<f32>,
+    layer_cutoff: vec2<f32>,
+};
+
+struct PtSceneHit {
+    hit: Hit,
+    surf: GpuTriSurface,
+    from_tlas: u32,
+};
+
 @group(0) @binding(0) var<uniform> pt: PathTraceUniform;
 @group(0) @binding(1) var<storage, read> nodes: array<Node>;
 @group(0) @binding(2) var<storage, read> tris: array<Tri>;
 @group(0) @binding(3) var<storage, read> tri_surfaces: array<GpuTriSurface>;
 @group(0) @binding(4) var<storage, read_write> accum: array<vec4<f32>>;
 @group(0) @binding(5) var<uniform> pt_portals: PtPortals;
+@group(0) @binding(6) var<uniform> pt_tlas_params: PtTlasParams;
+@group(0) @binding(7) var<storage, read> pt_veg_nodes: array<Node>;
+@group(0) @binding(8) var<storage, read> pt_tlas_instances: array<PtTlasInstance>;
+@group(0) @binding(9) var<storage, read> pt_blas_tris: array<Tri>;
+@group(0) @binding(10) var<storage, read> pt_blas_surfaces: array<GpuTriSurface>;
+@group(0) @binding(11) var<storage, read> pt_alpha_uvs: array<PtTriAlphaUv>;
+@group(0) @binding(12) var pt_alpha_atlas: texture_2d_array<f32>;
+@group(0) @binding(13) var pt_alpha_sampler: sampler;
 
 @group(1) @binding(0) var<uniform> lights_count: LightsCount;
 @group(1) @binding(1) var<storage, read> lights: array<GpuLight>;
@@ -141,6 +176,19 @@ const PT_RIPPLE_PHASE_MUL: vec3<f32> = vec3<f32>(1.0, 1.3, -0.8);
 const PT_RIPPLE_PHASE_OFFSET: vec3<f32> = vec3<f32>(0.0, 1.1, 2.4);
 const PT_RIPPLE_DIR_X: vec3<f32> = vec3<f32>(0.8, -0.5, 0.17364818);
 const PT_RIPPLE_DIR_Y: vec3<f32> = vec3<f32>(0.6, 0.8660254, -0.98480775);
+// spec: vegetação 0.3.0 §2 — constantes de translucidez foliar e código no ext do G-buffer.
+const PT_FOLIAGE_CLASS_MIN: f32 = -11.5;
+const PT_FOLIAGE_CLASS_MAX: f32 = -9.5;
+const PT_FOLIAGE_CLASS_BASE: f32 = 10.0;
+const PT_FOLIAGE_EXT_CODE_MIN: f32 = 100.0;
+const PT_FOLIAGE_EXT_CODE_MAX: f32 = 127.0;
+const PT_FOLIAGE_CHLOROPHYLL_TINT: vec3<f32> = vec3<f32>(1.15, 1.32, 0.58);
+const PT_FOLIAGE_BACK_DIFFUSE_W: f32 = 0.55;
+const PT_FOLIAGE_BACK_VIEW_W: f32 = 0.45;
+const PT_FOLIAGE_BACK_POW: f32 = 3.0;
+const PT_FOLIAGE_N_TILT: f32 = 0.35;
+const PT_FOLIAGE_FRONT_RETENTION: f32 = 0.35;
+const PT_FOLIAGE_TRANSMIT_GAIN: f32 = 0.85;
 
 fn pt_pcg_hash(input: u32) -> u32 {
     let state = input * 747796405u + 2891336453u;
@@ -660,7 +708,358 @@ fn pt_sky_specular(dir: vec3<f32>, lod: f32) -> vec3<f32> {
     return mix(pt_sky_miss(dir), max(seen.rgb, vec3<f32>(0.0)), w);
 }
 
+fn pt_alpha_passes(rec: PtTriAlphaUv, u: f32, v: f32) -> bool {
+    if (rec.layer_cutoff.x < 0.0) {
+        return true;
+    }
+    let w = 1.0 - u - v;
+    let uv = rec.uv0 * w + rec.uv1 * u + rec.uv2 * v;
+    let a = textureSampleLevel(pt_alpha_atlas, pt_alpha_sampler, uv, i32(round(rec.layer_cutoff.x)), 0.0).a;
+    return a >= rec.layer_cutoff.y;
+}
+
+fn pt_foliage_transmission(surf: GpuTriSurface) -> f32 {
+    if (surf.emissive_flags.w >= PT_FOLIAGE_CLASS_MIN && surf.emissive_flags.w <= PT_FOLIAGE_CLASS_MAX) {
+        return clamp(-surf.emissive_flags.w - PT_FOLIAGE_CLASS_BASE, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+fn pt_ext_foliage_transmission(ext0: vec4<f32>) -> f32 {
+    let code = round(ext0.a * 255.0);
+    if (code >= PT_FOLIAGE_EXT_CODE_MIN && code <= PT_FOLIAGE_EXT_CODE_MAX) {
+        return clamp(ext0.b, 0.0, 1.0);
+    }
+    return 0.0;
+}
+
+fn pt_traverse_static_masked(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> Hit {
+    if (pt_tlas_params.static_alpha_count == 0u) {
+        return traverse(origin, dir, t_min, max_t, false).hit;
+    }
+    var best = Hit(max_t, MISS, 0.0, 0.0);
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = tris[index + i];
+                let h = tri_hit(tri, origin, dir, t_min, best.t);
+                if (h.x >= 0.0 && h.x < best.t) {
+                    if (tri.prim >= pt_tlas_params.static_alpha_count || pt_alpha_passes(pt_alpha_uvs[pt_tlas_params.static_alpha_offset + tri.prim], h.y, h.z)) {
+                        best = Hit(h.x, tri.prim, h.y, h.z);
+                    }
+                }
+            }
+            continue;
+        }
+        let node = nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, best.t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, best.t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return best;
+}
+
+fn pt_blas_closest(node_off: u32, tri_off: u32, alpha_off: u32, origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> Hit {
+    var best = Hit(max_t, MISS, 0.0, 0.0);
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = pt_blas_tris[tri_off + index + i];
+                let h = tri_hit(tri, origin, dir, t_min, best.t);
+                if (h.x >= 0.0 && h.x < best.t && pt_alpha_passes(pt_alpha_uvs[alpha_off + tri.prim], h.y, h.z)) {
+                    best = Hit(h.x, tri.prim, h.y, h.z);
+                }
+            }
+            continue;
+        }
+        let node = pt_veg_nodes[node_off + index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, best.t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, best.t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return best;
+}
+
+fn pt_blas_any(node_off: u32, tri_off: u32, alpha_off: u32, origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = pt_blas_tris[tri_off + index + i];
+                let h = tri_hit(tri, origin, dir, t_min, max_t);
+                if (h.x >= 0.0 && pt_alpha_passes(pt_alpha_uvs[alpha_off + tri.prim], h.y, h.z)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let node = pt_veg_nodes[node_off + index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
+fn pt_tlas_any(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    if (pt_tlas_params.instance_count == 0u || pt_tlas_params.tlas_node_count == 0u) {
+        return false;
+    }
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let inst = pt_tlas_instances[index + i];
+                let lo = (inst.inv_model * vec4<f32>(origin, 1.0)).xyz;
+                let ld = (inst.inv_model * vec4<f32>(dir, 0.0)).xyz;
+                if (pt_blas_any(inst.offsets.x, inst.offsets.y, inst.offsets.w, lo, ld, t_min, max_t)) {
+                    return true;
+                }
+            }
+            continue;
+        }
+        let node = pt_veg_nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
+fn pt_static_shadow_any(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> bool {
+    if (pt_tlas_params.static_alpha_count == 0u) {
+        return traverse(origin, dir, t_min, max_t, true).hit.prim != MISS;
+    }
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let tri = tris[index + i];
+                let h = tri_hit(tri, origin, dir, t_min, max_t);
+                if (h.x >= 0.0) {
+                    if (tri.prim >= pt_tlas_params.static_alpha_count || pt_alpha_passes(pt_alpha_uvs[pt_tlas_params.static_alpha_offset + tri.prim], h.y, h.z)) {
+                        return true;
+                    }
+                }
+            }
+            continue;
+        }
+        let node = nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, max_t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, max_t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return false;
+}
+
+fn pt_traverse_scene(origin: vec3<f32>, dir: vec3<f32>, t_min: f32, max_t: f32) -> PtSceneHit {
+    let sh = pt_traverse_static_masked(origin, dir, t_min, max_t);
+    var best = sh;
+    var surf = GpuTriSurface(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0, 0.0, 1.0, 0.5));
+    var from_tlas = 0u;
+    if (sh.prim != MISS) {
+        surf = tri_surfaces[sh.prim];
+    }
+    if (pt_tlas_params.instance_count == 0u || pt_tlas_params.tlas_node_count == 0u) {
+        return PtSceneHit(best, surf, 0u);
+    }
+    let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
+    var stack: array<u32, STACK_SIZE>;
+    var sp = 1u;
+    stack[0] = 0u;
+    while (sp > 0u) {
+        sp = sp - 1u;
+        let entry = stack[sp];
+        let count = entry >> ENTRY_COUNT_SHIFT;
+        let index = entry & ENTRY_INDEX_MASK;
+        if (count > 0u) {
+            for (var i = 0u; i < count; i = i + 1u) {
+                let inst = pt_tlas_instances[index + i];
+                let lo = (inst.inv_model * vec4<f32>(origin, 1.0)).xyz;
+                let ld = (inst.inv_model * vec4<f32>(dir, 0.0)).xyz;
+                let bh = pt_blas_closest(inst.offsets.x, inst.offsets.y, inst.offsets.w, lo, ld, t_min, best.t);
+                if (bh.prim != MISS && bh.t < best.t) {
+                    best = bh;
+                    var bs = pt_blas_surfaces[inst.offsets.z + bh.prim];
+                    bs.albedo_metal = vec4<f32>(bs.albedo_metal.rgb * inst.tint_flags.rgb, bs.albedo_metal.a);
+                    let wn = (transpose(inst.inv_model) * vec4<f32>(bs.normal_pad.xyz, 0.0)).xyz;
+                    let wn_len = length(wn);
+                    bs.normal_pad = vec4<f32>(select(vec3<f32>(0.0, 0.0, 1.0), wn / wn_len, wn_len > 1e-6), bs.normal_pad.w);
+                    surf = bs;
+                    from_tlas = 1u;
+                }
+            }
+            continue;
+        }
+        let node = pt_veg_nodes[index];
+        let nl = slab(node.left_min, node.left_max, origin, inv_dir, best.t);
+        var nr = -1.0;
+        if (node.right_count != 0u || node.right_child != 0u) {
+            nr = slab(node.right_min, node.right_max, origin, inv_dir, best.t);
+        }
+        let el = (node.left_count << ENTRY_COUNT_SHIFT) | node.left_child;
+        let er = (node.right_count << ENTRY_COUNT_SHIFT) | node.right_child;
+        if (nl >= 0.0 && nr >= 0.0) {
+            if (nl <= nr) {
+                stack[sp] = er;
+                stack[sp + 1u] = el;
+            } else {
+                stack[sp] = el;
+                stack[sp + 1u] = er;
+            }
+            sp = sp + 2u;
+        } else if (nl >= 0.0) {
+            stack[sp] = el;
+            sp = sp + 1u;
+        } else if (nr >= 0.0) {
+            stack[sp] = er;
+            sp = sp + 1u;
+        }
+    }
+    return PtSceneHit(best, surf, from_tlas);
+}
+
 fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
+    if (pt_tlas_any(origin, dir, 1e-4, max_t)) {
+        return vec3<f32>(0.0);
+    }
     let inv_dir = vec3<f32>(safe_inv(dir.x), safe_inv(dir.y), safe_inv(dir.z));
     var stack: array<u32, 64>;
     var sp: u32 = 1u;
@@ -678,8 +1077,11 @@ fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) 
                 let tri = tris[index + i];
                 let h = tri_hit(tri, origin, dir, 1e-4, max_t);
                 if (h.x >= 0.0) {
+                    if (tri.prim < pt_tlas_params.static_alpha_count && !pt_alpha_passes(pt_alpha_uvs[pt_tlas_params.static_alpha_offset + tri.prim], h.y, h.z)) {
+                        continue;
+                    }
                     let surf = tri_surfaces[tri.prim];
-                    if (surf.emissive_flags.w < -0.5) {
+                    if (surf.emissive_flags.w < -0.5 && surf.emissive_flags.w > PT_FOLIAGE_CLASS_MAX) {
                         continue;
                     }
                     if (!pt_is_glass(surf)) {
@@ -742,8 +1144,8 @@ fn pt_traverse_shadow_with_glass(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) 
 
 fn pt_shadow_visibility(origin: vec3<f32>, dir: vec3<f32>, max_t: f32) -> vec3<f32> {
     if ((pt.flags.w & PT_FLAG_HAS_GLASS) == 0u) {
-        let sh = traverse(origin, dir, 1e-3, max_t, true);
-        return select(vec3<f32>(0.0), vec3<f32>(1.0), sh.hit.prim == MISS);
+        let blocked = pt_static_shadow_any(origin, dir, 1e-3, max_t) || pt_tlas_any(origin, dir, 1e-3, max_t);
+        return select(vec3<f32>(1.0), vec3<f32>(0.0), blocked);
     }
     return pt_traverse_shadow_with_glass(origin, dir, max_t);
 }
@@ -787,7 +1189,7 @@ fn pt_cloud_shadow_vis(p: vec3<f32>) -> f32 {
     return mix(mix(t00, t10, frac.x), mix(t01, t11, frac.x), frac.y);
 }
 
-fn pt_eval_direct_nee(
+fn pt_eval_direct_nee_foliage(
     p: vec3<f32>,
     n: vec3<f32>,
     geom_n: vec3<f32>,
@@ -797,6 +1199,7 @@ fn pt_eval_direct_nee(
     roughness: f32,
     metalness: f32,
     sheen: vec3<f32>,
+    foliage_trans: f32,
     is_primary: bool,
     allow_local_lights: bool,
     rng: ptr<function, u32>,
@@ -809,12 +1212,13 @@ fn pt_eval_direct_nee(
     let p_shadow = p + geom_n * ray_bias;
     var out = vec3<f32>(0.0);
 
-    // 1. Sol com disco solar suave (0.53°) via shadow ray no BVH.
+    // 1. Sol com disco solar suave (0.53°) via shadow ray no BVH/TLAS + translucidez foliar backlit.
     let sun_axis = normalize(pt.sun_dir.xyz);
     if (sun_axis.z > 0.0) {
         let geom_cos = dot(geom_n, sun_axis);
         let sun_sample = pt_sample_sun_dir(sun_axis, pt.camera_pos.w, rng);
-        let n_dot_l = max(dot(n, sun_sample), 0.0);
+        let n_dot_l_raw = dot(n, sun_sample);
+        let n_dot_l = max(n_dot_l_raw, 0.0);
         let facing = select(1.0, smoothstep(0.0, PT_SUN_FACING_FADE, geom_cos), is_primary);
         if (n_dot_l > 0.0 && facing > 0.0) {
             var vis = vec3<f32>(1.0);
@@ -831,12 +1235,25 @@ fn pt_eval_direct_nee(
                     let spec_brdf = pt_d_ggx(n_dot_h, alpha) * pt_v_smith_ggx(n_dot_l, n_dot_v, alpha) * pt_f_schlick(v_dot_h, f0);
                     sun_spec = min(sun_e * (PT_PI * spec_brdf), vec3<f32>(PT_HDR_F16_MAX));
                 }
-                out = out + diffuse * sun_e + sun_spec;
+                let front_scale = select(1.0, 1.0 - PT_FOLIAGE_FRONT_RETENTION * foliage_trans, foliage_trans > 0.0);
+                out = out + diffuse * sun_e * front_scale + sun_spec;
                 if (sheen.x > 0.0) {
                     let hs = normalize(sun_sample + v);
                     let n_dot_hs = max(dot(n, hs), 0.0);
                     out = out + sun_e * (PT_PI * pt_sheen_brdf(sheen.x, sheen.y, n_dot_l, n_dot_v, n_dot_hs)) * pt_sheen_color(albedo, sheen.z);
                 }
+            }
+        } else if (foliage_trans > 0.0) {
+            let p_back = p - geom_n * ray_bias;
+            var vis_back = vec3<f32>(1.0);
+            if (pt.flags.z != 0u) {
+                vis_back = pt_shadow_visibility(p_back, sun_sample, PT_MAX_DIST);
+            }
+            if (max(vis_back.r, max(vis_back.g, vis_back.b)) > 0.0) {
+                let back_ndotl = max(-n_dot_l_raw, 0.0);
+                let back_view = pow(clamp(dot(-v, normalize(sun_sample + n * PT_FOLIAGE_N_TILT)), 0.0, 1.0), PT_FOLIAGE_BACK_POW);
+                let trans_w = foliage_trans * (PT_FOLIAGE_BACK_DIFFUSE_W * back_ndotl + PT_FOLIAGE_BACK_VIEW_W * back_view);
+                out = out + diffuse * PT_FOLIAGE_CHLOROPHYLL_TINT * pt.sun_color.rgb * vis_back * (pt_cloud_shadow_vis(p) * trans_w);
             }
         }
     }
@@ -988,6 +1405,23 @@ fn pt_eval_direct_nee(
     return out;
 }
 
+fn pt_eval_direct_nee(
+    p: vec3<f32>,
+    n: vec3<f32>,
+    geom_n: vec3<f32>,
+    v: vec3<f32>,
+    albedo: vec3<f32>,
+    f0: vec3<f32>,
+    roughness: f32,
+    metalness: f32,
+    sheen: vec3<f32>,
+    is_primary: bool,
+    allow_local_lights: bool,
+    rng: ptr<function, u32>,
+) -> vec3<f32> {
+    return pt_eval_direct_nee_foliage(p, n, geom_n, v, albedo, f0, roughness, metalness, sheen, 0.0, is_primary, allow_local_lights, rng);
+}
+
 // O raio mudou de direção nesta interface (reflexo, refração ou vidro fosco)?
 fn pick_dir_changed(before: vec3<f32>, after: vec3<f32>) -> bool {
     return dot(before, after) < 0.999999;
@@ -1134,12 +1568,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     let ray_d0 = normalize(c_far.xyz / c_far.w - ray_o0);
     var primary_glass_prim = MISS;
     var primary_glass_t = 0.0;
+    var primary_glass_surf = GpuTriSurface(vec4<f32>(0.0), vec4<f32>(0.0), vec4<f32>(0.0, 0.0, 1.0, 0.5));
     if (has_glass) {
         let max_primary_t = select(PT_MAX_DIST, max(length(p0 - ray_o0) - 0.002, 1e-3), depth > 0.0);
-        let g_hit = traverse(ray_o0, ray_d0, 1e-3, max_primary_t, false);
-        if (g_hit.hit.prim != MISS && pt_is_glass(tri_surfaces[g_hit.hit.prim])) {
+        let g_hit = pt_traverse_scene(ray_o0, ray_d0, 1e-3, max_primary_t);
+        if (g_hit.hit.prim != MISS && pt_is_glass(g_hit.surf)) {
             primary_glass_prim = g_hit.hit.prim;
             primary_glass_t = g_hit.hit.t;
+            primary_glass_surf = g_hit.surf;
         }
     }
 
@@ -1168,6 +1604,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
     var coat0 = 0.0;
     var coat_rough0 = 0.1;
     var sheen0 = vec3<f32>(0.0);
+    var foliage0 = 0.0;
     var material_ao0 = 1.0;
     if (primary_glass_prim == MISS) {
         let albedo_s = textureLoad(gbuffer_albedo, coord, 0);
@@ -1198,6 +1635,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         coat0 = clamp(ext0.r, 0.0, 1.0);
         coat_rough0 = ext0.g;
         sheen0 = pt_sheen_from_ext_alpha(ext0.a);
+        foliage0 = pt_ext_foliage_transmission(ext0);
         material_ao0 = material_ao0 * pt_micro_crevice_ao(coord, vec2<i32>(i32(w), i32(h)), p0, geom_n0);
     }
 
@@ -1240,9 +1678,11 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
         var spec_v = spec0;
         var coat = coat0;
         var sheen = sheen0;
+        var foliage_trans = foliage0;
         // Água: coeficiente de absorção do meio em que o raio está (zero no ar); aplicado ao trecho até o próximo hit.
         var sigma_cur = vec3<f32>(0.0);
         var cur_glass_prim = primary_glass_prim;
+        var cur_glass_surf = primary_glass_surf;
         var cur_ray_dir = ray_d0;
         var cur_glass_p = ray_o0 + ray_d0 * primary_glass_t;
         var diffuse_bounces = 0u;
@@ -1258,7 +1698,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 if (glass_steps > PT_MAX_GLASS_STEPS) {
                     break;
                 }
-                let gsurf = tri_surfaces[cur_glass_prim];
+                let gsurf = cur_glass_surf;
                 var next_dir = cur_ray_dir;
                 var next_origin = cur_glass_p;
                 var fabric_shade = false;
@@ -1289,6 +1729,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                         spec_v = 0.0;
                         coat = 0.0;
                         sheen = vec3<f32>(0.0);
+                        foliage_trans = 0.0;
                     }
                 } else {
                     var face_n = gsurf.normal_pad.xyz;
@@ -1377,7 +1818,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     straight = false;
                 }
                 if (!fabric_shade) {
-                let tr_g = traverse(next_origin, next_dir, 1e-3, PT_MAX_DIST, false);
+                let tr_g = pt_traverse_scene(next_origin, next_dir, 1e-3, PT_MAX_DIST);
                 var hit_dist = PT_MAX_DIST;
                 var hit_tri = false;
                 var hit_ground = false;
@@ -1411,9 +1852,10 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     break;
                 }
                 if (hit_tri) {
-                    let next_surf = tri_surfaces[tr_g.hit.prim];
+                    let next_surf = tr_g.surf;
                     if (has_glass && pt_is_glass(next_surf)) {
                         cur_glass_prim = tr_g.hit.prim;
+                        cur_glass_surf = next_surf;
                         cur_glass_p = next_origin + next_dir * hit_dist;
                         cur_ray_dir = next_dir;
                         continue;
@@ -1429,20 +1871,25 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     v = -next_dir;
                     coat = 0.0;
                     sheen = vec3<f32>(0.0);
+                    foliage_trans = pt_foliage_transmission(next_surf);
                     geom_n = select(face_hit_n, -face_hit_n, back);
                     n = geom_n;
                     albedo = next_surf.albedo_metal.rgb;
                     metal = next_surf.albedo_metal.a;
                     rough = clamp(next_surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                     spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                    let em_next_clamp = select(pt_emissive_clamp, max(pt.lighting.z, pt_emissive_clamp), next_surf.emissive_flags.w < -0.5 && specular_path);
-                    rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, em_next_clamp);
+                    let is_opaque_or_leaf_em = next_surf.emissive_flags.w >= -0.5 || pt_foliage_transmission(next_surf) > 0.0;
+                    if (is_opaque_or_leaf_em || specular_path) {
+                        let em_next_clamp = select(pt_emissive_clamp, max(pt.lighting.z, pt_emissive_clamp), !is_opaque_or_leaf_em && specular_path);
+                        rad = rad + pt_clamp_firefly(throughput * next_surf.emissive_flags.rgb, em_next_clamp);
+                    }
                 } else {
                     cur_glass_prim = MISS;
                     p = next_origin + next_dir * hit_dist;
                     v = -next_dir;
                     coat = 0.0;
                     sheen = vec3<f32>(0.0);
+                    foliage_trans = 0.0;
                     geom_n = vec3<f32>(0.0, 0.0, 1.0);
                     n = geom_n;
                     albedo = pt.ground_color.rgb;
@@ -1458,7 +1905,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 break;
             }
             let f0 = pt_f0_de(albedo, metal, spec_v);
-            let direct = pt_eval_direct_nee(p, n, geom_n, v, albedo, f0, rough, metal, sheen, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
+            let direct = pt_eval_direct_nee_foliage(p, n, geom_n, v, albedo, f0, rough, metal, sheen, foliage_trans, diffuse_bounces == 0u && glass_steps == 0u, true, &rng);
             let ao_direct = select(1.0, mix(0.35, 1.0, cur_mat_ao), diffuse_bounces == 0u && glass_steps == 0u);
             let contrib_v = throughput * direct * ao_direct;
             if (diffuse_bounces == 0u) {
@@ -1520,6 +1967,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
             let u2 = pt_lds2(pixel_seed, global_s, diffuse_bounces);
             var next_dir = n;
+            var bounce_side = geom_n;
 
             if (p_spec > 0.0 && pt_rand(&rng) < p_spec) {
                 let r_eff = mix(rough, max(coat_rough0 * coat_rough0, PT_ROUGHNESS_FLOOR), coat * 0.65);
@@ -1556,6 +2004,18 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 specular_path = false;
                 let p_diff = max(1.0 - p_spec, 1e-4);
                 let gi_gain = clamp(pt.sky_horizon.w, 0.0, 2.0);
+                let p_trans = foliage_trans * 0.5 * PT_FOLIAGE_TRANSMIT_GAIN;
+                if (p_trans > 0.01 && pt_rand(&rng) < p_trans) {
+                    bounce_side = -geom_n;
+                    next_dir = pt_cosine_hemisphere(u2.x, u2.y, -n);
+                    if (!(dot(bounce_side, next_dir) > 0.0)) {
+                        next_dir = pt_cosine_hemisphere(u2.x, u2.y, bounce_side);
+                    }
+                    if (!(dot(bounce_side, next_dir) > 0.0)) {
+                        break;
+                    }
+                    throughput = throughput * (diffuse_col * PT_FOLIAGE_CHLOROPHYLL_TINT * gi_gain / p_diff);
+                } else {
                 var portal_handled = false;
                 if (diffuse_bounces == 0u && (pt.flags.w & PT_FLAG_HAS_PORTALS) != 0u && pt_portals.counts.x > 0u) {
                     let u_sel = pt_rand(&rng);
@@ -1566,7 +2026,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     }
                     if (pr.w > 0.0) {
                         next_dir = pr.xyz;
-                        throughput = throughput * (diffuse_col * gi_gain * pr.w / p_diff);
+                        throughput = throughput * (diffuse_col * gi_gain * pr.w / (p_diff * max(1.0 - p_trans, 0.05)));
                         portal_handled = true;
                     }
                 }
@@ -1578,13 +2038,14 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                     if (!(dot(geom_n, next_dir) > 0.0)) {
                         break;
                     }
-                    throughput = throughput * (diffuse_col * gi_gain / p_diff);
+                    throughput = throughput * (diffuse_col * gi_gain / (p_diff * max(1.0 - p_trans, 0.05)));
+                }
                 }
             }
 
             let bounce_bias = select(PT_RAY_BIAS_M, pt_primary_bias(p, pt.camera_pos.xyz), diffuse_bounces == 0u && glass_steps == 0u);
-            let origin = p + geom_n * bounce_bias;
-            let tr = traverse(origin, next_dir, 1e-4, PT_MAX_DIST, false);
+            let origin = p + bounce_side * bounce_bias;
+            let tr = pt_traverse_scene(origin, next_dir, 1e-4, PT_MAX_DIST);
             var hit_dist = PT_MAX_DIST;
             var hit_tri = false;
             var hit_ground = false;
@@ -1613,9 +2074,10 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
             }
 
             if (hit_tri) {
-                let surf = tri_surfaces[tr.hit.prim];
+                let surf = tr.surf;
                 if (has_glass && pt_is_glass(surf)) {
                     cur_glass_prim = tr.hit.prim;
+                    cur_glass_surf = surf;
                     cur_glass_p = origin + next_dir * hit_dist;
                     cur_ray_dir = next_dir;
                     diffuse_bounces = diffuse_bounces + 1u;
@@ -1631,14 +2093,16 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 v = -next_dir;
                 coat = 0.0;
                 sheen = vec3<f32>(0.0);
+                foliage_trans = pt_foliage_transmission(surf);
                 geom_n = select(face_n, -face_n, from_back);
                 n = geom_n;
                 albedo = surf.albedo_metal.rgb;
                 metal = surf.albedo_metal.a;
                 rough = clamp(surf.normal_pad.w, PT_ROUGHNESS_FLOOR, 1.0);
                 spec_v = PT_GBUFFER_SPECULAR_UNORM;
-                if (surf.emissive_flags.w >= -0.5 || specular_path) {
-                    let em_hit_clamp = select(pt_emissive_clamp, max(pt.lighting.z, pt_emissive_clamp), surf.emissive_flags.w < -0.5 && specular_path);
+                let is_opaque_or_leaf_em = surf.emissive_flags.w >= -0.5 || foliage_trans > 0.0;
+                if (is_opaque_or_leaf_em || specular_path) {
+                    let em_hit_clamp = select(pt_emissive_clamp, max(pt.lighting.z, pt_emissive_clamp), !is_opaque_or_leaf_em && specular_path);
                     rad = rad + pt_clamp_firefly(throughput * surf.emissive_flags.rgb, em_hit_clamp);
                 }
             } else {
@@ -1646,6 +2110,7 @@ fn cs_pathtrace(@builtin(global_invocation_id) gid: vec3<u32>) {
                 v = -next_dir;
                 coat = 0.0;
                 sheen = vec3<f32>(0.0);
+                foliage_trans = 0.0;
                 geom_n = vec3<f32>(0.0, 0.0, 1.0);
                 n = geom_n;
                 albedo = pt.ground_color.rgb;

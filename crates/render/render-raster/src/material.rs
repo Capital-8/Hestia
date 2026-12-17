@@ -28,9 +28,9 @@ use render_core::scene::{AlphaMode, SceneMaterial, TextureMapping, UvSource};
 
 use crate::gpu::GpuContext;
 use crate::params::{
-    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_ANTI_TILING, MATERIAL_FLAG_AO_TEXTURE,
-    MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT, NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR,
-    TRIPLANAR_AXIS_ALIGN_COS, TRIPLANAR_BLEND_POWER,
+    ALPHA_MASK_CUTOFF_DEFAULT, EMISSIVE_GBUFFER_LOG_MAX, FOLIAGE_EXT_CODE, GLASS_TRANSPARENT_OPACITY_MAX, MATERIAL_FLAG_ANTI_TILING,
+    MATERIAL_FLAG_AO_TEXTURE, MATERIAL_FLAG_EMISSIVE_TEXTURE, MATERIAL_FLAG_FOLIAGE, MATERIAL_FLAG_METALNESS_TEXTURE, MATERIAL_FLAG_REPEAT,
+    NEUTRAL_ALBEDO_LINEAR, NEUTRAL_ROUGHNESS, ROUGHNESS_FLOOR, TRIPLANAR_AXIS_ALIGN_COS, TRIPLANAR_BLEND_POWER,
 };
 
 /// Configuração global aplicada ao upload dos materiais (qualidade máxima de textura, relevo e
@@ -153,6 +153,17 @@ impl MaterialGpu {
             material.texture_mapping.variation,
             config.global_anti_tiling,
         );
+        let foliage_trans = if !is_transparent_material(material.alpha_mode, material.opacity) {
+            material.optics.as_ref().map_or(0.0, |o| o.diffuse_transmission.clamp(0.0, 1.0))
+        } else {
+            0.0
+        };
+        let is_foliage = foliage_trans > 0.0;
+        let subsurface = material.subsurface.clamp(0.0, 1.0).max(foliage_trans);
+        let cutoff = material
+            .alpha_cutoff
+            .filter(|v| v.is_finite())
+            .map_or(ALPHA_MASK_CUTOFF_DEFAULT, |v| v.clamp(0.0, 1.0));
         Self {
             color: [color[0], color[1], color[2], material.opacity.clamp(0.0, 1.0)],
             params: [
@@ -165,14 +176,16 @@ impl MaterialGpu {
             offset: [
                 material.texture_mapping.offset_meters[0],
                 material.texture_mapping.offset_meters[1],
-                ALPHA_MASK_CUTOFF_DEFAULT,
+                cutoff,
                 material.ior.filter(|v| v.is_finite() && *v > 0.5).map_or(1.5, |v| v.clamp(1.0, 3.0)),
             ],
             flags: [
                 u32::from(material.alpha_mode == AlphaMode::Mask),
                 0,
                 0,
-                u32::from(material.texture_mapping.repeat) | if anti_tiling { MATERIAL_FLAG_ANTI_TILING } else { 0 },
+                u32::from(material.texture_mapping.repeat)
+                    | if anti_tiling { MATERIAL_FLAG_ANTI_TILING } else { 0 }
+                    | if is_foliage { MATERIAL_FLAG_FOLIAGE } else { 0 },
             ],
             emissive,
             ext: [
@@ -182,11 +195,11 @@ impl MaterialGpu {
                 } else {
                     crate::material_ext::CLEARCOAT_ROUGHNESS_DEFAULT
                 },
-                material.subsurface.clamp(0.0, 1.0),
+                subsurface,
                 crate::material_ext::SUBSURFACE_THICKNESS_DEFAULT,
             ],
             // Preenchido pelo upload com o AABB da malha (W74); sem malha, mantém a ordem histórica.
-            extents: [0.0; 4],
+            extents: [0.0, 0.0, 0.0, if is_foliage { FOLIAGE_EXT_CODE } else { 0.0 }],
         }
     }
 }
@@ -603,9 +616,10 @@ impl MaterialEntry {
     ) -> Self {
         let repeat = self.gpu.flags[3] & MATERIAL_FLAG_REPEAT != 0;
         let anti_tiling = self.gpu.flags[3] & MATERIAL_FLAG_ANTI_TILING != 0;
+        let foliage = self.gpu.flags[3] & MATERIAL_FLAG_FOLIAGE;
         self.gpu.flags[1] = u32::from(normal.is_some());
         self.gpu.flags[2] = u32::from(rough.is_some());
-        self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling);
+        self.gpu.flags[3] = gbuffer_texture_flags_ext(repeat, metal.is_some(), ao.is_some(), emissive.is_some(), anti_tiling) | foliage;
         // Texturas planares (uvSource = world, mapping.w == 0) carregam a cor de amostra do material
         // como fallback e não devem ser tingidas em dobro; texturas embutidas de malha
         // (uvSource = mesh, mapping.w == 1) já chegam brancas por padrão e preservam o fator de cor

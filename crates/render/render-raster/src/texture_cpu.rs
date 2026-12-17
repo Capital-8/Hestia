@@ -39,10 +39,12 @@ pub fn apply_normal_convention(image: &mut CpuImage, convention: NormalConventio
 }
 
 /// Como a cadeia de mips trata os canais RGB.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub enum MipKind {
     /// Cor sRGB: decodifica, reduz em linear e reencoda (EOTF/OETF exatas).
     SrgbColor,
+    /// Cor sRGB com recorte alpha: preserva a fração de cobertura `alpha >= cutoff` nos níveis de mip.
+    SrgbAlphaCoverage { cutoff: f32 },
     /// Dado linear (roughness, máscara, …): média simples.
     LinearData,
     /// Normal map: média, renormalização e reencode em `[0,255]`.
@@ -244,7 +246,7 @@ pub fn downscale_to_max_side(base: &CpuImage, max_side: u32, kind: MipKind) -> C
                 texel(&current, x1, y1),
             ];
             let out = match kind {
-                MipKind::SrgbColor => mip_srgb(&samples),
+                MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => mip_srgb(&samples),
                 MipKind::LinearData => mip_linear(&samples),
                 MipKind::Normal => mip_normal(&samples),
             };
@@ -262,12 +264,58 @@ pub fn mip_chain(base: &CpuImage, kind: MipKind) -> Vec<CpuImage> {
     if base.width == 0 || base.height == 0 {
         return chain;
     }
+    let target_cov = match kind {
+        MipKind::SrgbAlphaCoverage { cutoff } => alpha_coverage_fraction(base, cutoff),
+        _ => None,
+    };
     let mut current = base.clone();
     while current.width > 1 || current.height > 1 {
         current = downsample(&current, kind);
+        if let (MipKind::SrgbAlphaCoverage { cutoff }, Some(target)) = (kind, target_cov) {
+            rescale_alpha_to_coverage(&mut current, cutoff, target);
+        }
         chain.push(current.clone());
     }
     chain
+}
+
+fn alpha_coverage_fraction(image: &CpuImage, cutoff: f32) -> Option<f32> {
+    let total = (image.width as usize) * (image.height as usize);
+    if total == 0 {
+        return None;
+    }
+    let thresh = (cutoff.clamp(0.0, 1.0) * BYTE_MAX).round();
+    let covered = image.rgba.chunks_exact(4).filter(|px| f32::from(px[3]) >= thresh).count();
+    let frac = covered as f32 / total as f32;
+    (frac > 0.0 && frac < 1.0).then_some(frac)
+}
+
+fn rescale_alpha_to_coverage(image: &mut CpuImage, cutoff: f32, target_frac: f32) {
+    let total = (image.width as usize) * (image.height as usize);
+    if total == 0 {
+        return;
+    }
+    let thresh = (cutoff.clamp(0.0, 1.0) * BYTE_MAX).round();
+    let mut lo = 0.1_f32;
+    let mut hi = 4.0_f32;
+    for _ in 0..10 {
+        let mid = 0.5 * (lo + hi);
+        let covered = image
+            .rgba
+            .chunks_exact(4)
+            .filter(|px| (f32::from(px[3]) * mid).min(BYTE_MAX) >= thresh)
+            .count();
+        let frac = covered as f32 / total as f32;
+        if frac < target_frac {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    let scale = 0.5 * (lo + hi);
+    for px in image.rgba.chunks_exact_mut(4) {
+        px[3] = (f32::from(px[3]) * scale).round().clamp(0.0, BYTE_MAX) as u8;
+    }
 }
 
 /// Reduz um nível: `max(1, floor(w/2))` × `max(1, floor(h/2))`, bloco 2×2 com borda repetida.
@@ -283,7 +331,7 @@ fn downsample(src: &CpuImage, kind: MipKind) -> CpuImage {
             let sy1 = (2 * y + 1).min(src.height - 1);
             let samples = [texel(src, sx0, sy0), texel(src, sx1, sy0), texel(src, sx0, sy1), texel(src, sx1, sy1)];
             let out = match kind {
-                MipKind::SrgbColor => mip_srgb(&samples),
+                MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. } => mip_srgb(&samples),
                 MipKind::LinearData => mip_linear(&samples),
                 MipKind::Normal => mip_normal(&samples),
             };
@@ -749,5 +797,37 @@ mod tests {
         };
         let capped = downscale_to_max_side(&non_pow2, 3, MipKind::LinearData);
         assert_eq!((capped.width, capped.height), (3, 2));
+    }
+
+    #[test]
+    fn mip_alpha_coverage_preserva_cobertura_da_folhagem() {
+        // 32x32 com silhueta foliar suave + fundo 0 e galho fino (~38% opaco).
+        let mut rgba = vec![0_u8; 32 * 32 * 4];
+        for y in 0..32 {
+            for x in 0..32 {
+                let off = (y * 32 + x) * 4;
+                let dx = (x as f32 - 15.5) / 10.0;
+                let dy = (y as f32 - 15.5) / 12.0;
+                let r = (dx * dx + dy * dy).sqrt();
+                let a = if r < 0.75 {
+                    255
+                } else if r < 1.15 {
+                    ((1.15 - r) / 0.40 * 255.0).round() as u8
+                } else {
+                    0
+                };
+                rgba[off] = 60;
+                rgba[off + 1] = 140;
+                rgba[off + 2] = 40;
+                rgba[off + 3] = a;
+            }
+        }
+        let img = CpuImage { width: 32, height: 32, rgba };
+        let cov0 = alpha_coverage_fraction(&img, 0.5).unwrap();
+        let chain = mip_chain(&img, MipKind::SrgbAlphaCoverage { cutoff: 0.5 });
+        let cov1 = alpha_coverage_fraction(&chain[1], 0.5).unwrap();
+        let cov2 = alpha_coverage_fraction(&chain[2], 0.5).unwrap();
+        assert!((cov1 - cov0).abs() <= 0.08, "cov0={cov0}, cov1={cov1}");
+        assert!((cov2 - cov0).abs() <= 0.12, "cov0={cov0}, cov2={cov2}");
     }
 }

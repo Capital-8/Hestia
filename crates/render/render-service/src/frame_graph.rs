@@ -62,7 +62,9 @@ use render_raster::params::{
     RT_ORIGIN_OFFSET_BASE_M, RT_ORIGIN_OFFSET_PER_DEPTH, RT_ORIGIN_OFFSET_PER_DIST, RT_T_MIN_BASE_M, RT_T_MIN_PER_DEPTH,
     SHADOW_PCSS_CAPTURE_BLOCKER_TAPS, SHADOW_PCSS_CAPTURE_FILTER_TAPS, SKY_IRRADIANCE_SIDE, SSR_MAX_RADIANCE,
 };
+use render_raster::grass::{append_grass_capture_geometry, GrassFieldCache, GrassGpuState, GrassPass};
 use render_raster::idle_rt::IdleRtPass;
+use render_raster::instanced::{InstancedDrawList, InstancedRenderer, InstancedWindUniform};
 use render_raster::pathtrace::{PathTraceUniform, PathTracerInputs, PathTracerPass};
 use render_raster::pathtrace_cpu::{
     pathtrace_capture_dispatch_plan, pathtrace_denoise_strength, PtPortal, PATHTRACE_FIREFLY_CLAMP, PATHTRACE_FLAG_HAS_DDGI_CACHE,
@@ -70,6 +72,7 @@ use render_raster::pathtrace_cpu::{
 };
 #[cfg(feature = "native")]
 use render_raster::pathtrace_cpu::{capture_batch_spp, extract_window_portals, CAPTURE_AA_SUBPIXEL_BATCHES, PATHTRACE_FLAG_HAS_PORTALS};
+use render_raster::rt::tlas::{build_tlas_cpu, TlasGpu};
 use render_raster::rt::{
     cone_cos_for_light_tan, upload_tri_surfaces, GpuBvh, RtLightShadowInputs, RtLightShadowParams, RtLightShadowPass, RtShadowInputs, RtShadowParams,
     RtShadowPass, WorldTriCache,
@@ -1342,6 +1345,18 @@ fn copy_rows(buffer: &wgpu::Buffer, width: u32, height: u32) -> Result<Vec<u8>, 
     Ok(pixels)
 }
 
+fn materials_table_fold(materials: &[render_raster::material::MaterialEntry]) -> u64 {
+    let mut h = 0xcbf2_9ce4_8422_2325_u64;
+    for entry in materials {
+        for &b in bytemuck::bytes_of(&entry.gpu) {
+            h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
+        }
+        h = (h ^ u64::from(entry.transparent)).wrapping_mul(0x0000_0100_0000_01b3);
+        h = (h ^ u64::from(entry.double_sided)).wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+
 /// Grafo persistente: device, alvos, pipelines, cache de malhas e readback.
 pub struct FrameGraph {
     gpu: GpuContext,
@@ -1553,6 +1568,20 @@ pub struct FrameGraph {
     last_has_lamps: bool,
     last_daylight: f32,
     last_sun_up: bool,
+    /// Desenho GPU instanciado de vegetação/trepadeiras com seleção LOD por distância.
+    instanced: InstancedRenderer,
+    /// Passe procedural de gramado 3D aplicado em materiais habilitados.
+    grass: GrassPass,
+    grass_cache: Option<GrassFieldCache>,
+    grass_source_key: Option<(SceneHash, u64)>,
+    grass_state: Option<GrassGpuState>,
+    /// TLAS/BLAS + atlas de máscaras alpha para vegetação no RT e path tracing.
+    tlas: Option<TlasGpu>,
+    tlas_key: Option<(SceneHash, u64)>,
+    /// Relógio do vento para vegetação e gramado (congelado no repouso e na captura still).
+    wind_time_s: f32,
+    prev_wind_time_s: f32,
+    last_wind_instant: Option<Instant>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2038,6 +2067,8 @@ impl FrameGraph {
         gpu.account_buffer(readback.size());
         let preview_readback = PreviewReadback::new(&gpu.device, width, height);
         let hdri = crate::hdri_env::HdriRuntime::new(&gpu);
+        let instanced = InstancedRenderer::new(&gpu, &pipelines);
+        let grass = GrassPass::new(&gpu, &pipelines.frame_layout);
         Self {
             gpu,
             targets,
@@ -2165,6 +2196,16 @@ impl FrameGraph {
             last_has_lamps: false,
             last_daylight: 1.0,
             last_sun_up: true,
+            instanced,
+            grass,
+            grass_cache: None,
+            grass_source_key: None,
+            grass_state: None,
+            tlas: None,
+            tlas_key: None,
+            wind_time_s: 0.0,
+            prev_wind_time_s: 0.0,
+            last_wind_instant: None,
         }
     }
 
@@ -3436,17 +3477,7 @@ impl FrameGraph {
         let upload = self
             .uploader
             .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
-        let materials_fold = {
-            let mut h = 0xcbf2_9ce4_8422_2325_u64;
-            for entry in &upload.materials {
-                for &b in bytemuck::bytes_of(&entry.gpu) {
-                    h = (h ^ u64::from(b)).wrapping_mul(0x0000_0100_0000_01b3);
-                }
-                h = (h ^ u64::from(entry.transparent)).wrapping_mul(0x0000_0100_0000_01b3);
-                h = (h ^ u64::from(entry.double_sided)).wrapping_mul(0x0000_0100_0000_01b3);
-            }
-            h
-        };
+        let materials_fold = materials_table_fold(&upload.materials);
         let materials_changed = self.last_materials_fold.is_some_and(|prev| prev != materials_fold);
         self.last_materials_fold = Some(materials_fold);
         if materials_changed {
@@ -3457,7 +3488,49 @@ impl FrameGraph {
             }
             self.path_tracer_state_key = None;
         }
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let wind_frozen = still || repouso.em_repouso() || repouso.acumulando || !wind_cfg.enabled || wind_cfg.intensity <= 1e-4;
+        let inst_wind = if wind_frozen {
+            self.last_wind_instant = None;
+            let frozen_t = if still || repouso.em_repouso() || repouso.acumulando { 0.0 } else { self.wind_time_s };
+            InstancedWindUniform {
+                wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, frozen_t],
+                prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, frozen_t],
+            }
+        } else {
+            self.prev_wind_time_s = self.wind_time_s;
+            let dt = self.last_wind_instant.map_or(0.016_f32, |t| t.elapsed().as_secs_f32().clamp(0.008, 0.05));
+            self.wind_time_s = (self.wind_time_s + dt) % 10_000.0;
+            self.last_wind_instant = Some(Instant::now());
+            InstancedWindUniform {
+                wind: [wind_cfg.dir[0], wind_cfg.dir[1], wind_cfg.intensity, self.wind_time_s],
+                prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], wind_cfg.intensity, self.prev_wind_time_s],
+            }
+        };
         let frustum = render_raster::Frustum::from_view_projection(&view_projection);
+        let instanced_list = self.instanced.prepare(
+            &self.gpu,
+            &self.pipelines,
+            &mut self.uploader,
+            scene,
+            upload_cfg,
+            camera.position,
+            &frustum,
+            inst_wind,
+        );
+        if !wind_frozen && !instanced_list.batches.is_empty() {
+            self.shadow_cache_key = None;
+        }
+        let grass_src_key = (scene.scene_hash.clone(), materials_fold);
+        if self.grass_source_key.as_ref() != Some(&grass_src_key) {
+            self.grass_cache = Some(GrassFieldCache::build(scene, self.uploader.cpu_images()));
+            self.grass_source_key = Some(grass_src_key);
+        }
+        let prev_grass = self.grass_state.take();
+        self.grass_state = self.grass_cache.as_ref().and_then(|cache| {
+            self.grass
+                .ensure_state(&self.gpu, cache, [camera.position.x, camera.position.y, camera.position.z], prev_grass)
+        });
         let culling = cull(&upload.entities, &frustum);
         // F2.8: separa o chão do mundo dos desenhos do projeto (a CSM, o BVH do RT e a cena seguem com ele).
         let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
@@ -3519,12 +3592,16 @@ impl FrameGraph {
         // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
         let scene_bounds = if shadows_enabled {
-            upload
+            let static_b = upload
                 .entities
                 .iter()
                 .filter(|entity| crate::ground::casts_shadow(&entity.id))
                 .map(|entity| entity.bounds_world)
-                .reduce(union_bounds)
+                .reduce(union_bounds);
+            match (static_b, self.instanced.visible_world_bounds(scene)) {
+                (Some(a), Some(b)) => Some(union_bounds(a, b)),
+                (a, b) => a.or(b),
+            }
         } else {
             None
         };
@@ -3597,7 +3674,7 @@ impl FrameGraph {
         let rt_skip = if !rt_bvh_needed || rt_inalterado {
             None
         } else {
-            let (world, surfaces_opt, tri_has_glass) = if pt_wanted && still {
+            let (mut world, mut surfaces_opt, tri_has_glass) = if pt_wanted && still {
                 let (w, s, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
                     scene,
                     &self.lamp_entities,
@@ -3609,6 +3686,21 @@ impl FrameGraph {
                 let (w, s) = self.world_cache.opaque_triangles_and_surfaces(scene, need_surfaces);
                 (w, s, false)
             };
+            if pt_wanted && still {
+                if let (Some(cache), Some(surfs)) = (self.grass_cache.as_ref().filter(|c| c.any_enabled), surfaces_opt.as_mut()) {
+                    let prev_tris = world.indices.len();
+                    append_grass_capture_geometry(
+                        cache,
+                        [camera.position.x, camera.position.y, camera.position.z],
+                        &mut world.positions,
+                        &mut world.indices,
+                        &mut surfs.surfaces,
+                    );
+                    if world.indices.len() > prev_tris {
+                        world.key = world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (world.indices.len() as u64);
+                    }
+                }
+            }
             if world.indices.is_empty() {
                 self.rt_scene = None;
                 self.rt_async.clear_in_flight();
@@ -3686,6 +3778,18 @@ impl FrameGraph {
                 self.rt_scene.is_none().then_some("BVH da sombra RT não coube (pilha ou limite de compute)")
             }
         };
+        if rt_bvh_needed {
+            let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
+            if self.tlas_key.as_ref() != Some(&want_tlas_key) {
+                let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+                self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                    None
+                } else {
+                    Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+                };
+                self.tlas_key = Some(want_tlas_key);
+            }
+        }
         if pt_wanted && self.path_tracer.is_none() && !self.path_tracer_failed {
             match PathTracerPass::new(&mut self.gpu, self.width, self.height) {
                 Ok(mut pass) => {
@@ -4050,6 +4154,18 @@ impl FrameGraph {
             // F2.2: um draw por grupo de índices, com o material do grupo (`first_instance`).
             // F2.8: com a máscara ligada o chão do mundo fica de fora e entra no passe seguinte.
             self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, &material_set, &project_draws);
+            self.instanced.draw_gbuffer(&mut pass, &self.frame_bind, &instanced_list);
+            if let Some(grass_st) = self.grass_state.as_ref() {
+                self.grass.draw_gbuffer(
+                    &self.gpu.queue,
+                    &mut pass,
+                    &self.frame_bind,
+                    grass_st,
+                    [camera.position.x, camera.position.y, camera.position.z],
+                    inst_wind.wind,
+                    inst_wind.prev_wind,
+                );
+            }
             passes.push(PassRun::new("gbuffer-culling", PassStatus::Executed));
         }
         // F2.8: o chão é desenhado depois do projeto, consultando a profundidade dele (cópia): sem
@@ -4182,8 +4298,10 @@ impl FrameGraph {
                 } else {
                     None
                 };
+                let has_alpha_mask = material_set.alpha_mask.iter().any(|&m| m);
+                let alpha_mask_slice = if has_alpha_mask { material_set.alpha_mask.as_slice() } else { &[] };
                 if let Some((mk, mask, effective)) = stagger_pair {
-                    let calls = self.shadow.render_with_materials_mask(
+                    let mut calls = self.shadow.render_with_material_set(
                         &self.gpu,
                         &mut encoder,
                         &self.pipelines,
@@ -4191,14 +4309,17 @@ impl FrameGraph {
                         Some(&effective),
                         &shadow_entities,
                         &material_set.transparent,
+                        alpha_mask_slice,
+                        &material_set.binds,
                         mask,
                     );
+                    calls += self.instanced.render_shadows(&mut encoder, &self.shadow, Some(&effective), &instanced_list, mask);
                     self.last_shadow_frame = Some((mk, effective));
                     // Deixa `shadow_cache_key` inválido para o primeiro quadro parado renderizar todas as cascatas cheias.
                     self.shadow_cache_key = None;
                     calls
                 } else {
-                    let calls = self.shadow.render_with_materials_mask(
+                    let mut calls = self.shadow.render_with_material_set(
                         &self.gpu,
                         &mut encoder,
                         &self.pipelines,
@@ -4206,8 +4327,11 @@ impl FrameGraph {
                         shadow_frame.as_ref(),
                         &shadow_entities,
                         &material_set.transparent,
+                        alpha_mask_slice,
+                        &material_set.binds,
                         u32::MAX,
                     );
+                    calls += self.instanced.render_shadows(&mut encoder, &self.shadow, shadow_frame.as_ref(), &instanced_list, u32::MAX);
                     self.last_shadow_frame = motion_key.zip(shadow_frame.clone());
                     self.shadow_cache_key = shadow_cache_target;
                     calls
@@ -4261,6 +4385,7 @@ impl FrameGraph {
                     let inputs = RtShadowInputs {
                         frame: &self.frame_uniform,
                         bvh: &rt_scene.bvh,
+                        tlas: self.tlas.as_ref(),
                         depth: &self.targets.gbuffer_depth_view,
                         geom_normal: &self.targets.gbuffer_geom_normal.view,
                         normal_rough: &self.targets.gbuffer_normal_rough.view,
@@ -4638,6 +4763,7 @@ impl FrameGraph {
                         &PathTracerInputs {
                             bvh: &rt_scene.bvh,
                             tri_surfaces,
+                            tlas: self.tlas.as_ref(),
                             lights: &self.lights,
                             targets: &self.targets,
                             bent_normal_view,
@@ -4656,6 +4782,7 @@ impl FrameGraph {
                     let pt_inputs = PathTracerInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
+                        tlas: self.tlas.as_ref(),
                         lights: &self.lights,
                         targets: &self.targets,
                         bent_normal_view,
@@ -4885,6 +5012,7 @@ impl FrameGraph {
                     let inputs = PathTracerInputs {
                         bvh: &rt_scene.bvh,
                         tri_surfaces,
+                        tlas: self.tlas.as_ref(),
                         lights: &self.lights,
                         targets: &self.targets,
                         bent_normal_view: &self.targets.gbuffer_normal_rough.view,
@@ -6428,13 +6556,14 @@ impl FrameGraph {
         let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
             label: Some("hestia.gather.gbuffer"),
         });
-        self.encode_capture_gbuffer(&mut encoder, &targets, &vp, entities, material_set);
+        self.encode_capture_gbuffer(&mut encoder, &targets, &vp, entities, material_set, None, None);
         self.gpu.queue.submit(Some(encoder.finish()));
         let rt_scene = self.rt_scene.as_ref()?;
         let (tri_surfaces, _) = rt_scene.tri_surfaces.as_ref()?;
         let inputs = PathTracerInputs {
             bvh: &rt_scene.bvh,
             tri_surfaces,
+            tlas: self.tlas.as_ref(),
             lights: &self.lights,
             targets: &targets,
             bent_normal_view: &targets.gbuffer_normal_rough.view,
@@ -6445,6 +6574,7 @@ impl FrameGraph {
     }
 
     /// G-buffer de captura (bloco ou quadro da coleta) para a matriz `vp`, com a máscara de chão.
+    #[allow(clippy::too_many_arguments)]
     fn encode_capture_gbuffer(
         &self,
         encoder: &mut wgpu::CommandEncoder,
@@ -6452,6 +6582,8 @@ impl FrameGraph {
         vp: &Mat4,
         entities: &[UploadedEntity],
         material_set: &render_raster::pipeline::MaterialSet,
+        instanced_list: Option<&InstancedDrawList>,
+        grass_cam_wind: Option<([f32; 3], [f32; 4])>,
     ) {
         let culling = cull(entities, &render_raster::Frustum::from_view_projection(vp));
         let (ground_draws, project_draws): (Vec<_>, Vec<_>) = if GROUND_MASK_ENABLED {
@@ -6483,6 +6615,12 @@ impl FrameGraph {
                 multiview_mask: None,
             });
             self.pipelines.draw_gbuffer(&mut pass, &self.frame_bind, material_set, &project_draws);
+            if let Some(inst_list) = instanced_list {
+                self.instanced.draw_gbuffer(&mut pass, &self.frame_bind, inst_list);
+            }
+            if let (Some(grass_st), Some((cam_pos, wind))) = (self.grass_state.as_ref(), grass_cam_wind) {
+                self.grass.draw_gbuffer(&self.gpu.queue, &mut pass, &self.frame_bind, grass_st, cam_pos, wind, wind);
+            }
         }
         if !ground_draws.is_empty() {
             encoder.copy_texture_to_texture(
@@ -6742,12 +6880,48 @@ impl FrameGraph {
             .uploader
             .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
         let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
+        let materials_fold = materials_table_fold(&upload.materials);
+        let wind_cfg = render_core::wind_params_from_scene(scene);
+        let capture_wind = InstancedWindUniform {
+            wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
+            prev_wind: [wind_cfg.dir[0], wind_cfg.dir[1], 0.0, 0.0],
+        };
 
         let full_aspect = target_w as f32 / target_h as f32;
         let full_vp = camera
             .view_projection(full_aspect, true)
             .ok_or_else(|| FrameError::InvalidCamera("projeção cheia singular".to_owned()))?;
         let full_frustum = render_raster::Frustum::from_view_projection(&full_vp);
+        let capture_instanced = self.instanced.prepare(
+            &self.gpu,
+            &self.pipelines,
+            &mut self.uploader,
+            scene,
+            upload_cfg,
+            camera.position,
+            &full_frustum,
+            capture_wind,
+        );
+        let grass_src_key = (scene.scene_hash.clone(), materials_fold);
+        if self.grass_source_key.as_ref() != Some(&grass_src_key) {
+            self.grass_cache = Some(GrassFieldCache::build(scene, self.uploader.cpu_images()));
+            self.grass_source_key = Some(grass_src_key);
+        }
+        let prev_grass = self.grass_state.take();
+        self.grass_state = self.grass_cache.as_ref().and_then(|cache| {
+            self.grass
+                .ensure_state(&self.gpu, cache, [camera.position.x, camera.position.y, camera.position.z], prev_grass)
+        });
+        let want_tlas_key = (scene.scene_hash.clone(), materials_fold);
+        if self.tlas_key.as_ref() != Some(&want_tlas_key) {
+            let tlas_cpu = build_tlas_cpu(scene, self.uploader.cpu_images());
+            self.tlas = if tlas_cpu.params.instance_count == 0 && tlas_cpu.params.static_alpha_count == 0 {
+                None
+            } else {
+                Some(TlasGpu::upload(&self.gpu, &tlas_cpu))
+            };
+            self.tlas_key = Some(want_tlas_key);
+        }
         let mut light_packs = self.lights.upload_in_frustum(
             &self.gpu.queue,
             scene_lights,
@@ -6764,12 +6938,25 @@ impl FrameGraph {
             self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
         }
 
-        let (pt_world, pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
+        let (mut pt_world, mut pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
             scene,
             &self.lamp_entities,
             &self.lamp_materials,
             lamp_emissive_scale,
         );
+        if let Some(cache) = self.grass_cache.as_ref().filter(|c| c.any_enabled) {
+            let prev_tris = pt_world.indices.len();
+            append_grass_capture_geometry(
+                cache,
+                [camera.position.x, camera.position.y, camera.position.z],
+                &mut pt_world.positions,
+                &mut pt_world.indices,
+                &mut pt_surfs.surfaces,
+            );
+            if pt_world.indices.len() > prev_tris {
+                pt_world.key = pt_world.key.wrapping_mul(0x0000_0100_0000_01b3) ^ (pt_world.indices.len() as u64);
+            }
+        }
         let rt_scene_present = self
             .rt_scene
             .as_ref()
@@ -7101,7 +7288,15 @@ impl FrameGraph {
                                 let mut g_enc = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                                     label: Some("hestia.tile.gbuffer_sky"),
                                 });
-                                self.encode_capture_gbuffer(&mut g_enc, &tile_targets, &tile_vp, &upload.entities, &material_set);
+                                self.encode_capture_gbuffer(
+                                    &mut g_enc,
+                                    &tile_targets,
+                                    &tile_vp,
+                                    &upload.entities,
+                                    &material_set,
+                                    Some(&capture_instanced),
+                                    Some(([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind)),
+                                );
                                 used_tile_edges = if let (Some(radius_m), Some(edges)) = (edges_radius_m, tile_edges.as_mut()) {
                                     let _ = edges.prepare(
                                         &mut self.gpu,
@@ -7302,6 +7497,7 @@ impl FrameGraph {
                             let pt_inputs = PathTracerInputs {
                                 bvh: &rt_owned.bvh,
                                 tri_surfaces,
+                                tlas: self.tlas.as_ref(),
                                 lights: &self.lights,
                                 targets: &tile_targets,
                                 bent_normal_view: bent_view_ref,

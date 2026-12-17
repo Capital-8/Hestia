@@ -187,6 +187,12 @@ impl MeshUploader {
         self.cache.is_empty()
     }
 
+    /// Imagens CPU registradas por `texture_id` (para atlas alpha do TLAS e amostragem do gramado 3D).
+    #[must_use]
+    pub fn cpu_images(&self) -> &HashMap<String, Arc<CpuImage>> {
+        &self.images
+    }
+
     /// Registra os pixels de uma textura (`id` do contrato). Substitui um registro anterior do mesmo id
     /// e descarta as cadeias e texturas da GPU que ficaram velhas.
     pub fn register_image(&mut self, id: &str, image: CpuImage) {
@@ -222,18 +228,23 @@ impl MeshUploader {
     }
 
     /// Sobe a textura `id` para o slot dado (cadeia de mips e GPU, com cache). `None` se não foi registrada.
-    fn texture_for(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot) -> Option<Arc<GpuTexture>> {
+    pub(crate) fn texture_for_with_cutoff(&mut self, gpu: &GpuContext, id: &str, slot: TextureSlot, alpha_cutoff: Option<f32>) -> Option<Arc<GpuTexture>> {
         let kind = match slot {
-            TextureSlot::Color | TextureSlot::Emissive => MipKind::SrgbColor,
+            TextureSlot::Color => match alpha_cutoff {
+                Some(cutoff) => MipKind::SrgbAlphaCoverage { cutoff: cutoff.clamp(0.0, 1.0) },
+                None => MipKind::SrgbColor,
+            },
+            TextureSlot::Emissive => MipKind::SrgbColor,
             TextureSlot::Normal => MipKind::Normal,
             TextureSlot::Roughness | TextureSlot::Metalness | TextureSlot::Ao | TextureSlot::Height => MipKind::LinearData,
             TextureSlot::Unsupported => return None,
         };
         // Chave pelo tipo de mip: ORM (roughness/metalness/ao) e cor/emissivo compartilham o upload.
         let kind_key = match kind {
-            MipKind::SrgbColor => "srgb",
-            MipKind::Normal => "normal",
-            MipKind::LinearData => "linear",
+            MipKind::SrgbColor => "srgb".to_owned(),
+            MipKind::SrgbAlphaCoverage { cutoff } => format!("srgb_cov_{}", (cutoff * 100.0).round() as u32),
+            MipKind::Normal => "normal".to_owned(),
+            MipKind::LinearData => "linear".to_owned(),
         };
         let key = format!("{id}#{kind_key}");
         if let Some(texture) = self.gpu_textures.get(&key) {
@@ -250,7 +261,8 @@ impl MeshUploader {
                 built
             }
         };
-        let texture = Arc::new(create_gpu_texture(gpu, &key, &chain, kind == MipKind::SrgbColor));
+        let is_srgb = matches!(kind, MipKind::SrgbColor | MipKind::SrgbAlphaCoverage { .. });
+        let texture = Arc::new(create_gpu_texture(gpu, &key, &chain, is_srgb));
         self.gpu_textures.insert(&key, Arc::clone(&texture), texture.bytes);
         Some(texture)
     }
@@ -260,7 +272,7 @@ impl MeshUploader {
     /// `extents` = extensões de mundo da malha (W74, orientam o veio da projeção planar). O modo da
     /// coordenada de textura continua vindo do material (`uvSource`: `world` planar em metros, `mesh`
     /// usa os `uvs` da malha; `CONTRATO-CENA §2.4`).
-    fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
+    pub(crate) fn material_entry(&mut self, gpu: &GpuContext, material: &SceneMaterial, config: MaterialUploadConfig, extents: [f32; 4]) -> MaterialEntry {
         let slot_texture = |slot: TextureSlot| {
             material
                 .textures
@@ -268,18 +280,22 @@ impl MeshUploader {
                 .find(|reference| reference.slot == slot)
                 .map(|reference| reference.texture_id.clone())
         };
-        let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Color));
-        let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Normal));
-        let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Roughness));
+        let cov_cutoff = (material.alpha_mode == AlphaMode::Mask)
+            .then(|| material.alpha_cutoff.unwrap_or(crate::params::ALPHA_MASK_CUTOFF_DEFAULT));
+        let color = slot_texture(TextureSlot::Color).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Color, cov_cutoff));
+        let normal = slot_texture(TextureSlot::Normal).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Normal, None));
+        let rough = slot_texture(TextureSlot::Roughness).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Roughness, None));
         // W20d: cada slot avançado usa o mesmo cache de `roughness`; sem a textura registrada, o shader
         // cai no fator (metalness), em 1,0 (AO) ou em zero (emissivo) — `with_textures` desliga o bit.
-        let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Metalness));
-        let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Ao));
-        let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for(gpu, &id, TextureSlot::Emissive));
+        let metal = slot_texture(TextureSlot::Metalness).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Metalness, None));
+        let ao = slot_texture(TextureSlot::Ao).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Ao, None));
+        let emissive = slot_texture(TextureSlot::Emissive).and_then(|id| self.texture_for_with_cutoff(gpu, &id, TextureSlot::Emissive, None));
         let mut gpu_material = MaterialGpu::from_material_with_config(material, config);
+        let foliage_ext = gpu_material.extents[3];
         gpu_material.extents = extents;
-        // 0.2.9: o código de sheen (peso, rugosidade, ganho da cor) viaja em `extents.w` (reservado); o `gbuffer.wgsl` o grava em `gbuffer.ext.a`.
-        gpu_material.extents[3] = crate::material_optics::sheen_code_of_material(material) as f32;
+        // 0.2.9: o código de sheen (0..96) ou código foliar (100..127) viaja em `extents.w`; sem nenhum dos dois, zera para não vazar AABB.
+        let sheen_code = crate::material_optics::sheen_code_of_material(material);
+        gpu_material.extents[3] = if sheen_code > 0 { sheen_code as f32 } else { foliage_ext };
         // 0.2.9: a óptica de água/tecido translúcido vai à prévia pelo passe alfa (só materiais transparentes; o GBuffer não os vê).
         if is_transparent_material(material.alpha_mode, material.opacity) {
             if let Some(o) = crate::material_optics::preview_optics(material) {
@@ -339,7 +355,10 @@ impl MeshUploader {
         let mut material_ids: Vec<String> = vec![String::new()];
 
         for entity in scene.entities.iter().chain(extra_entities) {
-            if !entity.visible {
+            if !entity.visible
+                || render_core::is_vegetation_entity_kind(&entity.kind)
+                || render_core::is_vegetation_asset_kind(&entity.kind)
+            {
                 continue;
             }
             let Some(mesh) = entity.mesh.as_ref() else {

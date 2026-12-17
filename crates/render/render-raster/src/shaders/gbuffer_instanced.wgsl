@@ -1,0 +1,249 @@
+// GBuffer instanciado para vegetação (árvores, palmeiras, arbustos, forrações, trepadeiras).
+// Geometria residente em espaço local; instância fornece matriz mundo, normal, variação de cor e vento.
+
+struct MaterialGpu {
+    color: vec4<f32>,
+    params: vec4<f32>,
+    mapping: vec4<f32>,
+    offset: vec4<f32>,
+    flags: vec4<u32>,
+    emissive: vec4<f32>,
+    ext: vec4<f32>,
+    extents: vec4<f32>,
+};
+
+struct Frame {
+    view_proj: mat4x4<f32>,
+    inv_view_proj: mat4x4<f32>,
+    camera_pos: vec4<f32>,
+    sun_dir: vec4<f32>,
+    sun_color: vec4<f32>,
+    sky_zenith: vec4<f32>,
+    sky_horizon: vec4<f32>,
+    depth_ab: vec4<f32>,
+    lighting: vec4<f32>,
+    screen: vec4<f32>,
+    prev_view_proj: mat4x4<f32>,
+    jitter: vec4<f32>,
+};
+
+struct InstanceGpu {
+    model: mat4x4<f32>,
+    normal_mat: mat4x4<f32>,
+    tint_phase: vec4<f32>,
+    extra: vec4<f32>,
+};
+
+struct InstancedWind {
+    // xy: dir, z: strength, w: time_s
+    wind: vec4<f32>,
+    prev_wind: vec4<f32>,
+};
+
+@group(0) @binding(0) var<uniform> frame: Frame;
+
+@group(1) @binding(0) var<storage, read> materials: array<MaterialGpu>;
+@group(1) @binding(1) var material_sampler: sampler;
+@group(1) @binding(2) var color_tex: texture_2d<f32>;
+@group(1) @binding(3) var normal_tex: texture_2d<f32>;
+@group(1) @binding(4) var rough_tex: texture_2d<f32>;
+@group(1) @binding(5) var metal_tex: texture_2d<f32>;
+@group(1) @binding(6) var ao_tex: texture_2d<f32>;
+@group(1) @binding(7) var emissive_tex: texture_2d<f32>;
+
+@group(2) @binding(0) var<uniform> inst_wind: InstancedWind;
+@group(2) @binding(1) var<storage, read> instances: array<InstanceGpu>;
+
+const ROUGHNESS_FLOOR: f32 = 2e-4;
+const ROUGHNESS_FILTER_KAPPA: f32 = 0.18;
+const EMISSIVE_LOG_MAX: f32 = 6.908755;
+
+fn emissive_encode(value: f32) -> f32 {
+    return clamp(log(1.0 + max(value, 0.0)) / EMISSIVE_LOG_MAX, 0.0, 1.0);
+}
+
+fn sign_not_zero(v: vec2<f32>) -> vec2<f32> {
+    return vec2<f32>(select(-1.0, 1.0, v.x >= 0.0), select(-1.0, 1.0, v.y >= 0.0));
+}
+
+fn oct_encode(n: vec3<f32>) -> vec2<f32> {
+    var p = n.xy / (abs(n.x) + abs(n.y) + abs(n.z));
+    if (n.z < 0.0) {
+        p = (vec2<f32>(1.0) - abs(p.yx)) * sign_not_zero(p);
+    }
+    return p;
+}
+
+fn apply_wind_local(pos: vec3<f32>, inst: InstanceGpu, w: vec4<f32>) -> vec3<f32> {
+    let strength = w.z * inst.extra.x;
+    if (strength <= 1e-4) {
+        return pos;
+    }
+    let h = clamp((pos.z - inst.extra.y) * inst.extra.z, 0.0, 1.0);
+    if (h <= 0.02) {
+        return pos;
+    }
+    let t = w.w;
+    let phase = inst.tint_phase.w * 6.2831853;
+    let dir = w.xy;
+    let main_sway = (0.65 + 0.35 * sin(t * 1.35 + phase)) * (h * h) * strength * 0.065;
+    let radial = length(pos.xy);
+    let leaf_flutter = sin(t * 3.8 + phase + pos.x * 3.9 + pos.y * 3.3 + pos.z * 2.1)
+        * clamp(radial * 0.35, 0.0, 1.0) * h * strength * 0.016;
+    let perp = vec2<f32>(-dir.y, dir.x);
+    let dx = dir.x * main_sway + perp.x * leaf_flutter;
+    let dy = dir.y * main_sway + perp.y * leaf_flutter;
+    let dz = -0.35 * (dx * dx + dy * dy) / max(h, 0.25);
+    return pos + vec3<f32>(dx, dy, dz);
+}
+
+struct VsIn {
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+};
+
+struct VsOut {
+    @builtin(position) clip: vec4<f32>,
+    @location(0) normal: vec3<f32>,
+    @location(1) world: vec3<f32>,
+    @location(2) uv: vec2<f32>,
+    @location(3) cur_clip: vec4<f32>,
+    @location(4) prev_clip: vec4<f32>,
+    @location(5) tint: vec3<f32>,
+    @location(6) @interpolate(flat) material: u32,
+};
+
+@vertex
+fn vs_gbuffer_instanced(in: VsIn, @builtin(instance_index) inst_idx: u32) -> VsOut {
+    let inst = instances[inst_idx];
+    let cur_local = apply_wind_local(in.position, inst, inst_wind.wind);
+    let prev_local = apply_wind_local(in.position, inst, inst_wind.prev_wind);
+    let world = inst.model * vec4<f32>(cur_local, 1.0);
+    let prev_world = inst.model * vec4<f32>(prev_local, 1.0);
+
+    var out: VsOut;
+    out.clip = frame.view_proj * world;
+    out.cur_clip = out.clip;
+    out.prev_clip = frame.prev_view_proj * prev_world;
+    out.world = world.xyz;
+    let wn = (inst.normal_mat * vec4<f32>(in.normal, 0.0)).xyz;
+    out.normal = select(vec3<f32>(0.0, 0.0, 1.0), normalize(wn), dot(wn, wn) > 1e-12);
+    out.uv = in.uv;
+    out.tint = inst.tint_phase.rgb;
+    out.material = u32(inst.extra.w + 0.5);
+    return out;
+}
+
+fn perturb_normal(
+    n: vec3<f32>,
+    normal_s: vec4<f32>,
+    dpx: vec3<f32>,
+    dpy: vec3<f32>,
+    duv_x: vec2<f32>,
+    duv_y: vec2<f32>,
+    strength: f32,
+) -> vec3<f32> {
+    let det = duv_x.x * duv_y.y - duv_y.x * duv_x.y;
+    let inv_det = select(0.0, 1.0 / det, abs(det) > 1e-20);
+    let raw_t = (duv_y.y * dpx - duv_x.y * dpy) * inv_det;
+    let raw_b = (duv_x.x * dpy - duv_y.x * dpx) * inv_det;
+    let ortho_t = raw_t - n * dot(raw_t, n);
+    let len_t2 = dot(ortho_t, ortho_t);
+    if (len_t2 <= 1e-12) {
+        return n;
+    }
+    let t = ortho_t * inverseSqrt(len_t2);
+    let ortho_b = raw_b - n * dot(raw_b, n) - t * dot(raw_b, t);
+    let len_b2 = dot(ortho_b, ortho_b);
+    if (len_b2 <= 1e-12) {
+        return n;
+    }
+    let b = ortho_b * inverseSqrt(len_b2);
+    let nt = normal_s.xyz * 2.0 - vec3<f32>(1.0);
+    let ts = vec3<f32>(nt.xy * strength, max(nt.z, 1e-4));
+    let raw = t * ts.x + b * ts.y + n * ts.z;
+    return select(n, normalize(raw), dot(raw, raw) > 1e-20);
+}
+
+struct GBufferOut {
+    @location(0) albedo: vec4<f32>,
+    @location(1) normal_rough: vec4<f32>,
+    @location(2) material: vec4<f32>,
+    @location(3) geom_normal: vec2<f32>,
+    @location(4) velocity: vec2<f32>,
+    @location(5) ext: vec4<f32>,
+};
+
+@fragment
+fn fs_gbuffer_instanced(in: VsOut, @builtin(front_facing) front: bool) -> GBufferOut {
+    let m = materials[in.material];
+    let dpx = dpdx(in.world);
+    let dpy = dpdy(in.world);
+    var gn = normalize(cross(dpx, dpy));
+    gn = select(gn, -gn, dot(gn, frame.camera_pos.xyz - in.world) < 0.0);
+    let n = select(normalize(in.normal), -normalize(in.normal), !front);
+
+    let mesh_uv = m.mapping.w > 0.5;
+    let uv_planar = (in.world.xy * m.mapping.x + m.offset.xy);
+    let uv_s = select(uv_planar, in.uv, mesh_uv);
+    let ddx_s = dpdx(uv_s);
+    let ddy_s = dpdy(uv_s);
+
+    let color_s = textureSampleGrad(color_tex, material_sampler, uv_s, ddx_s, ddy_s);
+    let normal_s = textureSampleGrad(normal_tex, material_sampler, uv_s, ddx_s, ddy_s);
+    let rough_s = textureSampleGrad(rough_tex, material_sampler, uv_s, ddx_s, ddy_s);
+    let metal_s = textureSampleGrad(metal_tex, material_sampler, uv_s, ddx_s, ddy_s);
+    let ao_s = textureSampleGrad(ao_tex, material_sampler, uv_s, ddx_s, ddy_s);
+    let emissive_s = textureSampleGrad(emissive_tex, material_sampler, uv_s, ddx_s, ddy_s);
+
+    let mapped = perturb_normal(n, normal_s, dpx, dpy, ddx_s, ddy_s, m.params.w);
+    let nf = select(n, mapped, m.flags.y == 1u);
+
+    let rough_tex_value = mix(1.0, rough_s.g, f32(m.flags.z));
+    let r = max(m.params.x * rough_tex_value, ROUGHNESS_FLOOR);
+    let dnx = dpdx(nf);
+    let dny = dpdy(nf);
+    let variance = max(dot(dnx, dnx), dot(dny, dny));
+    let alpha2 = r * r * r * r + min(2.0 * variance, ROUGHNESS_FILTER_KAPPA);
+    let r_out = clamp(sqrt(sqrt(alpha2)), ROUGHNESS_FLOOR, 1.0);
+
+    let is_foliage = (m.flags.w & 32u) != 0u;
+    let r_foliage = select(r_out, clamp(r_out + 0.14, ROUGHNESS_FLOOR, 1.0), is_foliage && !front);
+    let back_tint = select(vec3<f32>(1.0), vec3<f32>(1.10, 1.16, 0.94), is_foliage && !front);
+
+    let has_metal = (m.flags.w & 2u) != 0u;
+    let has_ao = (m.flags.w & 4u) != 0u;
+    let has_emissive = (m.flags.w & 8u) != 0u;
+    let metalness = select(m.params.y, clamp(metal_s.b, 0.0, 1.0), has_metal);
+    let ao = select(1.0, ao_s.r, has_ao);
+    let emissive_radiance = m.emissive.rgb * m.emissive.a * select(vec3<f32>(1.0), emissive_s.rgb, has_emissive);
+    let emissive_b_bits = u32(round(emissive_encode(emissive_radiance.b) * 127.0));
+    let specular_off = select(0u, 1u, m.params.z <= 0.0);
+
+    var out: GBufferOut;
+    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb * in.tint * back_tint, ao);
+    out.normal_rough = vec4<f32>(nf, r_foliage);
+    out.material = vec4<f32>(
+        metalness,
+        emissive_encode(emissive_radiance.r),
+        emissive_encode(emissive_radiance.g),
+        f32((emissive_b_bits << 1u) | specular_off) / 255.0,
+    );
+    let coat = clamp(m.ext.x, 0.0, 1.0);
+    let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
+    let ext_code_alpha = clamp(m.extents.w, 0.0, 127.0) / 255.0;
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), ext_code_alpha);
+    out.geom_normal = oct_encode(gn);
+
+    let cur = in.cur_clip.xy / in.cur_clip.w - frame.jitter.xy;
+    let prev = in.prev_clip.xy / in.prev_clip.w - frame.jitter.zw;
+    let v = (cur - prev) * 0.5;
+    out.velocity = vec2<f32>(v.x, -v.y);
+
+    let coverage = color_s.a * m.color.a;
+    if (m.flags.x == 1u && coverage < m.offset.z) {
+        discard;
+    }
+    return out;
+}

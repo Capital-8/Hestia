@@ -200,6 +200,11 @@ pub fn raster_limits(adapter: &wgpu::Limits) -> wgpu::Limits {
     limits.max_storage_buffer_binding_size = limits
         .max_storage_buffer_binding_size
         .max(limits.max_buffer_size.min(adapter.max_storage_buffer_binding_size));
+    // TLAS + BLAS + atlas alpha da vegetação juntos ao traçador de caminhos (12 buffers de storage; padrão 8).
+    // spec: vegetação 0.3.0 §2 — teto mínimo de buffers de armazenamento para instâncias TLAS no pathtrace.
+    limits.max_storage_buffers_per_shader_stage = limits
+        .max_storage_buffers_per_shader_stage
+        .max(16.min(adapter.max_storage_buffers_per_shader_stage));
     limits
 }
 
