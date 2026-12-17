@@ -55,7 +55,7 @@ describe('makeRamp e tipos padrão', () => {
 
   it('project novo traz os tipos de rampa', () => {
     const p = createEmptyProject();
-    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_ada', 'rmt_nbr9050']);
+    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_concreto_acessivel', 'rmt_concreto_padrao']);
     expect(p.rampTypes.rmt_nbr9050!.normChecked).toBe(false);
     expect(p.rampTypes.rmt_ada!.landingMinLength).toBeCloseTo(1.525);
   });
@@ -142,7 +142,7 @@ describe('migração para a rampa', () => {
     delete raw.rampTypes;
     const p: Project = migrateProject(raw);
     expect(p.schemaVersion).toBe(37);
-    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_ada', 'rmt_nbr9050']);
+    expect(Object.keys(p.rampTypes).sort()).toEqual(['rmt_concreto_acessivel', 'rmt_concreto_padrao']);
     expect(ramps(p)).toHaveLength(0);
   });
 });

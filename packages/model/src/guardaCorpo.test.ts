@@ -178,7 +178,7 @@ describe('regras do tipo (tipoGuardaCorpoIssue)', () => {
 
 describe('perfis de norma', () => {
   it('traz os três presets: Brasil composto, IBC e Parte K', () => {
-    expect(Object.keys(PERFIS_NORMA_PADRAO).sort()).toEqual(['ibc-us', 'nbr-br', 'uk-k']);
+    expect(Object.keys(PERFIS_NORMA_PADRAO).sort()).toEqual(['perfil_br', 'perfil_gb', 'perfil_us']);
   });
 
   it('Brasil: valores da decisão 0055 §4.3 (o mais restritivo)', () => {
@@ -227,10 +227,10 @@ describe('perfis de norma', () => {
   it('normaDe: o tipo vence o projeto; sem escolha, vale o Brasil', () => {
     const { p } = comGuarda();
     const tipo = tipoBase();
-    expect(normaDe(p, tipo).id).toBe('nbr-br');
-    p.settings.normaGuardaCorpoId = 'ibc-us';
-    expect(normaDe(p, tipo).id).toBe('ibc-us');
-    expect(normaDe(p, { normaId: 'uk-k' }).id).toBe('uk-k');
+    expect(normaDe(p, tipo).id).toBe('perfil_br');
+    p.settings.normaGuardaCorpoId = 'perfil_us';
+    expect(normaDe(p, tipo).id).toBe('perfil_us');
+    expect(normaDe(p, { normaId: 'perfil_gb' }).id).toBe('perfil_gb');
   });
 
   it('perfilNormaIssue recusa nome vazio, limite não positivo e faixa invertida', () => {
@@ -274,8 +274,8 @@ describe('comandos e desfazer', () => {
 
   it('apagar um preset grava o conjunto, e o preset apagado não volta', () => {
     const s = new ProjectStore(createEmptyProject());
-    s.exec({ type: 'deletePerfilNorma', id: 'uk-k' });
-    expect(Object.keys(s.project.perfisNorma ?? {}).sort()).toEqual(['ibc-us', 'nbr-br']);
+    s.exec({ type: 'deletePerfilNorma', id: 'perfil_gb' });
+    expect(Object.keys(s.project.perfisNorma ?? {}).sort()).toEqual(['perfil_br', 'perfil_us']);
   });
 
   it('não apaga a norma do projeto nem norma em uso', () => {
@@ -350,12 +350,12 @@ describe('migração, esquema e serialização', () => {
   it('ida e volta em JSON preserva guarda-corpo, tipo e perfil de norma', () => {
     const { p } = comGuarda();
     p.perfisNorma = perfisNormaPadrao('pt');
-    p.settings.normaGuardaCorpoId = 'ibc-us';
+    p.settings.normaGuardaCorpoId = 'perfil_us';
     const volta = migrateProject(JSON.parse(JSON.stringify(p)));
     expect(volta.elements['gc_1']).toEqual(p.elements['gc_1']);
     expect(volta.tiposGuardaCorpo).toEqual(p.tiposGuardaCorpo);
     expect(volta.perfisNorma).toEqual(p.perfisNorma);
-    expect(volta.settings.normaGuardaCorpoId).toBe('ibc-us');
+    expect(volta.settings.normaGuardaCorpoId).toBe('perfil_us');
   });
 
   it('cota de guarda-corpo manual acompanha a troca de nível com elevação mantida', () => {

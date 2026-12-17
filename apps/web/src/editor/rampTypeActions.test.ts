@@ -29,9 +29,9 @@ describe('ações de tipo de rampa', () => {
 
   it('renomear com nome vazio é recusado', () => {
     const s = store();
-    expect(renameRampType(s, 'rmt_nbr9050', '   ')).toEqual({ ok: false, error: 'Dê um nome ao tipo.' });
-    expect(renameRampType(s, 'rmt_nbr9050', 'Rampa nova')).toEqual({ ok: true });
-    expect(s.project.rampTypes.rmt_nbr9050!.name).toBe('Rampa nova');
+    expect(renameRampType(s, 'rmt_concreto_padrao', '   ')).toEqual({ ok: false, error: 'Dê um nome ao tipo.' });
+    expect(renameRampType(s, 'rmt_concreto_padrao', 'Rampa nova')).toEqual({ ok: true });
+    expect(s.project.rampTypes.rmt_concreto_padrao!.name).toBe('Rampa nova');
   });
 
   it('rampTypeError devolve a mensagem do modelo para tabela fora de ordem', () => {
