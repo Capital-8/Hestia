@@ -13,7 +13,7 @@ import { blocosDaCena, type OpcoesBlocos } from './sceneBlocos.ts';
 import { avisarSobreposicao, glossDoContrato, resolverMaterial, type ContextoMaterial, type MaterialResolvido } from './resolverMaterial.ts';
 import { blocoVisivel, type EstadoDaVista } from '../render/integracao/sceneVisibilidade.ts';
 import { luzesDaCena, type AvisoDeLuz } from './luzesDaCena.ts';
-import { assinaturaContribsEntidade, type CacheExtracaoCena, type ContribExtracao } from './cacheExtracaoCena.ts';
+import { assinaturaContribsEntidade, ordenarContribs, type CacheExtracaoCena, type ContribExtracao } from './cacheExtracaoCena.ts';
 
 /**
  * Malha do contrato a partir das listas extraídas: um grupo com o material principal do elemento e o
@@ -162,9 +162,13 @@ export function extractElementMeshes(
 
   const out = new Map<string, SceneMesh>();
   const ativos = new Set<string>();
+  const memoImpressao = new Map<string, string>();
   for (const [id, contribs] of contribsPorId) {
     ativos.add(id);
     const matPrincipal = materialIdOf(id);
+    // Com cache (cena do render, cache por entidade) a ordem dos trechos é a do CONTEÚDO, igual no incremental e no zero;
+    // sem cache (exportações) segue a ordem de varredura da cena, como sempre.
+    if (cache) ordenarContribs(contribs, memoImpressao);
     const chave = cache ? assinaturaContribsEntidade(matPrincipal, contribs) : '';
     const emCache = cache ? cache.obter(id, chave) : null;
     if (emCache) {
@@ -277,25 +281,16 @@ export interface SceneContentComLuzes extends SceneContent {
 }
 
 /**
- * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
- * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
- * `blocos: false` não envia a textura embutida deles (consumidores que não leem o cache de texturas do app).
- * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
- * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
- * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
- * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
- * // units-ok: comentario tecnico sobre unidade do contrato de cena
- * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
+ * O que a extração de malhas precisa do projeto, sem a cena 3D: o material principal de cada elemento (e das esquadrias
+ * virtuais das cortinas) e o conjunto de materiais válidos. Função pura do projeto: serve à thread principal e ao worker
+ * que extrai a geometria (`geometriaCena.ts`), com o mesmo resultado.
  */
-export function buildSceneContent(
-  project: Project,
-  root: THREE.Object3D | null,
-  texturas: TexturasDaCena = { catalogo: null, base: '' },
-  blocos: OpcoesBlocos | false = {},
-  sobreposicoes: OpcoesSobreposicoes = {},
-  visibilidade?: EstadoDaVista,
-  cacheExtracao?: CacheExtracaoCena,
-): SceneContentComLuzes {
+export function contextoDeExtracao(project: Project): {
+  materialPrincipal: Map<string, string | null>;
+  materiaisCena: Record<string, Material>;
+  materiaisValidos: Set<string>;
+  virtuais: Map<string, Typed>;
+} {
   const materialPrincipal = new Map<string, string | null>();
   for (const el of Object.values(project.elements)) {
     const e = el as unknown as Typed;
@@ -328,9 +323,37 @@ export function buildSceneContent(
     }
   }
   const materiaisValidos = new Set([...Object.keys(materiaisCena), ...Object.keys(MATERIAIS_DE_COMPONENTE)]);
-  const meshes = root
-    ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
-    : new Map<string, SceneMesh>();
+  return { materialPrincipal, materiaisCena, materiaisValidos, virtuais };
+}
+
+/**
+ * Projeto + malhas da cena → conteúdo do contrato. Sem cena 3D montada, as entidades vão sem geometria (`mesh: null`).
+ * Os blocos (móveis) vêm do modelo: uma malha por definição e uma entidade por instância (`sceneBlocos.ts`);
+ * `blocos: false` não envia a textura embutida deles (consumidores que não leem o cache de texturas do app).
+ * `visibilidade` (A5) é o estado da vista: blocos e componentes da biblioteca que o 3D esconde (oculto por id, categoria
+ * de bloco desligada, nível fora da vista) não entram na cena — e a mudança chega ao render como `entity.remove`/`add` do
+ * `diffScene`, sem campo novo no contrato. Ausente = tudo visível (saída idêntica à de antes da A5).
+ * Luminárias (L2b): cada instância de família com bloco `luz` visível vira uma `SceneLight` no contrato 1.3
+ * // units-ok: comentario tecnico sobre unidade do contrato de cena
+ * (`luzesDaCena.ts`, já em cd/cd/m²); sem luminária o campo `lights` fica ausente e a saída é a mesma de antes.
+ */
+export function buildSceneContent(
+  project: Project,
+  root: THREE.Object3D | null,
+  texturas: TexturasDaCena = { catalogo: null, base: '' },
+  blocos: OpcoesBlocos | false = {},
+  sobreposicoes: OpcoesSobreposicoes = {},
+  visibilidade?: EstadoDaVista,
+  cacheExtracao?: CacheExtracaoCena,
+  /** Malhas já extraídas (em outro lugar, p.ex. o worker): dispensa `root`. Não é alterado. */
+  meshesProntas?: ReadonlyMap<string, SceneMesh>,
+): SceneContentComLuzes {
+  const { materialPrincipal, materiaisCena, materiaisValidos, virtuais } = contextoDeExtracao(project);
+  const meshes = meshesProntas
+    ? new Map(meshesProntas)
+    : root
+      ? extractElementMeshes(root, (id) => materialPrincipal.get(id) ?? null, materiaisValidos, cacheExtracao)
+      : new Map<string, SceneMesh>();
   const sceneTextures = new Map<string, SceneTexture>();
   const materiais = new Map<string, SceneMaterial>();
   // B3.6 liga as procedurais por padrão; `false` é o caminho de compatibilidade (mesma saída da B2).

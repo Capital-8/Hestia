@@ -12,6 +12,7 @@
  */
 
 import type { RenderCamera, SceneMaterial, SceneSnapshot, SceneTexture } from '@hestia/plugin-api';
+import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { cleanRenderSettings, renderSettingsHash } from '@hestia/plugin-api';
 import {
   DEFAULT_RENDER_VIDEO,
@@ -24,6 +25,7 @@ import {
   resolverSlotInstancia,
   type Material,
   type OrigemMaterialElemento,
+  type Project,
   type ProjectRender,
   type RenderDeepPartial,
 } from '@hestia/model';
@@ -82,7 +84,7 @@ import {
   registrarFimCaptura,
   registrarPreparoRender,
 } from './metricasRender.ts';
-import { formatosDaCaptura, montarCenaDoProjeto, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
+import { cancelarCenaEmVoo, cenaEmWorkerDisponivel, formatosDaCaptura, montarCenaDoProjeto, montarCenaDoProjetoAsync, montarSettingsComPatch, montarSettingsDoProjeto, rascunhoDeCaptura } from './cenaHost.ts';
 import { announcedFormats } from '../../ui/render/panel/limits.ts';
 import type { FasePreAquecimento } from './preAquecimento.ts';
 
@@ -112,6 +114,12 @@ export class IntegracaoRenderView {
   private timerCena: ReturnType<typeof setTimeout> | null = null;
   private timerPersistencia: ReturnType<typeof setTimeout> | null = null;
   private revisao = 1;
+  /**
+   * Número da montagem de cena em curso. Sobe a cada montagem nova e ao fechar a view; a resposta do worker só vale se ainda
+   * for o número dela. A `revisao` sozinha não basta: ela volta a 1 ao trocar de projeto e pode coincidir com a de um
+   * pedido velho que ainda estava no worker.
+   */
+  private montagemId = 0;
   /** A4: geração do projeto da sessão aberta; mudou = o projeto anterior deixou de valer. */
   private geracaoDoProjeto = -1;
   private aberto = false;
@@ -325,6 +333,8 @@ export class IntegracaoRenderView {
       clearTimeout(this.timerCena);
       this.timerCena = null;
     }
+    this.montagemId += 1;
+    cancelarCenaEmVoo();
     this.assinaturaProjeto?.();
     this.assinaturaProjeto = null;
     this.assinaturaCatalogo?.();
@@ -810,18 +820,43 @@ export class IntegracaoRenderView {
       this.timerCena = null;
       if (!this.aberto || !this.store) return;
       this.revisao += 1;
+      const montagem = ++this.montagemId;
       const projeto = editor.project;
       const chave = this.abertura.chaveAtual();
-      const cena = montarCenaDoProjeto(projeto, {
+      const opcoes = {
         camera: this.store.cameraAtual(),
         revision: this.revisao,
         projectId: projectIdDoProjeto(projeto),
-      });
-      // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
-      this.abertura.guardar(projeto, chave, cena);
-      this.publicarCena(cenaEnviavel(cena));
-      void this.prepararTexturas(cena);
+      };
+      // Com worker de cena a geometria é extraída fora da thread principal; sem ele (testes, navegador sem suporte) a
+      // montagem é a de sempre, síncrona e no mesmo instante.
+      if (!cenaEmWorkerDisponivel()) {
+        this.publicarCenaMontada(projeto, chave, montarCenaDoProjeto(projeto, opcoes));
+        return;
+      }
+      void montarCenaDoProjetoAsync(projeto, opcoes).then(
+        (cena) => {
+          // Edição mais nova chegou enquanto montava: a cena dela já está a caminho; esta não vale mais.
+          if (!this.aberto || !this.store || this.montagemId !== montagem) return;
+          this.publicarCenaMontada(projeto, chave, cena);
+        },
+        (erro) => {
+          if (erro instanceof ResolucaoCancelada) {
+            // Cancelada por outro pedido ao worker (p.ex. o pré-aquecimento) e esta ainda é a montagem vigente: refaz.
+            if (this.aberto && this.montagemId === montagem) this.agendarCena();
+            return;
+          }
+          diag(`cena: montagem falhou (${erro instanceof Error ? erro.message : String(erro)})`);
+        },
+      );
     }, this.intervaloCenaMs);
+  }
+
+  private publicarCenaMontada(projeto: Project, chave: string, cena: SceneSnapshot): void {
+    // W10: a próxima abertura reaproveita esta cena; a câmera/revisão são reaplicadas por cima.
+    this.abertura.guardar(projeto, chave, cena);
+    this.publicarCena(cenaEnviavel(cena));
+    void this.prepararTexturas(cena);
   }
 
   /**
