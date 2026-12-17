@@ -622,6 +622,14 @@ fn ext_subsurface(ext: vec4<f32>) -> f32 {
     return clamp(ext.b, 0.0, 1.0);
 }
 
+fn ext_is_foliage(ext: vec4<f32>) -> bool {
+    if (ext.a >= 0.5) {
+        return false;
+    }
+    let code = round(ext.a * 255.0);
+    return code >= 99.5 && code <= 127.5;
+}
+
 // 0.2.9: sheen de tecido no `gbuffer.ext.a` = código 1..96 (`código/255`; 0 = sem sheen; o chão sintético grava 1).
 // código = 1 + 16·peso + 4·rugosidade + ganho. Espelho CPU: `material_optics::decode_sheen_code`.
 const SHEEN_CODE_MAX: f32 = 96.0;
@@ -862,7 +870,11 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
         // Normal geométrica voltada para o sol: é ela que dá o bias por normal.
         geom = -geom;
     }
+    let is_foliage = ext_is_foliage(ext);
+    let foliage_sub = ext_subsurface(ext);
     if (n_dot_l > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u && geom_sun_cos > 0.0) {
+        visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
+    } else if (is_foliage && foliage_sub > 0.0 && sun.z > 0.0 && shadow.counts.x > 0u) {
         visibility = sun_visibility(world, geom, sun, vec2<u32>(coord), linear_depth(depth));
     }
     // F4.3 (híbrida): `min(CSM, RT)`. Com o RT desligado a textura é 1, e o `min` devolve a CSM exata.
@@ -917,6 +929,14 @@ fn fs_direct(in: VsOut) -> @location(0) vec4<f32> {
             subsurface_weight,
         );
         direct = sun_shade + diffuse * sky_fill;
+        if (is_foliage && subsurface_weight > 0.0 && sun.z > 0.0) {
+            let back_ndotl = max(-n_dot_l_raw, 0.0);
+            let grazing_back = 0.25 * smoothstep(-0.30, 0.35, -geom_sun_cos);
+            let back_view = pow(clamp(dot(-view, normalize(sun + normal * 0.35)), 0.0, 1.0), 2.4);
+            let foliage_trans_w = subsurface_weight * (0.78 * max(back_ndotl, grazing_back) + 0.72 * back_view * smoothstep(-0.35, 0.25, -geom_sun_cos));
+            let foliage_tint = albedo * vec3<f32>(1.65, 1.48, 0.28);
+            direct = direct + foliage_tint * frame.sun_color.rgb * (visibility * cloud_visibility * foliage_trans_w);
+        }
         // O pico do coat (rugosidade 0,005) pode passar do teto do alvo; limita como o especular.
         direct = min(direct, vec3<f32>(HDR_F16_MAX));
     }
@@ -1126,6 +1146,13 @@ fn fs_ambient(in: VsOut) -> @location(0) vec4<f32> {
         let back = subsurface_weight * transmission * max(-n_dot_sky, 0.0);
         let weight = min(mix(1.0, wrap, subsurface_weight) + back, 1.0);
         diffuse_term = diffuse * weight;
+        if (ext_is_foliage(ext)) {
+            let sky_trans = subsurface_weight * (0.35 + 0.40 * max(-n_dot_sky, 0.0));
+            let vis_soft = mix(0.35, 1.0, sky_visibility);
+            let sky_top = max(sh9_irradiance(vec3<f32>(0.0, 0.0, 1.0)) / PI, vec3<f32>(0.0)) * vis_soft;
+            let sky_side = max(sh9_irradiance(vec3<f32>(normal.x, normal.y, 0.35)) / PI, vec3<f32>(0.0)) * vis_soft;
+            diffuse_term = diffuse_term + albedo * (vec3<f32>(1.28, 1.25, 0.55) * sky_top * 0.6 + sky_side * 0.4) * frame.lighting.x * mix(0.38, 1.0, ao) * sky_trans;
+        }
     }
 
     // Clearcoat no ambiente: lóbulo com F0 = 0,04; a energia que ele reflete sai do base.

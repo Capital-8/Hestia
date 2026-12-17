@@ -17,6 +17,7 @@ use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
 use crate::pathtrace_cpu::{
     PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE,
 };
+use crate::rt::tlas::{TlasGpu, TlasParamsGpu};
 use crate::rt::GpuBvh;
 
 /// Código WGSL composto para o traceador de caminhos (reutiliza BVH, luzes, área e IES).
@@ -72,6 +73,8 @@ pub struct PathTracerDdgiCache<'a> {
 pub struct PathTracerInputs<'a> {
     pub bvh: &'a GpuBvh,
     pub tri_surfaces: &'a wgpu::Buffer,
+    /// TLAS + BLAS + atlas de recorte alpha para vegetação instanciada e máscaras estáticas (`None` = vazio).
+    pub tlas: Option<&'a TlasGpu>,
     pub lights: &'a FrameLights,
     pub targets: &'a FrameTargets,
     pub bent_normal_view: &'a wgpu::TextureView,
@@ -88,6 +91,7 @@ pub(crate) struct PathTraceBindings {
     pub(crate) bvh_layout: wgpu::BindGroupLayout,
     pub(crate) lights_layout: wgpu::BindGroupLayout,
     pub(crate) gbuffer_layout: wgpu::BindGroupLayout,
+    dummy_tlas: TlasGpu,
     portals_buf: wgpu::Buffer,
     ddgi_dummy_uniform: wgpu::Buffer,
     ddgi_dummy_offsets: wgpu::Buffer,
@@ -129,8 +133,22 @@ impl PathTraceBindings {
                 storage_entry(3, true),
                 storage_entry(4, false),
                 uniform_entry(5, std::mem::size_of::<PtPortalsUniform>() as u64),
+                uniform_entry(6, std::mem::size_of::<TlasParamsGpu>() as u64),
+                storage_entry(7, true),
+                storage_entry(8, true),
+                storage_entry(9, true),
+                storage_entry(10, true),
+                storage_entry(11, true),
+                tex_2d_array_filterable_entry(12),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 13,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
             ],
         });
+        let dummy_tlas = TlasGpu::empty(gpu);
         let lights_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
             label: Some("hestia.pathtrace.lights"),
             entries: &[
@@ -243,6 +261,7 @@ impl PathTraceBindings {
             bvh_layout,
             lights_layout,
             gbuffer_layout,
+            dummy_tlas,
             portals_buf,
             ddgi_dummy_uniform,
             ddgi_dummy_offsets,
@@ -255,8 +274,9 @@ impl PathTraceBindings {
         }
     }
 
-    /// Grupos 0 (BVH + uniforme + acumulador), 1 (luzes) e 2 (G-buffer + céu + sondas).
+    /// Grupos 0 (BVH + TLAS + uniforme + acumulador), 1 (luzes) e 2 (G-buffer + céu + sondas).
     pub(crate) fn bind_groups(&self, inputs: &PathTracerInputs<'_>, uniform: &wgpu::Buffer, accum: &wgpu::Buffer) -> [wgpu::BindGroup; 3] {
+        let tlas = inputs.tlas.unwrap_or(&self.dummy_tlas);
         let bvh_bind = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("hestia.pathtrace.bvh.bind"),
             layout: &self.bvh_layout,
@@ -284,6 +304,38 @@ impl PathTraceBindings {
                 wgpu::BindGroupEntry {
                     binding: 5,
                     resource: self.portals_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: tlas.params_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 7,
+                    resource: tlas.veg_nodes_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 8,
+                    resource: tlas.tlas_instances_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 9,
+                    resource: tlas.blas_tris_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 10,
+                    resource: tlas.blas_surfaces_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 11,
+                    resource: tlas.alpha_uvs_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 12,
+                    resource: wgpu::BindingResource::TextureView(&tlas.atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 13,
+                    resource: wgpu::BindingResource::Sampler(&tlas.atlas_sampler),
                 },
             ],
         });
@@ -415,7 +467,8 @@ impl PathTracerPass {
         let width = width.max(1);
         let height = height.max(1);
         let limits = gpu.device.limits();
-        if limits.max_storage_buffers_per_shader_stage < 6 || limits.max_storage_textures_per_shader_stage < 1 {
+        // spec: vegetação 0.3.0 §2 — TLAS+BLAS+BVH+luzes exigem 12 buffers de storage por estágio.
+        if limits.max_storage_buffers_per_shader_stage < 12 || limits.max_storage_textures_per_shader_stage < 1 {
             return Err("PathTracerPass: limites de storage insuficientes no dispositivo".to_owned());
         }
 
@@ -716,6 +769,19 @@ fn tex_2d_array_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
         visibility: wgpu::ShaderStages::COMPUTE,
         ty: wgpu::BindingType::Texture {
             sample_type: wgpu::TextureSampleType::Float { filterable: false },
+            view_dimension: wgpu::TextureViewDimension::D2Array,
+            multisampled: false,
+        },
+        count: None,
+    }
+}
+
+fn tex_2d_array_filterable_entry(binding: u32) -> wgpu::BindGroupLayoutEntry {
+    wgpu::BindGroupLayoutEntry {
+        binding,
+        visibility: wgpu::ShaderStages::COMPUTE,
+        ty: wgpu::BindingType::Texture {
+            sample_type: wgpu::TextureSampleType::Float { filterable: true },
             view_dimension: wgpu::TextureViewDimension::D2Array,
             multisampled: false,
         },

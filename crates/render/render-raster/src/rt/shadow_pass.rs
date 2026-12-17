@@ -10,6 +10,7 @@
 use bytemuck::{Pod, Zeroable};
 
 use super::bvh_gpu::GpuBvh;
+use super::tlas::{TlasGpu, TlasParamsGpu};
 use crate::gpu::GpuContext;
 use crate::params::{RT_SHADOW_LOCAL_SIZE, RT_SUN_HALF_ANGLE_RAD};
 
@@ -108,6 +109,8 @@ pub struct RtShadowInputs<'a> {
     pub frame: &'a wgpu::Buffer,
     /// BVH de mundo em GPU.
     pub bvh: &'a GpuBvh,
+    /// TLAS + atlas de máscaras alpha para vegetação instanciada e recortes estáticos (`None` = vazio).
+    pub tlas: Option<&'a TlasGpu>,
     /// Profundidade reverse-Z do GBuffer.
     pub depth: &'a wgpu::TextureView,
     /// Normal geométrica (octaédrica) do GBuffer: origem deslocada e lado do sol.
@@ -121,6 +124,8 @@ pub struct RtShadowPass {
     pipeline: wgpu::ComputePipeline,
     frame_layout: wgpu::BindGroupLayout,
     scene_layout: wgpu::BindGroupLayout,
+    tlas_layout: wgpu::BindGroupLayout,
+    dummy_tlas: TlasGpu,
     params: wgpu::Buffer,
     output: wgpu::Texture,
     output_view: wgpu::TextureView,
@@ -189,9 +194,36 @@ impl RtShadowPass {
                 },
             ],
         });
+        let tlas_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("hestia.rt.shadow.tlas"),
+            entries: &[
+                uniform_entry(0, std::mem::size_of::<TlasParamsGpu>() as u64),
+                storage_entry(1),
+                storage_entry(2),
+                storage_entry(3),
+                storage_entry(4),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 5,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2Array,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 6,
+                    visibility: wgpu::ShaderStages::COMPUTE,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        let dummy_tlas = TlasGpu::empty(gpu);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("hestia.rt.shadow.layout"),
-            bind_group_layouts: &[Some(&frame_layout), Some(&scene_layout)],
+            bind_group_layouts: &[Some(&frame_layout), Some(&scene_layout), Some(&tlas_layout)],
             immediate_size: 0,
         });
         let pipeline = device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
@@ -213,6 +245,8 @@ impl RtShadowPass {
             pipeline,
             frame_layout,
             scene_layout,
+            tlas_layout,
+            dummy_tlas,
             params,
             output,
             output_view,
@@ -293,6 +327,41 @@ impl RtShadowPass {
                 },
             ],
         });
+        let tlas = inputs.tlas.unwrap_or(&self.dummy_tlas);
+        let tlas_bind = gpu.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("hestia.rt.shadow.tlas.bind"),
+            layout: &self.tlas_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: tlas.params_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: tlas.veg_nodes_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: tlas.tlas_instances_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 3,
+                    resource: tlas.blas_tris_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 4,
+                    resource: tlas.alpha_uvs_buf.as_entire_binding(),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: wgpu::BindingResource::TextureView(&tlas.atlas_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 6,
+                    resource: wgpu::BindingResource::Sampler(&tlas.atlas_sampler),
+                },
+            ],
+        });
         {
             let mut pass = encoder.begin_compute_pass(&wgpu::ComputePassDescriptor {
                 label: Some("shadows-rt"),
@@ -301,6 +370,7 @@ impl RtShadowPass {
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &frame_bind, &[]);
             pass.set_bind_group(1, &scene_bind, &[]);
+            pass.set_bind_group(2, &tlas_bind, &[]);
             let local = RT_SHADOW_LOCAL_SIZE;
             pass.dispatch_workgroups(self.width.div_ceil(local), self.height.div_ceil(local), 1);
         }

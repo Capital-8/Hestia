@@ -22,6 +22,7 @@ export type GraphicsCategory =
   | 'stair'
   | 'railing'
   | 'brise'
+  | 'vegetacao'
   | 'mass'
   | 'site'
   | 'lot'
@@ -38,7 +39,7 @@ export type GraphicsCategory =
   | 'plumbingFixture'
   | 'electricalFixture'
   | 'mechanicalEquipment';
-export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
+export const GRAPHICS_CATEGORIES: readonly GraphicsCategory[] = ['wall', 'door', 'window', 'floor', 'slab', 'roof', 'stair', 'railing', 'brise', 'vegetacao', 'mass', 'site', 'lot', 'room', 'annotation', 'generic', 'column', 'beam', 'footing', 'ceiling', 'ramp', 'pool', 'component', 'plumbingFixture', 'electricalFixture', 'mechanicalEquipment'];
 /** Nome da categoria nas mensagens de validação, no idioma pedido. */
 export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCategory, string> {
   return {
@@ -51,6 +52,7 @@ export function graphicsCategoryLabels(lang: Lang = 'pt'): Record<GraphicsCatego
     stair: t(lang, 'md_cat_stair'),
     railing: t(lang, 'md_cat_railing'),
     brise: t(lang, 'md_cat_brise'),
+    vegetacao: t(lang, 'md_cat_vegetacao'),
     site: t(lang, 'md_cat_site'),
     lot: t(lang, 'md_cat_lot'),
     mass: t(lang, 'md_cat_mass'),
@@ -236,6 +238,7 @@ export const DEFAULT_CATEGORY_STYLES: Record<GraphicsCategory, CategoryLineStyle
   stair: { cutWeight: 4, projectionWeight: 2 },
   railing: { cutWeight: 3, projectionWeight: 1 },
   brise: { cutWeight: 3, projectionWeight: 2 },
+  vegetacao: { cutWeight: 1, projectionWeight: 1 },
   site: { cutWeight: 3, projectionWeight: 1 },
   lot: { cutWeight: 1, projectionWeight: 3 },
   mass: { cutWeight: 2, projectionWeight: 1 },
@@ -273,6 +276,7 @@ export const defaultOverrides = (): Record<GraphicsCategory, CategoryOverride> =
   stair: defaultOverride(),
   railing: defaultOverride(),
   brise: defaultOverride(),
+  vegetacao: defaultOverride(),
   site: defaultOverride(),
   lot: defaultOverride(),
   mass: defaultOverride(),
@@ -403,6 +407,9 @@ export function categoriaDoElemento(
     case 'pool': return 'pool';
     case 'railing': return 'railing';
     case 'brise': return 'brise';
+    case 'planta':
+    case 'espalhamento':
+    case 'trepadeira': return 'vegetacao';
     case 'mass': return 'mass';
     case 'room': return 'room';
     case 'terrain':

@@ -192,3 +192,5 @@ export { ESPERADO_RACIONAL, aleatoriaCritico, racionalCritico } from './fixtureC
 export * from './poolParts.ts';
 export { curvarPontoNoVao, cordaMaximaCurva, FLECHA_MAX_CURVA, type CurvaDoVao } from './esquadriaCurva.ts';
 export { refDaEsquadriaInclinada, aplicarRefInclinado, pontoDoFuroInclinado, type RefInclinado } from './esquadriaInclinada.ts';
+export * from './vegetacao.ts';
+export * from './vegetacaoSchedule.ts';

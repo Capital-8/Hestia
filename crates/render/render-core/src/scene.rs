@@ -220,6 +220,8 @@ pub struct SceneMesh {
     pub shared: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub aabb: Option<[f32; 6]>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub wind_weights: Vec<f32>,
 }
 
 impl SceneMesh {

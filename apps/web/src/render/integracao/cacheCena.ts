@@ -36,14 +36,14 @@ export function chaveDaCena(visibilidade: string, viva: boolean): string {
  * Exige ao menos uma referência de conteúdo compartilhada além de `render`: um projeto que apenas
  * "parece igual" (objeto reconstruído por outro caminho) não reativa a cena cacheada.
  */
-export function projetoIgualSemRender(antes: object | null, agora: object): boolean {
+export function projetoIgualSemRender(antes: object | null, agora: object, ignorar: readonly string[] = ['render']): boolean {
   if (antes === null) return false;
   if (antes === agora) return true;
   const a = antes as Record<string, unknown>;
   const b = agora as Record<string, unknown>;
   let referenciaCompartilhada = false;
   for (const chave of new Set([...Object.keys(a), ...Object.keys(b)])) {
-    if (chave === 'render') continue;
+    if (ignorar.includes(chave)) continue;
     if (a[chave] !== b[chave]) return false;
     if (typeof a[chave] === 'object' && a[chave] !== null) referenciaCompartilhada = true;
   }

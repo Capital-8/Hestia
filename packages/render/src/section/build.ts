@@ -10,7 +10,6 @@ import { APARENCIA_VIDRO, materialDoVidro, materialNoProjeto } from '../model3d/
 import { mix } from '../plan/color.ts';
 import { corDaHachuraPrancha, corPadraoCorte, corPadraoSuperficie, papelDaHachura, divisasDeCamada } from '../plan/materialPlan.ts';
 import { thinHatches, thinStrokes } from '../plan/thin.ts';
-import { AVISO, AVISO_ALPHA } from '../aviso.ts';
 import type { PlanPaint, PlanVisual } from '../plan/style.ts';
 import type { Lang } from '../i18n.ts';
 import type { Espessura, FillOp, HachuraPapel, LabelOp, PlanDrawList, PlanTheme, StrokeOp } from '../plan/types.ts';
@@ -19,9 +18,11 @@ import { hasSectionAnnotations, sectionAnnotationOps } from './annotations.ts';
 import { projetarComPerfis } from './perfis.ts';
 import { pontaDaPeca, vistaInclinada } from './referencialInclinadoVista.ts';
 import { simbolosDoCorte } from './sectionComponentsSimbolos.ts';
-import { ownerOf, sectionItems, type SectionItem } from './pick.ts';
+import { ownerOf } from './pick.ts';
+import { highlightOps } from './highlight.ts';
 import { estiloMepNoCorte, halosLigacaoNoCorte } from './sectionMep.ts';
 import { sectionStyleOf } from './style.ts';
+import { silhuetasPlantaNoCorte } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 
 export interface SectionInput {
@@ -514,6 +515,18 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
   const silhouette = hiddenAny || hasHidden || comCorpos || roofItems.length > 0 ? (silhouetteParts.length > 0 ? semFrestas(union(...silhouetteParts)) : []) : s.silhouette;
   for (const ring of ringsOf(silhouette)) strokes.push({ pts: ring, closed: true, ...strokeWidth(cutWidth('wall')), color: theme.ink, alpha: 1 });
 
+  // Vegetação no corte/elevação: silhueta simplificada por planta, com altura e copa reais, no peso de projeção da
+  // categoria (da tabela de penas do projeto). A planta oculta pela vista/categoria não sai.
+  if (paint.vegetacao.visible) {
+    const ptVeg = paint.vegetacao;
+    const larguraVeg = strokeWidth(projWidth('vegetacao'));
+    for (const v of silhuetasPlantaNoCorte(p, s, hidden)) {
+      const cor = halftone(ptVeg.color ?? v.cor, ptVeg);
+      for (const ring of v.aneis) strokes.push({ pts: ring, closed: true, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
+      for (const tr of v.tracos) strokes.push({ pts: tr, closed: false, ...larguraVeg, color: cor, alpha: linhaOpacidade(ptVeg) });
+    }
+  }
+
   // Anotações da vista de corte/elevação (cotas, textos, detalhes e etiquetas), por cima do desenho do modelo. A
   // geometria delas é `(t,z)`: distância ao longo do corte e cota. Sem `annotations`, nada muda no desenho.
   if (hasSectionAnnotations(input.annotations)) {
@@ -578,38 +591,4 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
  * Corte unido: as peças guardam a origem (`parts`), então só a parte do dono selecionado é realçada. Sem `parts` (o
  * motor não separa as origens), vale o item inteiro.
  */
-function highlightOps(s: SectionResult, hl: { selection: Id[]; hover: Id | null; aviso?: Id[] }, theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[]): void {
-  const aviso = new Set(hl.aviso ?? []);
-  if (hl.selection.length === 0 && hl.hover === null && aviso.size === 0) return;
-  const polysOf = (item: SectionItem, id: Id): MultiPolygon => {
-    if (!item.owners.some((o) => o.id === id)) return [];
-    if (!item.parts) return item.polygons;
-    const parts = item.parts.filter((part) => ownerOf(part.origin)?.id === id);
-    if (parts.length === 0) return [];
-    return parts.length === 1 ? parts[0]!.polygons : union(...parts.map((part) => part.polygons));
-  };
-  for (const item of sectionItems(s)) {
-    // Decisão 0044: a parede em conflito ganha o amarelo do aviso por cima da seleção/cursor.
-    const av = [...aviso].map((id) => polysOf(item, id)).filter((m) => m.length > 0);
-    if (av.length > 0) {
-      const polygons = av.length === 1 ? av[0]! : union(...av);
-      fills.push({ polygons, color: AVISO, alpha: AVISO_ALPHA });
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, widthPx: 2.5, color: AVISO, alpha: 1 });
-      continue;
-    }
-    const sel = hl.selection.map((id) => polysOf(item, id)).filter((m) => m.length > 0);
-    if (sel.length > 0) {
-      const polygons = sel.length === 1 ? sel[0]! : union(...sel);
-      fills.push({ polygons, color: theme.select, alpha: 0.25 });
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, widthPx: 2, color: theme.select, alpha: 1 });
-    } else if (hl.hover !== null) {
-      const polygons = polysOf(item, hl.hover);
-      for (const ring of ringsOf(polygons)) strokes.push({ pts: ring, closed: true, widthPx: 1.5, color: theme.select, alpha: 0.55 });
-    }
-  }
-}
-
-/** Caixa para enquadrar o desenho, com folga lateral e vertical. */
-export function sectionBox(s: SectionResult): { minX: number; minY: number; maxX: number; maxY: number } {
-  return { minX: -0.8, maxX: s.length + 2.2, minY: s.zMin - 0.5, maxY: s.zMax + 0.5 };
-}
+export { sectionBox } from './highlight.ts';

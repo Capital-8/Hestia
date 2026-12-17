@@ -55,6 +55,7 @@ const ESPERADO_REGISTRO: Record<GraphicsCategory, ElementDiscipline> = {
   stair: 'arquitetura',
   railing: 'arquitetura',
   brise: 'arquitetura',
+  vegetacao: 'arquitetura',
   mass: 'arquitetura',
   site: 'arquitetura',
   lot: 'arquitetura',
@@ -87,6 +88,9 @@ const ESPERADO_POR_KIND: Record<Element['kind'], GraphicsCategory> = {
   pool: 'pool',
   railing: 'railing',
   brise: 'brise',
+  planta: 'vegetacao',
+  espalhamento: 'vegetacao',
+  trepadeira: 'vegetacao',
   mass: 'mass',
   room: 'room',
   furniture: 'component',
@@ -132,6 +136,9 @@ const ELEMENTO: Record<Element['kind'], () => Element> = {
     order: 0,
   }),
   brise: () => ({ ...makeBrise({ id: 'e', levelId: LV, typeId: DEFAULT_TIPO_BRISE_ID, a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 0 }),
+  planta: () => parcial('planta'),
+  espalhamento: () => parcial('espalhamento'),
+  trepadeira: () => parcial('trepadeira'),
   mass: () => ({ ...makeMass({ id: 'e', levelId: LV, secoes: [] }), order: 0 }),
   room: () => ({ ...makeRoom({ id: 'e', levelId: LV, name: 'Sala', number: '1', point: { x: 1, y: 1 } }), order: 0 }),
   furniture: () => parcial('furniture'),
@@ -172,12 +179,14 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
       'column',
       'component',
       'door',
+      'espalhamento',
       'floor',
       'footing',
       'furniture',
       'generic',
       'lot',
       'mass',
+      'planta',
       'pool',
       'railing',
       'ramp',
@@ -187,6 +196,7 @@ describe('categoria de todo kind existe no registro (checklist, item 2)', () => 
       'stair',
       'terrain',
       'terrainRegion',
+      'trepadeira',
       'wall',
       'window',
     ]);
@@ -255,7 +265,7 @@ const ESPERADO_ORDEM: readonly ElementDiscipline[] = ['arquitetura', 'estrutura'
 const ESPERADO_GRUPOS: Array<{ disciplina: ElementDiscipline; categorias: GraphicsCategory[] }> = [
   {
     disciplina: 'arquitetura',
-    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'brise', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'pool', 'component'],
+    categorias: ['wall', 'door', 'window', 'floor', 'roof', 'stair', 'railing', 'brise', 'vegetacao', 'mass', 'site', 'lot', 'room', 'ceiling', 'ramp', 'pool', 'component'],
   },
   { disciplina: 'estrutura', categorias: ['slab', 'column', 'beam', 'footing'] },
   { disciplina: 'hidrossanitario', categorias: ['plumbingFixture'] },
@@ -287,8 +297,8 @@ describe('categoriasPorDisciplina (adendo 3, decisão 2)', () => {
   it('cobre todas as categorias, cada uma exatamente uma vez, sem sobras', () => {
     const grupos = categoriasPorDisciplina();
     const planas = grupos.flatMap((g) => g.categorias);
-    expect(planas.length).toBe(25);
-    expect(new Set(planas).size).toBe(25);
+    expect(planas.length).toBe(26);
+    expect(new Set(planas).size).toBe(26);
     expect([...planas].sort()).toEqual([...GRAPHICS_CATEGORIES].sort());
   });
 

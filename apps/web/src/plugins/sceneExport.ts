@@ -472,6 +472,8 @@ export function buildSceneContent(
     if (e.kind === 'furniture') continue; // blocos: entidades por instância, abaixo
     // A linha de divisa do lote é anotação da vista 3D de trabalho: não entra no render fotorrealista.
     if (e.kind === 'lot') continue;
+    // Vegetação (0.3.0) não tem malha por elemento: vai ao render por instâncias, em `conteudoDeVegetacao` (cenaHost).
+    if (e.kind === 'planta' || e.kind === 'espalhamento' || e.kind === 'trepadeira') continue;
     // A5: componente da biblioteca com a mesma visibilidade do 3D (`buildComponentSolids` desenha na categoria genérica).
     // Oculto ⇒ não vira entidade (o `diffScene` manda `entity.remove`; reexibir manda `entity.add`).
     if (isComponent(el) && !blocoVisivel(el, visibilidade)) continue;

@@ -1,6 +1,6 @@
 import { openingSymbolPaths, union, type MultiPolygon } from '@hestia/geom';
 import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, servicoCortina, temCortina, ESTILO_PLANTA_CORTINA, PAPEL_PLANTA_CORTINA, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
-import { apresentacoesDaDisciplinaNoDesenho, openingPlanWorldPaths, ownerOf, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
+import { apresentacoesDaDisciplinaNoDesenho, openingPlanWorldPaths, ownerOf, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
 import {
   dxfDocOf,
   dxfComponentEntities,
@@ -45,6 +45,7 @@ export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
 import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
+import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
@@ -284,8 +285,12 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   // Cotas de ponto e nuvens de revisão da planta de disciplina (ADR §5): cada uma só com as suas. A padrão não muda.
   const extraNotes = pid !== undefined && shown('annotation') ? extraNotesDxfOf(p, levelId, pid, vg.scale) : undefined;
   const notes = mergeNotes(mergeNotes(baseNotes, cadNotes), extraNotes);
+  // Vegetação em planta: a camada entra na geometria para receber o peso da categoria na tabela de penas do projeto
+  // (a entidade é montada em `planDxf`, com os símbolos de `vegetacaoSimbolo`). Sem fonte visível, a camada não entra.
+  const temVegetacao = shown('vegetacao') && Object.values(p.elements).some((e) => (e.kind === 'planta' || e.kind === 'espalhamento') && e.levelId === levelId && !hidden.has(e.id));
   const withNotes: DxfLevelGeometry = {
     ...geo,
+    ...(temVegetacao ? { extraLayers: [DXF_LAYER_VEGETACAO] } : {}),
     ...(notes === undefined ? {} : { notes }),
     ...(shown('annotation') ? { sectionMarks: sectionMarksDxfOf(p, vg.scale, { elevationLines: vg.elevationLines !== false }) } : {}),
   };
@@ -326,6 +331,8 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   const componentes = dxfComponentEntities(p, levelId, DXF_LAYER_COMPONENTE, ocultos);
   // Luminárias (símbolo próprio): a mesma regra de ocultação dos componentes, já que são componentes de família.
   const luminarias = dxfLuminariaEntities(p, levelId, DXF_LAYER_LUMINARIA, ocultos);
+  // Vegetação (0.3.0): símbolos por planta com o diâmetro real da copa, na categoria própria.
+  const vegetacao = vg.overrides.vegetacao?.visible !== false ? dxfVegetacaoEntidades(p, levelId, DXF_LAYER_VEGETACAO, ocultos) : [];
   // A camada dos importados entra com a cor da categoria (cinza), como as do nível.
   const genericLayer = dxfLayerName(DXF_LAYER_GENERIC, lang);
   const layers = generics.length > 0 && !doc.layers.some((l) => l.name === genericLayer)
@@ -339,7 +346,10 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
   if (luminarias.length > 0 && !layers.some((l) => l.name === DXF_LAYER_LUMINARIA)) {
     layers.push({ name: DXF_LAYER_LUMINARIA, ...(p.dxfLayers?.[DXF_LAYER_LUMINARIA] ?? LUMINARIA_LAYER_STYLE) });
   }
-  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias] });
+  if (vegetacao.length > 0 && !layers.some((l) => l.name === DXF_LAYER_VEGETACAO)) {
+    layers.push({ name: DXF_LAYER_VEGETACAO, ...(p.dxfLayers?.[DXF_LAYER_VEGETACAO] ?? { color: DXF_COR_VEGETACAO, lineWeight: DXF_LINE_WEIGHT_DEFAULT, linetype: 'CONTINUOUS' }) });
+  }
+  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao] });
 }
 
 /** Alvo da tabela de camadas do diálogo de exportação (o que a vista atual exporta). */
@@ -476,7 +486,13 @@ export function sectionDxfGeometryOf(p: Project, sectionId: Id, units?: DxfUnit,
   // Anotações da vista (cotas, textos, detalhes e etiquetas) nas camadas da planta: a categoria oculta não sai, como na tela.
   const notes = shown('annotation') ? sectionNotesDxfOf(p, sectionId, vg.scale) : undefined;
   const terrain = terrenoCorteDxfOf(p, section, shown('site'));
-  const geo: DxfSectionGeometry = { cut, beyond, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }) };
+  // Vegetação no corte/elevação: a mesma silhueta da tela (altura e copa reais), na categoria própria; fica fora da
+  // união que desenha o contorno externo do edifício.
+  const vegetacaoCorte: DxfSectionItem[] = shown('vegetacao')
+    ? silhuetasPlantaNoCorte(p, section, hidden).flatMap((v) => (v.aneis.length > 0 ? [{ category: 'vegetacao' as const, polygons: v.aneis.map((ring) => [ring]) }] : []))
+    : [];
+  const beyondComVegetacao = [...beyond, ...vegetacaoCorte];
+  const geo: DxfSectionGeometry = { cut, beyond: beyondComVegetacao, ...(lines.length > 0 ? { lines } : {}), openings, ...(allShown ? { silhouette: semFrestas(union(...section.cut.map((r) => r.polygons), ...beyond.map((b) => b.polygons))) } : {}), ...(notes === undefined ? {} : { notes }), ...(terrain === undefined ? {} : { terrain }) };
   const lineWeights = sectionLineWeightsOf(p, geo);
   const layerStyles = Object.fromEntries(dxfSectionLayersOf(geo).map((layer): [string, DxfLayerStyle] => [layer, p.dxfLayers?.[layer] ?? dxfSectionLayerStyleOf(layer, lineWeights[layer] ?? DXF_LINE_WEIGHT_DEFAULT)]));
   return { ...geo, lineWeights, layerStyles, ...(units === undefined ? {} : { units }) };

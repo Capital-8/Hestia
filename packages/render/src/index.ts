@@ -1,5 +1,6 @@
 export * from './viewport.ts';
 export * from './gpu.ts';
+export * from './vegetacao/index.ts';
 // Textos do pacote (prefixo `rn_`): o idioma chega por parâmetro `lang` nas entradas públicas.
 export * from './i18n.ts';
 // Instrumentação de desempenho (Fase 0.2): contadores, instância do app e interceções de contexto.
@@ -120,3 +121,7 @@ export * from './familia/usinagensMarcadores.ts';
 export * from './model3d/componentSolids.ts';
 export * from './model3d/gizmoComponenteTipos.ts';
 export { GizmoComponente3D } from './model3d/gizmoComponente3d.ts';
+export * from './plan/vegetacaoSimbolo.ts';
+export { vegetacaoOps } from './plan/vegetacao.ts';
+export * from './section/vegetacao.ts';
+export { Vegetacao3d, assinaturaVegetacao } from './model3d/vegetacao3d.ts';

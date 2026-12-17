@@ -42,12 +42,14 @@ pub mod gbuffer;
 pub mod gi_trace;
 pub mod gi_trace_cpu;
 pub mod gpu;
+pub mod grass;
 pub mod ground_mask;
 pub mod highlight;
 pub mod highlight_cpu;
 pub mod idle_rt;
 pub mod ies_cpu;
 pub mod ies_lights;
+pub mod instanced;
 pub mod interior;
 pub mod light_shadow_cpu;
 pub mod lights;
@@ -102,6 +104,10 @@ pub use gbuffer::{
 pub use gpu::{GpuContext, GpuError, GpuInfo};
 pub use ies_cpu::{apply_ies, ies_factor, IES_RAD_TO_DEG};
 pub use ies_lights::{f32_para_f16_bits, resolve_ies, IesPack, IesWarning, IES_LAYER_NONE};
+pub use instanced::{
+    select_lod_with_hysteresis, InstanceGpu, InstancedBatch, InstancedDrawList, InstancedRenderer, InstancedWindUniform, GBUFFER_INSTANCED_SHADER,
+    SHADOW_INSTANCED_SHADER,
+};
 pub use light_shadow_cpu::{
     bilateral_shadow_weight, effective_emitter_radius_m, light_penumbra_width_m, light_pixel_culled, light_shadow_filter_radius, light_shadow_samples_for,
     light_visibility as light_shadow_visibility_cpu,

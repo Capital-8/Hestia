@@ -11,6 +11,7 @@ import { planFootprint, stairSelectionOps } from './stairs.ts';
 import { rampFootprint, rampSelectionOps } from './ramps.ts';
 import { structuralPegadas, structuralSelectionOps } from './structural.ts';
 import { briseSelectionOps } from './brise.ts';
+import { vegetacaoSelectionOps } from './vegetacao.ts';
 import { guideStrokes, previewOverlay, snapMarker, snapTooltipLabel } from './overlay.ts';
 import { hiddenSelectionOps, planViewOf, type PlanView } from './view.ts';
 import { planContext, planIdOf, type PlanContext } from './planContext.ts';
@@ -237,6 +238,7 @@ export function buildPlanSelectionOverlay(input: PlanInput): PlanOps {
   add(stairSelectionOps(p, stairs, selection, null, theme, input.viewport, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, selection, null, theme, input.viewport));
   out.strokes.push(...briseSelectionOps(p, input.levelId, selection, null, theme, hidden));
+  out.strokes.push(...vegetacaoSelectionOps(p, input.levelId, selection, null, theme, hidden));
   // Massas selecionadas: o anel cortado (ou o contorno da base, sem kernel) na cor de seleção. Oculta na vista não se realça.
   if (selection.length) out.strokes.push(...massaSelectionOps(p, input.levelId, selection.filter((id) => !hidden?.has(id)), theme, view?.cutZ));
   if (selection.length) {
@@ -300,6 +302,7 @@ export function buildPlanHoverOverlay(input: PlanInput): PlanOps {
   add(rampSelectionOps(p, ramps, [], hover, theme, input.viewport, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, [], hover, theme, input.viewport));
   out.strokes.push(...briseSelectionOps(p, input.levelId, [], hover, theme, hidden));
+  out.strokes.push(...vegetacaoSelectionOps(p, input.levelId, [], hover, theme, hidden));
   out.fills.push(...elementHighlight(p, geo, [hover], theme.select, 0.16, view));
   comAnotacoes(out, input, style.scale, { selection: [], hover });
   return out;
@@ -373,6 +376,7 @@ export function buildPlanOverlay(input: PlanInput): PlanOps {
   add(rampSelectionOps(p, ramps, selection, hover, theme, v, alcasDeModelo));
   add(structuralSelectionOps(p, input.levelId, selection, hover, theme, v));
   out.strokes.push(...briseSelectionOps(p, input.levelId, selection, hover, theme, hidden));
+  out.strokes.push(...vegetacaoSelectionOps(p, input.levelId, selection, hover, theme, hidden));
   if (hover && !selection.includes(hover)) out.fills.push(...elementHighlight(p, geo, [hover], theme.select, 0.16, view));
   if (selection.length) {
     out.fills.push(...elementHighlight(p, geo, selection, theme.select, 0.26, view));

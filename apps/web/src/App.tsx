@@ -75,6 +75,7 @@ import { CeilingScheduleDialog } from './ui/dialogs/CeilingScheduleDialog.tsx';
 import { CeilingTypeDialog } from './ui/dialogs/CeilingTypeDialog.tsx';
 import { RoofTypeDialog } from './ui/dialogs/RoofTypeDialog.tsx';
 import { RoofScheduleDialog } from './ui/dialogs/RoofScheduleDialog.tsx';
+import { VegetacaoScheduleDialog } from './ui/vegetacao/VegetacaoScheduleDialog.tsx';
 import { WallTypeDialog } from './ui/dialogs/WallTypeDialog.tsx';
 import { StairTypeDialog } from './ui/dialogs/StairTypeDialog.tsx';
 import { StairScheduleDialog } from './ui/dialogs/StairScheduleDialog.tsx';
@@ -201,6 +202,8 @@ function Dialogs(): ReactElement | null {
       return arg ? <RoofTypeDialog typeId={arg} /> : null;
     case 'roofSchedule':
       return <RoofScheduleDialog />;
+    case 'vegetacaoSchedule':
+      return <VegetacaoScheduleDialog />;
     case 'gridType':
       return arg ? <GridTypeDialog typeId={arg} /> : null;
     case 'stairType':

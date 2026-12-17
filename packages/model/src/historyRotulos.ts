@@ -79,6 +79,26 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir tipo de rampa';
     case 'addPool':
       return 'Criar piscina';
+    case 'addPlanta':
+      return 'Inserir planta';
+    case 'updatePlanta':
+      return 'Alterar planta';
+    case 'deletePlanta':
+      return 'Excluir planta';
+    case 'addEspalhamento':
+      return 'Espalhar plantas';
+    case 'updateEspalhamento':
+      return 'Alterar espalhamento de plantas';
+    case 'deleteEspalhamento':
+      return 'Excluir espalhamento de plantas';
+    case 'addTrepadeira':
+      return 'Criar trepadeira';
+    case 'updateTrepadeira':
+      return 'Alterar trepadeira';
+    case 'deleteTrepadeira':
+      return 'Excluir trepadeira';
+    case 'setVento':
+      return 'Alterar vento';
     case 'addBrise':
       return 'Criar brise';
     case 'updateBrise':

@@ -123,6 +123,12 @@ pub const MATERIAL_FLAG_AO_TEXTURE: u32 = 4;
 pub const MATERIAL_FLAG_EMISSIVE_TEXTURE: u32 = 8;
 // spec: ficha G-materiais §Objetivo.1 — bit 4 de MaterialGpu::flags.w liga anti-repetição estocástica no GBuffer.
 pub const MATERIAL_FLAG_ANTI_TILING: u32 = 16;
+// spec: vegetação 0.3.0 §2 — bit 5 de MaterialGpu::flags.w marca material de folhagem (verso + translucidez).
+pub const MATERIAL_FLAG_FOLIAGE: u32 = 32;
+// spec: vegetação 0.3.0 §2 — código em gbuffer.ext.a reservado para folhagem (< 0,5 para o GTAO e > 96 do sheen).
+pub const FOLIAGE_EXT_CODE: f32 = 100.0;
+// spec: vegetação 0.3.0 §2 — base negativa da classe foliar em emissive_flags.w (-10 - transmissão difusa).
+pub const MATERIAL_FOLIAGE_CLASS_BASE: f32 = 10.0;
 // spec: ficha G-materiais §Objetivo.1 — cosseno axial mínimo (>= 0,98) para manter atalho planar 1-tap sem mistura triplanar.
 pub const TRIPLANAR_AXIS_ALIGN_COS: f32 = 0.98;
 // spec: ficha G-materiais §Objetivo.1 — expoente de nitidez da mistura triplanar em faces oblíquas/curvas.

@@ -48,6 +48,7 @@ export const TAB_ARQUITETURA: RibbonTab = {
         tool('stair', 'small'),
       ]),
     ),
+    panel('vegetacao', t('Vegetação', 'Vegetation'), tool('planta', 'large', { label: t('Planta', 'Plant'), icon: 'planta' }), tool('pincel', 'large', { label: t('Pincel de plantas', 'Plant brush'), icon: 'pincel' }), tool('trepadeira', 'large', { label: t('Trepadeira', 'Climber'), icon: 'trepadeira' })),
     panel('modelo', t('Modelo', 'Model'), stack(soonS(t('Texto do modelo', 'Model Text'), 'text'), soonS(t('Linha de modelo', 'Model Line'), 'detailLine'), soonS(t('Grupo de modelo', 'Model Group'), 'layers'))),
     panel(
       'ambiente',

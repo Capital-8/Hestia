@@ -165,6 +165,10 @@ const R: Record<string, string> = {
   shaft: p('s3', 'M4 8L16 14L28 8V11L16 17L4 11Z') + p('s2', 'M4 8L16 14V26L4 20Z') + p('s1', 'M16 14L28 8V20L16 26Z') + p('ac ic-ds', 'M7 13L25 21M25 13L7 21'),
   connection: p('s3', 'M4 10H16V22H4Z') + p('s2', 'M16 10H28V22H16Z') + p('bl', 'M10 6H22V26H10Z') + p('fa', 'M12 8H14V10H12Z') + p('fa', 'M18 8H20V10H18Z') + p('fa', 'M12 22H14V24H12Z') + p('fa', 'M18 22H20V24H18Z'),
   ramp: p('s1', 'M3 26L29 12V26Z') + p('ac', 'M8 22L22 16'),
+  // Vegetação (0.3.0): árvore, pincel de espalhamento (pontos dentro de um disco) e trepadeira na parede.
+  planta: p('s3', 'M16 3C23 3 27 8 27 13C27 18 23 21 16 21C9 21 5 18 5 13C5 8 9 3 16 3Z') + p('ln2', 'M16 21V29M12 29H20'),
+  pincel: p('s1', 'M16 4A12 12 0 1 1 15.9 4Z') + p('ac', 'M10 12H12M18 9H20M14 17H16M21 18H23M11 21H13'),
+  trepadeira: p('s2', 'M4 4H12V28H4Z') + p('s3', 'M14 26C14 20 19 20 19 15C19 10 24 10 24 5M19 15C23 15 27 13 28 10M14 20C10 18 8 15 8 12'),
   railing: p('ln2', 'M4 9H28') + p('s2', 'M6 9V26M12 9V26M18 9V26M24 9V26') + p('ln', 'M4 26H28'),
   level: p('ln ic-ds', 'M2 21H30') + p('s3', 'M5 9L11 15H-1Z') + p('ac', 'M8 21V8'),
   curtain: p('gl', 'M4 4H28V28H4Z') + p('ln', 'M12 4V28M20 4V28M4 12H28M4 20H28'),

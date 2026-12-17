@@ -21,6 +21,9 @@ import {
   isStair,
   isPool,
   isBrise,
+  isPlanta,
+  isEspalhamento,
+  isTrepadeira,
   isTerrain,
   isTerrainRegion,
   isColumn,
@@ -78,6 +81,7 @@ import { CeilingProperties } from './CeilingProperties.tsx';
 import { StairProperties } from './StairProperties.tsx';
 import { PoolProperties } from './PoolProperties.tsx';
 import { BriseProperties } from './BriseProperties.tsx';
+import { PlantaProperties, EspalhamentoProperties, TrepadeiraProperties } from './vegetacao/VegetacaoProperties.tsx';
 import { RampProperties } from './RampProperties.tsx';
 import { GuardaCorpoProperties } from './GuardaCorpoProperties.tsx';
 import { MassProperties } from './MassProperties.tsx';
@@ -629,10 +633,13 @@ export function Properties(): ReactElement {
   const footings = els.filter(isFooting);
   const pools = els.filter(isPool);
   const brises = els.filter(isBrise);
+  const plantas = els.filter(isPlanta);
+  const espalhamentos = els.filter(isEspalhamento);
+  const trepadeiras = els.filter(isTrepadeira);
   // Grade é do projeto, não elemento: a seleção dela é um id que não está em `elements`.
   const grade = gradeDaSelecao(p, sel);
-  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
-  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
+  const count = walls.length + ops.length + floors.length + slabs.length + ceilings.length + roofs.length + stairs.length + ramps.length + pools.length + railings.length + brises.length + plantas.length + espalhamentos.length + trepadeiras.length + massas.length + rooms.length + generics.length + cads.length + columns.length + beams.length + footings.length + components.length + furnitures.length + terrains.length + regions.length + lots.length;
+  const kinds = [walls, ops, floors, slabs, ceilings, roofs, stairs, ramps, pools, railings, brises, plantas, espalhamentos, trepadeiras, massas, rooms, generics, cads, columns, beams, footings, components, furnitures, terrains, regions, lots].filter((g) => g.length > 0).length;
   const labelComponentes = components.length > 0 && components.length === count ? (components.length > 1 ? 'Componentes' : 'Componente') : null;
   const tool = useUi((s) => s.tool);
   const placing = count === 0 && hasPlacementProperties(tool);
@@ -662,6 +669,9 @@ export function Properties(): ReactElement {
           : kinds === 1 && pools.length > 0 ? <PoolProperties pools={pools} />
           : kinds === 1 && railings.length > 0 ? <GuardaCorpoProperties railings={railings} />
           : kinds === 1 && brises.length > 0 ? <BriseProperties brises={brises} />
+          : kinds === 1 && plantas.length > 0 ? <PlantaProperties plantas={plantas} />
+          : kinds === 1 && espalhamentos.length > 0 ? <EspalhamentoProperties itens={espalhamentos} />
+          : kinds === 1 && trepadeiras.length > 0 ? <TrepadeiraProperties itens={trepadeiras} />
           : kinds === 1 && massas.length > 0 ? <MassProperties massas={massas} />
           : kinds === 1 && rooms.length > 0 ? <RoomProperties rooms={rooms} />
           : kinds === 1 && generics.length > 0 ? <GenericProps items={generics} />

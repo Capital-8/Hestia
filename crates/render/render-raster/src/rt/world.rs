@@ -136,24 +136,41 @@ fn resolve_tri_surface(scene: &SceneSnapshot, material: Option<&SceneMaterial>) 
             gpu.color[2] = linear[2];
         }
     }
+    let foliage_trans = if !is_transparent_material(mat.alpha_mode, mat.opacity) {
+        mat.optics
+            .as_ref()
+            .map_or(0.0, |o| o.diffuse_transmission.clamp(0.0, 1.0))
+            .max(mat.subsurface.clamp(0.0, 1.0))
+    } else {
+        0.0
+    };
     // Materiais com textura de cor geralmente usam tint `#ffffff`: reduz o albedo médio de rebote no BVH
     // para evitar que paredes/pisos texturizados espelhem 100 % da luz nos rebotes secundários.
     if mat.textures.iter().any(|t| t.slot == render_core::scene::TextureSlot::Color) {
-        for c in &mut gpu.color[..3] {
-            *c *= 0.28;
+        let sum = gpu.color[0] + gpu.color[1] + gpu.color[2];
+        if foliage_trans <= 0.0 || sum > 1.5 {
+            for c in &mut gpu.color[..3] {
+                *c *= 0.28;
+            }
         }
     }
     let e_scale = gpu.emissive[3];
+    let flags_w = if foliage_trans > 0.0 {
+        -10.0 - foliage_trans
+    } else {
+        f32::from(u8::from(mat.double_sided))
+    };
     GpuTriSurface {
         albedo_metal: [gpu.color[0], gpu.color[1], gpu.color[2], gpu.params[1]],
-        emissive_flags: [
-            gpu.emissive[0] * e_scale,
-            gpu.emissive[1] * e_scale,
-            gpu.emissive[2] * e_scale,
-            f32::from(u8::from(mat.double_sided)),
-        ],
+        emissive_flags: [gpu.emissive[0] * e_scale, gpu.emissive[1] * e_scale, gpu.emissive[2] * e_scale, flags_w],
         normal_pad: [0.0, 0.0, 1.0, gpu.params[0]],
     }
+}
+
+/// Versão pública de [`resolve_tri_surface`] para construção de BLASes de vegetação.
+#[must_use]
+pub fn resolve_tri_surface_pub(scene: &SceneSnapshot, material: Option<&SceneMaterial>) -> GpuTriSurface {
+    resolve_tri_surface(scene, material)
 }
 
 fn tri_face_normal(positions: &[[f32; 3]], indices: &[u32], tri: usize, flip: bool) -> [f32; 4] {
@@ -348,7 +365,11 @@ pub fn scene_opaque_triangles(scene: &SceneSnapshot) -> WorldTriangles {
     let mut positions: Vec<[f32; 3]> = Vec::new();
     let mut indices: Vec<u32> = Vec::new();
     for entity in &scene.entities {
-        if !entity.visible || is_lamp_diffuser_entity(entity) {
+        if !entity.visible
+            || is_lamp_diffuser_entity(entity)
+            || render_core::is_vegetation_entity_kind(&entity.kind)
+            || render_core::is_vegetation_asset_kind(&entity.kind)
+        {
             continue;
         }
         let Some(mesh) = entity.mesh.as_ref() else {
@@ -414,7 +435,11 @@ pub fn scene_opaque_triangles(scene: &SceneSnapshot) -> WorldTriangles {
 pub fn scene_opaque_tri_surfaces(scene: &SceneSnapshot) -> WorldSurfaces {
     let mut surfaces = Vec::new();
     for entity in &scene.entities {
-        if !entity.visible || is_lamp_diffuser_entity(entity) {
+        if !entity.visible
+            || is_lamp_diffuser_entity(entity)
+            || render_core::is_vegetation_entity_kind(&entity.kind)
+            || render_core::is_vegetation_asset_kind(&entity.kind)
+        {
             continue;
         }
         let Some(mesh) = entity.mesh.as_ref() else {
@@ -597,7 +622,7 @@ fn extract_entity_triangles_with_extras(
     include_transparent: bool,
     lamp_emissive_scale: f32,
 ) -> Option<(CachedEntityOpaque, bool)> {
-    if !entity.visible {
+    if !entity.visible || render_core::is_vegetation_entity_kind(&entity.kind) || render_core::is_vegetation_asset_kind(&entity.kind) {
         return None;
     }
     let is_lamp_diffuser = is_lamp_diffuser_entity(entity);

@@ -339,6 +339,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let alpha2 = r * r * r * r + min(2.0 * variance, ROUGHNESS_FILTER_KAPPA);
     let r_out = clamp(sqrt(sqrt(alpha2)), ROUGHNESS_FLOOR, 1.0);
 
+    let is_foliage = (m.flags.w & 32u) != 0u;
+    let r_foliage = select(r_out, clamp(r_out + 0.14, ROUGHNESS_FLOOR, 1.0), is_foliage && !front);
+    let back_tint = select(vec3<f32>(1.0), vec3<f32>(1.10, 1.16, 0.94), is_foliage && !front);
+
     // W20d: metalness do slot (canal B) **substitui** o fator; AO do slot (canal R) multiplica só o
     // ambiente e é guardado no alfa do albedo; o emissivo é cor·intensidade·textura, em log1p.
     let has_metal = (m.flags.w & 2u) != 0u;
@@ -355,8 +359,8 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     let specular_off = select(0u, 1u, m.params.z <= 0.0);
 
     var out: GBufferOut;
-    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb, ao);
-    out.normal_rough = vec4<f32>(nf, r_out);
+    out.albedo = vec4<f32>(color_s.rgb * m.color.rgb * back_tint, ao);
+    out.normal_rough = vec4<f32>(nf, r_foliage);
     out.material = vec4<f32>(
         metalness,
         emissive_encode(emissive_radiance.r),
@@ -367,10 +371,10 @@ fn shade_gbuffer(in: VsOut, front: bool) -> GBufferOut {
     // está desligado), b = subsurface, a = 0 (W21/W24; `fs_ground` grava 1 no chão sintético, W26b).
     let coat = clamp(m.ext.x, 0.0, 1.0);
     let coat_roughness = select(0.0, sqrt(clamp(m.ext.y, 0.0, 1.0)), coat > 0.0);
-    // 0.2.9: `a` leva o código de sheen do tecido (`extents.w`, 0..96, `código/255`; nunca passa de 0,38: o chão sintético
-    // grava 1 e o GTAO testa `> 0,5`). Espelho: `material_optics::sheen_ext_alpha`.
-    let sheen_alpha = clamp(m.extents.w, 0.0, 96.0) / 255.0;
-    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), sheen_alpha);
+    // 0.2.9: `a` leva o código de sheen do tecido (0..96) ou código de folhagem (100..127, `código/255`;
+    // nunca passa de 0,498: o chão sintético grava 1 e o GTAO testa `> 0,5`).
+    let ext_code_alpha = clamp(m.extents.w, 0.0, 127.0) / 255.0;
+    out.ext = vec4<f32>(coat, coat_roughness, clamp(m.ext.z, 0.0, 1.0), ext_code_alpha);
     out.geom_normal = oct_encode(gn);
 
     // Velocidade em UV: (ndc_atual − ndc_anterior) * 0,5, y invertido (UV cresce para baixo);

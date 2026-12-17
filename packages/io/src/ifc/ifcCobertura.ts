@@ -55,6 +55,9 @@ export const COBERTURA_IFC: Record<TipoElemento, Cobertura> = {
   pool: ok(['IfcBuildingElementProxy'], 'ifcPool.ts', ['pool']),
   railing: ok(['IfcRailing'], 'ifcGuardaCorpo.ts', ['railing'], { wasm: 'tests/kernel-gc-integracao.wasm.test.ts' }),
   brise: ok(['IfcShadingDevice'], 'ifcBrise.ts', ['brise']),
+  planta: ok(['IfcGeographicElement (VEGETATION)'], 'ifcVegetacao.ts', ['planta']),
+  espalhamento: ok(['IfcGeographicElement (VEGETATION)'], 'ifcVegetacao.ts', ['planta']), // uma por planta gerada; o id carrega o do espalhamento
+  trepadeira: { status: 'nao-exportado', motivo: 'A trepadeira é folhagem de fachada (cobertura de uma face); não tem produto próprio no IFC, v1.', decisao: 'definitivo' },
   mass: ok(['IfcBuildingElementProxy'], 'ifcMassa.ts', ['mass'], { wasm: 'tests/kernel-massa-exporta.wasm.test.ts' }),
   terrain: ok(['IfcGeographicElement (TERRAIN)'], 'ifcTerreno.ts', [], { wasm: 'tests/kernel-terreno-x1.wasm.test.ts' }),
   terrainRegion: { status: 'nao-exportado', motivo: 'A região já está resolvida na malha do terreno; não sai produto próprio (A.7, v1).', decisao: 'definitivo' },
