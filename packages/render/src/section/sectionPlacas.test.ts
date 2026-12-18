@@ -36,11 +36,11 @@ describe('face da placa no corte e na elevação', () => {
     expect(fundo).toBeDefined();
     expect(r.fills.some((f) => f.color === '#ebe6b4')).toBe(true);
     const b = caixa(fundo!);
-    // Piso 0, base 2,30 m e altura 0,150 m: z de 2,30 a 2,45; largura 0,300 m em t (x de 1 a 1,3).
+    // Piso 0, base 1,80 m e altura 0,150 m: z de 1,80 a 1,95; largura 0,300 m em t (x de 1 a 1,3).
     expect(b[0]!).toBeCloseTo(1, 6);
     expect(b[2]!).toBeCloseTo(1.3, 6);
-    expect(b[1]!).toBeCloseTo(2.3, 6);
-    expect(b[3]!).toBeCloseTo(2.45, 6);
+    expect(b[1]!).toBeCloseTo(1.8, 6);
+    expect(b[3]!).toBeCloseTo(1.95, 6);
   });
 
   it('usa a face de texto e a tecnologia escolhidas (letras vermelhas sobre branco na iluminada)', () => {
