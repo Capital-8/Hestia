@@ -1,4 +1,4 @@
-import { abrirQuantitativoPreventivo, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { abrirQuantitativoPreventivo, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
 
@@ -118,10 +118,73 @@ export const incendioActions = {
     hint: t('Abre a legenda numerada única e o quantitativo do preventivo, com exportação CSV e colocação na prancha. A numeração é a mesma da chamada na planta e das placas.', 'Opens the single numbered legend and fire protection quantities, with CSV export and placing on a sheet. Numbering matches the plan callouts and signs.'),
     run: () => { abrirQuantitativoPreventivo(); },
   },
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor (colocar e conferir)
+  incAbrigoGas1: {
+    label: t('Abrigo de gás (1 botijão)', 'Gas shelter (1 cylinder)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o abrigo de gás para 1 botijão com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.', 'Places the gas shelter for 1 cylinder with ventilated doors and a quick shut-off valve. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarAbrigoGas('gas1'); },
+  },
+  incAbrigoGas2: {
+    label: t('Abrigo de gás (2 botijões)', 'Gas shelter (2 cylinders)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o abrigo de gás para 2 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.', 'Places the gas shelter for 2 cylinders with ventilated doors and a quick shut-off valve. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarAbrigoGas('gas2'); },
+  },
+  incAbrigoGas4: {
+    label: t('Abrigo de gás (4 botijões)', 'Gas shelter (4 cylinders)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o abrigo de gás para 4 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.', 'Places the gas shelter for 4 cylinders with ventilated doors and a quick shut-off valve. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarAbrigoGas('gas4'); },
+  },
+  incVentilacaoPar: {
+    label: t('Ventilação permanente (par)', 'Permanent ventilation (pair)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o par de aberturas de ventilação permanente, inferior e superior, na parede. Clique para posicionar, R gira, Esc cancela.', 'Places the pair of permanent ventilation openings, lower and upper, on the wall. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarVentilacaoPermanente('par'); },
+  },
+  incVentilacaoUnica: {
+    label: t('Ventilação permanente (única)', 'Permanent ventilation (single)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca uma abertura única de ventilação permanente na parede. Clique para posicionar, R gira, Esc cancela.', 'Places a single permanent ventilation opening on the wall. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarVentilacaoPermanente('unica'); },
+  },
+  incSuporteExtintorParede: {
+    label: t('Suporte de extintor (parede)', 'Extinguisher support (wall)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o suporte de parede do extintor na altura mínima da nota. Clique para posicionar, R gira, Esc cancela.', 'Places the wall extinguisher support at the note minimum height. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarSuporteExtintor('parede'); },
+  },
+  incSuporteExtintorPiso: {
+    label: t('Suporte de extintor (piso)', 'Extinguisher support (floor)'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o suporte de piso do extintor na altura mínima da nota. Clique para posicionar, R gira, Esc cancela.', 'Places the floor extinguisher support at the note minimum height. Click to place, R rotates, Esc cancels.'),
+    run: () => { iniciarSuporteExtintor('piso'); },
+  },
+  incConferirAbrigoGas: {
+    label: t('Conferir abrigo de gás', 'Check gas shelter'),
+    icon: 'check',
+    hint: t('Lista o afastamento do abrigo de gás a portas, janelas e ralos contra as notas editáveis. Só confere; não corrige nem escolhe a posição.', 'Lists gas shelter clearance to doors, windows and floor drains against the editable notes. It only checks; it does not fix or choose the position.'),
+    run: () => { conferirPreventivo('abrigoGas'); },
+  },
+  incConferirVentilacao: {
+    label: t('Conferir ventilação permanente', 'Check permanent ventilation'),
+    icon: 'check',
+    hint: t('Lista ambiente com aparelho ou botijão a gás com área livre de ventilação permanente abaixo da nota editável. Só confere; não corrige.', 'Lists rooms with a gas appliance or cylinder whose permanent ventilation free area is below the editable note. It only checks; it does not fix.'),
+    run: () => { conferirPreventivo('ventilacao'); },
+  },
+  incConferirSuporteExtintor: {
+    label: t('Conferir suporte de extintor', 'Check extinguisher support'),
+    icon: 'check',
+    hint: t('Lista o suporte de extintor com a altura do extintor apoiado fora dos limites mínimo e máximo editáveis. Só confere; não corrige.', 'Lists extinguisher supports whose supported extinguisher height is outside the editable minimum and maximum limits. It only checks; it does not fix.'),
+    run: () => { conferirPreventivo('suporteExtintor'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
-  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme' | 'incQuantitativoPreventivo',
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
+  | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor' | 'incQuantitativoPreventivo',
   ActionDef
 >;

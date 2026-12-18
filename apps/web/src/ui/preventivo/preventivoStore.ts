@@ -11,7 +11,7 @@ import { useUi } from '../../editor/state.ts';
  */
 
 /** O que o painel de conferência lista (um verificador por escopo; ver `verificadoresPreventivo.ts`). */
-export type EscopoPreventivo = 'extintores' | 'hidrantes' | 'sprinklers' | 'alarme' | 'rotaFuga';
+export type EscopoPreventivo = 'extintores' | 'hidrantes' | 'sprinklers' | 'alarme' | 'rotaFuga' | 'abrigoGas' | 'ventilacao' | 'suporteExtintor';
 
 /** O que a planta pinta (cobertura por caminhamento, por alcance ou círculos dos detectores). */
 export type CoberturaPreventivo = CoberturaPreventivaTipo;

@@ -8,10 +8,14 @@ import {
 import {
   PT_MEP029_INCENDIO_PREVENTIVO, EN_MEP029_INCENDIO_PREVENTIVO, ES_MEP029_INCENDIO_PREVENTIVO, DE_MEP029_INCENDIO_PREVENTIVO, FR_MEP029_INCENDIO_PREVENTIVO, IT_MEP029_INCENDIO_PREVENTIVO, PL_MEP029_INCENDIO_PREVENTIVO,
 } from './mep029-incendio-preventivo.ts';
+import {
+  PT_MEP029_INCENDIO_EXTRA, EN_MEP029_INCENDIO_EXTRA, ES_MEP029_INCENDIO_EXTRA, DE_MEP029_INCENDIO_EXTRA, FR_MEP029_INCENDIO_EXTRA, IT_MEP029_INCENDIO_EXTRA, PL_MEP029_INCENDIO_EXTRA,
+} from './mep029-incendio-extra.ts';
 export const PT_MEP029_INCENDIO = {
   ...PT_MEP029_INCENDIO_SAIDA,
   ...PT_MEP029_INCENDIO_PLACA,
   ...PT_MEP029_INCENDIO_PREVENTIVO,
+  ...PT_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Conferir extintores',
   m94_titulo_hidrantes: 'Conferir hidrantes',
   m94_titulo_sprinklers: 'Conferir chuveiros e detectores',
@@ -71,6 +75,7 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...EN_MEP029_INCENDIO_SAIDA,
   ...EN_MEP029_INCENDIO_PLACA,
   ...EN_MEP029_INCENDIO_PREVENTIVO,
+  ...EN_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Check extinguishers',
   m94_titulo_hidrantes: 'Check hydrants',
   m94_titulo_sprinklers: 'Check sprinklers and detectors',
@@ -130,6 +135,7 @@ export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...ES_MEP029_INCENDIO_SAIDA,
   ...ES_MEP029_INCENDIO_PLACA,
   ...ES_MEP029_INCENDIO_PREVENTIVO,
+  ...ES_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Comprobar extintores',
   m94_titulo_hidrantes: 'Comprobar hidrantes',
   m94_titulo_sprinklers: 'Comprobar rociadores y detectores',
@@ -189,6 +195,7 @@ export const DE_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...DE_MEP029_INCENDIO_SAIDA,
   ...DE_MEP029_INCENDIO_PLACA,
   ...DE_MEP029_INCENDIO_PREVENTIVO,
+  ...DE_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Feuerlöscher prüfen',
   m94_titulo_hidrantes: 'Hydranten prüfen',
   m94_titulo_sprinklers: 'Sprinkler und Melder prüfen',
@@ -248,6 +255,7 @@ export const FR_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...FR_MEP029_INCENDIO_SAIDA,
   ...FR_MEP029_INCENDIO_PLACA,
   ...FR_MEP029_INCENDIO_PREVENTIVO,
+  ...FR_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Vérifier les extincteurs',
   m94_titulo_hidrantes: 'Vérifier les bouches d’incendie',
   m94_titulo_sprinklers: 'Vérifier les sprinklers et détecteurs',
@@ -307,6 +315,7 @@ export const IT_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...IT_MEP029_INCENDIO_SAIDA,
   ...IT_MEP029_INCENDIO_PLACA,
   ...IT_MEP029_INCENDIO_PREVENTIVO,
+  ...IT_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Verificare gli estintori',
   m94_titulo_hidrantes: 'Verificare gli idranti',
   m94_titulo_sprinklers: 'Verificare sprinkler e rilevatori',
@@ -366,6 +375,7 @@ export const PL_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   ...PL_MEP029_INCENDIO_SAIDA,
   ...PL_MEP029_INCENDIO_PLACA,
   ...PL_MEP029_INCENDIO_PREVENTIVO,
+  ...PL_MEP029_INCENDIO_EXTRA,
   m94_titulo_extintores: 'Sprawdź gaśnice',
   m94_titulo_hidrantes: 'Sprawdź hydranty',
   m94_titulo_sprinklers: 'Sprawdź tryskacze i czujki',

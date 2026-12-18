@@ -54,6 +54,9 @@ export type ActionId =
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incQuantitativoPreventivo'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
+  | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor'
   | 'paintFace3d' | 'openFaceStudio'
   | 'collabSession' | 'collabShare' | 'collabJoin' | 'collabPeers' | 'collabSync' | 'collabActivity' | 'collabWorksets';
 

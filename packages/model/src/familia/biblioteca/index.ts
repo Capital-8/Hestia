@@ -42,6 +42,8 @@ import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
 import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
+import { INCENDIO_GAS } from './incendioGas.ts';
+import { INCENDIO_SUPORTES } from './incendioSuportes.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
 import { GERADORES_CORTINA } from './geradoresCortina.ts';
 
@@ -107,6 +109,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...INCENDIO_HIDRANTES,
   ...INCENDIO_DETECCAO,
   ...INCENDIO_SINALIZACAO,
+  ...INCENDIO_GAS,
+  ...INCENDIO_SUPORTES,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */

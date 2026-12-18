@@ -11,7 +11,7 @@ export interface NotaPadrao {
   chave: string;
   rotulo: string;
   valor: number;
-  unidade: 'mm' | 'DN' | '%' | 'm' | 'L' | 'un' | 'VA' | 'V' | 'lx' | '';
+  unidade: 'mm' | 'DN' | '%' | 'm' | 'L' | 'un' | 'VA' | 'V' | 'lx' | 'cm²' | '';
   grupo: string;
   conferir: true;
 }
@@ -132,6 +132,12 @@ export const NOTAS_PADRAO: readonly NotaPadrao[] = [
   { chave: 'incendio.fuga.distanciaMax', rotulo: 'Distância máxima a percorrer até a saída (mm)', valor: 30000, unidade: 'mm', grupo: INCENDIO, conferir: true },
   { chave: 'incendio.fuga.larguraMinSaida', rotulo: 'Largura mínima da saída (mm)', valor: 1100, unidade: 'mm', grupo: INCENDIO, conferir: true },
   { chave: 'incendio.fuga.larguraMinRota', rotulo: 'Largura mínima da rota (mm)', valor: 1200, unidade: 'mm', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.gas.afastamentoPorta', rotulo: 'Afastamento mínimo do abrigo de gás à porta (mm)', valor: 1500, unidade: 'mm', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.gas.afastamentoJanela', rotulo: 'Afastamento mínimo do abrigo de gás à janela (mm)', valor: 1000, unidade: 'mm', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.gas.afastamentoRalo', rotulo: 'Afastamento mínimo do abrigo de gás ao ralo (mm)', valor: 1500, unidade: 'mm', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.ventilacao.areaMinima', rotulo: 'Área livre mínima de ventilação permanente por ambiente com gás (cm²)', valor: 100, unidade: 'cm²', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.suporteExtintor.alturaMin', rotulo: 'Altura mínima de instalação do extintor apoiado (mm)', valor: 1000, unidade: 'mm', grupo: INCENDIO, conferir: true },
+  { chave: 'incendio.suporteExtintor.alturaMax', rotulo: 'Altura máxima de instalação do extintor apoiado (mm)', valor: 1600, unidade: 'mm', grupo: INCENDIO, conferir: true },
 ];
 
 const POR_CHAVE = new Map(NOTAS_PADRAO.map((n) => [n.chave, n] as const));
