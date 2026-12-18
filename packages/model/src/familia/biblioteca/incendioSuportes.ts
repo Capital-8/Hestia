@@ -1,5 +1,6 @@
 import type { Familia } from '../tipos.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
+import { corposSuporteParede } from './mepCorposIncendio.ts';
 import { bloco, comprimento, enumerado, nova } from './novosApoio.ts';
 
 /*
@@ -19,7 +20,8 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
 }
 
 function comMep(f: Familia, ifc: ClasseIfc, simbolos: Simbolo2D[]): Familia {
-  return { ...f, ligacoes: [], simbolos, ifc: { classe: ifc } };
+  // Os corpos (só do tipo de parede) substituem as peças no 3D; no de piso não há corpo visível e as peças aparecem.
+  return { ...f, ligacoes: [], simbolos, ifc: { classe: ifc }, corpos: corposSuporteParede(), corposSubstituemPecas3d: true };
 }
 
 export const FAMILIA_INC_SUPORTE_EXTINTOR: Familia = comMep(
