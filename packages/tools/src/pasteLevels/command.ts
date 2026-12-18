@@ -12,6 +12,7 @@ import {
   sourceLevelsInClip,
 } from './helpers.ts';
 import { explicitTopHeight, remapTopLevel } from './remap.ts';
+import { pasteFurnituresCommand } from '../furnitureClipboard.ts';
 import type { PasteIds, PasteLevelsOptions, PasteLevelsResult, PasteWarning, PasteWarningKind } from './types.ts';
 
 interface BuiltLevel {
@@ -521,7 +522,9 @@ export function pasteAlignedToLevelsCommand(
 ): PasteLevelsResult | null {
   // Terreno: cotas absolutas, um só para todos os níveis. Só o colar de um nível o leva (colar entre pavimentos o deixa de fora).
   const comTerreno = levelIds.length === 1;
-  if (!hasContent(clip, comTerreno)) return null;
+  // Componentes de família e móveis importados também colam entre pavimentos (o colar de um nível os cola à parte: `semComponentes`).
+  const comComponentes = o.semComponentes !== true && ((clip.components?.length ?? 0) > 0 || (clip.furnitures?.length ?? 0) > 0);
+  if (!hasContent(clip, comTerreno) && !comComponentes) return null;
   if (levelIds.length === 0) return null;
   if (new Set(levelIds).size !== levelIds.length) return null;
   if (!levelIds.every((id) => p.levels.some((l) => l.id === id))) return null;
@@ -534,12 +537,22 @@ export function pasteAlignedToLevelsCommand(
   const warnings: PasteWarning[] = [];
   const byLevel: Record<Id, PasteIds> = {};
   const sourcesByLevel: Record<Id, Record<keyof PasteIds, Id[]>> = {};
+  const componentIds: Record<Id, Id[]> = {};
+  const furnitureIds: Record<Id, Id[]> = {};
 
   for (const levelId of levelIds) {
     const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno);
     commands.push(...built.commands);
     byLevel[levelId] = built.ids;
     sourcesByLevel[levelId] = built.sources;
+    if (comComponentes) {
+      const comp = pasteComponentsCommand(p, clip, levelId, mint);
+      const mov = pasteFurnituresCommand(p, clip, levelId, mint);
+      if (comp) commands.push(comp.command);
+      if (mov) commands.push(mov.command);
+      componentIds[levelId] = comp?.componentIds ?? [];
+      furnitureIds[levelId] = mov?.furnitureIds ?? [];
+    }
   }
 
   if (o.link) {
@@ -547,7 +560,7 @@ export function pasteAlignedToLevelsCommand(
     if (linkCommand) commands.push(linkCommand);
   }
 
-  return { command: { type: 'batch', commands }, byLevel, warnings };
+  return { command: { type: 'batch', commands }, byLevel, warnings, ...(comComponentes ? { componentIds, furnitureIds } : {}) };
 }
 
 /** Lote já calculado e o rascunho da prévia: evita recalcular no clique de "Pré-visualizar" e no "Colar". */

@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 182 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 185 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -203,6 +203,8 @@ const IDS_MEP029_FRENTE_D = [
   'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',
   // M98
   'incSugerirPlacas', 'incLegendaPlacas', 'incConferirRotas',
+  // 0.3.1: plano de emergência e detalhes do preventivo
+  'incPlanoEmergencia', 'incVoceAqui', 'incPontoEncontro',
   // M95
   'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes',
   // M96

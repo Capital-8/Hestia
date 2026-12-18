@@ -53,6 +53,7 @@ export type ActionId =
   // 0.2.9, M97: alarme de incêndio e iluminação de emergência (colocar à mão e conferir)
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incQuantitativoPreventivo'
+  | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'

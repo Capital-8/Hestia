@@ -1,4 +1,5 @@
 import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { useUi } from '../../../editor/state.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
 
@@ -185,12 +186,39 @@ export const incendioActions = {
     hint: t('Lista o suporte de extintor com a altura do extintor apoiado fora dos limites mínimo e máximo editáveis. Só confere; não corrige.', 'Lists extinguisher supports whose supported extinguisher height is outside the editable minimum and maximum limits. It only checks; it does not fix.'),
     run: () => { conferirPreventivo('suporteExtintor'); },
   },
+  // 0.3.1: plano de emergência e detalhes construtivos do preventivo (vistas de prancha) e os dois marcadores do plano
+  incPlanoEmergencia: {
+    label: t('Plano e detalhes na prancha', 'Plan and details on sheet'),
+    icon: 'plan',
+    hint: t('Abre a lista de vistas da prancha aberta, com o plano de emergência do nível e os detalhes construtivos do preventivo.', 'Opens the view list of the open sheet, with the level\'s emergency plan and the fire-protection construction details.'),
+    run: () => {
+      const s = useUi.getState();
+      if (s.view !== 'sheet' || !s.sheetId) {
+        useUi.setState({ status: { key: 'shr_status_open_sheet_first' } });
+        return;
+      }
+      useUi.setState({ dialog: 'addView', dialogArg: s.sheetId });
+    },
+  },
+  incVoceAqui: {
+    label: t('Você está aqui', 'You are here'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca a placa "Você está aqui" na parede. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.', 'Places the "You are here" sign on the wall. Click to place, R rotates, Esc cancels. It appears on the emergency plan.'),
+    run: () => { iniciarDispositivoDeAlarme('fam_inc_voce_aqui'); },
+  },
+  incPontoEncontro: {
+    label: t('Ponto de encontro', 'Assembly point'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o ponto de encontro no nível. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.', 'Places the assembly point on the level. Click to place, R rotates, Esc cancels. It appears on the emergency plan.'),
+    run: () => { iniciarDispositivoDeAlarme('fam_inc_ponto_encontro'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
-  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor' | 'incQuantitativoPreventivo',
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor' | 'incQuantitativoPreventivo'
+  | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro',
   ActionDef
 >;

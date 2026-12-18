@@ -370,6 +370,9 @@ const PT = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nível inexistente',
+  md_prev_detalhe_missing: 'Detalhe do preventivo inexistente',
+  md_prev_valor_faixa: '{chave}: de {min} a {max} mm',
+  md_prev_parametro_desconhecido: 'Parâmetro desconhecido: {chave}',
   md_area_plan_missing: 'Planta de área inexistente',
   md_plan_view_missing: 'Planta inexistente',
   md_view_missing: 'Vista inexistente',
@@ -1117,6 +1120,9 @@ const EN: Record<Key, string> = {
   md_frt_in_use: 'The type is in use: choose a replacement type for its regions.',
 
   md_level_missing: 'Level does not exist',
+  md_prev_detalhe_missing: 'Fire-safety detail does not exist',
+  md_prev_valor_faixa: '{chave}: {min} to {max} mm',
+  md_prev_parametro_desconhecido: 'Unknown parameter: {chave}',
   md_area_plan_missing: 'Area plan does not exist',
   md_plan_view_missing: 'Plan view does not exist',
   md_view_missing: 'View does not exist',
@@ -2000,6 +2006,9 @@ const ES: Record<Key, string> = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Nivel inexistente',
+  md_prev_detalhe_missing: 'Detalle de prevención inexistente',
+  md_prev_valor_faixa: '{chave}: de {min} a {max} mm',
+  md_prev_parametro_desconhecido: 'Parámetro desconocido: {chave}',
   md_area_plan_missing: 'Planta de área inexistente',
   md_plan_view_missing: 'Planta inexistente',
   md_view_missing: 'Vista inexistente',
@@ -2769,6 +2778,9 @@ const DE: Record<Key, string> = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Ebene nicht vorhanden',
+  md_prev_detalhe_missing: 'Brandschutzdetail nicht vorhanden',
+  md_prev_valor_faixa: '{chave}: {min} bis {max} mm',
+  md_prev_parametro_desconhecido: 'Unbekannter Parameter: {chave}',
   md_area_plan_missing: 'Flächenplan nicht vorhanden',
   md_plan_view_missing: 'Grundrissansicht nicht vorhanden',
   md_view_missing: 'Ansicht nicht vorhanden',
@@ -3538,6 +3550,9 @@ const FR: Record<Key, string> = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Niveau inexistant',
+  md_prev_detalhe_missing: 'Détail de sécurité incendie inexistant',
+  md_prev_valor_faixa: '{chave} : de {min} à {max} mm',
+  md_prev_parametro_desconhecido: 'Paramètre inconnu : {chave}',
   md_area_plan_missing: 'Plan de surface inexistant',
   md_plan_view_missing: 'Plan inexistant',
   md_view_missing: 'Vue inexistante',
@@ -4307,6 +4322,9 @@ const IT: Record<Key, string> = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Livello inesistente',
+  md_prev_detalhe_missing: 'Dettaglio antincendio inesistente',
+  md_prev_valor_faixa: '{chave}: da {min} a {max} mm',
+  md_prev_parametro_desconhecido: 'Parametro sconosciuto: {chave}',
   md_area_plan_missing: 'Pianta di area inesistente',
   md_plan_view_missing: 'Pianta inesistente',
   md_view_missing: 'Vista inesistente',
@@ -5089,6 +5107,9 @@ const PL: Record<Key, string> = {
 
   // ---- gráficos: comandos ---------------------------------------------------------------------------------
   md_level_missing: 'Poziom nie istnieje',
+  md_prev_detalhe_missing: 'Szczegół ochrony przeciwpożarowej nie istnieje',
+  md_prev_valor_faixa: '{chave}: od {min} do {max} mm',
+  md_prev_parametro_desconhecido: 'Nieznany parametr: {chave}',
   md_area_plan_missing: 'Rzut powierzchni nie istnieje',
   md_plan_view_missing: 'Rzut nie istnieje',
   md_view_missing: 'Widok nie istnieje',

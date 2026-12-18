@@ -22,7 +22,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, levelBox, mepSheetSizeMm, PLANO_EMERGENCIA_LEGENDA_MM, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -89,6 +89,16 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     };
   }
   if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
+  if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(p, view, scale);
+  if (view.kind === 'planoEmergencia') {
+    // Planta do nível + faixa da legenda à direita (mesma largura que o desenho da vista reserva).
+    const box = levelBox(p, view.levelId);
+    if (!box) return fallbackSize(view);
+    return {
+      w: Math.max(0, box.maxX - box.minX - 2 * LEVEL_BOX_PADDING_M) * mmPerM + CONTENT_PADDING_MM + PLANO_EMERGENCIA_LEGENDA_MM,
+      h: Math.max(0, box.maxY - box.minY - 2 * LEVEL_BOX_PADDING_M) * mmPerM + CONTENT_PADDING_MM,
+    };
+  }
   if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
     const tamanho = mepSheetSizeMm(p, view);
     if (tamanho) return tamanho;
@@ -360,6 +370,8 @@ export function naturalScaleOf(p: Project, view: SheetViewSource): number {
     const detalhe = c?.kind === 'component' ? p.componentFamilies?.[c.familyId]?.detalhes?.find((d) => d.id === view.detailId) : undefined;
     return detalhe !== undefined && detalhe.escala > 0 ? detalhe.escala : 20;
   }
+  if (view.kind === 'detalhePreventivo') return escalaDoDetalhePreventivo(view.detalhe);
+  if (view.kind === 'planoEmergencia') return planGraphicsOf(p, view.levelId).scale;
   if (view.kind === 'tabelaDimensionamentoHidraulico') return 1;
   if (view.kind === 'unifilar') return UNIFILAR_NATURAL_SCALE;
   // Legenda e tabelas são desenho em papel: não têm escala de vista, mas a escala guardada é 1:100 (sem efeito no desenho).

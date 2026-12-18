@@ -1,3 +1,4 @@
+import { ehDetalhePreventivoId, valorDetalhePreventivoIssue } from './detalhesPreventivo.ts';
 import { newId } from './ids.ts';
 import { projectSheets, sheetIssue, sheetOf, sheetView3DCameraIssue, viewportIssue, type Sheet, type SheetViewport, type SheetViewSource } from './sheet.ts';
 import type { Id, Project } from './types.ts';
@@ -34,6 +35,14 @@ type SourceProject = Pick<Project, 'levels' | 'views'> & Partial<Pick<Project, '
 /** Motivo de recusa de uma fonte de vista SEM olhar `planId` (nível ou seção que precisa existir), ou null. */
 export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lang: Lang = 'pt'): string | null {
   if (view.kind === 'plan' && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
+  if (view.kind === 'planoEmergencia' && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
+  if (view.kind === 'detalhePreventivo') {
+    if (!ehDetalhePreventivoId(view.detalhe)) return translate(lang, 'md_prev_detalhe_missing');
+    for (const [k, v] of Object.entries(view.valores ?? {})) {
+      const motivo = valorDetalhePreventivoIssue(view.detalhe, k, v, lang);
+      if (motivo) return motivo;
+    }
+  }
   if (view.kind === 'mepLegend' && view.levelId !== undefined && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
   if (view.kind === 'areaTable' && view.levelId !== undefined && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
   if (view.kind === 'areaPlan' && !(p.areaPlans ?? []).some((a) => a.id === view.planId)) return translate(lang, 'md_area_plan_missing');
@@ -58,7 +67,7 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
 
 /** `planId` da vista de planta que não resolve (planta adicional inexistente ou de outro nível), ou null (decisão 0060 §6). */
 export function viewPlanRefIssue(p: SourceProject, view: SheetViewSource, lang: Lang = 'pt'): string | null {
-  if (view.kind !== 'plan' || view.planId === undefined) return null;
+  if ((view.kind !== 'plan' && view.kind !== 'planoEmergencia') || view.planId === undefined) return null;
   const plan = (p.planViews ?? []).find((x) => x.id === view.planId);
   return plan && plan.levelId === view.levelId ? null : translate(lang, 'md_plan_view_missing');
 }

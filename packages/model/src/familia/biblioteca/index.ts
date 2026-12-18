@@ -44,6 +44,7 @@ import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
 import { INCENDIO_SINALIZACAO } from './incendioSinalizacao.ts';
 import { INCENDIO_GAS } from './incendioGas.ts';
 import { INCENDIO_SUPORTES } from './incendioSuportes.ts';
+import { INCENDIO_PLANO_EMERGENCIA } from './incendioPlanoEmergencia.ts';
 import { GERADORES_MOVEIS } from './geradores.ts';
 import { GERADORES_CORTINA } from './geradoresCortina.ts';
 
@@ -57,6 +58,7 @@ export { FAMILIA_GAVETA };
 export { NOVAS as FAMILIAS_NOVAS };
 export * from './geradores.ts';
 export * from './geradoresCortina.ts';
+export * from './incendioPlanoEmergencia.ts';
 export { ILUMINACAO };
 export { DISCIPLINAS_EXEMPLO };
 /*
@@ -111,6 +113,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...INCENDIO_SINALIZACAO,
   ...INCENDIO_GAS,
   ...INCENDIO_SUPORTES,
+  ...INCENDIO_PLANO_EMERGENCIA,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */

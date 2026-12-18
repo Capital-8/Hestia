@@ -61,6 +61,10 @@ export function painelIncendio(): RibbonPanel {
       act('incConferirAbrigoGas', 'small'),
       act('incConferirVentilacao', 'small'),
       act('incConferirSuporteExtintor', 'small'),
+      // 0.3.1: plano de emergência e detalhes construtivos
+      act('incVoceAqui', 'small'),
+      act('incPontoEncontro', 'small'),
+      act('incPlanoEmergencia', 'small'),
     ),
   );
 }

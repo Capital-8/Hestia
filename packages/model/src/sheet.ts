@@ -3,6 +3,7 @@ import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
 import { paperMmValid, type SheetStampRef } from './stamp.ts';
 import type { EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
+import type { DetalhePreventivoId } from './detalhesPreventivo.ts';
 
 /**
  * Pranchas (decisão 0022): folha de papel com moldura, carimbo e vistas (planta, corte ou 3D) em escala. Tudo em mm de
@@ -104,6 +105,10 @@ export type SheetViewSource =
   /** Detalhe de uma instância de família (D6b): `detailId` é o id do detalhe do tipo da instância. A escala vem do viewport. */
   | { kind: 'familyDetail'; componentId: Id; detailId: string }
   | { kind: '3d'; pointId?: Id; camera?: SheetView3DCamera }
+  /** Detalhe construtivo do preventivo (altura de placas, extintor, abrigo de mangueira, recalque, gás, acionador): desenho próprio na escala da vista; `valores` (mm) trocam os valores típicos. */
+  | { kind: 'detalhePreventivo'; detalhe: DetalhePreventivoId; valores?: Record<string, number> }
+  /** Plano de emergência de um nível: a planta com "você está aqui", ponto de encontro, rotas de saída tracejadas, equipamentos e legenda própria. `planId` = planta de disciplina; `aquiId` = o "você está aqui" (componente) a mostrar, ausente = todos do nível. */
+  | { kind: 'planoEmergencia'; levelId: Id; planId?: Id; aquiId?: Id }
   /** Texto livre na prancha (layout livre): o texto quebra nas linhas da caixa; a escala não se aplica. */
   | { kind: 'freeText'; text: string; sizeMm: number; align?: 'left' | 'center' | 'right' }
   /** Imagem livre na prancha (data URL PNG/JPEG), ajustada à caixa sem deformar. */

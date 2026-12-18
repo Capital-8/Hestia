@@ -4,6 +4,7 @@ import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
 import { legendaSoDePlacas } from './mepTables.ts';
+import { nomeDoDetalhePreventivo, tp } from './preventivo/textos.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
 export const STAMP_W = 120;
@@ -92,6 +93,8 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return found ? sectionTitleOf(found) : missing;
   }
   if (view.kind === 'familyDetail') return familyDetailName(p, view) ?? missing;
+  if (view.kind === 'detalhePreventivo') return nomeDoDetalhePreventivo(lang, view.detalhe);
+  if (view.kind === 'planoEmergencia') return planViewFor(p, view.levelId, view.planId)?.name ?? `${tp(lang, 'dn_plano_emergencia')} · ${p.levels.find((l) => l.id === view.levelId)?.name ?? missing}`;
   if (view.kind === 'freeText') return view.text.split('\n')[0] ?? '';
   if (view.kind === 'freeImage') return '';
   return (view.pointId ? view3DPointOf(p, view.pointId)?.name : undefined) ?? '3D';
