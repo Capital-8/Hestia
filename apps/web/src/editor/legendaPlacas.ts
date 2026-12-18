@@ -1,4 +1,4 @@
-import { combinacoesPlaca, ehFamiliaPlacaParametrica, projectSheets, sheetOf, type Id, type Lang, type Project, type ProjectStore, type Sheet } from '@hestia/model';
+import { combinacoesPlaca, ehFamiliaPlacaDePlanta, projectSheets, sheetOf, type Id, type Lang, type Project, type ProjectStore, type Sheet } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
 import { addViewsAction } from './sheetInsert.ts';
 import { addSheetAction } from './sheetActions.ts';
@@ -19,10 +19,10 @@ export interface ResultadoLegendaPlacas {
 /** Níveis do projeto que têm placas de sinalização (uma legenda possível por nível), numa só passada pelos elementos. */
 export function niveisComPlacas(p: Project): Array<{ levelId: Id; nome: string; quantidade: number }> {
   const familias = p.componentFamilies;
-  if (!familias || !Object.values(familias).some((f) => ehFamiliaPlacaParametrica(f))) return [];
+  if (!familias || !Object.values(familias).some((f) => ehFamiliaPlacaDePlanta(f))) return [];
   const porNivel = new Map<Id, number>();
   for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component' || !ehFamiliaPlacaParametrica(familias[e.familyId])) continue;
+    if (e.kind !== 'component' || !ehFamiliaPlacaDePlanta(familias[e.familyId])) continue;
     porNivel.set(e.levelId, (porNivel.get(e.levelId) ?? 0) + 1);
   }
   return p.levels.filter((l) => porNivel.has(l.id)).map((l) => ({ levelId: l.id, nome: l.name, quantidade: porNivel.get(l.id)! }));

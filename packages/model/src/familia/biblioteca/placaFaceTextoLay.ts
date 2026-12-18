@@ -1,6 +1,7 @@
 /*
  * Quebra e ajuste do texto das placas: escolhe 1 a 3 linhas centradas para a principal e até 2 para a segunda,
- * aumentando a maiúscula até caber na região reservada sem sobrepor a figura.
+ * aumentando a maiúscula até caber na região reservada sem sobrepor a figura. Texto longo demais para a altura mínima usa a letra
+ * condensada antes de partir uma palavra.
  */
 import { formasDoTexto, larguraTextoPlaca } from './placaFaceFonte.ts';
 import { caixaDasFormas, mapearFormas, type CaixaFace } from './placaFaceGeom.ts';
@@ -87,6 +88,8 @@ interface CandidatoTexto {
   principal: string[];
   segunda: string[];
   escala: number;
+  /** Fator horizontal das letras: 1 = largura normal; menor = condensada, para o texto longo caber na altura mínima. */
+  condensado: number;
 }
 
 export interface TextoAjustado {
@@ -101,11 +104,13 @@ const FATOR_SEGUNDA = 0.62;
 const FATOR_SEGUNDA_PRIORIDADE = 0.72;
 /** Planta: só troca para mais linhas se a maiúscula crescer pelo menos esta fração (evita quebrar à toa). */
 const GANHO_MINIMO_MAIS_LINHAS = 1.1;
+/** Limite da letra condensada (fração da largura normal). */
+const CONDENSADO_MINIMO = 0.72;
 
 /**
  * Ajusta o texto (principal e segunda linha) na região. Com `prioridadeTexto` (desenho em planta, papel de poucos mm) a prioridade é a
  * maiúscula MAIOR: só quebra nas palavras (nunca no meio de uma palavra), escolhe o número de linhas que mais cresce a maiúscula e usa a
- * segunda linha um pouco maior.
+ * segunda linha um pouco maior. Com `palavrasInteiras` (texto abaixo da figura) nenhuma palavra é partida: a letra diminui.
  */
 export function ajustarTexto(
   texto: string,
@@ -114,14 +119,15 @@ export function ajustarTexto(
   regiao: CaixaFace,
   alturaPlaca: number,
   prioridadeTexto = false,
+  palavrasInteiras = false,
 ): TextoAjustado {
   if (prioridadeTexto) {
     // Primeiro só quebrando nas palavras; se mesmo assim a maiúscula ficar abaixo do mínimo (palavra única muito longa), cai no ajuste da placa real.
-    const porPalavras = ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, true);
-    if (porPalavras.escala >= Math.max(0.08 * alturaPlaca, 0.1 * alturaPlaca) - 1e-9) return porPalavras;
-    return ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, false);
+    const porPalavras = ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, true, true);
+    if (palavrasInteiras || porPalavras.escala >= Math.max(0.08 * alturaPlaca, 0.1 * alturaPlaca) - 1e-9) return porPalavras;
+    return ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, false, false);
   }
-  return ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, false);
+  return ajustarTextoInterno(texto, texto2, cor, regiao, alturaPlaca, false, palavrasInteiras);
 }
 
 function ajustarTextoInterno(
@@ -131,6 +137,7 @@ function ajustarTextoInterno(
   regiao: CaixaFace,
   alturaPlaca: number,
   prioridadeTexto: boolean,
+  palavrasInteiras: boolean,
 ): TextoAjustado {
   const fatorSegunda = prioridadeTexto ? FATOR_SEGUNDA_PRIORIDADE : FATOR_SEGUNDA;
   const larguraRegiao = regiao.x1 - regiao.x0;
@@ -141,7 +148,7 @@ function ajustarTextoInterno(
     const saida: string[][] = [];
     const palavras = t.trim().split(/\s+/).filter((w) => w.length > 0).length;
     for (let n = 1; n <= maxLinhas; n++) {
-      if (prioridadeTexto && n > Math.max(palavras, 1)) break;
+      if (palavrasInteiras && n > Math.max(palavras, 1)) break;
       const linhas = melhorParticaoPorPalavras(t, n);
       if (linhas) saida.push(linhas);
     }
@@ -152,8 +159,11 @@ function ajustarTextoInterno(
   if (opcoesPrincipal.length === 0) return { principal: [], segunda: [], escala: 0, linhas: [] };
   const opcoesSegunda = texto2 !== undefined && texto2.trim() !== '' ? candidatos(texto2, 2) : [[]];
 
+  // Placa real: a primeira opção (menos linhas) que atinge a altura mínima, nesta ordem de preferência: palavras inteiras em
+  // largura normal, palavras inteiras condensadas, palavra partida em largura normal, palavra partida condensada.
+  const totalPalavras = texto.trim().split(/\s+/).filter((w) => w.length > 0).length;
+  const atingem: (CandidatoTexto | undefined)[] = [undefined, undefined, undefined, undefined];
   let melhor: CandidatoTexto | null = null;
-  let atingiuMinimo: CandidatoTexto | null = null;
   for (const linhas of opcoesPrincipal) {
     let melhorParaPrincipal: CandidatoTexto | null = null;
     for (const linhas2 of opcoesSegunda) {
@@ -164,36 +174,46 @@ function ajustarTextoInterno(
       const larguraEfetiva = Math.max(bloco1.largura, tem2 ? bloco2.largura * fatorSegunda : 0);
       const alturaEfetiva = bloco1.altura + (tem2 ? gap + bloco2.altura * fatorSegunda : 0);
       if (larguraEfetiva <= 0 || alturaEfetiva <= 0) continue;
-      const escala = Math.min(larguraRegiao / larguraEfetiva, alturaRegiao / alturaEfetiva);
-      const candidato = { principal: linhas, segunda: linhas2, escala };
+      const porAltura = alturaRegiao / alturaEfetiva;
+      const condensado = Math.min(1, Math.max(CONDENSADO_MINIMO, larguraRegiao / (larguraEfetiva * Math.min(minimo, porAltura))));
+      const escala = Math.min(larguraRegiao / (larguraEfetiva * condensado), porAltura);
+      const candidato = { principal: linhas, segunda: linhas2, escala, condensado };
       if (!melhorParaPrincipal || escala > melhorParaPrincipal.escala + 1e-9) melhorParaPrincipal = candidato;
     }
     if (!melhorParaPrincipal) continue;
-    if (!atingiuMinimo && melhorParaPrincipal.escala >= minimo - 1e-9) atingiuMinimo = melhorParaPrincipal;
-    const exigido = prioridadeTexto && melhor ? GANHO_MINIMO_MAIS_LINHAS : 1;
+    if (melhorParaPrincipal.escala >= minimo - 1e-9) {
+      const partiu = melhorParaPrincipal.principal.length > totalPalavras;
+      const ordem = (partiu ? 2 : 0) + (melhorParaPrincipal.condensado < 1 - 1e-9 ? 1 : 0);
+      atingem[ordem] ??= melhorParaPrincipal;
+    }
+    // Trocar letra condensada por mais uma linha em largura normal não precisa de ganho: basta não diminuir.
+    const descondensa = melhor !== null && melhor.condensado < 1 && melhorParaPrincipal.condensado >= 1;
+    const exigido = prioridadeTexto && melhor && !descondensa ? GANHO_MINIMO_MAIS_LINHAS : 1;
     if (!melhor || melhorParaPrincipal.escala > melhor.escala * exigido + 1e-9) melhor = melhorParaPrincipal;
   }
-  const escolhido = prioridadeTexto ? melhor : (atingiuMinimo ?? melhor);
+  const escolhido = prioridadeTexto ? melhor : (atingem.find((c) => c !== undefined) ?? melhor);
   if (!escolhido) return { principal: [], segunda: [], escala: 0, linhas: [] };
 
   const bloco1 = construirBloco(escolhido.principal, cor);
   const bloco2 = escolhido.segunda.length > 0 ? construirBloco(escolhido.segunda, cor) : null;
   const tem2 = bloco2 !== null && bloco2.formas.length > 0;
   const escala = escolhido.escala;
+  const escalaX = escala * escolhido.condensado;
   const gap = 0.3;
   const alturaTotal = (bloco1.altura + (tem2 ? gap + bloco2.altura * fatorSegunda : 0)) * escala;
-  const xBase = regiao.x0 + (larguraRegiao - bloco1.largura * escala) / 2;
+  const xBase = regiao.x0 + (larguraRegiao - bloco1.largura * escalaX) / 2;
   const yBase = regiao.y0 + (alturaRegiao - alturaTotal) / 2;
   const deslocamentoPrincipal = tem2 ? (gap + bloco2.altura * fatorSegunda) * escala : 0;
   const principal = mapearFormas(bloco1.formas, ([x, y]) => [
-    xBase + x * escala,
+    xBase + x * escalaX,
     yBase + y * escala + deslocamentoPrincipal,
   ]);
   let segunda: FormaFace[] = [];
   if (tem2 && bloco2) {
     const escala2 = escala * fatorSegunda;
-    const xBase2 = regiao.x0 + (larguraRegiao - bloco2.largura * escala2) / 2;
-    segunda = mapearFormas(bloco2.formas, ([x, y]) => [xBase2 + x * escala2, yBase + y * escala2]);
+    const escalaX2 = escalaX * fatorSegunda;
+    const xBase2 = regiao.x0 + (larguraRegiao - bloco2.largura * escalaX2) / 2;
+    segunda = mapearFormas(bloco2.formas, ([x, y]) => [xBase2 + x * escalaX2, yBase + y * escala2]);
   }
   return { principal, segunda, escala, linhas: escolhido.principal };
 }

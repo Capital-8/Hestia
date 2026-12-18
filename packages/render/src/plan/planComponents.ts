@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
+import { algumaEtiquetaLigada, ehEletrodutoEletrico, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
@@ -12,7 +12,7 @@ import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, posicion
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { dadosPlacaDoComponente, ehFamiliaPlacaParametrica, vaoDaPortaDaPlaca } from '@hestia/model';
+import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
@@ -172,7 +172,9 @@ function desenharCorpoDoComponente(
   tubo: OpcoesTubo,
 ): void {
   // Tubo e conexão MEP (ficha D1): contorno técnico pelos corpos; `null` = não é tubo, segue o desenho de antes.
-  const tec = tuboNaPlanta(c, res, theme, detalhe, sombreado, aramado, tubo);
+  const familia = p.componentFamilies?.[c.familyId];
+  const eletrodutoEletrico = tubo.eletrodutoEletrico ?? (familia ? ehEletrodutoEletrico(familia) : res.categoria === 'eletroduto');
+  const tec = tuboNaPlanta(c, res, theme, detalhe, sombreado, aramado, { ...tubo, eletrodutoEletrico });
   if (tec) {
     fills.push(...tec.fills);
     strokes.push(...tec.strokes);
@@ -402,7 +404,7 @@ export function componentsPlanOps(
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
       const familia = p.componentFamilies?.[e.familyId];
-      if (ehFamiliaPlacaParametrica(familia)) {
+      if (ehFamiliaPlacaDePlanta(familia)) {
         const dados = dadosPlacaDoComponente(p, e, lang);
         if (dados) {
           const limiarSimplificada = limiarZoomPlacaSimplificada(dados, escala);

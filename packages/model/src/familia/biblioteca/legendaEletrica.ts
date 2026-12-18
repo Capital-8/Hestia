@@ -1,5 +1,6 @@
 import type { Component, Project } from '../../types.ts';
 import { varianteDeTipo } from '../../conjuntosSimbolos.ts';
+import { classeDoComponenteEletroduto, ehEletrodutoEletrico } from '../../eletrodutoPlanta.ts';
 
 /*
  * Legenda dos símbolos elétricos (ficha M57): as famílias de ponto e de caixa da 0.2.9 ganham um rótulo curto para a legenda da
@@ -28,6 +29,8 @@ export interface ItemLegendaEletrica {
   alturaMm?: number;
   /** Alturas de instalação distintas (mm) usadas na mesma variante, ordenadas. */
   alturasMm?: number[];
+  /** Linha de eletroduto: contínua (teto ou parede) ou tracejada (piso); ausente nas linhas de símbolo. */
+  linha?: 'continua' | 'tracejada';
 }
 
 /** Linha da legenda com a descrição montada a partir do rótulo. */
@@ -139,6 +142,24 @@ const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
  * As tomadas saem uma linha por variante usada (baixa, média, alta), com a altura de instalação. O texto dos nomes é
  * traduzido no render pela `chave` do item; aqui o rótulo fica em português.
  */
+const ITEM_ELETRODUTO_TETO_PAREDE: ItemLegendaEletrica = {
+  familiaId: 'eletroduto_teto_parede',
+  rotulo: 'Eletroduto no teto ou parede',
+  simbolo: 'ELE',
+  descricao: 'Eletroduto no teto ou parede de instalação elétrica',
+  chave: 'eletroduto_teto_parede',
+  linha: 'continua',
+};
+
+const ITEM_ELETRODUTO_PISO: ItemLegendaEletrica = {
+  familiaId: 'eletroduto_piso',
+  rotulo: 'Eletroduto no piso',
+  simbolo: 'ELE',
+  descricao: 'Eletroduto no piso de instalação elétrica',
+  chave: 'eletroduto_piso',
+  linha: 'tracejada',
+};
+
 const CACHE_LEGENDA_ELETRICA = new WeakMap<object, Map<string, { familias: unknown; itens: ItemLegendaEletrica[] }>>();
 const estatisticasLegenda = { calculos: 0, acertos: 0 };
 
@@ -217,11 +238,20 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
   estatisticasLegenda.calculos += 1;
   const usos = new Map<string, UsoDeFamilia>();
   const nomesDeFamilia = new Map<string, string>();
+  let temEletrodutoTetoParede = false;
+  let temEletrodutoPiso = false;
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
     if (levelId !== undefined && e.levelId !== levelId) continue;
     const familia = p.componentFamilies?.[e.familyId];
     if (familia?.nome) nomesDeFamilia.set(e.familyId, familia.nome);
+    const classeEletroduto = classeDoComponenteEletroduto(e, familia);
+    if (classeEletroduto === 'piso') temEletrodutoPiso = true;
+    else if (classeEletroduto === 'continuo') temEletrodutoTetoParede = true;
+    else if (classeEletroduto === 'misto') {
+      temEletrodutoPiso = true;
+      temEletrodutoTetoParede = true;
+    }
     let uso = usos.get(e.familyId);
     if (!uso) {
       uso = { variantes: new Map() };
@@ -246,11 +276,15 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     if (!uso) continue;
     fixas.push(...itensDaFamilia(base, uso));
   }
+  const eletrodutos: ItemLegendaEletrica[] = [];
+  if (temEletrodutoTetoParede) eletrodutos.push(ITEM_ELETRODUTO_TETO_PAREDE);
+  if (temEletrodutoPiso) eletrodutos.push(ITEM_ELETRODUTO_PISO);
   const extras: ItemLegendaEletrica[] = [];
   let n = 0;
   for (const familiaId of [...usos.keys()].sort()) {
     if (fixasIds.has(familiaId)) continue;
     const familia = p.componentFamilies?.[familiaId];
+    if (ehEletrodutoEletrico(familia)) continue;
     const prefixo = familia ? CATEGORIAS_DE_SIMBOLO[familia.categoria] : undefined;
     if (!prefixo) continue;
     n += 1;
@@ -265,7 +299,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     };
     extras.push(...itensDaFamilia(base, uso, prefixo, n));
   }
-  const itens = [...fixas, ...extras];
+  const itens = [...fixas, ...eletrodutos, ...extras];
   porChave.set(chave, { familias: p.componentFamilies, itens });
   return itens;
 }

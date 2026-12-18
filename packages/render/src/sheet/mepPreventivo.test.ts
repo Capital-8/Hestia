@@ -17,8 +17,8 @@ function cena(): Project {
   p.elements.ext1 = c('ext1', 'fam_inc_extintor_pqs', 1, { typeId: 'pqs6' });
   p.elements.ext2 = c('ext2', 'fam_inc_extintor_pqs', 2, { typeId: 'pqs6' });
   p.elements.bloco = c('bloco', 'fam_inc_bloco_emergencia', 3);
-  p.elements.placa1 = c('placa1', 'fam_inc_placa_saida', 4);
-  p.elements.placa2 = c('placa2', 'fam_inc_placa_saida', 5);
+  p.elements.placa1 = c('placa1', 'fam_inc_placa_saida', 4, { values: { conteudo: 'saida_direita' } });
+  p.elements.placa2 = c('placa2', 'fam_inc_placa_saida', 5, { values: { conteudo: 'saida_direita' } });
   return p;
 }
 

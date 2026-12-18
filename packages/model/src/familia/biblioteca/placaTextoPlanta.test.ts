@@ -52,10 +52,12 @@ describe('texto da placa na planta: letras legíveis', () => {
     }
   });
 
-  it('em papel de 7,5 mm o texto sai como polígonos de letras (uma forma por traço), não como uma barra', () => {
+  it('em papel de 7,5 mm o texto sai como polígonos de letras (contorno por letra), não como uma barra', () => {
     const d = desenharPlacaPlanta(placa(0), dados({ modo: 'texto', conteudo: 'saida_cima' } as never), { escala: 100, numero: 1 });
     const face = facePlacaPartes({ conteudo: 'saida_cima', modo: 'texto', lang: 'pt', largura: 300, altura: 150, tecnologia: 'fotoluminescente', prioridadeTexto: true });
-    expect(face.texto.length).toBeGreaterThanOrEqual(5 * 2);
+    // S, A, I, acento, D, A: um contorno por letra, com os miolos das letras A, D e A vazados
+    expect(face.texto.length).toBeGreaterThanOrEqual(6);
+    expect(face.texto.filter((f) => (f.furos?.length ?? 0) > 0).length).toBeGreaterThanOrEqual(3);
     // a planta leva fundo + todas as formas da face + fixações + chamada; as letras estão entre elas
     expect(d.fills.length).toBeGreaterThanOrEqual(1 + face.face.formas.length);
     const letras = letrasNoEixo(face.texto);
@@ -164,7 +166,8 @@ describe('texto da placa na planta: versão simplificada só afastada', () => {
     expect(longe.fills[0]!.cor).toBe(corFundoPlaca('saida_cima', 'fotoluminescente', 'texto'));
     expect(longe.fills[0]!.anel).toEqual(longe.caixa);
     expect(longe.texts).toHaveLength(0);
-    expect(completa.fills.length).toBeGreaterThan(20);
+    // fundo + os contornos das cinco letras e do acento (mais moldura e seta)
+    expect(completa.fills.length).toBeGreaterThanOrEqual(1 + 6);
     expect(RAIO_CHAMADA_PLACA_MM).toBeGreaterThan(0);
   });
 

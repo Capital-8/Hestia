@@ -16,7 +16,7 @@ function cena(): Project {
   p.componentFamilies = { [f.id]: f };
   const c: Component = {
     id: 'p1', kind: 'component', familyId: f.id, typeId: 'p300', levelId: 'lv_0',
-    order: 1, x: 1, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'P1',
+    order: 1, x: 1, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'P1', values: { conteudo: 'saida_direita' },
   };
   p.elements[c.id] = c;
   return p;

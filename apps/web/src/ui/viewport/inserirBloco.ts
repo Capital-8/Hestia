@@ -19,6 +19,8 @@ import {
   newId,
   normalizarAngulo,
   zInicialNoNivel,
+  ehFamiliaPlacaParametrica,
+  modoPadraoDaPlaca,
   type Component,
   type Familia,
   type HospedeiroDePeca,
@@ -220,8 +222,12 @@ export function iniciarInsercaoBloco(
   const dependencias = existente ? [] : faltantes(store, familia);
   const projetoPrevia = comFamiliasNoProjeto(projeto, [...dependencias, ...(existente ? [] : [familia])]);
   const id = newId('cm');
-  const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || opcoes.values
-    ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(opcoes.values ? { values: opcoes.values } : {}) }
+  // Placa nova grava o modo padrão da família: sem o campo, a face segue o desenho dos projetos antigos (só a figura).
+  const valores = ehFamiliaPlacaParametrica(familia) && opcoes.values?.modo === undefined
+    ? { ...(opcoes.values ?? {}), modo: modoPadraoDaPlaca(familia) }
+    : opcoes.values;
+  const extras: ExtrasInsercaoBloco | undefined = opcoes.tipoId || valores
+    ? { ...(opcoes.tipoId ? { typeId: opcoes.tipoId } : {}), ...(valores ? { values: valores } : {}) }
     : undefined;
   const posePreviaBase = opcoes.posePrevia ?? (ehFamiliaPlaca(familia) ? (ctx: ContextoPreviaBloco): PosePrevia | null => {
     const p = ctx.store.project;

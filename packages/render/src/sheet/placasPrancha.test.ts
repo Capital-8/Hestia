@@ -15,6 +15,7 @@ function comp(id: string, familyId = 'fam_inc_placa_saida', extra: Partial<Compo
   return {
     id, kind: 'component', familyId, typeId: familyId === 'fam_inc_placa_saida' ? 'p300' : null,
     levelId: 'lv_0', order: 0, x: 1, y: 2, z: 0, rotation: 0, mirrored: false, mark: id, ...extra,
+    ...(familyId === 'fam_inc_placa_saida' ? { values: { conteudo: 'saida_direita', ...extra.values } } : {}),
   };
 }
 

@@ -87,7 +87,7 @@ function chaveDesenhoPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opco
     c.x, c.y, c.z, c.rotation, c.mirrored, c.chamadaPlaca?.x ?? null, c.chamadaPlaca?.y ?? null,
     dados.conteudo, dados.modo, dados.texto, dados.texto2 ?? null, dados.lang, dados.tecnologia,
     dados.face, dados.montagem, dados.larguraMm, dados.alturaMm, dados.baseMm,
-    dados.alturaAnotacaoM, dados.fluxoLm, dados.potenciaW, dados.seta,
+    dados.alturaAnotacaoM, dados.fluxoLm, dados.potenciaW, dados.seta, dados.planoYMm ?? null, dados.posteMm ?? null,
     opcoes.escala, opcoes.modo ?? 'deitada', opcoes.numero, opcoes.lang ?? dados.lang,
     opcoes.corTinta ?? '#16181c', opcoes.simplificada === true, opcoes.larguraPapelMm ?? null, opcoes.vaoPortaM ?? null,
   ]);
@@ -183,11 +183,11 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
   const centroX = banda ? 0 : L / 2000 + deslocamento;
   const x0 = centroX - larguraAoLongo / 2;
   const x1 = centroX + larguraAoLongo / 2;
-  const y0 = -profundidade;
-  const y1 = 0;
+  const y1 = (dados.planoYMm ?? 0) / 1000;
+  const y0 = y1 - profundidade;
   const rectLocal: [number, number][] = [[x0, y1], [x1, y1], [x1, y0], [x0, y0]];
   const caixa = rectLocal.map(([lx, ly]) => paraMundo(lx, ly));
-  const centro = paraMundo(centroX, -profundidade / 2);
+  const centro = paraMundo(centroX, y1 - profundidade / 2);
 
   // Leitura: a direção do texto (u) no mundo fica entre −90° (exclusive) e 90°; fora disso o conteúdo gira 180° dentro do retângulo.
   const u0 = paraMundo(0, 0);
@@ -207,7 +207,7 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
     // Sem espelhar: no mundo, (direção de leitura, "para cima" da face) tem de formar o mesmo sentido de (x, y). Com y para cima isso põe o
     // TOPO da face do lado da parede (a face rebatida para o plano) e a base para fora; no componente espelhado o x local já inverte o sentido.
     const afastamento = c.mirrored ? v / A : 1 - v / A;
-    return paraMundo(x0 + (u / L) * larguraAoLongo, -afastamento * profundidade);
+    return paraMundo(x0 + (u / L) * larguraAoLongo, y1 - afastamento * profundidade);
   };
   /** Ponto no sistema do símbolo com código (x à direita da leitura, y para cima), em torno do centro do círculo. */
   const cosL = Math.cos(angLeitura);
@@ -222,6 +222,17 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
   const larguraModelo = larguraAoLongo;
   const alturaModelo = profundidade;
   const raioChamada = mmParaModelo(RAIO_CHAMADA_PLACA_MM, escala);
+
+  // Poste que sustenta a placa (ponto de encontro): quadrado cheio no tamanho real, nunca menor que a marca de fixação.
+  if (dados.posteMm) {
+    const [px, py, lado] = dados.posteMm;
+    const meio = Math.max(lado / 2000, mmParaModelo(0.45, escala));
+    const [cx, cy] = [px / 1000, py / 1000];
+    fills.push({
+      anel: [paraMundo(cx - meio, cy - meio), paraMundo(cx + meio, cy - meio), paraMundo(cx + meio, cy + meio), paraMundo(cx - meio, cy + meio)],
+      cor: tinta,
+    });
+  }
 
   if (opcoes.simplificada === true) {
     const cor = modoCodigo ? '#ffffff' : corFundoPlaca(dados.conteudo, dados.tecnologia, dados.modo);

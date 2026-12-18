@@ -45,8 +45,12 @@ const violacoesDentroDaPlaca = (face: FacePlaca): string[] => {
 };
 
 describe('face das placas de sinalização de emergência', () => {
-  it('lista os 19 conteúdos pedidos, com as 8 direções de saída, as 2 escadas e os demais', () => {
-    expect(CONTEUDOS_PLACA.length).toBe(19);
+  it('lista os 23 conteúdos, com a saída sem seta, as 8 direções, as 4 escadas e os demais', () => {
+    expect(CONTEUDOS_PLACA.length).toBe(23);
+    expect(CONTEUDOS_PLACA).toContain('saida_sem_seta');
+    expect(CONTEUDOS_PLACA).toContain('saida_escada_subindo_esq');
+    expect(CONTEUDOS_PLACA).toContain('saida_escada_descendo_esq');
+    expect(CONTEUDOS_PLACA).toContain('hidrante');
     expect(CONTEUDOS_PLACA).toContain('saida_direita');
     expect(CONTEUDOS_PLACA).toContain('saida_diag_sup_dir');
     expect(CONTEUDOS_PLACA).toContain('saida_cima');
@@ -192,7 +196,7 @@ describe('face das placas de sinalização de emergência', () => {
           const separadas =
             cf.x1 <= ct.x0 + 1e-6 || ct.x1 <= cf.x0 + 1e-6 || cf.y1 <= ct.y0 + 1e-6 || ct.y1 <= cf.y0 + 1e-6;
           if (!separadas) erros.push(`${conteudo}/${lang}/${largura}x${altura}: figura e texto se sobrepõem`);
-          if (partes.face.formas.length !== partes.figura.length + partes.texto.length) {
+          if (partes.face.formas.length !== partes.moldura.length + partes.figura.length + partes.texto.length) {
             erros.push(`${conteudo}/${lang}/${largura}x${altura}: contagem de formas`);
           }
         }

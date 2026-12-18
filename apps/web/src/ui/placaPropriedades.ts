@@ -1,5 +1,5 @@
 import { planejarPlacaNoPonto, resolverComponente } from '@hestia/engine';
-import { isComponent, type Component, type Familia, type Id, type MontagemPlaca, type Project, type ProjectStore } from '@hestia/model';
+import { familiaDaBiblioteca, isComponent, type Component, type Familia, type Id, type MontagemPlaca, type Project, type ProjectStore } from '@hestia/model';
 import { TAMANHOS_PADRAO_PLACA } from '@hestia/model';
 
 /*
@@ -19,6 +19,29 @@ export function tamanhoPresetDe(largura: number, altura: number): string {
 function textoDe(env: Record<string, unknown>, id: string): string {
   const v = env[id];
   return typeof v === 'string' ? v : '';
+}
+
+/**
+ * Projeto salvo guarda a cópia da família da época: um conteúdo mais novo não está nas opções dela. Antes de gravá-lo nas
+ * placas `ids`, acrescenta as opções da biblioteca à cópia (só opções: o desenho das placas existentes não muda).
+ */
+export function completarConteudosDaPlaca(store: ProjectStore, ids: readonly Id[], conteudo: string): void {
+  const familias = new Set<Id>();
+  for (const id of ids) {
+    const c = store.project.elements[id];
+    if (c && isComponent(c)) familias.add(c.familyId);
+  }
+  for (const familyId of familias) {
+    const familia = store.project.componentFamilies?.[familyId];
+    const atual = familia?.parametros.find((p) => p.id === 'conteudo');
+    if (!familia || !atual?.opcoes || atual.opcoes.some((o) => o.valor === conteudo)) continue;
+    const novas = familiaDaBiblioteca(familyId)?.parametros.find((p) => p.id === 'conteudo')?.opcoes ?? [];
+    const opcoes = [...atual.opcoes, ...novas.filter((n) => !atual.opcoes!.some((o) => o.valor === n.valor))];
+    store.exec({
+      type: 'upsertFamily',
+      family: { ...familia, parametros: familia.parametros.map((p) => (p.id === 'conteudo' ? { ...p, opcoes } : p)) },
+    });
+  }
 }
 
 export function placasIguais(p: Project, fonte: Component): Component[] {

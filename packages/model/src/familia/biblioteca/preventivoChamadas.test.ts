@@ -50,7 +50,7 @@ function cena(): Project {
     componente('det', 'fam_inc_detector_fumaca', 6, { x: 7, y: 2 }),
     componente('abrigo', 'fam_inc_hidrante_abrigo', 7, { x: 8, y: 2 }),
     componente('recalque', 'fam_inc_hidrante_recalque', 8, { x: 9, y: 2 }),
-    componente('placa', 'fam_inc_placa_saida', 9, { typeId: 'p300', x: 10, y: 2 }),
+    componente('placa', 'fam_inc_placa_saida', 9, { typeId: 'p300', x: 10, y: 2, values: { conteudo: 'saida_direita' } }),
   ];
   for (const c of lista) p.elements[c.id] = c;
   return p;
@@ -102,7 +102,7 @@ describe('legenda numerada única, chamadas e quantitativo do preventivo', () =>
   it('quantitativo usa o mesmo número da legenda e soma placas e tubo', () => {
     const p = cena();
     p.elements['tubo'] = componente('tubo', 'fam_tubo_inc', 10, { typeId: 'dn65', values: { L: 12500, DN: 65 } });
-    p.elements['placa2'] = componente('placa2', 'fam_inc_placa_saida', 11, { typeId: 'p300', x: 11, y: 2 });
+    p.elements['placa2'] = componente('placa2', 'fam_inc_placa_saida', 11, { typeId: 'p300', x: 11, y: 2, values: { conteudo: 'saida_direita' } });
     const linhas = linhasQuantitativoPreventivo(p, 'pt');
     const placa = linhas.find((l) => l.tipoId === 'combinacao');
     expect(placa).toMatchObject({ numero: 9, quantidade: 2 });
