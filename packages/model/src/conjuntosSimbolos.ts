@@ -1,5 +1,6 @@
 import type { Id, Project, SectionView } from './types.ts';
 import type { PlanoSimbolo, VistaSimbolo } from './familia/tiposRepresentacao.ts';
+import { DESENHOS_ELETRICOS_PADRAO } from './conjuntoEletricoPadrao.ts';
 
 /*
  * CONJUNTOS DE SÍMBOLOS (0.2.9): uma camada de desenho 2D independente da família, por cima dos símbolos que já existem
@@ -29,11 +30,15 @@ export type EscalaSimboloConjunto = 'modelo' | 'papel';
 
 export type PontoSimbolo = [number, number];
 
-/** Primitivos aceitos pelo editor simples: linha, arco e texto. Ângulos em graus; medidas em milímetros. */
+/** Primitivos aceitos pelo editor simples: linha, arco, texto e preenchimento. Ângulos em graus; medidas em milímetros. */
 export type PrimitivoDesenhoSimbolo =
   | { tipo: 'linha'; de: PontoSimbolo; ate: PontoSimbolo }
   | { tipo: 'arco'; centro: PontoSimbolo; raio: number; deGraus: number; ateGraus: number }
-  | { tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number };
+  | { tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number }
+  | { tipo: 'preenchimento'; pontos: PontoSimbolo[] };
+
+/** Origem do desenho no ponto de inserção da família. Ausente = origem local (0, 0). */
+export type AncoraDesenhoSimbolo = 'fundo-centro' | 'centro';
 
 export interface DesenhoSimbolo {
   id: string;
@@ -41,6 +46,8 @@ export interface DesenhoSimbolo {
   vistas: VistaSimbolo[];
   plano: PlanoSimbolo;
   primitivos: PrimitivoDesenhoSimbolo[];
+  /** Âncora do desenho no modelo: `fundo-centro` (parede) ou `centro` (teto/piso); ausente = origem local. */
+  ancora?: AncoraDesenhoSimbolo;
   /** `true` = o desenho manda e esconde a projeção automática do corpo nas mesmas vistas. */
   substituiGeometria?: boolean;
 }
@@ -63,9 +70,9 @@ export interface AlvoConjuntoSimbolos {
   conjuntoSimbolosId?: Id;
 }
 
-/** Conjunto virtual do programa: sem desenhos, cada família usa o próprio símbolo. */
+/** Conjunto virtual do programa: escala de papel e desenhos elétricos padrão; família sem desenho usa o próprio símbolo. */
 export function conjuntoPadraoDoPrograma(): ConjuntoSimbolos {
-  return { id: CONJUNTO_PADRAO_ID, nome: 'Padrão do programa', origem: 'programa', escala: 'modelo', desenhos: {} };
+  return { id: CONJUNTO_PADRAO_ID, nome: 'Padrão do programa', origem: 'programa', escala: 'papel', desenhos: DESENHOS_ELETRICOS_PADRAO };
 }
 
 /** Normalização por referência da lista: o render chama por componente e a lista imutável do projeto não muda. */
@@ -107,8 +114,16 @@ export function desenhoDoConjunto(c: ConjuntoSimbolos | undefined, familiaId: Id
   return c?.desenhos?.[familiaId];
 }
 
-/** Procura o desenho na cadeia de fallback, sem repetir conjunto. Devolve `undefined` = usar o símbolo da família. */
-export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjuntoId: Id | undefined, familiaId: Id): DesenhoSimbolo | undefined {
+/** Chave de desenho da família, com a variante quando houver. */
+export function chaveDeDesenho(familiaId: Id, variante?: string): Id {
+  return variante === undefined || variante === '' ? familiaId : `${familiaId}#${variante}`;
+}
+
+/**
+ * Procura o desenho na cadeia de fallback, sem repetir conjunto. Dentro de cada conjunto a chave `familiaId#variante`
+ * é consultada antes de `familiaId`. Devolve `undefined` = usar o símbolo da família.
+ */
+export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjuntoId: Id | undefined, familiaId: Id, variante?: string): DesenhoSimbolo | undefined {
   const vistos = new Set<Id>();
   let id = conjuntoId ?? CONJUNTO_PADRAO_ID;
   for (let passo = 0; passo < LIMITES_CONJUNTO_SIMBOLOS.conjuntos + 1; passo++) {
@@ -116,7 +131,7 @@ export function desenhoDaFamilia(p: Pick<Project, 'conjuntosSimbolos'>, conjunto
     vistos.add(id);
     const c = conjuntoPorId(p, id);
     if (!c) return undefined;
-    const d = desenhoDoConjunto(c, familiaId);
+    const d = (variante === undefined || variante === '' ? undefined : desenhoDoConjunto(c, chaveDeDesenho(familiaId, variante))) ?? desenhoDoConjunto(c, familiaId);
     if (d) return d;
     if (c.origem === 'programa') return undefined;
     id = c.fallbackId === undefined || c.fallbackId === '' ? CONJUNTO_PADRAO_ID : c.fallbackId;
@@ -180,6 +195,15 @@ function primitivoNormalizado(bruto: unknown): PrimitivoDesenhoSimbolo | null {
       if (!numeroFinito(p.altura) || p.altura <= 0) return null;
       return { tipo: 'texto', posicao: copiarPonto(p.posicao), texto: p.texto, altura: p.altura };
     }
+    case 'preenchimento': {
+      if (!Array.isArray(p.pontos) || p.pontos.length < 3) return null;
+      const pontos: PontoSimbolo[] = [];
+      for (const item of p.pontos) {
+        if (!pontoValido(item)) return null;
+        pontos.push(copiarPonto(item));
+      }
+      return { tipo: 'preenchimento', pontos };
+    }
     default:
       return null;
   }
@@ -187,6 +211,7 @@ function primitivoNormalizado(bruto: unknown): PrimitivoDesenhoSimbolo | null {
 
 const VISTAS: readonly VistaSimbolo[] = ['planta', 'corte', 'elevacao'];
 const PLANOS: readonly PlanoSimbolo[] = ['xy', 'xz', 'yz'];
+const ANCHORAS: readonly AncoraDesenhoSimbolo[] = ['fundo-centro', 'centro'];
 
 /** Normaliza um desenho; `null` = inválido. `familiaId` só completa nome/id ausentes. */
 export function normalizarDesenho(bruto: unknown, familiaId: Id): DesenhoSimbolo | null {
@@ -205,7 +230,12 @@ export function normalizarDesenho(bruto: unknown, familiaId: Id): DesenhoSimbolo
   if (!plano) return null;
   const id = typeof d.id === 'string' && d.id.trim() !== '' ? d.id.trim() : `desenho_${familiaId}`;
   const nome = typeof d.nome === 'string' && d.nome.trim() !== '' ? d.nome.trim().slice(0, LIMITES_CONJUNTO_SIMBOLOS.nome) : id;
-  return { id, nome, vistas: [...new Set(vistas)], plano, primitivos, ...(d.substituiGeometria === true ? { substituiGeometria: true } : {}) };
+  const ancora = ANCHORAS.includes(d.ancora as AncoraDesenhoSimbolo) ? (d.ancora as AncoraDesenhoSimbolo) : undefined;
+  return {
+    id, nome, vistas: [...new Set(vistas)], plano, primitivos,
+    ...(ancora ? { ancora } : {}),
+    ...(d.substituiGeometria === true ? { substituiGeometria: true } : {}),
+  };
 }
 
 /** Normaliza um conjunto vindo de arquivo/projeto; `null` = inválido (entrada malformada é ignorada na leitura). */
@@ -289,6 +319,7 @@ export function primitivoPadrao(tipo: PrimitivoDesenhoSimbolo['tipo']): Primitiv
     case 'linha': return { tipo, de: [-40, 0], ate: [40, 0] };
     case 'arco': return { tipo, centro: [0, 0], raio: 40, deGraus: 0, ateGraus: 180 };
     case 'texto': return { tipo, posicao: [0, 0], texto: 'A', altura: 5 };
+    case 'preenchimento': return { tipo, pontos: [[-20, -20], [20, -20], [0, 20]] };
   }
 }
 

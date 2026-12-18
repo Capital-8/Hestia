@@ -1,6 +1,6 @@
 import { pointInRing, ringArea, type Vec2 } from '@hestia/geom';
 import { resolverComponente, simbolosDoComponenteNoConjunto, type DetalhePlanta, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
-import type { Component, ConjuntoSimbolos, NivelDetalhe, Project } from '@hestia/model';
+import { CONJUNTO_PADRAO_ID, type Component, type ConjuntoSimbolos, type NivelDetalhe, type Project } from '@hestia/model';
 import { pontoNoMundo } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, StrokeOp } from './types.ts';
 
@@ -34,7 +34,7 @@ export function detalheDoSimbolo(p: Project, c: Component, id: string): NivelDet
 
 /** Resultado da conversão de um símbolo para o desenho: máscaras, traços e textos em coordenadas do destino. */
 export interface GeometriaSimbolo {
-  mascaras: Array<{ pts: Vec2[]; cor?: string; borda: boolean; tracejado: boolean }>;
+  mascaras: Array<{ pts: Vec2[]; cor?: string; borda: boolean; tracejado: boolean; preenchimento?: boolean }>;
   strokes: Array<{ pts: Vec2[]; closed: boolean; tracejado: boolean }>;
   /** `alturaMaxima` (m de modelo) é o maior texto que ainda cabe no contorno do símbolo, quando há contorno. */
   textos: Array<{ at: Vec2; texto: string; altura: number; alturaMaxima?: number }>;
@@ -157,7 +157,13 @@ function aplicarPrimitivo(
     case 'mascara': {
       const pts = aplicar(prim.pontos);
       if (pts.length >= 3 && ringArea(pts) < 0) pts.reverse();
-      saida.mascaras.push({ pts, ...(prim.cor ? { cor: prim.cor } : {}), borda: prim.borda, tracejado: prim.tracejado === true });
+      saida.mascaras.push({
+        pts,
+        ...(prim.cor ? { cor: prim.cor } : {}),
+        borda: prim.borda,
+        tracejado: prim.tracejado === true,
+        ...(prim.preenchimento ? { preenchimento: true } : {}),
+      });
       return;
     }
     case 'texto': {
@@ -237,10 +243,40 @@ export interface SimbolosDePlanta {
 const CACHE_SIMBOLOS_PLANTA = new WeakMap<Component, { familias: unknown; porChave: Map<string, SimbolosDePlanta> }>();
 const TETO_CACHE_SIMBOLOS_PLANTA = 8;
 
+/** Identidade estável do conjunto para a chave do cache: o padrão do programa não muda de conteúdo. */
+const ID_CONJUNTO = new WeakMap<object, number>();
+const ID_VALORES = new WeakMap<object, number>();
+let proximoIdConjunto = 1;
+let proximoIdValores = 1;
+
+function idDoConjunto(c: ConjuntoSimbolos | undefined): string {
+  if (!c) return '';
+  if (c.id === CONJUNTO_PADRAO_ID) return 'programa';
+  let id = ID_CONJUNTO.get(c);
+  if (id === undefined) {
+    id = proximoIdConjunto++;
+    ID_CONJUNTO.set(c, id);
+  }
+  return `${c.id}:${id}`;
+}
+
+function idDosValores(v: Component['values']): string {
+  if (!v) return '';
+  let id = ID_VALORES.get(v);
+  if (id === undefined) {
+    id = proximoIdValores++;
+    ID_VALORES.set(v, id);
+  }
+  return String(id);
+}
+
 export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number, conjunto?: ConjuntoSimbolos): SimbolosDePlanta {
   const familias = p.componentFamilies;
   const lang = p.lang ?? 'pt';
-  const chave = JSON.stringify([cor, detalhe, corFundo, escala ?? null, lang, conjunto ?? null]);
+  const chave = JSON.stringify([
+    cor, detalhe, corFundo, escala ?? null, lang, idDoConjunto(conjunto),
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, c.typeId ?? null, idDosValores(c.values),
+  ]);
   const guardado = CACHE_SIMBOLOS_PLANTA.get(c);
   if (guardado && guardado.familias === familias) {
     const entrada = guardado.porChave.get(chave);
@@ -258,7 +294,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   for (const s of visiveis) {
     const g = geometriaDoSimbolo(s, (u, v) => pontoNoMundo(c, u, v), escala);
     for (const m of g.mascaras) {
-      if (m.pts.length >= 3) fills.push({ polygons: [[m.pts]], color: m.cor ?? corFundo, alpha: 1, simbolo: true });
+      if (m.pts.length >= 3) fills.push({ polygons: [[m.pts]], color: m.preenchimento ? cor : (m.cor ?? corFundo), alpha: 1, simbolo: true });
       if (m.borda) {
         strokes.push({ pts: m.pts, closed: true, widthPx: 1, color: cor, alpha: 1, ...(m.tracejado ? { dash: DASH_TRACEJADO } : {}) });
       }

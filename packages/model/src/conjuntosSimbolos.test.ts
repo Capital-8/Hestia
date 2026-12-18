@@ -25,13 +25,14 @@ const corte = (id: string, extra: Partial<SectionView> = {}): SectionView => ({
 });
 
 describe('conjuntos de símbolos: conjunto padrão e fallback', () => {
-  it('o padrão do programa é virtual, usa a escala do modelo e não guarda desenhos', () => {
+  it('o padrão do programa é virtual, usa a escala de papel e guarda os desenhos elétricos padrão', () => {
     const p = createEmptyProject('pt');
     const padrao = conjuntoSimbolosAtivo(p);
     expect(padrao.id).toBe(CONJUNTO_PADRAO_ID);
     expect(padrao.origem).toBe('programa');
-    expect(padrao.escala).toBe('modelo');
-    expect(padrao.desenhos).toEqual({});
+    expect(padrao.escala).toBe('papel');
+    expect(Object.keys(padrao.desenhos).length).toBeGreaterThan(0);
+    expect(padrao.desenhos['fam_luminaria_plafon_redondo']?.nome).toBe('Plafon redondo');
     expect(catalogoDeConjuntos(p).map((c) => c.id)).toEqual([CONJUNTO_PADRAO_ID]);
     expect(desenhoDaFamilia(p, CONJUNTO_PADRAO_ID, 'fam_x')).toBeUndefined();
   });

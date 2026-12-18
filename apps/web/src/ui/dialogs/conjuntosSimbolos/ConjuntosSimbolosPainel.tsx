@@ -44,7 +44,7 @@ function EditorPrimitivo({ primitivo, indice, onChange, onExcluir, t }: {
   onExcluir: () => void;
   t: ReturnType<typeof useT>['t'];
 }): ReactElement {
-  const [x0, y0] = primitivo.tipo === 'texto' ? primitivo.posicao : primitivo.tipo === 'arco' ? primitivo.centro : primitivo.de;
+  const [x0, y0] = primitivo.tipo === 'texto' ? primitivo.posicao : primitivo.tipo === 'arco' ? primitivo.centro : primitivo.tipo === 'linha' ? primitivo.de : [0, 0];
   return (
     <div className="cs-primitivo">
       <div className="cs-primitivo-titulo">

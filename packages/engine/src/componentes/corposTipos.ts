@@ -104,7 +104,7 @@ export type PrimitivoResolvido =
   | { tipo: 'circulo'; centro: [number, number]; raio: number; tracejado?: boolean }
   | { tipo: 'arco'; centro: [number, number]; raio: number; inicioRad: number; fimRad: number; tracejado?: boolean }
   | { tipo: 'polilinha'; pontos: [number, number][]; fechada: boolean; tracejado?: boolean }
-  | { tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean }
+  | { tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean; preenchimento?: boolean }
   | { tipo: 'texto'; posicao: [number, number]; texto: string; altura: number };
 
 /** Símbolo 2D resolvido: só existe quando `quando` é verdadeiro e nenhum primitivo teve erro. */
