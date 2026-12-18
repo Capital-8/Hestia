@@ -249,6 +249,22 @@ export function ehFamiliaPlacaCorpo(f: Familia): boolean {
   return f.id.startsWith('fam_inc_placa_') && f.parametros.some((p) => p.id === 'conteudo');
 }
 
+/** Teto do cache de geometria 3D das placas (combinações de parâmetros), em entradas. */
+export const TETO_CACHE_CORPOS_PLACA = 256;
+const cacheCorposPlaca = new Map<string, CorpoResolvido[]>();
+let estatisticasCorposPlaca = { hits: 0, misses: 0 };
+
+/** Contadores do cache de geometria 3D das placas (testes e medição). */
+export function placaCorposCacheStats(): { hits: number; misses: number; calculos: number; entradas: number; teto: number } {
+  return { ...estatisticasCorposPlaca, calculos: estatisticasCorposPlaca.misses, entradas: cacheCorposPlaca.size, teto: TETO_CACHE_CORPOS_PLACA };
+}
+
+/** Esvazia o cache de geometria 3D das placas e zera os contadores. */
+export function limparCacheCorposPlaca(): void {
+  cacheCorposPlaca.clear();
+  estatisticasCorposPlaca = { hits: 0, misses: 0 };
+}
+
 /** Corpos gerados da face (e das hastes) para as famílias `fam_inc_placa_*`; outras famílias devolvem lista vazia. */
 export function corposDaPlaca(f: Familia, env: Env, opcoes: OpcoesPlacaCorpos = {}): CorpoResolvido[] {
   if (!ehFamiliaPlacaCorpo(f)) return [];
@@ -268,12 +284,28 @@ export function corposDaPlaca(f: Familia, env: Env, opcoes: OpcoesPlacaCorpos = 
   const hInst = lerNumero(env, 'hInst', 0);
   const texto = lerTexto(env, 'texto');
   const texto2 = lerTexto(env, 'texto2');
+  const lang = opcoes.lang ?? 'pt';
+  const teto = opcoes.tetoMm ?? 2800;
+  const chave = JSON.stringify([
+    conteudo, modo, tecnologia, face, montagem, L, A, P, hInst,
+    texto.trim() === '' ? null : texto,
+    texto2.trim() === '' ? null : texto2,
+    lang, teto,
+  ]);
+  const guardados = cacheCorposPlaca.get(chave);
+  if (guardados !== undefined) {
+    estatisticasCorposPlaca.hits++;
+    cacheCorposPlaca.delete(chave);
+    cacheCorposPlaca.set(chave, guardados);
+    return guardados;
+  }
+  estatisticasCorposPlaca.misses++;
   const dados = facePlaca({
     conteudo,
     modo,
     ...(texto.trim() === '' ? {} : { texto }),
     ...(texto2.trim() === '' ? {} : { texto2 }),
-    lang: opcoes.lang ?? 'pt',
+    lang,
     largura: L,
     altura: A,
     tecnologia,
@@ -311,7 +343,6 @@ export function corposDaPlaca(f: Familia, env: Env, opcoes: OpcoesPlacaCorpos = 
   }
 
   if (montagem === 'suspensa') {
-    const teto = opcoes.tetoMm ?? 2800;
     const topoPlaca = hInst + A;
     if (teto > topoPlaca + 1) {
       const acc = pegar(MATERIAL_HASTE);
@@ -330,6 +361,11 @@ export function corposDaPlaca(f: Familia, env: Env, opcoes: OpcoesPlacaCorpos = 
   for (const [material, acc] of acumuladores) {
     const corpo = corpoDaMalha(`placa_face_${material}`, 'Face da placa', material, acc);
     if (corpo) corpos.push(corpo);
+  }
+  cacheCorposPlaca.set(chave, corpos);
+  if (cacheCorposPlaca.size > TETO_CACHE_CORPOS_PLACA) {
+    const maisAntiga = cacheCorposPlaca.keys().next().value;
+    if (maisAntiga !== undefined) cacheCorposPlaca.delete(maisAntiga);
   }
   return corpos;
 }

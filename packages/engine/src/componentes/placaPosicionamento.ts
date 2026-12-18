@@ -1,5 +1,6 @@
 import { pointInPolygon, type Vec2 } from '@hestia/geom';
 import {
+  ambientePlaca,
   ceilingPolygon,
   ceilingsOnLevel,
   ceilingTypeThickness,
@@ -101,11 +102,8 @@ function textoEnv(env: Record<string, unknown>, id: string, padrao: string): str
   return typeof v === 'string' && v !== '' ? v : padrao;
 }
 
-function medidasDaPlaca(p: Project, familia: Familia, c: Component): MedidasPlaca {
-  const projeto: Project = p.componentFamilies?.[familia.id]
-    ? p
-    : { ...p, componentFamilies: { ...(p.componentFamilies ?? {}), [familia.id]: familia } };
-  const env = resolverComponente(projeto, { ...c, familyId: familia.id }).env as Record<string, unknown>;
+function medidasDaPlaca(_p: Project, familia: Familia, c: Component): MedidasPlaca {
+  const env = ambientePlaca(familia, c.typeId, c.values) as Record<string, unknown>;
   const tecnologia = textoEnv(env, 'tecnologia', 'fotoluminescente');
   const mb = textoEnv(env, 'montagem', 'parede');
   const montagem: MontagemPlaca = mb === 'sobre_porta' || mb === 'bandeira' || mb === 'suspensa' ? mb : 'parede';

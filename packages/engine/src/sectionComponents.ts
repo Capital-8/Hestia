@@ -1,5 +1,5 @@
 import { intersection, ringArea, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { isComponent, levelElevation, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, isComponent, levelElevation, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
 import { resolverComponente } from './componentes/instancia.ts';
 import type { PecaResolvida } from './componentes/pecas.ts';
 import type { SectionBeyond, SectionOrigin } from './section.ts';
@@ -63,6 +63,48 @@ export function sectionOfComponents(p: Project, levelId: Id, line: SectionLine):
     .sort((a, b) => a.order - b.order);
 
   for (const c of componentes) {
+    const familia = p.componentFamilies?.[c.familyId];
+    if (ehFamiliaPlacaParametrica(familia)) {
+      const caixa = caixaLocalDaPlaca(familia!, c);
+      if (!caixa) continue;
+      const ring: Ring = [
+        pontoNoMundo(c, caixa.min[0], caixa.min[1]),
+        pontoNoMundo(c, caixa.max[0], caixa.min[1]),
+        pontoNoMundo(c, caixa.max[0], caixa.max[1]),
+        pontoNoMundo(c, caixa.min[0], caixa.max[1]),
+      ];
+      if (ringArea(ring) < 0) ring.reverse();
+      const baseZ = levelElevation(p, c.levelId) + c.z;
+      const z0 = baseZ + caixa.min[2];
+      const z1 = baseZ + caixa.max[2];
+      if (z1 - z0 <= 1e-9) continue;
+      const origin: SectionOrigin = { componentId: c.id };
+      const materialId = resolverMaterialVisualPeca(c, 'bloco', 'mat_preto');
+      for (const [t0, t1] of lineIntervals([ring], line.a, d, n)) {
+        const lo = Math.max(0, t0);
+        const hi = Math.min(length, t1);
+        if (hi - lo < EPS_T) continue;
+        out.cut.push({ materialId, polygon: [rect(lo, hi, z0, z1)], origin });
+        grow(z0, z1);
+      }
+      for (const sp of intersection([[ring]], slab)) {
+        const outer = sp[0];
+        if (!outer || outer.length < 3) continue;
+        const ts = outer.map(along);
+        const tMin = Math.max(0, Math.min(...ts));
+        const tMax = Math.min(length, Math.max(...ts));
+        if (tMax - tMin < EPS_T) continue;
+        out.beyond.push({
+          componentId: c.id,
+          materialId,
+          layerIndex: 0,
+          depth: Math.max(0, Math.min(...outer.map(dist))),
+          polygons: [[rect(tMin, tMax, z0, z1)]],
+        });
+        grow(z0, z1);
+      }
+      continue;
+    }
     const res = resolverComponente(p, c);
     if (res.pecas.length === 0) continue;
     const baseZ = levelElevation(p, c.levelId) + c.z;

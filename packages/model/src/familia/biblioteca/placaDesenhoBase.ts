@@ -146,12 +146,41 @@ export function dadosPlacaDesenho(familia: Familia, env: Env, lang: Lang = 'pt')
   };
 }
 
+/** Caixa local (m) das peças da placa em função dos parâmetros (chapa/caixa fina ou bandeira), sem resolver a face 3D. */
+export function caixaLocalDaPlaca(
+  familia: Familia,
+  c: Pick<Component, 'typeId' | 'values'>,
+): { min: [number, number, number]; max: [number, number, number] } | null {
+  if (!ehFamiliaPlacaParametrica(familia)) return null;
+  const env = ambientePlaca(familia, c.typeId, c.values);
+  const num = (id: string, padrao: number): number => {
+    const v = env[id];
+    return typeof v === 'number' && Number.isFinite(v) ? v : padrao;
+  };
+  const L = Math.max(num('L', 300), 1);
+  const A = Math.max(num('A', 150), 1);
+  const h = Math.max(num('hInst', 0), 0);
+  const E = Math.max(num('Eface', env.tecnologia === 'iluminada' ? 60 : 3), 1);
+  if (env.montagem === 'bandeira') {
+    return { min: [-E / 2000, -L / 1000, h / 1000], max: [E / 2000, 0, (h + A) / 1000] };
+  }
+  return { min: [0, 0, h / 1000], max: [L / 1000, E / 1000, (h + A) / 1000] };
+}
+
+/** Dados normalizados por instância imutável (família + tipo + valores + idioma): mover a placa reaproveita os mesmos dados. */
+const DADOS_PLACA_COMPONENTE = new WeakMap<Component, { familias: unknown; lang: Lang; dados: DadosPlacaDesenho | null }>();
+
 /** Dados da placa do componente; `null` quando a família do projeto não é placa paramétrica. */
-export function dadosPlacaDoComponente(p: Project, c: Component): DadosPlacaDesenho | null {
-  const familia = p.componentFamilies?.[c.familyId];
+export function dadosPlacaDoComponente(p: Project, c: Component, langInformado?: Lang): DadosPlacaDesenho | null {
+  const familias = p.componentFamilies;
+  const familia = familias?.[c.familyId];
   if (!familia) return null;
-  const lang = p.lang ?? 'pt';
-  return dadosPlacaDesenho(familia, ambientePlaca(familia, c.typeId, c.values), lang);
+  const lang = langInformado ?? p.lang ?? 'pt';
+  const guardado = DADOS_PLACA_COMPONENTE.get(c);
+  if (guardado && guardado.familias === familias && guardado.lang === lang) return guardado.dados;
+  const dados = dadosPlacaDesenho(familia, ambientePlaca(familia, c.typeId, c.values), lang);
+  DADOS_PLACA_COMPONENTE.set(c, { familias, lang, dados });
+  return dados;
 }
 
 export function fmtCompacto(n: number): string {

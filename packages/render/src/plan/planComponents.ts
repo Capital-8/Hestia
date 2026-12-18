@@ -12,8 +12,8 @@ import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRI
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { combinacoesPlaca, dadosPlacaDesenho, ehFamiliaPlacaParametrica } from '@hestia/model';
-import { desenhoPlacaEmPlanta } from './planPlacas.ts';
+import { combinacoesPlaca, dadosPlacaDoComponente, ehFamiliaPlacaParametrica } from '@hestia/model';
+import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -336,15 +336,19 @@ export function componentsPlanOps(
       const familia = p.componentFamilies?.[e.familyId];
       if (ehFamiliaPlacaParametrica(familia)) {
         const lang = tubo.lang ?? p.lang ?? 'pt';
-        const dados = dadosPlacaDesenho(familia!, resolverComponente(p, e).env, lang);
+        const dados = dadosPlacaDoComponente(p, e, lang);
         if (dados) {
           const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
+          const limiarSimplificada = limiarZoomPlacaSimplificada(dados, escala);
+          if (tubo.zoom !== undefined && tubo.placaCompleta !== true) tubo.limiar?.(limiarSimplificada);
+          const simplificada = tubo.placaCompleta !== true && tubo.zoom !== undefined && tubo.zoom < limiarSimplificada;
           const des = desenhoPlacaEmPlanta(e, dados, {
             escala,
             ...(tubo.modoPlaca === undefined ? {} : { modo: tubo.modoPlaca }),
             numero: numeroDasPlacas.get(e.id) ?? 1,
             theme,
             lang,
+            ...(simplificada ? { simplificada: true } : {}),
           });
           fills.push(...des.fills);
           strokes.push(...des.strokes);

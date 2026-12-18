@@ -91,7 +91,7 @@ function parametrosPlaca(L: number, A: number, hInst: number, conteudo: Conteudo
     // Anotação da placa iluminada (editável): fluxo (lm), potência (W) e altura (m). CONFERIR: valores típicos de mercado (conferir).
     parametroNumero('fluxo', 'Fluxo da anotação (lm)', 30, 0, 5000, 1),
     parametroNumero('potencia', 'Potência da anotação (W)', 3, 0, 500, 0.5),
-    parametroNumero('alturaAnot', 'Altura da anotação (m)', Math.round(hInst) / 1000, 0, 20, 0.01),
+    parametroNumero('alturaAnot', 'Altura da anotação (m)', 2.3, 0, 20, 0.01), // CONFERIR: valor típico de mercado (conferir)
   ];
 }
 

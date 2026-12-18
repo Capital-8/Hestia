@@ -1,4 +1,4 @@
-import { levelAbove, levelElevation, matrizDoComponente, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -311,14 +311,38 @@ function retanguloDosCorpos(c: Component, cc: Caixa): MultiPolygon {
  * `origem` a `origem + extensao` em X e Y, ignorando o contorno) e do retângulo XY da caixa dos corpos (ficha A7b). Devolve o `MultiPolygon`
  * da união, sem anel degenerado. Sem peças nem corpos: `[]`.
  */
-export function pegadaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MultiPolygon {
+const PEGADAS_PLACA = new WeakMap<Component, { familias: unknown; pegada: MultiPolygon }>();
+
+/** Pegada da placa direto das dimensões (caixa fina/bandeira), sem resolver a face 3D nem os corpos de relevo. */
+function pegadaDaPlaca(p: Project, c: Component): MultiPolygon | null {
+  const familias = p.componentFamilies;
+  const familia = familias?.[c.familyId];
+  if (!ehFamiliaPlacaParametrica(familia)) return null;
+  const guardada = PEGADAS_PLACA.get(c);
+  if (guardada && guardada.familias === familias) return guardada.pegada;
+  const caixa = caixaLocalDaPlaca(familia!, c);
+  if (!caixa) return null;
+  const t = transformacaoDe(c);
+  const [x0, y0] = [caixa.min[0], caixa.min[1]];
+  const [x1, y1] = [caixa.max[0], caixa.max[1]];
+  const cantos: Array<[number, number]> = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+  const anel = cantos.map(([x, y]) => v2(...pontoNoPlano(t, x, y)));
+  const pegada: MultiPolygon = [[anel]];
+  PEGADAS_PLACA.set(c, { familias, pegada });
+  return pegada;
+}
+
+export function pegadaDoComponente(p: Project, c: Component, res?: ResolucaoFamilia): MultiPolygon {
+  const placa = pegadaDaPlaca(p, c);
+  if (placa !== null) return placa;
+  const resolucao = res ?? resolverComponente(p, c);
   // A pegada só depende da instância e da resolução dela (`res` é a mesma enquanto a família e os valores não mudam): guardada por par, a
   // derivação das elevações automáticas (que mede a obra inteira a cada edição) não refaz a união de cada um dos 900 componentes.
-  let porInstancia = PEGADAS.get(res);
-  if (!porInstancia) PEGADAS.set(res, (porInstancia = new WeakMap()));
+  let porInstancia = PEGADAS.get(resolucao);
+  if (!porInstancia) PEGADAS.set(resolucao, (porInstancia = new WeakMap()));
   const guardada = porInstancia.get(c);
   if (guardada) return guardada;
-  const pegada = pegadaSemCache(c, res);
+  const pegada = pegadaSemCache(c, resolucao);
   porInstancia.set(c, pegada);
   return pegada;
 }
