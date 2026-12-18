@@ -8,13 +8,20 @@ import {
   type QuantitativosHidraulicos,
 } from '@hestia/engine';
 import {
+  CAMPOS_ESPECIFICACAO,
   LEGENDA_INCENDIO,
   combinacoesPlaca,
   conjuntoSimbolosAtivo,
+  especificacaoDoEquipamento,
   isComponent,
   legendaDaVista,
+  notasGeraisPreventivo,
   quantitativosPlacas,
+  rotuloCampoEspecificacao,
+  rotuloColunaNotasPreventivo,
   rotuloLegendaPlaca,
+  tituloNotasGeraisPreventivo,
+  tituloQuadroEspecificacao,
   unitsOf,
   type Project,
   type SheetViewport,
@@ -57,6 +64,8 @@ const tituloDe = (view: SheetViewSource, lang: Lang): string => {
   if (view.kind === 'mepLegend') return t(lang, 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return t(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return t(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : 'rn_sheet_plate_table');
+  if (view.kind === 'preventivoTable') return tituloQuadroEspecificacao(view.equipamento, lang);
+  if (view.kind === 'preventivoNotes') return tituloNotasGeraisPreventivo(lang);
   return '';
 };
 
@@ -221,9 +230,35 @@ function linhasExtrasLegenda(p: Project, levelId?: string): number {
   return incendio + placas + (incendio > 0 || placas > 0 ? 2 : 0);
 }
 
+function conteudoPreventivoTable(p: Project, view: Extract<SheetViewSource, { kind: 'preventivoTable' }>, lang: Lang): ConteudoTabela {
+  const valores = especificacaoDoEquipamento(p, view.equipamento, lang);
+  return {
+    titulo: tituloDe(view, lang),
+    colunas: CAMPOS_ESPECIFICACAO.map((campo) => rotuloCampoEspecificacao(campo, lang)),
+    larguras: [62, 34, 46, 54],
+    linhas: [{ celulas: CAMPOS_ESPECIFICACAO.map((campo) => ({ texto: valores[campo] })) }],
+    larguraMm: 200,
+  };
+}
+
+function conteudoPreventivoNotes(p: Project, view: Extract<SheetViewSource, { kind: 'preventivoNotes' }>, lang: Lang): ConteudoTabela {
+  const linhas = notasGeraisPreventivo(p, lang);
+  return {
+    titulo: tituloDe(view, lang),
+    colunas: [t(lang, 'rn_col_no'), rotuloColunaNotasPreventivo(lang)],
+    larguras: [16, 180],
+    linhas: linhas.length === 0
+      ? [{ celulas: [{ texto: '—' }, { texto: t(lang, 'rn_sheet_empty') }] }]
+      : linhas.map((texto, i) => ({ celulas: [{ texto: String(i + 1) }, { texto }] })),
+    larguraMm: 200,
+  };
+}
+
 function conteudoTabela(p: Project, view: SheetViewSource, lang: Lang): ConteudoTabela | null {
   if (view.kind === 'loadSchedule') return conteudoQuadroDeCargas(p, view, lang);
   if (view.kind === 'mepTable') return conteudoMepTable(p, view, lang);
+  if (view.kind === 'preventivoTable') return conteudoPreventivoTable(p, view, lang);
+  if (view.kind === 'preventivoNotes') return conteudoPreventivoNotes(p, view, lang);
   return null;
 }
 

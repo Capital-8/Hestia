@@ -30,6 +30,8 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
     case 'mepLegend':
     case 'loadSchedule':
     case 'mepTable':
+    case 'preventivoTable':
+    case 'preventivoNotes':
       return mepSheetPartsOf(p, v, v.view, lang);
     case 'tabelaDimensionamentoHidraulico':
       return tabelaDimensionamentoHidraulicoPartsOf(p, v, lang);

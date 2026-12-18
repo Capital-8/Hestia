@@ -1,11 +1,15 @@
 import { useMemo, useState, type ReactElement } from 'react';
+import { CAMPOS_ESPECIFICACAO, equipamentosUsadosNoProjeto, especificacaoDoEquipamento, notasGeraisPreventivo, rotuloCampoEspecificacao, rotuloEquipamentoPreventivo } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
-import { Alternar, Aviso, Botao, CampoNumero, Dica, Rodape, Secao, Vazio } from '../kit/index.ts';
+import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Rodape, Secao, Vazio } from '../kit/index.ts';
 import { numeroMep } from '../orcamentoMep.ts';
 import { Dialog } from './Dialog.tsx';
 import { NotasArquivoBarra } from './NotasArquivoBarra.tsx';
+import {
+  adicionarNotaGeralPreventivo, alterarNotaGeralPreventivo, editarEspecificacaoPreventivo, removerNotaGeralPreventivo, restaurarNotasGeraisPreventivo,
+} from './preventivoEspecificacoesEdicao.ts';
 import {
   agruparNotas, dataDeHoje, desmarcarConferida, editarNota, FILTRO_NOTAS_VAZIO, linhasDeNotas, marcarConferida, resumoDasNotas, restaurarTodas, validarValorNota, voltarAoPadrao,
   type FiltroNotas, type LinhaNota,
@@ -28,7 +32,7 @@ const numeroDaNota = (l: LinhaNota, v: number): string => numeroMep(v, casasDa(l
  * incêndio), cada um editável e com a marca "conferir" até alguém registrar quem conferiu. Valores típicos de mercado: o aviso no topo é fixo.
  */
 export function NotasProjetoDialog(): ReactElement {
-  const { t } = useT();
+  const { t, lang } = useT();
   const project = useProject();
   const [filtro, setFiltro] = useState<FiltroNotas>(FILTRO_NOTAS_VAZIO);
   const [erro, setErro] = useState<string | null>(null);
@@ -40,6 +44,11 @@ export function NotasProjetoDialog(): ReactElement {
   const linhas = useMemo(() => linhasDeNotas(project, filtro), [project, filtro]);
   const grupos = useMemo(() => agruparNotas(linhas), [linhas]);
   const resumo = useMemo(() => resumoDasNotas(project), [project]);
+  const equipamentos = useMemo(() => equipamentosUsadosNoProjeto(project), [project]);
+  const notasGerais = useMemo(() => notasGeraisPreventivo(project, lang), [project, lang]);
+  const tentarPreventivo = (fn: () => void): void => {
+    try { fn(); setErro(null); } catch (e) { setErro(e instanceof Error ? e.message : String(e)); }
+  };
 
   const editar = (l: LinhaNota, entrada: number): void => {
     const v = validarValorNota(entrada, l.padrao);
@@ -156,6 +165,43 @@ export function NotasProjetoDialog(): ReactElement {
           </table>
         </Secao>
       ))}
+      <Secao titulo={t('m99_prev_espec_titulo')} recolhivel estadoId="notas.preventivo.espec">
+        <Dica>{t('m99_prev_espec_dica')}</Dica>
+        {equipamentos.length === 0 ? <Vazio>{t('m99_prev_espec_vazio')}</Vazio> : equipamentos.map((eq) => {
+          const valores = especificacaoDoEquipamento(project, eq, lang);
+          return (
+            <div key={eq} className="notas-prev-eq" data-equipamento={eq}>
+              <h4 className="notas-prev-eq-tit">{rotuloEquipamentoPreventivo(eq, lang)}</h4>
+              <div className="notas-prev-campos">
+                {CAMPOS_ESPECIFICACAO.map((campo) => (
+                  <LinhaCampo key={campo} rotulo={rotuloCampoEspecificacao(campo, lang)}>
+                    {(id) => (
+                      <CampoTexto id={id} value={valores[campo]} onCommit={(v) => tentarPreventivo(() => editarEspecificacaoPreventivo(editor.store, eq, campo, v))} />
+                    )}
+                  </LinhaCampo>
+                ))}
+              </div>
+            </div>
+          );
+        })}
+      </Secao>
+      <Secao
+        titulo={t('m99_prev_notas_titulo')}
+        recolhivel
+        estadoId="notas.preventivo.gerais"
+        acoes={<Botao variante="small" onClick={() => tentarPreventivo(() => adicionarNotaGeralPreventivo(editor.store, lang))}>{t('m99_prev_notas_adicionar')}</Botao>}
+      >
+        <Dica>{t('m99_prev_notas_dica')}</Dica>
+        {notasGerais.length === 0 ? <Vazio>{t('m99_prev_notas_vazio')}</Vazio> : notasGerais.map((linha, i) => (
+          <div key={i} className="notas-prev-nota">
+            <CampoTexto value={linha} ariaLabel={`${t('m99_prev_notas_titulo')} ${i + 1}`} onCommit={(v) => tentarPreventivo(() => alterarNotaGeralPreventivo(editor.store, i, v, lang))} />
+            <Botao variante="small" onClick={() => tentarPreventivo(() => removerNotaGeralPreventivo(editor.store, i, lang))}>{t('m99_prev_notas_remover')}</Botao>
+          </div>
+        ))}
+        {project.preventivoNotasGerais !== undefined ? (
+          <Botao variante="small" onClick={() => tentarPreventivo(() => restaurarNotasGeraisPreventivo(editor.store))}>{t('m99_prev_notas_restaurar')}</Botao>
+        ) : null}
+      </Secao>
     </Dialog>
   );
 }

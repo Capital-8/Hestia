@@ -1,6 +1,6 @@
 import type { PreviewItem } from '@hestia/tools';
 import type { PlacaSugerida } from '@hestia/engine';
-import type { Id } from '@hestia/model';
+import type { CoberturaPreventivaTipo, Id } from '@hestia/model';
 import { create } from 'zustand';
 import { useUi } from '../../editor/state.ts';
 
@@ -13,8 +13,8 @@ import { useUi } from '../../editor/state.ts';
 /** O que o painel de conferência lista (um verificador por escopo; ver `verificadoresPreventivo.ts`). */
 export type EscopoPreventivo = 'extintores' | 'hidrantes' | 'sprinklers' | 'alarme' | 'rotaFuga';
 
-/** O que a planta pinta (cobertura por caminhamento ou por alcance). */
-export type CoberturaPreventivo = 'extintores' | 'hidrantes' | 'sprinklers' | 'alarme';
+/** O que a planta pinta (cobertura por caminhamento, por alcance ou círculos dos detectores). */
+export type CoberturaPreventivo = CoberturaPreventivaTipo;
 
 interface EstadoPreventivo {
   painel: EscopoPreventivo | null;
@@ -57,10 +57,9 @@ export function fecharPainelPreventivo(): void {
   usePreventivoUi.setState({ painel: null });
 }
 
-/** Liga a cobertura pedida; com a mesma já ligada, desliga (botão de alternar). */
-export function alternarCoberturaPreventivo(c: CoberturaPreventivo): void {
-  const cur = usePreventivoUi.getState().cobertura;
-  usePreventivoUi.setState(cur === c ? { cobertura: null, previas: [], previasNivel: null, previasChave: '', passoAumentado: false } : { cobertura: c });
+/** Marca a última cobertura alternada e força o redesenho; o estado por vista mora no projeto. */
+export function alternarCoberturaPreventivo(c: CoberturaPreventivo, ligada = true): void {
+  usePreventivoUi.setState({ cobertura: ligada ? c : null });
   pedirQuadro();
 }
 

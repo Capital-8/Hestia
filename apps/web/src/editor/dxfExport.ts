@@ -53,6 +53,7 @@ import { cadDxfOf } from './dxfCad.ts';
 import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
+import { coberturaPreventivaDxfNaPlanta } from './dxfCoberturaPreventiva.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
 import { useI18n, t as tr, type Lang } from './i18n.ts';
 export { arrowOfPath, rampDxf, stairArrow, stairDxf } from './dxfEscadas.ts';
@@ -76,9 +77,7 @@ function resolvedRegion(jl: JunctionLevel, id: Id, polygon: MultiPolygon): Multi
  * classificação, vale o corte (o vão desenhado como antes).
  */
 function dxfStateOf(cls: ViewClass | undefined): DxfViewState | null {
-  if (cls === undefined || cls === 'cut') return 'cut';
-  if (cls === 'hidden') return null;
-  return cls;
+  return cls === undefined || cls === 'cut' ? 'cut' : cls === 'hidden' ? null : cls;
 }
 
 /** Junta as anotações do nível com as do CAD (o CAD sai mesmo com a categoria 'anotação' oculta). */
@@ -368,7 +367,9 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
       layers.push({ name: camada, ...(p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT)) });
     }
   }
-  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao, ...placas] });
+  // Cobertura do preventivo ligada nesta planta (0.3.0): área sem cobertura hachurada e círculos dos detectores.
+  const cobertura = coberturaPreventivaDxfNaPlanta(p, levelId, pid, lang, layers);
+  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao, ...placas, ...cobertura] });
 }
 
 /** Alvo da tabela de camadas do diálogo de exportação (o que a vista atual exporta). */

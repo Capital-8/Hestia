@@ -89,7 +89,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
     };
   }
   if (view.kind === 'familyDetail') return familyDetailContentMm(p, view, scale) ?? fallbackSize(view);
-  if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable') {
+  if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
     const tamanho = mepSheetSizeMm(p, view);
     if (tamanho) return tamanho;
   }
@@ -128,7 +128,7 @@ export function autoScaleForView(p: Project, view: SheetViewSource, box: Size, a
 
 /** Legenda e tabelas de papel não têm escala de desenho: empacotam no primeiro lugar livre (ver `addViewsAction`). */
 const empacotaNoCanto = (view: SheetViewSource): boolean =>
-  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
+  view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes' || view.kind === 'tabelaDimensionamentoHidraulico' || view.kind === 'scheduleTable' || view.kind === 'sheetList';
 
 /** Vista a inserir: com `scale`, usa a escala dada; sem ela, a automática. */
 export interface InsertRequest {

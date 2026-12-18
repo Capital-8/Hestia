@@ -1,5 +1,5 @@
 import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
-import { familiaDaBiblioteca, newId } from '@hestia/model';
+import { coberturaPreventivaDaVista, familiaDaBiblioteca, newId, normalizarCoberturaPreventiva } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
@@ -76,11 +76,24 @@ export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
   return iniciarInsercaoBloco(familiaId, 'clique', editor.store, extras);
 }
 
-/** Liga ou desliga a pintura da cobertura (alterna). */
+/** Estado da cobertura na vista ativa (varia por planta do projeto). */
+export function coberturaLigadaNaVistaAtiva(c: CoberturaPreventivo): boolean {
+  const st = useUi.getState();
+  if (st.view !== 'plan' || st.planKind !== 'floor') return false;
+  return coberturaPreventivaDaVista(editor.project, st.levelId, st.planViewId ?? undefined)[c] === true;
+}
+
+/** Liga ou desliga a pintura da cobertura NA VISTA ATIVA (grava no projeto; alterna). */
 export function mostrarCobertura(c: CoberturaPreventivo): void {
-  alternarCoberturaPreventivo(c);
-  const ligada = usePreventivoUi.getState().cobertura === c;
-  useUi.setState({ status: { key: !ligada ? 'm94_cobertura_desligada' : c === 'hidrantes' ? 'm95_alcance_ligado' : 'm94_cobertura_ligada' } });
+  const st = useUi.getState();
+  if (st.view !== 'plan' || st.planKind !== 'floor') return;
+  const alvo = st.planViewId ? ({ tipo: 'planta', id: st.planViewId } as const) : ({ tipo: 'nivel', id: st.levelId } as const);
+  const atual = coberturaPreventivaDaVista(editor.project, st.levelId, st.planViewId ?? undefined);
+  const ligada = atual[c] === true;
+  const proxima = normalizarCoberturaPreventiva({ ...atual, [c]: !ligada });
+  editor.store.exec({ type: 'setCoberturaPreventivaVista', alvo, cobertura: proxima }, 'Alterar cobertura do preventivo na vista');
+  alternarCoberturaPreventivo(c, !ligada);
+  useUi.setState({ status: { key: !ligada ? (c === 'hidrantes' ? 'm95_alcance_ligado' : c === 'detectores' ? 'm96_detector_cobertura_ligada' : 'm94_cobertura_ligada') : 'm94_cobertura_desligada' } });
 }
 
 /** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */

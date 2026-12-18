@@ -38,6 +38,7 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
   if (view.kind === 'areaTable' && view.levelId !== undefined && !p.levels.some((l) => l.id === view.levelId)) return translate(lang, 'md_level_missing');
   if (view.kind === 'areaPlan' && !(p.areaPlans ?? []).some((a) => a.id === view.planId)) return translate(lang, 'md_area_plan_missing');
   if (view.kind === 'section' && !p.views.some((v) => v.id === view.sectionId)) return translate(lang, 'md_cmd_section_missing');
+  // Quadros de especificação e notas gerais do preventivo não dependem de elemento: sempre válidos (o equipamento é conferido antes).
   // Diagrama unifilar: o quadro citado precisa continuar existindo; sem `quadroId` é o quadro virtual "Sem quadro".
   if (view.kind === 'unifilar' && view.quadroId !== undefined && p.elements !== undefined && p.elements[view.quadroId]?.kind !== 'component') {
     return translate(lang, 'md_cmd_panel_missing');
@@ -49,6 +50,7 @@ export function viewSourceBaseIssue(p: SourceProject, view: SheetViewSource, lan
     if (!familia || !(familia.detalhes ?? []).some((d) => d.id === view.detailId)) return 'Detalhe de família inexistente';
   }
   if (view.kind === '3d' && view.camera !== undefined) return sheetView3DCameraIssue(view.camera);
+  if (view.kind === 'preventivoTable' && !['central', 'sirene', 'acionador', 'detector', 'cabo', 'luminaria'].includes(view.equipamento)) return 'Equipamento do quadro de especificação inválido';
   if (view.kind === 'freeText' && !(Number.isFinite(view.sizeMm) && view.sizeMm > 0)) return translate(lang, 'md_cmd_viewport_label_size');
   if (view.kind === 'freeImage') return stampImageIssue(view.src, lang);
   return null;

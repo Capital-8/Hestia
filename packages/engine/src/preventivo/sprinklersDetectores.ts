@@ -70,6 +70,40 @@ export function verificarSprinklers(p: Project, nivelId: Id): AvisoPreventivo[] 
   }
 }
 
+export interface CoberturaDetector {
+  elementId: Id;
+  familiaId: string;
+  x: number;
+  y: number;
+  /** Raio de alcance (mm) do detector, pelas notas do projeto. */
+  raioMm: number;
+}
+
+export interface CoberturaDetectores {
+  raioMm: number;
+  detectores: CoberturaDetector[];
+  total: number;
+}
+
+/**
+ * Alcance dos detectores de fumaça e temperatura do nível (0.3.0): mesmo ponto de partida e mesmas notas da conferência
+ * (`incendio.detector.espacamento` e `incendio.detector.afastamentoParede`). O raio é a metade do espaçamento limitada pelo
+ * afastamento máximo da parede; é só leitura geométrica, o programa não posiciona detectores. Nunca lança.
+ */
+export function coberturaDeDetectores(p: Project, nivelId: Id): CoberturaDetectores {
+  try {
+    const espacamento = notaPreventivo(p, 'incendio.detector.espacamento');
+    const parede = notaPreventivo(p, 'incendio.detector.afastamentoParede');
+    const raioMm = Math.max(0, Math.min(espacamento / 2, parede));
+    const detectores = componentesDoNivel(p, nivelId, FAMILIAS_DETECTOR).map((c): CoberturaDetector => ({
+      elementId: c.id, familiaId: c.familyId, x: c.x, y: c.y, raioMm,
+    }));
+    return { raioMm, detectores, total: detectores.length };
+  } catch {
+    return { raioMm: 0, detectores: [], total: 0 };
+  }
+}
+
 /** Confere os detectores do nível: só avisos; nenhum detector é colocado ou sugerido pelo programa. */
 export function verificarDetectores(p: Project, nivelId: Id): AvisoPreventivo[] {
   try {
