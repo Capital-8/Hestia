@@ -18,6 +18,12 @@ export const PT_CATALOGO = {
   rede_cat_tampao: 'tampão',
   etq_catalogo_titulo: 'Conexão faltante',
   etq_catalogo_rotulo: 'Peça que a série não vende, em vermelho',
+  etq_potencia_titulo: 'Potência',
+  etq_potencia_rotulo: 'Potência considerada do ponto (VA)',
+  etq_comando_titulo: 'Letra de comando',
+  etq_comando_rotulo: 'Letra do grupo em luminárias e interruptores',
+  etq_altura_titulo: 'Altura',
+  etq_altura_rotulo: 'Altura instalada quando difere do padrão (h=1,80)',
 } as const;
 
 type D = Record<keyof typeof PT_CATALOGO, string>;
@@ -36,6 +42,12 @@ export const EN_CATALOGO: D = {
   rede_cat_tampao: 'cap',
   etq_catalogo_titulo: 'Missing connection',
   etq_catalogo_rotulo: 'Part the series does not sell, in red',
+  etq_potencia_titulo: 'Power',
+  etq_potencia_rotulo: 'Considered point power (VA)',
+  etq_comando_titulo: 'Command letter',
+  etq_comando_rotulo: 'Group letter on luminaires and switches',
+  etq_altura_titulo: 'Height',
+  etq_altura_rotulo: 'Installed height when different from the default (h=1.80)',
 };
 
 export const ES_CATALOGO: D = {
@@ -52,6 +64,12 @@ export const ES_CATALOGO: D = {
   rede_cat_tampao: 'tapón',
   etq_catalogo_titulo: 'Conexión faltante',
   etq_catalogo_rotulo: 'Pieza que la serie no vende, en rojo',
+  etq_potencia_titulo: 'Potencia',
+  etq_potencia_rotulo: 'Potencia considerada del punto (VA)',
+  etq_comando_titulo: 'Letra de mando',
+  etq_comando_rotulo: 'Letra del grupo en luminarias e interruptores',
+  etq_altura_titulo: 'Altura',
+  etq_altura_rotulo: 'Altura de instalación cuando difiere del estándar (h=1,80)',
 };
 
 export const DE_CATALOGO: D = {
@@ -68,6 +86,12 @@ export const DE_CATALOGO: D = {
   rede_cat_tampao: 'Kappe',
   etq_catalogo_titulo: 'Fehlende Verbindung',
   etq_catalogo_rotulo: 'Formstück, das die Reihe nicht verkauft, in Rot',
+  etq_potencia_titulo: 'Leistung',
+  etq_potencia_rotulo: 'Berücksichtigte Leistung des Punktes (VA)',
+  etq_comando_titulo: 'Schaltzeichen',
+  etq_comando_rotulo: 'Gruppenbuchstabe an Leuchten und Schaltern',
+  etq_altura_titulo: 'Höhe',
+  etq_altura_rotulo: 'Installationshöhe, wenn sie vom Standard abweicht (h=1,80)',
 };
 
 export const FR_CATALOGO: D = {
@@ -84,6 +108,12 @@ export const FR_CATALOGO: D = {
   rede_cat_tampao: 'bouchon',
   etq_catalogo_titulo: 'Connexion manquante',
   etq_catalogo_rotulo: 'Pièce que la série ne vend pas, en rouge',
+  etq_potencia_titulo: 'Puissance',
+  etq_potencia_rotulo: 'Puissance prise en compte du point (VA)',
+  etq_comando_titulo: 'Lettre de commande',
+  etq_comando_rotulo: 'Lettre du groupe sur les luminaires et interrupteurs',
+  etq_altura_titulo: 'Hauteur',
+  etq_altura_rotulo: "Hauteur d'installation si différente de la valeur par défaut (h=1,80)",
 };
 
 export const IT_CATALOGO: D = {
@@ -100,6 +130,12 @@ export const IT_CATALOGO: D = {
   rede_cat_tampao: 'tappo',
   etq_catalogo_titulo: 'Connessione mancante',
   etq_catalogo_rotulo: 'Pezzo che la serie non vende, in rosso',
+  etq_potencia_titulo: 'Potenza',
+  etq_potencia_rotulo: 'Potenza considerata del punto (VA)',
+  etq_comando_titulo: 'Lettera di comando',
+  etq_comando_rotulo: 'Lettera del gruppo su luminari e interruttori',
+  etq_altura_titulo: 'Altezza',
+  etq_altura_rotulo: 'Altezza di installazione se diversa dal valore predefinito (h=1,80)',
 };
 
 export const PL_CATALOGO: D = {
@@ -116,4 +152,10 @@ export const PL_CATALOGO: D = {
   rede_cat_tampao: 'korek',
   etq_catalogo_titulo: 'Brakujące połączenie',
   etq_catalogo_rotulo: 'Kształtka, której seria nie sprzedaje, na czerwono',
+  etq_potencia_titulo: 'Moc',
+  etq_potencia_rotulo: 'Moc uwzględniana punktu (VA)',
+  etq_comando_titulo: 'Litera sterowania',
+  etq_comando_rotulo: 'Litera grupy na lampach i przełącznikach',
+  etq_altura_titulo: 'Wysokość',
+  etq_altura_rotulo: 'Wysokość montażu, gdy różni się od standardu (h=1,80)',
 };

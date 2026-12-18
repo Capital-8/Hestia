@@ -1,6 +1,7 @@
-import type { EtiquetasMep } from '@hestia/model';
+import { familiaDaBiblioteca, notaDe, varianteDeAlturaLegenda, type Component, type EtiquetasMep, type Familia, type Lang, type Project } from '@hestia/model';
 import type { NoSemPeca } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
+import { fmtNumLang } from '../i18n.ts';
 import type { LabelOp } from './types.ts';
 import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
 
@@ -16,7 +17,7 @@ export interface EtiquetaMep {
 }
 
 /** Prioridades: conexão faltante > quadro > circuito > tubo > conexão. Empate mantém a ordem de criação. */
-export const PRIORIDADE_ETIQUETA = { faltante: 5, quadro: 4, circuito: 3, tubo: 2, conexao: 1 } as const;
+export const PRIORIDADE_ETIQUETA = { faltante: 5, quadro: 4, circuito: 3, tubo: 2, conexao: 1, potencia: 3, letraComando: 3, altura: 2 } as const;
 
 /** Altura do texto de etiqueta em mm de papel, e folga entre a etiqueta e a linha (mm de papel). */
 export const FONTE_ETIQUETA_MM = 2.5;
@@ -77,6 +78,56 @@ export function anguloLegivel(dxModelo: number, dyModelo: number): number {
   if (ang > 90) ang -= 180;
   if (ang <= -90) ang += 180;
   return ang;
+}
+
+/** Altura de instalação efetiva (mm) do componente: instância → tipo → parâmetro padrão da família (o mesmo caminho da legenda). */
+function hInstDoComponente(c: Component, familia: Familia): number | undefined {
+  const tipo = familia.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
+  const bruto = c.values?.hInst ?? tipo?.valores?.hInst ?? familia.parametros.find((q) => q.id === 'hInst')?.padrao;
+  return typeof bruto === 'number' && Number.isFinite(bruto) ? bruto : undefined;
+}
+
+/** Separador decimal do idioma (mesma regra das demais anotações do programa: inglês usa ponto; os demais, vírgula). */
+export const separadorDecimalDoIdioma = (lang: Lang): ',' | '.' => (lang === 'en' ? '.' : ',');
+
+/** Texto da altura instalada em metros, com duas casas e o separador decimal do idioma. */
+export function textoEtiquetaAltura(hInstMm: number, lang: Lang): string {
+  return `h=${fmtNumLang(hInstMm / 1000, 2, separadorDecimalDoIdioma(lang))}`;
+}
+
+/** Altura padrão (mm) da variante baixa/média/alta do símbolo, lida das notas editáveis do projeto. */
+function alturaPadraoDaVariante(p: Project, c: Component, familia: Familia, hInst: number): number | undefined {
+  const variante = varianteDeAlturaLegenda(c.familyId, hInst);
+  if (!variante) return undefined;
+  const tipoId = c.typeId ?? familia.tipoPadrao;
+  if (c.familyId === 'fam_tomada_especifica' && tipoId === 'ar_condicionado') return notaDe(p, 'altura.tomadaArCondicionado');
+  return notaDe(p, variante === 'baixa' ? 'altura.tomadaBaixa' : variante === 'media' ? 'altura.tomadaMedia' : 'altura.tomadaAlta');
+}
+
+/**
+ * Etiquetas de altura dos pontos de parede do nível: só nas tomadas cuja altura instalada difere da altura padrão da
+ * variante do símbolo (baixa, média ou alta). Ponto oculto não etiqueta; o texto usa mm de papel e a colisão das demais.
+ */
+export function etiquetasDeAltura(p: Project, levelId: string, hidden: ReadonlySet<string> | undefined, escala: number, lang: Lang): EtiquetaMep[] {
+  const out: EtiquetaMep[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'component' || e.levelId !== levelId || hidden?.has(e.id) || !/^fam_tomada/.test(e.familyId)) continue;
+    const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
+    if (!familia || familia.hospedagem !== 'parede') continue;
+    const hInst = hInstDoComponente(e, familia);
+    if (hInst === undefined) continue;
+    const padrao = alturaPadraoDaVariante(p, e, familia, hInst);
+    if (padrao === undefined || !Number.isFinite(padrao) || Math.abs(hInst - padrao) <= 1e-6) continue;
+    const label: LabelOp = {
+      at: { x: e.x, y: e.y },
+      text: textoEtiquetaAltura(hInst, lang),
+      tone: 'soft',
+      center: true,
+      papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: -0.7, uy: 0.7 } },
+    };
+    out.push({ label, prioridade: PRIORIDADE_ETIQUETA.altura });
+  }
+  return out;
 }
 
 /**

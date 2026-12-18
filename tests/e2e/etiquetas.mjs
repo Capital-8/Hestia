@@ -79,7 +79,7 @@ try {
     await page.locator('.ribbon-tabs .rtab:visible', { hasText: /^Sistemas$/ }).first().click();
     await page.getByRole('button', { name: /^Etiquetas/ }).first().click();
     await page.waitForSelector('#etq-tuboDn', { timeout: 10_000 });
-    rep.check('painel com as sete categorias', (await page.locator('.etq-mep-janela input[type=checkbox]').count()) === 7);
+    rep.check('painel com as dez categorias', (await page.locator('.etq-mep-janela input[type=checkbox]').count()) === 10);
   });
 
   await rep.step('4. liga DN e cota do tubo: aparecem na planta (disciplina Hidrossanitário)', async () => {

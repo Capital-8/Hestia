@@ -1,6 +1,7 @@
 import { pegadaDoComponente } from '@hestia/engine';
-import { coresPorComponente, listarQuadros, type EtiquetasMep, type Project } from '@hestia/model';
-import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { coresPorComponente, listarQuadros, vaDoPonto, type EtiquetasMep, type Lang, type Project } from '@hestia/model';
+import { fmtNumLang } from '../i18n.ts';
+import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, separadorDecimalDoIdioma, type EtiquetaMep } from './planEtiquetasMep.ts';
 import type { FillOp, StrokeOp } from './types.ts';
 
 /*
@@ -24,11 +25,27 @@ export function destaquesDeCircuitos(p: Project, levelId: string, hidden: Readon
   return { fills, strokes };
 }
 
+/** Texto da potência considerada do ponto ('100 VA'), com o separador decimal do idioma. */
+export function textoEtiquetaPotencia(va: number, lang: Lang): string {
+  const casas = Number.isInteger(va) ? 0 : 2;
+  const bruto = fmtNumLang(va, casas, separadorDecimalDoIdioma(lang));
+  const texto = casas === 0 ? bruto : bruto.replace(/([.,]\d*?)0+$/, '$1').replace(/[.,]$/, '');
+  return `${texto} VA`;
+}
+
 /**
- * Etiquetas de circuito (C1, na cor do circuito, em cada ponto) e de quadro (nome e quantidade de circuitos), ficha F8.
- * Ponto oculto pela disciplina não etiqueta. Sem as categorias ligadas, não gera nada.
+ * Etiquetas de circuito (C1, na cor do circuito, em cada ponto), de potência considerada ('100 VA') e de quadro (nome e
+ * quantidade de circuitos), ficha F8. Ponto oculto pela disciplina não etiqueta; potência zero não etiqueta. Sem as
+ * categorias ligadas, não gera nada.
  */
-export function etiquetasDeCircuitos(p: Project, levelId: string, hidden: ReadonlySet<string> | undefined, escala: number, cfg: Pick<EtiquetasMep, 'circuito' | 'quadro'>): EtiquetaMep[] {
+export function etiquetasDeCircuitos(
+  p: Project,
+  levelId: string,
+  hidden: ReadonlySet<string> | undefined,
+  escala: number,
+  cfg: Pick<EtiquetasMep, 'circuito' | 'quadro' | 'potencia'>,
+  lang: Lang = p.lang ?? 'pt',
+): EtiquetaMep[] {
   const out: EtiquetaMep[] = [];
   if (!p.circuitosEletricos) return out;
   const visivel = (id: string): boolean => {
@@ -43,6 +60,18 @@ export function etiquetasDeCircuitos(p: Project, levelId: string, hidden: Readon
         // Desloca para cima e para a direita, para não cobrir o símbolo do ponto.
         const label = { at: { x: e.x, y: e.y }, text: c.nome, color: c.cor, bold: true, center: true, tone: 'info' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: -0.7 } } };
         out.push({ label, prioridade: PRIORIDADE_ETIQUETA.circuito });
+      }
+    }
+  }
+  if (cfg.potencia) {
+    for (const c of Object.values(p.circuitosEletricos)) {
+      for (const pt of c.pontos) {
+        const e = p.elements[pt.componenteId];
+        if (e?.kind !== 'component' || !visivel(e.id)) continue;
+        const va = vaDoPonto(pt);
+        if (!Number.isFinite(va) || va <= 0) continue;
+        const label = { at: { x: e.x, y: e.y }, text: textoEtiquetaPotencia(va, lang), color: c.cor, center: true, tone: 'soft' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: 0.7 } } };
+        out.push({ label, prioridade: PRIORIDADE_ETIQUETA.potencia });
       }
     }
   }
