@@ -164,6 +164,7 @@ export * from './areaPlanCommands.ts';
 export * from './planView.ts';
 export * from './planViewCommands.ts';
 export * from './conjuntosSimbolos.ts';
+export * from './conjuntoEletricoPadrao.ts';
 export * from './projections.ts';
 export * from './view3dViews.ts';
 export * from './view3dViewCommands.ts';

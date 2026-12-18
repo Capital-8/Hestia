@@ -1101,3 +1101,66 @@ function dictFor(lang: Lang): Record<DictKey, string> {
     default: return PT;
   }
 }
+
+/** Nomes dos desenhos elétricos e vazios padrão nos sete idiomas, pela chave do desenho (`familiaId` ou `familiaId#variante`). */
+const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
+  fam_tomada_2p_t: { pt: 'Tomada', en: 'Outlet', es: 'Toma', de: 'Steckdose', fr: 'Prise', it: 'Presa', pl: 'Gniazdo' },
+  fam_tomada_dupla: { pt: 'Tomada dupla', en: 'Double outlet', es: 'Toma doble', de: 'Doppelsteckdose', fr: 'Double prise', it: 'Presa doppia', pl: 'Gniazdo podwójne' },
+  fam_tomada_especifica: { pt: 'Tomada de uso específico', en: 'Dedicated outlet', es: 'Toma de uso específico', de: 'Spezialsteckdose', fr: 'Prise dédiée', it: 'Presa dedicata', pl: 'Gniazdo dedykowane' },
+  fam_interruptor_simples: { pt: 'Interruptor simples', en: 'Single switch', es: 'Interruptor simple', de: 'Einzelschalter', fr: 'Interrupteur simple', it: 'Interruttore semplice', pl: 'Wyłącznik pojedynczy' },
+  fam_interruptor_paralelo: { pt: 'Interruptor paralelo', en: 'Two-way switch', es: 'Interruptor conmutado', de: 'Wechselschalter', fr: 'Interrupteur va-et-vient', it: 'Interruttore deviato', pl: 'Przełącznik schodowy' },
+  fam_ponto_tv: { pt: 'Ponto de TV', en: 'TV point', es: 'Punto de TV', de: 'TV-Anschluss', fr: 'Point TV', it: 'Punto TV', pl: 'Punkt TV' },
+  fam_ponto_dados: { pt: 'Ponto de dados', en: 'Data point', es: 'Punto de datos', de: 'Datenanschluss', fr: 'Point données', it: 'Punto dati', pl: 'Punkt danych' },
+  fam_ponto_telefone: { pt: 'Ponto de telefone', en: 'Telephone point', es: 'Punto de teléfono', de: 'Telefonanschluss', fr: 'Point téléphone', it: 'Punto telefono', pl: 'Punkt telefoniczny' },
+  fam_sensor_presenca: { pt: 'Sensor de presença', en: 'Occupancy sensor', es: 'Sensor de presencia', de: 'Präsenzmelder', fr: 'Détecteur de présence', it: 'Sensore di presenza', pl: 'Czujnik obecności' },
+  fam_quadro_distribuicao_eletrico: { pt: 'Quadro de distribuição', en: 'Distribution board', es: 'Cuadro de distribución', de: 'Verteilerschrank', fr: 'Tableau de distribution', it: 'Quadro di distribuzione', pl: 'Rozdzielnica' },
+  fam_caixa_4x2: { pt: 'Caixa 4×2', en: '4×2 box', es: 'Caja 4×2', de: 'Dose 4×2', fr: 'Boîte 4×2', it: 'Scatola 4×2', pl: 'Puszka 4×2' },
+  fam_caixa_4x4: { pt: 'Caixa 4×4', en: '4×4 box', es: 'Caja 4×4', de: 'Dose 4×4', fr: 'Boîte 4×4', it: 'Scatola 4×4', pl: 'Puszka 4×4' },
+  fam_caixa_octogonal: { pt: 'Caixa octogonal', en: 'Octagonal box', es: 'Caja octogonal', de: 'Achteckdose', fr: 'Boîte octogonale', it: 'Scatola ottagonale', pl: 'Puszka ośmiokątna' },
+  fam_caixa_passagem: { pt: 'Caixa de passagem', en: 'Junction box', es: 'Caja de paso', de: 'Abzweigdose', fr: 'Boîte de dérivation', it: 'Scatola di derivazione', pl: 'Puszka łączeniowa' },
+
+  'fam_tomada_2p_t#baixa': { pt: 'Tomada baixa', en: 'Low outlet', es: 'Toma baja', de: 'Niedrige Steckdose', fr: 'Prise basse', it: 'Presa bassa', pl: 'Gniazdo niskie' },
+  'fam_tomada_2p_t#media': { pt: 'Tomada média', en: 'Medium outlet', es: 'Toma media', de: 'Mittlere Steckdose', fr: 'Prise moyenne', it: 'Presa media', pl: 'Gniazdo średnie' },
+  'fam_tomada_2p_t#alta': { pt: 'Tomada alta', en: 'High outlet', es: 'Toma alta', de: 'Hohe Steckdose', fr: 'Prise haute', it: 'Presa alta', pl: 'Gniazdo wysokie' },
+  'fam_tomada_dupla#baixa': { pt: 'Tomada dupla baixa', en: 'Low double outlet', es: 'Toma doble baja', de: 'Niedrige Doppelsteckdose', fr: 'Double prise basse', it: 'Presa doppia bassa', pl: 'Gniazdo podwójne niskie' },
+  'fam_tomada_dupla#media': { pt: 'Tomada dupla média', en: 'Medium double outlet', es: 'Toma doble media', de: 'Mittlere Doppelsteckdose', fr: 'Double prise moyenne', it: 'Presa doppia media', pl: 'Gniazdo podwójne średnie' },
+  'fam_tomada_dupla#alta': { pt: 'Tomada dupla alta', en: 'High double outlet', es: 'Toma doble alta', de: 'Hohe Doppelsteckdose', fr: 'Double prise haute', it: 'Presa doppia alta', pl: 'Gniazdo podwójne wysokie' },
+  'fam_tomada_especifica#baixa': { pt: 'Tomada de uso específico baixa', en: 'Low dedicated outlet', es: 'Toma de uso específico baja', de: 'Niedrige Spezialsteckdose', fr: 'Prise dédiée basse', it: 'Presa dedicata bassa', pl: 'Gniazdo dedykowane niskie' },
+  'fam_tomada_especifica#media': { pt: 'Tomada de uso específico média', en: 'Medium dedicated outlet', es: 'Toma de uso específico media', de: 'Mittlere Spezialsteckdose', fr: 'Prise dédiée moyenne', it: 'Presa dedicata media', pl: 'Gniazdo dedykowane średnie' },
+  'fam_tomada_especifica#alta': { pt: 'Tomada de uso específico alta', en: 'High dedicated outlet', es: 'Toma de uso específico alta', de: 'Hohe Spezialsteckdose', fr: 'Prise dédiée haute', it: 'Presa dedicata alta', pl: 'Gniazdo dedykowane wysokie' },
+
+  fam_luminaria_plafon_redondo: { pt: 'Plafon redondo', en: 'Round ceiling light', es: 'Plafón redondo', de: 'Runde Deckenleuchte', fr: 'Plafonnier rond', it: 'Plafoniera tonda', pl: 'Okrągła lampa sufitowa' },
+  fam_luminaria_pendente: { pt: 'Pendente', en: 'Pendant light', es: 'Colgante', de: 'Pendelleuchte', fr: 'Suspension', it: 'Lampada a sospensione', pl: 'Lampa wisząca' },
+  fam_luminaria_spot_embutido: { pt: 'Spot embutido', en: 'Recessed spotlight', es: 'Foco empotrado', de: 'Einbau-Spot', fr: 'Spot encastré', it: 'Faretto incassato', pl: 'Reflektor wpuszczany' },
+  fam_luminaria_painel_led_quadrado: { pt: 'Painel LED quadrado', en: 'Square LED panel', es: 'Panel LED cuadrado', de: 'Quadratisches LED-Panel', fr: 'Panneau LED carré', it: 'Pannello LED quadrato', pl: 'Kwadratowy panel LED' },
+  fam_luminaria_linear: { pt: 'Luminária linear', en: 'Linear luminaire', es: 'Luminaria lineal', de: 'Lineare Leuchte', fr: 'Luminaire linéaire', it: 'Apparecchio lineare', pl: 'Oprawa liniowa' },
+  fam_luminaria_painel_led_retangular: { pt: 'Painel LED retangular', en: 'Rectangular LED panel', es: 'Panel LED rectangular', de: 'Rechteckiges LED-Panel', fr: 'Panneau LED rectangulaire', it: 'Pannello LED rettangolare', pl: 'Prostokątny panel LED' },
+  fam_luminaria_arandela: { pt: 'Arandela', en: 'Wall sconce', es: 'Aplique', de: 'Wandleuchte', fr: 'Applique murale', it: 'Applique', pl: 'Kinkiet' },
+
+  leg_interruptor_2_teclas: { pt: 'Interruptor 2 teclas', en: '2-gang switch', es: 'Interruptor 2 teclas', de: 'Doppelschalter', fr: 'Interrupteur 2 boutons', it: 'Interruttore a 2 tasti', pl: 'Wyłącznik 2-klawiszowy' },
+  leg_interruptor_3_teclas: { pt: 'Interruptor 3 teclas', en: '3-gang switch', es: 'Interruptor 3 teclas', de: 'Dreifachschalter', fr: 'Interrupteur 3 boutons', it: 'Interruttore a 3 tasti', pl: 'Wyłącznik 3-klawiszowy' },
+  leg_interruptor_intermediario: { pt: 'Interruptor intermediário', en: 'Intermediate switch', es: 'Interruptor intermediario', de: 'Kreuzschalter', fr: 'Interrupteur intermédiaire', it: 'Interruttore intermedio', pl: 'Przełącznik pośredni' },
+  leg_interruptor_tomada: { pt: 'Interruptor + tomada', en: 'Switch + outlet', es: 'Interruptor + toma', de: 'Schalter + Steckdose', fr: 'Interrupteur + prise', it: 'Interruttore + presa', pl: 'Wyłącznik + gniazdo' },
+  leg_tomada_piso: { pt: 'Tomada de piso', en: 'Floor outlet', es: 'Toma de suelo', de: 'Bodensteckdose', fr: 'Prise de sol', it: 'Presa a pavimento', pl: 'Gniazdo podłogowe' },
+  leg_caixa_passagem_piso: { pt: 'Caixa de passagem de piso', en: 'Floor junction box', es: 'Caja de paso de suelo', de: 'Bodenabzweigdose', fr: 'Boîte de dérivation au sol', it: 'Scatola di derivazione a pavimento', pl: 'Puszka łączeniowa podłogowa' },
+  leg_botao_campainha_parede: { pt: 'Botão de campainha de parede', en: 'Wall doorbell button', es: 'Botón de timbre de pared', de: 'Wandklingeltaster', fr: 'Bouton de sonnette mural', it: 'Pulsante campanello a parede', pl: 'Przycisk dzwonka ścienny' },
+  leg_botao_campainha_piso: { pt: 'Botão de campainha de piso', en: 'Floor doorbell button', es: 'Botón de timbre de suelo', de: 'Bodenklingeltaster', fr: 'Bouton de sonnette au sol', it: 'Pulsante campanello a pavimento', pl: 'Przycisk dzwonka podłogowy' },
+  leg_campainha: { pt: 'Campainha', en: 'Doorbell', es: 'Timbre', de: 'Klingel', fr: 'Sonnette', it: 'Campanello', pl: 'Dzwonek' },
+  leg_cigarra: { pt: 'Cigarra', en: 'Buzzer', es: 'Zumbador', de: 'Summer', fr: 'Avertisseur sonore', it: 'Cicalino', pl: 'Brzęczyk' },
+  leg_quadro_geral: { pt: 'Quadro geral', en: 'Main board', es: 'Cuadro general', de: 'Hauptverteilung', fr: 'Tableau général', it: 'Quadro generale', pl: 'Rozdzielnica główna' },
+  leg_caixa_telefone: { pt: 'Caixa de telefone', en: 'Telephone box', es: 'Caja de teléfono', de: 'Telefondose', fr: 'Boîte téléphonique', it: 'Scatola telefonica', pl: 'Puszka telefoniczna' },
+  leg_medidor: { pt: 'Medidor', en: 'Meter', es: 'Medidor', de: 'Zähler', fr: 'Compteur', it: 'Contatore', pl: 'Licznik' },
+  leg_ponto_luz_emergencia: { pt: 'Ponto de luz de emergência', en: 'Emergency light point', es: 'Punto de luz de emergencia', de: 'Notlichtpunkt', fr: "Point d'éclairage de secours", it: 'Punto luce di emergenza', pl: 'Punkt światła awaryjnego' },
+  leg_refletor: { pt: 'Refletor', en: 'Floodlight', es: 'Proyector', de: 'Flutlicht', fr: 'Projecteur', it: 'Proiettore', pl: 'Naświetlacz' },
+  leg_lampada_sinalizacao: { pt: 'Lâmpada de sinalização', en: 'Indicator lamp', es: 'Lámpara de señalización', de: 'Signalleuchte', fr: 'Lampe de signalisation', it: 'Lampada di segnalazione', pl: 'Lampa sygnalizacyjna' },
+  leg_minuteria: { pt: 'Minuteria', en: 'Timer', es: 'Temporizador', de: 'Zeitschaltuhr', fr: 'Minuterie', it: 'Temporizzatore', pl: 'Minutowy' },
+  leg_saida_som_teto: { pt: 'Saída de som de teto', en: 'Ceiling sound output', es: 'Salida de sonido de techo', de: 'Decken-Signalausgang', fr: 'Sortie son plafond', it: 'Uscita audio a soffitto', pl: 'Wyjście dźwiękowe sufitowe' },
+  leg_saida_som_parede: { pt: 'Saída de som de parede', en: 'Wall sound output', es: 'Salida de sonido de pared', de: 'Wand-Signalausgang', fr: 'Sortie son mur', it: 'Uscita audio a parede', pl: 'Wyjście dźwiękowe ścienne' },
+  leg_relogio_teto: { pt: 'Relógio de teto', en: 'Ceiling clock', es: 'Reloj de techo', de: 'Deckenuhr', fr: 'Horloge de plafond', it: 'Orologio a soffitto', pl: 'Zegar sufitowy' },
+  leg_relogio_parede: { pt: 'Relógio de parede', en: 'Wall clock', es: 'Reloj de pared', de: 'Wanduhr', fr: 'Horloge murale', it: 'Orologio a parede', pl: 'Zegar ścienny' },
+};
+
+/** Nome traduzido do desenho elétrico pela chave; sem tradução conhecida, devolve o rótulo fornecido. */
+export function nomeSimboloEletrico(lang: Lang, chave: string, fallback: string): string {
+  return NOMES_SIMBOLOS_ELETRICOS[chave]?.[lang] ?? fallback;
+}

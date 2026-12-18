@@ -1,6 +1,7 @@
-import type { Component, DesenhoSimbolo, Familia, PrimitivoDesenhoSimbolo, Project } from '@hestia/model';
+import type { Component, DesenhoSimbolo, Familia, PrimitivoDesenhoSimbolo, Project, Valor } from '@hestia/model';
 import { desenhoDaFamilia, type ConjuntoSimbolos } from '@hestia/model';
 import type { PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
+import { resolverComponente } from './instancia.ts';
 import { resolverFamilia } from './resolver.ts';
 
 /*
@@ -93,16 +94,46 @@ export function simbolosDoConjunto(
   familiaId: string,
   conjunto: ConjuntoSimbolos,
   escalaVista?: number,
+  variante?: string,
 ): SimboloResolvido[] | null {
-  const d = desenhoDaFamilia(p, conjunto.id, familiaId);
+  const d = desenhoDaFamilia(p, conjunto.id, familiaId, variante);
   if (!d) return null;
-  return [desenhoParaSimboloResolvido(d, fatorDoConjunto(conjunto, escalaVista))];
+  const fator = fatorDoConjunto(conjunto, escalaVista);
+  const dimensoes = d.ancora ? dimensoesDaFamilia(p as Partial<Pick<Project, 'componentFamilies'>>, familiaId) : undefined;
+  return resolverDesenho(d, fator, dimensoes);
 }
 
-/** Desenho + fator → `SimboloResolvido` (metros, radianos). Determinístico e sem diagnóstico. */
-export function desenhoParaSimboloResolvido(d: DesenhoSimbolo, fator: number): SimboloResolvido {
+export interface DimensoesAncoraDesenho {
+  /** Largura da família (mm). */
+  L: number;
+  /** Profundidade da família (mm). */
+  P: number;
+}
+
+const numeroFin = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+
+/**
+ * Desenho + fator → `SimboloResolvido` (metros, radianos). Determinístico e sem diagnóstico. Com `ancora` no desenho,
+ * `dimensoes` dá L e P da família (mm): `fundo-centro` põe a origem em (L/2, P) com v para dentro do ambiente (-Y local);
+ * `centro` põe em (L/2, P/2). Ausente = origem local, como antes.
+ */
+export function desenhoParaSimboloResolvido(
+  d: DesenhoSimbolo,
+  fator: number,
+  dimensoes?: DimensoesAncoraDesenho,
+): SimboloResolvido {
   const f = Number.isFinite(fator) && fator > 0 ? fator : 1;
-  const pt = (q: [number, number]): [number, number] => [metros((q[0] * f) / 1000), metros((q[1] * f) / 1000)];
+  const ancora = d.ancora;
+  const L = numeroFin(dimensoes?.L);
+  const P = numeroFin(dimensoes?.P);
+  const ox = ancora === 'fundo-centro' || ancora === 'centro' ? L / 2 : 0;
+  const oy = ancora === 'fundo-centro' ? P : ancora === 'centro' ? P / 2 : 0;
+  const sinalV = ancora === 'fundo-centro' ? -1 : 1;
+  const pt = (q: [number, number]): [number, number] => [
+    metros((ox + q[0] * f) / 1000),
+    metros((oy + sinalV * q[1] * f) / 1000),
+  ];
+  const ang = (graus: number): number => ((sinalV < 0 ? -graus : graus) * Math.PI) / 180;
   const primitivos: PrimitivoResolvido[] = d.primitivos.map((p): PrimitivoResolvido => {
     switch (p.tipo) {
       case 'linha': return { tipo: 'linha', de: pt(p.de), ate: pt(p.ate) };
@@ -110,10 +141,16 @@ export function desenhoParaSimboloResolvido(d: DesenhoSimbolo, fator: number): S
         tipo: 'arco',
         centro: pt(p.centro),
         raio: metros((p.raio * f) / 1000),
-        inicioRad: (p.deGraus * Math.PI) / 180,
-        fimRad: (p.ateGraus * Math.PI) / 180,
+        inicioRad: ang(p.deGraus),
+        fimRad: ang(p.ateGraus),
       };
       case 'texto': return { tipo: 'texto', posicao: pt(p.posicao), texto: p.texto, altura: metros((p.altura * f) / 1000) };
+      case 'preenchimento': return {
+        tipo: 'mascara',
+        pontos: p.pontos.map(pt),
+        borda: false,
+        preenchimento: true,
+      };
     }
   });
   return {
@@ -125,6 +162,71 @@ export function desenhoParaSimboloResolvido(d: DesenhoSimbolo, fator: number): S
     substituiGeometria: d.substituiGeometria === true,
     primitivos,
   };
+}
+
+/** Variante da tomada pela altura de instalação (mm): até 800 baixa; até 1650 média; acima alta. */
+export function varianteDaAltura(familiaId: string, hInstMm: number | undefined): string | undefined {
+  if (!/^fam_tomada/.test(familiaId)) return undefined;
+  if (typeof hInstMm !== 'number' || !Number.isFinite(hInstMm)) return undefined;
+  if (hInstMm <= 800) return 'baixa';
+  if (hInstMm <= 1650) return 'media';
+  return 'alta';
+}
+
+const CACHE_RESOLVIDOS = new WeakMap<DesenhoSimbolo, Map<string, SimboloResolvido[]>>();
+const TETO_CACHE_RESOLVIDOS = 16;
+const estatisticas = { calculos: 0, acertos: 0 };
+
+/** Contadores de resolução dos desenhos de conjunto (para os testes de fluidez). */
+export function estatisticasSimbolosConjunto(): { calculos: number; acertos: number } {
+  return { ...estatisticas };
+}
+
+export function zerarEstatisticasSimbolosConjunto(): void {
+  estatisticas.calculos = 0;
+  estatisticas.acertos = 0;
+}
+
+function valorNumerico(env: Record<string, Valor> | undefined, id: string): number | undefined {
+  const v = env?.[id];
+  return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
+}
+
+function dimensoesDaFamilia(p: Partial<Pick<Project, 'componentFamilies'>>, familiaId: string): DimensoesAncoraDesenho | undefined {
+  const familia = p.componentFamilies?.[familiaId];
+  if (!familia) return undefined;
+  const tipo = familia.tipos.find((t) => t.id === familia.tipoPadrao);
+  const valor = (id: string): number => {
+    const v = tipo?.valores[id] ?? familia.parametros.find((q) => q.id === id)?.padrao;
+    return typeof v === 'number' && Number.isFinite(v) ? v : 0;
+  };
+  return { L: valor('L'), P: valor('P') };
+}
+
+function resolverDesenho(
+  d: DesenhoSimbolo,
+  fator: number,
+  dimensoes?: DimensoesAncoraDesenho,
+): SimboloResolvido[] {
+  const chave = JSON.stringify([fator, d.ancora ?? '', d.ancora ? numeroFin(dimensoes?.L) : 0, d.ancora ? numeroFin(dimensoes?.P) : 0]);
+  let porChave = CACHE_RESOLVIDOS.get(d);
+  const guardado = porChave?.get(chave);
+  if (guardado) {
+    estatisticas.acertos += 1;
+    return guardado;
+  }
+  estatisticas.calculos += 1;
+  const resolvido = [desenhoParaSimboloResolvido(d, fator, dimensoes)];
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_RESOLVIDOS.set(d, porChave);
+  }
+  porChave.set(chave, resolvido);
+  if (porChave.size > TETO_CACHE_RESOLVIDOS) {
+    const maisAntigo = porChave.keys().next().value;
+    if (maisAntigo !== undefined) porChave.delete(maisAntigo);
+  }
+  return resolvido;
 }
 
 /** Símbolo padrão da família (primeiro de planta ou o primeiro que houver), para a legenda. */
@@ -139,15 +241,30 @@ export function simboloAtivoParaLegenda(
   p: Project,
   familiaId: string,
   conjunto: ConjuntoSimbolos,
+  variante?: string,
 ): SimboloResolvido | null {
-  const proprio = simbolosDoConjunto(p, familiaId, conjunto, 1);
+  const proprio = simbolosDoConjunto(p, familiaId, conjunto, 1, variante);
   if (proprio && proprio.length > 0) return proprio[0]!;
   return simboloDeLegendaDaFamilia(p, familiaId);
 }
 
 /** Símbolos do componente já com o conjunto ativo aplicado (planta). `null` = usar `resolverComponente`. */
 export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunto: ConjuntoSimbolos, escalaVista?: number): SimboloResolvido[] | null {
-  return simbolosDoConjunto(p, c.familyId, conjunto, escalaVista);
+  let env: Record<string, Valor> | undefined;
+  const pegarEnv = (): Record<string, Valor> => {
+    if (env === undefined) env = resolverComponente(p, c).env;
+    return env;
+  };
+  const variante = /^fam_tomada/.test(c.familyId)
+    ? varianteDaAltura(c.familyId, valorNumerico(pegarEnv(), 'hInst'))
+    : undefined;
+  const d = desenhoDaFamilia(p, conjunto.id, c.familyId, variante);
+  if (!d) return null;
+  const fator = fatorDoConjunto(conjunto, escalaVista);
+  const dimensoes = d.ancora
+    ? { L: numeroFin(valorNumerico(pegarEnv(), 'L')), P: numeroFin(valorNumerico(pegarEnv(), 'P')) }
+    : undefined;
+  return resolverDesenho(d, fator, dimensoes);
 }
 
 /** Caixa (em metros) que envolve todos os pontos de um símbolo; `null` quando vazio. */

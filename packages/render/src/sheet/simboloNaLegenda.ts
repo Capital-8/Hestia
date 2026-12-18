@@ -60,9 +60,12 @@ export function desenharSimboloNaCaixa(out: ViewportParts, simbolo: SimboloResol
       case 'polilinha':
         traco(p.pontos.map(ponto), p.fechada);
         break;
-      case 'mascara':
-        if (p.borda) traco(p.pontos.map(ponto), true);
+      case 'mascara': {
+        const pts = p.pontos.map(ponto);
+        if (p.preenchimento === true && pts.length >= 3) out.fills.push({ polygons: [[pts]], color: cor });
+        if (p.borda) traco(pts, true);
         break;
+      }
       case 'circulo': {
         const pts: Array<[number, number]> = [];
         for (let i = 0; i < PONTOS_CIRCULO; i++) {

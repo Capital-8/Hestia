@@ -45,7 +45,7 @@ describe('legenda com conjunto de símbolos ativo', () => {
     const comConjunto = mepSheetPartsOf(p, vp, view);
     const textos = comConjunto.texts.map((t) => t.text);
     expect(textos).not.toContain('TOM');
-    expect(textos).toContain('Tomada');
+    expect(textos).toContain('Tomada baixa (0,30 m)');
     // A caixa da legenda continua; o desenho do conjunto troca o caminho do símbolo da família.
     expect(comConjunto.paths.length).toBeGreaterThan(3);
     expect(JSON.stringify(comConjunto.paths)).not.toBe(JSON.stringify(semConjunto.paths));

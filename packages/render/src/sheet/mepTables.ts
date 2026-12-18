@@ -32,7 +32,7 @@ import {
 import { simboloAtivoParaLegenda } from '@hestia/engine';
 import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
 import { larguraTexto } from './preventivo/desenho.ts';
-import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
+import { fmtNumLang as fmtNum, nomeSimboloEletrico, t, type Lang } from '../i18n.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from './types.ts';
 
 /*
@@ -376,7 +376,18 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
   out.texts.push(texto({ x: x0, y: yBottom + 2 }, t(lang, 'rn_sheet_mep_check'), NOTE_MM, GREY));
 }
 
-/** Legenda elétrica automática: uma linha por família usada, com o símbolo em caixa e o rótulo. */
+/** Rótulo da linha da legenda no idioma pedido, com o nome traduzido do desenho e a altura das variantes usadas. */
+function rotuloDaLegenda(p: Project, item: { familiaId: string; rotulo: string; chave?: string; variante?: string; alturaMm?: number; alturasMm?: number[] }, lang: Lang): string {
+  const nome = nomeSimboloEletrico(lang, item.chave ?? item.familiaId, item.rotulo);
+  const alturas = item.alturasMm ?? (item.alturaMm === undefined ? [] : [item.alturaMm]);
+  if (item.variante !== undefined && alturas.length > 0) {
+    const texto = alturas.map((mm) => `${numero(p, mm / 1000, 2)} m`).join(' / ');
+    return `${nome} (${texto})`;
+  }
+  return nome;
+}
+
+/** Legenda elétrica automática: uma linha por família/variante usada, com o símbolo em caixa e o rótulo. */
 function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): void {
   const x0 = vp.at.x + PAD_MM;
   const x1 = vp.at.x + vp.size.w - PAD_MM;
@@ -395,10 +406,10 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   for (const item of itens) {
     const boxW = 15;
     out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-    const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto);
+    const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
     if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: x0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
     else out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
-    out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
+    out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
     y -= 6;
     if (y - 5 < yBottom) break;
   }
