@@ -23,7 +23,7 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(copia.escala).toBe('papel');
     expect(Object.keys(copia.desenhos)).toHaveLength(43);
     for (const chave of Object.keys(padrao.desenhos)) expect(copia.desenhos[chave], chave).toEqual(padrao.desenhos[chave]);
-    expect(copia.desenhos.leg_refletor).not.toBe(padrao.desenhos.leg_refletor);
+    expect(copia.desenhos.fam_refletor).not.toBe(padrao.desenhos.fam_refletor);
     expect(copia.desenhos['fam_tomada_2p_t#media']).toEqual(padrao.desenhos['fam_tomada_2p_t#media']);
   });
 
@@ -38,7 +38,7 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     comBase.desenhos.fam_interruptor_simples = comBase.desenhos.fam_interruptor_simples!;
     comBase.desenhos['fam_interruptor_simples#a'] = { ...comBase.desenhos.fam_interruptor_simples!, id: 'desenvolvido' };
     expect(chavesDeDesenhoDaFamilia(comBase, 'fam_interruptor_simples')).toEqual([
-      'fam_interruptor_simples', 'fam_interruptor_simples#a',
+      'fam_interruptor_simples', 'fam_interruptor_simples#a', 'fam_interruptor_simples#duplo', 'fam_interruptor_simples#triplo',
     ]);
   });
 
@@ -55,7 +55,7 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(comCentro.ancora).toBe('centro');
     expect(comCentro.primitivos).toEqual(quadro.primitivos);
 
-    const refletor = copia.desenhos.leg_refletor!;
+    const refletor = copia.desenhos.fam_refletor!;
     const anel = refletor.primitivos.find((p) => p.tipo === 'preenchimento')!;
     if (anel.tipo !== 'preenchimento') throw new Error('esperava preenchimento');
     const movido = comPontoDoPreenchimento(anel, 0, [3, 1]);
@@ -83,8 +83,8 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(Object.keys(lido.conjunto.desenhos)).toHaveLength(43);
     for (const chave of Object.keys(padrao.desenhos)) expect(lido.conjunto.desenhos[chave], chave).toEqual(padrao.desenhos[chave]);
     expect(lido.conjunto.desenhos['fam_tomada_2p_t#baixa']).toEqual(padrao.desenhos['fam_tomada_2p_t#baixa']);
-    expect(lido.conjunto.desenhos.leg_refletor!.ancora).toBe('centro');
-    const anel = lido.conjunto.desenhos.leg_refletor!.primitivos.find((p) => p.tipo === 'preenchimento');
+    expect(lido.conjunto.desenhos.fam_refletor!.ancora).toBe('centro');
+    const anel = lido.conjunto.desenhos.fam_refletor!.primitivos.find((p) => p.tipo === 'preenchimento');
     expect(anel?.tipo).toBe('preenchimento');
     if (anel?.tipo === 'preenchimento') expect(anel.pontos).toHaveLength(58);
   });

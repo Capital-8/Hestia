@@ -120,6 +120,21 @@ export function chaveDeDesenho(familiaId: Id, variante?: string): Id {
 }
 
 /**
+ * Variantes de desenho por TIPO de peça (aditivo, sem bump de schema): o sufixo da chave vem do id do tipo quando ele
+ * tem símbolo próprio no conjunto. Tipos sem entrada aqui continuam usando o desenho base da família.
+ */
+const VARIANTE_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  fam_interruptor_simples: { duplo: 'duplo', triplo: 'triplo' },
+  fam_interruptor_paralelo: { intermediario: 'intermediario' },
+};
+
+/** Variante de desenho pelo id do tipo da peça; `undefined` para o tipo base ou tipo sem variante própria. */
+export function varianteDeTipo(familiaId: Id, tipoId: string | null | undefined): string | undefined {
+  if (tipoId === null || tipoId === undefined) return undefined;
+  return VARIANTE_POR_TIPO[familiaId]?.[tipoId];
+}
+
+/**
  * Procura o desenho na cadeia de fallback, sem repetir conjunto. Dentro de cada conjunto a chave `familiaId#variante`
  * é consultada antes de `familiaId`. Devolve `undefined` = usar o símbolo da família.
  */

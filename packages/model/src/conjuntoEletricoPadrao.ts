@@ -163,7 +163,7 @@ function altoFalante(cu: number, cv: number): Pr[] {
 }
 
 function quadroGeral(): [string, DesenhoSimbolo] {
-  return desenho('leg_quadro_geral', 'Quadro geral', [
+  return desenho('fam_quadro_geral', 'Quadro geral', [
     ...retangulo(-4, -2.5, 4, 2.5),
     linha(-4, -2.5, 4, 2.5),
     preenchimento([pt(-4, -2.5), pt(4, -2.5), pt(4, 2.5)]),
@@ -171,7 +171,7 @@ function quadroGeral(): [string, DesenhoSimbolo] {
 }
 
 function caixaTelefone(): [string, DesenhoSimbolo] {
-  return desenho('leg_caixa_telefone', 'Caixa de telefone', [
+  return desenho('fam_caixa_telefone', 'Caixa de telefone', [
     ...retangulo(-3, -2, 3, 2),
     ...hachuraDiagonais(-3, -2, 3, 2, 0.9),
   ], 'centro');
@@ -185,7 +185,7 @@ function refletor(): [string, DesenhoSimbolo] {
   const interno = pontosArco(desloc[0], desloc[1], rIn, 0, 360, 24, true);
   // Anel fechado: os dois arcos começam e terminam no mesmo ângulo (0/360), então a emenda radial coincide e não sobra linha.
   const anel = [...externo, ...interno.reverse()];
-  return desenho('leg_refletor', 'Refletor', [
+  return desenho('fam_refletor', 'Refletor', [
     ...circulo(0, 0, rOut),
     ...circulo(desloc[0], desloc[1], rIn),
     preenchimento(anel),
@@ -223,14 +223,14 @@ function relogio(chave: string, nome: string, teto: boolean): [string, DesenhoSi
 }
 
 function tomadaPiso(): [string, DesenhoSimbolo] {
-  return desenho('leg_tomada_piso', 'Tomada de piso', [
+  return desenho('fam_tomada_piso', 'Tomada de piso', [
     ...retangulo(-3, -3, 3, 3),
     ...trianguloContorno(0, -1.5, 3.5, 3),
   ], 'centro');
 }
 
 function caixaPassagemPiso(): [string, DesenhoSimbolo] {
-  return desenho('leg_caixa_passagem_piso', 'Caixa de passagem de piso', [
+  return desenho('fam_caixa_passagem_piso', 'Caixa de passagem de piso', [
     ...retangulo(-3, -3, 3, 3),
     texto(0, 0, 'P'),
   ], 'centro');
@@ -252,7 +252,7 @@ function botaoCampainha(chave: string, nome: string, parede: boolean): [string, 
 }
 
 function campainha(): [string, DesenhoSimbolo] {
-  return desenho('leg_campainha', 'Campainha', [
+  return desenho('fam_campainha', 'Campainha', [
     ...hasteParede(),
     ...circulo(0, 4.5, 2),
     arco(2, 4.5, 0.8, -90, 90),
@@ -260,7 +260,7 @@ function campainha(): [string, DesenhoSimbolo] {
 }
 
 function cigarra(): [string, DesenhoSimbolo] {
-  return desenho('leg_cigarra', 'Cigarra', [
+  return desenho('fam_cigarra', 'Cigarra', [
     ...hasteParede(),
     ...circulo(0, 4.5, 2),
     linha(1.7, 6.2, 2.5, 7.0),
@@ -269,7 +269,7 @@ function cigarra(): [string, DesenhoSimbolo] {
 }
 
 function interruptorTomada(): [string, DesenhoSimbolo] {
-  return desenho('leg_interruptor_tomada', 'Interruptor + tomada', [
+  return desenho('fam_interruptor_tomada', 'Interruptor + tomada', [
     linha(-4.5, 0, 4.5, 0),
     linha(-2.5, 0, -2.5, 2.5),
     linha(2.5, 0, 2.5, 2.5),
@@ -279,52 +279,52 @@ function interruptorTomada(): [string, DesenhoSimbolo] {
 }
 
 const legDrawings: Array<[string, DesenhoSimbolo]> = [
-  desenho('leg_interruptor_2_teclas', 'Interruptor 2 teclas', [
+  desenho('fam_interruptor_simples#duplo', 'Interruptor 2 teclas', [
     ...circulo(0, 0, 2),
     linha(0, -2, 0, 2),
   ], 'centro'),
-  desenho('leg_interruptor_3_teclas', 'Interruptor 3 teclas', [
+  desenho('fam_interruptor_simples#triplo', 'Interruptor 3 teclas', [
     ...circulo(0, 0, 2),
     ...[0, 120, 240].map((g) => {
       const a = (g * Math.PI) / 180;
       return linha(0, 0, 2 * Math.cos(a), 2 * Math.sin(a));
     }),
   ], 'centro'),
-  desenho('leg_interruptor_intermediario', 'Interruptor intermediário', [
+  desenho('fam_interruptor_paralelo#intermediario', 'Interruptor intermediário', [
     ...circulo(0, 0, 2),
     preenchimento(meiaLuaCheia(0, 0, 2, 90, 270)),
   ], 'centro'),
   interruptorTomada(),
   tomadaPiso(),
   caixaPassagemPiso(),
-  botaoCampainha('leg_botao_campainha_parede', 'Botão de campainha de parede', true),
-  botaoCampainha('leg_botao_campainha_piso', 'Botão de campainha de piso', false),
+  botaoCampainha('fam_botao_campainha_parede', 'Botão de campainha de parede', true),
+  botaoCampainha('fam_botao_campainha_piso', 'Botão de campainha de piso', false),
   campainha(),
   cigarra(),
   quadroGeral(),
   caixaTelefone(),
-  desenho('leg_medidor', 'Medidor', [
+  desenho('fam_medidor', 'Medidor', [
     ...retangulo(-4, -2.5, 4, 2.5),
     texto(0, 0, 'Med'),
   ], 'centro'),
-  desenho('leg_ponto_luz_emergencia', 'Ponto de luz de emergência', [
+  desenho('fam_ponto_luz_emergencia', 'Ponto de luz de emergência', [
     ...circulo(0, 0, 2),
     preenchimento(meiaLuaCheia(0, 0, 2, -45, 135)),
   ], 'centro'),
   refletor(),
-  desenho('leg_lampada_sinalizacao', 'Lâmpada de sinalização', [
+  desenho('fam_lampada_sinalizacao', 'Lâmpada de sinalização', [
     ...circulo(0, 0, 2),
     linha(-1.4, -1.4, 1.4, 1.4),
     linha(-1.4, 1.4, 1.4, -1.4),
   ], 'centro'),
-  desenho('leg_minuteria', 'Minuteria', [
+  desenho('fam_minuteria', 'Minuteria', [
     ...circulo(0, 0, 2),
     texto(0, 0, 'M'),
   ], 'centro'),
-  saidaSom('leg_saida_som_teto', 'Saída de som de teto', true),
-  saidaSom('leg_saida_som_parede', 'Saída de som de parede', false),
-  relogio('leg_relogio_teto', 'Relógio de teto', true),
-  relogio('leg_relogio_parede', 'Relógio de parede', false),
+  saidaSom('fam_saida_som_teto', 'Saída de som de teto', true),
+  saidaSom('fam_saida_som_parede', 'Saída de som de parede', false),
+  relogio('fam_relogio_teto', 'Relógio de teto', true),
+  relogio('fam_relogio_parede', 'Relógio de parede', false),
 ];
 
 const treeDrawings: Array<[string, DesenhoSimbolo]> = [

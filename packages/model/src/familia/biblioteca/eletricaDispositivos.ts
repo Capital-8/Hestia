@@ -49,13 +49,14 @@ export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
 const TIPOS_INTERRUPTOR: Tipo[] = [
   { id: 'simples', nome: 'Interruptor 1 tecla 80 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 1300 } },
   { id: 'duplo', nome: 'Interruptor 2 teclas 100 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 100, A: 80, P: 50, hInst: 1300 } },
+  { id: 'triplo', nome: 'Interruptor 3 teclas 120 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 120, A: 80, P: 50, hInst: 1300 } },
 ];
 
 export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = familiaEletrica({
   id: 'fam_interruptor_simples',
   nome: 'Interruptor simples',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Interruptor de parede (1 tecla, ou 2 teclas no tipo duplo) em bloco na face da parede, com a altura de instalação hInst (1,30 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
+  descricao: 'Interruptor de parede (1, 2 ou 3 teclas nos tipos simples, duplo e triplo) em bloco na face da parede, com a altura de instalação hInst (1,30 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao()],
   corpos: corposInterruptorRealista(),

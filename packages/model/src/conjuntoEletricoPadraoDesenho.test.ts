@@ -17,7 +17,7 @@ const areaAssinada = (pts: ReadonlyArray<readonly [number, number]>): number => 
 
 describe('correções de desenho do padrão elétrico', () => {
   it('campainha: meio círculo ao lado direito, não em cima', () => {
-    const primitivos = DESENHOS_ELETRICOS_PADRAO.leg_campainha!.primitivos;
+    const primitivos = DESENHOS_ELETRICOS_PADRAO.fam_campainha!.primitivos;
     const principal = primitivos.find((p) => p.tipo === 'arco' && p.raio === 2)!;
     expect(principal).toEqual({ tipo: 'arco', centro: [0, 4.5], raio: 2, deGraus: 0, ateGraus: 360 });
     const meio = primitivos.find((p) => p.tipo === 'arco' && p.raio === 0.8)!;
@@ -29,7 +29,7 @@ describe('correções de desenho do padrão elétrico', () => {
   });
 
   it('cigarra: tracinho e ponto fora do círculo, no alto à direita', () => {
-    const primitivos = DESENHOS_ELETRICOS_PADRAO.leg_cigarra!.primitivos;
+    const primitivos = DESENHOS_ELETRICOS_PADRAO.fam_cigarra!.primitivos;
     const centro: Ponto = [0, 4.5];
     const traco = primitivos.find((p) => p.tipo === 'linha' && p.de[0] > 0 && p.de[1] > 4.5)!;
     expect(traco).toEqual({ tipo: 'linha', de: [1.7, 6.2], ate: [2.5, 7.0] });
@@ -55,7 +55,7 @@ describe('correções de desenho do padrão elétrico', () => {
   });
 
   it('refletor: anel fechado sem emenda enviesada (arcos começam e terminam no mesmo ângulo)', () => {
-    const primitivos = DESENHOS_ELETRICOS_PADRAO.leg_refletor!.primitivos;
+    const primitivos = DESENHOS_ELETRICOS_PADRAO.fam_refletor!.primitivos;
     const anel = primitivos.find((p) => p.tipo === 'preenchimento')!;
     if (anel.tipo !== 'preenchimento') throw new Error('esperava preenchimento');
     expect(anel.pontos).toHaveLength(58);
@@ -76,7 +76,7 @@ describe('correções de desenho do padrão elétrico', () => {
   });
 
   it('interruptor + tomada: círculo e triângulo não se sobrepõem', () => {
-    const primitivos = DESENHOS_ELETRICOS_PADRAO.leg_interruptor_tomada!.primitivos;
+    const primitivos = DESENHOS_ELETRICOS_PADRAO.fam_interruptor_tomada!.primitivos;
     const circulo = primitivos.find((p) => p.tipo === 'arco' && p.deGraus === 0 && p.ateGraus === 360)!;
     if (circulo.tipo !== 'arco') throw new Error('esperava círculo');
     expect(circulo.centro).toEqual([-2.5, 4.5]);
