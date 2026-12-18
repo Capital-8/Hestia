@@ -145,6 +145,19 @@ describe('relatorioPisoAntiderrapante', () => {
     s.exec({ type: 'updateElements', ids: ['sala'], patch: { pisoAntiderrapante: '   ' } });
     expect(relatorioPisoAntiderrapante(s.project).linhas).toEqual([]);
   });
+
+  it('ambiente marcado sem point não derruba relatório, quantitativo nem CSV: fica de fora e os demais seguem', () => {
+    const s = new ProjectStore(salaIsolada(10, 8).project);
+    s.exec({ type: 'updateElements', ids: ['sala'], patch: { pisoAntiderrapante: 'Classe 2' } });
+    const semPonto = { ...makeRoom({ id: 'sem_ponto', levelId: 'lv_0', name: 'Sem ponto', number: '999', point: v(5, 4) }), pisoAntiderrapante: 'Classe 3' } as Room;
+    delete (semPonto as { point?: Vec2 }).point;
+    s.exec({ type: 'addRoom', room: semPonto });
+    expect(() => relatorioPisoAntiderrapante(s.project)).not.toThrow();
+    expect(() => linhasQuantitativoPreventivoCompleto(s.project, 'pt')).not.toThrow();
+    expect(() => pisoAntiderrapanteCsv(s.project, 'pt')).not.toThrow();
+    const r = relatorioPisoAntiderrapante(s.project);
+    expect(r.linhas.map((l) => l.elementId)).toEqual(['sala']);
+  });
 });
 
 describe('fluidez do piso antiderrapante no relatório', () => {

@@ -1,10 +1,10 @@
 /* eslint-disable max-lines */
 import { pointInMulti, ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { buildOpeningModel, cutLevelByJunction, esquadriasDaCortina, frameOfWall, modeloDaEsquadriaCortina, openingGeometry, viewClassOf, type OpeningGeometry, type OpeningModel, type ResolvedFloor, type ResolvedLevel, type ResolvedRoof, type ResolvedRoom, type ResolvedSlab, type ViewClass } from '@hestia/engine';
-import { conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project } from '@hestia/model';
+import { classePisoAntiderrapanteDe, conjuntoSimbolosAtivo, etiquetasMepDe, levelElevation, wallBaseElevation, divisaCabeNoPapel, materiaisDeEstrutura, openingTypeById, dimensionStyleOf, isGeneric, isRamp, isRoom, isStair, levelDimensions, levelRoomSeparators, openingAngle2d, openingDetail2d, openingLeafPlan, openingPlanDisplay, openingShowSwing, openingSwingStyle, planAnnotationIds, planAnnotationsOf, planGraphicsOf, planViewFor, projectGrids, wallsCrossingCut, type Apresentacao, type AreaPlan, type DetailLevel, type GraphicsCategory, type HatchKind, type Id, type Opening, type Project, type Ramp, type Room, type Stair } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { areaPlanLegendOps, areaPlanRoomOps, areaPlanTableOps, areaPlanTagOps } from './areaPlan.ts';
-import { aberturasDaParede, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
+import { aberturasDaParede, ambientesDoNivel, escadasDoNivel, juncaoDoNivel, paredesDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
 import type { Inference, PreviewItem } from '@hestia/tools';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
@@ -14,7 +14,7 @@ import { thinHatches, thinStrokes } from './thin.ts';
 import { gridStrokes } from './grid.ts';
 import { gridOps } from './grids.ts';
 import { sectionMarksOf } from './sectionMarks.ts';
-import { belowFloorOps, type FloorOps } from './floors.ts';
+import { belowFloorOps, labelPoint, type FloorOps } from './floors.ts';
 import { floorAndSlabOps } from './surfaces.ts';
 import { poolOps } from './pools.ts';
 import { briseOps } from './brise.ts';
@@ -22,8 +22,8 @@ import { vegetacaoOps } from './vegetacao.ts';
 import { belowRoomOps, roomOps } from './rooms.ts';
 import { ceilingFills } from './ceilings.ts';
 import { roofEdgeColor, roofFills, roofFootprint, roofOps } from './roofs.ts';
-import { belowStairOps, stairFills } from './stairs.ts';
-import { belowRampOps, rampFills } from './ramps.ts';
+import { belowStairOps, planFootprint, stairFills } from './stairs.ts';
+import { belowRampOps, rampFootprint, rampFills } from './ramps.ts';
 import { guardaCorpoOps } from './guardaCorpo.ts';
 import { structuralPlanParts } from './structural.ts';
 import { cortinaOps } from './cortina.ts';
@@ -53,6 +53,7 @@ import { contornoDoGenerico } from './genericoContorno.ts';
 import { ehFamiliaPreventivoComChamada, ehFamiliaPlacaParametrica } from '@hestia/model';
 
 import { buildPlanHalftone } from './halftone.ts';
+import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
 import type { Lang } from '../i18n.ts';
 
@@ -441,6 +442,54 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
   if (profile.stairs) addOps(stairFills(p, stairs, theme, input.dark, detail, v, view ? { cutZ: view.cutZ, topZ: view.topZ } : undefined, paint.stair, scale, input.lang), paint.stair, !rp);
   // Rampas do nível: junto das escadas, com o estilo da categoria própria (padrão igual ao da escada).
   if (profile.ramps) addOps(rampFills(p, ramps, theme, input.dark, detail, v, view ? { cutZ: view.cutZ, topZ: view.topZ } : undefined, paint.ramp, scale), paint.ramp, !rp);
+  // Meio-tom da disciplina: o contorno do elemento sai em `buildPlanHalftone`, mas o símbolo PAI do piso
+  // antiderrapante continua visível (a planta do preventivo põe Arquitetura em meio-tom).
+  if (input.halftone?.size && !rp) {
+    const idsMeioTom = new Set<Id>();
+    for (const id of input.halftone) {
+      if (input.hidden?.has(id) || input.revealed?.has(id) || view?.hidden.has(id) || view?.cls.get(id) === 'hidden') continue;
+      idsMeioTom.add(id);
+    }
+    if (idsMeioTom.size > 0) {
+      const out: FloorOps = { fills: [], strokes: [], labels: [] };
+      let simbolos = false;
+      const desenhar = (classe: string | undefined, at: Vec2 | null, el: Room | Stair | Ramp, pt: PlanPaint, desvioY: number): void => {
+        if (classe === undefined) return;
+        simbolos = true;
+        if (!at) return;
+        simboloPisoAntiderrapanteOps(out, at, classe, pt, scale, { x: 0, y: desvioY }, {
+          elemento: el,
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, input.lang ?? 'pt'),
+          theme,
+          lang: input.lang ?? 'pt',
+        });
+      };
+      for (const r of ambientesDoNivel(p, input.levelId)) {
+        if (!idsMeioTom.has(r.roomId) || !r.polygon) continue;
+        const room = p.elements[r.roomId];
+        if (!isRoom(room)) continue;
+        const at = room.labelPosition ?? labelPoint([r.polygon]) ?? (room.point as Vec2 | undefined) ?? null;
+        desenhar(classePisoAntiderrapanteDe(room), at, room, paint.room, -5.5);
+      }
+      for (const s of escadasDoNivel(p, input.levelId)) {
+        if (!idsMeioTom.has(s.id)) continue;
+        const stair = p.elements[s.id];
+        if (!isStair(stair)) continue;
+        desenhar(classePisoAntiderrapanteDe(stair), labelPoint(planFootprint(s)), stair, paint.stair, -8);
+      }
+      for (const r of rampasDoNivel(p, input.levelId)) {
+        if (!idsMeioTom.has(r.id)) continue;
+        const ramp = p.elements[r.id];
+        if (!isRamp(ramp)) continue;
+        desenhar(classePisoAntiderrapanteDe(ramp), labelPoint(rampFootprint(r)), ramp, paint.ramp, -8);
+      }
+      if (simbolos) {
+        fills.push(...out.fills);
+        strokes.push(...out.strokes);
+        labels.push(...out.labels);
+      }
+    }
+  }
   // Guarda-corpos (decisao 0055): linhas do kernel Rust, no estilo da categoria de escadas.
   if (profile.stairs && input.guardaCorpo !== 'sem') addOps(guardaCorpoOps(p, input.levelId, ocultosDoGuardaCorpo(p, input.levelId, hidden, input.revealed, paint.railing.visible), theme, input.dark, paint.stair, view?.cutZ), paint.stair, !rp);
   // Lotes do nível (ficha P2): contorno, área edificável e texto dos lados, no estilo da categoria `lot`; só de planta (não entram em corte nem 3D).
