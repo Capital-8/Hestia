@@ -111,13 +111,21 @@ describe('face das placas: correções visuais', () => {
     expect(temDedoNoCentro).toBe(true);
   });
 
-  it('telefone de emergência: fone reconhecível em arco com as duas cápsulas', () => {
+  it('telefone de emergência: fone em diagonal, ouvido em cima à esquerda, bocal embaixo à direita e cabo curvo (não um arco de fone de ouvido)', () => {
     const formas = figuraDoConteudo('telefone_emergencia', tinta);
     const c = caixa(formas);
-    expect(c.x1 - c.x0).toBeGreaterThan(c.y1 - c.y0);
-    expect(c.y1).toBeGreaterThan(70);
-    expect(c.x0).toBeLessThan(12);
-    expect(c.x1).toBeGreaterThan(88);
+    // Ocupa o quadro (diagonal), com a mesma largura e altura aproximadas.
+    expect(Math.abs((c.x1 - c.x0) - (c.y1 - c.y0))).toBeLessThan(30);
+    const cabo = formas.find((f) => f.pontos.length > 30);
+    expect(cabo).toBeDefined();
+    const meioX = (c.x0 + c.x1) / 2;
+    const meioY = (c.y0 + c.y1) / 2;
+    const conchas = formas.filter((f) => f.pontos.length <= 8);
+    // Uma concha no canto superior esquerdo e outra no inferior direito.
+    expect(conchas.some((f) => { const cf = caixa([f]); return cf.x1 < meioX + 12 && cf.y0 > meioY - 12; })).toBe(true);
+    expect(conchas.some((f) => { const cf = caixa([f]); return cf.x0 > meioX - 12 && cf.y1 < meioY + 12; })).toBe(true);
+    // Nada de duas pernas simétricas penduradas (a leitura de fone de ouvido).
+    expect(conchas.some((f) => { const cf = caixa([f]); return cf.x0 < c.x0 + 6 && cf.y1 < c.y0 + 40; })).toBe(false);
   });
 
   it('proibido usar elevador: labareda com pontas curvas (não um castelo)', () => {
@@ -146,13 +154,17 @@ describe('face das placas: correções visuais', () => {
     expect(inicioRegistro - fimCarretel).toBeGreaterThan(10);
   });
 
-  it('mangotinho: suporte em esquadro baixo, sem haste vertical com barra superior lembrando P', () => {
+  it('mangotinho: carretel de frente (aros com furo, raios e cubo) sobre apoio baixo, com a mangueira saindo pelo lado', () => {
     const formas = figuraDoConteudo('mangotinho', tinta);
-    const lembraP = formas.some((f) => {
-      const cf = caixa([f]);
-      return cf.x1 - cf.x0 < 8 && cf.y1 - cf.y0 > 40;
-    });
-    expect(lembraP).toBe(false);
+    const aros = formas.filter((f) => (f.furos?.length ?? 0) > 0);
+    expect(aros.length).toBeGreaterThanOrEqual(2);
+    const maior = aros.map((f) => caixa([f])).sort((x, y) => (y.x1 - y.x0) - (x.x1 - x.x0))[0]!;
+    expect(maior.x1 - maior.x0).toBeGreaterThan(55);
+    // Raios do carretel: faixas longas e finas cruzando o centro.
+    expect(formas.filter((f) => f.pontos.length === 4 && Math.max(caixa([f]).x1 - caixa([f]).x0, caixa([f]).y1 - caixa([f]).y0) > 40).length).toBeGreaterThanOrEqual(2);
+    // Apoio baixo sob o carretel e mangueira à direita dele.
+    expect(formas.some((f) => caixa([f]).y1 < 28 && caixa([f]).x1 - caixa([f]).x0 > 30)).toBe(true);
+    expect(Math.max(...formas.map((f) => caixa([f]).x1))).toBeGreaterThan(maior.x1 + 4);
   });
 });
 
