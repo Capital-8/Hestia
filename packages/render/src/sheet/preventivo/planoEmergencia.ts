@@ -94,6 +94,34 @@ function quebrar(texto: string, tamanho: number, largura: number): string[] {
   return linhas;
 }
 
+/** Meio-lado do pictograma de cada marcador (mm de papel), com a folga que o texto deve guardar. */
+function meiaDoMarcador(tipo: TipoPictograma): number {
+  const lado = tipo === 'voceAqui' ? LADO * 1.2 : tipo === 'encontro' ? LADO * 1.6 : LADO;
+  return lado / 2 + 0.8;
+}
+
+/**
+ * Texto da planta (nome do ambiente) que cai sobre um marcador é empurrado para a esquerda dele, sem mexer no marcador.
+ * A caixa do texto é a mesma estimativa do desenho (larguraTexto); só textos na horizontal são tratados.
+ */
+function afastarTextosDosMarcadores(textos: Array<{ at: SheetPoint; text: string; sizeMm: number; rotation: number; center: boolean }>, marcas: Array<{ at: SheetPoint; meia: number }>): void {
+  for (const t of textos) {
+    if (t.rotation !== 0) continue;
+    const w = larguraTexto(t.text, t.sizeMm);
+    const x0 = t.center ? t.at.x - w / 2 : t.at.x;
+    const x1 = x0 + w;
+    const y0 = t.at.y;
+    const y1 = t.at.y + t.sizeMm;
+    for (const m of marcas) {
+      if (x1 < m.at.x - m.meia || x0 > m.at.x + m.meia || y1 < m.at.y - m.meia || y0 > m.at.y + m.meia) continue;
+      // à esquerda do marcador, na mesma altura: a rota de saída sai do marcador para a direita e para baixo
+      const fimX = m.at.x - m.meia - 0.6;
+      t.at = { x: t.center ? fimX - w / 2 : fimX - w, y: t.at.y };
+      break;
+    }
+  }
+}
+
 /** Rótulo com fundo branco junto de um ponto de papel (para "você está aqui" e "ponto de encontro"). */
 function etiqueta(out: ViewportParts, at: SheetPoint, texto: string, cor: string, abaixo: boolean): void {
   const tam = 2.3;
@@ -179,11 +207,14 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   };
   const coleta = coletar(p, levelId, aquiId);
   const out = emptyParts();
-  anexar(out, planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar));
+  const planta = planPartsOf(p, levelId, vpPlano, lang, planId, coleta.ocultar);
 
   const caixa = levelBox(p, levelId);
   const centro: Vec2 = caixa ? { x: (caixa.minX + caixa.maxX) / 2, y: (caixa.minY + caixa.maxY) / 2 } : { x: 0, y: 0 };
   const paraPapel = toPaper(vpPlano, viewMappingOf(vpPlano, centro));
+  // nomes de ambiente da planta saem por baixo dos marcadores que caem em cima deles
+  afastarTextosDosMarcadores(planta.texts, coleta.marcadores.map((m) => ({ at: paraPapel(m.pos), meia: meiaDoMarcador(m.tipo) })));
+  anexar(out, planta);
 
   // caminhos de saída (rotas de fuga do nível) e as saídas que elas marcam
   const rotas = rotasDoNivel(p, levelId);
