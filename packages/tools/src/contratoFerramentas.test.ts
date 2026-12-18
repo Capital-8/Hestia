@@ -79,6 +79,9 @@ const SEM_TRACADO = new Set([
   // no ambiente + Enter): não traçam polilinha, portanto ficam em SEM_TRACADO. `rotaFuga` (M98) traça polilinha pelo núcleo
   // comum e está em LINEARES. Bandeja e Interruptor seguem placeholders da M01, sem traçado.
   'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente',
+  // Vegetação (0.3.0): Planta e Trepadeira inserem com um clique (a parede é o hospedeiro); o Pincel pinta espalhamento
+  // por arraste ou fecha região/cerca por cliques. Nenhum cria elemento linear ou polilinha.
+  'planta', 'pincel', 'trepadeira',
 ]);
 
 function idsDoRegistro(): string[] {

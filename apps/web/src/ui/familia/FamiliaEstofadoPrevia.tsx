@@ -8,6 +8,7 @@ import {
 } from '@hestia/model';
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { COR_ESTOFADO_RESERVA } from './estofadoPreviaCores.ts';
 
 /*
  * Prévia 3D da almofada inflada: rasteriza a malha gerada com normais suaves e z-buffer num canvas pequeno, com o
@@ -35,7 +36,7 @@ export function corDoMaterialEstofado(material: string | undefined): string {
   const canonico = id === '' ? 'mat_estofado' : (APELIDOS_MATERIAL_CORPO[id] ?? id);
   const m = materialDoCatalogoUnico(canonico)
     ?? (MAPA_ACABAMENTOS[canonico] !== undefined ? materialDoAcabamento(MAPA_ACABAMENTOS[canonico]!) : undefined);
-  return m?.color ?? '#bfb7ab';
+  return m?.color ?? COR_ESTOFADO_RESERVA;
 }
 
 function hexParaRgb(hex: string, reserva: Rgb): Rgb {

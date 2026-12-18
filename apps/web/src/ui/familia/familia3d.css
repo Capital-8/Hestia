@@ -49,6 +49,8 @@
 /* Nome da parte sob o mouse (criador fácil): segue o ponteiro sem atrapalhar o clique. */
 .fam3d-parte-nome {
   position: absolute;
+  left: var(--left);
+  top: var(--top);
   z-index: 6;
   pointer-events: none;
   padding: 3px 8px;
