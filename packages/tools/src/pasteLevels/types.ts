@@ -31,6 +31,8 @@ export interface PasteIds {
   brises: Id[];
   /** Massas coladas (também fora do vínculo de andar-tipo: cada uma é um volume próprio). */
   masses: Id[];
+  /** Instâncias de componente coladas neste nível (fora do vínculo de andar-tipo: cada uma é uma cópia própria). */
+  components: Id[];
   /**
    * Terreno, regiões e lotes colados. Ficam FORA da ordem canônica e do vínculo de andar-tipo: o terreno tem cotas
    * absolutas e é um só para todos os níveis, então só o colar de UM nível o leva; o lote é 2D e vai a qualquer nível.

@@ -5,7 +5,7 @@ import {
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
 import { stairTypeId } from '../stairCommands.ts';
-import type { ClipBuffer, MintId } from '../clipboard.ts';
+import { pasteComponentsCommand, type ClipBuffer, type MintId } from '../clipboard.ts';
 import { cloneCategories, emptyPasteIds } from './categories.ts';
 import {
   addWarning, countOpenRooms, countOverlap, createDestResolver, emptySources, hasContent, linkCommandFor,
@@ -277,6 +277,13 @@ function buildLevel(
     sources.masses.push(m.id);
     const massa: Omit<Mass, 'order'> = { ...structuredClone(rest), id, levelId: destOf(m.levelId).levelId };
     commands.push({ type: 'addMass', mass: massa });
+  }
+
+  // Componentes: id novo no nível de destino, levando a família junto quando o projeto ainda não a tem.
+  const componentes = pasteComponentsCommand(p, clip, levelId, mint);
+  if (componentes) {
+    ids.components.push(...componentes.componentIds);
+    commands.push(componentes.command);
   }
 
   // Terreno e regiões (só no colar de um nível): cada região vai para o terreno NOVO; região sem o terreno no buffer fica no original.

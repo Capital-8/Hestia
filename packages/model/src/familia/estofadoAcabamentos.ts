@@ -153,9 +153,9 @@ export function adicionarAcabamentos(
         }
       }
     }
-    const comprimentoTraco = Math.max(0.0008, Math.min(0.008, p.pespontoPassoM * 0.45));
-    const larguraTraco = Math.max(0.0003, Math.min(0.0015, Math.min(p.larguraM, p.profundidadeM) * 0.002));
-    const alturaTraco = larguraTraco * 0.7;
+    const comprimentoTraco = Math.max(0.0015, Math.min(0.012, p.pespontoPassoM * 0.55));
+    const larguraTraco = Math.max(0.001, Math.min(0.0025, Math.min(p.larguraM, p.profundidadeM) * 0.004));
+    const alturaTraco = larguraTraco * 0.85;
     const adicionarTracos = (centros: Ponto3[], quantidade: number): void => {
       const q = centros.length;
       if (q < 3 || quantidade <= 0) return;

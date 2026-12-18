@@ -526,6 +526,7 @@ const PT = {
   tl_af_footing_axis: 'eixo da sapata',
   tl_af_footing_axis_sec: 'eixo secundário da sapata',
   tl_af_footing_face: 'face da sapata',
+  tl_af_component_axis: 'eixo do componente',
 
   tl_sec_top: 'topo',
   tl_sec_sill: 'peitoril',
@@ -1699,6 +1700,7 @@ const EN: Record<DictKey, string> = {
   tl_af_footing_axis: 'footing axis',
   tl_af_footing_axis_sec: 'secondary footing axis',
   tl_af_footing_face: 'footing face',
+  tl_af_component_axis: 'component axis',
 
   tl_sec_top: 'top',
   tl_sec_sill: 'sill',
@@ -2946,6 +2948,7 @@ const ES: Record<DictKey, string> = {
   tl_af_footing_axis: 'eje de la zapata',
   tl_af_footing_axis_sec: 'eje secundario de la zapata',
   tl_af_footing_face: 'cara de la zapata',
+  tl_af_component_axis: 'eje del componente',
 
   tl_sec_top: 'parte superior',
   tl_sec_sill: 'antepecho',
@@ -4099,6 +4102,7 @@ const DE: Record<DictKey, string> = {
   tl_af_footing_axis: 'Fundamentachse',
   tl_af_footing_axis_sec: 'sekundäre Fundamentachse',
   tl_af_footing_face: 'Fundamentfläche',
+  tl_af_component_axis: 'Komponentenachse',
 
   tl_sec_top: 'Oberkante',
   tl_sec_sill: 'Brüstung',
@@ -5274,6 +5278,7 @@ const FR: Record<DictKey, string> = {
   tl_af_footing_axis: 'axe de la semelle',
   tl_af_footing_axis_sec: 'axe secondaire de la semelle',
   tl_af_footing_face: 'face de la semelle',
+  tl_af_component_axis: 'axe du composant',
 
   tl_sec_top: 'haut',
   tl_sec_sill: 'appui',
@@ -6453,6 +6458,7 @@ const IT: Record<DictKey, string> = {
   tl_af_footing_axis: 'asse del plinto',
   tl_af_footing_axis_sec: 'asse secondario del plinto',
   tl_af_footing_face: 'faccia del plinto',
+  tl_af_component_axis: 'asse del componente',
 
   tl_sec_top: 'sommità',
   tl_sec_sill: 'davanzale',
@@ -7632,6 +7638,7 @@ const PL: Record<DictKey, string> = {
   tl_af_footing_axis: 'oś stopy fundamentowej',
   tl_af_footing_axis_sec: 'oś pomocnicza stopy fundamentowej',
   tl_af_footing_face: 'krawędź stopy fundamentowej',
+  tl_af_component_axis: 'oś komponentu',
 
   tl_sec_top: 'góra',
   tl_sec_sill: 'parapet',

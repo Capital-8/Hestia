@@ -33,14 +33,8 @@ export const VINCO_VIVO = 99;
 export const LIMITE_FACES_CONTROLE = 4096;
 export const LIMITE_FACES_FINAL = 100_000;
 
-export function chaveAresta(a: number, b: number): string {
-  return a < b ? `${a}-${b}` : `${b}-${a}`;
-}
-
-export function lerChave(chave: string): [number, number] | null {
-  const m = /^(\d+)-(\d+)$/.exec(chave);
-  return m === null ? null : [Number(m[1]), Number(m[2])];
-}
+export function chaveAresta(a: number, b: number): string { return a < b ? `${a}-${b}` : `${b}-${a}`; }
+export function lerChave(chave: string): [number, number] | null { const m = /^(\d+)-(\d+)$/.exec(chave); return m === null ? null : [Number(m[1]), Number(m[2])]; }
 
 export function clonarMalha(m: MalhaControle): MalhaControle {
   return {
@@ -52,9 +46,7 @@ export function clonarMalha(m: MalhaControle): MalhaControle {
 }
 
 /** Material da face `i` ('' = o do corpo). */
-export function materialDaFace(m: MalhaControle, i: number): string {
-  return m.materiais?.[i] ?? '';
-}
+export function materialDaFace(m: MalhaControle, i: number): string { return m.materiais?.[i] ?? ''; }
 
 /** Lista de materiais alinhada às faces (cria com '' se ainda não existia). */
 export function materiaisAlinhados(m: MalhaControle): string[] {
@@ -86,13 +78,8 @@ export function caixaControle(): MalhaControle {
   };
 }
 
-export function numeroDeVertices(m: MalhaControle): number {
-  return Math.floor(m.vertices.length / 3);
-}
-
-export function posicao(m: MalhaControle, i: number): Vec3 {
-  return [m.vertices[i * 3] ?? 0, m.vertices[i * 3 + 1] ?? 0, m.vertices[i * 3 + 2] ?? 0];
-}
+export function numeroDeVertices(m: MalhaControle): number { return Math.floor(m.vertices.length / 3); }
+export function posicao(m: MalhaControle, i: number): Vec3 { return [m.vertices[i * 3] ?? 0, m.vertices[i * 3 + 1] ?? 0, m.vertices[i * 3 + 2] ?? 0]; }
 
 /** Normal NÃO normalizada (vetor de Newell, módulo = 2 × área) da face, com os vértices na escala `esc`. */
 export function normalDaFace(m: MalhaControle, face: readonly number[], esc: Vec3 = [1, 1, 1]): Vec3 {
@@ -122,8 +109,7 @@ function unitario(v: Vec3): Vec3 {
 
 /** Normal unitária (para fora) da face na escala `esc`. */
 export function normalUnitariaDaFace(m: MalhaControle, indiceFace: number, esc: Vec3 = [1, 1, 1]): Vec3 {
-  const f = m.faces[indiceFace];
-  return f === undefined ? [0, 0, 1] : unitario(normalDaFace(m, f, esc));
+  const f = m.faces[indiceFace]; return f === undefined ? [0, 0, 1] : unitario(normalDaFace(m, f, esc));
 }
 
 /** Vértices (sem repetir, em ordem crescente) tocados pela seleção. */
@@ -444,6 +430,21 @@ export function triangulosDaMalha(m: MalhaControle, esc: Vec3, anguloSuaveGraus 
       else l.push(fi);
     }
   });
+  // Arestas vincadas separam as normais mesmo quando o ângulo entre as faces é pequeno: o vinco continua vivo.
+  const paresVincados = new Set<string>();
+  if (m.vincos !== undefined) {
+    const arestas = mapaDeArestas(m);
+    for (const [chave, valor] of Object.entries(m.vincos)) {
+      const info = valor > 0 ? arestas.get(chave) : undefined;
+      if (info === undefined) continue;
+      for (let i = 0; i < info.faces.length; i++)
+        for (let j = i + 1; j < info.faces.length; j++) {
+          const a = info.faces[i]!;
+          const b = info.faces[j]!;
+          paresVincados.add(a < b ? `${a}-${b}` : `${b}-${a}`);
+        }
+    }
+  }
   const positions: number[] = [];
   const normals: number[] = [];
   const indices: number[] = [];
@@ -457,7 +458,10 @@ export function triangulosDaMalha(m: MalhaControle, esc: Vec3, anguloSuaveGraus 
       for (const g of facesDoVertice.get(v) ?? []) {
         const a = unit[fi]!;
         const b = unit[g]!;
-        if (g === fi || a[0] * b[0] + a[1] * b[1] + a[2] * b[2] >= limiteCos) n = [n[0] + normais[g]![0], n[1] + normais[g]![1], n[2] + normais[g]![2]];
+        const par = fi < g ? `${fi}-${g}` : `${g}-${fi}`;
+        if (g === fi || (!paresVincados.has(par) && a[0] * b[0] + a[1] * b[1] + a[2] * b[2] >= limiteCos)) {
+          n = [n[0] + normais[g]![0], n[1] + normais[g]![1], n[2] + normais[g]![2]];
+        }
       }
       const u = Math.hypot(n[0], n[1], n[2]) > 1e-12 ? unitario(n) : unit[fi]!;
       normals.push(u[0], u[1], u[2]);

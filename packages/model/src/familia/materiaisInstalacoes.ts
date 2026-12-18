@@ -80,6 +80,7 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   comp_placa_preto: 'comp_placa_preto',
   comp_placa_claro_foto: 'comp_placa_claro_foto',
   comp_placa_claro_ilum: 'comp_placa_claro_ilum',
+  mat_estofado: 'comp_offwhite',
 };
 
 /** Opções do seletor de material do corpo no editor: apelido de família, nome e cor (para a amostra). */

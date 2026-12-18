@@ -1,3 +1,13 @@
+import {
+  PT_CAPITONE_GERADORES,
+  EN_CAPITONE_GERADORES,
+  ES_CAPITONE_GERADORES,
+  DE_CAPITONE_GERADORES,
+  FR_CAPITONE_GERADORES,
+  IT_CAPITONE_GERADORES,
+  PL_CAPITONE_GERADORES,
+} from './familiasGeradoresCapitone.ts';
+
 /**
  * Textos dos geradores paramétricos de móveis (0.2.9): alça de parâmetro, "Refazer estofado" e o gerador de estofado
  * inflado (0.3.0). Paridade nos sete idiomas pelo tipo do dicionário de `familias.ts`.
@@ -16,6 +26,8 @@ export const PT_GERADORES = {
   fam_est_preset_travesseiro: 'Travesseiro',
   fam_est_preset_colchao: 'Colchão',
   fam_est_preset_pufe: 'Pufe redondo',
+  fam_est_preset_cabeceira_capitone: 'Cabeceira capitonê',
+  fam_est_preset_assento_capitone: 'Assento com botões',
   fam_est_nome: 'Nome',
   fam_est_contorno: 'Contorno',
   fam_est_contorno_retangulo: 'Retângulo',
@@ -57,6 +69,7 @@ export const PT_GERADORES = {
   fam_est_pesponto_dica: 'Traços curtos ao longo das costuras, como geometria leve',
   fam_est_pesponto_passo: 'Passo do pesponto (mm)',
   fam_est_pesponto_material: 'Material do pesponto',
+  ...PT_CAPITONE_GERADORES,
 };
 
 type D = Record<keyof typeof PT_GERADORES, string>;
@@ -74,6 +87,8 @@ export const EN_GERADORES: D = {
   fam_est_preset_travesseiro: 'Pillow',
   fam_est_preset_colchao: 'Mattress',
   fam_est_preset_pufe: 'Round pouf',
+  fam_est_preset_cabeceira_capitone: 'Button-tufted headboard',
+  fam_est_preset_assento_capitone: 'Buttoned seat',
   fam_est_nome: 'Name',
   fam_est_contorno: 'Outline',
   fam_est_contorno_retangulo: 'Rectangle',
@@ -115,6 +130,7 @@ export const EN_GERADORES: D = {
   fam_est_pesponto_dica: 'Short dashes along the seams as lightweight geometry',
   fam_est_pesponto_passo: 'Topstitching pitch (mm)',
   fam_est_pesponto_material: 'Topstitching material',
+  ...EN_CAPITONE_GERADORES,
 };
 
 export const ES_GERADORES: D = {
@@ -130,6 +146,8 @@ export const ES_GERADORES: D = {
   fam_est_preset_travesseiro: 'Almohada',
   fam_est_preset_colchao: 'Colchón',
   fam_est_preset_pufe: 'Puf redondo',
+  fam_est_preset_cabeceira_capitone: 'Cabecero capitoné',
+  fam_est_preset_assento_capitone: 'Asiento con botones',
   fam_est_nome: 'Nombre',
   fam_est_contorno: 'Contorno',
   fam_est_contorno_retangulo: 'Rectángulo',
@@ -171,6 +189,7 @@ export const ES_GERADORES: D = {
   fam_est_pesponto_dica: 'Trazos cortos a lo largo de las costuras, como geometría ligera',
   fam_est_pesponto_passo: 'Paso del pespunte (mm)',
   fam_est_pesponto_material: 'Material del pespunte',
+  ...ES_CAPITONE_GERADORES,
 };
 
 export const DE_GERADORES: D = {
@@ -186,6 +205,8 @@ export const DE_GERADORES: D = {
   fam_est_preset_travesseiro: 'Kopfkissen',
   fam_est_preset_colchao: 'Matratze',
   fam_est_preset_pufe: 'Runder Pouf',
+  fam_est_preset_cabeceira_capitone: 'Geknöpftes Kopfteil',
+  fam_est_preset_assento_capitone: 'Sitzkissen mit Knöpfen',
   fam_est_nome: 'Name',
   fam_est_contorno: 'Umriss',
   fam_est_contorno_retangulo: 'Rechteck',
@@ -227,6 +248,7 @@ export const DE_GERADORES: D = {
   fam_est_pesponto_dica: 'Kurze Striche entlang der Nähte als leichte Geometrie',
   fam_est_pesponto_passo: 'Stichabstand (mm)',
   fam_est_pesponto_material: 'Zierstichmaterial',
+  ...DE_CAPITONE_GERADORES,
 };
 
 export const FR_GERADORES: D = {
@@ -242,6 +264,8 @@ export const FR_GERADORES: D = {
   fam_est_preset_travesseiro: 'Oreiller',
   fam_est_preset_colchao: 'Matelas',
   fam_est_preset_pufe: 'Pouf rond',
+  fam_est_preset_cabeceira_capitone: 'Tête de lit capitonnée',
+  fam_est_preset_assento_capitone: 'Assise à boutons',
   fam_est_nome: 'Nom',
   fam_est_contorno: 'Contour',
   fam_est_contorno_retangulo: 'Rectangle',
@@ -283,6 +307,7 @@ export const FR_GERADORES: D = {
   fam_est_pesponto_dica: 'Courts traits le long des coutures, en géométrie légère',
   fam_est_pesponto_passo: 'Pas de la surpiqûre (mm)',
   fam_est_pesponto_material: 'Matériau de la surpiqûre',
+  ...FR_CAPITONE_GERADORES,
 };
 
 export const IT_GERADORES: D = {
@@ -298,6 +323,8 @@ export const IT_GERADORES: D = {
   fam_est_preset_travesseiro: 'Cuscino',
   fam_est_preset_colchao: 'Materasso',
   fam_est_preset_pufe: 'Pouf rotondo',
+  fam_est_preset_cabeceira_capitone: 'Testiera capitonné',
+  fam_est_preset_assento_capitone: 'Seduta con bottoni',
   fam_est_nome: 'Nome',
   fam_est_contorno: 'Contorno',
   fam_est_contorno_retangulo: 'Rettangolo',
@@ -339,6 +366,7 @@ export const IT_GERADORES: D = {
   fam_est_pesponto_dica: 'Trattini corti lungo le cuciture, come geometria leggera',
   fam_est_pesponto_passo: 'Passo dell’impuntura (mm)',
   fam_est_pesponto_material: 'Materiale dell’impuntura',
+  ...IT_CAPITONE_GERADORES,
 };
 
 export const PL_GERADORES: D = {
@@ -354,6 +382,8 @@ export const PL_GERADORES: D = {
   fam_est_preset_travesseiro: 'Poduszka',
   fam_est_preset_colchao: 'Materac',
   fam_est_preset_pufe: 'Okrągły puf',
+  fam_est_preset_cabeceira_capitone: 'Wezgłowie tapicerowane',
+  fam_est_preset_assento_capitone: 'Siedzisko z guzikami',
   fam_est_nome: 'Nazwa',
   fam_est_contorno: 'Kontur',
   fam_est_contorno_retangulo: 'Prostokąt',
@@ -395,4 +425,5 @@ export const PL_GERADORES: D = {
   fam_est_pesponto_dica: 'Krótkie kreski wzdłuż szwów jako lekka geometria',
   fam_est_pesponto_passo: 'Skok pikowania (mm)',
   fam_est_pesponto_material: 'Materiał pikowania',
+  ...PL_CAPITONE_GERADORES,
 };

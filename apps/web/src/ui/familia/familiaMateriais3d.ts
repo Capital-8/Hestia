@@ -1,5 +1,6 @@
 import {
   ACABAMENTOS_MOVEIS,
+  APELIDOS_MATERIAL_CORPO,
   CATALOGO_PADRAO,
   MAPA_MATERIAL_PECA,
   MATERIAIS_PACOTE_MOVEIS,
@@ -75,6 +76,14 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
   for (const [apelido, acabamento] of Object.entries(MAPA_MATERIAL_PECA)) {
     const cor = cores[acabamento];
     if (cor !== undefined) cores[apelido] = cor;
+    const visual = porId.get(acabamento);
+    if (visual !== undefined && !porId.has(apelido)) porId.set(apelido, { ...visual, id: apelido });
+  }
+  for (const [apelido, canonico] of Object.entries(APELIDOS_MATERIAL_CORPO)) {
+    const cor = cores[canonico];
+    if (cor !== undefined) cores[apelido] = cor;
+    const visual = porId.get(canonico);
+    if (visual !== undefined && !porId.has(apelido)) porId.set(apelido, { ...visual, id: apelido });
   }
 
   return {
