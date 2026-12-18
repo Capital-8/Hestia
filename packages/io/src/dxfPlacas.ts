@@ -2,7 +2,7 @@ import {
   ambientePlaca,
   dadosPlacaDesenho,
   desenharPlacaPlanta,
-  ehFamiliaPlacaParametrica,
+  ehFamiliaPlacaDePlanta,
   itensLegendaPreventivo,
   vaoDaPortaDaPlaca,
   type Component,
@@ -61,7 +61,7 @@ export function dxfPlacaEntities(p: Project, levelId: Id, opcoes: OpcoesDxfPlaca
   const out: DxfDocEntity[] = [];
   for (const comp of componentes) {
     const familia = p.componentFamilies?.[comp.familyId];
-    if (!ehFamiliaPlacaParametrica(familia)) continue;
+    if (!ehFamiliaPlacaDePlanta(familia)) continue;
     const dados = dadosPlacaDesenho(familia!, ambientePlaca(familia!, comp.typeId, comp.values), lang);
     if (!dados) continue;
     const vaoPorta = vaoDaPortaDaPlaca(p, comp);

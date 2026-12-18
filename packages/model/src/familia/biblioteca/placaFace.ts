@@ -5,12 +5,14 @@
  */
 import type { Lang } from '../../i18n.ts';
 import { CORES_PLACA } from './placaFaceCores.ts';
-import { figuraDoConteudo, setaDaSaida, direcaoSaida, type TintaFigura } from './placaFaceFiguras.ts';
+import type { TintaFigura } from './placaFaceFiguras.ts';
 import { normalizarTextoPlaca } from './placaFaceFonte.ts';
-import { ajustarTexto } from './placaFaceTextoLay.ts';
-import { ajustarFormas, type CaixaFace } from './placaFaceGeom.ts';
+import type { CaixaFace } from './placaFaceGeom.ts';
+import { layoutDaPlaca } from './placaFaceLayout.ts';
 import {
   CONTEUDOS_PLACA,
+  type ConteudoFace,
+  type ConteudoFaceEmergencia,
   type ConteudoPlaca,
   type FacePlaca,
   type FormaFace,
@@ -21,12 +23,15 @@ import {
 
 export { CORES_PLACA } from './placaFaceCores.ts';
 export {
+  CONTEUDOS_FACE_EMERGENCIA,
   CONTEUDOS_PLACA,
   FACES_PLACA,
   MONTAGENS_PLACA,
   MODOS_FACE,
   MODOS_PLANTA_PLACA,
   TECNOLOGIAS_FACE,
+  type ConteudoFace,
+  type ConteudoFaceEmergencia,
   type ConteudoPlaca,
   type FaceDaPlaca,
   type FacePlaca,
@@ -39,6 +44,7 @@ export {
   type TecnologiaFace,
 } from './placaFaceTipos.ts';
 export { temGlifoPlaca } from './placaFaceFonte.ts';
+export { FRACAO_MOLDURA_PLACA, temMolduraClara } from './placaFaceLayout.ts';
 
 /** Tamanhos padrão de mercado (mm) oferecidos pelo painel e pelos tipos. */
 export const TAMANHOS_PADRAO_PLACA = [
@@ -54,7 +60,7 @@ export const TAMANHOS_PADRAO_PLACA = [
 ] as const;
 
 export interface OpcoesFacePlaca {
-  conteudo: ConteudoPlaca;
+  conteudo: ConteudoFace;
   modo: ModoFace;
   texto?: string;
   /** Segunda linha opcional (idioma adicional), menor que a principal. */
@@ -72,6 +78,8 @@ export interface OpcoesFacePlaca {
 
 export interface PartesFacePlaca {
   face: FacePlaca;
+  /** Camada de baixo: moldura clara e quadros claros (vêm antes das figuras e das palavras em `face.formas`). */
+  moldura: FormaFace[];
   figura: FormaFace[];
   texto: FormaFace[];
   texto2: FormaFace[];
@@ -92,6 +100,7 @@ function textos(pt: string, en: string, es: string, de: string, fr: string, it: 
 const SAIDA = textos('SAÍDA', 'EXIT', 'SALIDA', 'AUSGANG', 'SORTIE', 'USCITA', 'WYJŚCIE');
 
 const TEXTOS_POR_CONTEUDO: Record<ConteudoPlaca, TextoPorIdioma> = {
+  saida_sem_seta: SAIDA,
   saida_direita: SAIDA,
   saida_diag_sup_dir: SAIDA,
   saida_cima: SAIDA,
@@ -102,6 +111,8 @@ const TEXTOS_POR_CONTEUDO: Record<ConteudoPlaca, TextoPorIdioma> = {
   saida_diag_inf_dir: SAIDA,
   saida_escada_subindo: SAIDA,
   saida_escada_descendo: SAIDA,
+  saida_escada_subindo_esq: SAIDA,
+  saida_escada_descendo_esq: SAIDA,
   extintor: textos('EXTINTOR', 'FIRE EXTINGUISHER', 'EXTINTOR', 'FEUERLÖSCHER', 'EXTINCTEUR', 'ESTINTORE', 'GAŚNICA'),
   mangotinho: textos('MANGOTINHO', 'HOSE REEL', 'MANGUERA', 'SCHLAUCHHASPEL', 'ROBINET D\'INCENDIE', 'NASPO', 'WĄŻ POŻARNICZY'),
   abrigo_hidrante: textos(
@@ -113,15 +124,16 @@ const TEXTOS_POR_CONTEUDO: Record<ConteudoPlaca, TextoPorIdioma> = {
     'CASSETTA IDRANTE',
     'SZAFA HYDRANTOWA',
   ),
+  hidrante: textos('HIDRANTE', 'HYDRANT', 'HIDRANTE', 'HYDRANT', 'HYDRANT', 'IDRANTE', 'HYDRANT'),
   alarme_sonoro: textos('ALARME SONORO', 'SOUNDER', 'ALARMA SONORA', 'SIGNALGEBER', 'ALARME SONORE', 'ALLARME SONORO', 'ALARM AKUSTYCZNY'),
   acionador_alarme: textos(
-    'ACIONADOR DE ALARME',
-    'MANUAL CALL POINT',
-    'PULSADOR DE ALARMA',
-    'BRANDMELDER',
-    'DÉCLENCHEUR MANUEL',
-    'PULSANTE DI ALLARME',
-    'RĘCZNY PRZYCISK ALARMOWY',
+    'ALARME DE INCÊNDIO',
+    'FIRE ALARM',
+    'ALARMA DE INCENDIO',
+    'FEUERALARM',
+    'ALARME INCENDIE',
+    'ALLARME ANTINCENDIO',
+    'ALARM POŻAROWY',
   ),
   telefone_emergencia: textos(
     'TELEFONE DE EMERGÊNCIA',
@@ -153,6 +165,23 @@ const TEXTOS_POR_CONTEUDO: Record<ConteudoPlaca, TextoPorIdioma> = {
   ),
 };
 
+const TEXTOS_FACE_EMERGENCIA: Record<ConteudoFaceEmergencia, TextoPorIdioma> = {
+  voce_aqui: textos('VOCÊ ESTÁ AQUI', 'YOU ARE HERE', 'USTED ESTÁ AQUÍ', 'SIE SIND HIER', 'VOUS ÊTES ICI', 'VOI SIETE QUI', 'TU JESTEŚ TUTAJ'),
+  ponto_encontro: textos(
+    'PONTO DE ENCONTRO',
+    'ASSEMBLY POINT',
+    'PUNTO DE ENCUENTRO',
+    'SAMMELPLATZ',
+    'POINT DE RASSEMBLEMENT',
+    'PUNTO DI RACCOLTA',
+    'MIEJSCE ZBIÓRKI',
+  ),
+};
+
+function ehConteudoEmergencia(conteudo: ConteudoFace): conteudo is ConteudoFaceEmergencia {
+  return conteudo === 'voce_aqui' || conteudo === 'ponto_encontro';
+}
+
 const IDIOMAS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
 
 function transporTextos(): Record<Lang, Record<ConteudoPlaca, string>> {
@@ -168,12 +197,13 @@ function transporTextos(): Record<Lang, Record<ConteudoPlaca, string>> {
 /** Textos padrão por idioma e por conteúdo; `texto` informado pelo usuário substitui o padrão. */
 export const TEXTOS_PADRAO_PLACA: Record<Lang, Record<ConteudoPlaca, string>> = transporTextos();
 
-export function textoPadraoPlaca(conteudo: ConteudoPlaca, lang: Lang): string {
+export function textoPadraoPlaca(conteudo: ConteudoFace, lang: Lang): string {
+  if (ehConteudoEmergencia(conteudo)) return TEXTOS_FACE_EMERGENCIA[conteudo][lang];
   return TEXTOS_PADRAO_PLACA[lang][conteudo];
 }
 
 /** Direção da seta (derivada do conteúdo) para a combinação da legenda e o quantitativo. */
-export function setaDaPlaca(conteudo: ConteudoPlaca): SetaPlaca {
+export function setaDaPlaca(conteudo: ConteudoFace): SetaPlaca {
   switch (conteudo) {
     case 'saida_direita': return 'direita';
     case 'saida_diag_sup_dir': return 'diag_sup_dir';
@@ -185,12 +215,14 @@ export function setaDaPlaca(conteudo: ConteudoPlaca): SetaPlaca {
     case 'saida_diag_inf_dir': return 'diag_inf_dir';
     case 'saida_escada_subindo': return 'escada_subindo';
     case 'saida_escada_descendo': return 'escada_descendo';
+    case 'saida_escada_subindo_esq': return 'escada_subindo_esq';
+    case 'saida_escada_descendo_esq': return 'escada_descendo_esq';
     default: return null;
   }
 }
 
 /** Aviso (não bloqueio): projeto em português com o texto principal de saída em outra língua. */
-export function avisoIdiomaTextoPlaca(conteudo: ConteudoPlaca, texto: string | undefined, lang: Lang): boolean {
+export function avisoIdiomaTextoPlaca(conteudo: ConteudoFace, texto: string | undefined, lang: Lang): boolean {
   if (lang !== 'pt' || !conteudo.startsWith('saida_')) return false;
   const informado = texto === undefined ? '' : normalizarTextoPlaca(texto).trim();
   if (informado === '') return false;
@@ -199,7 +231,15 @@ export function avisoIdiomaTextoPlaca(conteudo: ConteudoPlaca, texto: string | u
   return IDIOMAS.some((l) => l !== 'pt' && normalizarTextoPlaca(textoPadraoPlaca(conteudo, l)).trim() === informado);
 }
 
-function esquemaCores(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace, modo: ModoFace): { corFundo: string; tinta: TintaFigura } {
+function esquemaCores(conteudo: ConteudoFace, tecnologia: TecnologiaFace, modo: ModoFace): { corFundo: string; tinta: TintaFigura } {
+  if (conteudo === 'voce_aqui') {
+    const corFundo = tecnologia === 'iluminada' ? CORES_PLACA.claroIluminada : CORES_PLACA.branco;
+    return { corFundo, tinta: { cor: CORES_PLACA.preto, fundo: corFundo, proibicao: CORES_PLACA.vermelho } };
+  }
+  if (conteudo === 'ponto_encontro') {
+    const claro = tecnologia === 'iluminada' ? CORES_PLACA.claroIluminada : CORES_PLACA.claroFotoluminescente;
+    return { corFundo: CORES_PLACA.verde, tinta: { cor: claro, fundo: CORES_PLACA.verde, proibicao: CORES_PLACA.vermelho } };
+  }
   const claro = tecnologia === 'iluminada' ? CORES_PLACA.claroIluminada : CORES_PLACA.claroFotoluminescente;
   if (conteudo.startsWith('saida_')) {
     if (modo === 'texto' && tecnologia === 'iluminada') {
@@ -228,65 +268,6 @@ function esquemaCores(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace, modo:
   return {
     corFundo: CORES_PLACA.vermelho,
     tinta: { cor: claro, fundo: CORES_PLACA.vermelho, proibicao: CORES_PLACA.vermelho },
-  };
-}
-
-function figuraNaEsquerda(conteudo: ConteudoPlaca): boolean {
-  return conteudo === 'saida_esquerda' || conteudo === 'saida_diag_sup_esq' || conteudo === 'saida_diag_inf_esq';
-}
-
-interface RegioesFace {
-  figura?: CaixaFace;
-  texto?: CaixaFace;
-  seta?: CaixaFace;
-}
-
-function regioesFace(
-  conteudo: ConteudoPlaca,
-  modo: ModoFace,
-  largura: number,
-  altura: number,
-  prioridadeTexto = false,
-): RegioesFace {
-  const m = Math.min(largura, altura) * (prioridadeTexto ? 0.04 : 0.06);
-  const interno: CaixaFace = { x0: m, y0: m, x1: largura - m, y1: altura - m };
-  if (modo === 'figura') return { figura: interno };
-  if (modo === 'texto') {
-    if (conteudo.startsWith('saida_') && direcaoSaida(conteudo) !== null) {
-      const innerH = interno.y1 - interno.y0;
-      const gap = innerH * 0.07;
-      const setaH = innerH * 0.28;
-      return {
-        texto: { x0: interno.x0, y0: interno.y0 + setaH + gap, x1: interno.x1, y1: interno.y1 },
-        seta: { x0: interno.x0, y0: interno.y0, x1: interno.x1, y1: interno.y0 + setaH },
-      };
-    }
-    return { texto: interno };
-  }
-
-  const gap = Math.min(largura, altura) * (prioridadeTexto ? 0.025 : 0.035);
-  const innerW = interno.x1 - interno.x0;
-  const innerH = interno.y1 - interno.y0;
-  if (largura >= altura * 1.15) {
-    const fracFigura = prioridadeTexto ? 0.36 : 0.45;
-    const figW = (innerW - gap) * fracFigura;
-    const txtW = (innerW - gap) * (1 - fracFigura);
-    if (figuraNaEsquerda(conteudo)) {
-      return {
-        figura: { x0: interno.x0, y0: interno.y0, x1: interno.x0 + figW, y1: interno.y1 },
-        texto: { x0: interno.x0 + figW + gap, y0: interno.y0, x1: interno.x1, y1: interno.y1 },
-      };
-    }
-    return {
-      texto: { x0: interno.x0, y0: interno.y0, x1: interno.x0 + txtW, y1: interno.y1 },
-      figura: { x0: interno.x0 + txtW + gap, y0: interno.y0, x1: interno.x1, y1: interno.y1 },
-    };
-  }
-  const figH = (innerH - gap) * (prioridadeTexto ? 0.42 : 0.5);
-  const txtH = innerH - gap - figH;
-  return {
-    figura: { x0: interno.x0, y0: interno.y1 - figH, x1: interno.x1, y1: interno.y1 },
-    texto: { x0: interno.x0, y0: interno.y0, x1: interno.x1, y1: interno.y0 + txtH },
   };
 }
 
@@ -334,54 +315,34 @@ function chaveFacePlaca(opcoes: OpcoesFacePlaca): string {
 }
 
 /** Cor de fundo da face para o modo/conteúdo/tecnologia, sem calcular as formas. */
-export function corFundoPlaca(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace, modo: ModoFace): string {
+export function corFundoPlaca(conteudo: ConteudoFace, tecnologia: TecnologiaFace, modo: ModoFace): string {
   return esquemaCores(conteudo, tecnologia, modo).corFundo;
 }
 
-/** Monta a face e devolve separadamente as formas da figura e as do texto (para conferência). */
+/** Monta a face e devolve separadamente a moldura, as formas da figura e as do texto (para conferência). */
 function calcularFacePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   const { conteudo, modo, lang, largura, altura, tecnologia } = opcoes;
   if (!(largura > 0) || !(altura > 0)) throw new Error('dimensões da placa devem ser positivas');
   const { corFundo, tinta } = esquemaCores(conteudo, tecnologia, modo);
-  const prioridadeTexto = opcoes.prioridadeTexto === true;
-  const regioes = regioesFace(conteudo, modo, largura, altura, prioridadeTexto);
-
-  let figura: FormaFace[] = [];
-  if (regioes.seta) {
-    figura = ajustarFormas(setaDaSaida(conteudo, tinta.cor), regioes.seta);
-  } else if (regioes.figura) {
-    figura = ajustarFormas(figuraDoConteudo(conteudo, tinta), regioes.figura);
-  }
-
-  let texto: FormaFace[] = [];
-  let texto2: FormaFace[] = [];
-  let escalaTexto: number | undefined;
-  let linhasTexto: string[] | undefined;
-  if (regioes.texto) {
-    const escolhido = opcoes.texto !== undefined && opcoes.texto.trim() !== '' ? opcoes.texto : textoPadraoPlaca(conteudo, lang);
-    const ajuste = ajustarTexto(escolhido, opcoes.texto2, tinta.cor, regioes.texto, altura, prioridadeTexto);
-    texto = ajuste.principal;
-    texto2 = ajuste.segunda;
-    escalaTexto = ajuste.escala;
-    linhasTexto = ajuste.linhas;
-  }
-
+  const texto = opcoes.texto !== undefined && opcoes.texto.trim() !== '' ? opcoes.texto : textoPadraoPlaca(conteudo, lang);
+  const camadas = layoutDaPlaca({
+    conteudo,
+    modo,
+    tecnologia,
+    largura,
+    altura,
+    tinta,
+    texto,
+    ...(opcoes.texto2 !== undefined ? { texto2: opcoes.texto2 } : {}),
+    prioridadeTexto: opcoes.prioridadeTexto === true,
+  });
   const face: FacePlaca = {
     largura,
     altura,
     corFundo,
-    formas: [...figura, ...texto, ...texto2],
+    formas: [...camadas.moldura, ...camadas.figura, ...camadas.texto, ...camadas.texto2],
   };
-  return {
-    face,
-    figura,
-    texto,
-    texto2,
-    caixaFigura: regioes.figura ?? regioes.seta,
-    caixaTexto: regioes.texto,
-    escalaTexto,
-    linhasTexto,
-  };
+  return { face, ...camadas };
 }
 
 /** Monta (ou reaproveita do cache por parâmetros) a face e suas partes separadas. */

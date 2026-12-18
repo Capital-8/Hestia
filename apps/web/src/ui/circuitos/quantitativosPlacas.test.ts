@@ -8,7 +8,7 @@ function cena(): Project {
   p.componentFamilies = { [f.id]: f };
   const c = (id: string, order: number, values: Component['values'] = {}): Component => ({
     id, kind: 'component', familyId: f.id, typeId: 'p300', levelId: p.levels[0]!.id,
-    order, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: id, values,
+    order, x: 0, y: 0, z: 0, rotation: 0, mirrored: false, mark: id, values: { conteudo: 'saida_direita', ...values },
   });
   p.elements.p1 = c('p1', 1);
   p.elements.p2 = c('p2', 2);

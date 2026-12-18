@@ -18,7 +18,7 @@ const DIMENSOES: Readonly<Record<string, readonly [number, number]>> = {
   fam_inc_placa_saida: [300, 150],
   fam_inc_placa_extintor: [200, 200],
   fam_inc_placa_hidrante: [200, 200],
-  fam_inc_placa_alarme: [200, 200],
+  fam_inc_placa_alarme: [200, 280],
   fam_inc_placa_seta: [300, 150],
 };
 
@@ -45,7 +45,7 @@ const TIPOS: Readonly<Record<string, ReadonlyArray<readonly [string, number, num
   fam_inc_placa_saida: [['p300', 300, 150], ['p400', 400, 200]],
   fam_inc_placa_extintor: [['padrao', 200, 200]],
   fam_inc_placa_hidrante: [['padrao', 200, 200]],
-  fam_inc_placa_alarme: [['padrao', 200, 200]],
+  fam_inc_placa_alarme: [['padrao', 200, 280]],
   fam_inc_placa_seta: [['p300', 300, 150]],
 };
 

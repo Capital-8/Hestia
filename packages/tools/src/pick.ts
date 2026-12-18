@@ -1,6 +1,6 @@
 import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { wallMid } from './wallGeom.ts';
-import { dadosPlacaDoComponente, desenharPlacaPlanta, ehFamiliaPlacaParametrica, isComponent, vaoDaPortaDaPlaca, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
+import { dadosPlacaDoComponente, desenharPlacaPlanta, ehFamiliaPlacaDePlanta, isComponent, vaoDaPortaDaPlaca, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
 import { caixaLocalDoComponente, pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
 import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
@@ -237,7 +237,7 @@ function anelDoSimboloDaPlaca(p: Project, c: Component): Vec2[] | null {
 
 function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
   const familias = p.componentFamilies;
-  if (ehFamiliaPlacaParametrica(familias?.[c.familyId])) {
+  if (ehFamiliaPlacaDePlanta(familias?.[c.familyId])) {
     const guardadaPlaca = PEGADAS_PLACA_CLIQUE.get(c);
     if (guardadaPlaca && guardadaPlaca.familias === familias && guardadaPlaca.aberturas === p.openingTypes) return guardadaPlaca.entrada;
     const simbolo = anelDoSimboloDaPlaca(p, c);
@@ -284,7 +284,7 @@ const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: Cai
 /** Caixa em planta da instância a partir das peças (sem resolver a face 3D da placa); fallback na pegada para famílias só de corpos. */
 function caixaDoComponenteParaPick(p: Project, c: Component): CaixaComponente {
   const familias = p.componentFamilies;
-  if (ehFamiliaPlacaParametrica(familias?.[c.familyId])) {
+  if (ehFamiliaPlacaDePlanta(familias?.[c.familyId])) {
     // Placa: corpo na parede + símbolo desenhado ao lado (a caixa da pegada, em cache, já reúne os dois).
     const ent = entradaPegadaParaClique(p, c);
     return { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };

@@ -40,9 +40,11 @@ export type SetaPlaca =
   | 'direita' | 'diag_sup_dir' | 'cima' | 'diag_sup_esq'
   | 'esquerda' | 'diag_inf_esq' | 'baixo' | 'diag_inf_dir'
   | 'escada_subindo' | 'escada_descendo'
+  | 'escada_subindo_esq' | 'escada_descendo_esq'
   | null;
 
 export const CONTEUDOS_PLACA = [
+  'saida_sem_seta',
   'saida_direita',
   'saida_diag_sup_dir',
   'saida_cima',
@@ -53,9 +55,12 @@ export const CONTEUDOS_PLACA = [
   'saida_diag_inf_dir',
   'saida_escada_subindo',
   'saida_escada_descendo',
+  'saida_escada_subindo_esq',
+  'saida_escada_descendo_esq',
   'extintor',
   'mangotinho',
   'abrigo_hidrante',
+  'hidrante',
   'alarme_sonoro',
   'acionador_alarme',
   'telefone_emergencia',
@@ -65,3 +70,13 @@ export const CONTEUDOS_PLACA = [
 ] as const;
 
 export type ConteudoPlaca = (typeof CONTEUDOS_PLACA)[number];
+
+/**
+ * Conteúdos de face das famílias de sinalização do plano de emergência ("você está aqui" e "ponto de encontro").
+ * Ficam fora de `CONTEUDOS_PLACA` porque essas famílias não escolhem conteúdo: a face é fixa pela própria família.
+ */
+export const CONTEUDOS_FACE_EMERGENCIA = ['voce_aqui', 'ponto_encontro'] as const;
+export type ConteudoFaceEmergencia = (typeof CONTEUDOS_FACE_EMERGENCIA)[number];
+
+/** Conteúdo aceito pela face das placas: os da biblioteca mais os dois marcadores do plano de emergência. */
+export type ConteudoFace = ConteudoPlaca | ConteudoFaceEmergencia;

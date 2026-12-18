@@ -1,6 +1,6 @@
 import type { Familia } from '../tipos.ts';
 import { simboloCircularComMascara, simboloComMascara } from './mepCorposLoucas.ts';
-import { bloco, comprimento, nova } from './novosApoio.ts';
+import { bloco, comprimento, derivado, enumerado, nova } from './novosApoio.ts';
 
 /*
  * Marcadores do plano de emergência: "você está aqui" (painel de parede com o mapa da rota) e ponto de encontro (poste com
@@ -12,10 +12,11 @@ import { bloco, comprimento, nova } from './novosApoio.ts';
 export const FAMILIA_INC_VOCE_AQUI = 'fam_inc_voce_aqui';
 export const FAMILIA_INC_PONTO_ENCONTRO = 'fam_inc_ponto_encontro';
 
-const PLACA_VERDE = 'mat_placa_verde';
-const PLACA_VERMELHO = 'mat_placa_vermelho';
-const PLACA_BRANCO = 'mat_placa_branco';
-const METAL = 'mat_metal';
+// Materiais canônicos da biblioteca (o 3D resolve a cor no catálogo único, sem cair no acabamento de madeira).
+const PLACA_VERDE = 'comp_placa_verde';
+const PLACA_VERMELHO = 'comp_placa_vermelho';
+const PLACA_BRANCO = 'comp_placa_branco';
+const METAL = 'comp_aco';
 
 /** Painel de parede com o mapa "você está aqui": moldura branca, ponto vermelho e o texto no símbolo de planta. */
 export const INC_VOCE_AQUI: Familia = {
@@ -48,7 +49,7 @@ export const INC_VOCE_AQUI: Familia = {
   ],
 };
 
-/** Ponto de encontro: poste de 2,4 m com placa verde quadrada; símbolo de planta triangular com "PE". */
+/** Ponto de encontro: poste de 2,4 m com a placa verde (quatro pessoas e setas) no alto, na frente do poste. */
 export const INC_PONTO_ENCONTRO: Familia = {
   ...nova({
     id: FAMILIA_INC_PONTO_ENCONTRO,
@@ -60,15 +61,17 @@ export const INC_PONTO_ENCONTRO: Familia = {
     etiqueta: 'equipamento',
     parametros: [
       comprimento('L', 'Largura da placa', 600, 200, 2000, 10), // CONFERIR: valor típico de mercado (conferir)
-      comprimento('A', 'Altura da placa', 600, 200, 2000, 10), // CONFERIR: valor típico de mercado (conferir)
+      comprimento('A', 'Altura da placa', 850, 200, 2000, 10), // CONFERIR: valor típico de mercado (conferir)
       comprimento('H', 'Altura total', 2400, 1500, 4000, 50), // CONFERIR: valor típico de mercado (conferir)
       comprimento('P', 'Espessura da placa', 20, 5, 60, 1),
+      enumerado('modo', 'Modo', 'figura_texto', [['figura', 'Figura'], ['figura_texto', 'Figura e texto']] as const),
+      derivado('yPlaca', 'Frente da placa', 'L / 2 - 30 - P'),
     ],
     pecas: [
       bloco('poste', 'Poste', 'L / 2 - 30', 'L / 2 - 30', '0', '60', '60', 'H', METAL),
-      bloco('placa', 'Placa', '0', 'L / 2 - P / 2', 'H - A', 'L', 'P', 'A', PLACA_VERDE),
+      bloco('placa', 'Placa', '0', 'yPlaca', 'H - A', 'L', 'P', 'A', PLACA_VERDE),
     ],
-    tipos: [{ id: 'padrao', nome: 'Placa 600 × 600', valores: { L: 600, A: 600 } }],
+    tipos: [{ id: 'padrao', nome: 'Placa 600 × 850', valores: { L: 600, A: 850 } }],
     tipoPadrao: 'padrao',
   }),
   ligacoes: [],

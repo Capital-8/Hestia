@@ -16,6 +16,7 @@ import {
   MONTAGENS_PLACA,
   MODOS_FACE,
   TECNOLOGIAS_FACE,
+  type ConteudoFace,
   type ConteudoPlaca,
   type FaceDaPlaca,
   type ModoFace,
@@ -54,7 +55,8 @@ export type FormaSimboloCodigoPlaca = 'circulo' | 'quadrado' | 'losango';
 
 export interface DadosPlacaDesenho {
   familiaId: Id;
-  conteudo: ConteudoPlaca;
+  /** Conteúdo da face: os das placas paramétricas e os dois marcadores do plano de emergência. */
+  conteudo: ConteudoFace;
   modo: ModoFace;
   /** Texto principal efetivo (o informado ou o padrão do idioma). */
   texto: string;
@@ -72,12 +74,33 @@ export interface DadosPlacaDesenho {
   fluxoLm: number;
   potenciaW: number;
   seta: SetaPlaca;
+  /** Plano local (y, mm) onde o desenho da planta encosta; ausente = face da parede (0). */
+  planoYMm?: number;
+  /** Centro local (x, y em mm) e lado (mm) do poste que sustenta a placa. */
+  posteMm?: [number, number, number];
 }
 export type DadosPlaca = DadosPlacaDesenho;
 
 /** `true` para as famílias de placa com face paramétrica (as cinco `fam_inc_placa_*` da biblioteca). */
 export function ehFamiliaPlacaParametrica(familia: Pick<Familia, 'id' | 'parametros'> | undefined): boolean {
   return familia !== undefined && familia.id.startsWith('fam_inc_placa_') && familia.parametros.some((p) => p.id === 'conteudo');
+}
+
+/** Famílias dos marcadores do plano de emergência que recebem a mesma face/desenho das placas. */
+const CONTEUDO_DA_FAMILIA_DE_EMERGENCIA: Readonly<Record<string, 'voce_aqui' | 'ponto_encontro'>> = {
+  fam_inc_voce_aqui: 'voce_aqui',
+  fam_inc_ponto_encontro: 'ponto_encontro',
+};
+
+/** Lado do poste do ponto de encontro (mm). */
+export const LADO_POSTE_PONTO_ENCONTRO = 60;
+
+/**
+ * Famílias desenhadas como placa na planta, na legenda e no quantitativo: as paramétricas e os marcadores do plano de
+ * emergência ("você está aqui" e ponto de encontro).
+ */
+export function ehFamiliaPlacaDePlanta(familia: Pick<Familia, 'id' | 'parametros'> | undefined): boolean {
+  return ehFamiliaPlacaParametrica(familia) || (familia !== undefined && CONTEUDO_DA_FAMILIA_DE_EMERGENCIA[familia.id] !== undefined);
 }
 
 /**
@@ -147,6 +170,7 @@ function opcao<T extends string>(valor: unknown, opcoes: readonly T[], padrao: T
 
 /** Dados normalizados da placa a partir da família e do ambiente resolvido; `null` se não for placa paramétrica. */
 export function dadosPlacaDesenho(familia: Familia, env: Env, lang: Lang = 'pt'): DadosPlacaDesenho | null {
+  if (CONTEUDO_DA_FAMILIA_DE_EMERGENCIA[familia.id] !== undefined) return dadosDoMarcadorDeEmergencia(familia, env, lang);
   if (!ehFamiliaPlacaParametrica(familia)) return null;
   const conteudo = opcao<ConteudoPlaca>(env.conteudo, CONTEUDOS_PLACA, 'saida_direita');
   const modo = opcao<ModoFace>(env.modo, MODOS_FACE, 'figura');
@@ -177,6 +201,46 @@ export function dadosPlacaDesenho(familia: Familia, env: Env, lang: Lang = 'pt')
     fluxoLm: numero(env, 'fluxo') ?? FLUXO_PADRAO_PLACA_LM,
     potenciaW: numero(env, 'potencia') ?? POTENCIA_PADRAO_PLACA_W,
     seta: setaDaPlaca(conteudo),
+  };
+}
+
+/** Modo da face do ponto de encontro: sem o parâmetro (projeto antigo), com as palavras. */
+export function modoDoPontoDeEncontro(env: Env): ModoFace {
+  return env.modo === 'figura' ? 'figura' : 'figura_texto';
+}
+
+/** Dados de desenho de "você está aqui" (painel de parede) e do ponto de encontro (placa no poste). */
+function dadosDoMarcadorDeEmergencia(familia: Familia, env: Env, lang: Lang): DadosPlacaDesenho {
+  const conteudo = CONTEUDO_DA_FAMILIA_DE_EMERGENCIA[familia.id]!;
+  const encontro = conteudo === 'ponto_encontro';
+  const larguraMm = Math.max(numero(env, 'L') ?? 600, 1);
+  const alturaMm = Math.max(numero(env, 'A') ?? (encontro ? 600 : 450), 1);
+  const baseMm = encontro ? Math.max((numero(env, 'H') ?? 2400) - alturaMm, 0) : Math.max(numero(env, 'hInst') ?? 1300, 0);
+  const espessura = Math.max(numero(env, 'P') ?? 20, 1);
+  return {
+    familiaId: familia.id,
+    conteudo,
+    modo: encontro ? modoDoPontoDeEncontro(env) : 'figura_texto',
+    texto: textoPadraoPlaca(conteudo, lang),
+    lang,
+    tecnologia: 'fotoluminescente',
+    face: 'simples',
+    montagem: 'parede',
+    larguraMm,
+    alturaMm,
+    baseMm,
+    alturaAnotacaoM: baseMm / 1000,
+    fluxoLm: FLUXO_PADRAO_PLACA_LM,
+    potenciaW: POTENCIA_PADRAO_PLACA_W,
+    seta: null,
+    // A placa do ponto de encontro fica na frente do poste, no meio da peça (não na origem dela).
+    ...(encontro
+      ? {
+          // `yPlaca` é a frente da placa na família atual; sem ele (projeto antigo) a placa fica no eixo do poste.
+          planoYMm: numero(env, 'yPlaca') ?? larguraMm / 2 - espessura / 2,
+          posteMm: [larguraMm / 2, larguraMm / 2, LADO_POSTE_PONTO_ENCONTRO] as [number, number, number],
+        }
+      : {}),
   };
 }
 
@@ -244,10 +308,13 @@ export function formaSimboloCodigoPlaca(baseM: number): FormaSimboloCodigoPlaca 
   return 'losango';
 }
 
-const CODIGOS_CURTOS: Readonly<Record<Exclude<ConteudoPlaca, `saida_${string}`>, string>> = {
+const CODIGOS_CURTOS: Readonly<Record<Exclude<ConteudoFace, `saida_${string}`>, string>> = {
+  voce_aqui: 'VA',
+  ponto_encontro: 'PE',
   extintor: 'EXT',
   mangotinho: 'MNG',
   abrigo_hidrante: 'HID',
+  hidrante: 'HDR',
   alarme_sonoro: 'ALM',
   acionador_alarme: 'ACM',
   telefone_emergencia: 'TEL',
@@ -257,9 +324,9 @@ const CODIGOS_CURTOS: Readonly<Record<Exclude<ConteudoPlaca, `saida_${string}`>,
 };
 
 /** Código curto do conteúdo para o símbolo da planta. */
-export function codigoPlacaConteudo(conteudo: ConteudoPlaca, lang: Lang = 'pt'): string {
+export function codigoPlacaConteudo(conteudo: ConteudoFace, lang: Lang = 'pt'): string {
   if (conteudo.startsWith('saida_')) return textoPadraoPlaca(conteudo, lang);
-  return CODIGOS_CURTOS[conteudo as Exclude<ConteudoPlaca, `saida_${string}`>] ?? conteudo;
+  return CODIGOS_CURTOS[conteudo as Exclude<ConteudoFace, `saida_${string}`>] ?? conteudo;
 }
 
 /** Símbolo gráfico da seta (texto curto); vazio quando o conteúdo não tem seta. */
@@ -275,6 +342,8 @@ export function simboloSetaPlaca(seta: SetaPlaca): string {
     case 'diag_inf_dir': return '↘';
     case 'escada_subindo': return '↑';
     case 'escada_descendo': return '↓';
+    case 'escada_subindo_esq': return '↖';
+    case 'escada_descendo_esq': return '↙';
     default: return '';
   }
 }

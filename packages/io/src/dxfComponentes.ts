@@ -1,4 +1,4 @@
-import { conjuntoSimbolosAtivo, ehFamiliaPlacaParametrica, isComponent, planGraphicsOf, type Component, type Id, type Project } from '@hestia/model';
+import { conjuntoSimbolosAtivo, ehFamiliaPlacaDePlanta, isComponent, planGraphicsOf, type Component, type Id, type Project } from '@hestia/model';
 import { pegadaDoComponente, simbolosDoComponenteNoConjunto, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfPolylineEntity, DxfTextEntity } from './dxfDoc.ts';
@@ -158,7 +158,7 @@ function escalaDaPlanta(p: Project, levelId: Id): number {
  */
 export function dxfComponentEntities(p: Project, levelId: Id, layer = DXF_LAYER_COMPONENTE, hidden?: ReadonlySet<Id>): DxfComponentEntity[] {
   const components = Object.values(p.elements)
-    .filter((e): e is Component => isComponent(e) && e.levelId === levelId && !p.componentFamilies?.[e.familyId]?.luz && !ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId]) && !hidden?.has(e.id))
+    .filter((e): e is Component => isComponent(e) && e.levelId === levelId && !p.componentFamilies?.[e.familyId]?.luz && !ehFamiliaPlacaDePlanta(p.componentFamilies?.[e.familyId]) && !hidden?.has(e.id))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const out: DxfComponentEntity[] = [];
   const conjunto = conjuntoSimbolosAtivo(p);

@@ -4,7 +4,7 @@ import {
   dadosPlacaDesenho,
   desenharChamadaPreventivo,
   desenharPlacaPlanta,
-  ehFamiliaPlacaParametrica,
+  ehFamiliaPlacaDePlanta,
   ehFamiliaPreventivoComChamada,
   itensLegendaPreventivo,
   type Component,
@@ -34,7 +34,7 @@ function ancoraDoComponente(p: Project, c: Component): [number, number] {
 /** Posição atual (centro) da chamada de um componente do preventivo, com o mesmo cálculo da planta. */
 export function centroDaChamadaNaPlanta(p: Project, c: Component, numero: number, escala: number): [number, number] | null {
   const familia = p.componentFamilies?.[c.familyId];
-  if (ehFamiliaPlacaParametrica(familia)) {
+  if (ehFamiliaPlacaDePlanta(familia)) {
     const dados = dadosPlacaDesenho(familia!, ambientePlaca(familia!, c.typeId, c.values), p.lang ?? 'pt');
     if (!dados) return null;
     return desenharPlacaPlanta(c, dados, { escala, numero, lang: p.lang ?? 'pt' }).chamada.centro;
@@ -66,7 +66,7 @@ function chamadasBaseNaPlanta(p: Project, levelId: Id, escala: number): ChamadaN
     const numero = numeroPorComponente.get(c.id);
     if (numero === undefined) continue;
     const familia = p.componentFamilies?.[c.familyId];
-    if (!ehFamiliaPlacaParametrica(familia) && !ehFamiliaPreventivoComChamada(c.familyId)) continue;
+    if (!ehFamiliaPlacaDePlanta(familia) && !ehFamiliaPreventivoComChamada(c.familyId)) continue;
     const centro = centroDaChamadaNaPlanta(p, c, numero, escala);
     if (centro) out.push({ componenteId: c.id, numero, centro });
   }
@@ -99,7 +99,7 @@ export function moverChamadaPreventivo(store: ProjectStore, id: Id, at: { x: num
   const alvo = store.project.elements[id];
   if (!alvo || alvo.kind !== 'component' || !Number.isFinite(at.x) || !Number.isFinite(at.y)) return false;
   const familia = store.project.componentFamilies?.[alvo.familyId];
-  if (!ehFamiliaPlacaParametrica(familia) && !ehFamiliaPreventivoComChamada(alvo.familyId)) return false;
+  if (!ehFamiliaPlacaDePlanta(familia) && !ehFamiliaPreventivoComChamada(alvo.familyId)) return false;
   store.transaction('Chamada: mover', () => {
     store.exec({ type: 'updateComponent', id, patch: { chamadaPlaca: { x: at.x, y: at.y } } });
   }, sessao);
