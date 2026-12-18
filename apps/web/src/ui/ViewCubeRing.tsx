@@ -21,7 +21,7 @@ export function ViewCubeRing({ azimuth, elevation, hover, layer }: ViewCubeRingP
   const g = ringGeometry(azimuth, elevation);
   if (layer === 'back') {
     return (
-      <svg className="vc-ring vc-ring--back" viewBox="-66 -66 132 132" aria-hidden="true" focusable="false">
+      <svg className="vc-ring vc-ring--back" viewBox="-84 -84 168 168" aria-hidden="true" focusable="false">
         <path className="vc-shadow" d={g.shadow} />
         <path className="vc-band" d={g.back} fillRule="evenodd" />
       </svg>
@@ -29,7 +29,7 @@ export function ViewCubeRing({ azimuth, elevation, hover, layer }: ViewCubeRingP
   }
   // As letras ficam sempre sobre o cubo: a de trás sai do cubo em pontos em que ele a cobriria, então ela fica mais apagada.
   return (
-    <svg className="vc-ring vc-ring--front" viewBox="-66 -66 132 132" aria-hidden="true" focusable="false">
+    <svg className="vc-ring vc-ring--front" viewBox="-84 -84 168 168" aria-hidden="true" focusable="false">
       <path className="vc-band vc-band--front" d={g.front} />
       {g.letters.map((l) => (
         <text

@@ -35,7 +35,7 @@ export const FORMAS_FAIXA: readonly TipoForma[] = ['extrusao', 'revolucao', 'var
 
 export const ICONE_FORMA: Readonly<Record<TipoForma, string>> = {
   extrusao: 'cube',
-  revolucao: 'roof',
+  revolucao: 'rotate',
   varredura: 'rebar',
   varreduraMesclada: 'rebar',
   transicao: 'ramp',

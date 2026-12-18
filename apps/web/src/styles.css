@@ -404,15 +404,15 @@ select option, select optgroup { line-height: 1.4; }
 .typebox .cap { font-family: var(--font-ui); color: var(--fg-soft); }
 .typebox .buf { min-width: 60px; font-size: 14px; }
 .typebox .buf:empty::after { content: '…'; color: var(--fg-faint); }
-/* ViewCube (vista 3D): cubo CSS 3D de 64 px sobre um anel de bússola no chão, num palco de 132 px. Repouso em 85% de opacidade. A coluna da direita (52 px) fica para a barra de navegação (.navbar), que está logo abaixo. */
+/* ViewCube (vista 3D): cubo de 64 px sobre um anel de bússola no chão, num palco de 168 px com margem de sobra para as letras do anel não encostarem na borda. Repouso em 85% de opacidade. A coluna da direita (52 px) fica para a barra de navegação (.navbar). */
 /* O contêiner e o palco não recebem o ponteiro: só o cubo, o anel e os botões (pointer-events: auto). O vão
    transparente em volta deles deixa o clique chegar ao canvas (órbita, seleção e pan). */
-.viewcube { --vc-font: 'Arial Narrow', 'Roboto Condensed', 'Liberation Sans Narrow', 'Helvetica Neue', Arial, sans-serif; position: absolute; right: 52px; top: 46px; z-index: 2; width: 132px; max-width: calc(100% - 16px); display: grid; justify-items: center; gap: 0; user-select: none; -webkit-user-select: none; opacity: 0.85; transition: opacity 0.15s ease; pointer-events: none; }
+.viewcube { --vc-font: 'Arial Narrow', 'Roboto Condensed', 'Liberation Sans Narrow', 'Helvetica Neue', Arial, sans-serif; position: absolute; right: 52px; top: 46px; z-index: 2; width: 168px; max-width: calc(100% - 16px); display: grid; justify-items: center; gap: 0; overflow: visible; user-select: none; -webkit-user-select: none; opacity: 0.85; transition: opacity 0.15s ease; pointer-events: none; }
 .viewcube:hover, .viewcube:focus-within { opacity: 1; }
-.vc-stage { position: relative; width: 132px; height: 132px; display: grid; place-items: center; touch-action: none; cursor: pointer; pointer-events: none; }
+.vc-stage { position: relative; width: 168px; height: 168px; display: grid; place-items: center; overflow: visible; touch-action: none; cursor: pointer; pointer-events: none; }
 .vc-cube:active { cursor: grabbing; }
 /* Anel e sombra: duas camadas SVG em volta do cubo (a de trás sob ele, a da frente sobre ele). Não recebem o ponteiro. */
-.vc-ring { position: absolute; left: 0; top: 0; width: 132px; height: 132px; overflow: visible; pointer-events: none; }
+.vc-ring { position: absolute; left: 0; top: 0; width: 168px; height: 168px; overflow: visible; pointer-events: none; }
 .vc-ring--back { z-index: 0; }
 .vc-ring--front { z-index: 1; }
 .vc-shadow { fill: rgba(0, 0, 0, 0.3); filter: blur(3px); }

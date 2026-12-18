@@ -50,7 +50,7 @@ export function VegetacaoOptionsBar({ tool }: { tool: FerramentaVeg }): ReactEle
           return (
             <button key={sp.id} type="button" role="option" aria-selected={marcada} className={`veg-esp${marcada ? ' ativa' : ''}`} title={`${nomeDaEspecie(sp.id)} (${sp.nomeCientifico})`} onClick={() => escolher(sp.id)}>
               <MiniaturaEspecie especieId={sp.id} />
-              <span>{nomeDaEspecie(sp.id)}</span>
+              <span className="veg-nome">{nomeDaEspecie(sp.id)}</span>
               {noPincel && naMistura ? <span className="peso">×{naMistura.peso}</span> : null}
             </button>
           );

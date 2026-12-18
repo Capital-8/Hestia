@@ -19,8 +19,9 @@
 .fam-corpo-tabela th:last-child { width: 66px; }
 .fam-corpo-linha-acoes { white-space: nowrap; }
 .fam-corpo-linha-acoes .fam-bt { width: 20px; min-width: 0; padding: 0; margin-left: 1px; }
-.fam-corpo-li { display: flex; align-items: center; gap: 4px; }
-.fam-corpo-li .fam-mut { margin-left: auto; font-size: 11px; }
+.fam-corpo-li { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.fam-corpo-li .fam-corpo-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-corpo-li .fam-mut { margin-left: auto; font-size: 11px; flex: none; }
 .fam-corpo-erro-faixa { margin: 4px 6px; max-width: 260px; }
 .fam-arquivo-oculto { display: none; }
 
