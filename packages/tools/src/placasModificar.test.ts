@@ -170,10 +170,15 @@ describe('fluidez das placas em projeto grande (300 placas)', () => {
     expect(placaDe(ctx.store.project, 'p0').x).not.toBeCloseTo(1, 6);
     expect(ids.slice(1).map((id) => structuredClone(placaDe(ctx.store.project, id)))).toEqual(outrosAntes);
     expect(ms).toBeLessThan(5000);
-    // Selecionar depois de mover recalcula só a pegada da placa movida, não as outras 299.
+    // Selecionar depois de mover recalcula só a pegada da placa movida, não as outras 299; a placa movida está na posição nova.
+    const movida = placaDe(ctx.store.project, 'p0');
     espiao.pegadas = 0;
-    select.move?.(P(1, 1));
+    select.move?.(P(movida.x, movida.y));
     expect(espiao.pegadas).toBe(1);
+    expect(select.preview().some((i) => i.kind === 'highlight' && i.ids.includes('p0'))).toBe(true);
+    // A posição antiga não é mais a pegada da placa movida: ela foi redesenhada na posição nova, não sobrou cache velho.
+    select.move?.(P(1, 1));
+    expect(select.preview().some((i) => i.kind === 'highlight' && i.ids.includes('p0'))).toBe(false);
     ctx.store.undo();
     expect(placaDe(ctx.store.project, 'p0')).toMatchObject({ x: 1, y: 1 });
   }, 60_000);

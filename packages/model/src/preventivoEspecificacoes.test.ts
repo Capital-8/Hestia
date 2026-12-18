@@ -3,12 +3,9 @@ import {
   CAMPOS_ESPECIFICACAO,
   EQUIPAMENTOS_ESPECIFICACAO,
   ProjectStore,
-  coberturaPreventivaDaVista,
   createEmptyProject,
   equipamentosUsadosNoProjeto,
   especificacaoDoEquipamento,
-  makeLevel,
-  makePlanView,
   notasGeraisPadraoPreventivo,
   notasGeraisPreventivo,
   rotuloCampoEspecificacao,
@@ -22,7 +19,7 @@ import {
   type Project,
 } from './index.ts';
 
-/* 0.3.0: especificações e notas gerais do preventivo, comandos e cobertura por vista. */
+/* 0.3.0: especificações e notas gerais do preventivo e comandos. */
 
 const IDIOMAS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
 const familia = (id: string, extra: Partial<Familia> = {}): Familia => ({ id, nome: id, categoria: 'equipamento', parametros: [], planos: [], pecas: [], aninhados: [], ferragens: [], conectores: [], tipos: [], ...extra } as unknown as Familia);
@@ -117,38 +114,5 @@ describe('edição e padrões', () => {
     expect(() => store.exec({ type: 'setPreventivoEspecificacao', equipamento: 'central', campo: 'cor' as never, valor: 'x' })).toThrow();
     expect(() => store.exec({ type: 'setPreventivoEspecificacao', equipamento: 'central', campo: 'modelo', valor: 1 as never })).toThrow();
     expect(store.project.preventivoEspecificacoes).toBeUndefined();
-  });
-});
-
-describe('cobertura do preventivo por vista', () => {
-  it('comando grava na planta adicional ou na padrão do nível, normaliza e apaga ao desligar', () => {
-    const base = projeto();
-    base.planViews = [makePlanView({ id: 'pv_prev', levelId: 'lv_0', name: 'Preventivo', discipline: 'preventivo' })];
-    const store = new ProjectStore(base);
-    store.exec({ type: 'setCoberturaPreventivaVista', alvo: { tipo: 'planta', id: 'pv_prev' }, cobertura: { extintores: true, detectores: false, hidrantes: true } });
-    expect(coberturaPreventivaDaVista(store.project, 'lv_0', 'pv_prev')).toEqual({ extintores: true, hidrantes: true });
-    expect(coberturaPreventivaDaVista(store.project, 'lv_0')).toEqual({});
-    store.exec({ type: 'setCoberturaPreventivaVista', alvo: { tipo: 'nivel', id: 'lv_0' }, cobertura: { detectores: true } });
-    expect(coberturaPreventivaDaVista(store.project, 'lv_0')).toEqual({ detectores: true });
-    store.exec({ type: 'setCoberturaPreventivaVista', alvo: { tipo: 'planta', id: 'pv_prev' }, cobertura: undefined });
-    expect('coberturaPreventiva' in (store.project.planViews ?? [])[0]!).toBe(false);
-    expect(coberturaPreventivaDaVista(store.project, 'lv_0')).toEqual({ detectores: true });
-  });
-
-  it('alvo inexistente lança e não altera o projeto', () => {
-    const store = new ProjectStore(projeto());
-    expect(() => store.exec({ type: 'setCoberturaPreventivaVista', alvo: { tipo: 'nivel', id: 'lv_9' }, cobertura: { extintores: true } })).toThrow();
-    expect(() => store.exec({ type: 'setCoberturaPreventivaVista', alvo: { tipo: 'planta', id: 'pv_9' }, cobertura: { extintores: true } })).toThrow();
-    expect('coberturaPreventiva' in store.project.levels[0]!).toBe(false);
-    expect(store.project.planViews).toBeUndefined();
-  });
-
-  it('nível novo sem campo e planta de outro nível não contaminam a leitura', () => {
-    const p = projeto();
-    p.levels = p.levels.map((l) => (l.id === 'lv_0' ? { ...l, coberturaPreventiva: { hidrantes: true } } : l));
-    p.levels.push(makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3 }));
-    p.planViews = [makePlanView({ id: 'pv_1', levelId: 'lv_1', name: 'Outra', discipline: 'preventivo', coberturaPreventiva: { extintores: true } })];
-    expect(coberturaPreventivaDaVista(p, 'lv_0')).toEqual({ hidrantes: true });
-    expect(coberturaPreventivaDaVista(p, 'lv_0', 'pv_1')).toEqual({ hidrantes: true });
   });
 });

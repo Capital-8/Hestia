@@ -221,7 +221,18 @@ export interface SimbolosDePlanta {
  * Símbolos de planta (`vistas` com `planta` e `plano: xy`) que valem para este detalhe. Acompanham a instância: rotação Z e
  * espelho entram por `pontoNoMundo`. Sem símbolos, devolve listas vazias e `substituiGeometria: false`.
  */
+const CACHE_SIMBOLOS_PLANTA = new WeakMap<Component, { familias: unknown; porChave: Map<string, SimbolosDePlanta> }>();
+const TETO_CACHE_SIMBOLOS_PLANTA = 8;
+
 export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number, conjunto?: ConjuntoSimbolos): SimbolosDePlanta {
+  const familias = p.componentFamilies;
+  const lang = p.lang ?? 'pt';
+  const chave = JSON.stringify([cor, detalhe, corFundo, escala ?? null, lang, conjunto ?? null]);
+  const guardado = CACHE_SIMBOLOS_PLANTA.get(c);
+  if (guardado && guardado.familias === familias) {
+    const entrada = guardado.porChave.get(chave);
+    if (entrada) return entrada;
+  }
   const res = resolverComponente(p, c);
   const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
   const visiveis = (doConjunto ?? res.simbolos ?? []).filter(
@@ -244,5 +255,13 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
     }
     for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus, escala, t.alturaMaxima));
   }
-  return { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
+  const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
+  const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();
+  if (!guardado || guardado.familias !== familias) CACHE_SIMBOLOS_PLANTA.set(c, { familias, porChave });
+  porChave.set(chave, resultado);
+  if (porChave.size > TETO_CACHE_SIMBOLOS_PLANTA) {
+    const maisAntiga = porChave.keys().next().value;
+    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+  }
+  return resultado;
 }

@@ -79,8 +79,19 @@ function componentesOrdenados(p: Project): Component[] {
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
+/** Cache por projeto imutável e filtro de vista: redesenhar/selecionar não recalcula as combinações. */
+const CACHE_COMBINACOES_PLACA = new WeakMap<Project, Map<string, CombinacaoPlaca[]>>();
+
 /** Combinações de placas do projeto (ou de um nível) com número, quantidade e ids, em ordem determinística. */
 export function combinacoesPlaca(p: Project, opcoes: OpcoesCombinacaoPlaca = {}): CombinacaoPlaca[] {
+  const chaveCache = `${opcoes.levelId ?? ''}|${opcoes.planId ?? ''}`;
+  let porChaveCache = CACHE_COMBINACOES_PLACA.get(p);
+  if (!porChaveCache) {
+    porChaveCache = new Map();
+    CACHE_COMBINACOES_PLACA.set(p, porChaveCache);
+  }
+  const guardadas = porChaveCache.get(chaveCache);
+  if (guardadas) return guardadas;
   const porChave = new Map<string, CombinacaoPlaca>();
   for (const c of componentesOrdenados(p)) {
     if (opcoes.levelId !== undefined && c.levelId !== opcoes.levelId) continue;
@@ -104,7 +115,9 @@ export function combinacoesPlaca(p: Project, opcoes: OpcoesCombinacaoPlaca = {})
     }
   }
   const ordenadas = [...porChave.values()].sort(compararCombinacoes);
-  return ordenadas.map((c, i) => ({ ...c, numero: i + 1 }));
+  const resultado = ordenadas.map((c, i) => ({ ...c, numero: i + 1 }));
+  porChaveCache.set(chaveCache, resultado);
+  return resultado;
 }
 
 /** Número da chamada de um componente (o mesmo da legenda); `null` quando não é placa. */

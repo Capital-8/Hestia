@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 185 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 191 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -200,19 +200,22 @@ const IDS_MEP029_FRENTE_D = [
   'plantaHidro', 'plantaEletrico', 'plantaHvac', 'incendioPreparar', 'incendioAdicionarDisciplina',
   // M94
   'incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10',
-  'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incMostrarCobertura', 'incConferirExtintores',
+  'incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta', 'incConferirExtintores',
   // M98
   'incSugerirPlacas', 'incLegendaPlacas', 'incConferirRotas',
   // 0.3.1: plano de emergência e detalhes do preventivo
   'incPlanoEmergencia', 'incVoceAqui', 'incPontoEncontro',
   // M95
-  'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes',
+  'incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incConferirHidrantes',
   // M96
   'incConferirChuveiros',
   // M62
   'proximoPasso',
   // M97
   'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme', 'incQuantitativoPreventivo',
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor (colocar)
+  'incAbrigoGas1', 'incAbrigoGas2', 'incAbrigoGas4', 'incVentilacaoPar', 'incVentilacaoUnica',
+  'incSuporteExtintorParede', 'incSuporteExtintorPiso',
   // premissa atualizada: liberado pelo dono 12/12 (aba Analisar e menu de contexto do Tubo/Eletroduto)
   'aplicarBitola', 'caixaPassagem', 'diagramaUnifilar', 'editarSistemaMep', 'reaplicarTipo',
 ] as const;

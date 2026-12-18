@@ -2,7 +2,7 @@ import type { DimRef, TempDim } from './dims/types.ts';
 import type { HostedLoss } from './hostedLoss.ts';
 import type { Vec2 } from '@hestia/geom';
 import type { ParedeSubelementos, SectionResult } from '@hestia/engine';
-import type { BeamJustify, Command, HatchKind, Id, LocationLine, Project, SectionAnnotations, SubelementoCortina } from '@hestia/model';
+import type { BeamJustify, Command, Id, LocationLine, Project, SectionAnnotations, SubelementoCortina } from '@hestia/model';
 import type { InferContext } from './infer.ts';
 import type { StairToolOptions, StairTone } from './stairSketchState.ts';
 import type { StairRunToolOptions } from './stairRunPlan.ts';
@@ -30,16 +30,14 @@ export interface Inference {
   z?: number;
 }
 
-/** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho), os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado) e o do detector (0.3.0). */
-export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached' | 'detector';
+/** Tom da prévia: os da escada, o de erro (abertura sem espaço, em vermelho) e os da cobertura do preventivo (M94: verde alcançado, vermelho não alcançado). */
+export type PreviewTone = StairTone | 'invalid' | 'covered' | 'uncovered' | 'suggested' | 'reached';
 
 /** O que a ferramenta mostra antes do clique (docs/03 §5: pré-visualização sempre). */
 export type PreviewItem =
   /** `halo`: linha de cota do Medir, mais grossa e com contorno claro por baixo (legível sobre hachura de parede). */
   | { kind: 'line'; a: Vec2; b: Vec2; dashed?: boolean; tone?: PreviewTone; halo?: boolean }
-  | { kind: 'polygon'; ring: Vec2[]; dashed?: boolean; tone?: PreviewTone; /** Hachura do preenchimento (ex.: área sem cobertura do preventivo). */ hatch?: HatchKind }
-  /** Círculo de alcance (detectores do preventivo): contorno fechado, sem preenchimento. */
-  | { kind: 'circle'; center: Vec2; radius: number; tone?: PreviewTone; dashed?: boolean }
+  | { kind: 'polygon'; ring: Vec2[]; dashed?: boolean; tone?: PreviewTone }
   | { kind: 'wallBand'; a: Vec2; b: Vec2; thickness: number; sMid: number; sag?: number }
   | { kind: 'label'; at: Vec2; text: string; dimensionStyle?: boolean; rotation?: number }
   | { kind: 'point'; at: Vec2 }

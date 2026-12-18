@@ -34,7 +34,6 @@ import type { ConexaoComponente, SistemaMep } from './sistemasMep.ts';
 import type { CircuitoEletrico, QuadroEletrico } from './circuitosEletricos.ts';
 import type { ComandoEletrico, DimensionamentoEletrico, EdicaoTipoTubulacao, FiltroSistemasVista, NotaProjetoEditada, RotaFuga } from './mep029Tipos.ts';
 import type { EspecificacoesPreventivo } from './preventivoEspecificacoes.ts';
-import type { CoberturaPreventivaVista } from './preventivoCobertura.ts';
 import type { EtiquetasMep } from './etiquetasMep.ts';
 import type { Catalogo } from './familia/catalogo.ts';
 import type { DimensionSettings } from './dimensionSettings.ts';
@@ -263,8 +262,6 @@ export interface Level {
   hidden?: ViewHidden;
   /** Filtro de sistemas da planta padrão deste nível (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
-  /** Cobertura do preventivo desenhada na planta padrão (0.3.0): extintores, hidrantes e detectores. Ausente = desligada. */
-  coberturaPreventiva?: CoberturaPreventivaVista;
   /**
    * Disciplina da planta PADRÃO deste nível (ausente = `DEFAULT_DISCIPLINE`, arquitetura, que é o comportamento de
    * hoje). Dado inválido é ignorado na leitura (cai na padrão), nunca quebra.

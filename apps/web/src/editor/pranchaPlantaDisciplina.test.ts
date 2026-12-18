@@ -114,6 +114,11 @@ describe('prancha que referencia uma planta excluída', () => {
     const novo = dragPlacement(p, orfa, { kind: 'plan', levelId: 'lv_0', planId: 'pv_est' }, { x: 210, y: 148 })!;
     expect(novo.scale).toBe(100);
     // As listas do navegador e do DXF não oferecem mais a planta que sumiu.
-    expect(gruposDeVistas(p, 'pt').flatMap((g) => g.fontes).map((f) => f.key)).toEqual(['plan:lv_0', 'plan:lv_1', '3d', 'sched:walls', 'sched:materials', 'sched:sheetlist']);
+    expect(gruposDeVistas(p, 'pt').flatMap((g) => g.fontes).map((f) => f.key)).toEqual([
+      'plan:lv_0', 'plan:lv_1', '3d', 'sched:walls', 'sched:materials', 'sched:sheetlist',
+      'emerg:lv_0', 'emerg:lv_1',
+      'detprev:placas-altura', 'detprev:extintor-parede', 'detprev:extintor-piso', 'detprev:abrigo-mangueira',
+      'detprev:registro-recalque', 'detprev:abrigo-gas', 'detprev:acionador-central',
+    ]);
   });
 });

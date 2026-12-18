@@ -1,5 +1,5 @@
 import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
-import { BOTAO_INCENDIO, comandosPresetParaPeca, coberturaPreventivaDaVista, familiaDaBiblioteca, modoPadraoDaPlaca, newId, normalizarCoberturaPreventiva } from '@hestia/model';
+import { BOTAO_INCENDIO, comandosPresetParaPeca, familiaDaBiblioteca, modoPadraoDaPlaca, newId } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useI18n } from '../../editor/i18n.ts';
 import { legendaDePlacasDoNivel } from '../../editor/legendaPlacas.ts';
@@ -7,7 +7,7 @@ import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
 import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
 import { abrirPlantaDaDisciplina, plantaDeIncendioAtiva } from '../ribbon/plantaDaDisciplina.ts';
-import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { abrirPainelPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
 import { colocarQuantitativoPreventivoNaPrancha } from '../../editor/preventivoSheet.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 
@@ -115,30 +115,9 @@ export function iniciarVentilacaoPermanente(modo: 'par' | 'unica' = 'par'): bool
   return iniciarInsercaoBloco('fam_inc_ventilacao_permanente', 'clique', editor.store, { tipoId: modo });
 }
 
-/** Suporte de extintor (0.3.0): de parede ou de piso, com a altura da nota de mínimo. */
+/** Suporte de extintor (0.3.0): de parede ou de piso, com a altura de instalação padrão da família (editável nas propriedades). */
 export function iniciarSuporteExtintor(tipo: 'parede' | 'piso' = 'parede'): boolean {
-  const hInst = notaPreventivo(editor.project, 'incendio.suporteExtintor.alturaMin');
-  return iniciarInsercaoBloco('fam_inc_suporte_extintor', 'clique', editor.store, { tipoId: tipo, values: { hInst } });
-}
-
-/** Estado da cobertura na vista ativa (varia por planta do projeto). */
-export function coberturaLigadaNaVistaAtiva(c: CoberturaPreventivo): boolean {
-  const st = useUi.getState();
-  if (st.view !== 'plan' || st.planKind !== 'floor') return false;
-  return coberturaPreventivaDaVista(editor.project, st.levelId, st.planViewId ?? undefined)[c] === true;
-}
-
-/** Liga ou desliga a pintura da cobertura NA VISTA ATIVA (grava no projeto; alterna). */
-export function mostrarCobertura(c: CoberturaPreventivo): void {
-  const st = useUi.getState();
-  if (st.view !== 'plan' || st.planKind !== 'floor') return;
-  const alvo = st.planViewId ? ({ tipo: 'planta', id: st.planViewId } as const) : ({ tipo: 'nivel', id: st.levelId } as const);
-  const atual = coberturaPreventivaDaVista(editor.project, st.levelId, st.planViewId ?? undefined);
-  const ligada = atual[c] === true;
-  const proxima = normalizarCoberturaPreventiva({ ...atual, [c]: !ligada });
-  editor.store.exec({ type: 'setCoberturaPreventivaVista', alvo, cobertura: proxima }, 'Alterar cobertura do preventivo na vista');
-  alternarCoberturaPreventivo(c, !ligada);
-  useUi.setState({ status: { key: !ligada ? (c === 'hidrantes' ? 'm95_alcance_ligado' : c === 'detectores' ? 'm96_detector_cobertura_ligada' : 'm94_cobertura_ligada') : 'm94_cobertura_desligada' } });
+  return iniciarInsercaoBloco('fam_inc_suporte_extintor', 'clique', editor.store, { tipoId: tipo });
 }
 
 /** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */

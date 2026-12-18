@@ -115,6 +115,11 @@ export function encaixarNoVizinho(
     const vxMax = vizinho.caixa.max[0];
     const gapDireita = transformada.minX + atual.x - vxMax;
     const gapEsquerda = vxMin - (transformada.maxX + atual.x);
+    // Só é vizinho de lateral quem também está perto na outra direção (sobrepõe ou encosta na frente/fundo).
+    const movelYMin = transformada.minY + atual.y;
+    const movelYMax = transformada.maxY + atual.y;
+    const gapY = Math.max(0, movelYMin - vizinho.caixa.max[1], vizinho.caixa.min[1] - movelYMax);
+    if (gapY > distanciaMax + EPS) continue;
     const distanciaDireita = Math.abs(gapDireita);
     const distanciaEsquerda = Math.abs(gapEsquerda);
     let aDireita: boolean;

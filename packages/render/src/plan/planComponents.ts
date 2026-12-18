@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
+import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
@@ -304,6 +304,51 @@ function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, 
   }
 }
 
+const CACHE_CHAMADA_PLANTA = new WeakMap<Component, { familias: unknown; porChave: Map<string, ReturnType<typeof chamadaPreventivoEmPlanta>> }>();
+const TETO_CACHE_CHAMADA_PLANTA = 8;
+
+function chamadaPreventivoEmCache(
+  p: Project,
+  e: Component,
+  lang: Lang,
+  escala: number,
+  numero: number,
+  theme: PlanTheme,
+): ReturnType<typeof chamadaPreventivoEmPlanta> {
+  const familias = p.componentFamilies;
+  const chave = `${lang}|${escala}|${numero}|${theme.ink}|${theme.bg}`;
+  const guardado = CACHE_CHAMADA_PLANTA.get(e);
+  if (guardado && guardado.familias === familias) {
+    const entrada = guardado.porChave.get(chave);
+    if (entrada) return entrada;
+  }
+  const res = resolverComponente(p, e);
+  const caixa = caixaDoComponente(p, e, res);
+  const ancora: [number, number] = caixa
+    ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
+    : [e.x, e.y];
+  const familia = familias?.[e.familyId];
+  const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
+  const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
+  const chamada = desenharChamadaPreventivo(e, {
+    ancora,
+    escala,
+    numero,
+    lang,
+    corTinta: theme.ink,
+    anotacao,
+  });
+  const resultado = chamadaPreventivoEmPlanta(chamada, { escala, theme });
+  const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, ReturnType<typeof chamadaPreventivoEmPlanta>>();
+  if (!guardado || guardado.familias !== familias) CACHE_CHAMADA_PLANTA.set(e, { familias, porChave });
+  porChave.set(chave, resultado);
+  if (porChave.size > TETO_CACHE_CHAMADA_PLANTA) {
+    const maisAntiga = porChave.keys().next().value;
+    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+  }
+  return resultado;
+}
+
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
@@ -359,22 +404,8 @@ export function componentsPlanOps(
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
-        const res = resolverComponente(p, e);
-        const caixa = caixaDoComponente(p, e, res);
-        const ancora: [number, number] = caixa
-          ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
-          : [e.x, e.y];
-        const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
-        const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
-        const chamada = desenharChamadaPreventivo(e, {
-          ancora,
-          escala,
-          numero: numeros.get(e.id) ?? 1,
-          lang,
-          corTinta: theme.ink,
-          anotacao,
-        });
-        const ops = chamadaPreventivoEmPlanta(chamada, { escala, theme });
+        const numero = numeros.get(e.id) ?? 1;
+        const ops = chamadaPreventivoEmCache(p, e, lang, escala, numero, theme);
         fills.push(...ops.fills);
         strokes.push(...ops.strokes);
         labels.push(...ops.labels);

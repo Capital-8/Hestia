@@ -1,6 +1,5 @@
 import { areaTableAllRows, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
-import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, temCoberturaPreventivaNaVista, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
-import { previasDeCoberturaDaVista } from '../plan/coberturaPreventivo.ts';
+import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
@@ -118,8 +117,6 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     ),
     ocultosExtras ?? new Set<Id>(),
   );
-  // Cobertura do preventivo ligada nesta vista (0.3.0): o mesmo desenho da tela entra na prancha, no PDF e no DXF.
-  const cobertura = temCoberturaPreventivaNaVista(p, levelId, pid) ? previasDeCoberturaDaVista(p, levelId, pid).previas : [];
   const list = buildPlanDrawListPapel({
     project: pp,
     levelId,
@@ -134,7 +131,7 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     dark: false,
     selection: [],
     hover: null,
-    preview: cobertura,
+    preview: [],
     inference: null,
     showGrid: false,
     lang,

@@ -43,13 +43,23 @@ export function centroDaChamadaNaPlanta(p: Project, c: Component, numero: number
   return desenharChamadaPreventivo(c, { ancora: ancoraDoComponente(p, c), escala, numero }).centro;
 }
 
-/** Chamadas do nível, com o número único da legenda; ordenadas por criação/id. */
-export function chamadasPreventivoNaPlanta(p: Project, levelId: Id, escala: number, hidden?: ReadonlySet<Id>): ChamadaNaPlanta[] {
+/** Cache por projeto imutável, nível e escala: o clique e o redesenho não refazem a lista inteira. */
+const CACHE_CHAMADAS = new WeakMap<Project, Map<string, ChamadaNaPlanta[]>>();
+
+function chamadasBaseNaPlanta(p: Project, levelId: Id, escala: number): ChamadaNaPlanta[] {
+  const chave = `${levelId}|${escala}`;
+  let porChave = CACHE_CHAMADAS.get(p);
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_CHAMADAS.set(p, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada) return guardada;
   const itens = itensLegendaPreventivo(p, { levelId, lang: p.lang ?? 'pt' });
   const numeroPorComponente = new Map<Id, number>();
   for (const item of itens) for (const id of item.componentes) numeroPorComponente.set(id, item.numero);
   const componentes = Object.values(p.elements)
-    .filter((e): e is Component => e.kind === 'component' && e.levelId === levelId && !hidden?.has(e.id))
+    .filter((e): e is Component => e.kind === 'component' && e.levelId === levelId)
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const out: ChamadaNaPlanta[] = [];
   for (const c of componentes) {
@@ -60,7 +70,14 @@ export function chamadasPreventivoNaPlanta(p: Project, levelId: Id, escala: numb
     const centro = centroDaChamadaNaPlanta(p, c, numero, escala);
     if (centro) out.push({ componenteId: c.id, numero, centro });
   }
+  porChave.set(chave, out);
   return out;
+}
+
+/** Chamadas do nível, com o número único da legenda; ordenadas por criação/id. */
+export function chamadasPreventivoNaPlanta(p: Project, levelId: Id, escala: number, hidden?: ReadonlySet<Id>): ChamadaNaPlanta[] {
+  const todas = chamadasBaseNaPlanta(p, levelId, escala);
+  return hidden && hidden.size > 0 ? todas.filter((x) => !hidden.has(x.componenteId)) : todas;
 }
 
 /** Componente da chamada sob o ponto (m, no plano do nível) dentro da tolerância; `null` quando nenhuma. */

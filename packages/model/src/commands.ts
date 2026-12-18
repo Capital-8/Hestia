@@ -1001,7 +1001,6 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setFiltroSistemaVista':
     case 'setPreventivoEspecificacao':
     case 'setPreventivoNotasGerais':
-    case 'setCoberturaPreventivaVista':
       applyMep029Command(p, c);
       break;
     case 'addGrid':

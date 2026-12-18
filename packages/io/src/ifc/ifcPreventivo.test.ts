@@ -4,7 +4,7 @@ import { exportIfc } from './ifcExport.ts';
 import { importIfc } from '../ifcImport/index.ts';
 import type { IfcGeometry } from './ifcTypes.ts';
 
-/* 0.3.0: especificações, notas gerais e cobertura por vista do preventivo viajam no IFC (Hestia_Project e PlanViewsJSON). */
+/* 0.3.0: especificações e notas gerais do preventivo viajam no IFC (Hestia_Project). */
 
 const VAZIA: IfcGeometry = { walls: [], openings: [], floors: [], slabs: [], roofs: [], stairs: [] };
 const TS = '2026-01-01T00:00:00';
@@ -30,12 +30,4 @@ describe('IFC: especificações e notas gerais do preventivo', () => {
     expect(texto).not.toContain('PreventivoNotasGeraisJSON');
   });
 
-  it('cobertura por vista viaja junto das plantas de disciplina e do nível', () => {
-    const p = createEmptyProject('prev');
-    p.levels = p.levels.map((l) => (l.id === 'lv_0' ? { ...l, coberturaPreventiva: { extintores: true } } : l));
-    p.planViews = [{ id: 'pv_prev', levelId: 'lv_0', discipline: 'preventivo', name: 'Preventivo', coberturaPreventiva: { detectores: true } }] as typeof p.planViews;
-    const { project } = importIfc(exportIfc(p, VAZIA, { timestamp: TS }));
-    expect(project.levels[0]!.coberturaPreventiva).toEqual({ extintores: true });
-    expect(project.planViews?.[0]?.coberturaPreventiva).toEqual({ detectores: true });
-  });
 });

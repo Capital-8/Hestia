@@ -119,7 +119,7 @@ export const FR_MEP029_INCENDIO_PREVENTIVO = {
   prv_qt_sub: 'Légende numérotée unique et quantitatif des éléments de prévention incendie ; valeurs typiques de marché (à vérifier).',
   prv_qt_num: 'Nº',
   prv_qt_item: 'Élément',
-  prv_qt_tipo: 'Type',
+  prv_qt_tipo: 'Catégorie',
   prv_qt_qtd: 'Quantité',
   prv_qt_unidade: 'Unité',
   prv_qt_vazio: 'Aucun élément de prévention incendie dans le projet.',

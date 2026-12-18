@@ -26,18 +26,16 @@ export function painelIncendio(): RibbonPanel {
       // M61: preparar a planta e a disciplina de incêndio
       act('incendioPreparar', 'small'),
       act('incendioAdicionarDisciplina', 'small'),
-      // M94: os demais tipos de extintor e a cobertura/conferência
+      // M94: os demais tipos de extintor e a conferência
       act('incExtintorPqs4', 'small'),
       act('incExtintorPqs12', 'small'),
       act('incExtintorCo2_4', 'small'),
       act('incExtintorCo2_6', 'small'),
       act('incExtintorAgua10', 'small'),
-      act('incMostrarCobertura', 'small'),
       act('incConferirExtintores', 'small'),
-      // M95: mangotinho, recalque, alcance e conferências
+      // M95: mangotinho, recalque e conferências
       act('incHidranteMangotinho', 'small'),
       act('incHidranteRecalque', 'small'),
-      act('incMostrarAlcance', 'small'),
       act('incConferirHidrantes', 'small'),
       act('incConferirChuveiros', 'small'),
       // M97: central, temperatura, avisador e conferência do alarme
@@ -58,9 +56,6 @@ export function painelIncendio(): RibbonPanel {
       act('incVentilacaoUnica', 'small'),
       act('incSuporteExtintorParede', 'small'),
       act('incSuporteExtintorPiso', 'small'),
-      act('incConferirAbrigoGas', 'small'),
-      act('incConferirVentilacao', 'small'),
-      act('incConferirSuporteExtintor', 'small'),
       // 0.3.1: plano de emergência e detalhes construtivos
       act('incVoceAqui', 'small'),
       act('incPontoEncontro', 'small'),
