@@ -13,7 +13,7 @@ import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
 const SPOT_STEP = 10;
 /** Tamanho padrão de uma vista nova (mm de papel); encolhe se não couber na área de desenho. */
 const DEFAULT_SIZE: Record<SheetViewSource['kind'], { w: number; h: number }> = { plan: { w: 180, h: 130 }, areaPlan: { w: 180, h: 130 }, areaTable: { w: 120, h: 120 }, scheduleTable: { w: 200, h: 120 }, sheetList: { w: 180, h: 100 }, mepLegend: { w: 130, h: 60 }, loadSchedule: { w: 230, h: 120 }, mepTable: { w: 210, h: 140 }, tabelaDimensionamentoHidraulico: { w: 180, h: 130 }, unifilar: { w: 160, h: 110 }, section: { w: 180, h: 100 }, familyDetail: { w: 180, h: 130 }, detalhePreventivo: { w: 180, h: 130 }, planoEmergencia: { w: 250, h: 170 }, '3d': { w: 180, h: 130 }, freeText: { w: 80, h: 30 }, freeImage: { w: 50, h: 50 } };
-export const SCALE_OPTIONS = [20, 25, 50, 100, 200, 500] as const;
+export const SCALE_OPTIONS = [5, 10, 20, 25, 50, 100, 200, 500] as const;
 
 /** Número seguinte da prancha: A-101, A-102, … a partir do que já existe. */
 export function nextSheetNumber(p: Pick<Project, 'sheets'>): string {
