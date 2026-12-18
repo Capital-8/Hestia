@@ -1,4 +1,4 @@
-import { areaTableAllRows, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
+import { areaTableAllRows, levelAreaSummary, prepararKernelEmNode, resolveLevel } from '@hestia/engine';
 import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, levelGraphicsOf, planAnnotationIds, planGraphicsOf, planHiddenOf, planOf, planOwnsAnnotations, planViewFor, sectionAnnotationsOf, sectionGraphicsOf, sectionLineOf, unitsOf, type Id, type Project, type SectionAnnotations, type SheetViewport, type SheetViewSource, type ViewHidden } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
@@ -8,6 +8,7 @@ import { LIGHT } from '../plan/types.ts';
 import { buildSectionDrawList, sectionBox } from '../section/build.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
 import { computeSectionCached } from './partsCache.ts';
+import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
 import { emptyParts, type ViewportParts } from './types.ts';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
 
@@ -179,8 +180,54 @@ export function areaPlanPartsOf(p: Project, planId: Id, vp: SheetViewport, lang:
   return partsOf(list, toPaper(vp, m), LIGHT);
 }
 
+/** Níveis que entram no quadro de áreas por pavimento (todos, ou só o nível pedido se ele existir). */
+function levelsOfAreaTable(p: Project, view: Extract<SheetViewSource, { kind: 'areaTable' }>): Project['levels'] {
+  return view.levelId === undefined ? p.levels : p.levels.filter((l) => l.id === view.levelId);
+}
+
+/** Tamanho (mm de papel) do quadro de áreas por pavimento: uma linha por pavimento mais o total. */
+export function areaTableLevelsSizeMm(p: Pick<Project, 'levels'>, view: Extract<SheetViewSource, { kind: 'areaTable' }> = { kind: 'areaTable', scope: 'levels' }): { w: number; h: number } {
+  const levels = view.levelId === undefined ? p.levels : p.levels.filter((l) => l.id === view.levelId);
+  return { w: 180, h: paperTableHeightMm(Math.max(1, levels.length + 1)) };
+}
+
+/** Quadro de áreas por pavimento: área fechada, externas computadas e área construída, com total. */
+function levelAreaTablePartsOf(p: Project, vp: SheetViewport, view: Extract<SheetViewSource, { kind: 'areaTable' }>, lang: Lang): ViewportParts {
+  const levels = levelsOfAreaTable(p, view);
+  if (levels.length === 0) return emptyParts();
+  const dec = unitsOf(p).decimalSymbol;
+  const fmt = (n: number): string => fmtNum(n, 2, dec);
+  let closed = 0;
+  let external = 0;
+  let built = 0;
+  const rows: PaperTableRow[] = levels.map((level) => {
+    const summary = levelAreaSummary(p, { levelId: level.id });
+    closed += summary.closedArea;
+    external += summary.externalArea;
+    built += summary.builtArea;
+    return { cells: [summary.levelName, fmt(summary.closedArea), fmt(summary.externalArea), fmt(summary.builtArea)] };
+  });
+  rows.push({ strong: true, cells: [t(lang, 'rn_sheet_schedule_total'), fmt(closed), fmt(external), fmt(built)] });
+  return paperTablePartsOf(
+    vp,
+    {
+      title: t(lang, 'rn_sheet_area_table_levels'),
+      widthMm: 180,
+      columns: [
+        { label: t(lang, 'rn_col_floor'), weight: 0.4 },
+        { label: t(lang, 'rn_col_closed_area'), weight: 0.2, right: true },
+        { label: t(lang, 'rn_col_external_area'), weight: 0.2, right: true },
+        { label: t(lang, 'rn_col_built_area'), weight: 0.2, right: true },
+      ],
+      rows,
+    },
+    lang,
+  );
+}
+
 /** Quadro geral de áreas (todas as plantas), desenhado em mm de papel na caixa da vista. */
 export function areaTablePartsOf(p: Project, vp: SheetViewport, lang: Lang = 'pt'): ViewportParts {
+  if (vp.view.kind === 'areaTable' && vp.view.scope === 'levels') return levelAreaTablePartsOf(p, vp, vp.view, lang);
   const out = emptyParts();
   const rows = areaTableAllRows(p, lang);
   if (rows.length === 0) return out;

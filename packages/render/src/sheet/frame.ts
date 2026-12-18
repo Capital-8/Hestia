@@ -61,7 +61,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
   // Planta de disciplina (decisão 0060 §6) leva o nome dela; `planId` que não resolve cai no nome do nível.
   if (view.kind === 'plan') return planViewFor(p, view.levelId, view.planId)?.name ?? p.levels.find((l) => l.id === view.levelId)?.name ?? missing;
   if (view.kind === 'areaPlan') return areaPlanOf(p, view.planId)?.name ?? missing;
-  if (view.kind === 'areaTable') return translate(lang, 'rn_sheet_area_table');
+  if (view.kind === 'areaTable') return translate(lang, view.scope === 'levels' ? 'rn_sheet_area_table_levels' : 'rn_sheet_area_table');
   if (view.kind === 'scheduleTable') {
     const key = {
       openings: 'rn_sheet_schedule_openings',

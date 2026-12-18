@@ -1,6 +1,7 @@
 import type { Id } from './types.ts';
 import { sheetInnerBox, type Sheet, type SheetOrientation, type SheetSize } from './sheet.ts';
 import type { Lang } from './i18n.ts';
+import { PREVENTIVE_STAMP, SHEET_TEMPLATE_PREVENTIVO_ID, STAMP_PREVENTIVO_ID } from './stampPreventivo.ts';
 
 /**
  * Carimbo personalizável e modelos de prancha (0.2.9). O carimbo é um desenho em mm de papel (origem no canto inferior
@@ -19,6 +20,9 @@ export const STAMP_FIELD_KEYS = [
   'address',
   'author',
   'responsible',
+  'responsibleRegistration',
+  'responsible2',
+  'responsible2Registration',
   'sheetNumber',
   'sheetName',
   'sheetTitle',
@@ -27,6 +31,8 @@ export const STAMP_FIELD_KEYS = [
   'scale',
   'discipline',
   'status',
+  'analysisStatus',
+  'preventiveTitle',
   'free',
 ] as const;
 export type StampFieldKey = (typeof STAMP_FIELD_KEYS)[number];
@@ -155,6 +161,7 @@ export const STAMP_CLASSIC_ID = 'builtin:classic';
 export const STAMP_STRIP_ID = 'builtin:strip';
 export const STAMP_SIDE_ID = 'builtin:side';
 export const STAMP_COMPACT_ID = 'builtin:compact';
+export { PREVENTIVE_STAMP, SHEET_TEMPLATE_PREVENTIVO_ID, STAMP_PREVENTIVO_ID } from './stampPreventivo.ts';
 export const BUILTIN_PREFIX = 'builtin:';
 export const isBuiltinId = (id: string): boolean => id.startsWith(BUILTIN_PREFIX);
 
@@ -285,7 +292,7 @@ export const COMPACT_STAMP: StampTemplate = {
   ],
 };
 
-export const BUILTIN_STAMPS: readonly StampTemplate[] = [CLASSIC_STAMP, STRIP_STAMP, SIDE_STAMP, COMPACT_STAMP];
+export const BUILTIN_STAMPS: readonly StampTemplate[] = [CLASSIC_STAMP, STRIP_STAMP, SIDE_STAMP, COMPACT_STAMP, PREVENTIVE_STAMP];
 
 /** Modelos de prancha embutidos. */
 export const BUILTIN_SHEET_TEMPLATES: readonly SheetTemplate[] = [
@@ -293,6 +300,7 @@ export const BUILTIN_SHEET_TEMPLATES: readonly SheetTemplate[] = [
   { id: 'builtin:a2-strip', name: 'A2 strip', size: 'A2', orientation: 'landscape', margin: 10, stampId: STAMP_STRIP_ID, anchor: 'bottom-right' },
   { id: 'builtin:a1-side', name: 'A1 side', size: 'A1', orientation: 'landscape', margin: 10, stampId: STAMP_SIDE_ID, anchor: 'bottom-right' },
   { id: 'builtin:a4-compact', name: 'A4 compact', size: 'A4', orientation: 'portrait', margin: 8, stampId: STAMP_COMPACT_ID, anchor: 'bottom-right' },
+  { id: SHEET_TEMPLATE_PREVENTIVO_ID, name: 'A1 preventive', size: 'A1', orientation: 'landscape', margin: 10, stampId: STAMP_PREVENTIVO_ID, anchor: 'bottom-right' },
 ];
 
 type WithTemplates = { stampTemplates?: StampTemplate[]; sheetTemplates?: SheetTemplate[] };
@@ -473,6 +481,9 @@ export function stampFieldValue(key: StampFieldKey, s: Pick<Sheet, 'number' | 'n
     case 'address': return tb.address ?? '';
     case 'author': return tb.author;
     case 'responsible': return tb.responsible ?? '';
+    case 'responsibleRegistration': return tb.responsibleRegistration ?? '';
+    case 'responsible2': return tb.responsible2 ?? '';
+    case 'responsible2Registration': return tb.responsible2Registration ?? '';
     case 'sheetNumber': return s.number;
     case 'sheetName': return s.name;
     case 'sheetTitle': return s.discipline?.trim() ? `${s.number}  ${s.name}  ·  ${s.discipline.trim()}` : `${s.number}  ${s.name}`;
@@ -481,6 +492,8 @@ export function stampFieldValue(key: StampFieldKey, s: Pick<Sheet, 'number' | 'n
     case 'scale': return tb.scaleNote?.trim() ? tb.scaleNote : scaleText;
     case 'discipline': return s.discipline?.trim() ?? '';
     case 'status': return tb.status ?? '';
+    case 'analysisStatus': return tb.analysisStatus ?? tb.status ?? '';
+    case 'preventiveTitle': return tb.preventiveTitle ?? tb.project;
     case 'free': return tb.free ?? '';
   }
 }

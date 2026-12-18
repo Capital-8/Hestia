@@ -5,6 +5,7 @@ import { editor, useProject } from '../../editor/controller.ts';
 import { inserirDiagramaNaPrancha } from '../../editor/diagramaUnifilarAcoes.ts';
 import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
 import { duplicateSheetCommand, addSheetAction } from '../../editor/sheetActions.ts';
+import { preventivoSheetSetAction } from '../../editor/sheetInsert.ts';
 import { moveSheetCommand } from '../../editor/sheetNumbering.ts';
 import { beginSheetDrag, endSheetDrag, SHEET_VIEW_MIME } from '../../editor/sheetDrag.ts';
 import { createAreaPlansForLevels, openAreaPlan } from '../../editor/areaPlanActions.ts';
@@ -789,6 +790,19 @@ export function SheetsTree(): ReactElement {
       empty={t('cvn_br_sheets_empty')}
       menu={[
         { label: t('cvn_br_new_sheet'), run: () => sheetAction(() => openSheet(addSheetAction(editor.store)), t('cvn_br_sheet_created')) },
+        {
+          label: t('prevp_new_sheet_set'),
+          run: () => {
+            try {
+              const ids = preventivoSheetSetAction(editor.store);
+              const first = ids[0];
+              if (first) openSheet(first);
+              say(t('prevp_sheet_set_done', { n: ids.length }));
+            } catch (e) {
+              say(e instanceof Error ? e.message : t('cvn_vp_operation_refused'));
+            }
+          },
+        },
         { label: t('prn29_sheet_templates'), run: () => useUi.setState({ dialog: 'sheetTemplates', dialogArg: null }) },
         { label: t('prn29_stamp_editor'), run: () => useUi.setState({ dialog: 'stampEditor', dialogArg: null }) },
         { label: t('cvn_br_renumber_sheets'), disabled: sheets.length === 0, run: () => useUi.setState({ dialog: 'renumberSheets', dialogArg: null }) },

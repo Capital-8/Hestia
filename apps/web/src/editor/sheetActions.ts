@@ -1,5 +1,5 @@
 import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -137,6 +137,7 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     }
     if (view.kind === 'scheduleTable') return scheduleTableSizeMm(store.project, view, 'pt');
     if (view.kind === 'sheetList') return sheetListSizeMm(store.project, 'pt');
+    if (view.kind === 'areaTable' && view.scope === 'levels') return areaTableLevelsSizeMm(store.project, view);
     return defaultViewSize(s, view);
   };
   let size = tamanhoDaVista();

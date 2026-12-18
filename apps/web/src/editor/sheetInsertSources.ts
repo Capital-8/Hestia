@@ -39,7 +39,7 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === 'mepLegend') return `legend:${v.levelId ?? ''}:${v.planId ?? ''}`;
   if (v.kind === 'loadSchedule') return `load:${v.quadroId ?? 'sem'}`;
   if (v.kind === 'mepTable') return `table:${v.table}`;
-  if (v.kind === 'areaTable') return 'sched:areas';
+  if (v.kind === 'areaTable') return v.scope === 'levels' ? 'sched:areas-levels' : 'sched:areas';
   if (v.kind === 'scheduleTable') return `sched:${v.table}`;
   if (v.kind === 'sheetList') return 'sched:sheetlist';
   if (v.kind === 'unifilar') return `unif:${v.quadroId ?? 'sem-quadro'}`;
@@ -99,6 +99,11 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   const doPrograma: FonteVista[] = [];
   const kinds = new Set(Object.values(p.elements).map((e) => e.kind));
   if ((p.areaPlans ?? []).length > 0) doPrograma.push({ key: 'sched:areas', label: t(lang, 'cvs_ins_table_areas'), view: { kind: 'areaTable' } });
+  const idsIncendio = new Set(LEGENDA_INCENDIO.map((i) => i.familiaId));
+  const temPreventivo = Object.values(p.elements).some((e) => isComponent(e) && (idsIncendio.has(e.familyId) || e.familyId.startsWith('fam_inc_')));
+  if ((p.areaPlans ?? []).length > 0 || temPreventivo) {
+    doPrograma.push({ key: 'sched:areas-levels', label: t(lang, 'prevp_area_table_name'), view: { kind: 'areaTable', scope: 'levels' } });
+  }
   const addTabela = (table: Extract<SheetViewSource, { kind: 'scheduleTable' }>['table'], labelKey: Parameters<typeof t>[1], quando: boolean): void => {
     if (quando) doPrograma.push({ key: `sched:${table}`, label: t(lang, labelKey), view: { kind: 'scheduleTable', table } });
   };
