@@ -13,7 +13,6 @@ import {
   projectSheets,
   rotuloLegendaPlaca,
   type Component,
-  type Project,
 } from '@hestia/model';
 import { buildSheetDrawList } from '@hestia/render';
 import { cancelarInsercaoBloco, confirmarInsercaoBloco, iniciarInsercaoBloco, moverInsercaoBloco } from '../ui/viewport/inserirBloco.ts';
