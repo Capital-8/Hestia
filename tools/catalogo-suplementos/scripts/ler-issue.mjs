@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global Buffer, URL, fetch, process */
 /**
  * Lê o corpo da issue do formulário do catálogo (recebido SOMENTE por variável de ambiente), confere a declaração,
  * aceita anexos apenas de endereços de anexo do próprio GitHub e grava os metadados e os arquivos baixados.
@@ -9,11 +10,28 @@ import path from 'node:path';
 
 const MAX_PACOTE = 16 * 1024 * 1024;
 const MAX_IMAGEM = 500 * 1024;
-const HOSTS_ANEXO = new Set(['github.com', 'private-user-images.githubusercontent.com', 'user-images.githubusercontent.com', 'objects.githubusercontent.com']);
+const HOST_ANEXO = 'github.com';
+const ASSET_RE = /^\/user-attachments\/assets\/[A-Za-z0-9-]+$/;
+const USER_FILE_RE = /^\/user-attachments\/files\/[0-9]+\/([^/]+)$/;
+const LEGACY_FILE_RE = /^\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+\/files\/[0-9]+\/([^/]+)$/;
 
 const norm = (s) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** Endereço de anexo do próprio GitHub (https, sem credenciais, caminho de anexo conhecido). */
+function isZipAttachmentName(encoded) {
+  if (typeof encoded !== 'string' || encoded.length === 0 || encoded.length > 200) return false;
+  if (/%2f|%5c|%00/i.test(encoded)) return false;
+  let name;
+  try { name = decodeURIComponent(encoded); } catch { return false; }
+  if (name.length === 0 || name.length > 200) return false;
+  if (!/\.zip$/i.test(name)) return false;
+  for (const ch of name) {
+    const code = ch.codePointAt(0);
+    if (code < 0x20 || code === 0x7f || ch === '/' || ch === '\\' || ch === '"' || ch === "'" || ch === '<' || ch === '>') return false;
+  }
+  return true;
+}
+
+/** Endereço de anexo do próprio GitHub (https, sem credenciais, apenas os caminhos reais de anexo). */
 export function isAttachmentUrl(raw) {
   if (typeof raw !== 'string' || raw.length > 1200) return false;
   let u;
@@ -23,11 +41,12 @@ export function isAttachmentUrl(raw) {
     return false;
   }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
-  if (!HOSTS_ANEXO.has(u.hostname)) return false;
-  if (u.hostname === 'github.com') return /^\/user-attachments\/assets\/[A-Za-z0-9-]+$/.test(u.pathname) && u.search === '' && u.hash === '';
-  if (u.hostname.endsWith('githubusercontent.com')) {
-    return /^\/[0-9]+\/[A-Za-z0-9-]+(\/[A-Za-z0-9._-]+)?$/.test(u.pathname) || /^\/user-attachments\/assets\/[A-Za-z0-9-]+$/.test(u.pathname);
-  }
+  if (u.hostname !== HOST_ANEXO || u.search !== '' || u.hash !== '') return false;
+  if (ASSET_RE.test(u.pathname)) return true;
+  const novo = USER_FILE_RE.exec(u.pathname);
+  if (novo && isZipAttachmentName(novo[1])) return true;
+  const antigo = LEGACY_FILE_RE.exec(u.pathname);
+  if (antigo && isZipAttachmentName(antigo[1])) return true;
   return false;
 }
 
@@ -62,7 +81,7 @@ function parseBody(body) {
     return '';
   };
   const urls = (text) => {
-    const all = text.match(/https:\/\/[^\s<>()]+/g) ?? [];
+    const all = text.match(/https:\/\/[^\s<>()"'`]+/g) ?? [];
     const seen = new Set();
     return all.map((x) => x.replace(/[.,;]+$/, '')).filter((x) => (seen.has(x) ? false : (seen.add(x), true)));
   };
@@ -81,7 +100,7 @@ function parseBody(body) {
   };
 }
 
-function validateParsed(p, body) {
+function validateParsed(p) {
   const campos = ['Nome', 'ID', 'Versão', 'Descrição (PT)', 'Descrição (EN)', 'Autor', 'Licença'];
   const vazios = [];
   if (!p.name || p.name === 'No response') vazios.push('Nome');
@@ -146,7 +165,7 @@ async function main() {
   mkdirSync(outDir, { recursive: true });
   try {
     const parsed = parseBody(process.env.ISSUE_BODY ?? '');
-    const { zipUrl, imageUrl } = validateParsed(parsed, process.env.ISSUE_BODY ?? '');
+    const { zipUrl, imageUrl } = validateParsed(parsed);
     const meta = {
       name: parsed.name,
       id: parsed.id,

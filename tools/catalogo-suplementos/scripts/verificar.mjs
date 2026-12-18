@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+/* global Buffer, TextDecoder, process */
 /**
  * Verificador do catálogo de suplementos. Lê o pacote `.zip`/`.hestiapkg` como bytes, com limites, NUNCA executa nem
  * importa o código do pacote e NUNCA usa a rede. Valida o anexo com as mesmas regras do programa, recusa binários e
@@ -81,6 +82,7 @@ const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])(\..*)?$/i;
 function safePath(name) {
   if (name === '' || name.length > 240) return null;
   if (name.startsWith('/') || name.includes('\\') || /^[a-zA-Z]:/.test(name)) return null;
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(name)) return null;
   const parts = name.split('/');
   for (let i = 0; i < parts.length; i += 1) {
@@ -177,6 +179,7 @@ function plain(v, max, field) {
   if (typeof v !== 'string') err('manifest_field', `campo "${field}" ausente ou inválido`);
   const t = v.trim();
   if (t === '' || t.length > max) err('manifest_field', `campo "${field}" ausente ou inválido`);
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f]/.test(t)) err('manifest_field', `campo "${field}" com caractere de controle`);
   return t;
 }
@@ -316,6 +319,7 @@ function cleanPlain(v, max, field) {
   if (typeof v !== 'string') err('meta', `campo "${field}" ausente`);
   const t = v.trim();
   if (t === '' || t.length > max) err('meta', `campo "${field}" vazio ou acima de ${max} caracteres`);
+  // eslint-disable-next-line no-control-regex
   if (/[\u0000-\u001f\u007f<>]/.test(t)) err('meta', `campo "${field}" contém texto não permitido`);
   return t;
 }
@@ -358,6 +362,7 @@ function readBlocked(repo) {
   if (!Array.isArray(list)) err('repo_json', 'bloqueados.json inválido');
   const out = [];
   for (const b of list) {
+    // eslint-disable-next-line no-control-regex
     if (!isObj(b) || typeof b.id !== 'string' || !ID_RE.test(b.id) || !Array.isArray(b.versions) || b.versions.length === 0 || typeof b.reason !== 'string' || b.reason.length === 0 || b.reason.length > 240 || /[\u0000-\u001f\u007f<>]/.test(b.reason)) err('repo_json', 'entrada inválida em bloqueados.json');
     for (const v of b.versions) if (typeof v !== 'string' || (v !== '*' && !SEMVER_RE.test(v))) err('repo_json', 'versão inválida em bloqueados.json');
     out.push({ id: b.id, versions: [...new Set(b.versions)], reason: b.reason.trim() });
@@ -384,6 +389,7 @@ function fichaMarkdown(ficha) {
   const linhas = [
     `# Ficha do suplemento ${mdEscape(ficha.name)}`, '',
     `- **ID:** \`${ficha.id}\``, `- **Versão:** ${ficha.version}`, `- **Autor:** ${mdEscape(ficha.author)}`,
+    ...(ficha.githubLogin ? [`- **Login GitHub:** @${mdEscape(ficha.githubLogin)}`] : []),
     `- **Licença:** ${ficha.license}`, `- **Runtime:** ${ficha.manifest.runtime}`,
     `- **Tamanho do pacote:** ${ficha.package.size} bytes`, `- **SHA-256:** \`${ficha.package.sha256}\``,
     `- **Imagem:** ${ficha.image.mime}, ${ficha.image.size} bytes`, '',
@@ -400,7 +406,7 @@ function fichaMarkdown(ficha) {
 }
 
 function parseArgs(argv) {
-  const args = { zip: '', image: '', meta: '', repo: '', out: '', publicar: false };
+  const args = { zip: '', image: '', meta: '', repo: '', out: '', publicar: false, aprovar: undefined, autor: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--publicar') args.publicar = true;
@@ -409,9 +415,94 @@ function parseArgs(argv) {
     else if (a === '--meta') args.meta = argv[++i] ?? '';
     else if (a === '--repo') args.repo = argv[++i] ?? '';
     else if (a === '--out') args.out = argv[++i] ?? '';
+    else if (a === '--aprovar') args.aprovar = argv[++i] ?? '';
+    else if (a === '--autor') args.autor = argv[++i] ?? '';
     else err('cli', `argumento desconhecido: ${a}`);
   }
   return args;
+}
+
+const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+function parseApproval(text) {
+  const m = /^\/aprovar ([0-9a-fA-F]{12})(?: (trocar-autor))?$/.exec(String(text ?? '').trim());
+  if (!m) return null;
+  return { hash: m[1].toLowerCase(), trocarAutor: m[2] === 'trocar-autor' };
+}
+function readApproval(args) {
+  if (args.aprovar !== undefined) {
+    const txt = String(args.aprovar).trim();
+    const parsed = parseApproval(txt) ?? (/^[0-9a-fA-F]{12}$/.test(txt) ? { hash: txt.toLowerCase(), trocarAutor: false } : null);
+    return parsed ? { present: true, ...parsed } : { present: true, invalid: true };
+  }
+  for (const key of ['APROVACAO_COMENTARIO', 'COMMENT_BODY', 'COMENTARIO', 'APROVACAO']) {
+    const raw = process.env[key];
+    if (typeof raw === 'string' && raw.trim() !== '') {
+      const parsed = parseApproval(raw);
+      return parsed ? { present: true, ...parsed } : { present: true, invalid: true };
+    }
+  }
+  return { present: false };
+}
+function eventAuthor(args) {
+  if (typeof args.autor === 'string' && args.autor.trim() !== '') return args.autor.trim();
+  for (const key of ['ISSUE_AUTHOR', 'AUTOR_GITHUB', 'GITHUB_AUTHOR', 'AUTHOR_LOGIN', 'SUBMITTER_LOGIN']) {
+    const raw = process.env[key];
+    if (typeof raw === 'string' && raw.trim() !== '') return raw.trim();
+  }
+  return '';
+}
+function readPublishedFicha(repo, id) {
+  const file = path.join(repo, 'fichas', `${id}.json`);
+  if (!existsSync(file)) return null;
+  const f = readJson(file, null);
+  return isObj(f) ? f : null;
+}
+function publishedOwner(record) {
+  if (!isObj(record)) return '';
+  for (const key of ['githubLogin', 'authorGithub', 'authorLogin', 'submittedBy', 'ownerLogin', 'githubAuthor']) {
+    const v = record[key];
+    if (typeof v === 'string' && v.trim() !== '') return v.trim();
+  }
+  return '';
+}
+function publishedVersion(repo, id, ficha) {
+  if (isObj(ficha) && typeof ficha.version === 'string' && ficha.version.trim() !== '') return ficha.version.trim();
+  const cat = readJson(path.join(repo, 'catalogo.json'), { formatVersion: 1, entries: [], blocked: [] });
+  if (Array.isArray(cat?.entries)) {
+    const entry = cat.entries.find((e) => isObj(e) && e.id === id);
+    if (entry && typeof entry.version === 'string' && entry.version.trim() !== '') return entry.version.trim();
+  }
+  return '';
+}
+function parseSemver(v) {
+  const m = /^([0-9]{1,6})\.([0-9]{1,6})\.([0-9]{1,6})(?:-([0-9A-Za-z.-]{1,20}))?$/.exec(String(v ?? ''));
+  if (!m) return null;
+  return { nums: [Number(m[1]), Number(m[2]), Number(m[3])], pre: m[4] ? m[4].split('.') : [] };
+}
+function compareSemver(a, b) {
+  const pa = parseSemver(a);
+  const pb = parseSemver(b);
+  if (!pa || !pb) return null;
+  for (let i = 0; i < 3; i += 1) if (pa.nums[i] !== pb.nums[i]) return pa.nums[i] < pb.nums[i] ? -1 : 1;
+  if (pa.pre.length === 0 && pb.pre.length === 0) return 0;
+  if (pa.pre.length === 0) return 1;
+  if (pb.pre.length === 0) return -1;
+  const n = Math.max(pa.pre.length, pb.pre.length);
+  for (let i = 0; i < n; i += 1) {
+    const x = pa.pre[i];
+    const y = pb.pre[i];
+    if (x === undefined) return -1;
+    if (y === undefined) return 1;
+    const nx = /^[0-9]+$/.test(x);
+    const ny = /^[0-9]+$/.test(y);
+    if (nx && ny) {
+      const dx = Number(x);
+      const dy = Number(y);
+      if (dx !== dy) return dx < dy ? -1 : 1;
+    } else if (nx !== ny) return nx ? -1 : 1;
+    else if (x !== y) return x < y ? -1 : 1;
+  }
+  return 0;
 }
 
 async function main() {
@@ -433,6 +524,29 @@ async function main() {
     const pkgSha = sha256(zipBuf);
     const imgSha = sha256(imageBuf);
     const repo = args.repo || process.cwd();
+    const githubLogin = eventAuthor(args);
+    if (githubLogin !== '' && !GITHUB_LOGIN_RE.test(githubLogin)) err('autor_evento', 'login do GitHub do evento inválido');
+    const approval = readApproval(args);
+    if (args.publicar) {
+      if (!approval.present || approval.invalid) err('aprovacao_invalida', `publicação exige o comentário exato /aprovar ${pkgSha.slice(0, 12)} do dono do repositório`);
+      if (approval.hash !== pkgSha.slice(0, 12)) err('aprovacao_hash', `o pacote baixado tem SHA-256 ${pkgSha}, diferente do aprovado (${approval.hash})`);
+      if (githubLogin === '') err('autor_evento', 'login do GitHub de quem enviou ausente no evento');
+    }
+    const fichaExistente = readPublishedFicha(repo, meta.id);
+    const catalogoAtual = readJson(path.join(repo, 'catalogo.json'), { formatVersion: 1, entries: [], blocked: [] });
+    const entradaExistente = Array.isArray(catalogoAtual?.entries) ? catalogoAtual.entries.find((e) => isObj(e) && e.id === meta.id) : undefined;
+    const ownerExistente = publishedOwner(fichaExistente) || publishedOwner(entradaExistente);
+    const versaoExistente = publishedVersion(repo, meta.id, fichaExistente);
+    if (versaoExistente !== '') {
+      const cmp = compareSemver(meta.version, versaoExistente);
+      if ((cmp !== null && cmp <= 0) || (cmp === null && meta.version === versaoExistente)) {
+        err('versao_publicada', `a versão ${meta.version} deve ser maior que a versão publicada ${versaoExistente}`);
+      }
+    }
+    const autorDiferente = ownerExistente !== '' && githubLogin !== '' && ownerExistente.toLowerCase() !== githubLogin.toLowerCase();
+    if (args.publicar && autorDiferente && !approval.trocarAutor) {
+      err('autor_diferente', `o id ${meta.id} pertence ao login ${ownerExistente}; para trocar de autor use /aprovar ${pkgSha.slice(0, 12)} trocar-autor`);
+    }
     const reviewed = readReviewed(repo);
     const badge = reviewed[`${meta.id}@${meta.version}`] === pkgSha ? 'reviewed' : 'community';
     const repoPath = `pacotes/${meta.id}/${meta.version}.hestiapkg`;
@@ -440,7 +554,7 @@ async function main() {
     const ficha = {
       formatVersion: 1,
       generatedAt: new Date().toISOString(),
-      id: meta.id, name: meta.name, version: meta.version, author: meta.author, license: meta.license,
+      id: meta.id, name: meta.name, version: meta.version, author: meta.author, githubLogin: githubLogin || null, license: meta.license,
       description: meta.description,
       permissions: pkg.manifest.capabilities,
       sensitiveUses: sensitiveUses(pkg.manifest),
@@ -474,20 +588,28 @@ async function main() {
       writeFileSync(path.join(outDir, 'ficha.json'), `${JSON.stringify(ficha, null, 2)}\n`, 'utf8');
       writeFileSync(path.join(outDir, 'ficha.md'), fichaMarkdown(ficha), 'utf8');
       writeFileSync(path.join(outDir, 'catalogo.json'), `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
+      const avisoAutor = autorDiferente
+        ? `> **ATENÇÃO — autor diferente:** o ID \`${ficha.id}\` pertence ao login do GitHub \`@${mdEscape(ownerExistente)}\`; este envio veio de \`@${mdEscape(githubLogin)}\`. A publicação será recusada, salvo \`/aprovar ${pkgSha.slice(0, 12)} trocar-autor\`.`
+        : '';
+      const linhaAprovacao = `/aprovar ${pkgSha.slice(0, 12)}${autorDiferente ? ' trocar-autor' : ''}`;
       const md = [
         '### Verificação do suplemento', '',
+        ...(avisoAutor ? [avisoAutor, ''] : []),
         `- **Resultado:** aprovado na verificação`,
         `- **Nome / ID / Versão:** ${mdEscape(ficha.name)} / \`${ficha.id}\` / ${ficha.version}`,
+        `- **Login GitHub:** ${githubLogin ? `@${mdEscape(githubLogin)}` : 'não informado'}`,
         `- **Licença:** ${ficha.license}`,
         `- **Selo:** ${badge === 'reviewed' ? 'Revisado' : 'Comunidade'}`,
         `- **Tamanho:** ${ficha.package.size} bytes`,
         `- **SHA-256:** \`${ficha.package.sha256}\``,
         `- **Permissões:** ${ficha.permissions.length ? ficha.permissions.map((c) => `\`${c}\``).join(', ') : 'nenhuma'}`,
         `- **Usos sensíveis:** ${ficha.sensitiveUses.length ? ficha.sensitiveUses.map(mdEscape).join('; ') : 'nenhum'}`, '',
+        'Para publicar, o dono do repositório deve comentar exatamente a linha abaixo:', '',
+        linhaAprovacao,
       ].join('\n');
       writeFileSync(path.join(outDir, 'resultado.md'), `${md}\n`, 'utf8');
     }
-    process.stdout.write(`${JSON.stringify({ ok: true, id: ficha.id, version: ficha.version, sha256: pkgSha, size: zipBuf.length, badge, permissions: ficha.permissions, sensitiveUses: ficha.sensitiveUses })}\n`);
+    process.stdout.write(`${JSON.stringify({ ok: true, id: ficha.id, version: ficha.version, sha256: pkgSha, size: zipBuf.length, badge, permissions: ficha.permissions, sensitiveUses: ficha.sensitiveUses, githubLogin: ficha.githubLogin, authorWarning: autorDiferente })}\n`);
   } catch (e) {
     const code = e instanceof VerificacaoErro ? e.code : 'unexpected';
     const message = e instanceof Error ? e.message : String(e);
