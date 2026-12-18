@@ -1,21 +1,35 @@
-import type { Project } from '../../types.ts';
+import type { Component, Project } from '../../types.ts';
 
 /*
  * Legenda dos símbolos elétricos (ficha M57): as famílias de ponto e de caixa da 0.2.9 ganham um rótulo curto para a legenda da
  * prancha e para o texto de quantitativo. A legenda do projeto traz só as linhas cujas famílias aparecem em algum componente,
  * na ordem fixa abaixo. Símbolo é texto curto de desenho; a descrição é uma linha em português, sem norma.
+ *
+ * Na legenda da vista, as tomadas são abertas por VARIANTE usada (baixa, média, alta) e trazem a altura de instalação em
+ * milímetros; o desenho de cada linha é o do conjunto ativo naquela variante (resolvido no render). A tradução dos nomes dos
+ * desenhos fica no dicionário do pacote de render, pela chave `familiaId` ou `familiaId#variante`.
  */
+
+export type VarianteTomadaLegenda = 'baixa' | 'media' | 'alta';
 
 export interface ItemLegendaEletrica {
   familiaId: string;
   rotulo: string;
   simbolo: string;
   descricao: string;
+  /** Chave estável do desenho (`familiaId` ou `familiaId#variante`), usada para traduzir o nome na prancha. */
+  chave?: string;
+  /** Variante usada da tomada; ausente = desenho base. */
+  variante?: VarianteTomadaLegenda;
+  /** Altura de instalação (mm) da variante: a primeira encontrada em `alturasMm`. */
+  alturaMm?: number;
+  /** Alturas de instalação distintas (mm) usadas na mesma variante, ordenadas. */
+  alturasMm?: number[];
 }
 
 /** Linha da legenda com a descrição montada a partir do rótulo. */
-function item(familiaId: string, rotulo: string, simbolo: string): ItemLegendaEletrica {
-  return { familiaId, rotulo, simbolo, descricao: `${rotulo} de instalação elétrica embutida` };
+function item(familiaId: string, rotulo: string, simbolo: string, chave = familiaId): ItemLegendaEletrica {
+  return { familiaId, rotulo, simbolo, descricao: `${rotulo} de instalação elétrica embutida`, chave };
 }
 
 /** Linhas da legenda elétrica, na ordem de desenho (pontos, quadro e caixas). */
@@ -23,7 +37,7 @@ export const LEGENDA_ELETRICA: readonly ItemLegendaEletrica[] = [
   item('fam_tomada_2p_t', 'Tomada', 'TOM'),
   item('fam_tomada_dupla', 'Tomada dupla', 'TOM2'),
   item('fam_tomada_especifica', 'Tomada de uso específico', 'TUE'),
-  item('fam_interruptor_simples', 'Interruptor', 'S'),
+  item('fam_interruptor_simples', 'Interruptor simples', 'S'),
   item('fam_interruptor_paralelo', 'Interruptor paralelo', 'S3'),
   item('fam_ponto_tv', 'Ponto de TV', 'TV'),
   item('fam_ponto_dados', 'Ponto de dados', 'D'),
@@ -45,9 +59,50 @@ export function legendaDoProjeto(p: Project): ItemLegendaEletrica[] {
   return LEGENDA_ELETRICA.filter((i) => presentes.has(i.familiaId));
 }
 
+const SUFIXO_VARIANTE: Readonly<Record<VarianteTomadaLegenda, string>> = {
+  baixa: 'baixa',
+  media: 'média',
+  alta: 'alta',
+};
+
+const ORDEM_VARIANTES: readonly VarianteTomadaLegenda[] = ['baixa', 'media', 'alta'];
+
+/** Texto de altura em metros com duas casas e vírgula (português), para `legendaEletricaTexto`. */
+function alturaTexto(mm: number): string {
+  return `${(mm / 1000).toFixed(2).replace('.', ',')} m`;
+}
+
 /** Texto da legenda: uma linha "<símbolo> - <rótulo>" por item; vazio quando não há itens. */
 export function legendaEletricaTexto(itens: ItemLegendaEletrica[]): string {
-  return itens.map((i) => `${i.simbolo} - ${i.rotulo}`).join('\n');
+  return itens
+    .map((i) => {
+      const alturas = i.alturasMm ?? (i.alturaMm === undefined ? [] : [i.alturaMm]);
+      const sufixo = i.variante !== undefined && alturas.length > 0 ? ` (${alturas.map(alturaTexto).join(' / ')})` : '';
+      return `${i.simbolo} - ${i.rotulo}${sufixo}`;
+    })
+    .join('\n');
+}
+
+/**
+ * Variante de desenho da tomada pela altura de instalação (mm): até 800 baixa; até 1650 média; acima alta. Mesmos limites
+ * literais do motor (`varianteDaAltura`); as demais famílias não têm variante.
+ */
+export function varianteDeAlturaLegenda(familiaId: string, hInstMm: number | undefined): VarianteTomadaLegenda | undefined {
+  if (!/^fam_tomada/.test(familiaId)) return undefined;
+  if (typeof hInstMm !== 'number' || !Number.isFinite(hInstMm)) return undefined;
+  if (hInstMm <= 800) return 'baixa';
+  if (hInstMm <= 1650) return 'media';
+  return 'alta';
+}
+
+/** Altura de instalação efetiva (mm) do componente: instância → tipo → parâmetro padrão da família. */
+function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
+  if (!/^fam_tomada/.test(c.familyId)) return undefined;
+  const familia = p.componentFamilies?.[c.familyId];
+  if (!familia) return undefined;
+  const tipo = familia.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
+  const bruto = c.values?.hInst ?? tipo?.valores?.hInst ?? familia.parametros.find((q) => q.id === 'hInst')?.padrao;
+  return typeof bruto === 'number' && Number.isFinite(bruto) ? bruto : undefined;
 }
 
 const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
@@ -62,8 +117,71 @@ const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
  * famílias elétricas usadas (luminárias, eletrodutos e dispositivos fora da lista fixa), uma linha derivada do nome da
  * família. Sem `levelId`, vale o projeto inteiro (comportamento de `legendaDoProjeto`). `planId` fica reservado para a
  * planta de disciplina; a legenda lê os componentes do nível, que é o que a vista desenha.
+ *
+ * As tomadas saem uma linha por variante usada (baixa, média, alta), com a altura de instalação. O texto dos nomes é
+ * traduzido no render pela `chave` do item; aqui o rótulo fica em português.
  */
 const CACHE_LEGENDA_ELETRICA = new WeakMap<object, Map<string, { familias: unknown; itens: ItemLegendaEletrica[] }>>();
+const estatisticasLegenda = { calculos: 0, acertos: 0 };
+
+/** Contadores para os testes de fluidez: quantas vezes a legenda elétrica foi recalculada e quantas veio do cache. */
+export function estatisticasLegendaEletrica(): { calculos: number; acertos: number } {
+  return { ...estatisticasLegenda };
+}
+
+export function zerarEstatisticasLegendaEletrica(): void {
+  estatisticasLegenda.calculos = 0;
+  estatisticasLegenda.acertos = 0;
+}
+
+interface UsoDeFamilia {
+  variantes: Map<string, Set<number>>;
+}
+
+function itemComVariante(base: ItemLegendaEletrica, variante: VarianteTomadaLegenda, alturas: number[]): ItemLegendaEletrica {
+  const rotulo = `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
+  return {
+    ...base,
+    rotulo,
+    descricao: `${rotulo} de instalação elétrica embutida`,
+    chave: `${base.familiaId}#${variante}`,
+    variante,
+    ...(alturas.length > 0 ? { alturaMm: alturas[0]!, alturasMm: alturas } : {}),
+  };
+}
+
+function itensDaFamilia(base: ItemLegendaEletrica, uso: UsoDeFamilia, prefixo?: string, numero?: number): ItemLegendaEletrica[] {
+  const out: ItemLegendaEletrica[] = [];
+  const temBase = uso.variantes.has('');
+  if (temBase) {
+    if (prefixo !== undefined && numero !== undefined) {
+      out.push({ familiaId: base.familiaId, rotulo: base.rotulo, simbolo: `${prefixo}${numero}`, descricao: base.descricao, chave: base.familiaId });
+    } else {
+      out.push(base);
+    }
+  }
+  for (const variante of ORDEM_VARIANTES) {
+    const alturas = uso.variantes.get(variante);
+    if (!alturas) continue;
+    const ordenadas = [...alturas].sort((a, b) => a - b);
+    if (prefixo !== undefined && numero !== undefined) {
+      const rotulo = `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
+      const item: ItemLegendaEletrica = {
+        familiaId: base.familiaId,
+        rotulo,
+        simbolo: `${prefixo}${numero}`,
+        descricao: base.descricao,
+        chave: `${base.familiaId}#${variante}`,
+        variante,
+        ...(ordenadas.length > 0 ? { alturaMm: ordenadas[0]!, alturasMm: ordenadas } : {}),
+      };
+      out.push(item);
+    } else {
+      out.push(itemComVariante(base, variante, ordenadas));
+    }
+  }
+  return out;
+}
 
 export function legendaDaVista(p: Project, levelId?: string, planId?: string): ItemLegendaEletrica[] {
   void planId;
@@ -74,27 +192,59 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     CACHE_LEGENDA_ELETRICA.set(p.elements, porChave);
   }
   const guardada = porChave.get(chave);
-  if (guardada && guardada.familias === p.componentFamilies) return guardada.itens;
-  const porFamilia = new Map<string, string>();
+  if (guardada && guardada.familias === p.componentFamilies) {
+    estatisticasLegenda.acertos += 1;
+    return guardada.itens;
+  }
+  estatisticasLegenda.calculos += 1;
+  const usos = new Map<string, UsoDeFamilia>();
+  const nomesDeFamilia = new Map<string, string>();
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
     if (levelId !== undefined && e.levelId !== levelId) continue;
     const familia = p.componentFamilies?.[e.familyId];
-    if (familia?.nome) porFamilia.set(e.familyId, familia.nome);
-    else if (!porFamilia.has(e.familyId)) porFamilia.set(e.familyId, '');
+    if (familia?.nome) nomesDeFamilia.set(e.familyId, familia.nome);
+    let uso = usos.get(e.familyId);
+    if (!uso) {
+      uso = { variantes: new Map() };
+      usos.set(e.familyId, uso);
+    }
+    const hInst = alturaInstalacaoMm(p, e);
+    const variante = varianteDeAlturaLegenda(e.familyId, hInst);
+    const chaveVariante = variante ?? '';
+    let alturas = uso.variantes.get(chaveVariante);
+    if (!alturas) {
+      alturas = new Set();
+      uso.variantes.set(chaveVariante, alturas);
+    }
+    if (variante !== undefined && hInst !== undefined) alturas.add(Math.round(hInst * 1000) / 1000);
   }
-  const fixas = LEGENDA_ELETRICA.filter((i) => porFamilia.has(i.familiaId));
-  const fixasIds = new Set(fixas.map((i) => i.familiaId));
+  const fixas: ItemLegendaEletrica[] = [];
+  const fixasIds = new Set<string>();
+  for (const base of LEGENDA_ELETRICA) {
+    fixasIds.add(base.familiaId);
+    const uso = usos.get(base.familiaId);
+    if (!uso) continue;
+    fixas.push(...itensDaFamilia(base, uso));
+  }
   const extras: ItemLegendaEletrica[] = [];
   let n = 0;
-  for (const familiaId of [...porFamilia.keys()].sort()) {
+  for (const familiaId of [...usos.keys()].sort()) {
     if (fixasIds.has(familiaId)) continue;
     const familia = p.componentFamilies?.[familiaId];
     const prefixo = familia ? CATEGORIAS_DE_SIMBOLO[familia.categoria] : undefined;
     if (!prefixo) continue;
     n += 1;
-    const rotulo = familia?.nome?.trim() || 'Símbolo elétrico';
-    extras.push({ familiaId, rotulo, simbolo: `${prefixo}${n}`, descricao: `${rotulo} de instalação elétrica embutida` });
+    const uso = usos.get(familiaId)!;
+    const rotulo = nomesDeFamilia.get(familiaId)?.trim() || 'Símbolo elétrico';
+    const base: ItemLegendaEletrica = {
+      familiaId,
+      rotulo,
+      simbolo: `${prefixo}${n}`,
+      descricao: `${rotulo} de instalação elétrica embutida`,
+      chave: familiaId,
+    };
+    extras.push(...itensDaFamilia(base, uso, prefixo, n));
   }
   const itens = [...fixas, ...extras];
   porChave.set(chave, { familias: p.componentFamilies, itens });

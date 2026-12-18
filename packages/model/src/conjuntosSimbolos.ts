@@ -337,9 +337,12 @@ export interface ArquivoConjuntoSimbolos {
   conjunto: ConjuntoSimbolos;
 }
 
-/** Texto JSON do conjunto (exportar como arquivo). */
+/** Texto JSON do conjunto (exportar como arquivo). O virtual do programa sai como cópia do escritório, com os desenhos. */
 export function exportarConjuntoSimbolos(c: ConjuntoSimbolos): string {
-  const normalizado = normalizarConjunto(c) ?? conjuntoPadraoDoPrograma();
+  const base = normalizarConjunto(c) ?? conjuntoPadraoDoPrograma();
+  const normalizado: ConjuntoSimbolos = base.origem === 'programa'
+    ? { ...base, id: 'programa_exportado', origem: 'escritorio' }
+    : base;
   const arquivo: ArquivoConjuntoSimbolos = { formato: FORMATO_ARQUIVO_CONJUNTO, versao: VERSAO_ARQUIVO_CONJUNTO, conjunto: normalizado };
   return `${JSON.stringify(arquivo, null, 2)}\n`;
 }

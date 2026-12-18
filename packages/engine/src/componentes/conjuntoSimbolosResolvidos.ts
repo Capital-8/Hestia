@@ -94,8 +94,9 @@ export function simbolosDoConjunto(
   familiaId: string,
   conjunto: ConjuntoSimbolos,
   escalaVista?: number,
+  variante?: string,
 ): SimboloResolvido[] | null {
-  const d = desenhoDaFamilia(p, conjunto.id, familiaId);
+  const d = desenhoDaFamilia(p, conjunto.id, familiaId, variante);
   if (!d) return null;
   const fator = fatorDoConjunto(conjunto, escalaVista);
   const dimensoes = d.ancora ? dimensoesDaFamilia(p as Partial<Pick<Project, 'componentFamilies'>>, familiaId) : undefined;
@@ -240,8 +241,9 @@ export function simboloAtivoParaLegenda(
   p: Project,
   familiaId: string,
   conjunto: ConjuntoSimbolos,
+  variante?: string,
 ): SimboloResolvido | null {
-  const proprio = simbolosDoConjunto(p, familiaId, conjunto, 1);
+  const proprio = simbolosDoConjunto(p, familiaId, conjunto, 1, variante);
   if (proprio && proprio.length > 0) return proprio[0]!;
   return simboloDeLegendaDaFamilia(p, familiaId);
 }

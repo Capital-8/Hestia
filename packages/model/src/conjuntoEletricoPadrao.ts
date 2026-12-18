@@ -181,9 +181,10 @@ function refletor(): [string, DesenhoSimbolo] {
   const rOut = 2.5;
   const rIn = 1.2;
   const desloc: Pt = [0.4, 0.3];
-  const externo = pontosArco(0, 0, rOut, 0, 360, 32);
-  const interno = pontosArco(desloc[0], desloc[1], rIn, 0, 360, 24);
-  const anel = [...externo, ...[...interno].reverse()];
+  const externo = pontosArco(0, 0, rOut, 0, 360, 32, true);
+  const interno = pontosArco(desloc[0], desloc[1], rIn, 0, 360, 24, true);
+  // Anel fechado: os dois arcos começam e terminam no mesmo ângulo (0/360), então a emenda radial coincide e não sobra linha.
+  const anel = [...externo, ...interno.reverse()];
   return desenho('leg_refletor', 'Refletor', [
     ...circulo(0, 0, rOut),
     ...circulo(desloc[0], desloc[1], rIn),
@@ -254,7 +255,7 @@ function campainha(): [string, DesenhoSimbolo] {
   return desenho('leg_campainha', 'Campainha', [
     ...hasteParede(),
     ...circulo(0, 4.5, 2),
-    arco(0, 6.5, 0.8, 0, 180),
+    arco(2, 4.5, 0.8, -90, 90),
   ], 'fundo-centro');
 }
 
@@ -262,18 +263,18 @@ function cigarra(): [string, DesenhoSimbolo] {
   return desenho('leg_cigarra', 'Cigarra', [
     ...hasteParede(),
     ...circulo(0, 4.5, 2),
-    linha(-0.9, 4.5, 0.1, 4.5),
-    pontoCheio(0.6, 4.5, 0.4),
+    linha(1.7, 6.2, 2.5, 7.0),
+    pontoCheio(3.0, 7.5, 0.4),
   ], 'fundo-centro');
 }
 
 function interruptorTomada(): [string, DesenhoSimbolo] {
   return desenho('leg_interruptor_tomada', 'Interruptor + tomada', [
-    linha(-3.5, 0, 3.5, 0),
-    linha(-1.5, 0, -1.5, 2.5),
-    linha(1.5, 0, 1.5, 2.5),
-    ...circulo(-1.5, 4.5, 2),
-    ...trianguloTomada(1.5, 2.5, 'vazio'),
+    linha(-4.5, 0, 4.5, 0),
+    linha(-2.5, 0, -2.5, 2.5),
+    linha(2.5, 0, 2.5, 2.5),
+    ...circulo(-2.5, 4.5, 2),
+    ...trianguloTomada(2.5, 2.5, 'vazio'),
   ], 'fundo-centro');
 }
 
