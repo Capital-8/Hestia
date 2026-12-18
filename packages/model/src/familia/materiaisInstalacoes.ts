@@ -64,6 +64,7 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_preto: 'comp_preto_fosco',
   mat_eletro: 'comp_branco_eletrico',
   mat_cinza_quadro: 'comp_cinza_quadro',
+  mat_estofado: 'comp_offwhite',
 };
 
 /** Opções do seletor de material do corpo no editor: apelido de família, nome e cor (para a amostra). */

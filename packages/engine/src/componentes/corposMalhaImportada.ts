@@ -87,15 +87,20 @@ function normaisPorVertice(positions: readonly number[], indices: readonly numbe
  * cada resolução (dezenas de ms) mesmo quando só mudam acabamentos. Os chamadores só leem a malha (quem monta o quadro
  * copia), por isso a mesma instância pode ser devolvida. Uma entrada por array de posições.
  */
-const cacheMalha = new WeakMap<readonly number[], { chave: string; indices: readonly number[]; malha: Malha }>();
+const cacheMalha = new WeakMap<readonly number[], Map<readonly number[], { chave: string; malha: Malha }>>();
 
 /** Gera a `Malha` esticada a partir de uma forma `'malha'` resolvida (medidas em metros). */
 export function malhaImportada(f: FormaMalha): Malha {
   const chave = `${f.largura}|${f.profundidade}|${f.altura}|${f.dimensaoBase.join(',')}|${JSON.stringify(f.ancoras ?? null)}`;
-  const emCache = cacheMalha.get(f.posicoes);
-  if (emCache && emCache.indices === f.indices && emCache.chave === chave) return emCache.malha;
+  let porIndices = cacheMalha.get(f.posicoes);
+  if (porIndices === undefined) {
+    porIndices = new Map();
+    cacheMalha.set(f.posicoes, porIndices);
+  }
+  const emCache = porIndices.get(f.indices);
+  if (emCache && emCache.chave === chave) return emCache.malha;
   const malha = montarMalhaImportada(f);
-  cacheMalha.set(f.posicoes, { chave, indices: f.indices, malha });
+  porIndices.set(f.indices, { chave, malha });
   return malha;
 }
 

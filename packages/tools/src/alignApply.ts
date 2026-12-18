@@ -1,5 +1,5 @@
 import { dist } from '@hestia/geom';
-import { isWall, type Id } from '@hestia/model';
+import { isComponent, isWall, type Id } from '@hestia/model';
 import { vizinhaCurta } from './alignNeighbors.ts';
 import type { AlignSolution } from './alignSolve.ts';
 import { transformWalls } from './edit.ts';
@@ -44,6 +44,12 @@ export function applyAlign(env: ToolEnv, sol: AlignSolution, hooks: AlignApplyHo
       if (antes && isWall(depois) && (dist(depois.a, antes.a) > 1e-9 || dist(depois.b, antes.b) > 1e-9)) {
         env.exec({ type: 'setWallEnds', id: refId!, a: antes.a, b: antes.b });
       }
+      return true;
+    }
+    if (sol.target === 'componente') {
+      const atual = env.project().elements[sol.id];
+      if (!isComponent(atual)) return false;
+      env.exec({ type: 'updateComponent', id: sol.id, patch: { x: atual.x + sol.d.x, y: atual.y + sol.d.y } });
       return true;
     }
     // Terreno: leva as regiões dele (a seleção do terreno com regiões, regra 3 do contrato de modificação).

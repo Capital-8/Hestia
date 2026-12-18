@@ -88,6 +88,24 @@ function matrizRotacao(graus: readonly [number, number, number]): number[] {
   return mul(Rz, mul(Ry, Rx)).map((v) => Math.round(v * 1e12) / 1e12 + 0);
 }
 
+interface MalhaEditavelResolvida {
+  largura: number;
+  profundidade: number;
+  altura: number;
+  subdivisao: number;
+  posicoes: number[];
+  normais: number[];
+  indices: number[];
+  porMaterial?: Array<{ material: string; indices: number[] }>;
+}
+
+/**
+ * Memória da triangulação de cada forma `malhaEditavel` por objeto `forma`: o histórico imutável da família preserva a
+ * mesma referência das formas que não mudaram, então inserir/mover um corpo não re-triangula os outros. A chave inclui
+ * as medidas resolvidas (fórmulas podem mudar sem trocar a forma) e a subdivisão.
+ */
+const MALHAS_EDITAVEIS = new WeakMap<object, MalhaEditavelResolvida>();
+
 function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolucao[]): FormaCorpoResolvida | null {
   const onde = (campo: string): string => `corpos[${id}].forma.${campo}`;
   switch (forma.tipo) {
@@ -185,35 +203,60 @@ function formaDoCorpo(forma: FormaCorpo, env: Env, id: string, erros: ErroResolu
         erros.push({ onde: onde('vertices'), mensagem: motivo });
         return null;
       }
-      const final = subdividir(controle, forma.subdivisao ?? 0);
-      const tri = triangulosDaMalha(final, [metros(largura), metros(profundidade), metros(altura)]);
-      let porMaterial: Array<{ material: string; indices: number[] }> | undefined;
-      if (final.materiais !== undefined) {
-        const grupos = new Map<string, number[]>();
-        tri.faceDoTriangulo.forEach((face, t) => {
-          const mat = final.materiais![face] ?? '';
-          const lista = grupos.get(mat) ?? [];
-          lista.push(tri.indices[t * 3]!, tri.indices[t * 3 + 1]!, tri.indices[t * 3 + 2]!);
-          grupos.set(mat, lista);
-        });
-        porMaterial = [...grupos].map(([material, indices]) => ({ material, indices }));
-      }
-      if (tri.indices.length / 3 > LIMITES_CORPO.triangulosPorCorpo) {
+      const larguraM = metros(largura);
+      const profundidadeM = metros(profundidade);
+      const alturaM = metros(altura);
+      const subdivisao = forma.subdivisao ?? 0;
+      const guardada = MALHAS_EDITAVEIS.get(forma);
+      const geometria = guardada !== undefined
+        && guardada.largura === larguraM
+        && guardada.profundidade === profundidadeM
+        && guardada.altura === alturaM
+        && guardada.subdivisao === subdivisao
+        ? guardada
+        : (() => {
+            const final = subdividir(controle, subdivisao);
+            const tri = triangulosDaMalha(final, [larguraM, profundidadeM, alturaM]);
+            let porMaterial: Array<{ material: string; indices: number[] }> | undefined;
+            if (final.materiais !== undefined) {
+              const grupos = new Map<string, number[]>();
+              tri.faceDoTriangulo.forEach((face, t) => {
+                const mat = final.materiais![face] ?? '';
+                const lista = grupos.get(mat) ?? [];
+                lista.push(tri.indices[t * 3]!, tri.indices[t * 3 + 1]!, tri.indices[t * 3 + 2]!);
+                grupos.set(mat, lista);
+              });
+              porMaterial = [...grupos].map(([material, indices]) => ({ material, indices }));
+            }
+            const nova: MalhaEditavelResolvida = {
+              largura: larguraM,
+              profundidade: profundidadeM,
+              altura: alturaM,
+              subdivisao,
+              posicoes: tri.positions,
+              normais: tri.normals,
+              indices: tri.indices,
+              ...(porMaterial !== undefined ? { porMaterial } : {}),
+            };
+            MALHAS_EDITAVEIS.set(forma, nova);
+            return nova;
+          })();
+      if (geometria.indices.length / 3 > LIMITES_CORPO.triangulosPorCorpo) {
         erros.push({ onde: onde('vertices'), mensagem: `a malha passa de ${LIMITES_CORPO.triangulosPorCorpo} triângulos` });
         return null;
       }
       return {
         tipo: 'malha',
-        largura: metros(largura),
-        profundidade: metros(profundidade),
-        altura: metros(altura),
-        posicoes: tri.positions,
-        normais: tri.normals,
-        indices: tri.indices,
+        largura: larguraM,
+        profundidade: profundidadeM,
+        altura: alturaM,
+        posicoes: geometria.posicoes,
+        normais: geometria.normais,
+        indices: geometria.indices,
         // Posições já em metros: base = medida final, o estiramento fica como identidade.
-        dimensaoBase: [metros(largura), metros(profundidade), metros(altura)],
+        dimensaoBase: [larguraM, profundidadeM, alturaM],
         normaisProntas: true,
-        ...(porMaterial !== undefined ? { porMaterial } : {}),
+        ...(geometria.porMaterial !== undefined ? { porMaterial: geometria.porMaterial } : {}),
       };
     }
     case 'malha': {

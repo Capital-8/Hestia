@@ -2,7 +2,7 @@ import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
 import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
 import { mix } from './color.ts';
-import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, pontoNoMundo } from './planComponentsGeo.ts';
+import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
@@ -120,9 +120,9 @@ function desenharFrentes(c: Component, pecas: readonly PecaResolvida[], color: s
 }
 
 /** Silhueta dos corpos (ficha B3): fill no estilo das peças + contorno; as peças da família, se houver, são desenhadas por cima. */
-function desenharSilhuetaDosCorpos(aneis: Ring[], theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean, c: Component): void {
+function desenharSilhuetaDosCorpos(p: Project, res: ReturnType<typeof resolverComponente>, c: Component, aneis: Ring[], theme: PlanTheme, fills: FillOp[], strokes: StrokeOp[], sombreado: boolean): void {
   if (aneis.length === 0) return;
-  const cor = sombreado ? corDoPapel(c, 'lateral') : undefined;
+  const cor = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
   fills.push({ polygons: aneis.map((r) => [r]), color: cor ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: cor ? 1 : 0.85 });
   for (const ring of aneis) strokes.push({ pts: ring, closed: true, widthPx: 1, color: theme.inkSoft, alpha: 1 });
 }
@@ -182,7 +182,7 @@ function desenharCorpoDoComponente(
     return;
   }
   const silhuetas = aneisDosCorpos(c, res, detalhe);
-  desenharSilhuetaDosCorpos(silhuetas, theme, fills, strokes, sombreado, c);
+  desenharSilhuetaDosCorpos(p, res, c, silhuetas, theme, fills, strokes, sombreado);
   if (res.pecas.length === 0) return;
   const caixa = caixaDoComponente(p, c, res);
   if (!caixa) return;
@@ -193,7 +193,7 @@ function desenharCorpoDoComponente(
   const zMinNoNivel = caixa.min[2] - levelElevation(p, c.levelId);
   if (zMinNoNivel >= COTA_AEREO_M) {
     // Aéreo sombreado: véu leve na cor do corpo (alpha 0,25), emitido ANTES dos móveis de piso para nunca cobri-los.
-    const corAereo = sombreado ? corDoPapel(c, 'lateral') : undefined;
+    const corAereo = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
     if (corAereo) fillsAereos.push({ polygons: pegada, color: corAereo, alpha: 0.25 });
     // Silhueta real tracejada (as peças); no grosseiro ou sem peças visíveis, a pegada.
     const aneis = visiveis.length > 0 ? aneisDasPecas(c, visiveis) : pegada.flat();
@@ -204,7 +204,7 @@ function desenharCorpoDoComponente(
   if (visiveis.length > 0) {
     // Projeção real: a pegada só forra o fundo quando há caixa fechada (base, topo ou fundo); mesa, banco e estrutura aberta não.
     if (!aramado && res.pecas.some((q) => !q.vazio && (q.papel === 'base' || q.papel === 'topo' || q.papel === 'fundo'))) {
-      const corCorpo = sombreado ? corDoPapel(c, 'lateral') : undefined;
+      const corCorpo = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
       fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corCorpo ? 1 : 0.85 });
     }
     desenharPecasEmPlanta(c, visiveis, theme, fills, strokes, sombreado, aramado, detalhe === 'fine');
@@ -213,7 +213,7 @@ function desenharCorpoDoComponente(
     return;
   }
 
-  const corCorpo = sombreado ? corDoPapel(c, 'lateral') : undefined;
+  const corCorpo = sombreado ? (corDosCorpos(p, res) ?? corDoPapel(c, 'lateral')) : undefined;
   fills.push({ polygons: pegada, color: corCorpo ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corCorpo ? 1 : 0.85 });
   for (const poly of pegada) {
     for (const ring of poly) {

@@ -314,9 +314,8 @@ export function pasteAlignedCommand(
   const r = pasteAlignedToLevelsCommand(p, clip, [levelId], { mint });
   const ids = r?.byLevel[levelId];
   if (r && ids && idsInPaste(ids) > 0) {
-    const components = pasteComponentsCommand(p, clip, levelId, mint);
     const furn = pasteFurnituresCommand(p, clip, levelId, mint);
-    const commands: Command[] = [r.command, ...(components ? [components.command] : []), ...(furn ? [furn.command] : [])];
+    const commands: Command[] = [r.command, ...(furn ? [furn.command] : [])];
     return {
       command: commands.length === 1 ? r.command : { type: 'batch', commands },
       wallIds: ids.walls,
@@ -339,7 +338,7 @@ export function pasteAlignedCommand(
       terrainRegionIds: ids.terrainRegions,
       lotIds: ids.lots,
       massIds: ids.masses,
-      componentIds: components?.componentIds ?? [],
+      componentIds: ids.components,
       furnitureIds: furn?.furnitureIds ?? [],
     };
   }
@@ -380,6 +379,6 @@ function idsInPaste(ids: PasteIds): number {
     ids.walls.length + ids.openings.length + ids.floors.length + ids.slabs.length + ids.ceilings.length + ids.roofs.length +
     ids.stairs.length + ids.ramps.length + ids.rooms.length + ids.generics.length + ids.cad.length +
     ids.columns.length + ids.beams.length + ids.footings.length + ids.railings.length + ids.brises.length + ids.masses.length +
-    ids.terrains.length + ids.terrainRegions.length + ids.lots.length
+    ids.components.length + ids.terrains.length + ids.terrainRegions.length + ids.lots.length
   );
 }

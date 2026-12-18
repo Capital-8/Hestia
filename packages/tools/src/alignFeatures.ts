@@ -4,7 +4,7 @@ import { ceilingOutline, frameOfWall, normalAt, pointAt, tangentAt, toLocal, typ
 import { t as translate, type Lang } from './i18n.ts';
 import {
   areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isBrise,
-  isCeiling, isColumn, isFloor, isFooting, isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType,
+  isCeiling, isColumn, isComponent, isFloor, isFooting, isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType,
   planAnnotationsOf, projectGrids, wallsOfPlan, type Id, type Project, type StairCurve,
 } from '@hestia/model';
 import type { EdgeRef } from './ringEdge.ts';
@@ -49,7 +49,8 @@ export type AlignKind =
   | 'faceViga'
   | 'extremidadeViga'
   | 'eixoSapata'
-  | 'faceSapata';
+  | 'faceSapata'
+  | 'eixoComponente';
 
 /** Reta de referência: um ponto e uma direção (unitária). */
 export interface AlignLine {
@@ -63,7 +64,7 @@ export interface AlignLine {
  * vizinhos acompanham); `esboco` move a linha do esboço; `nenhum` serve só como referência.
  */
 export type AlignMove =
-  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id }
+  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'componente'; id: Id }
   | { policy: 'ponta'; wallId: Id; end: 'a' | 'b' }
   | { policy: 'pontaViga'; beamId: Id; end: 'a' | 'b' }
   | { policy: 'abertura'; openingId: Id; hostId: Id; anchor: 'inicio' | 'fim' | 'centro'; width: number }
@@ -373,6 +374,33 @@ function stairRampFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidde
   return out;
 }
 
+/** Linha do eixo local X dos componentes de família no nível: o Alinhar translada a instância na perpendicular. */
+function familyComponentFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    const d = { x: Math.cos(e.rotation), y: Math.sin(e.rotation) };
+    const a = { x: e.x - d.x * 0.75, y: e.y - d.y * 0.75 };
+    const b = { x: e.x + d.x * 0.75, y: e.y + d.y * 0.75 };
+    const distance = segmentDistance(at, a, b);
+    if (distance > tol) continue;
+    out.push(
+      feature(
+        `${e.id}:eixo`,
+        'eixoComponente',
+        translate(lang, 'tl_af_component_axis'),
+        e.id,
+        line(e, d),
+        { policy: 'transladar', target: 'componente', id: e.id },
+        distance,
+        { a, b },
+      ),
+    );
+  }
+  return out;
+}
+
 /**
  * Caminho do guarda-corpo, segmento a segmento. O manual se move (transladar, como uma parede); o hospedado serve de
  * referência, mas não se move sozinho: ele acompanha a escada ou rampa (ADR 0055 §25).
@@ -525,6 +553,7 @@ export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   if (top) out.push(...top.features);
   out.push(...ringFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...stairRampFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
+  out.push(...familyComponentFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...railingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...briseFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang), ...bordasDoSitio(q));
   out.push(...columnFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...beamFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));

@@ -330,7 +330,7 @@ export function FamiliaEstofadoDialogo(): ReactElement {
 
         <div className="fam-estofado-previa-box">
           <div className="fam-gh">{t('fam_est_previa_titulo')}</div>
-          <FamiliaEstofadoPrevia malha={malha} dimensoes={dimensoes} />
+          <FamiliaEstofadoPrevia malha={malha} dimensoes={dimensoes} material={material} />
         </div>
       </div>
     </Janela>

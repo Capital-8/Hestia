@@ -22,6 +22,12 @@
   top: 0;
 }
 
+.fam-estofado-previa-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
 .fam-estofado-previa {
   display: block;
   width: 100%;
@@ -29,6 +35,13 @@
   background: var(--sheet, var(--bg));
   border: 1px solid var(--line);
   border-radius: 4px;
+}
+
+.fam-estofado-dims {
+  font-size: 11px;
+  color: var(--muted, var(--ink-soft, inherit));
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 
 @media (max-width: 720px) {

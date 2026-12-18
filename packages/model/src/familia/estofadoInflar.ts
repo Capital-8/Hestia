@@ -66,27 +66,34 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
   const perfilSulco = (u: number, v: number): number => {
     if (m.costuraRebaixadaM <= 0) return 0;
     const borda = Math.max(Math.abs(u), Math.abs(v));
-    const t = Math.min(1, Math.max(0, 1 - (1 - borda) / 0.25));
+    const t = Math.min(1, Math.max(0, 1 - (1 - borda) / 0.18));
     return t * t * (3 - 2 * t);
   };
   const perfilGomos = (coord: number, divisoes: number): number => {
     if (divisoes < 2) return 0;
     const passo = 2 / divisoes;
-    const largura = Math.min(0.5, passo * 0.45);
+    const largura = Math.min(0.5, passo * 0.5);
+    const fundo = largura * 0.45;
     let maior = 0;
     for (let k = 1; k < divisoes; k++) {
       const d = Math.abs(coord - (-1 + (2 * k) / divisoes));
       if (d < largura) {
-        const t = 1 - d / largura;
+        const t = d <= fundo ? 1 : 1 - (d - fundo) / (largura - fundo);
         const s = t * t * (3 - 2 * t);
         if (s > maior) maior = s;
       }
     }
     return maior;
   };
+  /** Perfil de abaulamento (0 na borda, 1 no centro): a curva intermediária mantém r=0,5 e arredonda a pança perto da borda. */
+  const bojoDe = (raio: number): number => {
+    const r2 = raio * raio;
+    const base = Math.max(0, 1 - r2);
+    return Math.max(0, base + 0.5 * r2 * base * (4 * r2 - 1));
+  };
   const zTopoBaseDe = (u: number, v: number): number => {
     const raio = Math.max(Math.abs(u), Math.abs(v));
-    const bojo = 1 - raio * raio;
+    const bojo = bojoDe(raio);
     let zTopo = m.pressaoBaseM + m.espessuraBordaM + m.pressaoM * bojo;
     const sulco = m.costuraRebaixadaM > 0 ? m.costuraRebaixadaM * perfilSulco(u, v) : 0;
     const gomos = m.gomosProfundidadeM > 0
@@ -161,7 +168,7 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
       const u = coord(i);
       const [x, y] = pontoDoContorno(u, v, a, b, m.contorno, m.raioCantoM);
       const raio = Math.max(Math.abs(u), Math.abs(v));
-      let zBase = m.pressaoBaseM * raio * raio;
+      let zBase = m.pressaoBaseM * (1 - bojoDe(raio));
       if (m.costuraRebaixadaM > 0) zBase += m.costuraRebaixadaM * perfilSulco(u, v);
       const xNorm = (x + a) / m.larguraM;
       const yNorm = (y + b) / m.profundidadeM;
@@ -318,13 +325,31 @@ export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
     malha.materiais = materiais;
   }
   const vincos: Record<string, number> = {};
-  if (m.vincoBorda > 0) {
-    const vinco = Math.min(VINCO_VIVO, Math.max(1, Math.round(m.vincoBorda * VINCO_VIVO)));
+  const marcarVinco = (v0: number, v1: number, valor: number): void => {
+    const chave = chaveAresta(v0, v1);
+    if ((vincos[chave] ?? 0) < valor) vincos[chave] = valor;
+  };
+  const valorDetalhe = Math.min(VINCO_VIVO, Math.max(1, Math.round(0.65 * VINCO_VIVO)));
+  const vincoBorda = m.vincoBorda > 0
+    ? Math.min(VINCO_VIVO, Math.max(1, Math.round(m.vincoBorda * VINCO_VIVO)))
+    : 0;
+  const valorBorda = m.costuraRebaixadaM > 0 ? Math.max(vincoBorda, valorDetalhe) : vincoBorda;
+  if (valorBorda > 0) {
     for (let k = 0; k < contorno.length; k++) {
       const [i0, j0] = contorno[k]!;
       const [i1, j1] = contorno[(k + 1) % contorno.length]!;
-      vincos[chaveAresta(topo(i0, j0), topo(i1, j1))] = vinco;
-      vincos[chaveAresta(fundo(i0, j0), fundo(i1, j1))] = vinco;
+      marcarVinco(topo(i0, j0), topo(i1, j1), valorBorda);
+      marcarVinco(fundo(i0, j0), fundo(i1, j1), valorBorda);
+    }
+  }
+  if (m.gomosProfundidadeM > 0 && (m.gomosLargura >= 2 || m.gomosComprimento >= 2)) {
+    for (let j = 0; j <= n; j++) {
+      const v = coord(j);
+      for (let i = 0; i <= n; i++) {
+        const u = coord(i);
+        if (i < n && perfilGomos(v, m.gomosComprimento) >= 0.35) marcarVinco(topo(i, j), topo(i + 1, j), valorDetalhe);
+        if (j < n && perfilGomos(u, m.gomosLargura) >= 0.35) marcarVinco(topo(i, j), topo(i, j + 1), valorDetalhe);
+      }
     }
   }
   for (const [k, v] of Object.entries(vincosCapitone)) {
