@@ -86,6 +86,7 @@ export { rampFootprint } from './plan/ramps.ts';
 export { labelPoint } from './plan/floors.ts';
 export { simboloPisoAntiderrapanteOps, COR_PISO_ANTIDERRAPANTE, RAIO_PISO_ANTIDERRAPANTE_MM, estatisticasSimboloPisoAntiderrapante, zerarEstatisticasSimboloPisoAntiderrapante, numeroLegendaPisoAntiderrapante } from './plan/pisoAntiderrapante.ts';
 export { estatisticasChamadaPreventivaPlanta, zerarEstatisticasChamadaPreventivaPlanta } from './plan/planComponents.ts';
+export { estatisticasLetrasComando, etiquetasDeComando, letrasDeComando, zerarEstatisticasLetrasComando } from './plan/planComandos.ts';
 export { risersInClimbOrder } from './stairRisers.ts';
 export { roofFootprint } from './plan/roofs.ts';
 export { poolOps, poolSelectionOps, poolPlanArea, centroid as poolCentroid } from './plan/pools.ts';

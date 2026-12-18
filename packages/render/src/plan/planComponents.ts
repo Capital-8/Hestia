@@ -6,9 +6,9 @@ import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCo
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
 import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
-import { linhasDeComandoNaPlanta } from './planComandos.ts';
+import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -437,7 +437,9 @@ export function componentsPlanOps(
     }
   }
   if (ligadas) {
-    etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!));
+    etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
+    if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));
+    if (tubo.etiquetas?.letraComando === true) etq.push(...etiquetasDeComando(p, levelId, hidden, tubo.escala!));
     // Conexão faltante (ficha catálogo): o encontro de tubos que a série não resolve ganha o nome do que faltou, em vermelho.
     if (tubo.etiquetas?.conexaoFaltante === true) {
       for (const no of nosSemPeca(p)) {
