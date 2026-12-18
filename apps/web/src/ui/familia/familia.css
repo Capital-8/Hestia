@@ -56,8 +56,10 @@
 .fam-tree li.fam-peca-arvore:hover { background: var(--accent-soft); }
 .fam-tree li.sel { background: var(--accent-soft); color: var(--accent); }
 .fam-tree li:not(.h):hover { background: var(--accent-soft); }
-.fam-mut { color: var(--fg-faint); margin-left: 6px; font-size: 11px; }
-.fam-err { color: var(--danger); margin-left: 6px; font-weight: 600; }
+.fam-mut { color: var(--fg-faint); margin-left: 6px; font-size: 11px; flex: none; }
+.fam-err { color: var(--danger); margin-left: 6px; font-weight: 600; flex: none; }
+.fam-peca-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fam-tree li.fam-peca-arvore .fam-peca-olho { flex: none; }
 .fam-sig { color: var(--accent); font-weight: 700; font-family: var(--font-mono); }
 
 .fam-grp { border-bottom: 1px solid var(--line); }

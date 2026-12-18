@@ -6,13 +6,15 @@
 .veg-mini .veg-destaque { fill: var(--veg-destaque); }
 .veg-mini .veg-fronde { fill: none; stroke: #4f8a3a; stroke-width: 2.6; stroke-linecap: round; }
 .veg-mini .veg-vaso { fill: #b4a595; }
-.veg-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; }
-.veg-especies { display: flex; gap: 4px; max-width: 520px; overflow-x: auto; padding: 2px 0; }
-.veg-esp { display: flex; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 3px 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 10px; line-height: 1.15; text-align: center; cursor: pointer; }
+.veg-faixa { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; flex: 1 1 300px; min-width: 0; max-width: 100%; }
+.veg-especies { display: flex; flex: 1 1 auto; gap: 4px; min-width: 0; max-width: min(520px, 100%); overflow-x: auto; padding: 2px 0; }
+/* Cada espécie mantém a largura: o nome quebra dentro do botão e a fileira rola, em vez de os nomes se encostarem. */
+.veg-esp { display: flex; flex: none; flex-direction: column; align-items: center; gap: 1px; width: 58px; padding: 3px 2px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: inherit; font-size: 10px; line-height: 1.15; text-align: center; cursor: pointer; }
+.veg-esp .veg-nome { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .veg-esp:hover { background: var(--hover, rgba(128,128,128,0.15)); }
 .veg-esp.ativa { border-color: var(--accent, #3b82f6); background: var(--hover, rgba(128,128,128,0.15)); }
 .veg-esp .peso { font-size: 9px; opacity: 0.7; }
-.veg-grupo { display: flex; align-items: center; gap: 6px; }
+.veg-grupo { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
 .veg-campo { display: flex; align-items: center; gap: 4px; font-size: 11px; }
 .veg-campo > span { white-space: nowrap; }
 .veg-quadro { display: flex; flex-direction: column; gap: 6px; }

@@ -20,13 +20,16 @@ export function FamiliaCorpoLista(): ReactElement {
       {corpos.length === 0 && (
         <li className="l2"><span className="fam-mut">{t('fam_corpo_lista_vazio')}</span></li>
       )}
-      {corpos.map((c) => (
-        <li key={c.id} className={`l2 fam-corpo-li${c.id === selecionado ? ' sel' : ''}`} onClick={() => selecionarCorpo(c.id)}>
-          <Icon name={ICONE_FORMA[c.forma.tipo]} size={14} />
-          <span>{c.nome}</span>
-          <span className="fam-mut">{t(ROTULO_FORMA[c.forma.tipo])}{c.vazio ? ` · ${t('fam_corpo_vazio_tag')}` : ''}</span>
-        </li>
-      ))}
+      {corpos.map((c) => {
+        const forma = `${t(ROTULO_FORMA[c.forma.tipo])}${c.vazio ? ` · ${t('fam_corpo_vazio_tag')}` : ''}`;
+        return (
+          <li key={c.id} className={`l2 fam-corpo-li${c.id === selecionado ? ' sel' : ''}`} title={`${c.nome} · ${forma}`} onClick={() => selecionarCorpo(c.id)}>
+            <Icon name={ICONE_FORMA[c.forma.tipo]} size={14} />
+            <span className="fam-corpo-nome" title={c.nome}>{c.nome}</span>
+            <span className="fam-mut">{forma}</span>
+          </li>
+        );
+      })}
     </>
   );
 }

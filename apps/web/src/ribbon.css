@@ -42,7 +42,7 @@
 .rb-btn:disabled { cursor: default; opacity: 0.45; }
 .rb-btn.soon { opacity: 0.5; }
 .rb-btn:disabled svg, .rb-btn.soon svg, .rb-menuitem.soon svg { filter: grayscale(1); }
-.rb-large { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 44px; max-width: 76px; box-sizing: border-box; overflow: hidden; padding: 2px 3px 0; font-size: 11px; line-height: 1.1; text-align: center; white-space: normal; }
+.rb-large { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 44px; max-width: 112px; box-sizing: border-box; overflow: hidden; padding: 2px 3px 0; font-size: 11px; line-height: 1.1; text-align: center; white-space: normal; }
 /* Rótulo do botão grande: até 2 linhas, quebra dentro da palavra se preciso (fonte do sistema mais larga) e nunca invade o vizinho. */
 .rb-large .rb-lbl, .rb-split.large .rb-bottom .rb-lbl { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; min-height: 24px; max-width: 100%; overflow: hidden; overflow-wrap: anywhere; hyphens: auto; -webkit-hyphens: auto; }
 .rb-small { display: flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; text-align: left; white-space: nowrap; }
@@ -55,7 +55,7 @@
 
 /* Botão dividido: o ícone roda a variante padrão, o rótulo com ▾ abre o menu. */
 .rb-split { position: relative; }
-.rb-split.large { display: flex; flex-direction: column; align-items: stretch; min-width: 44px; max-width: 76px; border: 1px solid transparent; border-radius: 2px; }
+.rb-split.large { display: flex; flex-direction: column; align-items: stretch; min-width: 44px; max-width: 112px; border: 1px solid transparent; border-radius: 2px; }
 .rb-split.large:hover { border-color: var(--line-strong); }
 .rb-split.large.on { border-color: var(--accent); background: var(--accent-soft); }
 .rb-split.large .rb-btn { border: 0; background: transparent; }

@@ -29,8 +29,9 @@ import './familiaPeca.css';
 
 const Li = ({ cls = '', id, children, onClick }: { cls?: string; id?: string; children: ReactNode; onClick?: () => void }): ReactElement => {
   const sel = useFamilia((s) => s.sel);
+  const title = typeof children === 'string' ? children : undefined;
   return (
-    <li className={`${cls}${id !== undefined && id === sel ? ' sel' : ''}`} onClick={onClick ?? (id !== undefined ? () => { useCorpoSel.getState().selecionar(null); useFamilia.getState().selecionarPeca(id); } : undefined)}>{children}</li>
+    <li className={`${cls}${id !== undefined && id === sel ? ' sel' : ''}`} title={title} onClick={onClick ?? (id !== undefined ? () => { useCorpoSel.getState().selecionar(null); useFamilia.getState().selecionarPeca(id); } : undefined)}>{children}</li>
   );
 };
 
@@ -44,27 +45,34 @@ function rotuloDoGrupo(id: string, t: ReturnType<typeof useT>['t']): string {
 interface NoPecasProps {
   no: NoPecasArvore;
   contagem: ReadonlyMap<string, number>;
-  comErro: ReadonlySet<string>;
+  comErro: ReadonlyMap<string, readonly string[]>;
+}
+
+/** Título da linha da peça: o nome completo (a largura do painel pode cortar o texto) e, havendo erro, o motivo. */
+export function tituloDaPeca(nome: string, dica: string, motivos: readonly string[]): string {
+  const base = `${nome}\n${dica}`;
+  return motivos.length > 0 ? `${base}\n— ${motivos.join('; ')}` : base;
 }
 
 /** Uma linha de peça: assina só o próprio estado de seleção, para a lista não redesenhar inteira a cada clique. */
-function PecaLi({ peca, nivel, n, erro }: { peca: { id: string; nome: string }; nivel: number; n: number; erro: boolean }): ReactElement {
+function PecaLi({ peca, nivel, n, motivos }: { peca: { id: string; nome: string }; nivel: number; n: number; motivos: readonly string[] }): ReactElement {
   const { t } = useT();
   const ativa = useFamilia((s) => peca.id === s.sel || s.pecasSel.includes(peca.id));
   const oculta = useFamilia((s) => s.pecasOcultas.includes(peca.id));
+  const motivo = motivos.join('; ');
   return (
     <li
       className={`fam-peca-arvore${ativa ? ' sel' : ''}${oculta ? ' oculta' : ''}`}
       style={vars({ '--fam-rec': `${18 + nivel * 12}px` })}
-      title={t('famf_peca_dica_multi')}
+      title={tituloDaPeca(peca.nome, t('famf_peca_dica_multi'), motivos)}
       onClick={(e) => {
         useCorpoSel.getState().selecionar(null);
         useFamilia.getState().selecionarPeca(peca.id, e.shiftKey || e.ctrlKey || e.metaKey);
       }}
     >
-      {peca.nome}
+      <span className="fam-peca-nome" title={peca.nome}>{peca.nome}</span>
       <span className="fam-mut">{n === 0 ? t('famc_nav_oculta') : `×${n}`}</span>
-      {erro && <span className="fam-err">!</span>}
+      {motivos.length > 0 && <span className="fam-err" title={motivo} aria-label={motivo}>!</span>}
       <OlhoPeca id={peca.id} />
     </li>
   );
@@ -80,7 +88,7 @@ function NoPecas({ no, contagem, comErro }: NoPecasProps): ReactElement {
         <li className="fam-peca-grupo" style={vars({ '--fam-rec': `${12 + no.nivel * 12}px` })}>▾ {rotulo}</li>
       )}
       {no.pecas.map((peca) => (
-        <PecaLi key={peca.id} peca={peca} nivel={no.nivel} n={contagem.get(peca.id) ?? 0} erro={comErro.has(peca.id)} />
+        <PecaLi key={peca.id} peca={peca} nivel={no.nivel} n={contagem.get(peca.id) ?? 0} motivos={comErro.get(peca.id) ?? []} />
       ))}
       {no.filhos.map((filho) => <NoPecas key={`${filho.tipo}:${filho.id}`} no={filho} contagem={contagem} comErro={comErro} />)}
     </>
@@ -104,12 +112,15 @@ export function NavegadorFamilia(): ReactElement {
     return mapa;
   }, [res.pecas]);
   const comErro = useMemo(() => {
-    const idos = new Set<string>();
+    const mapa = new Map<string, string[]>();
     for (const erro of res.erros) {
       if (!erro.onde.startsWith('peca:')) continue;
-      idos.add(erro.onde.slice('peca:'.length).split(/[.[]/)[0] ?? '');
+      const id = erro.onde.slice('peca:'.length).split(/[.[]/)[0] ?? '';
+      const lista = mapa.get(id) ?? [];
+      lista.push(erro.mensagem);
+      mapa.set(id, lista);
     }
-    return idos;
+    return mapa;
   }, [res.erros]);
   const derivados = familia.parametros.filter((p) => p.formula !== undefined).length;
   const nomes = familia.parametros.slice(0, 6).map((p) => p.id).join(' · ');
