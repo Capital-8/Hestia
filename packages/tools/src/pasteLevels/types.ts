@@ -7,6 +7,8 @@ export interface PasteLevelsOptions {
   mint?: MintId;
   /** Pula a contagem de avisos (sobreposição/ambiente aberto); usado no pré-cálculo da prévia, onde só a geometria importa. */
   semAvisos?: boolean;
+  /** Não cola componentes de família nem móveis (o colar de um nível os trata à parte, em `pasteAlignedCommand`). */
+  semComponentes?: boolean;
 }
 
 /** Ids criados em um nível de destino, por categoria. */
@@ -64,4 +66,8 @@ export interface PasteLevelsResult {
   command: Command;
   byLevel: Record<Id, PasteIds>;
   warnings: PasteWarning[];
+  /** Instâncias de família coladas, por nível de destino (só quando o buffer as traz). */
+  componentIds?: Record<Id, Id[]>;
+  /** Móveis importados colados, por nível de destino. */
+  furnitureIds?: Record<Id, Id[]>;
 }
