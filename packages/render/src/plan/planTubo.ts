@@ -1,6 +1,6 @@
 import { ringArea, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { corpoNaPlanta, type CorpoResolvido, type DetalhePlanta, type ResolucaoFamilia } from '@hestia/engine';
-import { matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca } from '@hestia/model';
+import { classeDoEletroduto, matrizDoComponente, type Component, type ConjuntoSimbolos, type Id, type Lang, type ModoPlantaPlaca } from '@hestia/model';
 import { mix } from './color.ts';
 import { corDoPapel } from './planComponentsGeo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -14,6 +14,8 @@ import { ancoraEtiquetaTubo, PRIORIDADE_ETIQUETA, textoEtiquetaTubo, type Etique
  *  - corpo de papel `conexao`: contorno da UNIÃO das pegadas (bolsa = degrau do contorno; tê e luva sem linhas internas; curva =
  *    faixa de arcos concêntricos, pelo caminho da varredura).
  *  - escala pequena (largura do tubo < `LARGURA_MIN_PX`): só o eixo (linha simples), como a parede vira linha abaixo de 5 px.
+ *  - eletroduto elétrico (elétrica, lógica/telefone) abaixo ou no nível do piso do pavimento: traço tracejado, por trecho;
+ *    teto, forro, parede e prumada continuam contínuos. Tubos de água, esgoto, gás e incêndio não mudam.
  * Componente que não é só de corpos circulares tubo/conexão devolve `null` e segue pelo desenho de antes.
  */
 
@@ -22,6 +24,8 @@ export const LARGURA_MIN_PX = 4;
 /** A partir desta largura (px) o eixo tracejado aparece entre as duas linhas. */
 const LARGURA_EIXO_PX = 16;
 const LADOS_CIRCULO = 24;
+/** Traçado do eletroduto no piso na planta, na prancha e na impressão (exportado como DASHED no DXF da prancha). */
+export const TRACEJADO_ELETRODUTO_PISO: [number, number] = [4, 3];
 
 export interface OpcoesTubo {
   /** Zoom da vista (px/m); ausente = escala adequada (duas linhas, sem eixo). */
@@ -48,9 +52,14 @@ export interface OpcoesTubo {
   lang?: Lang;
   /** Prancha/PDF: placas sempre completas, sem a versão simplificada da tela afastada. */
   placaCompleta?: boolean;
+  /** Família é eletroduto elétrico (categoria `eletroduto` na disciplina elétrica); ausente = deduz pela categoria resolvida. */
+  eletrodutoEletrico?: boolean;
 }
 
-type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2; za: number; dz: number };
+type Forma =
+  | { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number }
+  | { tipo: 'caminho'; pts: Vec2[]; zMin: number; zMax: number }
+  | { tipo: 'vertical'; c: Vec2; za: number; dz: number };
 interface Parte { corpo: CorpoResolvido; forma: Forma; raio: number; furo: number }
 
 const noMundo = (m: number[], c: CorpoResolvido, x: number, y: number, z: number): [number, number, number] => {
@@ -92,14 +101,20 @@ function parteDoCorpo(c: CorpoResolvido, m: number[]): Parte | null {
   }
   const pts: Vec2[] = [];
   let zA = 0;
+  let zMin = Infinity;
+  let zMax = -Infinity;
   for (let i = 0; i + 2 < f.caminho.pontos.length; i += 3) {
     const w = noMundo(m, c, f.caminho.pontos[i]!, f.caminho.pontos[i + 1]!, f.caminho.pontos[i + 2]!);
     if (i === 0) zA = w[2];
+    if (w[2] < zMin) zMin = w[2];
+    if (w[2] > zMax) zMax = w[2];
     const ult = pts[pts.length - 1];
     if (!ult || Math.hypot(w[0] - ult.x, w[1] - ult.y) > 1e-6) pts.push({ x: w[0], y: w[1] });
   }
-  if (pts.length < 2) return pts.length === 1 ? { corpo: c, forma: { tipo: 'vertical', c: pts[0]!, za: zA, dz: 0 }, raio, furo } : null;
-  return { corpo: c, forma: { tipo: 'caminho', pts }, raio, furo };
+  if (pts.length < 2) {
+    return pts.length === 1 ? { corpo: c, forma: { tipo: 'vertical', c: pts[0]!, za: zA, dz: 0 }, raio, furo } : null;
+  }
+  return { corpo: c, forma: { tipo: 'caminho', pts, zMin: Number.isFinite(zMin) ? zMin : zA, zMax: Number.isFinite(zMax) ? zMax : zA }, raio, furo };
 }
 
 const unit = (dx: number, dy: number): Vec2 => { const l = Math.hypot(dx, dy) || 1; return { x: dx / l, y: dy / l }; };
@@ -173,17 +188,69 @@ function etiquetasDoTubo(c: Component, partes: Parte[], opc: OpcoesTubo): LabelO
     const ancora = reta ? ancoraEtiquetaTubo(f.a, f.b, p.raio, opc.escala!) : ancoraEtiquetaTubo(f.c, undefined, p.raio, opc.escala!);
     out.push({ at: ancora.at, text: texto, tone: 'soft', center: true, rotation: ancora.rotation, papel: ancora.papel });
   }
-  if (opc.sink) for (const label of out) opc.sink.push({ label, prioridade: PRIORIDADE_ETIQUETA.tubo } satisfies EtiquetaMep);
-  return opc.sink ? [] : out;
+  return out;
+}
+
+/** Resultado do desenho do tubo guardado no mesmo cálculo em cache; `limiares` reexecuta o registro de zoom em acertos. */
+interface ResultadoTuboPlanta {
+  fills: FillOp[];
+  strokes: StrokeOp[];
+  labels: LabelOp[];
+  limiares: number[];
+}
+
+const CACHE_TUBO_PLANTA = new WeakMap<Component, { res: unknown; porChave: Map<string, ResultadoTuboPlanta> }>();
+const TETO_CACHE_TUBO_PLANTA = 8;
+const estatisticasTubo = { calculos: 0, acertos: 0 };
+const ID_VALORES_TUBO = new WeakMap<object, number>();
+let proximoIdValoresTubo = 1;
+
+/** Contadores para os testes de fluidez: cálculos e acertos do desenho do tubo (classificação inclusa no mesmo cálculo). */
+export function estatisticasTuboPlanta(): { calculos: number; acertos: number } {
+  return { ...estatisticasTubo };
+}
+
+export function zerarEstatisticasTuboPlanta(): void {
+  estatisticasTubo.calculos = 0;
+  estatisticasTubo.acertos = 0;
+}
+
+function idDosValoresDoTubo(v: Component['values']): string {
+  if (!v) return '';
+  let id = ID_VALORES_TUBO.get(v);
+  if (id === undefined) {
+    id = proximoIdValoresTubo++;
+    ID_VALORES_TUBO.set(v, id);
+  }
+  return String(id);
+}
+
+function chaveDoTubo(c: Component, theme: PlanTheme, detalhe: DetalhePlanta, sombreado: boolean, aramado: boolean, opc: OpcoesTubo, eletrico: boolean, categoria: string): string {
+  const [inc, giro] = c.inclinacao ?? [0, 0];
+  return [
+    theme.inkSoft, theme.bg, detalhe, sombreado ? 1 : 0, aramado ? 1 : 0,
+    opc.zoom ?? '', opc.rotulo === true ? 1 : 0, opc.escala ?? '', opc.sistema ?? '',
+    JSON.stringify(opc.etiquetas ?? null), eletrico ? 1 : 0, categoria,
+    c.x, c.y, c.z, c.rotation, c.mirrored ? 1 : 0, inc, giro, c.typeId ?? '', idDosValoresDoTubo(c.values),
+  ].join('|');
+}
+
+function classificarParte(p: Parte, eletrico: boolean): boolean {
+  if (!eletrico) return false;
+  const f = p.forma;
+  if (f.tipo === 'vertical') return false;
+  if (f.tipo === 'reta') return classeDoEletroduto(f.za, f.za + f.dz) === 'piso';
+  return classeDoEletroduto(f.zMin, f.zMax) === 'piso';
 }
 
 /**
  * Fills, traços e textos do tubo/conexão na planta, ou `null` se o componente não é de corpos circulares tubo/conexão
- * (sem peças de marcenaria, sem corpo fora desses papéis).
+ * (sem peças de marcenaria, sem corpo fora desses papéis). A classificação do eletroduto no piso entra no mesmo cálculo
+ * guardado em cache do desenho.
  */
 export function tuboNaPlanta(
   c: Component,
-  res: Pick<ResolucaoFamilia, 'corpos' | 'pecas'>,
+  res: Pick<ResolucaoFamilia, 'corpos' | 'pecas'> & { categoria?: string },
   theme: PlanTheme,
   detalhe: DetalhePlanta,
   sombreado: boolean,
@@ -193,6 +260,24 @@ export function tuboNaPlanta(
   const corpos = (res.corpos ?? []).filter((q) => corpoNaPlanta(q, detalhe));
   if (corpos.length === 0 || res.pecas.length > 0 || detalhe === 'coarse') return null;
   if (corpos.some((q) => q.papel !== 'tubo' && q.papel !== 'conexao')) return null;
+  const eletrico = opc.eletrodutoEletrico ?? res.categoria === 'eletroduto';
+  const categoria = res.categoria ?? '';
+  const chave = chaveDoTubo(c, theme, detalhe, sombreado, aramado, opc, eletrico, categoria);
+  const guardado = CACHE_TUBO_PLANTA.get(c);
+  if (guardado && guardado.res === res) {
+    const entrada = guardado.porChave.get(chave);
+    if (entrada) {
+      estatisticasTubo.acertos += 1;
+      for (const z of entrada.limiares) opc.limiar?.(z);
+      if (opc.sink !== undefined && opc.etiquetas !== undefined && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined) {
+        for (const label of entrada.labels) opc.sink.push({ label, prioridade: PRIORIDADE_ETIQUETA.tubo });
+        return { fills: entrada.fills, strokes: entrada.strokes, labels: [] };
+      }
+      return { fills: entrada.fills, strokes: entrada.strokes, labels: entrada.labels };
+    }
+  }
+  estatisticasTubo.calculos += 1;
+
   const m = matrizDoComponente(c);
   const partes: Parte[] = [];
   for (const q of corpos) {
@@ -206,16 +291,20 @@ export function tuboNaPlanta(
   const fills: FillOp[] = [];
   const linha = (pts: Vec2[], closed: boolean, extra: Partial<StrokeOp> = {}): void => { strokes.push({ pts, closed, widthPx: 1, color: cor, alpha: 1, ...extra }); };
   const labels: LabelOp[] = [];
+  const limiares: number[] = [];
+  const registrarLimiar = (z: number): void => { limiares.push(z); opc.limiar?.(z); };
+  const dashPiso = (p: Parte): Partial<StrokeOp> => (classificarParte(p, eletrico) ? { dash: TRACEJADO_ELETRODUTO_PISO } : {});
 
   const maiorDe = Math.max(...partes.map((p) => 2 * p.raio));
   const zoom = opc.zoom;
-  if (zoom !== undefined) opc.limiar?.(LARGURA_MIN_PX / maiorDe);
+  if (zoom !== undefined) registrarLimiar(LARGURA_MIN_PX / maiorDe);
   const simples = zoom !== undefined && maiorDe * zoom < LARGURA_MIN_PX;
 
   if (simples) {
     for (const p of partes) {
-      if (p.forma.tipo === 'vertical') linha(circulo(p.forma.c, p.raio), true);
-      else linha(eixoDe(p.forma), false);
+      const extra = dashPiso(p);
+      if (p.forma.tipo === 'vertical') linha(circulo(p.forma.c, p.raio), true, extra);
+      else linha(eixoDe(p.forma), false, extra);
     }
   } else {
     const aneis = partes.map(pegada);
@@ -224,8 +313,17 @@ export function tuboNaPlanta(
       fills.push({ polygons: aneis.map((r) => [r]), color: corFill ?? mix(theme.bg, theme.inkSoft, 0.07), alpha: corFill ? 1 : 0.85 });
     }
     const conexoes = partes.filter((p) => p.corpo.papel === 'conexao');
-    const solido: MultiPolygon = conexoes.length > 0 ? union(...conexoes.map((p): MultiPolygon => [[pegada(p)]])) : [];
-    for (const poly of solido) for (const ring of poly) linha(ring, true);
+    const porTraco = new Map<boolean, Parte[]>();
+    for (const p of conexoes) {
+      const tracejada = classificarParte(p, eletrico);
+      const grupo = porTraco.get(tracejada);
+      if (grupo) grupo.push(p);
+      else porTraco.set(tracejada, [p]);
+    }
+    for (const [tracejada, grupo] of porTraco) {
+      const solido: MultiPolygon = grupo.length > 0 ? union(...grupo.map((p): MultiPolygon => [[pegada(p)]])) : [];
+      for (const poly of solido) for (const ring of poly) linha(ring, true, tracejada ? { dash: TRACEJADO_ELETRODUTO_PISO } : {});
+    }
     for (const p of partes) {
       if (p.corpo.papel !== 'tubo') continue;
       const f = p.forma;
@@ -234,20 +332,34 @@ export function tuboNaPlanta(
         if (p.furo > 0) linha(circulo(f.c, p.furo), true, { alpha: 0.6 });
       } else {
         const pts = eixoDe(f);
-        linha(paralela(pts, p.raio), false);
-        linha(paralela(pts, -p.raio), false);
+        const extra = dashPiso(p);
+        linha(paralela(pts, p.raio), false, extra);
+        linha(paralela(pts, -p.raio), false, extra);
       }
     }
     if (zoom !== undefined && maiorDe * zoom >= LARGURA_EIXO_PX) {
-      opc.limiar?.(LARGURA_EIXO_PX / maiorDe);
+      registrarLimiar(LARGURA_EIXO_PX / maiorDe);
       for (const p of partes) if (p.forma.tipo !== 'vertical') linha(eixoDe(p.forma), false, { alpha: 0.5, dash: [8, 3] });
     }
   }
-  if (opc.etiquetas && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined) {
+  const etiquetasLigadas = opc.etiquetas !== undefined && algumaEtiquetaLigada(opc.etiquetas) && opc.escala !== undefined;
+  if (etiquetasLigadas) {
     labels.push(...etiquetasDoTubo(c, partes, opc));
   } else if (opc.rotulo) {
     const rot = rotuloDoTubo(c, partes);
     if (rot) labels.push(rot);
   }
-  return { fills, strokes, labels };
+  const resultado: ResultadoTuboPlanta = { fills, strokes, labels, limiares };
+  const porChave = guardado && guardado.res === res ? guardado.porChave : new Map<string, ResultadoTuboPlanta>();
+  if (!guardado || guardado.res !== res) CACHE_TUBO_PLANTA.set(c, { res, porChave });
+  porChave.set(chave, resultado);
+  if (porChave.size > TETO_CACHE_TUBO_PLANTA) {
+    const maisAntiga = porChave.keys().next().value;
+    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+  }
+  if (opc.sink !== undefined && etiquetasLigadas) {
+    for (const label of resultado.labels) opc.sink.push({ label, prioridade: PRIORIDADE_ETIQUETA.tubo });
+    return { fills: resultado.fills, strokes: resultado.strokes, labels: [] };
+  }
+  return { fills: resultado.fills, strokes: resultado.strokes, labels: resultado.labels };
 }

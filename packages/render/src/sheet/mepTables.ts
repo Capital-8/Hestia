@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- legenda e tabelas MEP no mesmo módulo; cresceu com as linhas de eletroduto da legenda. */
 import {
   dimensionarProjeto,
   linhasQuantitativoPreventivoCompleto,
@@ -406,9 +407,19 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   for (const item of itens) {
     const boxW = 15;
     out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-    const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
-    if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: x0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
-    else out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
+    if (item.linha !== undefined) {
+      out.paths.push({
+        pts: [{ x: x0 + 2, y: y - 1.5 }, { x: x0 + boxW - 2, y: y - 1.5 }],
+        closed: false,
+        widthMm: LINE_MM,
+        color: INK,
+        ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
+      });
+    } else {
+      const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
+      if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: x0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
+      else out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
+    }
     out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
     y -= 6;
     if (y - 5 < yBottom) break;

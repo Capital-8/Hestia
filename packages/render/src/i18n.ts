@@ -1158,6 +1158,8 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
   fam_saida_som_parede: { pt: 'Saída de som de parede', en: 'Wall sound output', es: 'Salida de sonido de pared', de: 'Wand-Signalausgang', fr: 'Sortie son mur', it: 'Uscita audio a parede', pl: 'Wyjście dźwiękowe ścienne' },
   fam_relogio_teto: { pt: 'Relógio de teto', en: 'Ceiling clock', es: 'Reloj de techo', de: 'Deckenuhr', fr: 'Horloge de plafond', it: 'Orologio a soffitto', pl: 'Zegar sufitowy' },
   fam_relogio_parede: { pt: 'Relógio de parede', en: 'Wall clock', es: 'Reloj de pared', de: 'Wanduhr', fr: 'Horloge murale', it: 'Orologio a parede', pl: 'Zegar ścienny' },
+  eletroduto_teto_parede: { pt: 'Eletroduto no teto ou parede', en: 'Conduit in ceiling or wall', es: 'Conducto en techo o pared', de: 'Leerrohr in Decke oder Wand', fr: 'Conduit au plafond ou au mur', it: 'Tubo protettivo a soffitto o parete', pl: 'Rura instalacyjna w suficie lub ścianie' },
+  eletroduto_piso: { pt: 'Eletroduto no piso', en: 'Conduit in floor', es: 'Conducto en piso', de: 'Leerrohr im Boden', fr: 'Conduit au sol', it: 'Tubo protettivo a pavimento', pl: 'Rura instalacyjna w podłodze' },
 };
 
 /** Nome traduzido do desenho elétrico pela chave; sem tradução conhecida, devolve o rótulo fornecido. */
