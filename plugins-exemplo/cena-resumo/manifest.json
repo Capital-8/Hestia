@@ -1,0 +1,34 @@
+{
+  "manifestVersion": 2,
+  "id": "dev.hestia.cena-resumo",
+  "name": "Resumo da cena",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Lê a cena tesselada com ctx.scene.read() e mostra um relatório de contagens por tipo de entidade, malhas, vértices, triângulos, materiais e texturas.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": ["scene.read", "ui.commands", "ui.ribbon"],
+  "limits": { "timeoutMs": 10000, "memoryMiB": 128 },
+  "dataSchema": 1,
+  "contributes": {
+    "commands": [
+      {
+        "id": "resumir",
+        "title": { "pt": "Resumir cena", "en": "Summarize scene" },
+        "keywords": ["cena", "scene", "malha", "mesh", "resumo", "contagem"],
+        "run": { "type": "handler", "ref": "resumirCena" }
+      }
+    ],
+    "ribbon": {
+      "panels": [
+        {
+          "id": "cena",
+          "title": { "pt": "Cena", "en": "Scene" },
+          "items": [{ "command": "resumir", "size": "large", "icon": "component" }]
+        }
+      ]
+    }
+  }
+}

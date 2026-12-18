@@ -17,9 +17,14 @@ export interface CommandContribution { id: string; title: PluginText; keywords?:
 export interface RibbonItemContribution { command: string; size?: 'large' | 'small'; icon?: string }
 export interface RibbonPanelContribution { id: string; title: PluginText; items: RibbonItemContribution[] }
 export interface RibbonContribution { panels: RibbonPanelContribution[] }
+export interface PanelWebview { entry: string }
 export interface PanelContribution {
   id: string; title: PluginText; dock: 'properties' | 'browser';
-  when?: { kind: string; minSelected?: number }; view: JsonValue;
+  when?: { kind: string; minSelected?: number };
+  /** Visão declarativa (blocos de `panelView.ts`). Exatamente um entre `view` e `webview`. */
+  view?: JsonValue;
+  /** Página HTML própria do pacote em iframe sandbox (`ui.webview` + `ui.panels`, só script/external). */
+  webview?: PanelWebview;
 }
 export type DialogFieldType = 'number' | 'text' | 'choice' | 'bool' | 'length' | 'angle';
 export interface DialogField {

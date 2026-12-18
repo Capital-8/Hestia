@@ -119,4 +119,6 @@ export * from './familia/index.ts';
 export * from './familia/usinagensMarcadores.ts';
 export * from './model3d/componentSolids.ts';
 export * from './model3d/gizmoComponenteTipos.ts';
+// Sobreposições efêmeras de resultado por plugin (`view.overlay`, docs/plugins/11-plataforma.md).
+export * from './model3d/pluginOverlay.ts';
 export { GizmoComponente3D } from './model3d/gizmoComponente3d.ts';

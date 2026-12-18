@@ -355,6 +355,10 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Gravar dados do plugin';
     case 'deletePluginData': // SUPLEMENTOS:
       return 'Remover dados do plugin';
+    case 'setElementPluginData': // SUPLEMENTOS: dados do plugin por elemento
+      return 'Gravar dados do plugin no elemento';
+    case 'deleteElementPluginData': // SUPLEMENTOS: dados do plugin por elemento
+      return 'Remover dados do plugin no elemento';
     case 'addView3DPoint':
       return 'Salvar ponto de vista 3D';
     case 'updateView3DPoint':

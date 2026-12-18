@@ -38,6 +38,11 @@ export interface IoBridgeDeps {
   /** Chama um handler do suplemento (rejeita com `ScriptError`). */
   call: (pluginId: string, handler: string, args: unknown[]) => Promise<unknown>;
   model: ModelPort;
+  /**
+   * Plataforma (docs/plugins/11): cena tesselada sob demanda. Só é chamada/entregue ao handler quando o suplemento tem
+   * `scene.read` concedida; o host congela a cópia antes de entregar.
+   */
+  scene?: () => unknown | Promise<unknown>;
   /** Entrega o arquivo (download no navegador, salvar no desktop) e devolve a frase de status. */
   deliver: (fileName: string, bytes: Uint8Array, mime: string) => Promise<string>;
   /** Nome de exibição do suplemento (padrão: o id). */
@@ -51,6 +56,7 @@ export interface IoBridgeDeps {
 
 const MODEL_WRITE = 'model.write';
 const MODEL_READ = 'model.read';
+const SCENE_READ = 'scene.read';
 
 export class IoBridge {
   private pending: { info: PendingImport; commands: unknown[] } | null = null;
@@ -113,7 +119,12 @@ export class IoBridge {
       if (x.template !== undefined) {
         file = parseExportResult(renderTemplate(x.template, project), x.extension, base);
       } else if (x.handler !== undefined) {
-        const value = await this.callHandler(pluginId, x.handler, [{ project, fileName: `${base}.${x.extension}` }]);
+        const input: { project: typeof project; fileName: string; scene?: unknown } = { project, fileName: `${base}.${x.extension}` };
+        // Capacidade conferida a cada exportação; sem `scene.read` a chave `scene` NÃO entra no input.
+        if (this.d.scene && this.d.registry.isGranted(pluginId, SCENE_READ)) {
+          input.scene = deepFreeze(await this.d.scene());
+        }
+        const value = await this.callHandler(pluginId, x.handler, [input]);
         file = parseExportResult(value, x.extension, base);
       } else return this.fail(pluginId, 'unknown', 'exportador sem handler nem template');
       toExportBytes(file.bytes);

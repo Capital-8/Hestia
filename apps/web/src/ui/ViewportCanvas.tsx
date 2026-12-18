@@ -98,6 +98,7 @@ import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
 import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
 import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
+import { overlayStore } from '../plugins/overlayBridge.ts';
 
 interface Pt {
   x: number;
@@ -216,6 +217,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   // Ganchos de depuração (?debug=1): câmera orbital do 3D e a cena 3D (o e2e conta as peças do modelo).
   if (typeof location !== 'undefined' && new URLSearchParams(location.search).has('debug')) Object.assign(window, { __hestia3d: model.current.orbit, __hestia3dModel: model.current });
   const modelKey = useRef('');
+  /** Chave da última atualização da camada de sobreposições de plugins (store/versão/modelo/montagem). */
+  const overlayKey = useRef('');
   const geracaoMontagem = useRef(0);
   /** Redesenho agendado para refazer a sombra depois do gesto de câmera (ver `renderQuadro`). */
   const sombraAdiada = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -365,6 +368,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       gpuRef.current = null;
       cpuRef.current = null;
       modelKey.current = '';
+      overlayKey.current = '';
       planFrame.current?.reset();
       quadroRef.current?.invalidar();
       secDl.current = null;
@@ -640,6 +644,13 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         // Prévia do Colar alinhado: a cena precisa aparecer completa no mesmo quadro, não pavimento por pavimento.
         if (st.pastePreview && montagem.current && montagem.current.montados < p.levels.length) montagem.current.montarTudo();
         picker?.invalidar();
+      }
+      // Sobreposições efêmeras de plugins (`view.overlay`): atualiza a camada à parte quando a store, o modelo ou a
+      // montagem progressiva mudam; nada é gravado no projeto nem no modelo.
+      const chaveOverlay = `${overlayStore.version()}|${modelKey.current}|${montagem.current?.montados ?? 0}`;
+      if (chaveOverlay !== overlayKey.current) {
+        overlayKey.current = chaveOverlay;
+        m.setPluginOverlays(overlayStore.entries());
       }
       // Montagem concluída em segundo plano (preparo do projeto, com a planta na tela): o enquadramento inicial fica para
       // a primeira vez que a aba 3D aparece.
@@ -975,8 +986,14 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     sched();
     const off = useUi.subscribe(sched);
     const offPanes = usePanes.subscribe(sched);
-    return () => { off(); offPanes(); cancelAnimationFrame(frame.current); };
+    const offOverlay = overlayStore.subscribe(sched);
+    return () => { off(); offPanes(); offOverlay(); cancelAnimationFrame(frame.current); };
   }, [render, visible]);
+  // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene (geometrias/materiais liberados).
+  useEffect(() => {
+    const m = model.current;
+    return () => { m.clearPluginOverlays(); overlayKey.current = ''; };
+  }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.
   useEffect(() => {

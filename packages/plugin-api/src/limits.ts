@@ -39,12 +39,51 @@ export function resolveLimits(requested?: Partial<ScriptLimits> | null): ScriptL
   };
 }
 
-/** Tamanho aproximado, em bytes, de um valor clonável (JSON); `Infinity` se não for serializável. */
+/**
+ * Tamanho aproximado, em bytes, de um valor clonável (JSON + binários). TypedArrays/ArrayBuffer contam por
+ * `byteLength` (sem `JSON.stringify`, que transformaria um bloco de 8 MiB num objeto gigante); `Infinity` se o valor
+ * não for serializável (ciclo, função, símbolo, BigInt).
+ */
 export function approxBytes(value: unknown): number {
+  return estimateBytes(value, new Set<object>());
+}
+
+function estimateBytes(value: unknown, path: Set<object>): number {
+  if (value === null || value === undefined) return 0;
+  const t = typeof value;
+  if (t === 'string') return (value as string).length * 2 + 2;
+  if (t === 'number' || t === 'boolean') return 8;
+  if (t === 'bigint' || t === 'function' || t === 'symbol') return Infinity;
+  if (ArrayBuffer.isView(value)) {
+    const v = value as ArrayBufferView;
+    // O structured clone leva o ArrayBuffer inteiro por baixo de uma view.
+    const bufferBytes = typeof (v.buffer as ArrayBuffer | undefined)?.byteLength === 'number' ? (v.buffer as ArrayBuffer).byteLength : v.byteLength;
+    return Math.max(v.byteLength, bufferBytes) + 16;
+  }
+  const tag = Object.prototype.toString.call(value);
+  if (tag === '[object ArrayBuffer]') return (value as ArrayBuffer).byteLength + 8;
+  if (tag === '[object SharedArrayBuffer]') return ((value as { byteLength: number }).byteLength ?? 0) + 8;
+  const obj = value as object;
+  if (path.has(obj)) return Infinity;
+  path.add(obj);
   try {
-    const s = JSON.stringify(value);
-    return s === undefined ? 0 : s.length * 2;
-  } catch {
-    return Infinity;
+    if (Array.isArray(obj)) {
+      let total = 8 + obj.length * 2;
+      for (const item of obj) {
+        total += estimateBytes(item, path);
+        if (!Number.isFinite(total)) return Infinity;
+      }
+      return total;
+    }
+    if (tag === '[object Date]') return 24;
+    let total = 4;
+    for (const key of Object.keys(obj)) {
+      total += key.length * 2 + 4;
+      total += estimateBytes((obj as Record<string, unknown>)[key], path);
+      if (!Number.isFinite(total)) return Infinity;
+    }
+    return total;
+  } finally {
+    path.delete(obj);
   }
 }

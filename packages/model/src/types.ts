@@ -950,6 +950,63 @@ export interface Generic {
   ifcProperties?: IfcProperty[];
 }
 
+/**
+ * Motivo pelo qual um objeto genérico (DirectShape) não pode entrar no modelo, ou `null` se está válido.
+ * Usado pela escrita de plugins (`addGeneric`/`updateGeneric`) e por `validateProject`. Aceita malhas em array
+ * comum (JSON) e em `Float32Array`/`Uint32Array` (modelo em memória).
+ */
+export function genericIssue(g: unknown, levels: readonly { id: string }[]): string | null {
+  if (typeof g !== 'object' || g === null || Array.isArray(g)) return 'Objeto genérico inválido.';
+  const x = g as Partial<Generic> & Record<string, unknown>;
+  if (x.kind !== 'generic') return 'Objeto genérico precisa de kind "generic".';
+  if (typeof x.id !== 'string' || x.id.length === 0) return 'Objeto genérico sem id.';
+  if (typeof x.levelId !== 'string' || !levels.some((l) => l.id === x.levelId)) return `Nível do objeto genérico inexistente: ${String(x.levelId)}.`;
+  if (typeof x.name !== 'string' || x.name.trim() === '') return 'Nome do objeto genérico inválido.';
+  if (typeof x.sourceClass !== 'string' || x.sourceClass.trim() === '') return 'Classe IFC (sourceClass) do objeto genérico inválida.';
+  if (x.predefinedType !== undefined && typeof x.predefinedType !== 'string') return 'predefinedType do objeto genérico inválido.';
+  if (x.objectType !== undefined && typeof x.objectType !== 'string') return 'objectType do objeto genérico inválido.';
+  if (x.color !== undefined && (typeof x.color !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(x.color))) return 'Cor do objeto genérico inválida (use #rrggbb).';
+  if (x.opacity !== undefined && !(typeof x.opacity === 'number' && Number.isFinite(x.opacity) && x.opacity >= 0 && x.opacity <= 1)) {
+    return 'Opacidade do objeto genérico deve estar entre 0 e 1.';
+  }
+  if (x.outline !== undefined) {
+    if (!Array.isArray(x.outline) || x.outline.length < 3) return 'Contorno do objeto genérico inválido (ao menos 3 pontos).';
+    for (const p of x.outline) {
+      if (typeof p !== 'object' || p === null || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return 'Contorno do objeto genérico com ponto inválido.';
+    }
+  }
+  if (x.ifcProperties !== undefined) {
+    if (!Array.isArray(x.ifcProperties)) return 'Propriedades IFC do objeto genérico inválidas.';
+    for (const prop of x.ifcProperties) {
+      if (typeof prop !== 'object' || prop === null || Array.isArray(prop)) return 'Propriedade IFC do objeto genérico inválida.';
+      const q = prop as { name?: unknown; value?: unknown; pset?: unknown };
+      if (typeof q.name !== 'string' || q.name.length === 0) return 'Propriedade IFC sem nome.';
+      const okValue = typeof q.value === 'string' || typeof q.value === 'boolean' || (typeof q.value === 'number' && Number.isFinite(q.value));
+      if (!okValue) return 'Propriedade IFC com valor inválido.';
+      if (q.pset !== undefined && typeof q.pset !== 'string') return 'Propriedade IFC com pset inválido.';
+    }
+  }
+  const mesh = x.mesh;
+  if (typeof mesh !== 'object' || mesh === null || Array.isArray(mesh)) return 'Malha do objeto genérico ausente.';
+  const positions = (mesh as { positions?: unknown }).positions;
+  const indices = (mesh as { indices?: unknown }).indices;
+  const isNumbers = (v: unknown): v is Float32Array | Uint32Array | readonly number[] =>
+    Array.isArray(v) || v instanceof Float32Array || v instanceof Uint32Array;
+  if (!isNumbers(positions) || !isNumbers(indices)) return 'Malha do objeto genérico inválida (positions/indices).';
+  if (positions.length === 0 || positions.length % 3 !== 0) return 'Malha do objeto genérico: positions deve ter múltiplo de 3 números.';
+  if (indices.length === 0 || indices.length % 3 !== 0) return 'Malha do objeto genérico: indices deve ter múltiplo de 3 números.';
+  for (let i = 0; i < positions.length; i++) {
+    if (typeof positions[i] !== 'number' || !Number.isFinite(positions[i]!)) return 'Malha do objeto genérico com coordenada não finita em positions.';
+  }
+  const vertices = positions.length / 3;
+  for (let i = 0; i < indices.length; i++) {
+    const v = indices[i]!;
+    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v >= vertices) return 'Malha do objeto genérico com índice inválido em indices.';
+  }
+  if (x.order !== undefined && !(Number.isInteger(x.order) && x.order >= 0)) return 'Ordem do objeto genérico inválida.';
+  return null;
+}
+
 export type Element = Wall | Opening | Floor | Slab | Ceiling | Roof | Stair | Ramp | GuardaCorpo | Brise | Mass | Terrain | TerrainRegion | Lot | Room | Generic | CadDrawing | Column | Beam | Footing | Component | Furniture | Pool;
 
 /** Face de uma parede onde uma peça pode estar embutida (a face da esquerda de a→b, ou a da direita). */

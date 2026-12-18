@@ -3,7 +3,8 @@
  * instalados; `suplementos:novo` gera um suplemento válido; o validador explica os erros; o testkit roda o script sem
  * abrir o app e confere permissões.
  */
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createZip, openPackage } from '@hestia/io';
@@ -79,13 +80,47 @@ describe('validação com erros legíveis', () => {
     expect(validarArquivos([{ path: 'main.js', data: enc('') }]).problemas[0]!.mensagem).toContain('manifest.json');
     expect(validarArquivos([{ path: 'manifest.json', data: enc('{ quebrado') }]).problemas[0]!.mensagem).toContain('JSON');
     expect(validarArquivos([...arq(manifestoOk()), { path: 'x.wasm', data: new Uint8Array(4) }]).problemas[0]!.mensagem).toContain('.wasm');
+    expect(validarArquivos([...arq(manifestoOk()), { path: 'x.exe', data: new Uint8Array(4) }]).problemas[0]!.mensagem).toContain('não permitido');
   });
-  it('arquivos do SDK e testes do autor ficam fora do pacote', () => {
+  it('aceita .wasm válido (cabeçalho \\0asm versão 1) e recusa inválido com código estável', () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const ok = validarArquivos([...arq(manifestoOk()), { path: 'wasm/calc.wasm', data: wasm }]);
+    expect(ok.problemas.filter((p) => p.nivel === 'erro')).toEqual([]);
+    expect(ok.ok).toBe(true);
+    const ruim = validarArquivos([...arq(manifestoOk()), { path: 'wasm/calc.wasm', data: new Uint8Array([1, 0x61, 0x73, 0x6d, 1, 0, 0, 0]) }]);
+    const texto = ruim.problemas.map((p) => p.mensagem).join('\n');
+    expect(ruim.ok).toBe(false);
+    expect(texto).toContain('[wasm]');
+    const travessia = validarArquivos([...arq(manifestoOk()), { path: '../calc.wasm', data: wasm }]);
+    expect(travessia.ok).toBe(false);
+    expect(travessia.problemas.map((p) => p.mensagem).join('\n')).toContain('[bad_path]');
+  });
+  it('arquivos do SDK e testes do autor ficam fora do pacote; .wasm entra', () => {
     expect(ficaForaDoPacote('hestia-plugin.d.ts')).toBe(true);
     expect(ficaForaDoPacote('testes/a.mjs')).toBe(true);
     expect(ficaForaDoPacote('main.test.mjs')).toBe(true);
     expect(ficaForaDoPacote('main.js')).toBe(false);
+    expect(ficaForaDoPacote('wasm/calc.wasm')).toBe(false);
   });
+  it('suplementos:empacotar inclui o .wasm válido no .hestiapkg', async () => {
+    const dir = path.join(tmp, 'empacotar-wasm');
+    mkdirSync(path.join(dir, 'wasm'), { recursive: true });
+    writeFileSync(path.join(dir, 'manifest.json'), JSON.stringify(manifestoOk({ id: 'dev.teste.empacotar-wasm' })));
+    writeFileSync(path.join(dir, 'main.js'), 'export async function f() { return 1; }');
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    writeFileSync(path.join(dir, 'wasm', 'calc.wasm'), wasm);
+    const r = spawnSync(
+      process.execPath,
+      [path.join(RAIZ, 'node_modules', 'vite-node', 'vite-node.mjs'), path.join(RAIZ, 'scripts', 'empacotar-suplementos.mts'), '--', dir],
+      { cwd: RAIZ, encoding: 'utf8', timeout: 60000 },
+    );
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const saida = path.join(dir, 'dist', 'empacotar-wasm.hestiapkg');
+    expect(existsSync(saida)).toBe(true);
+    const aberto = await openPackage(new Uint8Array(readFileSync(saida)));
+    expect(aberto.files.get('wasm/calc.wasm')).toEqual(wasm);
+    expect(aberto.wasm.map((w) => w.name)).toEqual(['wasm/calc.wasm']);
+  }, 30000);
 });
 
 describe('npm run suplementos:novo', () => {

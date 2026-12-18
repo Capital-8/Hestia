@@ -37,3 +37,12 @@ export * from './panelView.ts';
 export * from './toolReply.ts';
 // AÇÕES COMO CAPACIDADE (ADR 0060): portas de ação, sessão e captura (tipos + portão de permissões).
 export * from './actionPorts.ts';
+// PLATAFORMA (docs/plugins/11): eventos de modelo, jobs, painel webview e assets wasm.
+export * from './modelEvents.ts';
+export * from './jobs.ts';
+export * from './webviewBridge.ts';
+export * from './wasmAssets.ts';
+export * from './fsPort.ts';
+export * from './geometry.ts';
+export * from './overlay.ts';
+export * from './geometry.ts';

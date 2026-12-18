@@ -64,12 +64,43 @@ describe('manifesto 2.0: aceitação', () => {
     if (!r.ok) return;
     expect(JSON.stringify(r.manifest)).not.toMatch(/evil|onload|hack/);
   });
+
+  it('script com scene.read é aceito (cena tesselada no runtime de script)', () => {
+    const r = validateManifestAny(script({ capabilities: ['model.read', 'scene.read', 'io.export'], contributes: {} }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.manifest.capabilities).toContain('scene.read');
+  });
+
+  it('novas capabilities da plataforma validam com as dependências', () => {
+    const caps = [
+      'model.read', 'model.write', 'scene.read', 'io.export', 'io.file', 'events.model', 'jobs.run',
+      'ui.commands', 'ui.ribbon', 'ui.panels', 'ui.webview', 'geometry.query', 'geometry.kernel',
+    ];
+    const r = validateManifestAny(script({ capabilities: caps, contributes: {} }));
+    expect(issues(r)).toEqual([]);
+    if (!r.ok) return;
+    expect(r.manifest.capabilities).toEqual(expect.arrayContaining(caps));
+  });
 });
 
 describe('manifesto 2.0: recusas', () => {
   const cases: Array<[string, Record<string, unknown>, string]> = [
     ['runtime declarativo com entry', decl({ entry: 'main.js' }), 'runtime_conflict'],
     ['runtime declarativo pedindo model.write', decl({ capabilities: ['model.read', 'model.write'] }), 'capability_not_allowed'],
+    ['declarativo pedindo scene.read', decl({ capabilities: ['model.read', 'scene.read'] }), 'capability_not_allowed'],
+    ['declarativo pedindo io.file', decl({ capabilities: ['model.read', 'io.file'] }), 'capability_not_allowed'],
+    ['declarativo pedindo events.model', decl({ capabilities: ['model.read', 'events.model'] }), 'capability_not_allowed'],
+    ['declarativo pedindo jobs.run', decl({ capabilities: ['model.read', 'jobs.run'] }), 'capability_not_allowed'],
+    ['declarativo pedindo ui.webview', decl({ capabilities: ['model.read', 'ui.commands', 'ui.panels', 'ui.webview'] }), 'capability_not_allowed'],
+    ['declarativo pedindo geometry.query', decl({ capabilities: ['model.read', 'geometry.query'] }), 'capability_not_allowed'],
+    ['declarativo pedindo geometry.kernel', decl({ capabilities: ['model.read', 'geometry.query', 'geometry.kernel'] }), 'capability_not_allowed'],
+    ['script pedindo camera.read continua proibido', script({ capabilities: ['model.read', 'camera.read'] }), 'capability_not_allowed'],
+    ['script pedindo overrides.write continua proibido', script({ capabilities: ['model.read', 'scene.read', 'overrides.write'] }), 'capability_not_allowed'],
+    ['events.model sem model.read', script({ capabilities: ['events.model'], contributes: {} }), 'missing_dependency'],
+    ['ui.webview sem ui.panels', script({ capabilities: ['ui.webview'], contributes: {} }), 'missing_dependency'],
+    ['geometry.query sem model.read', script({ capabilities: ['geometry.query'], contributes: {} }), 'missing_dependency'],
+    ['geometry.kernel sem geometry.query', script({ capabilities: ['model.read', 'geometry.kernel'], contributes: {} }), 'missing_dependency'],
     ['script sem entry', script({ entry: undefined }), 'bad_field'],
     ['entry com ..', script({ entry: '../fora.js' }), 'bad_field'],
     ['entry absoluto', script({ entry: '/etc/x.js' }), 'bad_field'],

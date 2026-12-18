@@ -65,8 +65,11 @@ const FORBIDDEN: Record<SuplementoRuntime, readonly string[]> = {
     'scene.read', 'camera.read', 'camera.write', 'overrides.write', 'model.write', 'ui.tools', 'io.import', 'net.fetch',
     // ADR 0060: o declarativo não executa código — não chama ações, não abre sessão nem captura.
     'actions.model', 'actions.project', 'actions.docs', 'actions.content', 'actions.contribute', 'view.capture', 'session.own',
+    // Plataforma (docs/plugins/11-plataforma.md): portas que exigem código (script/external).
+    'io.file', 'events.model', 'jobs.run', 'ui.webview', 'geometry.query', 'geometry.kernel', 'view.overlay',
   ],
-  script: ['scene.read', 'camera.read', 'camera.write', 'overrides.write', 'net.fetch'],
+  // `scene.read` agora é permitida no script (`ctx.scene`); câmera e overrides continuam reservados a renderizadores.
+  script: ['camera.read', 'camera.write', 'overrides.write', 'net.fetch'],
   external: ['net.fetch'],
 };
 

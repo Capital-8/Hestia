@@ -32,6 +32,7 @@ import { LEVEL_LINE_OFFSET, levelProjectBox } from './levelsData.ts';
 import { buildRampSolids } from './rampSolids.ts';
 import { buildStructuralSolids } from './structuralSolids.ts';
 import { RealcesDaCena } from './realceDaCena3d.ts';
+import { CamadaSobreposicoesPlugin, type FonteSobreposicoesPlugin } from './pluginOverlay.ts';
 import { GRUPO_DE_REALCE_VAZIO, RealceDaCortina, type GrupoDeRealceCortina } from './realceCortina3d.ts';
 import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
@@ -262,6 +263,9 @@ export class ModelScene {
   private model = new THREE.Group();
   /** Sobreposições de realce, fora do modelo: não entram nas malhas do modelo nem no picking por faixas. */
   private realces = new RealcesDaCena(this.scene);
+  /** Sobreposições efêmeras de plugins (`view.overlay`): à parte, fora do modelo/picking/enquadramento/exportação. */
+  private readonly sobreposicoesPlugin = new CamadaSobreposicoesPlugin();
+  private fonteSobreposicoes: FonteSobreposicoesPlugin | null = null;
   /** Realce das paredes cortina: as instâncias e as arestas delas (nunca a caixa de picking; ver `realceCortina3d.ts`). */
   private realceCortina = new RealceDaCortina();
   /** Desenhos de realce dos níveis com cortina (na ordem de `cortinaNaCena`). */
@@ -413,6 +417,7 @@ export class ModelScene {
     this.scene.add(this.realces.camada);
     this.scene.add(this.realceCortina.camada);
     this.scene.add(this.realceSub.camada);
+    this.scene.add(this.sobreposicoesPlugin.grupo);
     // Gancho de quadro do three (antes da lista de desenho e antes do passe de sombra): é onde o orçamento de sombra e o
     // enquadramento do sol acontecem, com a câmera do quadro. Sem ele, a vista teria de chamar a cena a cada rAF.
     this.scene.onBeforeRender = (renderer) => this.antesDeDesenhar(renderer as unknown as RendererDeQuadro);
@@ -524,6 +529,27 @@ export class ModelScene {
   /** Realce do subelemento da parede cortina selecionada (linha, segmento ou célula; `null` tira). ADR 0056, fase 2. */
   highlightSubelemento(p: Project, sub: SubelementoCortina | null): void {
     this.realceSub.definir(p, sub, this.frame.dark ? DARK.select : LIGHT.select, this.grupoRealceCortina);
+  }
+
+  /**
+   * Sobreposições efêmeras de plugins (`view.overlay`, docs/plugins/11): colora elementos/faces e desenha
+   * malhas/linhas/pontos numa camada própria, fora do modelo (não altera materiais nem o projeto, não entra no
+   * picking, no enquadramento nem em `exportarVetores`). `null`/vazio limpa a camada.
+   */
+  setPluginOverlays(fonte: FonteSobreposicoesPlugin | null | undefined): void {
+    this.fonteSobreposicoes = fonte ?? null;
+    this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+  }
+
+  /** Limpa a camada de sobreposições de plugins. */
+  clearPluginOverlays(): void {
+    this.fonteSobreposicoes = null;
+    this.sobreposicoesPlugin.limpar();
+  }
+
+  /** Camada de sobreposições de plugins (diagnóstico/teste: contagem de objetos, face ignorada, truncamento). */
+  get camadaSobreposicoes(): CamadaSobreposicoesPlugin {
+    return this.sobreposicoesPlugin;
   }
 
   /** `selection` tem `id`? Com seleção grande o conjunto é montado uma vez por referência do array, não a cada quadro. */
@@ -696,6 +722,10 @@ export class ModelScene {
     }
     // Materiais que esta atualização não usou (outro estilo, outra substituição) saem da memória.
     this.mats.descartarNaoUsados();
+    // O modelo foi refeito: a camada de plugins (fora do modelo) se refaz sobre as malhas novas.
+    if (this.fonteSobreposicoes) {
+      this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+    }
   }
 
   /**
@@ -889,6 +919,9 @@ export class ModelScene {
     this.faixasDeSombra = res.faixas.map((f) => ({ caixa: f.caixa.isEmpty() ? null : f.caixa.clone(), triangulos: f.triangulos, alvos: [...f.solidas, ...f.instanciadas] }));
     this.buildPickLayer();
     this.atualizarNiveis(p);
+    if (this.fonteSobreposicoes) {
+      this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+    }
     return true;
   }
 
@@ -1882,5 +1915,7 @@ export class ModelScene {
     this.grid.geometry.dispose();
     (this.grid.material as THREE.Material).dispose();
     this.eixosOrigem.dispose();
+    this.sobreposicoesPlugin.dispose();
+    this.fonteSobreposicoes = null;
   }
 }

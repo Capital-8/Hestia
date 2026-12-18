@@ -19,6 +19,29 @@ type Entry = CollabEntry;
 
 type Listener = () => void;
 
+export type ModelChangeKind = 'change' | 'commit' | 'undo' | 'redo' | 'open' | 'save' | 'remote';
+
+export type ModelChangeOriginType = 'user' | 'plugin' | 'remote' | 'undo' | 'redo' | 'load' | 'save';
+
+export interface ModelChangeOrigin {
+  type: ModelChangeOriginType;
+  /** Presente quando `type === 'plugin'`: plugin autor da alteração. */
+  pluginId?: string;
+}
+
+/** Evento de alteração/estado do modelo (docs/plugins/11-plataforma.md). Aditivo: não substitui `subscribe()`. */
+export interface ModelChange {
+  kind: ModelChangeKind;
+  version: number;
+  label?: string;
+  touchedIds?: string[];
+  origin: ModelChangeOrigin;
+  /** true em commit/save/open/undo/redo/remote; false em `change` incremental. */
+  committed: boolean;
+}
+
+export type ModelChangeListener = (e: ModelChange) => void;
+
 interface ActiveTx {
   label: string;
   patches: Patch[];
@@ -38,6 +61,9 @@ export class ProjectStore {
   private future: Entry[] = [];
   private authorRedo = new Map<string, Entry[]>();
   private listeners = new Set<Listener>();
+  private changeListeners = new Set<ModelChangeListener>();
+  /** Pilha de origem para marcar alterações feitas por plugin (ex.: `applyPluginBatch`). */
+  private originStack: ModelChangeOrigin[] = [];
   private tx: ActiveTx | null = null;
   /** Última transação de uma sessão (ex.: Copiar): novas transações da mesma sessão entram nesse passo. */
   private lastSession: { key: object; entry: Entry } | null = null;
@@ -112,11 +138,53 @@ export class ProjectStore {
     // Avisa os ouvintes primeiro (o `emit` sobe a versão) e só então grava a versão salva; ao contrário, o projeto salvo continuaria "sujo".
     this.emit();
     this.savedVersion = this.version;
+    this.emitChange({ kind: 'save', origin: { type: 'save' }, committed: true });
   }
 
   subscribe(l: Listener): () => void {
     this.listeners.add(l);
     return () => this.listeners.delete(l);
+  }
+
+  /** Assina eventos tipados de mudança/estado do modelo (não altera `subscribe`/`version`). */
+  subscribeChanges(cb: ModelChangeListener): () => void {
+    this.changeListeners.add(cb);
+    return () => this.changeListeners.delete(cb);
+  }
+
+  /** Marca sincronamente a origem das alterações feitas dentro de `fn` (pilha; restaura ao sair). */
+  withOrigin<T>(origin: ModelChangeOrigin, fn: () => T): T {
+    this.originStack.push({ ...origin });
+    try {
+      return fn();
+    } finally {
+      this.originStack.pop();
+    }
+  }
+
+  private currentOrigin(): ModelChangeOrigin {
+    const o = this.originStack[this.originStack.length - 1];
+    return o ? { ...o } : { type: 'user' };
+  }
+
+  private emitChange(e: {
+    kind: ModelChangeKind;
+    label?: string;
+    touchedIds?: string[];
+    origin?: ModelChangeOrigin;
+    committed: boolean;
+  }): void {
+    if (this.changeListeners.size === 0) return;
+    const origin = e.origin ?? this.currentOrigin();
+    const ev: ModelChange = {
+      kind: e.kind,
+      version: this.version,
+      origin,
+      committed: e.committed,
+      ...(e.label !== undefined ? { label: e.label } : {}),
+      ...(e.touchedIds !== undefined ? { touchedIds: e.touchedIds } : {}),
+    };
+    for (const l of [...this.changeListeners]) l(ev);
   }
 
   private emit(): void {
@@ -134,6 +202,7 @@ export class ProjectStore {
     this.lastSession = null;
     this.emit();
     this.savedVersion = this.version;
+    this.emitChange({ kind: 'open', origin: { type: 'load' }, committed: true });
   }
 
   exec(cmd: Command, label = labelOf(cmd), lang: Lang = 'pt'): void {
@@ -154,7 +223,15 @@ export class ProjectStore {
     if (this.tx) {
       this.tx.patches.push(...patches);
       this.tx.inverse.unshift(...inverse);
-      if (!this.tx.intercepted) this.emit();
+      if (!this.tx.intercepted) {
+        this.emit();
+        this.emitChange({
+          kind: 'change',
+          label: this.tx.label,
+          touchedIds: extractTouchedIds(patches),
+          committed: false,
+        });
+      }
     } else {
       const touchedIds = extractTouchedIds(patches);
       this.past.push({
@@ -168,6 +245,8 @@ export class ProjectStore {
       this.future = [];
       this.authorRedo.delete(this.authorId);
       this.emit();
+      this.emitChange({ kind: 'change', label, touchedIds, committed: false });
+      this.emitChange({ kind: 'commit', label, touchedIds, committed: true });
       this.onDelta?.({
         label,
         patches,
@@ -265,6 +344,7 @@ export class ProjectStore {
     this.future = [];
     this.authorRedo.delete(this.authorId);
     this.emit();
+    this.emitChange({ kind: 'commit', label: done.label, touchedIds, committed: true });
     this.onDelta?.({
       label: done.label,
       patches: done.patches,
@@ -300,6 +380,13 @@ export class ProjectStore {
     this.authorRedo.delete(meta.authorId);
     this.lastSession = null;
     this.emit();
+    this.emitChange({
+      kind: 'remote',
+      label: meta.label,
+      touchedIds,
+      origin: { type: 'remote' },
+      committed: true,
+    });
   }
 
   /**
@@ -335,6 +422,13 @@ export class ProjectStore {
     this.authorRedo.delete(authorId);
     this.lastSession = null;
     this.emit();
+    this.emitChange({
+      kind: 'remote',
+      label: resolvedLabel,
+      touchedIds,
+      origin: { type: 'remote' },
+      committed: true,
+    });
     return {
       label: resolvedLabel,
       patches,
@@ -358,6 +452,13 @@ export class ProjectStore {
       this.present = nextPresent;
       this.lastSession = null;
       this.emit();
+      this.emitChange({
+        kind: 'undo',
+        label: result.label,
+        touchedIds: result.touchedIds,
+        origin: { type: 'undo' },
+        committed: true,
+      });
     }
     return result;
   }
@@ -375,6 +476,13 @@ export class ProjectStore {
       this.present = nextPresent;
       this.lastSession = null;
       this.emit();
+      this.emitChange({
+        kind: 'redo',
+        label: result.label,
+        touchedIds: result.touchedIds,
+        origin: { type: 'redo' },
+        committed: true,
+      });
     }
     return result;
   }
@@ -385,6 +493,13 @@ export class ProjectStore {
     this.present = applyPatches(this.present, e.inverse);
     this.future.push(e);
     this.emit();
+    this.emitChange({
+      kind: 'undo',
+      label: e.label,
+      touchedIds: e.touchedIds,
+      origin: { type: 'undo' },
+      committed: true,
+    });
   }
 
   redo(): void {
@@ -393,5 +508,12 @@ export class ProjectStore {
     this.present = applyPatches(this.present, e.patches);
     this.past.push(e);
     this.emit();
+    this.emitChange({
+      kind: 'redo',
+      label: e.label,
+      touchedIds: e.touchedIds,
+      origin: { type: 'redo' },
+      committed: true,
+    });
   }
 }

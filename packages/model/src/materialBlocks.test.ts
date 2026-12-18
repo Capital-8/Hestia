@@ -1,9 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_MATERIALS, SCHEMA_VERSION, createEmptyProject, materialEfetivo, migrateProject, normalizarMaterial, type Material } from './index.ts';
 
+const MATERIAL_BASE = ((): Material => {
+  const m = { ...DEFAULT_MATERIALS[0]! };
+  delete m.identidade;
+  delete m.graficos;
+  delete m.aparencia;
+  delete m.fisico;
+  delete m.termico;
+  return m;
+})();
+
 /** Material base: o primeiro padrão (sem blocos), com cor/hachura/brilho/opacidade fixados para o teste. */
 const base = (extra: Partial<Material> = {}): Material => ({
-  ...DEFAULT_MATERIALS[0]!,
+  ...MATERIAL_BASE,
   id: 'mat_teste',
   color: '#336699',
   hatch: 'diagonal',
@@ -13,7 +23,7 @@ const base = (extra: Partial<Material> = {}): Material => ({
 });
 
 /** Material com valores fora do contrato (arquivo corrompido ou editado à mão). */
-const sujo = (extra: Record<string, unknown>): Material => ({ ...DEFAULT_MATERIALS[0]!, id: 'mat_teste', ...extra }) as unknown as Material;
+const sujo = (extra: Record<string, unknown>): Material => ({ ...MATERIAL_BASE, id: 'mat_teste', ...extra }) as unknown as Material;
 
 describe('materialEfetivo (sem blocos = comportamento antigo)', () => {
   it('devolve fundo sólido com color, primeiro plano com hatch e cor indefinida, e aparência com color/opacity/gloss', () => {

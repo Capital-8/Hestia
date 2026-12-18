@@ -24,6 +24,8 @@ mod video_encode;
 mod material_cache;
 // SUPLEMENTOS (Fase D): leitura de pasta de suplemento em desenvolvimento.
 mod suplementos;
+// Plataforma de plugins: gravação de arquivos escolhidos pelo usuário (`ctx.fs`, `.part` + rename atômico).
+mod arquivos;
 // 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
 mod ia_cofre;
 mod ia_chat;
@@ -169,7 +171,12 @@ pub fn run() {
             ia_chat::ia_salvar_config,
             ia_chat::ia_esquecer_chave,
             ia_chat::ia_stream_iniciar,
-            ia_chat::ia_stream_cancelar
+            ia_chat::ia_stream_cancelar,
+            // Plataforma (`io.file` / `ctx.fs`): gravação mediada pelo usuário em `.part` + rename atômico.
+            arquivos::fs_salvar_iniciar,
+            arquivos::fs_salvar_bloco,
+            arquivos::fs_salvar_fim,
+            arquivos::fs_salvar_abortar
         ])
         .build(tauri::generate_context!())
         .expect("erro ao iniciar o Hestia");
@@ -190,6 +197,7 @@ pub fn run() {
             render::encerrar_no_exit();
             blender_render::encerrar_no_exit();
             ia_chat::encerrar_no_exit();
+            arquivos::encerrar_no_exit();
         }
         _ => {}
     });

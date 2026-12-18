@@ -12,6 +12,7 @@ import {
   isRoom,
   isComponent,
   isGeneric,
+  genericIssue,
   isColumn,
   isBeam,
   isFooting,
@@ -120,7 +121,7 @@ import { applyRemoveFilledRegionType, applyUpsertFilledRegionType } from './fill
 import { newId } from './ids.ts';
 import { applyAnnotationCommand, type AnnotationCommand } from './annotations.ts';
 import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './sheetCommands.ts';
-import { applyPluginDataCommand, type PluginDataCommand } from './pluginData.ts';
+import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
 import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
@@ -424,6 +425,7 @@ function removeIds(p: Project, ids: Id[]): void {
   unlinkFootingsOfDeletedColumns(p, doomed);
   for (const id of doomed) delete p.elements[id];
   removerMembrosExcluidos(p, doomed);
+  prunePluginElementData(p, doomed);
 }
 /**
  * Ids novos dos componentes do croqui na cópia, com os mesmos prefixos do Copiar/Colar (escada 'r'/'p', rampa 'rc').
@@ -579,16 +581,20 @@ export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
 let profundidadeComando = 0;
 
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
+  // Elementos apagados por comandos próprios (não `deleteElements`) também levam os dados de plugin junto.
+  const removedId = c.type === 'removeCeiling' || c.type === 'removeRoom' || c.type === 'deleteGuardaCorpo' || c.type === 'deleteFurniture' ? c.id : undefined;
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
   // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
   const temPeca = temPecaHospedada(p);
   const mudaPecas = c.type === 'addComponent' || c.type === 'updateComponent' || c.type === 'batch';
   if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p) && !temPeca && !mudaPecas) {
     applyCommandBase(p, c, lang);
+    if (removedId !== undefined && !p.elements[removedId]) prunePluginElementData(p, [removedId]);
     return;
   }
   const antes = dimensoesCortinas(p);
   applyCommandBase(p, c, lang);
+  if (removedId !== undefined && !p.elements[removedId]) prunePluginElementData(p, [removedId]);
   sincronizarCortinasEmbutidas(p);
   if (antes.size > 0) ajustarCortinasAlteradas(p, antes);
   if (temPeca || temPecaHospedada(p)) sincronizarPecasHospedadas(p);
@@ -614,13 +620,21 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       p.elements[c.id] = { ...e, ...c.patch };
       break;
     }
-    case 'addGeneric':
-      p.elements[c.generic.id] = { ...c.generic, order: p.nextOrder++ };
+    case 'addGeneric': {
+      const next: Generic = { ...c.generic, order: p.nextOrder };
+      const issue = genericIssue(next, p.levels);
+      if (issue) throw new Error(issue);
+      p.elements[c.generic.id] = next;
+      p.nextOrder++;
       break;
+    }
     case 'updateGeneric': {
       const e = p.elements[c.id];
       if (!isGeneric(e)) throw new Error(t(lang, 'md_cmd_generic_missing', { id: c.id }));
-      p.elements[c.id] = { ...e, ...c.patch };
+      const next: Generic = { ...e, ...c.patch, id: e.id, kind: 'generic', order: e.order };
+      const issue = genericIssue(next, p.levels);
+      if (issue) throw new Error(issue);
+      p.elements[c.id] = next;
       break;
     }
     case 'addFloor': {
@@ -901,6 +915,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'clearPluginViewOverride':
     case 'setPluginData': // SUPLEMENTOS:
     case 'deletePluginData': // SUPLEMENTOS:
+    case 'setElementPluginData': // SUPLEMENTOS: dados de plugin por elemento
+    case 'deleteElementPluginData': // SUPLEMENTOS: dados de plugin por elemento
       applyPluginDataCommand(p, c);
       break;
     case 'addView3DPoint':

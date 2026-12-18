@@ -1,4 +1,4 @@
-import { PluginIdIssuer, applyPluginBatch, rehearsePluginBatch, pluginDataReadOnly, pluginDataSpace, type ProjectStore } from '@hestia/model';
+import { PluginIdIssuer, applyPluginBatch, rehearsePluginBatch, pluginDataReadOnly, pluginDataSpace, pluginElementData, type ProjectStore } from '@hestia/model';
 import type { ApplyResult, ModelPort, PluginDataPort, ProjectSnapshot } from '@hestia/plugin-api';
 import { editor } from '../editor/controller.ts';
 
@@ -62,6 +62,24 @@ export function createModelPort(getStore: () => ProjectStore, issuer = new Plugi
       getStore().exec({ type: 'deletePluginData', pluginId, key, schema: info.dataSchema }, `${info.name}: remover dados`);
     },
     readOnly: (pluginId) => pluginDataReadOnly(getStore().project, pluginId, resolveInfo(pluginId).dataSchema),
+    getForElement: (pluginId, elementId, key) => {
+      const v = pluginElementData(getStore().project, pluginId, elementId)?.[key];
+      return v === undefined ? undefined : structuredClone(v);
+    },
+    keysForElement: (pluginId, elementId) => Object.keys(pluginElementData(getStore().project, pluginId, elementId) ?? {}),
+    setForElement(pluginId, elementId, key, value) {
+      const info = resolveInfo(pluginId);
+      // Um passo de desfazer por gravação; o host força pluginId, schema e versão.
+      getStore().exec(
+        { type: 'setElementPluginData', pluginId, elementId, key, value: value as never, schema: info.dataSchema, version: info.version },
+        `${info.name}: gravar dados do elemento`,
+      );
+    },
+    deleteForElement(pluginId, elementId, key) {
+      const info = resolveInfo(pluginId);
+      getStore().exec({ type: 'deleteElementPluginData', pluginId, elementId, key, schema: info.dataSchema }, `${info.name}: remover dados do elemento`);
+    },
+    readOnlyForElement: (pluginId) => pluginDataReadOnly(getStore().project, pluginId, resolveInfo(pluginId).dataSchema),
   };
   return { model, data };
 }
