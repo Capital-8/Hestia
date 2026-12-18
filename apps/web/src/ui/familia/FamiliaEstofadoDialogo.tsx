@@ -237,6 +237,93 @@ export function FamiliaEstofadoDialogo(): ReactElement {
             )}
           </Secao>
 
+          <Secao titulo={t('fam_est_capitone')}>
+            <LinhaCampo rotulo={t('fam_est_capitone')} dica={t('fam_est_capitone_dica')}>
+              {() => (
+                <Segmentado
+                  ariaLabel={t('fam_est_capitone')}
+                  value={params.capitone ? 'ligado' : 'desligado'}
+                  opcoes={[
+                    { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                    { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                  ]}
+                  onChange={(v) => mudar({ capitone: v === 'ligado' })}
+                />
+              )}
+            </LinhaCampo>
+            {params.capitone && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_capitone_face')}>
+                  {() => (
+                    <Segmentado
+                      ariaLabel={t('fam_est_capitone_face')}
+                      value={params.capitoneFace}
+                      opcoes={[
+                        { valor: 'topo', rotulo: t('fam_est_capitone_topo') },
+                        { valor: 'frente', rotulo: t('fam_est_capitone_frente') },
+                      ]}
+                      onChange={(v) => mudar({ capitoneFace: v === 'frente' ? 'frente' : 'topo' })}
+                    />
+                  )}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_padrao')}>
+                  {() => (
+                    <Segmentado
+                      ariaLabel={t('fam_est_capitone_padrao')}
+                      value={params.capitonePadrao}
+                      opcoes={[
+                        { valor: 'alinhado', rotulo: t('fam_est_capitone_alinhado') },
+                        { valor: 'losango', rotulo: t('fam_est_capitone_losango') },
+                      ]}
+                      onChange={(v) => mudar({ capitonePadrao: v === 'losango' ? 'losango' : 'alinhado' })}
+                    />
+                  )}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_linhas')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} max={20} value={params.capitoneLinhas} onCommit={(v) => mudar({ capitoneLinhas: Math.max(1, Math.min(20, Math.round(v))) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_colunas')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} max={20} value={params.capitoneColunas} onCommit={(v) => mudar({ capitoneColunas: Math.max(1, Math.min(20, Math.round(v))) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_margem')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} value={params.capitoneMargemMm} onCommit={(v) => mudar({ capitoneMargemMm: Math.max(0, v) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_puxao')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} value={params.capitonePuxaoMm} onCommit={(v) => mudar({ capitonePuxaoMm: Math.max(0, v) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_raio')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={1} value={params.capitoneRaioMm} onCommit={(v) => mudar({ capitoneRaioMm: Math.max(1, v) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_capitone_botoes')} dica={t('fam_est_capitone_botoes_dica')}>
+                  {() => (
+                    <Segmentado
+                      ariaLabel={t('fam_est_capitone_botoes')}
+                      value={params.capitoneBotoes ? 'ligado' : 'desligado'}
+                      opcoes={[
+                        { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                        { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                      ]}
+                      onChange={(v) => mudar({ capitoneBotoes: v === 'ligado' })}
+                    />
+                  )}
+                </LinhaCampo>
+                {params.capitoneBotoes && (
+                  <LinhaCampo rotulo={t('fam_est_capitone_botao_material')}>
+                    {(lid) => (
+                      <Lista
+                        id={lid}
+                        ariaLabel={t('fam_est_capitone_botao_material')}
+                        value={params.capitoneBotaoMaterial ?? ''}
+                        opcoes={opcoesMaterial(params.capitoneBotaoMaterial)}
+                        onChange={(v) => mudar({ capitoneBotaoMaterial: v === '' ? undefined : v })}
+                      />
+                    )}
+                  </LinhaCampo>
+                )}
+              </>
+            )}
+          </Secao>
+
           <Dica>{t('fam_est_dica')}</Dica>
           {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
         </div>

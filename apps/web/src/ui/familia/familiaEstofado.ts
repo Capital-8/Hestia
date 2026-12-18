@@ -1,4 +1,4 @@
-import { adicionarCorpo, corpoEstofadoInflado, ehCategoriaDeMovel, type ContornoEstofado, type OpcoesEstofadoInflar } from '@hestia/model';
+import { adicionarCorpo, corpoEstofadoInflado, ehCategoriaDeMovel, type ContornoEstofado, type FaceCapitone, type OpcoesEstofadoInflar, type PadraoCapitone } from '@hestia/model';
 import { proximoIdCorpo, selecionarCorpo, type ChaveI18n } from './familiaCorpo.ts';
 import { useFamilia } from './familiaStore.ts';
 
@@ -29,15 +29,38 @@ export interface ParametrosEstofado {
   pesponto: boolean;
   pespontoPassoMm: number;
   pespontoMaterial?: string;
+  /** Capitonê (0.3.0): grade de botões em uma face. */
+  capitone: boolean;
+  capitoneFace: FaceCapitone;
+  capitonePadrao: PadraoCapitone;
+  capitoneLinhas: number;
+  capitoneColunas: number;
+  capitoneMargemMm: number;
+  capitonePuxaoMm: number;
+  capitoneRaioMm: number;
+  capitoneBotoes: boolean;
+  capitoneBotaoMaterial?: string;
 }
 
-export type PresetEstofadoId = 'assento' | 'encosto' | 'travesseiro' | 'colchao' | 'pufe';
+export type PresetEstofadoId = 'assento' | 'encosto' | 'travesseiro' | 'colchao' | 'pufe' | 'cabeceiraCapitone' | 'assentoCapitone';
 
 export interface PresetEstofado {
   id: PresetEstofadoId;
   rotulo: ChaveI18n;
   parametros: ParametrosEstofado;
 }
+
+const CAPITONE_DESLIGADO = {
+  capitone: false,
+  capitoneFace: 'topo' as const,
+  capitonePadrao: 'alinhado' as const,
+  capitoneLinhas: 3,
+  capitoneColunas: 3,
+  capitoneMargemMm: 60,
+  capitonePuxaoMm: 20,
+  capitoneRaioMm: 70,
+  capitoneBotoes: true,
+};
 
 /** Valores típicos de mercado (conferir): medidas em mm, ângulos e razões sem unidade. */
 export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
@@ -47,6 +70,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 500, profundidadeMm: 500, espessuraBordaMm: 120, pressaoMm: 60, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
     },
   },
   {
@@ -55,6 +79,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 500, profundidadeMm: 420, espessuraBordaMm: 140, pressaoMm: 50, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 3, gomosProfundidadeMm: 8, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
     },
   },
   {
@@ -63,6 +88,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 700, profundidadeMm: 450, espessuraBordaMm: 140, pressaoMm: 70, pressaoBaseMm: 70, vincoBorda: 0.5, divisoes: 12, raioCantoMm: 90,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
     },
   },
   {
@@ -71,6 +97,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 1380, profundidadeMm: 1880, espessuraBordaMm: 240, pressaoMm: 40, pressaoBaseMm: 0, vincoBorda: 0.7, divisoes: 14, raioCantoMm: 80,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 4, gomosComprimento: 0, gomosLargura: 3, gomosProfundidadeMm: 8, pesponto: true, pespontoPassoMm: 12,
+      ...CAPITONE_DESLIGADO,
     },
   },
   {
@@ -79,6 +106,25 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'circulo', larguraMm: 600, profundidadeMm: 600, espessuraBordaMm: 320, pressaoMm: 40, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 16, raioCantoMm: 0,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
+    },
+  },
+  {
+    id: 'cabeceiraCapitone',
+    rotulo: 'fam_est_preset_cabeceira_capitone',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 1200, profundidadeMm: 100, espessuraBordaMm: 800, pressaoMm: 0, pressaoBaseMm: 0, vincoBorda: 0.6, divisoes: 14, raioCantoMm: 30,
+      vivo: false, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      capitone: true, capitoneFace: 'frente', capitonePadrao: 'losango', capitoneLinhas: 4, capitoneColunas: 4, capitoneMargemMm: 140, capitonePuxaoMm: 35, capitoneRaioMm: 120, capitoneBotoes: true,
+    },
+  },
+  {
+    id: 'assentoCapitone',
+    rotulo: 'fam_est_preset_assento_capitone',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 500, profundidadeMm: 500, espessuraBordaMm: 120, pressaoMm: 60, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
+      vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      capitone: true, capitoneFace: 'topo', capitonePadrao: 'alinhado', capitoneLinhas: 2, capitoneColunas: 3, capitoneMargemMm: 80, capitonePuxaoMm: 18, capitoneRaioMm: 90, capitoneBotoes: true,
     },
   },
 ];
@@ -92,12 +138,14 @@ export function normalizarDivisoes(valor: number): number {
 }
 
 const gomosDe = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(24, Math.round(n))) : 0);
+const linhasDeBotoes = (n: number): number => (Number.isFinite(n) ? Math.max(1, Math.min(20, Math.floor(n))) : 3);
 
 /** Opções do modelo (metros) a partir dos campos da interface (milímetros). */
 export function opcoesDeEstofado(p: ParametrosEstofado): OpcoesEstofadoInflar {
   const gomosComprimento = gomosDe(p.gomosComprimento);
   const gomosLargura = gomosDe(p.gomosLargura);
   const temGomos = (gomosComprimento >= 2 || gomosLargura >= 2) && p.gomosProfundidadeMm > 0;
+  const botaoMaterial = p.capitoneBotaoMaterial?.trim() ?? '';
   return {
     contorno: p.contorno,
     larguraM: p.larguraMm / 1000,
@@ -128,6 +176,20 @@ export function opcoesDeEstofado(p: ParametrosEstofado): OpcoesEstofadoInflar {
           pesponto: true,
           pespontoPassoM: p.pespontoPassoMm / 1000,
           ...(p.pespontoMaterial !== undefined && p.pespontoMaterial.trim() !== '' ? { pespontoMaterial: p.pespontoMaterial.trim() } : {}),
+        }
+      : {}),
+    ...(p.capitone
+      ? {
+          capitone: true,
+          capitoneFace: p.capitoneFace,
+          capitonePadrao: p.capitonePadrao,
+          capitoneLinhas: linhasDeBotoes(p.capitoneLinhas),
+          capitoneColunas: linhasDeBotoes(p.capitoneColunas),
+          capitoneMargemM: Math.max(0, p.capitoneMargemMm) / 1000,
+          capitonePuxaoM: Math.max(0, p.capitonePuxaoMm) / 1000,
+          capitoneRaioM: Math.max(0, p.capitoneRaioMm) / 1000,
+          capitoneBotoes: p.capitoneBotoes,
+          ...(botaoMaterial !== '' ? { capitoneBotaoMaterial: botaoMaterial } : {}),
         }
       : {}),
   };
