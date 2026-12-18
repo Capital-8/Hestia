@@ -1,7 +1,8 @@
 import type { Familia, Parametro } from '../tipos.ts';
-import type { Ponto3 } from '../tiposCorpo.ts';
+import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import type { FluxoLigacao, Ligacao } from '../tiposLigacao.ts';
+import { corposVentilacaoPermanente } from './mepCorposIncendio.ts';
 import { simboloComMascara } from './mepCorposLoucas.ts';
 import { bloco, comprimento, contornoElipse, derivado, enumerado, nova } from './novosApoio.ts';
 
@@ -20,8 +21,14 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
 }
 
-function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc }): Familia {
-  return { ...f, ligacoes: extra.ligacoes, simbolos: extra.simbolos, ifc: { classe: extra.ifc } };
+function comMep(f: Familia, extra: { ligacoes: Ligacao[]; simbolos: Simbolo2D[]; ifc: ClasseIfc; corpos?: Corpo[] }): Familia {
+  return {
+    ...f,
+    ligacoes: extra.ligacoes,
+    simbolos: extra.simbolos,
+    ifc: { classe: extra.ifc },
+    ...(extra.corpos ? { corpos: extra.corpos, corposSubstituemPecas3d: true } : {}),
+  };
 }
 
 function dnGas(opcoes: readonly number[], padrao: number): Parametro {
@@ -117,6 +124,7 @@ export const FAMILIA_INC_VENTILACAO_PERMANENTE: Familia = comMep(
   }),
   {
     ligacoes: [],
+    corpos: corposVentilacaoPermanente(),
     simbolos: [
       simboloComMascara(
         [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],

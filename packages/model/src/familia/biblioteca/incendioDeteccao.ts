@@ -78,7 +78,7 @@ function familiaParede(id: string, nome: string, sigla: string, descricao: strin
     descricao,
     hospedagem: 'parede',
     parametros: parametrosParede(L, A, P, hInst, potencia),
-    corpos: id === 'fam_inc_bloco_emergencia' ? corposBlocoEmergenciaRealista() : corposAlarmeParedeRealista(id === 'fam_inc_central_alarme'),
+    corpos: id === 'fam_inc_bloco_emergencia' ? corposBlocoEmergenciaRealista() : corposAlarmeParedeRealista(id === 'fam_inc_central_alarme' ? 'central' : id === 'fam_inc_avisador_sonoro' ? 'avisador' : 'acionador'),
     ligacoes: ligacoesDispositivo(),
     ifc: { classe: 'IFCALARM' },
     tipos: tiposDn([20, 25], () => ({ L, A, P, hInst })), // CONFERIR: valor típico de mercado (conferir)
