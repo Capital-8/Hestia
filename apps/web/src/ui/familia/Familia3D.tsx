@@ -8,6 +8,7 @@ import {
 } from '@hestia/model';
 import type { VisualizadorFamilia } from '@hestia/render';
 import { useEffect, useMemo, useRef, useState, type MouseEvent as MouseEventReact, type ReactElement } from 'react';
+import { vars } from '../kit/vars.ts';
 import { useT } from '../../editor/i18n.ts';
 import { calcularPartes, indicesDaParte, type PartesDoMovel } from './partesMovel.ts';
 import { tratarSondaParte, tratarSobrevooParte } from './parteSonda.ts';
@@ -437,7 +438,7 @@ export function Familia3D({
           )}
           {modo3d === 'selecionar' && temCaixaria && <Familia3DAlvoSelecao />}
           {parteMovelHover !== null && (
-            <div className="fam3d-parte-nome" data-testid="fam-parte-nome" role="status" style={{ left: parteMovelHover.x + 14, top: parteMovelHover.y + 14 }}>
+            <div className="fam3d-parte-nome" data-testid="fam-parte-nome" role="status" style={vars({ '--left': `${parteMovelHover.x + 14}px`, '--top': `${parteMovelHover.y + 14}px` })}>
               {parteMovelHover.nome}
             </div>
           )}

@@ -6,8 +6,8 @@ import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-/** Pastas onde .png e .mjs rastreados são legítimos (ícones, capturas de referência, scripts, testes e2e, ferramentas da casa vitrine e texturas embutidas do céu). */
-export const PASTAS_PERMITIDAS = ['docs/', 'tests/', 'scripts/', 'desktop/', 'reports/', 'tools/vitrine/', 'crates/render/render-atmosphere/assets/'];
+/** Pastas onde .png e .mjs rastreados são legítimos (ícones, capturas de referência, scripts, testes e2e, ferramentas da casa vitrine, texturas das árvores e do céu). */
+export const PASTAS_PERMITIDAS = ['docs/', 'tests/', 'scripts/', 'desktop/', 'reports/', 'tools/vitrine/', 'crates/render/render-atmosphere/assets/', 'apps/web/public/texturas-vegetacao/'];
 
 /** Lista os arquivos rastreados pelo git (caminhos com "/"). */
 function rastreados(raiz) {

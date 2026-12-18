@@ -8,8 +8,9 @@ import { planDialogTarget } from '../editor/viewIdentity.ts';
 import { useUi } from '../editor/state.ts';
 import { view3dSettingsOf } from '../editor/vista3dSalva.ts';
 import { Check, Group, NumField, Row } from './fields.tsx';
-import { Segmentado } from './kit/index.ts';
+import { Lista, Segmentado } from './kit/index.ts';
 import { categoriesInGroups, categoryLabel, detailLabel, partialLabel, PLAN_SCALES, visualStyleLabel } from './graphicsLabels.ts';
+import { VIEW3D_DEFAULT_BACKGROUND } from './view3dColor.ts';
 
 /** Ordem dos níveis de detalhe na lista (do automático ao fino). */
 const DETAILS: readonly (DetailLevel | 'byScale')[] = ['byScale', 'coarse', 'medium', 'fine'];
@@ -27,32 +28,30 @@ export function LevelGraphicsGroup({ levelId, planViewId }: { levelId: Id; planV
   const edit = (patch: LevelGraphicsPatch): void => setError(editPlanGraphics(editor.store, target, patch).error);
   const hidden = categoriesInGroups().filter((c) => !g.overrides[c].visible);
   const isPreset = PLAN_SCALES.includes(g.scale);
+  const opcoesEscala = [
+    ...(isPreset ? [] : [{ valor: '', rotulo: t('prd_opt_other_scale') }]),
+    ...PLAN_SCALES.map((n) => ({ valor: String(n), rotulo: `1:${n}` })),
+  ];
+  const opcoesDetalhe = DETAILS.map((k) => ({ valor: k, rotulo: detailLabel(k, lang) }));
+  const opcoesEstilo = PLAN_VISUAL_STYLES.map((k) => ({ valor: k, rotulo: visualStyleLabel(k, lang) }));
+  const opcoesParcial = PARTIAL_STRUCTURES.map((k) => ({ valor: k, rotulo: partialLabel(k, lang) }));
   return (
     <Group title={t('prd_pgrp_view_graphics')} open={false}>
       <Row label={t('scale')} htmlFor="lg-scale">
         <span className="prow-par">
-          <select id="lg-scale" className="select" value={isPreset ? String(g.scale) : ''} onChange={(e) => e.target.value && edit({ scale: Number(e.target.value) })} aria-label={t('prd_aria_plan_scale')}>
-            {!isPreset && <option value="">{t('prd_opt_other_scale')}</option>}
-            {PLAN_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}
-          </select>
+          <Lista id="lg-scale" value={isPreset ? String(g.scale) : ''} opcoes={opcoesEscala} onChange={(v) => v && edit({ scale: Number(v) })} ariaLabel={t('prd_aria_plan_scale')} />
           <span className="val soft">1:</span>
           <NumField id="lg-scale-free" value={g.scale} decimals={0} min={1} width={64} onCommit={(v) => edit({ scale: v })} />
         </span>
       </Row>
       <Row label={t('prd_fld_detail')} htmlFor="lg-detail">
-        <select id="lg-detail" className="select" value={g.detail} onChange={(e) => edit({ detail: e.target.value as ViewGraphics['detail'] })}>
-          {DETAILS.map((k) => <option key={k} value={k}>{detailLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="lg-detail" value={g.detail} opcoes={opcoesDetalhe} onChange={(v) => edit({ detail: v as ViewGraphics['detail'] })} />
       </Row>
       <Row label={t('prd_fld_visual_style')} htmlFor="lg-style">
-        <select id="lg-style" className="select" value={g.style} onChange={(e) => edit({ style: e.target.value as ViewGraphics['style'] })}>
-          {PLAN_VISUAL_STYLES.map((k) => <option key={k} value={k}>{visualStyleLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="lg-style" value={g.style} opcoes={opcoesEstilo} onChange={(v) => edit({ style: v as ViewGraphics['style'] })} />
       </Row>
       <Row label={t('prd_fld_partial_structure')} htmlFor="lg-partial">
-        <select id="lg-partial" className="select" value={g.partialStructure} onChange={(e) => edit({ partialStructure: e.target.value as ViewGraphics['partialStructure'] })}>
-          {PARTIAL_STRUCTURES.map((k) => <option key={k} value={k}>{partialLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="lg-partial" value={g.partialStructure} opcoes={opcoesParcial} onChange={(v) => edit({ partialStructure: v as ViewGraphics['partialStructure'] })} />
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="lg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
       <Row label={t('prd_fld_elevation_lines')}><Check id="lg-elev-lines" checked={g.elevationLines !== false} onChange={(x) => edit({ elevationLines: x })} /></Row>
@@ -87,32 +86,30 @@ export function SectionGraphicsGroup(): ReactElement {
   const edit = (patch: SectionGraphicsPatch): void => setError(editSectionGraphics(editor.store, patch).error);
   const hidden = categoriesInGroups().filter((c) => !g.overrides[c].visible);
   const isPreset = PLAN_SCALES.includes(g.scale);
+  const opcoesEscala = [
+    ...(isPreset ? [] : [{ valor: '', rotulo: t('prd_opt_other_scale') }]),
+    ...PLAN_SCALES.map((n) => ({ valor: String(n), rotulo: `1:${n}` })),
+  ];
+  const opcoesDetalhe = DETAILS.map((k) => ({ valor: k, rotulo: detailLabel(k, lang) }));
+  const opcoesEstilo = PLAN_VISUAL_STYLES.map((k) => ({ valor: k, rotulo: visualStyleLabel(k, lang) }));
+  const opcoesParcial = PARTIAL_STRUCTURES.map((k) => ({ valor: k, rotulo: partialLabel(k, lang) }));
   return (
     <Group title={t('prd_pgrp_view_graphics')} open={false}>
       <Row label={t('scale')} htmlFor="sg-scale">
         <span className="prow-par">
-          <select id="sg-scale" className="select" value={isPreset ? String(g.scale) : ''} onChange={(e) => e.target.value && edit({ scale: Number(e.target.value) })} aria-label={t('prd_aria_section_scale')}>
-            {!isPreset && <option value="">{t('prd_opt_other_scale')}</option>}
-            {PLAN_SCALES.map((n) => <option key={n} value={n}>{`1:${n}`}</option>)}
-          </select>
+          <Lista id="sg-scale" value={isPreset ? String(g.scale) : ''} opcoes={opcoesEscala} onChange={(v) => v && edit({ scale: Number(v) })} ariaLabel={t('prd_aria_section_scale')} />
           <span className="val soft">1:</span>
           <NumField id="sg-scale-free" value={g.scale} decimals={0} min={1} width={64} onCommit={(v) => edit({ scale: v })} />
         </span>
       </Row>
       <Row label={t('prd_fld_detail')} htmlFor="sg-detail">
-        <select id="sg-detail" className="select" value={g.detail} onChange={(e) => edit({ detail: e.target.value as ViewGraphics['detail'] })}>
-          {DETAILS.map((k) => <option key={k} value={k}>{detailLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="sg-detail" value={g.detail} opcoes={opcoesDetalhe} onChange={(v) => edit({ detail: v as ViewGraphics['detail'] })} />
       </Row>
       <Row label={t('prd_fld_visual_style')} htmlFor="sg-style">
-        <select id="sg-style" className="select" value={g.style} onChange={(e) => edit({ style: e.target.value as ViewGraphics['style'] })}>
-          {PLAN_VISUAL_STYLES.map((k) => <option key={k} value={k}>{visualStyleLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="sg-style" value={g.style} opcoes={opcoesEstilo} onChange={(v) => edit({ style: v as ViewGraphics['style'] })} />
       </Row>
       <Row label={t('prd_fld_partial_structure')} htmlFor="sg-partial">
-        <select id="sg-partial" className="select" value={g.partialStructure} onChange={(e) => edit({ partialStructure: e.target.value as ViewGraphics['partialStructure'] })}>
-          {PARTIAL_STRUCTURES.map((k) => <option key={k} value={k}>{partialLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="sg-partial" value={g.partialStructure} opcoes={opcoesParcial} onChange={(v) => edit({ partialStructure: v as ViewGraphics['partialStructure'] })} />
       </Row>
       <Row label={t('prd_fld_thin_lines_screen')}><Check id="sg-thin" checked={g.thinLines === true} onChange={(x) => edit({ thinLines: x })} /></Row>
       <div className="hint">{t('prd_msg_plot_keeps_line_weights')}</div>
@@ -152,24 +149,23 @@ export function View3DGroup(): ReactElement {
   const [error, setError] = useState<string | null>(null);
   const edit = (patch: View3DPatch): void => setError(editView3dAtual(editor.store, view3dViewId, patch).error);
   const hidden = categoriesInGroups().filter((c) => !v.overrides[c].visible);
+  const opcoesDisciplina = [
+    { valor: '', rotulo: t('prd_discipline_all') },
+    ...disciplinasDoProjeto(p).map((d) => ({ valor: d.id, rotulo: rotuloDaDisciplina(p, lang, d.id) })),
+  ];
+  const opcoesEstilo = VISUAL_STYLES.map((k) => ({ valor: k, rotulo: visualStyleLabel(k, lang) }));
+  const opcoesParcial = PARTIAL_STRUCTURES.map((k) => ({ valor: k, rotulo: partialLabel(k, lang) }));
   return (
     <Group title={t('prd_pgrp_3d_graphics')}>
       <Row label={t('prd_fld_discipline')} htmlFor="v3-discipline">
-        <select id="v3-discipline" className="select" value={v.discipline ?? ''} onChange={(e) => edit({ discipline: e.target.value ? (e.target.value as Discipline) : undefined })}>
-          <option value="">{t('prd_discipline_all')}</option>
-          {disciplinasDoProjeto(p).map((d) => <option key={d.id} value={d.id}>{rotuloDaDisciplina(p, lang, d.id)}</option>)}
-        </select>
+        <Lista id="v3-discipline" value={v.discipline ?? ''} opcoes={opcoesDisciplina} onChange={(x) => edit({ discipline: x ? (x as Discipline) : undefined })} />
       </Row>
       <div className="prow"><span /><button className="chiplink" disabled={v.discipline === undefined} onClick={() => edit({ discipline: undefined })}>{t('prd_btn_restore_discipline')}</button></div>
       <Row label={t('prd_fld_visual_style')} htmlFor="v3-style">
-        <select id="v3-style" className="select" value={v.style} onChange={(e) => edit({ style: e.target.value as View3DSettings['style'] })}>
-          {VISUAL_STYLES.map((k) => <option key={k} value={k}>{visualStyleLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="v3-style" value={v.style} opcoes={opcoesEstilo} onChange={(x) => edit({ style: x as View3DSettings['style'] })} />
       </Row>
       <Row label={t('prd_fld_partial_display')} htmlFor="v3-partial">
-        <select id="v3-partial" className="select" value={v.partialStructure} onChange={(e) => edit({ partialStructure: e.target.value as View3DSettings['partialStructure'] })}>
-          {PARTIAL_STRUCTURES.map((k) => <option key={k} value={k}>{partialLabel(k, lang)}</option>)}
-        </select>
+        <Lista id="v3-partial" value={v.partialStructure} opcoes={opcoesParcial} onChange={(x) => edit({ partialStructure: x as View3DSettings['partialStructure'] })} />
       </Row>
       <Row label={t('prd_fld_shadows')}><Check id="v3-shadows" checked={v.shadows} onChange={(x) => edit({ shadows: x })} /></Row>
       <Row label={t('prd_fld_edges')}><Check id="v3-edges" checked={v.edges} onChange={(x) => edit({ edges: x })} /></Row>
@@ -178,7 +174,7 @@ export function View3DGroup(): ReactElement {
       <Row label={t('prd_fld_sun_elevation')} htmlFor="v3-el"><NumField id="v3-el" value={(v.sunElevation * Math.PI) / 180} quantity="angle" min={0} max={Math.PI / 2} onCommit={(x) => edit({ sunElevation: (x * 180) / Math.PI })} /></Row>
       <Row label={t('prd_fld_background')}>
         <span className="numwrap">
-          <Check id="v3-bg-theme" checked={v.background === null} onChange={(x) => edit({ background: x ? null : '#f4f6f8' })}>{t('prd_opt_theme_default')}</Check>
+          <Check id="v3-bg-theme" checked={v.background === null} onChange={(x) => edit({ background: x ? null : VIEW3D_DEFAULT_BACKGROUND })}>{t('prd_opt_theme_default')}</Check>
           {v.background !== null && <BackgroundField key={v.background} value={v.background} onCommit={(x) => edit({ background: x })} />}
         </span>
       </Row>
