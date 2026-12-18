@@ -96,6 +96,7 @@ import { useFamilia } from './familia/familiaStore.ts';
 import { usePreventivoUi } from './preventivo/preventivoStore.ts';
 import { moverChamadaPreventivo, pickChamadaPreventivo } from './preventivo/chamadasPreventivo.ts';
 import { previasDasPlacas } from './preventivo/rotasNaPlanta.ts';
+import { plantaDeIncendioAtiva } from './ribbon/plantaDaDisciplina.ts';
 import { cotasComTextoOculto } from './dims/dimsView.ts';
 import { tamanhoDoQuadro } from './tamanhoDoQuadro.ts';
 import { mesmaEstruturaDeRotulos, mesmoQuadroDaVista } from './rotulosEstrutura.ts';
@@ -963,14 +964,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const blocoPlanKey = blocoPlan && blocoPlan.ultimoPonto
       ? `${blocoPlan.familiaId}:${blocoPlan.rascunho.x}:${blocoPlan.rascunho.y}:${blocoPlan.rascunho.rotation}`
       : '';
-    // Rotas de fuga e placas sugeridas do preventivo (M98): prévias calculadas fora do quadro; só valem para o nível ativo.
+    // Cobertura, rotas de fuga e placas sugeridas do preventivo (M94 e M98): prévias calculadas fora do quadro; só valem para o nível ativo.
     const cobPreventivo = usePreventivoUi.getState();
-    const previasPreventivo = [
+    const previasCobertura = [
+      // Cobertura do preventivo só na planta de incêndio/Preventivo (auditoria P2-7), nunca em Arquitetura/Hidrossanitário.
+      ...(plantaDeIncendioAtiva(pEstilo, st) && cobPreventivo.previasNivel === st.levelId ? cobPreventivo.previas : []),
       ...(cobPreventivo.rotasNivel === st.levelId ? cobPreventivo.rotas : []),
       ...(cobPreventivo.sugestao?.nivelId === st.levelId ? previasDasPlacas(cobPreventivo.sugestao.placas) : []),
     ];
-    const previasExtra = previasPreventivo.length ? [...previasBloco, ...previasPreventivo] : previasBloco;
-    const coberturaKey = previasPreventivo.length ? `${cobPreventivo.rotasChave}|${cobPreventivo.sugestao ? cobPreventivo.sugestao.placas.length : ''}` : '';
+    const previasExtra = previasCobertura.length ? [...previasBloco, ...previasCobertura] : previasBloco;
+    const coberturaKey = previasCobertura.length ? `${cobPreventivo.previasChave}|${cobPreventivo.rotasChave}|${cobPreventivo.sugestao ? cobPreventivo.sugestao.placas.length : ''}` : '';
     const extra = quadro.desenhar({ quadro: pf, cena: g ? plan.current : null, v, tema: theme, nivel: st.levelId, versao: editor.store.version, contexto: [dark, !!g, v.zoom, st.showOrigemEixos, st.showUnderlay, st.underlayLevel, st.showRoofProjection, st.mapaCorteAterro, gridOn, st.gridStep, st.planKind, planViewIdDe(st) ?? '', areaPlan ? JSON.stringify(areaPlan) : '', st.tagDrag ? st.tagDrag.roomId : '', visKey, JSON.stringify(estilo), blocoPlanKey, textoCotaKey, coberturaKey].join('|'), atualizar: () => { const estado = { project: pEstilo, version: editor.store.version, levelId: st.levelId, v, theme, dark, gpu: !!g, showGrid: gridOn, showUnderlay: st.showUnderlay, underlayLevel: st.underlayLevel, showRoofProjection: st.showRoofProjection, roofPlanMode: st.planKind === 'roof', areaPlan, planId: planViewIdDe(st), tagGhost: st.tagDrag ? { roomId: st.tagDrag.roomId, at: st.tagDrag.at } : undefined, thinLines: thinLinesOn(pEstilo, { levelId: st.levelId, planId: planViewIdDe(st) }), selection: st.selection, hover: st.hover, aviso: st.avisoParede, preview: previasExtra.length ? [...(ativo ? editor.activeTool.preview() : []), ...previasExtra] : ativo ? editor.activeTool.preview() : [], inference: ativo ? editor.activeTool.inference() : null, resolve: quadro.resolver, sketch, hidden: vis.hidden, halftone: vis.halftone, revealed: vis.revealed, apresentacoes: vis.apresentacoes, lang, subelemento: st.subElemento, textoCotaOculto }; return comEixosDaOrigem(comEdicaoDoTerreno(planFrameUpdateOf(estado), { project: pEstilo, levelId: st.levelId, v, theme, dark, hidden: vis.hidden }, ativo ? edicaoParaAVista(st, editor.activeTool, v) : null), st.showOrigemEixos, v); } });
     if (g) {
       ajustarTamanhoGpu(g, w, h, dpr);

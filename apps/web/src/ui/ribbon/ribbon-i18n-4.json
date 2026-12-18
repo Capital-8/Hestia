@@ -1952,6 +1952,22 @@
     "pl": "Umieszcza znak informacyjny na ścianie. Kliknij, aby ustawić, Esc anuluje."
   },
   {
+    "pt": "Mostrar cobertura",
+    "es": "Mostrar cobertura",
+    "de": "Abdeckung anzeigen",
+    "fr": "Afficher la couverture",
+    "it": "Mostra copertura",
+    "pl": "Pokaż zasięg"
+  },
+  {
+    "pt": "Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.",
+    "es": "Pinta en el plano lo que cada extintor alcanza caminando (sin atravesar paredes): verde alcanza, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, was jeder Feuerlöscher zu Fuß erreicht (ohne Wände zu durchqueren): Grün erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan ce que chaque extincteur atteint à pied (sans traverser les murs) : le vert est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta ciò che ogni estintore raggiunge a piedi (senza attraversare pareti): il verde è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie to, co każda gaśnica osiąga pieszo (bez przechodzenia przez ściany): zielony jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
+  },
+  {
     "pt": "Conferir extintores",
     "es": "Comprobar extintores",
     "de": "Feuerlöscher prüfen",
@@ -2056,12 +2072,28 @@
     "pl": "Przyłącze zasilające"
   },
   {
+    "pt": "Mostrar alcance",
+    "es": "Mostrar alcance",
+    "de": "Reichweite anzeigen",
+    "fr": "Afficher la portée",
+    "it": "Mostra portata",
+    "pl": "Pokaż zasięg"
+  },
+  {
     "pt": "Conferir hidrantes",
     "es": "Comprobar hidrantes",
     "de": "Hydranten prüfen",
     "fr": "Vérifier les bouches d’incendie",
     "it": "Verificare gli idranti",
     "pl": "Sprawdź hydranty"
+  },
+  {
+    "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
+    "es": "Pinta en el plano hasta dónde llega la manguera caminando (sin atravesar paredes): azul llega, rojo no. Haga clic de nuevo para desactivar.",
+    "de": "Zeichnet im Plan, wie weit der Schlauch zu Fuß reicht (ohne Wände zu durchqueren): Blau erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
+    "fr": "Peint sur le plan jusqu’où le tuyau arrive à pied (sans traverser les murs) : le bleu est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
+    "it": "Disegna sulla pianta fino a dove arriva la manichetta a piedi (senza attraversare pareti): il blu è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
+    "pl": "Rysuje w rzucie, jak daleko dociera wąż pieszo (bez przechodzenia przez ściany): niebieski jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
   },
   {
     "pt": "Coloca o equipamento na parede, com o registro na altura da nota \"Altura do registro\". Clique para posicionar, R gira, Esc cancela. Para ligar à rede use Ligar todas as portas.",

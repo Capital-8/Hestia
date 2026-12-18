@@ -31,7 +31,7 @@ const MINIMO_LIGACOES: ReadonlyArray<{ quando: (id: string) => boolean; minimo: 
     minimo: 1,
   },
   { quando: (id) => id === 'fam_grelha', minimo: 1 },
-  { quando: (id) => id.startsWith('fam_inc_extintor') || id.startsWith('fam_inc_placa') || id.startsWith('fam_inc_ventilacao') || id.startsWith('fam_inc_suporte'), minimo: 0 },
+  { quando: (id) => id.startsWith('fam_inc_extintor') || id.startsWith('fam_inc_placa') || id.startsWith('fam_inc_ventilacao') || id.startsWith('fam_inc_suporte') || id === 'fam_inc_voce_aqui' || id === 'fam_inc_ponto_encontro', minimo: 0 },
 ];
 
 function minimoLigacoes(id: string): number {
