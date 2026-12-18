@@ -4,6 +4,7 @@ import { DEFAULT_DISCIPLINE, areaPlansOf, planViewById, planViewsOfLevel, projec
 import { editor, useProject } from '../../editor/controller.ts';
 import { inserirDiagramaNaPrancha } from '../../editor/diagramaUnifilarAcoes.ts';
 import { fmtNum, t, useI18n, useT, type Dict, type Lang } from '../../editor/i18n.ts';
+import { legendaDePlacasDoNivel, niveisComPlacas, rotuloLegendaDoNivel } from '../../editor/legendaPlacas.ts';
 import { duplicateSheetCommand, addSheetAction } from '../../editor/sheetActions.ts';
 import { preventivoSheetSetAction } from '../../editor/sheetInsert.ts';
 import { moveSheetCommand } from '../../editor/sheetNumbering.ts';
@@ -671,6 +672,20 @@ function BarraDoNavegador({ modo, onModo, busca, onBusca, soForaDePrancha, onSoF
   );
 }
 
+/** Legendas do projeto: uma de sinalização por pavimento com placas; o duplo clique coloca na prancha (mesmo número da chamada). */
+function NoLegendas(): ReactElement {
+  const { t, lang } = useT();
+  const p = useProject();
+  const niveis = useMemo(() => niveisComPlacas(p), [p.elements, p.componentFamilies, p.levels]);
+  return (
+    <Node id="g:legends" label={rotuloComContagem(t('cvn_br_legends_node'), niveis.length)} group empty={t('m99_legenda_nenhuma')}>
+      {niveis.map((n) => (
+        <Node key={n.levelId} id={`legend:${n.levelId}`} label={rotuloLegendaDoNivel(lang, n.nome)} icon="schedule" title={t('m99_legenda_no', { nivel: n.nome })} onOpen={() => legendaDePlacasDoNivel(editor.store, n.levelId)} />
+      ))}
+    </Node>
+  );
+}
+
 export function ViewsTree(): ReactElement {
   const { t } = useT();
   const p = useProject();
@@ -707,7 +722,7 @@ export function ViewsTree(): ReactElement {
         {modo === 'tipo' ? <VistasPorTipo busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} /> : modo === 'disciplina' ? <VistasPorDisciplina busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} /> : <VistasPorPavimento busca={busca} soForaDePrancha={soForaDePrancha} ativaId={ativaId} />}
         <Node id="g:ceilings" label={rotuloComContagem(t('cvn_br_ceiling_plans_node'), 0)} icon="plan" group empty={t('cvn_br_ceiling_empty')} />
         <Node id="g:draft" label={rotuloComContagem(t('cvn_br_drafting_node'), 0)} group empty={t('cvn_br_not_available')} />
-        <Node id="g:legends" label={rotuloComContagem(t('cvn_br_legends_node'), 0)} group empty={t('cvn_br_not_available')} />
+        <NoLegendas />
       </Node>
     </div>
   );

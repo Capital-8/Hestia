@@ -1,7 +1,7 @@
 import type { Familia, Parametro, Tipo } from '../tipos.ts';
 import type { ClasseIfc, Primitivo2D, Simbolo2D } from '../tiposRepresentacao.ts';
 import { bloco, comprimento, derivado, enumerado, nova } from './novosApoio.ts';
-import { CONTEUDOS_PLACA, FACES_PLACA, MONTAGENS_PLACA, MODOS_FACE, TECNOLOGIAS_FACE, type ConteudoPlaca } from './placaFaceTipos.ts';
+import { CONTEUDOS_PLACA, FACES_PLACA, MONTAGENS_PLACA, MODOS_FACE, TECNOLOGIAS_FACE, type ConteudoPlaca, type ModoFace } from './placaFaceTipos.ts';
 
 /*
  * Sinalização de emergência (ficha M93 e placa paramétrica): placas de saída, extintor, hidrante, acionador de alarme e
@@ -74,10 +74,10 @@ function parametroNumero(id: string, nome: string, padrao: number, min: number, 
 }
 
 /** Parâmetros comuns das placas: face paramétrica, largura, altura, espessura derivada e altura de instalação. */
-function parametrosPlaca(L: number, A: number, hInst: number, conteudo: ConteudoPlaca): Parametro[] {
+function parametrosPlaca(L: number, A: number, hInst: number, conteudo: ConteudoPlaca, modo: ModoFace): Parametro[] {
   return [
     enumerado('conteudo', 'Conteúdo', conteudo, CONTEUDOS_PLACA.map((c) => [c, ROTULOS_CONTEUDO[c]] as const)),
-    enumerado('modo', 'Modo', 'figura', MODOS_FACE.map((m) => [m, m === 'figura' ? 'Figura' : m === 'texto' ? 'Texto' : 'Figura e texto'] as const)),
+    enumerado('modo', 'Modo', modo, MODOS_FACE.map((m) => [m, m === 'figura' ? 'Figura' : m === 'texto' ? 'Texto' : 'Figura e texto'] as const)),
     enumerado('tecnologia', 'Tecnologia', 'fotoluminescente', TECNOLOGIAS_FACE.map((t) => [t, t === 'iluminada' ? 'Iluminada' : 'Fotoluminescente'] as const)),
     enumerado('face', 'Face', 'simples', FACES_PLACA.map((f) => [f, f === 'dupla' ? 'Dupla' : 'Simples'] as const)),
     enumerado('montagem', 'Montagem', 'parede', MONTAGENS_PLACA.map((m) => [m, m === 'sobre_porta' ? 'Sobre a porta' : m === 'parede' ? 'Parede' : m === 'bandeira' ? 'Bandeira' : 'Suspensa'] as const)),
@@ -108,6 +108,8 @@ interface DadosPlaca {
   texto: string;
   /** Conteúdo inicial da face. */
   conteudo: ConteudoPlaca;
+  /** Padrão do modo da face em placa nova (sem valor gravado). Ausente = `figura`. */
+  modo?: ModoFace;
   tipos: Tipo[];
   tipoPadrao: string;
 }
@@ -123,7 +125,7 @@ function familiaPlaca(d: DadosPlaca): Familia {
       descricao: d.descricao,
       hospedagem: 'parede',
       etiqueta: 'equipamento',
-      parametros: parametrosPlaca(d.L, d.A, d.hInst, d.conteudo),
+      parametros: parametrosPlaca(d.L, d.A, d.hInst, d.conteudo, d.modo ?? 'figura'),
       pecas: [
         bloco('placa', 'Placa', '0', '0', 'hInst', 'L', 'Eface', 'A', 'mat_preto', { quando: 'montagem != "bandeira"' }),
         bloco('placa_bandeira', 'Placa (bandeira)', '-Eface / 2', '-L', 'hInst', 'Eface', 'L', 'A', 'mat_preto', { quando: 'montagem == "bandeira"' }),
@@ -145,6 +147,8 @@ export const FAMILIA_INC_PLACA_SAIDA: Familia = familiaPlaca({
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: 'SAÍDA',
   conteudo: 'saida_direita',
+  // Placa de saída nasce com a palavra (pictograma + texto no idioma do projeto); projetos antigos sem o campo seguem em `figura`.
+  modo: 'figura_texto',
   tipos: [
     { id: 'p300', nome: 'Placa 300 × 150', valores: { L: 300, A: 150 } },
     { id: 'p400', nome: 'Placa 400 × 200', valores: { L: 400, A: 200 } },
@@ -204,6 +208,8 @@ export const FAMILIA_INC_PLACA_SETA: Familia = familiaPlaca({
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: '→',
   conteudo: 'saida_direita',
+  // Seta de rota de fuga é variante de saída (conteúdo saida_*): nasce com a palavra, como a placa de saída.
+  modo: 'figura_texto',
   tipos: [{ id: 'p300', nome: 'Placa 300 × 150', valores: { L: 300, A: 150 } }],
   tipoPadrao: 'p300',
 });

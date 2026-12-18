@@ -13,6 +13,7 @@ import {
   type FaceDeParede,
 } from '@hestia/engine';
 import {
+  comandosPresetParaPeca,
   familiaDaBiblioteca,
   levelElevation,
   newId,
@@ -539,6 +540,8 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
         for (const dep of cur.dependencias) store.exec({ type: 'upsertFamily', family: structuredClone(dep) });
         store.exec({ type: 'upsertFamily', family: structuredClone(cur.familia) });
       }
+      // Peça de incêndio (placa, extintor, hidrante...): a disciplina Preventivo entra na mesma transação, para nunca cair em Hidrossanitário.
+      for (const c of comandosPresetParaPeca(store.project, cur.familia.id, cur.levelId, useI18n.getState().lang)) store.exec(c, undefined, useI18n.getState().lang);
       store.exec({ type: 'addComponent', component: componente });
     });
   } catch (e) {

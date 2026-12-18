@@ -1,6 +1,6 @@
 import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { wallMid } from './wallGeom.ts';
-import { ehFamiliaPlacaParametrica, isComponent, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
+import { dadosPlacaDoComponente, desenharPlacaPlanta, ehFamiliaPlacaParametrica, isComponent, vaoDaPortaDaPlaca, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
 import { caixaLocalDoComponente, pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
 import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
@@ -205,7 +205,7 @@ interface PegadaEmCache {
 }
 
 const PEGADAS = new WeakMap<ResolucaoFamilia, Map<string, PegadaEmCache>>();
-const PEGADAS_PLACA_CLIQUE = new WeakMap<Component, { familias: unknown; entrada: PegadaEmCache }>();
+const PEGADAS_PLACA_CLIQUE = new WeakMap<Component, { familias: unknown; aberturas: unknown; entrada: PegadaEmCache }>();
 
 function montarEntradaPegada(poligonos: MultiPolygon): PegadaEmCache {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, area = 0;
@@ -223,13 +223,26 @@ function montarEntradaPegada(poligonos: MultiPolygon): PegadaEmCache {
   return { poligonos, minX, minY, maxX, maxY, area };
 }
 
+/** Escala de referência (1:100) do símbolo da placa na planta: o clique e a janela pegam o símbolo desenhado, não só o corpo na parede. */
+const ESCALA_REFERENCIA_SIMBOLO_PLACA = 100;
+
+/** Retângulo do símbolo da placa na planta (mundo) na escala de referência; `null` quando o componente não é placa. Em cache pelo desenho. */
+function anelDoSimboloDaPlaca(p: Project, c: Component): Vec2[] | null {
+  const dados = dadosPlacaDoComponente(p, c);
+  if (!dados) return null;
+  const vao = vaoDaPortaDaPlaca(p, c);
+  const d = desenharPlacaPlanta(c, dados, { escala: ESCALA_REFERENCIA_SIMBOLO_PLACA, numero: 1, simplificada: true, ...(vao === undefined ? {} : { vaoPortaM: vao }) });
+  return d.caixa.map(([x, y]) => ({ x, y }));
+}
+
 function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
   const familias = p.componentFamilies;
   if (ehFamiliaPlacaParametrica(familias?.[c.familyId])) {
     const guardadaPlaca = PEGADAS_PLACA_CLIQUE.get(c);
-    if (guardadaPlaca && guardadaPlaca.familias === familias) return guardadaPlaca.entrada;
-    const entradaPlaca = montarEntradaPegada(pegadaDoComponente(p, c));
-    PEGADAS_PLACA_CLIQUE.set(c, { familias, entrada: entradaPlaca });
+    if (guardadaPlaca && guardadaPlaca.familias === familias && guardadaPlaca.aberturas === p.openingTypes) return guardadaPlaca.entrada;
+    const simbolo = anelDoSimboloDaPlaca(p, c);
+    const entradaPlaca = montarEntradaPegada([...pegadaDoComponente(p, c), ...(simbolo ? [[simbolo] as MultiPolygon[number]] : [])]);
+    PEGADAS_PLACA_CLIQUE.set(c, { familias, aberturas: p.openingTypes, entrada: entradaPlaca });
     return entradaPlaca;
   }
   const res = resolverComponente(p, c);
@@ -271,6 +284,11 @@ const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: Cai
 /** Caixa em planta da instância a partir das peças (sem resolver a face 3D da placa); fallback na pegada para famílias só de corpos. */
 function caixaDoComponenteParaPick(p: Project, c: Component): CaixaComponente {
   const familias = p.componentFamilies;
+  if (ehFamiliaPlacaParametrica(familias?.[c.familyId])) {
+    // Placa: corpo na parede + símbolo desenhado ao lado (a caixa da pegada, em cache, já reúne os dois).
+    const ent = entradaPegadaParaClique(p, c);
+    return { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };
+  }
   const guardada = CAIXAS_COMPONENTE.get(c);
   if (guardada && guardada.familias === familias) return guardada.caixa;
   const local = caixaLocalDoComponente(p, c);

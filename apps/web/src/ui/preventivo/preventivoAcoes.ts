@@ -1,9 +1,12 @@
 import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
-import { coberturaPreventivaDaVista, familiaDaBiblioteca, newId, normalizarCoberturaPreventiva } from '@hestia/model';
+import { BOTAO_INCENDIO, comandosPresetParaPeca, coberturaPreventivaDaVista, familiaDaBiblioteca, modoPadraoDaPlaca, newId, normalizarCoberturaPreventiva } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
+import { useI18n } from '../../editor/i18n.ts';
+import { legendaDePlacasDoNivel } from '../../editor/legendaPlacas.ts';
 import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
 import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
+import { abrirPlantaDaDisciplina, plantaDeIncendioAtiva } from '../ribbon/plantaDaDisciplina.ts';
 import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
 import { colocarQuantitativoPreventivoNaPrancha } from '../../editor/preventivoSheet.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
@@ -12,6 +15,22 @@ import { activateView } from '../../editor/viewTabActions.ts';
  * Ações dos botões do painel Incêndio (fichas M94 a M98). Colocar é a colocação normal da Biblioteca (`iniciarInsercaoBloco`) com
  * o tipo e as alturas já escolhidos; nada é sugerido nem posto pelo programa. Funções sem texto de interface além do status.
  */
+
+/**
+ * Garante a vista certa para o preventivo: numa planta de piso que não é a de incêndio, abre (ou cria) a planta do Preventivo do pavimento,
+ * com a disciplina configurada, para a peça colocada nascer editável e visível (nunca presa em Hidrossanitário). Em 3D, corte ou prancha não mexe.
+ */
+export function prepararPlantaDoPreventivo(): void {
+  const st = useUi.getState();
+  if (st.view !== 'plan' || (st.planKind ?? 'floor') !== 'floor') return;
+  if (plantaDeIncendioAtiva(editor.project, st)) return;
+  abrirPlantaDaDisciplina(BOTAO_INCENDIO);
+}
+
+/** Legenda numerada das placas do pavimento ativo, colocada numa prancha (mesmo número da chamada na planta). */
+export function colocarLegendaDePlacas(): void {
+  legendaDePlacasDoNivel(editor.store);
+}
 
 /** Extintores da M90: família e tipo de cada botão da paleta. */
 export const EXTINTORES_PALETA = [
@@ -45,6 +64,7 @@ export type TipoHidrante = 'abrigo' | 'mangotinho' | 'recalque';
 
 /** Entra na colocação do abrigo, mangotinho ou registro de recalque. O mangotinho e o recalque seguem o padrão da própria família. */
 export function iniciarHidrante(tipo: TipoHidrante): boolean {
+  prepararPlantaDoPreventivo();
   if (tipo === 'abrigo') {
     const reg = notaPreventivo(editor.project, 'incendio.hidrante.alturaRegistro');
     return iniciarInsercaoBloco('fam_inc_hidrante_abrigo', 'clique', editor.store, { tipoId: 'hid_65', values: { hReg: reg, hInst: Math.max(0, reg - DESCIDA_REGISTRO_ATE_BASE_MM) } });
@@ -56,6 +76,7 @@ export function iniciarHidrante(tipo: TipoHidrante): boolean {
 export function iniciarExtintor(tipo: TipoExtintor): boolean {
   const item = EXTINTORES_PALETA.find((x) => x.id === tipo);
   if (!item) return false;
+  prepararPlantaDoPreventivo();
   const extras: OpcoesInsercaoBloco = { tipoId: tipo, values: { hBase: notaPreventivo(editor.project, 'incendio.extintor.alturaBase') } };
   return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
 }
@@ -64,7 +85,10 @@ export function iniciarExtintor(tipo: TipoExtintor): boolean {
 export function iniciarPlaca(tipo: TipoPlaca): boolean {
   const item = PLACAS_PALETA.find((x) => x.id === tipo);
   if (!item) return false;
-  const extras: OpcoesInsercaoBloco = { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } };
+  prepararPlantaDoPreventivo();
+  // Placa nova grava o modo padrão da família (saída e seta: figura e texto); projeto antigo sem o campo segue em `figura`.
+  const modo = modoPadraoDaPlaca(familiaDaBiblioteca(item.familia));
+  const extras: OpcoesInsercaoBloco = { values: { hInst: notaPreventivo(editor.project, item.notaAltura), modo } };
   return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
 }
 
@@ -73,6 +97,7 @@ export function iniciarPlaca(tipo: TipoPlaca): boolean {
  * detector, no teto, segue o `hInst` do tipo. Nada é posto pelo programa: o usuário clica onde quer.
  */
 export function iniciarDispositivoDeAlarme(familiaId: string): boolean {
+  prepararPlantaDoPreventivo();
   const nota = ALTURAS_PREVENTIVO[familiaId];
   const values: NonNullable<OpcoesInsercaoBloco['values']> = nota ? { hInst: notaPreventivo(editor.project, nota) } : {};
   if (familiaId === 'fam_inc_bloco_emergencia') values.nivelIluminacao = notaPreventivo(editor.project, 'incendio.emergencia.nivelIluminacao');
@@ -145,6 +170,9 @@ export function aplicarSugestaoDePlacas(): void {
   if (!sug || sug.placas.length === 0) { definirSugestaoPreventivo(null); return; }
   try {
     editor.store.transaction('Colocar placas de saída sugeridas', () => {
+      // As placas nascem na disciplina Preventivo (configurada aqui se ainda não existe), nunca em Hidrossanitário.
+      const lang = useI18n.getState().lang;
+      for (const c of comandosPresetParaPeca(editor.project, sug.placas[0]!.familiaId, sug.nivelId, lang)) editor.store.exec(c, undefined, lang);
       for (const familiaId of new Set(sug.placas.map((x) => x.familiaId))) {
         if (editor.project.componentFamilies?.[familiaId]) continue;
         const f = familiaDaBiblioteca(familiaId);
@@ -157,12 +185,13 @@ export function aplicarSugestaoDePlacas(): void {
           component: {
             id: newId('cm'), kind: 'component', familyId: x.familiaId, typeId: null, levelId: sug.nivelId, x: x.posicao.x, y: x.posicao.y, z: 0,
             rotation: x.rotation, mirrored: false, mark: '',
-            values: { hInst: x.hInstMm, montagem: x.montagem, L: x.L, A: x.A, conteudo: x.conteudo },
+            values: { hInst: x.hInstMm, montagem: x.montagem, L: x.L, A: x.A, conteudo: x.conteudo, modo: x.modo },
             ...(x.hospedeiro ? { hospedeiro: x.hospedeiro } : {}),
           },
         });
       }
     });
+    prepararPlantaDoPreventivo();
     useUi.setState({ status: { key: 'm98_sugestao_aplicada' } });
   } catch (e) {
     useUi.setState({ status: e instanceof Error ? e.message : String(e) });

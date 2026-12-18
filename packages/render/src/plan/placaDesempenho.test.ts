@@ -170,15 +170,18 @@ describe('placas: cache por contagem de cálculo da face', () => {
     const calculos = facePlacaCacheStats().calculos;
     expect(calculos).toBe(2);
 
-    // Corte (elevação paralela às faces) e 3D leem a mesma face.
+    // A planta usa a face com prioridade ao texto (papel de poucos mm); o corte (elevação paralela às faces) e o 3D leem a face de placa real,
+    // que é calculada uma vez por combinação (2 placas distintas = +2) e reaproveitada pelo 3D.
     const section = computeSection(p, linhaCorte);
     buildSectionDrawList({ project: p, section, viewport: { cx: 1.5, cy: 2.3, zoom: 200, width: 800, height: 600 }, theme: LIGHT, dark: false, showGrid: false });
-    expect(facePlacaCacheStats().calculos).toBe(calculos);
+    const comReal = facePlacaCacheStats().calculos;
+    expect(comReal).toBe(calculos + 2);
     buildComponentSolids(p, 'lv_0');
-    expect(facePlacaCacheStats().calculos).toBe(calculos);
-    // Prancha/PDF usa o mesmo desenho completo em papel.
+    expect(facePlacaCacheStats().calculos).toBe(comReal);
+    // Prancha/PDF usa o mesmo desenho completo em papel (a face de planta já calculada), e redesenhar a planta não recalcula.
     buildPlanDrawListPapel({ ...inputPlanta(p, 10), showGrid: false });
-    expect(facePlacaCacheStats().calculos).toBe(calculos);
+    ops(p, { escala: 100 });
+    expect(facePlacaCacheStats().calculos).toBe(comReal);
   });
 
   it('9 placas iguais no 3D compartilham a malha e a face é calculada uma vez', () => {

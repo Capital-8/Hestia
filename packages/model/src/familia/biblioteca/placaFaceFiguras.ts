@@ -227,15 +227,19 @@ function extintor(tinta: TintaFigura): FormaFace[] {
 
 function mangotinho(cor: string): FormaFace[] {
   const formas: FormaFace[] = [];
-  // Suporte em esquadro baixo (pé e braço inclinado) e carretel com rolos concêntricos, cubo e bico.
-  formas.push(retangulo(8, 8, 40, 14, cor));
-  formas.push(...traco([[22, 14], [54, 46]], 8, cor, true));
-  formas.push(...traco([[38, 14], [56, 34]], 5, cor, true));
-  formas.push(anel(58, 52, 27, 16, cor, 36));
-  formas.push(anel(58, 52, 16, 9, cor, 28));
-  formas.push(circulo(58, 52, 5, cor, 14));
-  formas.push(...traco([[84, 68], [92, 78]], 5.5, cor, true));
-  formas.push(retanguloOrientado(93, 80, 14, 8, 42, cor));
+  // Carretel de mangueira de frente: aro externo, rolo interno, quatro raios e cubo, sobre um suporte em U.
+  const cx = 42;
+  const cy = 60;
+  formas.push(anel(cx, cy, 36, 28, cor, 40));
+  formas.push(anel(cx, cy, 21, 14, cor, 32));
+  for (const g of [0, 90]) formas.push(retanguloOrientado(cx, cy, 56, 6, g + 45, cor));
+  formas.push(circulo(cx, cy, 7, cor, 16));
+  // Suporte: apoio em trapézio sob o carretel.
+  formas.push(poligono([[26, 23], [58, 23], [64, 10], [20, 10]], cor));
+  // Mangueira saindo do aro pela direita, descendo em curva até o esguicho.
+  formas.push(...traco([[76, 44], [86, 34], [90, 22], [86, 10]], 6.5, cor, true));
+  formas.push(retanguloOrientado(88, 8, 14, 8, 0, cor));
+  formas.push(retangulo(94, 4, 100, 12, cor));
   return formas;
 }
 
@@ -304,14 +308,22 @@ function acionadorAlarme(cor: string): FormaFace[] {
 }
 
 function telefoneEmergencia(cor: string): FormaFace[] {
-  // Fone telefônico clássico: duas cápsulas (auscultador e microfone) ligadas por um cabo em arco.
+  // Fone telefônico em diagonal: ouvido em cima à esquerda, bocal embaixo à direita, cabo curvo entre as duas conchas arredondadas.
   const base: FormaFace[] = [];
-  base.push(retanguloOrientado(16, 22, 26, 19, -12, cor));
-  base.push(retanguloOrientado(84, 22, 26, 19, 12, cor));
-  base.push(...traco([[18, 30], [20, 52], [32, 68], [50, 75], [68, 68], [80, 52], [82, 30]], 14, cor, true));
-  // Pequenos detalhes das cápsulas para reforçar a leitura do fone.
-  base.push(circulo(15, 19, 4, cor, 12));
-  base.push(circulo(85, 19, 4, cor, 12));
+  // Cabo: faixa curva de espessura constante (anel de arco: borda externa e interna).
+  base.push(poligono([...arcoPontos(84, 84, 61.5, 61.5, 178, 272, 32), ...arcoPontos(84, 84, 46.5, 46.5, 272, 178, 32)], cor));
+  // Conchas: placas arredondadas (retângulo com cantos em círculo) que avançam do cabo para o centro do arco.
+  const concha = (cx: number, cy: number, w: number, h: number, graus: number): void => {
+    base.push(retanguloOrientado(cx, cy, w, h, graus, cor));
+    const a = (graus * Math.PI) / 180;
+    for (const [dx, dy] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
+      const x = (dx * (w - 6)) / 2;
+      const y = (dy * (h - 6)) / 2;
+      base.push(circulo(cx + x * Math.cos(a) - y * Math.sin(a), cy + x * Math.sin(a) + y * Math.cos(a), 3, cor, 8));
+    }
+  };
+  concha(40, 88, 34, 26, -10);
+  concha(88, 40, 26, 34, -10);
   return base;
 }
 

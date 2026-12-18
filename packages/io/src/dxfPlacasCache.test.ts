@@ -33,9 +33,12 @@ describe('DXF das placas reaproveita a face em cache', () => {
     const b = dxfPlacaEntities(p, 'lv_0', { escala: 100 });
     expect(b.length).toBe(a.length);
     expect(facePlacaCacheStats().calculos).toBe(1);
-    // A face da planta/PDF/3D (mesmos parâmetros) é a mesma entrada: não calcula de novo.
-    facePlaca({ conteudo: 'saida_direita', modo: 'figura', lang: 'pt', largura: 300, altura: 150, tecnologia: 'fotoluminescente' });
+    // A face da planta/PDF/DXF (mesmos parâmetros, com prioridade ao texto) é a mesma entrada: não calcula de novo.
+    facePlaca({ conteudo: 'saida_direita', modo: 'figura', lang: 'pt', largura: 300, altura: 150, tecnologia: 'fotoluminescente', prioridadeTexto: true });
     expect(facePlacaCacheStats().calculos).toBe(1);
     expect(facePlacaCacheStats().hits).toBeGreaterThan(0);
+    // A face de placa real (3D e corte) é outra entrada, calculada uma vez.
+    facePlaca({ conteudo: 'saida_direita', modo: 'figura', lang: 'pt', largura: 300, altura: 150, tecnologia: 'fotoluminescente' });
+    expect(facePlacaCacheStats().calculos).toBe(2);
   });
 });

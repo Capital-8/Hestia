@@ -8,6 +8,7 @@ import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import { tentar, type Env } from '../expressao.ts';
+import { openingTypeById } from '../../openingNominal.ts';
 import { setaDaPlaca, textoPadraoPlaca } from './placaFace.ts';
 import {
   CONTEUDOS_PLACA,
@@ -26,12 +27,16 @@ import {
 export { setaDaPlaca } from './placaFace.ts';
 export type { ModoPlantaPlaca, SetaPlaca } from './placaFaceTipos.ts';
 
-/** Largura máxima do desenho da placa na planta, em mm de papel (tamanho fixo, independente do tamanho real). */
-export const LARGURA_PAPEL_PLACA_MM = 14;
+/** Maior lado do desenho da placa na planta, em mm de papel (tamanho de símbolo, independente do tamanho real; ajustável por opção). */
+export const LARGURA_PAPEL_PLACA_MM = 7.5;
 /** Raio do círculo da chamada numerada, em mm de papel. */
-export const RAIO_CHAMADA_PLACA_MM = 3;
+export const RAIO_CHAMADA_PLACA_MM = 1.8;
 /** Corpo do número da chamada, em mm de papel. */
-export const FONTE_CHAMADA_PLACA_MM = 2.2;
+export const FONTE_CHAMADA_PLACA_MM = 2;
+/** Raio do símbolo com código (círculo, quadrado ou losango), em mm de papel. */
+export const RAIO_CODIGO_PLACA_MM = 4;
+/** Raio dos pontos de fixação, em mm de papel (marcas mínimas). */
+export const RAIO_FIXACAO_PLACA_MM = 0.22;
 /** Corpo do código (modo símbolo com código), em mm de papel. */
 export const FONTE_CODIGO_PLACA_MM = 1.9;
 /** Corpo da linha de largura × altura (modo símbolo com código), em mm de papel. */
@@ -75,8 +80,37 @@ export function ehFamiliaPlacaParametrica(familia: Pick<Familia, 'id' | 'paramet
   return familia !== undefined && familia.id.startsWith('fam_inc_placa_') && familia.parametros.some((p) => p.id === 'conteudo');
 }
 
+/**
+ * Modo que a face desenha quando a placa NÃO tem o campo `modo` gravado (projeto salvo antes do campo): `figura`, como antes.
+ * Placa criada agora grava o padrão da família (`modoPadraoDaPlaca`), então o padrão novo vale só para placa nova.
+ */
+export const MODO_SEM_CAMPO_PLACA: ModoFace = 'figura';
+
+/** Padrão do modo da face na família de placa: é o que a placa nova grava ao ser criada ou sugerida. */
+export function modoPadraoDaPlaca(familia: Pick<Familia, 'parametros'> | undefined): ModoFace {
+  const padrao = familia?.parametros.find((p) => p.id === 'modo')?.padrao;
+  return typeof padrao === 'string' && (MODOS_FACE as readonly string[]).includes(padrao) ? (padrao as ModoFace) : MODO_SEM_CAMPO_PLACA;
+}
+
+/**
+ * Valores que a placa resolve com o `modo` que ela desenha: sem o campo na instância nem no tipo, vale `MODO_SEM_CAMPO_PLACA`
+ * (projeto salvo abre igual). Famílias que não são placa paramétrica devolvem os valores como estão.
+ */
+export function valoresComModoDaPlaca(
+  familia: Familia | undefined,
+  tipoId: Id | null | undefined,
+  valores: Record<string, Valor> | undefined,
+): Record<string, Valor> | undefined {
+  if (!familia || !ehFamiliaPlacaParametrica(familia)) return valores;
+  if (valores?.modo !== undefined) return valores;
+  const tipo = familia.tipos.find((t) => t.id === (tipoId ?? familia.tipoPadrao));
+  if (tipo?.valores.modo !== undefined) return valores;
+  return { ...(valores ?? {}), modo: MODO_SEM_CAMPO_PLACA };
+}
+
 /** Avalia o ambiente da família (valores do tipo/instância e fórmulas) sem depender do motor. */
-export function ambientePlaca(familia: Familia, tipoId: Id | null | undefined, values?: Record<string, Valor>): Env {
+export function ambientePlaca(familia: Familia, tipoId: Id | null | undefined, valoresBrutos?: Record<string, Valor>): Env {
+  const values = valoresComModoDaPlaca(familia, tipoId, valoresBrutos);
   const tipo = familia.tipos.find((t) => t.id === (tipoId ?? familia.tipoPadrao));
   const env: Record<string, Valor> = { ...(values ?? {}) };
   for (const p of familia.parametros) {
@@ -259,4 +293,14 @@ export function anguloLeituraPlaca(rad: number): number {
   if (a > pi / 2) a -= pi;
   if (a <= -pi / 2) a += pi;
   return a;
+}
+
+/** Largura do vão (m) da porta que hospeda a placa (montagem sobre a porta ou na folha); `undefined` sem porta. */
+export function vaoDaPortaDaPlaca(p: Pick<Project, 'elements' | 'openingTypes'>, c: Component): number | undefined {
+  const h = c.hospedeiro;
+  if (h?.tipo !== 'abertura') return undefined;
+  const o = p.elements[h.id];
+  if (o?.kind !== 'door') return undefined;
+  const w = openingTypeById(p, o.typeId)?.width;
+  return w !== undefined && Number.isFinite(w) && w > 0 ? w : undefined;
 }

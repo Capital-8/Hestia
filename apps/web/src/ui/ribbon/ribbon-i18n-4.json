@@ -2000,6 +2000,22 @@
     "pl": "Zaproponuj znaki"
   },
   {
+    "pt": "Legenda de placas",
+    "es": "Leyenda de placas",
+    "de": "Schilderlegende",
+    "fr": "Légende des panneaux",
+    "it": "Legenda dei cartelli",
+    "pl": "Legenda znaków"
+  },
+  {
+    "pt": "Coloca na prancha a legenda numerada das placas do pavimento: o mesmo número da chamada na planta, com o tipo, a tecnologia e as medidas de cada placa. Sem prancha, cria uma.",
+    "es": "Coloca en la lámina la leyenda numerada de las placas del nivel: el mismo número de la llamada en planta, con el tipo, la tecnología y las medidas de cada placa. Sin lámina, crea una.",
+    "de": "Legt auf dem Plan die nummerierte Legende der Schilder des Geschosses an: dieselbe Nummer wie die Beschriftung im Grundriss, mit Typ, Technik und Maßen jedes Schildes. Ohne Plan wird einer angelegt.",
+    "fr": "Place sur la planche la légende numérotée des panneaux du niveau : le même numéro que l'appel en plan, avec le type, la technologie et les dimensions de chaque panneau. Sans planche, en crée une.",
+    "it": "Colloca sulla tavola la legenda numerata dei cartelli del livello: lo stesso numero del richiamo in pianta, con tipo, tecnologia e misure di ciascun cartello. Senza tavola, ne crea una.",
+    "pl": "Umieszcza na arkuszu numerowaną legendę znaków kondygnacji: ten sam numer co odnośnik na rzucie, z typem, technologią i wymiarami każdego znaku. Bez arkusza tworzy go."
+  },
+  {
     "pt": "Conferir rotas",
     "es": "Comprobar rutas",
     "de": "Fluchtwege prüfen",

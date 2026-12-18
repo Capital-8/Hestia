@@ -1,4 +1,4 @@
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, valoresComModoDaPlaca, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -87,7 +87,8 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   let porChave = MEMORIA.get(biblioteca);
   if (!porChave) { porChave = new Map<string, ResolucaoFamilia>(); MEMORIA.set(biblioteca, porChave); }
   const familia = biblioteca[c.familyId];
-  const valores = valoresDoComponente(p, c, familia);
+  // Placa sem `modo` gravado (projeto antigo) resolve `figura`, como antes; o padrão novo vale só para placa criada agora.
+  const valores = valoresComModoDaPlaca(familia, c.typeId, valoresDoComponente(p, c, familia));
   const lang = p.lang ?? 'pt';
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
   const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}`;

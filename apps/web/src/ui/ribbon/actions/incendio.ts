@@ -1,4 +1,4 @@
-import { abrirQuantitativoPreventivo, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
 
@@ -68,6 +68,12 @@ export const incendioActions = {
     icon: 'eye',
     hint: t('Mostra em cinza as placas de saída e as setas ao longo da rota de fuga. Enter aplica numa só operação; Esc cancela. Só placas de sinalização: nunca luminária, tomada nem bloco de emergência.', 'Shows in gray the exit signs and arrows along the escape route. Enter applies in one operation; Esc cancels. Safety signs only: never luminaires, outlets or emergency blocks.'),
     run: () => { sugerirPlacasDaRota(); },
+  },
+  incLegendaPlacas: {
+    label: t('Legenda de placas', 'Sign legend'),
+    icon: 'schedule',
+    hint: t('Coloca na prancha a legenda numerada das placas do pavimento: o mesmo número da chamada na planta, com o tipo, a tecnologia e as medidas de cada placa. Sem prancha, cria uma.', 'Places on a sheet the numbered legend of the level signs: the same number as the call-out on the plan, with the type, technology and size of each sign. With no sheet, it creates one.'),
+    run: () => { colocarLegendaDePlacas(); },
   },
   incConferirRotas: {
     label: t('Conferir rotas', 'Check routes'),
@@ -181,7 +187,7 @@ export const incendioActions = {
   },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'

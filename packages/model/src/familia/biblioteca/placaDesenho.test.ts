@@ -143,13 +143,13 @@ describe('desenho da placa na planta (geometria pura)', () => {
     expect(des.fills.some((q) => q.cor === CORES_PLACA.verde)).toBe(true);
     expect(des.fills.some((q) => q.cor === CORES_PLACA.claroFotoluminescente)).toBe(true);
     expect(des.fixacoes).toHaveLength(2);
-    // 14 mm de papel a 1:100 = 1,4 m; proporção 300 × 150 = 2:1 → 0,7 m.
-    expect(des.larguraModelo).toBeCloseTo(1.4, 9);
-    expect(des.alturaModelo).toBeCloseTo(0.7, 9);
+    // 7,5 mm de papel a 1:100 = 0,75 m; proporção 300 × 150 = 2:1 → 0,375 m.
+    expect(des.larguraModelo).toBeCloseTo(0.75, 9);
+    expect(des.alturaModelo).toBeCloseTo(0.375, 9);
     const xs = des.caixa.map((q) => q[0]);
     const ys = des.caixa.map((q) => q[1]);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(1.4, 9);
-    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.7, 9);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeCloseTo(0.75, 9);
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(0.375, 9);
     expect(des.chamada.numero).toBe(3);
     expect(des.texts.some((t) => t.texto === '3')).toBe(true);
   });
@@ -160,9 +160,9 @@ describe('desenho da placa na planta (geometria pura)', () => {
     const c = componente('p1');
     const e100 = desenharPlacaPlanta(c, d, { escala: 100, numero: 1 });
     const e50 = desenharPlacaPlanta(c, d, { escala: 50, numero: 1 });
-    expect(e100.larguraModelo).toBeCloseTo(1.4, 9);
-    expect(e50.larguraModelo).toBeCloseTo(0.7, 9);
-    expect(e50.alturaModelo).toBeCloseTo(0.35, 9);
+    expect(e100.larguraModelo).toBeCloseTo(0.75, 9);
+    expect(e50.larguraModelo).toBeCloseTo(0.375, 9);
+    expect(e50.alturaModelo).toBeCloseTo(0.1875, 9);
   });
 
   it('placa iluminada acrescenta a anotação editável e a chamada arrastável muda de posição', () => {

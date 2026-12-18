@@ -63,6 +63,11 @@ export interface OpcoesFacePlaca {
   largura: number;
   altura: number;
   tecnologia: TecnologiaFace;
+  /**
+   * Prioridade ao texto (desenho em planta, em que a placa tem poucos mm de papel): margens e espaçamentos menores, figura mais estreita
+   * ao lado do texto, só quebra nas palavras e usa a maiúscula maior. O 3D, o DXF e o IFC não usam (layout de placa real).
+   */
+  prioridadeTexto?: boolean;
 }
 
 export interface PartesFacePlaca {
@@ -241,8 +246,9 @@ function regioesFace(
   modo: ModoFace,
   largura: number,
   altura: number,
+  prioridadeTexto = false,
 ): RegioesFace {
-  const m = Math.min(largura, altura) * 0.06;
+  const m = Math.min(largura, altura) * (prioridadeTexto ? 0.04 : 0.06);
   const interno: CaixaFace = { x0: m, y0: m, x1: largura - m, y1: altura - m };
   if (modo === 'figura') return { figura: interno };
   if (modo === 'texto') {
@@ -258,12 +264,13 @@ function regioesFace(
     return { texto: interno };
   }
 
-  const gap = Math.min(largura, altura) * 0.035;
+  const gap = Math.min(largura, altura) * (prioridadeTexto ? 0.025 : 0.035);
   const innerW = interno.x1 - interno.x0;
   const innerH = interno.y1 - interno.y0;
   if (largura >= altura * 1.15) {
-    const figW = (innerW - gap) * 0.45;
-    const txtW = (innerW - gap) * 0.55;
+    const fracFigura = prioridadeTexto ? 0.36 : 0.45;
+    const figW = (innerW - gap) * fracFigura;
+    const txtW = (innerW - gap) * (1 - fracFigura);
     if (figuraNaEsquerda(conteudo)) {
       return {
         figura: { x0: interno.x0, y0: interno.y0, x1: interno.x0 + figW, y1: interno.y1 },
@@ -275,7 +282,7 @@ function regioesFace(
       figura: { x0: interno.x0 + txtW + gap, y0: interno.y0, x1: interno.x1, y1: interno.y1 },
     };
   }
-  const figH = (innerH - gap) * 0.5;
+  const figH = (innerH - gap) * (prioridadeTexto ? 0.42 : 0.5);
   const txtH = innerH - gap - figH;
   return {
     figura: { x0: interno.x0, y0: interno.y1 - figH, x1: interno.x1, y1: interno.y1 },
@@ -322,6 +329,7 @@ function chaveFacePlaca(opcoes: OpcoesFacePlaca): string {
     opcoes.altura,
     texto,
     texto2,
+    opcoes.prioridadeTexto === true,
   ]);
 }
 
@@ -335,7 +343,8 @@ function calcularFacePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   const { conteudo, modo, lang, largura, altura, tecnologia } = opcoes;
   if (!(largura > 0) || !(altura > 0)) throw new Error('dimensões da placa devem ser positivas');
   const { corFundo, tinta } = esquemaCores(conteudo, tecnologia, modo);
-  const regioes = regioesFace(conteudo, modo, largura, altura);
+  const prioridadeTexto = opcoes.prioridadeTexto === true;
+  const regioes = regioesFace(conteudo, modo, largura, altura, prioridadeTexto);
 
   let figura: FormaFace[] = [];
   if (regioes.seta) {
@@ -350,7 +359,7 @@ function calcularFacePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   let linhasTexto: string[] | undefined;
   if (regioes.texto) {
     const escolhido = opcoes.texto !== undefined && opcoes.texto.trim() !== '' ? opcoes.texto : textoPadraoPlaca(conteudo, lang);
-    const ajuste = ajustarTexto(escolhido, opcoes.texto2, tinta.cor, regioes.texto, altura);
+    const ajuste = ajustarTexto(escolhido, opcoes.texto2, tinta.cor, regioes.texto, altura, prioridadeTexto);
     texto = ajuste.principal;
     texto2 = ajuste.segunda;
     escalaTexto = ajuste.escala;

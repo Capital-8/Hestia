@@ -4,6 +4,7 @@ import {
   desenharPlacaPlanta,
   ehFamiliaPlacaParametrica,
   itensLegendaPreventivo,
+  vaoDaPortaDaPlaca,
   type Component,
   type Id,
   type Lang,
@@ -63,11 +64,13 @@ export function dxfPlacaEntities(p: Project, levelId: Id, opcoes: OpcoesDxfPlaca
     if (!ehFamiliaPlacaParametrica(familia)) continue;
     const dados = dadosPlacaDesenho(familia!, ambientePlaca(familia!, comp.typeId, comp.values), lang);
     if (!dados) continue;
+    const vaoPorta = vaoDaPortaDaPlaca(p, comp);
     const desenho = desenharPlacaPlanta(comp, dados, {
       escala,
       ...(opcoes.modo === undefined ? {} : { modo: opcoes.modo }),
       numero: numeroPorComponente.get(comp.id) ?? 1,
       lang,
+      ...(vaoPorta === undefined ? {} : { vaoPortaM: vaoPorta }),
     });
     for (const f of desenho.fills) {
       out.push({ kind: 'polyline', layer: DXF_LAYER_PLACAS, points: f.anel.map(ponto), closed: true, color: aciDaCor(f.cor) });

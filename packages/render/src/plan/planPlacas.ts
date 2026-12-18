@@ -31,6 +31,10 @@ export interface OpcoesPlacaPlantaRender {
   numero: number;
   theme: PlanTheme;
   lang?: Lang;
+  /** Maior lado do símbolo em mm de papel (padrão do modelo). */
+  larguraPapelMm?: number;
+  /** Vão (m) da porta que hospeda a placa: o símbolo sai do vão. */
+  vaoPortaM?: number;
   /** Desenha só o retângulo na cor (planta afastada). A prancha/PDF não usa. */
   simplificada?: boolean;
 }
@@ -52,7 +56,7 @@ function chaveRenderPlaca(c: Component, opcoes: OpcoesPlacaPlantaRender): string
   return JSON.stringify([
     c.x, c.y, c.z, c.rotation, c.mirrored, c.chamadaPlaca?.x ?? null, c.chamadaPlaca?.y ?? null,
     opcoes.escala, opcoes.modo ?? null, opcoes.numero, opcoes.theme.ink, opcoes.lang ?? null,
-    opcoes.simplificada === true,
+    opcoes.simplificada === true, opcoes.larguraPapelMm ?? null, opcoes.vaoPortaM ?? null,
   ]);
 }
 
@@ -82,6 +86,8 @@ export function desenhoPlacaEmPlanta(
     ...(opcoes.lang === undefined ? {} : { lang: opcoes.lang }),
     corTinta: opcoes.theme.ink,
     ...(opcoes.simplificada === true ? { simplificada: true } : {}),
+    ...(opcoes.larguraPapelMm === undefined ? {} : { larguraPapelMm: opcoes.larguraPapelMm }),
+    ...(opcoes.vaoPortaM === undefined ? {} : { vaoPortaM: opcoes.vaoPortaM }),
   });
   const fills: FillOp[] = desenho.fills.map((f) => ({
     polygons: [[f.anel.map(paraVec), ...(f.furos ?? []).map((furo) => furo.map(paraVec))]],

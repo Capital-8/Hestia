@@ -48,6 +48,7 @@ export function painelIncendio(): RibbonPanel {
       act('incQuantitativoPreventivo', 'small'),
       // M98: sugestão de placas e conferência das rotas
       act('incSugerirPlacas', 'small'),
+      act('incLegendaPlacas', 'small'),
       act('incConferirRotas', 'small'),
       // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
       act('incAbrigoGas1', 'small'),

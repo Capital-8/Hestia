@@ -12,7 +12,7 @@ import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRI
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { dadosPlacaDoComponente, ehFamiliaPlacaParametrica } from '@hestia/model';
+import { dadosPlacaDoComponente, ehFamiliaPlacaParametrica, vaoDaPortaDaPlaca } from '@hestia/model';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, itensLegendaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
@@ -340,10 +340,12 @@ export function componentsPlanOps(
           const limiarSimplificada = limiarZoomPlacaSimplificada(dados, escala);
           if (tubo.zoom !== undefined && tubo.placaCompleta !== true) tubo.limiar?.(limiarSimplificada);
           const simplificada = tubo.placaCompleta !== true && tubo.zoom !== undefined && tubo.zoom < limiarSimplificada;
+          const vaoPorta = vaoDaPortaDaPlaca(p, e);
           const des = desenhoPlacaEmPlanta(e, dados, {
             escala,
             ...(tubo.modoPlaca === undefined ? {} : { modo: tubo.modoPlaca }),
             numero: numeros.get(e.id) ?? 1,
+            ...(vaoPorta === undefined ? {} : { vaoPortaM: vaoPorta }),
             theme,
             lang,
             ...(simplificada ? { simplificada: true } : {}),
