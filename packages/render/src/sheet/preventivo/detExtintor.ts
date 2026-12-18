@@ -1,6 +1,14 @@
-import { AMARELO, CINZA, Desenho, formatarMetros, PAPEL, TEXTO_PEQUENO, TINTA, TRACO, TRACO_CORTE, TRACO_FINO, VERMELHO, VERMELHO_CLARO } from './desenho.ts';
+import { AMARELO, CINZA, Desenho, formatarMetros, larguraTexto, PAPEL, TEXTO, TEXTO_PEQUENO, TINTA, TRACO, TRACO_CORTE, TRACO_FINO, VERMELHO, VERMELHO_CLARO } from './desenho.ts';
 import type { Lang } from '../../i18n.ts';
-import { tp } from './textos.ts';
+import { tp, type ChaveTextoPreventivo } from './textos.ts';
+
+/** Idiomas do preventivo: a geometria usa a maior largura entre eles, para o desenho não mudar de forma com o idioma. */
+const IDIOMAS: readonly Lang[] = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'];
+
+/** Maior largura (mm de papel) de um texto entre todos os idiomas, na altura padrão. */
+function maiorLarguraEntreIdiomas(chave: ChaveTextoPreventivo): number {
+  return Math.max(...IDIOMAS.flatMap((l) => tp(l, chave).split('\n').map((x) => larguraTexto(x, TEXTO))));
+}
 
 /*
  * Detalhes de extintor: na parede (alça entre 1,00 m e 1,60 m do piso, placa de seta e placas de proibição) e sobre
@@ -90,7 +98,9 @@ export function desenharExtintorParede(v: Record<string, number>, lang: Lang, d:
   const topoPlaca = pontaY + st;
   const topoParede = topoPlaca + 220;
   const xp = diam * 0.72 + 50 + pd / 2;
-  const meia = xp + pd / 2 + 120;
+  // o quadro cresce, se preciso, para o texto "Placa de seta" (mais largo em alguns idiomas) caber dentro dele
+  const larguraSeta = maiorLarguraEntreIdiomas('de_placa_seta');
+  const meia = Math.max(xp + pd / 2 + 120, (10.8 + larguraSeta) / d.k);
 
   // ---------------- vista frontal ----------------
   d.ret(-meia, 0, 2 * meia, topoParede, '#eef0f2', { w: TRACO });
@@ -110,13 +120,19 @@ export function desenharExtintorParede(v: Record<string, number>, lang: Lang, d:
   d.cotaV(pontaY, topoPlaca, meia + 270, { lado: 1, xObj0: sw / 2, xObj1: sw / 2 });
   d.cotaH(-sw / 2, sw / 2, topoPlaca + 110, { yObj0: topoPlaca, yObj1: topoPlaca });
   d.cotaH(xp - pd / 2, xp + pd / 2, yp - pd / 2 - 130, { yObj0: yp - pd / 2, yObj1: yp - pd / 2 });
-  d.chamada(0, pontaY + seta + (st - seta) * 0.7, 16, 10, tp(lang, 'de_placa_seta'));
+  // texto à esquerda da placa, dentro do quadro (à direita bateria na cota de extensão do topo da placa)
+  d.chamada(0, pontaY + seta + (st - seta) * 0.7, -8, 10, tp(lang, 'de_placa_seta'), { alinhar: 'd' });
   d.chamada(xp + pd * 0.36, yp + pd * 0.36, 12, 20, tp(lang, 'de_placa_proibido'));
-  d.chamada(-diam / 2 - 55, cintaY + 28, -12, 22, tp(lang, 'de_cinta'), { alinhar: 'd' });
+  // "Suporte de parede": o texto fica fora do quadro, à esquerda da borda (3 mm de papel), e a chamada vai até a cinta.
+  const xCinta = -diam / 2 - 55;
+  const xTextoCinta = -meia - 3 / d.k;
+  d.chamada(xCinta, cintaY + 28, (xTextoCinta - xCinta) * d.k, 22, tp(lang, 'de_cinta'), { alinhar: 'd' });
   d.texto(0, -420, tp(lang, 'dp_vista'), { alinhar: 'c' });
 
   // ---------------- corte ----------------
-  const cx = meia + 1050;
+  // o corte fica depois do texto mais largo da placa de proibição à direita (alguns idiomas passam da cota do corte)
+  const direitaProibido = (xp + pd * 0.36) * d.k + 12 + 0.8 + maiorLarguraEntreIdiomas('de_placa_proibido');
+  const cx = Math.max(meia + 1050, (direitaProibido + 4) / d.k + 590);
   const esp = 150;
   d.corteAlvenaria(cx, 0, esp, topoParede);
   d.piso(cx - 200, cx + 800);
