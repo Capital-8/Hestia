@@ -35,7 +35,7 @@ function buildLevel(
   warnings: PasteWarning[],
   calcularAvisos: boolean,
   comTerreno: boolean,
-  semComponentes = false,
+  incluirComponentes: boolean,
 ): BuiltLevel {
   const ids = emptyPasteIds();
   const sources = emptySources();
@@ -282,7 +282,7 @@ function buildLevel(
   }
 
   // Componentes: id novo no nível de destino, levando a família junto quando o projeto ainda não a tem.
-  if (!semComponentes) {
+  if (incluirComponentes) {
     const componentes = pasteComponentsCommand(p, clip, levelId, mint);
     if (componentes) {
       ids.components.push(...componentes.componentIds);
@@ -527,7 +527,8 @@ export function pasteAlignedToLevelsCommand(
   const comTerreno = levelIds.length === 1;
   // Componentes de família e móveis importados também colam entre pavimentos (o colar de um nível os cola à parte: `semComponentes`).
   const comComponentes = o.semComponentes !== true && ((clip.components?.length ?? 0) > 0 || (clip.furnitures?.length ?? 0) > 0);
-  if (!hasContent(clip, comTerreno) && !comComponentes) return null;
+  const conteudo = hasContent(o.semComponentes === true ? { ...clip, components: [] } : clip, comTerreno);
+  if (!conteudo && !comComponentes) return null;
   if (levelIds.length === 0) return null;
   if (new Set(levelIds).size !== levelIds.length) return null;
   if (!levelIds.every((id) => p.levels.some((l) => l.id === id))) return null;
@@ -544,20 +545,15 @@ export function pasteAlignedToLevelsCommand(
   const furnitureIds: Record<Id, Id[]> = {};
 
   for (const levelId of levelIds) {
-    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno, o.semComponentes === true);
+    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno, o.semComponentes !== true);
     commands.push(...built.commands);
     byLevel[levelId] = built.ids;
     sourcesByLevel[levelId] = built.sources;
+    componentIds[levelId] = built.ids.components;
     if (comComponentes) {
-      // Componentes já vieram de `buildLevel` (uma vez só); aqui só os móveis importados, que não têm categoria no lote base.
-      if (o.semComponentes !== true && (clip.furnitures?.length ?? 0) > 0) {
-        const mov = pasteFurnituresCommand(p, clip, levelId, mint);
-        if (mov) commands.push(mov.command);
-        furnitureIds[levelId] = mov?.furnitureIds ?? [];
-      } else {
-        furnitureIds[levelId] = [];
-      }
-      componentIds[levelId] = built.ids.components;
+      const mov = pasteFurnituresCommand(p, clip, levelId, mint);
+      if (mov) commands.push(mov.command);
+      furnitureIds[levelId] = mov?.furnitureIds ?? [];
     }
   }
   if (commands.length === 0) return null;

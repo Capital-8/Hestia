@@ -4,9 +4,14 @@ import { resolverComponente } from './instancia.ts';
 import type { CaixaLocal, Corpo, FaceDeParede } from './encaixeTipos.ts';
 import type { ResolucaoFamilia } from './pecas.ts';
 
+/** Caixa local por resolução (família, tipo e valores): mover, girar ou espelhar não refaz o cálculo. */
+const CAIXAS_LOCAIS_POR_RESOLUCAO = new WeakMap<ResolucaoFamilia, { caixa: CaixaLocal | null }>();
+const CAIXAS_LOCAIS_POR_COMPONENTE = new WeakMap<Component, { resolucao: ResolucaoFamilia; caixa: CaixaLocal | null }>();
+
 /**
  * Caixa do componente no sistema LOCAL (m): envolvente das peças não vazias resolvidas (`resolverComponente`), sem a transformação da
- * pose. Inclui o que sobra à frente (portas). `null` sem peças.
+ * pose. Inclui o que sobra à frente (portas). `null` sem peças. Memoizada por resolução/componente: a caixa local não
+ * depende da posição nem do giro.
  */
 const CAIXAS_LOCAIS_POR_RESOLUCAO = new WeakMap<ResolucaoFamilia, { caixa: CaixaLocal | null }>();
 const CAIXAS_LOCAIS_POR_COMPONENTE = new WeakMap<Component, { resolucao: ResolucaoFamilia; caixa: CaixaLocal | null }>();

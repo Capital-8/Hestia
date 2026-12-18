@@ -8,8 +8,6 @@ import {
 } from '@hestia/model';
 import { pasteAlignedToLevelsCommand } from './pasteLevels/command.ts';
 import type { PasteIds } from './pasteLevels/types.ts';
-import { pasteComponentsCommand } from './componentClipboard.ts';
-import { pasteFurnituresCommand } from './furnitureClipboard.ts';
 
 export { pasteComponentsCommand, type PasteComponentsResult } from './componentClipboard.ts';
 import { regioesDoTerreno } from './terrainHandles.ts';
@@ -263,72 +261,39 @@ export function pasteAlignedCommand(
   levelId: Id,
   mint: MintId = (prefix) => newId(prefix),
 ): PasteAlignedResult | null {
-  const r = pasteAlignedToLevelsCommand(p, clip, [levelId], { mint, semComponentes: true });
+  const r = pasteAlignedToLevelsCommand(p, clip, [levelId], { mint });
   const ids = r?.byLevel[levelId];
-  if (r && ids && idsInPaste(ids) > 0) {
-    const components = pasteComponentsCommand(p, clip, levelId, mint);
-    const furn = pasteFurnituresCommand(p, clip, levelId, mint);
-    const commands: Command[] = [r.command, ...(components ? [components.command] : []), ...(furn ? [furn.command] : [])];
-    return {
-      command: commands.length === 1 ? r.command : { type: 'batch', commands },
-      wallIds: ids.walls,
-      openingIds: ids.openings,
-      floorIds: ids.floors,
-      slabIds: ids.slabs,
-      roofIds: ids.roofs,
-      stairIds: ids.stairs,
-      rampIds: ids.ramps,
-      roomIds: ids.rooms,
-      ceilingIds: ids.ceilings,
-      genericIds: ids.generics,
-      cadIds: ids.cad,
-      columnIds: ids.columns,
-      beamIds: ids.beams,
-      footingIds: ids.footings,
-      railingIds: ids.railings,
-      briseIds: ids.brises,
-      terrainIds: ids.terrains,
-      terrainRegionIds: ids.terrainRegions,
-      lotIds: ids.lots,
-      massIds: ids.masses,
-      componentIds: components?.componentIds ?? [],
-      furnitureIds: furn?.furnitureIds ?? [],
-      plantaIds: ids.plantas,
-      espalhamentoIds: ids.espalhamentos,
-      trepadeiraIds: ids.trepadeiras,
-    };
-  }
-  const components = pasteComponentsCommand(p, clip, levelId, mint);
-  const furn = pasteFurnituresCommand(p, clip, levelId, mint);
-  if (!components && !furn) return null;
-  const only = [...(components ? [components.command] : []), ...(furn ? [furn.command] : [])];
+  if (!r || !ids) return null;
+  const componentIds = r.componentIds?.[levelId] ?? [];
+  const furnitureIds = r.furnitureIds?.[levelId] ?? [];
+  if (idsInPaste(ids) === 0 && furnitureIds.length === 0) return null;
   return {
-    command: only.length === 1 ? only[0]! : { type: 'batch', commands: only },
-    wallIds: [],
-    openingIds: [],
-    floorIds: [],
-    slabIds: [],
-    roofIds: [],
-    stairIds: [],
-    rampIds: [],
-    roomIds: [],
-    ceilingIds: [],
-    genericIds: [],
-    cadIds: [],
-    columnIds: [],
-    beamIds: [],
-    footingIds: [],
-    railingIds: [],
-    briseIds: [],
-    terrainIds: [],
-    terrainRegionIds: [],
-    lotIds: [],
-    massIds: [],
-    componentIds: components?.componentIds ?? [],
-    furnitureIds: furn?.furnitureIds ?? [],
-    plantaIds: [],
-    espalhamentoIds: [],
-    trepadeiraIds: [],
+    command: r.command,
+    wallIds: ids.walls,
+    openingIds: ids.openings,
+    floorIds: ids.floors,
+    slabIds: ids.slabs,
+    roofIds: ids.roofs,
+    stairIds: ids.stairs,
+    rampIds: ids.ramps,
+    roomIds: ids.rooms,
+    ceilingIds: ids.ceilings,
+    genericIds: ids.generics,
+    cadIds: ids.cad,
+    columnIds: ids.columns,
+    beamIds: ids.beams,
+    footingIds: ids.footings,
+    railingIds: ids.railings,
+    briseIds: ids.brises,
+    terrainIds: ids.terrains,
+    terrainRegionIds: ids.terrainRegions,
+    lotIds: ids.lots,
+    massIds: ids.masses,
+    componentIds,
+    furnitureIds,
+    plantaIds: ids.plantas,
+    espalhamentoIds: ids.espalhamentos,
+    trepadeiraIds: ids.trepadeiras,
   };
 }
 

@@ -8,11 +8,12 @@ import type { Project } from '@hestia/model';
  */
 export type Sig = readonly unknown[];
 
-/** Assinatura do modelo: pares campo/referência de todos os campos do projeto exceto `sheets`. */
+/** Assinatura do modelo: pares campo/referência dos campos do projeto que o desenho das vistas lê. */
 export function modelSig(p: Project): Sig {
   const out: unknown[] = [];
   for (const k of Object.keys(p)) {
-    if (k === 'sheets') continue;
+    // `sheets` é desenhado à parte; especificações e notas gerais do preventivo têm assinatura própria por vista.
+    if (k === 'sheets' || k === 'preventivoEspecificacoes' || k === 'preventivoNotasGerais') continue;
     out.push(k, (p as unknown as Record<string, unknown>)[k]);
   }
   return out;

@@ -5,18 +5,22 @@ import {
   familiaDaBiblioteca,
   isComponent,
   makeLevel,
+  makeRoom,
   makeWall,
   type Component,
   type Familia,
   type Project,
+  type Room,
+  type Wall,
 } from '@hestia/model';
 import { resolverComponente } from '@hestia/engine';
 import { clipboardFrom, copyableIds, pasteAlignedCommand } from './clipboard.ts';
 import { pasteAlignedToLevelsCommand } from './pasteLevels/command.ts';
 import { setPasteClip } from './pasteTool.ts';
 import { clickAt, makeEnv, P, tool } from './testEnv.ts';
+import { createTool } from './registry.ts';
 
-const espiao = vi.hoisted(() => ({ corposDoNivel: 0, pegadas: 0, caixasLocais: 0 }));
+const espiao = vi.hoisted(() => ({ corposDoNivel: 0, pegadas: 0, caixasLocais: 0, caixas: 0, resolucoes: 0, malhas: 0 }));
 vi.mock('@hestia/engine', async (orig) => {
   const m = await orig<typeof import('@hestia/engine')>();
   return {
@@ -32,6 +36,18 @@ vi.mock('@hestia/engine', async (orig) => {
     caixaLocalDoComponente: (...a: Parameters<typeof m.caixaLocalDoComponente>) => {
       espiao.caixasLocais++;
       return m.caixaLocalDoComponente(...a);
+    },
+    caixaDoComponente: (...a: Parameters<typeof m.caixaDoComponente>) => {
+      espiao.caixas++;
+      return m.caixaDoComponente(...a);
+    },
+    resolverComponente: (...a: Parameters<typeof m.resolverComponente>) => {
+      espiao.resolucoes++;
+      return m.resolverComponente(...a);
+    },
+    malhaDoComponente: (...a: Parameters<typeof m.malhaDoComponente>) => {
+      espiao.malhas++;
+      return m.malhaDoComponente(...a);
     },
   };
 });
@@ -71,6 +87,15 @@ const comp = (p: Project, id: string): Component => {
 };
 const componentes = (p: Project): Component[] => Object.values(p.elements).filter(isComponent);
 
+function zera(): void {
+  espiao.corposDoNivel = 0;
+  espiao.pegadas = 0;
+  espiao.caixasLocais = 0;
+  espiao.caixas = 0;
+  espiao.resolucoes = 0;
+  espiao.malhas = 0;
+}
+
 describe('elementos novos do preventivo nas ferramentas do Modificar', () => {
   for (const [nome, familiaId, tipoId] of NOVOS) {
     it(`${nome}: mover, girar, espelhar, matriz, copiar, colar, colar em níveis, alinhar e apagar`, () => {
@@ -105,8 +130,8 @@ describe('elementos novos do preventivo nas ferramentas do Modificar', () => {
       expect(comp(ctx.store.project, 'c0').mirrored).toBe(false);
 
       // Matriz linear (3 cópias num só passo)
-      ctx.env.options().arrayKind = 'linear';
-      ctx.env.options().arrayCount = 3;
+      ctx.options.arrayKind = 'linear';
+      ctx.options.arrayCount = 3;
       const antesMatriz = componentes(ctx.store.project).length;
       const matriz = tool('array', ctx.env);
       clickAt(matriz, 1, 2);
@@ -170,35 +195,90 @@ describe('elementos novos do preventivo nas ferramentas do Modificar', () => {
   }
 });
 
-describe('fluidez dos elementos novos do preventivo em projeto grande (300 componentes)', () => {
-  it('selecionar, mover ou inserir um não recalcula os outros; teto de tempo folgado', () => {
-    const ctx = makeEnv(new ProjectStore(createEmptyProject('preventivo-grande')));
-    const ids: string[] = [];
-    for (let i = 0; i < 300; i++) {
-      const [, familiaId, tipoId] = NOVOS[i % NOVOS.length]!;
-      const id = `c${i}`;
-      ids.push(id);
-      novo(ctx, id, familiaId, tipoId, (i % 20) * 2 + 1, Math.floor(i / 20) * 2 + 1);
-    }
+function cenarioGrande(): Ctx {
+  const p = createEmptyProject('preventivo-grande');
+  const familias: Record<string, Familia> = {};
+  for (const [, id] of NOVOS) familias[id] = structuredClone(familiaDaBiblioteca(id)!);
+  p.componentFamilies = familias;
+  p.levels.push(makeLevel({ id: 'lv_1', name: 'Pavimento 2', elevation: 3.2 }));
+  // Paredes e ambientes (metade com piso antiderrapante) somam ao cenário grande.
+  const largura = 90;
+  const altura = 75;
+  const anel = [{ x: 0, y: 0 }, { x: largura, y: 0 }, { x: largura, y: altura }, { x: 0, y: altura }];
+  let order = 1;
+  anel.forEach((a, i) => {
+    p.elements[`w${i}`] = { ...makeWall({ id: `w${i}`, typeId: 'wt_alv14', levelId: 'lv_0', a, b: anel[(i + 1) % 4]!, locationLine: 'finishInterior' }), order: order++ } as Wall;
+  });
+  p.levels[0]!.roomSeparators = [
+    ...Array.from({ length: 5 }, (_, i) => ({ id: `sv${i}`, a: { x: (i + 1) * 15, y: 0 }, b: { x: (i + 1) * 15, y: altura } })),
+    ...Array.from({ length: 4 }, (_, i) => ({ id: `sh${i}`, a: { x: 0, y: (i + 1) * 15 }, b: { x: largura, y: (i + 1) * 15 } })),
+  ];
+  for (let i = 0; i < 30; i++) {
+    const col = i % 6;
+    const row = Math.floor(i / 6);
+    p.elements[`r${i}`] = {
+      ...makeRoom({ id: `r${i}`, levelId: 'lv_0', name: `Sala ${i}`, number: String(i), point: { x: col * 15 + 7, y: row * 15 + 7 } }),
+      order: order++,
+      ...(i % 2 === 0 ? { pisoAntiderrapante: 'Classe 2' } : {}),
+    } as Room;
+  }
+  for (let i = 0; i < 300; i++) {
+    const [, familiaId, tipoId] = NOVOS[i % NOVOS.length]!;
+    p.elements[`c${i}`] = {
+      id: `c${i}`, kind: 'component', familyId: familiaId, typeId: tipoId, levelId: 'lv_0',
+      order: order++, x: (i % 20) * 2 + 1, y: Math.floor(i / 20) * 2 + 1, z: 0, rotation: 0, mirrored: false, mark: `c${i}`,
+    };
+  }
+  return makeEnv(new ProjectStore(p));
+}
+describe('fluidez dos elementos novos do preventivo em projeto grande (300 componentes + paredes e ambientes)', () => {
+  it('selecionar, ativar/desativar ferramenta, mover ou inserir um não recalcula os outros; teto de tempo folgado', () => {
+    const ctx = cenarioGrande();
+    const ids = Array.from({ length: 300 }, (_, i) => `c${i}`);
     const select = tool('select', ctx.env);
-    // Aquece o índice espacial e a pegada de c0 e c1.
+    // Aquece o índice espacial e a pegada dos componentes.
     for (let k = 0; k < 5; k++) select.move(P(1 + k * 0.01, 1));
     select.move(P(3, 1));
-    const referencias = new Map(ids.map((id) => [id, resolverComponente(ctx.store.project, comp(ctx.store.project, id))]));
 
-    espiao.pegadas = 0;
-    espiao.caixasLocais = 0;
+    zera();
     const tSel = performance.now();
     for (let k = 0; k < 20; k++) select.move(P(1 + (k % 5) * 0.01, 1));
     expect(espiao.pegadas).toBe(0);
     expect(espiao.caixasLocais).toBe(0);
     expect(performance.now() - tSel).toBeLessThan(2000);
 
+    // Ativar e desativar as ferramentas do Modificar não recalculam a geometria dos componentes.
+    ctx.env.setSelection(['c0']);
+    zera();
+    for (const id of ['move', 'copy', 'rotate', 'mirror', 'array', 'align'] as const) {
+      const t = createTool(id, ctx.env);
+      t.start();
+      t.cancel?.();
+    }
+    expect(espiao.pegadas).toBe(0);
+    expect(espiao.caixas).toBe(0);
+    expect(espiao.caixasLocais).toBe(0);
+
+    // Selecionar os componentes pelo clique e pela janela usa o índice espacial, sem refazer pegada.
+    ctx.env.setSelection([]);
+    zera();
+    select.move(P(1.2, 1.1));
+    select.down!(P(1.2, 1.1));
+    select.up!(P(1.2, 1.1));
+    expect(ctx.sel()).toContain('c0');
+    select.move(P(0.5, 0.5));
+    select.down!(P(0.5, 0.5));
+    select.drag!(P(4.5, 2.5));
+    select.up!(P(4.5, 2.5));
+    expect(ctx.sel()).toContain('c0');
+    expect(ctx.sel()).toContain('c1');
+    expect(espiao.pegadas).toBe(0);
+
     // Mover c0: só ele muda; a resolução dos outros 299 continua a mesma e o arrasto lê o entorno uma vez.
     ctx.env.setSelection(['c0']);
     const outrosAntes = ids.slice(1).map((id) => structuredClone(comp(ctx.store.project, id)));
-    espiao.corposDoNivel = 0;
-    espiao.pegadas = 0;
+    const referencias = new Map(ids.map((id) => [id, resolverComponente(ctx.store.project, comp(ctx.store.project, id))]));
+    zera();
     const tMove = performance.now();
     const mover = tool('move', ctx.env);
     clickAt(mover, 1, 1);
@@ -216,27 +296,18 @@ describe('fluidez dos elementos novos do preventivo em projeto grande (300 compo
     expect(msMove).toBeLessThan(4000);
 
     // Selecionar outro depois de mover usa a pegada em cache: só o movido tem caixa nova; o segundo gesto não recalcula nada.
-    espiao.pegadas = 0;
-    espiao.caixasLocais = 0;
+    zera();
     select.move(P(3, 1));
     expect(espiao.pegadas).toBe(0);
     expect(espiao.caixasLocais).toBe(1);
-    espiao.pegadas = 0;
-    espiao.caixasLocais = 0;
+    zera();
     select.move(P(3, 1));
     expect(espiao.pegadas).toBe(0);
     expect(espiao.caixasLocais).toBe(0);
 
     // Inserir um componente novo: só ele é preparado; os 300 anteriores não são recalculados.
-    espiao.pegadas = 0;
-    espiao.caixasLocais = 0;
-    ctx.store.exec({
-      type: 'addComponent',
-      component: {
-        id: 'cNovo', kind: 'component', familyId: 'fam_inc_abrigo_gas', typeId: 'gas2', levelId: 'lv_0',
-        x: 50, y: 50, z: 0, rotation: 0, mirrored: false, mark: 'cNovo',
-      },
-    });
+    zera();
+    novo(ctx, 'cNovo', 'fam_inc_abrigo_gas', 'gas2', 50, 50);
     select.move(P(3, 1));
     expect(espiao.caixasLocais).toBeLessThanOrEqual(1);
     expect(espiao.pegadas).toBe(0);
@@ -247,5 +318,135 @@ describe('fluidez dos elementos novos do preventivo em projeto grande (300 compo
     expect(comp(ctx.store.project, 'c0')).toEqual(depoisDoMove);
     ctx.store.undo();
     expect(comp(ctx.store.project, 'c0')).toMatchObject({ x: 1, y: 1 });
+
+    // Desfazer/refazer não refazem a resolução dos outros componentes.
+    ctx.store.undo();
+    ctx.store.redo();
+    expect(comp(ctx.store.project, 'c0')).toEqual(depoisDoMove);
+  }, 60_000);
+
+  it('cada ferramenta do Modificar no cenário grande altera só o alvo e não toca nos outros 299', () => {
+    const ctx = cenarioGrande();
+    const s = ctx.store;
+    s.exec({ type: 'addWall', wall: makeWall({ id: 'wAlt', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: -1, y: 3 }, b: { x: 90, y: 3 } }) as Wall });
+    const select = tool('select', ctx.env);
+    select.move(P(3, 1));
+    select.move(P(1.2, 1.1));
+    const idsAntes = Object.keys(s.project.elements).filter((id) => id !== 'c0');
+    const referencias = new Map(Array.from({ length: 300 }, (_, i) => [`c${i}`, resolverComponente(s.project, comp(s.project, `c${i}`))]));
+    const tempos: Array<[string, number]> = [];
+
+    const medir = (nome: string, f: () => void): { novos: string[]; c0Mudou: boolean } => {
+      const antes = s.project;
+      zera();
+      const t0 = performance.now();
+      f();
+      tempos.push([nome, performance.now() - t0]);
+      const depois = s.project;
+      for (const id of idsAntes) expect(depois.elements[id], `${nome}: ${id}`).toBe(antes.elements[id]);
+      const novos = Object.keys(depois.elements).filter((id) => !(id in antes.elements));
+      return { novos, c0Mudou: depois.elements.c0 !== antes.elements.c0 };
+    };
+
+    // Mover
+    ctx.env.setSelection(['c0']);
+    let r = medir('mover', () => {
+      const t = tool('move', ctx.env);
+      clickAt(t, 1, 1);
+      clickAt(t, 1.5, 1.5);
+    });
+    expect(r.c0Mudou).toBe(true);
+    expect(r.novos).toEqual([]);
+    s.undo();
+
+    // Copiar (ferramenta)
+    ctx.env.setSelection(['c0']);
+    r = medir('copiar', () => {
+      const t = tool('copy', ctx.env);
+      clickAt(t, 1, 1);
+      clickAt(t, 3, 1);
+    });
+    expect(r.novos).toHaveLength(1);
+    s.undo();
+
+    // Rotacionar
+    ctx.env.setSelection(['c0']);
+    r = medir('rotacionar', () => {
+      const t = tool('rotate', ctx.env);
+      clickAt(t, 0, 0);
+      clickAt(t, 1, 0);
+      expect(t.type?.('90')).toBe(true);
+    });
+    expect(r.c0Mudou).toBe(true);
+    expect(r.novos).toEqual([]);
+    s.undo();
+
+    // Espelhar
+    ctx.env.setSelection(['c0']);
+    r = medir('espelhar', () => {
+      const t = tool('mirror', ctx.env);
+      clickAt(t, 0, 0);
+      clickAt(t, 0, 1);
+    });
+    expect(r.c0Mudou).toBe(true);
+    expect(r.novos).toEqual([]);
+    s.undo();
+
+    // Matriz (3 cópias num passo)
+    ctx.env.setSelection(['c0']);
+    ctx.options.arrayKind = 'linear';
+    ctx.options.arrayCount = 3;
+    r = medir('matriz', () => {
+      const t = tool('array', ctx.env);
+      clickAt(t, 1, 1);
+      clickAt(t, 3, 1);
+    });
+    expect(r.novos).toHaveLength(2);
+    s.undo();
+
+    // Alinhar à parede (eixo y = 3)
+    ctx.env.setSelection(['c0']);
+    ctx.env.options().alignPrefer = 'eixos';
+    r = medir('alinhar', () => {
+      const t = tool('align', ctx.env);
+      clickAt(t, 20, 3);
+      clickAt(t, 1, 1);
+    });
+    expect(r.c0Mudou).toBe(true);
+    expect(r.novos).toEqual([]);
+    expect(comp(s.project, 'c0').y).toBeCloseTo(3, 6);
+    s.undo();
+
+    // Colar no mesmo nível
+    const clip = clipboardFrom(s.project, ['c0'])!;
+    setPasteClip(clip);
+    r = medir('colar', () => {
+      const t = tool('paste', ctx.env);
+      t.move(P(8, 8));
+      t.click(P(8, 8));
+    });
+    expect(r.novos).toHaveLength(1);
+    s.undo();
+
+    // Colar em níveis
+    r = medir('colar em níveis', () => {
+      const multi = pasteAlignedToLevelsCommand(s.project, clip, ['lv_1'])!;
+      expect(multi.componentIds?.lv_1).toHaveLength(1);
+      s.exec(multi.command);
+    });
+    expect(r.novos).toHaveLength(1);
+    s.undo();
+
+    // Excluir
+    r = medir('excluir', () => s.exec({ type: 'deleteElements', ids: ['c0'] }));
+    expect(r.novos).toEqual([]);
+    expect(s.project.elements.c0).toBeUndefined();
+    s.undo();
+    expect(isComponent(s.project.elements.c0)).toBe(true);
+
+    for (let i = 1; i < 300; i++) expect(resolverComponente(s.project, comp(s.project, `c${i}`))).toBe(referencias.get(`c${i}`));
+    for (const [nome, ms] of tempos) expect(ms, nome).toBeLessThan(1500);
+    // units-ok: medida de diagnóstico do teste de fluidez (ms)
+    console.log(`[fluidez] Modificar 300 componentes: ${tempos.map(([n, ms]) => `${n} ${ms.toFixed(1)} ms`).join(', ')}`);
   }, 60_000);
 });

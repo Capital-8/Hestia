@@ -68,8 +68,17 @@ export function cachedViewportParts(
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
   const key = viewportPartsKey(v, lang);
-  // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
-  if (v.view.kind === 'detalhePreventivo') sig = SEM_MODELO;
+  // Assinatura por vista: o que a vista lê do projeto, sem invalidar as demais tabelas/vistas irmãs.
+  if (v.view.kind === 'detalhePreventivo') {
+    // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
+    sig = SEM_MODELO;
+  } else if (v.view.kind === 'preventivoTable') {
+    // Só a especificação do equipamento dessa tabela importa (editar outra tabela não a refaz).
+    sig = [p.preventivoEspecificacoes?.[v.view.equipamento] ?? null];
+  } else if (v.view.kind === 'preventivoNotes') {
+    // Só as notas gerais importam (editar o modelo ou uma especificação não refaz as notas).
+    sig = [p.preventivoNotasGerais ?? null];
+  }
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };
