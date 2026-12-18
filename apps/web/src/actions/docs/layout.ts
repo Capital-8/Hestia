@@ -37,6 +37,8 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   unifilar: { w: 160, h: 110 },
   section: { w: 180, h: 100 },
   familyDetail: { w: 180, h: 130 },
+  detalhePreventivo: { w: 180, h: 130 },
+  planoEmergencia: { w: 250, h: 170 },
   '3d': { w: 180, h: 130 },
   freeText: { w: 80, h: 30 },
   freeImage: { w: 50, h: 50 },

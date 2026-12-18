@@ -2894,5 +2894,53 @@
     "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
     "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
     "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
+  },
+  {
+    "pt": "Plano e detalhes na prancha",
+    "es": "Plano y detalles en la lámina",
+    "de": "Plan und Details auf dem Plan",
+    "fr": "Plan et détails sur la planche",
+    "it": "Piano e dettagli sulla tavola",
+    "pl": "Plan i detale na arkuszu"
+  },
+  {
+    "pt": "Abre a lista de vistas da prancha aberta, com o plano de emergência do nível e os detalhes construtivos do preventivo.",
+    "es": "Abre la lista de vistas de la lámina abierta, con el plano de emergencia del nivel y los detalles constructivos de prevención.",
+    "de": "Öffnet die Ansichtsliste des geöffneten Plans mit dem Fluchtplan des Geschosses und den Konstruktionsdetails des Brandschutzes.",
+    "fr": "Ouvre la liste des vues de la planche ouverte, avec le plan d’évacuation du niveau et les détails constructifs de prévention incendie.",
+    "it": "Apre l’elenco delle viste della tavola aperta, con il piano di emergenza del livello e i dettagli costruttivi antincendio.",
+    "pl": "Otwiera listę widoków otwartego arkusza z planem ewakuacji kondygnacji i detalami konstrukcyjnymi ochrony przeciwpożarowej."
+  },
+  {
+    "pt": "Você está aqui",
+    "es": "Usted está aquí",
+    "de": "Sie sind hier",
+    "fr": "Vous êtes ici",
+    "it": "Voi siete qui",
+    "pl": "Jesteś tutaj"
+  },
+  {
+    "pt": "Coloca a placa \"Você está aqui\" na parede. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.",
+    "es": "Coloca el cartel \"Usted está aquí\" en la pared. Clic para ubicar, R gira, Esc cancela. Aparece en el plano de emergencia.",
+    "de": "Setzt das Schild \"Sie sind hier\" an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab. Erscheint im Fluchtplan.",
+    "fr": "Pose le panneau \"Vous êtes ici\" sur le mur. Cliquez pour placer, R pivote, Échap annule. Apparaît dans le plan d’évacuation.",
+    "it": "Posiziona il cartello \"Voi siete qui\" sulla parete. Clic per posizionare, R ruota, Esc annulla. Compare nel piano di emergenza.",
+    "pl": "Umieszcza tablicę \"Jesteś tutaj\" na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje. Pojawia się na planie ewakuacji."
+  },
+  {
+    "pt": "Ponto de encontro",
+    "es": "Punto de encuentro",
+    "de": "Sammelstelle",
+    "fr": "Point de rassemblement",
+    "it": "Punto di raccolta",
+    "pl": "Miejsce zbiórki"
+  },
+  {
+    "pt": "Coloca o ponto de encontro no nível. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.",
+    "es": "Coloca el punto de encuentro en el nivel. Clic para ubicar, R gira, Esc cancela. Aparece en el plano de emergencia.",
+    "de": "Setzt die Sammelstelle im Geschoss. Klicken zum Platzieren, R dreht, Esc bricht ab. Erscheint im Fluchtplan.",
+    "fr": "Place le point de rassemblement dans le niveau. Cliquez pour placer, R pivote, Échap annule. Apparaît dans le plan d’évacuation.",
+    "it": "Posiziona il punto di raccolta nel livello. Clic per posizionare, R ruota, Esc annulla. Compare nel piano di emergenza.",
+    "pl": "Umieszcza miejsce zbiórki na kondygnacji. Kliknij, aby ustawić, R obraca, Esc anuluje. Pojawia się na planie ewakuacji."
   }
 ]

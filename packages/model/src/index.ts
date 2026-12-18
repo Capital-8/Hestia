@@ -150,6 +150,7 @@ export * from './dimensionRefs.ts';
 export * from './sectionView.ts';
 export * from './annotations.ts';
 export * from './sheet.ts';
+export * from './detalhesPreventivo.ts';
 export * from './sheetCommands.ts';
 export * from './stamp.ts';
 export * from './view3dPoints.ts';

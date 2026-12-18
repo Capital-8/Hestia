@@ -92,9 +92,10 @@ function comTonsOcultos(base: ReadonlySet<Id> | undefined, ocultosDoTom: Readonl
 /**
  * Planta de um nível na escala da vista, centrada no conteúdo do nível. `planId` (decisão 0060 §6): planta de disciplina
  * do nível, com os gráficos, a ocultação e as anotações dela; ausente ou que não resolve neste nível = planta padrão
- * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes.
+ * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
+ * elementos a esconder só neste desenho (o plano de emergência troca os equipamentos por pictogramas).
  */
-export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id): ViewportParts {
+export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: Lang = 'pt', planId?: Id, ocultosExtras?: ReadonlySet<Id>): ViewportParts {
   prepararKernelEmNode();
   const level = p.levels.find((l) => l.id === levelId);
   if (!level) return emptyParts();
@@ -107,10 +108,13 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
   const m = viewMappingOf(vp, centre);
   // A planta de disciplina é dona das anotações dela; a padrão usa as do nível, com as separações de ambiente.
   const oculto = comTonsOcultos(
-    ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
-      pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
+    comTonsOcultos(
+      ocultosNaPrancha(p, planHiddenOf(p, levelId, pid), () =>
+        pv ? planAnnotationIds(pv) : [...planAnnotationIds({ annotations: annotationsOfLevel(p, levelId) }), ...(level.roomSeparators ?? []).map((r) => r.id)],
+      ),
+      tons.hidden,
     ),
-    tons.hidden,
+    ocultosExtras ?? new Set<Id>(),
   );
   const list = buildPlanDrawListPapel({
     project: pp,

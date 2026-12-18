@@ -11,9 +11,12 @@ function projetoComVistas(): ProjectStore {
   return s;
 }
 
+/** Os grupos de sempre (os do preventivo têm testes próprios em detalhesPreventivoAcoes.test.ts). */
+const semPreventivo = (p: Parameters<typeof gruposDeVistas>[0]) => gruposDeVistas(p, 'pt').filter((g) => !g.tipo.startsWith('preventivo'));
+
 describe('vistas da janela Inserir vistas: grupos', () => {
   it('agrupa em plantas, cortes, elevações e 3D, nessa ordem, com nomes legíveis', () => {
-    const grupos = gruposDeVistas(projetoComVistas().project, 'pt');
+    const grupos = semPreventivo(projetoComVistas().project);
     expect(grupos.map((g) => g.titulo)).toEqual(['Plantas', 'Cortes', 'Elevações', 'Modelo 3D']);
     expect(grupos.map((g) => g.fontes.map((f) => f.label))).toEqual([
       ['Térreo', 'Pavimento 2'],
@@ -24,17 +27,17 @@ describe('vistas da janela Inserir vistas: grupos', () => {
   });
 
   it('as chaves seguem o formato da marcação: plan:, section:, 3d:<ponto> e 3d', () => {
-    const fontes = gruposDeVistas(projetoComVistas().project, 'pt').flatMap((g) => g.fontes);
+    const fontes = semPreventivo(projetoComVistas().project).flatMap((g) => g.fontes);
     expect(fontes.map((f) => f.key)).toEqual(['plan:lv_0', 'plan:lv_1', 'section:sec_a', 'section:el_s', '3d:v3d_fachada', '3d']);
   });
 
   it('projeto sem cortes nem elevações: esses grupos não aparecem', () => {
-    const grupos = gruposDeVistas(new ProjectStore(createEmptyProject()).project, 'pt');
+    const grupos = semPreventivo(new ProjectStore(createEmptyProject()).project);
     expect(grupos.map((g) => g.titulo)).toEqual(['Plantas', 'Modelo 3D']);
   });
 
   it('a lista achatada põe o título antes das vistas de cada grupo', () => {
-    const linhas = linhasDeVistas(gruposDeVistas(projetoComVistas().project, 'pt'));
+    const linhas = linhasDeVistas(semPreventivo(projetoComVistas().project));
     expect(linhas.length).toBe(4 + 6);
     expect(linhas[0]).toEqual({ kind: 'grupo', titulo: 'Plantas' });
     expect(linhas[1]).toEqual({ kind: 'vista', fonte: { key: 'plan:lv_0', label: 'Térreo', view: { kind: 'plan', levelId: 'lv_0' } } });

@@ -21,6 +21,8 @@ export interface CachedParts {
 }
 
 const partsCache = new SigCache<CachedParts>(48);
+/** Assinatura fixa das vistas que não dependem do modelo. */
+const SEM_MODELO: Sig = [];
 const sectionCache = new SigCache<SectionResult>(24);
 
 /** Contadores para testes e medição. */
@@ -66,6 +68,8 @@ export function cachedViewportParts(
 ): { parts: ViewportParts; shift: SheetPoint } {
   if (!cacheable(v.view)) return { parts: compute(), shift: { x: 0, y: 0 } };
   const key = viewportPartsKey(v, lang);
+  // O detalhe construtivo do preventivo é desenho puro (valores da própria vista): editar o modelo não o invalida.
+  if (v.view.kind === 'detalhePreventivo') sig = SEM_MODELO;
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };

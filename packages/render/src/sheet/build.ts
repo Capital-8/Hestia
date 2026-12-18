@@ -7,6 +7,8 @@ import { mepSheetPartsOf } from './mepTables.ts';
 import { tabelaDimensionamentoHidraulicoPartsOf } from './dimensionamentoHidraulico.ts';
 import { unifilarPartsOf } from './unifilar.ts';
 import { familyDetailPartsOf } from './familyDetail.ts';
+import { detalhePreventivoPartsOf } from './preventivo/detalhes.ts';
+import { planoEmergenciaPartsOf } from './preventivo/planoEmergencia.ts';
 import { vista3dParts } from './vista3d.ts';
 import { freeImageParts, freeTextParts } from './freeItems.ts';
 import { scheduleTablePartsOf } from './scheduleTables.ts';
@@ -39,6 +41,10 @@ function partsOfViewport(p: Project, v: SheetViewport, lang: Lang): ViewportPart
       return sectionPartsOf(p, v.view.sectionId, v, lang);
     case 'familyDetail':
       return familyDetailPartsOf(p, v);
+    case 'detalhePreventivo':
+      return detalhePreventivoPartsOf(p, v, lang);
+    case 'planoEmergencia':
+      return planoEmergenciaPartsOf(p, v, lang);
     case '3d':
       return vista3dParts(p, v);
     case 'freeText':

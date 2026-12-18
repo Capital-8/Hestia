@@ -1,4 +1,5 @@
 import { conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { useUi } from '../../../editor/state.ts';
 import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -112,10 +113,37 @@ export const incendioActions = {
     hint: t('Lista central ausente, acionador longe da saída, blocos de emergência afastados, ambiente da rota sem bloco e dispositivo fora de circuito. Só confere; não sugere posições.', 'Lists missing control panel, call point far from the exit, emergency units too far apart, route rooms without a unit and devices outside a circuit. It only checks; it does not suggest positions.'),
     run: () => { conferirPreventivo('alarme'); },
   },
+  // 0.3.1: plano de emergência e detalhes construtivos do preventivo (vistas de prancha) e os dois marcadores do plano
+  incPlanoEmergencia: {
+    label: t('Plano e detalhes na prancha', 'Plan and details on sheet'),
+    icon: 'plan',
+    hint: t('Abre a lista de vistas da prancha aberta, com o plano de emergência do nível e os detalhes construtivos do preventivo.', 'Opens the view list of the open sheet, with the level\'s emergency plan and the fire-protection construction details.'),
+    run: () => {
+      const s = useUi.getState();
+      if (s.view !== 'sheet' || !s.sheetId) {
+        useUi.setState({ status: { key: 'shr_status_open_sheet_first' } });
+        return;
+      }
+      useUi.setState({ dialog: 'addView', dialogArg: s.sheetId });
+    },
+  },
+  incVoceAqui: {
+    label: t('Você está aqui', 'You are here'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca a placa "Você está aqui" na parede. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.', 'Places the "You are here" sign on the wall. Click to place, R rotates, Esc cancels. It appears on the emergency plan.'),
+    run: () => { iniciarDispositivoDeAlarme('fam_inc_voce_aqui'); },
+  },
+  incPontoEncontro: {
+    label: t('Ponto de encontro', 'Assembly point'),
+    icon: 'mepEquipamento',
+    hint: t('Coloca o ponto de encontro no nível. Clique para posicionar, R gira, Esc cancela. Aparece no plano de emergência.', 'Places the assembly point on the level. Click to place, R rotates, Esc cancels. It appears on the emergency plan.'),
+    run: () => { iniciarDispositivoDeAlarme('fam_inc_ponto_encontro'); },
+  },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incConferirRotas'
   | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
-  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme',
+  | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
+  | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro',
   ActionDef
 >;
