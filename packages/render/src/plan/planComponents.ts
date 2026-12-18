@@ -1,6 +1,6 @@
 import type { MultiPolygon, Ring } from '@hestia/geom';
 import { caixaDoComponente, componenteAtravessaCota, montarArvoreSistemas, nosSemPeca, pecaNaPlanta, pegadaDoComponente, resolverComponente, secoesDoComponenteNoZ, type DetalhePlanta, type NoArvore, type PecaResolvida } from '@hestia/engine';
-import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Project } from '@hestia/model';
+import { algumaEtiquetaLigada, familiaDoComponente, levelElevation, type Component, type Lang, type Project } from '@hestia/model';
 import { mix } from './color.ts';
 import { aneisDosCorpos, anelDaPecaEmPlanta, anelRetangulo, corDoPapel, corDosCorpos, pontoNoMundo } from './planComponentsGeo.ts';
 import { aneisDasPecas, desenharPecasEmPlanta } from './planComponentsPecas.ts';
@@ -13,7 +13,7 @@ import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosPlacaDoComponente, ehFamiliaPlacaParametrica, vaoDaPortaDaPlaca } from '@hestia/model';
-import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, itensLegendaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
+import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
 
@@ -304,6 +304,76 @@ function desenharProjecaoDoComponente(p: Project, c: Component, zNivel: number, 
   }
 }
 
+interface ResultadoChamadaPlanta {
+  fills: FillOp[];
+  strokes: StrokeOp[];
+  labels: LabelOp[];
+}
+
+/** Cache por instância e opções: mover/redesenhar outro item reaproveita a chamada já montada. */
+const CACHE_CHAMADA_PLANTA = new WeakMap<Component, { familias: unknown; cota: number; porChave: Map<string, ResultadoChamadaPlanta> }>();
+const TETO_CACHE_CHAMADA_PLANTA = 8;
+const estatisticasChamada = { calculos: 0, acertos: 0 };
+
+/** Contadores para os testes de fluidez: chamadas numeradas efetivamente montadas na planta. */
+export function estatisticasChamadaPreventivaPlanta(): { calculos: number; acertos: number } {
+  return { ...estatisticasChamada };
+}
+
+export function zerarEstatisticasChamadaPreventivaPlanta(): void {
+  estatisticasChamada.calculos = 0;
+  estatisticasChamada.acertos = 0;
+}
+
+function chamadaPreventivaEmCache(
+  p: Project,
+  e: Component,
+  lang: Lang,
+  escala: number,
+  numero: number,
+  theme: PlanTheme,
+): ResultadoChamadaPlanta {
+  const familias = p.componentFamilies;
+  const cota = levelElevation(p, e.levelId);
+  const chave = `${lang}|${escala}|${numero}|${theme.ink}`;
+  const guardado = CACHE_CHAMADA_PLANTA.get(e);
+  if (guardado && guardado.familias === familias && guardado.cota === cota) {
+    const entrada = guardado.porChave.get(chave);
+    if (entrada) {
+      estatisticasChamada.acertos += 1;
+      return entrada;
+    }
+  }
+  estatisticasChamada.calculos += 1;
+  const res = resolverComponente(p, e);
+  const caixa = caixaDoComponente(p, e, res);
+  const ancora: [number, number] = caixa
+    ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
+    : [e.x, e.y];
+  const familia = familias?.[e.familyId];
+  const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
+  const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
+  const chamada = desenharChamadaPreventivo(e, {
+    ancora,
+    escala,
+    numero,
+    lang,
+    corTinta: theme.ink,
+    anotacao,
+  });
+  const resultado = chamadaPreventivoEmPlanta(chamada, { escala, theme });
+  const porChave = guardado && guardado.familias === familias && guardado.cota === cota ? guardado.porChave : new Map<string, ResultadoChamadaPlanta>();
+  if (!guardado || guardado.familias !== familias || guardado.cota !== cota) {
+    CACHE_CHAMADA_PLANTA.set(e, { familias, cota, porChave });
+  }
+  porChave.set(chave, resultado);
+  if (porChave.size > TETO_CACHE_CHAMADA_PLANTA) {
+    const maisAntiga = porChave.keys().next().value;
+    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+  }
+  return resultado;
+}
+
 /** Gera fills, strokes e textos (símbolos) de todos os componentes visíveis do nível para `build.ts`. */
 export function componentsPlanOps(
   p: Project,
@@ -327,9 +397,7 @@ export function componentsPlanOps(
   // Legenda numerada única: o mesmo número vale para a chamada na planta, a legenda e o quantitativo (placas inclusas).
   const lang = tubo.lang ?? p.lang ?? 'pt';
   const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
-  const numeros = new Map<string, number>();
-  const itensLegenda = itensLegendaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
-  for (const item of itensLegenda) for (const id of item.componentes) numeros.set(id, item.numero);
+  const numeros = numerosChamadaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
@@ -359,22 +427,7 @@ export function componentsPlanOps(
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
-        const res = resolverComponente(p, e);
-        const caixa = caixaDoComponente(p, e, res);
-        const ancora: [number, number] = caixa
-          ? [(caixa.min[0] + caixa.max[0]) / 2, (caixa.min[1] + caixa.max[1]) / 2]
-          : [e.x, e.y];
-        const dadosEmerg = familia ? dadosAnotacaoEmergencia(familia, res.env, lang) : null;
-        const anotacao = dadosEmerg && dadosEmerg.mostrar ? textoAnotacaoEmergencia(dadosEmerg, lang) : null;
-        const chamada = desenharChamadaPreventivo(e, {
-          ancora,
-          escala,
-          numero: numeros.get(e.id) ?? 1,
-          lang,
-          corTinta: theme.ink,
-          anotacao,
-        });
-        const ops = chamadaPreventivoEmPlanta(chamada, { escala, theme });
+        const ops = chamadaPreventivaEmCache(p, e, lang, escala, numeros.get(e.id) ?? 1, theme);
         fills.push(...ops.fills);
         strokes.push(...ops.strokes);
         labels.push(...ops.labels);

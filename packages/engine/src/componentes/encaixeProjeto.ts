@@ -2,10 +2,16 @@ import type { Component, Id, Project } from '@hestia/model';
 import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelElevation, wallThicknessOf, wallType, wallsOnLevel } from '@hestia/model';
 import { resolverComponente } from './instancia.ts';
 import type { CaixaLocal, Corpo, FaceDeParede } from './encaixeTipos.ts';
+import type { ResolucaoFamilia } from './pecas.ts';
+
+/** Caixa local por resolução (família, tipo e valores): mover, girar ou espelhar não refaz o cálculo. */
+const CAIXAS_LOCAIS_POR_RESOLUCAO = new WeakMap<ResolucaoFamilia, { caixa: CaixaLocal | null }>();
+const CAIXAS_LOCAIS_POR_COMPONENTE = new WeakMap<Component, { resolucao: ResolucaoFamilia; caixa: CaixaLocal | null }>();
 
 /**
  * Caixa do componente no sistema LOCAL (m): envolvente das peças não vazias resolvidas (`resolverComponente`), sem a transformação da
- * pose. Inclui o que sobra à frente (portas). `null` sem peças.
+ * pose. Inclui o que sobra à frente (portas). `null` sem peças. Memoizada por resolução/componente: a caixa local não
+ * depende da posição nem do giro.
  */
 export function caixaLocalDoComponente(p: Project, c: Component): CaixaLocal | null {
   const familia = p.componentFamilies?.[c.familyId];
@@ -13,21 +19,30 @@ export function caixaLocalDoComponente(p: Project, c: Component): CaixaLocal | n
     const placa = caixaLocalDaPlaca(familia!, c);
     if (placa) return placa;
   }
-  const { pecas } = resolverComponente(p, c);
-  let encontrou = false;
-  const min: [number, number, number] = [Infinity, Infinity, Infinity];
-  const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
-  for (const peca of pecas) {
-    if (peca.vazio) continue;
-    encontrou = true;
-    for (let i = 0; i < 3; i++) {
-      const inicio = peca.origem[i]!;
-      const fim = inicio + peca.extensao[i]!;
-      if (inicio < min[i]!) min[i] = inicio;
-      if (fim > max[i]!) max[i] = fim;
+  const resolucao = resolverComponente(p, c);
+  const guardadaNoComponente = CAIXAS_LOCAIS_POR_COMPONENTE.get(c);
+  if (guardadaNoComponente && guardadaNoComponente.resolucao === resolucao) return guardadaNoComponente.caixa;
+  let guardada = CAIXAS_LOCAIS_POR_RESOLUCAO.get(resolucao);
+  if (!guardada) {
+    const { pecas } = resolucao;
+    let encontrou = false;
+    const min: [number, number, number] = [Infinity, Infinity, Infinity];
+    const max: [number, number, number] = [-Infinity, -Infinity, -Infinity];
+    for (const peca of pecas) {
+      if (peca.vazio) continue;
+      encontrou = true;
+      for (let i = 0; i < 3; i++) {
+        const inicio = peca.origem[i]!;
+        const fim = inicio + peca.extensao[i]!;
+        if (inicio < min[i]!) min[i] = inicio;
+        if (fim > max[i]!) max[i] = fim;
+      }
     }
+    guardada = { caixa: encontrou ? { min, max } : null };
+    CAIXAS_LOCAIS_POR_RESOLUCAO.set(resolucao, guardada);
   }
-  return encontrou ? { min, max } : null;
+  CAIXAS_LOCAIS_POR_COMPONENTE.set(c, { resolucao, caixa: guardada.caixa });
+  return guardada.caixa;
 }
 
 /**

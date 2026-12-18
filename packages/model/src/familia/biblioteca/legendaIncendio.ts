@@ -76,18 +76,59 @@ function componentesOrdenados(p: Project, levelId?: Id): Component[] {
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
 }
 
-/**
- * Legenda numerada única do preventivo: uma linha por família presente (na ordem de `LEGENDA_INCENDIO`, sem as placas) e
- * uma linha por combinação de placa, numeradas em sequência 1..N. Sem duplicar números entre itens e placas.
- */
-export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ItemLegendaPreventivo[] {
+interface EntradaLegendaCache {
+  familias: unknown;
+  itens: ItemLegendaPreventivo[];
+  porComponente: Map<Id, number>;
+}
+interface EntradaQuantitativoCache {
+  familias: unknown;
+  linhas: LinhaQuantitativoPreventivo[];
+}
+
+/** Cache por versão do projeto (referência imutável de `elements`) e opções: redesenhar/mover a vista não renumera. */
+const CACHE_LEGENDA_PREVENTIVO = new WeakMap<object, Map<string, EntradaLegendaCache>>();
+const CACHE_QUANTITATIVO_PREVENTIVO = new WeakMap<object, Map<string, EntradaQuantitativoCache>>();
+const estatisticasPreventivo = { calculos: 0, acertos: 0, quantitativos: 0, acertosQuantitativo: 0 };
+
+/** Contadores para os testes de fluidez: legendas e quantitativos efetivamente calculados. */
+export function estatisticasLegendaPreventivo(): { calculos: number; acertos: number; quantitativos: number; acertosQuantitativo: number } {
+  return { ...estatisticasPreventivo };
+}
+
+export function zerarEstatisticasLegendaPreventivo(): void {
+  estatisticasPreventivo.calculos = 0;
+  estatisticasPreventivo.acertos = 0;
+  estatisticasPreventivo.quantitativos = 0;
+  estatisticasPreventivo.acertosQuantitativo = 0;
+}
+
+function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): EntradaLegendaCache {
   const lang = opcoes.lang ?? p.lang ?? 'pt';
+  const chave = `${opcoes.levelId ?? ''}|${opcoes.planId ?? ''}|${lang}|${p.lang ?? ''}`;
+  let porChave = CACHE_LEGENDA_PREVENTIVO.get(p.elements);
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_LEGENDA_PREVENTIVO.set(p.elements, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada && guardada.familias === p.componentFamilies) {
+    estatisticasPreventivo.acertos += 1;
+    return guardada;
+  }
+  estatisticasPreventivo.calculos += 1;
   const componentes = componentesOrdenados(p, opcoes.levelId);
+  const porFamilia = new Map<string, Id[]>();
+  for (const c of componentes) {
+    const lista = porFamilia.get(c.familyId);
+    if (lista) lista.push(c.id);
+    else porFamilia.set(c.familyId, [c.id]);
+  }
   const linhas: ItemLegendaPreventivo[] = [];
   let numero = 0;
   for (const item of LEGENDA_INCENDIO) {
     if (item.familiaId.startsWith(PREFIXO_PLACA)) continue;
-    const ids = componentes.filter((c) => c.familyId === item.familiaId).map((c) => c.id);
+    const ids = porFamilia.get(item.familiaId) ?? [];
     if (ids.length === 0) continue;
     linhas.push({
       numero: ++numero,
@@ -126,7 +167,24 @@ export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventi
       placa: { ...comb, numero },
     });
   }
-  return linhas;
+  const porComponente = new Map<Id, number>();
+  for (const item of linhas) for (const id of item.componentes) porComponente.set(id, item.numero);
+  const entrada: EntradaLegendaCache = { familias: p.componentFamilies, itens: linhas, porComponente };
+  porChave.set(chave, entrada);
+  return entrada;
+}
+
+/**
+ * Legenda numerada única do preventivo: uma linha por família presente (na ordem de `LEGENDA_INCENDIO`, sem as placas) e
+ * uma linha por combinação de placa, numeradas em sequência 1..N. Sem duplicar números entre itens e placas.
+ */
+export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ItemLegendaPreventivo[] {
+  return entradaLegendaPreventivo(p, opcoes).itens;
+}
+
+/** Mapa id do componente (ou elemento com piso) → número único da chamada, em cache por versão do projeto. */
+export function numerosChamadaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ReadonlyMap<Id, number> {
+  return entradaLegendaPreventivo(p, opcoes).porComponente;
 }
 
 /** Legenda de incêndio da vista: a legenda fixa e, quando há piso antiderrapante marcado no nível, a linha PAI. */
@@ -145,10 +203,7 @@ export function temPreventivoIncendioNoNivel(p: Project, levelId?: Id): boolean 
 
 /** Número único de chamada de um componente (o mesmo da legenda e das placas); `null` quando não é item do preventivo. */
 export function numeroChamadaPreventivo(p: Project, componenteId: Id, opcoes: OpcoesLegendaPreventivo = {}): number | null {
-  for (const item of itensLegendaPreventivo(p, opcoes)) {
-    if (item.componentes.includes(componenteId)) return item.numero;
-  }
-  return null;
+  return entradaLegendaPreventivo(p, opcoes).porComponente.get(componenteId) ?? null;
 }
 
 /** Linha do quantitativo do preventivo (por família/tipo e por combinação de placa, mais o tubo por DN). */
@@ -195,6 +250,18 @@ function dnDoTubo(p: Project, e: Component): number | null {
  * placas por combinação (com a numeração continuada) e, ao final, o tubo somado por DN em metros (1 casa).
  */
 export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opcoes: OpcoesLegendaPreventivo = {}): LinhaQuantitativoPreventivo[] {
+  const chaveCache = `${opcoes.levelId ?? ''}|${lang}|${p.lang ?? ''}`;
+  let porChave = CACHE_QUANTITATIVO_PREVENTIVO.get(p.elements);
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_QUANTITATIVO_PREVENTIVO.set(p.elements, porChave);
+  }
+  const guardado = porChave.get(chaveCache);
+  if (guardado && guardado.familias === p.componentFamilies) {
+    estatisticasPreventivo.acertosQuantitativo += 1;
+    return guardado.linhas;
+  }
+  estatisticasPreventivo.quantitativos += 1;
   const opcoesLegenda: OpcoesLegendaPreventivo = { ...opcoes, lang };
   const legenda = itensLegendaPreventivo(p, opcoesLegenda);
   const numeroPorFamilia = new Map<string, number>();
@@ -265,7 +332,9 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
       unidade: 'm',
     }));
 
-  return [...itens, ...placas, ...tubos];
+  const linhas = [...itens, ...placas, ...tubos];
+  porChave.set(chaveCache, { familias: p.componentFamilies, linhas });
+  return linhas;
 }
 
 /** Texto do quantitativo do preventivo (uma linha por item e o total de peças ao final); vazio sem linhas. */

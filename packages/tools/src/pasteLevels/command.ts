@@ -35,6 +35,7 @@ function buildLevel(
   warnings: PasteWarning[],
   calcularAvisos: boolean,
   comTerreno: boolean,
+  incluirComponentes: boolean,
 ): BuiltLevel {
   const ids = emptyPasteIds();
   const sources = emptySources();
@@ -281,10 +282,12 @@ function buildLevel(
   }
 
   // Componentes: id novo no nível de destino, levando a família junto quando o projeto ainda não a tem.
-  const componentes = pasteComponentsCommand(p, clip, levelId, mint);
-  if (componentes) {
-    ids.components.push(...componentes.componentIds);
-    commands.push(componentes.command);
+  if (incluirComponentes) {
+    const componentes = pasteComponentsCommand(p, clip, levelId, mint);
+    if (componentes) {
+      ids.components.push(...componentes.componentIds);
+      commands.push(componentes.command);
+    }
   }
 
   // Terreno e regiões (só no colar de um nível): cada região vai para o terreno NOVO; região sem o terreno no buffer fica no original.
@@ -524,7 +527,8 @@ export function pasteAlignedToLevelsCommand(
   const comTerreno = levelIds.length === 1;
   // Componentes de família e móveis importados também colam entre pavimentos (o colar de um nível os cola à parte: `semComponentes`).
   const comComponentes = o.semComponentes !== true && ((clip.components?.length ?? 0) > 0 || (clip.furnitures?.length ?? 0) > 0);
-  if (!hasContent(clip, comTerreno) && !comComponentes) return null;
+  const conteudo = hasContent(o.semComponentes === true ? { ...clip, components: [] } : clip, comTerreno);
+  if (!conteudo && !comComponentes) return null;
   if (levelIds.length === 0) return null;
   if (new Set(levelIds).size !== levelIds.length) return null;
   if (!levelIds.every((id) => p.levels.some((l) => l.id === id))) return null;
@@ -541,16 +545,14 @@ export function pasteAlignedToLevelsCommand(
   const furnitureIds: Record<Id, Id[]> = {};
 
   for (const levelId of levelIds) {
-    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno);
+    const built = buildLevel(p, clip, levelId, srcLevelId, multiLevel, mint, warnings, o.semAvisos !== true, comTerreno, o.semComponentes !== true);
     commands.push(...built.commands);
     byLevel[levelId] = built.ids;
     sourcesByLevel[levelId] = built.sources;
+    componentIds[levelId] = built.ids.components;
     if (comComponentes) {
-      const comp = pasteComponentsCommand(p, clip, levelId, mint);
       const mov = pasteFurnituresCommand(p, clip, levelId, mint);
-      if (comp) commands.push(comp.command);
       if (mov) commands.push(mov.command);
-      componentIds[levelId] = comp?.componentIds ?? [];
       furnitureIds[levelId] = mov?.furnitureIds ?? [];
     }
   }

@@ -63,8 +63,18 @@ const CATEGORIAS_DE_SIMBOLO: Readonly<Record<string, string>> = {
  * família. Sem `levelId`, vale o projeto inteiro (comportamento de `legendaDoProjeto`). `planId` fica reservado para a
  * planta de disciplina; a legenda lê os componentes do nível, que é o que a vista desenha.
  */
+const CACHE_LEGENDA_ELETRICA = new WeakMap<object, Map<string, { familias: unknown; itens: ItemLegendaEletrica[] }>>();
+
 export function legendaDaVista(p: Project, levelId?: string, planId?: string): ItemLegendaEletrica[] {
   void planId;
+  const chave = `${levelId ?? '*'}|${planId ?? ''}`;
+  let porChave = CACHE_LEGENDA_ELETRICA.get(p.elements);
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_LEGENDA_ELETRICA.set(p.elements, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada && guardada.familias === p.componentFamilies) return guardada.itens;
   const porFamilia = new Map<string, string>();
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component') continue;
@@ -86,5 +96,7 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
     const rotulo = familia?.nome?.trim() || 'Símbolo elétrico';
     extras.push({ familiaId, rotulo, simbolo: `${prefixo}${n}`, descricao: `${rotulo} de instalação elétrica embutida` });
   }
-  return [...fixas, ...extras];
+  const itens = [...fixas, ...extras];
+  porChave.set(chave, { familias: p.componentFamilies, itens });
+  return itens;
 }
