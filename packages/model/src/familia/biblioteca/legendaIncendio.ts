@@ -1,5 +1,6 @@
 import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
+import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, idsPisoAntiderrapante, rotuloPisoAntiderrapante } from './pisoAntiderrapante.ts';
 import { combinacoesPlaca, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
 
 /*
@@ -98,6 +99,18 @@ export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventi
       componentes: ids,
     });
   }
+  const idsPiso = idsPisoAntiderrapante(p, opcoes.levelId);
+  if (idsPiso.length > 0) {
+    linhas.push({
+      numero: ++numero,
+      chave: `piso:${FAMILIA_PISO_ANTIDERRAPANTE}`,
+      familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
+      rotulo: rotuloPisoAntiderrapante(lang),
+      simbolo: ITEM_LEGENDA_PISO_ANTIDERRAPANTE.simbolo,
+      quantidade: idsPiso.length,
+      componentes: idsPiso,
+    });
+  }
   const opcoesPlaca: { levelId?: Id; planId?: Id } = {
     ...(opcoes.levelId === undefined ? {} : { levelId: opcoes.levelId }),
     ...(opcoes.planId === undefined ? {} : { planId: opcoes.planId }),
@@ -116,6 +129,20 @@ export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventi
   return linhas;
 }
 
+/** Legenda de incêndio da vista: a legenda fixa e, quando há piso antiderrapante marcado no nível, a linha PAI. */
+export function legendaIncendioDaVista(p: Project, levelId?: Id): ItemLegendaIncendio[] {
+  return idsPisoAntiderrapante(p, levelId).length > 0 ? [...LEGENDA_INCENDIO, ITEM_LEGENDA_PISO_ANTIDERRAPANTE] : [...LEGENDA_INCENDIO];
+}
+
+/** Há item de incêndio ou piso antiderrapante no nível (para oferecer a legenda de incêndio na prancha). */
+export function temPreventivoIncendioNoNivel(p: Project, levelId?: Id): boolean {
+  if (idsPisoAntiderrapante(p, levelId).length > 0) return true;
+  return Object.values(p.elements).some((e) => {
+    if (levelId !== undefined && (e as { levelId?: Id }).levelId !== levelId) return false;
+    return e.kind === 'component' && (e.familyId.startsWith('fam_inc_') || e.familyId === 'fam_tubo_inc');
+  });
+}
+
 /** Número único de chamada de um componente (o mesmo da legenda e das placas); `null` quando não é item do preventivo. */
 export function numeroChamadaPreventivo(p: Project, componenteId: Id, opcoes: OpcoesLegendaPreventivo = {}): number | null {
   for (const item of itensLegendaPreventivo(p, opcoes)) {
@@ -132,7 +159,9 @@ export interface LinhaQuantitativoPreventivo {
   tipoId: string;
   rotulo: string;
   quantidade: number;
-  unidade: 'un' | 'm';
+  unidade: 'un' | 'm' | 'm2';
+  /** Quantidade de elementos (unidades) nas linhas de área (piso antiderrapante). */
+  unidades?: number;
   /** Chave da combinação das placas (conteúdo + tecnologia + face + seta + tamanho). */
   chave?: string;
 }
@@ -247,6 +276,10 @@ export function textoQuantitativoPreventivo(linhas: readonly LinhaQuantitativoPr
     const qtd = String(l.quantidade).replace('.', ',');
     const num = l.numero === undefined ? '' : `${l.numero}. `;
     if (l.unidade === 'm') return `${qtd} m × ${l.rotulo}`;
+    if (l.unidade === 'm2') {
+      const un = l.unidades === undefined ? '' : ` · ${l.unidades} un`;
+      return `${qtd} m² × ${num}${l.rotulo} (${l.tipoId})${un}`;
+    }
     pecas += l.quantidade;
     return `${l.quantidade} × ${num}${l.rotulo} (${l.tipoId})`;
   });

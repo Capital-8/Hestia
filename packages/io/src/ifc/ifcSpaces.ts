@@ -1,7 +1,7 @@
 // NOTA (lane C): este módulo lê o contorno e os quantitativos do MOTOR. O `docs/01 §1` proíbe `io → engine`; a chamada
 // foi pedida assim para os números não virem da malha. Se a fronteira tiver de ser mantida, mover o cálculo para
 // `apps/web` e passar o contorno/quantitativos já resolvidos.
-import { roomsOnLevel, categoryById, type Id } from '@hestia/model';
+import { roomsOnLevel, categoryById, classePisoAntiderrapanteDe, numeroChamadaPreventivo, type Id } from '@hestia/model';
 import { resolveRooms } from '@hestia/engine';
 import { gid, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';import { bodyShape, extrudeSolid, localPlacement } from './ifcSolids.ts';
@@ -116,6 +116,13 @@ export function addSpaces(c: IfcCtx): void {
       if (cat) props.push(['Category', cat]);
       if (room.number) props.push(['Reference', room.number]);
       addPropertySet(c, `pset:space:${room.id}`, 'Pset_SpaceCommon', props, id);
+      const classePiso = classePisoAntiderrapanteDe(room);
+      if (classePiso !== undefined) {
+        const prevProps: Array<[string, string | number]> = [['AntiSlipFloorClass', classePiso]];
+        const numero = numeroChamadaPreventivo(c.p, room.id, { levelId: room.levelId });
+        if (numero !== null) prevProps.push(['NumeroChamada', numero]);
+        addPropertySet(c, `pset:previnc:space:${room.id}`, 'Hestia_PreventivoIncendio', prevProps, id);
+      }
       addSpaceQuantities(c, room.id, id, {
         netArea: r.area,
         grossArea: ringArea(polygon[0]!),

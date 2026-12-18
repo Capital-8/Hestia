@@ -1,4 +1,4 @@
-import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
+import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { legendaSoDePlacas, nomeDoDetalhePreventivo } from '@hestia/render';
 import { t, type Lang } from './i18n.ts';
@@ -69,6 +69,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   // Legendas elétricas/incêndio/placas e tabelas MEP (G4): só aparecem quando a vista tem o que desenhar.
   const temLegenda = (levelId: string): boolean => {
     if (legendaDaVista(p, levelId).length > 0 || combinacoesPlaca(p, { levelId }).length > 0) return true;
+    if (idsPisoAntiderrapante(p, levelId).length > 0) return true;
     const ids = new Set(LEGENDA_INCENDIO.map((i) => i.familiaId));
     return Object.values(p.elements).some((e) => isComponent(e) && e.levelId === levelId && ids.has(e.familyId));
   };
@@ -110,7 +111,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   if (equipamentos.length > 0 || temIncendio || p.preventivoNotasGerais !== undefined || temDisciplinaPreventivo(p)) {
     tabelas.push({ key: 'preventivo:notes', label: tituloNotasGeraisPreventivo(lang), view: { kind: 'preventivoNotes' } });
   }
-  if (linhasQuantitativoPreventivo(p).length > 0) {
+  if (linhasQuantitativoPreventivo(p).length > 0 || idsPisoAntiderrapante(p).length > 0) {
     tabelas.push({ key: 'table:incendio', label: t(lang, 'cvs_ins_table_fire'), view: { kind: 'mepTable', table: 'incendio' } });
   }
   // Tabelas e quadros do programa (D-1/D-8): listados quando há o que desenhar; a lista de desenhos aparece quando o

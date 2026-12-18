@@ -77,5 +77,7 @@ export interface Ramp {
   openingRect: boolean;
   mark: string;
   comments: string;
+  /** Classe do piso antiderrapante marcado na rampa (texto editável). Ausente ou vazio = piso comum. */
+  pisoAntiderrapante?: string;
   order: number;
 }

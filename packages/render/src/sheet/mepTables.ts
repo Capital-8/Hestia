@@ -1,5 +1,6 @@
 import {
   dimensionarProjeto,
+  linhasQuantitativoPreventivoCompleto,
   listarOpcoesQuadroDeCargas,
   montarQuadroDeCargas,
   quantitativosEletricosDoProjeto,
@@ -10,17 +11,18 @@ import {
 import {
   CAMPOS_ESPECIFICACAO,
   RAIO_CHAMADA_PLACA_MM,
+  FAMILIA_PISO_ANTIDERRAPANTE,
   conjuntoSimbolosAtivo,
   especificacaoDoEquipamento,
   legendaDaVista,
   itensLegendaPreventivo,
-  linhasQuantitativoPreventivo,
   notasGeraisPreventivo,
   rotuloCampoEspecificacao,
   rotuloColunaNotasPreventivo,
   rotuloLegendaPlaca,
   tituloNotasGeraisPreventivo,
   tituloQuadroEspecificacao,
+  unidadesPisoAntiderrapante,
   unitsOf,
   type Project,
   type SheetViewport,
@@ -209,12 +211,19 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
       titulo: tituloDe(view, lang),
       colunas: [t(lang, 'rn_col_no'), t(lang, 'rn_col_description'), t(lang, 'rn_col_type'), t(lang, 'rn_col_quantity')],
       larguras: [14, 116, 34, 24],
-      linhas: linhasQuantitativoPreventivo(p, lang).map((l) => ({
+      linhas: linhasQuantitativoPreventivoCompleto(p, lang).map((l) => ({
         celulas: [
           { texto: l.numero === undefined ? '' : String(l.numero) },
           { texto: l.rotulo },
           { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : l.tipoId },
-          { texto: l.unidade === 'm' ? `${numero(p, l.quantidade, 1)} m` : String(l.quantidade), direita: true },
+          {
+            texto: l.unidade === 'm'
+              ? `${numero(p, l.quantidade, 1)} m`
+              : l.unidade === 'm2'
+                ? `${numero(p, l.quantidade, 2)} m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+                : String(l.quantidade),
+            direita: true,
+          },
         ],
       })),
       larguraMm: 200,
@@ -368,7 +377,17 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
       if (y - 5 < yBottom) break;
       const boxW = 15;
       out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-      out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo ?? '', BODY_MM, INK, true));
+      if (item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE) {
+        const pisoCentro = { x: x0 + boxW / 2, y: y - 1.5 };
+        const pts = Array.from({ length: 20 }, (_, i) => {
+          const a = (i / 20) * Math.PI * 2;
+          return { x: pisoCentro.x + Math.cos(a) * 2.2, y: pisoCentro.y + Math.sin(a) * 2.2 };
+        });
+        out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: '#1f7a3a' });
+        out.texts.push(texto({ x: pisoCentro.x, y: pisoCentro.y - 0.7 }, 'PAI', NOTE_MM, '#1f7a3a', true));
+      } else {
+        out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo ?? '', BODY_MM, INK, true));
+      }
       const cx = x0 + boxW + 5;
       const cy = y - 1.6;
       const raio = 2.2;

@@ -1,13 +1,14 @@
 import type { Vec2 } from '@hestia/geom';
 import { pointInPolygon } from '@hestia/geom';
 import type { ResolvedRoom } from '@hestia/engine';
-import { roomLabelFamilyFor, roomLabelSizesFor, type DetailLevel, type Id, type Project, type ResolvedUnits, type TagField } from '@hestia/model';
+import { classePisoAntiderrapanteDe, roomLabelFamilyFor, roomLabelSizesFor, type DetailLevel, type Id, type Project, type ResolvedUnits, type TagField } from '@hestia/model';
 import { belowFloorOps, fmtArea, labelPoint, type FloorOps } from './floors.ts';
 import { roomTagLines } from './areaPlan.ts';
 import { ambientesDoNivel } from './resolucao.ts';
 import { penOuMm } from './penas.ts';
 import { surfaceColor, type PlanPaint } from './style.ts';
 import type { PlanTheme } from './types.ts';
+import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 import { fmtNumLang, t, type Lang } from '../i18n.ts';
 
 /** Cor padrão do ambiente (sem cor própria): cinza-azulado claro, mais escuro no tema escuro. */
@@ -108,6 +109,18 @@ export function roomOps(
         const secondDy = duas ? (sizes.infoMm + ROOM_LINE_GAP_MM) / 2 : 0;
         out.labels.push({ at, text: lines[0]!, ...rotation, ...style, papel: { escala: scale, fontMm: sizes.nameMm, ...(duas ? { desvio: { mm: Math.abs(firstDy), uy: Math.sign(firstDy) || -1 } } : {}) }, tone: 'info' });
         if (lines[1]) out.labels.push({ at, text: lines[1], ...rotation, ...style, papel: { escala: scale, fontMm: sizes.infoMm, desvio: { mm: secondDy, uy: 1 } }, tone: 'info' });
+      }
+    }
+    if (room?.kind === 'room') {
+      const classe = classePisoAntiderrapanteDe(room);
+      if (classe !== undefined) {
+        const simboloAt = room.labelPosition ?? at ?? room.point;
+        simboloPisoAntiderrapanteOps(out, simboloAt, classe, paint, scale, { x: 0, y: -5.5 }, {
+          elemento: room,
+          numero: numeroLegendaPisoAntiderrapante(p, levelId, lang),
+          theme,
+          lang,
+        });
       }
     }
     // Rótulo fora do ambiente: chamada reta até o ponto de referência (o rótulo é compartilhado por todas as vistas).

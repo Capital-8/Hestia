@@ -75,7 +75,7 @@ export function centroChamadaPreventivo(c: Pick<Component, 'chamadaPlaca'>, anco
 }
 
 /** Desenho da chamada numerada (círculo, traço até o símbolo, número e anotação opcional) em metros. */
-export function desenharChamadaPreventivo(c: Component, opcoes: OpcoesDesenhoChamadaPreventivo): DesenhoChamadaPreventivo {
+export function desenharChamadaPreventivo(c: Pick<Component, 'chamadaPlaca'>, opcoes: OpcoesDesenhoChamadaPreventivo): DesenhoChamadaPreventivo {
   const escala = opcoes.escala > 0 ? opcoes.escala : 100;
   const tinta = opcoes.corTinta ?? '#16181c';
   const ancora = opcoes.ancora;

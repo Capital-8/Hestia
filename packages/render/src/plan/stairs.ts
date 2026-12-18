@@ -1,6 +1,6 @@
 import { add, difference, dist, dot, intersection, lerp, mul, multiArea, norm, perp, pointInMulti, rotate, sub, union, type MultiPolygon, type Ring, type Vec2 } from '@hestia/geom';
 import { sampleChain, spiralParamsOf, stairArrivalFrame, stairArrivalTop, stairFinishModel, type ResolvedStair, type ResolvedStairRiser, type ResolvedStairStep, type SpiralParams } from '@hestia/engine';
-import { isStair, stairFinishOf, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
+import { classePisoAntiderrapanteDe, isStair, stairFinishOf, unitsOf, type DetailLevel, type Id, type Project } from '@hestia/model';
 import type { Viewport } from '../viewport.ts';
 import { mix } from './color.ts';
 import { labelPoint, outlineSelectionOps, type FloorOps } from './floors.ts';
@@ -9,6 +9,7 @@ import { tracoEm } from './marcadores.ts';
 import { defaultPaint, espessuraDeCorte, espessuraDeProjecao, surfaceColor, type PlanPaint } from './style.ts';
 import type { Espessura, PapelRotulo, PlanTheme, StrokeOp } from './types.ts';
 import { t, type Lang } from '../i18n.ts';
+import { numeroLegendaPisoAntiderrapante, simboloPisoAntiderrapanteOps } from './pisoAntiderrapante.ts';
 
 /**
  * Cota de corte padrão, em m acima da base do lance (1,20 m, como o corte padrão do intervalo de vista). A planta usa a
@@ -421,6 +422,19 @@ export function stairFills(
     if (p.settings.showTags) {
       const at = labelPoint(planFootprint(s));
       if (at) out.labels.push({ at, text: s.type.code, papel: { escala: scale, fontMm: STAIR_TAG_MM } });
+    }
+    const el = p.elements[s.id];
+    if (isStair(el)) {
+      const classe = classePisoAntiderrapanteDe(el);
+      if (classe !== undefined) {
+        const at = labelPoint(planFootprint(s));
+        if (at) simboloPisoAntiderrapanteOps(out, at, classe, paint, scale, { x: 0, y: -8 }, {
+          elemento: el,
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, lang),
+          theme,
+          lang,
+        });
+      }
     }
   }
   return out;

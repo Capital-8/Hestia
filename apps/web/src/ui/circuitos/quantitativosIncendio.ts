@@ -1,13 +1,16 @@
 import {
+  FAMILIA_PISO_ANTIDERRAPANTE,
   LEGENDA_INCENDIO,
   combinacoesPlaca,
   ehFamiliaPlacaParametrica,
   familiaDaBiblioteca,
   familiaDoComponente,
   rotuloLegendaPlaca,
+  unidadesPisoAntiderrapante,
   type Component,
   type Project,
 } from '@hestia/model';
+import { relatorioPisoAntiderrapante } from '@hestia/engine';
 import { numeroMep } from '../orcamentoMep.ts';
 
 /*
@@ -26,6 +29,10 @@ export interface LinhaIncendio {
   tipoId: string;
   rotulo: string;
   quantidade: number;
+  /** Unidade da linha; ausente = peça contada (ou metro no tubo). `m2` = área de piso antiderrapante por classe. */
+  unidade?: 'm2';
+  /** Quantidade de elementos (unidades) nas linhas de área do piso antiderrapante. */
+  unidades?: number;
   /** Número da combinação (só nas placas: o mesmo da legenda). */
   numero?: number;
   /** Chave da combinação das placas (conteúdo + tecnologia + face + seta + tamanho). */
@@ -118,7 +125,26 @@ export function quantitativosIncendio(p: Project): LinhaIncendio[] {
     .sort(([dnA], [dnB]) => dnA - dnB)
     .map(([dn, mm]): LinhaIncendio => ({ familiaId: ID_TUBO_INCENDIO, tipoId: String(dn), rotulo: `Tubo de incêndio DN ${dn}`, quantidade: metrosComUmaCasa(mm) }));
 
-  return [...linhas, ...linhasDePlaca, ...linhasDeTubo];
+  const porClasse = new Map<string, { areaM2: number; unidades: number }>();
+  for (const l of relatorioPisoAntiderrapante(p).linhas) {
+    const g = porClasse.get(l.classe);
+    if (g) {
+      g.areaM2 += l.areaM2;
+      g.unidades += 1;
+    } else porClasse.set(l.classe, { areaM2: l.areaM2, unidades: 1 });
+  }
+  const linhasPiso = [...porClasse.entries()]
+    .sort(([a], [b]) => a.localeCompare(b, 'pt', { numeric: true }))
+    .map(([classe, g]): LinhaIncendio => ({
+      familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
+      tipoId: classe,
+      rotulo: 'Piso antiderrapante',
+      quantidade: Math.round(g.areaM2 * 100) / 100,
+      unidade: 'm2',
+      unidades: g.unidades,
+    }));
+
+  return [...linhas, ...linhasDePlaca, ...linhasDeTubo, ...linhasPiso];
 }
 
 /** Texto do quantitativo: uma linha por item e "Total de peças: N" ao final (o tubo não conta como peça); vazio sem linhas. */
@@ -127,6 +153,7 @@ export function quantitativosIncendioTexto(linhas: readonly LinhaIncendio[]): st
   let pecas = 0;
   const corpo = linhas.map((l) => {
     if (l.familiaId === ID_TUBO_INCENDIO) return `${numeroMep(l.quantidade, 1)} m × ${l.rotulo}`;
+    if (l.unidade === 'm2') return `${numeroMep(l.quantidade, 2)} m² × ${l.rotulo} (${l.tipoId}) · ${unidadesPisoAntiderrapante(l.unidades ?? 0, 'pt')}`;
     pecas += l.quantidade;
     if (l.numero !== undefined) return `${numeroMep(l.quantidade, 0)} × ${l.numero}. ${l.rotulo}`;
     return `${numeroMep(l.quantidade, 0)} × ${l.rotulo} (${l.tipoId})`;

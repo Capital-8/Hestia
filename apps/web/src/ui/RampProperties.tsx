@@ -15,6 +15,7 @@ import { rampOptions } from './typeOptions.ts';
 import { rampSummaryLines } from './rampFormat.ts';
 import { useAdiado } from './useAdiado.ts';
 import { useFormat, useUnits } from './useUnits.ts';
+import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
 
 const SHAPE_LABEL_KEY: Record<RampShape, keyof Dict> = {
   straight: 'prb_opt_shape_straight',
@@ -50,6 +51,7 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
   const openingRect = commonOf(ramps, (r) => r.openingRect);
   const mark = commonOf(ramps, (r) => r.mark);
   const comments = commonOf(ramps, (r) => r.comments);
+  const antislip = commonOf(ramps, (r) => r.pisoAntiderrapante ?? '');
   const single = ramps.length === 1 ? ramps[0]! : null;
   const type = typeId.mixed ? null : p.rampTypes[typeId.value];
   const noLevelAbove = single ? levelAbove(p, single.levelId) === null : false;
@@ -149,6 +151,14 @@ export function RampProperties({ ramps }: { ramps: Ramp[] }): ReactElement {
         </Row>
         <Row label={t('prb_fld_side_clearance')} htmlFor="p-ropenm"><NumField id="p-ropenm" value={openingMargin.value} mixed={openingMargin.mixed} disabled={noOpening} min={0} quantity="length" onCommit={(v) => patch(ids, { openingMargin: v })} /></Row>
         <Row label={t('prb_fld_rectangular_opening')} htmlFor="p-ropenrect"><Check id="p-ropenrect" checked={openingRect.value} mixed={openingRect.mixed} disabled={noOpening} onChange={(v) => patch(ids, { openingRect: v })} /></Row>
+      </Group>
+      <Group title={t('prv_piso_grupo')}>
+        <CamposPisoAntiderrapante
+          value={antislip.mixed ? undefined : antislip.value || undefined}
+          mixed={antislip.mixed}
+          idPrefix="p-ramp-prev"
+          onChange={(v) => patch(ids, { pisoAntiderrapante: v })}
+        />
       </Group>
       {single && <Group title={t('gc_host_toggle')}><GuardaCorpoDoHospedeiro hostId={single.id} htmlFor="p-rgc" /></Group>}
       <Group title={t('prb_pgrp_ramp')} open={!!single}>

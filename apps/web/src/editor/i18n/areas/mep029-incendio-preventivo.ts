@@ -21,6 +21,13 @@ export const PT_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Altura da anotação (m)',
   prv_emerg_mostrar: 'Mostrar anotação na planta',
   prv_emerg_aviso: 'Valores típicos de mercado (conferir) por responsável técnico.',
+  prv_piso_grupo: 'Preventivo de incêndio',
+  prv_piso_marcar: 'Piso antiderrapante',
+  prv_piso_classe: 'Classe do piso',
+  prv_piso_classe_ph: 'Ex.: Classe 2',
+  prv_piso_dica: 'Classe editável como texto; valor típico (conferir).',
+  prv_piso_rotulo: 'Piso antiderrapante',
+  prv_piso_unidades: '{n} un',
 };
 
 export const EN_MEP029_INCENDIO_PREVENTIVO = {
@@ -42,6 +49,13 @@ export const EN_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Annotation height (m)',
   prv_emerg_mostrar: 'Show annotation on the plan',
   prv_emerg_aviso: 'Typical market values (to be checked) by a responsible professional.',
+  prv_piso_grupo: 'Fire protection',
+  prv_piso_marcar: 'Anti-slip floor',
+  prv_piso_classe: 'Floor class',
+  prv_piso_classe_ph: 'e.g. Class 2',
+  prv_piso_dica: 'Class editable as text; typical value (to check).',
+  prv_piso_rotulo: 'Anti-slip floor',
+  prv_piso_unidades: '{n} pcs',
 };
 
 export const ES_MEP029_INCENDIO_PREVENTIVO = {
@@ -63,6 +77,13 @@ export const ES_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Altura de la anotación (m)',
   prv_emerg_mostrar: 'Mostrar anotación en el plano',
   prv_emerg_aviso: 'Valores típicos de mercado (comprobar) por un responsable técnico.',
+  prv_piso_grupo: 'Prevención de incendios',
+  prv_piso_marcar: 'Suelo antideslizante',
+  prv_piso_classe: 'Clase del suelo',
+  prv_piso_classe_ph: 'Ej.: Clase 2',
+  prv_piso_dica: 'Clase editable como texto; valor típico (comprobar).',
+  prv_piso_rotulo: 'Suelo antideslizante',
+  prv_piso_unidades: '{n} ud',
 };
 
 export const DE_MEP029_INCENDIO_PREVENTIVO = {
@@ -84,6 +105,13 @@ export const DE_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Anmerkung Höhe (m)',
   prv_emerg_mostrar: 'Anmerkung im Grundriss zeigen',
   prv_emerg_aviso: 'Übliche Marktwerte (prüfen) durch eine verantwortliche Fachperson.',
+  prv_piso_grupo: 'Brandschutz',
+  prv_piso_marcar: 'Rutschhemmender Boden',
+  prv_piso_classe: 'Bodenklasse',
+  prv_piso_classe_ph: 'z. B. Klasse 2',
+  prv_piso_dica: 'Klasse als Text editierbar; üblicher Wert (prüfen).',
+  prv_piso_rotulo: 'Rutschhemmender Boden',
+  prv_piso_unidades: '{n} St.',
 };
 
 export const FR_MEP029_INCENDIO_PREVENTIVO = {
@@ -105,6 +133,13 @@ export const FR_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Hauteur de l’annotation (m)',
   prv_emerg_mostrar: 'Afficher l’annotation sur le plan',
   prv_emerg_aviso: 'Valeurs typiques de marché (à vérifier) par un responsable technique.',
+  prv_piso_grupo: 'Protection incendie',
+  prv_piso_marcar: 'Sol antidérapant',
+  prv_piso_classe: 'Classe du sol',
+  prv_piso_classe_ph: 'Ex. : Classe 2',
+  prv_piso_dica: 'Classe modifiable comme texte ; valeur typique (à vérifier).',
+  prv_piso_rotulo: 'Sol antidérapant',
+  prv_piso_unidades: '{n} u',
 };
 
 export const IT_MEP029_INCENDIO_PREVENTIVO = {
@@ -126,6 +161,13 @@ export const IT_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Altezza dell’annotazione (m)',
   prv_emerg_mostrar: 'Mostra annotazione in pianta',
   prv_emerg_aviso: 'Valori tipici di mercato (verificare) da un responsabile tecnico.',
+  prv_piso_grupo: 'Protezione antincendio',
+  prv_piso_marcar: 'Pavimento antiscivolo',
+  prv_piso_classe: 'Classe del pavimento',
+  prv_piso_classe_ph: 'Es.: Classe 2',
+  prv_piso_dica: 'Classe modificabile come testo; valore tipico (verificare).',
+  prv_piso_rotulo: 'Pavimento antiscivolo',
+  prv_piso_unidades: '{n} pz',
 };
 
 export const PL_MEP029_INCENDIO_PREVENTIVO = {
@@ -147,4 +189,11 @@ export const PL_MEP029_INCENDIO_PREVENTIVO = {
   prv_emerg_altura: 'Wysokość adnotacji (m)',
   prv_emerg_mostrar: 'Pokaż adnotację na rzucie',
   prv_emerg_aviso: 'Typowe wartości rynkowe (sprawdzić) przez osobę odpowiedzialną technicznie.',
+  prv_piso_grupo: 'Ochrona przeciwpożarowa',
+  prv_piso_marcar: 'Podłoga antypoślizgowa',
+  prv_piso_classe: 'Klasa podłogi',
+  prv_piso_classe_ph: 'np. Klasa 2',
+  prv_piso_dica: 'Klasa edytowalna jako tekst; typowa wartość (sprawdzić).',
+  prv_piso_rotulo: 'Podłoga antypoślizgowa',
+  prv_piso_unidades: '{n} szt.',
 };
