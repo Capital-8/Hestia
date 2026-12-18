@@ -19,7 +19,7 @@ import { CacheDeCena, chaveDaCena, reutilizarCena } from './cacheCena.ts';
 import { cenaEmWorkerDisponivel, chaveDeVisibilidade, estadoDaVistaDeRender, montarCenaDoProjeto, montarCenaDoProjetoAsync } from './cenaHost.ts';
 import { diag } from './diagRender.ts';
 import { PreAquecimento, type FasePreAquecimento, type JanelaDeSaida, type SupervisorAquecivel } from './preAquecimento.ts';
-import { prepararTexturasParaSidecar, temTexturaProceduralPendente } from './texturasLocais.ts';
+import { prepararTexturasParaSidecar, temTexturaDeVegetacaoPendente, temTexturaProceduralPendente } from './texturasLocais.ts';
 import { prepararTexturasDeBlocos, temTexturaDeBlocoPendente } from './texturasBlocos.ts';
 
 /** `projectId` do contrato: pasta da biblioteca ou `projeto:<nome>` (o mesmo que `montarCenaDoProjeto` usa). */
@@ -36,12 +36,14 @@ export async function prepararTexturasDaCena(cena: SceneSnapshot, projeto: Proje
   const remotas = cena.textures.some((texture) => /^https:\/\//i.test(texture.uri));
   const blocos = temTexturaDeBlocoPendente(cena);
   const procedurais = temTexturaProceduralPendente(cena);
-  if (!remotas && !blocos && !procedurais) return cena;
-  diag(`texturas: preparar begin (remotas=${remotas} blocos=${blocos} procedurais=${procedurais})`);
+  const vegetacao = temTexturaDeVegetacaoPendente(cena);
+  if (!remotas && !blocos && !procedurais && !vegetacao) return cena;
+  diag(`texturas: preparar begin (remotas=${remotas} blocos=${blocos} procedurais=${procedurais} vegetacao=${vegetacao})`);
   const aviso = (mensagem: string) => globalThis.console?.warn?.('[render] texturas:', mensagem);
   // W9: as texturas embutidas dos blocos (bytes no projeto) são gravadas antes das do catálogo (rede).
-  // B3.5: as procedurais são geradas/gravadas pelo armazém antes das do catálogo (rede).
-  let pronta = blocos || procedurais ? await prepararTexturasDeBlocos(cena, projeto, { aviso }) : cena;
+  // B3.5: as procedurais são geradas/gravadas pelo armazém antes das do catálogo (rede). A vegetação local segue o mesmo
+  // caminho (arquivo empacotado no app -> cache do render com BLAKE3).
+  let pronta = blocos || procedurais || vegetacao ? await prepararTexturasDeBlocos(cena, projeto, { aviso }) : cena;
   if (remotas) pronta = await prepararTexturasParaSidecar(pronta, { aviso });
   return pronta;
 }

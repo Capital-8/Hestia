@@ -3,12 +3,15 @@ import { folhasDaTrepadeira, plantasAssentadas, type PlantaDoProjeto } from '@he
 import { isEspalhamento, isPlanta, isTrepadeira, type Id, type Project } from '@hestia/model';
 import { obterEspecieVegetacao, type EspecieVegetacao } from '../vegetacao/catalogo.ts';
 import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao, type SlotVegetacao } from '../vegetacao/gerador.ts';
+import { corDoSlot, texturaDoSlot } from '../vegetacao/coresTexturas.ts';
+import type { TexturasProvedor3D } from './texturas3d.ts';
 
 /**
  * Vegetação na vista 3D de trabalho (0.3.0): UMA malha instanciada por espécie (muitas posições, uma geometria), com
- * o nível de detalhe médio ou baixo conforme a quantidade. O desenho é leve de propósito (cor da espécie por parte,
- * sem textura de folha): a vista de trabalho tem de ficar fluida com milhares de plantas; a textura entra no render.
- * Só refaz quando a vegetação do projeto (ou a visibilidade) muda: a assinatura é calculada sem gerar as plantas.
+ * o nível de detalhe médio ou baixo conforme a quantidade. Cada parte usa o mapa de cor de `texturas-vegetacao`
+ * (com a cor média da textura como reserva enquanto carrega), compartilhado por espécie; a vista de trabalho tem de
+ * ficar fluida com milhares de plantas. Só refaz quando a vegetação do projeto, a visibilidade ou as texturas mudam:
+ * a assinatura é calculada sem gerar as plantas.
  */
 
 const LIMITE_LOD_ALTO = 400;
@@ -67,6 +70,7 @@ function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.BufferAttribute(g.positions, 3));
   geo.setAttribute('normal', new THREE.BufferAttribute(g.normals, 3));
+  if (g.uvs.length === g.vertexCount * 2) geo.setAttribute('uv', new THREE.BufferAttribute(g.uvs, 2));
   geo.setIndex(new THREE.BufferAttribute(g.indices, 1));
   for (const grp of g.groups) geo.addGroup(grp.start, grp.count, ordemSlot(grp.slot));
   return geo;
@@ -75,26 +79,10 @@ function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {
 const SLOTS: SlotVegetacao[] = ['casca', 'folha', 'flor', 'capitel', 'fruto', 'vaso', 'solo'];
 const ordemSlot = (s: SlotVegetacao): number => SLOTS.indexOf(s);
 
-function corDoSlot(sp: EspecieVegetacao, s: SlotVegetacao): string {
-  switch (s) {
-    case 'casca':
-    case 'capitel':
-      return sp.corCascaTint;
-    case 'folha':
-      return sp.corFolhaTint;
-    case 'flor':
-      return sp.corFlorTint ?? sp.corFolhaTint;
-    case 'fruto':
-      return '#2a182d';
-    case 'vaso':
-      return '#b4a595';
-    case 'solo':
-      return '#3a2c20';
-  }
-}
-
 export class Vegetacao3d {
   readonly grupo = new THREE.Group();
+  /** Provedor de mapas do app (o mesmo da cena 3D); sem ele ou enquanto carrega, vale a cor média da textura. */
+  texturas: TexturasProvedor3D | null = null;
   private assinatura = '';
   private recursos: Array<{ dispose(): void }> = [];
   /** Contagem do último desenho: diagnóstico e testes. */
@@ -105,16 +93,34 @@ export class Vegetacao3d {
     this.grupo.name = 'vegetacao';
   }
 
-  /** Reconstrói só se a vegetação mudou. Devolve verdadeiro se refez. */
-  atualizar(p: Project, ocultos: ReadonlySet<Id>, visivel: boolean): boolean {
-    const ass = visivel ? assinaturaVegetacao(p, ocultos) : '';
+  /** Reconstrói só se a vegetação (ou a versão das texturas) mudou. Devolve verdadeiro se refez. */
+  atualizar(p: Project, ocultos: ReadonlySet<Id>, visivel: boolean, versaoTexturas?: number): boolean {
+    const base = visivel ? assinaturaVegetacao(p, ocultos) : '';
+    const versao = versaoTexturas ?? this.texturas?.versao ?? 0;
+    const ass = base ? `${base}@${versao}` : '';
     if (ass === this.assinatura) return false;
     this.assinatura = ass;
     this.limpar();
-    if (!ass) return true;
+    if (!base) return true;
     this.montarPlantas(p, ocultos);
     this.montarTrepadeiras(p, ocultos);
     return true;
+  }
+
+  private materialDoSlot(sp: EspecieVegetacao, slot: SlotVegetacao): THREE.MeshLambertMaterial {
+    const uri = texturaDoSlot(sp, slot);
+    const map = uri ? this.texturas?.obter(uri)?.cor : undefined;
+    const duplaFace = slot === 'folha' || slot === 'flor';
+    const mat = new THREE.MeshLambertMaterial({
+      color: map ? '#ffffff' : corDoSlot(sp, slot),
+      side: duplaFace ? THREE.DoubleSide : THREE.FrontSide,
+      ...(map ? { map } : {}),
+      ...(duplaFace ? { alphaTest: sp.alphaCutoff } : {}),
+    });
+    mat.name = `veg:${sp.id}:${slot}`;
+    mat.userData = { kind: 'vegetacao', especieId: sp.id, slot, ...(uri ? { textura: uri } : {}) };
+    this.recursos.push(mat);
+    return mat;
   }
 
   private limpar(): void {
@@ -141,11 +147,7 @@ export class Vegetacao3d {
       const sp = obterEspecieVegetacao(id);
       const malha = gerarMalhaVegetacao({ especieId: sp.id, variacao: 0, idade: 'adulta' });
       const geo = geometriaThree(alto ? malha.lod1 : malha.lod2);
-      const mats = SLOTS.map((s) => {
-        const m = new THREE.MeshLambertMaterial({ color: corDoSlot(sp, s), side: s === 'folha' || s === 'flor' ? THREE.DoubleSide : THREE.FrontSide });
-        this.recursos.push(m);
-        return m;
-      });
+      const mats = SLOTS.map((s) => this.materialDoSlot(sp, s));
       const mesh = new THREE.InstancedMesh(geo, mats, lista.length);
       mesh.name = `vegetacao:${sp.id}`;
       // `naoRender`: o exportador de cena pula esta malha; a vegetação vai ao render por instâncias (`conteudoDeVegetacao`).
@@ -175,7 +177,7 @@ export class Vegetacao3d {
       if (folhas.length === 0) continue;
       const sp = obterEspecieVegetacao(e.especieId);
       const geo = new THREE.PlaneGeometry(0.16, 0.16);
-      const mat = new THREE.MeshLambertMaterial({ color: sp.corFolhaTint, side: THREE.DoubleSide });
+      const mat = this.materialDoSlot(sp, 'folha');
       const mesh = new THREE.InstancedMesh(geo, mat, folhas.length);
       mesh.name = `trepadeira:${e.id}`;
       mesh.userData = { kind: 'trepadeira', id: e.id, naoRender: true };
@@ -189,7 +191,7 @@ export class Vegetacao3d {
       });
       mesh.instanceMatrix.needsUpdate = true;
       mesh.frustumCulled = false;
-      this.recursos.push(geo, mat, mesh);
+      this.recursos.push(geo, mesh);
       this.grupo.add(mesh);
       this.trepadeiras += folhas.length;
     }

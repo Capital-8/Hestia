@@ -8,6 +8,9 @@ import { obterTexturaProcedural } from './texturasProcedurais3d.ts';
 /** Prefixo de textura básica empacotada localmente em `/texturas-basicas/<id>.webp`. */
 export const PREFIXO_BASICA = 'basica:';
 
+/** Prefixo das texturas de vegetação empacotadas no app (`/texturas-vegetacao/`). */
+export const PREFIXO_VEGETACAO = 'texturas-vegetacao/';
+
 type Estado = { fase: 'carregando' } | { fase: 'erro' } | { fase: 'ok'; mapas: MapasTextura3D };
 
 /** Quantos mapas baixam ao mesmo tempo (cada um chega a vários MB). */
@@ -34,6 +37,7 @@ export class TexturasApp3D implements TexturasProvedor3D {
   }
 
   obter(imagemId: string): MapasTextura3D | undefined {
+    if (imagemId.startsWith(PREFIXO_VEGETACAO)) return this.obterVegetacao(imagemId);
     // 0.2.9: o catálogo único usa as receitas `comp_*` do gerador procedural do 3D também nos materiais do projeto
     // (tecidos e pacote de móveis). Os pixels são os mesmos que o render materializa em PNG.
     if (imagemId.startsWith('comp_')) {
@@ -78,6 +82,18 @@ export class TexturasApp3D implements TexturasProvedor3D {
     if (!item) return undefined;
     this.estados.set(imagemId, { fase: 'carregando' });
     this.baixar(imagemId, mapasDaTextura(item, base));
+    return undefined;
+  }
+
+
+  /** Mapa de cor local da vegetação (`/texturas-vegetacao/...`), carregado uma vez por arquivo. */
+  private obterVegetacao(imagemId: string): MapasTextura3D | undefined {
+    const e = this.estados.get(imagemId);
+    if (e) return e.fase === 'ok' ? e.mapas : undefined;
+    this.estados.set(imagemId, { fase: 'carregando' });
+    const baseUrl = typeof import.meta.env?.BASE_URL === 'string' ? import.meta.env.BASE_URL : '/';
+    const uri = `${baseUrl.replace(/\/+$/, '')}/${imagemId}`;
+    this.baixar(imagemId, [{ slot: 'color', textureId: `${imagemId}:color`, caminho: imagemId, uri, mime: 'image/jpeg', hash: imagemId }]);
     return undefined;
   }
 
