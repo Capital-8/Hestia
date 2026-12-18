@@ -175,6 +175,18 @@ function aplicarPrimitivo(
 export const ALTURA_MINIMA_TEXTO_SIMBOLO_MM = 2.0;
 
 /**
+ * Ângulo de leitura (graus) do texto de um símbolo: acompanha a rotação da instância, mas fica sempre na faixa legível
+ * (-90, 90] — nunca de cabeça para baixo (180/270) nem espelhado. A geometria continua com a rotação e o espelho da instância.
+ */
+export function anguloLegivelDoSimbolo(rotacaoGraus: number): number {
+  let r = rotacaoGraus % 180;
+  if (r < 0) r += 180;
+  if (r > 90 + 1e-9) r -= 180;
+  else if (r > 90) r = 90;
+  return r === 0 ? 0 : r;
+}
+
+/**
  * Rótulo de planta de um texto de símbolo: sem escala de vista, usa `escala: 1` e corpo em mm = altura (m) × 1000.
  * Com `escala > 1` (ex.: 50 ou 100), garante o piso mínimo de `ALTURA_MINIMA_TEXTO_SIMBOLO_MM` na prancha impressa.
  * `alturaMaxima` (m de modelo, quando o texto tem contorno) limita o piso: o corpo nunca cresce além do que cabe no
@@ -202,11 +214,12 @@ export function rotuloDeTexto(
     }
   }
   const tetoMm = alturaMaxima === undefined ? Number.POSITIVE_INFINITY : Math.max(alturaMaxima, 0) * 1000;
+  const rotacaoGraus = anguloLegivelDoSimbolo(rotacao);
   if (alvoMm > tetoMm) {
     // O piso estouraria o contorno do símbolo: fica no maior corpo que cabe (altura de modelo, independente da escala).
-    return { at, text: texto, color: cor, rotation: rotacao, center: true, papel: { escala: 1, fontMm: tetoMm } };
+    return { at, text: texto, color: cor, rotation: rotacaoGraus, center: true, papel: { escala: 1, fontMm: tetoMm } };
   }
-  return { at, text: texto, color: cor, rotation: rotacao, ...(centro ? { center: true } : {}), papel };
+  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true } : {}), papel };
 }
 
 /** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
