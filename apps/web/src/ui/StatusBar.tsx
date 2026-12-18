@@ -8,6 +8,7 @@ import { resolveText, useT, type Dict } from '../editor/i18n.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { Icon } from './Icon.tsx';
 import { IssuesButton } from './IssuesButton.tsx';
+import { PluginJobs } from './PluginJobs.tsx';
 import { FurnitureBudgetChip } from './FurnitureBudgetChip.tsx';
 import { MudarParaDisciplinaBotao } from './MudarParaDisciplinaBotao.tsx';
 import { SnapButton } from './SnapButton.tsx';
@@ -60,6 +61,7 @@ function RenderStatusBar(): ReactElement {
       <span className="msg" aria-live="polite" title={mensagem}>{mensagem}</span>
       <span className="mono">{backend}</span>
       {elementos > 0 ? <span className="mono">{t('rv_status_elements', { n: elementos })}</span> : null}
+      <PluginJobs />
     </footer>
   );
 }
@@ -118,6 +120,7 @@ function EditorStatusBar(): ReactElement {
       </span>
       <FurnitureBudgetChip />
       <IssuesButton />
+      <PluginJobs />
       <span className={`badge sb-engine ${gpu === 'cpu' ? 'cpu' : 'gpu'}`} title={t('tip_engine')}>{engine}</span>
     </footer>
   );

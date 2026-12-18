@@ -52,6 +52,13 @@ export interface PluginDataPort {
   delete(pluginId: string, key: string): void;
   /** true se o projeto traz dados de um `dataSchema` maior que o instalado. */
   readOnly(pluginId: string): boolean;
+  /** Dados do plugin ligados a um elemento existente (métodos opcionais: portas antigas não os têm). */
+  getForElement?(pluginId: string, elementId: string, key: string): unknown;
+  keysForElement?(pluginId: string, elementId: string): string[];
+  setForElement?(pluginId: string, elementId: string, key: string, value: unknown): void;
+  deleteForElement?(pluginId: string, elementId: string, key: string): void;
+  /** true se o espaço do plugin (compartilhado com os dados por elemento) estiver somente leitura. */
+  readOnlyForElement?(pluginId: string, elementId: string): boolean;
 }
 
 /** Limites de um lote de comandos (espelham `PLUGIN_BATCH_LIMITS` de `@hestia/model`; o host é quem os impõe). */
@@ -65,12 +72,23 @@ export interface PluginModelApi {
   apply(label: string, commands: unknown[], opts?: ApplyOptions): ApplyResult;
 }
 
+export interface PluginDataElementApi {
+  get(elementId: string, key: string): unknown;
+  keys(elementId: string): string[];
+  set(elementId: string, key: string, value: unknown): void;
+  delete(elementId: string, key: string): void;
+  /** true se o espaço do plugin (compartilhado com os dados por elemento) estiver somente leitura. */
+  readOnly(elementId: string): boolean;
+}
+
 export interface PluginDataApi {
   get(key: string): unknown;
   keys(): string[];
   set(key: string, value: unknown): void;
   delete(key: string): void;
   readOnly(): boolean;
+  /** Dados do próprio plugin ligados a um elemento (mesmo `plugindata.rw` e mesmos limites). */
+  readonly element: PluginDataElementApi;
 }
 
 export class PermissionDeniedError extends Error {
@@ -98,11 +116,43 @@ export function pluginModelApi(port: ModelPort, pluginId: string, granted: () =>
 
 export function pluginDataApi(port: PluginDataPort, pluginId: string, granted: () => readonly string[]): PluginDataApi {
   const need = (): void => { if (!granted().includes(DATA)) throw new PermissionDeniedError(DATA); };
+  const missing = (): never => { throw new Error('O host não suporta dados de plugin por elemento.'); };
   return {
     get(key) { need(); return port.get(pluginId, key); },
     keys() { need(); return port.keys(pluginId); },
     set(key, value) { need(); port.set(pluginId, key, value); },
     delete(key) { need(); port.delete(pluginId, key); },
     readOnly() { need(); return port.readOnly(pluginId); },
+    element: {
+      get(elementId, key) {
+        need();
+        const fn = port.getForElement;
+        if (!fn) return missing();
+        return fn.call(port, pluginId, elementId, key);
+      },
+      keys(elementId) {
+        need();
+        const fn = port.keysForElement;
+        if (!fn) return missing();
+        return fn.call(port, pluginId, elementId);
+      },
+      set(elementId, key, value) {
+        need();
+        const fn = port.setForElement;
+        if (!fn) missing();
+        fn!.call(port, pluginId, elementId, key, value);
+      },
+      delete(elementId, key) {
+        need();
+        const fn = port.deleteForElement;
+        if (!fn) missing();
+        fn!.call(port, pluginId, elementId, key);
+      },
+      readOnly(elementId) {
+        need();
+        const fn = port.readOnlyForElement;
+        return fn ? fn.call(port, pluginId, elementId) : port.readOnly(pluginId);
+      },
+    },
   };
 }

@@ -6,12 +6,31 @@ import type { MaterialId, SceneCamera, SceneEntity, SceneMaterial, SceneTexture,
  * Portas que o host do Hestia oferece à sessão de um plugin. São a ÚNICA superfície por onde a sessão toca o editor:
  * a sessão nunca importa store, componente React nem estrutura mutável (aqui só entram dados copiados).
  * O aplicativo implementa as portas sobre o editor real; os testes implementam sobre memória.
+ * A plataforma (docs/plugins/11) usa `PluginSceneSource` para expor a cena tesselada a suplementos de script.
  */
 export interface SceneContent {
   projectName: string;
   entities: SceneEntity[];
   materials: SceneMaterial[];
   textures: SceneTexture[];
+}
+
+/** Conteúdo da cena entregue aos suplementos (`scene.read`): `SceneContent` + id estável do projeto. */
+export interface PluginSceneContent extends SceneContent {
+  projectId: string;
+}
+
+/** Bytes de uma textura referenciada por `SceneTexture.id` (o contrato de cena só trafega a referência). */
+export interface SceneTextureData {
+  mime: string;
+  bytes: Uint8Array;
+}
+
+/** Fonte de cena para o runtime de script e para o exportador (opcional; sem ela as portas ficam `unavailable`). */
+export interface PluginSceneSource {
+  read(): PluginSceneContent | Promise<PluginSceneContent>;
+  /** Devolve os bytes da textura (`id` de `SceneTexture.id`) ou `null` se não existir/indisponível. */
+  texture?(id: string): SceneTextureData | null | Promise<SceneTextureData | null>;
 }
 
 export interface ScenePort {

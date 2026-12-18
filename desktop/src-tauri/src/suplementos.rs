@@ -137,6 +137,19 @@ mod testes {
     }
 
     #[test]
+    fn le_asset_wasm_com_bytes_intactos() {
+        let d = pasta_temp("wasm");
+        fs::write(d.join("manifest.json"), b"{}").unwrap();
+        fs::create_dir_all(d.join("wasm")).unwrap();
+        let wasm = [0x00u8, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+        fs::write(d.join("wasm").join("calc.wasm"), wasm).unwrap();
+        let arqs = ler_pasta(&d).unwrap();
+        let asset = arqs.iter().find(|a| a.caminho == "wasm/calc.wasm").expect("wasm lido");
+        assert_eq!(asset.bytes, wasm);
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
     fn recusa_pasta_sem_manifesto() {
         let d = pasta_temp("sem");
         assert!(ler_pasta(&d).is_err());

@@ -26,6 +26,17 @@ import { catalogoFormas } from './catalogoFormas.ts';
 import { materiaisExtras } from './catalogoMateriaisExtras.ts';
 import { LANGS, openingName, t, type Lang } from './i18n.ts';
 import { SCHEMA_VERSION, type Layer, type Material, type OpeningType, type Project, type WallType } from './types.ts';
+import type { MaterialFisico } from './materialBlocks.ts';
+
+/** Propriedades físicas/mecânicas de referência dos materiais padrão (unidades do bloco `Material.fisico`: densidade kg/m3, resistências e módulo de elasticidade MPa, condutividade W/(m·K), dilatação 1/K). Valores típicos de projeto (ex.: concreto C25: fck 25 MPa, Eci ~28 GPa; aço estrutural: fy 250 MPa, E 200 GPa, 7850 kg/m3), só dados: nenhum cálculo aqui. */
+const fis = (
+  densidade: number,
+  resistenciaCompressao: number,
+  resistenciaTracao: number,
+  moduloElasticidade: number,
+  condutividade: number,
+  dilatacao: number,
+): MaterialFisico => ({ densidade, resistenciaCompressao, resistenciaTracao, moduloElasticidade, condutividade, dilatacao });
 
 const mat = (id: string, name: string, color: string, hatch: Material['hatch'], extra: Partial<Material> = {}): Material => ({
   id,
@@ -42,41 +53,40 @@ const mat = (id: string, name: string, color: string, hatch: Material['hatch'], 
 /** Materiais padrão no idioma pedido. */
 export function materials(lang: Lang = 'pt'): Material[] {
   return [
-    mat('mat_tinta', t(lang, 'md_mat_paint_white'), '#f4f1ea', 'none'),
-    mat('mat_reboco', t(lang, 'md_mat_plaster'), '#d9d2c5', 'dots', { cost: 38 }),
-    mat('mat_bloco14', t(lang, 'md_mat_block14'), '#c0693f', 'diagonal', { unit: 'm2', cost: 62 }),
-    mat('mat_bloco9', t(lang, 'md_mat_block9'), '#c9784c', 'diagonal', { cost: 52 }),
-    mat('mat_bloco19', t(lang, 'md_mat_block19'), '#b45f38', 'diagonal', { cost: 74 }),
-    mat('mat_concreto', t(lang, 'md_mat_concrete'), '#8f9296', 'cross', { unit: 'm3', cost: 640 }),
-    mat('mat_argamassa', t(lang, 'md_mat_mortar'), '#cdbfa9', 'dots', { cost: 30 }),
-    mat('mat_ceramica', t(lang, 'md_mat_ceramic_finish'), '#e9e4da', 'none', { gloss: 0.6, cost: 85 }),
-    mat('mat_gesso', t(lang, 'md_mat_gypsum_board'), '#ece9e2', 'gypsum', { cost: 44 }),
-    mat('mat_pvc', t(lang, 'md_mat_pvc'), '#e8e6df', 'none', { gloss: 0.4, cost: 60 }),
-    mat('mat_la', t(lang, 'md_mat_mineral_wool'), '#e5d27a', 'woolZigzag', { cost: 28 }),
-    mat('mat_perfil', t(lang, 'md_mat_steel_profile'), '#9aa0a6', 'cross', { cost: 20 }),
-    mat('mat_aco', t(lang, 'md_mat_steel'), '#7b8189', 'steel', { gloss: 0.6, unit: 'm3' }),
-    mat('mat_madeira', t(lang, 'md_mat_wood'), '#a9794a', 'diagonal', { cost: 150 }),
-    mat('mat_vidro', t(lang, 'md_mat_glass'), '#a9d6e5', 'none', { gloss: 0.9, opacity: 0.35, cost: 220 }),
-    mat('mat_aluminio', t(lang, 'md_mat_aluminum'), '#b8bdc2', 'solid', { gloss: 0.7, unit: 'm' }),
-    mat('mat_telha_ceramica', t(lang, 'md_mat_ceramic_tile'), '#b5522d', 'diagonal', { cost: 85 }),
-    mat('mat_fibrocimento', t(lang, 'md_mat_fiber_cement'), '#9ea3a8', 'cross', { cost: 55 }),
-    mat('mat_telha_metalica', t(lang, 'md_mat_metal_tile'), '#8e99a3', 'solid', { gloss: 0.6, cost: 140 }),
-    mat('mat_cmu', t(lang, 'md_mat_cmu'), '#9aa0a6', 'cmu'),
-    mat('mat_concreto_armado', t(lang, 'md_mat_reinforced_concrete'), '#7c8085', 'rcConcrete', { unit: 'm3' }),
-    mat('mat_tijolo_aparente', t(lang, 'md_mat_exposed_brick'), '#b0562f', 'exposedBrick'),
-    mat('mat_pedra', t(lang, 'md_mat_stone'), '#8a847a', 'stone'),
-    mat('mat_eps', t(lang, 'md_mat_eps'), '#f2f3f5', 'eps'),
-    mat('mat_brita', t(lang, 'md_mat_gravel'), '#9b9a96', 'gravel'),
-    mat('mat_areia_solo', t(lang, 'md_mat_sand'), '#d6c28f', 'sand'),
-    mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd'),
-    mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0 }),
-    mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2' }),
+    mat('mat_tinta', t(lang, 'md_mat_paint_white'), '#f4f1ea', 'none', { fisico: fis(1400, 5, 1, 1500, 0.2, 3e-5) }),
+    mat('mat_reboco', t(lang, 'md_mat_plaster'), '#d9d2c5', 'dots', { cost: 38, fisico: fis(1900, 8, 1, 12000, 0.9, 1e-5) }),
+    mat('mat_bloco14', t(lang, 'md_mat_block14'), '#c0693f', 'diagonal', { unit: 'm2', cost: 62, fisico: fis(1700, 8, 0.8, 8000, 0.9, 1e-5) }),
+    mat('mat_bloco9', t(lang, 'md_mat_block9'), '#c9784c', 'diagonal', { cost: 52, fisico: fis(1700, 8, 0.8, 8000, 0.9, 1e-5) }),
+    mat('mat_bloco19', t(lang, 'md_mat_block19'), '#b45f38', 'diagonal', { cost: 74, fisico: fis(1800, 8, 0.8, 8000, 0.9, 1e-5) }),
+    mat('mat_concreto', t(lang, 'md_mat_concrete'), '#8f9296', 'cross', { unit: 'm3', cost: 640, fisico: fis(2400, 25, 2.5, 28000, 1.7, 1e-5) }),
+    mat('mat_argamassa', t(lang, 'md_mat_mortar'), '#cdbfa9', 'dots', { cost: 30, fisico: fis(1900, 6, 0.8, 12000, 0.9, 1e-5) }),
+    mat('mat_ceramica', t(lang, 'md_mat_ceramic_finish'), '#e9e4da', 'none', { gloss: 0.6, cost: 85, fisico: fis(2400, 20, 2, 20000, 1, 7e-6) }),
+    mat('mat_gesso', t(lang, 'md_mat_gypsum_board'), '#ece9e2', 'gypsum', { cost: 44, fisico: fis(800, 5, 1, 2500, 0.2, 1.5e-5) }),
+    mat('mat_pvc', t(lang, 'md_mat_pvc'), '#e8e6df', 'none', { gloss: 0.4, cost: 60, fisico: fis(1400, 50, 40, 3000, 0.15, 7e-5) }),
+    mat('mat_la', t(lang, 'md_mat_mineral_wool'), '#e5d27a', 'woolZigzag', { cost: 28, fisico: fis(80, 0.05, 0.01, 0.5, 0.04, 1e-5) }),
+    mat('mat_perfil', t(lang, 'md_mat_steel_profile'), '#9aa0a6', 'cross', { cost: 20, fisico: fis(7850, 250, 400, 200000, 50, 1.2e-5) }),
+    mat('mat_aco', t(lang, 'md_mat_steel'), '#7b8189', 'steel', { gloss: 0.6, unit: 'm3', fisico: fis(7850, 250, 400, 200000, 50, 1.2e-5) }),
+    mat('mat_madeira', t(lang, 'md_mat_wood'), '#a9794a', 'diagonal', { cost: 150, fisico: fis(600, 20, 15, 9500, 0.15, 5e-6) }),
+    mat('mat_vidro', t(lang, 'md_mat_glass'), '#a9d6e5', 'none', { gloss: 0.9, opacity: 0.35, cost: 220, fisico: fis(2500, 800, 45, 70000, 1, 9e-6) }),
+    mat('mat_aluminio', t(lang, 'md_mat_aluminum'), '#b8bdc2', 'solid', { gloss: 0.7, unit: 'm', fisico: fis(2700, 110, 150, 70000, 200, 2.3e-5) }),
+    mat('mat_telha_ceramica', t(lang, 'md_mat_ceramic_tile'), '#b5522d', 'diagonal', { cost: 85, fisico: fis(2000, 15, 2, 10000, 0.8, 7e-6) }),
+    mat('mat_fibrocimento', t(lang, 'md_mat_fiber_cement'), '#9ea3a8', 'cross', { cost: 55, fisico: fis(1600, 15, 3, 10000, 0.35, 1e-5) }),
+    mat('mat_telha_metalica', t(lang, 'md_mat_metal_tile'), '#8e99a3', 'solid', { gloss: 0.6, cost: 140, fisico: fis(7850, 250, 400, 200000, 50, 1.2e-5) }),
+    mat('mat_cmu', t(lang, 'md_mat_cmu'), '#9aa0a6', 'cmu', { fisico: fis(1800, 8, 0.8, 8000, 0.9, 1e-5) }),
+    mat('mat_concreto_armado', t(lang, 'md_mat_reinforced_concrete'), '#7c8085', 'rcConcrete', { unit: 'm3', fisico: fis(2500, 25, 2.5, 30000, 1.7, 1e-5) }),
+    mat('mat_tijolo_aparente', t(lang, 'md_mat_exposed_brick'), '#b0562f', 'exposedBrick', { fisico: fis(1700, 8, 0.8, 8000, 0.9, 1e-5) }),
+    mat('mat_pedra', t(lang, 'md_mat_stone'), '#8a847a', 'stone', { fisico: fis(2700, 100, 8, 40000, 2.5, 8e-6) }),
+    mat('mat_eps', t(lang, 'md_mat_eps'), '#f2f3f5', 'eps', { fisico: fis(25, 0.1, 0.05, 5, 0.035, 6e-5) }),
+    mat('mat_brita', t(lang, 'md_mat_gravel'), '#9b9a96', 'gravel', { fisico: fis(1600, 10, 1, 20000, 1.5, 1e-5) }),
+    mat('mat_areia_solo', t(lang, 'md_mat_sand'), '#d6c28f', 'sand', { fisico: fis(1500, 5, 0.5, 10000, 0.5, 1e-5) }),
+    mat('mat_madeira_topo', t(lang, 'md_mat_timber_end'), '#a9794a', 'timberEnd', { fisico: fis(600, 20, 15, 9500, 0.15, 5e-6) }),
+    mat('mat_camara_ar', t(lang, 'md_mat_air_gap'), '#ffffff', 'none', { opacity: 1, cost: 0, fisico: fis(1.2, 0.001, 0.001, 0.1, 0.026, 3.4e-3) }),
+    mat('mat_chapa_aco', t(lang, 'md_mat_steel_sheet'), '#7b8189', 'steel', { unit: 'm2', fisico: fis(7850, 250, 400, 200000, 50, 1.2e-5) }),
     // Água da piscina: IOR 1,33, absorção por profundidade (turquesa que escurece no fundo: o vermelho some primeiro) e ondulação leve.
     mat('mat_agua', t(lang, 'md_mat_water'), '#3f9fd0', 'none', {
       gloss: 0.85,
       opacity: 0.55,
-      aparencia: { ...APARENCIA_AGUA_PADRAO },
-    }),
+      aparencia: { ...APARENCIA_AGUA_PADRAO }, fisico: fis(1000, 0.01, 0.01, 2200, 0.6, 2.1e-4) }),
     ...materiaisExtras(lang),
   ];
 }

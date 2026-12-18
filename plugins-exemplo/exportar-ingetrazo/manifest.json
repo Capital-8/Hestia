@@ -1,0 +1,25 @@
+{
+  "manifestVersion": 2,
+  "id": "dev.hestia.exportar-ingetrazo",
+  "name": "Exportar para IngeTrazo (.igz)",
+  "version": "1.0.0",
+  "hestiaApi": "1.0",
+  "runtime": "script",
+  "entry": "main.js",
+  "description": "Exporta a cena tesselada do Hestia para o formato nativo .igz do IngeTrazo, com grupos por nível/categoria/elemento, camadas, materiais, tags IFC para takeoff e texturas embutidas quando disponíveis.",
+  "author": "Equipe Hestia",
+  "license": "MIT",
+  "capabilities": ["model.read", "scene.read", "io.export"],
+  "limits": { "timeoutMs": 30000, "memoryMiB": 256 },
+  "contributes": {
+    "exporters": [
+      {
+        "id": "ingetrazo-igz",
+        "title": { "pt": "IngeTrazo (.igz)", "en": "IngeTrazo (.igz)" },
+        "extension": "igz",
+        "mime": "application/octet-stream",
+        "handler": "exportarIgz"
+      }
+    ]
+  }
+}

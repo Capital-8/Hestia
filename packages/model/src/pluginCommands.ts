@@ -3,7 +3,7 @@ import { applyCommand, type Command } from './commands.ts';
 import type { ProjectStore } from './history.ts';
 import { newId } from './ids.ts';
 import { assertPlainJson } from './pluginData.ts';
-import type { Id, Project } from './types.ts';
+import { genericIssue, type Id, type Project } from './types.ts';
 import { validateProject } from './validate.ts';
 
 /**
@@ -31,21 +31,51 @@ export type PluginBatchResult = { ok: true; applied: number } | { ok: false; ind
 const ADD_ELEMENT: Record<string, string> = {
   addWall: 'wall', addCadDrawing: 'cad', addGeneric: 'generic', addOpening: 'opening', addFloor: 'floor', addSlab: 'slab',
   addRoof: 'roof', addCeiling: 'ceiling', addRoom: 'room', addStair: 'stair', addRamp: 'ramp', addGuardaCorpo: 'guardaCorpo',
+  addColumn: 'column', addBeam: 'beam', addFooting: 'footing',
+  addTerrain: 'terrain', addTerrainRegion: 'regiao', addLot: 'lot', addMass: 'mass',
 };
 /** Comandos `{ id, patch }` sobre um elemento existente. */
-const UPDATE_ONE = new Set(['updateCadDrawing', 'updateGeneric', 'updateCeiling', 'updateRoom', 'updateGuardaCorpo']);
-/** Comandos `{ id }` sobre um elemento existente. */
-const ID_ONLY = new Set(['detachOutline', 'relinkOutline', 'setWallEnds']);
+const UPDATE_ONE = new Set([
+  'updateCadDrawing', 'updateGeneric', 'updateCeiling', 'updateRoom', 'updateGuardaCorpo',
+  'updateTerrain', 'updateTerrainRegion', 'updateLot', 'updateMass',
+]);
+/** Comandos `{ id }` sobre um elemento existente (além dos campos específicos validados abaixo). */
+const ID_ONLY = new Set([
+  'detachOutline', 'relinkOutline', 'setWallEnds', 'removeCeiling', 'detachCeilingRoom', 'removeRoom', 'deleteGuardaCorpo',
+  'setRoomReference', 'setRoomLabel', 'setTerrainRegionContorno', 'setMassSecoes', 'setMassArranjo', 'setLotContorno',
+]);
 /** Tipos e materiais: tipo de comando -> campo que carrega o objeto (cujo `id` deve começar por `<pluginId>:`). */
 const UPSERT_TYPE: Record<string, string> = {
   upsertWallType: 'wallType', upsertCeilingType: 'ceilingType', upsertRoofType: 'roofType', upsertStairType: 'stairType',
   upsertRampType: 'rampType', upsertSlabType: 'slabType', upsertFloorType: 'floorType', upsertOpeningType: 'openingType',
   upsertTipoGuardaCorpo: 'tipo', upsertMullionType: 'mullionType', upsertCurtainPanelType: 'panelType', upsertMaterial: 'material',
+  upsertColumnType: 'columnType', upsertBeamType: 'beamType', upsertFootingType: 'footingType',
+  upsertPerfilNorma: 'perfil', upsertTerrainType: 'tipo',
 };
 const DELETE_TYPE = new Set([
   'deleteWallType', 'deleteCeilingType', 'deleteRoofType', 'deleteStairType', 'deleteRampType', 'deleteSlabType',
   'deleteFloorType', 'deleteTipoGuardaCorpo', 'deleteMullionType', 'deleteCurtainPanelType',
   'deleteOpeningType', 'deleteMaterial', // SUPLEMENTOS:
+  'deleteColumnType', 'deleteBeamType', 'deleteFootingType', 'deletePerfilNorma', 'removeTerrainType',
+]);
+/** Anotações de planta/corte: comando de criação -> campo que carrega o objeto com `id` novo. */
+const ADD_ANNOTATION: Record<string, string> = {
+  addDimension: 'dimension', addText: 'text', addRoomSeparator: 'separator',
+  addDetailLine: 'item', addDetailRegion: 'item', addTag: 'item', addSpot: 'item', addRevisionCloud: 'item', addSymbol: 'item',
+};
+const UPDATE_ANNOTATION = new Set([
+  'updateDimension', 'updateText', 'updateRoomSeparator', 'updateDetailLine', 'updateDetailRegion',
+  'updateTag', 'updateSpot', 'updateRevisionCloud', 'updateSymbol',
+]);
+const REMOVE_ANNOTATION = new Set([
+  'removeDimension', 'removeText', 'removeRoomSeparator', 'removeDetailLine', 'removeDetailRegion',
+  'removeTag', 'removeSpot', 'removeRevisionCloud', 'removeSymbol',
+]);
+/** Parede cortina: edições seguras sobre uma parede existente (a validação de geometria/limites fica no comando). */
+const CURTAIN_WALL_COMMANDS = new Set([
+  'addGridLine', 'moveGridLine', 'lockGridLine', 'removeGridLine', 'removeSegment', 'restoreSegment',
+  'setLineMullion', 'clearLineOverride', 'setCellPanel', 'clearCellOverride', 'normalizarSobrescritas',
+  'setCellOpening', 'updateCellOpening', 'removeCellOpening', 'setCurtainHost', 'clearCurtainHost',
 ]);
 const PROTECTED_KEYS = ['id', 'kind', 'order'] as const;
 
@@ -53,7 +83,12 @@ const PROTECTED_KEYS = ['id', 'kind', 'order'] as const;
 export const PLUGIN_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([
   ...Object.keys(ADD_ELEMENT), 'addCeilings', ...UPDATE_ONE, ...ID_ONLY, ...Object.keys(UPSERT_TYPE), ...DELETE_TYPE,
   'updateElements', 'deleteElements', 'transform', 'splitWall', 'setJoin', 'setOpeningHost',
-  'setPluginData', 'deletePluginData',
+  'setOpeningPlane', 'setElementLevel', 'setFacePaint', 'removeFacePaint',
+  'duplicateCeilingType', 'relinkCeilingRoom', 'editTerrainFontes',
+  ...CURTAIN_WALL_COMMANDS,
+  ...Object.keys(ADD_ANNOTATION), ...UPDATE_ANNOTATION, ...REMOVE_ANNOTATION,
+  'addRoomTag', 'updateRoomTag', 'removeRoomTag',
+  'setPluginData', 'deletePluginData', 'setElementPluginData', 'deleteElementPluginData',
 ]);
 
 /** Emite ids novos (via `newId` do host) e lembra quais foram pedidos por plugin: ids inventados pelo plugin são recusados. */
@@ -86,6 +121,8 @@ export interface PluginBatchOptions {
   version?: string;
   /** Teto menor que o do host (ex.: `limits.maxCommandsPerAction` do manifesto); nunca amplia. */
   maxCommands?: number;
+  /** Revisão otimista: se `store.version` mudou desde este valor, o lote é recusado sem alterar nada. */
+  expectedVersion?: number;
 }
 
 class BatchError extends Error {
@@ -98,13 +135,34 @@ const str = (v: unknown, what: string): string => {
   return v;
 };
 
-interface Scope { pluginId: string; known: Set<Id>; isIssuedId: (id: Id) => boolean; dataSchema: number; version?: string }
+interface Scope {
+  pluginId: string;
+  /** Cópia do projeto antes do lote (para checar níveis e referências fixas como em `Generic`). */
+  project: Project;
+  /** Ids de elementos existentes (mais os criados no lote). */
+  known: Set<Id>;
+  /** Outros ids criados no lote (anotações, linhas de cortina...), para não colidirem com elementos. */
+  created: Set<Id>;
+  isIssuedId: (id: Id) => boolean;
+  dataSchema: number;
+  version?: string;
+}
 
 function newElementId(sc: Scope, id: unknown): Id {
   const s = str(id, 'Id do elemento');
   if (!sc.isIssuedId(s)) throw new Error(`Id "${s}" não foi emitido pelo host (use model.newId).`);
-  if (sc.known.has(s)) throw new Error(`Id "${s}" já existe no projeto.`);
+  if (sc.known.has(s) || sc.created.has(s)) throw new Error(`Id "${s}" já existe no projeto.`);
   sc.known.add(s);
+  sc.created.add(s);
+  return s;
+}
+
+/** Id de objeto não-elemento (anotação): também precisa ter sido emitido pelo host e ser novo no lote. */
+function newObjectId(sc: Scope, id: unknown, what = 'Id'): Id {
+  const s = str(id, what);
+  if (!sc.isIssuedId(s)) throw new Error(`Id "${s}" não foi emitido pelo host (use model.newId).`);
+  if (sc.known.has(s) || sc.created.has(s)) throw new Error(`Id "${s}" já existe no projeto.`);
+  sc.created.add(s);
   return s;
 }
 
@@ -134,12 +192,57 @@ function checkIdMap(sc: Scope, map: unknown): void {
   for (const [from, to] of Object.entries(map)) { existing(sc, from); newElementId(sc, to); }
 }
 
+function checkCurtainCommand(sc: Scope, c: Record<string, unknown>): void {
+  const type = c.type as string;
+  if (type === 'normalizarSobrescritas') {
+    if (c.wallId !== undefined) existing(sc, c.wallId);
+    return;
+  }
+  existing(sc, c.wallId);
+  switch (type) {
+    case 'addGridLine':
+      if (!isObj(c.line)) throw new Error('Linha da grade ausente.');
+      str(c.line.id, 'Id da linha da grade');
+      break;
+    case 'moveGridLine':
+    case 'lockGridLine':
+    case 'removeGridLine':
+    case 'setLineMullion':
+    case 'clearLineOverride':
+      if (!isObj(c.line)) throw new Error('Referência de linha ausente.');
+      if (type === 'setLineMullion' && c.mullionTypeId !== null) str(c.mullionTypeId, 'Id do tipo de montante');
+      break;
+    case 'removeSegment':
+    case 'restoreSegment':
+      if (!isObj(c.line)) throw new Error('Referência de linha ausente.');
+      if (!Number.isInteger(c.k) || (c.k as number) < 0) throw new Error('Índice de segmento inválido.');
+      break;
+    case 'setCellPanel':
+      str(c.panelTypeId, 'Id do tipo de painel');
+      break;
+    case 'setCellOpening':
+      str(c.openingTypeId, 'Id do tipo de abertura');
+      break;
+    case 'updateCellOpening':
+      checkPatch(c.patch);
+      break;
+    case 'setCurtainHost':
+      if (!isObj(c.host)) throw new Error('Hospedeiro da cortina ausente.');
+      break;
+  }
+}
+
 function checkCommand(sc: Scope, c: Record<string, unknown>): void {
   const type = c.type as string;
   if (ADD_ELEMENT[type]) {
     const el = c[ADD_ELEMENT[type]!];
     if (!isObj(el)) throw new Error('Elemento ausente no comando.');
     newElementId(sc, el.id);
+    if (type === 'addGeneric') {
+      if ('order' in el) throw new Error('O objeto genérico não pode informar "order".');
+      const issue = genericIssue(el, sc.project.levels);
+      if (issue) throw new Error(issue);
+    }
   } else if (type === 'addCeilings') {
     if (!Array.isArray(c.ceilings)) throw new Error('Lista de forros ausente.');
     for (const el of c.ceilings) newElementId(sc, isObj(el) ? el.id : undefined);
@@ -148,6 +251,15 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
     checkPatch(c.patch);
   } else if (ID_ONLY.has(type)) {
     existing(sc, c.id);
+  } else if (type === 'relinkCeilingRoom') {
+    existing(sc, c.id);
+    existing(sc, c.roomId);
+  } else if (type === 'editTerrainFontes') {
+    existing(sc, c.terrenoId);
+    if (!Array.isArray(c.ops)) throw new Error('Operações do terreno ausentes.');
+  } else if (type === 'duplicateCeilingType') {
+    str(c.id, 'Id do tipo de origem');
+    ownTypeId(sc, c.newId);
   } else if (UPSERT_TYPE[type]) {
     const o = c[UPSERT_TYPE[type]!];
     if (!isObj(o)) throw new Error('Objeto do tipo ausente.');
@@ -172,6 +284,37 @@ function checkCommand(sc: Scope, c: Record<string, unknown>): void {
   } else if (type === 'setOpeningHost') {
     existing(sc, c.id);
     existing(sc, c.hostId);
+  } else if (type === 'setOpeningPlane') {
+    checkIds(sc, c.ids);
+    if (c.plano !== null && !isObj(c.plano)) throw new Error('Plano do vão inválido.');
+  } else if (type === 'setElementLevel') {
+    checkIds(sc, c.ids);
+    if (typeof c.levelId !== 'string' || !sc.project.levels.some((l) => l.id === c.levelId)) throw new Error(`Nível inexistente: ${String(c.levelId)}.`);
+    if (c.keep !== 'elevation' && c.keep !== 'offset') throw new Error('Modo de manutenção de nível inválido.');
+  } else if (type === 'setFacePaint') {
+    existing(sc, c.elementId);
+    if (!isObj(c.entry)) throw new Error('Pintura de face ausente.');
+  } else if (type === 'removeFacePaint') {
+    existing(sc, c.elementId);
+  } else if (CURTAIN_WALL_COMMANDS.has(type)) {
+    checkCurtainCommand(sc, c);
+  } else if (ADD_ANNOTATION[type]) {
+    const o = c[ADD_ANNOTATION[type]!];
+    if (!isObj(o)) throw new Error('Anotação ausente no comando.');
+    newObjectId(sc, o.id, 'Id da anotação');
+  } else if (UPDATE_ANNOTATION.has(type)) {
+    str(c.id, 'Id da anotação');
+    checkPatch(c.patch);
+  } else if (REMOVE_ANNOTATION.has(type)) {
+    str(c.id, 'Id da anotação');
+  } else if (type === 'addRoomTag') {
+    if (!isObj(c.tag)) throw new Error('Etiqueta de ambiente ausente.');
+    newObjectId(sc, c.tag.id, 'Id da etiqueta');
+  } else if (type === 'updateRoomTag') {
+    str(c.id, 'Id da etiqueta');
+    checkPatch(c.patch);
+  } else if (type === 'removeRoomTag') {
+    str(c.id, 'Id da etiqueta');
   }
 }
 
@@ -186,6 +329,14 @@ function sanitizeOne(sc: Scope, raw: unknown): Command {
     c.pluginId = sc.pluginId;
     c.schema = sc.dataSchema;
     if (c.type === 'setPluginData') c.version = sc.version ?? '';
+    return c as unknown as Command;
+  }
+  if (c.type === 'setElementPluginData' || c.type === 'deleteElementPluginData') {
+    // Mesmo regime do espaço do projeto, preso ao próprio plugin e a um elemento que exista no lote/projeto.
+    c.pluginId = sc.pluginId;
+    c.schema = sc.dataSchema;
+    if (c.type === 'setElementPluginData') c.version = sc.version ?? '';
+    existing(sc, c.elementId);
     return c as unknown as Command;
   }
   checkCommand(sc, c);
@@ -237,7 +388,7 @@ export function rehearsePluginBatch(store: ProjectStore, o: PluginBatchOptions):
   const raws = o.commands as unknown[];
   if (raws.length === 0) return { ok: true, commands: 0, created: 0, changed: 0, deleted: 0, errors: [] };
   const before = store.project;
-  const sc: Scope = { pluginId: o.pluginId, known: new Set(Object.keys(before.elements)), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
+  const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
   const cmds: Command[] = [];
   const errors: BatchRehearsal['errors'] = [];
   raws.forEach((raw, i) => {
@@ -268,11 +419,14 @@ export function applyPluginBatch(store: ProjectStore, o: PluginBatchOptions): Pl
   try {
     const lim = checkBatchLimits(o);
     if (lim) return fail(-1, lim);
+    if (o.expectedVersion !== undefined && store.version !== o.expectedVersion) {
+      return fail(-1, `Revisão desatualizada: esperava a versão ${o.expectedVersion}, o modelo está na ${store.version}.`);
+    }
     const list = o.commands as unknown[];
     if (list.length === 0) return { ok: true, applied: 0 };
 
     const before = store.project;
-    const sc: Scope = { pluginId: o.pluginId, known: new Set(Object.keys(before.elements)), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
+    const sc: Scope = { pluginId: o.pluginId, project: before, known: new Set(Object.keys(before.elements)), created: new Set(), isIssuedId: o.isIssuedId, dataSchema: o.dataSchema ?? 1, version: o.version };
     const cmds: Command[] = [];
     list.forEach((raw, i) => {
       try { cmds.push(sanitizeOne(sc, raw)); } catch (e) { throw new BatchError(i, (e as Error).message); }
@@ -289,14 +443,22 @@ export function applyPluginBatch(store: ProjectStore, o: PluginBatchOptions): Pl
     const bad = newErrors(before, preview);
     if (bad.length > 0) return fail(cmds.length - 1, `O lote deixaria o projeto inválido: ${bad[0]}`);
 
-    const v0 = store.version;
-    try {
-      store.transaction(o.label.slice(0, 120), () => { for (const c of cmds) store.exec(c); });
-    } catch (e) {
-      // Não deveria ocorrer após o ensaio; se ocorrer, desfaz o que a transação já gravou.
-      if (store.version !== v0) store.undo();
-      return fail(-1, (e as Error).message);
+    // Reconfere a revisão imediatamente antes de gravar (o ensaio não muta o store, mas a checagem fica explícita).
+    if (o.expectedVersion !== undefined && store.version !== o.expectedVersion) {
+      return fail(-1, `Revisão desatualizada: esperava a versão ${o.expectedVersion}, o modelo está na ${store.version}.`);
     }
+    const v0 = store.version;
+    const failure: { error: Error | null } = { error: null };
+    store.withOrigin({ type: 'plugin', pluginId: o.pluginId }, () => {
+      try {
+        store.transaction(o.label.slice(0, 120), () => { for (const c of cmds) store.exec(c); });
+      } catch (e) {
+        // Não deveria ocorrer após o ensaio; se ocorrer, desfaz o que a transação já gravou.
+        failure.error = e instanceof Error ? e : new Error(String(e));
+        if (store.version !== v0) store.undo();
+      }
+    });
+    if (failure.error) return fail(-1, failure.error.message);
     return { ok: true, applied: cmds.length };
   } catch (e) {
     if (e instanceof BatchError) return fail(e.index, e.message);

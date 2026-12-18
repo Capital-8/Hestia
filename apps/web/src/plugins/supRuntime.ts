@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- integração da plataforma de plugins (portas, jobs, eventos, webview) num módulo puro. */
 /**
  * Núcleo de integração dos suplementos (ADR 0057, spec 08 §7): junta instalador, carregador, registro de contribuições,
  * portas do modelo (fase C), Worker de script e executor de ações. Sem React e sem acesso global: tudo entra por
@@ -8,10 +9,14 @@
  */
 import {
   CAPABILITY_REQUIRES_V2,
+  type CapabilityV2,
   type ContributionRegistry,
+  type GeometryPort,
   type PluginText,
   resolveLimits,
   type ModelPort,
+  type OverlayPort,
+  type ScriptJobHooks,
   type ScriptLimits,
   type PluginDataPort,
   type WorkerLike,
@@ -26,10 +31,14 @@ import { Installer, type InstallResult, type PackageStore } from './installer.ts
 import { PluginLoader, type SupState } from './loader.ts';
 import { PluginLog } from './pluginLog.ts';
 import { dataSpaceInfo, type DataSpaceInfo } from './supManage.ts'; // SUPLEMENTOS: fase J
-import type { ContentOffer } from '@hestia/model'; // SUPLEMENTOS: fase G
+import type { ContentOffer, ProjectStore } from '@hestia/model'; // SUPLEMENTOS: fase G + eventos (store do modelo)
 import { contentOffers } from './contentBridge.ts'; // SUPLEMENTOS: fase G
+import { JobManager, setPluginJobManager } from './jobs.ts'; // PLATAFORMA: jobs em segundo plano
+import { ModelEventBroker } from './modelEvents.ts'; // PLATAFORMA: eventos do modelo/updaters
+import { setWebviewHostProvider } from './webviewBridge.ts'; // PLATAFORMA: painel webview sandbox
 import { setPluginActionExecutor, type PluginActionExecutor } from './registry.ts';
-import { registrySink, scriptPortsFactory, validateManifestForInstall } from './supSink.ts';
+import { registrySink, scriptPortsFactory, validateManifestForInstall, type ScriptSceneSource } from './supSink.ts';
+import type { FsPort } from '@hestia/plugin-api/src/fsPort.ts';
 import { openPluginTool, type ToolBridgeDeps } from './toolBridge.ts'; // SUPLEMENTOS (fase H)
 
 /** O que o usuário escolheu instalar. */
@@ -77,6 +86,21 @@ export interface SupplementRuntimeOptions {
   /** Portas da fase C (modelo e dados do suplemento). */
   model: ModelPort;
   data: PluginDataPort;
+  /**
+   * Plataforma (docs/plugins/11): fonte da cena tesselada para `ctx.scene` (`scene.read`) e para o input `scene` do
+   * exportador. Ausente = `ctx.scene` não existe e o exportador não recebe `scene`.
+   */
+  scene?: ScriptSceneSource;
+  /**
+   * Plataforma (docs/plugins/11): porta de arquivos mediados pelo usuário (`ctx.fs`, `io.file`). Ausente = `ctx.fs`
+   * não existe e `fs.*` fica `unavailable`.
+   */
+  fs?: FsPort;
+  /**
+   * Plataforma (docs/plugins/11): porta de geometria/consultas espaciais e kernel 2D (`ctx.geometry`).
+   * Ausente = `ctx.geometry` não existe no Worker.
+   */
+  geometry?: GeometryPort;
   /** ADR 0060: portas de ação, sessão e captura do script (`ctx.actions/session/capture`). Ausente = sem elas. */
   actionDeps?: PluginActionDeps;
   /** ADR 0060: publica as ações contribuídas no catálogo do host. Ausente = só as contribuições de interface. */
@@ -100,6 +124,15 @@ export interface SupplementRuntimeOptions {
   tools?: Pick<ToolBridgeDeps, 'start' | 'text' | 'message'>;
   /** Fase I: prévia confirmável de lotes propostos por handlers (`{ proposal }`). Ausente = a proposta cai no resultado comum. */
   batch?: { version: () => number; undo: () => void; onOutcome?: (o: BatchOutcome) => void };
+  /**
+   * Plataforma (docs/plugins/11): store do modelo para o broker de eventos (`ctx.events` / `events.model`).
+   * Sem ele `ctx.events` fica `unavailable`. O app passa `editor.store`.
+   */
+  eventStore?: ProjectStore;
+  /** Emissor de ids do host (o mesmo do `ModelPort`) para validar ids novos nas reações de eventos. */
+  modelIssuer?: { has(pluginId: string, id: string): boolean };
+  /** Porta de sobreposição efêmera `view.overlay` (`ctx.overlay`); o app injeta `overlayStore`. */
+  overlays?: OverlayPort;
 }
 
 export type ApproveResult = { ok: true; state: SupState } | { ok: false; code: 'unknown' | 'missing_dependency' | 'not_requested' | 'activation_failed'; detail?: string };
@@ -144,6 +177,10 @@ export class SupplementRuntime {
   readonly installer: Installer;
   /** Importar e exportar de suplementos (fase F). */
   readonly io: IoBridge;
+  /** Plataforma: gerenciador de jobs em segundo plano (`jobs.run`). */
+  readonly jobs: JobManager;
+  /** Plataforma: broker de eventos/updaters do modelo (`events.model`); null sem `eventStore`. */
+  readonly events: ModelEventBroker | null;
   /** Prévia confirmável de lotes propostos por suplementos de IA (fase I); null se o app não ligou o desfazer. */
   readonly batch: BatchPreview | null;
   private rows: SupplementRow[] = [];
@@ -155,10 +192,44 @@ export class SupplementRuntime {
   constructor(private readonly o: SupplementRuntimeOptions) {
     this.log = o.log ?? new PluginLog();
     o.setInfoResolver?.((id) => this.infos.get(id) ?? { name: id, dataSchema: 1, version: '' });
+    // Plataforma: jobs em segundo plano (`jobs.run`). O JobManager chama `cancelJob` no Worker do plugin;
+    // `start`/progresso/resultado do Worker chegam pelos ganchos do ScriptHost (ver `jobHooks`).
+    this.jobs = new JobManager({
+      sendCancel: (pluginId, jobId) => {
+        if (!this.loader.cancelJob(pluginId, jobId)) this.jobs.finish(jobId, false, undefined);
+      },
+      log: (level, text) => this.log.append('hestia', level, text),
+    });
+    try {
+      setPluginJobManager(this.jobs);
+    } catch {
+      /* UI é opcional em testes/nódulo */
+    }
+    // Plataforma: broker de eventos do modelo (`events.model`). O `deliver` entrega ao Worker do plugin e devolve
+    // a reação; o broker valida e aplica como um passo de desfazer.
+    this.events = o.eventStore
+      ? new ModelEventBroker({
+          store: o.eventStore,
+          deliver: (pluginId, event, payload) => this.loader.dispatchEvent(pluginId, event, payload),
+          hasWrite: (pluginId) => o.registry.isGranted(pluginId, 'model.write') && o.registry.isGranted(pluginId, 'model.read'),
+          ...(o.modelIssuer ? { issuer: o.modelIssuer } : {}),
+          pluginInfo: (pluginId) => {
+            const info = this.infos.get(pluginId);
+            return info ? { name: info.name, dataSchema: info.dataSchema, version: info.version } : { name: pluginId };
+          },
+          log: (level, text) => this.log.append('hestia', level, text),
+        })
+      : null;
     this.loader = new PluginLoader({
       store: o.store,
       log: this.log,
       createWorker: o.createWorker,
+      jobs: (pluginId) => this.jobHooks(pluginId),
+      onPluginStop: (pluginId) => {
+        this.events?.clearPlugin(pluginId);
+        this.o.overlays?.clearPlugin(pluginId);
+        this.jobs.failAllOfPlugin(pluginId, 'suplemento encerrado');
+      },
       contributions: registrySink(
         o.registry,
         (id, info) => {
@@ -173,7 +244,14 @@ export class SupplementRuntime {
         },
       ),
       ports: (id, grants) => {
-        const base = scriptPortsFactory(o.model, o.data)(id, grants);
+        const extras = {
+          ...(o.scene ? { scene: o.scene } : {}),
+          ...(o.fs ? { fs: o.fs } : {}),
+          ...(o.geometry ? { geometry: o.geometry } : {}),
+          ...(this.events ? { events: this.events } : {}),
+          ...(o.overlays ? { overlays: o.overlays } : {}),
+        };
+        const base = scriptPortsFactory(o.model, o.data, extras)(id, grants);
         return o.actionDeps ? { ...base, ...scriptActionPorts(o.actionDeps, id, grants) } : base;
       },
       ...(o.defer ? { defer: o.defer } : {}),
@@ -183,6 +261,7 @@ export class SupplementRuntime {
       registry: o.registry,
       call: (id, handler, args) => this.loader.call(id, handler, args),
       model: o.model,
+      ...(o.scene ? { scene: () => o.scene!.read() } : {}),
       deliver: o.deliver ?? (() => Promise.reject(new Error('entrega de arquivo indisponível'))),
       nameOf: (id) => this.infos.get(id)?.name ?? id,
       log: (id, level, text) => this.log.append(id, level, text),
@@ -199,6 +278,52 @@ export class SupplementRuntime {
       ...(b.onOutcome ? { onOutcome: b.onOutcome } : {}),
     }) : null;
     this.installer = new Installer({ store: o.store, validateManifest: validateManifestForInstall });
+    // Plataforma: registra o provedor do painel webview sandbox (docs/plugins/11). O iframe só fala com este
+    // mediador, que confere capability e encaminha aos métodos permitidos (nunca ao editor/Tauri).
+    try {
+      setWebviewHostProvider({
+        files: async (pluginId) => (await o.store.get(pluginId))?.files ?? null,
+        methods: (pluginId) => ({
+          'model.read': () => o.model.read(),
+          'model.apply': (params) => o.model.apply(pluginId, params.label || 'webview', params.commands),
+          'jobs.list': () => this.jobs.list(pluginId),
+          'jobs.cancel': (params) => {
+            const id = params && typeof params === 'object' && !Array.isArray(params) && typeof (params as { id?: unknown }).id === 'string'
+              ? (params as { id: string }).id
+              : '';
+            return id ? this.jobs.cancel(id) : false;
+          },
+          'plugin.call': (params) => this.loader.call(pluginId, params.handler, params.args ?? []),
+        }),
+        isGranted: (pluginId, capability) => o.registry.isGranted(pluginId, capability as CapabilityV2),
+        log: (pluginId, level, text) => this.log.append(pluginId, level, text),
+      });
+    } catch {
+      /* provedor de webview é opcional; nunca derruba o runtime */
+    }
+  }
+
+  /** Ganchos de `ctx.jobs` para o ScriptHost do plugin: cria/atualiza/conclui no JobManager. */
+  private jobHooks(pluginId: string): ScriptJobHooks {
+    return {
+      start: (name, timeoutMs, started) => {
+        try {
+          const r = this.jobs.create(pluginId, name, {
+            ...(timeoutMs !== undefined ? { timeoutMs } : {}),
+            onStarted: (jobId) => started(jobId),
+          });
+          return r.ok ? { ok: true } : { ok: false, error: r.error };
+        } catch (e) {
+          return { ok: false, error: e instanceof Error ? e.message : String(e) };
+        }
+      },
+      progress: (jobId, progress) => {
+        this.jobs.updateProgress(jobId, progress);
+      },
+      finish: (jobId, ok, value, error) => {
+        this.jobs.finish(jobId, ok, ok ? value : error ?? 'falha');
+      },
+    };
   }
 
   // ---- estado observável (useSyncExternalStore da tela) ----

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { deflateRawSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { openPackage, openPackageFolder, PkgError } from './pkg.ts';
+import { isValidWasmAssetName, openPackage, openPackageFolder, PkgError, wasmHeaderIssue } from './pkg.ts';
 import { PKG_ZIP_LIMITS, readZip, safeEntryPath, ZipReadError } from './zipRead.ts';
 import { createZip } from './zip.ts';
 
@@ -164,10 +165,54 @@ describe('openPackage', () => {
     expect(p.warnings.join(' ')).toMatch(/assinatura/);
     expect(p.readme).toBe('# oi');
   });
-  it('recusa .wasm, executáveis e tipos fora da lista', async () => {
+  it('aceita .wasm válido com metadados de hash/tamanho e preserva os bytes', async () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00, 0x00]);
+    const p = await openPackage(pkg([{ path: 'wasm/calc.wasm', data: wasm }]));
+    expect(p.files.get('wasm/calc.wasm')).toEqual(wasm);
+    expect(p.wasm).toEqual([{
+      name: 'wasm/calc.wasm',
+      size: wasm.length,
+      mime: 'application/wasm',
+      sha256: createHash('sha256').update(wasm).digest('hex'),
+    }]);
+  });
+  it('recusa .wasm com assinatura/versão inválidas, executáveis e tipos fora da lista', async () => {
+    expect(await codeOf(openPackage(pkg([{ path: 'x.wasm', data: new Uint8Array([1, 0x61, 0x73, 0x6d, 0x01, 0, 0, 0]) }])))).toBe('wasm');
+    expect(await codeOf(openPackage(pkg([{ path: 'x.wasm', data: new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x02, 0, 0, 0]) }])))).toBe('wasm');
     expect(await codeOf(openPackage(pkg([{ path: 'x.wasm', data: new Uint8Array(4) }])))).toBe('wasm');
     expect(await codeOf(openPackage(pkg([{ path: 'x.exe', data: new Uint8Array(4) }])))).toBe('file_type');
-    expect(await codeOf(openPackage(pkg([{ path: 'x.html', data: 'a' }])))).toBe('file_type');
+    expect(await codeOf(openPackage(pkg([{ path: 'x.bin', data: new Uint8Array(4) }])))).toBe('file_type');
+  });
+  it('recusa nomes/travessia inválidos de .wasm e excesso de tamanho', async () => {
+    const ok = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
+    const base = [
+      { path: 'manifest.json', data: enc.encode(JSON.stringify(MANIFEST)) },
+      { path: 'main.js', data: enc.encode('export const x = 1;') },
+    ];
+    for (const bad of ['../x.wasm', '/abs/x.wasm', 'a/../x.wasm', 'wasm/.oculto.wasm', 'wasm/calc tool.wasm', 'wasm/calc.WASM', 'wasm/con.wasm']) {
+      // Pasta de desenvolvimento: o nome chega como está (o createZip normaliza caminhos).
+      let code = 'ok';
+      try {
+        openPackageFolder([...base, { path: bad, data: ok }]);
+      } catch (e) {
+        code = e instanceof PkgError ? e.code : 'other';
+      }
+      expect(code, bad).toBe('bad_path');
+    }
+    expect(isValidWasmAssetName('wasm/calc_2.wasm')).toBe(true);
+    expect(isValidWasmAssetName('.wasm')).toBe(false);
+    expect(wasmHeaderIssue(ok)).toBeNull();
+    expect(wasmHeaderIssue(new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x02, 0, 0, 0]))).toMatch(/versão 2/);
+    // Mesmo com limites de leitura ampliados, o teto do asset .wasm (8 MiB) vale no validador do pacote.
+    const big = new Uint8Array(8 * 1024 * 1024 + 1);
+    big.set(ok, 0);
+    const folder = [...base, { path: 'big.wasm', data: big }];
+    expect(() => openPackageFolder(folder, { ...PKG_ZIP_LIMITS, maxFileBytes: 9 * 1024 * 1024, maxTotalBytes: 17 * 1024 * 1024 })).toThrow(PkgError);
+    try {
+      openPackageFolder(folder, { ...PKG_ZIP_LIMITS, maxFileBytes: 9 * 1024 * 1024, maxTotalBytes: 17 * 1024 * 1024 });
+    } catch (e) {
+      expect((e as PkgError).code).toBe('too_big_file');
+    }
   });
   it('recusa manifesto ausente, inválido e entrada faltando', async () => {
     expect(await codeOf(openPackage(createZip([{ path: 'main.js', data: 'x' }])))).toBe('no_manifest');
@@ -181,12 +226,16 @@ describe('openPackage', () => {
   it('recusa pacote acima de 16 MiB', async () => {
     expect(await codeOf(openPackage(new Uint8Array(16 * 1024 * 1024 + 1)))).toBe('too_big_pkg');
   });
-  it('aceita pasta de desenvolvimento com as mesmas regras', () => {
+  it('aceita pasta de desenvolvimento com as mesmas regras (inclusive .wasm)', () => {
+    const wasm = new Uint8Array([0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00]);
     const p = openPackageFolder([
       { path: 'manifest.json', data: enc.encode(JSON.stringify(MANIFEST)) },
       { path: 'main.js', data: enc.encode('1') },
+      { path: 'wasm/a.wasm', data: wasm },
     ]);
     expect(p.manifest.entry).toBe('main.js');
+    expect(p.files.get('wasm/a.wasm')).toEqual(wasm);
+    expect(p.wasm.map((w) => w.name)).toEqual(['wasm/a.wasm']);
     expect(() => openPackageFolder([{ path: '../manifest.json', data: enc.encode('{}') }])).toThrow(PkgError);
   });
 });

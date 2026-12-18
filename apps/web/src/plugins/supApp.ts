@@ -4,15 +4,21 @@
  */
 import type { WorkerLike } from '@hestia/plugin-api';
 import { pluginRegistry } from './registry.ts';
-import { appDataPort, appModelPort, setPluginInfoResolver } from './appModelPort.ts';
+import { appDataPort, appIdIssuer, appModelPort, setPluginInfoResolver } from './appModelPort.ts';
 import { appActionDeps, registerActions } from './appActionPorts.ts';
+import { hostPorts } from './appPorts.ts';
+import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
 import { SupplementRuntime, type SupNotice } from './supRuntime.ts';
 import { useUi } from '../editor/state.ts';
 import { saveBytes } from '../editor/saveBytes.ts';
+import { entregarArquivo } from '../editor/entregarArquivo.ts';
 import { pickFileForImport } from './ioPick.ts';
+import { FsBridge, createAppFsBackend } from './fsBridge.ts';
+import { overlayStore } from './overlayBridge.ts';
+import { createGeometryService } from './geometryService.ts';
 import type { IoOutcome } from './ioBridge.ts';
 import type { BatchOutcome } from './batchPreview.ts';
 import { runPluginCheckAction } from './pluginChecks.ts';
@@ -64,8 +70,32 @@ export function supplementRuntime(): SupplementRuntime {
     registry: pluginRegistry,
     model: appModelPort,
     data: appDataPort,
+    // Plataforma (docs/plugins/11): eventos/updaters do modelo (store com subscribeChanges e o mesmo emissor de ids).
+    eventStore: editor.store,
+    modelIssuer: appIdIssuer,
+    // Plataforma: sobreposição efêmera de resultado (`ctx.overlay`, view.overlay) consumida pelo viewport.
+    overlays: overlayStore,
+    // Plataforma (docs/plugins/11): cena tesselada sob demanda (`ctx.scene` e input `scene` do exportador).
+    scene: {
+      read: () => ({ projectId: hostPorts.scene.projectId(), ...hostPorts.scene.read() }),
+      texture: async (id) => {
+        const chave = typeof id === 'string' ? id : '';
+        if (!chave) return null;
+        const cena = hostPorts.scene.read();
+        const texture = cena.textures.find((t) => t.id === chave);
+        if (!texture) return null;
+        // Hoje o catálogo entrega `uri` https do bucket; bytes baixados pelo app, com teto e timeout.
+        return bytesDaTextura(texture);
+      },
+    },
     actionDeps: appActionDeps,
     registerActions,
+    // Plataforma (docs/plugins/11): `ctx.geometry` (`geometry.query`/`geometry.kernel`). Lê a cena tesselada sob
+    // demanda e o projeto atual (faces paramétricas); o kernel 2D é o de `@hestia/geom`.
+    geometry: createGeometryService({
+      getScene: () => hostPorts.scene.read(),
+      getProject: () => editor.project,
+    }),
     log: pluginLog,
     setInfoResolver: setPluginInfoResolver,
     // Fora do caminho crítico: espera a primeira pintura e um intervalo ocioso (no máximo 2000 ms).
@@ -80,6 +110,17 @@ export function supplementRuntime(): SupplementRuntime {
     },
     deliver: (fileName, bytes) => saveBytes(fileName, bytes),
     pickFile: pickFileForImport,
+    // Plataforma (docs/plugins/11): `ctx.fs` (`io.file`). Navegador usa File System Access ou download (fallback em
+    // memória); desktop usa os comandos Rust `fs_salvar_*` (`.part` + rename atômico).
+    fs: new FsBridge({
+      backend: createAppFsBackend({
+        deliver: async (file) => {
+          const entrega = await entregarArquivo({ nome: file.name, conteudo: file.bytes });
+          if (entrega === 'falhou' || entrega === 'cancelado') throw new Error(`entrega do arquivo: ${entrega}`);
+          return entrega;
+        },
+      }),
+    }),
     onIo: ioStatus,
     batch: { version: () => editor.store.version, undo: () => editor.store.undo(), onOutcome: batchStatus },
     runCheck: runPluginCheckAction,

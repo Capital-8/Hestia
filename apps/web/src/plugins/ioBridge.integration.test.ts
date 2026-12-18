@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createZip, type ZipFile } from '@hestia/io';
 import { createEmptyProject, makeWall, ProjectStore } from '@hestia/model';
 import { installWorkerRuntime, type WorkerLike } from '@hestia/plugin-api';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createModelPort, setPluginInfoResolver } from './appModelPort.ts';
 import type { IoOutcome } from './ioBridge.ts';
 import { pluginRegistry, runPluginAction } from './registry.ts';
@@ -56,7 +56,7 @@ const csv = (s: string): Uint8Array => new TextEncoder().encode(s);
 interface Entregue { name: string; text: string; mime: string }
 interface Ctx { rt: SupplementRuntime; store: ProjectStore; entregues: Entregue[]; outcomes: IoOutcome[]; notices: SupNotice[]; detach: () => void }
 
-function novoCtx(): Ctx {
+function novoCtx(scene?: { read(): unknown; texture?(id: string): unknown }): Ctx {
   const store = new ProjectStore(createEmptyProject());
   store.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 10, y: 0 } }) });
   store.exec({ type: 'addWall', wall: makeWall({ id: 'w2', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 10, y: 0 }, b: { x: 10, y: 5.5 } }) });
@@ -68,6 +68,7 @@ function novoCtx(): Ctx {
     store: new KvPackageStore(new MemoryKv()),
     createWorker: () => inMemoryWorker(),
     registry: pluginRegistry, model, data,
+    ...(scene ? { scene } : {}),
     setInfoResolver: setPluginInfoResolver,
     defer: (fn) => fn(),
     notify: (n) => notices.push(n),
@@ -161,6 +162,74 @@ describe('exportar (suplemento csv-paredes)', () => {
     await c.rt.setEnabled(ID, false);
     expect(pluginRegistry.exporters()).toEqual([]);
     expect(await c.rt.io.exportWith(ID, 'paredes-csv')).toMatchObject({ kind: 'error', code: 'denied' });
+  });
+});
+
+describe('exportar com cena tesselada (`scene.read`)', () => {
+  const ID_CENA = 'dev.hestia.cena';
+  const CENA = {
+    projectId: 'prj_teste',
+    projectName: 'Projeto sem título',
+    entities: [{
+      id: 'g1', kind: 'generic', name: 'Pilar IFC', levelId: 'lv_0', materialIds: ['m1'],
+      transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1],
+      mesh: { vertexCount: 3, indexCount: 3, positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2], groups: [{ start: 0, count: 3, materialId: 'm1' }], hash: 'HSM1:abc' },
+      visible: true,
+    }],
+    materials: [{ id: 'm1', name: 'Concreto', color: '#999999', gloss: 0, opacity: 1 }],
+    textures: [],
+  };
+  const pacoteCena = (capabilities: string[], main: string): Uint8Array => createZip([
+    { path: 'manifest.json', data: JSON.stringify({
+      manifestVersion: 2, id: ID_CENA, name: 'Exportador de cena', version: '1.0.0', hestiaApi: '1.0', runtime: 'script', entry: 'main.js', capabilities,
+      contributes: { exporters: [{ id: 'cena-json', title: 'Cena em JSON', extension: 'json', mime: 'application/json', handler: 'exportarCena' }] },
+    }) },
+    { path: 'main.js', data: main },
+  ]);
+  const mainCena = `export async function exportarCena(ctx, input) {
+    const s = input.scene;
+    const viaCtx = await ctx.scene.read();
+    return JSON.stringify({ keys: Object.keys(input).sort(), projectId: s.projectId, kind: s.entities[0].kind, meshHash: s.entities[0].mesh.hash, positions: s.entities[0].mesh.positions, ctxKind: viaCtx.entities[0].kind });
+  }`;
+
+  it('com scene.read concedida, o handler recebe projeto + cena com entidade generic e malha', async () => {
+    const sceneRead = vi.fn(() => structuredClone(CENA));
+    const c = novoCtx({ read: sceneRead, texture: () => null });
+    expect((await c.rt.install({ kind: 'package', bytes: pacoteCena(['model.read', 'scene.read', 'io.export'], mainCena) })).ok).toBe(true);
+    expect(await c.rt.approve(ID_CENA, ['model.read', 'scene.read', 'io.export'])).toEqual({ ok: true, state: 'active' });
+    const o = await c.rt.io.exportWith(ID_CENA, 'cena-json');
+    expect(o).toMatchObject({ kind: 'exported', fileName: 'Projeto-sem-titulo.json', pluginName: 'Exportador de cena' });
+    expect(sceneRead).toHaveBeenCalled();
+    const out = JSON.parse(c.entregues[0]!.text);
+    expect(out).toMatchObject({
+      keys: ['fileName', 'project', 'scene'], projectId: 'prj_teste', kind: 'generic', meshHash: 'HSM1:abc', positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], ctxKind: 'generic',
+    });
+  });
+
+  it('sem scene.read concedida, o input NÃO tem a chave scene e ctx.scene não existe', async () => {
+    const main = `export function exportarCena(ctx, input) {
+      return JSON.stringify({ keys: Object.keys(input).sort(), hasScene: 'scene' in input, ctxScene: typeof ctx.scene });
+    }`;
+    const sceneRead = vi.fn(() => structuredClone(CENA));
+    const c = novoCtx({ read: sceneRead });
+    expect((await c.rt.install({ kind: 'package', bytes: pacoteCena(['model.read', 'io.export'], main) })).ok).toBe(true);
+    expect(await c.rt.approve(ID_CENA, ['model.read', 'io.export'])).toEqual({ ok: true, state: 'active' });
+    expect(await c.rt.io.exportWith(ID_CENA, 'cena-json')).toMatchObject({ kind: 'exported' });
+    expect(JSON.parse(c.entregues[0]!.text)).toEqual({ keys: ['fileName', 'project'], hasScene: false, ctxScene: 'undefined' });
+    expect(sceneRead).not.toHaveBeenCalled();
+  });
+
+  it('cena e projeto entregues ao handler são imutáveis (o script não altera a cópia do host)', async () => {
+    const main = `export function exportarCena(_ctx, { project, scene }) {
+      try { project.name = 'X'; project.elements.w1.a.x = 99; scene.entities[0].kind = 'hack'; } catch {}
+      return JSON.stringify({ projectName: project.name, wallX: project.elements.w1.a.x, sceneKind: scene.entities[0].kind });
+    }`;
+    const c = novoCtx({ read: () => structuredClone(CENA) });
+    await c.rt.install({ kind: 'package', bytes: pacoteCena(['model.read', 'scene.read', 'io.export'], main) });
+    await c.rt.approve(ID_CENA, ['model.read', 'scene.read', 'io.export']);
+    await c.rt.io.exportWith(ID_CENA, 'cena-json');
+    expect(JSON.parse(c.entregues[0]!.text)).toEqual({ projectName: 'Projeto sem título', wallX: 0, sceneKind: 'generic' });
+    expect(c.store.project.elements.w1).toMatchObject({ a: { x: 0 } });
   });
 });
 

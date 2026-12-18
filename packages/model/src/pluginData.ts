@@ -24,6 +24,12 @@ export interface PluginDataSpace {
   version: string;
   /** Chave livre (até 64 caracteres) para JSON. */
   values: Record<string, JsonValue>;
+  /**
+   * Dados do plugin por elemento: id do elemento -> chave -> JSON. Opcional e aditivo (arquivos antigos não têm).
+   * Entra no mesmo teto de bytes do plugin e no teto do projeto junto com `values`, e obedece ao mesmo `schema`
+   * (somente leitura se o projeto for de uma versão mais nova do plugin).
+   */
+  elements?: Record<Id, Record<string, JsonValue>>;
 }
 
 export interface PluginProjectData {
@@ -83,9 +89,19 @@ export type PluginDataCommand =
   | { type: 'clearPluginViewOverride'; pluginId: string; materialId: Id }
   /** `schema`/`version` vêm do manifesto instalado (o host preenche; o plugin não escolhe). */
   | { type: 'setPluginData'; pluginId: string; key: string; value: JsonValue; schema?: number; version?: string }
-  | { type: 'deletePluginData'; pluginId: string; key: string; schema?: number };
+  | { type: 'deletePluginData'; pluginId: string; key: string; schema?: number }
+  /** Dados do plugin por elemento (`elementId` precisa existir no projeto). */
+  | { type: 'setElementPluginData'; pluginId: string; elementId: Id; key: string; value: JsonValue; schema?: number; version?: string }
+  | { type: 'deleteElementPluginData'; pluginId: string; elementId: Id; key: string; schema?: number };
 
 export const pluginDataSpace = (p: Pick<Project, 'plugins'>, pluginId: string): PluginDataSpace | undefined => p.plugins?.data?.[pluginId];
+
+/** Valores de um plugin para um elemento, ou `undefined` se não houver. */
+export const pluginElementData = (
+  p: Pick<Project, 'plugins'>,
+  pluginId: string,
+  elementId: Id,
+): Record<string, JsonValue> | undefined => p.plugins?.data?.[pluginId]?.elements?.[elementId];
 
 /**
  * Espaço somente leitura: o projeto veio de uma versão MAIS NOVA do plugin (schema salvo maior que o instalado).
@@ -127,6 +143,27 @@ function checkKey(key: string): void {
   if (key === '__proto__' || key === 'constructor' || key === 'prototype') throw new Error('Chave de dados proibida.');
 }
 
+function checkElementId(id: unknown): asserts id is Id {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 200) throw new Error('Id do elemento inválido.');
+  if (id === '__proto__' || id === 'constructor' || id === 'prototype') throw new Error('Id do elemento proibido.');
+}
+
+function checkSchema(installed: number): void {
+  if (!Number.isInteger(installed) || installed < 1 || installed > 9999) throw new Error('Schema de dados inválido.');
+}
+
+/** Bytes do espaço somando projeto (`values`) e elementos (`elements`). */
+function spaceBytes(sp: PluginDataSpace): number {
+  return jsonBytes(sp.values) + (sp.elements ? jsonBytes(sp.elements) : 0);
+}
+
+function checkBytes(p: Project, pluginId: string, mine: number): void {
+  if (mine > PLUGIN_DATA_LIMITS.bytesPerPlugin) throw new Error(`Dados do plugin acima de ${PLUGIN_DATA_LIMITS.bytesPerPlugin} bytes (1 MiB).`);
+  let others = 0;
+  for (const [id, sp] of Object.entries(p.plugins?.data ?? {})) if (id !== pluginId) others += spaceBytes(sp);
+  if (others + mine > PLUGIN_DATA_LIMITS.bytesPerProject) throw new Error(`Dados de plugins no projeto acima de ${PLUGIN_DATA_LIMITS.bytesPerProject} bytes (4 MiB).`);
+}
+
 function writableSpace(p: Project, pluginId: string, installed: number): PluginDataSpace | undefined {
   const sp = p.plugins?.data?.[pluginId];
   if (sp && sp.schema > installed) throw new Error(`Dados do plugin ${pluginId} são de uma versão mais nova (schema ${sp.schema} > ${installed}); somente leitura.`);
@@ -136,17 +173,87 @@ function writableSpace(p: Project, pluginId: string, installed: number): PluginD
 function setData(p: Project, c: Extract<PluginDataCommand, { type: 'setPluginData' }>): void {
   checkKey(c.key);
   const installed = c.schema ?? 1;
-  if (!Number.isInteger(installed) || installed < 1 || installed > 9999) throw new Error('Schema de dados inválido.');
+  checkSchema(installed);
   const prev = writableSpace(p, c.pluginId, installed);
   assertPlainJson(c.value, PLUGIN_DATA_LIMITS.maxDepth, 'Dado do plugin');
   const values = { ...prev?.values, [c.key]: c.value };
-  const mine = jsonBytes(values);
-  if (mine > PLUGIN_DATA_LIMITS.bytesPerPlugin) throw new Error(`Dados do plugin acima de ${PLUGIN_DATA_LIMITS.bytesPerPlugin} bytes (1 MiB).`);
-  let others = 0;
-  for (const [id, sp] of Object.entries(p.plugins?.data ?? {})) if (id !== c.pluginId) others += jsonBytes(sp.values);
-  if (others + mine > PLUGIN_DATA_LIMITS.bytesPerProject) throw new Error(`Dados de plugins no projeto acima de ${PLUGIN_DATA_LIMITS.bytesPerProject} bytes (4 MiB).`);
+  const elements = prev?.elements;
+  checkBytes(p, c.pluginId, jsonBytes(values) + (elements ? jsonBytes(elements) : 0));
   const space: PluginDataSpace = { schema: installed, version: (c.version ?? prev?.version ?? '').slice(0, 40), values };
+  if (elements && Object.keys(elements).length > 0) space.elements = elements;
   p.plugins = { ...p.plugins, data: { ...p.plugins?.data, [c.pluginId]: space } };
+}
+
+function setElementData(p: Project, c: Extract<PluginDataCommand, { type: 'setElementPluginData' }>): void {
+  checkKey(c.key);
+  checkElementId(c.elementId);
+  if (!p.elements[c.elementId]) throw new Error(`Elemento inexistente: ${c.elementId}.`);
+  const installed = c.schema ?? 1;
+  checkSchema(installed);
+  const prev = writableSpace(p, c.pluginId, installed);
+  assertPlainJson(c.value, PLUGIN_DATA_LIMITS.maxDepth, 'Dado do plugin');
+  const values = prev?.values ?? {};
+  const prevElements = prev?.elements ?? {};
+  const nextElements = { ...prevElements, [c.elementId]: { ...(prevElements[c.elementId] ?? {}), [c.key]: c.value } };
+  checkBytes(p, c.pluginId, jsonBytes(values) + jsonBytes(nextElements));
+  const space: PluginDataSpace = {
+    schema: installed,
+    version: (c.version ?? prev?.version ?? '').slice(0, 40),
+    values,
+    elements: nextElements,
+  };
+  p.plugins = { ...p.plugins, data: { ...p.plugins?.data, [c.pluginId]: space } };
+}
+
+function deleteElementData(p: Project, c: Extract<PluginDataCommand, { type: 'deleteElementPluginData' }>): void {
+  checkKey(c.key);
+  checkElementId(c.elementId);
+  if (!p.elements[c.elementId]) throw new Error(`Elemento inexistente: ${c.elementId}.`);
+  const installed = c.schema ?? 1;
+  checkSchema(installed);
+  const prev = writableSpace(p, c.pluginId, installed);
+  const mine = prev?.elements?.[c.elementId];
+  if (!prev || !mine || !(c.key in mine)) return;
+  const keys = { ...mine };
+  delete keys[c.key];
+  const nextElements = { ...prev.elements };
+  if (Object.keys(keys).length === 0) delete nextElements[c.elementId];
+  else nextElements[c.elementId] = keys;
+  const nextSpace: PluginDataSpace = { ...prev, elements: nextElements };
+  if (Object.keys(nextElements).length === 0) delete nextSpace.elements;
+  p.plugins = { ...p.plugins, data: { ...p.plugins?.data, [c.pluginId]: nextSpace } };
+}
+
+/** Remove em cascata os dados de todos os plugins ligados a elementos que saíram do projeto. */
+export function prunePluginElementData(p: Project, ids: Iterable<Id>): void {
+  const doomed = new Set(ids);
+  if (doomed.size === 0 || !p.plugins?.data) return;
+  let changed = false;
+  const nextData: Record<string, PluginDataSpace> = {};
+  for (const [pluginId, sp] of Object.entries(p.plugins.data)) {
+    if (!sp.elements) {
+      nextData[pluginId] = sp;
+      continue;
+    }
+    let elemsChanged = false;
+    const nextElements: Record<Id, Record<string, JsonValue>> = {};
+    for (const [elementId, values] of Object.entries(sp.elements)) {
+      if (doomed.has(elementId)) {
+        elemsChanged = true;
+        continue;
+      }
+      nextElements[elementId] = values;
+    }
+    if (!elemsChanged) {
+      nextData[pluginId] = sp;
+      continue;
+    }
+    changed = true;
+    const nextSpace: PluginDataSpace = { schema: sp.schema, version: sp.version, values: sp.values };
+    if (Object.keys(nextElements).length > 0) nextSpace.elements = nextElements;
+    nextData[pluginId] = nextSpace;
+  }
+  if (changed) p.plugins = { ...p.plugins, data: nextData };
 }
 
 export function applyPluginDataCommand(p: Project, c: PluginDataCommand): void {
@@ -166,8 +273,16 @@ export function applyPluginDataCommand(p: Project, c: PluginDataCommand): void {
     case 'setPluginData':
       setData(p, c);
       break;
+    case 'setElementPluginData':
+      setElementData(p, c);
+      break;
+    case 'deleteElementPluginData':
+      deleteElementData(p, c);
+      break;
     case 'deletePluginData': {
-      const prev = writableSpace(p, c.pluginId, c.schema ?? 1);
+      const installed = c.schema ?? 1;
+      checkSchema(installed);
+      const prev = writableSpace(p, c.pluginId, installed);
       if (!prev || !(c.key in prev.values)) break;
       const { [c.key]: _drop, ...rest } = prev.values;
       void _drop;

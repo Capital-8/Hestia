@@ -25,7 +25,7 @@ import { projectSheets } from './sheet.ts';
 import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
-import { isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
+import { genericIssue, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
@@ -308,6 +308,17 @@ function sheetProblems(p: Project): ValidationIssue[] {
   return out;
 }
 
+/** Objetos genéricos (DirectShape) vindos de IFC ou criados por plugin: estrutura, campos e malha. */
+function genericProblems(p: Project): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isGeneric(e)) continue;
+    const issue = genericIssue(e, p.levels);
+    if (issue) out.push({ severity: 'error', code: 'generic-invalid', message: `Objeto importado ${label(e)}: ${issue}`, elementId: e.id });
+  }
+  return out;
+}
+
 /** Plantas de área: etiqueta de elemento apontando para elemento que não existe mais (aviso, não erro). */
 function areaPlanProblems(p: Project): ValidationIssue[] {
   const out: ValidationIssue[] = [];
@@ -364,6 +375,7 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...sheetProblems(p),
     ...areaPlanProblems(p),
     ...planViewProblems(p),
+    ...genericProblems(p),
     ...p.levels.flatMap((l) => levelIssues(l)),
     ...walls.flatMap((w) => wallIssues(p, w)),
     ...openings.flatMap((o) => openingIssues(p, o)),

@@ -64,6 +64,22 @@ export const CAPABILITIES_V2_EXTRA = {
   'session.own': 'Abrir e dirigir sessões próprias',
   /** Reservada: rede a partir de script não existe nesta fase; o manifesto que a pedir é recusado. */
   'net.fetch': 'Acesso à rede (reservado)',
+  // PLATAFORMA (ADR docs/plugins/11-plataforma.md): capacidades das ondas 1+ (portas de arquivo, eventos, tarefas,
+  // webview e geometria). Só runtime `script`/`external`; o declarativo não executa código.
+  /** Ler e gravar arquivos escolhidos pelo usuário (`ctx.fs`). */
+  'io.file': 'Ler e gravar arquivos escolhidos pelo usuário',
+  /** Receber eventos do modelo e propor comandos em reação (`ctx.events`). */
+  'events.model': 'Receber eventos do modelo',
+  /** Tarefas em segundo plano com progresso e cancelamento (`ctx.jobs`). */
+  'jobs.run': 'Rodar tarefas em segundo plano',
+  /** Painel com interface web própria em sandbox (`ctx.ui.webview`). */
+  'ui.webview': 'Abrir painel com interface web própria',
+  /** Consultas espaciais e geométricas (`ctx.geometry`). */
+  'geometry.query': 'Consultar geometria e espaço do modelo',
+  /** Operações de kernel geométrico: booleanas, offset e fillet (`ctx.geometry`). */
+  'geometry.kernel': 'Executar operações de geometria (booleanas, offset, fillet)',
+  /** Sobreposição de resultado/realce no viewport, efêmera (não grava no modelo). */
+  'view.overlay': 'Exibir sobreposições de resultado no viewport',
 } as const;
 
 export type CapabilityV2 = Capability | keyof typeof CAPABILITIES_V2_EXTRA;
@@ -88,6 +104,12 @@ export const CAPABILITY_REQUIRES_V2: Readonly<Partial<Record<CapabilityV2, reado
   'actions.docs': ['model.read'],
   'actions.content': ['model.read'],
   'actions.contribute': ['model.read'],
+  // Plataforma (docs/plugins/11-plataforma.md): dependências da matriz de capacidades.
+  'events.model': ['model.read'],
+  'ui.webview': ['ui.panels'],
+  'geometry.query': ['model.read'],
+  'geometry.kernel': ['geometry.query'],
+  'view.overlay': ['model.read'],
 };
 
 /**
@@ -101,3 +123,5 @@ export const CAP_PLUGINDATA = 'plugindata.rw' satisfies CapabilityV2;
 export const CAP_ACTIONS_CONTRIBUTE = 'actions.contribute' satisfies CapabilityV2;
 export const CAP_SESSION_OWN = 'session.own' satisfies CapabilityV2;
 export const CAP_VIEW_CAPTURE = 'view.capture' satisfies CapabilityV2;
+// Plataforma: a cena tesselada também é lida por suplementos de script (`ctx.scene`).
+export const CAP_SCENE_READ = 'scene.read' satisfies CapabilityV2;

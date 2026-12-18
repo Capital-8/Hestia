@@ -8,6 +8,7 @@ import { checkForm, type FormErrors } from '../plugins/fieldForm.ts';
 import { displayValue } from '../plugins/fieldUnits.ts';
 import { pluginRegistry, runPluginAction, usePluginRegistryVersion } from '../plugins/registry.ts';
 import { PluginField } from './PluginField.tsx';
+import { PluginWebview } from './PluginWebview.tsx';
 import { txt } from './ribbon/model.ts';
 import './PluginPanel.css';
 
@@ -87,6 +88,15 @@ function PanelCard({ p, els, units, lang, ids }: { p: RegisteredPanel; els: Elem
   );
 }
 
+function WebviewCard({ p, entry, lang }: { p: RegisteredPanel; entry: string; lang: Lang }): ReactElement {
+  return (
+    <section className="pp-card pp-webview" data-plugin-panel={p.qid}>
+      <h3>{txt(p.title as PluginText, lang)}<small>{p.pluginName}</small></h3>
+      <PluginWebview pluginId={p.pluginId} panelId={p.qid} title={p.title} entry={entry} />
+    </section>
+  );
+}
+
 export function PluginPanels(): ReactElement | null {
   const { t, lang } = useT();
   usePluginRegistryVersion();
@@ -107,7 +117,9 @@ export function PluginPanels(): ReactElement | null {
   return (
     <aside className="pp-host" aria-label={t('supui_panels')}>
       <button className="pp-close" aria-label={t('supui_panels_close')} title={t('supui_panels_close')} onClick={alternar}>×</button>
-      {visiveis.map((p) => <PanelCard key={p.qid} p={p} els={els.filter((e) => !p.when || e.kind === p.when.kind)} units={units} lang={lang} ids={selection} />)}
+      {visiveis.map((p) => (p.webview
+        ? <WebviewCard key={p.qid} p={p} entry={p.webview.entry} lang={lang} />
+        : <PanelCard key={p.qid} p={p} els={els.filter((e) => !p.when || e.kind === p.when.kind)} units={units} lang={lang} ids={selection} />))}
     </aside>
   );
 }
