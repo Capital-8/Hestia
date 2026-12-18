@@ -39,6 +39,15 @@ export interface TitleBlock {
   responsible?: string;
   status?: string;
   free?: string;
+  /** Título do projeto preventivo no carimbo próprio; ausente = usa `project`. */
+  preventiveTitle?: string;
+  /** Situação da análise no carimbo do preventivo; ausente = usa `status`. */
+  analysisStatus?: string;
+  /** Registro profissional do responsável técnico. */
+  responsibleRegistration?: string;
+  /** Segundo responsável técnico e seu registro profissional. */
+  responsible2?: string;
+  responsible2Registration?: string;
 }
 
 /**
@@ -67,7 +76,11 @@ export type SheetViewSource =
   /** `planId` ausente = planta padrão do nível (prancha antiga); presente e válido = planta adicional (decisão 0060 §6). */
   | { kind: 'plan'; levelId: Id; planId?: Id }
   | { kind: 'areaPlan'; planId: Id }
-  | { kind: 'areaTable' }
+  /**
+   * Quadro de áreas. Sem `scope` (ou `'rooms'`) é o quadro geral das plantas de área; `scope: 'levels'` é o quadro de
+   * áreas por pavimento (área fechada, externas computadas e área construída, com total), filtrado por `levelId` quando presente.
+   */
+  | { kind: 'areaTable'; scope?: 'rooms' | 'levels'; levelId?: Id }
   /** Tabela/quadro do programa (esquadrias, ambientes, paredes, materiais, pisos, lajes, forros, telhados, escadas, rampas, guarda-corpos). */
   | { kind: 'scheduleTable'; table: SheetScheduleTable }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */

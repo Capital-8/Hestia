@@ -163,6 +163,9 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
         <LinhaCampo rotulo={t('dlc_project')} id="tb-project">
           <CampoTexto id="tb-project" value={s.titleBlock.project} onCommit={(v) => tb({ project: v })} />
         </LinhaCampo>
+        <LinhaCampo rotulo={t('prevp_f_preventive_title')} id="tb-prev-title">
+          <CampoTexto id="tb-prev-title" value={s.titleBlock.preventiveTitle ?? s.titleBlock.project} onCommit={(v) => tb({ preventiveTitle: v })} />
+        </LinhaCampo>
         <LinhaCampo rotulo={t('dlc_client')} id="tb-client">
           <CampoTexto id="tb-client" value={s.titleBlock.client} onCommit={(v) => tb({ client: v })} />
         </LinhaCampo>
@@ -181,8 +184,20 @@ export function SheetDialog({ sheetId }: { sheetId: string }): ReactElement | nu
         <LinhaCampo rotulo={t('prn29_f_responsible')} id="tb-resp">
           <CampoTexto id="tb-resp" value={s.titleBlock.responsible ?? ''} onCommit={(v) => tb({ responsible: v || undefined })} />
         </LinhaCampo>
+        <LinhaCampo rotulo={t('prevp_f_responsible_reg')} id="tb-resp-reg">
+          <CampoTexto id="tb-resp-reg" value={s.titleBlock.responsibleRegistration ?? ''} onCommit={(v) => tb({ responsibleRegistration: v })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prevp_f_responsible2')} id="tb-resp2">
+          <CampoTexto id="tb-resp2" value={s.titleBlock.responsible2 ?? ''} onCommit={(v) => tb({ responsible2: v })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prevp_f_responsible2_reg')} id="tb-resp2-reg">
+          <CampoTexto id="tb-resp2-reg" value={s.titleBlock.responsible2Registration ?? ''} onCommit={(v) => tb({ responsible2Registration: v })} />
+        </LinhaCampo>
         <LinhaCampo rotulo={t('prn29_f_status')} id="tb-status">
           <CampoTexto id="tb-status" value={s.titleBlock.status ?? ''} onCommit={(v) => tb({ status: v || undefined })} />
+        </LinhaCampo>
+        <LinhaCampo rotulo={t('prevp_f_analysis_status')} id="tb-analysis-status">
+          <CampoTexto id="tb-analysis-status" value={s.titleBlock.analysisStatus ?? s.titleBlock.status ?? ''} onCommit={(v) => tb({ analysisStatus: v })} />
         </LinhaCampo>
         <LinhaCampo rotulo={t('prn29_f_free')} id="tb-free">
           <CampoTexto id="tb-free" value={s.titleBlock.free ?? ''} onCommit={(v) => tb({ free: v || undefined })} />

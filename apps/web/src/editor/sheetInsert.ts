@@ -1,14 +1,20 @@
 import {
   areaPlanOf,
+  acharPlantaIncendio,
+  isComponent,
   planGraphicsOf,
   newViewportId,
+  projectSheets,
   sectionGraphicsOf,
   sectionLineOf,
   sheetInnerBox,
+  sheetIssue,
   sheetOf,
+  sheetTemplateOf,
   stampBoxOf,
   viewSourceIssue,
   viewportIssue,
+  SHEET_TEMPLATE_PREVENTIVO_ID,
   type Id,
   type Project,
   type ProjectStore,
@@ -16,7 +22,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, familyDetailContentMm, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -89,6 +95,7 @@ export function contentSizeMm(p: Project, view: SheetViewSource, scale: number):
   }
   if (view.kind === 'scheduleTable') return scheduleTableSizeMm(p, view, 'pt');
   if (view.kind === 'sheetList') return sheetListSizeMm(p, 'pt');
+  if (view.kind === 'areaTable' && view.scope === 'levels') return areaTableLevelsSizeMm(p, view);
   if (view.kind === 'tabelaDimensionamentoHidraulico') return { ...TABELA_HIDRAULICA_SIZE };
   if (view.kind === 'unifilar') {
     const k = UNIFILAR_NATURAL_SCALE / scale;
@@ -227,6 +234,120 @@ export function sheetsPerLevelAction(store: ProjectStore, scale = 100): Id[] {
     }
   });
   return ids;
+}
+
+/**
+ * Cria o conjunto assistido de pranchas do preventivo, num único passo de desfazer: uma prancha por pavimento (planta de
+ * incêndio do nível, quando existe, mais o quadro de áreas por pavimento daquele nível), uma prancha de legenda
+ * (legenda do projeto inteiro mais o quadro de áreas de todos os pavimentos) e uma prancha de detalhes (detalhes das
+ * famílias de incêndio usadas; sem eles, um texto editável de orientação). Todas usam o modelo de folha e o carimbo do
+ * preventivo; os campos de responsáveis técnicos e registro nascem vazios. As pranchas entram já completas num comando em
+ * lote: o desenho de cada vista continua no cache por vista, então criar ou mover uma não recalcula as demais.
+ */
+export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: number } = {}): Id[] {
+  const lang = useI18n.getState().lang;
+  const p = store.project;
+  const scale = opts.scale ?? 100;
+  if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
+  const tpl = sheetTemplateOf(p, SHEET_TEMPLATE_PREVENTIVO_ID);
+  if (!tpl) throw new Error(t(lang, 'prn29_err_template_missing'));
+  const today = new Date();
+  const discipline = t(lang, 'prevp_discipline');
+  const created: Sheet[] = [];
+  const nextSheet = (name: string): Sheet => {
+    // A numeração enxerga as pranchas já planejadas nesta chamada, sem repetir número.
+    const base = newSheet({ ...p, sheets: [...projectSheets(p), ...created] }, today);
+    return {
+      ...base,
+      name,
+      size: tpl.size,
+      orientation: tpl.orientation,
+      margin: tpl.margin,
+      ...(tpl.paperMm ? { paperMm: { ...tpl.paperMm } } : {}),
+      stamp: { templateId: tpl.stampId, ...(tpl.anchor ? { anchor: tpl.anchor } : {}) },
+      discipline,
+      titleBlock: {
+        ...base.titleBlock,
+        project: p.name,
+        preventiveTitle: p.name,
+        analysisStatus: '',
+        address: '',
+        responsible: '',
+        responsibleRegistration: '',
+        responsible2: '',
+        responsible2Registration: '',
+      },
+    };
+  };
+  const pushViewport = (sheet: Sheet, view: SheetViewSource, vpScale: number, size?: Size, at?: { x: number; y: number }): void => {
+    const s = size ?? contentSizeMm(p, view, vpScale);
+    const pos = at ?? freeSpotFor(sheet, [], s, stampBoxOf(p, sheet));
+    if (!pos) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: sheet.viewports.length + 1 }));
+    const vp: SheetViewport = { id: newViewportId(), view, at: pos, size: s, scale: vpScale };
+    const issue = viewportIssue(sheet, vp) ?? viewSourceIssue(p, view);
+    if (issue) throw new Error(issue);
+    sheet.viewports = [...sheet.viewports, vp];
+  };
+
+  for (const level of p.levels) {
+    const sheet = nextSheet(t(lang, 'prevp_floor_sheet_name', { level: level.name }));
+    const pv = acharPlantaIncendio(p, level.id);
+    const planView: SheetViewSource = pv ? { kind: 'plan', levelId: level.id, planId: pv.id } : { kind: 'plan', levelId: level.id };
+    const inner = sheetInnerBox(sheet);
+    const want = contentSizeMm(p, planView, scale);
+    const planSize: Size = {
+      w: Math.max(1, Math.min(want.w, inner.x1 - inner.x0 - 2 * SPACING_MM)),
+      h: Math.max(1, Math.min(want.h, inner.y1 - inner.y0 - 2 * SPACING_MM)),
+    };
+    const planAt = { x: inner.x0 + SPACING_MM, y: inner.y0 + SPACING_MM };
+    pushViewport(sheet, planView, scale, planSize, planAt);
+    pushViewport(sheet, { kind: 'areaTable', scope: 'levels', levelId: level.id }, 100);
+    const issue = sheetIssue(sheet);
+    if (issue) throw new Error(issue);
+    created.push(sheet);
+  }
+
+  const legend = nextSheet(t(lang, 'prevp_legend_sheet_name'));
+  pushViewport(legend, { kind: 'mepLegend' }, 100);
+  pushViewport(legend, { kind: 'areaTable', scope: 'levels' }, 100);
+  const legendIssue = sheetIssue(legend);
+  if (legendIssue) throw new Error(legendIssue);
+  created.push(legend);
+
+  const details = nextSheet(t(lang, 'prevp_details_sheet_name'));
+  const seenDetails = new Set<string>();
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || !e.familyId.startsWith('fam_inc_')) continue;
+    const familia = p.componentFamilies?.[e.familyId];
+    if (!familia?.detalhes?.length) continue;
+    for (const detalhe of familia.detalhes) {
+      const key = `${e.familyId}:${detalhe.id}`;
+      if (seenDetails.has(key)) continue;
+      seenDetails.add(key);
+      const view: SheetViewSource = { kind: 'familyDetail', componentId: e.id, detailId: detalhe.id };
+      const natural = naturalScaleOf(p, view);
+      const size = contentSizeMm(p, view, natural);
+      if (!freeSpotFor(details, details.viewports, size, stampBoxOf(p, details))) continue;
+      pushViewport(details, view, natural);
+    }
+  }
+  if (details.viewports.length === 0) {
+    const text: SheetViewSource = { kind: 'freeText', text: t(lang, 'prevp_details_placeholder'), sizeMm: 3.2 };
+    const inner = sheetInnerBox(details);
+    const want = { w: 180, h: 40 };
+    const size: Size = { w: Math.min(want.w, inner.x1 - inner.x0 - 2 * SPACING_MM), h: Math.min(want.h, inner.y1 - inner.y0 - 2 * SPACING_MM) };
+    const at = centredSpotFor(details, size);
+    pushViewport(details, text, 100, size, at);
+  }
+  const detailsIssue = sheetIssue(details);
+  if (detailsIssue) throw new Error(detailsIssue);
+  created.push(details);
+
+  store.exec(
+    { type: 'batch', commands: created.map((sheet) => ({ type: 'addSheet' as const, sheet })) },
+    t(lang, 'prevp_undo_create_set'),
+  );
+  return created.map((s) => s.id);
 }
 
 /** Escala natural de uma vista (a que ela tem no projeto), usada ao arrastá-la do navegador para a prancha. */

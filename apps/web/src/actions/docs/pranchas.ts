@@ -58,7 +58,23 @@ function carimbo(p: Project): TitleBlock {
 
 function lerCarimbo(base: TitleBlock, entrada: Readonly<Record<string, JsonValue>>): TitleBlock {
   const saida: TitleBlock = { ...base };
-  const campos = ['project', 'client', 'author', 'date', 'revision', 'scaleNote'] as const;
+  const campos = [
+    'project',
+    'client',
+    'author',
+    'date',
+    'revision',
+    'scaleNote',
+    'address',
+    'responsible',
+    'status',
+    'free',
+    'preventiveTitle',
+    'analysisStatus',
+    'responsibleRegistration',
+    'responsible2',
+    'responsible2Registration',
+  ] as const;
   for (const campo of campos) {
     const bruto = entrada[campo];
     if (bruto === undefined) continue;
@@ -118,6 +134,15 @@ export const pranchaActions: readonly ActionDef[] = [
             date: { type: 'string', maxLength: 40 },
             revision: { type: 'string', maxLength: 40 },
             scaleNote: { type: 'string', maxLength: 200 },
+            address: { type: 'string', maxLength: 300 },
+            responsible: { type: 'string', maxLength: 200 },
+            status: { type: 'string', maxLength: 100 },
+            free: { type: 'string', maxLength: 500 },
+            preventiveTitle: { type: 'string', maxLength: 200 },
+            analysisStatus: { type: 'string', maxLength: 200 },
+            responsibleRegistration: { type: 'string', maxLength: 100 },
+            responsible2: { type: 'string', maxLength: 200 },
+            responsible2Registration: { type: 'string', maxLength: 100 },
           },
           additionalProperties: false,
         },

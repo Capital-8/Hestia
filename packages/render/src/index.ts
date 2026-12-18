@@ -91,7 +91,7 @@ export * from './sheet/types.ts';
 export { hatchPartsOf, HATCH_PITCH_MM } from './sheet/hatch.ts';
 export { hatchSegments, type HatchSegment } from './plan/hatch.ts';
 export * from './sheet/build.ts';
-export { areaPlanPartsOf, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
+export { areaPlanPartsOf, areaTableLevelsSizeMm, areaTablePartsOf, planPartsOf, removedViewParts, sectionPartsOf } from './sheet/viewports.ts';
 export { tabelaDimensionamentoHidraulicoPartsOf } from './sheet/dimensionamentoHidraulico.ts';
 export { unifilarPartsOf } from './sheet/unifilar.ts';
 export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sheet/convert.ts';
