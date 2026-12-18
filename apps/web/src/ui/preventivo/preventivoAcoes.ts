@@ -7,7 +7,7 @@ import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
 import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
 import { abrirPlantaDaDisciplina, plantaDeIncendioAtiva } from '../ribbon/plantaDaDisciplina.ts';
-import { abrirPainelPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
+import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
 import { colocarQuantitativoPreventivoNaPrancha } from '../../editor/preventivoSheet.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 
@@ -118,6 +118,13 @@ export function iniciarVentilacaoPermanente(modo: 'par' | 'unica' = 'par'): bool
 /** Suporte de extintor (0.3.0): de parede ou de piso, com a altura de instalação padrão da família (editável nas propriedades). */
 export function iniciarSuporteExtintor(tipo: 'parede' | 'piso' = 'parede'): boolean {
   return iniciarInsercaoBloco('fam_inc_suporte_extintor', 'clique', editor.store, { tipoId: tipo });
+}
+
+/** Liga ou desliga a pintura da cobertura (alterna). */
+export function mostrarCobertura(c: CoberturaPreventivo): void {
+  alternarCoberturaPreventivo(c);
+  const ligada = usePreventivoUi.getState().cobertura === c;
+  useUi.setState({ status: { key: !ligada ? 'm94_cobertura_desligada' : c === 'hidrantes' ? 'm95_alcance_ligado' : 'm94_cobertura_ligada' } });
 }
 
 /** Abre o painel de conferência do escopo, listando os avisos do nível ativo. */

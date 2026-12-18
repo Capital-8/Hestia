@@ -42,7 +42,7 @@ export type ActionId =
   | 'plantaHidro' | 'plantaEletrico' | 'plantaHvac' | 'incendioPreparar' | 'incendioAdicionarDisciplina'
   // 0.2.9, M94: extintores e placas (painel Incêndio)
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incConferirExtintores'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
   // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
   | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
   // 0.2.9, M95: hidrantes e mangotinhos
@@ -54,7 +54,7 @@ export type ActionId =
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incQuantitativoPreventivo'
   | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro'
-  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incConferirHidrantes'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes'
   // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
   | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso'

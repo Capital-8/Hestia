@@ -1,4 +1,5 @@
-import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
 import { useUi } from '../../../editor/state.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -50,6 +51,13 @@ export const incendioActions = {
   incPlacaHidrante: placa('hidrante', 'Placa de hidrante', 'Hydrant sign'),
   incPlacaAlarme: placa('alarme', 'Placa de acionador', 'Alarm call point sign'),
   incPlacaSeta: placa('seta', 'Placa de seta', 'Arrow sign'),
+  incMostrarCobertura: {
+    label: t('Mostrar cobertura', 'Show coverage'),
+    icon: 'eye',
+    hint: t('Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.', 'Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('extintores'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'extintores',
+  },
   incConferirExtintores: {
     label: t('Conferir extintores', 'Check extinguishers'),
     icon: 'check',
@@ -75,10 +83,17 @@ export const incendioActions = {
     hint: t('Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.', 'Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.'),
     run: () => { conferirPreventivo('rotaFuga'); },
   },
-  // M95: hidrantes e mangotinhos (colocar e conferir; sem dimensionamento hidráulico)
+  // M95: hidrantes e mangotinhos (colocar, ver o alcance e conferir; sem dimensionamento hidráulico)
   incHidranteAbrigo: hidrante('abrigo', 'Abrigo de hidrante', 'Hydrant cabinet'),
   incHidranteMangotinho: hidrante('mangotinho', 'Mangotinho', 'Hose reel'),
   incHidranteRecalque: hidrante('recalque', 'Registro de recalque', 'Fire department connection'),
+  incMostrarAlcance: {
+    label: t('Mostrar alcance', 'Show reach'),
+    icon: 'eye',
+    hint: t('Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.', 'Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.'),
+    run: () => { mostrarCobertura('hidrantes'); },
+    pressed: () => usePreventivoUi.getState().cobertura === 'hidrantes',
+  },
   incConferirHidrantes: {
     label: t('Conferir hidrantes', 'Check hydrants'),
     icon: 'check',
@@ -182,8 +197,8 @@ export const incendioActions = {
   },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
-  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incConferirHidrantes' | 'incConferirChuveiros'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
   | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incQuantitativoPreventivo'

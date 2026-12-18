@@ -74,7 +74,7 @@ describe('suporte de extintor (0.3.0): cadastro', () => {
     const envPiso = ambiente(f, 'piso');
 
     const chapa = peca(f, 'chapaFundo');
-    expect(chapa.origem.map((e) => numero(e, envParede))).toEqual([0, 0, 1000]);
+    expect(chapa.origem.map((e) => numero(e, envParede))).toEqual([0, 240, 1000]);
     expect(chapa.tamanho.map((e) => numero(e, envParede))).toEqual([300, 10]);
     expect(numero(chapa.espessura, envParede)).toBe(200);
 
@@ -93,6 +93,34 @@ describe('suporte de extintor (0.3.0): cadastro', () => {
     expect(basePiso.ok && basePiso.valor).toBe(true);
     expect(posteParede.ok && posteParede.valor).toBe(false);
     expect(postePiso.ok && postePiso.valor).toBe(true);
+    expect(base.origem.map((e) => numero(e, envPiso))).toEqual([0, 0, 0]);
+    expect(base.tamanho.map((e) => numero(e, envPiso))).toEqual([300, 350]);
+    expect(poste.origem.map((e) => numero(e, envPiso))).toEqual([130, 290, 20]);
+    expect(poste.tamanho.map((e) => numero(e, envPiso))).toEqual([40, 40]);
+    expect(numero(poste.espessura, envPiso)).toBe(980);
+  });
+
+  it('orientação na parede: chapa encostada na parede (y = P), prateleira e aba para o lado da sala (y = 0)', () => {
+    const f = porId('fam_inc_suporte_extintor');
+    const envParede = ambiente(f, 'parede');
+    const envPiso = ambiente(f, 'piso');
+
+    const chapa = peca(f, 'chapaFundo');
+    const prateleira = peca(f, 'prateleira');
+    const aba = peca(f, 'aba');
+    // Parede: L 300, P 250; a chapa ocupa y = 240..250 (parede em y = 250) e a aba y = 0..10 (sala).
+    expect(chapa.origem.map((e) => numero(e, envParede))).toEqual([0, 240, 1000]);
+    expect(prateleira.origem.map((e) => numero(e, envParede))).toEqual([0, 0, 1000]);
+    expect(aba.origem.map((e) => numero(e, envParede))).toEqual([0, 0, 1010]);
+    expect(aba.tamanho.map((e) => numero(e, envParede))).toEqual([300, 10]);
+    // Piso: L 300, P 350; a chapa continua na parede (y = 340..350) e a aba na frente (y = 0..10).
+    expect(chapa.origem.map((e) => numero(e, envPiso))).toEqual([0, 340, 1000]);
+    expect(prateleira.origem.map((e) => numero(e, envPiso))).toEqual([0, 0, 1000]);
+    expect(prateleira.tamanho.map((e) => numero(e, envPiso))).toEqual([300, 350]);
+    expect(aba.origem.map((e) => numero(e, envPiso))).toEqual([0, 0, 1010]);
+    // Base no piso de y = 0..350 e poste junto à parede (y = 290..330) subindo até a prateleira (z = 20..1000).
+    const base = peca(f, 'basePiso');
+    const poste = peca(f, 'poste');
     expect(base.origem.map((e) => numero(e, envPiso))).toEqual([0, 0, 0]);
     expect(base.tamanho.map((e) => numero(e, envPiso))).toEqual([300, 350]);
     expect(poste.origem.map((e) => numero(e, envPiso))).toEqual([130, 290, 20]);

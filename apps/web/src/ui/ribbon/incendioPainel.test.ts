@@ -14,16 +14,15 @@ const ferramentasDe = (items: readonly RibbonItem[]): string[] =>
 describe('painel Incêndio', () => {
   const todos = ids(painelIncendio().items);
 
-  it('M94: extintores (6 tipos), placas (5) e conferência', () => {
+  it('M94: extintores (6 tipos), placas (5), cobertura e conferência', () => {
     for (const id of ['incExtintorPqs4', 'incExtintorPqs6', 'incExtintorPqs12', 'incExtintorCo2_4', 'incExtintorCo2_6', 'incExtintorAgua10']) expect(todos).toContain(id);
     for (const id of ['incPlacaSaida', 'incPlacaExtintor', 'incPlacaHidrante', 'incPlacaAlarme', 'incPlacaSeta']) expect(todos).toContain(id);
-    expect(todos).not.toContain('incMostrarCobertura');
+    expect(todos).toContain('incMostrarCobertura');
     expect(todos).toContain('incConferirExtintores');
   });
 
-  it('M95: abrigo, mangotinho, recalque e conferência', () => {
-    for (const id of ['incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incConferirHidrantes']) expect(todos).toContain(id);
-    expect(todos).not.toContain('incMostrarAlcance');
+  it('M95: abrigo, mangotinho, recalque, alcance e conferência', () => {
+    for (const id of ['incHidranteAbrigo', 'incHidranteMangotinho', 'incHidranteRecalque', 'incMostrarAlcance', 'incConferirHidrantes']) expect(todos).toContain(id);
   });
 
   it('0.3.0: abrigo de gás, ventilação permanente e suporte de extintor só colocam (sem conferência)', () => {
