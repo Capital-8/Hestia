@@ -1,5 +1,5 @@
 import type { Component, DesenhoSimbolo, Familia, PrimitivoDesenhoSimbolo, Project, Valor } from '@hestia/model';
-import { desenhoDaFamilia, type ConjuntoSimbolos } from '@hestia/model';
+import { desenhoDaFamilia, varianteDeTipo, type ConjuntoSimbolos } from '@hestia/model';
 import type { PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
 import { resolverComponente } from './instancia.ts';
 import { resolverFamilia } from './resolver.ts';
@@ -166,7 +166,7 @@ export function desenhoParaSimboloResolvido(
 
 /** Variante da tomada pela altura de instalação (mm): até 800 baixa; até 1650 média; acima alta. */
 export function varianteDaAltura(familiaId: string, hInstMm: number | undefined): string | undefined {
-  if (!/^fam_tomada/.test(familiaId)) return undefined;
+  if (!/^fam_tomada_(2p_t|dupla|especifica)$/.test(familiaId)) return undefined;
   if (typeof hInstMm !== 'number' || !Number.isFinite(hInstMm)) return undefined;
   if (hInstMm <= 800) return 'baixa';
   if (hInstMm <= 1650) return 'media';
@@ -255,9 +255,11 @@ export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunt
     if (env === undefined) env = resolverComponente(p, c).env;
     return env;
   };
-  const variante = /^fam_tomada/.test(c.familyId)
+  const varianteAltura = /^fam_tomada_(2p_t|dupla|especifica)$/.test(c.familyId)
     ? varianteDaAltura(c.familyId, valorNumerico(pegarEnv(), 'hInst'))
     : undefined;
+  const variante = varianteAltura
+    ?? varianteDeTipo(c.familyId, c.typeId ?? p.componentFamilies?.[c.familyId]?.tipoPadrao);
   const d = desenhoDaFamilia(p, conjunto.id, c.familyId, variante);
   if (!d) return null;
   const fator = fatorDoConjunto(conjunto, escalaVista);

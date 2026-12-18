@@ -38,6 +38,7 @@ import { TUBULACAO_AGUA_QUENTE } from './tuboAguaQuente.ts';
 import { TUBULACAO_GAS } from './tuboGas.ts';
 import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
 import { PONTOS_ELETRICOS } from './pontosEletricos.ts';
+import { PECAS_ELETRICAS } from './pecasEletricas.ts';
 import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
@@ -70,6 +71,7 @@ export { TUBULACAO_ESGOTO };
 /* Estrutura metálica (ficha F7): perfis, tubos, chapa de base e parafuso. Fora de BIBLIOTECA_BASE, pela mesma razão. */
 export { PERFIS_METALICOS };
 export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
+export { PECAS_ELETRICAS };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
 
 /*
@@ -107,6 +109,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...TUBULACAO_GAS,
   ...TUBULACAO_INCENDIO,
   ...PONTOS_ELETRICOS,
+  ...PECAS_ELETRICAS,
   ...INCENDIO_EXTINTORES,
   ...INCENDIO_HIDRANTES,
   ...INCENDIO_DETECCAO,

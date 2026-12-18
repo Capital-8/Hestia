@@ -1,4 +1,5 @@
 import type { Component, Project } from '../../types.ts';
+import { varianteDeTipo } from '../../conjuntosSimbolos.ts';
 
 /*
  * Legenda dos símbolos elétricos (ficha M57): as famílias de ponto e de caixa da 0.2.9 ganham um rótulo curto para a legenda da
@@ -11,6 +12,8 @@ import type { Component, Project } from '../../types.ts';
  */
 
 export type VarianteTomadaLegenda = 'baixa' | 'media' | 'alta';
+export type VarianteTipoLegenda = 'duplo' | 'triplo' | 'intermediario';
+export type VarianteLegendaEletrica = VarianteTomadaLegenda | VarianteTipoLegenda;
 
 export interface ItemLegendaEletrica {
   familiaId: string;
@@ -19,8 +22,8 @@ export interface ItemLegendaEletrica {
   descricao: string;
   /** Chave estável do desenho (`familiaId` ou `familiaId#variante`), usada para traduzir o nome na prancha. */
   chave?: string;
-  /** Variante usada da tomada; ausente = desenho base. */
-  variante?: VarianteTomadaLegenda;
+  /** Variante usada da tomada ou do tipo do interruptor; ausente = desenho base. */
+  variante?: VarianteLegendaEletrica;
   /** Altura de instalação (mm) da variante: a primeira encontrada em `alturasMm`. */
   alturaMm?: number;
   /** Alturas de instalação distintas (mm) usadas na mesma variante, ordenadas. */
@@ -50,22 +53,31 @@ export const LEGENDA_ELETRICA: readonly ItemLegendaEletrica[] = [
   item('fam_caixa_passagem', 'Caixa de passagem', 'CP'),
 ];
 
-/** Legenda do projeto: só as linhas cuja família aparece em algum componente, na ordem de `LEGENDA_ELETRICA`. */
+/** Legenda do projeto: só as linhas cuja família aparece em algum componente, na ordem de `LEGENDA_ELETRICA` e com as demais elétricas. */
 export function legendaDoProjeto(p: Project): ItemLegendaEletrica[] {
-  const presentes = new Set<string>();
-  for (const e of Object.values(p.elements)) {
-    if (e.kind === 'component') presentes.add(e.familyId);
-  }
-  return LEGENDA_ELETRICA.filter((i) => presentes.has(i.familiaId));
+  return legendaDaVista(p);
 }
 
-const SUFIXO_VARIANTE: Readonly<Record<VarianteTomadaLegenda, string>> = {
+const SUFIXO_VARIANTE: Readonly<Record<VarianteLegendaEletrica, string>> = {
   baixa: 'baixa',
   media: 'média',
   alta: 'alta',
+  duplo: '2 teclas',
+  triplo: '3 teclas',
+  intermediario: 'intermediário',
 };
 
-const ORDEM_VARIANTES: readonly VarianteTomadaLegenda[] = ['baixa', 'media', 'alta'];
+/** Rótulos completos das variantes de tipo (os nomes traduzidos vêm do dicionário do render pela chave). */
+const ROTULO_VARIANTE: Readonly<Record<string, Readonly<Partial<Record<VarianteTipoLegenda, string>>>>> = {
+  fam_interruptor_simples: { duplo: 'Interruptor 2 teclas', triplo: 'Interruptor 3 teclas' },
+  fam_interruptor_paralelo: { intermediario: 'Interruptor intermediário' },
+};
+
+const ORDEM_VARIANTES: readonly VarianteLegendaEletrica[] = ['baixa', 'media', 'alta', 'duplo', 'triplo', 'intermediario'];
+
+function rotuloDaVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEletrica): string {
+  return ROTULO_VARIANTE[base.familiaId]?.[variante as VarianteTipoLegenda] ?? `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
+}
 
 /** Texto de altura em metros com duas casas e vírgula (português), para `legendaEletricaTexto`. */
 function alturaTexto(mm: number): string {
@@ -88,16 +100,22 @@ export function legendaEletricaTexto(itens: ItemLegendaEletrica[]): string {
  * literais do motor (`varianteDaAltura`); as demais famílias não têm variante.
  */
 export function varianteDeAlturaLegenda(familiaId: string, hInstMm: number | undefined): VarianteTomadaLegenda | undefined {
-  if (!/^fam_tomada/.test(familiaId)) return undefined;
+  if (!/^fam_tomada_(2p_t|dupla|especifica)$/.test(familiaId)) return undefined;
   if (typeof hInstMm !== 'number' || !Number.isFinite(hInstMm)) return undefined;
   if (hInstMm <= 800) return 'baixa';
   if (hInstMm <= 1650) return 'media';
   return 'alta';
 }
 
+/** Variante de legenda pelo TIPO da peça (interruptor de 2/3 teclas e intermediário). */
+export function varianteDeTipoLegenda(familiaId: string, tipoId: string | null | undefined): VarianteTipoLegenda | undefined {
+  const v = varianteDeTipo(familiaId, tipoId);
+  return v === 'duplo' || v === 'triplo' || v === 'intermediario' ? v : undefined;
+}
+
 /** Altura de instalação efetiva (mm) do componente: instância → tipo → parâmetro padrão da família. */
 function alturaInstalacaoMm(p: Project, c: Component): number | undefined {
-  if (!/^fam_tomada/.test(c.familyId)) return undefined;
+  if (!/^fam_tomada_(2p_t|dupla|especifica)$/.test(c.familyId)) return undefined;
   const familia = p.componentFamilies?.[c.familyId];
   if (!familia) return undefined;
   const tipo = familia.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
@@ -138,8 +156,8 @@ interface UsoDeFamilia {
   variantes: Map<string, Set<number>>;
 }
 
-function itemComVariante(base: ItemLegendaEletrica, variante: VarianteTomadaLegenda, alturas: number[]): ItemLegendaEletrica {
-  const rotulo = `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
+function itemComVariante(base: ItemLegendaEletrica, variante: VarianteLegendaEletrica, alturas: number[]): ItemLegendaEletrica {
+  const rotulo = rotuloDaVariante(base, variante);
   return {
     ...base,
     rotulo,
@@ -165,7 +183,7 @@ function itensDaFamilia(base: ItemLegendaEletrica, uso: UsoDeFamilia, prefixo?: 
     if (!alturas) continue;
     const ordenadas = [...alturas].sort((a, b) => a - b);
     if (prefixo !== undefined && numero !== undefined) {
-      const rotulo = `${base.rotulo} ${SUFIXO_VARIANTE[variante]}`;
+      const rotulo = rotuloDaVariante(base, variante);
       const item: ItemLegendaEletrica = {
         familiaId: base.familiaId,
         rotulo,
@@ -210,7 +228,8 @@ export function legendaDaVista(p: Project, levelId?: string, planId?: string): I
       usos.set(e.familyId, uso);
     }
     const hInst = alturaInstalacaoMm(p, e);
-    const variante = varianteDeAlturaLegenda(e.familyId, hInst);
+    const tipoId = e.typeId ?? familia?.tipoPadrao;
+    const variante = varianteDeAlturaLegenda(e.familyId, hInst) ?? varianteDeTipoLegenda(e.familyId, tipoId);
     const chaveVariante = variante ?? '';
     let alturas = uso.variantes.get(chaveVariante);
     if (!alturas) {

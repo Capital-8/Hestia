@@ -21,12 +21,12 @@ const CHAVES = [
   'fam_luminaria_plafon_redondo', 'fam_luminaria_pendente', 'fam_luminaria_spot_embutido',
   'fam_luminaria_painel_led_quadrado', 'fam_luminaria_linear', 'fam_luminaria_painel_led_retangular',
   'fam_luminaria_arandela',
-  'leg_interruptor_2_teclas', 'leg_interruptor_3_teclas', 'leg_interruptor_intermediario',
-  'leg_interruptor_tomada', 'leg_tomada_piso', 'leg_caixa_passagem_piso',
-  'leg_botao_campainha_parede', 'leg_botao_campainha_piso', 'leg_campainha', 'leg_cigarra',
-  'leg_quadro_geral', 'leg_caixa_telefone', 'leg_medidor', 'leg_ponto_luz_emergencia',
-  'leg_refletor', 'leg_lampada_sinalizacao', 'leg_minuteria', 'leg_saida_som_teto',
-  'leg_saida_som_parede', 'leg_relogio_teto', 'leg_relogio_parede',
+  'fam_interruptor_simples#duplo', 'fam_interruptor_simples#triplo', 'fam_interruptor_paralelo#intermediario',
+  'fam_interruptor_tomada', 'fam_tomada_piso', 'fam_caixa_passagem_piso',
+  'fam_botao_campainha_parede', 'fam_botao_campainha_piso', 'fam_campainha', 'fam_cigarra',
+  'fam_quadro_geral', 'fam_caixa_telefone', 'fam_medidor', 'fam_ponto_luz_emergencia',
+  'fam_refletor', 'fam_lampada_sinalizacao', 'fam_minuteria', 'fam_saida_som_teto',
+  'fam_saida_som_parede', 'fam_relogio_teto', 'fam_relogio_parede',
 ] as const;
 
 const escritorio = (): ConjuntoSimbolos => {
