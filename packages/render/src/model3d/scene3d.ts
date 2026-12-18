@@ -324,7 +324,10 @@ export class ModelScene {
   /** Materiais por chave (ver `Materiais3D`). */
   private mats = new Materiais3D();
   /** Texturas por imagem dos materiais (provedor do app). Trocar ou mudar a versão dele refaz os níveis na próxima atualização. */
-  set texturas(p: TexturasProvedor3D | null) { this.mats.texturas = p; }
+  set texturas(p: TexturasProvedor3D | null) {
+    this.mats.texturas = p;
+    this.vegetacao.texturas = p;
+  }
   get texturas(): TexturasProvedor3D | null { return this.mats.texturas; }
   /** Móveis importados: instâncias compartilhando geometria, versão leve em fatias (ver `furnitureCena.ts`). */
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
@@ -631,7 +634,7 @@ export class ModelScene {
     this.atualizarTerreno(p, levels, opt);
     this.atualizarLote3d(p, levels);
     this.atualizarMassa(p, opt, levels);
-    this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false);
+    this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false, this.versaoTexturas());
     this.model.add(this.vegetacao.grupo);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';

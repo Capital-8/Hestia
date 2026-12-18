@@ -8,6 +8,7 @@ import {
   type GeometriaMalhaVegetacao,
   type SlotVegetacao,
 } from './gerador.ts';
+import { corDoSlot } from './coresTexturas.ts';
 
 export interface CenaSnapshotVegetacao {
   contract: 'render-scene/1.3';
@@ -99,7 +100,7 @@ export function registrarMateriaisEspecie(
   const folhaBrilho = sp.rugosidadeFolha <= 0.26;
   const matFolha = garantir('folha', () => ({
     name: `${sp.id} Folha`,
-    color: sp.corFolhaTint,
+    color: corDoSlot(sp, 'folha'),
     gloss: 1.0 - sp.rugosidadeFolha,
     opacity: 1.0,
     metalness: 0.0,
@@ -131,7 +132,7 @@ export function registrarMateriaisEspecie(
         const flor3dOpaca = sp.id === 'ipe_amarelo';
         return {
           name: `${sp.id} Flor`,
-          color: sp.corFlorTint ?? '#ffffff',
+          color: corDoSlot(sp, 'flor'),
           gloss: flor3dOpaca ? 0.54 : 0.42,
           opacity: 1.0,
           metalness: 0.0,
@@ -156,7 +157,7 @@ export function registrarMateriaisEspecie(
     if (cascaNrm) tx.push({ slot: 'normal', textureId: cascaNrm });
     return {
       name: `${sp.id} Casca`,
-      color: sp.corCascaTint,
+      color: corDoSlot(sp, 'casca'),
       gloss: sp.id === 'palmeira_imperial' ? 0.28 : 0.22,
       opacity: 1.0,
       metalness: 0.0,
@@ -172,7 +173,7 @@ export function registrarMateriaisEspecie(
   const matCapitel = sp.texturaCapitel
     ? garantir('capitel', () => ({
         name: `${sp.id} Capitel`,
-        color: '#ffffff',
+        color: corDoSlot(sp, 'capitel'),
         gloss: 0.78,
         opacity: 1.0,
         metalness: 0.0,

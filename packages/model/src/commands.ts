@@ -19,6 +19,7 @@ import {
   isBrise,
   isPlanta,
   isEspalhamento,
+  isTrepadeira,
   type Ceiling,
   type CeilingType,
   type Column,
@@ -135,7 +136,7 @@ import { applyCeilingCommand } from './ceilingCommands.ts';
 import { applyPluginContentCommand, type PluginContentCommand } from './pluginContentCommands.ts'; // SUPLEMENTOS:
 import { applyGuardaCorpoCommand } from './guardaCorpoCommands.ts';
 import { applyBriseCommand, transformBrise } from './briseCommands.ts';
-import { applyVegetacaoCommand, soltarVegetacaoDeHospedeiros, transformEspalhamento, transformPlanta, vegetacaoDependenteDe } from './vegetacaoCommands.ts';
+import { applyVegetacaoCommand, soltarVegetacaoDeHospedeiros, transformEspalhamento, transformPlanta, transformTrepadeira, vegetacaoDependenteDe } from './vegetacaoCommands.ts';
 import { applyTerrainCommand } from './terrainCommands.ts';
 import { applyLotCommand } from './lotCommands.ts';
 import { isTerrain, isTerrainRegion, transformTerrain, transformTerrainRegion } from './terrain.ts';
@@ -471,35 +472,55 @@ function transformEach<E extends Element>(
 
 function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }>): void {
   const idMap = c.copy?.idMap;
-  if (!idMap) ajustarLinhasDeGrupos(p, c.ids, c.transform);
-  transformEach(p, c, isRoof, transformRoof);
-  transformEach(p, c, isTerrain, transformTerrain);
-  transformEach(p, c, isTerrainRegion, transformTerrainRegion);
-  transformEach(p, c, isLot, transformLot);
-  transformEach(p, c, isMass, transformMass);
-  transformEach(p, c, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
-  transformEach(p, c, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
-  transformEach(p, c, isSlab, (s, t) => transformSlab(s, t, !!c.copy?.idMap));
-  transformEach(p, c, isCad, (cad, t) => transformCad(cad, t, !!c.copy?.idMap));
+  // A trepadeira mora numa face da parede: mover/girar/espelhar uma trepadeira sozinha leva a parede hospedeira junto
+  // (como a cópia leva a parede do mesmo jeito); a face vira no espelho para continuar do mesmo lado físico.
+  const ids = [...c.ids];
+  if (!idMap) {
+    const vistos = new Set(ids);
+    for (const id of c.ids) {
+      const e = p.elements[id];
+      if (!isTrepadeira(e)) continue;
+      if (!p.elements[e.hostId] || !isWall(p.elements[e.hostId]) || vistos.has(e.hostId)) continue;
+      vistos.add(e.hostId);
+      ids.push(e.hostId);
+    }
+  }
+  const cmd: Extract<Command, { type: 'transform' }> = ids.length === c.ids.length ? c : { ...c, ids };
+  if (!idMap) ajustarLinhasDeGrupos(p, cmd.ids, cmd.transform);
+  transformEach(p, cmd, isRoof, transformRoof);
+  transformEach(p, cmd, isTerrain, transformTerrain);
+  transformEach(p, cmd, isTerrainRegion, transformTerrainRegion);
+  transformEach(p, cmd, isLot, transformLot);
+  transformEach(p, cmd, isMass, transformMass);
+  transformEach(p, cmd, isStair, transformStair, (s) => remintComponents(s, (prefix) => newId(prefix)));
+  transformEach(p, cmd, isRamp, transformRamp, (r) => remintComponents(r, (prefix) => newId(prefix)));
+  transformEach(p, cmd, isSlab, (s, t) => transformSlab(s, t, !!idMap));
+  transformEach(p, cmd, isCad, (cad, t) => transformCad(cad, t, !!idMap));
   // A cópia de um componente nasce solta: o conjunto do original não a conhece (`membros`), então o `groupId` não pode ir junto.
-  transformEach(p, c, isFurniture, transformFurniture);
-  transformEach(p, c, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
-  transformEach(p, c, isFloor, (f, t) => transformFloor(f, t, !!c.copy?.idMap));
-  transformEach(p, c, isCeiling, (f, t) => transformCeiling(f, t, !!c.copy?.idMap));
-  transformEach(p, c, isColumn, transformColumn);
-  transformEach(p, c, isBeam, transformBeam);
+  transformEach(p, cmd, isFurniture, transformFurniture);
+  transformEach(p, cmd, isComponent, transformComponent, ({ groupId: _grupo, ligacoes: _ligacoes, ...solto }) => solto);
+  transformEach(p, cmd, isFloor, (f, t) => transformFloor(f, t, !!idMap));
+  transformEach(p, cmd, isCeiling, (f, t) => transformCeiling(f, t, !!idMap));
+  transformEach(p, cmd, isColumn, transformColumn);
+  transformEach(p, cmd, isBeam, transformBeam);
   transformEach(
     p,
-    c,
+    cmd,
     isFooting,
     transformFooting,
     idMap ? (f) => ({ ...f, columnId: f.columnId && idMap[f.columnId] ? idMap[f.columnId] : f.columnId }) : undefined,
   );
-  syncLinkedFootingsOnTransform(p, c);
-  transformEach(p, c, isBrise, transformBrise);
-  transformEach(p, c, isPlanta, transformPlanta);
-  transformEach(p, c, isEspalhamento, transformEspalhamento);
-  transformEach(p, c, isRoom, (r, t) => ({
+  syncLinkedFootingsOnTransform(p, cmd);
+  transformEach(p, cmd, isBrise, transformBrise);
+  transformEach(p, cmd, isPlanta, transformPlanta);
+  transformEach(p, cmd, isEspalhamento, transformEspalhamento);
+  transformEach(p, cmd, isTrepadeira, (t, tr) => {
+    const next = transformTrepadeira(t, tr);
+    if (!idMap) return next;
+    const novoHost = idMap[t.hostId];
+    return novoHost ? { ...next, hostId: novoHost } : next;
+  });
+  transformEach(p, cmd, isRoom, (r, t) => ({
     ...r,
     point: applyTransform(t, r.point),
     ...(r.referencePoint ? { referencePoint: applyTransform(t, r.referencePoint) } : {}),
@@ -508,11 +529,11 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
       ? { labelRotation: t.kind === 'mirror' ? -(r.labelRotation ?? 0) : (r.labelRotation ?? 0) + (t.kind === 'rotate' ? (t.angle * 180) / Math.PI : 0) }
       : {}),
   }));
-  transformarGuardaCorpos(p, c);
-  const walls = c.ids.map((id) => p.elements[id]).filter(isWall);
+  transformarGuardaCorpos(p, cmd);
+  const walls = cmd.ids.map((id) => p.elements[id]).filter(isWall);
   const wallIds = new Set(walls.map((w) => w.id));
   for (const w of walls) {
-    const next = transformWall(w, c.transform, !!idMap);
+    const next = transformWall(w, cmd.transform, !!idMap);
     if (idMap) {
       const nid = idMap[w.id];
       if (!nid) continue;
@@ -522,16 +543,21 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
     }
   }
   // Cortina embutida (§8.4, regra 3): acompanha o hospedeiro (espelho inverte o offset; cópia leva a cortina junto).
-  transformarHospedados(p, c.transform.kind === 'mirror', c.ids, idMap);
+  transformarHospedados(p, cmd.transform.kind === 'mirror', cmd.ids, idMap);
   // Peças hospedadas (0.2.9): a face escolhida é mantida no espelho; na cópia, só continua hospedada se o hospedeiro também foi.
-  transformarPecasHospedadas(p, c.transform, c.ids, idMap);
+  transformarPecasHospedadas(p, cmd.transform, cmd.ids, idMap);
   if (!idMap) {
     // Espelhar troca a face para onde a folha abre (`flipFacing`); a mão da dobradiça (`flipHand`) fica.
     // Só as aberturas das paredes realmente transformadas mudam.
-    if (c.transform.kind === 'mirror') {
+    if (cmd.transform.kind === 'mirror') {
       for (const o of Object.values(p.elements).filter(isOpening)) {
         if (!wallIds.has(o.hostId)) continue;
         p.elements[o.id] = { ...o, flipFacing: !o.flipFacing };
+      }
+      // Trepadeira não selecionada numa parede espelhada acompanha o lado físico da face; a selecionada já foi virada acima.
+      for (const t of Object.values(p.elements).filter(isTrepadeira)) {
+        if (!wallIds.has(t.hostId) || cmd.ids.includes(t.id)) continue;
+        p.elements[t.id] = { ...t, face: t.face === 'a' ? 'b' : 'a' };
       }
     }
     return;
@@ -544,7 +570,7 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
       if (o.hostId !== w.id) continue;
       const nid = idMap[o.id];
       if (!nid) continue;
-      p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: c.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
+      p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: cmd.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
     }
   }
 }

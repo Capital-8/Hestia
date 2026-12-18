@@ -1,6 +1,6 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, idCatalogoNeutro, newId, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
+  applyCommand, copiarTerreno, idCatalogoNeutro, isWall, newId, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
   type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
@@ -401,6 +401,55 @@ function buildLevel(
     };
     commands.push({ type: 'addFooting', footing });
     recordFresh(dest.levelId, { ...footing, order: 0 });
+  }
+
+  // Vegetação (0.3.0): plantas, espalhamentos e trepadeiras vão ao nível de destino; hospedeiros copiados são remapeados.
+  for (const pl of clip.plantas ?? []) {
+    const dest = destOf(pl.levelId);
+    const id = mint('pl');
+    ids.plantas.push(id);
+    sources.plantas.push(pl.id);
+    const { order: _order, hospedeiroId, ...rest } = structuredClone(pl);
+    const hostOrig = hospedeiroId ? p.elements[hospedeiroId] : undefined;
+    const hostMesmoNivel = hostOrig && 'levelId' in hostOrig && hostOrig.levelId === dest.levelId ? hospedeiroId : undefined;
+    const novoHost = hospedeiroId ? (hostMap.get(hospedeiroId) ?? hostMesmoNivel) : undefined;
+    const hospedeiro = pl.hospedeiro === 'terreno' || !hospedeiroId || !novoHost ? 'terreno' : pl.hospedeiro;
+    commands.push({
+      type: 'addPlanta',
+      planta: {
+        ...rest,
+        id,
+        levelId: dest.levelId,
+        hospedeiro,
+        ...(novoHost && hospedeiro !== 'terreno' ? { hospedeiroId: novoHost } : {}),
+        ...(dest.extraZ ? { cotaBase: rest.cotaBase + dest.extraZ } : {}),
+      },
+    });
+  }
+  for (const esp of clip.espalhamentos ?? []) {
+    const dest = destOf(esp.levelId);
+    const id = mint('es');
+    ids.espalhamentos.push(id);
+    sources.espalhamentos.push(esp.id);
+    const { order: _order, hospedeiroId, ...rest } = structuredClone(esp);
+    const hostOrig = hospedeiroId ? p.elements[hospedeiroId] : undefined;
+    const hostMesmoNivel = hostOrig && 'levelId' in hostOrig && hostOrig.levelId === dest.levelId ? hospedeiroId : undefined;
+    const novoHost = hospedeiroId ? (hostMap.get(hospedeiroId) ?? hostMesmoNivel) : undefined;
+    commands.push({
+      type: 'addEspalhamento',
+      espalhamento: { ...rest, id, levelId: dest.levelId, ...(novoHost ? { hospedeiroId: novoHost } : {}) },
+    });
+  }
+  for (const tr of clip.trepadeiras ?? []) {
+    const dest = destOf(tr.levelId);
+    const hostOrig = p.elements[tr.hostId];
+    const novoHost = wallMap.get(tr.hostId) ?? (isWall(hostOrig) && hostOrig.levelId === dest.levelId ? tr.hostId : undefined);
+    if (!novoHost) continue;
+    const id = mint('tr');
+    ids.trepadeiras.push(id);
+    sources.trepadeiras.push(tr.id);
+    const { order: _order, ...rest } = structuredClone(tr);
+    commands.push({ type: 'addTrepadeira', trepadeira: { ...rest, id, levelId: dest.levelId, hostId: novoHost } });
   }
 
   // Forros, genéricos e CAD: W2. Em seleção multinível, particiona por nível de origem para aplicar o destino relativo.
