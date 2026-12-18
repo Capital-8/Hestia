@@ -1,5 +1,5 @@
 import { notaPreventivo, sugerirPlacas } from '@hestia/engine';
-import { BOTAO_INCENDIO, comandosPresetParaPeca, familiaDaBiblioteca, newId } from '@hestia/model';
+import { BOTAO_INCENDIO, comandosPresetParaPeca, familiaDaBiblioteca, modoPadraoDaPlaca, newId } from '@hestia/model';
 import { editor } from '../../editor/controller.ts';
 import { useI18n } from '../../editor/i18n.ts';
 import { legendaDePlacasDoNivel } from '../../editor/legendaPlacas.ts';
@@ -84,7 +84,9 @@ export function iniciarPlaca(tipo: TipoPlaca): boolean {
   const item = PLACAS_PALETA.find((x) => x.id === tipo);
   if (!item) return false;
   prepararPlantaDoPreventivo();
-  const extras: OpcoesInsercaoBloco = { values: { hInst: notaPreventivo(editor.project, item.notaAltura) } };
+  // Placa nova grava o modo padrão da família (saída e seta: figura e texto); projeto antigo sem o campo segue em `figura`.
+  const modo = modoPadraoDaPlaca(familiaDaBiblioteca(item.familia));
+  const extras: OpcoesInsercaoBloco = { values: { hInst: notaPreventivo(editor.project, item.notaAltura), modo } };
   return iniciarInsercaoBloco(item.familia, 'clique', editor.store, extras);
 }
 
@@ -150,7 +152,7 @@ export function aplicarSugestaoDePlacas(): void {
           component: {
             id: newId('cm'), kind: 'component', familyId: x.familiaId, typeId: null, levelId: sug.nivelId, x: x.posicao.x, y: x.posicao.y, z: 0,
             rotation: x.rotation, mirrored: false, mark: '',
-            values: { hInst: x.hInstMm, montagem: x.montagem, L: x.L, A: x.A, conteudo: x.conteudo },
+            values: { hInst: x.hInstMm, montagem: x.montagem, L: x.L, A: x.A, conteudo: x.conteudo, modo: x.modo },
             ...(x.hospedeiro ? { hospedeiro: x.hospedeiro } : {}),
           },
         });

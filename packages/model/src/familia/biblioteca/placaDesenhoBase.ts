@@ -80,8 +80,37 @@ export function ehFamiliaPlacaParametrica(familia: Pick<Familia, 'id' | 'paramet
   return familia !== undefined && familia.id.startsWith('fam_inc_placa_') && familia.parametros.some((p) => p.id === 'conteudo');
 }
 
+/**
+ * Modo que a face desenha quando a placa NÃO tem o campo `modo` gravado (projeto salvo antes do campo): `figura`, como antes.
+ * Placa criada agora grava o padrão da família (`modoPadraoDaPlaca`), então o padrão novo vale só para placa nova.
+ */
+export const MODO_SEM_CAMPO_PLACA: ModoFace = 'figura';
+
+/** Padrão do modo da face na família de placa: é o que a placa nova grava ao ser criada ou sugerida. */
+export function modoPadraoDaPlaca(familia: Pick<Familia, 'parametros'> | undefined): ModoFace {
+  const padrao = familia?.parametros.find((p) => p.id === 'modo')?.padrao;
+  return typeof padrao === 'string' && (MODOS_FACE as readonly string[]).includes(padrao) ? (padrao as ModoFace) : MODO_SEM_CAMPO_PLACA;
+}
+
+/**
+ * Valores que a placa resolve com o `modo` que ela desenha: sem o campo na instância nem no tipo, vale `MODO_SEM_CAMPO_PLACA`
+ * (projeto salvo abre igual). Famílias que não são placa paramétrica devolvem os valores como estão.
+ */
+export function valoresComModoDaPlaca(
+  familia: Familia | undefined,
+  tipoId: Id | null | undefined,
+  valores: Record<string, Valor> | undefined,
+): Record<string, Valor> | undefined {
+  if (!familia || !ehFamiliaPlacaParametrica(familia)) return valores;
+  if (valores?.modo !== undefined) return valores;
+  const tipo = familia.tipos.find((t) => t.id === (tipoId ?? familia.tipoPadrao));
+  if (tipo?.valores.modo !== undefined) return valores;
+  return { ...(valores ?? {}), modo: MODO_SEM_CAMPO_PLACA };
+}
+
 /** Avalia o ambiente da família (valores do tipo/instância e fórmulas) sem depender do motor. */
-export function ambientePlaca(familia: Familia, tipoId: Id | null | undefined, values?: Record<string, Valor>): Env {
+export function ambientePlaca(familia: Familia, tipoId: Id | null | undefined, valoresBrutos?: Record<string, Valor>): Env {
+  const values = valoresComModoDaPlaca(familia, tipoId, valoresBrutos);
   const tipo = familia.tipos.find((t) => t.id === (tipoId ?? familia.tipoPadrao));
   const env: Record<string, Valor> = { ...(values ?? {}) };
   for (const p of familia.parametros) {

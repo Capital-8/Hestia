@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { familiaDaBiblioteca, type Component, type ConteudoPlaca, type Familia, type HospedeiroDePeca, type Id, type MontagemPlaca, type Project } from '@hestia/model';
+import { familiaDaBiblioteca, modoPadraoDaPlaca, type Component, type ConteudoPlaca, type Familia, type HospedeiroDePeca, type Id, type ModoFace, type MontagemPlaca, type Project } from '@hestia/model';
 import {
   alturaBasePlacaMm,
   conteudoSetaParaDirecao,
@@ -62,6 +62,8 @@ export interface PlacaSugerida {
   L: number;
   A: number;
   conteudo: ConteudoPlaca;
+  /** Modo da face que a placa nova grava (padrão da família: placa de saída e seta nascem com a palavra). */
+  modo: ModoFace;
   hospedeiro?: HospedeiroDePeca;
   portaId?: Id;
   naFolha?: boolean;
@@ -105,6 +107,7 @@ function sugeridaDe(
     L: p.L,
     A: p.A,
     conteudo: p.conteudo,
+    modo: modoPadraoDaPlaca(familiaPlaca(familiaId) ?? undefined),
     ...(p.hospedeiro ? { hospedeiro: p.hospedeiro } : {}),
     ...(p.portaId ? { portaId: p.portaId } : {}),
     ...(p.naFolha ? { naFolha: true } : {}),

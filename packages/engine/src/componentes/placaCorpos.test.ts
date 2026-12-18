@@ -70,8 +70,9 @@ describe('corpos gerados das placas (facePlaca)', () => {
 
   it('face dupla: frente e verso legíveis, com o verso espelhado em X (não fica texto invertido)', () => {
     const f = placa();
-    const resFrente = resolver(f, { conteudo: 'extintor', face: 'simples' });
-    const resDupla = resolver(f, { conteudo: 'extintor', face: 'dupla' });
+    // Geometria só da figura (modo fixado): o padrão da placa de saída agora é figura e texto.
+    const resFrente = resolver(f, { conteudo: 'extintor', face: 'simples', modo: 'figura' });
+    const resDupla = resolver(f, { conteudo: 'extintor', face: 'dupla', modo: 'figura' });
     expect(resDupla.erros).toEqual([]);
     const ns = normais(resDupla);
     expect(ns.some((n) => (n[1] ?? 0) < -0.9)).toBe(true);
