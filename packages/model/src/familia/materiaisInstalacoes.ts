@@ -72,6 +72,14 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_placa_preto: 'comp_placa_preto',
   mat_placa_claro_foto: 'comp_placa_claro_foto',
   mat_placa_claro_ilum: 'comp_placa_claro_ilum',
+  // Os corpos gerados das placas já trazem o id canônico `comp_placa_*`; ele também fica conhecido aqui.
+  comp_placa_verde: 'comp_placa_verde',
+  comp_placa_vermelho: 'comp_placa_vermelho',
+  comp_placa_branco: 'comp_placa_branco',
+  comp_placa_amarelo: 'comp_placa_amarelo',
+  comp_placa_preto: 'comp_placa_preto',
+  comp_placa_claro_foto: 'comp_placa_claro_foto',
+  comp_placa_claro_ilum: 'comp_placa_claro_ilum',
 };
 
 /** Opções do seletor de material do corpo no editor: apelido de família, nome e cor (para a amostra). */
@@ -113,8 +121,10 @@ export function resolverMaterialVisualCorpo(material: string | null | undefined,
   // `mat_pvc_branco` existe também no pacote de esquadrias; em corpos MEP antigos ele continua mapeando para `comp_pvc_branco`.
   if (material === 'mat_pvc_branco' && apelido !== undefined) return apelido;
   if (materiaisDoProjeto[material] !== undefined) return material;
-  if (POR_ID[material] !== undefined || conhecidos(material) || definicaoMaterialUnico(material) !== undefined) return material;
-  return apelido !== undefined ? apelido : MATERIAL_NEUTRO;
+  if (POR_ID[material] !== undefined || conhecidos(material)) return material;
+  if (apelido !== undefined) return apelido;
+  if (definicaoMaterialUnico(material) !== undefined) return material;
+  return MATERIAL_NEUTRO;
 }
 
 /** Cor "#rrggbb" de um id de instalações (para o editor), ou `undefined`. */

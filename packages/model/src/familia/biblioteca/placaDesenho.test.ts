@@ -58,7 +58,7 @@ describe('dados e parâmetros da placa para desenho', () => {
     expect(ehFamiliaPlacaParametrica(f)).toBe(true);
     expect(f.parametros.find((p) => p.id === 'fluxo')?.padrao).toBe(30);
     expect(f.parametros.find((p) => p.id === 'potencia')?.padrao).toBe(3);
-    expect(f.parametros.find((p) => p.id === 'alturaAnot')?.padrao).toBe(2.3);
+    expect(f.parametros.find((p) => p.id === 'alturaAnot')?.padrao).toBe(1.8);
     expect(ehFamiliaPlacaParametrica(structuredClone(familia('fam_inc_placa_extintor')))).toBe(true);
     expect(ehFamiliaPlacaParametrica(undefined)).toBe(false);
   });
@@ -66,7 +66,7 @@ describe('dados e parâmetros da placa para desenho', () => {
   it('anotação da placa iluminada: fluxo (lm), potência (W) e altura (m), editável', () => {
     const f = familia();
     const d = dadosPlacaDesenho(f, ambientePlaca(f, 'p300', { tecnologia: 'iluminada' }), 'pt')!;
-    expect(textoAnotacaoIluminadaPlaca(d)).toBe('30 lm · 3 W · 2,30 m');
+    expect(textoAnotacaoIluminadaPlaca(d)).toBe('30 lm · 3 W · 1,80 m');
     const mudado = dadosPlacaDesenho(f, ambientePlaca(f, 'p300', { tecnologia: 'iluminada', fluxo: 50, potencia: 7.5, alturaAnot: 2.5 }), 'pt')!;
     expect(textoAnotacaoIluminadaPlaca(mudado)).toBe('50 lm · 7,5 W · 2,50 m');
     expect(textoAnotacaoIluminadaPlaca({ ...mudado, lang: 'en' })).toBe('50 lm · 7.5 W · 2.50 m');
