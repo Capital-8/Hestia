@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactElement } from 'react';
 import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
+import { ehFamiliaBlocoEmergencia, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
@@ -14,6 +14,7 @@ import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
 import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
+import { ComponentePropriedadesEmergencia } from './ComponentePropriedadesEmergencia.tsx';
 import { ehFamiliaPlaca } from './placaPropriedades.ts';
 import { ComponenteCondutores } from './ComponenteCondutores.tsx';
 import { BotaoLigarTodas } from './BotaoLigarTodas.tsx';
@@ -43,9 +44,7 @@ import {
 const VALOR_MISTO = '__misto__';
 
 const SELETORES_ACABAMENTO: ReadonlyArray<{ chave: ChaveAcabamentoInstancia; rotulo: keyof Dict }> = [
-  { chave: 'acabCorpo', rotulo: 'mov_sel_corpo' },
-  { chave: 'acabPorta', rotulo: 'mov_sel_portas' },
-  { chave: 'acabTampo', rotulo: 'mov_sel_tampo' },
+  { chave: 'acabCorpo', rotulo: 'mov_sel_corpo' }, { chave: 'acabPorta', rotulo: 'mov_sel_portas' }, { chave: 'acabTampo', rotulo: 'mov_sel_tampo' },
 ];
 
 type Caixa = NonNullable<ReturnType<typeof caixaDoComponente>>;
@@ -109,7 +108,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
   // Tubo criado sem tipo (pelo Ligar ou pela ferramenta Tubo) mostra no campo "Tipo" o DN ATUAL, não "Padrão da família".
   const tipoExibido = familia ? tipoQueMostraODn(p, familia, components) : null;
   const valorDoTipo = tipoComum.misto ? VALOR_MISTO : tipoExibido ?? tipoComum.valor;
-  const parametros = familia ? parametrosDeInstancia(familia) : [];
+  const parametros = familia ? parametrosDeInstancia(familia).filter((p) => !ehFamiliaBlocoEmergencia(familia) || !PARAMETROS_ANOTACAO_EMERGENCIA.includes(p.id)) : [];
   const placaParametrica = familia !== undefined && ehFamiliaPlaca(familia);
 
   const alterar = (patch: PatchComponente, rotulo: string): void => {
@@ -333,6 +332,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         </Group>
       )}
       {familia && placaParametrica && <ComponentePropriedadesPlaca familia={familia} components={components} />}
+      {familia && ehFamiliaBlocoEmergencia(familia) && <ComponentePropriedadesEmergencia familia={familia} components={components} />}
       {familia && <ComponentPropEscolhas familia={familia} components={components} />}
       {familia && <ComponentFotometria familia={familia} components={components} />}
       {noPiso.length > 0 && (

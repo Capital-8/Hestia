@@ -50,7 +50,7 @@ import { destaquesDeFiltroSistemas } from './planFiltroSistemas.ts';
 import { areaPlanProfile, FLOOR_PLAN_PROFILE, type FillOp, type LabelOp, type PlanDrawList, type PlanOps, type PlanProfile, type PlanTheme, type StrokeOp } from './types.ts';
 import { projectionStrokes } from './projections.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
-import { ehFamiliaPlacaParametrica } from '@hestia/model';
+import { ehFamiliaPreventivoComChamada, ehFamiliaPlacaParametrica } from '@hestia/model';
 
 import { buildPlanHalftone } from './halftone.ts';
 import { buildPlanOverlay } from './planOverlay.ts';
@@ -668,7 +668,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       let mudou = false;
       for (const e of Object.values(p.elements)) {
         if (e.kind !== 'component' || !copia.has(e.id)) continue;
-        if (!ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId])) continue;
+        if (!ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId]) && !ehFamiliaPreventivoComChamada(e.familyId)) continue;
         if (view.categoryHidden.has(e.id) || input.hidden?.has(e.id)) continue;
         copia.delete(e.id);
         mudou = true;

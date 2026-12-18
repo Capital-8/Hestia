@@ -241,6 +241,8 @@ export * from './familia/biblioteca/legendaEletrica.ts';
 export * from './familia/biblioteca/legendaIncendio.ts';
 export * from './familia/biblioteca/placaFace.ts';
 export * from './familia/biblioteca/placaDesenho.ts';
+export * from './familia/biblioteca/emergenciaAnotacao.ts';
+export * from './familia/biblioteca/chamadaPreventivo.ts';
 export * from './notasProjetoPadrao.ts';
 export * from './preventivoEspecificacoes.ts';
 export * from './preventivoCobertura.ts';

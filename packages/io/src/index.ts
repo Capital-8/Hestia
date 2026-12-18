@@ -11,6 +11,7 @@ export * from './dxfMassa.ts';
 export * from './dxfComponentes.ts';
 export * from './dxfLuminaria.ts';
 export * from './dxfPlacas.ts';
+export * from './dxfPreventivo.ts';
 export * from './dxfSection.ts';
 export * from './dxfSectionNotes.ts';
 export * from './ifc/ifcExport.ts';

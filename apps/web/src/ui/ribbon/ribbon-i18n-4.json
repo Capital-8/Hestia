@@ -2894,5 +2894,21 @@
     "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
     "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
     "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
+  },
+  {
+    "pt": "Quantitativo do preventivo",
+    "es": "Cuantitativo del preventivo",
+    "de": "Brandschutz-Zusammenstellung",
+    "fr": "Quantitatif de prévention",
+    "it": "Quantitativo antincendio",
+    "pl": "Zestawienie przeciwpożarowe"
+  },
+  {
+    "pt": "Abre a legenda numerada única e o quantitativo do preventivo, com exportação CSV e colocação na prancha. A numeração é a mesma da chamada na planta e das placas.",
+    "es": "Abre la leyenda numerada única y el cuantitativo del preventivo, con exportación CSV y colocación en el plano. La numeración coincide con las llamadas del plano y las placas.",
+    "de": "Öffnet die einheitliche nummerierte Legende und die Brandschutz-Zusammenstellung, mit CSV-Export und Platzierung auf dem Blatt. Die Nummerierung entspricht den Planrufen und den Schildern.",
+    "fr": "Ouvre la légende numérotée unique et le quantitatif de prévention, avec export CSV et placement sur la feuille. La numérotation correspond aux repères du plan et aux panneaux.",
+    "it": "Apre la legenda numerata unica e il quantitativo antincendio, con esportazione CSV e inserimento nel foglio. La numerazione coincide con i richiami in pianta e i cartelli.",
+    "pl": "Otwiera jednolitą numerowaną legendę i zestawienie przeciwpożarowe, z eksportem CSV i umieszczeniem na arkuszu. Numeracja jest taka sama jak oznaczeń na rzucie i znaków."
   }
 ]

@@ -1,9 +1,9 @@
 import {
   ambientePlaca,
-  combinacoesPlaca,
   dadosPlacaDesenho,
   desenharPlacaPlanta,
   ehFamiliaPlacaParametrica,
+  itensLegendaPreventivo,
   type Component,
   type Id,
   type Lang,
@@ -49,10 +49,11 @@ const perto = (a: [number, number], b: [number, number]): boolean => Math.abs(a[
 export function dxfPlacaEntities(p: Project, levelId: Id, opcoes: OpcoesDxfPlacas = {}): DxfDocEntity[] {
   const escala = opcoes.escala !== undefined && opcoes.escala > 0 ? opcoes.escala : 100;
   const lang = opcoes.lang ?? p.lang ?? 'pt';
-  const combos = combinacoesPlaca(p, { levelId });
-  if (combos.length === 0) return [];
+  const itens = itensLegendaPreventivo(p, { levelId, lang });
+  const placasLegenda = itens.filter((i) => i.placa !== undefined);
+  if (placasLegenda.length === 0) return [];
   const numeroPorComponente = new Map<Id, number>();
-  for (const c of combos) for (const id of c.componentes) numeroPorComponente.set(id, c.numero);
+  for (const item of placasLegenda) for (const id of item.componentes) numeroPorComponente.set(id, item.numero);
   const componentes = Object.values(p.elements)
     .filter((e): e is Component => e.kind === 'component' && e.levelId === levelId && !opcoes.hidden?.has(e.id))
     .sort((a, b) => a.order - b.order || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));

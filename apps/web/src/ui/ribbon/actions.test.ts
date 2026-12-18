@@ -210,7 +210,7 @@ const IDS_MEP029_FRENTE_D = [
   // M62
   'proximoPasso',
   // M97
-  'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme',
+  'incDetectorFumaca', 'incDetectorTemperatura', 'incAcionador', 'incAvisador', 'incCentralAlarme', 'incBlocoEmergencia', 'incConferirAlarme', 'incQuantitativoPreventivo',
   // premissa atualizada: liberado pelo dono 12/12 (aba Analisar e menu de contexto do Tubo/Eletroduto)
   'aplicarBitola', 'caixaPassagem', 'diagramaUnifilar', 'editarSistemaMep', 'reaplicarTipo',
 ] as const;

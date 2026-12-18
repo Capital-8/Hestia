@@ -32,6 +32,8 @@ interface EstadoPreventivo {
   rotasChave: string;
   /** Placas sugeridas à espera do Enter (M98); `null` = nenhuma sugestão aberta. */
   sugestao: { rotaId: Id; nivelId: Id; placas: PlacaSugerida[] } | null;
+  /** Janela do quantitativo/legenda numerada do preventivo aberta. */
+  quantitativoAberto: boolean;
 }
 
 export const usePreventivoUi = create<EstadoPreventivo>(() => ({
@@ -45,6 +47,7 @@ export const usePreventivoUi = create<EstadoPreventivo>(() => ({
   rotasNivel: null,
   rotasChave: '',
   sugestao: null,
+  quantitativoAberto: false,
 }));
 
 const pedirQuadro = (): void => useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
@@ -80,4 +83,12 @@ export function definirRotasPreventivo(rotas: PreviewItem[], nivelId: Id | null)
 export function definirSugestaoPreventivo(sugestao: EstadoPreventivo['sugestao']): void {
   usePreventivoUi.setState({ sugestao });
   pedirQuadro();
+}
+
+export function alternarQuantitativoPreventivo(): void {
+  usePreventivoUi.setState((s) => ({ quantitativoAberto: !s.quantitativoAberto }));
+}
+
+export function fecharQuantitativoPreventivo(): void {
+  usePreventivoUi.setState({ quantitativoAberto: false });
 }

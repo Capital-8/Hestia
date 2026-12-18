@@ -45,6 +45,7 @@ export function painelIncendio(): RibbonPanel {
       act('incDetectorTemperatura', 'small'),
       act('incAvisador', 'small'),
       act('incConferirAlarme', 'small'),
+      act('incQuantitativoPreventivo', 'small'),
       // M98: sugestão de placas e conferência das rotas
       act('incSugerirPlacas', 'small'),
       act('incConferirRotas', 'small'),

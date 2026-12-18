@@ -1,4 +1,4 @@
-import { LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, isComponent, legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
+import { LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
@@ -106,6 +106,9 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   const temIncendio = Object.values(p.elements).some((e) => e.kind === 'component' && e.familyId.startsWith('fam_inc_'));
   if (equipamentos.length > 0 || temIncendio || p.preventivoNotasGerais !== undefined || temDisciplinaPreventivo(p)) {
     tabelas.push({ key: 'preventivo:notes', label: tituloNotasGeraisPreventivo(lang), view: { kind: 'preventivoNotes' } });
+  }
+  if (linhasQuantitativoPreventivo(p).length > 0) {
+    tabelas.push({ key: 'table:incendio', label: t(lang, 'cvs_ins_table_fire'), view: { kind: 'mepTable', table: 'incendio' } });
   }
   // Tabelas e quadros do programa (D-1/D-8): listados quando há o que desenhar; a lista de desenhos aparece quando o
   // projeto já tem prancha (a capa). A área continua na vista própria `areaTable`.
