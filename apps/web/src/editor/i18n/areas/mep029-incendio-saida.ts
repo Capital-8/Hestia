@@ -14,6 +14,11 @@ export const PT_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Desenhe uma rota de fuga neste pavimento antes de sugerir placas.',
   m98_sugestao_status: 'Sugestão de placas na planta: Enter aplica, Esc cancela.',
   m98_sugestao_aplicada: 'Placas colocadas.',
+  m99_legenda_inserida: 'Legenda de placas colocada na prancha {nome}.',
+  m99_legenda_ja: 'A legenda de placas já está na prancha {nome}.',
+  m99_legenda_sem_placas: 'Coloque placas de sinalização neste pavimento antes de inserir a legenda.',
+  m99_legenda_no: 'Legenda de sinalização · {nivel}',
+  m99_legenda_nenhuma: 'Sem legendas: coloque placas de sinalização para criar a legenda.',
 };
 
 export const EN_MEP029_INCENDIO_SAIDA = {
@@ -31,6 +36,11 @@ export const EN_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Draw an escape route on this level before suggesting signs.',
   m98_sugestao_status: 'Sign suggestion on the plan: Enter applies, Esc cancels.',
   m98_sugestao_aplicada: 'Signs placed.',
+  m99_legenda_inserida: 'Sign legend placed on sheet {nome}.',
+  m99_legenda_ja: 'The sign legend is already on sheet {nome}.',
+  m99_legenda_sem_placas: 'Place safety signs on this level before inserting the legend.',
+  m99_legenda_no: 'Safety sign legend · {nivel}',
+  m99_legenda_nenhuma: 'No legends: place safety signs to create the legend.',
 };
 
 export const ES_MEP029_INCENDIO_SAIDA = {
@@ -48,6 +58,11 @@ export const ES_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Dibuje una ruta de evacuación en este piso antes de sugerir placas.',
   m98_sugestao_status: 'Sugerencia de placas en el plano: Enter aplica, Esc cancela.',
   m98_sugestao_aplicada: 'Placas colocadas.',
+  m99_legenda_inserida: 'Leyenda de placas colocada en la lámina {nome}.',
+  m99_legenda_ja: 'La leyenda de placas ya está en la lámina {nome}.',
+  m99_legenda_sem_placas: 'Coloque placas de señalización en este nivel antes de insertar la leyenda.',
+  m99_legenda_no: 'Leyenda de señalización · {nivel}',
+  m99_legenda_nenhuma: 'Sin leyendas: coloque placas de señalización para crear la leyenda.',
 };
 
 export const DE_MEP029_INCENDIO_SAIDA = {
@@ -65,6 +80,11 @@ export const DE_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Zeichnen Sie in diesem Geschoss einen Fluchtweg, bevor Sie Schilder vorschlagen.',
   m98_sugestao_status: 'Schildvorschlag im Plan: Enter wendet an, Esc bricht ab.',
   m98_sugestao_aplicada: 'Schilder platziert.',
+  m99_legenda_inserida: 'Schilderlegende auf Plan {nome} platziert.',
+  m99_legenda_ja: 'Die Schilderlegende ist bereits auf Plan {nome}.',
+  m99_legenda_sem_placas: 'Platzieren Sie Schilder auf diesem Geschoss, bevor Sie die Legende einfügen.',
+  m99_legenda_no: 'Schilderlegende · {nivel}',
+  m99_legenda_nenhuma: 'Keine Legenden: Platzieren Sie Schilder, um die Legende zu erstellen.',
 };
 
 export const FR_MEP029_INCENDIO_SAIDA = {
@@ -82,6 +102,11 @@ export const FR_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Tracez une voie d’évacuation à cet étage avant de suggérer des panneaux.',
   m98_sugestao_status: 'Suggestion de panneaux sur le plan : Entrée applique, Échap annule.',
   m98_sugestao_aplicada: 'Panneaux placés.',
+  m99_legenda_inserida: 'Légende des panneaux placée sur la planche {nome}.',
+  m99_legenda_ja: 'La légende des panneaux est déjà sur la planche {nome}.',
+  m99_legenda_sem_placas: 'Placez des panneaux sur ce niveau avant d\'insérer la légende.',
+  m99_legenda_no: 'Légende de signalisation · {nivel}',
+  m99_legenda_nenhuma: 'Aucune légende : placez des panneaux pour créer la légende.',
 };
 
 export const IT_MEP029_INCENDIO_SAIDA = {
@@ -99,6 +124,11 @@ export const IT_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Traccia una via di esodo su questo piano prima di suggerire i cartelli.',
   m98_sugestao_status: 'Suggerimento di cartelli sulla pianta: Invio applica, Esc annulla.',
   m98_sugestao_aplicada: 'Cartelli posizionati.',
+  m99_legenda_inserida: 'Legenda dei cartelli posizionata sulla tavola {nome}.',
+  m99_legenda_ja: 'La legenda dei cartelli è già sulla tavola {nome}.',
+  m99_legenda_sem_placas: 'Posizioni dei cartelli su questo livello prima di inserire la legenda.',
+  m99_legenda_no: 'Legenda della segnaletica · {nivel}',
+  m99_legenda_nenhuma: 'Nessuna legenda: posizioni dei cartelli per creare la legenda.',
 };
 
 export const PL_MEP029_INCENDIO_SAIDA = {
@@ -116,4 +146,9 @@ export const PL_MEP029_INCENDIO_SAIDA = {
   m98_sem_rota: 'Narysuj drogę ewakuacyjną na tej kondygnacji przed zaproponowaniem znaków.',
   m98_sugestao_status: 'Propozycja znaków na rzucie: Enter zatwierdza, Esc anuluje.',
   m98_sugestao_aplicada: 'Znaki umieszczone.',
+  m99_legenda_inserida: 'Legenda znaków umieszczona na arkuszu {nome}.',
+  m99_legenda_ja: 'Legenda znaków jest już na arkuszu {nome}.',
+  m99_legenda_sem_placas: 'Umieść znaki na tym poziomie przed wstawieniem legendy.',
+  m99_legenda_no: 'Legenda znaków · {nivel}',
+  m99_legenda_nenhuma: 'Brak legend: umieść znaki, aby utworzyć legendę.',
 };

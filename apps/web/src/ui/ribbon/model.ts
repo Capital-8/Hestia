@@ -44,7 +44,7 @@ export type ActionId =
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
   | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores'
   // 0.2.9, M98: rota de fuga (a ferramenta `rotaFuga` tem botão próprio)
-  | 'incSugerirPlacas' | 'incConferirRotas'
+  | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
   // 0.2.9, M95: hidrantes e mangotinhos
   // 0.2.9, M96: conferir chuveiros e detectores (a grade é a ferramenta `gradeAmbiente`)
   | 'incConferirChuveiros'

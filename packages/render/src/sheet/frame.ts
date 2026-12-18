@@ -3,6 +3,7 @@ import { sectionTitleOf, sheetInnerBox, areaPlanOf, planViewFor, view3DPointOf, 
 import { emptyParts, type ViewportParts } from './types.ts';
 import { t as translate, type Lang } from '../i18n.ts';
 import { stampParts } from './stamp.ts';
+import { legendaSoDePlacas } from './mepTables.ts';
 
 /** Altura das linhas do carimbo e largura da caixa (mm de papel). */
 export const STAMP_W = 120;
@@ -79,7 +80,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
     return translate(lang, key[view.table]);
   }
   if (view.kind === 'sheetList') return translate(lang, 'rn_sheet_drawing_list');
-  if (view.kind === 'mepLegend') return translate(lang, 'rn_sheet_legend_electrical');
+  if (view.kind === 'mepLegend') return translate(lang, legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical');
   if (view.kind === 'loadSchedule') return translate(lang, 'rn_sheet_load_schedule');
   if (view.kind === 'mepTable') return translate(lang, view.table === 'eletrico' ? 'rn_sheet_mep_table_electrical' : view.table === 'hidraulico' ? 'rn_sheet_mep_table_hydraulic' : 'rn_sheet_plate_table');
   if (view.kind === 'tabelaDimensionamentoHidraulico') return translate(lang, 'rn_sheet_hidro_table');

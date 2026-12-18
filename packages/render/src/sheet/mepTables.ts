@@ -9,6 +9,7 @@ import {
 } from '@hestia/engine';
 import {
   LEGENDA_INCENDIO,
+  RAIO_CHAMADA_PLACA_MM,
   combinacoesPlaca,
   conjuntoSimbolosAtivo,
   isComponent,
@@ -211,7 +212,13 @@ function legendaIncendioDaVista(p: Project, levelId?: string): typeof LEGENDA_IN
     if (levelId !== undefined && e.levelId !== levelId) continue;
     presentes.add(e.familyId);
   }
-  return LEGENDA_INCENDIO.filter((i) => presentes.has(i.familiaId));
+  // As placas de sinalização têm a legenda numerada própria (mesmo número da chamada na planta): não repetem aqui.
+  return LEGENDA_INCENDIO.filter((i) => presentes.has(i.familiaId) && !i.familiaId.startsWith('fam_inc_placa_'));
+}
+
+/** A legenda do pavimento só tem placas de sinalização (sem símbolo elétrico nem de incêndio): o título e o rótulo são os da sinalização. */
+export function legendaSoDePlacas(p: Project, levelId?: string, planId?: string): boolean {
+  return legendaDaVista(p, levelId, planId).length === 0 && legendaIncendioDaVista(p, levelId).length === 0 && combinacoesPlaca(p, levelId === undefined ? {} : { levelId }).length > 0;
 }
 
 /** Número de linhas extras (incêndio + placas) da legenda automática da vista. */
@@ -289,10 +296,11 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
-  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, tituloDe(view, lang), TITLE_MM));
   const itens = legendaDaVista(p, view.levelId, view.planId);
   const incendio = legendaIncendioDaVista(p, view.levelId);
   const placas = combinacoesPlaca(p, view.levelId === undefined ? {} : { levelId: view.levelId });
+  // Só placas no pavimento: o título é o da sinalização, não o da legenda elétrica.
+  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, legendaSoDePlacas(p, view.levelId, view.planId) ? t(lang, 'rn_sheet_legend_plates') : tituloDe(view, lang), TITLE_MM));
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
   let y = yTop - TITLE_H_MM - 4.5;
@@ -320,13 +328,16 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
     }
   }
   if (y - 5 >= yBottom && placas.length > 0) {
-    out.texts.push(texto({ x: x0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
-    y -= HEAD_H_MM + 1;
+    // Só placas: o título da legenda já é o da sinalização, sem repetir o subtítulo.
+    if (itens.length > 0 || incendio.length > 0) {
+      out.texts.push(texto({ x: x0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
+      y -= HEAD_H_MM + 1;
+    }
     for (const comb of placas) {
       if (y - 5 < yBottom) break;
       const cx = x0 + 3;
       const cy = y - 2.7;
-      const raio = 2.2;
+      const raio = RAIO_CHAMADA_PLACA_MM;
       const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
       out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
       out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(comb.numero), BODY_MM, INK, true));

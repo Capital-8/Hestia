@@ -47,6 +47,7 @@ export function painelIncendio(): RibbonPanel {
       act('incConferirAlarme', 'small'),
       // M98: sugestão de placas e conferência das rotas
       act('incSugerirPlacas', 'small'),
+      act('incLegendaPlacas', 'small'),
       act('incConferirRotas', 'small'),
     ),
   );

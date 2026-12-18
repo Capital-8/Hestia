@@ -1,5 +1,6 @@
 import { LEGENDA_INCENDIO, combinacoesPlaca, isComponent, legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
+import { legendaSoDePlacas } from '@hestia/render';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
 
@@ -71,7 +72,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
     .filter((l) => temLegenda(l.id))
     .map((l): FonteVista => ({
       key: `legend:${l.id}:`,
-      label: `${t(lang, 'cvs_ins_legend_name')} · ${l.name}`,
+      label: legendaSoDePlacas(p, l.id) ? t(lang, 'm99_legenda_no', { nivel: l.name }) : `${t(lang, 'cvs_ins_legend_name')} · ${l.name}`,
       view: { kind: 'mepLegend', levelId: l.id },
     }));
   const tabelas: FonteVista[] = [];

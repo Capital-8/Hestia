@@ -98,7 +98,7 @@ export { LABEL_MM, SHEET_PX_PER_MM, partsOf, toPaper, viewMappingOf } from './sh
 export { sheetCacheStats, computeSectionCached, viewportPartsKey } from './sheet/partsCache.ts';
 export * from './sheet/vista3d.ts';
 export { familyDetailContentMm, type FamilyDetailSource } from './sheet/familyDetail.ts';
-export { mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
+export { legendaSoDePlacas, mepSheetPartsOf, mepSheetSizeMm, type TabelaMep, type TamanhoTabelaMep } from './sheet/mepTables.ts';
 export { scheduleTablePartsOf, scheduleTableSizeMm } from './sheet/scheduleTables.ts';
 export { sheetListPartsOf, sheetListSizeMm, sheetListContent } from './sheet/sheetList.ts';
 export { paperTablePartsOf, paperTableHeightMm, type PaperTableContent, type PaperTableColumn, type PaperTableRow } from './sheet/paperTable.ts';
