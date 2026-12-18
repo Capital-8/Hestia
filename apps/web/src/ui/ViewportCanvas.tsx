@@ -997,7 +997,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     sched();
     const off = useUi.subscribe(sched);
     const offPanes = usePanes.subscribe(sched);
-    return () => { off(); offPanes(); cancelAnimationFrame(frame.current); };
+    const offPreventivo = usePreventivoUi.subscribe(sched);
+    return () => { off(); offPanes(); offPreventivo(); cancelAnimationFrame(frame.current); };
   }, [render, visible]);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.

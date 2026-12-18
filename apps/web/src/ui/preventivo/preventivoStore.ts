@@ -17,6 +17,13 @@ export type EscopoPreventivo = 'extintores' | 'hidrantes' | 'sprinklers' | 'alar
 /** O que a planta pinta (cobertura por caminhamento ou por alcance). */
 export type CoberturaPreventivo = 'extintores' | 'hidrantes';
 
+/** Identidade do último cálculo das prévias de cobertura. */
+export interface CalculoPreviasPreventivo {
+  cobertura: CoberturaPreventivo;
+  nivelId: Id;
+  versao: number;
+}
+
 interface EstadoPreventivo {
   painel: EscopoPreventivo | null;
   cobertura: CoberturaPreventivo | null;
@@ -25,6 +32,8 @@ interface EstadoPreventivo {
   previasNivel: Id | null;
   /** Muda a cada cálculo novo: entra na chave do quadro da planta. */
   previasChave: string;
+  /** Última combinação (cobertura, nível e versão do projeto) já calculada: evita refazer no efeito ao ligar. */
+  previasCalculo: CalculoPreviasPreventivo | null;
   /** Cobertura que não coube na grade (passo aumentado). */
   passoAumentado: boolean;
   /** Desenho fixo das rotas de fuga do nível (M98): linha, seta e comprimento. Sempre visível, sem botão. */
@@ -43,6 +52,7 @@ export const usePreventivoUi = create<EstadoPreventivo>(() => ({
   previas: [],
   previasNivel: null,
   previasChave: '',
+  previasCalculo: null,
   passoAumentado: false,
   rotas: [],
   rotasNivel: null,
@@ -64,14 +74,23 @@ export function fecharPainelPreventivo(): void {
 /** Liga a cobertura pedida; com a mesma já ligada, desliga (botão de alternar). */
 export function alternarCoberturaPreventivo(c: CoberturaPreventivo): void {
   const cur = usePreventivoUi.getState().cobertura;
-  usePreventivoUi.setState(cur === c ? { cobertura: null, previas: [], previasNivel: null, previasChave: '', passoAumentado: false } : { cobertura: c });
+  usePreventivoUi.setState(
+    cur === c
+      ? { cobertura: null, previas: [], previasNivel: null, previasChave: '', previasCalculo: null, passoAumentado: false }
+      : { cobertura: c },
+  );
   pedirQuadro();
 }
 
 let versaoDasPrevias = 0;
 
-export function definirPreviasPreventivo(previas: PreviewItem[], nivelId: Id | null, passoAumentado: boolean): void {
-  usePreventivoUi.setState({ previas, previasNivel: nivelId, passoAumentado, previasChave: `${nivelId ?? ''}#${++versaoDasPrevias}` });
+export function definirPreviasPreventivo(
+  previas: PreviewItem[],
+  nivelId: Id | null,
+  passoAumentado: boolean,
+  calculo: CalculoPreviasPreventivo | null = null,
+): void {
+  usePreventivoUi.setState({ previas, previasNivel: nivelId, passoAumentado, previasChave: `${nivelId ?? ''}#${++versaoDasPrevias}`, previasCalculo: calculo });
   pedirQuadro();
 }
 

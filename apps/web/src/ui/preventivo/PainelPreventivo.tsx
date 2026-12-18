@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, type ReactElement } from 'react';
+import { useEffect, useMemo, type ReactElement } from 'react';
 import type { AvisoPreventivo } from '@hestia/engine';
 import type { ValidationIssue } from '@hestia/model';
 import { editor, useProjectVersion } from '../../editor/controller.ts';
@@ -30,15 +30,16 @@ function useCoberturaPreventivo(): void {
   const cobertura = usePreventivoUi((s) => s.cobertura);
   const levelId = useUi((s) => s.levelId);
   const versao = useProjectVersion();
-  const jaCalculou = useRef<string | null>(null);
   useEffect(() => {
-    if (cobertura === null) { jaCalculou.current = null; return undefined; }
+    if (cobertura === null) return undefined;
+    const calculo = { cobertura, nivelId: levelId, versao };
+    const feito = usePreventivoUi.getState().previasCalculo;
+    if (feito && feito.cobertura === cobertura && feito.nivelId === levelId && feito.versao === versao) return undefined;
     const calcular = (): void => {
       const r = COBERTURAS_PREVENTIVO[cobertura](editor.project, levelId);
-      definirPreviasPreventivo(r.previas, levelId, r.passoAumentado);
-      jaCalculou.current = `${cobertura}:${levelId}`;
+      definirPreviasPreventivo(r.previas, levelId, r.passoAumentado, calculo);
     };
-    const imediato = jaCalculou.current !== `${cobertura}:${levelId}`;
+    const imediato = !feito || feito.cobertura !== cobertura || feito.nivelId !== levelId;
     if (imediato) { calcular(); return undefined; }
     const id = setTimeout(calcular, ATRASO_COBERTURA_MS);
     return () => clearTimeout(id);

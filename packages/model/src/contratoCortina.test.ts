@@ -66,6 +66,8 @@ const PONTOS_PERMITIDOS_LAYERS = new Set([
   'packages/model/src/materialUso.ts',
   'packages/render/src/model3d/x1Medida.ts', // harness de medição do X1 (só usado por testes)
   'packages/render/src/plan/tags.ts',
+  // Vegetação em planta: lê a soma das camadas do tipo de parede só para o afastamento do centro da parede; não é cortina.
+  'packages/render/src/plan/vegetacao.ts',
   'tests/ifc-export/canonical.ts',
 ]);
 

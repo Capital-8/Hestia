@@ -7,7 +7,8 @@ import { useUi } from '../../editor/state.ts';
 import { iniciarInsercaoBloco, type OpcoesInsercaoBloco } from '../viewport/inserirBloco.ts';
 import { ALTURAS_PREVENTIVO } from '../ribbon/alturasPreventivo.ts';
 import { abrirPlantaDaDisciplina, plantaDeIncendioAtiva } from '../ribbon/plantaDaDisciplina.ts';
-import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { abrirPainelPreventivo, alternarCoberturaPreventivo, alternarQuantitativoPreventivo, definirPreviasPreventivo, definirSugestaoPreventivo, fecharQuantitativoPreventivo, usePreventivoUi, type CoberturaPreventivo, type EscopoPreventivo } from './preventivoStore.ts';
+import { COBERTURAS_PREVENTIVO } from './coberturasPreventivo.ts';
 import { colocarQuantitativoPreventivoNaPrancha } from '../../editor/preventivoSheet.ts';
 import { activateView } from '../../editor/viewTabActions.ts';
 
@@ -120,9 +121,15 @@ export function iniciarSuporteExtintor(tipo: 'parede' | 'piso' = 'parede'): bool
   return iniciarInsercaoBloco('fam_inc_suporte_extintor', 'clique', editor.store, { tipoId: tipo });
 }
 
-/** Liga ou desliga a pintura da cobertura (alterna). */
+/** Liga ou desliga a pintura da cobertura (alterna): ao ligar, calcula as prévias e pede o quadro na hora. */
 export function mostrarCobertura(c: CoberturaPreventivo): void {
+  const ligando = usePreventivoUi.getState().cobertura !== c;
   alternarCoberturaPreventivo(c);
+  if (ligando) {
+    const st = useUi.getState();
+    const r = COBERTURAS_PREVENTIVO[c](editor.project, st.levelId);
+    definirPreviasPreventivo(r.previas, st.levelId, r.passoAumentado, { cobertura: c, nivelId: st.levelId, versao: editor.store.version });
+  }
   const ligada = usePreventivoUi.getState().cobertura === c;
   useUi.setState({ status: { key: !ligada ? 'm94_cobertura_desligada' : c === 'hidrantes' ? 'm95_alcance_ligado' : 'm94_cobertura_ligada' } });
 }

@@ -3,13 +3,16 @@ import type { Vec2 } from '@hestia/geom';
 import {
   ProjectStore,
   createEmptyProject,
+  makePlanView,
   makeRamp,
   makeRoom,
   makeStair,
   makeWall,
+  planOf,
   type Project,
   type Ramp,
   type Room,
+  type SheetViewport,
   type Stair,
   type Wall,
 } from '@hestia/model';
@@ -27,6 +30,8 @@ import {
   zerarEstatisticasSimboloPisoAntiderrapante,
 } from './pisoAntiderrapante.ts';
 import { straightStair } from '../stairFixture.helper.ts';
+import { tonsDaDisciplinaNoDesenho } from './disciplinaNoDesenho.ts';
+import { planPartsOf } from '../sheet/viewports.ts';
 import type { Viewport } from '../viewport.ts';
 
 const P = (x: number, y: number): Vec2 => ({ x, y });
@@ -44,10 +49,11 @@ const roomPaint = (_p: Project) => defaultPaint('room', 100);
 const roomPlanOps = (p: Project, hidden?: ReadonlySet<string>) =>
   roomOps(p, 'lv_0', LIGHT, false, 'fine', 100, hidden, roomPaint(p), undefined, 'pt');
 
-function input(p: Project): PlanInput {
+function input(p: Project, planId?: string): PlanInput {
   return {
     project: p,
     levelId: 'lv_0',
+    ...(planId === undefined ? {} : { planId }),
     resolved: resolveLevel(p, 'lv_0', new Map()),
     below: null,
     viewport: VIEW,
@@ -106,6 +112,27 @@ describe('símbolo de piso antiderrapante na planta', () => {
       expect(dl.labels.some((l) => l.text === 'Classe 2')).toBe(true);
       expect(dl.labels.some((l) => l.text === '1')).toBe(true);
     }
+  });
+
+  it('na planta do Preventivo (Arquitetura em meio-tom) a marcação continua visível, e a prancha também traz o PAI', () => {
+    const base = sala({ pisoAntiderrapante: 'Classe 2' });
+    const p: Project = {
+      ...base,
+      disciplines: [{ id: 'preventivo', name: 'Preventivo de incêndio' }],
+      planViews: [makePlanView({ id: 'pv_prev', levelId: 'lv_0', name: 'Térreo - Preventivo', discipline: 'preventivo' })],
+    };
+    const plano = planOf(p, 'lv_0', 'pv_prev');
+    const tons = tonsDaDisciplinaNoDesenho(p, plano.discipline, plano);
+    expect(tons.halftone.has('r1')).toBe(true);
+    expect(tons.hidden.has('r1')).toBe(false);
+    const dl = buildPlanDrawList({ ...input(p, 'pv_prev'), hidden: tons.hidden, halftone: tons.halftone, apresentacoes: tons.apresentacoes });
+    expect(dl.labels.some((l) => l.text === 'PAI')).toBe(true);
+    expect(dl.labels.some((l) => l.text === 'Classe 2')).toBe(true);
+    expect(dl.strokes.some((s) => s.role === 'piso-antiderrapante' && s.color === COR_PISO_ANTIDERRAPANTE)).toBe(true);
+    const vp = { id: 'vp1', view: { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' }, at: { x: 0, y: 0 }, size: { w: 300, h: 200 }, scale: 100 } as SheetViewport;
+    const prancha = planPartsOf(p, 'lv_0', vp, 'pt', 'pv_prev');
+    expect(prancha.texts.map((t) => t.text)).toContain('PAI');
+    expect(prancha.texts.map((t) => t.text)).toContain('Classe 2');
   });
 
   it('escada e rampa marcadas recebem o mesmo símbolo com a chamada', () => {

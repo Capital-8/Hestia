@@ -128,6 +128,18 @@ describe('suporte de extintor (0.3.0): cadastro', () => {
     expect(numero(poste.espessura, envPiso)).toBe(980);
   });
 
+  it('corpos 3D: os mesmos cinco corpos cinza nos dois tipos e base/poste só no piso', () => {
+    const f = porId('fam_inc_suporte_extintor');
+    const porCorpo = new Map((f.corpos ?? []).map((c) => [c.id, c]));
+    for (const id of ['chapaParede', 'apoio', 'abaApoio', 'maoFrancesa', 'cinta', 'gancho']) {
+      expect(porCorpo.get(id)?.quando, id).toBeUndefined();
+    }
+    expect(porCorpo.get('basePisoCorpo')?.quando).toBe('fixacao == "piso"');
+    expect(porCorpo.get('posteCorpo')?.quando).toBe('fixacao == "piso"');
+    expect(porCorpo.get('basePisoCorpo')?.material).toBe('mat_cinza_quadro');
+    expect(porCorpo.get('posteCorpo')?.material).toBe('mat_cinza_quadro');
+  });
+
   it('símbolo de planta é o retângulo com a sigla SE', () => {
     const f = porId('fam_inc_suporte_extintor');
     const env = ambiente(f, 'parede');

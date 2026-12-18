@@ -334,8 +334,9 @@ export function corposAlarmeParedeRealista(tipo: 'acionador' | 'avisador' | 'cen
 }
 
 /**
- * Suporte de extintor de parede: chapa de fixação no fundo (y = P), apoio com aba e mãos-francesas, cinta que abraça o
- * cilindro e gancho superior. Só no tipo de parede; o de piso continua com as peças próprias.
+ * Suporte de extintor (parede e piso): chapa de fixação no fundo (y = P), apoio com aba e mãos-francesas, cinta que abraça
+ * o cilindro e gancho superior; no tipo de piso, também a base no chão e o poste até a prateleira. Frente/sala em y = 0 e
+ * fundo em y = P nos dois tipos.
  */
 export function corposSuporteParede(): Corpo[] {
   const r = 'min(L, P) * 0.38';
@@ -382,8 +383,18 @@ export function corposSuporteParede(): Corpo[] {
         segmentosPorCurva: '6',
       },
     }, ['0', '0', '0'], CR),
+    corpo('basePisoCorpo', 'Base de piso', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: 'min(L, P) * 0.04' },
+      comprimento: '20',
+    }, ['L / 2', 'P / 2', '0'], CZ),
+    corpo('posteCorpo', 'Poste do suporte de piso', 'corpo', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'retangulo', largura: '40', altura: '40', raioCanto: '6' },
+      comprimento: 'hInst - 20',
+    }, ['L / 2', 'P - 40', '20'], CZ),
   ];
-  return out.map((c) => ({ ...c, quando: 'fixacao == "parede"' }));
+  return out.map((c) => (c.id === 'basePisoCorpo' || c.id === 'posteCorpo' ? { ...c, quando: 'fixacao == "piso"' } : c));
 }
 
 /** Grade de ventilação permanente: aro, fundo escuro e venezianas inclinadas; no par, a mesma grade embaixo e em cima. */

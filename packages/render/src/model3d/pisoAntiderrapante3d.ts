@@ -55,7 +55,9 @@ function geometriaDe(p: Project, el: Project['elements'][Id]): { geo: THREE.Buff
   let dep = '';
   if (isRoom(el)) {
     dep = `${wallsSignature(p, el.levelId)}|${JSON.stringify(levelRoomSeparators(p, el.levelId))}`;
-    const r = roomRegionAt(p, el.levelId, el.point as Vec2);
+    const point = el.point as Vec2 | undefined;
+    if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+    const r = roomRegionAt(p, el.levelId, point);
     if (r.problem !== null || r.polygon === null) return null;
     const zNivel = p.levels.find((l) => l.id === el.levelId)?.elevation ?? 0;
     const z = zNivel + (el.heightOffset ?? 0) + ANTI_SLIP_ELEVACAO_M;

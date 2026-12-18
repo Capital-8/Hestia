@@ -93,9 +93,17 @@ function areaDoElemento(elemento: object, chave: string, calcula: () => AreaEmCa
 
 const chaveNiveis = (p: Project): string => JSON.stringify(p.levels.map((l) => [l.id, l.elevation]));
 
+function pontoDoRoom(room: Room): Vec2 | null {
+  const point = room.point as Vec2 | undefined;
+  if (!point || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
+  return point;
+}
+
 function chaveRoom(p: Project, room: Room): string {
   const seps = JSON.stringify(levelRoomSeparators(p, room.levelId));
-  return `${room.levelId}|${room.point.x},${room.point.y}|${wallsSignature(p, room.levelId)}|${seps}`;
+  const point = pontoDoRoom(room);
+  const ponto = point ? `${point.x},${point.y}` : 'sem-ponto';
+  return `${room.levelId}|${ponto}|${wallsSignature(p, room.levelId)}|${seps}`;
 }
 
 function chaveStair(p: Project, stair: Stair): string {
@@ -147,7 +155,9 @@ export function relatorioPisoAntiderrapante(p: Project, levelId?: Id): Relatorio
         if (isRoom(el)) {
           if (tipo !== 'room') continue;
           const dado = areaDoElemento(el, chaveRoom(p, el), () => {
-            const r = roomRegionAt(p, nivel.id, el.point as Vec2);
+            const point = pontoDoRoom(el);
+            if (!point) return null;
+            const r = roomRegionAt(p, nivel.id, point);
             if (r.problem !== null || r.polygon === null) return null;
             return { area: polygonArea(r.polygon), polygon: r.polygon };
           });
