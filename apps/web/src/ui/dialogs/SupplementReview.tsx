@@ -17,8 +17,8 @@ export function useCapLabel(): (cap: string) => string {
 
 interface Props {
   row: SupplementRow;
-  /** Avisos de origem (pacote sem assinatura, pasta, atualização) já decididos pelo chamador. */
-  warnings: Array<'unsigned' | 'folder' | 'replace'>;
+  /** Avisos de origem (pacote sem assinatura, pasta, atualização, selo Comunidade) já decididos pelo chamador. */
+  warnings: Array<'unsigned' | 'folder' | 'replace' | 'community'>;
   readme?: string;
   busy: boolean;
   error: string | null;
@@ -39,7 +39,7 @@ export function SupplementReview({ row, warnings, readme, busy, error, onGrant, 
     <div role="group" aria-label={t('sup_review_title')} className="sup-review">
       <Secao titulo={t('sup_review_title')}>
         <p>{t('sup_review_intro', { name: row.name, version: row.version })}</p>
-        {warnings.map((w) => <p key={w} role="note" className="kit-dica sup-warn">{t(w === 'unsigned' ? 'sup_warn_unsigned' : w === 'folder' ? 'sup_warn_folder' : 'sup_warn_replace')}</p>)}
+        {warnings.map((w) => <p key={w} role="note" className="kit-dica sup-warn">{t(w === 'unsigned' ? 'sup_warn_unsigned' : w === 'folder' ? 'sup_warn_folder' : w === 'community' ? 'sup_warn_community' : 'sup_warn_replace')}</p>)}
         {row.requested.length === 0 ? <Dica>{t('sup_review_none')}</Dica> : (
           <fieldset className="sup-review-fieldset">
             {row.requested.map((cap) => {

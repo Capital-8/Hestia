@@ -82,6 +82,23 @@
 .sup-filter-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin: 8px 0; }
 .sup-query { flex: 1; min-width: 220px; }
 .sup-install-row { display: flex; gap: 8px; flex-wrap: wrap; margin: 8px 0; }
+.sup-catalog-top { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; margin: 8px 0; }
+.sup-catalog-search { display: flex; align-items: center; gap: 6px; flex: 1; min-width: 240px; }
+.sup-catalog-search .input { flex: 1; min-width: 160px; }
+.sup-catalog-card { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 12px; align-items: start; }
+.sup-catalog-img { width: 120px; height: 90px; object-fit: cover; border: 1px solid var(--line); border-radius: 4px; background: var(--sheet); }
+.sup-catalog-img-ph { display: flex; align-items: center; justify-content: center; text-align: center; font-size: 11px; color: var(--fg-faint); padding: 4px; box-sizing: border-box; }
+.sup-catalog-body { min-width: 0; }
+.sup-catalog-badge { border: 1px solid var(--line); border-radius: 999px; padding: 1px 8px; font-size: 11px; font-weight: 600; }
+.sup-catalog-badge.reviewed { color: var(--ok); border-color: var(--ok); }
+.sup-catalog-badge.community { color: var(--accent); border-color: var(--accent); }
+.sup-catalog-perms { margin-top: 6px; }
+.sup-catalog-perm-list { margin: 4px 0 0; padding-left: 18px; font-size: 12px; }
+.sup-catalog .sup-card { margin: 6px 0; }
+.sup-blocked-row { margin: 6px 0; }
+.sup-submit { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.sup-submit-panel { border: 1px solid var(--line); border-radius: 6px; padding: 10px; margin: 8px 0; width: 100%; box-sizing: border-box; }
+.sup-submit-panel p { margin: 4px 0; }
 
 /* ---- TagAllDialog ---- */
 .tagall-col { display: flex; flex-direction: column; gap: 10px; }

@@ -17,6 +17,8 @@ interface Props {
   onReview: () => void;
   onContent: () => void;
   onUpdate: () => void;
+  /** Motivo do bloqueio no catálogo (quando o índice já foi lido nesta sessão). */
+  blockedReason?: string | null;
 }
 
 /**
@@ -24,7 +26,7 @@ interface Props {
  * motivo da falha com Reativar, e painéis de permissões, log e dados. Tudo alcançável pelo teclado (botões com
  * `aria-expanded`/`aria-controls`).
  */
-export function SupplementCard({ r, rt, onReview, onContent, onUpdate }: Props): ReactElement {
+export function SupplementCard({ r, rt, onReview, onContent, onUpdate, blockedReason }: Props): ReactElement {
   const { t } = useT();
   const uid = useId();
   const [panel, setPanel] = useState<Panel>(null);
@@ -51,6 +53,7 @@ export function SupplementCard({ r, rt, onReview, onContent, onUpdate }: Props):
         </Aviso>
       ) : null}
       {r.state === 'needs-grant' ? <Aviso nivel="aviso">{t('supj_needs_grant_hint')}</Aviso> : null}
+      {blockedReason ? <Aviso nivel="aviso"><strong>{t('supc_blocked_title')}: </strong>{t('supc_blocked_reason', { reason: blockedReason })}</Aviso> : null}
       <div className="sup-actions">
         {r.state === 'failed' ? <Botao variante="primary" onClick={() => void rt.setEnabled(r.id, true)}>{t('supj_btn_reactivate')}</Botao> : null}
         {r.state === 'needs-grant' || r.state === 'installed' ? <Botao onClick={onReview}>{t('sup_btn_review')}</Botao> : null}

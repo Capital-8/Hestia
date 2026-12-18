@@ -1,0 +1,73 @@
+name: Publicar suplemento aprovado
+
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+
+concurrency:
+  group: publicar-catalogo
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    if: github.event.label.name == 'aprovado' && github.event.sender.login == github.repository_owner
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Conferir quem aplicou a etiqueta
+        env:
+          ATOR: ${{ github.event.sender.login }}
+          DONO: ${{ github.repository_owner }}
+        run: |
+          if [ "$(printf '%s' "$ATOR" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$DONO" | tr '[:upper:]' '[:lower:]')" ]; then
+            printf '%s\n' 'Somente o dono do repositório pode publicar com a etiqueta aprovado.' >&2
+            exit 1
+          fi
+
+      - name: Preparar pasta temporária
+        run: echo "ENVIO_DIR=$RUNNER_TEMP/envio" >> "$GITHUB_ENV"
+
+      - name: Ler envio
+        id: ler
+        continue-on-error: true
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/ler-issue.mjs --out-dir "$ENVIO_DIR" --baixar
+
+      - name: Verificar e publicar arquivos
+        id: verificar
+        if: steps.ler.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/verificar.mjs --zip "$ENVIO_DIR/pacote" --image "$ENVIO_DIR/imagem" --meta "$ENVIO_DIR/meta.json" --repo . --out "$ENVIO_DIR/resultado" --publicar
+
+      - name: Registrar mudanças
+        if: steps.verificar.outcome == 'success'
+        run: |
+          git config user.name "Hestia Catalog"
+          git config user.email "catalog@users.noreply.github.com"
+          git add catalogo.json fichas pacotes imagens
+          if git diff --cached --quiet; then
+            echo "Nada mudou no catálogo."
+            exit 0
+          fi
+          git commit -m "catalogo: publicar suplemento aprovado"
+          git push
+
+      - name: Comentar resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ -f "$ENVIO_DIR/resultado/resultado.md" ]; then
+            cp "$ENVIO_DIR/resultado/resultado.md" "$ENVIO_DIR/comentario.md"
+          elif [ -f "$ENVIO_DIR/resultado.md" ]; then
+            cp "$ENVIO_DIR/resultado.md" "$ENVIO_DIR/comentario.md"
+          else
+            printf '%s\n' '### Publicação recusada' '' '- Não foi possível ler o envio.' > "$ENVIO_DIR/comentario.md"
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body-file "$ENVIO_DIR/comentario.md"

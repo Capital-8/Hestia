@@ -386,9 +386,9 @@ export class SupplementRuntime {
     await this.refresh();
   }
 
-  /** Instala (valida e guarda). NÃO ativa, NÃO concede e NÃO executa nada. */
-  async install(src: InstallSource): Promise<InstallResult> {
-    const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes) : await this.installer.installFolder(src.files);
+  /** Instala (valida e guarda). NÃO ativa, NÃO concede e NÃO executa nada. `expectId` recusa pacote de outro suplemento. */
+  async install(src: InstallSource, expectId?: string): Promise<InstallResult> {
+    const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes, expectId) : await this.installer.installFolder(src.files, expectId);
     if (r.ok) this.log.append(r.id, 'info', 'instalado (aguardando revisão de permissões)');
     await this.refresh();
     return r;

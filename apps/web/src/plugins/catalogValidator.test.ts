@@ -1,0 +1,235 @@
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { deflateRawSync } from 'node:zlib';
+import { afterEach, describe, expect, it } from 'vitest';
+
+const RAIZ = path.resolve(import.meta.dirname, '../../../..');
+const VERIFICAR = path.join(RAIZ, 'tools/catalogo-suplementos/scripts/verificar.mjs');
+const LER_ISSUE = path.join(RAIZ, 'tools/catalogo-suplementos/scripts/ler-issue.mjs');
+const temporarias: string[] = [];
+afterEach(() => { for (const d of temporarias.splice(0)) rmSync(d, { recursive: true, force: true }); });
+function temp(): string {
+  const d = mkdtempSync(path.join(tmpdir(), 'hestia-catalogo-'));
+  temporarias.push(d);
+  return d;
+}
+
+const CRC_TABLE = (() => {
+  const t = new Uint32Array(256);
+  for (let i = 0; i < 256; i += 1) {
+    let c = i;
+    for (let k = 0; k < 8; k += 1) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+    t[i] = c >>> 0;
+  }
+  return t;
+})();
+function crc32(data: Buffer): number {
+  let c = 0xffffffff;
+  for (const b of data) c = CRC_TABLE[(c ^ b) & 0xff]! ^ (c >>> 8);
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+/** ZIP de teste que aceita caminhos crus (para provar zip slip) e deflate (para provar limite de razão). */
+function rawZip(entries: Array<{ path: string; data: string | Uint8Array; deflate?: boolean }>): Buffer {
+  const locals: Buffer[] = [];
+  const centrals: Buffer[] = [];
+  let offset = 0;
+  for (const e of entries) {
+    const name = Buffer.from(e.path, 'utf8');
+    const raw = typeof e.data === 'string' ? Buffer.from(e.data, 'utf8') : Buffer.from(e.data);
+    const body = e.deflate ? deflateRawSync(raw) : raw;
+    const method = e.deflate ? 8 : 0;
+    const crc = crc32(raw);
+    const local = Buffer.alloc(30 + name.length);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(0x0800, 6);
+    local.writeUInt16LE(method, 8);
+    local.writeUInt32LE(crc, 14);
+    local.writeUInt32LE(body.length, 18);
+    local.writeUInt32LE(raw.length, 22);
+    local.writeUInt16LE(name.length, 26);
+    name.copy(local, 30);
+    locals.push(local, body);
+    const central = Buffer.alloc(46 + name.length);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(0x0800, 8);
+    central.writeUInt16LE(method, 10);
+    central.writeUInt32LE(crc, 16);
+    central.writeUInt32LE(body.length, 20);
+    central.writeUInt32LE(raw.length, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    name.copy(central, 46);
+    centrals.push(central);
+    offset += local.length + body.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.alloc(22);
+  end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(entries.length, 8);
+  end.writeUInt16LE(entries.length, 10);
+  end.writeUInt32LE(cd.length, 12);
+  end.writeUInt32LE(offset, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+
+const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+const MANIFEST = {
+  manifestVersion: 2,
+  id: 'dev.exemplo.catalogo',
+  name: 'Exemplo do catálogo',
+  version: '1.0.0',
+  hestiaApi: '1.0',
+  runtime: 'script',
+  entry: 'main.js',
+  capabilities: ['model.read', 'model.write'],
+  author: 'Fulana',
+  license: 'MIT',
+  description: 'Confere paredes',
+};
+const META = {
+  name: MANIFEST.name, id: MANIFEST.id, version: MANIFEST.version, author: MANIFEST.author, license: 'MIT',
+  descriptionPt: 'Confere paredes', descriptionEn: 'Checks walls',
+};
+
+function fixture(over: { manifest?: Record<string, unknown>; meta?: Record<string, unknown>; extra?: Array<{ path: string; data: string | Uint8Array; deflate?: boolean }>; zip?: Buffer } = {}): {
+  dir: string; zip: Buffer; image: Buffer; metaPath: string; repo: string; out: string;
+} {
+  const dir = temp();
+  const manifest = over.manifest ?? MANIFEST;
+  const entries = [
+    ...(manifest.entry ? [{ path: 'manifest.json', data: JSON.stringify(manifest) }, { path: String(manifest.entry), data: 'export async function oi() { return 1; }' }] : []),
+    ...(over.extra ?? []),
+  ];
+  const zip = over.zip ?? rawZip(entries);
+  const image = Buffer.from(PNG);
+  const metaPath = path.join(dir, 'meta.json');
+  writeFileSync(path.join(dir, 'pacote.zip'), zip);
+  writeFileSync(path.join(dir, 'imagem.png'), image);
+  writeFileSync(metaPath, JSON.stringify(over.meta ?? META));
+  const repo = path.join(dir, 'repo');
+  mkdirSync(repo, { recursive: true });
+  writeFileSync(path.join(repo, 'catalogo.json'), JSON.stringify({ formatVersion: 1, entries: [], blocked: [] }));
+  writeFileSync(path.join(repo, 'reviewed.json'), JSON.stringify({ formatVersion: 1, hashes: {} }));
+  writeFileSync(path.join(repo, 'bloqueados.json'), JSON.stringify({ formatVersion: 1, blocked: [] }));
+  return { dir, zip, image, metaPath, repo, out: path.join(dir, 'saida') };
+}
+
+function rodarVerificar(f: ReturnType<typeof fixture>, extra: string[] = []): ReturnType<typeof spawnSync> {
+  return spawnSync(process.execPath, [VERIFICAR, '--zip', path.join(f.dir, 'pacote.zip'), '--image', path.join(f.dir, 'imagem.png'), '--meta', f.metaPath, '--repo', f.repo, '--out', f.out, ...extra], {
+    encoding: 'utf8', timeout: 30000,
+  });
+}
+function rodarLer(body: string): { dir: string; r: ReturnType<typeof spawnSync> } {
+  const dir = temp();
+  const r = spawnSync(process.execPath, [LER_ISSUE, '--out-dir', dir], {
+    encoding: 'utf8', timeout: 30000, env: { ...process.env, ISSUE_BODY: body },
+  });
+  return { dir, r };
+}
+function issueBody(over: { zip?: string; image?: string; declared?: boolean } = {}): string {
+  const box = over.declared === false ? '- [ ]' : '- [X]';
+  return [
+    '### Nome', '', MANIFEST.name, '', '### ID', '', MANIFEST.id, '', '### Versão', '', MANIFEST.version, '',
+    '### Descrição (PT)', '', META.descriptionPt, '', '### Descrição (EN)', '', META.descriptionEn, '',
+    '### Autor', '', META.author, '', '### Licença livre / Free license', '', 'MIT', '',
+    '### Declaração', '', `${box} Declaro que o material é meu.`, `${box} Autorizo a distribuição.`, '',
+    '### Anexo do pacote (.zip)', '', `[arquivo.zip](${over.zip ?? 'https://github.com/user-attachments/assets/abc-123'})`, '',
+    '### Imagem', '', `![capa](${over.image ?? 'https://github.com/user-attachments/assets/def-456'})`, '',
+  ].join('\n');
+}
+
+describe('verificador do catálogo (Node, sem rede)', () => {
+  it('aceita pacote bom, gera ficha e catalogo.json com permissões, usos sensíveis e SHA-256', () => {
+    const f = fixture();
+    const r = rodarVerificar(f);
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const sha = createHash('sha256').update(f.zip).digest('hex');
+    const ficha = JSON.parse(readFileSync(path.join(f.out, 'ficha.json'), 'utf8')) as Record<string, unknown> & {
+      package: { sha256: string; size: number; url: string }; permissions: string[]; sensitiveUses: string[]; badge: string;
+    };
+    expect(ficha.package).toMatchObject({ sha256: sha, size: f.zip.length });
+    expect(ficha.package.url).toBe(`https://raw.githubusercontent.com/engdennylsonsantos-cloud/Hestia-suplementos/main/pacotes/${MANIFEST.id}/1.0.0.hestiapkg`);
+    expect(ficha.permissions).toEqual(['model.read', 'model.write']);
+    expect(ficha.sensitiveUses.join(' ')).toContain('model.write');
+    expect(ficha.badge).toBe('community');
+    const catalogo = JSON.parse(readFileSync(path.join(f.out, 'catalogo.json'), 'utf8')) as { formatVersion: number; entries: Array<Record<string, unknown>> };
+    expect(catalogo.formatVersion).toBe(1);
+    expect(catalogo.entries).toHaveLength(1);
+    expect(catalogo.entries[0]).toMatchObject({
+      id: MANIFEST.id, name: MANIFEST.name, version: '1.0.0', author: 'Fulana', license: 'MIT', badge: 'community',
+      description: { pt: 'Confere paredes', en: 'Checks walls' },
+      permissions: ['model.read', 'model.write'],
+      package: { sha256: sha, size: f.zip.length, url: ficha.package.url },
+    });
+    expect(readFileSync(path.join(f.out, 'resultado.md'), 'utf8')).toContain('SHA-256');
+  });
+
+  it('marca Revisado apenas com o hash em reviewed.json, inclui bloqueados e publica os arquivos', () => {
+    const f = fixture();
+    const sha = createHash('sha256').update(f.zip).digest('hex');
+    writeFileSync(path.join(f.repo, 'reviewed.json'), JSON.stringify({ formatVersion: 1, hashes: { [`${MANIFEST.id}@1.0.0`]: sha } }));
+    writeFileSync(path.join(f.repo, 'bloqueados.json'), JSON.stringify({ formatVersion: 1, blocked: [{ id: 'dev.exemplo.mau', versions: ['1.0.0'], reason: 'falha' }] }));
+    const r = rodarVerificar(f, ['--publicar']);
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const catalogo = JSON.parse(readFileSync(path.join(f.repo, 'catalogo.json'), 'utf8')) as { entries: Array<{ badge: string }>; blocked: unknown[] };
+    expect(catalogo.entries[0]!.badge).toBe('reviewed');
+    expect(catalogo.blocked).toEqual([{ id: 'dev.exemplo.mau', versions: ['1.0.0'], reason: 'falha' }]);
+    expect(readFileSync(path.join(f.repo, 'pacotes', MANIFEST.id, '1.0.0.hestiapkg'))).toEqual(f.zip);
+    expect(readFileSync(path.join(f.repo, 'imagens', `${MANIFEST.id}.png`))).toEqual(f.image);
+    expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(true);
+    expect(readFileSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.md`), 'utf8')).toContain('Usos sensíveis');
+  });
+
+  it('recusa .wasm, binário disfarçado, zip slip, compressão abusiva, manifesto inválido e licença não livre', () => {
+    const wasm = fixture({ extra: [{ path: 'calc.wasm', data: Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]) }] });
+    const rWasm = rodarVerificar(wasm);
+    expect(rWasm.status).toBe(1);
+    expect(String(rWasm.stderr)).toContain('wasm_nao_permitido');
+    expect(existsSync(path.join(wasm.out, 'catalogo.json'))).toBe(false);
+
+    const bin = fixture({ extra: [{ path: 'dados.js', data: Buffer.from([0x7f, 0x45, 0x4c, 0x46, 1, 2, 3, 4]) }] });
+    expect(rodarVerificar(bin).status).toBe(1);
+    expect(String(rodarVerificar(bin).stderr)).toContain('file_type');
+
+    const slip = fixture({ extra: [{ path: '../fora.txt', data: 'x' }] });
+    expect(String(rodarVerificar(slip).stderr)).toContain('bad_path');
+
+    const bomb = fixture({ extra: [{ path: 'grande.txt', data: new Uint8Array(2 * 1024 * 1024), deflate: true }] });
+    const rBomb = rodarVerificar(bomb);
+    expect(rBomb.status).toBe(1);
+    expect(String(rBomb.stderr)).toContain('ratio');
+
+    const badManifest = fixture({ manifest: { ...MANIFEST, capabilities: ['model.write'] } });
+    expect(String(rodarVerificar(badManifest).stderr)).toContain('missing_dependency');
+
+    const badLicense = fixture({ meta: { ...META, license: 'Proprietary' } });
+    expect(String(rodarVerificar(badLicense).stderr)).toContain('license');
+
+    const bigImage = fixture();
+    writeFileSync(path.join(bigImage.dir, 'imagem.png'), Buffer.concat([PNG, Buffer.alloc(500 * 1024)]));
+    expect(String(rodarVerificar(bigImage).stderr)).toContain('image_size');
+  });
+});
+
+describe('leitura segura da issue do formulário', () => {
+  it('lê os campos e aceita apenas endereços de anexo do próprio GitHub', () => {
+    const ok = rodarLer(issueBody());
+    expect(ok.r.status, `${ok.r.stdout}\n${ok.r.stderr}`).toBe(0);
+    expect(JSON.parse(readFileSync(path.join(ok.dir, 'meta.json'), 'utf8'))).toEqual(META);
+
+    const badUrl = rodarLer(issueBody({ zip: 'https://evil.example/arquivo.zip' }));
+    expect(badUrl.r.status).toBe(1);
+    expect(readFileSync(path.join(badUrl.dir, 'resultado.md'), 'utf8')).toContain('GitHub');
+
+    const unchecked = rodarLer(issueBody({ declared: false }));
+    expect(unchecked.r.status).toBe(1);
+    expect(readFileSync(path.join(unchecked.dir, 'resultado.md'), 'utf8')).toContain('Declaração');
+  });
+});

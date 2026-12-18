@@ -2,8 +2,10 @@
 /* Textos do gerenciador de suplementos (ADR 0057, fase de integração). Chaves sup_*. */
 import { PT_SUP_E, EN_SUP_E, ES_SUP_E, DE_SUP_E, FR_SUP_E, IT_SUP_E, PL_SUP_E } from './suplementos-e.ts';
 import { PT_SUP_J, EN_SUP_J, ES_SUP_J, DE_SUP_J, FR_SUP_J, IT_SUP_J, PL_SUP_J } from './suplementos-j.ts'; // SUPLEMENTOS: fase J
+import { PT_SUP_CAT, EN_SUP_CAT, ES_SUP_CAT, DE_SUP_CAT, FR_SUP_CAT, IT_SUP_CAT, PL_SUP_CAT } from './suplementos-catalogo.ts';
 
 export const PT_SUPLEMENTOS = {
+  ...PT_SUP_CAT,
   ...PT_SUP_E,
   ...PT_SUP_J,
   'sup_title': 'Gerenciar suplementos',
@@ -115,6 +117,7 @@ export const PT_SUPLEMENTOS = {
 };
 
 export const EN_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...EN_SUP_CAT,
   ...EN_SUP_E,
   ...EN_SUP_J,
   'sup_title': 'Manage add-ins',
@@ -226,6 +229,7 @@ export const EN_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
 };
 
 export const ES_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...ES_SUP_CAT,
   ...ES_SUP_E,
   ...ES_SUP_J,
   'sup_title': 'Gestionar complementos',
@@ -337,6 +341,7 @@ export const ES_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
 };
 
 export const DE_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...DE_SUP_CAT,
   ...DE_SUP_E,
   ...DE_SUP_J,
   'sup_title': 'Add-ins verwalten',
@@ -448,6 +453,7 @@ export const DE_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
 };
 
 export const FR_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...FR_SUP_CAT,
   ...FR_SUP_E,
   ...FR_SUP_J,
   'sup_title': 'Gérer les compléments',
@@ -559,6 +565,7 @@ export const FR_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
 };
 
 export const IT_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...IT_SUP_CAT,
   ...IT_SUP_E,
   ...IT_SUP_J,
   'sup_title': 'Gestisci i componenti aggiuntivi',
@@ -670,6 +677,7 @@ export const IT_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
 };
 
 export const PL_SUPLEMENTOS: Record<keyof typeof PT_SUPLEMENTOS, string> = {
+  ...PL_SUP_CAT,
   ...PL_SUP_E,
   ...PL_SUP_J,
   'sup_title': 'Zarządzaj dodatkami',

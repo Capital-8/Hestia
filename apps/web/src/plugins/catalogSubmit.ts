@@ -1,0 +1,114 @@
+/**
+ * "Enviar meu plugin": valida o pacote escolhido com o mesmo validador do instalador e monta o formulário do catálogo
+ * com os campos já preenchidos. Nunca executa código do pacote e nunca publica nada sozinho: a pessoa envia pelo
+ * formulário do repositório, arrastando a cópia `.zip` (o formulário não aceita a extensão do pacote).
+ */
+import { openPackage, PkgError, ZipReadError } from '@hestia/io';
+import { validateManifestAny, type PluginManifestV2 } from '@hestia/plugin-api';
+import { CATALOG_MAX_DESCRIPTION_CHARS, CATALOG_REPO_URL } from './catalog.ts';
+import { validateManifestForInstall } from './supSink.ts';
+
+export interface SubmitInfo {
+  id: string;
+  name: string;
+  version: string;
+  author: string;
+  license?: string;
+  descriptionPt: string;
+  descriptionEn: string;
+}
+
+export interface PreparedSubmission {
+  info: SubmitInfo;
+  /** Nome do arquivo para arrastar no formulário (sempre `.zip`). */
+  zipName: string;
+  /** URL do formulário com os campos preenchidos. */
+  formUrl: string;
+  bytes: Uint8Array;
+}
+
+export type SubmissionResult =
+  | { ok: true; submission: PreparedSubmission }
+  | { ok: false; code: string; message: string };
+
+function cleanText(v: string | undefined, max: number): string {
+  if (typeof v !== 'string') return '';
+  // eslint-disable-next-line no-control-regex
+  return v.replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, max);
+}
+
+function infoFromManifest(m: PluginManifestV2): SubmitInfo {
+  const pt = m.i18n?.pt?.description ?? m.description ?? '';
+  const en = m.i18n?.en?.description ?? m.description ?? pt;
+  return {
+    id: m.id,
+    name: cleanText(m.name, 80),
+    version: m.version,
+    author: cleanText(m.author, 120),
+    ...(m.license ? { license: cleanText(m.license, 40) } : {}),
+    descriptionPt: cleanText(pt, CATALOG_MAX_DESCRIPTION_CHARS),
+    descriptionEn: cleanText(en, CATALOG_MAX_DESCRIPTION_CHARS),
+  };
+}
+
+/** Troca a extensão do pacote por `.zip` (o formulário do catálogo não aceita `.hestiapkg`). */
+export function zipCopyName(fileName: string): string {
+  const base = (fileName || '').replace(/^.*[\\/]/, '').trim();
+  const stem = base.replace(/\.(hestiapkg|zip)$/i, '').trim();
+  return `${stem || 'suplemento'}.zip`;
+}
+
+/** URL do formulário de envio com os campos preenchidos (sempre limitada ao repositório do catálogo). */
+export function buildIssueFormUrl(info: SubmitInfo): string {
+  const url = new URL(`${CATALOG_REPO_URL}/issues/new`);
+  url.searchParams.set('template', 'enviar.yml');
+  url.searchParams.set('title', `[Suplemento] ${info.name} ${info.version}`.slice(0, 120));
+  url.searchParams.set('nome', info.name);
+  url.searchParams.set('id', info.id);
+  url.searchParams.set('versao', info.version);
+  url.searchParams.set('descricao_pt', info.descriptionPt);
+  url.searchParams.set('descricao_en', info.descriptionEn);
+  url.searchParams.set('autor', info.author);
+  if (info.license) url.searchParams.set('licenca', info.license);
+  return url.toString();
+}
+
+/** Valida o pacote escolhido (mesmo leitor e mesmo validador de manifesto) e monta o envio. */
+export async function prepareSubmission(bytes: Uint8Array, fileName: string): Promise<SubmissionResult> {
+  try {
+    const pkg = await openPackage(bytes);
+    const reason = validateManifestForInstall(pkg.manifest.raw);
+    if (reason !== null) return { ok: false, code: 'manifest_invalid', message: reason };
+    const valid = validateManifestAny(pkg.manifest.raw);
+    if (!valid.ok) return { ok: false, code: 'manifest_invalid', message: 'manifesto inválido' };
+    const info = infoFromManifest(valid.manifest);
+    return {
+      ok: true,
+      submission: { info, zipName: zipCopyName(fileName), formUrl: buildIssueFormUrl(info), bytes },
+    };
+  } catch (e) {
+    if (e instanceof PkgError || e instanceof ZipReadError) return { ok: false, code: e.code, message: e.message };
+    return { ok: false, code: 'unexpected', message: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Abre o formulário no navegador padrão; false quando o ambiente não tem janela. */
+export function openExternalForm(formUrl: string): boolean {
+  try {
+    const u = new URL(formUrl);
+    if (!u.href.startsWith(`${CATALOG_REPO_URL}/issues/new`)) return false;
+    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    const w = window.open(formUrl, '_blank', 'noopener,noreferrer');
+    if (w) return true;
+    const a = document.createElement('a');
+    a.href = formUrl;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    return true;
+  } catch {
+    return false;
+  }
+}

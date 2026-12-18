@@ -1,0 +1,49 @@
+name: Verificar envio
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: verificar-issue-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Preparar pasta temporária
+        run: echo "ENVIO_DIR=$RUNNER_TEMP/envio" >> "$GITHUB_ENV"
+
+      - name: Ler envio
+        id: ler
+        continue-on-error: true
+        env:
+          ISSUE_BODY: ${{ github.event.issue.body }}
+        run: node scripts/ler-issue.mjs --out-dir "$ENVIO_DIR" --baixar
+
+      - name: Verificar pacote
+        id: verificar
+        if: steps.ler.outcome == 'success'
+        continue-on-error: true
+        run: node scripts/verificar.mjs --zip "$ENVIO_DIR/pacote" --image "$ENVIO_DIR/imagem" --meta "$ENVIO_DIR/meta.json" --repo . --out "$ENVIO_DIR/resultado"
+
+      - name: Comentar resultado
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+        run: |
+          if [ -f "$ENVIO_DIR/resultado/resultado.md" ]; then
+            cp "$ENVIO_DIR/resultado/resultado.md" "$ENVIO_DIR/comentario.md"
+          elif [ -f "$ENVIO_DIR/resultado.md" ]; then
+            cp "$ENVIO_DIR/resultado.md" "$ENVIO_DIR/comentario.md"
+          else
+            printf '%s\n' '### Verificação recusada' '' '- Não foi possível ler o envio.' > "$ENVIO_DIR/comentario.md"
+          fi
+          gh issue comment "$ISSUE_NUMBER" --body-file "$ENVIO_DIR/comentario.md"
