@@ -1,7 +1,7 @@
 import { arcFromSagitta, arcSample, dist, boxesOverlap, boxOf, intersectSegments, union, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import { wallMid } from './wallGeom.ts';
-import { isComponent, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
-import { pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
+import { ehFamiliaPlacaParametrica, isComponent, matrizDoComponente, isFurniture, isGeneric, wallsOfPlan, type Component, type Id, type Project } from '@hestia/model';
+import { caixaLocalDoComponente, pegadaDoComponente, projetarCorposPlanta, resolverComponente, toLocal, wallEndCorners, type ResolucaoFamilia } from '@hestia/engine';
 import { cadDrawingIdsInBox as cadBoxIds, cadNear, cadSnapIndexes } from './snapCad.ts';
 import { candidatesAt, openingSymbolAt, wallIndexOf } from './pickIndex.ts';
 import { furnitureOutline } from './furnitureFootprint.ts';
@@ -205,18 +205,9 @@ interface PegadaEmCache {
 }
 
 const PEGADAS = new WeakMap<ResolucaoFamilia, Map<string, PegadaEmCache>>();
+const PEGADAS_PLACA_CLIQUE = new WeakMap<Component, { familias: unknown; entrada: PegadaEmCache }>();
 
-function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
-  const res = resolverComponente(p, c);
-  const chave = `${c.x},${c.y},${c.z},${c.rotation},${c.mirrored ? 1 : 0},${c.inclinacao?.join(',') ?? ''}`;
-  let porChave = PEGADAS.get(res);
-  if (!porChave) {
-    porChave = new Map();
-    PEGADAS.set(res, porChave);
-  }
-  const guardada = porChave.get(chave);
-  if (guardada) return guardada;
-  const poligonos = calcularPegadaParaClique(p, c, res);
+function montarEntradaPegada(poligonos: MultiPolygon): PegadaEmCache {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity, area = 0;
   for (const poly of poligonos) {
     const ring = poly[0];
@@ -229,7 +220,29 @@ function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
       if (pt.y > maxY) maxY = pt.y;
     }
   }
-  const entrada: PegadaEmCache = { poligonos, minX, minY, maxX, maxY, area };
+  return { poligonos, minX, minY, maxX, maxY, area };
+}
+
+function entradaPegadaParaClique(p: Project, c: Component): PegadaEmCache {
+  const familias = p.componentFamilies;
+  if (ehFamiliaPlacaParametrica(familias?.[c.familyId])) {
+    const guardadaPlaca = PEGADAS_PLACA_CLIQUE.get(c);
+    if (guardadaPlaca && guardadaPlaca.familias === familias) return guardadaPlaca.entrada;
+    const entradaPlaca = montarEntradaPegada(pegadaDoComponente(p, c));
+    PEGADAS_PLACA_CLIQUE.set(c, { familias, entrada: entradaPlaca });
+    return entradaPlaca;
+  }
+  const res = resolverComponente(p, c);
+  const chave = `${c.x},${c.y},${c.z},${c.rotation},${c.mirrored ? 1 : 0},${c.inclinacao?.join(',') ?? ''}`;
+  let porChave = PEGADAS.get(res);
+  if (!porChave) {
+    porChave = new Map();
+    PEGADAS.set(res, porChave);
+  }
+  const guardada = porChave.get(chave);
+  if (guardada) return guardada;
+  const poligonos = calcularPegadaParaClique(p, c, res);
+  const entrada = montarEntradaPegada(poligonos);
   porChave.set(chave, entrada);
   return entrada;
 }
@@ -252,15 +265,106 @@ function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamili
   return partes.length === 0 ? [] : union(...partes);
 }
 
+interface CaixaComponente { minX: number; minY: number; maxX: number; maxY: number }
+const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: CaixaComponente }>();
+
+/** Caixa em planta da instância a partir das peças (sem resolver a face 3D da placa); fallback na pegada para famílias só de corpos. */
+function caixaDoComponenteParaPick(p: Project, c: Component): CaixaComponente {
+  const familias = p.componentFamilies;
+  const guardada = CAIXAS_COMPONENTE.get(c);
+  if (guardada && guardada.familias === familias) return guardada.caixa;
+  const local = caixaLocalDoComponente(p, c);
+  let caixa: CaixaComponente;
+  if (local) {
+    const m = matrizDoComponente(c);
+    const g = (i: number): number => m[i] ?? 0;
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const x of [local.min[0], local.max[0]]) {
+      for (const y of [local.min[1], local.max[1]]) {
+        for (const z of [local.min[2], local.max[2]]) {
+          const wx = g(0) * x + g(4) * y + g(8) * z + g(12);
+          const wy = g(1) * x + g(5) * y + g(9) * z + g(13);
+          if (wx < minX) minX = wx;
+          if (wy < minY) minY = wy;
+          if (wx > maxX) maxX = wx;
+          if (wy > maxY) maxY = wy;
+        }
+      }
+    }
+    caixa = { minX, minY, maxX, maxY };
+  } else {
+    const ent = entradaPegadaParaClique(p, c);
+    caixa = { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };
+  }
+  CAIXAS_COMPONENTE.set(c, { familias, caixa });
+  return caixa;
+}
+
+/** Índice espacial em células (m) dos componentes do nível: a consulta de clique/janela não varre todos os componentes. */
+const CELULA_COMPONENTE_M = 2;
+interface IndiceComponentes { componentes: Component[]; celulas: Map<string, number[]> }
+const INDICE_COMPONENTES = new WeakMap<Project, Map<Id, IndiceComponentes>>();
+const chaveCelula = (i: number, j: number): string => `${i},${j}`;
+
+function indiceDeComponentes(p: Project, levelId: Id): IndiceComponentes {
+  let porNivel = INDICE_COMPONENTES.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    INDICE_COMPONENTES.set(p, porNivel);
+  }
+  const guardado = porNivel.get(levelId);
+  if (guardado) return guardado;
+  const componentes: Component[] = [];
+  const celulas = new Map<string, number[]>();
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.levelId !== levelId) continue;
+    const indice = componentes.length;
+    componentes.push(e);
+    const c = caixaDoComponenteParaPick(p, e);
+    const i0 = Math.floor(c.minX / CELULA_COMPONENTE_M), i1 = Math.floor(c.maxX / CELULA_COMPONENTE_M);
+    const j0 = Math.floor(c.minY / CELULA_COMPONENTE_M), j1 = Math.floor(c.maxY / CELULA_COMPONENTE_M);
+    for (let i = i0; i <= i1; i++) {
+      for (let j = j0; j <= j1; j++) {
+        const k = chaveCelula(i, j);
+        const lista = celulas.get(k);
+        if (lista) lista.push(indice);
+        else celulas.set(k, [indice]);
+      }
+    }
+  }
+  const indice: IndiceComponentes = { componentes, celulas };
+  porNivel.set(levelId, indice);
+  return indice;
+}
+
+function candidatosNasCelulas(ix: IndiceComponentes, minX: number, minY: number, maxX: number, maxY: number): Component[] {
+  const i0 = Math.floor(minX / CELULA_COMPONENTE_M), i1 = Math.floor(maxX / CELULA_COMPONENTE_M);
+  const j0 = Math.floor(minY / CELULA_COMPONENTE_M), j1 = Math.floor(maxY / CELULA_COMPONENTE_M);
+  if ((i1 - i0 + 1) * (j1 - j0 + 1) >= ix.celulas.size) return ix.componentes;
+  const vistos = new Set<number>();
+  for (let i = i0; i <= i1; i++) {
+    for (let j = j0; j <= j1; j++) {
+      const lista = ix.celulas.get(chaveCelula(i, j));
+      if (lista) for (const k of lista) vistos.add(k);
+    }
+  }
+  if (vistos.size === 0) return [];
+  return [...vistos].sort((a, b) => a - b).map((k) => ix.componentes[k]!);
+}
+
 /**
  * Componente sob o ponto: qualquer anel externo da pegada em planta o contém (com a mesma tolerância de borda da
  * seleção). Entre sobrepostos vence o de menor área, como no objeto genérico. Componentes de outros níveis ficam fora.
+ * A consulta espacial limita a pegada exata aos componentes cuja caixa toca o cursor.
  */
 export function componentAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?: VisibilidadeEnv): Id | null {
   const tol = 4 * mpp;
   let best: { id: Id; area: number } | null = null;
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.levelId !== levelId || !selecionavel(env, e.id, 'clique')) continue;
+  const ix = indiceDeComponentes(p, levelId);
+  for (const e of candidatosNasCelulas(ix, at.x - tol, at.y - tol, at.x + tol, at.y + tol)) {
+    if (!selecionavel(env, e.id, 'clique')) continue;
+    const caixa = caixaDoComponenteParaPick(p, e);
+    if (at.x < caixa.minX - tol || at.x > caixa.maxX + tol || at.y < caixa.minY - tol || at.y > caixa.maxY + tol) continue;
     const ent = entradaPegadaParaClique(p, e);
     if (at.x < ent.minX - tol || at.x > ent.maxX + tol || at.y < ent.minY - tol || at.y > ent.maxY + tol) continue;
     let hit = false;
@@ -278,8 +382,11 @@ export function componentAt(p: Project, levelId: Id, at: Vec2, mpp: number, env?
 export function componentIdsInBox(p: Project, levelId: Id, a: Vec2, b: Vec2, env?: VisibilidadeEnv): Id[] {
   const box = boxOf([a, b]);
   const ids: Id[] = [];
-  for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.levelId !== levelId || !selecionavel(env, e.id, 'caixa')) continue;
+  const ix = indiceDeComponentes(p, levelId);
+  for (const e of candidatosNasCelulas(ix, box.minX, box.minY, box.maxX, box.maxY)) {
+    if (!selecionavel(env, e.id, 'caixa')) continue;
+    const caixa = caixaDoComponenteParaPick(p, e);
+    if (caixa.minX < box.minX - 1e-9 || caixa.maxX > box.maxX + 1e-9 || caixa.minY < box.minY - 1e-9 || caixa.maxY > box.maxY + 1e-9) continue;
     const pegada = pegadaParaClique(p, e);
     if (pegada.length === 0) continue;
     const dentro = pegada.every((poly) => {

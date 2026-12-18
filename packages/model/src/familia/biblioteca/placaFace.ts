@@ -283,8 +283,55 @@ function regioesFace(
   };
 }
 
+/** Teto do cache de faces (combinações de parâmetros), em entradas; descarta a menos usada. */
+export const TETO_CACHE_FACE_PLACA = 512;
+
+/** Contadores do cache das faces das placas (desde o início ou o último `limparCacheFacePlaca`). */
+export interface EstatisticasCacheFacePlaca {
+  hits: number;
+  misses: number;
+  /** Quantas vezes a face foi de fato calculada (igual a `misses`). */
+  calculos: number;
+  entradas: number;
+  teto: number;
+}
+
+const cacheDasFaces = new Map<string, PartesFacePlaca>();
+let estatisticasFace = { hits: 0, misses: 0 };
+
+export function facePlacaCacheStats(): EstatisticasCacheFacePlaca {
+  return { ...estatisticasFace, calculos: estatisticasFace.misses, entradas: cacheDasFaces.size, teto: TETO_CACHE_FACE_PLACA };
+}
+
+/** Esvazia o cache das faces e zera os contadores (testes e troca de projeto). */
+export function limparCacheFacePlaca(): void {
+  cacheDasFaces.clear();
+  estatisticasFace = { hits: 0, misses: 0 };
+}
+
+/** Chave só pelos parâmetros que mudam o desenho da face; posição e giro da instância não entram. */
+function chaveFacePlaca(opcoes: OpcoesFacePlaca): string {
+  const texto = opcoes.texto !== undefined && opcoes.texto.trim() !== '' ? opcoes.texto : textoPadraoPlaca(opcoes.conteudo, opcoes.lang);
+  const texto2 = opcoes.texto2 !== undefined && opcoes.texto2.trim() !== '' ? opcoes.texto2 : null;
+  return JSON.stringify([
+    opcoes.conteudo,
+    opcoes.modo,
+    opcoes.lang,
+    opcoes.tecnologia,
+    opcoes.largura,
+    opcoes.altura,
+    texto,
+    texto2,
+  ]);
+}
+
+/** Cor de fundo da face para o modo/conteúdo/tecnologia, sem calcular as formas. */
+export function corFundoPlaca(conteudo: ConteudoPlaca, tecnologia: TecnologiaFace, modo: ModoFace): string {
+  return esquemaCores(conteudo, tecnologia, modo).corFundo;
+}
+
 /** Monta a face e devolve separadamente as formas da figura e as do texto (para conferência). */
-export function facePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
+function calcularFacePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   const { conteudo, modo, lang, largura, altura, tecnologia } = opcoes;
   if (!(largura > 0) || !(altura > 0)) throw new Error('dimensões da placa devem ser positivas');
   const { corFundo, tinta } = esquemaCores(conteudo, tecnologia, modo);
@@ -328,7 +375,27 @@ export function facePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
   };
 }
 
-/** Face completa da placa em mm, origem no canto inferior esquerdo, só polígonos. */
+/** Monta (ou reaproveita do cache por parâmetros) a face e suas partes separadas. */
+export function facePlacaPartes(opcoes: OpcoesFacePlaca): PartesFacePlaca {
+  const chave = chaveFacePlaca(opcoes);
+  const guardada = cacheDasFaces.get(chave);
+  if (guardada !== undefined) {
+    estatisticasFace.hits++;
+    cacheDasFaces.delete(chave);
+    cacheDasFaces.set(chave, guardada);
+    return guardada;
+  }
+  estatisticasFace.misses++;
+  const partes = calcularFacePlacaPartes(opcoes);
+  cacheDasFaces.set(chave, partes);
+  if (cacheDasFaces.size > TETO_CACHE_FACE_PLACA) {
+    const maisAntiga = cacheDasFaces.keys().next().value;
+    if (maisAntiga !== undefined) cacheDasFaces.delete(maisAntiga);
+  }
+  return partes;
+}
+
+/** Face completa da placa em mm, origem no canto inferior esquerdo, só polígonos (em cache por parâmetros). */
 export function facePlaca(opcoes: OpcoesFacePlaca): FacePlaca {
   return facePlacaPartes(opcoes).face;
 }

@@ -46,6 +46,8 @@ export interface OpcoesTubo {
   modoPlaca?: ModoPlantaPlaca;
   /** Idioma dos textos padrão das placas e das chamadas. */
   lang?: Lang;
+  /** Prancha/PDF: placas sempre completas, sem a versão simplificada da tela afastada. */
+  placaCompleta?: boolean;
 }
 
 type Forma = { tipo: 'reta'; a: Vec2; b: Vec2; dz: number; za: number } | { tipo: 'caminho'; pts: Vec2[] } | { tipo: 'vertical'; c: Vec2; za: number; dz: number };

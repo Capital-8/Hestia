@@ -140,6 +140,8 @@ export interface PlanInput {
   thinLines?: boolean;
   /** Idioma dos textos fixos da planta (nome padrão de ambiente, "SOBE", cabeçalhos e tooltip de captura). Padrão `'pt'`. */
   lang?: Lang;
+  /** Prancha/PDF: placas sempre completas, mesmo com a vista da folha em zoom pequeno. */
+  placaCompleta?: boolean;
   /**
    * Cotas permanentes cujo texto não sai na planta (linhas, chamadas e marcadores ficam). Só o canvas ao vivo passa; a
    * caixa de valor aberta por cima já mostra o texto. Impressão, PDF e captura não passam, então não mudam.
@@ -682,6 +684,7 @@ export function buildPlanGeometry(input: PlanInput): PlanOps {
       modoPlaca: planGraphicsOf(p, input.levelId, input.planId).modoPlaca ?? 'deitada',
       ...(input.planId === undefined ? {} : { planId: input.planId }),
       ...(input.lang === undefined ? {} : { lang: input.lang }),
+      ...(input.placaCompleta === true ? { placaCompleta: true } : {}),
     });
     // Tabela única de penas: o fio de 1 px dos símbolos dos componentes passa a ser a linha "em vista" dos componentes (papel).
     // Os tracejados (peças ocultas) levam a linha de tracejado; as demais, a linha "em vista" dos componentes.
@@ -745,7 +748,7 @@ export function buildPlanDrawList(input: PlanInput): PlanDrawList {
  */
 export function buildPlanDrawListPapel(input: PlanInput): PlanDrawList {
   const zoom = input.viewport.zoom;
-  const gOps = buildPlanGeometry(input);
+  const gOps = buildPlanGeometry({ ...input, placaCompleta: true });
   const oOps = buildPlanOverlay(input);
   const g = resolverZoom({ ...gOps, labels: [] }, zoom);
   const o = resolverZoom({ ...oOps, labels: [] }, zoom);

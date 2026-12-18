@@ -1,4 +1,4 @@
-import type { Id, Project } from '@hestia/model';
+import { ehFamiliaPlacaParametrica, type Id, type Project } from '@hestia/model';
 import { assinaturasDasCortinasPorNivel, assinaturasDoProjeto, entradaMassaDoProjeto, hashTexto, massasDoProjeto, nivelDoElemento } from '@hestia/engine';
 
 export { assinaturasDoProjeto, hashTexto, type AssinaturasProjeto } from '@hestia/engine';
@@ -19,12 +19,14 @@ export { assinaturasDoProjeto, hashTexto, type AssinaturasProjeto } from '@hesti
  * os telhados de TODOS os níveis (`axisRoofs`): a chave deles entra na chave dele, senão editar um telhado de outro
  * nível deixaria a malha antiga na tela.
  */
-export function chavesDeNivel(p: Project, marca: string, visibilidade?: VisibilidadeDaChave, opcoes: { semGuardaCorpo?: boolean; semMassa?: boolean } = {}): Map<Id, string> {
+export function chavesDeNivel(p: Project, marca: string, visibilidade?: VisibilidadeDaChave, opcoes: { semGuardaCorpo?: boolean; semMassa?: boolean; semPlacas?: boolean } = {}): Map<Id, string> {
   const semGC = opcoes.semGuardaCorpo === true;
   const semMassa = opcoes.semMassa === true;
+  const semPlaca = opcoes.semPlacas === true;
   // Massa tem lote e chave próprios (`chavesDeMassaGeometria`): editar uma não remonta as paredes e lajes do nível.
-  const a = assinaturasDoProjeto(semMassa ? semMassas(p) : p);
-  const vis = visibilidadePorNivel(p, visibilidade, semGC ? 'sem' : 'todos', semMassa);
+  // Placas têm camada própria (`placas3d.ts`): mover/inserir uma não remonta o nível.
+  const a = assinaturasDoProjeto(semMassa || semPlaca ? semElementosProprios(p, semMassa, semPlaca) : p);
+  const vis = visibilidadePorNivel(p, visibilidade, semGC ? 'sem' : 'todos', semMassa, semPlaca);
   // Conteúdo + visibilidade do nível: é o que os vizinhos por cota e os telhados leem do nível.
   const assinatura = semGC ? a.nivelSemGuardaCorpo : a.nivel;
   const conteudo = (id: Id): string => `${assinatura.get(id) ?? '-'}#${vis.nivel.get(id) ?? ''}`;
@@ -100,7 +102,7 @@ export interface VisibilidadeDaChave {
  * Assinatura de visibilidade por nível: os ids ocultos/revelados de cada nível, em hash. Id que não é elemento de nível
  * (global, genérico, CAD, vista) vai para a assinatura global, que entra em todas as chaves (conservador, como antes).
  */
-function visibilidadePorNivel(p: Project, v: VisibilidadeDaChave | undefined, guardaCorpo: 'todos' | 'sem' | 'so' = 'todos', semMassa = false): { nivel: Map<Id, string>; global: string } {
+function visibilidadePorNivel(p: Project, v: VisibilidadeDaChave | undefined, guardaCorpo: 'todos' | 'sem' | 'so' = 'todos', semMassa = false, semPlaca = false): { nivel: Map<Id, string>; global: string } {
   const porNivel = new Map<Id, string[]>();
   const globais: string[] = [];
   if (v) {
@@ -109,7 +111,8 @@ function visibilidadePorNivel(p: Project, v: VisibilidadeDaChave | undefined, gu
         const e = p.elements[id];
         // Guarda-corpo tem lote e chave próprios: a visibilidade dele só entra na chave dele ('so'), nunca na do nível ('sem').
         const gc = e?.kind === 'railing';
-        if ((guardaCorpo === 'sem' && gc) || (guardaCorpo === 'so' && !gc) || (semMassa && e?.kind === 'mass')) continue;
+        const placa = e?.kind === 'component' && ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId]);
+        if ((guardaCorpo === 'sem' && gc) || (guardaCorpo === 'so' && !gc) || (semMassa && e?.kind === 'mass') || (semPlaca && placa)) continue;
         const nivel = e ? nivelDoElemento(p.elements, e) : null;
         const entrada = `${tag}:${id}`;
         if (nivel === null) globais.push(entrada);
@@ -126,10 +129,18 @@ function visibilidadePorNivel(p: Project, v: VisibilidadeDaChave | undefined, gu
   return { nivel, global: globais.length ? hashTexto(globais.sort().join('\u0001')) : '-' };
 }
 
-/** Projeto sem as massas (só para a assinatura do nível: a massa não entra na geometria das paredes, lajes e escadas). */
-function semMassas(p: Project): Project {
-  if (!Object.values(p.elements).some((e) => e.kind === 'mass')) return p;
-  return { ...p, elements: Object.fromEntries(Object.entries(p.elements).filter(([, e]) => e.kind !== 'mass')) };
+/** Projeto sem massas e/ou placas (para a assinatura do nível): esses lotes têm chave própria. */
+function semElementosProprios(p: Project, semMassa: boolean, semPlaca: boolean): Project {
+  const familias = p.componentFamilies;
+  if (!Object.values(p.elements).some((e) => (semMassa && e.kind === 'mass') || (semPlaca && e.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId])))) return p;
+  return {
+    ...p,
+    elements: Object.fromEntries(Object.entries(p.elements).filter(([, e]) => {
+      if (semMassa && e.kind === 'mass') return false;
+      if (semPlaca && e.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId])) return false;
+      return true;
+    })),
+  };
 }
 
 /**

@@ -1,5 +1,5 @@
 import { difference, intersection, ringArea, union, type MultiPolygon, type Ring } from '@hestia/geom';
-import { isComponent, levelElevation, matrizDoComponente, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
+import { ehFamiliaPlacaParametrica, isComponent, levelElevation, matrizDoComponente, resolverMaterialVisualPeca, type Component, type Id, type Project } from '@hestia/model';
 import type { CorpoResolvido } from './corposTipos.ts';
 import { malhaDosCorpos } from './corposMalha.ts';
 import type { Malha } from './malha.ts';
@@ -422,6 +422,17 @@ interface CacheCorpos {
 
 const CORPOS_CORTE_CACHE = new WeakMap<Project['elements'], Map<string, CacheCorpos>>();
 
+/** Resultado do corte/projeção de um componente por linha de corte: mover/inserir um não refaz os demais. */
+interface CorpoNoCorteDoComponente {
+  levels: Project['levels'];
+  fams: Project['componentFamilies'];
+  mats: Project['materials'];
+  cut: Array<{ materialId: Id; polygons: MultiPolygon }>;
+  beyond?: { materialId: Id; depth: number; polygons: MultiPolygon };
+}
+const CORPOS_POR_COMPONENTE = new WeakMap<Component, Map<string, CorpoNoCorteDoComponente>>();
+const TETO_CORTE_COMPONENTE = 4;
+
 /**
  * Corte e projeção dos corpos de todas as instâncias do projeto pela linha de corte (ficha B4), em (t, z) como o resto do
  * corte. Componente sem corpos (famílias antigas) não gera nada. Sem oclusão entre si e com o resto (a pintura por profundidade resolve).
@@ -449,14 +460,25 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
   const plano: PlanoDeCorte = { origem: [line.a.x, line.a.y, 0], normal: [n.x, n.y, 0] };
   const componentes = Object.values(p.elements).filter((e): e is Component => isComponent(e)).sort((a, b) => a.order - b.order);
   for (const c of componentes) {
+    // As placas têm desenho próprio no corte/elevação (`desenhoPlacaNoCorte`): o relevo de 90 formas extrudadas não entra
+    // no corte de corpos (silhueta cara e sem efeito visível).
+    if (ehFamiliaPlacaParametrica(p.componentFamilies?.[c.familyId])) continue;
+    let porChave = CORPOS_POR_COMPONENTE.get(c);
+    const guardado = porChave?.get(chave);
+    if (guardado && guardado.levels === p.levels && guardado.fams === p.componentFamilies && guardado.mats === p.materials) {
+      for (const item of guardado.cut) saida.cut.push({ componentId: c.id, materialId: item.materialId, polygons: item.polygons });
+      if (guardado.beyond) saida.beyond.push({ componentId: c.id, ...guardado.beyond });
+      continue;
+    }
     const corpos = resolverComponente(p, c).corpos ?? [];
     if (corpos.length === 0) continue;
     const matriz = matrizDoComponente(c);
     matriz[14] = (matriz[14] ?? 0) + levelElevation(p, c.levelId);
     const material = (corpo: CorpoResolvido): Id => resolverMaterialVisualPeca(c, 'generica', corpo.material ?? undefined);
+    const cutDoComponente: CorpoNoCorteDoComponente['cut'] = [];
     lacosDoCorte(corpos, plano, matriz).forEach((lacos, i) => {
       const polygons = lacos.length > 0 ? poligonoDosLacos(lacos, line, d, length) : [];
-      if (polygons.length > 0) saida.cut.push({ componentId: c.id, materialId: material(corpos[i]!), polygons });
+      if (polygons.length > 0) cutDoComponente.push({ materialId: material(corpos[i]!), polygons });
     });
     const alem = alemDoPlano(corpos, plano, line.depth, matriz);
     const materialAlem = material(corpos.find((x) => !x.vazio) ?? corpos[0]!);
@@ -465,7 +487,18 @@ export function corposNoCorte(p: Project, line: SectionLine): CorposNoCorte {
       for (let k = 0; k + 1 < flat.length; k += 2) anel.push({ x: flat[k]!, y: flat[k + 1]! });
       return [anel];
     });
-    if (polygons.length > 0) saida.beyond.push({ componentId: c.id, materialId: materialAlem, depth: alem.distMin, polygons });
+    const beyond = polygons.length > 0 ? { materialId: materialAlem, depth: alem.distMin, polygons } : undefined;
+    if (!porChave) {
+      porChave = new Map();
+      CORPOS_POR_COMPONENTE.set(c, porChave);
+    }
+    porChave.set(chave, { levels: p.levels, fams: p.componentFamilies, mats: p.materials, cut: cutDoComponente, ...(beyond ? { beyond } : {}) });
+    if (porChave.size > TETO_CORTE_COMPONENTE) {
+      const maisAntiga = porChave.keys().next().value;
+      if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+    }
+    for (const item of cutDoComponente) saida.cut.push({ componentId: c.id, materialId: item.materialId, polygons: item.polygons });
+    if (beyond) saida.beyond.push({ componentId: c.id, ...beyond });
   }
   if (!porVista) CORPOS_CORTE_CACHE.set(p.elements, (porVista = new Map()));
   if (porVista.size >= 8) porVista.clear();

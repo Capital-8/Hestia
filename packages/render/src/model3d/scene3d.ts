@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { aplicarTexturaDoMaterial, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, ehFamiliaPlacaParametrica, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -24,6 +24,7 @@ import { buildGenericSolids } from './genericSolids.ts';
 import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materialDeCorTN, regioesPorTerreno, solidosDoTerreno, terrenosDoProjeto, type FonteTerreno } from './terreno3d.ts';
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
+import { PlacasDaCena } from './placas3d.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
 import type { OpcoesMoveis } from './furnitureSolids.ts';
 import { buildCadLines } from './cad3d.ts';
@@ -180,6 +181,16 @@ function projetoComElementos(p: Project, incluir: (id: Id) => boolean): Project 
   return { ...p, elements };
 }
 
+/** Projeto sem os componentes de placa (a camada `placas3d` desenha os deles). */
+function semComponentesPlaca(p: Project): Project {
+  const familias = p.componentFamilies;
+  if (!Object.values(p.elements).some((e) => e.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId]))) return p;
+  return projetoComElementos(p, (id) => {
+    const e = p.elements[id];
+    return !(e?.kind === 'component' && ehFamiliaPlacaParametrica(familias?.[e.familyId]));
+  });
+}
+
 /** Estado de uma atualização: a vista 3D, o tema e as arestas e sombras efetivas desta vista. */
 interface Frame3D {
   view: View3DSettings;
@@ -328,6 +339,8 @@ export class ModelScene {
   get texturas(): TexturasProvedor3D | null { return this.mats.texturas; }
   /** Móveis importados: instâncias compartilhando geometria, versão leve em fatias (ver `furnitureCena.ts`). */
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
+  /** Placas de sinalização: camada própria com geometria compartilhada por parâmetros (ver `placas3d.ts`). */
+  private readonly placas = new PlacasDaCena();
   /** Última atualização (a cena se refaz sozinha quando uma versão leve de móvel fica pronta). */
   private ultimaAtualizacao: { p: Project; levels: ResolvedLevel[]; opt: Scene3DOptions } | null = null;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
@@ -475,7 +488,7 @@ export class ModelScene {
    */
   private buildPickLayer(): void {
     // Meio-tom desenha, mas não entra na camada de picking (nem no BVH nem no ID por GPU).
-    const fontes = [...this.cenaNiveis.flatMap((e) => e.picks), ...this.guardaCorpoNaCena.flatMap((g) => g.picks), ...this.cortinaNaCena.flatMap((g) => g.picks), ...this.massaNaCena.flatMap((g) => g.picks), ...this.terrenoNaCena.flatMap((g) => g.picks)].filter((s) => !this.halftoneCats.has(s.kind));
+    const fontes = [...this.cenaNiveis.flatMap((e) => e.picks), ...this.guardaCorpoNaCena.flatMap((g) => g.picks), ...this.cortinaNaCena.flatMap((g) => g.picks), ...this.massaNaCena.flatMap((g) => g.picks), ...this.terrenoNaCena.flatMap((g) => g.picks), ...this.placas.picks].filter((s) => !this.halftoneCats.has(s.kind));
     if (!fontes.length) return;
     this.model.updateMatrixWorld(true);
     const pick = this.mats.cached('pick', () => new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -506,6 +519,7 @@ export class ModelScene {
   /** Tira da cena o modelo e as malhas de picking. Não libera nada: as geometrias são dos níveis (ver `update`). */
   private detach(): void {
     this.model.clear();
+    this.model.add(this.placas.grupo);
     this.pickLayer.clear();
   }
 
@@ -633,6 +647,7 @@ export class ModelScene {
     this.atualizarMassa(p, opt, levels);
     this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false);
     this.model.add(this.vegetacao.grupo);
+    this.atualizarPlacas(p, levels, opt);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
       const res = this.lotes.atualizar(
@@ -1294,7 +1309,7 @@ export class ModelScene {
   private chavesPara(p: Project, opt: Scene3DOptions): Map<Id, string> {
     // A vista efetiva já traz o tom e a opacidade por categoria, que mudam o material e o picking: entram na chave do nível.
     const view = this.frame.view;
-    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {})]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true });
+    const chaves = chavesDeNivel(p, JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, genericosAcimaDoOrcamento(p.elements), this.versaoTexturas(), JSON.stringify(opt.toneCategories ?? {}), JSON.stringify(opt.apresentacoes ?? {})]), { ocultos: this.ocultos, revelados: this.revelados }, { semGuardaCorpo: true, semMassa: true, semPlacas: true });
     this.moveis.chaves(p, chaves, this.ocultos);
     return chaves;
   }
@@ -1511,6 +1526,32 @@ export class ModelScene {
     return diagnosticarOrigem(this.boxCache.isEmpty() ? null : this.boxCache);
   }
 
+  /** Atualiza a camada de placas: geometrias locais compartilhadas por resolução e só a instância alterada refeita. */
+  private atualizarPlacas(p: Project, levels: readonly ResolvedLevel[], opt: Scene3DOptions): void {
+    const view = this.frame.view;
+    const chaveFrame = JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, view.overrides]);
+    const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+    const materialOf = (id: Id): Material | undefined => {
+      const veio = lerVeio(id);
+      if (veio === null) return materialBaseOf(id);
+      const base = materialBaseOf(veio.base);
+      return base === undefined ? undefined : materialComVeio(base, veio.tipo, veio.variante, id);
+    };
+    this.placas.atualizar(p, {
+      view,
+      levels,
+      ocultos: this.ocultos,
+      revelados: this.revelados,
+      halftoneCats: this.halftoneCats,
+      chaveFrame,
+      edges: this.frame.edges,
+      shadows: this.frame.shadows,
+      wireframe: view.style === 'wireframe',
+      mats: this.mats,
+      materialOf,
+    });
+  }
+
   /**
    * Monta as malhas de um nível: pisos, lajes, telhados, beirais, paredes, escadas e esquadrias. O grupo e as peças de
    * picking ficam na entrada, com as chaves de material que o nível usou (para o reuso as marcar de novo).
@@ -1567,7 +1608,9 @@ export class ModelScene {
     };
     const genericos = buildGenericSolids(pGen, lv.levelId, genericoVisivel);
     // Componentes: cada lote já sai com a categoria da disciplina da família; só os visíveis nesta vista entram.
-    const componentes = buildComponentSolids(pGen, lv.levelId).filter((b) => shown(b.category));
+    // As placas têm camada própria (`placas3d.ts`) e não entram no lote do nível.
+    const pComponentes = semComponentesPlaca(pGen);
+    const componentes = buildComponentSolids(pComponentes, lv.levelId).filter((b) => shown(b.category));
     if (shown('component')) this.moveis.montar(grupo, this.mats, p, lv.levelId, this.frame.shadows, this.ocultos);
     const batches: LoteSolido[] = [
       ...paredes.batches,
@@ -1626,7 +1669,7 @@ export class ModelScene {
       arestasDe(buildGenericSolids(this.soRevelados ?? p, lv.levelId, genericoVisivel));
       const revEstrutural = buildStructuralSolids(p, lv.levelId, (id) => !revelado(id)).filter((b) => shown(b.category));
       if (revEstrutural.length) arestasDe(revEstrutural);
-      const revComponentes = buildComponentSolids(this.soRevelados ?? p, lv.levelId).filter((b) => shown(b.category));
+      const revComponentes = buildComponentSolids(semComponentesPlaca(this.soRevelados ?? p), lv.levelId).filter((b) => shown(b.category));
       if (revComponentes.length) arestasDe(revComponentes);
     }
     const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
@@ -1856,6 +1899,7 @@ export class ModelScene {
   dispose(): void {
     this.moveis.dispose();
     this.ultimaAtualizacao = null;
+    this.placas.dispose();
     this.detach();
     this.liberarNiveis();
     this.niveisAssinatura = null;

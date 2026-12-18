@@ -1,5 +1,5 @@
 import type { Component, Id, Project } from '@hestia/model';
-import { levelElevation, wallThicknessOf, wallType, wallsOnLevel } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelElevation, wallThicknessOf, wallType, wallsOnLevel } from '@hestia/model';
 import { resolverComponente } from './instancia.ts';
 import type { CaixaLocal, Corpo, FaceDeParede } from './encaixeTipos.ts';
 
@@ -8,6 +8,11 @@ import type { CaixaLocal, Corpo, FaceDeParede } from './encaixeTipos.ts';
  * pose. Inclui o que sobra à frente (portas). `null` sem peças.
  */
 export function caixaLocalDoComponente(p: Project, c: Component): CaixaLocal | null {
+  const familia = p.componentFamilies?.[c.familyId];
+  if (ehFamiliaPlacaParametrica(familia)) {
+    const placa = caixaLocalDaPlaca(familia!, c);
+    if (placa) return placa;
+  }
   const { pecas } = resolverComponente(p, c);
   let encontrou = false;
   const min: [number, number, number] = [Infinity, Infinity, Infinity];

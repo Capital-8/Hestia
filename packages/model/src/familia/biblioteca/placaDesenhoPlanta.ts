@@ -3,7 +3,7 @@
  */
 import type { Lang } from '../../i18n.ts';
 import type { Component } from '../../types.ts';
-import { facePlaca } from './placaFace.ts';
+import { corFundoPlaca, facePlaca } from './placaFace.ts';
 import type { ModoPlantaPlaca } from './placaFaceTipos.ts';
 import {
   FONTE_CHAMADA_PLACA_MM,
@@ -69,6 +69,23 @@ export interface OpcoesDesenhoPlacaPlanta {
   numero: number;
   lang?: Lang;
   corTinta?: string;
+  /** Versão simplificada (planta afastada): só o retângulo na cor de fundo, sem glifos nem chamada. */
+  simplificada?: boolean;
+}
+
+/** Cache do desenho por instância (imutável) e parâmetros; mover/editar uma placa não refaz as demais. */
+const cacheDesenhosPlanta = new WeakMap<Component, Map<string, DesenhoPlacaPlanta>>();
+const TETO_CACHE_DESENHO_PLANTA = 8;
+
+function chaveDesenhoPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: OpcoesDesenhoPlacaPlanta): string {
+  return JSON.stringify([
+    c.x, c.y, c.z, c.rotation, c.mirrored, c.chamadaPlaca?.x ?? null, c.chamadaPlaca?.y ?? null,
+    dados.conteudo, dados.modo, dados.texto, dados.texto2 ?? null, dados.lang, dados.tecnologia,
+    dados.face, dados.montagem, dados.larguraMm, dados.alturaMm, dados.baseMm,
+    dados.alturaAnotacaoM, dados.fluxoLm, dados.potenciaW, dados.seta,
+    opcoes.escala, opcoes.modo ?? 'deitada', opcoes.numero, opcoes.lang ?? dados.lang,
+    opcoes.corTinta ?? '#16181c', opcoes.simplificada === true,
+  ]);
 }
 
 const mmParaModelo = (mm: number, escala: number): number => (mm * escala) / 1000;
@@ -99,6 +116,28 @@ export function caixaDesenhoPlaca(d: DesenhoPlacaPlanta): [number, number, numbe
  * Sempre acrescenta a chamada numerada (mesmo número da legenda) e, na placa iluminada, a anotação de fluxo/potência/altura.
  */
 export function desenharPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: OpcoesDesenhoPlacaPlanta): DesenhoPlacaPlanta {
+  const chave = chaveDesenhoPlanta(c, dados, opcoes);
+  let porChave = cacheDesenhosPlanta.get(c);
+  if (!porChave) {
+    porChave = new Map();
+    cacheDesenhosPlanta.set(c, porChave);
+  }
+  const guardado = porChave.get(chave);
+  if (guardado !== undefined) {
+    porChave.delete(chave);
+    porChave.set(chave, guardado);
+    return guardado;
+  }
+  const desenho = calcularPlacaPlanta(c, dados, opcoes);
+  porChave.set(chave, desenho);
+  if (porChave.size > TETO_CACHE_DESENHO_PLANTA) {
+    const maisAntiga = porChave.keys().next().value;
+    if (maisAntiga !== undefined) porChave.delete(maisAntiga);
+  }
+  return desenho;
+}
+
+function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: OpcoesDesenhoPlacaPlanta): DesenhoPlacaPlanta {
   const escala = opcoes.escala > 0 ? opcoes.escala : 100;
   const modo = opcoes.modo ?? 'deitada';
   const lang = opcoes.lang ?? dados.lang;
@@ -137,6 +176,32 @@ export function desenharPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opco
   const fixacoes: [number, number][] = [];
   let caixa: [number, number][];
   let ancora: [number, number];
+
+  if (opcoes.simplificada === true) {
+    const fundo = [pontoDaFace(0, 0), pontoDaFace(L, 0), pontoDaFace(L, A), pontoDaFace(0, A)];
+    const cor = modo === 'codigo' ? '#ffffff' : corFundoPlaca(dados.conteudo, dados.tecnologia, dados.modo);
+    fills.push({ anel: fundo, cor });
+    strokes.push({ pts: [...fundo, fundo[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
+    ancora = pontoDaFace(L / 2, A / 2);
+    const chamada: ChamadaDesenhoPlaca = {
+      numero: opcoes.numero,
+      centro: ancora,
+      ancora,
+      raioMm: RAIO_CHAMADA_PLACA_MM,
+    };
+    return {
+      modo,
+      fills,
+      strokes,
+      texts,
+      fixacoes,
+      ancora,
+      chamada,
+      caixa: fundo,
+      larguraModelo: modo === 'codigo' ? mmParaModelo(12, escala) : larguraM,
+      alturaModelo: modo === 'codigo' ? mmParaModelo(12, escala) : alturaM,
+    };
+  }
 
   if (modo === 'codigo') {
     ancora = pontoDaFace(L / 2, A / 2);
