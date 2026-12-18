@@ -202,9 +202,12 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
     const v = legivel ? vMm : A - vMm;
     if (banda) {
       // Bandeira: a face é perpendicular à parede (plano yz local); rebatida, sai da parede para dentro do ambiente.
-      return paraMundo((v / A - 0.5) * alturaM, -(u / L) * larguraM);
+      return paraMundo((c.mirrored ? 0.5 - v / A : v / A - 0.5) * alturaM, -(u / L) * larguraM);
     }
-    return paraMundo(x0 + (u / L) * larguraAoLongo, -(v / A) * profundidade);
+    // Sem espelhar: no mundo, (direção de leitura, "para cima" da face) tem de formar o mesmo sentido de (x, y). Com y para cima isso põe o
+    // TOPO da face do lado da parede (a face rebatida para o plano) e a base para fora; no componente espelhado o x local já inverte o sentido.
+    const afastamento = c.mirrored ? v / A : 1 - v / A;
+    return paraMundo(x0 + (u / L) * larguraAoLongo, -afastamento * profundidade);
   };
   /** Ponto no sistema do símbolo com código (x à direita da leitura, y para cima), em torno do centro do círculo. */
   const cosL = Math.cos(angLeitura);
@@ -263,6 +266,8 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
       largura: L,
       altura: A,
       tecnologia: dados.tecnologia,
+      // Papel de poucos mm: o texto tem prioridade sobre a figura e as margens (letras legíveis, em maiúsculas).
+      prioridadeTexto: true,
     });
     const fundo = [pontoDaFace(0, 0), pontoDaFace(L, 0), pontoDaFace(L, A), pontoDaFace(0, A)];
     fills.push({ anel: fundo, cor: face.corFundo });
@@ -274,7 +279,7 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
     strokes.push({ pts: [...fundo, fundo[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
     // Pontos de fixação: marcas mínimas nos cantos inferiores da face (nunca bolas grandes sobre o desenho).
     const rFix = mmParaModelo(RAIO_FIXACAO_PLACA_MM, escala);
-    for (const [u, v] of [[L * 0.1, A * 0.88], [L * 0.9, A * 0.88]] as [number, number][]) {
+    for (const [u, v] of [[L * 0.06, A * 0.94], [L * 0.94, A * 0.94]] as [number, number][]) {
       const pt = pontoDaFace(u, v);
       fixacoes.push(pt);
       fills.push({ anel: circuloPontos(pt, rFix, 8), cor: tinta });
