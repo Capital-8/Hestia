@@ -17,6 +17,7 @@ import { GuardaCorpoDoHospedeiro } from './GuardaCorpoDoHospedeiro.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { stairOptions } from './typeOptions.ts';
+import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
 
 
 /** Um grau em radianos: os ângulos do caracol são guardados em rad e mostrados em graus. */
@@ -72,6 +73,7 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
   const openingRect = commonOf(stairs, (s) => s.openingRect);
   const mark = commonOf(stairs, (s) => s.mark);
   const comments = commonOf(stairs, (s) => s.comments);
+  const antislip = commonOf(stairs, (s) => s.pisoAntiderrapante ?? '');
   const single = stairs.length === 1 ? stairs[0]! : null;
   const type = typeId.mixed ? null : p.stairTypes[typeId.value];
   const noLevelAbove = single ? levelAbove(p, single.levelId) === null : false;
@@ -232,6 +234,14 @@ export function StairProperties({ stairs }: { stairs: Stair[] }): ReactElement {
         </Row>
         <Row label={t('prb_fld_side_clearance')} htmlFor="p-sopenm"><NumField id="p-sopenm" value={openingMargin.value} mixed={openingMargin.mixed} disabled={noOpening} min={0} quantity="length" onCommit={(v) => patch(ids, { openingMargin: v })} /></Row>
         <Row label={t('prb_fld_rectangular_opening')} htmlFor="p-sopenrect"><Check id="p-sopenrect" checked={openingRect.value} mixed={openingRect.mixed} disabled={noOpening} onChange={(v) => patch(ids, { openingRect: v })} /></Row>
+      </Group>
+      <Group title={t('prv_piso_grupo')}>
+        <CamposPisoAntiderrapante
+          value={antislip.mixed ? undefined : antislip.value || undefined}
+          mixed={antislip.mixed}
+          idPrefix="p-stair-prev"
+          onChange={(v) => patch(ids, { pisoAntiderrapante: v })}
+        />
       </Group>
       {single && <Group title={t('gc_host_toggle')}><GuardaCorpoDoHospedeiro hostId={single.id} htmlFor="p-sgc" /></Group>}
       {freePath && single && (

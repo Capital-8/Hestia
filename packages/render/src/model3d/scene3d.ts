@@ -25,6 +25,7 @@ import { bordaTracejadaDeReserva, chaveDoTerreno, fonteDoServicoTerreno, materia
 import { COR_LINHA_LOTE_3D, linhasDosLotes3d } from './lote3d.ts';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
 import { PlacasDaCena } from './placas3d.ts';
+import { PisoAntiderrapante3d } from './pisoAntiderrapante3d.ts';
 import { MoveisDaCena } from './furnitureCena.ts';
 import type { OpcoesMoveis } from './furnitureSolids.ts';
 import { buildCadLines } from './cad3d.ts';
@@ -341,6 +342,8 @@ export class ModelScene {
   readonly moveis = new MoveisDaCena(() => this.recarregarMoveis());
   /** Placas de sinalização: camada própria com geometria compartilhada por parâmetros (ver `placas3d.ts`). */
   private readonly placas = new PlacasDaCena();
+  /** Piso antiderrapante: película verde própria, com malha por elemento reaproveitada (ver `pisoAntiderrapante3d.ts`). */
+  readonly pisoAntiderrapante = new PisoAntiderrapante3d();
   /** Última atualização (a cena se refaz sozinha quando uma versão leve de móvel fica pronta). */
   private ultimaAtualizacao: { p: Project; levels: ResolvedLevel[]; opt: Scene3DOptions } | null = null;
   /** Níveis que a cena mostra agora, e o cache de malhas por nível (ver `update`). */
@@ -520,6 +523,7 @@ export class ModelScene {
   private detach(): void {
     this.model.clear();
     this.model.add(this.placas.grupo);
+    this.model.add(this.pisoAntiderrapante.grupo);
     this.pickLayer.clear();
   }
 
@@ -647,6 +651,12 @@ export class ModelScene {
     this.atualizarMassa(p, opt, levels);
     this.vegetacao.atualizar(p, this.ocultos, view.overrides.vegetacao?.visible !== false);
     this.model.add(this.vegetacao.grupo);
+    this.pisoAntiderrapante.atualizar(
+      p,
+      new Set(levels.map((l) => l.levelId)),
+      this.ocultos,
+      (cat) => viewEfetiva.overrides[cat]?.visible !== false,
+    );
     this.atualizarPlacas(p, levels, opt);
     if (this.instanciar) {
       const wireframe = view.style === 'wireframe';
@@ -1900,6 +1910,7 @@ export class ModelScene {
     this.moveis.dispose();
     this.ultimaAtualizacao = null;
     this.placas.dispose();
+    this.pisoAntiderrapante.dispose();
     this.detach();
     this.liberarNiveis();
     this.niveisAssinatura = null;

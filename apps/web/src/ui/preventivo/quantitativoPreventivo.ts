@@ -1,4 +1,5 @@
-import { linhasQuantitativoPreventivo, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
+import { unidadesPisoAntiderrapante, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
+import { linhasQuantitativoPreventivoCompleto } from '@hestia/engine';
 import { I18N } from '../../editor/i18n.ts';
 
 /*
@@ -9,7 +10,7 @@ import { I18N } from '../../editor/i18n.ts';
 export type { LinhaQuantitativoPreventivo };
 
 export function linhasDoPreventivo(p: Project, lang: Lang = 'pt'): LinhaQuantitativoPreventivo[] {
-  return linhasQuantitativoPreventivo(p, lang);
+  return linhasQuantitativoPreventivoCompleto(p, lang);
 }
 
 function campoCsv(valor: string): string {
@@ -29,12 +30,16 @@ export function csvQuantitativoPreventivo(p: Project, lang: Lang = 'pt'): string
   let pecas = 0;
   const corpo = linhas.map((l) => {
     if (l.unidade === 'un') pecas += l.quantidade;
+    if (l.unidade === 'm2') pecas += l.unidades ?? 0;
+    const unidade = l.unidade === 'm2'
+      ? `m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}`
+      : l.unidade;
     return [
       l.numero === undefined ? '' : String(l.numero),
       l.rotulo,
-      l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : l.tipoId,
+      l.unidade === 'm' || l.unidade === 'm2' ? (l.unidade === 'm' ? 'm' : l.tipoId) : l.tipoId === 'combinacao' ? '' : l.tipoId,
       numeroCsv(l.quantidade),
-      l.unidade,
+      unidade,
     ].map(campoCsv).join(';');
   });
   const total = ['', 'Total', '', String(pecas), ''].map(campoCsv).join(';');

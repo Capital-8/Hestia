@@ -11,6 +11,7 @@ import { useFormat } from './useUnits.ts';
 
 import { ROOM_DEFAULT_COLOR } from './roomColor.ts';
 import { RoomLabelFamilySelector } from './RoomLabelFamilySelector.tsx';
+import { CamposPisoAntiderrapante } from './preventivo/CamposPisoAntiderrapante.tsx';
 
 const say = (status: TextLike): void => useUi.setState({ status });
 
@@ -175,6 +176,7 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
   const wallFin = common(rooms, (r) => r.wallFinish ?? '');
   const ceilFin = common(rooms, (r) => r.ceilingFinish ?? '');
   const color = common(rooms, (r) => r.color ?? '');
+  const antislip = common(rooms, (r) => r.pisoAntiderrapante ?? '');
   const category = common(rooms, (r) => r.categoryId ?? '');
   const areaPercent = common(rooms, (r) => roomAreaPercent(p, r));
   const cats = p.roomCategories ?? DEFAULT_ROOM_CATEGORIES;
@@ -236,6 +238,14 @@ export function RoomProperties({ rooms }: { rooms: Room[] }): ReactElement {
         <Row label={t('pra_fld_finish_floor')} htmlFor="p-rfloor"><TextField id="p-rfloor" value={floorFin.value} mixed={floorFin.mixed} onCommit={(v) => patch(ids, { floorFinish: v })} /></Row>
         <Row label={t('pra_fld_finish_wall')} htmlFor="p-rwall"><TextField id="p-rwall" value={wallFin.value} mixed={wallFin.mixed} onCommit={(v) => patch(ids, { wallFinish: v })} /></Row>
         <Row label={t('pra_fld_finish_ceiling')} htmlFor="p-rceilf"><TextField id="p-rceilf" value={ceilFin.value} mixed={ceilFin.mixed} onCommit={(v) => patch(ids, { ceilingFinish: v })} /></Row>
+      </Group>
+      <Group title={t('prv_piso_grupo')}>
+        <CamposPisoAntiderrapante
+          value={antislip.mixed ? undefined : antislip.value || undefined}
+          mixed={antislip.mixed}
+          idPrefix="p-room-prev"
+          onChange={(v) => patch(ids, { pisoAntiderrapante: v })}
+        />
       </Group>
       {single && (
         <Group title={t('pra_pgrp_room_label_all_views')}>

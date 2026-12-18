@@ -82,7 +82,10 @@ export { revisionCloudOps, spotAnnotationOps } from './plan/extraAnnotations.ts'
 export { openingPlanWorldPaths, openingPlanDetail, openingDetailByZoom, type OpeningPlanWorldPath, type OpeningSymbolDetail, type OpeningSymbolOptions } from './plan/symbols.ts';
 // Gráficos da vista (decisão 0015): estilo resolvido por nível, com o zoom corrente, e o padrão de uma categoria.
 export { defaultPaint, planStyleOf, type PlanPaint, type PlanStyle, type PlanVisual } from './plan/style.ts';
-export { climbWalk, spiralByComponent, spiralPostRing, stairCut, type StairCut } from './plan/stairs.ts';
+export { climbWalk, planFootprint, spiralByComponent, spiralPostRing, stairCut, type StairCut } from './plan/stairs.ts';
+export { rampFootprint } from './plan/ramps.ts';
+export { labelPoint } from './plan/floors.ts';
+export { simboloPisoAntiderrapanteOps, COR_PISO_ANTIDERRAPANTE, RAIO_PISO_ANTIDERRAPANTE_MM, estatisticasSimboloPisoAntiderrapante, zerarEstatisticasSimboloPisoAntiderrapante, numeroLegendaPisoAntiderrapante } from './plan/pisoAntiderrapante.ts';
 export { risersInClimbOrder } from './stairRisers.ts';
 export { roofFootprint } from './plan/roofs.ts';
 export { poolOps, poolSelectionOps, poolPlanArea, centroid as poolCentroid } from './plan/pools.ts';
@@ -126,3 +129,4 @@ export * from './plan/vegetacaoSimbolo.ts';
 export { vegetacaoOps } from './plan/vegetacao.ts';
 export * from './section/vegetacao.ts';
 export { Vegetacao3d, assinaturaVegetacao } from './model3d/vegetacao3d.ts';
+export { PisoAntiderrapante3d } from './model3d/pisoAntiderrapante3d.ts';

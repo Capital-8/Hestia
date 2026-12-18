@@ -1,5 +1,5 @@
 import { openingSymbolPaths, union, type MultiPolygon } from '@hestia/geom';
-import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, servicoCortina, temCortina, ESTILO_PLANTA_CORTINA, PAPEL_PLANTA_CORTINA, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
+import { buildOpeningModel, computeSection, roofDrawingsOf, semFrestas, junctionLevel, resolveCeilings, resolveLevel, idsDeContorno, simboloPlantaDoContorno, levelFrames, openingGeometry, resolveFloors, resolveRoofs, resolveRooms, resolveRampsOnLevel, resolveSlabs, resolveStairsOnLevel, type JunctionLevel, type SectionOrigin, type ViewClass } from '@hestia/engine';
 import { apresentacoesDaDisciplinaNoDesenho, openingPlanWorldPaths, ownerOf, planStyleOf, planViewVisivel, revisionCloudOps, roofFootprint, roomFullText, roomLabelAt, roomTagLines, silhuetasPlantaNoCorte, spotAnnotationOps, tonsDaDisciplinaNoDesenho, type PlanView, type StrokeOp, type LabelOp } from '@hestia/render';
 import {
   dxfDocOf,
@@ -28,9 +28,6 @@ import {
   DXF_LAYER_ROOM_TEXT,
   DXF_LAYER_GENERIC,
   DXF_LAYER_TEXTOS,
-  DXF_LAYER_CURTAIN_GLASS,
-  DXF_LAYER_CURTAIN_MULLION,
-  DXF_LAYER_CURTAIN_SOLID,
   dxfLayerCanonical,
   dxfSectionLayersOf,
   dxfSectionLayerStyleOf,
@@ -53,13 +50,14 @@ import { DEFAULT_DISCIPLINE, areaPlanOf, hiddenElementIdsOf, categoriaDoElemento
 import { clustersSemDivisaFina, larguraDaEntidade, lineWeightsOf, paredeNoCorte, sectionLineWeightsOf } from './dxfPenas.ts';
 export { lineWeightsOf, sectionLineWeightsOf } from './dxfPenas.ts';
 import { AREA_LAYER_NAMES, areaLayerStyleOf, areaPlanDxf as areaPlanDxfOf } from './dxfAreaPlan.ts';
-import { EPS } from './dxfConstantes.ts';
 import { cadDxfOf } from './dxfCad.ts';
 import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
 import { coberturaPreventivaDxfNaPlanta } from './dxfCoberturaPreventiva.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
+import { curtainDxfOf } from './dxfCortina.ts';
+import { antiSlipDxfOf } from './dxfExportAntiSlip.ts';
 import { useI18n, t as tr, type Lang } from './i18n.ts';
 export { arrowOfPath, rampDxf, stairArrow, stairDxf } from './dxfEscadas.ts';
 export { cadDxfLayerName } from './dxfCad.ts';
@@ -91,32 +89,6 @@ function mergeNotes(a: DxfNotes | undefined, b: DxfNotes | undefined): DxfNotes 
   if (!b) return a;
   const polylines = [...(a.polylines ?? []), ...(b.polylines ?? [])];
   return { lines: [...a.lines, ...b.lines], texts: [...a.texts, ...b.texts], otherLines: [...(a.otherLines ?? []), ...(b.otherLines ?? [])], ...(polylines.length ? { polylines } : {}), regions: a.regions, ...(a.hatches ? { hatches: a.hatches } : {}) };
-}
-
-/**
- * Cortinas do nível para o DXF (decisão 0056, §11): as linhas de `cortina_planta` no detalhe médio, na mesma cota de corte da vista, sem as paredes
- * ocultas na vista. Cada linha vai à camada da peça (`CORTINA-MONTANTE` para o montante e o contorno do sistema, `CORTINA-VIDRO` para o vidro,
- * `CORTINA-SOLIDO` para o painel sólido); o oculto sai tracejado. Sem kernel pronto ou sem cortina no nível, `undefined`; com a categoria de
- * parede oculta, `undefined` também (nenhuma camada de cortina sai).
- */
-function curtainDxfOf(p: Project, levelId: Id, cutZ: number, hidden: ReadonlySet<Id>, visible: boolean): DxfLevelGeometry['curtains'] {
-  if (!visible || !temCortina(p)) return undefined;
-  const s = servicoCortina();
-  if (!s.pronto()) return undefined;
-  const linhas = s.planta(p, levelId, cutZ, 1);
-  if (!linhas) return undefined;
-  const camada = (papel: number): string =>
-    papel === PAPEL_PLANTA_CORTINA.vidro ? DXF_LAYER_CURTAIN_GLASS : papel === PAPEL_PLANTA_CORTINA.solido ? DXF_LAYER_CURTAIN_SOLID : DXF_LAYER_CURTAIN_MULLION;
-  return linhas
-    .filter((l) => !hidden.has(l.wallId) && l.pontos.length >= 2)
-    .map((l) => {
-      const pts = l.pontos.map((q) => ({ x: q.x, y: q.y }));
-      // Contorno fechado repete o primeiro ponto no fim (como a planta da tela); a linha aberta do eixo do vidro não.
-      const first = pts[0]!;
-      const last = pts[pts.length - 1]!;
-      const closed = pts.length > 3 && Math.abs(first.x - last.x) < EPS && Math.abs(first.y - last.y) < EPS;
-      return { layer: camada(l.papel), pts: closed ? pts.slice(0, -1) : pts, closed, ...(l.estilo === ESTILO_PLANTA_CORTINA.oculto ? { dashed: true } : {}) };
-    });
 }
 
 /**
@@ -221,10 +193,12 @@ export function dxfGeometryOf(p: Project, levelId: Id, showRoofProjection = true
   const terreno = terrenoPlantaDxfOf(p, levelId, { site: shown('site'), lot: shown('lot') }, hidden);
   // Massa (ficha X1): camada `MASSA` com as linhas de `massa_planta` na cota de corte da vista; sem kernel ou categoria oculta, nada sai.
   const masses = massaDxfDaPlanta(p, levelId, view.cutZ, hidden, shown('mass'));
+  const antiSlip = antiSlipDxfOf(p, levelId, { escala: vg.scale }, hidden, shown, rooms);
   const geo: DxfLevelGeometry = {
     ...(curtains === undefined ? {} : { curtains }),
     ...(terreno.length === 0 ? {} : { terreno }),
     ...(masses === undefined ? {} : { masses }),
+    ...(antiSlip.length === 0 ? {} : { antiSlip }),
     structuralHidden: [...hidden],
     rooms: rooms.map((r) => ({ outline: r.polygon![0] ?? [], holes: r.polygon!.slice(1) })),
     roomTexts: rooms.flatMap((r) => {

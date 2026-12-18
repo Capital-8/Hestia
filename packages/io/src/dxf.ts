@@ -5,6 +5,7 @@ import { DXF_LAYER_GENERIC } from './dxfGeneric.ts';
 import { DXF_LAYER_LOTE, DXF_LAYER_LOTE_EDIFICAVEL, DXF_LAYER_TERRENO_BORDA, DXF_LAYER_TERRENO_CURVAS, DXF_LAYER_TERRENO_CURVAS_MESTRAS, DXF_LAYER_TERRENO_REGIAO, type DxfTerrenoPath } from './dxfPlantaTerreno.ts';
 import { DXF_LAYER_BEAM, DXF_LAYER_COLUMN, DXF_LAYER_FOOTING, structuralDxfShapes } from './dxfStructural.ts';
 import { DXF_LAYER_MASS, type DxfMassPath } from './dxfMassa.ts';
+import { DXF_LAYER_ANTISLIP, shapesAntiSlip, textsAntiSlip, type DxfAntiSlipSymbol } from './dxfAntiSlip.ts';
 import { dxfLayerCanonical, dxfLayerName, dxfLayerPrefix, t, type Lang } from './i18n.ts';
 
 export { DXF_LAYER_BEAM, DXF_LAYER_COLUMN, DXF_LAYER_FOOTING } from './dxfStructural.ts';
@@ -145,6 +146,8 @@ export interface DxfLevelGeometry {
   rooms?: Array<{ outline: DxfPoint[]; holes: DxfPoint[][] }>;
   /** Textos dos ambientes (nome, número e área) na camada `AMBIENTES_TEXTO`. Ausente = nenhum. */
   roomTexts?: DxfNoteText[];
+  /** Símbolos de piso antiderrapante (círculo com "PAI", classe e chamada numerada) na camada `PISO_ANTIDERRAPANTE`. */
+  antiSlip?: DxfAntiSlipSymbol[];
   /** Camadas extras que o arquivo declara na tabela LAYER (ex.: camadas de área acrescentadas fora do exportador). */
   extraLayers?: string[];
   /**
@@ -349,6 +352,7 @@ const LAYER_STYLE: Record<string, LayerStyle> = {
   [DXF_LAYER_ROOF_PROJECTION]: { linetype: 'DASHED', color: 7 },
   [DXF_LAYER_STAIR_ABOVE]: { linetype: 'DASHED', color: 7 },
   [DXF_LAYER_RAMP_ABOVE]: { linetype: 'DASHED', color: 7 },
+  [DXF_LAYER_ANTISLIP]: { linetype: 'CONTINUOUS', color: 3 },
   [DXF_LAYER_BEAM]: { linetype: 'DASHED', color: 7 },
 };
 const styleOf = (layer: string): LayerStyle => LAYER_STYLE[layer] ?? { linetype: 'CONTINUOUS', color: 7 };
@@ -444,6 +448,7 @@ const FIXED_LINE_ROLE = new Map<string, DxfLineRole>([
   [DXF_LAYER_RAMP_ARROW, 'annotation'],
   [DXF_LAYER_RAMP_CUT, 'annotation'],
   [DXF_LAYER_RAMP_TEXT, 'annotation'],
+  [DXF_LAYER_ANTISLIP, 'annotation'],
   [DXF_LAYER_COTAS, 'annotation'],
   [DXF_LAYER_TEXTOS, 'annotation'],
   [DXF_LAYER_DETALHE, 'annotation'],
@@ -532,6 +537,7 @@ function shapesOf(project: Project, geo: DxfLevelGeometry, levelId?: Id): Shape[
   for (const f of geo.floors ?? []) push(dxfLayerOfFloor(f.typeCode), [[f.outline, ...f.holes]]);
   for (const s of geo.slabs ?? []) push(dxfLayerOfSlab(s.typeCode), [[s.outline, ...s.holes]]);
   for (const r of geo.rooms ?? []) push(DXF_LAYER_ROOM, [[r.outline, ...r.holes]]);
+  out.push(...shapesAntiSlip(geo.antiSlip ?? []));
   for (const c of geo.ceilings ?? []) push(DXF_LAYER_CEILING, [[c.outline, ...c.holes]]);
   for (const r of geo.roofs ?? []) push(dxfLayerOfRoof(r.typeCode), [[r.outline]]);
   if (geo.roofProjections) push(DXF_LAYER_ROOF_PROJECTION, geo.roofProjections);
@@ -573,7 +579,7 @@ const textsOf = (geo: DxfLevelGeometry): DxfNoteText[] => [
   ...(geo.notes?.texts ?? []),
   ...(geo.sectionMarks?.texts ?? []),
   ...(geo.roomTexts ?? []),
-  ...(geo.ramps ?? []).flatMap((r) => r.texts),
+  ...(geo.ramps ?? []).flatMap((r) => r.texts), ...textsAntiSlip(geo.antiSlip ?? []),
 ];
 
 /** Camadas da tabela LAYER: `0` e as das polilinhas e das linhas, sem repetição e em ordem. */

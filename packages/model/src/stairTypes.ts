@@ -96,6 +96,8 @@ export interface Stair {
   openingRect: boolean;
   mark: string;
   comments: string;
+  /** Classe do piso antiderrapante marcado na escada (texto editável). Ausente ou vazio = piso comum. */
+  pisoAntiderrapante?: string;
   /** Ordem de criação. */
   order: number;
 }

@@ -901,6 +901,8 @@ export interface Room {
   ceilingFinish?: string;
   /** Cor do preenchimento na planta (#rrggbb). Ausente = padrão. */
   color?: string;
+  /** Classe do piso antiderrapante marcado no ambiente (texto editável). Ausente ou vazio = piso comum. */
+  pisoAntiderrapante?: string;
   /** Ordem de criação (desempate e ordenação nas tabelas). */
   order: number;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */

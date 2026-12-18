@@ -1,4 +1,4 @@
-import { isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
+import { classePisoAntiderrapanteDe, isCeiling, isFloor, isRamp, isRoof, isSlab, isStair, numeroChamadaPreventivo, type Id, type Layer, type Roof, type StairType } from '@hestia/model';
 import { gid, langOf, materialOf, storeyOf, type IfcCtx, type IfcStorey } from './ifcCtx.ts';
 import { addPropertySet } from './ifcProperties.ts';
 import { localPlacement, normalizePolygon, prismsShape, ringArea, ringChainDirection, ringChainStep } from './ifcSolids.ts';
@@ -271,6 +271,13 @@ export function addStairs(c: IfcCtx, geo: IfcGeometry): void {
     const stair = c.w.add('IFCSTAIR', [gid(`stair:${s.stairId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(stairKindOf(s))]);
     c.products?.set(s.stairId, stair);
     st.contained.push(stair);
+    const classePiso = classePisoAntiderrapanteDe(el);
+    if (classePiso !== undefined) {
+      const prevProps: Array<[string, string | number]> = [['AntiSlipFloorClass', classePiso]];
+      const numero = numeroChamadaPreventivo(c.p, el.id, { levelId: el.levelId });
+      if (numero !== null) prevProps.push(['NumeroChamada', numero]);
+      addPropertySet(c, `pset:previnc:stair:${el.id}`, 'Hestia_PreventivoIncendio', prevProps, stair);
+    }
     const flightMaterial = type?.materialId || (c.p.materials['mat_concreto'] ? 'mat_concreto' : '');
     const flights = s.flights.map((f) => {
       // Parte agregada: colocação relativa à do todo (regra OJP001); o todo está na origem do pavimento, nada se move.
@@ -345,6 +352,13 @@ export function addRamps(c: IfcCtx, geo: IfcGeometry): void {
     const place = localPlacement(c.w, st.place, [0, 0, 0]);
     const ramp = c.w.add('IFCRAMP', [gid(`ramp:${r.rampId}`), OMIT, stepString(name), OMIT, OMIT, ref(place), OMIT, OMIT, en(rampKindOf(r.shape, r.flights.length))]);
     st.contained.push(ramp);
+    const classePiso = classePisoAntiderrapanteDe(el);
+    if (classePiso !== undefined) {
+      const prevProps: Array<[string, string | number]> = [['AntiSlipFloorClass', classePiso]];
+      const numero = numeroChamadaPreventivo(c.p, el.id, { levelId: el.levelId });
+      if (numero !== null) prevProps.push(['NumeroChamada', numero]);
+      addPropertySet(c, `pset:previnc:ramp:${el.id}`, 'Hestia_PreventivoIncendio', prevProps, ramp);
+    }
     const flights = r.flights.map((f) => {
       const fPlace = localPlacement(c.w, place, [0, 0, 0]);
       const shape = prismsShape(c.w, c.ctx, [f.prism], st.elev, langOf(c));

@@ -70,7 +70,7 @@ describe('legenda numerada única, chamadas e quantitativo do preventivo', () =>
     expect(ehFamiliaPreventivoComChamada('fam_inc_extintor_pqs')).toBe(true);
     expect(ehFamiliaPreventivoComChamada('fam_inc_bloco_emergencia')).toBe(true);
     expect(ehFamiliaPreventivoComChamada('fam_inc_placa_saida')).toBe(false);
-    expect(LEGENDA_INCENDIO.length).toBe(18);
+    expect(LEGENDA_INCENDIO.length).toBe(21);
   });
 
   it('chamada numerada desenha círculo, traço e número; posição arrastável muda o centro', () => {
