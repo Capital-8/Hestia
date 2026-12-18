@@ -112,14 +112,15 @@ describe('relatorioPisoAntiderrapante', () => {
     expect(r.totalM2).toBeCloseTo(80 + 5.04 + 14.4499, 2);
 
     const legenda = itensLegendaPreventivo(s.project, { levelId: 'lv_0', lang: 'pt' });
-    expect(legenda).toHaveLength(1);
-    expect(legenda[0]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, rotulo: 'Piso antiderrapante', quantidade: 3 });
+    expect(legenda).toHaveLength(2);
+    expect(legenda[0]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, rotulo: 'Piso antiderrapante · Classe 2', quantidade: 2 });
+    expect(legenda[1]).toMatchObject({ numero: 2, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, rotulo: 'Piso antiderrapante · Classe 3', quantidade: 1 });
 
     const linhas = linhasQuantitativoPreventivoCompleto(s.project, 'pt');
     expect(linhas).toHaveLength(2);
     expect(linhas[0]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, tipoId: 'Classe 2', unidade: 'm2', unidades: 2 });
     expect(linhas[0]!.quantidade).toBeCloseTo(5.04 + 14.45, 2);
-    expect(linhas[1]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, tipoId: 'Classe 3', unidade: 'm2', unidades: 1, quantidade: 80 });
+    expect(linhas[1]).toMatchObject({ numero: 2, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, tipoId: 'Classe 3', unidade: 'm2', unidades: 1, quantidade: 80 });
     const en = linhasQuantitativoPisoAntiderrapante(s.project, 'en', { levelId: 'lv_0' });
     expect(en[0]!.rotulo).toBe('Anti-slip floor');
     const texto = textoQuantitativoPreventivo(linhas);

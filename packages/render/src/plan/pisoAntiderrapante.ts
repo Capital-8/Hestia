@@ -46,23 +46,14 @@ interface ResultadoSimboloPiso {
 }
 
 const cacheSimbolo = new WeakMap<object, Map<string, ResultadoSimboloPiso>>();
-const cacheNumero = new WeakMap<Project, Map<string, number | null>>();
 const estatisticas = { desenhos: 0 };
 
-/** Número único da chamada do piso antiderrapante na legenda do nível (calculado uma vez por projeto e vista). */
-export function numeroLegendaPisoAntiderrapante(p: Project, levelId: Id | undefined, lang: Lang = 'pt'): number | undefined {
-  const chave = `${levelId ?? '*'}|${lang}`;
-  let porChave = cacheNumero.get(p);
-  if (!porChave) {
-    porChave = new Map();
-    cacheNumero.set(p, porChave);
-  }
-  const guardado = porChave.get(chave);
-  if (guardado !== undefined) return guardado ?? undefined;
-  const item = itensLegendaPreventivo(p, { ...(levelId === undefined ? {} : { levelId }), lang }).find((i) => i.familiaId === FAMILIA_PISO_ANTIDERRAPANTE);
-  const numero = item?.numero ?? null;
-  porChave.set(chave, numero);
-  return numero ?? undefined;
+/** Número único da chamada do piso antiderrapante na legenda do nível: o do elemento (classe) ou o primeiro do piso. */
+export function numeroLegendaPisoAntiderrapante(p: Project, levelId: Id | undefined, lang: Lang = 'pt', elementoId?: Id): number | undefined {
+  const itens = itensLegendaPreventivo(p, { ...(levelId === undefined ? {} : { levelId }), lang }).filter((i) => i.familiaId === FAMILIA_PISO_ANTIDERRAPANTE);
+  if (itens.length === 0) return undefined;
+  if (elementoId !== undefined) return (itens.find((i) => i.componentes.includes(elementoId)) ?? itens[0])!.numero;
+  return itens[0]!.numero;
 }
 
 /** Contador para os testes de fluidez: símbolos de piso montados (cache miss). */

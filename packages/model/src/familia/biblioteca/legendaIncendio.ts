@@ -1,7 +1,9 @@
 import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
-import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, idsPisoAntiderrapante, rotuloPisoAntiderrapante } from './pisoAntiderrapante.ts';
+import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, classePisoAntiderrapanteDe, elementosPisoAntiderrapante, idsPisoAntiderrapante, rotuloPisoAntiderrapante } from './pisoAntiderrapante.ts';
 import { combinacoesPlaca, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
+import { nomeDoTipoPreventivo, PREFIXO_PLACA } from './nomeTipoPreventivo.ts';
+export { nomeDoTipoPreventivo };
 
 /*
  * Legenda dos símbolos de incêndio (ficha M99): extintores, hidrantes, chuveiro automático, detecção e alarme e sinalização.
@@ -42,10 +44,6 @@ export const LEGENDA_INCENDIO: readonly ItemLegendaIncendio[] = [
   { familiaId: 'fam_inc_placa_seta', rotulo: 'Placa de seta', simbolo: '→' },
 ];
 
-
-/** Prefixo das famílias de placa: a legenda numerada usa as combinações (`combinacoesPlaca`) no lugar da família. */
-const PREFIXO_PLACA = 'fam_inc_placa_';
-
 /** Família de item do preventivo que recebe chamada numerada na planta (tudo da legenda, menos as placas). */
 export function ehFamiliaPreventivoComChamada(familiaId: string): boolean {
   return familiaId.startsWith('fam_inc_') && !familiaId.startsWith(PREFIXO_PLACA) && LEGENDA_INCENDIO.some((i) => i.familiaId === familiaId);
@@ -60,6 +58,8 @@ export interface ItemLegendaPreventivo {
   simbolo?: string;
   quantidade: number;
   componentes: Id[];
+  /** Tipo (ou classe do piso) desta linha: o quantitativo casa o número por família e tipo. */
+  tipoId?: string;
   /** Presente nas placas: combinação que define número, rótulo e dados. */
   placa?: CombinacaoPlaca;
 }
@@ -118,39 +118,65 @@ function entradaLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo): 
   }
   estatisticasPreventivo.calculos += 1;
   const componentes = componentesOrdenados(p, opcoes.levelId);
-  const porFamilia = new Map<string, Id[]>();
+  const porFamilia = new Map<string, Array<{ id: Id; tipoId: string }>>();
   for (const c of componentes) {
     const lista = porFamilia.get(c.familyId);
-    if (lista) lista.push(c.id);
-    else porFamilia.set(c.familyId, [c.id]);
+    const entrada = { id: c.id, tipoId: tipoDaInstancia(p, c) };
+    if (lista) lista.push(entrada);
+    else porFamilia.set(c.familyId, [entrada]);
   }
   const linhas: ItemLegendaPreventivo[] = [];
   let numero = 0;
   for (const item of LEGENDA_INCENDIO) {
     if (item.familiaId.startsWith(PREFIXO_PLACA)) continue;
-    const ids = porFamilia.get(item.familiaId) ?? [];
-    if (ids.length === 0) continue;
-    linhas.push({
-      numero: ++numero,
-      chave: `familia:${item.familiaId}`,
-      familiaId: item.familiaId,
-      rotulo: item.rotulo,
-      simbolo: item.simbolo,
-      quantidade: ids.length,
-      componentes: ids,
-    });
+    const entradas = porFamilia.get(item.familiaId) ?? [];
+    if (entradas.length === 0) continue;
+    const porTipo = new Map<string, Id[]>();
+    for (const e of entradas) {
+      const lista = porTipo.get(e.tipoId);
+      if (lista) lista.push(e.id);
+      else porTipo.set(e.tipoId, [e.id]);
+    }
+    const tipos = [...porTipo.keys()].sort(compararTipoNatural);
+    for (const tipoId of tipos) {
+      const ids = porTipo.get(tipoId)!;
+      const rotulo = tipos.length === 1 ? item.rotulo : `${item.rotulo} · ${nomeDoTipoPreventivo(p, item.familiaId, tipoId, lang)}`;
+      linhas.push({
+        numero: ++numero,
+        chave: `familia:${item.familiaId}${tipos.length === 1 ? '' : `:${tipoId}`}`,
+        familiaId: item.familiaId,
+        rotulo,
+        simbolo: item.simbolo,
+        quantidade: ids.length,
+        componentes: ids,
+        tipoId,
+      });
+    }
   }
-  const idsPiso = idsPisoAntiderrapante(p, opcoes.levelId);
-  if (idsPiso.length > 0) {
-    linhas.push({
-      numero: ++numero,
-      chave: `piso:${FAMILIA_PISO_ANTIDERRAPANTE}`,
-      familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
-      rotulo: rotuloPisoAntiderrapante(lang),
-      simbolo: ITEM_LEGENDA_PISO_ANTIDERRAPANTE.simbolo,
-      quantidade: idsPiso.length,
-      componentes: idsPiso,
-    });
+  const elementosPiso = elementosPisoAntiderrapante(p, opcoes.levelId);
+  if (elementosPiso.length > 0) {
+    const porClasse = new Map<string, Id[]>();
+    for (const el of elementosPiso) {
+      const classe = classePisoAntiderrapanteDe(el) ?? '';
+      const lista = porClasse.get(classe);
+      if (lista) lista.push(el.id);
+      else porClasse.set(classe, [el.id]);
+    }
+    const classes = [...porClasse.keys()].sort(compararTipoNatural);
+    const base = rotuloPisoAntiderrapante(lang);
+    for (const classe of classes) {
+      const ids = porClasse.get(classe)!;
+      linhas.push({
+        numero: ++numero,
+        chave: `piso:${FAMILIA_PISO_ANTIDERRAPANTE}${classes.length === 1 ? '' : `:${classe}`}`,
+        familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
+        rotulo: classes.length === 1 ? base : `${base} · ${classe}`,
+        simbolo: ITEM_LEGENDA_PISO_ANTIDERRAPANTE.simbolo,
+        quantidade: ids.length,
+        componentes: ids,
+        tipoId: classe,
+      });
+    }
   }
   const opcoesPlaca: { levelId?: Id; planId?: Id } = {
     ...(opcoes.levelId === undefined ? {} : { levelId: opcoes.levelId }),
@@ -265,7 +291,12 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
   const opcoesLegenda: OpcoesLegendaPreventivo = { ...opcoes, lang };
   const legenda = itensLegendaPreventivo(p, opcoesLegenda);
   const numeroPorFamilia = new Map<string, number>();
-  for (const item of legenda) if (item.placa === undefined) numeroPorFamilia.set(item.familiaId, item.numero);
+  const numeroPorTipo = new Map<string, number>();
+  for (const item of legenda) {
+    if (item.placa !== undefined) continue;
+    numeroPorTipo.set(`${item.familiaId}\u0000${item.tipoId ?? ''}`, item.numero);
+    if (!numeroPorFamilia.has(item.familiaId)) numeroPorFamilia.set(item.familiaId, item.numero);
+  }
 
   const porFamiliaETipo = new Map<string, LinhaQuantitativoPreventivo>();
   const tuboPorDn = new Map<number, number>();
@@ -285,7 +316,7 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     if (e.familyId.startsWith(PREFIXO_PLACA)) continue;
     const tipoId = tipoDaInstancia(p, e);
     const chave = `${e.familyId}\u0000${tipoId}`;
-    const numero = numeroPorFamilia.get(e.familyId);
+    const numero = numeroPorTipo.get(chave) ?? numeroPorFamilia.get(e.familyId);
     const linha = porFamiliaETipo.get(chave);
     if (linha) linha.quantidade += 1;
     else {
@@ -300,6 +331,10 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     }
   }
   const itens = [...porFamiliaETipo.values()].sort((a, b) => {
+    if (a.numero !== undefined || b.numero !== undefined) {
+      const dif = (a.numero ?? Number.MAX_SAFE_INTEGER) - (b.numero ?? Number.MAX_SAFE_INTEGER);
+      if (dif !== 0) return dif;
+    }
     const oa = ORDEM_LEGENDA.get(a.familiaId);
     const ob = ORDEM_LEGENDA.get(b.familiaId);
     if (oa !== undefined || ob !== undefined) {

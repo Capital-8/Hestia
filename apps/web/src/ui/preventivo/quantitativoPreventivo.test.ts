@@ -30,7 +30,7 @@ describe('quantitativo do preventivo: linhas e CSV', () => {
   it('CSV sai nos sete idiomas, com cabeçalho, linhas e total', () => {
     const pt = csvQuantitativoPreventivo(cena(), 'pt');
     expect(pt.split('\n')[0]).toBe('Nº;Item;Tipo;Quantidade;Unidade');
-    expect(pt).toContain('1;Extintor de pó químico;pqs6;1;un');
+    expect(pt).toContain('1;Extintor de pó químico;Extintor PQS 6 kg;1;un');
     expect(pt).toContain(';Total;;2;');
     const en = csvQuantitativoPreventivo(cena(), 'en');
     expect(en.split('\n')[0]).toBe('No.;Item;Type;Quantity;Unit');

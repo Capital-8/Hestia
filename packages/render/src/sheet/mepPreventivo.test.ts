@@ -47,7 +47,7 @@ describe('legenda numerada única e quantitativo do preventivo na prancha', () =
     const textos = mepSheetPartsOf(p, vp, view).texts.map((t) => t.text);
     expect(textos).toContain('Quantitativo do preventivo');
     expect(textos).toContain('Extintor de pó químico');
-    expect(textos).toContain('pqs6');
+    expect(textos).toContain('Extintor PQS 6 kg');
     expect(textos).toContain('2');
     expect(textos).toContain('SAÍDA → · Fotoluminescente · Simples · 300 × 150 mm');
     const en = mepSheetPartsOf(p, vp, view, 'en').texts.map((t) => t.text);

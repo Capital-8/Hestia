@@ -16,6 +16,7 @@ import {
   especificacaoDoEquipamento,
   legendaDaVista,
   itensLegendaPreventivo,
+  nomeDoTipoPreventivo,
   notasGeraisPreventivo,
   rotuloCampoEspecificacao,
   rotuloColunaNotasPreventivo,
@@ -30,6 +31,7 @@ import {
 } from '@hestia/model';
 import { simboloAtivoParaLegenda } from '@hestia/engine';
 import { desenharSimboloNaCaixa } from './simboloNaLegenda.ts';
+import { larguraTexto } from './preventivo/desenho.ts';
 import { fmtNumLang as fmtNum, t, type Lang } from '../i18n.ts';
 import { emptyParts, type SheetPoint, type SheetText, type ViewportParts } from './types.ts';
 
@@ -215,7 +217,7 @@ function conteudoMepTable(p: Project, view: Extract<SheetViewSource, { kind: 'me
         celulas: [
           { texto: l.numero === undefined ? '' : String(l.numero) },
           { texto: l.rotulo },
-          { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : l.tipoId },
+          { texto: l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang) },
           {
             texto: l.unidade === 'm'
               ? `${numero(p, l.quantidade, 1)} m`
@@ -308,6 +310,37 @@ function linha(out: ViewportParts, x0: number, x1: number, y: number, color = GR
   out.paths.push({ pts: [{ x: x0, y }, { x: x1, y }], closed: false, widthMm, color });
 }
 
+/**
+ * Texto de uma célula sempre dentro da coluna: alinha à esquerda ou à direita pela largura estimada e, se não couber,
+ * reduz o corpo antes de cortar com reticências. Devolve o texto já desenhado.
+ */
+function textoDaCelula(
+  out: ViewportParts,
+  xEsq: number,
+  xDir: number,
+  y: number,
+  valor: string,
+  tamanho: number,
+  cor: string,
+  direita: boolean,
+): void {
+  if (valor === '') return;
+  const disp = Math.max(0.2, xDir - xEsq - 2);
+  let textoFinal = valor;
+  let tam = tamanho;
+  const w0 = larguraTexto(textoFinal, tam);
+  if (w0 > disp) {
+    tam = Math.max(1.05, (tam * disp) / w0);
+    if (larguraTexto(textoFinal, tam) > disp) {
+      while (textoFinal.length > 1 && larguraTexto(`${textoFinal}…`, tam) > disp) textoFinal = textoFinal.slice(0, -1);
+      if (textoFinal.length < valor.length) textoFinal = `${textoFinal}…`;
+    }
+  }
+  const largura = larguraTexto(textoFinal, tam);
+  const x = direita ? xDir - 2 - largura : xEsq + 1;
+  out.texts.push({ at: { x, y }, text: textoFinal, sizeMm: tam, rotation: 0, center: false, color: cor });
+}
+
 /** Desenha a tabela na caixa da vista; as colunas usam as larguras pedidas (mm) e a última absorve a sobra. */
 function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: ConteudoTabela, lang: Lang): void {
   const x0 = vp.at.x + PAD_MM;
@@ -324,7 +357,7 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
     cx += w * escala;
   }
   const headY = yTop - TITLE_H_MM - 2;
-  conteudo.colunas.forEach((col, i) => out.texts.push(texto({ x: xs[i]! + 1, y: headY }, col, HEAD_MM, GREY)));
+  conteudo.colunas.forEach((col, i) => textoDaCelula(out, xs[i]!, xs[i + 1] ?? x1, headY, col, HEAD_MM, GREY, false));
   linha(out, x0, x1, headY - 2, INK);
   let y = headY - HEAD_H_MM;
   for (const l of conteudo.linhas) {
@@ -334,8 +367,7 @@ function desenharTabela(out: ViewportParts, vp: SheetViewport, conteudo: Conteud
     }
     l.celulas.forEach((c, i) => {
       const x = xs[i] ?? x0;
-      const direita = c.direita === true;
-      out.texts.push(texto({ x: direita ? (xs[i + 1] ?? x1) - 1 : x + 1, y: y - 1.6 }, c.texto, BODY_MM, INK, direita));
+      textoDaCelula(out, x, xs[i + 1] ?? x1, y - 1.6, c.texto, BODY_MM, INK, c.direita === true);
     });
     if (l.forte) linha(out, x0, x1, y - 0.8, INK);
     y -= ROW_H_MM;
