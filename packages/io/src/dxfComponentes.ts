@@ -1,4 +1,4 @@
-import { conjuntoSimbolosAtivo, ehFamiliaPlacaParametrica, isComponent, planGraphicsOf, type Component, type Id, type Project } from '@hestia/model';
+import { classeDoComponenteEletroduto, conjuntoSimbolosAtivo, ehFamiliaPlacaParametrica, isComponent, planGraphicsOf, type Component, type Id, type Project } from '@hestia/model';
 import { pegadaDoComponente, simbolosDoComponenteNoConjunto, type PrimitivoResolvido, type SimboloResolvido } from '@hestia/engine';
 import type { DxfPoint } from './dxf.ts';
 import type { DxfPolylineEntity, DxfTextEntity } from './dxfDoc.ts';
@@ -67,16 +67,18 @@ function escreverPrimitivo(
   t: TransformacaoComponente,
   rotacaoGraus: number,
   out: DxfComponentEntity[],
+  tracejado = false,
 ): void {
+  const dashed = tracejado ? { dashed: true } : {};
   switch (prim.tipo) {
     case 'linha': {
       const points = [pontoMundo(t, prim.de), pontoMundo(t, prim.ate)];
-      out.push({ kind: 'polyline', layer, points, closed: false, color: COMPONENT_COLOR });
+      out.push({ kind: 'polyline', layer, points, closed: false, color: COMPONENT_COLOR, ...dashed });
       return;
     }
     case 'polilinha': {
       const points = prim.pontos.map((q) => pontoMundo(t, q));
-      out.push({ kind: 'polyline', layer, points, closed: prim.fechada, color: COMPONENT_COLOR });
+      out.push({ kind: 'polyline', layer, points, closed: prim.fechada, color: COMPONENT_COLOR, ...dashed });
       return;
     }
     case 'circulo': {
@@ -86,12 +88,12 @@ function escreverPrimitivo(
         const local: [number, number] = [prim.centro[0] + prim.raio * Math.cos(a), prim.centro[1] + prim.raio * Math.sin(a)];
         points.push(pontoMundo(t, local));
       }
-      out.push({ kind: 'polyline', layer, points, closed: true, color: COMPONENT_COLOR });
+      out.push({ kind: 'polyline', layer, points, closed: true, color: COMPONENT_COLOR, ...dashed });
       return;
     }
     case 'arco': {
       const points = pontosDoArco(prim.centro, prim.raio, prim.inicioRad, prim.fimRad).map((q) => pontoMundo(t, q));
-      out.push({ kind: 'polyline', layer, points, closed: false, color: COMPONENT_COLOR });
+      out.push({ kind: 'polyline', layer, points, closed: false, color: COMPONENT_COLOR, ...dashed });
       return;
     }
     case 'mascara': {
@@ -132,11 +134,11 @@ function escreverPrimitivo(
   }
 }
 
-function entidadesDoSimbolo(simbolos: readonly SimboloResolvido[], comp: Component, layer: string, out: DxfComponentEntity[]): void {
+function entidadesDoSimbolo(simbolos: readonly SimboloResolvido[], comp: Component, layer: string, out: DxfComponentEntity[], tracejado = false): void {
   const t = transformacaoDe(comp);
   const rotacaoGraus = (comp.rotation * 180) / Math.PI;
   for (const s of simbolos) {
-    for (const prim of s.primitivos) escreverPrimitivo(prim, layer, t, rotacaoGraus, out);
+    for (const prim of s.primitivos) escreverPrimitivo(prim, layer, t, rotacaoGraus, out, tracejado);
   }
 }
 
@@ -164,6 +166,8 @@ export function dxfComponentEntities(p: Project, levelId: Id, layer = DXF_LAYER_
   const conjunto = conjuntoSimbolosAtivo(p);
   const escala = escalaDaPlanta(p, levelId);
   for (const comp of components) {
+    const familia = p.componentFamilies?.[comp.familyId];
+    const tracejado = classeDoComponenteEletroduto(comp, familia) === 'piso';
     const resolvidos = simbolosDoComponenteNoConjunto(p, comp, conjunto, escala);
     const visiveis = (resolvidos ?? []).filter((s) => s.vistas.includes('planta') && s.plano === 'xy');
     const substitui = visiveis.some((s) => s.substituiGeometria);
@@ -171,11 +175,11 @@ export function dxfComponentEntities(p: Project, levelId: Id, layer = DXF_LAYER_
       for (const poly of pegadaDoComponente(p, comp)) {
         for (const ring of poly) {
           if (ring.length < 3) continue;
-          out.push({ kind: 'polyline', layer, points: ring.map(pointOf), closed: true, color: COMPONENT_COLOR });
+          out.push({ kind: 'polyline', layer, points: ring.map(pointOf), closed: true, color: COMPONENT_COLOR, ...(tracejado ? { dashed: true } : {}) });
         }
       }
     }
-    if (visiveis.length > 0) entidadesDoSimbolo(visiveis, comp, layer, out);
+    if (visiveis.length > 0) entidadesDoSimbolo(visiveis, comp, layer, out, tracejado);
   }
   return out;
 }
