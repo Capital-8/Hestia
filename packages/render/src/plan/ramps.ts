@@ -125,7 +125,7 @@ export function rampFills(
         const at = labelPoint(rampFootprint(r));
         if (at) simboloPisoAntiderrapanteOps(out, at, classe, paint, scale, { x: 0, y: -8 }, {
           elemento: el,
-          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, p.lang ?? 'pt'),
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, p.lang ?? 'pt', el.id),
           theme,
           lang: p.lang ?? 'pt',
         });

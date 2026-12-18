@@ -50,8 +50,9 @@ describe('piso antiderrapante no modelo', () => {
     expect(idsPisoAntiderrapante(p, 'lv_1')).toEqual([]);
     expect(ITEM_LEGENDA_PISO_ANTIDERRAPANTE).toEqual({ familiaId: 'piso_antiderrapante', rotulo: 'Piso antiderrapante', simbolo: 'PAI' });
     const itens = itensLegendaPreventivo(p, { levelId: 'lv_0', lang: 'pt' });
-    expect(itens).toHaveLength(1);
-    expect(itens[0]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, simbolo: 'PAI', quantidade: 3, componentes: ['sala', 'esc', 'ram'] });
+    expect(itens).toHaveLength(3);
+    expect(itens.map((i) => [i.numero, i.tipoId, i.quantidade])).toEqual([[1, 'Classe 1', 1], [2, 'Classe 2', 1], [3, 'Classe 3', 1]]);
+    expect(itens[0]).toMatchObject({ numero: 1, familiaId: FAMILIA_PISO_ANTIDERRAPANTE, simbolo: 'PAI', rotulo: 'Piso antiderrapante · Classe 1', componentes: ['ram'] });
     expect(legendaIncendioDaVista(p, 'lv_0').at(-1)).toEqual(ITEM_LEGENDA_PISO_ANTIDERRAPANTE);
     expect(legendaIncendioDaVista(p, 'lv_1')).toHaveLength(21);
   });
@@ -66,7 +67,7 @@ describe('piso antiderrapante no modelo', () => {
     expect(unidadesPisoAntiderrapante(3, 'pt')).toBe('3 un');
     expect(unidadesPisoAntiderrapante(3, 'en')).toBe('3 pcs');
     const en = itensLegendaPreventivo(cena(), { levelId: 'lv_0', lang: 'en' })[0]!;
-    expect(en.rotulo).toBe('Anti-slip floor');
+    expect(en.rotulo).toBe('Anti-slip floor · Classe 1');
   });
 
   it('sem marcação a legenda não muda', () => {

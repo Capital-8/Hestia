@@ -24,11 +24,14 @@ export function antiSlipDxfOf(
 ): PisoDxf {
   const antiSlip: PisoDxf = [];
   const mPorMm = vg.escala / 1000;
-  const numeroPiso = itensLegendaPreventivo(p, { levelId, lang: p.lang ?? 'pt' }).find((i) => i.familiaId === FAMILIA_PISO_ANTIDERRAPANTE)?.numero;
+  const itensPiso = itensLegendaPreventivo(p, { levelId, lang: p.lang ?? 'pt' }).filter((i) => i.familiaId === FAMILIA_PISO_ANTIDERRAPANTE);
+  const numeroPorClasse = new Map(itensPiso.filter((i) => i.tipoId !== undefined).map((i) => [i.tipoId!, i.numero] as const));
+  const primeiroNumeroPiso = itensPiso[0]?.numero;
   const marcarPai = (base: { x: number; y: number } | null, classe: string, dyMm: number): void => {
     if (!base) return;
     const at = { x: base.x, y: base.y + dyMm * mPorMm };
     const radius = 2.8 * mPorMm;
+    const numeroPiso = numeroPorClasse.get(classe.trim()) ?? primeiroNumeroPiso;
     let chamada: NonNullable<PisoDxf[number]['chamada']> | undefined;
     if (numeroPiso !== undefined) {
       const ancora = { x: at.x + radius * Math.SQRT1_2, y: at.y - radius * Math.SQRT1_2 };

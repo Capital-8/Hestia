@@ -67,7 +67,7 @@ describe('preventivo: planta, prancha, PDF, DXF e CSV iguais à tela', () => {
     expect(texts).toContain('Legenda de incêndio');
     expect(texts).toContain('Extintor de pó químico');
     expect(texts).toContain('Quantitativo do preventivo');
-    expect(texts).toContain('pqs6');
+    expect(texts).toContain('Extintor PQS 6 kg');
 
     const pdf = textOf(exportSheetsPdf([pdfSheetOf(list)], 'Casa'));
     expect(pdf).toContain('NI: 30 lx');

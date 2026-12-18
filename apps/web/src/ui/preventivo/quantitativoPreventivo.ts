@@ -1,4 +1,4 @@
-import { unidadesPisoAntiderrapante, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
+import { nomeDoTipoPreventivo, unidadesPisoAntiderrapante, type Lang, type LinhaQuantitativoPreventivo, type Project } from '@hestia/model';
 import { linhasQuantitativoPreventivoCompleto } from '@hestia/engine';
 import { I18N } from '../../editor/i18n.ts';
 
@@ -37,7 +37,7 @@ export function csvQuantitativoPreventivo(p: Project, lang: Lang = 'pt'): string
     return [
       l.numero === undefined ? '' : String(l.numero),
       l.rotulo,
-      l.unidade === 'm' || l.unidade === 'm2' ? (l.unidade === 'm' ? 'm' : l.tipoId) : l.tipoId === 'combinacao' ? '' : l.tipoId,
+      l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(p, l.familiaId, l.tipoId, lang),
       numeroCsv(l.quantidade),
       unidade,
     ].map(campoCsv).join(';');

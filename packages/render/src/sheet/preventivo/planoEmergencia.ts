@@ -1,5 +1,5 @@
 import { portasDoNivel, rotasDoNivel, pontosDaRotaEmMetros } from '@hestia/engine';
-import type { Component, Id, Project, SheetViewport } from '@hestia/model';
+import type { Component, Id, Project, SheetViewport, SheetViewSource } from '@hestia/model';
 import type { Vec2 } from '@hestia/geom';
 import type { Lang } from '../../i18n.ts';
 import { levelBox } from '../../plan/molduraDoNivel.ts';
@@ -19,6 +19,25 @@ import { tp, type ChaveTextoPreventivo } from './textos.ts';
 
 /** Largura da legenda (mm de papel). */
 export const LEGENDA_LARGURA = 58;
+const FOLGA_PLANTA_MM = 30;
+const FRACAO_MAXIMA_LEGENDA = 0.38;
+
+/**
+ * Tamanho da caixa (mm de papel) do plano de emergência na escala dada: planta do nível com a folga de 30 mm mais a
+ * legenda à direita, com a mesma largura que `planoEmergenciaPartsOf` reserva (58 mm ou até 38% da caixa em folhas
+ * estreitas). É o mesmo cálculo da inserção e do desenho; sem geometria no nível, null.
+ */
+export function planoEmergenciaContentMm(p: Project, view: Extract<SheetViewSource, { kind: 'planoEmergencia' }>, scale: number): { w: number; h: number } | null {
+  const box = levelBox(p, view.levelId);
+  if (!box) return null;
+  const mmPerM = 1000 / scale;
+  const larguraPlanta = Math.max(0, box.maxX - box.minX - 1) * mmPerM;
+  const alturaPlanta = Math.max(0, box.maxY - box.minY - 1) * mmPerM;
+  const baseW = larguraPlanta + FOLGA_PLANTA_MM;
+  const larguraComLegenda = baseW + LEGENDA_LARGURA;
+  const w = 0.38 * larguraComLegenda >= LEGENDA_LARGURA ? larguraComLegenda : baseW / (1 - FRACAO_MAXIMA_LEGENDA);
+  return { w, h: alturaPlanta + FOLGA_PLANTA_MM };
+}
 /** Lado do pictograma na planta e na legenda (mm de papel). */
 const LADO = 4.4;
 const ALTURA_LINHA = 7.2;
@@ -199,7 +218,7 @@ export function planoEmergenciaPartsOf(p: Project, vp: SheetViewport, lang: Lang
   const { levelId, planId } = vp.view;
   const aquiId = vp.view.aquiId !== undefined && p.elements[vp.view.aquiId] !== undefined ? vp.view.aquiId : undefined;
   if (!p.levels.some((l) => l.id === levelId)) return emptyParts();
-  const legenda = Math.min(LEGENDA_LARGURA, vp.size.w * 0.38);
+  const legenda = Math.min(LEGENDA_LARGURA, vp.size.w * FRACAO_MAXIMA_LEGENDA);
   const vpPlano: SheetViewport = {
     ...vp,
     size: { w: vp.size.w - legenda, h: vp.size.h },

@@ -430,7 +430,7 @@ export function stairFills(
         const at = labelPoint(planFootprint(s));
         if (at) simboloPisoAntiderrapanteOps(out, at, classe, paint, scale, { x: 0, y: -8 }, {
           elemento: el,
-          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, lang),
+          numero: numeroLegendaPisoAntiderrapante(p, el.levelId, lang, el.id),
           theme,
           lang,
         });

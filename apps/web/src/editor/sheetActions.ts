@@ -1,5 +1,5 @@
 import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, levelBox, mepSheetSizeMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -131,6 +131,9 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
   const tamanhoDaVista = (): { w: number; h: number } => {
     if (view.kind === 'areaPlan') return areaPlanSheetSize(store.project, view.planId, vpScale);
     if (view.kind === 'plan' || view.kind === 'section') return fitSizeMm(store.project, view, vpScale, 15) ?? defaultViewSize(s, view);
+    if (view.kind === 'familyDetail') return familyDetailContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
+    if (view.kind === 'detalhePreventivo') return detalhePreventivoContentMm(store.project, view, vpScale);
+    if (view.kind === 'planoEmergencia') return planoEmergenciaContentMm(store.project, view, vpScale) ?? defaultViewSize(s, view);
     if (view.kind === 'mepLegend' || view.kind === 'loadSchedule' || view.kind === 'mepTable' || view.kind === 'preventivoTable' || view.kind === 'preventivoNotes') {
       const t = mepSheetSizeMm(store.project, view);
       if (t) return t;
@@ -138,6 +141,12 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     if (view.kind === 'scheduleTable') return scheduleTableSizeMm(store.project, view, 'pt');
     if (view.kind === 'sheetList') return sheetListSizeMm(store.project, 'pt');
     if (view.kind === 'areaTable' && view.scope === 'levels') return areaTableLevelsSizeMm(store.project, view);
+    if (view.kind === 'tabelaDimensionamentoHidraulico') return { w: 180, h: 130 };
+    if (view.kind === 'unifilar') {
+      const k = 50 / vpScale;
+      return { w: 160 * k, h: 110 * k };
+    }
+    if (view.kind === 'areaTable') return { w: 120, h: 120 };
     return defaultViewSize(s, view);
   };
   let size = tamanhoDaVista();
@@ -146,11 +155,32 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     vpScale = Math.max(10, Math.round(scale * k));
     size = tamanhoDaVista();
   }
-  // A primeira vista de uma prancha vazia entra centrada na área útil (não no canto inferior esquerdo) quando quem chama
-  // pede; o caminho antigo (sem `centre`) mantém o primeiro lugar livre para não quebrar o encaixe em lote.
-  const at = centre && s.viewports.length === 0
-    ? { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) }
-    : freeSpot(s, size, stampBoxOf(store.project, s));
+  const stamp = stampBoxOf(store.project, s);
+  if (!(size.w <= inner.x1 - inner.x0 + 1e-6 && size.h <= inner.y1 - inner.y0 + 1e-6)) {
+    throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1 }));
+  }
+  let at: { x: number; y: number };
+  if (centre && s.viewports.length === 0) {
+    at = { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) };
+  } else {
+    // Primeiro lugar livre com 10 mm de afastamento das vistas existentes e sem tocar o carimbo; sem lugar, recusa.
+    const spacing = 10;
+    const obstacles = s.viewports.map((v) => ({
+      ...v,
+      at: { x: v.at.x - spacing, y: v.at.y - spacing },
+      size: { w: v.size.w + spacing * 2, h: v.size.h + spacing * 2 },
+    }));
+    const spot = freeSpot({ ...s, viewports: obstacles }, size, stamp);
+    const rect: Rect = { x: spot.x, y: spot.y, w: size.w, h: size.h };
+    const fits = spot.x >= inner.x0 - 1e-6
+      && spot.y >= inner.y0 - 1e-6
+      && spot.x + size.w <= inner.x1 + 1e-6
+      && spot.y + size.h <= inner.y1 + 1e-6
+      && !overlaps(rect, stamp)
+      && !obstacles.some((o) => overlaps(rect, { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h }));
+    if (!fits) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1 }));
+    at = spot;
+  }
   const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };
   store.exec({ type: 'addViewport', sheetId, viewport: vp }, t(lang, 'cvs_undo_add_view'));
   return vp.id;

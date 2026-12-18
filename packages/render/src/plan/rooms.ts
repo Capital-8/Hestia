@@ -117,7 +117,7 @@ export function roomOps(
         const simboloAt = room.labelPosition ?? at ?? room.point;
         simboloPisoAntiderrapanteOps(out, simboloAt, classe, paint, scale, { x: 0, y: -5.5 }, {
           elemento: room,
-          numero: numeroLegendaPisoAntiderrapante(p, levelId, lang),
+          numero: numeroLegendaPisoAntiderrapante(p, levelId, lang, room.id),
           theme,
           lang,
         });

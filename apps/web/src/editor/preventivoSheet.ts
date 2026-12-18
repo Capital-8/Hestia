@@ -1,5 +1,6 @@
 import { projectSheets, sheetOf, type Id, type ProjectStore } from '@hestia/model';
-import { addSheetAction, addViewAction } from './sheetActions.ts';
+import { addSheetAction } from './sheetActions.ts';
+import { addViewsAction } from './sheetInsert.ts';
 
 /*
  * Coloca o quantitativo do preventivo na prancha ativa (ou na primeira prancha do projeto); sem prancha, cria uma nova.
@@ -15,6 +16,6 @@ export function colocarQuantitativoPreventivoNaPrancha(store: ProjectStore, shee
   const atual = sheetIdAtual && sheetOf(store.project, sheetIdAtual) ? sheetIdAtual : projectSheets(store.project).at(-1)?.id;
   const criouPrancha = atual === undefined;
   const sheetId = atual ?? addSheetAction(store);
-  const viewportId = addViewAction(store, sheetId, { kind: 'mepTable', table: 'incendio' }, 100);
+  const viewportId = addViewsAction(store, sheetId, [{ view: { kind: 'mepTable', table: 'incendio' }, scale: 100 }])[0] ?? '';
   return { sheetId, viewportId, criouPrancha };
 }

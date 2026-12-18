@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactElement } from 'react';
-import { unidadesPisoAntiderrapante } from '@hestia/model';
+import { nomeDoTipoPreventivo, unidadesPisoAntiderrapante } from '@hestia/model';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { entregarArquivo } from '../../editor/entregarArquivo.ts';
@@ -67,7 +67,7 @@ export function QuantitativoPreventivo(): ReactElement | null {
                 <tr key={`${l.familiaId}-${l.tipoId}-${l.chave ?? i}`}>
                   <td>{l.numero === undefined ? '' : l.numero}</td>
                   <td>{l.rotulo}</td>
-                  <td>{l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : l.tipoId}</td>
+                  <td>{l.unidade === 'm' ? 'm' : l.tipoId === 'combinacao' ? '' : nomeDoTipoPreventivo(project, l.familiaId, l.tipoId, lang)}</td>
                   <td className="num">
                     {String(l.quantidade).replace('.', ',')}
                     {l.unidade === 'm' ? ' m' : l.unidade === 'm2' ? ` m² · ${unidadesPisoAntiderrapante(l.unidades ?? 0, lang)}` : ''}

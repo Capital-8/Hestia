@@ -209,7 +209,9 @@ export function linhasQuantitativoPisoAntiderrapante(
   const rel = relatorioPisoAntiderrapante(p, opcoes.levelId);
   if (rel.linhas.length === 0) return [];
   const legenda = itensLegendaPreventivo(p, { ...opcoes, lang });
-  const numero = legenda.find((item) => item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE)?.numero;
+  const legendaPiso = legenda.filter((item) => item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE);
+  const numeroPorClasse = new Map(legendaPiso.filter((item) => item.tipoId !== undefined).map((item) => [item.tipoId!, item.numero] as const));
+  const numero = legendaPiso[0]?.numero;
   const grupos = new Map<string, { areaM2: number; unidades: number }>();
   for (const l of rel.linhas) {
     const g = grupos.get(l.classe);
@@ -222,15 +224,18 @@ export function linhasQuantitativoPisoAntiderrapante(
   }
   return [...grupos.entries()]
     .sort(([a], [b]) => a.localeCompare(b, 'pt', { numeric: true }))
-    .map(([classe, g]): LinhaQuantitativoPreventivo => ({
-      ...(numero === undefined ? {} : { numero }),
-      familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
-      tipoId: classe,
-      rotulo: rotuloPisoAntiderrapante(lang),
-      quantidade: Math.round(g.areaM2 * 100) / 100,
-      unidade: 'm2',
-      unidades: g.unidades,
-    }));
+    .map(([classe, g]): LinhaQuantitativoPreventivo => {
+      const numeroLinha = numeroPorClasse.get(classe) ?? numero;
+      return {
+        ...(numeroLinha === undefined ? {} : { numero: numeroLinha }),
+        familiaId: FAMILIA_PISO_ANTIDERRAPANTE,
+        tipoId: classe,
+        rotulo: rotuloPisoAntiderrapante(lang),
+        quantidade: Math.round(g.areaM2 * 100) / 100,
+        unidade: 'm2',
+        unidades: g.unidades,
+      };
+    });
 }
 
 /** Quantitativo do preventivo com o piso antiderrapante inserido antes do tubo (mesma numeração da legenda). */
@@ -244,7 +249,12 @@ export function linhasQuantitativoPreventivoCompleto(
   if (piso.length === 0) return base;
   const semTubo = base.filter((l) => l.unidade !== 'm');
   const tubo = base.filter((l) => l.unidade === 'm');
-  return [...semTubo, ...piso, ...tubo];
+  const numeradas = [...semTubo, ...piso].sort((a, b) => {
+    const da = a.numero ?? Number.MAX_SAFE_INTEGER;
+    const db = b.numero ?? Number.MAX_SAFE_INTEGER;
+    return da !== db ? da - db : 0;
+  });
+  return [...numeradas, ...tubo];
 }
 
 interface TextosCsvPiso {

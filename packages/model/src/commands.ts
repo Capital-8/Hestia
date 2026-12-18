@@ -620,6 +620,12 @@ export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
 let profundidadeComando = 0;
 
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
+  // Inserir um componente livre não altera paredes, cortinas embutidas nem peças hospedadas de outros: evitar a varredura
+  // do projeto inteiro em cada inserção (projeto grande continua instantâneo).
+  if (c.type === 'addComponent' && c.component.hospedeiro === undefined) {
+    applyCommandBase(p, c, lang);
+    return;
+  }
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
   // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
   const temPeca = temPecaHospedada(p);
