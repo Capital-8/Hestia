@@ -14,6 +14,7 @@ concurrency:
 
 jobs:
   verificar:
+    if: github.event.issue.pull_request == null
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -32,6 +33,8 @@ jobs:
         id: verificar
         if: steps.ler.outcome == 'success'
         continue-on-error: true
+        env:
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
         run: node scripts/verificar.mjs --zip "$ENVIO_DIR/pacote" --image "$ENVIO_DIR/imagem" --meta "$ENVIO_DIR/meta.json" --repo . --out "$ENVIO_DIR/resultado"
 
       - name: Comentar resultado

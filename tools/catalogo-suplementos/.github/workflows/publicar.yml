@@ -1,8 +1,8 @@
 name: Publicar suplemento aprovado
 
 on:
-  issues:
-    types: [labeled]
+  issue_comment:
+    types: [created]
 
 permissions:
   contents: write
@@ -14,20 +14,20 @@ concurrency:
 
 jobs:
   publicar:
-    if: github.event.label.name == 'aprovado' && github.event.sender.login == github.repository_owner
+    if: github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/aprovar ')
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Conferir quem aplicou a etiqueta
+      - name: Conferir dono do repositório
         env:
-          ATOR: ${{ github.event.sender.login }}
+          COMENTARIO_AUTOR: ${{ github.event.comment.user.login }}
           DONO: ${{ github.repository_owner }}
         run: |
-          if [ "$(printf '%s' "$ATOR" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$DONO" | tr '[:upper:]' '[:lower:]')" ]; then
-            printf '%s\n' 'Somente o dono do repositório pode publicar com a etiqueta aprovado.' >&2
+          if [ "$(printf '%s' "$COMENTARIO_AUTOR" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "$DONO" | tr '[:upper:]' '[:lower:]')" ]; then
+            printf '%s\n' 'Somente o dono do repositório pode aprovar e publicar.' >&2
             exit 1
           fi
+
+      - uses: actions/checkout@v4
 
       - name: Preparar pasta temporária
         run: echo "ENVIO_DIR=$RUNNER_TEMP/envio" >> "$GITHUB_ENV"
@@ -43,6 +43,9 @@ jobs:
         id: verificar
         if: steps.ler.outcome == 'success'
         continue-on-error: true
+        env:
+          ISSUE_AUTHOR: ${{ github.event.issue.user.login }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
         run: node scripts/verificar.mjs --zip "$ENVIO_DIR/pacote" --image "$ENVIO_DIR/imagem" --meta "$ENVIO_DIR/meta.json" --repo . --out "$ENVIO_DIR/resultado" --publicar
 
       - name: Registrar mudanças

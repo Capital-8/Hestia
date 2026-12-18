@@ -121,10 +121,13 @@ function fixture(over: { manifest?: Record<string, unknown>; meta?: Record<strin
   return { dir, zip, image, metaPath, repo, out: path.join(dir, 'saida') };
 }
 
-function rodarVerificar(f: ReturnType<typeof fixture>, extra: string[] = []): ReturnType<typeof spawnSync> {
+function rodarVerificar(f: ReturnType<typeof fixture>, extra: string[] = [], env: Record<string, string> = {}): ReturnType<typeof spawnSync> {
   return spawnSync(process.execPath, [VERIFICAR, '--zip', path.join(f.dir, 'pacote.zip'), '--image', path.join(f.dir, 'imagem.png'), '--meta', f.metaPath, '--repo', f.repo, '--out', f.out, ...extra], {
-    encoding: 'utf8', timeout: 30000,
+    encoding: 'utf8', timeout: 30000, env: { ...process.env, ...env },
   });
+}
+function sha12(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex').slice(0, 12);
 }
 function rodarLer(body: string): { dir: string; r: ReturnType<typeof spawnSync> } {
   const dir = temp();
@@ -176,7 +179,7 @@ describe('verificador do catálogo (Node, sem rede)', () => {
     const sha = createHash('sha256').update(f.zip).digest('hex');
     writeFileSync(path.join(f.repo, 'reviewed.json'), JSON.stringify({ formatVersion: 1, hashes: { [`${MANIFEST.id}@1.0.0`]: sha } }));
     writeFileSync(path.join(f.repo, 'bloqueados.json'), JSON.stringify({ formatVersion: 1, blocked: [{ id: 'dev.exemplo.mau', versions: ['1.0.0'], reason: 'falha' }] }));
-    const r = rodarVerificar(f, ['--publicar']);
+    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     const catalogo = JSON.parse(readFileSync(path.join(f.repo, 'catalogo.json'), 'utf8')) as { entries: Array<{ badge: string }>; blocked: unknown[] };
     expect(catalogo.entries[0]!.badge).toBe('reviewed');
@@ -219,6 +222,34 @@ describe('verificador do catálogo (Node, sem rede)', () => {
 });
 
 describe('leitura segura da issue do formulário', () => {
+  it('aceita os anexos reais do GitHub (arquivo novo, arquivo antigo e img src sem aspas) e recusa outros caminhos ou hosts', () => {
+    const arquivoNovo = 'https://github.com/user-attachments/files/123456789/pacote-exemplo.zip';
+    const arquivoAntigo = 'https://github.com/dono/repo/files/987654321/pacote.zip';
+    const imagem = 'https://github.com/user-attachments/assets/123e4567-e89b-12d3-a456-426614174000';
+    const bodyImg = issueBody({ zip: arquivoNovo }).replace(
+      '![capa](https://github.com/user-attachments/assets/def-456)',
+      `<img width="200" alt="capa" src="${imagem}">`,
+    );
+    const rImg = rodarLer(bodyImg);
+    expect(rImg.r.status, `${rImg.r.stdout}\n${rImg.r.stderr}`).toBe(0);
+    expect(JSON.parse(readFileSync(path.join(rImg.dir, 'meta.json'), 'utf8'))).toEqual(META);
+
+    const rAntigo = rodarLer(issueBody({ zip: arquivoAntigo, image: imagem }));
+    expect(rAntigo.r.status, `${rAntigo.r.stdout}\n${rAntigo.r.stderr}`).toBe(0);
+
+    const rejeitados = [
+      issueBody({ zip: 'https://github.com/user-attachments/files/123456789/pacote.exe' }),
+      issueBody({ zip: 'https://github.com/user-attachments/files/abc/pacote.zip' }),
+      issueBody({ zip: 'https://raw.githubusercontent.com/user/repo/main/pacote.zip' }),
+      issueBody({ image: 'https://evil.example/user-attachments/assets/123e4567-e89b-12d3-a456-426614174000' }),
+      issueBody({ image: 'https://github.com/user-attachments/assets/abc-123/extra' }),
+    ];
+    for (const body of rejeitados) {
+      const r = rodarLer(body);
+      expect(r.r.status).toBe(1);
+    }
+  });
+
   it('lê os campos e aceita apenas endereços de anexo do próprio GitHub', () => {
     const ok = rodarLer(issueBody());
     expect(ok.r.status, `${ok.r.stdout}\n${ok.r.stderr}`).toBe(0);
@@ -231,5 +262,100 @@ describe('leitura segura da issue do formulário', () => {
     const unchecked = rodarLer(issueBody({ declared: false }));
     expect(unchecked.r.status).toBe(1);
     expect(readFileSync(path.join(unchecked.dir, 'resultado.md'), 'utf8')).toContain('Declaração');
+  });
+});
+
+
+describe('aprovação por comentário presa ao hash do pacote', () => {
+  it('termina o comentário da verificação com a linha exata /aprovar <12>', () => {
+    const f = fixture();
+    const r = rodarVerificar(f, [], { ISSUE_AUTHOR: 'alice' });
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const md = readFileSync(path.join(f.out, 'resultado.md'), 'utf8');
+    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha12(f.zip)}`);
+  });
+
+  it('recusa publicação sem aprovação ou com hash divergente e aceita comentário pelo ambiente', () => {
+    const f = fixture();
+    const errado = sha12(f.zip) === '000000000000' ? '111111111111' : '000000000000';
+    const sem = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice' });
+    expect(sem.status).toBe(1);
+    expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(false);
+
+    const divergente = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${errado}` });
+    expect(divergente.status).toBe(1);
+    expect(String(divergente.stderr)).toContain('aprovacao_hash');
+    expect(existsSync(path.join(f.repo, 'pacotes'))).toBe(false);
+
+    const invalido = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)} extra` });
+    expect(invalido.status).toBe(1);
+
+    const ok = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
+    expect(ok.status, `${ok.stdout}\n${ok.stderr}`).toBe(0);
+    expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(true);
+  });
+
+  it('guarda o login do GitHub do evento na ficha, nunca o autor do formulário', () => {
+    const f = fixture();
+    const r = rodarVerificar(f, ['--publicar', '--aprovar', `/aprovar ${sha12(f.zip)}`], { ISSUE_AUTHOR: 'alice-dev' });
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const ficha = JSON.parse(readFileSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin?: string; author?: string };
+    expect(ficha.githubLogin).toBe('alice-dev');
+    expect(ficha.author).toBe('Fulana');
+    expect(readFileSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.md`), 'utf8')).toContain('@alice-dev');
+  });
+});
+
+describe('dono do plugin e atualização de versão', () => {
+  function publicarInicial(): ReturnType<typeof fixture> {
+    const f = fixture();
+    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    return f;
+  }
+  function atualizar(version: string, repo: string): ReturnType<typeof fixture> {
+    const f = fixture({ manifest: { ...MANIFEST, version }, meta: { ...META, version } });
+    return { ...f, repo };
+  }
+
+  it('avisa em destaque outro login e só publica com trocar-autor', () => {
+    const f1 = publicarInicial();
+    const f2 = atualizar('1.0.1', f1.repo);
+    const rv = rodarVerificar(f2, [], { ISSUE_AUTHOR: 'bob' });
+    expect(rv.status, `${rv.stdout}\n${rv.stderr}`).toBe(0);
+    const md = readFileSync(path.join(f2.out, 'resultado.md'), 'utf8');
+    expect(md).toContain('ATENÇÃO');
+    expect(md).toContain('@alice');
+    expect(md).toContain('@bob');
+    expect(md).toContain('trocar-autor');
+    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha12(f2.zip)} trocar-autor`);
+
+    const semTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha12(f2.zip)}` });
+    expect(semTrocar.status).toBe(1);
+    expect(String(semTrocar.stderr)).toContain('autor_diferente');
+    const fichaAntes = JSON.parse(readFileSync(path.join(f1.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin: string; version: string };
+    expect(fichaAntes).toMatchObject({ githubLogin: 'alice', version: '1.0.0' });
+
+    const comTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha12(f2.zip)} trocar-autor` });
+    expect(comTrocar.status, `${comTrocar.stdout}\n${comTrocar.stderr}`).toBe(0);
+    const fichaDepois = JSON.parse(readFileSync(path.join(f1.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin: string; version: string };
+    expect(fichaDepois).toMatchObject({ githubLogin: 'bob', version: '1.0.1' });
+  });
+
+  it('recusa versão igual ou menor que a publicada', () => {
+    const f1 = publicarInicial();
+    const igual = atualizar('1.0.0', f1.repo);
+    const rIgual = rodarVerificar(igual, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(igual.zip)}` });
+    expect(rIgual.status).toBe(1);
+    expect(String(rIgual.stderr)).toContain('versao_publicada');
+
+    const menor = atualizar('0.9.0', f1.repo);
+    const rMenor = rodarVerificar(menor, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(menor.zip)}` });
+    expect(rMenor.status).toBe(1);
+    expect(String(rMenor.stderr)).toContain('versao_publicada');
+
+    const maior = atualizar('1.0.1', f1.repo);
+    const rMaior = rodarVerificar(maior, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(maior.zip)}` });
+    expect(rMaior.status, `${rMaior.stdout}\n${rMaior.stderr}`).toBe(0);
   });
 });

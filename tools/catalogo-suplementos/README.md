@@ -15,8 +15,10 @@ SHA-256 code in the index before the installer opens it.
 3. O Hestia valida o pacote com o mesmo validador do instalador, preenche o formulário e gera uma cópia `.zip` do
    pacote. O formulário do repositório não aceita a extensão `.hestiapkg`; arraste a cópia `.zip` para o campo de anexo.
 4. Envie o formulário. A verificação automática comenta o resultado na issue com a ficha, as permissões pedidas, os
-   usos sensíveis e o SHA-256.
-5. O catálogo só é publicado quando o dono do repositório aplica a etiqueta **aprovado** na issue.
+   usos sensíveis e o SHA-256. O comentário termina com a linha exata `/aprovar <12 primeiros caracteres do SHA-256>`.
+5. O catálogo só é publicado quando o dono do repositório comenta `/aprovar <12 primeiros caracteres do SHA-256>`
+   (o hash do pacote baixado é conferido de novo na publicação). Para trocar o autor de um id já publicado, o dono
+   precisa usar `/aprovar <hash> trocar-autor`; a versão nova precisa ser maior que a publicada.
 
 1. Build a valid `.hestiapkg` package of your add-in (with `manifest.json` at its root).
 2. Open Hestia › Add-Ins › Manage add-ins › **Catalog** › **Submit my add-in…**.
@@ -24,8 +26,10 @@ SHA-256 code in the index before the installer opens it.
    package. The repository form does not accept the `.hestiapkg` extension; drag the `.zip` copy into the attachment
    field.
 4. Submit the form. Automatic verification comments the result on the issue with the record, requested permissions,
-   sensitive uses and SHA-256.
-5. The catalog is published only when the repository owner applies the **aprovado** label to the issue.
+   sensitive uses and SHA-256. The comment ends with the exact line `/aprovar <first 12 characters of SHA-256>`.
+5. The catalog is published only when the repository owner comments `/aprovar <first 12 characters of SHA-256>` (the
+   downloaded package hash is checked again on publication). To change the author of an already published id, the
+   owner must use `/aprovar <hash> trocar-autor`; the new version must be higher than the published one.
 
 ## Regras / Rules
 
@@ -43,6 +47,12 @@ SHA-256 code in the index before the installer opens it.
   500 KB.
 - O verificador nunca executa nem importa o código do pacote; ele recusa caminhos fora da pasta e compressão abusiva.
   / The verifier never runs or imports the package code; it rejects paths outside the folder and abusive compression.
+- A ficha publicada guarda o login do GitHub de quem abriu a issue (vindo do evento, nunca do formulário). Atualizar
+  um id existente com outro login mostra aviso em destaque na verificação e é recusado na publicação, salvo
+  `/aprovar <hash> trocar-autor`. Versão igual ou menor que a publicada é recusada. / The published record stores the
+  GitHub login of who opened the issue (from the event, never from the form). Updating an existing id from another
+  login shows a prominent warning on verification and is refused on publication unless `/aprovar <hash> trocar-autor`
+  is used. A version equal to or lower than the published one is refused.
 - A lista `bloqueados.json` (id, versões e motivo) aparece no aplicativo como aviso para quem já tem o suplemento
   instalado; a pessoa decide se desativa ou remove, e nada é apagado automaticamente. / The `bloqueados.json` list
   (id, versions and reason) is shown in the application as a warning to people who already have the add-in installed;
@@ -67,7 +77,9 @@ SHA-256 code in the index before the installer opens it.
 - `imagens/` — imagens de capa publicadas. / Published cover images.
 - `scripts/verificar.mjs` — valida o anexo, gera a ficha e o catálogo, e publica os arquivos quando chamado com
   `--publicar`. / Validates the attachment, generates the record and catalog, and publishes files with `--publicar`.
-- `.github/workflows/verificar.yml` — comenta o resultado em toda abertura ou edição da issue. /
-  Comments the result on every issue open or edit.
-- `.github/workflows/publicar.yml` — publica somente quando o dono aplica a etiqueta `aprovado`. /
-  Publishes only when the owner applies the `aprovado` label.
+- `.github/workflows/verificar.yml` — comenta o resultado em toda abertura ou edição da issue, com a linha exata de
+  aprovação. / Comments the result on every issue open or edit, with the exact approval line.
+- `.github/workflows/publicar.yml` — publica somente quando o dono do repositório comenta `/aprovar <hash>` na issue
+  (ignora pull requests e textos de comentário/issue só entram por variável de ambiente). /
+  Publishes only when the repository owner comments `/aprovar <hash>` on the issue (ignores pull requests and comment/issue
+  text only enters through environment variables).
