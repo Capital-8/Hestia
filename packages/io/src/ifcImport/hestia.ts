@@ -42,6 +42,9 @@ export interface HestiaProjectData {
   sectionGraphics?: Project['sectionGraphics'];
   /** `Project.render` portátil (D-R-IFC): sem `output.dir`; ausente = não inventa. */
   render?: Project['render'];
+  /** Especificações e notas gerais do preventivo (0.3.0): voltam do pset sem entidade IFC. */
+  preventivoEspecificacoes?: Project['preventivoEspecificacoes'];
+  preventivoNotasGerais?: Project['preventivoNotasGerais'];
 }
 
 /** Elemento com pset privado: id STEP do produto e registro nativo. */
@@ -186,6 +189,10 @@ function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
   if (sectionGraphics) data.sectionGraphics = sectionGraphics;
   const render = parseJson<Project['render']>(values.get('RenderJSON'));
   if (render) data.render = render;
+  const preventivoEspecificacoes = parseJson<Project['preventivoEspecificacoes']>(values.get('PreventivoEspecificacoesJSON'));
+  if (preventivoEspecificacoes && typeof preventivoEspecificacoes === 'object' && !Array.isArray(preventivoEspecificacoes)) data.preventivoEspecificacoes = preventivoEspecificacoes;
+  const preventivoNotasGerais = parseJson<Project['preventivoNotasGerais']>(values.get('PreventivoNotasGeraisJSON'));
+  if (Array.isArray(preventivoNotasGerais) && preventivoNotasGerais.every((x) => typeof x === 'string')) data.preventivoNotasGerais = preventivoNotasGerais;
   return data;
 }
 
@@ -227,6 +234,8 @@ export function applyHestiaProject(p: Project, data: HestiaProjectData | null): 
   if (data.view3d) p.view3d = data.view3d;
   if (data.sectionGraphics) p.sectionGraphics = data.sectionGraphics;
   if (data.render) p.render = portableRenderOf(data.render);
+  if (data.preventivoEspecificacoes) p.preventivoEspecificacoes = data.preventivoEspecificacoes;
+  if (data.preventivoNotasGerais !== undefined) p.preventivoNotasGerais = data.preventivoNotasGerais;
 }
 
 /**

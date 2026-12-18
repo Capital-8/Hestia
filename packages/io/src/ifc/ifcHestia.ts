@@ -188,6 +188,9 @@ function projectPset(sink: HestiaSink, p: Project, project: number): void {
     property(sink, 'SectionGraphicsJSON', longText(JSON.stringify(p.sectionGraphics ?? null))),
     // `Project.render` viaja no pset privado, sem `output.dir` (máquina). Ausente = não inventa.
     ...(p.render ? [property(sink, 'RenderJSON', longText(JSON.stringify(portableRenderOf(p.render))))] : []),
+    // Especificações e notas gerais do preventivo (0.3.0): dados de projeto sem entidade IFC própria.
+    ...(p.preventivoEspecificacoes && Object.keys(p.preventivoEspecificacoes).length > 0 ? [property(sink, 'PreventivoEspecificacoesJSON', longText(JSON.stringify(p.preventivoEspecificacoes)))] : []),
+    ...(Array.isArray(p.preventivoNotasGerais) ? [property(sink, 'PreventivoNotasGeraisJSON', longText(JSON.stringify(p.preventivoNotasGerais)))] : []),
   ];
   // Plantas de disciplina: a `PlanView` inteira (id, nível, nome, disciplina, gráficos, ocultação, tons e anotações).
   if (p.planViews && p.planViews.length > 0) props.push(property(sink, 'PlanViewsJSON', longText(JSON.stringify(p.planViews))));

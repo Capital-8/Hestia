@@ -49,6 +49,18 @@ export const PT_MEP029_INCENDIO = {
   m96_grade_titulo: 'Grade de chuveiros',
   m96_grade_ligar_rede: 'Ligar à rede',
   m96_grade_dica: 'Quando ligado, conecta os chuveiros criados à rede de incêndio mais próxima via rota automática.',
+  m96_detector_cobertura_botao: 'Cobertura dos detectores',
+  m96_detector_cobertura_dica: 'Círculos de alcance dos detectores de fumaça e temperatura nesta vista; clique de novo para desligar.',
+  m96_detector_cobertura_ligada: 'Cobertura dos detectores ligada nesta vista.',
+  m99_prev_espec_titulo: 'Especificações do preventivo',
+  m99_prev_espec_dica: 'Campos dos quadros de especificação por equipamento; os padrões são valores típicos de mercado (conferir).',
+  m99_prev_espec_vazio: 'Nenhum equipamento de alarme, detecção ou emergência usado no projeto.',
+  m99_prev_notas_titulo: 'Notas gerais do preventivo',
+  m99_prev_notas_dica: 'Linhas do quadro de notas gerais da prancha; edite ou acrescente conforme o projeto.',
+  m99_prev_notas_adicionar: 'Adicionar nota',
+  m99_prev_notas_remover: 'Remover nota',
+  m99_prev_notas_restaurar: 'Restaurar padrão',
+  m99_prev_notas_vazio: 'Nenhuma nota geral; o quadro sai vazio.',
 };
 
 export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -95,6 +107,18 @@ export const EN_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Sprinkler grid',
   m96_grade_ligar_rede: 'Connect to the network',
   m96_grade_dica: 'When enabled, connects placed sprinklers to the nearest fire pipe using automatic routing.',
+  m96_detector_cobertura_botao: 'Detector coverage',
+  m96_detector_cobertura_dica: 'Reach circles of smoke and heat detectors in this view; click again to turn off.',
+  m96_detector_cobertura_ligada: 'Detector coverage on in this view.',
+  m99_prev_espec_titulo: 'Fire protection specifications',
+  m99_prev_espec_dica: 'Fields of the per-equipment specification tables; defaults are typical market values (to check).',
+  m99_prev_espec_vazio: 'No alarm, detection or emergency equipment used in the project.',
+  m99_prev_notas_titulo: 'Fire protection general notes',
+  m99_prev_notas_dica: 'Lines of the general notes table on the sheet; edit or add as needed.',
+  m99_prev_notas_adicionar: 'Add note',
+  m99_prev_notas_remover: 'Remove note',
+  m99_prev_notas_restaurar: 'Restore default',
+  m99_prev_notas_vazio: 'No general notes; the table prints empty.',
 };
 
 export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -141,6 +165,18 @@ export const ES_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Cuadrícula de rociadores',
   m96_grade_ligar_rede: 'Conectar a la red',
   m96_grade_dica: 'Cuando está activado, conecta los rociadores creados a la red de incendio más próxima mediante ruta automática.',
+  m96_detector_cobertura_botao: 'Cobertura de detectores',
+  m96_detector_cobertura_dica: 'Círculos de alcance de los detectores de humo y temperatura en esta vista; pulse de nuevo para desactivar.',
+  m96_detector_cobertura_ligada: 'Cobertura de detectores activada en esta vista.',
+  m99_prev_espec_titulo: 'Especificaciones de protección contra incendios',
+  m99_prev_espec_dica: 'Campos de las tablas de especificación por equipo; los predeterminados son valores típicos de mercado (comprobar).',
+  m99_prev_espec_vazio: 'No hay equipos de alarma, detección o emergencia usados en el proyecto.',
+  m99_prev_notas_titulo: 'Notas generales de protección contra incendios',
+  m99_prev_notas_dica: 'Líneas de la tabla de notas generales de la lámina; edite o añada según el proyecto.',
+  m99_prev_notas_adicionar: 'Añadir nota',
+  m99_prev_notas_remover: 'Quitar nota',
+  m99_prev_notas_restaurar: 'Restaurar predeterminado',
+  m99_prev_notas_vazio: 'No hay notas generales; la tabla sale vacía.',
 };
 
 export const DE_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -187,6 +223,18 @@ export const DE_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Sprinklerraster',
   m96_grade_ligar_rede: 'Mit Netz verbinden',
   m96_grade_dica: 'Wenn aktiviert, verbindet es die erstellten Sprinkler über automatische Trassierung mit dem nächsten Brandschutznetz.',
+  m96_detector_cobertura_botao: 'Melderabdeckung',
+  m96_detector_cobertura_dica: 'Reichweitenkreise der Rauch- und Wärmemelder in dieser Ansicht; erneut klicken zum Ausschalten.',
+  m96_detector_cobertura_ligada: 'Melderabdeckung in dieser Ansicht eingeschaltet.',
+  m99_prev_espec_titulo: 'Brandschutzspezifikationen',
+  m99_prev_espec_dica: 'Felder der Spezifikationstabellen je Gerät; die Vorgaben sind marktübliche Werte (prüfen).',
+  m99_prev_espec_vazio: 'Keine Alarm-, Melde- oder Notlichtgeräte im Projekt verwendet.',
+  m99_prev_notas_titulo: 'Allgemeine Brandschutzhinweise',
+  m99_prev_notas_dica: 'Zeilen der Tabelle mit allgemeinen Hinweisen auf dem Blatt; nach Bedarf bearbeiten oder ergänzen.',
+  m99_prev_notas_adicionar: 'Hinweis hinzufügen',
+  m99_prev_notas_remover: 'Hinweis entfernen',
+  m99_prev_notas_restaurar: 'Vorgabe wiederherstellen',
+  m99_prev_notas_vazio: 'Keine allgemeinen Hinweise; die Tabelle bleibt leer.',
 };
 
 export const FR_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -233,6 +281,18 @@ export const FR_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Grille de sprinklers',
   m96_grade_ligar_rede: 'Raccorder au réseau',
   m96_grade_dica: 'Lorsqu’il est activé, raccorde les sprinklers créés au réseau incendie le plus proche par tracé automatique.',
+  m96_detector_cobertura_botao: 'Couverture des détecteurs',
+  m96_detector_cobertura_dica: 'Cercles de portée des détecteurs de fumée et de chaleur dans cette vue ; cliquez à nouveau pour désactiver.',
+  m96_detector_cobertura_ligada: 'Couverture des détecteurs activée dans cette vue.',
+  m99_prev_espec_titulo: 'Spécifications de protection incendie',
+  m99_prev_espec_dica: 'Champs des tableaux de spécification par équipement ; les valeurs par défaut sont typiques du marché (à vérifier).',
+  m99_prev_espec_vazio: 'Aucun équipement d’alarme, de détection ou de secours utilisé dans le projet.',
+  m99_prev_notas_titulo: 'Notes générales de protection incendie',
+  m99_prev_notas_dica: 'Lignes du tableau de notes générales de la feuille ; modifiez ou ajoutez selon le projet.',
+  m99_prev_notas_adicionar: 'Ajouter une note',
+  m99_prev_notas_remover: 'Supprimer la note',
+  m99_prev_notas_restaurar: 'Rétablir par défaut',
+  m99_prev_notas_vazio: 'Aucune note générale ; le tableau sort vide.',
 };
 
 export const IT_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -279,6 +339,18 @@ export const IT_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Griglia di sprinkler',
   m96_grade_ligar_rede: 'Collega alla rete',
   m96_grade_dica: 'Se attivo, collega gli sprinkler creati alla rete antincendio più vicina tramite tracciato automatico.',
+  m96_detector_cobertura_botao: 'Copertura dei rilevatori',
+  m96_detector_cobertura_dica: 'Cerchi di portata dei rilevatori di fumo e temperatura in questa vista; fai clic di nuovo per spegnere.',
+  m96_detector_cobertura_ligada: 'Copertura dei rilevatori attiva in questa vista.',
+  m99_prev_espec_titulo: 'Specifiche antincendio',
+  m99_prev_espec_dica: 'Campi delle tabelle di specifica per apparecchiatura; i valori predefiniti sono tipici di mercato (verificare).',
+  m99_prev_espec_vazio: 'Nessuna apparecchiatura di allarme, rilevazione o emergenza usata nel progetto.',
+  m99_prev_notas_titulo: 'Note generali antincendio',
+  m99_prev_notas_dica: 'Righe della tabella di note generali sul foglio; modifica o aggiungi secondo il progetto.',
+  m99_prev_notas_adicionar: 'Aggiungi nota',
+  m99_prev_notas_remover: 'Rimuovi nota',
+  m99_prev_notas_restaurar: 'Ripristina predefinito',
+  m99_prev_notas_vazio: 'Nessuna nota generale; la tabella esce vuota.',
 };
 
 export const PL_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string> = {
@@ -325,4 +397,16 @@ export const PL_MEP029_INCENDIO: Record<keyof typeof PT_MEP029_INCENDIO, string>
   m96_grade_titulo: 'Siatka tryskaczy',
   m96_grade_ligar_rede: 'Połącz z siecią',
   m96_grade_dica: 'Po włączeniu łączy utworzone tryskacze z najbliższą siecią przeciwpożarową automatyczną trasą.',
+  m96_detector_cobertura_botao: 'Zasięg czujek',
+  m96_detector_cobertura_dica: 'Okręgi zasięgu czujek dymu i temperatury w tym widoku; kliknij ponownie, aby wyłączyć.',
+  m96_detector_cobertura_ligada: 'Zasięg czujek włączony w tym widoku.',
+  m99_prev_espec_titulo: 'Specyfikacje przeciwpożarowe',
+  m99_prev_espec_dica: 'Pola tabel specyfikacji dla poszczególnych urządzeń; wartości domyślne to typowe wartości rynkowe (do sprawdzenia).',
+  m99_prev_espec_vazio: 'W projekcie nie użyto urządzeń alarmowych, detekcyjnych ani awaryjnych.',
+  m99_prev_notas_titulo: 'Ogólne uwagi przeciwpożarowe',
+  m99_prev_notas_dica: 'Wiersze tabeli ogólnych uwag na arkuszu; edytuj lub dodawaj zależnie od projektu.',
+  m99_prev_notas_adicionar: 'Dodaj uwagę',
+  m99_prev_notas_remover: 'Usuń uwagę',
+  m99_prev_notas_restaurar: 'Przywróć domyślne',
+  m99_prev_notas_vazio: 'Brak ogólnych uwag; tabela pozostaje pusta.',
 };

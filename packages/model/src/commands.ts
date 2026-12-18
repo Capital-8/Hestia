@@ -973,6 +973,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'updateRotaFuga':
     case 'removeRotaFuga':
     case 'setFiltroSistemaVista':
+    case 'setPreventivoEspecificacao':
+    case 'setPreventivoNotasGerais':
+    case 'setCoberturaPreventivaVista':
       applyMep029Command(p, c);
       break;
     case 'addGrid':

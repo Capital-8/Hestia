@@ -1,4 +1,4 @@
-import { LEGENDA_INCENDIO, combinacoesPlaca, isComponent, legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, type Project, type SheetViewSource } from '@hestia/model';
+import { LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, isComponent, legendaDaVista, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { t, type Lang } from './i18n.ts';
 import { planKey, viewKey } from './viewIdentity.ts';
@@ -39,6 +39,8 @@ export function chaveDaFonteDeVista(v: SheetViewSource): string | null {
   if (v.kind === 'mepLegend') return `legend:${v.levelId ?? ''}:${v.planId ?? ''}`;
   if (v.kind === 'loadSchedule') return `load:${v.quadroId ?? 'sem'}`;
   if (v.kind === 'mepTable') return `table:${v.table}`;
+  if (v.kind === 'preventivoTable') return `preventivo:${v.equipamento}`;
+  if (v.kind === 'preventivoNotes') return 'preventivo:notes';
   if (v.kind === 'areaTable') return 'sched:areas';
   if (v.kind === 'scheduleTable') return `sched:${v.table}`;
   if (v.kind === 'sheetList') return 'sched:sheetlist';
@@ -93,6 +95,17 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   }
   if (combinacoesPlaca(p).length > 0) {
     tabelas.push({ key: 'table:placas', label: t(lang, 'cvs_ins_table_plates'), view: { kind: 'mepTable', table: 'placas' } });
+  }
+  // Quadros de especificação e notas gerais do preventivo (0.3.0): um quadro por equipamento usado; as notas aparecem
+  // quando o projeto já tem preventivo (disciplina, equipamento de incêndio ou notas editadas). Projeto sem preventivo
+  // continua com a mesma lista de antes.
+  const equipamentos = equipamentosUsadosNoProjeto(p);
+  for (const eq of equipamentos) {
+    tabelas.push({ key: `preventivo:${eq}`, label: tituloQuadroEspecificacao(eq, lang), view: { kind: 'preventivoTable', equipamento: eq } });
+  }
+  const temIncendio = Object.values(p.elements).some((e) => e.kind === 'component' && e.familyId.startsWith('fam_inc_'));
+  if (equipamentos.length > 0 || temIncendio || p.preventivoNotasGerais !== undefined || temDisciplinaPreventivo(p)) {
+    tabelas.push({ key: 'preventivo:notes', label: tituloNotasGeraisPreventivo(lang), view: { kind: 'preventivoNotes' } });
   }
   // Tabelas e quadros do programa (D-1/D-8): listados quando há o que desenhar; a lista de desenhos aparece quando o
   // projeto já tem prancha (a capa). A área continua na vista própria `areaTable`.

@@ -1,7 +1,7 @@
-import { conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
-import { usePreventivoUi } from '../../preventivo/preventivoStore.ts';
+import { coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
+
 
 /*
  * Botões do painel Incêndio (fichas M94 a M98; cada ficha acrescenta o seu bloco ao FIM). Colocar equipamento é a colocação normal
@@ -54,7 +54,7 @@ export const incendioActions = {
     icon: 'eye',
     hint: t('Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.', 'Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.'),
     run: () => { mostrarCobertura('extintores'); },
-    pressed: () => usePreventivoUi.getState().cobertura === 'extintores',
+    pressed: () => coberturaLigadaNaVistaAtiva('extintores'),
   },
   incConferirExtintores: {
     label: t('Conferir extintores', 'Check extinguishers'),
@@ -84,7 +84,7 @@ export const incendioActions = {
     icon: 'eye',
     hint: t('Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.', 'Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.'),
     run: () => { mostrarCobertura('hidrantes'); },
-    pressed: () => usePreventivoUi.getState().cobertura === 'hidrantes',
+    pressed: () => coberturaLigadaNaVistaAtiva('hidrantes'),
   },
   incConferirHidrantes: {
     label: t('Conferir hidrantes', 'Check hydrants'),

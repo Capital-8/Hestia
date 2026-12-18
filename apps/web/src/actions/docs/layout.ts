@@ -33,6 +33,8 @@ const TAMANHO_PADRAO: Record<SheetViewSource['kind'], Tamanho> = {
   mepLegend: { w: 130, h: 60 },
   loadSchedule: { w: 230, h: 120 },
   mepTable: { w: 210, h: 140 },
+  preventivoTable: { w: 200, h: 60 },
+  preventivoNotes: { w: 200, h: 80 },
   tabelaDimensionamentoHidraulico: { w: 180, h: 130 },
   unifilar: { w: 160, h: 110 },
   section: { w: 180, h: 100 },

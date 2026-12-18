@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import type { Id, Project } from './types.ts';
 import { t as translate, type Lang } from './i18n.ts';
 import { paperMmValid, type SheetStampRef } from './stamp.ts';
+import type { EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
 
 /**
  * Pranchas (decisão 0022): folha de papel com moldura, carimbo e vistas (planta, corte ou 3D) em escala. Tudo em mm de
@@ -78,6 +79,10 @@ export type SheetViewSource =
   | { kind: 'loadSchedule'; quadroId?: Id | null }
   /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
   | { kind: 'mepTable'; table: 'eletrico' | 'hidraulico' | 'placas' }
+  /** Quadro de especificação de um equipamento do preventivo (0.3.0), com campos editáveis no projeto. */
+  | { kind: 'preventivoTable'; equipamento: EquipamentoEspecificacao }
+  /** Quadro de notas gerais do preventivo (0.3.0), editável no projeto. */
+  | { kind: 'preventivoNotes' }
   /** Tabela do dimensionamento hidráulico simplificado (frente c-dimens), em mm de papel; não depende de escala. */
   | { kind: 'tabelaDimensionamentoHidraulico' }
   /** Diagrama unifilar do quadro de cargas; `quadroId` ausente = quadro virtual "Sem quadro". */

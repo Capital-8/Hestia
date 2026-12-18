@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, type ReactElement } from 'react';
 import type { AvisoPreventivo } from '@hestia/engine';
-import type { ValidationIssue } from '@hestia/model';
+import { coberturaPreventivaDaVista, temCoberturaPreventivaNaVista, type ValidationIssue } from '@hestia/model';
+import { previasDeCoberturaDaVista } from '@hestia/render';
 import { editor, useProjectVersion } from '../../editor/controller.ts';
 import { goToIssue } from '../../editor/goToIssue.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { Aviso, Botao, Dica, Janela, Rodape, Vazio } from '../kit/index.ts';
-import { COBERTURAS_PREVENTIVO } from './coberturasPreventivo.ts';
 import { definirPreviasPreventivo, definirRotasPreventivo, fecharPainelPreventivo, usePreventivoUi, type EscopoPreventivo } from './preventivoStore.ts';
-import { aplicarSugestaoDePlacas, cancelarSugestaoDePlacas } from './preventivoAcoes.ts';
+import { aplicarSugestaoDePlacas, cancelarSugestaoDePlacas, coberturaLigadaNaVistaAtiva, mostrarCobertura } from './preventivoAcoes.ts';
 import { previasDasRotas } from './rotasNaPlanta.ts';
 import { textoDoAvisoPreventivo } from './preventivoTextos.ts';
 import { VERIFICADORES_PREVENTIVO } from './verificadoresPreventivo.ts';
@@ -24,22 +24,32 @@ import './preventivo.css';
 const ATRASO_COBERTURA_MS = 500;
 
 function useCoberturaPreventivo(): void {
-  const cobertura = usePreventivoUi((s) => s.cobertura);
   const levelId = useUi((s) => s.levelId);
+  const planKind = useUi((s) => s.planKind);
+  const planViewId = useUi((s) => s.planViewId);
+  const areaPlanId = useUi((s) => s.areaPlanId);
   const versao = useProjectVersion();
   const jaCalculou = useRef<string | null>(null);
   useEffect(() => {
-    if (cobertura === null) { jaCalculou.current = null; return undefined; }
+    if (planKind !== 'floor') { jaCalculou.current = null; definirPreviasPreventivo([], null, false); return undefined; }
+    const pid = planViewId ?? undefined;
+    const flags = coberturaPreventivaDaVista(editor.project, levelId, pid);
+    if (!temCoberturaPreventivaNaVista(editor.project, levelId, pid)) {
+      if (jaCalculou.current !== 'vazio') definirPreviasPreventivo([], null, false);
+      jaCalculou.current = 'vazio';
+      return undefined;
+    }
+    const chave = `${levelId}:${pid ?? ''}:${JSON.stringify(flags)}`;
     const calcular = (): void => {
-      const r = COBERTURAS_PREVENTIVO[cobertura](editor.project, levelId);
+      const r = previasDeCoberturaDaVista(editor.project, levelId, pid);
       definirPreviasPreventivo(r.previas, levelId, r.passoAumentado);
-      jaCalculou.current = `${cobertura}:${levelId}`;
+      jaCalculou.current = chave;
     };
-    const imediato = jaCalculou.current !== `${cobertura}:${levelId}`;
+    const imediato = jaCalculou.current !== chave;
     if (imediato) { calcular(); return undefined; }
     const id = setTimeout(calcular, ATRASO_COBERTURA_MS);
     return () => clearTimeout(id);
-  }, [cobertura, levelId, versao]);
+  }, [levelId, planKind, planViewId, areaPlanId, versao]);
 }
 
 /** Desenho das rotas de fuga do nível ativo (M98): recalcula depois de mudar a cena, sem botão de ligar. */
@@ -111,6 +121,14 @@ function Conferencia({ escopo }: { escopo: EscopoPreventivo }): ReactElement {
     <Janela id={`preventivo-${escopo}`} titulo={t(`m94_titulo_${escopo}`)} sub={nivel} tamanho="P" onFechar={fecharPainelPreventivo} rodape={<Rodape onFechar={fecharPainelPreventivo} />}>
       <Dica>{t('m94_aviso_responsavel')}</Dica>
       {escopo === 'hidrantes' ? <Dica>{t('m95_fora_escopo')}</Dica> : null}
+      {escopo === 'sprinklers' || escopo === 'alarme' ? (
+        <div className="prv-cob">
+          <Botao variante={coberturaLigadaNaVistaAtiva('detectores') ? 'primary' : undefined} onClick={() => mostrarCobertura('detectores')}>
+            {t('m96_detector_cobertura_botao')}
+          </Botao>
+          <Dica>{t('m96_detector_cobertura_dica')}</Dica>
+        </div>
+      ) : null}
       {passoAumentado ? <Aviso nivel="aviso">{t('m94_grade_grossa')}</Aviso> : null}
       {itens.length === 0 ? <Vazio>{t('m94_nenhum_aviso')}</Vazio> : (
         <>

@@ -9,3 +9,7 @@
 .notas-padrao { color: var(--fg-soft); white-space: nowrap; }
 .notas-alterada { background: var(--accent-soft); font-weight: 600; }
 .notas-nome { display: inline-flex; align-items: center; gap: 6px; }
+.notas-prev-eq { margin: 8px 0 12px; }
+.notas-prev-eq-tit { margin: 0 0 6px; font-size: 13px; }
+.notas-prev-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 12px; }
+.notas-prev-nota { display: flex; align-items: center; gap: 8px; margin: 4px 0; }

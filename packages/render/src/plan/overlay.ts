@@ -144,6 +144,8 @@ export function toneColor(tone: PreviewTone | undefined, theme: PlanTheme): stri
       return '#6b7280';
     case 'reached':
       return '#2563eb';
+    case 'detector':
+      return '#0891b2';
     case 'boundary':
       return theme.stairBoundary;
     case 'riser':
@@ -171,8 +173,13 @@ export function previewOverlay(items: PreviewItem[], theme: PlanTheme, highlight
         break;
       case 'polygon':
         if (it.tone === 'covered' || it.tone === 'uncovered' || it.tone === 'reached') {
-          // Cobertura do preventivo (M94): véu translúcido sem contorno, para pintar muitas células sem poluir a planta.
-          o.fills.push({ polygons: [[it.ring]], color: toneColor(it.tone, theme), alpha: 0.3 });
+          // Cobertura do preventivo (M94): véu translúcido sem contorno; a área sem cobertura sai hachurada por cima do papel.
+          const cor = toneColor(it.tone, theme);
+          if (it.hatch) {
+            o.fills.push({ polygons: [[it.ring]], color: cor, alpha: 0, hatch: { kind: it.hatch, color: cor, alpha: 0.85 } });
+          } else {
+            o.fills.push({ polygons: [[it.ring]], color: cor, alpha: 0.3 });
+          }
           break;
         }
         if (it.tone === 'tread') {
@@ -184,6 +191,15 @@ export function previewOverlay(items: PreviewItem[], theme: PlanTheme, highlight
         o.fills.push({ polygons: [[it.ring]], color: toneColor(it.tone, theme), alpha: 0.14 });
         o.strokes.push({ pts: it.ring, closed: true, widthPx: 1.5, color: toneColor(it.tone, theme), alpha: 0.95, dash: it.dashed ? [7, 5] : undefined });
         break;
+      case 'circle': {
+        const n = 64;
+        const pts = Array.from({ length: n }, (_, k) => {
+          const a = (2 * Math.PI * k) / n;
+          return { x: it.center.x + it.radius * Math.cos(a), y: it.center.y + it.radius * Math.sin(a) };
+        });
+        o.strokes.push({ pts, closed: true, widthPx: 1.5, color: toneColor(it.tone, theme), alpha: 0.9, dash: it.dashed ? [7, 5] : undefined });
+        break;
+      }
       case 'wallBand': {
         const ring = bandRing(it.a, it.b, it.thickness, it.sMid, it.sag);
         const arcAxis = arcFromSagitta(it.a, it.b, it.sag ?? 0);
