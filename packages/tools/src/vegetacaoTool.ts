@@ -2,12 +2,14 @@ import { dist, type Vec2 } from '@hestia/geom';
 import {
   isEspalhamento,
   isWall,
+  type Wall,
   makeEspalhamento,
   makePlanta,
   makeTrepadeira,
   type BorrachaEspalhamento,
   type Id,
   type ItemMisturaVegetacao,
+  type Project,
 } from '@hestia/model';
 import { plantasDoEspalhamento } from '@hestia/engine';
 import { ToolBase, makeId } from './base.ts';
@@ -223,6 +225,21 @@ export class PincelTool extends ToolBase {
  * Trepadeira: clique numa parede ou muro (planta ou 3D). A face é a do lado do clique. Cobertura, espessura, altura e
  * espécie vêm da barra; a folhagem contorna portas e janelas da parede.
  */
+/** Paredes do nível memoizadas por projeto: o hover da trepadeira não varre milhares de plantas do projeto a cada pixel. */
+const PAREDES_DO_NIVEL = new WeakMap<Project, Map<Id, Wall[]>>();
+function paredesDoNivel(p: Project, levelId: Id): Wall[] {
+  let porNivel = PAREDES_DO_NIVEL.get(p);
+  if (!porNivel) {
+    porNivel = new Map();
+    PAREDES_DO_NIVEL.set(p, porNivel);
+  }
+  const guardadas = porNivel.get(levelId);
+  if (guardadas) return guardadas;
+  const lista = Object.values(p.elements).filter((e): e is Wall => isWall(e) && e.levelId === levelId);
+  porNivel.set(levelId, lista);
+  return lista;
+}
+
 export class TrepadeiraTool extends ToolBase {
   readonly id = 'trepadeira';
   readonly label = 'Trepadeira';
@@ -242,8 +259,7 @@ export class TrepadeiraTool extends ToolBase {
     const proj = this.env.project();
     const alvo = p.hit3d ?? null;
     let melhor: { id: Id; d: number; lado: number } | null = null;
-    for (const e of Object.values(proj.elements)) {
-      if (!isWall(e) || e.levelId !== this.env.levelId()) continue;
+    for (const e of paredesDoNivel(proj, this.env.levelId())) {
       if (alvo && e.id !== alvo) continue;
       const dx = e.b.x - e.a.x;
       const dy = e.b.y - e.a.y;

@@ -1,14 +1,65 @@
-import { plantasDoProjeto } from '@hestia/engine';
+import { plantasDoProjeto, type PlantaDoProjeto } from '@hestia/engine';
 import { isEspalhamento, isTrepadeira, isWall, type Id, type Project } from '@hestia/model';
 import type { StrokeOp } from './types.ts';
 import type { FloorOps } from './floors.ts';
 import type { PlanTheme } from './types.ts';
 import { espessuraDeCorte, espessuraDeProjecao, type PlanPaint } from './style.ts';
 import { obterEspecieVegetacao } from '../vegetacao/catalogo.ts';
-import { simboloPlanta } from './vegetacaoSimbolo.ts';
+import { simboloPlanta, type SimboloPlantaGeom } from './vegetacaoSimbolo.ts';
 
 /** Acima disto, o espalhamento desenha só o contorno da área (milhares de símbolos não ajudam a leitura nem o quadro). */
 const LIMITE_SIMBOLOS = 2500;
+
+/**
+ * Geometria do símbolo em planta memoizada por planta: a mesma planta (objeto imutável do cache do engine) serve à
+ * geometria do nível, à seleção e ao hover sem refazer os anéis e a normalização. Mover/editar a planta cria outro
+ * objeto e refaz só aquele símbolo.
+ */
+const SIMBOLOS_DA_PLANTA = new WeakMap<PlantaDoProjeto, SimboloPlantaGeom>();
+
+function simboloDaPlanta(q: PlantaDoProjeto): SimboloPlantaGeom {
+  let g = SIMBOLOS_DA_PLANTA.get(q);
+  if (!g) {
+    g = simboloPlanta(obterEspecieVegetacao(q.especieId).simbolo2d, q.at, q.copa, q.giro, q.semente);
+    SIMBOLOS_DA_PLANTA.set(q, g);
+  }
+  return g;
+}
+
+interface OpsDaPlanta {
+  chave: string;
+  strokes: StrokeOp[];
+  fills: FloorOps['fills'];
+}
+
+/** Operações prontas do símbolo de uma planta para o estilo corrente: editar outra planta não refaz estes traços. */
+const OPS_DA_PLANTA = new WeakMap<PlantaDoProjeto, OpsDaPlanta>();
+
+function opsDaPlanta(
+  q: PlantaDoProjeto,
+  chave: string,
+  montar: () => { strokes: StrokeOp[]; fills: FloorOps['fills'] },
+): OpsDaPlanta {
+  const guardada = OPS_DA_PLANTA.get(q);
+  if (guardada && guardada.chave === chave) return guardada;
+  const ops = { chave, ...montar() };
+  OPS_DA_PLANTA.set(q, ops);
+  return ops;
+}
+
+/** Contorno de seleção/hover do símbolo (o primeiro anel), memoizado por planta e estilo do realce. */
+const SELECAO_DA_PLANTA = new WeakMap<PlantaDoProjeto, { chave: string; stroke: StrokeOp }>();
+
+function contornoSelecao(q: PlantaDoProjeto, widthPx: number, color: string): StrokeOp | null {
+  const chave = `${widthPx}|${color}`;
+  const guardado = SELECAO_DA_PLANTA.get(q);
+  if (guardado && guardado.chave === chave) return guardado.stroke;
+  const a = simboloDaPlanta(q).aneis[0];
+  if (!a) return null;
+  const stroke: StrokeOp = { pts: a, closed: true, widthPx, color, alpha: 0.95 };
+  SELECAO_DA_PLANTA.set(q, { chave, stroke });
+  return stroke;
+}
 
 /**
  * Vegetação em planta: um símbolo por planta (copa com o diâmetro real, tronco, folhas de palmeira, vaso), por espécie.
@@ -23,15 +74,21 @@ export function vegetacaoOps(p: Project, levelId: Id, hidden: ReadonlySet<Id> | 
   const todas = plantasDoProjeto(p, levelId, hidden);
   const desenhar = todas.length <= LIMITE_SIMBOLOS;
   if (desenhar) {
+    const chaveEstilo = `${paint.color ?? ''}|${paint.alpha}|${corte.widthPx}|${corte.papel?.mm ?? ''}|${corte.papel?.escala ?? ''}|${projecao.widthPx}|${projecao.papel?.mm ?? ''}|${projecao.papel?.escala ?? ''}`;
     for (const q of todas) {
       const sp = obterEspecieVegetacao(q.especieId);
-      const g = simboloPlanta(sp.simbolo2d, q.at, q.copa, q.giro, q.semente);
       const cor = paint.color ?? sp.corSimbolo2d;
-      for (const a of g.aneis) {
-        out.strokes.push({ pts: a, closed: true, ...corte, color: cor, alpha: 1 });
-      }
-      if (g.aneis[0]) out.fills.push({ polygons: [[g.aneis[0]]], color: cor, alpha: Math.max(0.12, paint.alpha * 0.22) });
-      for (const t of g.tracos) out.strokes.push({ pts: t, closed: false, ...projecao, color: cor, alpha: 0.9 });
+      const ops = opsDaPlanta(q, `${chaveEstilo}|${cor}`, () => {
+        const g = simboloDaPlanta(q);
+        const strokes: StrokeOp[] = [];
+        const fills: FloorOps['fills'] = [];
+        for (const a of g.aneis) strokes.push({ pts: a, closed: true, ...corte, color: cor, alpha: 1 });
+        if (g.aneis[0]) fills.push({ polygons: [[g.aneis[0]]], color: cor, alpha: Math.max(0.12, paint.alpha * 0.22) });
+        for (const t of g.tracos) strokes.push({ pts: t, closed: false, ...projecao, color: cor, alpha: 0.9 });
+        return { strokes, fills };
+      });
+      for (const f of ops.fills) out.fills.push(f);
+      for (const st of ops.strokes) out.strokes.push(st);
     }
   }
   // Contorno da área dos espalhamentos: região e cerca desenham a linha; a pincelada, o traço central.
@@ -69,11 +126,12 @@ export function vegetacaoSelectionOps(p: Project, levelId: Id, selection: readon
   const ids = new Set<Id>([...selection, ...(hover ? [hover] : [])]);
   if (ids.size === 0) return [];
   const out: StrokeOp[] = [];
+  const ehSelecionado = new Set(selection);
   for (const q of plantasDoProjeto(p, levelId, hidden)) {
     const dono = q.origem === 'espalhamento' ? q.id.split('#')[0]! : q.id;
     if (!ids.has(dono)) continue;
-    const g = simboloPlanta(obterEspecieVegetacao(q.especieId).simbolo2d, q.at, q.copa, q.giro, q.semente);
-    for (const a of g.aneis.slice(0, 1)) out.push({ pts: a, closed: true, widthPx: selection.includes(dono) ? 2.4 : 1.6, color: theme.select, alpha: 0.95 });
+    const st = contornoSelecao(q, ehSelecionado.has(dono) ? 2.4 : 1.6, theme.select);
+    if (st) out.push(st);
   }
   for (const t of Object.values(p.elements)) {
     if (!isTrepadeira(t) || t.levelId !== levelId || !ids.has(t.id)) continue;

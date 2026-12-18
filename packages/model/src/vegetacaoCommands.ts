@@ -158,3 +158,9 @@ export function transformEspalhamento(e: Espalhamento, t: Transform): Espalhamen
     borrachas: e.borrachas.map((b) => ({ ...b, at: applyTransform(t, b.at) })),
   };
 }
+
+/** A trepadeira segue a parede hospedeira; no espelho, troca de face para ficar do mesmo lado físico da parede. */
+export function transformTrepadeira(t: Trepadeira, transform: Transform): Trepadeira {
+  if (transform.kind !== 'mirror') return t;
+  return { ...t, face: t.face === 'a' ? 'b' : 'a' };
+}

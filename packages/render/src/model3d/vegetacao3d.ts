@@ -13,27 +13,54 @@ import { gerarMalhaVegetacao, type GeometriaMalhaVegetacao, type SlotVegetacao }
 
 const LIMITE_LOD_ALTO = 400;
 
-/** Assinatura barata da vegetação do projeto: muda só com plantas, espalhamentos, trepadeiras, visibilidade ou o que as afeta. */
-export function assinaturaVegetacao(p: Project, ocultos: ReadonlySet<Id>): string {
-  const partes: string[] = [];
-  for (const e of Object.values(p.elements)) {
-    if (isPlanta(e) || isEspalhamento(e) || isTrepadeira(e)) {
-      if (ocultos.has(e.id)) continue;
-      partes.push(JSON.stringify(e));
-      // Trepadeira depende da parede, das esquadrias; espalhamento, das construções do nível: entram pelo nível e pela contagem.
-    }
+/**
+ * Identidade estável por objeto imutável (elemento do projeto com compartilhamento estrutural): a assinatura da
+ * vegetação compara referências em O(elementos), sem `JSON.stringify` de milhares de plantas a cada atualização.
+ */
+const REFERENCIA = new WeakMap<object, number>();
+let proximaReferencia = 1;
+function refDe(o: object): number {
+  let r = REFERENCIA.get(o);
+  if (r === undefined) {
+    r = proximaReferencia++;
+    REFERENCIA.set(o, r);
   }
-  if (partes.length === 0) return '';
-  const construcao = Object.values(p.elements)
-    .filter((e) => e.kind === 'wall' || e.kind === 'door' || e.kind === 'window' || e.kind === 'floor' || e.kind === 'slab' || e.kind === 'pool')
-    .map((e) => JSON.stringify(e));
-  return `${partes.sort().join('|')}#${construcao.length}#${hash(construcao.join('|'))}`;
+  return r;
 }
 
-function hash(s: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
-  return h;
+const CACHE_ASSINATURA = new WeakMap<Project, { ocultos: ReadonlySet<Id> | undefined; assinatura: string }>();
+
+function misturar(h: number, n: number): number {
+  return (Math.imul(h ^ (n & 0xffff), 16777619) ^ (n >>> 16)) >>> 0;
+}
+
+/** Assinatura barata da vegetação do projeto: muda só com plantas, espalhamentos, trepadeiras, visibilidade ou o que as afeta. */
+export function assinaturaVegetacao(p: Project, ocultos: ReadonlySet<Id>): string {
+  const guardada = CACHE_ASSINATURA.get(p);
+  if (guardada && guardada.ocultos === ocultos) return guardada.assinatura;
+  let hVegetacao = 2166136261;
+  let nVegetacao = 0;
+  for (const e of Object.values(p.elements)) {
+    if (!(isPlanta(e) || isEspalhamento(e) || isTrepadeira(e))) continue;
+    if (ocultos.has(e.id)) continue;
+    hVegetacao = misturar(hVegetacao, refDe(e));
+    nVegetacao += 1;
+    // Trepadeira depende da parede, das esquadrias; espalhamento, das construções do nível: entram pela contagem/hash.
+  }
+  if (nVegetacao === 0) {
+    CACHE_ASSINATURA.set(p, { ocultos, assinatura: '' });
+    return '';
+  }
+  let hConstrucao = 2166136261;
+  let nConstrucao = 0;
+  for (const e of Object.values(p.elements)) {
+    if (e.kind !== 'wall' && e.kind !== 'door' && e.kind !== 'window' && e.kind !== 'floor' && e.kind !== 'slab' && e.kind !== 'pool') continue;
+    hConstrucao = misturar(hConstrucao, refDe(e));
+    nConstrucao += 1;
+  }
+  const assinatura = `${nVegetacao}:${hVegetacao}#${nConstrucao}:${hConstrucao}`;
+  CACHE_ASSINATURA.set(p, { ocultos, assinatura });
+  return assinatura;
 }
 
 function geometriaThree(g: GeometriaMalhaVegetacao): THREE.BufferGeometry {

@@ -9,7 +9,7 @@ import { t as translate, type Lang } from './i18n.ts';
 
 /** Deslocamento calculado pelo Alinhar. `nada` = já alinhado; `erro` = recusa com a explicação em português. */
 export type AlignSolution =
-  | { kind: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id; d: Vec2; distance: number }
+  | { kind: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'planta' | 'espalhamento' | 'trepadeira'; id: Id; d: Vec2; distance: number }
   | { kind: 'ponta'; wallId: Id; end: 'a' | 'b'; to: Vec2; distance: number }
   | { kind: 'pontaViga'; beamId: Id; end: 'a' | 'b'; to: Vec2; distance: number }
   | { kind: 'abertura'; openingId: Id; offset: number; distance: number }
@@ -61,6 +61,12 @@ export function solveAlign(ref: AlignLine, feature: AlignFeature, project: Proje
   const move = feature.move;
   if (move.policy === 'nenhum' && isGuardaCorpo(project.elements[feature.ownerId])) return { kind: 'erro', mensagem: translate(lang, 'tl_msg_railing_hosted_locked') };
   if (move.policy === 'nenhum') return { kind: 'erro', mensagem: translate(lang, 'tl_msg_align_feature_ref_only') };
+
+  if (move.policy === 'ponto') {
+    const d = perpendicularDelta(move.point, ref);
+    if (Math.hypot(d.x, d.y) < EPS) return { kind: 'nada' };
+    return { kind: 'transladar', target: move.target, id: move.id, d, distance: Math.hypot(d.x, d.y) };
+  }
 
   if (move.policy === 'transladar') {
     if (!parallel(feature.line.d, ref.d)) {

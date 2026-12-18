@@ -4,7 +4,7 @@ import { ceilingOutline, frameOfWall, normalAt, pointAt, tangentAt, toLocal, typ
 import { t as translate, type Lang } from './i18n.ts';
 import {
   areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isBrise,
-  isCeiling, isColumn, isFloor, isFooting, isGuardaCorpo, isRoof, isSlab, levelRoomSeparators, openingsOfWall, openingType,
+  isCeiling, isColumn, isEspalhamento, isFloor, isFooting, isGuardaCorpo, isPlanta, isRoof, isSlab, isTrepadeira, isWall, levelRoomSeparators, openingsOfWall, openingType,
   planAnnotationsOf, projectGrids, wallsOfPlan, type Id, type Project, type StairCurve,
 } from '@hestia/model';
 import type { EdgeRef } from './ringEdge.ts';
@@ -49,7 +49,10 @@ export type AlignKind =
   | 'faceViga'
   | 'extremidadeViga'
   | 'eixoSapata'
-  | 'faceSapata';
+  | 'faceSapata'
+  | 'centroPlanta'
+  | 'bordaEspalhamento'
+  | 'eixoVegetacao';
 
 /** Reta de referência: um ponto e uma direção (unitária). */
 export interface AlignLine {
@@ -63,7 +66,8 @@ export interface AlignLine {
  * vizinhos acompanham); `esboco` move a linha do esboço; `nenhum` serve só como referência.
  */
 export type AlignMove =
-  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote'; id: Id }
+  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'planta' | 'espalhamento' | 'trepadeira'; id: Id }
+  | { policy: 'ponto'; target: 'planta'; id: Id; point: Vec2 }
   | { policy: 'ponta'; wallId: Id; end: 'a' | 'b' }
   | { policy: 'pontaViga'; beamId: Id; end: 'a' | 'b' }
   | { policy: 'abertura'; openingId: Id; hostId: Id; anchor: 'inicio' | 'fim' | 'centro'; width: number }
@@ -506,6 +510,41 @@ export function footingFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, 
   return footingsOnLevel(p, levelId).filter(isFooting).flatMap((f) => buildFootingFeatures(p, f, at, mpp, hidden, lang));
 }
 
+/**
+ * Feições de vegetação (0.3.0): a planta oferece o centro (política de ponto, encosta em qualquer reta de referência);
+ * o espalhamento e a trepadeira oferecem os segmentos do traçado/parede (translada como o brise; a trepadeira leva a
+ * parede hospedeira junto pelo comando `transform`).
+ */
+function vegetacaoFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!('levelId' in e) || e.levelId !== levelId || hidden?.has(e.id)) continue;
+    if (isPlanta(e)) {
+      const d = dist(at, e.at);
+      if (d > Math.max(e.copa / 2, tol)) continue;
+      out.push(feature(`${e.id}:centro`, 'centroPlanta', translate(lang, 'tl_af_planta'), e.id, line(e.at, { x: 1, y: 0 }), { policy: 'ponto', target: 'planta', id: e.id, point: e.at }, d));
+    } else if (isEspalhamento(e)) {
+      const segs: Array<[Vec2, Vec2, string]> = [];
+      for (let i = 1; i < e.tracado.length; i++) segs.push([e.tracado[i - 1]!, e.tracado[i]!, String(i)]);
+      if (e.forma === 'regiao' && e.tracado.length > 2) segs.push([e.tracado[e.tracado.length - 1]!, e.tracado[0]!, 'fim']);
+      for (const [a, b, tag] of segs) {
+        if (degenerate(a, b)) continue;
+        const d = segmentDistance(at, a, b);
+        if (d > tol) continue;
+        out.push(feature(`${e.id}:veg:${tag}`, 'bordaEspalhamento', translate(lang, 'tl_af_espalhamento'), e.id, line(a, sub(b, a)), { policy: 'transladar', target: 'espalhamento', id: e.id }, d, { a, b }));
+      }
+    } else if (isTrepadeira(e)) {
+      const w = p.elements[e.hostId];
+      if (!isWall(w) || degenerate(w.a, w.b)) continue;
+      const d = segmentDistance(at, w.a, w.b);
+      if (d > tol) continue;
+      out.push(feature(`${e.id}:veg`, 'eixoVegetacao', translate(lang, 'tl_af_trepadeira'), e.id, line(w.a, sub(w.b, w.a)), { policy: 'transladar', target: 'trepadeira', id: e.id }, d, { a: w.a, b: w.b }));
+    }
+  }
+  return out;
+}
+
 export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   // Um predicado de captura vira o conjunto de ocultos uma vez: as funções internas já filtram por conjunto.
   if (q.captura) {
@@ -530,6 +569,7 @@ export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   out.push(...beamFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...footingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...massFeatures(q.project, q.levelId, q.at, q.metersPerPixel, TOL_PX, q.hidden));
+  out.push(...vegetacaoFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   if (q.referenceOnly) out.push(...referenceLineFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.planId));
   out.push(...draftFeatures(q.draft, q.at, q.metersPerPixel));
   return out.filter((f) => !top?.drop.has(f.key)).sort((a, b) => a.distance - b.distance);

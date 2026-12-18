@@ -99,9 +99,9 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
     alinhar: null,
     motivo: 'TODO: o móvel importado move, gira, espelha e copia pelo `transform` (Mover, Girar, Espelhar, Copiar, Matriz), cola por Ctrl+C/Ctrl+V (o bloco viaja no buffer) e se edita nas Propriedades; o Alinhar não tem linhas dele.',
   },
-  planta: { mover: 'selectedVegetacao', colar: null, alinhar: null, motivo: 'TODO: a planta ainda não entra no Colar (clipboard.ts) nem no Alinhar (alignFeatures.ts); move, gira, espelha e copia pela transformação comum.' },
-  espalhamento: { mover: 'selectedVegetacao', colar: null, alinhar: null, motivo: 'TODO: o espalhamento ainda não entra no Colar (clipboard.ts) nem no Alinhar (alignFeatures.ts); move, gira, espelha e copia pela transformação comum.' },
-  trepadeira: { mover: null, colar: null, alinhar: null, motivo: 'TODO: a trepadeira segue a parede hospedeira e ainda não entra em Mover/Copiar/Colar/Alinhar.' },
+  planta: { mover: 'selectedVegetacao', colar: 'plantas', alinhar: 'vegetacaoFeatures' },
+  espalhamento: { mover: 'selectedVegetacao', colar: 'espalhamentos', alinhar: 'vegetacaoFeatures' },
+  trepadeira: { mover: 'selectedVegetacao', colar: 'trepadeiras', alinhar: 'vegetacaoFeatures' },
 };
 
 /**
@@ -264,6 +264,7 @@ describe('contrato: todo kind de elemento está classificado nas ferramentas de 
         furniture: 'transformFurniture',
         planta: 'transformPlanta',
         espalhamento: 'transformEspalhamento',
+        trepadeira: 'transformTrepadeira',
       }[kind];
       expect(guarda, `${kind}: falta o símbolo do comando transform no teste-guarda`).toBeDefined();
       expect(cmd, `${kind}: o comando transform não trata este kind`).toContain(guarda!);
