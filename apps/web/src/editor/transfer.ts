@@ -7,7 +7,7 @@ import { useUi } from './state.ts';
 import { annotationIdsOfType, annotationTypeOf, selectedAnnotations } from './viewAnnotations.ts';
 
 /** Ordem canônica de exibição/seleção das categorias coladas (a mesma do motor). */
-const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'railings', 'brises', 'masses', 'components'];
+const PASTE_ORDER: readonly (keyof PasteIds)[] = ['walls', 'openings', 'floors', 'slabs', 'ceilings', 'roofs', 'stairs', 'ramps', 'rooms', 'generics', 'cad', 'columns', 'beams', 'footings', 'railings', 'brises', 'masses', 'components', 'plantas', 'espalhamentos', 'trepadeiras'];
 
 /** Achata os ids de um nível na ordem canônica. */
 const idsOfPaste = (ids: PasteIds): Id[] => PASTE_ORDER.flatMap((key) => ids[key]);
@@ -30,6 +30,9 @@ const counts = (c: ClipBuffer): Counts => ({
   railings: c.railings?.length ?? 0,
   brises: c.brises?.length ?? 0,
   masses: c.masses?.length ?? 0,
+  plantas: c.plantas?.length ?? 0,
+  espalhamentos: c.espalhamentos?.length ?? 0,
+  trepadeiras: c.trepadeiras?.length ?? 0,
 });
 
 /** Contagem por categoria do que foi copiado ou colado. */
@@ -50,6 +53,9 @@ interface Counts {
   railings: number;
   brises: number;
   masses: number;
+  plantas: number;
+  espalhamentos: number;
+  trepadeiras: number;
 }
 
 /** Chaves do singular/plural de cada categoria na frase de cópia (a massa entra na frase desde a ficha U2). */
@@ -70,6 +76,9 @@ const COUNT_KEYS: Record<keyof Counts, readonly [keyof Dict, keyof Dict]> = {
   railings: ['edc_count_railing_one', 'edc_count_railing_many'],
   brises: ['edc_count_brise_one', 'edc_count_brise_many'],
   masses: ['edc_count_mass_one', 'edc_count_mass_many'],
+  plantas: ['edc_count_planta_one', 'edc_count_planta_many'],
+  espalhamentos: ['edc_count_espalhamento_one', 'edc_count_espalhamento_many'],
+  trepadeiras: ['edc_count_trepadeira_one', 'edc_count_trepadeira_many'],
 };
 
 /** "2 paredes, 1 piso, 1 laje e 1 escada": frase do status para o que foi copiado ou colado. */
@@ -103,6 +112,9 @@ function originLevelIdsOf(c: ClipBuffer): Id[] {
     ...(c.railings ?? []),
     ...(c.brises ?? []),
     ...(c.masses ?? []),
+    ...(c.plantas ?? []),
+    ...(c.espalhamentos ?? []),
+    ...(c.trepadeiras ?? []),
   ];
   return [...new Set(elements.map((e) => e.levelId))];
 }
@@ -126,7 +138,10 @@ function elementCountOf(c: ClipBuffer): number {
     (c.footings?.length ?? 0) +
     (c.railings?.length ?? 0) +
     (c.brises?.length ?? 0) +
-    (c.masses?.length ?? 0)
+    (c.masses?.length ?? 0) +
+    (c.plantas?.length ?? 0) +
+    (c.espalhamentos?.length ?? 0) +
+    (c.trepadeiras?.length ?? 0)
   );
 }
 
@@ -214,8 +229,11 @@ export class Transfer {
       railings: r.railingIds.length,
       brises: r.briseIds.length,
       masses: r.massIds.length,
+      plantas: r.plantaIds.length,
+      espalhamentos: r.espalhamentoIds.length,
+      trepadeiras: r.trepadeiraIds.length,
     };
-    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.railingIds, ...r.briseIds, ...r.massIds];
+    const ids = [...r.wallIds, ...r.openingIds, ...r.floorIds, ...r.slabIds, ...r.ceilingIds, ...r.roofIds, ...r.stairIds, ...r.rampIds, ...r.roomIds, ...r.genericIds, ...r.cadIds, ...r.columnIds, ...r.beamIds, ...r.footingIds, ...r.railingIds, ...r.briseIds, ...r.massIds, ...r.plantaIds, ...r.espalhamentoIds, ...r.trepadeiraIds];
     useUi.setState({ selection: ids, status: { key: 'edc_pasted_in_place', args: { description: describe(pasted, lang) } } });
     return true;
   }

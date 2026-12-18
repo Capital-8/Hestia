@@ -40,6 +40,10 @@ export interface PasteIds {
   terrains: Id[];
   terrainRegions: Id[];
   lots: Id[];
+  /** Vegetação colada (0.3.0). */
+  plantas: Id[];
+  espalhamentos: Id[];
+  trepadeiras: Id[];
 }
 
 /**

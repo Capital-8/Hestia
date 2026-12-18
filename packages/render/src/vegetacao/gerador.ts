@@ -171,6 +171,10 @@ function buildLod(
   }
 }
 
+/** Memória curta das malhas geradas (a mesma espécie/LOD não é reconstruída a cada atualização da cena). */
+const MALHAS = new Map<string, MalhaVegetacaoCompleta>();
+const MALHAS_MAX = 16;
+
 export function gerarMalhaVegetacao(opts: OpcoesGeracaoVegetacao): MalhaVegetacaoCompleta {
   const sp = obterEspecieVegetacao(opts.especieId);
   const idade: IdadeVegetacao = opts.idade ?? 'adulta';
@@ -179,8 +183,15 @@ export function gerarMalhaVegetacao(opts: OpcoesGeracaoVegetacao): MalhaVegetaca
   const diametroCopaM = Math.max(0.25, opts.diametroCopaM ?? sp.diametroCopaM * f.scaleCopa * (alturaM / (sp.alturaPadraoM * f.scaleH)));
   const variacao = Math.abs(Math.floor(opts.variacao ?? 0)) % 3;
   const floracao = opts.floracao ?? 1.0;
-
-  return {
+  const chave = `${sp.id}|${idade}|${alturaM}|${diametroCopaM}|${variacao}|${floracao}`;
+  const guardada = MALHAS.get(chave);
+  if (guardada) {
+    // LRU simples: renova a posição da entrada usada.
+    MALHAS.delete(chave);
+    MALHAS.set(chave, guardada);
+    return guardada;
+  }
+  const malha: MalhaVegetacaoCompleta = {
     especieId: sp.id,
     variacao,
     idade,
@@ -190,4 +201,10 @@ export function gerarMalhaVegetacao(opts: OpcoesGeracaoVegetacao): MalhaVegetaca
     lod1: buildLod(sp, alturaM, diametroCopaM, variacao, 1, floracao),
     lod2: buildLod(sp, alturaM, diametroCopaM, variacao, 2, floracao),
   };
+  MALHAS.set(chave, malha);
+  if (MALHAS.size > MALHAS_MAX) {
+    const primeira = MALHAS.keys().next().value;
+    if (primeira !== undefined) MALHAS.delete(primeira);
+  }
+  return malha;
 }

@@ -2,7 +2,7 @@ import { add, applyTransform, dist, dot, norm, openingSymbolPaths, perp, sub, ty
 import { frameOfWall, openingGeometry } from '@hestia/engine';
 import {
   beamPolygon, brisePecasMundo, columnPolygon, findBeamType, findColumnType, findFootingType, footingPolygon, isBeam, isBrise, isEspalhamento, isPlanta, isCad, isColumn,
-  isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isWall,
+  isFloor, isFooting, isFurniture, isLot, isMass, isOpening, isRamp, isRoof, isRoom, isSlab, isStair, isTerrain, isTerrainRegion, isTrepadeira, isWall,
   mapaDeIdsDeGuardaCorpos, newId,
   sectionLabelOf, sectionPath, viewIdsIn, viewTransformCommands, type Command, type Id, type Project,
 } from '@hestia/model';
@@ -37,11 +37,22 @@ export const selectedOpenings = (p: Project, ids: Id[]): Id[] => ids.filter((id)
 export const selectedFurnitures = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isFurniture(p.elements[id]));
 export const selectedCads = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isCad(p.elements[id]));
 export const selectedBrises = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isBrise(p.elements[id]));
-/** Plantas e espalhamentos (movem, giram, espelham e copiam); a trepadeira segue a parede e não move sozinha. */
-export const selectedVegetacao = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isPlanta(p.elements[id]) || isEspalhamento(p.elements[id]));
+/** Plantas, espalhamentos e trepadeiras (movem, giram, espelham, copiam e entram na matriz/alinhar). */
+export const selectedVegetacao = (p: Project, ids: Id[]): Id[] => ids.filter((id) => isPlanta(p.elements[id]) || isEspalhamento(p.elements[id]) || isTrepadeira(p.elements[id]));
+/** Paredes hospedeiras das trepadeiras selecionadas (a trepadeira acompanha a parede em qualquer transformação). */
+const hospedeirasDeTrepadeira = (p: Project, ids: Id[]): Id[] => {
+  const out: Id[] = [];
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (!isTrepadeira(e) || !isWall(p.elements[e.hostId]) || ids.includes(e.hostId) || out.includes(e.hostId)) continue;
+    out.push(e.hostId);
+  }
+  return out;
+};
 /** Paredes, pisos, lajes, telhados, massas, terreno (com as suas regiões; a região sozinha também), lote e CAD: o que o comando 'transform' move, gira, espelha e copia (aberturas seguem o anfitrião). */
 export const selectedMovables = (p: Project, ids: Id[]): Id[] => [
   ...selectedWalls(p, ids),
+  ...hospedeirasDeTrepadeira(p, ids),
   ...selectedFloors(p, ids),
   ...selectedSlabs(p, ids),
   ...selectedRoofs(p, ids),
@@ -111,6 +122,7 @@ export function makeIdMap(p: Project, ids: Id[]): Record<Id, Id> {
     else if (isBrise(e)) map[id] = newId('br');
     else if (isPlanta(e)) map[id] = newId('pl');
     else if (isEspalhamento(e)) map[id] = newId('es');
+    else if (isTrepadeira(e)) map[id] = newId('tr');
     else if (isFooting(e)) map[id] = newId('ft');
     else if (isMass(e)) map[id] = newId('ms');
   }
@@ -200,6 +212,11 @@ export function ghostBands(p: Project, wallIds: Id[], t: Transform): PreviewItem
       const pts = fl.tracado.map((q) => applyTransform(t, q));
       if (fl.forma === 'regiao') out.push({ kind: 'polygon', ring: pts, dashed: true });
       else for (let i = 1; i < pts.length; i++) out.push({ kind: 'line', a: pts[i - 1]!, b: pts[i]!, dashed: true });
+      continue;
+    }
+    if (isTrepadeira(fl)) {
+      const w = p.elements[fl.hostId];
+      if (isWall(w)) out.push({ kind: 'line', a: applyTransform(t, w.a), b: applyTransform(t, w.b), dashed: true });
       continue;
     }
     if (isFooting(fl)) {

@@ -13,7 +13,7 @@ export const CATEGORY_ORDER: readonly (keyof PasteIds)[] = [
 ];
 
 export function emptySources(): Record<keyof PasteIds, Id[]> {
-  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], railings: [], brises: [], masses: [], components: [], terrains: [], terrainRegions: [], lots: [] };
+  return { walls: [], openings: [], floors: [], slabs: [], ceilings: [], roofs: [], stairs: [], ramps: [], rooms: [], generics: [], cad: [], columns: [], beams: [], footings: [], railings: [], brises: [], masses: [], components: [], terrains: [], terrainRegions: [], lots: [], plantas: [], espalhamentos: [], trepadeiras: [] };
 }
 
 /** Ids de um nível na ordem canônica (é a ordem de `sourceIds`/`members` do vínculo). */
@@ -42,7 +42,10 @@ export function hasContent(c: ClipBuffer, comTerreno = true): boolean {
     (c.railings?.length ?? 0) > 0 ||
     (c.brises?.length ?? 0) > 0 ||
     (c.masses?.length ?? 0) > 0 ||
-    (c.components?.length ?? 0) > 0
+    (c.components?.length ?? 0) > 0 ||
+    (c.plantas?.length ?? 0) > 0 ||
+    (c.espalhamentos?.length ?? 0) > 0 ||
+    (c.trepadeiras?.length ?? 0) > 0
   );
 }
 
@@ -68,6 +71,9 @@ export function sourceLevelsInClip(p: Project, c: ClipBuffer): Id[] {
     ...(c.terrains ?? []).map((e) => e.levelId),
     ...(c.terrainRegions ?? []).map((e) => e.levelId),
     ...(c.lots ?? []).map((e) => e.levelId),
+    ...(c.plantas ?? []).map((e) => e.levelId),
+    ...(c.espalhamentos ?? []).map((e) => e.levelId),
+    ...(c.trepadeiras ?? []).map((e) => e.levelId),
   ];
   const present = new Set(candidates.filter((id) => p.levels.some((l) => l.id === id)));
   if (present.size === 0) return p.levels[0]?.id ? [p.levels[0].id] : [];
