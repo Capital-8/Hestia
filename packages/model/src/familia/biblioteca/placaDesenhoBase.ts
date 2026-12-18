@@ -8,6 +8,7 @@ import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
 import type { Familia, Valor } from '../tipos.ts';
 import { tentar, type Env } from '../expressao.ts';
+import { openingTypeById } from '../../openingNominal.ts';
 import { setaDaPlaca, textoPadraoPlaca } from './placaFace.ts';
 import {
   CONTEUDOS_PLACA,
@@ -26,12 +27,16 @@ import {
 export { setaDaPlaca } from './placaFace.ts';
 export type { ModoPlantaPlaca, SetaPlaca } from './placaFaceTipos.ts';
 
-/** Largura máxima do desenho da placa na planta, em mm de papel (tamanho fixo, independente do tamanho real). */
-export const LARGURA_PAPEL_PLACA_MM = 14;
+/** Maior lado do desenho da placa na planta, em mm de papel (tamanho de símbolo, independente do tamanho real; ajustável por opção). */
+export const LARGURA_PAPEL_PLACA_MM = 7.5;
 /** Raio do círculo da chamada numerada, em mm de papel. */
-export const RAIO_CHAMADA_PLACA_MM = 3;
+export const RAIO_CHAMADA_PLACA_MM = 1.8;
 /** Corpo do número da chamada, em mm de papel. */
-export const FONTE_CHAMADA_PLACA_MM = 2.2;
+export const FONTE_CHAMADA_PLACA_MM = 2;
+/** Raio do símbolo com código (círculo, quadrado ou losango), em mm de papel. */
+export const RAIO_CODIGO_PLACA_MM = 4;
+/** Raio dos pontos de fixação, em mm de papel (marcas mínimas). */
+export const RAIO_FIXACAO_PLACA_MM = 0.22;
 /** Corpo do código (modo símbolo com código), em mm de papel. */
 export const FONTE_CODIGO_PLACA_MM = 1.9;
 /** Corpo da linha de largura × altura (modo símbolo com código), em mm de papel. */
@@ -259,4 +264,14 @@ export function anguloLeituraPlaca(rad: number): number {
   if (a > pi / 2) a -= pi;
   if (a <= -pi / 2) a += pi;
   return a;
+}
+
+/** Largura do vão (m) da porta que hospeda a placa (montagem sobre a porta ou na folha); `undefined` sem porta. */
+export function vaoDaPortaDaPlaca(p: Pick<Project, 'elements' | 'openingTypes'>, c: Component): number | undefined {
+  const h = c.hospedeiro;
+  if (h?.tipo !== 'abertura') return undefined;
+  const o = p.elements[h.id];
+  if (o?.kind !== 'door') return undefined;
+  const w = openingTypeById(p, o.typeId)?.width;
+  return w !== undefined && Number.isFinite(w) && w > 0 ? w : undefined;
 }

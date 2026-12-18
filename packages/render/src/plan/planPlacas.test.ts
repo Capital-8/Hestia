@@ -35,19 +35,19 @@ describe('planta das placas de sinalização', () => {
     expect(r.fills.some((f) => f.color === '#ebe6b4')).toBe(true);
     // Dois marcadores de fixação: círculos pequenos preenchidos na cor da tinta (além da face).
     expect(r.labels.some((l) => l.text === '1')).toBe(true);
-    // Caixa da face 300 × 150 a 1:100: 1,4 m × 0,7 m (tamanho fixo de papel, não 0,3 m reais).
+    // Caixa da face 300 × 150 a 1:100: 0,75 m × 0,375 m (tamanho fixo de papel, não 0,3 m reais).
     const fundo = r.fills.find((f) => f.color === '#0b6b3c')!;
     const b = caixa(fundo);
-    expect(b[2]! - b[0]!).toBeCloseTo(1.4, 6);
-    expect(b[3]! - b[1]!).toBeCloseTo(0.7, 6);
+    expect(b[2]! - b[0]!).toBeCloseTo(0.75, 6);
+    expect(b[3]! - b[1]!).toBeCloseTo(0.375, 6);
   });
 
   it('tamanho de papel fixo: a 1:50 a caixa é metade da de 1:100', () => {
     const p = cena(comp('p1'));
     const a100 = caixa(ops(p, { escala: 100 }).fills.find((f) => f.color === '#0b6b3c')!);
     const a50 = caixa(ops(p, { escala: 50 }).fills.find((f) => f.color === '#0b6b3c')!);
-    expect(a100[2]! - a100[0]!).toBeCloseTo(1.4, 6);
-    expect(a50[2]! - a50[0]!).toBeCloseTo(0.7, 6);
+    expect(a100[2]! - a100[0]!).toBeCloseTo(0.75, 6);
+    expect(a50[2]! - a50[0]!).toBeCloseTo(0.375, 6);
   });
 
   it('opção símbolo com código: forma dividida com código e largura × altura em mm', () => {

@@ -11,7 +11,8 @@ import {
   FONTE_DIMENSOES_PLACA_MM,
   LARGURA_PAPEL_PLACA_MM,
   RAIO_CHAMADA_PLACA_MM,
-  anguloLeituraPlaca,
+  RAIO_CODIGO_PLACA_MM,
+  RAIO_FIXACAO_PLACA_MM,
   codigoPlacaConteudo,
   formaSimboloCodigoPlaca,
   textoAnotacaoIluminadaPlaca,
@@ -69,6 +70,10 @@ export interface OpcoesDesenhoPlacaPlanta {
   numero: number;
   lang?: Lang;
   corTinta?: string;
+  /** Maior lado do símbolo em mm de papel (padrão `LARGURA_PAPEL_PLACA_MM`); ajustável por quem desenha. */
+  larguraPapelMm?: number;
+  /** Largura do vão (m) da porta que hospeda a placa (montagem sobre a porta): o símbolo sai do vão para não cobrir a folha. */
+  vaoPortaM?: number;
   /** Versão simplificada (planta afastada): só o retângulo na cor de fundo, sem glifos nem chamada. */
   simplificada?: boolean;
 }
@@ -84,7 +89,7 @@ function chaveDesenhoPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opco
     dados.face, dados.montagem, dados.larguraMm, dados.alturaMm, dados.baseMm,
     dados.alturaAnotacaoM, dados.fluxoLm, dados.potenciaW, dados.seta,
     opcoes.escala, opcoes.modo ?? 'deitada', opcoes.numero, opcoes.lang ?? dados.lang,
-    opcoes.corTinta ?? '#16181c', opcoes.simplificada === true,
+    opcoes.corTinta ?? '#16181c', opcoes.simplificada === true, opcoes.larguraPapelMm ?? null, opcoes.vaoPortaM ?? null,
   ]);
 }
 
@@ -142,103 +147,111 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
   const modo = opcoes.modo ?? 'deitada';
   const lang = opcoes.lang ?? dados.lang;
   const tinta = opcoes.corTinta ?? '#16181c';
-  const ang = anguloLeituraPlaca(c.rotation);
-  const cos = Math.cos(ang);
-  const sin = Math.sin(ang);
+  const rot = c.rotation;
+  const cos = Math.cos(rot);
+  const sin = Math.sin(rot);
+  /** Local da placa (x ao longo da parede, y para a frente = −y) para o mundo, com a rotação REAL do componente. */
   const paraMundo = (lx: number, ly: number): [number, number] => {
     const sx = c.mirrored ? -lx : lx;
     return [c.x + sx * cos - ly * sin, c.y + sx * sin + ly * cos];
   };
+  /** Inverso de `paraMundo`. */
+  const paraLocal = (wx: number, wy: number): [number, number] => {
+    const dx = wx - c.x;
+    const dy = wy - c.y;
+    const sx = dx * cos + dy * sin;
+    return [c.mirrored ? -sx : sx, -dx * sin + dy * cos];
+  };
   const L = dados.larguraMm;
   const A = dados.alturaMm;
   const maxDim = Math.max(L, A);
-  const larguraPapel = (L / maxDim) * LARGURA_PAPEL_PLACA_MM;
-  const alturaPapel = (A / maxDim) * LARGURA_PAPEL_PLACA_MM;
-  const larguraM = mmParaModelo(larguraPapel, escala);
-  const alturaM = mmParaModelo(alturaPapel, escala);
-
+  const papelMm = opcoes.larguraPapelMm !== undefined && opcoes.larguraPapelMm > 0 ? opcoes.larguraPapelMm : LARGURA_PAPEL_PLACA_MM;
+  const larguraM = mmParaModelo((L / maxDim) * papelMm, escala);
+  const alturaM = mmParaModelo((A / maxDim) * papelMm, escala);
   const banda = dados.montagem === 'bandeira';
+  const modoCodigo = modo === 'codigo';
+
+  // Retângulo do símbolo no sistema local, ENCOSTADO na face da parede (y = 0) e para o lado de leitura (−y, a frente da placa).
+  // Deitada comum: largura ao longo da parede, altura para fora; bandeira: perpendicular à parede.
+  const raioCodigo = mmParaModelo(RAIO_CODIGO_PLACA_MM, escala);
+  const larguraAoLongo = modoCodigo ? 2 * raioCodigo : banda ? alturaM : larguraM;
+  const profundidade = modoCodigo ? 2 * raioCodigo : banda ? larguraM : alturaM;
+  // Sobre uma porta o símbolo sai do vão (ao lado) para não cobrir a folha nem o arco de abertura; a chamada continua na placa.
+  const vaoM = !banda && opcoes.vaoPortaM !== undefined && opcoes.vaoPortaM > 0 ? opcoes.vaoPortaM : 0;
+  const folgaVao = mmParaModelo(0.6, escala);
+  const deslocamento = vaoM > 0 ? (vaoM + larguraAoLongo) / 2 + folgaVao : 0;
+  const centroX = banda ? 0 : L / 2000 + deslocamento;
+  const x0 = centroX - larguraAoLongo / 2;
+  const x1 = centroX + larguraAoLongo / 2;
+  const y0 = -profundidade;
+  const y1 = 0;
+  const rectLocal: [number, number][] = [[x0, y1], [x1, y1], [x1, y0], [x0, y0]];
+  const caixa = rectLocal.map(([lx, ly]) => paraMundo(lx, ly));
+  const centro = paraMundo(centroX, -profundidade / 2);
+
+  // Leitura: a direção do texto (u) no mundo fica entre −90° (exclusive) e 90°; fora disso o conteúdo gira 180° dentro do retângulo.
+  const u0 = paraMundo(0, 0);
+  const u1 = banda ? paraMundo(0, -1) : paraMundo(1, 0);
+  const ux = u1[0] - u0[0];
+  const uy = u1[1] - u0[1];
+  const legivel = ux > 1e-6 || (Math.abs(ux) <= 1e-6 && uy > 0);
+  const angLeitura = Math.atan2(legivel ? uy : -uy, legivel ? ux : -ux);
+
   const pontoDaFace = (uMm: number, vMm: number): [number, number] => {
+    const u = legivel ? uMm : L - uMm;
+    const v = legivel ? vMm : A - vMm;
     if (banda) {
       // Bandeira: a face é perpendicular à parede (plano yz local); rebatida, sai da parede para dentro do ambiente.
-      const lx = (vMm / A - 0.5) * alturaM;
-      const ly = -(uMm / L) * larguraM;
-      return paraMundo(lx, ly);
+      return paraMundo((v / A - 0.5) * alturaM, -(u / L) * larguraM);
     }
-    const lx = L / 2000 + (uMm / L - 0.5) * larguraM;
-    const ly = -(vMm / A) * alturaM;
-    return paraMundo(lx, ly);
+    return paraMundo(x0 + (u / L) * larguraAoLongo, -(v / A) * profundidade);
   };
+  /** Ponto no sistema do símbolo com código (x à direita da leitura, y para cima), em torno do centro do círculo. */
+  const cosL = Math.cos(angLeitura);
+  const sinL = Math.sin(angLeitura);
+  const emVolta = (x: number, y: number): [number, number] => [centro[0] + x * cosL - y * sinL, centro[1] + x * sinL + y * cosL];
 
   const fills: FormaDesenhoPlaca[] = [];
   const strokes: TracoDesenhoPlaca[] = [];
   const texts: TextoDesenhoPlaca[] = [];
   const fixacoes: [number, number][] = [];
-  let caixa: [number, number][];
-  let ancora: [number, number];
+
+  const larguraModelo = larguraAoLongo;
+  const alturaModelo = profundidade;
+  const raioChamada = mmParaModelo(RAIO_CHAMADA_PLACA_MM, escala);
 
   if (opcoes.simplificada === true) {
-    const fundo = [pontoDaFace(0, 0), pontoDaFace(L, 0), pontoDaFace(L, A), pontoDaFace(0, A)];
-    const cor = modo === 'codigo' ? '#ffffff' : corFundoPlaca(dados.conteudo, dados.tecnologia, dados.modo);
-    fills.push({ anel: fundo, cor });
-    strokes.push({ pts: [...fundo, fundo[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
-    ancora = pontoDaFace(L / 2, A / 2);
-    const chamada: ChamadaDesenhoPlaca = {
-      numero: opcoes.numero,
-      centro: ancora,
-      ancora,
-      raioMm: RAIO_CHAMADA_PLACA_MM,
-    };
-    return {
-      modo,
-      fills,
-      strokes,
-      texts,
-      fixacoes,
-      ancora,
-      chamada,
-      caixa: fundo,
-      larguraModelo: modo === 'codigo' ? mmParaModelo(12, escala) : larguraM,
-      alturaModelo: modo === 'codigo' ? mmParaModelo(12, escala) : alturaM,
-    };
+    const cor = modoCodigo ? '#ffffff' : corFundoPlaca(dados.conteudo, dados.tecnologia, dados.modo);
+    fills.push({ anel: caixa, cor });
+    strokes.push({ pts: [...caixa, caixa[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
+    const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro, ancora: centro, raioMm: RAIO_CHAMADA_PLACA_MM };
+    return { modo, fills, strokes, texts, fixacoes, ancora: centro, chamada, caixa, larguraModelo, alturaModelo };
   }
 
-  if (modo === 'codigo') {
-    ancora = pontoDaFace(L / 2, A / 2);
-    const raio = mmParaModelo(6, escala);
+  if (modoCodigo) {
     const forma = formaSimboloCodigoPlaca(dados.baseMm / 1000);
-    // Pontos locais em torno de `ancora`: a rotação acompanha a leitura da placa.
-    const emVolta = (x: number, y: number): [number, number] => {
-      const sx = c.mirrored ? -x : x;
-      return [ancora[0] + sx * cos - y * sin, ancora[1] + sx * sin + y * cos];
-    };
     const formaPts: [number, number][] = [];
     if (forma === 'circulo') {
       for (let i = 0; i < 24; i++) {
         const a = (2 * Math.PI * i) / 24;
-        formaPts.push(emVolta(raio * Math.cos(a), raio * Math.sin(a)));
+        formaPts.push(emVolta(raioCodigo * Math.cos(a), raioCodigo * Math.sin(a)));
       }
     } else if (forma === 'quadrado') {
-      formaPts.push(emVolta(-raio, -raio), emVolta(raio, -raio), emVolta(raio, raio), emVolta(-raio, raio));
+      formaPts.push(emVolta(-raioCodigo, -raioCodigo), emVolta(raioCodigo, -raioCodigo), emVolta(raioCodigo, raioCodigo), emVolta(-raioCodigo, raioCodigo));
     } else {
-      formaPts.push(emVolta(0, raio), emVolta(raio, 0), emVolta(0, -raio), emVolta(-raio, 0));
+      formaPts.push(emVolta(0, raioCodigo), emVolta(raioCodigo, 0), emVolta(0, -raioCodigo), emVolta(-raioCodigo, 0));
     }
     fills.push({ anel: formaPts, cor: '#ffffff' });
     strokes.push({ pts: [...formaPts, formaPts[0]!], fechado: true, cor: tinta, pesoMm: 0.25 });
-    const divEsq = emVolta(-raio, 0);
-    const divDir = emVolta(raio, 0);
-    strokes.push({ pts: [divEsq, divDir], fechado: false, cor: tinta, pesoMm: 0.15 });
-    const rotDeg = (ang * 180) / Math.PI;
-    const posCodigo = emVolta(0, raio * 0.42);
-    const posDim = emVolta(0, -raio * 0.42);
-    texts.push({ at: posCodigo, texto: codigoPlacaConteudo(dados.conteudo, lang), cor: tinta, fonteMm: FONTE_CODIGO_PLACA_MM, centro: true, rotacao: rotDeg });
-    texts.push({ at: posDim, texto: textoDimensoesPlaca(L, A), cor: tinta, fonteMm: FONTE_DIMENSOES_PLACA_MM, centro: true, rotacao: rotDeg });
-    caixa = [emVolta(-raio, -raio), emVolta(raio, -raio), emVolta(raio, raio), emVolta(-raio, raio)];
-    const rFix = mmParaModelo(0.55, escala);
-    for (const [fx, fy] of [[-raio * 0.55, raio * 0.62], [raio * 0.55, raio * 0.62]] as [number, number][]) {
-      const p = emVolta(fx, fy);
-      fixacoes.push(p);
-      fills.push({ anel: circuloPontos(p, rFix, 12), cor: tinta });
+    strokes.push({ pts: [emVolta(-raioCodigo, 0), emVolta(raioCodigo, 0)], fechado: false, cor: tinta, pesoMm: 0.15 });
+    const rotDeg = (angLeitura * 180) / Math.PI;
+    texts.push({ at: emVolta(0, raioCodigo * 0.42), texto: codigoPlacaConteudo(dados.conteudo, lang), cor: tinta, fonteMm: FONTE_CODIGO_PLACA_MM, centro: true, rotacao: rotDeg });
+    texts.push({ at: emVolta(0, -raioCodigo * 0.42), texto: textoDimensoesPlaca(L, A), cor: tinta, fonteMm: FONTE_DIMENSOES_PLACA_MM, centro: true, rotacao: rotDeg });
+    const rFix = mmParaModelo(0.25, escala);
+    for (const [fx, fy] of [[-raioCodigo * 0.55, raioCodigo * 0.7], [raioCodigo * 0.55, raioCodigo * 0.7]] as [number, number][]) {
+      const pt = emVolta(fx, fy);
+      fixacoes.push(pt);
+      fills.push({ anel: circuloPontos(pt, rFix, 8), cor: tinta });
     }
   } else {
     const face = facePlaca({
@@ -259,63 +272,53 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
       fills.push({ anel, ...(furos && furos.length > 0 ? { furos } : {}), cor: forma.cor });
     }
     strokes.push({ pts: [...fundo, fundo[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
-    const rFix = mmParaModelo(0.7, escala);
-    for (const [u, v] of [[L * 0.16, A * 0.86], [L * 0.84, A * 0.86]] as [number, number][]) {
-      const p = pontoDaFace(u, v);
-      fixacoes.push(p);
-      fills.push({ anel: circuloPontos(p, rFix, 12), cor: tinta });
-      strokes.push({ pts: [...circuloPontos(p, rFix, 12), circuloPontos(p, rFix, 12)[0]!], fechado: true, cor: '#ffffff', pesoMm: 0.08 });
+    // Pontos de fixação: marcas mínimas nos cantos inferiores da face (nunca bolas grandes sobre o desenho).
+    const rFix = mmParaModelo(RAIO_FIXACAO_PLACA_MM, escala);
+    for (const [u, v] of [[L * 0.1, A * 0.88], [L * 0.9, A * 0.88]] as [number, number][]) {
+      const pt = pontoDaFace(u, v);
+      fixacoes.push(pt);
+      fills.push({ anel: circuloPontos(pt, rFix, 8), cor: tinta });
     }
-    caixa = fundo;
-    ancora = pontoDaFace(L / 2, A / 2);
   }
 
-  // Chamada numerada: círculo com o número, traço até o item; posição arrastável gravada no componente (`chamadaPlaca`).
+  // Chamada numerada: círculo com o número, traço da borda do círculo até a BORDA do símbolo (nunca atravessa a placa).
+  // Posição arrastável gravada no componente (`chamadaPlaca`); padrão = além da borda externa do símbolo, no meio.
   const posicaoInformada = c.chamadaPlaca;
   const informada = posicaoInformada !== undefined && Number.isFinite(posicaoInformada.x) && Number.isFinite(posicaoInformada.y);
+  const fora = paraMundo(0, -1);
+  const origem = paraMundo(0, 0);
+  const nfx = fora[0] - origem[0];
+  const nfy = fora[1] - origem[1];
+  const folgaChamada = mmParaModelo(1.2, escala);
   const centroChamada: [number, number] = informada
     ? [posicaoInformada.x, posicaoInformada.y]
-    : [ancora[0] + mmParaModelo(10, escala), ancora[1] + mmParaModelo(6, escala)];
-  const raioModelo = mmParaModelo(RAIO_CHAMADA_PLACA_MM, escala);
-  const circulo = circuloPontos(centroChamada, raioModelo, 24);
+    : [centro[0] + nfx * (profundidade / 2 + raioChamada + folgaChamada), centro[1] + nfy * (profundidade / 2 + raioChamada + folgaChamada)];
+  const circulo = circuloPontos(centroChamada, raioChamada, 20);
   fills.push({ anel: circulo, cor: '#ffffff' });
   strokes.push({ pts: [...circulo, circulo[0]!], fechado: true, cor: tinta, pesoMm: 0.18 });
+  // Ponto mais próximo do retângulo (no sistema local, pelo grampo) = onde o traço encosta na placa.
+  const [clx, cly] = paraLocal(centroChamada[0], centroChamada[1]);
+  const ancora = paraMundo(Math.min(Math.max(clx, x0), x1), Math.min(Math.max(cly, y0), y1));
   const dx = ancora[0] - centroChamada[0];
   const dy = ancora[1] - centroChamada[1];
   const dist = Math.hypot(dx, dy);
-  if (dist > raioModelo + 1e-9) {
-    const inicio: [number, number] = [centroChamada[0] + (dx / dist) * raioModelo, centroChamada[1] + (dy / dist) * raioModelo];
+  if (dist > raioChamada + 1e-9) {
+    const inicio: [number, number] = [centroChamada[0] + (dx / dist) * raioChamada, centroChamada[1] + (dy / dist) * raioChamada];
     strokes.push({ pts: [inicio, ancora], fechado: false, cor: tinta, pesoMm: 0.15 });
   }
   texts.push({ at: centroChamada, texto: String(opcoes.numero), cor: tinta, fonteMm: FONTE_CHAMADA_PLACA_MM, centro: true });
-  const chamada: ChamadaDesenhoPlaca = {
-    numero: opcoes.numero,
-    centro: centroChamada,
-    ancora,
-    raioMm: RAIO_CHAMADA_PLACA_MM,
-  };
+  const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro: centroChamada, ancora, raioMm: RAIO_CHAMADA_PLACA_MM };
   if (dados.tecnologia === 'iluminada') {
     const textoIlum = textoAnotacaoIluminadaPlaca(dados);
     const at: [number, number] = [
-      centroChamada[0] + raioModelo + mmParaModelo(1.5, escala),
-      centroChamada[1] - raioModelo - mmParaModelo(1.5, escala),
+      centroChamada[0] + raioChamada + mmParaModelo(1.2, escala),
+      centroChamada[1] - raioChamada - mmParaModelo(1.2, escala),
     ];
     chamada.textoIluminada = { texto: textoIlum, at };
-    texts.push({ at, texto: textoIlum, cor: tinta, fonteMm: 1.8, centro: false });
+    texts.push({ at, texto: textoIlum, cor: tinta, fonteMm: 1.6, centro: false });
   }
 
-  return {
-    modo,
-    fills,
-    strokes,
-    texts,
-    fixacoes,
-    ancora,
-    chamada,
-    caixa,
-    larguraModelo: modo === 'codigo' ? mmParaModelo(12, escala) : larguraM,
-    alturaModelo: modo === 'codigo' ? mmParaModelo(12, escala) : alturaM,
-  };
+  return { modo, fills, strokes, texts, fixacoes, ancora, chamada, caixa, larguraModelo, alturaModelo };
 }
 
 /** Posição da chamada arrastável: devolve o componente com a chamada no ponto dado (atualização aditiva, sem mutar). */
