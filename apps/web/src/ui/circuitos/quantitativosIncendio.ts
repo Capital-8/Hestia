@@ -2,7 +2,7 @@ import {
   FAMILIA_PISO_ANTIDERRAPANTE,
   LEGENDA_INCENDIO,
   combinacoesPlaca,
-  ehFamiliaPlacaParametrica,
+  ehFamiliaPlacaDePlanta,
   familiaDaBiblioteca,
   familiaDoComponente,
   rotuloLegendaPlaca,
@@ -92,7 +92,7 @@ export function quantitativosIncendio(p: Project): LinhaIncendio[] {
       continue;
     }
     if (!e.familyId.startsWith(PREFIXO_INCENDIO)) continue;
-    if (ehFamiliaPlacaParametrica(familiaDoComponente(p, e) ?? familiaDaBiblioteca(e.familyId))) continue;
+    if (ehFamiliaPlacaDePlanta(familiaDoComponente(p, e) ?? familiaDaBiblioteca(e.familyId))) continue;
     const tipoId = tipoDaInstancia(p, e);
     const chave = `${e.familyId}\u0000${tipoId}`;
     const linha = porFamiliaETipo.get(chave);

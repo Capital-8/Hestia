@@ -6,7 +6,7 @@ import { malhaDosCorpos } from './corposMalha.ts';
 import { resolverComponente } from './instancia.ts';
 
 /*
- * Padrão do modo da face: a placa de SAÍDA (e a seta de rota de fuga, variante de saída) nasce com a palavra (`figura_texto`).
+ * Padrão do modo da face: a placa de SAÍDA e a de acionador nascem com a palavra (`figura_texto`); a seta de rota de fuga, só com a figura.
  * Projeto salvo antes do campo `modo` não muda: sem o campo, a placa desenha `figura`, como antes.
  */
 
@@ -35,12 +35,12 @@ function vertices(p: Project, c: Component): number {
 }
 
 describe('padrão do modo da face das placas', () => {
-  it('saída e seta nascem com figura e texto; extintor, hidrante e alarme seguem em figura', () => {
+  it('saída e acionador nascem com figura e texto; seta, extintor e hidrante, só com a figura', () => {
     expect(modoPadraoDaPlaca(familiaDaBiblioteca(SAIDA))).toBe('figura_texto');
-    expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_seta'))).toBe('figura_texto');
+    expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_seta'))).toBe('figura');
     expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_extintor'))).toBe('figura');
     expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_hidrante'))).toBe('figura');
-    expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_alarme'))).toBe('figura');
+    expect(modoPadraoDaPlaca(familiaDaBiblioteca('fam_inc_placa_alarme'))).toBe('figura_texto');
   });
 
   it('placa de saída recém-sugerida grava figura e texto e desenha a palavra', () => {

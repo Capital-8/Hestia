@@ -20,6 +20,7 @@ export const ESPESSURA_PLACA_FOTOLUMINESCENTE = 3;
 export const ESPESSURA_PLACA_ILUMINADA = 60;
 
 const ROTULOS_CONTEUDO: Readonly<Record<ConteudoPlaca, string>> = {
+  saida_sem_seta: 'Saída',
   saida_direita: 'Saída à direita',
   saida_diag_sup_dir: 'Saída diagonal superior direita',
   saida_cima: 'Saída para cima',
@@ -30,9 +31,12 @@ const ROTULOS_CONTEUDO: Readonly<Record<ConteudoPlaca, string>> = {
   saida_diag_inf_dir: 'Saída diagonal inferior direita',
   saida_escada_subindo: 'Saída por escada subindo',
   saida_escada_descendo: 'Saída por escada descendo',
+  saida_escada_subindo_esq: 'Saída por escada subindo à esquerda',
+  saida_escada_descendo_esq: 'Saída por escada descendo à esquerda',
   extintor: 'Extintor',
   mangotinho: 'Mangotinho',
   abrigo_hidrante: 'Abrigo de hidrante',
+  hidrante: 'Hidrante',
   alarme_sonoro: 'Alarme sonoro',
   acionador_alarme: 'Acionador de alarme',
   telefone_emergencia: 'Telefone de emergência',
@@ -146,7 +150,7 @@ export const FAMILIA_INC_PLACA_SAIDA: Familia = familiaPlaca({
   A: 150,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: 'SAÍDA',
-  conteudo: 'saida_direita',
+  conteudo: 'saida_sem_seta',
   // Placa de saída nasce com a palavra (pictograma + texto no idioma do projeto); projetos antigos sem o campo seguem em `figura`.
   modo: 'figura_texto',
   tipos: [
@@ -190,11 +194,13 @@ export const FAMILIA_INC_PLACA_ALARME: Familia = familiaPlaca({
   nome: 'Placa de acionador de alarme',
   descricao: 'Placa de parede de acionador manual de alarme com face paramétrica (figura, texto ou figura e texto), fotoluminescente ou iluminada, face simples ou dupla e montagem escolhida. A altura de instalação (piso → base) vai em hInst; 1,80 m é o padrão. Não tem ligação de rede.',
   L: 200,
-  A: 200,
+  A: 280,
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir)
   texto: 'ALM',
   conteudo: 'acionador_alarme',
-  tipos: [{ id: 'padrao', nome: 'Placa 200 × 200', valores: { L: 200, A: 200 } }],
+  // Placa nova com o acionador sobre o quadro "ALARME DE INCÊNDIO"; projetos antigos sem o campo seguem só com a figura.
+  modo: 'figura_texto',
+  tipos: [{ id: 'padrao', nome: 'Placa 200 × 280', valores: { L: 200, A: 280 } }],
   tipoPadrao: 'padrao',
 });
 
@@ -208,8 +214,8 @@ export const FAMILIA_INC_PLACA_SETA: Familia = familiaPlaca({
   hInst: 1800, // CONFERIR: valor típico de mercado (conferir) — nota incendio.placa.altura
   texto: '→',
   conteudo: 'saida_direita',
-  // Seta de rota de fuga é variante de saída (conteúdo saida_*): nasce com a palavra, como a placa de saída.
-  modo: 'figura_texto',
+  // Seta de rota de fuga: pessoa correndo e seta, sem palavra (a palavra é opção, pelo modo).
+  modo: 'figura',
   tipos: [{ id: 'p300', nome: 'Placa 300 × 150', valores: { L: 300, A: 150 } }],
   tipoPadrao: 'p300',
 });

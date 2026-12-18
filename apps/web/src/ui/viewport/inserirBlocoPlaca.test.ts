@@ -27,6 +27,14 @@ function inserir(store: ProjectStore, familiaId: string, ponto: { x: number; y: 
 describe('inserção de placa: posicionamento', () => {
   beforeEach(() => cancelarInsercaoBloco());
 
+  it('placa nova grava o modo de fábrica da família; o modo escolhido é respeitado', () => {
+    const store = cena();
+    expect(inserir(store, 'fam_inc_placa_saida', { x: 2, y: 2.5 }).values?.modo).toBe('figura_texto');
+    expect(inserir(store, 'fam_inc_placa_alarme', { x: 1, y: 2.5 }).values?.modo).toBe('figura_texto');
+    expect(inserir(store, 'fam_inc_placa_seta', { x: 3, y: 2.5 }).values?.modo).toBe('figura');
+    expect(inserir(store, 'fam_inc_placa_extintor', { x: 3.5, y: 2.5 }, { modo: 'texto' }).values?.modo).toBe('texto');
+  });
+
   it('parede reta: gruda na face do lado do cursor, fora da parede, base 1800 do tipo/nota e acompanha a parede', () => {
     const store = cena();
     const c = inserir(store, 'fam_inc_placa_saida', { x: 2, y: 2.5 });

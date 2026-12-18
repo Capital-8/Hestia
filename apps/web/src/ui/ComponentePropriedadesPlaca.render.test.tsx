@@ -29,7 +29,7 @@ describe('painel da placa de sinalização', () => {
       expect(html).toContain(rotulo);
     }
     expect(html).toContain('aria-label="Conteúdo"');
-    expect(html.split('data:image/svg+xml').length - 1).toBe(19);
+    expect(html.split('data:image/svg+xml').length - 1).toBe(23);
     expect(html).toContain('250 × 160 mm');
     expect(html).toContain('Fotoluminescente');
     expect(html).toContain('Iluminada');

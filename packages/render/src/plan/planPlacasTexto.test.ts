@@ -33,9 +33,9 @@ describe('texto da placa na planta: tela e prancha', () => {
     for (const rot of [0, Math.PI / 2, Math.PI, -Math.PI / 2, 0.7]) {
       const p = cena(comp('t1', { modo: 'texto', conteudo: 'saida_cima' }, { rotation: rot }));
       const r = ops(p, { escala: 100, zoom: 100 });
-      // S, A, Í (+ acento), D, A: pelo menos 5 letras, cada uma com 2 ou mais polígonos de traço, além da seta
-      expect(letras(r.fills).length, `rot ${rot}`).toBeGreaterThanOrEqual(10);
-      expect(r.fills.length).toBeGreaterThan(20);
+      // S, A, I, acento, D, A: um contorno por letra, além da moldura e da seta
+      expect(letras(r.fills).length, `rot ${rot}`).toBeGreaterThanOrEqual(8);
+      expect(r.fills.length).toBeGreaterThan(8);
     }
   });
 

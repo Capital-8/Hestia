@@ -122,9 +122,9 @@ describe('combinações, legenda e quantitativo das placas', () => {
 
   it('quantitativo por combinação soma a quantidade de cada chave', () => {
     const p = projeto([
-      componente('a', { order: 1 }),
-      componente('b', { order: 2 }),
-      componente('c', { order: 3, values: { tecnologia: 'iluminada' } }),
+      componente('a', { order: 1, values: { conteudo: 'saida_direita' } }),
+      componente('b', { order: 2, values: { conteudo: 'saida_direita' } }),
+      componente('c', { order: 3, values: { conteudo: 'saida_direita', tecnologia: 'iluminada' } }),
     ]);
     const q = quantitativosPlacas(p, 'pt');
     expect(q.map((l) => [l.numero, l.quantidade])).toEqual([[1, 2], [2, 1]]);

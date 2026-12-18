@@ -5,10 +5,11 @@
 import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
 import {
+  CONTEUDOS_FACE_EMERGENCIA,
   CONTEUDOS_PLACA,
   FACES_PLACA,
   TECNOLOGIAS_FACE,
-  type ConteudoPlaca,
+  type ConteudoFace,
   type FaceDaPlaca,
   type SetaPlaca,
   type TecnologiaFace,
@@ -27,11 +28,14 @@ export * from './placaDesenhoPlanta.ts';
 
 const ORDEM_SETAS: readonly SetaPlaca[] = [
   'direita', 'diag_sup_dir', 'cima', 'diag_sup_esq', 'esquerda',
-  'diag_inf_esq', 'baixo', 'diag_inf_dir', 'escada_subindo', 'escada_descendo', null,
+  'diag_inf_esq', 'baixo', 'diag_inf_dir', 'escada_subindo', 'escada_descendo', 'escada_subindo_esq', 'escada_descendo_esq', null,
 ];
 
+/** Ordem dos conteúdos na legenda: as placas primeiro; os marcadores do plano de emergência por último. */
+const ORDEM_CONTEUDOS: readonly ConteudoFace[] = [...CONTEUDOS_PLACA, ...CONTEUDOS_FACE_EMERGENCIA];
+
 export interface ChaveCombinacaoPlaca {
-  conteudo: ConteudoPlaca;
+  conteudo: ConteudoFace;
   tecnologia: TecnologiaFace;
   face: FaceDaPlaca;
   seta: SetaPlaca;
@@ -60,7 +64,7 @@ export interface OpcoesCombinacaoPlaca {
 }
 
 function compararCombinacoes(a: CombinacaoPlaca, b: CombinacaoPlaca): number {
-  const ci = CONTEUDOS_PLACA.indexOf(a.conteudo) - CONTEUDOS_PLACA.indexOf(b.conteudo);
+  const ci = ORDEM_CONTEUDOS.indexOf(a.conteudo) - ORDEM_CONTEUDOS.indexOf(b.conteudo);
   if (ci !== 0) return ci;
   const ti = TECNOLOGIAS_FACE.indexOf(a.tecnologia) - TECNOLOGIAS_FACE.indexOf(b.tecnologia);
   if (ti !== 0) return ti;

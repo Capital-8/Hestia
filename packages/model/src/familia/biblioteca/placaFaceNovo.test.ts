@@ -11,7 +11,7 @@ import {
 } from './placaFace.ts';
 import { ESPESSURA_FONTE, formasDoTexto, larguraTextoPlaca } from './placaFaceFonte.ts';
 import { caixaDasFormas } from './placaFaceGeom.ts';
-import { PESSOA_NA_SAIDA, PESSOA_SAIDA, figuraDoConteudo, pessoaCorrendo, portaAberta } from './placaFaceFiguras.ts';
+import { PESSOA_SAIDA, figuraDoConteudo, painelDaSaida, pessoaCorrendo, pessoasReunidas } from './placaFaceFiguras.ts';
 import type { FormaFace } from './placaFaceTipos.ts';
 
 const tinta = { cor: CORES_PLACA.claroFotoluminescente, fundo: CORES_PLACA.verde, proibicao: CORES_PLACA.vermelho };
@@ -28,8 +28,8 @@ function dentro(face: ReturnType<typeof facePlaca>): boolean {
 }
 
 describe('face das placas: correções visuais', () => {
-  it('fonte negrito de sinalização: traço ≈ 1/6 da altura da maiúscula, I com largura e altura fechadas', () => {
-    expect(ESPESSURA_FONTE).toBeCloseTo(1 / 6, 6);
+  it('fonte negrito de sinalização: traço ≈ 0,19 da altura da maiúscula, I com largura e altura fechadas', () => {
+    expect(ESPESSURA_FONTE).toBeCloseTo(0.19, 6);
     const i = formasDoTexto('I', CORES_PLACA.preto);
     const c = caixa(i);
     expect(c.x1 - c.x0).toBeCloseTo(ESPESSURA_FONTE, 2);
@@ -50,6 +50,17 @@ describe('face das placas: correções visuais', () => {
     expect(uscita).toBeGreaterThan(soma);
   });
 
+  it('sob a figura, palavra longa não é partida: condensa a letra e fica dentro da placa; entre palavras há espaço maior que entre letras', () => {
+    const partes = facePlacaPartes({ conteudo: 'ponto_encontro', modo: 'figura_texto', lang: 'de', largura: 600, altura: 850, tecnologia: 'fotoluminescente' });
+    expect(partes.linhasTexto).toEqual(['SAMMELPLATZ']);
+    const linha = caixa(partes.texto);
+    expect((linha.x1 - linha.x0) / (linha.y1 - linha.y0)).toBeLessThan(larguraTextoPlaca('SAMMELPLATZ'));
+    expect(dentro(partes.face)).toBe(true);
+    const espacoEntreLetras = larguraTextoPlaca('HH') - 2 * larguraTextoPlaca('H');
+    const espacoEntrePalavras = larguraTextoPlaca('H H') - 2 * larguraTextoPlaca('H');
+    expect(espacoEntrePalavras).toBeGreaterThan(espacoEntreLetras * 3);
+  });
+
   it('texto longo quebra em 2 ou 3 linhas centradas e garante maiúscula >= 8% da altura', () => {
     const conteudos: ConteudoPlaca[] = ['proibido_elevador_incendio', 'abrigo_hidrante', 'acionador_alarme', 'telefone_emergencia'];
     for (const conteudo of conteudos) {
@@ -63,7 +74,7 @@ describe('face das placas: correções visuais', () => {
     }
   });
 
-  it('saída em pessoa correndo: tronco inclinado, passada larga, braços opostos, pessoa fora da porta e da seta', () => {
+  it('saída em pessoa correndo: tronco inclinado, passada larga e braços opostos, vazada num painel claro', () => {
     const pessoa = pessoaCorrendo(CORES_PLACA.claroFotoluminescente);
     const cp = caixa(pessoa);
     expect(cp.x1 - cp.x0).toBeGreaterThan(35);
@@ -71,12 +82,16 @@ describe('face das placas: correções visuais', () => {
     // Braço/antecedente e pernas em oposição: há formas à direita e à esquerda do tronco em alturas diferentes.
     expect(cp.x0).toBeLessThan(5);
     expect(cp.x1).toBeGreaterThan(40);
-    const porta = portaAberta(CORES_PLACA.claroFotoluminescente);
-    const cd = caixa(porta);
-    expect(cd.x1).toBeLessThan(25);
-    expect(PESSOA_NA_SAIDA.x0).toBeGreaterThan(cd.x1);
-    expect(cd.x1).toBeLessThan(PESSOA_NA_SAIDA.x0 - 2);
-    expect(PESSOA_NA_SAIDA.x1).toBeLessThan(74);
+    // Composição das referências: painel claro (a porta) com a pessoa na cor do fundo, sem sair dele à direita nem em cima.
+    const [painel, ...vazados] = painelDaSaida(tinta.cor, tinta.fundo);
+    expect(painel!.cor).toBe(tinta.cor);
+    expect(vazados.length).toBeGreaterThanOrEqual(2);
+    expect(vazados.every((f) => f.cor === tinta.fundo)).toBe(true);
+    const cd = caixa([painel!]);
+    const cv = caixa(vazados);
+    expect(cv.x0).toBeGreaterThanOrEqual(cd.x0);
+    expect(cv.x1).toBeLessThanOrEqual(cd.x1 + 1e-6);
+    expect(cv.y1).toBeLessThan(cd.y1);
   });
 
   it('escadas: pé afastado do degrau (pessoa termina antes do primeiro degrau)', () => {
@@ -91,24 +106,30 @@ describe('face das placas: correções visuais', () => {
         expect(cf.x1 <= 48 || cf.x0 >= 53, `${conteudo}: forma no vão (${cf.x0}..${cf.x1})`).toBe(true);
       }
     }
+    // Para a esquerda é o espelho: degraus de um lado e a pessoa do outro.
+    for (const conteudo of ['saida_escada_subindo_esq', 'saida_escada_descendo_esq'] as const) {
+      for (const f of figuraDoConteudo(conteudo, tinta)) {
+        const cf = caixa([f]);
+        expect(cf.x0 >= 52 || cf.x1 <= 47, `${conteudo}: forma no vão (${cf.x0}..${cf.x1})`).toBe(true);
+      }
+    }
   });
 
-  it('acionador de alarme: botão com mão/dedo apertando, não um alvo concêntrico', () => {
-    const formas = figuraDoConteudo('acionador_alarme', tinta);
-    const c = caixa(formas);
-    expect(c.x0).toBeLessThan(12);
-    expect(c.x1).toBeGreaterThan(88);
-    // A mão chega pelo canto inferior direito e avança até o centro do botão.
-    const temMao = formas.some((f) => {
-      const cf = caixa([f]);
-      return cf.x1 > 80 && cf.y0 < 25;
-    });
-    expect(temMao).toBe(true);
-    const temDedoNoCentro = formas.some((f) => {
-      const cf = caixa([f]);
-      return cf.x0 < 55 && cf.x1 > 45 && cf.y0 < 60 && cf.y1 > 45;
-    });
-    expect(temDedoNoCentro).toBe(true);
+  it('acionador de alarme: quadro claro com o botão em anel no centro, como nas referências', () => {
+    const [quadro, botao] = figuraDoConteudo('acionador_alarme', tinta);
+    expect(quadro!.cor).toBe(tinta.cor);
+    expect(botao!.cor).toBe(tinta.fundo);
+    expect(botao!.furos?.length).toBe(1);
+    const cq = caixa([quadro!]);
+    const cb = caixa([botao!]);
+    expect((cb.x0 + cb.x1) / 2).toBeCloseTo((cq.x0 + cq.x1) / 2, 6);
+    expect((cb.y0 + cb.y1) / 2).toBeCloseTo((cq.y0 + cq.y1) / 2, 6);
+    expect((cb.x1 - cb.x0) / (cq.x1 - cq.x0)).toBeGreaterThan(0.7);
+    // Placa nova em pé: o botão fica em cima e as palavras no quadro claro de baixo.
+    const partes = facePlacaPartes({ conteudo: 'acionador_alarme', modo: 'figura_texto', lang: 'pt', largura: 200, altura: 280, tecnologia: 'fotoluminescente' });
+    expect(partes.linhasTexto?.join(' ')).toBe('ALARME DE INCÊNDIO');
+    expect(caixa(partes.figura).y0).toBeGreaterThan(caixa(partes.texto).y1);
+    expect(partes.texto.every((f) => f.cor === CORES_PLACA.vermelho)).toBe(true);
   });
 
   it('telefone de emergência: fone em diagonal, ouvido em cima à esquerda, bocal embaixo à direita e cabo curvo (não um arco de fone de ouvido)', () => {
@@ -139,32 +160,36 @@ describe('face das placas: correções visuais', () => {
     expect(sinuosa).toBe(true);
   });
 
-  it('abrigo de hidrante: carretel de mangueira separado do registro', () => {
-    const formas = figuraDoConteudo('abrigo_hidrante', tinta);
-    const semMoldura = formas.filter((f) => {
-      const cf = caixa([f]);
-      return cf.x1 - cf.x0 < 70 || cf.y1 - cf.y0 < 70;
-    });
-    const esquerdas = semMoldura.filter((f) => caixa([f]).x1 < 55);
-    const direitas = semMoldura.filter((f) => caixa([f]).x0 > 55);
-    expect(esquerdas.length).toBeGreaterThanOrEqual(3);
-    expect(direitas.length).toBeGreaterThanOrEqual(3);
-    const fimCarretel = Math.max(...esquerdas.map((f) => caixa([f]).x1));
-    const inicioRegistro = Math.min(...direitas.map((f) => caixa([f]).x0));
-    expect(inicioRegistro - fimCarretel).toBeGreaterThan(10);
+  it('abrigo de hidrante: mangueira enrolada em espiral com o esguicho no alto', () => {
+    const [espiral, ...esguicho] = figuraDoConteudo('abrigo_hidrante', tinta);
+    expect(espiral!.pontos.length).toBeGreaterThan(150);
+    const c = caixa([espiral!]);
+    expect(c.x1 - c.x0).toBeGreaterThan(55);
+    expect(c.y1 - c.y0).toBeGreaterThan(55);
+    expect(esguicho.length).toBeGreaterThanOrEqual(2);
+    expect(esguicho.every((f) => caixa([f]).y0 > (c.y0 + c.y1) / 2)).toBe(true);
+    expect(Math.max(...esguicho.map((f) => caixa([f]).x1))).toBeGreaterThan(c.x1);
   });
 
-  it('mangotinho: carretel de frente (aros com furo, raios e cubo) sobre apoio baixo, com a mangueira saindo pelo lado', () => {
+  it('mangotinho: carretel de lado com as voltas entre as flanges, volante à direita e a ponta pendurada', () => {
     const formas = figuraDoConteudo('mangotinho', tinta);
-    const aros = formas.filter((f) => (f.furos?.length ?? 0) > 0);
-    expect(aros.length).toBeGreaterThanOrEqual(2);
-    const maior = aros.map((f) => caixa([f])).sort((x, y) => (y.x1 - y.x0) - (x.x1 - x.x0))[0]!;
-    expect(maior.x1 - maior.x0).toBeGreaterThan(55);
-    // Raios do carretel: faixas longas e finas cruzando o centro.
-    expect(formas.filter((f) => f.pontos.length === 4 && Math.max(caixa([f]).x1 - caixa([f]).x0, caixa([f]).y1 - caixa([f]).y0) > 40).length).toBeGreaterThanOrEqual(2);
-    // Apoio baixo sob o carretel e mangueira à direita dele.
-    expect(formas.some((f) => caixa([f]).y1 < 28 && caixa([f]).x1 - caixa([f]).x0 > 30)).toBe(true);
-    expect(Math.max(...formas.map((f) => caixa([f]).x1))).toBeGreaterThan(maior.x1 + 4);
+    // Voltas da mangueira: barras em pé, lado a lado.
+    const voltas = formas.filter((f) => { const cf = caixa([f]); return cf.y1 - cf.y0 > 40 && cf.x1 - cf.x0 < 8; });
+    expect(voltas.length).toBeGreaterThanOrEqual(6);
+    const volante = formas.find((f) => (f.furos?.length ?? 0) > 0)!;
+    expect(caixa([volante]).x0).toBeGreaterThan(Math.max(...voltas.map((f) => caixa([f]).x1)));
+    // Esguicho solto abaixo do carretel.
+    expect(formas.some((f) => caixa([f]).y1 < 25)).toBe(true);
+  });
+
+  it('ponto de encontro: quatro setas dos cantos para o centro e o grupo de pessoas no meio', () => {
+    const formas = pessoasReunidas(tinta.cor);
+    const setas = formas.filter((f) => { const cf = caixa([f]); return (cf.x1 < 40 || cf.x0 > 60) && (cf.y1 < 40 || cf.y0 > 60); });
+    expect(setas).toHaveLength(4);
+    const pessoas = formas.filter((f) => !setas.includes(f));
+    const c = caixa(pessoas);
+    expect((c.x0 + c.x1) / 2).toBeCloseTo(50, 6);
+    expect(pessoas.length).toBeGreaterThanOrEqual(5);
   });
 });
 

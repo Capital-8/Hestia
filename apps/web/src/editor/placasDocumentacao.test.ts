@@ -20,7 +20,7 @@ function store(): ProjectStore {
   s.exec({ type: 'addComponent', component: {
     id: 'p1', kind: 'component', familyId: f.id, typeId: 'p300', levelId: 'lv_0',
     x: 1, y: 2, z: 0, rotation: 0, mirrored: false, mark: 'P1',
-    values: { tecnologia: 'iluminada', fluxo: 40, potencia: 5, alturaAnot: 2.1 },
+    values: { conteudo: 'saida_direita', tecnologia: 'iluminada', fluxo: 40, potencia: 5, alturaAnot: 2.1 },
   } });
   const vpPlan: SheetViewport = { id: 'v1', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 20, y: 20 }, size: { w: 200, h: 150 }, scale: 100 };
   const vpLegend: SheetViewport = { id: 'v2', view: { kind: 'mepLegend', levelId: 'lv_0' }, at: { x: 230, y: 20 }, size: { w: 130, h: 80 }, scale: 100 };

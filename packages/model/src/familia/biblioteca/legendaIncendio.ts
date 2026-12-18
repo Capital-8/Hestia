@@ -1,7 +1,7 @@
 import type { Lang } from '../../i18n.ts';
 import type { Component, Id, Project } from '../../types.ts';
 import { FAMILIA_PISO_ANTIDERRAPANTE, ITEM_LEGENDA_PISO_ANTIDERRAPANTE, classePisoAntiderrapanteDe, elementosPisoAntiderrapante, idsPisoAntiderrapante, rotuloPisoAntiderrapante } from './pisoAntiderrapante.ts';
-import { combinacoesPlaca, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
+import { combinacoesPlaca, ehFamiliaPlacaDePlanta, rotuloLegendaPlaca, type CombinacaoPlaca } from './placaDesenho.ts';
 import { nomeDoTipoPreventivo, PREFIXO_PLACA } from './nomeTipoPreventivo.ts';
 export { nomeDoTipoPreventivo };
 
@@ -313,7 +313,8 @@ export function linhasQuantitativoPreventivo(p: Project, lang: Lang = 'pt', opco
     }
     if (!e.familyId.startsWith('fam_inc_') || e.familyId.startsWith(PREFIXO_PLACA)) continue;
     // Placa de outro tipo/estrutura (se houver) também entra pela combinação; famílias de placa ficam de fora desta conta.
-    if (e.familyId.startsWith(PREFIXO_PLACA)) continue;
+    // Os marcadores do plano de emergência também entram como placa (combinação), com número próprio.
+    if (ehFamiliaPlacaDePlanta(p.componentFamilies?.[e.familyId])) continue;
     const tipoId = tipoDaInstancia(p, e);
     const chave = `${e.familyId}\u0000${tipoId}`;
     const numero = numeroPorTipo.get(chave) ?? numeroPorFamilia.get(e.familyId);

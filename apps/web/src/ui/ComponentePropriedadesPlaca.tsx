@@ -24,7 +24,7 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Group } from './fields.tsx';
 import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Segmentado } from './kit/index.ts';
-import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, ehFamiliaPlaca, reposicionarPlacaMontagem, tamanhoPresetDe } from './placaPropriedades.ts';
+import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, completarConteudosDaPlaca, ehFamiliaPlaca, reposicionarPlacaMontagem, tamanhoPresetDe } from './placaPropriedades.ts';
 import { aplicarValorDeParametro, comumDe, metrosParaMilimetros, milimetrosParaMetros } from './componentPropAcoes.ts';
 import './placaPropriedades.css';
 
@@ -100,7 +100,11 @@ export function ComponentePropriedadesPlaca({ familia, components }: Props): Rea
       setAvisoAplicar(null);
       return;
     }
-    const r = aplicarValorDeParametro(editor.store, ids, id, valor);
+    let r = { ok: true } as ReturnType<typeof aplicarValorDeParametro>;
+    editor.store.transaction('mov_undo_parametro', () => {
+      if (id === 'conteudo') completarConteudosDaPlaca(editor.store, ids, String(valor));
+      r = aplicarValorDeParametro(editor.store, ids, id, valor);
+    });
     if (!r.ok) setErro(r.erro);
     else { setErro(null); setAvisoAplicar(null); }
   };

@@ -135,6 +135,12 @@ const FAMILIA_TIPO_TEMPLATE: Readonly<Record<string, keyof TextosTipoPreventivo>
   fam_inc_bloco_emergencia: 'bloco',
 };
 
+/** Largura e altura do tipo na família do projeto (projeto antigo mantém as suas); sem ela, as medidas dadas. */
+function medidasDoTipo(p: Project, familiaId: string, tipoId: string, w: number, h: number): { w: number; h: number } {
+  const valores = p.componentFamilies?.[familiaId]?.tipos.find((t) => t.id === tipoId)?.valores;
+  return { w: typeof valores?.L === 'number' ? valores.L : w, h: typeof valores?.A === 'number' ? valores.A : h };
+}
+
 /** Nome legível do tipo de um item do preventivo, no idioma pedido. Não devolve o id interno dos tipos da biblioteca. */
 export function nomeDoTipoPreventivo(p: Project, familiaId: string, tipoId: string, lang: Lang = 'pt'): string {
   if (familiaId === FAMILIA_PISO_ANTIDERRAPANTE) return tipoId.trim();
@@ -171,16 +177,16 @@ export function nomeDoTipoPreventivo(p: Project, familiaId: string, tipoId: stri
     if (id === 'parede') return textos.supParede;
     if (id === 'piso') return textos.supPiso;
   } else if (familiaId === 'fam_inc_voce_aqui') {
-    return preencherTipo(textos.painel, { w: 600, h: 450 });
+    return preencherTipo(textos.painel, medidasDoTipo(p, familiaId, id, 600, 450));
   } else if (familiaId === 'fam_inc_ponto_encontro') {
-    return preencherTipo(textos.placa, { w: 600, h: 600 });
+    return preencherTipo(textos.placa, medidasDoTipo(p, familiaId, id, 600, 850));
   } else if (familiaId.startsWith(PREFIXO_PLACA)) {
     const m = /^p(\d+)$/.exec(id);
     if (m) {
       const w = Number(m[1]);
       return preencherTipo(textos.placa, { w, h: Math.round(w / 2) });
     }
-    if (id === 'padrao') return preencherTipo(textos.placa, { w: 200, h: 200 });
+    if (id === 'padrao') return preencherTipo(textos.placa, medidasDoTipo(p, familiaId, id, 200, 200));
   } else if (familiaId === 'fam_inc_reducao') {
     const m = /^r(\d+)_(\d+)$/.exec(id);
     if (m) return preencherTipo(textos.reducao, { a: Number(m[1]), b: Number(m[2]) });

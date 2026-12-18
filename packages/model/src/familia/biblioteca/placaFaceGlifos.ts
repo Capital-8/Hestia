@@ -1,368 +1,265 @@
 /*
- * Glifos vetoriais das placas: maiúsculas, algarismos, pontuação básica e acentos dos sete idiomas.
- * Cada letra é uma lista de traços em coordenadas normalizadas (altura de maiúscula = 1).
+ * Letras das placas: sem serifa reta de peso uniforme, desenhada aqui em contornos (maiúsculas, algarismos, pontuação básica
+ * e acentos dos sete idiomas). Cada letra é uma lista de polígonos (contorno e furos) em unidades de fonte: altura da
+ * maiúscula = 1, x de 0 à largura da letra. Usada só nas faces das placas.
  */
-import { arcoPontos } from './placaFaceGeom.ts';
 import type { PontoFace } from './placaFaceTipos.ts';
 
-/** Traço da fonte: negrito de sinalização, cerca de 1/6 da altura da maiúscula. */
-export const ESPESSURA_FONTE = 1 / 6;
-export const H = ESPESSURA_FONTE / 2;
-export const ESPACO = 0.13;
+/** Espessura das hastes em relação à altura da maiúscula (negrito de sinalização). */
+export const ESPESSURA_FONTE = 0.19;
+/** Espaço comum entre duas letras. */
+export const ESPACO = 0.11;
 
-interface Glifo {
+const E = ESPESSURA_FONTE;
+const M = E / 2;
+
+export interface PoligonoGlifo {
+  pontos: PontoFace[];
+  furos?: PontoFace[][];
+}
+
+export interface Glifo {
   largura: number;
-  tracos: PontoFace[][];
+  formas: PoligonoGlifo[];
 }
 
-const s = (x1: number, y1: number, x2: number, y2: number): PontoFace[] => [
-  [x1, y1],
-  [x2, y2],
-];
+const pol = (...pontos: PontoFace[]): PoligonoGlifo => ({ pontos });
+const ret = (x0: number, y0: number, x1: number, y1: number): PoligonoGlifo => pol([x0, y0], [x1, y0], [x1, y1], [x0, y1]);
 
-const p = (...pontos: PontoFace[]): PontoFace[] => pontos;
-
-const fechado = (pontos: PontoFace[]): PontoFace[] => {
-  const primeiro = pontos[0];
-  const ultimo = pontos[pontos.length - 1];
-  if (!primeiro || !ultimo) return pontos;
-  if (primeiro[0] === ultimo[0] && primeiro[1] === ultimo[1]) return pontos;
-  return [...pontos, [primeiro[0], primeiro[1]]];
-};
-
-const elipse = (cx: number, cy: number, rx: number, ry: number, n = 16): PontoFace[] =>
-  fechado(arcoPontos(cx, cy, rx, ry, 0, 360, n));
-
-/** Leva as coordenadas de projeto (caixa 0..largura × 0..1) para a caixa tinta, com o traço centrado em H das bordas. */
-function enquadrar(glifo: Glifo): Glifo {
-  const largura = Math.max(glifo.largura, ESPESSURA_FONTE);
-  const utilX = largura - 2 * H;
-  const utilY = 1 - 2 * H;
-  const mapear = ([x, y]: PontoFace): PontoFace => [
-    utilX <= 1e-9 || glifo.largura <= 1e-9 ? largura / 2 : H + (x / glifo.largura) * utilX,
-    H + y * utilY,
-  ];
-  return { largura, tracos: glifo.tracos.map((t) => t.map(mapear)) };
+/** Arco de elipse amostrado (graus, anti-horário), um ponto a cada 7,5 graus. */
+function arco(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number): PontoFace[] {
+  const n = Math.max(2, Math.ceil(Math.abs(a1 - a0) / 7.5));
+  return Array.from({ length: n + 1 }, (_, i) => {
+    const a = ((a0 + ((a1 - a0) * i) / n) * Math.PI) / 180;
+    return [cx + rx * Math.cos(a), cy + ry * Math.sin(a)] as PontoFace;
+  });
 }
+
+/** Faixa em arco de elipse, da borda externa (rx, ry) para dentro. */
+function faixa(cx: number, cy: number, rx: number, ry: number, a0: number, a1: number): PoligonoGlifo {
+  return pol(...arco(cx, cy, rx, ry, a0, a1), ...arco(cx, cy, rx - E, ry - E, a1, a0));
+}
+
+/** Anel de elipse fechado. */
+function anelGlifo(cx: number, cy: number, rx: number, ry: number, peso = E): PoligonoGlifo {
+  return { pontos: arco(cx, cy, rx, ry, 0, 360).slice(1), furos: [arco(cx, cy, rx - peso, ry - peso, 0, 360).slice(1)] };
+}
+
+/** Barriga de B, D, P e R: reta à esquerda, em cima e embaixo; arredondada à direita, com o miolo vazado. */
+function barriga(x1: number, y0: number, y1: number, rx: number): PoligonoGlifo {
+  const cy = (y0 + y1) / 2;
+  const ry = (y1 - y0) / 2;
+  const cx = x1 - rx;
+  return {
+    pontos: [[0, y0], ...arco(cx, cy, rx, ry, -90, 90), [0, y1]],
+    furos: [[[E, y0 + E], ...arco(cx, cy, Math.max(rx - E, 0.02), ry - E, -90, 90), [E, y1 - E]]],
+  };
+}
+
+type Curva = readonly [PontoFace, PontoFace, PontoFace];
+
+/** Caminho de Béziers cúbicas amostrado: ponto inicial e, para cada trecho, dois controles e o fim. */
+function curvas(inicio: PontoFace, ...trechos: Curva[]): PontoFace[] {
+  const saida: PontoFace[] = [inicio];
+  let p0 = inicio;
+  for (const [c1, c2, p3] of trechos) {
+    for (let i = 1; i <= 10; i++) {
+      const t = i / 10;
+      const u = 1 - t;
+      const em = (k: 0 | 1): number => u * u * u * p0[k] + 3 * u * u * t * c1[k] + 3 * u * t * t * c2[k] + t * t * t * p3[k];
+      saida.push([em(0), em(1)]);
+    }
+    p0 = p3;
+  }
+  return saida;
+}
+
+/** Contorno de largura constante em volta de um caminho aberto (pontas retas, perpendiculares ao caminho). */
+function traco(caminho: readonly PontoFace[], peso = E): PoligonoGlifo {
+  const normais: PontoFace[] = [];
+  for (let i = 0; i + 1 < caminho.length; i++) {
+    const a = caminho[i]!;
+    const b = caminho[i + 1]!;
+    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    normais.push([-(b[1] - a[1]) / len, (b[0] - a[0]) / len]);
+  }
+  const lado = (sinalLado: 1 | -1): PontoFace[] =>
+    caminho.map((p, i) => {
+      const n1 = normais[Math.max(i - 1, 0)]!;
+      const n2 = normais[Math.min(i, normais.length - 1)]!;
+      // Esquina: a bissetriz, alongada para o contorno manter a largura (limitada nas esquinas fechadas).
+      const mx = n1[0] + n2[0];
+      const my = n1[1] + n2[1];
+      const len = Math.hypot(mx, my) || 1;
+      const cos = Math.max((mx * n1[0] + my * n1[1]) / len, 0.5);
+      const k = (sinalLado * peso) / 2 / cos / len;
+      return [p[0] + mx * k, p[1] + my * k] as PontoFace;
+    });
+  return pol(...lado(1), ...lado(-1).reverse());
+}
+
+const glifo = (largura: number, ...formas: PoligonoGlifo[]): Glifo => ({ largura, formas });
+
+/** Meia volta (o 9 é o 6 de cabeça para baixo). */
+function virar(g: Glifo): Glifo {
+  const gira = (pts: PontoFace[]): PontoFace[] => pts.map(([x, y]) => [g.largura - x, 1 - y] as PontoFace);
+  return { largura: g.largura, formas: g.formas.map((f) => ({ pontos: gira(f.pontos), ...(f.furos ? { furos: f.furos.map(gira) } : {}) })) };
+}
+
+const SEIS = glifo(
+  0.68,
+  anelGlifo(0.34, 0.325, 0.34, 0.325),
+  traco(curvas([M, 0.33], [[M, 0.72], [0.17, 1 - M], [0.37, 1 - M]], [[0.5, 1 - M], [0.56, 0.86], [0.57, 0.77]])),
+);
 
 const BASE: Record<string, Glifo> = {
-  A: {
-    largura: 0.52,
-    tracos: [s(0, 0, 0.26, 1), s(0.52, 0, 0.26, 1), s(0.09, 0.33, 0.43, 0.33)],
-  },
-  B: {
-    largura: 0.5,
-    tracos: [
-      s(0, 0, 0, 1),
-      p([0, 1], [0.31, 1], [0.41, 0.87], [0.41, 0.68], [0.31, 0.54], [0, 0.54]),
-      p([0, 0.54], [0.34, 0.54], [0.45, 0.42], [0.45, 0.14], [0.34, 0], [0, 0]),
-    ],
-  },
-  C: {
-    largura: 0.5,
-    tracos: [arcoPontos(0.26, 0.5, 0.26, 0.5, 55, 305, 14)],
-  },
-  D: {
-    largura: 0.54,
-    tracos: [
-      s(0, 0, 0, 1),
-      p([0, 1], [0.24, 1], [0.43, 0.83], [0.54, 0.56], [0.54, 0.44], [0.43, 0.17], [0.24, 0], [0, 0]),
-    ],
-  },
-  E: {
-    largura: 0.46,
-    tracos: [s(0, 0, 0, 1), s(0, 1, 0.46, 1), s(0, 0.52, 0.36, 0.52), s(0, 0, 0.46, 0)],
-  },
-  F: {
-    largura: 0.44,
-    tracos: [s(0, 0, 0, 1), s(0, 1, 0.44, 1), s(0, 0.52, 0.35, 0.52)],
-  },
-  G: {
-    largura: 0.54,
-    tracos: [
-      p(
-        [0.5, 0.85],
-        [0.37, 1],
-        [0.18, 0.97],
-        [0.04, 0.78],
-        [0, 0.5],
-        [0.04, 0.22],
-        [0.18, 0.03],
-        [0.37, 0],
-        [0.52, 0.2],
-        [0.52, 0.48],
-        [0.3, 0.48],
+  A: glifo(0.88, {
+    pontos: [[0, 0], [0.335, 1], [0.545, 1], [0.88, 0], [0.67, 0], [0.603, 0.2], [0.277, 0.2], [0.21, 0]],
+    furos: [[[0.341, 0.39], [0.539, 0.39], [0.44, 0.69]]],
+  }),
+  B: glifo(0.77, barriga(0.72, 0.405, 1, 0.25), barriga(0.77, 0, 0.595, 0.27)),
+  C: glifo(0.82, faixa(0.45, 0.5, 0.45, 0.5, 38, 322)),
+  D: glifo(0.8, barriga(0.8, 0, 1, 0.44)),
+  E: glifo(0.7, ret(0, 0, E, 1), ret(0, 1 - E, 0.69, 1), ret(0, 0.42, 0.64, 0.42 + E), ret(0, 0, 0.7, E)),
+  F: glifo(0.66, ret(0, 0, E, 1), ret(0, 1 - E, 0.66, 1), ret(0, 0.42, 0.59, 0.42 + E)),
+  G: glifo(0.9, faixa(0.45, 0.5, 0.45, 0.5, 40, 360), ret(0.46, 0.34, 0.9, 0.34 + E), ret(0.9 - E, 0.08, 0.9, 0.5)),
+  H: glifo(0.78, ret(0, 0, E, 1), ret(0.78 - E, 0, 0.78, 1), ret(0, 0.41, 0.78, 0.41 + E)),
+  I: glifo(E, ret(0, 0, E, 1)),
+  J: glifo(0.62, pol([0.62 - E, 1], [0.62, 1], ...arco(0.31, 0.31, 0.31, 0.31, 0, -180), ...arco(0.31, 0.31, 0.31 - E, 0.31 - E, -180, 0))),
+  K: glifo(0.86, ret(0, 0, E, 1), pol([E - 0.02, 0.51], [0.59, 1], [0.84, 1], [0.47, 0.565], [0.86, 0], [0.63, 0], [0.33, 0.41], [E - 0.02, 0.22])),
+  L: glifo(0.64, ret(0, 0, E, 1), ret(0, 0, 0.64, E)),
+  M: glifo(0.98, pol([0, 0], [0, 1], [0.27, 1], [0.49, 0.34], [0.71, 1], [0.98, 1], [0.98, 0], [0.8, 0], [0.8, 0.74], [0.57, 0], [0.41, 0], [0.18, 0.74], [0.18, 0])),
+  N: glifo(0.8, pol([0, 0], [0, 1], [0.22, 1], [0.61, 0.36], [0.61, 1], [0.8, 1], [0.8, 0], [0.58, 0], [0.19, 0.64], [0.19, 0])),
+  O: glifo(0.9, anelGlifo(0.45, 0.5, 0.45, 0.5)),
+  P: glifo(0.73, ret(0, 0, E, 1), barriga(0.73, 0.4, 1, 0.27)),
+  Q: glifo(0.92, anelGlifo(0.45, 0.5, 0.45, 0.5), pol([0.47, 0.25], [0.61, 0.37], [0.92, 0.07], [0.79, -0.05])),
+  R: glifo(0.79, ret(0, 0, E, 1), barriga(0.76, 0.4, 1, 0.26), pol([0.37, 0.46], [0.59, 0.46], [0.79, 0], [0.57, 0])),
+  S: glifo(
+    0.76,
+    traco(
+      curvas(
+        [0.76 - M - 0.01, 0.7],
+        [[0.64, 0.85], [0.54, 1 - M], [0.38, 1 - M]],
+        [[0.22, 1 - M], [M + 0.02, 0.86], [M + 0.02, 0.73]],
+        [[M + 0.02, 0.58], [0.23, 0.55], [0.39, 0.51]],
+        [[0.57, 0.47], [0.76 - M, 0.43], [0.76 - M, 0.28]],
+        [[0.76 - M, 0.15], [0.55, M], [0.38, M]],
+        [[0.22, M], [0.11, 0.17], [M, 0.32]],
       ),
-    ],
-  },
-  H: {
-    largura: 0.52,
-    tracos: [s(0, 0, 0, 1), s(0.52, 0, 0.52, 1), s(0, 0.5, 0.52, 0.5)],
-  },
-  I: {
-    largura: 0.14,
-    tracos: [s(0.07, 0, 0.07, 1)],
-  },
-  J: {
-    largura: 0.4,
-    tracos: [p([0.4, 1], [0.4, 0.28], [0.33, 0.07], [0.21, 0], [0.08, 0.08], [0, 0.28])],
-  },
-  K: {
-    largura: 0.52,
-    tracos: [s(0, 0, 0, 1), s(0, 0.5, 0.52, 1), s(0.16, 0.56, 0.52, 0)],
-  },
-  L: {
-    largura: 0.42,
-    tracos: [s(0, 0, 0, 1), s(0, 0, 0.42, 0)],
-  },
-  M: {
-    largura: 0.68,
-    tracos: [p([0, 0], [0, 1], [0.34, 0.35], [0.68, 1], [0.68, 0])],
-  },
-  N: {
-    largura: 0.54,
-    tracos: [p([0, 0], [0, 1], [0.54, 0], [0.54, 1])],
-  },
-  O: {
-    largura: 0.56,
-    tracos: [elipse(0.28, 0.5, 0.28, 0.5, 18)],
-  },
-  P: {
-    largura: 0.5,
-    tracos: [s(0, 0, 0, 1), p([0, 1], [0.31, 1], [0.44, 0.85], [0.44, 0.62], [0.31, 0.48], [0, 0.48])],
-  },
-  Q: {
-    largura: 0.56,
-    tracos: [elipse(0.28, 0.5, 0.28, 0.5, 18), s(0.35, 0.25, 0.58, -0.02)],
-  },
-  R: {
-    largura: 0.52,
-    tracos: [
-      s(0, 0, 0, 1),
-      p([0, 1], [0.31, 1], [0.44, 0.85], [0.44, 0.62], [0.31, 0.48], [0, 0.48]),
-      s(0.2, 0.48, 0.52, 0),
-    ],
-  },
-  S: {
-    largura: 0.48,
-    tracos: [
-      p(
-        [0.43, 0.82],
-        [0.31, 1],
-        [0.13, 0.96],
-        [0.02, 0.78],
-        [0.05, 0.58],
-        [0.18, 0.52],
-        [0.35, 0.46],
-        [0.46, 0.3],
-        [0.41, 0.1],
-        [0.26, 0],
-        [0.09, 0.05],
-        [0, 0.2],
-      ),
-    ],
-  },
-  T: {
-    largura: 0.5,
-    tracos: [s(0, 1, 0.5, 1), s(0.25, 1, 0.25, 0)],
-  },
-  U: {
-    largura: 0.52,
-    tracos: [p([0, 1], [0, 0.28], [0.1, 0.06], [0.26, 0], [0.42, 0.06], [0.52, 0.28], [0.52, 1])],
-  },
-  V: {
-    largura: 0.52,
-    tracos: [p([0, 1], [0.26, 0], [0.52, 1])],
-  },
-  W: {
-    largura: 0.76,
-    tracos: [p([0, 1], [0.17, 0], [0.38, 0.65], [0.59, 0], [0.76, 1])],
-  },
-  X: {
-    largura: 0.52,
-    tracos: [s(0, 0, 0.52, 1), s(0, 1, 0.52, 0)],
-  },
-  Y: {
-    largura: 0.5,
-    tracos: [p([0, 1], [0.25, 0.48], [0.5, 1]), s(0.25, 0.48, 0.25, 0)],
-  },
-  Z: {
-    largura: 0.48,
-    tracos: [p([0, 1], [0.48, 1], [0, 0], [0.48, 0])],
-  },
+    ),
+  ),
+  T: glifo(0.74, ret(0, 1 - E, 0.74, 1), ret(0.37 - M, 0, 0.37 + M, 1 - E)),
+  U: glifo(0.8, pol([0, 1], [E, 1], ...arco(0.4, 0.38, 0.4 - E, 0.38 - E, 180, 360), [0.8 - E, 1], [0.8, 1], ...arco(0.4, 0.38, 0.4, 0.38, 360, 180))),
+  V: glifo(0.86, pol([0, 1], [0.21, 1], [0.43, 0.27], [0.65, 1], [0.86, 1], [0.54, 0], [0.32, 0])),
+  W: glifo(1.26, pol([0, 1], [0.2, 1], [0.37, 0.29], [0.53, 1], [0.73, 1], [0.89, 0.29], [1.06, 1], [1.26, 1], [1.01, 0], [0.79, 0], [0.63, 0.66], [0.47, 0], [0.25, 0])),
+  X: glifo(0.86, pol([0, 1], [0.23, 1], [0.43, 0.67], [0.63, 1], [0.85, 1], [0.55, 0.51], [0.86, 0], [0.63, 0], [0.43, 0.34], [0.23, 0], [0, 0], [0.31, 0.51])),
+  Y: glifo(0.86, pol([0, 1], [0.23, 1], [0.43, 0.62], [0.63, 1], [0.86, 1], [0.43 + M, 0.4], [0.43 + M, 0], [0.43 - M, 0], [0.43 - M, 0.4])),
+  Z: glifo(0.74, pol([0.02, 1], [0.73, 1], [0.73, 0.84], [0.25, 0.18], [0.74, 0.18], [0.74, 0], [0, 0], [0, 0.16], [0.48, 0.82], [0.02, 0.82])),
 
-  '0': {
-    largura: 0.5,
-    tracos: [elipse(0.25, 0.5, 0.25, 0.5, 18), s(0.1, 0.22, 0.4, 0.78)],
-  },
-  '1': {
-    largura: 0.4,
-    tracos: [p([0.1, 0.78], [0.26, 1], [0.26, 0]), s(0.08, 0, 0.38, 0)],
-  },
-  '2': {
-    largura: 0.5,
-    tracos: [
-      p([0, 0.78], [0.1, 0.96], [0.28, 1], [0.43, 0.86], [0.45, 0.62], [0.34, 0.38], [0, 0], [0.5, 0]),
-    ],
-  },
-  '3': {
-    largura: 0.5,
-    tracos: [
-      p(
-        [0, 0.84],
-        [0.14, 1],
-        [0.34, 0.98],
-        [0.43, 0.78],
-        [0.31, 0.54],
-        [0.15, 0.52],
-        [0.36, 0.46],
-        [0.45, 0.26],
-        [0.33, 0.04],
-        [0.15, 0],
-        [0, 0.16],
+  '0': glifo(0.68, anelGlifo(0.34, 0.5, 0.34, 0.5)),
+  '1': glifo(0.42, pol([0.23, 0], [0.42, 0], [0.42, 1], [0.27, 1], [0.15, 0.85], [0, 0.82], [0, 0.68], [0.23, 0.7])),
+  '2': glifo(
+    0.68,
+    traco(
+      curvas(
+        [M, 0.68],
+        [[M, 0.86], [0.19, 1 - M], [0.35, 1 - M]],
+        [[0.5, 1 - M], [0.68 - M, 0.85], [0.68 - M, 0.72]],
+        [[0.68 - M, 0.52], [0.17, 0.42], [0.11, 0.14]],
       ),
-    ],
-  },
-  '4': {
-    largura: 0.5,
-    tracos: [p([0.36, 1], [0, 0.32], [0.5, 0.32]), s(0.36, 1, 0.36, 0)],
-  },
-  '5': {
-    largura: 0.5,
-    tracos: [p([0.43, 1], [0, 1], [0, 0.54], [0.25, 0.6], [0.44, 0.44], [0.39, 0.14], [0.22, 0], [0.04, 0.1])],
-  },
-  '6': {
-    largura: 0.5,
-    tracos: [
-      p(
-        [0.42, 0.88],
-        [0.28, 1],
-        [0.11, 0.86],
-        [0, 0.5],
-        [0.03, 0.22],
-        [0.16, 0.03],
-        [0.32, 0],
-        [0.45, 0.16],
-        [0.45, 0.4],
-        [0.32, 0.56],
-        [0.15, 0.52],
-        [0.03, 0.38],
-      ),
-    ],
-  },
-  '7': {
-    largura: 0.5,
-    tracos: [p([0, 1], [0.5, 1], [0.18, 0])],
-  },
-  '8': {
-    largura: 0.5,
-    tracos: [elipse(0.25, 0.77, 0.17, 0.23, 12), elipse(0.25, 0.27, 0.21, 0.27, 14)],
-  },
-  '9': {
-    largura: 0.5,
-    tracos: [
-      p(
-        [0.08, 0.12],
-        [0.22, 0],
-        [0.39, 0.14],
-        [0.5, 0.5],
-        [0.47, 0.78],
-        [0.34, 0.97],
-        [0.18, 1],
-        [0.05, 0.84],
-        [0.05, 0.6],
-        [0.18, 0.44],
-        [0.35, 0.48],
-        [0.47, 0.62],
-      ),
-    ],
-  },
+    ),
+    ret(0, 0, 0.68, E),
+  ),
+  '3': glifo(
+    0.68,
+    traco(curvas([M + 0.01, 0.72], [[M + 0.02, 0.86], [0.2, 1 - M], [0.33, 1 - M]], [[0.47, 1 - M], [0.56, 0.86], [0.56, 0.75]], [[0.56, 0.6], [0.45, 0.53], [0.29, 0.53]])),
+    traco(curvas([0.29, 0.53], [[0.47, 0.53], [0.68 - M, 0.44], [0.68 - M, 0.29]], [[0.68 - M, 0.16], [0.49, M], [0.34, M]], [[0.2, M], [M, 0.15], [M, 0.3]])),
+  ),
+  '4': glifo(0.72, {
+    pontos: [[0, 0.2], [0, 0.38], [0.41, 1], [0.62, 1], [0.62, 0.39], [0.72, 0.39], [0.72, 0.2], [0.62, 0.2], [0.62, 0], [0.43, 0], [0.43, 0.2]],
+    furos: [[[0.18, 0.39], [0.43, 0.39], [0.43, 0.75]]],
+  }),
+  '5': glifo(
+    0.68,
+    ret(0.07, 1 - E, 0.63, 1),
+    pol([0.07, 1], [0.26, 1], [0.22, 0.5], [0.03, 0.5]),
+    traco(curvas([0.12, 0.578], [[0.18, 0.622], [0.24, 0.63], [0.34, 0.63]], [[0.5, 0.63], [0.68 - M, 0.5], [0.68 - M, 0.34]], [[0.68 - M, 0.17], [0.49, M], [0.33, M]], [[0.19, M], [0.1, 0.15], [M - 0.01, 0.27]])),
+  ),
+  '6': SEIS,
+  '7': glifo(0.66, pol([0, 1], [0.66, 1], [0.66, 0.84], [0.36, 0], [0.15, 0], [0.45, 0.82], [0, 0.82])),
+  '8': glifo(0.68, anelGlifo(0.34, 0.2875, 0.34, 0.2875), anelGlifo(0.34, 0.6975, 0.31, 0.3025)),
+  '9': virar(SEIS),
 
-  ' ': { largura: 0.22, tracos: [] },
-  '.': { largura: 0.12, tracos: [s(0.06, 0.04, 0.06, 0.09)] },
-  ',': { largura: 0.14, tracos: [p([0.08, 0.12], [0.08, 0.04], [0.02, -0.1])] },
-  ':': { largura: 0.12, tracos: [s(0.06, 0.14, 0.06, 0.19), s(0.06, 0.66, 0.06, 0.71)] },
-  ';': {
-    largura: 0.14,
-    tracos: [s(0.07, 0.66, 0.07, 0.71), p([0.08, 0.12], [0.08, 0.04], [0.02, -0.1])],
-  },
-  '-': { largura: 0.3, tracos: [s(0.03, 0.45, 0.27, 0.45)] },
-  '/': { largura: 0.34, tracos: [s(0.03, 0, 0.31, 1)] },
-  '!': { largura: 0.14, tracos: [s(0.07, 0.3, 0.07, 0.98), s(0.07, 0.04, 0.07, 0.09)] },
-  '?': {
-    largura: 0.48,
-    tracos: [
-      p([0.04, 0.84], [0.12, 0.98], [0.3, 0.98], [0.4, 0.82], [0.34, 0.6], [0.21, 0.46], [0.21, 0.3]),
-      s(0.21, 0.04, 0.21, 0.09),
-    ],
-  },
-  "'": { largura: 0.12, tracos: [s(0.06, 1, 0.02, 0.78)] },
-  '"': { largura: 0.22, tracos: [s(0.06, 1, 0.03, 0.8), s(0.17, 1, 0.14, 0.8)] },
-  '(': { largura: 0.22, tracos: [p([0.18, 1.05], [0.06, 0.72], [0.06, 0.28], [0.18, -0.05])] },
-  ')': { largura: 0.22, tracos: [p([0.04, 1.05], [0.16, 0.72], [0.16, 0.28], [0.04, -0.05])] },
-  '&': {
-    largura: 0.56,
-    tracos: [
-      p([0.48, 0], [0.08, 0.72], [0.18, 0.94], [0.32, 0.94], [0.38, 0.78], [0.32, 0.62], [0.08, 0.42], [0.04, 0.2], [0.16, 0.04], [0.32, 0], [0.46, 0.16], [0.5, 0.32]),
-    ],
-  },
-  '+': { largura: 0.44, tracos: [s(0.03, 0.5, 0.41, 0.5), s(0.22, 0.2, 0.22, 0.8)] },
-  '=': { largura: 0.44, tracos: [s(0.03, 0.38, 0.41, 0.38), s(0.03, 0.62, 0.41, 0.62)] },
-  '%': {
-    largura: 0.62,
-    tracos: [
-      s(0.04, 0, 0.56, 1),
-      elipse(0.15, 0.78, 0.1, 0.14, 8),
-      elipse(0.47, 0.22, 0.1, 0.14, 8),
-    ],
-  },
+  ' ': glifo(0.22),
+  '.': glifo(E, ret(0, 0, E, E)),
+  ',': glifo(E, pol([0, 0], [0, E], [E, E], [E, 0.01], [0.08, -0.15], [0.01, -0.11], [0.08, 0])),
+  ':': glifo(E, ret(0, 0, E, E), ret(0, 0.52, E, 0.52 + E)),
+  ';': glifo(E, ret(0, 0.52, E, 0.52 + E), pol([0, 0], [0, E], [E, E], [E, 0.01], [0.08, -0.15], [0.01, -0.11], [0.08, 0])),
+  '-': glifo(0.34, ret(0, 0.34, 0.34, 0.34 + E)),
+  '/': glifo(0.46, pol([0, 0], [0.17, 0], [0.46, 1], [0.29, 1])),
+  '!': glifo(E, pol([0.035, 0.29], [E - 0.035, 0.29], [E, 0.68], [E, 1], [0, 1], [0, 0.68]), ret(0, 0, E, E)),
+  '?': glifo(
+    0.68,
+    traco(curvas([M, 0.72], [[M, 0.87], [0.19, 1 - M], [0.34, 1 - M]], [[0.49, 1 - M], [0.68 - M, 0.86], [0.68 - M, 0.73]], [[0.68 - M, 0.55], [0.34, 0.54], [0.34, 0.29]])),
+    ret(0.34 - M, 0, 0.34 + M, E),
+  ),
+  "'": glifo(0.14, pol([0, 1], [0.14, 1], [0.11, 0.68], [0.03, 0.68])),
+  '"': glifo(0.34, pol([0, 1], [0.14, 1], [0.11, 0.68], [0.03, 0.68]), pol([0.2, 1], [0.34, 1], [0.31, 0.68], [0.23, 0.68])),
+  '(': glifo(0.3, traco(curvas([0.27, 1.06], [[0.05, 0.76], [0.05, 0.24], [0.27, -0.06]]), 0.14)),
+  ')': glifo(0.3, traco(curvas([0.03, 1.06], [[0.25, 0.76], [0.25, 0.24], [0.03, -0.06]]), 0.14)),
+  '&': glifo(
+    0.82,
+    traco(
+      curvas(
+        [0.75, 0.04],
+        [[0.55, 0.25], [0.18, 0.62], [0.18, 0.77]],
+        [[0.18, 0.88], [0.26, 0.93], [0.35, 0.93]],
+        [[0.45, 0.93], [0.52, 0.87], [0.52, 0.78]],
+        [[0.52, 0.62], [0.09, 0.52], [0.09, 0.28]],
+        [[0.09, 0.14], [0.2, 0.08], [0.34, 0.08]],
+        [[0.54, 0.08], [0.68, 0.26], [0.7, 0.46]],
+      ),
+      0.16,
+    ),
+  ),
+  '+': glifo(0.6, ret(0, 0.41, 0.6, 0.41 + E), ret(0.3 - M, 0.2, 0.3 + M, 0.8)),
+  '=': glifo(0.6, ret(0, 0.24, 0.6, 0.24 + E), ret(0, 0.57, 0.6, 0.57 + E)),
+  '%': glifo(1, pol([0.22, 0], [0.37, 0], [0.8, 1], [0.65, 1]), anelGlifo(0.23, 0.75, 0.23, 0.25, 0.12), anelGlifo(0.77, 0.25, 0.23, 0.25, 0.12)),
 };
 
-function comAcento(
-  base: Glifo,
-  tipo: 'agudo' | 'grave' | 'circunflexo' | 'til' | 'trema' | 'anel' | 'cedilha' | 'ogonek',
-  novaLargura?: number,
-): Glifo {
-  const largura = novaLargura ?? base.largura;
-  const fator = largura / base.largura;
-  const tracos = base.tracos.map((t) => t.map(([x, y]) => [x * fator, y] as PontoFace));
-  if (tipo === 'agudo') {
-    tracos.push(s(largura * 0.32, 1.12, largura * 0.68, 1.34));
-  } else if (tipo === 'grave') {
-    tracos.push(s(largura * 0.32, 1.34, largura * 0.68, 1.12));
-  } else if (tipo === 'circunflexo') {
-    tracos.push(p([largura * 0.2, 1.12], [largura * 0.5, 1.32], [largura * 0.8, 1.12]));
-  } else if (tipo === 'til') {
-    tracos.push(
-      p(
-        [largura * 0.12, 1.14],
-        [largura * 0.34, 1.28],
-        [largura * 0.62, 1.12],
-        [largura * 0.88, 1.26],
-      ),
-    );
-  } else if (tipo === 'trema') {
-    tracos.push(s(largura * 0.3, 1.16, largura * 0.3, 1.22), s(largura * 0.7, 1.16, largura * 0.7, 1.22));
-  } else if (tipo === 'anel') {
-    tracos.push(elipse(largura * 0.5, 1.22, largura * 0.14, 0.09, 8));
-  } else if (tipo === 'cedilha') {
-    tracos.push(p([largura * 0.45, 0], [largura * 0.56, -0.14], [largura * 0.4, -0.26]));
-  } else if (tipo === 'ogonek') {
-    tracos.push(p([largura * 0.42, 0], [largura * 0.62, -0.14], [largura * 0.46, -0.26]));
+type Acento = 'agudo' | 'grave' | 'circunflexo' | 'til' | 'trema' | 'ponto' | 'anel' | 'cedilha' | 'ogonek';
+
+/** Sinal do acento centrado em `cx` (a cedilha e o ogonek ficam abaixo da linha de base). */
+function sinal(tipo: Acento, cx: number, largura: number): PoligonoGlifo[] {
+  switch (tipo) {
+    case 'agudo': return [pol([cx - 0.09, 1.07], [cx + 0.04, 1.07], [cx + 0.18, 1.29], [cx - 0.02, 1.29])];
+    case 'grave': return [pol([cx - 0.04, 1.07], [cx + 0.09, 1.07], [cx + 0.02, 1.29], [cx - 0.18, 1.29])];
+    case 'circunflexo':
+      return [pol([cx - 0.21, 1.07], [cx - 0.09, 1.29], [cx + 0.09, 1.29], [cx + 0.21, 1.07], [cx + 0.07, 1.07], [cx, 1.17], [cx - 0.07, 1.07])];
+    case 'til':
+      return [traco(curvas([cx - 0.2, 1.11], [[cx - 0.17, 1.27], [cx - 0.06, 1.23], [cx, 1.19]], [[cx + 0.06, 1.15], [cx + 0.17, 1.11], [cx + 0.2, 1.27]]), 0.1)];
+    case 'trema': return [ret(cx - 0.19, 1.09, cx - 0.05, 1.24), ret(cx + 0.05, 1.09, cx + 0.19, 1.24)];
+    case 'ponto': return [ret(cx - 0.085, 1.09, cx + 0.085, 1.26)];
+    case 'anel': return [anelGlifo(cx, 1.2, 0.13, 0.12, 0.06)];
+    case 'cedilha':
+      return [ret(cx - 0.045, -0.08, cx + 0.045, 0.04), traco(curvas([cx - 0.045, -0.085], [[cx + 0.14, -0.08], [cx + 0.14, -0.23], [cx - 0.1, -0.21]]), 0.085)];
+    case 'ogonek':
+      return [traco(curvas([largura - 0.12, 0.03], [[largura - 0.24, -0.07], [largura - 0.24, -0.25], [largura - 0.04, -0.22]]), 0.09)];
   }
-  return { largura, tracos };
 }
 
-const BASE_FINAL: Record<string, Glifo> = Object.fromEntries(Object.entries(BASE).map(([k, v]) => [k, enquadrar(v)]));
-
 const g = (caractere: string): Glifo => {
-  const base = BASE_FINAL[caractere];
+  const base = BASE[caractere];
   if (!base) throw new Error(`glifo base ausente: ${caractere}`);
   return base;
 };
 
+function comAcento(base: Glifo, tipo: Acento): Glifo {
+  return { largura: base.largura, formas: [...base.formas, ...sinal(tipo, base.largura / 2, base.largura)] };
+}
+
 export const GLIFOS: Record<string, Glifo> = {
-  ...BASE_FINAL,
+  ...BASE,
   Á: comAcento(g('A'), 'agudo'),
   À: comAcento(g('A'), 'grave'),
   Â: comAcento(g('A'), 'circunflexo'),
@@ -376,11 +273,11 @@ export const GLIFOS: Record<string, Glifo> = {
   Ê: comAcento(g('E'), 'circunflexo'),
   Ë: comAcento(g('E'), 'trema'),
   Ę: comAcento(g('E'), 'ogonek'),
-  Í: comAcento(g('I'), 'agudo', 0.2),
-  Ì: comAcento(g('I'), 'grave', 0.2),
-  Î: comAcento(g('I'), 'circunflexo', 0.28),
-  Ï: comAcento(g('I'), 'trema', 0.28),
-  Ł: enquadrar({ largura: 0.44, tracos: [s(0, 0, 0, 1), s(0, 0, 0.42, 0), s(-0.02, 0.2, 0.34, 0.64)] }),
+  Í: comAcento(g('I'), 'agudo'),
+  Ì: comAcento(g('I'), 'grave'),
+  Î: comAcento(g('I'), 'circunflexo'),
+  Ï: comAcento(g('I'), 'trema'),
+  Ł: glifo(0.68, ret(0.07, 0, 0.07 + E, 1), ret(0.07, 0, 0.68, E), pol([0, 0.3], [0.4, 0.55], [0.4, 0.71], [0, 0.46])),
   Ñ: comAcento(g('N'), 'til'),
   Ń: comAcento(g('N'), 'agudo'),
   Ó: comAcento(g('O'), 'agudo'),
@@ -395,7 +292,7 @@ export const GLIFOS: Record<string, Glifo> = {
   Ü: comAcento(g('U'), 'trema'),
   Ý: comAcento(g('Y'), 'agudo'),
   Ź: comAcento(g('Z'), 'agudo'),
-  Ż: comAcento(g('Z'), 'trema'),
+  Ż: comAcento(g('Z'), 'ponto'),
   Ą: comAcento(g('A'), 'ogonek'),
 };
 
@@ -414,9 +311,7 @@ export function normalizarTextoPlaca(texto: string): string {
 export function temGlifoPlaca(caractere: string): boolean {
   const c = caractere.normalize('NFC').toUpperCase();
   const expandido = EXPANSOES[c];
-  if (expandido !== undefined) return [...expandido].every((x) => (GLIFOS[x]?.tracos.length ?? 0) > 0);
-  const glifo = GLIFOS[c];
-  return glifo !== undefined && glifo.tracos.length > 0;
+  if (expandido !== undefined) return [...expandido].every((x) => (GLIFOS[x]?.formas.length ?? 0) > 0);
+  const glifoDe = GLIFOS[c];
+  return glifoDe !== undefined && glifoDe.formas.length > 0;
 }
-
-/** Folgas ópticas por glifo (além do espaço comum): I e 1 ficam mais leves; L alinha pelo traço. */

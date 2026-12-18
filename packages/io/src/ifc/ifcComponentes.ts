@@ -2,7 +2,7 @@ import {
   classeIfcDaFamilia,
   dadosAnotacaoEmergencia,
   dadosPlacaDesenho,
-  ehFamiliaPlacaParametrica,
+  ehFamiliaPlacaDePlanta,
   ehFamiliaPreventivoComChamada,
   numeroChamadaPreventivo,
   textoAnotacaoEmergencia,
@@ -404,7 +404,7 @@ function addComponente(c: IfcCtx, comp: Component, portas: Map<string, number>, 
   st.contained.push(produto);
   addPropertySet(c, `pset:component:${comp.id}`, PSET_NAME, propriedadesDoComponente(c.p, comp, res), produto);
   const numeroChamada = numeroChamadaPreventivo(c.p, comp.id, { levelId: comp.levelId });
-  if (familia && ehFamiliaPlacaParametrica(familia)) {
+  if (familia && ehFamiliaPlacaDePlanta(familia)) {
     const dados = dadosPlacaDesenho(familia, res.env, langOf(c));
     if (dados) addPropertySet(c, `pset:placa:${comp.id}`, PSET_PLACA, propriedadesDaPlaca(dados, numeroChamada ?? undefined), produto);
   } else if (familia && ehFamiliaPreventivoComChamada(comp.familyId)) {

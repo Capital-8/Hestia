@@ -12,7 +12,7 @@ import { etiquetaConexaoFaltante, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRI
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { dadosPlacaDoComponente, ehFamiliaPlacaParametrica, vaoDaPortaDaPlaca } from '@hestia/model';
+import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
 import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
@@ -402,7 +402,7 @@ export function componentsPlanOps(
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
       const familia = p.componentFamilies?.[e.familyId];
-      if (ehFamiliaPlacaParametrica(familia)) {
+      if (ehFamiliaPlacaDePlanta(familia)) {
         const dados = dadosPlacaDoComponente(p, e, lang);
         if (dados) {
           const limiarSimplificada = limiarZoomPlacaSimplificada(dados, escala);

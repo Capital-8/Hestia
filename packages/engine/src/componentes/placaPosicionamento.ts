@@ -212,7 +212,7 @@ export function equipamentoParaPlaca(
 ): Component | null {
   const prefixos: string[] = [];
   if (familia.id === 'fam_inc_placa_extintor' || conteudo === 'extintor') prefixos.push('fam_inc_extintor_');
-  if (familia.id === 'fam_inc_placa_hidrante' || conteudo === 'abrigo_hidrante' || conteudo === 'mangotinho') prefixos.push('fam_inc_hidrante_');
+  if (familia.id === 'fam_inc_placa_hidrante' || conteudo === 'abrigo_hidrante' || conteudo === 'hidrante' || conteudo === 'mangotinho') prefixos.push('fam_inc_hidrante_');
   if (prefixos.length === 0) return null;
   let melhor: { c: Component; dist: number } | null = null;
   for (const e of Object.values(p.elements)) {

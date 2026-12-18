@@ -172,7 +172,7 @@ describe('corpos gerados das placas (facePlaca)', () => {
     const en = resolverComponente(pEn, componente);
     const pt = resolverComponente(pPt, componente);
     const antigo = resolverComponente(semLang, componente);
-    expect(en.env.conteudo).toBe('saida_direita');
+    expect(en.env.conteudo).toBe('saida_sem_seta');
     expect(en.corpos!.length).toBeGreaterThan(0);
     const enPos = malhaDosCorpos(en.corpos ?? []).solidas.positions;
     const ptPos = malhaDosCorpos(pt.corpos ?? []).solidas.positions;

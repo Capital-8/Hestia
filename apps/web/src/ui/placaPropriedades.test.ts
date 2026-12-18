@@ -7,7 +7,7 @@ import {
   type Component,
   type Familia,
 } from '@hestia/model';
-import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, ehFamiliaPlaca, placasIguais, tamanhoPresetDe } from './placaPropriedades.ts';
+import { aplicarTextoPlacaTodasIguais, aplicarTamanhoPlaca, completarConteudosDaPlaca, ehFamiliaPlaca, placasIguais, tamanhoPresetDe } from './placaPropriedades.ts';
 
 const familiaPlaca = (id = 'fam_inc_placa_saida'): Familia => structuredClone(familiaDaBiblioteca(id) as Familia);
 
@@ -28,6 +28,19 @@ function loja(): ProjectStore {
 }
 
 describe('painel da placa: ações puras', () => {
+  it('família salva sem um conteúdo mais novo ganha a opção antes de gravar, sem mexer nas placas existentes', () => {
+    const store = loja();
+    const antiga = familiaPlaca();
+    antiga.parametros = antiga.parametros.map((p) => (p.id === 'conteudo' ? { ...p, padrao: 'saida_direita', opcoes: p.opcoes!.filter((o) => o.valor !== 'hidrante' && o.valor !== 'saida_sem_seta') } : p));
+    store.exec({ type: 'upsertFamily', family: antiga });
+    const alvo = Object.values(store.project.elements).find((e) => e.kind === 'component' && e.familyId === antiga.id)!;
+    completarConteudosDaPlaca(store, [alvo.id], 'hidrante');
+    const conteudo = store.project.componentFamilies![antiga.id]!.parametros.find((p) => p.id === 'conteudo')!;
+    expect(conteudo.opcoes!.map((o) => o.valor)).toEqual(expect.arrayContaining(['hidrante', 'saida_sem_seta']));
+    expect(conteudo.padrao).toBe('saida_direita');
+    expect(store.project.elements[alvo.id]).toBe(alvo);
+  });
+
   it('reconhece só as famílias de placa e escolhe o tamanho padrão ou livre', () => {
     expect(ehFamiliaPlaca(familiaPlaca())).toBe(true);
     expect(ehFamiliaPlaca(structuredClone(FAMILIA_ARMARIO))).toBe(false);
