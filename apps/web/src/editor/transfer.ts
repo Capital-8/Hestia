@@ -267,7 +267,7 @@ export class Transfer {
     store.exec(r.command, 'edc_undo_paste_aligned_levels');
     const ids = levelIds.flatMap((levelId) => {
       const ofLevel = r.byLevel[levelId];
-      return [...(ofLevel ? idsOfPaste(ofLevel) : []), ...(r.componentIds?.[levelId] ?? []), ...(r.furnitureIds?.[levelId] ?? [])];
+      return [...(ofLevel ? idsOfPaste(ofLevel) : []), ...(r.furnitureIds?.[levelId] ?? [])];
     });
     const avisos = warningCount(r);
     useUi.setState({

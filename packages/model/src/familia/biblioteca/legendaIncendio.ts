@@ -80,8 +80,18 @@ function componentesOrdenados(p: Project, levelId?: Id): Component[] {
  * Legenda numerada única do preventivo: uma linha por família presente (na ordem de `LEGENDA_INCENDIO`, sem as placas) e
  * uma linha por combinação de placa, numeradas em sequência 1..N. Sem duplicar números entre itens e placas.
  */
+const CACHE_LEGENDA_PREVENTIVO = new WeakMap<Project, Map<string, ItemLegendaPreventivo[]>>();
+
 export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventivo = {}): ItemLegendaPreventivo[] {
   const lang = opcoes.lang ?? p.lang ?? 'pt';
+  const chaveCache = `${opcoes.levelId ?? ''}|${opcoes.planId ?? ''}|${lang}`;
+  let porChave = CACHE_LEGENDA_PREVENTIVO.get(p);
+  if (!porChave) {
+    porChave = new Map();
+    CACHE_LEGENDA_PREVENTIVO.set(p, porChave);
+  }
+  const guardada = porChave.get(chaveCache);
+  if (guardada) return guardada;
   const componentes = componentesOrdenados(p, opcoes.levelId);
   const linhas: ItemLegendaPreventivo[] = [];
   let numero = 0;
@@ -126,6 +136,7 @@ export function itensLegendaPreventivo(p: Project, opcoes: OpcoesLegendaPreventi
       placa: { ...comb, numero },
     });
   }
+  porChave.set(chaveCache, linhas);
   return linhas;
 }
 

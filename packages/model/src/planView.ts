@@ -3,7 +3,6 @@ import { graphicsIssues, planGraphicsOf, planHiddenOf, viewHiddenIssues, type Vi
 import { t, type Lang } from './i18n.ts';
 import { newId } from './ids.ts';
 import type { FiltroSistemasVista } from './mep029Tipos.ts';
-import type { CoberturaPreventivaVista } from './preventivoCobertura.ts';
 import type { PlanProjection } from './projections.ts';
 import type { Id, Project } from './types.ts';
 
@@ -95,8 +94,6 @@ export interface PlanView {
   hidden?: ViewHidden;
   /** Filtro de sistemas desta planta (ficha M60); ausente = todos os sistemas normais. */
   sistemas?: FiltroSistemasVista;
-  /** Cobertura do preventivo desenhada nesta planta (0.3.0): extintores, hidrantes e detectores. Ausente = desligada. */
-  coberturaPreventiva?: CoberturaPreventivaVista;
   /** Conjunto de símbolos desta planta; ausente = o do projeto. Aditivo, sem bump de SCHEMA_VERSION. */
   conjuntoSimbolosId?: Id;
   /** Desvios do predefinido de tons da disciplina (a tabela de predefinidos entra na etapa 3.1). */
@@ -165,7 +162,7 @@ export function planOf(p: Pick<Project, 'levels'> & Partial<Pick<Project, 'planV
 }
 
 /** Planta adicional nova, com id novo e sem nada gravado além de nível, disciplina e nome. */
-export function makePlanView(input: { levelId: Id; name: string; discipline?: Discipline; id?: Id } & Partial<Pick<PlanView, 'graphics' | 'hidden' | 'tones' | 'annotations' | 'coberturaPreventiva'>>): PlanView {
+export function makePlanView(input: { levelId: Id; name: string; discipline?: Discipline; id?: Id } & Partial<Pick<PlanView, 'graphics' | 'hidden' | 'tones' | 'annotations'>>): PlanView {
   const { id, discipline, ...rest } = input;
   return { ...rest, id: id ?? newId('pv'), discipline: discipline ?? DEFAULT_DISCIPLINE };
 }

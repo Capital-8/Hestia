@@ -1,5 +1,4 @@
 import type { Mep029Command } from './mep029Commands.ts';
-import { normalizarCoberturaPreventiva, type CoberturaPreventivaVista } from './preventivoCobertura.ts';
 import { CAMPOS_ESPECIFICACAO, EQUIPAMENTOS_ESPECIFICACAO, type CampoEspecificacao, type EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
 import type { Project } from './types.ts';
 
@@ -13,33 +12,10 @@ function validarCampoPreventivo(campo: unknown): CampoEspecificacao {
   return campo as CampoEspecificacao;
 }
 
-function aplicarCoberturaPreventiva(p: Project, c: Extract<Mep029Command, { type: 'setCoberturaPreventivaVista' }>): void {
-  const cobertura = normalizarCoberturaPreventiva(c.cobertura);
-  let alvo: { coberturaPreventiva?: CoberturaPreventivaVista };
-  switch (c.alvo.tipo) {
-    case 'nivel': {
-      const l = p.levels.find((x) => x.id === c.alvo.id);
-      if (!l) throw new Error('Nível inexistente: ' + c.alvo.id);
-      alvo = l;
-      break;
-    }
-    case 'planta': {
-      const v = p.planViews?.find((x) => x.id === c.alvo.id);
-      if (!v) throw new Error('Planta inexistente: ' + c.alvo.id);
-      alvo = v;
-      break;
-    }
-    default:
-      throw new Error('Tipo de vista inválido para a cobertura do preventivo: ' + String((c.alvo as { tipo?: unknown }).tipo));
-  }
-  if (cobertura === undefined) delete alvo.coberturaPreventiva;
-  else alvo.coberturaPreventiva = cobertura;
-}
-
-/** Comandos do preventivo (0.3.0): especificação por equipamento, notas gerais e cobertura por vista. */
+/** Comandos do preventivo (0.3.0): especificação por equipamento e notas gerais. */
 export function aplicarComandoPreventivo(
   p: Project,
-  c: Extract<Mep029Command, { type: 'setPreventivoEspecificacao' | 'setPreventivoNotasGerais' | 'setCoberturaPreventivaVista' }>,
+  c: Extract<Mep029Command, { type: 'setPreventivoEspecificacao' | 'setPreventivoNotasGerais' }>,
 ): void {
   switch (c.type) {
     case 'setPreventivoEspecificacao': {
@@ -62,8 +38,5 @@ export function aplicarComandoPreventivo(
       p.preventivoNotasGerais = [...c.linhas];
       break;
     }
-    case 'setCoberturaPreventivaVista':
-      aplicarCoberturaPreventiva(p, c);
-      break;
   }
 }

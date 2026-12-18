@@ -247,5 +247,4 @@ export * from './familia/biblioteca/emergenciaAnotacao.ts';
 export * from './familia/biblioteca/chamadaPreventivo.ts';
 export * from './notasProjetoPadrao.ts';
 export * from './preventivoEspecificacoes.ts';
-export * from './preventivoCobertura.ts';
 export * from './materialOpticaMigracao.ts';

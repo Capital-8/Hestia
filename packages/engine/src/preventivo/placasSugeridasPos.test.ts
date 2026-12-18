@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { ProjectStore } from '@hestia/model';
 import { conteudoSetaParaDirecao } from '../componentes/placaPosicionamento.ts';
 import { casaDeTresComodos } from './fixturePreventivo.ts';
-import { sugerirPlacas, tamanhoPlacaParaDistancia } from './placasSugeridas.ts';
+import { sugerirPlacas } from './placasSugeridas.ts';
 
 function casa(pontosMm: [number, number][]): ProjectStore {
   const s = casaDeTresComodos();
@@ -12,40 +12,26 @@ function casa(pontosMm: [number, number][]): ProjectStore {
 }
 
 describe('sugerirPlacas: posicionamento, tamanho e seta', () => {
-  it('tabela de distância de visualização: escolhe o menor tamanho que atende e usa o maior acima do limite', () => {
-    expect(tamanhoPlacaParaDistancia(3)).toEqual({ largura: 200, altura: 100 });
-    expect(tamanhoPlacaParaDistancia(6.3)).toEqual({ largura: 200, altura: 100 });
-    expect(tamanhoPlacaParaDistancia(6.4)).toEqual({ largura: 240, altura: 120 });
-    expect(tamanhoPlacaParaDistancia(7.6)).toEqual({ largura: 240, altura: 120 });
-    expect(tamanhoPlacaParaDistancia(7.7)).toEqual({ largura: 300, altura: 150 });
-    expect(tamanhoPlacaParaDistancia(9.6)).toEqual({ largura: 400, altura: 200 });
-    expect(tamanhoPlacaParaDistancia(12.6)).toEqual({ largura: 400, altura: 200 });
-    expect(tamanhoPlacaParaDistancia(12.7)).toEqual({ largura: 600, altura: 300 });
-    expect(tamanhoPlacaParaDistancia(19)).toEqual({ largura: 600, altura: 300 });
-    expect(tamanhoPlacaParaDistancia(19.1)).toEqual({ largura: 700, altura: 350 });
-    expect(tamanhoPlacaParaDistancia(22.1)).toEqual({ largura: 700, altura: 350 });
-    expect(tamanhoPlacaParaDistancia(22.2)).toEqual({ largura: 1000, altura: 500 });
-    expect(tamanhoPlacaParaDistancia(31.6)).toEqual({ largura: 1000, altura: 500 });
-    expect(tamanhoPlacaParaDistancia(40)).toEqual({ largura: 1000, altura: 500 });
-  });
-
-  it('placa de saída sugerida usa montagem sobre_porta, tamanho pela distância e vínculo à porta', () => {
+  it('placa de saída sugerida usa montagem sobre_porta, o tamanho padrão da família e o vínculo à porta', () => {
     const r = sugerirPlacas(casa([[4000, 4000], [0, 4000]]).project, 'rf1');
     const saida = r.find((x) => x.familiaId === 'fam_inc_placa_saida')!;
     expect(saida.montagem).toBe('sobre_porta');
-    expect(saida.L).toBe(200);
-    expect(saida.A).toBe(100);
+    expect(saida.L).toBe(300);
+    expect(saida.A).toBe(150);
     expect(saida.hInstMm).toBe(2200);
     expect(saida.portaId).toBe('saida');
     expect(saida.hospedeiro).toMatchObject({ tipo: 'abertura', id: 'saida', posicao: 'sobre' });
   });
 
-  it('rota longa aumenta o tamanho da placa sugerida pela distância de visualização', () => {
+  it('rota longa continua com o tamanho padrão da família; o usuário escolhe o tamanho depois', () => {
     const r = sugerirPlacas(casa([[5000, 4000], [5000, 1000], [1000, 1000], [1000, 4000], [0, 4000]]).project, 'rf1');
     const saida = r.find((x) => x.familiaId === 'fam_inc_placa_saida')!;
-    // Comprimento literal da rota: 3 + 4 + 3 + 1 = 11 m -> menor tamanho com alcance ≥ 11 m: 400 × 200 (12,6 m).
-    expect(saida.L).toBe(400);
-    expect(saida.A).toBe(200);
+    expect(saida.L).toBe(300);
+    expect(saida.A).toBe(150);
+    for (const s of r.filter((x) => x.familiaId === 'fam_inc_placa_seta')) {
+      expect(s.L).toBe(300);
+      expect(s.A).toBe(150);
+    }
   });
 
   it('setas usam a montagem parede e o conteúdo direcional conforme a rota', () => {

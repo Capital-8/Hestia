@@ -1,10 +1,9 @@
 import { casaDeTresComodos, comComponentes, componenteDeTeste, familiaPlacaTeste } from '@hestia/engine';
-import { makePlanView, type Project, type SheetViewport } from '@hestia/model';
+import type { Project, SheetViewport } from '@hestia/model';
 import { describe, expect, it } from 'vitest';
 import { mepSheetPartsOf, mepSheetSizeMm } from './mepTables.ts';
-import { planPartsOf } from './viewports.ts';
 
-/* 0.3.0: quadros de especificação/notas na prancha e cobertura desenhada na planta da prancha. */
+/* 0.3.0: quadros de especificação e notas na prancha. */
 
 const EXT = 'fam_inc_extintor_pqs';
 const FUMACA = 'fam_inc_detector_fumaca';
@@ -61,30 +60,5 @@ describe('quadros de especificação e notas do preventivo na prancha', () => {
     const p = cena();
     expect(mepSheetSizeMm(p, { kind: 'preventivoTable', equipamento: 'detector' })!.w).toBe(200);
     expect(mepSheetSizeMm(p, { kind: 'preventivoNotes' })!.w).toBe(200);
-  });
-});
-
-describe('cobertura do preventivo na planta da prancha', () => {
-  it('liga na vista: a planta da prancha desenha o círculo do detector e a hachura da área sem cobertura', () => {
-    const base = cena();
-    const pv = makePlanView({ id: 'pv_prev', levelId: 'lv_0', name: 'Preventivo', discipline: 'preventivo' });
-    const comCobertura: Project = {
-      ...base,
-      planViews: [{ ...pv, coberturaPreventiva: { extintores: true, detectores: true } }],
-    };
-    const vp: SheetViewport = { id: 'vp', view: { kind: 'plan', levelId: 'lv_0', planId: 'pv_prev' }, at: { x: 10, y: 10 }, size: { w: 180, h: 140 }, scale: 100 };
-    const partes = planPartsOf(comCobertura, 'lv_0', vp, 'pt', 'pv_prev');
-    expect(partes.paths.some((x) => x.closed && x.pts.length === 64)).toBe(true);
-    expect(partes.paths.some((x) => !x.closed && Math.hypot(x.pts[1]!.x - x.pts[0]!.x, x.pts[1]!.y - x.pts[0]!.y) > 0.5)).toBe(true);
-    const semCobertura = planPartsOf({ ...comCobertura, planViews: [pv] }, 'lv_0', vp, 'pt', 'pv_prev');
-    expect(semCobertura.paths.some((x) => x.closed && x.pts.length === 64)).toBe(false);
-  });
-
-  it('a cobertura ligada na planta do nível também sai na prancha', () => {
-    const base = cena();
-    const p: Project = { ...base, levels: base.levels.map((l) => (l.id === 'lv_0' ? { ...l, coberturaPreventiva: { detectores: true } } : l)) };
-    const vp: SheetViewport = { id: 'vp', view: { kind: 'plan', levelId: 'lv_0' }, at: { x: 10, y: 10 }, size: { w: 180, h: 140 }, scale: 100 };
-    const partes = planPartsOf(p, 'lv_0', vp, 'pt');
-    expect(partes.paths.some((x) => x.closed && x.pts.length === 64)).toBe(true);
   });
 });

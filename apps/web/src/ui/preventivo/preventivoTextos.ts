@@ -75,18 +75,6 @@ export function textoDoAvisoPreventivo(a: AvisoPreventivo, t: Tradutor, lang: La
       return t('m98_sem_saida');
     case 'saida_sem_placa':
       return t('m98_saida_sem_placa', { mm: numero(a.limite, lang) });
-    case 'abrigo_gas_perto_porta':
-      return t('m99_abrigo_gas_porta', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
-    case 'abrigo_gas_perto_janela':
-      return t('m99_abrigo_gas_janela', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
-    case 'abrigo_gas_perto_ralo':
-      return t('m99_abrigo_gas_ralo', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
-    case 'ventilacao_area_insuficiente':
-      return t('m99_ventilacao_insuficiente', { area: numero(a.valor, lang), limite: numero(a.limite, lang), ambientes: nomesDeAmbientes(p, a.ambientes) });
-    case 'suporte_extintor_abaixo_do_minimo':
-      return t('m99_suporte_min', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
-    case 'suporte_extintor_acima_do_maximo':
-      return t('m99_suporte_max', { mm: numero(a.valor, lang), limite: numero(a.limite, lang) });
     default:
       return a.codigo;
   }

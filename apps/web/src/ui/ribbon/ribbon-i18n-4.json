@@ -1952,22 +1952,6 @@
     "pl": "Umieszcza znak informacyjny na ścianie. Kliknij, aby ustawić, Esc anuluje."
   },
   {
-    "pt": "Mostrar cobertura",
-    "es": "Mostrar cobertura",
-    "de": "Abdeckung anzeigen",
-    "fr": "Afficher la couverture",
-    "it": "Mostra copertura",
-    "pl": "Pokaż zasięg"
-  },
-  {
-    "pt": "Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.",
-    "es": "Pinta en el plano lo que cada extintor alcanza caminando (sin atravesar paredes): verde alcanza, rojo no. Haga clic de nuevo para desactivar.",
-    "de": "Zeichnet im Plan, was jeder Feuerlöscher zu Fuß erreicht (ohne Wände zu durchqueren): Grün erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
-    "fr": "Peint sur le plan ce que chaque extincteur atteint à pied (sans traverser les murs) : le vert est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
-    "it": "Disegna sulla pianta ciò che ogni estintore raggiunge a piedi (senza attraversare pareti): il verde è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
-    "pl": "Rysuje w rzucie to, co każda gaśnica osiąga pieszo (bez przechodzenia przez ściany): zielony jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
-  },
-  {
     "pt": "Conferir extintores",
     "es": "Comprobar extintores",
     "de": "Feuerlöscher prüfen",
@@ -2072,14 +2056,6 @@
     "pl": "Przyłącze zasilające"
   },
   {
-    "pt": "Mostrar alcance",
-    "es": "Mostrar alcance",
-    "de": "Reichweite anzeigen",
-    "fr": "Afficher la portée",
-    "it": "Mostra portata",
-    "pl": "Pokaż zasięg"
-  },
-  {
     "pt": "Conferir hidrantes",
     "es": "Comprobar hidrantes",
     "de": "Hydranten prüfen",
@@ -2094,14 +2070,6 @@
     "fr": "Place l’équipement sur le mur, avec le robinet à la hauteur de la note « Hauteur du robinet ». Cliquez pour positionner, R fait tourner, Échap annule. Pour raccorder au réseau, utilisez Raccorder tous les ports.",
     "it": "Posiziona l’apparecchiatura sulla parete, con il rubinetto all’altezza della nota \"Altezza del rubinetto\". Clicca per posizionare, R ruota, Esc annulla. Per collegare alla rete usa Collega tutti gli attacchi.",
     "pl": "Umieszcza urządzenie na ścianie, z zaworem na wysokości uwagi \"Wysokość zaworu\". Kliknij, aby ustawić, R obraca, Esc anuluje. Aby połączyć z siecią, użyj Połącz wszystkie przyłącza."
-  },
-  {
-    "pt": "Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.",
-    "es": "Pinta en el plano hasta dónde llega la manguera caminando (sin atravesar paredes): azul llega, rojo no. Haga clic de nuevo para desactivar.",
-    "de": "Zeichnet im Plan, wie weit der Schlauch zu Fuß reicht (ohne Wände zu durchqueren): Blau erreichbar, Rot nicht. Erneut klicken zum Ausschalten.",
-    "fr": "Peint sur le plan jusqu’où le tuyau arrive à pied (sans traverser les murs) : le bleu est atteint, le rouge ne l’est pas. Cliquez à nouveau pour désactiver.",
-    "it": "Disegna sulla pianta fino a dove arriva la manichetta a piedi (senza attraversare pareti): il blu è raggiunto, il rosso no. Clicca di nuovo per disattivare.",
-    "pl": "Rysuje w rzucie, jak daleko dociera wąż pieszo (bez przechodzenia przez ściany): niebieski jest osiągalny, czerwony nie. Kliknij ponownie, aby wyłączyć."
   },
   {
     "pt": "Lista piso fora do alcance, abrigo sem rede, registro fora da altura da nota e reserva técnica baixa. Dimensionamento hidráulico fora do escopo.",
@@ -2974,5 +2942,117 @@
     "fr": "Place le point de rassemblement dans le niveau. Cliquez pour placer, R pivote, Échap annule. Apparaît dans le plan d’évacuation.",
     "it": "Posiziona il punto di raccolta nel livello. Clic per posizionare, R ruota, Esc annulla. Compare nel piano di emergenza.",
     "pl": "Umieszcza miejsce zbiórki na kondygnacji. Kliknij, aby ustawić, R obraca, Esc anuluje. Pojawia się na planie ewakuacji."
+  },
+  {
+    "pt": "Abrigo de gás (1 botijão)",
+    "es": "Abrigo de gas (1 bombona)",
+    "de": "Gasflaschenschrank (1 Flasche)",
+    "fr": "Abri à gaz (1 bouteille)",
+    "it": "Abrigo del gas (1 bombola)",
+    "pl": "Szafa na gaz (1 butla)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 1 botijão com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 1 bombona con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 1 Flasche mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 1 bouteille avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 1 bombola con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 1 butlę z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Abrigo de gás (2 botijões)",
+    "es": "Abrigo de gas (2 bombonas)",
+    "de": "Gasflaschenschrank (2 Flaschen)",
+    "fr": "Abri à gaz (2 bouteilles)",
+    "it": "Abrigo del gas (2 bombole)",
+    "pl": "Szafa na gaz (2 butle)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 2 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 2 bombonas con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 2 Flaschen mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 2 bouteilles avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 2 bombole con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 2 butle z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Abrigo de gás (4 botijões)",
+    "es": "Abrigo de gas (4 bombonas)",
+    "de": "Gasflaschenschrank (4 Flaschen)",
+    "fr": "Abri à gaz (4 bouteilles)",
+    "it": "Abrigo del gas (4 bombole)",
+    "pl": "Szafa na gaz (4 butle)"
+  },
+  {
+    "pt": "Coloca o abrigo de gás para 4 botijões com portas ventiladas e registro de corte rápido. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el abrigo de gas para 4 bombonas con puertas ventiladas y válvula de corte rápido. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt den Gasflaschenschrank für 4 Flaschen mit belüfteten Türen und Schnellabsperrventil. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place l’abri à gaz pour 4 bouteilles avec portes ventilées et robinet de coupure rapide. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona l’abrigo del gas per 4 bombole con porte ventilate e rubinetto di intercettazione rapida. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza szafę na gaz na 4 butle z wentylowanymi drzwiami i zaworem szybkiego odcięcia. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Ventilação permanente (par)",
+    "es": "Ventilación permanente (par)",
+    "de": "Dauerbelüftung (Paar)",
+    "fr": "Ventilation permanente (paire)",
+    "it": "Ventilazione permanente (coppia)",
+    "pl": "Wentylacja stała (para)"
+  },
+  {
+    "pt": "Coloca o par de aberturas de ventilação permanente, inferior e superior, na parede. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el par de aberturas de ventilación permanente, inferior y superior, en la pared. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt das Paar Dauerbelüftungsöffnungen, unten und oben, an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place la paire d’ouvertures de ventilation permanente, inférieure et supérieure, sur le mur. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona la coppia di aperture di ventilazione permanente, inferiore e superiore, sulla parete. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza parę otworów wentylacji stałej, dolny i górny, na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Ventilação permanente (única)",
+    "es": "Ventilación permanente (única)",
+    "de": "Dauerbelüftung (einzeln)",
+    "fr": "Ventilation permanente (unique)",
+    "it": "Ventilazione permanente (unica)",
+    "pl": "Wentylacja stała (pojedyncza)"
+  },
+  {
+    "pt": "Coloca uma abertura única de ventilação permanente na parede. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca una abertura única de ventilación permanente en la pared. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt eine einzelne Dauerbelüftungsöffnung an die Wand. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place une ouverture unique de ventilation permanente sur le mur. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona una singola apertura di ventilazione permanente sulla parete. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza pojedynczy otwór wentylacji stałej na ścianie. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Suporte de extintor (parede)",
+    "es": "Soporte de extintor (pared)",
+    "de": "Feuerlöscherhalterung (Wand)",
+    "fr": "Support d’extincteur (mur)",
+    "it": "Supporto per estintore (parete)",
+    "pl": "Uchwyt gaśnicy (ścienny)"
+  },
+  {
+    "pt": "Coloca o suporte de parede do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el soporte de pared del extintor a la altura de instalación predeterminada, editable en las propiedades. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt die Wandhalterung des Feuerlöschers auf die Standard-Installationshöhe, in den Eigenschaften änderbar. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place le support mural de l’extincteur à la hauteur d’installation par défaut, modifiable dans les propriétés. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona il supporto a parete dell’estintore all’altezza di installazione predefinita, modificabile nelle proprietà. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza ścienny uchwyt gaśnicy na domyślnej wysokości instalacji, edytowalnej we właściwościach. Kliknij, aby ustawić, R obraca, Esc anuluje."
+  },
+  {
+    "pt": "Suporte de extintor (piso)",
+    "es": "Soporte de extintor (suelo)",
+    "de": "Feuerlöscherhalterung (Boden)",
+    "fr": "Support d’extincteur (sol)",
+    "it": "Supporto per estintore (pavimento)",
+    "pl": "Uchwyt gaśnicy (podłogowy)"
+  },
+  {
+    "pt": "Coloca o suporte de piso do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.",
+    "es": "Coloca el soporte de suelo del extintor a la altura de instalación predeterminada, editable en las propiedades. Haga clic para posicionar, R gira, Esc cancela.",
+    "de": "Setzt die Bodenhalterung des Feuerlöschers auf die Standard-Installationshöhe, in den Eigenschaften änderbar. Klicken zum Platzieren, R dreht, Esc bricht ab.",
+    "fr": "Place le support au sol de l’extincteur à la hauteur d’installation par défaut, modifiable dans les propriétés. Cliquez pour positionner, R fait tourner, Échap annule.",
+    "it": "Posiziona il supporto a pavimento dell’estintore all’altezza di installazione predefinita, modificabile nelle proprietà. Clicca per posizionare, R ruota, Esc annulla.",
+    "pl": "Umieszcza podłogowy uchwyt gaśnicy na domyślnej wysokości instalacji, edytowalnej we właściwościach. Kliknij, aby ustawić, R obraca, Esc anuluje."
   }
 ]

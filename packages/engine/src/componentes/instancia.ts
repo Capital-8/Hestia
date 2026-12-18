@@ -364,15 +364,23 @@ function pegadaSemCache(c: Component, res: ResolucaoFamilia): MultiPolygon {
  * Caixa envolvente (m) no mundo das peças não vazias e dos corpos sólidos (ficha A7b), ou `null` sem nenhum dos dois. As peças vêm dos
  * vértices da malha, não de uma estimativa; os corpos vêm de `res.caixaCorpos`. Família sem corpos: igual à caixa só das peças.
  */
+const CAIXAS_NO_MUNDO = new WeakMap<Component, { res: ResolucaoFamilia; base: number; caixa: Caixa | null }>();
+
 export function caixaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): Caixa | null {
+  const base = levelElevation(p, c.levelId) + c.z;
+  const guardada = CAIXAS_NO_MUNDO.get(c);
+  if (guardada && guardada.res === res && guardada.base === base) return guardada.caixa;
   const daPeca = caixaDasPecas(p, c, res);
   const dosCorpos = caixaDosCorposNoMundo(p, c, res);
-  if (!dosCorpos) return daPeca;
-  if (!daPeca) return dosCorpos;
-  return {
+  let caixa: Caixa | null;
+  if (!dosCorpos) caixa = daPeca;
+  else if (!daPeca) caixa = dosCorpos;
+  else caixa = {
     min: [Math.min(daPeca.min[0], dosCorpos.min[0]), Math.min(daPeca.min[1], dosCorpos.min[1]), Math.min(daPeca.min[2], dosCorpos.min[2])],
     max: [Math.max(daPeca.max[0], dosCorpos.max[0]), Math.max(daPeca.max[1], dosCorpos.max[1]), Math.max(daPeca.max[2], dosCorpos.max[2])],
   };
+  CAIXAS_NO_MUNDO.set(c, { res, base, caixa });
+  return caixa;
 }
 
 /** Caixa envolvente (m) das peças não vazias no mundo, ou `null` sem peças. Vem dos vértices da malha, não de uma estimativa. */

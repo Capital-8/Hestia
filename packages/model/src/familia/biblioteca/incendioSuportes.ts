@@ -4,8 +4,7 @@ import { corposSuporteParede } from './mepCorposIncendio.ts';
 import { bloco, comprimento, enumerado, nova } from './novosApoio.ts';
 
 /*
- * Suporte de extintor (0.3.0): de parede e de piso. O extintor é apoiado no prato na altura `hInst`; a conferência compara essa
- * altura com as notas editáveis de mínimo e máximo. Medidas em mm; valores típicos de mercado (conferir).
+ * Suporte de extintor (0.3.0): de parede e de piso. O extintor é apoiado no prato na altura `hInst`, editável na instância. Medidas em mm; valores típicos de mercado (conferir).
  * Eixos locais: X = largura, Y = profundidade (frente em y = 0), Z = altura. A família é de parede (nasce encostada nela).
  */
 
@@ -31,7 +30,7 @@ export const FAMILIA_INC_SUPORTE_EXTINTOR: Familia = comMep(
     categoria: 'equipamento',
     disciplina: 'hidrossanitario',
     descricao:
-      'Suporte de extintor de parede ou de piso: chapa de fixação, prateleira de apoio e aba frontal; no tipo de piso, base e poste até a prateleira. O extintor fica apoiado na altura hInst, conferida contra as notas editáveis de mínimo e máximo. Símbolo de planta: retângulo com SE. Valores típicos de mercado (conferir).',
+      'Suporte de extintor de parede ou de piso: chapa de fixação, prateleira de apoio e aba frontal; no tipo de piso, base e poste até a prateleira. O extintor fica apoiado na altura de instalação editável hInst. Símbolo de planta: retângulo com SE. Valores típicos de mercado (conferir).',
     hospedagem: 'parede',
     etiqueta: 'equipamento',
     parametros: [

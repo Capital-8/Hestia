@@ -589,7 +589,6 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'setFiltroSistemaVista':
     case 'setPreventivoEspecificacao':
     case 'setPreventivoNotasGerais':
-    case 'setCoberturaPreventivaVista':
       return mep029CommandLabel(c);
     case 'setFacePaint':
       return 'Pintar face';

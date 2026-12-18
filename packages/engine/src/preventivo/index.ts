@@ -10,8 +10,5 @@ export * from './sprinklersDetectores.ts';
 export * from './alarmeEmergencia.ts';
 export * from './rotaFuga.ts';
 export * from './placasSugeridas.ts';
-export * from './abrigoGas.ts';
-export * from './ventilacaoPermanente.ts';
-export * from './suportesExtintor.ts';
 export * from './pisoAntiderrapante.ts';
 export * from './fixturePreventivo.ts';

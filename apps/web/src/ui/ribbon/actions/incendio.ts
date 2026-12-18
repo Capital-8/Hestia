@@ -1,4 +1,4 @@
-import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, coberturaLigadaNaVistaAtiva, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, mostrarCobertura, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
+import { abrirQuantitativoPreventivo, colocarLegendaDePlacas, conferirPreventivo, iniciarAbrigoGas, iniciarSuporteExtintor, iniciarVentilacaoPermanente, iniciarDispositivoDeAlarme, iniciarExtintor, iniciarHidrante, iniciarPlaca, sugerirPlacasDaRota, type TipoExtintor, type TipoHidrante, type TipoPlaca } from '../../preventivo/preventivoAcoes.ts';
 import { useUi } from '../../../editor/state.ts';
 import { t } from '../model.ts';
 import type { ActionDef } from './ctx.ts';
@@ -50,13 +50,6 @@ export const incendioActions = {
   incPlacaHidrante: placa('hidrante', 'Placa de hidrante', 'Hydrant sign'),
   incPlacaAlarme: placa('alarme', 'Placa de acionador', 'Alarm call point sign'),
   incPlacaSeta: placa('seta', 'Placa de seta', 'Arrow sign'),
-  incMostrarCobertura: {
-    label: t('Mostrar cobertura', 'Show coverage'),
-    icon: 'eye',
-    hint: t('Pinta na planta o que cada extintor alcança andando (sem atravessar parede): verde alcança, vermelho não. Clique de novo para desligar.', 'Paints on the plan what each extinguisher reaches on foot (without crossing walls): green is reached, red is not. Click again to turn off.'),
-    run: () => { mostrarCobertura('extintores'); },
-    pressed: () => coberturaLigadaNaVistaAtiva('extintores'),
-  },
   incConferirExtintores: {
     label: t('Conferir extintores', 'Check extinguishers'),
     icon: 'check',
@@ -82,17 +75,10 @@ export const incendioActions = {
     hint: t('Lista a distância até a saída, a largura da saída e da rota, parede atravessada e placa de saída. Só confere; não corrige.', 'Lists the distance to the exit, exit and route width, crossed walls and exit sign. It only checks; it does not fix.'),
     run: () => { conferirPreventivo('rotaFuga'); },
   },
-  // M95: hidrantes e mangotinhos (colocar, ver o alcance e conferir; sem dimensionamento hidráulico)
+  // M95: hidrantes e mangotinhos (colocar e conferir; sem dimensionamento hidráulico)
   incHidranteAbrigo: hidrante('abrigo', 'Abrigo de hidrante', 'Hydrant cabinet'),
   incHidranteMangotinho: hidrante('mangotinho', 'Mangotinho', 'Hose reel'),
   incHidranteRecalque: hidrante('recalque', 'Registro de recalque', 'Fire department connection'),
-  incMostrarAlcance: {
-    label: t('Mostrar alcance', 'Show reach'),
-    icon: 'eye',
-    hint: t('Pinta na planta até onde a mangueira chega andando (sem atravessar parede): azul chega, vermelho não. Clique de novo para desligar.', 'Paints on the plan how far the hose reaches on foot (without crossing walls): blue is reached, red is not. Click again to turn off.'),
-    run: () => { mostrarCobertura('hidrantes'); },
-    pressed: () => coberturaLigadaNaVistaAtiva('hidrantes'),
-  },
   incConferirHidrantes: {
     label: t('Conferir hidrantes', 'Check hydrants'),
     icon: 'check',
@@ -125,7 +111,7 @@ export const incendioActions = {
     hint: t('Abre a legenda numerada única e o quantitativo do preventivo, com exportação CSV e colocação na prancha. A numeração é a mesma da chamada na planta e das placas.', 'Opens the single numbered legend and fire protection quantities, with CSV export and placing on a sheet. Numbering matches the plan callouts and signs.'),
     run: () => { abrirQuantitativoPreventivo(); },
   },
-  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor (colocar e conferir)
+  // 0.3.0: abrigo de gás, ventilação permanente e suporte de extintor (colocar)
   incAbrigoGas1: {
     label: t('Abrigo de gás (1 botijão)', 'Gas shelter (1 cylinder)'),
     icon: 'mepEquipamento',
@@ -159,32 +145,14 @@ export const incendioActions = {
   incSuporteExtintorParede: {
     label: t('Suporte de extintor (parede)', 'Extinguisher support (wall)'),
     icon: 'mepEquipamento',
-    hint: t('Coloca o suporte de parede do extintor na altura mínima da nota. Clique para posicionar, R gira, Esc cancela.', 'Places the wall extinguisher support at the note minimum height. Click to place, R rotates, Esc cancels.'),
+    hint: t('Coloca o suporte de parede do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.', 'Places the wall extinguisher support at the default installation height, editable in the properties. Click to place, R rotates, Esc cancels.'),
     run: () => { iniciarSuporteExtintor('parede'); },
   },
   incSuporteExtintorPiso: {
     label: t('Suporte de extintor (piso)', 'Extinguisher support (floor)'),
     icon: 'mepEquipamento',
-    hint: t('Coloca o suporte de piso do extintor na altura mínima da nota. Clique para posicionar, R gira, Esc cancela.', 'Places the floor extinguisher support at the note minimum height. Click to place, R rotates, Esc cancels.'),
+    hint: t('Coloca o suporte de piso do extintor na altura de instalação padrão, editável nas propriedades. Clique para posicionar, R gira, Esc cancela.', 'Places the floor extinguisher support at the default installation height, editable in the properties. Click to place, R rotates, Esc cancels.'),
     run: () => { iniciarSuporteExtintor('piso'); },
-  },
-  incConferirAbrigoGas: {
-    label: t('Conferir abrigo de gás', 'Check gas shelter'),
-    icon: 'check',
-    hint: t('Lista o afastamento do abrigo de gás a portas, janelas e ralos contra as notas editáveis. Só confere; não corrige nem escolhe a posição.', 'Lists gas shelter clearance to doors, windows and floor drains against the editable notes. It only checks; it does not fix or choose the position.'),
-    run: () => { conferirPreventivo('abrigoGas'); },
-  },
-  incConferirVentilacao: {
-    label: t('Conferir ventilação permanente', 'Check permanent ventilation'),
-    icon: 'check',
-    hint: t('Lista ambiente com aparelho ou botijão a gás com área livre de ventilação permanente abaixo da nota editável. Só confere; não corrige.', 'Lists rooms with a gas appliance or cylinder whose permanent ventilation free area is below the editable note. It only checks; it does not fix.'),
-    run: () => { conferirPreventivo('ventilacao'); },
-  },
-  incConferirSuporteExtintor: {
-    label: t('Conferir suporte de extintor', 'Check extinguisher support'),
-    icon: 'check',
-    hint: t('Lista o suporte de extintor com a altura do extintor apoiado fora dos limites mínimo e máximo editáveis. Só confere; não corrige.', 'Lists extinguisher supports whose supported extinguisher height is outside the editable minimum and maximum limits. It only checks; it does not fix.'),
-    run: () => { conferirPreventivo('suporteExtintor'); },
   },
   // 0.3.1: plano de emergência e detalhes construtivos do preventivo (vistas de prancha) e os dois marcadores do plano
   incPlanoEmergencia: {
@@ -214,11 +182,11 @@ export const incendioActions = {
   },
 } satisfies Record<
   | 'incExtintorPqs4' | 'incExtintorPqs6' | 'incExtintorPqs12' | 'incExtintorCo2_4' | 'incExtintorCo2_6' | 'incExtintorAgua10'
-  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incMostrarCobertura' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
-  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incMostrarAlcance' | 'incConferirHidrantes' | 'incConferirChuveiros'
+  | 'incPlacaSaida' | 'incPlacaExtintor' | 'incPlacaHidrante' | 'incPlacaAlarme' | 'incPlacaSeta' | 'incConferirExtintores' | 'incSugerirPlacas' | 'incLegendaPlacas' | 'incConferirRotas'
+  | 'incHidranteAbrigo' | 'incHidranteMangotinho' | 'incHidranteRecalque' | 'incConferirHidrantes' | 'incConferirChuveiros'
   | 'incDetectorFumaca' | 'incDetectorTemperatura' | 'incAcionador' | 'incAvisador' | 'incCentralAlarme' | 'incBlocoEmergencia' | 'incConferirAlarme'
   | 'incAbrigoGas1' | 'incAbrigoGas2' | 'incAbrigoGas4' | 'incVentilacaoPar' | 'incVentilacaoUnica'
-  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incConferirAbrigoGas' | 'incConferirVentilacao' | 'incConferirSuporteExtintor' | 'incQuantitativoPreventivo'
+  | 'incSuporteExtintorParede' | 'incSuporteExtintorPiso' | 'incQuantitativoPreventivo'
   | 'incPlanoEmergencia' | 'incVoceAqui' | 'incPontoEncontro',
   ActionDef
 >;

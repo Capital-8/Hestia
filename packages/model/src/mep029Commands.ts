@@ -10,7 +10,6 @@ import {
   type RotaFuga,
 } from './mep029Tipos.ts';
 import type { TabelasDimensionamento } from './tabelasDimensionamento.ts';
-import type { CoberturaPreventivaVista } from './preventivoCobertura.ts';
 import type { CampoEspecificacao, EquipamentoEspecificacao } from './preventivoEspecificacoes.ts';
 import { aplicarComandoPreventivo } from './preventivoComandos.ts';
 import type { Id, Project } from './types.ts';
@@ -53,8 +52,7 @@ export type Mep029Command =
   | { type: 'removeRotaFuga'; id: Id }
   | { type: 'setFiltroSistemaVista'; alvo: AlvoFiltroSistemas; chave: string; filtro: FiltroSistema | null }
   | { type: 'setPreventivoEspecificacao'; equipamento: EquipamentoEspecificacao; campo: CampoEspecificacao; valor: string }
-  | { type: 'setPreventivoNotasGerais'; linhas: string[] | undefined }
-  | { type: 'setCoberturaPreventivaVista'; alvo: AlvoFiltroSistemas; cobertura: CoberturaPreventivaVista | undefined };
+  | { type: 'setPreventivoNotasGerais'; linhas: string[] | undefined };
 
 const COR_HEX = /^#[0-9a-fA-F]{6}$/;
 const positivo = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
@@ -381,7 +379,6 @@ export function applyMep029Command(p: Project, c: Mep029Command): void {
       break;
     case 'setPreventivoEspecificacao':
     case 'setPreventivoNotasGerais':
-    case 'setCoberturaPreventivaVista':
       aplicarComandoPreventivo(p, c);
       break;
   }
@@ -406,7 +403,6 @@ export function mep029CommandLabel(c: Mep029Command): string {
     case 'setFiltroSistemaVista': return c.filtro === null ? 'Limpar filtro de sistema da vista' : 'Filtrar sistema na vista';
     case 'setPreventivoEspecificacao': return 'Alterar especificação do preventivo';
     case 'setPreventivoNotasGerais': return c.linhas === undefined ? 'Restaurar notas gerais do preventivo' : 'Alterar notas gerais do preventivo';
-    case 'setCoberturaPreventivaVista': return c.cobertura === undefined ? 'Desligar cobertura do preventivo na vista' : 'Alterar cobertura do preventivo na vista';
   }
 }
 

@@ -54,7 +54,6 @@ import { cadDxfOf } from './dxfCad.ts';
 import { DXF_COR_VEGETACAO, DXF_LAYER_VEGETACAO, dxfVegetacaoEntidades } from './dxfVegetacao.ts';
 import { terrenoCorteDxfOf, terrenoPlantaDxfOf } from './dxfTerreno.ts';
 import { massaDoCorte, massaDxfDaPlanta } from './dxfExportMassa.ts';
-import { coberturaPreventivaDxfNaPlanta } from './dxfCoberturaPreventiva.ts';
 import { rampDxf, stairDxf } from './dxfEscadas.ts';
 import { curtainDxfOf } from './dxfCortina.ts';
 import { antiSlipDxfOf } from './dxfExportAntiSlip.ts';
@@ -353,9 +352,7 @@ export function planDxf(p: Project, levelId: Id, showRoofProjection = true, unit
       layers.push({ name: camada, ...(p.dxfLayers?.[camada] ?? PLACA_LAYER_STYLES[camada] ?? INCENDIO_LAYER_STYLES[camada] ?? dxfLayerStyleOf(camada, DXF_LINE_WEIGHT_DEFAULT)) });
     }
   }
-  // Cobertura do preventivo ligada nesta planta (0.3.0): área sem cobertura hachurada e círculos dos detectores.
-  const cobertura = coberturaPreventivaDxfNaPlanta(p, levelId, pid, lang, layers);
-  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao, ...placas, ...preventivo, ...cobertura] });
+  return writeDxf2000({ ...doc, layers, entities: [...doc.entities, ...generics, ...componentes, ...luminarias, ...vegetacao, ...placas, ...preventivo] });
 }
 
 /** Alvo da tabela de camadas do diálogo de exportação (o que a vista atual exporta). */
