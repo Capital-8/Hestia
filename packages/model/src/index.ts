@@ -192,6 +192,7 @@ export * from './beam.ts';
 export * from './footing.ts';
 export * from './structuralCommands.ts';
 export * from './structuralProps.ts';
+export * from './armadura.ts';
 // SUPLEMENTOS (fase E): expressões JSONLogic restritas, campos, verificações e quantitativos.
 export * from './pluginExpr.ts';
 export * from './pluginFields.ts';

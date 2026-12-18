@@ -19,6 +19,8 @@
 | [15-overlay.md](15-overlay.md) | **Onda 3:** sobreposição efêmera de resultado no viewport (`view.overlay` / `ctx.overlay`) |
 | [16-analise-estrutural.md](16-analise-estrutural.md) | **Onda 4:** plugin-vitrine de análise estrutural (WASM Rust + jobs + overlay + relatório) |
 | [17-arquivo-unico.md](17-arquivo-unico.md) | **Onda 4:** plugin de arquivo único (`.js`/`.mjs` com bloco `@hestia-plugin`) → `.hestiapkg` via `scripts/suplementos-unico.mts` |
+| [19-estrutura-armaduras.md](19-estrutura-armaduras.md) | **Estrutural:** campos `estrutural`/`armadura`, sapata de contorno livre e armadura paramétrica (regras, barras, peso de aço) |
+| [20-armaduras-ui.md](20-armaduras-ui.md) | **UI nativa:** seção “Armadura” no Editar tipo dos elementos estruturais |
 | [18-autoria-com-ia.md](18-autoria-com-ia.md) | **Onda 4:** skill, system prompt, receitas e prompts para criar plugins com IA |
 | [ingetrazo-formato.md](ingetrazo-formato.md) | Formato nativo `.igz` do IngeTrazo 0.6.6 — referência para o exportador `plugins-exemplo/exportar-ingetrazo/` |
 

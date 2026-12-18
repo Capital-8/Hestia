@@ -280,6 +280,8 @@ export interface StructuralBar {
   rotation: number;
   /** Flecha do eixo da viga (m); 0 em pilares. */
   sag: number;
+  /** O elemento ou seu tipo está marcado como estrutural. */
+  estrutural: boolean;
 }
 
 interface StructuralPlateBase {
@@ -303,6 +305,8 @@ interface StructuralPlateBase {
   z1: number;
   mark: string;
   order: number;
+  /** O tipo do elemento está marcado como estrutural. */
+  estrutural: boolean;
 }
 
 export interface StructuralWallPlate extends StructuralPlateBase {
@@ -348,6 +352,8 @@ export interface StructuralFooting {
   props: FootingProperties;
   mark: string;
   order: number;
+  /** A instância está marcada como estrutural. */
+  estrutural: boolean;
 }
 
 export interface StructuralModel {
@@ -396,6 +402,7 @@ function wallPlate(p: Project, w: Wall): StructuralWallPlate {
     z0, z1: z0 + height,
     a: { x: w.a.x, y: w.a.y, z: z0 }, b: { x: w.b.x, y: w.b.y, z: z0 },
     height, sag: w.sag, mark: w.mark, order: w.order,
+    estrutural: type?.estrutural === true,
   };
 }
 
@@ -417,6 +424,7 @@ function surfacePlate(p: Project, e: Slab | Floor): StructuralSurfacePlate {
     boundary: e.boundary, holes: e.holes,
     slope: e.kind === 'slab' ? e.slope : null,
     mark: e.mark, order: e.order,
+    estrutural: type?.estrutural === true,
   };
 }
 
@@ -459,6 +467,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, section, mark: e.mark, order: e.order,
         rotation: e.rotation, sag: 0,
+        estrutural: e.estrutural === true,
       });
     } else if (isBeam(e)) {
       const type = findBeamType(p, e.typeId);
@@ -476,6 +485,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, section, mark: e.mark, order: e.order,
         rotation: 0, sag: e.sag ?? 0,
+        estrutural: e.estrutural === true,
       });
     } else if (isFooting(e)) {
       const type = findFootingType(p, e.typeId);
@@ -493,6 +503,7 @@ export function collectStructuralModel(p: Project): StructuralModel {
         eccentricityX: ex, eccentricityY: ey, columnId: e.columnId ?? null,
         typeId: e.typeId, typeName: type.name ?? null, typeCode: type.code ?? null,
         ...mat, props, mark: e.mark, order: e.order,
+        estrutural: e.estrutural === true,
       });
     } else if (isWall(e)) {
       plates.push(wallPlate(p, e));

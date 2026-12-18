@@ -1,0 +1,52 @@
+/* Seção "Armadura" dos diálogos de tipo (SecaoArmadura.tsx): cartões compactos, só tokens do tema. */
+.arm-presets { display: flex; flex-wrap: wrap; gap: 4px 6px; margin: 2px 0 6px; }
+.arm-presets .btn { white-space: normal; text-align: left; line-height: 1.25; }
+
+.arm-vazio { margin: 2px 0 6px; color: var(--fg-soft); font-size: 11.5px; line-height: 1.35; }
+
+.arm-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.arm-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+.arm-card-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 6px; min-width: 0; }
+.arm-card-resumo { flex: 1 1 auto; min-width: 0; font-size: 11.5px; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+
+.arm-campos {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 5px 8px;
+  align-items: start;
+}
+.arm-campo { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.arm-campo > label { color: var(--fg-soft); font-size: 10.5px; line-height: 1.2; }
+.arm-campo .select,
+.arm-campo .input.wide { width: 100%; min-width: 0; }
+.arm-campo .numwrap { width: 100%; }
+.arm-campo .input.num { width: 100%; min-width: 0; }
+.arm-largo { grid-column: 1 / -1; }
+
+.arm-modo-linha { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px 8px; }
+.arm-modo-num { display: flex; flex: 1 1 120px; flex-direction: column; gap: 2px; min-width: 120px; }
+.arm-modo-num > label { color: var(--fg-soft); font-size: 10.5px; line-height: 1.2; }
+
+.arm-erros { margin: 0; padding: 0 0 0 16px; color: var(--danger); font-size: 11px; line-height: 1.35; }
+.arm-resumo-rodape {
+  margin: 5px 0 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--line);
+  color: var(--fg-soft);
+  font-size: 11px;
+  line-height: 1.35;
+}
+
+@media (max-width: 520px) {
+  .arm-campos { grid-template-columns: minmax(0, 1fr); }
+  .arm-largo { grid-column: auto; }
+}

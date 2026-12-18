@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from 'react';
-import { footingTypeMap, type FootingType } from '@hestia/model';
+import { footingTypeMap, validarArmadura, type FootingType } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
@@ -16,6 +16,7 @@ import { TypePreview } from '../TypePreview.tsx';
 import { FAMILY } from '../typeFamilies.ts';
 import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
+import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
 
 export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = {}): ReactElement | null {
   const p = useProject();
@@ -37,18 +38,20 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
 
   const usage = footingTypeUsage(p, draft.id);
   const error = footingTypeError(draft);
+  const armaduraError = validarArmadura(draft.armadura ?? [], 'armadura');
+  const saveError = error ?? armaduraError[0] ?? null;
   const blocked = footingTypeDeleteBlock(p, draft.id);
 
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const set = (patch: Partial<FootingType>): void => setDraft({ ...draft, ...patch });
 
   const apply = (): void => {
-    if (error) return;
+    if (saveError) return;
     editor.store.exec({ type: 'upsertFootingType', footingType: draft });
   };
 
   const ok = (): void => {
-    if (error) return;
+    if (saveError) return;
     editor.store.exec({ type: 'upsertFootingType', footingType: draft });
     close();
   };
@@ -89,8 +92,8 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
         deleteTitle: blocked ?? undefined,
         onApply: apply,
         onOk: ok,
-        saveDisabled: error !== null,
-        saveTitle: error ?? undefined,
+        saveDisabled: saveError !== null,
+        saveTitle: saveError ?? undefined,
       }}
     >
       <PreviaConfig
@@ -125,6 +128,12 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
             <FamilyRow label={t('str_fld_cost_m3')} htmlFor="ft-cost">
               <NumField id="ft-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => set({ cost: v })} />
             </FamilyRow>
+            <SecaoArmadura
+              tipo="footing"
+              regras={draft.armadura ?? []}
+              onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
+              idPrefix="ft-arm"
+            />
             {error && <Aviso nivel="erro">{error}</Aviso>}
           </>
         }

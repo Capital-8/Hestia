@@ -1,8 +1,10 @@
-import type { Vec2 } from '@hestia/geom';
+import { ringArea, type Vec2 } from '@hestia/geom';
+import type { ArmaduraDef } from './armadura.ts';
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
 import { isFooting, type Id, type Project } from './types.ts';
+import { selfIntersects } from './validateFloors.ts';
 
 export interface FootingType {
   id: Id;
@@ -14,6 +16,8 @@ export interface FootingType {
   thickness: number;
   materialId: string;
   cost: number;
+  /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
 }
 
 export interface Footing {
@@ -26,10 +30,14 @@ export interface Footing {
   heightOffset: number;
   eccentricityX?: number;
   eccentricityY?: number;
+  /** Contorno poligonal livre em planta, relativo a `at` (e ao deslocamento de excentricidade) antes de `rotation`. */
+  outline?: Vec2[];
   columnId?: Id | null;
   mark: string;
   comments: string;
   order: number;
+  /** Marca a instância como estrutural. Ausente = false. */
+  estrutural?: boolean;
 }
 
 export function footingTypes(lang: Lang = 'pt'): FootingType[] {
@@ -100,8 +108,34 @@ export function makeFooting(
   };
 }
 
+/**
+ * Valida o contorno livre de sapata (`Footing.outline`): >= 3 pontos finitos, anel simples (sem auto-interseção) e área
+ * não nula. Devolve a primeira mensagem legível, ou `null` se válido. O ponto final repetindo o inicial é tolerado.
+ */
+export function footingOutlineIssue(outline: unknown): string | null {
+  if (!Array.isArray(outline)) return 'Contorno da sapata deve ser uma lista de pontos.';
+  if (outline.length < 3) return `Contorno da sapata precisa de ao menos 3 pontos (recebeu ${outline.length}).`;
+  const pts: Vec2[] = [];
+  for (let i = 0; i < outline.length; i++) {
+    const p = outline[i] as Partial<Vec2> | null | undefined;
+    if (!p || typeof p !== 'object' || typeof p.x !== 'number' || typeof p.y !== 'number' || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+      return `Ponto ${i + 1} do contorno da sapata inválido (x e y finitos).`;
+    }
+    pts.push({ x: p.x, y: p.y });
+  }
+  const ring = pts.length > 3 && pts[0]!.x === pts[pts.length - 1]!.x && pts[0]!.y === pts[pts.length - 1]!.y ? pts.slice(0, -1) : pts;
+  if (ring.length < 3) return 'Contorno da sapata precisa de ao menos 3 pontos distintos.';
+  if (selfIntersects(ring)) return 'Contorno da sapata se cruza consigo mesmo.';
+  if (Math.abs(ringArea(ring)) <= 1e-9) return 'Contorno da sapata tem área nula.';
+  return null;
+}
+
+/**
+ * Polígono da sapata em planta, em coordenadas de mundo. Usa `outline` (relativo a `at` + excentricidade, antes de
+ * `rotation`) quando presente e válido (>= 3 pontos); senão o retângulo `width × length` do tipo, como antes.
+ */
 export function footingPolygon(
-  f: Pick<Footing, 'at' | 'rotation' | 'eccentricityX' | 'eccentricityY'>,
+  f: Pick<Footing, 'at' | 'rotation' | 'eccentricityX' | 'eccentricityY' | 'outline'>,
   t?: Pick<FootingType, 'width' | 'length'>,
 ): [Vec2, Vec2, Vec2, Vec2] {
   const hw = (t?.width ?? 1.0) / 2;
@@ -110,16 +144,23 @@ export function footingPolygon(
   const ey = f.eccentricityY ?? 0;
   const cos = Math.cos(f.rotation);
   const sin = Math.sin(f.rotation);
-  const local = [
-    { x: ex - hw, y: ey - hl },
-    { x: ex + hw, y: ey - hl },
-    { x: ex + hw, y: ey + hl },
-    { x: ex - hw, y: ey + hl },
-  ];
-  return local.map((pt) => ({
-    x: f.at.x + pt.x * cos - pt.y * sin,
-    y: f.at.y + pt.x * sin + pt.y * cos,
-  })) as [Vec2, Vec2, Vec2, Vec2];
+  const base: Vec2[] =
+    Array.isArray(f.outline) && f.outline.length >= 3
+      ? f.outline
+      : [
+          { x: -hw, y: -hl },
+          { x: hw, y: -hl },
+          { x: hw, y: hl },
+          { x: -hw, y: hl },
+        ];
+  return base.map((pt) => {
+    const lx = pt.x + ex;
+    const ly = pt.y + ey;
+    return {
+      x: f.at.x + lx * cos - ly * sin,
+      y: f.at.y + lx * sin + ly * cos,
+    };
+  }) as [Vec2, Vec2, Vec2, Vec2];
 }
 
 export function footingElevationSpan(

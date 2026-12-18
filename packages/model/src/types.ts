@@ -38,6 +38,7 @@ import type { DimensionSettings } from './dimensionSettings.ts';
 import type { UnitsSettings } from './units.ts';
 import type { AreaPlan, ColorScheme, RoomCategory } from './areaPlan.ts';
 import type { ProjectRender } from './renderSettings.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import type { Discipline, PlanView } from './planView.ts';
 import type { PlanProjection } from './projections.ts';
 import type { View3DView } from './view3dViews.ts';
@@ -222,6 +223,10 @@ export interface WallType {
   fireRating: number | null;
   /** Fabricante ou sistema construtivo de referência. Texto livre. */
   manufacturer: string;
+  /** Marca o tipo como estrutural (parede de concreto, alvenaria estrutural etc.). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
 }
 
 export type LocationLine =
@@ -579,6 +584,10 @@ export interface FloorType {
   layers: Layer[];
   /** Custo por metro quadrado (em reais), informativo. */
   cost: number;
+  /** Marca o tipo como estrutural (laje/piso de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
 }
 
 /**
@@ -648,6 +657,10 @@ export interface SlabType {
   description: string;
   layers: Layer[];
   cost: number;
+  /** Marca o tipo como estrutural (laje de concreto armado). Ausente = false. */
+  estrutural?: boolean;
+  /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
 }
 
 /** Inclinação da face superior: cota = topZ + percent/100 × distância de `origin` ao longo de `dir` (unitário). */

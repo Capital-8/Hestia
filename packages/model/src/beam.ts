@@ -2,6 +2,7 @@ import { arcFromSagitta, arcPointAt, arcSample, dist, type Arc, type Vec2 } from
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
+import type { ArmaduraDef } from './armadura.ts';
 import { isBeam, type Id, type Project } from './types.ts';
 
 export type BeamShape = 'rect' | 't-section' | 'i-section';
@@ -20,6 +21,8 @@ export interface BeamType {
   webThickness?: number;
   materialId: string;
   cost: number;
+  /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
+  armadura?: ArmaduraDef[];
 }
 
 export interface Beam {
@@ -36,6 +39,8 @@ export interface Beam {
   mark: string;
   comments: string;
   order: number;
+  /** Marca a instância como estrutural. Ausente = false. */
+  estrutural?: boolean;
 }
 
 export function beamTypes(lang: Lang = 'pt'): BeamType[] {

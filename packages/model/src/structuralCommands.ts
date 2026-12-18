@@ -9,9 +9,10 @@ import {
   type Id,
   type Project,
 } from './types.ts';
+import { validarArmadura } from './armadura.ts';
 import { columnTypeMap, type Column, type ColumnType } from './column.ts';
 import { beamTypeMap, type Beam, type BeamType } from './beam.ts';
-import { footingTypeMap, type Footing, type FootingType } from './footing.ts';
+import { footingOutlineIssue, footingTypeMap, type Footing, type FootingType } from './footing.ts';
 import type { ValidationIssue } from './validate.ts';
 
 export type StructuralCommand =
@@ -86,6 +87,10 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       if (!p.footingTypes[c.footing.typeId]) {
         throw new Error(lang === 'pt' ? 'Tipo de sapata inexistente' : 'Footing type not found');
       }
+      if (c.footing.outline !== undefined) {
+        const outlineIssue = footingOutlineIssue(c.footing.outline);
+        if (outlineIssue) throw new Error(outlineIssue);
+      }
       p.elements[c.footing.id] = { ...c.footing, order: p.nextOrder++ };
       return true;
     }
@@ -143,18 +148,24 @@ export function transformBeam(b: Beam, t: Transform): Beam {
 export function transformFooting(f: Footing, t: Transform): Footing {
   let rotation = f.rotation;
   let eccentricityY = f.eccentricityY;
+  // `outline` vive em coordenadas locais (relativas a `at` antes de `rotation`): translação/rotação não o alteram; no
+  // espelho o eixo local y inverte, então refletimos y (mesma convenção de `eccentricityY`). Assim o contorno nunca fica
+  // inconsistente com a transformação de mundo.
+  let outline = f.outline;
   if (t.kind === 'rotate') {
     rotation += t.angle;
   } else if (t.kind === 'mirror') {
     const phi = Math.atan2(t.b.y - t.a.y, t.b.x - t.a.x);
     rotation = 2 * phi - f.rotation;
     if (eccentricityY) eccentricityY = -eccentricityY;
+    if (outline) outline = outline.map((pt) => ({ x: pt.x, y: pt.y === 0 ? 0 : -pt.y }));
   }
   return {
     ...f,
     at: applyTransform(t, f.at),
     rotation,
     ...(eccentricityY !== undefined ? { eccentricityY } : {}),
+    ...(outline !== undefined ? { outline } : {}),
   };
 }
 
@@ -214,6 +225,25 @@ export function structuralIssues(p: Project): ValidationIssue[] {
   const bmTypes = beamTypeMap(p);
   const ftTypes = footingTypeMap(p);
   const levelIds = new Set(p.levels.map((l) => l.id));
+
+  // Regras de armadura dos tipos (aditivas, opcionais): erros legíveis apontando o tipo.
+  const typeGroups: Array<[string, Record<string, { armadura?: unknown }> | undefined]> = [
+    ['pilar', p.columnTypes],
+    ['viga', p.beamTypes],
+    ['sapata', p.footingTypes],
+    ['parede', p.wallTypes],
+    ['piso', p.floorTypes],
+    ['laje', p.slabTypes],
+  ];
+  for (const [rotulo, map] of typeGroups) {
+    if (!map) continue;
+    for (const [tipoId, tipo] of Object.entries(map)) {
+      if (tipo?.armadura === undefined) continue;
+      for (const msg of validarArmadura(tipo.armadura, `Armadura do tipo de ${rotulo} "${tipoId}"`)) {
+        issues.push({ severity: 'error', code: 'armadura-invalid', message: msg });
+      }
+    }
+  }
 
   for (const e of Object.values(p.elements)) {
     if (isColumn(e)) {
@@ -300,6 +330,17 @@ export function structuralIssues(p: Project): ValidationIssue[] {
           message: 'Pilar associado à sapata não foi encontrado',
           elementId: e.id,
         });
+      }
+      if (e.outline !== undefined) {
+        const outlineIssue = footingOutlineIssue(e.outline);
+        if (outlineIssue) {
+          issues.push({
+            severity: 'error',
+            code: 'footing-outline-invalid',
+            message: `Sapata ${e.mark ? `"${e.mark}" (${e.id})` : e.id}: ${outlineIssue}`,
+            elementId: e.id,
+          });
+        }
       }
     }
   }

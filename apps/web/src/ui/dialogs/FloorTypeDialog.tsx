@@ -1,12 +1,12 @@
 import { useState, type ReactElement } from 'react';
-import { type FloorType, floorTypeThickness, formatQuantity, type Layer, temPrioridadeEmpatada } from '@hestia/model';
+import { type FloorType, floorTypeThickness, formatQuantity, type Layer, temPrioridadeEmpatada, validarArmadura } from '@hestia/model';
 import { editor, useProject } from '../../editor/controller.ts';
 import { useUi } from '../../editor/state.ts';
 import { duplicateFloorType, floorTypeDeleteBlock, floorTypeError, floorTypeUsage, tryDeleteFloorType } from '../../editor/typeActions.ts';
 import { NumField, TextField } from '../fields.tsx';
 import { Aviso, Dica } from '../kit/index.ts';
 import { coreHint } from './coreHint.ts';
-import { FamilyRow, FamilyTypeDialog } from './familia/index.ts';
+import { FamilyCheck, FamilyHint, FamilyRow, FamilyTypeDialog } from './familia/index.ts';
 import { FAMILY } from '../typeFamilies.ts';
 import { FloorSectionPreview } from './FloorSectionPreview.tsx';
 import { PreviaConfig } from '../camadas/PreviaConfig.tsx';
@@ -14,6 +14,7 @@ import { TabelaCamadas } from '../camadas/TabelaCamadas.tsx';
 import { MaterialsDialog } from './MaterialsDialog.tsx';
 import { useUnits } from '../useUnits.ts';
 import { useT } from '../../editor/i18n.ts';
+import { SecaoArmadura, comArmadura } from '../SecaoArmadura.tsx';
 
 /** Editor de tipo de piso: camadas do topo para baixo (reusa o editor de camadas do tipo de parede). */
 export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | null {
@@ -32,16 +33,19 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
   if (!draft) return null;
   const usage = floorTypeUsage(p, draft.id);
   const error = floorTypeError(draft);
+  const armaduraError = validarArmadura(draft.armadura ?? [], 'armadura');
+  const saveDisabled = error !== null || armaduraError.length > 0;
+  const saveTitle = error ?? armaduraError[0] ?? undefined;
   const nucleo = coreHint(draft, units);
   const close = (): void => useUi.setState({ dialog: null, dialogArg: null });
   const setLayer = (i: number, patch: Partial<Layer>): void => setDraft({ ...draft, layers: draft.layers.map((l, k) => (k === i ? { ...l, ...patch } : l)) });
   /** Grava como o OK, mas o diálogo segue aberto com o rascunho. */
   const apply = (): void => {
-    if (error) return;
+    if (saveDisabled) return;
     editor.store.exec({ type: 'upsertFloorType', floorType: draft }, 'undo_edit_floor_type');
   };
   const ok = (): void => {
-    if (error) return;
+    if (saveDisabled) return;
     editor.store.exec({ type: 'upsertFloorType', floorType: draft }, 'undo_edit_floor_type');
     close();
   };
@@ -73,7 +77,7 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         currentId={draft.id}
         onDuplicate={duplicate}
         name={{ id: 'ft-name', value: draft.name, onCommit: (v) => setDraft({ ...draft, name: v }) }}
-        rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled: error !== null, saveTitle: error ?? undefined }}
+        rodapeConfig={{ onDelete: del, deleteDisabled: blocked !== null, deleteTitle: blocked ?? t('dlt_tt_delete_type'), onApply: apply, onOk: ok, saveDisabled, saveTitle }}
       >
         <PreviaConfig
           minConfig={440}
@@ -99,6 +103,19 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
         <FamilyRow label={t('dlt_col_code')} htmlFor="ft-code"><TextField id="ft-code" value={draft.code} onCommit={(v) => setDraft({ ...draft, code: v })} /></FamilyRow>
         <FamilyRow label={t('stt_f_description')} htmlFor="ft-desc"><TextField id="ft-desc" value={draft.description} onCommit={(v) => setDraft({ ...draft, description: v })} /></FamilyRow>
         <FamilyRow label={t('dlt_cost_per_area')} htmlFor="ft-cost" title={t('dlt_tt_cost_per_area')}><NumField id="ft-cost" value={draft.cost} quantity="currency" min={0} onCommit={(v) => setDraft({ ...draft, cost: v })} /></FamilyRow>
+        <FamilyCheck id="ft-estrutural" checked={draft.estrutural === true} onChange={(v) => setDraft({ ...draft, estrutural: v })}>
+          {t('arm_estrutural')}
+        </FamilyCheck>
+        {draft.estrutural === true ? (
+          <SecaoArmadura
+            tipo="floor"
+            regras={draft.armadura ?? []}
+            onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
+            idPrefix="flr-arm"
+          />
+        ) : (
+          <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>
+        )}
       </FamilyTypeDialog>
       {pick !== null && picked && (
         <MaterialsDialog
