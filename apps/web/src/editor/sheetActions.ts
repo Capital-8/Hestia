@@ -156,9 +156,16 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
     size = tamanhoDaVista();
   }
   const stamp = stampBoxOf(store.project, s);
-  if (!(size.w <= inner.x1 - inner.x0 + 1e-6 && size.h <= inner.y1 - inner.y0 + 1e-6)) {
-    throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1 }));
-  }
+  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const medida = (v: number): string => String(Math.round(v * 10) / 10);
+  const naoCabe = (): Error => new Error(t(lang, view.kind === 'mepLegend' ? 'cvs_legend_does_not_fit' : 'cvs_view_does_not_fit', {
+    n: 1,
+    w: medida(size.w),
+    h: medida(size.h),
+    aw: medida(innerSize.w),
+    ah: medida(innerSize.h),
+  }));
+  if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) throw naoCabe();
   let at: { x: number; y: number };
   if (centre && s.viewports.length === 0) {
     at = { x: inner.x0 + Math.max(0, (inner.x1 - inner.x0 - size.w) / 2), y: inner.y0 + Math.max(0, (inner.y1 - inner.y0 - size.h) / 2) };
@@ -178,7 +185,7 @@ export function addViewAction(store: ProjectStore, sheetId: Id, view: SheetViewS
       && spot.y + size.h <= inner.y1 + 1e-6
       && !overlaps(rect, stamp)
       && !obstacles.some((o) => overlaps(rect, { x: o.at.x, y: o.at.y, w: o.size.w, h: o.size.h }));
-    if (!fits) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: 1 }));
+    if (!fits) throw naoCabe();
     at = spot;
   }
   const vp: SheetViewport = { id: newViewportId(), view, at, size, scale: vpScale };

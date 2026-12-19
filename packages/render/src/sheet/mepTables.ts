@@ -55,6 +55,12 @@ const TITLE_H_MM = 10;
 const HEAD_H_MM = 6;
 const ROW_H_MM = 5;
 const NOTE_H_MM = 9;
+/** Largura (mm de papel) de cada coluna da legenda e altura máxima antes de refluir para a coluna seguinte. */
+const LEGEND_COL_W_MM = 130;
+const LEGEND_MAX_COL_H_MM = 250;
+/** Recuo do topo da caixa até a primeira linha da legenda e folga mínima antes da borda inferior (mm). */
+const LEGEND_FIRST_ROW_GAP_MM = 4.5;
+const LEGEND_BOTTOM_GAP_MM = 5;
 
 export type TabelaMep = 'eletrico' | 'hidraulico' | 'placas' | 'incendio';
 
@@ -253,10 +259,107 @@ export function legendaSoDePlacas(p: Project, levelId?: string, planId?: string)
   return itens.length > 0 && itens.every((i) => i.placa !== undefined);
 }
 
-/** Número de linhas extras (itens + placas) da legenda automática da vista. */
-function linhasExtrasLegenda(p: Project, levelId: string | undefined, lang: Lang): number {
-  const itens = itensLegendaIncendioDaVista(p, levelId, lang);
-  return itens.length + (itens.length > 0 ? 2 : 0);
+type ItemLegendaEletricaRender = ReturnType<typeof legendaDaVista>[number];
+type ItemLegendaIncendioRender = ReturnType<typeof itensLegendaIncendioDaVista>[number];
+type LinhaLegenda =
+  | { tipo: 'eletrico'; item: ItemLegendaEletricaRender }
+  | { tipo: 'titulo-incendio' }
+  | { tipo: 'incendio'; item: ItemLegendaIncendioRender }
+  | { tipo: 'titulo-placas' }
+  | { tipo: 'placa'; item: ItemLegendaIncendioRender };
+type ChaveTextoRender = Parameters<typeof t>[1];
+
+interface ConteudoLegenda {
+  tituloChave: ChaveTextoRender;
+  itens: ItemLegendaEletricaRender[];
+  incendio: ItemLegendaIncendioRender[];
+  placas: ItemLegendaIncendioRender[];
+  linhas: LinhaLegenda[];
+}
+
+/** Título traduzido de uma vista de legenda MEP (inteira ou de uma das partes da divisão). */
+export function tituloLegendaMep(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang = 'pt'): string {
+  return t(lang, chaveTituloLegenda(p, view, lang));
+}
+
+function chaveTituloLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ChaveTextoRender {
+  if (view.part === 'electrical') return 'rn_sheet_legend_electrical';
+  if (view.part === 'fire') {
+    const todos = itensLegendaIncendioDaVista(p, view.levelId, lang);
+    const temIncendio = todos.some((i) => i.placa === undefined);
+    const temPlacas = todos.some((i) => i.placa !== undefined);
+    if (temIncendio && temPlacas) return 'rn_sheet_legend_fire_signage';
+    if (temPlacas) return 'rn_sheet_legend_plates';
+    return 'rn_sheet_legend_fire';
+  }
+  return legendaSoDePlacas(p, view.levelId, view.planId) ? 'rn_sheet_legend_plates' : 'rn_sheet_legend_electrical';
+}
+
+function conteudoLegenda(p: Project, view: Extract<SheetViewSource, { kind: 'mepLegend' }>, lang: Lang): ConteudoLegenda {
+  const todosEletricos = legendaDaVista(p, view.levelId, view.planId);
+  const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
+  const mostrarEletrica = view.part !== 'fire';
+  const mostrarIncendio = view.part !== 'electrical';
+  const itens = mostrarEletrica ? todosEletricos : [];
+  const incendio = mostrarIncendio ? incendioTodos.filter((i) => i.placa === undefined) : [];
+  const placas = mostrarIncendio ? incendioTodos.filter((i) => i.placa !== undefined) : [];
+  const linhas: LinhaLegenda[] = [];
+  for (const item of itens) linhas.push({ tipo: 'eletrico', item });
+  if (incendio.length > 0) {
+    linhas.push({ tipo: 'titulo-incendio' });
+    for (const item of incendio) linhas.push({ tipo: 'incendio', item });
+  }
+  if (placas.length > 0) {
+    // Só placas: o título da legenda já é o da sinalização, sem repetir o subtítulo.
+    if (itens.length > 0 || incendio.length > 0) linhas.push({ tipo: 'titulo-placas' });
+    for (const item of placas) linhas.push({ tipo: 'placa', item });
+  }
+  return { tituloChave: chaveTituloLegenda(p, view, lang), itens, incendio, placas, linhas };
+}
+
+const passoLinhaLegenda = (linha: LinhaLegenda): number => (linha.tipo === 'titulo-incendio' || linha.tipo === 'titulo-placas' ? HEAD_H_MM + 1 : 6);
+const linhaEhTitulo = (linha: LinhaLegenda): boolean => linha.tipo === 'titulo-incendio' || linha.tipo === 'titulo-placas';
+
+/**
+ * Reflow da legenda em colunas de mesma largura, por altura máxima (mm de papel). Cada coluna repete o mesmo
+ * tamanho de letra e de símbolo; os títulos de seção nunca ficam sozinhos no pé da coluna. `maxCols` limita as
+ * colunas ao que a caixa da vista comporta (arquivo antigo com a caixa estreita continua recortando como antes).
+ */
+function layoutLegenda(
+  p: Project,
+  view: Extract<SheetViewSource, { kind: 'mepLegend' }>,
+  lang: Lang,
+  maxHeightMm: number,
+  maxCols = Number.POSITIVE_INFINITY,
+): { conteudo: ConteudoLegenda; colunas: LinhaLegenda[][] } {
+  const conteudo = conteudoLegenda(p, view, lang);
+  const topo = maxHeightMm - PAD_MM;
+  const base = PAD_MM;
+  const yInicio = topo - TITLE_H_MM - LEGEND_FIRST_ROW_GAP_MM;
+  const minY = base + LEGEND_BOTTOM_GAP_MM;
+  const colunas: LinhaLegenda[][] = [[]];
+  let y = yInicio;
+  for (let i = 0; i < conteudo.linhas.length; i++) {
+    const linha = conteudo.linhas[i]!;
+    const passo = passoLinhaLegenda(linha);
+    const seguinte = conteudo.linhas[i + 1];
+    // Título de seção precisa caber junto com a primeira linha que ele encabeça.
+    const cabe = y >= minY && (!linhaEhTitulo(linha) || !seguinte || y - passo >= minY);
+    if (!cabe && colunas[colunas.length - 1]!.length > 0) {
+      if (colunas.length >= maxCols) break;
+      colunas.push([]);
+      y = yInicio;
+    }
+    colunas[colunas.length - 1]!.push(linha);
+    y -= passo;
+  }
+  return { conteudo, colunas };
+}
+
+/** Altura natural da legenda em uma coluna (fórmula histórica), usada quando tudo cabe em uma só coluna. */
+function alturaNaturalLegenda(conteudo: ConteudoLegenda): number {
+  const linhas = conteudo.itens.length + conteudo.incendio.length + conteudo.placas.length + (conteudo.incendio.length + conteudo.placas.length > 0 ? 2 : 0);
+  return TITLE_H_MM + HEAD_H_MM + Math.max(1, linhas) * 6 + PAD_MM * 2 + 2;
 }
 
 function conteudoPreventivoTable(p: Project, view: Extract<SheetViewSource, { kind: 'preventivoTable' }>, lang: Lang): ConteudoTabela {
@@ -294,8 +397,12 @@ function conteudoTabela(p: Project, view: SheetViewSource, lang: Lang): Conteudo
 /** Tamanho (mm de papel) da legenda/tabela, contando as linhas — o mesmo usado na inserção e no desenho. */
 export function mepSheetSizeMm(p: Project, view: SheetViewSource, lang: Lang = 'pt'): TamanhoTabelaMep | null {
   if (view.kind === 'mepLegend') {
-    const linhas = legendaDaVista(p, view.levelId, view.planId).length + linhasExtrasLegenda(p, view.levelId, lang);
-    return { w: 130, h: TITLE_H_MM + HEAD_H_MM + Math.max(1, linhas) * 6 + PAD_MM * 2 + 2 };
+    const { conteudo, colunas } = layoutLegenda(p, view, lang, LEGEND_MAX_COL_H_MM);
+    const cols = Math.max(1, colunas.length);
+    const largura = cols * LEGEND_COL_W_MM;
+    const natural = alturaNaturalLegenda(conteudo);
+    const altura = cols === 1 ? Math.min(LEGEND_MAX_COL_H_MM, natural) : LEGEND_MAX_COL_H_MM;
+    return { w: largura, h: altura };
   }
   const conteudo = conteudoTabela(p, view, lang);
   if (!conteudo) return null;
@@ -394,81 +501,90 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
   const x1 = vp.at.x + vp.size.w - PAD_MM;
   const yTop = vp.at.y + vp.size.h - PAD_MM;
   const yBottom = vp.at.y + PAD_MM;
-  const itens = legendaDaVista(p, view.levelId, view.planId);
-  const incendioTodos = itensLegendaIncendioDaVista(p, view.levelId, lang);
-  const incendio = incendioTodos.filter((i) => i.placa === undefined);
-  const placas = incendioTodos.filter((i) => i.placa !== undefined);
-  // Só placas no pavimento: o título é o da sinalização, não o da legenda elétrica.
-  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, legendaSoDePlacas(p, view.levelId, view.planId) ? t(lang, 'rn_sheet_legend_plates') : tituloDe(view, lang), TITLE_MM));
+  const maxCols = Math.max(1, Math.floor((vp.size.w + 1e-6) / LEGEND_COL_W_MM));
+  const { conteudo, colunas } = layoutLegenda(p, view, lang, vp.size.h, maxCols);
+  const { linhas } = conteudo;
   const conjunto = conjuntoSimbolosAtivo(p, { planId: view.planId });
+  out.texts.push(texto({ x: x0, y: yTop - 2.5 }, t(lang, conteudo.tituloChave), TITLE_MM));
   linha(out, x0, x1, yTop - TITLE_H_MM, INK);
-  let y = yTop - TITLE_H_MM - 4.5;
-  if (itens.length === 0 && incendio.length === 0 && placas.length === 0) out.texts.push(texto({ x: x0, y }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
-  for (const item of itens) {
-    const boxW = 15;
-    out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-    if (item.linha !== undefined) {
-      out.paths.push({
-        pts: [{ x: x0 + 2, y: y - 1.5 }, { x: x0 + boxW - 2, y: y - 1.5 }],
-        closed: false,
-        widthMm: LINE_MM,
-        color: INK,
-        ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
-      });
-    } else {
-      const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
-      if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: x0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
-      else out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
-    }
-    out.texts.push(texto({ x: x0 + boxW + 2, y: y - 1.3 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
-    y -= 6;
-    if (y - 5 < yBottom) break;
-  }
-  if (y - 5 >= yBottom && incendio.length > 0) {
-    out.texts.push(texto({ x: x0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_fire'), HEAD_MM, GREY));
-    y -= HEAD_H_MM + 1;
-    for (const item of incendio) {
-      if (y - 5 < yBottom) break;
-      const boxW = 15;
-      out.paths.push({ pts: [{ x: x0, y: y - 4.2 }, { x: x0 + boxW, y: y - 4.2 }, { x: x0 + boxW, y: y + 1.2 }, { x: x0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
-      if (item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE) {
-        const pisoCentro = { x: x0 + boxW / 2, y: y - 1.5 };
-        const pts = Array.from({ length: 20 }, (_, i) => {
-          const a = (i / 20) * Math.PI * 2;
-          return { x: pisoCentro.x + Math.cos(a) * 2.2, y: pisoCentro.y + Math.sin(a) * 2.2 };
-        });
-        out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: '#1f7a3a' });
-        out.texts.push(texto({ x: pisoCentro.x, y: pisoCentro.y - 0.7 }, 'PAI', NOTE_MM, '#1f7a3a', true));
-      } else {
-        out.texts.push(texto({ x: x0 + boxW / 2, y: y - 2.7 }, item.simbolo ?? '', BODY_MM, INK, true));
+  const yInicio = yTop - TITLE_H_MM - LEGEND_FIRST_ROW_GAP_MM;
+  if (linhas.length === 0) out.texts.push(texto({ x: x0, y: yInicio }, t(lang, 'rn_sheet_empty'), BODY_MM, GREY));
+  for (let ci = 0; ci < colunas.length; ci++) {
+    const colX0 = vp.at.x + ci * LEGEND_COL_W_MM + PAD_MM;
+    let y = yInicio;
+    for (const linhaLegenda of colunas[ci]!) {
+      if (y - LEGEND_BOTTOM_GAP_MM < yBottom) break;
+      const passo = passoLinhaLegenda(linhaLegenda);
+      if (linhaLegenda.tipo === 'titulo-incendio') {
+        out.texts.push(texto({ x: colX0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_fire'), HEAD_MM, GREY));
+        y -= passo;
+        continue;
       }
-      const cx = x0 + boxW + 5;
-      const cy = y - 1.6;
-      const raio = 2.2;
-      const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
-      out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
-      out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
-      out.texts.push(texto({ x: x0 + boxW + 10, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
-      y -= 6;
-    }
-  }
-  if (y - 5 >= yBottom && placas.length > 0) {
-    // Só placas: o título da legenda já é o da sinalização, sem repetir o subtítulo.
-    if (itens.length > 0 || incendio.length > 0) {
-      out.texts.push(texto({ x: x0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
-      y -= HEAD_H_MM + 1;
-    }
-    for (const item of placas) {
-      if (y - 5 < yBottom) break;
-      const cx = x0 + 3;
+      if (linhaLegenda.tipo === 'titulo-placas') {
+        out.texts.push(texto({ x: colX0, y: y - 2.2 }, t(lang, 'rn_sheet_legend_plates'), HEAD_MM, GREY));
+        y -= passo;
+        continue;
+      }
+      if (linhaLegenda.tipo === 'eletrico') {
+        const item = linhaLegenda.item;
+        const boxW = 15;
+        out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
+        if (item.linha !== undefined) {
+          out.paths.push({
+            pts: [{ x: colX0 + 2, y: y - 1.5 }, { x: colX0 + boxW - 2, y: y - 1.5 }],
+            closed: false,
+            widthMm: LINE_MM,
+            color: INK,
+            ...(item.linha === 'tracejada' ? { dashMm: [2, 1] as [number, number] } : {}),
+          });
+        } else {
+          const simbolo = simboloAtivoParaLegenda(p, item.familiaId, conjunto, item.variante);
+          if (simbolo) desenharSimboloNaCaixa(out, simbolo, { x: colX0, y: y - 4.2, w: boxW, h: 5.4 }, INK);
+          else out.texts.push(texto({ x: colX0 + boxW / 2, y: y - 2.7 }, item.simbolo, BODY_MM, INK, true));
+        }
+        out.texts.push(texto({ x: colX0 + boxW + 2, y: y - 1.3 }, rotuloDaLegenda(p, item, lang), BODY_MM, INK));
+        y -= passo;
+        continue;
+      }
+      if (linhaLegenda.tipo === 'incendio') {
+        const item = linhaLegenda.item;
+        const boxW = 15;
+        out.paths.push({ pts: [{ x: colX0, y: y - 4.2 }, { x: colX0 + boxW, y: y - 4.2 }, { x: colX0 + boxW, y: y + 1.2 }, { x: colX0, y: y + 1.2 }], closed: true, widthMm: LINE_MM, color: GREY });
+        if (item.familiaId === FAMILIA_PISO_ANTIDERRAPANTE) {
+          const pisoCentro = { x: colX0 + boxW / 2, y: y - 1.5 };
+          const pts = Array.from({ length: 20 }, (_, i) => {
+            const a = (i / 20) * Math.PI * 2;
+            return { x: pisoCentro.x + Math.cos(a) * 2.2, y: pisoCentro.y + Math.sin(a) * 2.2 };
+          });
+          out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: '#1f7a3a' });
+          out.texts.push(texto({ x: pisoCentro.x, y: pisoCentro.y - 0.7 }, 'PAI', NOTE_MM, '#1f7a3a', true));
+        } else {
+          out.texts.push(texto({ x: colX0 + boxW / 2, y: y - 2.7 }, item.simbolo ?? '', BODY_MM, INK, true));
+        }
+        const cx = colX0 + boxW + 5;
+        const cy = y - 1.6;
+        const raio = 2.2;
+        const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
+        out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
+        out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
+        out.texts.push(texto({ x: colX0 + boxW + 10, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
+        y -= passo;
+        continue;
+      }
+      const item = linhaLegenda.item;
+      const cx = colX0 + 3;
       const cy = y - 2.7;
       const raio = RAIO_CHAMADA_PLACA_MM;
       const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
       out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
       out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
-      out.texts.push(texto({ x: x0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 1.8, INK));
-      y -= 6;
+      out.texts.push(texto({ x: colX0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 1.8, INK));
+      y -= passo;
     }
+  }
+  for (let ci = 1; ci < colunas.length; ci++) {
+    const xSep = vp.at.x + ci * LEGEND_COL_W_MM;
+    out.paths.push({ pts: [{ x: xSep, y: yBottom }, { x: xSep, y: yTop + 1 }], closed: false, widthMm: LINE_MM, color: GREY });
   }
   out.paths.push({ pts: [{ x: x0, y: yBottom }, { x: x1, y: yBottom }, { x: x1, y: yTop + 1 }, { x: x0, y: yTop + 1 }], closed: true, widthMm: BORDER_MM, color: INK });
 }
