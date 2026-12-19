@@ -38,6 +38,8 @@ interface Candidato {
   indice: number;
   /** Direção unitária de a→b. */
   d: Vec2;
+  /** Comprimento (m) do segmento da face. */
+  comprimento: number;
   /** Normal unitária à esquerda de a→b (lado livre). */
   n: Vec2;
   /** Coordenada da face ao longo de n (qualquer ponto da face · n). */
@@ -94,11 +96,51 @@ function candidato(
   return {
     indice: i,
     d,
+    comprimento: comp,
     n,
     desloc: f.a.x * n.x + f.a.y * n.y,
     distancia: distFundo,
     criterio: distanciaMedida,
   };
+}
+
+/** Tolerância (m) para reconhecer um extremo de face encostado em outra face (quina de paredes). */
+const TOL_QUINA = 0.35;
+
+/**
+ * Pontos de quina nos dois extremos da face `i`: a coordenada `s` (m, de a para b) onde outra face não paralela cruza
+ * a reta desta face perto de cada extremo. `inicio` é o limite do lado de a (recuo mínimo = meia largura a partir dele) e
+ * `fim` o limite do lado de b; `null` quando aquele extremo é livre. Em cada lado fica o limite mais restritivo (a face
+ * interna da parede vizinha, não a externa).
+ */
+function quinasDaFace(faces: readonly FaceDeParede[], i: number): { inicio: number | null; fim: number | null } {
+  const f = faces[i]!;
+  const dx = f.b.x - f.a.x;
+  const dy = f.b.y - f.a.y;
+  const comp = Math.hypot(dx, dy);
+  if (comp === 0) return { inicio: null, fim: null };
+  const d: Vec2 = { x: dx / comp, y: dy / comp };
+  let inicio: number | null = null;
+  let fim: number | null = null;
+  for (let j = 0; j < faces.length; j++) {
+    if (j === i) continue;
+    const g = faces[j]!;
+    const ex = g.b.x - g.a.x;
+    const ey = g.b.y - g.a.y;
+    const gc = Math.hypot(ex, ey);
+    if (gc === 0) continue;
+    const e: Vec2 = { x: ex / gc, y: ey / gc };
+    const denom = d.x * e.y - d.y * e.x;
+    if (Math.abs(denom) < 1e-9) continue; // paralelas (as duas faces da mesma parede) não formam quina
+    const rx = g.a.x - f.a.x;
+    const ry = g.a.y - f.a.y;
+    const s = (rx * e.y - ry * e.x) / denom;
+    const t = (rx * d.y - ry * d.x) / denom;
+    if (t < -TOL_QUINA || t > gc + TOL_QUINA) continue;
+    if (Math.abs(s) <= TOL_QUINA) inicio = inicio === null ? s : Math.max(inicio, s);
+    if (Math.abs(s - comp) <= TOL_QUINA) fim = fim === null ? s : Math.min(fim, s);
+  }
+  return { inicio, fim };
 }
 
 /**
@@ -138,17 +180,38 @@ export function encaixarNaParede(
   // Com essa rotação, o ponto local (x, y) fica em p − (mx)·d − y·n (mx = x espelhado se `mirrored`).
   // Encostar o fundo: p · n = desloc + fundoY. Preservar o centro ao longo da face: p · d = centro · d + mx.
   const mx = pose.mirrored ? -centroLocalX : centroLocalX;
-  const aoLongoCentro = centro.x * melhor.d.x + centro.y * melhor.d.y + mx;
+  const largura = Math.max(0, caixa.max[0] - caixa.min[0]);
+  let centroAoLongo = centro.x * melhor.d.x + centro.y * melhor.d.y;
+  let naoCoube = false;
+  if (largura > 0) {
+    const quinas = quinasDaFace(faces, melhor.indice);
+    if (quinas.inicio !== null || quinas.fim !== null) {
+      const meia = largura / 2;
+      const minimo = quinas.inicio !== null ? quinas.inicio + meia : -Infinity;
+      const maximo = quinas.fim !== null ? quinas.fim - meia : Infinity;
+      if (minimo > maximo) {
+        // O trecho entre as quinas é menor que a peça: fica no ponto mais próximo válido (meio do trecho) e o chamador
+        // avisa na barra de status.
+        centroAoLongo = (minimo + maximo) / 2;
+        naoCoube = true;
+      } else {
+        // Em quina a peça encosta numa face só, recuada meia largura do canto para não entrar na parede vizinha.
+        centroAoLongo = Math.min(maximo, Math.max(minimo, centroAoLongo));
+      }
+    }
+  }
+  const aoLongoPose = centroAoLongo + mx;
   const naNormal = melhor.desloc + fundoY;
   return {
     pose: {
-      x: aoLongoCentro * melhor.d.x + naNormal * melhor.n.x,
-      y: aoLongoCentro * melhor.d.y + naNormal * melhor.n.y,
+      x: aoLongoPose * melhor.d.x + naNormal * melhor.n.x,
+      y: aoLongoPose * melhor.d.y + naNormal * melhor.n.y,
       rotation,
       mirrored: pose.mirrored,
       z: pose.z,
     },
     face: melhor.indice,
     distancia: Math.max(0, melhor.distancia),
+    ...(naoCoube ? { naoCoube: true } : {}),
   };
 }

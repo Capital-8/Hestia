@@ -4,8 +4,10 @@ import { corposSuporteParede } from './mepCorposIncendio.ts';
 import { bloco, comprimento, enumerado, nova } from './novosApoio.ts';
 
 /*
- * Suporte de extintor (0.3.0): de parede e de piso. O extintor é apoiado no prato na altura `hInst`, editável na instância. Medidas em mm; valores típicos de mercado (conferir).
- * Eixos locais: X = largura, Y = profundidade (frente/sala em y = 0, parede em y = P), Z = altura. A família é de parede (nasce encostada nela).
+ * Suporte de extintor (0.3.0): de parede e de piso. O extintor é apoiado no prato na altura `hInst`, editável na instância.
+ * Medidas em mm; valores típicos de mercado (conferir).
+ * Eixos locais: X = largura, Y = profundidade e Z = altura. No tipo parede a face da parede fica em y = 0 e a peça ocupa a
+ * sala (y < 0), como a hospedagem de parede; no tipo piso, que nasce solto no chão, a frente fica em y = 0 e o fundo em y = P.
  */
 
 const ME = 'mat_metal';
@@ -41,9 +43,9 @@ export const FAMILIA_INC_SUPORTE_EXTINTOR: Familia = comMep(
       comprimento('hInst', 'Altura de instalação do extintor apoiado (piso → apoio)', 1000, 100, 3000, 10), // CONFERIR: valor típico de mercado (conferir)
     ],
     pecas: [
-      bloco('chapaFundo', 'Chapa de fixação', '0', 'P - 10', 'hInst', 'L', '10', 'A', ME),
-      bloco('prateleira', 'Prateleira de apoio', '0', '0', 'hInst', 'L', 'P', '10', ME),
-      bloco('aba', 'Aba frontal', '0', '0', 'hInst + 10', 'L', '10', '60', ME),
+      bloco('chapaFundo', 'Chapa de fixação', '0', 'fixacao == "parede" ? (P - 10) - P : P - 10', 'hInst', 'L', '10', 'A', ME),
+      bloco('prateleira', 'Prateleira de apoio', '0', 'fixacao == "parede" ? 0 - P : 0', 'hInst', 'L', 'P', '10', ME),
+      bloco('aba', 'Aba frontal', '0', 'fixacao == "parede" ? 0 - P : 0', 'hInst + 10', 'L', '10', '60', ME),
       bloco('basePiso', 'Base de piso', '0', '0', '0', 'L', 'P', '20', ME, { quando: 'fixacao == "piso"' }),
       bloco('poste', 'Poste do suporte de piso', 'L / 2 - 20', 'P - 60', '20', '40', '40', 'hInst - 20', ME, { quando: 'fixacao == "piso"' }),
     ],

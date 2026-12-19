@@ -55,8 +55,9 @@ export function selecaoAoArmar(atual: readonly Id[], id: Id, ids: readonly Id[])
 /** Texto da barra de status para o resultado do passo. */
 export function textoStatusArrasto(
   projeto: Project,
-  resultado: Pick<ResultadoMover3D, 'parede' | 'vizinho' | 'colisoes'>,
+  resultado: Pick<ResultadoMover3D, 'parede' | 'vizinho' | 'naoCoube' | 'colisoes'>,
 ): string {
+  if (resultado.naoCoube) return tm('mov_nao_cabe_parede');
   if (resultado.parede !== undefined) return tm('mov_encaixado_parede');
   if (resultado.vizinho !== undefined) return tm('mov_colado_vizinho', { marca: marcaOuId(projeto, resultado.vizinho) });
   const primeiro = resultado.colisoes[0];
