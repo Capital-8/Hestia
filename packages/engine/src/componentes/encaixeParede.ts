@@ -77,10 +77,12 @@ function candidato(
 
   // O lado livre vale se o CENTRO do móvel ou o CURSOR (referência da pose) está nele. Só o centro fazia a peça perto da parede ser
   // rejeitada na face interna (o centro já entrou na espessura) e encaixar na face externa; com o cursor como alternativa, ela fica na
-  // face mais próxima de quem está movendo, mesmo com o fundo dentro da parede.
+  // face mais próxima de quem está movendo, mesmo com o fundo dentro da parede. O cursor exatamente sobre a linha da face conta como
+  // livre (tolerância de projeção): clicar na face norte com a peça de frente para o lado livre e a caixa a avançar para o sólido não
+  // pode ser confundido com cursor atrás da face — caso contrário a peça nem encaixa e fica dentro da parede (inclusive no canto).
   if (!travado) {
     const centroLivre = (centro.x - f.a.x) * n.x + (centro.y - f.a.y) * n.y > 0;
-    const cursorLivre = (referencia.x - f.a.x) * n.x + (referencia.y - f.a.y) * n.y > 0;
+    const cursorLivre = (referencia.x - f.a.x) * n.x + (referencia.y - f.a.y) * n.y >= -TOL_PROJECAO;
     if (!centroLivre && !cursorLivre) return null;
   }
 

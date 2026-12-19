@@ -93,6 +93,7 @@ export const PT_FAMILIAS_FACIL = {
   famf_snap_borda: 'borda do espaço',
   famf_snap_meio_espaco: 'meio do espaço',
   famf_snap_off: 'sem encaixe',
+  famf_trava_vizinho: 'travado no vizinho',
   famf_digite_dica: 'Digite a medida e Enter (+50 soma, -20 tira)',
   famf_mover_cota_z: 'Espaço abaixo: {mm} mm ({delta})',
   famf_mover_cota_x: 'Espaço à esquerda: {mm} mm ({delta})',

@@ -135,6 +135,8 @@ export interface EntradaArrasto {
   /** Falso (Alt) desliga o encaixe em outras peças; a grade continua. */
   snapAtivo?: boolean;
   limiarMm?: number;
+  /** Prende a medida total (mm) ao espaço livre entre as peças vizinhas; devolve o total final. */
+  limitar?: (totalMm: number) => number;
 }
 
 export interface ResultadoArrasto {
@@ -145,6 +147,48 @@ export interface ResultadoArrasto {
   /** Medida final da peça no eixo (mm). */
   totalMm: number;
   alvo: AlvoSnap | null;
+  /** A face bateu no vizinho e o arrasto foi limitado ao espaço livre. */
+  travado?: boolean;
+}
+
+/**
+ * Total máximo (mm) da peça no eixo para a face arrastada não invadir a peça vizinha mais próxima: conta só vizinhos que
+ * se sobrepõem nas outras duas dimensões e começam/terminam no lado em que a face cresce. Encostar é permitido; sem
+ * vizinho na frente, `Infinity`. Feita uma vez no início do arrasto (O(n), sem resolver o móvel): o movimento do ponteiro
+ * só compara o total com este número.
+ */
+export function limiteTotalDaFace(
+  pecas: readonly PecaResolvida[],
+  pecaId: string,
+  eixo: EixoPeca3,
+  face: FaceDoArrasto,
+  toleranciaMm = 1e-3,
+): number {
+  const alvo = pecas.find((p) => p.id === pecaId);
+  if (alvo === undefined) return Infinity;
+  const faixa = faixaDaPeca(alvo, eixo);
+  const faceMm = face === 'max' ? faixa.maxMm : faixa.minMm;
+  const outrosEixos: readonly EixoPeca3[] = eixo === 0 ? [1, 2] : eixo === 1 ? [0, 2] : [0, 1];
+  const tolM = toleranciaMm / 1000;
+  let menorFolga = Infinity;
+  for (const p of pecas) {
+    if (p.id === pecaId || p.vazio) continue;
+    let sobrepoe = true;
+    for (const e of outrosEixos) {
+      const a0 = alvo.origem[e]!;
+      const a1 = a0 + alvo.extensao[e]!;
+      const b0 = p.origem[e]!;
+      const b1 = b0 + p.extensao[e]!;
+      if (Math.min(a1, b1) - Math.max(a0, b0) <= tolM) { sobrepoe = false; break; }
+    }
+    if (!sobrepoe) continue;
+    const outra = faixaDaPeca(p, eixo);
+    const bloqueia = face === 'max' ? outra.minMm >= faceMm - toleranciaMm : outra.maxMm <= faceMm + toleranciaMm;
+    if (!bloqueia) continue;
+    const folga = face === 'max' ? Math.max(0, outra.minMm - faceMm) : Math.max(0, faceMm - outra.maxMm);
+    if (folga < menorFolga) menorFolga = folga;
+  }
+  return Number.isFinite(menorFolga) ? Math.round((faixa.extensaoMm + menorFolga) * 1000) / 1000 : Infinity;
 }
 
 const arred3 = (v: number): number => {
@@ -154,7 +198,8 @@ const arred3 = (v: number): number => {
 
 /**
  * Resultado do arrasto: a face gruda no alvo de encaixe mais próximo (dentro do limiar); sem alvo, a MEDIDA TOTAL da peça
- * arredonda à grade (10 mm), com a face oposta fixa. A medida nunca fica abaixo de 1 mm.
+ * arredonda à grade (10 mm), com a face oposta fixa. A medida nunca fica abaixo de 1 mm e não passa do limite de espaço
+ * livre (`limitar`), que zera o alvo e marca `travado` quando corta o arrasto.
  */
 export function calcularArrasto(e: EntradaArrasto): ResultadoArrasto {
   const sinal = e.face === 'max' ? 1 : -1;
@@ -168,13 +213,22 @@ export function calcularArrasto(e: EntradaArrasto): ResultadoArrasto {
   } else {
     totalMm = arredondarNaGrade(e.extensaoMm + sinal * e.brutoMm, e.grade ?? GRADE_MM);
   }
+  let travado = false;
+  if (e.limitar !== undefined) {
+    const limitado = e.limitar(totalMm);
+    if (limitado < totalMm - 1e-9) {
+      totalMm = limitado;
+      usado = null;
+      travado = true;
+    }
+  }
   if (totalMm < MEDIDA_MINIMA_MM) {
     totalMm = MEDIDA_MINIMA_MM;
     usado = null;
   }
   totalMm = arred3(totalMm);
   const variacaoMm = arred3(totalMm - e.extensaoMm);
-  return { deltaMm: arred3(sinal * variacaoMm), variacaoMm, totalMm, alvo: usado };
+  return { deltaMm: arred3(sinal * variacaoMm), variacaoMm, totalMm, alvo: usado, ...(travado ? { travado: true } : {}) };
 }
 
 /** Medida digitada como TOTAL (`600`) ou como VARIAÇÃO (`+50`, `-20`), em mm. `null` se inválida ou abaixo de 1 mm. */

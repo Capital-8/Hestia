@@ -95,6 +95,7 @@ export const FR_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_snap_borda: 'bord du compartiment',
   famf_snap_meio_espaco: 'milieu du compartiment',
   famf_snap_off: 'sans accroche',
+  famf_trava_vizinho: 'bloqué par le voisin',
   famf_digite_dica: 'Tapez la mesure puis Entrée (+50 ajoute, -20 retire)',
   famf_mover_cota_z: 'Espace en dessous : {mm} mm ({delta})',
   famf_mover_cota_x: 'Espace à gauche : {mm} mm ({delta})',

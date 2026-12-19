@@ -95,6 +95,7 @@ export const DE_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_snap_borda: 'Fachkante',
   famf_snap_meio_espaco: 'Fachmitte',
   famf_snap_off: 'Einrasten aus',
+  famf_trava_vizinho: 'am Nachbarn blockiert',
   famf_digite_dica: 'Maß eingeben und Enter (+50 addiert, -20 zieht ab)',
   famf_mover_cota_z: 'Abstand darunter: {mm} mm ({delta})',
   famf_mover_cota_x: 'Abstand links: {mm} mm ({delta})',
