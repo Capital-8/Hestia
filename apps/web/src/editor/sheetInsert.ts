@@ -1,7 +1,10 @@
+/* eslint-disable max-lines -- inserção em lote, legenda refluída em colunas e divisão em duas vistas no mesmo módulo. */
 import {
   areaPlanOf,
   acharPlantaIncendio,
   isComponent,
+  itensLegendaPreventivo,
+  legendaDaVista,
   planGraphicsOf,
   newViewportId,
   projectSheets,
@@ -16,6 +19,7 @@ import {
   viewportIssue,
   SHEET_TEMPLATE_PREVENTIVO_ID,
   type Id,
+  type Lang,
   type Project,
   type ProjectStore,
   type Sheet,
@@ -163,59 +167,127 @@ export function freeSpotFor(sheet: Sheet, planned: readonly SheetViewport[], siz
   return fits ? at : null;
 }
 
+/** Número em mm para as mensagens de recusa: inteiro ou uma casa decimal, sem sufixo inútil. */
+const mmTexto = (v: number): string => String(Math.round(v * 10) / 10);
+
+/** Mensagem de recusa de uma vista: legenda e demais vistas informam o tamanho necessário e a área útil. */
+function erroVistaNaoCabe(lang: Lang, view: SheetViewSource, n: number, size: Size, innerSize: Size): Error {
+  const args = { n, w: mmTexto(size.w), h: mmTexto(size.h), aw: mmTexto(innerSize.w), ah: mmTexto(innerSize.h) };
+  return new Error(t(lang, view.kind === 'mepLegend' ? 'cvs_legend_does_not_fit' : 'cvs_view_does_not_fit', args));
+}
+
+/** A legenda completa tem parte elétrica e parte de incêndio/sinalização? Só então vale dividi-la em duas vistas. */
+function podeDividirLegenda(p: Project, view: SheetViewSource, lang: Lang): view is Extract<SheetViewSource, { kind: 'mepLegend' }> {
+  if (view.kind !== 'mepLegend' || view.part !== undefined) return false;
+  const temEletrica = legendaDaVista(p, view.levelId, view.planId).length > 0;
+  const temIncendio = itensLegendaPreventivo(p, { ...(view.levelId === undefined ? {} : { levelId: view.levelId }), lang }).length > 0;
+  return temEletrica && temIncendio;
+}
+
+interface InsertPlano {
+  planned: SheetViewport[];
+  movida?: { id: Id; at: { x: number; y: number }; from: { x: number; y: number } };
+}
+
+/** Tenta encaixar uma vista no estado de plano (cópia), inclusive encostando a única vista existente no canto. */
+function planejarVista(
+  sheet: Sheet,
+  state: InsertPlano,
+  view: SheetViewSource,
+  scale: number,
+  size: Size,
+  inner: { x0: number; y0: number; x1: number; y1: number },
+  innerSize: Size,
+  stamp: Rect,
+  reqsCount: number,
+): boolean {
+  if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) return false;
+  // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
+  // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
+  const centra = reqsCount === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(view);
+  let spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, state.planned, size, stamp);
+  if (!spot && state.planned.length === 0 && sheet.viewports.length === 1 && !state.movida) {
+    const only = sheet.viewports[0]!;
+    if (only.locked !== true) {
+      const canto = freeSpot({ ...sheet, viewports: [] }, only.size, stamp);
+      const rect = { x: canto.x, y: canto.y, w: only.size.w, h: only.size.h };
+      const cantoValido = canto.x >= inner.x0 - 1e-6 && canto.y >= inner.y0 - 1e-6
+        && canto.x + only.size.w <= inner.x1 + 1e-6 && canto.y + only.size.h <= inner.y1 + 1e-6
+        && !overlaps(rect, stamp);
+      const mudou = Math.abs(canto.x - only.at.x) > 1e-6 || Math.abs(canto.y - only.at.y) > 1e-6;
+      if (cantoValido && mudou) {
+        const comCanto = { ...sheet, viewports: [{ ...only, at: canto }] };
+        const aindaCabe = freeSpotFor(comCanto, state.planned, size, stamp);
+        if (aindaCabe) {
+          state.movida = { id: only.id, at: canto, from: only.at };
+          spot = aindaCabe;
+        }
+      }
+    }
+  }
+  if (!spot) return false;
+  state.planned.push({ id: newViewportId(), view, at: spot, size, scale });
+  return true;
+}
+
+/**
+ * Planeja a inserção em lote sem gravar: cada vista no primeiro lugar livre; legenda que não couber é refluída em
+ * colunas (no tamanho de `contentSizeMm`) e, se ainda não couber, dividida em elétrica / incêndio+sinalização, lado a
+ * lado ou uma abaixo da outra. Só recusa quando nem dividida cabe; nesse caso a mensagem diz os tamanhos.
+ */
+export function planViewsInsertion(p: Project, sheet: Sheet, reqs: readonly InsertRequest[], lang: Lang): InsertPlano {
+  const inner = sheetInnerBox(sheet);
+  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
+  const state: InsertPlano = { planned: [] };
+  const stamp = stampBoxOf(p, sheet);
+  for (const [i, req] of reqs.entries()) {
+    const sourceIssue = viewSourceIssue(p, req.view);
+    if (sourceIssue) throw new Error(sourceIssue);
+    const scale = req.scale ?? autoScaleForView(p, req.view, innerSize);
+    if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
+    const size = contentSizeMm(p, req.view, scale);
+    const tentativa: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
+    if (planejarVista(sheet, tentativa, req.view, scale, size, inner, innerSize, stamp, reqs.length)) {
+      state.planned = tentativa.planned;
+      state.movida = tentativa.movida;
+      continue;
+    }
+    if (podeDividirLegenda(p, req.view, lang)) {
+      const partes: SheetViewSource[] = [
+        { ...req.view, part: 'electrical' },
+        { ...req.view, part: 'fire' },
+      ];
+      const dividida: InsertPlano = { planned: [...state.planned], ...(state.movida ? { movida: state.movida } : {}) };
+      let cabe = true;
+      for (const parte of partes) {
+        const tamanhoParte = contentSizeMm(p, parte, scale);
+        if (!planejarVista(sheet, dividida, parte, scale, tamanhoParte, inner, innerSize, stamp, reqs.length)) {
+          cabe = false;
+          break;
+        }
+      }
+      if (cabe) {
+        state.planned = dividida.planned;
+        state.movida = dividida.movida;
+        continue;
+      }
+    }
+    throw erroVistaNaoCabe(lang, req.view, i + 1, size, innerSize);
+  }
+  return state;
+}
+
 /**
  * Insere várias vistas na prancha num único passo de desfazer, cada uma no primeiro lugar livre com 10 mm de
- * afastamento (da esquerda para a direita, de baixo para cima). Sem escala, escolhe a maior que cabe. Se alguma não
- * couber, lança erro no idioma ativo antes de gravar qualquer coisa.
+ * afastamento (da esquerda para a direita, de baixo para cima). Sem escala, escolhe a maior que cabe. Legenda que não
+ * caiba é refluída em colunas e, se preciso, dividida em duas vistas. Se alguma não couber, lança erro no idioma ativo
+ * antes de gravar qualquer coisa.
  */
 export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertRequest[]): Id[] {
   const lang = useI18n.getState().lang;
   const sheet = sheetOf(store.project, sheetId);
   if (!sheet) throw new Error(t(lang, 'cvs_sheet_missing_err'));
-  const inner = sheetInnerBox(sheet);
-  const innerSize = { w: inner.x1 - inner.x0, h: inner.y1 - inner.y0 };
-
-  // Planeja tudo antes de gravar: ou entram todas as vistas, ou nenhuma.
-  const planned: SheetViewport[] = [];
-  const stamp = stampBoxOf(store.project, sheet);
-  // Realocação de saída: uma vista única costuma nascer centrada; se a nova (ex.: legenda) não cabe ao lado, tenta
-  // encostar a vista existente no canto para abrir espaço em vez de recusar. O desfazer cobre as duas juntas.
-  let movida: { id: Id; at: { x: number; y: number }; from: { x: number; y: number } } | undefined;
-  for (const [i, req] of reqs.entries()) {
-    const sourceIssue = viewSourceIssue(store.project, req.view);
-    if (sourceIssue) throw new Error(sourceIssue);
-    const scale = req.scale ?? autoScaleForView(store.project, req.view, innerSize);
-    if (!(Number.isFinite(scale) && scale > 0)) throw new Error(t(lang, 'cvs_scale_positive'));
-    const size = contentSizeMm(store.project, req.view, scale);
-    if (!(size.w <= innerSize.w + 1e-6 && size.h <= innerSize.h + 1e-6)) {
-      throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
-    }
-    // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
-    // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
-    const centra = reqs.length === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(req.view);
-    let spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size, stamp);
-    if (!spot && planned.length === 0 && sheet.viewports.length === 1 && !movida) {
-      const only = sheet.viewports[0]!;
-      if (only.locked !== true) {
-        const canto = freeSpot({ ...sheet, viewports: [] }, only.size, stamp);
-        const rect = { x: canto.x, y: canto.y, w: only.size.w, h: only.size.h };
-        const cantoValido = canto.x >= inner.x0 - 1e-6 && canto.y >= inner.y0 - 1e-6
-          && canto.x + only.size.w <= inner.x1 + 1e-6 && canto.y + only.size.h <= inner.y1 + 1e-6
-          && !overlaps(rect, stamp);
-        const mudou = Math.abs(canto.x - only.at.x) > 1e-6 || Math.abs(canto.y - only.at.y) > 1e-6;
-        if (cantoValido && mudou) {
-          const comCanto = { ...sheet, viewports: [{ ...only, at: canto }] };
-          const aindaCabe = freeSpotFor(comCanto, planned, size, stamp);
-          if (aindaCabe) {
-            movida = { id: only.id, at: canto, from: only.at };
-            spot = aindaCabe;
-          }
-        }
-      }
-    }
-    if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
-    planned.push({ id: newViewportId(), view: req.view, at: spot, size, scale });
-  }
+  const { planned, movida } = planViewsInsertion(store.project, sheet, reqs, lang);
 
   store.transaction(t(lang, 'cvs_undo_add_views'), () => {
     if (movida) {
@@ -313,7 +385,16 @@ export function preventivoSheetSetAction(store: ProjectStore, opts: { scale?: nu
   const pushViewport = (sheet: Sheet, view: SheetViewSource, vpScale: number, size?: Size, at?: { x: number; y: number }): void => {
     const s = size ?? contentSizeMm(p, view, vpScale);
     const pos = at ?? freeSpotFor(sheet, [], s, stampBoxOf(p, sheet));
-    if (!pos) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: sheet.viewports.length + 1 }));
+    if (!pos) {
+      const box = sheetInnerBox(sheet);
+      throw new Error(t(lang, 'cvs_view_does_not_fit', {
+        n: sheet.viewports.length + 1,
+        w: mmTexto(s.w),
+        h: mmTexto(s.h),
+        aw: mmTexto(box.x1 - box.x0),
+        ah: mmTexto(box.y1 - box.y0),
+      }));
+    }
     const vp: SheetViewport = { id: newViewportId(), view, at: pos, size: s, scale: vpScale };
     const issue = viewportIssue(sheet, vp) ?? viewSourceIssue(p, view);
     if (issue) throw new Error(issue);

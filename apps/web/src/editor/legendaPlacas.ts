@@ -1,7 +1,7 @@
 import { combinacoesPlaca, ehFamiliaPlacaDePlanta, projectSheets, sheetOf, type Id, type Lang, type Project, type ProjectStore, type Sheet } from '@hestia/model';
 import { t, useI18n } from './i18n.ts';
-import { addViewsAction } from './sheetInsert.ts';
-import { addSheetAction } from './sheetActions.ts';
+import { addViewsAction, planViewsInsertion } from './sheetInsert.ts';
+import { newSheet } from './sheetActions.ts';
 import { useUi } from './state.ts';
 
 /*
@@ -32,24 +32,37 @@ export const nomeDaPranchaNaLegenda = (s: Pick<Sheet, 'number' | 'name'>): strin
 
 const temLegendaNoNivel = (s: Sheet, levelId: Id): boolean => s.viewports.some((v) => v.view.kind === 'mepLegend' && v.view.levelId === levelId);
 
-/** Prancha de destino: a informada, a aberta, uma que já tem a planta do nível, a primeira ou uma nova. */
-function pranchaDeDestino(store: ProjectStore, levelId: Id, sheetId?: Id | null): Id {
+/** Prancha de destino: a informada, a aberta, uma que já tem a planta do nível, a primeira ou uma nova (ainda não gravada). */
+function pranchaDeDestino(store: ProjectStore, levelId: Id, sheetId?: Id | null): { id: Id; nova?: Sheet } {
   const p = store.project;
-  if (sheetId && sheetOf(p, sheetId)) return sheetId;
+  if (sheetId && sheetOf(p, sheetId)) return { id: sheetId };
   const ui = useUi.getState();
-  if (ui.view === 'sheet' && ui.sheetId && sheetOf(p, ui.sheetId)) return ui.sheetId;
+  if (ui.view === 'sheet' && ui.sheetId && sheetOf(p, ui.sheetId)) return { id: ui.sheetId };
   const pranchas = projectSheets(p);
   const comPlanta = pranchas.find((s) => s.viewports.some((v) => v.view.kind === 'plan' && v.view.levelId === levelId));
-  return comPlanta?.id ?? pranchas[0]?.id ?? addSheetAction(store);
+  if (comPlanta) return { id: comPlanta.id };
+  if (pranchas[0]) return { id: pranchas[0].id };
+  const nova = newSheet(p);
+  return { id: nova.id, nova };
 }
 
 /** Coloca a legenda de placas do nível na prancha (num passo de desfazer). `null` quando o nível não tem placas. */
 export function inserirLegendaDePlacas(store: ProjectStore, levelId: Id, sheetId?: Id | null): ResultadoLegendaPlacas | null {
   if (combinacoesPlaca(store.project, { levelId }).length === 0) return null;
-  const alvo = pranchaDeDestino(store, levelId, sheetId);
+  const destino = pranchaDeDestino(store, levelId, sheetId);
+  const alvo = destino.id;
   const antes = sheetOf(store.project, alvo);
   if (antes && temLegendaNoNivel(antes, levelId)) return { sheetId: alvo, nome: nomeDaPranchaNaLegenda(antes), jaExistia: true };
-  addViewsAction(store, alvo, [{ view: { kind: 'mepLegend', levelId } }]);
+  const view = { kind: 'mepLegend' as const, levelId };
+  if (destino.nova) {
+    const lang = useI18n.getState().lang;
+    // Planeja antes de gravar: se a legenda não couber, nenhuma prancha vazia fica criada.
+    const { planned } = planViewsInsertion(store.project, destino.nova, [{ view }], lang);
+    const pronta: Sheet = { ...destino.nova, viewports: planned };
+    store.exec({ type: 'addSheet', sheet: pronta }, t(lang, 'cvs_undo_add_views'));
+  } else {
+    addViewsAction(store, alvo, [{ view }]);
+  }
   const depois = sheetOf(store.project, alvo);
   return { sheetId: alvo, nome: depois ? nomeDaPranchaNaLegenda(depois) : '', jaExistia: false };
 }

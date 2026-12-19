@@ -87,8 +87,12 @@ export type SheetViewSource =
   | { kind: 'scheduleTable'; table: SheetScheduleTable }
   /** Lista automática das pranchas do projeto (número, título e revisão), desenhada em mm de papel. */
   | { kind: 'sheetList' }
-  /** Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro. */
-  | { kind: 'mepLegend'; levelId?: Id; planId?: Id }
+  /**
+   * Legenda elétrica automática das famílias usadas na planta do nível (`levelId`); ausente = projeto inteiro.
+   * `part` ausente = legenda completa; `'electrical'` só a parte elétrica; `'fire'` só incêndio e sinalização
+   * (usado quando a legenda completa não cabe da prancha e é dividida em duas vistas).
+   */
+  | { kind: 'mepLegend'; levelId?: Id; planId?: Id; part?: 'electrical' | 'fire' }
   /** Quadro de cargas de um quadro; `quadroId` ausente ou null = quadro virtual "Sem quadro". */
   | { kind: 'loadSchedule'; quadroId?: Id | null }
   /** Tabela MEP: quantitativos elétricos, hidráulicos ou de sinalização (placas por combinação). */
