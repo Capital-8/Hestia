@@ -71,6 +71,7 @@ export { TUBULACAO_ESGOTO };
 /* Estrutura metálica (ficha F7): perfis, tubos, chapa de base e parafuso. Fora de BIBLIOTECA_BASE, pela mesma razão. */
 export { PERFIS_METALICOS };
 export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
+export { corposDosModulosDoQuadro } from './mepCorposEletrica.ts';
 export { PECAS_ELETRICAS };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
 

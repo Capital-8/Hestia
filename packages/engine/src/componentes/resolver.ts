@@ -1,4 +1,4 @@
-import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
+import { LIMITES, ordemDeAvaliacao, tentar, valoresComTipicosDoQuadro, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
@@ -352,26 +352,28 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
   const erros: Erros = [];
   let env: Record<string, Valor> = {};
   const pecas: PecaResolvida[] = [];
-  const tipoNome = f.tipos.find((t) => t.id === (entrada.tipoId ?? f.tipoPadrao))?.nome;
+  const valoresTipicos = entrada.valores?.modulosDIN !== undefined ? valoresComTipicosDoQuadro(f, { typeId: entrada.tipoId ?? null, values: entrada.valores }) : entrada.valores;
+  const entradaEfetiva: EntradaResolucao = valoresTipicos === entrada.valores ? entrada : { ...entrada, valores: valoresTipicos };
+  const tipoNome = f.tipos.find((t) => t.id === (entradaEfetiva.tipoId ?? f.tipoPadrao))?.nome;
   const categoria = f.categoria;
   let ferragens: FerragemResolvida[] = [];
   let corposR: ResultadoCorposDaFamilia = { corpos: [], ligacoes: [], caixaCorpos: null, erros: [] };
   let simbolos: SimboloResolvido[] = [];
   try {
-    env = prepararEnv(f, entrada, erros);
+    env = prepararEnv(f, entradaEfetiva, erros);
     if (!avaliarOrdem(f, env, erros)) return { pecas: [], ferragens: [], erros, env, categoria, tipoNome, corpos: [], ligacoes: [], caixaCorpos: null, simbolos: [] };
     const chapas = new Set(f.parametros.filter((q) => q.tipo === 'chapa').map((q) => q.id));
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
     }
-    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) });
+    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) }, entrada.modulosQuadro);
     erros.push(...corposR.erros);
     const simb = resolverSimbolos(f, env);
     for (const d of simb.diagnosticos) erros.push({ onde: ondeDoSimbolo(d.onde), mensagem: d.mensagem });
     simbolos = simb.simbolos;
     ferragens = resolverFerragens(f, env, erros);
     if (f.aninhados.length > 0) {
-      const r = resolverAninhados({ familia: f, env, entrada, resolver: resolverFamilia });
+      const r = resolverAninhados({ familia: f, env, entrada: entradaEfetiva, resolver: resolverFamilia });
       pecas.push(...r.pecas);
       erros.push(...r.erros);
     }

@@ -1042,6 +1042,9 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'deleteComponentGroup':
     case 'moveComponentGroup':
     case 'rotateComponentGroup':
+    case 'addModuloQuadro':
+    case 'removeModuloQuadro':
+    case 'moveModuloQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

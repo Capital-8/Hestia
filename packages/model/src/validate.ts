@@ -25,7 +25,8 @@ import { projectSheets } from './sheet.ts';
 import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
-import { genericIssue, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
+import { genericIssue, isComponent, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
+import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
@@ -363,6 +364,33 @@ function planViewProblems(p: Project): ValidationIssue[] {
   return out;
 }
 
+
+/** Módulos DIN do quadro: dados básicos, circuito existente e capacidade de posições no quadro. */
+function quadroModulosProblems(p: Project): ValidationIssue[] {
+  const out: ValidationIssue[] = [];
+  for (const e of Object.values(p.elements)) {
+    if (!isComponent(e) || e.modulos === undefined) continue;
+    const modulos = e.modulos;
+    const rotulo = label(e);
+    for (const problema of problemasDosModulosQuadro(modulos)) {
+      out.push({ severity: 'error', code: problema.codigo, message: `Quadro ${rotulo}: ${problema.mensagem}`, elementId: e.id });
+    }
+    if (!Array.isArray(modulos)) continue;
+    for (const m of modulos) {
+      if (m === null || typeof m !== 'object') continue;
+      if (typeof m.circuitoId === 'string' && m.circuitoId.trim() !== '' && !p.circuitosEletricos?.[m.circuitoId]) {
+        out.push({ severity: 'warning', code: 'quadro-modulo-circuito', message: `Quadro ${rotulo}: o circuito "${m.circuitoId}" do módulo "${String(m.id)}" não existe.`, elementId: e.id });
+      }
+    }
+    const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
+    const modulosValidos = modulos.filter((m): m is typeof m & { polos: number } => m !== null && typeof m === 'object' && typeof m.polos === 'number');
+    if (modulosValidos.length === modulos.length && !modulosCabemNoQuadro(modulosValidos, modulosDIN)) {
+      out.push({ severity: 'error', code: 'quadro-modulos-excedem', message: `Quadro ${rotulo}: os módulos não cabem em ${modulosDIN} posições DIN.`, elementId: e.id });
+    }
+  }
+  return out;
+}
+
 /** Verificação do modelo: devolve todos os problemas, sem alterar o projeto. */
 export function validateProject(p: Project): ValidationIssue[] {
   const elements = Object.values(p.elements);
@@ -376,6 +404,7 @@ export function validateProject(p: Project): ValidationIssue[] {
     ...areaPlanProblems(p),
     ...planViewProblems(p),
     ...genericProblems(p),
+    ...quadroModulosProblems(p),
     ...p.levels.flatMap((l) => levelIssues(l)),
     ...walls.flatMap((w) => wallIssues(p, w)),
     ...openings.flatMap((o) => openingIssues(p, o)),

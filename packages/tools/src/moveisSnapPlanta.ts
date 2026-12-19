@@ -44,6 +44,9 @@ function anelDaPeca(c: Component, q: PecaResolvida): Ring {
 
 /** Anéis (no mundo) que contribuem com captura: pegada, frentes, tampos e recortes do componente. */
 function aneisDoComponente(p: Project, c: Component): Ring[] {
+  // Famílias sem peças nem aninhados resolvem sem peças: não precisam de resolução só para um índice vazio.
+  const familia = p.componentFamilies?.[c.familyId];
+  if (familia && familia.pecas.length === 0 && familia.aninhados.length === 0) return [];
   const res = resolverComponente(p, c);
   if (res.pecas.length === 0) return [];
   const aneis: Ring[] = [];

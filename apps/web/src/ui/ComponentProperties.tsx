@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- painel único do componente (família, tipo, parâmetros, acabamentos, posição e ações); "Editar componente" entrou no grupo do componente. */
 import { useMemo, useState, type ReactElement } from 'react';
 import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { ehFamiliaBlocoEmergencia, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Familia, type Id, type Parametro, type Valor } from '@hestia/model';
+import { ehFamiliaBlocoEmergencia, ID_QUADRO_ELETRICO, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Familia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { Botao } from './kit/index.ts';
 import { abrirFamiliaNoEditor } from './familia/FamiliaNovoMeus.tsx';
@@ -17,6 +17,7 @@ import { ComponentPropEscolhas } from './ComponentPropEscolhas.tsx';
 import { ComponentFotometria } from './ComponentFotometria.tsx';
 import { ajustarLuminariasAoTeto, luminariasNoPiso } from './luminariaTeto.ts';
 import { ComponentePropriedadesMep } from './ComponentePropriedadesMep.tsx';
+import { ComponentePropriedadesQuadro } from './ComponentePropriedadesQuadro.tsx';
 import { ComponentePropriedadesPlaca } from './ComponentePropriedadesPlaca.tsx';
 import { ComponentePropriedadesEmergencia } from './ComponentePropriedadesEmergencia.tsx';
 import { ehFamiliaPlaca } from './placaPropriedades.ts';
@@ -371,6 +372,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
         </Group>
       )}
       {familia && <ComponentePropriedadesMep familia={familia} components={components} />}
+      {familia?.id === ID_QUADRO_ELETRICO && <ComponentePropriedadesQuadro familia={familia} components={components} />}
       <ComponenteCondutores components={components} />
       {/* Auditoria P2-1: com famílias mistas (vaso + lavatório + chuveiro) o painel MEP não aparece; o lote continua acessível. */}
       {!familia && selecaoTemPortasMep(p, components) ? (
