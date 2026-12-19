@@ -97,6 +97,49 @@ function contornoBanqueta(): Array<[string, string]> {
   ];
 }
 
+/**
+ * Contorno da peça de assento da cadeira, acompanhando o corpo 3D: com braços, recorta as quatro pernas nos cantos
+ * dianteiros; sem braços, mantém o arco arredondado na frente. Os vértices das pontas são os mesmos em ambos os modos
+ * (os extras dos arcos ficam colineares na aresta do recorte), para o contorno ter lista fixa de pontos.
+ */
+function contornoAssentoPeca(): Array<[string, string]> {
+  const arcoE = arco('rq', 'rq', 'rq', 180, 270);
+  const arcoD = arco('L - rq', 'rq', 'rq', 270, 360);
+  const pontos: Array<[string, string]> = [];
+  for (let k = 0; k <= 6; k++) {
+    const [fu, fv] = arcoE[k]!;
+    let tu: string;
+    let tv: string;
+    if (k <= 3) {
+      const f = k / 3;
+      tu = f === 0 ? '0' : f === 1 ? 'ePerna' : `ePerna * ${f}`;
+      tv = 'ePerna';
+    } else {
+      const f = (k - 3) / 3;
+      tu = 'ePerna';
+      tv = f === 0 ? 'ePerna' : f === 1 ? '0' : `ePerna * ${1 - f}`;
+    }
+    pontos.push([`(bracos ? (${tu}) : (${fu}))`, `(bracos ? (${tv}) : (${fv}))`]);
+  }
+  for (let k = 0; k <= 6; k++) {
+    const [fu, fv] = arcoD[k]!;
+    let tu: string;
+    let tv: string;
+    if (k <= 3) {
+      const f = k / 3;
+      tu = 'L - ePerna';
+      tv = f === 0 ? '0' : f === 1 ? 'ePerna' : `ePerna * ${f}`;
+    } else {
+      const f = (k - 3) / 3;
+      tv = 'ePerna';
+      tu = f === 0 ? 'L - ePerna' : f === 1 ? 'L' : `L - ePerna + ePerna * ${f}`;
+    }
+    pontos.push([`(bracos ? (${tu}) : (${fu}))`, `(bracos ? (${tv}) : (${fv}))`]);
+  }
+  pontos.push(['L', 'ybF'], ['L - ePerna', 'ybF'], ['L - ePerna', 'ybR'], ['ePerna', 'ybR'], ['ePerna', 'ybF'], ['0', 'ybF']);
+  return pontos;
+}
+
 const yBk = (z: string): string => `(ybR + ((${z}) - zAssento) * tI)`;
 
 /** Travessa inclinada do encosto, colada ao fundo dos montantes; `off` afasta do fundo, `t` é a espessura. */
@@ -137,12 +180,13 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
 
   // --- Assento -------------------------------------------------------------------------------------------------
   const prof = banqueta ? 'P' : 'ybR';
+  const contornoAssento3d = banqueta ? { tipo: 'retangulo', raioCanto: 'rq' } as const : { tipo: 'poligono', pontos: contornoAssentoPeca() } as const;
   pecas.push(
     bloco('assentoMadeira', 'Assento de madeira', '0', '0', 'zAssento', 'L', prof, '25', 'acabPes', {
-      quando: 'assento == "madeira"', contorno: { tipo: 'retangulo', raioCanto: 'rq' }, veio: 'a',
+      quando: 'assento == "madeira"', contorno: contornoAssento3d, veio: 'a',
     }),
     bloco('assentoBase', 'Base do assento estofado (compensado 18)', '0', '0', 'zAssento', 'L', prof, '18', 'acabPes', {
-      quando: 'assento == "estofado"', contorno: { tipo: 'retangulo', raioCanto: 'rq' }, veio: 'livre',
+      quando: 'assento == "estofado"', contorno: contornoAssento3d, veio: 'livre',
     }),
   );
   const cAss = (id: string, nome: string, bracos: boolean, q: string, esp: string): Corpo => ({
@@ -274,7 +318,10 @@ function montar(banqueta: boolean): { pecas: Peca[]; corpos: Corpo[] } {
       forma: { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'ePerna / 2', altura: '40', raioCanto: '2' }, comprimento: comp },
       quadro: { origem: [x, y, zIni], rotacao: [rz, '0', '0'] }, material: 'acabPes', quando: X,
     });
-    pecas.push(bloco(`${id}P`, nome, `(${x}) - ePerna / 4`, `(${y}) - 20`, zIni, 'ePerna / 2', '40', comp, 'acabPes', { quando: X, inclinacao: rz }));
+    pecas.push(bloco(
+      `${id}P`, nome, `(${x}) - ePerna / 4`, `(${y}) - 20 * cos(${rz})`, `${zIni} - 20 * sin(${rz})`,
+      'ePerna / 2', '40', comp, 'acabPes', { quando: X, inclinacao: rz },
+    ));
   }
   for (const [id, nome, x] of [['pivoE', 'Parafuso do X esquerdo', '-4'], ['pivoD', 'Parafuso do X direito', 'L - ePerna - 4']] as const) {
     corpos.push({

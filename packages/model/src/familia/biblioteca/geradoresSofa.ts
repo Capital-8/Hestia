@@ -68,8 +68,8 @@ function parametros(poltrona: boolean): Parametro[] {
  */
 function pecas(): Peca[] {
   return [
-    bloco('baseEstr', 'Base (estrutura)', '0', 'yMain', 'hp', 'L', 'pMain', 'hBase', 'acab', { papel: 'base' }),
-    bloco('baseChaiseEstr', 'Base da chaise (estrutura)', 'chaise == "esquerda" ? 0 : L - wChaise', '0', 'hp', 'wChaise', 'yMain + 80', 'hBase', 'acab', { papel: 'base', quando: 'chaise != "nenhuma"' }),
+    bloco('baseEstr', 'Base (estrutura)', 'bE', 'yMain', 'hp', 'L - bE - bD', 'pMain', 'hBase', 'acab', { papel: 'base' }),
+    bloco('baseChaiseEstr', 'Base da chaise (estrutura)', 'chaise == "esquerda" ? 0 : L - wChaise', '0', 'hp', 'wChaise', 'yMain', 'hBase', 'acab', { papel: 'base', quando: 'chaise != "nenhuma"' }),
     bloco('pe1Estr', 'Pé frontal esquerdo', '40', 'yMain + 40', '0', '40', '40', 'hp', 'acabPes', { quando: 'pes != "base"' }),
     bloco('pe2Estr', 'Pé frontal direito', 'L - 80', 'yMain + 40', '0', '40', '40', 'hp', 'acabPes', { quando: 'pes != "base"' }),
     bloco('pe3Estr', 'Pé traseiro esquerdo', '40', 'P - 80', '0', '40', '40', 'hp', 'acabPes', { quando: 'pes != "base"' }),
