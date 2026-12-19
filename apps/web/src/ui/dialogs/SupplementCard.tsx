@@ -7,6 +7,7 @@ import { SupplementData } from './SupplementData.tsx';
 import { SupplementGrants } from './SupplementGrants.tsx';
 import { SupplementLog } from './SupplementLog.tsx';
 import { capIcon, useCapLabel } from './SupplementReview.tsx';
+import { removerSuplementoConfirmado } from './RemoverSuplementoDialog.tsx';
 
 export const STATE_COLOR: Record<string, string> = { active: 'var(--ok)', failed: 'var(--danger)', 'needs-grant': 'var(--warn)', installed: 'var(--warn)', disabled: 'var(--fg-faint)' };
 
@@ -86,8 +87,8 @@ export function SupplementDetail({ r, rt, onReview, onContent, onUpdate, onBack,
   const capLabel = useCapLabel();
   const uid = useId();
   const [panel, setPanel] = useState<Panel>(null);
-  const [confirmar, setConfirmar] = useState(false);
   const toggle = (p: Exclude<Panel, null>): void => setPanel((cur) => (cur === p ? null : p));
+  const remover = (): void => { void removerSuplementoConfirmado(r.id, r.name, () => rt.uninstall(r.id)); };
   const tab = (p: Exclude<Panel, null>, label: keyof Dict): ReactElement => (
     <Botao aria-expanded={panel === p} aria-controls={`${uid}-${p}`} onClick={() => toggle(p)}>{t(label)}</Botao>
   );
@@ -151,18 +152,8 @@ export function SupplementDetail({ r, rt, onReview, onContent, onUpdate, onBack,
         {tab('data', 'supj_data_btn')}
         <Botao onClick={onUpdate}>{t('supj_btn_update')}</Botao>
         {hasContent ? <Botao onClick={onContent}>{t('sup_content_btn')}</Botao> : null}
-        <Botao aria-expanded={confirmar} onClick={() => setConfirmar((c) => !c)}>{t('sup_btn_uninstall')}</Botao>
+        <Botao onClick={remover}>{t('sup_btn_uninstall')}</Botao>
       </div>
-      {confirmar ? (
-        <div role="group" aria-label={t('supj_uninstall_title', { name: r.name })} className="sup-uninstall">
-          <strong>{t('supj_uninstall_title', { name: r.name })}</strong>
-          <p>{t('supj_uninstall_explain')}</p>
-          <div className="sup-uninstall-actions">
-            <Botao onClick={() => void rt.uninstall(r.id)}>{t('sup_btn_confirm_uninstall')}</Botao>
-            <Botao variante="primary" onClick={() => setConfirmar(false)}>{t('supj_btn_cancel')}</Botao>
-          </div>
-        </div>
-      ) : null}
       <div id={`${uid}-perms`} hidden={panel !== 'perms'}>
         {panel === 'perms' ? <SupplementGrants requested={r.requested} granted={r.grants} onApply={async (g) => {
           const res = await rt.setGrants(r.id, g);

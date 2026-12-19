@@ -10,6 +10,7 @@ import { hostPorts } from './appPorts.ts';
 import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
 import { catalogClient } from './catalog.ts';
+import { mostrarErroSuplemento } from './supErrors.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
 import { SupplementRuntime, type SupNotice } from './supRuntime.ts';
@@ -44,7 +45,10 @@ function ioStatus(o: IoOutcome): void {
     case 'prepared': useUi.setState({ fileMenu: true, status: { key: 'supio_status_prepared', args: { name, n: o.created } } }); return;
     case 'imported': useUi.setState({ status: { key: 'supio_status_imported', args: { name, n: o.created } } }); return;
     case 'cancelled': useUi.setState({ status: { key: 'supio_status_cancelled', args: { name } } }); return;
-    case 'error': useUi.setState({ status: { key: 'supio_status_error', args: { name, detail: o.detail } } }); return;
+    case 'error':
+      useUi.setState({ status: { key: 'supio_status_error', args: { name, detail: o.detail } } });
+      mostrarErroSuplemento(name, o.detail);
+      return;
   }
 }
 
@@ -135,7 +139,10 @@ export function supplementRuntime(): SupplementRuntime {
       text: (t) => txt(t, useI18n.getState().lang),
       message: (key, args) => translate(useI18n.getState().lang, key, args),
     },
-    notify: (n) => useUi.setState({ status: { key: AVISO[n.kind], args: { name: n.pluginName ?? '' } } }),
+    notify: (n) => {
+      useUi.setState({ status: { key: AVISO[n.kind], args: { name: n.pluginName ?? '' } } });
+      if (n.kind === 'handler-error' && n.detail) mostrarErroSuplemento(n.pluginName ?? '', n.detail);
+    },
   });
   return runtime;
 }

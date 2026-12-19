@@ -3,6 +3,7 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import {
   blockReason,
   catalogClient,
+  CATALOG_REFRESH_TIMEOUT_MS,
   entryNeedsUpdate,
   filterCatalogEntries,
   installedBlocked,
@@ -11,6 +12,7 @@ import {
   type CatalogIndex,
   type CatalogLoadResult,
 } from '../../plugins/catalog.ts';
+import { packageErrorDetail } from '../../plugins/supErrorText.ts';
 import {
   installPreparedCatalogPackage,
   prepareCatalogPackage,
@@ -20,6 +22,7 @@ import type { SupplementRow, SupplementRuntime } from '../../plugins/supRuntime.
 import { Aviso, Botao, CampoTexto, Dica, Secao, Segmentado, Vazio } from '../kit/index.ts';
 import { CatalogDetail, CatalogRow } from './CatalogCard.tsx';
 import { CatalogSubmit } from './CatalogSubmit.tsx';
+import { removerSuplementoConfirmado } from './RemoverSuplementoDialog.tsx';
 import { useCapLabel } from './SupplementReview.tsx';
 
 const PAGE = 24;
@@ -44,7 +47,17 @@ function installErrorText(t: (k: keyof Dict, a?: Record<string, string | number>
   if (r.code === 'hash_unavailable') return t('supc_err_hash');
   if (r.code === 'download_too_large') return t('sup_err_too_big_pkg');
   if (r.code.startsWith('download_')) return t('supc_err_download', { detail: r.message || r.code });
-  return t('supc_err_install', { detail: r.message || r.code });
+  return t('supc_err_install', { detail: packageErrorDetail(t, r.code, r.message) });
+}
+
+/** Botão "Atualizar" da barra do catálogo: ícone do kit, estado de carregando e ação sem bloquear a tela. */
+export function CatalogRefreshButton({ loading, onRefresh }: { loading: boolean; onRefresh: () => void }): ReactElement {
+  const { t } = useT();
+  return (
+    <Botao variante="small" icone="reset" disabled={loading} aria-busy={loading} onClick={onRefresh}>
+      {t(loading ? 'supc_refreshing' : 'supc_refresh')}
+    </Botao>
+  );
 }
 
 /** Ícone "?" com o texto de explicação em popover/dica. */
@@ -108,6 +121,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   const [selected, setSelected] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [busy, setBusy] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
@@ -131,6 +145,23 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
       setResult(r);
       if (r.ok) loadedRef.current?.(r.index);
     });
+  };
+
+  /** Releitura manual: mantém a lista atual visível enquanto carrega, com tempo limite curto e sem travar a interface. */
+  const atualizar = async (): Promise<void> => {
+    if (refreshing) return;
+    setRefreshing(true);
+    setErro(null);
+    setMsg(null);
+    try {
+      const r = await client.refreshIndex(CATALOG_REFRESH_TIMEOUT_MS);
+      setResult(r);
+      if (r.ok) loadedRef.current?.(r.index);
+    } catch (e) {
+      setResult({ ok: false, code: 'network', detail: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setRefreshing(false);
+    }
   };
 
   const index = result?.ok ? result.index : null;
@@ -216,15 +247,19 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
     }
   };
 
-  const remover = async (id: string): Promise<void> => {
-    setBusy(id);
-    setErro(null);
-    setMsg(null);
-    try {
-      await rt.uninstall(id);
-    } finally {
-      setBusy(null);
-    }
+  const remover = async (id: string, name?: string): Promise<void> => {
+    const row = rows.find((r) => r.id === id);
+    const nome = name ?? row?.name ?? id;
+    await removerSuplementoConfirmado(id, nome, async () => {
+      setBusy(id);
+      setErro(null);
+      setMsg(null);
+      try {
+        await rt.uninstall(id);
+      } finally {
+        setBusy(null);
+      }
+    });
   };
 
   const desativar = async (id: string): Promise<void> => {
@@ -265,7 +300,10 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
           ]}
         />
         <HelpPopover label={t('sup_help')} text={t('supc_hint')} />
-        <div className="sup-toolbar-end"><CatalogSubmit /></div>
+        <div className="sup-toolbar-end">
+          <CatalogRefreshButton loading={refreshing} onRefresh={() => void atualizar()} />
+          <CatalogSubmit />
+        </div>
       </div>
       {msg ? <div role="status" className="sup-status-msg">{msg}</div> : null}
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
@@ -290,7 +328,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
                 </Aviso>
                 <div className="sup-actions">
                   {row?.enabled ? <Botao disabled={busy === b.id} onClick={() => void desativar(b.id)}>{t('sup_btn_disable')}</Botao> : null}
-                  <Botao disabled={busy === b.id} onClick={() => void remover(b.id)}>{t('supc_btn_remove')}</Botao>
+                  <Botao disabled={busy === b.id} onClick={() => void remover(b.id, row?.name ?? b.name ?? b.id)}>{t('supc_btn_remove')}</Botao>
                 </div>
               </div>
             );
@@ -343,7 +381,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
                     onBack={() => setSelected(null)}
                     onInstall={(e) => void instalar(e, false)}
                     onUpdate={(e) => void instalar(e, true)}
-                    onRemove={(e) => void remover(e.id)}
+                    onRemove={(e) => void remover(e.id, e.name)}
                     onDisable={(e) => void desativar(e.id)}
                   />
                 </aside>

@@ -2,11 +2,13 @@
    docks, e não bloqueia o resto da janela. */
 .pp-host {
   position: fixed;
-  right: 12px;
+  /* Deixa a faixa da direita livre para a barra de zoom (NavBar) da vista. */
+  right: 48px;
   top: 140px;
-  bottom: 44px;
+  /* Termina acima da barra de controle da vista + barra de status (e da barra "Próximo passo" quando visível). */
+  bottom: 64px;
   z-index: 30;
-  width: min(300px, calc(100vw - 24px));
+  width: min(300px, calc(100vw - 72px));
   overflow-y: auto;
   padding: 8px 10px 10px;
   background: var(--panel);
@@ -25,17 +27,17 @@
   font-size: 16px;
   line-height: 1;
 }
+.app:has(.pp-barra) .pp-host { bottom: 92px; }
 .pp-close { position: absolute; top: 4px; right: 6px; }
 .pp-tab {
   position: fixed;
-  right: 0;
+  right: 40px;
   top: 160px;
   z-index: 30;
   padding: 10px 4px;
   background: var(--panel);
   border: 1px solid var(--line-strong);
-  border-right: 0;
-  border-radius: var(--r) 0 0 var(--r);
+  border-radius: var(--r);
 }
 .pp-card + .pp-card { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
 .pp-card h3 { margin: 0 18px 6px 0; font-size: 12px; font-weight: 600; }

@@ -241,7 +241,7 @@ describe('permissões negadas pelo host', () => {
     const r = await c.rt.runHandler('dev.teste.sup', 'gravar');
     expect(r).toMatchObject({ ok: false, code: 'script_error' });
     expect(c.store.version).toBe(antes);
-    expect(c.notices).toEqual([{ kind: 'handler-error', pluginName: 'Suplemento de teste' }]);
+    expect(c.notices).toEqual([{ kind: 'handler-error', pluginName: 'Suplemento de teste', detail: 'ctx.model.apply is not a function' }]);
     expect(c.rt.snapshot()[0]!.state).toBe('active'); // um erro isolado não desativa
   });
 
@@ -328,6 +328,7 @@ describe('script que trava ou quebra: falha isolada, o app continua', () => {
     await c.rt.approve('dev.teste.sup', ['model.read']);
     const r = await c.rt.runHandler('dev.teste.sup', 'quebrar');
     expect(r).toMatchObject({ ok: false, code: 'script_error', message: 'boom' });
+    expect(c.notices).toContainEqual({ kind: 'handler-error', pluginName: 'Suplemento de teste', detail: 'boom' });
     const r2 = await c.rt.runHandler('dev.teste.sup', 'inexistente');
     expect(r2.ok).toBe(false);
     expect(await c.rt.runHandler('dev.nao.existe', 'x')).toMatchObject({ ok: false, code: 'stopped' });

@@ -1,0 +1,5 @@
+/* Toast global de erro de suplemento (acima do canto inferior direito, sem estilo inline). */
+.sup-toast { position: fixed; right: 16px; bottom: 44px; z-index: 180; width: min(460px, calc(100vw - 32px)); }
+.sup-toast .kit-aviso { margin: 0; box-shadow: var(--shadow); }
+.sup-toast-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.sup-toast-detail { margin: 4px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 40vh; overflow: auto; }

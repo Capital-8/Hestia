@@ -44,7 +44,7 @@ function useIdentidadeDoProjeto(): string {
 export function fixarIdentidade(): string {
   const projeto = editor.project;
   if (projeto && !editor.pastaNaBiblioteca && !pluginProjectUid(projeto)) {
-    editor.store.exec({ type: 'ensurePluginProjectUid', uid: newId('prj') });
+    editor.store.execWithoutHistory({ type: 'ensurePluginProjectUid', uid: newId('prj') });
   }
   return identidadeAtual();
 }

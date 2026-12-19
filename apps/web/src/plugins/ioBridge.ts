@@ -50,8 +50,8 @@ export interface IoBridgeDeps {
   log?: (pluginId: string, level: 'info' | 'warn' | 'error', text: string) => void;
   /** Resultado de cada operação (barra de estado). */
   onOutcome?: (o: IoOutcome) => void;
-  /** Falha de handler (para o aviso geral de "suplemento falhou nesta ação"). */
-  onHandlerError?: (pluginId: string) => void;
+  /** Falha de handler (para o aviso geral de "suplemento falhou nesta ação") e o motivo, quando houver. */
+  onHandlerError?: (pluginId: string, detail?: string) => void;
 }
 
 const MODEL_WRITE = 'model.write';
@@ -93,7 +93,7 @@ export class IoBridge {
 
   private fail(pluginId: string, code: string, detail: string, handler = false): IoOutcome {
     this.d.log?.(pluginId, 'error', `${code}: ${detail}`.slice(0, 500));
-    if (handler) this.d.onHandlerError?.(pluginId);
+    if (handler) this.d.onHandlerError?.(pluginId, detail);
     return this.out({ kind: 'error', pluginName: this.name(pluginId), code, detail: detail.slice(0, 300) });
   }
 

@@ -1,3 +1,13 @@
+import type { RibbonTabId } from './model.ts';
+
+/**
+ * Prioridade de uma aba na linha da faixa: Modificar, Suplementos e a aba aberta nunca cedem lugar às demais
+ * (as últimas saem primeiro, como no Revit). Função pura.
+ */
+export function prioridadeDaAba(id: RibbonTabId, ativa: RibbonTabId | null): number {
+  return id === 'modificar' || id === 'suplementos' || id === ativa ? 5 : 0;
+}
+
 /**
  * Quantos itens da faixa cabem numa linha de largura `available`. Se algum fica de fora, reserva `moreWidth` para o
  * botão de "mais". Recolhe pelo fim: os últimos saem primeiro, como o Revit recolhe painéis e abas. Função pura.

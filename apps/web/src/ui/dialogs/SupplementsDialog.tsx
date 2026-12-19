@@ -1,9 +1,10 @@
-import { useEffect, useId, useMemo, useState, useSyncExternalStore, type ReactElement } from 'react';
+import { useEffect, useId, useMemo, useReducer, useState, useSyncExternalStore, type ReactElement } from 'react';
 import { useT, type Dict } from '../../editor/i18n.ts';
 import { useUi } from '../../editor/state.ts';
 import { supplementRuntime } from '../../plugins/supApp.ts';
 import { pluginHost } from '../../plugins/appPorts.ts';
 import { blockReason, type CatalogIndex } from '../../plugins/catalog.ts';
+import { packageErrorDetail } from '../../plugins/supErrorText.ts';
 import { buildItems, countByState, filterItems, type ManagerState } from '../../plugins/supManage.ts';
 import { SourceError, pickFolder, pickPackage } from '../../plugins/supSources.ts';
 import type { InstallSource } from '../../plugins/supRuntime.ts';
@@ -14,13 +15,13 @@ import { SupplementContent } from './SupplementContent.tsx'; // SUPLEMENTOS: fas
 import { SupplementCard, SupplementDetail } from './SupplementCard.tsx';
 import { ExternalRow, ExternalDetail } from './ExternalCard.tsx';
 import { CatalogPanel } from './CatalogPanel.tsx';
+import { remocaoPendente, responderRemocao } from './RemoverSuplementoDialog.tsx';
+import { AVISO_MGR_INICIAL, reduzirAvisoMgr, type RevisaoMgr } from './supplementsDialogState.ts';
 import './kitMigrados.css';
 import './Supplements.css';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
 type AbaId = 'installed' | 'catalog';
-/** Em revisão: o suplemento, os avisos de origem e o `README.md` do pacote recém-instalado. */
-interface Revisao { id: string; warnings: Array<'unsigned' | 'folder' | 'replace' | 'community'>; readme?: string }
 
 /** Ícone "?" com o parágrafo de explicação em popover/dica (substitui o texto longo do topo). */
 function HelpPopover({ label, text }: { label: string; text: string }): ReactElement {
@@ -53,16 +54,22 @@ export function SupplementsDialog(): ReactElement {
   const items = useMemo(() => buildItems(rows, externals), [rows, externals]);
   const shown = useMemo(() => filterItems(items, { query, state: estado }), [items, query, estado]);
   const counts = useMemo(() => countByState(items), [items]);
-  const [rev, setRev] = useState<Revisao | null>(null);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [aviso, dispatchAviso] = useReducer(reduzirAvisoMgr, AVISO_MGR_INICIAL);
+  const rev: RevisaoMgr | null = aviso.rev;
+  const msg = aviso.msg;
   const [erro, setErro] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [conteudo, setConteudo] = useState<string | null>(null);
   const [catalogIndex, setCatalogIndex] = useState<CatalogIndex | null>(null);
   useEffect(() => { void rt.refresh(); }, [rt]);
 
+  const fecharGerenciador = (): void => {
+    if (remocaoPendente()) { responderRemocao(false); return; }
+    fechar();
+  };
+
   const instalar = async (pick: () => Promise<InstallSource | null>): Promise<void> => {
-    setMsg(null);
+    dispatchAviso({ tipo: 'mensagem', msg: '' });
     setErro(null);
     setBusy(true);
     try {
@@ -72,12 +79,13 @@ export function SupplementsDialog(): ReactElement {
       if (!r.ok) {
         const key = `sup_err_${r.code}` as keyof Dict;
         const txt = t(key);
-        setErro(`${txt === String(key) ? t('sup_err_install') : txt} [${r.code}] ${r.code === 'manifest_invalid' ? r.message : ''}`.trim());
+        const detalhe = packageErrorDetail(t, r.code, r.message);
+        setErro(`${txt === String(key) ? t('sup_err_install') : txt} [${r.code}] ${detalhe === txt ? '' : detalhe}`.trim());
         return;
       }
       const row = rt.snapshot().find((x) => x.id === r.id);
-      setMsg(t('sup_installed_ok', { name: row?.name ?? r.id }));
-      setRev({ id: r.id, warnings: [src.kind === 'folder' ? 'folder' : 'unsigned', ...(r.replaced ? ['replace' as const] : [])], ...(r.readme ? { readme: r.readme } : {}) });
+      dispatchAviso({ tipo: 'mensagem', msg: t('sup_installed_ok', { name: row?.name ?? r.id }) });
+      dispatchAviso({ tipo: 'revisar', rev: { id: r.id, warnings: [src.kind === 'folder' ? 'folder' : 'unsigned', ...(r.replaced ? ['replace' as const] : [])], ...(r.readme ? { readme: r.readme } : {}) } });
     } catch (e) {
       setErro(e instanceof SourceError && e.code === 'no_support' ? t('sup_err_no_support') : `${t('sup_err_install')} ${e instanceof Error ? e.message : ''}`.trim());
     } finally {
@@ -87,7 +95,7 @@ export function SupplementsDialog(): ReactElement {
 
   /** Atualizar: instala uma nova versão do MESMO suplemento, mantendo as concessões; só as permissões novas pedem decisão. */
   const atualizar = async (id: string, source: 'package' | 'folder'): Promise<void> => {
-    setMsg(null);
+    dispatchAviso({ tipo: 'mensagem', msg: '' });
     setErro(null);
     setBusy(true);
     try {
@@ -95,12 +103,14 @@ export function SupplementsDialog(): ReactElement {
       if (!src) return;
       const r = await rt.update(id, src);
       if (!r.ok) {
-        setErro(r.code === 'id_mismatch' ? t('supj_err_id_mismatch', { id: r.message }) : `${t('sup_err_install')} [${r.code}] ${r.code === 'manifest_invalid' ? r.message : ''}`.trim());
+        setErro(r.code === 'id_mismatch'
+          ? t('supj_err_id_mismatch', { id: r.message })
+          : `${t('sup_err_install')} [${r.code}] ${packageErrorDetail(t, r.code, r.message)}`.trim());
         return;
       }
       const row = rt.snapshot().find((x) => x.id === id);
-      setMsg(t('supj_update_ok', { name: row?.name ?? id, from: r.previousVersion ?? '?', to: row?.version ?? '?' }));
-      if (r.needsGrant.length > 0) setRev({ id, warnings: ['replace'], ...(r.readme ? { readme: r.readme } : {}) });
+      dispatchAviso({ tipo: 'mensagem', msg: t('supj_update_ok', { name: row?.name ?? id, from: r.previousVersion ?? '?', to: row?.version ?? '?' }) });
+      if (r.needsGrant.length > 0) dispatchAviso({ tipo: 'revisar', rev: { id, warnings: ['replace'], ...(r.readme ? { readme: r.readme } : {}) } });
     } catch (e) {
       setErro(e instanceof SourceError && e.code === 'no_support' ? t('sup_err_no_support') : `${t('sup_err_install')} ${e instanceof Error ? e.message : ''}`.trim());
     } finally {
@@ -113,13 +123,13 @@ export function SupplementsDialog(): ReactElement {
     setErro(null);
     const r = await rt.approve(id, grants);
     setBusy(false);
-    if (r.ok) setRev(null);
+    if (r.ok) dispatchAviso({ tipo: 'conceder' });
     else setErro(t('sup_err_activate', { detail: r.detail ?? r.code }));
   };
 
   const aoRevisarCatalogo = (id: string, warnings: Array<'unsigned' | 'replace' | 'community'>, readme?: string): void => {
     setErro(null);
-    setRev({ id, warnings, ...(readme ? { readme } : {}) });
+    dispatchAviso({ tipo: 'revisar', rev: { id, warnings, ...(readme ? { readme } : {}) } });
     setAba('installed');
   };
 
@@ -137,7 +147,7 @@ export function SupplementsDialog(): ReactElement {
   const bloqueio = (id: string, version: string): string | null => (catalogIndex ? blockReason(catalogIndex, id, version) : null);
 
   return (
-    <Dialog title={t('sup_title')} sub={t('sup_sub')} size="xl" id="gerenciar-suplementos" onClose={fechar} footer={<Rodape onFechar={fechar} />}>
+    <Dialog title={t('sup_title')} sub={t('sup_sub')} size="xl" id="gerenciar-suplementos" className="sup-manager-janela" onClose={fecharGerenciador} footer={<Rodape onFechar={fecharGerenciador} />}>
       <div className="sup-manager">
         <Abas
           ariaLabel={t('sup_title')}
@@ -154,7 +164,7 @@ export function SupplementsDialog(): ReactElement {
                 <div className="sup-review-stage">
                   {msg ? <div role="status" className="sup-status-msg">{msg}</div> : null}
                   <SupplementReview key={emRevisao.id} row={emRevisao} warnings={rev.warnings} {...(rev.readme ? { readme: rev.readme } : {})} busy={busy} error={erro}
-                    onGrant={(g) => void conceder(emRevisao.id, g)} onLater={() => { setRev(null); setErro(null); }} />
+                    onGrant={(g) => void conceder(emRevisao.id, g)} onLater={() => { dispatchAviso({ tipo: 'fechar-revisao' }); setErro(null); }} />
                 </div>
               ) : (
                 <>
@@ -197,7 +207,7 @@ export function SupplementsDialog(): ReactElement {
                                   rt={rt}
                                   selected={selecionado?.key === it.key}
                                   onSelect={() => setSelKey(it.key)}
-                                  onReview={() => { setErro(null); setRev({ id: it.row.id, warnings: [] }); }}
+                                  onReview={() => { setErro(null); dispatchAviso({ tipo: 'revisar', rev: { id: it.row.id, warnings: [] } }); }}
                                   onContent={() => setConteudo(it.row.id)}
                                   onUpdate={() => void atualizar(it.row.id, it.row.source)}
                                   blockedReason={bloqueio(it.row.id, it.row.version)}
@@ -221,7 +231,7 @@ export function SupplementsDialog(): ReactElement {
                             <SupplementDetail
                               r={selecionado.row}
                               rt={rt}
-                              onReview={() => { setErro(null); setRev({ id: selecionado.row.id, warnings: [] }); }}
+                              onReview={() => { setErro(null); dispatchAviso({ tipo: 'revisar', rev: { id: selecionado.row.id, warnings: [] } }); }}
                               onContent={() => setConteudo(selecionado.row.id)}
                               onUpdate={() => void atualizar(selecionado.row.id, selecionado.row.source)}
                               blockedReason={bloqueio(selecionado.row.id, selecionado.row.version)}
