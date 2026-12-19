@@ -160,7 +160,7 @@ export function etiquetasDeComando(p: Project, levelId: Id, hidden: ReadonlySet<
       center: true,
       papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: 0, uy: -1 } },
     };
-    out.push({ label, prioridade: PRIORIDADE_ETIQUETA.letraComando });
+    out.push({ label, prioridade: PRIORIDADE_ETIQUETA.letraComando, componenteId: e.id, campo: 'letraComando' });
   }
   return out;
 }

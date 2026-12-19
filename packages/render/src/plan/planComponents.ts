@@ -8,7 +8,9 @@ import { simboloLuminariaEmPlanta } from './planLuminaria.ts';
 import { destaquesDeCircuitos, etiquetasDeCircuitos } from './planCircuitos.ts';
 import { etiquetasDeComando, linhasDeComandoNaPlanta } from './planComandos.ts';
 import { marcasDeCondutoresNaPlanta } from './planFiacao.ts';
-import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { etiquetaConexaoFaltante, etiquetasDeAltura, FONTE_ETIQUETA_MM, mesclarEtiquetasMep, posicionarEtiquetasMep, PRIORIDADE_ETIQUETA, type EtiquetaMep } from './planEtiquetasMep.ts';
+import { ajustarEtiquetasAoAmbiente, caixaDasOpsDoComponente } from './planEtiquetasAmbiente.ts';
+import type { CaixaRotulo } from './roofsRotulos.ts';
 import { simbolosDePlanta } from './planComponentsSimbolos.ts';
 import { tuboNaPlanta, type OpcoesTubo } from './planTubo.ts';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
@@ -394,6 +396,7 @@ export function componentsPlanOps(
   // Etiquetas MEP (ficha F8): ligadas, vão para `etq` e a colisão as resolve no fim. Desligadas, o caminho é o de sempre.
   const ligadas = tubo.etiquetas !== undefined && algumaEtiquetaLigada(tubo.etiquetas) && tubo.escala !== undefined;
   const etq: EtiquetaMep[] = [];
+  const obstaculos: CaixaRotulo[] = [];
   const sistemas = ligadas && tubo.etiquetas?.tuboSistema ? sistemaPorElemento(p) : undefined;
   const zNivel = levelElevation(p, levelId);
   // Legenda numerada única: o mesmo número vale para a chamada na planta, a legenda e o quantitativo (placas inclusas).
@@ -427,12 +430,19 @@ export function componentsPlanOps(
         }
       }
       const opc = ligadas ? { ...tubo, sink: etq, sistema: sistemas?.get(e.id) } : tubo;
+      const inicioFills = fills.length;
+      const inicioAereos = aereos.length;
+      const inicioStrokes = strokes.length;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
         const ops = chamadaPreventivaEmCache(p, e, lang, escala, numeros.get(e.id) ?? 1, theme);
         fills.push(...ops.fills);
         strokes.push(...ops.strokes);
         labels.push(...ops.labels);
+      }
+      if (ligadas) {
+        const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
+        if (caixa) obstaculos.push(caixa);
       }
     } else if (p.componentFamilies?.[e.familyId]?.aberturaVertical !== undefined && componenteAtravessaCota(p, e, zNivel)) {
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
@@ -452,7 +462,8 @@ export function componentsPlanOps(
         if (visivel) etq.push(etiquetaConexaoFaltante(no, tubo.escala!));
       }
     }
-    const posicionadas = posicionarEtiquetasMep(etq);
+    const lista = ajustarEtiquetasAoAmbiente(p, levelId, mesclarEtiquetasMep(etq));
+    const posicionadas = posicionarEtiquetasMep(lista, undefined, { obstaculos });
     labels.push(...posicionadas.labels);
     // Linha de chamada das etiquetas que precisaram sair do lugar para não cobrir outra.
     for (const linha of posicionadas.leaders) {

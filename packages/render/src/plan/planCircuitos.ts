@@ -1,5 +1,5 @@
 import { pegadaDoComponente } from '@hestia/engine';
-import { coresPorComponente, listarQuadros, vaDoPonto, type EtiquetasMep, type Lang, type Project } from '@hestia/model';
+import { coresPorComponente, listarQuadros, vaDoPonto, type Component, type EtiquetasMep, type Lang, type Project } from '@hestia/model';
 import { fmtNumLang } from '../i18n.ts';
 import { FONTE_ETIQUETA_MM, PRIORIDADE_ETIQUETA, separadorDecimalDoIdioma, type EtiquetaMep } from './planEtiquetasMep.ts';
 import type { FillOp, StrokeOp } from './types.ts';
@@ -33,6 +33,33 @@ export function textoEtiquetaPotencia(va: number, lang: Lang): string {
   return `${texto} VA`;
 }
 
+/** Cache do texto de circuito/potência por instância e ponto: mover, inserir ou apagar outro ponto reaproveita os demais. */
+interface EntradaCircuitoCache {
+  lang: Lang;
+  circuito: WeakMap<object, { fonte: string; texto: string; cor: string }>;
+  potencia: WeakMap<object, { fonte: string; texto: string | null; cor: string }>;
+}
+const CACHE_CIRCUITO = new WeakMap<Component, EntradaCircuitoCache>();
+const estatisticasCircuito = { calculos: 0, acertos: 0 };
+
+/** Contadores para os testes de fluidez: decisões de circuito/potência calculadas e reaproveitadas do cache. */
+export function estatisticasEtiquetasCircuito(): { calculos: number; acertos: number } {
+  return { ...estatisticasCircuito };
+}
+
+export function zerarEstatisticasEtiquetasCircuito(): void {
+  estatisticasCircuito.calculos = 0;
+  estatisticasCircuito.acertos = 0;
+}
+
+function cacheDoCircuito(e: Component, lang: Lang): EntradaCircuitoCache {
+  const guardado = CACHE_CIRCUITO.get(e);
+  if (guardado && guardado.lang === lang) return guardado;
+  const novo: EntradaCircuitoCache = { lang, circuito: new WeakMap(), potencia: new WeakMap() };
+  CACHE_CIRCUITO.set(e, novo);
+  return novo;
+}
+
 /**
  * Etiquetas de circuito (C1, na cor do circuito, em cada ponto), de potência considerada ('100 VA') e de quadro (nome e
  * quantidade de circuitos), ficha F8. Ponto oculto pela disciplina não etiqueta; potência zero não etiqueta. Sem as
@@ -47,41 +74,60 @@ export function etiquetasDeCircuitos(
   lang: Lang = p.lang ?? 'pt',
 ): EtiquetaMep[] {
   const out: EtiquetaMep[] = [];
-  if (!p.circuitosEletricos) return out;
+  const circuitos = p.circuitosEletricos;
+  if (!circuitos) return out;
   const visivel = (id: string): boolean => {
     const e = p.elements[id];
     return e?.kind === 'component' && e.levelId === levelId && !hidden?.has(id);
   };
   if (cfg.circuito) {
-    for (const c of Object.values(p.circuitosEletricos)) {
+    for (const c of Object.values(circuitos)) {
       for (const pt of c.pontos) {
         const e = p.elements[pt.componenteId];
         if (e?.kind !== 'component' || !visivel(e.id)) continue;
-        // Desloca para cima e para a direita, para não cobrir o símbolo do ponto.
-        const label = { at: { x: e.x, y: e.y }, text: c.nome, color: c.cor, bold: true, center: true, tone: 'info' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: -0.7 } } };
-        out.push({ label, prioridade: PRIORIDADE_ETIQUETA.circuito });
+        const cache = cacheDoCircuito(e, lang);
+        const fonte = `${c.id}|${c.nome}|${c.cor}`;
+        let dados = cache.circuito.get(pt);
+        if (dados && dados.fonte === fonte) estatisticasCircuito.acertos += 1;
+        else {
+          estatisticasCircuito.calculos += 1;
+          dados = { fonte, texto: c.nome, cor: c.cor };
+          cache.circuito.set(pt, dados);
+        }
+        const label = { at: { x: e.x, y: e.y }, text: dados.texto, color: dados.cor, bold: true, center: true, tone: 'info' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: -0.7 } } };
+        out.push({ label, prioridade: PRIORIDADE_ETIQUETA.circuito, componenteId: e.id, campo: 'circuito' });
       }
     }
   }
   if (cfg.potencia) {
-    for (const c of Object.values(p.circuitosEletricos)) {
+    for (const c of Object.values(circuitos)) {
       for (const pt of c.pontos) {
         const e = p.elements[pt.componenteId];
         if (e?.kind !== 'component' || !visivel(e.id)) continue;
-        const va = vaDoPonto(pt);
-        if (!Number.isFinite(va) || va <= 0) continue;
-        const label = { at: { x: e.x, y: e.y }, text: textoEtiquetaPotencia(va, lang), color: c.cor, center: true, tone: 'soft' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: 0.7 } } };
-        out.push({ label, prioridade: PRIORIDADE_ETIQUETA.potencia });
+        const cache = cacheDoCircuito(e, lang);
+        const fonte = `${c.id}|${c.cor}|${pt.componenteId}|${pt.potenciaVA}|${pt.fator ?? ''}`;
+        let dados = cache.potencia.get(pt);
+        if (dados && dados.fonte === fonte) estatisticasCircuito.acertos += 1;
+        else {
+          estatisticasCircuito.calculos += 1;
+          const va = vaDoPonto(pt);
+          const texto = Number.isFinite(va) && va > 0 ? textoEtiquetaPotencia(va, lang) : null;
+          dados = { fonte, texto, cor: c.cor };
+          cache.potencia.set(pt, dados);
+        }
+        if (dados.texto === null) continue;
+        const label = { at: { x: e.x, y: e.y }, text: dados.texto, color: dados.cor, center: true, tone: 'soft' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 2, ux: 0.7, uy: 0.7 } } };
+        out.push({ label, prioridade: PRIORIDADE_ETIQUETA.potencia, componenteId: e.id, campo: 'potencia' });
       }
     }
   }
   if (cfg.quadro) {
     for (const q of listarQuadros(p)) {
       if (!visivel(q.componente.id)) continue;
-      const n = Object.values(p.circuitosEletricos).filter((c) => c.quadroId === q.id).length;
+      const n = Object.values(circuitos).filter((c) => c.quadroId === q.id).length;
       const texto = `${q.nome} · ${n} ${n === 1 ? 'circuito' : 'circuitos'}`;
       const label = { at: { x: q.componente.x, y: q.componente.y }, text: texto, bold: true, center: true, tone: 'accent' as const, papel: { escala, fontMm: FONTE_ETIQUETA_MM + 0.5, desvio: { mm: 3, ux: 0, uy: -1 } } };
-      out.push({ label, prioridade: PRIORIDADE_ETIQUETA.quadro });
+      out.push({ label, prioridade: PRIORIDADE_ETIQUETA.quadro, componenteId: q.componente.id, campo: 'quadro' });
     }
   }
   return out;
