@@ -1,6 +1,6 @@
 import { familiaDaBiblioteca, notaDe, varianteDeAlturaLegenda, type Component, type EtiquetasMep, type Familia, type Lang, type Project } from '@hestia/model';
-import type { NoSemPeca } from '@hestia/engine';
-import type { Vec2 } from '@hestia/geom';
+import { hInstDoCentro, valorDaFamilia, type NoSemPeca } from '@hestia/engine';
+import { pointInPolygon, type Polygon, type Vec2 } from '@hestia/geom';
 import { fmtNumLang } from '../i18n.ts';
 import type { LabelOp } from './types.ts';
 import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
@@ -10,10 +10,24 @@ import { caixasSobrepostas, desviarRotulo, mmNoModelo, type CaixaRotulo } from '
  * etiqueta usa `papel` (mm de papel), então o tamanho acompanha a escala como as cotas e os rótulos de ambiente.
  */
 
+/** Campo de origem de uma etiqueta de ponto elétrico (usado para fundir potência e altura do mesmo ponto). */
+export type CampoEtiquetaMep = 'circuito' | 'potencia' | 'altura' | 'letraComando' | 'quadro';
+
+/** Posicionamento próprio de uma etiqueta de ponto (polígono do ambiente e passos locais em mm de papel). */
+export interface PosicionamentoEtiqueta {
+  poligono?: Polygon;
+  passos?: readonly (readonly [number, number])[];
+}
+
 /** Uma etiqueta candidata: a de maior prioridade fica; a que colide com uma já aceita some (ordem estável). */
 export interface EtiquetaMep {
   label: LabelOp;
   prioridade: number;
+  /** Ponto elétrico de origem (permite posicionar a etiqueta do lado do ambiente). */
+  componenteId?: string;
+  campo?: CampoEtiquetaMep;
+  /** Restrições calculadas pelo compositor da planta; ausentes nas demais etiquetas. */
+  posicionamento?: PosicionamentoEtiqueta;
 }
 
 /** Prioridades: conexão faltante > quadro > circuito > tubo > conexão. Empate mantém a ordem de criação. */
@@ -95,13 +109,55 @@ export function textoEtiquetaAltura(hInstMm: number, lang: Lang): string {
   return `h=${fmtNumLang(hInstMm / 1000, 2, separadorDecimalDoIdioma(lang))}`;
 }
 
-/** Altura padrão (mm) da variante baixa/média/alta do símbolo, lida das notas editáveis do projeto. */
-function alturaPadraoDaVariante(p: Project, c: Component, familia: Familia, hInst: number): number | undefined {
+/**
+ * Alturas padrão (mm) da variante baixa/média/alta do símbolo, lidas das notas editáveis do projeto. A nota é a cota do
+ * CENTRO do ponto (M51), enquanto a família guarda `hInst` na base: o padrão instalado é a nota menos meia altura `A/2`.
+ * O valor da nota também é aceito como padrão de instalações antigas (e dos testes) que guardam `hInst` igual à nota.
+ */
+function alturasPadraoDaVariante(p: Project, c: Component, familia: Familia, hInst: number): [number, number] | undefined {
   const variante = varianteDeAlturaLegenda(c.familyId, hInst);
   if (!variante) return undefined;
   const tipoId = c.typeId ?? familia.tipoPadrao;
-  if (c.familyId === 'fam_tomada_especifica' && tipoId === 'ar_condicionado') return notaDe(p, 'altura.tomadaArCondicionado');
-  return notaDe(p, variante === 'baixa' ? 'altura.tomadaBaixa' : variante === 'media' ? 'altura.tomadaMedia' : 'altura.tomadaAlta');
+  const nota =
+    c.familyId === 'fam_tomada_especifica' && tipoId === 'ar_condicionado'
+      ? notaDe(p, 'altura.tomadaArCondicionado')
+      : notaDe(p, variante === 'baixa' ? 'altura.tomadaBaixa' : variante === 'media' ? 'altura.tomadaMedia' : 'altura.tomadaAlta');
+  if (!Number.isFinite(nota)) return undefined;
+  const A = valorDaFamilia(familia, c.typeId, 'A', 80);
+  return [nota, hInstDoCentro(nota, A)];
+}
+
+/** Cache da decisão de altura por instância: mover ou inserir outro ponto reaproveita a decisão dos demais. */
+const CACHE_ALTURA = new WeakMap<Component, { notas: unknown; familia: Familia; lang: Lang; texto: string | null }>();
+const estatisticasAltura = { calculos: 0, acertos: 0 };
+
+/** Contadores para os testes de fluidez: decisões de etiqueta de altura calculadas e reaproveitadas do cache. */
+export function estatisticasEtiquetasAltura(): { calculos: number; acertos: number } {
+  return { ...estatisticasAltura };
+}
+
+export function zerarEstatisticasEtiquetasAltura(): void {
+  estatisticasAltura.calculos = 0;
+  estatisticasAltura.acertos = 0;
+}
+
+function textoDaAltura(e: Component, familia: Familia, p: Project, lang: Lang): string | null {
+  const guardado = CACHE_ALTURA.get(e);
+  if (guardado && guardado.notas === p.notasProjeto && guardado.familia === familia && guardado.lang === lang) {
+    estatisticasAltura.acertos += 1;
+    return guardado.texto;
+  }
+  estatisticasAltura.calculos += 1;
+  const hInst = hInstDoComponente(e, familia);
+  let texto: string | null = null;
+  if (hInst !== undefined) {
+    const padroes = alturasPadraoDaVariante(p, e, familia, hInst);
+    if (padroes && padroes.every((v) => Number.isFinite(v)) && padroes.every((v) => Math.abs(hInst - v) > 1e-6)) {
+      texto = textoEtiquetaAltura(hInst, lang);
+    }
+  }
+  CACHE_ALTURA.set(e, { notas: p.notasProjeto, familia, lang, texto });
+  return texto;
 }
 
 /**
@@ -114,18 +170,41 @@ export function etiquetasDeAltura(p: Project, levelId: string, hidden: ReadonlyS
     if (e.kind !== 'component' || e.levelId !== levelId || hidden?.has(e.id) || !/^fam_tomada/.test(e.familyId)) continue;
     const familia = p.componentFamilies?.[e.familyId] ?? familiaDaBiblioteca(e.familyId);
     if (!familia || familia.hospedagem !== 'parede') continue;
-    const hInst = hInstDoComponente(e, familia);
-    if (hInst === undefined) continue;
-    const padrao = alturaPadraoDaVariante(p, e, familia, hInst);
-    if (padrao === undefined || !Number.isFinite(padrao) || Math.abs(hInst - padrao) <= 1e-6) continue;
+    const texto = textoDaAltura(e, familia, p, lang);
+    if (texto === null) continue;
     const label: LabelOp = {
       at: { x: e.x, y: e.y },
-      text: textoEtiquetaAltura(hInst, lang),
+      text: texto,
       tone: 'soft',
       center: true,
       papel: { escala, fontMm: FONTE_ETIQUETA_MM, desvio: { mm: 3, ux: -0.7, uy: 0.7 } },
     };
-    out.push({ label, prioridade: PRIORIDADE_ETIQUETA.altura });
+    out.push({ label, prioridade: PRIORIDADE_ETIQUETA.altura, componenteId: e.id, campo: 'altura' });
+  }
+  return out;
+}
+
+/** Junta potência e altura de um mesmo ponto numa linha só ("100 VA · h=1,20") quando as duas existirem. */
+export function mesclarEtiquetasMep(itens: readonly EtiquetaMep[]): EtiquetaMep[] {
+  const alturaPorPonto = new Map<string, EtiquetaMep>();
+  const potenciaPorPonto = new Map<string, EtiquetaMep>();
+  for (const it of itens) {
+    if (!it.componenteId) continue;
+    if (it.campo === 'altura' && !alturaPorPonto.has(it.componenteId)) alturaPorPonto.set(it.componenteId, it);
+    if (it.campo === 'potencia' && !potenciaPorPonto.has(it.componenteId)) potenciaPorPonto.set(it.componenteId, it);
+  }
+  if (alturaPorPonto.size === 0 || potenciaPorPonto.size === 0) return [...itens];
+  const out: EtiquetaMep[] = [];
+  for (const it of itens) {
+    const id = it.componenteId;
+    if (it.campo === 'altura' && id && potenciaPorPonto.has(id)) continue;
+    if (it.campo === 'potencia' && id && alturaPorPonto.has(id)) {
+      const alt = alturaPorPonto.get(id)!;
+      const label: LabelOp = { ...it.label, text: `${it.label.text} · ${alt.label.text}` };
+      out.push({ ...it, label });
+      continue;
+    }
+    out.push(it);
   }
   return out;
 }
@@ -222,29 +301,58 @@ function centroDoTexto(l: LabelOp): Vec2 {
   return { x: l.at.x + (d?.ux ?? 0) * m, y: l.at.y - (d?.uy ?? 0) * m };
 }
 
+/** Caixa inteiramente dentro do polígono do ambiente (quatro cantos e centro). */
+export function caixaDentroDoPoligono(c: CaixaRotulo, poligono: Polygon): boolean {
+  const pts: Vec2[] = [
+    { x: c.minX, y: c.minY },
+    { x: c.maxX, y: c.minY },
+    { x: c.maxX, y: c.maxY },
+    { x: c.minX, y: c.maxY },
+    { x: (c.minX + c.maxX) / 2, y: (c.minY + c.maxY) / 2 },
+  ];
+  return pts.every((q) => pointInPolygon(q, poligono));
+}
+
+/** Opções de posicionamento: obstáculos físicos (símbolos) e passos próprios das etiquetas de ponto. */
+export interface OpcoesPosicionamentoMep {
+  obstaculos?: readonly CaixaRotulo[];
+}
+
 /**
  * Posiciona as etiquetas MEP sem sobreposição: por prioridade, a que caberia no lugar fica nele; a que colidir é
  * deslocada em passos de papel (direita, cima, esquerda, baixo e diagonais) até achar um lugar livre e ganha uma linha
  * de chamada do ponto de origem até o texto. Sem lugar livre depois dos passos, a etiqueta sai (a mais prioritária fica).
- * Determinístico e na ordem original do desenho.
+ * Etiqueta com `posicionamento.poligono` só é aceita se a caixa inteira couber no ambiente; `passos` do item valem no
+ * lugar dos passos padrão. Determinístico e na ordem original do desenho.
  */
-export function posicionarEtiquetasMep(itens: readonly EtiquetaMep[], passos: readonly (readonly [number, number])[] = PASSOS_ETIQUETA_MM): EtiquetasPosicionadas {
+export function posicionarEtiquetasMep(
+  itens: readonly EtiquetaMep[],
+  passos: readonly (readonly [number, number])[] = PASSOS_ETIQUETA_MM,
+  opcoes: OpcoesPosicionamentoMep = {},
+): EtiquetasPosicionadas {
+  const obstaculos = opcoes.obstaculos ?? [];
   const ordem = itens.map((it, i) => ({ it, i })).sort((a, b) => b.it.prioridade - a.it.prioridade || a.i - b.i);
   const aceitas: { idx: number; label: LabelOp; caixa: CaixaRotulo | null }[] = [];
   const leaders: LinhaDeChamada[] = [];
+  const cabe = (it: EtiquetaMep, caixa: CaixaRotulo): boolean => {
+    const p = it.posicionamento?.poligono;
+    if (p && !caixaDentroDoPoligono(caixa, p)) return false;
+    return !obstaculos.some((o) => caixasSobrepostas(o, caixa)) && !aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, caixa));
+  };
   for (const { it, i } of ordem) {
     const base = cloneComDesvio(it.label);
     let escolhida: LabelOp | null = null;
     let caixa: CaixaRotulo | null = caixaDaEtiqueta(base);
-    if (caixa === null || !aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, caixa!))) {
+    if (caixa === null || cabe(it, caixa)) {
       escolhida = base;
     } else {
-      for (const [dx, dy] of passos) {
+      const passosDoItem = it.posicionamento?.passos ?? passos;
+      for (const [dx, dy] of passosDoItem) {
         const tentativa = cloneComDesvio(base);
         desviarRotulo(tentativa, dx, dy);
         const tentativaCaixa = caixaDaEtiqueta(tentativa);
         if (tentativaCaixa === null) continue;
-        if (!aceitas.some((a) => a.caixa !== null && caixasSobrepostas(a.caixa, tentativaCaixa))) {
+        if (cabe(it, tentativaCaixa)) {
           escolhida = tentativa;
           caixa = tentativaCaixa;
           break;
