@@ -63,6 +63,8 @@ export interface MetaPeca {
   chapa: string | null;
   /** Aparência por face (0.2.9); ausente mantém o contrato antigo. */
   faces?: PecaResolvida['faces'];
+  /** Escala/rotação de textura por peça (0.2.9); ausente = padrão do material. */
+  mapeamento?: PecaResolvida['mapeamento'];
   /** Ids das usinagens da peça, na ordem das colunas. */
   usinagens: string[];
 }
@@ -195,6 +197,7 @@ export function metaDasPecas(pecas: readonly PecaResolvida[]): MetaPeca[] {
     deAninhado: p.deAninhado,
     chapa: p.chapa,
     ...(p.faces !== undefined ? { faces: p.faces } : {}),
+    ...(p.mapeamento !== undefined ? { mapeamento: p.mapeamento } : {}),
     usinagens: p.usinagens.map((u) => u.id),
   }));
 }
@@ -225,6 +228,7 @@ export function deColunas(c: ColunasPecas, meta: readonly MetaPeca[]): PecaResol
       deAninhado: m.deAninhado,
       chapa: m.chapa,
       ...(m.faces !== undefined ? { faces: m.faces } : {}),
+      ...(m.mapeamento !== undefined ? { mapeamento: m.mapeamento } : {}),
       usinagens: usinagensDaPeca(c, m, i),
     });
   }

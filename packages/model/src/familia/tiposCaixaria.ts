@@ -4,7 +4,7 @@
  */
 
 import type { RegistroFrentes } from './frentesModulo.ts';
-import type { AcabamentoFace, FacePeca, FuncaoMaterial, Peca } from './tipos.ts';
+import type { AcabamentoFace, FacePeca, FuncaoMaterial, MapeamentoTexturaPeca, Peca } from './tipos.ts';
 
 export type EstruturaCaixa = 'base_topo' | 'laterais_passantes' | 'sem_topo' | 'aberta';
 
@@ -197,6 +197,8 @@ export interface AcabamentoPecaCaixaria {
   chapa?: string;
   /** Aparência por face (0.2.9). */
   faces?: Partial<Record<FacePeca, AcabamentoFace>>;
+  /** Escala/rotação da textura por peça (0.2.9). */
+  mapeamento?: MapeamentoTexturaPeca;
   fita?: Peca['fita'];
 }
 

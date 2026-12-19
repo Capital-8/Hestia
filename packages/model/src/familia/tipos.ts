@@ -130,6 +130,17 @@ export interface AcabamentoFace {
 }
 
 /**
+ * Mapeamento da textura por peça (0.2.9): escala em METROS reais (lado do ladrilho, uniforme: nunca distorce) e rotação
+ * em graus (0 = veio horizontal ao longo de u; 90 = vertical). Ausente = a escala/rotação do material da biblioteca.
+ */
+export interface MapeamentoTexturaPeca {
+  /** Lado do ladrilho em metros (> 0). */
+  escalaMetros?: number;
+  /** Rotação da textura em graus (0 = horizontal, 90 = vertical). */
+  rotacaoGraus?: number;
+}
+
+/**
  * Função de produção do material no móvel inteiro (0.2.9): externo (estrutura aparente), interno (prateleiras,
  * divisórias e gavetas), frente (portas e frentes de gaveta), fundo e tampo.
  */
@@ -218,6 +229,8 @@ export interface Peca {
   aparencia?: string;
   /** Aparência por face (0.2.9). Face ausente = a aparência da peça inteira. */
   faces?: Partial<Record<FacePeca, AcabamentoFace>>;
+  /** Escala (metros reais) e rotação da textura por peça (0.2.9); ausente = padrão do material. */
+  mapeamento?: MapeamentoTexturaPeca;
   /** Fita de borda por lado do plano da chapa (norte, sul, leste, oeste): id de fita ou 'nenhuma'. */
   fita?: { n?: string; s?: string; l?: string; o?: string };
   veio?: 'a' | 'b' | 'livre';

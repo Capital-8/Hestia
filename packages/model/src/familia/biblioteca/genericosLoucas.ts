@@ -24,7 +24,7 @@ export const FAMILIA_BLOCO_CAIXA: Familia = nova({
     comprimento('P', 'Profundidade', 600, 20, 4000),
     booleano('oco', 'Caixa oca (aberta em cima)', false),
     comprimento('e', 'Espessura da parede', 18, 3, 50, 1),
-    material('material', 'Material', 'madeira_macica'),
+    material('material', 'Material', 'comp_carvalho'),
   ],
   pecas: [
     bloco('bloco', 'Bloco maciço', '0', '0', '0', 'L', 'P', 'A', 'material', { quando: '!oco' }),
@@ -312,10 +312,10 @@ export const FAMILIA_ESPELHO_MOLDURA: Familia = nova({
     comprimento('mW', 'Largura da moldura', 40, 20, 100, 5),
   ],
   pecas: [
-    bloco('molduraInf', 'Moldura inferior', '0', '0', '0', 'L', 'P', 'mW', 'madeira_macica'),
-    bloco('molduraSup', 'Moldura superior', '0', '0', 'A - mW', 'L', 'P', 'mW', 'madeira_macica'),
-    bloco('molduraEsq', 'Moldura esquerda', '0', '0', 'mW', 'mW', 'P', 'A - 2 * mW', 'madeira_macica'),
-    bloco('molduraDir', 'Moldura direita', 'L - mW', '0', 'mW', 'mW', 'P', 'A - 2 * mW', 'madeira_macica'),
+    bloco('molduraInf', 'Moldura inferior', '0', '0', '0', 'L', 'P', 'mW', 'comp_carvalho'),
+    bloco('molduraSup', 'Moldura superior', '0', '0', 'A - mW', 'L', 'P', 'mW', 'comp_carvalho'),
+    bloco('molduraEsq', 'Moldura esquerda', '0', '0', 'mW', 'mW', 'P', 'A - 2 * mW', 'comp_carvalho'),
+    bloco('molduraDir', 'Moldura direita', 'L - mW', '0', 'mW', 'mW', 'P', 'A - 2 * mW', 'comp_carvalho'),
     placaY('vidro', 'Vidro espelhado', 'painel', 'mW', 'P - 12', 'mW', 'L - 2 * mW', 'A - 2 * mW', '6', 'mat_espelho'),
   ],
   tipos: [

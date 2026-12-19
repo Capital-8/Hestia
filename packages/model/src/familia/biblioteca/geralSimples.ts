@@ -55,7 +55,7 @@ export const FAMILIA_BLOCO_LIVRE: Familia = {
     comprimento('L', 'Largura', 500, 150, 2400),
     comprimento('A', 'Altura', 450, 100, 2700),
     comprimento('P', 'Profundidade', 500, 150, 1500),
-    material('material', 'Material', 'madeira_macica'),
+    material('material', 'Material', 'comp_carvalho'),
   ],
   planos: [],
   pecas: [

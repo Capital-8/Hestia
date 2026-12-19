@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, Lang, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, Lang, MapeamentoTexturaPeca, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -83,6 +83,8 @@ export interface PecaResolvida {
   chapa: string | null;
   /** Aparência por face (0.2.9); face ausente herda `material`. */
   faces?: Partial<Record<FacePeca, AcabamentoFaceResolvido>>;
+  /** Escala (metros) e rotação (graus) da textura por peça (0.2.9); ausente = padrão do material. */
+  mapeamento?: MapeamentoTexturaPeca;
   fita: { n?: string; s?: string; l?: string; o?: string } | null;
   veio: 'a' | 'b' | 'livre' | null;
   grupo: string | null;

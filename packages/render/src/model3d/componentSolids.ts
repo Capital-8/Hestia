@@ -3,8 +3,10 @@ import {
   ACABAMENTOS_MOVEIS,
   categoriaDoElemento,
   familiaDoComponente,
+  idComMapeamento,
   idComVeio,
   isComponent,
+  normalizarMapeamentoPeca,
   levelElevation,
   type Component,
   MAPA_ACABAMENTOS,
@@ -154,8 +156,11 @@ function montarContribuicao(p: Project, c: Component, res: ResolucaoFamilia): Co
     };
     const materialDaFaceSemMemo = (peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
       const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
-      if (explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)) return explicito;
-      return resolverMaterialVisualPeca(c, peca.papel, explicito);
+      const base = explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)
+        ? explicito
+        : resolverMaterialVisualPeca(c, peca.papel, explicito);
+      const mapa = normalizarMapeamentoPeca(peca.mapeamento);
+      return mapa === undefined ? base : idComMapeamento(base, mapa);
     };
     if (!ocultarPecas) {
       for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {

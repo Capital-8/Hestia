@@ -39,6 +39,7 @@ import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
 import { useEditorMalha } from './useEditorMalha.ts';
 import { converterPecaSelecionadaComAviso } from './malhaEditorEstado.ts';
+import { arrastarMaterialSobre, soltarMaterial3D } from './familia3dArrastoMaterial.ts';
 import './familia3d.css';
 import './familiaCaixaria.css';
 
@@ -224,7 +225,7 @@ export function Familia3D({
   }, []);
 
   useEffect(() => { visualizadorRef.current?.definirMateriais(materiais.cores); }, [materiais]);
-  useEffect(() => { visualizadorRef.current?.definirMateriaisVisuais(materiais.porId, texturas3d); }, [materiais]);
+  useEffect(() => { visualizadorRef.current?.definirMateriaisVisuais(materiais.porId, texturas3d, materiais.projeto); }, [materiais]);
   useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
   useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
@@ -392,7 +393,7 @@ export function Familia3D({
   ];
 
   return (
-    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length} onContextMenu={aoMenuContexto}>
+    <div ref={containerRef} className="fam3d-root" data-ligacoes={ligacoes.length} onContextMenu={aoMenuContexto} onDragOver={arrastarMaterialSobre} onDrop={(e) => soltarMaterial3D(e, visualizadorRef.current, t)}>
       {indisponivel ? (
         <p className="fam3d-aviso" role="alert">3D indisponível neste navegador (WebGL)</p>
       ) : (

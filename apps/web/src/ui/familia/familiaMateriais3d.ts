@@ -32,6 +32,8 @@ export interface MapaMateriaisFamilia {
   cores: Record<string, string>;
   /** Aparência completa por id (o 3D do editor usa a MESMA textura/escala/rugosidade do 3D normal e do render). */
   porId: Record<string, Material>;
+  /** Ids próprios do projeto (vencem o catálogo na resolução de material do editor, como no 3D do projeto). */
+  projeto: Set<string>;
 }
 
 /** Constrói a lista unificada de materiais (padrões do móvel + projeto, sem repetição de id) e o mapa de cores 3D. */
@@ -90,6 +92,7 @@ export function montarMateriaisFamilia(materiaisProjeto: readonly Material[] = [
     lista: Array.from(porId.values()),
     cores,
     porId: Object.fromEntries(porId),
+    projeto: new Set(materiaisProjeto.map((m) => m.id)),
   };
 }
 

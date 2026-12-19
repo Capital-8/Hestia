@@ -17,6 +17,8 @@ interface PropsPicker {
   rotulo?: string;
   permitirPadrao?: boolean;
   limite?: number;
+  /** Cartões arrastáveis para soltar no 3D do editor (mesmo MIME do editor de materiais). */
+  arrastavel?: boolean;
   aoEscolher: (materialId: string | undefined) => void;
 }
 
@@ -27,6 +29,7 @@ export function FamiliaMaterialPicker({
   rotulo,
   permitirPadrao = true,
   limite = 80,
+  arrastavel = true,
   aoEscolher,
 }: PropsPicker): ReactElement {
   const { t } = useT();
@@ -58,6 +61,7 @@ export function FamiliaMaterialPicker({
           atual={atual}
           compacto
           altura={240}
+          arrastavel={arrastavel}
           onEscolher={(m) => {
             aoEscolher(m.id);
             setAberto(false);

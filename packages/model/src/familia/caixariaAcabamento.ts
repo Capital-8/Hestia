@@ -1,6 +1,7 @@
+import { normalizarMapeamentoPeca } from '../mapeamentoPeca.ts';
 import { garantirCaixaria } from './caixaria.ts';
 import { sincronizarCaixaria } from './caixariaCompilar.ts';
-import type { AcabamentoFace, FacePeca, Familia, FuncaoMaterial, Parametro, Peca } from './tipos.ts';
+import type { AcabamentoFace, FacePeca, Familia, FuncaoMaterial, MapeamentoTexturaPeca, Parametro, Peca } from './tipos.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
 
 type FitaPeca = NonNullable<Peca['fita']>;
@@ -104,7 +105,18 @@ export function aplicarAcabamentosDePecas(pecas: Peca[], cx: Caixaria, parametro
         atualizado = preservandoChapa(atualizado, aparencia);
       }
       if (limparTexto(ov.chapa) !== undefined) atualizado = { ...atualizado, chapa: limparTexto(ov.chapa)! };
-      if (ov.faces !== undefined) atualizado = { ...atualizado, faces: { ...(atualizado.faces ?? {}), ...ov.faces } };
+      if (ov.faces !== undefined) {
+        const faces: Partial<Record<FacePeca, AcabamentoFace>> = {};
+        for (const [face, acabamento] of Object.entries(atualizado.faces ?? {})) {
+          if (acabamento !== undefined) faces[face as FacePeca] = { ...acabamento };
+        }
+        for (const [face, acabamento] of Object.entries(ov.faces)) {
+          if (acabamento === undefined) continue;
+          faces[face as FacePeca] = { ...(faces[face as FacePeca] ?? {}), ...acabamento };
+        }
+        atualizado = { ...atualizado, faces };
+      }
+      if (ov.mapeamento !== undefined) atualizado = { ...atualizado, mapeamento: { ...ov.mapeamento } };
       if (ov.fita !== undefined) atualizado = { ...atualizado, fita: { ...ov.fita } };
     }
     return atualizado;
@@ -118,7 +130,7 @@ function garantirEntrada(cx: Caixaria, pecaId: string): NonNullable<Caixaria['ac
 }
 
 function semCampos(ov: NonNullable<Caixaria['acabamentos']>[string]): boolean {
-  return ov.material === undefined && ov.aparencia === undefined && ov.chapa === undefined && ov.faces === undefined && ov.fita === undefined;
+  return ov.material === undefined && ov.aparencia === undefined && ov.chapa === undefined && ov.faces === undefined && ov.mapeamento === undefined && ov.fita === undefined;
 }
 
 function limparEntradaSeVazia(cx: Caixaria, pecaId: string): void {
@@ -141,13 +153,11 @@ export function definirMaterialDoCorpo(f: Familia, materialId: string | undefine
   return null;
 }
 
-/** Define (ou restaura para o padrão com `undefined`) a APARÊNCIA de uma peça específica (`cx_*` ou livre). */
-export function definirMaterialDaPeca(f: Familia, pecaId: string, materialId: string | undefined): string | null {
-  const peca = f.pecas.find((p) => p.id === pecaId);
-  if (peca === undefined) return `peça “${pecaId}” não existe`;
+/** Aplica a aparência em uma peça sem sincronizar a caixaria (o chamador agrupa e sincroniza uma vez). */
+function aplicarMaterialNaPeca(f: Familia, peca: Peca, materialId: string | undefined): void {
   const limpo = limparTexto(materialId);
-  if (f.caixaria !== undefined && pecaId.startsWith('cx_')) {
-    const entrada = garantirEntrada(f.caixaria, pecaId);
+  if (f.caixaria !== undefined && peca.id.startsWith('cx_')) {
+    const entrada = garantirEntrada(f.caixaria, peca.id);
     if (limpo === undefined) {
       delete entrada.material;
       delete entrada.aparencia;
@@ -155,9 +165,8 @@ export function definirMaterialDaPeca(f: Familia, pecaId: string, materialId: st
       entrada.material = limpo;
       delete entrada.aparencia;
     }
-    limparEntradaSeVazia(f.caixaria, pecaId);
-    sincronizarCaixaria(f);
-    return null;
+    limparEntradaSeVazia(f.caixaria, peca.id);
+    return;
   }
   if (limpo === undefined) {
     delete peca.aparencia;
@@ -170,6 +179,75 @@ export function definirMaterialDaPeca(f: Familia, pecaId: string, materialId: st
     peca.material = limpo;
     delete peca.aparencia;
   }
+}
+
+/** Define (ou restaura para o padrão com `undefined`) a APARÊNCIA de uma peça específica (`cx_*` ou livre). */
+export function definirMaterialDaPeca(f: Familia, pecaId: string, materialId: string | undefined): string | null {
+  const peca = f.pecas.find((p) => p.id === pecaId);
+  if (peca === undefined) return `peça “${pecaId}” não existe`;
+  aplicarMaterialNaPeca(f, peca, materialId);
+  if (f.caixaria !== undefined && pecaId.startsWith('cx_')) sincronizarCaixaria(f);
+  return null;
+}
+
+/** Grupo visual de uma peça: o `grupo` externo (vão/parte) ou o papel quando ela não traz grupo. */
+export function grupoDaPeca(p: Pick<Peca, 'grupo' | 'papel'>): string {
+  return limparTexto(p.grupo) ?? p.papel;
+}
+
+export interface GrupoPecasFamilia {
+  id: string;
+  pecaIds: string[];
+}
+
+/** Grupos de peças da família, na ordem da primeira aparição; cada grupo lista os ids das peças (única definição). */
+export function gruposDePecas(f: Pick<Familia, 'pecas'>): GrupoPecasFamilia[] {
+  const mapa = new Map<string, string[]>();
+  for (const p of f.pecas) {
+    const id = grupoDaPeca(p);
+    let lista = mapa.get(id);
+    if (lista === undefined) mapa.set(id, (lista = []));
+    if (!lista.includes(p.id)) lista.push(p.id);
+  }
+  return [...mapa.entries()].map(([id, pecaIds]) => ({ id, pecaIds }));
+}
+
+/**
+ * Define (ou limpa) a aparência de TODAS as peças do grupo (mesmo `grupo` ou papel). Um único `executar` no editor vira
+ * um passo de desfazer; a caixaria é sincronizada uma só vez no fim.
+ */
+export function definirMaterialDoGrupo(f: Familia, grupoId: string, materialId: string | undefined): string | null {
+  const alvo = limparTexto(grupoId);
+  if (alvo === undefined) return 'grupo vazio';
+  const pecas = f.pecas.filter((p) => grupoDaPeca(p) === alvo);
+  if (pecas.length === 0) return `grupo “${grupoId}” não tem peças`;
+  let mexeCaixaria = false;
+  for (const peca of pecas) {
+    aplicarMaterialNaPeca(f, peca, materialId);
+    if (f.caixaria !== undefined && peca.id.startsWith('cx_')) mexeCaixaria = true;
+  }
+  if (mexeCaixaria) sincronizarCaixaria(f);
+  return null;
+}
+
+/**
+ * Define (ou limpa) a escala (metros reais) e a rotação (graus) da textura de UMA peça. Campos ausentes voltam ao padrão
+ * do material; a peça sem `mapeamento` fica igual a antes.
+ */
+export function definirMapeamentoDaPeca(f: Familia, pecaId: string, mapeamento: MapeamentoTexturaPeca | undefined): string | null {
+  const peca = f.pecas.find((p) => p.id === pecaId);
+  if (peca === undefined) return `peça “${pecaId}” não existe`;
+  const limpo = normalizarMapeamentoPeca(mapeamento);
+  if (f.caixaria !== undefined && pecaId.startsWith('cx_')) {
+    const entrada = garantirEntrada(f.caixaria, pecaId);
+    if (limpo === undefined) delete entrada.mapeamento;
+    else entrada.mapeamento = { ...limpo };
+    limparEntradaSeVazia(f.caixaria, pecaId);
+    sincronizarCaixaria(f);
+    return null;
+  }
+  if (limpo === undefined) delete peca.mapeamento;
+  else peca.mapeamento = { ...limpo };
   return null;
 }
 
@@ -356,6 +434,68 @@ export function fitaSeguePreset(peca: { fita?: FitaPeca | null }, preset: Preset
   if (limpo === undefined) return Object.keys(peca.fita ?? {}).length === 0;
   const chaves = Object.keys(peca.fita ?? {});
   return chaves.length === lados.length && lados.every((lado) => peca.fita?.[lado] === limpo);
+}
+
+/**
+ * Troca um material (`de`) por outro (`para`) em TODAS as peças, faces, corpos, funções, padrões do corpo e frentes que o
+ * usam. A chapa de produção não é tocada. É uma única receita: no editor vira um passo de desfazer.
+ */
+export function substituirMaterialNaFamilia(f: Familia, de: string, para: string): string | null {
+  const origem = limparTexto(de);
+  const destino = limparTexto(para);
+  if (origem === undefined) return 'material de origem vazio';
+  if (destino === undefined) return 'material de destino vazio';
+  if (origem === destino) return null;
+  let mexeu = false;
+  for (const p of f.pecas) {
+    if (p.material === origem) { p.material = destino; mexeu = true; }
+    if (p.aparencia === origem) { p.aparencia = destino; mexeu = true; }
+    for (const face of Object.keys(p.faces ?? {}) as FacePeca[]) {
+      const atual = p.faces?.[face];
+      if (atual?.material === origem) { p.faces![face] = { ...atual, material: destino }; mexeu = true; }
+    }
+  }
+  for (const c of f.corpos ?? []) {
+    if (c.material === origem) { c.material = destino; mexeu = true; }
+  }
+  // Parâmetros de material/enum dos geradores: trocar a opção/valor padrão atualiza todas as peças que seguem o parâmetro.
+  for (const p of f.parametros) {
+    if (p.tipo !== 'material' && p.tipo !== 'enum') continue;
+    if (p.padrao === origem) { p.padrao = destino; mexeu = true; }
+    for (const opcao of p.opcoes ?? []) {
+      if (opcao.valor === origem) { opcao.valor = destino; mexeu = true; }
+    }
+  }
+  for (const tipo of f.tipos) {
+    for (const chave of Object.keys(tipo.valores)) {
+      if (tipo.valores[chave] === origem) { tipo.valores[chave] = destino; mexeu = true; }
+    }
+  }
+  const cx = f.caixaria;
+  if (cx !== undefined) {
+    if (cx.materialCorpo === origem) { cx.materialCorpo = destino; mexeu = true; }
+    if (cx.materiaisPorFuncao !== undefined) {
+      for (const funcao of Object.keys(cx.materiaisPorFuncao) as FuncaoMaterial[]) {
+        if (cx.materiaisPorFuncao[funcao] === origem) { cx.materiaisPorFuncao[funcao] = destino; mexeu = true; }
+      }
+    }
+    if (cx.acabamentos !== undefined) {
+      for (const entrada of Object.values(cx.acabamentos)) {
+        if (entrada.material === origem) { entrada.material = destino; mexeu = true; }
+        if (entrada.aparencia === origem) { entrada.aparencia = destino; mexeu = true; }
+        const faces = entrada.faces;
+        for (const face of Object.keys(faces ?? {}) as FacePeca[]) {
+          const atual = faces?.[face];
+          if (faces !== undefined && atual?.material === origem) { faces[face] = { ...atual, material: destino }; mexeu = true; }
+        }
+      }
+    }
+    for (const frente of cx.frentes?.frentes ?? []) {
+      if (frente.material === origem) { frente.material = destino; mexeu = true; }
+    }
+  }
+  if (mexeu && cx !== undefined) sincronizarCaixaria(f);
+  return null;
 }
 
 /** Define (ou limpa com `undefined`) o material de uma parte da fachada (`FrenteModulo`). */

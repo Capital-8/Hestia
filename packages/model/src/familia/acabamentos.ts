@@ -250,7 +250,7 @@ const acabamentoValido = (v: unknown): v is string =>
 
 /** Resolve o material visual de uma peça do componente considerando overrides de instância e material da peça. */
 export function resolverMaterialVisualPeca(
-  c: Component,
+  c: Pick<Component, 'values'>,
   papel: PapelPeca,
   materialPeca?: string,
 ): string {

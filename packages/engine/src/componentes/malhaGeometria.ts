@@ -1,5 +1,5 @@
 import { triangulate, type Vec2 } from '@hestia/geom';
-import type { FacePeca } from '@hestia/model';
+import { mapeamentoDaPeca, type FacePeca } from '@hestia/model';
 import type { Malha } from './malha.ts';
 import type { PecaResolvida } from './pecas.ts';
 
@@ -65,8 +65,11 @@ export function faceDaNormal(normal: readonly [number, number, number] | readonl
   return z >= 0 ? 'topo' : 'base';
 }
 
-/** UV de caixa (metros) do ponto na face, girada pelo veio da face (0/90/180/270). */
-function uvDoPonto(p: PecaResolvida, ponto: Ponto3, face: FacePeca, giro: 0 | 90 | 180 | 270): [number, number] {
+/**
+ * UV de caixa (metros) do ponto na face: girada pelo veio da face + rotação da peça e dividida pela escala da peça
+ * (metros reais por ladrilho) quando a peça define `mapeamento`. Sem mapeamento, a UV fica em metros, como antes.
+ */
+function uvDoPonto(p: PecaResolvida, ponto: Ponto3, face: FacePeca): [number, number] {
   const dx = ponto[0] - p.origem[0];
   const dy = ponto[1] - p.origem[1];
   const dz = ponto[2] - p.origem[2];
@@ -82,9 +85,19 @@ function uvDoPonto(p: PecaResolvida, ponto: Ponto3, face: FacePeca, giro: 0 | 90
     u = dx;
     v = dy;
   }
-  if (giro === 90) return [-v, u];
-  if (giro === 180) return [-u, -v];
-  if (giro === 270) return [v, -u];
+  const mapa = mapeamentoDaPeca(p, face);
+  const rot = mapa?.rotacaoGraus;
+  if (rot !== undefined && rot !== 0) {
+    const rad = (rot * Math.PI) / 180;
+    const c = Math.cos(rad);
+    const s = Math.sin(rad);
+    [u, v] = [u * c - v * s, u * s + v * c];
+  }
+  const escala = mapa?.escalaMetros;
+  if (escala !== undefined && escala > 0) {
+    u /= escala;
+    v /= escala;
+  }
   return [u, v];
 }
 
@@ -101,11 +114,10 @@ function empurrarTriangulo(m: Malha, p: PecaResolvida, a: Ponto3, b: Ponto3, c: 
   if (m.uvs === undefined) m.uvs = [];
   if (m.faceDoTriangulo === undefined) m.faceDoTriangulo = [];
   const face = faceDaNormal(normal);
-  const giro = p.faces?.[face]?.giro ?? 0;
   for (const ponto of [a, segundo, terceiro]) {
     m.positions.push(ponto[0], ponto[1], ponto[2]);
     m.normals.push(normal[0], normal[1], normal[2]);
-    const [uv0, uv1] = uvDoPonto(p, ponto, face, giro);
+    const [uv0, uv1] = uvDoPonto(p, ponto, face);
     m.uvs.push(uv0, uv1);
   }
   m.indices.push(base, base + 1, base + 2);

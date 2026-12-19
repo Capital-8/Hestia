@@ -12,11 +12,29 @@ const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 
 /**
  * Injeta projeção box/triplanar no vertex shader usando `transformed` e `objectNormal` (em metros),
- * permitindo usar `map` e `bumpMap` em geometrias sem atributo `uv` (ex.: `SolidBatch`).
+ * permitindo usar `map` e `bumpMap` em geometrias sem atributo `uv` (ex.: `SolidBatch`). A escala e a rotação vêm do
+ * mapeamento do material (metros reais, como no render): o mesmo bitmap é compartilhado entre peças.
  */
-export function aplicarMapeamentoTriplanar<T extends THREE.Material>(mat: T): T {
-  mat.customProgramCacheKey = () => 'triplanar-v1';
+export function aplicarMapeamentoTriplanar<T extends THREE.Material>(
+  mat: T,
+  textura?: { escalaMetros?: number; rotacao?: number } | null,
+): T {
+  const escala = typeof textura?.escalaMetros === 'number' && Number.isFinite(textura.escalaMetros) && textura.escalaMetros > 0
+    ? textura.escalaMetros
+    : 1 / TRIPLANAR_ESCALA;
+  const rot = typeof textura?.rotacao === 'number' && Number.isFinite(textura.rotacao) ? textura.rotacao : 0;
+  const rad = (rot * Math.PI) / 180;
+  const uniformes = {
+    triMapa: { value: new THREE.Vector4(1 / escala, Math.cos(rad), Math.sin(rad), TRIPLANAR_ESCALA) },
+  };
+  mat.customProgramCacheKey = () => 'triplanar-v2';
   mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniformes);
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <common>',
+      `#include <common>
+uniform vec4 triMapa;`,
+    );
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
       `#include <begin_vertex>
@@ -35,7 +53,7 @@ if ( absTriNorm.z >= absTriNorm.x && absTriNorm.z >= absTriNorm.y ) {
 } else {
   triUv = triPos.yz;
 }
-triUv *= ${TRIPLANAR_ESCALA.toFixed(2)}; // units-ok: escala UV de shader GLSL
+triUv = vec2( triMapa.y * triUv.x - triMapa.z * triUv.y, triMapa.z * triUv.x + triMapa.y * triUv.y ) * triMapa.x;
 #ifdef USE_MAP
   vMapUv = ( mapTransform * vec3( triUv, 1.0 ) ).xy;
 #endif
@@ -124,7 +142,7 @@ export class Materiais3D {
     const tx = style === 'realistic' && !proceduralLocal ? chaveDaTextura(m, this.texturas) : '';
     // Mapas procedurais do mobiliário (acabamentos de componentes): só quando o material não tem textura do catálogo.
     const usarMapa = Boolean(tex?.map && !tx && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded'));
-    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', usarMapa ? 'tex' : '', clareamento, opacidade].join('|');
+    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', m?.aparencia?.textura?.escalaMetros ?? '', m?.aparencia?.textura?.rotacao ?? '', usarMapa ? 'tex' : '', clareamento, opacidade].join('|');
     return this.cached(key, () => {
       const opacity = base * (1 - tEfetiva);
       const corFinal = usarMapa ? 0xffffff : color;
@@ -145,7 +163,7 @@ export class Materiais3D {
             ...(tex.bumpMap ? { bumpMap: tex.bumpMap, bumpScale: 0.002 } : {}),
             roughness: tex.roughness,
             metalness: tex.metalness,
-          }));
+          }), m?.aparencia?.textura);
         }
         const metalPadrao = m && (m.category === 'metal' || m.id.startsWith('mat_aluminio') || m.id === 'mat_aco' || m.id === 'mat_inox') ? 0.5 : 0;
         const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
@@ -172,7 +190,7 @@ export class Materiais3D {
         return mat;
       }
       if (style === 'shaded' && usarMapa && tex?.map) {
-        return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }));
+        return aplicarMapeamentoTriplanar(new THREE.MeshLambertMaterial({ ...props, map: tex.map }), m?.aparencia?.textura);
       }
       if (style === 'shaded') return new THREE.MeshLambertMaterial(props);
       return new THREE.MeshBasicMaterial(props);
