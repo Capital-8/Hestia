@@ -3,6 +3,7 @@
 //! aqui ficam só os comandos que falam com o `tauri_plugin_updater` e com a pasta
 //! de projetos (`biblioteca`, um projeto por pasta).
 
+use std::process::{Command, Stdio};
 use tauri::AppHandle;
 use tauri_plugin_updater::UpdaterExt;
 
@@ -29,6 +30,50 @@ mod arquivos;
 // 0.2.9 (E1): chat nativo de IA no app + cofre de senhas do sistema.
 mod ia_cofre;
 mod ia_chat;
+
+
+const URL_FORMULARIO_CATALOGO: &str =
+    "https://github.com/engdennylsonsantos-cloud/Hestia-suplementos/issues/new";
+
+fn url_externa_permitida(url: &str) -> bool {
+    if url.is_empty() || url.len() > 2000 {
+        return false;
+    }
+    if url.chars().any(|c| c.is_control() || c.is_whitespace()) {
+        return false;
+    }
+    url == URL_FORMULARIO_CATALOGO
+        || url
+            .strip_prefix(URL_FORMULARIO_CATALOGO)
+            .is_some_and(|resto| resto.starts_with('?'))
+}
+
+/// Abre uma URL no navegador padrão usando o mesmo abridor do sistema das pastas (sem shell do webview).
+fn abrir_url_no_sistema(url: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut comando = Command::new("explorer");
+    #[cfg(target_os = "macos")]
+    let mut comando = Command::new("open");
+    #[cfg(not(any(target_os = "windows", target_os = "macos")))]
+    let mut comando = Command::new("xdg-open");
+    comando
+        .arg(url)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("não foi possível abrir o endereço no navegador: {e}"))
+}
+
+/// Abre somente o formulário de envio do catálogo no navegador padrão (desktop/Tauri).
+#[tauri::command]
+pub fn abrir_url_externa(url: String) -> Result<(), String> {
+    if !url_externa_permitida(&url) {
+        return Err("endereço não permitido para abertura externa".into());
+    }
+    abrir_url_no_sistema(&url)
+}
 
 /// Consulta o updater e devolve a versão nova com as notas (`notes` do latest.json).
 /// `null` significa que já estamos na versão mais recente.
@@ -92,6 +137,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             verificar_atualizacao,
             instalar_atualizacao,
+            abrir_url_externa,
             biblioteca::biblioteca_escolher_raiz,
             biblioteca::biblioteca_escolher_destino,
             biblioteca::biblioteca_renomear,
@@ -204,4 +250,18 @@ pub fn run() {
         }
         _ => {}
     });
+}
+
+#[cfg(test)]
+mod testes_url_externa {
+    use super::*;
+
+    #[test]
+    fn aceita_somente_o_formulario_do_catalogo() {
+        assert!(url_externa_permitida(URL_FORMULARIO_CATALOGO));
+        assert!(url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?template=enviar.yml")));
+        assert!(!url_externa_permitida("https://exemplo.invalid/"));
+        assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}/extra")));
+        assert!(!url_externa_permitida(&format!("{URL_FORMULARIO_CATALOGO}?x=1 2")));
+    }
 }

@@ -40,6 +40,7 @@ import { setPluginActionExecutor, type PluginActionExecutor } from './registry.t
 import { registrySink, scriptPortsFactory, validateManifestForInstall, type ScriptSceneSource } from './supSink.ts';
 import type { FsPort } from '@hestia/plugin-api/src/fsPort.ts';
 import { openPluginTool, type ToolBridgeDeps } from './toolBridge.ts'; // SUPLEMENTOS (fase H)
+import { blockReason, type CatalogIndex } from './catalog.ts'; // S14: bloqueio ativo do catálogo
 
 /** O que o usuário escolheu instalar. */
 export type InstallSource = { kind: 'package'; bytes: Uint8Array } | { kind: 'folder'; files: readonly ZipEntryData[] };
@@ -59,6 +60,8 @@ export interface SupplementRow {
   source: 'package' | 'folder';
   state: SupState;
   detail?: string;
+  /** Motivo do bloqueio no catálogo (desativado ao iniciar/ativar mesmo sem abrir a aba do catálogo). */
+  blockedReason?: string;
   /** Fase J: autor, versão do formato dos dados e instante da instalação (ms desde 1970, UTC). */
   author?: string;
   dataSchema: number;
@@ -133,9 +136,11 @@ export interface SupplementRuntimeOptions {
   modelIssuer?: { has(pluginId: string, id: string): boolean };
   /** Porta de sobreposição efêmera `view.overlay` (`ctx.overlay`); o app injeta `overlayStore`. */
   overlays?: OverlayPort;
+  /** Releitura do índice do catálogo para bloqueio ativo (tempo curto; `null` sem rede). */
+  catalogBlockProvider?: () => Promise<CatalogIndex | null>;
 }
 
-export type ApproveResult = { ok: true; state: SupState } | { ok: false; code: 'unknown' | 'missing_dependency' | 'not_requested' | 'activation_failed'; detail?: string };
+export type ApproveResult = { ok: true; state: SupState } | { ok: false; code: 'unknown' | 'missing_dependency' | 'not_requested' | 'activation_failed' | 'blocked'; detail?: string };
 
 const isTxt = (v: unknown): v is PluginText =>
   typeof v === 'string' || (typeof v === 'object' && v !== null && typeof (v as { pt?: unknown }).pt === 'string' && typeof (v as { en?: unknown }).en === 'string');
@@ -187,6 +192,7 @@ export class SupplementRuntime {
   private readonly subs = new Set<() => void>();
   private readonly infos = new Map<string, PluginInfo>();
   private readonly details = new Map<string, string>();
+  private readonly blocked = new Map<string, string>();
   private readonly pending = new Set<Promise<unknown>>();
 
   constructor(private readonly o: SupplementRuntimeOptions) {
@@ -363,6 +369,7 @@ export class SupplementRuntime {
             id: m.id, name: m.name, version: m.version, runtime: m.runtime, requested: [...m.capabilities], grants: [...p.grants],
             enabled: p.enabled, source: p.source, state: this.loader.state(m.id) ?? (p.enabled ? 'installed' : 'disabled'),
             ...(desc ? { description: desc } : {}), ...(detail ? { detail } : {}),
+            ...(this.blocked.has(m.id) ? { blockedReason: this.blocked.get(m.id)! } : {}),
           };
         })
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -379,10 +386,86 @@ export class SupplementRuntime {
     void this.refresh();
   }
 
+  // ---- bloqueio ativo do catálogo (S14) ----
+
+  /** Releitura do índice com guarda de tempo: nunca lança e devolve `null` sem rede. */
+  private async catalogIndexForBlock(): Promise<CatalogIndex | null> {
+    const provider = this.o.catalogBlockProvider;
+    if (!provider) return null;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const timeout = new Promise<null>((resolve) => {
+        timer = setTimeout(() => resolve(null), 3500);
+      });
+      const index = await Promise.race([
+        Promise.resolve().then(provider).catch(() => null),
+        timeout,
+      ]);
+      return index;
+    } catch {
+      return null;
+    } finally {
+      if (timer !== undefined) clearTimeout(timer);
+    }
+  }
+
+  /** Confere o bloqueio ao ativar: se bloqueado, desativa/guarda desativado, avisa no log e devolve o motivo. */
+  private async guardActivation(id: string, version: string): Promise<string | null> {
+    const index = await this.catalogIndexForBlock();
+    const reason = index ? blockReason(index, id, version) : null;
+    if (reason === null) {
+      this.blocked.delete(id);
+      return null;
+    }
+    this.blocked.set(id, reason);
+    try {
+      const pkg = await this.o.store.get(id);
+      if (pkg?.enabled) await this.o.store.put(id, { ...pkg, enabled: false });
+    } catch {
+      /* armazenamento indisponível: segue desativando em memória */
+    }
+    const st = this.loader.state(id);
+    if (st === 'active' || st === 'needs-grant') await this.loader.deactivate(id);
+    this.log.append(id, 'warn', `bloqueado no catálogo: ${reason}; ativação recusada`);
+    await this.refresh();
+    return reason;
+  }
+
+  /** No início do app, relê o índice (curto) e desativa os bloqueados antes de carregar os Workers. */
+  private async applyCatalogBlocksAtBoot(): Promise<void> {
+    const index = await this.catalogIndexForBlock();
+    if (!index) return; // sem rede: nada muda
+    let all: Awaited<ReturnType<PackageStore['list']>> = [];
+    try {
+      all = await this.o.store.list();
+    } catch {
+      return;
+    }
+    for (const pkg of all) {
+      const id = pkg?.manifest?.id;
+      if (typeof id !== 'string') continue;
+      const reason = blockReason(index, id, pkg.manifest.version);
+      if (reason === null) {
+        this.blocked.delete(id);
+        continue;
+      }
+      this.blocked.set(id, reason);
+      if (pkg.enabled) {
+        try {
+          await this.o.store.put(id, { ...pkg, enabled: false });
+        } catch {
+          /* armazenamento indisponível: o loadAll confere de novo? mantém estado em memória */
+        }
+      }
+      this.log.append(id, 'warn', `bloqueado no catálogo: ${reason}; plugin desativado ao iniciar`);
+    }
+  }
+
   // ---- ciclo de vida ----
 
-  /** Abertura do app: carrega os suplementos habilitados DEPOIS da primeira pintura, cada um com try/catch. */
+  /** Abertura do app: aplica bloqueios do catálogo e carrega os habilitados DEPOIS da primeira pintura. */
   async boot(): Promise<void> {
+    if (this.o.catalogBlockProvider) await this.applyCatalogBlocksAtBoot();
     await this.loader.loadAll();
     await this.refresh();
   }
@@ -406,6 +489,8 @@ export class SupplementRuntime {
       const set = new Set(grants);
       const bad = checkGrants(pkg.manifest.capabilities, set);
       if (bad) return bad;
+      const bloqueio = await this.guardActivation(id, pkg.manifest.version);
+      if (bloqueio !== null) return { ok: false, code: 'blocked', detail: bloqueio };
       await this.loader.setGrants(id, [...set]);
       const state = this.loader.state(id) === 'active' ? 'active' : await this.loader.activate(id);
       await this.refresh();
@@ -426,6 +511,11 @@ export class SupplementRuntime {
       const set = new Set(grants);
       const bad = checkGrants(pkg.manifest.capabilities, set);
       if (bad) return bad;
+      const ativavel = pkg.enabled || this.loader.state(id) === 'active' || this.loader.state(id) === 'needs-grant';
+      if (ativavel) {
+        const bloqueio = await this.guardActivation(id, pkg.manifest.version);
+        if (bloqueio !== null) return { ok: false, code: 'blocked', detail: bloqueio };
+      }
       const state = await this.loader.setGrants(id, [...set]);
       await this.refresh();
       this.log.append(id, 'info', `permissões atualizadas: ${[...set].join(', ') || 'nenhuma'}`);
@@ -443,8 +533,12 @@ export class SupplementRuntime {
     const was = (await this.o.store.get(id))?.enabled ?? false;
     const r = src.kind === 'package' ? await this.installer.installBytes(src.bytes, id) : await this.installer.installFolder(src.files, id);
     if (r.ok) {
-      this.log.append(id, 'info', `atualizado de ${r.previousVersion ?? '?'} para ${(await this.o.store.get(id))?.manifest.version ?? '?'}`);
-      if (was) await this.loader.activate(id);
+      const atualizado = await this.o.store.get(id);
+      this.log.append(id, 'info', `atualizado de ${r.previousVersion ?? '?'} para ${atualizado?.manifest.version ?? '?'}`);
+      if (was) {
+        const bloqueio = atualizado ? await this.guardActivation(id, atualizado.manifest.version) : null;
+        if (bloqueio === null) await this.loader.activate(id);
+      }
     }
     await this.refresh();
     return r;
@@ -466,14 +560,20 @@ export class SupplementRuntime {
   }
 
   async setEnabled(id: string, on: boolean): Promise<void> {
-    if (on) await this.loader.activate(id);
-    else await this.loader.deactivate(id);
+    if (on) {
+      const pkg = await this.o.store.get(id);
+      const bloqueio = pkg ? await this.guardActivation(id, pkg.manifest.version) : null;
+      if (bloqueio === null) await this.loader.activate(id);
+    } else {
+      await this.loader.deactivate(id);
+    }
     await this.refresh();
   }
 
   async uninstall(id: string): Promise<void> {
     await this.loader.uninstall(id);
     this.details.delete(id);
+    this.blocked.delete(id);
     await this.refresh();
   }
 

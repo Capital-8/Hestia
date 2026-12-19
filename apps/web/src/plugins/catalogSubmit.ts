@@ -5,7 +5,7 @@
  */
 import { openPackage, PkgError, ZipReadError } from '@hestia/io';
 import { validateManifestAny, type PluginManifestV2 } from '@hestia/plugin-api';
-import { CATALOG_MAX_DESCRIPTION_CHARS, CATALOG_REPO_URL } from './catalog.ts';
+import { CATALOG_MAX_DESCRIPTION_CHARS, CATALOG_SUBMIT_FORM_URL } from './catalog.ts';
 import { validateManifestForInstall } from './supSink.ts';
 
 export interface SubmitInfo {
@@ -60,7 +60,7 @@ export function zipCopyName(fileName: string): string {
 
 /** URL do formulário de envio com os campos preenchidos (sempre limitada ao repositório do catálogo). */
 export function buildIssueFormUrl(info: SubmitInfo): string {
-  const url = new URL(`${CATALOG_REPO_URL}/issues/new`);
+  const url = new URL(CATALOG_SUBMIT_FORM_URL);
   url.searchParams.set('template', 'enviar.yml');
   url.searchParams.set('title', `[Suplemento] ${info.name} ${info.version}`.slice(0, 120));
   url.searchParams.set('nome', info.name);
@@ -92,14 +92,33 @@ export async function prepareSubmission(bytes: Uint8Array, fileName: string): Pr
   }
 }
 
-/** Abre o formulário no navegador padrão; false quando o ambiente não tem janela. */
-export function openExternalForm(formUrl: string): boolean {
+type Invoke = (comando: string, args?: Record<string, unknown>) => Promise<unknown>;
+
+/** `invoke` do Tauri (mesma detecção de `supSources.ts`/`portaTauri.ts`); `null` no navegador. */
+function tauriInvoke(): Invoke | null {
+  const w = globalThis as { __TAURI__?: { core?: { invoke?: Invoke } }; __TAURI_INTERNALS__?: { invoke?: Invoke } };
+  const f = w.__TAURI__?.core?.invoke ?? w.__TAURI_INTERNALS__?.invoke;
+  return typeof f === 'function' ? f : null;
+}
+
+/** Abre o formulário no navegador padrão: no desktop pelo comando nativo; na web em nova aba com `noopener`. */
+export async function openExternalForm(formUrl: string): Promise<boolean> {
   try {
     const u = new URL(formUrl);
-    if (!u.href.startsWith(`${CATALOG_REPO_URL}/issues/new`)) return false;
-    if (typeof window === 'undefined' || typeof document === 'undefined') return false;
+    if (`${u.origin}${u.pathname}` !== CATALOG_SUBMIT_FORM_URL) return false;
+    const invoke = tauriInvoke();
+    if (invoke) {
+      try {
+        await invoke('abrir_url_externa', { url: formUrl });
+        return true;
+      } catch {
+        return false;
+      }
+    }
+    if (typeof window === 'undefined') return false;
     const w = window.open(formUrl, '_blank', 'noopener,noreferrer');
     if (w) return true;
+    if (typeof document === 'undefined') return false;
     const a = document.createElement('a');
     a.href = formUrl;
     a.target = '_blank';

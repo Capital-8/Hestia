@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { I18N } from '../editor/i18n.ts';
 import type { CatalogClient, CatalogEntry } from './catalog.ts';
 import { CatalogCard } from '../ui/dialogs/CatalogCard.tsx';
+import { CatalogExtraPermissions } from '../ui/dialogs/CatalogPanel.tsx';
 import type { SupplementRow } from './supRuntime.ts';
 
 const BASE = 'https://raw.githubusercontent.com/engdennylsonsantos-cloud/Hestia-suplementos/main/';
@@ -96,5 +97,25 @@ describe('textos do catálogo nos 7 idiomas', () => {
         if (l !== 'pt') expect(/ção|ções|ões\b|\bnão\b|\bSelo\b/i.test(dic(l)[k]!), `${l}.${k}: ${dic(l)[k]}`).toBe(false);
       }
     }
+  });
+});
+
+describe('revisão de permissões que o manifesto pede a mais que o catálogo', () => {
+  it('mostra a lista REAL de permissões do manifesto com aviso e confirmação', () => {
+    const html = renderToStaticMarkup(createElement(CatalogExtraPermissions, {
+      name: 'Exemplo do catálogo',
+      permissions: ['model.read', 'scene.read', 'io.export'],
+      busy: false,
+      onConfirm: noop,
+      onCancel: noop,
+    }));
+    expect(html).toContain('pede mais permissões do que o catálogo informa');
+    expect(html).toContain('Exemplo do catálogo');
+    expect(html).toContain('Ler o modelo do projeto');
+    expect(html).toContain('(scene.read)');
+    expect(html).toContain('(io.export)');
+    expect(html).not.toContain('(model.write)');
+    expect(html).toContain('>Instalar mesmo assim<');
+    expect(html).toContain('>Cancelar<');
   });
 });

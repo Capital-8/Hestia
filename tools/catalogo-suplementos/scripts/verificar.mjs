@@ -33,6 +33,14 @@ const REQUIRES = {
   'actions.contribute': ['model.read'], 'events.model': ['model.read'], 'ui.webview': ['ui.panels'],
   'geometry.query': ['model.read'], 'geometry.kernel': ['geometry.query'], 'view.overlay': ['model.read'],
 };
+const FETCH_ALLOWED_HOSTS = new Set([]);
+const RISK_PATTERNS = [
+  { label: 'eval', re: /\beval\s*\(/ },
+  { label: 'new Function', re: /\bnew\s+Function\s*\(/ },
+  { label: 'importScripts', re: /\bimportScripts\b/ },
+  { label: 'XMLHttpRequest', re: /\bXMLHttpRequest\b/ },
+  { label: 'WebSocket', re: /\bWebSocket\b/ },
+];
 const FORBIDDEN = {
   declarative: ['scene.read', 'camera.read', 'camera.write', 'overrides.write', 'model.write', 'ui.tools', 'io.import', 'net.fetch', 'actions.model', 'actions.project', 'actions.docs', 'actions.content', 'actions.contribute', 'view.capture', 'session.own', 'io.file', 'events.model', 'jobs.run', 'ui.webview', 'geometry.query', 'geometry.kernel', 'view.overlay'],
   script: ['camera.read', 'camera.write', 'overrides.write', 'net.fetch'],
@@ -315,6 +323,78 @@ function imageKind(data) {
 function sha256(data) {
   return createHash('sha256').update(data).digest('hex');
 }
+/** Hash da ficha: amarra descrição, autor, imagem e permissões do pacote ao que foi verificado/aprovado. */
+function hashFicha(meta, imgSha, permissions) {
+  return sha256(Buffer.from(JSON.stringify({
+    description: meta.description,
+    author: meta.author,
+    imageSha256: imgSha,
+    permissions: [...permissions],
+  }), 'utf8'));
+}
+/** Remove comentários JS preservando strings/templates para a varredura estática de palavras de risco. */
+function semComentariosJs(code) {
+  let out = '';
+  let i = 0;
+  const n = code.length;
+  while (i < n) {
+    const ch = code[i];
+    if (ch === '/' && code[i + 1] === '/') {
+      while (i < n && code[i] !== '\n') i += 1;
+      continue;
+    }
+    if (ch === '/' && code[i + 1] === '*') {
+      i += 2;
+      while (i < n && !(code[i] === '*' && code[i + 1] === '/')) i += 1;
+      i = Math.min(n, i + 2);
+      out += ' ';
+      continue;
+    }
+    if (ch === "'" || ch === '"' || ch === '`') {
+      const quote = ch;
+      const start = i;
+      i += 1;
+      while (i < n) {
+        const c = code[i];
+        i += 1;
+        if (c === '\\') { i += 1; continue; }
+        if (c === quote) break;
+      }
+      out += code.slice(start, Math.min(i, n));
+      continue;
+    }
+    out += ch;
+    i += 1;
+  }
+  return out;
+}
+function urlExterna(host) {
+  return !FETCH_ALLOWED_HOSTS.has(String(host).toLowerCase());
+}
+/** Varredura estática do JS do pacote (nunca executa/importa): devolve usos de risco evidentes. */
+function riscosNoCodigo(files) {
+  const riscos = [];
+  for (const [caminho, data] of files) {
+    if (!/\.(m?js)$/i.test(caminho)) continue;
+    const texto = semComentariosJs(Buffer.from(data).toString('utf8'));
+    for (const { label, re } of RISK_PATTERNS) {
+      if (re.test(texto)) riscos.push(`${caminho}: ${label}`);
+    }
+    const fetchRe = /\bfetch\s*\(\s*(?:new\s+URL\s*\(\s*)?(['"`])(https?:\/\/[^'"`\s)]+)\1/g;
+    for (const m of texto.matchAll(fetchRe)) {
+      let host = '';
+      try { host = new URL(m[2]).hostname; } catch { host = m[2]; }
+      if (urlExterna(host)) riscos.push(`${caminho}: fetch para domínio fora da lista (${host})`);
+    }
+    const importRe = /\bimport\s*\(\s*(?:new\s+URL\s*\(\s*)?(['"`])(https?:\/\/[^'"`\s)]+)\1/g;
+    for (const m of texto.matchAll(importRe)) {
+      let host = '';
+      try { host = new URL(m[2]).hostname; } catch { host = m[2]; }
+      if (urlExterna(host)) riscos.push(`${caminho}: import dinâmico externo (${host})`);
+    }
+  }
+  return [...new Set(riscos)];
+}
 function cleanPlain(v, max, field) {
   if (typeof v !== 'string') err('meta', `campo "${field}" ausente`);
   const t = v.trim();
@@ -406,7 +486,7 @@ function fichaMarkdown(ficha) {
 }
 
 function parseArgs(argv) {
-  const args = { zip: '', image: '', meta: '', repo: '', out: '', publicar: false, aprovar: undefined, autor: '' };
+  const args = { zip: '', image: '', meta: '', repo: '', out: '', publicar: false, aprovar: undefined, autor: '', fichaHash: '' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--publicar') args.publicar = true;
@@ -417,21 +497,23 @@ function parseArgs(argv) {
     else if (a === '--out') args.out = argv[++i] ?? '';
     else if (a === '--aprovar') args.aprovar = argv[++i] ?? '';
     else if (a === '--autor') args.autor = argv[++i] ?? '';
+    else if (a === '--ficha-hash') args.fichaHash = argv[++i] ?? '';
     else err('cli', `argumento desconhecido: ${a}`);
   }
   return args;
 }
 
 const GITHUB_LOGIN_RE = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
+const APPROVAL_HASH_RE = /^[0-9a-fA-F]{16}$|^[0-9a-fA-F]{64}$/;
 function parseApproval(text) {
-  const m = /^\/aprovar ([0-9a-fA-F]{12})(?: (trocar-autor))?$/.exec(String(text ?? '').trim());
+  const m = /^\/aprovar ([0-9a-fA-F]{16}|[0-9a-fA-F]{64})(?: (trocar-autor))?$/.exec(String(text ?? '').trim());
   if (!m) return null;
   return { hash: m[1].toLowerCase(), trocarAutor: m[2] === 'trocar-autor' };
 }
 function readApproval(args) {
   if (args.aprovar !== undefined) {
     const txt = String(args.aprovar).trim();
-    const parsed = parseApproval(txt) ?? (/^[0-9a-fA-F]{12}$/.test(txt) ? { hash: txt.toLowerCase(), trocarAutor: false } : null);
+    const parsed = parseApproval(txt) ?? (APPROVAL_HASH_RE.test(txt) ? { hash: txt.toLowerCase(), trocarAutor: false } : null);
     return parsed ? { present: true, ...parsed } : { present: true, invalid: true };
   }
   for (const key of ['APROVACAO_COMENTARIO', 'COMMENT_BODY', 'COMENTARIO', 'APROVACAO']) {
@@ -442,6 +524,15 @@ function readApproval(args) {
     }
   }
   return { present: false };
+}
+function hashAprovadoConfere(pkgSha, hash) {
+  return hash.length === 64 ? hash === pkgSha : hash === pkgSha.slice(0, 16);
+}
+function readFichaHashAprovada(args) {
+  for (const raw of [args.fichaHash, process.env.FICHA_HASH_APROVADA, process.env.APROVACAO_FICHA_HASH]) {
+    if (typeof raw === 'string' && raw.trim() !== '') return raw.trim().toLowerCase();
+  }
+  return '';
 }
 function eventAuthor(args) {
   if (typeof args.autor === 'string' && args.autor.trim() !== '') return args.autor.trim();
@@ -521,15 +612,21 @@ async function main() {
     if (imageBuf.length === 0 || imageBuf.length > LIMITS.maxImage) err('image_size', 'imagem acima de 500 KB ou vazia');
     const imgKind = imageKind(imageBuf);
     if (!imgKind) err('image_format', 'imagem precisa ser PNG, JPEG ou WebP');
+    const riscos = riscosNoCodigo(pkg.files);
+    if (riscos.length > 0) err('codigo_risco', `código do pacote tem uso de risco evidente (sem executar nada): ${riscos.slice(0, 8).join('; ')}`);
     const pkgSha = sha256(zipBuf);
     const imgSha = sha256(imageBuf);
+    const contentHash = hashFicha(meta, imgSha, pkg.manifest.capabilities);
     const repo = args.repo || process.cwd();
     const githubLogin = eventAuthor(args);
     if (githubLogin !== '' && !GITHUB_LOGIN_RE.test(githubLogin)) err('autor_evento', 'login do GitHub do evento inválido');
     const approval = readApproval(args);
     if (args.publicar) {
-      if (!approval.present || approval.invalid) err('aprovacao_invalida', `publicação exige o comentário exato /aprovar ${pkgSha.slice(0, 12)} do dono do repositório`);
-      if (approval.hash !== pkgSha.slice(0, 12)) err('aprovacao_hash', `o pacote baixado tem SHA-256 ${pkgSha}, diferente do aprovado (${approval.hash})`);
+      if (!approval.present || approval.invalid) err('aprovacao_invalida', `publicação exige o comentário exato /aprovar ${pkgSha.slice(0, 16)} do dono do repositório`);
+      if (!hashAprovadoConfere(pkgSha, approval.hash)) err('aprovacao_hash', `o pacote baixado tem SHA-256 ${pkgSha}, diferente do aprovado (${approval.hash})`);
+      const fichaAprovada = readFichaHashAprovada(args);
+      if (!/^[0-9a-f]{64}$/.test(fichaAprovada)) err('aprovacao_ficha_ausente', 'publicação exige o hash da ficha verificado antes da aprovação');
+      if (fichaAprovada !== contentHash) err('aprovacao_ficha_mudou', 'a descrição, o autor, a imagem ou as permissões mudaram depois da verificação/aprovação');
       if (githubLogin === '') err('autor_evento', 'login do GitHub de quem enviou ausente no evento');
     }
     const fichaExistente = readPublishedFicha(repo, meta.id);
@@ -545,7 +642,7 @@ async function main() {
     }
     const autorDiferente = ownerExistente !== '' && githubLogin !== '' && ownerExistente.toLowerCase() !== githubLogin.toLowerCase();
     if (args.publicar && autorDiferente && !approval.trocarAutor) {
-      err('autor_diferente', `o id ${meta.id} pertence ao login ${ownerExistente}; para trocar de autor use /aprovar ${pkgSha.slice(0, 12)} trocar-autor`);
+      err('autor_diferente', `o id ${meta.id} pertence ao login ${ownerExistente}; para trocar de autor use /aprovar ${pkgSha.slice(0, 16)} trocar-autor`);
     }
     const reviewed = readReviewed(repo);
     const badge = reviewed[`${meta.id}@${meta.version}`] === pkgSha ? 'reviewed' : 'community';
@@ -556,6 +653,7 @@ async function main() {
       generatedAt: new Date().toISOString(),
       id: meta.id, name: meta.name, version: meta.version, author: meta.author, githubLogin: githubLogin || null, license: meta.license,
       description: meta.description,
+      contentHash,
       permissions: pkg.manifest.capabilities,
       sensitiveUses: sensitiveUses(pkg.manifest),
       badge,
@@ -589,9 +687,9 @@ async function main() {
       writeFileSync(path.join(outDir, 'ficha.md'), fichaMarkdown(ficha), 'utf8');
       writeFileSync(path.join(outDir, 'catalogo.json'), `${JSON.stringify(catalog, null, 2)}\n`, 'utf8');
       const avisoAutor = autorDiferente
-        ? `> **ATENÇÃO — autor diferente:** o ID \`${ficha.id}\` pertence ao login do GitHub \`@${mdEscape(ownerExistente)}\`; este envio veio de \`@${mdEscape(githubLogin)}\`. A publicação será recusada, salvo \`/aprovar ${pkgSha.slice(0, 12)} trocar-autor\`.`
+        ? `> **ATENÇÃO — autor diferente:** o ID \`${ficha.id}\` pertence ao login do GitHub \`@${mdEscape(ownerExistente)}\`; este envio veio de \`@${mdEscape(githubLogin)}\`. A publicação será recusada, salvo \`/aprovar ${pkgSha.slice(0, 16)} trocar-autor\`.`
         : '';
-      const linhaAprovacao = `/aprovar ${pkgSha.slice(0, 12)}${autorDiferente ? ' trocar-autor' : ''}`;
+      const linhaAprovacao = `/aprovar ${pkgSha.slice(0, 16)}${autorDiferente ? ' trocar-autor' : ''}`;
       const md = [
         '### Verificação do suplemento', '',
         ...(avisoAutor ? [avisoAutor, ''] : []),
@@ -602,14 +700,16 @@ async function main() {
         `- **Selo:** ${badge === 'reviewed' ? 'Revisado' : 'Comunidade'}`,
         `- **Tamanho:** ${ficha.package.size} bytes`,
         `- **SHA-256:** \`${ficha.package.sha256}\``,
+        `- **Hash da ficha (descrição + autor + imagem + permissões):** \`${contentHash}\``,
         `- **Permissões:** ${ficha.permissions.length ? ficha.permissions.map((c) => `\`${c}\``).join(', ') : 'nenhuma'}`,
         `- **Usos sensíveis:** ${ficha.sensitiveUses.length ? ficha.sensitiveUses.map(mdEscape).join('; ') : 'nenhum'}`, '',
+        `<!-- hestia-ficha-hash:${contentHash} -->`,
         'Para publicar, o dono do repositório deve comentar exatamente a linha abaixo:', '',
         linhaAprovacao,
       ].join('\n');
       writeFileSync(path.join(outDir, 'resultado.md'), `${md}\n`, 'utf8');
     }
-    process.stdout.write(`${JSON.stringify({ ok: true, id: ficha.id, version: ficha.version, sha256: pkgSha, size: zipBuf.length, badge, permissions: ficha.permissions, sensitiveUses: ficha.sensitiveUses, githubLogin: ficha.githubLogin, authorWarning: autorDiferente })}\n`);
+    process.stdout.write(`${JSON.stringify({ ok: true, id: ficha.id, version: ficha.version, sha256: pkgSha, contentHash, size: zipBuf.length, badge, permissions: ficha.permissions, sensitiveUses: ficha.sensitiveUses, githubLogin: ficha.githubLogin, authorWarning: autorDiferente })}\n`);
   } catch (e) {
     const code = e instanceof VerificacaoErro ? e.code : 'unexpected';
     const message = e instanceof Error ? e.message : String(e);

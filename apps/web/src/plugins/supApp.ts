@@ -9,6 +9,7 @@ import { appActionDeps, registerActions } from './appActionPorts.ts';
 import { hostPorts } from './appPorts.ts';
 import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
+import { catalogClient } from './catalog.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
 import { SupplementRuntime, type SupNotice } from './supRuntime.ts';
@@ -75,6 +76,8 @@ export function supplementRuntime(): SupplementRuntime {
     modelIssuer: appIdIssuer,
     // Plataforma: sobreposição efêmera de resultado (`ctx.overlay`, view.overlay) consumida pelo viewport.
     overlays: overlayStore,
+    // S14: bloqueio do catálogo também na ativação e no início do app (releitura curta; sem rede nada muda).
+    catalogBlockProvider: () => catalogClient.reloadBlockedIndex(),
     // Plataforma (docs/plugins/11): cena tesselada sob demanda (`ctx.scene` e input `scene` do exportador).
     scene: {
       read: () => ({ projectId: hostPorts.scene.projectId(), ...hostPorts.scene.read() }),
@@ -120,6 +123,8 @@ export function supplementRuntime(): SupplementRuntime {
           return entrega;
         },
       }),
+      // O diálogo nativo de salvar mostra o nome do suplemento instalado (nunca um texto vindo do script).
+      pluginName: (id) => runtime?.snapshot().find((r) => r.id === id)?.name,
     }),
     onIo: ioStatus,
     batch: { version: () => editor.store.version, undo: () => editor.store.undo(), onOutcome: batchStatus },

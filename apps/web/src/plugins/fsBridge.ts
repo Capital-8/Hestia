@@ -37,7 +37,8 @@ export interface FsDeliverFile {
 /** Backend de baixo nível (navegador ou Tauri). Os ids que ele devolve ficam encapsulados no `FsBridge`. */
 export interface FsBackend {
   pick(opts: FsPickOptions): Promise<FsPickedFile | null>;
-  saveBegin(opts: FsSaveBeginOptions): Promise<string | null>;
+  /** `owner` leva o id e o nome de exibição do suplemento (só o backend nativo usa o nome no diálogo). */
+  saveBegin(opts: FsSaveBeginOptions, owner?: { pluginId: string; pluginName?: string }): Promise<string | null>;
   saveChunk(id: string, bytes: Uint8Array): Promise<void>;
   saveEnd(id: string): Promise<{ name: string }>;
   saveAbort(id: string): Promise<void>;
@@ -218,9 +219,13 @@ export function createTauriFsBackend(invoke: Invoke, opts: TauriFsBackendOptions
     pickFile({ ...(o.extensions ? { extensions: o.extensions } : {}), ...(o.title ? { title: o.title } : {}), maxBytes: maxFileBytes, overLimit: 'reject' }));
   return {
     pick: (o) => pick(sanitizeFsPickOptions(o)),
-    async saveBegin(raw) {
+    async saveBegin(raw, owner) {
       const o = normalizeFsSaveOptions(raw);
-      const r = await invoke('fs_salvar_iniciar', { nome: o.name, mime: o.mime ?? null });
+      const r = await invoke('fs_salvar_iniciar', {
+        nome: o.name,
+        mime: o.mime ?? null,
+        suplemento: owner?.pluginName ?? null,
+      });
       if (r === null || r === undefined) return null;
       if (typeof r !== 'string' || !r) throw new Error('resposta inválida do desktop (fs_salvar_iniciar)');
       return r;
@@ -264,6 +269,8 @@ export interface FsBridgeOptions {
   backend: FsBackend;
   maxFileBytes?: number;
   maxChunkBytes?: number;
+  /** Nome de exibição do suplemento (o app liga ao manifesto instalado; nunca vem do script). */
+  pluginName?: (pluginId: string) => string | undefined;
 }
 
 interface BridgeSession {
@@ -307,7 +314,9 @@ export class FsBridge implements FsPort {
 
   async saveBegin(pluginId: string, opts: FsSaveBeginOptions): Promise<{ id: string } | null> {
     const o = normalizeFsSaveOptions(opts);
-    const backendId = await this.o.backend.saveBegin(o);
+    const pluginName = this.o.pluginName?.(pluginId);
+    const owner = { pluginId, ...(pluginName ? { pluginName } : {}) };
+    const backendId = await this.o.backend.saveBegin(o, owner);
     if (!backendId) return null;
     const id = `fs_${++this.seq}_${token()}`;
     this.sessions.set(id, { owner: pluginId, backendId, total: 0 });

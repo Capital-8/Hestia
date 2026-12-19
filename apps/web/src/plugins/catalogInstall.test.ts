@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createZip } from '@hestia/io';
 import { describe, expect, it, vi } from 'vitest';
-import { installCatalogEntry, verifyCatalogPackage, type CatalogRuntime } from './catalogInstall.ts';
+import { installCatalogEntry, installPreparedCatalogPackage, prepareCatalogPackage, verifyCatalogPackage, type CatalogRuntime } from './catalogInstall.ts';
 import type { CatalogEntry } from './catalog.ts';
 import type { InstallResult } from './installer.ts';
 
@@ -97,6 +97,45 @@ describe('instalação pelo catálogo', () => {
     expect(r).toMatchObject({ ok: true, community: true, updated: true });
     expect(update).toHaveBeenCalledWith(MANIFEST.id, expect.objectContaining({ kind: 'package' }));
     expect(install).not.toHaveBeenCalled();
+  });
+
+  it('recusa instalar quando o manifesto pede mais permissão que o índice e mostra a lista real', async () => {
+    const { rt, install, update } = fakeRuntime();
+    const pacoteComMais = createZip([
+      { path: 'manifest.json', data: JSON.stringify({ ...MANIFEST, capabilities: ['model.read', 'scene.read', 'io.export'] }) },
+      { path: 'main.js', data: 'export async function oi() { return 1; }' },
+    ], new Date(Date.UTC(2026, 0, 2)));
+    const shaMais = createHash('sha256').update(pacoteComMais).digest('hex');
+    const entryMais = catalogEntry({
+      permissions: ['model.read'],
+      package: { ...catalogEntry().package, sha256: shaMais, size: pacoteComMais.length },
+    });
+    const clientMais = { loadPackage: async () => ({ ok: true as const, bytes: pacoteComMais }) };
+    const prep = await prepareCatalogPackage(clientMais, entryMais);
+    expect(prep.ok).toBe(true);
+    if (!prep.ok) return;
+    expect(prep.prepared.manifestPermissions).toEqual(['model.read', 'scene.read', 'io.export']);
+    expect(prep.prepared.catalogPermissions).toEqual(['model.read']);
+    expect(prep.prepared.extraPermissions).toEqual(['scene.read', 'io.export']);
+    const recusado = await installCatalogEntry(clientMais, rt, entryMais);
+    expect(recusado).toMatchObject({
+      ok: false,
+      code: 'permissions_extra',
+      realPermissions: ['model.read', 'scene.read', 'io.export'],
+      catalogPermissions: ['model.read'],
+    });
+    expect(install).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
+
+    // Só depois da confirmação explícita o pacote já baixado é instalado.
+    expect(prep.ok).toBe(true);
+    if (!prep.ok) return;
+    const confirmado = await installPreparedCatalogPackage(rt, entryMais, prep.prepared);
+    expect(confirmado).toMatchObject({ ok: true });
+    expect(install).toHaveBeenCalledTimes(1);
+    const direto = await installCatalogEntry(clientMais, rt, entryMais, false, { confirmExtraPermissions: true });
+    expect(direto).toMatchObject({ ok: true });
+    expect(install).toHaveBeenCalledTimes(2);
   });
 
   it('repassa falha de download sem abrir o pacote', async () => {

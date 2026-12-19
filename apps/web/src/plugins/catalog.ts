@@ -8,6 +8,8 @@ import { PKG_MAX_BYTES } from '@hestia/io';
 
 export const CATALOG_FORMAT_VERSION = 1;
 export const CATALOG_REPO_URL = 'https://github.com/engdennylsonsantos-cloud/Hestia-suplementos';
+/** Endereço único do formulário de envio do catálogo (usado pela validação e pela abertura no navegador). */
+export const CATALOG_SUBMIT_FORM_URL = `${CATALOG_REPO_URL}/issues/new`;
 export const CATALOG_RAW_BASE = 'https://raw.githubusercontent.com/engdennylsonsantos-cloud/Hestia-suplementos/main/';
 export const CATALOG_INDEX_URL = `${CATALOG_RAW_BASE}catalogo.json`;
 export const CATALOG_MAX_INDEX_BYTES = 2 * 1024 * 1024;
@@ -16,6 +18,8 @@ export const CATALOG_MAX_BLOCKED = 1000;
 export const CATALOG_MAX_DESCRIPTION_CHARS = 200;
 export const CATALOG_MAX_IMAGE_BYTES = 500 * 1024;
 export const CATALOG_MAX_PACKAGE_BYTES = PKG_MAX_BYTES;
+/** Tempo limite curto da releitura do índice para bloqueio ativo (ativação/início do app). */
+export const CATALOG_BLOCK_TIMEOUT_MS = 3000;
 
 export type CatalogBadge = 'reviewed' | 'community';
 export type CatalogLang = 'pt' | 'en' | 'es' | 'de' | 'fr' | 'it' | 'pl';
@@ -356,6 +360,16 @@ export class CatalogClient {
   private indexPromise: Promise<CatalogLoadResult> | null = null;
   private readonly images = new Map<string, Promise<CatalogImageLoad>>();
 
+  /** Releitura do índice com tempo limite curto (bloqueio ativo); `null` sem rede/erro, sem tocar no cache da aba. */
+  async reloadBlockedIndex(timeoutMs = CATALOG_BLOCK_TIMEOUT_MS): Promise<CatalogIndex | null> {
+    try {
+      const r = await this.fetchIndex(timeoutMs);
+      return r.ok ? r.index : null;
+    } catch {
+      return null;
+    }
+  }
+
   constructor(opts: CatalogFetchOptions = {}) {
     this.fetchFn = opts.fetch ?? ((url, init) => fetch(url, init) as unknown as Promise<CatalogFetchResponse>);
     this.indexUrl = opts.indexUrl ?? CATALOG_INDEX_URL;
@@ -374,9 +388,9 @@ export class CatalogClient {
     return p;
   }
 
-  private async request(url: string): Promise<CatalogFetchResponse> {
+  private async request(url: string, timeoutMs = this.timeoutMs): Promise<CatalogFetchResponse> {
     const controle = new AbortController();
-    const timer = setTimeout(() => controle.abort(), this.timeoutMs);
+    const timer = setTimeout(() => controle.abort(), timeoutMs);
     try {
       return await this.fetchFn(url, { signal: controle.signal });
     } finally {
@@ -384,9 +398,9 @@ export class CatalogClient {
     }
   }
 
-  private async fetchIndex(): Promise<CatalogLoadResult> {
+  private async fetchIndex(timeoutMs = this.timeoutMs): Promise<CatalogLoadResult> {
     try {
-      const res = await this.request(this.indexUrl);
+      const res = await this.request(this.indexUrl, timeoutMs);
       if (!res.ok) return { ok: false, code: 'http', status: res.status };
       if (declaredTooBig(res, CATALOG_MAX_INDEX_BYTES)) return { ok: false, code: 'too_large' };
       const buf = await res.arrayBuffer();

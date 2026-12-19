@@ -53,7 +53,7 @@ export function CatalogSubmit(): ReactElement {
         return;
       }
       setSubmission(r.submission);
-      openExternalForm(r.submission.formUrl);
+      void openExternalForm(r.submission.formUrl);
     } catch (e) {
       setSubmission(null);
       const detail = e instanceof SourceError && e.code === 'no_support'

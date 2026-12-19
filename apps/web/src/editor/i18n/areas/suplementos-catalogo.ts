@@ -53,6 +53,8 @@ export const PT_SUP_CAT = {
   'supc_submit_save_fail': 'Não foi possível salvar a cópia .zip.',
   'supc_submit_popup': 'Se o navegador não abrir o formulário, use o botão acima.',
   'supc_submit_fields': 'Campos preenchidos: {name}, versão {version}, autor {author}.',
+  'supc_extra_perms_warn': 'O pacote "{name}" pede mais permissões do que o catálogo informa. Permissões reais do pacote:',
+  'supc_extra_perms_confirm': 'Instalar mesmo assim',
 };
 
 export const EN_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -109,6 +111,8 @@ export const EN_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'The .zip copy could not be saved.',
   'supc_submit_popup': 'If the browser does not open the form, use the button above.',
   'supc_submit_fields': 'Fields filled in: {name}, version {version}, author {author}.',
+  'supc_extra_perms_warn': 'The package "{name}" requests more permissions than the catalog reports. Real permissions of the package:',
+  'supc_extra_perms_confirm': 'Install anyway',
 };
 
 export const ES_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -165,6 +169,8 @@ export const ES_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'No se pudo guardar la copia .zip.',
   'supc_submit_popup': 'Si el navegador no abre el formulario, use el botón de arriba.',
   'supc_submit_fields': 'Campos rellenados: {name}, versión {version}, autor {author}.',
+  'supc_extra_perms_warn': 'El paquete "{name}" pide más permisos de los que informa el catálogo. Permisos reales del paquete:',
+  'supc_extra_perms_confirm': 'Instalar de todos modos',
 };
 
 export const DE_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -221,6 +227,8 @@ export const DE_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'Die .zip-Kopie konnte nicht gespeichert werden.',
   'supc_submit_popup': 'Wenn der Browser das Formular nicht öffnet, verwenden Sie die Schaltfläche oben.',
   'supc_submit_fields': 'Ausgefüllte Felder: {name}, Version {version}, Autor {author}.',
+  'supc_extra_perms_warn': 'Das Paket "{name}" fordert mehr Berechtigungen an als der Katalog angibt. Tatsächliche Berechtigungen des Pakets:',
+  'supc_extra_perms_confirm': 'Trotzdem installieren',
 };
 
 export const FR_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -277,6 +285,8 @@ export const FR_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'Impossible d\'enregistrer la copie .zip.',
   'supc_submit_popup': 'Si le navigateur n\'ouvre pas le formulaire, utilisez le bouton ci-dessus.',
   'supc_submit_fields': 'Champs remplis : {name}, version {version}, auteur {author}.',
+  'supc_extra_perms_warn': 'Le paquet « {name} » demande plus d\'autorisations que ce qu\'indique le catalogue. Autorisations réelles du paquet :',
+  'supc_extra_perms_confirm': 'Installer quand même',
 };
 
 export const IT_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -333,6 +343,8 @@ export const IT_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'Impossibile salvare la copia .zip.',
   'supc_submit_popup': 'Se il browser non apre il modulo, usa il pulsante sopra.',
   'supc_submit_fields': 'Campi compilati: {name}, versione {version}, autore {author}.',
+  'supc_extra_perms_warn': 'Il pacchetto "{name}" richiede più permessi di quanti ne indichi il catalogo. Permessi reali del pacchetto:',
+  'supc_extra_perms_confirm': 'Installa comunque',
 };
 
 export const PL_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
@@ -389,4 +401,6 @@ export const PL_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save_fail': 'Nie udało się zapisać kopii .zip.',
   'supc_submit_popup': 'Jeśli przeglądarka nie otworzy formularza, użyj przycisku powyżej.',
   'supc_submit_fields': 'Wypełnione pola: {name}, wersja {version}, autor {author}.',
+  'supc_extra_perms_warn': 'Pakiet "{name}" wymaga więcej uprawnień, niż podaje katalog. Rzeczywiste uprawnienia pakietu:',
+  'supc_extra_perms_confirm': 'Zainstaluj mimo to',
 };
