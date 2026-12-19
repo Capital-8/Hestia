@@ -5,14 +5,13 @@ import { useT } from '../../editor/i18n.ts';
 import { Icon } from '../Icon.tsx';
 import { MINIATURA_LG, MINIATURA_SM } from '../miniaturas.ts';
 import { Aviso, Botao, CampoTexto, Dica, Lista } from '../kit/index.ts';
-import { camadasDaFamilia } from './camadas.ts';
-import { copiaParaTipo, familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, pontoDePartida, tipoCriador, tiposCriador, familiaDeMalhaImportada, type TipoCriadorId } from './criadorMoveis.ts';
+import { familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, pontoDePartida, tipoCriador, tiposCriador, familiaDeMalhaImportada, type TipoCriadorId } from './criadorMoveis.ts';
 import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, type RecenteCriador } from './criadorRecentes.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 import { limparMiniatura3d, miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './miniatura3d.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
-import { adiarSeHouverEdicoes, executarEscolhaDescarte, normalizarTexto, registrarIdAberto, aberturaNoEditor, type EscolhaDescarte } from './familiaNovo.ts';
+import { adiarSeHouverEdicoes, executarEscolhaDescarte, normalizarTexto, type EscolhaDescarte } from './familiaNovo.ts';
 import { temEdicoesNaoSalvas, useFamilia } from './familiaStore.ts';
 import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
 import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelosDoNavegador, removerModeloDoNavegador } from './meusModelos.ts';
@@ -20,7 +19,7 @@ import { importarTextoEmMeus, NOME_ARQUIVO_MEUS_MODELOS, textoDeExportacao } fro
 import { novoIdDeCaixaria, usosNoProjeto } from './familiaProjeto.ts';
 import { useAvisoDesfazer } from './familiaAvisoDesfazer.ts';
 import { FamiliaAvisoDesfazer } from './FamiliaAvisoDesfazer.tsx';
-import { FaixaMeusModelos, type AvisoMeusModelos } from './FamiliaNovoMeus.tsx';
+import { abrirFamiliaNoEditor, familiaParaAbrir, FaixaMeusModelos, type AvisoMeusModelos } from './FamiliaNovoMeus.tsx';
 import { Janela } from './FamiliaJanela.tsx';
 import './familiaNovo.css';
 
@@ -168,21 +167,6 @@ export function ConfirmacaoDescarte({ titulo, pergunta, rotuloSalvar, rotuloDesc
   );
 }
 
-/**
- * Abre a família no MESMO editor de famílias, com a aba principal do tipo e a primeira forma/peça selecionada. Caixaria
- * abre sem espaço selecionado (medidas do móvel visíveis na camada Caixa); gerador abre sem peça (painel das Opções).
- */
-function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
-  if (tipo !== null) familia.criadorTipo = tipo;
-  registrarIdAberto(familia.id);
-  const estado = useFamilia.getState();
-  estado.novaFamilia(familia);
-  const abertura = aberturaNoEditor(familia);
-  const camadas = camadasDaFamilia(familia.categoria, familia.criadorTipo);
-  estado.set({ dialogo: null, vista: '3d', modo3d: 'selecionar', vaosMarcados: [], vaoSel: abertura.vaoSel, camadaAtiva: camadas[0]!, alvoSelecao: 'peca' });
-  estado.selecionarPeca(abertura.peca);
-}
-
 export function FamiliaNovo(): ReactElement {
   const { t } = useT();
   const escolhendoTipo = useFamilia((x) => x.escolhendoTipo);
@@ -253,8 +237,8 @@ export function FamiliaNovo(): ReactElement {
   const abrir = (familia: Familia, tipo: TipoCriadorId | null): void => {
     comDescarte(() => {
       setErro(null);
-      abrirNoEditor(familia, tipo);
-      setRecentes(registrarRecenteNoNavegador(familia, tipo));
+      abrirFamiliaNoEditor(familia, tipo);
+      setRecentes(registrarRecenteNoNavegador(useFamilia.getState().familia(), tipo));
     });
   };
 
@@ -288,7 +272,9 @@ export function FamiliaNovo(): ReactElement {
 
   const abrirModelo = (familia: Familia): void => {
     const doFiltro = filtro !== 'todos' && filtro !== 'meus' ? filtro : null;
-    abrir(copiaParaTipo(familia, doFiltro ?? inferirTipo(familia)), doFiltro ?? inferirTipo(familia));
+    const tipo = doFiltro ?? inferirTipo(familia);
+    const deMeus = filtro === 'meus' || meus.some((m) => m.id === familia.id);
+    abrir(familiaParaAbrir(familia, deMeus, tipo), tipo);
   };
 
   const abrirRecente = (recente: RecenteCriador): void => {

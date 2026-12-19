@@ -2,8 +2,8 @@ import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { arrastarPlano, encontrarVao, apagarParteFachada, sincronizarCaixaria, preencherVao } from '@hestia/model';
 import type { ModoInteracao3DFamilia } from '@hestia/render';
 import { useProject } from '../../editor/controller.ts';
-import { useT, type Dict } from '../../editor/i18n.ts';
-import { Alternar, Botao, Lista } from '../kit/index.ts';
+import { t as traduzir, useI18n, useT, type Dict } from '../../editor/i18n.ts';
+import { Alternar, Botao, CampoTexto, Lista } from '../kit/index.ts';
 import { camadaDoModo, camadasDaFamilia } from './camadas.ts';
 import { usePartes } from './partesMovel.ts';
 import { FamAjudaAtalhos } from './FamAjudaAtalhos.tsx';
@@ -39,6 +39,18 @@ const DETALHES: ReadonlyArray<[DetalheFamilia, keyof Dict]> = [
   ['medio', 'fame_detalhe_medio'],
   ['fino', 'fame_detalhe_fino'],
 ];
+
+/** Renomeia o móvel em edição como um passo de desfazer; nome vazio ou igual ao atual não muda nada. */
+export function aplicarNomeDaFamilia(nome: string): void {
+  const limpo = nome.trim();
+  if (limpo === '') return;
+  const s = useFamilia.getState();
+  if (limpo === s.familia().nome) return;
+  s.executar(traduzir(useI18n.getState().lang, 'cr_undo_renomear_movel'), (f) => {
+    f.nome = limpo;
+    return null;
+  });
+}
 
 function ativarModoPeloTeclado(modo: ModoInteracao3DFamilia): void {
   const s = useFamilia.getState();
@@ -254,6 +266,9 @@ export function FamilyEditor(): ReactElement | null {
       <div className="fam-doctabs">
         <button onClick={() => useFamilia.getState().ocultar()} title={t('fame_voltar_projeto_dica')}>{projeto.name}</button>
         <button className="fam-novo-btn" title={t('famc_novo_dica')} onClick={() => set({ dialogo: 'novo' })}>+ {t('famc_novo')}</button>
+        <label className="fam-nome" title={t('cr_nome_movel')} style={{ display: 'inline-flex', alignItems: 'center', width: 180, marginLeft: 8 }}>
+          <CampoTexto id="fam-nome" value={familia.nome} onCommit={aplicarNomeDaFamilia} ariaLabel={t('cr_nome_movel')} />
+        </label>
         <span className="fam-selo-exp" title={t('fam_exp_dica')}>{t('fam_exp_selo')}</span>
         <span className="fam-aviso">{t('fam_exp_aviso')}</span>
       </div>

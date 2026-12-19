@@ -84,6 +84,10 @@ export const PT_CRIADOR = {
   famc_tipo_pecas: '{n} peças',
   famc_tipo_ir_materiais: 'Materiais',
   famc_tipo_ir_producao: 'Produção',
+  cr_editar_componente: 'Editar componente',
+  cr_editar_componente_dica: 'Abre este móvel no editor para alterar medidas, peças e opções',
+  cr_nome_movel: 'Nome do móvel',
+  cr_undo_renomear_movel: 'Renomear móvel',
 } as const;
 
 type D = Record<keyof typeof PT_CRIADOR, string>;
@@ -168,6 +172,10 @@ export const EN_CRIADOR: D = {
   famc_tipo_pecas: '{n} parts',
   famc_tipo_ir_materiais: 'Materials',
   famc_tipo_ir_producao: 'Production',
+  cr_editar_componente: 'Edit component',
+  cr_editar_componente_dica: 'Opens this furniture in the editor to change measurements, parts and options',
+  cr_nome_movel: 'Furniture name',
+  cr_undo_renomear_movel: 'Rename furniture',
 };
 
 export const ES_CRIADOR: D = {
@@ -250,6 +258,10 @@ export const ES_CRIADOR: D = {
   famc_tipo_pecas: '{n} piezas',
   famc_tipo_ir_materiais: 'Materiales',
   famc_tipo_ir_producao: 'Producción',
+  cr_editar_componente: 'Editar componente',
+  cr_editar_componente_dica: 'Abre este mueble en el editor para cambiar medidas, piezas y opciones',
+  cr_nome_movel: 'Nombre del mueble',
+  cr_undo_renomear_movel: 'Renombrar mueble',
 };
 
 export const DE_CRIADOR: D = {
@@ -332,6 +344,10 @@ export const DE_CRIADOR: D = {
   famc_tipo_pecas: '{n} Teile',
   famc_tipo_ir_materiais: 'Materialien',
   famc_tipo_ir_producao: 'Produktion',
+  cr_editar_componente: 'Komponente bearbeiten',
+  cr_editar_componente_dica: 'Öffnet dieses Möbel im Editor, um Maße, Teile und Optionen zu ändern',
+  cr_nome_movel: 'Möbelname',
+  cr_undo_renomear_movel: 'Möbel umbenennen',
 };
 
 export const FR_CRIADOR: D = {
@@ -414,6 +430,10 @@ export const FR_CRIADOR: D = {
   famc_tipo_pecas: '{n} pièces',
   famc_tipo_ir_materiais: 'Matériaux',
   famc_tipo_ir_producao: 'Production',
+  cr_editar_componente: 'Modifier le composant',
+  cr_editar_componente_dica: 'Ouvre ce meuble dans l’éditeur pour modifier les mesures, les pièces et les options',
+  cr_nome_movel: 'Nom du meuble',
+  cr_undo_renomear_movel: 'Renommer le meuble',
 };
 
 export const IT_CRIADOR: D = {
@@ -496,6 +516,10 @@ export const IT_CRIADOR: D = {
   famc_tipo_pecas: '{n} pezzi',
   famc_tipo_ir_materiais: 'Materiali',
   famc_tipo_ir_producao: 'Produzione',
+  cr_editar_componente: 'Modifica componente',
+  cr_editar_componente_dica: 'Apre questo mobile nell’editor per cambiare misure, pezzi e opzioni',
+  cr_nome_movel: 'Nome del mobile',
+  cr_undo_renomear_movel: 'Rinomina mobile',
 };
 
 export const PL_CRIADOR: D = {
@@ -578,4 +602,8 @@ export const PL_CRIADOR: D = {
   famc_tipo_pecas: '{n} części',
   famc_tipo_ir_materiais: 'Materiały',
   famc_tipo_ir_producao: 'Produkcja',
+  cr_editar_componente: 'Edytuj komponent',
+  cr_editar_componente_dica: 'Otwiera ten mebel w edytorze, aby zmienić wymiary, części i opcje',
+  cr_nome_movel: 'Nazwa mebla',
+  cr_undo_renomear_movel: 'Zmień nazwę mebla',
 };
