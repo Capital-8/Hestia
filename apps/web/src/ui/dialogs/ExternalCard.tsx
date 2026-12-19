@@ -96,7 +96,9 @@ export function ExternalDetail({ p, state, host, log, onBack }: DetailProps): Re
               <li key={cap}>
                 <Icon name={capIcon(cap)} size={14} />
                 <span>{capLabel(cap)}</span>
-                {p.grants.includes(cap) ? <span className="sup-perm-granted">{t('sup_review_granted')}</span> : null}
+                {p.grants.includes(cap)
+                  ? <span className="sup-perm-granted">{t('sup_review_granted')}</span>
+                  : <span className="sup-perm-not-granted">{t('sup_review_not_granted')}</span>}
               </li>
             ))}
           </ul>

@@ -261,7 +261,7 @@ export function createWebviewBridge(o: WebviewBridgeOptions): WebviewBridge {
     createUrl(): string {
       if (disposed) throw new WebviewError('disposed');
       if (typeof Blob !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') throw new WebviewError('no_blob');
-      const url = URL.createObjectURL(new Blob([html], { type: 'text/html' }));
+      const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
       urls.add(url);
       return url;
     },

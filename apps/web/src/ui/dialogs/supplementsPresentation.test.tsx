@@ -123,7 +123,7 @@ describe('painel de detalhes', () => {
     expect(html).toContain('Pacote sem assinatura: instale só de quem você confia.');
     expect(html).toContain('Ler o modelo do projeto');
     expect(html).toContain('Atualizar…');
-    expect(html).toContain('Desinstalar');
+    expect(html).toContain('Remover');
     expect(html).toContain('Permissões');
     expect(html).toContain('Registro');
     expect(html).toContain('Dados');

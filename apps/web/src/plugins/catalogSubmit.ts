@@ -101,7 +101,11 @@ function tauriInvoke(): Invoke | null {
   return typeof f === 'function' ? f : null;
 }
 
-/** Abre o formulário no navegador padrão: no desktop pelo comando nativo; na web em nova aba com `noopener`. */
+/**
+ * Abre o formulário no navegador padrão: no desktop pelo comando nativo; na web por uma única âncora com
+ * `noopener noreferrer` (o `window.open` com `noopener` devolve `null` mesmo abrindo a aba, o que levava a abrir
+ * duas abas com o clique de reserva).
+ */
 export async function openExternalForm(formUrl: string): Promise<boolean> {
   try {
     const u = new URL(formUrl);
@@ -115,17 +119,18 @@ export async function openExternalForm(formUrl: string): Promise<boolean> {
         return false;
       }
     }
+    if (typeof document !== 'undefined') {
+      const a = document.createElement('a');
+      a.href = formUrl;
+      a.target = '_blank';
+      a.rel = 'noopener noreferrer';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      return true;
+    }
     if (typeof window === 'undefined') return false;
-    const w = window.open(formUrl, '_blank', 'noopener,noreferrer');
-    if (w) return true;
-    if (typeof document === 'undefined') return false;
-    const a = document.createElement('a');
-    a.href = formUrl;
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
+    window.open(formUrl, '_blank', 'noopener,noreferrer');
     return true;
   } catch {
     return false;

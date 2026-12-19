@@ -140,7 +140,9 @@ export function SupplementDetail({ r, rt, onReview, onContent, onUpdate, onBack,
               <li key={cap}>
                 <Icon name={capIcon(cap)} size={14} />
                 <span>{capLabel(cap)}</span>
-                {r.grants.includes(cap) ? <span className="sup-perm-granted">{t('sup_review_granted')}</span> : null}
+                {r.grants.includes(cap)
+                  ? <span className="sup-perm-granted">{t('sup_review_granted')}</span>
+                  : <span className="sup-perm-not-granted">{t('sup_review_not_granted')}</span>}
               </li>
             ))}
           </ul>

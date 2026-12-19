@@ -136,6 +136,39 @@ interface Props {
   onLater: () => void;
 }
 
+export interface ReviewActionsProps {
+  individual: boolean;
+  busy: boolean;
+  canChoose: boolean;
+  onGrantAll: () => void;
+  onGrantSelected: () => void;
+  onToggleIndividual: () => void;
+  onLater: () => void;
+}
+
+/**
+ * Ações da revisão: fora do modo individual o primário concede todas as permissões pedidas; em "Escolher uma a uma"
+ * o primário passa a ser "Conceder e ativar" (com as marcadas), sem "Permitir tudo e ativar" competindo.
+ */
+export function ReviewActions({
+  individual, busy, canChoose, onGrantAll, onGrantSelected, onToggleIndividual, onLater,
+}: ReviewActionsProps): ReactElement {
+  const { t } = useT();
+  return (
+    <div className="sup-review-actions">
+      {individual ? (
+        <Botao variante="primary" disabled={busy} onClick={onGrantSelected}>{t('sup_review_grant')}</Botao>
+      ) : (
+        <Botao variante="primary" disabled={busy} onClick={onGrantAll}>{t('sup_review_grant_all')}</Botao>
+      )}
+      <Botao disabled={busy || !canChoose} aria-expanded={individual} onClick={onToggleIndividual}>
+        {t('sup_review_choose_each')}
+      </Botao>
+      <Botao disabled={busy} onClick={onLater}>{t('sup_review_later')}</Botao>
+    </div>
+  );
+}
+
 /**
  * Revisão de permissões (spec 08 §7.2): curta, com as permissões agrupadas por risco e frases humanas. O código técnico
  * fica em "Ver detalhes". Nada vem marcado de início, salvo o que já foi concedido numa versão anterior. "Permitir tudo
@@ -207,22 +240,15 @@ export function SupplementReview({ row, warnings, readme, busy, error, onGrant, 
           </Secao>
         ) : null}
         {error ? <p className="sup-review-error" role="alert">{error}</p> : null}
-        <div className="sup-review-actions">
-          <Botao variante="primary" disabled={busy} onClick={() => onGrant(grantAllPermissions(row.requested))}>
-            {t('sup_review_grant_all')}
-          </Botao>
-          {individual ? (
-            <Botao disabled={busy} onClick={() => onGrant([...sel])}>{t('sup_review_grant')}</Botao>
-          ) : null}
-          <Botao
-            disabled={busy || row.requested.length === 0}
-            aria-expanded={individual}
-            onClick={() => setIndividual((v) => !v)}
-          >
-            {t('sup_review_choose_each')}
-          </Botao>
-          <Botao disabled={busy} onClick={onLater}>{t('sup_review_later')}</Botao>
-        </div>
+        <ReviewActions
+          individual={individual}
+          busy={busy}
+          canChoose={row.requested.length > 0}
+          onGrantAll={() => onGrant(grantAllPermissions(row.requested))}
+          onGrantSelected={() => onGrant([...sel])}
+          onToggleIndividual={() => setIndividual((v) => !v)}
+          onLater={onLater}
+        />
       </Secao>
     </div>
   );

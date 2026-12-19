@@ -28,6 +28,11 @@
   line-height: 1;
 }
 .app:has(.pp-barra) .pp-host { bottom: 92px; }
+/* Reserva a faixa à direita para o painel (largura + margem): a vista é empurrada e os ícones do topo ficam livres. */
+.app:has(.pp-host) .workspace { margin-right: 348px; }
+@media (max-width: 700px) {
+  .app:has(.pp-host) .workspace { margin-right: 0; }
+}
 .pp-close { position: absolute; top: 4px; right: 6px; }
 .pp-tab {
   position: fixed;
