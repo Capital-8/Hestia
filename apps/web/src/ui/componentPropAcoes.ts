@@ -1,11 +1,14 @@
 import { resolverComponente, type ErroResolucao } from '@hestia/engine';
 import {
+  dimensoesTipicasQuadro,
   isComponent,
   normalizarAngulo,
+  parametrosDeMontagemDoQuadro,
   type ChaveAcabamentoInstancia,
   type Component,
   type Familia,
   type Id,
+  type MontagemQuadro,
   type Parametro,
   type Project,
   type ProjectStore,
@@ -91,6 +94,30 @@ export function comValorDeParametro(c: Component, paramId: string, valor: Valor 
   return { ...c, values: Object.keys(values).length > 0 ? values : undefined };
 }
 
+/**
+ * Ao trocar o número de módulos DIN ou a montagem do quadro, aplica também L, A, P e posições típicos da tabela de
+ * referência, sem apagar dimensões que o usuário já tenha editado para outro valor. Demais parâmetros passam direto.
+ */
+function comValorDeParametroDoQuadro(p: Project, c: Component, paramId: string, valor: Valor | null): Component {
+  const familia = p.componentFamilies?.[c.familyId];
+  const base = comValorDeParametro(c, paramId, valor);
+  if (!familia || valor === null || (paramId !== 'modulosDIN' && paramId !== 'montagem') || !familia.parametros.some((q) => q.id === 'modulosDIN')) return base;
+  const antes = parametrosDeMontagemDoQuadro(p, c);
+  const novoDin = paramId === 'modulosDIN' && typeof valor === 'number' ? valor : antes.modulosDIN;
+  const novaMontagem: MontagemQuadro = paramId === 'montagem' && typeof valor === 'string' && valor === 'sobrepor' ? 'sobrepor' : paramId === 'montagem' ? 'embutir' : antes.montagem;
+  const antigoTip = dimensoesTipicasQuadro(antes.modulosDIN, antes.montagem);
+  const novoTip = dimensoesTipicasQuadro(novoDin, novaMontagem);
+  const values = { ...(base.values ?? {}) };
+  for (const dim of ['L', 'A', 'P'] as const) {
+    const explicito = c.values?.[dim];
+    const usandoTipico = explicito === undefined || (typeof explicito === 'number' && Math.abs(explicito - antigoTip[dim]) < 1e-6);
+    if (usandoTipico) values[dim] = novoTip[dim];
+  }
+  const posExplicita = c.values?.posicoes;
+  if (posExplicita === undefined || (typeof posExplicita === 'number' && posExplicita === antigoTip.posicoes)) values.posicoes = novoTip.posicoes;
+  return { ...base, values: Object.keys(values).length > 0 ? values : undefined };
+}
+
 export type ResultadoDoValor = { ok: true } | { ok: false; erro: string };
 
 /**
@@ -104,7 +131,7 @@ export function aplicarValorDeParametro(store: ProjectStore, ids: readonly Id[],
   for (const id of ids) {
     const atual = p.elements[id];
     if (atual?.kind !== 'component') continue;
-    const candidato = comValorDeParametro(atual, paramId, valor);
+    const candidato = comValorDeParametroDoQuadro(p, atual, paramId, valor);
     erros.push(...errosNovos(resolverComponente(p, atual).erros, resolverComponente(p, candidato).erros));
     candidatos.push(candidato);
   }

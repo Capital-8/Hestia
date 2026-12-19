@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, Lang, MapeamentoTexturaPeca, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -127,6 +127,8 @@ export interface EntradaResolucao {
   lang?: Lang;
   /** Altura do teto (mm) usada nas hastes da montagem suspensa; ausente = 2800 mm. */
   tetoMm?: number;
+  /** Módulos DIN da instância do quadro de distribuição (corpos gerados um por módulo quando mostrarInterior). */
+  modulosQuadro?: readonly ModuloQuadro[];
 }
 
 export interface ResolucaoFamilia {

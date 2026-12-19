@@ -1,4 +1,4 @@
-import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, valoresComModoDaPlaca, type Component, type Familia, type Project, type Valor } from '@hestia/model';
+import { caixaLocalDaPlaca, ehFamiliaPlacaParametrica, levelAbove, levelElevation, matrizDoComponente, valoresComModoDaPlaca, valoresComTipicosDoQuadro, type Component, type Familia, type Project, type Valor } from '@hestia/model';
 import { convexHull, ringArea, union, v2, type MultiPolygon, type Vec2 } from '@hestia/geom';
 import type { Malha, MalhasDasPecas } from './malha.ts';
 import { malhaDasPecas } from './malha.ts';
@@ -38,6 +38,11 @@ function chaveDosValores(values: Component['values']): string {
   if (!values) return '[]';
   const nomes = Object.keys(values).sort();
   return JSON.stringify(nomes.map((nome) => [nome, values[nome]]));
+}
+
+/** Assinatura estável dos módulos DIN da instância (para a memória de resolução e o cache por conteúdo). */
+function chaveDosModulos(modulos: Component['modulos']): string {
+  return modulos && modulos.length > 0 ? JSON.stringify(modulos) : '';
 }
 
 function valorBrutoDoParametro(familia: Familia, c: Component, id: string): Valor | undefined {
@@ -88,16 +93,20 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
   if (!porChave) { porChave = new Map<string, ResolucaoFamilia>(); MEMORIA.set(biblioteca, porChave); }
   const familia = biblioteca[c.familyId];
   // Placa sem `modo` gravado (projeto antigo) resolve `figura`, como antes; o padrão novo vale só para placa criada agora.
-  const valores = valoresComModoDaPlaca(familia, c.typeId, valoresDoComponente(p, c, familia));
+  const valoresBrutos = valoresComModoDaPlaca(familia, c.typeId, valoresDoComponente(p, c, familia));
+  const valores = valoresBrutos?.modulosDIN !== undefined
+    ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: valoresBrutos })
+    : valoresBrutos;
   const lang = p.lang ?? 'pt';
   const tetoMm = Math.round(p.defaults.wallHeight * 1000 * 1000) / 1000;
-  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}`;
+  const modulosChave = chaveDosModulos(c.modulos);
+  const chave = `${c.familyId}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}`;
   const guardada = porChave.get(chave);
   if (guardada) return guardada;
   // Família sem aninhados resolve só pelo próprio conteúdo: reaproveita entre projetos com cópias iguais (abrir, duplicar,
   // cenas de níveis diferentes). A chave inclui o conteúdo inteiro, o tipo e os valores — edição muda a chave.
   const porConteudo = familia && familia.aninhados.length === 0
-    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}`
+    ? `${assinaturaDaFamilia(familia)}|${c.typeId ?? ''}|${lang}|${tetoMm}|${chaveDosValores(valores)}|${modulosChave}`
     : null;
   const doConteudo = porConteudo === null ? undefined : RESOLUCOES_POR_CONTEUDO.get(porConteudo);
   if (doConteudo) {
@@ -111,6 +120,7 @@ export function resolverComponente(p: Project, c: Component): ResolucaoFamilia {
       biblioteca: (id) => biblioteca[id],
       lang,
       tetoMm,
+      ...(c.modulos ? { modulosQuadro: c.modulos } : {}),
     })
     : { pecas: [], ferragens: [], env: {}, erros: [{ onde: 'familia', mensagem: 'Família do componente não existe no projeto.' }] };
   porChave.set(chave, resultado);

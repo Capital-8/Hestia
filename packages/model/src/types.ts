@@ -58,6 +58,7 @@ import type { Furniture, FurnitureProjectData } from './furniture/types.ts';
 import type { SobreposicoesDe } from './sobreposicoes.ts';
 import type { ConjuntoSimbolos } from './conjuntosSimbolos.ts';
 import type { Lang } from './i18n.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
 
 export type Id = string;
 /** v33: apresentação por disciplina (tom + clareamento + opacidade) em `DisciplineProfile` e `PlanView.tones`, terreno/lote em Arquitetura e vistas 3D salvas (`Project.view3dViews`) (plano de UX das disciplinas, 2026-11-23). A migração 32 → 33 é identidade: tudo é opcional e ausente vale o comportamento anterior; o bump existe porque um programa antigo ignoraria os campos novos e os apagaria ao salvar. */
@@ -1121,6 +1122,8 @@ export interface Component {
   inclinacao?: [number, number];
   /** Conexões desta instância por id de ligação da família (MEP); simétricas com a outra ponta. Ausente = nenhuma. */
   ligacoes?: Record<string, ConexaoComponente>;
+  /** Módulos DIN montados no quadro (disjuntores, DR, DPS e geral), na ordem dos trilhos; ausente = nenhum. Aditivo. */
+  modulos?: ModuloQuadro[];
   /**
    * Peça hospedada numa parede, laje ou forro (0.2.9, campo aditivo, sem bump de esquema): a posição vem do hospedeiro e a
    * peça acompanha quando ele é movido, engrossado/afinado, dividido ou aparado. Ausente = peça solta.

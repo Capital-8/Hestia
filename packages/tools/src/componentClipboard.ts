@@ -51,6 +51,7 @@ export function pasteComponentsCommand(
         rotation: c.rotation,
         mirrored: c.mirrored,
         values: c.values ? structuredClone(c.values) : undefined,
+        ...(c.modulos ? { modulos: structuredClone(c.modulos) } : {}),
         ...(c.inclinacao ? { inclinacao: [c.inclinacao[0], c.inclinacao[1]] as [number, number] } : {}),
         mark: '',
       },

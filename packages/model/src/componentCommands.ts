@@ -6,6 +6,7 @@ import { limparCircuitosExcluidos } from './circuitosCommands.ts';
 import { limparMep029Excluidos } from './mep029Commands.ts';
 import { applyMepCommand, desconectarExcluidas, mepCommandLabel, type MepCommand } from './mepCommands.ts';
 import type { Component, ComponentGroup, Id, Project } from './types.ts';
+import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
 
 /*
  * Comandos de componentes, famílias e conjuntos do projeto (ADR 0049). Todo comando valida ANTES de alterar (lança `Error` em
@@ -30,7 +31,11 @@ export type ComponentCommand =
   /** Gira os membros em torno de `centro`, soma o ângulo à rotação e gira a linha junto. */
   | { type: 'rotateComponentGroup'; id: Id; centro: Vec2; angulo: number }
   /** Redes de MEP: conectar, desconectar e renomear sistema (ver `mepCommands.ts`). */
-  | MepCommand;
+  | MepCommand
+  /** Módulos DIN do quadro de distribuição: adicionar, remover e mover (reordenar) um módulo. */
+  | { type: 'addModuloQuadro'; quadroId: Id; modulo: ModuloQuadro; indice?: number }
+  | { type: 'removeModuloQuadro'; quadroId: Id; moduloId: Id }
+  | { type: 'moveModuloQuadro'; quadroId: Id; moduloId: Id; indice: number };
 
 /** Motivo pelo qual o conjunto não pode entrar no projeto, ou `null`. */
 function groupIssue(p: Project, g: ComponentGroup): string | null {
@@ -107,6 +112,20 @@ function girarGrupo(p: Project, id: Id, centro: Vec2, angulo: number): void {
   if (grupo.linha) {
     grupo.linha = { ...grupo.linha, a: applyTransform(t, grupo.linha.a), b: applyTransform(t, grupo.linha.b) };
   }
+}
+
+function componenteQuadro(p: Project, id: Id): Component {
+  const e = p.elements[id];
+  if (e?.kind !== 'component') throw new Error('Quadro inexistente: ' + id);
+  const familia = p.componentFamilies?.[e.familyId];
+  if (!familia?.parametros.some((q) => q.id === 'modulosDIN')) throw new Error('O componente não é um quadro de distribuição: ' + id);
+  return e;
+}
+
+function modulosQuadroValidos(p: Project, e: Component, modulos: ModuloQuadro[]): void {
+  for (const problema of problemasDosModulosQuadro(modulos)) throw new Error(problema.mensagem);
+  const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
+  if (!modulosCabemNoQuadro(modulos, modulosDIN)) throw new Error(`Os módulos não cabem nas ${modulosDIN} posições DIN do quadro.`);
 }
 
 export function applyComponentCommand(p: Project, c: ComponentCommand): void {
@@ -195,6 +214,36 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
     case 'rotateComponentGroup':
       girarGrupo(p, c.id, c.centro, c.angulo);
       break;
+    case 'addModuloQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const atuais = e.modulos ?? [];
+      if (atuais.some((m) => m.id === c.modulo.id)) throw new Error('Já existe um módulo com este id no quadro: ' + c.modulo.id);
+      const indice = c.indice ?? atuais.length;
+      if (!Number.isInteger(indice) || indice < 0 || indice > atuais.length) throw new Error('Posição inválida para inserir o módulo no quadro.');
+      const novos = [...atuais.slice(0, indice), structuredClone(c.modulo), ...atuais.slice(indice)];
+      modulosQuadroValidos(p, e, novos);
+      p.elements[c.quadroId] = { ...e, modulos: novos };
+      break;
+    }
+    case 'removeModuloQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const atuais = e.modulos ?? [];
+      if (!atuais.some((m) => m.id === c.moduloId)) throw new Error('Módulo inexistente no quadro: ' + c.moduloId);
+      const novos = atuais.filter((m) => m.id !== c.moduloId);
+      p.elements[c.quadroId] = novos.length === 0 ? (() => { const next = { ...e }; delete next.modulos; return next; })() : { ...e, modulos: novos };
+      break;
+    }
+    case 'moveModuloQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const atuais = e.modulos ?? [];
+      if (!atuais.some((m) => m.id === c.moduloId)) throw new Error('Módulo inexistente no quadro: ' + c.moduloId);
+      if (!Number.isInteger(c.indice) || c.indice < 0 || c.indice >= atuais.length) throw new Error('Posição inválida para mover o módulo no quadro.');
+      const alvo = atuais.find((m) => m.id === c.moduloId)!;
+      const sem = atuais.filter((m) => m.id !== c.moduloId);
+      const novos = [...sem.slice(0, c.indice), alvo, ...sem.slice(c.indice)];
+      p.elements[c.quadroId] = { ...e, modulos: novos };
+      break;
+    }
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':
@@ -215,6 +264,9 @@ export function componentCommandLabel(c: ComponentCommand): string {
     case 'deleteComponentGroup': return 'Desfazer conjunto';
     case 'moveComponentGroup': return 'Mover conjunto';
     case 'rotateComponentGroup': return 'Girar conjunto';
+    case 'addModuloQuadro': return 'Adicionar módulo ao quadro';
+    case 'removeModuloQuadro': return 'Remover módulo do quadro';
+    case 'moveModuloQuadro': return 'Mover módulo do quadro';
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

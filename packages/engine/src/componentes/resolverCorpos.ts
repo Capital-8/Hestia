@@ -1,4 +1,4 @@
-import { LIMITES, LIMITES_CORPO, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type Perfil } from '@hestia/model';
+import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, disporModulosQuadro, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type ModuloQuadro, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
@@ -398,8 +398,21 @@ function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
   return { min, max };
 }
 
+/** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível e a família do quadro. */
+function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly ModuloQuadro[] | undefined): Corpo[] {
+  if (!modulos || modulos.length === 0 || f.id !== ID_QUADRO_ELETRICO || env.mostrarInterior !== true) return [];
+  const num = (v: unknown, padrao: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : padrao);
+  const L = num(env.L, 400);
+  const A = num(env.A, 500);
+  const P = num(env.P, 120);
+  const modulosDIN = num(env.modulosDIN, 12);
+  const trilhos = num(env.trilhos, modulosDIN >= 36 ? 2 : 1);
+  const posicoesPorTrilho = num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
+  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }));
+}
+
 /** Resolve corpos e ligações da família. `env` é o ambiente final de `resolverFamilia` (parâmetros e derivados já avaliados). */
-export function resolverCorposDaFamilia(f: Familia, env: Env, opcoesPlaca: OpcoesPlacaCorpos = {}): ResultadoCorposDaFamilia {
+export function resolverCorposDaFamilia(f: Familia, env: Env, opcoesPlaca: OpcoesPlacaCorpos = {}, modulosQuadro?: readonly ModuloQuadro[]): ResultadoCorposDaFamilia {
   const erros: ErroResolucao[] = [];
   const declarados = f.corpos ?? [];
   if (declarados.length > LIMITES_CORPO.corpos) {
@@ -407,6 +420,7 @@ export function resolverCorposDaFamilia(f: Familia, env: Env, opcoesPlaca: Opcoe
   }
   const corpos: CorpoResolvido[] = [];
   for (const c of declarados.slice(0, LIMITES_CORPO.corpos)) corpos.push(...corposDoItem(c, env, erros));
+  for (const c of corposDosModulosDaInstancia(f, env, modulosQuadro)) corpos.push(...corposDoItem(c, env, erros));
   const gerados = corposDaPlaca(f, env, opcoesPlaca);
   corpos.push(...gerados);
 
