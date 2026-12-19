@@ -228,6 +228,9 @@ export function Familia3D({
   useEffect(() => texturas3d.aoMudar(() => visualizadorRef.current?.atualizarAparencia()), []);
   useEffect(() => { visualizadorRef.current?.definirFitas(fitas); }, [fitas]);
   useEffect(() => { visualizadorRef.current?.definirPecas(pecas); }, [pecas]);
+  useEffect(() => {
+    visualizadorRef.current?.definirCorpos(corpos);
+  }, [corpos]);
   // Conta-gotas: destaque verde em todas as peças que usam o material capturado (some ao sair da ferramenta).
   const contaGotas = useFamilia((s) => s.contaGotas);
   const modoMaterial = useFamilia((s) => s.modo3d === 'material_conta_gotas');
@@ -262,10 +265,6 @@ export function Familia3D({
       cortesZ: cortes.filter((c) => c.eixo === 'z').map((c) => c.posMm),
     });
   }, [familia, env, gradeFrentes]);
-
-  useEffect(() => {
-    visualizadorRef.current?.definirCorpos(corpos);
-  }, [corpos]);
 
   useEffect(() => {
     visualizadorRef.current?.definirSubstituirPecasPorCorpos(familia.corposSubstituemPecas3d === true);
