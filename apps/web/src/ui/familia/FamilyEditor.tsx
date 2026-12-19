@@ -254,6 +254,7 @@ export function FamilyEditor(): ReactElement | null {
   }
   const set = useFamilia.getState().set;
   const tipo = familia.tipos.find((x) => x.id === tipoId);
+  const nomeTipo = familia.categoria === 'marcenaria' ? familia.nome : (tipo?.nome ?? '—');
   const dividida = frontalLado && (vista === '3d' || vista === 'frente');
   const vista3d = <Familia3D key={familia.id} familia={familia} env={res.env} pecas={res.pecas} corpos={res.corpos ?? []} ligacoes={res.ligacoes ?? []} sel={sel} onSel={(id) => useFamilia.getState().selecionarPeca(id)} explodir={explodir} opacidade={opacidade} corte={corte} portas={portas} detalhe={detalhe} />;
   const frontal = <FamiliaFrontal key={familia.id} familia={familia} env={res.env} pecas={res.pecas} portas={portas} ocultas={ocultas} />;
@@ -307,7 +308,7 @@ export function FamilyEditor(): ReactElement | null {
               ? <div className="fam-metade">{frontal}</div>
               : vista2d !== null ? <div className="fam-slot">{vista2d}</div> : null}
           </div>
-          <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: tipo?.nome ?? '—' })}</span></div>
+          <div className="fam-vcb"><span>{t('fame_detalhe')}: {t(detChave)}</span><span className="fam-vcb-fim">{t('fame_tipo_lbl', { nome: nomeTipo })}</span></div>
         </div>
         <aside className="fam-dock right"><div className="fam-ph">{t('famc_prop_titulo')}</div><div className="fam-pb"><FamiliaDisciplina /><PropriedadesFamilia /></div></aside>
       </div>

@@ -276,7 +276,9 @@ function areaDoRetangulo(trabalho: Caixaria, ret: RetanguloMm, m: Required<Medid
   const x1 = Math.max(ret.x0, ret.x1);
   const z0 = Math.min(ret.z0, ret.z1);
   const z1 = Math.max(ret.z0, ret.z1);
-  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) return 'o retângulo é pequeno demais';
+  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) {
+    return `o retângulo é pequeno demais: mínimo de ${LADO_MINIMO_PARTE_MM} × ${LADO_MINIMO_PARTE_MM} mm`;
+  }
   const pedidos: Array<{ eixo: EixoLinha; v: number; lado: 'ini' | 'fim' }> = [
     { eixo: 'x', v: x0, lado: 'ini' },
     { eixo: 'x', v: x1, lado: 'fim' },

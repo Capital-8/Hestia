@@ -40,18 +40,14 @@ import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
-import { medidasParaGrade, type MedidasGrade } from './frentesTela.ts';
+import { medidasParaGrade, nomeDaParteFachada, nomeDoVao, type MedidasGrade } from './frentesTela.ts';
+
+export { nomeDaParteFachada, nomeDoVao } from './frentesTela.ts';
 
 /*
  * Seção FACHADA do painel de propriedades: ferramentas Desenhar porta, Dividir frente, padrão do móvel,
  * lista de cortes, parte selecionada e avisos. As gavetas da fachada ficam em `FamiliaFachadaGaveta.tsx`.
  */
-
-export function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
-  if (id === 'raiz') return t('famf_movel_inteiro');
-  const m = /^v(\d+)$/.exec(id);
-  return m ? t('famf_espaco_n', { n: m[1]! }) : id;
-}
 
 export function useMedidasDaGrade(): MedidasGrade {
   const parametros = useFamilia((s) => s.historico.atual.parametros);
@@ -191,12 +187,17 @@ function PartePreenchimento({ cx, medidas, id, vaoId, p }: {
       ? Math.max(2, Math.min(8, Math.round(p.folhasCorrer ?? 2)))
       : p.estilo === 'giro_2' ? 2 : p.estilo === 'giro_n' ? Math.max(2, p.folhas ?? 2) : 1
     : 0;
+  const medidasTexto = ret === null
+    ? null
+    : p.tipo === 'gavetas'
+      ? t('famf_fach_medidas_gaveta', { l: Math.round((ret.x1 - ret.x0) * 10) / 10, a: Math.round((ret.z1 - ret.z0) * 10) / 10 })
+      : t('famf_fach_medidas', { l: Math.round((ret.x1 - ret.x0) * 10) / 10, a: Math.round((ret.z1 - ret.z0) * 10) / 10 });
   return (
     <>
       <div className="fam-cx-sub">{t('famf_fach_parte_sel')}</div>
       <div className="fam-hint">
         {p.tipo === 'porta' ? t('famf_fach_parte_porta', { n: folhas }) : p.tipo === 'gavetas' ? t('famf_fach_parte_gavetas', { n: p.quantidade }) : p.tipo}
-        {ret !== null && ` · ${t('famf_fach_medidas', { l: Math.round((ret.x1 - ret.x0) * 10) / 10, a: Math.round((ret.z1 - ret.z0) * 10) / 10 })}`}
+        {medidasTexto !== null && ` · ${medidasTexto}`}
       </div>
       <div className="fam-hint">{t('famf_fach_preenchimento_dica')}</div>
       <EditorPreenchimentoVao vaoId={vaoId} p={p} />
@@ -357,7 +358,7 @@ export function ParteSelecionada({ cx, medidas, id }: { cx: Caixaria; medidas: M
       </div>
       {outros.length > 0 && (
         <LinhaSelect id="fach-mesclar" rotulo={t('famf_fach_mesclar')} valor=""
-          opcoes={[['', '…'], ...outros.map((o): [string, string] => [o.id, o.id])]}
+          opcoes={[['', '…'], ...outros.map((o): [string, string] => [o.id, nomeDaParteFachada(cx, o.id, t)])]}
           onChange={(outro) => { if (outro !== '') rodar(t('famf_fach_acao_mesclar'), (c) => mesclarPartesFachada(c, id, outro, medidas).erro); }} />
       )}
       {erro !== null && <div className="fam-msg erro" role="alert">{erro}</div>}

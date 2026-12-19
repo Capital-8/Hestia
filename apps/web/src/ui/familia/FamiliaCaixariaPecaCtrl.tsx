@@ -23,6 +23,7 @@ import {
 } from './FamiliaCaixariaBase.tsx';
 import { executarPeca } from './familiaPecaAviso.ts';
 import { useFamilia } from './familiaStore.ts';
+import { nomeDoVao } from './frentesTela.ts';
 
 const PILLS_RECUO: Array<[number, string]> = [
   [-20, 'Avançar 20'],
@@ -179,7 +180,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
 
     return (
       <div className="fam-grp">
-        <div className="fam-gh">{eixo === 'z' ? 'Prateleira interna' : 'Divisória vertical'} ({vaoId})</div>
+        <div className="fam-gh">{t(eixo === 'z' ? 'famf_rb_prateleira' : 'famf_rb_divisoria')} · {nomeDoVao(vaoId, t)}</div>
         <div className="fam-cx-sub">Avanço / Recuo frontal</div>
         <div className="fam-cx-status">{textoRecuo(recuo)}</div>
         <div className="fam-cx-pills">
@@ -228,7 +229,7 @@ export function FamiliaCaixariaPecaCtrl({ familia, peca }: { familia: Familia; p
         />
         <div className="fam-cx-acoes-lin">
           <button type="button" className="fam-bt" onClick={() => useFamilia.getState().set({ sel: null, vaoSel: vaoId })}>
-            Ver vão pai ({vaoId})
+            {t('famf_espaco_pai', { nome: nomeDoVao(vaoId, t) })}
           </button>
         </div>
       </div>

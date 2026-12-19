@@ -166,7 +166,7 @@ describe('desenhar porta', () => {
 
   it('retângulo muito pequeno, folha estreita e cruzar outra porta são recusados sem mudar a caixa', () => {
     const { cx, m } = armario();
-    expect(desenharPortaNaFachada(cx, { x0: 0, x1: 20, z0: 0, z1: 720 }, {}, m).erro).toBe('o retângulo é pequeno demais');
+    expect(desenharPortaNaFachada(cx, { x0: 0, x1: 20, z0: 0, z1: 720 }, {}, m).erro).toBe('o retângulo é pequeno demais: mínimo de 40 × 40 mm');
     expect(desenharPortaNaFachada(cx, { x0: 0, x1: 300, z0: 0, z1: 720 }, { folhas: 3 }, m).erro).toMatch(/cada folha precisa de pelo menos 150 mm/);
     expect(cx.frentes).toBeUndefined();
     expect(desenharPortaNaFachada(cx, { x0: 0, x1: 300, z0: 0, z1: 720 }, {}, m).erro).toBeNull();

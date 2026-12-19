@@ -1,5 +1,5 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
-import { BIBLIOTECA_BASE } from '@hestia/model';
+import { BIBLIOTECA_BASE, type Caixaria } from '@hestia/model';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -17,6 +17,7 @@ import { useCorpoSel } from './familiaCorpo.ts';
 import { AtalhosPeca } from './FamiliaPecaAtalhos.tsx';
 import { FamiliaPecaAcoes } from './FamiliaPecaAcoes.tsx';
 import { OlhoPeca } from './FamiliaPecaOlho.tsx';
+import { nomeDaParteFachada } from './FamiliaFachada.tsx';
 import { PainelContexto } from './FamiliaPainelContexto.tsx';
 import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
 import { mostrarSistemas } from './camadas.ts';
@@ -36,17 +37,18 @@ const Li = ({ cls = '', id, children, onClick }: { cls?: string; id?: string; ch
   );
 };
 
-/** Rótulo de um nó de grupo que não é vão da caixaria. */
-function rotuloDoGrupo(id: string, t: ReturnType<typeof useT>['t']): string {
+/** Rótulo humano de um nó de grupo: ferragens, pés ou uma parte da fachada (nunca o id técnico). */
+function rotuloDoGrupo(id: string, t: ReturnType<typeof useT>['t'], cx?: Caixaria): string {
   if (id === 'ferragens') return t('famf_arvore_ferragens');
   if (id === 'pes') return t('famf_arvore_pes');
-  return id;
+  return nomeDaParteFachada(cx, id, t);
 }
 
 interface NoPecasProps {
   no: NoPecasArvore;
   contagem: ReadonlyMap<string, number>;
   comErro: ReadonlyMap<string, readonly string[]>;
+  cx?: Caixaria;
 }
 
 /** Título da linha da peça: o nome completo (a largura do painel pode cortar o texto) e, havendo erro, o motivo. */
@@ -80,9 +82,9 @@ function PecaLi({ peca, nivel, n, motivos }: { peca: { id: string; nome: string 
 }
 
 /** Um nó da árvore de peças: o cabeçalho do vão/grupo, as peças dele e os vãos filhos. */
-function NoPecas({ no, contagem, comErro }: NoPecasProps): ReactElement {
+function NoPecas({ no, contagem, comErro, cx }: NoPecasProps): ReactElement {
   const { t } = useT();
-  const rotulo = no.tipo === 'vao' ? t('famf_arvore_vao', { n: no.ordem }) : no.tipo === 'grupo' ? rotuloDoGrupo(no.id, t) : null;
+  const rotulo = no.tipo === 'vao' ? t('famf_arvore_vao', { n: no.ordem }) : no.tipo === 'grupo' ? rotuloDoGrupo(no.id, t, cx) : null;
   return (
     <>
       {rotulo !== null && (
@@ -91,7 +93,7 @@ function NoPecas({ no, contagem, comErro }: NoPecasProps): ReactElement {
       {no.pecas.map((peca) => (
         <PecaLi key={peca.id} peca={peca} nivel={no.nivel} n={contagem.get(peca.id) ?? 0} motivos={comErro.get(peca.id) ?? []} />
       ))}
-      {no.filhos.map((filho) => <NoPecas key={`${filho.tipo}:${filho.id}`} no={filho} contagem={contagem} comErro={comErro} />)}
+      {no.filhos.map((filho) => <NoPecas key={`${filho.tipo}:${filho.id}`} no={filho} contagem={contagem} comErro={comErro} cx={cx} />)}
     </>
   );
 }
@@ -155,7 +157,7 @@ export function NavegadorFamilia(): ReactElement {
           </Botao>
         </li>
       )}
-      <NoPecas no={arvore} contagem={contagem} comErro={comErro} />
+      <NoPecas no={arvore} contagem={contagem} comErro={comErro} cx={familia.caixaria} />
       <FamiliaCorpoLista />
       {paineisDeSistemas && (
         <>
