@@ -725,11 +725,24 @@ export class VisualizadorFamilia {
     this.agendarDesenho();
   }
 
-  /** Reabertura numa instância retida: volta a enquadrar a vista quando as peças/corpos forem definidos de novo. */
+  /**
+   * Reabertura numa instância retida: descarta as peças e os corpos guardados do móvel anterior e volta a enquadrar a
+   * vista com o conteúdo novo quando ele for definido (uma vez; editar o mesmo móvel não re-enquadra).
+   */
   reiniciarEnquadramento(): void {
     if (this.destruido) return;
+    this.limparPecas();
+    this.corpos = [];
+    this.corposCena.limpar();
+    this.esfera = { centro: [0, 0, 0], raio: 1 };
+    this.selecionada = null;
+    this.selecionadas = new Set();
+    this.grupoRealce = new Set();
+    this.alertaPecas = new Set();
+    this.hoverPecas = new Set();
     this.enquadrou = false;
     this.enquadrouSemCorpos = false;
+    this.agendarDesenho();
   }
 
   /** Libera geometrias, materiais, controles, listeners e o renderer. Idempotente. */
