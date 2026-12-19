@@ -6,6 +6,7 @@ import {
   MATERIAL_PRETO_PADRAO,
   MATERIAL_VIDRO_PADRAO,
   criarPecaEletrica,
+  corposCaixaPassagemPiso,
   ligacoesCaixaPiso,
   ligacoesLuminariaParede,
   ligacoesParede,
@@ -82,23 +83,24 @@ export const FAMILIA_TOMADA_PISO: Familia = criarPecaEletrica({
   simbolos: [simboloRetangular('TP')],
 });
 
-/** Caixa de passagem de piso: caixa quadrada com tampa parafusada. */
+/** Caixa de passagem de piso: caixa quadrada com tampa parafusada, corpo embutido abaixo do piso e buchas. */
 export const FAMILIA_CAIXA_PASSAGEM_PISO: Familia = criarPecaEletrica({
   id: 'fam_caixa_passagem_piso',
   nome: 'Caixa de passagem de piso',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Caixa de passagem de piso quadrada, com tampa no piso e corpo embutido. Entradas de eletroduto laterais, na frente e pela base, no DN do tipo. Símbolo de planta quadrado com a letra P. CONFERIR dimensões.',
+    'Caixa de passagem de piso quadrada (100, 150 ou 200 mm, profundidade 60 mm típica, conferir), com tampa parafusada no piso e corpo embutido abaixo da face. Entradas de eletroduto nas quatro laterais e no fundo, com bucha. Símbolo de planta quadrado com a letra P.',
   hospedagem: 'nivel',
   parametros: parametrosCaixaEletrica(150, 60, 150, 0),
-  corpos: [
-    planoRetangulo('caixa', 'Caixa de passagem de piso', 'corpo', 'L / 2', 'P / 2', 'hInst', 'L', 'P', 'A - 8', CZ, '4'),
-    planoRetangulo('miolo', 'Miolo da caixa', 'generico', 'L / 2', 'P / 2', 'hInst + A - 11', 'L * 0.62', 'P * 0.62', '3', CZ, '2'),
-    planoRetangulo('tampa', 'Tampa parafusada', 'tampa', 'L / 2', 'P / 2', 'hInst + A - 8', 'L', 'P', '8', EL, '4'),
-  ],
+  corpos: corposCaixaPassagemPiso({ caixa: CZ, tampa: EL, cromado: CR }),
   ligacoes: ligacoesCaixaPiso(),
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
-  tipos: tiposPeca([20, 25], { L: 150, A: 60, P: 150, hInst: 0 }),
+  tipos: [
+    ...tiposPeca([20, 25], { L: 150, A: 60, P: 150, hInst: 0 }),
+    { id: 'cp100', nome: '100 × 100 × 60 (DN 20)', valores: { DN: 20, L: 100, A: 60, P: 100, hInst: 0 } },
+    { id: 'cp150', nome: '150 × 150 × 60 (DN 20)', valores: { DN: 20, L: 150, A: 60, P: 150, hInst: 0 } },
+    { id: 'cp200', nome: '200 × 200 × 60 (DN 20)', valores: { DN: 20, L: 200, A: 60, P: 200, hInst: 0 } },
+  ],
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('P')],
 });

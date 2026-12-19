@@ -17,6 +17,7 @@ import { ELETRICA } from './eletrica.ts';
 import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
 import { LUMINARIAS } from './luminarias.ts';
+import { CAIXAS_LUMINARIA } from './luminariasTeto.ts';
 import { HVAC } from './hvac.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
 import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
@@ -88,6 +89,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...ELETRODUTOS_REDUCAO,
   ...FOSSAS_SEPTICAS,
   ...LUMINARIAS,
+  ...CAIXAS_LUMINARIA,
   ...HVAC,
   ...KRONA_ESGOTO_FAMILIAS,
   ...KRONA_ESGOTO_ESPECIAIS,

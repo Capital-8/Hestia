@@ -27,10 +27,10 @@ export function diametroEntradaEletroduto(): string {
   return buscaDn('DN', tabela);
 }
 
-/** Lado de uma entrada: esquerda (−X), direita (+X), frente (−Y), topo (+Z) e base (−Z). O fundo (+Y) é a ligação `eletroduto` de cada família. */
-export type LadoEntrada = 'esq' | 'dir' | 'frente' | 'topo' | 'base';
+/** Lado de uma entrada: esquerda (−X), direita (+X), frente (−Y), trás (+Y), topo (+Z) e base (−Z). O fundo (+Y) é a ligação `eletroduto` de cada família. */
+export type LadoEntrada = 'esq' | 'dir' | 'frente' | 'tras' | 'topo' | 'base';
 
-const ROTULO: Record<LadoEntrada, string> = { esq: 'esquerda', dir: 'direita', frente: 'frente', topo: 'topo', base: 'base' };
+const ROTULO: Record<LadoEntrada, string> = { esq: 'esquerda', dir: 'direita', frente: 'frente', tras: 'trás', topo: 'topo', base: 'base' };
 
 /**
  * Entradas de eletroduto nos `lados` pedidos. `z` é a altura do eixo das entradas laterais (expressão da família); topo e base usam
@@ -41,6 +41,7 @@ export function entradasDeEletroduto(lados: readonly LadoEntrada[], z: string, z
     esq: [['0', 'P / 2', z], ['-1', '0', '0']],
     dir: [['L', 'P / 2', z], ['1', '0', '0']],
     frente: [['L / 2', '0', z], ['0', '-1', '0']],
+    tras: [['L / 2', 'P', z], ['0', '1', '0']],
     topo: [['L / 2', 'P / 2', zTopo], ['0', '0', '1']],
     base: [['L / 2', 'P / 2', zBase], ['0', '0', '-1']],
   };

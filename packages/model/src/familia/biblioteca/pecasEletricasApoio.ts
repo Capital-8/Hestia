@@ -187,11 +187,11 @@ export function ligacoesTeto(): Ligacao[] {
   ];
 }
 
-/** Entradas de eletroduto de caixa de piso: laterais, frente e fundo/base. */
+/** Entradas de eletroduto de caixa de piso (embutida abaixo do piso, com a tampa em z = hInst): 4 laterais e fundo. */
 export function ligacoesCaixaPiso(): Ligacao[] {
   return [
-    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], { diametro: diametroEntradaEletroduto() }),
-    ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'hInst + A / 2', 'hInst', 'hInst + A'),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P / 2', 'hInst - A'], ['0', '0', '-1'], { diametro: diametroEntradaEletroduto() }),
+    ...entradasDeEletroduto(['esq', 'dir', 'frente', 'tras'], 'hInst - A / 2', 'hInst - A', 'hInst'),
   ];
 }
 
@@ -314,3 +314,32 @@ export function tiposLuminariaNova(valores: Record<string, number>): Tipo[] {
 export const ligacoesLuminariaParede = ligacoesParede;
 
 export { tiposDn };
+
+const FACE_PISO: Ponto3 = ['-90', '0', '0'];
+const RX90_PISO: Ponto3 = ['90', '0', '0'];
+const RY_POS_PISO: Ponto3 = ['0', '90', '0'];
+const RY_NEG_PISO: Ponto3 = ['0', '-90', '0'];
+
+/** Caixa de piso embutida abaixo do piso: fundo, parede, tampa parafusada e buchas nas 4 laterais e no fundo. */
+export function corposCaixaPassagemPiso(materiais: { caixa: string; tampa: string; cromado: string }): Corpo[] {
+  const { caixa: CZ, tampa: EL, cromado: CR } = materiais;
+  const saida: Corpo[] = [
+    corpoPeca('fundo', 'Fundo da caixa de piso', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '4' }, comprimento: '3' }, ['L / 2', 'P / 2', 'hInst - A'], CZ),
+    corpoPeca('parede', 'Parede da caixa de piso', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: '3' }, comprimento: 'A - 11' }, ['L / 2', 'P / 2', 'hInst - A + 3'], CZ),
+    corpoPeca('tampa', 'Tampa parafusada', 'tampa', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L', altura: 'P', raioCanto: '4' }, comprimento: '8' }, ['L / 2', 'P / 2', 'hInst - 8'], EL),
+  ];
+  for (const [k, px, py] of [['p1', '14', '14'], ['p2', 'L - 14', '14'], ['p3', '14', 'P - 14'], ['p4', 'L - 14', 'P - 14']] as const) {
+    saida.push(corpoPeca(k, `Parafuso ${k}`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '8', segmentos: '10' }, comprimento: '2' }, [px, py, 'hInst - 2'], CR));
+  }
+  const D = diametroEntradaEletroduto();
+  const bucha = (id: string, origem: Ponto3, rotacao?: Ponto3): Corpo => corpoPeca(id, `Bucha ${id}`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: `(${D}) + 7`, diametroInterno: D, segmentos: '16' }, comprimento: '4' }, origem, CZ, rotacao);
+  saida.push(
+    bucha('bucha_esq', ['0', 'P / 2', 'hInst - A / 2'], RY_POS_PISO),
+    bucha('bucha_dir', ['L', 'P / 2', 'hInst - A / 2'], RY_NEG_PISO),
+    bucha('bucha_frente', ['L / 2', '0', 'hInst - A / 2'], FACE_PISO),
+    bucha('bucha_tras', ['L / 2', 'P', 'hInst - A / 2'], RX90_PISO),
+    bucha('bucha_fundo', ['L / 2', 'P / 2', 'hInst - A']),
+  );
+  return saida;
+}
+

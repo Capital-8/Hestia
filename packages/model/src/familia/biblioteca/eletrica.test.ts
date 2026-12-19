@@ -102,14 +102,17 @@ describe('elétrica: cadastro (ficha F5)', () => {
 });
 
 describe('elétrica: ligações por tipo', () => {
+  // Ficha elet-caixas: a..e mantêm De do DN; os knockouts extras de 1/2" e 1" têm o diâmetro fixo do furo (20 e 32 mm).
+  const DIAMETRO_FIXO: Readonly<Record<string, number>> = { c12: 20, c1: 32, d12: 20, d1: 32, e12: 20, e1: 32 };
   for (const id of ['fam_eletroduto_rigido', 'fam_eletroduto_curva90', 'fam_eletroduto_luva', 'fam_caixa_4x2', 'fam_caixa_4x4', 'fam_caixa_octogonal', 'fam_caixa_passagem']) {
     const f = porId(id);
     for (const tipo of f.tipos) {
-      it(`${f.id} tipo ${tipo.id}: diâmetro De do DN do tipo e direções unitárias`, () => {
+      it(`${f.id} tipo ${tipo.id}: diâmetro De do DN do tipo (ou do furo extra) e direções unitárias`, () => {
         const env = ambiente(f, tipo.id);
         const dn = Number(tipo.valores['DN']);
         for (const l of f.ligacoes ?? []) {
-          expect(numero(l.diametro ?? '0', env)).toBeCloseTo(deDn(dn), 9);
+          const fixo = DIAMETRO_FIXO[l.id];
+          expect(numero(l.diametro ?? '0', env)).toBeCloseTo(fixo ?? deDn(dn), 9);
           expect(Math.hypot(...l.direcao.map((s) => numero(s, env)))).toBeCloseTo(1, 9);
         }
       });
