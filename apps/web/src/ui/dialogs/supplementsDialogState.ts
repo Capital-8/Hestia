@@ -1,3 +1,10 @@
+export type AbaSuplementos = 'installed' | 'catalog';
+
+/** Subtítulo do cabeçalho conforme a aba aberta. */
+export function subtituloDaAba(aba: AbaSuplementos, t: (k: 'sup_sub' | 'sup_sub_catalog') => string): string {
+  return t(aba === 'catalog' ? 'sup_sub_catalog' : 'sup_sub');
+}
+
 /** Estado da faixa de status e da revisão no gerenciador: conceder/ativar/fechar a revisão também limpa a faixa. */
 export interface RevisaoMgr {
   id: string;

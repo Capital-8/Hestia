@@ -40,8 +40,9 @@ function stateText(state: SupplementRow['state']): keyof Dict {
 }
 
 /** Linha densa de um suplemento instalado (64 px): ícone, nome/versão, selo, autor, descrição em uma linha e ação. */
-export function SupplementCard({ r, rt, selected = false, onSelect, onReview }: Props): ReactElement {
+export function SupplementCard({ r, rt, selected = false, onSelect, onReview, blockedReason }: Props): ReactElement {
   const { t } = useT();
+  const bloqueado = Boolean(blockedReason ?? r.blockedReason);
   const acao = r.state === 'failed'
     ? <Botao variante="primary" onClick={() => void rt.setEnabled(r.id, true)}>{t('supj_btn_reactivate')}</Botao>
     : r.state === 'needs-grant' || r.state === 'installed'
@@ -58,6 +59,7 @@ export function SupplementCard({ r, rt, selected = false, onSelect, onReview }: 
             <span className="sup-row-name">{r.name}</span>
             <span className="sup-row-ver">{r.version}</span>
             <RowBadge r={r} />
+            {bloqueado ? <span className="sup-badge blocked"><Icon name="warning" size={12} />{t('sup_badge_blocked')}</span> : null}
           </span>
           <span className="sup-row-meta">{r.author ? t('supj_by', { author: r.author }) : t(`sup_runtime_${r.runtime}` as keyof Dict)}</span>
           <span className="sup-row-desc">{r.description ?? r.id}</span>

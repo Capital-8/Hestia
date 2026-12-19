@@ -79,7 +79,7 @@ const CAP_ICON: Readonly<Record<string, string>> = {
   'jobs.run': 'play',
   'geometry.query': 'cube',
   'geometry.kernel': 'mesh',
-  'view.overlay': 'layers',
+  'view.overlay': 'focus',
 };
 
 export const RISK_ORDER: readonly PermissionRisk[] = ['low', 'medium', 'high'];
@@ -90,7 +90,7 @@ export const RISK_KEY: Record<PermissionRisk, keyof Dict> = {
   high: 'sup_risk_high',
 };
 
-export const RISK_ICON: Record<PermissionRisk, string> = { low: 'check', medium: 'edit', high: 'warning' };
+export const RISK_ICON: Record<PermissionRisk, string> = { low: 'shieldCheck', medium: 'edit', high: 'warning' };
 
 export function riskOfCapability(cap: string): PermissionRisk {
   return CAP_RISK[cap] ?? 'medium';

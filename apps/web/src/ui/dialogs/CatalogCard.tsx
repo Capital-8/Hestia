@@ -62,6 +62,7 @@ export function CatalogRow({ entry, client, installed, busy = false, bloqueado =
             <span className="sup-row-name">{entry.name}</span>
             <span className="sup-row-ver">{entry.version}</span>
             <CatalogBadge badge={entry.badge} />
+            {bloqueado ? <span className="sup-badge blocked"><Icon name="warning" size={12} />{t('sup_badge_blocked')}</span> : null}
           </span>
           <span className="sup-row-meta">{t('supc_by', { author: entry.author })}</span>
           <span className="sup-row-desc">{description}</span>

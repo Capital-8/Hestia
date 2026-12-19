@@ -16,12 +16,12 @@ import { SupplementCard, SupplementDetail } from './SupplementCard.tsx';
 import { ExternalRow, ExternalDetail } from './ExternalCard.tsx';
 import { CatalogPanel } from './CatalogPanel.tsx';
 import { remocaoPendente, responderRemocao } from './RemoverSuplementoDialog.tsx';
-import { AVISO_MGR_INICIAL, reduzirAvisoMgr, type RevisaoMgr } from './supplementsDialogState.ts';
+import { AVISO_MGR_INICIAL, reduzirAvisoMgr, subtituloDaAba, type AbaSuplementos, type RevisaoMgr } from './supplementsDialogState.ts';
 import './kitMigrados.css';
 import './Supplements.css';
 
 const fechar = (): void => useUi.setState({ dialog: null, dialogArg: null });
-type AbaId = 'installed' | 'catalog';
+type AbaId = AbaSuplementos;
 
 /** Ícone "?" com o parágrafo de explicação em popover/dica (substitui o texto longo do topo). */
 function HelpPopover({ label, text }: { label: string; text: string }): ReactElement {
@@ -43,9 +43,9 @@ function HelpPopover({ label, text }: { label: string; text: string }): ReactEle
 export function SupplementsDialog(): ReactElement {
   const { t } = useT();
   const rt = supplementRuntime();
-  const rows = useSyncExternalStore(rt.subscribe, rt.snapshot);
+  const rows = useSyncExternalStore(rt.subscribe, rt.snapshot, rt.snapshot);
   const host = pluginHost();
-  const externals = useSyncExternalStore((cb) => host.subscribe(cb), () => host.list());
+  const externals = useSyncExternalStore((cb) => host.subscribe(cb), () => host.list(), () => host.list());
   const uid = useId();
   const [aba, setAba] = useState<AbaId>('installed');
   const [query, setQuery] = useState('');
@@ -147,7 +147,7 @@ export function SupplementsDialog(): ReactElement {
   const bloqueio = (id: string, version: string): string | null => (catalogIndex ? blockReason(catalogIndex, id, version) : null);
 
   return (
-    <Dialog title={t('sup_title')} sub={t('sup_sub')} size="xl" id="gerenciar-suplementos" className="sup-manager-janela" onClose={fecharGerenciador} footer={<Rodape onFechar={fecharGerenciador} />}>
+    <Dialog title={t('sup_title')} sub={subtituloDaAba(aba, t)} size="xl" id="gerenciar-suplementos" className="sup-manager-janela" onClose={fecharGerenciador} footer={<Rodape onFechar={fecharGerenciador} />}>
       <div className="sup-manager">
         <Abas
           ariaLabel={t('sup_title')}

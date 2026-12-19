@@ -211,8 +211,8 @@ const P: Record<string, string> = {
   file: 'M6 3h9l4 4v14H6zM14 3v5h5M9 12h7m-7 4h7',
   edit: 'M4 20h4L19 9l-4-4L4 16zM13 7l4 4M4 20l1-4',
   chevron: 'M9 6l6 6-6 6',
-  play: p('ac', 'M8 4L27 16L8 28Z'),
-  pause: p('ac', 'M7 5H12V27H7ZM20 5H25V27H20Z'),
+  play: 'M7 5L19 12L7 19Z',
+  pause: 'M7 5H10.5V19H7ZM13.5 5H17V19H13.5Z',
   home: p('ln2', 'M3 15L16 4L29 15M6 13V28H26V13M12 28V19H20V28'),
   up: 'M6 14l6-6 6 6M12 8v12',
   down: 'M6 10l6 6 6-6M12 16V4',
@@ -278,6 +278,11 @@ export function IconDefs(): ReactElement {
       </defs>
     </svg>
   );
+}
+
+/** Há um desenho registrado com este nome (sombreado em `R` ou traço simples em `P`)? */
+export function hasIcon(name: string): boolean {
+  return Object.prototype.hasOwnProperty.call(R, name) || Object.prototype.hasOwnProperty.call(P, name);
 }
 
 export function Icon({ name, size = 20 }: { name: string; size?: number }): ReactElement {

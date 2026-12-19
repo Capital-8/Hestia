@@ -365,6 +365,8 @@ export class CatalogClient {
   private readonly makeImageUrl: (bytes: Uint8Array, mime: string) => string;
   private readonly now: () => number;
   private indexPromise: Promise<CatalogLoadResult> | null = null;
+  /** Último índice lido na aba Catálogo nesta sessão (sem rede), ou `null`. */
+  indexCache: CatalogIndex | null = null;
   /** Instante do último carregamento bem-sucedido; base da releitura automática ao abrir a aba. */
   private indexLoadedAt: number | null = null;
   private readonly images = new Map<string, Promise<CatalogImageLoad>>();
@@ -401,7 +403,7 @@ export class CatalogClient {
     void p.then((r) => {
       if (this.indexPromise !== p) return;
       if (r.ok) {
-        this.indexLoadedAt = this.now();
+        this.indexCache = r.index; this.indexLoadedAt = this.now();
       } else {
         this.indexPromise = null;
         this.indexLoadedAt = null;
