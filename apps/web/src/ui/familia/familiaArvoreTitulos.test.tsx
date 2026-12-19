@@ -54,6 +54,8 @@ describe('títulos da árvore do editor de móveis', () => {
 
   it('os pés palito (revolução) usam ícone de revolução, não o telhado que parecia alerta, e têm título completo', () => {
     expect(ICONE_FORMA.revolucao).toBe('rotate');
+    // O termo técnico da forma (Revolução) fica no Avançado; o Básico esconde esse rótulo (D10).
+    useFamilia.getState().set({ nivel: 'avancado' });
     const html = renderToStaticMarkup(createElement(NavegadorFamilia));
     expect(html).toContain('title="Pé palito 1 · Revolução"');
     expect(html).toContain('class="fam-corpo-nome" title="Pé palito 1"');

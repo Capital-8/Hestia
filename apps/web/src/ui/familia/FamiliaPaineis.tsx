@@ -147,7 +147,7 @@ export function NavegadorFamilia(): ReactElement {
           </details>
         </li>
       )}
-      <Li cls="h">▾ {avancado ? `Peças (${familia.pecas.length} definidas, ${res.pecas.length} resolvidas)` : t('famc_nav_pecas', { n: familia.pecas.length })}</Li>
+      <Li cls="h">▾ {avancado ? `Peças (${familia.pecas.length} definidas, ${res.pecas.length} resolvidas)` : t('famc_nav_pecas', { n: res.pecas.length })}</Li>
       {avancado && <li className="fam-peca-acoes-li"><FamiliaPecaAcoes /></li>}
       {ocultas > 0 && (
         <li className="fam-peca-acoes-li fam-peca-ocultas">
@@ -158,7 +158,7 @@ export function NavegadorFamilia(): ReactElement {
         </li>
       )}
       <NoPecas no={arvore} contagem={contagem} comErro={comErro} cx={familia.caixaria} />
-      <FamiliaCorpoLista />
+      <FamiliaCorpoLista avancado={avancado} />
       {paineisDeSistemas && (
         <>
           <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
@@ -167,9 +167,13 @@ export function NavegadorFamilia(): ReactElement {
           <li className="l2 fam-lig-li"><FamiliaSimboloPainel /></li>
         </>
       )}
-      <Li cls="h">▾ {t('famc_nav_aninhados', { n: aninhados.length })}</Li>
-      {aninhados.length === 0 && (
-        <Li cls="l2"><span className="fam-mut">{t('famc_nav_nenhum_aninhado')}</span></Li>
+      {(avancado || aninhados.length > 0) && (
+        <>
+          <Li cls="h">▾ {t('famc_nav_aninhados', { n: aninhados.length })}</Li>
+          {aninhados.length === 0 && (
+            <Li cls="l2"><span className="fam-mut">{t('famc_nav_nenhum_aninhado')}</span></Li>
+          )}
+        </>
       )}
       {aninhados.map((a) => (
         <li

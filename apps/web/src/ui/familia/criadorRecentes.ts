@@ -104,6 +104,19 @@ export function removerRecente(storage: Armazenamento, familiaId: string): Recen
   return lista;
 }
 
+/** Lista dos recentes para exibir: o mais novo de cada tipo, sem repetir o mesmo tipo várias vezes. */
+export function recentesSemRepetirTipo(lista: readonly RecenteCriador[]): RecenteCriador[] {
+  const vistos = new Set<string>();
+  const saida: RecenteCriador[] = [];
+  for (const recente of lista) {
+    const chave = recente.tipo !== null ? `tipo:${recente.tipo}` : `id:${recente.familia.id}`;
+    if (vistos.has(chave)) continue;
+    vistos.add(chave);
+    saida.push(recente);
+  }
+  return saida;
+}
+
 /** Recentes do navegador (vazios quando não há armazenamento). */
 export function lerRecentesDoNavegador(): RecenteCriador[] {
   const storage = armazenamentoDoNavegador();

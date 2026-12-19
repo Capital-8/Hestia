@@ -22,7 +22,7 @@ const ehMedida = (id: string): id is IdMedida => id === 'L' || id === 'A' || id 
 /** Grava a medida final (mm) como padrão. Devolve `null` ou o motivo da recusa (família intacta). */
 export function definirMedidaFinal(f: Familia, id: 'L' | 'A' | 'P', mm: number): string | null {
   if (typeof mm !== 'number' || !Number.isFinite(mm) || mm < MEDIDA_MIN || mm > MEDIDA_MAX) {
-    return `a medida precisa estar entre ${MEDIDA_MIN} e ${MEDIDA_MAX} mm`;
+    return `A medida precisa estar entre ${MEDIDA_MIN} e ${MEDIDA_MAX} mm`;
   }
   const p = ehMedida(id) ? f.parametros.find((x) => x.id === id) : undefined;
   if (p === undefined) return `parâmetro “${String(id)}” não existe`;

@@ -6,7 +6,7 @@ import { Icon } from '../Icon.tsx';
 import { MINIATURA_LG, MINIATURA_SM } from '../miniaturas.ts';
 import { Aviso, Botao, CampoTexto, Dica, Lista } from '../kit/index.ts';
 import { familiasDeMoveis, GRUPOS, inferirTipo, modelosDoTipo, pontoDePartida, tipoCriador, tiposCriador, familiaDeMalhaImportada, type TipoCriadorId } from './criadorMoveis.ts';
-import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, type RecenteCriador } from './criadorRecentes.ts';
+import { lerRecentesDoNavegador, registrarRecenteNoNavegador, removerRecenteDoNavegador, recentesSemRepetirTipo, type RecenteCriador } from './criadorRecentes.ts';
 import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.ts';
 import { limparMiniatura3d, miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './miniatura3d.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
@@ -470,7 +470,7 @@ export function FamiliaNovo(): ReactElement {
               <Dica>{t('cr_recentes_vazio')}</Dica>
             ) : (
               <ul className="fam-criador-recentes">
-                {recentes.map((r) => (
+                {recentesSemRepetirTipo(recentes).map((r) => (
                   <RecenteLinha
                     key={r.familia.id}
                     recente={r}
