@@ -34,6 +34,9 @@ import './familiaFaixa.css';
  * cada camada tem vem de `camadas.ts` (função pura, testada); aqui só se desenha e se aplica o clique.
  */
 
+const ESTILO_BOTAO = { width: 'auto', padding: '0 8px', gap: 4 } as const;
+const ESTILO_ROTULO = { whiteSpace: 'nowrap' } as const;
+
 const ESTILOS_PORTA_POR_VARIANTE: Readonly<Record<string, EstiloPorta>> = {
   '1 folha': 'giro_1',
   '2 folhas': 'giro_2',
@@ -133,9 +136,10 @@ function BotaoFerramenta({ f, aoCarregar }: { f: FerramentaCamada; aoCarregar: (
   };
   return (
     <>
-      <button type="button" className={`fam-tb-btn${ligado ? ' on' : ''}`} title={`${rotulo}\n— ${t(f.dicaChave)}`} aria-label={rotulo}
+      <button type="button" className={`fam-tb-btn${ligado ? ' on' : ''}`} style={ESTILO_BOTAO} title={`${rotulo}\n— ${t(f.dicaChave)}`} aria-label={rotulo}
         aria-pressed={f.modo3d !== undefined ? ligado : undefined} onClick={click}>
         <Icon name={f.icone} size={22} />
+        <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{rotulo}</span>
         {variantes !== null && <span className="fam-tb-seta" aria-hidden="true">▾</span>}
       </button>
       {ancora !== null && variantes !== null && <Menu ancora={ancora} itens={variantes} fechar={() => setAncora(null)} escolher={(v) => aplicarFerramenta(f, v)} />}
@@ -151,9 +155,10 @@ function BotaoHistorico({ qual }: { qual: 'desfazer' | 'refazer' }): ReactElemen
   const nome = t(qual === 'desfazer' ? 'famc_desfazer' : 'famc_refazer');
   const dica = `${nome}\n— ${rotuloAcao ?? t(qual === 'desfazer' ? 'famc_nada_desfazer' : 'famc_nada_refazer')}`;
   return (
-    <button type="button" className="fam-tb-btn" title={dica} aria-label={nome} disabled={!pode}
+    <button type="button" className="fam-tb-btn" style={ESTILO_BOTAO} title={dica} aria-label={nome} disabled={!pode}
       onClick={() => { if (qual === 'desfazer') useFamilia.getState().desfazer(); else useFamilia.getState().refazer(); }}>
       <Icon name={qual === 'desfazer' ? 'qundo' : 'qredo'} size={20} />
+      <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{nome}</span>
     </button>
   );
 }
@@ -173,11 +178,13 @@ function BotaoConferencia(): ReactElement {
     <button
       type="button"
       className={`fam-tb-btn fam-conf-faixa${total > 0 ? ' on' : ''}`}
+      style={{ ...ESTILO_BOTAO, padding: total > 0 ? '0 18px 0 8px' : '0 8px' }}
       title={t('famf_conf_faixa_dica')}
       aria-label={t('famf_conf_faixa', { n: total })}
       onClick={abrir}
     >
       <Icon name="check" size={20} />
+      <span className="fam-tb-rotulo" style={ESTILO_ROTULO}>{t('famc_mont_conferencia')}</span>
       {total > 0 && <span className="fam-conf-contagem on">{total}</span>}
     </button>
   );

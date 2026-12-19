@@ -1,5 +1,5 @@
 import { excluirAninhado } from '@hestia/model/src/familia/edicaoAninhados.ts';
-import { BIBLIOTECA_BASE, temOpcoesDeMovel } from '@hestia/model';
+import { BIBLIOTECA_BASE } from '@hestia/model';
 import { useMemo, type ReactElement, type ReactNode } from 'react';
 import { useProject } from '../../editor/controller.ts';
 import { useT } from '../../editor/i18n.ts';
@@ -19,6 +19,7 @@ import { FamiliaPecaAcoes } from './FamiliaPecaAcoes.tsx';
 import { OlhoPeca } from './FamiliaPecaOlho.tsx';
 import { PainelContexto } from './FamiliaPainelContexto.tsx';
 import { executarPeca, useAvisoPeca } from './familiaPecaAviso.ts';
+import { mostrarSistemas } from './camadas.ts';
 import { useFamilia, useResolucao } from './familiaStore.ts';
 import './familiaPeca.css';
 
@@ -124,7 +125,9 @@ export function NavegadorFamilia(): ReactElement {
   }, [res.erros]);
   const derivados = familia.parametros.filter((p) => p.formula !== undefined).length;
   const nomes = familia.parametros.slice(0, 6).map((p) => p.id).join(' · ');
-  const avancado = useFamilia((s) => s.nivel === 'avancado');
+  const nivel = useFamilia((s) => s.nivel);
+  const avancado = nivel === 'avancado';
+  const paineisDeSistemas = mostrarSistemas(familia.categoria, nivel);
   const ocultas = useFamilia((s) => s.pecasOcultas.length);
   return (
     <ul className="fam-tree">
@@ -154,7 +157,7 @@ export function NavegadorFamilia(): ReactElement {
       )}
       <NoPecas no={arvore} contagem={contagem} comErro={comErro} />
       <FamiliaCorpoLista />
-      {(avancado || !temOpcoesDeMovel(familia)) && (
+      {paineisDeSistemas && (
         <>
           <li className="l2 fam-lig-li"><FamiliaPlanosPainel /></li>
           <li className="l2 fam-lig-li"><FamiliaLigacoesPainel /></li>
@@ -207,11 +210,14 @@ export function PropriedadesFamilia(): ReactElement {
   const erro = useAvisoPeca((s) => s.erro);
   const sel = useFamilia((s) => s.sel);
   const corpoSel = useCorpoSel((s) => s.id);
+  const categoria = useFamilia((s) => s.historico.atual.categoria);
+  const nivel = useFamilia((s) => s.nivel);
+  const transformarVisivel = mostrarSistemas(categoria, nivel);
   if (corpoSel !== null && sel === null) {
     return (
       <>
         {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
-        <FamiliaTransformarPainel />
+        {transformarVisivel && <FamiliaTransformarPainel />}
         <FamiliaCorpoPainel corpoId={corpoSel} />
       </>
     );
@@ -220,7 +226,7 @@ export function PropriedadesFamilia(): ReactElement {
     <>
       <AtalhosPeca />
       {erro !== null && <div className="fam-aviso-erro" role="alert">{erro}</div>}
-      <FamiliaTransformarPainel />
+      {transformarVisivel && <FamiliaTransformarPainel />}
       <PainelContexto />
     </>
   );
