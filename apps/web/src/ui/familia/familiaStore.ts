@@ -187,6 +187,8 @@ export interface FamiliaState {
   setValor: (id: string, v: Valor) => void;
   limparValor: (id: string) => void;
   escolherTipo: (id: string) => void;
+  /** Troca o modelo do móvel gerador: muda o tipo padrão num passo do histórico e passa a resolvê-lo. */
+  escolherModelo: (id: string) => void;
   /** Seleciona uma peça; `somar` (Shift/Ctrl) alterna a peça na seleção múltipla. */
   selecionarPeca: (id: string | null, somar?: boolean) => void;
   /** Tab no 3D: passa para a próxima peça sob o último clique (a que estava escondida atrás). */
@@ -279,13 +281,19 @@ export const useFamilia = create<FamiliaState>((set, get) => {
 
   const ligar = (h: HistoricoFamilia<Familia>): void => {
     cancelarAssinatura?.();
+    let tipoPadraoAnterior = h.atual.tipoPadrao;
     cancelarAssinatura = h.assinar(() => {
+      const tipoPadrao = h.atual.tipoPadrao;
+      const mudouTipoPadrao = tipoPadrao !== tipoPadraoAnterior;
+      const anterior = tipoPadraoAnterior;
+      tipoPadraoAnterior = tipoPadrao;
       set((s) => {
         const pecasSel = pecasSelValidas(h.atual, s.pecasSel);
         const isolarPeca = s.isolarPeca !== null && h.atual.pecas.some((p) => p.id === s.isolarPeca) ? s.isolarPeca : null;
         return {
           historico: h,
           versao: s.versao + 1,
+          ...(mudouTipoPadrao && s.tipoId === anterior ? { tipoId: tipoPadrao ?? h.atual.tipos[0]?.id ?? null } : {}),
           sel: s.sel !== null && h.atual.pecas.some((p) => p.id === s.sel) ? s.sel : (pecasSel.at(-1) ?? null),
           pecasSel,
           isolarPeca,
@@ -410,6 +418,11 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     escolherTipo: (id) => {
       if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
       set({ tipoId: id, valores: {} });
+    },
+    escolherModelo: (id) => {
+      if (!get().historico.atual.tipos.some((t) => t.id === id)) return;
+      get().executar('Modelo do móvel', (f) => { f.tipoPadrao = id; return null; });
+      get().escolherTipo(id);
     },
     selecionarPeca: (id, somar = false) => set((s) => {
       // Clicar na lista de peças não pode deixar o realce azul preso na parte da frente anterior.
