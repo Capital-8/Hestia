@@ -27,9 +27,15 @@ import type { FillOp, StrokeOp } from '../plan/types.ts';
 
 export type ModoArmaduras2D = 'off' | 'sobrepor' | 'isolar';
 
-/** Diâmetro mínimo do dot em mm de papel (legibilidade na escala da vista; abaixo disso vale a bitola real). */
+/**
+ * Piso de legibilidade em pixels para o dot quando o zoom está distante (o diâmetro real `bitolaMm/1000` m some
+ * abaixo disso). De perto o dot usa o diâmetro real da bitola; o piso só entra quando o círculo real ficaria menor
+ * que `DIAMETRO_MIN_PX_ARMADURA` px na tela.
+ */
+export const DIAMETRO_MIN_PX_ARMADURA = 2;
+/** Piso legado em mm de papel (só usado se `diametroMinMm` for passado explicitamente; ausente = sem piso fixo). */
 export const DIAMETRO_MIN_ARMADURA_MM = 1;
-/** Largura mínima do traço da barra em mm de papel (piso para bitolas finas em escalas pequenas). */
+/** Fallback de largura em mm de papel para bitola inválida/ausente (bitola válida usa `bitolaMm / escala`). */
 export const LARGURA_MIN_ARMADURA_MM = 0.15;
 /** Número de lados do polígono que representa o círculo do dot. */
 export const LADOS_DOT_ARMADURA = 16;
@@ -51,9 +57,11 @@ export interface SectionArmadurasOptions {
   cores?: MapaCoresPapelArmadura;
   /** Elementos ocultos já resolvidos pela vista (Hide in View/categorias) — anexados ao `hidden` do pipeline. */
   hidden?: ReadonlySet<Id>;
-  /** Sobrescreve o diâmetro mínimo do dot (mm de papel). */
+  /** Piso de legibilidade do dot em pixels no zoom distante (padrão `DIAMETRO_MIN_PX_ARMADURA`). */
+  diametroMinPx?: number;
+  /** Piso opcional em mm de papel para o diâmetro do dot (legado; padrão = só piso em px no zoom distante). */
   diametroMinMm?: number;
-  /** Sobrescreve a largura mínima do traço (mm de papel). */
+  /** Piso opcional em mm de papel para a largura do traço (padrão = espessura real `bitolaMm / escala`). */
   larguraMinMm?: number;
   /** Sobrescreve o número de lados do dot. */
   ladosDot?: number;
@@ -179,11 +187,15 @@ export function opsDeArmadurasDaSecao(input: {
   const diametroMinMm =
     typeof opts.diametroMinMm === 'number' && Number.isFinite(opts.diametroMinMm) && opts.diametroMinMm >= 0
       ? opts.diametroMinMm
-      : DIAMETRO_MIN_ARMADURA_MM;
+      : undefined;
+  const diametroMinPx =
+    typeof opts.diametroMinPx === 'number' && Number.isFinite(opts.diametroMinPx) && opts.diametroMinPx >= 0
+      ? opts.diametroMinPx
+      : DIAMETRO_MIN_PX_ARMADURA;
   const larguraMinMm =
     typeof opts.larguraMinMm === 'number' && Number.isFinite(opts.larguraMinMm) && opts.larguraMinMm >= 0
       ? opts.larguraMinMm
-      : LARGURA_MIN_ARMADURA_MM;
+      : undefined;
   const lados =
     typeof opts.ladosDot === 'number' && Number.isFinite(opts.ladosDot)
       ? Math.min(64, Math.max(6, Math.round(opts.ladosDot)))
@@ -199,8 +211,11 @@ export function opsDeArmadurasDaSecao(input: {
     const oculta = prim.estado === 'oculta';
     const bitola = Number.isFinite(prim.bitolaMm) && prim.bitolaMm > 0 ? prim.bitolaMm : 0;
     if (prim.tipo === 'dot') {
-      const diaMmPapel = Math.max(bitola / escala, diametroMinMm);
-      const raioM = (diaMmPapel * escala) / 2000;
+      // Diâmetro real em metros (`bitolaMm / 1000`); piso em px só quando o zoom distante deixaria o dot minúsculo.
+      const diaRealM = bitola > 0 ? bitola / 1000 : (DIAMETRO_MIN_ARMADURA_MM * escala) / 1000;
+      const pisoZoomM = diametroMinPx > 0 && zoom > 0 ? diametroMinPx / zoom : 0;
+      const pisoPapelM = diametroMinMm !== undefined ? (diametroMinMm * escala) / 1000 : 0;
+      const raioM = Math.max(diaRealM, pisoZoomM, pisoPapelM) / 2;
       fills.push({
         polygons: poligonoDoDot(prim, raioM, lados),
         color,
@@ -209,7 +224,9 @@ export function opsDeArmadurasDaSecao(input: {
       continue;
     }
     const linha: PrimitivaLinha = prim;
-    const larguraMm = Math.max(bitola / escala, larguraMinMm);
+    // Espessura real no papel (`bitolaMm / escala` mm); o shader/canvas já aplica o piso de 1 px em tela.
+    const larguraRealMm = bitola > 0 ? bitola / escala : LARGURA_MIN_ARMADURA_MM;
+    const larguraMm = Math.max(larguraRealMm, larguraMinMm ?? 0);
     const espessura = espessuraDePapel(larguraMm, zoom, escala);
     strokes.push({
       pts: [

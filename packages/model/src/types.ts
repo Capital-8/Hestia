@@ -227,6 +227,8 @@ export interface WallType {
   estrutural?: boolean;
   /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
   armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 export type LocationLine =
@@ -588,6 +590,8 @@ export interface FloorType {
   estrutural?: boolean;
   /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
   armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /**
@@ -661,6 +665,8 @@ export interface SlabType {
   estrutural?: boolean;
   /** Regras paramétricas de armadura do tipo (ver `armadura.ts`). Ausente = sem regras. */
   armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 /** Inclinação da face superior: cota = topZ + percent/100 × distância de `origin` ao longo de `dir` (unitário). */

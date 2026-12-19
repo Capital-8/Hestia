@@ -14,11 +14,13 @@ import {
   CamadaArmaduras,
   CORES_PAPEL_ARMADURA,
   MAX_BARRAS_ARMADURA,
+  MAX_SEGMENTOS_SOLIDOS,
   ORDEM_ARMADURAS,
   PAPEIS_ARMADURA,
   coletarArmadurasDoProjeto,
   converterBarrasEmSegmentos,
   corDoPapelArmadura,
+  raioArmaduraM,
   type DadosArmadurasProjeto,
 } from './armaduraOverlay.ts';
 import { ModelScene } from './scene3d.ts';
@@ -37,16 +39,21 @@ function projetoComPilarArmado(): Project {
   return p;
 }
 
-function barra(id: string, papel: ArmaduraBarra['papel'], pontos: [number, number, number][]): ArmaduraBarra {
+function barra(
+  id: string,
+  papel: ArmaduraBarra['papel'],
+  pontos: [number, number, number][],
+  bitolaMm = 10,
+): ArmaduraBarra {
   const comprimentoM = pontos.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - pontos[i]![0], p[1] - pontos[i]![1], p[2] - pontos[i]![2]), 0);
   return {
     id,
     papel,
-    bitolaMm: 10,
+    bitolaMm,
     material: 'CA-50',
     pontos,
     comprimentoM,
-    pesoKg: comprimentoM * pesoAcoKgPorMetro(10),
+    pesoKg: comprimentoM * pesoAcoKgPorMetro(bitolaMm),
   };
 }
 
@@ -125,8 +132,28 @@ describe('conversão barra → segmentos e cores por papel', () => {
     expect(long.cor).toBe(CORES_PAPEL_ARMADURA.longitudinal);
     expect(long.segmentos).toBe(2);
     expect(long.posicoes).toEqual([0, 0, 0, 1, 0, 0, 1, 0, 0, 1, 1, 0]);
+    expect(long.bitolas).toEqual([10, 10]);
+    // Vértices para as esferas de junta: 3 na polilinha de 2 segmentos (sem duplicar o vértice compartilhado).
+    expect(long.juntas).toEqual([0, 0, 0, 1, 0, 0, 1, 1, 0]);
+    expect(long.bitolasJuntas).toEqual([10, 10, 10]);
     const estribo = r.grupos.find((g) => g.papel === 'estribo')!;
     expect(estribo.posicoes).toHaveLength(6);
+    expect(estribo.juntas).toEqual([0, 0, 0, 0, 1, 0]);
+    expect(r.totalJuntas).toBe(5);
+  });
+
+  it('guarda a bitola por segmento/junta e calcula o raio real em metros', () => {
+    const r = converterBarrasEmSegmentos([
+      barra('l12', 'longitudinal', [[0, 0, 0], [1, 0, 0]], 12.5),
+      barra('l20', 'longitudinal', [[0, 0, 0], [0, 1, 0], [0, 2, 0]], 20),
+    ]);
+    const grupo = r.grupos.find((g) => g.papel === 'longitudinal')!;
+    expect(grupo.bitolas).toEqual([12.5, 20, 20]);
+    expect(grupo.bitolasJuntas).toEqual([12.5, 12.5, 20, 20, 20]);
+    expect(raioArmaduraM(10)).toBeCloseTo(0.005, 12);
+    expect(raioArmaduraM(12.5)).toBeCloseTo(0.00625, 12);
+    expect(raioArmaduraM(20)).toBeCloseTo(0.01, 12);
+    expect(raioArmaduraM(Number.NaN)).toBeCloseTo(0.005, 12);
   });
 
   it('ignora pontos inválidos e trunca no limite de segmentos', () => {
@@ -145,42 +172,104 @@ describe('conversão barra → segmentos e cores por papel', () => {
 });
 
 describe('CamadaArmaduras (Three.js sem WebGL)', () => {
-  it('cria uma LineSegments por papel, sem picking, e libera recursos', () => {
+  const malhaDe = (
+    camada: CamadaArmaduras,
+    papel: string,
+    primitiva: 'cilindro' | 'junta',
+  ): THREE.InstancedMesh =>
+    camada.grupo.children.find(
+      (o) => o.userData.armaduraPapel === papel && o.userData.armaduraPrimitiva === primitiva,
+    ) as THREE.InstancedMesh;
+
+  const matrizDe = (malha: THREE.InstancedMesh, i: number): THREE.Matrix4 => {
+    const m = new THREE.Matrix4();
+    malha.getMatrixAt(i, m);
+    return m;
+  };
+
+  const escalasDe = (malha: THREE.InstancedMesh, i: number): THREE.Vector3 => {
+    const pos = new THREE.Vector3();
+    const quat = new THREE.Quaternion();
+    const escala = new THREE.Vector3();
+    matrizDe(malha, i).decompose(pos, quat, escala);
+    return escala;
+  };
+
+  it('cria cilindros e juntas sólidos instanciados por papel, com raio real, sem picking, e libera recursos', () => {
     const camada = new CamadaArmaduras();
     const barras = [
       barra('l1', 'longitudinal', [[0, 0, 0], [1, 0, 0]]),
       barra('e1', 'estribo', [[0, 0, 0], [0, 1, 0]]),
     ];
     camada.atualizar(dadosDe(barras));
-    expect(camada.quantidadeObjetos).toBe(2);
+    // 2 papéis × (malha de cilindros + malha de juntas).
+    expect(camada.quantidadeObjetos).toBe(4);
     expect(camada.totalBarras).toBe(2);
     expect(camada.totalSegmentos).toBe(2);
+    expect(camada.totalJuntas).toBe(4);
+    expect(camada.segmentosInstanciados).toBe(2);
+    expect(camada.juntasInstanciadas).toBe(4);
+    expect(camada.modo).toBe('sobrepor');
     expect(camada.papeisPresentes).toEqual(['longitudinal', 'estribo']);
     expect(camada.grupo.userData).toMatchObject({ armaduraOverlay: true, semPick: true });
-    const linha = camada.grupo.children[0] as THREE.LineSegments;
-    expect(linha).toBeInstanceOf(THREE.LineSegments);
-    expect(linha.geometry.getAttribute('position').count).toBe(2);
-    expect(linha.renderOrder).toBe(ORDEM_ARMADURAS);
-    expect(linha.frustumCulled).toBe(false);
-    expect(linha.userData).toMatchObject({ armaduraOverlay: true, semPick: true, armaduraPapel: 'longitudinal' });
-    const mat = linha.material as THREE.LineBasicMaterial;
+    expect(MAX_SEGMENTOS_SOLIDOS).toBeGreaterThan(0);
+
+    const cilindro = malhaDe(camada, 'longitudinal', 'cilindro');
+    expect(cilindro).toBeInstanceOf(THREE.InstancedMesh);
+    expect(cilindro.count).toBe(1);
+    expect(cilindro.renderOrder).toBe(ORDEM_ARMADURAS);
+    expect(cilindro.frustumCulled).toBe(false);
+    expect(cilindro.userData).toMatchObject({
+      armaduraOverlay: true,
+      semPick: true,
+      armaduraPapel: 'longitudinal',
+      armaduraPrimitiva: 'cilindro',
+    });
+    const mat = cilindro.material as THREE.MeshStandardMaterial;
+    expect(mat).toBeInstanceOf(THREE.MeshStandardMaterial);
     expect(mat.color.getHexString()).toBe(CORES_PAPEL_ARMADURA.longitudinal.slice(1));
+    // Sobrepor = raio-X por cima do concreto, sem escrever/consultar profundidade.
     expect(mat.depthTest).toBe(false);
     expect(mat.depthWrite).toBe(false);
-    expect(mat.linewidth).toBe(2);
+    expect(mat.transparent).toBe(false);
+    expect(mat.roughness).toBeGreaterThan(0);
+    expect(mat.metalness).toBeGreaterThan(0);
+    const escCil = escalasDe(cilindro, 0);
+    expect(escCil.x).toBeCloseTo(10 / 2000, 6);
+    expect(escCil.z).toBeCloseTo(10 / 2000, 6);
+    expect(escCil.y).toBeCloseTo(1, 6);
 
-    const geos: THREE.BufferGeometry[] = [];
-    const mats: THREE.Material[] = [];
-    for (const c of camada.grupo.children as THREE.LineSegments[]) {
-      geos.push(c.geometry);
-      mats.push(c.material as THREE.Material);
+    const junta = malhaDe(camada, 'longitudinal', 'junta');
+    expect(junta).toBeInstanceOf(THREE.InstancedMesh);
+    expect(junta.count).toBe(2);
+    expect(junta.geometry).toBeInstanceOf(THREE.SphereGeometry);
+    expect(junta.userData).toMatchObject({ semPick: true, armaduraPrimitiva: 'junta' });
+    // Material do papel é reaproveitado entre cilindros e juntas.
+    expect(junta.material).toBe(mat);
+    for (let i = 0; i < junta.count; i++) {
+      const e = escalasDe(junta, i);
+      expect(e.x).toBeCloseTo(10 / 2000, 6);
+      expect(e.y).toBeCloseTo(10 / 2000, 6);
+      expect(e.z).toBeCloseTo(10 / 2000, 6);
     }
-    const spies = [...geos.map((g) => vi.spyOn(g, 'dispose')), ...mats.map((m) => vi.spyOn(m, 'dispose'))];
+
+    const geos = new Set<THREE.BufferGeometry>();
+    const mats = new Set<THREE.Material>();
+    for (const c of camada.grupo.children as THREE.Mesh[]) {
+      expect(c.userData.semPick).toBe(true);
+      geos.add(c.geometry);
+      mats.add(c.material as THREE.Material);
+    }
+    expect(geos.size).toBe(4);
+    expect(mats.size).toBe(2);
+    const spies = [...[...geos].map((g) => vi.spyOn(g, 'dispose')), ...[...mats].map((m) => vi.spyOn(m, 'dispose'))];
     camada.limpar();
     expect(camada.grupo.children).toHaveLength(0);
-    for (const s of spies) expect(s).toHaveBeenCalled();
+    for (const sp of spies) expect(sp).toHaveBeenCalled();
     expect(camada.quantidadeObjetos).toBe(0);
     expect(camada.totalSegmentos).toBe(0);
+    expect(camada.totalJuntas).toBe(0);
+    expect(camada.modo).toBe('off');
 
     camada.atualizar(dadosDe(barras));
     expect(camada.grupo.children.length).toBeGreaterThan(0);
@@ -189,10 +278,101 @@ describe('CamadaArmaduras (Three.js sem WebGL)', () => {
     expect(camada.grupo.parent).toBeNull();
   });
 
+  it('respeita bitola por segmento (raio real) e coloca juntas nos vértices de dobras', () => {
+    const camada = new CamadaArmaduras();
+    camada.atualizar(
+      dadosDe([
+        barra('l12', 'longitudinal', [[0, 0, 0], [2, 0, 0]], 12.5),
+        barra('l20', 'longitudinal', [[0, 1, 0], [0, 1, 3], [1, 1, 3]], 20),
+        barra('e8', 'estribo', [[0, 0, 0], [0, 0, 0.5]], 8),
+      ]),
+    );
+    expect(camada.papeisPresentes).toEqual(['longitudinal', 'estribo']);
+    expect(camada.quantidadeObjetos).toBe(4);
+    expect(camada.totalSegmentos).toBe(4);
+    // l12: 2 vértices; l20: 3 vértices; e8: 2 vértices = 7 juntas.
+    expect(camada.totalJuntas).toBe(7);
+    expect(camada.juntasInstanciadas).toBe(7);
+
+    const cil = malhaDe(camada, 'longitudinal', 'cilindro');
+    expect(cil.count).toBe(3);
+    const raios = new Set<number>();
+    const comprimentos: number[] = [];
+    for (let i = 0; i < cil.count; i++) {
+      const e = escalasDe(cil, i);
+      expect(e.x).toBeCloseTo(e.z, 6);
+      raios.add(Number(e.x.toFixed(6)));
+      comprimentos.push(e.y);
+    }
+    expect(raios).toEqual(new Set([0.00625, 0.01]));
+    expect(comprimentos.sort((x, y) => x - y)).toEqual([1, 2, 3]);
+
+    const juntas = malhaDe(camada, 'longitudinal', 'junta');
+    expect(juntas.count).toBe(5);
+    expect(juntas.material).toBe(cil.material);
+
+    const e8 = malhaDe(camada, 'estribo', 'cilindro');
+    expect(escalasDe(e8, 0).x).toBeCloseTo(8 / 2000, 6);
+    const alfaEstribo = (e8.material as THREE.MeshStandardMaterial).color.getHexString();
+    expect(alfaEstribo).toBe(CORES_PAPEL_ARMADURA.estribo.slice(1));
+  });
+
+  it('modo isolar usa profundidade normal; sobrepor fica raio-X; off limpa', () => {
+    const camada = new CamadaArmaduras();
+    const dados = dadosDe([barra('l1', 'longitudinal', [[0, 0, 0], [1, 0, 0]])]);
+
+    camada.atualizar(dados, { modo: 'sobrepor' });
+    expect(camada.modo).toBe('sobrepor');
+    for (const o of camada.grupo.children as THREE.InstancedMesh[]) {
+      const mat = o.material as THREE.MeshStandardMaterial;
+      expect(o.renderOrder).toBe(ORDEM_ARMADURAS);
+      expect(mat.depthTest).toBe(false);
+      expect(mat.depthWrite).toBe(false);
+    }
+
+    camada.atualizar(dados, { modo: 'isolar' });
+    expect(camada.modo).toBe('isolar');
+    for (const o of camada.grupo.children as THREE.InstancedMesh[]) {
+      const mat = o.material as THREE.MeshStandardMaterial;
+      expect(mat.depthTest).toBe(true);
+      expect(mat.depthWrite).toBe(true);
+    }
+
+    camada.atualizar(dados, { modo: 'off' });
+    expect(camada.grupo.children).toHaveLength(0);
+    expect(camada.modo).toBe('off');
+  });
+
+  it('trunca segmentos e juntas acima do teto e ignora segmentos degenerados', () => {
+    const camada = new CamadaArmaduras();
+    camada.atualizar(dadosDe([barra('l1', 'longitudinal', [[0, 0, 0], [1, 0, 0], [2, 0, 0], [3, 0, 0]])]), {
+      modo: 'sobrepor',
+      maxSegmentos: 2,
+      maxJuntas: 3,
+    });
+    expect(camada.truncado).toBe(true);
+    expect(camada.totalSegmentos).toBe(2);
+    expect(camada.totalJuntas).toBe(3);
+    expect(camada.segmentosInstanciados).toBe(2);
+    expect(camada.juntasInstanciadas).toBe(3);
+    expect(malhaDe(camada, 'longitudinal', 'cilindro').count).toBe(2);
+    expect(malhaDe(camada, 'longitudinal', 'junta').count).toBe(3);
+
+    camada.atualizar(
+      dadosDe([barra('degen', 'longitudinal', [[0, 0, 0], [0, 0, 0], [2, 0, 0]])]),
+      { modo: 'sobrepor' },
+    );
+    expect(camada.truncado).toBe(false);
+    expect(camada.totalSegmentos).toBe(2);
+    // O segmento de comprimento zero não vira instância de cilindro, mas não quebra o desenho.
+    expect(camada.segmentosInstanciados).toBe(1);
+    expect(malhaDe(camada, 'longitudinal', 'cilindro').count).toBe(1);
+  });
+
   it('dados nulos ou vazios limpam a camada', () => {
     const camada = new CamadaArmaduras();
     camada.atualizar(dadosDe([barra('l1', 'longitudinal', [[0, 0, 0], [1, 0, 0]])]));
-    expect(camada.grupo.children).toHaveLength(1);
+    expect(camada.grupo.children).toHaveLength(2);
     camada.atualizar(null);
     expect(camada.grupo.children).toHaveLength(0);
     camada.atualizar(dadosDe([]));
@@ -215,8 +395,14 @@ describe('ModelScene: camada de armaduras e modo isolar', () => {
     ms.setArmaduras(dados, 'sobrepor');
     expect(ms.modoArmadurasAtual).toBe('sobrepor');
     expect(ms.scene.children).toContain(ms.camadaArmaduras.grupo);
-    expect(ms.camadaArmaduras.quantidadeObjetos).toBe(2);
-    for (const o of ms.camadaArmaduras.grupo.children) expect(o.userData.semPick).toBe(true);
+    expect(ms.camadaArmaduras.quantidadeObjetos).toBe(4);
+    for (const o of ms.camadaArmaduras.grupo.children) {
+      expect(o.userData.semPick).toBe(true);
+      expect((o as THREE.InstancedMesh)).toBeInstanceOf(THREE.InstancedMesh);
+      const mat = (o as THREE.InstancedMesh).material as THREE.MeshStandardMaterial;
+      expect(mat.depthTest).toBe(false);
+      expect(mat.depthWrite).toBe(false);
+    }
     expect(ms.bounds().equals(antesBox)).toBe(true);
     expect(ms.exportarVetores().trianglePositions.length).toBe(antesVetores.trianglePositions.length);
 
@@ -233,6 +419,11 @@ describe('ModelScene: camada de armaduras e modo isolar', () => {
 
     ms.setArmaduras(dados, 'isolar');
     expect(ms.modoArmadurasAtual).toBe('isolar');
+    for (const o of ms.camadaArmaduras.grupo.children as THREE.InstancedMesh[]) {
+      const mat = o.material as THREE.MeshStandardMaterial;
+      expect(mat.depthTest).toBe(true);
+      expect(mat.depthWrite).toBe(true);
+    }
     let ocultosDentro: boolean[] = [];
     ms.renderizarComArmaduras(() => {
       ocultosDentro = [modelo.visible, niveis.visible, grid.visible];

@@ -23,6 +23,8 @@ export interface BeamType {
   cost: number;
   /** Regras paramétricas de armadura do tipo. Ausente = sem regras. */
   armadura?: ArmaduraDef[];
+  /** Recobrimento padrão do tipo (mm) usado quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
+  recobrimentoMm?: number;
 }
 
 export interface Beam {

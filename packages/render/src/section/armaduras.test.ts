@@ -118,10 +118,11 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
       expect(s.color).toBe('#e11d48');
       expect(s.widthPx).toBeGreaterThanOrEqual(1);
       expect(s.papel?.escala).toBeGreaterThan(0);
-      // Longitudinais verticais do pilar: mesmo t (u) e cota de 0,025 a 2,975 (v).
+      // Longitudinais verticais do pilar: mesmo t (u) e cota de 0,03125 a 2,96875 (cobrimento 0,025 + raio 0,00625).
       expect(s.pts[0]!.x).toBeCloseTo(s.pts[1]!.x, 9);
-      expect(Math.abs(s.pts[1]!.y - s.pts[0]!.y)).toBeCloseTo(2.95, 9);
-      expect(Math.min(s.pts[0]!.y, s.pts[1]!.y)).toBeCloseTo(0.025, 9);
+      expect(Math.abs(s.pts[1]!.y - s.pts[0]!.y)).toBeCloseTo(2.9375, 9);
+      expect(Math.min(s.pts[0]!.y, s.pts[1]!.y)).toBeCloseTo(0.03125, 9);
+      expect(Math.max(s.pts[0]!.y, s.pts[1]!.y)).toBeCloseTo(2.96875, 9);
     }
     for (const s of estribo) expect(s.color).toBe('#f59e0b');
     const dots = sobre.fills.slice(normal.fills.length);
@@ -216,6 +217,52 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     const linha = ops.strokes.find((s) => s.role?.startsWith('armadura:'));
     if (linha) expect(linha.papel?.mm).toBeCloseTo(0.3, 9);
     expect(normal.fills.some((f) => f.color === '#f59e0b')).toBe(false);
+  });
+
+  it('dots usam o diâmetro real de perto e piso em px só no zoom distante; linhas usam a espessura real', () => {
+    const project = projetoPilar();
+    const base = entrada(project, VISTA_CORTE);
+    const larguraDe = (fills: ReturnType<typeof opsDeArmadurasDaSecao>['fills'], i: number): number => {
+      const xs = fills[i]!.polygons[0]![0]!.map((q) => q.x);
+      return Math.max(...xs) - Math.min(...xs);
+    };
+    // Zoom próximo (1200 px/m): 8 mm = 0,008 m = 9,6 px > piso de 2 px -> diâmetro real.
+    const perto = opsDeArmadurasDaSecao({
+      project,
+      section: base.section,
+      view: VISTA_CORTE,
+      opts: { modo: 'sobrepor' },
+      scale: 50,
+      zoom: 1200,
+    });
+    expect(perto.fills.length).toBeGreaterThan(0);
+    for (let i = 0; i < perto.fills.length; i++) expect(larguraDe(perto.fills, i)).toBeCloseTo(0.008, 5);
+    // Zoom distante (40 px/m): 8 mm teria 0,32 px; entra o piso de 2 px = 0,05 m.
+    const longe = opsDeArmadurasDaSecao({
+      project,
+      section: base.section,
+      view: VISTA_CORTE,
+      opts: { modo: 'sobrepor' },
+      scale: 50,
+      zoom: 40,
+    });
+    for (let i = 0; i < longe.fills.length; i++) expect(larguraDe(longe.fills, i)).toBeCloseTo(2 / 40, 6);
+
+    // Elevação: linhas na espessura real de papel (bitolaMm / escala), sem piso fixo por padrão.
+    const elev = entrada(project, VISTA_ELEVACAO);
+    const ops = opsDeArmadurasDaSecao({
+      project,
+      section: elev.section,
+      view: VISTA_ELEVACAO,
+      opts: { modo: 'sobrepor' },
+      scale: 50,
+      zoom: 100,
+    });
+    const long = ops.strokes.find((s) => s.role === 'armadura:longitudinal');
+    const est = ops.strokes.find((s) => s.role === 'armadura:estribo');
+    expect(long?.papel?.mm).toBeCloseTo(12.5 / 50, 9);
+    expect(est?.papel?.mm).toBeCloseTo(8 / 50, 9);
+    expect(long?.papel?.escala).toBe(50);
   });
 
   it('projeta pilar, viga, parede, laje/piso e sapata no mesmo pipeline', () => {

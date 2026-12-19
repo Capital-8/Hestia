@@ -564,7 +564,7 @@ export class ModelScene {
       this.modoArmaduras = novoModo;
       this.sombras.marcar();
     }
-    this.armaduras.atualizar(this.modoArmaduras === 'off' ? null : dados);
+    this.armaduras.atualizar(this.modoArmaduras === 'off' ? null : dados, { modo: this.modoArmaduras });
   }
 
   /** Limpa a camada de armaduras e volta ao modo desligado. */

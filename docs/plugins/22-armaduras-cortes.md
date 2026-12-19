@@ -195,16 +195,20 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
 
 ### Regras visuais (decisões)
 
-- **Dots**: polígono regular de 16 lados preenchido (`FillOp`), diâmetro `max(bitolaMm / escala, 1 mm)` de papel
-  (`DIAMETRO_MIN_ARMADURA_MM = 1`, 1 mm de papel = `escala / 1000` m no mundo), centrado em `(u, v)` da primitiva.
-  A cor vem de `corDaPrimitivaArmadura` (`CORES_PAPEL_ARMADURA` por papel, com override opcional em
-  `SectionArmadurasOptions.cores`).
-- **Linhas**: `StrokeOp` de `a` a `b` (já em `(t, z)` da vista), espessura de papel
-  `max(bitolaMm / escala, 0.15 mm)` (`LARGURA_MIN_ARMADURA_MM = 0.15`, via `espessuraDePapel`), cor por papel e
-  `role = "armadura:{papel}"` para depuração/testes.
+- **Dots**: polígono regular de 16 lados preenchido (`FillOp`), com o **diâmetro real** da bitola em metros
+  (`bitolaMm / 1000`), centrado em `(u, v)` da primitiva. O piso de legibilidade entra **só no zoom distante**: se o
+  diâmetro real em tela (`diametroM × zoom`) ficar abaixo de `DIAMETRO_MIN_PX_ARMADURA` (2 px), usa `2 px / zoom` em
+  metros; de perto o círculo cresce com a bitola real. `diametroMinPx` sobrescreve o piso em px; `diametroMinMm`
+  (legado) é um piso opcional em mm de papel (`DIAMETRO_MIN_ARMADURA_MM`), sem efeito se omitido. A cor vem de
+  `corDaPrimitivaArmadura` (`CORES_PAPEL_ARMADURA` por papel, com override opcional em `SectionArmadurasOptions.cores`).
+- **Linhas**: `StrokeOp` de `a` a `b` (já em `(t, z)` da vista), com a **espessura real** no papel
+  (`bitolaMm / escala` mm; via `espessuraDePapel`/`papel` o shader e o canvas aplicam o piso de 1 px em tela),
+  cor por papel e `role = "armadura:{papel}"` para depuração/testes. `larguraMinMm` é um piso opcional em mm de papel
+  (padrão nenhum; `LARGURA_MIN_ARMADURA_MM = 0.15` só é fallback para bitola inválida/ausente).
 - **Ocultas**: `mostrarOcultas` tem padrão `false`. Quando ligado, primitivas `oculta` saem com `alpha = 0.6`
   (`ALPHA_ARMADURA_OCULTA`), linhas com `dash: [5, 3]` px (`DASH_ARMADURA_OCULTA`) e dots mais transparentes;
-  ocultas entram antes das visíveis na mesma camada.
+  a ordenação da lista coloca todas as ocultas antes das visíveis (`fills` e `strokes` preservam essa ordem), então
+  elas ficam atrás das visíveis na mesma camada de desenho.
 - **Recorte e visibilidade**: a janela padrão é `sectionBox` em metros (`janelaPadraoDaSecao`), configurável por
   `SectionArmadurasOptions.janela`; barras são recortadas por `projetarArmaduras` (Liang–Barsky para linhas, filtro de
   ponto para dots). `hidden` junta o `hidden` da vista (Hide in View) com os elementos cujas categorias estão ocultas
@@ -258,16 +262,19 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
 - Sem exportação/leitura IFC; sem verificação normativa ou dimensionamento.
 - Sem oclusão/silhueta 3D real (uma barra não é escondida por paredes/lajes na frente); a classificação usa apenas o
   plano de corte/elevação, o lado (além/aquém), `profundidadeMax` e a janela 2D.
-- Dots usam o diâmetro real da bitola (`bitolaMm/1000` m) com piso visual de 1 mm de papel; em escalas muito pequenas o
-  piso de 0,15 mm de papel nas linhas evita fios invisíveis, mas o desenho não é um detalhamento de armação.
-- Sem representação de raio de dobra, ganchos ou soldas; a barra é sempre polilinha de eixo.
+- Dots usam o diâmetro real da bitola (`bitolaMm/1000` m), com piso visual de 2 px só no zoom distante (não há mais
+  piso fixo de 1 mm de papel por padrão); linhas usam a espessura real no papel (`bitolaMm / escala` mm), com o piso de
+  1 px em tela do próprio shader/canvas. Em escalas muito pequenas o desenho continua sendo uma visualização, não um
+  detalhamento de armação.
+- Sem representação de raio de dobra, ganchos ou soldas; a barra é sempre polilinha de eixo (no 3D o modelo já densifica
+  dobras/ganchos e a camada sólida só desenha cilindros/juntas sobre a polilinha recebida).
 
 ## Testes
 
-- Integração 2D no render: `npx vitest run packages/render/src/section/armaduras.test.ts` (10 testes) — `off` idêntico,
+- Integração 2D no render: `npx vitest run packages/render/src/section/armaduras.test.ts` (11 testes) — `off` idêntico,
   sobrepor (dots/linhas/cores/posições), elevação, isolar (contorno tênue), `mostrarOcultas` tracejado, `hidden` e
-  categoria oculta, recorte por janela, mínimo visual em papel, pilar/viga/parede/laje/piso/sapata no mesmo pipeline,
-  vista segmentada e `sectionPartsOf` opcional.
+  categoria oculta, recorte por janela, diâmetro real do dot/piso em px no zoom distante e espessura real das linhas,
+  pilar/viga/parede/laje/piso/sapata no mesmo pipeline, vista segmentada e `sectionPartsOf` opcional.
 - Projeção pura: `npx vitest run packages/render/src/armaduras/projecao.test.ts` (19 testes): pilar (seção horizontal com estribo no
 plano, `mostrarOcultas`, elevação), viga (seção transversal em x=2, elevação), parede (corte horizontal, corte vertical
 na face com conector em dot, elevação com conectores em dots, abertura com barras de contorno), laje e piso (corte
