@@ -36,6 +36,7 @@ function conferirChapa(bruto: Record<string, unknown>): string | null {
   if (!numeroFinito(bruto['refilo'])) return 'refilo inválido';
   if (bruto['custoM2'] !== undefined && !numeroFinito(bruto['custoM2'])) return 'custo por m2 inválido';
   if (bruto['cor'] !== undefined && typeof bruto['cor'] !== 'string') return 'cor inválida';
+  if (bruto['raioCurvaturaMm'] !== undefined && !numeroFinito(bruto['raioCurvaturaMm'])) return 'raio de curvatura inválido';
   return null;
 }
 
@@ -70,6 +71,7 @@ function copiarChapa(bruto: Record<string, unknown>): Chapa {
   };
   if (bruto['custoM2'] !== undefined) chapa.custoM2 = bruto['custoM2'] as number;
   if (bruto['cor'] !== undefined) chapa.cor = bruto['cor'] as string;
+  if (bruto['raioCurvaturaMm'] !== undefined) chapa.raioCurvaturaMm = bruto['raioCurvaturaMm'] as number;
   return chapa;
 }
 

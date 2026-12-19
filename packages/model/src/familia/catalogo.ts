@@ -34,6 +34,11 @@ export interface Chapa {
   custoM2?: number;
   /** Cor de tela "#rrggbb". */
   cor?: string;
+  /**
+   * Raio mínimo de curvatura (mm) do material flexível (laminado/MDF flexível). Ausente = material rígido ou sem limite
+   * configurado; a lista de produção avisa quando uma peça curva pede raio menor que este. Valor típico de mercado (conferir).
+   */
+  raioCurvaturaMm?: number;
 }
 
 export interface Fita {

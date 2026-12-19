@@ -176,6 +176,11 @@ export function textoArea(areaM2: number, casas = 4): string {
   return formatQuantity(UNIDADES, 'area', areaM2, { decimals: casas });
 }
 
+/** Volume em metros cúbicos, com 4 casas por padrão. */
+export function textoVolume(volumeM3: number, casas = 4): string {
+  return formatQuantity(UNIDADES, 'volume', volumeM3, { decimals: casas });
+}
+
 /** Comprimento em metros, com 2 casas. */
 export function textoMetros(metros: number): string {
   return formatQuantity(UNIDADES, 'length', metros, { decimals: 2 });

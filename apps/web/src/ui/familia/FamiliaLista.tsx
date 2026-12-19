@@ -1,8 +1,17 @@
-import { listaDePecas, listaPecasCsv, resumirLista } from '@hestia/engine';
+import {
+  DENSIDADE_ESPUMA_PADRAO_KG_M3,
+  LARGURA_ROLO_PADRAO_M,
+  SOBRA_FITA_CURVA_PADRAO_MM,
+  criarCacheProducao,
+  listaDePecas,
+  listaProducao,
+  listaProducaoCsv,
+  resumirLista,
+} from '@hestia/engine';
 import { dxfDasPecas } from '@hestia/io';
-import { useMemo, useState, type ReactElement } from 'react';
+import { useMemo, useRef, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar } from '../kit/index.ts';
+import { Alternar, CampoNumero } from '../kit/index.ts';
 import { Janela } from './FamiliaJanela.tsx';
 import { FamiliaListaCorte } from './FamiliaListaCorte.tsx';
 import { FamiliaListaCortePainel } from './FamiliaListaCortePainel.tsx';
@@ -55,25 +64,39 @@ export function FamiliaLista(): ReactElement {
   const [aba, setAba] = useState<AbaLista>('lista');
   const [mensagem, setMensagem] = useState<string | null>(null);
   const [ajustesChapa, setAjustesChapa] = useState<AjustesPorChapa>({});
+  const [sobraFitaMm, setSobraFitaMm] = useState(SOBRA_FITA_CURVA_PADRAO_MM);
+  const [margemTecidoPct, setMargemTecidoPct] = useState(15);
+  const [larguraRoloM, setLarguraRoloM] = useState(LARGURA_ROLO_PADRAO_M);
+  const [densidadeEspuma, setDensidadeEspuma] = useState(DENSIDADE_ESPUMA_PADRAO_KG_M3);
+  const [espessuraEspuma, setEspessuraEspuma] = useState<number | null>(null);
+  const cacheProducao = useRef(criarCacheProducao());
 
   const tipo = familia.tipos.find((t) => t.id === tipoId);
   const efetivas = useMemo(() => pecasEfetivas(resolucao.pecas, cavilhas), [resolucao.pecas, cavilhas]);
   const linhas = useMemo(() => listaDePecas(efetivas, resolucao.corpos), [efetivas, resolucao.corpos]);
   const resumo = useMemo(() => resumirLista(linhas), [linhas]);
+  const producao = useMemo(() => listaProducao(efetivas, resolucao.corpos, resolucao.ferragens, {
+    catalogo,
+    sobraFitaMm,
+    margemTecido: margemTecidoPct / 100,
+    larguraRoloM,
+    densidadeEspumaKgM3: densidadeEspuma,
+    ...(espessuraEspuma !== null && espessuraEspuma > 0 ? { espessuraEspumaMm: espessuraEspuma } : {}),
+  }, cacheProducao.current), [efetivas, resolucao.corpos, resolucao.ferragens, catalogo, sobraFitaMm, margemTecidoPct, larguraRoloM, densidadeEspuma, espessuraEspuma]);
   const tipoDoArquivo = tipoId ?? familia.tipoPadrao ?? 'tipo';
   const nomeDoCorte = `${familia.id}-${tipoDoArquivo}`;
 
   const copiarCsv = async (): Promise<void> => {
     try {
-      await navigator.clipboard.writeText(listaPecasCsv(linhas));
-      setMensagem('CSV copiado');
+      await navigator.clipboard.writeText(listaProducaoCsv(producao));
+      setMensagem(tm('mov_orc_csv_copiado'));
     } catch {
-      setMensagem('Não foi possível copiar');
+      setMensagem(tm('mov_orc_copia_falhou'));
     }
   };
 
   const baixarCsv = (): void => {
-    baixarArquivo(nomeDoArquivo(familia.id, tipoDoArquivo, 'csv'), listaPecasCsv(linhas), 'text/csv;charset=utf-8');
+    baixarArquivo(nomeDoArquivo(familia.id, tipoDoArquivo, 'csv'), listaProducaoCsv(producao), 'text/csv;charset=utf-8');
   };
 
   const baixarDxf = (): void => {
@@ -113,6 +136,29 @@ export function FamiliaLista(): ReactElement {
           <button type="button" className="fam-bt" onClick={baixarDxf}>Baixar DXF</button>
         </div>
 
+        <div className="fam-lista-opcoes fam-lista-producao-opcoes">
+          <label>
+            {tm('mov_prod_sobra_fita')}
+            <CampoNumero value={sobraFitaMm} decimals={1} min={0} width={64} onCommit={(n) => setSobraFitaMm(Number.isFinite(n) ? Math.max(0, n) : 0)} />
+          </label>
+          <label>
+            {tm('mov_prod_margem_tecido')}
+            <CampoNumero value={margemTecidoPct} decimals={1} min={0} width={64} onCommit={(n) => setMargemTecidoPct(Number.isFinite(n) ? Math.max(0, n) : 0)} />
+          </label>
+          <label>
+            {tm('mov_prod_largura_rolo')}
+            <CampoNumero value={larguraRoloM} decimals={2} min={0.001} width={64} onCommit={(n) => setLarguraRoloM(Number.isFinite(n) && n > 0 ? n : LARGURA_ROLO_PADRAO_M)} />
+          </label>
+          <label>
+            {tm('mov_prod_densidade_espuma')}
+            <CampoNumero value={densidadeEspuma} decimals={1} min={0} width={64} onCommit={(n) => setDensidadeEspuma(Number.isFinite(n) ? Math.max(0, n) : 0)} />
+          </label>
+          <label>
+            {tm('mov_prod_espessura_espuma')}
+            <CampoNumero value={espessuraEspuma} placeholder="—" decimals={1} min={0} width={64} onCommit={(n) => setEspessuraEspuma(n > 0 ? n : null)} onClear={() => setEspessuraEspuma(null)} />
+          </label>
+        </div>
+
         <div
           className="fam-lista-painel"
           role="tabpanel"
@@ -120,7 +166,7 @@ export function FamiliaLista(): ReactElement {
           aria-labelledby={`fam-lista-aba-${aba}`}
         >
           {aba === 'lista' && (
-            <FamiliaListaTabela linhas={linhas} resumo={resumo} ferragens={resolucao.ferragens} catalogo={catalogo} materiais={materiais} />
+            <FamiliaListaTabela linhas={linhas} resumo={resumo} ferragens={resolucao.ferragens} catalogo={catalogo} materiais={materiais} producao={producao} />
           )}
           {aba === 'listacorte' && (
             <FamiliaListaCortePainel linhas={linhas} catalogo={catalogo} nomeBase={nomeDoCorte} aoVerPlano={() => setAba('corte')} materiais={materiais} />

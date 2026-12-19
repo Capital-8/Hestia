@@ -72,6 +72,14 @@ export function listarCamposDeExpressao(f: Familia): CampoExpressao[] {
 
     if (ehObjeto(p) && p.inclinacao !== undefined) out.push(campo(`${base}.inclinacao`, p.inclinacao, false, permiteIN));
 
+    const curva = ehObjeto(p) ? p.curva : undefined;
+    if (ehObjeto(curva)) {
+      out.push(campo(`${base}.curva.raio`, curva.raio, true, permiteIN));
+      out.push(campo(`${base}.curva.angulo`, curva.angulo, true, permiteIN));
+      out.push(campo(`${base}.curva.largura`, curva.largura, true, permiteIN));
+      if (curva.sobraFita !== undefined) out.push(campo(`${base}.curva.sobraFita`, curva.sobraFita, false, permiteIN));
+    }
+
     out.push(...camposDeTransformacoes(p, base, permiteIN));
 
     for (const u of comoArray<Usinagem>(ehObjeto(p) ? p.usinagens : undefined)) {

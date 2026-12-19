@@ -161,8 +161,68 @@ export function paredes(m: Malha, p: PecaResolvida, pontos: readonly number[], i
   }
 }
 
-/** Acrescenta à malha o prisma de uma peça, com o índice dela na lista de entrada. */
+/**
+ * Peça curva (laminada/MDF flexível) dobrada em arco: tira de largura `curva.largura`, espessura `p.espessura` e
+ * desenvolvimento `curva.arco`, no plano (u, w) com a largura em `v`. A malha é fechada e facetada em segmentos
+ * determinísticos (5° por segmento, entre 4 e 128), gerada uma vez e congelada na `Malha`.
+ */
+function adicionarPecaCurva(m: Malha, p: PecaResolvida, indicePeca: number): void {
+  const c = p.curva!;
+  const h = p.espessura / 2;
+  const L = c.largura;
+  const e = EIXOS[p.eixo];
+  const [ox, oy, oz] = p.origem;
+  const ponto = (theta: number, v: number, t: number): Ponto3 => {
+    const s = Math.sin(theta);
+    const co = Math.cos(theta);
+    const cu = (c.raio + t) * s;
+    const cw = c.raio - (c.raio + t) * co;
+    return [
+      ox + cu * e.u[0] + v * e.v[0] + cw * e.w[0],
+      oy + cu * e.u[1] + v * e.v[1] + cw * e.w[1],
+      oz + cu * e.u[2] + v * e.v[2] + cw * e.w[2],
+    ];
+  };
+  const direcao = (nu: number, nv: number, nw: number): Ponto3 => normalizar(direcaoParaMundo(p.eixo, nu, nv, nw, 0));
+  const quad = (a: Ponto3, b: Ponto3, c2: Ponto3, d: Ponto3, normal: Ponto3): void => {
+    empurrarTriangulo(m, p, a, b, c2, normal, indicePeca);
+    empurrarTriangulo(m, p, a, c2, d, normal, indicePeca);
+  };
+  const graus = (c.angulo * 180) / Math.PI;
+  const segmentos = Math.max(4, Math.min(128, Math.ceil(graus / 5)));
+  const angulo = c.angulo;
+  for (let i = 0; i < segmentos; i++) {
+    const t0 = (angulo * i) / segmentos;
+    const t1 = (angulo * (i + 1)) / segmentos;
+    const tm = (t0 + t1) / 2;
+    const s = Math.sin(tm);
+    const co = Math.cos(tm);
+    const radial = direcao(s, 0, -co);
+    const oposto: Ponto3 = [-radial[0], -radial[1], -radial[2]];
+    // Faces largas (externa e interna).
+    quad(ponto(t0, 0, h), ponto(t0, L, h), ponto(t1, L, h), ponto(t1, 0, h), radial);
+    quad(ponto(t0, 0, -h), ponto(t0, L, -h), ponto(t1, L, -h), ponto(t1, 0, -h), oposto);
+    // Laterais de largura (v = 0 e v = L).
+    quad(ponto(t0, 0, -h), ponto(t0, 0, h), ponto(t1, 0, h), ponto(t1, 0, -h), direcao(0, -1, 0));
+    quad(ponto(t0, L, -h), ponto(t0, L, h), ponto(t1, L, h), ponto(t1, L, -h), direcao(0, 1, 0));
+  }
+  // Extremidades do arco (topo θ = 0 e θ = A).
+  quad(ponto(0, 0, -h), ponto(0, L, -h), ponto(0, L, h), ponto(0, 0, h), direcao(-1, 0, 0));
+  quad(
+    ponto(angulo, 0, -h),
+    ponto(angulo, L, -h),
+    ponto(angulo, L, h),
+    ponto(angulo, 0, h),
+    direcao(Math.cos(angulo), 0, Math.sin(angulo)),
+  );
+}
+
+/** Acrescenta à malha o prisma de uma peça (ou a peça curva dobrada em arco), com o índice dela na lista de entrada. */
 export function adicionarPeca(m: Malha, p: PecaResolvida, indicePeca: number): void {
+  if (p.curva !== undefined) {
+    adicionarPecaCurva(m, p, indicePeca);
+    return;
+  }
   const pontos = pontosDoPlano(p);
   tampas(m, p, pontos, indicePeca);
   paredes(m, p, pontos, indicePeca);

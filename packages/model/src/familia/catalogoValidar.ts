@@ -64,6 +64,11 @@ function validarChapa(bruto: Record<string, unknown>, id: string, problemas: Pro
 
   const cor = bruto['cor'];
   if (cor !== undefined && !corValida(cor)) problemas.push(problema('cor', 'cor inválida (use "#rrggbb")', ondeDe('chapa', id)));
+
+  const raio = bruto['raioCurvaturaMm'];
+  if (raio !== undefined && (!numeroFinito(raio) || raio <= 0)) {
+    problemas.push(problema('valor', 'raio de curvatura inválido (número maior que 0, em mm)', ondeDe('chapa', id, 'raioCurvaturaMm')));
+  }
 }
 
 function validarFita(bruto: Record<string, unknown>, id: string, problemas: ProblemaCatalogo[]): void {

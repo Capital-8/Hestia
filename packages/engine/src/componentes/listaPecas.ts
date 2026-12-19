@@ -24,6 +24,9 @@ const GRUPOS_FERRAGEM_SET: ReadonlySet<string> = new Set(GRUPOS_FERRAGEM);
 /** O cabideiro da caixaria guarda o vão em `grupo` (para editar o espaço), então é reconhecido pelo id. */
 const ID_CABIDEIRO = /^cx_cabideiro_/;
 
+/** Sobra padrão (mm) de fita por aresta curva, usada quando a peça/lista não informa outra. */
+export const SOBRA_FITA_CURVA_PADRAO_MM = 50;
+
 /**
  * Materiais metálicos que a classificação central (`ehMaterialMetal`, por categoria/id) ainda não reconhece pelo id.
  * Texto normalizado (minúsculas e sem acento): cobre `mat_ferro`, `mat_latao` etc.
@@ -45,6 +48,18 @@ function materialDePeEhMetal(material: string | null): boolean {
 function pecaEhFerragem(p: PecaResolvida): boolean {
   if (GRUPOS_FERRAGEM_SET.has(p.grupo ?? '') || ID_CABIDEIRO.test(p.id)) return true;
   return p.grupo === 'pes' && materialDePeEhMetal(p.material);
+}
+
+/** Dados da peça curva (laminada/MDF flexível) na lista de produção (medidas em mm, ângulo em graus). */
+export interface CurvaNaLista {
+  /** Raio da linha neutra (mm). */
+  raio: number;
+  /** Ângulo total do arco (graus). */
+  angulo: number;
+  /** Desenvolvimento do arco (mm): é o comprimento de produção da peça curva. */
+  arco: number;
+  /** Sobra de fita por aresta curva (mm); `null` = usar a sobra padrão configurada na lista. */
+  sobraFita: number | null;
 }
 
 export interface LinhaLista {
@@ -71,6 +86,8 @@ export interface LinhaLista {
   recortes: number;
   /** Área de UMA peça (m2), com contorno quando há. */
   area: number;
+  /** Dados da peça curva; ausente = peça plana/maciça como antes. */
+  curva?: CurvaNaLista;
   /** Ids das peças originais agrupadas (com repetição quando o id repete). */
   ids: string[];
 }
@@ -217,7 +234,17 @@ function corpoComoPeca(corpo: CorpoResolvido): PecaResolvida | null {
   };
 }
 
-function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly UsinagemChave[]): string {
+function curvaDaLinha(p: PecaResolvida): CurvaNaLista | undefined {
+  if (p.curva === undefined) return undefined;
+  return {
+    raio: paraMilimetros(p.curva.raio),
+    angulo: Math.round(((p.curva.angulo * 180) / Math.PI) * 1e3) / 1e3,
+    arco: paraMilimetros(p.curva.arco),
+    sobraFita: p.curva.sobraFita === undefined ? null : paraMilimetros(p.curva.sobraFita),
+  };
+}
+
+function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly UsinagemChave[], curva: CurvaNaLista | undefined): string {
   return JSON.stringify([
     p.chapa ?? p.material,
     o.espessura,
@@ -230,6 +257,7 @@ function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly Us
     o.fita.l2,
     fitaDosLadosDaPeca(p),
     usinagens,
+    curva ?? null,
   ]);
 }
 
@@ -266,8 +294,9 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
   for (const { p, papel } of daLista) {
     if (p.vazio || pecaEhFerragem(p)) continue;
     const o = orientar(p);
+    const curva = curvaDaLinha(p);
     const usinagens = usinagensParaChave(p.usinagens);
-    const chave = chaveDoGrupo(p, o, usinagens);
+    const chave = chaveDoGrupo(p, o, usinagens, curva);
     const existente = grupos.get(chave);
     if (existente !== undefined) {
       existente.quantidade++;
@@ -276,13 +305,15 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
       continue;
     }
     const contagem = contarUsinagens(p.usinagens);
+    const comprimento = curva !== undefined ? curva.arco : o.comprimento;
+    const larguraMm = curva !== undefined ? paraMilimetros(p.curva!.largura) : o.largura;
     grupos.set(chave, {
       nome: p.nome,
       nomes: [p.nome],
       papel,
       quantidade: 1,
-      comprimento: o.comprimento,
-      largura: o.largura,
+      comprimento,
+      largura: larguraMm,
       espessura: o.espessura,
       chapa: p.chapa,
       material: p.material,
@@ -292,7 +323,8 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
       furos: contagem.furos,
       rasgos: contagem.rasgos,
       recortes: contagem.recortes,
-      area: o.macica ? (o.comprimento * o.largura) / 1e6 : areaFace(p),
+      area: curva !== undefined ? (curva.arco * larguraMm) / 1e6 : o.macica ? (o.comprimento * o.largura) / 1e6 : areaFace(p),
+      ...(curva !== undefined ? { curva } : {}),
       ids: [p.id],
     });
   }
@@ -322,7 +354,7 @@ function compararChapa(
 
 const LADOS: readonly LadoFita[] = ['c1', 'c2', 'l1', 'l2'];
 
-export function resumirLista(linhas: readonly LinhaLista[]): ResumoLista {
+export function resumirLista(linhas: readonly LinhaLista[], opcoes: { sobraFitaMm?: number } = {}): ResumoLista {
   let totalPecas = 0;
   let areaM2 = 0;
   const porChapa = new Map<string, ResumoLista['porChapa'][number]>();
@@ -343,8 +375,10 @@ export function resumirLista(linhas: readonly LinhaLista[]): ResumoLista {
     for (const lado of LADOS) {
       const fita = l.fita[lado];
       if (fita === null) continue;
-      const medida = lado === 'c1' || lado === 'c2' ? l.comprimento : l.largura;
-      fitas.set(fita, (fitas.get(fita) ?? 0) + (l.quantidade * medida) / 1000);
+      const comprimentoLado = lado === 'c1' || lado === 'c2';
+      const medida = comprimentoLado ? l.comprimento : l.largura;
+      const sobra = comprimentoLado && l.curva !== undefined ? (l.curva.sobraFita ?? opcoes.sobraFitaMm ?? SOBRA_FITA_CURVA_PADRAO_MM) : 0;
+      fitas.set(fita, (fitas.get(fita) ?? 0) + (l.quantidade * (medida + sobra)) / 1000);
     }
     usinagens.furos += l.furos * l.quantidade;
     usinagens.rasgos += l.rasgos * l.quantidade;

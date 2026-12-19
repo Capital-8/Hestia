@@ -39,6 +39,20 @@ export interface AcabamentoFaceResolvido {
   giro: 0 | 90 | 180 | 270;
 }
 
+/** Peça curva resolvida (0.3.0, etapa E): medidas em METROS e o ângulo em RADIANOS. */
+export interface CurvaPecaResolvida {
+  /** Raio da linha neutra (m). */
+  raio: number;
+  /** Ângulo total do arco (rad). */
+  angulo: number;
+  /** Largura da tira (m). */
+  largura: number;
+  /** Desenvolvimento do arco: `raio × angulo` (m). */
+  arco: number;
+  /** Sobra de fita por aresta curva (m); ausente = sobra padrão da lista. */
+  sobraFita?: number;
+}
+
 export interface PecaResolvida {
 
   /** Id da peça na família (várias peças repetidas compartilham o id e diferem em `indice`). */
@@ -61,6 +75,8 @@ export interface PecaResolvida {
   contorno: number[] | null;
   /** Inclinação da chapa em RADIANOS em torno do eixo `u` na borda `v = 0` (ver `Peca.inclinacao`); ausente = reta. */
   inclinacao?: number;
+  /** Peça laminada/MDF flexível dobrada em arco (`Peca.curva`); ausente = peça plana. */
+  curva?: CurvaPecaResolvida;
   /** Id de material do projeto ou id de chapa já resolvido (valor do parâmetro). Aparência visual da peça. */
   material: string | null;
   /** Chapa de PRODUÇÃO (0.2.9). `null` = peça de material livre, como antes. */
