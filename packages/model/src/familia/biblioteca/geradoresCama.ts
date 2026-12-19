@@ -1,5 +1,7 @@
 import type { Familia, Parametro, Peca } from '../tipos.ts';
 import type { Corpo } from '../tiposCorpo.ts';
+import type { MalhaControle } from '../malhaEditavel.ts';
+import { COLCHA_EXTRA_TOPO_DOBRA_MM, COLCHA_EXTRA_TOPO_MM, COLCHA_MARGEM_MM, simularColcha, simularTravesseiro } from '../estofadoSimulacao.ts';
 import { bloco, nova, placaY } from './novosApoio.ts';
 import { botao, caixa, cilindro, pernaConica, pernaQuadrada, placaInclinada } from './geradoresFormas.ts';
 import { ALGODAO, CAMURCA, CHENILLE, acabamento, alca, comCorposNo3d, OPCOES_ESTRUTURA, angulo, calc, comVeio, estofado, MADEIRA, medida, METAL, numero, opcao, simNao, veio } from './geradoresApoio.ts';
@@ -16,6 +18,45 @@ const CABECEIRAS: ReadonlyArray<readonly [string, string]> = [['estofada', 'Esto
 const PES_CAMA: ReadonlyArray<readonly [string, string]> = [['palito', 'Palito'], ['quadrado', 'Quadrado'], ['embutido', 'Embutido']];
 const COSTURAS: ReadonlyArray<readonly [string, string]> = [['nenhuma', 'Nenhuma'], ['pesponto', 'Pesponto'], ['vivo', 'Vivo']];
 
+const MALHA_TRAVESSEIRO = simularTravesseiro({
+  larguraM: 0.65, profundidadeM: 0.4, alturaM: 0.13, espessuraBordaM: 0.04, pressaoM: 0.09,
+  vincos: 1, semente: 1, limiteTriangulos: 3000,
+});
+const MALHA_COLCHA = simularColcha({
+  larguraM: 1.38, profundidadeM: 1.88, alturaColchaoM: 0.25, quedaM: 0.3,
+  dobraCabeca: false, semente: 0, limiteTriangulos: 4000,
+});
+const MALHA_COLCHA_DOBRADA = simularColcha({
+  larguraM: 1.38, profundidadeM: 1.88, alturaColchaoM: 0.25, quedaM: 0.3,
+  dobraCabeca: true, semente: 5, limiteTriangulos: 4000,
+});
+
+/** Corpo de malha editável congelada (gerador de travesseiro/colcha): medidas podem ser fórmulas; vértices normalizados. */
+function corpoSimulado(
+  id: string,
+  nome: string,
+  medidas: { largura: string; profundidade: string; altura: string },
+  malha: MalhaControle,
+  extra: Partial<Omit<Corpo, 'id' | 'nome' | 'forma'>> = {},
+): Corpo {
+  return {
+    id,
+    nome,
+    papel: 'estofado',
+    quadro: { origem: ['0', '0', '0'] },
+    forma: {
+      tipo: 'malhaEditavel',
+      largura: medidas.largura,
+      profundidade: medidas.profundidade,
+      altura: medidas.altura,
+      vertices: malha.vertices,
+      faces: malha.faces,
+    },
+    material: 'mat_estofado',
+    ...extra,
+  };
+}
+
 
 function parametrosCama(): Parametro[] {
   return [
@@ -29,6 +70,9 @@ function parametrosCama(): Parametro[] {
     opcao('pes', 'Pés', 'palito', PES_CAMA),
     simNao('bau', 'Baú sob a base', false),
     simNao('travesseiros', 'Travesseiros', true),
+    simNao('colcha', 'Colcha sobre a cama', false),
+    simNao('dobraColcha', 'Dobra da colcha na cabeceira', true),
+    acabamento('acabColcha', 'Colcha', CAMURCA),
     acabamento('acab', 'Cabeceira e base (estofado)', CHENILLE),
     acabamento('acabColchao', 'Colchão', ALGODAO),
     simNao('lencol', 'Lençol sobre o colchão', true),
@@ -133,17 +177,36 @@ function corposCama(): Corpo[] {
     // Dobra do lençol (virada para baixo perto da cabeceira): faixa arredondada sobre o pano.
     caixa('lencolDobra', 'Edredom (dobra sobre o lençol)', 'L / 2', 'pMat - 30 - 130', 'zTopC + 1', 'L - 20 - 40', '260', '16', '8', '7', 'acabManta', { quando: 'lencol && dobraLencol' }),
     // Travesseiros: inclinados, com a borda de baixo afundada no colchão e o alto encostado na cabeceira, dentro da largura.
-    estofado('travesseiro', 'Travesseiro', {
-      largura: 'wTrav', profundidade: '400', altura: '130', fofo: '1', costura: 'false', travesseiro: '1',
-    }, { larguraM: 0.65, profundidadeM: 0.4, alturaM: 0.13, fofo: 1, costura: false, travesseiro: true }, {
+    corpoSimulado('travesseiro', 'Travesseiro', { largura: 'wTrav', profundidade: '400', altura: '130' }, MALHA_TRAVESSEIRO, {
       material: 'acabTrav', quando: 'travesseiros', repetir: 'nTrav',
       quadro: {
         origem: [
           'L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2',
-          'P - (A - (zApoio - 22 + 400 * sin(62) + 65 * cos(62))) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira) - 400 * cos(62) + 65 * sin(62) - 32',
-          'zApoio - 22',
+          'P - (A - (zApoio - 22 + 400 * sin(62) + 65 * cos(62))) * tan(inclinacaoCabeceira) - espCab / cos(inclinacaoCabeceira) - 400 * cos(62) + 65 * sin(62) - 90',
+          'zApoio',
         ],
         rotacao: ['62', '0', '0'],
+      },
+    }),
+    // Colcha sobre o colchão: malha congelada do gerador (lisa ou com a dobra da cabeceira).
+    corpoSimulado('colchaLisa', 'Colcha sobre o colchão', {
+      largura: `(L - 20) + ${2 * COLCHA_MARGEM_MM}`,
+      profundidade: `pMat + ${2 * COLCHA_MARGEM_MM}`,
+      altura: `hColchao + ${COLCHA_EXTRA_TOPO_MM}`,
+    }, MALHA_COLCHA, {
+      material: 'acabColcha', quando: 'colcha && !dobraColcha',
+      quadro: {
+        origem: [`10 - ${COLCHA_MARGEM_MM}`, `-${COLCHA_MARGEM_MM}`, 'zColchao + (lencol ? 6 : 0)'],
+      },
+    }),
+    corpoSimulado('colchaDobrada', 'Colcha dobrada sobre o colchão', {
+      largura: `(L - 20) + ${2 * COLCHA_MARGEM_MM}`,
+      profundidade: `pMat + ${2 * COLCHA_MARGEM_MM}`,
+      altura: `hColchao + ${COLCHA_EXTRA_TOPO_DOBRA_MM}`,
+    }, MALHA_COLCHA_DOBRADA, {
+      material: 'acabColcha', quando: 'colcha && dobraColcha',
+      quadro: {
+        origem: [`10 - ${COLCHA_MARGEM_MM}`, `-${COLCHA_MARGEM_MM}`, 'zColchao + (lencol ? 6 : 0)'],
       },
     }),
     // Duas almofadas decorativas apoiadas sobre o edredom, na frente dos travesseiros, de outro tecido.
@@ -209,7 +272,15 @@ function parametrosColchao(): Parametro[] {
     opcao('costura', 'Costura', 'vivo', COSTURAS),
     acabamento('acab', 'Tecido', ALGODAO),
     numero('fofo', 'Fofura', 0.35, 0, 1, 0.05),
+    simNao('travesseiros', 'Travesseiros', false),
+    simNao('colcha', 'Colcha sobre o colchão', false),
+    simNao('dobraColcha', 'Dobra da colcha na cabeceira', true),
+    acabamento('acabTrav', 'Travesseiros', ALGODAO),
+    acabamento('acabColcha', 'Colcha', CAMURCA),
     calc('raioBorda', 'Raio da borda', 'bordaArredondada ? min(80, A / 2) : 0'),
+    calc('nTrav', 'Número de travesseiros', 'L > 1100 ? 2 : 1'),
+    calc('wTrav', 'Largura do travesseiro', 'min(650, (L - 120 - 30 * (nTrav - 1)) / nTrav)'),
+    calc('dTrav', 'Profundidade do travesseiro', 'min(400, P * 0.25)'),
   ];
 }
 
@@ -222,6 +293,32 @@ export const FAMILIA_GERADOR_COLCHAO: Familia = comCorposNo3d(nova({
   pecas: [bloco('nucleo', 'Núcleo do colchão', '0', '0', '0', 'L', 'P', 'A', 'acab', { papel: 'base' })],
   corpos: [
     ...partesColchao('colchaoEstofado', 'Colchão estofado', '0', '0', '0', 'L', 'P', 'A', 'bordaArredondada ? 50 : 8', 'costura != "nenhuma"', { larguraM: 1.38, profundidadeM: 1.88, alturaM: 0.25 }),
+    corpoSimulado('travesseiro', 'Travesseiro', { largura: 'wTrav', profundidade: 'dTrav', altura: '130' }, MALHA_TRAVESSEIRO, {
+      material: 'acabTrav', quando: 'travesseiros', repetir: 'nTrav',
+      quadro: {
+        origem: [
+          'L / 2 + (i - (nTrav + 1) / 2) * (wTrav + 30) - wTrav / 2',
+          'P - dTrav - 80',
+          `A + (colcha ? ${COLCHA_EXTRA_TOPO_MM} : 0)`,
+        ],
+      },
+    }),
+    corpoSimulado('colchaLisa', 'Colcha sobre o colchão', {
+      largura: `L + ${2 * COLCHA_MARGEM_MM}`,
+      profundidade: `P + ${2 * COLCHA_MARGEM_MM}`,
+      altura: `A + ${COLCHA_EXTRA_TOPO_MM}`,
+    }, MALHA_COLCHA, {
+      material: 'acabColcha', quando: 'colcha && !dobraColcha',
+      quadro: { origem: [`-${COLCHA_MARGEM_MM}`, `-${COLCHA_MARGEM_MM}`, '0'] },
+    }),
+    corpoSimulado('colchaDobrada', 'Colcha dobrada sobre o colchão', {
+      largura: `L + ${2 * COLCHA_MARGEM_MM}`,
+      profundidade: `P + ${2 * COLCHA_MARGEM_MM}`,
+      altura: `A + ${COLCHA_EXTRA_TOPO_DOBRA_MM}`,
+    }, MALHA_COLCHA_DOBRADA, {
+      material: 'acabColcha', quando: 'colcha && dobraColcha',
+      quadro: { origem: [`-${COLCHA_MARGEM_MM}`, `-${COLCHA_MARGEM_MM}`, '0'] },
+    }),
   ],
   alcas: [alca('alcaFofoColchao', 'fofo', ['L / 2', 'P / 2', 'A + 20'], 'z', 0.5, { passo: 0.05 })],
   ferragens: [],

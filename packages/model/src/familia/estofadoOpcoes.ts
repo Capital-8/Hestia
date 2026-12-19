@@ -9,9 +9,25 @@ import type { ContornoEstofado } from './estofadoContorno.ts';
 export interface OpcoesEstofadoInflar {
   /** Contorno da planta: retângulo de cantos arredondados ou círculo/elipse. */
   contorno: ContornoEstofado;
+  /** Simulação de tecido (0.3.0): travesseiro ou colcha; ausente = almofada inflada. */
+  simulacao?: 'travesseiro' | 'colcha';
+  /** Semente determinística das dobras/amassados da simulação. */
+  semente?: number;
+  /** Limite de triângulos da malha gerada pela simulação. */
+  limiteTriangulos?: number;
+  /** Comprimento de tecido que cai nas laterais da colcha, em metros. */
+  quedaM?: number;
+  /** Colcha: dobra virada sobre o topo junto à cabeceira. */
+  dobraCabeca?: boolean;
+  /** Colcha: altura da caixa do colchão, em metros (ausente = espessura + pressões). */
+  alturaColchaoM?: number;
+  /** Travesseiro: um ou dois vincos de amassado. */
+  vincos?: number;
   /** Medidas externas em metros. */
   larguraM: number;
   profundidadeM: number;
+  /** Altura externa total do travesseiro (m); ausente = espessura da borda + pressões. */
+  alturaM?: number;
   /** Espessura da borda (faixa lateral entre a costura de baixo e a de cima), em metros. */
   espessuraBordaM: number;
   /** Quanto o topo estufa no centro, em metros (0 = topo reto). */
@@ -73,8 +89,16 @@ const GOMO_MAX_DIVISOES = 24;
 
 export interface MedidasNormalizadas {
   contorno: ContornoEstofado;
+  simulacao: 'nenhuma' | 'travesseiro' | 'colcha';
+  semente: number;
+  limiteTriangulos: number;
+  quedaM: number;
+  dobraCabeca: boolean;
+  alturaColchaoM: number;
+  vincos: number;
   larguraM: number;
   profundidadeM: number;
+  alturaM: number;
   espessuraBordaM: number;
   pressaoM: number;
   pressaoBaseM: number;
@@ -118,7 +142,8 @@ export function normalizar(o: OpcoesEstofadoInflar): MedidasNormalizadas {
   const divisoes = Math.min(DIVISOES_MAX, Math.max(DIVISOES_MIN, bruto));
   const raioPadrao = Math.min(larguraM, profundidadeM) * 0.15;
   const raioCantoM = Math.min(Math.min(larguraM, profundidadeM) / 2, Math.max(0, numero(o.raioCantoM, raioPadrao)));
-  const altura = espessuraBordaM + pressaoM + pressaoBaseM;
+  const alturaBase = espessuraBordaM + pressaoM + pressaoBaseM;
+  const altura = Math.max(MIN_M, numero(o.alturaM, alturaBase));
   const dimensaoMin = Math.min(larguraM, profundidadeM, altura);
   const vivoDiametroM = Math.min(Math.max(0.0005, numero(o.vivoDiametroM, 0.006)), dimensaoMin * 0.35);
   const limiteSulco = Math.min(altura * 0.45, Math.max(0, espessuraBordaM * 0.45));
@@ -133,10 +158,22 @@ export function normalizar(o: OpcoesEstofadoInflar): MedidasNormalizadas {
   const raioCapitoneMax = Math.max(MIN_M * 0.5, Math.max(Math.min(larguraM, profundidadeM), Math.min(larguraM, altura)) * 0.5);
   const capitoneRaioM = Math.min(raioCapitoneMax, Math.max(MIN_M * 0.5, numero(o.capitoneRaioM, 0.06)));
   const texto = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
+  const simulacao = o.simulacao === 'travesseiro' || o.simulacao === 'colcha' ? o.simulacao : 'nenhuma';
+  const alturaColchaoM = Math.max(MIN_M, numero(o.alturaColchaoM, altura));
+  const limiteTriangulos = Math.max(32, Math.min(8000, Math.floor(numero(o.limiteTriangulos, 6000))));
+  const quedaM = Math.max(0, Math.min(alturaColchaoM, numero(o.quedaM, Math.min(0.3, alturaColchaoM))));
   return {
     contorno: o.contorno === 'circulo' ? 'circulo' : 'retangulo',
+    simulacao,
+    semente: Math.floor(numero(o.semente, 0)),
+    limiteTriangulos,
+    quedaM,
+    dobraCabeca: o.dobraCabeca === true,
+    alturaColchaoM,
+    vincos: Math.min(2, Math.max(1, Math.floor(numero(o.vincos, 1)))),
     larguraM,
     profundidadeM,
+    alturaM: altura,
     espessuraBordaM,
     pressaoM,
     pressaoBaseM,

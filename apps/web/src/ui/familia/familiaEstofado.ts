@@ -7,8 +7,21 @@ import { useFamilia } from './familiaStore.ts';
  * corpo congelado num único passo de desfazer. O resultado é uma malha editável comum; nada é re-simulado depois.
  */
 
+export type SimulacaoEstofadoPainel = 'nenhuma' | 'travesseiro' | 'colcha';
+
 export interface ParametrosEstofado {
   contorno: ContornoEstofado;
+  /** Simulação de tecido (0.3.0): travesseiro ou colcha; 'nenhuma' = almofada inflada. */
+  simulacao: SimulacaoEstofadoPainel;
+  semente: number;
+  limiteTriangulos: number;
+  /** Queda do tecido nas laterais da colcha, em cm. */
+  quedaCm: number;
+  dobraCabeca: boolean;
+  /** Altura da caixa do colchão coberta pela colcha, em mm. */
+  alturaColchaoMm: number;
+  /** Um ou dois vincos do travesseiro. */
+  vincos: number;
   larguraMm: number;
   profundidadeMm: number;
   espessuraBordaMm: number;
@@ -42,7 +55,7 @@ export interface ParametrosEstofado {
   capitoneBotaoMaterial?: string;
 }
 
-export type PresetEstofadoId = 'assento' | 'encosto' | 'travesseiro' | 'colchao' | 'pufe' | 'cabeceiraCapitone' | 'assentoCapitone';
+export type PresetEstofadoId = 'assento' | 'encosto' | 'travesseiro' | 'colchao' | 'pufe' | 'cabeceiraCapitone' | 'assentoCapitone' | 'travesseiroMacio' | 'travesseiroFirme' | 'colchaLisa' | 'colchaDobrada';
 
 export interface PresetEstofado {
   id: PresetEstofadoId;
@@ -62,6 +75,16 @@ const CAPITONE_DESLIGADO = {
   capitoneBotoes: true,
 };
 
+const SIMULACAO_DESLIGADA = {
+  simulacao: 'nenhuma' as const,
+  semente: 0,
+  limiteTriangulos: 6000,
+  quedaCm: 30,
+  dobraCabeca: false,
+  alturaColchaoMm: 250,
+  vincos: 1,
+};
+
 /** Valores típicos de mercado (conferir): medidas em mm, ângulos e razões sem unidade. */
 export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
   {
@@ -70,7 +93,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 500, profundidadeMm: 500, espessuraBordaMm: 120, pressaoMm: 60, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
-      ...CAPITONE_DESLIGADO,
+      ...CAPITONE_DESLIGADO, ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -79,7 +102,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 500, profundidadeMm: 420, espessuraBordaMm: 140, pressaoMm: 50, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 3, gomosProfundidadeMm: 8, pesponto: false, pespontoPassoMm: 10,
-      ...CAPITONE_DESLIGADO,
+      ...CAPITONE_DESLIGADO, ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -88,7 +111,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 700, profundidadeMm: 450, espessuraBordaMm: 140, pressaoMm: 70, pressaoBaseMm: 70, vincoBorda: 0.5, divisoes: 12, raioCantoMm: 90,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
-      ...CAPITONE_DESLIGADO,
+      ...CAPITONE_DESLIGADO, ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -97,7 +120,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'retangulo', larguraMm: 1380, profundidadeMm: 1880, espessuraBordaMm: 240, pressaoMm: 40, pressaoBaseMm: 0, vincoBorda: 0.7, divisoes: 14, raioCantoMm: 80,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 4, gomosComprimento: 0, gomosLargura: 3, gomosProfundidadeMm: 8, pesponto: true, pespontoPassoMm: 12,
-      ...CAPITONE_DESLIGADO,
+      ...CAPITONE_DESLIGADO, ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -106,7 +129,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
     parametros: {
       contorno: 'circulo', larguraMm: 600, profundidadeMm: 600, espessuraBordaMm: 320, pressaoMm: 40, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 16, raioCantoMm: 0,
       vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
-      ...CAPITONE_DESLIGADO,
+      ...CAPITONE_DESLIGADO, ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -116,6 +139,7 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
       contorno: 'retangulo', larguraMm: 1200, profundidadeMm: 100, espessuraBordaMm: 800, pressaoMm: 0, pressaoBaseMm: 0, vincoBorda: 0.6, divisoes: 14, raioCantoMm: 30,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
       capitone: true, capitoneFace: 'frente', capitonePadrao: 'losango', capitoneLinhas: 4, capitoneColunas: 4, capitoneMargemMm: 140, capitonePuxaoMm: 35, capitoneRaioMm: 120, capitoneBotoes: true,
+      ...SIMULACAO_DESLIGADA,
     },
   },
   {
@@ -125,6 +149,51 @@ export const PRESETS_ESTOFADO: readonly PresetEstofado[] = [
       contorno: 'retangulo', larguraMm: 500, profundidadeMm: 500, espessuraBordaMm: 120, pressaoMm: 60, pressaoBaseMm: 0, vincoBorda: 0.8, divisoes: 12, raioCantoMm: 60,
       vivo: false, vivoDiametroMm: 6, costuraRebaixada: true, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
       capitone: true, capitoneFace: 'topo', capitonePadrao: 'alinhado', capitoneLinhas: 2, capitoneColunas: 3, capitoneMargemMm: 80, capitonePuxaoMm: 18, capitoneRaioMm: 90, capitoneBotoes: true,
+      ...SIMULACAO_DESLIGADA,
+    },
+  },
+  {
+    id: 'travesseiroMacio',
+    rotulo: 'fam_est_preset_travesseiro_macio',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 650, profundidadeMm: 400, espessuraBordaMm: 30, pressaoMm: 100, pressaoBaseMm: 0, vincoBorda: 0.4, divisoes: 12, raioCantoMm: 60,
+      vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
+      ...SIMULACAO_DESLIGADA,
+      simulacao: 'travesseiro', semente: 3, limiteTriangulos: 2000, vincos: 2,
+    },
+  },
+  {
+    id: 'travesseiroFirme',
+    rotulo: 'fam_est_preset_travesseiro_firme',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 700, profundidadeMm: 450, espessuraBordaMm: 45, pressaoMm: 85, pressaoBaseMm: 0, vincoBorda: 0.5, divisoes: 12, raioCantoMm: 60,
+      vivo: true, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
+      ...SIMULACAO_DESLIGADA,
+      simulacao: 'travesseiro', semente: 7, limiteTriangulos: 1800, vincos: 1,
+    },
+  },
+  {
+    id: 'colchaLisa',
+    rotulo: 'fam_est_preset_colcha_lisa',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 1380, profundidadeMm: 1880, espessuraBordaMm: 250, pressaoMm: 0, pressaoBaseMm: 0, vincoBorda: 0, divisoes: 14, raioCantoMm: 80,
+      vivo: false, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
+      ...SIMULACAO_DESLIGADA,
+      simulacao: 'colcha', semente: 0, limiteTriangulos: 4000, quedaCm: 30, dobraCabeca: false, alturaColchaoMm: 250,
+    },
+  },
+  {
+    id: 'colchaDobrada',
+    rotulo: 'fam_est_preset_colcha_dobrada',
+    parametros: {
+      contorno: 'retangulo', larguraMm: 1380, profundidadeMm: 1880, espessuraBordaMm: 250, pressaoMm: 0, pressaoBaseMm: 0, vincoBorda: 0, divisoes: 14, raioCantoMm: 80,
+      vivo: false, vivoDiametroMm: 6, costuraRebaixada: false, costuraRebaixadaMm: 3, gomosComprimento: 0, gomosLargura: 0, gomosProfundidadeMm: 6, pesponto: false, pespontoPassoMm: 10,
+      ...CAPITONE_DESLIGADO,
+      ...SIMULACAO_DESLIGADA,
+      simulacao: 'colcha', semente: 5, limiteTriangulos: 4000, quedaCm: 35, dobraCabeca: true, alturaColchaoMm: 250,
     },
   },
 ];
@@ -146,8 +215,23 @@ export function opcoesDeEstofado(p: ParametrosEstofado): OpcoesEstofadoInflar {
   const gomosLargura = gomosDe(p.gomosLargura);
   const temGomos = (gomosComprimento >= 2 || gomosLargura >= 2) && p.gomosProfundidadeMm > 0;
   const botaoMaterial = p.capitoneBotaoMaterial?.trim() ?? '';
+  const simulacao = p.simulacao === 'travesseiro' || p.simulacao === 'colcha' ? p.simulacao : undefined;
   return {
     contorno: p.contorno,
+    ...(simulacao !== undefined
+      ? {
+          simulacao,
+          semente: Number.isFinite(p.semente) ? Math.floor(p.semente) : 0,
+          limiteTriangulos: Number.isFinite(p.limiteTriangulos) ? Math.max(32, Math.min(8000, Math.floor(p.limiteTriangulos))) : 6000,
+          ...(simulacao === 'colcha'
+            ? {
+                quedaM: Math.max(0, Number.isFinite(p.quedaCm) ? p.quedaCm : 30) / 100,
+                dobraCabeca: p.dobraCabeca === true,
+                alturaColchaoM: Math.max(0.001, Number.isFinite(p.alturaColchaoMm) ? p.alturaColchaoMm : 250) / 1000,
+              }
+            : { vincos: p.vincos === 2 ? 2 : 1 }),
+        }
+      : {}),
     larguraM: p.larguraMm / 1000,
     profundidadeM: p.profundidadeMm / 1000,
     espessuraBordaM: p.espessuraBordaMm / 1000,
