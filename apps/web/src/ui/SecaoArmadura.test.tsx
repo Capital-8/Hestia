@@ -27,6 +27,7 @@ import {
   substituirRegra,
   type TipoArmaduraUI,
 } from './SecaoArmadura.tsx';
+import { facesDaRegra } from './ArmaduraPrevia.tsx';
 
 const TIPOS: readonly TipoArmaduraUI[] = ['column', 'beam', 'footing', 'wall', 'floor', 'slab'];
 
@@ -222,6 +223,57 @@ describe('SecaoArmadura: renderização', () => {
     expect(html).toContain('arm-vazio');
     expect(html).not.toContain('arm-card');
     expect(html).not.toContain('arm-resumo-rodape');
+  });
+
+  it('faces oferecidas por tipo e papel incluem as 4 faces/cantos do pilar e laterais da pele na viga', () => {
+    expect(facesDaRegra('column', 'longitudinal')).toEqual(['A', 'B', 'C', 'D', 'cantos', 'ambas']);
+    expect(facesDaRegra('beam', 'longitudinal')).toEqual(['superior', 'inferior', 'ambas']);
+    expect(facesDaRegra('beam', 'pele')).toEqual(['laterais', 'lateralA', 'lateralB']);
+    expect(facesDaRegra('wall', 'malha')).toContain('A');
+    expect(facesDaRegra('slab', 'malha')).toEqual(['inferior', 'superior', 'ambas']);
+  });
+
+  it('editor interativo: prévia clicável, faces/camadas e bitola em chips, presets com miniatura e avançado', () => {
+    const regras: ArmaduraDef[] = [
+      { papel: 'longitudinal', direcao: 'vertical', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+      { papel: 'longitudinal', direcao: 'vertical', face: 'C', bitolaMm: 16, quantidade: 2, camada: 1 },
+      { papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, espacamentoCm: 15 },
+    ];
+    const html = renderToStaticMarkup(
+      createElement(SecaoArmadura, { tipo: 'column', regras, onChange: () => {}, idPrefix: 'ui' }),
+    );
+    expect(html).toContain('arm-layout');
+    expect(html).toContain('arm-previa');
+    expect(html).toContain('arm-previa-svg');
+    expect(html).toContain('arm-preset-card');
+    expect(html).toContain('arm-mini');
+    expect(html).toContain('arm-bitola-opcoes');
+    expect(html).toContain('arm-stepper');
+    expect(html).toContain('arm-avancado');
+    expect(html).toContain('arm-previa-faces');
+    expect(html).toContain('arm-previa-camadas');
+    expect(html).toContain(t('pt', 'arm_face_C'));
+    expect(html).toContain(t('pt', 'arm_face_D'));
+    expect(html).toContain(t('pt', 'arm_face_cantos'));
+    // Apenas a regra selecionada (a primeira) abre os campos; as demais ficam compactas.
+    expect(html).toContain('id="ui-0-bitola"');
+    expect(html).not.toContain('id="ui-1-bitola"');
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('aria-expanded="false"');
+    // O desenho e as faces são alvos interativos (role=button).
+    expect(html).toContain('role="button"');
+    // Viga com pele mostra as faces laterais.
+    const viga = renderToStaticMarkup(
+      createElement(SecaoArmadura, {
+        tipo: 'beam',
+        regras: [{ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6, espacamentoCm: 15 }] as ArmaduraDef[],
+        onChange: () => {},
+        idPrefix: 'vb',
+      }),
+    );
+    expect(viga).toContain(t('pt', 'arm_face_laterais'));
+    expect(viga).toContain(t('pt', 'arm_face_lateralA'));
+    expect(viga).toContain(t('pt', 'arm_face_lateralB'));
   });
 
   it('com regras mostra cartão, resumo no rodapé, campos com labels e erros inline quando inválida', () => {

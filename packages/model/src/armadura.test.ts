@@ -72,6 +72,15 @@ const cruzarPlano = (pontos: readonly [number, number, number][], axisIndex: 0 |
 const distanciaEntre = (a: [number, number, number], b: [number, number, number]): number =>
   Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+const facePts = (
+  barras: readonly ArmaduraBarra[],
+  face: string,
+  camada: number | undefined,
+): Array<[number, number, number]> =>
+  barras
+    .filter((b) => b.face === face && (camada === undefined || b.camada === camada))
+    .map((b) => cruzarPlano(b.pontos, 2, 1.5));
+
 describe('armadura: validação, normalização e peso do aço', () => {
   it('pesoAcoKgPorMetro usa 7850 kg/m³ (Ø10 ≈ 0,617 kg/m)', () => {
     expect(pesoAcoKgPorMetro(10)).toBeCloseTo(0.616537, 5);
@@ -109,6 +118,12 @@ describe('armadura: validação, normalização e peso do aço', () => {
     expect(validarArmadura([{ ...boa, camada: -1 }]).join(' ')).toContain('camada');
     expect(validarArmadura([{ ...boa, camada: 1.5 }]).join(' ')).toContain('camada');
     expect(validarArmadura([{ ...boa, camada: ARMADURA_LIMITS.camadaMax + 1 }]).join(' ')).toContain('camada');
+    expect(validarArmadura([{ ...boa, folgaCamadaMm: 0 }])).toEqual([]);
+    expect(validarArmadura([{ ...boa, folgaCamadaMm: -1 }]).join(' ')).toContain('folgaCamadaMm');
+    expect(validarArmadura([{ ...boa, folgaCamadaMm: ARMADURA_LIMITS.folgaCamadaMaxMm + 1 }]).join(' ')).toContain('folgaCamadaMm');
+    for (const face of ['C', 'D', 'cantos', 'lateralA', 'lateralB', 'laterais'] as const) {
+      expect(validarArmadura([{ ...boa, face }])).toEqual([]);
+    }
   });
 
   it('normalizarArmadura aplica padrões e lança erro legível em lista inválida', () => {
@@ -742,14 +757,20 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
       const q = cruzarPlano(b.pontos, 2, 1.5);
       expect(q[0]).toBeCloseTo(xB, 9);
     }
-    // Três alturas distintas em cada face (pontas + meio), sem barras coincidentes.
+    // Três alturas distintas em cada face (pontas + meio), recuadas dos cantos arredondados do estribo.
     const ysA = faceA.map((b) => cruzarPlano(b.pontos, 2, 1.5)[1]).sort((a, b) => a - b);
     const ysB = faceB.map((b) => cruzarPlano(b.pontos, 2, 1.5)[1]).sort((a, b) => a - b);
-    for (const ys of [ysA, ysB]) {
-      expect(ys[0]).toBeCloseTo(-(0.2 - cover - estD - 0.0125 / 2 - (2.5 * estD - estD / 2 - 0.0125 / 2)), 2);
-      expect(ys[1]).toBeCloseTo(0, 9);
-      expect(ys[2]).toBeCloseTo(-ys[0]!, 9);
-    }
+    const Rst = 2.5 * estD;
+    const Cy = 0.2 - cover - estD / 2 - Rst;
+    const maxRad = Math.max(0.0125 / 2, 0.016 / 2);
+    const recuoA = 0.0125 / 2 + maxRad + 0.002;
+    const recuoB = 0.016 / 2 + maxRad + 0.002;
+    expect(ysA[0]).toBeCloseTo(-(Cy - recuoA), 9);
+    expect(ysA[1]).toBeCloseTo(0, 9);
+    expect(ysA[2]).toBeCloseTo(-ysA[0]!, 9);
+    expect(ysB[0]).toBeCloseTo(-(Cy - recuoB), 9);
+    expect(ysB[1]).toBeCloseTo(0, 9);
+    expect(ysB[2]).toBeCloseTo(-ysB[0]!, 9);
     for (let i = 0; i < pts.length; i++) {
       conferirBarra(longs[i]!);
       for (let j = i + 1; j < pts.length; j++) {
@@ -760,8 +781,8 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
     const tipoDup = {
       ...tipo,
       armadura: [
-        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3 },
-        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3, camada: 0 },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3, camada: 0 },
         { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 },
       ] as ArmaduraDef[],
     };
@@ -769,6 +790,97 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
     const dup = gerarArmaduraEstrutural(p, col, tipoDup);
     expect(dup.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(3);
     expect(dup.avisos.join(' ')).toMatch(/sobreposição com outra regra/);
+  });
+
+  it('pilar: 4 faces A/B/C/D, cantos e camadas explícitas sem sobreposição', () => {
+    const p = createEmptyProject();
+    const regras: ArmaduraDef[] = [
+      { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 2, camada: 0 },
+      { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 1 },
+      { papel: 'longitudinal', face: 'B', bitolaMm: 12.5, quantidade: 2 },
+      { papel: 'longitudinal', face: 'C', bitolaMm: 12.5, quantidade: 2 },
+      { papel: 'longitudinal', face: 'D', bitolaMm: 12.5, quantidade: 1 },
+      { papel: 'longitudinal', face: 'cantos', bitolaMm: 16, quantidade: 4 },
+      { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 },
+    ];
+    const tipo = { ...p.columnTypes!['ct_conc_20x40']!, armadura: regras };
+    p.columnTypes!['ct_conc_20x40'] = tipo;
+    const col = { ...makeColumn({ id: 'c4', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    p.elements.c4 = col;
+    const r = gerarArmaduraEstrutural(p, col, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longs).toHaveLength(13);
+    expect(longs.filter((b) => b.face === 'A' && b.camada === 0)).toHaveLength(2);
+    expect(longs.filter((b) => b.face === 'A' && b.camada === 1)).toHaveLength(2);
+    expect(longs.filter((b) => b.face === 'B')).toHaveLength(2);
+    expect(longs.filter((b) => b.face === 'C')).toHaveLength(2);
+    expect(longs.filter((b) => b.face === 'D')).toHaveLength(1);
+    expect(longs.filter((b) => b.face === 'cantos')).toHaveLength(4);
+    const pts = longs.map((b) => cruzarPlano(b.pontos, 2, 1.5));
+    for (let i = 0; i < longs.length; i++) {
+      conferirBarra(longs[i]!);
+      const pt = pts[i]!;
+      expect(0.1 - Math.abs(pt[0])).toBeGreaterThanOrEqual(0.025 + longs[i]!.raioM! - 1e-6);
+      expect(0.2 - Math.abs(pt[1])).toBeGreaterThanOrEqual(0.025 + longs[i]!.raioM! - 1e-6);
+      for (let j = i + 1; j < longs.length; j++) {
+        expect(distanciaEntre(pt, pts[j]!)).toBeGreaterThan(longs[i]!.raioM! + longs[j]!.raioM! + 0.001);
+      }
+    }
+    // Camada 1 da face A fica mais interna que a camada 0 (Ø12,5 + folga 10 mm + raio Ø10).
+    const xA0 = Math.abs(facePts(longs, 'A', 0)[0]![0]);
+    const xA1 = Math.abs(facePts(longs, 'A', 1)[0]![0]);
+    expect(xA0 - xA1).toBeCloseTo(0.0125 + 0.01 + 0.01 / 2 - 0.0125 / 2, 9);
+    // C/D ficam nas faces y = ±(profundidade/2 - ...), distintos das faces A/B.
+    expect(facePts(longs, 'C', undefined).every((q) => q[1] < 0)).toBe(true);
+    expect(facePts(longs, 'D', undefined).every((q) => q[1] > 0)).toBe(true);
+  });
+
+  it('viga: camadas explícitas (inferior/superior) e armadura de pele nas duas laterais', () => {
+    const p = createEmptyProject();
+    const regras: ArmaduraDef[] = [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2, camada: 0 },
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 12.5, quantidade: 2, camada: 1 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 10, quantidade: 2, camada: 0 },
+      { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 },
+      { papel: 'pele', bitolaMm: 6, espacamentoCm: 15, face: 'laterais' },
+    ];
+    const tipo = { ...p.beamTypes!['bt_conc_15x40']!, armadura: regras };
+    p.beamTypes!['bt_conc_15x40'] = tipo;
+    const beam = { ...makeBeam({ id: 'bl', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 1 };
+    p.elements.bl = beam;
+    const r = gerarArmaduraEstrutural(p, beam, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longs).toHaveLength(6);
+    const inf0 = longs.filter((b) => b.face === 'inferior' && b.camada === 0);
+    const inf1 = longs.filter((b) => b.face === 'inferior' && b.camada === 1);
+    const sup0 = longs.filter((b) => b.face === 'superior' && b.camada === 0);
+    expect(inf0).toHaveLength(2);
+    expect(inf1).toHaveLength(2);
+    expect(sup0).toHaveLength(2);
+    const zInf0 = cruzarPlano(inf0[0]!.pontos, 0, 2)[2];
+    const zInf1 = cruzarPlano(inf1[0]!.pontos, 0, 2)[2];
+    expect(zInf0).toBeCloseTo(-0.4 + 0.025 + 0.008 + 0.008, 9);
+    expect(zInf1).toBeCloseTo(-0.4 + 0.025 + 0.008 + (0.016 + 0.01) + 0.00625, 9);
+    expect(cruzarPlano(sup0[0]!.pontos, 0, 2)[2]).toBeCloseTo(-0.025 - 0.008 - 0.005, 9);
+    const pele = r.barras.filter((b) => b.papel === 'pele');
+    expect(pele).toHaveLength(6);
+    expect(pele.filter((b) => b.face === 'lateralA')).toHaveLength(3);
+    expect(pele.filter((b) => b.face === 'lateralB')).toHaveLength(3);
+    for (const b of pele) {
+      conferirBarra(b);
+      const pto = cruzarPlano(b.pontos, 0, 2);
+      expect(Math.abs(pto[1])).toBeCloseTo(0.15 / 2 - 0.025 - 0.008 - 0.006 / 2, 9);
+      expect(0.2 - Math.abs(pto[2] + 0.2)).toBeGreaterThan(0.025 + 0.008 + 0.006 / 2);
+    }
+    // Sem sobreposição entre todas as barras (longitudinais e pele) ao longo do vão.
+    const secoes = r.barras.filter((b) => b.papel !== 'estribo').map((b) => ({ b, pt: cruzarPlano(b.pontos, 0, 2) }));
+    for (let i = 0; i < secoes.length; i++) {
+      for (let j = i + 1; j < secoes.length; j++) {
+        expect(distanciaEntre(secoes[i]!.pt, secoes[j]!.pt)).toBeGreaterThan(secoes[i]!.b.raioM! + secoes[j]!.b.raioM! + 0.001);
+      }
+    }
   });
 
   it('pilar circular: estribo circular com ganchos e barras dentro do círculo com cobrimento', () => {

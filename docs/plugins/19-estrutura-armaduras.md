@@ -35,7 +35,9 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 type ArmaduraPapel =
   | 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele';
 type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
-type ArmaduraFace = 'A' | 'B' | 'ambas' | 'inferior' | 'superior' | 'faces';
+type ArmaduraFace =
+  | 'A' | 'B' | 'C' | 'D' | 'ambas' | 'inferior' | 'superior' | 'faces'
+  | 'cantos' | 'lateralA' | 'lateralB' | 'laterais';
 
 interface ArmaduraZona { de?: number; ate?: number; espacamentoCm?: number; quantidade?: number }
 interface ArmaduraDef {
@@ -54,12 +56,14 @@ interface ArmaduraDef {
   gancho?: 0 | 90 | 135 | 180 | 'reta' | 'nenhum' | '0' | '90' | '135' | '180';
   forma?: 'reta' | 'estribo' | 'fechado' | 'fechada' | 'aberto' | 'aberta' | 'u' | 'z' | 'l'
         | 'malha' | 'dobra' | 'gancho' | 'retangular' | 'circular' | 'espiral';
-  camada?: number;           // inteiro 0..50 (0 = mais externa); ordena camadas de malhas/camadas de viga
+  camada?: number;           // inteiro 0..50 (0 = mais externa); ordena camadas (malhas, longitudinais, pele, vigas)
+  folgaCamadaMm?: number;    // 0..200 mm (padrão 10): folga livre entre camadas empilhadas (pilar/viga)
 }
 ```
 
 Limites em `ARMADURA_LIMITS`: até 32 regras por tipo, bitola 4..40 mm, espaçamento 5..50 cm, recobrimento 10..100 mm,
-até 20 zonas por regra, camada 0..50, teto de 5000 barras geradas por elemento e densidade do aço 7850 kg/m³.
+até 20 zonas por regra, camada 0..50, folga entre camadas 0..200 mm, teto de 5000 barras geradas por elemento e
+densidade do aço 7850 kg/m³.
 `quantidade` tem precedência sobre `espacamentoCm` quando ambos existem; zonas sobrescrevem a regra-mãe no trecho
 `de..ate` (m). `gancho`, `forma` e `camada` são validados (valores/limites) e retrocompatíveis: regras antigas continuam
 válidas. `forma` é uma dica didática do schema; os defaults de geometria continuam vindo do `papel` (e de `gancho`/`camada`).
@@ -92,12 +96,24 @@ O recobrimento é sempre da face do concreto até a **superfície** da barra; o 
   camadas X/Y (ou vertical/horizontal) fiquem em planos distintos, separadas por bitola, sem atravessar nem sobrepor.
 - Padrão do concreto: `recobrimentoMm` da regra; se ausente, `recobrimentoMm` do tipo; se ambos ausentes, 25 mm.
 
-Convenções de face: em paredes, **A** = lado esquerdo de `a→b` (`+lateral`) e **B** = lado direito; em lajes/pisos/
-sapatas, `inferior`/`superior` (A = inferior, B = superior), e `ambas`/`faces` gera as duas faces. Em vigas,
-`superior`/`inferior` escolhem a fibra; `ambas`/`faces` gera as duas. Em pilares retangulares, **A** = face local
-`x = -largura/2` e **B** = face local `x = +largura/2` (as faces que correm ao longo da profundidade): uma regra
-longitudinal com `face: "A"` ou `"B"` distribui sua `quantidade` naquela face; `ambas`/ausente distribui pelo
-contorno interno (cantos + faces). Em pilar circular a face é metadado e a distribuição é no círculo interno.
+Convenções de face:
+
+- **Pilar retangular**: `A` = face local `x = -largura/2`; `B` = `+largura/2`; `C` = `y = -profundidade/2`;
+  `D` = `+profundidade/2`. `cantos` gera uma barra na diagonal dos 4 cantos arredondados (4 barras; `quantidade`
+  diferente de 4 é ignorada com aviso). `ambas`/`faces`/ausente mantém o comportamento legado: distribuição pelo
+  contorno interno inteiro (cantos + faces). Em pilar circular a face é metadado e a distribuição é no círculo interno.
+- **Viga**: `superior`/`inferior` para longitudinais (e `ambas`/`faces` = as duas fibras); para `papel: "pele"`,
+  `lateralA` = lado `+lateral` (esquerdo de `a→b`), `lateralB` = lado `-lateral`, e `laterais`/`ambas`/`faces`/ausente =
+  as duas laterais.
+- **Parede**: `A` = lado esquerdo de `a→b` (`+lateral`), `B` = lado direito; `ambas`/`faces` = as duas.
+- **Laje/piso/sapata**: `inferior`/`superior`; `ambas`/`faces` = as duas.
+
+**Camadas explícitas**: `camada` (0 = mais externa, junto à face) ordena camadas na mesma face. Regras sem `camada`
+ocupam a primeira camada livre na ordem em que aparecem; regras com a mesma `camada` dividem a mesma camada (a
+validação de sobreposição entre regras continua valendo). O centro de cada camada é empilhado a partir da superfície
+da camada anterior: `cobrimento + Øestribo + (soma das bitolas máximas das camadas anteriores) + folga × nº de
+camadas anteriores + Øbarra/2`, com `folga = folgaCamadaMm/1000` (padrão 10 mm). Assim bitolas mistas mantêm a
+superfície de cada camada tangente ao plano de cobrimento e não se sobrepõem.
 
 ### 3.2 Dobras, raio mínimo e ganchos (didático, NBR 6118 simplificada)
 
@@ -150,18 +166,21 @@ interface ArmaduraBarra {
 
 ### 3.3 Pilar
 
-- **Longitudinais** distribuídas por cantos + faces do contorno interno ao estribo. Em seção retangular os cantos ficam
-  na diagonal interna do arco do estribo (`ρ = R - Øest/2 - Ølong/2`, posição `hx - ρ + ρ/√2`), de modo que a barra não
-  invade a curva do estribo; barras extras são repartidas pelas faces retas. Com `face: "A"` (local `x = -largura/2`)
-  ou `face: "B"` (`+largura/2`), a `quantidade` vale para aquela face: as barras vão de `-(hy - ρ)` a `+(hy - ρ)` nas
-  pontas tangentes ao arco (meio da face quando `quantidade = 1`), então `3` na face A + `3` na face B geram 6 barras
-  distintas (3 por face). Em seção circular ficam no círculo interno `r - cob - Øest - Ølong/2`. Barras coincidentes
-  são descartadas com aviso; quantidade acima da capacidade é limitada com aviso; `quantidade >= 4` (face `ambas`)
-  gera pelo menos os 4 cantos quando a seção comporta (se não comporta, aviso e regra ignorada). Regras longitudinais
-  diferentes também são conferidas entre si: barra que colidir com outra já posicionada (ex.: duas regras na mesma
-  face) é descartada com aviso, sem sobreposição. `gancho` 90/135/180 aplica gancho nas duas extremidades verticais
-  virando para dentro da seção; default reta. O gancho é encurtado/ignorado com aviso se não couber no
-  cobrimento/altura.
+- **Longitudinais** nas 4 faces (`A/B/C/D`), cantos (`cantos`), perímetro legado (`ambas`) e camadas (`camada`):
+  - face `A/B/C/D`: a `quantidade` vale para aquela face; as barras são distribuídas no trecho reto da face, entre os
+    cantos arredondados do estribo, com recuo `Øbarra/2 + maior raio longitudinal + 2 mm` em cada ponta para deixar
+    espaço aos cantos e às faces vizinhas (sem sobrepor). `quantidade = 1` fica no meio da face; `camada > 0` desloca
+    a face para dentro pelo Δ de camadas (a faixa útil também cresce ao sair do arco do estribo);
+  - `cantos`: uma barra na diagonal interna do arco de cada um dos 4 cantos (`ρ = R - Øest/2 - Øbarra/2`, posição
+    `centroDoArco + ρ/√2`, recuada pelo Δ de camada); `quantidade` diferente de 4 gera aviso e ainda produz 4;
+  - `ambas`/ausente: mantém a distribuição legada pelo contorno interno (4 cantos na diagonal + extras nas faces retas);
+    `camada` desloca o contorno para dentro por Δ;
+  - em seção circular as barras ficam no círculo interno `r - cob - Øest - Δ - Ølong/2`.
+  Barras coincidentes são descartadas com aviso; quantidade acima da capacidade é limitada com aviso; `quantidade >= 4`
+  (face `ambas`) gera pelo menos os 4 cantos quando a seção comporta. Regras longitudinais diferentes (inclusive faces
+  ou camadas distintas) são conferidas entre si: barra que colidir com outra já posicionada é descartada com aviso,
+  sem sobreposição. `gancho` 90/135/180 aplica gancho nas duas extremidades verticais virando para dentro da seção;
+  default reta. O gancho é encurtado/ignorado com aviso se não couber no cobrimento/altura.
 - **Estribos**: retângulo de cantos arredondados (raio centerline `R`), centro em `cob + Øest/2`; laço aberto com dois
   ganchos de 135° no mesmo canto, com dois trechos retos paralelos inclinados para dentro (abraçando o longitudinal de
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular, estribo circular com
@@ -170,14 +189,22 @@ interface ArmaduraBarra {
 
 ### 3.4 Viga
 
-- **Longitudinais** dentro dos estribos: face inferior/superior com margem de superfície
-  `cob + Øest + Ølong/2`. Múltiplas barras são distribuídas lateralmente na largura interna útil; na camada externa
-  (junto à face) as extremidades recuam até o ponto tangente do canto arredondado do estribo (meia largura
-  `largura/2 - cob - Øest/2 - R`, com `R = 2,5Øest` em CA-50), sem invadir o arco; em camadas mais internas a largura
-  útil cresce até a face reta. Quando não cabem em uma camada, são empilhadas em camadas verticais adicionais
-  afastadas por `Ølong + 10 mm`, respeitando o plano médio da seção. Excesso que não cabe é limitado com aviso. `gancho` 90/135/180 nas extremidades (dobra no plano
-  vertical para dentro da seção) aplica gancho nas duas pontas; default reta. O caminho acompanha o eixo reto ou o arco
-  (`sag`) existente, com margem de `cob + raio` nas pontas axiais.
+- **Longitudinais** dentro dos estribos: face inferior/superior, com `camada` explícita (0 = junto à face) ou
+  automática (regras sem `camada` ocupam camadas livres; excesso de barras de uma regra que não cabe na largura é
+  empilhado em camadas adicionais afastadas por `Ø + folgaCamadaMm`). O centro de cada camada fica a
+  `cob + Øest + Δ + Øbarra/2` da face (Δ = camadas anteriores + folgas); a largura útil fecha nos cantos arredondados
+  do estribo (`meiaLarguraVigaUtil`: reta em `largura/2 - cob - Øest - Øbarra` na parte central e limitada pelo arco
+  `Cx + √(ρ² - (|z|-Cy)²)` perto dos cantos), então a camada externa recua e as internas ganham largura conforme
+  sobem para o meio. Regras/camadas diferentes são conferidas entre si na seção (s,z), com descarte avisado de
+  sobreposição. `gancho` 90/135/180 nas extremidades (dobra no plano vertical para dentro da seção) aplica gancho nas
+  duas pontas; default reta. O caminho acompanha o eixo reto ou o arco (`sag`) existente, com margem de `cob + raio`
+  nas pontas axiais.
+- **Armadura de pele** (`papel: "pele"`): barras verticais nas laterais (`lateralA`/`lateralB`/`laterais`), dentro do
+  estribo com centro a `cob + Øest + Δ + Øpele/2` da face lateral (suporta `camada`), distribuídas ao longo da altura
+  por `quantidade` ou `espacamentoCm` (padrão 20 cm). O intervalo vertical é limitado pelo trecho reto do estribo e
+  encolhe automaticamente (passo de 12%) até nenhuma estação colidir com os longitudinais/camadas existentes; se não
+  houver vão livre, avisa e ignora aquela lateral. As barras correm no vão axial com margem `cob + raio`; `gancho` é
+  aceito no schema mas a pele é gerada reta (aviso).
 - **Estribos** verticais (perpendiculares ao eixo, acompanhando a tangente no arco), retângulo arredondado com dois
   ganchos de 135°; o canto do gancho alterna entre estações consecutivas (dois cantos superiores). Estações seguem
   `zonas`/espaçamento com margem `cob + Øest/2` nas pontas da viga.
@@ -310,12 +337,13 @@ barras vazias, resumo zerado e avisos legíveis.
 - Avisos em `gerarArmaduraEstrutural` (nunca lança): seção/espessura insuficiente para cobrimento + estribo +
   longitudinais (ex.: seção retangular `<= 2×cob + 2×Øest + 2×Ølong` ou menor que o raio de dobra), estribo/longitudinal
   ignorado; quantidade acima da capacidade sem sobreposição (limitada; barras coincidentes descartadas, inclusive
-  entre regras diferentes no mesmo pilar); gancho/dobra
+  entre regras diferentes/faces/camadas no pilar e entre camadas/pele na viga); camada que não cabe na seção; falta de
+  espaço para pele entre os longitudinais; `cantos` com quantidade diferente de 4; gancho/dobra
   que não cabe no concreto (encurtado ou barra reta); camada de malha que não cabe na espessura ou se cruza entre faces;
   contorno pequeno demais para a malha; comprimento insuficiente para estribo/conector/guia; sapata sem pilar/coluna
   fora do contorno; abertura sem vãos; `zonas` ignoradas em malha de laje/piso/sapata; papel não suportado no elemento
-  (`pele`, etc.). Em todos os casos as barras efetivamente geradas permanecem dentro do concreto com cobrimento pela
-  superfície.
+  (outros papéis não suportados). Em todos os casos as barras efetivamente geradas permanecem dentro do concreto com
+  cobrimento pela superfície.
 
 ## 7. Limitações (didático, não normativo)
 
@@ -325,10 +353,14 @@ barras vazias, resumo zerado e avisos legíveis.
   no código por `ARMADURA_DOBRAS`.
 - Barras são linhas/polilinhas no eixo com raio nominal em metadados (`raioM`/`diametroM`), não malhas 3D de seção.
 - Pilar: `rect` e `round` têm geometria própria; `i-section` é aproximada pelo retângulo externo (`width × depth`).
-  Face A/B em pilar restringe ao par de faces locais `x = ±largura/2` (não há rótulos para as faces de `depth`);
-  `ambas`/ausente distribui pelo contorno; em pilar `round` a face é só metadado.
+  Faces `A/B/C/D` cobrem as quatro faces do retângulo; `cantos` é uma família própria de 4 barras; `ambas` continua o
+  perímetro legado. Em pilar `round` a face é só metadado. Camadas além da primeira reduzem a faixa útil da face pelo
+  Δ, de modo conservador perto dos cantos geométricos (sem recorte exato da interseção de arcos).
 - Viga: seções `t-section`/`i-section` usam largura/altura externas sem detalhamento de mesa/alma; vigas curvas usam
   o arco (`sag`) por amostragem; ganchos de extremidade em viga curva são aproximados no plano tangente/vertical.
+  Camadas explícitas com numeração não contígua são colapsadas para a ordem das camadas presentes (sem “buraco”
+  físico); regras diferentes na mesma camada explícita podem disputar a mesma faixa e ser descartadas com aviso de
+  sobreposição. A pele é reta (gancho ignorado com aviso) e só existe em viga (não em pilar).
 - Parede: `tilt`/perfil superior não deslocam as barras; em parede curva os ganchos de borda/abertura são aproximados
   no plano local e a validação de limites de `t` em arco é simplificada. Conectores usam dobra didática de 90°.
 - Laje/piso/sapata: malha global X/Y (sem malha girada); recorte em furos e bordas inclinadas é aproximado pelo
@@ -338,5 +370,4 @@ barras vazias, resumo zerado e avisos legíveis.
 - `arranque` só é gerado com `columnId` apontando para um pilar existente; a dobra de pé é sempre de 90° didática para
   fora (limitada pelo contorno da sapata) e o trecho vertical vai até o topo do pilar (menos cobrimento/raio).
 - `zonas` valem para estribos (pilar/viga) e malhas de parede; em laje/piso/sapata são ignoradas com aviso.
-- `papel: 'pele'` é aceito no schema, mas não gera barras (aviso de papel não suportado no elemento).
 - Exportação/desenhos de armadura (IFC/PDF/DXF/pranchas) não fazem parte desta geração.

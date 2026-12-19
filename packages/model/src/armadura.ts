@@ -60,7 +60,19 @@ import { wallThicknessOf } from './wallType.ts';
 
 export type ArmaduraPapel = 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele';
 export type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
-export type ArmaduraFace = 'A' | 'B' | 'ambas' | 'inferior' | 'superior' | 'faces';
+export type ArmaduraFace =
+  | 'A'
+  | 'B'
+  | 'C'
+  | 'D'
+  | 'ambas'
+  | 'inferior'
+  | 'superior'
+  | 'faces'
+  | 'cantos'
+  | 'lateralA'
+  | 'lateralB'
+  | 'laterais';
 
 /** Ângulo de gancho aceito nas regras (graus). `0`/`reta` = sem gancho. */
 export type ArmaduraGanchoAngulo = 0 | 90 | 135 | 180;
@@ -109,8 +121,10 @@ export interface ArmaduraDef {
   gancho?: ArmaduraGanchoValor;
   /** Opcional aditivo: forma didática desejada (default por papel). */
   forma?: ArmaduraForma;
-  /** Opcional aditivo: índice de camada (0 = mais externa) para malhas/camadas de vigas. */
+  /** Opcional aditivo: índice de camada (0 = mais externa) para malhas, longitudinais e vigas/pilares. */
   camada?: number;
+  /** Opcional aditivo: folga livre entre camadas (mm) em vigas/pilares; padrão 10 mm. */
+  folgaCamadaMm?: number;
 }
 
 export const ARMADURA_LIMITS = {
@@ -127,6 +141,8 @@ export const ARMADURA_LIMITS = {
   quantidadeMax: 1000,
   /** Máximo de camadas explícitas por regra (índice 0..camadaMax). */
   camadaMax: 50,
+  folgaCamadaMinMm: 0,
+  folgaCamadaMaxMm: 200,
   /** Teto de barras geradas por elemento (proteção contra regras patológicas). */
   maxBarrasPorRegra: 5000,
   densidadeAcoKgM3: 7850,
@@ -162,7 +178,7 @@ export const ARMADURA_DOBRAS = {
 
 const PAPEIS: readonly ArmaduraPapel[] = ['longitudinal', 'estribo', 'malha', 'borda', 'abertura', 'conector', 'arranque', 'pele'];
 const DIRECOES: readonly ArmaduraDirecao[] = ['axial', 'transversal', 'vertical', 'horizontal', 'x', 'y', 'normal'];
-const FACES: readonly ArmaduraFace[] = ['A', 'B', 'ambas', 'inferior', 'superior', 'faces'];
+const FACES: readonly ArmaduraFace[] = ['A', 'B', 'C', 'D', 'ambas', 'inferior', 'superior', 'faces', 'cantos', 'lateralA', 'lateralB', 'laterais'];
 const FORMAS: readonly ArmaduraForma[] = ['reta', 'estribo', 'fechado', 'fechada', 'aberto', 'aberta', 'u', 'z', 'l', 'malha', 'dobra', 'gancho', 'retangular', 'circular', 'espiral'];
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -239,6 +255,11 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     if (r.camada !== undefined) {
       if (!isNum(r.camada) || !Number.isInteger(r.camada) || r.camada < 0 || r.camada > ARMADURA_LIMITS.camadaMax) {
         issues.push(msg(contexto, `${p}: camada deve ser inteira entre 0 e ${ARMADURA_LIMITS.camadaMax}.`));
+      }
+    }
+    if (r.folgaCamadaMm !== undefined) {
+      if (!isNum(r.folgaCamadaMm) || r.folgaCamadaMm < ARMADURA_LIMITS.folgaCamadaMinMm || r.folgaCamadaMm > ARMADURA_LIMITS.folgaCamadaMaxMm) {
+        issues.push(msg(contexto, `${p}: folgaCamadaMm deve estar entre ${ARMADURA_LIMITS.folgaCamadaMinMm} e ${ARMADURA_LIMITS.folgaCamadaMaxMm} mm.`));
       }
     }
     if (r.zonas !== undefined) {
@@ -788,52 +809,25 @@ function distribuirLongitudinaisRetangulo(
   return { pontos, cortados: 0 };
 }
 
-/**
- * Distribui `count` longitudinais ao longo de UMA face vertical do pilar (`A` = face local x = -largura/2,
- * `B` = face local x = +largura/2; faces que correm ao longo da profundidade). A faixa útil vai de `-yFace` a
- * `+yFace` com `yFace = hy - rho` (pontos tangentes ao início dos cantos arredondados do estribo), de modo que as
- * barras não invadam a curva do estribo. `count = 1` fica no meio da face; `count >= 2` inclui as duas pontas.
- */
-function distribuirLongitudinaisFace(
-  hx: number,
-  hy: number,
-  rho: number,
-  face: 'A' | 'B',
-  count: number,
-): Vec2[] {
-  if (count <= 0) return [];
-  const x = face === 'A' ? -hx : hx;
-  if (count === 1) return [{ x, y: 0 }];
-  const r = Math.max(0, rho);
-  const yFace = Math.max(0, hy - r);
-  return Array.from({ length: count }, (_, k) => {
-    const t = count === 1 ? 0.5 : k / (count - 1);
-    return { x, y: -yFace + 2 * yFace * t };
-  });
+/** Largura útil (meia) de uma camada longitudinal de viga em coordenada vertical `zAbs` (distância ao centro). */
+function meiaLarguraVigaUtil(zAbs: number, Lx0: number, Cx: number, Cy: number, rho: number): number {
+  if (!(rho > 1e-9)) return Math.max(0, Lx0);
+  if (zAbs <= Cy) return Math.max(0, Lx0);
+  const dz = zAbs - Cy;
+  if (dz >= rho) return Math.max(0, Math.min(Lx0, Cx));
+  return Math.max(0, Math.min(Lx0, Cx + Math.sqrt(Math.max(0, rho * rho - dz * dz))));
 }
 
-/**
- * Meia largura útil em uma camada de longitudinal de viga a uma distância `|z - zMid|` do meio da seção, considerando
- * o retângulo interno arredondado do estribo (meia largura `meiaLargura`, meia altura `meiaAltura`, raio de canto
- * `raioCanto` = R - raioEstribo - raioLongitudinal). Nas camadas externas (junto à face) as pontas recuam para os
- * pontos tangentes do arco, sem invadir a curva do estribo.
- */
-function meiaLarguraUtilComCanto(
-  meiaLargura: number,
-  meiaAltura: number,
-  zRel: number,
-  raioCanto: number,
-): number {
-  const larg = Math.max(0, meiaLargura);
-  const alt = Math.max(0, meiaAltura);
-  const rho = Math.max(0, Math.min(raioCanto, larg, alt));
-  if (!(rho > 1e-9)) return larg;
-  const absZ = Math.abs(zRel);
-  const retaZ = Math.max(0, alt - rho);
-  if (absZ <= retaZ + 1e-12) return larg;
-  const dz = absZ - retaZ;
-  if (dz >= rho - 1e-12) return Math.max(0, larg - rho);
-  return Math.max(0, larg - rho + Math.sqrt(Math.max(0, rho * rho - dz * dz)));
+type PeleSide = 'lateralA' | 'lateralB';
+
+/** Laterais onde a armadura de pele é distribuída: lateralA = +lateral (esquerda de a→b), lateralB = -lateral. */
+function peleSidesDe(face: ArmaduraFace | undefined): { sides: PeleSide[]; aviso: boolean } {
+  if (face === 'lateralA') return { sides: ['lateralA'], aviso: false };
+  if (face === 'lateralB') return { sides: ['lateralB'], aviso: false };
+  if (face === undefined || face === 'ambas' || face === 'faces' || face === 'laterais') {
+    return { sides: ['lateralA', 'lateralB'], aviso: false };
+  }
+  return { sides: ['lateralA', 'lateralB'], aviso: true };
 }
 
 function pontosCirculo(raio: number, count: number, fase = Math.PI / 4): Vec2[] {
@@ -1309,6 +1303,93 @@ function columnLongitudinalCount(innerPerim: number, regra: ArmaduraDef, round: 
   return Math.max(round ? 6 : 4, Math.ceil(innerPerim / Math.max(1e-3, sp)));
 }
 
+/** Informação de camada de uma regra longitudinal em uma face: índice adotado e deslocamento a partir da face (m). */
+interface CamadaLongInfo {
+  camada: number;
+  delta: number;
+}
+
+/**
+ * Planeja as camadas de regras longitudinais/pele por face: `camada` explícita ordena as camadas (0 = mais externa);
+ * regras sem `camada` ocupam a primeira camada livre, na ordem em que aparecem. O deslocamento de cada camada mede a
+ * espessura das camadas anteriores (maior bitola de cada uma) mais a folga entre camadas (`folgaCamadaMm`, padrão 10 mm).
+ */
+function planejarCamadasLongitudinais(
+  regras: readonly ArmaduraDef[],
+  indices: readonly number[],
+  facesDe: (regra: ArmaduraDef) => readonly string[],
+): Map<string, CamadaLongInfo> {
+  const out = new Map<string, CamadaLongInfo>();
+  const todasFaces = new Set<string>();
+  for (const ri of indices) for (const f of facesDe(regras[ri]!)) todasFaces.add(f);
+  for (const faceKey of todasFaces) {
+    const entradas = indices.filter((ri) => facesDe(regras[ri]!).includes(faceKey));
+    if (entradas.length === 0) continue;
+    const atribuidas = new Map<number, number>();
+    const usadas = new Set<number>();
+    for (const ri of entradas) {
+      const c = regras[ri]!.camada;
+      if (c !== undefined) {
+        atribuidas.set(ri, c);
+        usadas.add(c);
+      }
+    }
+    for (const ri of entradas) {
+      if (atribuidas.has(ri)) continue;
+      let c = 0;
+      while (usadas.has(c)) c += 1;
+      atribuidas.set(ri, c);
+      usadas.add(c);
+    }
+    const espessura = new Map<number, number>();
+    for (const ri of entradas) {
+      const c = atribuidas.get(ri)!;
+      espessura.set(c, Math.max(espessura.get(c) ?? 0, regras[ri]!.bitolaMm / 1000));
+    }
+    const camadas = [...espessura.keys()].sort((a, b) => a - b);
+    let delta = 0;
+    for (const c of camadas) {
+      for (const ri of entradas) {
+        if (atribuidas.get(ri) === c) out.set(`${ri}|${faceKey}`, { camada: c, delta });
+      }
+      const folgaMm = Math.max(
+        0,
+        ...entradas
+          .filter((ri) => atribuidas.get(ri) === c)
+          .map((ri) => regras[ri]!.folgaCamadaMm ?? 10),
+      );
+      delta += (espessura.get(c) ?? 0) + folgaMm / 1000;
+    }
+  }
+  return out;
+}
+
+type ColumnFaceKey = 'A' | 'B' | 'C' | 'D' | 'cantos' | 'ambas' | 'round';
+
+function columnFaceKey(face: ArmaduraFace | undefined): ColumnFaceKey {
+  if (face === 'A' || face === 'B' || face === 'C' || face === 'D' || face === 'cantos') return face;
+  return 'ambas';
+}
+
+/**
+ * Limite da coordenada no outro eixo de uma face retangular arredondada (estribo): dado o afastamento `coordAbs` no
+ * eixo normal à face, devolve o máximo no eixo ao longo da face, considerando o arco de canto de raio `rho` centrado
+ * em `cNormal`/`cOutro` e o limite reto de cobrimento `limiteBoxOutro`.
+ */
+function limiteOutroEixo(
+  coordAbs: number,
+  cNormal: number,
+  cOutro: number,
+  rho: number,
+  limiteBoxOutro: number,
+): number {
+  if (!(rho > 1e-9)) return limiteBoxOutro;
+  if (coordAbs <= cNormal) return Math.min(limiteBoxOutro, cOutro + rho);
+  const d = coordAbs - cNormal;
+  if (d >= rho) return Math.min(limiteBoxOutro, cOutro);
+  return Math.min(limiteBoxOutro, cOutro + Math.sqrt(Math.max(0, rho * rho - d * d)));
+}
+
 function generateColumn(project: Project, col: Column, type: ColumnType, regras: ArmaduraDef[], sink: Sink): void {
   const span = columnElevationSpan(project, col);
   if (!(span.height > 0)) {
@@ -1326,6 +1407,11 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
   const toWorld3 = (p: P3): P3 => toWorld({ x: p[0], y: p[1] }, p[2]);
   /** Posições já ocupadas por longitudinais de regras anteriores (evita barras de regras distintas sobrepostas). */
   const ocupadosLong: Array<{ x: number; y: number; r: number }> = [];
+  const indicesLongCol = regras.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLong = planejarCamadasLongitudinais(regras, indicesLongCol, (r) =>
+    [type.shape === 'round' ? 'round' : columnFaceKey(r.face)],
+  );
+  const maxRadLong = Math.max(0, ...indicesLongCol.map((i) => regras[i]!.bitolaMm / 1000 / 2));
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -1337,21 +1423,31 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       const coverInside = Math.max(cover, enc.estCover);
       const estD = enc.estD;
       const stay = type.shape === 'round';
+      const faceKey = stay ? 'round' : columnFaceKey(face);
+      const camadaInfo = planoLong.get(`${ri}|${faceKey}`) ?? { camada: regra.camada ?? 0, delta: 0 };
+      const deltaCamada = camadaInfo.delta;
       const Rb = anguloGancho(regra.gancho, 0) > 0 ? raioDobraCentroM(regra.bitolaMm, materialOf(regra)) : 0;
       const ang = anguloGancho(regra.gancho, 0);
       const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
 
-      // Capacidade: o longitudinal precisa caber dentro do estribo (ou da face, se não houver estribo).
-      const hx = type.width / 2 - coverInside - estD - rad;
-      const hy = type.depth / 2 - coverInside - estD - rad;
+      // Dimensões do contorno interno do estribo (centro da barra de estribo) e do retângulo útil da barra longitudinal.
+      const radEst = estD / 2;
+      const W = type.width / 2 - enc.estCover - radEst;
+      const H = type.depth / 2 - enc.estCover - radEst;
+      const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+      const Cx = Math.max(0, W - Rst);
+      const Cy = Math.max(0, H - Rst);
+      const rho = estD > 0 ? Rst - radEst - rad : 0;
+      const Lx0 = type.width / 2 - coverInside - estD - rad;
+      const Ly0 = type.depth / 2 - coverInside - estD - rad;
       const rInner = type.width / 2 - coverInside - estD - rad;
-      if (stay ? !(rInner > rad + 1e-6) : !(hx > rad + 1e-6 && hy > rad + 1e-6)) {
+      const hx = Lx0;
+      const hy = Ly0;
+      if (stay ? !(rInner > rad + 1e-6) : !(Lx0 > 1e-6 && Ly0 > 1e-6)) {
         sink.avisos.push(`Elemento ${col.id}: seção insuficiente para longitudinal Ø${regra.bitolaMm}mm com recobrimento/estribo; regra ignorada.`);
         continue;
       }
-      const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
-      const rho = estD > 0 ? Rst - estD / 2 - rad : 0;
-      if (estD > 0 && !stay && !(rho > 1e-6 && hx - rho > -1e-9 && hy - rho > -1e-9)) {
+      if (estD > 0 && !stay && !(rho > 1e-6 && Lx0 - rho > -1e-9 && Ly0 - rho > -1e-9)) {
         sink.avisos.push(`Elemento ${col.id}: seção insuficiente para o raio de dobra do estribo (Ø${enc.estD * 1000}mm); longitudinal ignorado.`);
         continue;
       }
@@ -1363,23 +1459,87 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       // Separação mínima entre dois longitudinais: diâmetro + folga pequena.
       const innerPerim = stay ? 2 * Math.PI * rInner : 4 * (hx + hy) - 8 * Math.max(0, rho) + 2 * Math.PI * Math.max(0, rho);
       const capPerim = Math.max(1, Math.floor((stay ? innerPerim : 2 * Math.PI * Math.max(0, rInner)) / Math.max(1e-4, d * 1.05 + 0.002)));
-      const faceEspecifica = !stay && (face === 'A' || face === 'B');
+      const faceC = face === 'C' || face === 'D';
+      const faceEspecifica = !stay && (face === 'A' || face === 'B' || face === 'C' || face === 'D');
+      const faceCantos = !stay && face === 'cantos';
+      const recuoCanto = rad + maxRadLong + 0.002;
       let count: number;
-      if (faceEspecifica) {
-        // Regra presa a uma face (A = x local negativo; B = x local positivo): `quantidade` é o número de barras NAQUELA face.
-        const yFace = Math.max(0, hy - Math.max(0, rho));
+      let locais: Vec2[];
+      if (faceCantos) {
+        // Cantos: uma barra na diagonal interna de cada canto arredondado (4 barras), com deslocamento de camada.
+        if (regra.quantidade !== undefined && Math.round(regra.quantidade) !== 4) {
+          sink.avisos.push(`Elemento ${col.id}: face "cantos" gera 4 barras (quantidade ${regra.quantidade} ignorada).`);
+        }
+        const off = Math.max(0, rho / Math.SQRT2 - deltaCamada);
+        const cx = Math.min(Lx0, Cx + off);
+        const cy = Math.min(Ly0, Cy + off);
+        locais = [
+          { x: -cx, y: -cy },
+          { x: cx, y: -cy },
+          { x: cx, y: cy },
+          { x: -cx, y: cy },
+        ];
+        count = 4;
+      } else if (faceEspecifica) {
+        // Regra presa a uma face: quantidade é o número de barras NAQUELA face, no trecho reto entre cantos.
+        let eixoMax: number;
+        let limiteOutro: number;
+        let coordNormal: number;
+        if (faceC) {
+          const yAbs = Ly0 - deltaCamada;
+          if (!(yAbs > 1e-6)) {
+            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
+            continue;
+          }
+          eixoMax = limiteOutroEixo(yAbs, Cy, Cx, rho, Lx0);
+          limiteOutro = eixoMax - recuoCanto;
+          coordNormal = yAbs;
+          if (!(limiteOutro > 1e-6)) {
+            if (regra.quantidade !== undefined && Math.round(regra.quantidade) > 1) {
+              sink.avisos.push(`Elemento ${col.id}: face ${face} sem trecho reto suficiente para ${regra.quantidade} barras; usando 1 no meio.`);
+            }
+            limiteOutro = 0;
+          }
+        } else {
+          const xAbs = Lx0 - deltaCamada;
+          if (!(xAbs > 1e-6)) {
+            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
+            continue;
+          }
+          eixoMax = limiteOutroEixo(xAbs, Cx, Cy, rho, Ly0);
+          limiteOutro = eixoMax - recuoCanto;
+          coordNormal = xAbs;
+          if (!(limiteOutro > 1e-6)) {
+            if (regra.quantidade !== undefined && Math.round(regra.quantidade) > 1) {
+              sink.avisos.push(`Elemento ${col.id}: face ${face} sem trecho reto suficiente para ${regra.quantidade} barras; usando 1 no meio.`);
+            }
+            limiteOutro = 0;
+          }
+        }
         if (regra.quantidade !== undefined) count = Math.max(1, Math.round(regra.quantidade));
         else {
           if (regra.espacamentoCm === undefined) {
             sink.avisos.push(`Elemento ${col.id}: regra longitudinal sem espacamentoCm/quantidade; usando 15 cm.`);
           }
           const sp = Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100);
-          count = Math.max(1, Math.ceil((2 * yFace) / sp) + 1);
+          count = limiteOutro > 1e-6 ? Math.max(1, Math.ceil((2 * limiteOutro) / sp) + 1) : 1;
         }
-        const capFace = Math.max(1, Math.floor((2 * yFace) / Math.max(1e-4, d * 1.05 + 0.002)) + 1);
+        const capFace = limiteOutro > 1e-6 ? Math.max(1, Math.floor((2 * limiteOutro) / Math.max(1e-4, d * 1.05 + 0.002)) + 1) : 1;
         if (count > capFace) {
           sink.avisos.push(`Elemento ${col.id}: quantidade ${count} de longitudinais não cabe na face ${face} sem sobreposição; limitada a ${capFace}.`);
           count = capFace;
+        }
+        if (limiteOutro <= 1e-6) {
+          locais = [{ x: faceC ? 0 : face === 'A' ? -coordNormal : coordNormal, y: faceC ? (face === 'C' ? -coordNormal : coordNormal) : 0 }];
+        } else if (count <= 1) {
+          locais = [faceC ? { x: 0, y: face === 'C' ? -coordNormal : coordNormal } : { x: face === 'A' ? -coordNormal : coordNormal, y: 0 }];
+        } else {
+          locais = Array.from({ length: count }, (_, k) => {
+            const t = -limiteOutro + (2 * limiteOutro * k) / (count - 1);
+            return faceC
+              ? { x: t, y: face === 'C' ? -coordNormal : coordNormal }
+              : { x: face === 'A' ? -coordNormal : coordNormal, y: t };
+          });
         }
       } else {
         count = columnLongitudinalCount(innerPerim, regra, stay, sink.avisos, col.id);
@@ -1387,24 +1547,32 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
           sink.avisos.push(`Elemento ${col.id}: quantidade ${count} de longitudinais não cabe sem sobreposição; limitada a ${capPerim}.`);
           count = capPerim;
         }
-      }
-      let locais: Vec2[];
-      if (stay) {
-        const filtrado = filtrarSobreposicao(pontosCirculo(rInner, count), d * 1.02 + 0.002);
-        locais = filtrado.pontos;
-        if (filtrado.cortados > 0) sink.avisos.push(`Elemento ${col.id}: ${filtrado.cortados} longitudinal(is) descartado(s) por sobreposição na seção circular.`);
-      } else if (faceEspecifica) {
-        locais = distribuirLongitudinaisFace(hx, hy, Math.max(0, rho), face, count);
-      } else {
-        const dist = distribuirLongitudinaisRetangulo(hx, hy, Math.max(0, rho), count, d);
-        locais = dist.pontos;
-        if (dist.cortados > 0) sink.avisos.push(`Elemento ${col.id}: ${dist.cortados} longitudinal(is) descartado(s) por sobreposição na seção.`);
-        if (count >= 4 && locais.length < 4) {
-          sink.avisos.push(`Elemento ${col.id}: não foi possível distribuir 4 longitudinais na seção; regra ignorada.`);
-          continue;
+        if (stay) {
+          const rLayer = rInner - deltaCamada;
+          if (!(rLayer > rad + 1e-6)) {
+            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção circular; regra ignorada.`);
+            continue;
+          }
+          const filtrado = filtrarSobreposicao(pontosCirculo(rLayer, count), d * 1.02 + 0.002);
+          locais = filtrado.pontos;
+          if (filtrado.cortados > 0) sink.avisos.push(`Elemento ${col.id}: ${filtrado.cortados} longitudinal(is) descartado(s) por sobreposição na seção circular.`);
+        } else {
+          const hxL = Lx0 - deltaCamada;
+          const hyL = Ly0 - deltaCamada;
+          if (!(hxL > 1e-6 && hyL > 1e-6) || hxL - Math.max(0, rho) < -1e-9 || hyL - Math.max(0, rho) < -1e-9) {
+            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
+            continue;
+          }
+          const dist = distribuirLongitudinaisRetangulo(hxL, hyL, Math.max(0, rho), count, d);
+          locais = dist.pontos;
+          if (dist.cortados > 0) sink.avisos.push(`Elemento ${col.id}: ${dist.cortados} longitudinal(is) descartado(s) por sobreposição na seção.`);
+          if (count >= 4 && locais.length < 4) {
+            sink.avisos.push(`Elemento ${col.id}: não foi possível distribuir 4 longitudinais na seção; regra ignorada.`);
+            continue;
+          }
         }
       }
-      // Colisão entre regras diferentes: não deixa duas barras ocuparem o mesmo espaço (ex.: mesma face em duas regras).
+      // Colisão entre regras diferentes: não deixa duas barras ocuparem o mesmo espaço (ex.: mesma face/camada em duas regras).
       {
         const aceitos: Vec2[] = [];
         let conflitos = 0;
@@ -1434,7 +1602,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         const shaftHi = zMax - (ang > 0 ? Rb : 0);
         if (shaftHi - shaftLo < 1e-6) {
           sink.avisos.push(`Elemento ${col.id}: altura insuficiente para gancho do longitudinal; usando barra reta.`);
-          pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)]);
+          pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada });
           continue;
         }
         let ptsLocal: P3[] = [
@@ -1480,7 +1648,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
             sink.avisos.push(`Elemento ${col.id}: gancho do longitudinal não cabe na seção; usando barra reta.`);
           }
         }
-        if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos })) return;
+        if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos, camada: camadaInfo.camada })) return;
       }
     } else if (regra.papel === 'estribo') {
       const d = regra.bitolaMm / 1000;
@@ -1579,9 +1747,16 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
   const enc = beamEstEnclosure(regras);
   const zMid = span.z0 + span.depth / 2;
   const width = justify.o2 - justify.o1;
+  const indicesLongViga = regras.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLongViga = planejarCamadasLongitudinais(regras, indicesLongViga, (r) => beamFaces(r.face));
+  const indicesPele = regras.map((r, i) => (r.papel === 'pele' ? i : -1)).filter((i) => i >= 0);
+  const planoPele = planejarCamadasLongitudinais(regras, indicesPele, (r) => peleSidesDe(r.face).sides);
+  /** Ocupação na seção (s lateral, z absoluto) para não sobrepor barras de regras/camadas diferentes. */
+  const ocupadosViga: Array<{ s: number; z: number; r: number }> = [];
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
+    if (regra.papel === 'pele') continue;
     if (regra.papel === 'longitudinal') {
       const d = regra.bitolaMm / 1000;
       const rad = d / 2;
@@ -1590,54 +1765,70 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
       const estD = enc.estD;
       const faces = beamFaces(regra.face);
       const margemEixo = cover + rad;
-      const sLo = justify.o1 + coverInside + estD + rad;
-      const sHi = justify.o2 - coverInside + 0 - estD - rad;
-      if (!(sHi >= sLo - 1e-9)) {
-        sink.avisos.push(`Elemento ${beam.id}: largura insuficiente para longitudinal Ø${regra.bitolaMm}mm com estribo/cobrimento; regra ignorada.`);
-        continue;
-      }
-      if (coverInside + estD + rad > span.depth / 2 - rad + 1e-9) {
+      if (!(coverInside + estD + rad <= span.depth / 2 - rad + 1e-9)) {
         sink.avisos.push(`Elemento ${beam.id}: altura insuficiente para longitudinal Ø${regra.bitolaMm}mm com estribo/cobrimento; regra ignorada.`);
         continue;
       }
       const ang = anguloGancho(regra.gancho, 0);
       const Rb = ang > 0 ? raioDobraCentroM(regra.bitolaMm, materialOf(regra)) : 0;
       const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
-      const clear = 0.01;
-      const ds = d + clear;
-      const dz = d + clear;
+      const folga = (regra.folgaCamadaMm ?? 10) / 1000;
+      const radEst = estD / 2;
+      const W = width / 2 - enc.estCover - radEst;
+      const H = span.depth / 2 - enc.estCover - radEst;
       const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
-      const rhoCanto = estD > 0 ? Math.max(0, Rst - estD / 2 - rad) : 0;
-      const sHalfLong = Math.max(0, (sHi - sLo) / 2);
-      const zHalfLong = Math.max(0, span.depth / 2 - coverInside - estD - rad);
-      const maxPorCamada = sHi - sLo <= 1e-9 ? 1 : Math.floor((sHi - sLo) / ds + 1e-9) + 1;
+      const Cx = Math.max(0, W - Rst);
+      const Cy = Math.max(0, H - Rst);
+      const rhoCanto = estD > 0 ? Rst - radEst - rad : 0;
+      const Lx0 = width / 2 - coverInside - estD - rad;
+      if (!(Lx0 > 1e-6)) {
+        sink.avisos.push(`Elemento ${beam.id}: largura insuficiente para longitudinal Ø${regra.bitolaMm}mm com estribo/cobrimento; regra ignorada.`);
+        continue;
+      }
       const qty = regra.quantidade !== undefined ? Math.max(1, Math.round(regra.quantidade)) : null;
       if (qty === null && regra.espacamentoCm === undefined) {
         sink.avisos.push(`Elemento ${beam.id}: regra longitudinal sem espacamentoCm/quantidade; usando 15 cm.`);
       }
       const qtyEfetiva = qty ?? Math.max(1, Math.ceil(width / Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100)));
       for (const face of faces) {
-        const zBase = face === 'inferior' ? span.z0 + coverInside + estD + rad : span.z1 - coverInside - estD - rad;
-        const zLimit = face === 'inferior' ? zMid : zMid;
-        const dirZ = face === 'inferior' ? 1 : -1;
-        const maxCamadas = dz > 1e-9 ? Math.max(1, Math.floor(Math.abs(zLimit - zBase) / dz + 1e-9) + 1) : 1;
-        const nCamadas = Math.ceil(qtyEfetiva / maxPorCamada);
-        if (nCamadas > maxCamadas) {
-          sink.avisos.push(`Elemento ${beam.id}: espaço insuficiente para ${qtyEfetiva} longitudinais na face ${face}; excedente limitado a ${maxPorCamada * maxCamadas}.`);
-        }
-        const camadasUsar = Math.min(nCamadas, maxCamadas);
-        const capTotal = camadasUsar * maxPorCamada;
-        const qtdUsar = Math.min(qtyEfetiva, capTotal);
-        let restantes = qtdUsar;
-        for (let cam = 0; cam < camadasUsar && restantes > 0; cam++) {
-          const n = Math.min(maxPorCamada, Math.ceil(restantes / (camadasUsar - cam)));
-          const z = zBase + dirZ * cam * dz;
-          restantes -= n;
-          const sMaxCamada = meiaLarguraUtilComCanto(sHalfLong, zHalfLong, Math.abs(z - zMid), rhoCanto);
+        const info = planoLongViga.get(`${ri}|${face}`) ?? { camada: regra.camada ?? 0, delta: 0 };
+        let restantes = qtyEfetiva;
+        let camadaExtra = 0;
+        let avisouEspaco = false;
+        while (restantes > 0) {
+          const deltaCamada = info.delta + camadaExtra * (d + folga);
+          const zOff = coverInside + estD + deltaCamada + rad;
+          if (zOff > span.depth / 2 - rad + 1e-9) {
+            if (!avisouEspaco) {
+              avisouEspaco = true;
+              sink.avisos.push(`Elemento ${beam.id}: espaço insuficiente para ${qtyEfetiva} longitudinais na face ${face}; excedente limitado.`);
+            }
+            break;
+          }
+          const zRel = span.depth / 2 - zOff;
+          const xMax = meiaLarguraVigaUtil(zRel, Lx0, Cx, Cy, rhoCanto);
+          if (!(xMax > 1e-9)) {
+            if (!avisouEspaco) {
+              avisouEspaco = true;
+              sink.avisos.push(`Elemento ${beam.id}: espaço insuficiente para ${qtyEfetiva} longitudinais na face ${face}; excedente limitado.`);
+            }
+            break;
+          }
+          const passoBarra = d * 1.05 + 0.002;
+          const capCamada = Math.max(1, Math.floor((2 * xMax) / passoBarra + 1e-9) + 1);
+          const n = Math.min(restantes, capCamada);
+          const z = face === 'inferior' ? span.z0 + zOff : span.z1 - zOff;
           const ss: number[] = [];
           if (n === 1) ss.push(justify.sMid);
-          else for (let k = 0; k < n; k++) ss.push(justify.sMid - sMaxCamada + (2 * sMaxCamada * k) / (n - 1));
+          else for (let k = 0; k < n; k++) ss.push(justify.sMid - xMax + (2 * xMax * k) / (n - 1));
+          const camadaAtual = info.camada + camadaExtra;
+          let conflitos = 0;
           for (const s of ss) {
+            const colide = ocupadosViga.some((o) => Math.hypot(s - o.s, z - o.z) < o.r + rad + 0.002 - 1e-9);
+            if (colide) {
+              conflitos += 1;
+              continue;
+            }
             // Eixo da barra (reta ou arco), com margem de cobrimento + raio nas extremidades axiais.
             const t0 = margemEixo + (ang > 0 ? Rb : 0);
             const t1 = L - margemEixo - (ang > 0 ? Rb : 0);
@@ -1669,7 +1860,6 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
             let ganchos: ArmaduraGanchoAplicado[] = [];
             if (ang > 0) {
               const turn: P3 = [0, 0, face === 'inferior' ? 1 : -1];
-              // Encurta o trecho reto se a dobra+gancho sair da altura útil da viga.
               let Lh = hookLen;
               const dentro = (p: P3): boolean => p[2] >= span.z0 + cover + rad - 1e-7 && p[2] <= span.z1 - cover - rad + 1e-7;
               let ok = false;
@@ -1698,8 +1888,14 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
                 sink.avisos.push(`Elemento ${beam.id}: gancho do longitudinal não cabe na altura da viga; usando barra reta.`);
               }
             }
-            if (!pushBar(sink, regra, regra.papel, face, pontos, { ganchos, camada: cam })) return;
+            ocupadosViga.push({ s, z, r: rad });
+            if (!pushBar(sink, regra, regra.papel, face, pontos, { ganchos, camada: camadaAtual })) return;
           }
+          if (conflitos > 0) {
+            sink.avisos.push(`Elemento ${beam.id}: ${conflitos} longitudinal(is) descartado(s) por sobreposição na face ${face}.`);
+          }
+          restantes -= n;
+          camadaExtra += 1;
         }
       }
     } else if (regra.papel === 'estribo') {
@@ -1737,6 +1933,96 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
       }
     } else {
       sink.avisos.push(`Elemento ${beam.id}: papel "${regra.papel}" não suportado para viga.`);
+    }
+  }
+
+  // Armadura de pele: gerada depois dos longitudinais para respeitar a ocupação real das camadas.
+  for (let ri = 0; ri < regras.length; ri++) {
+    const regra = regras[ri]!;
+    if (regra.papel !== 'pele') continue;
+    const d = regra.bitolaMm / 1000;
+    const rad = d / 2;
+    const cover = coverM(regra);
+    const coverInside = Math.max(cover, enc.estCover);
+    const estD = enc.estD;
+    const facesPele = peleSidesDe(regra.face);
+    if (facesPele.aviso) {
+      sink.avisos.push(`Elemento ${beam.id}: face "${regra.face}" não suportada para armadura de pele; usando as duas laterais.`);
+    }
+    const ang = anguloGancho(regra.gancho, 0);
+    if (ang > 0) sink.avisos.push(`Elemento ${beam.id}: gancho da armadura de pele não suportado; usando barras retas.`);
+    const margemEixo = cover + rad;
+    const t0 = margemEixo;
+    const t1 = L - margemEixo;
+    if (!(t1 > t0 + 1e-9)) {
+      sink.avisos.push(`Elemento ${beam.id}: comprimento insuficiente para armadura de pele; regra ignorada.`);
+      continue;
+    }
+    const radEst = estD / 2;
+    const W = width / 2 - enc.estCover - radEst;
+    const H = span.depth / 2 - enc.estCover - radEst;
+    const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+    const Cx = Math.max(0, W - Rst);
+    const Cy = Math.max(0, H - Rst);
+    const rhoCanto = estD > 0 ? Rst - radEst - rad : 0;
+    const Lx0 = width / 2 - coverInside - estD - rad;
+    const Lz0 = span.depth / 2 - coverInside - estD - rad;
+    if (!(Lx0 > 1e-6 && Lz0 > 1e-6)) {
+      sink.avisos.push(`Elemento ${beam.id}: seção insuficiente para armadura de pele Ø${regra.bitolaMm}mm; regra ignorada.`);
+      continue;
+    }
+    for (const side of facesPele.sides) {
+      const sign = side === 'lateralA' ? 1 : -1;
+      const info = planoPele.get(`${ri}|${side}`) ?? { camada: regra.camada ?? 0, delta: 0 };
+      const lateralAbs = Lx0 - info.delta;
+      if (!(lateralAbs > 1e-6)) {
+        sink.avisos.push(`Elemento ${beam.id}: camada ${info.camada} da pele não cabe na seção; lateral ${side} ignorada.`);
+        continue;
+      }
+      const zMaxBase = limiteOutroEixo(lateralAbs, Cx, Cy, rhoCanto, Lz0);
+      let zSpan = Math.max(0, zMaxBase - rad - 0.002);
+      if (!(zSpan > 1e-6)) {
+        sink.avisos.push(`Elemento ${beam.id}: altura insuficiente para armadura de pele na lateral ${side}; regra ignorada nessa face.`);
+        continue;
+      }
+      const s = justify.sMid + sign * lateralAbs;
+      let estacoesZ: number[] = [];
+      let encaixou = false;
+      for (let it = 0; it < 30; it++) {
+        const cand = estacoesNaFaixa(-zSpan, zSpan, regra, 20);
+        const colide = cand.some((zLocal) => {
+          const z = zMid + zLocal;
+          return ocupadosViga.some((o) => Math.hypot(s - o.s, z - o.z) < o.r + rad + 0.002 - 1e-9);
+        });
+        if (!colide) {
+          estacoesZ = cand;
+          encaixou = true;
+          break;
+        }
+        zSpan *= 0.88;
+        if (zSpan <= 0.004) break;
+      }
+      if (!encaixou) {
+        sink.avisos.push(`Elemento ${beam.id}: sem espaço livre para armadura de pele na lateral ${side} entre os longitudinais; regra ignorada nessa face.`);
+        continue;
+      }
+      for (const zLocal of estacoesZ) {
+        const z = zMid + zLocal;
+        let pontos: P3[];
+        if (arc) {
+          const pts2 = arcSample(arc, t0, t1, s, 0.01);
+          pontos = pts2.map((p) => [p.x, p.y, z] as P3);
+        } else {
+          const f0 = beamFrameAt(beam, t0);
+          const f1 = beamFrameAt(beam, t1);
+          pontos = [
+            [f0.p.x + f0.n.x * s, f0.p.y + f0.n.y * s, z],
+            [f1.p.x + f1.n.x * s, f1.p.y + f1.n.y * s, z],
+          ];
+        }
+        ocupadosViga.push({ s, z, r: rad });
+        if (!pushBar(sink, regra, 'pele', side, pontos, { camada: info.camada })) return;
+      }
     }
   }
 }

@@ -21,16 +21,34 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
     caixa **Elemento estrutural** (`estrutural`) está marcada; sem a marcação, um texto curto explica como ativá-la.
 - Textos: bloco `arm_*` em `apps/web/src/editor/i18n/areas/structural.ts` (pt, en, es, de, fr, it, pl).
 
-## Como usar
+## Como usar (editor interativo)
 
-1. Abra **Editar tipo** do elemento.
-2. Clique em um **modelo pronto** (`+ …`) ou em **+ Adicionar** para criar uma regra inicial.
-3. Em cada cartão, ajuste papel, direção, face, bitola (mm), recobrimento (mm) e distribuição:
-   - **Espaçamento** (cm) ou **Quantidade** (barras), alternados pelo seletor segmentado;
-   - o resumo no topo do cartão acompanha a edição (ex.: `Longitudinal vertical · Ø12,5 · 4 barras · ambas as faces`).
-4. O rodapé da seção mostra a contagem de regras e o material usado (`aço CA-50` por padrão).
+1. Abra **Editar tipo** do elemento. A seção **Armadura** mostra o **desenho-esquema interativo** à esquerda e o
+   editor compacto à direita (em telas estreitas empilha):
+   - **prévia**: pilar com as quatro faces `A/B/C/D`, cantos e camadas; viga com fibras superior/inferior, camadas e
+     laterais de pele; parede com malhas A/B, conectores, bordas e aberturas; piso/laje/sapata com faces
+     inferior/superior, malhas X/Y e arranque (sapata);
+   - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
+     cartões de uma linha);
+   - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada
+     (pilar: `A`, `B`, `C`, `D`, `cantos`, `ambas`; viga longitudinal: superior/inferior/ambas; viga pele:
+     laterais/lateral A/lateral B; parede: A/B/ambas; piso/laje/sapata: inferior/superior/ambas);
+   - **camadas** (`1`, `2`, `3`…) aparecem abaixo da prévia para regras de longitudinal/malha/pele e também no
+     **Avançado**; o desenho desloca as barras conforme a camada.
+2. Clique em um **modelo pronto** (cartão com miniatura do desenho) ou em **+ Adicionar** para criar uma regra
+   inicial. O modelo é aplicado como cópia independente.
+3. No cartão ativo (campos compactos):
+   - **Papel**, **Direção**, **Face** (as opções mudam conforme o papel — ex.: `pele` oferece as laterais da viga);
+   - **Bitola**: chips de 5, 6,3, 8, 10, 12,5, 16, 20, 25 e 32 mm + campo numérico para outro valor;
+   - **Distribuição**: seletor segmentado **Espaçamento**/**Quantidade**, campo com botões **− / +** e atalhos de
+     espaçamento (10/15/20/30 cm);
+   - **Recobrimento** (mm);
+   - **Avançado** (recolhível): **Gancho** (automático/reta/90/135/180°), **Aço** (CA-50/CA-60), **Camada** (índice
+     0 = mais externa) e **Folga entre camadas** (mm, padrão 10).
+4. O resumo no topo de cada cartão acompanha a edição (ex.: `Longitudinal vertical · Ø12,5 · 4 barras · face A`). O
+   rodapé da prévia mostra a contagem de regras e o material usado (`aço CA-50` por padrão).
 5. **Aplicar** / **OK** ficam desabilitados enquanto `validarArmadura` apontar algum problema; os erros aparecem no
-   cartão da regra e valores fora de faixa são avisados no campo.
+   cartão da regra e resumidos sob a prévia; valores fora de faixa são avisados no campo.
 
 ### Modelos prontos
 
@@ -48,11 +66,11 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
 
 ## Limitações atuais
 
-- **Zonas** (`zonas`), **material por regra**, **id** e **observação** não têm editor próprio nesta seção: continuam
-  editáveis pelo modelo/plugin ou por comandos que gravem o tipo.
-- Não há editor de barras individuais nesta seção (a geração/quantitativos ficam em `gerarArmaduraEstrutural` /
-  `resumoArmaduraProjeto` no modelo); a visualização 3D das barras geradas fica na aba Estrutura (ver
-  `21-visualizar-armaduras.md`).
+- **Zonas** (`zonas`), **id** e **observação** ainda não têm editor próprio nesta seção: continuam editáveis pelo
+  modelo/plugin ou por comandos que gravem o tipo. Material, gancho, camada e folga já são editáveis.
+- A prévia é **esquemática** (proporções didáticas, sem cotas/dimensões reais do tipo): serve para escolher faces,
+  camadas e bitolas; a geometria/quantitativos oficiais ficam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
+  visualização 3D/2D real na aba Estrutura (ver `21-visualizar-armaduras.md` e `22-armaduras-cortes.md`).
 - Em paredes, pisos e lajes a geração ignora `armadura` enquanto `estrutural` não estiver marcado; as regras são
   preservadas ao desmarcar, mas a seção fica oculta.
 - A seção não substitui o dimensionamento normativo: os modelos são valores iniciais editáveis.

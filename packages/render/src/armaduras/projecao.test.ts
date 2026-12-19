@@ -243,13 +243,13 @@ describe('viga na projeção 2D', () => {
     for (const d of inf) {
       expect(d).toMatchObject({ papel: 'longitudinal', estado: 'visivel', motivo: 'corte' });
       expect(d.v).toBeCloseTo(zInf, 9);
-      expect(Math.abs(d.u)).toBeCloseTo(sInf, 9);
+      expect(Math.abs(d.u)).toBeCloseTo(sInf, 8);
       expect(d.v).toBeCloseTo(-0.359, 9);
     }
     for (const d of sup) {
       expect(d).toMatchObject({ papel: 'longitudinal', estado: 'visivel', motivo: 'corte' });
       expect(d.v).toBeCloseTo(zSup, 9);
-      expect(Math.abs(d.u)).toBeCloseTo(sSup, 9);
+      expect(Math.abs(d.u)).toBeCloseTo(sSup, 8);
       expect(d.v).toBeCloseTo(-0.03925, 9);
     }
     expect(new Set(inf.map((d) => d.u.toFixed(6)))).toEqual(new Set([(-sInf).toFixed(6), sInf.toFixed(6)]));

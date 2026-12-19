@@ -24,7 +24,8 @@ de plugin nem grava nada no projeto/documento; é só visualização.
 ## O que aparece
 
 - No **viewport 3D**, `gerarArmaduraEstrutural` (modelo) é chamada para todos os elementos estruturais do projeto com
-  tipo armado: pilar, viga, sapata e parede/piso/laje com `estrutural: true` e regras. As polilinhas das barras
+  tipo armado: pilar (4 faces `A/B/C/D`, cantos, camadas), viga (camadas explícitas e armadura de pele nas laterais),
+  sapata e parede/piso/laje com `estrutural: true` e regras. As polilinhas das barras
   (incluindo dobras/ganchos densificados pelo modelo) viram **tubos sólidos contínuos**: uma `BufferGeometry` por
   papel (um `Mesh` por papel presente), varrida ao longo do eixo da barra com seção circular de raio real
   `bitolaMm / 2000` m (diâmetro em mm → raio em metros), 8 lados radiais, normais radiais suaves, transporte paralelo

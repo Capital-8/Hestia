@@ -282,3 +282,8 @@ vertical com dots/linha, `mostrarOcultas`, recorte pela janela, profundidade), s
 arranque sem pilar), barra multi-segmento gerando dot+linha, plano inválido sem lançar, filtros por nível/hidden/
 elementos, determinismo (inclusive ordem de chaves invertida), convenção de `planoDaLinhaDeCorte`/`SectionView`
 (inclusive segmentada), cores, picking e recorte de detalhe.
+
+
+## Faces, camadas e pele
+
+As primitivas 2D são geradas a partir das barras de `gerarArmaduraEstrutural`, portanto pilares com 4 faces/cantos/camadas, vigas com camadas explícitas e armadura de pele (laterais) aparecem automaticamente nos cortes e elevações com as posições reais do modelo.
