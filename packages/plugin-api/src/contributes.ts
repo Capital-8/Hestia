@@ -7,6 +7,7 @@ import {
 } from './contributesTypes.ts';
 import { parseView } from './panelView.ts';
 import { isValidWebviewEntry } from './webviewBridge.ts';
+import { isBlockedOutputExtension } from './outputExt.ts';
 
 /** Problema achado em `contributes` (ou no manifesto 2.0). `path` aponta o campo, ex.: `contributes.commands[0].id`. */
 export type ContributesIssue =
@@ -186,7 +187,7 @@ const importerOf = (cx: Cx) => (o: Record<string, unknown>, p: string): Importer
 
 const exporterOf = (cx: Cx) => (o: Record<string, unknown>, p: string): ExporterContribution | undefined => {
   const id = cx.id(o.id, `${p}.id`), title = cx.text(o.title, `${p}.title`);
-  const extension = typeof o.extension === 'string' && EXT_RE.test(o.extension) ? o.extension : cx.bad(`${p}.extension`);
+  const extension = typeof o.extension === 'string' && EXT_RE.test(o.extension) && !isBlockedOutputExtension(o.extension) ? o.extension : cx.bad(`${p}.extension`);
   const mime = typeof o.mime === 'string' && o.mime.length <= 100 && MIME_RE.test(o.mime) ? o.mime : cx.bad(`${p}.mime`);
   const handler = cx.opt(o.handler, (x) => cx.str(x, `${p}.handler`, 100));
   const template = cx.opt(o.template, (x) => cx.json(x, `${p}.template`));

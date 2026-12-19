@@ -291,7 +291,8 @@ export class SupplementRuntime {
             const id = params && typeof params === 'object' && !Array.isArray(params) && typeof (params as { id?: unknown }).id === 'string'
               ? (params as { id: string }).id
               : '';
-            return id ? this.jobs.cancel(id) : false;
+            // Só cancela job do PRÓPRIO suplemento: o painel de um plugin não derruba tarefas de outro.
+            return id && this.jobs.list(pluginId).some((j) => j.id === id) ? this.jobs.cancel(id) : false;
           },
           'plugin.call': (params) => this.loader.call(pluginId, params.handler, params.args ?? []),
         }),

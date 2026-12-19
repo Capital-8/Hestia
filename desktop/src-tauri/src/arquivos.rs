@@ -31,6 +31,11 @@ struct Sessao {
     total: u64,
 }
 
+const EXTENSOES_BLOQUEADAS: &[&str] = &[
+    "exe", "dll", "so", "dylib", "bat", "cmd", "com", "scr", "msi", "msp", "app", "sh", "bash", "zsh", "csh", "ps1", "psm1",
+    "vbs", "vbe", "wsf", "wsh", "jse", "jar", "desktop", "lnk", "reg", "pif", "cpl", "hta", "appimage", "command", "run",
+];
+
 static CONTADOR: AtomicU64 = AtomicU64::new(0);
 static SESSOES: OnceLock<Mutex<HashMap<String, Sessao>>> = OnceLock::new();
 
@@ -87,8 +92,15 @@ fn validar_nome(nome: &str) -> Result<String, String> {
         || limpo.chars().any(|c| c == '/' || c == '\\' || c == '\0' || c == ':')
         || limpo.chars().any(|c| c.is_control())
         || limpo.chars().any(|c| matches!(c, '*' | '?' | '"' | '<' | '>' | '|'));
-    if reservado {
+    if reservado || limpo.ends_with('.') || limpo.ends_with(' ') {
         return Err("nome de arquivo inválido".into());
+    }
+    // Executáveis, scripts e atalhos: o nome vem do suplemento (dado não confiável). Mesma lista do TypeScript
+    // (`packages/plugin-api/src/outputExt.ts`).
+    if let Some((_, ext)) = limpo.rsplit_once('.') {
+        if EXTENSOES_BLOQUEADAS.contains(&ext.trim().to_lowercase().as_str()) {
+            return Err("tipo de arquivo não permitido para suplementos".into());
+        }
     }
     Ok(limpo.to_string())
 }
@@ -264,7 +276,7 @@ mod testes {
     #[test]
     fn valida_nome_de_arquivo() {
         assert_eq!(validar_nome("  relatorio.csv  ").unwrap(), "relatorio.csv");
-        for ruim in ["", "..", "a/b.txt", "a\\b.txt", "a:b.txt", "x\0y"] {
+        for ruim in ["", "..", "a/b.txt", "a\\b.txt", "a:b.txt", "x\0y", "a.exe", "run.SH", "x.desktop", "a.bat.", "a.cmd "] {
             assert!(validar_nome(ruim).is_err(), "deveria recusar {ruim:?}");
         }
     }

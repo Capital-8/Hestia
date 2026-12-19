@@ -73,7 +73,7 @@ export function CatalogCard({ entry, client, installed, blockedReason, busy = fa
           </Aviso>
         ) : null}
         <div className="sup-actions">
-          {!installed ? <Botao variante="primary" disabled={busy} onClick={() => onInstall(entry)}>{t('supc_btn_install')}</Botao> : null}
+          {!installed ? <Botao variante="primary" disabled={busy || Boolean(blockedReason)} onClick={() => onInstall(entry)}>{t('supc_btn_install')}</Botao> : null}
           {installed && needsUpdate ? <Botao variante="primary" disabled={busy} onClick={() => onUpdate(entry)}>{t('supc_btn_update')}</Botao> : null}
           {installed && blockedReason && installed.enabled && onDisable ? <Botao disabled={busy} onClick={() => onDisable(entry)}>{t('sup_btn_disable')}</Botao> : null}
           {installed ? <Botao disabled={busy} onClick={() => onRemove(entry)}>{t('supc_btn_remove')}</Botao> : null}

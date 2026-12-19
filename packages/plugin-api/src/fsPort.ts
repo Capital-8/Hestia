@@ -8,6 +8,7 @@
  */
 import { PermissionDeniedError } from './modelPort.ts';
 import type { CapabilityV2 } from './permissions.ts';
+import { isBlockedOutputExtension } from './outputExt.ts';
 
 /** Capacidade da porta de arquivos (`io.file`): conferida a CADA chamada. */
 export const CAP_IO_FILE = 'io.file' satisfies CapabilityV2;
@@ -94,9 +95,11 @@ export function normalizeFsName(raw: unknown): string {
   }
   limpo = limpo.trim();
   const base = limpo.split(/[\\/]/).pop()?.trim() ?? '';
-  if (!base || base === '.' || base === '..' || base.length > 200 || /[:*?"<>|]/.test(base)) {
+  if (!base || base === '.' || base === '..' || base.length > 200 || /[:*?"<>|]/.test(base) || /[. ]$/.test(base)) {
     throw new Error('nome de arquivo inválido');
   }
+  // Executáveis, scripts e atalhos: o nome vem do suplemento (dado não confiável), mesmo que o usuário escolha a pasta.
+  if (isBlockedOutputExtension(base)) throw new Error('tipo de arquivo não permitido para suplementos');
   return base;
 }
 

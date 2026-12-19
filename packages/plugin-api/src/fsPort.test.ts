@@ -41,6 +41,13 @@ describe('normalização da porta fs', () => {
     });
   });
 
+  it('recusa nomes de executáveis, scripts e atalhos, e nomes que o Windows normalizaria para eles', () => {
+    for (const ruim of ['a.exe', 'A.BAT', 'run.sh', 'app.desktop', 'x.ps1', 'atalho.lnk', 'a.bat.', 'a.sh ', 'pasta/x.cmd', 'tema.reg']) {
+      expect(() => normalizeFsName(ruim), ruim).toThrow(/nome|tipo/);
+    }
+    for (const boa of ['relatorio.html', 'projeto.igz', 'dados.csv', 'sem-extensao', 'Relatório açaí.txt']) expect(normalizeFsName(boa)).toBe(boa);
+  });
+
   it('pluginFsApi exige io.file em cada chamada', async () => {
     const port: FsPort = {
       pick: vi.fn(async () => null),

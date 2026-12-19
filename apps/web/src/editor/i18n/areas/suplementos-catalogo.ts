@@ -29,6 +29,7 @@ export const PT_SUP_CAT = {
   'supc_newer_installed': 'A versão instalada é mais nova que a do catálogo.',
   'supc_blocked_title': 'Bloqueado no catálogo',
   'supc_blocked_reason': 'Este suplemento está bloqueado: {reason}. Você decide se desativa ou remove; nada foi apagado automaticamente.',
+  'supc_install_blocked': 'Não é possível instalar: este suplemento está bloqueado no catálogo ({reason}).',
   'supc_blocked_section': 'Suplementos instalados bloqueados',
   'supc_community_note': 'Selo Comunidade: o pacote não passou por revisão de código registrada. Instale só de quem você confia.',
   'sup_warn_community': 'Selo Comunidade: o pacote não passou por revisão de código registrada. Instale só de quem você confia.',
@@ -37,7 +38,7 @@ export const PT_SUP_CAT = {
   'supc_err_download': 'Não foi possível baixar o pacote: {detail}',
   'supc_err_size': 'O pacote baixado tem tamanho diferente do catálogo e foi recusado.',
   'supc_err_sha256': 'O pacote baixado não confere com o código de verificação do catálogo e foi recusado.',
-  'supc_err_hash': 'Não foi possível conferir a assinatura do pacote.',
+  'supc_err_hash': 'Não foi possível conferir o código de verificação do pacote.',
   'supc_err_install': 'Não foi possível instalar o suplemento do catálogo: {detail}',
   'supc_img_fail': 'Imagem indisponível',
   'supc_submit_btn': 'Enviar meu plugin…',
@@ -50,7 +51,7 @@ export const PT_SUP_CAT = {
   'supc_submit_save': 'Salvar cópia .zip',
   'supc_submit_saved': 'Cópia salva como {file}.',
   'supc_submit_save_fail': 'Não foi possível salvar a cópia .zip.',
-  'supc_submit_popup': 'Se o navegador não abrir o formulário, use o botão abaixo.',
+  'supc_submit_popup': 'Se o navegador não abrir o formulário, use o botão acima.',
   'supc_submit_fields': 'Campos preenchidos: {name}, versão {version}, autor {author}.',
 };
 
@@ -84,6 +85,7 @@ export const EN_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'The installed version is newer than the catalog one.',
   'supc_blocked_title': 'Blocked in the catalog',
   'supc_blocked_reason': 'This add-in is blocked: {reason}. You decide whether to disable or remove it; nothing was deleted automatically.',
+  'supc_install_blocked': 'Cannot install: this add-in is blocked in the catalog ({reason}).',
   'supc_blocked_section': 'Blocked installed add-ins',
   'supc_community_note': 'Community badge: the package has no recorded code review. Install only from people you trust.',
   'sup_warn_community': 'Community badge: the package has no recorded code review. Install only from people you trust.',
@@ -105,7 +107,7 @@ export const EN_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': 'Save .zip copy',
   'supc_submit_saved': 'Copy saved as {file}.',
   'supc_submit_save_fail': 'The .zip copy could not be saved.',
-  'supc_submit_popup': 'If the browser does not open the form, use the button below.',
+  'supc_submit_popup': 'If the browser does not open the form, use the button above.',
   'supc_submit_fields': 'Fields filled in: {name}, version {version}, author {author}.',
 };
 
@@ -139,6 +141,7 @@ export const ES_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'La versión instalada es más nueva que la del catálogo.',
   'supc_blocked_title': 'Bloqueado en el catálogo',
   'supc_blocked_reason': 'Este complemento está bloqueado: {reason}. Usted decide si lo desactiva o lo quita; nada se borró automáticamente.',
+  'supc_install_blocked': 'No se puede instalar: este complemento está bloqueado en el catálogo ({reason}).',
   'supc_blocked_section': 'Complementos instalados bloqueados',
   'supc_community_note': 'Sello Comunidad: el paquete no tiene revisión de código registrada. Instale solo de quien confíe.',
   'sup_warn_community': 'Sello Comunidad: el paquete no tiene revisión de código registrada. Instale solo de quien confíe.',
@@ -160,7 +163,7 @@ export const ES_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': 'Guardar copia .zip',
   'supc_submit_saved': 'Copia guardada como {file}.',
   'supc_submit_save_fail': 'No se pudo guardar la copia .zip.',
-  'supc_submit_popup': 'Si el navegador no abre el formulario, use el botón de abajo.',
+  'supc_submit_popup': 'Si el navegador no abre el formulario, use el botón de arriba.',
   'supc_submit_fields': 'Campos rellenados: {name}, versión {version}, autor {author}.',
 };
 
@@ -194,6 +197,7 @@ export const DE_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'Die installierte Version ist neuer als die im Katalog.',
   'supc_blocked_title': 'Im Katalog gesperrt',
   'supc_blocked_reason': 'Dieses Add-in ist gesperrt: {reason}. Sie entscheiden, ob Sie es deaktivieren oder entfernen; nichts wurde automatisch gelöscht.',
+  'supc_install_blocked': 'Installation nicht möglich: Dieses Add-in ist im Katalog gesperrt ({reason}).',
   'supc_blocked_section': 'Gesperrte installierte Add-ins',
   'supc_community_note': 'Community-Siegel: Für das Paket ist keine Codeprüfung erfasst. Installieren Sie nur von Personen, denen Sie vertrauen.',
   'sup_warn_community': 'Community-Siegel: Für das Paket ist keine Codeprüfung erfasst. Installieren Sie nur von Personen, denen Sie vertrauen.',
@@ -215,7 +219,7 @@ export const DE_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': '.zip-Kopie speichern',
   'supc_submit_saved': 'Kopie als {file} gespeichert.',
   'supc_submit_save_fail': 'Die .zip-Kopie konnte nicht gespeichert werden.',
-  'supc_submit_popup': 'Wenn der Browser das Formular nicht öffnet, verwenden Sie die Schaltfläche unten.',
+  'supc_submit_popup': 'Wenn der Browser das Formular nicht öffnet, verwenden Sie die Schaltfläche oben.',
   'supc_submit_fields': 'Ausgefüllte Felder: {name}, Version {version}, Autor {author}.',
 };
 
@@ -249,6 +253,7 @@ export const FR_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'La version installée est plus récente que celle du catalogue.',
   'supc_blocked_title': 'Bloqué dans le catalogue',
   'supc_blocked_reason': 'Ce module est bloqué : {reason}. Vous décidez de le désactiver ou de le retirer ; rien n\'a été supprimé automatiquement.',
+  'supc_install_blocked': 'Installation impossible : ce module est bloqué dans le catalogue ({reason}).',
   'supc_blocked_section': 'Modules installés bloqués',
   'supc_community_note': 'Badge Communauté : le paquet n\'a pas de revue de code enregistrée. Installez uniquement depuis des personnes de confiance.',
   'sup_warn_community': 'Badge Communauté : le paquet n\'a pas de revue de code enregistrée. Installez uniquement depuis des personnes de confiance.',
@@ -270,7 +275,7 @@ export const FR_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': 'Enregistrer la copie .zip',
   'supc_submit_saved': 'Copie enregistrée sous {file}.',
   'supc_submit_save_fail': 'Impossible d\'enregistrer la copie .zip.',
-  'supc_submit_popup': 'Si le navigateur n\'ouvre pas le formulaire, utilisez le bouton ci-dessous.',
+  'supc_submit_popup': 'Si le navigateur n\'ouvre pas le formulaire, utilisez le bouton ci-dessus.',
   'supc_submit_fields': 'Champs remplis : {name}, version {version}, auteur {author}.',
 };
 
@@ -304,6 +309,7 @@ export const IT_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'La versione installata è più recente di quella del catalogo.',
   'supc_blocked_title': 'Bloccato nel catalogo',
   'supc_blocked_reason': 'Questo componente è bloccato: {reason}. Decidi tu se disattivarlo o rimuoverlo; nulla è stato eliminato automaticamente.',
+  'supc_install_blocked': 'Impossibile installare: questo componente è bloccato nel catalogo ({reason}).',
   'supc_blocked_section': 'Componenti installati bloccati',
   'supc_community_note': 'Distintivo Comunità: il pacchetto non ha una revisione del codice registrata. Installa solo da persone di cui ti fidi.',
   'sup_warn_community': 'Distintivo Comunità: il pacchetto non ha una revisione del codice registrata. Installa solo da persone di cui ti fidi.',
@@ -325,7 +331,7 @@ export const IT_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': 'Salva copia .zip',
   'supc_submit_saved': 'Copia salvata come {file}.',
   'supc_submit_save_fail': 'Impossibile salvare la copia .zip.',
-  'supc_submit_popup': 'Se il browser non apre il modulo, usa il pulsante sotto.',
+  'supc_submit_popup': 'Se il browser non apre il modulo, usa il pulsante sopra.',
   'supc_submit_fields': 'Campi compilati: {name}, versione {version}, autore {author}.',
 };
 
@@ -359,6 +365,7 @@ export const PL_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_newer_installed': 'Zainstalowana wersja jest nowsza niż w katalogu.',
   'supc_blocked_title': 'Zablokowany w katalogu',
   'supc_blocked_reason': 'Ten dodatek jest zablokowany: {reason}. Sam decydujesz, czy go wyłączyć albo usunąć; nic nie zostało usunięte automatycznie.',
+  'supc_install_blocked': 'Nie można zainstalować: ten dodatek jest zablokowany w katalogu ({reason}).',
   'supc_blocked_section': 'Zablokowane zainstalowane dodatki',
   'supc_community_note': 'Odznaka Społeczność: pakiet nie ma zapisanego przeglądu kodu. Instaluj tylko od zaufanych osób.',
   'sup_warn_community': 'Odznaka Społeczność: pakiet nie ma zapisanego przeglądu kodu. Instaluj tylko od zaufanych osób.',
@@ -380,6 +387,6 @@ export const PL_SUP_CAT: Record<keyof typeof PT_SUP_CAT, string> = {
   'supc_submit_save': 'Zapisz kopię .zip',
   'supc_submit_saved': 'Zapisano kopię jako {file}.',
   'supc_submit_save_fail': 'Nie udało się zapisać kopii .zip.',
-  'supc_submit_popup': 'Jeśli przeglądarka nie otworzy formularza, użyj przycisku poniżej.',
+  'supc_submit_popup': 'Jeśli przeglądarka nie otworzy formularza, użyj przycisku powyżej.',
   'supc_submit_fields': 'Wypełnione pola: {name}, wersja {version}, autor {author}.',
 };
