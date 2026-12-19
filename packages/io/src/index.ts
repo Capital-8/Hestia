@@ -16,6 +16,7 @@ export * from './dxfAntiSlip.ts';
 export * from './dxfSection.ts';
 export * from './dxfSectionNotes.ts';
 export * from './ifc/ifcExport.ts';
+export { exportarMovelIfc, nomeArquivoIfcMovel } from './ifc/ifcMovelStandalone.ts';
 export * from './ifc/ifcHestia.ts';
 export * from './ifc/ifcTypes.ts';
 export {

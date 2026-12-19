@@ -1,0 +1,12 @@
+/* Diálogo de exportação do móvel: só tokens do tema, como o resto do kit. */
+.fam-exp-form {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 340px;
+}
+
+.fam-exp-resumo {
+  color: var(--fg-soft);
+  font-size: 0.9em;
+}

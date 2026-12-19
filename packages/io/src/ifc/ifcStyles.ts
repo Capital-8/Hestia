@@ -36,7 +36,7 @@ const ratio = (v: number, fallback: number): number => (Number.isFinite(v) ? Mat
  *   (fosco tem expoente baixo e reflexo largo; espelhado tem expoente alto e reflexo estreito). `ReflectanceMethod`
  *   fica `.NOTDEFINED.`: o Hestia não modela o método de reflectância.
  */
-function addSurfaceStyle(c: IfcCtx, m: Material): number {
+export function addSurfaceStyle(c: IfcCtx, m: Material): number {
   const [r, g, b] = rgbOf(m.color);
   const opacity = ratio(m.opacity, 1);
   const gloss = ratio(m.gloss, 0);

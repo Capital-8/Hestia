@@ -180,6 +180,40 @@ export interface IfcGeometry {
    * está na lista, por exemplo sem kernel) = a massa não é exportada e o exportador registra o aviso.
    */
   masses?: IfcMassaGeo[];
+  /** Móveis exportados do editor de móveis (peças como partes, uma malha e um material por parte). */
+  moveis?: IfcMovelGeo[];
+}
+
+/** Material de uma parte de móvel exportado (nome e cor da biblioteca única de materiais). */
+export interface IfcMovelMaterialGeo {
+  id: string;
+  nome: string;
+  /** Cor sRGB `#rrggbb`. */
+  cor: string;
+  /** 0 fosco … 1 espelhado (campo `gloss` do Hestia). */
+  gloss?: number;
+  opacity?: number;
+}
+
+/** Parte (peça ou corpo) de um móvel exportado: malha em metros, Z para cima, no referencial do móvel. */
+export interface IfcMovelParteGeo {
+  id: string;
+  nome: string;
+  positions: number[];
+  indices: number[];
+  /** Faixas de índice por material (material por peça ou por face). */
+  grupos: Array<{ start: number; count: number; materialId: string }>;
+}
+
+/** Móvel exportado do editor: produto pai `IFCFURNITURE` com as peças agregadas como partes. */
+export interface IfcMovelGeo {
+  id: string;
+  nome: string;
+  familyId?: string;
+  /** Nível do pavimento onde o móvel fica contido; ausente = primeiro nível do projeto. */
+  levelId?: Id;
+  partes: IfcMovelParteGeo[];
+  materiais: IfcMovelMaterialGeo[];
 }
 
 /** Parte da superfície proposta de um terreno (nula = terreno base; id = região de terreno). */
