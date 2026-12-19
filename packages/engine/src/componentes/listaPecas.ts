@@ -4,6 +4,7 @@ import { malhaDosCorpos } from './corposMalha.ts';
 import type { CorpoResolvido } from './corposTipos.ts';
 import type { FerragemResolvida, PecaResolvida, UsinagemResolvida } from './pecas.ts';
 import { numeroComCasas, numeroSemZeros, paraMilimetros } from './listaPecasNumero.ts';
+import { contornoDaPecaNaLista } from './listaPecasContorno.ts';
 
 /*
  * Lista de peças de fábrica (ADR 0049 §3.3): medidas em MILÍMETROS (arredondadas a 3 casas) e áreas em m2. O texto da
@@ -71,6 +72,8 @@ export interface LinhaLista {
   recortes: number;
   /** Área de UMA peça (m2), com contorno quando há. */
   area: number;
+  /** Contorno real da peça em mm (pares x,y, comprimento em X e largura em Y, origem no canto mínimo); só em peças livres. */
+  contorno?: number[] | null;
   /** Ids das peças originais agrupadas (com repetição quando o id repete). */
   ids: string[];
 }
@@ -217,7 +220,7 @@ function corpoComoPeca(corpo: CorpoResolvido): PecaResolvida | null {
   };
 }
 
-function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly UsinagemChave[]): string {
+function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly UsinagemChave[], contorno: number[] | null): string {
   return JSON.stringify([
     p.chapa ?? p.material,
     o.espessura,
@@ -230,6 +233,7 @@ function chaveDoGrupo(p: PecaResolvida, o: PecaOrientada, usinagens: readonly Us
     o.fita.l2,
     fitaDosLadosDaPeca(p),
     usinagens,
+    contorno,
   ]);
 }
 
@@ -267,7 +271,8 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
     if (p.vazio || pecaEhFerragem(p)) continue;
     const o = orientar(p);
     const usinagens = usinagensParaChave(p.usinagens);
-    const chave = chaveDoGrupo(p, o, usinagens);
+    const contorno = contornoDaPecaNaLista(p);
+    const chave = chaveDoGrupo(p, o, usinagens, contorno);
     const existente = grupos.get(chave);
     if (existente !== undefined) {
       existente.quantidade++;
@@ -293,6 +298,7 @@ export function listaDePecas(pecas: readonly PecaResolvida[], corpos: readonly C
       rasgos: contagem.rasgos,
       recortes: contagem.recortes,
       area: o.macica ? (o.comprimento * o.largura) / 1e6 : areaFace(p),
+      ...(contorno !== null ? { contorno } : {}),
       ids: [p.id],
     });
   }

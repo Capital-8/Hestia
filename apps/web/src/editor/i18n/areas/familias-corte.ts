@@ -29,6 +29,7 @@ export const PT_FAMILIAS_CORTE = {
   famcorte_altura: 'Altura (mm)',
   famcorte_refilo: 'Refilo (mm)',
   famcorte_serra: 'Serra (mm)',
+  famcorte_margem: 'Margem (mm)',
   famcorte_veio: 'Respeitar o veio',
   famcorte_veio_dica: 'Ligado: peças com veio não giram. Desligado: todas podem girar.',
   famcorte_preset_mdf: 'MDF 2750 × 1850',
@@ -39,11 +40,15 @@ export const PT_FAMILIAS_CORTE = {
   famcorte_erro_tamanho: 'Largura e altura da chapa precisam ser maiores que 0.',
   famcorte_erro_refilo: 'O refilo não pode ser negativo nem passar da metade da chapa.',
   famcorte_erro_serra: 'A serra não pode ser negativa.',
+  famcorte_erro_margem: 'A margem não pode ser negativa.',
   famcorte_total_chapas: 'Chapas',
   famcorte_total_pecas: 'Peças no plano',
   famcorte_aprov_bruto: 'Com refilo:',
   famcorte_chapa_titulo: '{nome} — chapa {n} de {total}',
   famcorte_chapa_resumo: '{aprov} · {pecas} peça(s)',
+  famcorte_chapa_sobra: 'Sobra {area}',
+  famcorte_total_sobra: 'Sobra total: {area}',
+  famcorte_contorno_livre: 'Contorno livre',
   famcorte_baixar_svg: 'Baixar SVG',
   famcorte_baixar_svg_todas: 'Baixar plano (SVG)',
   famcorte_baixar_plano_csv: 'Baixar plano (CSV)',
@@ -82,6 +87,7 @@ export const EN_FAMILIAS_CORTE: D = {
   famcorte_altura: 'Height (mm)',
   famcorte_refilo: 'Edge trim (mm)',
   famcorte_serra: 'Saw kerf (mm)',
+  famcorte_margem: 'Margin (mm)',
   famcorte_veio: 'Respect the grain',
   famcorte_veio_dica: 'On: parts with grain do not rotate. Off: every part may rotate.',
   famcorte_preset_mdf: 'MDF 2750 × 1850',
@@ -92,11 +98,15 @@ export const EN_FAMILIAS_CORTE: D = {
   famcorte_erro_tamanho: 'Sheet width and height must be greater than 0.',
   famcorte_erro_refilo: 'The edge trim cannot be negative or exceed half the sheet.',
   famcorte_erro_serra: 'The kerf cannot be negative.',
+  famcorte_erro_margem: 'The margin cannot be negative.',
   famcorte_total_chapas: 'Sheets',
   famcorte_total_pecas: 'Parts in the plan',
   famcorte_aprov_bruto: 'With edge trim:',
   famcorte_chapa_titulo: '{nome} — sheet {n} of {total}',
   famcorte_chapa_resumo: '{aprov} · {pecas} part(s)',
+  famcorte_chapa_sobra: 'Leftover {area}',
+  famcorte_total_sobra: 'Total leftover: {area}',
+  famcorte_contorno_livre: 'Free contour',
   famcorte_baixar_svg: 'Download SVG',
   famcorte_baixar_svg_todas: 'Download plan (SVG)',
   famcorte_baixar_plano_csv: 'Download plan (CSV)',
@@ -108,9 +118,44 @@ export const EN_FAMILIAS_CORTE: D = {
   famcorte_sem_ajuste: 'No parts on a catalog sheet: nothing to lay out.',
 };
 
-/** Espanhol, alemão, francês, italiano e polonês: inglês até a tradução. */
-export const ES_FAMILIAS_CORTE: D = { ...EN_FAMILIAS_CORTE };
-export const DE_FAMILIAS_CORTE: D = { ...EN_FAMILIAS_CORTE };
-export const FR_FAMILIAS_CORTE: D = { ...EN_FAMILIAS_CORTE };
-export const IT_FAMILIAS_CORTE: D = { ...EN_FAMILIAS_CORTE };
-export const PL_FAMILIAS_CORTE: D = { ...EN_FAMILIAS_CORTE };
+/** Espanhol, alemão, francês, italiano e polonês: inglês até a tradução; textos novos já traduzidos. */
+export const ES_FAMILIAS_CORTE: D = {
+  ...EN_FAMILIAS_CORTE,
+  famcorte_margem: 'Margen (mm)',
+  famcorte_erro_margem: 'El margen no puede ser negativo.',
+  famcorte_chapa_sobra: 'Sobrante {area}',
+  famcorte_total_sobra: 'Sobrante total: {area}',
+  famcorte_contorno_livre: 'Contorno libre',
+};
+export const DE_FAMILIAS_CORTE: D = {
+  ...EN_FAMILIAS_CORTE,
+  famcorte_margem: 'Rand (mm)',
+  famcorte_erro_margem: 'Der Rand darf nicht negativ sein.',
+  famcorte_chapa_sobra: 'Rest {area}',
+  famcorte_total_sobra: 'Gesamtrest: {area}',
+  famcorte_contorno_livre: 'Freie Kontur',
+};
+export const FR_FAMILIAS_CORTE: D = {
+  ...EN_FAMILIAS_CORTE,
+  famcorte_margem: 'Marge (mm)',
+  famcorte_erro_margem: 'La marge ne peut pas être négative.',
+  famcorte_chapa_sobra: 'Reste {area}',
+  famcorte_total_sobra: 'Reste total : {area}',
+  famcorte_contorno_livre: 'Contour libre',
+};
+export const IT_FAMILIAS_CORTE: D = {
+  ...EN_FAMILIAS_CORTE,
+  famcorte_margem: 'Margine (mm)',
+  famcorte_erro_margem: 'Il margine non può essere negativo.',
+  famcorte_chapa_sobra: 'Scarto {area}',
+  famcorte_total_sobra: 'Scarto totale: {area}',
+  famcorte_contorno_livre: 'Contorno libero',
+};
+export const PL_FAMILIAS_CORTE: D = {
+  ...EN_FAMILIAS_CORTE,
+  famcorte_margem: 'Margines (mm)',
+  famcorte_erro_margem: 'Margines nie może być ujemny.',
+  famcorte_chapa_sobra: 'Pozostałość {area}',
+  famcorte_total_sobra: 'Pozostałość łącznie: {area}',
+  famcorte_contorno_livre: 'Swobodny kontur',
+};

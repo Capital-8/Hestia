@@ -2,6 +2,7 @@ import { chapaPorId, type Catalogo } from '@hestia/model';
 import type { LinhaLista } from './listaPecas.ts';
 import { numeroSemZeros } from './listaPecasNumero.ts';
 import type { PlanoDaChapa, PlanoDeChapas } from './planoChapas.ts';
+import type { Posicionada } from './planoCorte.ts';
 
 /*
  * Exportação do plano de chapa (E12): CSV da lista de corte, CSV do plano e SVG de cada chapa cortada. Texto puro,
@@ -118,6 +119,26 @@ function numeroSvg(n: number): string {
   return String(Math.round(n * 1000) / 1000);
 }
 
+/**
+ * Pontos do contorno real de uma peça livre no sistema do SVG da chapa (mm, Y para baixo), prontos para `<polygon points>`.
+ * Contorno ausente ou curto demais devolve `''` (peça retangular: só a caixa).
+ */
+export function pontosDoContornoNoSvg(
+  posicao: Pick<Posicionada, 'x' | 'y' | 'w' | 'h' | 'contorno'>,
+  alturaDaChapa: number,
+): string {
+  const contorno = posicao.contorno;
+  if (contorno === undefined || contorno === null || contorno.length < 6) return '';
+  const topo = alturaDaChapa - posicao.y - posicao.h;
+  const pontos: string[] = [];
+  for (let i = 0; i + 1 < contorno.length; i += 2) {
+    const x = posicao.x + contorno[i]!;
+    const y = topo + (posicao.h - contorno[i + 1]!);
+    pontos.push(`${numeroSvg(x)},${numeroSvg(y)}`);
+  }
+  return pontos.join(' ');
+}
+
 function porCento(fracao: number): string {
   // units-ok: percentual de aproveitamento no rotulo SVG sem zeros finais
   return `${(Math.round(fracao * 1000) / 10).toString().replace('.', ',')}%`;
@@ -151,8 +172,15 @@ function corpoDaChapa(
     const y = altura - posicao.y - posicao.h;
     const nome = peca?.id ?? String(posicao.peca + 1);
     const medida = `${numeroSvg(peca?.comprimento ?? posicao.w)} × ${numeroSvg(peca?.largura ?? posicao.h)}`;
+    const livre = posicao.contorno !== undefined && posicao.contorno !== null && posicao.contorno.length >= 6;
     partes.push(`<g><title>${escaparXml(`${nome} — ${medida} mm`)}</title>`);
-    partes.push(`<rect x="${numeroSvg(x)}" y="${numeroSvg(y)}" width="${numeroSvg(posicao.w)}" height="${numeroSvg(posicao.h)}" fill="#cfe3d4" stroke="#2f5d3a" stroke-width="2"/>`);
+    if (livre) {
+      const pontos = pontosDoContornoNoSvg(posicao, altura);
+      partes.push(`<rect x="${numeroSvg(x)}" y="${numeroSvg(y)}" width="${numeroSvg(posicao.w)}" height="${numeroSvg(posicao.h)}" fill="#eef4ef" stroke="#2f5d3a" stroke-width="1.5" stroke-dasharray="10 6"/>`);
+      partes.push(`<polygon points="${pontos}" fill="#cfe3d4" stroke="#2f5d3a" stroke-width="2"/>`);
+    } else {
+      partes.push(`<rect x="${numeroSvg(x)}" y="${numeroSvg(y)}" width="${numeroSvg(posicao.w)}" height="${numeroSvg(posicao.h)}" fill="#cfe3d4" stroke="#2f5d3a" stroke-width="2"/>`);
+    }
     partes.push(...rotuloDaPeca(nome, medida, posicao.girada, x, y, posicao.w, posicao.h));
     partes.push('</g>');
   }

@@ -1,9 +1,11 @@
 import {
   PRESETS_CHAPA,
+  aproveitamentoDaChapa,
   fitasPorMaterial,
   planoChapasCsv,
-  planoDeChapas,
+  pontosDoContornoNoSvg,
   resumirLista,
+  sobraDaChapa,
   svgDaChapa,
   svgDoPlanoCompleto,
   tamanhoDaFonte,
@@ -17,10 +19,11 @@ import { entregarArquivo } from '../../editor/entregarArquivo.ts';
 import { CampoNumero } from './FamiliaParametrosCampos.tsx';
 import { tm } from '../moveisTextos.ts';
 import { pecasForaDoPlano } from './familiaCorte.ts';
-import { nomeDoArquivo, textoMetros, textoMm, textoPercentual } from './familiaLista.ts';
+import { nomeDoArquivo, textoArea, textoMetros, textoMm, textoPercentual } from './familiaLista.ts';
 import {
   comAjuste,
   comTamanho,
+  criarMemoDePlanoChapas,
   erroDoCampo,
   linhasSemChapa,
   rotulosDoCsv,
@@ -55,6 +58,7 @@ const ERRO_DA_CONFIG = {
   tamanho: 'famcorte_erro_tamanho',
   refilo: 'famcorte_erro_refilo',
   serra: 'famcorte_erro_serra',
+  margem: 'famcorte_erro_margem',
 } as const;
 
 const NOME_DO_PRESET: Record<string, 'famcorte_preset_mdf' | 'famcorte_preset_compensado'> = {
@@ -62,7 +66,9 @@ const NOME_DO_PRESET: Record<string, 'famcorte_preset_mdf' | 'famcorte_preset_co
   compensado: 'famcorte_preset_compensado',
 };
 
-type CampoNumerico = 'largura' | 'altura' | 'refilo' | 'kerf';
+const MEMO_PLANO = criarMemoDePlanoChapas();
+
+type CampoNumerico = 'largura' | 'altura' | 'refilo' | 'kerf' | 'margem';
 
 interface PropsConfig {
   item: PlanoDaChapa;
@@ -72,11 +78,14 @@ interface PropsConfig {
 
 function ConfigDaChapa({ item, ajustes, aoMudar }: PropsConfig): ReactElement {
   const id = item.chapaId;
-  const campo = (chave: CampoNumerico, rotulo: 'famcorte_largura' | 'famcorte_altura' | 'famcorte_refilo' | 'famcorte_serra'): ReactElement => (
+  const campo = (
+    chave: CampoNumerico,
+    rotulo: 'famcorte_largura' | 'famcorte_altura' | 'famcorte_refilo' | 'famcorte_serra' | 'famcorte_margem',
+  ): ReactElement => (
     <label>
       {tm(rotulo)}
       <CampoNumero
-        valor={item.config[chave]}
+        valor={chave === 'margem' ? (item.config.margem ?? 0) : item.config[chave]}
         ariaLabel={`${item.nome}: ${tm(rotulo)}`}
         classe="fam-lista-campo"
         aoGravar={(n) => {
@@ -98,6 +107,7 @@ function ConfigDaChapa({ item, ajustes, aoMudar }: PropsConfig): ReactElement {
       {campo('altura', 'famcorte_altura')}
       {campo('refilo', 'famcorte_refilo')}
       {campo('kerf', 'famcorte_serra')}
+      {campo('margem', 'famcorte_margem')}
       <span className="fam-plano-check" title={tm('famcorte_veio_dica')}>
         <Alternar checked={item.config.veio} onChange={(v) => aoMudar((atual) => comAjuste(atual, id, 'veio', v))}>{tm('famcorte_veio')}</Alternar>
       </span>
@@ -147,10 +157,13 @@ function DesenhoDaChapa({ item, indice }: { item: PlanoDaChapa; indice: number }
         const duasLinhas = nome !== '' && posicao.h >= fonte * 2.6;
         const cx = posicao.x + posicao.w / 2;
         const cy = y + posicao.h / 2;
+        const contorno = pontosDoContornoNoSvg(posicao, altura);
+        const livre = contorno !== '';
         return (
           <g key={posicao.peca} className="fam-lista-peca-g">
-            <title>{`${nomeCompleto} — ${medida} mm`}</title>
-            <rect className="fam-lista-peca" x={posicao.x} y={y} width={posicao.w} height={posicao.h} />
+            <title>{`${nomeCompleto} — ${medida} mm${livre ? ` · ${tm('famcorte_contorno_livre')}` : ''}`}</title>
+            <rect className={livre ? 'fam-lista-peca fam-lista-peca-caixa' : 'fam-lista-peca'} x={posicao.x} y={y} width={posicao.w} height={posicao.h} />
+            {livre && <polygon className="fam-lista-peca-contorno" points={contorno} />}
             {nome !== '' && (
               <text className="fam-lista-peca-nome" fontSize={fonte} x={cx} y={duasLinhas ? cy - fonte * 0.15 : cy + fonte * 0.35} textAnchor="middle">{nome}</text>
             )}
@@ -208,9 +221,11 @@ function SecaoDaChapa({ item, ajustes, aoMudar, nomeBase }: PropsConfig & { nome
                 {tm('famcorte_chapa_titulo', { nome: item.nome, n: indice + 1, total })}
                 {' · '}
                 {tm('famcorte_chapa_resumo', {
-                  aprov: textoPercentual(cortada.areaUsada / ((item.config.largura - 2 * item.config.refilo) * (item.config.altura - 2 * item.config.refilo))),
+                  aprov: textoPercentual(aproveitamentoDaChapa(cortada, item.config)),
                   pecas: cortada.posicoes.length,
                 })}
+                {' · '}
+                {tm('famcorte_chapa_sobra', { area: textoArea(sobraDaChapa(cortada, item.config) / 1e6, 3) })}
               </span>
               <button
                 type="button"
@@ -240,7 +255,7 @@ export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto', ajus
     if (aoMudarAjustes === undefined) setInterno(proximo);
     else aoMudarAjustes(proximo(ajustes));
   };
-  const plano = useMemo(() => planoDeChapas(linhas, catalogo, ajustes), [linhas, catalogo, ajustes]);
+  const plano = useMemo(() => MEMO_PLANO.obter(linhas, catalogo, ajustes), [linhas, catalogo, ajustes]);
   const semChapa = linhasSemChapa(linhas, catalogo);
   const fitas = useMemo(() => fitasPorMaterial(resumirLista(linhas).fitaMetros, catalogo), [linhas, catalogo]);
 
@@ -261,6 +276,7 @@ export function FamiliaListaCorte({ linhas, catalogo, nomeBase = 'projeto', ajus
         <span>{tm('famcorte_total_chapas')}: <b>{plano.totalChapas}</b></span>
         <span>{tm('mov_aproveitamento')} <b>{textoPercentual(plano.aproveitamento)}</b></span>
         <span>{tm('famcorte_total_pecas')}: <b>{plano.pecasColocadas}</b></span>
+        <span>{tm('famcorte_total_sobra', { area: textoArea(Math.max(0, plano.areaChapasM2 - plano.areaPecasM2), 3) })}</span>
         <span className="fam-lista-espaco" />
         <button type="button" className="fam-bt" disabled={plano.totalChapas === 0} onClick={baixarPlanoSvg}>{tm('famcorte_baixar_svg_todas')}</button>
         <button type="button" className="fam-bt" onClick={baixarPlanoCsv}>{tm('famcorte_baixar_plano_csv')}</button>
