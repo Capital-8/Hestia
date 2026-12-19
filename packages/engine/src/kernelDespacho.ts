@@ -201,6 +201,12 @@ export class DespachoKernel {
     return new ErroDespachoKernel(fatia, nivel, `kernel indisponível: ${motivo}`);
   }
 
+  /** O gerenciador que este despacho consulta está carregado e ligado? (barato; não monta o diagnóstico inteiro) */
+  pronto(): boolean {
+    const ger = this.opcoes.gerenciador();
+    return !!ger && ger.ligado;
+  }
+
   diagnostico(): DiagnosticoDespacho {
     const ger = this.opcoes.gerenciador();
     const estado = ger?.estado();
@@ -414,6 +420,9 @@ export const aguardarKernel = (): Promise<void> => carregando ?? Promise.resolve
 
 /** Existe despachante instalado? */
 export const despachoInstalado = (): boolean => despacho !== null;
+
+/** O gerenciador do despachante instalado está carregado e ligado? Falso sem despachante. */
+export const despachoPronto = (): boolean => despacho?.pronto() ?? false;
 
 /** Diagnóstico local (esta thread). `null` sem despachante instalado. */
 export function diagnosticoLocalDoDespacho(): DiagnosticoDespacho | null {

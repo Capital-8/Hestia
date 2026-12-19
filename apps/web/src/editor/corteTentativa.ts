@@ -39,9 +39,24 @@ export function agendarNovaTentativaDoCorte(
 }
 
 /**
- * Um resultado de corte pedido na geração `tokenPedido` só vale se ainda for a geração atual: quando o kernel fica pronto
- * a geração muda, e o que foi calculado antes (possivelmente sem o kernel) não entra no cache. Devolve true se guardar.
+ * Um `SectionResult` sem nenhum desenho (só níveis/cotas): pode ser vista vazia legítima ou corte pendente do kernel.
+ * Objeto sem a forma de `SectionResult` (ex.: um fragmento com `parts`) não é classificado aqui.
  */
-export function guardaResultadoDoCorte(valor: unknown, tokenPedido: number, tokenAtual: number): boolean {
-  return valor !== null && valor !== undefined && tokenPedido === tokenAtual;
+export function resultadoDeCorteVazio(valor: unknown): boolean {
+  if (!valor || typeof valor !== 'object') return true;
+  const r = valor as { cut?: unknown; beyond?: unknown; openings?: unknown; silhouette?: unknown };
+  if (!Array.isArray(r.cut)) return false;
+  const semItens = (x: unknown): boolean => !Array.isArray(x) || x.length === 0;
+  return semItens(r.cut) && semItens(r.beyond) && semItens(r.openings) && semItens(r.silhouette);
+}
+
+/**
+ * Um resultado de corte da geração `tokenPedido` só vale se ainda for a geração atual: quando o kernel fica pronto a
+ * geração muda, e o que foi calculado antes não entra no cache. O vazio só entra quando o kernel já estava pronto
+ * (`kernelPronto`); antes disso ele é resultado pendente e deve ser recalculado. Devolve true se guardar.
+ */
+export function guardaResultadoDoCorte(valor: unknown, tokenPedido: number, tokenAtual: number, kernelPronto = false): boolean {
+  if (valor === null || valor === undefined || tokenPedido !== tokenAtual) return false;
+  if (!kernelPronto && resultadoDeCorteVazio(valor)) return false;
+  return true;
 }

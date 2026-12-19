@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a vista reúne planta, 3D, corte e o editor da cota; extrair depois. */
 import * as THREE from 'three';
 import { vperf } from '../editor/vperf.ts';
-import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
+import { alvoDoPickDaMalha, corposDoNivel, idDoProjetoDoPick, lerIdEsquadriaCortina, servicoCortina, servicoGuardaCorpo, servicoMassa, servicoTerreno, subelementoDaCortinaEm, subelementoDaEsquadriaCortina } from '@hestia/engine';
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent as RDragEvent, type PointerEvent as RPointerEvent, type ReactElement } from 'react';
 import { texturas3d } from '../editor/texturas3d.ts';
 import { DARK, LIGHT, CamadaFantasmas, GizmoComponente3D, ModelScene, PickGpu3d, PlanFrame, PlanScene, PreviaComponente3D, SectionFrame, aplicarCameraNaOrbita, criarControladorGpu, drawPlanOnCanvas, faceHighlightMesh, idsNaCaixaDaTela, pickDimension, pickElement, pickFace, pickModelPoint, planFrameUpdateOf, comEixosDaOrigem, reiniciarEstadoGpu, screenToWorld, sectionLiveOps, previewOverlay, sectionOpeningHandles, type AlcaGizmoComponente, type AlvoComponente3D, type ControladorGpu, type GpuContext, type HitGizmoComponente, type LabelOp, type PlanDrawList, type PreferenciaGpu, type SectionHandle, type Viewport, sectionLabelsAt, sectionLevelHighlightOps } from '@hestia/render';
@@ -520,6 +520,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     () =>
       texturas3d.aoMudar(() => {
         modelKey.current = '';
+        quadroRef.current?.invalidar();
+        useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
+      }),
+    [],
+  );
+  // Idem para a massa: no corte/elevação as linhas vêm do kernel; ao ficar pronto, o desenho é refeito.
+  useEffect(
+    () =>
+      servicoMassa().aoMudarPronto(() => {
+        modelKey.current = '';
+        planFrame.current?.reset();
         quadroRef.current?.invalidar();
         useUi.setState((x) => ({ previewTick: x.previewTick + 1 }));
       }),

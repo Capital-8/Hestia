@@ -2,11 +2,17 @@ import { machineNumber } from '@hestia/geom';
 import { sectionLineOf, type Id, type Project } from '@hestia/model';
 import { assinaturasDoProjeto, hashTexto } from './assinaturasNivel.ts';
 import { assembleSection, sectionLevelPart, type SectionLevelPart, type SectionLine, type SectionResult } from './section.ts';
-import { kernelPendente } from './kernelDespacho.ts';
+import { despachoPronto, gerenciadorDoKernel, kernelPendente } from './kernelDespacho.ts';
 
-/** Estado do kernel Rust neste processo: uma parte calculada sem o kernel pronto não pode ser reaproveitada depois. */
+/** Estado do kernel Rust/geometria neste processo: uma parte calculada sem o kernel pronto não pode ser reaproveitada depois. */
 export type EstadoKernelCorte = 'pendente' | 'pronto';
-export const estadoDoKernelCorte = (): EstadoKernelCorte => (kernelPendente() ? 'pendente' : 'pronto');
+/**
+ * Pronto inclui o despacho instalado (wasm das fatias carregado) e o gerenciador global (serviços de terreno, guarda-corpo,
+ * cortina e massa). Enquanto um deles não estiver ligado, o estado é pendente e a parte do corte não é reaproveitada
+ * quando ele chegar. Sem kernel nenhum (testes/oráculo TS), o estado fica pendente e estável: o cache funciona igual.
+ */
+export const estadoDoKernelCorte = (): EstadoKernelCorte =>
+  kernelPendente() || !(despachoPronto() || gerenciadorDoKernel()?.ligado === true) ? 'pendente' : 'pronto';
 
 /**
  * Corte incremental: guarda a parte de cada pavimento (`sectionLevelPart`) e a refaz só quando o conteúdo que ela lê muda.

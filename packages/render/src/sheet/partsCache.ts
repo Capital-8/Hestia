@@ -1,8 +1,18 @@
-import { computeSection, type SectionLine, type SectionResult } from '@hestia/engine';
+import { computeSection, kernelPendente, type SectionLine, type SectionResult } from '@hestia/engine';
 import { viewportAnchor, type Project, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import type { Lang } from '../i18n.ts';
-import { memo, modelSig, SigCache, type Sig } from './cache.ts';
+import { assinaturaDoKernelDoDesenho, kernelDoDesenhoPronto } from '../kernelPronto.ts';
+import { modelSig, SigCache, type Sig } from './cache.ts';
 import type { SheetPoint, ViewportParts } from './types.ts';
+
+/** Um `SectionResult` sem nenhum desenho (só níveis/cotas): pode ser vista vazia legítima ou corte pendente do kernel. */
+export function resultadoDeCorteVazio(valor: unknown): boolean {
+  if (!valor || typeof valor !== 'object') return true;
+  const r = valor as { cut?: unknown; beyond?: unknown; openings?: unknown; silhouette?: unknown };
+  if (!Array.isArray(r.cut)) return false;
+  const semItens = (x: unknown): boolean => !Array.isArray(x) || x.length === 0;
+  return semItens(r.cut) && semItens(r.beyond) && semItens(r.openings) && semItens(r.silhouette);
+}
 
 /**
  * Cache do desenho de cada vista da prancha (desempenho 0.2.5).
@@ -43,10 +53,16 @@ export function viewportPartsKey(v: SheetViewport, lang: Lang): string {
   return JSON.stringify([lang, v.view, v.scale, r6(v.size.w), r6(v.size.h), r6(a.x - v.at.x), r6(a.y - v.at.y)]);
 }
 
-/** Corte/elevação em cache: o motor só depende do modelo e da linha (a escala da vista não entra no cálculo). */
+/** Corte/elevação em cache: o motor só depende do modelo, da linha e da prontidão do kernel (a escala da vista não entra). */
 export function computeSectionCached(p: Project, line: SectionLine): SectionResult {
   const key = JSON.stringify([line.a, line.b, line.depth, line.vertices ?? []]);
-  return memo(sectionCache, key, modelSig(p), () => computeSection(p, line));
+  const sig = [...modelSig(p), '|kernel|', assinaturaDoKernelDoDesenho()];
+  const hit = sectionCache.get(key, sig);
+  if (hit !== undefined) return hit;
+  const value = computeSection(p, line);
+  // Corte vazio pedido com o kernel ainda carregando é resultado pendente: não vira cache (o próximo pedido recalcula).
+  if (!(resultadoDeCorteVazio(value) && (kernelPendente() || !kernelDoDesenhoPronto()))) sectionCache.set(key, sig, value);
+  return value;
 }
 
 export function cacheable(view: SheetViewSource): boolean {
@@ -79,12 +95,16 @@ export function cachedViewportParts(
     // Só as notas gerais importam (editar o modelo ou uma especificação não refaz as notas).
     sig = [p.preventivoNotasGerais ?? null];
   }
+  // O desenho lê o kernel (corte, terreno, massa, guarda-corpo, cortina): a prontidão dele faz parte da assinatura.
+  sig = [...sig, '|kernel|', assinaturaDoKernelDoDesenho()];
   const hit = partsCache.get(key, sig);
   if (hit) {
     const shift = { x: v.at.x - hit.at.x, y: v.at.y - hit.at.y };
     if (!exact || (shift.x === 0 && shift.y === 0)) return { parts: hit.parts, shift };
   }
   const parts = compute();
-  partsCache.set(key, sig, { parts, at: { x: v.at.x, y: v.at.y } });
+  // A prontidão do kernel faz parte da validade do desenho: ao ficar pronto, o que foi montado antes (mesmo vazio) é refeito.
+  const vazio = parts.fills.length === 0 && parts.paths.length === 0 && parts.texts.length === 0;
+  if (!(vazio && !kernelDoDesenhoPronto())) partsCache.set(key, sig, { parts, at: { x: v.at.x, y: v.at.y } });
   return { parts, shift: { x: 0, y: 0 } };
 }
