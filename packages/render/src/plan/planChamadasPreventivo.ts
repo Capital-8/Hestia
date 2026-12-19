@@ -1,4 +1,4 @@
-import { RAIO_CHAMADA_PLACA_MM, RAIO_CHAMADA_PREVENTIVO_MM, ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta, type DesenhoChamadaPreventivo, type DesenhoPlacaPlanta, type Id, type Project } from '@hestia/model';
+import { RAIO_CHAMADA_MM, ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta, type DesenhoChamadaPreventivo, type DesenhoPlacaPlanta, type Id, type Project } from '@hestia/model';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { caixasSobrepostas, type CaixaRotulo } from './roofsRotulos.ts';
 import { PASSOS_ETIQUETA_MM } from './planEtiquetasMep.ts';
@@ -127,7 +127,7 @@ export function pecasDaChamadaPreventiva(ops: ResultadoChamadaRender, iFills: nu
     strokes: ops.strokes.map((_, k) => iStrokes + k),
     labels: ops.labels.map((_, k) => iLabels + k),
     centroLabel: iLabels,
-    raioMm: RAIO_CHAMADA_PREVENTIVO_MM,
+    raioMm: RAIO_CHAMADA_MM,
   };
 }
 
@@ -172,7 +172,7 @@ export function pecasDaChamadaDaPlaca(
     strokes: [iStrokes + circleIdx, ...(leaderIdx >= 0 ? [iStrokes + leaderIdx] : [])],
     labels: [iLabels + numIdx, ...(ilumIdx >= 0 ? [iLabels + ilumIdx] : [])],
     centroLabel: iLabels + numIdx,
-    raioMm: RAIO_CHAMADA_PLACA_MM,
+    raioMm: RAIO_CHAMADA_MM,
   };
 }
 

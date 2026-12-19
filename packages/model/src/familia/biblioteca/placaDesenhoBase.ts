@@ -10,6 +10,7 @@ import type { Familia, Valor } from '../tipos.ts';
 import { tentar, type Env } from '../expressao.ts';
 import { openingTypeById } from '../../openingNominal.ts';
 import { setaDaPlaca, textoPadraoPlaca } from './placaFace.ts';
+import { FONTE_CHAMADA_MM, RAIO_CHAMADA_MM } from './chamadaBalao.ts';
 import {
   CONTEUDOS_PLACA,
   FACES_PLACA,
@@ -30,10 +31,10 @@ export type { ModoPlantaPlaca, SetaPlaca } from './placaFaceTipos.ts';
 
 /** Maior lado do desenho da placa na planta, em mm de papel (tamanho de símbolo, independente do tamanho real; ajustável por opção). */
 export const LARGURA_PAPEL_PLACA_MM = 7.5;
-/** Raio do círculo da chamada numerada, em mm de papel. */
-export const RAIO_CHAMADA_PLACA_MM = 1.8;
-/** Corpo do número da chamada, em mm de papel. */
-export const FONTE_CHAMADA_PLACA_MM = 2;
+/** Raio do círculo da chamada numerada, em mm de papel (alias da constante única do balão compartilhada com o preventivo). */
+export const RAIO_CHAMADA_PLACA_MM = RAIO_CHAMADA_MM;
+/** Corpo do número da chamada, em mm de papel (alias da constante única do balão compartilhada com o preventivo). */
+export const FONTE_CHAMADA_PLACA_MM = FONTE_CHAMADA_MM;
 /** Raio do símbolo com código (círculo, quadrado ou losango), em mm de papel. */
 export const RAIO_CODIGO_PLACA_MM = 4;
 /** Raio dos pontos de fixação, em mm de papel (marcas mínimas). */

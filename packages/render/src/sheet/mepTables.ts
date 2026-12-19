@@ -11,7 +11,8 @@ import {
 } from '@hestia/engine';
 import {
   CAMPOS_ESPECIFICACAO,
-  RAIO_CHAMADA_PLACA_MM,
+  FONTE_CHAMADA_MM,
+  RAIO_CHAMADA_MM,
   FAMILIA_PISO_ANTIDERRAPANTE,
   conjuntoSimbolosAtivo,
   especificacaoDoEquipamento,
@@ -563,21 +564,21 @@ function desenharLegenda(out: ViewportParts, p: Project, vp: SheetViewport, view
         }
         const cx = colX0 + boxW + 5;
         const cy = y - 1.6;
-        const raio = 2.2;
+        const raio = RAIO_CHAMADA_MM;
         const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
         out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
-        out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
+        out.texts.push(texto({ x: cx, y: cy - FONTE_CHAMADA_MM * 0.4 }, String(item.numero), FONTE_CHAMADA_MM, INK, true));
         out.texts.push(texto({ x: colX0 + boxW + 10, y: y - 1.3 }, item.rotulo, BODY_MM, INK));
         y -= passo;
         continue;
       }
       const item = linhaLegenda.item;
       const cx = colX0 + 3;
-      const cy = y - 2.7;
-      const raio = RAIO_CHAMADA_PLACA_MM;
+      const cy = y - 1.6;
+      const raio = RAIO_CHAMADA_MM;
       const pts = Array.from({ length: 20 }, (_, i) => ({ x: cx + raio * Math.cos((2 * Math.PI * i) / 20), y: cy + raio * Math.sin((2 * Math.PI * i) / 20) }));
       out.paths.push({ pts, closed: true, widthMm: LINE_MM, color: INK });
-      out.texts.push(texto({ x: cx, y: cy - 0.8 }, String(item.numero), BODY_MM, INK, true));
+      out.texts.push(texto({ x: cx, y: cy - FONTE_CHAMADA_MM * 0.4 }, String(item.numero), FONTE_CHAMADA_MM, INK, true));
       out.texts.push(texto({ x: colX0 + 8, y: y - 1.3 }, item.placa ? rotuloLegendaPlaca(item.placa, lang) : item.rotulo, 1.8, INK));
       y -= passo;
     }
