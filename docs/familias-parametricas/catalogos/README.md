@@ -80,10 +80,10 @@ Receitas em `biblioteca/kronaReceitasEspeciais.ts`, famílias em `biblioteca/kro
 
 | Família | Itens (códigos) | Leitura adotada (CONFERIR) |
 |---|---|---|
-| `fam_krona_esgoto_te_inspecao`, `..._reforcado_te_inspecao` | 0728; 1467–1469 | corrida de comprimento C1 (bolsa B em cima, ponta embaixo); ramal de inspeção a 90° do eixo até C2, de diâmetro externo T, fechado por tampa de espessura e (parede do tubo; o catálogo não dá a espessura); sem ligação no ramal |
-| `fam_krona_esgoto_juncao45_dupla`, `..._reforcado_juncao45_dupla` | 0708, 0710; 1426 | corrida como a da junção simples e dois ramais a 45° saindo do MESMO cruzamento, um para cada lado (X+ e X−): o catálogo traz uma só Z e nenhuma distância entre ramais, então "mesmo lado" sobreporia os corpos |
-| `fam_krona_esgoto_joelho90_visita`, `..._reforcado_joelho90_visita` | 0622; 1472 | perna vertical de comprimento total C (bolsa B1 embaixo a Z+B1 do cruzamento; visita em cima fechada por tampa, sem ligação) e perna horizontal com bolsa B2, diâmetro D2, a Z2+B2. Na 1472 o diâmetro da bolsa vertical é d (não há D1) e Z1 faz o papel de Z |
-| `fam_krona_esgoto_reforcado_curva90_pe_coluna` | 1409–1411 | varredura única; A1 = cruzamento até a entrada da bolsa vertical e A2 = até a da horizontal (A1 ≠ A2); raio do arco = menor tangente (A − B), mínimo 0,55 do diâmetro externo; D2 (igual a D1 nas três linhas) não é lido |
+| `fam_pvc_esgoto_te_inspecao`, `..._reforcado_te_inspecao` | 0728; 1467–1469 | corrida de comprimento C1 (bolsa B em cima, ponta embaixo); ramal de inspeção a 90° do eixo até C2, de diâmetro externo T, fechado por tampa de espessura e (parede do tubo; o catálogo não dá a espessura); sem ligação no ramal |
+| `fam_pvc_esgoto_juncao45_dupla`, `..._reforcado_juncao45_dupla` | 0708, 0710; 1426 | corrida como a da junção simples e dois ramais a 45° saindo do MESMO cruzamento, um para cada lado (X+ e X−): o catálogo traz uma só Z e nenhuma distância entre ramais, então "mesmo lado" sobreporia os corpos |
+| `fam_pvc_esgoto_joelho90_visita`, `..._reforcado_joelho90_visita` | 0622; 1472 | perna vertical de comprimento total C (bolsa B1 embaixo a Z+B1 do cruzamento; visita em cima fechada por tampa, sem ligação) e perna horizontal com bolsa B2, diâmetro D2, a Z2+B2. Na 1472 o diâmetro da bolsa vertical é d (não há D1) e Z1 faz o papel de Z |
+| `fam_pvc_esgoto_reforcado_curva90_pe_coluna` | 1409–1411 | varredura única; A1 = cruzamento até a entrada da bolsa vertical e A2 = até a da horizontal (A1 ≠ A2); raio do arco = menor tangente (A − B), mínimo 0,55 do diâmetro externo; D2 (igual a D1 nas três linhas) não é lido |
 
 **Ficaram de fora:**
 - **Anéis de vedação (0670–0674, 0678):** não são conexão, e a receita de anel não existe.
