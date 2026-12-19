@@ -4,7 +4,6 @@ import { saveBytes } from '../../editor/saveBytes.ts';
 import { openExternalForm, prepareSubmission, type PreparedSubmission } from '../../plugins/catalogSubmit.ts';
 import { SourceError, pickPackageNamed } from '../../plugins/supSources.ts';
 import { Aviso, Botao, Dica } from '../kit/index.ts';
-import './kitMigrados.css';
 
 interface PanelProps {
   submission: PreparedSubmission;
@@ -80,7 +79,7 @@ export function CatalogSubmit(): ReactElement {
 
   return (
     <section className="sup-submit" aria-label={t('supc_submit_title')}>
-      <Botao disabled={busy} onClick={() => void escolher()}>{t('supc_submit_btn')}</Botao>
+      <Botao variante="small" disabled={busy} onClick={() => void escolher()}>{t('supc_submit_btn')}</Botao>
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
       {submission ? <CatalogSubmitPanel submission={submission} saveMsg={saveMsg} onSave={() => void salvarCopia()} /> : null}
     </section>
