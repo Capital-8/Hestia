@@ -425,6 +425,7 @@ export function encontrarDivisaoPorPecaId(
 }
 
 export {
+  ALTURA_MAXIMA_BASCULANTE_MM,
   preencherVao,
   alterarEstruturaCaixaria,
   definirTampoCaixaria,

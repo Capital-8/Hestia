@@ -100,6 +100,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
   const vaoSel = useFamilia((s) => s.vaoSel);
   const parteSel = useFamilia((s) => s.parteSel);
   const folhasDesenho = useFamilia((s) => s.folhasDesenho);
+  const correrDesenho = useFamilia((s) => s.correrDesenho);
   const ladoDesenho = useFamilia((s) => s.ladoDesenho);
   const sobreposicaoDesenho = useFamilia((s) => s.sobreposicaoDesenho);
   const folgaDesenho = useFamilia((s) => s.folgaDesenho);
@@ -141,7 +142,7 @@ export function FamiliaFrontal({ familia, env, pecas, portas, ocultas = [] }: Fa
 
   const entrada = (): EntradaFrontal => ({
     familia, env, pecas, pecasF, vaos, modo, camada, alvoSelecao, vaoSel,
-    porta: { folhasDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho, gavetasDesenho },
+    porta: { folhasDesenho, correrDesenho, ladoDesenho, sobreposicaoDesenho, folgaDesenho, gavetasDesenho },
     eixoCorte, partesDivisao, recuoFrente,
     tolMm: q === null ? 5 : toleranciaEmMm(q, TOL_PX),
     tt: t,

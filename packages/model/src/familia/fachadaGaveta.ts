@@ -3,6 +3,7 @@ import { sincronizarCaixaria } from './caixariaCompilar.ts';
 import { removerItemDivisao } from './caixariaRemocao.ts';
 import { clonarSeguro } from './dependencias.ts';
 import { LADO_MINIMO_PARTE_MM, fachadaInterno, retanguloFinalDaFrente, type ResultadoFachada, type RetanguloMm } from './fachada.ts';
+import { conflitoComPreenchimento } from './fachadaMigracao.ts';
 import { validarAreas, type AreaFrente } from './frentesGrade.ts';
 import {
   FOLGA_FRENTES_MAX,
@@ -86,6 +87,9 @@ export function desenharGavetasNaFachada(cx: Caixaria, ret: RetanguloMm, opcoes:
   const z0 = Math.min(ret.z0, ret.z1);
   const z1 = Math.max(ret.z0, ret.z1);
   if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) return { erro: 'o retângulo é pequeno demais' };
+  if (conflitoComPreenchimento(cx, ret, medidas, ['porta', 'gavetas'])) {
+    return { erro: 'já existe uma frente neste espaço: edite-a ou esvazie o espaço' };
+  }
   const passo = (z1 - z0) / n;
   if (passo < ALTURA_MINIMA_FRENTE_GAVETA_MM) {
     return { erro: `cada gaveta precisa de pelo menos ${ALTURA_MINIMA_FRENTE_GAVETA_MM} mm de altura (esta ficaria com ${Math.floor(passo)} mm)` };

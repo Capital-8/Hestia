@@ -13,7 +13,8 @@ import {
   type CaixaAfim,
 } from './caixariaAfim.ts';
 import { compilarGavetasComFrente, compilarGavetasInternas, type ReferenciaMm } from './caixariaGavetasVao.ts';
-import { linhaPuxador, pecasPuxador, type EscolhaPuxadorTela, type LadoLivre } from './caixariaFerragensCompilar.ts';
+import { GRUPO_FERRAGENS, linhaPuxador, pecasPuxador, type EscolhaPuxadorTela, type LadoLivre } from './caixariaFerragensCompilar.ts';
+import { MATERIAL_PE } from './caixariaPesCompilar.ts';
 import { ferragensDaPorta } from './ferragensMoveis.ts';
 import type { Ferragem, Peca } from './tipos.ts';
 import { FOLHAS_GIRO_MAX, FOLHAS_GIRO_MIN, type FerragensPadraoCaixaria, type PreenchimentoVao, type Vao } from './tiposCaixaria.ts';
@@ -151,9 +152,11 @@ export function compilarPreenchimento(
         if (fer !== null) ferragens.push(fer);
       } else {
         const nFolhas = Math.max(2, Math.min(8, Math.round(p.folhasCorrer ?? 2)));
-        const passoX = scaleAfim(pw, 1 / nFolhas);
-        const wFolha = addAfim(passoX, afim(0, 0, 15));
-        const wStr = formatarAfim(wFolha, 'L');
+        // As folhas correm dentro da luz útil: cada uma tem (luz + (n - 1) x sobreposição) / n; o passo é a folha menos
+        // a sobreposição, então a última termina exatamente na borda direita, sem estourar a caixa.
+        const folha = scaleAfim(addAfim(pw, afim(0, 0, (nFolhas - 1) * 15)), 1 / nFolhas);
+        const passoX = subAfim(folha, afim(0, 0, 15));
+        const wStr = formatarAfim(folha, 'L');
         const yBase = p.montagem === 'sobreposta' ? -18 : 0;
         for (let k = 0; k < nFolhas; k++) {
           const xK = addAfim(fr.x0, scaleAfim(passoX, k));
@@ -173,6 +176,19 @@ export function compilarPreenchimento(
           });
           porPuxador(`cx_pux_${vid}_${k + 1}`, { x: formatarAfim(xK, 'L'), z: zStr, w: wStr, h: hStr, yFace: String(yK) }, { modelo: ef.puxador, sentido, distancia, ladoLivre: 'centro' });
         }
+        const yTrilho = String(yBase - 26);
+        pecas.push(
+          {
+            id: idUnico(`cx_trilho_inf_${vid}`, pecasUsadas), nome: 'Trilho inferior', papel: 'generica', eixo: 'z',
+            origem: [formatarAfim(fr.x0, 'L'), yTrilho, zStr], tamanho: [formatarAfim(pw, 'L'), '4'],
+            espessura: '8', material: MATERIAL_PE, grupo: GRUPO_FERRAGENS,
+          },
+          {
+            id: idUnico(`cx_trilho_sup_${vid}`, pecasUsadas), nome: 'Trilho superior', papel: 'generica', eixo: 'z',
+            origem: [formatarAfim(fr.x0, 'L'), yTrilho, formatarAfim(subAfim(fr.z1, afim(0, 0, 12)), 'A')], tamanho: [formatarAfim(pw, 'L'), '4'],
+            espessura: '12', material: MATERIAL_PE, grupo: GRUPO_FERRAGENS,
+          },
+        );
         ferragens.push(
           { id: idUnico(`cx_fer_correr_${vid}`, ferragensUsadas), nome: 'Kit porta de correr', quantidade: '1' },
         );

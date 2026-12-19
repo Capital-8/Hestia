@@ -219,6 +219,8 @@ export const PT_FAMILIAS_FACIL = {
   famf_fach_parte_gavetas: "Frente de {n} gaveta(s)",
   famf_fach_parte_porta: "Porta de {n} folha(s)",
   famf_fach_medidas: "Porta: {l} × {a} mm",
+  famf_fach_numero_folhas: "Número de folhas",
+  famf_fach_preenchimento_dica: "Esta porta vem do espaço do móvel (modelo pronto). Edite aqui o estilo, as folhas e o vão.",
   famf_fach_por_porta: "Pôr porta aqui",
   famf_fach_apagar: "Apagar",
   famf_fach_dividir_h: "Dividir ao meio (horizontal)",

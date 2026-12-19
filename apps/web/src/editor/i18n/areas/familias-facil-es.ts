@@ -221,6 +221,8 @@ export const ES_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Frente de {n} cajón(es)",
   famf_fach_parte_porta: "Puerta de {n} hoja(s)",
   famf_fach_medidas: "Puerta: {l} × {a} mm",
+  famf_fach_numero_folhas: "Número de hojas",
+  famf_fach_preenchimento_dica: "Esta puerta viene del espacio del mueble (modelo listo). Edita aquí el estilo, las hojas y el espacio.",
   famf_fach_por_porta: "Poner puerta aquí",
   famf_fach_apagar: "Borrar",
   famf_fach_dividir_h: "Dividir por la mitad (horizontal)",

@@ -221,6 +221,8 @@ export const DE_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Front von {n} Schublade(n)",
   famf_fach_parte_porta: "Tür mit {n} Flügel(n)",
   famf_fach_medidas: "Tür: {l} × {a} mm",
+  famf_fach_numero_folhas: "Flügelzahl",
+  famf_fach_preenchimento_dica: "Diese Tür gehört zum Schrankfach (Fertigmodell). Stil, Flügel und Fach hier bearbeiten.",
   famf_fach_por_porta: "Tür hier setzen",
   famf_fach_apagar: "Löschen",
   famf_fach_dividir_h: "Halbieren (waagerecht)",

@@ -3,7 +3,6 @@ import {
   cortesDaFachada,
   gradeDaCaixaria,
   resolverVaosCaixaria,
-  retanguloDaParteMm,
   type Familia,
 } from '@hestia/model';
 import type { VisualizadorFamilia } from '@hestia/render';
@@ -34,6 +33,7 @@ import { liberarVisualizadorFamilia, obterVisualizadorFamilia } from './visualiz
 import { temFrentesNaFamilia } from './frente3dTipo.ts';
 import { avisoDaMarcacao } from './frenteMarcas.ts';
 import { medidasParaGrade } from './frentesTela.ts';
+import { retanguloDaParteSelecionada } from './frontalVista.ts';
 import { useFachadaGesto } from './useFachadaGesto.ts';
 import { useGizmoAninhado } from './useGizmoAninhado.ts';
 import { usePecaArrasto } from './usePecaArrasto.ts';
@@ -289,10 +289,7 @@ export function Familia3D({
       visualizadorRef.current?.definirParteFachadaSelecionada(null);
       return;
     }
-    const celula = /^area-c(\d+)-r(\d+)$/.exec(parteSel);
-    const area = cx.frentes?.frentes.find((f) => f.id === parteSel)?.area
-      ?? (celula === null ? null : { id: parteSel, c0: Number(celula[1]), c1: Number(celula[1]), r0: Number(celula[2]), r1: Number(celula[2]) });
-    const ret = area === null ? null : retanguloDaParteMm(cx, area, medidasParaGrade(env, familia.parametros ?? []));
+    const ret = retanguloDaParteSelecionada(cx, parteSel, medidasParaGrade(env, familia.parametros ?? []));
     visualizadorRef.current?.definirParteFachadaSelecionada(ret);
   }, [familia, env, parteSel]);
 

@@ -20,18 +20,23 @@ import {
   type SobreposicaoFrente,
 } from './frentesModulo.ts';
 import type { Caixaria } from './tiposCaixaria.ts';
-import { areaDoRetanguloExato } from './fachadaMigracao.ts';
+import { areaDoRetanguloExato, conflitoComPreenchimento } from './fachadaMigracao.ts';
 
 export {
   ajustarPortaDaFachada,
   apagarParteFachada,
   areaDoRetanguloExato,
+  conflitoComPreenchimento,
   dividirParteFachada,
   espacosComPortaPropria,
   gavetasAtrasDePortas,
+  idDaParteVao,
   mesclarPartesFachada,
   migrarPortasDosEspacos,
   parteNaPosicao,
+  PREFIXO_PARTE_VAO,
+  retanguloDaParteDaFachada,
+  vaoDaParteVao,
   type ParteDaFachada,
 } from './fachadaMigracao.ts';
 
@@ -339,6 +344,9 @@ function camposDaPorta(o: OpcoesPorta): Omit<FrenteModulo, 'id' | 'area'> {
 export function desenharPortaNaFachada(cx: Caixaria, ret: RetanguloMm, opcoes: OpcoesPorta, medidas: MedidasFrentes): ResultadoFachada {
   const m = medidasDe(medidas);
   if (opcoes.folga !== undefined && !(opcoes.folga >= 0 && opcoes.folga <= FOLGA_FRENTES_MAX)) return falha('folga inválida');
+  if (conflitoComPreenchimento(cx, ret, medidas, ['porta'])) {
+    return falha('já existe uma porta neste espaço: edite-a ou esvazie o espaço');
+  }
   const trabalho = copiaDoRegistro(cx);
   const area = areaDoRetangulo(trabalho, ret, m);
   if (typeof area === 'string') return falha(area);
