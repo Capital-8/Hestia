@@ -1,7 +1,11 @@
+/* eslint-disable max-lines -- painel único do componente (família, tipo, parâmetros, acabamentos, posição e ações); "Editar componente" entrou no grupo do componente. */
 import { useMemo, useState, type ReactElement } from 'react';
 import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeTubo } from '@hestia/engine';
-import { ehFamiliaBlocoEmergencia, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Id, type Parametro, type Valor } from '@hestia/model';
+import { ehFamiliaBlocoEmergencia, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Familia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
+import { Botao } from './kit/index.ts';
+import { abrirFamiliaNoEditor } from './familia/FamiliaNovoMeus.tsx';
+import { CATEGORIAS_DE_MOVEIS, inferirTipo } from './familia/criadorMoveis.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Check, Group, NumField, Row, TextField } from './fields.tsx';
@@ -53,6 +57,11 @@ const numeroOuNulo = (v: Valor | undefined): number | null => (typeof v === 'num
 
 /** Milímetros com vírgula decimal: a faixa da família é sempre em mm, mesmo quando o campo exibe outra unidade. */
 const milimetros = (n: number): string => String(n).replace(/\./g, ',');
+
+/** Abre a família da seleção no editor, preservando id e nome; é o "Editar componente" do móvel inserido. */
+export function editarComponenteNoEditor(familia: Familia): void {
+  abrirFamiliaNoEditor(familia, inferirTipo(familia));
+}
 
 interface Limites {
   /** Faixa em mm, para o texto e o aviso. */
@@ -287,6 +296,14 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
     <>
       <Group title={t('mov_grp_componente')}>
         <Row label={t('mov_familia')} readOnly><span className="val">{nomeDaFamilia}</span></Row>
+        {familia && CATEGORIAS_DE_MOVEIS.includes(familia.categoria) && (
+          <div className="prow">
+            <span />
+            <Botao variante="small" title={t('cr_editar_componente_dica')} onClick={() => editarComponenteNoEditor(familia)}>
+              {t('cr_editar_componente')}
+            </Botao>
+          </div>
+        )}
         {conjunto && (
           <Row label={t('mov_conjunto')}>
             <span className="val">{conjunto.nome}</span>{' '}
