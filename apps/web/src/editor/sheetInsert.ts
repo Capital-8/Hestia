@@ -22,7 +22,7 @@ import {
   type SheetViewport,
   type SheetViewSource,
 } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, detalhePreventivoContentMm, escalaDoDetalhePreventivo, extensaoDaObra, familyDetailContentMm, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_H, STAMP_W } from '@hestia/render';
 import { t, useI18n } from './i18n.ts';
 import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } from './sheetActions.ts';
 
@@ -35,11 +35,6 @@ import { addSheetAction, defaultViewSize, freeSpot, newSheet, SCALE_OPTIONS } fr
 const SPACING_MM = 10;
 /** Folga em volta do conteúdo da vista (mm de papel), nas plantas e no 3D. */
 const CONTENT_PADDING_MM = 30;
-/**
- * Folga que `levelBox` já acrescenta em torno das paredes, por lado (m). O tamanho da vista mede só o conteúdo: a folga
- * de enquadramento da planta não entra, porque os 30 mm de papel abaixo já cumprem esse papel.
- */
-const LEVEL_BOX_PADDING_M = 0.5;
 /** Folga em volta do corte/elevação (m de modelo), convertida pela escala como o resto do desenho. */
 const SECTION_PADDING_M = 0.3;
 /** Tamanhos fixos das vistas que não vêm do modelo (mm de papel). */
@@ -62,27 +57,29 @@ interface Size {
 const fallbackSize = (view: SheetViewSource): Size => defaultViewSize(FALLBACK_SHEET, view);
 
 /**
- * Tamanho do conteúdo da vista em mm de papel, já com a folga: planta e planta de área usam `levelBox`; corte e
- * elevação usam `sectionBox(computeSection(...))`; o quadro de áreas e o 3D têm tamanho fixo. Nível sem paredes ou
- * vista órfã caem no tamanho padrão do tipo.
+ * Tamanho do conteúdo da vista em mm de papel, já com a folga: planta e planta de área usam `extensaoDaObra` (sem o
+ * terreno/regiões/lotes); corte e elevação usam `sectionBox(computeSection(...))`; o quadro de áreas e o 3D têm tamanho
+ * fixo. Nível sem obra ou vista órfã caem no tamanho padrão do tipo.
  */
 export function contentSizeMm(p: Project, view: SheetViewSource, scale: number): Size {
   // 1:100 → 10 mm de papel por metro de modelo (a escala é o denominador).
   const mmPerM = 1000 / scale;
   if (view.kind === 'plan' || view.kind === 'areaPlan') {
     const levelId = view.kind === 'plan' ? view.levelId : areaPlanOf(p, view.planId)?.levelId;
-    const box = levelId ? levelBox(p, levelId) : null;
+    // A caixa da vista de prancha mede a obra, sem o terreno/regiões/lotes (o sítio pode ser muito maior que o edifício).
+    const box = levelId ? extensaoDaObra(p, levelId) : null;
     if (!box) return fallbackSize(view);
     return {
-      // `levelBox` já vem com 0,5 m de folga por lado; aqui medimos só o conteúdo e somamos a folga de papel.
-      w: Math.max(0, box.maxX - box.minX - 2 * LEVEL_BOX_PADDING_M) * mmPerM + CONTENT_PADDING_MM,
-      h: Math.max(0, box.maxY - box.minY - 2 * LEVEL_BOX_PADDING_M) * mmPerM + CONTENT_PADDING_MM,
+      w: Math.max(0, box.maxX - box.minX) * mmPerM + CONTENT_PADDING_MM,
+      h: Math.max(0, box.maxY - box.minY) * mmPerM + CONTENT_PADDING_MM,
     };
   }
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return fallbackSize(view);
-    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
+    const result = computeSectionCached(p, sectionLineOf(p, section));
+    if (result.cut.length === 0 && result.beyond.length === 0 && result.openings.length === 0) return fallbackSize(view);
+    const box = sectionBox(result);
     return {
       w: (box.maxX - box.minX + SECTION_PADDING_M) * mmPerM,
       h: (box.maxY - box.minY + SECTION_PADDING_M) * mmPerM,
@@ -180,6 +177,10 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
 
   // Planeja tudo antes de gravar: ou entram todas as vistas, ou nenhuma.
   const planned: SheetViewport[] = [];
+  const stamp = stampBoxOf(store.project, sheet);
+  // Realocação de saída: uma vista única costuma nascer centrada; se a nova (ex.: legenda) não cabe ao lado, tenta
+  // encostar a vista existente no canto para abrir espaço em vez de recusar. O desfazer cobre as duas juntas.
+  let movida: { id: Id; at: { x: number; y: number }; from: { x: number; y: number } } | undefined;
   for (const [i, req] of reqs.entries()) {
     const sourceIssue = viewSourceIssue(store.project, req.view);
     if (sourceIssue) throw new Error(sourceIssue);
@@ -192,13 +193,41 @@ export function addViewsAction(store: ProjectStore, sheetId: Id, reqs: InsertReq
     // Uma vista de desenho sozinha numa prancha vazia entra centrada na área útil, não encostada no canto.
     // Legenda e tabelas de papel empacotam do canto: assim duas tabelas grandes cabem na mesma folha.
     const centra = reqs.length === 1 && sheet.viewports.length === 0 && !empacotaNoCanto(req.view);
-    const spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size, stampBoxOf(store.project, sheet));
+    let spot = centra ? centredSpotFor(sheet, size) : freeSpotFor(sheet, planned, size, stamp);
+    if (!spot && planned.length === 0 && sheet.viewports.length === 1 && !movida) {
+      const only = sheet.viewports[0]!;
+      if (only.locked !== true) {
+        const canto = freeSpot({ ...sheet, viewports: [] }, only.size, stamp);
+        const rect = { x: canto.x, y: canto.y, w: only.size.w, h: only.size.h };
+        const cantoValido = canto.x >= inner.x0 - 1e-6 && canto.y >= inner.y0 - 1e-6
+          && canto.x + only.size.w <= inner.x1 + 1e-6 && canto.y + only.size.h <= inner.y1 + 1e-6
+          && !overlaps(rect, stamp);
+        const mudou = Math.abs(canto.x - only.at.x) > 1e-6 || Math.abs(canto.y - only.at.y) > 1e-6;
+        if (cantoValido && mudou) {
+          const comCanto = { ...sheet, viewports: [{ ...only, at: canto }] };
+          const aindaCabe = freeSpotFor(comCanto, planned, size, stamp);
+          if (aindaCabe) {
+            movida = { id: only.id, at: canto, from: only.at };
+            spot = aindaCabe;
+          }
+        }
+      }
+    }
     if (!spot) throw new Error(t(lang, 'cvs_view_does_not_fit', { n: i + 1 }));
-    const at = spot;
-    planned.push({ id: newViewportId(), view: req.view, at, size, scale });
+    planned.push({ id: newViewportId(), view: req.view, at: spot, size, scale });
   }
 
   store.transaction(t(lang, 'cvs_undo_add_views'), () => {
+    if (movida) {
+      const only = sheet.viewports.find((v) => v.id === movida.id)!;
+      const dx = movida.at.x - movida.from.x;
+      const dy = movida.at.y - movida.from.y;
+      const patch: Partial<Omit<SheetViewport, 'id'>> = {
+        at: movida.at,
+        ...(only.anchor ? { anchor: { x: only.anchor.x + dx, y: only.anchor.y + dy } } : {}),
+      };
+      store.exec({ type: 'updateViewport', sheetId, id: movida.id, patch }, t(lang, 'cvs_undo_move_one'));
+    }
     for (const viewport of planned) {
       store.exec({ type: 'addViewport', sheetId, viewport }, t(lang, 'cvs_undo_add_view'));
     }
