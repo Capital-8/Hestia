@@ -34,7 +34,7 @@ import {
   type SectionView,
   type TemplateId,
 } from '@hestia/model';
-import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
+import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, idsByFilter, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type SelectionFilter, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
 import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
@@ -54,7 +54,7 @@ import { t, toolLabel, useI18n } from './i18n.ts';
 import { pedirConfirmacaoHostedLoss } from './hostedLossPrompt.ts';
 import { pedirConfirmacaoDegrauTelhado } from './roofStepPrompt.ts';
 import { pedirAlerta } from './alertaPrompt.ts';
-import { fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
+import { fitBox, levelFrameBox, linhasDoTerrenoNoCorte, panBy, referenceAt, roomTagLines, sectionBox, sectionItems, tagBoxModel, underlayIdOf, effectiveGridStep, zoomAt, type Viewport } from '@hestia/render';
 import { viewKeyOf, type ViewKeyFields } from './viewKey.ts';
 import { normalizaPlanViewId, planKey, planViewIdDe, viewKey as identityKey } from './viewIdentity.ts';
 import { opcoesDeEncaixeAtuais } from './encaixeComponente.ts';
@@ -995,7 +995,13 @@ export class Editor {
       if (ui.view === 'plan') return this.pasteAligned();
       return this.openPasteLevelsDialog();
     }
-    if (mod) return /^a$/i.test(k) && this.perimetro.selecionarTudo();
+    if (mod && /^a$/i.test(k)) {
+      if (this.perimetro.ativo) return this.perimetro.selecionarTudo();
+      // Decisão existente (teste de contexto): Ctrl+A na 3D não muda a seleção. Na planta e no corte/elevação, seleciona tudo da vista.
+      if (ui.typed || (ui.view !== 'plan' && ui.view !== 'section')) return false;
+      this.selectAllInView();
+      return true;
+    }
     if (k === 'F3') {
       const cur = (useUi.getState().options.snap ?? DEFAULT_SNAP).enabled !== false;
       setSnap({ enabled: !cur });
@@ -1472,6 +1478,48 @@ export class Editor {
     this.store.exec({ type: 'deleteCopyLink', id: found.linkId }, 'eds_undo_unlink_copies');
     useUi.setState({ status: { key: 'eds_msg_copy_links_unlinked' } });
     return true;
+  }
+
+  /**
+   * Ctrl+A: seleciona tudo o que a vista ativa mostra e permite selecionar (planta: o nível ativo; 3D: todos os níveis;
+   * corte/elevação: os donos visíveis no corte), sem ocultos, meio-tom ou bloqueados e sem teto de quantidade.
+   */
+  selectAllInView(): number {
+    const st = useUi.getState();
+    const p = this.project;
+    this.setTool('select');
+    const vis = visibilityOf(p, st);
+    const excluidos = new Set<Id>([...vis.hidden, ...vis.halftone, ...vis.bloqueados]);
+    let ids: Id[];
+    if (st.view === '3d') {
+      ids = idsByFilter(p, {}, excluidos);
+    } else if (st.view === 'section') {
+      const result = st.sectionId ? this.sectionOf(st.sectionId) : null;
+      if (result) {
+        const vistos = new Set<Id>();
+        for (const item of sectionItems(result, vis.hidden, p, vis.bloqueados)) {
+          for (const dono of item.owners) if (!excluidos.has(dono.id) && p.elements[dono.id]) vistos.add(dono.id);
+        }
+        ids = [...vistos];
+      } else {
+        ids = idsByFilter(p, { levels: [st.levelId] }, excluidos);
+      }
+    } else {
+      for (const id of this.ocultosDaPlanta()) excluidos.add(id);
+      ids = idsByFilter(p, { levels: [st.levelId] }, excluidos);
+    }
+    useUi.setState({ selection: ids, selectedLevel: null, status: ids.length ? { key: 'edc_same_type_selected', args: { n: ids.length } } : { key: 'edc_same_type_none' } });
+    return ids.length;
+  }
+
+  /** Seleção pelo filtro de família/nível/tipo (a mesma regra do Ctrl+A e do "Mesmo tipo"), respeitando a vista ativa. */
+  selectByFilter(filtro: SelectionFilter): number {
+    const st = useUi.getState();
+    const p = this.project;
+    this.setTool('select');
+    const vis = visibilityOf(p, st);
+    const excluidos = new Set<Id>([...vis.hidden, ...vis.halftone, ...vis.bloqueados]);
+    return transfer.selectByFilter(p, filtro, excluidos);
   }
 
   /** Seleciona todas as paredes e aberturas do nível ativo com o tipo dado. */

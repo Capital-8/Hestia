@@ -1,5 +1,5 @@
 import { isOpening, type Id, type Project, type ProjectStore } from '@hestia/model';
-import { clipboardFrom, copyableIds as copyableIdsOf, idsOfType, pasteAlignedCommand, pasteAlignedToLevelsCommand, sameNameRoomIds, selectedTypeId, type ClipBuffer, type PasteIds, type PasteLevelsResult } from '@hestia/tools';
+import { clipboardFrom, copyableIds as copyableIdsOf, idsByFilter, idsOfType, pasteAlignedCommand, pasteAlignedToLevelsCommand, sameNameRoomIds, selectedTypeId, type ClipBuffer, type PasteIds, type PasteLevelsResult, type SelectionFilter } from '@hestia/tools';
 import type { SectionResult } from '@hestia/engine';
 import { idsVisiveisDoTipoNoCorte } from './sectionBoxSelect.ts';
 import { t, useI18n, type Dict, type Lang } from './i18n.ts';
@@ -282,6 +282,16 @@ export class Transfer {
   ofType(p: Project, levelId: Id, typeId: Id, bloqueados?: ReadonlySet<Id>): number {
     const ids = idsOfType(p, levelId, typeId, bloqueados);
     useUi.setState({ selection: ids, status: ids.length ? { key: 'edc_same_type_selected', args: { n: ids.length } } : { key: 'edc_same_type_none' } });
+    return ids.length;
+  }
+
+  /**
+   * Filtro de seleção por família/nível/tipo/kind: devolve os ids (sem os ocultos/bloqueados do chamador) e grava a seleção.
+   * Serve ao Ctrl+A, ao menu "Selecionar" e ao filtro da barra sem laço O(n²) nem teto de quantidade.
+   */
+  selectByFilter(p: Project, filtro: SelectionFilter, excluidos?: ReadonlySet<Id>): number {
+    const ids = idsByFilter(p, filtro, excluidos);
+    useUi.setState({ selection: ids, selectedLevel: null, status: ids.length ? { key: 'edc_same_type_selected', args: { n: ids.length } } : { key: 'edc_same_type_none' } });
     return ids.length;
   }
 

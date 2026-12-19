@@ -115,5 +115,8 @@ export function idsVisiveisDoTipoNoCorte(p: Project, s: SectionResult, typeId: I
   const vistos = new Set<Id>();
   for (const item of sectionItems(s, hidden, p)) for (const c of candidatosDoItem(item, p)) vistos.add(c.dono.id);
   for (const id of guardaCorposVisiveisNoCorte(p, s, hidden)) vistos.add(id);
-  return [...vistos].filter((id) => (p.elements[id] as { typeId?: Id } | undefined)?.typeId === typeId);
+  return [...vistos].filter((id) => {
+    const e = p.elements[id] as { typeId?: Id; familyId?: Id } | undefined;
+    return e?.typeId === typeId || e?.familyId === typeId;
+  });
 }

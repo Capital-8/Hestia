@@ -680,6 +680,13 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
     sincronizarPecasHospedadas(p, comPecasDependentes(p, [c.id]));
     return;
   }
+  // Lote de poses de componentes (mover/copiar/girar/espelhar 500 pontos): aplica direto no rascunho e sincroniza as peças
+  // hospedadas UMA vez. Passar cada subcomando pelo pipeline completo fazia 500 varreduras do projeto inteiro (O(n²)).
+  if (c.type === 'batch' && c.commands.length > 1 && c.commands.every((sub) => sub.type === 'updateComponent')) {
+    for (const sub of c.commands) if (sub.type === 'updateComponent') applyComponentCommand(p, sub);
+    if (temPecaHospedada(p)) sincronizarPecasHospedadas(p);
+    return;
+  }
   // Elementos apagados por comandos próprios (não `deleteElements`) também levam os dados de plugin junto.
   const removedId = c.type === 'removeCeiling' || c.type === 'removeRoom' || c.type === 'deleteGuardaCorpo' || c.type === 'deleteFurniture' ? c.id : undefined;
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
