@@ -117,8 +117,9 @@ describe('cenário de 6 portas em 2 níveis', () => {
 
     preencher(f, cx);
     const pecas = compilarFrentes(cx, L, A, P, ESP);
-    // 12 frentes + 8 puxadores com forma (E10): 1 por porta de giro (2 nas de 2 folhas), 2 na de correr, 1 repetido por gavetas.
-    expect(pecas).toHaveLength(20);
+    // 12 frentes + 8 puxadores com forma (E10): 1 por porta de giro (2 nas de 2 folhas), 2 na de correr, 1 repetido por gavetas;
+    // + 2 peças do trilho (inferior e superior) da porta de correr.
+    expect(pecas).toHaveLength(22);
 
     // Contagem por área (literal da regra): 1 + 3 + 2 + 2 + 1 + 3.
     expect(cx.frentes!.frentes.map((x) => pecas.filter((p) => p.grupo === x.area.id).length)).toEqual([3, 1, 2, 2, 3, 1]);
