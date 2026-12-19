@@ -1,15 +1,16 @@
 import type { CorpoResolvido, PecaResolvida } from '@hestia/engine';
-import { parteDoItem, type ParteMovel } from '@hestia/model';
+import { parteDoItem, type Familia, type ParteMovel } from '@hestia/model';
 import type { SobrevooParte3D, SondaClique3D } from '@hestia/render';
 import type { Dict } from '../../editor/i18n.ts';
 import { camadaDaParte } from './camadas.ts';
+import { tipoCriador } from './criadorMoveis.ts';
 import { nomeDaParte } from './partesMovel.ts';
 import { useFamilia } from './familiaStore.ts';
 
 /*
  * Clique e mouse em cima de uma PARTE do móvel no 3D (0.3.0). Clicar num pé seleciona todos os pés; passar o mouse mostra o
- * nome e realça. Vale para todos os móveis, inclusive marcenaria (peças agrupadas por parte). Sem DOM: o que muda vai para
- * o store, e o `Familia3D` só desenha.
+ * nome e realça. Vale para estofados, assentos, camas e mesas; na marcenaria/caixaria o clique segue a decisão de seleção da
+ * marcenaria (peça, espaço ou fachada). Sem DOM: o que muda vai para o store, e o `Familia3D` só desenha.
  */
 
 type Traduzir = (k: keyof Dict, a?: Record<string, string | number>) => string;
@@ -25,10 +26,19 @@ function itemDoClique(sonda: SondaClique3D, corpos: readonly CorpoResolvido[], p
   return peca === undefined ? null : { tipo: 'peca', id: peca.id };
 }
 
+/** Marcenaria/caixaria: o clique resolve peça, espaço ou fachada pela decisão da marcenaria, não pelo grupo de partes. */
+export function ehMarcenariaOuCaixaria(familia: Pick<Familia, 'criadorTipo' | 'categoria' | 'caixaria'>): boolean {
+  if (familia.caixaria !== undefined) return true;
+  const tipo = tipoCriador(familia.criadorTipo);
+  if (tipo !== undefined) return tipo.grupo === 'marcenaria' || tipo.categoria === 'marcenaria';
+  return familia.categoria === 'marcenaria';
+}
+
 /** Clique no 3D: seleciona a parte e leva a faixa para a aba dela. Devolve `true` quando tratou o clique. */
 export function tratarSondaParte(sonda: SondaClique3D, partes: readonly ParteMovel[], corpos: readonly CorpoResolvido[], pecas: readonly PecaResolvida[]): boolean {
   const st = useFamilia.getState();
   if (st.modo3d !== 'selecionar' || sonda.somar) return false;
+  if (ehMarcenariaOuCaixaria(st.familia())) return false;
   const item = itemDoClique(sonda, corpos, pecas);
   if (item === null) return false;
   const parte = parteDoItem(partes, item.tipo, item.id);

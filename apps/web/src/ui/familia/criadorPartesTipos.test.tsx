@@ -9,6 +9,7 @@ import { PainelParteMovel } from './FamiliaPainelParte.tsx';
 import { pontoDePartida } from './criadorMoveis.ts';
 import { calcularPartes, indicesDaParte } from './partesMovel.ts';
 import { tratarSobrevooParte, tratarSondaParte } from './parteSonda.ts';
+import { tratarSonda3D } from './familia3dSonda.ts';
 import { resolucaoCorrente, useFamilia } from './familiaStore.ts';
 
 /*
@@ -132,19 +133,21 @@ describe('cama, sofá, mesa e armário: clique na parte e painel (itens 3 e 4)',
     expect(htmlPe).not.toContain('Tampo (madeira)');
   });
 
-  it('armário: clicar numa porta seleciona as portas e o painel mostra só o que afeta a porta', () => {
+  it('armário: o clique na porta não é tratado por grupo; a decisão da marcenaria seleciona a peça, e o grupo segue no painel da parte', () => {
     abrir(pontoDePartida('armario'));
     const { r, p } = partesAgora();
     const indice = r.pecas.findIndex((x) => x.id === 'cx_porta_raiz_1');
+    const sonda = { indicePeca: indice, distanciaPeca: 1, indiceCorpo: null, distanciaCorpo: null, espaco: null, fachada: null, somar: false, alt: false, clientX: 0, clientY: 0 };
     expect(indice).toBeGreaterThanOrEqual(0);
-    expect(tratarSondaParte(
-      { indicePeca: indice, distanciaPeca: 1, indiceCorpo: null, distanciaCorpo: null, espaco: null, fachada: null, somar: false, alt: false, clientX: 0, clientY: 0 },
-      p.partes, r.corpos ?? [], r.pecas,
-    )).toBe(true);
+    expect(tratarSondaParte(sonda, p.partes, r.corpos ?? [], r.pecas)).toBe(false);
+    tratarSonda3D(sonda, r.pecas, r.env, (id, somar = false) => useFamilia.getState().selecionarPeca(id, somar), () => '');
     const s = useFamilia.getState();
-    expect(s.parteMovelSel).toBe('porta');
-    expect(s.camadaAtiva).toBe('fachada');
-    expect(s.itemParteSel).toEqual({ tipo: 'peca', id: 'cx_porta_raiz_1' });
+    expect(s.sel).toBe('cx_porta_raiz_1');
+    expect(s.parteMovelSel).toBeNull();
+    s.selecionarParteMovel('porta', { tipo: 'peca', id: 'cx_porta_raiz_1' });
+    const sp = useFamilia.getState();
+    expect(sp.parteMovelSel).toBe('porta');
+    expect(sp.itemParteSel).toEqual({ tipo: 'peca', id: 'cx_porta_raiz_1' });
     expect(indicesDaParte(p.partes.find((x) => x.id === 'porta'), r.corpos ?? [], r.pecas).pecas).toHaveLength(2);
     const html = textoDe(createElement(PainelParteMovel, { camada: 'caixa' }));
     expect(html).toContain('Portas (2)');
