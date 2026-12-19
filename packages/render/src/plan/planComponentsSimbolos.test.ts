@@ -56,12 +56,12 @@ describe('símbolos 2D na planta (D2)', () => {
     expect(e50.labels[0]!.papel).toEqual({ escala: 50, fontMm: 2 });
     expect(e100.labels[0]!.papel).toEqual({ escala: 100, fontMm: 2 });
 
-    // Texto de hidrante (136 mm): em 1:50 já passa de 2 mm (2,72 mm); em 1:100 sobe para o piso de 2 mm.
+    // Texto de hidrante (136 mm de modelo): o papel é fixado em 2 mm nas duas escalas, não o mm de modelo (bug da prancha).
     const simbH: Simbolo2D[] = [{ id: 'hid', nome: 'H', vistas: ['planta'], plano: 'xy', primitivos: [{ tipo: 'texto', posicao: ['0', '0'], texto: '"H"', altura: '136' }] }];
     const ph = cena(simbH);
     const h50 = componentsPlanOps(ph, ph.levels[0]!.id, LIGHT, undefined, false, 'coarse', false, { escala: 50 });
     const h100 = componentsPlanOps(ph, ph.levels[0]!.id, LIGHT, undefined, false, 'coarse', false, { escala: 100 });
-    expect(h50.labels[0]!.papel).toEqual({ escala: 1, fontMm: 136 });
+    expect(h50.labels[0]!.papel).toEqual({ escala: 50, fontMm: 2 });
     expect(h100.labels[0]!.papel).toEqual({ escala: 100, fontMm: 2 });
   });
 });

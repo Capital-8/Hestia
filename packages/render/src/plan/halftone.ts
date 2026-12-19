@@ -1,6 +1,6 @@
 import { union, type MultiPolygon } from '@hestia/geom';
 import { frameOfWall, openingBandRing, openingGeometry, pegadaDoComponente, type ResolvedLevel } from '@hestia/engine';
-import { brisePecasMundo, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
+import { brisePecasMundo, classeDoComponenteEletroduto, isBrise, isCad, isComponent, isGeneric, isOpening, isWall, type Id, type Project } from '@hestia/model';
 import { planViewOf } from './view.ts';
 import { planIdOf } from './planContext.ts';
 import { escadasDoNivel, lajesDoNivel, pisosDoNivel, rampasDoNivel, telhadosDoNivel } from './resolucao.ts';
@@ -14,6 +14,7 @@ import { mix } from './color.ts';
 import { planStyleOf } from './style.ts';
 import { contornoDaCortina } from './cortina.ts';
 import { contornoDoGenerico } from './genericoContorno.ts';
+import { TRACEJADO_ELETRODUTO_PISO } from './planTubo.ts';
 import type { PlanInput } from './build.ts';
 import type { PlanOps, StrokeOp } from './types.ts';
 
@@ -51,8 +52,8 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
   const cor = mix(theme.inkSoft, theme.bg, MEIO_TOM_PAPEL);
   const style: Omit<StrokeOp, 'pts' | 'closed'> = { widthPx: MEIO_TOM_PX, color: cor, alpha: 1 };
   const out = vazio();
-  const traco = (pts: StrokeOp['pts'], closed: boolean): void => {
-    out.strokes.push({ ...style, pts, closed });
+  const traco = (pts: StrokeOp['pts'], closed: boolean, extra: Partial<StrokeOp> = {}): void => {
+    out.strokes.push({ ...style, pts, closed, ...extra });
   };
   const addRings = (m: MultiPolygon): void => {
     for (const ring of m.flat()) traco(ring, true);
@@ -94,7 +95,11 @@ export function buildPlanHalftone(input: PlanInput): PlanOps {
       continue;
     }
     if (isComponent(e)) {
-      for (const ring of pegadaDoComponente(p, e).flat()) traco(ring, true);
+      // Eletroduto do piso no meio-tom (ex.: planta do Preventivo): mesma regra de linha da planta Elétrica/DXF.
+      const tracejado = classeDoComponenteEletroduto(e, p.componentFamilies?.[e.familyId]) === 'piso'
+        ? { dash: TRACEJADO_ELETRODUTO_PISO }
+        : {};
+      for (const ring of pegadaDoComponente(p, e).flat()) traco(ring, true, tracejado);
       continue;
     }
     if (isGeneric(e)) {
