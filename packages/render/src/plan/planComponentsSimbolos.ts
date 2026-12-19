@@ -116,12 +116,17 @@ function alturaMaximaDoTexto(prim: Extract<PrimitivoResolvido, { tipo: 'texto' }
  * (planta: mundo do componente; corte: (t, z)). Como a conversão é aplicada ponto a ponto, espelho e rotação valem nos arcos.
  * Com `escala > 1` (planta de prancha), cada texto recebe o teto de altura que cabe no contorno do símbolo.
  */
-export function geometriaDoSimbolo(simbolo: SimboloResolvido, paraDestino: (u: number, v: number) => Vec2, escala?: number): GeometriaSimbolo {
+export function geometriaDoSimbolo(
+  simbolo: SimboloResolvido,
+  paraDestino: (u: number, v: number) => Vec2,
+  escala?: number,
+  papelDaEscala = false,
+): GeometriaSimbolo {
   const saida: GeometriaSimbolo = { mascaras: [], strokes: [], textos: [] };
   const aplicar = (pts: Array<[number, number]>): Vec2[] => pts.map(([u, v]) => paraDestino(u, v));
   const aneis = escala !== undefined && escala > 1 ? aneisFechados(simbolo.primitivos) : [];
   for (const prim of simbolo.primitivos) {
-    aplicarPrimitivo(prim, saida, aplicar, aneis, escala);
+    aplicarPrimitivo(prim, saida, aplicar, aneis, escala, papelDaEscala);
   }
   return saida;
 }
@@ -132,6 +137,7 @@ function aplicarPrimitivo(
   aplicar: (pts: Array<[number, number]>) => Vec2[],
   aneis: readonly Vec2[][] = [],
   escala?: number,
+  papelDaEscala = false,
 ): void {
   switch (prim.tipo) {
     case 'linha':
@@ -168,9 +174,14 @@ function aplicarPrimitivo(
     }
     case 'texto': {
       const [at] = aplicar([prim.posicao]);
-      // O piso de papel (mm × escala) é o maior corpo que o rótulo pode alcançar; o teto é o que ainda cabe no contorno.
-      const pisoModelo = escala !== undefined && escala > 1 ? (ALTURA_MINIMA_TEXTO_SIMBOLO_MM * escala) / 1000 : 0;
-      const alturaMaxima = alturaMaximaDoTexto(prim, aneis, Math.max(prim.altura, pisoModelo));
+      // Alvo em papel da vista: símbolo de papel segue a escala da vista; símbolo de modelo usa a escala de referência
+      // (1:100), então o teto do contorno é medido nesse mesmo alvo e o texto sai igual em 1:50 e 1:100.
+      const escalaTeto = escala !== undefined && escala > 1 ? (papelDaEscala ? escala : Math.max(escala, ESCALA_REFERENCIA_TEXTO_SIMBOLO)) : 1;
+      const alvoPapelMm = escala !== undefined && escala > 1
+        ? Math.max((prim.altura * 1000) / (papelDaEscala ? escala : ESCALA_REFERENCIA_TEXTO_SIMBOLO), ALTURA_MINIMA_TEXTO_SIMBOLO_MM)
+        : 0;
+      const desejada = escala !== undefined && escala > 1 ? (alvoPapelMm * escalaTeto) / 1000 : 0;
+      const alturaMaxima = alturaMaximaDoTexto(prim, aneis, Math.max(prim.altura, desejada));
       if (at) saida.textos.push({ at, texto: prim.texto, altura: prim.altura, ...(alturaMaxima !== undefined ? { alturaMaxima } : {}) });
       return;
     }
@@ -179,6 +190,8 @@ function aplicarPrimitivo(
 
 /** Altura mínima legível em prancha (mm no papel) para textos de símbolos 2D nas escalas de projeto (1:50, 1:100). */
 export const ALTURA_MINIMA_TEXTO_SIMBOLO_MM = 2.0;
+/** Escala de referência (1:N) do texto de símbolo de modelo: o papel é fixado em 1:100 para sair igual em 1:50 e 1:100. */
+const ESCALA_REFERENCIA_TEXTO_SIMBOLO = 100;
 
 /**
  * Ângulo de leitura (graus) do texto de um símbolo: acompanha a rotação da instância, mas fica sempre na faixa legível
@@ -194,9 +207,12 @@ export function anguloLegivelDoSimbolo(rotacaoGraus: number): number {
 
 /**
  * Rótulo de planta de um texto de símbolo: sem escala de vista, usa `escala: 1` e corpo em mm = altura (m) × 1000.
- * Com `escala > 1` (ex.: 50 ou 100), garante o piso mínimo de `ALTURA_MINIMA_TEXTO_SIMBOLO_MM` na prancha impressa.
- * `alturaMaxima` (m de modelo, quando o texto tem contorno) limita o piso: o corpo nunca cresce além do que cabe no
- * desenho do símbolo. O piso vale para textos sem contorno (rótulo solto) e para os que ainda cabem no contorno.
+ * Com `escala > 1` (ex.: 50 ou 100), o corpo vai em mm de PAPEL na escala da vista (`papel: { escala, fontMm }`),
+ * como as demais anotações; na prancha `convert.ts` lê `fontMm` direto (antes ficava o mm de modelo e a letra saía
+ * gigante). `papelDaEscala` indica que o próprio símbolo já veio em escala de papel (conjunto de símbolos elétricos):
+ * o tamanho acompanha a vista. Símbolo de modelo (famílias do preventivo etc.) fica com o mesmo tamanho de papel nas
+ * escalas de projeto (1:50 e 1:100): piso de `ALTURA_MINIMA_TEXTO_SIMBOLO_MM` e teto no que cabe no contorno do símbolo.
+ * `alturaMaxima` (m de modelo, quando o texto tem contorno) limita o piso: o corpo nunca cresce além do contorno.
  */
 export function rotuloDeTexto(
   at: Vec2,
@@ -206,26 +222,32 @@ export function rotuloDeTexto(
   rotacao: number,
   escala?: number,
   alturaMaxima?: number,
+  papelDaEscala = false,
 ): LabelOp {
   const modeloMm = Math.max(altura, 0) * 1000;
-  let alvoMm = modeloMm;
-  let papel: { escala: number; fontMm: number } = { escala: 1, fontMm: modeloMm };
-  let centro = false;
-  if (escala !== undefined && escala > 1 && modeloMm > 0) {
-    const papelMm = modeloMm / escala;
-    if (papelMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM) {
-      alvoMm = ALTURA_MINIMA_TEXTO_SIMBOLO_MM * escala;
-      papel = { escala, fontMm: ALTURA_MINIMA_TEXTO_SIMBOLO_MM };
-      centro = true;
-    }
-  }
-  const tetoMm = alturaMaxima === undefined ? Number.POSITIVE_INFINITY : Math.max(alturaMaxima, 0) * 1000;
   const rotacaoGraus = anguloLegivelDoSimbolo(rotacao);
-  if (alvoMm > tetoMm) {
-    // O piso estouraria o contorno do símbolo: fica no maior corpo que cabe (altura de modelo, independente da escala).
-    return { at, text: texto, color: cor, rotation: rotacaoGraus, center: true, papel: { escala: 1, fontMm: tetoMm } };
+  if (escala === undefined || escala <= 1 || modeloMm <= 0) {
+    return { at, text: texto, color: cor, rotation: rotacaoGraus, papel: { escala: 1, fontMm: modeloMm } };
   }
-  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true } : {}), papel };
+  const tetoModeloMm = alturaMaxima === undefined ? Number.POSITIVE_INFINITY : Math.max(alturaMaxima, 0) * 1000;
+  const naturalMm = modeloMm / escala;
+  let alvoMm: number;
+  let tetoMm: number;
+  if (papelDaEscala) {
+    // Símbolo já em escala de papel: o corpo natural em papel é altura × 1000 / escala; o teto também divide pela escala.
+    alvoMm = Math.max(naturalMm, ALTURA_MINIMA_TEXTO_SIMBOLO_MM);
+    tetoMm = tetoModeloMm / escala;
+  } else {
+    // Símbolo de modelo: o papel é o de referência (1:100), igual em 1:50 e 1:100; o teto mantém o encaixe no contorno.
+    const escalaTeto = Math.max(escala, ESCALA_REFERENCIA_TEXTO_SIMBOLO);
+    alvoMm = Math.max(modeloMm / ESCALA_REFERENCIA_TEXTO_SIMBOLO, ALTURA_MINIMA_TEXTO_SIMBOLO_MM);
+    tetoMm = tetoModeloMm / escalaTeto;
+  }
+  const fontMm = Math.min(alvoMm, tetoMm);
+  const centro = papelDaEscala
+    ? naturalMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM || alvoMm > tetoMm
+    : Math.abs(fontMm - naturalMm) > 1e-9;
+  return { at, text: texto, color: cor, rotation: rotacaoGraus, ...(centro ? { center: true } : {}), papel: { escala, fontMm } };
 }
 
 /** Símbolos da planta de um componente: máscaras, traços e textos já no mundo, e se algum deles substitui a geometria automática. */
@@ -284,6 +306,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   }
   const res = resolverComponente(p, c);
   const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
+  const papelDaEscala = doConjunto !== null && conjunto?.escala === 'papel';
   const visiveis = (doConjunto ?? res.simbolos ?? []).filter(
     (s) => s.vistas.includes('planta') && s.plano === 'xy' && simboloNoDetalhe(s.detalhe ?? detalheDoSimbolo(p, c, s.id), detalhe),
   );
@@ -292,7 +315,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
   const labels: LabelOp[] = [];
   const rotacaoGraus = (c.rotation * 180) / Math.PI;
   for (const s of visiveis) {
-    const g = geometriaDoSimbolo(s, (u, v) => pontoNoMundo(c, u, v), escala);
+    const g = geometriaDoSimbolo(s, (u, v) => pontoNoMundo(c, u, v), escala, papelDaEscala);
     for (const m of g.mascaras) {
       if (m.pts.length >= 3) fills.push({ polygons: [[m.pts]], color: m.preenchimento ? cor : (m.cor ?? corFundo), alpha: 1, simbolo: true });
       if (m.borda) {
@@ -302,7 +325,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
     for (const traco of g.strokes) {
       strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1, ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}) });
     }
-    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus, escala, t.alturaMaxima));
+    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
   }
   const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
   const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();

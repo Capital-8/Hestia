@@ -59,6 +59,7 @@ export function simbolosDoCorte(
   const elevacao = levelElevation(p, c.levelId) + c.z;
   const res = resolverComponente(p, c);
   const doConjunto = conjunto === undefined ? null : simbolosDoComponenteNoConjunto(p, c, conjunto, escala);
+  const papelDaEscala = doConjunto !== null && conjunto?.escala === 'papel';
   // Normal do plano da vista (perpendicular à linha, no plano xy) e normal local de cada plano de símbolo.
   const normalVista: Vec2 = plano === 'xz' ? { x: 0, y: 1 } : { x: 1, y: 0 };
   const cos = Math.cos(c.rotation);
@@ -82,7 +83,7 @@ export function simbolosDoCorte(
       const w = pontoNoMundo(c, fx, fy);
       return { x: (w.x - linha.a.x) * d.x + (w.y - linha.a.y) * d.y, y: elevacao + fz };
     };
-    const g = geometriaDoSimbolo(s, paraSecao);
+    const g = geometriaDoSimbolo(s, paraSecao, escala, papelDaEscala);
     const ts = [...g.mascaras.flatMap((m) => m.pts.map((q) => q.x)), ...g.strokes.flatMap((t) => t.pts.map((q) => q.x)), ...g.textos.map((t) => t.at.x)];
     if (ts.length === 0 || Math.max(...ts) < -FOLGA_T || Math.min(...ts) > vao + FOLGA_T) continue;
     for (const m of g.mascaras) {
@@ -109,7 +110,7 @@ export function simbolosDoCorte(
         ...(traco.tracejado ? { dash: [4, 3] as [number, number] } : {}),
       });
     }
-    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, 0));
+    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, 0, escala, t.alturaMaxima, papelDaEscala));
   }
   return { strokes, labels };
 }
