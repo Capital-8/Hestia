@@ -3,6 +3,7 @@ import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntradas.ts';
+import { anelPerfil, circuloPerfil, corpoAux, familiaLuminaria, parametroFluxo, parametroHInst, parametroTemperatura, simboloTeto } from './luminariasApoio.ts';
 import { corposInterruptorRealista, corposPontoComunicacaoRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
 import {
   simboloInterruptorEsquematico,
@@ -185,6 +186,52 @@ export const FAMILIA_SENSOR_PRESENCA: Familia = familiaEletrica({
   tipoPadrao: 'padrao',
   simbolos: [SIMBOLO_SENSOR_PRESENCA],
 });
+
+
+const MATERIAL_CAIXA_TETO = 'mat_pvc_cinza';
+
+/**
+ * Caixa/ponto de luz de teto octogonal (diâmetro L = P = 102 mm, altura A = 50 mm, típico de mercado, CONFERIR):
+ * parede octogonal e fundo, face aberta embaixo (z = hInst). Todas as faces têm ligação de eletroduto: as quatro
+ * laterais (esquerda, direita, frente e fundo +Y), o topo e a base; o ponto de força fica no topo, além das propriedades
+ * de potência e tensão. Corpos próprios e paramétricos, com poucos segmentos (8) para o desenho 3D.
+ */
+export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
+  id: 'fam_luminaria_ponto_luz_teto',
+  nome: 'Ponto de luz de teto',
+  descricao: 'Caixa/ponto de luz de teto octogonal (Ø 102 × 50 mm, CONFERIR): parede octogonal e fundo, face aberta na base (z = hInst). Entradas de eletroduto em todas as faces: laterais (esquerda, direita, frente e fundo +Y), topo e base; ponto de força e potência/tensão no topo. Símbolo de planta circular com cruz e raios. CONFERIR dimensões.',
+  hospedagem: 'nivel',
+  parametros: [
+    parametroDnEletrico([20, 25], 20),
+    deEletrico(),
+    dimensao('L', 'Diâmetro', 102, 300),
+    dimensao('A', 'Altura', 50, 200),
+    dimensao('P', 'Profundidade (igual ao diâmetro)', 102, 300),
+    parametroHInst(2500),
+    parametroPotencia(0),
+    parametroTensao(),
+    parametroFluxo(0),
+    parametroTemperatura(3000),
+  ],
+  corpos: [
+    corpoAux('parede', 'Parede octogonal da caixa de teto', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 6', '8'), comprimento: 'A - 3' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_CAIXA_TETO),
+    corpoAux('fundo', 'Fundo da caixa de teto', 'corpo', { tipo: 'extrusao', perfil: circuloPerfil('L', '8'), comprimento: '3' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 3'] }, MATERIAL_CAIXA_TETO),
+  ],
+  ligacoes: [
+    ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
+    ligacaoEletrica('eletroduto_esq', 'Entrada de eletroduto: esquerda (CONFERIR)', 'eletroduto', ['0', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0'], { diametro: diametroEntradaEletroduto() }),
+    ligacaoEletrica('eletroduto_dir', 'Entrada de eletroduto: direita (CONFERIR)', 'eletroduto', ['L', 'P / 2', 'hInst + A / 2'], ['1', '0', '0'], { diametro: diametroEntradaEletroduto() }),
+    ligacaoEletrica('eletroduto_frente', 'Entrada de eletroduto: frente (CONFERIR)', 'eletroduto', ['L / 2', '0', 'hInst + A / 2'], ['0', '-1', '0'], { diametro: diametroEntradaEletroduto() }),
+    ligacaoEletrica('eletroduto_fundo', 'Entrada de eletroduto: fundo (CONFERIR)', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
+    ligacaoEletrica('eletroduto_topo', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L * 0.3', 'P / 2', 'hInst + A'], ['0', '0', '1'], { diametro: diametroEntradaEletroduto() }),
+    ligacaoEletrica('eletroduto_base', 'Entrada de eletroduto: base (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], { diametro: diametroEntradaEletroduto() }),
+  ],
+  tipos: tiposDn([20, 25], () => ({ L: 102, A: 50, P: 102, hInst: 2500, potencia: 0, tensao: 127, fluxoLuminoso: 0, temperaturaCor: 3000 })),
+  simbolos: [simboloTeto()],
+});
+
+/** Pontos de luz de teto (caixa/ponto com todas as entradas) da frente de luminárias reais. */
+export const PONTOS_LUZ_TETO: Familia[] = [FAMILIA_PONTO_LUZ_TETO];
 
 /** Pontos elétricos de parede (ficha M50), na ordem da ficha. */
 export const PONTOS_ELETRICOS: Familia[] = [

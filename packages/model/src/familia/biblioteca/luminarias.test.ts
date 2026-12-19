@@ -48,8 +48,8 @@ function diametroCatalogo(dn: number): number {
 /** Ids das ligações de eletroduto de cada família: a original (fundo) e as entradas laterais, como a ficha C8a as deixou. */
 const ELETRODUTOS_ESPERADOS: Record<string, string[]> = {
   fam_luminaria_plafon_redondo: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
-  fam_luminaria_painel_led_quadrado: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
-  fam_luminaria_painel_led_retangular: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
+  fam_luminaria_painel_led_quadrado: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente', 'eletroduto_driver'],
+  fam_luminaria_painel_led_retangular: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente', 'eletroduto_driver'],
   fam_luminaria_spot_embutido: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_frente'],
   fam_luminaria_pendente: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir'], // ligação em cadeia luminária → luminária (dono, rodada 4)
   fam_luminaria_arandela: ['eletroduto', 'eletroduto_esq', 'eletroduto_dir', 'eletroduto_topo', 'eletroduto_base'],

@@ -16,7 +16,7 @@ import { PERFIS_METALICOS } from './perfisMetalicos.ts';
 import { ELETRICA } from './eletrica.ts';
 import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
-import { LUMINARIAS } from './luminarias.ts';
+import { LUMINARIAS, LUMINARIAS_NOVAS } from './luminarias.ts';
 import { HVAC } from './hvac.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
 import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
@@ -37,7 +37,7 @@ import { TUBULACAO_PLUVIAL } from './tuboPluvial.ts';
 import { TUBULACAO_AGUA_QUENTE } from './tuboAguaQuente.ts';
 import { TUBULACAO_GAS } from './tuboGas.ts';
 import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
-import { PONTOS_ELETRICOS } from './pontosEletricos.ts';
+import { PONTOS_ELETRICOS, PONTOS_LUZ_TETO } from './pontosEletricos.ts';
 import { PECAS_ELETRICAS } from './pecasEletricas.ts';
 import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
@@ -88,6 +88,8 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...ELETRODUTOS_REDUCAO,
   ...FOSSAS_SEPTICAS,
   ...LUMINARIAS,
+  ...LUMINARIAS_NOVAS,
+  ...PONTOS_LUZ_TETO,
   ...HVAC,
   ...KRONA_ESGOTO_FAMILIAS,
   ...KRONA_ESGOTO_ESPECIAIS,
