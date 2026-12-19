@@ -1,4 +1,5 @@
 import type { AncoraDesenhoSimbolo, DesenhoSimbolo, PrimitivoDesenhoSimbolo } from './conjuntosSimbolos.ts';
+import { DESENHOS_SIMBOLOS_PAPEL } from './conjuntoSimbolosPapel.ts';
 
 /*
  * Desenhos 2D do padrão do programa para instalações elétricas de planta. Medidas em milímetros de PAPEL: o conjunto
@@ -390,7 +391,11 @@ const treeDrawings: Array<[string, DesenhoSimbolo]> = [
 ];
 
 /** Desenhos do padrão do programa, chaveados por id de família (ou `id#variante`). */
-export const DESENHOS_ELETRICOS_PADRAO: Record<string, DesenhoSimbolo> = Object.fromEntries([...treeDrawings, ...legDrawings]);
+export const DESENHOS_ELETRICOS_PADRAO: Record<string, DesenhoSimbolo> = Object.fromEntries([
+  ...treeDrawings,
+  ...legDrawings,
+  ...Object.entries(DESENHOS_SIMBOLOS_PAPEL),
+]);
 
 /** Cópia rasa do mapa de desenhos do padrão (os desenhos em si são imutáveis por convenção). */
 export function desenhosEletricosPadrao(): Record<string, DesenhoSimbolo> {
