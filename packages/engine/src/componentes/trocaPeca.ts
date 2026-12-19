@@ -1,6 +1,7 @@
 import {
   familiaDaBiblioteca,
   isComponent,
+  projetoParaEnsaio,
   ProjectStore,
   type Command,
   type Component,
@@ -80,7 +81,7 @@ export function pecasCompativeis(p: Project, componenteId: Id): PecaCompativel[]
 }
 
 function testarComandosNoRascunho(p: Project, comandos: readonly Command[]): string | null {
-  const rascunho = new ProjectStore(p);
+  const rascunho = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of comandos) rascunho.exec(c);
     return null;
@@ -192,7 +193,7 @@ export function planejarTrocaDePeca(p: Project, componenteId: Id, novaFamiliaId:
   for (const perna of pernas) {
     if (perna.viz) comandos.push({ type: 'disconnectComponents', a: el.id, ligacaoA: perna.lig.id });
   }
-  const rascunhoDescon = new ProjectStore(p);
+  const rascunhoDescon = new ProjectStore(projetoParaEnsaio(p));
   for (const c of comandos) rascunhoDescon.exec(c);
   const sistemasApagados = new Set<Id>(
     [...sistemasOriginais.keys()].filter((sid) => !rascunhoDescon.project.sistemasMep?.[sid]),
@@ -270,7 +271,7 @@ export function reaplicarTipo(p: Project, tipoOuElementoId?: Id): PlanoReaplicar
   }
 
   const rede = coletarRede(p, sementes);
-  const store = new ProjectStore(p);
+  const store = new ProjectStore(projetoParaEnsaio(p));
   const comandos: Command[] = [];
   const alertas: string[] = [];
   let trocadas = 0;

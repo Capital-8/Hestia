@@ -1,4 +1,4 @@
-import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
+import { isComponent, projetoParaEnsaio, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
 import { diagnosticarRede, type Diagnostico } from './diagnosticoRede.ts';
 
 /*
@@ -35,7 +35,7 @@ export function idLivre(p: Project, base: string, usados: Set<Id> = new Set()): 
 
 /** Projeto depois dos `comandos`, ou `null` se algum comando é recusado (nunca lança). */
 export function simular(p: Project, comandos: readonly Command[]): Project | null {
-  const store = new ProjectStore(p);
+  const store = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of comandos) store.exec(c);
     return store.project;
