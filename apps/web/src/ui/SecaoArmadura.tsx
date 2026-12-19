@@ -154,7 +154,7 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
       id: 'footing-edge',
       tipo: 'footing',
       labelKey: 'arm_preset_footing_edge',
-      regra: regra({ papel: 'estribo', face: 'ambas', bitolaMm: 10 }),
+      regra: regra({ papel: 'estribo', bitolaMm: 10, quantidade: 2 }),
     },
   ],
   wall: [

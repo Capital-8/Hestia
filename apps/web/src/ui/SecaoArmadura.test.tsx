@@ -90,9 +90,9 @@ describe('SecaoArmadura: modelos prontos', () => {
     expect(footing[2]!.regra).toMatchObject({ papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
     expect(footing[3]!.regra).toMatchObject({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
     expect(footing[4]!.regra).toMatchObject({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 });
-    expect(footing[5]!.regra).toMatchObject({ papel: 'estribo', face: 'ambas', bitolaMm: 10 });
+    expect(footing[5]!.regra).toMatchObject({ papel: 'estribo', bitolaMm: 10, quantidade: 2 });
     expect(footing[5]!.regra).not.toHaveProperty('direcao');
-    expect(footing[5]!.regra).not.toHaveProperty('quantidade');
+    expect(footing[5]!.regra).not.toHaveProperty('face');
     expect(footing[5]!.regra).not.toHaveProperty('espacamentoCm');
     expect(t('pt', 'arm_preset_footing_edge')).toBe('Estribo perimetral');
     expect(PAPEIS_POR_TIPO.footing).toEqual(['malha', 'arranque', 'estribo']);
@@ -101,9 +101,9 @@ describe('SecaoArmadura: modelos prontos', () => {
   it('especificações da sapata: estribo perimetral e borda legado equivalentes, malha com ganchos', () => {
     const estribo = especificacaoPapel('footing', 'estribo');
     expect(estribo).toMatchObject({
-      faces: ['inferior', 'superior', 'ambas'],
+      faces: [],
       ganchos: ['', '0', '90', '135', '180'],
-      distribuicao: false,
+      distribuicao: true,
       camada: false,
       folga: false,
       direcoes: [],
@@ -520,12 +520,13 @@ describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
       const perimHtml = renderArm('footing', [regraBase({ papel, face: 'ambas', bitolaMm: 10 })]);
       expect(contem(perimHtml, 'id="ctx-0-direcao"')).toBe(false);
       expect(contem(perimHtml, 'data-direcao-fixa')).toBe(false);
-      expect(opcoesDeSelect(perimHtml, 'ctx-0-face')).toEqual(['inferior', 'superior', 'ambas']);
+      expect(contem(perimHtml, 'id="ctx-0-face"')).toBe(false);
       expect(opcoesDeSelect(perimHtml, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
       expect(textosDeSelect(perimHtml, 'ctx-0-gancho')[0]).toBe(t('pt', 'arm_gancho_auto'));
       expect(contem(perimHtml, 'id="ctx-0-camada"')).toBe(false);
       expect(contem(perimHtml, 'id="ctx-0-folga"')).toBe(false);
-      expect(contem(perimHtml, 'id="ctx-0-modo"')).toBe(false);
+      expect(contem(perimHtml, 'id="ctx-0-modo"')).toBe(true);
+      expect(contem(perimHtml, 'id="ctx-0-valor"')).toBe(true);
       expect(contem(perimHtml, t('pt', 'arm_papel_estribo_perimetral'))).toBe(true);
     }
     const estriboHtml = renderArm('footing', [regraBase({ papel: 'estribo', face: 'ambas', bitolaMm: 10 })]);
@@ -713,7 +714,8 @@ describe('SecaoArmadura: término do arranque de sapata', () => {
       face: 'superior',
       camada: 1,
     }), 'borda');
-    expect(sapataBorda).toMatchObject({ papel: 'borda', face: 'superior' });
+    expect(sapataBorda).toMatchObject({ papel: 'borda' });
+    expect(sapataBorda).not.toHaveProperty('face');
     expect(sapataBorda).not.toHaveProperty('direcao');
     expect(sapataBorda).not.toHaveProperty('camada');
 
@@ -727,7 +729,8 @@ describe('SecaoArmadura: término do arranque de sapata', () => {
       ganchoInicio: 0,
       ganchoFim: 90,
     }), 'estribo');
-    expect(sapataEstribo).toMatchObject({ papel: 'estribo', face: 'inferior', gancho: 135 });
+    expect(sapataEstribo).toMatchObject({ papel: 'estribo', gancho: 135 });
+    expect(sapataEstribo).not.toHaveProperty('face');
     expect(sapataEstribo).not.toHaveProperty('direcao');
     expect(sapataEstribo).not.toHaveProperty('camada');
     expect(sapataEstribo).not.toHaveProperty('folgaCamadaMm');
@@ -851,8 +854,7 @@ describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e s
     });
     expect(/data-papel="malha"[^>]*data-face="inferior"[^>]*data-direcao="x"/.test(html)).toBe(true);
     expect(/data-papel="malha"[^>]*data-face="superior"[^>]*data-direcao="y"/.test(html)).toBe(true);
-    expect(/data-papel="borda"[^>]*data-face="inferior"[^>]*data-estribo="perimetral"/.test(html)).toBe(true);
-    expect(/data-papel="borda"[^>]*data-face="superior"[^>]*data-estribo="perimetral"/.test(html)).toBe(true);
+    expect((html.match(/data-papel="borda"[^>]*data-estribo="perimetral"/g) ?? []).length).toBe(2);
     expect(html).toMatch(/data-papel="arranque"[^>]*data-termino="nivel"[^>]*data-nivel-id="lv2"[^>]*data-deslocamento-m="0.25"/);
     expect(contem(html, 'arm-svg-nivel')).toBe(true);
 
@@ -881,36 +883,50 @@ describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e s
     expect(contem(html, 'data-forma="rect"')).toBe(true);
   });
 
-  it('sapata: estribo perimetral é laço fechado por face com dois ganchos no fechamento e 0 fecha sem ganchos', () => {
+  it('sapata: estribo perimetral são laços horizontais distribuídos na altura, com ganchos no canto e 0 fecha sem ganchos', () => {
     const geometria = { widthM: 2, lengthM: 2, thicknessM: 0.5 };
-    const html = renderArm('footing', [regraBase({ papel: 'estribo', face: 'ambas', bitolaMm: 10 })], { geometria });
+    const html = renderArm('footing', [regraBase({ papel: 'estribo', bitolaMm: 10, quantidade: 3 })], { geometria });
     const preview = svgPrevia(html);
     expect(preview).toContain('data-estribo="perimetral"');
-    expect(preview.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(2);
-    expect(preview.match(/data-laco="fechado"/g) ?? []).toHaveLength(2);
-    for (const face of ['inferior', 'superior']) {
-      const bloco = new RegExp(`data-papel="estribo"[^>]*data-face="${face}"[^>]*data-estribo="perimetral"[^>]*>([\\s\\S]*?)<\\/g>`).exec(preview)?.[1] ?? '';
-      expect(bloco, face).toContain('<rect');
-      expect((bloco.match(/data-gancho="135"/g) ?? []).length, face).toBe(2);
-      expect((bloco.match(/data-gancho-fechamento="/g) ?? []).length, face).toBe(2);
+    expect(preview.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(3);
+    expect(preview.match(/data-laco="fechado"/g) ?? []).toHaveLength(3);
+    const blocos = [...preview.matchAll(/data-papel="estribo"[^>]*data-face="ambas"[^>]*data-estribo="perimetral"[^>]*data-laco="fechado"[^>]*data-estacao="(\d)"[^>]*>([\s\S]*?)<\/g>/g)];
+    expect(blocos).toHaveLength(3);
+    const ys: number[] = [];
+    for (const [, , bloco] of blocos) {
+      expect(bloco!).toContain('<line');
+      const m = /<line[^>]*y1="([\d.]+)"[^>]*y2="([\d.]+)"/.exec(bloco!);
+      expect(m).not.toBeNull();
+      expect(Number(m![1])).toBeCloseTo(Number(m![2]), 6); // laço horizontal visto na elevação
+      ys.push(Number(m![1]));
+      expect((bloco!.match(/data-gancho="135"/g) ?? []).length).toBe(2);
+      expect((bloco!.match(/data-gancho-fechamento="/g) ?? []).length).toBe(2);
     }
+    // Estações geradas de baixo para cima (y cresce para baixo no SVG) — distribuídas na altura.
+    expect(ys[0]).toBeGreaterThan(ys[1]!);
+    expect(ys[1]!).toBeGreaterThan(ys[2]!);
 
-    const reto = renderArm('footing', [regraBase({ papel: 'estribo', face: 'inferior', bitolaMm: 10, gancho: 0 })], { geometria });
+    // Espaçamento explicitamente muda o número de laços (espessura útil 0,44 m, 20 cm → 4 estações).
+    const espacado = renderArm('footing', [regraBase({ papel: 'estribo', bitolaMm: 10, espacamentoCm: 20 })], { geometria });
+    expect(svgPrevia(espacado).match(/data-estribo="perimetral"/g) ?? []).toHaveLength(4);
+
+    const reto = renderArm('footing', [regraBase({ papel: 'estribo', bitolaMm: 10, quantidade: 1, gancho: 0 })], { geometria });
     const previewReto = svgPrevia(reto);
     expect(previewReto.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
-    expect(previewReto).toContain('data-face="inferior"');
-    expect(previewReto).not.toContain('data-face="superior"');
     expect(previewReto).not.toContain('data-gancho-fechamento=');
     expect(/data-estribo="perimetral"[^>]*data-ganchos="0"/.test(previewReto)).toBe(true);
 
-    const soSuperior = renderArm('footing', [regraBase({ papel: 'estribo', face: 'superior', bitolaMm: 10, gancho: 90 })], { geometria });
-    expect(svgPrevia(soSuperior).match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
-    expect(svgPrevia(soSuperior)).toContain('data-face="superior"');
-    expect((svgPrevia(soSuperior).match(/data-gancho="90" data-gancho-fechamento=/g) ?? []).length).toBe(2);
-    expect((svgPrevia(soSuperior).match(/data-gancho="90"/g) ?? []).length).toBe(2);
-
+    // Fallback legado sem distribuição por face: inferior/base, superior/topo e ambas = dois laços.
     const legado = renderArm('footing', [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })], { geometria });
     expect(svgPrevia(legado).match(/data-papel="borda"[^>]*data-estribo="perimetral"/g) ?? []).toHaveLength(2);
+    const soInferior = renderArm('footing', [regraBase({ papel: 'estribo', face: 'inferior', bitolaMm: 10 })], { geometria });
+    expect(svgPrevia(soInferior).match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
+    expect(svgPrevia(soInferior)).toContain('data-face="inferior"');
+    const soSuperior = renderArm('footing', [regraBase({ papel: 'estribo', face: 'superior', bitolaMm: 10, gancho: 90 })], { geometria });
+    const prevSup = svgPrevia(soSuperior);
+    expect(prevSup.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
+    expect(prevSup).toContain('data-face="superior"');
+    expect((prevSup.match(/data-gancho="90" data-gancho-fechamento=/g) ?? []).length).toBe(2);
   });
 
   it('malhas de piso/laje/sapata desenham marcas de gancho nas duas pontas quando configuradas', () => {

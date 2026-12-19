@@ -2474,6 +2474,229 @@ describe('armadura: ganchos por ponta, malhas com ganchos, estribo perimetral de
     }
   });
 
+  it('sapata: estribo perimetral distribui laços horizontais em Z por quantidade/espacamento e preserva o legado por face', () => {
+    const cover = 0.025;
+    const rad8 = 0.004;
+    const inset = cover + rad8;
+    const lo = -0.4 + inset;
+    const hi = -inset;
+    const meio = (lo + hi) / 2;
+    const gerar = (armadura: ArmaduraDef[], outline?: Array<{ x: number; y: number }>) => {
+      const p = createEmptyProject();
+      const tipo = { ...p.footingTypes!['ft_iso_100x100']!, armadura };
+      p.footingTypes!['ft_iso_100x100'] = tipo;
+      const foot = {
+        ...makeFooting({
+          id: 'fdist',
+          typeId: 'ft_iso_100x100',
+          levelId: 'lv_0',
+          at: { x: 0, y: 0 },
+          ...(outline ? { outline } : {}),
+        }),
+        order: 1,
+      };
+      p.elements.fdist = foot;
+      return gerarArmaduraEstrutural(p, foot, tipo);
+    };
+    const est = (extra: Partial<ArmaduraDef> = {}): ArmaduraDef => ({ papel: 'estribo', bitolaMm: 8, ...extra });
+    const zsDasBarras = (r: ArmaduraGerada): number[] =>
+      r.barras.map((b) => b.pontos[0]![2]).sort((a, b) => a - b);
+    const conferirHorizontais = (r: ArmaduraGerada, zEsperados: number[]): void => {
+      expect(r.avisos).toEqual([]);
+      expect(r.barras).toHaveLength(zEsperados.length);
+      const ordenadas = [...r.barras].sort((a, b) => a.pontos[0]![2] - b.pontos[0]![2]);
+      ordenadas.forEach((b, i) => {
+        conferirBarra(b);
+        expect(b.papel).toBe('estribo');
+        const z = zEsperados[i]!;
+        for (const pt of b.pontos) {
+          expect(pt[2]).toBeCloseTo(z, 9);
+          expect(Math.abs(pt[0])).toBeLessThanOrEqual(0.5 - inset + 1e-6);
+          expect(Math.abs(pt[1])).toBeLessThanOrEqual(0.5 - inset + 1e-6);
+        }
+        // Laço no offset do estribo (faces externas do contorno deslocado).
+        expect(Math.max(...b.pontos.map((pt) => pt[0]))).toBeCloseTo(0.5 - inset, 6);
+        expect(Math.min(...b.pontos.map((pt) => pt[0]))).toBeCloseTo(-(0.5 - inset), 6);
+        expect(Math.max(...b.pontos.map((pt) => pt[1]))).toBeCloseTo(0.5 - inset, 6);
+        expect(Math.min(...b.pontos.map((pt) => pt[1]))).toBeCloseTo(-(0.5 - inset), 6);
+      });
+    };
+
+    // quantidade: 3 laços horizontais em lo, meio e hi (face metadado 'ambas' quando ausente).
+    const q3 = gerar([est({ quantidade: 3 })]);
+    conferirHorizontais(q3, [lo, meio, hi]);
+    expect(q3.barras.every((b) => b.face === 'ambas' && b.ganchos!.length === 2)).toBe(true);
+    expect(q3.barras.every((b) => b.ganchos!.every((g) => g.anguloGraus === 135))).toBe(true);
+
+    // quantidade: 1 laço no meio da espessura.
+    const q1 = gerar([est({ quantidade: 1, face: 'inferior' })]);
+    conferirHorizontais(q1, [meio]);
+    expect(q1.barras[0]!.face).toBe('inferior');
+
+    // quantidade/espacamento ignoram `face` para escolher Z; o metadado preserva a face informada (ou 'ambas').
+    const q2Sup = gerar([est({ quantidade: 2, face: 'superior' })]);
+    conferirHorizontais(q2Sup, [lo, hi]);
+    expect(q2Sup.barras.every((b) => b.face === 'superior')).toBe(true);
+    const q3Inf = gerar([est({ quantidade: 3, face: 'inferior' })]);
+    conferirHorizontais(q3Inf, [lo, meio, hi]);
+    expect(q3Inf.barras.every((b) => b.face === 'inferior')).toBe(true);
+
+    // espacamentoCm: 20 cm em espessura 0,4 m (faixa útil lo..hi = 0,342 m) -> 2 vãos uniformizados -> 3 laços.
+    const sp20 = gerar([est({ espacamentoCm: 20 })]);
+    conferirHorizontais(sp20, [lo, meio, hi]);
+    // espacamentoCm: 10 cm -> 4 vãos uniformizados -> 5 laços (inclui as pontas).
+    const sp10 = gerar([est({ espacamentoCm: 10 })]);
+    const passo10 = (hi - lo) / 4;
+    conferirHorizontais(sp10, [0, 1, 2, 3, 4].map((i) => lo + passo10 * i));
+
+    // Legado sem quantidade/espacamento: face inferior/superior/ambas/ausente preservado.
+    const legInf = gerar([est({ face: 'inferior' })]);
+    conferirHorizontais(legInf, [lo]);
+    expect(legInf.barras[0]!.face).toBe('inferior');
+    const legSup = gerar([est({ face: 'superior' })]);
+    conferirHorizontais(legSup, [hi]);
+    expect(legSup.barras[0]!.face).toBe('superior');
+    const legAmbas = gerar([est({ face: 'ambas' })]);
+    conferirHorizontais(legAmbas, [lo, hi]);
+    expect(legAmbas.barras.map((b) => b.face).sort()).toEqual(['inferior', 'superior']);
+    const legAusente = gerar([est()]);
+    conferirHorizontais(legAusente, [lo, hi]);
+    expect(legAusente.barras.map((b) => b.face).sort()).toEqual(['inferior', 'superior']);
+
+    // Outline livre côncavo em L: distribuição idêntica em Z e todos os laços/ganchos dentro do contorno com cobrimento.
+    const outlineL = [
+      { x: -0.5, y: -0.5 },
+      { x: 0.5, y: -0.5 },
+      { x: 0.5, y: 0.0 },
+      { x: 0.0, y: 0.0 },
+      { x: 0.0, y: 0.5 },
+      { x: -0.5, y: 0.5 },
+    ];
+    const rl = gerar([est({ quantidade: 3 })], outlineL);
+    expect(rl.avisos).toEqual([]);
+    expect(rl.barras).toHaveLength(3);
+    const zsL = zsDasBarras(rl);
+    expect(zsL[0]).toBeCloseTo(lo, 9);
+    expect(zsL[1]).toBeCloseTo(meio, 9);
+    expect(zsL[2]).toBeCloseTo(hi, 9);
+    for (const b of rl.barras) {
+      conferirBarra(b);
+      expect(b.ganchos).toHaveLength(2);
+      const z = b.pontos[0]![2];
+      for (const pt of b.pontos) {
+        expect(pt[2]).toBeCloseTo(z, 9);
+        const p2 = { x: pt[0]!, y: pt[1]! };
+        expect(pontoEmPoligonoLocal(p2, outlineL)).toBe(true);
+        expect(distanciaBordaPoligonoLocal(p2, outlineL)).toBeGreaterThanOrEqual(inset - 1e-4);
+      }
+    }
+  });
+
+  it('sapata: estribo perimetral fecha com dois ganchos num canto convexo (estilo pilar/viga), 90/135/180/0, dentro do concreto', () => {
+    const R8 = raioDobraCentroM(8, 'CA-50');
+    const cover = 0.025;
+    const rad8 = 0.004;
+    const inset = cover + rad8;
+    const W = 0.5 - inset;
+    const perimRounded = 4 * ((1 - 2 * inset) - 2 * R8) + 2 * Math.PI * R8;
+    const gerar = (gancho: 0 | 90 | 135 | 180) => {
+      const p = createEmptyProject();
+      const tipo = {
+        ...p.footingTypes!['ft_iso_100x100']!,
+        armadura: [{ papel: 'estribo', face: 'inferior', bitolaMm: 8, gancho } as ArmaduraDef],
+      };
+      p.footingTypes!['ft_iso_100x100'] = tipo;
+      const foot = {
+        ...makeFooting({ id: 'fcanto', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 } }),
+        order: 1,
+      };
+      p.elements.fcanto = foot;
+      return gerarArmaduraEstrutural(p, foot, tipo);
+    };
+    const cantosOffset = [
+      { x: W, y: W },
+      { x: W, y: -W },
+      { x: -W, y: W },
+      { x: -W, y: -W },
+    ];
+    const cantoMaisProximo = (p: { x: number; y: number }): number => {
+      let melhor = 0;
+      let dMin = Infinity;
+      cantosOffset.forEach((c, i) => {
+        const d = Math.hypot(p.x - c.x, p.y - c.y);
+        if (d < dMin) {
+          dMin = d;
+          melhor = i;
+        }
+      });
+      return melhor;
+    };
+    const pontosDoGancho = (b: ArmaduraBarra, indice: number): Array<{ x: number; y: number; z: number }> => {
+      const g = b.ganchos![indice]!;
+      return b.pontos.slice(g.inicioIndice!, g.fimIndice! + 1).map((pt) => ({ x: pt[0], y: pt[1], z: pt[2] }));
+    };
+
+    for (const gancho of [90, 135, 180, 0] as const) {
+      const r = gerar(gancho);
+      expect(r.avisos, `gancho=${gancho}`).toEqual([]);
+      expect(r.barras).toHaveLength(1);
+      const b = r.barras[0]!;
+      conferirBarra(b);
+      expect(b.pontos.length).toBeGreaterThan(12);
+      for (const pt of b.pontos) {
+        expect(pt[2]).toBeCloseTo(-0.4 + inset, 9);
+        expect(Math.abs(pt[0])).toBeLessThanOrEqual(W + 1e-6);
+        expect(Math.abs(pt[1])).toBeLessThanOrEqual(W + 1e-6);
+        // Dentro do concreto com a margem do estribo (cobrimento + raio) em todas as faces.
+        expect(0.5 - Math.abs(pt[0])).toBeGreaterThanOrEqual(inset - 1e-6);
+        expect(0.5 - Math.abs(pt[1])).toBeGreaterThanOrEqual(inset - 1e-6);
+      }
+      if (gancho === 0) {
+        expect(b.ganchos).toEqual([]);
+        expect(Math.abs(b.comprimentoM - perimRounded)).toBeLessThan(1e-3);
+        expect(distanciaEntre(b.pontos[0]!, b.pontos[b.pontos.length - 1]!)).toBeLessThan(1e-9);
+        continue;
+      }
+      expect(b.ganchos).toHaveLength(2);
+      for (const g of b.ganchos!) {
+        expect(g.anguloGraus).toBe(gancho);
+        expect(g.comprimentoRetoM).toBeCloseTo(comprimentoRetoGanchoM(8, gancho), 9);
+        expect(g.raioDobraM).toBeCloseTo(R8, 9);
+        expect(g.inicioIndice).toBeGreaterThanOrEqual(0);
+        expect(g.fimIndice).toBeGreaterThan(g.inicioIndice!);
+      }
+      expect(b.comprimentoM).toBeGreaterThan(perimRounded);
+
+      const h0 = pontosDoGancho(b, 0);
+      const h1 = pontosDoGancho(b, 1);
+      expect(h0.length).toBeGreaterThanOrEqual(4);
+      expect(h1.length).toBeGreaterThanOrEqual(4);
+      // Os dois ganchos ficam no mesmo canto convexo do contorno deslocado e abraçam esse canto.
+      const cantoH0 = new Set(h0.map(cantoMaisProximo));
+      const cantoH1 = new Set(h1.map(cantoMaisProximo));
+      expect(cantoH0.size).toBe(1);
+      expect(cantoH1.size).toBe(1);
+      const canto = [...cantoH0][0]!;
+      expect([...cantoH1][0]).toBe(canto);
+      const cantoPt = cantosOffset[canto]!;
+      for (const pt of [...h0, ...h1]) {
+        expect(Math.hypot(pt.x - cantoPt.x, pt.y - cantoPt.y)).toBeLessThan(0.16);
+      }
+      // As dobras de fechamento dos dois ganchos compartilham/sobrepõem o arco do canto.
+      let sobrepoem = false;
+      for (const a of h0) {
+        for (const c of h1) {
+          if (Math.hypot(a.x - c.x, a.y - c.y) < 1e-6) {
+            sobrepoem = true;
+            break;
+          }
+        }
+        if (sobrepoem) break;
+      }
+      expect(sobrepoem).toBe(true);
+    }
+  });
+
   it('sapata: estribo perimetral é externo às malhas/ganchos/arranque (margem extra) e sem estribo mantém margens antigas', () => {
     const montar = (comEstribo: boolean) => {
       const p = createEmptyProject();

@@ -43,11 +43,12 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      inferior e a pele fica nas laterais na posição real da camada; a armadura longitudinal de **pilar** aparece em
      **azul** (classe `.arm-previa--column` + token `--reveal`), distinta do vermelho das vigas;
    - **sapata**: malha inferior e superior (conforme `face`) com marcas de gancho nas pontas quando configuradas,
-     **estribo perimetral** desenhado como laço fechado (retângulo arredondado) com dois ganchos no fechamento em cada
-     face configurada (`inferior`/`superior`/`ambas`), sempre no offset mais externo em relação às malhas/ganchos/
-     arranques (`gancho: 0` fecha o laço sem ganchos), e arranque com término desenhado conforme o modo (topo do pilar
-     legado, nível + deslocamento ou altura fixa, usando `geometria`/`niveis`); paredes, pisos e lajes usam a espessura
-     real para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados;
+     **estribo perimetral** desenhado como laços horizontais fechados distribuídos ao longo da altura/espessura
+     (quantidade ou espaçamento — um por estação; sem distribuição, fallback legado por face), sempre no offset mais
+     externo em relação às malhas/ganchos/arranques, com dois ganchos no canto quando `gancho > 0`
+     (`gancho: 0` fecha o laço sem ganchos); e arranque com término desenhado conforme o modo (topo do pilar legado,
+     nível + deslocamento ou altura fixa, usando `geometria`/`niveis`); paredes, pisos e lajes usam a espessura real
+     para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados;
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
      cartões compactos). O desenho também respeita cores e ordem por papel;
    - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
@@ -67,8 +68,8 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Viga | Pele | `vertical` (fixa) | `laterais`, `lateralA`, `lateralB` | — (reta) | sim | sim | sim |
 | Sapata | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | auto/reta/90/135/180° (ambas as pontas) | sim | — | sim |
 | Sapata | Arranque | `vertical` (fixa) | — | auto (90°)/reta | — | — | sim + término |
-| Sapata | Estribo perimetral | — | `inferior`, `superior`, `ambas` | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | — (um laço por face) |
-| Sapata | Borda (legado) | — | `inferior`, `superior`, `ambas` | equivalente ao estribo perimetral | — | — | — (um laço por face) |
+| Sapata | Estribo perimetral | — | — (ignorada com distribuição; fallback legado inferior/superior/ambas sem distribuição) | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | sim (ao longo da altura/espessura: quantidade ou espaçamento) |
+| Sapata | Borda (legado) | — | — | equivalente ao estribo perimetral | — | — | sim (igual ao estribo perimetral) |
 | Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
 | Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
 | Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
@@ -112,7 +113,7 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Viga | Longitudinal superior (Ø10 · 2 barras), Longitudinal inferior (Ø10 · 2 barras), Estribos (Ø5 · c/15 cm), Armadura de pele (Ø6,3 · c/20 cm nas laterais) |
 | Parede | Malha vertical/horizontal faces A e B (Ø8 · c/15 cm), Conector entre faces (Ø6 · c/30 cm), Barra de borda (Ø10 · 2 barras) |
 | Piso / Laje | Malha inferior/superior X e Y (Ø8 · c/15 cm) |
-| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · ambas as faces, papel `estribo`, laço fechado com gancho de 135° por padrão) |
+| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · 2 laços ao longo da altura, papel `estribo`, laços fechados com gancho de 135° por padrão) |
 
 Os limites são os de `ARMADURA_LIMITS` (até 32 regras por tipo, bitola 4–40 mm, espaçamento 5–50 cm, recobrimento
 10–100 mm, quantidade 1–1000). Tipos já existentes sem `armadura` continuam abrindo e salvando sem criar a chave; ao
@@ -128,10 +129,11 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
   **nível + deslocamento** e **altura fixa** são representados por marcador/barra proporcional à altura de referência
   do desenho. A geometria/quantitativos oficiais continuam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
   visualização 3D/2D real na aba Estrutura (ver `21-visualizar-armaduras.md` e `22-armaduras-cortes.md`).
-- Borda (parede/piso/laje), abertura (parede) e estribo/borda legada de sapata são gerados por aresta/vão/face e
-  ignoram quantidade/espaçamento no gerador; por isso a seção não oferece o controle de distribuição para esses papéis
-  (regras antigas com esses campos continuam válidas e abrem normalmente). Na sapata, `borda` é mantido apenas como
-  alias legado de `estribo` (estribo perimetral).
+- Borda (parede/piso/laje) e abertura (parede) são geradas por aresta/vão/face e ignoram quantidade/espaçamento no
+  gerador; por isso a seção não oferece o controle de distribuição para esses papéis (regras antigas com esses campos
+  continuam válidas e abrem normalmente). Na sapata, o estribo perimetral (`estribo`; `borda` é alias legado) usa
+  quantidade/espaçamento para distribuir os laços horizontais ao longo da altura/espessura; sem distribuição, mantém o
+  fallback legado por face (`inferior`/`superior`/`ambas`).
 - Em paredes, pisos e lajes a geração ignora `armadura` enquanto `estrutural` não estiver marcado; as regras são
   preservadas ao desmarcar, mas a seção fica oculta.
 - A seção não substitui o dimensionamento normativo: os modelos são valores iniciais editáveis.

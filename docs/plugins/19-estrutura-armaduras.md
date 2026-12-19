@@ -87,7 +87,7 @@ Defaults de gancho por papel (`gancho`/`ganchoInicio`/`ganchoFim` ausentes):
 
 | Papel | Gancho padrão | Observação |
 |---|---|---|
-| `estribo` | 135° | dois ganchos no mesmo canto, abraçando o longitudinal de canto; em sapata, estribo perimetral fechado |
+| `estribo` | 135° | dois ganchos no mesmo canto, abraçando o longitudinal de canto; em sapata, estribo perimetral fechado com laços horizontais distribuídos em Z e ganchos num canto convexo |
 | `longitudinal` | reta (`0`) | gancho 90/135/180 aplicado nas duas extremidades se `gancho`; `ganchoInicio`/`ganchoFim` independentes |
 | `conector` | 90° | dobra didática nas duas faces (suporta 90°; `0`/`reta` gera travessa reta) |
 | `borda` (parede) | 90° | ganchos nas extremidades verticais, dobrando ao longo da parede |
@@ -296,15 +296,36 @@ interface ArmaduraBarra {
   para dentro do concreto por `cob + raio` e aparados nas pontas; `face:'inferior'`/`'superior'` (ou `ambas`/`faces`)
   escolhe a face, com o centro em `cob + raio` da face. Em sapata, `borda` é legado do estribo perimetral descrito a
   seguir (não são mais segmentos soltos).
-- **Estribo perimetral de sapata** (`papel:'estribo'`, e legado `papel:'borda'`): uma **única barra contínua por
-  face** (`face:'inferior'`, `'superior'` ou `'ambas'`/`'faces'` → 1 ou 2 estribos) acompanhando o perímetro de
-  `footingPolygon` (retângulo ou `outline` livre), deslocado para dentro com cobrimento pela superfície (centro em
-  `cob + Øest/2` da face). Cantos convexos são arredondados com arcos de raio de dobra `R = raioDobraCentroM(Øest,
-  material)`; cantos reflexos permanecem retos (aproximação robusta). O fechamento leva dois ganchos com padrão 135°
-  em cima do maior trecho reto, configuráveis por `gancho` (0/90/135/180, usando as constantes de `ARMADURA_DOBRAS`)
-  e, opcionalmente, por `ganchoInicio`/`ganchoFim`; `gancho: 0` gera um laço fechado sem gancho. Os ganchos dobram
-  para dentro do laço e todos os pontos ficam dentro do concreto com a margem do estribo. O `papel` original é
-  preservado no metadado (`estribo` ou `borda`), e o legado `borda` produz a mesma geometria de estribo perimetral.
+- **Estribo perimetral de sapata** (`papel:'estribo'`, e legado `papel:'borda'`): **laços horizontais em XY**
+  (planos paralelos ao plano da sapata), cada um uma barra contínua fechada acompanhando o perímetro de
+  `footingPolygon` (retângulo ou `outline` livre) deslocado para dentro com cobrimento pela superfície (centro em
+  `cob + Øest/2` da borda em planta). Cantos convexos são arredondados com arcos de raio de dobra
+  `R = raioDobraCentroM(Øest, material)`; cantos reflexos permanecem retos (aproximação robusta).
+  - **Distribuição ao longo da altura/espessura (Z)**: a faixa útil é `lo = z0 + cob + Øest/2` (centro do laço junto
+    à face inferior) a `hi = z1 − cob − Øest/2` (junto à face superior), com `thickness > 2 × (cob + Øest/2)` já
+    validado. Quando a regra informa `quantidade` **ou** `espacamentoCm` (este com passo máximo padrão de 20 cm),
+    as estações seguem `estacoesNaFaixa(lo, hi, regra, 20)`: `quantidade` exata e uniforme incluindo as pontas
+    (`quantidade: 1` = um laço no meio da espessura; `3` = inferior, meio e superior), ou espaçamento máximo
+    uniformizado incluindo as pontas (ex.: espessura 40 cm, `lo..hi = 0,342 m`, `espacamentoCm: 20` → 3 laços;
+    `10` → 5 laços). Gera-se **um laço fechado por estação**, todos com o mesmo contorno XY deslocado, no `z` da
+    estação. Nesse modo `face` não escolhe o Z (é ignorada na distribuição), mas permanece como metadado das barras
+    (`regra.face ?? 'ambas'`).
+  - **Compatibilidade legada sem distribuição**: se não houver `quantidade` nem `espacamentoCm`, vale `face` como
+    antes: `face:'inferior'` → 1 laço em `lo`; `face:'superior'`/`'B'` → 1 laço em `hi`; `face:'ambas'`/`'faces'`
+    ou ausente → 2 laços em `lo` e `hi` (se `hi ≈ lo`, não duplica). Cada barra mantém o metadado `face`
+    (`inferior`/`superior`) como nos testes legados.
+  - **Fechamento/ganchos num canto convexo (estilo pilar/viga)**: os dois ganchos ficam num **canto convexo** do
+    contorno deslocado, não no meio do maior trecho reto, com a mesma geometria do estribo retangular de
+    pilar/viga (`estriboRetangular2D`): duas dobras de raio `R` com o mesmo centro do arco do canto, abraçando o
+    canto (os arcos de fechamento sobrepõem o arco do canto em `min(ângulo do canto, ângulo do gancho)`) e dois
+    trechos retos inclinados para dentro do laço. O ângulo é configurável por `gancho` (0/90/135/180, usando as
+    constantes de `ARMADURA_DOBRAS`; padrão 135°) e, opcionalmente, por `ganchoInicio`/`ganchoFim`; `gancho: 0`
+    (ambos 0) gera um laço fechado sem gancho. No `outline` livre escolhe-se um canto convexo com espaço para o raio
+    de dobra `R` e para os trechos retos (preferindo maior folga nas arestas); se o trecho reto não couber, ele é
+    encurtado (`½, ¼, …`) e tenta-se outro canto convexo; se nenhum canto/gancho couber, avisa e cai para o laço
+    fechado sem gancho. Todos os pontos (laços, arcos e trechos retos dos ganchos) ficam dentro do concreto com a
+    margem do estribo (`cob + Øest/2`), inclusive nos cantos. O `papel` original é preservado no metadado
+    (`estribo` ou `borda`), e o legado `borda` produz a mesma geometria de estribo perimetral.
 - **Estribo por fora dos ganchos**: quando há estribo perimetral na sapata, ele é a armadura mais externa em planta
   (centro em `cobEst + Øest/2`). As malhas inferior/superior, seus ganchos e os arranques (posição e reserva de dobra
   do pé) ficam **por dentro** dele em planta, com margem/inset `max(cob, cobEst) + Øest + Øbarra/2` (análogo ao
@@ -398,11 +419,25 @@ Sapata (`FootingType.armadura`; `Footing.columnId` habilita o arranque e `Footin
 ]
 ```
 
-Na sapata, `papel:'estribo'` gera o estribo perimetral fechado (1 barra contínua por face; `face:'ambas'` → inferior +
-superior) e o legado `papel:'borda'` gera o mesmo estribo (preservando o `papel` no metadado). `gancho` controla o
-fechamento (padrão 135°; `0` = laço fechado sem gancho; aceita ainda 90°/180°). Quando há estribo perimetral, as
-malhas, seus ganchos e os arranques recuam `max(cob, cobEst) + Øest + Øbarra/2` da borda, ficando por dentro do
-estribo; sem estribo vale a margem antiga `cob + Øbarra/2`.
+Para distribuir vários estribos perimetrais horizontais ao longo da espessura da sapata, informe `quantidade` ou
+`espacamentoCm` (a `face` deixa de escolher o Z e vira metadado):
+
+```json
+[
+  { "papel": "estribo", "bitolaMm": 8, "quantidade": 3, "gancho": 135 },
+  { "papel": "estribo", "bitolaMm": 8, "espacamentoCm": 20, "face": "ambas", "gancho": 90 }
+]
+```
+
+No primeiro exemplo (sapata de 40 cm), `quantidade: 3` gera 3 laços horizontais em `lo`, meio e `hi`; no segundo,
+`espacamentoCm: 20` uniformiza as estações entre `lo` e `hi` respeitando no máximo 20 cm (3 laços em 40 cm de
+espessura). Sem `quantidade`/`espacamentoCm` vale o legado: `face:'inferior'` → 1 laço inferior, `'superior'` → 1
+superior, `'ambas'`/ausente → 2 laços (inferior e superior). O `papel:'borda'` legado gera o mesmo estribo
+perimetral (preservando o `papel` no metadado). `gancho` controla os dois ganchos de fechamento num canto convexo
+(padrão 135°, estilo pilar/viga; `0` = laço fechado sem gancho; aceita ainda 90°/180°; `ganchoInicio`/`ganchoFim`
+permitem ângulos distintos por ponta). Quando há estribo perimetral, as malhas, seus ganchos e os arranques recuam
+`max(cob, cobEst) + Øest + Øbarra/2` da borda, ficando por dentro do estribo; sem estribo vale a margem antiga
+`cob + Øbarra/2`.
 
 No arranque, `arranqueNivelId` + `arranqueDeslocamentoM` levam o topo da barra até a elevação do nível (mais o
 deslocamento) menos cobrimento/raio; alternativamente `arranqueAlturaM` fixa o topo a uma altura acima do topo da
@@ -460,7 +495,8 @@ barras vazias, resumo zerado e avisos legíveis.
   laje/piso/sapata/parede encurtado ou ignorado por espessura/segmento insuficiente; camada de malha que não cabe na
   espessura ou se cruza entre faces; contorno pequeno demais para a malha; comprimento insuficiente para
   estribo/conector/guia; estribo perimetral de sapata que não pôde ser gerado no contorno ou cujos ganchos não
-  couberam (cai para laço fechado sem gancho); sapata sem pilar/coluna fora do contorno; arranque com nível
+  couberam em nenhum canto convexo (tenta encurtar os trechos retos e outro canto; se nenhum servir, avisa e cai
+  para laço fechado sem gancho); sapata sem pilar/coluna fora do contorno; arranque com nível
   inexistente (avisa e usa o topo do pilar), destino `zEnd <= zFoot` (avisa e ignora a regra) ou pé sem espaço (barra
   reta); abertura sem vãos; `zonas` ignoradas em malha de laje/piso/sapata; papel não suportado no elemento (outros
   papéis não suportados). Em todos os casos as barras efetivamente geradas permanecem dentro do concreto com
@@ -493,9 +529,12 @@ barras vazias, resumo zerado e avisos legíveis.
   recorte por eixo (o afastamento perpendicular exato não é calculado em arestas diagonais). Os ganchos de malha
   ficam no plano vertical contendo a barra e são validados pelos limites de Z/cobrimento no XY de cada ponto; em
   laje com `slope` a inclinação entra pela cota local da face. O estribo perimetral de sapata usa offset por
-  interseção das arestas deslocadas e arcos nos cantos convexos; em contornos muito estreitos, côncavos agudos ou
-  com cantos reflexos próximos, o offset pode ser rejeitado com aviso (regularidade geométrica didática). O legado
-  `borda` em sapata é uma barra fechada com ganchos (não mais segmentos soltos por aresta).
+  interseção das arestas deslocadas e arcos nos cantos convexos, com laços horizontais em XY distribuídos em Z por
+  `quantidade`/`espacamentoCm` (ou legado por `face`) e ganchos de fechamento num canto convexo com a mesma geometria
+  didática do estribo retangular de pilar/viga; em contornos muito estreitos, côncavos agudos ou com cantos reflexos
+  próximos, o offset pode ser rejeitado com aviso ou o gancho pode não caber em nenhum canto convexo (cai para laço
+  fechado sem gancho, com aviso) — regularidade geométrica didática. O legado `borda` em sapata é um estribo
+  perimetral fechado com ganchos (não mais segmentos soltos por aresta).
 - `arranque` só é gerado com `columnId` apontando para um pilar existente; a dobra de pé é sempre de 90° didática para
   fora quando `ganchoInicio ?? gancho` é não nulo (limitada pelo contorno da sapata e pela margem do estribo
   perimetral) e o trecho vertical vai até `zEnd` menos cobrimento/raio, onde `zEnd` vem de `arranqueNivelId` +

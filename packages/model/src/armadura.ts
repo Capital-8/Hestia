@@ -1658,64 +1658,88 @@ function prepararLoop2D(pts: Vec2[]): Loop2D {
   return { pts, segLen, cum, total };
 }
 
-function localizarLoop(loop: Loop2D, s: number): { i: number; p: Vec2; u: Vec2 } {
-  let sm = ((s % loop.total) + loop.total) % loop.total;
-  if (sm < 0) sm = 0;
-  const n = loop.pts.length;
-  let i = 0;
-  while (i < n - 1 && sm >= loop.cum[i + 1]! - 1e-12) i += 1;
-  const a = loop.pts[i]!;
-  const b = loop.pts[(i + 1) % n]!;
-  const len = loop.segLen[i]!;
-  const t = len > 1e-12 ? clamp((sm - loop.cum[i]!) / len, 0, 1) : 0;
-  const ux = len > 1e-12 ? (b.x - a.x) / len : 1;
-  const uy = len > 1e-12 ? (b.y - a.y) / len : 0;
-  return { i, p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, u: { x: ux, y: uy } };
+
+
+interface CantoLoopPoligonal {
+  indice: number;
+  convexo: boolean;
+  T1: Vec2;
+  T2: Vec2;
+  C: Vec2 | null;
+  r: number;
+  phi: number;
+  angIni: number;
+  completo: boolean;
+  folgaMin: number;
 }
 
-/** Amostra o trecho [sA, sB] (sB−sA ≤ total) do loop fechado, incluindo todos os vértices intermediários. */
-function amostrarLoop2D(loop: Loop2D, sA: number, sB: number): Vec2[] {
-  const n = loop.pts.length;
-  const out: Vec2[] = [];
-  const add = (p: Vec2): void => {
-    const last = out[out.length - 1];
-    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
-    out.push(p);
-  };
-  let loc = localizarLoop(loop, sA);
-  add(loc.p);
-  // Posição absoluta do próximo vértice (fim do segmento atual) no referencial não enrolado.
-  let s = sA;
-  const end = sB;
-  const i0 = loc.i;
-  let i = i0;
-  // Distância até o fim do segmento atual a partir de sA (leva em conta o offset dentro do segmento).
-  const smA = ((sA % loop.total) + loop.total) % loop.total;
-  let offsetNoSegmento = smA - loop.cum[i0]!;
-  if (offsetNoSegmento < -1e-9) offsetNoSegmento = 0;
-  let nextAbs = s + Math.max(0, loop.segLen[i0]! - offsetNoSegmento);
-  while (s < end - 1e-10) {
-    if (nextAbs <= end + 1e-10) {
-      s = nextAbs;
-      i = (i + 1) % n;
-      const p = loop.pts[i]!;
-      add(p);
-      nextAbs = s + loop.segLen[i]!;
-    } else {
-      const p = localizarLoop(loop, end).p;
-      add(p);
-      s = end;
-      break;
+/** Cantos do polígono de offset (CCW) com tangentes/arcos de raio até `R`; `completo` indica raio cheio `R`. */
+function cantosDoLoopPoligonal(polyCCW: readonly Vec2[], R: number): CantoLoopPoligonal[] {
+  const n = polyCCW.length;
+  const out: CantoLoopPoligonal[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = polyCCW[(i - 1 + n) % n]!;
+    const v = polyCCW[i]!;
+    const next = polyCCW[(i + 1) % n]!;
+    const sharp = (): CantoLoopPoligonal => ({
+      indice: i,
+      convexo: false,
+      T1: { x: v.x, y: v.y },
+      T2: { x: v.x, y: v.y },
+      C: null,
+      r: 0,
+      phi: 0,
+      angIni: 0,
+      completo: false,
+      folgaMin: 0,
+    });
+    let dx1 = v.x - prev.x;
+    let dy1 = v.y - prev.y;
+    let dx2 = next.x - v.x;
+    let dy2 = next.y - v.y;
+    const l1 = Math.hypot(dx1, dy1);
+    const l2 = Math.hypot(dx2, dy2);
+    if (!(l1 > 1e-9 && l2 > 1e-9)) {
+      out.push(sharp());
+      continue;
     }
+    dx1 /= l1;
+    dy1 /= l1;
+    dx2 /= l2;
+    dy2 /= l2;
+    const cross = dx1 * dy2 - dy1 * dx2;
+    const dot = dx1 * dx2 + dy1 * dy2;
+    const phi = Math.atan2(cross, dot);
+    if (!(R > 1e-9) || !(cross > 1e-9) || !(phi > 1e-6) || phi > Math.PI - 1e-4) {
+      out.push(sharp());
+      continue;
+    }
+    const tanHalf = Math.tan(phi / 2);
+    const t0 = R * tanHalf;
+    const maxT = Math.min(l1, l2) * 0.45;
+    const t = Math.min(t0, maxT);
+    if (!Number.isFinite(t0) || !(t > 1e-7)) {
+      out.push(sharp());
+      continue;
+    }
+    const r = t / tanHalf;
+    const T1: Vec2 = { x: v.x - dx1 * t, y: v.y - dy1 * t };
+    const T2: Vec2 = { x: v.x + dx2 * t, y: v.y + dy2 * t };
+    const nLeft: Vec2 = { x: -dy1, y: dx1 };
+    const C: Vec2 = { x: T1.x + nLeft.x * r, y: T1.y + nLeft.y * r };
+    const angIni = Math.atan2(T1.y - C.y, T1.x - C.x);
+    const completo = t0 <= maxT + 1e-9 && Math.abs(r - R) <= 1e-9 * Math.max(1, R);
+    out.push({ indice: i, convexo: true, T1, T2, C, r, phi, angIni, completo, folgaMin: Math.min(l1, l2) });
   }
-  if (out.length === 1) add({ ...out[0]! });
   return out;
 }
 
 /**
  * Estribo perimetral poligonal fechado (sapata retangular ou `outline` livre): segue o perímetro deslocado para
- * dentro por `inset = cob + Ø/2`, com cantos convexos arredondados por arcos de raio `R` e fechamento com dois
- * ganchos (ângulos configuráveis por ponta; 0 = laço fechado sem gancho). Devolve uma única polilinha contínua.
+ * dentro por `inset = cob + Ø/2`, com cantos convexos arredondados. O fechamento fica num canto convexo do contorno
+ * deslocado, com o mesmo laço/gancho de 90/135/180° do estribo retangular de pilar/viga: as duas dobras de raio `R`
+ * abraçam o canto (sobrepõem o arco do canto em `min(θ, gancho)`) e os trechos retos seguem para dentro; `0` = laço
+ * fechado sem gancho. Devolve uma única polilinha contínua (ou `null` se o offset falhar).
  */
 function estriboPerimetral2D(
   polygon: readonly Vec2[],
@@ -1729,69 +1753,130 @@ function estriboPerimetral2D(
   const cw = areaAssinada2D(polygon) < 0 ? polygon.slice().reverse() : polygon.slice();
   const offset = offsetPoligonoInterno(cw, inset);
   if (!offset) return null;
-  const loopPts = arredondarLoopPoligonal(offset, R);
-  const loop = prepararLoop2D(loopPts);
-  if (!(loop.total > 1e-6)) return null;
-  const fecharLoop = (): Vec2[] => {
+  const fallbackFechado = (): { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+    const loopPts = arredondarLoopPoligonal(offset, R);
+    const loop = prepararLoop2D(loopPts);
+    if (!(loop.total > 1e-6)) return null;
     const pts = loop.pts.map((p) => ({ ...p }));
     if (pts.length > 0) pts.push({ ...pts[0]! });
-    return pts;
+    return { pontos: pts, ganchos: [] };
   };
-  if (!(anguloInicio > 0) && !(anguloFim > 0)) {
-    return { pontos: fecharLoop(), ganchos: [] };
-  }
-  // Ponto de fechamento: meio do maior segmento (preferencialmente uma aresta reta), com tangente CCW.
-  let melhor = 0;
-  for (let i = 1; i < loop.segLen.length; i++) if (loop.segLen[i]! > loop.segLen[melhor]!) melhor = i;
-  const s0 = loop.cum[melhor]! + loop.segLen[melhor]! / 2;
-  const retIni = anguloInicio > 0 ? R : 0;
-  const retFim = anguloFim > 0 ? R : 0;
-  const validar = (qa: Vec2[]): boolean =>
-    qa.every((p) => pontoEmPoligonoComMargem(p, polygon, Math.max(0, inset - 1e-6)));
-  const tentar = (
+  if (!(anguloInicio > 0) && !(anguloFim > 0)) return fallbackFechado();
+  if (offset.length < 3) return fallbackFechado();
+
+  const n = offset.length;
+  const cantos = cantosDoLoopPoligonal(offset, R);
+  const validar = (ps: readonly Vec2[]): boolean =>
+    ps.every((p) => pontoEmPoligonoComMargem(p, polygon, Math.max(0, inset - 1e-6)));
+  // Prefere cantos convexos com maior folga nas arestas (mais espaço para dobras/trechos retos); empate pela ordem.
+  const candidatos = cantos
+    .filter((c) => c.convexo && c.completo && c.C !== null)
+    .sort((a, b) => b.folgaMin - a.folgaMin || a.indice - b.indice);
+  if (candidatos.length === 0) return fallbackFechado();
+
+  const construirParaCanto = (
+    s: CantoLoopPoligonal,
     retoI: number,
     retoF: number,
-  ): { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
-    const sIni = s0 + retIni;
-    const sFim = s0 + loop.total - retFim;
-    if (!(sFim - sIni > 1e-6)) return null;
-    const pts2 = amostrarLoop2D(loop, sIni, sFim);
-    if (pts2.length < 2) return null;
-    const shaft: P3[] = pts2.map((p) => [p.x, p.y, 0]);
-    const locIni = localizarLoop(loop, sIni);
-    const locFim = localizarLoop(loop, sFim);
-    const tIni: P3 = [locIni.u.x, locIni.u.y, 0];
-    const tFim: P3 = [locFim.u.x, locFim.u.y, 0];
-    const nIni: P3 = [-locIni.u.y, locIni.u.x, 0];
-    const nFim: P3 = [-locFim.u.y, locFim.u.x, 0];
-    const res = construirBarraComGanchos(shaft, {
-      anguloGraus: 0,
-      raioDobraM: 0,
-      compRetoM: 0,
-      travelInicio: tIni,
-      turnInicio: nIni,
-      travelFim: tFim,
-      turnFim: nFim,
-      anguloInicio,
-      anguloFim,
-      raioInicio: R,
-      raioFim: R,
-      compRetoInicio: retoI,
-      compRetoFim: retoF,
-    });
-    const plano = res.pontos.map((p) => ({ x: p[0], y: p[1] }));
-    if (!validar(plano)) return null;
-    return { pontos: plano, ganchos: res.ganchos };
+  ): { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } => {
+    const main: Vec2[] = [];
+    const addMain = (p: Vec2): void => {
+      const last = main[main.length - 1];
+      if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
+      main.push(p);
+    };
+    // Caminho principal CCW do canto escolhido: sai de T2, percorre os demais cantos arredondados e chega em T1.
+    addMain(s.T2);
+    for (let k = 1; k <= n; k++) {
+      const idx = (s.indice + k) % n;
+      if (idx === s.indice) {
+        addMain(s.T1);
+        break;
+      }
+      const c = cantos[idx]!;
+      addMain(c.T1);
+      if (c.convexo && c.C && c.r > 1e-9) {
+        const segs = Math.max(4, Math.ceil(c.phi / (Math.PI / 12)));
+        for (let j = 1; j <= segs; j++) {
+          const a = c.angIni + (c.phi * j) / segs;
+          addMain({ x: c.C.x + c.r * Math.cos(a), y: c.C.y + c.r * Math.sin(a) });
+        }
+      }
+    }
+
+    const pts: Vec2[] = [];
+    const add = (p: Vec2): void => {
+      const last = pts[pts.length - 1];
+      if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
+      pts.push(p);
+    };
+    const ganchos: ArmaduraGanchoAplicado[] = [];
+    const C = s.C!;
+    const alphaIn = s.angIni;
+    const alphaOut = alphaIn + s.phi;
+
+    // Gancho inicial (entrada do laço): trecho reto -> arco CCW de `anguloInicio` terminando em T2 (tangente uOut).
+    if (anguloInicio > 0) {
+      const inicioIndice = pts.length;
+      const aRad = (anguloInicio * Math.PI) / 180;
+      const arcStart = alphaOut - aRad;
+      const Pstart: Vec2 = { x: C.x + R * Math.cos(arcStart), y: C.y + R * Math.sin(arcStart) };
+      if (retoI > 1e-12) {
+        add({ x: Pstart.x + retoI * Math.sin(arcStart), y: Pstart.y - retoI * Math.cos(arcStart) });
+      }
+      const segs = segmentosArco(anguloInicio);
+      for (let i = 0; i <= segs; i++) {
+        const a = arcStart + (aRad * i) / segs;
+        add({ x: C.x + R * Math.cos(a), y: C.y + R * Math.sin(a) });
+      }
+      ganchos.push({
+        anguloGraus: anguloInicio,
+        comprimentoRetoM: retoI,
+        raioDobraM: R,
+        inicioIndice,
+        fimIndice: pts.length - 1,
+      });
+    }
+
+    for (const p of main) add(p);
+
+    // Gancho final (saída do laço): arco CCW a partir de T1 por `anguloFim` + trecho reto para dentro do canto.
+    if (anguloFim > 0) {
+      const inicioIndice = Math.max(0, pts.length - 1);
+      const aRad = (anguloFim * Math.PI) / 180;
+      const segs = segmentosArco(anguloFim);
+      for (let i = 1; i <= segs; i++) {
+        const a = alphaIn + (aRad * i) / segs;
+        add({ x: C.x + R * Math.cos(a), y: C.y + R * Math.sin(a) });
+      }
+      const endAngle = alphaIn + aRad;
+      const Pend: Vec2 = { x: C.x + R * Math.cos(endAngle), y: C.y + R * Math.sin(endAngle) };
+      if (retoF > 1e-12) {
+        add({ x: Pend.x - retoF * Math.sin(endAngle), y: Pend.y + retoF * Math.cos(endAngle) });
+      }
+      ganchos.push({
+        anguloGraus: anguloFim,
+        comprimentoRetoM: retoF,
+        raioDobraM: R,
+        inicioIndice,
+        fimIndice: pts.length - 1,
+      });
+    }
+    return { pontos: pts, ganchos };
   };
-  let resultado = tentar(compRetoInicio, compRetoFim);
-  if (!resultado) {
-    for (let it = 1; it < 8 && !resultado; it++) {
-      const fator = 0.5 ** it;
-      resultado = tentar(compRetoInicio * fator, compRetoFim * fator);
+
+  const fatores = [1, 0.5, 0.25, 0.125, 0.0625, 0.03125, 0.015625, 0.0078125];
+  const fatoresIni = anguloInicio > 0 ? fatores : [1];
+  const fatoresFim = anguloFim > 0 ? fatores : [1];
+  for (const c of candidatos) {
+    for (const fi of fatoresIni) {
+      for (const ff of fatoresFim) {
+        const res = construirParaCanto(c, compRetoInicio * fi, compRetoFim * ff);
+        if (res.pontos.length >= 2 && validar(res.pontos)) return res;
+      }
     }
   }
-  if (!resultado) return { pontos: fecharLoop(), ganchos: [] };
-  return resultado;
+  return fallbackFechado();
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -3628,42 +3713,55 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         if (!pushBar(sink, regra, regra.papel, regra.face, pontos, { ganchos })) return;
       }
     } else if (regra.papel === 'estribo' || regra.papel === 'borda') {
-      // Estribo perimetral fechado (inclusive legado `borda` em sapata): uma barra contínua por face, laço ao redor
-      // do contorno deslocado por `cob + Ø/2`, cantos arredondados e fechamento com ganchos (padrão 135°; 0 = sem).
+      // Estribo perimetral fechado (inclusive legado `borda` em sapata): laço(s) horizontal(is) em XY ao redor do
+      // contorno deslocado por `cob + Ø/2`, cantos arredondados e ganchos num canto convexo (padrão 135°; 0 = sem).
+      // Com `quantidade`/`espacamentoCm`, distribui laços ao longo da altura/espessura (Z entre `lo` e `hi`);
+      // sem eles mantém o comportamento legado por `face` (inferior/superior/ambas).
       const rotulo = regra.papel === 'borda' ? 'borda perimetral' : 'estribo perimetral';
       const inset = cover + rad;
       if (!(thickness > 2 * inset + 1e-6)) {
         sink.avisos.push(`Elemento ${e.id}: espessura insuficiente para ${rotulo} Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
       }
+      const lo = span.z0 + cover + rad;
+      const hi = span.z1 - cover - rad;
       const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
       const angIni = ganchoEfetivo(regra, 'inicio', ARMADURA_PADROES.ganchoEstriboGraus);
       const angFim = ganchoEfetivo(regra, 'fim', ARMADURA_PADROES.ganchoEstriboGraus);
       const retoIni = angIni > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, angIni) : 0;
       const retoFim = angFim > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, angFim) : 0;
-      const faces = surfaceFaces(regra.face);
-      let avisouFalha = false;
-      let avisouGancho = false;
-      for (const face of faces) {
-        const est = estriboPerimetral2D(polygon, inset, R, angIni, angFim, retoIni, retoFim);
-        if (!est) {
-          if (!avisouFalha) {
-            avisouFalha = true;
-            sink.avisos.push(
-              `Elemento ${e.id}: não foi possível gerar ${rotulo} Ø${regra.bitolaMm}mm no contorno (cobrimento/raio de dobra); regra ignorada.`,
-            );
-          }
-          continue;
+      const est = estriboPerimetral2D(polygon, inset, R, angIni, angFim, retoIni, retoFim);
+      if (!est) {
+        sink.avisos.push(
+          `Elemento ${e.id}: não foi possível gerar ${rotulo} Ø${regra.bitolaMm}mm no contorno (cobrimento/raio de dobra); regra ignorada.`,
+        );
+        continue;
+      }
+      if ((angIni > 0 || angFim > 0) && est.ganchos.length === 0) {
+        sink.avisos.push(
+          `Elemento ${e.id}: gancho do ${rotulo} Ø${regra.bitolaMm}mm não cabe no contorno; usando laço fechado sem gancho.`,
+        );
+      }
+      const temDistribuicao = regra.quantidade !== undefined || regra.espacamentoCm !== undefined;
+      const estacoes: Array<{ z: number; face: ArmaduraFace }> = [];
+      if (temDistribuicao) {
+        const faceMeta: ArmaduraFace = regra.face ?? 'ambas';
+        for (const z of estacoesNaFaixa(lo, hi, regra, 20)) estacoes.push({ z, face: faceMeta });
+      } else {
+        // Legado: `face` escolhe face inferior/superior (ambas/faces/ausente = duas faces; `lo ≈ hi` não duplica).
+        const faces =
+          regra.face === undefined
+            ? (['inferior', 'superior'] as Array<'inferior' | 'superior'>)
+            : surfaceFaces(regra.face);
+        for (const face of faces) {
+          const z = face === 'superior' ? hi : lo;
+          if (estacoes.some((s) => Math.abs(s.z - z) < 1e-9)) continue;
+          estacoes.push({ z, face });
         }
-        if ((angIni > 0 || angFim > 0) && est.ganchos.length === 0 && !avisouGancho) {
-          avisouGancho = true;
-          sink.avisos.push(
-            `Elemento ${e.id}: gancho do ${rotulo} Ø${regra.bitolaMm}mm não cabe no contorno; usando laço fechado sem gancho.`,
-          );
-        }
-        const z = face === 'superior' ? span.z1 - inset : span.z0 + inset;
-        const pts: P3[] = est.pontos.map((p) => [p.x, p.y, z]);
-        if (!pushBar(sink, regra, regra.papel, face, pts, { ganchos: est.ganchos })) return;
+      }
+      for (const estacao of estacoes) {
+        const pts: P3[] = est.pontos.map((p) => [p.x, p.y, estacao.z]);
+        if (!pushBar(sink, regra, regra.papel, estacao.face, pts, { ganchos: est.ganchos })) return;
       }
     } else {
       sink.avisos.push(`Elemento ${e.id}: papel "${regra.papel}" não suportado para sapata.`);

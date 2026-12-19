@@ -103,14 +103,12 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       terminoArranque: true,
     }),
     estribo: spec({
-      faces: ['inferior', 'superior', 'ambas'],
       ganchos: GANCHOS_COMPLETOS,
-      distribuicao: false,
+      distribuicao: true,
     }),
     borda: spec({
-      faces: ['inferior', 'superior', 'ambas'],
       ganchos: GANCHOS_COMPLETOS,
-      distribuicao: false,
+      distribuicao: true,
     }),
   },
   wall: {
@@ -650,29 +648,22 @@ function marcasGanchoMalha(
   );
 }
 
-/** Dois ganchos de fechamento no canto superior direito do laço perimetral (mesmo desenho do estribo retangular). */
-function ganchosFechamentoPerimetral(
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-  ang: number,
-  classeCor: string,
-): ReactElement | null {
+/** Dois ganchos de fechamento cruzando/abraçando o canto do laço perimetral (estilo pilar/viga). */
+function ganchosPerimetralLinha(xCanto: number, yLinha: number, ang: number, classeCor: string): ReactElement | null {
   if (!(ang > 0)) return null;
-  const dx = Math.min(9, Math.max(3, (x1 - x0) * 0.14));
-  const dy = Math.min(9, Math.max(3, (y1 - y0) * 0.2));
+  const x = xCanto;
+  const y = yLinha;
   return (
     <>
       <path
-        d={`M${(x1 - dx).toFixed(2)} ${(y0 + 1).toFixed(2)} l-3 5`}
+        d={`M${(x - 9).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y + 4).toFixed(2)}`}
         fill="none"
         className={`arm-svg-gancho ${classeCor}`}
         data-gancho={ang}
         data-gancho-fechamento="1"
       />
       <path
-        d={`M${(x1 - 1).toFixed(2)} ${(y0 + dy).toFixed(2)} l-5 3`}
+        d={`M${(x - 9).toFixed(2)} ${(y + 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y + 2.5).toFixed(2)} ${(x - 4.5).toFixed(2)} ${(y - 2.5).toFixed(2)} Q${(x - 4.5).toFixed(2)} ${(y - 4.5).toFixed(2)} ${(x - 1).toFixed(2)} ${(y - 4).toFixed(2)}`}
         fill="none"
         className={`arm-svg-gancho ${classeCor}`}
         data-gancho={ang}
@@ -1581,59 +1572,58 @@ function FormaSapata({
           );
         }
         if (r.papel === 'estribo' || r.papel === 'borda') {
-          const faces = surfaceFacesPreview(r.face);
           const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
-          // Laço fechado por face, no offset mais externo: fica por fora das malhas/ganchos/arranques.
+          // Laços horizontais em XY distribuídos ao longo da altura (Z) da sapata; na elevação aparecem como linhas
+          // horizontais, no offset perimetral mais externo (por fora de malhas/ganchos/arranques).
+          const loM = cover + rad;
+          const hiM = thickM - cover - rad;
+          let estacoes: number[];
+          if (r.quantidade !== undefined || r.espacamentoCm !== undefined) {
+            estacoes = hiM >= loM - 1e-9 ? estacoesFaixa(loM, hiM, r, 20, 30) : [];
+          } else {
+            const faces = surfaceFacesPreview(r.face);
+            const set = new Set<number>();
+            for (const face of faces) set.add(face === 'inferior' ? loM : hiM);
+            estacoes = [...set].sort((a, b) => a - b);
+          }
           let minMargemMalha = Infinity;
-          let minProfMalhaPx = Infinity;
           for (let riMalha = 0; riMalha < regras.length; riMalha++) {
             const rm = regras[riMalha]!;
             if (rm.papel !== 'malha') continue;
             minMargemMalha = Math.min(minMargemMalha, Math.max(4, (coverM(rm) + bitolaM(rm) / 2) * scale));
-            for (const f of surfaceFacesPreview(rm.face)) {
-              const infoM = camadas.get(`${riMalha}:${f}`);
-              if (infoM) minProfMalhaPx = Math.min(minProfMalhaPx, infoM.centerDepth * scale);
-            }
           }
           const insetNatural = Math.max(1.5, (cover + rad) * scale - 1.5);
-          const insetBaseX = Number.isFinite(minMargemMalha)
+          const insetBase = Number.isFinite(minMargemMalha)
             ? Math.min(insetNatural, Math.max(1.2, minMargemMalha - 1.5))
             : insetNatural;
-          const insetBaseY = Number.isFinite(minProfMalhaPx)
-            ? Math.min(insetNatural, Math.max(1.2, minProfMalhaPx - 1.5))
-            : insetNatural;
-          const maxInsetX = Math.max(0, footW / 2 - 4);
-          const maxInsetY = Math.max(0, footH / 2 - 3);
+          const ix = Math.min(Math.max(0, footW / 2 - 4), insetBase);
+          const x0 = footX + ix;
+          const x1 = footX + footW - ix;
+          if (!(x1 > x0) || estacoes.length === 0) return null;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
-              {faces.map((face, fi) => {
-                const extra = fi * 1.5;
-                const ix = Math.min(maxInsetX, Math.max(1.2, insetBaseX - extra));
-                const iy = Math.min(maxInsetY, Math.max(1.2, insetBaseY - extra));
-                const x0 = footX + ix;
-                const x1 = footX + footW - ix;
-                const y0 = footY + iy;
-                const y1 = footBottom - iy;
-                if (!(x1 > x0 && y1 > y0)) return null;
+              {estacoes.map((zRel, k) => {
+                const py = footBottom - (clamp(zRel, 0.001, thickM) / Math.max(1e-6, thickM)) * footH;
                 return (
                   <g
-                    key={face}
+                    key={k}
                     data-papel={r.papel}
-                    data-face={face}
+                    data-face={r.face ?? 'ambas'}
                     data-indice={i}
                     data-estribo="perimetral"
                     data-laco="fechado"
+                    data-estacao={k}
+                    data-gancho={ang > 0 ? ang : 0}
                     data-ganchos={ang > 0 ? 2 : 0}
                   >
-                    <rect
-                      x={x0}
-                      y={y0}
-                      width={x1 - x0}
-                      height={y1 - y0}
-                      rx={Math.min(4, (x1 - x0) / 2, (y1 - y0) / 2)}
+                    <line
+                      x1={x0}
+                      y1={py}
+                      x2={x1}
+                      y2={py}
                       className={classeLinha('estribo', sel, 'arm-svg-estribo')}
                     />
-                    {ganchosFechamentoPerimetral(x0, y0, x1, y1, ang, 'arm-svg-c-estribo')}
+                    {ganchosPerimetralLinha(x1, py, ang, 'arm-svg-c-estribo')}
                   </g>
                 );
               })}
