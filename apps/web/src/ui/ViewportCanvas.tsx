@@ -16,7 +16,7 @@ import { visibilityKeyOf, visibilityOf } from '../editor/viewVisibility.ts';
 import { usePerimeter } from '../editor/perimeter.ts';
 import { hoverSectionAt, pickSectionLigacaoAt, sectionPickAt } from '../editor/sectionPick.ts';
 import { iniciarTuboDaLigacao } from '../editor/tuboAqui.ts';
-import { alcaLigacao3dSob, ligacaoPuxavel, selecionarLigacao3dNoClique, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
+import { alcaLigacao3dSob, ligacaoPuxavel, sincronizarLigacoes3d } from '../editor/ligacao3dSelecao.ts';
 import { dicaSnap3dEmTela, montarPointer3d, pontoDeInsercao3d, previaDoPlano3d, sincronizarPrevia3d } from '../editor/tresDPlanoTrabalho.ts';
 import { configPlano3d, definirNivelDoPlano3d } from '../editor/plano3d.ts';
 import { ponteiroDaCotaEditada, publicarCotas3d } from '../editor/cotas3d.ts';
@@ -80,7 +80,7 @@ import { chaveDicaGizmo, sincronizarModoGizmo, useModoGizmo } from '../editor/mo
 import { alvoComponente3D, calcularNovaMedidaGizmoMm, calcularRotacaoGizmo, centroComponenteMundo, compensarPosicaoAoAlterarMedida, deslocamentoGizmoNoEixoM, eixoDoGizmo, limitesParametroComponente, snapProfundidadeNoVizinho } from './viewport/gizmoComponenteOps.ts';
 import { GizmoInput3D, type GizmoInput3DHandle } from './viewport/gizmoInput3d.tsx';
 import { pontoNoPlanoHorizontal } from './viewport/planoHorizontal.ts';
-import { ferramentaDeTracadoMep, permiteArrastoDeCorpo3d } from './viewport/clique3dMep.ts';
+import { conectorLigaNoClique, ferramentaDeTracadoMep, permiteArrastoDeCorpo3d } from './viewport/clique3dMep.ts';
 import { pontoNoMelhorPlanoDoEixo } from './viewport/planoEixo.ts';
 import { idDaFamiliaArrastada, prepararArrastoDeFamilia, soltarDaPaleta } from '../editor/soltarFamilia.ts';
 import {
@@ -1027,7 +1027,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   const pointers = useRef(new Map<number, Pt>());
   /** `pick`: o ponteiro foi o botão esquerdo sem Espaço, então um clique sem arrasto na vista 3D escolhe um elemento (Shift pode ser pan). */
   /** `shiftPending`: Shift com ferramenta de desenho na planta; sem arrasto é clique com shift (trava ortogonal), com arrasto vira pan. */
-  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'chamada' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
+  const drag = useRef<{ mode: 'tool' | 'pan' | 'orbit' | 'marquee' | 'componente' | 'gizmo' | 'chamada' | 'alca' | 'none'; start: Pt; last: Pt; moved: boolean; pick: boolean; shiftPending?: boolean }>({ mode: 'none', start: { x: 0, y: 0 }, last: { x: 0, y: 0 }, moved: false, pick: false });
   /** Chamada numerada do preventivo em arrasto: componente, sessão única de desfazer e ponto de partida. */
   const chamadaDrag = useRef<{ id: Id; sessao: object; start: Pt } | null>(null);
   // ---- gesto coalescido (WP-A1): os deltas do ponteiro viram UM orbit/pan e UM `previewTick` por quadro ----
@@ -1054,6 +1054,8 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
   };
   /** Arrasto de componente armado no `down` da vista 3D (F3-arrasto3d). */
   const arrastoComp = useRef<ArrastoComponente3D | null>(null);
+  /** Alça "+" da peça selecionada pressionada no 3D: só vira traçado depois do limiar de arrasto. */
+  const alcaArrasto = useRef<{ componentId: Id; ligacaoId: string; iniciada: boolean } | null>(null);
   /** Arrasto de alça do gizmo 3D do componente selecionado. */
   const gizmoDrag = useRef<ArrastoGizmo3D | null>(null);
   /** Retângulo da caixa de seleção do corte (DOM, atualizado sem re-render enquanto o botão está preso). */
@@ -1153,6 +1155,17 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
       if (e.key === 'Escape' && useInsercaoBloco.getState().ativo) {
         cancelarInsercaoBloco();
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        return;
+      }
+      // Esc durante o arrasto da alça "+" cancela o traçado que ela tiver iniciado.
+      if (e.key === 'Escape' && drag.current.mode === 'alca') {
+        if (alcaArrasto.current?.iniciada) editor.activeTool.cancel?.();
+        alcaArrasto.current = null;
+        const p = drag.current.last;
+        drag.current = { mode: 'none', start: p, last: p, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
         e.preventDefault();
         e.stopImmediatePropagation();
         return;
@@ -1551,15 +1564,16 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
           return;
         }
-        // Alça "+" MEP da peça selecionada: o down nela começa o traçado (Tubo/Eletroduto), nunca seleciona nem move a peça.
+        // Alça "+" MEP da peça selecionada: o down nela arma o gesto; só o arrasto além do limiar inicia o traçado
+        // (Tubo/Eletroduto). Um clique sem arrasto segue como clique na peça e nunca troca a ferramenta.
         if (editor.activeTool.id === 'select' && !e.shiftKey && !e.ctrlKey && !e.metaKey) {
           const stAlca = useUi.getState();
           if (stAlca.selection.length === 1) {
             const vis = visibilityOf(editor.project, paneState());
             const alca = alcaLigacao3dSob(editor.project, model.current.orbit.camera, r, s, { selection: stAlca.selection, hidden: vis.hidden, bloqueados: vis.bloqueados });
             if (alca && ligacaoPuxavel(editor.project, stAlca.selection, alca.componentId, alca.ligacaoId)) {
-              iniciarTuboDaLigacao(editor, alca.componentId, alca.ligacaoId);
-              drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+              alcaArrasto.current = { componentId: alca.componentId, ligacaoId: alca.ligacaoId, iniciada: false };
+              drag.current = { mode: 'alca', start: s, last: s, moved: false, pick: true };
               useUi.setState({ hover: null, ligacaoSelecionada: null });
               return;
             }
@@ -1827,6 +1841,22 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       }
     }
     if (view === '3d') {
+      if (d.mode === 'alca') {
+        const a = alcaArrasto.current;
+        if (!d.moved && passouDoLimiar(Math.hypot(s.x - d.start.x, s.y - d.start.y))) {
+          d.moved = true;
+          if (a && !a.iniciada) {
+            if (iniciarTuboDaLigacao(editor, a.componentId, a.ligacaoId) === null) a.iniciada = true;
+            else alcaArrasto.current = null;
+          }
+        }
+        if (d.moved && a?.iniciada) {
+          editor.pointer('move', infoDe(s, modsDe(e)));
+          if (useUi.getState().hover) useUi.setState({ hover: null });
+        }
+        d.last = s;
+        return;
+      }
       if (d.mode === 'gizmo') {
         const g = gizmoDrag.current;
         if (g) {
@@ -2290,6 +2320,19 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
       return;
     }
+    if (d.mode === 'alca') {
+      const a = alcaArrasto.current;
+      alcaArrasto.current = null;
+      if (d.moved && a?.iniciada) {
+        const inf = infoDe(s, modsDe(e));
+        editor.pointer('move', inf);
+        editor.pointer('click', inf);
+        drag.current = { mode: 'none', start: s, last: s, moved: false, pick: false };
+        useUi.setState((st) => ({ previewTick: st.previewTick + 1 }));
+        return;
+      }
+      // Sem arrasto, o gesto cai no clique normal abaixo e seleciona a peça.
+    }
     if (d.mode === 'tool') {
       if (!editor.viewport()) return;
       // Shift pendente sem arrasto: é um toque com shift (trava ortogonal) e a ferramenta recebe down, up e click.
@@ -2351,7 +2394,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
         // Ponto de ligação livre perto do clique (tolerância em PIXELS de tela): começa o traçado DAQUELE ponto, sem
         // selecionar nem mover a peça. Só no primeiro passo; com origem já escolhida o clique segue o fluxo da ferramenta.
         const t = editor.activeTool;
-        if (ferramentaDeTracadoMep(t.id) && !t.emAndamento?.()) {
+        if (conectorLigaNoClique(t.id) && !t.emAndamento?.()) {
           const vis = visibilityOf(editor.project, paneState());
           const alca = alcaLigacao3dSob(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, { hidden: vis.hidden, bloqueados: vis.bloqueados });
           if (alca) {
@@ -2383,11 +2426,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           }
         } else {
           // Um elemento sob o cursor tem prioridade: a anotação do nível (texto/bolha) não pode bloquear parede/telhado.
+          // O conector MEP não entra neste clique: com a Selecionar (ou outra ferramenta que não seja de traçado), clicar
+          // na peça seleciona a peça; a ligação só começa com Eletroduto/Tubo ativo ou arrastando a alça da peça selecionada.
           const comum = !(e.shiftKey || e.ctrlKey || e.metaKey);
-          const vis3d = visibilityOf(editor.project, paneState());
-          if (comum && selecionarLigacao3dNoClique(editor.project, model.current.orbit.camera, host.current!.getBoundingClientRect(), s, vis3d.hidden, vis3d.bloqueados, (cid, lid) => iniciarTuboDaLigacao(editor, cid, lid), true)) {
-            /* ligação selecionada no 3D */
-          } else if (el) {
+          if (el) {
             const antes = paneState().selection;
             editor.selecionarNaVista(el.id, !comum);
             // Esquadria da célula da cortina: o clique nela escolhe a esquadria (subelemento `opening`) de uma vez, sem a parede antes.
@@ -2473,6 +2515,10 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     if (sectionDimDrag.current || sectionLevelDrag.current || sectionLevelGripDrag.current || sectionLevelHeadDrag.current || sectionHeightDrag.current) { sectionDimDrag.current = null; sectionLevelDrag.current = null; sectionLevelGripDrag.current = null; sectionLevelHeadDrag.current = null; sectionHeightDrag.current = null; useUi.setState((st) => ({ previewTick: st.previewTick + 1 })); }
     const d = drag.current;
     if (d.mode === 'marquee') ocultarCaixa();
+    if (d.mode === 'alca') {
+      if (alcaArrasto.current?.iniciada) editor.activeTool.cancel?.();
+      alcaArrasto.current = null;
+    }
     if (d.mode === 'gizmo') {
       if (gizmoDrag.current?.aplicou) editor.store.undo();
       gizmoDrag.current = null;
@@ -2580,7 +2626,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
           tool: ui.tool,
           // A caixa usa a seta (Selecionar), como a planta; só pan/orbit (e o arrasto de componente/gizmo já pegado) pedem a mão.
           drag:
-            drag.current.mode === 'marquee'
+            drag.current.mode === 'marquee' || drag.current.mode === 'alca'
               ? 'none'
               : drag.current.mode === 'chamada'
                 ? drag.current.moved

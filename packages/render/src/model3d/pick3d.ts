@@ -133,7 +133,7 @@ function firstSurface(root: THREE.Object3D, ray: THREE.Raycaster): SurfaceHit | 
 }
 
 /** Tolerância mínima de clique (px de tela) para peças MEP finas/pequenas: tubos DN20, caixas, tomadas e detectores. */
-export const TOLERANCIA_MEP_PX = 6;
+export const TOLERANCIA_MEP_PX = 8;
 
 /** Folga (m) para preferir uma peça MEP embutida na parede/laje mesmo quando a face da parede vem alguns milímetros à frente. */
 export const FOLGA_MEP_EMBUTIDA_M = 0.05;
@@ -148,7 +148,7 @@ const VIEWPORT_PADRAO = { largura: 800, altura: 600 } as const;
 export interface PickElementOpcoes {
   viewportWidth?: number;
   viewportHeight?: number;
-  /** Tolerância de clique das peças MEP, em pixels de tela (mínimo prático; padrão 6). */
+  /** Tolerância de clique das peças MEP, em pixels de tela (mínimo prático; padrão 8). */
   toleranciaMepPx?: number;
   /** Quanto uma peça MEP pode ficar atrás da face da parede/laje e ainda ganhar o clique, em metros (padrão 0,05). */
   folgaMepEmbutidaM?: number;
@@ -170,6 +170,8 @@ interface HitComDistancia {
   point: { x: number; y: number; z: number };
   kind: GraphicsCategory;
   distance: number;
+  /** No raio grosso, distância em pixels de tela entre o clique e o ponto mais próximo do corpo. */
+  distanciaPx?: number;
 }
 
 interface AlvoPick {
@@ -299,7 +301,11 @@ function pickMepEm(alvos: readonly AlvoPick[], camera: THREE.Camera, o: OpcoesDe
     if (!r) continue;
     const point = hit.point.applyMatrix4(a.mesh.matrixWorld);
     const distance = rc.ray.origin.distanceTo(point);
-    if (!best || distance < best.distance) best = { id: r.id, point: { x: point.x, y: point.y, z: point.z }, kind: a.kind, distance };
+    const distanciaPx = ((hit.distanciaEixo ?? 0) * escala) / Math.max(1e-9, metrosPorPixels(camera, Math.max(0.05, distance), o.altura));
+    // A peça mais próxima do raio (em pixels) vence, não a primeira que o raio atravessa; o menor `distance` desempata.
+    const melhorPx: number = best?.distanciaPx ?? Infinity;
+    if (!best || distanciaPx < melhorPx || (distanciaPx === melhorPx && distance < best.distance))
+      best = { id: r.id, point: { x: point.x, y: point.y, z: point.z }, kind: a.kind, distance, distanciaPx };
   }
   return best;
 }

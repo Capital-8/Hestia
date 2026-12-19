@@ -5,6 +5,8 @@ export interface TriBvhHit {
   faceIndex: number;
   distance: number;
   point: THREE.Vector3;
+  /** No raio grosso (`raio > 0`), distância perpendicular do eixo do raio ao triângulo (espaço local). */
+  distanciaEixo?: number;
 }
 
 /** BVH de triângulos de uma geometria indexada: caixas alinhadas, divisão por mediana e folhas de até 8 triângulos. */
@@ -165,34 +167,51 @@ export function raycastTriBvh(
   const dx = ray.direction.x;
   const dy = ray.direction.y;
   const dz = ray.direction.z;
-  let bestT = maxDist;
-  let bestFace = -1;
-  const stack: number[] = [0];
-  const espesso = raio > 0;
 
-  while (stack.length) {
-    const node = stack.pop()!;
-    if (!hitBox(bounds, node, ox, oy, oz, dx, dy, dz, bestT, raio)) continue;
-    if (left[node] === -1) {
-      const f = first[node]!;
-      const end = f + count[node]!;
-      for (let i = f; i < end; i++) {
+  if (raio > 0) {
+    // Raio grosso (peças MEP): vence a face de menor distância ao eixo, com o menor `t` no empate; não poda por `t`
+    // porque uma face mais ao longe pode estar mais perto do raio.
+    let bestT = maxDist, bestFace = -1, bestDist2 = Infinity;
+    const stack: number[] = [0];
+    while (stack.length) {
+      const node = stack.pop()!;
+      if (!hitBox(bounds, node, ox, oy, oz, dx, dy, dz, maxDist, raio)) continue;
+      if (left[node] !== -1) { stack.push(left[node]!, right[node]!); continue; }
+      for (let i = first[node]!, end = i + count[node]!; i < end; i++) {
         const face = order[i]!;
         bvh.stats.tested++;
         if (accept && !accept(face)) continue;
-        const t = espesso
-          ? closestTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, raio)
-          : intersectTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, side);
-        if (t !== null && (t < bestT || (t === bestT && (bestFace < 0 || face < bestFace)))) {
+        const cand = closestTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, raio);
+        if (cand === null) continue;
+        const { t, distancia2 } = cand;
+        if (distancia2 < bestDist2 || (distancia2 === bestDist2 && (t < bestT || (t === bestT && (bestFace < 0 || face < bestFace))))) {
+          bestDist2 = distancia2;
           bestT = t;
           bestFace = face;
         }
       }
-    } else {
-      stack.push(left[node]!, right[node]!);
     }
+    if (bestFace < 0) return null;
+    return { faceIndex: bestFace, distance: bestT, point: ray.at(bestT, new THREE.Vector3()), distanciaEixo: Math.sqrt(bestDist2) };
   }
 
+  let bestT = maxDist, bestFace = -1;
+  const stack: number[] = [0];
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!hitBox(bounds, node, ox, oy, oz, dx, dy, dz, bestT, raio)) continue;
+    if (left[node] !== -1) { stack.push(left[node]!, right[node]!); continue; }
+    for (let i = first[node]!, end = i + count[node]!; i < end; i++) {
+      const face = order[i]!;
+      bvh.stats.tested++;
+      if (accept && !accept(face)) continue;
+      const t = intersectTriangle(positions, indices, face, ox, oy, oz, dx, dy, dz, side);
+      if (t !== null && (t < bestT || (t === bestT && (bestFace < 0 || face < bestFace)))) {
+        bestT = t;
+        bestFace = face;
+      }
+    }
+  }
   if (bestFace < 0) return null;
   return { faceIndex: bestFace, distance: bestT, point: ray.at(bestT, new THREE.Vector3()) };
 }
@@ -200,7 +219,8 @@ export function raycastTriBvh(
 /**
  * Menor `t` do raio em que ele chega a até `raio` do triângulo; null se o triângulo fica mais longe. Primeiro testa a
  * projeção do raio no plano do triângulo (interseção ou passagem por dentro); se ficar fora, mede a distância às três
- * arestas. É a conta exata de distância raio–triângulo, e não uma amostragem de raios vizinhos.
+ * arestas. É a conta exata de distância raio–triângulo, e não uma amostragem de raios vizinhos. Devolve também a
+ * distância ao quadrado do eixo ao triângulo (0 quando o raio atravessa a face), para escolher o mais próximo do raio.
  */
 function closestTriangle(
   positions: ArrayLike<number>,
@@ -213,7 +233,7 @@ function closestTriangle(
   dy: number,
   dz: number,
   raio: number,
-): number | null {
+): { t: number; distancia2: number } | null {
   const ia = indices[face * 3]! * 3;
   const ib = indices[face * 3 + 1]! * 3;
   const ic = indices[face * 3 + 2]! * 3;
@@ -265,12 +285,12 @@ function closestTriangle(
       if (den !== 0) {
         const u = (d11 * d20 - d01 * d21) / den;
         const v = (d00 * d21 - d01 * d20) / den;
-        if (u >= 0 && v >= 0 && u + v <= 1) return tPlano;
+        if (u >= 0 && v >= 0 && u + v <= 1) return { t: tPlano, distancia2: 0 };
       }
     }
   }
 
-  let melhor: number | null = null;
+  let melhor: { t: number; distancia2: number } | null = null;
   const raio2 = raio * raio;
   for (const [ex, ey, ez, fx, fy, fz] of [
     [ax, ay, az, bx, by, bz],
@@ -278,7 +298,9 @@ function closestTriangle(
     [cx, cy, cz, ax, ay, az],
   ] as const) {
     const d2 = distanciaRaioSegmento(ox, oy, oz, dx, dy, dz, ex, ey, ez, fx, fy, fz);
-    if (d2.distancia2 <= raio2 && (melhor === null || d2.t < melhor)) melhor = d2.t;
+    if (d2.distancia2 > raio2) continue;
+    if (melhor === null || d2.distancia2 < melhor.distancia2 || (d2.distancia2 === melhor.distancia2 && d2.t < melhor.t))
+      melhor = { t: d2.t, distancia2: d2.distancia2 };
   }
   return melhor;
 }
