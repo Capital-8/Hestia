@@ -1,5 +1,6 @@
 import { FITA_CAIXARIA, addAfim, afim, avaliarAfim, formatarAfim, idUnico, limparId, scaleAfim, subAfim, type Afim } from './caixariaAfim.ts';
-import { linhaPuxador, linhaPuxadorGaveta, pecasPuxador, type EscolhaPuxadorTela } from './caixariaFerragensCompilar.ts';
+import { GRUPO_FERRAGENS, linhaPuxador, linhaPuxadorGaveta, pecasPuxador, type EscolhaPuxadorTela } from './caixariaFerragensCompilar.ts';
+import { MATERIAL_PE } from './caixariaPesCompilar.ts';
 import { ferragemMovelPorId, ferragensDaGaveta, ferragensDaPorta, itemDobradicaEfetivo } from './ferragensMoveis.ts';
 import {
   FOLGA_CENTRAL_GIRO,
@@ -176,6 +177,19 @@ function compilarPorta(
       );
       puxadorPecas(`_${k + 1}`, { x: addAfim(x0, scaleAfim(passo, k)), w: folha!, y: yK }, 'centro');
     }
+    const yTrilho = '-2 * esp - 4';
+    pecas.push(
+      {
+        id: `cx_trilho_inf_frente_${id}`, nome: 'Trilho inferior', papel: 'generica', eixo: 'z',
+        origem: [texto(r.x0, 'L'), yTrilho, zTexto], tamanho: [texto(util, 'L'), '4'],
+        espessura: '8', material: MATERIAL_PE, grupo: GRUPO_FERRAGENS,
+      },
+      {
+        id: `cx_trilho_sup_frente_${id}`, nome: 'Trilho superior', papel: 'generica', eixo: 'z',
+        origem: [texto(r.x0, 'L'), yTrilho, texto(subAfim(r.z1, afim(0, 0, 12)), 'A')], tamanho: [texto(util, 'L'), '4'],
+        espessura: '12', material: MATERIAL_PE, grupo: GRUPO_FERRAGENS,
+      },
+    );
     ferragens.push(novaFerragem(`cx_fer_correr_frente_${id}`, 'Kit porta de correr', '1', ferragensUsadas));
     const ferP = linhaPuxador(`cx_fer_puxador_frente_${id}`, String(folhas), frente, padrao, ferragensUsadas);
     if (ferP !== null) ferragens.push(ferP);

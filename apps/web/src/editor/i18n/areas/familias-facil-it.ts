@@ -221,6 +221,8 @@ export const IT_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Fronte di {n} cassetto/i",
   famf_fach_parte_porta: "Anta a {n} battente/i",
   famf_fach_medidas: "Anta: {l} × {a} mm",
+  famf_fach_numero_folhas: "Numero di ante",
+  famf_fach_preenchimento_dica: "Questa anta proviene dallo spazio del mobile (modello pronto). Modifica qui stile, ante e spazio.",
   famf_fach_por_porta: "Metti un’anta qui",
   famf_fach_apagar: "Elimina",
   famf_fach_dividir_h: "Dividi a metà (orizzontale)",

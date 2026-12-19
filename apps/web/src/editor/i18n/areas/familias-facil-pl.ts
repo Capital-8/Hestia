@@ -221,6 +221,8 @@ export const PL_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Front {n} szuflad",
   famf_fach_parte_porta: "Drzwi z {n} skrzydłami",
   famf_fach_medidas: "Drzwi: {l} × {a} mm",
+  famf_fach_numero_folhas: "Liczba skrzydeł",
+  famf_fach_preenchimento_dica: "Te drzwi należą do przestrzeni mebla (gotowy model). Edytuj tutaj styl, skrzydła i przestrzeń.",
   famf_fach_por_porta: "Załóż tu drzwi",
   famf_fach_apagar: "Usuń",
   famf_fach_dividir_h: "Podziel na pół (poziomo)",

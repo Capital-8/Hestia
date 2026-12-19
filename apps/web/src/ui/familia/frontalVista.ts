@@ -1,6 +1,6 @@
 import type { PecaResolvida } from '@hestia/engine';
 import type { Caixaria, FrenteModulo, RetanguloMm, VaoResolvido } from '@hestia/model';
-import { cortesDaFachada, retanguloDaParteMm, retanguloFinalDaFrente } from '@hestia/model';
+import { cortesDaFachada, retanguloDaParteDaFachada, retanguloDaParteMm, retanguloFinalDaFrente } from '@hestia/model';
 import type { GradeFachadaMm } from './fachadaDesenho.ts';
 import type { MedidasDaFachada } from './fachadaGestoNucleo.ts';
 
@@ -225,13 +225,10 @@ export function partesDoFrontal(cx: Caixaria | undefined, medidas: MedidasDaFach
   return partes;
 }
 
-/** Retângulo (mm) da parte da fachada pelo id da frente ou da célula aberta (`area-cC-rR`); `null` se não existe. */
+/** Retângulo (mm) da parte da fachada pelo id da frente, da célula aberta (`area-cC-rR`) ou do preenchimento (`vao:<id>`). */
 export function retanguloDaParteSelecionada(cx: Caixaria | undefined, parteSel: string | null, medidas: MedidasDaFachada): RetanguloMm | null {
   if (cx === undefined || parteSel === null) return null;
-  const celula = /^area-c(\d+)-r(\d+)$/.exec(parteSel);
-  const area = cx.frentes?.frentes.find((f) => f.id === parteSel)?.area
-    ?? (celula === null ? null : { id: parteSel, c0: Number(celula[1]), c1: Number(celula[1]), r0: Number(celula[2]), r1: Number(celula[2]) });
-  return area === null ? null : retanguloDaParteMm(cx, area, medidas);
+  return retanguloDaParteDaFachada(cx, parteSel, medidas);
 }
 
 /** Linhas de corte da fachada (mm), separadas por eixo. */

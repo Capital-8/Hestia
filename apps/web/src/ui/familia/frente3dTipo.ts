@@ -48,6 +48,9 @@ export function tratarCliquePortaGavetas(clique: CliqueVao3D, env: Record<string
         estilo: s.estiloPorta,
         montagem: s.montagemFrente,
         dobradicaLado: clique.ladoHorizontal,
+        ...(s.estiloPorta === 'correr'
+          ? { folhasCorrer: Math.max(2, Math.min(8, Math.round(s.folhasPorta))) }
+          : {}),
       }),
     );
     if (erro === null) s.set({ vaoSel: clique.vaoId });

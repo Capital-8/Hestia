@@ -221,6 +221,8 @@ export const EN_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Front of {n} drawer(s)",
   famf_fach_parte_porta: "Door with {n} leaf(s)",
   famf_fach_medidas: "Door: {l} × {a} mm",
+  famf_fach_numero_folhas: "Number of leaves",
+  famf_fach_preenchimento_dica: "This door comes from the cabinet space (ready-made model). Edit the style, leaves and space here.",
   famf_fach_por_porta: "Put a door here",
   famf_fach_apagar: "Delete",
   famf_fach_dividir_h: "Divide in half (horizontal)",

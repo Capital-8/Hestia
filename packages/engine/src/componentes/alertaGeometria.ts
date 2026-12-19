@@ -49,8 +49,11 @@ export function caixasDeResolucao(pecas: readonly PecaResolvida[]): CaixaAlerta[
     const min: Vetor3 = [p.origem[0] * 1000, p.origem[1] * 1000, p.origem[2] * 1000];
     const max: Vetor3 = [min[0] + p.extensao[0] * 1000, min[1] + p.extensao[1] * 1000, min[2] + p.extensao[2] * 1000];
     const acabamento = p.id.startsWith('cx_tamp_');
-    const ferragem = p.id.startsWith('cx_pux_') || p.id.startsWith('cx_cor_');
-    const folga = acabamento ? FOLGA_ACABAMENTO_MM : (FOLGA_PADRAO_POR_PAPEL[p.papel] ?? 0) + (ferragem ? FOLGA_FERRAGEM_MM : 0);
+    const ferragem = p.id.startsWith('cx_pux_') || p.id.startsWith('cx_cor_') || p.id.startsWith('cx_trilho_');
+    // Puxador da folha de correr no segundo plano avança também a espessura do trilho (dois planos).
+    const ferragemCorrer = p.id.startsWith('cx_pux_') && p.origem[1] < -0.06;
+    const folgaFerragem = ferragemCorrer ? FOLGA_FERRAGEM_MM + 20 : FOLGA_FERRAGEM_MM;
+    const folga = acabamento ? FOLGA_ACABAMENTO_MM : (FOLGA_PADRAO_POR_PAPEL[p.papel] ?? 0) + (ferragem ? folgaFerragem : 0);
     return {
       id: p.indice > 1 ? `${p.id}#${p.indice}` : p.id,
       nome: p.nome,

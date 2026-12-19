@@ -124,6 +124,8 @@ export interface FamiliaState {
   vaoDoUltimoClique: string | null;
   /** Desenhar porta: folhas (1 a 12), lado da dobradiça (1 folha), sobreposição e folga; `null` = padrão do móvel. */
   folhasDesenho: number;
+  /** Desenhar porta: porta de correr (2 a 4 folhas) em vez de giro. */
+  correrDesenho: boolean;
   ladoDesenho: 'esquerda' | 'direita';
   sobreposicaoDesenho: SobreposicaoFrente | null;
   folgaDesenho: number | null;
@@ -243,6 +245,7 @@ const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
 /** Opções das ferramentas da faixa (fora do histórico): voltam ao padrão ao abrir outro móvel. */
 const OPCOES_DE_FERRAMENTA = {
   folhasDesenho: 1,
+  correrDesenho: false,
   ladoDesenho: 'esquerda' as 'esquerda' | 'direita',
   sobreposicaoDesenho: null as SobreposicaoFrente | null,
   folgaDesenho: null as number | null,

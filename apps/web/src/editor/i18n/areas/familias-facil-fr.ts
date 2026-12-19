@@ -221,6 +221,8 @@ export const FR_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_fach_parte_gavetas: "Façade de {n} tiroir(s)",
   famf_fach_parte_porta: "Porte à {n} vantail(aux)",
   famf_fach_medidas: "Porte : {l} × {a} mm",
+  famf_fach_numero_folhas: "Nombre de vantaux",
+  famf_fach_preenchimento_dica: "Cette porte vient de l’espace du meuble (modèle prêt). Modifiez ici le style, les vantaux et l’espace.",
   famf_fach_por_porta: "Poser une porte ici",
   famf_fach_apagar: "Supprimer",
   famf_fach_dividir_h: "Diviser en deux (horizontale)",

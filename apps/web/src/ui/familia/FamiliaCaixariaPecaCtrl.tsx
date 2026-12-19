@@ -63,6 +63,10 @@ export function EditorPreenchimentoVao({
             <LinhaNumero id="cx-vao-porta-folhas" rotulo={t('famf_porta_quantidade')} valor={p.folhas ?? 3} min={2} max={12}
               onChange={(folhas) => Number.isInteger(folhas) && atualizar({ ...p, folhas })} />
           )}
+          {p.estilo === 'correr' && (
+            <LinhaNumero id="cx-vao-porta-folhas-correr" rotulo={t('famf_fach_numero_folhas')} valor={p.folhasCorrer ?? 2} min={2} max={8}
+              onChange={(folhasCorrer) => Number.isInteger(folhasCorrer) && atualizar({ ...p, folhasCorrer })} />
+          )}
           <LinhaSelect id="cx-vao-porta-mont" rotulo={t('famf_montagem')} valor={p.montagem} opcoes={MONTAGENS_FRENTE} onChange={(montagem) => atualizar({ ...p, montagem })} />
           {p.estilo === 'giro_1' && (
             <LinhaSelect

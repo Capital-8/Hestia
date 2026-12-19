@@ -77,6 +77,8 @@ export function opcoesDoGesto(e: TeclasGesto, modo: ModoFachada): OpcoesGesto {
 /** Campos do estado do editor que valem para a próxima porta desenhada. */
 export interface EstadoDaPorta {
   folhasDesenho: number;
+  /** Porta de correr (2 a 4 folhas) em vez de giro. */
+  correrDesenho?: boolean;
   ladoDesenho: 'esquerda' | 'direita';
   sobreposicaoDesenho: SobreposicaoFrente | null;
   folgaDesenho: number | null;
@@ -87,7 +89,7 @@ export interface EstadoDaPorta {
 export function opcoesDaPorta(s: EstadoDaPorta): OpcoesPorta {
   return {
     folhas: s.folhasDesenho,
-    abre: s.ladoDesenho,
+    ...(s.correrDesenho === true ? { correr: true } : { abre: s.ladoDesenho }),
     ...(s.sobreposicaoDesenho !== null ? { sobreposicao: s.sobreposicaoDesenho } : {}),
     ...(s.folgaDesenho !== null ? { folga: s.folgaDesenho } : {}),
   };

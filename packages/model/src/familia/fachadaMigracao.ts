@@ -1,3 +1,4 @@
+import { avaliarAfim, calcularCaixaRaizAfim, dividirIntervaloAfim, type CaixaAfim } from './caixariaAfim.ts';
 import { clonarSeguro } from './dependencias.ts';
 import {
   areasSeSobrepoem,
@@ -21,7 +22,7 @@ import {
   type ResultadoFachada,
   type RetanguloMm,
 } from './fachada.ts';
-import type { Caixaria, Vao } from './tiposCaixaria.ts';
+import type { Caixaria, PreenchimentoVao, Vao } from './tiposCaixaria.ts';
 
 const ESP_FAIXA_TOL = 0.5;
 const ehFaixa = (linhas: readonly number[], k: number, esp: number): boolean =>
@@ -85,11 +86,132 @@ export function ajustarPortaDaFachada(
   return null;
 }
 
-/** Parte da fachada sob um ponto (mm): a frente que cobre a célula, ou a célula aberta quando não há frente. */
+/** Prefixo do id de seleção de uma parte que vem do preenchimento por espaço (porta/gavetas do modelo pronto). */
+export const PREFIXO_PARTE_VAO = 'vao:';
+
+export const idDaParteVao = (vaoId: string): string => `${PREFIXO_PARTE_VAO}${vaoId}`;
+
+export const vaoDaParteVao = (parteId: string): string | null =>
+  (parteId.startsWith(PREFIXO_PARTE_VAO) ? parteId.slice(PREFIXO_PARTE_VAO.length) : null);
+
+interface CaixaVaoMm {
+  vao: Vao;
+  ret: RetanguloMm;
+}
+
+/** Todos os vãos da árvore com a caixa (mm) em que ficam no plano da frente. */
+function caixasDosVaos(cx: Caixaria, m: Required<MedidasFrentes>): CaixaVaoMm[] {
+  const info = calcularCaixaRaizAfim(cx);
+  const saida: CaixaVaoMm[] = [];
+  const rec = (vao: Vao, caixa: CaixaAfim): void => {
+    const ret: RetanguloMm = {
+      x0: avaliarAfim(caixa.x0, m.L, m.esp),
+      x1: avaliarAfim(caixa.x1, m.L, m.esp),
+      z0: avaliarAfim(caixa.z0, m.A, m.esp),
+      z1: avaliarAfim(caixa.z1, m.A, m.esp),
+    };
+    saida.push({ vao, ret });
+    const div = vao.divisao;
+    const filhos = vao.filhos;
+    if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) return;
+    const eixoZ = div.eixo === 'z';
+    const [a, b] = eixoZ ? [caixa.z0, caixa.z1] : [caixa.x0, caixa.x1];
+    const { intervalos } = dividirIntervaloAfim(a, b, div.itens);
+    intervalos.forEach(([s0, s1], i) => {
+      const sub = eixoZ ? { ...caixa, z0: s0, z1: s1 } : { ...caixa, x0: s0, x1: s1 };
+      rec(filhos[i]!, sub);
+    });
+  };
+  rec(cx.raiz, info.raiz);
+  return saida;
+}
+
+const ehPreenchimentoDeFrente = (p: PreenchimentoVao | undefined): p is PreenchimentoVao & { tipo: 'porta' | 'gavetas' } =>
+  p !== undefined && (p.tipo === 'porta' || p.tipo === 'gavetas');
+
+/** Vão com porta/gavetas de preenchimento sob o ponto (mm): o que está à frente manda (o vão pai antes dos filhos). */
+function preenchimentoNoPonto(
+  cx: Caixaria,
+  xMm: number,
+  zMm: number,
+  m: Required<MedidasFrentes>,
+): { vaoId: string; ret: RetanguloMm; dados: PreenchimentoVao } | null {
+  const info = calcularCaixaRaizAfim(cx);
+  const rec = (vao: Vao, caixa: CaixaAfim): { vaoId: string; ret: RetanguloMm; dados: PreenchimentoVao } | null => {
+    const ret: RetanguloMm = {
+      x0: avaliarAfim(caixa.x0, m.L, m.esp),
+      x1: avaliarAfim(caixa.x1, m.L, m.esp),
+      z0: avaliarAfim(caixa.z0, m.A, m.esp),
+      z1: avaliarAfim(caixa.z1, m.A, m.esp),
+    };
+    if (xMm < ret.x0 - 0.5 || xMm > ret.x1 + 0.5 || zMm < ret.z0 - 0.5 || zMm > ret.z1 + 0.5) return null;
+    if (ehPreenchimentoDeFrente(vao.preenchimento)) return { vaoId: vao.id, ret, dados: vao.preenchimento };
+    const div = vao.divisao;
+    const filhos = vao.filhos;
+    if (!div || !filhos || div.itens.length === 0 || filhos.length !== div.itens.length + 1) return null;
+    const eixoZ = div.eixo === 'z';
+    const [a, b] = eixoZ ? [caixa.z0, caixa.z1] : [caixa.x0, caixa.x1];
+    const { intervalos } = dividirIntervaloAfim(a, b, div.itens);
+    for (let i = 0; i < filhos.length; i++) {
+      const [s0, s1] = intervalos[i]!;
+      const coord = eixoZ ? zMm : xMm;
+      const dim = eixoZ ? m.A : m.L;
+      const lo = avaliarAfim(s0, dim, m.esp);
+      const hi = avaliarAfim(s1, dim, m.esp);
+      if (coord < lo - 0.5 || coord > hi + 0.5) continue;
+      const sub = eixoZ ? { ...caixa, z0: s0, z1: s1 } : { ...caixa, x0: s0, x1: s1 };
+      const achado = rec(filhos[i]!, sub);
+      if (achado !== null) return achado;
+    }
+    return null;
+  };
+  return rec(cx.raiz, info.raiz);
+}
+
+/** Retângulo (mm) da parte da fachada pelo id: frente, célula aberta (`area-cC-rR`) ou preenchimento (`vao:<id>`). */
+export function retanguloDaParteDaFachada(cx: Caixaria, parteId: string, medidas: MedidasFrentes): RetanguloMm | null {
+  const m = fachadaInterno.medidasDe(medidas);
+  const vaoId = vaoDaParteVao(parteId);
+  if (vaoId !== null) return caixasDosVaos(cx, m).find((x) => x.vao.id === vaoId)?.ret ?? null;
+  const celula = /^area-c(\d+)-r(\d+)$/.exec(parteId);
+  const area = cx.frentes?.frentes.find((f) => f.id === parteId)?.area
+    ?? (celula === null ? null : { id: parteId, c0: Number(celula[1]), c1: Number(celula[1]), r0: Number(celula[2]), r1: Number(celula[2]) });
+  if (area === null) return null;
+  return fachadaInterno.retanguloDaAreaMm(area, fachadaInterno.gradeMm(cx, m));
+}
+
+/** Há preenchimento de algum dos `tipos` em vão que se sobrepõe ao retângulo `ret` (mm)? */
+export function conflitoComPreenchimento(
+  cx: Caixaria,
+  ret: RetanguloMm,
+  medidas: MedidasFrentes,
+  tipos: readonly ('porta' | 'gavetas')[],
+): boolean {
+  const m = fachadaInterno.medidasDe(medidas);
+  const x0 = Math.min(ret.x0, ret.x1);
+  const x1 = Math.max(ret.x0, ret.x1);
+  const z0 = Math.min(ret.z0, ret.z1);
+  const z1 = Math.max(ret.z0, ret.z1);
+  for (const { vao, ret: r } of caixasDosVaos(cx, m)) {
+    const p = vao.preenchimento;
+    if (p === undefined || (p.tipo !== 'porta' && p.tipo !== 'gavetas') || !tipos.includes(p.tipo)) continue;
+    const ox = Math.min(x1, r.x1) - Math.max(x0, r.x0);
+    const oz = Math.min(z1, r.z1) - Math.max(z0, r.z0);
+    if (ox > 0.5 && oz > 0.5) return true;
+  }
+  return false;
+}
+
+/** Parte da fachada sob um ponto (mm): a frente que cobre a célula, o preenchimento por espaço ou a célula aberta. */
 export interface ParteDaFachada {
+  /** Id para seleção: id da frente, `vao:<vão>` ou `area-cC-rR`. */
+  parteId: string;
   frente: FrenteModulo | null;
   area: AreaFrente;
   retangulo: RetanguloMm;
+  /** Dados do vão quando a parte é uma porta/gaveta de preenchimento (modelos prontos). */
+  preenchimento?: PreenchimentoVao;
+  vaoId?: string;
 }
 
 /** Parte da fachada no ponto (x, z) em mm do plano da frente. Fora da frente: `null`. */
@@ -111,10 +233,24 @@ export function parteNaPosicao(cx: Caixaria, xMm: number, zMm: number, medidas: 
   const r = achar(g.zs, zMm);
   if (c < 0 || r < 0 || c + 1 >= g.xs.length || r + 1 >= g.zs.length) return null;
   const frente = (cx.frentes?.frentes ?? []).find((f) => f.area.c0 <= c && c <= f.area.c1 && f.area.r0 <= r && r <= f.area.r1) ?? null;
+  if (frente === null) {
+    const preench = preenchimentoNoPonto(cx, xMm, zMm, m);
+    if (preench !== null) {
+      const area = areaDoRetanguloExato(g, preench.ret) ?? { id: `area-c${c}-r${r}`, c0: c, c1: c, r0: r, r1: r };
+      return {
+        parteId: idDaParteVao(preench.vaoId),
+        frente: null,
+        area,
+        retangulo: preench.ret,
+        preenchimento: preench.dados,
+        vaoId: preench.vaoId,
+      };
+    }
+  }
   const area = frente !== null ? frente.area : { id: `area-c${c}-r${r}`, c0: c, c1: c, r0: r, r1: r };
   const retangulo = fachadaInterno.retanguloDaAreaMm(area, g);
   if (retangulo === null) return null;
-  return { frente, area, retangulo };
+  return { parteId: frente !== null ? frente.id : area.id, frente, area, retangulo };
 }
 
 /** Apaga a parte (a frente some; o corte e o interior continuam). */
