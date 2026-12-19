@@ -148,8 +148,8 @@ export function desenhoParaSimboloResolvido(
       case 'preenchimento': return {
         tipo: 'mascara',
         pontos: p.pontos.map(pt),
-        borda: false,
-        preenchimento: true,
+        borda: p.borda === true,
+        preenchimento: p.preenchimento !== false,
       };
     }
   });

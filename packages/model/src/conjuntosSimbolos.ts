@@ -30,12 +30,15 @@ export type EscalaSimboloConjunto = 'modelo' | 'papel';
 
 export type PontoSimbolo = [number, number];
 
-/** Primitivos aceitos pelo editor simples: linha, arco, texto e preenchimento. Ângulos em graus; medidas em milímetros. */
+/**
+ * Primitivos aceitos pelo editor simples: linha, arco, texto e preenchimento. Ângulos em graus; medidas em milímetros.
+ * O preenchimento pode ser só contorno (`borda: true`, `preenchimento: false`) ou área cheia (padrão).
+ */
 export type PrimitivoDesenhoSimbolo =
   | { tipo: 'linha'; de: PontoSimbolo; ate: PontoSimbolo }
   | { tipo: 'arco'; centro: PontoSimbolo; raio: number; deGraus: number; ateGraus: number }
   | { tipo: 'texto'; posicao: PontoSimbolo; texto: string; altura: number }
-  | { tipo: 'preenchimento'; pontos: PontoSimbolo[] };
+  | { tipo: 'preenchimento'; pontos: PontoSimbolo[]; borda?: boolean; preenchimento?: boolean };
 
 /** Origem do desenho no ponto de inserção da família. Ausente = origem local (0, 0). */
 export type AncoraDesenhoSimbolo = 'fundo-centro' | 'centro';
@@ -126,6 +129,7 @@ export function chaveDeDesenho(familiaId: Id, variante?: string): Id {
 const VARIANTE_POR_TIPO: Readonly<Record<string, Readonly<Record<string, string>>>> = {
   fam_interruptor_simples: { duplo: 'duplo', triplo: 'triplo' },
   fam_interruptor_paralelo: { intermediario: 'intermediario' },
+  fam_inc_suporte_extintor: { parede: 'parede', piso: 'piso' },
 };
 
 /** Variante de desenho pelo id do tipo da peça; `undefined` para o tipo base ou tipo sem variante própria. */
@@ -217,7 +221,10 @@ function primitivoNormalizado(bruto: unknown): PrimitivoDesenhoSimbolo | null {
         if (!pontoValido(item)) return null;
         pontos.push(copiarPonto(item));
       }
-      return { tipo: 'preenchimento', pontos };
+      const out: Extract<PrimitivoDesenhoSimbolo, { tipo: 'preenchimento' }> = { tipo: 'preenchimento', pontos };
+      if (typeof p.borda === 'boolean') out.borda = p.borda;
+      if (typeof p.preenchimento === 'boolean') out.preenchimento = p.preenchimento;
+      return out;
     }
     default:
       return null;

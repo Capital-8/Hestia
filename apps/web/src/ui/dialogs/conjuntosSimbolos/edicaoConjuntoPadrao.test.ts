@@ -21,7 +21,7 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(copia.origem).toBe('escritorio');
     expect(copia.id).toBe('minha_copia');
     expect(copia.escala).toBe('papel');
-    expect(Object.keys(copia.desenhos)).toHaveLength(43);
+    expect(Object.keys(copia.desenhos)).toHaveLength(58);
     for (const chave of Object.keys(padrao.desenhos)) expect(copia.desenhos[chave], chave).toEqual(padrao.desenhos[chave]);
     expect(copia.desenhos.fam_refletor).not.toBe(padrao.desenhos.fam_refletor);
     expect(copia.desenhos['fam_tomada_2p_t#media']).toEqual(padrao.desenhos['fam_tomada_2p_t#media']);
@@ -80,7 +80,7 @@ describe('conjunto padrão do programa no painel: duplicar, editar, exportar e i
     expect(lido.conjunto.origem).toBe('escritorio');
     expect(lido.conjunto.id).not.toBe(CONJUNTO_PADRAO_ID);
     expect(lido.conjunto.escala).toBe('papel');
-    expect(Object.keys(lido.conjunto.desenhos)).toHaveLength(43);
+    expect(Object.keys(lido.conjunto.desenhos)).toHaveLength(58);
     for (const chave of Object.keys(padrao.desenhos)) expect(lido.conjunto.desenhos[chave], chave).toEqual(padrao.desenhos[chave]);
     expect(lido.conjunto.desenhos['fam_tomada_2p_t#baixa']).toEqual(padrao.desenhos['fam_tomada_2p_t#baixa']);
     expect(lido.conjunto.desenhos.fam_refletor!.ancora).toBe('centro');
