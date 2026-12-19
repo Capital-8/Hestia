@@ -127,8 +127,7 @@ export function FamiliaOpcoesMovel(): ReactElement | null {
     if (motivo === null) useFamilia.getState().limparValor(p.id);
   };
   const escolherModelo = (id: string): void => {
-    executar('Modelo do móvel', (f) => { f.tipoPadrao = id; return null; });
-    useFamilia.getState().escolherTipo(id);
+    useFamilia.getState().escolherModelo(id);
   };
   const valorDe = (p: Parametro): Valor | undefined => (res.env[p.id] as Valor | undefined) ?? p.padrao;
   return (
