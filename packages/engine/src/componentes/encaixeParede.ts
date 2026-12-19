@@ -42,6 +42,8 @@ interface Candidato {
   comprimento: number;
   /** Normal unitária à esquerda de a→b (lado livre). */
   n: Vec2;
+  /** Coordenada de a ao longo de d (a · d): origem do referencial relativo da face. */
+  origem: number;
   /** Coordenada da face ao longo de n (qualquer ponto da face · n). */
   desloc: number;
   /** Distância (m) do fundo à face antes do encaixe. */
@@ -98,6 +100,7 @@ function candidato(
     d,
     comprimento: comp,
     n,
+    origem: f.a.x * d.x + f.a.y * d.y,
     desloc: f.a.x * n.x + f.a.y * n.y,
     distancia: distFundo,
     criterio: distanciaMedida,
@@ -181,6 +184,8 @@ export function encaixarNaParede(
   // Encostar o fundo: p · n = desloc + fundoY. Preservar o centro ao longo da face: p · d = centro · d + mx.
   const mx = pose.mirrored ? -centroLocalX : centroLocalX;
   const largura = Math.max(0, caixa.max[0] - caixa.min[0]);
+  // `quinasDaFace` mede `s` relativo ao início da face (a→b); converte o centro para o mesmo referencial antes de limitar e
+  // volta para o mundo somando a origem (a · d). Misturar os dois referenciais levava ao canto errado em paredes fora da origem.
   let centroAoLongo = centro.x * melhor.d.x + centro.y * melhor.d.y;
   let naoCoube = false;
   if (largura > 0) {
@@ -189,14 +194,15 @@ export function encaixarNaParede(
       const meia = largura / 2;
       const minimo = quinas.inicio !== null ? quinas.inicio + meia : -Infinity;
       const maximo = quinas.fim !== null ? quinas.fim - meia : Infinity;
+      const centroRelativo = centroAoLongo - melhor.origem;
       if (minimo > maximo) {
         // O trecho entre as quinas é menor que a peça: fica no ponto mais próximo válido (meio do trecho) e o chamador
         // avisa na barra de status.
-        centroAoLongo = (minimo + maximo) / 2;
+        centroAoLongo = (minimo + maximo) / 2 + melhor.origem;
         naoCoube = true;
       } else {
         // Em quina a peça encosta numa face só, recuada meia largura do canto para não entrar na parede vizinha.
-        centroAoLongo = Math.min(maximo, Math.max(minimo, centroAoLongo));
+        centroAoLongo = Math.min(maximo, Math.max(minimo, centroRelativo)) + melhor.origem;
       }
     }
   }
