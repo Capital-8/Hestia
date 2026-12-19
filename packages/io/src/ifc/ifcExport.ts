@@ -36,6 +36,7 @@ import { addGeorreferencia, trueNorthOf } from './ifcGeorref.ts';
 export { avisoSemGeorreferencia } from './ifcGeorref.ts';
 import { addLotes } from './ifcLote.ts';
 import { addMoveis } from './ifcMovel.ts';
+import { addMoveisExportados } from './ifcMovelExport.ts';
 import { addGrids } from './ifcGrids.ts';
 import { wallTopClipSolids } from './ifcWallTop.ts';
 import { addQuantities } from './ifcQuantities.ts';
@@ -377,6 +378,7 @@ export function exportIfc(p: Project, geo: IfcGeometry, opts: IfcExportOptions =
   addGenerics(c);
   addTerrenos(c, geo, { id: site, place: sitePlace });
   addMoveis(c);
+  addMoveisExportados(c, geo.moveis);
   addLotes(c, { id: site, place: sitePlace }, context);
   addComponents(c);
   addSpaces(c);

@@ -267,7 +267,8 @@ export function FamilyEditor(): ReactElement | null {
       <div className="fam-doctabs">
         <button onClick={() => useFamilia.getState().ocultar()} title={t('fame_voltar_projeto_dica')}>{projeto.name}</button>
         <button className="fam-novo-btn" title={t('famc_novo_dica')} onClick={() => set({ dialogo: 'novo' })}>+ {t('famc_novo')}</button>
-        <label className="fam-nome" title={t('cr_nome_movel')} style={{ display: 'inline-flex', alignItems: 'center', width: 180, marginLeft: 8 }}>
+        <Botao variante="small" title={t('fam_exp_menu_dica')} onClick={() => set({ dialogo: 'exportar' })}>{t('fam_exp_menu')}</Botao>
+        <label className="fam-nome" title={t('cr_nome_movel')}>
           <CampoTexto id="fam-nome" value={familia.nome} onCommit={aplicarNomeDaFamilia} ariaLabel={t('cr_nome_movel')} />
         </label>
         <span className="fam-selo-exp" title={t('fam_exp_dica')}>{t('fam_exp_selo')}</span>
