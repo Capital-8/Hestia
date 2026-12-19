@@ -41,6 +41,11 @@ function retangulo(x0: string, y0: string, x1: string, y1: string): Primitivo2D 
   return { tipo: 'polilinha', pontos: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], fechada: true };
 }
 
+/** Retângulo de planta de peça de parede: face traseira em y = 0 e corpo na sala (y = −P..0), como a caixa 3D. */
+function retanguloParede(x1: string, p: string): Primitivo2D {
+  return { tipo: 'polilinha', pontos: [['0', '0'], [x1, '0'], [x1, `-${p}`], ['0', `-${p}`]], fechada: true };
+}
+
 /** Ligação redonda de incêndio: sempre no domínio `incendio` e no sistema "Incêndio", com o DN do tipo. */
 function ligacaoIncendio(id: string, nome: string, fluxo: FluxoLigacao, posicao: Ponto3, direcao: Ponto3): Ligacao {
   return { id, nome, dominio: 'incendio', sistema: SISTEMA, secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo };
@@ -83,10 +88,10 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
   }),
   {
     ligacoes: [
-      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 100', 'P', 'hReg'], ['0', '1', '0']),
-      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 100', 'P', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 100', '0', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 100', '0', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"H"', altura: 'P * 0.8' }], false)],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', '-P'], ['0', '-P']], [retanguloParede('L', 'P'), { tipo: 'texto', posicao: ['L / 2', '-P / 2'], texto: '"H"', altura: 'P * 0.8' }], false)],
     corpos: corposAbrigoHidranteRealista(false),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },
@@ -124,10 +129,10 @@ export const FAMILIA_INC_HIDRANTE_MANGOTINHO: Familia = comMep(
   }),
   {
     ligacoes: [
-      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 80', 'P', 'hReg'], ['0', '1', '0']),
-      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 80', 'P', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('entrada', 'Entrada de incêndio', 'entrada', ['L / 2 - 80', '0', 'hReg'], ['0', '1', '0']),
+      ligacaoIncendio('passagem', 'Passagem para a mangueira', 'saida', ['L / 2 + 80', '0', 'hReg'], ['0', '1', '0']),
     ],
-    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], [retangulo('0', '0', 'L', 'P'), { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"M"', altura: 'P * 0.5' }], false)],
+    simbolos: [simboloComMascara([['0', '0'], ['L', '0'], ['L', '-P'], ['0', '-P']], [retanguloParede('L', 'P'), { tipo: 'texto', posicao: ['L / 2', '-P / 2'], texto: '"M"', altura: 'P * 0.5' }], false)],
     corpos: corposAbrigoHidranteRealista(true),
     ifc: 'IFCFIRESUPPRESSIONTERMINAL',
   },

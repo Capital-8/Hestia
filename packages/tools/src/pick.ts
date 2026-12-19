@@ -281,35 +281,57 @@ function calcularPegadaParaClique(p: Project, c: Component, res: ResolucaoFamili
 interface CaixaComponente { minX: number; minY: number; maxX: number; maxY: number }
 const CAIXAS_COMPONENTE = new WeakMap<Component, { familias: unknown; caixa: CaixaComponente }>();
 
+/** Caixa em planta do corpo local (peças ou caixa dos corpos), sem calcular a pegada. */
+function caixaDoCorpoEmPlanta(p: Project, c: Component): CaixaComponente | null {
+  const local = caixaLocalDoComponente(p, c);
+  if (!local) return null;
+  const m = matrizDoComponente(c);
+  const g = (i: number): number => m[i] ?? 0;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const x of [local.min[0], local.max[0]]) {
+    for (const y of [local.min[1], local.max[1]]) {
+      for (const z of [local.min[2], local.max[2]]) {
+        const wx = g(0) * x + g(4) * y + g(8) * z + g(12);
+        const wy = g(1) * x + g(5) * y + g(9) * z + g(13);
+        if (wx < minX) minX = wx;
+        if (wy < minY) minY = wy;
+        if (wx > maxX) maxX = wx;
+        if (wy > maxY) maxY = wy;
+      }
+    }
+  }
+  return { minX, minY, maxX, maxY };
+}
+
 /** Caixa em planta da instância a partir das peças (sem resolver a face 3D da placa); fallback na pegada para famílias só de corpos. */
 function caixaDoComponenteParaPick(p: Project, c: Component): CaixaComponente {
   const familias = p.componentFamilies;
-  if (ehFamiliaPlacaDePlanta(familias?.[c.familyId])) {
-    // Placa: corpo na parede + símbolo desenhado ao lado (a caixa da pegada, em cache, já reúne os dois).
-    const ent = entradaPegadaParaClique(p, c);
-    return { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };
-  }
   const guardada = CAIXAS_COMPONENTE.get(c);
   if (guardada && guardada.familias === familias) return guardada.caixa;
-  const local = caixaLocalDoComponente(p, c);
+  const corpo = caixaDoCorpoEmPlanta(p, c);
   let caixa: CaixaComponente;
-  if (local) {
-    const m = matrizDoComponente(c);
-    const g = (i: number): number => m[i] ?? 0;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const x of [local.min[0], local.max[0]]) {
-      for (const y of [local.min[1], local.max[1]]) {
-        for (const z of [local.min[2], local.max[2]]) {
-          const wx = g(0) * x + g(4) * y + g(8) * z + g(12);
-          const wy = g(1) * x + g(5) * y + g(9) * z + g(13);
-          if (wx < minX) minX = wx;
-          if (wy < minY) minY = wy;
-          if (wx > maxX) maxX = wx;
-          if (wy > maxY) maxY = wy;
-        }
+  if (ehFamiliaPlacaDePlanta(familias?.[c.familyId])) {
+    // Placa: corpo na parede + símbolo desenhado ao lado; a caixa sai das duas geometrias, sem montar a pegada inteira.
+    const anel = anelDoSimboloDaPlaca(p, c);
+    if (anel && anel.length > 0) {
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const q of anel) {
+        if (q.x < minX) minX = q.x;
+        if (q.y < minY) minY = q.y;
+        if (q.x > maxX) maxX = q.x;
+        if (q.y > maxY) maxY = q.y;
       }
+      caixa = corpo
+        ? { minX: Math.min(corpo.minX, minX), minY: Math.min(corpo.minY, minY), maxX: Math.max(corpo.maxX, maxX), maxY: Math.max(corpo.maxY, maxY) }
+        : { minX, minY, maxX, maxY };
+    } else if (corpo) {
+      caixa = corpo;
+    } else {
+      const ent = entradaPegadaParaClique(p, c);
+      caixa = { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };
     }
-    caixa = { minX, minY, maxX, maxY };
+  } else if (corpo) {
+    caixa = corpo;
   } else {
     const ent = entradaPegadaParaClique(p, c);
     caixa = { minX: ent.minX, minY: ent.minY, maxX: ent.maxX, maxY: ent.maxY };

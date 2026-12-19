@@ -194,8 +194,8 @@ describe('peça hospedada na laje/forro', () => {
         hospedeiro: { tipo: 'forro', id: 'cf1', face: 'baixo', x: 2, y: 2, rotacao: 0, profundidadeMm: 0 },
       }),
     });
-    // Topo do forro em 2,6 m (padrão); espessura 0,0425 m (estrutura 0,03 + acabamento 0,0125).
-    perto(ler(s.project, 'luz').z, 2.5575);
+    // Forro: face inferior em 2,6 − 0,0425 = 2,5575 m; plafon de 80 mm encosta o topo nela => origem em 2,4775 m.
+    perto(ler(s.project, 'luz').z, 2.4775);
     const plano = planejarTrocaDeFace(s.project, 'luz');
     expect(plano.ok).toBe(true);
     s.exec({ type: 'updateComponent', id: 'luz', patch: plano.patch! });

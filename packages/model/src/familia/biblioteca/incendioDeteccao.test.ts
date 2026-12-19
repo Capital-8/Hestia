@@ -107,13 +107,13 @@ describe('detecção e alarme: dispositivos de parede', () => {
     for (const id of ['fam_inc_acionador_manual', 'fam_inc_avisador_sonoro', 'fam_inc_central_alarme', 'fam_inc_bloco_emergencia']) expect(porId(id).ifc?.classe, id).toBe('IFCALARM');
   });
 
-  it('fam_inc_acionador_manual dn20: ponto de força em (45, 40, 1245), 6 ligações e IFCALARM', () => {
+  it('fam_inc_acionador_manual dn20: ponto de força em (45, 0, 1245), 6 ligações e IFCALARM', () => {
     const f = porId('fam_inc_acionador_manual');
     const env = ambiente(f, 'dn20');
     expect((f.ligacoes ?? []).length).toBe(6);
     const forca = f.ligacoes?.find((l) => l.dominio === 'eletrica_forca');
     if (!forca) throw new Error('sem ponto de força');
-    expect(forca.posicao.map((s) => numero(s, env))).toEqual([45, 40, 1245]);
+    expect(forca.posicao.map((s) => numero(s, env))).toEqual([45, 0, 1245]);
     expect(forca.direcao.map((s) => numero(s, env))).toEqual([0, 1, 0]);
     expect(f.ifc?.classe).toBe('IFCALARM');
   });

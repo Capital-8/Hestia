@@ -178,12 +178,28 @@ export function ligacoesPiso(): Ligacao[] {
   ];
 }
 
-/** Ligações de dispositivo de teto (referência z = 0 na face do teto): força no topo e eletroduto lateral/fundo. */
-export function ligacoesTeto(): Ligacao[] {
+/**
+ * Ligações de dispositivo de teto (referência z = 0 na face do teto): força no topo e eletroduto lateral/fundo.
+ * `recuo` (mm) desloca as faces laterais/frente/fundo para dentro quando o corpo visível é menor que L × P.
+ */
+export function ligacoesTeto(recuo = 0): Ligacao[] {
+  if (recuo === 0) {
+    return [
+      ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
+      ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
+      ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'A / 2', '0', 'A'),
+    ];
+  }
+  const r = String(recuo);
+  const x1 = `L - ${r}`;
+  const y1 = `P - ${r}`;
+  const diametro = { diametro: diametroEntradaEletroduto() };
   return [
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
-    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
-    ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'A / 2', '0', 'A'),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', y1, 'A / 2'], ['0', '1', '0'], diametro),
+    ligacaoEletrica('eletroduto_esq', 'Entrada de eletroduto: esquerda (CONFERIR)', 'eletroduto', [r, 'P / 2', 'A / 2'], ['-1', '0', '0'], diametro),
+    ligacaoEletrica('eletroduto_dir', 'Entrada de eletroduto: direita (CONFERIR)', 'eletroduto', [x1, 'P / 2', 'A / 2'], ['1', '0', '0'], diametro),
+    ligacaoEletrica('eletroduto_frente', 'Entrada de eletroduto: frente (CONFERIR)', 'eletroduto', ['L / 2', r, 'A / 2'], ['0', '-1', '0'], diametro),
   ];
 }
 
