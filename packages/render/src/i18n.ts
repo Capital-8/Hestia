@@ -1125,6 +1125,7 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
   fam_caixa_4x4: { pt: 'Caixa 4×4', en: '4×4 box', es: 'Caja 4×4', de: 'Dose 4×4', fr: 'Boîte 4×4', it: 'Scatola 4×4', pl: 'Puszka 4×4' },
   fam_caixa_octogonal: { pt: 'Caixa octogonal', en: 'Octagonal box', es: 'Caja octogonal', de: 'Achteckdose', fr: 'Boîte octogonale', it: 'Scatola ottagonale', pl: 'Puszka ośmiokątna' },
   fam_caixa_passagem: { pt: 'Caixa de passagem', en: 'Junction box', es: 'Caja de paso', de: 'Abzweigdose', fr: 'Boîte de dérivation', it: 'Scatola di derivazione', pl: 'Puszka łączeniowa' },
+  fam_caixa_luminaria: { pt: 'Caixa de luminária', en: 'Luminaire box', es: 'Caja de luminaria', de: 'Leuchtendose', fr: 'Boîte de luminaire', it: 'Scatola di apparecchio', pl: 'Puszka oprawy' },
 
   'fam_tomada_2p_t#baixa': { pt: 'Tomada baixa', en: 'Low outlet', es: 'Toma baja', de: 'Niedrige Steckdose', fr: 'Prise basse', it: 'Presa bassa', pl: 'Gniazdo niskie' },
   'fam_tomada_2p_t#media': { pt: 'Tomada média', en: 'Medium outlet', es: 'Toma media', de: 'Mittlere Steckdose', fr: 'Prise moyenne', it: 'Presa media', pl: 'Gniazdo średnie' },

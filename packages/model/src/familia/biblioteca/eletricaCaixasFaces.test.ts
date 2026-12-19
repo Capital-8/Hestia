@@ -3,8 +3,9 @@ import { familiaDaBiblioteca } from './index.ts';
 
 /*
  * Decisão do dono (11/12): a caixa de embutir tem furos para romper em TODAS as faces. As entradas laterais `a` e `b` são as dos
- * projetos antigos (mesmos ids, posições e direções); `c`, `d` e `e` são topo, base e fundo. As posições são literais da família,
- * não contas do código testado.
+ * projetos antigos (mesmos ids, posições e direções); `c`, `d` e `e` são topo, base e fundo. As posições são literais das
+ * famílias, não contas do código testado. A ficha elet-caixas acrescentou os knockouts de 1/2" e 1" (c12..e1) ao redor do
+ * 3/4" central (a..e), cada um com a sua ligação no mesmo centro.
  */
 
 const CAIXAS = ['fam_caixa_4x2', 'fam_caixa_4x4', 'fam_caixa_octogonal'] as const;
@@ -17,14 +18,22 @@ const LITERAIS = [
   { id: 'e', nome: 'Entrada de fundo', posicao: ['L / 2', 'P', 'A / 2'], direcao: ['0', '1', '0'] },
 ] as const;
 
+const EXTRAS = [
+  { id: 'c12', nome: 'Entrada superior esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P / 2', 'A'], direcao: ['0', '0', '1'], diametro: '20' },
+  { id: 'c1', nome: 'Entrada superior direita (1 polegada)', posicao: ['L * 0.8', 'P / 2', 'A'], direcao: ['0', '0', '1'], diametro: '32' },
+  { id: 'd12', nome: 'Entrada inferior esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P / 2', '0'], direcao: ['0', '0', '-1'], diametro: '20' },
+  { id: 'd1', nome: 'Entrada inferior direita (1 polegada)', posicao: ['L * 0.8', 'P / 2', '0'], direcao: ['0', '0', '-1'], diametro: '32' },
+  { id: 'e12', nome: 'Entrada de fundo esquerda (1/2 polegada)', posicao: ['L * 0.2', 'P', 'A / 2'], direcao: ['0', '1', '0'], diametro: '20' },
+  { id: 'e1', nome: 'Entrada de fundo direita (1 polegada)', posicao: ['L * 0.8', 'P', 'A / 2'], direcao: ['0', '1', '0'], diametro: '32' },
+] as const;
+
 describe('caixas de embutir: saídas em todas as faces', () => {
   for (const familiaId of CAIXAS) {
-    it(`${familiaId}: cinco ligações, com a/b dos projetos antigos iguais e c/d/e nas faces novas`, () => {
+    it(`${familiaId}: ligações nas cinco faces, com a/b dos projetos antigos iguais e c/d/e nas faces novas`, () => {
       const f = familiaDaBiblioteca(familiaId);
       expect(f).toBeTruthy();
       const ligacoes = f!.ligacoes ?? [];
-      expect(ligacoes).toHaveLength(5);
-      expect(ligacoes.map((l) => l.id)).toEqual(['a', 'b', 'c', 'd', 'e']);
+      expect(ligacoes.map((l) => l.id)).toEqual(familiaId === 'fam_caixa_octogonal' ? ['a', 'b', 'c', 'd', 'e'] : ['a', 'b', 'c', 'd', 'e', 'c12', 'c1', 'd12', 'd1', 'e12', 'e1']);
       for (const literal of LITERAIS) {
         const l = ligacoes.find((x) => x.id === literal.id);
         expect(l).toBeTruthy();
@@ -33,6 +42,17 @@ describe('caixas de embutir: saídas em todas as faces', () => {
         expect(l!.posicao).toEqual(literal.posicao);
         expect(l!.direcao).toEqual(literal.direcao);
         expect(l!.diametro).toBe('De');
+      }
+      if (familiaId !== 'fam_caixa_octogonal') {
+        for (const extra of EXTRAS) {
+          const l = ligacoes.find((x) => x.id === extra.id);
+          expect(l, extra.id).toBeTruthy();
+          expect(l!.nome).toBe(extra.nome);
+          expect(l!.dominio).toBe('eletroduto');
+          expect(l!.posicao).toEqual(extra.posicao);
+          expect(l!.direcao).toEqual(extra.direcao);
+          expect(l!.diametro).toBe(extra.diametro);
+        }
       }
     });
 
