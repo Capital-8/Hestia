@@ -43,7 +43,7 @@ export interface GeometriaSimbolo {
 /** Largura média de um caractere em relação à altura do texto: caixa conservadora para o ajuste ao contorno. */
 const LARGURA_CARACTERE_EM = 0.6;
 /** Iterações da busca binária da altura máxima de texto que cabe no contorno (determinística, precisão de sobra). */
-const PASSOS_AJUSTE_TEXTO = 24;
+const PASSOS_AJUSTE_TEXTO = 32;
 
 /** Discretiza um arco entre dois ângulos (rad) em pontos locais; a quantidade depende só do ângulo varrido. */
 function pontosDoArco(cx: number, cy: number, raio: number, ini: number, fim: number): Vec2[] {
@@ -243,7 +243,10 @@ export function rotuloDeTexto(
     alvoMm = Math.max(modeloMm / ESCALA_REFERENCIA_TEXTO_SIMBOLO, ALTURA_MINIMA_TEXTO_SIMBOLO_MM);
     tetoMm = tetoModeloMm / escalaTeto;
   }
-  const fontMm = Math.min(alvoMm, tetoMm);
+  let fontMm = Math.min(alvoMm, tetoMm);
+  // Símbolo de papel com o texto limitado pelo contorno: arredonda para baixo em centésimos de mm para o mesmo
+  // desenho sair com o corpo idêntico em 1:50 e 1:100 (a busca no contorno em metros tem ruído de arredondamento).
+  if (papelDaEscala && fontMm < alvoMm - 1e-9) fontMm = Math.floor(fontMm * 100 + 1e-9) / 100;
   const centro = papelDaEscala
     ? naturalMm < ALTURA_MINIMA_TEXTO_SIMBOLO_MM || alvoMm > tetoMm
     : Math.abs(fontMm - naturalMm) > 1e-9;
@@ -292,7 +295,7 @@ function idDosValores(v: Component['values']): string {
   return String(id);
 }
 
-export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number, conjunto?: ConjuntoSimbolos): SimbolosDePlanta {
+export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe: DetalhePlanta, corFundo = '#ffffff', escala?: number, conjunto?: ConjuntoSimbolos, corTexto = cor): SimbolosDePlanta {
   const familias = p.componentFamilies;
   const lang = p.lang ?? 'pt';
   const chave = JSON.stringify([
@@ -325,7 +328,7 @@ export function simbolosDePlanta(p: Project, c: Component, cor: string, detalhe:
     for (const traco of g.strokes) {
       strokes.push({ pts: traco.pts, closed: traco.closed, widthPx: 1, color: cor, alpha: 1, ...(traco.tracejado ? { dash: DASH_TRACEJADO } : {}) });
     }
-    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, cor, rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
+    for (const t of g.textos) labels.push(rotuloDeTexto(t.at, t.texto, t.altura, corTexto, rotacaoGraus, escala, t.alturaMaxima, papelDaEscala));
   }
   const resultado = { fills, strokes, labels, substituiGeometria: visiveis.some((s) => s.substituiGeometria) };
   const porChave = guardado && guardado.familias === familias ? guardado.porChave : new Map<string, SimbolosDePlanta>();

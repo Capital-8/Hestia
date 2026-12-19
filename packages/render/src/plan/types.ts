@@ -138,6 +138,8 @@ export interface LabelOp {
   auto?: boolean;
   /** Rótulo atualmente selecionado: renderiza destaque visual no overlay de texto. */
   selected?: boolean;
+  /** Rótulo de anotação que, na prancha, é empurrado para dentro do quadro da vista em vez de ser cortado pela borda. */
+  limitarAoQuadro?: boolean;
 }
 
 /** Lista de desenho neutra: tanto o renderizador de GPU quanto o de CPU a consomem. */

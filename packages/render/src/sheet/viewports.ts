@@ -91,6 +91,36 @@ function comTonsOcultos(base: ReadonlySet<Id> | undefined, ocultosDoTom: Readonl
 }
 
 /**
+ * Empurra para dentro do quadro da vista os textos de anotação marcados (`limitarAoQuadro`), como a anotação NI/P/H do
+ * bloco de emergência: ela nunca é cortada pela borda do quadro. A medida da caixa é a estimativa conservadora de 0,62
+ * do corpo por caractere, com a mesma convenção da folha (linha de base em `at`, texto subindo em y).
+ */
+function manterTextosNoQuadro(parts: ViewportParts, vp: SheetViewport): void {
+  const margem = 0.4;
+  const x0 = vp.at.x + margem;
+  const x1 = vp.at.x + vp.size.w - margem;
+  const y0 = vp.at.y + margem;
+  const y1 = vp.at.y + vp.size.h - margem;
+  for (const t of parts.texts) {
+    if (!t.limitarAoQuadro) continue;
+    const linhas = t.text.split('\n');
+    const w = Math.max(1, ...linhas.map((l) => l.length)) * t.sizeMm * 0.62;
+    const h = linhas.length * t.sizeMm;
+    const ax0 = t.center ? t.at.x - w / 2 : t.at.x;
+    const ax1 = ax0 + w;
+    const ay0 = t.center ? t.at.y - h / 2 : t.at.y;
+    const ay1 = ay0 + h;
+    let dx = 0;
+    let dy = 0;
+    if (ax0 < x0) dx = x0 - ax0;
+    else if (ax1 > x1) dx = x1 - ax1;
+    if (ay0 < y0) dy = y0 - ay0;
+    else if (ay1 > y1) dy = y1 - ay1;
+    if (dx !== 0 || dy !== 0) t.at = { x: t.at.x + dx, y: t.at.y + dy };
+  }
+}
+
+/**
  * Planta de um nível na escala da vista, centrada no conteúdo do nível. `planId` (decisão 0060 §6): planta de disciplina
  * do nível, com os gráficos, a ocultação e as anotações dela; ausente ou que não resolve neste nível = planta padrão
  * (a prancha não quebra), com a ocultação do nível (`Level.hidden`). Nível inexistente: sem partes. `ocultosExtras` acrescenta
@@ -136,7 +166,9 @@ export function planPartsOf(p: Project, levelId: Id, vp: SheetViewport, lang: La
     showGrid: false,
     lang,
   });
-  return partsOf(list, toPaper(vp, m), LIGHT);
+  const parts = partsOf(list, toPaper(vp, m), LIGHT);
+  manterTextosNoQuadro(parts, vp);
+  return parts;
 }
 
 /** Viewport órfã (vista apagada): o quadro mostra o aviso em vez de lançar ou sumir sem explicação. */

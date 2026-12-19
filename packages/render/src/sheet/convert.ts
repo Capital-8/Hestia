@@ -153,6 +153,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
       rotation,
       center: l.center === true,
       color,
+      ...(l.limitarAoQuadro ? { limitarAoQuadro: true } : {}),
     };
   });
   return { fills: [...fills, ...badgeFills], paths: [...paths, ...badgePaths], texts };

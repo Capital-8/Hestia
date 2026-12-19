@@ -97,10 +97,18 @@ function incParede(chave: string, nome: string, sigla: string, largura: number, 
   ], 'centro');
 }
 
-/** Detector de teto: círculo de 2 mm de papel com a sigla no centro. */
+/** Detector de teto: círculo de 2,4 mm de papel com a sigla no centro (caixa da sigla >= 1,4 mm). */
 function incDetector(chave: string, nome: string, sigla: string): [string, DesenhoSimbolo] {
   return desenho(chave, nome, [
-    contorno(pontosArco(0, 0, 1, 0, 360, 32)),
+    contorno(pontosArco(0, 0, 1.2, 0, 360, 32)),
+    texto(0, 0, sigla),
+  ], 'centro');
+}
+
+/** Extintor: círculo de 3 mm de papel com a sigla no centro (caixa da sigla >= 1,4 mm). */
+function incExtintor(chave: string, nome: string, sigla: string): [string, DesenhoSimbolo] {
+  return desenho(chave, nome, [
+    contorno(pontosArco(0, 0, 1.5, 0, 360, 32)),
     texto(0, 0, sigla),
   ], 'centro');
 }
@@ -124,13 +132,19 @@ const DESENHOS: Array<[string, DesenhoSimbolo]> = [
   pontoDados(),
   pontoTelefone(),
 
-  // Preventivo: 1:50 de referência e mínimo legível (acionador 2 × 2 mm).
+  // Preventivo: 1:50 de referência e mínimo legível (acionador 2 × 2 mm; contornos das siglas >= 1,4 mm de papel).
+  incExtintor('fam_inc_extintor_pqs', 'Extintor de pó químico', 'PQS'),
+  incExtintor('fam_inc_extintor_co2', 'Extintor de CO2', 'CO2'),
+  incExtintor('fam_inc_extintor_agua', 'Extintor de água', 'AP'),
+  incParede('fam_inc_hidrante_abrigo', 'Abrigo de hidrante', 'H', 12, 3.4),
+  incParede('fam_inc_hidrante_mangotinho', 'Mangotinho', 'M', 10, 5),
+  incParede('fam_inc_hidrante_recalque', 'Registro de recalque', 'RR', 8, 6),
   incDetector('fam_inc_detector_fumaca', 'Detector de fumaça', 'DF'),
   incDetector('fam_inc_detector_temperatura', 'Detector de temperatura', 'DT'),
   incParede('fam_inc_acionador_manual', 'Acionador manual de alarme', 'AM', 2, 2),
-  incParede('fam_inc_avisador_sonoro', 'Avisador sonoro', 'AV', 2, 1.2),
+  incParede('fam_inc_avisador_sonoro', 'Avisador sonoro', 'AV', 2, 1.6),
   incParede('fam_inc_central_alarme', 'Central de alarme', 'CA', 6, 2),
-  incParede('fam_inc_bloco_emergencia', 'Bloco de iluminação de emergência', 'BE', 6, 1.2),
+  incParede('fam_inc_bloco_emergencia', 'Bloco de iluminação de emergência', 'BE', 6, 1.6),
   incParede('fam_inc_suporte_extintor', 'Suporte de extintor', 'SE', 6, 5),
   incParede('fam_inc_suporte_extintor#parede', 'Suporte de extintor de parede', 'SE', 6, 5),
   incParede('fam_inc_suporte_extintor#piso', 'Suporte de extintor de piso', 'SE', 6, 7),

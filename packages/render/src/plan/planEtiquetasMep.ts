@@ -267,7 +267,7 @@ export function resolverColisoesEtiquetas(itens: readonly EtiquetaMep[]): LabelO
   return itens.filter((it) => aceitos.has(it.label)).map((it) => it.label);
 }
 
-/** Linha de chamada de uma etiqueta deslocada: do ponto original até o centro da etiqueta, no modelo. */
+/** Linha de chamada de uma etiqueta deslocada: do ponto original até a borda do texto (ponto mais próximo), no modelo. */
 export interface LinhaDeChamada {
   from: Vec2;
   to: Vec2;
@@ -299,6 +299,69 @@ function centroDoTexto(l: LabelOp): Vec2 {
   const d = pp.desvio;
   const m = d ? mmNoModelo(d.mm, pp.escala) : 0;
   return { x: l.at.x + (d?.ux ?? 0) * m, y: l.at.y - (d?.uy ?? 0) * m };
+}
+
+/** Largura e altura (m do modelo) da caixa do texto centrado, com a mesma estimativa de `caixaDaEtiqueta`. */
+function dimensoesDoTexto(l: LabelOp): { w: number; h: number } | null {
+  const pp = l.papel;
+  if (!pp || pp.fontMm === undefined) return null;
+  return {
+    w: mmNoModelo(l.text.length * pp.fontMm * 0.6, pp.escala),
+    h: mmNoModelo(pp.fontMm * 1.2, pp.escala),
+  };
+}
+
+/** Ponto da origem no referencial do texto (centro em 0, eixos acompanhando `rotation`). */
+function origemNoTexto(l: LabelOp, origem: Vec2): { lx: number; ly: number; cos: number; sin: number; centro: Vec2 } | null {
+  const dims = dimensoesDoTexto(l);
+  if (!dims) return null;
+  const centro = centroDoTexto(l);
+  const t = ((l.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(t);
+  const sin = Math.sin(t);
+  const dx = origem.x - centro.x;
+  const dy = origem.y - centro.y;
+  return { lx: cos * dx + sin * dy, ly: -sin * dx + cos * dy, cos, sin, centro };
+}
+
+/** A origem está estritamente dentro do retângulo girado do texto? */
+function origemDentroDoTexto(l: LabelOp, origem: Vec2): boolean {
+  const dims = dimensoesDoTexto(l);
+  const local = origemNoTexto(l, origem);
+  if (!dims || !local) return false;
+  const eps = 1e-9;
+  return Math.abs(local.lx) <= dims.w / 2 + eps && Math.abs(local.ly) <= dims.h / 2 + eps;
+}
+
+/**
+ * Ponto da BORDA do texto mais próximo da origem: a linha de chamada termina aí e nunca atravessa o retângulo do próprio
+ * texto. Com a origem fora dele, é o ponto da borda mais perto (projeção na aresta ou canto); girado junto com o texto.
+ */
+export function pontoNaBordaDoTexto(l: LabelOp, origem: Vec2): Vec2 {
+  const dims = dimensoesDoTexto(l);
+  const local = origemNoTexto(l, origem);
+  if (!dims || !local) return centroDoTexto(l);
+  const hw = dims.w / 2;
+  const hh = dims.h / 2;
+  const { lx, ly, cos, sin, centro } = local;
+  let qx: number;
+  let qy: number;
+  if (Math.abs(lx) <= hw && Math.abs(ly) <= hh) {
+    // Origem dentro da caixa (não deveria ocorrer nas etiquetas deslocadas): a borda mais próxima.
+    const folgaX = hw - Math.abs(lx);
+    const folgaY = hh - Math.abs(ly);
+    if (folgaX <= folgaY) {
+      qx = (lx < 0 ? -1 : 1) * hw;
+      qy = ly;
+    } else {
+      qx = lx;
+      qy = (ly < 0 ? -1 : 1) * hh;
+    }
+  } else {
+    qx = Math.max(-hw, Math.min(hw, lx));
+    qy = Math.max(-hh, Math.min(hh, ly));
+  }
+  return { x: centro.x + cos * qx - sin * qy, y: centro.y + sin * qx + cos * qy };
 }
 
 /** Caixa inteiramente dentro do polígono do ambiente (quatro cantos e centro). */
@@ -352,6 +415,8 @@ export function posicionarEtiquetasMep(
         desviarRotulo(tentativa, dx, dy);
         const tentativaCaixa = caixaDaEtiqueta(tentativa);
         if (tentativaCaixa === null) continue;
+        // A linha de chamada sai do ponto de origem até a borda do texto: a origem não pode ficar sob o próprio texto.
+        if (origemDentroDoTexto(tentativa, base.at)) continue;
         if (cabe(it, tentativaCaixa)) {
           escolhida = tentativa;
           caixa = tentativaCaixa;
@@ -360,7 +425,7 @@ export function posicionarEtiquetasMep(
       }
     }
     if (!escolhida) continue;
-    if (escolhida !== base) leaders.push({ from: base.at, to: centroDoTexto(escolhida) });
+    if (escolhida !== base) leaders.push({ from: base.at, to: pontoNaBordaDoTexto(escolhida, base.at) });
     aceitas.push({ idx: i, label: escolhida, caixa });
   }
   // Devolve na ordem original (a do desenho não muda com o deslocamento).
