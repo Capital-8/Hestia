@@ -8,6 +8,8 @@ import { Icon } from '../Icon.tsx';
 import {
   abaDaCamada,
   camadasDaFamilia,
+  chaveDaCamada,
+  dicaDaCamada,
   ferramentasDaCamada,
   INFO_CAMADA,
   mostrarFormas,
@@ -280,8 +282,8 @@ export function FamiliaFaixa(): ReactElement {
         <div className="fam-camadas-abas" role="tablist" aria-label={t('famc_camadas_aria')}>
           {camadas.map((c) => (
             <button key={c} type="button" role="tab" aria-selected={camada === c} className={`fam-camada${camada === c ? ' on' : ''}`}
-              title={t(INFO_CAMADA[c].dicaChave)} onClick={() => abrirCamada(c)}>
-              <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(INFO_CAMADA[c].chave)}</span>
+              title={t(dicaDaCamada(c, criadorTipo))} onClick={() => abrirCamada(c)}>
+              <Icon name={INFO_CAMADA[c].icone} size={18} /><span>{t(chaveDaCamada(c, criadorTipo))}</span>
             </button>
           ))}
         </div>

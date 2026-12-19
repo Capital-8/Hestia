@@ -133,6 +133,17 @@ export const INFO_CAMADA: Readonly<Record<CamadaFamilia, InfoCamada>> = {
   formas: { icone: 'beam', chave: 'famc_cam_formas', dicaChave: 'famc_cam_formas_dica' },
 };
 
+/** Rótulo da camada; o travesseiro usa o nome próprio também quando a aba cai na camada genérica de cama/colchão. */
+export function chaveDaCamada(c: CamadaFamilia, criadorTipo?: string): keyof Dict {
+  if (criadorTipo === 'travesseiro' && (c === 'cama' || c === 'parte_colchao')) return 'famc_cam_travesseiro';
+  return INFO_CAMADA[c].chave;
+}
+
+export function dicaDaCamada(c: CamadaFamilia, criadorTipo?: string): keyof Dict {
+  if (criadorTipo === 'travesseiro' && (c === 'cama' || c === 'parte_colchao')) return 'famc_cam_travesseiro_dica';
+  return INFO_CAMADA[c].dicaChave;
+}
+
 /** Diálogos que uma ferramenta da faixa abre (subconjunto de `DialogoFamilia`, sem importar o store). */
 export type DialogoDaFerramenta = 'parametros' | 'tipos' | 'pecas' | 'catalogo' | 'arquivo' | 'encaixe' | 'aninhado' | 'luz';
 /** Ações imediatas da faixa (sem modo 3D e sem diálogo). */

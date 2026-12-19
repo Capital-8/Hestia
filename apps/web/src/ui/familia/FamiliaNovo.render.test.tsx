@@ -48,7 +48,7 @@ describe('tela inicial do criador', () => {
     for (const grupo of ['Marcenaria', 'Estofados', 'Cama e quarto', 'Assentos', 'Mesas', 'Livre']) expect(html).toContain(grupo);
     expect(html).toContain('Abrir arquivo');
     expect(html).toContain('Importar modelo 3D');
-    expect(html).toContain('Em branco');
+    expect(html).toContain('Caixa vazia');
     expect(html).toContain('A partir de modelo 3D');
   });
 
