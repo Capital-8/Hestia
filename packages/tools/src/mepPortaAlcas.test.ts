@@ -15,7 +15,7 @@ import type { OrigemDoTraco } from './tuboOrigem.ts';
 type Ctx = ReturnType<typeof makeEnv>;
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
 
-function colocar(ctx: Ctx, familyId: string, id: string, x: number, y: number, z = 0.3, typeId: string | null = null, values: Record<string, unknown> = {}): void {
+function colocar(ctx: Ctx, familyId: string, id: string, x: number, y: number, z = 0.3, typeId: string | null = null, values: Record<string, unknown> = {}, rotation = 0): void {
   const fam = familiaDaBiblioteca(familyId);
   if (!fam) throw new Error(`família ausente: ${familyId}`);
   if (!ctx.store.project.componentFamilies?.[familyId]) ctx.store.exec({ type: 'upsertFamily', family: structuredClone(fam) });
@@ -30,7 +30,7 @@ function colocar(ctx: Ctx, familyId: string, id: string, x: number, y: number, z
       x,
       y,
       z,
-      rotation: 0,
+      rotation,
       mirrored: false,
       values,
       mark: id,
@@ -127,7 +127,7 @@ describe('alça "+" nas portas livres da peça MEP', () => {
 
   it('peça de parede encostada não sai da parede no arrasto sem aviso: o passo marca a saída e a barra explica', () => {
     ctx.store.exec({ type: 'addWall', wall: makeWall({ id: 'w1', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, locationLine: 'finishInterior' }) });
-    quadro(ctx, 'qd1', 1, 0.2);
+    colocar(ctx, QUADRO, 'qd1', 1, 0.212, 0.3, 'dn20', { DN: 20, L: 400, A: 500, P: 120, posicoes: 12 }, Math.PI);
     const arrasto = new ArrastoComponentes(ctx.store.project, 'lv_0', ['qd1'], 'qd1');
     const r = arrasto.mover({ x: 0.2, y: 1.2 }, false);
     expect(r.saiuDaParede).toBe(true);
