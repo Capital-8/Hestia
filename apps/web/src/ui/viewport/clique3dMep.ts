@@ -10,6 +10,15 @@ export function ferramentaDeTracadoMep(id: string): boolean {
   return FERRAMENTAS_DE_TRACADO_MEP.has(id);
 }
 
+/**
+ * O conector MEP (porta livre) só pertence ao clique da ligação com Eletroduto/Tubo/Ligar ativo. Nas demais
+ * ferramentas (Selecionar, anotação...) o clique é da peça; ligar a partir do conector exige o arrasto explícito da
+ * alça da peça já selecionada (que só aparece nela).
+ */
+export function conectorLigaNoClique(id: string): boolean {
+  return ferramentaDeTracadoMep(id);
+}
+
 /** Com Tubo/Eletroduto/Ligar o corpo da peça não é arrastado: o clique é do traçado. Nas demais ferramentas, mantém o arrasto. */
 export function permiteArrastoDeCorpo3d(id: string): boolean {
   return !ferramentaDeTracadoMep(id);

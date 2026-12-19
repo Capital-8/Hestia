@@ -96,6 +96,17 @@ export interface OpcoesAlcaLigacao3d {
   bloqueados?: ReadonlySet<Id>;
 }
 
+/** Portas livres de tubulação do componente indicado, sem varrer o projeto inteiro. */
+function portasDeTuboAbertas(p: Project, componentId: Id): string[] {
+  const c = p.elements[componentId];
+  if (!isComponent(c) || !p.componentFamilies?.[c.familyId]?.ligacoes?.length) return [];
+  const saida: string[] = [];
+  for (const lig of ligacoesDoComponenteNoMundo(resolverComponente(p, c), c)) {
+    if (c.ligacoes?.[lig.id] === undefined && DOMINIOS_DE_TUBO.has(lig.dominio)) saida.push(`${componentId}:${lig.id}`);
+  }
+  return saida;
+}
+
 /**
  * Porta livre de tubo/eletroduto sob o cursor 3D, dentro de `TOLERANCIA_ALCA_3D_PX`: é o alvo do clique/arrasto na alça "+".
  * Com `selection`, só valem as portas que a alça desenha (um componente selecionado, livre e que não é trecho de tubo).
@@ -108,7 +119,12 @@ export function alcaLigacao3dSob(
   opts: OpcoesAlcaLigacao3d = {},
 ): Ligacao3dHit | null {
   const alvo = opts.selection?.length === 1 ? opts.selection[0]! : undefined;
-  const livres = new Set(ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio) && (alvo === undefined || l.componentId === alvo)).map((l) => `${l.componentId}:${l.lig.id}`));
+  // Com peça selecionada, só as portas dela entram no pick: nada de varrer todas as peças a cada movimento do mouse.
+  const livres = new Set(
+    alvo !== undefined
+      ? portasDeTuboAbertas(p, alvo)
+      : ligacoesAbertas(p).filter((l) => DOMINIOS_DE_TUBO.has(l.lig.dominio)).map((l) => `${l.componentId}:${l.lig.id}`),
+  );
   const ndc = { x: (pt.x / Math.max(rect.width, 1)) * 2 - 1, y: 1 - (pt.y / Math.max(rect.height, 1)) * 2 };
   return pickLigacao3d(p, camera, ndc, {
     tolerancePx: TOLERANCIA_ALCA_3D_PX,
