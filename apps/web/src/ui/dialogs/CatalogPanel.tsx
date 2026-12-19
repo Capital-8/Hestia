@@ -28,6 +28,25 @@ import { useCapLabel } from './SupplementReview.tsx';
 const PAGE = 24;
 type CatalogFilter = 'all' | 'updates' | 'reviewed';
 
+/**
+ * Carga do índice ao abrir a aba Catálogo (ou em "Tentar novamente"): uma requisição, cancelável ao desmontar, e
+ * falha de rede vira o estado "sem rede" sem rejeição solta nem erro de console. `force` ignora o cache da sessão.
+ */
+export function iniciarCargaDoCatalogo(
+  client: CatalogClient,
+  onResult: (r: CatalogLoadResult) => void,
+  force = false,
+): () => void {
+  let alive = true;
+  void Promise.resolve()
+    .then(() => client.loadIndex(force))
+    .catch((e): CatalogLoadResult => ({ ok: false, code: 'network', detail: e instanceof Error ? e.message : String(e) }))
+    .then((r) => {
+      if (alive) onResult(r);
+    });
+  return () => { alive = false; };
+}
+
 function loadErrorText(t: (k: keyof Dict) => string, r: Extract<CatalogLoadResult, { ok: false }>): string {
   if (r.code === 'http') return r.status === 404 ? t('supc_missing') : t('supc_http');
   if (r.code === 'network') return t('supc_offline');
@@ -129,22 +148,19 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   loadedRef.current = onIndexLoaded;
 
   useEffect(() => {
-    let alive = true;
     setResult(null);
-    void client.loadIndex().then((r) => {
-      if (!alive) return;
+    return iniciarCargaDoCatalogo(client, (r) => {
       setResult(r);
       if (r.ok) loadedRef.current?.(r.index);
     });
-    return () => { alive = false; };
   }, [client]);
 
   const retry = (): void => {
     setResult(null);
-    void client.loadIndex(true).then((r) => {
+    void iniciarCargaDoCatalogo(client, (r) => {
       setResult(r);
       if (r.ok) loadedRef.current?.(r.index);
-    });
+    }, true);
   };
 
   /** Releitura manual: mantém a lista atual visível enquanto carrega, com tempo limite curto e sem travar a interface. */

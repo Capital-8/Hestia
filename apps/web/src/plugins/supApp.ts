@@ -9,7 +9,7 @@ import { appActionDeps, registerActions } from './appActionPorts.ts';
 import { hostPorts } from './appPorts.ts';
 import { bytesDaTextura } from './sceneTexturas.ts';
 import { pluginLog } from './pluginLog.ts';
-import { catalogClient } from './catalog.ts';
+import { catalogClient, type CatalogClient, type CatalogIndex } from './catalog.ts';
 import { mostrarErroSuplemento } from './supErrors.ts';
 import { setPluginResult } from './pluginResult.ts';
 import { createAppPackageStore } from './supStore.ts';
@@ -64,6 +64,14 @@ function batchStatus(o: BatchOutcome): void {
   }
 }
 
+/**
+ * Provedor de bloqueio do catálogo para início/ativação: consulta apenas o índice já aberto na aba Catálogo, sem
+ * buscar a rede. A leitura do índice acontece só ao abrir a aba (ou em "Tentar novamente"/"Atualizar").
+ */
+export function cachedCatalogBlockProvider(client: Pick<CatalogClient, 'indexCache'>): () => Promise<CatalogIndex | null> {
+  return () => Promise.resolve(client.indexCache);
+}
+
 let runtime: SupplementRuntime | null = null;
 
 /** Núcleo único do app (criado na primeira vez que a abertura do app ou a tela de suplementos o pedir). */
@@ -80,8 +88,9 @@ export function supplementRuntime(): SupplementRuntime {
     modelIssuer: appIdIssuer,
     // Plataforma: sobreposição efêmera de resultado (`ctx.overlay`, view.overlay) consumida pelo viewport.
     overlays: overlayStore,
-    // S14: bloqueio do catálogo também na ativação e no início do app (releitura curta; sem rede nada muda).
-    catalogBlockProvider: () => catalogClient.reloadBlockedIndex(),
+    // S14: bloqueio do catálogo na ativação e no início do app usa só o índice já aberto na aba Catálogo; nunca busca
+    // a rede fora da aba (abrir a aba, "Tentar novamente" ou "Atualizar").
+    catalogBlockProvider: cachedCatalogBlockProvider(catalogClient),
     // Plataforma (docs/plugins/11): cena tesselada sob demanda (`ctx.scene` e input `scene` do exportador).
     scene: {
       read: () => ({ projectId: hostPorts.scene.projectId(), ...hostPorts.scene.read() }),
