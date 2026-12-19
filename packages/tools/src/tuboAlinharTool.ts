@@ -44,7 +44,9 @@ export class AlinhaTubo {
   }
 
   trata(at: Vec2): boolean {
-    return this.ref !== null || this.tubo(at) !== null || this.peca(at) !== null;
+    // Só assume o gesto quando há trecho sob o cursor ou um trecho já escolhido: sobre um componente comum o Alinhar
+    // universal decide (o eixo do componente continua servindo de referência para um tubo no segundo clique).
+    return this.ref !== null || this.tubo(at) !== null;
   }
 
   /** Prompt do campo numérico: o nível, quando o cursor está sobre um trecho e ainda não há referência. */

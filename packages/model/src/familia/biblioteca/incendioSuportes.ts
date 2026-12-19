@@ -58,9 +58,9 @@ export const FAMILIA_INC_SUPORTE_EXTINTOR: Familia = comMep(
   'IFCBUILDINGELEMENTPROXY',
   [
     simboloPlanta([
-      { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: false },
-      retangulo('0', '0', 'L', 'P'),
-      { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"SE"', altura: 'min(L, P) * 0.3' },
+      { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'fixacao == "parede" ? -P : P'], ['0', 'fixacao == "parede" ? -P : P']], borda: false },
+      retangulo('0', 'fixacao == "parede" ? -P : 0', 'L', 'fixacao == "parede" ? 0 : P'),
+      { tipo: 'texto', posicao: ['L / 2', 'fixacao == "parede" ? -P / 2 : P / 2'], texto: '"SE"', altura: 'min(L, P) * 0.3' },
     ]),
   ],
 );

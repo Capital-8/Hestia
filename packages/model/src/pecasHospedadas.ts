@@ -96,17 +96,22 @@ function faceDaParede(p: Project, parede: Wall, lado: 'esquerda' | 'direita'): F
   };
 }
 
-/** Largura (mm) da peça: `L` da instância, do tipo ou o padrão da família; 80 mm sem família. */
-function larguraMm(p: Project, c: Component): number {
-  const valor = c.values?.L;
+/** Medida (mm) da peça por id (`L`, `A`...): instância, tipo ou padrão da família; `reserva` sem família. */
+function medidaMm(p: Project, c: Component, id: string, reserva: number): number {
+  const valor = c.values?.[id];
   if (typeof valor === 'number' && Number.isFinite(valor) && valor > 0) return valor;
   const familia = p.componentFamilies?.[c.familyId];
   const tipo = familia?.tipos.find((x) => x.id === c.typeId);
-  const doTipo = tipo?.valores.L;
+  const doTipo = tipo?.valores[id];
   if (typeof doTipo === 'number' && Number.isFinite(doTipo) && doTipo > 0) return doTipo;
-  const parametro = familia?.parametros.find((x) => x.id === 'L');
+  const parametro = familia?.parametros.find((x) => x.id === id);
   const padrao = parametro?.padrao;
-  return typeof padrao === 'number' && Number.isFinite(padrao) && padrao > 0 ? padrao : 80;
+  return typeof padrao === 'number' && Number.isFinite(padrao) && padrao > 0 ? padrao : reserva;
+}
+
+/** Largura (mm) da peça: `L` da instância, do tipo ou o padrão da família; 80 mm sem família. */
+function larguraMm(p: Project, c: Component): number {
+  return medidaMm(p, c, 'L', 80);
 }
 
 /** Pose (x, y, rotação) de uma peça de `larguraMm`, centrada em `aoLongo`, com a frente na face e o corpo entrando na parede. */
@@ -296,7 +301,18 @@ function poseDaPecaHospedadaInterno(p: Project, c: Component, visitados: Set<Id>
   if (!faces) return null;
   const cota = h.face === 'cima' ? faces.topo : faces.base;
   const dentro = Math.max(0, h.profundidadeMm) / 1000;
-  const z = h.face === 'baixo' ? cota + dentro : cota - dentro;
+  // A cota gravada no componente é relativa ao piso do nível (`levelElevation + c.z`); o hospedeiro devolve cota absoluta.
+  const elevacao = levelElevation(p, c.levelId);
+  // Luminária de teto: a origem local fica no fundo da peça. Na face de baixo do forro/laje, o topo encosta nela
+  // (sobreposta/pendurada) ou o aro fica na espessura prevista (embutida), em vez de a origem subir para dentro do forro.
+  const montagem = p.componentFamilies?.[c.familyId]?.montagemTeto;
+  if (montagem && h.face === 'baixo') {
+    const deslocamentoMm = montagem.modo === 'embutida'
+      ? (typeof montagem.espessuraMm === 'number' && Number.isFinite(montagem.espessuraMm) ? montagem.espessuraMm : 0)
+      : medidaMm(p, c, 'A', 0);
+    return { x: h.x, y: h.y, rotation: h.rotacao, z: cota - elevacao - deslocamentoMm / 1000 + dentro };
+  }
+  const z = (h.face === 'baixo' ? cota + dentro : cota - dentro) - elevacao;
   return { x: h.x, y: h.y, rotation: h.rotacao, z };
 }
 

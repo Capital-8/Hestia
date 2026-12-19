@@ -291,7 +291,7 @@ export const FAMILIA_REFLETOR: Familia = criarPecaEletrica({
     planoRetangulo('visor', 'Vidro do refletor', 'visor', 'L / 2', 'P / 2', '12', 'L - 50', 'P - 50', '8', VI, '4'),
     planoRetangulo('suporte', 'Suporte do refletor', 'generico', 'L / 2', 'P / 2', '0', 'L * 0.3', 'P * 0.3', '12', PR, '4'),
   ],
-  ligacoes: ligacoesTeto(),
+  ligacoes: ligacoesTeto(15),
   ifc: { classe: 'IFCLIGHTFIXTURE' },
   tipos: tiposLuminariaNova({ L: 250, A: 120, P: 180, potencia: 30 }),
   tipoPadrao: 'dn20',

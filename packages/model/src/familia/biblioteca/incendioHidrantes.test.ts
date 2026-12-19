@@ -142,7 +142,7 @@ describe('hidrantes e chuveiro automático (ficha M91): cadastro', () => {
 });
 
 describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padrão', () => {
-  it('abrigo hid_65: entrada em (200, 170, 1300) DN 65 e passagem em (400, 170, 1300)', () => {
+  it('abrigo hid_65: entrada em (200, 0, 1300) DN 65 e passagem em (400, 0, 1300)', () => {
     const f = porId('fam_inc_hidrante_abrigo');
     const env = ambiente(f, 'hid_65');
 
@@ -154,13 +154,13 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero('hReg', env)).toBe(1300);
 
     const entrada = ligacao(f, 'entrada');
-    expect(vetor(entrada.posicao, env)).toEqual([200, 170, 1300]);
+    expect(vetor(entrada.posicao, env)).toEqual([200, 0, 1300]);
     expect(vetor(entrada.direcao, env)).toEqual([0, 1, 0]);
     expect(entrada.fluxo).toBe('entrada');
     expect(numero(entrada.diametro ?? '0', env)).toBe(65);
 
     const passagem = ligacao(f, 'passagem');
-    expect(vetor(passagem.posicao, env)).toEqual([400, 170, 1300]);
+    expect(vetor(passagem.posicao, env)).toEqual([400, 0, 1300]);
     expect(vetor(passagem.direcao, env)).toEqual([0, 1, 0]);
     expect(passagem.fluxo).toBe('saida');
     expect(numero(passagem.diametro ?? '0', env)).toBe(65);
@@ -185,7 +185,7 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(porta.material).toBe('mat_metal');
   });
 
-  it('mangotinho mgt25: entrada em (170, 250, 1200) DN 25 e passagem em (330, 250, 1200)', () => {
+  it('mangotinho mgt25: entrada em (170, 0, 1200) DN 25 e passagem em (330, 0, 1200)', () => {
     const f = porId('fam_inc_hidrante_mangotinho');
     const env = ambiente(f, 'mgt25');
 
@@ -195,8 +195,8 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero('P', env)).toBe(250);
     expect(numero('hReg', env)).toBe(1200);
 
-    expect(vetor(ligacao(f, 'entrada').posicao, env)).toEqual([170, 250, 1200]);
-    expect(vetor(ligacao(f, 'passagem').posicao, env)).toEqual([330, 250, 1200]);
+    expect(vetor(ligacao(f, 'entrada').posicao, env)).toEqual([170, 0, 1200]);
+    expect(vetor(ligacao(f, 'passagem').posicao, env)).toEqual([330, 0, 1200]);
     expect(numero(ligacao(f, 'entrada').diametro ?? '0', env)).toBe(25);
     expect(ligacao(f, 'passagem').fluxo).toBe('saida');
   });
@@ -284,19 +284,21 @@ describe('hidrantes e chuveiro automático (ficha M91): símbolo de planta', () 
       const retangulo = simbolo.primitivos.find((p) => p.tipo === 'polilinha');
       if (!retangulo || retangulo.tipo !== 'polilinha') throw new Error(`${f.id} sem retângulo`);
       expect(retangulo.fechada).toBe(true);
+      // Peça de parede tem o corpo em y = −P..0; o registro de recalque (piso/caixa) ocupa y = 0..P.
+      const sinalY = f.hospedagem === 'parede' ? -1 : 1;
       const cantos = retangulo.pontos.map(([x, y]) => [numero(x, env), numero(y, env)]);
       expect(cantos).toEqual([
         [0, 0],
         [numero('L', env), 0],
-        [numero('L', env), numero('P', env)],
-        [0, numero('P', env)],
+        [numero('L', env), sinalY * numero('P', env)],
+        [0, sinalY * numero('P', env)],
       ]);
 
       const texto = simbolo.primitivos.find((p) => p.tipo === 'texto');
       if (!texto || texto.tipo !== 'texto') throw new Error(`${f.id} sem texto`);
       const r = tentar(texto.texto, env);
       expect(r.ok && r.valor).toBe(SIGLA[f.id]);
-      expect(texto.posicao.map((e) => numero(e, env))).toEqual([numero('L', env) / 2, numero('P', env) / 2]);
+      expect(texto.posicao.map((e) => numero(e, env))).toEqual([numero('L', env) / 2, (sinalY * numero('P', env)) / 2]);
     });
   }
 

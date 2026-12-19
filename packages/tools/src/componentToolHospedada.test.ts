@@ -37,7 +37,8 @@ describe('Componente: peça hospedada', () => {
     tool('component', ctx.env).click(P(3, 4));
     const c = pecas(ctx)[0]!;
     expect(c.hospedeiro).toMatchObject({ tipo: 'forro', id: 'cf1', face: 'baixo' });
-    expect(c.z).toBeCloseTo(2.5575, 6);
+    // Forro de gesso: face inferior 2,5575 m; plafon de 80 mm fica com o topo nela (origem em 2,4775 m).
+    expect(c.z).toBeCloseTo(2.4775, 6);
   });
 
   it('móvel comum continua solto mesmo sobre o forro', () => {

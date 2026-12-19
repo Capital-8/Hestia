@@ -133,7 +133,8 @@ function normalizarAngulo(a: number): number {
 function faceMaisProxima(p: Project, levelId: Id, ponto: Vec2, cameraPos?: Vec2): FaceEscolhida | null {
   let melhor: { face: FaceEscolhida; dist: number } | null = null;
   for (const f of levelFrames(p, levelId)) {
-    if (f.arc || f.length < 1e-9) continue;
+    // Parede curva, inclinada (tilt) ou degenerada não tem face de parede reta vertical onde a placa possa encostar.
+    if (f.arc || (f.wall.tilt !== undefined && f.wall.tilt !== 0) || f.length < 1e-9) continue;
     const rx = ponto.x - f.a.x;
     const ry = ponto.y - f.a.y;
     const tBruto = rx * f.u.x + ry * f.u.y;

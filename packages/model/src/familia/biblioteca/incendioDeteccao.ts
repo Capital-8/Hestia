@@ -21,20 +21,24 @@ function hinstParede(padrao: number): Parametro {
   return comprimento('hInst', 'Altura de instalação (piso → fundo)', padrao, 0, 4000, 10);
 }
 
-/** Ligações do dispositivo de parede: força e eletroduto pelo fundo (+Y) e entradas laterais, de topo e de base. */
+/**
+ * Ligações do dispositivo de parede: a caixa ocupa a sala em y = −P..0 (face da parede em y = 0), então a força e o
+ * eletroduto saem do fundo em y = 0 para +Y (para dentro da parede) e as entradas laterais/topo/base ficam no meio da
+ * profundidade (−P / 2), sobre as faces da caixa.
+ */
 function ligacoesDispositivo(): Ligacao[] {
   return [
-    ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
-    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
-    ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A'),
+    ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', '0', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', '0', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
+    ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A', '-P / 2'),
   ];
 }
 
-/** Símbolo de planta do dispositivo de parede: retângulo L × P com máscara branca e texto no centro. */
+/** Símbolo de planta do dispositivo de parede: retângulo L × P no lado da sala (y = −P..0), com máscara e texto no centro. */
 function simboloParede(texto: string): Simbolo2D {
   return simboloComMascara(
-    [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']],
-    [{ tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${texto}"`, altura: 'P * 0.6' }],
+    [['0', '0'], ['L', '0'], ['L', '-P'], ['0', '-P']],
+    [{ tipo: 'texto', posicao: ['L / 2', '-P / 2'], texto: `"${texto}"`, altura: 'P * 0.6' }],
   );
 }
 
