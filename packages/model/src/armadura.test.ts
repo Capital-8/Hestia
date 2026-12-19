@@ -26,6 +26,7 @@ import {
   validarArmadura,
   type ArmaduraBarra,
   type ArmaduraDef,
+  type ArmaduraGerada,
   type Project,
 } from './index.ts';
 
@@ -1173,5 +1174,732 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
     const rSmall = gerarArmaduraEstrutural(p, slSmall, st2);
     expect(rSmall.avisos.length).toBeGreaterThan(0);
     expect(rSmall.barras).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Distribuição simétrica, pilar circular, matriz de disposições, sapata (malha superior/borda) e arranque por nível/altura
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Segmentos 2D que se cruzam propriamente (sem contar toque/adjacência). */
+const segmentosCruzam2D = (
+  a: [number, number],
+  b: [number, number],
+  c: [number, number],
+  d: [number, number],
+): boolean => {
+  const cross = (p: [number, number], q: [number, number], r: [number, number]): number =>
+    (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
+  const d1 = cross(a, b, c);
+  const d2 = cross(a, b, d);
+  const d3 = cross(c, d, a);
+  const d4 = cross(c, d, b);
+  const eps = 1e-12;
+  const opostos = (u: number, v: number): boolean => (u > eps && v < -eps) || (u < -eps && v > eps);
+  return opostos(d1, d2) && opostos(d3, d4);
+};
+
+/** Ponto está dentro do contorno retangular arredondado (retângulo erodido do estribo + raio da barra). */
+const dentroDoContornoArredondado = (x: number, y: number, hx: number, hy: number, rho: number, tol = 1e-6): boolean => {
+  const r = Math.max(0, Math.min(rho, hx, hy));
+  const cx = Math.max(0, hx - r);
+  const cy = Math.max(0, hy - r);
+  const ax = Math.abs(x);
+  const ay = Math.abs(y);
+  if (ax > cx + tol && ay > cy + tol) return Math.hypot(ax - cx, ay - cy) <= r + tol;
+  return ax <= hx + tol && ay <= hy + tol;
+};
+
+const existePonto = (pts: ReadonlyArray<{ x: number; y: number }>, x: number, y: number, tol = 1e-6): boolean =>
+  pts.some((p) => Math.hypot(p.x - x, p.y - y) <= tol);
+
+const conferirCoberturaPontos = (
+  barras: readonly ArmaduraBarra[],
+  halfW: number,
+  halfH: number,
+  cover: number,
+  origem: { x: number; y: number } = { x: 0, y: 0 },
+): void => {
+  for (const b of barras) {
+    for (const pt of b.pontos) {
+      expect(halfW - Math.abs(pt[0] - origem.x)).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+      expect(halfH - Math.abs(pt[1] - origem.y)).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+    }
+  }
+};
+
+describe('armadura: validação, distribuição simétrica, pilar circular, matriz e arranque', () => {
+  it('valida e normaliza os novos campos de arranque (arranqueNivelId/arranqueDeslocamentoM/arranqueAlturaM)', () => {
+    const base: ArmaduraDef = { papel: 'arranque', bitolaMm: 10, quantidade: 4 };
+    expect(validarArmadura([base])).toEqual([]);
+    expect(validarArmadura([{ ...base, arranqueNivelId: 'lv_0', arranqueDeslocamentoM: 1.2 }])).toEqual([]);
+    expect(validarArmadura([{ ...base, arranqueNivelId: 'lv_1', arranqueDeslocamentoM: -1.2 }])).toEqual([]);
+    expect(validarArmadura([{ ...base, arranqueAlturaM: 0 }])).toEqual([]);
+    expect(validarArmadura([{ ...base, arranqueAlturaM: 0.8 }])).toEqual([]);
+    for (const arranqueNivelId of ['', '   ', 123 as never, 'x'.repeat(101)]) {
+      expect(validarArmadura([{ ...base, arranqueNivelId }]).join(' ')).toContain('arranqueNivelId');
+    }
+    for (const arranqueDeslocamentoM of [Number.NaN, Number.POSITIVE_INFINITY, -1000.1, 1000.1, '1' as never]) {
+      expect(validarArmadura([{ ...base, arranqueDeslocamentoM }]).join(' ')).toContain('arranqueDeslocamentoM');
+    }
+    for (const arranqueAlturaM of [Number.NaN, Number.POSITIVE_INFINITY, -0.01, 1000.1, '0.8' as never]) {
+      expect(validarArmadura([{ ...base, arranqueAlturaM }]).join(' ')).toContain('arranqueAlturaM');
+    }
+    const norm = normalizarArmadura([
+      { ...base, arranqueNivelId: 'lv_0', arranqueDeslocamentoM: 1.2, arranqueAlturaM: 0.8 },
+    ]);
+    expect(norm[0]).toMatchObject({ arranqueNivelId: 'lv_0', arranqueDeslocamentoM: 1.2, arranqueAlturaM: 0.8 });
+  });
+
+  it('projeto real: regras do pilar 20×40 incluem D Ø20 qtd 1 (ρ = 0) e geram todas as barras sem avisos', () => {
+    const p = createEmptyProject();
+    const regras: ArmaduraDef[] = [
+      { recobrimentoMm: 25, material: 'CA-50', papel: 'longitudinal', direcao: 'vertical', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+      { recobrimentoMm: 25, material: 'CA-50', papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, espacamentoCm: 15 },
+      { recobrimentoMm: 25, material: 'CA-50', papel: 'longitudinal', direcao: 'vertical', face: 'B', bitolaMm: 16, quantidade: 3 },
+      { recobrimentoMm: 25, material: 'CA-50', papel: 'longitudinal', direcao: 'vertical', face: 'C', bitolaMm: 16, quantidade: 1 },
+      { recobrimentoMm: 25, material: 'CA-50', papel: 'longitudinal', direcao: 'vertical', face: 'D', bitolaMm: 20, quantidade: 1 },
+    ];
+    const tipo = { ...p.columnTypes!['ct_conc_20x40']!, armadura: regras };
+    p.columnTypes!['ct_conc_20x40'] = tipo;
+    const col = { ...makeColumn({ id: 'cp', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    p.elements.cp = col;
+    const r = gerarArmaduraEstrutural(p, col, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    const estribos = r.barras.filter((b) => b.papel === 'estribo');
+    expect(longs.filter((b) => b.face === 'A' && b.bitolaMm === 12.5)).toHaveLength(3);
+    expect(longs.filter((b) => b.face === 'B' && b.bitolaMm === 16)).toHaveLength(3);
+    expect(longs.filter((b) => b.face === 'C' && b.bitolaMm === 16)).toHaveLength(1);
+    expect(longs.filter((b) => b.face === 'D' && b.bitolaMm === 20)).toHaveLength(1);
+    expect(estribos).toHaveLength(21);
+    expect(r.barras).toHaveLength(29);
+    for (const b of r.barras) {
+      conferirBarra(b);
+      for (const pt of b.pontos) {
+        expect(0.1 - Math.abs(pt[0])).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-6);
+        expect(0.2 - Math.abs(pt[1])).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-6);
+        expect(pt[2]).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-6);
+        expect(pt[2]).toBeLessThanOrEqual(3 - 0.025 - b.raioM! + 1e-6);
+      }
+    }
+    // A barra D Ø20 fica no meio da face D, no trecho reto onde não precisa do arco do canto.
+    const dBar = longs.find((b) => b.face === 'D')!;
+    const dPos = cruzarPlano(dBar.pontos, 2, 1.5);
+    expect(dPos[0]).toBeCloseTo(0, 9);
+    expect(dPos[1]).toBeCloseTo(0.2 - 0.025 - 0.005 - 0.02 / 2, 9);
+    // Sem sobreposição entre os longitudinais de regras/faces diferentes.
+    const pos = longs.map((b) => cruzarPlano(b.pontos, 2, 1.5));
+    for (let i = 0; i < longs.length; i++) {
+      for (let j = i + 1; j < longs.length; j++) {
+        expect(distanciaEntre(pos[i]!, pos[j]!)).toBeGreaterThan(longs[i]!.raioM! + longs[j]!.raioM! + 1e-4);
+      }
+    }
+  });
+
+  it('pilar retangular: ambas/faces/ausente distribuem 1..12 de forma simétrica e uniforme no contorno arredondado', () => {
+    const p = createEmptyProject();
+    const cover = 0.025;
+    const dEst = 0.008;
+    const dLong = 0.0125;
+    const rad = dLong / 2;
+    const radEst = dEst / 2;
+    const Rst = 2.5 * dEst;
+    const hx = 0.1 - cover - dEst - rad;
+    const hy = 0.2 - cover - dEst - rad;
+    const rho = Rst - radEst - rad;
+    const cx = hx - rho;
+    const cy = hy - rho;
+    for (let n = 1; n <= 12; n++) {
+      const tipo = {
+        ...p.columnTypes!['ct_conc_20x40']!,
+        armadura: [
+          { papel: 'longitudinal', bitolaMm: dLong * 1000, quantidade: n },
+          { papel: 'estribo', bitolaMm: dEst * 1000, espacamentoCm: 20 },
+        ] as ArmaduraDef[],
+      };
+      p.columnTypes!['ct_conc_20x40'] = tipo;
+      const col = { ...makeColumn({ id: 'cs', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+      const r = gerarArmaduraEstrutural(p, col, tipo);
+      expect(r.avisos, `n=${n}`).toEqual([]);
+      const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+      expect(longs).toHaveLength(n);
+      const pts = longs.map((b) => {
+        const q = cruzarPlano(b.pontos, 2, 1.5);
+        return { x: q[0], y: q[1] };
+      });
+      for (const b of longs) {
+        conferirBarra(b);
+        for (const pt of b.pontos) {
+          expect(0.1 - Math.abs(pt[0])).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+          expect(0.2 - Math.abs(pt[1])).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+        }
+      }
+      for (const q of pts) {
+        expect(dentroDoContornoArredondado(q.x, q.y, hx, hy, rho), `n=${n} pt=${q.x},${q.y}`).toBe(true);
+      }
+      // Sem colisão entre barras.
+      for (let i = 0; i < pts.length; i++) {
+        for (let j = i + 1; j < pts.length; j++) {
+          expect(Math.hypot(pts[i]!.x - pts[j]!.x, pts[i]!.y - pts[j]!.y)).toBeGreaterThan(dLong + 0.001);
+        }
+      }
+      if (n === 1) {
+        expect(pts[0]).toEqual({ x: 0, y: 0 });
+      } else if (n === 2) {
+        expect(pts.every((q) => Math.abs(q.y) < 1e-9)).toBe(true);
+        expect(Math.abs(pts[0]!.x)).toBeCloseTo(hx, 9);
+        expect(Math.abs(pts[1]!.x)).toBeCloseTo(hx, 9);
+      } else if (n === 4) {
+        const dx = cx + rho / Math.SQRT2;
+        const dy = cy + rho / Math.SQRT2;
+        for (const q of pts) {
+          expect(Math.abs(Math.abs(q.x) - dx)).toBeLessThan(1e-6);
+          expect(Math.abs(Math.abs(q.y) - dy)).toBeLessThan(1e-6);
+        }
+      } else {
+        // Reflexão em x sempre; em y para contagens pares (simetria do contorno em D2).
+        for (const q of pts) {
+          expect(existePonto(pts, -q.x, q.y), `n=${n} reflexo x`).toBe(true);
+          if (n % 2 === 0) expect(existePonto(pts, q.x, -q.y), `n=${n} reflexo y`).toBe(true);
+        }
+        // Contagens pares têm a mesma quantidade em faces opostas (classificando faces retas e cantos por quadrante).
+        if (n % 2 === 0) {
+          const esquerda = pts.filter((q) => q.x < -1e-6).length;
+          const direita = pts.filter((q) => q.x > 1e-6).length;
+          const topo = pts.filter((q) => q.y > 1e-6).length;
+          const base = pts.filter((q) => q.y < -1e-6).length;
+          expect(esquerda).toBe(direita);
+          expect(topo).toBe(base);
+        }
+      }
+      // `faces` e ausência de `face` seguem a mesma regra de perímetro.
+      for (const face of ['faces', undefined] as const) {
+        const tipoAlt = {
+          ...tipo,
+          armadura: [
+            { papel: 'longitudinal', bitolaMm: dLong * 1000, quantidade: n, ...(face ? { face } : {}) },
+            { papel: 'estribo', bitolaMm: dEst * 1000, espacamentoCm: 20 },
+          ] as ArmaduraDef[],
+        };
+        p.columnTypes!['ct_conc_20x40'] = tipoAlt;
+        const rAlt = gerarArmaduraEstrutural(p, col, tipoAlt);
+        expect(rAlt.avisos, `n=${n} face=${String(face)}`).toEqual([]);
+        expect(rAlt.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(n);
+      }
+    }
+    // Quadrado: contagem múltipla de 4 tem simetria de rotação de 90° (igualdade entre as 4 faces).
+    for (const n of [8, 12]) {
+      const tipoQ = {
+        ...p.columnTypes!['ct_conc_30x30']!,
+        armadura: [
+          { papel: 'longitudinal', bitolaMm: 12.5, quantidade: n },
+          { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 },
+        ] as ArmaduraDef[],
+      };
+      p.columnTypes!['ct_conc_30x30'] = tipoQ;
+      const colQ = { ...makeColumn({ id: 'cq', typeId: 'ct_conc_30x30', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+      const rq = gerarArmaduraEstrutural(p, colQ, tipoQ);
+      expect(rq.avisos).toEqual([]);
+      const pts = rq.barras
+        .filter((b) => b.papel === 'longitudinal')
+        .map((b) => {
+          const q = cruzarPlano(b.pontos, 2, 1.5);
+          return { x: q[0], y: q[1] };
+        });
+      expect(pts).toHaveLength(n);
+      for (const q of pts) expect(existePonto(pts, -q.y, q.x, 1e-6), `quadrado n=${n} rotação 90°`).toBe(true);
+    }
+  });
+
+  it('pilar: camadas 0/1/2 e camada além do raio de dobra (ρ<0) recuam face/cantos sem invadir o estribo', () => {
+    const p = createEmptyProject();
+    const cover = 0.025;
+    const dEst = 0.008;
+    const radEst = dEst / 2;
+    const Rst = 2.5 * dEst;
+    // Face A com 3 camadas explícitas de Ø10: Δ(camada1) = 10 + 10 = 20 mm > ρ = 11 mm; Δ(camada2) = 40 mm.
+    const tipo = {
+      ...p.columnTypes!['ct_conc_20x40']!,
+      armadura: [
+        { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 0 },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 1 },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 2 },
+        { papel: 'estribo', bitolaMm: dEst * 1000, espacamentoCm: 20 },
+      ] as ArmaduraDef[],
+    };
+    p.columnTypes!['ct_conc_20x40'] = tipo;
+    const col = { ...makeColumn({ id: 'cc', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    const r = gerarArmaduraEstrutural(p, col, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longs).toHaveLength(6);
+    const rhoBase = Rst - radEst - 0.005;
+    expect(rhoBase).toBeGreaterThan(0);
+    const deltas = [0, 0.01 + 0.01, 0.02 + 0.01 + 0.01];
+    for (let camada = 0; camada < 3; camada++) {
+      const barras = longs.filter((b) => b.camada === camada);
+      expect(barras).toHaveLength(2);
+      const hxE = 0.1 - cover - dEst - 0.005 - deltas[camada]!;
+      const hyE = 0.2 - cover - dEst - 0.005 - deltas[camada]!;
+      for (const b of barras) {
+        conferirBarra(b);
+        const q = cruzarPlano(b.pontos, 2, 1.5);
+        expect(Math.abs(q[0])).toBeCloseTo(hxE, 9);
+        expect(dentroDoContornoArredondado(q[0], q[1], hxE, hyE, rhoBase - deltas[camada]!)).toBe(true);
+      }
+    }
+    const pts = longs.map((b) => cruzarPlano(b.pontos, 2, 1.5));
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        expect(distanciaEntre(pts[i]!, pts[j]!)).toBeGreaterThan(longs[i]!.raioM! + longs[j]!.raioM! + 1e-4);
+      }
+    }
+    // Cantos: uma única camada explícita (não contígua) é colapsada para a primeira camada (Δ = 0), como documentado;
+    // o canto continua na diagonal interna do arco de dobra do estribo.
+    const tipoC = {
+      ...tipo,
+      armadura: [
+        { papel: 'longitudinal', face: 'cantos', bitolaMm: 12.5, quantidade: 4, camada: 1 },
+        { papel: 'estribo', bitolaMm: dEst * 1000, espacamentoCm: 20 },
+      ] as ArmaduraDef[],
+    };
+    p.columnTypes!['ct_conc_20x40'] = tipoC;
+    const rc = gerarArmaduraEstrutural(p, col, tipoC);
+    expect(rc.avisos).toEqual([]);
+    const cantos = rc.barras.filter((b) => b.papel === 'longitudinal');
+    expect(cantos).toHaveLength(4);
+    const hxC = 0.1 - cover - dEst - 0.0125 / 2;
+    const hyC = 0.2 - cover - dEst - 0.0125 / 2;
+    const rhoC = Rst - radEst - 0.0125 / 2;
+    const dxC = hxC - rhoC + rhoC / Math.SQRT2;
+    const dyC = hyC - rhoC + rhoC / Math.SQRT2;
+    for (const b of cantos) {
+      const q = cruzarPlano(b.pontos, 2, 1.5);
+      expect(Math.abs(Math.abs(q[0]) - dxC)).toBeLessThan(1e-6);
+      expect(Math.abs(Math.abs(q[1]) - dyC)).toBeLessThan(1e-6);
+    }
+  });
+
+  it('pilar circular: estribo circular real (raio largura/2 − cob − Øest/2), ganchos 135° sem cruzamento e longitinais envolvidos', () => {
+    const p = createEmptyProject();
+    const cover = 0.025;
+    const half = 0.15;
+    const dEst = 0.008;
+    const dLong = 0.0125;
+    const radEst = dEst / 2;
+    const radLong = dLong / 2;
+    const Rc = half - cover - radEst;
+    const rLong = half - cover - dEst - radLong;
+    const regras: ArmaduraDef[] = [
+      { papel: 'longitudinal', bitolaMm: 12.5, quantidade: 6, gancho: 135 },
+      { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 },
+    ];
+    const tipo = { ...p.columnTypes!['ct_round_30']!, armadura: regras };
+    p.columnTypes!['ct_round_30'] = tipo;
+    const col = { ...makeColumn({ id: 'crg', typeId: 'ct_round_30', levelId: 'lv_0', at: { x: 1, y: 2 }, height: 3, rotation: 0 }), order: 1 };
+    p.elements.crg = col;
+    const r = gerarArmaduraEstrutural(p, col, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    const estribos = r.barras.filter((b) => b.papel === 'estribo');
+    expect(longs).toHaveLength(6);
+    expect(estribos).toHaveLength(16);
+    for (const b of longs) {
+      conferirBarra(b);
+      expect(b.ganchos).toHaveLength(2);
+      expect(b.ganchos!.every((g) => g.anguloGraus === 135)).toBe(true);
+      for (const pt of b.pontos) {
+        const raio = Math.hypot(pt[0] - 1, pt[1] - 2);
+        // Superfície da barra dentro do círculo com cobrimento: raio + raio da barra <= R − cob.
+        expect(raio + b.raioM!).toBeLessThanOrEqual(half - cover + 1e-6);
+        expect(pt[2]).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+        expect(pt[2]).toBeLessThanOrEqual(3 - cover - b.raioM! + 1e-6);
+      }
+      const meio = cruzarPlano(b.pontos, 2, 1.5);
+      expect(Math.hypot(meio[0] - 1, meio[1] - 2)).toBeCloseTo(rLong, 3);
+    }
+    const posLong = longs.map((b) => {
+      const q = cruzarPlano(b.pontos, 2, 1.5);
+      return { x: q[0] - 1, y: q[1] - 2 };
+    });
+    for (const est of estribos) {
+      conferirBarra(est);
+      expect(est.ganchos).toHaveLength(2);
+      for (const g of est.ganchos!) {
+        expect(g.anguloGraus).toBe(135);
+        expect(g.comprimentoRetoM).toBeCloseTo(5 * dEst, 9);
+        expect(g.raioDobraM).toBeCloseTo(2.5 * dEst, 9);
+      }
+      const z = est.pontos[0]![2];
+      for (const pt of est.pontos) expect(pt[2]).toBeCloseTo(z, 12);
+      expect(z).toBeGreaterThanOrEqual(cover + radEst - 1e-6);
+      expect(z).toBeLessThanOrEqual(3 - cover - radEst + 1e-6);
+      const raios = est.pontos.map((q) => Math.hypot(q[0] - 1, q[1] - 2));
+      // Todos os pontos (arco e ganchos) dentro do concreto; o anel principal exatamente no raio Rc.
+      expect(Math.max(...raios)).toBeCloseTo(Rc, 9);
+      expect(raios.every((q) => q <= Rc + 1e-9)).toBe(true);
+      expect(raios.filter((q) => Math.abs(q - Rc) < 1e-9).length).toBeGreaterThan(16);
+      expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc);
+      // Ganchos coerentes: nenhum cruzamento próprio na projeção horizontal (trechos não adjacentes).
+      const segs = est.pontos.map((q, i) => ({ i, x: q[0] - 1, y: q[1] - 2 }));
+      for (let i = 1; i < segs.length; i++) {
+        const a = segs[i - 1]!;
+        const b = segs[i]!;
+        for (let j = i + 2; j < segs.length; j++) {
+          const c = segs[j - 1]!;
+          const d = segs[j]!;
+          expect(segmentosCruzam2D([a.x, a.y], [b.x, b.y], [c.x, c.y], [d.x, d.y])).toBe(false);
+        }
+        // A barra é anterior ao: nenhum segmento deve cruzar o primeiro/último por fechamento indevido.
+      }
+      // Envolve todos os longitudinais: o centro de cada barra fica dentro do raio do estribo.
+      for (const q of posLong) {
+        expect(Math.hypot(q.x, q.y)).toBeCloseTo(rLong, 6);
+        expect(Math.hypot(q.x, q.y) + radLong).toBeLessThanOrEqual(Rc + 1e-6);
+      }
+    }
+    // Contagens 1/2/3/4/6/8 e ganchos 90/135/180 no pilar circular continuam válidos e sem avisos.
+    for (const n of [1, 2, 3, 4, 6, 8]) {
+      for (const gancho of [90, 135, 180] as const) {
+        const t = {
+          ...tipo,
+          armadura: [
+            { papel: 'longitudinal', bitolaMm: 12.5, quantidade: n },
+            { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20, gancho },
+          ] as ArmaduraDef[],
+        };
+        p.columnTypes!['ct_round_30'] = t;
+        const rt = gerarArmaduraEstrutural(p, col, t);
+        expect(rt.avisos, `round n=${n} gancho=${gancho}`).toEqual([]);
+        expect(rt.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(n);
+        const est = rt.barras.filter((b) => b.papel === 'estribo');
+        expect(est.length).toBeGreaterThan(0);
+        for (const b of est) {
+          conferirBarra(b);
+          expect(b.ganchos).toHaveLength(2);
+          expect(b.ganchos![0]!.anguloGraus).toBe(gancho);
+          for (const pt of b.pontos) {
+            expect(Math.hypot(pt[0] - 1, pt[1] - 2)).toBeLessThanOrEqual(Rc + 1e-9);
+          }
+        }
+      }
+    }
+  });
+
+  it('matriz de disposições: faces combinadas, ambas/faces, camadas, bitolas mistas, viga e sapata', () => {
+    // --- Pilares retangulares ---
+    const casoPilar = (
+      nome: string,
+      regras: ArmaduraDef[],
+      tipoBase: 'ct_conc_20x40' | 'ct_conc_30x30' = 'ct_conc_20x40',
+    ): ArmaduraGerada => {
+      const p = createEmptyProject();
+      const base = p.columnTypes![tipoBase]!;
+      const tipo = { ...base, armadura: regras };
+      p.columnTypes![tipoBase] = tipo;
+      const col = { ...makeColumn({ id: 'cm', typeId: tipoBase, levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+      const r = gerarArmaduraEstrutural(p, col, tipo);
+      expect(r.avisos, nome).toEqual([]);
+      for (const b of r.barras) conferirBarra(b);
+      conferirCoberturaPontos(r.barras, base.width / 2, base.depth / 2, 0.025);
+      return r;
+    };
+    const estribo5: ArmaduraDef = { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 };
+    const estribo8: ArmaduraDef = { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 };
+    // Faces A/B/C/D com bitolas mistas e quantidades 1/2/3.
+    const rFaces = casoPilar('faces combinadas', [
+      { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+      { papel: 'longitudinal', face: 'B', bitolaMm: 16, quantidade: 2 },
+      { papel: 'longitudinal', face: 'C', bitolaMm: 10, quantidade: 1 },
+      { papel: 'longitudinal', face: 'D', bitolaMm: 20, quantidade: 1 },
+      estribo5,
+    ]);
+    expect(rFaces.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(7);
+    // `ambas`, `faces`, ausente e cantos.
+    for (const [nome, face, qtd] of [
+      ['ambas 6', 'ambas', 6],
+      ['faces 8', 'faces', 8],
+      ['ausente 4', undefined, 4],
+      ['cantos 4', 'cantos', 4],
+    ] as const) {
+      const r = casoPilar(nome, [
+        { papel: 'longitudinal', bitolaMm: 12.5, quantidade: qtd, ...(face ? { face } : {}) },
+        estribo8,
+      ]);
+      expect(r.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(qtd);
+    }
+    // Camadas explícitas 0/1/2 em face e em perímetro (ambas) com barras distintas.
+    const rCamadasFace = casoPilar('camadas face', [
+      { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 0 },
+      { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 1 },
+      { papel: 'longitudinal', face: 'A', bitolaMm: 10, quantidade: 2, camada: 2 },
+      estribo8,
+    ]);
+    expect(new Set(rCamadasFace.barras.filter((b) => b.papel === 'longitudinal').map((b) => b.camada))).toEqual(
+      new Set([0, 1, 2]),
+    );
+    const rCamadasPerim = casoPilar('camadas perímetro', [
+      { papel: 'longitudinal', bitolaMm: 8, quantidade: 8, camada: 0 },
+      { papel: 'longitudinal', bitolaMm: 8, quantidade: 4, camada: 1 },
+      estribo8,
+    ]);
+    const longsPerim = rCamadasPerim.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longsPerim.filter((b) => b.camada === 0)).toHaveLength(8);
+    expect(longsPerim.filter((b) => b.camada === 1)).toHaveLength(4);
+    const posPerim = longsPerim.map((b) => cruzarPlano(b.pontos, 2, 1.5));
+    for (let i = 0; i < posPerim.length; i++) {
+      for (let j = i + 1; j < posPerim.length; j++) {
+        expect(distanciaEntre(posPerim[i]!, posPerim[j]!)).toBeGreaterThan(
+          longsPerim[i]!.raioM! + longsPerim[j]!.raioM! + 1e-4,
+        );
+      }
+    }
+
+    // --- Vigas ---
+    const casoViga = (nome: string, regras: ArmaduraDef[]): ArmaduraGerada => {
+      const p = createEmptyProject();
+      const base = p.beamTypes!['bt_conc_15x40']!;
+      const tipo = { ...base, armadura: regras };
+      p.beamTypes!['bt_conc_15x40'] = tipo;
+      const beam = { ...makeBeam({ id: 'bm', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 } }), order: 1 };
+      const r = gerarArmaduraEstrutural(p, beam, tipo);
+      expect(r.avisos, nome).toEqual([]);
+      for (const b of r.barras) {
+        conferirBarra(b);
+        if (b.papel === 'estribo') continue;
+        const q = cruzarPlano(b.pontos, 0, 2);
+        expect(0.075 - Math.abs(q[1])).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-5);
+        expect(q[2] + 0.4).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-5);
+        expect(-q[2]).toBeGreaterThanOrEqual(0.025 + b.raioM! - 1e-5);
+      }
+      return r;
+    };
+    const vigaEstribo: ArmaduraDef = { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 };
+    const rVInf = casoViga('viga inferior', [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2 },
+      vigaEstribo,
+    ]);
+    expect(rVInf.barras.filter((b) => b.papel === 'longitudinal' && b.face === 'inferior')).toHaveLength(2);
+    const rVSup = casoViga('viga superior', [
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 12.5, quantidade: 2 },
+      vigaEstribo,
+    ]);
+    expect(rVSup.barras.filter((b) => b.papel === 'longitudinal' && b.face === 'superior')).toHaveLength(2);
+    const rVAmbas = casoViga('viga ambas', [
+      { papel: 'longitudinal', face: 'ambas', bitolaMm: 12.5, quantidade: 2 },
+      vigaEstribo,
+    ]);
+    expect(rVAmbas.barras.filter((b) => b.papel === 'longitudinal' && b.face === 'inferior')).toHaveLength(2);
+    expect(rVAmbas.barras.filter((b) => b.papel === 'longitudinal' && b.face === 'superior')).toHaveLength(2);
+    const rVCamadas = casoViga('viga camadas', [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 10, quantidade: 2, camada: 0 },
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 10, quantidade: 2, camada: 1 },
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 10, quantidade: 2, camada: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 10, quantidade: 2, camada: 0 },
+      vigaEstribo,
+    ]);
+    const infVC = rVCamadas.barras.filter((b) => b.papel === 'longitudinal' && b.face === 'inferior');
+    expect(infVC).toHaveLength(6);
+    expect(new Set(infVC.map((b) => b.camada))).toEqual(new Set([0, 1, 2]));
+    const rVPele = casoViga('viga pele laterais', [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 12.5, quantidade: 2 },
+      vigaEstribo,
+      { papel: 'pele', bitolaMm: 6, espacamentoCm: 15, face: 'laterais' },
+    ]);
+    expect(rVPele.barras.filter((b) => b.papel === 'pele' && b.face === 'lateralA').length).toBeGreaterThan(0);
+    expect(rVPele.barras.filter((b) => b.papel === 'pele' && b.face === 'lateralB').length).toBeGreaterThan(0);
+    const rVPeleA = casoViga('viga pele lateralA', [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 12.5, quantidade: 2 },
+      vigaEstribo,
+      { papel: 'pele', bitolaMm: 6, espacamentoCm: 15, face: 'lateralA' },
+    ]);
+    expect(rVPeleA.barras.filter((b) => b.papel === 'pele')).toHaveLength(3);
+    expect(rVPeleA.barras.every((b) => b.papel !== 'pele' || b.face === 'lateralA')).toBe(true);
+
+    // --- Sapata (malha inferior/superior + borda + arranque) ---
+    const p = createEmptyProject();
+    const ftBase = p.footingTypes!['ft_iso_100x100']!;
+    const ft = {
+      ...ftBase,
+      armadura: [
+        { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 20 },
+        { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 20 },
+        { papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 20 },
+        { papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 20 },
+        { papel: 'borda', face: 'ambas', bitolaMm: 8 },
+        { papel: 'arranque', bitolaMm: 10, quantidade: 4 },
+      ] as ArmaduraDef[],
+    };
+    p.footingTypes!['ft_iso_100x100'] = ft;
+    const col = { ...makeColumn({ id: 'csf', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    const foot = { ...makeFooting({ id: 'fsf', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, columnId: 'csf' }), order: 2 };
+    p.elements.csf = col;
+    p.elements.fsf = foot;
+    const rSap = gerarArmaduraEstrutural(p, foot, ft);
+    expect(rSap.avisos).toEqual([]);
+    for (const b of rSap.barras) conferirBarra(b);
+    expect(rSap.barras.filter((b) => b.papel === 'malha' && b.face === 'inferior')).toHaveLength(12);
+    expect(rSap.barras.filter((b) => b.papel === 'malha' && b.face === 'superior')).toHaveLength(12);
+    expect(rSap.barras.filter((b) => b.papel === 'borda' && b.face === 'inferior')).toHaveLength(4);
+    expect(rSap.barras.filter((b) => b.papel === 'borda' && b.face === 'superior')).toHaveLength(4);
+    expect(rSap.barras.filter((b) => b.papel === 'arranque')).toHaveLength(4);
+  });
+
+  it('sapata: malha superior (camada/cobrimento) + malha inferior + borda perimetral funcionam juntas', () => {
+    const p = createEmptyProject();
+    const cover = 0.025;
+    const rad10 = 0.005;
+    const rad8 = 0.004;
+    const tipo = {
+      ...p.footingTypes!['ft_iso_100x100']!,
+      armadura: [
+        { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 },
+        { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 },
+        // Face superior: camada explícita (y = 0 mais externa; x = 1 interna) com X/Y distintos.
+        { papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 15, camada: 1 },
+        { papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 15, camada: 0 },
+        { papel: 'borda', face: 'ambas', bitolaMm: 8 },
+        { papel: 'arranque', bitolaMm: 10, quantidade: 4 },
+      ] as ArmaduraDef[],
+    };
+    p.footingTypes!['ft_iso_100x100'] = tipo;
+    const col = { ...makeColumn({ id: 'cbs', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    const foot = { ...makeFooting({ id: 'fbs', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, columnId: 'cbs' }), order: 2 };
+    p.elements.cbs = col;
+    p.elements.fbs = foot;
+    const r = gerarArmaduraEstrutural(p, foot, tipo);
+    expect(r.avisos).toEqual([]);
+    for (const b of r.barras) conferirBarra(b);
+    const malha = r.barras.filter((b) => b.papel === 'malha');
+    const inf = malha.filter((b) => b.face === 'inferior');
+    const sup = malha.filter((b) => b.face === 'superior');
+    expect(inf).toHaveLength(16);
+    expect(sup).toHaveLength(16);
+    const isX = (b: ArmaduraBarra): boolean => Math.abs(b.pontos[0]![0] - b.pontos[1]![0]) > 0.5;
+    for (const b of inf) {
+      // Inferior: X externo em z0 + 0,025 + 0,005 = −0,37; Y interno em −0,36.
+      const zEsperado = -0.4 + cover + (isX(b) ? rad10 : 0.01 + rad10);
+      expect(b.pontos[0]![2]).toBeCloseTo(zEsperado, 9);
+      expect(b.camada).toBe(isX(b) ? 0 : 1);
+    }
+    for (const b of sup) {
+      // Superior: Y na camada 0 (z1 − 0,030 = −0,03); X na camada 1 (z1 − 0,040 = −0,04).
+      const zEsperado = isX(b) ? -cover - 0.01 - rad10 : -cover - rad10;
+      expect(b.pontos[0]![2]).toBeCloseTo(zEsperado, 9);
+      expect(b.camada).toBe(isX(b) ? 1 : 0);
+    }
+    for (const b of r.barras.filter((x) => x.papel === 'malha' || x.papel === 'borda')) {
+      for (const pt of b.pontos) {
+        expect(pt[2] + 0.4).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+        expect(-pt[2]).toBeGreaterThanOrEqual(cover + b.raioM! - 1e-6);
+      }
+    }
+    // Borda perimetral: 4 segmentos por face (inferior e superior), recuados `cob + raio` do contorno e aparados.
+    const borda = r.barras.filter((b) => b.papel === 'borda');
+    expect(borda).toHaveLength(8);
+    const inset = cover + rad8;
+    for (const b of borda) {
+      expect(b.pontos).toHaveLength(2);
+      const [pA, pB] = [b.pontos[0]!, b.pontos[1]!];
+      expect(pA[2]).toBeCloseTo(pB[2], 12);
+      const zEsperado = b.face === 'superior' ? -inset : -0.4 + inset;
+      expect(pA[2]).toBeCloseTo(zEsperado, 9);
+      const dx = Math.abs(pB[0] - pA[0]);
+      const dy = Math.abs(pB[1] - pA[1]);
+      expect(Math.min(dx, dy)).toBeLessThan(1e-9);
+      expect(Math.max(dx, dy)).toBeCloseTo(1 - 2 * inset, 9);
+      expect(Math.abs(Math.max(Math.abs(pA[0]), Math.abs(pB[0])))).toBeLessThanOrEqual(0.5 - inset + 1e-9);
+      expect(Math.abs(Math.max(Math.abs(pA[1]), Math.abs(pB[1])))).toBeLessThanOrEqual(0.5 - inset + 1e-9);
+    }
+    // O arranque continua apoiado na malha INFERIOR (topo em z = −0,355), não na superior.
+    const arranques = r.barras.filter((b) => b.papel === 'arranque');
+    expect(arranques).toHaveLength(4);
+    const topoMalhaInferior = -0.4 + cover + rad10 + rad10 + 0.01;
+    for (const b of arranques) {
+      expect(b.pontos[0]![2] - b.raioM!).toBeGreaterThanOrEqual(topoMalhaInferior - 1e-9);
+      expect(b.ganchos).toHaveLength(1);
+      expect(b.ganchos![0]!.anguloGraus).toBe(90);
+    }
+  });
+
+  it('sapata: arranque por nível+deslocamento, altura fixa, legado, nível inexistente e altura insuficiente', () => {
+    const baseArmadura = (extra: Partial<ArmaduraDef>): ArmaduraDef[] => [
+      { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 20 },
+      { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 20 },
+      { papel: 'arranque', bitolaMm: 10, quantidade: 4, ...extra },
+    ];
+    const montar = (extra: Partial<ArmaduraDef>, colHeight = 2) => {
+      const p = createEmptyProject();
+      const tipo = { ...p.footingTypes!['ft_iso_100x100']!, armadura: baseArmadura(extra) };
+      p.footingTypes!['ft_iso_100x100'] = tipo;
+      const col = { ...makeColumn({ id: 'ca', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: colHeight }), order: 1 };
+      const foot = { ...makeFooting({ id: 'fa', typeId: 'ft_iso_100x100', levelId: 'lv_0', at: { x: 0, y: 0 }, columnId: 'ca' }), order: 2 };
+      p.elements.ca = col;
+      p.elements.fa = foot;
+      const r = gerarArmaduraEstrutural(p, foot, tipo);
+      const arranques = r.barras.filter((b) => b.papel === 'arranque');
+      const malha = r.barras.filter((b) => b.papel === 'malha');
+      return { p, r, arranques, malha };
+    };
+    const cover = 0.025;
+    const rad = 0.005;
+    const topoMalha = -0.4 + cover + 0.005 + 0.005 + 0.01; // topo da camada Y inferior = −0,355
+
+    // Legado: topo do pilar (altura 2 -> 2 − cob − raio).
+    const legado = montar({});
+    expect(legado.r.avisos).toEqual([]);
+    expect(legado.arranques).toHaveLength(4);
+    for (const b of legado.arranques) {
+      expect(b.pontos[b.pontos.length - 1]![2]).toBeCloseTo(2 - cover - rad, 9);
+      expect(b.pontos[0]![2] - b.raioM!).toBeGreaterThanOrEqual(topoMalha - 1e-9);
+      expect(b.ganchos).toHaveLength(1);
+      expect(b.ganchos![0]!.anguloGraus).toBe(90);
+      expect(b.pontos.length).toBeGreaterThan(4);
+    }
+
+    // Nível lv_0 (elevação 0) + deslocamento 1,2 m -> topo do concreto em 1,2; extremidade em 1,2 − cob − raio.
+    const nivel0 = montar({ arranqueNivelId: 'lv_0', arranqueDeslocamentoM: 1.2 });
+    expect(nivel0.r.avisos).toEqual([]);
+    expect(nivel0.arranques).toHaveLength(4);
+    for (const b of nivel0.arranques) {
+      expect(b.pontos[b.pontos.length - 1]![2]).toBeCloseTo(1.2 - cover - rad, 9);
+      expect(b.pontos[0]![2] - b.raioM!).toBeGreaterThanOrEqual(topoMalha - 1e-9);
+      expect(b.ganchos).toHaveLength(1);
+      expect(b.ganchos![0]!.anguloGraus).toBe(90);
+    }
+
+    // Nível lv_1 (elevação 3) sem deslocamento -> 3 − cob − raio (independente da altura do pilar).
+    const nivel1 = montar({ arranqueNivelId: 'lv_1' });
+    expect(nivel1.r.avisos).toEqual([]);
+    for (const b of nivel1.arranques) {
+      expect(b.pontos[b.pontos.length - 1]![2]).toBeCloseTo(3 - cover - rad, 9);
+    }
+
+    // Altura fixa: 0,8 m acima do topo da sapata (span.z1 = 0) -> 0,8 − cob − raio.
+    const altura = montar({ arranqueAlturaM: 0.8 });
+    expect(altura.r.avisos).toEqual([]);
+    expect(altura.arranques).toHaveLength(4);
+    for (const b of altura.arranques) {
+      expect(b.pontos[b.pontos.length - 1]![2]).toBeCloseTo(0.8 - cover - rad, 9);
+      expect(b.pontos[0]![2] - b.raioM!).toBeGreaterThanOrEqual(topoMalha - 1e-9);
+    }
+
+    // Nível inexistente: avisa e cai no comportamento legado (topo do pilar).
+    const inexistente = montar({ arranqueNivelId: 'lv_nao_existe' });
+    expect(inexistente.r.avisos.join(' ')).toMatch(/nível "lv_nao_existe".*não encontrado/);
+    expect(inexistente.arranques).toHaveLength(4);
+    for (const b of inexistente.arranques) {
+      expect(b.pontos[b.pontos.length - 1]![2]).toBeCloseTo(2 - cover - rad, 9);
+    }
+
+    // Destino abaixo/base da malha (zEnd <= zFoot): avisa e ignora a regra de arranque.
+    const insuficiente = montar({ arranqueNivelId: 'lv_0', arranqueDeslocamentoM: -0.4 });
+    expect(insuficiente.r.avisos.join(' ')).toMatch(/altura insuficiente para o arranque/);
+    expect(insuficiente.arranques).toEqual([]);
+    // As malhas continuam geradas (inferior X/Y: 6 × 2 = 12 barras).
+    expect(insuficiente.malha).toHaveLength(12);
   });
 });

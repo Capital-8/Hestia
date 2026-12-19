@@ -1,34 +1,158 @@
 /* eslint-disable max-lines -- prévia SVG interativa e miniaturas dos modelos prontos no mesmo módulo. */
 import type { KeyboardEvent as ReactKeyboardEvent, ReactElement } from 'react';
-import type { ArmaduraDef, ArmaduraFace, ArmaduraPapel } from '@hestia/model';
-import { useT } from '../editor/i18n.ts';
+import {
+  ARMADURA_PADROES,
+  raioDobraCentroM,
+  type ArmaduraDef,
+  type ArmaduraDirecao,
+  type ArmaduraFace,
+  type ArmaduraPapel,
+} from '@hestia/model';
+import { useT, type Dict } from '../editor/i18n.ts';
 import { Botao } from './kit/index.ts';
 import type { TipoArmaduraUI } from './SecaoArmadura.tsx';
 
-interface ArmaduraPreviaProps {
-  tipo: TipoArmaduraUI;
-  regras: readonly ArmaduraDef[];
-  selecionada: number;
-  resumos?: readonly string[];
-  disabled?: boolean;
-  onSelecionar: (indice: number) => void;
-  onFace: (indice: number, face: ArmaduraFace) => void;
-  onCamada?: (indice: number, camada: number) => void;
+/** Geometria real do tipo em edição (m). Sem ela, a prévia usa proporções didáticas de fallback. */
+export interface GeometriaPreviaArmadura {
+  /** Forma da seção do pilar (`round` = circular). */
+  shape?: string;
+  widthM?: number;
+  depthM?: number;
+  thicknessM?: number;
+  lengthM?: number;
+  heightM?: number;
 }
 
-/** Faces oferecidas para a regra conforme o elemento e o papel (pilar: 4 faces + cantos + perímetro; viga: pele nas laterais). */
+/** Nível do projeto para representar o término do arranque por nível + deslocamento. */
+export interface NivelPreviaArmadura {
+  id: string;
+  name: string;
+  elevation?: number;
+}
+
+export type ModoTerminoArranque = 'legado' | 'nivel' | 'altura';
+export type ValorGanchoUI = '' | '0' | '90' | '135' | '180';
+
+export interface EspecArmaduraUI {
+  /** Direções aceitas pelo gerador para tipo+papel (vazio = direção omitida; 1 = direção fixa). */
+  direcoes: readonly ArmaduraDirecao[];
+  faces: readonly ArmaduraFace[];
+  /** Valores de gancho oferecidos (vazio = gancho não se aplica/é ignorado). */
+  ganchos: readonly ValorGanchoUI[];
+  camada: boolean;
+  folga: boolean;
+  distribuicao: boolean;
+  terminoArranque: boolean;
+}
+
+const GANCHOS_COMPLETOS: readonly ValorGanchoUI[] = ['', '0', '90', '135', '180'];
+const spec = (s: Partial<EspecArmaduraUI>): EspecArmaduraUI => ({
+  direcoes: [],
+  faces: [],
+  ganchos: [],
+  camada: false,
+  folga: false,
+  distribuicao: true,
+  terminoArranque: false,
+  ...s,
+});
+const SPEC_FALLBACK = spec({});
+
+const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, EspecArmaduraUI>>> = {
+  column: {
+    longitudinal: spec({
+      direcoes: ['vertical'],
+      faces: ['A', 'B', 'C', 'D', 'cantos', 'ambas'],
+      ganchos: GANCHOS_COMPLETOS,
+      camada: true,
+      folga: true,
+    }),
+    estribo: spec({ direcoes: ['horizontal'], ganchos: GANCHOS_COMPLETOS }),
+  },
+  beam: {
+    longitudinal: spec({
+      direcoes: ['axial'],
+      faces: ['superior', 'inferior', 'ambas'],
+      ganchos: GANCHOS_COMPLETOS,
+      camada: true,
+      folga: true,
+    }),
+    estribo: spec({ direcoes: ['transversal'], ganchos: GANCHOS_COMPLETOS }),
+    pele: spec({
+      direcoes: ['vertical'],
+      faces: ['laterais', 'lateralA', 'lateralB'],
+      camada: true,
+      folga: true,
+    }),
+  },
+  footing: {
+    malha: spec({
+      direcoes: ['x', 'y'],
+      faces: ['inferior', 'superior', 'ambas'],
+      camada: true,
+    }),
+    arranque: spec({
+      direcoes: ['vertical'],
+      ganchos: ['', '0'],
+      terminoArranque: true,
+    }),
+    borda: spec({
+      faces: ['inferior', 'superior', 'ambas'],
+      distribuicao: false,
+    }),
+  },
+  wall: {
+    malha: spec({
+      direcoes: ['vertical', 'horizontal'],
+      faces: ['A', 'B', 'ambas', 'faces'],
+      ganchos: GANCHOS_COMPLETOS,
+      camada: true,
+    }),
+    conector: spec({ direcoes: ['normal'], ganchos: ['', '0', '90'] }),
+    borda: spec({
+      direcoes: ['vertical'],
+      faces: ['A', 'B', 'ambas', 'faces'],
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: false,
+    }),
+    abertura: spec({
+      direcoes: ['vertical'],
+      faces: ['A', 'B', 'ambas', 'faces'],
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: false,
+    }),
+  },
+  floor: {
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], camada: true }),
+    borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
+  },
+  slab: {
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], camada: true }),
+    borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
+  },
+};
+
+/** Papéis aceitos por tipo, na ordem de exibição (lista e desenho). */
+export const PAPEIS_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraPapel[]> = {
+  column: ['longitudinal', 'estribo'],
+  beam: ['longitudinal', 'estribo', 'pele'],
+  footing: ['malha', 'arranque', 'borda'],
+  wall: ['malha', 'conector', 'borda', 'abertura'],
+  floor: ['malha', 'borda'],
+  slab: ['malha', 'borda'],
+};
+
+/** Especificação contextual de opções para tipo+papel (sem opções inertes). */
+export function especificacaoPapel(tipo: TipoArmaduraUI, papel: ArmaduraPapel): EspecArmaduraUI {
+  return ESPEC_POR_TIPO[tipo]?.[papel] ?? SPEC_FALLBACK;
+}
+
+/** Faces oferecidas para a regra conforme o elemento e o papel (vazio quando a face é inerte). */
 export function facesDaRegra(tipo: TipoArmaduraUI, papel: ArmaduraPapel): readonly ArmaduraFace[] {
-  if (tipo === 'column') return ['A', 'B', 'C', 'D', 'cantos', 'ambas'];
-  if (tipo === 'beam') {
-    if (papel === 'pele') return ['laterais', 'lateralA', 'lateralB'];
-    return ['superior', 'inferior', 'ambas'];
-  }
-  if (tipo === 'wall') return ['A', 'B', 'ambas', 'faces'];
-  if (tipo === 'footing' || tipo === 'floor' || tipo === 'slab') return ['inferior', 'superior', 'ambas'];
-  return ['ambas', 'faces'];
+  return especificacaoPapel(tipo, papel).faces;
 }
 
-const ROTULO_FACE: Record<ArmaduraFace, string> = {
+const ROTULO_FACE: Record<ArmaduraFace, keyof Dict> = {
   A: 'arm_face_A',
   B: 'arm_face_B',
   C: 'arm_face_C',
@@ -43,37 +167,320 @@ const ROTULO_FACE: Record<ArmaduraFace, string> = {
   laterais: 'arm_face_laterais',
 };
 
+/** Rótulo contextual da face (no pilar, `ambas` = todas as faces/perímetro). */
+export function rotuloFaceDaRegra(
+  t: (key: keyof Dict) => string,
+  tipo: TipoArmaduraUI,
+  face: ArmaduraFace,
+): string {
+  if (tipo === 'column' && face === 'ambas') return t('arm_face_ambas_perimetro');
+  return t(ROTULO_FACE[face]);
+}
+
+/** Valor de gancho exposto pela UI ('' = automático; '0' = reta). */
+export function valorGanchoUI(v: ArmaduraDef['gancho']): ValorGanchoUI {
+  if (v === undefined || v === null) return '';
+  if (typeof v === 'number') {
+    if (v === 0) return '0';
+    if (v === 90 || v === 135 || v === 180) return String(v) as ValorGanchoUI;
+    return '';
+  }
+  const s = String(v).trim().toLowerCase().replace(/°|graus?$/g, '');
+  if (s === '' || s === '0' || s === 'reta' || s === 'nenhum' || s === 'nenhuma') return '0';
+  if (s === '90' || s === '135' || s === '180') return s as ValorGanchoUI;
+  return '';
+}
+
+export function modoTerminoArranque(
+  regra: Pick<ArmaduraDef, 'arranqueNivelId' | 'arranqueAlturaM'>,
+): ModoTerminoArranque {
+  if (typeof regra.arranqueNivelId === 'string' && regra.arranqueNivelId.trim() !== '') return 'nivel';
+  if (typeof regra.arranqueAlturaM === 'number' && Number.isFinite(regra.arranqueAlturaM)) return 'altura';
+  return 'legado';
+}
+
+const positive = (v: number | undefined): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : 0);
 const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
-const qtyDe = (r: ArmaduraDef, fallback: number): number => {
-  if (typeof r.quantidade === 'number' && Number.isFinite(r.quantidade)) return clamp(Math.round(r.quantidade), 1, 12);
+const coverM = (r: ArmaduraDef): number => Math.max(0, (r.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm) / 1000);
+const bitolaM = (r: ArmaduraDef): number => Math.max(0.001, r.bitolaMm / 1000);
+const materialDe = (r: ArmaduraDef): string => (r.material ?? ARMADURA_PADROES.material).trim() || ARMADURA_PADROES.material;
+
+function anguloGanchoPreview(v: ArmaduraDef['gancho'], padrao: number): number {
+  if (v === undefined || v === null) return padrao;
+  const ui = valorGanchoUI(v);
+  if (ui === '0') return 0;
+  if (ui === '') return padrao;
+  return Number(ui);
+}
+
+function qtyDe(r: ArmaduraDef, fallback: number, max = 60): number {
+  if (typeof r.quantidade === 'number' && Number.isFinite(r.quantidade)) return clamp(Math.round(r.quantidade), 1, max);
   return fallback;
-};
+}
+
 const nPorEspacamento = (r: ArmaduraDef, vaoM: number, min = 2, max = 9): number => {
   if (typeof r.quantidade === 'number' && Number.isFinite(r.quantidade)) return clamp(Math.round(r.quantidade), 1, max);
   const sp = typeof r.espacamentoCm === 'number' && r.espacamentoCm > 0 ? r.espacamentoCm / 100 : 0.15;
   return clamp(Math.round(vaoM / Math.max(0.01, sp)) + 1, min, max);
 };
 
-function pontosPerimetro(x: number, y: number, w: number, h: number, count: number): Array<{ x: number; y: number }> {
-  const n = Math.max(1, count);
-  if (n === 1) return [{ x: x + w / 2, y: y + h / 2 }];
-  const per = 2 * (w + h);
-  const out: Array<{ x: number; y: number }> = [];
-  for (let i = 0; i < n; i++) {
-    let d = (per * i) / n;
-    if (d <= w) out.push({ x: x + d, y });
-    else if ((d -= w) <= h) out.push({ x: x + w, y: y + d });
-    else if ((d -= h) <= w) out.push({ x: x + w - d, y: y + h });
-    else {
-      d -= w;
-      out.push({ x, y: y + h - d });
+function pontosCirculo(raio: number, count: number, fase = Math.PI / 4): Array<{ x: number; y: number }> {
+  if (count <= 0) return [];
+  if (count === 1) return [{ x: 0, y: 0 }];
+  return Array.from({ length: count }, (_, i) => {
+    const a = fase + (2 * Math.PI * i) / count;
+    return { x: raio * Math.cos(a), y: raio * Math.sin(a) };
+  });
+}
+
+interface CamadaPrev {
+  camada: number;
+  delta: number;
+}
+
+/** Espelha o planejamento real de camadas do modelo (delta = espessura das camadas anteriores + folga). */
+function planejarCamadasPrev(
+  regras: readonly ArmaduraDef[],
+  indices: readonly number[],
+  facesDe: (regra: ArmaduraDef) => readonly string[],
+): Map<string, CamadaPrev> {
+  const out = new Map<string, CamadaPrev>();
+  const todasFaces = new Set<string>();
+  for (const ri of indices) for (const f of facesDe(regras[ri]!)) todasFaces.add(f);
+  for (const faceKey of todasFaces) {
+    const entradas = indices.filter((ri) => facesDe(regras[ri]!).includes(faceKey));
+    if (entradas.length === 0) continue;
+    const atribuidas = new Map<number, number>();
+    const usadas = new Set<number>();
+    for (const ri of entradas) {
+      const c = regras[ri]!.camada;
+      if (c !== undefined) {
+        atribuidas.set(ri, c);
+        usadas.add(c);
+      }
+    }
+    for (const ri of entradas) {
+      if (atribuidas.has(ri)) continue;
+      let c = 0;
+      while (usadas.has(c)) c += 1;
+      atribuidas.set(ri, c);
+      usadas.add(c);
+    }
+    const espessura = new Map<number, number>();
+    for (const ri of entradas) {
+      const c = atribuidas.get(ri)!;
+      espessura.set(c, Math.max(espessura.get(c) ?? 0, bitolaM(regras[ri]!)));
+    }
+    const camadas = [...espessura.keys()].sort((a, b) => a - b);
+    let delta = 0;
+    for (const c of camadas) {
+      for (const ri of entradas) {
+        if (atribuidas.get(ri) === c) out.set(`${ri}|${faceKey}`, { camada: c, delta });
+      }
+      const folgaMm = Math.max(
+        0,
+        ...entradas.filter((ri) => atribuidas.get(ri) === c).map((ri) => regras[ri]!.folgaCamadaMm ?? 10),
+      );
+      delta += (espessura.get(c) ?? 0) + folgaMm / 1000;
     }
   }
   return out;
 }
 
-function classesLinha(papel: ArmaduraPapel, indice: number, selecionada: number, extra = ''): string {
-  return `arm-svg-line arm-svg-c-${papel}${indice === selecionada ? ' arm-svg-sel' : ''}${extra ? ` ${extra}` : ''}`;
+interface EnclosurePrev {
+  estD: number;
+  estCover: number;
+  estMaterial: string;
+}
+
+function estEnclosurePrev(regras: readonly ArmaduraDef[]): EnclosurePrev {
+  let estD = 0;
+  let estCover = 0;
+  let estMaterial: string = ARMADURA_PADROES.material;
+  for (const r of regras) {
+    if (r.papel !== 'estribo') continue;
+    const d = bitolaM(r);
+    if (d > estD) {
+      estD = d;
+      estMaterial = materialDe(r);
+    }
+    estCover = Math.max(estCover, coverM(r));
+  }
+  return { estD, estCover, estMaterial };
+}
+
+type ColumnFaceKey = 'A' | 'B' | 'C' | 'D' | 'cantos' | 'ambas' | 'round';
+
+function columnFaceKey(face: ArmaduraFace | undefined): ColumnFaceKey {
+  if (face === 'A' || face === 'B' || face === 'C' || face === 'D' || face === 'cantos') return face;
+  return 'ambas';
+}
+
+function limiteOutroEixo(
+  coordAbs: number,
+  cNormal: number,
+  cOutro: number,
+  rho: number,
+  limiteBoxOutro: number,
+): number {
+  if (!(rho > 1e-9)) return limiteBoxOutro;
+  if (coordAbs <= cNormal) return Math.min(limiteBoxOutro, cOutro + rho);
+  const d = coordAbs - cNormal;
+  if (d >= rho) return Math.min(limiteBoxOutro, cOutro);
+  return Math.min(limiteBoxOutro, cOutro + Math.sqrt(Math.max(0, rho * rho - d * d)));
+}
+
+interface ContornoArredondado {
+  hx: number;
+  hy: number;
+  rho: number;
+  cx: number;
+  cy: number;
+}
+
+function contornoArredondado(hx: number, hy: number, rho: number): ContornoArredondado {
+  const r = Math.max(0, Math.min(rho, hx, hy));
+  return { hx, hy, rho: r, cx: Math.max(0, hx - r), cy: Math.max(0, hy - r) };
+}
+
+function perimetroContorno(c: ContornoArredondado): number {
+  return 4 * (c.cx + c.cy) + 2 * Math.PI * c.rho;
+}
+
+/** Ponto do contorno arredondado a uma distância de arco `s` do meio da face D (0, +hy), sentido anti-horário. */
+function pontoNoContorno(c: ContornoArredondado, s: number): { x: number; y: number } {
+  const { hx, hy, rho, cx, cy } = c;
+  const arc = (rho * Math.PI) / 2;
+  const P = perimetroContorno(c);
+  if (!(P > 1e-12)) return { x: 0, y: 0 };
+  let t = ((s % P) + P) % P;
+  const line = (a: { x: number; y: number }, b: { x: number; y: number }, len: number): { x: number; y: number } | null => {
+    if (!(len > 1e-12)) return null;
+    if (t <= len + 1e-12) {
+      const u = clamp(t / len, 0, 1);
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+    t -= len;
+    return null;
+  };
+  const arcPiece = (ox: number, oy: number, a0: number, a1: number): { x: number; y: number } | null => {
+    if (!(arc > 1e-12)) return null;
+    if (t <= arc + 1e-12) {
+      const u = clamp(t / arc, 0, 1);
+      const a = a0 + (a1 - a0) * u;
+      return { x: ox + rho * Math.cos(a), y: oy + rho * Math.sin(a) };
+    }
+    t -= arc;
+    return null;
+  };
+  return (
+    line({ x: 0, y: hy }, { x: -cx, y: hy }, cx) ??
+    arcPiece(-cx, cy, Math.PI / 2, Math.PI) ??
+    line({ x: -hx, y: cy }, { x: -hx, y: -cy }, 2 * cy) ??
+    arcPiece(-cx, -cy, Math.PI, 1.5 * Math.PI) ??
+    line({ x: -cx, y: -hy }, { x: cx, y: -hy }, 2 * cx) ??
+    arcPiece(cx, -cy, 1.5 * Math.PI, 2 * Math.PI) ??
+    line({ x: hx, y: -cy }, { x: hx, y: cy }, 2 * cy) ??
+    arcPiece(cx, cy, 0, Math.PI / 2) ??
+    line({ x: cx, y: hy }, { x: 0, y: hy }, cx) ?? { x: 0, y: hy }
+  );
+}
+
+/** Distribuição simétrica pelo contorno interno arredondado (igual ao modelo atual: 4 = cantos; demais em arco). */
+function distribuirLongitudinaisRetangulo(
+  hx: number,
+  hy: number,
+  rho: number,
+  count: number,
+): Array<{ x: number; y: number }> {
+  if (count <= 0) return [];
+  if (!(hx > 1e-9 && hy > 1e-9)) return [];
+  if (count === 1) return [{ x: 0, y: 0 }];
+  if (count === 2) return [{ x: -hx, y: 0 }, { x: hx, y: 0 }];
+  const c = contornoArredondado(hx, hy, rho);
+  if (count === 4) {
+    const dx = c.rho / Math.SQRT2;
+    const bx = c.cx + dx;
+    const by = c.cy + dx;
+    return [
+      { x: -bx, y: -by },
+      { x: bx, y: -by },
+      { x: bx, y: by },
+      { x: -bx, y: by },
+    ];
+  }
+  const P = perimetroContorno(c);
+  if (!(P > 1e-12)) return [{ x: 0, y: 0 }];
+  return Array.from({ length: count }, (_, k) => pontoNoContorno(c, (k * P) / count));
+}
+
+function meiaLarguraVigaUtil(zAbs: number, Lx0: number, Cx: number, Cy: number, rho: number): number {
+  if (!(rho > 1e-9)) return Math.max(0, Lx0);
+  if (zAbs <= Cy) return Math.max(0, Lx0);
+  const dz = zAbs - Cy;
+  if (dz >= rho) return Math.max(0, Math.min(Lx0, Cx));
+  return Math.max(0, Math.min(Lx0, Cx + Math.sqrt(Math.max(0, rho * rho - dz * dz))));
+}
+
+type PeleSide = 'lateralA' | 'lateralB';
+
+function peleSidesDe(face: ArmaduraFace | undefined): PeleSide[] {
+  if (face === 'lateralA') return ['lateralA'];
+  if (face === 'lateralB') return ['lateralB'];
+  return ['lateralA', 'lateralB'];
+}
+
+function beamFaces(face: ArmaduraFace | undefined): Array<'inferior' | 'superior'> {
+  if (face === 'ambas' || face === 'faces') return ['superior', 'inferior'];
+  if (face === 'superior' || face === 'B') return ['superior'];
+  return ['inferior'];
+}
+
+function wallSidesPreview(face: ArmaduraFace | undefined): Array<'A' | 'B'> {
+  if (face === 'A') return ['A'];
+  if (face === 'B') return ['B'];
+  return ['A', 'B'];
+}
+
+function surfaceFacesPreview(face: ArmaduraFace | undefined): Array<'inferior' | 'superior'> {
+  if (face === 'ambas' || face === 'faces') return ['inferior', 'superior'];
+  if (face === 'superior' || face === 'B') return ['superior'];
+  return ['inferior'];
+}
+
+function estacoesFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpacingCm: number, cap = 40): number[] {
+  const span = fim - inicio;
+  if (!(span > 1e-9)) return [inicio];
+  if (def.quantidade !== undefined) {
+    const n = clamp(Math.round(def.quantidade), 1, cap);
+    if (n === 1) return [(inicio + fim) / 2];
+    return Array.from({ length: n }, (_, i) => inicio + (span * i) / (n - 1));
+  }
+  const sp = Math.max(1e-4, (def.espacamentoCm ?? defaultSpacingCm) / 100);
+  const n = clamp(Math.ceil(span / sp), 1, cap);
+  return Array.from({ length: n + 1 }, (_, i) => inicio + (span * i) / n);
+}
+
+function regrasEmOrdem(
+  tipo: TipoArmaduraUI,
+  regras: readonly ArmaduraDef[],
+): Array<{ r: ArmaduraDef; i: number }> {
+  const ordem = PAPEIS_POR_TIPO[tipo];
+  const rank = (p: ArmaduraPapel): number => {
+    const k = ordem.indexOf(p);
+    return k < 0 ? ordem.length : k;
+  };
+  return regras
+    .map((r, i) => ({ r, i }))
+    .sort((a, b) => rank(a.r.papel) - rank(b.r.papel) || a.i - b.i);
+}
+
+function classeDot(papel: ArmaduraPapel, sel: boolean, extra = ''): string {
+  return `arm-svg-dot arm-svg-c-${papel}${sel ? ' arm-svg-sel' : ''}${extra ? ` ${extra}` : ''}`;
+}
+
+function classeLinha(papel: ArmaduraPapel, sel: boolean, extra = ''): string {
+  return `arm-svg-line arm-svg-c-${papel}${sel ? ' arm-svg-sel' : ''}${extra ? ` ${extra}` : ''}`;
 }
 
 function eventosSelecao(
@@ -112,12 +519,14 @@ interface FormaProps {
   disabled?: boolean;
   onSelecionar: (indice: number) => void;
   onFace: (indice: number, face: ArmaduraFace) => void;
+  geometria?: GeometriaPreviaArmadura;
+  niveis?: readonly NivelPreviaArmadura[];
 }
 
 function eventosFace(
   face: ArmaduraFace,
   ativo: ArmaduraDef | undefined,
-  tipo: 'column' | 'beam',
+  tipo: TipoArmaduraUI,
   disabled: boolean | undefined,
   indice: number,
   rotulo: string,
@@ -126,6 +535,7 @@ function eventosFace(
   role?: 'button';
   tabIndex?: number;
   'aria-label'?: string;
+  className?: string;
   onClick?: () => void;
   onKeyDown?: (e: ReactKeyboardEvent<SVGGElement>) => void;
 } {
@@ -134,6 +544,7 @@ function eventosFace(
     role: 'button',
     tabIndex: 0,
     'aria-label': rotulo,
+    className: 'arm-svg-face-g',
     onClick: () => onFace(indice, face),
     onKeyDown: (e) => {
       if (e.key === 'Enter' || e.key === ' ') {
@@ -144,73 +555,258 @@ function eventosFace(
   };
 }
 
-function FormaColuna({ regras, selecionada, resumos, disabled, onSelecionar, onFace }: FormaProps): ReactElement {
-  const x = 46;
-  const y = 16;
-  const w = 68;
-  const h = 118;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
+function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: number): ReactElement | null {
+  if (!(ang > 0)) return null;
+  const dx = Math.min(9, Math.max(3, (x1 - x0) * 0.2));
+  const dy = Math.min(9, Math.max(3, (y1 - y0) * 0.2));
+  return (
+    <path
+      d={`M${x1 - dx} ${y0 + 1} l-3 5 M${x1 - 1} ${y0 + dy} l-5 3`}
+      fill="none"
+      className="arm-svg-gancho"
+      data-gancho={ang}
+    />
+  );
+}
+
+function ganchoCircular(cx: number, cy: number, r: number, ang: number): ReactElement | null {
+  if (!(ang > 0)) return null;
+  const th = -Math.PI / 4;
+  const p1x = cx + r * Math.cos(th - 0.16);
+  const p1y = cy + r * Math.sin(th - 0.16);
+  const p2x = cx + r * Math.cos(th + 0.16);
+  const p2y = cy + r * Math.sin(th + 0.16);
+  return (
+    <path
+      d={`M${p1x} ${p1y} L${p1x - 4} ${p1y - 4} M${p2x} ${p2y} L${p2x + 4} ${p2y + 4}`}
+      fill="none"
+      className="arm-svg-gancho"
+      data-gancho={ang}
+    />
+  );
+}
+
+const SECAO = { cx: 80, cy: 72, maxW: 86, maxH: 104 };
+
+interface SecaoFit {
+  wM: number;
+  dM: number;
+  scale: number;
+  w: number;
+  h: number;
+  cx: number;
+  cy: number;
+}
+
+function fitSection(widthM: number | undefined, depthM: number | undefined, fallbackW: number, fallbackD: number): SecaoFit {
+  const wM = positive(widthM) || fallbackW;
+  const dM = positive(depthM) || fallbackD;
+  const scale = Math.min(SECAO.maxW / wM, SECAO.maxH / dM);
+  return { wM, dM, scale, w: wM * scale, h: dM * scale, cx: SECAO.cx, cy: SECAO.cy };
+}
+
+function FormaColuna({
+  regras,
+  selecionada,
+  resumos,
+  disabled,
+  onSelecionar,
+  onFace,
+  geometria,
+}: FormaProps): ReactElement {
+  const round = geometria?.shape === 'round';
+  const diamM = positive(geometria?.widthM) || positive(geometria?.depthM) || 0.3;
+  const fitRect = fitSection(geometria?.widthM, geometria?.depthM, 0.3, 0.4);
+  const scale = round ? Math.min(SECAO.maxW, SECAO.maxH) / diamM : fitRect.scale;
+  const wM = round ? diamM : fitRect.wM;
+  const dM = round ? diamM : fitRect.dM;
+  const w = round ? diamM * scale : fitRect.w;
+  const h = round ? diamM * scale : fitRect.h;
+  const cx = SECAO.cx;
+  const cy = SECAO.cy;
+  const left = cx - w / 2;
+  const right = cx + w / 2;
+  const top = cy - h / 2;
+  const bottom = cy + h / 2;
   const ativo = regras[selecionada];
+  const enc = estEnclosurePrev(regras);
+  const indicesLong = regras.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLong = planejarCamadasPrev(regras, indicesLong, (r) =>
+    [round ? 'round' : columnFaceKey(r.face)],
+  );
+  const maxRadLong = Math.max(0, ...indicesLong.map((i) => bitolaM(regras[i]!) / 2));
   const faceEv = (face: ArmaduraFace, rotulo: string) =>
     eventosFace(face, ativo, 'column', disabled, selecionada, rotulo, onFace);
+  const px = (xm: number): number => cx + xm * scale;
+  const py = (ym: number): number => cy - ym * scale;
+
   return (
     <>
-      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" />
+      {round ? (
+        <circle cx={cx} cy={cy} r={w / 2} className="arm-svg-concreto" data-forma="round" />
+      ) : (
+        <rect x={left} y={top} width={w} height={h} rx={2} className="arm-svg-concreto" data-forma="rect" />
+      )}
       <g {...faceEv('A', 'A')}>
-        <text x={x - 12} y={cy} className="arm-svg-face-label arm-svg-face-g">A</text>
+        <text x={left - 11} y={cy} className="arm-svg-face-label">A</text>
       </g>
       <g {...faceEv('B', 'B')}>
-        <text x={x + w + 12} y={cy} className="arm-svg-face-label arm-svg-face-g">B</text>
+        <text x={right + 11} y={cy} className="arm-svg-face-label">B</text>
       </g>
       <g {...faceEv('C', 'C')}>
-        <text x={cx} y={y + h + 11} className="arm-svg-face-label arm-svg-face-g">C</text>
+        <text x={cx} y={bottom + 11} className="arm-svg-face-label">C</text>
       </g>
       <g {...faceEv('D', 'D')}>
-        <text x={cx} y={y - 7} className="arm-svg-face-label arm-svg-face-g">D</text>
+        <text x={cx} y={top - 7} className="arm-svg-face-label">D</text>
       </g>
-      {regras.map((r, i) => {
+      {regrasEmOrdem('column', regras).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
+        const sel = selecionada === i;
+        const d = bitolaM(r);
+        const rad = d / 2;
         if (r.papel === 'estribo') {
+          const cover = coverM(r);
+          const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          if (round) {
+            const W = wM / 2 - cover - rad;
+            if (!(W > 0)) return null;
+            const rPx = W * scale;
+            return (
+              <g
+                key={i}
+                {...ev}
+                data-indice={i}
+                className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}
+              >
+                <g data-papel="estribo" data-indice={i} data-estribo="circular">
+                  <circle cx={cx} cy={cy} r={rPx} className={classeLinha('estribo', sel, 'arm-svg-estribo')} />
+                  {ganchoCircular(cx, cy, rPx, ang)}
+                </g>
+              </g>
+            );
+          }
+          const W = wM / 2 - cover - rad;
+          const H = dM / 2 - cover - rad;
+          if (!(W > 0 && H > 0)) return null;
+          const x0 = px(-W);
+          const y0 = py(H);
+          const x1 = px(W);
+          const y1 = py(-H);
+          const rx = clamp(R * scale, 0, Math.min(x1 - x0, y1 - y0) / 2);
           return (
-            <g key={i} {...ev}>
-              <rect x={x + 6} y={y + 6} width={w - 12} height={h - 12} rx={9} className={classesLinha('estribo', i, selecionada, 'arm-svg-estribo')} />
+            <g
+              key={i}
+              {...ev}
+              data-indice={i}
+              className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}
+            >
+              <g data-papel="estribo" data-indice={i} data-estribo="retangular">
+                <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} rx={rx} className={classeLinha('estribo', sel, 'arm-svg-estribo')} />
+                {ganchoRetangular(x0, y0, x1, y1, ang)}
+              </g>
             </g>
           );
         }
         if (r.papel !== 'longitudinal') return null;
-        const n = qtyDe(r, 4);
-        const camada = r.camada ?? 0;
-        const inset = 8 + Math.min(5, camada) * 4;
+        const cover = coverM(r);
+        const coverInside = Math.max(cover, enc.estCover);
+        const estD = enc.estD;
+        const faceKey = round ? 'round' : columnFaceKey(r.face);
+        const camadaInfo = planoLong.get(`${i}|${faceKey}`) ?? { camada: r.camada ?? 0, delta: 0 };
+        const delta = camadaInfo.delta;
+        const faceEfetiva = columnFaceKey(r.face);
         const pontos: Array<{ x: number; y: number }> = [];
-        const face = r.face;
-        const linhaX = (px: number) => {
-          const nL = Math.max(1, qtyDe(r, 4));
-          const pad = 11;
-          if (nL === 1) return pontos.push({ x: px, y: cy });
-          for (let k = 0; k < nL; k++) pontos.push({ x: px, y: y + pad + ((h - 2 * pad) * k) / (nL - 1) });
-        };
-        const linhaY = (py: number) => {
-          const nL = Math.max(1, qtyDe(r, 4));
-          const pad = 11;
-          if (nL === 1) return pontos.push({ x: cx, y: py });
-          for (let k = 0; k < nL; k++) pontos.push({ x: x + pad + ((w - 2 * pad) * k) / (nL - 1), y: py });
-        };
-        if (face === 'A') linhaX(x + inset);
-        else if (face === 'B') linhaX(x + w - inset);
-        else if (face === 'C') linhaY(y + h - inset);
-        else if (face === 'D') linhaY(y + inset);
-        else if (face === 'cantos') {
-          const off = inset + 2;
-          pontos.push({ x: x + off, y: y + off }, { x: x + w - off, y: y + off }, { x: x + w - off, y: y + h - off }, { x: x + off, y: y + h - off });
+        if (round) {
+          const rInner = wM / 2 - coverInside - estD - rad;
+          const rLayer = rInner - delta;
+          if (!(rLayer > rad)) return null;
+          const sp = Math.max(1e-3, (r.espacamentoCm ?? 15) / 100);
+          const innerPerim = 2 * Math.PI * rInner;
+          const count = r.quantidade !== undefined
+            ? qtyDe(r, 4)
+            : clamp(Math.max(6, Math.ceil(innerPerim / sp)), 1, 60);
+          pontos.push(...pontosCirculo(rLayer, count).map((p) => ({ x: px(p.x), y: py(p.y) })));
         } else {
-          pontos.push(...pontosPerimetro(x + inset, y + inset, w - 2 * inset, h - 2 * inset, n));
+          const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+          const rhoBase = estD > 0 ? Rst - estD / 2 - rad : 0;
+          const rhoPerim = Math.max(0, rhoBase);
+          const Lx0 = wM / 2 - coverInside - estD - rad;
+          const Ly0 = dM / 2 - coverInside - estD - rad;
+          if (!(Lx0 > 1e-6 && Ly0 > 1e-6)) return null;
+          const recuoCanto = rad + maxRadLong + 0.002;
+          const hxL = Lx0 - delta;
+          const hyL = Ly0 - delta;
+          if (!(hxL > 1e-6 && hyL > 1e-6)) return null;
+          if (faceEfetiva === 'cantos') {
+            const canto = contornoArredondado(hxL, hyL, rhoBase - delta);
+            const dx = canto.rho / Math.SQRT2;
+            const bx = canto.cx + dx;
+            const by = canto.cy + dx;
+            pontos.push(
+              { x: px(-bx), y: py(-by) },
+              { x: px(bx), y: py(-by) },
+              { x: px(bx), y: py(by) },
+              { x: px(-bx), y: py(by) },
+            );
+          } else if (faceEfetiva === 'A' || faceEfetiva === 'B' || faceEfetiva === 'C' || faceEfetiva === 'D') {
+            const faceC = faceEfetiva === 'C' || faceEfetiva === 'D';
+            const cont = contornoArredondado(hxL, hyL, rhoBase - delta);
+            const coordAbs = faceC ? cont.hy : cont.hx;
+            const alongMax = faceC ? cont.cx : cont.cy;
+            let limit = alongMax - recuoCanto;
+            if (!(limit > 1e-6)) limit = 0;
+            let count: number;
+            if (r.quantidade !== undefined) count = clamp(Math.round(r.quantidade), 1, 60);
+            else {
+              const sp = Math.max(1e-3, (r.espacamentoCm ?? 15) / 100);
+              count = limit > 1e-6 ? clamp(Math.ceil((2 * limit) / sp) + 1, 1, 60) : 1;
+            }
+            if (!(limit > 1e-6)) {
+              const xm = faceC ? 0 : faceEfetiva === 'A' ? -coordAbs : coordAbs;
+              const ym = faceC ? (faceEfetiva === 'C' ? -coordAbs : coordAbs) : 0;
+              pontos.push({ x: px(xm), y: py(ym) });
+            } else {
+              for (let k = 0; k < count; k++) {
+                const t = count === 1 ? 0 : -limit + (2 * limit * k) / (count - 1);
+                const xm = faceC ? t : faceEfetiva === 'A' ? -coordAbs : coordAbs;
+                const ym = faceC ? (faceEfetiva === 'C' ? -coordAbs : coordAbs) : t;
+                pontos.push({ x: px(xm), y: py(ym) });
+              }
+            }
+          } else {
+            const sp = Math.max(1e-3, (r.espacamentoCm ?? 15) / 100);
+            const innerPerim = 4 * (Lx0 + Ly0) - 8 * rhoPerim + 2 * Math.PI * rhoPerim;
+            const count = r.quantidade !== undefined
+              ? qtyDe(r, 4)
+              : clamp(Math.max(4, Math.ceil(innerPerim / sp)), 4, 60);
+            pontos.push(...distribuirLongitudinaisRetangulo(hxL, hyL, rhoBase - delta, count).map((p) => ({ x: px(p.x), y: py(p.y) })));
+          }
         }
         return (
-          <g key={i} {...ev}>
-            {pontos.map((p, k) => (
-              <circle key={k} cx={p.x} cy={p.y} r={selecionada === i ? 3.1 : 2.5} className={`arm-svg-dot arm-svg-c-${r.papel}${selecionada === i ? ' arm-svg-sel' : ''}`} />
-            ))}
+          <g
+            key={i}
+            {...ev}
+            data-indice={i}
+            className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}
+          >
+            <g
+              data-papel="longitudinal"
+              data-face={faceEfetiva}
+              data-camada={camadaInfo.camada}
+              data-indice={i}
+              data-forma={round ? 'round' : 'rect'}
+            >
+              {pontos.map((p, k) => (
+                <circle
+                  key={k}
+                  cx={p.x}
+                  cy={p.y}
+                  r={sel ? 3.1 : 2.5}
+                  className={classeDot('longitudinal', sel)}
+                />
+              ))}
+            </g>
           </g>
         );
       })}
@@ -218,80 +814,238 @@ function FormaColuna({ regras, selecionada, resumos, disabled, onSelecionar, onF
   );
 }
 
-function FormaViga({ regras, selecionada, resumos, disabled, onSelecionar, onFace }: FormaProps): ReactElement {
-  const x = 52;
-  const y = 18;
-  const w = 56;
-  const h = 114;
-  const cx = x + w / 2;
-  const cy = y + h / 2;
+function FormaViga({
+  regras,
+  selecionada,
+  resumos,
+  disabled,
+  onSelecionar,
+  onFace,
+  geometria,
+}: FormaProps): ReactElement {
+  const fit = fitSection(geometria?.widthM, geometria?.depthM, 0.15, 0.4);
+  const { wM, dM, scale, w, h, cx, cy } = fit;
+  const left = cx - w / 2;
+  const right = cx + w / 2;
+  const top = cy - h / 2;
+  const bottom = cy + h / 2;
   const ativo = regras[selecionada];
+  const enc = estEnclosurePrev(regras);
+  const indicesLong = regras.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
+  const planoLong = planejarCamadasPrev(regras, indicesLong, (r) => beamFaces(r.face));
+  const indicesPele = regras.map((r, i) => (r.papel === 'pele' ? i : -1)).filter((i) => i >= 0);
+  const planoPele = planejarCamadasPrev(regras, indicesPele, (r) => peleSidesDe(r.face));
   const faceEv = (face: ArmaduraFace, rotulo: string) =>
     eventosFace(face, ativo, 'beam', disabled, selecionada, rotulo, onFace);
+  const px = (xm: number): number => cx + xm * scale;
+  const py = (ym: number): number => cy - ym * scale;
+  // Ocupação real dos longitudinais na seção (s, z) para a pele encolher o intervalo como no gerador.
+  const ocupadosLongViga: Array<{ s: number; z: number; r: number }> = [];
+  for (let ri = 0; ri < regras.length; ri++) {
+    const r = regras[ri]!;
+    if (r.papel !== 'longitudinal') continue;
+    const d = bitolaM(r);
+    const rad = d / 2;
+    const coverInside = Math.max(coverM(r), enc.estCover);
+    const estD = enc.estD;
+    const folga = (r.folgaCamadaMm ?? 10) / 1000;
+    const Lx0 = wM / 2 - coverInside - estD - rad;
+    if (!(Lx0 > 1e-6)) continue;
+    const W = wM / 2 - enc.estCover - estD / 2;
+    const H = dM / 2 - enc.estCover - estD / 2;
+    const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+    const Cx = Math.max(0, W - Rst);
+    const Cy = Math.max(0, H - Rst);
+    const rho = estD > 0 ? Rst - estD / 2 - rad : 0;
+    const qty = r.quantidade !== undefined
+      ? clamp(Math.round(r.quantidade), 1, 60)
+      : clamp(Math.max(1, Math.ceil(wM / Math.max(1e-3, (r.espacamentoCm ?? 15) / 100))), 1, 60);
+    for (const face of beamFaces(r.face)) {
+      const info = planoLong.get(`${ri}|${face}`) ?? { camada: r.camada ?? 0, delta: 0 };
+      let restantes = qty;
+      let camadaExtra = 0;
+      while (restantes > 0 && camadaExtra < 30) {
+        const delta = info.delta + camadaExtra * (d + folga);
+        const zOff = coverInside + estD + delta + rad;
+        if (zOff > dM / 2 - rad + 1e-9) break;
+        const zRel = dM / 2 - zOff;
+        const xMax = meiaLarguraVigaUtil(zRel, Lx0, Cx, Cy, rho);
+        if (!(xMax > 1e-9)) break;
+        const passo = d * 1.05 + 0.002;
+        const cap = Math.max(1, Math.floor((2 * xMax) / passo + 1e-9) + 1);
+        const n = Math.min(restantes, cap);
+        const yRel = face === 'inferior' ? -dM / 2 + zOff : dM / 2 - zOff;
+        for (let k = 0; k < n; k++) {
+          const xm = n === 1 ? 0 : -xMax + (2 * xMax * k) / (n - 1);
+          ocupadosLongViga.push({ s: xm, z: yRel, r: rad });
+        }
+        restantes -= n;
+        camadaExtra += 1;
+      }
+    }
+  }
+
   return (
     <>
-      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" />
+      <rect x={left} y={top} width={w} height={h} rx={2} className="arm-svg-concreto" data-forma="rect" />
       <g {...faceEv('superior', 'S')}>
-        <text x={cx} y={y - 7} className="arm-svg-face-label arm-svg-face-g">S</text>
+        <text x={cx} y={top - 7} className="arm-svg-face-label">S</text>
       </g>
       <g {...faceEv('inferior', 'I')}>
-        <text x={cx} y={y + h + 12} className="arm-svg-face-label arm-svg-face-g">I</text>
+        <text x={cx} y={bottom + 12} className="arm-svg-face-label">I</text>
       </g>
       <g {...faceEv('lateralA', 'L')}>
-        <text x={x - 10} y={cy} className="arm-svg-face-label arm-svg-face-g">L</text>
+        <text x={left - 10} y={cy} className="arm-svg-face-label">L</text>
       </g>
       <g {...faceEv('lateralB', 'R')}>
-        <text x={x + w + 10} y={cy} className="arm-svg-face-label arm-svg-face-g">R</text>
+        <text x={right + 10} y={cy} className="arm-svg-face-label">R</text>
       </g>
-      {regras.map((r, i) => {
+      {regrasEmOrdem('beam', regras).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
+        const sel = selecionada === i;
+        const d = bitolaM(r);
+        const rad = d / 2;
         if (r.papel === 'estribo') {
+          const cover = coverM(r);
+          const R = raioDobraCentroM(r.bitolaMm, materialDe(r));
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          const W = wM / 2 - cover - rad;
+          const H = dM / 2 - cover - rad;
+          if (!(W > 0 && H > 0)) return null;
+          const x0 = px(-W);
+          const y0 = py(H);
+          const x1 = px(W);
+          const y1 = py(-H);
+          const rx = clamp(R * scale, 0, Math.min(x1 - x0, y1 - y0) / 2);
           return (
-            <g key={i} {...ev}>
-              <rect x={x + 5} y={y + 5} width={w - 10} height={h - 10} rx={7} className={classesLinha('estribo', i, selecionada, 'arm-svg-estribo')} />
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g data-papel="estribo" data-indice={i} data-estribo="retangular">
+                <rect x={x0} y={y0} width={x1 - x0} height={y1 - y0} rx={rx} className={classeLinha('estribo', sel, 'arm-svg-estribo')} />
+                {ganchoRetangular(x0, y0, x1, y1, ang)}
+              </g>
             </g>
           );
         }
         if (r.papel === 'longitudinal') {
-          const n = Math.max(1, qtyDe(r, 2));
-          const camada = r.camada ?? 0;
-          const inset = 9 + Math.min(4, camada) * 4;
-          const faces: Array<'superior' | 'inferior'> =
-            r.face === 'ambas' || r.face === 'faces' ? ['superior', 'inferior'] : r.face === 'superior' || r.face === 'B' ? ['superior'] : ['inferior'];
-          const pontos: Array<{ x: number; y: number }> = [];
-          for (const f of faces) {
-            const py = f === 'superior' ? y + inset : y + h - inset;
-            for (let k = 0; k < n; k++) {
-              pontos.push({ x: n === 1 ? cx : x + inset + ((w - 2 * inset) * k) / (n - 1), y: py });
+          const cover = coverM(r);
+          const coverInside = Math.max(cover, enc.estCover);
+          const estD = enc.estD;
+          const folga = (r.folgaCamadaMm ?? 10) / 1000;
+          const faces = beamFaces(r.face);
+          const Lx0 = wM / 2 - coverInside - estD - rad;
+          if (!(Lx0 > 1e-6)) return null;
+          const W = wM / 2 - enc.estCover - estD / 2;
+          const H = dM / 2 - enc.estCover - estD / 2;
+          const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+          const Cx = Math.max(0, W - Rst);
+          const Cy = Math.max(0, H - Rst);
+          const rho = estD > 0 ? Rst - estD / 2 - rad : 0;
+          const qty = r.quantidade !== undefined
+            ? clamp(Math.round(r.quantidade), 1, 60)
+            : clamp(Math.max(1, Math.ceil(wM / Math.max(1e-3, (r.espacamentoCm ?? 15) / 100))), 1, 60);
+          // Uma regra pode cobrir as duas faces (ambas): a mesma quantidade vai para superior e inferior.
+          const renderFace = (f: 'superior' | 'inferior'): Array<{ camada: number; pontos: Array<{ x: number; y: number }> }> => {
+            const info = planoLong.get(`${i}|${f}`) ?? { camada: r.camada ?? 0, delta: 0 };
+            const out: Array<{ camada: number; pontos: Array<{ x: number; y: number }> }> = [];
+            let restantes = qty;
+            let camadaExtra = 0;
+            while (restantes > 0 && camadaExtra < 30) {
+              const delta = info.delta + camadaExtra * (d + folga);
+              const zOff = coverInside + estD + delta + rad;
+              if (zOff > dM / 2 - rad + 1e-9) break;
+              const zRel = dM / 2 - zOff;
+              const xMax = meiaLarguraVigaUtil(zRel, Lx0, Cx, Cy, rho);
+              if (!(xMax > 1e-9)) break;
+              const passo = d * 1.05 + 0.002;
+              const cap = Math.max(1, Math.floor((2 * xMax) / passo + 1e-9) + 1);
+              const n = Math.min(restantes, cap);
+              const yRel = f === 'inferior' ? -dM / 2 + zOff : dM / 2 - zOff;
+              const pontos = Array.from({ length: n }, (_, k) => {
+                const xm = n === 1 ? 0 : -xMax + (2 * xMax * k) / (n - 1);
+                return { x: px(xm), y: py(yRel) };
+              });
+              out.push({ camada: info.camada + camadaExtra, pontos });
+              restantes -= n;
+              camadaExtra += 1;
             }
-          }
+            return out;
+          };
+          const porFace = faces.map((f) => ({ face: f, grupos: renderFace(f) }));
           return (
-            <g key={i} {...ev}>
-              {pontos.map((p, k) => (
-                <circle key={k} cx={p.x} cy={p.y} r={selecionada === i ? 3.1 : 2.5} className={`arm-svg-dot arm-svg-c-${r.papel}${selecionada === i ? ' arm-svg-sel' : ''}`} />
-              ))}
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {porFace.flatMap(({ face: f, grupos }) =>
+                grupos.map((g, gi) => (
+                  <g
+                    key={`${f}-${gi}`}
+                    data-papel="longitudinal"
+                    data-face={f}
+                    data-camada={g.camada}
+                    data-indice={i}
+                    data-regra-face={r.face ?? 'inferior'}
+                  >
+                    {g.pontos.map((p, k) => (
+                      <circle key={k} cx={p.x} cy={p.y} r={sel ? 3.1 : 2.5} className={classeDot('longitudinal', sel)} />
+                    ))}
+                  </g>
+                )),
+              )}
             </g>
           );
         }
         if (r.papel === 'pele') {
-          const lados: Array<'lateralA' | 'lateralB'> =
-            r.face === 'lateralA' ? ['lateralA'] : r.face === 'lateralB' ? ['lateralB'] : ['lateralA', 'lateralB'];
-          const n = Math.max(1, qtyDe(r, 3));
-          const camada = r.camada ?? 0;
-          const inset = 8 + Math.min(4, camada) * 3;
-          const pontos: Array<{ x: number; y: number }> = [];
-          for (const lado of lados) {
-            const px = lado === 'lateralA' ? x + inset : x + w - inset;
-            const pad = 30;
-            for (let k = 0; k < n; k++) {
-              pontos.push({ x: px, y: n === 1 ? cy : y + pad + ((h - 2 * pad) * k) / (n - 1) });
-            }
-          }
+          const cover = coverM(r);
+          const coverInside = Math.max(cover, enc.estCover);
+          const estD = enc.estD;
+          const Lx0 = wM / 2 - coverInside - estD - rad;
+          const Lz0 = dM / 2 - coverInside - estD - rad;
+          if (!(Lx0 > 1e-6 && Lz0 > 1e-6)) return null;
+          const W = wM / 2 - enc.estCover - estD / 2;
+          const H = dM / 2 - enc.estCover - estD / 2;
+          const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
+          const Cx = Math.max(0, W - Rst);
+          const Cy = Math.max(0, H - Rst);
+          const rho = estD > 0 ? Rst - estD / 2 - rad : 0;
+          const sides = peleSidesDe(r.face);
           return (
-            <g key={i} {...ev}>
-              {pontos.map((p, k) => (
-                <circle key={k} cx={p.x} cy={p.y} r={selecionada === i ? 3.1 : 2.5} className={`arm-svg-dot arm-svg-c-${r.papel}${selecionada === i ? ' arm-svg-sel' : ''}`} />
-              ))}
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {sides.map((side) => {
+                const info = planoPele.get(`${i}|${side}`) ?? { camada: r.camada ?? 0, delta: 0 };
+                const lateralAbs = Lx0 - info.delta;
+                if (!(lateralAbs > 1e-6)) return null;
+                const zMaxBase = limiteOutroEixo(lateralAbs, Cx, Cy, rho, Lz0);
+                let zSpan = Math.max(0, zMaxBase - rad - 0.002);
+                if (!(zSpan > 1e-6)) return null;
+                const xm = side === 'lateralA' ? -lateralAbs : lateralAbs;
+                let zs: number[] = [];
+                let encaixou = false;
+                for (let it = 0; it < 30; it++) {
+                  const cand = estacoesFaixa(-zSpan, zSpan, r, 20, 30);
+                  const colide = cand.some((z) =>
+                    ocupadosLongViga.some((o) => Math.hypot(xm - o.s, z - o.z) < o.r + rad + 0.002 - 1e-9),
+                  );
+                  if (!colide) {
+                    zs = cand;
+                    encaixou = true;
+                    break;
+                  }
+                  zSpan *= 0.88;
+                  if (zSpan <= 0.004) break;
+                }
+                if (!encaixou) return null;
+                return (
+                  <g
+                    key={side}
+                    data-papel="pele"
+                    data-face={side}
+                    data-camada={info.camada}
+                    data-indice={i}
+                  >
+                    {zs.map((z, k) => (
+                      <circle key={k} cx={px(xm)} cy={py(z)} r={sel ? 3.1 : 2.5} className={classeDot('pele', sel)} />
+                    ))}
+                  </g>
+                );
+              })}
             </g>
           );
         }
@@ -307,74 +1061,120 @@ function FormaParede({
   resumos,
   disabled,
   onSelecionar,
-}: Pick<FormaProps, 'regras' | 'selecionada' | 'resumos' | 'disabled' | 'onSelecionar'>): ReactElement {
+  onFace,
+  geometria,
+}: FormaProps): ReactElement {
   const x = 16;
   const y = 24;
   const w = 128;
   const h = 100;
   const pad = 9;
+  const espessuraM = positive(geometria?.thicknessM) || 0.15;
+  const sep = clamp(espessuraM * 20, 1.5, 6);
+  const ativo = regras[selecionada];
+  const faceEv = (face: ArmaduraFace, rotulo: string) =>
+    eventosFace(face, ativo, 'wall', disabled, selecionada, rotulo, onFace);
   return (
     <>
-      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" />
-      <text x={x - 7} y={y + h / 2} className="arm-svg-face-label">A</text>
-      <text x={x + w + 7} y={y + h / 2} className="arm-svg-face-label">B</text>
-      {regras.map((r, i) => {
+      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" data-forma="parede" />
+      <g {...faceEv('A', 'A')}>
+        <text x={x - 7} y={y + h / 2} className="arm-svg-face-label">A</text>
+      </g>
+      <g {...faceEv('B', 'B')}>
+        <text x={x + w + 7} y={y + h / 2} className="arm-svg-face-label">B</text>
+      </g>
+      {regrasEmOrdem('wall', regras).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
+        const sel = selecionada === i;
         if (r.papel === 'malha') {
-          const vertical = r.direcao === 'vertical' || r.direcao === 'axial';
+          const horizontal = r.direcao === 'horizontal' || r.direcao === 'x';
+          const vertical = !horizontal;
           const n = nPorEspacamento(r, vertical ? 3.0 : 2.8, 2, vertical ? 7 : 6);
-          const extraFace = r.face === 'B' ? ' arm-svg-f-B' : r.face === 'A' ? ' arm-svg-f-A' : '';
+          const sides = wallSidesPreview(r.face);
+          const layer = r.camada ?? 0;
           return (
-            <g key={i} {...ev}>
-              {Array.from({ length: n }, (_, k) => {
-                const pos = vertical
-                  ? x + pad + ((w - 2 * pad) * k) / Math.max(1, n - 1)
-                  : y + pad + ((h - 2 * pad) * k) / Math.max(1, n - 1);
-                return vertical ? (
-                  <line key={k} x1={pos} y1={y + pad} x2={pos} y2={y + h - pad} className={classesLinha('malha', i, selecionada, extraFace)} />
-                ) : (
-                  <line key={k} x1={x + pad} y1={pos} x2={x + w - pad} y2={pos} className={classesLinha('malha', i, selecionada, extraFace)} />
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {sides.map((side) => {
+                const off = (layer * 1.2 + (side === 'A' ? -sep / 2 : sep / 2)) * 0.6;
+                const classe = side === 'B' ? 'arm-svg-f-B' : '';
+                return (
+                  <g key={side} data-papel="malha" data-face={side} data-camada={layer} data-direcao={vertical ? 'vertical' : 'horizontal'}>
+                    {Array.from({ length: n }, (_, k) => {
+                      if (vertical) {
+                        const pos = x + pad + ((w - 2 * pad) * k) / Math.max(1, n - 1) + off;
+                        return <line key={k} x1={pos} y1={y + pad} x2={pos} y2={y + h - pad} className={classeLinha('malha', sel, classe)} />;
+                      }
+                      const pos = y + pad + ((h - 2 * pad) * k) / Math.max(1, n - 1) + off;
+                      return <line key={k} x1={x + pad} y1={pos} x2={x + w - pad} y2={pos} className={classeLinha('malha', sel, classe)} />;
+                    })}
+                  </g>
                 );
               })}
             </g>
           );
         }
         if (r.papel === 'conector') {
+          const vao = clamp(espessuraM * 40, 7, 14);
+          const n = nPorEspacamento(r, 3.0, 2, 5);
           return (
-            <g key={i} {...ev}>
-              {[0, 1, 2, 3].map((k) => {
-                const cx = x + 26 + (k * (w - 52)) / 3;
-                const cy = y + h / 2;
-                return (
-                  <path
-                    key={k}
-                    d={`M${cx - 9} ${cy - 5} h18 v10 h-18`}
-                    fill="none"
-                    className={classesLinha('conector', i, selecionada, 'arm-svg-u')}
-                  />
-                );
-              })}
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g data-papel="conector" data-indice={i} data-direcao="normal">
+                {Array.from({ length: n }, (_, k) => {
+                  const px = x + 22 + (k * (w - 44)) / Math.max(1, n - 1);
+                  const cy = y + h / 2;
+                  return (
+                    <path
+                      key={k}
+                      d={`M${px - vao} ${cy - vao / 2} h${vao * 2} v${vao} h${-vao * 2}`}
+                      fill="none"
+                      className={classeLinha('conector', sel, 'arm-svg-u')}
+                    />
+                  );
+                })}
+              </g>
             </g>
           );
         }
         if (r.papel === 'borda') {
-          const lados = r.face === 'A' ? ['A'] : r.face === 'B' ? ['B'] : ['A', 'B'];
+          const sides = wallSidesPreview(r.face);
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoBordaGraus);
           return (
-            <g key={i} {...ev}>
-              {lados.map((lado) => {
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {sides.map((lado) => {
                 const px = lado === 'A' ? x + 6 : x + w - 6;
+                const d = ang > 0
+                  ? `M${px} ${y + 6} q${lado === 'A' ? 4 : -4} 0 0 0 V${y + h - 6} q0 ${lado === 'A' ? 4 : -4} 0 0`
+                  : `M${px} ${y + 6} V${y + h - 6}`;
                 return (
-                  <line key={lado} x1={px} y1={y + 6} x2={px} y2={y + h - 6} className={classesLinha('borda', i, selecionada, 'arm-svg-borda')} />
+                  <g key={lado} data-papel="borda" data-face={lado}>
+                    <path d={d} fill="none" className={classeLinha('borda', sel, 'arm-svg-borda')} />
+                  </g>
                 );
               })}
             </g>
           );
         }
         if (r.papel === 'abertura') {
+          const sides = wallSidesPreview(r.face);
           return (
-            <g key={i} {...ev}>
-              <rect x={x + w / 2 - 18} y={y + h / 2 - 20} width={36} height={40} className="arm-svg-abertura" />
-              <rect x={x + w / 2 - 24} y={y + h / 2 - 26} width={48} height={52} fill="none" className={classesLinha('abertura', i, selecionada, 'arm-svg-u')} />
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g data-papel="abertura" data-face={r.face ?? 'ambas'}>
+                <rect x={x + w / 2 - 18} y={y + h / 2 - 20} width={36} height={40} className="arm-svg-abertura" />
+                {sides.map((lado) => {
+                  const off = lado === 'A' ? -2 : 2;
+                  return (
+                    <rect
+                      key={lado}
+                      x={x + w / 2 - 24 + off}
+                      y={y + h / 2 - 26}
+                      width={48}
+                      height={52}
+                      fill="none"
+                      className={classeLinha('abertura', sel, 'arm-svg-u')}
+                    />
+                  );
+                })}
+              </g>
             </g>
           );
         }
@@ -390,39 +1190,85 @@ function FormaSuperficie({
   resumos,
   disabled,
   onSelecionar,
-}: Pick<FormaProps, 'regras' | 'selecionada' | 'resumos' | 'disabled' | 'onSelecionar'>): ReactElement {
+  onFace,
+  geometria,
+  tipoSuperficie,
+}: FormaProps & { tipoSuperficie: 'floor' | 'slab' }): ReactElement {
   const x = 22;
-  const y = 54;
   const w = 116;
-  const h = 42;
+  const thicknessReal = positive(geometria?.thicknessM);
+  const thickPlanM = thicknessReal || 0.25;
+  const h = thicknessReal ? clamp(thicknessReal * 220, 18, 52) : 42;
+  const y = 72 - h / 2;
+  const scale = h / thickPlanM;
+  const coverBase = ARMADURA_PADROES.recobrimentoMm / 1000;
+  const fatura = thickPlanM;
+  const planCamadas = planejarCamadasSuperficiePrev(regras, fatura);
+  const ativo = regras[selecionada];
+  const evS = eventosFace('superior', ativo, tipoSuperficie, disabled, selecionada, 'S', onFace);
+  const evI = eventosFace('inferior', ativo, tipoSuperficie, disabled, selecionada, 'I', onFace);
   return (
     <>
-      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" />
-      <text x={x + w / 2} y={y - 6} className="arm-svg-face-label">S</text>
-      <text x={x + w / 2} y={y + h + 12} className="arm-svg-face-label">I</text>
-      {regras.map((r, i) => {
+      <rect x={x} y={y} width={w} height={h} rx={2} className="arm-svg-concreto" data-forma="superficie" />
+      <g {...evS}>
+        <text x={x + w / 2} y={y - 6} className="arm-svg-face-label">S</text>
+      </g>
+      <g {...evI}>
+        <text x={x + w / 2} y={y + h + 12} className="arm-svg-face-label">I</text>
+      </g>
+      {regrasEmOrdem('floor', regras).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
+        const sel = selecionada === i;
+        const rad = bitolaM(r) / 2;
+        const cover = r.recobrimentoMm !== undefined ? coverM(r) : coverBase;
         if (r.papel === 'malha') {
-          const faces: Array<'inferior' | 'superior'> =
-            r.face === 'ambas' || r.face === 'faces' ? ['inferior', 'superior'] : r.face === 'superior' || r.face === 'B' ? ['superior'] : ['inferior'];
-          const dirY = r.direcao === 'y' || r.direcao === 'vertical';
+          const dirX = r.direcao !== 'y' && r.direcao !== 'vertical';
+          const faces = surfaceFacesPreview(r.face);
+          const sp = Math.max(0.05, (r.espacamentoCm ?? 15) / 100);
+          const nEst = r.quantidade !== undefined
+            ? clamp(Math.round(r.quantidade), 2, 10)
+            : clamp(Math.round(1.4 / sp), 2, 10);
           return (
-            <g key={i} {...ev}>
-              {faces.map((f) => {
-                const base = f === 'inferior' ? y + h - 8 : y + 8;
-                const py = dirY ? base + (f === 'inferior' ? -4 : 4) : base;
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {faces.map((face) => {
+                const info = planCamadas.get(`${i}:${face}`) ?? { camada: r.camada ?? 0, centerDepth: cover + rad };
+                const depth = clamp(info.centerDepth, 0.001, fatura / 2);
+                const py = face === 'inferior' ? y + h - depth * scale : y + depth * scale;
+                const margin = Math.max(3, (cover + rad) * scale);
                 return (
-                  <line key={f} x1={x + 8} y1={py} x2={x + w - 8} y2={py} className={classesLinha('malha', i, selecionada, 'arm-svg-malha-fio')} />
+                  <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
+                    {dirX ? (
+                      <line x1={x + margin} y1={py} x2={x + w - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
+                    ) : (
+                      Array.from({ length: nEst }, (_, k) => {
+                        const px = x + margin + ((w - 2 * margin) * k) / Math.max(1, nEst - 1);
+                        return <circle key={k} cx={px} cy={py} r={sel ? 2.3 : 1.8} className={classeDot('malha', sel)} />;
+                      })
+                    )}
+                  </g>
                 );
               })}
             </g>
           );
         }
         if (r.papel === 'borda') {
+          const faces = surfaceFacesPreview(r.face);
+          const inset = Math.max(3, (cover + rad) * scale);
           return (
-            <g key={i} {...ev}>
-              <line x1={x + 5} y1={y + 5} x2={x + 5} y2={y + h - 5} className={classesLinha('borda', i, selecionada, 'arm-svg-borda')} />
-              <line x1={x + w - 5} y1={y + 5} x2={x + w - 5} y2={y + h - 5} className={classesLinha('borda', i, selecionada, 'arm-svg-borda')} />
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {faces.map((face, fi) => {
+                const off = fi * 3;
+                const py = face === 'inferior' ? y + h - inset - off : y + inset + off;
+                return (
+                  <g key={face} data-papel="borda" data-face={face}>
+                    <path
+                      d={`M${x + 5 + off} ${y + inset} V${y + h - inset} M${x + w - 5 - off} ${y + inset} V${y + h - inset} M${x + 2 + off} ${py} h6 M${x + w - 8 - off} ${py} h6`}
+                      fill="none"
+                      className={classeLinha('borda', sel, 'arm-svg-borda')}
+                    />
+                  </g>
+                );
+              })}
             </g>
           );
         }
@@ -430,6 +1276,52 @@ function FormaSuperficie({
       })}
     </>
   );
+}
+
+interface CamadaSuperficiePrev {
+  camada: number;
+  centerDepth: number;
+  farDepth: number;
+}
+
+/** Espelha `planejarCamadasSuperficie` do modelo (camadas empilhadas por bitola/ordem, sem cruzar as faces). */
+function planejarCamadasSuperficiePrev(
+  regras: readonly ArmaduraDef[],
+  thickness: number,
+): Map<string, CamadaSuperficiePrev> {
+  const map = new Map<string, CamadaSuperficiePrev>();
+  for (const face of ['inferior', 'superior'] as const) {
+    const entries = regras
+      .map((regra, i) => ({ regra, i }))
+      .filter(({ regra }) => regra.papel === 'malha' && surfaceFacesPreview(regra.face).includes(face));
+    const dirXOf = (r: ArmaduraDef): boolean => r.direcao !== 'y' && r.direcao !== 'vertical';
+    const chave = (r: ArmaduraDef): number => (r.camada !== undefined ? r.camada : dirXOf(r) ? 0 : 1);
+    entries.sort((a, b) => chave(a.regra) - chave(b.regra) || a.i - b.i);
+    let far = 0;
+    let layer = 0;
+    for (const { regra, i } of entries) {
+      const cover = coverM(regra);
+      const rad = bitolaM(regra) / 2;
+      const surface = Math.max(cover, far);
+      const center = surface + rad;
+      const farNew = center + rad;
+      map.set(`${i}:${face}`, { camada: layer, centerDepth: center, farDepth: farNew });
+      far = Math.max(far, farNew);
+      layer += 1;
+    }
+  }
+  const maxFar = (f: 'inferior' | 'superior'): number => {
+    let m = 0;
+    for (const [k, v] of map) if (k.endsWith(`:${f}`)) m = Math.max(m, v.farDepth);
+    return m;
+  };
+  if (maxFar('inferior') + maxFar('superior') > thickness + 1e-9) {
+    for (const [k, v] of map) {
+      if (k.endsWith(':inferior')) v.centerDepth = Math.min(v.centerDepth, thickness / 2);
+      if (k.endsWith(':superior')) v.centerDepth = Math.min(v.centerDepth, thickness / 2);
+    }
+  }
+  return map;
 }
 
 function FormaSapata({
@@ -438,57 +1330,171 @@ function FormaSapata({
   resumos,
   disabled,
   onSelecionar,
-}: Pick<FormaProps, 'regras' | 'selecionada' | 'resumos' | 'disabled' | 'onSelecionar'>): ReactElement {
-  const foot = { x: 14, y: 94, w: 132, h: 36 };
-  const col = { x: 66, y: 22, w: 28, h: 74 };
+  onFace,
+  geometria,
+  niveis,
+}: FormaProps): ReactElement {
+  const larguraM = positive(geometria?.widthM) || positive(geometria?.lengthM) || 1.5;
+  const thickReal = positive(geometria?.thicknessM);
+  const thickM = thickReal || 0.5;
+  const maxW = 126;
+  const scale = maxW / Math.max(0.5, larguraM);
+  const footW = Math.min(maxW, Math.max(70, larguraM * scale));
+  const footH = clamp(thickM * scale, 16, 44);
+  const footX = 80 - footW / 2;
+  const footBottom = 136;
+  const footY = footBottom - footH;
+  const colW = clamp(footW * 0.24, 16, 34);
+  const colX = 80 - colW / 2;
+  const colTop = 16;
+  const colBottom = footY + 1;
+  const alturaRefM = positive(geometria?.heightM) || 3;
+  const fatura = thickM;
+  const camadas = planejarCamadasSuperficiePrev(regras, fatura);
+  let baseMalhaInferior = 0;
+  for (let ri = 0; ri < regras.length; ri++) {
+    const regra = regras[ri]!;
+    if (regra.papel !== 'malha') continue;
+    if (!surfaceFacesPreview(regra.face).includes('inferior')) continue;
+    const info = camadas.get(`${ri}:inferior`);
+    if (info) baseMalhaInferior = Math.max(baseMalhaInferior, info.farDepth);
+  }
+  const ativo = regras[selecionada];
+  const faceEv = (face: ArmaduraFace, rotulo: string) =>
+    eventosFace(face, ativo, 'footing', disabled, selecionada, rotulo, onFace);
+  const pyFace = (face: 'inferior' | 'superior', depthM: number): number => {
+    const d = clamp(depthM, 0.001, fatura);
+    return face === 'inferior' ? footBottom - d * scale : footY + d * scale;
+  };
   return (
     <>
-      <rect x={col.x} y={col.y} width={col.w} height={col.h} className="arm-svg-concreto" />
-      <rect x={foot.x} y={foot.y} width={foot.w} height={foot.h} rx={2} className="arm-svg-concreto" />
-      <text x={foot.x - 8} y={foot.y + foot.h / 2} className="arm-svg-face-label">I</text>
-      <text x={foot.x + foot.w + 8} y={foot.y + foot.h / 2} className="arm-svg-face-label">S</text>
-      {regras.map((r, i) => {
+      <rect x={colX} y={colTop} width={colW} height={Math.max(1, colBottom - colTop)} className="arm-svg-concreto" data-forma="pilar" />
+      <rect x={footX} y={footY} width={footW} height={footH} rx={2} className="arm-svg-concreto" data-forma="sapata" />
+      <g {...faceEv('superior', 'S')}>
+        <text x={footX - 8} y={footY + 8} className="arm-svg-face-label">S</text>
+      </g>
+      <g {...faceEv('inferior', 'I')}>
+        <text x={footX - 8} y={footBottom - 8} className="arm-svg-face-label">I</text>
+      </g>
+      {regrasEmOrdem('footing', regras).map(({ r, i }) => {
         const ev = eventosSelecao(i, disabled, onSelecionar, resumos?.[i]);
+        const sel = selecionada === i;
+        const d = bitolaM(r);
+        const rad = d / 2;
+        const cover = coverM(r);
         if (r.papel === 'malha') {
-          const faces: Array<'inferior' | 'superior'> =
-            r.face === 'ambas' || r.face === 'faces' ? ['inferior', 'superior'] : r.face === 'superior' || r.face === 'B' ? ['superior'] : ['inferior'];
-          const dirY = r.direcao === 'y' || r.direcao === 'vertical';
+          const dirX = r.direcao !== 'y' && r.direcao !== 'vertical';
+          const faces = surfaceFacesPreview(r.face);
+          const sp = Math.max(0.05, (r.espacamentoCm ?? 15) / 100);
+          const nEst = r.quantidade !== undefined
+            ? clamp(Math.round(r.quantidade), 2, 9)
+            : clamp(Math.round((footW / scale) / sp) + 1, 2, 9);
           return (
-            <g key={i} {...ev}>
-              {faces.map((f) => {
-                const base = f === 'inferior' ? foot.y + foot.h - 8 : foot.y + 8;
-                const py = dirY ? base + (f === 'inferior' ? -4 : 4) : base;
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {faces.map((face) => {
+                const info = camadas.get(`${i}:${face}`) ?? { camada: r.camada ?? 0, centerDepth: cover + rad };
+                const py = pyFace(face, info.centerDepth);
+                const margin = Math.max(4, (cover + rad) * scale);
                 return (
-                  <line key={f} x1={foot.x + 7} y1={py} x2={foot.x + foot.w - 7} y2={py} className={classesLinha('malha', i, selecionada, 'arm-svg-malha-fio')} />
+                  <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
+                    {dirX ? (
+                      <line x1={footX + margin} y1={py} x2={footX + footW - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
+                    ) : (
+                      Array.from({ length: nEst }, (_, k) => {
+                        const px = footX + margin + ((footW - 2 * margin) * k) / Math.max(1, nEst - 1);
+                        return <circle key={k} cx={px} cy={py} r={sel ? 2.1 : 1.7} className={classeDot('malha', sel)} />;
+                      })
+                    )}
+                  </g>
                 );
               })}
             </g>
           );
         }
         if (r.papel === 'arranque') {
-          const n = Math.min(4, qtyDe(r, 4));
+          const modo = modoTerminoArranque(r);
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoBordaGraus);
+          const nVis = r.quantidade !== undefined ? clamp(Math.round(r.quantidade), 1, 4) : 4;
+          const baseY = Math.min(footBottom - 2, footBottom - (baseMalhaInferior + rad) * scale);
+          const innerTop = colTop + 3;
+          const innerH = Math.max(4, footY - innerTop);
+          let topY = innerTop;
+          if (modo === 'nivel') {
+            const nivel = (niveis ?? []).find((n) => n.id === r.arranqueNivelId);
+            const relM = (nivel?.elevation ?? 0) + (r.arranqueDeslocamentoM ?? 0);
+            const frac = clamp(relM / Math.max(0.1, alturaRefM), 0.04, 1);
+            topY = footY - frac * innerH;
+          } else if (modo === 'altura') {
+            const relM = r.arranqueAlturaM ?? 1;
+            const frac = clamp(relM / Math.max(0.1, alturaRefM), 0.04, 1);
+            topY = footY - frac * innerH;
+          }
+          topY = clamp(topY, innerTop, footY);
+          const xs = Array.from({ length: nVis }, (_, k) => {
+            const margin = 3;
+            if (nVis === 1) return colX + colW / 2;
+            return colX + margin + ((colW - 2 * margin) * k) / (nVis - 1);
+          });
+          const cxCol = colX + colW / 2;
           return (
-            <g key={i} {...ev}>
-              {Array.from({ length: n }, (_, k) => {
-                const px = col.x + 5 + ((col.w - 10) * k) / Math.max(1, n - 1);
-                const dir = px < col.x + col.w / 2 ? -1 : 1;
-                const py = foot.y + foot.h - 12;
-                return (
-                  <path
-                    key={k}
-                    d={`M${px} ${col.y + 8} V${py} h${dir * 8}`}
-                    fill="none"
-                    className={classesLinha('arranque', i, selecionada, 'arm-svg-arranque')}
-                  />
-                );
-              })}
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              <g
+                data-papel="arranque"
+                data-indice={i}
+                data-termino={modo}
+                data-nivel-id={r.arranqueNivelId ?? undefined}
+                data-deslocamento-m={modo === 'nivel' ? r.arranqueDeslocamentoM ?? 0 : undefined}
+                data-altura-m={modo === 'altura' ? r.arranqueAlturaM ?? 1 : undefined}
+                data-barras={nVis}
+              >
+                {modo !== 'legado' && (
+                  <line x1={colX - 6} y1={topY} x2={colX + colW + 6} y2={topY} className="arm-svg-nivel" />
+                )}
+                {xs.map((pxBar, k) => {
+                  const dir = pxBar <= cxCol ? -1 : 1;
+                  const footLen = ang > 0 ? Math.min(9, Math.max(3, (footW - colW) / 6)) : 0;
+                  if (ang > 0) {
+                    return (
+                      <path
+                        key={k}
+                        d={`M${pxBar} ${topY} V${baseY} h${dir * footLen}`}
+                        fill="none"
+                        className={classeLinha('arranque', sel, 'arm-svg-arranque')}
+                      />
+                    );
+                  }
+                  return (
+                    <line
+                      key={k}
+                      x1={pxBar}
+                      y1={topY}
+                      x2={pxBar}
+                      y2={baseY}
+                      className={classeLinha('arranque', sel, 'arm-svg-arranque')}
+                    />
+                  );
+                })}
+              </g>
             </g>
           );
         }
         if (r.papel === 'borda') {
+          const faces = surfaceFacesPreview(r.face);
+          const margin = Math.max(4, (cover + rad) * scale);
           return (
-            <g key={i} {...ev}>
-              <rect x={foot.x + 5} y={foot.y + 5} width={foot.w - 10} height={foot.h - 10} rx={3} fill="none" className={classesLinha('borda', i, selecionada, 'arm-svg-u')} />
+            <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
+              {faces.map((face, fi) => {
+                const py = pyFace(face, cover + rad + fi * 0.002);
+                return (
+                  <g key={face} data-papel="borda" data-face={face}>
+                    <path
+                      d={`M${footX + margin} ${py} H${footX + footW - margin} M${footX + margin} ${py} v${face === 'inferior' ? -4 : 4} M${footX + footW - margin} ${py} v${face === 'inferior' ? -4 : 4}`}
+                      fill="none"
+                      className={classeLinha('borda', sel, 'arm-svg-borda')}
+                    />
+                  </g>
+                );
+              })}
             </g>
           );
         }
@@ -498,13 +1504,27 @@ function FormaSapata({
   );
 }
 
-/** Prévia esquemática interativa das regras de armadura (seção/elevação simplificada, sem cotas). */
+interface ArmaduraPreviaProps {
+  tipo: TipoArmaduraUI;
+  regras: readonly ArmaduraDef[];
+  selecionada: number;
+  resumos?: readonly string[];
+  disabled?: boolean;
+  geometria?: GeometriaPreviaArmadura;
+  niveis?: readonly NivelPreviaArmadura[];
+  onSelecionar: (indice: number) => void;
+  onFace: (indice: number, face: ArmaduraFace) => void;
+  onCamada?: (indice: number, camada: number) => void;
+}
+
 export function ArmaduraPrevia({
   tipo,
   regras,
   selecionada,
   resumos,
   disabled,
+  geometria,
+  niveis,
   onSelecionar,
   onFace,
   onCamada,
@@ -512,16 +1532,9 @@ export function ArmaduraPrevia({
   const { t } = useT();
   const ativa = regras[selecionada];
   const faces = ativa ? facesDaRegra(tipo, ativa.papel) : [];
-  const camadasVisiveis = ativa && (ativa.papel === 'longitudinal' || ativa.papel === 'malha' || ativa.papel === 'pele') ? [0, 1, 2, 3] : [];
-  const formas: Record<TipoArmaduraUI, (p: FormaProps) => ReactElement> = {
-    column: FormaColuna,
-    beam: FormaViga,
-    wall: FormaParede,
-    floor: FormaSuperficie,
-    slab: FormaSuperficie,
-    footing: FormaSapata,
-  };
-  const Forma = formas[tipo];
+  const camadaVisivel = ativa ? especificacaoPapel(tipo, ativa.papel).camada : false;
+  const camadasVisiveis = ativa && camadaVisivel && onCamada ? [0, 1, 2, 3] : [];
+  const forma = geometria?.shape === 'round' ? 'round' : geometria ? 'real' : 'fallback';
   return (
     <div className="arm-previa">
       <div className="arm-previa-topo">
@@ -529,11 +1542,32 @@ export function ArmaduraPrevia({
         <span className="arm-previa-dica">{t('arm_previa_dica')}</span>
       </div>
       <div className="arm-previa-quadro">
-        <svg viewBox="0 0 160 150" role="img" aria-label={t('arm_previa')} className="arm-previa-svg">
-          <Forma regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} />
+        <svg
+          viewBox="0 0 160 150"
+          role="img"
+          aria-label={t('arm_previa')}
+          className="arm-previa-svg"
+          data-tipo={tipo}
+          data-geometria={forma}
+        >
+          {tipo === 'column' && (
+            <FormaColuna regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} />
+          )}
+          {tipo === 'beam' && (
+            <FormaViga regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} />
+          )}
+          {tipo === 'wall' && (
+            <FormaParede regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} />
+          )}
+          {(tipo === 'floor' || tipo === 'slab') && (
+            <FormaSuperficie regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} tipoSuperficie={tipo} />
+          )}
+          {tipo === 'footing' && (
+            <FormaSapata regras={regras} selecionada={selecionada} resumos={resumos} disabled={disabled} onSelecionar={onSelecionar} onFace={onFace} geometria={geometria} niveis={niveis} />
+          )}
         </svg>
       </div>
-      {regras.length > 0 && ativa && (
+      {regras.length > 0 && ativa && faces.length > 0 && (
         <div className="arm-previa-faces" role="group" aria-label={t('arm_face_rapida')}>
           <span className="arm-previa-faces-rotulo">{t('arm_face_rapida')}</span>
           <div className="arm-previa-faces-botoes">
@@ -545,7 +1579,7 @@ export function ArmaduraPrevia({
                 disabled={disabled}
                 onClick={() => onFace(selecionada, f)}
               >
-                {t(ROTULO_FACE[f] as Parameters<typeof t>[0])}
+                {rotuloFaceDaRegra(t, tipo, f)}
               </Botao>
             ))}
           </div>
@@ -602,10 +1636,23 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
           <rect x={13} y={4} width={18} height={26} rx={1} className="arm-svg-concreto" />
           {papel === 'estribo' ? (
             <rect x={16} y={7} width={12} height={20} rx={4} className={`arm-svg-line arm-svg-c-${papel}`} />
+          ) : papel === 'pele' ? (
+            <>
+              <circle cx={16} cy={12} r={1.9} className={`arm-svg-dot arm-svg-c-${papel}`} />
+              <circle cx={16} cy={22} r={1.9} className={`arm-svg-dot arm-svg-c-${papel}`} />
+              <circle cx={28} cy={12} r={1.9} className={`arm-svg-dot arm-svg-c-${papel}`} />
+              <circle cx={28} cy={22} r={1.9} className={`arm-svg-dot arm-svg-c-${papel}`} />
+            </>
           ) : (
             <>
               <circle cx={19} cy={regra.face === 'inferior' ? 25 : 9} r={2.1} className={`arm-svg-dot arm-svg-c-${papel}`} />
               <circle cx={25} cy={regra.face === 'inferior' ? 25 : 9} r={2.1} className={`arm-svg-dot arm-svg-c-${papel}`} />
+              {regra.face === 'ambas' && (
+                <>
+                  <circle cx={19} cy={25} r={2.1} className={`arm-svg-dot arm-svg-c-${papel}`} />
+                  <circle cx={25} cy={25} r={2.1} className={`arm-svg-dot arm-svg-c-${papel}`} />
+                </>
+              )}
             </>
           )}
         </>
@@ -648,10 +1695,18 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
               <path d="M20 7 V27 H17" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
               <path d="M24 7 V27 H27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
             </>
+          ) : papel === 'borda' ? (
+            <>
+              <path d="M9 21 H35 M9 25 H35" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
+            </>
           ) : (
             <>
-              <line x1={9} y1={25} x2={35} y2={25} className={`arm-svg-line arm-svg-c-${papel}`} />
-              <line x1={9} y1={21} x2={35} y2={21} className={`arm-svg-line arm-svg-c-${papel}`} />
+              {(regra.face === 'inferior' || regra.face === 'ambas' || regra.face === undefined) && (
+                <line x1={9} y1={25} x2={35} y2={25} className={`arm-svg-line arm-svg-c-${papel}`} />
+              )}
+              {(regra.face === 'superior' || regra.face === 'ambas') && (
+                <line x1={9} y1={21} x2={35} y2={21} className={`arm-svg-line arm-svg-c-${papel}`} />
+              )}
             </>
           )}
         </>
@@ -660,7 +1715,12 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
     return (
       <>
         <rect x={6} y={10} width={32} height={12} rx={1} className="arm-svg-concreto" />
-        {regra.face === 'superior' ? (
+        {papel === 'borda' ? (
+          <>
+            <line x1={9} y1={12} x2={9} y2={20} className={`arm-svg-line arm-svg-c-${papel}`} />
+            <line x1={35} y1={12} x2={35} y2={20} className={`arm-svg-line arm-svg-c-${papel}`} />
+          </>
+        ) : regra.face === 'superior' ? (
           <>
             <line x1={9} y1={13} x2={35} y2={13} className={`arm-svg-line arm-svg-c-${papel}`} />
             {regra.direcao === 'y' && <line x1={9} y1={16} x2={35} y2={16} className={`arm-svg-line arm-svg-c-${papel}`} />}

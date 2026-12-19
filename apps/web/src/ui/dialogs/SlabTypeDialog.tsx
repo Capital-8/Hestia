@@ -112,6 +112,7 @@ export function SlabTypeDialog({ typeId }: { typeId: string }): ReactElement | n
             regras={draft.armadura ?? []}
             onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
             idPrefix="slb-arm"
+            geometria={{ thicknessM: slabTypeThickness(draft) }}
           />
         ) : (
           <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>

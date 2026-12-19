@@ -185,6 +185,7 @@ export function ColumnTypeDialog({ typeId: propTypeId }: { typeId?: string } = {
               regras={draft.armadura ?? []}
               onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
               idPrefix="ct-arm"
+              geometria={{ shape: draft.shape, widthM: draft.width, depthM: draft.depth }}
             />
             {error && <Aviso nivel="erro">{error}</Aviso>}
           </>

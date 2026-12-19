@@ -13,38 +13,80 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 
 ## Onde fica
 
-- Componente reutilizável: `apps/web/src/ui/SecaoArmadura.tsx` + `apps/web/src/ui/secacaoArmadura.css`.
+- Componente reutilizável: `apps/web/src/ui/SecaoArmadura.tsx`, prévia `apps/web/src/ui/ArmaduraPrevia.tsx` e estilos
+  `apps/web/src/ui/secacaoArmadura.css`.
 - Diálogos:
   - `ColumnTypeDialog.tsx`, `BeamTypeDialog.tsx`, `FootingTypeDialog.tsx`: a seção aparece depois dos campos
-    existentes (pilar, viga e sapata já são estruturais por natureza).
+    existentes (pilar, viga e sapata já são estruturais por natureza) e recebe a geometria do rascunho
+    (`shape/width/depth`, `width/length/thickness`) e, na sapata, os níveis do projeto (`niveis`).
   - `WallTypeDialog.tsx` (aba **Estrutura**), `FloorTypeDialog.tsx` e `SlabTypeDialog.tsx`: a seção aparece quando a
     caixa **Elemento estrutural** (`estrutural`) está marcada; sem a marcação, um texto curto explica como ativá-la.
+    Recebem a espessura real do tipo (`wallThicknessOf`/`floorTypeThickness`/`slabTypeThickness`). Sem geometria (por
+    exemplo em testes antigos), a prévia usa proporções didáticas de fallback.
 - Textos: bloco `arm_*` em `apps/web/src/editor/i18n/areas/structural.ts` (pt, en, es, de, fr, it, pl).
 
 ## Como usar (editor interativo)
 
-1. Abra **Editar tipo** do elemento. A seção **Armadura** mostra o **desenho-esquema interativo** à esquerda e o
-   editor compacto à direita (em telas estreitas empilha):
-   - **prévia**: pilar com as quatro faces `A/B/C/D`, cantos e camadas; viga com fibras superior/inferior, camadas e
-     laterais de pele; parede com malhas A/B, conectores, bordas e aberturas; piso/laje/sapata com faces
-     inferior/superior, malhas X/Y e arranque (sapata);
+1. Abra **Editar tipo** do elemento. A seção **Armadura** mostra a **prévia interativa** à esquerda e o editor compacto
+   à direita (em telas estreitas empilha):
+   - **cartões agrupados por papel** (na ordem de `PAPEIS_POR_TIPO` do tipo), com cabeçalho e contagem em cada grupo:
+     pilar (`Longitudinal`, `Estribo`), viga (`Longitudinal`, `Estribo`, `Pele`), sapata (`Malha`, `Arranque`,
+     `Borda`), parede (`Malha`, `Conector`, `Borda`, `Abertura`), piso/laje (`Malha`, `Borda`). Só as regras do grupo
+     aparecem nele; ids (`${baseId}-${indice}-...`) e seleção usam sempre o índice original da regra;
+   - **prévia fiel à seção do 3D**: usa a geometria real do tipo (escala uniforme, cobrimento e bitola dos estribos);
+     cada camada é posicionada pelo Δ real do modelo (espessura da camada anterior = maior bitola da camada + folga
+     `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar circular (`shape: 'round'`) desenha concreto
+     circular, **estribo circular** com indicador de gancho e longitudinais distribuídos no círculo interno (faces,
+     cantos ou perímetro). No pilar retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
+     arredondado (cantos para quantidade múltipla de 4/4 cantos); na viga, `ambas` repete a quantidade em superior e
+     inferior e a pele fica nas laterais na posição real da camada;
+   - **sapata**: malha inferior e superior (conforme `face`), perimetral/borda e arranque com término desenhado
+     conforme o modo (topo do pilar legado, nível + deslocamento ou altura fixa, usando `geometria`/`niveis`);
+     paredes, pisos e lajes usam a espessura real para posicionar as camadas das faces;
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
-     cartões de uma linha);
-   - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada
-     (pilar: `A`, `B`, `C`, `D`, `cantos`, `ambas`; viga longitudinal: superior/inferior/ambas; viga pele:
-     laterais/lateral A/lateral B; parede: A/B/ambas; piso/laje/sapata: inferior/superior/ambas);
-   - **camadas** (`1`, `2`, `3`…) aparecem abaixo da prévia para regras de longitudinal/malha/pele e também no
+     cartões compactos). O desenho também respeita cores e ordem por papel;
+   - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
+   - **camadas** (`1`, `2`, `3`…) aparecem abaixo da prévia somente para papéis cuja camada é usada e também no
      **Avançado**; o desenho desloca as barras conforme a camada.
 2. Clique em um **modelo pronto** (cartão com miniatura do desenho) ou em **+ Adicionar** para criar uma regra
    inicial. O modelo é aplicado como cópia independente.
-3. No cartão ativo (campos compactos):
-   - **Papel**, **Direção**, **Face** (as opções mudam conforme o papel — ex.: `pele` oferece as laterais da viga);
+3. No cartão ativo (campos compactos), as opções são **contextuais por tipo + papel** e não mostram campos que o
+   gerador ignora:
+
+| Tipo | Papel | Direção | Faces | Gancho | Camada | Folga | Distribuição |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Pilar | Longitudinal | `vertical` (fixa) | `A/B/C/D`, `cantos`, `ambas` (= todas as faces/perímetro) | auto/reta/90/135/180° | sim | sim | sim |
+| Pilar | Estribo | `horizontal` (fixa) | — | auto/reta/90/135/180° | — | — | sim |
+| Viga | Longitudinal | `axial` (fixa) | `superior`, `inferior`, `ambas` | auto/reta/90/135/180° | sim | sim | sim |
+| Viga | Estribo | `transversal` (fixa) | — | auto/reta/90/135/180° | — | — | sim |
+| Viga | Pele | `vertical` (fixa) | `laterais`, `lateralA`, `lateralB` | — (reta) | sim | sim | sim |
+| Sapata | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | — | sim | — | sim |
+| Sapata | Arranque | `vertical` (fixa) | — | auto (90°)/reta | — | — | sim + término |
+| Sapata | Borda | — | `inferior`, `superior`, `ambas` | — | — | — | — (gera por aresta) |
+| Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
+| Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
+| Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
+| Parede | Abertura | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
+| Piso/Laje | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | — | sim | — | sim |
+| Piso/Laje | Borda | — | `inferior`, `superior`, `ambas` | — | — | — | — |
+
+   - **Papel**: opções do tipo (`mudarPapel` normaliza direção/face/gancho/camada/folga e campos de término para os
+     valores válidos do novo papel, evitando gravar campos inertes). Regras antigas carregadas com campos inertes
+     abrem normalmente (a UI e a prévia os ignoram; o objeto salvo só muda quando o usuário interage).
+   - **Direção**: lista apenas quando há mais de um valor válido; direção fixa aparece como valor estático e direção
+     inexistente é omitida.
+   - **Face**: só aparece quando é usada; no pilar longitudinal `ambas` é rotulado “todas as faces (perímetro)”.
    - **Bitola**: chips de 5, 6,3, 8, 10, 12,5, 16, 20, 25 e 32 mm + campo numérico para outro valor;
    - **Distribuição**: seletor segmentado **Espaçamento**/**Quantidade**, campo com botões **− / +** e atalhos de
-     espaçamento (10/15/20/30 cm);
+     espaçamento (10/15/20/30 cm), oculto para bordas/abertura que são geradas por aresta/vão;
    - **Recobrimento** (mm);
-   - **Avançado** (recolhível): **Gancho** (automático/reta/90/135/180°), **Aço** (CA-50/CA-60), **Camada** (índice
-     0 = mais externa) e **Folga entre camadas** (mm, padrão 10).
+   - **Término do arranque** (somente sapata + arranque): **Topo do pilar (legado)** (sem campos extras),
+     **Nível + deslocamento** (`arranqueNivelId` via lista de níveis do projeto + campo `arranqueDeslocamentoM` em m)
+     ou **Altura fixa** (`arranqueAlturaM` em m acima do topo da sapata). Trocar de modo limpa os campos dos outros
+     modos;
+   - **Avançado** (recolhível): **Gancho** (somente quando suportado, com opções contextuais), **Aço** (CA-50/CA-60),
+     **Camada** (índice 0 = mais externa; somente quando aplicável) e **Folga entre camadas** (mm, padrão 10; somente
+     pilar/viga longitudinal/viga pele).
 4. O resumo no topo de cada cartão acompanha a edição (ex.: `Longitudinal vertical · Ø12,5 · 4 barras · face A`). O
    rodapé da prévia mostra a contagem de regras e o material usado (`aço CA-50` por padrão).
 5. **Aplicar** / **OK** ficam desabilitados enquanto `validarArmadura` apontar algum problema; os erros aparecem no
@@ -54,11 +96,11 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 
 | Tipo | Modelos |
 | --- | --- |
-| Pilar | Longitudinal vertical (Ø12,5 · 4 barras · ambas as faces), Estribo horizontal (Ø5 · c/15 cm) |
-| Viga | Longitudinal superior (Ø10 · 2 barras), Longitudinal inferior (Ø10 · 2 barras), Estribos (Ø5 · c/15 cm) |
+| Pilar | Longitudinal vertical (Ø12,5 · 4 barras · ambas as faces/perímetro), Estribo horizontal (Ø5 · c/15 cm) |
+| Viga | Longitudinal superior (Ø10 · 2 barras), Longitudinal inferior (Ø10 · 2 barras), Estribos (Ø5 · c/15 cm), Armadura de pele (Ø6,3 · c/20 cm nas laterais) |
 | Parede | Malha vertical/horizontal faces A e B (Ø8 · c/15 cm), Conector entre faces (Ø6 · c/30 cm), Barra de borda (Ø10 · 2 barras) |
 | Piso / Laje | Malha inferior/superior X e Y (Ø8 · c/15 cm) |
-| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras) |
+| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Borda perimetral (Ø10 · ambas as faces) |
 
 Os limites são os de `ARMADURA_LIMITS` (até 32 regras por tipo, bitola 4–40 mm, espaçamento 5–50 cm, recobrimento
 10–100 mm, quantidade 1–1000). Tipos já existentes sem `armadura` continuam abrindo e salvando sem criar a chave; ao
@@ -67,10 +109,16 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
 ## Limitações atuais
 
 - **Zonas** (`zonas`), **id** e **observação** ainda não têm editor próprio nesta seção: continuam editáveis pelo
-  modelo/plugin ou por comandos que gravem o tipo. Material, gancho, camada e folga já são editáveis.
-- A prévia é **esquemática** (proporções didáticas, sem cotas/dimensões reais do tipo): serve para escolher faces,
-  camadas e bitolas; a geometria/quantitativos oficiais ficam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
+  modelo/plugin ou por comandos que gravem o tipo. Material, gancho, camada, folga e término de arranque já são
+  editáveis.
+- A prévia usa a geometria do **tipo** em edição (seção do pilar/viga, espessura da parede/piso/laje, dimensões e
+  espessura da sapata) em escala uniforme, sem cotas nem comprimento/altura do elemento: no arranque, os modos
+  **nível + deslocamento** e **altura fixa** são representados por marcador/barra proporcional à altura de referência
+  do desenho. A geometria/quantitativos oficiais continuam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
   visualização 3D/2D real na aba Estrutura (ver `21-visualizar-armaduras.md` e `22-armaduras-cortes.md`).
+- Borda (sapata/parede/piso/laje) e abertura (parede) são geradas por aresta/vão e ignoram quantidade/espaçamento
+  no gerador; por isso a seção não oferece o controle de distribuição para esses papéis (regras antigas com esses
+  campos continuam válidas e abrem normalmente).
 - Em paredes, pisos e lajes a geração ignora `armadura` enquanto `estrutural` não estiver marcado; as regras são
   preservadas ao desmarcar, mas a seção fica oculta.
 - A seção não substitui o dimensionamento normativo: os modelos são valores iniciais editáveis.

@@ -12,7 +12,18 @@ import {
 import { fmtNum, useT, type Dict, type Lang } from '../editor/i18n.ts';
 import { NumField } from './fields.tsx';
 import { Aviso, Botao, Lista, Segmentado } from './kit/index.ts';
-import { ArmaduraPrevia, MiniaturaPreset, facesDaRegra } from './ArmaduraPrevia.tsx';
+import {
+  ArmaduraPrevia,
+  MiniaturaPreset,
+  PAPEIS_POR_TIPO,
+  especificacaoPapel,
+  modoTerminoArranque,
+  rotuloFaceDaRegra,
+  valorGanchoUI,
+  type GeometriaPreviaArmadura,
+  type ModoTerminoArranque,
+  type NivelPreviaArmadura,
+} from './ArmaduraPrevia.tsx';
 import { FamilyHint, FamilySection } from './dialogs/familia/index.ts';
 import './secacaoArmadura.css';
 
@@ -100,6 +111,12 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
       labelKey: 'arm_preset_beam_stirrups',
       regra: regra({ papel: 'estribo', direcao: 'transversal', bitolaMm: 5, espacamentoCm: 15 }),
     },
+    {
+      id: 'beam-skin',
+      tipo: 'beam',
+      labelKey: 'arm_preset_beam_skin',
+      regra: regra({ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 }),
+    },
   ],
   footing: [
     {
@@ -115,10 +132,28 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
       regra: regra({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 }),
     },
     {
+      id: 'footing-top-x',
+      tipo: 'footing',
+      labelKey: 'arm_preset_surface_top_x',
+      regra: regra({ papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 15 }),
+    },
+    {
+      id: 'footing-top-y',
+      tipo: 'footing',
+      labelKey: 'arm_preset_surface_top_y',
+      regra: regra({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 15 }),
+    },
+    {
       id: 'footing-starter',
       tipo: 'footing',
       labelKey: 'arm_preset_footing_starter',
       regra: regra({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 }),
+    },
+    {
+      id: 'footing-edge',
+      tipo: 'footing',
+      labelKey: 'arm_preset_footing_edge',
+      regra: regra({ papel: 'borda', face: 'ambas', bitolaMm: 10 }),
     },
   ],
   wall: [
@@ -161,24 +196,6 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
   ],
   floor: SURFACE_PRESETS,
   slab: SURFACE_PRESETS.map((p) => ({ ...p, tipo: 'slab' as const })),
-};
-
-const PAPEIS_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraPapel[]> = {
-  column: ['longitudinal', 'estribo'],
-  beam: ['longitudinal', 'estribo'],
-  footing: ['malha', 'arranque', 'borda'],
-  wall: ['malha', 'conector', 'borda', 'abertura'],
-  floor: ['malha', 'borda'],
-  slab: ['malha', 'borda'],
-};
-
-const DIRECOES_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraDirecao[]> = {
-  column: ['vertical', 'horizontal', 'axial', 'transversal'],
-  beam: ['axial', 'transversal', 'horizontal', 'vertical'],
-  footing: ['x', 'y', 'vertical', 'horizontal'],
-  wall: ['vertical', 'horizontal', 'normal'],
-  floor: ['x', 'y'],
-  slab: ['x', 'y'],
 };
 
 const PAPEL_KEY: Record<ArmaduraPapel, keyof Dict> = {
@@ -292,6 +309,95 @@ export function materiaisDasRegras(regras: readonly ArmaduraDef[]): string[] {
  * Atualiza (ou remove) `armadura` no rascunho do tipo preservando todos os demais campos. Sem regras, a chave `armadura`
  * não é criada — um tipo que nunca teve armadura continua idêntico ao original.
  */
+const FACE_PADRAO_POR_PAPEL: Partial<Record<ArmaduraPapel, ArmaduraFace>> = {
+  longitudinal: 'ambas',
+  estribo: 'superior',
+  malha: 'inferior',
+  arranque: 'ambas',
+  borda: 'ambas',
+  abertura: 'ambas',
+  conector: 'ambas',
+  pele: 'laterais',
+};
+
+/** Face padrão coerente com o tipo+papel (usada ao normalizar mudança de papel ou valor legado inválido). */
+export function facePadraoPara(tipo: TipoArmaduraUI, papel: ArmaduraPapel, faces: readonly ArmaduraFace[]): ArmaduraFace {
+  if (faces.length === 0) return 'ambas';
+  if (tipo === 'beam' && papel === 'longitudinal') return 'superior';
+  if (tipo === 'beam' && papel === 'pele') return faces.includes('laterais') ? 'laterais' : faces[0]!;
+  if (tipo === 'wall') return faces.includes('A') ? 'A' : faces[0]!;
+  if (tipo === 'footing' || tipo === 'floor' || tipo === 'slab') {
+    if (papel === 'borda') return 'ambas';
+    return faces.includes('inferior') ? 'inferior' : faces[0]!;
+  }
+  if (tipo === 'column') return faces.includes('ambas') ? 'ambas' : faces[0]!;
+  const pref = FACE_PADRAO_POR_PAPEL[papel];
+  if (pref && faces.includes(pref)) return pref;
+  return faces[0]!;
+}
+
+/** Normaliza direção/face/gancho/camada/folga (e término de arranque) para os campos válidos do novo papel. */
+export function normalizarRegraParaPapel(
+  tipo: TipoArmaduraUI,
+  regraAtual: ArmaduraDef,
+  novoPapel: ArmaduraPapel,
+): ArmaduraDef {
+  const s = especificacaoPapel(tipo, novoPapel);
+  const out: ArmaduraDef = { ...regraAtual, papel: novoPapel };
+  if (s.direcoes.length === 0) {
+    delete out.direcao;
+  } else if (s.direcoes.length === 1) {
+    out.direcao = s.direcoes[0];
+  } else if (!regraAtual.direcao || !s.direcoes.includes(regraAtual.direcao)) {
+    out.direcao = s.direcoes[0];
+  }
+  if (s.faces.length === 0) {
+    delete out.face;
+  } else if (!regraAtual.face || !s.faces.includes(regraAtual.face)) {
+    out.face = facePadraoPara(tipo, novoPapel, s.faces);
+  }
+  if (s.ganchos.length === 0) {
+    delete out.gancho;
+  } else if (regraAtual.gancho !== undefined) {
+    const atual = valorGanchoUI(regraAtual.gancho);
+    if (!(s.ganchos as readonly string[]).includes(atual)) delete out.gancho;
+  }
+  if (!s.camada) delete out.camada;
+  if (!s.folga) delete out.folgaCamadaMm;
+  if (!s.terminoArranque) {
+    delete out.arranqueNivelId;
+    delete out.arranqueDeslocamentoM;
+    delete out.arranqueAlturaM;
+  }
+  return out;
+}
+
+/** Define o modo de término do arranque de sapata, limpando campos dos outros modos. */
+export function definirModoTerminoArranque(
+  regraAtual: ArmaduraDef,
+  modo: ModoTerminoArranque,
+  niveis: readonly NivelPreviaArmadura[] = [],
+): ArmaduraDef {
+  if (modo === 'legado') {
+    const { arranqueNivelId: _n, arranqueDeslocamentoM: _d, arranqueAlturaM: _a, ...resto } = regraAtual;
+    return resto;
+  }
+  if (modo === 'altura') {
+    const { arranqueNivelId: _n, arranqueDeslocamentoM: _d, ...resto } = regraAtual;
+    return { ...resto, arranqueAlturaM: regraAtual.arranqueAlturaM ?? 1 };
+  }
+  const nivelId = regraAtual.arranqueNivelId ?? niveis[0]?.id;
+  if (!nivelId) return regraAtual;
+  const { arranqueAlturaM: _a, ...resto } = regraAtual;
+  return { ...resto, arranqueNivelId: nivelId };
+}
+
+const rotuloGancho = (t: (key: keyof Dict) => string, valor: string, soAuto90: boolean): string => {
+  if (valor === '') return soAuto90 ? t('arm_gancho_auto_90') : t('arm_gancho_auto');
+  if (valor === '0') return t('arm_gancho_reta');
+  return `${valor}°`;
+};
+
 export function comArmadura<T extends { armadura?: ArmaduraDef[] }>(tipo: T, regras: readonly ArmaduraDef[]): T {
   if (regras.length === 0) {
     const { armadura: _armadura, ...resto } = tipo;
@@ -338,15 +444,16 @@ interface SecaoArmaduraProps {
   disabled?: boolean;
   /** Prefixo estável de ids dos campos (para testes ou múltiplas seções na mesma página). */
   idPrefix?: string;
+  /** Geometria real do tipo em edição (m) para a prévia fiel (seção, espessura etc.). */
+  geometria?: GeometriaPreviaArmadura;
+  /** Níveis do projeto para representar o término do arranque (nível + deslocamento). */
+  niveis?: readonly NivelPreviaArmadura[];
 }
 
 const rotuloPapel = (t: (key: keyof Dict) => string, v: string): string =>
   v in PAPEL_KEY ? t(PAPEL_KEY[v as ArmaduraPapel]) : v;
 const rotuloDirecao = (t: (key: keyof Dict) => string, v: string): string =>
   v in DIRECAO_KEY ? t(DIRECAO_KEY[v as ArmaduraDirecao]) : v;
-const rotuloFace = (t: (key: keyof Dict) => string, v: string): string =>
-  v in FACE_KEY ? t(FACE_KEY[v as ArmaduraFace]) : v;
-
 function opcoesDe<T extends string>(
   permitidas: readonly T[],
   atual: T | undefined,
@@ -367,6 +474,7 @@ interface CartaoRegraProps {
   baseId: string;
   disabled: boolean;
   ativa: boolean;
+  niveis?: readonly NivelPreviaArmadura[];
   onSelecionar: () => void;
   onUpdate: (regra: ArmaduraDef) => void;
   onRemove: () => void;
@@ -382,6 +490,7 @@ function CartaoRegra({
   baseId,
   disabled,
   ativa,
+  niveis,
   onSelecionar,
   onUpdate,
   onRemove,
@@ -393,9 +502,28 @@ function CartaoRegra({
   const erroId = `${id}-erros`;
   const modo = modoDistribuicao(regraAtual);
   const n = indice + 1;
+  const spec = especificacaoPapel(tipo, regraAtual.papel);
   const papelOpcoes = opcoesDe(PAPEIS_POR_TIPO[tipo], regraAtual.papel, (v) => rotuloPapel(t, v));
-  const direcaoOpcoes = opcoesDe(DIRECOES_POR_TIPO[tipo], regraAtual.direcao, (v) => rotuloDirecao(t, v), t('arm_nenhuma'));
-  const faceOpcoes = opcoesDe(facesDaRegra(tipo, regraAtual.papel), regraAtual.face, (v) => rotuloFace(t, v), t('arm_nenhuma'));
+  const direcaoFixa = spec.direcoes.length === 1 ? spec.direcoes[0]! : null;
+  const direcaoMultipla = spec.direcoes.length > 1;
+  const direcaoAtual = direcaoMultipla
+    ? (regraAtual.direcao && spec.direcoes.includes(regraAtual.direcao) ? regraAtual.direcao : spec.direcoes[0]!)
+    : '';
+  const direcaoOpcoes = spec.direcoes.map((v) => ({ valor: v, rotulo: rotuloDirecao(t, v) }));
+  const faceAtual = spec.faces.length > 0
+    ? (regraAtual.face && spec.faces.includes(regraAtual.face)
+      ? regraAtual.face
+      : facePadraoPara(tipo, regraAtual.papel, spec.faces))
+    : null;
+  const faceOpcoes = spec.faces.map((v) => ({ valor: v, rotulo: rotuloFaceDaRegra(t, tipo, v) }));
+  const niveisLista = niveis ?? [];
+  const modoTermino = modoTerminoArranque(regraAtual);
+  const nivelAtual = regraAtual.arranqueNivelId ?? niveisLista[0]?.id ?? '';
+  const nivelOpcoes: Array<{ valor: string; rotulo: string }> = niveisLista.map((lv) => ({ valor: lv.id, rotulo: lv.name }));
+  if (nivelAtual && !nivelOpcoes.some((o) => o.valor === nivelAtual)) {
+    nivelOpcoes.push({ valor: nivelAtual, rotulo: nivelAtual });
+  }
+  const podeNivel = !!regraAtual.arranqueNivelId || niveisLista.length > 0;
   const invalido = erros.length > 0 || avisoCampo !== null;
   const desc = invalido ? erroId : undefined;
   const aoInvalidar = (rotulo: string, motivo: 'invalido' | 'fora'): void => {
@@ -441,15 +569,14 @@ function CartaoRegra({
   };
   const aplicarEspacamento = (v: number): void => onUpdate({ ...regraAtual, espacamentoCm: v });
 
-  const ganchoAtual = regraAtual.gancho === undefined ? '' : String(regraAtual.gancho);
-  const ganchoOpcoes: Array<{ valor: string; rotulo: string }> = [
-    { valor: '', rotulo: t('arm_gancho_auto') },
-    { valor: '0', rotulo: t('arm_gancho_reta') },
-    { valor: '90', rotulo: '90°' },
-    { valor: '135', rotulo: '135°' },
-    { valor: '180', rotulo: '180°' },
-  ];
-  if (!ganchoOpcoes.some((o) => o.valor === ganchoAtual)) ganchoOpcoes.push({ valor: ganchoAtual, rotulo: ganchoAtual });
+  const mostraGancho = spec.ganchos.length > 0;
+  const ganchoUI = valorGanchoUI(regraAtual.gancho);
+  const ganchoAtual = (spec.ganchos as readonly string[]).includes(ganchoUI) ? ganchoUI : '';
+  const soAuto90 = spec.ganchos.length === 2 && spec.ganchos[0] === '' && spec.ganchos[1] === '0';
+  const ganchoOpcoes: Array<{ valor: string; rotulo: string }> = spec.ganchos.map((v) => ({
+    valor: v,
+    rotulo: rotuloGancho(t, v, soAuto90),
+  }));
   const materialAtual = (regraAtual.material ?? ARMADURA_PADROES.material).trim() || ARMADURA_PADROES.material;
   const materiaisOpcoes = ['CA-50', 'CA-60'];
   if (!materiaisOpcoes.includes(materialAtual)) materiaisOpcoes.push(materialAtual);
@@ -482,29 +609,38 @@ function CartaoRegra({
                 value={regraAtual.papel}
                 opcoes={papelOpcoes}
                 disabled={disabled}
-                onChange={(v) => onUpdate({ ...regraAtual, papel: v as ArmaduraPapel })}
+                onChange={(v) => onUpdate(normalizarRegraParaPapel(tipo, regraAtual, v as ArmaduraPapel))}
               />
             </div>
-            <div className="arm-campo">
-              <label htmlFor={`${id}-direcao`}>{t('arm_direcao')}</label>
-              <Lista
-                id={`${id}-direcao`}
-                value={regraAtual.direcao ?? ''}
-                opcoes={direcaoOpcoes}
-                disabled={disabled}
-                onChange={mudarDirecao}
-              />
-            </div>
-            <div className="arm-campo">
-              <label htmlFor={`${id}-face`}>{t('arm_face')}</label>
-              <Lista
-                id={`${id}-face`}
-                value={regraAtual.face ?? ''}
-                opcoes={faceOpcoes}
-                disabled={disabled}
-                onChange={mudarFace}
-              />
-            </div>
+            {direcaoMultipla ? (
+              <div className="arm-campo">
+                <label htmlFor={`${id}-direcao`}>{t('arm_direcao')}</label>
+                <Lista
+                  id={`${id}-direcao`}
+                  value={direcaoAtual}
+                  opcoes={direcaoOpcoes}
+                  disabled={disabled}
+                  onChange={mudarDirecao}
+                />
+              </div>
+            ) : direcaoFixa ? (
+              <div className="arm-campo">
+                <span className="arm-campo-label">{t('arm_direcao')}</span>
+                <span className="arm-valor-fixo" data-direcao-fixa={direcaoFixa}>{rotuloDirecao(t, direcaoFixa)}</span>
+              </div>
+            ) : null}
+            {faceAtual !== null && (
+              <div className="arm-campo">
+                <label htmlFor={`${id}-face`}>{t('arm_face')}</label>
+                <Lista
+                  id={`${id}-face`}
+                  value={faceAtual}
+                  opcoes={faceOpcoes}
+                  disabled={disabled}
+                  onChange={mudarFace}
+                />
+              </div>
+            )}
             <div className="arm-campo arm-largo">
               <label htmlFor={`${id}-bitola`}>{t('arm_bitola')}</label>
               <div className="arm-bitola-linha">
@@ -541,92 +677,94 @@ function CartaoRegra({
                 </span>
               </div>
             </div>
-            <div className="arm-campo arm-largo">
-              <label htmlFor={`${id}-modo`}>{t('arm_distribuicao')}</label>
-              <div className="arm-modo-linha" id={`${id}-modo`}>
-                <Segmentado<ModoDistribuicaoArmadura>
-                  value={modo}
-                  ariaLabel={`${t('arm_distribuicao')} ${n}`}
-                  disabled={disabled}
-                  opcoes={[
-                    { valor: 'espacamento', rotulo: t('arm_espacamento') },
-                    { valor: 'quantidade', rotulo: t('arm_quantidade') },
-                  ]}
-                  onChange={(v) => onUpdate(definirModoDistribuicao(regraAtual, v))}
-                />
-                <div className="arm-modo-num">
-                  <label htmlFor={`${id}-valor`}>{t(modo === 'espacamento' ? 'arm_espacamento' : 'arm_quantidade')}</label>
-                  <div className="arm-stepper">
-                    <Botao
-                      variante="small"
-                      disabled={disabled || valorDist <= minDist}
-                      aria-label={t('arm_menos')}
-                      title={t('arm_menos')}
-                      onClick={() => aplicarDist(-passoDist)}
-                    >
-                      −
-                    </Botao>
-                    {modo === 'espacamento' ? (
-                      <NumField
-                        id={`${id}-valor`}
-                        value={regraAtual.espacamentoCm ?? 15}
-                        decimals={1}
-                        unit="cm"
-                        min={ARMADURA_LIMITS.espacamentoMinCm}
-                        max={ARMADURA_LIMITS.espacamentoMaxCm}
-                        disabled={disabled}
-                        strictRange
-                        invalid={invalido}
-                        describedBy={desc}
-                        onInvalid={(_, motivo) => aoInvalidar(t('arm_espacamento'), motivo)}
-                        onValid={aoValidar}
-                        onCommit={(v) => onUpdate({ ...regraAtual, espacamentoCm: Math.round(v * 10) / 10 })}
-                      />
-                    ) : (
-                      <NumField
-                        id={`${id}-valor`}
-                        value={regraAtual.quantidade ?? 4}
-                        decimals={0}
-                        min={1}
-                        max={ARMADURA_LIMITS.quantidadeMax}
-                        disabled={disabled}
-                        strictRange
-                        invalid={invalido}
-                        describedBy={desc}
-                        onInvalid={(_, motivo) => aoInvalidar(t('arm_quantidade'), motivo)}
-                        onValid={aoValidar}
-                        onCommit={(v) => onUpdate({ ...regraAtual, quantidade: Math.max(1, Math.round(v)) })}
-                      />
-                    )}
-                    <Botao
-                      variante="small"
-                      disabled={disabled || valorDist >= maxDist}
-                      aria-label={t('arm_mais')}
-                      title={t('arm_mais')}
-                      onClick={() => aplicarDist(passoDist)}
-                    >
-                      +
-                    </Botao>
-                  </div>
-                  {modo === 'espacamento' && (
-                    <div className="arm-atalhos" role="group" aria-label={t('arm_espacamento')}>
-                      {ESPACAMENTOS_COMUNS.map((v) => (
-                        <Botao
-                          key={v}
-                          variante="small"
-                          ligado={regraAtual.espacamentoCm === v}
+            {spec.distribuicao && (
+              <div className="arm-campo arm-largo">
+                <label htmlFor={`${id}-modo`}>{t('arm_distribuicao')}</label>
+                <div className="arm-modo-linha" id={`${id}-modo`}>
+                  <Segmentado<ModoDistribuicaoArmadura>
+                    value={modo}
+                    ariaLabel={`${t('arm_distribuicao')} ${n}`}
+                    disabled={disabled}
+                    opcoes={[
+                      { valor: 'espacamento', rotulo: t('arm_espacamento') },
+                      { valor: 'quantidade', rotulo: t('arm_quantidade') },
+                    ]}
+                    onChange={(v) => onUpdate(definirModoDistribuicao(regraAtual, v))}
+                  />
+                  <div className="arm-modo-num">
+                    <label htmlFor={`${id}-valor`}>{t(modo === 'espacamento' ? 'arm_espacamento' : 'arm_quantidade')}</label>
+                    <div className="arm-stepper">
+                      <Botao
+                        variante="small"
+                        disabled={disabled || valorDist <= minDist}
+                        aria-label={t('arm_menos')}
+                        title={t('arm_menos')}
+                        onClick={() => aplicarDist(-passoDist)}
+                      >
+                        −
+                      </Botao>
+                      {modo === 'espacamento' ? (
+                        <NumField
+                          id={`${id}-valor`}
+                          value={regraAtual.espacamentoCm ?? 15}
+                          decimals={1}
+                          unit="cm"
+                          min={ARMADURA_LIMITS.espacamentoMinCm}
+                          max={ARMADURA_LIMITS.espacamentoMaxCm}
                           disabled={disabled}
-                          title={`${t('arm_espacamento')} ${v} cm`}
-                          onClick={() => aplicarEspacamento(v)}
-                        >
-                          {v}
-                        </Botao>
-                      ))}
+                          strictRange
+                          invalid={invalido}
+                          describedBy={desc}
+                          onInvalid={(_, motivo) => aoInvalidar(t('arm_espacamento'), motivo)}
+                          onValid={aoValidar}
+                          onCommit={(v) => onUpdate({ ...regraAtual, espacamentoCm: Math.round(v * 10) / 10 })}
+                        />
+                      ) : (
+                        <NumField
+                          id={`${id}-valor`}
+                          value={regraAtual.quantidade ?? 4}
+                          decimals={0}
+                          min={1}
+                          max={ARMADURA_LIMITS.quantidadeMax}
+                          disabled={disabled}
+                          strictRange
+                          invalid={invalido}
+                          describedBy={desc}
+                          onInvalid={(_, motivo) => aoInvalidar(t('arm_quantidade'), motivo)}
+                          onValid={aoValidar}
+                          onCommit={(v) => onUpdate({ ...regraAtual, quantidade: Math.max(1, Math.round(v)) })}
+                        />
+                      )}
+                      <Botao
+                        variante="small"
+                        disabled={disabled || valorDist >= maxDist}
+                        aria-label={t('arm_mais')}
+                        title={t('arm_mais')}
+                        onClick={() => aplicarDist(passoDist)}
+                      >
+                        +
+                      </Botao>
                     </div>
-                  )}
+                    {modo === 'espacamento' && (
+                      <div className="arm-atalhos" role="group" aria-label={t('arm_espacamento')}>
+                        {ESPACAMENTOS_COMUNS.map((v) => (
+                          <Botao
+                            key={v}
+                            variante="small"
+                            ligado={regraAtual.espacamentoCm === v}
+                            disabled={disabled}
+                            title={`${t('arm_espacamento')} ${v} cm`}
+                            onClick={() => aplicarEspacamento(v)}
+                          >
+                            {v}
+                          </Botao>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
+            )}
             <div className="arm-campo">
               <label htmlFor={`${id}-recobrimento`}>{t('arm_recobrimento')}</label>
               <NumField
@@ -646,6 +784,82 @@ function CartaoRegra({
               />
             </div>
           </div>
+          {spec.terminoArranque && (
+            <div className="arm-termino" data-termino="arranque">
+              <span className="arm-campo-label">{t('arm_termo_titulo')}</span>
+              <Segmentado<ModoTerminoArranque>
+                value={modoTermino}
+                ariaLabel={`${t('arm_termo_titulo')} ${n}`}
+                disabled={disabled}
+                opcoes={[
+                  { valor: 'legado', rotulo: t('arm_termo_legado') },
+                  { valor: 'nivel', rotulo: t('arm_termo_nivel'), desabilitada: !podeNivel },
+                  { valor: 'altura', rotulo: t('arm_termo_altura') },
+                ]}
+                onChange={(v) => onUpdate(definirModoTerminoArranque(regraAtual, v, niveisLista))}
+              />
+              {modoTermino === 'nivel' && (
+                <div className="arm-termino-campos">
+                  <div className="arm-campo">
+                    <label htmlFor={`${id}-arranque-nivel`}>{t('arm_termo_nivel_campo')}</label>
+                    {nivelOpcoes.length > 0 ? (
+                      <Lista
+                        id={`${id}-arranque-nivel`}
+                        value={nivelAtual}
+                        opcoes={nivelOpcoes}
+                        disabled={disabled}
+                        onChange={(v) => {
+                          if (v) onUpdate({ ...regraAtual, arranqueNivelId: v });
+                        }}
+                      />
+                    ) : (
+                      <p className="arm-dica">{t('arm_termo_sem_niveis')}</p>
+                    )}
+                  </div>
+                  <div className="arm-campo">
+                    <label htmlFor={`${id}-arranque-deslocamento`}>{t('arm_termo_deslocamento')}</label>
+                    <NumField
+                      id={`${id}-arranque-deslocamento`}
+                      value={regraAtual.arranqueDeslocamentoM ?? 0}
+                      decimals={2}
+                      unit="m"
+                      min={-1000}
+                      max={1000}
+                      disabled={disabled}
+                      strictRange
+                      invalid={invalido}
+                      describedBy={desc}
+                      onInvalid={(_, motivo) => aoInvalidar(t('arm_termo_deslocamento'), motivo)}
+                      onValid={aoValidar}
+                      onCommit={(v) => onUpdate({ ...regraAtual, arranqueDeslocamentoM: Math.round(v * 1000) / 1000 })}
+                    />
+                  </div>
+                </div>
+              )}
+              {modoTermino === 'altura' && (
+                <div className="arm-termino-campos">
+                  <div className="arm-campo">
+                    <label htmlFor={`${id}-arranque-altura`}>{t('arm_termo_altura_campo')}</label>
+                    <NumField
+                      id={`${id}-arranque-altura`}
+                      value={regraAtual.arranqueAlturaM ?? 1}
+                      decimals={2}
+                      unit="m"
+                      min={0}
+                      max={1000}
+                      disabled={disabled}
+                      strictRange
+                      invalid={invalido}
+                      describedBy={desc}
+                      onInvalid={(_, motivo) => aoInvalidar(t('arm_termo_altura_campo'), motivo)}
+                      onValid={aoValidar}
+                      onCommit={(v) => onUpdate({ ...regraAtual, arranqueAlturaM: Math.round(v * 1000) / 1000 })}
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {(erros.length > 0 || avisoCampo) && (
             <ul className="arm-erros" id={erroId} role="alert">
               {erros.map((erro, k) => (
@@ -657,16 +871,18 @@ function CartaoRegra({
           <details className="arm-avancado">
             <summary>{t('arm_avancado')}</summary>
             <div className="arm-avancado-corpo">
-              <div className="arm-campo">
-                <label htmlFor={`${id}-gancho`}>{t('arm_gancho')}</label>
-                <Lista
-                  id={`${id}-gancho`}
-                  value={ganchoAtual}
-                  opcoes={ganchoOpcoes}
-                  disabled={disabled}
-                  onChange={mudarGancho}
-                />
-              </div>
+              {mostraGancho && (
+                <div className="arm-campo">
+                  <label htmlFor={`${id}-gancho`}>{t('arm_gancho')}</label>
+                  <Lista
+                    id={`${id}-gancho`}
+                    value={ganchoAtual}
+                    opcoes={ganchoOpcoes}
+                    disabled={disabled}
+                    onChange={mudarGancho}
+                  />
+                </div>
+              )}
               <div className="arm-campo">
                 <label htmlFor={`${id}-material`}>{t('arm_material')}</label>
                 <Segmentado<string>
@@ -677,31 +893,35 @@ function CartaoRegra({
                   onChange={(v) => onUpdate({ ...regraAtual, material: v })}
                 />
               </div>
-              <div className="arm-campo">
-                <label htmlFor={`${id}-camada`}>{t('arm_camada')}</label>
-                <NumField
-                  id={`${id}-camada`}
-                  value={regraAtual.camada ?? 0}
-                  decimals={0}
-                  min={0}
-                  max={ARMADURA_LIMITS.camadaMax}
-                  disabled={disabled}
-                  onCommit={(v) => onUpdate({ ...regraAtual, camada: Math.max(0, Math.round(v)) })}
-                />
-              </div>
-              <div className="arm-campo">
-                <label htmlFor={`${id}-folga`}>{t('arm_folga_camada')}</label>
-                <NumField
-                  id={`${id}-folga`}
-                  value={regraAtual.folgaCamadaMm ?? 10}
-                  decimals={0}
-                  unit="mm"
-                  min={ARMADURA_LIMITS.folgaCamadaMinMm}
-                  max={ARMADURA_LIMITS.folgaCamadaMaxMm}
-                  disabled={disabled}
-                  onCommit={(v) => onUpdate({ ...regraAtual, folgaCamadaMm: Math.round(v) })}
-                />
-              </div>
+              {spec.camada && (
+                <div className="arm-campo">
+                  <label htmlFor={`${id}-camada`}>{t('arm_camada')}</label>
+                  <NumField
+                    id={`${id}-camada`}
+                    value={regraAtual.camada ?? 0}
+                    decimals={0}
+                    min={0}
+                    max={ARMADURA_LIMITS.camadaMax}
+                    disabled={disabled}
+                    onCommit={(v) => onUpdate({ ...regraAtual, camada: Math.max(0, Math.round(v)) })}
+                  />
+                </div>
+              )}
+              {spec.folga && (
+                <div className="arm-campo">
+                  <label htmlFor={`${id}-folga`}>{t('arm_folga_camada')}</label>
+                  <NumField
+                    id={`${id}-folga`}
+                    value={regraAtual.folgaCamadaMm ?? 10}
+                    decimals={0}
+                    unit="mm"
+                    min={ARMADURA_LIMITS.folgaCamadaMinMm}
+                    max={ARMADURA_LIMITS.folgaCamadaMaxMm}
+                    disabled={disabled}
+                    onCommit={(v) => onUpdate({ ...regraAtual, folgaCamadaMm: Math.round(v) })}
+                  />
+                </div>
+              )}
             </div>
           </details>
         </>
@@ -718,7 +938,7 @@ function CartaoRegra({
 }
 
 /** Seção nativa "Armadura" dos diálogos de Editar tipo (pilar, viga, sapata, parede, piso e laje). */
-export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPrefix }: SecaoArmaduraProps): ReactElement {
+export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPrefix, geometria, niveis }: SecaoArmaduraProps): ReactElement {
   const { t, lang } = useT();
   const autoId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
   const baseId = idPrefix ?? `arm-${autoId || 'secao'}`;
@@ -739,6 +959,19 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
   const temErrosRegra = errosPorRegra.some((e) => e.length > 0);
   const materiais = materiaisDasRegras(lista).join(', ');
   const resumos = lista.map((r) => resumoRegra(r, t, lang));
+  const papeisOrdem = PAPEIS_POR_TIPO[tipo];
+  const papeisPresentes = lista.map((r) => r.papel);
+  const ordemGrupos = [...papeisOrdem, ...papeisPresentes.filter((p) => !papeisOrdem.includes(p))];
+  const vistos = new Set<ArmaduraPapel>();
+  const grupos: Array<{ papel: ArmaduraPapel; itens: Array<{ regra: ArmaduraDef; indice: number }> }> = [];
+  for (const papel of ordemGrupos) {
+    if (vistos.has(papel)) continue;
+    vistos.add(papel);
+    const itens = lista
+      .map((regra, indice) => ({ regra, indice }))
+      .filter((item) => item.regra.papel === papel);
+    if (itens.length > 0) grupos.push({ papel, itens });
+  }
 
   const adicionar = (novas: ArmaduraDef[]): void => {
     onChange(novas);
@@ -769,6 +1002,8 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
             onSelecionar={setSelecionada}
             onFace={mudarFaceRapida}
             onCamada={mudarCamadaRapida}
+            geometria={geometria}
+            niveis={niveis}
           />
           {temErrosRegra && (
             <ul className="arm-erros arm-erros-resumo" role="alert">
@@ -820,23 +1055,35 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
             <p className="arm-vazio">{t('arm_vazio')}</p>
           ) : (
             <ul className="arm-lista">
-              {lista.map((r, i) => (
-                <CartaoRegra
-                  key={i}
-                  tipo={tipo}
-                  regraAtual={r}
-                  indice={i}
-                  baseId={baseId}
-                  disabled={disabled}
-                  ativa={i === selecionadaEf}
-                  onSelecionar={() => setSelecionada(i)}
-                  onUpdate={(nova) => onChange(substituirRegra(lista, i, nova))}
-                  onRemove={() => {
-                    const restantes = removerRegra(lista, i);
-                    onChange(restantes);
-                    if (i <= selecionadaEf) setSelecionada(Math.max(0, Math.min(selecionadaEf - 1, restantes.length - 1)));
-                  }}
-                />
+              {grupos.map((grupo) => (
+                <li key={grupo.papel} className="arm-grupo" data-grupo={grupo.papel}>
+                  <div className="arm-grupo-cab">
+                    <span className={`arm-grupo-cor arm-svg-c-${grupo.papel}`} aria-hidden="true" />
+                    <span className="arm-grupo-nome">{rotuloPapel(t, grupo.papel)}</span>
+                    <span className="arm-grupo-contagem">{grupo.itens.length}</span>
+                  </div>
+                  <ul className="arm-grupo-lista">
+                    {grupo.itens.map(({ regra: r, indice: i }) => (
+                      <CartaoRegra
+                        key={i}
+                        tipo={tipo}
+                        regraAtual={r}
+                        indice={i}
+                        baseId={baseId}
+                        disabled={disabled}
+                        ativa={i === selecionadaEf}
+                        niveis={niveis}
+                        onSelecionar={() => setSelecionada(i)}
+                        onUpdate={(nova) => onChange(substituirRegra(lista, i, nova))}
+                        onRemove={() => {
+                          const restantes = removerRegra(lista, i);
+                          onChange(restantes);
+                          if (i <= selecionadaEf) setSelecionada(Math.max(0, Math.min(selecionadaEf - 1, restantes.length - 1)));
+                        }}
+                      />
+                    ))}
+                  </ul>
+                </li>
               ))}
             </ul>
           )}

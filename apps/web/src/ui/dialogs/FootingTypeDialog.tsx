@@ -133,6 +133,8 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
               regras={draft.armadura ?? []}
               onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
               idPrefix="ft-arm"
+              geometria={{ widthM: draft.width, lengthM: draft.length, thicknessM: draft.thickness }}
+              niveis={p.levels.map((l) => ({ id: l.id, name: l.name, elevation: l.elevation }))}
             />
             {error && <Aviso nivel="erro">{error}</Aviso>}
           </>

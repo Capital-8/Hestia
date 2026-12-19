@@ -112,6 +112,7 @@ export function FloorTypeDialog({ typeId }: { typeId: string }): ReactElement | 
             regras={draft.armadura ?? []}
             onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
             idPrefix="flr-arm"
+            geometria={{ thicknessM: floorTypeThickness(draft) }}
           />
         ) : (
           <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>

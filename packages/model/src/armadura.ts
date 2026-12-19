@@ -125,6 +125,12 @@ export interface ArmaduraDef {
   camada?: number;
   /** Opcional aditivo: folga livre entre camadas (mm) em vigas/pilares; padrão 10 mm. */
   folgaCamadaMm?: number;
+  /** Arranque de sapata: nível de destino do topo do arranque (elevação do nível + deslocamento). */
+  arranqueNivelId?: string;
+  /** Arranque de sapata: deslocamento vertical somado à elevação de `arranqueNivelId` (m). */
+  arranqueDeslocamentoM?: number;
+  /** Arranque de sapata: altura fixa acima do topo da sapata (alternativa a `arranqueNivelId`). */
+  arranqueAlturaM?: number;
 }
 
 export const ARMADURA_LIMITS = {
@@ -261,6 +267,15 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
       if (!isNum(r.folgaCamadaMm) || r.folgaCamadaMm < ARMADURA_LIMITS.folgaCamadaMinMm || r.folgaCamadaMm > ARMADURA_LIMITS.folgaCamadaMaxMm) {
         issues.push(msg(contexto, `${p}: folgaCamadaMm deve estar entre ${ARMADURA_LIMITS.folgaCamadaMinMm} e ${ARMADURA_LIMITS.folgaCamadaMaxMm} mm.`));
       }
+    }
+    if (r.arranqueNivelId !== undefined && (typeof r.arranqueNivelId !== 'string' || r.arranqueNivelId.trim() === '' || r.arranqueNivelId.length > 100)) {
+      issues.push(msg(contexto, `${p}: arranqueNivelId inválido.`));
+    }
+    if (r.arranqueDeslocamentoM !== undefined && (!isNum(r.arranqueDeslocamentoM) || r.arranqueDeslocamentoM < -1000 || r.arranqueDeslocamentoM > 1000)) {
+      issues.push(msg(contexto, `${p}: arranqueDeslocamentoM deve estar entre -1000 e 1000 m.`));
+    }
+    if (r.arranqueAlturaM !== undefined && (!isNum(r.arranqueAlturaM) || r.arranqueAlturaM < 0 || r.arranqueAlturaM > 1000)) {
+      issues.push(msg(contexto, `${p}: arranqueAlturaM deve estar entre 0 e 1000 m.`));
     }
     if (r.zonas !== undefined) {
       if (!Array.isArray(r.zonas)) {
@@ -737,6 +752,84 @@ function filtrarSobreposicao(pontos: readonly Vec2[], minDist: number): { pontos
   return { pontos: out, cortados };
 }
 
+/**
+ * Contorno interno útil (locus do centro de um longitudinal) de uma seção retangular com estribo arredondado:
+ * retângulo de meias dimensões `hx`/`hy` com cantos de raio `rho` (centros em `±cx, ±cy`). Quando `rho <= 0`
+ * (barra grande em relação ao raio de dobra do estribo, ou camada profunda), o contorno vira retângulo de cantos retos
+ * `±hx, ±hy` — a dobra só restringe os cantos; no meio das faces a barra cabe normalmente.
+ */
+interface ContornoArredondado {
+  hx: number;
+  hy: number;
+  rho: number;
+  cx: number;
+  cy: number;
+}
+
+function contornoArredondado(hx: number, hy: number, rho: number): ContornoArredondado {
+  const r = Math.max(0, Math.min(rho, hx, hy));
+  return { hx, hy, rho: r, cx: Math.max(0, hx - r), cy: Math.max(0, hy - r) };
+}
+
+function perimetroContorno(c: ContornoArredondado): number {
+  return 4 * (c.cx + c.cy) + 2 * Math.PI * c.rho;
+}
+
+/**
+ * Ponto do contorno arredondado a uma distância de arco `s` (m) do meio da face D (0, +hy), percorrendo o contorno no
+ * sentido anti-horário (para a face A, depois C, B e de volta a D). Usado para distribuir barras de perímetro de forma
+ * uniforme e simétrica, respeitando os arcos dos cantos.
+ */
+function pontoNoContorno(c: ContornoArredondado, s: number): Vec2 {
+  const { hx, hy, rho, cx, cy } = c;
+  const arc = (rho * Math.PI) / 2;
+  const P = perimetroContorno(c);
+  if (!(P > 1e-12)) return { x: 0, y: 0 };
+  let t = ((s % P) + P) % P;
+  const line = (a: Vec2, b: Vec2, len: number): Vec2 | null => {
+    if (!(len > 1e-12)) return null;
+    if (t <= len + 1e-12) {
+      const u = clamp(t / len, 0, 1);
+      return { x: a.x + (b.x - a.x) * u, y: a.y + (b.y - a.y) * u };
+    }
+    t -= len;
+    return null;
+  };
+  const arcPiece = (ox: number, oy: number, a0: number, a1: number): Vec2 | null => {
+    if (!(arc > 1e-12)) return null;
+    if (t <= arc + 1e-12) {
+      const u = clamp(t / arc, 0, 1);
+      const a = a0 + (a1 - a0) * u;
+      return { x: ox + rho * Math.cos(a), y: oy + rho * Math.sin(a) };
+    }
+    t -= arc;
+    return null;
+  };
+  // Sentido anti-horário a partir do meio da face D (0, +hy): topo -> canto TL -> face A -> canto BL -> face C ->
+  // canto BR -> face B -> canto TR -> topo. Os segmentos degenerados (rho = 0 ou cx/cy = 0) têm comprimento zero.
+  return (
+    line({ x: 0, y: hy }, { x: -cx, y: hy }, cx) ??
+    arcPiece(-cx, cy, Math.PI / 2, Math.PI) ??
+    line({ x: -hx, y: cy }, { x: -hx, y: -cy }, 2 * cy) ??
+    arcPiece(-cx, -cy, Math.PI, 1.5 * Math.PI) ??
+    line({ x: -cx, y: -hy }, { x: cx, y: -hy }, 2 * cx) ??
+    arcPiece(cx, -cy, 1.5 * Math.PI, 2 * Math.PI) ??
+    line({ x: hx, y: -cy }, { x: hx, y: cy }, 2 * cy) ??
+    arcPiece(cx, cy, 0, Math.PI / 2) ??
+    line({ x: cx, y: hy }, { x: 0, y: hy }, cx) ?? { x: 0, y: hy }
+  );
+}
+
+/**
+ * Distribui `count` longitudinais no contorno interno arredondado de um pilar retangular:
+ * - 1: centro da seção;
+ * - 2: meios das faces A e B (`±hx, 0`, simétrico);
+ * - 4: diagonais internas dos 4 cantos arredondados (`±(cx+rho/√2)`, `±(cy+rho/√2)`): um por canto;
+ * - demais: igualmente espaçados por comprimento de arco sobre o contorno, com origem no meio da face D (0, +hy).
+ *   A origem no eixo de simetria garante reflexão em x para qualquer contagem e reflexão em y para contagens pares;
+ *   faces opostas recebem a mesma quantidade quando o contorno/contagem permitem.
+ * Barras coincidentes (contorno pequeno demais) são descartadas com contagem `cortados`.
+ */
 function distribuirLongitudinaisRetangulo(
   hx: number,
   hy: number,
@@ -745,62 +838,25 @@ function distribuirLongitudinaisRetangulo(
   diametro = 0,
 ): { pontos: Vec2[]; cortados: number } {
   if (count <= 0) return { pontos: [], cortados: 0 };
+  if (!(hx > 1e-9 && hy > 1e-9)) return { pontos: [], cortados: 0 };
   if (count === 1) return { pontos: [{ x: 0, y: 0 }], cortados: 0 };
   if (count === 2) return { pontos: [{ x: -hx, y: 0 }, { x: hx, y: 0 }], cortados: 0 };
-  const rIni = Math.max(0, rho);
-  if (count === 3) {
-    // Pontos nas faces retas (tangentes aos cantos arredondados), sem invadir o arco do estribo.
-    const yFace = Math.max(0, hy - rIni);
-    return { pontos: [{ x: -hx, y: -yFace }, { x: hx, y: -yFace }, { x: 0, y: yFace }], cortados: 0 };
-  }
-
-  const r = rIni;
-  // Cantos: se há raio de dobra, o longitudinal de canto fica na diagonal interna do arco (encostado na face interna do estribo).
-  const cx = hx - r + r / Math.SQRT2;
-  const cy = hy - r + r / Math.SQRT2;
-  const pontos: Vec2[] = [
-    { x: -cx, y: -cy },
-    { x: cx, y: -cy },
-    { x: cx, y: cy },
-    { x: -cx, y: cy },
-  ];
-  const extra = count - 4;
-  if (extra <= 0) return { pontos, cortados: 0 };
-  // Faces: barras extras distribuídas nas partes retas do contorno interno (comprimento 2*(h - r)).
-  const sx = Math.max(0, hx - r);
-  const sy = Math.max(0, hy - r);
-  const faces = [
-    { horiz: true, length: 2 * sx, n: 0 },
-    { horiz: false, length: 2 * sy, n: 0 },
-    { horiz: true, length: 2 * sx, n: 0 },
-    { horiz: false, length: 2 * sy, n: 0 },
-  ];
-  for (let k = 0; k < extra; k++) {
-    let best = 0;
-    let bestDens = -Infinity;
-    for (let i = 0; i < faces.length; i++) {
-      const f = faces[i]!;
-      const dens = f.length / (f.n + 1);
-      if (dens > bestDens + 1e-12) {
-        bestDens = dens;
-        best = i;
-      }
-    }
-    faces[best]!.n += 1;
-  }
-  for (let fi = 0; fi < 4; fi++) {
-    const f = faces[fi]!;
-    if (f.n <= 0) continue;
-    for (let j = 0; j < f.n; j++) {
-      const t = (j + 1) / (f.n + 1);
-      if (f.horiz) {
-        const y = fi === 0 ? -hy : hy;
-        pontos.push({ x: -sx + 2 * sx * t, y });
-      } else {
-        const x = fi === 1 ? hx : -hx;
-        pontos.push({ x, y: -sy + 2 * sy * t });
-      }
-    }
+  const c = contornoArredondado(hx, hy, rho);
+  let pontos: Vec2[];
+  if (count === 4) {
+    const d = c.rho / Math.SQRT2;
+    const cx = c.cx + d;
+    const cy = c.cy + d;
+    pontos = [
+      { x: -cx, y: -cy },
+      { x: cx, y: -cy },
+      { x: cx, y: cy },
+      { x: -cx, y: cy },
+    ];
+  } else {
+    const P = perimetroContorno(c);
+    if (!(P > 1e-12)) return { pontos: [{ x: 0, y: 0 }], cortados: 0 };
+    pontos = Array.from({ length: count }, (_, k) => pontoNoContorno(c, (k * P) / count));
   }
   if (diametro > 0) {
     const minDist = diametro * 1.02 + 0.002;
@@ -965,7 +1021,12 @@ function estriboRetangular2D(
   return { pontos: pts, ganchos };
 }
 
-/** Estribo circular (pilar round) com dois ganchos de 90/135/180° no ponto de fechamento. */
+/**
+ * Estribo circular (pilar round) de raio de eixo `Rc = largura/2 - cob - Øest/2` com dois ganchos de 90/135/180°.
+ * A dobra de cada gancho tem raio `R` (eixo) e fica interna ao círculo (todos os pontos têm raio <= Rc). Para 135°
+ * os dois ganchos são abertos numa pequena angulação no fechamento (`2β`) suficiente para que os trechos retos e os
+ * arcos não se cruzem; o anel continua circular com todos os pontos do trecho principal exatamente no raio `Rc`.
+ */
 function estriboCircular2D(
   Rc: number,
   R: number,
@@ -974,59 +1035,73 @@ function estriboCircular2D(
   raioDobraM: number,
 ): Estribo2D {
   const A = anguloGraus;
-  const N = 32;
+  if (!(A > 0)) {
+    const N = 48;
+    const loop: Vec2[] = [];
+    for (let i = 0; i <= N; i++) {
+      const a = (2 * Math.PI * i) / N;
+      loop.push({ x: Rc * Math.cos(a), y: Rc * Math.sin(a) });
+    }
+    return { pontos: loop, ganchos: [] };
+  }
+  // Ganchos de 135° abertos simetricamente: o arco de um gancho (centro a Rc-R do centro) só fica inteiramente do
+  // seu lado do eixo de simetria quando (Rc-R)·sin(β) >= R. Sem folga angular os dois ganchos se cruzariam.
+  let beta = 0;
+  if (A > 90 && A < 180 && Rc - R > R) {
+    beta = Math.min(Math.PI / 4, Math.asin(clamp(R / (Rc - R), 0, 1)) + 0.03);
+  }
+  const sweep = 2 * Math.PI - 2 * beta;
+  const N = Math.max(8, Math.round(32 * (sweep / (2 * Math.PI))));
   const loop: Vec2[] = [];
   for (let i = 0; i <= N; i++) {
-    const a = (2 * Math.PI * i) / N;
+    const a = beta + (sweep * i) / N;
     loop.push({ x: Rc * Math.cos(a), y: Rc * Math.sin(a) });
   }
-  if (!(A > 0)) return { pontos: loop, ganchos: [] };
-  const p0 = { x: Rc, y: 0 };
-  const t0: [number, number] = [0, 1]; // tangente CCW no ponto (Rc,0)
-  const turnIn: [number, number] = [-1, 0]; // para dentro do círculo
   const segs = segmentosArco(A);
   const aRad = (A * Math.PI) / 180;
-  // Gancho no fim (percorre +t0)
-  const arcFim: Vec2[] = [];
-  for (let i = 1; i <= segs; i++) {
-    const th = (aRad * i) / segs;
-    const x = p0.x + R * (1 - Math.cos(th)) * turnIn[0] + R * Math.sin(th) * t0[0];
-    const y = p0.y + R * (1 - Math.cos(th)) * turnIn[1] + R * Math.sin(th) * t0[1];
-    arcFim.push({ x, y });
-  }
-  const dirFim: [number, number] = [
-    Math.sin(aRad) * turnIn[0] + Math.cos(aRad) * t0[0],
-    Math.sin(aRad) * turnIn[1] + Math.cos(aRad) * t0[1],
-  ];
-  const fim = arcFim[arcFim.length - 1]!;
-  // Gancho no início (percorre -t0, depois inverte)
-  const travelBack: [number, number] = [-t0[0], -t0[1]];
-  const arcIni: Vec2[] = [];
-  for (let i = 1; i <= segs; i++) {
-    const th = (aRad * i) / segs;
-    const x = p0.x + R * (1 - Math.cos(th)) * turnIn[0] + R * Math.sin(th) * travelBack[0];
-    const y = p0.y + R * (1 - Math.cos(th)) * turnIn[1] + R * Math.sin(th) * travelBack[1];
-    arcIni.push({ x, y });
-  }
-  const dirIni: [number, number] = [
-    Math.sin(aRad) * turnIn[0] + Math.cos(aRad) * travelBack[0],
-    Math.sin(aRad) * turnIn[1] + Math.cos(aRad) * travelBack[1],
-  ];
-  const fimIni = arcIni[arcIni.length - 1]!;
-  const eIni = { x: fimIni.x + compReto * dirIni[0], y: fimIni.y + compReto * dirIni[1] };
-  const eFim = { x: fim.x + compReto * dirFim[0], y: fim.y + compReto * dirFim[1] };
+  const arco = (
+    inicio: Vec2,
+    travel: [number, number],
+    turn: [number, number],
+  ): { pontos: Vec2[]; fim: Vec2; dirFim: [number, number] } => {
+    const pontos: Vec2[] = [inicio];
+    for (let i = 1; i <= segs; i++) {
+      const th = (aRad * i) / segs;
+      pontos.push({
+        x: inicio.x + R * (1 - Math.cos(th)) * turn[0] + R * Math.sin(th) * travel[0],
+        y: inicio.y + R * (1 - Math.cos(th)) * turn[1] + R * Math.sin(th) * travel[1],
+      });
+    }
+    const dirFim: [number, number] = [
+      Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0],
+      Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1],
+    ];
+    return { pontos, fim: pontos[pontos.length - 1]!, dirFim };
+  };
+  const pStart = loop[0]!;
+  const pEnd = loop[loop.length - 1]!;
+  // Tangente anti-horária no início (ângulo +β) e no fim (ângulo -β), com normal de dobra para dentro do círculo.
+  const startArc = arco(pStart, [Math.sin(beta), -Math.cos(beta)], [-Math.cos(beta), -Math.sin(beta)]);
+  const startTail: Vec2 = {
+    x: startArc.fim.x + compReto * startArc.dirFim[0],
+    y: startArc.fim.y + compReto * startArc.dirFim[1],
+  };
+  const endArc = arco(pEnd, [Math.sin(beta), Math.cos(beta)], [-Math.cos(beta), Math.sin(beta)]);
+  const endTail: Vec2 = {
+    x: endArc.fim.x + compReto * endArc.dirFim[0],
+    y: endArc.fim.y + compReto * endArc.dirFim[1],
+  };
   const pts: Vec2[] = [];
   const add = (p: Vec2): void => {
     const last = pts[pts.length - 1];
     if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
     pts.push(p);
   };
-  add(eIni);
-  for (let i = segs - 1; i >= 0; i--) add(arcIni[i]!);
-  add(p0);
-  for (const p of loop.slice(1)) add(p);
-  for (const p of arcFim) add(p);
-  add(eFim);
+  add(startTail);
+  for (let i = startArc.pontos.length - 1; i >= 0; i--) add(startArc.pontos[i]!);
+  for (let i = 1; i < loop.length; i++) add(loop[i]!);
+  for (let i = 1; i < endArc.pontos.length; i++) add(endArc.pontos[i]!);
+  add(endTail);
   return {
     pontos: pts,
     ganchos: [
@@ -1431,33 +1506,22 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
 
       // Dimensões do contorno interno do estribo (centro da barra de estribo) e do retângulo útil da barra longitudinal.
+      // O contorno útil é o retângulo erodido pelo estribo + raio da barra: meias dimensões Lx0/Ly0 e raio de canto
+      // rho = Rst - radEst - rad. Se rho <= 0 (barra grande para o raio de dobra do estribo), os cantos ficam retos
+      // (±Lx0, ±Ly0) e a barra continua cabendo no meio das faces — a dobra só limita os cantos.
       const radEst = estD / 2;
-      const W = type.width / 2 - enc.estCover - radEst;
-      const H = type.depth / 2 - enc.estCover - radEst;
       const Rst = estD > 0 ? raioDobraCentroM(estD * 1000, enc.estMaterial) : 0;
-      const Cx = Math.max(0, W - Rst);
-      const Cy = Math.max(0, H - Rst);
-      const rho = estD > 0 ? Rst - radEst - rad : 0;
+      const rhoBase = estD > 0 ? Rst - radEst - rad : 0;
       const Lx0 = type.width / 2 - coverInside - estD - rad;
       const Ly0 = type.depth / 2 - coverInside - estD - rad;
       const rInner = type.width / 2 - coverInside - estD - rad;
-      const hx = Lx0;
-      const hy = Ly0;
-      if (stay ? !(rInner > rad + 1e-6) : !(Lx0 > 1e-6 && Ly0 > 1e-6)) {
+      if (stay ? !(rInner > 1e-6) : !(Lx0 > 1e-6 && Ly0 > 1e-6)) {
         sink.avisos.push(`Elemento ${col.id}: seção insuficiente para longitudinal Ø${regra.bitolaMm}mm com recobrimento/estribo; regra ignorada.`);
         continue;
       }
-      if (estD > 0 && !stay && !(rho > 1e-6 && Lx0 - rho > -1e-9 && Ly0 - rho > -1e-9)) {
-        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para o raio de dobra do estribo (Ø${enc.estD * 1000}mm); longitudinal ignorado.`);
-        continue;
-      }
-      if (estD > 0 && stay && !(Rst < rInner)) {
-        // Para o estribo circular, o raio de dobra apenas precisa caber no raio interno disponível.
-        sink.avisos.push(`Elemento ${col.id}: seção insuficiente para dobra do estribo circular; longitudinal ignorado.`);
-        continue;
-      }
       // Separação mínima entre dois longitudinais: diâmetro + folga pequena.
-      const innerPerim = stay ? 2 * Math.PI * rInner : 4 * (hx + hy) - 8 * Math.max(0, rho) + 2 * Math.PI * Math.max(0, rho);
+      const rhoPerim = Math.max(0, rhoBase);
+      const innerPerim = stay ? 2 * Math.PI * rInner : 4 * (Lx0 + Ly0) - 8 * rhoPerim + 2 * Math.PI * rhoPerim;
       const capPerim = Math.max(1, Math.floor((stay ? innerPerim : 2 * Math.PI * Math.max(0, rInner)) / Math.max(1e-4, d * 1.05 + 0.002)));
       const faceC = face === 'C' || face === 'D';
       const faceEspecifica = !stay && (face === 'A' || face === 'B' || face === 'C' || face === 'D');
@@ -1466,13 +1530,20 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       let count: number;
       let locais: Vec2[];
       if (faceCantos) {
-        // Cantos: uma barra na diagonal interna de cada canto arredondado (4 barras), com deslocamento de camada.
+        // Cantos: uma barra na diagonal interna de cada canto arredondado do contorno já deslocado pela camada.
         if (regra.quantidade !== undefined && Math.round(regra.quantidade) !== 4) {
           sink.avisos.push(`Elemento ${col.id}: face "cantos" gera 4 barras (quantidade ${regra.quantidade} ignorada).`);
         }
-        const off = Math.max(0, rho / Math.SQRT2 - deltaCamada);
-        const cx = Math.min(Lx0, Cx + off);
-        const cy = Math.min(Ly0, Cy + off);
+        const hxL = Lx0 - deltaCamada;
+        const hyL = Ly0 - deltaCamada;
+        if (!(hxL > 1e-6 && hyL > 1e-6)) {
+          sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
+          continue;
+        }
+        const canto = contornoArredondado(hxL, hyL, rhoBase - deltaCamada);
+        const dx = canto.rho / Math.SQRT2;
+        const cx = canto.cx + dx;
+        const cy = canto.cy + dx;
         locais = [
           { x: -cx, y: -cy },
           { x: cx, y: -cy },
@@ -1482,39 +1553,22 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         count = 4;
       } else if (faceEspecifica) {
         // Regra presa a uma face: quantidade é o número de barras NAQUELA face, no trecho reto entre cantos.
-        let eixoMax: number;
-        let limiteOutro: number;
-        let coordNormal: number;
-        if (faceC) {
-          const yAbs = Ly0 - deltaCamada;
-          if (!(yAbs > 1e-6)) {
-            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
-            continue;
+        const hxL = Lx0 - deltaCamada;
+        const hyL = Ly0 - deltaCamada;
+        if (!(hxL > 1e-6 && hyL > 1e-6)) {
+          sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
+          continue;
+        }
+        const cont = contornoArredondado(hxL, hyL, rhoBase - deltaCamada);
+        const coordNormal = faceC ? cont.hy : cont.hx;
+        // Trecho reto útil da face: face C/D ao longo de x (meia largura ±cont.cx); face A/B ao longo de y (±cont.cy).
+        const alongMax = faceC ? cont.cx : cont.cy;
+        let limiteOutro = alongMax - recuoCanto;
+        if (!(limiteOutro > 1e-6)) {
+          if (regra.quantidade !== undefined && Math.round(regra.quantidade) > 1) {
+            sink.avisos.push(`Elemento ${col.id}: face ${face} sem trecho reto suficiente para ${regra.quantidade} barras; usando 1 no meio.`);
           }
-          eixoMax = limiteOutroEixo(yAbs, Cy, Cx, rho, Lx0);
-          limiteOutro = eixoMax - recuoCanto;
-          coordNormal = yAbs;
-          if (!(limiteOutro > 1e-6)) {
-            if (regra.quantidade !== undefined && Math.round(regra.quantidade) > 1) {
-              sink.avisos.push(`Elemento ${col.id}: face ${face} sem trecho reto suficiente para ${regra.quantidade} barras; usando 1 no meio.`);
-            }
-            limiteOutro = 0;
-          }
-        } else {
-          const xAbs = Lx0 - deltaCamada;
-          if (!(xAbs > 1e-6)) {
-            sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
-            continue;
-          }
-          eixoMax = limiteOutroEixo(xAbs, Cx, Cy, rho, Ly0);
-          limiteOutro = eixoMax - recuoCanto;
-          coordNormal = xAbs;
-          if (!(limiteOutro > 1e-6)) {
-            if (regra.quantidade !== undefined && Math.round(regra.quantidade) > 1) {
-              sink.avisos.push(`Elemento ${col.id}: face ${face} sem trecho reto suficiente para ${regra.quantidade} barras; usando 1 no meio.`);
-            }
-            limiteOutro = 0;
-          }
+          limiteOutro = 0;
         }
         if (regra.quantidade !== undefined) count = Math.max(1, Math.round(regra.quantidade));
         else {
@@ -1549,7 +1603,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         }
         if (stay) {
           const rLayer = rInner - deltaCamada;
-          if (!(rLayer > rad + 1e-6)) {
+          if (!(rLayer > 1e-6)) {
             sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção circular; regra ignorada.`);
             continue;
           }
@@ -1559,11 +1613,11 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         } else {
           const hxL = Lx0 - deltaCamada;
           const hyL = Ly0 - deltaCamada;
-          if (!(hxL > 1e-6 && hyL > 1e-6) || hxL - Math.max(0, rho) < -1e-9 || hyL - Math.max(0, rho) < -1e-9) {
+          if (!(hxL > 1e-6 && hyL > 1e-6)) {
             sink.avisos.push(`Elemento ${col.id}: camada ${camadaInfo.camada} não cabe na seção para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
             continue;
           }
-          const dist = distribuirLongitudinaisRetangulo(hxL, hyL, Math.max(0, rho), count, d);
+          const dist = distribuirLongitudinaisRetangulo(hxL, hyL, rhoBase - deltaCamada, count, d);
           locais = dist.pontos;
           if (dist.cortados > 0) sink.avisos.push(`Elemento ${col.id}: ${dist.cortados} longitudinal(is) descartado(s) por sobreposição na seção.`);
           if (count >= 4 && locais.length < 4) {
@@ -1613,6 +1667,7 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         if (ang > 0) {
           const dirCentroX = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.x : 1;
           const dirCentroY = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.y : 0;
+          const angRadial = Math.atan2(dirCentroY, dirCentroX);
           const hdir = norm3([dirCentroX, dirCentroY, 0]);
           // Limita o gancho à seção interna (cobrimento + raio da barra) e à altura útil.
           const dentro = (p: P3): boolean => {
@@ -1620,26 +1675,49 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
             if (stay) return Math.hypot(p[0], p[1]) <= type.width / 2 - cover - rad + 1e-7;
             return Math.abs(p[0]) <= type.width / 2 - cover - rad + 1e-7 && Math.abs(p[1]) <= type.depth / 2 - cover - rad + 1e-7;
           };
-          // Tenta comprimento total; se a ponta sair do concreto, encurta o trecho reto.
+          // Prefere o gancho radial para dentro; se o trecho reto cheio não couber (ex.: barra no meio da face curta),
+          // tenta a mesma dobra girada no plano da seção antes de encurtar o trecho reto.
           let L = hookLen;
           let ok = false;
           let tentativa: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
-          for (let it = 0; it < 8; it++) {
+          for (const giro of [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, Math.PI]) {
+            const a = angRadial + giro;
+            const dirG: P3 = [Math.cos(a), Math.sin(a), 0];
             const cand = construirBarraComGanchos(ptsLocal, {
               anguloGraus: ang,
               raioDobraM: Rb,
-              compRetoM: L,
+              compRetoM: hookLen,
               travelInicio: [0, 0, 1],
-              turnInicio: hdir,
+              turnInicio: dirG,
               travelFim: [0, 0, 1],
-              turnFim: hdir,
+              turnFim: dirG,
             });
             if (cand.pontos.every(dentro)) {
               ok = true;
               tentativa = cand;
               break;
             }
-            L *= 0.5;
+          }
+          if (!ok) {
+            // Encurta o trecho reto na direção radial até caber no concreto.
+            L = hookLen;
+            for (let it = 0; it < 8; it++) {
+              L *= it === 0 ? 1 : 0.5;
+              const cand = construirBarraComGanchos(ptsLocal, {
+                anguloGraus: ang,
+                raioDobraM: Rb,
+                compRetoM: L,
+                travelInicio: [0, 0, 1],
+                turnInicio: hdir,
+                travelFim: [0, 0, 1],
+                turnFim: hdir,
+              });
+              if (cand.pontos.every(dentro)) {
+                ok = true;
+                tentativa = cand;
+                break;
+              }
+            }
           }
           if (ok && tentativa) {
             ptsLocal = tentativa.pontos;
@@ -2764,10 +2842,26 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         ? filtrarSobreposicao(pontosCirculo(rInner, count), d * 1.02 + 0.002).pontos
         : distribuirLongitudinaisRetangulo(hx, hy, 0, count, d).pontos;
       const colSpan = columnElevationSpan(project, col);
-      const zEnd = colSpan.z1 - coverCol - rad;
       const zFoot = span.z0 + baseMalhaInferior + rad;
+      // Destino do topo do arranque: nível + deslocamento (precedência) > altura fixa acima da sapata > topo do pilar.
+      let zEnd: number;
+      if (regra.arranqueNivelId !== undefined) {
+        const nivel = project.levels?.find((l) => l.id === regra.arranqueNivelId);
+        if (nivel) {
+          zEnd = levelElevation(project, regra.arranqueNivelId) + (regra.arranqueDeslocamentoM ?? 0) - coverCol - rad;
+        } else {
+          sink.avisos.push(
+            `Elemento ${e.id}: nível "${regra.arranqueNivelId}" do arranque não encontrado; usando o topo do pilar.`,
+          );
+          zEnd = colSpan.z1 - coverCol - rad;
+        }
+      } else if (regra.arranqueAlturaM !== undefined) {
+        zEnd = span.z1 + regra.arranqueAlturaM - coverCol - rad;
+      } else {
+        zEnd = colSpan.z1 - coverCol - rad;
+      }
       if (!(zEnd > zFoot + 1e-6)) {
-        sink.avisos.push(`Elemento ${e.id}: altura insuficiente para arranque chegar ao topo do pilar; regra ignorada.`);
+        sink.avisos.push(`Elemento ${e.id}: altura insuficiente para o arranque alcançar o destino (topo do pilar/nível/altura); regra ignorada.`);
         continue;
       }
       const ang = anguloGancho(regra.gancho, 90);

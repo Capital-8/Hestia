@@ -223,6 +223,7 @@ export function WallTypeDialog({ typeId }: { typeId: string }): ReactElement | n
                     regras={draft.armadura ?? []}
                     onChange={(regras) => setDraft((d) => (d ? comArmadura(d, regras) : d))}
                     idPrefix="wt-arm"
+                    geometria={{ thicknessM: wallThicknessOf(draft) }}
                   />
                 ) : (
                   <FamilyHint>{t('arm_estrutural_dica')}</FamilyHint>

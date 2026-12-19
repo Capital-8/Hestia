@@ -25,9 +25,11 @@ import {
   removerRegra,
   resumoRegra,
   substituirRegra,
+  definirModoTerminoArranque,
+  normalizarRegraParaPapel,
   type TipoArmaduraUI,
 } from './SecaoArmadura.tsx';
-import { facesDaRegra } from './ArmaduraPrevia.tsx';
+import { facesDaRegra, modoTerminoArranque } from './ArmaduraPrevia.tsx';
 
 const TIPOS: readonly TipoArmaduraUI[] = ['column', 'beam', 'footing', 'wall', 'floor', 'slab'];
 
@@ -51,8 +53,9 @@ describe('SecaoArmadura: modelos prontos', () => {
     expect(col[1]!.regra).toMatchObject({ papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, espacamentoCm: 15 });
 
     const beam = presetsDoTipo('beam');
-    expect(beam.map((p) => p.regra.face)).toEqual(['superior', 'inferior', undefined]);
+    expect(beam.map((p) => p.regra.face)).toEqual(['superior', 'inferior', undefined, 'laterais']);
     expect(beam[2]!.regra).toMatchObject({ papel: 'estribo', direcao: 'transversal', bitolaMm: 5, espacamentoCm: 15 });
+    expect(beam[3]!.regra).toMatchObject({ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6.3, espacamentoCm: 20 });
 
     const wall = presetsDoTipo('wall');
     expect(wall).toHaveLength(6);
@@ -72,9 +75,23 @@ describe('SecaoArmadura: modelos prontos', () => {
     }
 
     const footing = presetsDoTipo('footing');
-    expect(footing).toHaveLength(3);
+    expect(footing).toHaveLength(6);
+    expect(footing.map((p) => p.id)).toEqual([
+      'footing-bottom-x',
+      'footing-bottom-y',
+      'footing-top-x',
+      'footing-top-y',
+      'footing-starter',
+      'footing-edge',
+    ]);
     expect(footing[0]!.regra).toMatchObject({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 });
-    expect(footing[2]!.regra).toMatchObject({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 });
+    expect(footing[2]!.regra).toMatchObject({ papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
+    expect(footing[3]!.regra).toMatchObject({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
+    expect(footing[4]!.regra).toMatchObject({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 });
+    expect(footing[5]!.regra).toMatchObject({ papel: 'borda', face: 'ambas', bitolaMm: 10 });
+    expect(footing[5]!.regra).not.toHaveProperty('direcao');
+    expect(footing[5]!.regra).not.toHaveProperty('quantidade');
+    expect(footing[5]!.regra).not.toHaveProperty('espacamentoCm');
   });
 
   it('aplicar preset gera regra válida e independente do modelo', () => {
@@ -227,9 +244,13 @@ describe('SecaoArmadura: renderização', () => {
 
   it('faces oferecidas por tipo e papel incluem as 4 faces/cantos do pilar e laterais da pele na viga', () => {
     expect(facesDaRegra('column', 'longitudinal')).toEqual(['A', 'B', 'C', 'D', 'cantos', 'ambas']);
+    expect(facesDaRegra('column', 'estribo')).toEqual([]);
     expect(facesDaRegra('beam', 'longitudinal')).toEqual(['superior', 'inferior', 'ambas']);
     expect(facesDaRegra('beam', 'pele')).toEqual(['laterais', 'lateralA', 'lateralB']);
+    expect(facesDaRegra('beam', 'estribo')).toEqual([]);
     expect(facesDaRegra('wall', 'malha')).toContain('A');
+    expect(facesDaRegra('wall', 'conector')).toEqual([]);
+    expect(facesDaRegra('footing', 'arranque')).toEqual([]);
     expect(facesDaRegra('slab', 'malha')).toEqual(['inferior', 'superior', 'ambas']);
   });
 
@@ -293,5 +314,456 @@ describe('SecaoArmadura: renderização', () => {
     );
     expect(badHtml).toContain('arm-erros');
     expect(badHtml).toContain('bitolaMm');
+  });
+});
+
+
+const renderArm = (
+  tipo: TipoArmaduraUI,
+  regras: readonly ArmaduraDef[],
+  extra: Record<string, unknown> = {},
+): string =>
+  renderToStaticMarkup(
+    createElement(SecaoArmadura, { tipo, regras, onChange: () => {}, idPrefix: 'ctx', ...extra }),
+  );
+
+const regraBase = (r: Partial<ArmaduraDef> & Pick<ArmaduraDef, 'papel'>): ArmaduraDef => ({
+  bitolaMm: 10,
+  recobrimentoMm: 25,
+  material: 'CA-50',
+  ...r,
+});
+
+const contem = (html: string, trecho: string): boolean => html.includes(trecho);
+const svgPrevia = (html: string): string => /<svg[^>]*class="arm-previa-svg"[\s\S]*?<\/svg>/.exec(html)?.[0] ?? '';
+const opcoesDeSelect = (html: string, id: string): string[] => {
+  const bloco = new RegExp(`<select id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`).exec(html)?.[1] ?? '';
+  return [...bloco.matchAll(/<option value="([^"]*)"/g)].map((m) => m[1]!);
+};
+const textosDeSelect = (html: string, id: string): string[] => {
+  const bloco = new RegExp(`<select id="${id}"[^>]*>([\\s\\S]*?)<\\/select>`).exec(html)?.[1] ?? '';
+  return [...bloco.matchAll(/<option value="[^"]*"[^>]*>([^<]*)<\/option>/g)].map((m) => m[1]!);
+};
+
+describe('SecaoArmadura: agrupamento por papel', () => {
+  it('agrupa cartões por papel na ordem de PAPEIS_POR_TIPO, com cabeçalho e contagem, preservando o índice original', () => {
+    const regras: ArmaduraDef[] = [
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'A', quantidade: 2 }),
+      regraBase({ papel: 'estribo', direcao: 'horizontal', espacamentoCm: 15, bitolaMm: 5 }),
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'C', quantidade: 2 }),
+    ];
+    const html = renderArm('column', regras);
+    const posLong = html.indexOf('data-grupo="longitudinal"');
+    const posEst = html.indexOf('data-grupo="estribo"');
+    expect(posLong).toBeGreaterThanOrEqual(0);
+    expect(posEst).toBeGreaterThan(posLong);
+    expect(html).toContain(t('pt', 'arm_papel_longitudinal'));
+    expect(html).toContain(t('pt', 'arm_papel_estribo'));
+    expect(html).toMatch(/data-grupo="longitudinal"[\s\S]*?arm-grupo-contagem">2</);
+    expect(html).toMatch(/data-grupo="estribo"[\s\S]*?arm-grupo-contagem">1</);
+    // Índices originais preservados nos ids/aria (regra 1 ativa = índice 0; regra 2 = índice 1; regra 3 = índice 2).
+    expect(contem(html, 'id="ctx-0-bitola"')).toBe(true);
+    expect(contem(html, 'aria-label="Remover regra 1"')).toBe(true);
+    expect(contem(html, 'aria-label="Remover regra 2"')).toBe(true);
+    expect(contem(html, 'aria-label="Remover regra 3"')).toBe(true);
+    expect(contem(html, 'arm-card')).toBe(true);
+  });
+
+  it('viga inclui o grupo Pele e oferece pele no seletor de papel', () => {
+    const html = renderArm('beam', [
+      regraBase({ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6, espacamentoCm: 15 }),
+      regraBase({ papel: 'longitudinal', direcao: 'axial', face: 'superior', quantidade: 2 }),
+    ]);
+    expect(contem(html, 'data-grupo="pele"')).toBe(true);
+    expect(contem(html, t('pt', 'arm_papel_pele'))).toBe(true);
+    expect(html.indexOf('data-grupo="longitudinal"')).toBeLessThan(html.indexOf('data-grupo="pele"'));
+  });
+});
+
+describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
+  it('pilar longitudinal: direção fixa vertical, faces A/B/C/D/cantos/perímetro, camada/folga/gancho e distribuição', () => {
+    const html = renderArm('column', [regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', quantidade: 4, bitolaMm: 12.5 })]);
+    expect(contem(html, 'data-direcao-fixa="vertical"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-direcao"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-face"')).toBe(true);
+    expect(opcoesDeSelect(html, 'ctx-0-face')).toEqual(['A', 'B', 'C', 'D', 'cantos', 'ambas']);
+    expect(textosDeSelect(html, 'ctx-0-face')).toContain(t('pt', 'arm_face_ambas_perimetro'));
+    expect(contem(html, 'id="ctx-0-gancho"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-camada"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-folga"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-modo"')).toBe(true);
+  });
+
+  it('pilar estribo: direção horizontal fixa, sem face/camada/folga e gancho completo', () => {
+    const html = renderArm('column', [regraBase({ papel: 'estribo', direcao: 'horizontal', espacamentoCm: 15, bitolaMm: 5 })]);
+    expect(contem(html, 'data-direcao-fixa="horizontal"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-face"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-gancho"')).toBe(true);
+    expect(opcoesDeSelect(html, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
+    expect(textosDeSelect(html, 'ctx-0-gancho')).toContain('135°');
+    expect(contem(html, 'id="ctx-0-modo"')).toBe(true);
+  });
+
+  it('viga longitudinal/estribo/pele: direções fixas, faces certas, pele sem gancho e com camada/folga', () => {
+    const longHtml = renderArm('beam', [regraBase({ papel: 'longitudinal', direcao: 'axial', face: 'superior', quantidade: 2 })]);
+    expect(contem(longHtml, 'data-direcao-fixa="axial"')).toBe(true);
+    expect(contem(longHtml, 'id="ctx-0-direcao"')).toBe(false);
+    expect(opcoesDeSelect(longHtml, 'ctx-0-face')).toEqual(['superior', 'inferior', 'ambas']);
+    expect(contem(longHtml, 'id="ctx-0-camada"')).toBe(true);
+    expect(contem(longHtml, 'id="ctx-0-folga"')).toBe(true);
+    expect(contem(longHtml, 'id="ctx-0-gancho"')).toBe(true);
+
+    const estHtml = renderArm('beam', [regraBase({ papel: 'estribo', direcao: 'transversal', espacamentoCm: 15, bitolaMm: 5 })]);
+    expect(contem(estHtml, 'data-direcao-fixa="transversal"')).toBe(true);
+    expect(contem(estHtml, 'id="ctx-0-face"')).toBe(false);
+    expect(contem(estHtml, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(estHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(estHtml, 'id="ctx-0-gancho"')).toBe(true);
+
+    const peleHtml = renderArm('beam', [regraBase({ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6, espacamentoCm: 15 })]);
+    expect(contem(peleHtml, 'data-direcao-fixa="vertical"')).toBe(true);
+    expect(opcoesDeSelect(peleHtml, 'ctx-0-face')).toEqual(['laterais', 'lateralA', 'lateralB']);
+    expect(contem(peleHtml, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(peleHtml, 'id="ctx-0-camada"')).toBe(true);
+    expect(contem(peleHtml, 'id="ctx-0-folga"')).toBe(true);
+    expect(contem(peleHtml, 'id="ctx-0-modo"')).toBe(true);
+  });
+
+  it('sapata malha/arranque/borda: X/Y, término e sem campos inertes', () => {
+    const malhaHtml = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15 })]);
+    expect(opcoesDeSelect(malhaHtml, 'ctx-0-direcao')).toEqual(['x', 'y']);
+    expect(opcoesDeSelect(malhaHtml, 'ctx-0-face')).toEqual(['inferior', 'superior', 'ambas']);
+    expect(contem(malhaHtml, 'id="ctx-0-face"')).toBe(true);
+    expect(contem(malhaHtml, 'id="ctx-0-camada"')).toBe(true);
+    expect(contem(malhaHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(malhaHtml, 'id="ctx-0-modo"')).toBe(true);
+
+    const arrHtml = renderArm('footing', [regraBase({ papel: 'arranque', direcao: 'vertical', quantidade: 4, bitolaMm: 12.5 })]);
+    expect(contem(arrHtml, 'data-direcao-fixa="vertical"')).toBe(true);
+    expect(contem(arrHtml, 'id="ctx-0-face"')).toBe(false);
+    expect(contem(arrHtml, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(arrHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(arrHtml, 'id="ctx-0-gancho"')).toBe(true);
+    expect(opcoesDeSelect(arrHtml, 'ctx-0-gancho')).toEqual(['', '0']);
+    expect(textosDeSelect(arrHtml, 'ctx-0-gancho')).toEqual([t('pt', 'arm_gancho_auto_90'), t('pt', 'arm_gancho_reta')]);
+    expect(contem(arrHtml, 'data-termino="arranque"')).toBe(true);
+    expect(contem(arrHtml, t('pt', 'arm_termo_titulo'))).toBe(true);
+    expect(contem(arrHtml, 'id="ctx-0-modo"')).toBe(true);
+
+    const bordaHtml = renderArm('footing', [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })]);
+    expect(contem(bordaHtml, 'id="ctx-0-direcao"')).toBe(false);
+    expect(contem(bordaHtml, 'data-direcao-fixa')).toBe(false);
+    expect(contem(bordaHtml, 'id="ctx-0-face"')).toBe(true);
+    expect(contem(bordaHtml, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(bordaHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(bordaHtml, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(bordaHtml, 'id="ctx-0-modo"')).toBe(false);
+  });
+
+  it('parede malha/conector/borda/abertura: opções contextuais e sem folga/face inertes', () => {
+    const malhaHtml = renderArm('wall', [regraBase({ papel: 'malha', direcao: 'vertical', face: 'A', espacamentoCm: 15, bitolaMm: 8 })]);
+    expect(opcoesDeSelect(malhaHtml, 'ctx-0-direcao')).toEqual(['vertical', 'horizontal']);
+    expect(contem(malhaHtml, 'id="ctx-0-face"')).toBe(true);
+    expect(contem(malhaHtml, 'id="ctx-0-camada"')).toBe(true);
+    expect(contem(malhaHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(true);
+
+    const conHtml = renderArm('wall', [regraBase({ papel: 'conector', direcao: 'normal', face: 'faces', espacamentoCm: 30, bitolaMm: 6 })]);
+    expect(contem(conHtml, 'data-direcao-fixa="normal"')).toBe(true);
+    expect(contem(conHtml, 'id="ctx-0-face"')).toBe(false);
+    expect(contem(conHtml, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(conHtml, 'id="ctx-0-folga"')).toBe(false);
+    expect(opcoesDeSelect(conHtml, 'ctx-0-gancho')).toEqual(['', '0', '90']);
+
+    for (const papel of ['borda', 'abertura'] as const) {
+      const h = renderArm('wall', [regraBase({ papel, direcao: 'vertical', face: 'ambas', bitolaMm: 10, quantidade: 2 })]);
+      expect(contem(h, 'data-direcao-fixa="vertical"')).toBe(true);
+      expect(contem(h, 'id="ctx-0-face"')).toBe(true);
+      expect(contem(h, 'id="ctx-0-camada"')).toBe(false);
+      expect(contem(h, 'id="ctx-0-folga"')).toBe(false);
+      expect(contem(h, 'id="ctx-0-gancho"')).toBe(true);
+      expect(contem(h, 'id="ctx-0-modo"')).toBe(false);
+    }
+  });
+
+  it('piso/laje malha e borda: X/Y, camada sem folga/gancho e borda sem direção/distribuição', () => {
+    for (const tipo of ['floor', 'slab'] as const) {
+      const malhaHtml = renderArm(tipo, [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15, bitolaMm: 8 })]);
+      expect(opcoesDeSelect(malhaHtml, 'ctx-0-direcao')).toEqual(['x', 'y']);
+      expect(contem(malhaHtml, 'id="ctx-0-face"')).toBe(true);
+      expect(contem(malhaHtml, 'id="ctx-0-camada"')).toBe(true);
+      expect(contem(malhaHtml, 'id="ctx-0-folga"')).toBe(false);
+      expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(false);
+      expect(contem(malhaHtml, 'id="ctx-0-modo"')).toBe(true);
+
+      const bordaHtml = renderArm(tipo, [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })]);
+      expect(contem(bordaHtml, 'id="ctx-0-direcao"')).toBe(false);
+      expect(contem(bordaHtml, 'data-direcao-fixa')).toBe(false);
+      expect(contem(bordaHtml, 'id="ctx-0-face"')).toBe(true);
+      expect(contem(bordaHtml, 'id="ctx-0-camada"')).toBe(false);
+      expect(contem(bordaHtml, 'id="ctx-0-folga"')).toBe(false);
+      expect(contem(bordaHtml, 'id="ctx-0-gancho"')).toBe(false);
+      expect(contem(bordaHtml, 'id="ctx-0-modo"')).toBe(false);
+    }
+  });
+
+  it('regras antigas com campos inertes abrem normalmente sem mutar a regra', () => {
+    const legado = regraBase({
+      papel: 'estribo',
+      direcao: 'vertical',
+      face: 'A',
+      camada: 2,
+      folgaCamadaMm: 20,
+      espacamentoCm: 15,
+      bitolaMm: 5,
+    });
+    const antes = JSON.stringify(legado);
+    const html = renderArm('column', [legado]);
+    expect(JSON.stringify(legado)).toBe(antes);
+    expect(contem(html, 'data-direcao-fixa="horizontal"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-face"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-camada"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-folga"')).toBe(false);
+  });
+});
+
+describe('SecaoArmadura: término do arranque de sapata', () => {
+  const niveis = [
+    { id: 'lv1', name: 'Térreo', elevation: 0 },
+    { id: 'lv2', name: 'Pavimento 1', elevation: 3 },
+  ];
+
+  it('oferece modo legado, nível + deslocamento e altura fixa com campos coerentes', () => {
+    const legadoHtml = renderArm('footing', [regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4 })], { niveis });
+    expect(contem(legadoHtml, t('pt', 'arm_termo_legado'))).toBe(true);
+    expect(contem(legadoHtml, t('pt', 'arm_termo_nivel'))).toBe(true);
+    expect(contem(legadoHtml, t('pt', 'arm_termo_altura'))).toBe(true);
+    expect(contem(legadoHtml, 'id="ctx-0-arranque-nivel"')).toBe(false);
+    expect(contem(legadoHtml, 'id="ctx-0-arranque-deslocamento"')).toBe(false);
+    expect(contem(legadoHtml, 'id="ctx-0-arranque-altura"')).toBe(false);
+
+    const nivelHtml = renderArm('footing', [regraBase({
+      papel: 'arranque',
+      bitolaMm: 12.5,
+      quantidade: 4,
+      arranqueNivelId: 'lv2',
+      arranqueDeslocamentoM: 0.5,
+    })], { niveis });
+    expect(opcoesDeSelect(nivelHtml, 'ctx-0-arranque-nivel')).toEqual(['lv1', 'lv2']);
+    expect(textosDeSelect(nivelHtml, 'ctx-0-arranque-nivel')).toEqual(['Térreo', 'Pavimento 1']);
+    expect(contem(nivelHtml, 'id="ctx-0-arranque-deslocamento"')).toBe(true);
+    expect(contem(nivelHtml, 'id="ctx-0-arranque-altura"')).toBe(false);
+    expect(contem(nivelHtml, t('pt', 'arm_termo_nivel_campo'))).toBe(true);
+    expect(contem(nivelHtml, t('pt', 'arm_termo_deslocamento'))).toBe(true);
+
+    const alturaHtml = renderArm('footing', [regraBase({
+      papel: 'arranque',
+      bitolaMm: 12.5,
+      quantidade: 4,
+      arranqueAlturaM: 1.25,
+    })], { niveis });
+    expect(contem(alturaHtml, 'id="ctx-0-arranque-altura"')).toBe(true);
+    expect(contem(alturaHtml, 'id="ctx-0-arranque-nivel"')).toBe(false);
+    expect(contem(alturaHtml, 'id="ctx-0-arranque-deslocamento"')).toBe(false);
+    expect(contem(alturaHtml, t('pt', 'arm_termo_altura_campo'))).toBe(true);
+  });
+
+  it('ajuda pura de término e normalização de papel não gravam campos inertes', () => {
+    const base = regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4 });
+    expect(modoTerminoArranque(base)).toBe('legado');
+    const nivel = definirModoTerminoArranque(base, 'nivel', niveis);
+    expect(nivel).toMatchObject({ arranqueNivelId: 'lv1' });
+    expect(nivel).not.toHaveProperty('arranqueAlturaM');
+    expect(modoTerminoArranque(nivel)).toBe('nivel');
+    const nivelComDesloc = definirModoTerminoArranque({ ...nivel, arranqueNivelId: 'lv2', arranqueDeslocamentoM: 0.2 }, 'nivel', niveis);
+    expect(nivelComDesloc).toMatchObject({ arranqueNivelId: 'lv2', arranqueDeslocamentoM: 0.2 });
+    const altura = definirModoTerminoArranque(nivel, 'altura', niveis);
+    expect(altura).toMatchObject({ arranqueAlturaM: 1 });
+    expect(altura).not.toHaveProperty('arranqueNivelId');
+    expect(altura).not.toHaveProperty('arranqueDeslocamentoM');
+    expect(modoTerminoArranque(altura)).toBe('altura');
+    const legado = definirModoTerminoArranque(altura, 'legado', niveis);
+    expect(legado).not.toHaveProperty('arranqueAlturaM');
+    expect(modoTerminoArranque(legado)).toBe('legado');
+  });
+
+  it('normalizarRegraParaPapel limpa/normaliza direção, face, gancho, camada, folga e término', () => {
+    const vigaLong = regraBase({
+      papel: 'longitudinal',
+      direcao: 'axial',
+      face: 'superior',
+      quantidade: 2,
+      camada: 1,
+      folgaCamadaMm: 20,
+      gancho: 90,
+    });
+    const vigaEstribo = normalizarRegraParaPapel('beam', vigaLong, 'estribo');
+    expect(vigaEstribo).toMatchObject({ papel: 'estribo', direcao: 'transversal' });
+    expect(vigaEstribo).not.toHaveProperty('face');
+    expect(vigaEstribo).not.toHaveProperty('camada');
+    expect(vigaEstribo).not.toHaveProperty('folgaCamadaMm');
+    expect(vigaEstribo.gancho).toBe(90);
+    const vigaPele = normalizarRegraParaPapel('beam', vigaLong, 'pele');
+    expect(vigaPele).toMatchObject({ papel: 'pele', direcao: 'vertical', face: 'laterais', camada: 1, folgaCamadaMm: 20 });
+    expect(vigaPele).not.toHaveProperty('gancho');
+    const vigaFaceInvalida = normalizarRegraParaPapel('beam', { ...vigaLong, face: 'A' }, 'longitudinal');
+    expect(vigaFaceInvalida.face).toBe('superior');
+
+    const colEstribo = normalizarRegraParaPapel('column', regraBase({
+      papel: 'longitudinal',
+      direcao: 'vertical',
+      face: 'A',
+      camada: 2,
+      folgaCamadaMm: 15,
+      quantidade: 4,
+    }), 'estribo');
+    expect(colEstribo).toMatchObject({ papel: 'estribo', direcao: 'horizontal' });
+    expect(colEstribo).not.toHaveProperty('face');
+    expect(colEstribo).not.toHaveProperty('camada');
+    expect(colEstribo).not.toHaveProperty('folgaCamadaMm');
+
+    const sapataMalha = normalizarRegraParaPapel('footing', {
+      ...regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4 }),
+      arranqueNivelId: 'lv1',
+      arranqueDeslocamentoM: 0.1,
+      gancho: 90,
+    }, 'malha');
+    expect(sapataMalha).toMatchObject({ papel: 'malha', direcao: 'x', face: 'inferior' });
+    expect(sapataMalha).not.toHaveProperty('arranqueNivelId');
+    expect(sapataMalha).not.toHaveProperty('arranqueDeslocamentoM');
+    expect(sapataMalha).not.toHaveProperty('gancho');
+
+    const sapataBorda = normalizarRegraParaPapel('footing', regraBase({
+      papel: 'malha',
+      direcao: 'y',
+      face: 'superior',
+      camada: 1,
+    }), 'borda');
+    expect(sapataBorda).toMatchObject({ papel: 'borda', face: 'superior' });
+    expect(sapataBorda).not.toHaveProperty('direcao');
+    expect(sapataBorda).not.toHaveProperty('camada');
+  });
+});
+
+describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e sapata)', () => {
+  it('pilar circular desenha concreto circular, estribo circular com gancho e barras no círculo interno', () => {
+    const regras: ArmaduraDef[] = [
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', bitolaMm: 16, quantidade: 8 }),
+      regraBase({ papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, quantidade: 5 }),
+    ];
+    const html = renderArm('column', regras, {
+      geometria: { shape: 'round', widthM: 0.4, depthM: 0.4 },
+    });
+    expect(contem(html, 'data-geometria="round"')).toBe(true);
+    expect(contem(html, 'data-forma="round"')).toBe(true);
+    expect(contem(html, 'data-estribo="circular"')).toBe(true);
+    expect(contem(html, 'data-gancho="135"')).toBe(true);
+    expect(html).toMatch(/<circle[^>]*class="arm-svg-concreto"[^>]*data-forma="round"|data-forma="round"[^>]*class="arm-svg-concreto"/);
+    const dots = svgPrevia(html).match(/class="arm-svg-dot arm-svg-c-longitudinal/g) ?? [];
+    expect(dots.length).toBe(8);
+    expect(contem(html, 'data-papel="longitudinal"')).toBe(true);
+    expect(contem(html, 'data-camada="0"')).toBe(true);
+  });
+
+  it('pilar retangular posiciona camadas pelo Δ real (bitola anterior + folga) e não por inset exagerado', () => {
+    const regras: ArmaduraDef[] = [
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'A', bitolaMm: 12.5, quantidade: 1, camada: 0 }),
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'A', bitolaMm: 16, quantidade: 1, camada: 1 }),
+    ];
+    const html = renderArm('column', regras, {
+      geometria: { shape: 'rect', widthM: 0.3, depthM: 0.4 },
+    });
+    expect(contem(html, 'data-geometria="real"')).toBe(true);
+    const bloco0 = /data-papel="longitudinal"[^>]*data-face="A"[^>]*data-camada="0"[^>]*>([\s\S]*?)<\/g>/.exec(html)?.[1] ?? '';
+    const bloco1 = /data-papel="longitudinal"[^>]*data-face="A"[^>]*data-camada="1"[^>]*>([\s\S]*?)<\/g>/.exec(html)?.[1] ?? '';
+    const cx0 = Number(/<circle[^>]*cx="([\d.]+)"/.exec(bloco0)?.[1]);
+    const cx1 = Number(/<circle[^>]*cx="([\d.]+)"/.exec(bloco1)?.[1]);
+    expect(Number.isFinite(cx0)).toBe(true);
+    expect(Number.isFinite(cx1)).toBe(true);
+    // Escala real: min(86/0.3, 104/0.4) = 260 px/m. Δ = 12,5 mm + 10 mm = 22,5 mm → 5,85 px (mais o raio 16 vs 12,5).
+    const escala = 260;
+    const deltaEsperado = (0.0125 + 0.01 + (0.016 - 0.0125) / 2) * escala;
+    expect(cx1 - cx0).toBeCloseTo(deltaEsperado, 1);
+    expect(cx1 - cx0).toBeLessThan(12);
+  });
+
+  it('viga ambas replica a quantidade em superior/inferior, camada usa Δ real e pele fica nas laterais', () => {
+    const regras: ArmaduraDef[] = [
+      regraBase({ papel: 'longitudinal', direcao: 'axial', face: 'ambas', bitolaMm: 10, quantidade: 2, camada: 0 }),
+      regraBase({ papel: 'longitudinal', direcao: 'axial', face: 'superior', bitolaMm: 12.5, quantidade: 2, camada: 1 }),
+      regraBase({ papel: 'estribo', direcao: 'transversal', bitolaMm: 5, quantidade: 5 }),
+      regraBase({ papel: 'pele', direcao: 'vertical', face: 'laterais', bitolaMm: 6, espacamentoCm: 20 }),
+    ];
+    const html = renderArm('beam', regras, {
+      geometria: { shape: 'rect', widthM: 0.15, depthM: 0.4 },
+    });
+    const preview = svgPrevia(html);
+    const dotsLong = preview.match(/class="arm-svg-dot arm-svg-c-longitudinal/g) ?? [];
+    expect(dotsLong.length).toBe(6);
+    const blocoSup0 = /data-papel="longitudinal"[^>]*data-face="superior"[^>]*data-camada="0"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
+    const blocoInf0 = /data-papel="longitudinal"[^>]*data-face="inferior"[^>]*data-camada="0"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
+    expect((blocoSup0.match(/<circle/g) ?? []).length).toBe(2);
+    expect((blocoInf0.match(/<circle/g) ?? []).length).toBe(2);
+    const blocoSup1 = /data-papel="longitudinal"[^>]*data-face="superior"[^>]*data-camada="1"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
+    const cySup0 = Number(/<circle[^>]*cy="([\d.]+)"/.exec(blocoSup0)?.[1]);
+    const cySup1 = Number(/<circle[^>]*cy="([\d.]+)"/.exec(blocoSup1)?.[1]);
+    expect(cySup0).toBeLessThan(72);
+    expect(cySup1).toBeGreaterThan(cySup0); // camada 1 mais interna (mais perto do centro)
+    expect(cySup1).toBeLessThan(72);
+    expect(/data-papel="pele"[^>]*data-face="lateralA"/.test(html)).toBe(true);
+    expect(/data-papel="pele"[^>]*data-face="lateralB"/.test(html)).toBe(true);
+    expect(contem(html, 'data-papel="estribo"')).toBe(true);
+  });
+
+  it('sapata desenha malha inferior e superior, borda e arranque com término configurado', () => {
+    const niveis = [
+      { id: 'lv1', name: 'Térreo', elevation: 0 },
+      { id: 'lv2', name: 'Cobertura', elevation: 3 },
+    ];
+    const base: ArmaduraDef[] = [
+      regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 }),
+      regraBase({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 8, espacamentoCm: 20 }),
+      regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 }),
+    ];
+    const html = renderArm('footing', [
+      ...base,
+      regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4, arranqueNivelId: 'lv2', arranqueDeslocamentoM: 0.25 }),
+    ], {
+      geometria: { widthM: 2, lengthM: 2, thicknessM: 0.5 },
+      niveis,
+    });
+    expect(/data-papel="malha"[^>]*data-face="inferior"[^>]*data-direcao="x"/.test(html)).toBe(true);
+    expect(/data-papel="malha"[^>]*data-face="superior"[^>]*data-direcao="y"/.test(html)).toBe(true);
+    expect(/data-papel="borda"[^>]*data-face="inferior"/.test(html)).toBe(true);
+    expect(/data-papel="borda"[^>]*data-face="superior"/.test(html)).toBe(true);
+    expect(html).toMatch(/data-papel="arranque"[^>]*data-termino="nivel"[^>]*data-nivel-id="lv2"[^>]*data-deslocamento-m="0.25"/);
+    expect(contem(html, 'arm-svg-nivel')).toBe(true);
+
+    const semSuperior = renderArm('footing', [
+      regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 }),
+    ], { geometria: { widthM: 2, lengthM: 2, thicknessM: 0.5 } });
+    expect(/data-papel="malha"[^>]*data-face="superior"/.test(semSuperior)).toBe(false);
+    expect(/data-papel="malha"[^>]*data-face="inferior"/.test(semSuperior)).toBe(true);
+
+    const alturaHtml = renderArm('footing', [
+      regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4, arranqueAlturaM: 1.25 }),
+    ], { geometria: { widthM: 2, lengthM: 2, thicknessM: 0.5 }, niveis });
+    expect(html).toContain('data-termino="nivel"');
+    expect(alturaHtml).toContain('data-termino="altura"');
+    expect(alturaHtml).toContain('data-altura-m="1.25"');
+
+    const legadoHtml = renderArm('footing', [
+      regraBase({ papel: 'arranque', bitolaMm: 12.5, quantidade: 4 }),
+    ], { geometria: { widthM: 2, lengthM: 2, thicknessM: 0.5 }, niveis });
+    expect(legadoHtml).toContain('data-termino="legado"');
+  });
+
+  it('sem geometria usa fallback proporcional e mantém data-geometria="fallback"', () => {
+    const html = renderArm('column', [regraBase({ papel: 'longitudinal', face: 'A', quantidade: 2 })]);
+    expect(contem(html, 'data-geometria="fallback"')).toBe(true);
+    expect(contem(html, 'data-forma="rect"')).toBe(true);
   });
 });
