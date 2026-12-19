@@ -14,7 +14,7 @@ use std::io::Write;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use tauri::{AppHandle, Manager};
 use tauri_plugin_dialog::DialogExt;
@@ -22,6 +22,9 @@ use tauri_plugin_dialog::DialogExt;
 /// Mesmos tetos do lado TypeScript (`packages/plugin-api/src/fsPort.ts`).
 const MAX_BLOCO_BYTES: usize = 8 * 1024 * 1024;
 const MAX_TOTAL_BYTES: u64 = 512 * 1024 * 1024;
+/// Teto de sessões de gravação simultâneas e tempo de vida de cada uma (abandono sem abortar).
+const MAX_SESSOES_ABERTAS: usize = 16;
+const VIDA_MAX_SESSAO: Duration = Duration::from_secs(10 * 60);
 
 struct Sessao {
     arquivo: File,
@@ -29,6 +32,7 @@ struct Sessao {
     destino: PathBuf,
     nome: String,
     total: u64,
+    aberta_em: Instant,
 }
 
 const EXTENSOES_BLOQUEADAS: &[&str] = &[
@@ -111,6 +115,56 @@ fn descartar(sessao: Sessao) {
     let _ = fs::remove_file(&parcial);
 }
 
+/// Remove e descarta sessões que passaram do tempo de vida (cada uma apaga o seu `.part`).
+fn podar_expiradas(mapa: &mut HashMap<String, Sessao>, agora: Instant, vida: Duration) {
+    let expiradas: Vec<String> = mapa
+        .iter()
+        .filter(|(_, s)| agora.saturating_duration_since(s.aberta_em) > vida)
+        .map(|(id, _)| id.clone())
+        .collect();
+    for id in expiradas {
+        if let Some(sessao) = mapa.remove(&id) {
+            descartar(sessao);
+        }
+    }
+}
+
+/// Registra uma sessão nova respeitando o teto de quantidade (descarta o `.part` se recusar).
+fn registrar_sessao(
+    mapa: &mut HashMap<String, Sessao>,
+    id: String,
+    sessao: Sessao,
+    agora: Instant,
+) -> Result<(), String> {
+    podar_expiradas(mapa, agora, VIDA_MAX_SESSAO);
+    if mapa.len() >= MAX_SESSOES_ABERTAS {
+        descartar(sessao);
+        return Err(format!(
+            "limite de {MAX_SESSOES_ABERTAS} sessões de gravação abertas atingido"
+        ));
+    }
+    mapa.insert(id, sessao);
+    Ok(())
+}
+
+fn nome_suplemento(valor: Option<&str>) -> Option<String> {
+    let limpo: String = valor?
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(80)
+        .collect::<String>()
+        .trim()
+        .to_string();
+    (!limpo.is_empty()).then_some(limpo)
+}
+
+fn titulo_dialogo(suplemento: Option<&str>) -> String {
+    match nome_suplemento(suplemento) {
+        Some(nome) => format!("Salvar arquivo — {nome}"),
+        None => "Salvar arquivo".to_string(),
+    }
+}
+
 fn abrir_sessao(destino: PathBuf, nome: String) -> Result<(String, Sessao), String> {
     let id = novo_id();
     let base = destino
@@ -131,6 +185,7 @@ fn abrir_sessao(destino: PathBuf, nome: String) -> Result<(String, Sessao), Stri
             destino,
             nome,
             total: 0,
+            aberta_em: Instant::now(),
         },
     ))
 }
@@ -146,11 +201,13 @@ pub async fn fs_salvar_iniciar(
     app: AppHandle,
     nome: String,
     mime: Option<String>,
+    suplemento: Option<String>,
 ) -> Result<Option<String>, String> {
     let nome = validar_nome(&nome)?;
     let _ = mime; // o seletor nativo filtra pela extensão do nome sugerido; o MIME fica reservado ao fallback web
+    let titulo = titulo_dialogo(suplemento.as_deref());
     let escolhido = tauri::async_runtime::spawn_blocking(move || {
-        let mut dialogo = app.dialog().file().set_file_name(&nome).set_title("Salvar arquivo");
+        let mut dialogo = app.dialog().file().set_file_name(&nome).set_title(titulo.as_str());
         if let Ok(dir) = app.path().document_dir().or_else(|_| app.path().home_dir()) {
             dialogo = dialogo.set_directory(dir);
         }
@@ -176,7 +233,7 @@ pub async fn fs_salvar_iniciar(
     let mut mapa = sessoes()
         .lock()
         .map_err(|_| "estado de gravação indisponível".to_string())?;
-    mapa.insert(id.clone(), sessao);
+    registrar_sessao(&mut mapa, id.clone(), sessao, Instant::now())?;
     Ok(Some(id))
 }
 
@@ -186,6 +243,7 @@ pub fn fs_salvar_bloco(id: String, bytes: Vec<u8>) -> Result<(), String> {
     let mut mapa = sessoes()
         .lock()
         .map_err(|_| "estado de gravação indisponível".to_string())?;
+    podar_expiradas(&mut mapa, Instant::now(), VIDA_MAX_SESSAO);
     let Some(mut sessao) = mapa.remove(&id) else {
         return Err(erro_sessao_desconhecida());
     };
@@ -218,6 +276,7 @@ pub fn fs_salvar_fim(id: String) -> Result<String, String> {
     let mut mapa = sessoes()
         .lock()
         .map_err(|_| "estado de gravação indisponível".to_string())?;
+    podar_expiradas(&mut mapa, Instant::now(), VIDA_MAX_SESSAO);
     let Some(sessao) = mapa.remove(&id) else {
         return Err(erro_sessao_desconhecida());
     };
@@ -247,6 +306,7 @@ pub fn fs_salvar_abortar(id: String) -> Result<(), String> {
     let mut mapa = sessoes()
         .lock()
         .map_err(|_| "estado de gravação indisponível".to_string())?;
+    podar_expiradas(&mut mapa, Instant::now(), VIDA_MAX_SESSAO);
     if let Some(sessao) = mapa.remove(&id) {
         descartar(sessao);
     }
@@ -316,6 +376,49 @@ mod testes {
         // idempotente e id desconhecido não explode
         fs_salvar_abortar(id).unwrap();
         assert!(fs_salvar_bloco("desconhecido".into(), vec![1]).is_err());
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn titulo_do_dialogo_mostra_o_suplemento() {
+        assert_eq!(titulo_dialogo(Some("Relatório HTML")), "Salvar arquivo — Relatório HTML");
+        assert_eq!(titulo_dialogo(Some("  ")), "Salvar arquivo");
+        assert_eq!(titulo_dialogo(None), "Salvar arquivo");
+        assert_eq!(titulo_dialogo(Some("a\u{0000}b")), "Salvar arquivo — ab");
+    }
+
+    #[test]
+    fn sessoes_expiradas_sao_descartadas_e_o_teto_e_respeitado() {
+        let dir = temp("sessoes");
+        let agora = Instant::now();
+
+        // Tempo de vida: sessão vencida sai do mapa e apaga o .part.
+        let destino = dir.join("velha.bin");
+        let (idVelho, mut velha) = abrir_sessao(destino, "velha.bin".into()).unwrap();
+        let parcialVelho = velha.parcial.clone();
+        velha.aberta_em = agora - (VIDA_MAX_SESSAO + Duration::from_secs(1));
+        let mut mapa = HashMap::new();
+        mapa.insert(idVelho.clone(), velha);
+        podar_expiradas(&mut mapa, agora, VIDA_MAX_SESSAO);
+        assert!(!mapa.contains_key(&idVelho));
+        assert!(!parcialVelho.exists());
+
+        // Teto de quantidade: a sessão excedente é recusada e o .part dela é removido.
+        let mut mapa = HashMap::new();
+        for i in 0..MAX_SESSOES_ABERTAS {
+            let d = dir.join(format!("ok-{i}.bin"));
+            let (id, sessao) = abrir_sessao(d, format!("ok-{i}.bin")).unwrap();
+            registrar_sessao(&mut mapa, id, sessao, agora).unwrap();
+        }
+        let dExcedente = dir.join("excedente.bin");
+        let (idExcedente, sessaoExcedente) = abrir_sessao(dExcedente, "excedente.bin".into()).unwrap();
+        let parcialExcedente = sessaoExcedente.parcial.clone();
+        assert!(registrar_sessao(&mut mapa, idExcedente, sessaoExcedente, agora).is_err());
+        assert!(!parcialExcedente.exists());
+        assert_eq!(mapa.len(), MAX_SESSOES_ABERTAS);
+        for (_, sessao) in mapa.drain() {
+            descartar(sessao);
+        }
         let _ = fs::remove_dir_all(&dir);
     }
 

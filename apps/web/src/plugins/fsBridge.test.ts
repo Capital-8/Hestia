@@ -220,7 +220,7 @@ describe('backend Tauri', () => {
     await bridge.saveChunk('dev.a', id, new Uint8Array([1, 2, 3]));
     expect(await bridge.saveEnd('dev.a', id)).toEqual({ name: 'final.bin' });
     await bridge.saveAbort('dev.a', 'outro-id');
-    expect(chamadas[0]).toEqual(['fs_salvar_iniciar', { nome: 'final.bin', mime: 'application/octet-stream' }]);
+    expect(chamadas[0]).toEqual(['fs_salvar_iniciar', { nome: 'final.bin', mime: 'application/octet-stream', suplemento: null }]);
     expect(chamadas[1]).toEqual(['fs_salvar_bloco', { id: 'id-rust', bytes: [1, 2, 3] }]);
     expect(chamadas[2]).toEqual(['fs_salvar_fim', { id: 'id-rust' }]);
   });
@@ -236,6 +236,14 @@ describe('backend Tauri', () => {
     const backend = createAppFsBackend({ invoke, pick: async () => null });
     const bridge = new FsBridge({ backend });
     expect((await bridge.saveBegin('dev.a', { name: 'a.txt' }))!.id).toMatch(/^fs_/);
-    expect(invoke).toHaveBeenCalledWith('fs_salvar_iniciar', { nome: 'a.txt', mime: null });
+    expect(invoke).toHaveBeenCalledWith('fs_salvar_iniciar', { nome: 'a.txt', mime: null, suplemento: null });
+  });
+
+  it('passa o nome do suplemento ao diálogo nativo de salvar', async () => {
+    const invoke = vi.fn(async (cmd: string) => (cmd === 'fs_salvar_iniciar' ? 'id-2' : null));
+    const backend = createAppFsBackend({ invoke, pick: async () => null });
+    const bridge = new FsBridge({ backend, pluginName: (id) => (id === 'dev.a' ? 'Relatório HTML' : undefined) });
+    expect((await bridge.saveBegin('dev.a', { name: 'a.txt' }))!.id).toMatch(/^fs_/);
+    expect(invoke).toHaveBeenCalledWith('fs_salvar_iniciar', { nome: 'a.txt', mime: null, suplemento: 'Relatório HTML' });
   });
 });

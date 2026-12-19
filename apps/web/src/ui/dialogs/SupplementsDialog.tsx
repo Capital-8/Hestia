@@ -156,7 +156,7 @@ export function SupplementsDialog(): ReactElement {
                 {shown.map((it) => (
                   <li key={it.key}>
                     {it.kind === 'package'
-                      ? <SupplementCard r={it.row} rt={rt} onReview={() => { setErro(null); setRev({ id: it.row.id, warnings: [] }); }} onContent={() => setConteudo(it.row.id)} onUpdate={() => void atualizar(it.row.id, it.row.source)} blockedReason={catalogIndex ? blockReason(catalogIndex, it.row.id, it.row.version) : null} />
+                      ? <SupplementCard r={it.row} rt={rt} onReview={() => { setErro(null); setRev({ id: it.row.id, warnings: [] }); }} onContent={() => setConteudo(it.row.id)} onUpdate={() => void atualizar(it.row.id, it.row.source)} blockedReason={catalogIndex ? blockReason(catalogIndex, it.row.id, it.row.version) : it.row.blockedReason ?? null} />
                       : <ExternalCard p={it.view} state={it.state} host={host} log={rt.log} />}
                   </li>
                 ))}

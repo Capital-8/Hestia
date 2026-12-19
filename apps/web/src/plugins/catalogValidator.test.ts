@@ -80,6 +80,15 @@ function rawZip(entries: Array<{ path: string; data: string | Uint8Array; deflat
 }
 
 const PNG = Buffer.from('89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d49444154789c6360000002000154a24f5d0000000049454e44ae426082', 'hex');
+function fichaHashDe(meta: Record<string, unknown>, image: Buffer, permissions: unknown[]): string {
+  const imageSha256 = createHash('sha256').update(image).digest('hex');
+  return createHash('sha256').update(JSON.stringify({
+    description: { pt: meta.descriptionPt, en: meta.descriptionEn },
+    author: meta.author,
+    imageSha256,
+    permissions: [...permissions],
+  }), 'utf8').digest('hex');
+}
 const MANIFEST = {
   manifestVersion: 2,
   id: 'dev.exemplo.catalogo',
@@ -98,36 +107,43 @@ const META = {
   descriptionPt: 'Confere paredes', descriptionEn: 'Checks walls',
 };
 
-function fixture(over: { manifest?: Record<string, unknown>; meta?: Record<string, unknown>; extra?: Array<{ path: string; data: string | Uint8Array; deflate?: boolean }>; zip?: Buffer } = {}): {
-  dir: string; zip: Buffer; image: Buffer; metaPath: string; repo: string; out: string;
+function fixture(over: { manifest?: Record<string, unknown>; meta?: Record<string, unknown>; extra?: Array<{ path: string; data: string | Uint8Array; deflate?: boolean }>; zip?: Buffer; code?: string; image?: Buffer } = {}): {
+  dir: string; zip: Buffer; image: Buffer; metaPath: string; repo: string; out: string; fichaHash: string;
 } {
   const dir = temp();
   const manifest = over.manifest ?? MANIFEST;
+  const code = over.code ?? 'export async function oi() { return 1; }';
   const entries = [
-    ...(manifest.entry ? [{ path: 'manifest.json', data: JSON.stringify(manifest) }, { path: String(manifest.entry), data: 'export async function oi() { return 1; }' }] : []),
+    ...(manifest.entry ? [{ path: 'manifest.json', data: JSON.stringify(manifest) }, { path: String(manifest.entry), data: code }] : []),
     ...(over.extra ?? []),
   ];
   const zip = over.zip ?? rawZip(entries);
-  const image = Buffer.from(PNG);
+  const image = over.image ? Buffer.from(over.image) : Buffer.from(PNG);
+  const meta = over.meta ?? META;
   const metaPath = path.join(dir, 'meta.json');
   writeFileSync(path.join(dir, 'pacote.zip'), zip);
   writeFileSync(path.join(dir, 'imagem.png'), image);
-  writeFileSync(metaPath, JSON.stringify(over.meta ?? META));
+  writeFileSync(metaPath, JSON.stringify(meta));
   const repo = path.join(dir, 'repo');
   mkdirSync(repo, { recursive: true });
   writeFileSync(path.join(repo, 'catalogo.json'), JSON.stringify({ formatVersion: 1, entries: [], blocked: [] }));
   writeFileSync(path.join(repo, 'reviewed.json'), JSON.stringify({ formatVersion: 1, hashes: {} }));
   writeFileSync(path.join(repo, 'bloqueados.json'), JSON.stringify({ formatVersion: 1, blocked: [] }));
-  return { dir, zip, image, metaPath, repo, out: path.join(dir, 'saida') };
+  const caps = Array.isArray(manifest.capabilities) ? (manifest.capabilities as unknown[]) : [];
+  return { dir, zip, image, metaPath, repo, out: path.join(dir, 'saida'), fichaHash: fichaHashDe(meta as Record<string, unknown>, image, caps) };
 }
 
 function rodarVerificar(f: ReturnType<typeof fixture>, extra: string[] = [], env: Record<string, string> = {}): ReturnType<typeof spawnSync> {
+  const envFinal: Record<string, string | undefined> = { ...process.env, ...env };
+  if (extra.includes('--publicar') && env.FICHA_HASH_APROVADA === undefined && env.APROVACAO_FICHA_HASH === undefined && !extra.includes('--ficha-hash')) {
+    envFinal.FICHA_HASH_APROVADA = f.fichaHash;
+  }
   return spawnSync(process.execPath, [VERIFICAR, '--zip', path.join(f.dir, 'pacote.zip'), '--image', path.join(f.dir, 'imagem.png'), '--meta', f.metaPath, '--repo', f.repo, '--out', f.out, ...extra], {
-    encoding: 'utf8', timeout: 30000, env: { ...process.env, ...env },
+    encoding: 'utf8', timeout: 30000, env: envFinal as NodeJS.ProcessEnv,
   });
 }
-function sha12(data: Buffer): string {
-  return createHash('sha256').update(data).digest('hex').slice(0, 12);
+function sha16(data: Buffer): string {
+  return createHash('sha256').update(data).digest('hex').slice(0, 16);
 }
 function rodarLer(body: string): { dir: string; r: ReturnType<typeof spawnSync> } {
   const dir = temp();
@@ -179,7 +195,7 @@ describe('verificador do catálogo (Node, sem rede)', () => {
     const sha = createHash('sha256').update(f.zip).digest('hex');
     writeFileSync(path.join(f.repo, 'reviewed.json'), JSON.stringify({ formatVersion: 1, hashes: { [`${MANIFEST.id}@1.0.0`]: sha } }));
     writeFileSync(path.join(f.repo, 'bloqueados.json'), JSON.stringify({ formatVersion: 1, blocked: [{ id: 'dev.exemplo.mau', versions: ['1.0.0'], reason: 'falha' }] }));
-    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
+    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(f.zip)}` });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     const catalogo = JSON.parse(readFileSync(path.join(f.repo, 'catalogo.json'), 'utf8')) as { entries: Array<{ badge: string }>; blocked: unknown[] };
     expect(catalogo.entries[0]!.badge).toBe('reviewed');
@@ -267,17 +283,17 @@ describe('leitura segura da issue do formulário', () => {
 
 
 describe('aprovação por comentário presa ao hash do pacote', () => {
-  it('termina o comentário da verificação com a linha exata /aprovar <12>', () => {
+  it('termina o comentário da verificação com a linha exata /aprovar <16>', () => {
     const f = fixture();
     const r = rodarVerificar(f, [], { ISSUE_AUTHOR: 'alice' });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     const md = readFileSync(path.join(f.out, 'resultado.md'), 'utf8');
-    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha12(f.zip)}`);
+    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha16(f.zip)}`);
   });
 
   it('recusa publicação sem aprovação ou com hash divergente e aceita comentário pelo ambiente', () => {
     const f = fixture();
-    const errado = sha12(f.zip) === '000000000000' ? '111111111111' : '000000000000';
+    const errado = sha16(f.zip) === '0000000000000000' ? '1111111111111111' : '0000000000000000';
     const sem = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice' });
     expect(sem.status).toBe(1);
     expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(false);
@@ -287,17 +303,17 @@ describe('aprovação por comentário presa ao hash do pacote', () => {
     expect(String(divergente.stderr)).toContain('aprovacao_hash');
     expect(existsSync(path.join(f.repo, 'pacotes'))).toBe(false);
 
-    const invalido = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)} extra` });
+    const invalido = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(f.zip)} extra` });
     expect(invalido.status).toBe(1);
 
-    const ok = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
+    const ok = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(f.zip)}` });
     expect(ok.status, `${ok.stdout}\n${ok.stderr}`).toBe(0);
     expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(true);
   });
 
   it('guarda o login do GitHub do evento na ficha, nunca o autor do formulário', () => {
     const f = fixture();
-    const r = rodarVerificar(f, ['--publicar', '--aprovar', `/aprovar ${sha12(f.zip)}`], { ISSUE_AUTHOR: 'alice-dev' });
+    const r = rodarVerificar(f, ['--publicar', '--aprovar', `/aprovar ${sha16(f.zip)}`], { ISSUE_AUTHOR: 'alice-dev' });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     const ficha = JSON.parse(readFileSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin?: string; author?: string };
     expect(ficha.githubLogin).toBe('alice-dev');
@@ -309,7 +325,7 @@ describe('aprovação por comentário presa ao hash do pacote', () => {
 describe('dono do plugin e atualização de versão', () => {
   function publicarInicial(): ReturnType<typeof fixture> {
     const f = fixture();
-    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(f.zip)}` });
+    const r = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(f.zip)}` });
     expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
     return f;
   }
@@ -328,15 +344,15 @@ describe('dono do plugin e atualização de versão', () => {
     expect(md).toContain('@alice');
     expect(md).toContain('@bob');
     expect(md).toContain('trocar-autor');
-    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha12(f2.zip)} trocar-autor`);
+    expect(md.trimEnd().split('\n').at(-1)).toBe(`/aprovar ${sha16(f2.zip)} trocar-autor`);
 
-    const semTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha12(f2.zip)}` });
+    const semTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha16(f2.zip)}` });
     expect(semTrocar.status).toBe(1);
     expect(String(semTrocar.stderr)).toContain('autor_diferente');
     const fichaAntes = JSON.parse(readFileSync(path.join(f1.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin: string; version: string };
     expect(fichaAntes).toMatchObject({ githubLogin: 'alice', version: '1.0.0' });
 
-    const comTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha12(f2.zip)} trocar-autor` });
+    const comTrocar = rodarVerificar(f2, ['--publicar'], { ISSUE_AUTHOR: 'bob', COMMENT_BODY: `/aprovar ${sha16(f2.zip)} trocar-autor` });
     expect(comTrocar.status, `${comTrocar.stdout}\n${comTrocar.stderr}`).toBe(0);
     const fichaDepois = JSON.parse(readFileSync(path.join(f1.repo, 'fichas', `${MANIFEST.id}.json`), 'utf8')) as { githubLogin: string; version: string };
     expect(fichaDepois).toMatchObject({ githubLogin: 'bob', version: '1.0.1' });
@@ -345,17 +361,95 @@ describe('dono do plugin e atualização de versão', () => {
   it('recusa versão igual ou menor que a publicada', () => {
     const f1 = publicarInicial();
     const igual = atualizar('1.0.0', f1.repo);
-    const rIgual = rodarVerificar(igual, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(igual.zip)}` });
+    const rIgual = rodarVerificar(igual, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(igual.zip)}` });
     expect(rIgual.status).toBe(1);
     expect(String(rIgual.stderr)).toContain('versao_publicada');
 
     const menor = atualizar('0.9.0', f1.repo);
-    const rMenor = rodarVerificar(menor, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(menor.zip)}` });
+    const rMenor = rodarVerificar(menor, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(menor.zip)}` });
     expect(rMenor.status).toBe(1);
     expect(String(rMenor.stderr)).toContain('versao_publicada');
 
     const maior = atualizar('1.0.1', f1.repo);
-    const rMaior = rodarVerificar(maior, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha12(maior.zip)}` });
+    const rMaior = rodarVerificar(maior, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(maior.zip)}` });
     expect(rMaior.status, `${rMaior.stdout}\n${rMaior.stderr}`).toBe(0);
+  });
+});
+
+
+describe('ficha e riscos do catálogo', () => {
+  it('guarda o hash de descrição + autor + imagem + permissões e recusa publicação se mudou depois da aprovação', () => {
+    const f = fixture();
+    const r = rodarVerificar(f, [], { ISSUE_AUTHOR: 'alice' });
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    const ficha = JSON.parse(readFileSync(path.join(f.out, 'ficha.json'), 'utf8')) as { contentHash: string };
+    expect(ficha.contentHash).toBe(f.fichaHash);
+    const md = readFileSync(path.join(f.out, 'resultado.md'), 'utf8');
+    expect(md).toContain(`<!-- hestia-ficha-hash:${f.fichaHash} -->`);
+
+    const semHash = rodarVerificar(fixture(), ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(f.zip)}`, FICHA_HASH_APROVADA: '' });
+    expect(semHash.status).toBe(1);
+    expect(String(semHash.stderr)).toContain('aprovacao_ficha_ausente');
+
+    // Autor/descrição alterados depois da verificação: o hash da ficha aprovada deixa de conferir.
+    const fAutor = fixture({ meta: { ...META, author: 'Outro Autor' } });
+    const mudouAutor = rodarVerificar(fAutor, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(fAutor.zip)}`, FICHA_HASH_APROVADA: f.fichaHash });
+    expect(mudouAutor.status).toBe(1);
+    expect(String(mudouAutor.stderr)).toContain('aprovacao_ficha_mudou');
+    expect(existsSync(path.join(fAutor.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(false);
+
+    const fDesc = fixture({ meta: { ...META, descriptionPt: 'Descrição trocada' } });
+    expect(fDesc.fichaHash).not.toBe(f.fichaHash);
+    const mudouDesc = rodarVerificar(fDesc, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(fDesc.zip)}`, FICHA_HASH_APROVADA: f.fichaHash });
+    expect(mudouDesc.status).toBe(1);
+    expect(String(mudouDesc.stderr)).toContain('aprovacao_ficha_mudou');
+
+    // Imagem diferente muda o hash.
+    const outraImagem = Buffer.concat([PNG, Buffer.from([0])]);
+    const fImg = fixture({ image: outraImagem });
+    expect(fImg.fichaHash).not.toBe(f.fichaHash);
+    const mudouImg = rodarVerificar(fImg, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(fImg.zip)}`, FICHA_HASH_APROVADA: f.fichaHash });
+    expect(mudouImg.status).toBe(1);
+    expect(String(mudouImg.stderr)).toContain('aprovacao_ficha_mudou');
+
+    // Permissões diferentes mudam o hash.
+    const fPerm = fixture({ manifest: { ...MANIFEST, capabilities: ['model.read', 'model.write', 'scene.read'] } });
+    expect(fPerm.fichaHash).not.toBe(f.fichaHash);
+    const mudouPerm = rodarVerificar(fPerm, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${sha16(fPerm.zip)}`, FICHA_HASH_APROVADA: f.fichaHash });
+    expect(mudouPerm.status).toBe(1);
+    expect(String(mudouPerm.stderr)).toContain('aprovacao_ficha_mudou');
+  });
+
+  it('aceita 16 hex ou o SHA-256 completo no /aprovar e recusa 12 hex', () => {
+    const f = fixture();
+    const full = createHash('sha256').update(f.zip).digest('hex');
+    const doze = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${full.slice(0, 12)}` });
+    expect(doze.status).toBe(1);
+    expect(String(doze.stderr)).toContain('aprovacao_invalida');
+    const completo = rodarVerificar(f, ['--publicar'], { ISSUE_AUTHOR: 'alice', COMMENT_BODY: `/aprovar ${full}` });
+    expect(completo.status, `${completo.stdout}\n${completo.stderr}`).toBe(0);
+  });
+
+  it('reprova JS com palavras de risco evidentes sem executar o pacote e aceita código seguro', () => {
+    const riscos = [
+      'export function x(){ return eval("1"); }',
+      'export function x(){ return new Function("return 1")(); }',
+      'export function x(){ importScripts("x.js"); }',
+      'export function x(){ return new XMLHttpRequest(); }',
+      'export function x(){ return new WebSocket("ws://exemplo.invalid"); }',
+      'export async function x(){ return fetch("https://exemplo.invalid/dados"); }',
+      'export async function x(){ return import("https://exemplo.invalid/x.js"); }',
+    ];
+    for (const code of riscos) {
+      const f = fixture({ code });
+      const r = rodarVerificar(f);
+      expect(r.status, code).toBe(1);
+      expect(String(r.stderr), code).toContain('codigo_risco');
+      expect(existsSync(path.join(f.repo, 'fichas', `${MANIFEST.id}.json`))).toBe(false);
+    }
+    const seguro = fixture({ code: 'export async function x(){ await fetch("/api"); throw new Error("nao executar"); }' });
+    const r = rodarVerificar(seguro);
+    expect(r.status, `${r.stdout}\n${r.stderr}`).toBe(0);
+    expect(readFileSync(path.join(seguro.out, 'ficha.json'), 'utf8')).toContain('"id": "dev.exemplo.catalogo"');
   });
 });

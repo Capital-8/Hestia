@@ -12,6 +12,9 @@ import { CAP_IO_FILE, FS_SAVE_SLICE_BYTES, toFsSaveBytes } from './fsPort.ts';
 import { CAP_JOBS_RUN, type JobHandle, type JobProgressReporter } from './jobs.ts';
 import { isModelEventKind, type ModelChange, type ModelEventKind } from './modelEvents.ts';
 import { createPluginAssetsApi } from './wasmAssets.ts';
+import { preparePluginModuleSource } from './workerImportBlock.ts';
+
+export { blockDynamicImports } from './workerImportBlock.ts';
 
 /** Mensagens do host para o Worker. */
 export type HostToWorker =
@@ -67,9 +70,10 @@ export interface WorkerRuntimeOptions {
   harden?: () => void;
 }
 
-/** Carrega o módulo por URL de blob (Worker real). */
+/** Carrega o módulo por URL de blob (Worker real) com o `import()` dinâmico do plugin neutralizado. */
 export async function loadModuleFromBlob(code: string): Promise<Record<string, unknown>> {
-  const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
+  const source = preparePluginModuleSource(code);
+  const url = URL.createObjectURL(new Blob([source], { type: 'text/javascript' }));
   try {
     return (await import(/* @vite-ignore */ url)) as Record<string, unknown>;
   } finally {
@@ -77,21 +81,17 @@ export async function loadModuleFromBlob(code: string): Promise<Record<string, u
   }
 }
 
-/** Nomes globais removidos do Worker: rede, armazenamento e criação de outros Workers. */
+/** Nomes globais removidos do Worker: rede, armazenamento, fontes remotas e criação de outros Workers. */
 const BLOCKED_GLOBALS = [
-  'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'indexedDB', 'caches', 'Worker', 'SharedWorker',
-  'BroadcastChannel', 'WebTransport', 'RTCPeerConnection', 'localStorage', 'sessionStorage',
+  'fetch', 'XMLHttpRequest', 'WebSocket', 'EventSource', 'importScripts', 'FontFace', 'sendBeacon',
+  'indexedDB', 'caches', 'Worker', 'SharedWorker', 'BroadcastChannel', 'WebTransport', 'RTCPeerConnection',
+  'localStorage', 'sessionStorage',
 ];
 
-/** Apaga/neutraliza os globais perigosos do escopo do Worker (melhor esforço; `import()` dinâmico depende da CSP). */
-export function hardenWorkerScope(scope: object): void {
-  // Alguns desses nomes moram nos PROTÓTIPOS do escopo (ex.: `fetch` em WorkerGlobalScope.prototype): neutralizar só a
-  // instância deixava `Object.getPrototypeOf(self).fetch` devolver a função original (rede sem permissão).
-  const cadeia: object[] = [scope];
-  for (let p = Object.getPrototypeOf(scope) as object | null; p && p !== Object.prototype; p = Object.getPrototypeOf(p) as object | null) cadeia.push(p);
-  for (const name of BLOCKED_GLOBALS) {
-    for (const alvo of cadeia) {
-      if (alvo !== scope && !Object.prototype.hasOwnProperty.call(alvo, name)) continue;
+function neutralizeChain(chain: readonly object[], names: readonly string[], withSelf: boolean): void {
+  for (const name of names) {
+    for (const alvo of chain) {
+      if (!withSelf && alvo === chain[0] && !Object.prototype.hasOwnProperty.call(alvo, name)) continue;
       try {
         Object.defineProperty(alvo, name, { value: undefined, configurable: false, writable: false });
       } catch {
@@ -99,9 +99,22 @@ export function hardenWorkerScope(scope: object): void {
       }
     }
   }
+}
+
+/** Apaga/neutraliza os globais perigosos do escopo do Worker (cadeia de protótipos e navegador inclusos). */
+export function hardenWorkerScope(scope: object): void {
+  // Alguns desses nomes moram nos PROTÓTIPOS do escopo (ex.: `fetch` em WorkerGlobalScope.prototype): neutralizar só a
+  // instância deixava `Object.getPrototypeOf(self).fetch` devolver a função original (rede sem permissão).
+  const cadeia: object[] = [scope];
+  for (let p = Object.getPrototypeOf(scope) as object | null; p && p !== Object.prototype; p = Object.getPrototypeOf(p) as object | null) cadeia.push(p);
+  neutralizeChain(cadeia, BLOCKED_GLOBALS, true);
   try {
     const nav = (scope as { navigator?: object }).navigator;
-    if (nav) Object.defineProperty(nav, 'sendBeacon', { value: undefined, configurable: false });
+    if (nav) {
+      const navChain: object[] = [nav];
+      for (let p = Object.getPrototypeOf(nav) as object | null; p && p !== Object.prototype; p = Object.getPrototypeOf(p) as object | null) navChain.push(p);
+      neutralizeChain(navChain, ['sendBeacon'], true);
+    }
   } catch {
     /* ignora */
   }

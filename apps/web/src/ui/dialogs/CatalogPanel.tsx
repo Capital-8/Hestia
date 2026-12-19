@@ -10,11 +10,16 @@ import {
   type CatalogIndex,
   type CatalogLoadResult,
 } from '../../plugins/catalog.ts';
-import { installCatalogEntry, type CatalogInstallOutcome } from '../../plugins/catalogInstall.ts';
+import {
+  installPreparedCatalogPackage,
+  prepareCatalogPackage,
+  type CatalogPreparedPackage,
+} from '../../plugins/catalogInstall.ts';
 import type { SupplementRow, SupplementRuntime } from '../../plugins/supRuntime.ts';
 import { Aviso, Botao, CampoTexto, Dica, Secao, Vazio } from '../kit/index.ts';
 import { CatalogCard } from './CatalogCard.tsx';
 import { CatalogSubmit } from './CatalogSubmit.tsx';
+import { useCapLabel } from './SupplementReview.tsx';
 import './kitMigrados.css';
 
 const PAGE = 24;
@@ -26,13 +31,47 @@ function loadErrorText(t: (k: keyof Dict) => string, r: Extract<CatalogLoadResul
   return t('supc_invalid');
 }
 
-function installErrorText(t: (k: keyof Dict, a?: Record<string, string | number>) => string, r: Extract<CatalogInstallOutcome, { ok: false }>): string {
+interface Pendente {
+  entry: CatalogEntry;
+  update: boolean;
+  prepared: CatalogPreparedPackage;
+}
+
+function installErrorText(t: (k: keyof Dict, a?: Record<string, string | number>) => string, r: { code: string; message: string }): string {
   if (r.code === 'size_mismatch') return t('supc_err_size');
   if (r.code === 'sha256_mismatch') return t('supc_err_sha256');
   if (r.code === 'hash_unavailable') return t('supc_err_hash');
   if (r.code === 'download_too_large') return t('sup_err_too_big_pkg');
   if (r.code.startsWith('download_')) return t('supc_err_download', { detail: r.message || r.code });
   return t('supc_err_install', { detail: r.message || r.code });
+}
+
+/** Aviso da revisão quando o manifesto pede permissão a mais que o índice: mostra a lista REAL e exige confirmação. */
+export interface CatalogExtraPermissionsProps {
+  name: string;
+  permissions: readonly string[];
+  busy?: boolean;
+  onConfirm: () => void;
+  onCancel: () => void;
+}
+
+export function CatalogExtraPermissions({ name, permissions, busy = false, onConfirm, onCancel }: CatalogExtraPermissionsProps): ReactElement {
+  const { t } = useT();
+  const capLabel = useCapLabel();
+  return (
+    <Aviso nivel="aviso">
+      <p>{t('supc_extra_perms_warn', { name })}</p>
+      <ul className="sup-catalog-perm-list">
+        {permissions.map((cap) => (
+          <li key={cap}>{capLabel(cap)} <span className="kit-dica">({cap})</span></li>
+        ))}
+      </ul>
+      <div className="sup-actions">
+        <Botao variante="primary" disabled={busy} onClick={onConfirm}>{t('supc_extra_perms_confirm')}</Botao>
+        <Botao disabled={busy} onClick={onCancel}>{t('supj_btn_cancel')}</Botao>
+      </div>
+    </Aviso>
+  );
 }
 
 interface Props {
@@ -56,6 +95,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [pendente, setPendente] = useState<Pendente | null>(null);
   const loadedRef = useRef(onIndexLoaded);
   loadedRef.current = onIndexLoaded;
 
@@ -87,9 +127,25 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
     setVisible(PAGE);
   };
 
+  const concluirInstalacao = async (pend: Pendente): Promise<void> => {
+    const outcome = await installPreparedCatalogPackage(rt, pend.entry, pend.prepared, pend.update);
+    if (!outcome.ok) {
+      setErro(installErrorText(t, outcome));
+      return;
+    }
+    setPendente(null);
+    const row = rt.snapshot().find((r) => r.id === pend.entry.id);
+    setMsg(outcome.updated
+      ? t('supc_update_ok', { name: row?.name ?? pend.entry.name, version: row?.version ?? pend.entry.version })
+      : t('supc_install_ok', { name: row?.name ?? pend.entry.name }));
+    const warnings: Array<'unsigned' | 'replace' | 'community'> = ['unsigned', ...(outcome.community ? ['community' as const] : []), ...(outcome.updated ? ['replace' as const] : [])];
+    onReview(pend.entry.id, warnings, outcome.result.readme);
+  };
+
   const instalar = async (entry: CatalogEntry, update: boolean): Promise<void> => {
     setMsg(null);
     setErro(null);
+    setPendente(null);
     // Versão-alvo bloqueada no catálogo: nunca baixa nem abre a revisão (a trava do botão sozinha não basta).
     const bloqueio = index ? blockReason(index, entry.id, entry.version) : null;
     if (bloqueio !== null) {
@@ -98,17 +154,31 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
     }
     setBusy(entry.id);
     try {
-      const outcome = await installCatalogEntry(client, rt, entry, update);
-      if (!outcome.ok) {
-        setErro(installErrorText(t, outcome));
+      const prep = await prepareCatalogPackage(client, entry);
+      if (!prep.ok) {
+        setErro(installErrorText(t, prep));
         return;
       }
-      const row = rt.snapshot().find((r) => r.id === entry.id);
-      setMsg(outcome.updated
-        ? t('supc_update_ok', { name: row?.name ?? entry.name, version: row?.version ?? entry.version })
-        : t('supc_install_ok', { name: row?.name ?? entry.name }));
-      const warnings: Array<'unsigned' | 'replace' | 'community'> = ['unsigned', ...(outcome.community ? ['community' as const] : []), ...(outcome.updated ? ['replace' as const] : [])];
-      onReview(entry.id, warnings, outcome.result.readme);
+      if (prep.prepared.extraPermissions.length > 0) {
+        // O manifesto pediu permissão a mais que o índice: mostra a lista REAL e não instala sem confirmação.
+        setPendente({ entry, update, prepared: prep.prepared });
+        return;
+      }
+      await concluirInstalacao({ entry, update, prepared: prep.prepared });
+    } catch (e) {
+      setErro(t('supc_err_install', { detail: e instanceof Error ? e.message : String(e) }));
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const confirmarPendente = async (): Promise<void> => {
+    if (!pendente) return;
+    const pend = pendente;
+    setErro(null);
+    setBusy(pend.entry.id);
+    try {
+      await concluirInstalacao(pend);
     } catch (e) {
       setErro(t('supc_err_install', { detail: e instanceof Error ? e.message : String(e) }));
     } finally {
@@ -149,6 +219,15 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
       </div>
       {msg ? <div role="status">{msg}</div> : null}
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
+      {pendente ? (
+        <CatalogExtraPermissions
+          name={pendente.entry.name}
+          permissions={pendente.prepared.manifestPermissions}
+          busy={busy === pendente.entry.id}
+          onConfirm={() => void confirmarPendente()}
+          onCancel={() => setPendente(null)}
+        />
+      ) : null}
 
       {blockedInstalled.length > 0 ? (
         <Secao titulo={t('supc_blocked_section')}>

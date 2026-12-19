@@ -4,18 +4,18 @@ on:
   issue_comment:
     types: [created]
 
-permissions:
-  contents: write
-  issues: write
-
-concurrency:
-  group: publicar-catalogo
-  cancel-in-progress: false
+permissions: {}
 
 jobs:
   publicar:
     if: github.event.issue.pull_request == null && startsWith(github.event.comment.body, '/aprovar ')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+    concurrency:
+      group: publicar-catalogo
+      cancel-in-progress: false
     steps:
       - name: Conferir dono do repositório
         env:
@@ -27,7 +27,10 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/checkout@v4
+      - name: Baixar o repositório sem guardar credencial
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
 
       - name: Preparar pasta temporária
         run: echo "ENVIO_DIR=$RUNNER_TEMP/envio" >> "$GITHUB_ENV"
@@ -38,6 +41,20 @@ jobs:
         env:
           ISSUE_BODY: ${{ github.event.issue.body }}
         run: node scripts/ler-issue.mjs --out-dir "$ENVIO_DIR" --baixar
+
+      - name: Obter hash da ficha verificada antes da aprovação
+        id: ficha
+        if: steps.ler.outcome == 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          APPROVAL_AT: ${{ github.event.comment.created_at }}
+        run: |
+          gh api --paginate "repos/$REPO/issues/$ISSUE_NUMBER/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and .updated_at <= \"$APPROVAL_AT\") | .body" > "$RUNNER_TEMP/corpos.txt"
+          FICHA=$(grep -oE 'hestia-ficha-hash:[0-9a-f]{64}' "$RUNNER_TEMP/corpos.txt" | tail -n1 | cut -d: -f2 || true)
+          echo "FICHA_HASH_APROVADA=$FICHA" >> "$GITHUB_ENV"
 
       - name: Verificar e publicar arquivos
         id: verificar
@@ -50,6 +67,9 @@ jobs:
 
       - name: Registrar mudanças
         if: steps.verificar.outcome == 'success'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
         run: |
           git config user.name "Hestia Catalog"
           git config user.email "catalog@users.noreply.github.com"
@@ -59,18 +79,29 @@ jobs:
             exit 0
           fi
           git commit -m "catalogo: publicar suplemento aprovado"
+          git remote set-url origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git push
 
-      - name: Comentar resultado
+      - name: Comentar resultado (um comentário atualizado por issue)
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
         run: |
+          marker='<!-- hestia-publicacao -->'
+          printf '%s\n\n' "$marker" > "$ENVIO_DIR/comentario.md"
           if [ -f "$ENVIO_DIR/resultado/resultado.md" ]; then
-            cp "$ENVIO_DIR/resultado/resultado.md" "$ENVIO_DIR/comentario.md"
+            cat "$ENVIO_DIR/resultado/resultado.md" >> "$ENVIO_DIR/comentario.md"
           elif [ -f "$ENVIO_DIR/resultado.md" ]; then
-            cp "$ENVIO_DIR/resultado.md" "$ENVIO_DIR/comentario.md"
+            cat "$ENVIO_DIR/resultado.md" >> "$ENVIO_DIR/comentario.md"
           else
-            printf '%s\n' '### Publicação recusada' '' '- Não foi possível ler o envio.' > "$ENVIO_DIR/comentario.md"
+            printf '%s\n' '### Publicação recusada' '' '- Não foi possível ler o envio.' >> "$ENVIO_DIR/comentario.md"
           fi
-          gh issue comment "$ISSUE_NUMBER" --body-file "$ENVIO_DIR/comentario.md"
+          jq -Rs '{body: .}' "$ENVIO_DIR/comentario.md" > "$ENVIO_DIR/body.json"
+          id=$(gh api --paginate "repos/$REPO/issues/$ISSUE_NUMBER/comments?per_page=100" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and ((.body // \"\") | contains(\"$marker\"))) | .id" | tail -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/$REPO/issues/comments/$id" --input "$ENVIO_DIR/body.json" > /dev/null
+          else
+            gh api -X POST "repos/$REPO/issues/$ISSUE_NUMBER/comments" --input "$ENVIO_DIR/body.json" > /dev/null
+          fi
