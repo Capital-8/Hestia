@@ -128,7 +128,7 @@ export function PainelParteMovel({ camada }: { camada: CamadaFamilia }): ReactEl
               <ListaParametros itens={a.posicao} aplicar={aplicar} valorDe={valorDe} nomes={nomes} total={partes.length} t={t} /></details>
           )}
           {a.gerais.length > 0 && (
-            <details className="fam-opc-finos"><summary>{t('par_gerais', { n: a.gerais.length })}</summary>
+            <details className="fam-opc-finos" open><summary>{t('par_gerais', { n: a.gerais.length })}</summary>
               <ListaParametros itens={a.gerais} aplicar={aplicar} valorDe={valorDe} nomes={nomes} total={partes.length} t={t} /></details>
           )}
           {a.principais.length === 0 && <Dica>{t('par_so_posicao')}</Dica>}
