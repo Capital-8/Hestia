@@ -33,7 +33,7 @@ import { buildRampSolids } from './rampSolids.ts';
 import { buildStructuralSolids } from './structuralSolids.ts';
 import { RealcesDaCena } from './realceDaCena3d.ts';
 import { CamadaSobreposicoesPlugin, type FonteSobreposicoesPlugin } from './pluginOverlay.ts';
-import { CamadaArmaduras, type DadosArmadurasProjeto, type ModoArmaduras } from './armaduraOverlay.ts';
+import { CamadaArmaduras, OPACIDADE_MODELO_ARMADURAS, type DadosArmadurasProjeto, type ModoArmaduras } from './armaduraOverlay.ts';
 import { GRUPO_DE_REALCE_VAZIO, RealceDaCortina, type GrupoDeRealceCortina } from './realceCortina3d.ts';
 import { buildLevelSolidsComCaixas } from './paredesInstanciadas3d.ts';
 import { CaixasDoNivel, chaveDaColecao, faixasDosIds, type ColecaoCaixas } from './caixasDoNivel3d.ts';
@@ -270,6 +270,9 @@ export class ModelScene {
   /** Visualização nativa das armaduras: à parte, fora do modelo/picking/enquadramento/exportação. */
   private readonly armaduras = new CamadaArmaduras();
   private modoArmaduras: ModoArmaduras = 'off';
+  /** Valores originais dos materiais de preenchimento do modelo enquanto o modo `sobrepor` os deixa translúcidos. */
+  private materiaisTranslucidos = new Map<THREE.Material, { opacity: number; transparent: boolean; depthWrite: boolean }>();
+  private translucidezArmadurasAtiva = false;
   /** Realce das paredes cortina: as instâncias e as arestas delas (nunca a caixa de picking; ver `realceCortina3d.ts`). */
   private realceCortina = new RealceDaCortina();
   /** Desenhos de realce dos níveis com cortina (na ordem de `cortinaNaCena`). */
@@ -565,6 +568,7 @@ export class ModelScene {
       this.sombras.marcar();
     }
     this.armaduras.atualizar(this.modoArmaduras === 'off' ? null : dados, { modo: this.modoArmaduras });
+    this.definirTranslucidezDoModelo(this.modoArmaduras === 'sobrepor' && this.armaduras.quantidadeObjetos > 0);
   }
 
   /** Limpa a camada de armaduras e volta ao modo desligado. */
@@ -572,6 +576,58 @@ export class ModelScene {
     if (this.modoArmaduras !== 'off') this.sombras.marcar();
     this.modoArmaduras = 'off';
     this.armaduras.limpar();
+    this.definirTranslucidezDoModelo(false);
+  }
+
+  /**
+   * No modo `sobrepor`, mantém o estilo padrão do modelo (cores, iluminação e arestas) mas deixa os preenchimentos das
+   * malhas quase transparentes (`OPACIDADE_MODELO_ARMADURAS`) para ver as barras dentro do concreto. Guarda os valores
+   * originais de cada material e restaura exatamente ao sair (`off`/`isolar`/`dispose`). Materiais novos criados por
+   * uma remontagem enquanto ativo entram no mapa na próxima chamada; materiais já ajustados não são alterados de novo.
+   */
+  private definirTranslucidezDoModelo(ativo: boolean): void {
+    if (!ativo) {
+      if (this.materiaisTranslucidos.size === 0) {
+        this.translucidezArmadurasAtiva = false;
+        return;
+      }
+      for (const [mat, orig] of this.materiaisTranslucidos) {
+        mat.opacity = orig.opacity;
+        mat.transparent = orig.transparent;
+        mat.depthWrite = orig.depthWrite;
+        mat.needsUpdate = true;
+      }
+      this.materiaisTranslucidos.clear();
+      this.translucidezArmadurasAtiva = false;
+      return;
+    }
+    this.model.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!(mesh as unknown as { isMesh?: boolean }).isMesh) return;
+      const material = mesh.material;
+      const lista = Array.isArray(material) ? material : [material];
+      for (const m of lista) {
+        if (!m || this.materiaisTranslucidos.has(m)) continue;
+        const anyM = m as THREE.Material & { opacity?: number; colorWrite?: boolean };
+        if (anyM.colorWrite === false || typeof anyM.opacity !== 'number') continue;
+        const eMalha =
+          (m as THREE.MeshStandardMaterial).isMeshStandardMaterial === true ||
+          (m as THREE.MeshLambertMaterial).isMeshLambertMaterial === true ||
+          (m as THREE.MeshBasicMaterial).isMeshBasicMaterial === true ||
+          (m as THREE.MeshPhongMaterial).isMeshPhongMaterial === true ||
+          (m as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial === true ||
+          (m as { isMeshToonMaterial?: boolean }).isMeshToonMaterial === true ||
+          (m as { isMeshNormalMaterial?: boolean }).isMeshNormalMaterial === true ||
+          (m as { isMeshMatcapMaterial?: boolean }).isMeshMatcapMaterial === true;
+        if (!eMalha) continue;
+        this.materiaisTranslucidos.set(m, { opacity: anyM.opacity, transparent: m.transparent, depthWrite: m.depthWrite });
+        anyM.opacity = Math.min(anyM.opacity, OPACIDADE_MODELO_ARMADURAS);
+        m.transparent = true;
+        m.depthWrite = false;
+        m.needsUpdate = true;
+      }
+    });
+    this.translucidezArmadurasAtiva = true;
   }
 
   /** Camada nativa de armaduras (diagnóstico/teste: objetos, barras, segmentos, papéis, truncamento). */
@@ -793,6 +849,12 @@ export class ModelScene {
     // O modelo foi refeito: a camada de plugins (fora do modelo) se refaz sobre as malhas novas.
     if (this.fonteSobreposicoes) {
       this.sobreposicoesPlugin.atualizar(this.fonteSobreposicoes, this.projeto, this.scene, { forcar: true });
+    }
+    // Se o modo `sobrepor` está ativo, os materiais novos do modelo também recebem a translucidez (os antigos já estão).
+    if (this.modoArmaduras === 'sobrepor' && this.armaduras.quantidadeObjetos > 0) {
+      this.definirTranslucidezDoModelo(true);
+    } else if (this.translucidezArmadurasAtiva) {
+      this.definirTranslucidezDoModelo(false);
     }
   }
 
@@ -1977,6 +2039,7 @@ export class ModelScene {
     const todas = new Set([...this.cenaNiveis, ...this.cache.limpar()]);
     this.cenaNiveis = [];
     for (const e of todas) disposeNivel(e);
+    this.definirTranslucidezDoModelo(false);
     this.mats.dispose();
     this.ground.geometry.dispose();
     (this.ground.material as THREE.Material).dispose();

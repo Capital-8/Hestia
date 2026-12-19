@@ -10,8 +10,10 @@ de plugin nem grava nada no projeto/documento; é só visualização.
    laje o tipo precisa estar marcado como **Elemento estrutural** — ver `19-estrutura-armaduras.md` e
    `20-armaduras-ui.md`).
 2. Na aba **Estrutura ▸ Armadura**, use:
-   - **Mostrar armaduras** — liga a visualização em **sobreposição** (padrão): as barras aparecem por cima do modelo
-     normal. Ligado, o botão fica pressionado e muda para **Ocultar armaduras**; clicar desliga.
+   - **Mostrar armaduras** — liga a visualização em **sobreposição** (padrão): o estilo padrão do modelo é mantido,
+     mas o preenchimento das superfícies fica quase transparente (opacidade `0.14`, arestas/cores/iluminação
+     preservadas) para ver as barras dentro do concreto. Ligado, o botão fica pressionado e muda para **Ocultar
+     armaduras**; clicar desliga e restaura exatamente a opacidade original.
    - **Isolar armaduras** — alterna **isolar**: mostra só as barras no viewport 3D, ocultando temporariamente a
      geometria normal do modelo (paredes, pilares, vigas, pisos, lajes, níveis, grade, realces e sobreposições de
      plugins). Clicar de novo volta para **sobrepor**. A partir de desligado, o primeiro clique liga direto em isolar.
@@ -23,11 +25,12 @@ de plugin nem grava nada no projeto/documento; é só visualização.
 
 - No **viewport 3D**, `gerarArmaduraEstrutural` (modelo) é chamada para todos os elementos estruturais do projeto com
   tipo armado: pilar, viga, sapata e parede/piso/laje com `estrutural: true` e regras. As polilinhas das barras
-  (incluindo dobras/ganchos densificados pelo modelo) viram **vergalhões sólidos**: um cilindro por segmento com raio
-  real `bitolaMm / 2000` m (diâmetro em mm → raio em metros) e uma **esfera de junta** em cada vértice para fechar
-  dobras, ganchos e pontas sem fresta. Tudo é desenhado em `InstancedMesh` (um de cilindros e um de juntas por papel
-  presente, com a matriz da instância carregando posição/rotação/comprimento/raio — várias bitolas no mesmo papel usam a
-  mesma malha com escala por instância), com 8 lados radiais no cilindro e esfera 6×4.
+  (incluindo dobras/ganchos densificados pelo modelo) viram **tubos sólidos contínuos**: uma `BufferGeometry` por
+  papel (um `Mesh` por papel presente), varrida ao longo do eixo da barra com seção circular de raio real
+  `bitolaMm / 2000` m (diâmetro em mm → raio em metros), 8 lados radiais, normais radiais suaves, transporte paralelo
+  do quadro nos vértices e tampas planas nas pontas. Os anéis consecutivos compartilham o vértice da dobra (sem
+  esferas de junta): curvas/ganchos ficam contínuos, sem “bolinhas” e sem frestas. O caminho é simplificado só em
+  trechos colineares; curvas densificadas permanecem.
 - **Cores por papel** (`CORES_PAPEL_ARMADURA`):
   - longitudinal `#e11d48`
   - estribo `#f59e0b`
@@ -37,13 +40,17 @@ de plugin nem grava nada no projeto/documento; é só visualização.
   - arranque `#06b6d4`
   - abertura `#ec4899`
   - pele `#a3e635`
-- **Material e profundidade** (decisão de render): `MeshStandardMaterial` iluminado por papel (`roughness: 0.45`,
-  `metalness: 0.35`, leve emissivo da própria cor, opaco), reunido num mapa reutilizado entre cilindros e juntas do
-  mesmo papel. Em **sobrepor** (raio-X sobre o concreto, que é superfície opaca e esconderia as barras internas) usa
-  `depthTest: false` + `depthWrite: false`, `renderOrder = ORDEM_ARMADURAS` (26): as barras aparecem sólidas e
-  iluminadas por cima do modelo sem poluir o depth buffer dos passes seguintes. Em **isolar** o modelo é ocultado só
-  durante o quadro, então vale a profundidade normal (`depthTest: true` + `depthWrite: true`): as barras ocluem umas às
-  outras como sólidos reais. A visibilidade do modelo/auxiliares é restaurada exatamente ao final do render.
+- **Material e profundidade**: `MeshStandardMaterial` iluminado por papel (`roughness: 0.45`, `metalness: 0.35`, leve
+  emissivo da própria cor, opaco), um material por papel, `renderOrder = ORDEM_ARMADURAS` (26). A profundidade é
+  sempre normal (`depthTest: true` + `depthWrite: true`), inclusive em **sobrepor**: as barras ocluem umas às outras
+  como sólidos reais (um estribo atrás do longitudinal não aparece através dele). O efeito raio-X vem do
+  **preenchimento translúcido do modelo**: em sobrepor o `ModelScene` reduz a opacidade dos materiais de malha do
+  modelo para `OPACIDADE_MODELO_ARMADURAS = 0.14` (`transparent: true`, `depthWrite: false`), guardando os valores
+  originais de cada material e preservando cor/estilo/arestas; o concreto translúcido tinge o que está atrás sem
+  esconder as barras. Ao sair (`off`/`isolar`), ao desmontar níveis (`update`) ou em `dispose`, os materiais são
+  restaurados exatamente; materiais novos criados numa remontagem com o modo ativo também recebem a translucidez. Em
+  **isolar** o modelo é ocultado só durante o quadro e as barras ficam com oclusão sólida; a visibilidade do
+  modelo/auxiliares é restaurada exatamente ao final do render.
 - **HUD/legenda** no canto inferior esquerdo do 3D: modo atual, total de barras e kg, aviso de truncamento e legenda
   de cores/papéis presentes com contagem e peso.
 - No **painel de propriedades** do elemento selecionado (pilar, viga, sapata, parede, piso, laje) aparece a linha
@@ -53,11 +60,12 @@ de plugin nem grava nada no projeto/documento; é só visualização.
 ## Limites e garantias
 
 - Teto de **20.000 barras** coletadas no projeto (`MAX_BARRAS_ARMADURA`); a conversão genérica aceita até
-  **200.000 segmentos** (`MAX_SEGMENTOS_ARMADURA`, API `converterBarrasEmSegmentos`), mas a camada 3D sólida limita a
-  **50.000 segmentos instanciados** (`MAX_SEGMENTOS_SOLIDOS`) e **70.000 juntas** (`MAX_JUNTAS_ARMADURA`) para
-  controlar memória/triângulos de GPU; ao atingir, a camada trunca e marca `truncado` (o HUD mostra o aviso de
-  truncamento da coleta de `MAX_BARRAS_ARMADURA`). Os limites podem ser reduzidos por opção
-  (`atualizar(dados, { modo, maxSegmentos, maxJuntas })`) em testes/diagnóstico.
+  **200.000 segmentos** (`MAX_SEGMENTOS_ARMADURA`, API `converterBarrasEmSegmentos`, mantida para compatibilidade),
+  mas a camada 3D de tubos limita a **50.000 segmentos** (`MAX_SEGMENTOS_SOLIDOS`) para controlar
+  memória/triângulos de GPU; ao atingir, a camada trunca e marca `truncado` (o HUD mostra o aviso de truncamento da
+  coleta de `MAX_BARRAS_ARMADURA`). `MAX_JUNTAS_ARMADURA`/`maxJuntas` seguem exportados/aceitos por compatibilidade,
+  mas a geometria contínua não usa esferas de junta (`totalJuntas`/`juntasInstanciadas` = 0). Os limites podem ser
+  reduzidos por opção (`atualizar(dados, { modo, maxSegmentos })`) em testes/diagnóstico.
 - A camada fica fora do grupo do modelo, com `userData.semPick = true` e sem faixas de picking: **não altera**
   picking/BVH/ID buffer, `bounds()`, enquadramento (`fit`) nem `exportarVetores()`. Em **isolar**, a ocultação é
   temporária apenas durante o render e restaura a visibilidade anterior de cada grupo (inclusive objetos que já
@@ -69,10 +77,11 @@ de plugin nem grava nada no projeto/documento; é só visualização.
 
 ## Testes
 
-- `packages/render/src/model3d/armaduraOverlay.test.ts` (13 testes) — coleta/limites, conversão barra→segmento com
-  bitola por segmento/junta e raio real, camada Three.js sem WebGL (`InstancedMesh` de cilindros e esferas, escala
-  `bitolaMm/2000`, cores, material padrão iluminado, modos de profundidade, truncamento/degenerados, dispose) e
-  `ModelScene` (sobrepor/isolar, restauração exata e bounds/exportação inalterados).
+- `packages/render/src/model3d/armaduraOverlay.test.ts` (14 testes) — coleta/limites, conversão barra→segmento com
+  bitola/raio real, camada Three.js sem WebGL (`BufferGeometry` contínua por papel, raio `bitolaMm/2000`, cores,
+  material iluminado, profundidade normal nos dois modos, curva sem esferas, truncamento/degenerados, dispose) e
+  `ModelScene` (preenchimento translúcido em sobrepor/restauração exata, remontagem com modo ativo, isolar ocultando só
+  no render e bounds/exportação inalterados).
 - `apps/web/src/editor/armadurasVisiveis.test.ts` — alternância de modos e assinatura.
 - `apps/web/src/ui/ribbon/armaduras.test.ts` — botões da aba Estrutura, estado pressionado e i18n nos 7 idiomas.
 - `apps/web/src/ui/ArmaduraResumoLinha.test.tsx` — resumo de barras/peso por bitola do elemento selecionado.

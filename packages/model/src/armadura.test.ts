@@ -710,6 +710,67 @@ describe('armadura: geometria real (dobras, ganchos, camadas e cobrimento pela s
     for (const b of rRec2.barras) expect(Math.min(...b.pontos.map((q) => q[2]))).toBeCloseTo(0.03 + 0.005, 9);
   });
 
+  it('pilar: faces A e B distribuem cada quantidade na própria face, sem sobreposição entre regras', () => {
+    const p = createEmptyProject();
+    const regras: ArmaduraDef[] = [
+      { papel: 'longitudinal', direcao: 'vertical', face: 'A', bitolaMm: 12.5, quantidade: 3, recobrimentoMm: 25 },
+      { papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, espacamentoCm: 15, recobrimentoMm: 25 },
+      { papel: 'longitudinal', direcao: 'vertical', face: 'B', bitolaMm: 16, quantidade: 3, recobrimentoMm: 25 },
+    ];
+    const tipo = { ...p.columnTypes!['ct_conc_20x40']!, armadura: regras };
+    p.columnTypes!['ct_conc_20x40'] = tipo;
+    const col = { ...makeColumn({ id: 'cf', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    p.elements.cf = col;
+    const r = gerarArmaduraEstrutural(p, col, tipo);
+    expect(r.avisos).toEqual([]);
+    const longs = r.barras.filter((b) => b.papel === 'longitudinal');
+    expect(longs).toHaveLength(6);
+    const faceA = longs.filter((b) => b.face === 'A');
+    const faceB = longs.filter((b) => b.face === 'B');
+    expect(faceA).toHaveLength(3);
+    expect(faceB).toHaveLength(3);
+    const cover = 0.025;
+    const estD = 0.005;
+    const xA = -(0.1 - cover - estD - 0.0125 / 2);
+    const xB = 0.1 - cover - estD - 0.016 / 2;
+    const pts = longs.map((b) => cruzarPlano(b.pontos, 2, 1.5));
+    for (const b of faceA) {
+      const q = cruzarPlano(b.pontos, 2, 1.5);
+      expect(q[0]).toBeCloseTo(xA, 9);
+    }
+    for (const b of faceB) {
+      const q = cruzarPlano(b.pontos, 2, 1.5);
+      expect(q[0]).toBeCloseTo(xB, 9);
+    }
+    // Três alturas distintas em cada face (pontas + meio), sem barras coincidentes.
+    const ysA = faceA.map((b) => cruzarPlano(b.pontos, 2, 1.5)[1]).sort((a, b) => a - b);
+    const ysB = faceB.map((b) => cruzarPlano(b.pontos, 2, 1.5)[1]).sort((a, b) => a - b);
+    for (const ys of [ysA, ysB]) {
+      expect(ys[0]).toBeCloseTo(-(0.2 - cover - estD - 0.0125 / 2 - (2.5 * estD - estD / 2 - 0.0125 / 2)), 2);
+      expect(ys[1]).toBeCloseTo(0, 9);
+      expect(ys[2]).toBeCloseTo(-ys[0]!, 9);
+    }
+    for (let i = 0; i < pts.length; i++) {
+      conferirBarra(longs[i]!);
+      for (let j = i + 1; j < pts.length; j++) {
+        expect(distanciaEntre(pts[i]!, pts[j]!)).toBeGreaterThan(longs[i]!.raioM! + longs[j]!.raioM! + 1e-4);
+      }
+    }
+    // Duas regras na mesma face não podem gerar barras sobrepostas: a segunda é descartada com aviso.
+    const tipoDup = {
+      ...tipo,
+      armadura: [
+        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+        { papel: 'longitudinal', face: 'A', bitolaMm: 12.5, quantidade: 3 },
+        { papel: 'estribo', bitolaMm: 5, espacamentoCm: 15 },
+      ] as ArmaduraDef[],
+    };
+    p.columnTypes!['ct_conc_20x40'] = tipoDup;
+    const dup = gerarArmaduraEstrutural(p, col, tipoDup);
+    expect(dup.barras.filter((b) => b.papel === 'longitudinal')).toHaveLength(3);
+    expect(dup.avisos.join(' ')).toMatch(/sobreposição com outra regra/);
+  });
+
   it('pilar circular: estribo circular com ganchos e barras dentro do círculo com cobrimento', () => {
     const p = createEmptyProject();
     const tipo = {

@@ -94,8 +94,10 @@ O recobrimento é sempre da face do concreto até a **superfície** da barra; o 
 
 Convenções de face: em paredes, **A** = lado esquerdo de `a→b` (`+lateral`) e **B** = lado direito; em lajes/pisos/
 sapatas, `inferior`/`superior` (A = inferior, B = superior), e `ambas`/`faces` gera as duas faces. Em vigas,
-`superior`/`inferior` escolhem a fibra; `ambas`/`faces` gera as duas. Em pilares, as faces A/B são só metadados de
-face da barra: as longitudinais são distribuídas pelo contorno interno (cantos + faces).
+`superior`/`inferior` escolhem a fibra; `ambas`/`faces` gera as duas. Em pilares retangulares, **A** = face local
+`x = -largura/2` e **B** = face local `x = +largura/2` (as faces que correm ao longo da profundidade): uma regra
+longitudinal com `face: "A"` ou `"B"` distribui sua `quantidade` naquela face; `ambas`/ausente distribui pelo
+contorno interno (cantos + faces). Em pilar circular a face é metadado e a distribuição é no círculo interno.
 
 ### 3.2 Dobras, raio mínimo e ganchos (didático, NBR 6118 simplificada)
 
@@ -150,11 +152,16 @@ interface ArmaduraBarra {
 
 - **Longitudinais** distribuídas por cantos + faces do contorno interno ao estribo. Em seção retangular os cantos ficam
   na diagonal interna do arco do estribo (`ρ = R - Øest/2 - Ølong/2`, posição `hx - ρ + ρ/√2`), de modo que a barra não
-  invade a curva do estribo; barras extras são repartidas pelas faces retas. Em seção circular ficam no círculo interno
-  `r - cob - Øest - Ølong/2`. Barras coincidentes são descartadas com aviso; quantidade acima da capacidade é limitada
-  com aviso; `quantidade >= 4` gera pelo menos os 4 cantos quando a seção comporta (se não comporta, aviso e regra
-  ignorada). `gancho` 90/135/180 aplica gancho nas duas extremidades verticais virando para dentro da seção; default
-  reta. O gancho é encurtado/ignorado com aviso se não couber no cobrimento/altura.
+  invade a curva do estribo; barras extras são repartidas pelas faces retas. Com `face: "A"` (local `x = -largura/2`)
+  ou `face: "B"` (`+largura/2`), a `quantidade` vale para aquela face: as barras vão de `-(hy - ρ)` a `+(hy - ρ)` nas
+  pontas tangentes ao arco (meio da face quando `quantidade = 1`), então `3` na face A + `3` na face B geram 6 barras
+  distintas (3 por face). Em seção circular ficam no círculo interno `r - cob - Øest - Ølong/2`. Barras coincidentes
+  são descartadas com aviso; quantidade acima da capacidade é limitada com aviso; `quantidade >= 4` (face `ambas`)
+  gera pelo menos os 4 cantos quando a seção comporta (se não comporta, aviso e regra ignorada). Regras longitudinais
+  diferentes também são conferidas entre si: barra que colidir com outra já posicionada (ex.: duas regras na mesma
+  face) é descartada com aviso, sem sobreposição. `gancho` 90/135/180 aplica gancho nas duas extremidades verticais
+  virando para dentro da seção; default reta. O gancho é encurtado/ignorado com aviso se não couber no
+  cobrimento/altura.
 - **Estribos**: retângulo de cantos arredondados (raio centerline `R`), centro em `cob + Øest/2`; laço aberto com dois
   ganchos de 135° no mesmo canto, com dois trechos retos paralelos inclinados para dentro (abraçando o longitudinal de
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular, estribo circular com
@@ -164,9 +171,11 @@ interface ArmaduraBarra {
 ### 3.4 Viga
 
 - **Longitudinais** dentro dos estribos: face inferior/superior com margem de superfície
-  `cob + Øest + Ølong/2`. Múltiplas barras são distribuídas lateralmente na largura interna útil; quando não cabem em
-  uma camada, são empilhadas em camadas verticais adicionais afastadas por `Ølong + 10 mm`, respeitando o plano médio
-  da seção. Excesso que não cabe é limitado com aviso. `gancho` 90/135/180 nas extremidades (dobra no plano
+  `cob + Øest + Ølong/2`. Múltiplas barras são distribuídas lateralmente na largura interna útil; na camada externa
+  (junto à face) as extremidades recuam até o ponto tangente do canto arredondado do estribo (meia largura
+  `largura/2 - cob - Øest/2 - R`, com `R = 2,5Øest` em CA-50), sem invadir o arco; em camadas mais internas a largura
+  útil cresce até a face reta. Quando não cabem em uma camada, são empilhadas em camadas verticais adicionais
+  afastadas por `Ølong + 10 mm`, respeitando o plano médio da seção. Excesso que não cabe é limitado com aviso. `gancho` 90/135/180 nas extremidades (dobra no plano
   vertical para dentro da seção) aplica gancho nas duas pontas; default reta. O caminho acompanha o eixo reto ou o arco
   (`sag`) existente, com margem de `cob + raio` nas pontas axiais.
 - **Estribos** verticais (perpendiculares ao eixo, acompanhando a tangente no arco), retângulo arredondado com dois
@@ -300,7 +309,8 @@ barras vazias, resumo zerado e avisos legíveis.
   campos opcionais.
 - Avisos em `gerarArmaduraEstrutural` (nunca lança): seção/espessura insuficiente para cobrimento + estribo +
   longitudinais (ex.: seção retangular `<= 2×cob + 2×Øest + 2×Ølong` ou menor que o raio de dobra), estribo/longitudinal
-  ignorado; quantidade acima da capacidade sem sobreposição (limitada; barras coincidentes descartadas); gancho/dobra
+  ignorado; quantidade acima da capacidade sem sobreposição (limitada; barras coincidentes descartadas, inclusive
+  entre regras diferentes no mesmo pilar); gancho/dobra
   que não cabe no concreto (encurtado ou barra reta); camada de malha que não cabe na espessura ou se cruza entre faces;
   contorno pequeno demais para a malha; comprimento insuficiente para estribo/conector/guia; sapata sem pilar/coluna
   fora do contorno; abertura sem vãos; `zonas` ignoradas em malha de laje/piso/sapata; papel não suportado no elemento
@@ -315,7 +325,8 @@ barras vazias, resumo zerado e avisos legíveis.
   no código por `ARMADURA_DOBRAS`.
 - Barras são linhas/polilinhas no eixo com raio nominal em metadados (`raioM`/`diametroM`), não malhas 3D de seção.
 - Pilar: `rect` e `round` têm geometria própria; `i-section` é aproximada pelo retângulo externo (`width × depth`).
-  Faces de pilar não restringem a distribuição dos longitudinais (só metadata da barra).
+  Face A/B em pilar restringe ao par de faces locais `x = ±largura/2` (não há rótulos para as faces de `depth`);
+  `ambas`/ausente distribui pelo contorno; em pilar `round` a face é só metadado.
 - Viga: seções `t-section`/`i-section` usam largura/altura externas sem detalhamento de mesa/alma; vigas curvas usam
   o arco (`sag`) por amostragem; ganchos de extremidade em viga curva são aproximados no plano tangente/vertical.
 - Parede: `tilt`/perfil superior não deslocam as barras; em parede curva os ganchos de borda/abertura são aproximados

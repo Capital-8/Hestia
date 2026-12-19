@@ -13,16 +13,21 @@ import {
  * A camada fica num `THREE.Group` próprio, irmão do grupo do modelo e da camada de plugins, marcada com
  * `userData.semPick = true` (e `userData.armaduraOverlay = true`): não entra no modelo, no picking, no enquadramento,
  * no `bounds()` nem no `exportarVetores()`. As polilinhas das barras (já densificadas com dobras/ganchos pelo modelo)
- * viram **cilindros sólidos** com raio real `bitolaMm / 2000` m e **esferas de junta** nos vértices, agrupados por papel
- * em `InstancedMesh` (um de cilindros e um de juntas por papel presente) para poucos draw calls.
+ * viram **tubos sólidos contínuos** (uma `BufferGeometry` por papel, varrida ao longo do eixo com seção circular de
+ * raio real `bitolaMm / 2000` m, tampas planas nas pontas e sem esferas nos vértices). O tubo contínuo elimina as
+ * "bolinhas" nas curvas e dá aspecto de vergalhão dobrado; o material é `MeshStandardMaterial` iluminado, opaco, cor
+ * por papel. A profundidade é sempre testada/escrita (`depthTest: true`, `depthWrite: true`) para as barras se
+ * ocultarem corretamente entre si (estribo atrás do longitudinal não aparece através dele).
  *
- * Material: `MeshStandardMaterial` iluminado, opaco, cor por papel, com mapinha de materiais por papel na atualização
- * (reaproveitado entre cilindros e juntas do mesmo papel). Profundidade depende do modo:
- * - `sobrepor` (raio-X): `depthTest: false` e `depthWrite: false`, `renderOrder = ORDEM_ARMADURAS` — as barras sólidas
- *   ficam visíveis por cima do concreto/modelo sem poluir o depth buffer dos passes seguintes;
- * - `isolar` (modelo oculto durante o quadro): `depthTest: true` e `depthWrite: true` — sólidos normais, com oclusão
- *   correta entre barras e sem vazar pelo fundo.
+ * Modos:
+ * - `sobrepor`: o `ModelScene` deixa o preenchimento do modelo translúcido (mantendo o estilo/arestas padrão) e as
+ *   barras são desenhadas com profundidade normal; o concreto translúcido dá o efeito raio-X sem perder a oclusão
+ *   entre barras;
+ * - `isolar`: o modelo é ocultado durante o quadro e as barras ficam com oclusão sólida normal.
  */
+
+/** Opacidade dos preenchimentos do modelo no modo `sobrepor` (mantém estilo/arestas e deixa ver as barras dentro). */
+export const OPACIDADE_MODELO_ARMADURAS = 0.14;
 
 /** Ordem de desenho: depois do modelo, dos realces e do datum (24/25). */
 export const ORDEM_ARMADURAS = 26;
@@ -293,11 +298,11 @@ function disposarObjeto(o: THREE.Object3D): void {
 }
 
 export interface OpcoesAtualizarArmaduras {
-  /** Modo global (`sobrepor` raio-X por padrão ou `isolar` com profundidade normal; `off` limpa). */
+  /** Modo global (`sobrepor` ou `isolar`; `off` limpa). */
   modo?: ModoArmaduras;
   /** Override de teto de segmentos sólidos (testes/diagnóstico). */
   maxSegmentos?: number;
-  /** Override de teto de juntas (testes/diagnóstico). */
+  /** Mantido por compatibilidade (a geometria agora é um tubo contínuo, sem esferas de junta). */
   maxJuntas?: number;
 }
 
@@ -305,16 +310,271 @@ function inteiroNaoNegativo(v: unknown, padrao: number): number {
   return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? Math.floor(v) : padrao;
 }
 
+type P3T = [number, number, number];
+
+const sub3 = (a: P3T, b: P3T): P3T => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot3 = (a: P3T, b: P3T): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a: P3T, b: P3T): P3T => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const norm3 = (a: P3T): number => Math.hypot(a[0], a[1], a[2]);
+
+function normalInicial3(t: P3T): P3T {
+  const ax = Math.abs(t[0]);
+  const ay = Math.abs(t[1]);
+  const az = Math.abs(t[2]);
+  const u: P3T = ax <= ay && ax <= az ? [1, 0, 0] : ay <= az ? [0, 1, 0] : [0, 0, 1];
+  const d = dot3(u, t);
+  const n: P3T = [u[0] - t[0] * d, u[1] - t[1] * d, u[2] - t[2] * d];
+  const l = norm3(n);
+  return l > 1e-9 ? [n[0] / l, n[1] / l, n[2] / l] : [1, 0, 0];
+}
+
+interface GrupoTuboBuilder {
+  papel: ArmaduraPapel;
+  cor: string;
+  posicoes: number[];
+  normais: number[];
+  indices: number[];
+  segmentos: number;
+  barras: number;
+}
+
+const novoGrupoTubo = (papel: ArmaduraPapel): GrupoTuboBuilder => ({
+  papel,
+  cor: corDoPapelArmadura(papel),
+  posicoes: [],
+  normais: [],
+  indices: [],
+  segmentos: 0,
+  barras: 0,
+});
+
+/** Remove pontos repetidos e vértices colineares intermediários (mantém as curvas densificadas). */
+function simplificarCaminho(pontos: readonly P3T[]): P3T[] {
+  const out: P3T[] = [];
+  for (const p of pontos) {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(p[0] - last[0], p[1] - last[1], p[2] - last[2]) <= 1e-9) continue;
+    if (out.length >= 2) {
+      const a = out[out.length - 2]!;
+      const b = out[out.length - 1]!;
+      const ab = sub3(b, a);
+      const bc = sub3(p, b);
+      const lab = norm3(ab);
+      const lbc = norm3(bc);
+      if (lab > 1e-12 && lbc > 1e-12) {
+        const cosseno = dot3(ab, bc) / (lab * lbc);
+        if (cosseno > 1 - 1e-12) {
+          out[out.length - 1] = p;
+          continue;
+        }
+      }
+    }
+    out.push(p);
+  }
+  return out;
+}
+
+/**
+ * Anexa à geometria acumulada do grupo um tubo contínuo ao longo de `caminho` (polilinha já validada), com seção
+ * circular de raio `raio` e `radial` lados, normais radiais suaves, transporte paralelo do quadro nos vértices e
+ * tampas planas nas extremidades. Os vértices das dobras são compartilhados por anéis consecutivos: não há esferas
+ * nem "bolinhas" nas curvas.
+ */
+function adicionarTubo(
+  grupo: GrupoTuboBuilder,
+  caminho: readonly P3T[],
+  raio: number,
+  radial: number = SEGMENTOS_RADIAIS_CILINDRO,
+): void {
+  const pts = simplificarCaminho(caminho);
+  const m = pts.length;
+  if (m < 2) return;
+  const segs: P3T[] = [];
+  for (let i = 0; i < m - 1; i++) {
+    const a = pts[i]!;
+    const b = pts[i + 1]!;
+    const d: P3T = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const l = norm3(d);
+    if (!(l > 1e-12)) continue;
+    segs.push([d[0] / l, d[1] / l, d[2] / l]);
+  }
+  if (segs.length === 0) return;
+  // Se algum segmento degenerou, reconstrói os pontos usados (mantém o alinhamento com `segs`).
+  const tangentes: P3T[] = [];
+  for (let i = 0; i < m; i++) {
+    if (i === 0) tangentes.push(segs[0]!);
+    else if (i === m - 1) tangentes.push(segs[segs.length - 1]!);
+    else {
+      const s: P3T = [segs[i - 1]![0] + segs[i]![0], segs[i - 1]![1] + segs[i]![1], segs[i - 1]![2] + segs[i]![2]];
+      const l = norm3(s);
+      tangentes.push(l > 1e-9 ? [s[0] / l, s[1] / l, s[2] / l] : segs[i]!);
+    }
+  }
+  const normais: P3T[] = [];
+  let nAtual = normalInicial3(tangentes[0]!);
+  for (let i = 0; i < m; i++) {
+    const t = tangentes[i]!;
+    const d = dot3(nAtual, t);
+    const n: P3T = [nAtual[0] - t[0] * d, nAtual[1] - t[1] * d, nAtual[2] - t[2] * d];
+    const l = norm3(n);
+    nAtual = l > 1e-9 ? [n[0] / l, n[1] / l, n[2] / l] : normalInicial3(t);
+    normais.push(nAtual);
+  }
+
+  const base = grupo.posicoes.length / 3;
+  const dirRadial = (i: number, k: number): P3T => {
+    const t = tangentes[i]!;
+    const n = normais[i]!;
+    const b = cross3(t, n);
+    const ang = (2 * Math.PI * k) / radial;
+    const c = Math.cos(ang);
+    const s = Math.sin(ang);
+    return [n[0] * c + b[0] * s, n[1] * c + b[1] * s, n[2] * c + b[2] * s];
+  };
+  // Anéis ao longo do caminho.
+  for (let i = 0; i < m; i++) {
+    const p = pts[i]!;
+    for (let k = 0; k < radial; k++) {
+      const r = dirRadial(i, k);
+      grupo.posicoes.push(p[0] + r[0] * raio, p[1] + r[1] * raio, p[2] + r[2] * raio);
+      grupo.normais.push(r[0], r[1], r[2]);
+    }
+  }
+  // Ligação entre anéis consecutivos.
+  for (let i = 0; i < m - 1; i++) {
+    const a0 = base + i * radial;
+    const b0 = base + (i + 1) * radial;
+    for (let k = 0; k < radial; k++) {
+      const k1 = (k + 1) % radial;
+      grupo.indices.push(a0 + k, a0 + k1, b0 + k, a0 + k1, b0 + k1, b0 + k);
+    }
+  }
+  // Tampas planas (ventilador) com normais ±tangente, sem esferas.
+  const t0 = tangentes[0]!;
+  const tLast = tangentes[m - 1]!;
+  const centroIni = grupo.posicoes.length / 3;
+  grupo.posicoes.push(pts[0]![0], pts[0]![1], pts[0]![2]);
+  grupo.normais.push(-t0[0], -t0[1], -t0[2]);
+  const anelIni = grupo.posicoes.length / 3;
+  for (let k = 0; k < radial; k++) {
+    const r = dirRadial(0, k);
+    grupo.posicoes.push(pts[0]![0] + r[0] * raio, pts[0]![1] + r[1] * raio, pts[0]![2] + r[2] * raio);
+    grupo.normais.push(-t0[0], -t0[1], -t0[2]);
+  }
+  for (let k = 0; k < radial; k++) {
+    grupo.indices.push(centroIni, anelIni + ((k + 1) % radial), anelIni + k);
+  }
+  const ultimo = m - 1;
+  const centroFim = grupo.posicoes.length / 3;
+  grupo.posicoes.push(pts[ultimo]![0], pts[ultimo]![1], pts[ultimo]![2]);
+  grupo.normais.push(tLast[0], tLast[1], tLast[2]);
+  const anelFim = grupo.posicoes.length / 3;
+  for (let k = 0; k < radial; k++) {
+    const r = dirRadial(ultimo, k);
+    grupo.posicoes.push(pts[ultimo]![0] + r[0] * raio, pts[ultimo]![1] + r[1] * raio, pts[ultimo]![2] + r[2] * raio);
+    grupo.normais.push(tLast[0], tLast[1], tLast[2]);
+  }
+  for (let k = 0; k < radial; k++) {
+    grupo.indices.push(centroFim, anelFim + k, anelFim + ((k + 1) % radial));
+  }
+}
+
+interface TubosConstruidos {
+  grupos: Array<{ papel: ArmaduraPapel; cor: string; geometria: THREE.BufferGeometry; barras: number; segmentos: number }>;
+  totalSegmentos: number;
+  segmentosDesenhados: number;
+  truncado: boolean;
+}
+
+/** Constrói os tubos contínuos por papel (geometria própria por papel) a partir das polilinhas das barras. */
+function construirTubosDasBarras(barras: readonly ArmaduraBarra[], limiteSegmentos: number): TubosConstruidos {
+  const porPapel = new Map<ArmaduraPapel, GrupoTuboBuilder>();
+  let totalSegmentos = 0;
+  let segmentosDesenhados = 0;
+  let truncado = false;
+  if (!Array.isArray(barras)) return { grupos: [], totalSegmentos: 0, segmentosDesenhados: 0, truncado: false };
+  const iniciar = (barra: ArmaduraBarra): GrupoTuboBuilder | null => {
+    if (!barra || typeof barra !== 'object' || !Array.isArray(barra.pontos) || barra.pontos.length < 2) return null;
+    if (!PAPEIS_ARMADURA.includes(barra.papel)) return null;
+    let g = porPapel.get(barra.papel);
+    if (!g) {
+      g = novoGrupoTubo(barra.papel);
+      porPapel.set(barra.papel, g);
+    }
+    return g;
+  };
+  loop: for (const barra of barras) {
+    const grupo = iniciar(barra);
+    if (!grupo) continue;
+    const raio = raioArmaduraM(bitolaValida(barra.bitolaMm));
+    const n = barra.pontos.length;
+    let caminho: P3T[] = [];
+    let marcouBarra = false;
+    const fecharCaminho = (): void => {
+      if (caminho.length >= 2) {
+        adicionarTubo(grupo, caminho, raio);
+        if (!marcouBarra) {
+          grupo.barras += 1;
+          marcouBarra = true;
+        }
+      }
+      caminho = [];
+    };
+    for (let i = 1; i < n; i++) {
+      if (totalSegmentos >= limiteSegmentos) {
+        truncado = true;
+        fecharCaminho();
+        break loop;
+      }
+      const a = barra.pontos[i - 1];
+      const b = barra.pontos[i];
+      if (!pontoFinito(a) || !pontoFinito(b)) {
+        fecharCaminho();
+        continue;
+      }
+      totalSegmentos += 1;
+      grupo.segmentos += 1;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) <= 1e-9) continue;
+      segmentosDesenhados += 1;
+      const last = caminho[caminho.length - 1];
+      if (!last || Math.hypot(last[0] - a[0], last[1] - a[1], last[2] - a[2]) > 1e-9) {
+        fecharCaminho();
+        caminho.push([a[0], a[1], a[2]]);
+      }
+      caminho.push([b[0], b[1], b[2]]);
+    }
+    fecharCaminho();
+  }
+  const grupos: TubosConstruidos['grupos'] = [];
+  for (const papel of PAPEIS_ARMADURA) {
+    const g = porPapel.get(papel);
+    if (!g || g.indices.length === 0) continue;
+    const geometria = new THREE.BufferGeometry();
+    geometria.setAttribute('position', new THREE.Float32BufferAttribute(g.posicoes, 3));
+    geometria.setAttribute('normal', new THREE.Float32BufferAttribute(g.normais, 3));
+    geometria.setIndex(new THREE.BufferAttribute(new Uint32Array(g.indices), 1));
+    geometria.computeBoundingSphere();
+    grupos.push({ papel: g.papel, cor: g.cor, geometria, barras: g.barras, segmentos: g.segmentos });
+  }
+  return { grupos, totalSegmentos, segmentosDesenhados, truncado };
+}
+
 /** Camada 3D nativa das armaduras (fora do modelo, do picking e do enquadramento). */
 export class CamadaArmaduras {
   readonly grupo = new THREE.Group();
-  /** Número de malhas instanciadas na camada (cilindros e juntas por papel). */
+  /** Número de malhas de tubos na camada (uma por papel presente). */
   quantidadeObjetos = 0;
   totalBarras = 0;
   totalSegmentos = 0;
+  /** Mantido em 0: a geometria contínua não usa esferas de junta. */
   totalJuntas = 0;
-  /** Instâncias efetivamente gravadas nos `InstancedMesh` (pode ser menor se algum segmento for degenerado). */
+  /** Segmentos não degenerados efetivamente desenhados nos tubos. */
   segmentosInstanciados = 0;
+  /** Mantido em 0: não há esferas de junta. */
   juntasInstanciadas = 0;
   truncado = false;
   papeisPresentes: ArmaduraPapel[] = [];
@@ -331,16 +591,10 @@ export class CamadaArmaduras {
     const modo: ModoArmaduras = opcoes.modo === 'isolar' ? 'isolar' : opcoes.modo === 'off' ? 'off' : 'sobrepor';
     if (!dados || dados.barras.length === 0 || modo === 'off') return;
     const maxSegmentos = inteiroNaoNegativo(opcoes.maxSegmentos, MAX_SEGMENTOS_SOLIDOS);
-    const maxJuntas = inteiroNaoNegativo(opcoes.maxJuntas, MAX_JUNTAS_ARMADURA);
-    const convertido = converterBarrasEmSegmentos(dados.barras, maxSegmentos, maxJuntas);
-    const raioX = modo === 'sobrepor';
-    const materiais = new Map<ArmaduraPapel, THREE.MeshStandardMaterial>();
-
-    const materialDoPapel = (papel: ArmaduraPapel, cor: string): THREE.MeshStandardMaterial => {
-      let mat = materiais.get(papel);
-      if (mat) return mat;
-      const c = new THREE.Color(cor);
-      mat = new THREE.MeshStandardMaterial({
+    const construido = construirTubosDasBarras(dados.barras, maxSegmentos);
+    for (const g of construido.grupos) {
+      const c = new THREE.Color(g.cor);
+      const material = new THREE.MeshStandardMaterial({
         color: c,
         emissive: c,
         emissiveIntensity: 0.08,
@@ -348,122 +602,31 @@ export class CamadaArmaduras {
         metalness: 0.35,
         transparent: false,
         opacity: 1,
-        depthTest: !raioX,
-        depthWrite: !raioX,
+        depthTest: true,
+        depthWrite: true,
       });
-      materiais.set(papel, mat);
-      return mat;
-    };
-
-    const y = new THREE.Vector3(0, 1, 0);
-    const dir = new THREE.Vector3();
-    const meio = new THREE.Vector3();
-    const a = new THREE.Vector3();
-    const b = new THREE.Vector3();
-    const quat = new THREE.Quaternion();
-    const escala = new THREE.Vector3();
-    const matriz = new THREE.Matrix4();
-    const semRotacao = new THREE.Quaternion();
-
-    for (const g of convertido.grupos) {
-      if (g.segmentos === 0) continue;
-      const mat = materialDoPapel(g.papel, g.cor);
-
-      // Conta segmentos válidos (comprimento > 0) para dimensionar o InstancedMesh exatamente.
-      let validos = 0;
-      for (let s = 0; s < g.segmentos; s++) {
-        const o = s * 6;
-        const dx = g.posicoes[o + 3]! - g.posicoes[o]!;
-        const dy = g.posicoes[o + 4]! - g.posicoes[o + 1]!;
-        const dz = g.posicoes[o + 5]! - g.posicoes[o + 2]!;
-        if (Math.hypot(dx, dy, dz) > 1e-9) validos += 1;
-      }
-      if (validos > 0) {
-        const geo = new THREE.CylinderGeometry(1, 1, 1, SEGMENTOS_RADIAIS_CILINDRO, 1, false);
-        const malha = new THREE.InstancedMesh(geo, mat, validos);
-        malha.name = `armadura:${g.papel}:cilindros`;
-        malha.renderOrder = ORDEM_ARMADURAS;
-        malha.frustumCulled = false;
-        malha.matrixAutoUpdate = false;
-        malha.userData = {
-          armaduraOverlay: true,
-          semPick: true,
-          armaduraPapel: g.papel,
-          armaduraPrimitiva: 'cilindro',
-        };
-        let i = 0;
-        for (let s = 0; s < g.segmentos; s++) {
-          const o = s * 6;
-          a.set(g.posicoes[o]!, g.posicoes[o + 1]!, g.posicoes[o + 2]!);
-          b.set(g.posicoes[o + 3]!, g.posicoes[o + 4]!, g.posicoes[o + 5]!);
-          dir.subVectors(b, a);
-          const comprimento = dir.length();
-          if (comprimento <= 1e-9) continue;
-          dir.divideScalar(comprimento);
-          quat.setFromUnitVectors(y, dir);
-          meio.addVectors(a, b).multiplyScalar(0.5);
-          const raio = raioArmaduraM(g.bitolas[s] ?? 0);
-          escala.set(raio, comprimento, raio);
-          matriz.compose(meio, quat, escala);
-          malha.setMatrixAt(i, matriz);
-          i += 1;
-        }
-        malha.count = i;
-        malha.instanceMatrix.needsUpdate = true;
-        this.grupo.add(malha);
-        this.segmentosInstanciados += i;
-      }
-
-      // Esferas de junta em cada vértice (fecham dobras/ganchos e pontas sem fresta).
-      const totalJuntasGrupo = Math.floor(g.juntas.length / 3);
-      let juntasValidas = 0;
-      for (let j = 0; j < totalJuntasGrupo; j++) {
-        const o = j * 3;
-        if (Number.isFinite(g.juntas[o]) && Number.isFinite(g.juntas[o + 1]) && Number.isFinite(g.juntas[o + 2])) {
-          juntasValidas += 1;
-        }
-      }
-      if (juntasValidas > 0) {
-        const geoJunta = new THREE.SphereGeometry(1, SEGMENTOS_RADIAIS_JUNTA, ALTURA_SEGMENTOS_JUNTA);
-        const malhaJuntas = new THREE.InstancedMesh(geoJunta, mat, juntasValidas);
-        malhaJuntas.name = `armadura:${g.papel}:juntas`;
-        malhaJuntas.renderOrder = ORDEM_ARMADURAS;
-        malhaJuntas.frustumCulled = false;
-        malhaJuntas.matrixAutoUpdate = false;
-        malhaJuntas.userData = {
-          armaduraOverlay: true,
-          semPick: true,
-          armaduraPapel: g.papel,
-          armaduraPrimitiva: 'junta',
-        };
-        let j = 0;
-        for (let k = 0; k < totalJuntasGrupo; k++) {
-          const o = k * 3;
-          const px = g.juntas[o]!;
-          const py = g.juntas[o + 1]!;
-          const pz = g.juntas[o + 2]!;
-          if (!Number.isFinite(px) || !Number.isFinite(py) || !Number.isFinite(pz)) continue;
-          const raio = raioArmaduraM(g.bitolasJuntas[k] ?? 0);
-          meio.set(px, py, pz);
-          escala.set(raio, raio, raio);
-          matriz.compose(meio, semRotacao, escala);
-          malhaJuntas.setMatrixAt(j, matriz);
-          j += 1;
-        }
-        malhaJuntas.count = j;
-        malhaJuntas.instanceMatrix.needsUpdate = true;
-        this.grupo.add(malhaJuntas);
-        this.juntasInstanciadas += j;
-      }
+      const malha = new THREE.Mesh(g.geometria, material);
+      malha.name = `armadura:${g.papel}:tubos`;
+      malha.renderOrder = ORDEM_ARMADURAS;
+      malha.frustumCulled = false;
+      malha.matrixAutoUpdate = false;
+      malha.userData = {
+        armaduraOverlay: true,
+        semPick: true,
+        armaduraPapel: g.papel,
+        armaduraPrimitiva: 'tubo',
+      };
+      this.grupo.add(malha);
     }
-
     this.modo = this.grupo.children.length > 0 ? modo : 'off';
     this.quantidadeObjetos = this.grupo.children.length;
     this.totalBarras = dados.totalBarras || dados.barras.length;
-    this.totalSegmentos = convertido.totalSegmentos;
-    this.totalJuntas = convertido.totalJuntas;
-    this.truncado = dados.truncado || convertido.truncado;
-    this.papeisPresentes = convertido.grupos.map((g) => g.papel);
+    this.totalSegmentos = construido.totalSegmentos;
+    this.totalJuntas = 0;
+    this.segmentosInstanciados = construido.segmentosDesenhados;
+    this.juntasInstanciadas = 0;
+    this.truncado = dados.truncado || construido.truncado;
+    this.papeisPresentes = construido.grupos.map((g) => g.papel);
   }
 
   /** Remove e libera todos os objetos/geometrias/materiais (o grupo vazio continua no pai). */

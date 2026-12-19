@@ -267,7 +267,7 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
   1 px em tela do próprio shader/canvas. Em escalas muito pequenas o desenho continua sendo uma visualização, não um
   detalhamento de armação.
 - Sem representação de raio de dobra, ganchos ou soldas; a barra é sempre polilinha de eixo (no 3D o modelo já densifica
-  dobras/ganchos e a camada sólida só desenha cilindros/juntas sobre a polilinha recebida).
+  dobras/ganchos e a camada sólida 3D só desenha tubos contínuos sobre a polilinha recebida).
 
 ## Testes
 

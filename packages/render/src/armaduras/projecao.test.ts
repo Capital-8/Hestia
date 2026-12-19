@@ -227,11 +227,13 @@ describe('viga na projeção 2D', () => {
     const r = projetarArmaduras(p, plano);
     expect(r.avisos).toEqual([]);
     expect(r.dots).toHaveLength(4);
-    // Viga 15×40, topo em z=0, cobrimento 25 mm e estribo Ø8.
+    // Viga 15×40, topo em z=0, cobrimento 25 mm e estribo Ø8. Na camada externa, as pontas recuam até o ponto
+    // tangente do canto arredondado do estribo (R = 2,5Øest; ver `meiaLarguraUtilComCanto`): s = largura/2 − cob −
+    // Øest/2 − R = 0,075 − 0,025 − 0,004 − 0,020 = 0,026 para as duas bitolas.
     const cover = 0.025;
     const estD = 0.008;
-    const sInf = 0.15 / 2 - cover - estD - 0.016 / 2;
-    const sSup = 0.15 / 2 - cover - estD - 0.0125 / 2;
+    const sInf = 0.15 / 2 - cover - estD / 2 - 2.5 * estD;
+    const sSup = 0.15 / 2 - cover - estD / 2 - 2.5 * estD;
     const zInf = -0.4 + cover + estD + 0.016 / 2;
     const zSup = 0 - cover - estD - 0.0125 / 2;
     const inf = r.dots.filter((d) => d.face === 'inferior' && d.bitolaMm === 16);
