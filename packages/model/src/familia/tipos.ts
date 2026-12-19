@@ -170,6 +170,23 @@ export interface Usinagem {
   quando?: Expr;
 }
 
+/**
+ * Peça curva (laminada / MDF flexível): tira de chapa dobrada em arco no plano da peça. O comprimento de produção é o
+ * desenvolvimento do arco (`raio × ângulo`), a largura é a medida perpendicular ao arco e a espessura continua em
+ * `Peca.espessura`. O material é o da própria peça (`chapa`/`material`), cuja biblioteca de materiais pode declarar o
+ * raio mínimo de curvatura (`Chapa.raioCurvaturaMm`).
+ */
+export interface CurvaPeca {
+  /** Raio da linha neutra da peça, em mm (fórmula, > 0). */
+  raio: Expr;
+  /** Ângulo total do arco, em graus (fórmula, 0 < ângulo ≤ 360). */
+  angulo: Expr;
+  /** Largura da tira, em mm (fórmula, > 0). */
+  largura: Expr;
+  /** Sobra de fita por aresta curva, em mm (fórmula, ≥ 0); ausente = sobra configurada na lista. */
+  sobraFita?: Expr;
+}
+
 export interface Peca {
   id: string;
   nome: string;
@@ -186,6 +203,8 @@ export interface Peca {
    * `v = 0`: o encosto/painel inclina sem sair da base. Ausente = chapa reta.
    */
   inclinacao?: Expr;
+  /** Peça laminada/MDF flexível dobrada em arco (0.3.0, etapa E); ausente = chapa plana como antes. */
+  curva?: CurvaPeca;
   /** Vazio (Revit): subtrai dos sólidos da família em vez de somar. */
   vazio?: boolean;
   /** Id de parâmetro `material` ou `chapa`, ou id de material do projeto. Aparência visual da peça inteira. */

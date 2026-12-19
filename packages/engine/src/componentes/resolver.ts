@@ -289,6 +289,26 @@ function resolverPecaUnica(
     if (inc < -90 || inc > 90) { erros.push({ onde: `peca:${p.id}.inclinacao`, mensagem: 'inclinação fora de -90 a 90 graus' }); return null; }
     if (Math.abs(inc) > 1e-9) inclinacao = (inc * Math.PI) / 180;
   }
+  let curva: PecaResolvida['curva'];
+  if (p.curva !== undefined) {
+    const raio = numero(p.curva.raio, e, `peca:${p.id}.curva.raio`, erros);
+    const angulo = numero(p.curva.angulo, e, `peca:${p.id}.curva.angulo`, erros);
+    const largura = numero(p.curva.largura, e, `peca:${p.id}.curva.largura`, erros);
+    const sobra = p.curva.sobraFita === undefined ? null : numero(p.curva.sobraFita, e, `peca:${p.id}.curva.sobraFita`, erros);
+    if (raio === null || angulo === null || largura === null || (p.curva.sobraFita !== undefined && sobra === null)) return null;
+    if (!(raio > 0)) { erros.push({ onde: `peca:${p.id}.curva.raio`, mensagem: 'raio precisa ser maior que 0' }); return null; }
+    if (!(angulo > 0 && angulo <= 360)) { erros.push({ onde: `peca:${p.id}.curva.angulo`, mensagem: 'ângulo precisa estar entre 0 e 360 graus' }); return null; }
+    if (!(largura > 0)) { erros.push({ onde: `peca:${p.id}.curva.largura`, mensagem: 'largura precisa ser maior que 0' }); return null; }
+    if (sobra !== null && sobra < 0) { erros.push({ onde: `peca:${p.id}.curva.sobraFita`, mensagem: 'sobra de fita não pode ser negativa' }); return null; }
+    const anguloRad = (angulo * Math.PI) / 180;
+    curva = {
+      raio: metros(raio),
+      angulo: anguloRad,
+      largura: metros(largura),
+      arco: metros(raio * anguloRad),
+      ...(sobra !== null ? { sobraFita: metros(sobra) } : {}),
+    };
+  }
   const [ox, oy, oz] = o as [number, number, number];
   const extensao: [number, number, number] = p.eixo === 'x' ? [metros(esp), metros(a), metros(b)] : p.eixo === 'y' ? [metros(a), metros(esp), metros(b)] : [metros(a), metros(b), metros(esp)];
   // Chapa de PRODUÇÃO: `chapa` explícita (parâmetro ou id do catálogo) ou o `material` antigo quando é parâmetro `chapa`.
@@ -311,6 +331,7 @@ function resolverPecaUnica(
     extensao,
     contorno,
     ...(inclinacao !== undefined ? { inclinacao } : {}),
+    ...(curva !== undefined ? { curva } : {}),
     material,
     chapa,
     ...(faces !== undefined ? { faces } : {}),
