@@ -238,6 +238,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
                         client={client}
                         installed={installedOf(entry.id)}
                         busy={busy === entry.id}
+                        bloqueado={index !== null && blockReason(index, entry.id, entry.version) !== null}
                         selected={selected === entry.id}
                         onSelect={() => setSelected((cur) => (cur === entry.id ? null : entry.id))}
                         onInstall={(e) => void instalar(e, false)}

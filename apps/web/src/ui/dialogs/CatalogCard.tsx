@@ -41,6 +41,7 @@ interface RowProps {
   client: CatalogClient;
   installed?: SupplementRow;
   busy?: boolean;
+  bloqueado?: boolean;
   selected?: boolean;
   onSelect: () => void;
   onInstall: (entry: CatalogEntry) => void;
@@ -48,7 +49,7 @@ interface RowProps {
 }
 
 /** Linha densa do catálogo (64 px): imagem 48 px, nome/versão, selo, autor, uma linha de descrição e a ação principal. */
-export function CatalogRow({ entry, client, installed, busy = false, selected = false, onSelect, onInstall, onUpdate }: RowProps): ReactElement {
+export function CatalogRow({ entry, client, installed, busy = false, bloqueado = false, selected = false, onSelect, onInstall, onUpdate }: RowProps): ReactElement {
   const { t, lang } = useT();
   const description = catalogDescription(entry, lang as CatalogLang);
   const needsUpdate = installed ? entryNeedsUpdate(entry, installed.version) : false;
@@ -68,7 +69,7 @@ export function CatalogRow({ entry, client, installed, busy = false, selected = 
       </button>
       <span className="sup-row-end">
         {installed ? <span className="sup-row-installed">{t('supc_installed_version', { version: installed.version })}</span> : null}
-        {!installed ? <Botao variante="primary" disabled={busy || Boolean(blockedReason)} onClick={() => onInstall(entry)}>{t('supc_btn_install')}</Botao> : null}
+        {!installed ? <Botao variante="primary" disabled={busy || bloqueado} onClick={() => onInstall(entry)}>{t('supc_btn_install')}</Botao> : null}
         {installed && needsUpdate ? <Botao variante="primary" disabled={busy} onClick={() => onUpdate(entry)}>{t('supc_btn_update')}</Botao> : null}
       </span>
     </div>
