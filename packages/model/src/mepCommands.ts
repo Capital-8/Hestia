@@ -146,9 +146,10 @@ function conectar(p: Project, c: Extract<MepCommand, { type: 'connectComponents'
     fundirSistemas(p, sa, sb);
   }
 
-  // Propagação de bitola, calculada antes de qualquer gravação (as duas pontas leem os valores de antes).
-  const da = diametroMm(p, a, la);
-  const db = diametroMm(p, b, lb);
+  // Propagação de bitola, calculada antes de qualquer gravação (as duas pontas leem os valores de antes). Só resolve o
+  // diâmetro de uma ponta quando a ligação da outra efetivamente propaga parâmetro: sem `propagaParametro` o valor não é lido.
+  const da = lb.propagaParametro !== undefined ? diametroMm(p, a, la) : undefined;
+  const db = la.propagaParametro !== undefined ? diametroMm(p, b, lb) : undefined;
 
   a.ligacoes = { ...(a.ligacoes ?? {}), [c.ligacaoA]: { componenteId: b.id, ligacaoId: c.ligacaoB, sistemaId: alvo } };
   b.ligacoes = { ...(b.ligacoes ?? {}), [c.ligacaoB]: { componenteId: a.id, ligacaoId: c.ligacaoA, sistemaId: alvo } };

@@ -1,5 +1,5 @@
 import { centroDaPeca, classeDe, diagnosticarRede, planejarMovimentoLigado, portasNoMundo, trechoDeTubo, type AlertaMovimento, type OpcoesMovimento, type PlanoMovimento, type TrechoEsticado } from '@hestia/engine';
-import { isComponent, ProjectStore, type Command, type Component, type Id, type Project } from '@hestia/model';
+import { applyCommand, copiarElementoParaRascunho, copiarProjetoParaRascunho, isComponent, ProjectStore, type Command, type Component, type Element, type Id, type Project } from '@hestia/model';
 import { itensDoBloqueio } from './tuboBloqueio.ts';
 import { fantasmaDoTrecho } from './tuboApoio.ts';
 import type { PreviewItem, ToolEnv } from './types.ts';
@@ -104,9 +104,89 @@ export function problemasNovos(antes: Project, depois: Project): string[] {
   });
 }
 
-/** Ambiente que grava num projeto descartável (para ensaiar). */
-function ambienteDeEnsaio(env: ToolEnv, rascunho: ProjectStore, falas: string[]): ToolEnv {
-  return { ...env, project: () => rascunho.project, exec: (c) => rascunho.exec(c), transaction: (l, fn) => rascunho.transaction(l, fn), say: (m: string) => { falas.push(m); }, abrirTracado: () => {}, ...(env.alert ? { alert: () => {} } : {}) };
+interface EstadoEnsaio {
+  projeto: Project;
+  /** Ids das peças hospedadas que os comandos de traçado podem reposicionar (normalmente vazio). */
+  hospedados: Set<Id>;
+}
+
+const idsHospedados = (p: Project): Set<Id> => {
+  const ids = new Set<Id>();
+  for (const e of Object.values(p.elements)) if (isComponent(e) && e.hospedeiro) ids.add(e.id);
+  return ids;
+};
+
+const primeiroSistema = (e: Element | undefined): Id | undefined => {
+  if (!e || e.kind !== 'component') return undefined;
+  for (const cx of Object.values(e.ligacoes ?? {})) if (cx.sistemaId !== undefined) return cx.sistemaId;
+  return undefined;
+};
+
+/**
+ * Próximo estado para um comando: projeto e mapa de elementos novos (identidade nova invalida caches por projeto/mapa), com
+ * cópia só dos elementos que o comando altera no lugar. Comandos fora do caminho de traçado copiam tudo (raro e seguro).
+ */
+function prepararComando(p: Project, h: EstadoEnsaio['hospedados'], c: Command): { projeto: Project; copiaCompleta: boolean } {
+  const elements = { ...p.elements };
+  const r: Project = { ...p, elements };
+  const clonar = (id: Id): void => {
+    const e = elements[id];
+    if (isComponent(e)) elements[id] = copiarElementoParaRascunho(e) as Component;
+  };
+  switch (c.type) {
+    case 'addComponent':
+      if (c.component.hospedeiro !== undefined) return { projeto: copiarProjetoParaRascunho(p), copiaCompleta: true };
+      return { projeto: r, copiaCompleta: false };
+    case 'updateComponent':
+      if (c.patch.hospedeiro !== undefined) return { projeto: copiarProjetoParaRascunho(p), copiaCompleta: true };
+      for (const id of h) clonar(id);
+      return { projeto: r, copiaCompleta: false };
+    case 'upsertFamily':
+      for (const id of h) clonar(id);
+      return { projeto: r, copiaCompleta: false };
+    case 'connectComponents': {
+      const a = p.elements[c.a];
+      const b = p.elements[c.b];
+      const sa = primeiroSistema(a);
+      const sb = primeiroSistema(b);
+      clonar(c.a);
+      clonar(c.b);
+      for (const id of h) clonar(id);
+      // Ao fundir sistemas diferentes, toda ligação do projeto pode receber o sistema novo no lugar.
+      if (sa !== undefined && sb !== undefined && sa !== sb) {
+        for (const [id, e] of Object.entries(p.elements)) if (isComponent(e) && e.ligacoes) clonar(id);
+      }
+      return { projeto: r, copiaCompleta: false };
+    }
+    case 'disconnectComponents': {
+      const a = p.elements[c.a];
+      const cx = isComponent(a) ? a.ligacoes?.[c.ligacaoA] : undefined;
+      clonar(c.a);
+      if (cx) clonar(cx.componenteId);
+      if (p.sistemasMep) r.sistemasMep = { ...p.sistemasMep };
+      return { projeto: r, copiaCompleta: false };
+    }
+    default:
+      return { projeto: copiarProjetoParaRascunho(p), copiaCompleta: true };
+  }
+}
+
+/** Ambiente de ensaio sem histórico: cada comando parte de um estado novo (caches por projeto/instância válidos). */
+function ambienteDeEnsaio(env: ToolEnv, estado: EstadoEnsaio, falas: string[]): ToolEnv {
+  return {
+    ...env,
+    project: () => estado.projeto,
+    exec: (c) => {
+      const prox = prepararComando(estado.projeto, estado.hospedados, c);
+      estado.projeto = prox.projeto;
+      applyCommand(estado.projeto, c);
+      if (prox.copiaCompleta) estado.hospedados = idsHospedados(estado.projeto);
+    },
+    transaction: (_l, fn) => fn(),
+    say: (m: string) => { falas.push(m); },
+    abrirTracado: () => {},
+    ...(env.alert ? { alert: () => {} } : {}),
+  };
 }
 
 export type ResultadoAplicacao = { ok: true; avisos: string[] } | { ok: false; motivo: string };
@@ -143,9 +223,9 @@ function gravar(env: ToolEnv, plano: PlanoTrecho, rotulo: string, avisos: string
 export function ensaiarPlano(env: ToolEnv, plano: PlanoTrecho, rotulo: string): ResultadoAplicacao {
   if (plano.bloqueado !== undefined) return { ok: false, motivo: plano.bloqueado + (plano.sugestao ? ' ' + plano.sugestao : '') };
   const antes = env.project();
-  const rascunho = new ProjectStore(antes);
+  const estado: EstadoEnsaio = { projeto: antes, hospedados: idsHospedados(antes) };
   const falas: string[] = [];
-  const ee = ambienteDeEnsaio(env, rascunho, falas);
+  const ee = ambienteDeEnsaio(env, estado, falas);
   let ok = false;
   const avisosDosPassos: string[] = [];
   try {
@@ -154,7 +234,7 @@ export function ensaiarPlano(env: ToolEnv, plano: PlanoTrecho, rotulo: string): 
     return { ok: false, motivo: e instanceof Error ? e.message : String(e) };
   }
   if (!ok) return { ok: false, motivo: (falas.filter((f) => f.startsWith('Bloqueado')).pop() ?? avisosDosPassos.pop() ?? falas.pop() ?? 'Não foi possível gravar a rota.').replace(/^Bloqueado: /, '') };
-  const novos = problemasNovos(antes, rascunho.project);
+  const novos = problemasNovos(antes, estado.projeto);
   if (novos.length > 0) return { ok: false, motivo: `A rede ficaria com problema: ${novos[0]}` };
   return { ok: true, avisos: [...plano.alertas.map((a) => a.motivo), ...avisosDosPassos] };
 }

@@ -621,6 +621,22 @@ export function applyCommand(p: Project, c: Command, lang: Lang = 'pt'): void {
 
 let profundidadeComando = 0;
 
+/** Ids base e as peças hospedadas neles (recursivo, hospedeiro-tipo-componente) que precisam rever a pose. */
+function comPecasDependentes(p: Project, base: Iterable<Id>): Set<Id> {
+  const ids = new Set<Id>(base);
+  let mudou = true;
+  while (mudou) {
+    mudou = false;
+    for (const e of Object.values(p.elements)) {
+      if (e?.kind !== 'component' || !e.hospedeiro || e.hospedeiro.tipo !== 'componente') continue;
+      if (ids.has(e.id) || !ids.has(e.hospedeiro.id)) continue;
+      ids.add(e.id);
+      mudou = true;
+    }
+  }
+  return ids;
+}
+
 function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
   // Inserir um componente livre não altera paredes, cortinas embutidas nem peças hospedadas de outros: evitar a varredura
   // do projeto inteiro em cada inserção (projeto grande continua instantâneo).
@@ -628,12 +644,48 @@ function applyCommandCortinas(p: Project, c: Command, lang: Lang): void {
     applyCommandBase(p, c, lang);
     return;
   }
+  // Redes MEP (conectar/desconectar/sistema) só mexem em ligações e sistemas. Desconectar e mexer no sistema não mudam a
+  // pose de peça hospedada nem a geometria de parede/cortina; conectar pode propagar bitola a uma das duas instâncias
+  // ligadas, então reaproveita a pose delas (e só delas) quando são peças hospedadas. Evita varrer e re-resolver o projeto
+  // inteiro a cada união de trecho num projeto grande.
+  if (c.type === 'disconnectComponents' || c.type === 'setSistemaDasConexoes' || c.type === 'renameMepSystem') {
+    applyCommandBase(p, c, lang);
+    return;
+  }
+  if (c.type === 'connectComponents') {
+    applyCommandBase(p, c, lang);
+    const base: Id[] = [];
+    for (const id of [c.a, c.b]) {
+      const e = p.elements[id];
+      if (e?.kind === 'component' && e.hospedeiro !== undefined) base.push(id);
+    }
+    if (base.length > 0) sincronizarPecasHospedadas(p, comPecasDependentes(p, base));
+    return;
+  }
+  // Alterar a família de um componente só muda a pose de peça hospedada se a própria peça usar essa família (largura/modelo);
+  // sem peça hospedada dessa família nada a recalcular (e nenhuma cortina depende de família de componente).
+  if (c.type === 'upsertFamily') {
+    applyCommandBase(p, c, lang);
+    const base: Id[] = [];
+    for (const e of Object.values(p.elements)) {
+      if (e?.kind === 'component' && e.hospedeiro !== undefined && e.familyId === c.family.id) base.push(e.id);
+    }
+    if (base.length > 0) sincronizarPecasHospedadas(p, comPecasDependentes(p, base));
+    return;
+  }
+  // Atualizar um componente só pode mudar a pose dele próprio (se for peça hospedada) e das peças hospedadas nele como
+  // hospedeiro-tipo-componente; nenhuma parede/cortina é componente. Sincroniza só esse conjunto em vez do projeto inteiro.
+  if (c.type === 'updateComponent') {
+    applyCommandBase(p, c, lang);
+    sincronizarPecasHospedadas(p, comPecasDependentes(p, [c.id]));
+    return;
+  }
   // Elementos apagados por comandos próprios (não `deleteElements`) também levam os dados de plugin junto.
   const removedId = c.type === 'removeCeiling' || c.type === 'removeRoom' || c.type === 'deleteGuardaCorpo' || c.type === 'deleteFurniture' ? c.id : undefined;
   // Cortina embutida (§8.1) e peças hospedadas (0.2.9): depois de qualquer comando, a posição volta a vir do hospedeiro
   // (e as órfãs de hospedeiro apagado ficam soltas). Sem cortina nem peça, o caminho é o de sempre.
   const temPeca = temPecaHospedada(p);
-  const mudaPecas = c.type === 'addComponent' || c.type === 'updateComponent' || c.type === 'batch';
+  const mudaPecas = c.type === 'addComponent' || c.type === 'batch';
   if (!COMANDOS_DE_GEOMETRIA.has(c.type) && !temCortinaEmbutida(p) && !temPeca && !mudaPecas) {
     applyCommandBase(p, c, lang);
     if (removedId !== undefined && !p.elements[removedId]) prunePluginElementData(p, [removedId]);

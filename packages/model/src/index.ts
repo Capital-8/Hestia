@@ -48,6 +48,7 @@ export * from './commands.ts';
 export * from './copyLink.ts';
 export * from './copyLinkCommands.ts';
 export * from './history.ts';
+export * from './rascunho.ts';
 export * from './outlineCommands.ts';
 export * from './migrate.ts';
 export * from './migrarIdsCatalogo.ts';

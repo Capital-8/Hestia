@@ -2,6 +2,7 @@
 import {
   familiaDaBiblioteca,
   isComponent,
+  projetoParaEnsaio,
   ProjectStore,
   type Command,
   type Component,
@@ -496,7 +497,7 @@ function chaveDiagnostico(d: { codigo: string; elementId: Id; ligacaoId?: string
 
 /** Confere a rede resultante no rascunho: nenhum problema estrutural novo. */
 function verificarRascunho(p: Project, comandos: readonly Command[]): { ok: true } | { ok: false; motivo: string } {
-  const rascunho = new ProjectStore(p);
+  const rascunho = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of comandos) rascunho.exec(c);
   } catch (e) {
@@ -643,7 +644,7 @@ function planejarTrocaDeDnDoAparelho(p: Project, el: Component, fam: Familia, no
     if (el.ligacoes?.[porta.id]) iniciais.push({ type: 'disconnectComponents', a: el.id, ligacaoA: porta.id });
   }
   iniciais.push({ type: 'updateComponent', id: el.id, patch: { typeId, values } });
-  const rascunhoDescon = new ProjectStore(p);
+  const rascunhoDescon = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of iniciais) rascunhoDescon.exec(c);
   } catch (e) {
@@ -830,7 +831,7 @@ export function planejarTrocaDeDnDaPeca(p: Project, componenteId: Id, novoDn: nu
   for (const perna of pernas) {
     if (perna.viz) comandos.push({ type: 'disconnectComponents', a: el.id, ligacaoA: perna.lig.id });
   }
-  const rascunhoDescon = new ProjectStore(p);
+  const rascunhoDescon = new ProjectStore(projetoParaEnsaio(p));
   try {
     for (const c of comandos) rascunhoDescon.exec(c);
   } catch (e) {

@@ -304,9 +304,9 @@ function poseDaPecaHospedadaInterno(p: Project, c: Component, visitados: Set<Id>
  * Regrava a pose de toda peça hospedada a partir do hospedeiro. Vínculo que não pode ser cumprido é removido: a peça fica
  * solta onde está, sem perder geometria nem conexões. Roda depois de cada comando (como a sincronização da cortina).
  */
-export function sincronizarPecasHospedadas(p: Project): void {
+export function sincronizarPecasHospedadas(p: Project, apenas?: ReadonlySet<Id>): void {
   for (const c of Object.values(p.elements)) {
-    if (!isComponent(c) || !c.hospedeiro) continue;
+    if (!isComponent(c) || !c.hospedeiro || (apenas !== undefined && !apenas.has(c.id))) continue;
     const pose = poseDaPecaHospedada(p, c);
     if (!pose) {
       delete c.hospedeiro;

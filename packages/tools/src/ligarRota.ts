@@ -111,7 +111,7 @@ function projetoComFamilias(p: Project, regras: RegrasConexao | null): Project {
   for (const id of Object.values(regras)) {
     if (!id || p.componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
-    if (f) (extra ??= {})[id] = f;
+    if (f) (extra ??= {})[id] = structuredClone(f);
   }
   return extra ? { ...p, componentFamilies: { ...p.componentFamilies, ...extra } } : p;
 }
@@ -407,7 +407,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
         candidatas.push(alt);
         continue;
       }
-      const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
+      const ensaio = ensaiarPlano(ambienteFalso(pPlan) as never, alt, 'Ligar');
       if (ensaio.ok) candidatas.push(alt);
       else motivoDoEnsaio ??= ensaio.motivo;
     }
@@ -435,7 +435,7 @@ export function planejarLigacao(p: Project, origem: PontaAberta, destino: Destin
       const motivos = new Map<AlternativaLigacao, string>();
       for (const alt of [...pendentes].sort(ordenarAlternativas)) {
         if (aceitas.size >= maxAlt) break;
-        const ensaio = ensaiarPlano(ambienteFalso(p) as never, alt, 'Ligar');
+        const ensaio = ensaiarPlano(ambienteFalso(pPlan) as never, alt, 'Ligar');
         if (ensaio.ok) aceitas.add(alt);
         else motivos.set(alt, ensaio.motivo);
       }
