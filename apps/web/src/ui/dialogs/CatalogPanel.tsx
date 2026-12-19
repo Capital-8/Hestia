@@ -21,7 +21,7 @@ import {
 import type { SupplementRow, SupplementRuntime } from '../../plugins/supRuntime.ts';
 import { Aviso, Botao, CampoTexto, Dica, Secao, Segmentado, Vazio } from '../kit/index.ts';
 import { CatalogDetail, CatalogRow } from './CatalogCard.tsx';
-import { CatalogSubmit } from './CatalogSubmit.tsx';
+import { CatalogSubmitButton, CatalogSubmitPanel, useCatalogSubmit } from './CatalogSubmit.tsx';
 import { removerSuplementoConfirmado } from './RemoverSuplementoDialog.tsx';
 import { useCapLabel } from './SupplementReview.tsx';
 
@@ -144,6 +144,7 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   const [msg, setMsg] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
   const [pendente, setPendente] = useState<Pendente | null>(null);
+  const submit = useCatalogSubmit();
   const loadedRef = useRef(onIndexLoaded);
   loadedRef.current = onIndexLoaded;
 
@@ -318,9 +319,13 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
         <HelpPopover label={t('sup_help')} text={t('supc_hint')} />
         <div className="sup-toolbar-end">
           <CatalogRefreshButton loading={refreshing} onRefresh={() => void atualizar()} />
-          <CatalogSubmit />
+          <CatalogSubmitButton busy={submit.busy} onClick={() => void submit.escolher()} />
         </div>
       </div>
+      {submit.erro ? <Aviso nivel="erro">{submit.erro}</Aviso> : null}
+      {submit.submission ? (
+        <CatalogSubmitPanel submission={submit.submission} saveMsg={submit.saveMsg} onSave={() => void submit.salvarCopia()} />
+      ) : null}
       {msg ? <div role="status" className="sup-status-msg">{msg}</div> : null}
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
       {pendente ? (

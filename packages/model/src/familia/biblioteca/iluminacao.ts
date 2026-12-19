@@ -211,7 +211,7 @@ export const FAMILIA_LUZ_PISO: Familia = familia({
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },
     fluxoLm: 700,
-    conesGraus: { interno: 60, externo: 110 },
+    conesGraus: { interno: 60, externo: 90 },
     projetaSombra: true,
     // 10 mm acima do topo da cúpula (z = A + 10); fora do volume da peça.
     posicaoLocalMm: { x: 175, y: 175, z: 1790 },
