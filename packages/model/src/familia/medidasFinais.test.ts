@@ -3,7 +3,7 @@ import { criarFamiliaCaixaria } from './caixaria.ts';
 import { tentar } from './expressao.ts';
 import { avisoFaixaMedida, definirMedidaFinal, faixaDaMedida } from './medidasFinais.ts';
 
-const ERRO = 'a medida precisa estar entre 50 e 10000 mm';
+const ERRO = 'A medida precisa estar entre 50 e 10000 mm';
 
 describe('medidas finais', () => {
   it('L=1200: grava o padrão e mantém a faixa 200..3000', () => {

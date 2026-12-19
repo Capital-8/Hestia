@@ -1,6 +1,6 @@
 import type { Familia, Tipo } from '../tipos.ts';
 import { conectoresDe } from './conectores.ts';
-import { chapaCorpo, comprimento, derivado, familia, FITA } from './cozinhaComum.ts';
+import { chapaCorpo, comprimento, derivado, familia } from './cozinhaComum.ts';
 
 /*
  * Canto em L (ficha E7-cozinha): duas alas de `fam_armario_baixo` sem tampo, uma girada 90°, cobertas por um tampo em L.
@@ -62,7 +62,6 @@ export const FAMILIA_CANTO_L: Familia = (() => {
         tamanho: ['max(c1, xRet)', 'yBack + 20'],
         espessura: String(TAMPO_ESP),
         material: 'mat_tampo',
-        fita: { n: FITA },
         veio: 'a',
         contorno: {
           tipo: 'poligono',

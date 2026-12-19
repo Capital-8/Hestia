@@ -10,23 +10,37 @@ import { useFamilia, useResolucao } from './familiaStore.ts';
 
 const CAMPOS = [['L', 'Largura'], ['A', 'Altura'], ['P', 'Profundidade']] as const;
 
+export interface ErroDeMedida {
+  motivo: string;
+  familiaId: string;
+  versao: number;
+}
+
+/** A recusa só continua visível enquanto o mesmo móvel e a mesma versão continuam abertos (trocar, descartar, desfazer ou mudar o valor limpa). */
+export function erroDeMedidaVisivel(erro: ErroDeMedida | null, familiaId: string, versao: number): string | null {
+  if (erro === null) return null;
+  return erro.familiaId === familiaId && erro.versao === versao ? erro.motivo : null;
+}
+
 function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): ReactElement | null {
   const { t } = useT();
   const familia = useFamilia((s) => s.historico.atual);
+  const versao = useFamilia((s) => s.versao);
   const executar = useFamilia((s) => s.executar);
   const faixa = faixaDaMedida(familia, id);
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<ErroDeMedida | null>(null);
   if (faixa === null) return null;
+  const visivel = erroDeMedidaVisivel(erro, familia.id, versao);
   const aplicar = (n: number): void => {
     if (n === faixa.padrao) { setErro(null); return; }
     const motivo = executar('Medidas finais', (f) => definirMedidaFinal(f, id, n));
-    setErro(motivo);
+    setErro(motivo === null ? null : { motivo, familiaId: familia.id, versao });
   };
   return (
     <div className="fam-medida">
       <LinhaCampo rotulo={`${rotulo} (mm)`}>
         {(lid, desc) => (
-          <CampoNumero id={lid} describedBy={desc} invalid={erro !== null} decimals={0} value={faixa.padrao} onCommit={aplicar} />
+          <CampoNumero id={lid} describedBy={desc} invalid={visivel !== null} decimals={0} value={faixa.padrao} onCommit={aplicar} />
         )}
       </LinhaCampo>
       <div className="fam-cx-pills fam-medidas-padrao" role="group" aria-label={rotulo}>
@@ -35,7 +49,7 @@ function CampoMedida({ id, rotulo }: { id: 'L' | 'A' | 'P'; rotulo: string }): R
             onClick={() => aplicar(mm)}>{mm}</button>
         ))}
       </div>
-      {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
+      {visivel !== null && <Aviso nivel="erro">{visivel}</Aviso>}
     </div>
   );
 }

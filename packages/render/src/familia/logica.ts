@@ -111,11 +111,11 @@ function ePorta(p: PecaResolvida): boolean {
 }
 
 /** Papéis mostrados no detalhe 'grosso' (além das peças vazias). */
-const PAPEIS_GROSSO: ReadonlySet<string> = new Set(['lateral', 'base', 'tampo', 'porta', 'frente_gaveta', 'painel']);
+const PAPEIS_GROSSO: ReadonlySet<string> = new Set(['lateral', 'base', 'topo', 'tampo', 'porta', 'frente_gaveta', 'painel']);
 
 /**
  * Filtro de visibilidade por nível de detalhe e portas. `portas` falso esconde porta e frente_gaveta. Detalhe: 'fino' mostra tudo;
- * 'medio' esconde travessa e rodape; 'grosso' mostra só lateral, base, tampo, porta, frente_gaveta e painel. Peça vazia é sempre visível.
+ * 'medio' esconde travessa e rodape; 'grosso' mostra só lateral, base, topo, tampo, porta, frente_gaveta e painel. Peça vazia é sempre visível.
  */
 export function pecaVisivel(p: PecaResolvida, detalhe: NivelDetalhe3d, portas: boolean): boolean {
   if (p.vazio) return true;
