@@ -25,6 +25,11 @@ const IDS_LUMINARIA = [
   'fam_luminaria_pendente',
   'fam_luminaria_arandela',
   'fam_luminaria_linear',
+  'fam_luminaria_plafon_quadrado',
+  'fam_luminaria_painel_led_redondo',
+  'fam_luminaria_spot_sobrepor',
+  'fam_luminaria_spot_trilho',
+  'fam_luminaria_ponto_luz_teto',
   'fam_ponto_luz_emergencia',
   'fam_refletor',
   'fam_lampada_sinalizacao',
@@ -33,17 +38,17 @@ const IDS_LUMINARIA = [
 describe('categoria Iluminação na paleta da Biblioteca', () => {
   const itens = montarItensDaPaleta(createEmptyProject());
 
-  // premissa atualizada: liberado pelo dono 11/12; 18 em 18/12 pelas 3 peças elétricas novas
-  it('lista exatamente as 18 famílias da categoria, na ordem do catálogo', () => {
+  // premissa atualizada: liberado pelo dono 11/12; 18 em 18/12 pelas 3 peças elétricas novas; 23 nas luminárias reais
+  it('lista exatamente as 23 famílias da categoria, na ordem do catálogo', () => {
     const familiares = filtrarItensDaPaleta(itens, 'luminaria', '');
-    expect(familiares).toHaveLength(18);
+    expect(familiares).toHaveLength(23);
     expect(familiares.map((i) => i.familia.id)).toEqual([...IDS_LUMINARIA]);
     expect(familiares.every((i) => i.doProjeto === false)).toBe(true);
   });
 
   it('a busca encontra as luminárias pelo nome (sem acento e sem caixa)', () => {
     const ids = (busca: string): string[] => filtrarItensDaPaleta(itens, 'luminaria', busca).map((i) => i.familia.id);
-    expect(ids('led')).toEqual(['fam_luz_painel_led', 'fam_luz_fita_led', 'fam_luminaria_painel_led_quadrado', 'fam_luminaria_painel_led_retangular', 'fam_luminaria_linear']);
+    expect(ids('led')).toEqual(['fam_luz_painel_led', 'fam_luz_fita_led', 'fam_luminaria_painel_led_quadrado', 'fam_luminaria_painel_led_retangular', 'fam_luminaria_linear', 'fam_luminaria_painel_led_redondo']);
     expect(ids('LUSTRE')).toEqual(['fam_luz_lustre']);
     expect(ids('pendente')).toEqual(['fam_luz_pendente', 'fam_luminaria_pendente']);
     expect(ids('arandela')).toEqual(['fam_luz_arandela', 'fam_luminaria_arandela']);
@@ -67,6 +72,11 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
       fam_luminaria_pendente: 1,
       fam_luminaria_arandela: 1,
       fam_luminaria_linear: 1,
+      fam_luminaria_plafon_quadrado: 1,
+      fam_luminaria_painel_led_redondo: 1,
+      fam_luminaria_spot_sobrepor: 1,
+      fam_luminaria_spot_trilho: 1,
+      fam_luminaria_ponto_luz_teto: 1,
       fam_ponto_luz_emergencia: 1,
       fam_refletor: 1,
       fam_lampada_sinalizacao: 1,
