@@ -31,18 +31,23 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
    à direita (em telas estreitas empilha):
    - **cartões agrupados por papel** (na ordem de `PAPEIS_POR_TIPO` do tipo), com cabeçalho e contagem em cada grupo:
      pilar (`Longitudinal`, `Estribo`), viga (`Longitudinal`, `Estribo`, `Pele`), sapata (`Malha`, `Arranque`,
-     `Borda`), parede (`Malha`, `Conector`, `Borda`, `Abertura`), piso/laje (`Malha`, `Borda`). Só as regras do grupo
-     aparecem nele; ids (`${baseId}-${indice}-...`) e seleção usam sempre o índice original da regra;
+     `Estribo perimetral`), parede (`Malha`, `Conector`, `Borda`, `Abertura`), piso/laje (`Malha`, `Borda`). Regras
+     antigas de sapata com `papel: 'borda'` continuam abrindo no seletor e equivalem ao estribo perimetral. Só as
+     regras do grupo aparecem nele; ids (`${baseId}-${indice}-...`) e seleção usam sempre o índice original da regra;
    - **prévia fiel à seção do 3D**: usa a geometria real do tipo (escala uniforme, cobrimento e bitola dos estribos);
      cada camada é posicionada pelo Δ real do modelo (espessura da camada anterior = maior bitola da camada + folga
      `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar circular (`shape: 'round'`) desenha concreto
      circular, **estribo circular** com indicador de gancho e longitudinais distribuídos no círculo interno (faces,
      cantos ou perímetro). No pilar retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
      arredondado (cantos para quantidade múltipla de 4/4 cantos); na viga, `ambas` repete a quantidade em superior e
-     inferior e a pele fica nas laterais na posição real da camada;
-   - **sapata**: malha inferior e superior (conforme `face`), perimetral/borda e arranque com término desenhado
-     conforme o modo (topo do pilar legado, nível + deslocamento ou altura fixa, usando `geometria`/`niveis`);
-     paredes, pisos e lajes usam a espessura real para posicionar as camadas das faces;
+     inferior e a pele fica nas laterais na posição real da camada; a armadura longitudinal de **pilar** aparece em
+     **azul** (classe `.arm-previa--column` + token `--reveal`), distinta do vermelho das vigas;
+   - **sapata**: malha inferior e superior (conforme `face`) com marcas de gancho nas pontas quando configuradas,
+     **estribo perimetral** desenhado como laço fechado (retângulo arredondado) com dois ganchos no fechamento em cada
+     face configurada (`inferior`/`superior`/`ambas`), sempre no offset mais externo em relação às malhas/ganchos/
+     arranques (`gancho: 0` fecha o laço sem ganchos), e arranque com término desenhado conforme o modo (topo do pilar
+     legado, nível + deslocamento ou altura fixa, usando `geometria`/`niveis`); paredes, pisos e lajes usam a espessura
+     real para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados;
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
      cartões compactos). O desenho também respeita cores e ordem por papel;
    - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
@@ -55,24 +60,28 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 
 | Tipo | Papel | Direção | Faces | Gancho | Camada | Folga | Distribuição |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pilar | Longitudinal | `vertical` (fixa) | `A/B/C/D`, `cantos`, `ambas` (= todas as faces/perímetro) | auto/reta/90/135/180° | sim | sim | sim |
+| Pilar | Longitudinal | `vertical` (fixa) | `A/B/C/D`, `cantos`, `ambas` (= todas as faces/perímetro) | topo (`ganchoFim`) e pé (`ganchoInicio`): auto/herda, reta, 90/135/180° | sim | sim | sim |
 | Pilar | Estribo | `horizontal` (fixa) | — | auto/reta/90/135/180° | — | — | sim |
-| Viga | Longitudinal | `axial` (fixa) | `superior`, `inferior`, `ambas` | auto/reta/90/135/180° | sim | sim | sim |
+| Viga | Longitudinal | `axial` (fixa) | `superior`, `inferior`, `ambas` | extremidade A (`ganchoInicio`) e B (`ganchoFim`): auto/herda, reta, 90/135/180° | sim | sim | sim |
 | Viga | Estribo | `transversal` (fixa) | — | auto/reta/90/135/180° | — | — | sim |
 | Viga | Pele | `vertical` (fixa) | `laterais`, `lateralA`, `lateralB` | — (reta) | sim | sim | sim |
-| Sapata | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | — | sim | — | sim |
+| Sapata | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | auto/reta/90/135/180° (ambas as pontas) | sim | — | sim |
 | Sapata | Arranque | `vertical` (fixa) | — | auto (90°)/reta | — | — | sim + término |
-| Sapata | Borda | — | `inferior`, `superior`, `ambas` | — | — | — | — (gera por aresta) |
+| Sapata | Estribo perimetral | — | `inferior`, `superior`, `ambas` | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | — (um laço por face) |
+| Sapata | Borda (legado) | — | `inferior`, `superior`, `ambas` | equivalente ao estribo perimetral | — | — | — (um laço por face) |
 | Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
 | Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
 | Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
 | Parede | Abertura | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
-| Piso/Laje | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | — | sim | — | sim |
+| Piso/Laje | Malha | `x`, `y` | `inferior`, `superior`, `ambas` | auto/reta/90/135/180° (ambas as pontas) | sim | — | sim |
 | Piso/Laje | Borda | — | `inferior`, `superior`, `ambas` | — | — | — | — |
 
-   - **Papel**: opções do tipo (`mudarPapel` normaliza direção/face/gancho/camada/folga e campos de término para os
-     valores válidos do novo papel, evitando gravar campos inertes). Regras antigas carregadas com campos inertes
-     abrem normalmente (a UI e a prévia os ignoram; o objeto salvo só muda quando o usuário interage).
+   - **Papel**: opções do tipo (`mudarPapel` normaliza direção/face/gancho/`ganchoInicio`/`ganchoFim`/camada/folga e
+     campos de término para os valores válidos do novo papel, evitando gravar campos inertes e preservando os ganchos
+     de extremidade entre papéis longitudinais). Regras antigas carregadas com campos inertes abrem normalmente (a UI e
+     a prévia os ignoram; o objeto salvo só muda quando o usuário interage). Regras antigas com `gancho` continuam
+     funcionando: os dois seletores de extremidade mostram o valor herdado enquanto o campo específico estiver ausente,
+     e alterar um lado grava apenas `ganchoFim`/`ganchoInicio`.
    - **Direção**: lista apenas quando há mais de um valor válido; direção fixa aparece como valor estático e direção
      inexistente é omitida.
    - **Face**: só aparece quando é usada; no pilar longitudinal `ambas` é rotulado “todas as faces (perímetro)”.
@@ -84,7 +93,10 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      **Nível + deslocamento** (`arranqueNivelId` via lista de níveis do projeto + campo `arranqueDeslocamentoM` em m)
      ou **Altura fixa** (`arranqueAlturaM` em m acima do topo da sapata). Trocar de modo limpa os campos dos outros
      modos;
-   - **Avançado** (recolhível): **Gancho** (somente quando suportado, com opções contextuais), **Aço** (CA-50/CA-60),
+   - **Avançado** (recolhível): **Gancho** (somente quando suportado, com opções contextuais; no pilar longitudinal e na
+     viga longitudinal são dois seletores independentes — topo/pé e extremidade A/B — com opções automático/herda,
+     reta 0°, 90°, 135° e 180°; nas malhas de sapata/piso/laje/parede e no estribo perimetral da sapata é um seletor
+     único que aplica o gancho às duas pontas, padrão automático = 135° no estribo perimetral), **Aço** (CA-50/CA-60),
      **Camada** (índice 0 = mais externa; somente quando aplicável) e **Folga entre camadas** (mm, padrão 10; somente
      pilar/viga longitudinal/viga pele).
 4. O resumo no topo de cada cartão acompanha a edição (ex.: `Longitudinal vertical · Ø12,5 · 4 barras · face A`). O
@@ -100,7 +112,7 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Viga | Longitudinal superior (Ø10 · 2 barras), Longitudinal inferior (Ø10 · 2 barras), Estribos (Ø5 · c/15 cm), Armadura de pele (Ø6,3 · c/20 cm nas laterais) |
 | Parede | Malha vertical/horizontal faces A e B (Ø8 · c/15 cm), Conector entre faces (Ø6 · c/30 cm), Barra de borda (Ø10 · 2 barras) |
 | Piso / Laje | Malha inferior/superior X e Y (Ø8 · c/15 cm) |
-| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Borda perimetral (Ø10 · ambas as faces) |
+| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · ambas as faces, papel `estribo`, laço fechado com gancho de 135° por padrão) |
 
 Os limites são os de `ARMADURA_LIMITS` (até 32 regras por tipo, bitola 4–40 mm, espaçamento 5–50 cm, recobrimento
 10–100 mm, quantidade 1–1000). Tipos já existentes sem `armadura` continuam abrindo e salvando sem criar a chave; ao
@@ -116,9 +128,10 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
   **nível + deslocamento** e **altura fixa** são representados por marcador/barra proporcional à altura de referência
   do desenho. A geometria/quantitativos oficiais continuam em `gerarArmaduraEstrutural`/`resumoArmaduraProjeto` e a
   visualização 3D/2D real na aba Estrutura (ver `21-visualizar-armaduras.md` e `22-armaduras-cortes.md`).
-- Borda (sapata/parede/piso/laje) e abertura (parede) são geradas por aresta/vão e ignoram quantidade/espaçamento
-  no gerador; por isso a seção não oferece o controle de distribuição para esses papéis (regras antigas com esses
-  campos continuam válidas e abrem normalmente).
+- Borda (parede/piso/laje), abertura (parede) e estribo/borda legada de sapata são gerados por aresta/vão/face e
+  ignoram quantidade/espaçamento no gerador; por isso a seção não oferece o controle de distribuição para esses papéis
+  (regras antigas com esses campos continuam válidas e abrem normalmente). Na sapata, `borda` é mantido apenas como
+  alias legado de `estribo` (estribo perimetral).
 - Em paredes, pisos e lajes a geração ignora `armadura` enquanto `estrutural` não estiver marcado; as regras são
   preservadas ao desmarcar, mas a seção fica oculta.
 - A seção não substitui o dimensionamento normativo: os modelos são valores iniciais editáveis.

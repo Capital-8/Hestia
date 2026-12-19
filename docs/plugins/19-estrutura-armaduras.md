@@ -54,6 +54,8 @@ interface ArmaduraDef {
   observacao?: string;
   // Aditivos desta onda (opcionais, defaults por papel):
   gancho?: 0 | 90 | 135 | 180 | 'reta' | 'nenhum' | '0' | '90' | '135' | '180';
+  ganchoInicio?: 0 | 90 | 135 | 180 | 'reta' | 'nenhum' | '0' | '90' | '135' | '180'; // extremidade inicial (pé/A)
+  ganchoFim?: 0 | 90 | 135 | 180 | 'reta' | 'nenhum' | '0' | '90' | '135' | '180';    // extremidade final (topo/B)
   forma?: 'reta' | 'estribo' | 'fechado' | 'fechada' | 'aberto' | 'aberta' | 'u' | 'z' | 'l'
         | 'malha' | 'dobra' | 'gancho' | 'retangular' | 'circular' | 'espiral';
   camada?: number;           // inteiro 0..50 (0 = mais externa); ordena camadas (malhas, longitudinais, pele, vigas)
@@ -70,20 +72,30 @@ até 20 zonas por regra, camada 0..50, folga entre camadas 0..200 mm, teto de 50
 densidade do aço 7850 kg/m³. `arranqueNivelId` (texto não vazio, máx. 100), `arranqueDeslocamentoM` (-1000..1000 m) e
 `arranqueAlturaM` (0..1000 m) também são validados por `validarArmadura` e preservados por `normalizarArmadura`.
 `quantidade` tem precedência sobre `espacamentoCm` quando ambos existem; zonas sobrescrevem a regra-mãe no trecho
-`de..ate` (m). `gancho`, `forma` e `camada` são validados (valores/limites) e retrocompatíveis: regras antigas continuam
-válidas. `forma` é uma dica didática do schema; os defaults de geometria continuam vindo do `papel` (e de `gancho`/`camada`).
+`de..ate` (m). `gancho`, `ganchoInicio`, `ganchoFim`, `forma` e `camada` são validados (valores/limites) e
+retrocompatíveis: regras antigas continuam válidas. `forma` é uma dica didática do schema; os defaults de geometria
+continuam vindo do `papel` (e de `gancho`/`camada`).
 
-Defaults de gancho por papel (`gancho` ausente):
+Semântica dos ganchos por extremidade: o ângulo efetivo no **início** é `ganchoInicio ?? gancho ?? padrãoDoPapel` e no
+**fim** é `ganchoFim ?? gancho ?? padrãoDoPapel` (`0`/`'reta'`/`'nenhum'` explícitos = sem gancho). O início é o pé/base
+em pilares, a extremidade A (primeiro ponto/`t0`) em vigas e o primeiro ponto do trecho em malhas; o fim é o topo,
+a extremidade B e o último ponto. `gancho` legado continua aplicando o mesmo ângulo às duas pontas quando os campos
+por extremidade não são informados. Cada gancho usa o raio de dobra mínimo da bitola/aço (`ARMADURA_DOBRAS`) e o
+trecho reto por ângulo (90° → 10Ø, 135° → 5Ø, 180° → 10Ø), inclusive quando os ângulos diferem entre as pontas.
+
+Defaults de gancho por papel (`gancho`/`ganchoInicio`/`ganchoFim` ausentes):
 
 | Papel | Gancho padrão | Observação |
 |---|---|---|
-| `estribo` | 135° | dois ganchos no mesmo canto, abraçando o longitudinal de canto |
-| `longitudinal` | reta (`0`) | gancho 90/135/180 aplicado nas duas extremidades se a regra pedir |
+| `estribo` | 135° | dois ganchos no mesmo canto, abraçando o longitudinal de canto; em sapata, estribo perimetral fechado |
+| `longitudinal` | reta (`0`) | gancho 90/135/180 aplicado nas duas extremidades se `gancho`; `ganchoInicio`/`ganchoFim` independentes |
 | `conector` | 90° | dobra didática nas duas faces (suporta 90°; `0`/`reta` gera travessa reta) |
 | `borda` (parede) | 90° | ganchos nas extremidades verticais, dobrando ao longo da parede |
+| `borda` (sapata, legado) | 135° | mesmo estribo perimetral fechado de `papel:'estribo'` |
 | `abertura` (parede) | 90° | ganchos afastando-se da abertura |
-| `arranque` (sapata) | 90° | dobra de pé para fora, acima da malha inferior; `0`/`reta` gera barra vertical reta |
-| `malha` (parede) | reta (`0`) | se pedido, ganchos 90/135/180 nas extremidades |
+| `arranque` (sapata) | 90° | dobra de pé para fora, acima da malha inferior; `gancho: 0`/`reta` gera barra vertical reta |
+| `malha` (parede) | reta (`0`) | `gancho`/`ganchoInicio`/`ganchoFim` opcionais (dobra ao longo da parede/vertical) |
+| `malha` (laje/piso/sapata) | reta (`0`) | `gancho`/`ganchoInicio`/`ganchoFim` opcionais: face inferior dobra +Z (para cima), superior −Z (para baixo) |
 
 ## 3. Geometria: cobrimento pela superfície, dobras, ganchos e camadas
 
@@ -205,9 +217,11 @@ interface ArmaduraBarra {
     `quantidade >= 4` (face `ambas`) gera pelo menos os 4 cantos quando a seção comporta. Regras longitudinais
     diferentes (inclusive faces ou camadas distintas) são conferidas entre si: barra que colidir com outra já
     posicionada é descartada com aviso, sem sobreposição. `gancho` 90/135/180 aplica gancho nas duas extremidades
-    verticais virando para dentro da seção; default reta. O gancho é encurtado/ignorado com aviso se não couber no
-    cobrimento/altura; se o trecho reto cheio não couber na direção radial, tenta a mesma dobra girada no plano da
-    seção antes de encurtar (ex.: barra no meio da face curta).
+    verticais virando para dentro da seção; default reta. `ganchoInicio` controla o pé (z menor) e `ganchoFim` o topo
+    (z maior), com fallback `gancho` legado; cada ponta pode ter ângulo/trecho reto próprio e o metadado `ganchos`
+    lista apenas os ganchos efetivamente aplicados (ordem início → fim). Os ganchos são encurtados/ignorados com aviso
+    se não couberem no cobrimento/altura; se o trecho reto cheio não couber na direção radial, tenta a mesma dobra
+    girada no plano da seção antes de encurtar (ex.: barra no meio da face curta).
 - **Estribos**: retângulo de cantos arredondados (raio centerline `R`), centro em `cob + Øest/2`; laço aberto com dois
   ganchos de 135° no mesmo canto, com dois trechos retos paralelos inclinados para dentro (abraçando o longitudinal de
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular, o estribo é um anel
@@ -229,8 +243,10 @@ interface ArmaduraBarra {
   `Cx + √(ρ² - (|z|-Cy)²)` perto dos cantos), então a camada externa recua e as internas ganham largura conforme
   sobem para o meio. Regras/camadas diferentes são conferidas entre si na seção (s,z), com descarte avisado de
   sobreposição. `gancho` 90/135/180 nas extremidades (dobra no plano vertical para dentro da seção) aplica gancho nas
-  duas pontas; default reta. O caminho acompanha o eixo reto ou o arco (`sag`) existente, com margem de `cob + raio`
-  nas pontas axiais.
+  duas pontas; default reta. `ganchoInicio` vale para a extremidade A (primeiro ponto/`t0`) e `ganchoFim` para a
+  extremidade B, com fallback em `gancho` legado; na face inferior os ganchos dobram para +Z e na superior para −Z,
+  com raio/trecho próprio por ponta e metadado `ganchos` apenas dos ganchos aplicados. O caminho acompanha o eixo reto
+  ou o arco (`sag`) existente, com margem de `cob + raio` nas pontas axiais.
 - **Armadura de pele** (`papel: "pele"`): barras verticais nas laterais (`lateralA`/`lateralB`/`laterais`), dentro do
   estribo com centro a `cob + Øest + Δ + Øpele/2` da face lateral (suporta `camada`), distribuídas ao longo da altura
   por `quantidade` ou `espacamentoCm` (padrão 20 cm). O intervalo vertical é limitado pelo trecho reto do estribo e
@@ -247,7 +263,8 @@ interface ArmaduraBarra {
   horizontal fica na camada interna seguinte (deslocada pela bitola da vertical), cada uma com seu próprio
   `cob + Ø/2`; `camada` explícita ordena as camadas (0 = mais externa). Espessura insuficiente para as camadas de uma
   face gera aviso e ignora a regra naquela face. Barras verticais/horizontais respeitam `cob + raio` nas extremidades
-  (topo/base e pontas do comprimento). `gancho` opcional nas extremidades é suportado (dobra ao longo da parede/vertical).
+  (topo/base e pontas do comprimento). `gancho`/`ganchoInicio`/`ganchoFim` opcionais são suportados por ponta (dobra
+  vertical nas barras horizontais e ao longo da parede nas verticais), encurtando/ignorando com aviso se não couber.
 - **Conectores** atravessam a espessura entre as faces com U de duas dobras de 90° e trechos retos nas pontas
   (comprimento 10Ø) correndo ao longo da parede nas duas faces; a estação é recuada por `R + trecho reto` para caber.
   Se não houver comprimento para os ganchos, avisa e gera travessa reta. `gancho: 0/'reta'` gera travessa reta.
@@ -260,24 +277,48 @@ interface ArmaduraBarra {
 ### 3.6 Laje / piso e sapata
 
 - **Malha** global X/Y recortada analiticamente pelo contorno e furos existentes (`lineIntervals`/`clipLineMesh`), com
-  margem de superfície `cob + raio` nas estações e nas pontas dos trechos. Na face inferior, X é a camada externa e Y a
-  interna (separadas por `Øx`); na face superior idem, medidas de cima para baixo (`z = topo − centerDepth`, centro da
-  camada externa em `cob + raio`). `face:'superior'` gera só a malha superior e `ambas`/`faces` as duas; `camada`
-  explícita ordena as camadas em cada face (0 = mais externa, junto à face). O planejador de camadas invalida (com
-  aviso) camadas que não cabem na espessura ou que se cruzariam entre as faces. Em laje com `slope`, o Z de cada ponto
-  segue a inclinação da face superior.
-- **Bordas** de laje/piso e sapata (`papel:'borda'`): segmentos por aresta do contorno/furos, deslocados
-  perpendicularmente para dentro do concreto por `cob + raio` e aparados nas pontas; `face:'inferior'`/`'superior'`
-  (ou `ambas`/`faces`) escolhe a face, com o centro em `cob + raio` da face. Em sapata o perímetro é o contorno
-  `footingPolygon` (retângulo ou `outline`). A malha inferior/superior e a borda perimetral convivem sem avisos quando
-  cabem na espessura.
+  margem de superfície `cob + raio` nas estações e nas pontas dos trechos (ou `max(cob, cobEst) + Øest + raio` quando
+  há estribo perimetral em sapata — ver abaixo). Na face inferior, X é a camada externa e Y a interna (separadas por
+  `Øx`); na face superior idem, medidas de cima para baixo (`z = topo − centerDepth`, centro da camada externa em
+  `cob + raio`). `face:'superior'` gera só a malha superior e `ambas`/`faces` as duas; `camada` explícita ordena as
+  camadas em cada face (0 = mais externa, junto à face). O planejador de camadas invalida (com aviso) camadas que não
+  cabem na espessura ou que se cruzariam entre as faces. Em laje com `slope`, o Z de cada ponto segue a inclinação da
+  face superior.
+  - **Ganchos em malha de laje/piso/sapata**: `gancho`, `ganchoInicio` e `ganchoFim` são aplicados nas duas pontas de
+    cada trecho (fallback `gancho` legado; `0`/`reta` = sem gancho), usando o raio de dobra mínimo e o trecho reto do
+    ângulo. Na face `inferior` a ponta dobra para **+Z** (para cima, para dentro da espessura) e na face `superior`
+    para **−Z** (para baixo). O eixo é retraído pelo raio de dobra em cada ponta para que arcos e trechos retos
+    permaneçam dentro do trecho recortado; se a espessura útil ou o segmento não comportar, o trecho reto é encurtado
+    e, se nem o arco couber, o gancho é ignorado com aviso. Todos os pontos (incluindo ganchos) ficam dentro do
+    concreto: contorno/furos respeitados pelo recorte e Z limitado pelas faces com cobrimento pela superfície.
+    Funciona para retângulo, contorno livre e furos; o metadado `ganchos` reflete os ganchos efetivamente aplicados.
+- **Bordas de laje/piso** (`papel:'borda'`): segmentos por aresta do contorno/furos, deslocados perpendicularmente
+  para dentro do concreto por `cob + raio` e aparados nas pontas; `face:'inferior'`/`'superior'` (ou `ambas`/`faces`)
+  escolhe a face, com o centro em `cob + raio` da face. Em sapata, `borda` é legado do estribo perimetral descrito a
+  seguir (não são mais segmentos soltos).
+- **Estribo perimetral de sapata** (`papel:'estribo'`, e legado `papel:'borda'`): uma **única barra contínua por
+  face** (`face:'inferior'`, `'superior'` ou `'ambas'`/`'faces'` → 1 ou 2 estribos) acompanhando o perímetro de
+  `footingPolygon` (retângulo ou `outline` livre), deslocado para dentro com cobrimento pela superfície (centro em
+  `cob + Øest/2` da face). Cantos convexos são arredondados com arcos de raio de dobra `R = raioDobraCentroM(Øest,
+  material)`; cantos reflexos permanecem retos (aproximação robusta). O fechamento leva dois ganchos com padrão 135°
+  em cima do maior trecho reto, configuráveis por `gancho` (0/90/135/180, usando as constantes de `ARMADURA_DOBRAS`)
+  e, opcionalmente, por `ganchoInicio`/`ganchoFim`; `gancho: 0` gera um laço fechado sem gancho. Os ganchos dobram
+  para dentro do laço e todos os pontos ficam dentro do concreto com a margem do estribo. O `papel` original é
+  preservado no metadado (`estribo` ou `borda`), e o legado `borda` produz a mesma geometria de estribo perimetral.
+- **Estribo por fora dos ganchos**: quando há estribo perimetral na sapata, ele é a armadura mais externa em planta
+  (centro em `cobEst + Øest/2`). As malhas inferior/superior, seus ganchos e os arranques (posição e reserva de dobra
+  do pé) ficam **por dentro** dele em planta, com margem/inset `max(cob, cobEst) + Øest + Øbarra/2` (análogo ao
+  longitudinal dentro de estribo em pilar/viga), de modo que nenhum ponto de malha/gancho/arranque fique fora ou
+  atravessando o estribo. Sem estribo perimetral, mantém-se a margem antiga `cob + Øbarra/2`.
 - **Arranques de sapata**: posições no contorno interno do pilar (`cob + raio` das faces do pilar), com pé horizontal
   dobrado 90° para fora apoiado **acima** da malha inferior (centro em `zFoot = z0 + baseMalhaInferior + raio`, isto é,
   a superfície inferior da barra tangencia o topo da malha inferior; `baseMalhaInferior` é a profundidade máxima das
   camadas de malha `face` inferior/ambas, sem contar a malha superior; sem malha, `zFoot` fica em `cob + raio` do
-  fundo). A dobra de pé tem trecho reto 10Ø limitado pelo espaço livre até o contorno da sapata (com margem
-  `cob + raio`); se não couber ou se `zEnd` não passar de `zFoot`, avisa e gera barra vertical reta/ignora conforme o
-  caso. O topo do arranque (`zEnd`) segue esta precedência:
+  fundo). O pé é controlado por `ganchoInicio ?? gancho` (padrão 90°): `0`/`reta` gera barra vertical reta sem dobra, e
+  qualquer ângulo não nulo aplica a dobra didática de 90° para fora; `ganchoFim` não altera o pé. A dobra de pé tem
+  trecho reto 10Ø limitado pelo espaço livre até o contorno da sapata com a margem efetiva (incluindo o estribo
+  perimetral, quando existir); se não couber ou se `zEnd` não passar de `zFoot`, avisa e gera barra vertical
+  reta/ignora conforme o caso. O topo do arranque (`zEnd`) segue esta precedência:
   1. `arranqueNivelId` definido: procura o nível em `project.levels`; se existir,
      `zEnd = levelElevation(nível) + (arranqueDeslocamentoM ?? 0) - cobPilar - raio` (topo do concreto alvo =
      elevação do nível + deslocamento; extremidade com cobrimento/raio). Se o nível não existir, avisa e cai no modo
@@ -294,21 +335,27 @@ Pilar (`ColumnType.armadura`):
 
 ```json
 [
-  { "papel": "longitudinal", "bitolaMm": 12.5, "quantidade": 8, "gancho": 90 },
+  { "papel": "longitudinal", "bitolaMm": 12.5, "quantidade": 8, "ganchoInicio": 135, "ganchoFim": 90 },
   { "papel": "estribo", "bitolaMm": 8, "espacamentoCm": 20,
     "zonas": [{ "de": 0, "ate": 1, "espacamentoCm": 10 }, { "de": 1, "ate": 3 }] }
 ]
 ```
 
+No pilar longitudinal, `ganchoInicio` vale para o pé/base (z menor) e `ganchoFim` para o topo (z maior); ambos viram
+para dentro da seção. `gancho` legado continua aplicando o mesmo ângulo às duas pontas.
+
 Viga (`BeamType.armadura`):
 
 ```json
 [
-  { "papel": "longitudinal", "face": "inferior", "bitolaMm": 16, "quantidade": 4, "gancho": 90 },
+  { "papel": "longitudinal", "face": "inferior", "bitolaMm": 16, "quantidade": 4, "ganchoInicio": 135, "ganchoFim": 90 },
   { "papel": "longitudinal", "face": "superior", "bitolaMm": 12.5, "quantidade": 3 },
   { "papel": "estribo", "bitolaMm": 8, "espacamentoCm": 20 }
 ]
 ```
+
+Na viga longitudinal, `ganchoInicio` corresponde à extremidade A (primeiro ponto/`t0`) e `ganchoFim` à extremidade B;
+os ganchos dobram no plano vertical para dentro da seção (face inferior para cima, face superior para baixo).
 
 Parede estrutural (`WallType` com `estrutural: true`; `recobrimentoMm` opcional no tipo):
 
@@ -327,26 +374,41 @@ Laje/piso (`SlabType`/`FloorType` com `estrutural: true`):
 
 ```json
 [
-  { "papel": "malha", "direcao": "x", "face": "inferior", "bitolaMm": 8, "espacamentoCm": 20 },
-  { "papel": "malha", "direcao": "y", "face": "inferior", "bitolaMm": 8, "espacamentoCm": 20 },
-  { "papel": "malha", "direcao": "x", "face": "superior", "bitolaMm": 8, "espacamentoCm": 20 },
-  { "papel": "malha", "direcao": "y", "face": "superior", "bitolaMm": 8, "espacamentoCm": 20 }
+  { "papel": "malha", "direcao": "x", "face": "inferior", "bitolaMm": 8, "espacamentoCm": 20, "ganchoInicio": 90, "ganchoFim": 90 },
+  { "papel": "malha", "direcao": "y", "face": "inferior", "bitolaMm": 8, "espacamentoCm": 20, "ganchoInicio": 90, "ganchoFim": 135 },
+  { "papel": "malha", "direcao": "x", "face": "superior", "bitolaMm": 8, "espacamentoCm": 20, "gancho": 90 },
+  { "papel": "malha", "direcao": "y", "face": "superior", "bitolaMm": 8, "espacamentoCm": 20, "gancho": 0 }
 ]
 ```
+
+Em laje/piso, o gancho da malha na face inferior sobe (+Z) e na face superior desce (−Z); `gancho: 0` ou
+`ganchoInicio`/`ganchoFim: 0` deixam a ponta reta. O mesmo vale para malha de sapata e de parede (com dobra no plano
+da parede).
 
 Sapata (`FootingType.armadura`; `Footing.columnId` habilita o arranque e `Footing.outline` substitui o retângulo):
 
 ```json
 [
-  { "papel": "malha", "direcao": "x", "face": "inferior", "bitolaMm": 10, "espacamentoCm": 20 },
-  { "papel": "malha", "direcao": "y", "face": "inferior", "bitolaMm": 10, "espacamentoCm": 20 },
+  { "papel": "malha", "direcao": "x", "face": "inferior", "bitolaMm": 10, "espacamentoCm": 20, "ganchoInicio": 90, "ganchoFim": 90 },
+  { "papel": "malha", "direcao": "y", "face": "inferior", "bitolaMm": 10, "espacamentoCm": 20, "gancho": 90 },
+  { "papel": "malha", "direcao": "x", "face": "superior", "bitolaMm": 10, "espacamentoCm": 20 },
+  { "papel": "malha", "direcao": "y", "face": "superior", "bitolaMm": 10, "espacamentoCm": 20 },
+  { "papel": "estribo", "face": "ambas", "bitolaMm": 8, "gancho": 135 },
   { "papel": "arranque", "bitolaMm": 10, "quantidade": 4, "arranqueNivelId": "lv_0", "arranqueDeslocamentoM": 1.2 }
 ]
 ```
 
+Na sapata, `papel:'estribo'` gera o estribo perimetral fechado (1 barra contínua por face; `face:'ambas'` → inferior +
+superior) e o legado `papel:'borda'` gera o mesmo estribo (preservando o `papel` no metadado). `gancho` controla o
+fechamento (padrão 135°; `0` = laço fechado sem gancho; aceita ainda 90°/180°). Quando há estribo perimetral, as
+malhas, seus ganchos e os arranques recuam `max(cob, cobEst) + Øest + Øbarra/2` da borda, ficando por dentro do
+estribo; sem estribo vale a margem antiga `cob + Øbarra/2`.
+
 No arranque, `arranqueNivelId` + `arranqueDeslocamentoM` levam o topo da barra até a elevação do nível (mais o
 deslocamento) menos cobrimento/raio; alternativamente `arranqueAlturaM` fixa o topo a uma altura acima do topo da
-sapata. Sem esses campos vale o topo do pilar associado (`columnId`).
+sapata. Sem esses campos vale o topo do pilar associado (`columnId`). O pé dobrado de 90° é controlado por
+`ganchoInicio ?? gancho` (padrão 90°); `0`/`reta` gera barra vertical reta e o pé continua apoiado acima da malha
+inferior.
 
 ## 5. API exportada (`@hestia/model` — `armadura.ts`)
 
@@ -383,22 +445,26 @@ barras vazias, resumo zerado e avisos legíveis.
 
 ## 6. Validações e avisos de geração
 
-- `validarArmadura` valida `gancho` (0/90/135/180 ou textos `reta`/`nenhum`/números com `°`), `forma` (conjunto
-  didático), `camada` (inteiro 0..50), `folgaCamadaMm` (0..200 mm) e os campos de arranque (`arranqueNivelId` texto
-  não vazio até 100 caracteres; `arranqueDeslocamentoM` -1000..1000 m; `arranqueAlturaM` 0..1000 m), além dos campos e
-  limites já existentes; `normalizarArmadura` preserva esses campos opcionais.
+- `validarArmadura` valida `gancho`, `ganchoInicio` e `ganchoFim` (0/90/135/180 ou textos `reta`/`nenhum`/números
+  com `°`), `forma` (conjunto didático), `camada` (inteiro 0..50), `folgaCamadaMm` (0..200 mm) e os campos de arranque
+  (`arranqueNivelId` texto não vazio até 100 caracteres; `arranqueDeslocamentoM` -1000..1000 m; `arranqueAlturaM`
+  0..1000 m), além dos campos e limites já existentes; `normalizarArmadura` preserva esses campos opcionais.
 - Avisos em `gerarArmaduraEstrutural` (nunca lança): seção/espessura insuficiente para cobrimento + estribo +
   longitudinais/estribo (ex.: seção retangular `<= 2×cob + 2×Øest + 2×Ølong`, ou pilar circular sem raio interno
   positivo), estribo/longitudinal ignorado — **não** há mais rejeição global por `ρ ≤ 0` no longitudinal: a dobra só
   limita os cantos e a face reta continua disponível; quantidade acima da capacidade sem sobreposição (limitada; barras
   coincidentes descartadas, inclusive entre regras diferentes/faces/camadas no pilar e entre camadas/pele na viga);
   camada que não cabe na seção; falta de espaço para pele entre os longitudinais; `cantos` com quantidade diferente de
-  4; gancho/dobra que não cabe no concreto (girado no plano quando possível, encurtado ou barra reta); camada de malha
-  que não cabe na espessura ou se cruza entre faces; contorno pequeno demais para a malha; comprimento insuficiente
-  para estribo/conector/guia; sapata sem pilar/coluna fora do contorno; arranque com nível inexistente (avisa e usa o
-  topo do pilar), destino `zEnd <= zFoot` (avisa e ignora a regra) ou pé sem espaço (barra reta); abertura sem vãos;
-  `zonas` ignoradas em malha de laje/piso/sapata; papel não suportado no elemento (outros papéis não suportados). Em
-  todos os casos as barras efetivamente geradas permanecem dentro do concreto com cobrimento pela superfície.
+  4; gancho/dobra que não cabe no concreto (girado no plano quando possível, encurtado ou barra reta, incluindo
+  ganchos por extremidade diferentes e extremidade reta quando um lado não cabe); gancho de malha de
+  laje/piso/sapata/parede encurtado ou ignorado por espessura/segmento insuficiente; camada de malha que não cabe na
+  espessura ou se cruza entre faces; contorno pequeno demais para a malha; comprimento insuficiente para
+  estribo/conector/guia; estribo perimetral de sapata que não pôde ser gerado no contorno ou cujos ganchos não
+  couberam (cai para laço fechado sem gancho); sapata sem pilar/coluna fora do contorno; arranque com nível
+  inexistente (avisa e usa o topo do pilar), destino `zEnd <= zFoot` (avisa e ignora a regra) ou pé sem espaço (barra
+  reta); abertura sem vãos; `zonas` ignoradas em malha de laje/piso/sapata; papel não suportado no elemento (outros
+  papéis não suportados). Em todos os casos as barras efetivamente geradas permanecem dentro do concreto com
+  cobrimento pela superfície.
 
 ## 7. Limitações (didático, não normativo)
 
@@ -424,13 +490,18 @@ barras vazias, resumo zerado e avisos legíveis.
 - Parede: `tilt`/perfil superior não deslocam as barras; em parede curva os ganchos de borda/abertura são aproximados
   no plano local e a validação de limites de `t` em arco é simplificada. Conectores usam dobra didática de 90°.
 - Laje/piso/sapata: malha global X/Y (sem malha girada); recorte em furos e bordas inclinadas é aproximado pelo
-  recorte por eixo (o afastamento perpendicular exato não é calculado em arestas diagonais). `gancho` em malha de
-  laje/piso/sapata e em borda de superfície é aceito no schema mas não altera essas barras (limitação didática).
-  `borda` de contorno côncavo pode ter pequena variação perto de cantos agudos.
+  recorte por eixo (o afastamento perpendicular exato não é calculado em arestas diagonais). Os ganchos de malha
+  ficam no plano vertical contendo a barra e são validados pelos limites de Z/cobrimento no XY de cada ponto; em
+  laje com `slope` a inclinação entra pela cota local da face. O estribo perimetral de sapata usa offset por
+  interseção das arestas deslocadas e arcos nos cantos convexos; em contornos muito estreitos, côncavos agudos ou
+  com cantos reflexos próximos, o offset pode ser rejeitado com aviso (regularidade geométrica didática). O legado
+  `borda` em sapata é uma barra fechada com ganchos (não mais segmentos soltos por aresta).
 - `arranque` só é gerado com `columnId` apontando para um pilar existente; a dobra de pé é sempre de 90° didática para
-  fora (limitada pelo contorno da sapata) e o trecho vertical vai até `zEnd` menos cobrimento/raio, onde `zEnd` vem de
-  `arranqueNivelId` + `arranqueDeslocamentoM` (precedência), senão de `arranqueAlturaM` acima do topo da sapata, senão
-  do topo do pilar (legado). Nível inexistente avisa e cai no legado; `zEnd <= zFoot` avisa e ignora a regra. O pé
-  continua apoiado acima da malha inferior (as malhas superior/borda não alteram essa base).
+  fora quando `ganchoInicio ?? gancho` é não nulo (limitada pelo contorno da sapata e pela margem do estribo
+  perimetral) e o trecho vertical vai até `zEnd` menos cobrimento/raio, onde `zEnd` vem de `arranqueNivelId` +
+  `arranqueDeslocamentoM` (precedência), senão de `arranqueAlturaM` acima do topo da sapata, senão do topo do pilar
+  (legado). Nível inexistente avisa e cai no legado; `zEnd <= zFoot` avisa e ignora a regra; `ganchoInicio: 0`
+  sobrescreve `gancho` e gera barra reta; `ganchoFim` não é usado no arranque. O pé continua apoiado acima da malha
+  inferior (as malhas superior/borda não alteram essa base).
 - `zonas` valem para estribos (pilar/viga) e malhas de parede; em laje/piso/sapata são ignoradas com aviso.
 - Exportação/desenhos de armadura (IFC/PDF/DXF/pranchas) não fazem parte desta geração.

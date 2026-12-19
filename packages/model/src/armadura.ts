@@ -211,6 +211,30 @@ function anguloGancho(v: unknown, padrao: number): ArmaduraGanchoAngulo {
   return parseGancho(v) ?? (parseGancho(padrao) ?? 0);
 }
 
+/**
+ * Ângulo de gancho efetivo de uma extremidade: `ganchoInicio ?? gancho ?? padrao` (início) ou
+ * `ganchoFim ?? gancho ?? padrao` (fim). `0`/`'reta'` explícitos resultam em sem gancho.
+ */
+function ganchoEfetivo(regra: ArmaduraDef, ponta: 'inicio' | 'fim', padrao: number): ArmaduraGanchoAngulo {
+  const especifico = ponta === 'inicio' ? regra.ganchoInicio : regra.ganchoFim;
+  const valor = especifico !== undefined && especifico !== null ? especifico : regra.gancho;
+  return anguloGancho(valor, padrao);
+}
+
+/** Metadados geométricos de um gancho para a bitola/material da regra (ângulo 0 => nada). */
+function parametrosGancho(regra: ArmaduraDef, angulo: ArmaduraGanchoAngulo): {
+  angulo: ArmaduraGanchoAngulo;
+  raio: number;
+  reto: number;
+} {
+  if (!(angulo > 0)) return { angulo: 0, raio: 0, reto: 0 };
+  return {
+    angulo,
+    raio: raioDobraCentroM(regra.bitolaMm, materialOf(regra)),
+    reto: comprimentoRetoGanchoM(regra.bitolaMm, angulo),
+  };
+}
+
 /** Valida uma lista de regras de armadura. Devolve mensagens legíveis (vazio = válido). Nunca lança. */
 export function validarArmadura(lista: unknown, contexto = 'armadura'): string[] {
   const issues: string[] = [];
@@ -696,7 +720,11 @@ function aplicarGanchoInicio(
   return { inicioIndice: 0, fimIndice: 1, compRetoAplicado: compReto };
 }
 
-/** Constrói o caminho de uma barra com gancho(s) nas extremidades (opcionalmente em ambas). */
+/**
+ * Constrói o caminho de uma barra com gancho(s) nas extremidades, com ângulo/raio/trecho reto independentes em cada
+ * ponta. Os campos `anguloGraus`/`raioDobraM`/`compRetoM` continuam valendo como padrão para ambas (compatibilidade);
+ * `anguloInicio`/`anguloFim` (e raios/trechos correspondentes) sobrescrevem cada extremidade.
+ */
 function construirBarraComGanchos(
   shaft: P3[],
   opts: {
@@ -709,30 +737,39 @@ function construirBarraComGanchos(
     turnFim: P3;
     ganchoInicio?: boolean;
     ganchoFim?: boolean;
+    anguloInicio?: number;
+    anguloFim?: number;
+    raioInicio?: number;
+    raioFim?: number;
+    compRetoInicio?: number;
+    compRetoFim?: number;
   },
 ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } {
   const pts = shaft.map((p) => [p[0], p[1], p[2]] as P3);
   const ganchos: ArmaduraGanchoAplicado[] = [];
-  const a = opts.anguloGraus;
-  if (!(a > 0) || pts.length < 2) return { pontos: pts, ganchos };
-  if (opts.ganchoInicio !== false) {
-    const comp = opts.compRetoM;
-    const res = aplicarGanchoInicio(pts, mul3(opts.travelInicio, -1), opts.turnInicio, a, opts.raioDobraM, comp);
+  if (pts.length < 2) return { pontos: pts, ganchos };
+  const aInicio = opts.anguloInicio ?? opts.anguloGraus;
+  const aFim = opts.anguloFim ?? opts.anguloGraus;
+  const rInicio = opts.raioInicio ?? opts.raioDobraM;
+  const rFim = opts.raioFim ?? opts.raioDobraM;
+  const cInicio = opts.compRetoInicio ?? opts.compRetoM;
+  const cFim = opts.compRetoFim ?? opts.compRetoM;
+  if (opts.ganchoInicio !== false && aInicio > 0) {
+    const res = aplicarGanchoInicio(pts, mul3(opts.travelInicio, -1), opts.turnInicio, aInicio, rInicio, cInicio);
     ganchos.push({
-      anguloGraus: a as ArmaduraGanchoAngulo,
+      anguloGraus: aInicio as ArmaduraGanchoAngulo,
       comprimentoRetoM: res.compRetoAplicado,
-      raioDobraM: opts.raioDobraM,
+      raioDobraM: rInicio,
       inicioIndice: res.inicioIndice,
       fimIndice: res.fimIndice,
     });
   }
-  if (opts.ganchoFim !== false) {
-    const comp = opts.compRetoM;
-    const res = aplicarGanchoFim(pts, opts.travelFim, opts.turnFim, a, opts.raioDobraM, comp);
+  if (opts.ganchoFim !== false && aFim > 0) {
+    const res = aplicarGanchoFim(pts, opts.travelFim, opts.turnFim, aFim, rFim, cFim);
     ganchos.push({
-      anguloGraus: a as ArmaduraGanchoAngulo,
+      anguloGraus: aFim as ArmaduraGanchoAngulo,
       comprimentoRetoM: res.compRetoAplicado,
-      raioDobraM: opts.raioDobraM,
+      raioDobraM: rFim,
       inicioIndice: res.inicioIndice,
       fimIndice: res.fimIndice,
     });
@@ -972,6 +1009,8 @@ function estriboRetangular2D(
       const Tout = { x: V.x + uOut[0] * R, y: V.y + uOut[1] * R };
       add(Tout);
     }
+    // Fecha o laço (aresta entre o último canto e o primeiro), formando uma barra contínua de perímetro completo.
+    if (pts.length > 0) add(pts[0]!);
     return { pontos: pts, ganchos };
   }
 
@@ -1350,6 +1389,411 @@ function bordaInsetSegments(
   return out;
 }
 
+// --- Ganchos de malha em plano horizontal (laje/piso/sapata) e estribo perimetral poligonal ------------------------
+
+/**
+ * Barra horizontal de malha (segmento pA→pB, z linear zA→zB) com ganchos configuráveis por extremidade dobrando
+ * para dentro da espessura (face inferior → +Z; face superior → −Z). O eixo é retraído pelo raio de dobra em cada
+ * ponta para que arcos/trechos retos permaneçam no segmento útil; se a espessura útil/segmento não comportar, o
+ * trecho reto é encurtado e, se ainda assim não couber, o gancho é ignorado com aviso. Todos os pontos ficam dentro
+ * dos limites de Z fornecidos (`limitesZ` avalia a espessura/cobrimento no XY de cada ponto) e do segmento recortado.
+ */
+function barraMalhaHorizontalComGanchos(
+  pA: Vec2,
+  pB: Vec2,
+  zA: number,
+  zB: number,
+  face: 'inferior' | 'superior',
+  regra: ArmaduraDef,
+  limitesZ: (pt: Vec2) => [number, number],
+  avisar: (texto: string) => void,
+  idElemento: string,
+): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } {
+  const dx = pB.x - pA.x;
+  const dy = pB.y - pA.y;
+  const lenXY = Math.hypot(dx, dy);
+  const reta: P3[] = [
+    [pA.x, pA.y, zA],
+    [pB.x, pB.y, zB],
+  ];
+  if (!(lenXY > 1e-9)) return { pontos: reta, ganchos: [] };
+  const ux = dx / lenXY;
+  const uy = dy / lenXY;
+  const travel: P3 = [ux, uy, 0];
+  const turn: P3 = [0, 0, face === 'inferior' ? 1 : -1];
+  const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0));
+  const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0));
+  if (!(gIni.angulo > 0) && !(gFim.angulo > 0)) return { pontos: reta, ganchos: [] };
+
+  const pontoEmS = (s: number): P3 => {
+    const t = lenXY > 1e-12 ? clamp(s / lenXY, 0, 1) : 0;
+    return [pA.x + dx * t, pA.y + dy * t, zA + (zB - zA) * t];
+  };
+  const dentro = (p: P3): boolean => {
+    const [lo, hi] = limitesZ({ x: p[0], y: p[1] });
+    if (!(Number.isFinite(p[2]) && p[2] >= lo - 1e-7 && p[2] <= hi + 1e-7)) return false;
+    const s = (p[0] - pA.x) * ux + (p[1] - pA.y) * uy;
+    return s >= -1e-7 && s <= lenXY + 1e-7;
+  };
+  const construir = (
+    ativaIni: boolean,
+    ativaFim: boolean,
+    retoIni: number,
+    retoFim: number,
+  ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+    const retIni = ativaIni ? gIni.raio : 0;
+    const retFim = ativaFim ? gFim.raio : 0;
+    if (!(lenXY > retIni + retFim + 1e-6)) return null;
+    const shaft: P3[] = [pontoEmS(retIni), pontoEmS(lenXY - retFim)];
+    return construirBarraComGanchos(shaft, {
+      anguloGraus: 0,
+      raioDobraM: 0,
+      compRetoM: 0,
+      travelInicio: travel,
+      turnInicio: turn,
+      travelFim: travel,
+      turnFim: turn,
+      anguloInicio: ativaIni ? gIni.angulo : 0,
+      anguloFim: ativaFim ? gFim.angulo : 0,
+      raioInicio: gIni.raio,
+      raioFim: gFim.raio,
+      compRetoInicio: retoIni,
+      compRetoFim: retoFim,
+    });
+  };
+  const pediuIni = gIni.angulo > 0;
+  const pediuFim = gFim.angulo > 0;
+  let ativaIni = pediuIni;
+  let ativaFim = pediuFim;
+  let retoIni = gIni.reto;
+  let retoFim = gFim.reto;
+  let encurtou = false;
+  if (ativaIni) {
+    let ok = false;
+    for (let it = 0; it < 8; it++) {
+      const Lh = gIni.reto * (it === 0 ? 1 : 0.5 ** it);
+      const cand = construir(true, false, Lh, 0);
+      if (cand && cand.pontos.every(dentro)) {
+        retoIni = Lh;
+        if (Lh < gIni.reto - 1e-9) encurtou = true;
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) ativaIni = false;
+  }
+  if (ativaFim) {
+    let ok = false;
+    for (let it = 0; it < 8; it++) {
+      const Lh = gFim.reto * (it === 0 ? 1 : 0.5 ** it);
+      const cand = construir(ativaIni, true, retoIni, Lh);
+      if (cand && cand.pontos.every(dentro)) {
+        retoFim = Lh;
+        if (Lh < gFim.reto - 1e-9) encurtou = true;
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) ativaFim = false;
+  }
+  let final: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
+  if (ativaIni || ativaFim) {
+    const cand = construir(ativaIni, ativaFim, retoIni, retoFim);
+    if (cand && cand.pontos.every(dentro)) final = cand;
+    else {
+      ativaIni = false;
+      ativaFim = false;
+    }
+  }
+  if (!final) {
+    if (pediuIni || pediuFim) {
+      avisar(
+        `Elemento ${idElemento}: gancho da malha Ø${regra.bitolaMm}mm não cabe na espessura/segmento; usando barra reta.`,
+      );
+    }
+    return { pontos: reta, ganchos: [] };
+  }
+  if (encurtou) {
+    avisar(
+      `Elemento ${idElemento}: gancho da malha Ø${regra.bitolaMm}mm encurtado para caber na espessura útil.`,
+    );
+  }
+  if ((pediuIni && !ativaIni) || (pediuFim && !ativaFim)) {
+    avisar(
+      `Elemento ${idElemento}: gancho da malha Ø${regra.bitolaMm}mm não cabe na espessura útil; extremidade sem gancho.`,
+    );
+  }
+  return final;
+}
+
+function areaAssinada2D(poly: readonly Vec2[]): number {
+  let a = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i]!;
+    const q = poly[(i + 1) % poly.length]!;
+    a += p.x * q.y - q.x * p.y;
+  }
+  return a / 2;
+}
+
+/** Polígono de offset para dentro (para CCW, normal interna é a esquerda da aresta) por interseção das arestas. */
+function offsetPoligonoInterno(polyCCW: readonly Vec2[], dist: number): Vec2[] | null {
+  const n = polyCCW.length;
+  if (n < 3 || !(dist > 0)) return null;
+  const linhas: Array<{ q: Vec2; u: Vec2 }> = [];
+  for (let i = 0; i < n; i++) {
+    const a = polyCCW[i]!;
+    const b = polyCCW[(i + 1) % n]!;
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const len = Math.hypot(dx, dy);
+    if (!(len > 1e-9)) return null;
+    const u = { x: dx / len, y: dy / len };
+    const nIn = { x: -u.y, y: u.x };
+    linhas.push({ q: { x: a.x + nIn.x * dist, y: a.y + nIn.y * dist }, u });
+  }
+  const out: Vec2[] = [];
+  for (let i = 0; i < n; i++) {
+    const prev = linhas[(i - 1 + n) % n]!;
+    const curr = linhas[i]!;
+    const denom = prev.u.x * curr.u.y - prev.u.y * curr.u.x;
+    if (Math.abs(denom) < 1e-10) {
+      out.push({ x: curr.q.x, y: curr.q.y });
+      continue;
+    }
+    const diff = { x: curr.q.x - prev.q.x, y: curr.q.y - prev.q.y };
+    const t = (diff.x * curr.u.y - diff.y * curr.u.x) / denom;
+    const v = { x: prev.q.x + prev.u.x * t, y: prev.q.y + prev.u.y * t };
+    if (!Number.isFinite(v.x) || !Number.isFinite(v.y)) return null;
+    out.push(v);
+  }
+  if (!(Math.abs(areaAssinada2D(out)) > 1e-12)) return null;
+  for (const v of out) if (!pointInRing(v, polyCCW as Vec2[])) return null;
+  return out;
+}
+
+/** Arredonda cantos convexos do polígono de offset com arcos de raio ~R (cantos reflexos ficam retos). */
+function arredondarLoopPoligonal(polyCCW: readonly Vec2[], R: number): Vec2[] {
+  const n = polyCCW.length;
+  if (n < 3) return polyCCW.map((p) => ({ ...p }));
+  const out: Vec2[] = [];
+  const add = (p: Vec2): void => {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
+    out.push(p);
+  };
+  for (let i = 0; i < n; i++) {
+    const prev = polyCCW[(i - 1 + n) % n]!;
+    const v = polyCCW[i]!;
+    const next = polyCCW[(i + 1) % n]!;
+    let dx1 = v.x - prev.x;
+    let dy1 = v.y - prev.y;
+    let dx2 = next.x - v.x;
+    let dy2 = next.y - v.y;
+    const l1 = Math.hypot(dx1, dy1);
+    const l2 = Math.hypot(dx2, dy2);
+    if (!(l1 > 1e-9 && l2 > 1e-9)) {
+      add(v);
+      continue;
+    }
+    dx1 /= l1;
+    dy1 /= l1;
+    dx2 /= l2;
+    dy2 /= l2;
+    const cross = dx1 * dy2 - dy1 * dx2;
+    const dot = dx1 * dx2 + dy1 * dy2;
+    if (!(R > 1e-9) || !(cross > 1e-9)) {
+      add(v);
+      continue;
+    }
+    const phi = Math.atan2(cross, dot);
+    if (!(phi > 1e-6) || phi > Math.PI - 1e-4) {
+      add(v);
+      continue;
+    }
+    let t = R * Math.tan(phi / 2);
+    const maxT = Math.min(l1, l2) * 0.45;
+    if (t > maxT) t = maxT;
+    if (!(t > 1e-7)) {
+      add(v);
+      continue;
+    }
+    const r = t / Math.tan(phi / 2);
+    const T1 = { x: v.x - dx1 * t, y: v.y - dy1 * t };
+    const T2 = { x: v.x + dx2 * t, y: v.y + dy2 * t };
+    const nLeft = { x: -dy1, y: dx1 };
+    const C = { x: T1.x + nLeft.x * r, y: T1.y + nLeft.y * r };
+    const ang1 = Math.atan2(T1.y - C.y, T1.x - C.x);
+    const segs = Math.max(4, Math.ceil(phi / (Math.PI / 12)));
+    for (let k = 0; k <= segs; k++) {
+      const a = ang1 + (phi * k) / segs;
+      add({ x: C.x + r * Math.cos(a), y: C.y + r * Math.sin(a) });
+    }
+    add(T2);
+  }
+  const limpo = cleanRing(out);
+  return limpo.length >= 3 ? limpo : out;
+}
+
+interface Loop2D {
+  pts: Vec2[];
+  segLen: number[];
+  cum: number[];
+  total: number;
+}
+
+function prepararLoop2D(pts: Vec2[]): Loop2D {
+  const n = pts.length;
+  const segLen: number[] = [];
+  const cum: number[] = [0];
+  let total = 0;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i]!;
+    const b = pts[(i + 1) % n]!;
+    const l = Math.hypot(b.x - a.x, b.y - a.y);
+    segLen.push(l);
+    total += l;
+    cum.push(total);
+  }
+  return { pts, segLen, cum, total };
+}
+
+function localizarLoop(loop: Loop2D, s: number): { i: number; p: Vec2; u: Vec2 } {
+  let sm = ((s % loop.total) + loop.total) % loop.total;
+  if (sm < 0) sm = 0;
+  const n = loop.pts.length;
+  let i = 0;
+  while (i < n - 1 && sm >= loop.cum[i + 1]! - 1e-12) i += 1;
+  const a = loop.pts[i]!;
+  const b = loop.pts[(i + 1) % n]!;
+  const len = loop.segLen[i]!;
+  const t = len > 1e-12 ? clamp((sm - loop.cum[i]!) / len, 0, 1) : 0;
+  const ux = len > 1e-12 ? (b.x - a.x) / len : 1;
+  const uy = len > 1e-12 ? (b.y - a.y) / len : 0;
+  return { i, p: { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }, u: { x: ux, y: uy } };
+}
+
+/** Amostra o trecho [sA, sB] (sB−sA ≤ total) do loop fechado, incluindo todos os vértices intermediários. */
+function amostrarLoop2D(loop: Loop2D, sA: number, sB: number): Vec2[] {
+  const n = loop.pts.length;
+  const out: Vec2[] = [];
+  const add = (p: Vec2): void => {
+    const last = out[out.length - 1];
+    if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
+    out.push(p);
+  };
+  let loc = localizarLoop(loop, sA);
+  add(loc.p);
+  // Posição absoluta do próximo vértice (fim do segmento atual) no referencial não enrolado.
+  let s = sA;
+  const end = sB;
+  const i0 = loc.i;
+  let i = i0;
+  // Distância até o fim do segmento atual a partir de sA (leva em conta o offset dentro do segmento).
+  const smA = ((sA % loop.total) + loop.total) % loop.total;
+  let offsetNoSegmento = smA - loop.cum[i0]!;
+  if (offsetNoSegmento < -1e-9) offsetNoSegmento = 0;
+  let nextAbs = s + Math.max(0, loop.segLen[i0]! - offsetNoSegmento);
+  while (s < end - 1e-10) {
+    if (nextAbs <= end + 1e-10) {
+      s = nextAbs;
+      i = (i + 1) % n;
+      const p = loop.pts[i]!;
+      add(p);
+      nextAbs = s + loop.segLen[i]!;
+    } else {
+      const p = localizarLoop(loop, end).p;
+      add(p);
+      s = end;
+      break;
+    }
+  }
+  if (out.length === 1) add({ ...out[0]! });
+  return out;
+}
+
+/**
+ * Estribo perimetral poligonal fechado (sapata retangular ou `outline` livre): segue o perímetro deslocado para
+ * dentro por `inset = cob + Ø/2`, com cantos convexos arredondados por arcos de raio `R` e fechamento com dois
+ * ganchos (ângulos configuráveis por ponta; 0 = laço fechado sem gancho). Devolve uma única polilinha contínua.
+ */
+function estriboPerimetral2D(
+  polygon: readonly Vec2[],
+  inset: number,
+  R: number,
+  anguloInicio: ArmaduraGanchoAngulo,
+  anguloFim: ArmaduraGanchoAngulo,
+  compRetoInicio: number,
+  compRetoFim: number,
+): { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } | null {
+  const cw = areaAssinada2D(polygon) < 0 ? polygon.slice().reverse() : polygon.slice();
+  const offset = offsetPoligonoInterno(cw, inset);
+  if (!offset) return null;
+  const loopPts = arredondarLoopPoligonal(offset, R);
+  const loop = prepararLoop2D(loopPts);
+  if (!(loop.total > 1e-6)) return null;
+  const fecharLoop = (): Vec2[] => {
+    const pts = loop.pts.map((p) => ({ ...p }));
+    if (pts.length > 0) pts.push({ ...pts[0]! });
+    return pts;
+  };
+  if (!(anguloInicio > 0) && !(anguloFim > 0)) {
+    return { pontos: fecharLoop(), ganchos: [] };
+  }
+  // Ponto de fechamento: meio do maior segmento (preferencialmente uma aresta reta), com tangente CCW.
+  let melhor = 0;
+  for (let i = 1; i < loop.segLen.length; i++) if (loop.segLen[i]! > loop.segLen[melhor]!) melhor = i;
+  const s0 = loop.cum[melhor]! + loop.segLen[melhor]! / 2;
+  const retIni = anguloInicio > 0 ? R : 0;
+  const retFim = anguloFim > 0 ? R : 0;
+  const validar = (qa: Vec2[]): boolean =>
+    qa.every((p) => pontoEmPoligonoComMargem(p, polygon, Math.max(0, inset - 1e-6)));
+  const tentar = (
+    retoI: number,
+    retoF: number,
+  ): { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+    const sIni = s0 + retIni;
+    const sFim = s0 + loop.total - retFim;
+    if (!(sFim - sIni > 1e-6)) return null;
+    const pts2 = amostrarLoop2D(loop, sIni, sFim);
+    if (pts2.length < 2) return null;
+    const shaft: P3[] = pts2.map((p) => [p.x, p.y, 0]);
+    const locIni = localizarLoop(loop, sIni);
+    const locFim = localizarLoop(loop, sFim);
+    const tIni: P3 = [locIni.u.x, locIni.u.y, 0];
+    const tFim: P3 = [locFim.u.x, locFim.u.y, 0];
+    const nIni: P3 = [-locIni.u.y, locIni.u.x, 0];
+    const nFim: P3 = [-locFim.u.y, locFim.u.x, 0];
+    const res = construirBarraComGanchos(shaft, {
+      anguloGraus: 0,
+      raioDobraM: 0,
+      compRetoM: 0,
+      travelInicio: tIni,
+      turnInicio: nIni,
+      travelFim: tFim,
+      turnFim: nFim,
+      anguloInicio,
+      anguloFim,
+      raioInicio: R,
+      raioFim: R,
+      compRetoInicio: retoI,
+      compRetoFim: retoF,
+    });
+    const plano = res.pontos.map((p) => ({ x: p[0], y: p[1] }));
+    if (!validar(plano)) return null;
+    return { pontos: plano, ganchos: res.ganchos };
+  };
+  let resultado = tentar(compRetoInicio, compRetoFim);
+  if (!resultado) {
+    for (let it = 1; it < 8 && !resultado; it++) {
+      const fator = 0.5 ** it;
+      resultado = tentar(compRetoInicio * fator, compRetoFim * fator);
+    }
+  }
+  if (!resultado) return { pontos: fecharLoop(), ganchos: [] };
+  return resultado;
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // Pilar
 // ---------------------------------------------------------------------------------------------------------------------
@@ -1508,9 +1952,8 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
       const faceKey = stay ? 'round' : columnFaceKey(face);
       const camadaInfo = planoLong.get(`${ri}|${faceKey}`) ?? { camada: regra.camada ?? 0, delta: 0 };
       const deltaCamada = camadaInfo.delta;
-      const Rb = anguloGancho(regra.gancho, 0) > 0 ? raioDobraCentroM(regra.bitolaMm, materialOf(regra)) : 0;
-      const ang = anguloGancho(regra.gancho, 0);
-      const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
+      const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0));
+      const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0));
 
       // Dimensões do contorno interno do estribo (centro da barra de estribo) e do retângulo útil da barra longitudinal.
       // O contorno útil é o retângulo erodido pelo estribo + raio da barra: meias dimensões Lx0/Ly0 e raio de canto
@@ -1658,80 +2101,142 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         sink.avisos.push(`Elemento ${col.id}: altura insuficiente para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
       }
+      const alturaGanchoInsuficiente =
+        (gIni.angulo > 0 || gFim.angulo > 0) &&
+        zMax - zMin <= (gIni.angulo > 0 ? gIni.raio : 0) + (gFim.angulo > 0 ? gFim.raio : 0) + 1e-6;
       for (const pt of locais) {
-        const shaftLo = zMin + (ang > 0 ? Rb : 0);
-        const shaftHi = zMax - (ang > 0 ? Rb : 0);
-        if (shaftHi - shaftLo < 1e-6) {
+        if (alturaGanchoInsuficiente) {
           sink.avisos.push(`Elemento ${col.id}: altura insuficiente para gancho do longitudinal; usando barra reta.`);
           pushBar(sink, regra, regra.papel, face, [toWorld(pt, span.z0 + zMin), toWorld(pt, span.z0 + zMax)], { camada: camadaInfo.camada });
           continue;
         }
-        let ptsLocal: P3[] = [
-          [pt.x, pt.y, span.z0 + shaftLo],
-          [pt.x, pt.y, span.z0 + shaftHi],
-        ];
-        let ganchos: ArmaduraGanchoAplicado[] = [];
-        if (ang > 0) {
-          const dirCentroX = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.x : 1;
-          const dirCentroY = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.y : 0;
-          const angRadial = Math.atan2(dirCentroY, dirCentroX);
-          const hdir = norm3([dirCentroX, dirCentroY, 0]);
-          // Limita o gancho à seção interna (cobrimento + raio da barra) e à altura útil.
-          const dentro = (p: P3): boolean => {
-            if (p[2] < span.z0 + cover + rad - 1e-7 || p[2] > span.z0 + span.height - cover - rad + 1e-7) return false;
-            if (stay) return Math.hypot(p[0], p[1]) <= type.width / 2 - cover - rad + 1e-7;
-            return Math.abs(p[0]) <= type.width / 2 - cover - rad + 1e-7 && Math.abs(p[1]) <= type.depth / 2 - cover - rad + 1e-7;
+        const dirCentroX = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.x : 1;
+        const dirCentroY = Math.abs(pt.x) + Math.abs(pt.y) > 1e-9 ? -pt.y : 0;
+        const angRadial = Math.atan2(dirCentroY, dirCentroX);
+        const hdir = norm3([dirCentroX, dirCentroY, 0]);
+        // Limita o gancho à seção interna (cobrimento + raio da barra) e à altura útil.
+        const dentro = (p: P3): boolean => {
+          if (p[2] < span.z0 + cover + rad - 1e-7 || p[2] > span.z0 + span.height - cover - rad + 1e-7) return false;
+          if (stay) return Math.hypot(p[0], p[1]) <= type.width / 2 - cover - rad + 1e-7;
+          return Math.abs(p[0]) <= type.width / 2 - cover - rad + 1e-7 && Math.abs(p[1]) <= type.depth / 2 - cover - rad + 1e-7;
+        };
+        const giros = [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, Math.PI];
+        type CandidatoPilar = { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] };
+        const construirCandidato = (
+          ativaIni: boolean,
+          ativaFim: boolean,
+          turnIni: P3,
+          turnFim: P3,
+          retoIni: number,
+          retoFim: number,
+        ): CandidatoPilar | null => {
+          const shaftLo = zMin + (ativaIni ? gIni.raio : 0);
+          const shaftHi = zMax - (ativaFim ? gFim.raio : 0);
+          if (shaftHi - shaftLo < 1e-6) return null;
+          const shaft: P3[] = [
+            [pt.x, pt.y, span.z0 + shaftLo],
+            [pt.x, pt.y, span.z0 + shaftHi],
+          ];
+          return construirBarraComGanchos(shaft, {
+            anguloGraus: 0,
+            raioDobraM: 0,
+            compRetoM: 0,
+            travelInicio: [0, 0, 1],
+            turnInicio: turnIni,
+            travelFim: [0, 0, 1],
+            turnFim: turnFim,
+            anguloInicio: ativaIni ? gIni.angulo : 0,
+            anguloFim: ativaFim ? gFim.angulo : 0,
+            raioInicio: gIni.raio,
+            raioFim: gFim.raio,
+            compRetoInicio: retoIni,
+            compRetoFim: retoFim,
+          });
+        };
+        // Prefere o gancho radial para dentro; se o trecho reto cheio não couber (ex.: barra no meio da face curta),
+        // tenta a mesma dobra girada no plano da seção antes de encurtar o trecho reto. Cada ponta é escolhida
+        // independentemente (ângulos/trechos retos próprios), mantendo o comportamento radial do legado.
+        const pediuIni = gIni.angulo > 0;
+        const pediuFim = gFim.angulo > 0;
+        let ativaIni = pediuIni;
+        let ativaFim = pediuFim;
+        let turnIni: P3 = hdir;
+        let turnFim: P3 = hdir;
+        let retoIni = gIni.reto;
+        let retoFim = gFim.reto;
+        const escolherPonta = (
+          ponta: 'inicio' | 'fim',
+          g: ReturnType<typeof parametrosGancho>,
+          outraAtiva: boolean,
+          outroTurn: P3,
+          outroReto: number,
+        ): { turn: P3; reto: number } | null => {
+          const ativaIniTeste = ponta === 'inicio' ? true : outraAtiva;
+          const ativaFimTeste = ponta === 'fim' ? true : outraAtiva;
+          const testar = (turn: P3, reto: number): boolean => {
+            const turnIniTeste = ponta === 'inicio' ? turn : outroTurn;
+            const turnFimTeste = ponta === 'fim' ? turn : outroTurn;
+            const retoIniTeste = ponta === 'inicio' ? reto : outroReto;
+            const retoFimTeste = ponta === 'fim' ? reto : outroReto;
+            const cand = construirCandidato(ativaIniTeste, ativaFimTeste, turnIniTeste, turnFimTeste, retoIniTeste, retoFimTeste);
+            return !!cand && cand.pontos.every(dentro);
           };
-          // Prefere o gancho radial para dentro; se o trecho reto cheio não couber (ex.: barra no meio da face curta),
-          // tenta a mesma dobra girada no plano da seção antes de encurtar o trecho reto.
-          let L = hookLen;
-          let ok = false;
-          let tentativa: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
-          for (const giro of [0, Math.PI / 2, -Math.PI / 2, Math.PI / 4, -Math.PI / 4, (3 * Math.PI) / 4, -(3 * Math.PI) / 4, Math.PI]) {
+          for (const giro of giros) {
             const a = angRadial + giro;
             const dirG: P3 = [Math.cos(a), Math.sin(a), 0];
-            const cand = construirBarraComGanchos(ptsLocal, {
-              anguloGraus: ang,
-              raioDobraM: Rb,
-              compRetoM: hookLen,
-              travelInicio: [0, 0, 1],
-              turnInicio: dirG,
-              travelFim: [0, 0, 1],
-              turnFim: dirG,
-            });
-            if (cand.pontos.every(dentro)) {
-              ok = true;
-              tentativa = cand;
-              break;
-            }
+            if (testar(dirG, g.reto)) return { turn: dirG, reto: g.reto };
           }
-          if (!ok) {
-            // Encurta o trecho reto na direção radial até caber no concreto.
-            L = hookLen;
-            for (let it = 0; it < 8; it++) {
-              L *= it === 0 ? 1 : 0.5;
-              const cand = construirBarraComGanchos(ptsLocal, {
-                anguloGraus: ang,
-                raioDobraM: Rb,
-                compRetoM: L,
-                travelInicio: [0, 0, 1],
-                turnInicio: hdir,
-                travelFim: [0, 0, 1],
-                turnFim: hdir,
-              });
-              if (cand.pontos.every(dentro)) {
-                ok = true;
-                tentativa = cand;
-                break;
-              }
-            }
+          for (let it = 0; it < 8; it++) {
+            const Lr = g.reto * (it === 0 ? 1 : 0.5 ** it);
+            if (testar(hdir, Lr)) return { turn: hdir, reto: Lr };
           }
-          if (ok && tentativa) {
-            ptsLocal = tentativa.pontos;
-            ganchos = tentativa.ganchos;
+          return null;
+        };
+        if (ativaIni) {
+          const r = escolherPonta('inicio', gIni, false, hdir, 0);
+          if (r) {
+            turnIni = r.turn;
+            retoIni = r.reto;
           } else {
+            ativaIni = false;
+          }
+        }
+        if (ativaFim) {
+          const r = escolherPonta('fim', gFim, ativaIni, turnIni, retoIni);
+          if (r) {
+            turnFim = r.turn;
+            retoFim = r.reto;
+          } else {
+            ativaFim = false;
+          }
+        }
+        let ptsLocal: P3[] = [
+          [pt.x, pt.y, span.z0 + zMin],
+          [pt.x, pt.y, span.z0 + zMax],
+        ];
+        let ganchos: ArmaduraGanchoAplicado[] = [];
+        let avisouQuedaReta = false;
+        const final = construirCandidato(ativaIni, ativaFim, turnIni, turnFim, retoIni, retoFim);
+        if (final && final.pontos.every(dentro)) {
+          ptsLocal = final.pontos;
+          ganchos = final.ganchos;
+        } else {
+          if (pediuIni || pediuFim) {
+            avisouQuedaReta = true;
             sink.avisos.push(`Elemento ${col.id}: gancho do longitudinal não cabe na seção; usando barra reta.`);
           }
+          ptsLocal = [
+            [pt.x, pt.y, span.z0 + zMin],
+            [pt.x, pt.y, span.z0 + zMax],
+          ];
+          ganchos = [];
+        }
+        if (!avisouQuedaReta && ((pediuIni && !ativaIni) || (pediuFim && !ativaFim))) {
+          sink.avisos.push(
+            ganchos.length === 0
+              ? `Elemento ${col.id}: gancho do longitudinal não cabe na seção; usando barra reta.`
+              : `Elemento ${col.id}: gancho do longitudinal não cabe na seção; extremidade sem gancho.`,
+          );
         }
         if (!pushBar(sink, regra, regra.papel, face, ptsLocal.map(toWorld3), { ganchos, camada: camadaInfo.camada })) return;
       }
@@ -1854,9 +2359,8 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
         sink.avisos.push(`Elemento ${beam.id}: altura insuficiente para longitudinal Ø${regra.bitolaMm}mm com estribo/cobrimento; regra ignorada.`);
         continue;
       }
-      const ang = anguloGancho(regra.gancho, 0);
-      const Rb = ang > 0 ? raioDobraCentroM(regra.bitolaMm, materialOf(regra)) : 0;
-      const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
+      const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0));
+      const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0));
       const folga = (regra.folgaCamadaMm ?? 10) / 1000;
       const radEst = estD / 2;
       const W = width / 2 - enc.estCover - radEst;
@@ -1914,64 +2418,110 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
               conflitos += 1;
               continue;
             }
-            // Eixo da barra (reta ou arco), com margem de cobrimento + raio nas extremidades axiais.
-            const t0 = margemEixo + (ang > 0 ? Rb : 0);
-            const t1 = L - margemEixo - (ang > 0 ? Rb : 0);
-            if (!(t1 > t0 + 1e-9)) {
+            // Eixo da barra (reta ou arco), com margem de cobrimento + raio nas extremidades axiais e retração própria
+            // por ponta quando há gancho (raio de dobra de cada extremidade).
+            const dentro = (p: P3): boolean => p[2] >= span.z0 + cover + rad - 1e-7 && p[2] <= span.z1 - cover - rad + 1e-7;
+            const turn: P3 = [0, 0, face === 'inferior' ? 1 : -1];
+            const construir = (
+              ativaIni: boolean,
+              ativaFim: boolean,
+              retoIni: number,
+              retoFim: number,
+            ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+              const t0 = margemEixo + (ativaIni ? gIni.raio : 0);
+              const t1 = L - margemEixo - (ativaFim ? gFim.raio : 0);
+              if (!(t1 > t0 + 1e-9)) return null;
+              let shaft: P3[];
+              let travelInicio: P3;
+              let travelFim: P3;
+              if (arc) {
+                const pts2 = arcSample(arc, t0, t1, s, 0.01);
+                shaft = pts2.map((p) => [p.x, p.y, z] as P3);
+                const u0 = arcTangentAt(arc, t0);
+                const u1 = arcTangentAt(arc, t1);
+                travelInicio = [u0.x, u0.y, 0];
+                travelFim = [u1.x, u1.y, 0];
+              } else {
+                const f0 = beamFrameAt(beam, t0);
+                const f1 = beamFrameAt(beam, t1);
+                shaft = [
+                  [f0.p.x + f0.n.x * s, f0.p.y + f0.n.y * s, z],
+                  [f1.p.x + f1.n.x * s, f1.p.y + f1.n.y * s, z],
+                ];
+                travelInicio = [f0.u.x, f0.u.y, 0];
+                travelFim = [f1.u.x, f1.u.y, 0];
+              }
+              return construirBarraComGanchos(shaft, {
+                anguloGraus: 0,
+                raioDobraM: 0,
+                compRetoM: 0,
+                travelInicio,
+                turnInicio: turn,
+                travelFim,
+                turnFim: turn,
+                anguloInicio: ativaIni ? gIni.angulo : 0,
+                anguloFim: ativaFim ? gFim.angulo : 0,
+                raioInicio: gIni.raio,
+                raioFim: gFim.raio,
+                compRetoInicio: retoIni,
+                compRetoFim: retoFim,
+              });
+            };
+            const reta = construir(false, false, 0, 0);
+            if (!reta) {
               sink.avisos.push(`Elemento ${beam.id}: comprimento insuficiente para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
               continue;
             }
-            let shaft: P3[];
-            let travelInicio: P3;
-            let travelFim: P3;
-            if (arc) {
-              const pts2 = arcSample(arc, t0, t1, s, 0.01);
-              shaft = pts2.map((p) => [p.x, p.y, z] as P3);
-              const u0 = arcTangentAt(arc, t0);
-              const u1 = arcTangentAt(arc, t1);
-              travelInicio = [u0.x, u0.y, 0];
-              travelFim = [u1.x, u1.y, 0];
-            } else {
-              const f0 = beamFrameAt(beam, t0);
-              const f1 = beamFrameAt(beam, t1);
-              shaft = [
-                [f0.p.x + f0.n.x * s, f0.p.y + f0.n.y * s, z],
-                [f1.p.x + f1.n.x * s, f1.p.y + f1.n.y * s, z],
-              ];
-              travelInicio = [f0.u.x, f0.u.y, 0];
-              travelFim = [f1.u.x, f1.u.y, 0];
-            }
-            let pontos = shaft;
+            const pediuIni = gIni.angulo > 0;
+            const pediuFim = gFim.angulo > 0;
+            let ativaIni = pediuIni;
+            let ativaFim = pediuFim;
+            let retoIni = gIni.reto;
+            let retoFim = gFim.reto;
+            let pontos = reta.pontos;
             let ganchos: ArmaduraGanchoAplicado[] = [];
-            if (ang > 0) {
-              const turn: P3 = [0, 0, face === 'inferior' ? 1 : -1];
-              let Lh = hookLen;
-              const dentro = (p: P3): boolean => p[2] >= span.z0 + cover + rad - 1e-7 && p[2] <= span.z1 - cover - rad + 1e-7;
+            if (ativaIni) {
               let ok = false;
-              let cand: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
               for (let it = 0; it < 8; it++) {
-                const c = construirBarraComGanchos(shaft, {
-                  anguloGraus: ang,
-                  raioDobraM: Rb,
-                  compRetoM: Lh,
-                  travelInicio,
-                  turnInicio: turn,
-                  travelFim,
-                  turnFim: turn,
-                });
-                if (c.pontos.every(dentro)) {
+                const Lh = gIni.reto * (it === 0 ? 1 : 0.5 ** it);
+                const cand = construir(true, false, Lh, 0);
+                if (cand && cand.pontos.every(dentro)) {
+                  retoIni = Lh;
                   ok = true;
-                  cand = c;
                   break;
                 }
-                Lh *= 0.5;
               }
-              if (ok && cand) {
+              if (!ok) ativaIni = false;
+            }
+            if (ativaFim) {
+              let ok = false;
+              for (let it = 0; it < 8; it++) {
+                const Lh = gFim.reto * (it === 0 ? 1 : 0.5 ** it);
+                const cand = construir(ativaIni, true, retoIni, Lh);
+                if (cand && cand.pontos.every(dentro)) {
+                  retoFim = Lh;
+                  ok = true;
+                  break;
+                }
+              }
+              if (!ok) ativaFim = false;
+            }
+            if (ativaIni || ativaFim) {
+              const cand = construir(ativaIni, ativaFim, retoIni, retoFim);
+              if (cand && cand.pontos.every(dentro)) {
                 pontos = cand.pontos;
                 ganchos = cand.ganchos;
               } else {
-                sink.avisos.push(`Elemento ${beam.id}: gancho do longitudinal não cabe na altura da viga; usando barra reta.`);
+                ativaIni = false;
+                ativaFim = false;
               }
+            }
+            if ((pediuIni && !ativaIni) || (pediuFim && !ativaFim)) {
+              sink.avisos.push(
+                ganchos.length === 0
+                  ? `Elemento ${beam.id}: gancho do longitudinal não cabe na altura da viga; usando barra reta.`
+                  : `Elemento ${beam.id}: gancho do longitudinal não cabe na altura da viga; extremidade sem gancho.`,
+              );
             }
             ocupadosViga.push({ s, z, r: rad });
             if (!pushBar(sink, regra, regra.papel, face, pontos, { ganchos, camada: camadaAtual })) return;
@@ -2154,7 +2704,7 @@ function wallTangentAt(w: Pick<Wall, 'a' | 'b' | 'sag'>, arc: Arc | null, t: num
   return { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len };
 }
 
-/** Barra vertical de parede (t/lateral fixos) com ganchos opcionais nas extremidades, dobrando na direção `hdir`. */
+/** Barra vertical de parede (t/lateral fixos) com ganchos opcionais por extremidade, dobrando em `hdir*`. */
 function wallVerticalBar(
   wall: Wall,
   arc: Arc | null,
@@ -2164,10 +2714,14 @@ function wallVerticalBar(
   zLocalLo: number,
   zLocalHi: number,
   regra: ArmaduraDef,
-  ang: number,
-  Rb: number,
-  hookLen: number,
-  hdir: Vec2,
+  angInicio: number,
+  angFim: number,
+  RbInicio: number,
+  RbFim: number,
+  hookLenInicio: number,
+  hookLenFim: number,
+  hdirInicio: Vec2,
+  hdirFim: Vec2,
   tMin: number,
   tMax: number,
 ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } {
@@ -2176,65 +2730,93 @@ function wallVerticalBar(
   const cover = coverM(regra);
   const base = wallPoint(wall, arc, t, lateral);
   const zMinLocal = cover + rad;
-  // limites em z local (relativos a z0)
   const zLimLo = zLocalLo;
   const zLimHi = zLocalHi;
-  let shaft: P3[] = [
+  const reta: P3[] = [
     [base.x, base.y, z0 + zLimLo],
     [base.x, base.y, z0 + zLimHi],
   ];
-  let ganchos: ArmaduraGanchoAplicado[] = [];
-  if (ang > 0 && zLimHi - zLimLo > 2 * Rb + 1e-6) {
-    const turn: P3 = norm3([hdir.x, hdir.y, 0]);
-    let Lh = hookLen;
-    // Valida pontos dentro do plano da parede (t entre tMin/tMax; z entre limites com cobrimento+raio).
-    const dentro = (p: P3): boolean => {
-      if (p[2] < z0 + zMinLocal - 1e-7 || p[2] > z0 + zLimHi + 1e-7 + (ang > 0 ? 0 : 0)) return false;
-      // distância aproximada em t: projeta no eixo da parede
-      const rel = { x: p[0] - wall.a.x, y: p[1] - wall.a.y };
-      const len = dist(wall.a, wall.b) || 1;
-      const ux = (wall.b.x - wall.a.x) / len;
-      const uy = (wall.b.y - wall.a.y) / len;
-      const tt = arc ? t : rel.x * ux + rel.y * uy;
-      return tt >= tMin - 1e-7 && tt <= tMax + 1e-7;
-    };
-    // O eixo vertical útil com gancho perde Rb no topo/base.
-    const shaftLo = zLimLo + Rb;
-    const shaftHi = zLimHi - Rb;
-    if (shaftHi > shaftLo + 1e-6) {
-      shaft = [
-        [base.x, base.y, z0 + shaftLo],
-        [base.x, base.y, z0 + shaftHi],
-      ];
-      let ok = false;
-      let cand: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
-      for (let it = 0; it < 8; it++) {
-        const c = construirBarraComGanchos(shaft, {
-          anguloGraus: ang,
-          raioDobraM: Rb,
-          compRetoM: Lh,
-          travelInicio: [0, 0, 1],
-          turnInicio: turn,
-          travelFim: [0, 0, 1],
-          turnFim: turn,
-        });
-        if (c.pontos.every(dentro)) {
-          ok = true;
-          cand = c;
-          break;
-        }
-        Lh *= 0.5;
-      }
-      if (ok && cand) {
-        shaft = cand.pontos;
-        ganchos = cand.ganchos;
+  const pediuIni = angInicio > 0;
+  const pediuFim = angFim > 0;
+  if (!pediuIni && !pediuFim) return { pontos: reta, ganchos: [] };
+  const turnIni: P3 = norm3([hdirInicio.x, hdirInicio.y, 0]);
+  const turnFim: P3 = norm3([hdirFim.x, hdirFim.y, 0]);
+  const dentro = (p: P3): boolean => {
+    if (p[2] < z0 + zMinLocal - 1e-7 || p[2] > z0 + zLimHi + 1e-7) return false;
+    const rel = { x: p[0] - wall.a.x, y: p[1] - wall.a.y };
+    const len = dist(wall.a, wall.b) || 1;
+    const ux = (wall.b.x - wall.a.x) / len;
+    const uy = (wall.b.y - wall.a.y) / len;
+    const tt = arc ? t : rel.x * ux + rel.y * uy;
+    return tt >= tMin - 1e-7 && tt <= tMax + 1e-7;
+  };
+  const construir = (
+    ativaIni: boolean,
+    ativaFim: boolean,
+    retoIni: number,
+    retoFim: number,
+  ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+    const shaftLo = zLimLo + (ativaIni ? RbInicio : 0);
+    const shaftHi = zLimHi - (ativaFim ? RbFim : 0);
+    if (!(shaftHi > shaftLo + 1e-6)) return null;
+    const shaft: P3[] = [
+      [base.x, base.y, z0 + shaftLo],
+      [base.x, base.y, z0 + shaftHi],
+    ];
+    return construirBarraComGanchos(shaft, {
+      anguloGraus: 0,
+      raioDobraM: 0,
+      compRetoM: 0,
+      travelInicio: [0, 0, 1],
+      turnInicio: turnIni,
+      travelFim: [0, 0, 1],
+      turnFim: turnFim,
+      anguloInicio: ativaIni ? angInicio : 0,
+      anguloFim: ativaFim ? angFim : 0,
+      raioInicio: RbInicio,
+      raioFim: RbFim,
+      compRetoInicio: retoIni,
+      compRetoFim: retoFim,
+    });
+  };
+  let ativaIni = pediuIni;
+  let ativaFim = pediuFim;
+  let retoIni = hookLenInicio;
+  let retoFim = hookLenFim;
+  if (ativaIni) {
+    let ok = false;
+    for (let it = 0; it < 8; it++) {
+      const Lh = hookLenInicio * (it === 0 ? 1 : 0.5 ** it);
+      const c = construir(true, false, Lh, 0);
+      if (c && c.pontos.every(dentro)) {
+        retoIni = Lh;
+        ok = true;
+        break;
       }
     }
+    if (!ok) ativaIni = false;
   }
-  return { pontos: shaft, ganchos };
+  if (ativaFim) {
+    let ok = false;
+    for (let it = 0; it < 8; it++) {
+      const Lh = hookLenFim * (it === 0 ? 1 : 0.5 ** it);
+      const c = construir(ativaIni, true, retoIni, Lh);
+      if (c && c.pontos.every(dentro)) {
+        retoFim = Lh;
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) ativaFim = false;
+  }
+  if (ativaIni || ativaFim) {
+    const c = construir(ativaIni, ativaFim, retoIni, retoFim);
+    if (c && c.pontos.every(dentro)) return c;
+  }
+  return { pontos: reta, ganchos: [] };
 }
 
-/** Barra horizontal de parede (ao longo do eixo t) com ganchos verticais opcionais. */
+/** Barra horizontal de parede (ao longo do eixo t) com ganchos verticais opcionais por extremidade. */
 function wallHorizontalBar(
   wall: Wall,
   arc: Arc | null,
@@ -2244,51 +2826,92 @@ function wallHorizontalBar(
   z: number,
   zLocalLo: number,
   zLocalHi: number,
-  ang: number,
-  Rb: number,
-  hookLen: number,
-  turnSign: 1 | -1,
+  angInicio: number,
+  angFim: number,
+  RbInicio: number,
+  RbFim: number,
+  hookLenInicio: number,
+  hookLenFim: number,
+  turnSignInicio: 1 | -1,
+  turnSignFim: 1 | -1,
   z0: number,
 ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } {
-  const shaftT0 = tLo + (ang > 0 ? Rb : 0);
-  const shaftT1 = tHi - (ang > 0 ? Rb : 0);
-  if (!(shaftT1 > shaftT0 + 1e-6)) {
-    return { pontos: wallHorizontalPoints(wall, arc, tLo, tHi, lateral, z), ganchos: [] };
-  }
-  const shaft = wallHorizontalPoints(wall, arc, shaftT0, shaftT1, lateral, z);
-  let pontos = shaft;
-  const ganchos: ArmaduraGanchoAplicado[] = [];
-  if (ang > 0) {
+  const reta = { pontos: wallHorizontalPoints(wall, arc, tLo, tHi, lateral, z), ganchos: [] as ArmaduraGanchoAplicado[] };
+  const pediuIni = angInicio > 0;
+  const pediuFim = angFim > 0;
+  if (!pediuIni && !pediuFim) return reta;
+  const dentro = (p: P3): boolean => p[2] >= z0 + zLocalLo - 1e-7 && p[2] <= z0 + zLocalHi + 1e-7;
+  const construir = (
+    ativaIni: boolean,
+    ativaFim: boolean,
+    retoIni: number,
+    retoFim: number,
+  ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
+    const shaftT0 = tLo + (ativaIni ? RbInicio : 0);
+    const shaftT1 = tHi - (ativaFim ? RbFim : 0);
+    if (!(shaftT1 > shaftT0 + 1e-6)) return null;
+    const shaft = wallHorizontalPoints(wall, arc, shaftT0, shaftT1, lateral, z);
     const u0 = wallTangentAt(wall, arc, shaftT0);
     const u1 = wallTangentAt(wall, arc, shaftT1);
-    const turn: P3 = [0, 0, turnSign];
-    let Lh = hookLen;
-    const dentro = (p: P3): boolean => p[2] >= z0 + zLocalLo - 1e-7 && p[2] <= z0 + zLocalHi + 1e-7;
+    return construirBarraComGanchos(shaft, {
+      anguloGraus: 0,
+      raioDobraM: 0,
+      compRetoM: 0,
+      travelInicio: [u0.x, u0.y, 0],
+      turnInicio: [0, 0, turnSignInicio],
+      travelFim: [u1.x, u1.y, 0],
+      turnFim: [0, 0, turnSignFim],
+      anguloInicio: ativaIni ? angInicio : 0,
+      anguloFim: ativaFim ? angFim : 0,
+      raioInicio: RbInicio,
+      raioFim: RbFim,
+      compRetoInicio: retoIni,
+      compRetoFim: retoFim,
+    });
+  };
+  let ativaIni = pediuIni;
+  let ativaFim = pediuFim;
+  let retoIni = hookLenInicio;
+  let retoFim = hookLenFim;
+  if (ativaIni) {
     let ok = false;
-    let cand: { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null = null;
     for (let it = 0; it < 8; it++) {
-      const c = construirBarraComGanchos(shaft, {
-        anguloGraus: ang,
-        raioDobraM: Rb,
-        compRetoM: Lh,
-        travelInicio: [u0.x, u0.y, 0],
-        turnInicio: turn,
-        travelFim: [u1.x, u1.y, 0],
-        turnFim: turn,
-      });
-      if (c.pontos.every(dentro)) {
+      const Lh = hookLenInicio * (it === 0 ? 1 : 0.5 ** it);
+      const c = construir(true, false, Lh, 0);
+      if (c && c.pontos.every(dentro)) {
+        retoIni = Lh;
         ok = true;
-        cand = c;
         break;
       }
-      Lh *= 0.5;
     }
-    if (ok && cand) {
-      pontos = cand.pontos;
-      return { pontos, ganchos: cand.ganchos };
-    }
+    if (!ok) ativaIni = false;
   }
-  return { pontos, ganchos };
+  if (ativaFim) {
+    let ok = false;
+    for (let it = 0; it < 8; it++) {
+      const Lh = hookLenFim * (it === 0 ? 1 : 0.5 ** it);
+      const c = construir(ativaIni, true, retoIni, Lh);
+      if (c && c.pontos.every(dentro)) {
+        retoFim = Lh;
+        ok = true;
+        break;
+      }
+    }
+    if (!ok) ativaFim = false;
+  }
+  if (ativaIni || ativaFim) {
+    const c = construir(ativaIni, ativaFim, retoIni, retoFim);
+    if (c && c.pontos.every(dentro)) return c;
+  }
+  return reta;
+}
+
+/** Extensão vertical máxima de um gancho de barra horizontal de parede a partir do eixo da barra. */
+function extensaoVerticalGancho(angulo: number, R: number, reto: number): number {
+  if (!(angulo > 0)) return 0;
+  if (angulo === 180) return 2 * R;
+  if (angulo === 135) return R * (1 + Math.SQRT1_2) + Math.SQRT1_2 * reto;
+  return R + reto;
 }
 
 function generateWall(project: Project, wall: Wall, type: WallType, regras: ArmaduraDef[], sink: Sink): void {
@@ -2311,9 +2934,8 @@ function generateWall(project: Project, wall: Wall, type: WallType, regras: Arma
     if (regra.papel === 'malha') {
       const horizontal = regra.direcao === 'horizontal' || regra.direcao === 'x';
       const sides = wallSides(regra.face, true);
-      const ang = anguloGancho(regra.gancho, 0);
-      const Rb = ang > 0 ? raioDobraCentroM(regra.bitolaMm, materialOf(regra)) : 0;
-      const hookLen = ang > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, ang) : 0;
+      const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0));
+      const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0));
       for (const side of sides) {
         const info = camadas.get(`${ri}:${side.label}`);
         if (!info || !info.valid) {
@@ -2331,11 +2953,27 @@ function generateWall(project: Project, wall: Wall, type: WallType, regras: Arma
         }
         if (horizontal) {
           const estacoesZ = estacoesComZonas(zMin, zMax, regra, 20);
+          const extIni = extensaoVerticalGancho(gIni.angulo, gIni.raio, gIni.reto);
+          const extFim = extensaoVerticalGancho(gFim.angulo, gFim.raio, gFim.reto);
           for (const zLocal of estacoesZ) {
-            // Ganchos em malha horizontal dobram para cima/baixo (dentro do concreto).
-            if (ang > 0) {
-              const sign: 1 | -1 = zLocal + Rb + hookLen <= zMax ? 1 : zLocal - Rb - hookLen >= zMin ? -1 : 1;
-              const res = wallHorizontalBar(wall, arc, tMin, tMax, lateral, z0 + zLocal, zMin, zMax, ang, Rb, hookLen, sign, z0);
+            // Ganchos em malha horizontal dobram para cima/baixo (dentro do concreto), com ângulo por ponta.
+            if (gIni.angulo > 0 || gFim.angulo > 0) {
+              const escolherSinal = (angulo: number, ext: number): 1 | -1 => {
+                if (!(angulo > 0)) return 1;
+                if (zLocal + ext <= zMax + 1e-9) return 1;
+                if (zLocal - ext >= zMin - 1e-9) return -1;
+                return zMax - zLocal >= zLocal - zMin ? 1 : -1;
+              };
+              const signIni = escolherSinal(gIni.angulo, extIni);
+              const signFim = escolherSinal(gFim.angulo, extFim);
+              const res = wallHorizontalBar(
+                wall, arc, tMin, tMax, lateral, z0 + zLocal, zMin, zMax,
+                gIni.angulo, gFim.angulo, gIni.raio, gFim.raio, gIni.reto, gFim.reto,
+                signIni, signFim, z0,
+              );
+              if (res.ganchos.length === 0) {
+                sink.avisos.push(`Elemento ${wall.id}: gancho da malha horizontal não cabe no concreto; usando barra reta.`);
+              }
               if (!pushBar(sink, regra, regra.papel, side.label, res.pontos, { ganchos: res.ganchos, camada: info.camada })) return;
             } else {
               const pts = wallHorizontalPoints(wall, arc, tMin, tMax, lateral, z0 + zLocal);
@@ -2345,19 +2983,28 @@ function generateWall(project: Project, wall: Wall, type: WallType, regras: Arma
         } else {
           const estacoesT = estacoesComZonas(tMin, tMax, regra, 20);
           for (const t of estacoesT) {
-            // Ganchos verticais dobram ao longo do eixo da parede (para dentro, se houver espaço).
+            // Ganchos verticais dobram ao longo do eixo da parede (para dentro, se houver espaço), por ponta.
             const u = wallTangentAt(wall, arc, t);
-            let hdir: Vec2 = { x: u.x, y: u.y };
-            let roomOk = t + Rb + hookLen <= tMax;
-            if (!roomOk) {
-              hdir = { x: -u.x, y: -u.y };
-              roomOk = t - Rb - hookLen >= tMin;
-            }
-            if (ang > 0 && roomOk) {
-              const res = wallVerticalBar(wall, arc, t, lateral, z0, zMin, zMax, regra, ang, Rb, hookLen, hdir, tMin, tMax);
+            const escolherHdir = (g: ReturnType<typeof parametrosGancho>): Vec2 => {
+              if (!(g.angulo > 0)) return { x: u.x, y: u.y };
+              const ext = g.raio + g.reto;
+              if (t + ext <= tMax + 1e-9) return { x: u.x, y: u.y };
+              if (t - ext >= tMin - 1e-9) return { x: -u.x, y: -u.y };
+              return tMax - t >= t - tMin ? { x: u.x, y: u.y } : { x: -u.x, y: -u.y };
+            };
+            if (gIni.angulo > 0 || gFim.angulo > 0) {
+              const hdirIni = escolherHdir(gIni);
+              const hdirFim = escolherHdir(gFim);
+              const res = wallVerticalBar(
+                wall, arc, t, lateral, z0, zMin, zMax, regra,
+                gIni.angulo, gFim.angulo, gIni.raio, gFim.raio, gIni.reto, gFim.reto,
+                hdirIni, hdirFim, tMin, tMax,
+              );
+              if (res.ganchos.length === 0) {
+                sink.avisos.push(`Elemento ${wall.id}: gancho da malha vertical não cabe no comprimento; usando barra reta.`);
+              }
               if (!pushBar(sink, regra, regra.papel, side.label, res.pontos, { ganchos: res.ganchos, camada: info.camada })) return;
             } else {
-              if (ang > 0) sink.avisos.push(`Elemento ${wall.id}: gancho da malha vertical não cabe no comprimento; usando barra reta.`);
               const p = wallPoint(wall, arc, t, lateral);
               const pts: P3[] = [
                 [p.x, p.y, z0 + zMin],
@@ -2603,7 +3250,7 @@ function generateWall(project: Project, wall: Wall, type: WallType, regras: Arma
               roomOk = away > 0 ? t + Rb + hookLen <= tMax : t - Rb - hookLen >= tMin;
             }
             if (roomOk) {
-              const res = wallVerticalBar(wall, arc, t, lateral, z0, zLo, zHi, regra, ang, Rb, hookLen, hdir, tMin, tMax);
+              const res = wallVerticalBar(wall, arc, t, lateral, z0, zLo, zHi, regra, ang, ang, Rb, Rb, hookLen, hookLen, hdir, hdir, tMin, tMax);
               if (!pushBar(sink, regra, regra.papel, side.label, res.pontos, { ganchos: res.ganchos })) return;
             } else {
               const p = wallPoint(wall, arc, t, lateral);
@@ -2629,7 +3276,7 @@ function generateWall(project: Project, wall: Wall, type: WallType, regras: Arma
               roomOk = up > 0 ? z + Rb + hookLen <= zMax : z - Rb - hookLen >= zMin;
             }
             if (roomOk) {
-              const res = wallHorizontalBar(wall, arc, tLo, tHi, lateral, z0 + z, zMin, zMax, ang, Rb, hookLen, up, z0);
+              const res = wallHorizontalBar(wall, arc, tLo, tHi, lateral, z0 + z, zMin, zMax, ang, ang, Rb, Rb, hookLen, hookLen, up, up, z0);
               if (!pushBar(sink, regra, regra.papel, side.label, res.pontos, { ganchos: res.ganchos })) return;
             } else {
               const pts = wallHorizontalPoints(wall, arc, tLo, tHi, lateral, z0 + z);
@@ -2677,6 +3324,9 @@ function generateSurface(
   const topZAt = (pt: Vec2): number => topBase + slabRiseAt(slope, pt);
   const box = boxOf(boundary);
   const camadas = planejarCamadasSuperficie(regras, thickness);
+  const avisarMalha = (texto: string): void => {
+    if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
+  };
 
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
@@ -2713,11 +3363,12 @@ function generateSurface(
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
             const zA = face === 'inferior' ? topZAt(pA) - thickness + info.centerDepth : topZAt(pA) - info.centerDepth;
             const zB = face === 'inferior' ? topZAt(pB) - thickness + info.centerDepth : topZAt(pB) - info.centerDepth;
-            const pts: P3[] = [
-              [pA.x, pA.y, zA],
-              [pB.x, pB.y, zB],
-            ];
-            if (!pushBar(sink, regra, regra.papel, face, pts, { camada: info.camada })) return;
+            const limitesZ = (pt: Vec2): [number, number] => {
+              const topo = topZAt(pt);
+              return [topo - thickness + cover + rad, topo - cover - rad];
+            };
+            const res = barraMalhaHorizontalComGanchos(pA, pB, zA, zB, face, regra, limitesZ, avisarMalha, el.id);
+            if (!pushBar(sink, regra, regra.papel, face, res.pontos, { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
       }
@@ -2752,6 +3403,29 @@ function generateSurface(
 // Sapata
 // ---------------------------------------------------------------------------------------------------------------------
 
+interface FootingEstEnclosure {
+  estD: number;
+  estCover: number;
+  estMaterial: string;
+}
+
+/** Envoltória do estribo perimetral da sapata (`papel: 'estribo'` ou legado `'borda'`), se existir. */
+function footingEstEnclosure(regras: ArmaduraDef[]): FootingEstEnclosure {
+  let estD = 0;
+  let estCover = 0;
+  let estMaterial: string = ARMADURA_PADROES.material;
+  for (const r of regras) {
+    if (r.papel !== 'estribo' && r.papel !== 'borda') continue;
+    const d = r.bitolaMm / 1000;
+    if (d > estD) {
+      estD = d;
+      estMaterial = materialOf(r);
+    }
+    estCover = Math.max(estCover, coverM(r));
+  }
+  return { estD, estCover, estMaterial };
+}
+
 function generateFooting(project: Project, e: Footing, type: FootingType, regras: ArmaduraDef[], sink: Sink): void {
   const polygon = cleanRing(footingPolygon(e, type));
   if (polygon.length < 3) {
@@ -2762,6 +3436,17 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
   const box = boxOf(polygon);
   const thickness = span.thickness;
   const camadas = planejarCamadasSuperficie(regras, thickness);
+  const enc = footingEstEnclosure(regras);
+  const temEstriboPerimetral = enc.estD > 0;
+  /**
+   * Margem em planta para malhas/ganchos/arranques: quando há estribo perimetral, tudo fica por dentro dele,
+   * com centro em `max(cob, cobEst) + Øest + Øbarra/2` da face; sem estribo, vale o `cob + Øbarra/2` antigo.
+   */
+  const margemPlanta = (cob: number, raioBarra: number): number =>
+    temEstriboPerimetral ? Math.max(cob, enc.estCover) + enc.estD + raioBarra : cob + raioBarra;
+  const avisarMalha = (texto: string): void => {
+    if (!sink.avisos.includes(texto)) sink.avisos.push(texto);
+  };
 
   // Base de apoio dos arranques: superfície superior da malha inferior (ou 0 se não houver malha inferior).
   let baseMalhaInferior = 0;
@@ -2784,7 +3469,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
       if (regra.zonas && regra.zonas.length > 0) {
         sink.avisos.push(`Elemento ${e.id}: zonas ignoradas na malha de sapata.`);
       }
-      const margin = cover + rad;
+      const margin = margemPlanta(cover, rad);
       for (const face of faces) {
         const info = camadas.get(`${ri}:${face}`);
         if (!info || !info.valid) {
@@ -2807,7 +3492,9 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
             const z = face === 'superior' ? span.z1 - info.centerDepth : span.z0 + info.centerDepth;
-            if (!pushBar(sink, regra, regra.papel, face, [[pA.x, pA.y, z], [pB.x, pB.y, z]], { camada: info.camada })) return;
+            const limitesZ = (): [number, number] => [span.z0 + cover + rad, span.z1 - cover - rad];
+            const res = barraMalhaHorizontalComGanchos(pA, pB, z, z, face, regra, limitesZ, avisarMalha, e.id);
+            if (!pushBar(sink, regra, regra.papel, face, res.pontos, { camada: info.camada, ganchos: res.ganchos })) return;
           }
         }
       }
@@ -2871,9 +3558,12 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         sink.avisos.push(`Elemento ${e.id}: altura insuficiente para o arranque alcançar o destino (topo do pilar/nível/altura); regra ignorada.`);
         continue;
       }
-      const ang = anguloGancho(regra.gancho, 90);
+      // O pé de 90° é controlado por `gancho` (legado); `ganchoInicio` sobrescreve o pé quando presente.
+      const angPedido = ganchoEfetivo(regra, 'inicio', ARMADURA_PADROES.ganchoBordaGraus);
+      const ang = angPedido > 0 ? 90 : 0;
       const Rb = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
       const hookLen = comprimentoRetoGanchoM(regra.bitolaMm, 90);
+      const margemArranque = margemPlanta(cover, rad);
       const cos = Math.cos(col.rotation);
       const sin = Math.sin(col.rotation);
       let avisouDobra = false;
@@ -2881,7 +3571,7 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
       for (const ptLocal of locais) {
         const wx = col.at.x + ptLocal.x * cos - ptLocal.y * sin;
         const wy = col.at.y + ptLocal.x * sin + ptLocal.y * cos;
-        if (!pontoEmPoligonoComMargem({ x: wx, y: wy }, polygon, cover + rad)) {
+        if (!pontoEmPoligonoComMargem({ x: wx, y: wy }, polygon, margemArranque)) {
           if (!avisouFora) {
             avisouFora = true;
             sink.avisos.push(`Elemento ${e.id}: posição do arranque fora do contorno da sapata com cobrimento; regra ignorada.`);
@@ -2900,8 +3590,8 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         let ganchos: ArmaduraGanchoAplicado[] = [];
         let aplicouDobra = false;
         if (ang > 0) {
-          // Verifica espaço para a dobra de pé para fora dentro da sapata (cobrimento+raio).
-          const margem = cover + rad;
+          // Verifica espaço para a dobra de pé para fora dentro da sapata (margem externa/estribo).
+          const margem = margemArranque;
           const start = { x: wx, y: wy };
           const maxOut = alcanceLivreNoPoligono(start, dirOut, polygon, margem);
           const Lh = Math.min(hookLen, Math.max(0, maxOut - Rb));
@@ -2937,19 +3627,43 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         }
         if (!pushBar(sink, regra, regra.papel, regra.face, pontos, { ganchos })) return;
       }
-    } else if (regra.papel === 'borda') {
+    } else if (regra.papel === 'estribo' || regra.papel === 'borda') {
+      // Estribo perimetral fechado (inclusive legado `borda` em sapata): uma barra contínua por face, laço ao redor
+      // do contorno deslocado por `cob + Ø/2`, cantos arredondados e fechamento com ganchos (padrão 135°; 0 = sem).
+      const rotulo = regra.papel === 'borda' ? 'borda perimetral' : 'estribo perimetral';
       const inset = cover + rad;
       if (!(thickness > 2 * inset + 1e-6)) {
-        sink.avisos.push(`Elemento ${e.id}: espessura insuficiente para borda Ø${regra.bitolaMm}mm; regra ignorada.`);
+        sink.avisos.push(`Elemento ${e.id}: espessura insuficiente para ${rotulo} Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
       }
+      const R = raioDobraCentroM(regra.bitolaMm, materialOf(regra));
+      const angIni = ganchoEfetivo(regra, 'inicio', ARMADURA_PADROES.ganchoEstriboGraus);
+      const angFim = ganchoEfetivo(regra, 'fim', ARMADURA_PADROES.ganchoEstriboGraus);
+      const retoIni = angIni > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, angIni) : 0;
+      const retoFim = angFim > 0 ? comprimentoRetoGanchoM(regra.bitolaMm, angFim) : 0;
       const faces = surfaceFaces(regra.face);
-      const segs = bordaInsetSegments(polygon, polygon, [], inset);
-      for (const [pA, pB] of segs) {
-        for (const face of faces) {
-          const z = face === 'superior' ? span.z1 - inset : span.z0 + inset;
-          if (!pushBar(sink, regra, regra.papel, face, [[pA.x, pA.y, z], [pB.x, pB.y, z]])) return;
+      let avisouFalha = false;
+      let avisouGancho = false;
+      for (const face of faces) {
+        const est = estriboPerimetral2D(polygon, inset, R, angIni, angFim, retoIni, retoFim);
+        if (!est) {
+          if (!avisouFalha) {
+            avisouFalha = true;
+            sink.avisos.push(
+              `Elemento ${e.id}: não foi possível gerar ${rotulo} Ø${regra.bitolaMm}mm no contorno (cobrimento/raio de dobra); regra ignorada.`,
+            );
+          }
+          continue;
         }
+        if ((angIni > 0 || angFim > 0) && est.ganchos.length === 0 && !avisouGancho) {
+          avisouGancho = true;
+          sink.avisos.push(
+            `Elemento ${e.id}: gancho do ${rotulo} Ø${regra.bitolaMm}mm não cabe no contorno; usando laço fechado sem gancho.`,
+          );
+        }
+        const z = face === 'superior' ? span.z1 - inset : span.z0 + inset;
+        const pts: P3[] = est.pontos.map((p) => [p.x, p.y, z]);
+        if (!pushBar(sink, regra, regra.papel, face, pts, { ganchos: est.ganchos })) return;
       }
     } else {
       sink.avisos.push(`Elemento ${e.id}: papel "${regra.papel}" não suportado para sapata.`);

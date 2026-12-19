@@ -15,7 +15,8 @@ também para as vistas 2D; ver a seção "Integração no render 2D"). A prancha
 
 | Arquivo | Conteúdo |
 |---|---|
-| `tipos.ts` | Tipos públicos, constantes (`EPS_PROJECAO_ARMADURA = 1e-4`, `MAX_BARRAS_PROJECAO_ARMADURA = 20_000`), `CORES_PAPEL_ARMADURA`, helpers de cor |
+| `paleta.ts` | Paleta e categorias de cor compartilhadas com o 3D: `CORES_PAPEL_ARMADURA`, `COR_LONGITUDINAL_PILAR = '#2563eb'`, `categoriaCorArmadura`, `corDaCategoriaArmadura`, `corDoPapelArmadura` |
+| `tipos.ts` | Tipos públicos, constantes (`EPS_PROJECAO_ARMADURA = 1e-4`, `MAX_BARRAS_PROJECAO_ARMADURA = 20_000`), reexporta a paleta, `corDaPrimitivaArmadura` (considera `elementoKind`) |
 | `plano.ts` | `PlanoDeVista`, validação/normalização do quadro, projeção de ponto, recorte de segmento, construtores a partir de linha de corte/`SectionView` |
 | `coleta.ts` | `coletarBarrasEstruturais(project, opts)`: filtra elementos estruturais e chama `gerarArmaduraEstrutural` |
 | `projecao.ts` | `projetarBarrasArmadura`, `projetarArmaduras`, `projetarArmadurasDeElementos`, `projetarArmadurasDaVista` |
@@ -44,7 +45,8 @@ import {
 
   // detalhe/zoom, picking e cores
   recortarPrimitivas, primitivaNoPonto,
-  CORES_PAPEL_ARMADURA, PAPEIS_ARMADURA, corDoPapelArmadura, corDaPrimitivaArmadura,
+  CORES_PAPEL_ARMADURA, COR_LONGITUDINAL_PILAR, PAPEIS_ARMADURA,
+  categoriaCorArmadura, corDaCategoriaArmadura, corDaBarraArmadura, corDoPapelArmadura, corDaPrimitivaArmadura,
 
   EPS_PROJECAO_ARMADURA, MAX_BARRAS_PROJECAO_ARMADURA,
   type PlanoDeVista, type PrimitivaArmadura, type ResultadoProjecaoArmaduras,
@@ -125,8 +127,11 @@ Cada primitiva traz `id` determinístico (`${barra.id}:s${segmento}:dot|line`), 
 - **line**: `a: {u,v}`, `b: {u,v}`, `espessuraM = bitolaMm / 1000`.
 
 Tudo em **metros** (escala real); a UI converte para pixels/papel e pode impor largura mínima de papel (ex.: 0,13–0,35 mm)
-a partir de `bitolaMm`. As cores são sugestão: `corDaPrimitivaArmadura(primitiva, mapa?)` usa `CORES_PAPEL_ARMADURA`
-(mesma paleta do 3D) ou o `mapa` papel → cor (`#rrggbb`/nome); o módulo devolve `papel`/`face`/`bitolaMm` para a UI decidir.
+a partir de `bitolaMm`. As cores são sugestão: `corDaPrimitivaArmadura(primitiva, mapa?)` usa
+`CORES_PAPEL_ARMADURA` (mesma paleta do 3D), com o longitudinal de **pilar** (`elementoKind === 'column'`) em azul
+`#2563eb` (`COR_LONGITUDINAL_PILAR`) e o de **viga** (`elementoKind === 'beam'`) ou sem tipo em vermelho `#e11d48`;
+o `mapa` papel → cor (`#rrggbb`/nome) continua sendo override explícito do chamador e vence a categoria. O módulo
+devolve `papel`/`elementoKind`/`face`/`bitolaMm` para a UI decidir.
 
 No resumo cada barra com primitiva conta **uma vez**: se tiver qualquer primitiva visível (mesmo que também tenha
 oculta, ex.: polilinha que cruza o plano) entra em `barrasVisiveis`/`pesoVisivelKg`; senão em
@@ -200,10 +205,12 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
   diâmetro real em tela (`diametroM × zoom`) ficar abaixo de `DIAMETRO_MIN_PX_ARMADURA` (2 px), usa `2 px / zoom` em
   metros; de perto o círculo cresce com a bitola real. `diametroMinPx` sobrescreve o piso em px; `diametroMinMm`
   (legado) é um piso opcional em mm de papel (`DIAMETRO_MIN_ARMADURA_MM`), sem efeito se omitido. A cor vem de
-  `corDaPrimitivaArmadura` (`CORES_PAPEL_ARMADURA` por papel, com override opcional em `SectionArmadurasOptions.cores`).
+  `corDaPrimitivaArmadura` (`CORES_PAPEL_ARMADURA` por papel, com longitudinal de pilar em azul `#2563eb` e de viga
+  em vermelho `#e11d48`, e override opcional em `SectionArmadurasOptions.cores`).
 - **Linhas**: `StrokeOp` de `a` a `b` (já em `(t, z)` da vista), com a **espessura real** no papel
   (`bitolaMm / escala` mm; via `espessuraDePapel`/`papel` o shader e o canvas aplicam o piso de 1 px em tela),
-  cor por papel e `role = "armadura:{papel}"` para depuração/testes. `larguraMinMm` é um piso opcional em mm de papel
+  cor por papel/categoria (longitudinal de pilar azul, de viga vermelho) e `role = "armadura:{papel}"` para
+  depuração/testes. `larguraMinMm` é um piso opcional em mm de papel
   (padrão nenhum; `LARGURA_MIN_ARMADURA_MM = 0.15` só é fallback para bitola inválida/ausente).
 - **Ocultas**: `mostrarOcultas` tem padrão `false`. Quando ligado, primitivas `oculta` saem com `alpha = 0.6`
   (`ALPHA_ARMADURA_OCULTA`), linhas com `dash: [5, 3]` px (`DASH_ARMADURA_OCULTA`) e dots mais transparentes;
@@ -225,7 +232,8 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
    regras de armadura (Estrutura ▸ tipos) e crie/abra um **corte ou elevação** que o atravesse ou veja.
 2. Na aba **Estrutura ▸ Armadura**, clique **Mostrar armaduras** (`sobrepor`) ou **Isolar armaduras** (`isolar`). O
    mesmo store global do 3D alimenta o corte/elevação; alternar o modo redesenha a vista. O HUD no canto inferior
-   esquerdo mostra o modo ativo e a nota `arm_hud_2d`.
+   esquerdo mostra o modo ativo, a nota `arm_hud_2d` e a legenda por categoria de cor (Longitudinal (Pilar) azul vs
+   Longitudinal (Viga) vermelho quando ambos existem, além dos demais papéis).
 3. Com **Isolar**, o desenho normal (paredes, pisos, cotas, textos) some e ficam as barras + contorno tênue. Com
    **Mostrar**, as barras coloridas por papel aparecem sobre o corte; desligar volta ao desenho de sempre.
 4. `mostrarOcultas` não tem botão na UI (padrão `false`); para habilitar, passe `armaduras: { modo, mostrarOcultas: true }`
@@ -271,12 +279,14 @@ O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeç
 
 ## Testes
 
-- Integração 2D no render: `npx vitest run packages/render/src/section/armaduras.test.ts` (11 testes) — `off` idêntico,
-  sobrepor (dots/linhas/cores/posições), elevação, isolar (contorno tênue), `mostrarOcultas` tracejado, `hidden` e
-  categoria oculta, recorte por janela, diâmetro real do dot/piso em px no zoom distante e espessura real das linhas,
-  pilar/viga/parede/laje/piso/sapata no mesmo pipeline, vista segmentada e `sectionPartsOf` opcional.
-- Projeção pura: `npx vitest run packages/render/src/armaduras/projecao.test.ts` (19 testes): pilar (seção horizontal com estribo no
-plano, `mostrarOcultas`, elevação), viga (seção transversal em x=2, elevação), parede (corte horizontal, corte vertical
+- Integração 2D no render: `npx vitest run packages/render/src/section/armaduras.test.ts` (12 testes) — `off` idêntico,
+  sobrepor (dots/linhas/cores/posições), elevação (longitudinal de pilar azul `#2563eb`), isolar (contorno tênue),
+  `mostrarOcultas` tracejado, `hidden` e categoria oculta, recorte por janela, diâmetro real do dot/piso em px no zoom
+  distante e espessura real das linhas, pilar/viga/parede/laje/piso/sapata no mesmo pipeline, DrawList com pilar
+  azul vs viga vermelha, vista segmentada e `sectionPartsOf` opcional.
+- Projeção pura: `npx vitest run packages/render/src/armaduras/projecao.test.ts`: pilar (seção horizontal com estribo no
+plano, `mostrarOcultas`, elevação, longitudinal azul `#2563eb`), viga (seção transversal em x=2, elevação, longitudinal
+vermelha `#e11d48`), parede (corte horizontal, corte vertical
 na face com conector em dot, elevação com conectores em dots, abertura com barras de contorno), laje e piso (corte
 vertical com dots/linha, `mostrarOcultas`, recorte pela janela, profundidade), sapata (malha/arranque/outline e aviso de
 arranque sem pilar), barra multi-segmento gerando dot+linha, plano inválido sem lançar, filtros por nível/hidden/

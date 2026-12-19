@@ -14,6 +14,7 @@ import {
   type SectionView,
 } from '@hestia/model';
 import { LIGHT } from '../plan/types.ts';
+import { COR_LONGITUDINAL_PILAR } from '../armaduras/index.ts';
 import { buildSectionDrawList, type SectionInput } from './build.ts';
 import {
   ALPHA_ARMADURA_OCULTA,
@@ -68,7 +69,17 @@ function entrada(project: Project, view: SectionView, extra: Partial<SectionInpu
   };
 }
 
-const coresDasPrimitivas = ['#e11d48', '#f59e0b', '#10b981', '#8b5cf6', '#3b82f6', '#06b6d4', '#ec4899', '#a3e635'];
+const coresDasPrimitivas = [
+  COR_LONGITUDINAL_PILAR,
+  '#e11d48',
+  '#f59e0b',
+  '#10b981',
+  '#8b5cf6',
+  '#3b82f6',
+  '#06b6d4',
+  '#ec4899',
+  '#a3e635',
+];
 const corArmadura = (c: string): boolean => coresDasPrimitivas.includes(c);
 
 describe('armaduras 2D no corte/elevação (DrawList)', () => {
@@ -115,7 +126,9 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     expect(longitudinal.length).toBe(4);
     expect(estribo.length).toBeGreaterThan(0);
     for (const s of longitudinal) {
-      expect(s.color).toBe('#e11d48');
+      // Longitudinal do pilar (vertical) é azul, distinta do vermelho das vigas.
+      expect(s.color).toBe(COR_LONGITUDINAL_PILAR);
+      expect(s.color).toBe('#2563eb');
       expect(s.widthPx).toBeGreaterThanOrEqual(1);
       expect(s.papel?.escala).toBeGreaterThan(0);
       // Longitudinais verticais do pilar: mesmo t (u) e cota de 0,03125 a 2,96875 (cobrimento 0,025 + raio 0,00625).
@@ -339,6 +352,50 @@ describe('armaduras 2D no corte/elevação (DrawList)', () => {
     expect(papeis.has('malha')).toBe(true);
     expect(papeis.has('arranque')).toBe(true);
     expect(papeis.has('borda')).toBe(true);
+  });
+
+  it('DrawList de elevação usa azul no longitudinal do pilar e vermelho no da viga', () => {
+    const p = createEmptyProject('Pilar e viga armados');
+    p.columnTypes!['ct_conc_20x40'] = { ...p.columnTypes!['ct_conc_20x40']!, armadura: ARMADURA_PILAR };
+    p.beamTypes!['bt_conc_15x40'] = {
+      ...p.beamTypes!['bt_conc_15x40']!,
+      armadura: [
+        { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2 },
+        { papel: 'longitudinal', face: 'superior', bitolaMm: 12.5, quantidade: 2 },
+        { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 },
+      ],
+    };
+    p.elements.c1 = { ...makeColumn({ id: 'c1', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 1, y: 2 }, height: 3 }), order: 1 };
+    p.elements.b1 = {
+      ...makeBeam({ id: 'b1', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, zOffset: 3 }),
+      order: 2,
+    };
+    const view: SectionView = {
+      id: 'sv_pv',
+      name: 'Elevação pilar e viga',
+      kind: 'elevation',
+      a: { x: -5, y: -5 },
+      b: { x: 15, y: -5 },
+      depth: 30,
+    };
+    const section = computeSection(p, sectionLineOf(p, view));
+    const draw = buildSectionDrawList({
+      project: p,
+      view,
+      section,
+      viewport: { cx: 5, cy: 2, zoom: 60, width: 800, height: 600 },
+      theme: LIGHT,
+      dark: false,
+      showGrid: false,
+      armaduras: { modo: 'sobrepor', janela: { uMin: -20, uMax: 20, vMin: -5, vMax: 10 } },
+    });
+    const longs = draw.strokes.filter((s) => s.role === 'armadura:longitudinal');
+    expect(longs.some((s) => s.color === COR_LONGITUDINAL_PILAR)).toBe(true);
+    expect(longs.some((s) => s.color === '#e11d48')).toBe(true);
+    expect(longs.some((s) => s.color === '#2563eb')).toBe(true);
+    // O contorno/desenho normal não usa essas cores de armadura; elas vêm das barras projetadas.
+    const dotsArmadura = draw.fills.filter((f) => f.color === COR_LONGITUDINAL_PILAR || f.color === '#e11d48');
+    for (const f of dotsArmadura) expect(corArmadura(f.color)).toBe(true);
   });
 
   it('vista segmentada: projeta por `planosDaSecaoView` juntando os trechos com u global', () => {

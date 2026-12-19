@@ -23,6 +23,7 @@ import {
   type GeometriaPreviaArmadura,
   type ModoTerminoArranque,
   type NivelPreviaArmadura,
+  type ValorGanchoUI,
 } from './ArmaduraPrevia.tsx';
 import { FamilyHint, FamilySection } from './dialogs/familia/index.ts';
 import './secacaoArmadura.css';
@@ -153,7 +154,7 @@ export const ARMADURA_PRESETS: Record<TipoArmaduraUI, readonly PresetArmadura[]>
       id: 'footing-edge',
       tipo: 'footing',
       labelKey: 'arm_preset_footing_edge',
-      regra: regra({ papel: 'borda', face: 'ambas', bitolaMm: 10 }),
+      regra: regra({ papel: 'estribo', face: 'ambas', bitolaMm: 10 }),
     },
   ],
   wall: [
@@ -356,11 +357,22 @@ export function normalizarRegraParaPapel(
   } else if (!regraAtual.face || !s.faces.includes(regraAtual.face)) {
     out.face = facePadraoPara(tipo, novoPapel, s.faces);
   }
-  if (s.ganchos.length === 0) {
+  const ganchoAceito = s.ganchos.length > 0 || s.ganchosExtremos;
+  const valoresGancho = s.ganchos as readonly string[];
+  if (!ganchoAceito) {
     delete out.gancho;
-  } else if (regraAtual.gancho !== undefined) {
-    const atual = valorGanchoUI(regraAtual.gancho);
-    if (!(s.ganchos as readonly string[]).includes(atual)) delete out.gancho;
+    delete out.ganchoInicio;
+    delete out.ganchoFim;
+  } else {
+    if (out.gancho !== undefined && !valoresGancho.includes(valorGanchoUI(out.gancho))) delete out.gancho;
+    if (s.ganchosExtremos) {
+      for (const campo of ['ganchoInicio', 'ganchoFim'] as const) {
+        if (out[campo] !== undefined && !valoresGancho.includes(valorGanchoUI(out[campo]))) delete out[campo];
+      }
+    } else {
+      delete out.ganchoInicio;
+      delete out.ganchoFim;
+    }
   }
   if (!s.camada) delete out.camada;
   if (!s.folga) delete out.folgaCamadaMm;
@@ -370,6 +382,42 @@ export function normalizarRegraParaPapel(
     delete out.arranqueAlturaM;
   }
   return out;
+}
+
+/**
+ * Valor exibido no seletor de gancho de uma extremidade: usa o campo específico (`ganchoInicio`/`ganchoFim`) quando
+ * presente e cai para o `gancho` legado quando ausente (regras antigas continuam mostrando o gancho herdado).
+ */
+export function valorGanchoExtremoUI(
+  regraAtual: Pick<ArmaduraDef, 'gancho' | 'ganchoInicio' | 'ganchoFim'>,
+  campo: 'ganchoInicio' | 'ganchoFim',
+  permitidos: readonly ValorGanchoUI[] = ['', '0', '90', '135', '180'],
+): { valor: ValorGanchoUI; herdado: ValorGanchoUI | null } {
+  const especifico = regraAtual[campo];
+  if (especifico !== undefined && especifico !== null) {
+    const ui = valorGanchoUI(especifico);
+    return { valor: permitidos.includes(ui) ? ui : '', herdado: null };
+  }
+  if (regraAtual.gancho !== undefined && regraAtual.gancho !== null) {
+    const ui = valorGanchoUI(regraAtual.gancho);
+    if (permitidos.includes(ui)) return { valor: ui, herdado: ui };
+  }
+  return { valor: '', herdado: null };
+}
+
+/** Grava `ganchoInicio`/`ganchoFim` ao mudar uma extremidade ('' remove o campo específico e volta a herdar). */
+export function definirGanchoExtremo(
+  regraAtual: ArmaduraDef,
+  campo: 'ganchoInicio' | 'ganchoFim',
+  v: string,
+): ArmaduraDef {
+  if (v === '') {
+    const copia: ArmaduraDef = { ...regraAtual };
+    delete copia[campo];
+    return copia;
+  }
+  const numero = Number(v);
+  return { ...regraAtual, [campo]: (v === '0' ? 0 : numero) as ArmaduraDef['gancho'] };
 }
 
 /** Define o modo de término do arranque de sapata, limpando campos dos outros modos. */
@@ -418,10 +466,13 @@ export function resumoRegra(
   regraAtual: ArmaduraDef,
   t: (key: keyof Dict, args?: Record<string, string | number>) => string,
   lang: Lang,
+  tipo?: TipoArmaduraUI,
 ): string {
   const partes: string[] = [];
   const papelKey = PAPEL_KEY[regraAtual.papel];
-  const papel = papelKey ? t(papelKey) : String(regraAtual.papel);
+  const papel = tipo === 'footing' && (regraAtual.papel === 'estribo' || regraAtual.papel === 'borda')
+    ? t('arm_papel_estribo_perimetral')
+    : papelKey ? t(papelKey) : String(regraAtual.papel);
   const direcao = regraAtual.direcao ? t(DIRECAO_KEY[regraAtual.direcao] ?? 'arm_nenhuma') : '';
   partes.push(direcao && regraAtual.direcao ? `${papel} ${direcao}` : papel);
   if (typeof regraAtual.bitolaMm === 'number') partes.push(`Ø${fmtValor(regraAtual.bitolaMm, lang)}`);
@@ -452,6 +503,10 @@ interface SecaoArmaduraProps {
 
 const rotuloPapel = (t: (key: keyof Dict) => string, v: string): string =>
   v in PAPEL_KEY ? t(PAPEL_KEY[v as ArmaduraPapel]) : v;
+const rotuloPapelNoTipo = (t: (key: keyof Dict) => string, tipo: TipoArmaduraUI, v: string): string =>
+  tipo === 'footing' && (v === 'estribo' || v === 'borda')
+    ? t('arm_papel_estribo_perimetral')
+    : rotuloPapel(t, v);
 const rotuloDirecao = (t: (key: keyof Dict) => string, v: string): string =>
   v in DIRECAO_KEY ? t(DIRECAO_KEY[v as ArmaduraDirecao]) : v;
 function opcoesDe<T extends string>(
@@ -503,7 +558,7 @@ function CartaoRegra({
   const modo = modoDistribuicao(regraAtual);
   const n = indice + 1;
   const spec = especificacaoPapel(tipo, regraAtual.papel);
-  const papelOpcoes = opcoesDe(PAPEIS_POR_TIPO[tipo], regraAtual.papel, (v) => rotuloPapel(t, v));
+  const papelOpcoes = opcoesDe(PAPEIS_POR_TIPO[tipo], regraAtual.papel, (v) => rotuloPapelNoTipo(t, tipo, v));
   const direcaoFixa = spec.direcoes.length === 1 ? spec.direcoes[0]! : null;
   const direcaoMultipla = spec.direcoes.length > 1;
   const direcaoAtual = direcaoMultipla
@@ -557,6 +612,9 @@ function CartaoRegra({
     const numero = Number(v);
     onUpdate({ ...regraAtual, gancho: (v === '0' ? 0 : numero) as ArmaduraDef['gancho'] });
   };
+  const mudarGanchoExtremo = (campo: 'ganchoInicio' | 'ganchoFim', v: string): void => {
+    onUpdate(definirGanchoExtremo(regraAtual, campo, v));
+  };
 
   const valorDist = modo === 'espacamento' ? (regraAtual.espacamentoCm ?? 15) : (regraAtual.quantidade ?? 4);
   const minDist = modo === 'espacamento' ? ARMADURA_LIMITS.espacamentoMinCm : 1;
@@ -569,7 +627,7 @@ function CartaoRegra({
   };
   const aplicarEspacamento = (v: number): void => onUpdate({ ...regraAtual, espacamentoCm: v });
 
-  const mostraGancho = spec.ganchos.length > 0;
+  const mostraGancho = spec.ganchos.length > 0 || spec.ganchosExtremos;
   const ganchoUI = valorGanchoUI(regraAtual.gancho);
   const ganchoAtual = (spec.ganchos as readonly string[]).includes(ganchoUI) ? ganchoUI : '';
   const soAuto90 = spec.ganchos.length === 2 && spec.ganchos[0] === '' && spec.ganchos[1] === '0';
@@ -577,6 +635,18 @@ function CartaoRegra({
     valor: v,
     rotulo: rotuloGancho(t, v, soAuto90),
   }));
+  const extremosGancho: Array<{ campo: 'ganchoInicio' | 'ganchoFim'; labelKey: keyof Dict }> = tipo === 'column'
+    ? [
+      { campo: 'ganchoFim', labelKey: 'arm_gancho_topo' },
+      { campo: 'ganchoInicio', labelKey: 'arm_gancho_pe' },
+    ]
+    : [
+      { campo: 'ganchoInicio', labelKey: 'arm_gancho_ext_a' },
+      { campo: 'ganchoFim', labelKey: 'arm_gancho_ext_b' },
+    ];
+  const valoresExtremos = Object.fromEntries(
+    extremosGancho.map(({ campo }) => [campo, valorGanchoExtremoUI(regraAtual, campo, spec.ganchos)]),
+  ) as Record<'ganchoInicio' | 'ganchoFim', ReturnType<typeof valorGanchoExtremoUI>>;
   const materialAtual = (regraAtual.material ?? ARMADURA_PADROES.material).trim() || ARMADURA_PADROES.material;
   const materiaisOpcoes = ['CA-50', 'CA-60'];
   if (!materiaisOpcoes.includes(materialAtual)) materiaisOpcoes.push(materialAtual);
@@ -592,7 +662,7 @@ function CartaoRegra({
           onClick={onSelecionar}
         >
           <span className={`arm-card-cor arm-svg-c-${regraAtual.papel}`} aria-hidden="true" />
-          <span className="arm-card-resumo">{resumoRegra(regraAtual, t, lang)}</span>
+          <span className="arm-card-resumo">{resumoRegra(regraAtual, t, lang, tipo)}</span>
           {erros.length > 0 && <span className="arm-card-alerta" aria-hidden="true">!</span>}
         </button>
         <Botao variante="small" disabled={disabled} aria-label={t('arm_remover_regra', { n })} onClick={onRemove}>
@@ -871,18 +941,39 @@ function CartaoRegra({
           <details className="arm-avancado">
             <summary>{t('arm_avancado')}</summary>
             <div className="arm-avancado-corpo">
-              {mostraGancho && (
-                <div className="arm-campo">
-                  <label htmlFor={`${id}-gancho`}>{t('arm_gancho')}</label>
-                  <Lista
-                    id={`${id}-gancho`}
-                    value={ganchoAtual}
-                    opcoes={ganchoOpcoes}
-                    disabled={disabled}
-                    onChange={mudarGancho}
-                  />
-                </div>
-              )}
+              {mostraGancho && spec.ganchosExtremos
+                ? extremosGancho.map(({ campo, labelKey }) => {
+                  const info = valoresExtremos[campo];
+                  return (
+                    <div key={campo} className="arm-campo" data-gancho-campo={campo}>
+                      <label htmlFor={`${id}-${campo === 'ganchoInicio' ? 'gancho-inicio' : 'gancho-fim'}`}>{t(labelKey)}</label>
+                      <Lista
+                        id={`${id}-${campo === 'ganchoInicio' ? 'gancho-inicio' : 'gancho-fim'}`}
+                        value={info.valor}
+                        opcoes={ganchoOpcoes}
+                        disabled={disabled}
+                        onChange={(v) => mudarGanchoExtremo(campo, v)}
+                      />
+                      {info.herdado !== null && (
+                        <span className="arm-dica" data-gancho-herdado={info.herdado}>
+                          {t('arm_gancho_herdado', { v: rotuloGancho(t, info.herdado, soAuto90) })}
+                        </span>
+                      )}
+                    </div>
+                  );
+                })
+                : mostraGancho && (
+                  <div className="arm-campo">
+                    <label htmlFor={`${id}-gancho`}>{t('arm_gancho')}</label>
+                    <Lista
+                      id={`${id}-gancho`}
+                      value={ganchoAtual}
+                      opcoes={ganchoOpcoes}
+                      disabled={disabled}
+                      onChange={mudarGancho}
+                    />
+                  </div>
+                )}
               <div className="arm-campo">
                 <label htmlFor={`${id}-material`}>{t('arm_material')}</label>
                 <Segmentado<string>
@@ -958,7 +1049,7 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
   const errosPorRegra = lista.map((r) => problemasDaRegra(r));
   const temErrosRegra = errosPorRegra.some((e) => e.length > 0);
   const materiais = materiaisDasRegras(lista).join(', ');
-  const resumos = lista.map((r) => resumoRegra(r, t, lang));
+  const resumos = lista.map((r) => resumoRegra(r, t, lang, tipo));
   const papeisOrdem = PAPEIS_POR_TIPO[tipo];
   const papeisPresentes = lista.map((r) => r.papel);
   const ordemGrupos = [...papeisOrdem, ...papeisPresentes.filter((p) => !papeisOrdem.includes(p))];
@@ -1059,7 +1150,7 @@ export function SecaoArmadura({ tipo, regras, onChange, disabled = false, idPref
                 <li key={grupo.papel} className="arm-grupo" data-grupo={grupo.papel}>
                   <div className="arm-grupo-cab">
                     <span className={`arm-grupo-cor arm-svg-c-${grupo.papel}`} aria-hidden="true" />
-                    <span className="arm-grupo-nome">{rotuloPapel(t, grupo.papel)}</span>
+                    <span className="arm-grupo-nome">{rotuloPapelNoTipo(t, tipo, grupo.papel)}</span>
                     <span className="arm-grupo-contagem">{grupo.itens.length}</span>
                   </div>
                   <ul className="arm-grupo-lista">

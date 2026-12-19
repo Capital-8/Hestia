@@ -12,6 +12,7 @@ import {
   CORES_PAPEL_ARMADURA,
   PAPEIS_ARMADURA,
   categoriaCorArmadura,
+  corDaBarraArmadura,
   corDaCategoriaArmadura,
   corDoPapelArmadura,
   elementoKindDaCategoriaCor,
@@ -28,6 +29,7 @@ export {
   CORES_PAPEL_ARMADURA,
   PAPEIS_ARMADURA,
   categoriaCorArmadura,
+  corDaBarraArmadura,
   corDaCategoriaArmadura,
   corDoPapelArmadura,
   elementoKindDaCategoriaCor,
@@ -221,6 +223,8 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
 
 export interface GrupoSegmentosArmadura {
   papel: ArmaduraPapel;
+  /** Categoria de cor (longitudinal de pilar/viga separados; demais = papel). */
+  categoria: CategoriaCorArmadura;
   cor: string;
   /** Pares [a, b] achatados (x,y,z por ponto), prontos para `Float32BufferAttribute`/instâncias. */
   posicoes: number[];
@@ -248,11 +252,12 @@ const bitolaValida = (v: unknown): number =>
 
 /**
  * Converte as polilinhas das barras em segmentos (com bitola por segmento) e vértices de junta, agrupados por
- * papel/cor. Limita o total de segmentos e de juntas (proteção de memória/tempo) e marca `truncado` quando corta.
+ * papel/categoria de cor (longitudinal de pilar azul vs viga vermelha; barras sem tipo mantêm o vermelho padrão).
+ * Limita o total de segmentos e de juntas (proteção de memória/tempo) e marca `truncado` quando corta.
  * Nunca lança: entradas inválidas são ignoradas.
  */
 export function converterBarrasEmSegmentos(
-  barras: readonly ArmaduraBarra[],
+  barras: readonly BarraArmaduraComElemento[],
   maxSegmentos: number = MAX_SEGMENTOS_ARMADURA,
   maxJuntas?: number,
 ): SegmentosArmadura {
@@ -264,7 +269,7 @@ export function converterBarrasEmSegmentos(
     typeof maxJuntas === 'number' && Number.isFinite(maxJuntas) && maxJuntas >= 0
       ? Math.floor(maxJuntas)
       : limite;
-  const porPapel = new Map<ArmaduraPapel, GrupoSegmentosArmadura>();
+  const porCategoria = new Map<CategoriaCorArmadura, GrupoSegmentosArmadura>();
   let totalSegmentos = 0;
   let totalJuntas = 0;
   let truncado = false;
@@ -273,18 +278,20 @@ export function converterBarrasEmSegmentos(
     if (!barra || typeof barra !== 'object' || !Array.isArray(barra.pontos) || barra.pontos.length < 2) continue;
     const papel = barra.papel;
     if (!PAPEIS_ARMADURA.includes(papel)) continue;
-    let grupo = porPapel.get(papel);
+    const categoria = categoriaCorArmadura(papel, barra.elementoKind);
+    let grupo = porCategoria.get(categoria);
     if (!grupo) {
       grupo = {
         papel,
-        cor: corDoPapelArmadura(papel),
+        categoria,
+        cor: corDaCategoriaArmadura(categoria),
         posicoes: [],
         bitolas: [],
         juntas: [],
         bitolasJuntas: [],
         segmentos: 0,
       };
-      porPapel.set(papel, grupo);
+      porCategoria.set(categoria, grupo);
     }
     const bitola = bitolaValida(barra.bitolaMm);
     // Evita esfera duplicada no mesmo vértice compartilhado por segmentos consecutivos da mesma barra.
@@ -316,7 +323,9 @@ export function converterBarrasEmSegmentos(
       adicionarJunta(b);
     }
   }
-  const grupos = PAPEIS_ARMADURA.map((p) => porPapel.get(p)).filter((g): g is GrupoSegmentosArmadura => !!g && g.segmentos > 0);
+  const grupos = CATEGORIAS_COR_ARMADURA.map((c) => porCategoria.get(c)).filter(
+    (g): g is GrupoSegmentosArmadura => !!g && g.segmentos > 0,
+  );
   return { grupos, totalSegmentos, totalJuntas, truncado };
 }
 
@@ -367,6 +376,7 @@ function normalInicial3(t: P3T): P3T {
 
 interface GrupoTuboBuilder {
   papel: ArmaduraPapel;
+  categoria: CategoriaCorArmadura;
   cor: string;
   posicoes: number[];
   normais: number[];
@@ -375,9 +385,10 @@ interface GrupoTuboBuilder {
   barras: number;
 }
 
-const novoGrupoTubo = (papel: ArmaduraPapel): GrupoTuboBuilder => ({
+const novoGrupoTubo = (papel: ArmaduraPapel, categoria: CategoriaCorArmadura): GrupoTuboBuilder => ({
   papel,
-  cor: corDoPapelArmadura(papel),
+  categoria,
+  cor: corDaCategoriaArmadura(categoria),
   posicoes: [],
   normais: [],
   indices: [],
@@ -517,26 +528,37 @@ function adicionarTubo(
 }
 
 interface TubosConstruidos {
-  grupos: Array<{ papel: ArmaduraPapel; cor: string; geometria: THREE.BufferGeometry; barras: number; segmentos: number }>;
+  grupos: Array<{
+    papel: ArmaduraPapel;
+    categoria: CategoriaCorArmadura;
+    cor: string;
+    geometria: THREE.BufferGeometry;
+    barras: number;
+    segmentos: number;
+  }>;
   totalSegmentos: number;
   segmentosDesenhados: number;
   truncado: boolean;
 }
 
-/** Constrói os tubos contínuos por papel (geometria própria por papel) a partir das polilinhas das barras. */
-function construirTubosDasBarras(barras: readonly ArmaduraBarra[], limiteSegmentos: number): TubosConstruidos {
-  const porPapel = new Map<ArmaduraPapel, GrupoTuboBuilder>();
+/**
+ * Constrói os tubos contínuos por papel e categoria de cor (geometria própria por grupo: longitudinal de pilar azul
+ * e de viga vermelho viram malhas/materiais distintos) a partir das polilinhas das barras.
+ */
+function construirTubosDasBarras(barras: readonly BarraArmaduraComElemento[], limiteSegmentos: number): TubosConstruidos {
+  const porCategoria = new Map<CategoriaCorArmadura, GrupoTuboBuilder>();
   let totalSegmentos = 0;
   let segmentosDesenhados = 0;
   let truncado = false;
   if (!Array.isArray(barras)) return { grupos: [], totalSegmentos: 0, segmentosDesenhados: 0, truncado: false };
-  const iniciar = (barra: ArmaduraBarra): GrupoTuboBuilder | null => {
+  const iniciar = (barra: BarraArmaduraComElemento): GrupoTuboBuilder | null => {
     if (!barra || typeof barra !== 'object' || !Array.isArray(barra.pontos) || barra.pontos.length < 2) return null;
     if (!PAPEIS_ARMADURA.includes(barra.papel)) return null;
-    let g = porPapel.get(barra.papel);
+    const categoria = categoriaCorArmadura(barra.papel, barra.elementoKind);
+    let g = porCategoria.get(categoria);
     if (!g) {
-      g = novoGrupoTubo(barra.papel);
-      porPapel.set(barra.papel, g);
+      g = novoGrupoTubo(barra.papel, categoria);
+      porCategoria.set(categoria, g);
     }
     return g;
   };
@@ -583,15 +605,22 @@ function construirTubosDasBarras(barras: readonly ArmaduraBarra[], limiteSegment
     fecharCaminho();
   }
   const grupos: TubosConstruidos['grupos'] = [];
-  for (const papel of PAPEIS_ARMADURA) {
-    const g = porPapel.get(papel);
+  for (const categoria of CATEGORIAS_COR_ARMADURA) {
+    const g = porCategoria.get(categoria);
     if (!g || g.indices.length === 0) continue;
     const geometria = new THREE.BufferGeometry();
     geometria.setAttribute('position', new THREE.Float32BufferAttribute(g.posicoes, 3));
     geometria.setAttribute('normal', new THREE.Float32BufferAttribute(g.normais, 3));
     geometria.setIndex(new THREE.BufferAttribute(new Uint32Array(g.indices), 1));
     geometria.computeBoundingSphere();
-    grupos.push({ papel: g.papel, cor: g.cor, geometria, barras: g.barras, segmentos: g.segmentos });
+    grupos.push({
+      papel: g.papel,
+      categoria: g.categoria,
+      cor: g.cor,
+      geometria,
+      barras: g.barras,
+      segmentos: g.segmentos,
+    });
   }
   return { grupos, totalSegmentos, segmentosDesenhados, truncado };
 }
@@ -611,6 +640,14 @@ export class CamadaArmaduras {
   juntasInstanciadas = 0;
   truncado = false;
   papeisPresentes: ArmaduraPapel[] = [];
+  /** Grupos de cor presentes na camada (malhas/materiais separados por categoria, inclusive pilar × viga). */
+  gruposCor: Array<{
+    categoria: CategoriaCorArmadura;
+    papel: ArmaduraPapel;
+    cor: string;
+    barras: number;
+    segmentos: number;
+  }> = [];
   modo: ModoArmaduras = 'off';
 
   constructor() {
@@ -639,7 +676,9 @@ export class CamadaArmaduras {
         depthWrite: true,
       });
       const malha = new THREE.Mesh(g.geometria, material);
-      malha.name = `armadura:${g.papel}:tubos`;
+      // Nomes legados preservados para categorias iguais ao papel (ex.: `armadura:longitudinal:tubos`);
+      // longitudinal de pilar/viga usa a categoria (`armadura:longitudinal:column:tubos`, `...:beam:tubos`).
+      malha.name = `armadura:${g.categoria}:tubos`;
       malha.renderOrder = ORDEM_ARMADURAS;
       malha.frustumCulled = false;
       malha.matrixAutoUpdate = false;
@@ -647,6 +686,8 @@ export class CamadaArmaduras {
         armaduraOverlay: true,
         semPick: true,
         armaduraPapel: g.papel,
+        armaduraCategoria: g.categoria,
+        armaduraCor: g.cor,
         armaduraPrimitiva: 'tubo',
       };
       this.grupo.add(malha);
@@ -659,7 +700,14 @@ export class CamadaArmaduras {
     this.segmentosInstanciados = construido.segmentosDesenhados;
     this.juntasInstanciadas = 0;
     this.truncado = dados.truncado || construido.truncado;
-    this.papeisPresentes = construido.grupos.map((g) => g.papel);
+    this.papeisPresentes = PAPEIS_ARMADURA.filter((p) => construido.grupos.some((g) => g.papel === p));
+    this.gruposCor = construido.grupos.map((g) => ({
+      categoria: g.categoria,
+      papel: g.papel,
+      cor: g.cor,
+      barras: g.barras,
+      segmentos: g.segmentos,
+    }));
   }
 
   /** Remove e libera todos os objetos/geometrias/materiais (o grupo vazio continua no pai). */
@@ -676,6 +724,7 @@ export class CamadaArmaduras {
     this.juntasInstanciadas = 0;
     this.truncado = false;
     this.papeisPresentes = [];
+    this.gruposCor = [];
     this.modo = 'off';
   }
 

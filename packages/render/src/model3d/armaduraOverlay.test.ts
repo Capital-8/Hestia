@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { resolveLevel } from '@hestia/engine';
 import {
   createEmptyProject,
+  makeBeam,
   makeColumn,
   makeWall,
   pesoAcoKgPorMetro,
@@ -12,6 +13,7 @@ import {
 } from '@hestia/model';
 import {
   CamadaArmaduras,
+  COR_LONGITUDINAL_PILAR,
   CORES_PAPEL_ARMADURA,
   MAX_BARRAS_ARMADURA,
   MAX_SEGMENTOS_SOLIDOS,
@@ -36,6 +38,23 @@ function projetoComPilarArmado(): Project {
   p.elements.c1 = {
     ...makeColumn({ id: 'c1', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 1, y: 2 }, height: 3 }),
     order: 1,
+  };
+  return p;
+}
+
+function projetoComPilarEVigaArmados(): Project {
+  const p = projetoComPilarArmado();
+  p.beamTypes!['bt_conc_15x40'] = {
+    ...p.beamTypes!['bt_conc_15x40']!,
+    armadura: [
+      { papel: 'longitudinal', face: 'inferior', bitolaMm: 16, quantidade: 2 },
+      { papel: 'longitudinal', face: 'superior', bitolaMm: 12.5, quantidade: 2 },
+      { papel: 'estribo', bitolaMm: 8, espacamentoCm: 20 },
+    ],
+  };
+  p.elements.b1 = {
+    ...makeBeam({ id: 'b1', typeId: 'bt_conc_15x40', levelId: 'lv_0', a: { x: 0, y: 0 }, b: { x: 4, y: 0 }, zOffset: 3 }),
+    order: 2,
   };
   return p;
 }
@@ -108,6 +127,28 @@ describe('coleta de armaduras do projeto', () => {
     expect(dados.totalBarras).toBe(3);
     expect(dados.truncado).toBe(true);
     expect(MAX_BARRAS_ARMADURA).toBeGreaterThanOrEqual(20_000);
+  });
+
+  it('anexa elementoKind nas barras e separa grupos de cor: longitudinal de pilar azul vs viga vermelha', () => {
+    const dados = coletarArmadurasDoProjeto(projetoComPilarEVigaArmados());
+    const longPilar = dados.barras.filter((b) => b.papel === 'longitudinal' && b.elementoKind === 'column');
+    const longViga = dados.barras.filter((b) => b.papel === 'longitudinal' && b.elementoKind === 'beam');
+    expect(longPilar.length).toBeGreaterThan(0);
+    expect(longViga.length).toBeGreaterThan(0);
+    // O total por papel continua somando pilar + viga (campo compatível).
+    expect(dados.porPapel.longitudinal?.barras).toBe(longPilar.length + longViga.length);
+    expect(dados.porGrupoCor?.['longitudinal:column']).toMatchObject({
+      papel: 'longitudinal',
+      cor: COR_LONGITUDINAL_PILAR,
+      barras: longPilar.length,
+    });
+    expect(dados.porGrupoCor?.['longitudinal:beam']).toMatchObject({
+      papel: 'longitudinal',
+      cor: CORES_PAPEL_ARMADURA.longitudinal,
+      barras: longViga.length,
+    });
+    expect(dados.porGrupoCor?.['longitudinal:column']?.cor).toBe('#2563eb');
+    expect(dados.porGrupoCor?.['longitudinal:beam']?.cor).toBe('#e11d48');
   });
 });
 
@@ -378,6 +419,48 @@ describe('CamadaArmaduras (Three.js sem WebGL)', () => {
     // O segmento de comprimento zero não gera tubo: só o trecho 0→2 é desenhado.
     expect(camada.segmentosInstanciados).toBe(1);
     expect(malhaDe(camada, 'longitudinal').geometry.getAttribute('position').count).toBe(contarVertices(2));
+  });
+
+  it('separa longitudinal de pilar (azul) e de viga (vermelho) em malhas e materiais distintos', () => {
+    const dados = coletarArmadurasDoProjeto(projetoComPilarEVigaArmados());
+    const camada = new CamadaArmaduras();
+    camada.atualizar(dados);
+    const malhaPorCategoria = (categoria: string): THREE.Mesh => {
+      const malha = camada.grupo.children.find(
+        (o) => (o as THREE.Mesh).isMesh && o.userData.armaduraCategoria === categoria && o.userData.armaduraPrimitiva === 'tubo',
+      ) as THREE.Mesh | undefined;
+      expect(malha, categoria).toBeDefined();
+      return malha!;
+    };
+    const longPilar = malhaPorCategoria('longitudinal:column');
+    const longViga = malhaPorCategoria('longitudinal:beam');
+    expect(longPilar.name).toBe('armadura:longitudinal:column:tubos');
+    expect(longViga.name).toBe('armadura:longitudinal:beam:tubos');
+    expect(longPilar.geometry).not.toBe(longViga.geometry);
+    expect(longPilar.material).not.toBe(longViga.material);
+    const matPilar = longPilar.material as THREE.MeshStandardMaterial;
+    const matViga = longViga.material as THREE.MeshStandardMaterial;
+    expect(matPilar.color.getHexString()).toBe(COR_LONGITUDINAL_PILAR.slice(1));
+    expect(matPilar.color.getHexString()).toBe('2563eb');
+    expect(matViga.color.getHexString()).toBe(CORES_PAPEL_ARMADURA.longitudinal.slice(1));
+    expect(matViga.color.getHexString()).toBe('e11d48');
+    expect(longPilar.userData.armaduraPapel).toBe('longitudinal');
+    expect(longViga.userData.armaduraPapel).toBe('longitudinal');
+    // Campo legado de papéis presentes continua único e ordenado (pilar e viga são ambos longitudinal + estribo).
+    expect(camada.papeisPresentes).toEqual(['longitudinal', 'estribo']);
+    expect(camada.gruposCor).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ categoria: 'longitudinal:column', cor: '#2563eb' }),
+        expect.objectContaining({ categoria: 'longitudinal:beam', cor: '#e11d48' }),
+      ]),
+    );
+    // Barras manuais sem tipo continuam no grupo longitudinal vermelho padrão (sem material compartilhado com o pilar).
+    const manual = new CamadaArmaduras();
+    manual.atualizar(dadosDe([barra('l1', 'longitudinal', [[0, 0, 0], [1, 0, 0]])]));
+    const malhaManual = malhaDe(manual, 'longitudinal');
+    expect(malhaManual.name).toBe('armadura:longitudinal:tubos');
+    expect(malhaManual.userData.armaduraCategoria).toBe('longitudinal');
+    expect((malhaManual.material as THREE.MeshStandardMaterial).color.getHexString()).toBe(CORES_PAPEL_ARMADURA.longitudinal.slice(1));
   });
 
   it('dados nulos ou vazios limpam a camada', () => {

@@ -54,6 +54,9 @@
 .arm-svg-face-g { cursor: pointer; }
 
 .arm-svg-c-longitudinal { --arm-c: var(--danger); }
+/* Na prévia/miniatura de pilar, o longitudinal usa azul para se distinguir do vermelho das vigas. */
+.arm-previa--column .arm-svg-c-longitudinal,
+.arm-previa--column.arm-svg-c-longitudinal { --arm-c: var(--reveal); }
 .arm-svg-c-estribo { --arm-c: var(--warn); }
 .arm-svg-c-malha { --arm-c: var(--ok); }
 .arm-svg-c-conector { --arm-c: var(--accent); }

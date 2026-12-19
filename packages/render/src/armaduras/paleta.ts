@@ -96,14 +96,27 @@ export function corDaCategoriaArmadura(categoria: CategoriaCorArmadura): string 
 /**
  * Cor sugerida para o papel/elemento: override explícito do chamador (mapa por papel) vence; depois o azul do
  * longitudinal de pilar (`elementoKind === 'column'`); depois a paleta padrão; depois cinza seguro.
+ * Aceita `corDoPapelArmadura(papel, mapa?, elementoKind?)` (API 2D) e, por conveniência, o tipo do elemento como
+ * segundo argumento (`corDoPapelArmadura('longitudinal', 'column')`).
  */
 export function corDoPapelArmadura(
   papel: ArmaduraPapel,
-  mapa?: MapaCoresPapelArmadura,
+  mapaOuElemento?: MapaCoresPapelArmadura | TipoElementoArmadura | string,
   elementoKind?: TipoElementoArmadura | string,
 ): string {
+  const mapa = typeof mapaOuElemento === 'string' ? undefined : mapaOuElemento;
+  const kind = typeof mapaOuElemento === 'string' ? mapaOuElemento : elementoKind;
   const override = mapa?.[papel];
   if (override !== undefined) return override;
-  if (papel === 'longitudinal' && elementoKind === 'column') return COR_LONGITUDINAL_PILAR;
+  if (papel === 'longitudinal' && kind === 'column') return COR_LONGITUDINAL_PILAR;
   return CORES_PAPEL_ARMADURA[papel] ?? COR_FALLBACK_ARMADURA;
+}
+
+/** Cor sugerida de uma barra considerando papel e tipo do elemento dono (atalho para `corDoPapelArmadura`). */
+export function corDaBarraArmadura(
+  papel: ArmaduraPapel,
+  elementoKind?: TipoElementoArmadura | string,
+  mapa?: MapaCoresPapelArmadura,
+): string {
+  return corDoPapelArmadura(papel, mapa, elementoKind);
 }

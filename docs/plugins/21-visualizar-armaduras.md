@@ -27,13 +27,16 @@ de plugin nem grava nada no projeto/documento; é só visualização.
   tipo armado: pilar (4 faces `A/B/C/D`, cantos, camadas), viga (camadas explícitas e armadura de pele nas laterais),
   sapata e parede/piso/laje com `estrutural: true` e regras. As polilinhas das barras
   (incluindo dobras/ganchos densificados pelo modelo) viram **tubos sólidos contínuos**: uma `BufferGeometry` por
-  papel (um `Mesh` por papel presente), varrida ao longo do eixo da barra com seção circular de raio real
+  papel e categoria de cor (um `Mesh` por grupo presente: p. ex. longitudinal de pilar e de viga são malhas/materiais
+  separados), varrida ao longo do eixo da barra com seção circular de raio real
   `bitolaMm / 2000` m (diâmetro em mm → raio em metros), 8 lados radiais, normais radiais suaves, transporte paralelo
   do quadro nos vértices e tampas planas nas pontas. Os anéis consecutivos compartilham o vértice da dobra (sem
   esferas de junta): curvas/ganchos ficam contínuos, sem “bolinhas” e sem frestas. O caminho é simplificado só em
   trechos colineares; curvas densificadas permanecem.
-- **Cores por papel** (`CORES_PAPEL_ARMADURA`):
-  - longitudinal `#e11d48`
+- **Cores por papel e tipo de elemento** (`CORES_PAPEL_ARMADURA` + `COR_LONGITUDINAL_PILAR`):
+  - longitudinal de **pilar** (barras verticais) `#2563eb` (azul — `COR_LONGITUDINAL_PILAR`, distingue da viga)
+  - longitudinal de **viga** `#e11d48` (vermelho); longitudinal sem tipo (barra manual/API) mantém `#e11d48`
+  - longitudinal de outro elemento sem categoria própria mantém `#e11d48`
   - estribo `#f59e0b`
   - malha `#10b981`
   - conector `#8b5cf6`
@@ -41,8 +44,13 @@ de plugin nem grava nada no projeto/documento; é só visualização.
   - arranque `#06b6d4`
   - abertura `#ec4899`
   - pele `#a3e635`
-- **Material e profundidade**: `MeshStandardMaterial` iluminado por papel (`roughness: 0.45`, `metalness: 0.35`, leve
-  emissivo da própria cor, opaco), um material por papel, `renderOrder = ORDEM_ARMADURAS` (26). A profundidade é
+- A coleta (`coletarArmadurasDoProjeto`) copia o `elementoKind` do elemento dono em cada barra e agrega também
+  `porGrupoCor` (`longitudinal:column` azul, `longitudinal:beam` vermelho, demais papéis inalterados); os campos
+  legados (`porPapel`, `porBitola`, `totalBarras`, `papeisPresentes`, `truncado`) seguem compatíveis. Helpers de
+  categoria/cor: `categoriaCorArmadura(papel, elementoKind)`, `corDaCategoriaArmadura(categoria)` e
+  `corDoPapelArmadura(papel, mapa?, elementoKind)`.
+- **Material e profundidade**: `MeshStandardMaterial` iluminado por grupo de cor (`roughness: 0.45`,
+  `metalness: 0.35`, leve emissivo da própria cor, opaco), um material por papel/categoria de cor, `renderOrder = ORDEM_ARMADURAS` (26). A profundidade é
   sempre normal (`depthTest: true` + `depthWrite: true`), inclusive em **sobrepor**: as barras ocluem umas às outras
   como sólidos reais (um estribo atrás do longitudinal não aparece através dele). O efeito raio-X vem do
   **preenchimento translúcido do modelo**: em sobrepor o `ModelScene` reduz a opacidade dos materiais de malha do
@@ -53,7 +61,9 @@ de plugin nem grava nada no projeto/documento; é só visualização.
   **isolar** o modelo é ocultado só durante o quadro e as barras ficam com oclusão sólida; a visibilidade do
   modelo/auxiliares é restaurada exatamente ao final do render.
 - **HUD/legenda** no canto inferior esquerdo do 3D: modo atual, total de barras e kg, aviso de truncamento e legenda
-  de cores/papéis presentes com contagem e peso.
+  de cores/categorias presentes com contagem e peso. Quando há pilar e viga armados a legenda separa
+  **Longitudinal (Pilar)** em azul (`#2563eb`) e **Longitudinal (Viga)** em vermelho (`#e11d48`), mantendo os demais
+  papéis; o mesmo modo global vale para cortes/elevações 2D.
 - No **painel de propriedades** do elemento selecionado (pilar, viga, sapata, parede, piso, laje) aparece a linha
   **Armadura** com contagem de barras, peso total e peso por bitola (`Ømm`), lida de `gerarArmaduraEstrutural`. O
   tooltip detalha metros/peso por bitola e avisos de validação.
@@ -78,9 +88,10 @@ de plugin nem grava nada no projeto/documento; é só visualização.
 
 ## Testes
 
-- `packages/render/src/model3d/armaduraOverlay.test.ts` (14 testes) — coleta/limites, conversão barra→segmento com
-  bitola/raio real, camada Three.js sem WebGL (`BufferGeometry` contínua por papel, raio `bitolaMm/2000`, cores,
-  material iluminado, profundidade normal nos dois modos, curva sem esferas, truncamento/degenerados, dispose) e
+- `packages/render/src/model3d/armaduraOverlay.test.ts` — coleta/limites, `elementoKind` e `porGrupoCor`, conversão
+  barra→segmento com bitola/raio real, camada Three.js sem WebGL (`BufferGeometry` contínua por papel/categoria de
+  cor, raio `bitolaMm/2000`, azul `#2563eb` do longitudinal de pilar vs vermelho `#e11d48` da viga em malhas e
+  materiais distintos, barras manuais sem tipo mantêm o vermelho padrão, material iluminado, profundidade normal nos dois modos, curva sem esferas, truncamento/degenerados, dispose) e
   `ModelScene` (preenchimento translúcido em sobrepor/restauração exata, remontagem com modo ativo, isolar ocultando só
   no render e bounds/exportação inalterados).
 - `apps/web/src/editor/armadurasVisiveis.test.ts` — alternância de modos e assinatura.

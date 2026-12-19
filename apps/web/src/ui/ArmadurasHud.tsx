@@ -1,5 +1,11 @@
 import { useMemo, type ReactElement } from 'react';
-import { CORES_PAPEL_ARMADURA, MAX_BARRAS_ARMADURA, PAPEIS_ARMADURA } from '@hestia/render';
+import {
+  CATEGORIAS_COR_ARMADURA,
+  CORES_PAPEL_ARMADURA,
+  MAX_BARRAS_ARMADURA,
+  PAPEIS_ARMADURA,
+  type ResumoGrupoCorArmadura,
+} from '@hestia/render';
 import { useProject } from '../editor/controller.ts';
 import { fmtNum, useT } from '../editor/i18n.ts';
 import { dadosArmadurasDoProjeto } from '../editor/armadurasDoProjeto.ts';
@@ -18,7 +24,28 @@ export function ArmadurasHud(): ReactElement | null {
   // Desligado não paga a coleta das barras (o HUD é montado sempre que a vista 3D está aberta).
   const dados = useMemo(() => (modo === 'off' ? null : dadosArmadurasDoProjeto(p)), [p, modo]);
   if (modo === 'off' || !dados) return null;
-  const papeis = PAPEIS_ARMADURA.filter((papel) => (dados.porPapel[papel]?.barras ?? 0) > 0);
+  const grupos: ResumoGrupoCorArmadura[] = [];
+  if (dados.porGrupoCor) {
+    for (const categoria of CATEGORIAS_COR_ARMADURA) {
+      const g = dados.porGrupoCor[categoria];
+      if (g && g.barras > 0) grupos.push(g);
+    }
+  } else {
+    // Compatibilidade com dados antigos sem `porGrupoCor`: legenda por papel.
+    for (const papel of PAPEIS_ARMADURA) {
+      const r = dados.porPapel[papel];
+      if (r && r.barras > 0) {
+        grupos.push({
+          categoria: papel,
+          papel,
+          cor: CORES_PAPEL_ARMADURA[papel],
+          barras: r.barras,
+          metros: r.metros,
+          pesoKg: r.pesoKg,
+        });
+      }
+    }
+  }
   return (
     <div className="armaduras-hud" data-testid="armaduras-hud" role="status" aria-live="polite" aria-label={t('arm_titulo')}>
       <div className="armaduras-hud-titulo">
@@ -37,19 +64,22 @@ export function ArmadurasHud(): ReactElement | null {
           {dados.truncado && (
             <div className="armaduras-hud-aviso">{t('arm_hud_truncado', { n: MAX_BARRAS_ARMADURA })}</div>
           )}
-          {papeis.length > 0 && (
+          {grupos.length > 0 && (
             <ul className="armaduras-hud-legenda">
-              {papeis.map((papel) => {
-                const r = dados.porPapel[papel]!;
-                return (
-                  <li key={papel}>
-                    <i className="armaduras-hud-cor" style={{ background: CORES_PAPEL_ARMADURA[papel] }} aria-hidden="true" />
-                    <span>{t(`arm_papel_${papel}`)}</span>
-                    <b>{r.barras}</b>
-                    <em>{fmtNum(r.pesoKg, 2, lang)} kg</em>
-                  </li>
-                );
-              })}
+              {grupos.map((g) => (
+                <li key={g.categoria} data-categoria-cor={g.categoria}>
+                  <i className="armaduras-hud-cor" style={{ background: g.cor }} aria-hidden="true" />
+                  <span>
+                    {g.categoria === 'longitudinal:column'
+                      ? `${t('arm_papel_longitudinal')} (${t('tool_column')})`
+                      : g.categoria === 'longitudinal:beam'
+                        ? `${t('arm_papel_longitudinal')} (${t('tool_beam')})`
+                        : t(`arm_papel_${g.papel}`)}
+                  </span>
+                  <b>{g.barras}</b>
+                  <em>{fmtNum(g.pesoKg, 2, lang)} kg</em>
+                </li>
+              ))}
             </ul>
           )}
         </>

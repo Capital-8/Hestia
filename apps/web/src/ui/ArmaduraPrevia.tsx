@@ -39,6 +39,8 @@ export interface EspecArmaduraUI {
   faces: readonly ArmaduraFace[];
   /** Valores de gancho oferecidos (vazio = gancho não se aplica/é ignorado). */
   ganchos: readonly ValorGanchoUI[];
+  /** Quando verdadeiro, oferece ganchos independentes nas duas extremidades (`ganchoInicio`/`ganchoFim`). */
+  ganchosExtremos: boolean;
   camada: boolean;
   folga: boolean;
   distribuicao: boolean;
@@ -50,6 +52,7 @@ const spec = (s: Partial<EspecArmaduraUI>): EspecArmaduraUI => ({
   direcoes: [],
   faces: [],
   ganchos: [],
+  ganchosExtremos: false,
   camada: false,
   folga: false,
   distribuicao: true,
@@ -64,6 +67,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       direcoes: ['vertical'],
       faces: ['A', 'B', 'C', 'D', 'cantos', 'ambas'],
       ganchos: GANCHOS_COMPLETOS,
+      ganchosExtremos: true,
       camada: true,
       folga: true,
     }),
@@ -74,6 +78,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       direcoes: ['axial'],
       faces: ['superior', 'inferior', 'ambas'],
       ganchos: GANCHOS_COMPLETOS,
+      ganchosExtremos: true,
       camada: true,
       folga: true,
     }),
@@ -89,6 +94,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
     malha: spec({
       direcoes: ['x', 'y'],
       faces: ['inferior', 'superior', 'ambas'],
+      ganchos: GANCHOS_COMPLETOS,
       camada: true,
     }),
     arranque: spec({
@@ -96,8 +102,14 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       ganchos: ['', '0'],
       terminoArranque: true,
     }),
+    estribo: spec({
+      faces: ['inferior', 'superior', 'ambas'],
+      ganchos: GANCHOS_COMPLETOS,
+      distribuicao: false,
+    }),
     borda: spec({
       faces: ['inferior', 'superior', 'ambas'],
+      ganchos: GANCHOS_COMPLETOS,
       distribuicao: false,
     }),
   },
@@ -123,11 +135,11 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
     }),
   },
   floor: {
-    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], camada: true }),
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true }),
     borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
   },
   slab: {
-    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], camada: true }),
+    malha: spec({ direcoes: ['x', 'y'], faces: ['inferior', 'superior', 'ambas'], ganchos: GANCHOS_COMPLETOS, camada: true }),
     borda: spec({ faces: ['inferior', 'superior', 'ambas'], distribuicao: false }),
   },
 };
@@ -136,7 +148,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
 export const PAPEIS_POR_TIPO: Record<TipoArmaduraUI, readonly ArmaduraPapel[]> = {
   column: ['longitudinal', 'estribo'],
   beam: ['longitudinal', 'estribo', 'pele'],
-  footing: ['malha', 'arranque', 'borda'],
+  footing: ['malha', 'arranque', 'estribo'],
   wall: ['malha', 'conector', 'borda', 'abertura'],
   floor: ['malha', 'borda'],
   slab: ['malha', 'borda'],
@@ -610,6 +622,63 @@ function ganchoCircular(cx: number, cy: number, r: number, ang: number): ReactEl
       className="arm-svg-gancho"
       data-gancho={ang}
     />
+  );
+}
+
+/**
+ * Marcas de gancho nas duas pontas de uma malha, dobrando para dentro da espessura (`dirY < 0` = para cima; `dirY > 0`
+ * = para baixo). O ângulo real fica em `data-gancho` para os testes e a leitura visual.
+ */
+function marcasGanchoMalha(
+  xa: number,
+  xb: number,
+  y: number,
+  dirY: number,
+  ang: number,
+  classeCor: string,
+): ReactElement | null {
+  if (!(ang > 0)) return null;
+  const d = dirY < 0 ? -1 : 1;
+  const l = 4;
+  const inicio = `M${xa.toFixed(2)} ${y.toFixed(2)} q1 ${(d * 0.6).toFixed(2)} 1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`;
+  const fim = `M${xb.toFixed(2)} ${y.toFixed(2)} q-1 ${(d * 0.6).toFixed(2)} -1 ${(d * 1.6).toFixed(2)} v${d * (l - 1.6)}`;
+  return (
+    <g data-gancho-malha={ang}>
+      <path d={inicio} fill="none" className={`arm-svg-gancho ${classeCor}`} data-gancho={ang} data-gancho-ponta="inicio" />
+      <path d={fim} fill="none" className={`arm-svg-gancho ${classeCor}`} data-gancho={ang} data-gancho-ponta="fim" />
+    </g>
+  );
+}
+
+/** Dois ganchos de fechamento no canto superior direito do laço perimetral (mesmo desenho do estribo retangular). */
+function ganchosFechamentoPerimetral(
+  x0: number,
+  y0: number,
+  x1: number,
+  y1: number,
+  ang: number,
+  classeCor: string,
+): ReactElement | null {
+  if (!(ang > 0)) return null;
+  const dx = Math.min(9, Math.max(3, (x1 - x0) * 0.14));
+  const dy = Math.min(9, Math.max(3, (y1 - y0) * 0.2));
+  return (
+    <>
+      <path
+        d={`M${(x1 - dx).toFixed(2)} ${(y0 + 1).toFixed(2)} l-3 5`}
+        fill="none"
+        className={`arm-svg-gancho ${classeCor}`}
+        data-gancho={ang}
+        data-gancho-fechamento="1"
+      />
+      <path
+        d={`M${(x1 - 1).toFixed(2)} ${(y0 + dy).toFixed(2)} l-5 3`}
+        fill="none"
+        className={`arm-svg-gancho ${classeCor}`}
+        data-gancho={ang}
+        data-gancho-fechamento="2"
+      />
+    </>
   );
 }
 
@@ -1262,6 +1331,8 @@ function FormaSuperficie({
                 const depth = clamp(info.centerDepth, 0.001, fatura / 2);
                 const py = face === 'inferior' ? y + h - depth * scale : y + depth * scale;
                 const margin = Math.max(3, (cover + rad) * scale);
+                const ang = anguloGanchoPreview(r.gancho, 0);
+                const dirY = face === 'inferior' ? -1 : 1;
                 return (
                   <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
                     {dirX ? (
@@ -1272,6 +1343,7 @@ function FormaSuperficie({
                         return <circle key={k} cx={px} cy={py} r={sel ? 2.3 : 1.8} className={classeDot('malha', sel)} />;
                       })
                     )}
+                    {marcasGanchoMalha(x + margin, x + w - margin, py, dirY, ang, 'arm-svg-c-malha')}
                   </g>
                 );
               })}
@@ -1422,6 +1494,8 @@ function FormaSapata({
                 const info = camadas.get(`${i}:${face}`) ?? { camada: r.camada ?? 0, centerDepth: cover + rad };
                 const py = pyFace(face, info.centerDepth);
                 const margin = Math.max(4, (cover + rad) * scale);
+                const ang = anguloGanchoPreview(r.gancho, 0);
+                const dirY = face === 'inferior' ? -1 : 1;
                 return (
                   <g key={face} data-papel="malha" data-face={face} data-camada={info.camada} data-direcao={dirX ? 'x' : 'y'}>
                     {dirX ? (
@@ -1432,6 +1506,7 @@ function FormaSapata({
                         return <circle key={k} cx={px} cy={py} r={sel ? 2.1 : 1.7} className={classeDot('malha', sel)} />;
                       })
                     )}
+                    {marcasGanchoMalha(footX + margin, footX + footW - margin, py, dirY, ang, 'arm-svg-c-malha')}
                   </g>
                 );
               })}
@@ -1505,20 +1580,60 @@ function FormaSapata({
             </g>
           );
         }
-        if (r.papel === 'borda') {
+        if (r.papel === 'estribo' || r.papel === 'borda') {
           const faces = surfaceFacesPreview(r.face);
-          const margin = Math.max(4, (cover + rad) * scale);
+          const ang = anguloGanchoPreview(r.gancho, ARMADURA_PADROES.ganchoEstriboGraus);
+          // Laço fechado por face, no offset mais externo: fica por fora das malhas/ganchos/arranques.
+          let minMargemMalha = Infinity;
+          let minProfMalhaPx = Infinity;
+          for (let riMalha = 0; riMalha < regras.length; riMalha++) {
+            const rm = regras[riMalha]!;
+            if (rm.papel !== 'malha') continue;
+            minMargemMalha = Math.min(minMargemMalha, Math.max(4, (coverM(rm) + bitolaM(rm) / 2) * scale));
+            for (const f of surfaceFacesPreview(rm.face)) {
+              const infoM = camadas.get(`${riMalha}:${f}`);
+              if (infoM) minProfMalhaPx = Math.min(minProfMalhaPx, infoM.centerDepth * scale);
+            }
+          }
+          const insetNatural = Math.max(1.5, (cover + rad) * scale - 1.5);
+          const insetBaseX = Number.isFinite(minMargemMalha)
+            ? Math.min(insetNatural, Math.max(1.2, minMargemMalha - 1.5))
+            : insetNatural;
+          const insetBaseY = Number.isFinite(minProfMalhaPx)
+            ? Math.min(insetNatural, Math.max(1.2, minProfMalhaPx - 1.5))
+            : insetNatural;
+          const maxInsetX = Math.max(0, footW / 2 - 4);
+          const maxInsetY = Math.max(0, footH / 2 - 3);
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
               {faces.map((face, fi) => {
-                const py = pyFace(face, cover + rad + fi * 0.002);
+                const extra = fi * 1.5;
+                const ix = Math.min(maxInsetX, Math.max(1.2, insetBaseX - extra));
+                const iy = Math.min(maxInsetY, Math.max(1.2, insetBaseY - extra));
+                const x0 = footX + ix;
+                const x1 = footX + footW - ix;
+                const y0 = footY + iy;
+                const y1 = footBottom - iy;
+                if (!(x1 > x0 && y1 > y0)) return null;
                 return (
-                  <g key={face} data-papel="borda" data-face={face}>
-                    <path
-                      d={`M${footX + margin} ${py} H${footX + footW - margin} M${footX + margin} ${py} v${face === 'inferior' ? -4 : 4} M${footX + footW - margin} ${py} v${face === 'inferior' ? -4 : 4}`}
-                      fill="none"
-                      className={classeLinha('borda', sel, 'arm-svg-borda')}
+                  <g
+                    key={face}
+                    data-papel={r.papel}
+                    data-face={face}
+                    data-indice={i}
+                    data-estribo="perimetral"
+                    data-laco="fechado"
+                    data-ganchos={ang > 0 ? 2 : 0}
+                  >
+                    <rect
+                      x={x0}
+                      y={y0}
+                      width={x1 - x0}
+                      height={y1 - y0}
+                      rx={Math.min(4, (x1 - x0) / 2, (y1 - y0) / 2)}
+                      className={classeLinha('estribo', sel, 'arm-svg-estribo')}
                     />
+                    {ganchosFechamentoPerimetral(x0, y0, x1, y1, ang, 'arm-svg-c-estribo')}
                   </g>
                 );
               })}
@@ -1563,7 +1678,7 @@ export function ArmaduraPrevia({
   const camadasVisiveis = ativa && camadaVisivel && onCamada ? [0, 1, 2, 3] : [];
   const forma = geometria?.shape === 'round' ? 'round' : geometria ? 'real' : 'fallback';
   return (
-    <div className="arm-previa">
+    <div className={`arm-previa${tipo === 'column' ? ' arm-previa--column' : ''}`}>
       <div className="arm-previa-topo">
         <span className="arm-previa-titulo">{t('arm_previa')}</span>
         <span className="arm-previa-dica">{t('arm_previa_dica')}</span>
@@ -1638,7 +1753,7 @@ export function ArmaduraPrevia({
 /** Miniatura pequena usada nos cartões de modelos prontos. */
 export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: ArmaduraDef }): ReactElement {
   const papel = regra.papel;
-  const classes = `arm-mini arm-svg-c-${papel}`;
+  const classes = `arm-mini arm-svg-c-${papel}${tipo === 'column' ? ' arm-previa--column' : ''}`;
   const corpo = (() => {
     if (tipo === 'column') {
       return (
@@ -1722,9 +1837,9 @@ export function MiniaturaPreset({ tipo, regra }: { tipo: TipoArmaduraUI; regra: 
               <path d="M20 7 V27 H17" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
               <path d="M24 7 V27 H27" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
             </>
-          ) : papel === 'borda' ? (
+          ) : papel === 'estribo' || papel === 'borda' ? (
             <>
-              <path d="M9 21 H35 M9 25 H35" fill="none" className={`arm-svg-line arm-svg-c-${papel}`} />
+              <rect x={8} y={20} width={28} height={7} rx={1.5} fill="none" className="arm-svg-line arm-svg-c-estribo" />
             </>
           ) : (
             <>

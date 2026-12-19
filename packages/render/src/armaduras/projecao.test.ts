@@ -15,7 +15,10 @@ import {
   type SectionView,
 } from '@hestia/model';
 import {
+  COR_LONGITUDINAL_PILAR,
   CORES_PAPEL_ARMADURA,
+  categoriaCorArmadura,
+  corDaCategoriaArmadura,
   corDaPrimitivaArmadura,
   corDoPapelArmadura,
   planoDaLinhaDeCorte,
@@ -77,6 +80,8 @@ describe('pilar na projeção 2D', () => {
     expect(cy).toBeCloseTo(0.157894291, 9);
     for (const d of r.dots) {
       expect(d).toMatchObject({ tipo: 'dot', papel: 'longitudinal', bitolaMm: 12.5, estado: 'visivel', tracejada: false, motivo: 'corte', elementoId: 'c1' });
+      expect(d.elementoKind).toBe('column');
+      expect(corDaPrimitivaArmadura(d)).toBe(COR_LONGITUDINAL_PILAR);
       expect(d.diametroM).toBeCloseTo(0.0125, 12);
       expect(d.profundidadeM).toBeCloseTo(0, 12);
       expect(Math.abs(d.u)).toBeCloseTo(cx, 9);
@@ -242,6 +247,8 @@ describe('viga na projeção 2D', () => {
     expect(sup).toHaveLength(2);
     for (const d of inf) {
       expect(d).toMatchObject({ papel: 'longitudinal', estado: 'visivel', motivo: 'corte' });
+      expect(d.elementoKind).toBe('beam');
+      expect(corDaPrimitivaArmadura(d)).toBe('#e11d48');
       expect(d.v).toBeCloseTo(zInf, 9);
       expect(Math.abs(d.u)).toBeCloseTo(sInf, 8);
       expect(d.v).toBeCloseTo(-0.359, 9);
@@ -853,12 +860,29 @@ describe('plano, SectionView, cores e picking', () => {
     expect(rSeg.avisos.join(' ')).toContain('segmentada');
   });
 
-  it('cores por papel têm paleta e override seguro', () => {
+  it('cores por papel têm paleta e override seguro; longitudinal de pilar é azul e de viga vermelho', () => {
     expect(CORES_PAPEL_ARMADURA.longitudinal).toBe('#e11d48');
+    expect(COR_LONGITUDINAL_PILAR).toBe('#2563eb');
     expect(corDoPapelArmadura('estribo')).toBe('#f59e0b');
     expect(corDoPapelArmadura('malha', { malha: 'tomate' })).toBe('tomate');
     expect(corDaPrimitivaArmadura({ papel: 'conector' })).toBe('#8b5cf6');
     expect(corDoPapelArmadura('desconhecido' as never)).toBe('#94a3b8');
+    // Pilar azul vs viga vermelha; sem `elementoKind` mantém o vermelho padrão (compatibilidade).
+    expect(corDoPapelArmadura('longitudinal', undefined, 'column')).toBe('#2563eb');
+    expect(corDoPapelArmadura('longitudinal', 'column')).toBe('#2563eb');
+    expect(corDoPapelArmadura('longitudinal', undefined, 'beam')).toBe('#e11d48');
+    expect(corDoPapelArmadura('longitudinal')).toBe('#e11d48');
+    expect(corDaPrimitivaArmadura({ papel: 'longitudinal', elementoKind: 'column' })).toBe('#2563eb');
+    expect(corDaPrimitivaArmadura({ papel: 'longitudinal', elementoKind: 'beam' })).toBe('#e11d48');
+    expect(corDaPrimitivaArmadura({ papel: 'longitudinal' })).toBe('#e11d48');
+    // Override explícito do chamador continua vencendo a distinção de elemento.
+    expect(corDaPrimitivaArmadura({ papel: 'longitudinal', elementoKind: 'column' }, { longitudinal: 'tomate' })).toBe('tomate');
+    expect(categoriaCorArmadura('longitudinal', 'column')).toBe('longitudinal:column');
+    expect(categoriaCorArmadura('longitudinal', 'beam')).toBe('longitudinal:beam');
+    expect(categoriaCorArmadura('longitudinal')).toBe('longitudinal');
+    expect(categoriaCorArmadura('estribo', 'beam')).toBe('estribo');
+    expect(corDaCategoriaArmadura('longitudinal:column')).toBe('#2563eb');
+    expect(corDaCategoriaArmadura('longitudinal:beam')).toBe('#e11d48');
   });
 
   it('picking e recorte de detalhe usam metros e respeitam ocultas/tolerância', () => {

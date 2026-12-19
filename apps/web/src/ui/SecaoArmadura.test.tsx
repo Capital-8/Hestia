@@ -8,7 +8,7 @@ import {
   type ArmaduraDef,
   type ColumnType,
 } from '@hestia/model';
-import { t } from '../editor/i18n.ts';
+import { I18N, t } from '../editor/i18n.ts';
 import {
   SecaoArmadura,
   adicionarPreset,
@@ -16,6 +16,7 @@ import {
   alternarModoDistribuicao,
   atualizarRegra,
   comArmadura,
+  definirGanchoExtremo,
   definirModoDistribuicao,
   materiaisDasRegras,
   modoDistribuicao,
@@ -27,9 +28,10 @@ import {
   substituirRegra,
   definirModoTerminoArranque,
   normalizarRegraParaPapel,
+  valorGanchoExtremoUI,
   type TipoArmaduraUI,
 } from './SecaoArmadura.tsx';
-import { facesDaRegra, modoTerminoArranque } from './ArmaduraPrevia.tsx';
+import { PAPEIS_POR_TIPO, especificacaoPapel, facesDaRegra, modoTerminoArranque } from './ArmaduraPrevia.tsx';
 
 const TIPOS: readonly TipoArmaduraUI[] = ['column', 'beam', 'footing', 'wall', 'floor', 'slab'];
 
@@ -88,10 +90,29 @@ describe('SecaoArmadura: modelos prontos', () => {
     expect(footing[2]!.regra).toMatchObject({ papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
     expect(footing[3]!.regra).toMatchObject({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 10, espacamentoCm: 15 });
     expect(footing[4]!.regra).toMatchObject({ papel: 'arranque', direcao: 'vertical', bitolaMm: 12.5, quantidade: 4 });
-    expect(footing[5]!.regra).toMatchObject({ papel: 'borda', face: 'ambas', bitolaMm: 10 });
+    expect(footing[5]!.regra).toMatchObject({ papel: 'estribo', face: 'ambas', bitolaMm: 10 });
     expect(footing[5]!.regra).not.toHaveProperty('direcao');
     expect(footing[5]!.regra).not.toHaveProperty('quantidade');
     expect(footing[5]!.regra).not.toHaveProperty('espacamentoCm');
+    expect(t('pt', 'arm_preset_footing_edge')).toBe('Estribo perimetral');
+    expect(PAPEIS_POR_TIPO.footing).toEqual(['malha', 'arranque', 'estribo']);
+  });
+
+  it('especificações da sapata: estribo perimetral e borda legado equivalentes, malha com ganchos', () => {
+    const estribo = especificacaoPapel('footing', 'estribo');
+    expect(estribo).toMatchObject({
+      faces: ['inferior', 'superior', 'ambas'],
+      ganchos: ['', '0', '90', '135', '180'],
+      distribuicao: false,
+      camada: false,
+      folga: false,
+      direcoes: [],
+    });
+    expect(especificacaoPapel('footing', 'borda')).toEqual(estribo);
+    expect(especificacaoPapel('footing', 'malha').ganchos).toEqual(['', '0', '90', '135', '180']);
+    expect(especificacaoPapel('footing', 'arranque').ganchos).toEqual(['', '0']);
+    expect(especificacaoPapel('floor', 'malha').ganchos).toEqual(['', '0', '90', '135', '180']);
+    expect(especificacaoPapel('slab', 'malha').ganchos).toEqual(['', '0', '90', '135', '180']);
   });
 
   it('aplicar preset gera regra válida e independente do modelo', () => {
@@ -381,17 +402,52 @@ describe('SecaoArmadura: agrupamento por papel', () => {
 });
 
 describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
-  it('pilar longitudinal: direção fixa vertical, faces A/B/C/D/cantos/perímetro, camada/folga/gancho e distribuição', () => {
+  it('pilar longitudinal: direção fixa vertical, faces A/B/C/D/cantos/perímetro, camada/folga e ganchos topo/pé', () => {
     const html = renderArm('column', [regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', quantidade: 4, bitolaMm: 12.5 })]);
     expect(contem(html, 'data-direcao-fixa="vertical"')).toBe(true);
     expect(contem(html, 'id="ctx-0-direcao"')).toBe(false);
     expect(contem(html, 'id="ctx-0-face"')).toBe(true);
     expect(opcoesDeSelect(html, 'ctx-0-face')).toEqual(['A', 'B', 'C', 'D', 'cantos', 'ambas']);
     expect(textosDeSelect(html, 'ctx-0-face')).toContain(t('pt', 'arm_face_ambas_perimetro'));
-    expect(contem(html, 'id="ctx-0-gancho"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(html, 'id="ctx-0-gancho-fim"')).toBe(true);
+    expect(contem(html, 'id="ctx-0-gancho-inicio"')).toBe(true);
+    expect(opcoesDeSelect(html, 'ctx-0-gancho-fim')).toEqual(['', '0', '90', '135', '180']);
+    expect(opcoesDeSelect(html, 'ctx-0-gancho-inicio')).toEqual(['', '0', '90', '135', '180']);
+    expect(contem(html, t('pt', 'arm_gancho_topo'))).toBe(true);
+    expect(contem(html, t('pt', 'arm_gancho_pe'))).toBe(true);
     expect(contem(html, 'id="ctx-0-camada"')).toBe(true);
     expect(contem(html, 'id="ctx-0-folga"')).toBe(true);
     expect(contem(html, 'id="ctx-0-modo"')).toBe(true);
+  });
+
+  it('pilar longitudinal: fallback visual ao gancho legado e gravação por extremidade', () => {
+    const legado = regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', quantidade: 4, gancho: 90 });
+    const html = renderArm('column', [legado]);
+    expect(textosDeSelect(html, 'ctx-0-gancho-fim')[Number(opcoesDeSelect(html, 'ctx-0-gancho-fim').indexOf('90'))]).toBe('90°');
+    expect((html.match(/<option[^>]*value="90"[^>]*selected/g) ?? []).length).toBe(2);
+    expect(html.match(/data-gancho-herdado="90"/g) ?? []).toHaveLength(2);
+    expect(valorGanchoExtremoUI(legado, 'ganchoFim')).toEqual({ valor: '90', herdado: '90' });
+    expect(valorGanchoExtremoUI(legado, 'ganchoInicio')).toEqual({ valor: '90', herdado: '90' });
+
+    const comFim = definirGanchoExtremo(legado, 'ganchoFim', '135');
+    expect(comFim.ganchoFim).toBe(135);
+    expect(comFim.gancho).toBe(90);
+    expect(comFim).not.toHaveProperty('ganchoInicio');
+    expect(valorGanchoExtremoUI(comFim, 'ganchoFim')).toEqual({ valor: '135', herdado: null });
+    expect(valorGanchoExtremoUI(comFim, 'ganchoInicio')).toEqual({ valor: '90', herdado: '90' });
+
+    const comPe = definirGanchoExtremo(comFim, 'ganchoInicio', '0');
+    expect(comPe.ganchoInicio).toBe(0);
+    expect(valorGanchoExtremoUI(comPe, 'ganchoInicio')).toEqual({ valor: '0', herdado: null });
+
+    const semFim = definirGanchoExtremo(comFim, 'ganchoFim', '');
+    expect(semFim).not.toHaveProperty('ganchoFim');
+    expect(semFim.gancho).toBe(90);
+    const comSoPe = definirGanchoExtremo(legado, 'ganchoInicio', '0');
+    const htmlCfg = renderArm('column', [comSoPe]);
+    expect(contem(htmlCfg, 'id="ctx-0-gancho-inicio"')).toBe(true);
+    expect((htmlCfg.match(/<option[^>]*value="90"[^>]*selected/g) ?? []).length).toBe(1);
   });
 
   it('pilar estribo: direção horizontal fixa, sem face/camada/folga e gancho completo', () => {
@@ -413,7 +469,13 @@ describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
     expect(opcoesDeSelect(longHtml, 'ctx-0-face')).toEqual(['superior', 'inferior', 'ambas']);
     expect(contem(longHtml, 'id="ctx-0-camada"')).toBe(true);
     expect(contem(longHtml, 'id="ctx-0-folga"')).toBe(true);
-    expect(contem(longHtml, 'id="ctx-0-gancho"')).toBe(true);
+    expect(contem(longHtml, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(longHtml, 'id="ctx-0-gancho-inicio"')).toBe(true);
+    expect(contem(longHtml, 'id="ctx-0-gancho-fim"')).toBe(true);
+    expect(contem(longHtml, t('pt', 'arm_gancho_ext_a'))).toBe(true);
+    expect(contem(longHtml, t('pt', 'arm_gancho_ext_b'))).toBe(true);
+    expect(opcoesDeSelect(longHtml, 'ctx-0-gancho-inicio')).toEqual(['', '0', '90', '135', '180']);
+    expect(opcoesDeSelect(longHtml, 'ctx-0-gancho-fim')).toEqual(['', '0', '90', '135', '180']);
 
     const estHtml = renderArm('beam', [regraBase({ papel: 'estribo', direcao: 'transversal', espacamentoCm: 15, bitolaMm: 5 })]);
     expect(contem(estHtml, 'data-direcao-fixa="transversal"')).toBe(true);
@@ -431,14 +493,15 @@ describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
     expect(contem(peleHtml, 'id="ctx-0-modo"')).toBe(true);
   });
 
-  it('sapata malha/arranque/borda: X/Y, término e sem campos inertes', () => {
+  it('sapata malha/arranque/estribo perimetral/borda legado: opções contextuais e sem campos inertes', () => {
     const malhaHtml = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15 })]);
     expect(opcoesDeSelect(malhaHtml, 'ctx-0-direcao')).toEqual(['x', 'y']);
     expect(opcoesDeSelect(malhaHtml, 'ctx-0-face')).toEqual(['inferior', 'superior', 'ambas']);
     expect(contem(malhaHtml, 'id="ctx-0-face"')).toBe(true);
     expect(contem(malhaHtml, 'id="ctx-0-camada"')).toBe(true);
     expect(contem(malhaHtml, 'id="ctx-0-folga"')).toBe(false);
-    expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(true);
+    expect(opcoesDeSelect(malhaHtml, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
     expect(contem(malhaHtml, 'id="ctx-0-modo"')).toBe(true);
 
     const arrHtml = renderArm('footing', [regraBase({ papel: 'arranque', direcao: 'vertical', quantidade: 4, bitolaMm: 12.5 })]);
@@ -453,14 +516,22 @@ describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
     expect(contem(arrHtml, t('pt', 'arm_termo_titulo'))).toBe(true);
     expect(contem(arrHtml, 'id="ctx-0-modo"')).toBe(true);
 
+    for (const papel of ['estribo', 'borda'] as const) {
+      const perimHtml = renderArm('footing', [regraBase({ papel, face: 'ambas', bitolaMm: 10 })]);
+      expect(contem(perimHtml, 'id="ctx-0-direcao"')).toBe(false);
+      expect(contem(perimHtml, 'data-direcao-fixa')).toBe(false);
+      expect(opcoesDeSelect(perimHtml, 'ctx-0-face')).toEqual(['inferior', 'superior', 'ambas']);
+      expect(opcoesDeSelect(perimHtml, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
+      expect(textosDeSelect(perimHtml, 'ctx-0-gancho')[0]).toBe(t('pt', 'arm_gancho_auto'));
+      expect(contem(perimHtml, 'id="ctx-0-camada"')).toBe(false);
+      expect(contem(perimHtml, 'id="ctx-0-folga"')).toBe(false);
+      expect(contem(perimHtml, 'id="ctx-0-modo"')).toBe(false);
+      expect(contem(perimHtml, t('pt', 'arm_papel_estribo_perimetral'))).toBe(true);
+    }
+    const estriboHtml = renderArm('footing', [regraBase({ papel: 'estribo', face: 'ambas', bitolaMm: 10 })]);
+    expect(opcoesDeSelect(estriboHtml, 'ctx-0-papel')).toEqual(['malha', 'arranque', 'estribo']);
     const bordaHtml = renderArm('footing', [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })]);
-    expect(contem(bordaHtml, 'id="ctx-0-direcao"')).toBe(false);
-    expect(contem(bordaHtml, 'data-direcao-fixa')).toBe(false);
-    expect(contem(bordaHtml, 'id="ctx-0-face"')).toBe(true);
-    expect(contem(bordaHtml, 'id="ctx-0-camada"')).toBe(false);
-    expect(contem(bordaHtml, 'id="ctx-0-folga"')).toBe(false);
-    expect(contem(bordaHtml, 'id="ctx-0-gancho"')).toBe(false);
-    expect(contem(bordaHtml, 'id="ctx-0-modo"')).toBe(false);
+    expect(opcoesDeSelect(bordaHtml, 'ctx-0-papel')).toEqual(['malha', 'arranque', 'estribo', 'borda']);
   });
 
   it('parede malha/conector/borda/abertura: opções contextuais e sem folga/face inertes', () => {
@@ -489,14 +560,15 @@ describe('SecaoArmadura: opções contextuais por tipo+papel', () => {
     }
   });
 
-  it('piso/laje malha e borda: X/Y, camada sem folga/gancho e borda sem direção/distribuição', () => {
+  it('piso/laje malha e borda: X/Y, camada sem folga, malha com gancho e borda sem direção/distribuição', () => {
     for (const tipo of ['floor', 'slab'] as const) {
       const malhaHtml = renderArm(tipo, [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15, bitolaMm: 8 })]);
       expect(opcoesDeSelect(malhaHtml, 'ctx-0-direcao')).toEqual(['x', 'y']);
       expect(contem(malhaHtml, 'id="ctx-0-face"')).toBe(true);
       expect(contem(malhaHtml, 'id="ctx-0-camada"')).toBe(true);
       expect(contem(malhaHtml, 'id="ctx-0-folga"')).toBe(false);
-      expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(false);
+      expect(contem(malhaHtml, 'id="ctx-0-gancho"')).toBe(true);
+      expect(opcoesDeSelect(malhaHtml, 'ctx-0-gancho')).toEqual(['', '0', '90', '135', '180']);
       expect(contem(malhaHtml, 'id="ctx-0-modo"')).toBe(true);
 
       const bordaHtml = renderArm(tipo, [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })]);
@@ -631,10 +703,9 @@ describe('SecaoArmadura: término do arranque de sapata', () => {
       arranqueDeslocamentoM: 0.1,
       gancho: 90,
     }, 'malha');
-    expect(sapataMalha).toMatchObject({ papel: 'malha', direcao: 'x', face: 'inferior' });
+    expect(sapataMalha).toMatchObject({ papel: 'malha', direcao: 'x', face: 'inferior', gancho: 90 });
     expect(sapataMalha).not.toHaveProperty('arranqueNivelId');
     expect(sapataMalha).not.toHaveProperty('arranqueDeslocamentoM');
-    expect(sapataMalha).not.toHaveProperty('gancho');
 
     const sapataBorda = normalizarRegraParaPapel('footing', regraBase({
       papel: 'malha',
@@ -645,6 +716,49 @@ describe('SecaoArmadura: término do arranque de sapata', () => {
     expect(sapataBorda).toMatchObject({ papel: 'borda', face: 'superior' });
     expect(sapataBorda).not.toHaveProperty('direcao');
     expect(sapataBorda).not.toHaveProperty('camada');
+
+    const sapataEstribo = normalizarRegraParaPapel('footing', regraBase({
+      papel: 'malha',
+      direcao: 'y',
+      face: 'inferior',
+      camada: 2,
+      folgaCamadaMm: 15,
+      gancho: 135,
+      ganchoInicio: 0,
+      ganchoFim: 90,
+    }), 'estribo');
+    expect(sapataEstribo).toMatchObject({ papel: 'estribo', face: 'inferior', gancho: 135 });
+    expect(sapataEstribo).not.toHaveProperty('direcao');
+    expect(sapataEstribo).not.toHaveProperty('camada');
+    expect(sapataEstribo).not.toHaveProperty('folgaCamadaMm');
+    expect(sapataEstribo).not.toHaveProperty('ganchoInicio');
+    expect(sapataEstribo).not.toHaveProperty('ganchoFim');
+
+    const vigaComExtremos = normalizarRegraParaPapel('beam', regraBase({
+      papel: 'estribo',
+      direcao: 'transversal',
+      espacamentoCm: 15,
+      bitolaMm: 5,
+      ganchoInicio: 0,
+      ganchoFim: 135,
+    }), 'longitudinal');
+    expect(vigaComExtremos).toMatchObject({ papel: 'longitudinal', ganchoInicio: 0, ganchoFim: 135 });
+    const vigaPeleLimpa = normalizarRegraParaPapel('beam', vigaComExtremos, 'pele');
+    expect(vigaPeleLimpa).not.toHaveProperty('gancho');
+    expect(vigaPeleLimpa).not.toHaveProperty('ganchoInicio');
+    expect(vigaPeleLimpa).not.toHaveProperty('ganchoFim');
+    const colEstriboLimpa = normalizarRegraParaPapel('column', regraBase({
+      papel: 'longitudinal',
+      direcao: 'vertical',
+      face: 'ambas',
+      quantidade: 4,
+      gancho: 90,
+      ganchoInicio: 0,
+      ganchoFim: 135,
+    }), 'estribo');
+    expect(colEstriboLimpa).toMatchObject({ papel: 'estribo', direcao: 'horizontal', gancho: 90 });
+    expect(colEstriboLimpa).not.toHaveProperty('ganchoInicio');
+    expect(colEstriboLimpa).not.toHaveProperty('ganchoFim');
   });
 });
 
@@ -737,8 +851,8 @@ describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e s
     });
     expect(/data-papel="malha"[^>]*data-face="inferior"[^>]*data-direcao="x"/.test(html)).toBe(true);
     expect(/data-papel="malha"[^>]*data-face="superior"[^>]*data-direcao="y"/.test(html)).toBe(true);
-    expect(/data-papel="borda"[^>]*data-face="inferior"/.test(html)).toBe(true);
-    expect(/data-papel="borda"[^>]*data-face="superior"/.test(html)).toBe(true);
+    expect(/data-papel="borda"[^>]*data-face="inferior"[^>]*data-estribo="perimetral"/.test(html)).toBe(true);
+    expect(/data-papel="borda"[^>]*data-face="superior"[^>]*data-estribo="perimetral"/.test(html)).toBe(true);
     expect(html).toMatch(/data-papel="arranque"[^>]*data-termino="nivel"[^>]*data-nivel-id="lv2"[^>]*data-deslocamento-m="0.25"/);
     expect(contem(html, 'arm-svg-nivel')).toBe(true);
 
@@ -765,5 +879,104 @@ describe('ArmaduraPrevia: mapeamento fiel (geometria real, camadas, circular e s
     const html = renderArm('column', [regraBase({ papel: 'longitudinal', face: 'A', quantidade: 2 })]);
     expect(contem(html, 'data-geometria="fallback"')).toBe(true);
     expect(contem(html, 'data-forma="rect"')).toBe(true);
+  });
+
+  it('sapata: estribo perimetral é laço fechado por face com dois ganchos no fechamento e 0 fecha sem ganchos', () => {
+    const geometria = { widthM: 2, lengthM: 2, thicknessM: 0.5 };
+    const html = renderArm('footing', [regraBase({ papel: 'estribo', face: 'ambas', bitolaMm: 10 })], { geometria });
+    const preview = svgPrevia(html);
+    expect(preview).toContain('data-estribo="perimetral"');
+    expect(preview.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(2);
+    expect(preview.match(/data-laco="fechado"/g) ?? []).toHaveLength(2);
+    for (const face of ['inferior', 'superior']) {
+      const bloco = new RegExp(`data-papel="estribo"[^>]*data-face="${face}"[^>]*data-estribo="perimetral"[^>]*>([\\s\\S]*?)<\\/g>`).exec(preview)?.[1] ?? '';
+      expect(bloco, face).toContain('<rect');
+      expect((bloco.match(/data-gancho="135"/g) ?? []).length, face).toBe(2);
+      expect((bloco.match(/data-gancho-fechamento="/g) ?? []).length, face).toBe(2);
+    }
+
+    const reto = renderArm('footing', [regraBase({ papel: 'estribo', face: 'inferior', bitolaMm: 10, gancho: 0 })], { geometria });
+    const previewReto = svgPrevia(reto);
+    expect(previewReto.match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
+    expect(previewReto).toContain('data-face="inferior"');
+    expect(previewReto).not.toContain('data-face="superior"');
+    expect(previewReto).not.toContain('data-gancho-fechamento=');
+    expect(/data-estribo="perimetral"[^>]*data-ganchos="0"/.test(previewReto)).toBe(true);
+
+    const soSuperior = renderArm('footing', [regraBase({ papel: 'estribo', face: 'superior', bitolaMm: 10, gancho: 90 })], { geometria });
+    expect(svgPrevia(soSuperior).match(/data-estribo="perimetral"/g) ?? []).toHaveLength(1);
+    expect(svgPrevia(soSuperior)).toContain('data-face="superior"');
+    expect((svgPrevia(soSuperior).match(/data-gancho="90" data-gancho-fechamento=/g) ?? []).length).toBe(2);
+    expect((svgPrevia(soSuperior).match(/data-gancho="90"/g) ?? []).length).toBe(2);
+
+    const legado = renderArm('footing', [regraBase({ papel: 'borda', face: 'ambas', bitolaMm: 10 })], { geometria });
+    expect(svgPrevia(legado).match(/data-papel="borda"[^>]*data-estribo="perimetral"/g) ?? []).toHaveLength(2);
+  });
+
+  it('malhas de piso/laje/sapata desenham marcas de gancho nas duas pontas quando configuradas', () => {
+    for (const tipo of ['floor', 'slab'] as const) {
+      const html = renderArm(tipo, [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15, bitolaMm: 8, gancho: 90 })], {
+        geometria: { thicknessM: 0.2 },
+      });
+      const preview = svgPrevia(html);
+      expect(preview, tipo).toContain('data-gancho-malha="90"');
+      expect((preview.match(/data-gancho="90"/g) ?? []).length, tipo).toBe(2);
+      expect(preview, tipo).toContain('data-gancho-ponta="inicio"');
+      expect(preview, tipo).toContain('data-gancho-ponta="fim"');
+      // Face inferior dobra para cima (para dentro da espessura): arco inicial sobe no SVG.
+      const inicio = /<path d="M[^"]* q1 -0\.60 1 -1\.60 v-2\.4"[^>]*data-gancho="90" data-gancho-ponta="inicio"/.exec(preview);
+      expect(inicio, `${tipo} gancho inferior para cima`).not.toBeNull();
+
+      const semGancho = renderArm(tipo, [regraBase({ papel: 'malha', direcao: 'x', face: 'inferior', espacamentoCm: 15, bitolaMm: 8 })], {
+        geometria: { thicknessM: 0.2 },
+      });
+      expect(svgPrevia(semGancho)).not.toContain('data-gancho-malha=');
+    }
+
+    const sapata = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 10, gancho: 135 })], {
+      geometria: { widthM: 2, lengthM: 2, thicknessM: 0.5 },
+    });
+    const previewSapata = svgPrevia(sapata);
+    expect(previewSapata).toContain('data-gancho-malha="135"');
+    expect((previewSapata.match(/data-gancho="135"/g) ?? []).length).toBe(2);
+    // Face superior dobra para baixo (para dentro da espessura): arco inicial desce no SVG.
+    expect(/<path d="M[^"]* q1 0\.60 1 1\.60 v2\.4"[^>]*data-gancho="135" data-gancho-ponta="inicio"/.test(previewSapata)).toBe(true);
+  });
+
+  it('pilar usa classe/token azul na prévia e nas miniaturas, mantendo a viga vermelha', () => {
+    const col = renderArm('column', [
+      regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', quantidade: 4, bitolaMm: 12.5 }),
+    ]);
+    expect(col).toContain('class="arm-previa arm-previa--column"');
+    expect(col).toContain('class="arm-mini arm-svg-c-longitudinal arm-previa--column"');
+    const viga = renderArm('beam', [
+      regraBase({ papel: 'longitudinal', direcao: 'axial', face: 'superior', quantidade: 2, bitolaMm: 10 }),
+    ]);
+    expect(viga).toContain('class="arm-previa"');
+    expect(viga).not.toContain('arm-previa--column');
+    expect(viga).toContain('class="arm-mini arm-svg-c-longitudinal"');
+  });
+});
+
+describe('SecaoArmadura: chaves i18n de ganchos/estribo perimetral nos 7 idiomas', () => {
+  it('todas as chaves novas têm texto em pt, en, es, de, fr, it e pl', () => {
+    const idiomas = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+    const chaves = [
+      'arm_gancho_topo',
+      'arm_gancho_pe',
+      'arm_gancho_ext_a',
+      'arm_gancho_ext_b',
+      'arm_gancho_herdado',
+      'arm_papel_estribo_perimetral',
+      'arm_preset_footing_edge',
+    ] as const;
+    for (const lang of idiomas) {
+      const dict = I18N[lang] as unknown as Record<string, string | undefined>;
+      for (const k of chaves) expect(dict[k], `${lang}:${k}`).toBeTruthy();
+      expect(dict.arm_preset_footing_edge, lang).toBe(dict.arm_papel_estribo_perimetral);
+    }
+    expect(I18N.pt.arm_gancho_topo).toBe('Gancho no topo');
+    expect(I18N.pt.arm_gancho_pe).toBe('Gancho no pé');
+    expect(I18N.pt.arm_preset_footing_edge).toBe('Estribo perimetral');
   });
 });
