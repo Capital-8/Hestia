@@ -148,29 +148,57 @@ export function fonteDaGaleria(categoria: CategoriaGaleria, base: readonly Famil
   return [...partidas, ...base];
 }
 
-/** Cópia para o editor: modelo de partida (com caixaria) abre no 3D e sem peça selecionada, pronto para dividir espaços. */
+/** Cópia para o editor: modelo de partida (com caixaria) abre no 3D, sem espaço nem peça selecionada. */
 export function ehModeloDeCaixaria(f: Familia): boolean {
   return f.caixaria !== undefined;
 }
 
 /** Como a família abre no editor: espaço selecionado (caixaria), sem peça (gerador) ou a primeira peça selecionada. */
 export interface AberturaNoEditor {
-  /** A família tem caixaria (modelo modulado ou "Em branco"): abre no espaço raiz, pronto para dividir. */
+  /** A família tem caixaria (modelo modulado ou "Em branco") e abre com as medidas do móvel visíveis. */
   caixaria: boolean;
-  /** Espaço selecionado ao abrir (só caixaria); os demais abrem com o móvel inteiro. */
+  /** Espaço selecionado ao abrir; `null` deixa o painel no móvel inteiro (medidas na camada Caixa). */
   vaoSel: string | null;
   /** Peça selecionada ao abrir; `null` quando o painel deve mostrar o móvel inteiro ou as Opções do móvel. */
   peca: string | null;
 }
 
 /**
- * Estado de seleção com que o editor abre a família: caixaria seleciona o espaço raiz (o painel do espaço aparece e o
- * usuário já pode dividir/prateleirar), gerador de móvel abre sem peça (painel das Opções do móvel) e o resto seleciona a
- * primeira peça.
+ * Estado de seleção com que o editor abre a família: caixaria abre sem espaço selecionado (o painel mostra as medidas do
+ * móvel na camada Caixa), gerador de móvel abre sem peça (painel das Opções do móvel) e o resto seleciona a primeira peça.
  */
 export function aberturaNoEditor(familia: Familia): AberturaNoEditor {
   if (ehModeloDeCaixaria(familia)) {
-    return { caixaria: true, vaoSel: familia.caixaria?.raiz.id ?? null, peca: null };
+    return { caixaria: true, vaoSel: null, peca: null };
   }
   return { caixaria: false, vaoSel: null, peca: temOpcoesDeMovel(familia) ? null : (familia.pecas[0]?.id ?? null) };
+}
+
+export type EscolhaDescarte = 'salvar' | 'descartar' | 'cancelar';
+
+/**
+ * Ao pedir para abrir outro móvel: sem edições não salvas executa `acao` na hora e devolve `null`; com edições devolve
+ * a ação adiada, para a tela perguntar (Salvar / Descartar / Cancelar) antes de rodá-la.
+ */
+export function adiarSeHouverEdicoes(sujo: boolean, acao: () => void): (() => void) | null {
+  if (!sujo) {
+    acao();
+    return null;
+  }
+  return acao;
+}
+
+/** Aplica a escolha do aviso de edições não salvas: Salvar guarda e abre; Descartar abre; Cancelar não faz nada. */
+export function executarEscolhaDescarte(
+  escolha: EscolhaDescarte,
+  aoSalvar: () => void,
+  aoDescartar: () => void,
+  aoCancelar: () => void,
+): void {
+  if (escolha === 'cancelar') {
+    aoCancelar();
+    return;
+  }
+  if (escolha === 'salvar') aoSalvar();
+  aoDescartar();
 }

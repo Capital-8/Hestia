@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- tela única do criador: galeria, recentes, arquivo e confirmação de descarte no mesmo diálogo. */
 import { BIBLIOTECA_BASE, GERADORES_CORTINA, GERADORES_MOVEIS, criarFamiliaCaixaria, lerArquivo, modelosDePartida, type Familia } from '@hestia/model';
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
@@ -11,8 +12,8 @@ import { miniaturaDaFamilia, type RetanguloMiniatura } from './familiaMiniatura.
 import { limparMiniatura3d, miniatura3dDaFamilia, miniatura3dEmCache, temMiniatura3d } from './miniatura3d.ts';
 import { texturas3d } from '../../editor/texturas3d.ts';
 import { LOTE_INICIAL_GALERIA, proximoLimiteGaleria } from './galeriaLotes.ts';
-import { normalizarTexto, registrarIdAberto, aberturaNoEditor } from './familiaNovo.ts';
-import { useFamilia } from './familiaStore.ts';
+import { adiarSeHouverEdicoes, executarEscolhaDescarte, normalizarTexto, registrarIdAberto, aberturaNoEditor, type EscolhaDescarte } from './familiaNovo.ts';
+import { temEdicoesNaoSalvas, useFamilia } from './familiaStore.ts';
 import { importarArquivoParaMalha } from './importarMalhaCorpo.ts';
 import { armazenamentoDoNavegador, baixarTexto, guardarModeloNoNavegador, lerMeusModelosDoNavegador, removerModeloDoNavegador } from './meusModelos.ts';
 import { importarTextoEmMeus, NOME_ARQUIVO_MEUS_MODELOS, textoDeExportacao } from './meusModelosArquivo.ts';
@@ -141,9 +142,35 @@ function RecenteLinha({ recente, aoAbrir, aoRemover }: { recente: RecenteCriador
   );
 }
 
+export interface ConfirmacaoDescarteProps {
+  titulo: string;
+  pergunta: string;
+  rotuloSalvar: string;
+  rotuloDescartar: string;
+  rotuloCancelar: string;
+  aoSalvar: () => void;
+  aoDescartar: () => void;
+  aoCancelar: () => void;
+}
+
+/** Aviso de edições não salvas ao abrir outro móvel: Salvar, Descartar ou Cancelar (só o kit). */
+export function ConfirmacaoDescarte({ titulo, pergunta, rotuloSalvar, rotuloDescartar, rotuloCancelar, aoSalvar, aoDescartar, aoCancelar }: ConfirmacaoDescarteProps): ReactElement {
+  return (
+    <div className="fam-criador-col fam-criador-confirmar" role="alertdialog" aria-label={titulo}>
+      <h3>{titulo}</h3>
+      <Aviso nivel="aviso">{pergunta}</Aviso>
+      <div className="fam-criador-acoes">
+        <Botao variante="primary" onClick={aoSalvar}>{rotuloSalvar}</Botao>
+        <Botao variante="danger" onClick={aoDescartar}>{rotuloDescartar}</Botao>
+        <Botao onClick={aoCancelar}>{rotuloCancelar}</Botao>
+      </div>
+    </div>
+  );
+}
+
 /**
  * Abre a família no MESMO editor de famílias, com a aba principal do tipo e a primeira forma/peça selecionada. Caixaria
- * abre com o espaço raiz selecionado (pronta para dividir/prateleirar); gerador abre sem peça (painel das Opções).
+ * abre sem espaço selecionado (medidas do móvel visíveis na camada Caixa); gerador abre sem peça (painel das Opções).
  */
 function abrirNoEditor(familia: Familia, tipo: TipoCriadorId | null): void {
   if (tipo !== null) familia.criadorTipo = tipo;
@@ -166,6 +193,7 @@ export function FamiliaNovo(): ReactElement {
   const [meus, setMeus] = useState<Familia[]>(() => lerMeusModelosDoNavegador());
   const [pedido, setPedido] = useState<{ id: string; usados: number } | null>(null);
   const [avisoMeus, setAvisoMeus] = useState<AvisoMeusModelos | null>(null);
+  const [pendente, setPendente] = useState<{ acao: () => void } | null>(null);
   const [limite, setLimite] = useState(LOTE_INICIAL_GALERIA);
   const arquivoRef = useRef<HTMLInputElement | null>(null);
   const modelo3dRef = useRef<HTMLInputElement | null>(null);
@@ -216,10 +244,36 @@ export function FamiliaNovo(): ReactElement {
     ...tiposCriador().filter((tipo) => tipo.grupo !== 'livre').map((tipo) => ({ valor: tipo.id, rotulo: t(tipo.rotulo) })),
   ], [t]);
 
+  /** Se o móvel atual tem edições não salvas, pergunta antes de descartar; senão executa a ação na hora. */
+  const comDescarte = (acao: () => void): void => {
+    const adiada = adiarSeHouverEdicoes(temEdicoesNaoSalvas(), acao);
+    if (adiada !== null) setPendente({ acao: adiada });
+  };
+
   const abrir = (familia: Familia, tipo: TipoCriadorId | null): void => {
+    comDescarte(() => {
+      setErro(null);
+      abrirNoEditor(familia, tipo);
+      setRecentes(registrarRecenteNoNavegador(familia, tipo));
+    });
+  };
+
+  const salvarAntesDeAbrir = (): void => {
+    const atual = useFamilia.getState().familia();
+    setMeus(guardarModeloNoNavegador(atual));
+    setRecentes(registrarRecenteNoNavegador(atual, atual.criadorTipo ?? null));
+  };
+
+  const descartarPendente = (): void => {
+    const pedidoAberto = pendente;
+    setPendente(null);
+    if (pedidoAberto === null) return;
     setErro(null);
-    abrirNoEditor(familia, tipo);
-    setRecentes(registrarRecenteNoNavegador(familia, tipo));
+    pedidoAberto.acao();
+  };
+
+  const escolherDescarte = (escolha: EscolhaDescarte): void => {
+    executarEscolhaDescarte(escolha, salvarAntesDeAbrir, descartarPendente, () => setPendente(null));
   };
 
   const abrirTipo = (id: TipoCriadorId): void => {
@@ -277,11 +331,14 @@ export function FamiliaNovo(): ReactElement {
   };
 
   const criarCaixariaDoZero = (): void => {
-    const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado', id: novoIdDeCaixaria() });
-    const estado = useFamilia.getState();
-    estado.novaFamilia(nova);
-    estado.selecionarPeca(null);
-    estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+    comDescarte(() => {
+      setErro(null);
+      const nova = criarFamiliaCaixaria({ nome: 'Móvel modulado', id: novoIdDeCaixaria() });
+      const estado = useFamilia.getState();
+      estado.novaFamilia(nova);
+      estado.selecionarPeca(null);
+      estado.set({ dialogo: null, modo3d: 'prateleira', vista: '3d', vaoSel: nova.caixaria?.raiz.id ?? null });
+    });
   };
 
   /** Baixa "Meus modelos" inteiro no arquivo `hestia-familia` (mesmo formato de Abrir e salvar). */
@@ -341,9 +398,21 @@ export function FamiliaNovo(): ReactElement {
       titulo={t('cr_titulo')}
       larga
       aoFechar={escolhendoTipo ? () => useFamilia.getState().ocultar() : undefined}
-      rodape={<Botao onClick={criarCaixariaDoZero}>{t('cr_caixaria_zero')}</Botao>}
+      rodape={pendente === null ? <Botao onClick={criarCaixariaDoZero}>{t('cr_caixaria_zero')}</Botao> : undefined}
     >
       {erro !== null && <Aviso nivel="erro">{erro}</Aviso>}
+      {pendente !== null ? (
+        <ConfirmacaoDescarte
+          titulo={t('cr_descartar_titulo')}
+          pergunta={t('cr_descartar_pergunta', { nome: useFamilia.getState().familia().nome })}
+          rotuloSalvar={t('cr_descartar_salvar')}
+          rotuloDescartar={t('cr_descartar_descartar')}
+          rotuloCancelar={t('cr_descartar_cancelar')}
+          aoSalvar={() => escolherDescarte('salvar')}
+          aoDescartar={() => escolherDescarte('descartar')}
+          aoCancelar={() => escolherDescarte('cancelar')}
+        />
+      ) : (
       <div className="fam-criador-grid">
         <section className="fam-criador-col" aria-label={t('cr_col_tipo')}>
           <h3>{t('cr_col_tipo')}</h3>
@@ -428,6 +497,7 @@ export function FamiliaNovo(): ReactElement {
           </div>
         </section>
       </div>
+      )}
     </Janela>
   );
 }

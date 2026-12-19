@@ -31,6 +31,8 @@ import {
 } from './camadas.ts';
 import { marcarOuDesmarcar } from './frenteMarcas.ts';
 import { idsSelecionados, mostrarNaLista, ocultarNaLista, ocultasValidas, outrasPecas } from './familiaOcultar.ts';
+import { useAvisoPeca } from './familiaPecaAviso.ts';
+import { registrarRecenteNoNavegador } from './criadorRecentes.ts';
 import { armazenamentoDoNavegador } from './meusModelos.ts';
 
 /**
@@ -238,8 +240,39 @@ const aninhadosSelValidos = (f: Familia, ids: string[]): string[] => {
   return validos.length === ids.length ? ids : validos;
 };
 
+/** Opções das ferramentas da faixa (fora do histórico): voltam ao padrão ao abrir outro móvel. */
+const OPCOES_DE_FERRAMENTA = {
+  folhasDesenho: 1,
+  ladoDesenho: 'esquerda' as 'esquerda' | 'direita',
+  sobreposicaoDesenho: null as SobreposicaoFrente | null,
+  folgaDesenho: null as number | null,
+  gavetasDesenho: 3,
+  recuoGavetaInterna: 20,
+  frenteInternaBaixa: false,
+  eixoCorte: 'z' as 'x' | 'z',
+  estiloPorta: 'giro_2' as EstiloPorta,
+  folhasPorta: 1,
+  nPortas: 3,
+  correrPorta: false,
+  alvoPorta: 'vao' as 'inteiro' | 'vao',
+  montagemFrente: 'sobreposta' as MontagemFrente,
+  qtdGavetas: 1,
+  partesDivisao: 1,
+  recuoFrentePadrao: 0,
+};
+
 const inicial = structuredClone(FAMILIA_ARMARIO);
 const historicoInicial = new HistoricoFamilia<Familia>(inicial);
+
+/** Assinatura da família como foi aberta; `null` enquanto nenhum móvel foi aberto nesta sessão. */
+let assinaturaDaAbertura: string | null = null;
+const assinaturaDeFamilia = (f: Familia): string => JSON.stringify(f);
+
+/** Há edições no móvel aberto que ainda não foram salvas nem descartadas? */
+export function temEdicoesNaoSalvas(): boolean {
+  if (assinaturaDaAbertura === null) return false;
+  return assinaturaDeFamilia(useFamilia.getState().historico.atual) !== assinaturaDaAbertura;
+}
 
 export const useFamilia = create<FamiliaState>((set, get) => {
   let cancelarAssinatura: (() => void) | null = null;
@@ -268,6 +301,13 @@ export const useFamilia = create<FamiliaState>((set, get) => {
   const { tipoId, valores } = estadoInicial(inicial);
   ligar(historicoInicial);
 
+  /** Guarda o estado editado do móvel aberto em "Recentes" ao sair ou ao trocar de móvel. */
+  const salvarRecenteAtual = (): void => {
+    if (assinaturaDaAbertura === null) return;
+    const familia = get().historico.atual;
+    registrarRecenteNoNavegador(familia, familia.criadorTipo ?? null);
+  };
+
   return {
     aberta: false,
     escolhendoTipo: false,
@@ -285,7 +325,7 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     explodir: 0,
     portas: true,
     detalhe: 'fino',
-    mostrarPlanos: true,
+    mostrarPlanos: false,
     opacidade: 1,
     raioX: false,
     abaTransformar: 'deformar',
@@ -329,30 +369,20 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       : { parteMovelSel: parteId, itemParteSel: item, sel: null, pecasSel: [], aninhadosSel: [], vaoSel: null, parteSel: null, candidatosClique: [], indiceClique: 0, isolarPeca: null }),
     conferenciaAberta: true,
     vaoDoUltimoClique: null,
-    folhasDesenho: 1,
-    ladoDesenho: 'esquerda',
-    sobreposicaoDesenho: null,
-    folgaDesenho: null,
-    gavetasDesenho: 3,
-    recuoGavetaInterna: 20,
-    frenteInternaBaixa: false,
-    eixoCorte: 'z',
-    estiloPorta: 'giro_2',
-    folhasPorta: 1,
-    nPortas: 3,
-    correrPorta: false,
-    alvoPorta: 'vao',
-    montagemFrente: 'sobreposta',
-    qtdGavetas: 1,
-    partesDivisao: 1,
-    recuoFrentePadrao: 0,
+    ...OPCOES_DE_FERRAMENTA,
     materialAtivo: 'comp_carvalho',
     materialNaFace: true,
     ferramentaMaterial: 'pincel',
     fitaAtiva: 'fita_pvc_1',
     contaGotas: null,
-    abrir: () => set({ aberta: true, escolhendoTipo: true, dialogo: 'novo' }),
-    ocultar: () => set({ aberta: false, escolhendoTipo: false, dialogo: null, aninhadoEmEdicao: null }),
+    abrir: () => {
+      salvarRecenteAtual();
+      set({ aberta: true, escolhendoTipo: true, dialogo: 'novo' });
+    },
+    ocultar: () => {
+      salvarRecenteAtual();
+      set({ aberta: false, escolhendoTipo: false, dialogo: null, aninhadoEmEdicao: null });
+    },
     familia: () => get().historico.atual,
     executar: (rotulo, receita) => {
       try {
@@ -470,7 +500,10 @@ export const useFamilia = create<FamiliaState>((set, get) => {
       return { sel: null, pecasSel: [], candidatosClique: [], indiceClique: 0, aninhadosSel, isolarPeca: null };
     }),
     novaFamilia: (f) => {
+      salvarRecenteAtual();
+      useAvisoPeca.getState().limpar();
       const novo = new HistoricoFamilia<Familia>(structuredClone(f));
+      assinaturaDaAbertura = assinaturaDeFamilia(novo.atual);
       ligar(novo);
       const estado = estadoInicial(novo.atual);
       set((s) => ({
@@ -478,6 +511,9 @@ export const useFamilia = create<FamiliaState>((set, get) => {
         escolhendoTipo: false,
         versao: s.versao + 1,
         ...estado,
+        ...OPCOES_DE_FERRAMENTA,
+        ferramenta: null,
+        mostrarPlanos: false,
         sel: null,
         pecasSel: [],
         candidatosClique: [],
@@ -497,6 +533,8 @@ export const useFamilia = create<FamiliaState>((set, get) => {
     },
     setCatalogo: (c) => set({ catalogo: c }),
     set: (patch) => {
+      // Abrir a galeria "+ Novo móvel" conta como sair do móvel atual: o estado editado vai para "Recentes".
+      if (patch.dialogo === 'novo' && get().dialogo !== 'novo') salvarRecenteAtual();
       // O item "Módulo aninhado" da faixa não é uma ferramenta: em vez de só troca-la na barra de status,
       // abre o diálogo do módulo aninhado (a faixa em si não é editável nesta ficha).
       if (patch.ferramenta === 'Módulo aninhado') {
