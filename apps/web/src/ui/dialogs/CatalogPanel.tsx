@@ -3,6 +3,7 @@ import { useT, type Dict } from '../../editor/i18n.ts';
 import {
   blockReason,
   catalogClient,
+  entryNeedsUpdate,
   filterCatalogEntries,
   installedBlocked,
   type CatalogClient,
@@ -12,12 +13,12 @@ import {
 } from '../../plugins/catalog.ts';
 import { installCatalogEntry, type CatalogInstallOutcome } from '../../plugins/catalogInstall.ts';
 import type { SupplementRow, SupplementRuntime } from '../../plugins/supRuntime.ts';
-import { Aviso, Botao, CampoTexto, Dica, Secao, Vazio } from '../kit/index.ts';
-import { CatalogCard } from './CatalogCard.tsx';
+import { Aviso, Botao, CampoTexto, Dica, Secao, Segmentado, Vazio } from '../kit/index.ts';
+import { CatalogDetail, CatalogRow } from './CatalogCard.tsx';
 import { CatalogSubmit } from './CatalogSubmit.tsx';
-import './kitMigrados.css';
 
 const PAGE = 24;
+type CatalogFilter = 'all' | 'updates' | 'reviewed';
 
 function loadErrorText(t: (k: keyof Dict) => string, r: Extract<CatalogLoadResult, { ok: false }>): string {
   if (r.code === 'http') return r.status === 404 ? t('supc_missing') : t('supc_http');
@@ -35,6 +36,18 @@ function installErrorText(t: (k: keyof Dict, a?: Record<string, string | number>
   return t('supc_err_install', { detail: r.message || r.code });
 }
 
+/** Ícone "?" com o texto de explicação em popover/dica. */
+function HelpPopover({ label, text }: { label: string; text: string }): ReactElement {
+  const [open, setOpen] = useState(false);
+  const uid = useId();
+  return (
+    <span className="sup-help-wrap">
+      <Botao variante="icon" icone="help" aria-label={label} title={label} aria-expanded={open} aria-controls={uid} onClick={() => setOpen((v) => !v)} />
+      <span id={uid} role="note" className="sup-help-pop" hidden={!open}>{text}</span>
+    </span>
+  );
+}
+
 interface Props {
   rt: SupplementRuntime;
   rows: readonly SupplementRow[];
@@ -44,14 +57,16 @@ interface Props {
 }
 
 /**
- * Aba "Catálogo": só esta aba lê o índice (uma vez por sessão, em cache). A lista pagina a exibição para manter a
- * interface fluida com centenas de entradas; a busca percorre todas sem rede.
+ * Aba "Catálogo": só esta aba lê o índice (uma vez por sessão, em cache). A lista densa pagina a exibição para manter a
+ * interface fluida com centenas de entradas; a busca percorre todas sem rede, e os filtros são Todos/Atualizações/Revisados.
  */
 export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onIndexLoaded }: Props): ReactElement {
   const { t } = useT();
   const uid = useId();
   const [result, setResult] = useState<CatalogLoadResult | null>(null);
   const [query, setQuery] = useState('');
+  const [filtro, setFiltro] = useState<CatalogFilter>('all');
+  const [selected, setSelected] = useState<string | null>(null);
   const [visible, setVisible] = useState(PAGE);
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
@@ -79,12 +94,27 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   };
 
   const index = result?.ok ? result.index : null;
-  const filtered = useMemo(() => (index ? filterCatalogEntries(index.entries, query) : []), [index, query]);
+  const filtered = useMemo(() => {
+    if (!index) return [];
+    const base = filterCatalogEntries(index.entries, query);
+    if (filtro === 'reviewed') return base.filter((e) => e.badge === 'reviewed');
+    if (filtro === 'updates') return base.filter((e) => {
+      const inst = rows.find((r) => r.id === e.id);
+      return inst ? entryNeedsUpdate(e, inst.version) : false;
+    });
+    return base;
+  }, [index, query, filtro, rows]);
   const blockedInstalled = useMemo(() => (index ? installedBlocked(index, rows) : []), [index, rows]);
 
   const buscar = (v: string): void => {
     setQuery(v);
     setVisible(PAGE);
+    setSelected(null);
+  };
+  const mudarFiltro = (v: CatalogFilter): void => {
+    setFiltro(v);
+    setVisible(PAGE);
+    setSelected(null);
   };
 
   const instalar = async (entry: CatalogEntry, update: boolean): Promise<void> => {
@@ -139,15 +169,35 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
 
   const shown = filtered.slice(0, visible);
   const installedOf = (id: string): SupplementRow | undefined => rows.find((r) => r.id === id);
+  const selectedEntry = selected ? filtered.find((e) => e.id === selected) : undefined;
 
   return (
-    <div className="sup-catalog">
-      <Dica>{t('supc_hint')}</Dica>
-      <div className="sup-catalog-top">
-        <CatalogoBusca uid={uid} query={query} onChange={buscar} />
-        <CatalogSubmit />
+    <div className="sup-catalog sup-tab-body">
+      <div className="sup-toolbar" role="search">
+        <div className="sup-search">
+          <CampoTexto
+            id={`${uid}-catalog-q`}
+            ariaLabel={t('supc_search')}
+            value={query}
+            placeholder={t('supc_search_ph')}
+            onCommit={buscar}
+            onChange={buscar}
+          />
+        </div>
+        <Segmentado
+          ariaLabel={t('supj_filter')}
+          value={filtro}
+          onChange={(v) => mudarFiltro(v as CatalogFilter)}
+          opcoes={[
+            { valor: 'all', rotulo: t('supj_filter_all') },
+            { valor: 'updates', rotulo: t('sup_filter_updates') },
+            { valor: 'reviewed', rotulo: t('sup_filter_reviewed') },
+          ]}
+        />
+        <HelpPopover label={t('sup_help')} text={t('supc_hint')} />
+        <div className="sup-toolbar-end"><CatalogSubmit /></div>
       </div>
-      {msg ? <div role="status">{msg}</div> : null}
+      {msg ? <div role="status" className="sup-status-msg">{msg}</div> : null}
       {erro ? <Aviso nivel="erro">{erro}</Aviso> : null}
 
       {blockedInstalled.length > 0 ? (
@@ -176,44 +226,52 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
         </div>
       ) : index!.entries.length === 0 ? <Vazio>{t('supc_empty')}</Vazio> : (
         <>
-          <div role="status" aria-live="polite"><Dica>{t('supc_count', { n: filtered.length, total: index!.entries.length })}</Dica></div>
+          <div role="status" aria-live="polite" className="sup-count"><Dica>{t('supc_count', { n: filtered.length, total: index!.entries.length })}</Dica></div>
           {filtered.length === 0 ? <Dica>{t('supc_none_match')}</Dica> : (
-            <ul aria-label={t('sup_tab_catalog')} className="sup-list">
-              {shown.map((entry) => (
-                <li key={entry.id}>
-                  <CatalogCard
-                    entry={entry}
+            <div className={`sup-split${selectedEntry ? ' has-detail' : ''}`}>
+              <div className="sup-list-pane">
+                <ul aria-label={t('sup_tab_catalog')} className="sup-list sup-rows">
+                  {shown.map((entry) => (
+                    <li key={entry.id}>
+                      <CatalogRow
+                        entry={entry}
+                        client={client}
+                        installed={installedOf(entry.id)}
+                        busy={busy === entry.id}
+                        selected={selected === entry.id}
+                        onSelect={() => setSelected((cur) => (cur === entry.id ? null : entry.id))}
+                        onInstall={(e) => void instalar(e, false)}
+                        onUpdate={(e) => void instalar(e, true)}
+                      />
+                    </li>
+                  ))}
+                </ul>
+                {filtered.length > shown.length ? (
+                  <div className="sup-actions">
+                    <Botao onClick={() => setVisible((v) => v + PAGE)}>{t('supc_load_more')}</Botao>
+                  </div>
+                ) : null}
+              </div>
+              {selectedEntry ? (
+                <aside className="sup-detail-pane" aria-label={t('sup_details_title')}>
+                  <CatalogDetail
+                    entry={selectedEntry}
                     client={client}
-                    installed={installedOf(entry.id)}
-                    blockedReason={blockReason(index!, entry.id, installedOf(entry.id)?.version ?? entry.version)}
-                    busy={busy === entry.id}
+                    installed={installedOf(selectedEntry.id)}
+                    blockedReason={blockReason(index!, selectedEntry.id, installedOf(selectedEntry.id)?.version ?? selectedEntry.version)}
+                    busy={busy === selectedEntry.id}
+                    onBack={() => setSelected(null)}
                     onInstall={(e) => void instalar(e, false)}
                     onUpdate={(e) => void instalar(e, true)}
                     onRemove={(e) => void remover(e.id)}
                     onDisable={(e) => void desativar(e.id)}
                   />
-                </li>
-              ))}
-            </ul>
-          )}
-          {filtered.length > shown.length ? (
-            <div className="sup-actions">
-              <Botao onClick={() => setVisible((v) => v + PAGE)}>{t('supc_load_more')}</Botao>
+                </aside>
+              ) : null}
             </div>
-          ) : null}
+          )}
         </>
       )}
-    </div>
-  );
-}
-
-function CatalogoBusca({ uid, query, onChange }: { uid: string; query: string; onChange: (v: string) => void }): ReactElement {
-  const { t } = useT();
-  const id = `${uid}-catalog-q`;
-  return (
-    <div role="search" className="sup-catalog-search">
-      <label htmlFor={id}>{t('supc_search')}</label>
-      <CampoTexto id={id} value={query} placeholder={t('supc_search_ph')} onCommit={onChange} onChange={onChange} />
     </div>
   );
 }
