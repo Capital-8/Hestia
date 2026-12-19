@@ -195,7 +195,9 @@ export type ResultadoAplicacao = { ok: true; avisos: string[] } | { ok: false; m
 function gravar(env: ToolEnv, plano: PlanoTrecho, rotulo: string, avisos: string[]): boolean {
   let ok = true;
   env.transaction(rotulo, () => {
-    for (const c of plano.comandos) env.exec(c);
+    // Lote único quando há vários comandos (ex.: Copiar/Girar/Espelhar 500 componentes): uma passada só no projeto.
+    if (plano.comandos.length === 1) env.exec(plano.comandos[0]!);
+    else if (plano.comandos.length > 1) env.exec({ type: 'batch', commands: plano.comandos });
     for (const passo of plano.passos ?? []) {
       if (!passo(env, avisos)) { ok = false; return; }
     }
