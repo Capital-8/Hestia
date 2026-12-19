@@ -4,6 +4,7 @@ import { resolverLista } from '../plan/zoomOps.ts';
 import type { PlanDrawList, PlanTheme } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import type { Lang } from '../i18n.ts';
+import { assinaturaDoKernelDoDesenho } from '../kernelPronto.ts';
 import { buildSectionDrawList } from './build.ts';
 
 /**
@@ -115,7 +116,7 @@ export class SectionFrame {
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
     const lig = hl?.ligacao ? `${hl.ligacao.componentId}:${hl.ligacao.ligacaoId}` : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', assinaturaDoKernelDoDesenho(), tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
   }
 
   /**

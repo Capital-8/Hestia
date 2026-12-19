@@ -37,7 +37,7 @@ import {
 import { annotationAt, roomTagAt, precisaAvisoNoTresD, DEFAULT_SNAP, createTool, execWithHostedLoss, isStairTool, resetWallPlacementOptions, resolveSectionAnnotations, roofStepMessage, sectionInferContext, sectionSnapIndexDoProjeto, setPasteClip, type HostedApplyResult, type PointerInfo, type ShortcutCommand, type Tool, type ToolEnv, type ToolId, pickRefCommands, PluginTool, type PluginToolBridge, type PluginToolSpec } from '@hestia/tools';
 import { podeSelecionar } from '@hestia/tools/src/visibilidade.ts';
 import { ResolucaoCancelada } from '@hestia/engine/src/worker/protocolo.ts';
-import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte } from './corteTentativa.ts';
+import { agendarNovaTentativaDoCorte, ESPERAS_CORTE_MS, guardaResultadoDoCorte, resultadoDeCorteVazio } from './corteTentativa.ts';
 import type { ClienteResolucao } from '@hestia/engine/src/worker/cliente.ts';
 import { criarClienteResolucao } from './resolveWorker.ts';
 import { vperf } from './vperf.ts';
@@ -194,8 +194,8 @@ export class Editor {
     semear: (id, valor) => this.fluxo.resolucao.semear(id, valor),
   };
   /** Corte por vista: o último resultado válido (pode ser de um projeto anterior, ver `sectionOf`) e o projeto para o qual há pedido em andamento. */
-  private sectionCache = new Map<Id, { project: Project; value: SectionResult }>();
-  private sectionPending = new Map<Id, Project>();
+  private sectionCache = new Map<Id, { project: Project; value: SectionResult; geracao: number }>();
+  private sectionPending = new Map<Id, { project: Project; geracao: number }>();
   /** Geração do kernel: muda quando o wasm fica pronto; cortes pedidos antes não entram no cache. */
   private kernelGeracao = 0;
   private corteProvisorio = new CorteProvisorio();
@@ -214,12 +214,11 @@ export class Editor {
     this.store.derive = (before, after, patches) => autoElevationDerive(before, after, patches, newId, useI18n.getState().lang);
     // Modo Editar terreno: `terrenoEdicao` volta a null ao trocar para qualquer outra ferramenta (Esc, Concluir, outro botão).
     ligarSincroniaDaEdicao();
-    // Kernel ficou pronto: os cortes calculados sem ele saem do cache e as vistas abertas são pedidas de novo (c).
+    // Kernel ficou pronto: os cortes calculados sem ele deixam de ser atuais (a geração muda) e as vistas abertas são
+    // pedidas de novo; o último desenho fica na tela como reserva até o recálculo chegar (sem piscar vazio).
     aoMudarKernelPendente(() => {
       if (kernelPendente()) return;
       this.kernelGeracao++;
-      this.sectionCache.clear();
-      this.sectionPending.clear();
       this.bump();
     });
     this.store.subscribe(() => {
@@ -251,9 +250,14 @@ export class Editor {
     }, 600);
   }
 
+  private pedidoEmAndamento(id: Id): boolean {
+    const e = this.sectionPending.get(id);
+    return !!e && e.project === this.project && e.geracao === this.kernelGeracao;
+  }
+
   private precalcularProximaVista(): void {
     const p = this.project;
-    const alvo = p.views.slice(0, Editor.MAX_PRECALCULO).find((v) => !this.sectionFresh(v.id) && this.sectionPending.get(v.id) !== p);
+    const alvo = p.views.slice(0, Editor.MAX_PRECALCULO).find((v) => !this.sectionFresh(v.id) && !this.pedidoEmAndamento(v.id));
     if (!alvo) { this.precalculando = false; return; }
     this.precalculando = true;
     this.sectionOf(alvo.id);
@@ -525,7 +529,7 @@ export class Editor {
     if (!cur) {
       const box = this.frameBox();
       if (box) Object.assign(v, fitBox(v, box));
-      else if (id.startsWith('section:') && !this.sectionCache.has(id.slice(8))) this.sectionToFrame.add(id.slice(8));
+      else if (id.startsWith('section:') && !this.sectionFresh(id.slice(8))) this.sectionToFrame.add(id.slice(8));
     }
     if (!cur && this.pendingBox) {
       Object.assign(v, fitBox(v, this.pendingBox));
@@ -567,9 +571,11 @@ export class Editor {
     const view = this.project.views.find((x) => x.id === id);
     if (!view) return null;
     const hit = this.sectionCache.get(id);
-    if (hit && hit.project === this.project) return hit.value;
+    if (hit && hit.project === this.project && hit.geracao === this.kernelGeracao) return hit.value;
     this.requestSection(id);
-    // Enquanto o exato não chega, a cota nova de um nível já aparece (ver `CorteProvisorio`); qualquer outra edição segue mostrando o anterior.
+    // Sem piscar: enquanto o recálculo da nova geração (kernel pronto) ou do projeto novo não chega, o último
+    // resultado do projeto atual continua na tela; noutro projeto, a cota nova do nível já aparece (ver `CorteProvisorio`).
+    if (hit && hit.project === this.project) return hit.value;
     return hit ? this.corteProvisorio.de(hit.value, hit.project, this.project) : null;
   }
 
@@ -578,9 +584,11 @@ export class Editor {
     return this.sectionCache.get(id)?.value ?? null;
   }
 
-  /** O corte desta vista está calculado para o projeto atual? (falso enquanto a tela mostra o resultado anterior ou nada) */
+  /** O corte desta vista está calculado para o projeto atual e a geração atual do kernel? (falso enquanto a tela mostra o resultado anterior ou nada) */
   sectionFresh(id: Id | null): boolean {
-    return !!id && this.sectionCache.get(id)?.project === this.project;
+    if (!id) return false;
+    const hit = this.sectionCache.get(id);
+    return !!hit && hit.project === this.project && hit.geracao === this.kernelGeracao;
   }
 
   /** Corte pronto para o projeto atual (espera o cálculo em segundo plano). Para testes e fluxos que precisam do resultado exato. */
@@ -595,23 +603,30 @@ export class Editor {
 
   private requestSection(id: Id, tentativa = 0): void {
     const project = this.project;
-    if (this.sectionPending.get(id) === project) return;
-    this.sectionPending.set(id, project);
+    const geracao = this.kernelGeracao;
+    const atual = this.sectionPending.get(id);
+    if (atual && atual.project === project && atual.geracao === geracao) return;
+    const pedido = { project, geracao };
+    this.sectionPending.set(id, pedido);
     this.sectionClient ??= criarClienteResolucao({ usarWorker: true });
     const version = this.store.version;
-    const geracao = this.kernelGeracao;
+    const kernelProntoNoPedido = !kernelPendente();
+    const encerrarPedido = (): void => {
+      if (this.sectionPending.get(id) === pedido) this.sectionPending.delete(id);
+    };
     void this.sectionClient.resolver('corte', id, project, version).then(
       (value) => {
-        if (this.sectionPending.get(id) === project) this.sectionPending.delete(id);
-        // Resultado nulo ou de geração antiga: não entra no cache, mas a vista é redesenhada para pedir de novo (c).
-        if (!guardaResultadoDoCorte(value, geracao, this.kernelGeracao)) {
-          this.bump();
+        encerrarPedido();
+        const kernelPronto = kernelProntoNoPedido && !kernelPendente();
+        // Resultado nulo, vazio antes do kernel pronto ou de geração antiga não entra no cache; com geração antiga ou
+        // nulo a vista é redesenhada para pedir de novo, e vazio com kernel ainda pendente espera o aviso dele.
+        if (!guardaResultadoDoCorte(value, geracao, this.kernelGeracao, kernelPronto)) {
+          if (geracao !== this.kernelGeracao || !resultadoDeCorteVazio(value)) this.bump();
           return;
         }
         vperf?.mark('cache');
-        const first = !this.sectionCache.has(id);
-        this.sectionCache.set(id, { project, value: value as SectionResult });
-        if (first && this.sectionToFrame.delete(id)) {
+        this.sectionCache.set(id, { project, value: value as SectionResult, geracao });
+        if (this.sectionToFrame.delete(id)) {
           const key = identityKey({ kind: 'section', viewId: id });
           const vp = this.viewports.get(key);
           const box = this.caixaDoCorte(value as SectionResult);
@@ -625,7 +640,7 @@ export class Editor {
         if (this.precalculando) emOciosidade(() => this.precalcularProximaVista());
       },
       (e: unknown) => {
-        if (this.sectionPending.get(id) === project) this.sectionPending.delete(id);
+        encerrarPedido();
         if (e instanceof ResolucaoCancelada) {
           if (this.precalculando) this.agendarPrecalculoDeVistas();
           return;
@@ -637,7 +652,7 @@ export class Editor {
           tentativa,
           () => {
             if (this.project !== project || !this.project.views.some((x) => x.id === id)) return;
-            if (this.sectionCache.get(id)?.project === project) return;
+            if (this.sectionFresh(id)) return;
             this.requestSection(id, tentativa + 1);
           },
           aoMudarKernelPendente,
