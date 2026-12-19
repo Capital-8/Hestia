@@ -29,6 +29,8 @@ const CHAVES = [
   'fam_saida_som_parede', 'fam_relogio_teto', 'fam_relogio_parede',
   'fam_caixa_4x2', 'fam_luz_spot_embutir', 'fam_luz_plafon', 'fam_luz_piso',
   'fam_ponto_dados', 'fam_ponto_telefone',
+  'fam_inc_extintor_pqs', 'fam_inc_extintor_co2', 'fam_inc_extintor_agua',
+  'fam_inc_hidrante_abrigo', 'fam_inc_hidrante_mangotinho', 'fam_inc_hidrante_recalque',
   'fam_inc_detector_fumaca', 'fam_inc_detector_temperatura', 'fam_inc_acionador_manual',
   'fam_inc_avisador_sonoro', 'fam_inc_central_alarme', 'fam_inc_bloco_emergencia',
   'fam_inc_suporte_extintor', 'fam_inc_suporte_extintor#parede', 'fam_inc_suporte_extintor#piso',
@@ -44,7 +46,7 @@ describe('desenhos elétricos do padrão', () => {
     const padrao = conjuntoPadraoDoPrograma();
     expect(padrao.escala).toBe('papel');
     expect(padrao.desenhos).toBe(DESENHOS_ELETRICOS_PADRAO);
-    expect(Object.keys(padrao.desenhos)).toHaveLength(58);
+    expect(Object.keys(padrao.desenhos)).toHaveLength(64);
     for (const chave of CHAVES) {
       const d = padrao.desenhos[chave];
       expect(d, chave).toBeDefined();

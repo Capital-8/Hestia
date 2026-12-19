@@ -39,6 +39,8 @@ export interface SheetText {
   rotation: number;
   center: boolean;
   color: string;
+  /** Texto de anotação que precisa ficar inteiro dentro do quadro da vista (empurrado para dentro na montagem). */
+  limitarAoQuadro?: boolean;
 }
 
 /** Imagem raster na folha (logotipo, imagem livre): caixa em mm de papel, y para cima, `src` em data URL PNG/JPEG. */

@@ -17,7 +17,7 @@ import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
 import { dadosPlacaDoComponente, ehFamiliaPlacaDePlanta, vaoDaPortaDaPlaca } from '@hestia/model';
 import { dadosAnotacaoEmergencia, desenharChamadaPreventivo, ehFamiliaPreventivoComChamada, numerosChamadaPreventivo, textoAnotacaoEmergencia } from '@hestia/model';
 import { desenhoPlacaEmPlanta, limiarZoomPlacaSimplificada } from './planPlacas.ts';
-import { chamadaPreventivoEmPlanta } from './planChamadasPreventivo.ts';
+import { chamadaPreventivoEmPlanta, colecaoDeBaloes, posicionarBaloesDasChamadas, registrarBalaoDePlaca, registrarBalaoPreventivo } from './planChamadasPreventivo.ts';
 
 /** Cota mínima (m) relativa ao pavimento a partir da qual o móvel é considerado aéreo (projeção tracejada). */
 const COTA_AEREO_M = 1.1;
@@ -250,7 +250,7 @@ export function desenharComponenteEmPlanta(
   labels: LabelOp[] = [],
   tubo: OpcoesTubo = {},
 ): void {
-  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, theme.bg, tubo.escala, tubo.conjuntoSimbolos);
+  const simb = simbolosDePlanta(p, c, theme.inkSoft, detalhe, theme.bg, tubo.escala, tubo.conjuntoSimbolos, theme.ink);
   labels.push(...simb.labels);
   if (!simb.substituiGeometria) desenharGeometriaDoComponente(p, c, theme, fills, strokes, sombreado, fillsAereos, detalhe, aramado, labels, tubo);
   fills.push(...simb.fills);
@@ -403,6 +403,8 @@ export function componentsPlanOps(
   const lang = tubo.lang ?? p.lang ?? 'pt';
   const escala = tubo.escala !== undefined && tubo.escala > 0 ? tubo.escala : 100;
   const numeros = numerosChamadaPreventivo(p, { levelId, ...(tubo.planId === undefined ? {} : { planId: tubo.planId }), lang });
+  // Base das chamadas numeradas e caixas dos símbolos: os balões são afastados dos símbolos depois de desenhar todos.
+  const baloes = colecaoDeBaloes(p, levelId, hidden);
   for (const e of Object.values(p.elements)) {
     if (e.kind !== 'component' || hidden?.has(e.id)) continue;
     if (e.levelId === levelId) {
@@ -423,9 +425,9 @@ export function componentsPlanOps(
             lang,
             ...(simplificada ? { simplificada: true } : {}),
           });
-          fills.push(...des.fills);
-          strokes.push(...des.strokes);
-          labels.push(...des.labels);
+          const iFills = fills.length, iStrokes = strokes.length, iLabels = labels.length;
+          fills.push(...des.fills); strokes.push(...des.strokes); labels.push(...des.labels);
+          registrarBalaoDePlaca(baloes, des.desenho, simplificada, iFills, iStrokes, iLabels, e.chamadaPlaca !== undefined);
           continue;
         }
       }
@@ -434,11 +436,15 @@ export function componentsPlanOps(
       const inicioAereos = aereos.length;
       const inicioStrokes = strokes.length;
       desenharComponenteEmPlanta(p, e, theme, fills, strokes, sombreado, aereos, detalhe, aramado, labels, opc);
+      if (baloes.tem) {
+        const caixaSimbolo = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
+        if (caixaSimbolo) baloes.caixas.push(caixaSimbolo);
+      }
       if (ehFamiliaPreventivoComChamada(e.familyId)) {
         const ops = chamadaPreventivaEmCache(p, e, lang, escala, numeros.get(e.id) ?? 1, theme);
-        fills.push(...ops.fills);
-        strokes.push(...ops.strokes);
-        labels.push(...ops.labels);
+        const inicioLabels = labels.length, iFills = fills.length, iStrokes = strokes.length;
+        fills.push(...ops.fills); strokes.push(...ops.strokes); labels.push(...ops.labels);
+        registrarBalaoPreventivo(baloes, ops, iFills, iStrokes, inicioLabels, e.chamadaPlaca !== undefined);
       }
       if (ligadas) {
         const caixa = caixaDasOpsDoComponente(fills, strokes, inicioFills, inicioAereos, aereos, inicioStrokes);
@@ -448,6 +454,7 @@ export function componentsPlanOps(
       desenharProjecaoDoComponente(p, e, zNivel, theme, strokes);
     }
   }
+  posicionarBaloesDasChamadas(fills, strokes, labels, baloes.pendentes, baloes.caixas, escala);
   if (ligadas) {
     etq.push(...etiquetasDeCircuitos(p, levelId, hidden, tubo.escala!, tubo.etiquetas!, lang));
     if (tubo.etiquetas?.altura === true) etq.push(...etiquetasDeAltura(p, levelId, hidden, tubo.escala!, lang));
