@@ -95,6 +95,7 @@ export const PL_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_snap_borda: 'krawędź przegrody',
   famf_snap_meio_espaco: 'środek przegrody',
   famf_snap_off: 'bez przyciągania',
+  famf_trava_vizinho: 'zablokowane przez sąsiada',
   famf_digite_dica: 'Wpisz wymiar i Enter (+50 dodaje, -20 odejmuje)',
   famf_mover_cota_z: 'Odstęp poniżej: {mm} mm ({delta})',
   famf_mover_cota_x: 'Odstęp z lewej: {mm} mm ({delta})',

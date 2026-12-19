@@ -95,6 +95,7 @@ export const EN_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_snap_borda: 'compartment edge',
   famf_snap_meio_espaco: 'middle of the compartment',
   famf_snap_off: 'snap off',
+  famf_trava_vizinho: 'locked at neighbor',
   famf_digite_dica: 'Type the size and Enter (+50 adds, -20 subtracts)',
   famf_mover_cota_z: 'Space below: {mm} mm ({delta})',
   famf_mover_cota_x: 'Space on the left: {mm} mm ({delta})',

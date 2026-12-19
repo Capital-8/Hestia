@@ -16,6 +16,7 @@ import {
   eixoDaEspessura,
   faixaDaPeca,
   interpretarMedidaDigitada,
+  limiteTotalDaFace,
   pecaPodeSerArrastada,
   type EixoPeca3,
   type FaceDoArrasto,
@@ -35,6 +36,8 @@ export interface UltimaCota {
 export interface EstadoArrastoPeca {
   texto: string | null;
   ultima: UltimaCota | null;
+  /** O redimensionamento em andamento está travado no espaço livre até o vizinho. */
+  travado: boolean;
   aplicarUltima: (texto: string) => string | null;
 }
 
@@ -72,6 +75,7 @@ export function usePecaArrasto(
     : null;
 
   const [texto, setTexto] = useState<string | null>(null);
+  const [travado, setTravado] = useState(false);
   const [ultimaSel, setUltimaSel] = useState<{ pecaId: string; eixo: EixoPeca3; face: FaceDoArrasto; mover: boolean } | null>(null);
   const pecasRef = useRef(pecas);
   const vaosRef = useRef(vaos);
@@ -133,6 +137,7 @@ export function usePecaArrasto(
     movelRef,
     arrastoFamiliaRef,
     setTexto,
+    setTravado,
     setUltimaSel,
   }), [visualizadorRef, canvasRef]);
 
@@ -150,7 +155,10 @@ export function usePecaArrasto(
     }
     const ext = faixaDaPeca(resolvida, u.eixo).extensaoMm;
     const total = interpretarMedidaDigitada(digitado, ext);
-    return total === null ? t('famf_cota_digitar') : gravarMedidaDaPeca(u.pecaId, u.eixo, u.face, total, ext);
+    if (total === null) return t('famf_cota_digitar');
+    const limite = limiteTotalDaFace(pecasRef.current, u.pecaId, u.eixo, u.face);
+    const totalFinal = Number.isFinite(limite) ? Math.min(total, limite) : total;
+    return gravarMedidaDaPeca(u.pecaId, u.eixo, u.face, totalFinal, ext);
   }, [ultimaSel, t]);
 
   let ultima: UltimaCota | null = null;
@@ -169,5 +177,5 @@ export function usePecaArrasto(
       ultima = { pecaId: peca.id, valorMm: arredonda1(ext), texto: t('famf_ultima_cota', { eixo: t(chaveDoEixoDaPeca(peca, ultimaSel.eixo)), mm: arredonda1(ext) }) };
     }
   }
-  return { texto, ultima, aplicarUltima };
+  return { texto, ultima, travado, aplicarUltima };
 }

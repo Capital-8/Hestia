@@ -40,6 +40,16 @@
   border: 1px solid var(--line);
 }
 
+.fam3d-badge-travada {
+  border-color: color-mix(in srgb, var(--warn) 55%, var(--line-strong));
+}
+
+.fam3d-badge-trava {
+  display: inline-flex;
+  align-items: center;
+  color: var(--warn);
+}
+
 .fam3d-badge-voltar {
   font: inherit;
   font-size: 11px;

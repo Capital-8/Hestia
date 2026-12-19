@@ -144,6 +144,8 @@ export interface OpcoesMoverInsercao {
   zRel?: number;
   /** 3D: cota (mm) do ponto apontado, relativa ao nível (altura do clique na parede). */
   alturaCliqueMm?: number;
+  /** Alcance do encaixe na parede quando a peça já está na parede e gira (mantém a face sem soltar a peça). */
+  distanciaParede?: number;
 }
 
 interface InsercaoBlocoStore {
@@ -340,7 +342,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     {
       semEncaixe: enc.semEncaixe,
       encaixeVizinho: enc.encaixeVizinho,
-      distanciaParede: 0.75,
+      ...(opcoes.distanciaParede !== undefined ? { distanciaParede: opcoes.distanciaParede } : {}),
       ...(opcoes.pontoNaParede ? { pontoNaParede: opcoes.pontoNaParede } : {}),
       ...(opcoes.cameraPos ? { cameraPos: opcoes.cameraPos } : {}),
     },
@@ -423,6 +425,7 @@ export function refazerPreviaInsercao(): void {
   if (!cur?.ultimoPonto) return;
   moverInsercaoBloco(cur.ultimoPonto, {
     semEncaixe: cur.ultimoSemEncaixe,
+    ...(cur.paredeSnap === undefined ? {} : { distanciaParede: 0.75 }),
     ...(cur.ultimoPontoParede ? { pontoNaParede: cur.ultimoPontoParede } : {}),
     ...(cur.ultimoCamPos ? { cameraPos: cur.ultimoCamPos } : {}),
     ...(cur.ultimoNivel ? { nivelId: cur.ultimoNivel } : {}),
@@ -452,6 +455,7 @@ export function girarInsercaoBloco(delta: number): void {
   const ponto = cur.paredeSnap !== undefined && !cur.ultimoSemEncaixe ? { x: cur.rascunho.x, y: cur.rascunho.y } : cur.ultimoPonto;
   const proximo = moverInsercaoBloco(ponto, {
     semEncaixe: atualizado.ultimoSemEncaixe,
+    ...(cur.paredeSnap === undefined ? {} : { distanciaParede: 0.75 }),
     ...(atualizado.ultimoPontoParede ? { pontoNaParede: atualizado.ultimoPontoParede } : {}),
     ...(atualizado.ultimoCamPos ? { cameraPos: atualizado.ultimoCamPos } : {}),
   });

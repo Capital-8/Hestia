@@ -1,5 +1,6 @@
 import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
+import { Icon } from '../Icon.tsx';
 import type { EstadoArrastoPeca } from './usePecaArrasto.ts';
 
 /*
@@ -12,10 +13,15 @@ export function Familia3DCota({ estado }: { estado: EstadoArrastoPeca }): ReactE
   const [editando, setEditando] = useState(false);
   const [valor, setValor] = useState('');
   const [erro, setErro] = useState<string | null>(null);
-  const { texto, ultima, aplicarUltima } = estado;
+  const { texto, ultima, travado, aplicarUltima } = estado;
   if (texto !== null) {
     return (
-      <div className="fam3d-badge fam3d-badge-cota" role="status" aria-live="polite">
+      <div className={`fam3d-badge fam3d-badge-cota${travado ? ' fam3d-badge-travada' : ''}`} role="status" aria-live="polite">
+        {travado && (
+          <span className="fam3d-badge-trava" title={t('famf_trava_vizinho')} aria-label={t('famf_trava_vizinho')}>
+            <Icon name="lock" size={12} />
+          </span>
+        )}
         <span className="fam3d-badge-medida">{texto}</span>
       </div>
     );

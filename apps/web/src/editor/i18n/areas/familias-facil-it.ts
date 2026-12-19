@@ -95,6 +95,7 @@ export const IT_FAMILIAS_FACIL: DicFamiliasFacil = {
   famf_snap_borda: 'bordo del vano',
   famf_snap_meio_espaco: 'metà del vano',
   famf_snap_off: 'senza aggancio',
+  famf_trava_vizinho: 'bloccato dal vicino',
   famf_digite_dica: 'Digita la misura e Invio (+50 somma, -20 toglie)',
   famf_mover_cota_z: 'Spazio sotto: {mm} mm ({delta})',
   famf_mover_cota_x: 'Spazio a sinistra: {mm} mm ({delta})',
