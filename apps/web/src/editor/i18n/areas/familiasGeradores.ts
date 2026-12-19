@@ -1,12 +1,5 @@
-import {
-  PT_CAPITONE_GERADORES,
-  EN_CAPITONE_GERADORES,
-  ES_CAPITONE_GERADORES,
-  DE_CAPITONE_GERADORES,
-  FR_CAPITONE_GERADORES,
-  IT_CAPITONE_GERADORES,
-  PL_CAPITONE_GERADORES,
-} from './familiasGeradoresCapitone.ts';
+import { PT_CAPITONE_GERADORES, EN_CAPITONE_GERADORES, ES_CAPITONE_GERADORES, DE_CAPITONE_GERADORES, FR_CAPITONE_GERADORES, IT_CAPITONE_GERADORES, PL_CAPITONE_GERADORES } from './familiasGeradoresCapitone.ts';
+import { PT_SIMULACAO_GERADORES, EN_SIMULACAO_GERADORES, ES_SIMULACAO_GERADORES, DE_SIMULACAO_GERADORES, FR_SIMULACAO_GERADORES, IT_SIMULACAO_GERADORES, PL_SIMULACAO_GERADORES } from './familiasGeradoresSimulacao.ts';
 
 /**
  * Textos dos geradores paramétricos de móveis (0.2.9): alça de parâmetro, "Refazer estofado" e o gerador de estofado
@@ -69,7 +62,7 @@ export const PT_GERADORES = {
   fam_est_pesponto_dica: 'Traços curtos ao longo das costuras, como geometria leve',
   fam_est_pesponto_passo: 'Passo do pesponto (mm)',
   fam_est_pesponto_material: 'Material do pesponto',
-  ...PT_CAPITONE_GERADORES,
+  ...PT_CAPITONE_GERADORES, ...PT_SIMULACAO_GERADORES,
 };
 
 type D = Record<keyof typeof PT_GERADORES, string>;
@@ -130,7 +123,7 @@ export const EN_GERADORES: D = {
   fam_est_pesponto_dica: 'Short dashes along the seams as lightweight geometry',
   fam_est_pesponto_passo: 'Topstitching pitch (mm)',
   fam_est_pesponto_material: 'Topstitching material',
-  ...EN_CAPITONE_GERADORES,
+  ...EN_CAPITONE_GERADORES, ...EN_SIMULACAO_GERADORES,
 };
 
 export const ES_GERADORES: D = {
@@ -189,7 +182,7 @@ export const ES_GERADORES: D = {
   fam_est_pesponto_dica: 'Trazos cortos a lo largo de las costuras, como geometría ligera',
   fam_est_pesponto_passo: 'Paso del pespunte (mm)',
   fam_est_pesponto_material: 'Material del pespunte',
-  ...ES_CAPITONE_GERADORES,
+  ...ES_CAPITONE_GERADORES, ...ES_SIMULACAO_GERADORES,
 };
 
 export const DE_GERADORES: D = {
@@ -248,7 +241,7 @@ export const DE_GERADORES: D = {
   fam_est_pesponto_dica: 'Kurze Striche entlang der Nähte als leichte Geometrie',
   fam_est_pesponto_passo: 'Stichabstand (mm)',
   fam_est_pesponto_material: 'Zierstichmaterial',
-  ...DE_CAPITONE_GERADORES,
+  ...DE_CAPITONE_GERADORES, ...DE_SIMULACAO_GERADORES,
 };
 
 export const FR_GERADORES: D = {
@@ -307,7 +300,7 @@ export const FR_GERADORES: D = {
   fam_est_pesponto_dica: 'Courts traits le long des coutures, en géométrie légère',
   fam_est_pesponto_passo: 'Pas de la surpiqûre (mm)',
   fam_est_pesponto_material: 'Matériau de la surpiqûre',
-  ...FR_CAPITONE_GERADORES,
+  ...FR_CAPITONE_GERADORES, ...FR_SIMULACAO_GERADORES,
 };
 
 export const IT_GERADORES: D = {
@@ -366,7 +359,7 @@ export const IT_GERADORES: D = {
   fam_est_pesponto_dica: 'Trattini corti lungo le cuciture, come geometria leggera',
   fam_est_pesponto_passo: 'Passo dell’impuntura (mm)',
   fam_est_pesponto_material: 'Materiale dell’impuntura',
-  ...IT_CAPITONE_GERADORES,
+  ...IT_CAPITONE_GERADORES, ...IT_SIMULACAO_GERADORES,
 };
 
 export const PL_GERADORES: D = {
@@ -425,5 +418,5 @@ export const PL_GERADORES: D = {
   fam_est_pesponto_dica: 'Krótkie kreski wzdłuż szwów jako lekka geometria',
   fam_est_pesponto_passo: 'Skok pikowania (mm)',
   fam_est_pesponto_material: 'Materiał pikowania',
-  ...PL_CAPITONE_GERADORES,
+  ...PL_CAPITONE_GERADORES, ...PL_SIMULACAO_GERADORES,
 };

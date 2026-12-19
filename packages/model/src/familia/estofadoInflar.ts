@@ -15,7 +15,13 @@ import {
   prepararCapitoneTopo,
   type PreparoCapitoneFrente,
 } from './estofadoCapitoneMalha.ts';
-import { MIN_M, normalizar, numero, type OpcoesEstofadoInflar } from './estofadoOpcoes.ts';
+import { MIN_M, normalizar, numero, type MedidasNormalizadas, type OpcoesEstofadoInflar } from './estofadoOpcoes.ts';
+import {
+  dimensoesColchaSimulada,
+  dimensoesTravesseiroSimulado,
+  simularColcha,
+  simularTravesseiro,
+} from './estofadoSimulacao.ts';
 import type { Corpo } from './tiposCorpo.ts';
 
 export { LIMITE_TRIANGULOS_PESPONTO, LIMITE_TRIANGULOS_CAPITONE };
@@ -37,9 +43,37 @@ export type { OpcoesEstofadoInflar };
  */
 
 
+function opcoesTravesseiroDe(m: MedidasNormalizadas) {
+  const alturaM = m.alturaM;
+  return {
+    larguraM: m.larguraM,
+    profundidadeM: m.profundidadeM,
+    alturaM,
+    espessuraBordaM: Math.min(m.espessuraBordaM, alturaM * 0.7),
+    pressaoM: m.pressaoM + m.pressaoBaseM * 0.5,
+    vincos: m.vincos,
+    semente: m.semente,
+    limiteTriangulos: m.limiteTriangulos,
+  };
+}
+
+function opcoesColchaDe(m: MedidasNormalizadas) {
+  return {
+    larguraM: m.larguraM,
+    profundidadeM: m.profundidadeM,
+    alturaColchaoM: m.alturaColchaoM,
+    quedaM: m.quedaM,
+    dobraCabeca: m.dobraCabeca,
+    semente: m.semente,
+    limiteTriangulos: m.limiteTriangulos,
+  };
+}
+
 /** Medidas externas efetivas da malha, em metros (as mesmas que a malha normalizada representa). */
 export function dimensoesEstofado(o: OpcoesEstofadoInflar): [number, number, number] {
   const m = normalizar(o);
+  if (m.simulacao === 'travesseiro') return dimensoesTravesseiroSimulado(opcoesTravesseiroDe(m));
+  if (m.simulacao === 'colcha') return dimensoesColchaSimulada(opcoesColchaDe(m));
   return [m.larguraM, m.profundidadeM, m.espessuraBordaM + m.pressaoM + m.pressaoBaseM];
 }
 
@@ -56,6 +90,8 @@ export function alturaEstofado(o: Pick<OpcoesEstofadoInflar, 'espessuraBordaM' |
  */
 export function inflarEstofado(o: OpcoesEstofadoInflar): MalhaControle {
   const m = normalizar(o);
+  if (m.simulacao === 'travesseiro') return simularTravesseiro(opcoesTravesseiroDe(m));
+  if (m.simulacao === 'colcha') return simularColcha(opcoesColchaDe(m));
   const a = m.larguraM / 2;
   const b = m.profundidadeM / 2;
   const altura = m.espessuraBordaM + m.pressaoM + m.pressaoBaseM;

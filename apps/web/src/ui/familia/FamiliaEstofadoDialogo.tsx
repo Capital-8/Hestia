@@ -10,7 +10,6 @@ import {
   materialPadraoDaFamilia,
   normalizarDivisoes,
   opcoesDeEstofado,
-  PARAMETROS_ESTOFADO_PADRAO,
   PRESETS_ESTOFADO,
   type ParametrosEstofado,
   type PresetEstofadoId,
@@ -22,13 +21,18 @@ import './familiaEstofado.css';
  * Painel do gerador de ESTOFADO (0.3.0): predefinições, os parâmetros da malha inflada, a prévia 3D e o material da
  * mesma biblioteca dos outros corpos. "Criar" grava o corpo em UM passo de desfazer e fecha o painel.
  */
-export function FamiliaEstofadoDialogo(): ReactElement {
+export interface FamiliaEstofadoDialogoProps {
+  presetInicial?: PresetEstofadoId;
+}
+
+export function FamiliaEstofadoDialogo({ presetInicial }: FamiliaEstofadoDialogoProps): ReactElement {
   const { t } = useT();
   const categoria = useFamilia((s) => s.historico.atual.categoria);
   const movel = ehCategoriaDeMovel(categoria);
-  const [presetId, setPresetId] = useState<PresetEstofadoId>(PRESETS_ESTOFADO[0]!.id);
-  const [params, setParams] = useState<ParametrosEstofado>({ ...PARAMETROS_ESTOFADO_PADRAO });
-  const [nome, setNome] = useState<string>(() => t(PRESETS_ESTOFADO[0]!.rotulo));
+  const inicial = PRESETS_ESTOFADO.find((p) => p.id === presetInicial) ?? PRESETS_ESTOFADO[0]!;
+  const [presetId, setPresetId] = useState<PresetEstofadoId>(inicial.id);
+  const [params, setParams] = useState<ParametrosEstofado>({ ...inicial.parametros });
+  const [nome, setNome] = useState<string>(() => t(inicial.rotulo));
   const [material, setMaterial] = useState<string | undefined>(() => materialPadraoDaFamilia(categoria));
   const [erro, setErro] = useState<string | null>(null);
 
@@ -143,6 +147,54 @@ export function FamiliaEstofadoDialogo(): ReactElement {
                 />
               )}
             </LinhaCampo>
+          </Secao>
+
+          <Secao titulo={t('fam_est_simulacao')}>
+            <Dica>{t('fam_est_simulacao_dica')}</Dica>
+            <LinhaCampo rotulo={t('fam_est_semente')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={99999} value={params.semente} onCommit={(v) => mudar({ semente: Math.max(0, Math.round(v)) })} />}
+            </LinhaCampo>
+            <LinhaCampo rotulo={t('fam_est_limite_triangulos')}>
+              {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={32} max={8000} value={params.limiteTriangulos} onCommit={(v) => mudar({ limiteTriangulos: Math.max(32, Math.min(8000, Math.round(v))) })} />}
+            </LinhaCampo>
+            {params.simulacao === 'travesseiro' && (
+              <LinhaCampo rotulo={t('fam_est_vincos')}>
+                {() => (
+                  <Segmentado
+                    ariaLabel={t('fam_est_vincos')}
+                    value={params.vincos === 2 ? 'dois' : 'um'}
+                    opcoes={[
+                      { valor: 'um', rotulo: t('fam_est_um_vinco') },
+                      { valor: 'dois', rotulo: t('fam_est_dois_vincos') },
+                    ]}
+                    onChange={(v) => mudar({ vincos: v === 'dois' ? 2 : 1 })}
+                  />
+                )}
+              </LinhaCampo>
+            )}
+            {params.simulacao === 'colcha' && (
+              <>
+                <LinhaCampo rotulo={t('fam_est_queda')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={0} max={200} value={params.quedaCm} onCommit={(v) => mudar({ quedaCm: Math.max(0, Math.min(200, v)) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_altura_colchao')}>
+                  {(lid, desc) => <CampoNumero id={lid} describedBy={desc} decimals={0} min={10} max={1000} value={params.alturaColchaoMm} onCommit={(v) => mudar({ alturaColchaoMm: Math.max(10, v) })} />}
+                </LinhaCampo>
+                <LinhaCampo rotulo={t('fam_est_dobra_cabeca')}>
+                  {() => (
+                    <Segmentado
+                      ariaLabel={t('fam_est_dobra_cabeca')}
+                      value={params.dobraCabeca ? 'ligado' : 'desligado'}
+                      opcoes={[
+                        { valor: 'desligado', rotulo: t('fam_est_desligado') },
+                        { valor: 'ligado', rotulo: t('fam_est_ligado') },
+                      ]}
+                      onChange={(v) => mudar({ dobraCabeca: v === 'ligado' })}
+                    />
+                  )}
+                </LinhaCampo>
+              </>
+            )}
           </Secao>
 
           <Secao titulo={t('fam_est_acabamentos')}>
