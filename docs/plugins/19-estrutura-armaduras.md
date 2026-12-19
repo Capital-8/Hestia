@@ -213,8 +213,9 @@ interface ArmaduraBarra {
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular, o estribo é um anel
   circular de centro em `cob + Øest/2` e raio de eixo `Rc = largura/2 - cob - Øest/2`, com todas as barras/ganchos
   dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`);
-  dois ganchos de 90/135/180° com raio de dobra `R`, trecho reto `5Ø` (135°) e, no caso de 135°, uma pequena abertura
-  simétrica `2β` no fechamento (`sin β ≥ R/(Rc - R)`, com folga) para que os dois ganchos não se cruzem. Estações
+  dois ganchos de 90/135/180° com raio de dobra `R` e trecho reto `5Ø` (135°); no fechamento as duas curvas avançam
+  para dentro e se cruzam/sobrepõem (pequena abertura angular `2β ≈ 11,5°` no anel), formando visualmente um laço único
+  fechado, sem sair do círculo/cobrimento. Estações
   seguem `zonas`/`espacamentoCm` ao longo da altura, com margem de superfície `cob + Øest/2`. O canto do gancho
   alterna entre estações (TR/TL) no estribo retangular.
 
@@ -410,7 +411,7 @@ barras vazias, resumo zerado e avisos legíveis.
   Faces `A/B/C/D` cobrem as quatro faces do retângulo; `cantos` é uma família própria de 4 barras; `ambas`/`faces`/
   ausente distribui pelo perímetro interno arredondado de forma simétrica e uniforme (igual espaçamento de arco a
   partir do meio da face D; `4` nos cantos, `2` nos meios de A/B, `1` no centro). Em pilar `round` a face é só
-  metadado; o estribo é circular com abertura angular pequena nos ganchos de 135° para não cruzar os trechos retos.
+  metadado; o estribo é circular com os ganchos de fechamento cruzando/sobrepondo-se para formar um laço único.
   `ρ = Rst - Øest/2 - Ølong/2` pode ser `≤ 0`: nesse caso o contorno útil é um retângulo de cantos retos (só os cantos
   perdem o arco; as faces retas continuam disponíveis). Camadas além da primeira reduzem `hx`/`hy` por Δ e o raio de
   canto para `max(0, ρ - Δ)`.

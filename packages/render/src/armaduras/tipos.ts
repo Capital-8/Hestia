@@ -1,55 +1,25 @@
 import type { ArmaduraBarra, ArmaduraFace, ArmaduraPapel, Id } from '@hestia/model';
+import { corDoPapelArmadura, type MapaCoresPapelArmadura, type TipoElementoArmadura } from './paleta.ts';
 
 /**
  * Tipos e constantes da projeção 2D das armaduras paramétricas (`gerarArmaduraEstrutural`) nas vistas de corte e
  * elevação. Tudo em metros de mundo/vista: nada de pixels, THREE ou DOM.
  */
 
+// Paleta/categorias de cor compartilhadas com o overlay 3D (inclusive o azul do longitudinal de pilar).
+export * from './paleta.ts';
+
 /** Tolerância padrão (m) para plano, paralelismo, segmento degenerado e pertencimento à janela. */
 export const EPS_PROJECAO_ARMADURA = 1e-4;
 /** Teto padrão de barras processadas numa projeção (proteção contra modelos patológicos). */
 export const MAX_BARRAS_PROJECAO_ARMADURA = 20_000;
 
-/** Papéis na ordem estável de legenda (mesma ordem do overlay 3D). */
-export const PAPEIS_ARMADURA: readonly ArmaduraPapel[] = [
-  'longitudinal',
-  'estribo',
-  'malha',
-  'conector',
-  'borda',
-  'arranque',
-  'abertura',
-  'pele',
-];
-
-/** Cores sugeridas por papel (mesma paleta do overlay 3D, docs/plugins/21-visualizar-armaduras.md). */
-export const CORES_PAPEL_ARMADURA: Record<ArmaduraPapel, string> = {
-  longitudinal: '#e11d48',
-  estribo: '#f59e0b',
-  malha: '#10b981',
-  conector: '#8b5cf6',
-  borda: '#3b82f6',
-  arranque: '#06b6d4',
-  abertura: '#ec4899',
-  pele: '#a3e635',
-};
-
-const COR_FALLBACK = '#94a3b8';
-
-/** Mapa opcional papel → cor (`#rrggbb` ou nome CSS), para a UI sobrescrever a paleta sugerida. */
-export type MapaCoresPapelArmadura = Partial<Record<ArmaduraPapel, string>>;
-
-/** Cor sugerida para o papel (override do chamador, depois paleta padrão, depois cinza seguro). */
-export function corDoPapelArmadura(papel: ArmaduraPapel, mapa?: MapaCoresPapelArmadura): string {
-  return mapa?.[papel] ?? CORES_PAPEL_ARMADURA[papel] ?? COR_FALLBACK;
-}
-
 /** Cor sugerida para uma primitiva (o módulo devolve papel/face/bitolaMm; a cor é só conveniência). */
 export function corDaPrimitivaArmadura(
-  primitiva: Pick<PrimitivaArmadura, 'papel'>,
+  primitiva: Pick<PrimitivaArmadura, 'papel'> & { elementoKind?: TipoElementoArmadura },
   mapa?: MapaCoresPapelArmadura,
 ): string {
-  return corDoPapelArmadura(primitiva.papel, mapa);
+  return corDoPapelArmadura(primitiva.papel, mapa, primitiva.elementoKind);
 }
 
 /** Retângulo de recorte em coordenadas de vista (m): u ao longo da linha/largura, v na altura. */
@@ -134,9 +104,6 @@ export interface PrimitivaLinha extends PrimitivaArmaduraBase {
 }
 
 export type PrimitivaArmadura = PrimitivaDot | PrimitivaLinha;
-
-/** Tipos de elemento que o gerador de armadura atende. */
-export type TipoElementoArmadura = 'column' | 'beam' | 'footing' | 'wall' | 'slab' | 'floor';
 
 /** Barra associada ao elemento que a originou. */
 export interface BarraComElemento {

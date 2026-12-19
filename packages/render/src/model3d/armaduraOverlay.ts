@@ -6,6 +6,35 @@ import {
   type ArmaduraPapel,
   type Project,
 } from '@hestia/model';
+import {
+  CATEGORIAS_COR_ARMADURA,
+  COR_LONGITUDINAL_PILAR,
+  CORES_PAPEL_ARMADURA,
+  PAPEIS_ARMADURA,
+  categoriaCorArmadura,
+  corDaCategoriaArmadura,
+  corDoPapelArmadura,
+  elementoKindDaCategoriaCor,
+  papelDaCategoriaCor,
+  type CategoriaCorArmadura,
+  type MapaCoresPapelArmadura,
+  type TipoElementoArmadura,
+} from '../armaduras/paleta.ts';
+
+// Reexporta a paleta/categorias compartilhadas (mesmos nomes públicos do overlay 3D).
+export {
+  CATEGORIAS_COR_ARMADURA,
+  COR_LONGITUDINAL_PILAR,
+  CORES_PAPEL_ARMADURA,
+  PAPEIS_ARMADURA,
+  categoriaCorArmadura,
+  corDaCategoriaArmadura,
+  corDoPapelArmadura,
+  elementoKindDaCategoriaCor,
+  papelDaCategoriaCor,
+  type CategoriaCorArmadura,
+  type MapaCoresPapelArmadura,
+};
 
 /**
  * Visualização nativa das armaduras paramétricas (`gerarArmaduraEstrutural`) no viewport 3D.
@@ -49,36 +78,6 @@ export const BITOLA_FALLBACK_ARMADURA_MM = 10;
 
 export type ModoArmaduras = 'off' | 'sobrepor' | 'isolar';
 
-/** Papéis na ordem estável de legenda e de criação das camadas. */
-export const PAPEIS_ARMADURA: readonly ArmaduraPapel[] = [
-  'longitudinal',
-  'estribo',
-  'malha',
-  'conector',
-  'borda',
-  'arranque',
-  'abertura',
-  'pele',
-];
-
-/** Cor de cada papel (hex válido para `THREE.Color` e para a legenda HTML). */
-export const CORES_PAPEL_ARMADURA: Record<ArmaduraPapel, string> = {
-  longitudinal: '#e11d48',
-  estribo: '#f59e0b',
-  malha: '#10b981',
-  conector: '#8b5cf6',
-  borda: '#3b82f6',
-  arranque: '#06b6d4',
-  abertura: '#ec4899',
-  pele: '#a3e635',
-};
-
-const COR_FALLBACK = '#94a3b8';
-
-export function corDoPapelArmadura(papel: ArmaduraPapel): string {
-  return CORES_PAPEL_ARMADURA[papel] ?? COR_FALLBACK;
-}
-
 /** Raio real do vergalhão em metros: `bitolaMm / 2000` (diâmetro em mm → raio em m). */
 export function raioArmaduraM(bitolaMm: number): number {
   const bitola =
@@ -98,12 +97,28 @@ export interface ResumoBitolaArmadura {
   pesoKg: number;
 }
 
+/** Barra coletada com o tipo do elemento dono (aditivo: barras manuais podem omitir `elementoKind`). */
+export type BarraArmaduraComElemento = ArmaduraBarra & { elementoKind?: TipoElementoArmadura };
+
+/** Resumo de um grupo de cor (papel + categoria de elemento, ex.: longitudinal de pilar azul vs viga vermelha). */
+export interface ResumoGrupoCorArmadura {
+  categoria: CategoriaCorArmadura;
+  papel: ArmaduraPapel;
+  /** Cor hex da categoria (pilar azul `#2563eb`, viga/outros vermelho `#e11d48`). */
+  cor: string;
+  barras: number;
+  metros: number;
+  pesoKg: number;
+}
+
 export interface DadosArmadurasProjeto {
-  barras: ArmaduraBarra[];
+  barras: BarraArmaduraComElemento[];
   totalBarras: number;
   totalPesoKg: number;
   porPapel: Partial<Record<ArmaduraPapel, ResumoPapelArmadura>>;
   porBitola: Record<string, ResumoBitolaArmadura>;
+  /** Resumo por categoria de cor, para a legenda distinguir longitudinal de pilar (azul) e de viga (vermelho). */
+  porGrupoCor?: Partial<Record<CategoriaCorArmadura, ResumoGrupoCorArmadura>>;
   truncado: boolean;
 }
 
@@ -113,6 +128,7 @@ const zeroDados = (): DadosArmadurasProjeto => ({
   totalPesoKg: 0,
   porPapel: {},
   porBitola: {},
+  porGrupoCor: {},
   truncado: false,
 });
 
@@ -162,12 +178,14 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
     if (!tipo || !Array.isArray(tipo.armadura) || tipo.armadura.length === 0) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
     const gerado = gerarArmaduraEstrutural(project, element);
+    const elementoKind = element.kind as TipoElementoArmadura;
     for (const barra of gerado.barras) {
       if (dados.barras.length >= maxBarras) {
         dados.truncado = true;
         break;
       }
-      dados.barras.push(barra);
+      // Copia a barra com o tipo do elemento dono (não altera as barras do gerador/modelo).
+      dados.barras.push({ ...barra, elementoKind });
       dados.totalBarras += 1;
       const peso = Number.isFinite(barra.pesoKg) ? barra.pesoKg : 0;
       const metros = Number.isFinite(barra.comprimentoM) ? barra.comprimentoM : 0;
@@ -176,6 +194,21 @@ export function coletarArmadurasDoProjeto(project: Project, opts: { maxBarras?: 
       papel.barras += 1;
       papel.metros += metros;
       papel.pesoKg += peso;
+      const categoria = categoriaCorArmadura(barra.papel, elementoKind);
+      const porGrupoCor = (dados.porGrupoCor ??= {});
+      const grupo =
+        porGrupoCor[categoria] ??
+        (porGrupoCor[categoria] = {
+          categoria,
+          papel: barra.papel,
+          cor: corDaCategoriaArmadura(categoria),
+          barras: 0,
+          metros: 0,
+          pesoKg: 0,
+        });
+      grupo.barras += 1;
+      grupo.metros += metros;
+      grupo.pesoKg += peso;
       const kb = String(barra.bitolaMm);
       const bitola = dados.porBitola[kb] ?? (dados.porBitola[kb] = { barras: 0, metros: 0, pesoKg: 0 });
       bitola.barras += 1;

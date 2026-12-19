@@ -569,16 +569,43 @@ function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: n
   );
 }
 
+/**
+ * Ganchos circulares (fechamento): duas curvas simétricas a partir dos extremos do anel que avançam para dentro e se
+ * cruzam/sobrepõem no ponto de fechamento, como no gerador (`estriboCircular2D`), formando um laço único.
+ */
 function ganchoCircular(cx: number, cy: number, r: number, ang: number): ReactElement | null {
   if (!(ang > 0)) return null;
-  const th = -Math.PI / 4;
-  const p1x = cx + r * Math.cos(th - 0.16);
-  const p1y = cy + r * Math.sin(th - 0.16);
-  const p2x = cx + r * Math.cos(th + 0.16);
-  const p2y = cy + r * Math.sin(th + 0.16);
+  const beta = 0.1;
+  const rb = Math.max(2.2, r * 0.16);
+  const tail = Math.max(3, r * 0.28);
+  const aRad = (Math.min(180, Math.max(30, ang)) * Math.PI) / 180;
+  const segs = 8;
+  const arco = (px: number, py: number, travel: [number, number], turn: [number, number]): Array<[number, number]> => {
+    const out: Array<[number, number]> = [[px, py]];
+    for (let i = 1; i <= segs; i++) {
+      const th = (aRad * i) / segs;
+      out.push([
+        px + rb * (1 - Math.cos(th)) * turn[0] + rb * Math.sin(th) * travel[0],
+        py + rb * (1 - Math.cos(th)) * turn[1] + rb * Math.sin(th) * travel[1],
+      ]);
+    }
+    const dx = Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0];
+    const dy = Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1];
+    const fim = out[out.length - 1]!;
+    out.push([fim[0] + tail * dx, fim[1] + tail * dy]);
+    return out;
+  };
+  const s = Math.sin(beta);
+  const c = Math.cos(beta);
+  const pS: [number, number] = [r * c, r * s];
+  const pE: [number, number] = [r * c, -r * s];
+  const startPts = arco(pS[0], pS[1], [s, -c], [-c, -s]);
+  const endPts = arco(pE[0], pE[1], [s, c], [-c, s]);
+  const pontos = [...startPts, ...endPts];
+  const d = `M${pontos.map(([x, y]) => `${(cx + x).toFixed(2)} ${(cy - y).toFixed(2)}`).join(' L')}`;
   return (
     <path
-      d={`M${p1x} ${p1y} L${p1x - 4} ${p1y - 4} M${p2x} ${p2y} L${p2x + 4} ${p2y + 4}`}
+      d={d}
       fill="none"
       className="arm-svg-gancho"
       data-gancho={ang}

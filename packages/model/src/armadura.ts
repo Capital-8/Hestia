@@ -119,6 +119,10 @@ export interface ArmaduraDef {
   observacao?: string;
   /** Opcional aditivo: ângulo do gancho (0/90/135/180°) ou 'reta'/'nenhum'. Default por papel. */
   gancho?: ArmaduraGanchoValor;
+  /** Opcional aditivo: ângulo de gancho na extremidade inicial (pé/topo conforme o elemento); sobrepõe `gancho`. */
+  ganchoInicio?: ArmaduraGanchoValor;
+  /** Opcional aditivo: ângulo de gancho na extremidade final (topo/fim conforme o elemento); sobrepõe `gancho`. */
+  ganchoFim?: ArmaduraGanchoValor;
   /** Opcional aditivo: forma didática desejada (default por papel). */
   forma?: ArmaduraForma;
   /** Opcional aditivo: índice de camada (0 = mais externa) para malhas, longitudinais e vigas/pilares. */
@@ -254,6 +258,12 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     }
     if (r.gancho !== undefined && parseGancho(r.gancho) === null) {
       issues.push(msg(contexto, `${p}: gancho inválido (use 0, 90, 135, 180 ou 'reta').`));
+    }
+    if (r.ganchoInicio !== undefined && parseGancho(r.ganchoInicio) === null) {
+      issues.push(msg(contexto, `${p}: ganchoInicio inválido (use 0, 90, 135, 180 ou 'reta').`));
+    }
+    if (r.ganchoFim !== undefined && parseGancho(r.ganchoFim) === null) {
+      issues.push(msg(contexto, `${p}: ganchoFim inválido (use 0, 90, 135, 180 ou 'reta').`));
     }
     if (r.forma !== undefined && !inSet(r.forma, FORMAS)) {
       issues.push(msg(contexto, `${p}: forma inválida (use ${FORMAS.join(', ')}).`));
@@ -1044,12 +1054,9 @@ function estriboCircular2D(
     }
     return { pontos: loop, ganchos: [] };
   }
-  // Ganchos de 135° abertos simetricamente: o arco de um gancho (centro a Rc-R do centro) só fica inteiramente do
-  // seu lado do eixo de simetria quando (Rc-R)·sin(β) >= R. Sem folga angular os dois ganchos se cruzariam.
-  let beta = 0;
-  if (A > 90 && A < 180 && Rc - R > R) {
-    beta = Math.min(Math.PI / 4, Math.asin(clamp(R / (Rc - R), 0, 1)) + 0.03);
-  }
+  // Fechamento: pequena abertura angular fixa entre as duas pontas do anel, para que as duas curvas de gancho
+  // avancem para dentro e se cruzem/sobreponham no fechamento (formando um laço único, não apenas tangente).
+  const beta = 0.1;
   const sweep = 2 * Math.PI - 2 * beta;
   const N = Math.max(8, Math.round(32 * (sweep / (2 * Math.PI))));
   const loop: Vec2[] = [];

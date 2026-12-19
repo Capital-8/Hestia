@@ -1541,18 +1541,19 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       expect(raios.every((q) => q <= Rc + 1e-9)).toBe(true);
       expect(raios.filter((q) => Math.abs(q - Rc) < 1e-9).length).toBeGreaterThan(16);
       expect(est.comprimentoM).toBeGreaterThan(2 * Math.PI * Rc);
-      // Ganchos coerentes: nenhum cruzamento próprio na projeção horizontal (trechos não adjacentes).
+      // Ganchos de fechamento: as duas curvas avançam para dentro e se cruzam/sobrepõem para fechar o estribo.
       const segs = est.pontos.map((q, i) => ({ i, x: q[0] - 1, y: q[1] - 2 }));
+      let cruzamentosGanchos = 0;
       for (let i = 1; i < segs.length; i++) {
         const a = segs[i - 1]!;
         const b = segs[i]!;
         for (let j = i + 2; j < segs.length; j++) {
           const c = segs[j - 1]!;
           const d = segs[j]!;
-          expect(segmentosCruzam2D([a.x, a.y], [b.x, b.y], [c.x, c.y], [d.x, d.y])).toBe(false);
+          if (segmentosCruzam2D([a.x, a.y], [b.x, b.y], [c.x, c.y], [d.x, d.y])) cruzamentosGanchos += 1;
         }
-        // A barra é anterior ao: nenhum segmento deve cruzar o primeiro/último por fechamento indevido.
       }
+      expect(cruzamentosGanchos).toBeGreaterThan(0);
       // Envolve todos os longitudinais: o centro de cada barra fica dentro do raio do estribo.
       for (const q of posLong) {
         expect(Math.hypot(q.x, q.y)).toBeCloseTo(rLong, 6);
