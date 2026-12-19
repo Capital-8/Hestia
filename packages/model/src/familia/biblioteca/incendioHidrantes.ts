@@ -60,7 +60,7 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
     categoria: 'equipamento',
     disciplina: 'hidrossanitario',
     descricao:
-      'Abrigo de hidrante de parede: caixa metálica embutida com porta na frente (y = 0), entrada e passagem do registro na lateral do fundo. A altura da base vai em `hInst` e a do registro em `hReg`. Símbolo de planta: retângulo com a letra H. Valores típicos de mercado (conferir).',
+      'Abrigo de hidrante de parede: caixa metálica com porta na frente (sala em y < 0, face da parede em y = 0), entrada e passagem do registro na lateral do fundo. A altura da base vai em `hInst` e a do registro em `hReg`. Símbolo de planta: retângulo com a letra H. Valores típicos de mercado (conferir).',
     hospedagem: 'parede',
     etiqueta: 'equipamento',
     parametros: [
@@ -72,8 +72,8 @@ export const FAMILIA_INC_HIDRANTE_ABRIGO: Familia = comMep(
       comprimento('hReg', 'Altura do registro', 1300, 800, 1600, 10), // CONFERIR: valor típico de mercado (conferir) — nota incendio.hidrante.alturaRegistro
     ],
     pecas: [
-      bloco('caixa', 'Abrigo', '0', '0', 'hInst', 'L', 'P', 'A', ME),
-      bloco('porta', 'Porta', '0', '-10', 'hInst', 'L', '10', 'A', ME),
+      bloco('caixa', 'Abrigo', '0', '-P', 'hInst', 'L', 'P', 'A', ME),
+      bloco('porta', 'Porta', '0', '-P - 10', 'hInst', 'L', '10', 'A', ME),
     ],
     tipos: [
       { id: 'hid_65', nome: 'Abrigo de hidrante DN 65 (600 × 170 × 900)', valores: { DN: 65, L: 600, A: 900, P: 170, hInst: 700, hReg: 1300 } },
@@ -113,8 +113,8 @@ export const FAMILIA_INC_HIDRANTE_MANGOTINHO: Familia = comMep(
       comprimento('hReg', 'Altura do registro', 1200, 800, 1600, 10), // CONFERIR: valor típico de mercado (conferir)
     ],
     pecas: [
-      bloco('caixa', 'Caixa', '0', '0', 'hInst', 'L', 'P', 'A', ME),
-      bloco('carretel', 'Carretel', 'L / 4', 'P / 4', 'hInst + A / 4', 'L / 2', 'P / 2', 'A / 2', PR, { contorno: contornoElipse('L / 2', 'P / 2') }),
+      bloco('caixa', 'Caixa', '0', '-P', 'hInst', 'L', 'P', 'A', ME),
+      bloco('carretel', 'Carretel', 'L / 4', '-P * 0.75', 'hInst + A / 4', 'L / 2', 'P / 2', 'A / 2', PR, { contorno: contornoElipse('L / 2', 'P / 2') }),
     ],
     tipos: [
       { id: 'mgt25', nome: 'Mangotinho DN 25 (500 × 250 × 700)', valores: { DN: 25 } },

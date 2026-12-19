@@ -166,20 +166,20 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(numero(passagem.diametro ?? '0', env)).toBe(65);
   });
 
-  it('abrigo: caixa de 600 × 170 × 900 a partir de z = 700 e porta de 600 × 10 × 900 à frente', () => {
+  it('abrigo: caixa de 600 × 170 × 900 encostada na parede (y = −170..0) e porta de 600 × 10 × 900 à frente', () => {
     const f = porId('fam_inc_hidrante_abrigo');
     const env = ambiente(f, 'hid_65');
 
     const caixa = f.pecas.find((p) => p.id === 'caixa');
     if (!caixa) throw new Error('abrigo sem caixa');
-    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, 0, 700]);
+    expect(caixa.origem.map((e) => numero(e, env))).toEqual([0, -170, 700]);
     expect(caixa.tamanho.map((e) => numero(e, env))).toEqual([600, 170]);
     expect(numero(caixa.espessura, env)).toBe(900);
     expect(caixa.material).toBe('mat_metal');
 
     const porta = f.pecas.find((p) => p.id === 'porta');
     if (!porta) throw new Error('abrigo sem porta');
-    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -10, 700]);
+    expect(porta.origem.map((e) => numero(e, env))).toEqual([0, -180, 700]);
     expect(porta.tamanho.map((e) => numero(e, env))).toEqual([600, 10]);
     expect(numero(porta.espessura, env)).toBe(900);
     expect(porta.material).toBe('mat_metal');
@@ -201,13 +201,13 @@ describe('hidrantes e chuveiro automático (ficha M91): números dos tipos padr�
     expect(ligacao(f, 'passagem').fluxo).toBe('saida');
   });
 
-  it('mangotinho: carretel de 250 × 125 × 350 em (125, 62,5, 975)', () => {
+  it('mangotinho: carretel de 250 × 125 × 350 em (125, −187,5, 975), dentro da caixa na sala', () => {
     const f = porId('fam_inc_hidrante_mangotinho');
     const env = ambiente(f, 'mgt25');
 
     const carretel = f.pecas.find((p) => p.id === 'carretel');
     if (!carretel) throw new Error('mangotinho sem carretel');
-    expect(carretel.origem.map((e) => numero(e, env))).toEqual([125, 62.5, 975]);
+    expect(carretel.origem.map((e) => numero(e, env))).toEqual([125, -187.5, 975]);
     expect(carretel.tamanho.map((e) => numero(e, env))).toEqual([250, 125]);
     expect(numero(carretel.espessura, env)).toBe(350);
     expect(carretel.material).toBe('mat_preto');

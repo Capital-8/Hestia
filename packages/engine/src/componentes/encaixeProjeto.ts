@@ -37,6 +37,16 @@ export function caixaLocalDoComponente(p: Project, c: Component): CaixaLocal | n
         if (fim > max[i]!) max[i] = fim;
       }
     }
+    // Famílias só com corpos (dispositivos, alarme, luminárias): a caixa vem dos sólidos, com a frente em y ≤ 0 e o fundo em
+    // y = P; sem isso o encaixe na parede encostaria a frente na face e enterraria o corpo no reboco.
+    if (!encontrou && resolucao.caixaCorpos) {
+      const { min: cmin, max: cmax } = resolucao.caixaCorpos;
+      encontrou = true;
+      for (let i = 0; i < 3; i++) {
+        min[i] = cmin[i]!;
+        max[i] = cmax[i]!;
+      }
+    }
     guardada = { caixa: encontrou ? { min, max } : null };
     CAIXAS_LOCAIS_POR_RESOLUCAO.set(resolucao, guardada);
   }

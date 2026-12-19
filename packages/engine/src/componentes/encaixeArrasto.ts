@@ -40,11 +40,13 @@ export function posarArrastado(entrada: EntradaArrasto, opcoes: OpcoesArrasto = 
   let pose: Pose = alvo.pose;
   let parede: number | undefined;
   let vizinho: string | undefined;
+  let naoCoube = false;
 
   const naParede = encaixarNaParede(alvo.pose, alvo.caixa, entrada.faces, distanciaParede, opcoesParede);
   if (naParede) {
     pose = naParede.pose;
     parede = naParede.face;
+    naoCoube = naParede.naoCoube === true;
   }
 
   const noVizinho = opcoes.encaixeVizinho === false ? null : encaixarNoVizinho(pose, alvo.caixa, entrada.outros, { distanciaMax: opcoes.distanciaVizinho });
@@ -61,6 +63,7 @@ export function posarArrastado(entrada: EntradaArrasto, opcoes: OpcoesArrasto = 
       if (reencoste && Math.abs(reencoste.pose.rotation - pose.rotation) < TOL_ROTACAO) {
         pose = reencoste.pose;
         parede = reencoste.face;
+        naoCoube = reencoste.naoCoube === true;
         vizinho = noVizinho.vizinho;
       }
     }
@@ -71,6 +74,7 @@ export function posarArrastado(entrada: EntradaArrasto, opcoes: OpcoesArrasto = 
     pose,
     parede,
     vizinho,
+    ...(naoCoube ? { naoCoube: true } : {}),
     colisoes: colisoes(final, entrada.outros, entrada.faces),
     guias: guiasDeAlinhamento(pose, alvo.caixa, entrada.outros),
   };

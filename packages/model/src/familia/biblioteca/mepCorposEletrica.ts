@@ -62,23 +62,25 @@ export function corposQuadroRealista(profExpr = 'P'): Corpo[] {
 
 /** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */
 function espelhoBase(hBase: string): Corpo[] {
+  // O espelho fica 6 mm à frente da face da parede (y = −6..4): o dispositivo colocado no ponto elétrico (frente em y = 0)
+  // não pode ficar coplanar com o reboco, senão a placa some no z-fighting e só sobra o contorno da caixa.
   return [
     corpo('caixaFundo', 'Caixa traseira', 'corpo', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(24, L - 22)', altura: 'max(24, A - 22)', raioCanto: '4' },
-      comprimento: 'max(10, P - 10)',
-    }, ['L / 2', '10', `(${hBase}) + A / 2`], PR, FACE),
+      comprimento: 'max(10, P - 4)',
+    }, ['L / 2', '4', `(${hBase}) + A / 2`], PR, FACE),
     corpo('espelho', 'Espelho chanfrado', 'tampa', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '6' },
       comprimento: '10',
       arredondarArestas: '3',
-    }, ['L / 2', '0', `(${hBase}) + A / 2`], EL, FACE),
+    }, ['L / 2', '-6', `(${hBase}) + A / 2`], EL, FACE),
     corpo('mioloMoldura', 'Suporte central', 'tampa', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.60', raioCanto: '3' },
       comprimento: '4',
-    }, ['L / 2', '-2', `(${hBase}) + A / 2`], EL, FACE),
+    }, ['L / 2', '-8', `(${hBase}) + A / 2`], EL, FACE),
   ];
 }
 
@@ -111,11 +113,11 @@ function moduloTomada(idPrefix: string, x: string, yFace: string, z: string, dia
 /** Tomada simples (2P+T) ou dupla 2×(2P+T) realista. */
 export function corposTomadaRealista(dupla: boolean): Corpo[] {
   const base = espelhoBase('hInst');
-  if (!dupla) return [...base, ...moduloTomada('t1', 'L / 2', '-4', 'hInst + A / 2', 'min(L, A) * 0.42')];
+  if (!dupla) return [...base, ...moduloTomada('t1', 'L / 2', '-10', 'hInst + A / 2', 'min(L, A) * 0.42')];
   return [
     ...base,
-    ...moduloTomada('t1', 'L * 0.32', '-4', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-    ...moduloTomada('t2', 'L * 0.68', '-4', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
+    ...moduloTomada('t1', 'L * 0.32', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
+    ...moduloTomada('t2', 'L * 0.68', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
   ];
 }
 
@@ -128,7 +130,7 @@ export function corposInterruptorRealista(): Corpo[] {
       perfil: { tipo: 'retangulo', largura: 'L * 0.42', altura: 'A * 0.48', raioCanto: '3' },
       comprimento: '8',
       arredondarArestas: '2',
-    }, ['L / 2', '-6', 'hInst + A / 2'], EL, FACE),
+    }, ['L / 2', '-12', 'hInst + A / 2'], EL, FACE),
   ];
 }
 
@@ -141,13 +143,13 @@ export function corposPontoComunicacaoRealista(ehSensor = false): Corpo[] {
       perfil: { tipo: 'poligono', pontos: [['0', '0'], ['L * 0.26', '0'], ['L * 0.22', '14'], ['0', '18']] },
       angulo: '360',
       segmentos: '16',
-    }, ['L / 2', '-2', 'hInst + A / 2'], EL, ['90', '0', '0']));
+    }, ['L / 2', '-8', 'hInst + A / 2'], EL, ['90', '0', '0']));
   } else {
     base.push(corpo('conectorModulo', 'Módulo RJ/Coaxial', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: '18', altura: '18', raioCanto: '2' },
       comprimento: '6',
-    }, ['L / 2', '-4', 'hInst + A / 2'], PR, FACE));
+    }, ['L / 2', '-10', 'hInst + A / 2'], PR, FACE));
   }
   return base;
 }

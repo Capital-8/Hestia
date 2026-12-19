@@ -21,6 +21,7 @@ import {
   zInicialNoNivel,
   ehFamiliaPlacaParametrica,
   modoPadraoDaPlaca,
+  pontoNoMundo,
   type Component,
   type Familia,
   type HospedeiroDePeca,
@@ -129,6 +130,8 @@ export interface InsercaoBlocoAtiva {
   ultimoNivel?: Id;
   ultimoZRel?: number;
   ultimaAlturaMm?: number;
+  /** A peça de parede não coube no trecho entre quinas (aviso na barra de status). */
+  naoCoube?: boolean;
 }
 
 export interface OpcoesMoverInsercao {
@@ -186,8 +189,9 @@ function criarRascunhoNoNivel(projeto: Project, familia: Familia, levelId: Id, i
   return z === null ? rascunho : { ...rascunho, z };
 }
 
-function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean): string {
+function textoStatusInsercao(familia: Familia, parede?: number, vizinho?: Id, semEncaixe?: boolean, naoCoube?: boolean): string {
   const lang = useI18n.getState().lang;
+  if (naoCoube) return `${familia.nome}: ${traduzir(lang, 'm44_insercao_nao_cabe')}`;
   const estado = semEncaixe
     ? traduzir(lang, 'm44_insercao_livre')
     : parede !== undefined
@@ -349,6 +353,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     ultimoNivel: cur.levelId,
     ultimoZRel: opcoes.zRel,
     ultimaAlturaMm: opcoes.alturaCliqueMm,
+    naoCoube: resultado.naoCoube === true,
     ...(opcoes.pontoNaParede ? { ultimoPontoParede: { ...opcoes.pontoNaParede } } : { ultimoPontoParede: undefined }),
     ...(opcoes.cameraPos ? { ultimoCamPos: { ...opcoes.cameraPos } } : { ultimoCamPos: undefined }),
     paredeSnap: resultado.parede,
@@ -364,7 +369,7 @@ export function moverInsercaoBloco(ponto: Vec2, opcoes: OpcoesMoverInsercao): In
     },
   };
   // Prévia = clique: o gancho devolve a pose FINAL (a do planejador que também grava) e ela vira o rascunho mostrado.
-  let status: string = textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe);
+  let status: string = textoStatusInsercao(cur.familia, resultado.parede, resultado.vizinho, enc.semEncaixe, resultado.naoCoube);
   if (cur.posePrevia) {
     const pose = cur.posePrevia({
       ponto: { ...ponto },
@@ -486,7 +491,7 @@ export function girarInsercaoBloco(delta: number): void {
   };
   useInsercaoBloco.setState({ ativo });
   useUi.setState((s) => ({
-    status: textoStatusInsercao(cur.familia, parede, undefined, false),
+    status: textoStatusInsercao(cur.familia, parede, undefined, false, proximo?.naoCoube),
     previewTick: s.previewTick + 1,
   }));
 }
@@ -538,7 +543,27 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
   const componente = structuredClone(cur.rascunho);
   if (!cur.aoConfirmar && !cur.posePrevia) {
     const hospedeiro = hospedeiroDaPecaNoPonto(store.project, cur.levelId, cur.familia, componente);
-    if (hospedeiro) componente.hospedeiro = hospedeiro;
+    if (hospedeiro) {
+      let h = hospedeiro;
+      // O encaixe da biblioteca posiciona o rascunho pela caixa; o vínculo de parede guarda a posição do CENTRO ao longo
+      // da face (o ponto de origem local pode ser uma borda). Projeta o centro da caixa na parede para não deslocar a peça.
+      if (h.tipo === 'parede') {
+        const parede = store.project.elements[h.id];
+        if (parede?.kind === 'wall') {
+          const cx = (cur.caixa.min[0] + cur.caixa.max[0]) / 2;
+          const cy = (cur.caixa.min[1] + cur.caixa.max[1]) / 2;
+          const centro = pontoNoMundo(componente, { x: cx, y: cy, z: 0 });
+          const dx = parede.b.x - parede.a.x;
+          const dy = parede.b.y - parede.a.y;
+          const comprimento = Math.hypot(dx, dy);
+          if (comprimento > 1e-9) {
+            const aoLongo = ((centro.x - parede.a.x) * dx + (centro.y - parede.a.y) * dy) / comprimento;
+            h = { ...h, aoLongo: Math.min(comprimento, Math.max(0, aoLongo)) };
+          }
+        }
+      }
+      componente.hospedeiro = h;
+    }
   }
   try {
     store.transaction('Inserir bloco da biblioteca', () => {
@@ -556,12 +581,13 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     return null;
   }
 
+  const aviso = cur.naoCoube ? `${traduzir(useI18n.getState().lang, 'm44_insercao_nao_cabe')} · ` : '';
   useUi.setState((s) => ({
     selection: [componente.id],
     selectedLevel: null,
     status: manterAtivo
-      ? `${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
-      : `${cur.familia.nome} inserido.`,
+      ? `${aviso}${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
+      : `${aviso}${cur.familia.nome} inserido.`,
     previewTick: s.previewTick + 1,
   }));
 
