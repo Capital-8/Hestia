@@ -4,6 +4,7 @@ import { areaPlanToolAllowed, editor } from '../../editor/controller.ts';
 import { useAtalhos } from '../../editor/shortcutConfig.ts';
 import { t, toolLabel, type Lang } from '../../editor/i18n.ts';
 import { useUi, type ViewKind } from '../../editor/state.ts';
+import { useArmadurasVisiveis } from '../../editor/armadurasVisiveis.ts';
 import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
 import { ACTIONS, type RibbonCtx } from './actions.ts';
@@ -42,6 +43,8 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
   const active = useUi((s) => toolId !== null && (s.tool === toolId || (toolId === 'align' && s.view === 'sheet' && s.sheetAlign) || (toolId === 'move' && s.view === 'sheet' && s.sheetMove)));
   const sc = useAtalhos((s) => (atalhoDe ? s.mapa[atalhoDe] : undefined));
   const view = useUi((s) => s.view);
+  // Alternadores nativos (ex.: armaduras) também atualizam o botão da faixa sem depender de outro estado do `useUi`.
+  useArmadurasVisiveis((s) => s.modo);
   const face = faceBase(item, ctx, lang, view, active, sc);
   const noEsboco = estadoNoEsboco(item, ctx);
   if (!noEsboco) return face;
@@ -91,11 +94,12 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
     }
     case 'action': {
       const def = ACTIONS[item.action];
-      const label = txt(item.label ?? def.label, lang);
+      const on = def.pressed?.(ctx) ?? false;
+      const label = txt(item.label ?? (on && def.labelOn ? def.labelOn : def.label), lang);
       const why = def.disabled?.(ctx) || false;
       const hint = def.hint ? `\n${txt(def.hint, lang)}` : '';
       const atalho = def.shortcut ? sc : def.keys;
-      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on: def.pressed?.(ctx) ?? false, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: def.run };
+      return { icon: def.icon, label, title: `${label}${atalho ? ` (${atalho})` : ''}${hint}${why ? `\n— ${txt(why, lang)}` : ''}`, on, soon: def.emBreve?.() ?? false, disabled: why !== false, onClick: def.run };
     }
     case 'option': {
       const label = txt(item.label, lang);

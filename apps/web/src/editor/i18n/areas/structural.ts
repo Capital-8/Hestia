@@ -172,6 +172,14 @@ export const PT_STRUCTURAL = {
   arm_preset_surface_top_x: 'Malha superior X',
   arm_preset_surface_top_y: 'Malha superior Y',
   arm_preset_footing_starter: 'Arranque do pilar',
+
+  // Visualização nativa das armaduras no 3D
+  arm_prop_vazio: 'Sem armadura',
+  arm_hud_modo_sobrepor: 'Sobreposição',
+  arm_hud_modo_isolar: 'Isolada',
+  arm_hud_total: '{n} barras · {kg} kg',
+  arm_hud_truncado: 'Limite de {n} barras atingido; exibição truncada.',
+  arm_hud_sem: 'Nenhuma armadura definida nos tipos do projeto.',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -335,6 +343,14 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Top mesh X',
   arm_preset_surface_top_y: 'Top mesh Y',
   arm_preset_footing_starter: 'Column starter bars',
+
+  // Native reinforcement preview in 3D
+  arm_prop_vazio: 'No reinforcement',
+  arm_hud_modo_sobrepor: 'Overlay',
+  arm_hud_modo_isolar: 'Isolated',
+  arm_hud_total: '{n} bars · {kg} kg',
+  arm_hud_truncado: 'Limit of {n} bars reached; display truncated.',
+  arm_hud_sem: 'No reinforcement defined in project types.',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -498,6 +514,14 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Malla superior X',
   arm_preset_surface_top_y: 'Malla superior Y',
   arm_preset_footing_starter: 'Arranque del pilar',
+
+  // Visualización nativa de armaduras en 3D
+  arm_prop_vazio: 'Sin armadura',
+  arm_hud_modo_sobrepor: 'Superposición',
+  arm_hud_modo_isolar: 'Aislada',
+  arm_hud_total: '{n} barras · {kg} kg',
+  arm_hud_truncado: 'Se alcanzó el límite de {n} barras; visualización truncada.',
+  arm_hud_sem: 'Ninguna armadura definida en los tipos del proyecto.',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -661,6 +685,14 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Matte oben X',
   arm_preset_surface_top_y: 'Matte oben Y',
   arm_preset_footing_starter: 'Stützenstarter',
+
+  // Native Bewehrungsvorschau in 3D
+  arm_prop_vazio: 'Keine Bewehrung',
+  arm_hud_modo_sobrepor: 'Überlagerung',
+  arm_hud_modo_isolar: 'Isoliert',
+  arm_hud_total: '{n} Stäbe · {kg} kg',
+  arm_hud_truncado: 'Grenze von {n} Stäben erreicht; Anzeige gekürzt.',
+  arm_hud_sem: 'Keine Bewehrung in den Projekttypen definiert.',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -824,6 +856,14 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Treillis supérieur X',
   arm_preset_surface_top_y: 'Treillis supérieur Y',
   arm_preset_footing_starter: 'Ancrages du poteau',
+
+  // Aperçu natif des armatures en 3D
+  arm_prop_vazio: 'Aucune armature',
+  arm_hud_modo_sobrepor: 'Superposition',
+  arm_hud_modo_isolar: 'Isolée',
+  arm_hud_total: '{n} barres · {kg} kg',
+  arm_hud_truncado: 'Limite de {n} barres atteinte ; affichage tronqué.',
+  arm_hud_sem: 'Aucune armature définie dans les types du projet.',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -987,6 +1027,14 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Rete superiore X',
   arm_preset_surface_top_y: 'Rete superiore Y',
   arm_preset_footing_starter: 'Ancoraggi del pilastro',
+
+  // Anteprima nativa delle armature in 3D
+  arm_prop_vazio: 'Nessuna armatura',
+  arm_hud_modo_sobrepor: 'Sovrapposizione',
+  arm_hud_modo_isolar: 'Isolata',
+  arm_hud_total: '{n} barre · {kg} kg',
+  arm_hud_truncado: 'Limite di {n} barre raggiunto; visualizzazione troncata.',
+  arm_hud_sem: 'Nessuna armatura definita nei tipi del progetto.',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1150,4 +1198,12 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_preset_surface_top_x: 'Siatka górna X',
   arm_preset_surface_top_y: 'Siatka górna Y',
   arm_preset_footing_starter: 'Starty słupa',
+
+  // Natywny podgląd zbrojenia w 3D
+  arm_prop_vazio: 'Brak zbrojenia',
+  arm_hud_modo_sobrepor: 'Nakładka',
+  arm_hud_modo_isolar: 'Izolowane',
+  arm_hud_total: '{n} prętów · {kg} kg',
+  arm_hud_truncado: 'Osiągnięto limit {n} prętów; wyświetlanie skrócone.',
+  arm_hud_sem: 'Brak zbrojenia zdefiniowanego w typach projektu.',
 };

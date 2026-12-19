@@ -36,6 +36,8 @@ export interface RibbonCtx {
 
 export interface ActionDef {
   label: Txt;
+  /** Rótulo alternativo quando `pressed` está ligado (ex.: Mostrar ↔ Ocultar armaduras). */
+  labelOn?: Txt;
   icon: string;
   /** Explicação em uma frase (segunda linha do tooltip). */
   hint?: Txt;

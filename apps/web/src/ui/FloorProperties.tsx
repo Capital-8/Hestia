@@ -10,6 +10,7 @@ import { useFormat } from './useUnits.ts';
 import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
+import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
 import { floorOptions } from './typeOptions.ts';
 
 
@@ -98,6 +99,7 @@ export function FloorProperties({ floors }: { floors: Floor[] }): ReactElement {
             <Row label={t('prd_fld_perimeter_total')}><span className="val">{fmt('length', perimeter)}</span></Row>
           </>
         )}
+        <ArmaduraResumoLinha elementos={floors} />
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="p-fmark"><TextField id="p-fmark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>

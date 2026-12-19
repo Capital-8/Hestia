@@ -7,6 +7,7 @@ import { useUi } from '../editor/state.ts';
 import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
+import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
 import { beamOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -95,6 +96,7 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
             <Row label={t('str_fld_estimated_cost')}><span className="val">{fmt('currency', totalCost)}</span></Row>
           </>
         )}
+        <ArmaduraResumoLinha elementos={items} />
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="bm-mark"><TextField id="bm-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>

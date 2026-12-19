@@ -8,6 +8,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { FootingEccentricityRows, footingPresetOffset, matchingFootingPreset } from './footingEccentricity.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
+import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
 import { footingOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -142,6 +143,7 @@ export function FootingProperties({ items }: { items: Footing[] }): ReactElement
             <Row label={t('str_fld_estimated_cost')}><span className="val">{fmt('currency', totalCost)}</span></Row>
           </>
         )}
+        <ArmaduraResumoLinha elementos={items} />
       </Group>
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="ft-mark"><TextField id="ft-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>

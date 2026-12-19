@@ -2894,5 +2894,45 @@
     "fr": "Attache le haut des murs sous le toit sélectionné. Un clic ; Ctrl+Z annule.",
     "it": "Collega la sommità dei muri sotto il tetto selezionato. Un clic; Ctrl+Z annulla.",
     "pl": "Dołącza górę ścian pod wybranym dachem. Jedno kliknięcie; Ctrl+Z cofa."
+  },
+  {
+    "pt": "Mostrar armaduras",
+    "es": "Mostrar armaduras",
+    "de": "Bewehrung anzeigen",
+    "fr": "Afficher les armatures",
+    "it": "Mostra armature",
+    "pl": "Pokaż zbrojenie"
+  },
+  {
+    "pt": "Ocultar armaduras",
+    "es": "Ocultar armaduras",
+    "de": "Bewehrung ausblenden",
+    "fr": "Masquer les armatures",
+    "it": "Nascondi armature",
+    "pl": "Ukryj zbrojenie"
+  },
+  {
+    "pt": "Isolar armaduras",
+    "es": "Aislar armaduras",
+    "de": "Bewehrung isolieren",
+    "fr": "Isoler les armatures",
+    "it": "Isola armature",
+    "pl": "Izoluj zbrojenie"
+  },
+  {
+    "pt": "Liga ou desliga a visualização nativa das armaduras no 3D (sobreposta ao modelo).",
+    "es": "Activa o desactiva la visualización nativa de las armaduras en 3D (superpuesta al modelo).",
+    "de": "Schaltet die native Bewehrungsvorschau in 3D ein oder aus (über dem Modell).",
+    "fr": "Active ou désactive l’aperçu natif des armatures en 3D (superposé au modèle).",
+    "it": "Attiva o disattiva l’anteprima nativa delle armature in 3D (sovrapposta al modello).",
+    "pl": "Włącza lub wyłącza natywny podgląd zbrojenia w 3D (nałożony na model)."
+  },
+  {
+    "pt": "Mostra só as barras de armadura no 3D, escondendo o modelo (sem alterar o projeto).",
+    "es": "Muestra solo las barras de armadura en 3D, ocultando el modelo (sin cambiar el proyecto).",
+    "de": "Zeigt nur die Bewehrungsstäbe in 3D und blendet das Modell aus (ohne das Projekt zu ändern).",
+    "fr": "Affiche uniquement les barres d’armature en 3D en masquant le modèle (sans modifier le projet).",
+    "it": "Mostra solo le barre di armatura in 3D nascondendo il modello (senza modificare il progetto).",
+    "pl": "Pokazuje tylko pręty zbrojenia w 3D, ukrywając model (bez zmiany projektu)."
   }
 ]

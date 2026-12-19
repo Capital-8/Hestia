@@ -50,8 +50,9 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
 
 - **Zonas** (`zonas`), **material por regra**, **id** e **observação** não têm editor próprio nesta seção: continuam
   editáveis pelo modelo/plugin ou por comandos que gravem o tipo.
-- Não há editor de barras individuais nem pré-visualização 3D da armadura nesta seção (a geração/quantitativos ficam
-  em `gerarArmaduraEstrutural` / `resumoArmaduraProjeto` no modelo).
+- Não há editor de barras individuais nesta seção (a geração/quantitativos ficam em `gerarArmaduraEstrutural` /
+  `resumoArmaduraProjeto` no modelo); a visualização 3D das barras geradas fica na aba Estrutura (ver
+  `21-visualizar-armaduras.md`).
 - Em paredes, pisos e lajes a geração ignora `armadura` enquanto `estrutural` não estiver marcado; as regras são
   preservadas ao desmarcar, mas a seção fica oculta.
 - A seção não substitui o dimensionamento normativo: os modelos são valores iniciais editáveis.
