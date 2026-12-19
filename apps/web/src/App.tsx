@@ -126,6 +126,8 @@ import { PluginBatchPreviewDialog } from './ui/dialogs/PluginBatchPreviewDialog.
 import { ExternalToolsDialog } from './ui/dialogs/ExternalToolsDialog.tsx';
 import { PluginDialog } from './plugins/pluginUi.tsx';
 import { PluginPanels } from './ui/PluginPanel.tsx'; // SUPLEMENTOS (fase H)
+import { PluginErrorToast } from './ui/PluginErrorToast.tsx';
+import { RemoverSuplementoDialog } from './ui/dialogs/RemoverSuplementoDialog.tsx';
 import { ChatPanel } from './ui/agent/ChatPanel.tsx';
 import { ChatBoundary } from './ui/agent/ChatBoundary.tsx';
 import { ChatRuntime } from './ui/agent/ChatRuntime.tsx';
@@ -632,8 +634,10 @@ export function App(): ReactElement {
       {!renderAtivo && <ProximoPassoBarra />}
       <StatusBar />
       {!renderAtivo && <PluginPanels />} {/* SUPLEMENTOS (fase H): painéis laterais persistentes */}
+      <PluginErrorToast />
       <ChatRuntime />
       <Dialogs />
+      <RemoverSuplementoDialog />
       {/* A caixa de texto tem store próprio (não entra no DialogKind): aberta pela aba Anotar/painel do Texto. */}
       <TextDialog />
       {/* Preventivo de incêndio (0.2.9, M94 a M98): painel de conferência e cobertura na planta, com store próprio (fora do DialogKind). */}

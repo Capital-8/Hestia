@@ -2,6 +2,7 @@ import { useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
 import { saveBytes } from '../../editor/saveBytes.ts';
 import { openExternalForm, prepareSubmission, type PreparedSubmission } from '../../plugins/catalogSubmit.ts';
+import { packageErrorDetail } from '../../plugins/supErrorText.ts';
 import { SourceError, pickPackageNamed } from '../../plugins/supSources.ts';
 import { Aviso, Botao, Dica } from '../kit/index.ts';
 
@@ -49,7 +50,7 @@ export function CatalogSubmit(): ReactElement {
       const r = await prepareSubmission(picked.bytes, picked.name);
       if (!r.ok) {
         setSubmission(null);
-        setErro(t('supc_submit_invalid', { detail: r.message }));
+        setErro(t('supc_submit_invalid', { detail: packageErrorDetail(t, r.code, r.message) }));
         return;
       }
       setSubmission(r.submission);

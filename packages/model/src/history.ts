@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- armazém do projeto e do histórico com a gravação silenciosa do id do projeto para suplementos. */
 import { applyPatches, enablePatches, produceWithPatches, type Patch } from 'immer';
 import { applyCommand, type Command } from './commands.ts';
 import type { CollabDeltaMeta, CollabUndoResult } from './collabTypes.ts';
@@ -256,6 +257,12 @@ export class ProjectStore {
         touchedIds,
       });
     }
+  }
+
+  /** Metadados internos estáveis (ex.: id do projeto para suplementos) sem histórico, `version` nem eventos/delta. */
+  execWithoutHistory(cmd: Command, lang: Lang = 'pt'): void {
+    const [next, patches] = produceWithPatches(this.present, (draft) => { applyCommand(draft as Project, cmd, lang); });
+    if (patches.length > 0) this.present = next;
   }
 
   /**

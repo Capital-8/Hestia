@@ -20,6 +20,10 @@ export const CATALOG_MAX_IMAGE_BYTES = 500 * 1024;
 export const CATALOG_MAX_PACKAGE_BYTES = PKG_MAX_BYTES;
 /** Tempo limite curto da releitura do índice para bloqueio ativo (ativação/início do app). */
 export const CATALOG_BLOCK_TIMEOUT_MS = 3000;
+/** Tempo limite curto da releitura manual do índice (botão Atualizar). */
+export const CATALOG_REFRESH_TIMEOUT_MS = 5000;
+/** Depois deste tempo, abrir a aba do catálogo relê o índice sozinho (10 minutos). */
+export const CATALOG_STALE_MS = 10 * 60 * 1000;
 
 export type CatalogBadge = 'reviewed' | 'community';
 export type CatalogLang = 'pt' | 'en' | 'es' | 'de' | 'fr' | 'it' | 'pl';
@@ -303,6 +307,8 @@ export interface CatalogFetchOptions {
   indexUrl?: string;
   timeoutMs?: number;
   makeImageUrl?: (bytes: Uint8Array, mime: string) => string;
+  /** Relógio injetável (testes da validade do cache); padrão `Date.now`. */
+  now?: () => number;
 }
 
 export type CatalogLoadResult =
@@ -357,7 +363,10 @@ export class CatalogClient {
   private readonly indexUrl: string;
   private readonly timeoutMs: number;
   private readonly makeImageUrl: (bytes: Uint8Array, mime: string) => string;
+  private readonly now: () => number;
   private indexPromise: Promise<CatalogLoadResult> | null = null;
+  /** Instante do último carregamento bem-sucedido; base da releitura automática ao abrir a aba. */
+  private indexLoadedAt: number | null = null;
   private readonly images = new Map<string, Promise<CatalogImageLoad>>();
 
   /** Releitura do índice com tempo limite curto (bloqueio ativo); `null` sem rede/erro, sem tocar no cache da aba. */
@@ -375,17 +384,35 @@ export class CatalogClient {
     this.indexUrl = opts.indexUrl ?? CATALOG_INDEX_URL;
     this.timeoutMs = opts.timeoutMs ?? 15000;
     this.makeImageUrl = opts.makeImageUrl ?? defaultImageUrl;
+    this.now = opts.now ?? (() => Date.now());
   }
 
-  /** Lê o índice uma vez por sessão (sucesso fica em cache; falha pode ser repetida). Só chame ao abrir a aba. */
-  loadIndex(force = false): Promise<CatalogLoadResult> {
-    if (!force && this.indexPromise) return this.indexPromise;
-    const p = this.fetchIndex();
+  /**
+   * Lê o índice: sucesso fica em cache enquanto tiver menos de 10 minutos (abrir a aba depois disso relê sozinho);
+   * falha pode ser repetida. `force` e `refreshIndex` ignoram o cache e usam o tempo limite pedido.
+   */
+  loadIndex(force = false, timeoutMs = this.timeoutMs): Promise<CatalogLoadResult> {
+    if (!force && this.indexPromise) {
+      const fresco = this.indexLoadedAt === null || this.now() - this.indexLoadedAt < CATALOG_STALE_MS;
+      if (fresco) return this.indexPromise;
+    }
+    const p = this.fetchIndex(timeoutMs);
     this.indexPromise = p;
     void p.then((r) => {
-      if (!r.ok && this.indexPromise === p) this.indexPromise = null;
+      if (this.indexPromise !== p) return;
+      if (r.ok) {
+        this.indexLoadedAt = this.now();
+      } else {
+        this.indexPromise = null;
+        this.indexLoadedAt = null;
+      }
     });
     return p;
+  }
+
+  /** Releitura manual do índice (botão Atualizar), com tempo limite curto e sem tocar no cache antes da resposta. */
+  refreshIndex(timeoutMs = CATALOG_REFRESH_TIMEOUT_MS): Promise<CatalogLoadResult> {
+    return this.loadIndex(true, timeoutMs);
   }
 
   private async request(url: string, timeoutMs = this.timeoutMs): Promise<CatalogFetchResponse> {

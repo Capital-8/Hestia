@@ -9,6 +9,7 @@ import { Icon } from './Icon.tsx';
 import { t as tRibbon, txt, type RibbonPanel, type RibbonTab, type RibbonTabId } from './ribbon/model.ts';
 import { PanelView } from './ribbon/parts.tsx';
 import { FitRow, type FitItem } from './ribbon/FitRow.tsx';
+import { prioridadeDaAba } from './ribbon/fitCount.ts';
 import { contextTab, pasteLevelsTab, perimeterTab } from './ribbon/context.ts';
 import { RenderBlockedPanel, RenderRibbonPanels, renderRibbonTab } from './ribbon/renderTab.tsx';
 import { ConfirmCancelPanel } from './ribbon/ConfirmCancelPanel.tsx';
@@ -200,8 +201,8 @@ export function Ribbon(): ReactElement {
       node: <button className={`rtab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
       menu: <button className={`fit-tab${activeId === tb.id ? ' on' : ''}`} onClick={() => select(tb.id)}>{label}</button>,
       active: activeId === tb.id,
-      // Modificar e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre (as últimas primeiro).
-      priority: tb.id === 'modificar' || activeId === tb.id ? 5 : 0,
+      // Modificar, Suplementos e a aba aberta ficam na linha; as demais saem para o "»" na ordem de sempre.
+      priority: prioridadeDaAba(tb.id, activeId),
     };
   });
 

@@ -80,6 +80,8 @@ export interface HandlerResult {
 export interface SupNotice {
   kind: 'handler-error' | 'failed' | 'unsupported';
   pluginName?: string;
+  /** Motivo completo da falha (mostrado no aviso do kit); a barra de estado continua com a frase curta. */
+  detail?: string;
 }
 
 export interface SupplementRuntimeOptions {
@@ -272,7 +274,7 @@ export class SupplementRuntime {
       nameOf: (id) => this.infos.get(id)?.name ?? id,
       log: (id, level, text) => this.log.append(id, level, text),
       ...(o.onIo ? { onOutcome: o.onIo } : {}),
-      onHandlerError: (id) => this.o.notify?.({ kind: 'handler-error', pluginName: this.infos.get(id)?.name ?? id }),
+      onHandlerError: (id, detail) => this.o.notify?.({ kind: 'handler-error', pluginName: this.infos.get(id)?.name ?? id, ...(detail ? { detail } : {}) }),
     });
     const b = o.batch;
     this.batch = b ? new BatchPreview({
@@ -593,7 +595,7 @@ export class SupplementRuntime {
       const code = (e as { code?: string }).code ?? 'error';
       const message = e instanceof Error ? e.message : String(e);
       this.log.append(pluginId, 'error', `ação "${handler}" falhou: ${message}`);
-      this.o.notify?.({ kind: 'handler-error', pluginName: name });
+      this.o.notify?.({ kind: 'handler-error', pluginName: name, ...(message ? { detail: message } : {}) });
       void this.refresh();
       return { ok: false, code, message };
     }
@@ -612,8 +614,9 @@ export class SupplementRuntime {
       }, pluginId, toolId, values, resolveLimits(pkg?.manifest.limits as Partial<ScriptLimits> | undefined).maxCommandsPerAction);
       if (!r?.ok) this.o.notify?.({ kind: 'unsupported', pluginName: name });
     } catch (e) {
-      this.log.append(pluginId, 'error', `ferramenta "${toolId}" não abriu: ${e instanceof Error ? e.message : String(e)}`);
-      this.o.notify?.({ kind: 'handler-error', pluginName: name });
+      const detail = e instanceof Error ? e.message : String(e);
+      this.log.append(pluginId, 'error', `ferramenta "${toolId}" não abriu: ${detail}`);
+      this.o.notify?.({ kind: 'handler-error', pluginName: name, ...(detail ? { detail } : {}) });
     }
   }
 
