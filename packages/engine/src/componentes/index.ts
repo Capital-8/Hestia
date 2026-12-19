@@ -9,6 +9,7 @@ export { faceDaNormal } from './malhaGeometria.ts';
 export * from './furacao.ts';
 export * from './listaPecas.ts';
 export * from './planoCorte.ts';
+export * from './planoCorteLivre.ts';
 export * from './planoChapas.ts';
 export * from './planoChapasExport.ts';
 export * from './instancia.ts';

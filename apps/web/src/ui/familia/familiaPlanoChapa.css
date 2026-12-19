@@ -26,3 +26,7 @@
 .fam-plano-numeros { display: flex; gap: 16px; flex-wrap: wrap; }
 
 .fam-plano-chapa-acoes { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+
+.fam-lista-peca-caixa { fill: color-mix(in srgb, var(--accent-soft) 45%, var(--panel)); stroke-dasharray: 18 12; }
+.fam-lista-peca-contorno { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 4; pointer-events: none; }
+.fam-lista-peca-g:hover .fam-lista-peca-contorno { fill: var(--revit-green-soft); stroke: var(--revit-green); }

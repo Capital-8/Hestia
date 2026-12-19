@@ -4,6 +4,7 @@ import { resolverComponente } from './instancia.ts';
 import {
   pecasParaCorte,
   planoDeCorte,
+  type ChapaCortada,
   type ChapaParaCorte,
   type DivisaoDeCorte,
   type OrdemDeCorte,
@@ -45,9 +46,11 @@ export interface AjusteChapa {
   refilo?: number;
   kerf?: number;
   veio?: boolean;
+  /** Margem adicional entre caixas envolventes das peças livres (mm), somada à serra. */
+  margem?: number;
 }
 
-export type ErroConfigChapa = 'tamanho' | 'refilo' | 'serra';
+export type ErroConfigChapa = 'tamanho' | 'refilo' | 'serra' | 'margem';
 
 /** Configuração de corte de uma chapa do catálogo com os ajustes aplicados. */
 export function configDaChapa(chapa: Chapa, ajuste: AjusteChapa = {}, kerfPadrao: number = KERF_PADRAO_MM): ChapaParaCorte {
@@ -57,6 +60,7 @@ export function configDaChapa(chapa: Chapa, ajuste: AjusteChapa = {}, kerfPadrao
     refilo: ajuste.refilo ?? chapa.refilo,
     veio: ajuste.veio ?? chapa.veio,
     kerf: ajuste.kerf ?? kerfPadrao,
+    ...(ajuste.margem !== undefined ? { margem: ajuste.margem } : {}),
   };
 }
 
@@ -70,7 +74,26 @@ export function erroDaConfig(config: ChapaParaCorte): ErroConfigChapa | null {
   if (!Number.isFinite(config.refilo) || config.refilo < 0) return 'refilo';
   if (2 * config.refilo >= Math.min(config.largura, config.altura)) return 'refilo';
   if (!Number.isFinite(config.kerf) || config.kerf < 0) return 'serra';
+  if (config.margem !== undefined && (!Number.isFinite(config.margem) || config.margem < 0)) return 'margem';
   return null;
+}
+
+/** Área útil da chapa (mm2) já sem o refilo dos dois lados. */
+export function areaUtilDaChapa(config: ChapaParaCorte): number {
+  return Math.max(0, config.largura - 2 * config.refilo) * Math.max(0, config.altura - 2 * config.refilo);
+}
+
+/** Aproveitamento de uma chapa cortada (0..1): área das peças sobre a área útil. */
+export function aproveitamentoDaChapa(cortada: ChapaCortada, config: ChapaParaCorte): number {
+  if (cortada.aproveitamento !== undefined) return cortada.aproveitamento;
+  const util = areaUtilDaChapa(config);
+  return util > 0 ? cortada.areaUsada / util : 0;
+}
+
+/** Sobra de uma chapa cortada (mm2): área útil menos a área das peças. */
+export function sobraDaChapa(cortada: ChapaCortada, config: ChapaParaCorte): number {
+  if (cortada.sobra !== undefined) return cortada.sobra;
+  return Math.max(0, areaUtilDaChapa(config) - cortada.areaUsada);
 }
 
 const ORDENS: readonly OrdemDeCorte[] = ['area', 'comprimento', 'largura', 'perimetro'];
@@ -97,12 +120,28 @@ function planoMelhor(a: PlanoCorte, b: PlanoCorte): boolean {
 
 /** Melhor plano entre as 16 variantes da guilhotina; as peças que não cabem são as mesmas em todas. */
 export function melhorPlanoDeCorte(pecas: readonly PecaParaCorte[], chapa: ChapaParaCorte): PlanoCorte {
-  let melhor: PlanoCorte | null = null;
-  for (const variante of VARIANTES_DE_CORTE) {
-    const plano = planoDeCorte(pecas, chapa, variante);
-    if (melhor === null || planoMelhor(plano, melhor)) melhor = plano;
+  const temContorno = pecas.some((peca) => Array.isArray(peca.contorno) && peca.contorno.length >= 6);
+  if (!temContorno) {
+    let melhor: PlanoCorte | null = null;
+    for (const variante of VARIANTES_DE_CORTE) {
+      const plano = planoDeCorte(pecas, chapa, variante);
+      if (melhor === null || planoMelhor(plano, melhor)) melhor = plano;
+    }
+    return melhor ?? planoDeCorte(pecas, chapa);
   }
-  return melhor ?? planoDeCorte(pecas, chapa);
+  // Plano misto: escolhe a variante pela parte reta (como se só ela existisse) e aninha as livres uma vez só.
+  const retas = pecas.filter((peca) => !(Array.isArray(peca.contorno) && peca.contorno.length >= 6));
+  if (retas.length === 0) return planoDeCorte(pecas, chapa);
+  let melhorVariante: VarianteCorte | null = null;
+  let melhorReta: PlanoCorte | null = null;
+  for (const variante of VARIANTES_DE_CORTE) {
+    const reta = planoDeCorte(retas, chapa, variante);
+    if (melhorReta === null || planoMelhor(reta, melhorReta)) {
+      melhorReta = reta;
+      melhorVariante = variante;
+    }
+  }
+  return planoDeCorte(pecas, chapa, melhorVariante ?? {});
 }
 
 /** Plano de um tipo de chapa do catálogo. */

@@ -3,9 +3,11 @@ import {
   KERF_PADRAO_MM,
   listaDoComponente,
   multiplicarLinhas,
+  planoDeChapas,
   type AjusteChapa,
   type LinhaLista,
   type OrcamentoProjeto,
+  type PlanoDeChapas,
   type RotulosListaCorte,
   type RotulosSvgChapa,
 } from '@hestia/engine';
@@ -155,12 +157,60 @@ export function temAjuste(ajustes: AjustesPorChapa, chapaId: string): boolean {
   return ajustes[chapaId] !== undefined;
 }
 
+export interface MemoPlanoChapas {
+  obter(linhas: readonly LinhaLista[], catalogo: Catalogo, ajustes: AjustesPorChapa): PlanoDeChapas;
+  /** Quantas vezes o cálculo do plano rodou desde a criação (prova de fluidez). */
+  recalculos(): number;
+}
+
+/**
+ * Cache do plano por identidade de `linhas` e `catalogo` (WeakMap) e por conteúdo dos ajustes. Serve ao painel: abrir,
+ * trocar de aba ou reeditar uma chapa não refaz o plano das outras nem recalcula por quadro. `calcular` é injetável nos testes.
+ */
+export function criarMemoDePlanoChapas(
+  calcular: (linhas: readonly LinhaLista[], catalogo: Catalogo, ajustes: AjustesPorChapa) => PlanoDeChapas = planoDeChapas,
+): MemoPlanoChapas {
+  const cache = new WeakMap<readonly LinhaLista[], WeakMap<Catalogo, Map<string, PlanoDeChapas>>>();
+  let vezes = 0;
+  return {
+    obter(linhas, catalogo, ajustes) {
+      let porCatalogo = cache.get(linhas);
+      if (porCatalogo === undefined) {
+        porCatalogo = new WeakMap();
+        cache.set(linhas, porCatalogo);
+      }
+      let porAjuste = porCatalogo.get(catalogo);
+      if (porAjuste === undefined) {
+        porAjuste = new Map();
+        porCatalogo.set(catalogo, porAjuste);
+      }
+      const chave = JSON.stringify(Object.keys(ajustes).sort().map((id) => [id, ajustes[id]]));
+      const existente = porAjuste.get(chave);
+      if (existente !== undefined) return existente;
+      vezes++;
+      const plano = calcular(linhas, catalogo, ajustes);
+      porAjuste.set(chave, plano);
+      return plano;
+    },
+    recalculos: () => vezes,
+  };
+}
+
 /** Valida o texto de um campo numérico: `null` quando serve, senão a chave do erro. */
-export function erroDoCampo(campo: 'largura' | 'altura' | 'refilo' | 'kerf', valor: number): 'famcorte_erro_tamanho' | 'famcorte_erro_refilo' | 'famcorte_erro_serra' | null {
-  if (!Number.isFinite(valor)) return campo === 'kerf' ? 'famcorte_erro_serra' : campo === 'refilo' ? 'famcorte_erro_refilo' : 'famcorte_erro_tamanho';
+export function erroDoCampo(
+  campo: 'largura' | 'altura' | 'refilo' | 'kerf' | 'margem',
+  valor: number,
+): 'famcorte_erro_tamanho' | 'famcorte_erro_refilo' | 'famcorte_erro_serra' | 'famcorte_erro_margem' | null {
+  if (!Number.isFinite(valor)) {
+    if (campo === 'kerf') return 'famcorte_erro_serra';
+    if (campo === 'refilo') return 'famcorte_erro_refilo';
+    if (campo === 'margem') return 'famcorte_erro_margem';
+    return 'famcorte_erro_tamanho';
+  }
   if ((campo === 'largura' || campo === 'altura') && valor <= 0) return 'famcorte_erro_tamanho';
   if (campo === 'refilo' && valor < 0) return 'famcorte_erro_refilo';
   if (campo === 'kerf' && valor < 0) return 'famcorte_erro_serra';
+  if (campo === 'margem' && valor < 0) return 'famcorte_erro_margem';
   return null;
 }
 
