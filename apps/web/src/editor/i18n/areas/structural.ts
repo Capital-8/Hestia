@@ -180,6 +180,7 @@ export const PT_STRUCTURAL = {
   arm_hud_total: '{n} barras · {kg} kg',
   arm_hud_truncado: 'Limite de {n} barras atingido; exibição truncada.',
   arm_hud_sem: 'Nenhuma armadura definida nos tipos do projeto.',
+  arm_hud_2d: 'Também vale para cortes e elevações (2D).',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -351,6 +352,7 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} bars · {kg} kg',
   arm_hud_truncado: 'Limit of {n} bars reached; display truncated.',
   arm_hud_sem: 'No reinforcement defined in project types.',
+  arm_hud_2d: 'Also applies to sections and elevations (2D).',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -522,6 +524,7 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} barras · {kg} kg',
   arm_hud_truncado: 'Se alcanzó el límite de {n} barras; visualización truncada.',
   arm_hud_sem: 'Ninguna armadura definida en los tipos del proyecto.',
+  arm_hud_2d: 'También vale para cortes y elevaciones (2D).',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -693,6 +696,7 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} Stäbe · {kg} kg',
   arm_hud_truncado: 'Grenze von {n} Stäben erreicht; Anzeige gekürzt.',
   arm_hud_sem: 'Keine Bewehrung in den Projekttypen definiert.',
+  arm_hud_2d: 'Gilt auch für Schnitte und Ansichten (2D).',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -864,6 +868,7 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} barres · {kg} kg',
   arm_hud_truncado: 'Limite de {n} barres atteinte ; affichage tronqué.',
   arm_hud_sem: 'Aucune armature définie dans les types du projet.',
+  arm_hud_2d: 'Vaut aussi pour les coupes et élévations (2D).',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1035,6 +1040,7 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} barre · {kg} kg',
   arm_hud_truncado: 'Limite di {n} barre raggiunto; visualizzazione troncata.',
   arm_hud_sem: 'Nessuna armatura definita nei tipi del progetto.',
+  arm_hud_2d: 'Vale anche per sezioni e prospetti (2D).',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1206,4 +1212,5 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   arm_hud_total: '{n} prętów · {kg} kg',
   arm_hud_truncado: 'Osiągnięto limit {n} prętów; wyświetlanie skrócone.',
   arm_hud_sem: 'Brak zbrojenia zdefiniowanego w typach projektu.',
+  arm_hud_2d: 'Dotyczy także przekrojów i widoków (2D).',
 };

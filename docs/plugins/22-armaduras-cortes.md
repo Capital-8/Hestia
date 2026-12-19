@@ -5,10 +5,11 @@ Módulo **novo e isolado** em `packages/render/src/armaduras/` que projeta as ba
 sem `THREE`, DOM, canvas, pixels ou dependência de engine em tempo de execução; não altera o projeto e não lança em
 plano/elemento inválido (devolve `avisos` e resultado vazio).
 
-Estado: **biblioteca pronta e testada**; a **integração visual** no renderer de cortes/pranchas ainda não foi feita
-(o orquestrador exporta em `packages/render/src/index.ts` e liga em `section/build.ts`/`sheet/viewports.ts`; a
-visualização 3D nativa segue no `armaduraOverlay.ts`, ver `21-visualizar-armaduras.md`). Consulte também
-`19-estrutura-armaduras.md` (geração das barras) e `20-armaduras-ui.md` (edição das regras).
+Estado: **integrada ao render 2D de cortes e elevações na tela** (o modo global do 3D `off|sobrepor|isolar` vale
+também para as vistas 2D; ver a seção "Integração no render 2D"). A prancha/PDF/DXF tem a opção preparada em
+`sectionPartsOf` (desligada por padrão). A visualização 3D nativa segue no `armaduraOverlay.ts`, ver
+`21-visualizar-armaduras.md`. Consulte também `19-estrutura-armaduras.md` (geração das barras) e
+`20-armaduras-ui.md` (edição das regras).
 
 ## Arquivos
 
@@ -20,7 +21,9 @@ visualização 3D nativa segue no `armaduraOverlay.ts`, ver `21-visualizar-armad
 | `projecao.ts` | `projetarBarrasArmadura`, `projetarArmaduras`, `projetarArmadurasDeElementos`, `projetarArmadurasDaVista` |
 | `resumo.ts` | Montagem do resultado e totais (barras visíveis/ocultas, peso, por papel) |
 | `selecao.ts` | `recortarPrimitivas` (detalhe/zoom) e `primitivaNoPonto` (picking) |
-| `index.ts` | Reexporta o módulo (importe por `packages/render/src/armaduras/index.ts`, não pelo índice do pacote ainda) |
+| `index.ts` | Reexporta o módulo; a API 2D também sai em `packages/render/src/index.ts` (símbolos sem colisão com o overlay 3D) |
+| `../section/armaduras.ts` | Integração no DrawList de corte/elevação: opções, projeção por vista (reta/segmentada), dots/linhas transformados em `FillOp`/`StrokeOp` |
+| `../section/armaduras.test.ts` | 10 testes vitest da integração 2D (`off` idêntico, sobrepor, isolar, ocultas, hidden/categoria, recorte, mínimo visual, todos os tipos, vista segmentada, prancha opcional) |
 | `projecao.test.ts` | 19 testes vitest (pilar, viga, parede com conectores e abertura, laje/piso, sapata, recorte, ocultas, filtros, determinismo, picking) |
 
 ## API
@@ -174,47 +177,98 @@ Observações:
   `incluirOcultas` padrão `true`.
 - Detalhe/zoom: as primitivas já estão em metros; basta reprojetar com outra `janela`/`eps` ou usar `recortarPrimitivas`.
 
-## Integração futura (renderer 2D, prancha/PDF e DXF)
+## Integração no render 2D
 
-1. **Corte/elevação na tela e na prancha** (`packages/render/src/section/build.ts`, `sheet/viewports.ts`):
-   - já existem `SectionResult` e `SectionLine`/`SectionView` (`sectionLineOf(p, view)`); use a caixa do corte/crop
-     (`section.zMin..zMax`, largura `section.length` ou o recorte da vista) para montar `janela` em metros;
-   - chame `planoDaSecaoView(pp, view, { janela })` (ou `planosDaSecaoView` por trecho) —
-     `pp` é o projeto com escala/gráficos se necessário; a projeção das armaduras não depende da escala;
-   - `projetarArmaduras(p, plano, { hidden: input.hidden, mostrarOcultas: opcaoUI })`;
-   - converta cada `PrimitivaDot` em pequeno polígono/círculo (`diametroM`, centrado em `(u,v)`) e cada `PrimitivaLinha`
-     em `StrokeOp`/`Path`: largura visual derivada de `espessuraM`/`bitolaMm` (com mínimo de papel), cor sugerida ou
-     substituta da categoria/visão, `dash` quando `estado === 'oculta'`; a lista já está em `(t,z)` da vista (para
-     `planoDaSecaoView`, `u=t`, `v=z`), então encaixa direto na coordenada do `buildSectionDrawList` e no
-     `SheetDrawList` (mm de papel via `toPaper`/escala da prancha). Desenhe antes/depois da geometria conforme a
-     hierarquia desejada (sugestão: barras visíveis após os contornos do corte, ocultas atrás/destacadas).
-   - Para PDF/DXF, use as mesmas primitivas no pipeline atual de `SheetDrawList`/`plan` (círculos como polilinhas
-     fechadas de 12–16 lados ou entidades CIRCLE no DXF; linhas como `paths`/`LINE`, tracejado para ocultas).
-2. **Filtros**: `hidden` recebe os ids ocultos já resolvidos pela vista (Hide in View/categoria da prancha);
-   `levelIds` restringe níveis; `elementos` restringe ids específicos. Não há estado global nem cache neste módulo.
-3. **Exportação `packages/render/src/index.ts`**: reexportar `./armaduras/index.ts` no mesmo ponto da integração;
-   o módulo não importa `three`, DOM ou `model3d/`.
-4. **UI/3D**: a visualização 3D (`model3d/armaduraOverlay.ts`) continua independente; a legenda/HUD pode reutilizar
-   `CORES_PAPEL_ARMADURA`/`corDaPrimitivaArmadura` para manter a mesma paleta em 2D e 3D.
+O renderer de corte/elevação (tela, e opcionalmente prancha) consome a projeção pura em
+`packages/render/src/armaduras/` através de `packages/render/src/section/armaduras.ts`.
+
+### Arquivos e responsabilidades
+
+| Arquivo | O que faz |
+|---|---|
+| `packages/render/src/section/armaduras.ts` | `ModoArmaduras2D = 'off' \| 'sobrepor' \| 'isolar'`, `SectionArmadurasOptions`, `janelaPadraoDaSecao(section)` (mesma folga de `sectionBox`), `projetarArmadurasDaSecao` (monta o plano com `planosDaSecaoView` a partir da `SectionView` — reta ou segmentada — ou reconstrói a vista de `section.plano` quando só o `SectionResult` está disponível) e `opsDeArmadurasDaSecao` (primitivas → `fills`/`strokes` com as regras visuais abaixo) |
+| `packages/render/src/section/build.ts` | `SectionInput.view` (a `SectionView` desenhada) e `SectionInput.armaduras`. Com `sobrepor`, anexa dots/lines ao fim de `fills`/`strokes` (o desenho normal fica intacto); com `isolar`, limpa `fills`/`strokes`/`labels` e deixa só um contorno tênue da silhueta (`theme.inkSoft`, alpha `ALPHA_CONTORNO_ISOLADO = 0.25`) + as armaduras; `off`/ausente não executa nada (lista idêntica à de antes) |
+| `packages/render/src/section/frame.ts` | `SectionFrameInput.armaduras` entra na chave (`keyOf`) e é repassado a `buildSectionDrawList`; a `SectionView` sai de `project.views` pelo `sectionId` |
+| `apps/web/src/ui/SectionCanvas.tsx` | Lê `useArmadurasVisiveis.getState().modo` e passa `armaduras: { modo }` quando não é `off`; o `ViewportCanvas` já assina `useArmadurasVisiveis` e agenda o novo quadro (inclui o modo na chave da lista, então alternar o modo refaz o corte/elevação) |
+| `apps/web/src/ui/ArmadurasHud.tsx`, `ViewportCanvas.tsx`, `ribbon/actions/structure.ts` e `i18n/areas/structural.ts` | O HUD aparece também na vista de corte/elevação e mostra `arm_hud_2d` ("Também vale para cortes e elevações (2D)"); os hints da faixa Estrutura ▸ Armadura citam 3D e 2D |
+| `packages/render/src/sheet/viewports.ts` | `sectionPartsOf(p, sectionId, vp, lang, armaduras?)` aceita `SectionArmadurasOptions` opcional para levar as mesmas primitivas à prancha/PDF (convertidas em mm de papel por `partsOf`); sem a opção o resultado é bit a bit o de antes |
+
+### Regras visuais (decisões)
+
+- **Dots**: polígono regular de 16 lados preenchido (`FillOp`), diâmetro `max(bitolaMm / escala, 1 mm)` de papel
+  (`DIAMETRO_MIN_ARMADURA_MM = 1`, 1 mm de papel = `escala / 1000` m no mundo), centrado em `(u, v)` da primitiva.
+  A cor vem de `corDaPrimitivaArmadura` (`CORES_PAPEL_ARMADURA` por papel, com override opcional em
+  `SectionArmadurasOptions.cores`).
+- **Linhas**: `StrokeOp` de `a` a `b` (já em `(t, z)` da vista), espessura de papel
+  `max(bitolaMm / escala, 0.15 mm)` (`LARGURA_MIN_ARMADURA_MM = 0.15`, via `espessuraDePapel`), cor por papel e
+  `role = "armadura:{papel}"` para depuração/testes.
+- **Ocultas**: `mostrarOcultas` tem padrão `false`. Quando ligado, primitivas `oculta` saem com `alpha = 0.6`
+  (`ALPHA_ARMADURA_OCULTA`), linhas com `dash: [5, 3]` px (`DASH_ARMADURA_OCULTA`) e dots mais transparentes;
+  ocultas entram antes das visíveis na mesma camada.
+- **Recorte e visibilidade**: a janela padrão é `sectionBox` em metros (`janelaPadraoDaSecao`), configurável por
+  `SectionArmadurasOptions.janela`; barras são recortadas por `projetarArmaduras` (Liang–Barsky para linhas, filtro de
+  ponto para dots). `hidden` junta o `hidden` da vista (Hide in View) com os elementos cujas categorias estão ocultas
+  no estilo (`paint[cat].visible === false`, inclusive tom `hidden`/apresentações); `mostrarOcultas` é ortogonal.
+- **Isolar (`isolar`)**: os arrays normais são limpos; fica um contorno tênue de `section.silhouette` (traço de 1 px,
+  `theme.inkSoft`, alpha `0.25`) mais as armaduras. **Sobrepor (`sobrepor`)**: desenho normal íntegro + armaduras por
+  cima. **Desligado (`off`)**: nada muda.
+- **Vistas segmentadas**: `planosDaSecaoView` gera um plano por trecho com `u` global acumulado; as primitivas dos
+  trechos são unidas (a janela é a da vista inteira). Elevações usam `modo: 'elevacao'` derivado de `view.kind`.
+
+### Como ativar e testar na tela
+
+1. Abra um projeto com elemento estrutural (pilar, viga, sapata, parede/laje/piso estrutural) cujo **tipo** tenha
+   regras de armadura (Estrutura ▸ tipos) e crie/abra um **corte ou elevação** que o atravesse ou veja.
+2. Na aba **Estrutura ▸ Armadura**, clique **Mostrar armaduras** (`sobrepor`) ou **Isolar armaduras** (`isolar`). O
+   mesmo store global do 3D alimenta o corte/elevação; alternar o modo redesenha a vista. O HUD no canto inferior
+   esquerdo mostra o modo ativo e a nota `arm_hud_2d`.
+3. Com **Isolar**, o desenho normal (paredes, pisos, cotas, textos) some e ficam as barras + contorno tênue. Com
+   **Mostrar**, as barras coloridas por papel aparecem sobre o corte; desligar volta ao desenho de sempre.
+4. `mostrarOcultas` não tem botão na UI (padrão `false`); para habilitar, passe `armaduras: { modo, mostrarOcultas: true }`
+   em `SectionInput`/`SectionFrameInput`/`sectionPartsOf`.
+
+### Pranchas, PDF e DXF
+
+- O pipeline da prancha (`sheet/build.ts` → `sectionPartsOf` → `buildSectionDrawList`) é o mesmo da tela, então a
+  opção está **preparada**: `sectionPartsOf(p, sectionId, vp, lang, { modo: 'sobrepor' })` já devolve fills/paths em mm
+  de papel das armaduras (dashes viram `dashMm` ≥ 1 mm). Porém `buildSheetDrawList` e o cache `viewportPartsCached`
+  ainda chamam `sectionPartsOf` sem a opção (chave do cache não inclui armaduras): **pranchas/PDF/DXF seguem sem
+  armaduras por padrão**. Habilitar exigiria expor a opção no modelo de prancha/vista e incluir no `viewportPartsKey`.
+- DXF: o exportador atual (`packages/io/src/dxfSection.ts`) monta a geometria direto do `SectionResult` do motor, não
+  do `PlanDrawList`; não há integração de armaduras no DXF. Se for necessário, os círculos/unidades devem ser
+  desenhados como polilinhas fechadas de 12–16 lados (ou `CIRCLE`) e linhas como `LINE`/polilinha tracejada a partir
+  das mesmas primitivas.
+
+### Filtros e exportação do pacote
+
+- `hidden` recebe os ids ocultos já resolvidos pela vista (Hide in View/categoria da prancha) e a integração ainda
+  filtra as categorias ocultas do estilo; `elementos`/`levelIds` continuam disponíveis na API pura
+  (`projetarArmaduras`/`projetarArmadurasDaVista`).
+- `packages/render/src/index.ts` exporta a API 2D (projeção, tipos, `SectionArmadurasOptions`, `opsDeArmadurasDaSecao`,
+  etc.) sem colidir com o overlay 3D: `PAPEIS_ARMADURA`, `CORES_PAPEL_ARMADURA`, `corDoPapelArmadura` e
+  `ResumoPapelArmadura` continuam vindo de `model3d/armaduraOverlay.ts`; o resumo 2D sai como
+  `ResumoPapelArmaduraProjecao`.
 
 ## Limitações atuais
 
-- **Sem integração visual ainda**: este módulo apenas devolve primitivas; o renderer de cortes/pranchas, PDF e DXF
-  ainda não as consome (integração pendente do orquestrador; o 3D está sendo trabalhado em paralelo por E3).
+- **Pranchas/PDF/DXF**: a tela (cortes/elevações) está integrada; pranchas/PDF/DXF só têm a opção preparada em
+  `sectionPartsOf` (desligada por padrão, fora do cache/`buildSheetDrawList`) e o DXF não consome `PlanDrawList`.
 - Sem cotas, legendas, etiquetas de bitola, ganchos/dobras precisos, comprimento de ancoragem, emendas ou detalhamento
   normativo — herda a geração simplificada de `19-estrutura-armaduras.md`.
 - Sem exportação/leitura IFC; sem verificação normativa ou dimensionamento.
 - Sem oclusão/silhueta 3D real (uma barra não é escondida por paredes/lajes na frente); a classificação usa apenas o
   plano de corte/elevação, o lado (além/aquém), `profundidadeMax` e a janela 2D.
-- Vista de corte **segmentada** (`SectionView.vertices`) não é combinada automaticamente por
-  `projetarArmadurasDaVista`; use `planosDaSecaoView` e junte as primitivas dos trechos (o `u` já vem global).
-- Dots usam o diâmetro real da bitola (`bitolaMm/1000` m); em escalas pequenas (1:100) podem ficar minúsculos — a UI
-  deve aplicar um tamanho mínimo de papel/tela, se desejado.
+- Dots usam o diâmetro real da bitola (`bitolaMm/1000` m) com piso visual de 1 mm de papel; em escalas muito pequenas o
+  piso de 0,15 mm de papel nas linhas evita fios invisíveis, mas o desenho não é um detalhamento de armação.
 - Sem representação de raio de dobra, ganchos ou soldas; a barra é sempre polilinha de eixo.
 
 ## Testes
 
-`npx vitest run packages/render/src/armaduras/projecao.test.ts` (19 testes): pilar (seção horizontal com estribo no
+- Integração 2D no render: `npx vitest run packages/render/src/section/armaduras.test.ts` (10 testes) — `off` idêntico,
+  sobrepor (dots/linhas/cores/posições), elevação, isolar (contorno tênue), `mostrarOcultas` tracejado, `hidden` e
+  categoria oculta, recorte por janela, mínimo visual em papel, pilar/viga/parede/laje/piso/sapata no mesmo pipeline,
+  vista segmentada e `sectionPartsOf` opcional.
+- Projeção pura: `npx vitest run packages/render/src/armaduras/projecao.test.ts` (19 testes): pilar (seção horizontal com estribo no
 plano, `mostrarOcultas`, elevação), viga (seção transversal em x=2, elevação), parede (corte horizontal, corte vertical
 na face com conector em dot, elevação com conectores em dots, abertura com barras de contorno), laje e piso (corte
 vertical com dots/linha, `mostrarOcultas`, recorte pela janela, profundidade), sapata (malha/arranque/outline e aviso de

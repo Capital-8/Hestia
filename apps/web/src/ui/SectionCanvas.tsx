@@ -5,6 +5,7 @@ import { DARK, LIGHT, sectionFrame, type PlanDrawList, type SectionFrame, type V
 import { editor, useProject } from '../editor/controller.ts';
 import { useT, type Lang } from '../editor/i18n.ts';
 import { thinLinesOn } from '../editor/graphicsActions.ts';
+import { useArmadurasVisiveis } from '../editor/armadurasVisiveis.ts';
 import { useUi, type UiState } from '../editor/state.ts';
 import { Icon } from './Icon.tsx';
 
@@ -29,6 +30,9 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
   if (!section || !st.sectionId) return null;
   const view = editor.project.views.find((x) => x.id === st.sectionId);
   const gpu = st.gpu === 'webgl2' || st.gpu === 'webgpu';
+  // Armaduras 2D: o mesmo modo global do 3D (`off|sobrepor|isolar`) vale para cortes e elevações. `off` fica fora da
+  // entrada (lista/key idênticas ao desenho de sempre); o ViewportCanvas já assina o store e agenda um quadro novo.
+  const modoArmaduras = useArmadurasVisiveis.getState().modo;
   const entrada = {
     project: projeto ?? editor.project,
     version: editor.store.version,
@@ -48,6 +52,7 @@ export function buildSectionFrame(v: Viewport, dark: boolean, hidden?: ReadonlyS
     toneCategories,
     apresentacoes,
     lang,
+    ...(modoArmaduras === 'off' ? {} : { armaduras: { modo: modoArmaduras } }),
   };
   return frame.drawList(entrada, v, gpu);
 }

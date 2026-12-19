@@ -7,8 +7,9 @@ import { useArmadurasVisiveis } from '../editor/armadurasVisiveis.ts';
 import { Icon } from './Icon.tsx';
 
 /**
- * Legenda/HUD das armaduras visíveis no 3D: modo atual, total de barras/kg, aviso de truncamento e cores/papéis
- * presentes. Fica sobre o canvas, sem bloquear o ponteiro, e só aparece quando a visualização está ligada.
+ * Legenda/HUD das armaduras visíveis no 3D e nos cortes/elevações 2D: modo atual, total de barras/kg, aviso de
+ * truncamento, cores/papéis presentes e o lembrete de que o modo vale também para as vistas 2D. Fica sobre o canvas,
+ * sem bloquear o ponteiro, e só aparece quando a visualização está ligada.
  */
 export function ArmadurasHud(): ReactElement | null {
   const { t, lang } = useT();
@@ -25,6 +26,7 @@ export function ArmadurasHud(): ReactElement | null {
         <span>{t('arm_titulo')}</span>
         <em>{t(modo === 'isolar' ? 'arm_hud_modo_isolar' : 'arm_hud_modo_sobrepor')}</em>
       </div>
+      <div className="armaduras-hud-2d">{t('arm_hud_2d')}</div>
       {dados.barras.length === 0 ? (
         <div className="armaduras-hud-vazio">{t('arm_hud_sem')}</div>
       ) : (

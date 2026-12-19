@@ -2564,7 +2564,7 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
       <PlanLabels ref={labelLayer} labels={ui.view !== '3d' && labelView ? labels : NO_LABELS} v={labelView} />
       <ViewportOverlays host={host} model={model.current} selection={selection} ui={ui} paneId={pane.paneId} />
       <NivelCotaEditor ref={cotaRef} />
-      {ui.view === '3d' && <ArmadurasHud />}
+      {(ui.view === '3d' || ui.view === 'section') && <ArmadurasHud />}
       {ui.view === '3d' && <PlanoBarra niveis={editor.project.levels} />}
       {ui.view === '3d' && <ContaGotas3D scene={model.current.scene} />}
       {ui.view === '3d' && (

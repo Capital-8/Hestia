@@ -62,6 +62,7 @@ describe('i18n da visualização de armaduras nos 7 idiomas', () => {
     'arm_hud_total',
     'arm_hud_truncado',
     'arm_hud_sem',
+    'arm_hud_2d',
   ] as const;
   it('todas as chaves novas existem e têm texto nos 7 idiomas', () => {
     for (const lang of idiomas) {

@@ -5,6 +5,7 @@ import type { PlanDrawList, PlanTheme } from '../plan/types.ts';
 import type { Viewport } from '../viewport.ts';
 import type { Lang } from '../i18n.ts';
 import { buildSectionDrawList } from './build.ts';
+import type { SectionArmadurasOptions } from './armaduras.ts';
 
 /**
  * Quadro da vista de corte/elevação (R4, Fase 2.5).
@@ -41,6 +42,8 @@ export interface SectionFrameInput {
   apresentacoes?: Partial<Record<GraphicsCategory, Apresentacao>>;
   /** Idioma dos textos do desenho (marca da divisa do lote). */
   lang?: Lang;
+  /** Armaduras 2D na vista (modo do store `armadurasVisiveis`); ausente/`off` não muda o desenho. */
+  armaduras?: SectionArmadurasOptions;
 }
 
 /** Contadores do caminho de corte, para a bancada (`?debug=1`). */
@@ -115,7 +118,16 @@ export class SectionFrame {
     // A apresentação inclui clareamento/opacidade (e o tom), então entra na chave pela forma estável.
     const aps = i.apresentacoes ? Object.entries(i.apresentacoes).sort(([a], [b]) => a.localeCompare(b)).map(([c, ap]) => `${c}:${ap.tone}:${ap.clareamento ?? ''}:${ap.opacidade ?? ''}`).join(',') : '';
     const lig = hl?.ligacao ? `${hl.ligacao.componentId}:${hl.ligacao.ligacaoId}` : '';
-    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig].join('|');
+    const arm = i.armaduras && i.armaduras.modo !== 'off'
+      ? [
+          i.armaduras.modo,
+          i.armaduras.mostrarOcultas ? 'o' : '-',
+          i.armaduras.janela ? JSON.stringify(i.armaduras.janela) : '',
+          i.armaduras.cores ? JSON.stringify(i.armaduras.cores) : '',
+          i.armaduras.modoVista ?? '',
+        ].join(':')
+      : '';
+    return [i.version, i.sectionId, identidadeDaSecao(i.section), i.theme.bg, i.theme.ink, i.dark ? 'd' : 'l', i.showGrid ? 'g' : '-', i.thinLines ? 't' : '-', mapaCorteAterroLigado() ? 'm' : '-', tons, aps, i.lang ?? 'pt', hid, rev, ann, txt, ext, sel, hl?.hover ?? '', (hl?.aviso ?? []).join(','), lig, arm].join('|');
   }
 
   /**
@@ -147,6 +159,8 @@ export class SectionFrame {
         toneCategories: input.toneCategories,
         apresentacoes: input.apresentacoes,
         ...(input.lang ? { lang: input.lang } : {}),
+        view: input.project.views.find((v) => v.id === input.sectionId),
+        ...(input.armaduras && input.armaduras.modo !== 'off' ? { armaduras: input.armaduras } : {}),
       });
       this.ultimoBuildMs = performance.now() - t0;
       this.totalBuildMs += this.ultimoBuildMs;

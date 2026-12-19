@@ -1,0 +1,230 @@
+import type { MultiPolygon, Vec2 } from '@hestia/geom';
+import type { SectionResult } from '@hestia/engine';
+import type { Id, Project, SectionView } from '@hestia/model';
+import {
+  corDaPrimitivaArmadura,
+  planosDaSecaoView,
+  projetarArmaduras,
+  type CaixaVista,
+  type MapaCoresPapelArmadura,
+  type ModoVista,
+  type PlanoDeVista,
+  type PrimitivaArmadura,
+  type PrimitivaDot,
+  type PrimitivaLinha,
+} from '../armaduras/index.ts';
+import { espessuraDePapel } from '../plan/espessura.ts';
+import type { FillOp, StrokeOp } from '../plan/types.ts';
+
+/**
+ * Integração das armaduras paramétricas (`gerarArmaduraEstrutural`) nas vistas 2D de corte e elevação.
+ *
+ * O módulo puro de projeção (`../armaduras/`) devolve primitivas em metros `(u, v)` = `(t, z)` da vista; aqui elas
+ * viram operações do `PlanDrawList` (dots como polígonos preenchidos, barras como `StrokeOp` com peso de papel e
+ * tracejado quando ocultas). O modo vem do store `armadurasVisiveis` do app: `off` não chama nada, `sobrepor` mantém o
+ * desenho normal e acrescenta as barras, `isolar` limpa o desenho normal e deixa só um contorno tênue + as barras.
+ */
+
+export type ModoArmaduras2D = 'off' | 'sobrepor' | 'isolar';
+
+/** Diâmetro mínimo do dot em mm de papel (legibilidade na escala da vista; abaixo disso vale a bitola real). */
+export const DIAMETRO_MIN_ARMADURA_MM = 1;
+/** Largura mínima do traço da barra em mm de papel (piso para bitolas finas em escalas pequenas). */
+export const LARGURA_MIN_ARMADURA_MM = 0.15;
+/** Número de lados do polígono que representa o círculo do dot. */
+export const LADOS_DOT_ARMADURA = 16;
+/** Transparência das primitivas ocultas (`mostrarOcultas`). */
+export const ALPHA_ARMADURA_OCULTA = 0.6;
+/** Traço/vão (px de tela) do tracejado das barras ocultas. */
+export const DASH_ARMADURA_OCULTA = [5, 3] as const;
+/** Transparência do contorno tênue da vista quando `isolar` esconde o desenho normal. */
+export const ALPHA_CONTORNO_ISOLADO = 0.25;
+
+export interface SectionArmadurasOptions {
+  /** Modo global das armaduras (o mesmo do 3D). `off` não desenha nada. */
+  modo: ModoArmaduras2D;
+  /** Mostra também as barras ocultas (padrão `false`), como tracejado/mais claras. */
+  mostrarOcultas?: boolean;
+  /** Recorte em `(t, z)` da vista; ausente = caixa padrão da seção (`sectionBox`). */
+  janela?: CaixaVista;
+  /** Overrides de cor por papel; ausente = paleta `CORES_PAPEL_ARMADURA`. */
+  cores?: MapaCoresPapelArmadura;
+  /** Elementos ocultos já resolvidos pela vista (Hide in View/categorias) — anexados ao `hidden` do pipeline. */
+  hidden?: ReadonlySet<Id>;
+  /** Sobrescreve o diâmetro mínimo do dot (mm de papel). */
+  diametroMinMm?: number;
+  /** Sobrescreve a largura mínima do traço (mm de papel). */
+  larguraMinMm?: number;
+  /** Sobrescreve o número de lados do dot. */
+  ladosDot?: number;
+  /** Força o modo da vista quando não há `SectionView` (padrão: `corte`). */
+  modoVista?: ModoVista;
+}
+
+export interface ProjecaoArmadurasSecao {
+  primitivas: PrimitivaArmadura[];
+  caixa: CaixaVista;
+  modo: ModoVista;
+  avisos: string[];
+  truncado: boolean;
+}
+
+export interface ArmadurasSecaoOps extends ProjecaoArmadurasSecao {
+  fills: FillOp[];
+  strokes: StrokeOp[];
+}
+
+/** Caixa padrão da projeção: a mesma folga de `sectionBox(section)` em `(t, z)`. */
+export function janelaPadraoDaSecao(section: Pick<SectionResult, 'length' | 'zMin' | 'zMax'>): CaixaVista {
+  const comprimento = Number.isFinite(section.length) && section.length > 0 ? section.length : 0;
+  const zMin = Number.isFinite(section.zMin) ? section.zMin : 0;
+  const zMax = Number.isFinite(section.zMax) ? section.zMax : 0;
+  const vMin = Math.min(zMin, zMax) - 0.5;
+  const vMax = Math.max(zMin, zMax) + 0.5;
+  return { uMin: -0.8, uMax: comprimento + 2.2, vMin, vMax };
+}
+
+function planosDaSecao(
+  project: Project,
+  section: SectionResult,
+  view: SectionView | undefined,
+  janela: CaixaVista,
+  modoVista: ModoVista | undefined,
+): PlanoDeVista[] {
+  if (view) return planosDaSecaoView(project, view, { janela, ...(modoVista ? { modo: modoVista } : {}) });
+  const line = section.plano;
+  if (!line) return [];
+  // Sem `SectionView` explícita (chamador só tem `SectionResult`), reconstrói uma vista com a linha que o motor
+  // guardou no resultado — reta ou segmentada — para reaproveitar a mesma convenção de `planosDaSecaoView`.
+  const pseudo: SectionView = {
+    id: '__secao_armaduras__',
+    name: '',
+    kind: modoVista === 'elevacao' ? 'elevation' : 'section',
+    a: { ...line.a },
+    b: { ...line.b },
+    depth: line.depth,
+    ...(line.vertices && line.vertices.length > 0 ? { vertices: line.vertices.map((q) => ({ ...q })) } : {}),
+  };
+  return planosDaSecaoView(project, pseudo, { janela });
+}
+
+/** Projeta as barras do projeto para a vista de corte/elevação dada (reta ou segmentada). */
+export function projetarArmadurasDaSecao(
+  project: Project,
+  section: SectionResult,
+  view: SectionView | undefined,
+  opts: SectionArmadurasOptions,
+): ProjecaoArmadurasSecao {
+  const janela = opts.janela ?? janelaPadraoDaSecao(section);
+  const modoFallback: ModoVista =
+    opts.modoVista ?? (view?.kind === 'elevation' ? 'elevacao' : 'corte');
+  if (opts.modo === 'off') return { primitivas: [], caixa: janela, modo: modoFallback, avisos: [], truncado: false };
+  const planos = planosDaSecao(project, section, view, janela, opts.modoVista);
+  const primitivas: PrimitivaArmadura[] = [];
+  const avisos: string[] = [];
+  const vistos = new Set<string>();
+  let truncado = false;
+  for (const plano of planos) {
+    const r = projetarArmaduras(project, plano, {
+      ...(opts.mostrarOcultas !== undefined ? { mostrarOcultas: opts.mostrarOcultas } : {}),
+      ...(opts.hidden ? { hidden: opts.hidden } : {}),
+    });
+    primitivas.push(...r.primitivas);
+    for (const a of r.avisos) {
+      if (vistos.has(a)) continue;
+      vistos.add(a);
+      avisos.push(a);
+    }
+    truncado = truncado || r.truncado;
+  }
+  return {
+    primitivas,
+    caixa: janela,
+    modo: planos[0]?.modo ?? modoFallback,
+    avisos,
+    truncado,
+  };
+}
+
+function poligonoDoDot(p: PrimitivaDot, raioM: number, lados: number): MultiPolygon {
+  const ring: Vec2[] = [];
+  for (let i = 0; i < lados; i++) {
+    const ang = (2 * Math.PI * i) / lados;
+    ring.push({ x: p.u + raioM * Math.cos(ang), y: p.v + raioM * Math.sin(ang) });
+  }
+  return [[ring]];
+}
+
+/**
+ * Converte as primitivas da seção em operações do DrawList. Cores por papel (`corDaPrimitivaArmadura`), linhas com
+ * espessura em mm de papel derivada da bitola e piso legível, dots como círculos preenchidos com diâmetro mínimo em
+ * papel, ocultas tracejadas e mais claras (e sempre depois das visíveis na mesma camada).
+ */
+export function opsDeArmadurasDaSecao(input: {
+  project: Project;
+  section: SectionResult;
+  view?: SectionView;
+  opts: SectionArmadurasOptions;
+  scale: number;
+  zoom: number;
+}): ArmadurasSecaoOps {
+  const { project, section, view, opts } = input;
+  const proj = projetarArmadurasDaSecao(project, section, view, opts);
+  const fills: FillOp[] = [];
+  const strokes: StrokeOp[] = [];
+  if (opts.modo === 'off') return { ...proj, fills, strokes };
+
+  const escala = Number.isFinite(input.scale) && input.scale > 0 ? input.scale : 50;
+  const zoom = Number.isFinite(input.zoom) && input.zoom > 0 ? input.zoom : 1;
+  const diametroMinMm =
+    typeof opts.diametroMinMm === 'number' && Number.isFinite(opts.diametroMinMm) && opts.diametroMinMm >= 0
+      ? opts.diametroMinMm
+      : DIAMETRO_MIN_ARMADURA_MM;
+  const larguraMinMm =
+    typeof opts.larguraMinMm === 'number' && Number.isFinite(opts.larguraMinMm) && opts.larguraMinMm >= 0
+      ? opts.larguraMinMm
+      : LARGURA_MIN_ARMADURA_MM;
+  const lados =
+    typeof opts.ladosDot === 'number' && Number.isFinite(opts.ladosDot)
+      ? Math.min(64, Math.max(6, Math.round(opts.ladosDot)))
+      : LADOS_DOT_ARMADURA;
+
+  // Ocultas primeiro na camada; visíveis por cima.
+  const ordenadas = [
+    ...proj.primitivas.filter((p) => p.estado === 'oculta'),
+    ...proj.primitivas.filter((p) => p.estado !== 'oculta'),
+  ];
+  for (const prim of ordenadas) {
+    const color = corDaPrimitivaArmadura(prim, opts.cores);
+    const oculta = prim.estado === 'oculta';
+    const bitola = Number.isFinite(prim.bitolaMm) && prim.bitolaMm > 0 ? prim.bitolaMm : 0;
+    if (prim.tipo === 'dot') {
+      const diaMmPapel = Math.max(bitola / escala, diametroMinMm);
+      const raioM = (diaMmPapel * escala) / 2000;
+      fills.push({
+        polygons: poligonoDoDot(prim, raioM, lados),
+        color,
+        alpha: oculta ? ALPHA_ARMADURA_OCULTA : 1,
+      });
+      continue;
+    }
+    const linha: PrimitivaLinha = prim;
+    const larguraMm = Math.max(bitola / escala, larguraMinMm);
+    const espessura = espessuraDePapel(larguraMm, zoom, escala);
+    strokes.push({
+      pts: [
+        { x: linha.a.u, y: linha.a.v },
+        { x: linha.b.u, y: linha.b.v },
+      ],
+      closed: false,
+      ...espessura,
+      color,
+      alpha: oculta ? ALPHA_ARMADURA_OCULTA : 1,
+      ...(oculta || linha.tracejada
+        ? { dash: [DASH_ARMADURA_OCULTA[0], DASH_ARMADURA_OCULTA[1]] as [number, number] }
+        : {}),
+      role: `armadura:${linha.papel}`,
+    });
+  }
+  return { ...proj, fills, strokes };
+}
