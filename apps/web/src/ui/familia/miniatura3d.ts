@@ -57,7 +57,7 @@ export function miniatura3dDaFamilia(f: Familia, largura = 520, altura = 360): s
     }
     visualizador.redimensionar(largura, altura);
     visualizador.definirMateriais(mats.cores);
-    visualizador.definirMateriaisVisuais(mats.porId, texturas3d);
+    visualizador.definirMateriaisVisuais(mats.porId, texturas3d, mats.projeto);
     visualizador.definirPecas(r.pecas);
     visualizador.definirCorpos((r.corpos ?? []) as CorpoResolvido[]);
     visualizador.definirSubstituirPecasPorCorpos(f.corposSubstituemPecas3d === true);

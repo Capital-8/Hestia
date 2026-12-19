@@ -7,8 +7,8 @@ import { bloco, comprimento, derivado, inteiro, nova, placaX } from './novosApoi
  * Medidas em mm; assento a 450 mm.
  */
 
-const M = 'madeira_macica';
-const E = 'mat_estofado';
+const M = 'comp_carvalho';
+const E = 'comp_tecido_linho';
 
 /** Pés, base, braços, encosto e almofadas de um sofá reto de `lugares` lugares (também a poltrona, com 1). */
 function pecasSofa(): Peca[] {
@@ -116,7 +116,7 @@ export const FAMILIA_SOFA_L: Familia = nova({
   tipoPadrao: 'l240',
 });
 
-const CAMA_MESMO = 'madeira_macica';
+const CAMA_MESMO = 'comp_carvalho';
 
 export const FAMILIA_CAMA: Familia = nova({
   id: 'fam_cama',

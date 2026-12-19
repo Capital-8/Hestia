@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- integração MEP: o visualizador junta peças, corpos e ligações; dividir (cena dos corpos/ligações em classe própria) na 0.2.9. */
 import { malhaDasPecas, recortarMalhaPorVazios, type CorpoResolvido, type LigacaoResolvida, type PecaResolvida } from '@hestia/engine';
-import type { Material } from '@hestia/model';
+import type { FacePeca, Material } from '@hestia/model';
 import * as THREE from 'three';
 import type { TexturasProvedor3D } from '../model3d/texturas3d.ts';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
@@ -52,7 +52,7 @@ export interface CortePlano {
   posicao: number;
 }
 
-import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
+import { aplicarSelecaoNasVisuais, assinaturaGeometriaPecas, criarMateriaisPeca, malhaDaPeca, materiaisDaPeca, montarFitasPeca, montarMarcadoresPeca, previewFaceDaPeca, aplicarOpacidadeNasPecas, planosDeCorte, posicionarVista, resolverAparenciaPeca, visivelComOcultas, type PecaNaCena } from './visualizadorPecas.ts';
 import type { FitaVisual } from './fitasVisual.ts';
 import { pecaSobRaycaster, prepararRaycasterCanvas, tratarPointerMoveVisualizador, tratarPointerUpVisualizador } from './visualizadorPonteiro.ts';
 
@@ -60,6 +60,7 @@ export class VisualizadorFamilia {
   private readonly canvas: HTMLCanvasElement;
   private materiais: Readonly<Record<string, string>>;
   private materiaisVisuais: Readonly<Record<string, Material>>;
+  private materiaisProjeto: ReadonlySet<string> = new Set();
   private texturas: TexturasProvedor3D | null;
   private fitas: Readonly<Record<string, FitaVisual>>;
   private readonly materiaisDeFita = new Map<number, THREE.MeshStandardMaterial>();
@@ -173,14 +174,14 @@ export class VisualizadorFamilia {
     if (this.destruido) return;
     const assinatura = assinaturaGeometriaPecas(pecas);
     if (assinatura === this.assinaturaPecas && this.visuais.length === pecas.length) {
-      // Só a aparência mudou (material, cor, fita, visibilidade): reaproveita malhas e arestas.
+      // Só a aparência mudou (material, face, textura, cor, fita, visibilidade): reaproveita malhas e arestas.
       this.pecas = [...pecas];
       pecas.forEach((peca, indice) => {
         const visual = this.visuais[indice];
         if (visual === undefined) return;
         visual.peca = peca;
         visual.mesh.name = `${peca.nome} #${peca.indice}`;
-        this.aplicarCoresDaPeca(visual);
+        this.remontarAparencia(visual);
         visual.mesh.visible = this.pecaVisivelNaTela(peca);
       });
       this.aplicarSelecao();
@@ -203,6 +204,7 @@ export class VisualizadorFamilia {
       const materiais = criarMateriaisPeca(peca, this.materiais, this.opacidade, this.raioX, {
         materiaisVisuais: this.materiaisVisuais,
         texturas: this.texturas,
+        materiaisProjeto: this.materiaisProjeto,
       });
       const material = materiais[0]!;
       const mesh = new THREE.Mesh(geometria, geometria.groups.length > 0 ? materiais : material);
@@ -242,6 +244,7 @@ export class VisualizadorFamilia {
     this.corposCena.definir(corpos, this.materiais, this.opacidade, this.detalhe, {
       materiaisVisuais: this.materiaisVisuais,
       texturas: this.texturas,
+      materiaisProjeto: this.materiaisProjeto,
     });
     if (this.pecas.length > 0 && (tinhaVazio || corpos.some((c) => c.vazio))) {
       // Os vazios recortam os sólidos: a malha precisa ser montada de novo mesmo com a mesma lista de peças.
@@ -336,10 +339,15 @@ export class VisualizadorFamilia {
    * Atualiza a aparência completa (catálogo único) e o provedor de texturas. Como textura/escala/rugosidade entram na
    * criação do material, as peças e corpos são remontados quando já existem (raro: só quando o material muda).
    */
-  definirMateriaisVisuais(materiaisVisuais: Readonly<Record<string, Material>>, texturas: TexturasProvedor3D | null = this.texturas): void {
+  definirMateriaisVisuais(
+    materiaisVisuais: Readonly<Record<string, Material>>,
+    texturas: TexturasProvedor3D | null = this.texturas,
+    materiaisProjeto?: ReadonlySet<string>,
+  ): void {
     if (this.destruido) return;
     this.materiaisVisuais = materiaisVisuais;
     this.texturas = texturas;
+    if (materiaisProjeto !== undefined) this.materiaisProjeto = materiaisProjeto;
     this.atualizarAparencia();
   }
 
@@ -350,15 +358,35 @@ export class VisualizadorFamilia {
     if (this.corpos.length > 0) this.definirCorpos(this.corpos);
   }
 
+  /** Refaz só os materiais da peça (geometria/arestas reaproveitadas) quando a aparência ou o mapeamento muda. */
+  private remontarAparencia(visual: PecaNaCena): void {
+    const antigos = materiaisDaPeca(visual);
+    const novos = criarMateriaisPeca(visual.peca, this.materiais, this.opacidade, this.raioX, {
+      materiaisVisuais: this.materiaisVisuais,
+      texturas: this.texturas,
+      materiaisProjeto: this.materiaisProjeto,
+    });
+    visual.material = novos[0]!;
+    visual.materiais = novos;
+    visual.mesh.material = visual.geometria.groups.length > 0 ? novos : visual.material;
+    for (const antigo of antigos) {
+      if (!novos.includes(antigo)) antigo.dispose();
+    }
+  }
+
   /** Repinta o material único ou as faces da peça a partir do mapa id→cor atual. */
   private aplicarCoresDaPeca(visual: PecaNaCena): void {
+    const ctx = { materiaisVisuais: this.materiaisVisuais, texturas: this.texturas, materiaisProjeto: this.materiaisProjeto };
     if (visual.materiais !== undefined) {
       visual.materiais.forEach((material, i) => {
         const face = ORDEM_FACES[i];
-        if (face !== undefined) material.color.setHex(corDaFace(visual.peca, face, this.materiais));
+        if (face === undefined) return;
+        const ap = resolverAparenciaPeca(visual.peca, face, ctx);
+        material.color.set(ap.visual?.color ?? `#${corDaFace(ap.id === null ? visual.peca : { ...visual.peca, material: ap.id }, face, this.materiais).toString(16).padStart(6, '0')}`);
       });
     } else {
-      visual.material.color.setHex(corDaPeca(visual.peca, this.materiais));
+      const ap = resolverAparenciaPeca(visual.peca, undefined, ctx);
+      visual.material.color.set(ap.visual?.color ?? `#${corDaPeca(ap.id === null ? visual.peca : { ...visual.peca, material: ap.id }, this.materiais).toString(16).padStart(6, '0')}`);
     }
   }
 
@@ -594,6 +622,15 @@ export class VisualizadorFamilia {
     if (this.destruido) return null;
     const achada = pecaSobRaycaster(this.raycaster, this.cameraVista, this.canvas, this.visuais, this.indiceDoObjeto, clientX, clientY);
     return achada === null ? null : (this.pecas[achada.indice]?.id ?? null);
+  }
+
+  /** Peça e face visíveis sob o pixel (CSS), para soltar um material da biblioteca no 3D; `null` fora das peças. */
+  pecaSobrePonto(clientX: number, clientY: number): { indice: number; pecaId: string; face: FacePeca | null } | null {
+    if (this.destruido) return null;
+    const achada = pecaSobRaycaster(this.raycaster, this.cameraVista, this.canvas, this.visuais, this.indiceDoObjeto, clientX, clientY);
+    if (achada === null) return null;
+    const peca = this.pecas[achada.indice];
+    return peca === undefined ? null : { indice: achada.indice, pecaId: peca.id, face: achada.face };
   }
 
   /** Gizmo de mover do módulo aninhado (só modo mover); `null` oculta. Não inicia arrasto: quem decide é a web. */

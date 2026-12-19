@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import {
   categoriaDoElemento,
   ehFamiliaPlacaParametrica,
+  idComMapeamento,
   idComVeio,
   isComponent,
+  normalizarMapeamentoPeca,
   levelElevation,
   MAPA_ACABAMENTOS,
   matrizDoComponente,
@@ -116,10 +118,12 @@ function construirGruposLocais(p: Project, c: Component, res: ResolucaoFamilia):
       if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
       const face = malha.faceDoTriangulo?.[t];
       const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
-      const materialId =
+      const baseId =
         explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)
           ? explicito
           : resolverMaterialVisualPeca(c, peca.papel, explicito);
+      const mapa = normalizarMapeamentoPeca(peca.mapeamento);
+      const materialId = mapa === undefined ? baseId : idComMapeamento(baseId, mapa);
       acrescentarTriangulo(grupoDe(grupos, materialId), malha, t);
     }
   }

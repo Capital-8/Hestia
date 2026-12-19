@@ -89,7 +89,7 @@ function tampos(c: ConfigMesa): Peca[] {
 function bases(c: ConfigMesa): Peca[] {
   const out: Peca[] = [];
   const q = (b: BaseMesa): { quando: string } => ({ quando: `base == "${b}"` });
-  const M = 'madeira_macica';
+  const M = 'comp_carvalho';
   if (c.bases.includes('pes4') || c.bases.includes('prateleira')) {
     const dentro = c.bases.includes('pes4') && c.bases.includes('prateleira') ? '(base == "pes4" || base == "prateleira")' : c.bases.includes('pes4') ? 'base == "pes4"' : 'base == "prateleira"';
     const quando = { quando: dentro };

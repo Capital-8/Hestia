@@ -1,4 +1,4 @@
-import { LIMITES, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
+import { LIMITES, normalizarMapeamentoPeca, ordemDeAvaliacao, tentar, type Env, type FacePeca, type Familia, type Parametro, type Peca, type Valor } from '@hestia/model';
 import { resolverAninhados } from './aninhados.ts';
 import { resolverCorposDaFamilia, type ResultadoCorposDaFamilia } from './resolverCorpos.ts';
 import { comporEspelho, resolverDeformadores, resolverEspelhoParaCopia, resolverMatriz } from './resolverTransformacoes.ts';
@@ -298,6 +298,7 @@ function resolverPecaUnica(
   // APARÊNCIA visual: explícita, senão o `material` antigo e, por último, a chapa (aparência derivada da chapa).
   const material = p.aparencia !== undefined ? textoDe(p.aparencia, e) : p.material !== undefined ? materialDe(p, e) : chapa;
   const faces = resolverFaces(p, e);
+  const mapeamento = normalizarMapeamentoPeca(p.mapeamento);
   return {
     id: p.id,
     nome: (p.repetir !== undefined || p.matriz !== undefined) && total > 1 ? `${p.nome} ${i}` : p.nome,
@@ -314,6 +315,7 @@ function resolverPecaUnica(
     material,
     chapa,
     ...(faces !== undefined ? { faces } : {}),
+    ...(mapeamento !== undefined ? { mapeamento } : {}),
     usinagens: resolverUsinagens(p, e, metros(esp), metros(a), metros(b), erros),
     fita: p.fita ? { ...p.fita } : null,
     veio: veioDe(p, e),

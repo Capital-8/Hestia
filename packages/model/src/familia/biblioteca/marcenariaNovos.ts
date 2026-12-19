@@ -200,7 +200,7 @@ function ripadoFundo(direcao: 'vertical' | 'horizontal'): Familia {
       comprimento('P', 'Profundidade', 40, 30, 100, 5),
       comprimento('rip', v ? 'Largura da ripa' : 'Altura da ripa', 40, 20, 120, 5),
       comprimento('vao', 'Vão entre ripas', 20, 5, 80, 5),
-      material('materialRipa', 'Material das ripas', 'madeira'),
+      material('materialRipa', 'Material das ripas', 'comp_carvalho'),
       derivado('fundoEsp', 'Espessura do fundo', '15'),
       derivado('nRipas', 'Número de ripas', v ? 'min(64, floor((L + vao) / (rip + vao)))' : 'min(64, floor((A + vao) / (rip + vao)))'),
       derivado('profRipa', 'Profundidade da ripa', 'P - fundoEsp'),

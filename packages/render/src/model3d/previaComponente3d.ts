@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { levelElevation, materialDoCatalogoUnico, type Component, type Project } from '@hestia/model';
+import { levelElevation, lerMapeamento, materialComMapeamento, materialDoCatalogoUnico, type Component, type Project } from '@hestia/model';
 import { buildComponentSolids, MATERIAIS_DE_COMPONENTE } from './componentSolids.ts';
 import { arestasDosLotes, geometriaDoLote } from './lotesMalha3d.ts';
 import { aplicarMapeamentoTriplanar } from './materiais3d.ts';
@@ -54,10 +54,13 @@ export class PreviaComponente3D {
     const lotes = buildComponentSolids(rascunhoProjeto, componente.levelId);
     for (const lote of lotes) {
       const geo = geometriaDoLote(lote);
-      const definicao = MATERIAIS_DE_COMPONENTE[lote.materialId] ?? materialDoCatalogoUnico(lote.materialId);
+      const mapa = lerMapeamento(lote.materialId);
+      const baseId = mapa?.base ?? lote.materialId;
+      const baseDef = MATERIAIS_DE_COMPONENTE[baseId] ?? materialDoCatalogoUnico(baseId);
+      const definicao = baseDef === undefined || mapa === null ? baseDef : materialComMapeamento(baseDef, mapa.mapeamento, lote.materialId);
       const def = definicao;
-      const tex = obterTexturasAcabamento(lote.materialId);
-      const corHex = def?.color ?? materialDoCatalogoUnico(lote.materialId)?.color ?? '#c9a176';
+      const tex = obterTexturasAcabamento(baseId);
+      const corHex = def?.color ?? materialDoCatalogoUnico(baseId)?.color ?? '#c9a176';
       const opacidadeBase = tex?.opacity ?? def?.opacity ?? 1;
       const opacity = Math.min(0.84, opacidadeBase * 0.86);
       const mat = new THREE.MeshLambertMaterial({
@@ -68,7 +71,7 @@ export class PreviaComponente3D {
         depthWrite: opacidadeBase >= 1,
         side: THREE.DoubleSide,
       });
-      if (tex?.map) aplicarMapeamentoTriplanar(mat);
+      if (tex?.map) aplicarMapeamentoTriplanar(mat, def?.aparencia?.textura);
       const mesh = new THREE.Mesh(geo, mat);
       mesh.userData = { ghost: true, semPick: true };
       this.grupo.add(mesh);

@@ -3,6 +3,7 @@ import {
   definirFitaDaPeca,
   definirFitaPreset,
   definirGiroDaFace,
+  definirMapeamentoDaPeca,
   definirMaterialDaFace,
   definirMaterialDaPeca,
   type Familia,
@@ -14,7 +15,7 @@ import {
 } from '@hestia/model';
 import type { ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Lista, LinhaCampo } from '../kit/index.ts';
+import { CampoNumero, Lista, LinhaCampo } from '../kit/index.ts';
 import { FamiliaMaterialPicker, SeletorFitaQuatroLados } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
 import { executarPeca } from './familiaPecaAviso.ts';
@@ -103,6 +104,23 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
     executarPeca(t('fame_ferr_fita'), (f) => definirFitaDaPeca(f, peca.id, lado, valor));
   };
 
+  const trocarMapeamento = (patch: { escalaMetros?: number; rotacaoGraus?: number }): void => {
+    executarPeca(t('fame_mat_textura'), (f) => {
+      const alvo = f.pecas.find((x) => x.id === peca.id);
+      if (alvo === undefined) return `peça “${peca.id}” não existe`;
+      const atual = { ...(alvo.mapeamento ?? {}) };
+      if ('escalaMetros' in patch) {
+        if (patch.escalaMetros === undefined) delete atual.escalaMetros;
+        else atual.escalaMetros = patch.escalaMetros;
+      }
+      if ('rotacaoGraus' in patch) {
+        if (patch.rotacaoGraus === undefined) delete atual.rotacaoGraus;
+        else atual.rotacaoGraus = patch.rotacaoGraus;
+      }
+      return definirMapeamentoDaPeca(f, peca.id, Object.keys(atual).length > 0 ? atual : undefined);
+    });
+  };
+
   const aplicarPreset = (preset: PresetFita): void => {
     executarPeca(t('fame_ferr_fita'), (f) => definirFitaPreset(f, peca.id, preset, fitaAtiva));
   };
@@ -117,6 +135,67 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
         permitirPadrao={peca.id.startsWith('cx_')}
         aoEscolher={trocarMaterial}
       />
+      <div className="fam-gh">{t('fame_mat_textura')}</div>
+      <LinhaCampo rotulo={t('fame_mat_escala')}>
+        {(id, descritoPor) => (
+          <CampoNumero
+            id={id}
+            describedBy={descritoPor}
+            value={peca.mapeamento?.escalaMetros ?? null}
+            decimals={2}
+            suffix="m"
+            min={0.01}
+            max={1000}
+            placeholder={t('fame_mat_padrao')}
+            onCommit={(v) => trocarMapeamento({ escalaMetros: v })}
+            onClear={() => trocarMapeamento({ escalaMetros: undefined })}
+          />
+        )}
+      </LinhaCampo>
+      <LinhaCampo rotulo={t('fame_mat_rotacao')}>
+        {(id) => (
+          <Lista
+            id={id}
+            ariaLabel={t('fame_mat_rotacao')}
+            value={String(peca.mapeamento?.rotacaoGraus ?? 0)}
+            opcoes={[
+              { valor: '0', rotulo: t('fame_mat_rot_h') },
+              { valor: '90', rotulo: t('fame_mat_rot_v') },
+              { valor: '180', rotulo: '180°' },
+              { valor: '270', rotulo: '270°' },
+            ]}
+            onChange={(v) => trocarMapeamento({ rotacaoGraus: Number(v) === 0 ? undefined : Number(v) })}
+          />
+        )}
+      </LinhaCampo>
+      <div className="fam-gh">{t('fame_mat_face')}</div>
+      {FACES.map((face) => (
+        <div className="fam-row" key={face}>
+          <label htmlFor={`fab-${peca.id}-face-${face}`}>{t(CHAVE_DA_FACE[face])}</label>
+          <div className="fam-cx-acoes-lin">
+            <Lista
+              id={`fab-${peca.id}-face-${face}`}
+              value={peca.faces?.[face]?.material ?? ''}
+              opcoes={[
+                { valor: '', rotulo: t('fame_face_herda') },
+                ...materiaisVisuais.lista.slice(0, 60).map((m) => ({ valor: m.id, rotulo: m.name })),
+              ]}
+              onChange={(v) => trocarMaterialDaFace(face, v === '' ? undefined : v)}
+            />
+            <Lista
+              id={`fab-${peca.id}-giro-${face}`}
+              value={String(peca.faces?.[face]?.giro ?? 0)}
+              opcoes={[
+                { valor: '0', rotulo: t('fame_face_giro_0') },
+                { valor: '90', rotulo: '90°' },
+                { valor: '180', rotulo: '180°' },
+                { valor: '270', rotulo: '270°' },
+              ]}
+              onChange={(v) => trocarGiroDaFace(face, v)}
+            />
+          </div>
+        </div>
+      ))}
       {nivel === 'avancado' && (
         <LinhaCampo rotulo={t('fame_chapa_peca')}>
           {(id) => (
@@ -166,34 +245,6 @@ export function FamiliaFabricacao({ peca }: { peca: Peca }): ReactElement {
               )}
             </LinhaCampo>
           )}
-          <div className="fam-gh">{t('fame_mat_face')}</div>
-          {FACES.map((face) => (
-            <div className="fam-row" key={face}>
-              <label htmlFor={`fab-${peca.id}-face-${face}`}>{t(CHAVE_DA_FACE[face])}</label>
-              <div className="fam-cx-acoes-lin">
-                <Lista
-                  id={`fab-${peca.id}-face-${face}`}
-                  value={peca.faces?.[face]?.material ?? ''}
-                  opcoes={[
-                    { valor: '', rotulo: t('fame_face_herda') },
-                    ...materiaisVisuais.lista.slice(0, 60).map((m) => ({ valor: m.id, rotulo: m.name })),
-                  ]}
-                  onChange={(v) => trocarMaterialDaFace(face, v === '' ? undefined : v)}
-                />
-                <Lista
-                  id={`fab-${peca.id}-giro-${face}`}
-                  value={String(peca.faces?.[face]?.giro ?? 0)}
-                  opcoes={[
-                    { valor: '0', rotulo: t('fame_face_giro_0') },
-                    { valor: '90', rotulo: '90°' },
-                    { valor: '180', rotulo: '180°' },
-                    { valor: '270', rotulo: '270°' },
-                  ]}
-                  onChange={(v) => trocarGiroDaFace(face, v)}
-                />
-              </div>
-            </div>
-          ))}
           <div className="fam-fita">
             {lados.map(({ lado, rotulo }) => (
               <SeletorFita

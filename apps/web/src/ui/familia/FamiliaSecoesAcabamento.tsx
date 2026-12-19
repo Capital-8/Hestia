@@ -1,9 +1,9 @@
-import { definirFitaPreset, definirMaterialDaFuncao, definirMaterialDoCorpo, type Caixaria, type FuncaoMaterial, type PresetFita } from '@hestia/model';
-import type { ReactElement } from 'react';
+import { definirFitaPreset, definirMaterialDaFuncao, definirMaterialDoCorpo, definirMaterialDoGrupo, gruposDePecas, substituirMaterialNaFamilia, type Caixaria, type FuncaoMaterial, type PresetFita } from '@hestia/model';
+import { useMemo, useState, type ReactElement } from 'react';
 import { useT } from '../../editor/i18n.ts';
-import { Alternar, Botao } from '../kit/index.ts';
+import { Alternar, Botao, LinhaCampo, Lista } from '../kit/index.ts';
 import { ContaGotasPainel } from '../materiais/ContaGotasPainel.tsx';
-import { aplicarNaClicada, criarCopiaDoMaterial, resumoFamilia, substituirNaFamilia } from './contaGotasFamilia.ts';
+import { aplicarNaClicada, criarCopiaDoMaterial, resumoFamilia } from './contaGotasFamilia.ts';
 import { LinhaSelect } from './FamiliaCaixariaBase.tsx';
 import { FamiliaMaterialPicker } from './FamiliaMaterialPicker.tsx';
 import { useMateriaisFamilia } from './familiaMateriais3d.ts';
@@ -26,6 +26,13 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
   const materialNaFace = useFamilia((s) => s.materialNaFace);
   const set = useFamilia.getState().set;
   const contaGotas = useFamilia((s) => s.contaGotas);
+  const familia = useFamilia((s) => s.historico.atual);
+  const grupos = useMemo(() => gruposDePecas(familia), [familia]);
+  const [grupoSel, setGrupoSel] = useState('');
+  const grupoAtual = grupos.find((g) => g.id === grupoSel) ?? grupos[0];
+  const materialDoGrupo = grupoAtual === undefined
+    ? undefined
+    : familia.pecas.find((p) => p.id === grupoAtual.pecaIds[0])?.material;
 
   return (
     <div className="fam-grp">
@@ -47,7 +54,7 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
             set({ materialAtivo: copia.id, contaGotas: { ...contaGotas, materialId: copia.id, pecas: [] } });
           }}
           onSubstituir={(mat) => {
-            executarPeca(t('matpro_substituir'), (f) => substituirNaFamilia(f, contaGotas.pecas, mat.id));
+            executarPeca(t('matpro_substituir'), (f) => substituirMaterialNaFamilia(f, contaGotas.materialId, mat.id));
             set({ materialAtivo: mat.id, contaGotas: null });
           }}
           onSelecionarTodos={() => {
@@ -58,6 +65,32 @@ export function SecaoAcabMaterial({ cx }: { cx?: Caixaria }): ReactElement {
         />
       ) : null}
       <div className="fam-hint">{t('fame_mat_dica')}</div>
+      <div className="fam-hint">{t('fame_mat_drag')}</div>
+      {grupos.length > 0 && grupoAtual !== undefined && (
+        <>
+          <div className="fam-gh">{t('fame_mat_grupo')}</div>
+          <LinhaCampo rotulo={t('fame_mat_grupo_escolha')}>
+            {(id) => (
+              <Lista
+                id={id}
+                ariaLabel={t('fame_mat_grupo_escolha')}
+                value={grupoAtual.id}
+                opcoes={grupos.map((g) => ({ valor: g.id, rotulo: `${g.id} (${g.pecaIds.length})` }))}
+                onChange={(v) => setGrupoSel(v)}
+              />
+            )}
+          </LinhaCampo>
+          <div className="fam-hint">{t('fame_mat_grupo_dica')}</div>
+          <FamiliaMaterialPicker
+            materiais={materiais.lista}
+            atual={materialDoGrupo}
+            rotulo={t('fame_mat_grupo')}
+            permitirPadrao
+            limite={40}
+            aoEscolher={(mat) => executarPeca(t('fame_mat_grupo'), (f) => definirMaterialDoGrupo(f, grupoAtual.id, mat))}
+          />
+        </>
+      )}
       {cx !== undefined && (
         <>
           <FamiliaMaterialPicker

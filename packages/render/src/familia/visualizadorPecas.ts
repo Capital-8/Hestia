@@ -1,4 +1,4 @@
-import type { FacePeca, Material } from '@hestia/model';
+import { idComMapeamento, mapeamentoDaPeca, materialComMapeamento, resolverMaterialVisualPeca, type FacePeca, type Material } from '@hestia/model';
 import type { Malha, PecaResolvida } from '@hestia/engine';
 import * as THREE from 'three';
 import { aplicarTexturaTriplanar, type TexturasProvedor3D } from '../model3d/texturas3d.ts';
@@ -13,11 +13,43 @@ import { marcadoresDaPeca, marcadoresVisiveis } from './usinagensMarcadores.ts';
 export interface ContextoAparenciaPecas {
   materiaisVisuais?: Readonly<Record<string, Material>>;
   texturas?: TexturasProvedor3D | null;
+  /** Ids de materiais do projeto (vencem o catálogo na resolução visual, como no 3D do projeto). */
+  materiaisProjeto?: ReadonlySet<string>;
 }
 
 /** Id de material de uma face, na precedência face → peça. */
-function idMaterialDaFace(peca: PecaResolvida, face?: FacePeca): string | null {
+export function idMaterialDaFace(peca: PecaResolvida, face?: FacePeca): string | null {
   return (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? null;
+}
+
+export interface AparenciaResolvidaPeca {
+  /** Id visual resolvido (mesmo critério de `componentSolids`: material do projeto ou `resolverMaterialVisualPeca`). */
+  id: string | null;
+  /** Aparência do catálogo com a escala/rotação da peça aplicada (o bitmap continua compartilhado). */
+  visual: Material | undefined;
+  /** Id da variante de mapeamento (quando a peça gira/escala a textura). */
+  idVariante: string | null;
+}
+
+/**
+ * Resolve a aparência de uma face/peça pelo MESMO caminho do 3D do projeto (`resolverMaterialVisualPeca`), preservando
+ * materiais próprios do projeto. A escala/rotação da peça entra como cópia leve do `Material` (mesmo bitmap).
+ */
+export function resolverAparenciaPeca(
+  peca: PecaResolvida,
+  face: FacePeca | undefined,
+  contexto: ContextoAparenciaPecas | undefined,
+): AparenciaResolvidaPeca {
+  const bruto = idMaterialDaFace(peca, face);
+  if (bruto === null) return { id: null, visual: undefined, idVariante: null };
+  const doProjeto = contexto?.materiaisProjeto?.has(bruto) === true;
+  const doCatalogoComponente = bruto.startsWith('comp_') && contexto?.materiaisVisuais?.[bruto] !== undefined;
+  const baseId = doProjeto || doCatalogoComponente ? bruto : resolverMaterialVisualPeca({ values: {} }, peca.papel, bruto);
+  const mapa = mapeamentoDaPeca(peca, face);
+  const idVariante = mapa === undefined ? baseId : idComMapeamento(baseId, mapa);
+  const base = contexto?.materiaisVisuais?.[baseId];
+  const visual = base === undefined ? undefined : materialComMapeamento(base, mapa, idVariante);
+  return { id: baseId, visual, idVariante };
 }
 
 const clamp01 = (v: number): number => (v <= 0 ? 0 : v >= 1 ? 1 : v);
@@ -150,9 +182,13 @@ export function criarMaterialPeca(
 ): THREE.MeshStandardMaterial {
   const vazio = peca.vazio;
   const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
-  const visual = peca.material === null ? undefined : contexto?.materiaisVisuais?.[peca.material];
+  const aparencia = resolverAparenciaPeca(peca, undefined, contexto);
+  const visual = aparencia.visual;
+  const corFallback = aparencia.id !== null && materiais[aparencia.id] !== undefined
+    ? corDaPeca({ ...peca, material: aparencia.id }, materiais)
+    : corDaPeca(peca, materiais);
   const mat = new THREE.MeshStandardMaterial({
-    color: visual !== undefined ? visual.color : corDaPeca(peca, materiais),
+    color: visual !== undefined ? visual.color : corFallback,
     flatShading: true,
     metalness: 0.02,
     roughness: 0.72,
@@ -215,10 +251,13 @@ export function criarMateriaisPeca(
   const vazio = peca.vazio;
   const opacidade = vazio ? 0.35 : opacidadeDaPeca(peca, opacidadePadrao, raioX);
   return ORDEM_FACES.map((face) => {
-    const id = idMaterialDaFace(peca, face);
-    const visual = id === null ? undefined : contexto?.materiaisVisuais?.[id];
+    const aparencia = resolverAparenciaPeca(peca, face, contexto);
+    const visual = aparencia.visual;
+    const corFallback = aparencia.id !== null && materiais[aparencia.id] !== undefined
+      ? corDaFace({ ...peca, material: aparencia.id }, face, materiais)
+      : corDaFace(peca, face, materiais);
     const mat = new THREE.MeshStandardMaterial({
-      color: visual !== undefined ? visual.color : corDaFace(peca, face, materiais),
+      color: visual !== undefined ? visual.color : corFallback,
       flatShading: true,
       metalness: 0.02,
       roughness: 0.72,

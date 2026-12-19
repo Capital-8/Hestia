@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- extração da cena do projeto reúne malhas, materiais, luzes e blocos no mesmo contrato de exportação. */
 import * as THREE from 'three';
-import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
+import { aplicarTexturaDoMaterial, decodificarChaveMaterialDaCamada, dimmerDaLuzDaInstancia, familiaDoComponente, isComponent, isTerrain, isTerrainRegion, ajusteDoVeio, lerMapeamento, lerVeio, luzDaInstancia, luzDaInstanciaAcesa, materialDaRegiaoNoRender, materialDoCatalogoUnico, materialDoTerrenoNoRender, meshHashOf, metalDoMaterial, parseSlot, pbrEstendidoDoContrato, slotDeComponente, tipoDoTerreno, type Material, type Project, type SobreposicoesDe, type Terrain, type TerrainRegion } from '@hestia/model';
 import { esquadriasDaCortina, lerIdEsquadriaCortina } from '@hestia/engine';
 import type { SceneContent, SceneEntity, SceneLight, SceneMaterial, SceneMesh } from '@hestia/plugin-api';
 import { IDENTITY_MATRIX } from '@hestia/plugin-api';
@@ -119,6 +119,8 @@ export function extractElementMeshes(
   const materialDoGrupo = (chave: string, id: string): string | null => {
     if (chave === '') return materialIdOf(id);
     if (!materialIdsValidos || materialIdsValidos.has(chave)) return chave;
+    const mapa = lerMapeamento(chave);
+    if (mapa !== null && materialIdsValidos.has(mapa.base)) return chave;
     const veio = lerVeio(chave);
     if (veio !== null && materialIdsValidos.has(veio.base)) return chave;
     const dec = decodificarChaveMaterialDaCamada(chave);
@@ -397,7 +399,8 @@ export function buildSceneContent(
     const corDifusor = luzCena?.diffuserColor ?? luzCena?.color ?? '#ffffff';
     const instancia = el.sobreposicoes;
     const temVeio = malha.groups.some((g) => typeof g.materialId === 'string' && lerVeio(g.materialId) !== null);
-    if (!instancia && !(brilhoDifusor > 0) && !temVeio) continue;
+    const temMapa = malha.groups.some((g) => typeof g.materialId === 'string' && lerMapeamento(g.materialId) !== null);
+    if (!instancia && !(brilhoDifusor > 0) && !temVeio && !temMapa) continue;
     const gruposDoElemento = new Set(malha.groups.map((g) => g.materialId).filter((x): x is string => typeof x === 'string'));
     if (instancia) {
       for (const slot of Object.keys(instancia).sort()) {
@@ -411,6 +414,33 @@ export function buildSceneContent(
     const grupos = malha.groups.map((g) => {
       let materialId = g.materialId;
       if (!materialId) return g;
+      const mapa = lerMapeamento(materialId);
+      if (mapa !== null) {
+        const slot = slotDeComponente(mapa.base);
+        const r0 = resolverMaterial(ctx, { tipo: 'componente', materialId: mapa.base, ...(instancia ? { instancia } : {}) }, slot);
+        const m0 = r0?.material;
+        if (r0 === null || m0 === undefined || Object.keys(m0.texturas).length === 0) {
+          materialId = r0?.id ?? mapa.base;
+        } else {
+          const sintetica: SobreposicoesDe = {
+            ...(instancia ?? {}),
+            [slot]: {
+              tipo: 'ajuste',
+              mapeamento: {
+                ...(mapa.mapeamento.escalaMetros !== undefined ? { sizeM: mapa.mapeamento.escalaMetros } : {}),
+                ...(mapa.mapeamento.rotacaoGraus !== undefined ? { rotacaoGraus: m0.mapeamento.rotacaoGraus + mapa.mapeamento.rotacaoGraus } : {}),
+              },
+            },
+          };
+          const r = resolverMaterial(ctx, { tipo: 'componente', materialId: mapa.base, instancia: sintetica }, slot);
+          if (r) {
+            variantesDeComponente.set(r.id, { materialId: mapa.base, instancia: sintetica });
+            materialId = r.id;
+          } else materialId = mapa.base;
+        }
+        mudou = true;
+        return { ...g, materialId };
+      }
       const veio = lerVeio(materialId);
       if (veio !== null) {
         // Veio variado por tábua: a mesma textura deslocada (mesma conta do 3D), sem trocar material nem cor.

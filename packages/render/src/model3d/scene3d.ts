@@ -1,7 +1,7 @@
 /* eslint-disable max-lines -- a cena 3D reúne o port GPU (faixas/sombras) e o alizar/esquadrias do plano; extrair depois. */
 import * as THREE from 'three';
 import { servicoMassa, entradaMassaDoProjeto, massasDoProjeto, servicoCortina, temTerreno, type MalhaTerreno, esquadriasDaCortina, modeloDaEsquadriaCortina, paredesCortina, temCortina, servicoGuardaCorpo, ServicoGuardaCorpo, applyPartialStructure, frameOfWall, openingGeometry, junctionOfWalls, pisoOuLajeNaFaixa, type JunctionLevel, type ResolvedWall, resolveCeilings, junctionLevel, resolveFloors, resolveRamps, resolveRoofs, resolveSlabs, resolveStairs, stairArrivalTop, type ResolvedLevel } from '@hestia/engine';
-import { aplicarTexturaDoMaterial, ehFamiliaPlacaParametrica, lerVeio, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
+import { aplicarTexturaDoMaterial, ehFamiliaPlacaParametrica, lerMapeamento, lerVeio, materialComMapeamento, materialComVeio, apresentacaoDe, decodificarChaveMaterialDaCamada, massIssue, materialDoCatalogoUnico, materialProjetoDoAcabamento, openingsOfWall, terminoEhRegraParede, view3dOf, wallBaseElevation, wallHeight, wallsOnLevel, categoriaDoElemento, type Apresentacao, type Generic, type GraphicsCategory, type Id, type Material, type Opening, type Project, type SubelementoCortina, type Terrain, type TerrainRegion, type Tone, type View3DSettings, type VisualStyle } from '@hestia/model';
 import { DARK, LIGHT } from '../plan/types.ts';
 import { AVISO } from '../aviso.ts';
 import { projetoDaJuncao } from '../plan/viewContext.ts';
@@ -417,7 +417,12 @@ export class ModelScene {
       caixaUnitaria: this.caixaUnitaria,
       material: (categoria, materialId, extras) => {
         if (extras) return this.mats.face(extras, categoria);
-        const resolvido = (id: Id): Material | undefined => materialDaCena(this.projeto?.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
+        const resolvido = (id: Id): Material | undefined => {
+          const mapa = lerMapeamento(id);
+          const baseId = mapa === null ? id : mapa.base;
+          const base = materialDaCena(this.projeto?.materials, baseId) ?? MATERIAIS_DE_COMPONENTE[baseId] ?? materialDoCatalogoUnico(baseId) ?? materialDoCatalogoUnico(id);
+          return mapa !== null && base !== undefined ? materialComMapeamento(base, mapa.mapeamento, id) : base;
+        };
         // Variante de veio (`<material>~veio<t|x><n>`): o mesmo material com a textura deslocada ou girada (peças repetidas, travessas).
         const veio = lerVeio(materialId);
         const base = veio === null ? undefined : resolvido(veio.base);
@@ -1578,6 +1583,11 @@ export class ModelScene {
     const chaveFrame = JSON.stringify([opt.dark, this.frame.edges, this.frame.shadows, view.style, view.overrides]);
     const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
     const materialOf = (id: Id): Material | undefined => {
+      const mapa = lerMapeamento(id);
+      if (mapa !== null) {
+        const base = materialBaseOf(mapa.base);
+        return base === undefined ? undefined : materialComMapeamento(base, mapa.mapeamento, id);
+      }
       const veio = lerVeio(id);
       if (veio === null) return materialBaseOf(id);
       const base = materialBaseOf(veio.base);
@@ -1720,6 +1730,11 @@ export class ModelScene {
     }
     const materialBaseOf = (id: Id): Material | undefined => materialDaCena(p.materials, id) ?? eave.materials[id] ?? MATERIAIS_DE_COMPONENTE[id] ?? materialDoCatalogoUnico(id);
     const materialOf = (id: Id): Material | undefined => {
+      const mapa = lerMapeamento(id);
+      if (mapa !== null) {
+        const base = materialBaseOf(mapa.base);
+        return base === undefined ? undefined : materialComMapeamento(base, mapa.mapeamento, id);
+      }
       const veio = lerVeio(id);
       if (veio === null) return materialBaseOf(id);
       const base = materialBaseOf(veio.base);
