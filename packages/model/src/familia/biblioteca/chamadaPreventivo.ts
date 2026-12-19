@@ -8,10 +8,12 @@ import type { Component } from '../../types.ts';
  * emergência). A geometria sai em metros no plano do nível, como `desenharPlacaPlanta`.
  */
 
-/** Raio do círculo da chamada numerada, em mm de papel. */
-export const RAIO_CHAMADA_PREVENTIVO_MM = 3;
-/** Corpo do número da chamada, em mm de papel. */
-export const FONTE_CHAMADA_PREVENTIVO_MM = 2.2;
+import { FONTE_CHAMADA_MM, RAIO_CHAMADA_MM } from './chamadaBalao.ts';
+
+/** Raio do círculo da chamada numerada, em mm de papel (alias da constante única do balão). */
+export const RAIO_CHAMADA_PREVENTIVO_MM = RAIO_CHAMADA_MM;
+/** Corpo do número da chamada, em mm de papel (alias da constante única do balão). */
+export const FONTE_CHAMADA_PREVENTIVO_MM = FONTE_CHAMADA_MM;
 /** Corpo da anotação de emergência, em mm de papel. */
 export const FONTE_ANOTACAO_PREVENTIVO_MM = 1.8;
 
@@ -80,7 +82,7 @@ export function desenharChamadaPreventivo(c: Pick<Component, 'chamadaPlaca'>, op
   const tinta = opcoes.corTinta ?? '#16181c';
   const ancora = opcoes.ancora;
   const centro = centroChamadaPreventivo(c, ancora, escala);
-  const raioModelo = mmParaModelo(RAIO_CHAMADA_PREVENTIVO_MM, escala);
+  const raioModelo = mmParaModelo(RAIO_CHAMADA_MM, escala);
   const circulo = circuloPontos(centro, raioModelo, 24);
   const fills: FormaChamadaPreventivo[] = [{ anel: circulo, cor: '#ffffff' }];
   const strokes: TracoChamadaPreventivo[] = [{ pts: [...circulo, circulo[0]!], fechado: true, cor: tinta, pesoMm: 0.18 }];
@@ -91,12 +93,12 @@ export function desenharChamadaPreventivo(c: Pick<Component, 'chamadaPlaca'>, op
     const inicio: [number, number] = [centro[0] + (dx / dist) * raioModelo, centro[1] + (dy / dist) * raioModelo];
     strokes.push({ pts: [inicio, ancora], fechado: false, cor: tinta, pesoMm: 0.15 });
   }
-  const texts: TextoChamadaPreventivo[] = [{ at: centro, texto: String(opcoes.numero), cor: tinta, fonteMm: FONTE_CHAMADA_PREVENTIVO_MM, centro: true }];
+  const texts: TextoChamadaPreventivo[] = [{ at: centro, texto: String(opcoes.numero), cor: tinta, fonteMm: FONTE_CHAMADA_MM, centro: true }];
   const out: DesenhoChamadaPreventivo = {
     numero: opcoes.numero,
     centro,
     ancora,
-    raioMm: RAIO_CHAMADA_PREVENTIVO_MM,
+    raioMm: RAIO_CHAMADA_MM,
     fills,
     strokes,
     texts,

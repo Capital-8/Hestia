@@ -6,11 +6,9 @@ import type { Component } from '../../types.ts';
 import { corFundoPlaca, facePlaca } from './placaFace.ts';
 import type { ModoPlantaPlaca } from './placaFaceTipos.ts';
 import {
-  FONTE_CHAMADA_PLACA_MM,
   FONTE_CODIGO_PLACA_MM,
   FONTE_DIMENSOES_PLACA_MM,
   LARGURA_PAPEL_PLACA_MM,
-  RAIO_CHAMADA_PLACA_MM,
   RAIO_CODIGO_PLACA_MM,
   RAIO_FIXACAO_PLACA_MM,
   codigoPlacaConteudo,
@@ -19,6 +17,7 @@ import {
   textoDimensoesPlaca,
   type DadosPlacaDesenho,
 } from './placaDesenhoBase.ts';
+import { FONTE_CHAMADA_MM, RAIO_CHAMADA_MM } from './chamadaBalao.ts';
 
 export interface FormaDesenhoPlaca {
   anel: [number, number][];
@@ -221,7 +220,7 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
 
   const larguraModelo = larguraAoLongo;
   const alturaModelo = profundidade;
-  const raioChamada = mmParaModelo(RAIO_CHAMADA_PLACA_MM, escala);
+  const raioChamada = mmParaModelo(RAIO_CHAMADA_MM, escala);
 
   // Poste que sustenta a placa (ponto de encontro): quadrado cheio no tamanho real, nunca menor que a marca de fixação.
   if (dados.posteMm) {
@@ -238,7 +237,7 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
     const cor = modoCodigo ? '#ffffff' : corFundoPlaca(dados.conteudo, dados.tecnologia, dados.modo);
     fills.push({ anel: caixa, cor });
     strokes.push({ pts: [...caixa, caixa[0]!], fechado: true, cor: tinta, pesoMm: 0.2 });
-    const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro, ancora: centro, raioMm: RAIO_CHAMADA_PLACA_MM };
+    const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro, ancora: centro, raioMm: RAIO_CHAMADA_MM };
     return { modo, fills, strokes, texts, fixacoes, ancora: centro, chamada, caixa, larguraModelo, alturaModelo };
   }
 
@@ -322,8 +321,8 @@ function calcularPlacaPlanta(c: Component, dados: DadosPlacaDesenho, opcoes: Opc
     const inicio: [number, number] = [centroChamada[0] + (dx / dist) * raioChamada, centroChamada[1] + (dy / dist) * raioChamada];
     strokes.push({ pts: [inicio, ancora], fechado: false, cor: tinta, pesoMm: 0.15 });
   }
-  texts.push({ at: centroChamada, texto: String(opcoes.numero), cor: tinta, fonteMm: FONTE_CHAMADA_PLACA_MM, centro: true });
-  const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro: centroChamada, ancora, raioMm: RAIO_CHAMADA_PLACA_MM };
+  texts.push({ at: centroChamada, texto: String(opcoes.numero), cor: tinta, fonteMm: FONTE_CHAMADA_MM, centro: true });
+  const chamada: ChamadaDesenhoPlaca = { numero: opcoes.numero, centro: centroChamada, ancora, raioMm: RAIO_CHAMADA_MM };
   if (dados.tecnologia === 'iluminada') {
     const textoIlum = textoAnotacaoIluminadaPlaca(dados);
     const at: [number, number] = [

@@ -248,6 +248,7 @@ export * from './familia/biblioteca/pisoAntiderrapante.ts';
 export * from './familia/biblioteca/placaFace.ts';
 export * from './familia/biblioteca/placaDesenho.ts';
 export * from './familia/biblioteca/emergenciaAnotacao.ts';
+export * from './familia/biblioteca/chamadaBalao.ts';
 export * from './familia/biblioteca/chamadaPreventivo.ts';
 export * from './notasProjetoPadrao.ts';
 export * from './preventivoEspecificacoes.ts';
