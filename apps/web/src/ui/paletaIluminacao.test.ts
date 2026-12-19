@@ -5,8 +5,8 @@ import { miniaturaDaFamilia } from './familia/familiaMiniatura.ts';
 
 /*
  * Ficha L4 (`LUMINARIA §4`): a categoria elétrica `luminaria` aparece na paleta da Biblioteca com as OITO famílias do
- * catálogo L3 e as SETE da ficha F6, com miniatura e busca como as demais. Ids e contagens literais, na ordem dos
- * arquivos da biblioteca.
+ * catálogo L3, as SETE da ficha F6 e as TRÊS peças elétricas novas de iluminação (ponto de luz de emergência, refletor
+ * e lâmpada de sinalização), com miniatura e busca como as demais. Ids e contagens literais, na ordem do catálogo.
  */
 
 const IDS_LUMINARIA = [
@@ -25,15 +25,18 @@ const IDS_LUMINARIA = [
   'fam_luminaria_pendente',
   'fam_luminaria_arandela',
   'fam_luminaria_linear',
+  'fam_ponto_luz_emergencia',
+  'fam_refletor',
+  'fam_lampada_sinalizacao',
 ] as const;
 
 describe('categoria Iluminação na paleta da Biblioteca', () => {
   const itens = montarItensDaPaleta(createEmptyProject());
 
-  // premissa atualizada: liberado pelo dono 11/12
-  it('lista exatamente as 15 famílias da categoria, na ordem do catálogo', () => {
+  // premissa atualizada: liberado pelo dono 11/12; 18 em 18/12 pelas 3 peças elétricas novas
+  it('lista exatamente as 18 famílias da categoria, na ordem do catálogo', () => {
     const familiares = filtrarItensDaPaleta(itens, 'luminaria', '');
-    expect(familiares).toHaveLength(15);
+    expect(familiares).toHaveLength(18);
     expect(familiares.map((i) => i.familia.id)).toEqual([...IDS_LUMINARIA]);
     expect(familiares.every((i) => i.doProjeto === false)).toBe(true);
   });
@@ -64,6 +67,9 @@ describe('categoria Iluminação na paleta da Biblioteca', () => {
       fam_luminaria_pendente: 1,
       fam_luminaria_arandela: 1,
       fam_luminaria_linear: 1,
+      fam_ponto_luz_emergencia: 1,
+      fam_refletor: 1,
+      fam_lampada_sinalizacao: 1,
     };
     for (const item of filtrarItensDaPaleta(itens, 'luminaria', '')) {
       const mini = miniaturaDaFamilia(item.familia, 120, 64);

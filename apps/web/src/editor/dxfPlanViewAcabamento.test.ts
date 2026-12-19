@@ -83,7 +83,7 @@ describe('genéricos e cobertura por planta', () => {
         levelId: 'lv_0',
         name: 'Viga importada',
         sourceClass: 'IFCBEAM',
-        mesh: { positions: [], indices: [] },
+        mesh: { positions: [0, 0, 0, 1, 0, 0, 0, 1, 0], indices: [0, 1, 2] },
         outline: ring([[30, 30], [31, 30], [31, 31], [30, 31]]),
       },
     });

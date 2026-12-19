@@ -1,5 +1,5 @@
 import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -205,25 +205,28 @@ export function moveViewportAction(store: ProjectStore, sheetId: Id, vpId: Id, a
   }
 }
 
-/** Folga (m) que o `levelBox` já acrescenta em volta das paredes (0,5 m de cada lado). */
-const LEVEL_BOX_PAD_M = 1;
-
 /** Caixa do conteúdo de uma vista em metros (largura × altura), ou null quando não há modelo a enquadrar. */
 export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number; h: number } | null {
+  // A vista de prancha enquadra a OBRA (paredes, pisos, componentes...), não o terreno/regiões/lotes: o sítio pode ser
+  // muito maior que o edifício e não deve inflar a caixa a ponto de não caber mais nada na folha.
   if (view.kind === 'plan') {
-    const b = levelBox(p, view.levelId);
-    return b ? { w: Math.max(0.1, b.maxX - b.minX - LEVEL_BOX_PAD_M), h: Math.max(0.1, b.maxY - b.minY - LEVEL_BOX_PAD_M) } : null;
+    const b = extensaoDaObra(p, view.levelId);
+    return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'areaPlan') {
     const plan = areaPlanOf(p, view.planId);
-    const b = plan ? levelBox(p, plan.levelId) : null;
-    return b ? { w: Math.max(0.1, b.maxX - b.minX - LEVEL_BOX_PAD_M), h: Math.max(0.1, b.maxY - b.minY - LEVEL_BOX_PAD_M) } : null;
+    const b = plan ? extensaoDaObra(p, plan.levelId) : null;
+    return b ? { w: Math.max(0.1, b.maxX - b.minX), h: Math.max(0.1, b.maxY - b.minY) } : null;
   }
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return null;
-    const box = sectionBox(computeSectionCached(p, sectionLineOf(p, section)));
-    return box ? { w: box.maxX - box.minX, h: box.maxY - box.minY } : null;
+    const result = computeSectionCached(p, sectionLineOf(p, section));
+    // Corte sem nada que apareça (projeto só com sítio, vista vazia): cai no tamanho padrão do tipo, não na caixa de
+    // um resultado vazio com a altura provisória do motor (3 m).
+    if (result.cut.length === 0 && result.beyond.length === 0 && result.openings.length === 0) return null;
+    const box = sectionBox(result);
+    return { w: box.maxX - box.minX, h: box.maxY - box.minY };
   }
   return null;
 }
