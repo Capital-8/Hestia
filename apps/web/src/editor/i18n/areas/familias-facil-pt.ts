@@ -121,7 +121,7 @@ export const PT_FAMILIAS_FACIL = {
   famf_rente: "Rente",
   famf_recuar20: "Recuar 20",
   famf_avanco_recuo: "Avanço(-) / Recuo(+)",
-  famf_proporcao: "Proporção (%)",
+  famf_proporcao: "Posição",
   famf_distancia_mm: "Distância (mm)",
   famf_qtd_rapida: "Qtd. rápida",
   famf_quantidade: "Quantidade",
@@ -268,6 +268,13 @@ export const PT_FAMILIAS_FACIL = {
   famf_fer_destas_gavetas: "Ferragens destas gavetas",
   famf_fer_escolhido: "Escolhido: {nome}",
   famf_fer_ilustrativo: "medidas ilustrativas: confirme com o fornecedor",
+  famf_espaco_medidas: "Medidas do espaço (L × A × P): {l} × {a} × {p} mm",
+  famf_fach_medidas_gaveta: "Frente de gaveta: {l} × {a} mm",
+  famf_parte_porta_n: "Porta {n}",
+  famf_parte_gaveta_n: "Frente de gaveta {n}",
+  famf_parte_frente_n: "Parte da frente {n}",
+  famf_parte_area_aberta: "Parte aberta",
+  famf_parte_frente: "Parte da frente",
 } as const;
 
 export type DicFamiliasFacil = Record<keyof typeof PT_FAMILIAS_FACIL, string>;

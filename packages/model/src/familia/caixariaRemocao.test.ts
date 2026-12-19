@@ -74,7 +74,7 @@ describe('removerPecaCaixaria (A2)', () => {
     const f = criarFamiliaCaixaria();
     const antes = JSON.stringify(f);
     for (const id of ['cx_latE', 'cx_latD', 'cx_base', 'cx_topo']) {
-      expect(removerPecaCaixaria(f, id)).toBe('é a estrutura do módulo; mude em Estrutura');
+      expect(removerPecaCaixaria(f, id)).toBe('é a estrutura do módulo: não dá para apagar; altere as medidas do móvel');
     }
     expect(JSON.stringify(f)).toBe(antes);
   });

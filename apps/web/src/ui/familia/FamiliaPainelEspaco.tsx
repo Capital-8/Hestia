@@ -26,6 +26,7 @@ interface DadosDoVao {
   pai: Vao | null;
   extensaoXMm: number;
   extensaoZMm: number;
+  profundidadeMm: number;
   espMm: number;
   /** Início do vão acima do chão (mm): a cota "do chão" soma isto ao espaço medido do fundo do vão. */
   baseMm: number;
@@ -45,6 +46,7 @@ function useDadosDoVao(vaoId: string): DadosDoVao | null {
     pai: achado.pai,
     extensaoXMm: vr ? Math.max(10, Math.round((vr.max[0] - vr.min[0]) * 1000)) : 800,
     extensaoZMm: vr ? Math.max(10, Math.round((vr.max[2] - vr.min[2]) * 1000)) : 700,
+    profundidadeMm: vr ? Math.max(10, Math.round((vr.max[1] - vr.min[1]) * 1000)) : 560,
     espMm: typeof espBruta === 'number' && Number.isFinite(espBruta) && espBruta > 0 ? espBruta : 18,
     baseMm: vr ? Math.round(vr.min[2] * 1000 * 10) / 10 : 0,
   };
@@ -81,16 +83,19 @@ export function PainelEspaco({ vaoId, secoes }: { vaoId: string; secoes: readonl
         switch (id) {
           case 'espaco_cabecalho':
             return (
-              <div key={id} className="fam-cx-sub fam-cx-sub-linha">
-                <span>{t('famf_espaco_sel', { nome: nomeDoVao(vao.id, t) })}</span>
-                <div className="fam-cx-pills">
-                  {vao.id !== 'raiz' && (
-                    <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: 'raiz' })}>{t('famf_movel_inteiro')}</button>
-                  )}
-                  {pai !== null && (
-                    <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: pai.id })}>{t('famf_espaco_pai', { nome: nomeDoVao(pai.id, t) })}</button>
-                  )}
+              <div key={id}>
+                <div className="fam-cx-sub fam-cx-sub-linha">
+                  <span>{t('famf_espaco_sel', { nome: nomeDoVao(vao.id, t) })}</span>
+                  <div className="fam-cx-pills">
+                    {vao.id !== 'raiz' && (
+                      <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: 'raiz' })}>{t('famf_movel_inteiro')}</button>
+                    )}
+                    {pai !== null && (
+                      <button type="button" className="fam-cx-pill" onClick={() => useFamilia.getState().set({ vaoSel: pai.id })}>{t('famf_espaco_pai', { nome: nomeDoVao(pai.id, t) })}</button>
+                    )}
+                  </div>
                 </div>
+                <div className="fam-hint">{t('famf_espaco_medidas', { l: dados.extensaoXMm, a: dados.extensaoZMm, p: dados.profundidadeMm })}</div>
               </div>
             );
           case 'espaco_dividir':

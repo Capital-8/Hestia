@@ -1,4 +1,4 @@
-import { FOLGA_FRENTES_PADRAO, idAreaCelula, type AberturaFolha, type AreaFrente, type EixoLinha, type FrenteModulo } from '@hestia/model';
+import { FOLGA_FRENTES_PADRAO, encontrarVao, idAreaCelula, type AberturaFolha, type AreaFrente, type Caixaria, type EixoLinha, type FrenteModulo } from '@hestia/model';
 
 /*
  * Funções puras da tela de frentes (sem React): rótulos, opções e valores dos campos, e a lista de unidades da grade.
@@ -8,6 +8,35 @@ import { FOLGA_FRENTES_PADRAO, idAreaCelula, type AberturaFolha, type AreaFrente
 export type TipoFrenteTela = FrenteModulo['tipo'];
 
 export const ROTULO_TIPO_FRENTE: Record<TipoFrenteTela, string> = { porta: 'Porta', gavetas: 'Gavetas', nenhuma: 'Nenhuma' };
+
+export function nomeDoVao(id: string, t: (k: 'famf_movel_inteiro' | 'famf_espaco_n', args?: Record<string, string | number>) => string): string {
+  if (id === 'raiz') return t('famf_movel_inteiro');
+  const m = /^v(\d+)$/.exec(id);
+  return m ? t('famf_espaco_n', { n: m[1]! }) : id;
+}
+
+type TradutorParte = (
+  k: 'famf_movel_inteiro' | 'famf_espaco_n' | 'famf_parte_porta_n' | 'famf_parte_gaveta_n' | 'famf_parte_frente_n' | 'famf_parte_area_aberta' | 'famf_parte_frente',
+  args?: Record<string, string | number>,
+) => string;
+
+/** Nome humano de uma parte da fachada: sem ids técnicos (`gaveta-2`, `porta-1`, `area-c0-r8`, `vao:v1`). */
+export function nomeDaParteFachada(cx: Caixaria | undefined, parteId: string, t: TradutorParte): string {
+  if (parteId.startsWith('vao:')) {
+    const vaoId = parteId.slice(4);
+    const vao = cx === undefined ? null : encontrarVao(cx.raiz, vaoId)?.vao ?? null;
+    if (vao?.preenchimento?.tipo === 'gavetas') return t('famf_parte_gaveta_n', { n: vao.preenchimento.quantidade });
+    return nomeDoVao(vaoId, t);
+  }
+  const gaveta = /^gavetas?-(\d+)$/.exec(parteId);
+  if (gaveta !== null) return t('famf_parte_gaveta_n', { n: gaveta[1]! });
+  const porta = /^porta-(\d+)$/.exec(parteId);
+  if (porta !== null) return t('famf_parte_porta_n', { n: porta[1]! });
+  const frente = /^parte-(\d+)$/.exec(parteId);
+  if (frente !== null) return t('famf_parte_frente_n', { n: frente[1]! });
+  if (/^area-c\d+-r\d+$/.test(parteId)) return t('famf_parte_area_aberta');
+  return t('famf_parte_frente');
+}
 
 /** Quantidade de gavetas de uma frente nova (mesmo padrão do modelo). */
 export const QUANTIDADE_GAVETAS_PADRAO = 3;

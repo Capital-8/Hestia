@@ -20,7 +20,7 @@ import {
   SecaoTampo,
 } from './FamiliaCaixariaBase.tsx';
 import { FerramentaAtiva, SecaoFechar } from './FamiliaCaixariaPainel.tsx';
-import { FachadaAvisos, FachadaGeral, ListaCortes, nomeDoVao, ParteSelecionada, useMedidasDaGrade } from './FamiliaFachada.tsx';
+import { FachadaAvisos, FachadaGeral, ListaCortes, nomeDaParteFachada, nomeDoVao, ParteSelecionada, useMedidasDaGrade } from './FamiliaFachada.tsx';
 import { Flexionar } from './FamiliaFlexao.tsx';
 import { SecaoFrentes } from './FamiliaFrentes.tsx';
 import { FamiliaAlinhar } from './FamiliaAlinhar.tsx';
@@ -253,8 +253,7 @@ export function PainelContexto(): ReactElement {
   const contexto = contextoDoPainel({ sel, aninhadosSel, parteSel, vaoSel, parteMovelSel }, camada);
   const secoes = secoesDoPainel(contexto, camada, nivel, modo3d);
   const peca = sel === null ? undefined : familia.pecas.find((p) => p.id === sel);
-  const vaoDaParteSel = parteSel !== null && parteSel.startsWith('vao:') ? parteSel.slice(4) : null;
-  const nome = contexto === 'peca' ? peca?.nome : contexto === 'espaco' && vaoSel !== null ? nomeDoVao(vaoSel, t) : contexto === 'fachada' ? (vaoDaParteSel !== null ? nomeDoVao(vaoDaParteSel, t) : parteSel ?? undefined) : undefined;
+  const nome = contexto === 'peca' ? peca?.nome : contexto === 'espaco' && vaoSel !== null ? nomeDoVao(vaoSel, t) : contexto === 'fachada' && parteSel !== null ? nomeDaParteFachada(familia.caixaria, parteSel, t) : undefined;
   return (
     <>
       <div className="fam-ctx-titulo">

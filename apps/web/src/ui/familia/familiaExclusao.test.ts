@@ -67,6 +67,6 @@ describe('excluir peça gerada pela caixaria', () => {
 
   it('estrutura do módulo é recusada com a mensagem', () => {
     useFamilia.getState().novaFamilia(criarFamiliaCaixaria());
-    expect(excluirPecaDoEditor('cx_latE')).toBe('é a estrutura do módulo; mude em Estrutura');
+    expect(excluirPecaDoEditor('cx_latE')).toBe('é a estrutura do módulo: não dá para apagar; altere as medidas do móvel');
   });
 });

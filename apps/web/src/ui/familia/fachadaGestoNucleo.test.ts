@@ -99,7 +99,7 @@ describe('núcleo dos gestos da fachada (compartilhado entre o 3D e a vista fron
     expect(id).toBeDefined();
     expect(f.caixaria!.frentes!.frentes.map((x) => x.id)).toEqual([id]);
     const antes = JSON.stringify(f.caixaria);
-    expect(receitaDesenharPorta({ x0: 0, x1: 5, z0: 0, z1: 5 }, { folhas: 1 }, c.medidas)(f)).toBe('o retângulo é pequeno demais');
+    expect(receitaDesenharPorta({ x0: 0, x1: 5, z0: 0, z1: 5 }, { folhas: 1 }, c.medidas)(f)).toBe('o retângulo é pequeno demais: mínimo de 40 × 40 mm');
     expect(JSON.stringify(f.caixaria)).toBe(antes);
   });
 });

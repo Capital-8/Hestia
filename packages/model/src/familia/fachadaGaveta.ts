@@ -86,7 +86,9 @@ export function desenharGavetasNaFachada(cx: Caixaria, ret: RetanguloMm, opcoes:
   const x1 = Math.max(ret.x0, ret.x1);
   const z0 = Math.min(ret.z0, ret.z1);
   const z1 = Math.max(ret.z0, ret.z1);
-  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) return { erro: 'o retângulo é pequeno demais' };
+  if (x1 - x0 < LADO_MINIMO_PARTE_MM || z1 - z0 < LADO_MINIMO_PARTE_MM) {
+    return { erro: `o retângulo é pequeno demais: mínimo de ${LADO_MINIMO_PARTE_MM} × ${LADO_MINIMO_PARTE_MM} mm` };
+  }
   if (conflitoComPreenchimento(cx, ret, medidas, ['porta', 'gavetas'])) {
     return { erro: 'já existe uma frente neste espaço: edite-a ou esvazie o espaço' };
   }
