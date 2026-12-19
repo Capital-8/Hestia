@@ -64,6 +64,24 @@ describe('documento webview do pacote', () => {
     expect(WEBVIEW_SANDBOX).toBe('allow-scripts');
   });
 
+  it('a CSP vem antes de qualquer conteúdo do pacote, mesmo com `<head>` falso em comentário, título ou atributo', () => {
+    const falsos = [
+      '<!-- <head> --><html><head></head><body><p id="x">corpo</p></body></html>',
+      '<!doctype html><title><head></title><html><head></head><body><p id="x">corpo</p></body></html>',
+      '\uFEFF  <!DOCTYPE html>\n<div data-x="<head>"></div><p id="x">corpo</p>',
+      '<p id="x">sem cabeçalho nenhum</p>',
+    ];
+    for (const conteudo of falsos) {
+      const html = buildWebviewDocument({ files: { 'p.html': file(conteudo) }, entry: 'p.html', nonce: 'n1' });
+      const csp = html.indexOf('Content-Security-Policy');
+      expect(csp).toBeGreaterThan(-1);
+      expect(csp).toBeLessThan(html.indexOf('id="x"'));
+      const falsoHead = html.indexOf('<head>');
+      if (falsoHead !== -1) expect(csp).toBeLessThan(falsoHead);
+      expect(html.indexOf('window.HestiaWebview')).toBeGreaterThan(csp);
+    }
+  });
+
   it('reescreve caminho relativo em subpasta e escapa fechamento de script/style inline', () => {
     const f: Record<string, Uint8Array> = {
       'ui/painel.html': file('<html><head></head><body><script src="app.js"></script><link rel="stylesheet" href="s.css"></body></html>'),

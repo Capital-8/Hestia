@@ -10,6 +10,7 @@ import { createModelPort, setPluginInfoResolver } from './appModelPort.ts';
 import { OverlayStore } from './overlayBridge.ts';
 import { KvPackageStore, MemoryKv } from './supStore.ts';
 import { SupplementRuntime } from './supRuntime.ts';
+import { getWebviewHostProvider } from './webviewBridge.ts';
 
 function inMemoryWorker(): WorkerLike {
   const scope = { postMessage: (_m: unknown) => undefined, onmessage: null as ((e: { data: unknown }) => void) | null };
@@ -132,6 +133,33 @@ describe('plataforma: jobs no Worker + JobManager', () => {
     expect(rt.jobs.cancel(id)).toBe(true);
     await waitFor(() => ['cancelled', 'failed'].includes(rt.jobs.get(id)?.state ?? ''));
     expect(rt.jobs.get(id)?.state).toBe('cancelled');
+  });
+
+  it('o painel webview só cancela job do próprio suplemento (jobs.cancel de outro id é ignorado)', async () => {
+    const { rt } = makeRuntime();
+    const manifest = {
+      manifestVersion: 2, id: 'dev.teste.jobs.dono', name: 'Jobs', version: '1.0.0', hestiaApi: '1.0',
+      runtime: 'script', entry: 'main.js', capabilities: ['jobs.run'],
+      limits: { timeoutMs: 5000, memoryMiB: 64 },
+    };
+    const code = `export async function iniciar(ctx) {
+      const h = await ctx.jobs.run({ name: 'Longo', run: async (signal) => { await new Promise((_, reject) => { signal.addEventListener('abort', () => reject(new Error('cancelado')), { once: true }); }); return 'nunca'; } });
+      h.done.catch(() => undefined);
+      return h.id;
+    }`;
+    expect((await rt.install({ kind: 'package', bytes: pkgBytes(manifest, { 'main.js': code }) })).ok).toBe(true);
+    expect(await rt.approve('dev.teste.jobs.dono', ['jobs.run'])).toEqual({ ok: true, state: 'active' });
+    const r = await rt.runHandler('dev.teste.jobs.dono', 'iniciar');
+    const id = (r as { ok: true; value: string }).value;
+    await waitFor(() => rt.jobs.get(id)?.state === 'running');
+    const host = getWebviewHostProvider();
+    const ctx = { nonce: 'x' } as never;
+    const outro = host?.methods('dev.outro.plugin', 'p')?.['jobs.cancel'];
+    expect(await outro?.({ id }, ctx)).toBe(false);
+    expect(rt.jobs.get(id)?.state).toBe('running');
+    const dono = host?.methods('dev.teste.jobs.dono', 'p')?.['jobs.cancel'];
+    expect(await dono?.({ id }, ctx)).toBe(true);
+    await waitFor(() => ['cancelled', 'failed'].includes(rt.jobs.get(id)?.state ?? ''));
   });
 });
 

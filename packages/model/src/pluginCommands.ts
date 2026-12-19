@@ -77,7 +77,8 @@ const CURTAIN_WALL_COMMANDS = new Set([
   'setLineMullion', 'clearLineOverride', 'setCellPanel', 'clearCellOverride', 'normalizarSobrescritas',
   'setCellOpening', 'updateCellOpening', 'removeCellOpening', 'setCurtainHost', 'clearCurtainHost',
 ]);
-const PROTECTED_KEYS = ['id', 'kind', 'order'] as const;
+/** `groupId`: a pertença a um conjunto de componentes é do conjunto (`upsertComponentGroup`); mudar só o campo deixa conjunto e membro incoerentes. */
+const PROTECTED_KEYS = ['id', 'kind', 'order', 'groupId'] as const;
 
 /** Tipos de `Command` permitidos a plugin com `model.write` (o resto é recusado: apagar nível, importar em massa, `plugins` alheio...). */
 export const PLUGIN_ALLOWED_COMMANDS: ReadonlySet<string> = new Set([

@@ -148,8 +148,12 @@ export function buildWebviewDocument(o: BuildWebviewDocumentOptions): string {
     return `<img${attrs.replace(src.raw, ` src="${dataUrl}"`)}>`;
   });
   const injection = `<meta http-equiv="Content-Security-Policy" content="${WEBVIEW_CSP}"><script>${bootstrapScript(o.nonce, lim.rpcTimeoutMs + 1000)}</script>`;
-  const head = /<head\b[^>]*>/i.exec(html);
-  return head ? html.slice(0, head.index + head[0].length) + injection + html.slice(head.index + head[0].length) : injection + html;
+  // A CSP vale a partir do primeiro elemento da página: injeta SEMPRE no início (depois do doctype, que termina no
+  // primeiro `>` também para o navegador). Procurar `<head>` por regex era burlável por um comentário, <title>,
+  // <textarea> ou atributo com o texto `<head>` antes do cabeçalho real.
+  const inicio = /^(?:\uFEFF)?\s*(?:<!doctype[^>]*>)?/i.exec(html);
+  const corte = inicio ? inicio[0].length : 0;
+  return html.slice(0, corte) + injection + html.slice(corte);
 }
 
 export interface WebviewBridgeOptions {

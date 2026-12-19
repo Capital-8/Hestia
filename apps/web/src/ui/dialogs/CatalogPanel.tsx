@@ -88,9 +88,15 @@ export function CatalogPanel({ rt, rows, client = catalogClient, onReview, onInd
   };
 
   const instalar = async (entry: CatalogEntry, update: boolean): Promise<void> => {
-    setBusy(entry.id);
     setMsg(null);
     setErro(null);
+    // Versão-alvo bloqueada no catálogo: nunca baixa nem abre a revisão (a trava do botão sozinha não basta).
+    const bloqueio = index ? blockReason(index, entry.id, entry.version) : null;
+    if (bloqueio !== null) {
+      setErro(t('supc_install_blocked', { reason: bloqueio }));
+      return;
+    }
+    setBusy(entry.id);
     try {
       const outcome = await installCatalogEntry(client, rt, entry, update);
       if (!outcome.ok) {

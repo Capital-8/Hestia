@@ -85,11 +85,18 @@ const BLOCKED_GLOBALS = [
 
 /** Apaga/neutraliza os globais perigosos do escopo do Worker (melhor esforço; `import()` dinâmico depende da CSP). */
 export function hardenWorkerScope(scope: object): void {
+  // Alguns desses nomes moram nos PROTÓTIPOS do escopo (ex.: `fetch` em WorkerGlobalScope.prototype): neutralizar só a
+  // instância deixava `Object.getPrototypeOf(self).fetch` devolver a função original (rede sem permissão).
+  const cadeia: object[] = [scope];
+  for (let p = Object.getPrototypeOf(scope) as object | null; p && p !== Object.prototype; p = Object.getPrototypeOf(p) as object | null) cadeia.push(p);
   for (const name of BLOCKED_GLOBALS) {
-    try {
-      Object.defineProperty(scope, name, { value: undefined, configurable: false, writable: false });
-    } catch {
-      /* já inexistente ou não configurável: nada a fazer */
+    for (const alvo of cadeia) {
+      if (alvo !== scope && !Object.prototype.hasOwnProperty.call(alvo, name)) continue;
+      try {
+        Object.defineProperty(alvo, name, { value: undefined, configurable: false, writable: false });
+      } catch {
+        /* já inexistente ou não configurável: nada a fazer */
+      }
     }
   }
   try {
