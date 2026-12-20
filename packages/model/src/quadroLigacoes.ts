@@ -493,6 +493,32 @@ function novaLigacaoId(usados: Set<string>): string {
   return `l${n}`;
 }
 
+/**
+ * Escolhe o terminal do barramento para o próximo condutor: o primeiro com espaço livre; quando todos os terminais
+ * já chegaram ao limite, distribui pelo terminal de menor contagem (em vez de concentrar todos no terminal 1).
+ */
+export function escolherTerminalDoBarramento(
+  ocupacao: ReadonlyMap<number, number>,
+  total: number,
+  limite: number,
+): { terminal: number; excedeu: boolean; quantidade: number } {
+  const n = Math.max(1, Math.floor(Number.isFinite(total) ? total : 1));
+  for (let t = 1; t <= n; t++) {
+    const atual = ocupacao.get(t) ?? 0;
+    if (atual < limite) return { terminal: t, excedeu: false, quantidade: atual + 1 };
+  }
+  let terminal = 1;
+  let menor = ocupacao.get(1) ?? 0;
+  for (let t = 2; t <= n; t++) {
+    const atual = ocupacao.get(t) ?? 0;
+    if (atual < menor) {
+      menor = atual;
+      terminal = t;
+    }
+  }
+  return { terminal, excedeu: true, quantidade: menor + 1 };
+}
+
 /** Ligação automática sugerida: usa a LISTA de barramentos (neutro/terra mais próximo com terminal livre, ponte entre dois barramentos). */
 export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component): ResultadoLigacaoAutomatica {
   const dim = dimensoesBasicasDoQuadro(p, c);
@@ -591,16 +617,12 @@ export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' 
     const total = terminaisValidosDoBarramento(bar.terminais) ? bar.terminais : 4;
     let mapa = ocupados.get(bar.id);
     if (!mapa) { mapa = new Map(); ocupados.set(bar.id, mapa); }
-    for (let t = 1; t <= total; t++) {
-      if ((mapa.get(t) ?? 0) < LIMITE_CONDUTORES_TERMINAL) {
-        mapa.set(t, (mapa.get(t) ?? 0) + 1);
-        return t;
-      }
+    const escolha = escolherTerminalDoBarramento(mapa, total, LIMITE_CONDUTORES_TERMINAL);
+    mapa.set(escolha.terminal, escolha.quantidade);
+    if (escolha.excedeu) {
+      avisos.push(`O barramento "${bar.rotulo?.trim() || bar.id}" passou de ${LIMITE_CONDUTORES_TERMINAL} condutores no terminal ${nomeDoTerminal(bar.funcao, escolha.terminal)}.`);
     }
-    const t = 1;
-    mapa.set(t, (mapa.get(t) ?? 0) + 1);
-    avisos.push(`O barramento "${bar.rotulo?.trim() || bar.id}" passou de ${LIMITE_CONDUTORES_TERMINAL} condutores no terminal ${nomeDoTerminal(bar.funcao, t)}.`);
-    return t;
+    return escolha.terminal;
   };
   const escolherBarra = (
     predicado: (b: BarramentoQuadro) => boolean,
@@ -797,6 +819,8 @@ export interface RotaLigacaoQuadro {
   pontos: Array<[number, number, number]>;
   /** Raio da curva em cada vértice interior (mm); 0 = canto vivo. */
   raios: number[];
+  /** Aviso opcional quando a rota conserva o caminho válido mesmo acima do limite de pontos do corpo. */
+  aviso?: string;
 }
 
 interface NoGrade {
@@ -1010,9 +1034,110 @@ function pontoStub(pt: PontoLigacaoQuadro, L: number, A: number): NoGrade {
   return { x, z };
 }
 
+/** Profundidade (y) da canaleta: mantém o valor típico em quadros normais e nunca inverte em caixas rasas. */
+function yDaCanaletaMm(profundidade: number): number {
+  if (!Number.isFinite(profundidade) || profundidade <= 0) return 0;
+  const alvo = Math.max(profundidade * 0.16, 10);
+  const atual = Math.max(6, Math.min(Math.max(0, profundidade - 8), alvo));
+  if (profundidade >= 14) return atual;
+  const teto = profundidade >= 10
+    ? Math.min(profundidade * 0.5, profundidade - 8)
+    : profundidade * 0.5;
+  return Math.max(0, Math.min(atual, teto));
+}
+
+const MAX_PONTOS_ROTA_QUADRO = 60;
+
+function simplificarCaminho2d(pontos: readonly NoGrade[]): NoGrade[] {
+  const out: NoGrade[] = [];
+  for (const p of pontos) {
+    const u = out[out.length - 1];
+    if (u && Math.hypot(p.x - u.x, p.z - u.z) < 1e-6) continue;
+    out.push(p);
+  }
+  for (let i = 1; i < out.length - 1;) {
+    const a = out[i - 1]!;
+    const b = out[i]!;
+    const c = out[i + 1]!;
+    const abx = b.x - a.x, abz = b.z - a.z;
+    const bcx = c.x - b.x, bcz = c.z - b.z;
+    const cross = abx * bcz - abz * bcx;
+    const dot = abx * bcx + abz * bcz;
+    if (Math.abs(cross) < 1e-9 && dot >= -1e-9) out.splice(i, 1);
+    else i += 1;
+  }
+  return out;
+}
+
+function segmentoAxisLivre(a: NoGrade, b: NoGrade, obstaculos: readonly RetanguloQuadro[]): boolean {
+  const eps = 1e-4;
+  if (Math.abs(a.x - b.x) < 1e-9 && Math.abs(a.z - b.z) < 1e-9) {
+    for (const r of obstaculos) if (dentroEstrito(a.x, a.z, r, eps)) return false;
+    return true;
+  }
+  if (Math.abs(a.x - b.x) < 1e-9) {
+    const x = a.x;
+    const z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
+    for (const r of obstaculos) {
+      if (x > r.x + eps && x < r.x + r.largura - eps && z1 > r.z + eps && z0 < r.z + r.altura - eps) return false;
+    }
+    return true;
+  }
+  if (Math.abs(a.z - b.z) < 1e-9) {
+    const z = a.z;
+    const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x);
+    for (const r of obstaculos) {
+      if (z > r.z + eps && z < r.z + r.altura - eps && x1 > r.x + eps && x0 < r.x + r.largura - eps) return false;
+    }
+    return true;
+  }
+  return false;
+}
+
+function conexaoOrtogonalLivre(a: NoGrade, b: NoGrade, obstaculos: readonly RetanguloQuadro[]): NoGrade[] | null {
+  if (segmentoAxisLivre(a, b, obstaculos)) return [b];
+  if (Math.abs(a.x - b.x) < 1e-9 || Math.abs(a.z - b.z) < 1e-9) return null;
+  const c1: NoGrade = { x: a.x, z: b.z };
+  if (segmentoAxisLivre(a, c1, obstaculos) && segmentoAxisLivre(c1, b, obstaculos)) return [c1, b];
+  const c2: NoGrade = { x: b.x, z: a.z };
+  if (segmentoAxisLivre(a, c2, obstaculos) && segmentoAxisLivre(c2, b, obstaculos)) return [c2, b];
+  return null;
+}
+
+/** Reduz vértices de uma rota longa por atalhos ortogonais livres, sem nunca atravessar obstáculo. */
+function encurtarCaminhoNaGrade(caminho: readonly NoGrade[], obstaculos: readonly RetanguloQuadro[]): NoGrade[] {
+  const simplificado = simplificarCaminho2d(caminho);
+  if (simplificado.length <= 2) return simplificado;
+  const out: NoGrade[] = [simplificado[0]!];
+  let i = 0;
+  const anexar = (p: NoGrade): void => {
+    const u = out[out.length - 1];
+    if (u && Math.abs(u.x - p.x) < 1e-6 && Math.abs(u.z - p.z) < 1e-6) return;
+    out.push(p);
+  };
+  while (i < simplificado.length - 1) {
+    let avancou = false;
+    for (let j = simplificado.length - 1; j > i; j--) {
+      const trecho = conexaoOrtogonalLivre(simplificado[i]!, simplificado[j]!, obstaculos);
+      if (!trecho) continue;
+      for (const p of trecho) anexar(p);
+      i = j;
+      avancou = true;
+      break;
+    }
+    if (!avancou) {
+      i += 1;
+      anexar(simplificado[i]!);
+    }
+  }
+  return out;
+}
+
 export interface RotasDasLigacoesQuadro {
   rotas: Map<string, RotaLigacaoQuadro>;
   pontos: Map<string, PontoLigacaoQuadro>;
+  /** Avisos de ligações sem rota livre ou que passam do limite de pontos conservando o caminho válido. */
+  avisos: string[];
 }
 
 /** Calcula a rota ortogonal de todas as ligações internas, desviando dos módulos (canaletas nas bordas e vãos). */
@@ -1032,12 +1157,19 @@ export function rotasDasLigacoesDoQuadro(
     const m = 3;
     return { x: r.x - m, z: r.z - m, largura: r.largura + 2 * m, altura: r.altura + 2 * m };
   });
+  for (const bar of barramentosDoQuadro(c)) {
+    if (!bar || typeof bar !== 'object') continue;
+    const r = infoDoBarramento(p, c, bar, trilhos).retangulo;
+    if (!Number.isFinite(r.x) || !Number.isFinite(r.z) || !(r.largura > 0) || !(r.altura > 0)) continue;
+    obstaculos.push(r);
+  }
   const ligacoes = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
   const stubs = new Map<string, NoGrade>();
   for (const pt of pontos) stubs.set(pt.id, pontoStub(pt, dim.L, dim.A));
   const grade = construirGradeRota(dim.L, dim.A, obstaculos, [...stubs.values()]);
-  const yCanal = Math.max(6, Math.min(dim.P - 8, Math.max(dim.P * 0.16, 10)));
+  const yCanal = yDaCanaletaMm(dim.P);
   const rotas = new Map<string, RotaLigacaoQuadro>();
+  const avisos: string[] = [];
   for (const l of ligacoes) {
     if (!l || typeof l !== 'object') continue;
     const o = pontoPorId(l.origem);
@@ -1045,35 +1177,51 @@ export function rotasDasLigacoesDoQuadro(
     if (!o || !d) continue;
     const s1 = stubs.get(o.id)!;
     const s2 = stubs.get(d.id)!;
-    const caminho = rotearNaGrade(grade, s1, s2);
-    const brutos: Array<[number, number, number]> = [];
-    if (caminho) {
+    let caminho = rotearNaGrade(grade, s1, s2);
+    if (!caminho) {
+      const livre = conexaoOrtogonalLivre(s1, s2, obstaculos);
+      if (livre) caminho = [s1, ...livre];
+    }
+    if (!caminho) {
+      avisos.push(`A ligação "${l.id}" não tem rota livre entre os pontos; o fio não foi traçado para não cruzar módulos ou barramentos.`);
+      continue;
+    }
+    const montarBrutos = (nos: readonly NoGrade[]): Array<[number, number, number]> => {
+      const brutos: Array<[number, number, number]> = [];
       brutos.push([o.posicao[0], o.posicao[1], o.posicao[2]]);
       brutos.push([s1.x, o.posicao[1], s1.z]);
       if (Math.abs(yCanal - o.posicao[1]) > 0.01) brutos.push([s1.x, yCanal, s1.z]);
-      for (const n of caminho) brutos.push([n.x, yCanal, n.z]);
-      if (Math.abs(yCanal - d.posicao[1]) > 0.01) brutos.push([s2.x, d.posicao[1], s2.z]);
-      else brutos.push([s2.x, d.posicao[1], s2.z]);
+      for (const n of nos) brutos.push([n.x, yCanal, n.z]);
+      if (Math.abs(yCanal - d.posicao[1]) > 0.01) {
+        brutos.push([s2.x, yCanal, s2.z]);
+        brutos.push([s2.x, d.posicao[1], s2.z]);
+      } else {
+        brutos.push([s2.x, d.posicao[1], s2.z]);
+      }
       brutos.push([d.posicao[0], d.posicao[1], d.posicao[2]]);
-    } else {
-      // Sem caminho livre (quadro lotado): cai em uma canaleta simples atrás dos módulos.
-      const y = yCanal;
-      brutos.push([o.posicao[0], o.posicao[1], o.posicao[2]], [s1.x, o.posicao[1], s1.z], [s1.x, y, s1.z], [s1.x, y, s2.z], [s2.x, y, s2.z], [s2.x, d.posicao[1], s2.z], [d.posicao[0], d.posicao[1], d.posicao[2]]);
-    }
-    const limpos = simplificar3d(brutos);
+      return brutos;
+    };
+    let limpos = simplificar3d(montarBrutos(caminho));
     if (limpos.length < 2) continue;
-    // Limite do corpo (64 pontos): rotas muito longas usam um L simples atrás dos módulos, ainda ortogonal.
-    const finais = limpos.length > 60
-      ? simplificar3d([
-          [o.posicao[0], o.posicao[1], o.posicao[2]],
-          [o.posicao[0], yCanal, o.posicao[2]],
-          [d.posicao[0], yCanal, d.posicao[2]],
-          [d.posicao[0], d.posicao[1], d.posicao[2]],
-        ])
-      : limpos;
-    rotas.set(l.id, { pontos: finais, raios: raiosDoCaminho(finais) });
+    // Limite do corpo (64 pontos): simplifica por atalhos ortogonais livres; se ainda passar, mantém a rota
+    // válida (nunca troca por um L que cruze módulos ou barramentos) e avisa.
+    let avisoRota: string | undefined;
+    if (limpos.length > MAX_PONTOS_ROTA_QUADRO) {
+      const reduzido = encurtarCaminhoNaGrade(caminho, obstaculos);
+      const limposReduzidos = simplificar3d(montarBrutos(reduzido));
+      if (limposReduzidos.length >= 2 && limposReduzidos.length <= limpos.length) limpos = limposReduzidos;
+      if (limpos.length > MAX_PONTOS_ROTA_QUADRO) {
+        avisoRota = `A ligação "${l.id}" tem rota com ${limpos.length} pontos (limite ${MAX_PONTOS_ROTA_QUADRO}); a rota válida foi mantida sem cruzar módulos ou barramentos.`;
+        avisos.push(avisoRota);
+      }
+    }
+    rotas.set(l.id, {
+      pontos: limpos,
+      raios: raiosDoCaminho(limpos),
+      ...(avisoRota ? { aviso: avisoRota } : {}),
+    });
   }
-  return { rotas, pontos: porId };
+  return { rotas, pontos: porId, avisos };
 }
 
 /** Rota da ligação convertida em pontos 2D (x,z) sem duplicatas consecutivas, para a vista de montagem. */
