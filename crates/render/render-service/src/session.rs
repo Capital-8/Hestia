@@ -839,13 +839,23 @@ fn poll_job(peer: &mut Peer, scene: &mut SceneState, dispatch: &mut Dispatch, lo
     }
     let duracao = peer.job_log.take().map_or(0.0, |(_, inicio)| inicio.elapsed().as_secs_f64());
     match &outcome {
-        StillOutcome::Done(done) => logger.info(
-            "job",
-            &format!(
-                "job {job_id} concluído em {duracao:.1}s (done com hash; denoised={:?} aviso={:?})",
-                done.stats.denoised, done.stats.denoise_warning
-            ),
-        ),
+        StillOutcome::Done(done) => {
+            if let Some(perfil) = done
+                .stats
+                .perfil_etapas
+                .as_ref()
+                .and_then(crate::perfil_etapas::RegistrarEtapas::de_json)
+            {
+                logger.info("job", &format!("job {job_id} perfil por etapa:\n{}", perfil.tabela()));
+            }
+            logger.info(
+                "job",
+                &format!(
+                    "job {job_id} concluído em {duracao:.1}s (done com hash; denoised={:?} aviso={:?})",
+                    done.stats.denoised, done.stats.denoise_warning
+                ),
+            );
+        }
         StillOutcome::Failed(error) => logger.warn(
             "job",
             &format!("job {job_id} terminou em erro após {duracao:.1}s: {:?} — {}", error.code, error.message),
@@ -2239,6 +2249,7 @@ mod tests {
                 peak_vram_mb: None,
                 backend: render_protocol::render::Backend::Vulkan,
                 preset: None,
+                perfil_etapas: None,
             },
         }))
     }

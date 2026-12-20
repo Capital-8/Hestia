@@ -29,6 +29,7 @@ use crate::job::video::{
     VIDEO_RENDER_END_FRAC, VIDEO_RENDER_START_FRAC,
 };
 use crate::job::{CancelToken, LiveOutput, PauseToken, StillError, StillOutcome};
+use crate::perfil_etapas::{PerfilVideo, QuadroVideoPerfil};
 
 /// Capacidade máxima de quadros em voo por fila entre estágios da linha de montagem.
 // spec: G-profissional — filas limitadas a 2 quadros/estágio para conter memória em hosts de 7,7 GB.
@@ -81,6 +82,7 @@ struct OidnResult {
     fallback_frame: Frame,
     settings: CoreSettings,
     locked_ev: Option<f32>,
+    denoise_ms: f64,
 }
 
 struct EncodeJob {
@@ -95,6 +97,8 @@ struct EncodeReport {
     bytes: u64,
     png_hash: String,
     active_part: Option<PathBuf>,
+    encode_ms: f64,
+    write_ms: f64,
 }
 
 struct PipelineSummary {
@@ -102,6 +106,28 @@ struct PipelineSummary {
     first_hash: Option<String>,
     last_frame: Option<Frame>,
     locked_ev: Option<f32>,
+    perfil: PerfilVideo,
+}
+
+fn ms_desde(inicio: Instant) -> f64 {
+    inicio.elapsed().as_secs_f64() * 1000.0
+}
+
+fn registrar_cpu_esperando_gpu(perfil: &mut PerfilVideo, quadros: &mut [QuadroVideoPerfil], indice: u32, ms: f64) {
+    perfil.registrar_etapa("cpu_esperando_gpu", ms);
+    if let Some(quadro) = quadros.get_mut(indice as usize) {
+        quadro.cpu_esperando_gpu_ms += ms;
+    }
+}
+
+fn registrar_ociosa_gpu(perfil: &mut PerfilVideo, quadros: &mut [QuadroVideoPerfil], indice: u32, ms: f64) {
+    if ms <= 0.0 {
+        return;
+    }
+    perfil.registrar_etapa("gpu_ociosa_esperando_cpu", ms);
+    if let Some(quadro) = quadros.get_mut(indice as usize) {
+        quadro.gpu_ociosa_esperando_cpu_ms += ms;
+    }
 }
 
 fn prepare_frame_settings(base_settings: &CoreSettings, hour: Option<f64>, focus_distance_m: Option<f64>, aperture_f_stop: Option<f64>) -> CoreSettings {
@@ -144,11 +170,13 @@ fn encode_and_write_frame(
     pixels: &[u8],
     cancel: &CancelToken,
     active_part: &mut Option<PathBuf>,
-) -> Result<(u64, String), StillError> {
+) -> Result<(u64, String, f64, f64), StillError> {
     if cancel.is_cancelled() {
         return Err(StillError::Cancelled);
     }
+    let encode_t0 = Instant::now();
     let png = render_post::encode_png_srgb_with_alpha(width, height, pixels, false).map_err(|error| StillError::Png(error.to_string()))?;
+    let encode_ms = ms_desde(encode_t0);
     let filename = video_frame_filename(frame_index + 1);
     let path = frames_dir.join(&filename);
     let part = frames_dir.join(format!("{filename}.part"));
@@ -158,9 +186,11 @@ fn encode_and_write_frame(
         path,
         part,
     };
+    let write_t0 = Instant::now();
     let bytes = write_png_cancellable(&target, &png, cancel)?;
+    let write_ms = ms_desde(write_t0);
     *active_part = None;
-    Ok((bytes, blake3_tagged(&png)))
+    Ok((bytes, blake3_tagged(&png), encode_ms, write_ms))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -188,6 +218,7 @@ fn run_sequential_loop(
     let mut total_bytes = 0_u64;
     let mut first_hash: Option<String> = None;
     let mut last_frame: Option<Frame> = None;
+    let mut perfil = PerfilVideo::novo();
     let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
 
     for frame_idx in 0..total {
@@ -204,6 +235,11 @@ fn run_sequential_loop(
         let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
         let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
 
+        let trace_t0 = Instant::now();
+        let trace_ms;
+        let mut denoise_ms = 0.0;
+        let mut denoise_ran = false;
+        let mut tonemap_ms = 0.0;
         let mut frame = if use_split_oidn {
             let (mut rendered, raw_opt) = renderer.render_video_frame_for_oidn(
                 VideoFrameRequest {
@@ -220,14 +256,21 @@ fn run_sequential_loop(
                 live,
                 cancel,
             )?;
+            trace_ms = ms_desde(trace_t0);
             if let Some(raw) = raw_opt {
-                if let Some(packed) = denoiser.denoise_raw(&raw) {
+                let denoise_t0 = Instant::now();
+                let packed_opt = denoiser.denoise_raw(&raw);
+                denoise_ms = ms_desde(denoise_t0);
+                denoise_ran = true;
+                if let Some(packed) = packed_opt {
+                    let tm_t0 = Instant::now();
                     rendered.pixels = renderer.tonemap_oidn_frame(&packed, &frame_settings, locked_ev, raw.awb_bytes.as_ref())?;
+                    tonemap_ms = ms_desde(tm_t0);
                 }
             }
             rendered
         } else {
-            renderer.render_video_frame(
+            let rendered = renderer.render_video_frame(
                 VideoFrameRequest {
                     width: request.output.width,
                     height: request.output.height,
@@ -241,7 +284,9 @@ fn run_sequential_loop(
                 &mut locked_ev,
                 live,
                 cancel,
-            )?
+            )?;
+            trace_ms = ms_desde(trace_t0);
+            rendered
         };
 
         if frame.width != request.output.width || frame.height != request.output.height {
@@ -251,7 +296,26 @@ fn run_sequential_loop(
             )));
         }
 
-        let (bytes, hash) = encode_and_write_frame(frames_dir, frame_idx, frame.width, frame.height, &frame.pixels, cancel, active_part)?;
+        perfil.registrar_etapa("traçado", trace_ms);
+        if denoise_ran {
+            perfil.registrar_etapa("redução de ruído", denoise_ms);
+        }
+        let cpu_esperando_ms = trace_ms + tonemap_ms;
+        perfil.registrar_etapa("cpu_esperando_gpu", cpu_esperando_ms);
+        let (bytes, hash, encode_ms, write_ms) = encode_and_write_frame(frames_dir, frame_idx, frame.width, frame.height, &frame.pixels, cancel, active_part)?;
+        perfil.registrar_etapa("codificação", encode_ms);
+        perfil.registrar_etapa("gravação", write_ms);
+        let gpu_ociosa_ms = encode_ms + write_ms;
+        perfil.registrar_etapa("gpu_ociosa_esperando_cpu", gpu_ociosa_ms);
+        perfil.adicionar_quadro(QuadroVideoPerfil {
+            indice: frame_idx,
+            tracado_ms: trace_ms,
+            reducao_ruido_ms: denoise_ms,
+            codificacao_ms: encode_ms,
+            gravacao_ms: write_ms,
+            cpu_esperando_gpu_ms: cpu_esperando_ms,
+            gpu_ociosa_esperando_cpu_ms: gpu_ociosa_ms,
+        });
         total_bytes = total_bytes.saturating_add(bytes);
         if first_hash.is_none() {
             first_hash = Some(hash);
@@ -267,6 +331,7 @@ fn run_sequential_loop(
         first_hash,
         last_frame,
         locked_ev,
+        perfil,
     })
 }
 
@@ -286,31 +351,68 @@ fn send_cancel_aware<T>(tx: &SyncSender<T>, mut value: T, cancel: &CancelToken) 
     }
 }
 
+fn send_cancel_aware_contando<T>(tx: &SyncSender<T>, mut value: T, cancel: &CancelToken, espera_ms: &mut f64) -> Result<(), StillError> {
+    loop {
+        if cancel.is_cancelled() {
+            return Err(StillError::Cancelled);
+        }
+        match tx.try_send(value) {
+            Ok(()) => return Ok(()),
+            Err(mpsc::TrySendError::Full(v)) => {
+                let t0 = Instant::now();
+                value = v;
+                std::thread::sleep(Duration::from_millis(2));
+                *espera_ms += ms_desde(t0);
+            }
+            Err(mpsc::TrySendError::Disconnected(_)) => return Err(StillError::Cancelled),
+        }
+    }
+}
+
 fn finalize_oidn_item(
     item: OidnResult,
     renderer: &mut dyn VideoFrameRenderer,
     encode_tx: &SyncSender<EncodeJob>,
     last_frame: &mut Option<Frame>,
     cancel: &CancelToken,
+    perfil: &mut PerfilVideo,
+    quadros: &mut [QuadroVideoPerfil],
 ) -> Result<(), StillError> {
+    let frame_index = item.frame_index;
     let mut frame = item.fallback_frame;
+    let mut tonemap_ms = 0.0;
+    let mut tonemap_ran = false;
     if let Some(packed) = item.packed_hdr {
+        let tm_t0 = Instant::now();
         frame.pixels = renderer.tonemap_oidn_frame(&packed, &item.settings, item.locked_ev, item.awb_bytes.as_ref())?;
+        tonemap_ms = ms_desde(tm_t0);
+        tonemap_ran = true;
+    }
+    perfil.registrar_etapa("redução de ruído", item.denoise_ms);
+    if let Some(quadro) = quadros.get_mut(frame_index as usize) {
+        quadro.reducao_ruido_ms = item.denoise_ms;
+    }
+    if tonemap_ran {
+        registrar_cpu_esperando_gpu(perfil, quadros, frame_index, tonemap_ms);
     }
     let w = frame.width;
     let h = frame.height;
     let pixels = std::mem::take(&mut frame.pixels);
     *last_frame = Some(frame);
-    send_cancel_aware(
+    let mut espera_ms = 0.0;
+    send_cancel_aware_contando(
         encode_tx,
         EncodeJob {
-            frame_index: item.frame_index,
+            frame_index,
             width: w,
             height: h,
             pixels,
         },
         cancel,
-    )
+        &mut espera_ms,
+    )?;
+    registrar_ociosa_gpu(perfil, quadros, frame_index, espera_ms);
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -324,10 +426,18 @@ fn drain_encode_reports(
     active_part: &mut Option<PathBuf>,
     state: &mut JobState,
     progress: &mut dyn FnMut(&JobState),
+    perfil: &mut PerfilVideo,
+    quadros: &mut [QuadroVideoPerfil],
 ) -> Result<(), StillError> {
     loop {
         match report_rx.try_recv() {
             Ok(Ok(rep)) => {
+                perfil.registrar_etapa("codificação", rep.encode_ms);
+                perfil.registrar_etapa("gravação", rep.write_ms);
+                if let Some(quadro) = quadros.get_mut(rep.frame_index as usize) {
+                    quadro.codificacao_ms = rep.encode_ms;
+                    quadro.gravacao_ms = rep.write_ms;
+                }
                 *active_part = rep.active_part;
                 *total_bytes = total_bytes.saturating_add(rep.bytes);
                 if rep.frame_index == 0 || first_hash.is_none() {
@@ -370,6 +480,13 @@ fn run_parallel_pipeline_loop(
     let mut first_hash: Option<String> = None;
     let mut last_frame: Option<Frame> = None;
     let mut done_frames = 0_u32;
+    let mut perfil = PerfilVideo::novo();
+    let mut quadros: Vec<QuadroVideoPerfil> = (0..total)
+        .map(|indice| QuadroVideoPerfil {
+            indice,
+            ..QuadroVideoPerfil::default()
+        })
+        .collect();
 
     std::thread::scope(|scope| {
         let (encode_tx, encode_rx) = mpsc::sync_channel::<EncodeJob>(VIDEO_PIPELINE_QUEUE_CAPACITY);
@@ -394,13 +511,15 @@ fn run_parallel_pipeline_loop(
                     &cancel_enc,
                     &mut local_part,
                 ) {
-                    Ok((bytes, png_hash)) => {
+                    Ok((bytes, png_hash, encode_ms, write_ms)) => {
                         if report_tx_enc
                             .send(Ok(EncodeReport {
                                 frame_index: job.frame_index,
                                 bytes,
                                 png_hash,
                                 active_part: None,
+                                encode_ms,
+                                write_ms,
                             }))
                             .is_err()
                         {
@@ -432,7 +551,9 @@ fn run_parallel_pipeline_loop(
                     if cancel_oidn.is_cancelled() {
                         break;
                     }
+                    let denoise_t0 = Instant::now();
                     let packed_hdr = denoiser.denoise_raw(&job.raw);
+                    let denoise_ms = ms_desde(denoise_t0);
                     let awb_bytes = job.raw.awb_bytes;
                     let res = OidnResult {
                         frame_index: job.frame_index,
@@ -441,6 +562,7 @@ fn run_parallel_pipeline_loop(
                         fallback_frame: job.fallback_frame,
                         settings: job.settings,
                         locked_ev: job.locked_ev,
+                        denoise_ms,
                     };
                     if send_cancel_aware(&oidn_to_gpu_tx, res, &cancel_oidn).is_err() {
                         break;
@@ -470,6 +592,8 @@ fn run_parallel_pipeline_loop(
                     active_part,
                     state,
                     progress,
+                    &mut perfil,
+                    &mut quadros,
                 )?;
 
                 if let Some((_, ref oidn_rx, _)) = oidn_handles {
@@ -478,18 +602,22 @@ fn run_parallel_pipeline_loop(
                         if cancel.is_cancelled() {
                             return Err(StillError::Cancelled);
                         }
+                        let wait_t0 = Instant::now();
                         match oidn_rx.recv_timeout(Duration::from_millis(CANCEL_POLL_INTERVAL_MS)) {
                             Ok(item) => {
+                                registrar_ociosa_gpu(&mut perfil, &mut quadros, frame_idx, ms_desde(wait_t0));
                                 in_flight_oidn = in_flight_oidn.saturating_sub(1);
-                                finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel)?;
+                                finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel, &mut perfil, &mut quadros)?;
                             }
-                            Err(RecvTimeoutError::Timeout) => {}
+                            Err(RecvTimeoutError::Timeout) => {
+                                registrar_ociosa_gpu(&mut perfil, &mut quadros, frame_idx, ms_desde(wait_t0));
+                            }
                             Err(RecvTimeoutError::Disconnected) => return Err(StillError::Cancelled),
                         }
                     }
                     while let Ok(item) = oidn_rx.try_recv() {
                         in_flight_oidn = in_flight_oidn.saturating_sub(1);
-                        finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel)?;
+                        finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel, &mut perfil, &mut quadros)?;
                     }
                 }
 
@@ -502,6 +630,7 @@ fn run_parallel_pipeline_loop(
                 let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
 
                 if let Some((ref oidn_tx, _, _)) = oidn_handles {
+                    let trace_t0 = Instant::now();
                     let (mut rendered, raw_opt) = renderer.render_video_frame_for_oidn(
                         VideoFrameRequest {
                             width: request.output.width,
@@ -517,6 +646,9 @@ fn run_parallel_pipeline_loop(
                         live,
                         cancel,
                     )?;
+                    let trace_ms = ms_desde(trace_t0);
+                    perfil.registrar_etapa("traçado", trace_ms);
+                    registrar_cpu_esperando_gpu(&mut perfil, &mut quadros, frame_idx, trace_ms);
                     if rendered.width != request.output.width || rendered.height != request.output.height {
                         return Err(StillError::Internal(format!(
                             "frame {}×{} diverge do pedido {}×{}",
@@ -531,12 +663,15 @@ fn run_parallel_pipeline_loop(
                             settings: frame_settings,
                             locked_ev,
                         };
-                        send_cancel_aware(oidn_tx, job, cancel)?;
+                        let mut espera_ms = 0.0;
+                        send_cancel_aware_contando(oidn_tx, job, cancel, &mut espera_ms)?;
+                        registrar_ociosa_gpu(&mut perfil, &mut quadros, frame_idx, espera_ms);
                         in_flight_oidn += 1;
                     } else {
                         let pixels = std::mem::take(&mut rendered.pixels);
                         last_frame = Some(rendered);
-                        send_cancel_aware(
+                        let mut espera_ms = 0.0;
+                        send_cancel_aware_contando(
                             &encode_tx,
                             EncodeJob {
                                 frame_index: frame_idx,
@@ -545,9 +680,12 @@ fn run_parallel_pipeline_loop(
                                 pixels,
                             },
                             cancel,
+                            &mut espera_ms,
                         )?;
+                        registrar_ociosa_gpu(&mut perfil, &mut quadros, frame_idx, espera_ms);
                     }
                 } else {
+                    let trace_t0 = Instant::now();
                     let mut rendered = renderer.render_video_frame(
                         VideoFrameRequest {
                             width: request.output.width,
@@ -563,6 +701,9 @@ fn run_parallel_pipeline_loop(
                         live,
                         cancel,
                     )?;
+                    let trace_ms = ms_desde(trace_t0);
+                    perfil.registrar_etapa("traçado", trace_ms);
+                    registrar_cpu_esperando_gpu(&mut perfil, &mut quadros, frame_idx, trace_ms);
                     if rendered.width != request.output.width || rendered.height != request.output.height {
                         return Err(StillError::Internal(format!(
                             "frame {}×{} diverge do pedido {}×{}",
@@ -571,7 +712,8 @@ fn run_parallel_pipeline_loop(
                     }
                     let pixels = std::mem::take(&mut rendered.pixels);
                     last_frame = Some(rendered);
-                    send_cancel_aware(
+                    let mut espera_ms = 0.0;
+                    send_cancel_aware_contando(
                         &encode_tx,
                         EncodeJob {
                             frame_index: frame_idx,
@@ -580,7 +722,9 @@ fn run_parallel_pipeline_loop(
                             pixels,
                         },
                         cancel,
+                        &mut espera_ms,
                     )?;
+                    registrar_ociosa_gpu(&mut perfil, &mut quadros, frame_idx, espera_ms);
                 }
             }
             Ok(())
@@ -591,7 +735,7 @@ fn run_parallel_pipeline_loop(
             if loop_res.is_ok() {
                 for item in oidn_rx {
                     in_flight_oidn = in_flight_oidn.saturating_sub(1);
-                    if let Err(err) = finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel) {
+                    if let Err(err) = finalize_oidn_item(item, renderer, &encode_tx, &mut last_frame, cancel, &mut perfil, &mut quadros) {
                         cancel.cancel();
                         drop(encode_tx);
                         let _ = oidn_handle.join();
@@ -608,6 +752,8 @@ fn run_parallel_pipeline_loop(
                         active_part,
                         state,
                         progress,
+                        &mut perfil,
+                        &mut quadros,
                     )?;
                 }
             } else {
@@ -623,9 +769,18 @@ fn run_parallel_pipeline_loop(
             return Err(err);
         }
 
-        while let Ok(rep_res) = report_rx.recv() {
+        loop {
+            let wait_t0 = Instant::now();
+            let rep_res = report_rx.recv();
+            registrar_ociosa_gpu(&mut perfil, &mut quadros, total.saturating_sub(1), ms_desde(wait_t0));
             match rep_res {
-                Ok(rep) => {
+                Ok(Ok(rep)) => {
+                    perfil.registrar_etapa("codificação", rep.encode_ms);
+                    perfil.registrar_etapa("gravação", rep.write_ms);
+                    if let Some(quadro) = quadros.get_mut(rep.frame_index as usize) {
+                        quadro.codificacao_ms = rep.encode_ms;
+                        quadro.gravacao_ms = rep.write_ms;
+                    }
                     *active_part = rep.active_part;
                     total_bytes = total_bytes.saturating_add(rep.bytes);
                     if rep.frame_index == 0 || first_hash.is_none() {
@@ -634,20 +789,25 @@ fn run_parallel_pipeline_loop(
                     done_frames += 1;
                     emit_frame_progress(state, started, done_frames, total, progress);
                 }
-                Err(err) => {
+                Ok(Err(err)) => {
                     cancel.cancel();
                     let _ = encode_handle.join();
                     return Err(err);
                 }
+                Err(_) => break,
             }
         }
         let _ = encode_handle.join();
+        for quadro in quadros {
+            perfil.adicionar_quadro(quadro);
+        }
 
         Ok(PipelineSummary {
             total_bytes,
             first_hash,
             last_frame,
             locked_ev,
+            perfil,
         })
     })
 }
@@ -746,6 +906,8 @@ pub fn run_video_with_mode(
         let frame = summary.last_frame.ok_or_else(|| StillError::Internal("nenhum quadro gerado".to_owned()))?;
         enter(&mut state, JobPhase::Writing, 0.98, progress)?;
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0;
+        eprintln!("[hestia-render] perfil do vídeo:\n{}", summary.perfil.tabela());
+        let perfil_json = summary.perfil.json();
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
         let duration_ms = (request.path.duration_seconds * 1000.0).round() as u64;
 
@@ -798,6 +960,7 @@ pub fn run_video_with_mode(
                 peak_vram_mb: Some(frame.stats.working_set_mib as f64),
                 backend: map_backend(&frame.stats.adapter.backend),
                 preset: Some(map_preset(base_settings.quality.capture)),
+                perfil_etapas: Some(perfil_json),
             },
         })
     })();
@@ -1131,6 +1294,59 @@ mod tests {
         assert!(matches!(out, StillOutcome::Failed(ref err) if err.code == JobErrorCode::Cancelled));
         let entries = std::fs::read_dir(dir.join("cancel")).unwrap().filter_map(Result::ok).collect::<Vec<_>>();
         assert!(!entries.iter().any(|e| e.file_name().to_string_lossy().ends_with(".part")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn video_done_traz_perfil_por_quadro_e_etapas() {
+        let dir = std::env::temp_dir().join(format!("hestia_vid_perfil_{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let policy = OutputPolicy::new(vec![dir.clone()]);
+        let scene = sample_scene();
+        let req = make_req(&dir, "perfil", 3);
+        let mut renderer = MockOidnStageRenderer {
+            in_flight: Arc::new(AtomicUsize::new(0)),
+            max_in_flight: Arc::new(AtomicUsize::new(0)),
+            render_delay_ms: 0,
+            cancel_after_frame: None,
+        };
+        let out = run_video_with_mode(
+            &req,
+            &scene,
+            &policy,
+            &mut renderer,
+            &DeterministicMockDenoiser { delay_ms: 0 },
+            VideoExecutionMode::Pipeline,
+            &CancelToken::new(),
+            &PauseToken::new(),
+            &LiveOutput::default(),
+            &mut |_| {},
+        );
+        let StillOutcome::Done(done) = out else {
+            panic!("esperava done");
+        };
+        let perfil = done.stats.perfil_etapas.as_ref().expect("perfilEtapas no done do vídeo");
+        assert_eq!(perfil["schema"], "hestia.perfil-etapas/1");
+        let etapas = perfil["etapas"].as_array().expect("etapas");
+        let nomes: Vec<&str> = etapas.iter().filter_map(|etapa| etapa["nome"].as_str()).collect();
+        for esperado in ["traçado", "redução de ruído", "codificação", "gravação"] {
+            assert!(nomes.contains(&esperado), "faltou {esperado} em {nomes:?}");
+        }
+        let tracado = etapas
+            .iter()
+            .find(|etapa| etapa["nome"] == "traçado")
+            .expect("etapa traçado");
+        assert_eq!(tracado["vezes"], 3);
+        let quadros = perfil["quadros"].as_array().expect("quadros");
+        assert_eq!(quadros.len(), 3);
+        assert_eq!(quadros[0]["indice"], 0);
+        assert_eq!(quadros[2]["indice"], 2);
+        assert!(quadros.iter().all(|quadro| quadro.get("tracadoMs").is_some()));
+        assert!(quadros.iter().all(|quadro| quadro.get("codificacaoMs").is_some()));
+        assert!(quadros.iter().all(|quadro| quadro.get("reducaoRuidoMs").is_some()));
+        let wire = serde_json::to_string(&*done).expect("serializa done");
+        assert!(wire.contains("\"perfilEtapas\""), "campo aditivo no fio");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
