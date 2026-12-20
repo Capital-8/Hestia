@@ -572,6 +572,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
     case 'setLigacoesQuadro':
     case 'setPentesQuadro':
     case 'setCoresLigacoesQuadro':
+    case 'setFiosQuadro':
+    case 'setConfigFiacaoQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

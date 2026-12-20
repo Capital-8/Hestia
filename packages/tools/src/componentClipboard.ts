@@ -55,6 +55,8 @@ export function pasteComponentsCommand(
         ...(c.trilhosQuadro ? { trilhosQuadro: structuredClone(c.trilhosQuadro) } : {}),
         ...(c.barramentosQuadro ? { barramentosQuadro: structuredClone(c.barramentosQuadro) } : {}),
         ...(c.ligacoesQuadro ? { ligacoesQuadro: structuredClone(c.ligacoesQuadro) } : {}),
+        ...(c.fiosQuadro ? { fiosQuadro: structuredClone(c.fiosQuadro) } : {}),
+        ...(c.configFiacaoQuadro ? { configFiacaoQuadro: structuredClone(c.configFiacaoQuadro) } : {}),
         ...(c.pentesQuadro ? { pentesQuadro: structuredClone(c.pentesQuadro) } : {}),
         ...(c.coresLigacoesQuadro ? { coresLigacoesQuadro: structuredClone(c.coresLigacoesQuadro) } : {}),
         ...(c.inclinacao ? { inclinacao: [c.inclinacao[0], c.inclinacao[1]] as [number, number] } : {}),

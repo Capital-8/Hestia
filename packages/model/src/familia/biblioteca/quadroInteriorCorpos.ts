@@ -14,6 +14,8 @@ import {
 import { interiorDoQuadro } from '../../quadroInterior.ts';
 import { materialDoCondutor } from '../../quadroLigacoes.ts';
 import { corposDosBarramentosDoInterior } from './quadroBarramentosCorpos.ts';
+import { corposDaFiacaoDoQuadro } from './quadroFiacaoCorpos.ts';
+import type { ConfigFiacaoQuadro, FioQuadro } from '../../quadroFiacao.ts';
 import { ehComponenteQuadroPorta } from '../../quadroPorta.ts';
 
 /*
@@ -119,6 +121,9 @@ export interface InteriorInstanciaQuadro {
   trilhosQuadro?: TrilhoQuadro[];
   barramentosQuadro?: BarramentoQuadro[];
   ligacoesQuadro?: LigacaoInternaQuadro[];
+  fiosQuadro?: FioQuadro[];
+  fios?: FioQuadro[];
+  configFiacaoQuadro?: ConfigFiacaoQuadro;
   pentesQuadro?: PenteQuadro[];
   coresLigacoesQuadro?: CoresLigacoesQuadro;
 }
@@ -129,6 +134,9 @@ export function temInteriorQuadroExplicito(interior: InteriorInstanciaQuadro | u
     interior.trilhosQuadro !== undefined ||
     interior.barramentosQuadro !== undefined ||
     interior.ligacoesQuadro !== undefined ||
+    interior.fiosQuadro !== undefined ||
+    interior.fios !== undefined ||
+    interior.configFiacaoQuadro !== undefined ||
     interior.pentesQuadro !== undefined
   );
 }
@@ -207,6 +215,9 @@ export function corposDoInteriorQuadroConfiguravel(
     ...(interior.trilhosQuadro !== undefined ? { trilhosQuadro: interior.trilhosQuadro } : {}),
     ...(interior.barramentosQuadro !== undefined ? { barramentosQuadro: interior.barramentosQuadro } : {}),
     ...(interior.ligacoesQuadro !== undefined ? { ligacoesQuadro: interior.ligacoesQuadro } : {}),
+    ...(interior.fiosQuadro !== undefined ? { fiosQuadro: interior.fiosQuadro } : {}),
+    ...(interior.fios !== undefined ? { fios: interior.fios } : {}),
+    ...(interior.configFiacaoQuadro !== undefined ? { configFiacaoQuadro: interior.configFiacaoQuadro } : {}),
     ...(interior.pentesQuadro !== undefined ? { pentesQuadro: interior.pentesQuadro } : {}),
     ...(interior.coresLigacoesQuadro !== undefined ? { coresLigacoesQuadro: interior.coresLigacoesQuadro } : {}),
   };
@@ -276,8 +287,13 @@ export function corposDoInteriorQuadroConfiguravel(
     saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', x, y - 1.5, y, z + 1, 4, base));
   }
 
-  // Fiação interna configurada: tubo fino com curva suave seguindo a rota ortogonal sem atravessar módulos.
-  if (interior.ligacoesQuadro !== undefined) {
+  const mostrarFiacao = env.mostrarFiacao !== false && env.mostrarFiacao !== 'false' && env.mostrarFiacao !== 0;
+  // Fiação física (ficha elet-quadro-fiacao): tubos agrupados por cor + ponteiras, mesma rota do 2D.
+  if (mostrarFiacao && (interior.fiosQuadro !== undefined || interior.fios !== undefined || interior.configFiacaoQuadro !== undefined)) {
+    saida.push(...corposDaFiacaoDoQuadro(fakeProject, fakeComponent, DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM));
+  }
+  // Fiação interna antiga (ligações lógicas sem fios físicos): tubo fino com curva suave seguindo a rota ortogonal.
+  if (mostrarFiacao && interior.ligacoesQuadro !== undefined && (interior.fiosQuadro === undefined && interior.fios === undefined)) {
     for (const l of dados.ligacoes) {
       const rota = dados.rotas.get(l.id);
       if (!rota || rota.pontos.length < 2) continue;

@@ -1131,6 +1131,12 @@ export interface Component {
   barramentosQuadro?: BarramentoQuadro[];
   /** Ligações internas (fiação do quadro) entre pontos nomeados; ausente = nenhuma. Aditivo. */
   ligacoesQuadro?: LigacaoInternaQuadro[];
+  /** Fios físicos do quadro (ficha elet-quadro-fiacao): lista persistente com pontas, função, seção, cor, ponteira e overrides. Aditivo. */
+  fiosQuadro?: import('./quadroFiacao.ts').FioQuadro[];
+  /** Alias de leitura de `fiosQuadro` (lista `fios` da ficha). Aditivo. */
+  fios?: import('./quadroFiacao.ts').FioQuadro[];
+  /** Configuração editável da fiação (cores por função, tabela de ponteiras e parâmetros do roteador). Aditivo. */
+  configFiacaoQuadro?: import('./quadroFiacao.ts').ConfigFiacaoQuadro;
   /** Barramentos pente configuráveis por trilho; ausente = pente cobrindo o trilho inteiro. Aditivo. */
   pentesQuadro?: PenteQuadro[];
   /** Cores dos condutores por função (fase/neutro/terra); ausente = padrões. Aditivo. */

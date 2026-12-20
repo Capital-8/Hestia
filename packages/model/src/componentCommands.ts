@@ -9,6 +9,7 @@ import type { Component, ComponentGroup, Id, Project } from './types.ts';
 import { dimensoesModuloQuadro, modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
 import { dimensoesMontagemDoQuadro, podeColocarModulo, validarMontagemQuadro } from './quadroMontagem.ts';
 import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
+import type { ConfigFiacaoQuadro, FioQuadro } from './quadroFiacao.ts';
 import { inicializarInteriorDoQuadroNovo } from './quadroInterior.ts';
 
 /*
@@ -46,7 +47,10 @@ export type ComponentCommand =
   | { type: 'setBarramentosQuadro'; quadroId: Id; barramentos: BarramentoQuadro[] }
   | { type: 'setLigacoesQuadro'; quadroId: Id; ligacoes: LigacaoInternaQuadro[] }
   | { type: 'setPentesQuadro'; quadroId: Id; pentes: PenteQuadro[] }
-  | { type: 'setCoresLigacoesQuadro'; quadroId: Id; cores?: CoresLigacoesQuadro };
+  | { type: 'setCoresLigacoesQuadro'; quadroId: Id; cores?: CoresLigacoesQuadro }
+  /** Fiação física do quadro (ficha elet-quadro-fiacao): lista de fios e configuração de cores/ponteiras. */
+  | { type: 'setFiosQuadro'; quadroId: Id; fios: FioQuadro[] }
+  | { type: 'setConfigFiacaoQuadro'; quadroId: Id; config?: ConfigFiacaoQuadro };
 
 /** Motivo pelo qual o conjunto não pode entrar no projeto, ou `null`. */
 function groupIssue(p: Project, g: ComponentGroup): string | null {
@@ -342,6 +346,25 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       p.elements[c.quadroId] = next;
       break;
     }
+    case 'setFiosQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      if (!Array.isArray(c.fios)) throw new Error('A lista de fios do quadro precisa ser uma lista.');
+      const fios = structuredClone(c.fios);
+      const next: Component = { ...e };
+      delete next.fios;
+      if (fios.length === 0) delete next.fiosQuadro;
+      else next.fiosQuadro = fios;
+      p.elements[c.quadroId] = next;
+      break;
+    }
+    case 'setConfigFiacaoQuadro': {
+      const e = componenteQuadro(p, c.quadroId);
+      const next: Component = { ...e };
+      if (c.config === undefined) delete next.configFiacaoQuadro;
+      else next.configFiacaoQuadro = structuredClone(c.config);
+      p.elements[c.quadroId] = next;
+      break;
+    }
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':
@@ -372,6 +395,8 @@ export function componentCommandLabel(c: ComponentCommand): string {
     case 'setLigacoesQuadro': return 'Alterar ligações internas do quadro';
     case 'setPentesQuadro': return 'Alterar barramento pente do quadro';
     case 'setCoresLigacoesQuadro': return 'Alterar cores das ligações do quadro';
+    case 'setFiosQuadro': return 'Alterar fios do quadro';
+    case 'setConfigFiacaoQuadro': return 'Alterar configuração da fiação do quadro';
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

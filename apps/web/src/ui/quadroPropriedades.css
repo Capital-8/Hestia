@@ -142,3 +142,41 @@
 .qm-borne-canal.qm-cor-neutro { fill: var(--accent); }
 .qm-borne-canal.qm-cor-terra { fill: var(--ok); }
 .qm-borne-canal.qm-cor-comando { fill: var(--warn); }
+/* Painel Fiação do quadro (ficha elet-quadro-fiacao): vista frontal, tabela de ligações e materiais; só tokens do tema. */
+.qf-vista { background: var(--sheet); }
+.qf-fundo { fill: var(--panel); stroke: var(--line-strong); stroke-width: 2; }
+.qf-trilho { fill: color-mix(in srgb, var(--fg-soft) 26%, var(--sheet)); stroke: var(--line); stroke-width: 0.6; }
+.qf-barra { stroke: var(--line-strong); stroke-width: 0.7; }
+.qf-barra-neutro { fill: var(--accent); }
+.qf-barra-terra { fill: var(--ok); }
+.qf-barra-faseR { fill: var(--danger); }
+.qf-barra-faseS { fill: var(--sheet); }
+.qf-barra-faseT { fill: var(--warn); }
+.qf-barra-ponte { fill: color-mix(in srgb, var(--warn) 70%, var(--fg)); }
+.qf-barra-outro { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); }
+.qf-modulo-corpo { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.8; }
+.qf-modulo-DR2P .qf-modulo-corpo, .qf-modulo-DR4P .qf-modulo-corpo { fill: color-mix(in srgb, var(--line) 50%, var(--sheet)); }
+.qf-modulo-GERAL .qf-modulo-corpo, .qf-modulo-SECCIONADOR .qf-modulo-corpo, .qf-modulo-CONTATOR .qf-modulo-corpo { fill: color-mix(in srgb, var(--fg) 22%, var(--sheet)); }
+.qf-modulo-rotulo { fill: var(--fg); font-size: 5px; pointer-events: none; }
+.qf-fio-grupo { cursor: pointer; }
+.qf-fio { stroke-width: 1.25; stroke-linecap: round; stroke-linejoin: round; fill: none; pointer-events: stroke; }
+.qf-fio-destacado { stroke-width: 2.1; }
+.qf-fio-apagado { opacity: 0.18; }
+.qf-fio-rotulo { fill: var(--fg); font-size: 4.4px; font-weight: 600; pointer-events: none; }
+.qf-ponteira { stroke: var(--line-strong); stroke-width: 0.4; }
+.qf-ponteira-vermelho { fill: var(--danger); }
+.qf-ponteira-azul { fill: var(--accent); }
+.qf-ponteira-verde { fill: var(--ok); }
+.qf-ponteira-amarelo { fill: var(--warn); }
+.qf-ponteira-verdeAmarelo { fill: var(--ok); }
+.qf-ponteira-preto { fill: var(--fg); }
+.qf-ponteira-branco { fill: var(--sheet); }
+.qf-ponteira-marrom { fill: var(--warn); }
+.qf-ponteira-cinza { fill: var(--fg-soft); }
+.qf-item.sel { border-color: var(--accent); }
+.qf-faixa-ponteira { align-items: flex-start; }
+.qf-tabela-wrap { margin: 4px 8px 8px; overflow-x: auto; max-height: min(260px, 40vh); overflow-y: auto; border: 1px solid var(--line); border-radius: var(--r, 3px); box-sizing: border-box; }
+.qf-tabela { width: 100%; border-collapse: collapse; font-size: 11px; color: var(--fg); }
+.qf-tabela th, .qf-tabela td { padding: 3px 5px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+.qf-tabela th { color: var(--fg-soft); font-weight: 600; background: var(--sheet); }
+.qf-tabela tr.sel td { background: color-mix(in srgb, var(--accent) 14%, var(--sheet)); }

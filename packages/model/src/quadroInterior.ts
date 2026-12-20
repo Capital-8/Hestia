@@ -45,6 +45,8 @@ import {
 } from './quadroLigacoes.ts';
 import { layoutDosModulosDoQuadro } from './quadroGeometria.ts';
 import { rotuloDoModulo } from './quadroMontagem.ts';
+import type { ConfigFiacaoQuadro, FioQuadro } from './quadroFiacao.ts';
+import { validarFiosDoQuadro } from './quadroFiacaoValidacao.ts';
 import type { VistaFrontalModulo } from './quadroMontagemVista.ts';
 
 /*
@@ -105,6 +107,8 @@ interface EntradaCacheValidacao {
   trilhos: Component['trilhosQuadro'];
   barramentos: Component['barramentosQuadro'];
   ligacoes: Component['ligacoesQuadro'];
+  fios?: FioQuadro[];
+  configFiacao?: ConfigFiacaoQuadro;
   pentes: Component['pentesQuadro'];
   circuitos: Project['circuitosEletricos'];
   dados: ProblemaInteriorQuadro[];
@@ -183,7 +187,8 @@ export function problemasDoInteriorQuadro(
   p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>,
   c: Component,
 ): ProblemaInteriorQuadro[] {
-  const temDados = c.trilhosQuadro !== undefined || c.barramentosQuadro !== undefined || c.ligacoesQuadro !== undefined || c.pentesQuadro !== undefined;
+  const fios = Array.isArray(c.fiosQuadro) ? c.fiosQuadro : Array.isArray(c.fios) ? c.fios : undefined;
+  const temDados = c.trilhosQuadro !== undefined || c.barramentosQuadro !== undefined || c.ligacoesQuadro !== undefined || fios !== undefined || c.configFiacaoQuadro !== undefined || c.pentesQuadro !== undefined;
   if (!temDados) return [];
   const familia = p.componentFamilies?.[c.familyId];
   const guardada = CACHE_VALIDACAO.get(c);
@@ -194,6 +199,8 @@ export function problemasDoInteriorQuadro(
     guardada.trilhos === c.trilhosQuadro &&
     guardada.barramentos === c.barramentosQuadro &&
     guardada.ligacoes === c.ligacoesQuadro &&
+    guardada.fios === fios &&
+    guardada.configFiacao === c.configFiacaoQuadro &&
     guardada.pentes === c.pentesQuadro &&
     guardada.circuitos === p.circuitosEletricos
   ) {
@@ -209,12 +216,15 @@ export function problemasDoInteriorQuadro(
     out.push(...validarPentesQuadro(pentesDoQuadro(c, trilhos), trilhos, c.modulos ?? []));
   }
   if (c.ligacoesQuadro !== undefined) out.push(...validarLigacoesQuadro(p, c, trilhos));
+  if (fios !== undefined || c.configFiacaoQuadro !== undefined) out.push(...validarFiosDoQuadro(p, c));
   CACHE_VALIDACAO.set(c, {
     familia,
     modulos: c.modulos,
     trilhos: c.trilhosQuadro,
     barramentos: c.barramentosQuadro,
     ligacoes: c.ligacoesQuadro,
+    ...(fios !== undefined ? { fios } : {}),
+    ...(c.configFiacaoQuadro !== undefined ? { configFiacao: c.configFiacaoQuadro } : {}),
     pentes: c.pentesQuadro,
     circuitos: p.circuitosEletricos,
     dados: out,
@@ -346,6 +356,7 @@ export function ligarQuadroAutomaticamente(
  * ligações ou personalizações; idempotente.
  */
 export function normalizarInteriorDosQuadros(p: Project): Project {
+  // A lista de fios físicos é normalizada por leitura (alias `fios`, ids legados); sem dados novos o projeto fica idêntico.
   const familias = p.componentFamilies;
   if (!familias) return p;
   let mudou = false;
@@ -379,6 +390,25 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
         return { ...l, origem, destino };
       });
       if (mexeuLig) next = { ...next, ligacoesQuadro: ligacoes };
+    }
+    // Fiação física (ficha elet-quadro-fiacao): aceita o alias `fios` na leitura e reescreve ids legados bus_/bar_.
+    const fiosBrutos: FioQuadro[] | undefined = Array.isArray(next.fiosQuadro) ? next.fiosQuadro : Array.isArray(next.fios) ? next.fios : undefined;
+    if (fiosBrutos) {
+      let mexeuFio = next.fiosQuadro === undefined || next.fios !== undefined;
+      const fios = fiosBrutos.map((f, i): FioQuadro => {
+        if (!f || typeof f !== 'object') return f;
+        const de = typeof f.de === 'string' ? idDePontoBarramentoAtualizado(f.de) : f.de;
+        const para = typeof f.para === 'string' ? idDePontoBarramentoAtualizado(f.para) : f.para;
+        const id = typeof f.id === 'string' && f.id.trim() !== '' ? f.id : `f${i + 1}`;
+        if (de === f.de && para === f.para && id === f.id) return f;
+        mexeuFio = true;
+        return { ...f, id, de, para };
+      });
+      if (mexeuFio) {
+        const copia: Component = { ...next, fiosQuadro: fios };
+        delete copia.fios;
+        next = copia;
+      }
     }
     if (next !== el) {
       elements[id] = next;

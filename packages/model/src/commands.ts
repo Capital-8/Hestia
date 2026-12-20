@@ -1059,6 +1059,8 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'setLigacoesQuadro':
     case 'setPentesQuadro':
     case 'setCoresLigacoesQuadro':
+    case 'setFiosQuadro':
+    case 'setConfigFiacaoQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

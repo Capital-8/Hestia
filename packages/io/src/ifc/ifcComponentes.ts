@@ -1,26 +1,9 @@
 import {
-  classeIfcDaFamilia,
-  desenhoDaFamilia,
-  varianteDeTipo,
-  dadosAnotacaoEmergencia,
-  dadosPlacaDesenho,
-  ehFamiliaPlacaDePlanta,
-  ehFamiliaPreventivoComChamada,
-  numeroChamadaPreventivo,
-  textoAnotacaoEmergencia,
-  isComponent,
-  levelElevation,
-  MAPA_ACABAMENTOS,
-  MATERIAIS_INSTALACOES,
-  matrizDoComponente,
-  resolverFonteDeLuz,
-  resolverMaterialVisualCorpo,
-  sistemaPadraoDoDominio,
-  type Component,
-  type DadosPlacaDesenho,
-  type Familia,
-  type FonteDeLuz,
-  type Project,
+  classeIfcDaFamilia, desenhoDaFamilia, varianteDeTipo, dadosAnotacaoEmergencia, dadosPlacaDesenho,
+  ehFamiliaPlacaDePlanta, ehFamiliaPreventivoComChamada, numeroChamadaPreventivo, textoAnotacaoEmergencia,
+  isComponent, levelElevation, MAPA_ACABAMENTOS, MATERIAIS_INSTALACOES, matrizDoComponente,
+  resolverFonteDeLuz, resolverMaterialVisualCorpo, sistemaPadraoDoDominio,
+  type Component, type DadosPlacaDesenho, type Familia, type FonteDeLuz, type Project,
 } from '@hestia/model';
 import { caixaDoComponente, malhaDoComponente, malhaDosCorpos, resolverComponente, type Malha, type ResolucaoFamilia } from '@hestia/engine';
 import { gid, langOf, optStr, storeyOf, type IfcCtx } from './ifcCtx.ts';
@@ -101,6 +84,12 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
   }
   if (comp.ligacoesQuadro && comp.ligacoesQuadro.length > 0) {
     props.push(['LigacoesQuadroJSON', JSON.stringify(comp.ligacoesQuadro)]);
+  }
+  if (comp.fiosQuadro && comp.fiosQuadro.length > 0) {
+    props.push(['FiosQuadroQuantidade', comp.fiosQuadro.length], ['FiosQuadroJSON', JSON.stringify(comp.fiosQuadro)]);
+  }
+  if (comp.configFiacaoQuadro) {
+    props.push(['ConfigFiacaoQuadroJSON', JSON.stringify(comp.configFiacaoQuadro)]);
   }
   if (comp.pentesQuadro && comp.pentesQuadro.length > 0) {
     props.push(['PentesQuadroJSON', JSON.stringify(comp.pentesQuadro)]);
