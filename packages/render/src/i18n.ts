@@ -1179,6 +1179,7 @@ const NOMES_SIMBOLOS_ELETRICOS: Record<string, Record<Lang, string>> = {
   fam_ponto_luz_emergencia: { pt: 'Ponto de luz de emergência', en: 'Emergency light point', es: 'Punto de luz de emergencia', de: 'Notlichtpunkt', fr: "Point d'éclairage de secours", it: 'Punto luce di emergenza', pl: 'Punkt światła awaryjnego' },
   fam_refletor: { pt: 'Refletor', en: 'Floodlight', es: 'Proyector', de: 'Flutlicht', fr: 'Projecteur', it: 'Proiettore', pl: 'Naświetlacz' },
   fam_lampada_sinalizacao: { pt: 'Lâmpada de sinalização', en: 'Indicator lamp', es: 'Lámpara de señalización', de: 'Signalleuchte', fr: 'Lampe de signalisation', it: 'Lampada di segnalazione', pl: 'Lampa sygnalizacyjna' },
+  fam_lampada: { pt: 'Lâmpada', en: 'Lamp', es: 'Lámpara', de: 'Lampe', fr: 'Lampe', it: 'Lampada', pl: 'Lampa' },
   fam_minuteria: { pt: 'Minuteria', en: 'Timer', es: 'Temporizador', de: 'Zeitschaltuhr', fr: 'Minuterie', it: 'Temporizzatore', pl: 'Minutowy' },
   fam_saida_som_teto: { pt: 'Saída de som de teto', en: 'Ceiling sound output', es: 'Salida de sonido de techo', de: 'Decken-Signalausgang', fr: 'Sortie son plafond', it: 'Uscita audio a soffitto', pl: 'Wyjście dźwiękowe sufitowe' },
   fam_saida_som_parede: { pt: 'Saída de som de parede', en: 'Wall sound output', es: 'Salida de sonido de pared', de: 'Wand-Signalausgang', fr: 'Sortie son mur', it: 'Uscita audio a parede', pl: 'Wyjście dźwiękowe ścienne' },

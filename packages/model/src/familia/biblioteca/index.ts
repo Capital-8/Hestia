@@ -17,6 +17,7 @@ import { ELETRICA } from './eletrica.ts';
 import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
 import { LUMINARIAS, LUMINARIAS_NOVAS } from './luminarias.ts';
+import { LAMPADAS } from './lampadas.ts';
 import { CAIXAS_LUMINARIA } from './luminariasTeto.ts';
 import { HVAC } from './hvac.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
@@ -62,6 +63,7 @@ export * from './geradores.ts';
 export * from './geradoresCortina.ts';
 export * from './incendioPlanoEmergencia.ts';
 export { ILUMINACAO };
+export { ID_LAMPADA, LAMPADAS } from './lampadas.ts';
 export { DISCIPLINAS_EXEMPLO };
 /*
  * Tubulação de esgoto (ficha F1): exportada aqui, mas FORA de BIBLIOTECA_BASE de propósito. O teste de conectores da biblioteca
@@ -122,6 +124,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...INCENDIO_GAS,
   ...INCENDIO_SUPORTES,
   ...INCENDIO_PLANO_EMERGENCIA,
+  ...LAMPADAS,
 ];
 
 /** Ids que cada grupo TEM de conter (o teste confere). */
