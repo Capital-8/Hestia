@@ -1043,10 +1043,11 @@ export function ViewportCanvas({ projetoDePrevia, paneId, onActivate, visible = 
     const offArmaduras = useArmadurasVisiveis.subscribe(sched);
     return () => { off(); offPanes(); offPreventivo(); offOverlay(); offArmaduras(); cancelAnimationFrame(frame.current); };
   }, [render, visible]);
-  // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene (geometrias/materiais liberados).
+  // Desmontou a vista: tira a camada de sobreposições de plugins do ModelScene e libera a cena 3D (geometrias, malhas,
+  // materiais e cache). Sem isso, abrir a prancha com vista 3D mantinha duas cópias da cena até o coletor de lixo agir.
   useEffect(() => {
     const m = model.current;
-    return () => { m.clearPluginOverlays(); m.clearArmaduras(); overlayKey.current = ''; armaduraKey.current = ''; };
+    return () => { m.clearPluginOverlays(); m.clearArmaduras(); m.dispose(); overlayKey.current = ''; armaduraKey.current = ''; };
   }, []);
 
   // Entrou na prévia do Colar alinhado: o realce do cursor não fica preso ao elemento de antes.

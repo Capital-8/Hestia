@@ -25,8 +25,8 @@ const comp = (p: Project, id: string, extra: Partial<Component> = {}): Component
 const com = (p: Project, ...cs: Component[]): Project => { const q = structuredClone(p); for (const c of cs) q.elements[c.id] = c; return q; };
 
 /** Volume (m3) de um lote pela soma dos tetraedros assinados. */
-function volumeDoLote(b: { positions: number[]; indices: number[] }): number {
-  return volumeDaMalha({ positions: b.positions, normals: [], indices: b.indices, pecaDoTriangulo: [] });
+function volumeDoLote(b: { positions: ArrayLike<number>; indices: ArrayLike<number> }): number {
+  return volumeDaMalha({ positions: Array.from(b.positions), normals: [], indices: Array.from(b.indices), pecaDoTriangulo: [] });
 }
 
 describe('materiais de componente', () => {
