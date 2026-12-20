@@ -228,6 +228,7 @@ export * from './circuitosEletricosConsulta.ts';
 export * from './circuitosCommands.ts';
 export * from './mep029Tipos.ts';
 export * from './quadroModulos.ts';
+export * from './quadroPorta.ts';
 export * from './mep029Commands.ts';
 export * from './preventivoPreset.ts';
 export * from './categoriasDePeca.ts';

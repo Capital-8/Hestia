@@ -65,6 +65,36 @@ trilho, `slot` inicial em módulos DIN, `xInicioMm`, `xCentroMm` e `zCentroMm`, 
 | Entradas e furos | 9 | Knockouts no topo, fundo e laterais nas faces e posições descritas, com os diâmetros 25 e 32 mm; as 12 ligações lógicas antigas ficam idênticas. |
 | Montagem e uso | 9 | `montagem` (embutir/sobrepor), `modulosDIN`, `mostrarInterior` (padrão desligado), lista de módulos validada, comandos com desfazer e painel próprio nos sete idiomas. |
 
+
+## Porta articulada, espelho interno e acessórios: item real × modelo (ficha elet-quadro-porta)
+
+Referência visual: fotos locais de quadro de embutir de 12 e 24 módulos (porta fumê, opaca e branca), quadro de sobrepor,
+interior com trilho e barramento, disjuntores monopolar/bipolar, DR, DPS e geral em caixa moldada. As fotos são frontais ou
+em perspectiva e não trazem cotas: as medidas continuam sendo valores típicos de mercado (conferir) e os ângulos/espessuras
+abaixo são parâmetros editáveis da família.
+
+| Critério | Item real (fotos de referência locais) | Modelo (`corposQuadroRealista('P', true)`) | Observação |
+|---|---|---|---|
+| Porta que abre | Porta frontal de abrir, dobradiça lateral, ângulo de abertura de 0 a cerca de 120° | `portaAberta` / `portaRebaixo` (opaca) ou `portaVidroAberta` / `portaVidroFechada` (transparente): largura `L`, altura `A`, espessura 8 mm (opaca) ou 4 mm (transparente); origem na dobradiça em x = 0 (esquerda) ou x = L (direita), y = 0, z = A / 2; rotação em Z por expressão de `anguloPorta` | `anguloPorta` 0–120°, padrão 0; `ladoDobradica` esquerda/direita, padrão esquerda; `portaTransparente` padrão falso. `mostrarInterior` legado abre 90° quando o ângulo está em 0 |
+| Dobradiças visíveis | 2 dobradiças laterais no encontro da porta com a moldura | `dobradica1` e `dobradica2`: cilindros Ø 9 mm × 30 mm no eixo da dobradiça, em z = 0,22 A e 0,78 A, y = −2 mm | Sempre visíveis, também com a porta fechada; acompanham o lado da dobradiça |
+| Fecho / puxador | Puxador/latch junto à borda livre da porta | `fecho`: 18 mm × 46 mm × 6 mm, material escuro, acompanha a rotação da porta | Fica na borda oposta à dobradiça |
+| Visor da porta opaca | Visor fumê / janela na porta | `visorFume`: janela de 0,56 L × 0,24 A, material de vidro, presa à dobradiça e girando com a porta | Oculto quando `portaTransparente` está ligado |
+| Espelho interno articulado | Tampa interna com recortes por módulo, dobradiça lateral ou superior | `espelhoRecortes`: largura `max(40, L − 28)` mm, altura 120 mm (1 trilho) ou 230 mm (2 trilhos), espessura `max(1, e)`; dobradiça lateral à esquerda em x = (L − largura)/2, y = 8 mm, z = A − 70 (1 trilho) ou A − 130 (2 trilhos); dobradiça superior em x = L/2, z = topo do espelho | `anguloEspelho` 0–100°, padrão 0; `ladoEspelho` lateral/superior, padrão lateral. Rotação em Z (lateral) ou em X (superior) por expressão do ângulo |
+| Disjuntores e fiação | Disjuntores lado a lado no trilho e condutores internos, visíveis com o espelho aberto | `modulo_<id>` (um corpo por módulo de `Component.modulos`, 18 mm × polos) e `fiacao1`–`fiacao3` (3 condutores verticais Ø 3 mm entre bornes e barramentos) | Só aparecem com o interior construído e o espelho aberto (`anguloEspelho > 0`) ou no modo legado `mostrarInterior` |
+| Interior condicional | Quadro fechado mostra só a casca externa; aberto mostra o interior | Corpos internos (`caixaParede`, `fundoCaixa`, trilhos, barramentos, terminais, espelho, knockouts, fiação) têm `quando` `(mostrarInterior \|\| anguloPorta > 0)` | Fechado (padrão): 7 corpos externos (caixa, moldura, porta, visor, fecho e 2 dobradiças); o interior não é construído |
+| Colisão simples da porta | Porta aberta não deve invadir parede/piso vizinhos | Leque de raios de raio `L` (mm convertidos para m) de 0 ao ângulo efetivo contra a linha central das paredes do mesmo nível, com tolerância da meia espessura; piso se a cota for negativa | Aviso apenas no painel (`qx_colisao_porta`), sem bloquear a edição |
+| Planta, corte e elevação | Planta mantém o símbolo convencional; corte/elevação refletem o estado atual | Planta: `simboloQuadroEsquematico` inalterado (vistas `planta`); corte/elevação: corpos resolvidos atuais (`corposNoCorte`) com a porta/espelho no ângulo vigente | Nada de geometria nova na planta |
+| Desempenho | Quadro cheio (54 módulos) e projetos com 100 quadros | Interior só resolvido com porta aberta/`mostrarInterior`; memória de resolução por conteúdo inclui os novos parâmetros e a lista de módulos; malhas locais compartilhadas | Mover, selecionar, inserir ou editar um quadro não recalcula os demais (teste de fluidez com contagem de `resolverComponente`) |
+
+### Controles e textos
+
+- Painel de propriedades (`ComponentePropriedadesQuadro`): seção "Porta e espelho" com botões de abrir/fechar porta e espelho
+  (um clique, com desfazer), deslizantes 0–120° e 0–100°, seleção do lado da dobradiça e do espelho, alternador de porta
+  transparente e aviso de colisão; todos os textos novos nos sete idiomas (`pt`, `en`, `es`, `de`, `fr`, `it`, `pl`).
+- Duplo clique no quadro na vista 3D (ferramenta Selecionar): alterna a porta aberta/fechada em um passo de desfazer.
+- Só tokens do tema no CSS (`apps/web/src/ui/quadroPropriedades.css`); controles do kit (botão, lista, alternador, seção,
+  aviso, dica).
+
 ## Testes que travam esta tabela
 
 - `packages/model/src/familia/biblioteca/quadroRealista030.test.ts`: medidas do modelo dentro de ±5 % da referência
@@ -76,3 +106,10 @@ trilho, `slot` inicial em módulos DIN, `xInicioMm`, `xCentroMm` e `zCentroMm`, 
   com interior no modo ligado.
 - `packages/tools/src/quadroModificarFluidez.test.ts` e `apps/web/src/ui/ComponentePropriedadesQuadro.render.test.tsx`:
   ferramentas do Modificar em cenário grande e painel de montagem interna nos sete idiomas.
+
+- `packages/model/src/quadroPorta.test.ts`: parâmetros, valores padrão, origem/rotação da porta, leitura do modo legado e
+  colisão simples com parede/piso.
+- `packages/engine/src/componentes/quadroPorta.test.ts`: interior condicional, porta aberta nas duas dobradiças, porta
+  transparente, espelho lateral/superior, disjuntores e fiação só com espelho aberto.
+- `packages/tools/src/quadroPortaModificarFluidez.test.ts` e `apps/web/src/ui/QuadroPorta.render.test.tsx`: 100 quadros
+  (54 módulos) com contagem de recálculos nas ferramentas do Modificar e painel/ações com desfazer.
