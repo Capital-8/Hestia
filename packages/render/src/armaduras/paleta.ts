@@ -8,7 +8,7 @@ import type { ArmaduraPapel } from '@hestia/model';
  */
 
 /** Tipos de elemento que o gerador de armadura atende. */
-export type TipoElementoArmadura = 'column' | 'beam' | 'footing' | 'wall' | 'slab' | 'floor';
+export type TipoElementoArmadura = 'column' | 'beam' | 'footing' | 'pile' | 'wall' | 'slab' | 'floor';
 
 /** Papéis na ordem estável de legenda e de criação das camadas. */
 export const PAPEIS_ARMADURA: readonly ArmaduraPapel[] = [

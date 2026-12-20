@@ -1,4 +1,4 @@
-import { isColumn, isFooting, isRamp, isStair, isWall, type Id } from '@hestia/model';
+import { footingTypeMap, isColumn, isFooting, isRamp, isStair, isWall, pileTypeMap, type Id } from '@hestia/model';
 import {
   criarGuardaCorpoDeEscada, criarGuardaCorpoDeRampa, mensagensDeGuardaCorpo, placeFootingsAtColumns, type ToolEnv,
 } from '@hestia/tools';
@@ -112,6 +112,32 @@ export const structureActions = {
     run: () => editor.setTool('footing'),
     disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
   },
+  bloco: {
+    label: t('Bloco', 'Pile cap'),
+    icon: 'footing',
+    hint: t('Coloca um bloco sob estaca com o tipo de bloco e abre o editor do tipo.', 'Places a pile cap with the pile cap type and opens the type editor.'),
+    run: () => {
+      const tipos = Object.values(footingTypeMap(editor.project));
+      const id = (tipos.find((ft) => ft.shape === 'blocoEstaca') ?? tipos[0])?.id ?? 'ft_bloco_80x80';
+      useUi.setState((s) => ({ options: { ...s.options, footingTypeId: id } }));
+      editor.setTool('footing');
+      useUi.setState({ dialog: 'footingType', dialogArg: id });
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
+  estaca: {
+    label: t('Estaca', 'Pile'),
+    icon: 'footing',
+    hint: t('Coloca uma estaca isolada com o tipo de estaca e abre o editor do tipo.', 'Places a standalone pile with the pile type and opens the type editor.'),
+    run: () => {
+      const tipos = Object.values(pileTypeMap(editor.project));
+      const id = tipos[0]?.id ?? 'pt_conc_30';
+      useUi.setState((s) => ({ options: { ...s.options, pileTypeId: id } }));
+      editor.setTool('pile');
+      useUi.setState({ dialog: 'pileType', dialogArg: id });
+    },
+    disabled: (c) => (c.view === 'sheet' ? t('Não vale para pranchas.', 'Not available for sheets.') : false),
+  },
   structuralEditType: {
     label: t('Editar tipo', 'Edit Type'),
     icon: 'type',
@@ -192,6 +218,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
+  | 'beam' | 'footing' | 'bloco' | 'estaca' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
   ActionDef
 >;

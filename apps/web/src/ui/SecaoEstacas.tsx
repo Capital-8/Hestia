@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import {
+  ESTACA_PENETRACAO_PADRAO_M,
   newId,
   type FootingPilePlacement,
   type FootingType,
@@ -38,6 +39,27 @@ export interface SecaoEstacasProps {
 }
 
 const pileLabel = (pt: PileType): string => (pt.code ? `${pt.code} — ${pt.name}` : pt.name);
+
+/** Estacas do preset de disposição (1 a 6): todas recebem a mesma penetração padrão do bloco (a da primeira existente ou 10 cm). */
+export function estacasDoPreset(
+  n: number,
+  footing: Pick<FootingType, 'width' | 'length' | 'thickness'>,
+  pileTypeId: Id,
+  pileRadiusM: number,
+  existentes: readonly FootingPilePlacement[],
+): FootingPilePlacement[] {
+  const margin = Math.max(0.05, pileRadiusM) + 0.05;
+  const posicoes = layoutEstacasPreset(n, footing.width, footing.length, margin);
+  const penetracaoPadrao = existentes[0]?.penetracaoM ?? ESTACA_PENETRACAO_PADRAO_M;
+  return posicoes.map((pt, i) => ({
+    id: existentes[i]?.id ?? newId('fpl'),
+    pileTypeId,
+    x: pt.x,
+    y: pt.y,
+    penetracaoM: penetracaoPadrao,
+    trechoAbaixoM: existentes[i]?.trechoAbaixoM ?? 4,
+  }));
+}
 
 const PRESET_KEYS = [
   'str_pile_preset_1',
@@ -117,22 +139,12 @@ export function SecaoEstacas({
 
   const applyPreset = (n: number): void => {
     if (!pile) return;
-    const margin = Math.max(0.05, pile.radiusM) + 0.05;
-    const posicoes = layoutEstacasPreset(n, footing.width, footing.length, margin);
-    const existentes = piles;
-    const next: FootingPilePlacement[] = posicoes.map((pt, i) => ({
-      id: existentes[i]?.id ?? newId('fpl'),
-      pileTypeId: selectedId,
-      x: pt.x,
-      y: pt.y,
-      penetracaoM: existentes[i]?.penetracaoM ?? 0.08,
-      trechoAbaixoM: existentes[i]?.trechoAbaixoM ?? 4,
-    }));
-    onFootingChange({ piles: next });
+    onFootingChange({ piles: estacasDoPreset(n, footing, selectedId, pile.radiusM, piles) });
   };
 
   const addPile = (): void => {
     if (!pile) return;
+    const penetracao = piles[0]?.penetracaoM ?? ESTACA_PENETRACAO_PADRAO_M;
     onFootingChange({
       piles: [
         ...piles,
@@ -141,7 +153,7 @@ export function SecaoEstacas({
           pileTypeId: selectedId,
           x: 0,
           y: 0,
-          penetracaoM: 0.08,
+          penetracaoM: penetracao,
           trechoAbaixoM: 4,
         },
       ],

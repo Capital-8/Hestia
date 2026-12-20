@@ -1,7 +1,7 @@
 import {
   armaduraEfetiva,
   findPileType,
-  gerarArmaduraEstrutural,
+  pileTypeMap,
   type ArmaduraDef,
   type ArmaduraElemento,
   type ArmaduraTipo,
@@ -16,8 +16,9 @@ import {
   type OpcoesColetaArmaduras,
   type TipoElementoArmadura,
 } from './tipos.ts';
+import { gerarArmaduraComCache } from './cache.ts';
 
-const TIPOS_ESTRUTURAIS: readonly TipoElementoArmadura[] = ['column', 'beam', 'footing', 'wall', 'slab', 'floor'];
+const TIPOS_ESTRUTURAIS: readonly TipoElementoArmadura[] = ['column', 'beam', 'footing', 'pile', 'wall', 'slab', 'floor'];
 
 function tipoDoElemento(project: Project, element: Element): { estrutural?: boolean; armadura?: ArmaduraDef[] } | undefined {
   switch (element.kind) {
@@ -27,6 +28,8 @@ function tipoDoElemento(project: Project, element: Element): { estrutural?: bool
       return project.beamTypes?.[element.typeId];
     case 'footing':
       return project.footingTypes?.[element.typeId];
+    case 'pile':
+      return pileTypeMap(project)[element.typeId];
     case 'wall':
       return project.wallTypes[element.typeId];
     case 'slab':
@@ -76,7 +79,7 @@ export function coletarBarrasEstruturais(project: Project, opts: OpcoesColetaArm
     const tipo = tipoDoElemento(project, element);
     if (!tipo || !tipoTemArmadura(project, element, tipo)) continue;
     if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && tipo.estrutural !== true) continue;
-    const gerado = gerarArmaduraEstrutural(project, element, tipo as ArmaduraTipo);
+    const gerado = gerarArmaduraComCache(project, element, tipo as ArmaduraTipo);
     if (gerado.avisos.length > 0) out.avisos.push(...gerado.avisos);
     for (const barra of gerado.barras) {
       if (out.barras.length >= maxBarras) {

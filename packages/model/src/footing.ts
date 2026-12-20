@@ -1,13 +1,17 @@
+/* eslint-disable max-lines -- tipos e geometria de sapatas e estacas no mesmo módulo. */
 import { ringArea, type Vec2 } from '@hestia/geom';
 import type { ArmaduraDef } from './armadura.ts';
 import type { Lang } from './i18n.ts';
 import { criarCachePorNivel } from './nivelCache.ts';
 import { levelElevation } from './queries.ts';
-import { isFooting, type Id, type Project } from './types.ts';
+import { isFooting, isPile, type Id, type Project } from './types.ts';
 import { selfIntersects } from './validateFloors.ts';
 
 export type FootingShape = 'retangular' | 'piramidal' | 'blocoEstaca';
 export type PileArmaduraSecao = 'circular' | 'quadrada';
+
+/** Penetração padrão da estaca no bloco (m): trecho acima da face inferior do bloco. */
+export const ESTACA_PENETRACAO_PADRAO_M = 0.1;
 
 /** Posição/configuração de uma estaca dentro de um bloco sob estaca (coordenadas locais relativas ao centro do bloco). */
 export interface FootingPilePlacement {
@@ -64,6 +68,31 @@ export interface PileType {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão do tipo (mm) quando a regra não define `recobrimentoMm`. Ausente = 25 mm. */
   recobrimentoMm?: number;
+}
+
+/** Estaca isolada (fuste circular de concreto armado): topo no nível + deslocamento e comprimento abaixo. */
+export interface Pile {
+  id: Id;
+  kind: 'pile';
+  typeId: Id;
+  levelId: Id;
+  at: Vec2;
+  rotation: number;
+  /** Comprimento do fuste abaixo do topo (m). */
+  length: number;
+  /** Deslocamento vertical do topo em relação à cota do nível (m). Ausente = 0. */
+  topOffset?: number;
+  mark: string;
+  comments: string;
+  order: number;
+  /** Marca estrutural opcional do elemento (ex.: E1). Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
+  /** Marca a instância como estrutural. Ausente = false. */
+  estrutural?: boolean;
 }
 
 export interface Footing {
@@ -161,7 +190,7 @@ export function footingTypes(lang: Lang = 'pt'): FootingType[] {
       materialId: 'mat_concreto',
       cost: 590,
       piles: [
-        { pileTypeId: 'pt_conc_30', x: 0, y: 0, penetracaoM: 0.1, trechoAbaixoM: 4 },
+        { pileTypeId: 'pt_conc_30', x: 0, y: 0, penetracaoM: ESTACA_PENETRACAO_PADRAO_M, trechoAbaixoM: 4 },
       ],
       armadura: [
         { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
@@ -440,3 +469,45 @@ export function footingPileWorld(
 ): Vec2 {
   return footingLocalToWorld(f, pile.x, pile.y);
 }
+
+export function makePile(
+  input: { id: Id; typeId: Id; levelId: Id; at: Vec2 } & Partial<Omit<Pile, 'id' | 'kind' | 'order'>>,
+): Omit<Pile, 'order'> {
+  return {
+    kind: 'pile',
+    rotation: 0,
+    length: 4,
+    topOffset: 0,
+    mark: '',
+    comments: '',
+    ...input,
+  };
+}
+
+/** Contorno circular da estaca isolada em planta (polígono de 24 lados). */
+export function pilePolygon(
+  pile: Pick<Pile, 'at'>,
+  type: Pick<PileType, 'radiusM'>,
+  lados = 24,
+): Vec2[] {
+  const r = Math.max(0, type.radiusM);
+  const n = Math.max(8, Math.min(96, Math.round(lados)));
+  const out: Vec2[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = (2 * Math.PI * i) / n;
+    out.push({ x: pile.at.x + r * Math.cos(a), y: pile.at.y + r * Math.sin(a) });
+  }
+  return out;
+}
+
+/** Cota do topo e da ponta da estaca isolada (z0 <= z1). */
+export function pileElevationSpan(
+  p: Project,
+  pile: Pick<Pile, 'levelId' | 'topOffset' | 'length'>,
+): { z0: number; z1: number; length: number } {
+  const length = Math.max(0, Number.isFinite(pile.length) ? pile.length : 0);
+  const z1 = levelElevation(p, pile.levelId) + (pile.topOffset ?? 0);
+  return { z0: z1 - length, z1, length };
+}
+
+export const pilesOnLevel = criarCachePorNivel(isPile);

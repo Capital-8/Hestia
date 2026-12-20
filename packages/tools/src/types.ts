@@ -408,6 +408,11 @@ export interface ToolOptions {
   beamZOffset?: number;
   beamShape?: BeamDrawShape;
   footingTypeId?: Id;
+  /** Ferramenta Estaca: tipo reutilizável, comprimento abaixo do topo (m), deslocamento de topo (m) e rotação. */
+  pileTypeId?: Id;
+  pileLengthM?: number;
+  pileTopOffset?: number;
+  pileRotation?: number;
   footingMode?: 'free' | 'atColumns';
   footingRotation?: number;
   footingHeightOffset?: number;

@@ -50,6 +50,7 @@ const CLASSIFICACAO: Record<Element['kind'], Marca> = {
   column: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDoPilar' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   beam: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaViga' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   footing: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaSapata' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
+  pile: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaEstaca' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   cad: { fonte: { arquivo: 'tools/src/snapCad.ts', simbolo: 'addCadSnaps' }, ligacao: { arquivo: 'tools/src/infer.ts', simbolo: 'addCadSnaps' } },
   terrain: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDoTerreno' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },
   terrainRegion: { fonte: { arquivo: 'engine/src/apoioDeSnap.ts', simbolo: 'apoioDaRegiao' }, ligacao: { arquivo: 'tools/src/base.ts', simbolo: 'componentSnapIndex' } },

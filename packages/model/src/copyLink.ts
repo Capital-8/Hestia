@@ -16,10 +16,12 @@ import {
   isColumn,
   isBeam,
   isFooting,
+  isPile,
   type Ceiling,
   type Column,
   type Beam,
   type Footing,
+  type Pile,
   type Element,
   type Generic,
   type Id,
@@ -326,6 +328,12 @@ function syncOne(
         ...rest,
         columnId: remapLinkedId(link, targetMember, from.columnId ?? undefined) ?? null,
       };
+      return { type: 'updateElements', ids: [target.id], patch };
+    }
+    case 'pile': {
+      if (!isPile(target)) return null;
+      const { id: _id, kind: _kind, levelId: _levelId, order: _order, ...rest } = from;
+      const patch: Partial<Pile> = rest;
       return { type: 'updateElements', ids: [target.id], patch };
     }
     case 'furniture':

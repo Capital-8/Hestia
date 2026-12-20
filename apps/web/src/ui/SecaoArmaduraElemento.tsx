@@ -13,6 +13,7 @@ import {
   isColumn,
   isFloor,
   isFooting,
+  isPile,
   isSlab,
   isWall,
   pileTypeMap,
@@ -25,19 +26,21 @@ import {
   type Column,
   type Floor,
   type Footing,
+  type Pile,
   type Id,
   type Project,
   type Slab,
   type Wall,
 } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
+import { pedirConfirmacao } from '../editor/confirmacaoPrompt.ts';
 import { useT } from '../editor/i18n.ts';
 import { Aviso, Botao, CampoNumero, CampoTexto, Dica, LinhaCampo, Lista, Secao, Segmentado } from './kit/index.ts';
 import type { FormaSapataPrev, GeometriaPreviaArmadura, NivelPreviaArmadura } from './ArmaduraPrevia.tsx';
 import { SecaoArmadura, type TipoArmaduraUI } from './SecaoArmadura.tsx';
 import './secacaoArmaduraElemento.css';
 
-export type ElementoArmadura = Column | Beam | Footing | Wall | Floor | Slab;
+export type ElementoArmadura = Column | Beam | Footing | Pile | Wall | Floor | Slab;
 
 export interface OpcaoOrigemArmadura {
   valor: Id;
@@ -47,7 +50,7 @@ export interface OpcaoOrigemArmadura {
 
 /** Tipo de armadura de UI correspondente ao elemento (mesmos nomes de kind). */
 export function tipoArmaduraDoElemento(elemento: Pick<ElementoArmadura, 'kind'>): TipoArmaduraUI {
-  return elemento.kind;
+  return elemento.kind === 'pile' ? 'column' : elemento.kind;
 }
 
 /** Objeto de tipo do elemento no projeto (o modelo inicial da armadura). */
@@ -56,6 +59,7 @@ export function tipoDoElementoArmadura(project: Project, elemento: ElementoArmad
     case 'column': return columnTypeMap(project)[elemento.typeId] ?? project.columnTypes?.[elemento.typeId];
     case 'beam': return beamTypeMap(project)[elemento.typeId] ?? project.beamTypes?.[elemento.typeId];
     case 'footing': return footingTypeMap(project)[elemento.typeId] ?? project.footingTypes?.[elemento.typeId];
+    case 'pile': return pileTypeMap(project)[elemento.typeId] ?? findPileType(project, elemento.typeId);
     case 'wall': return project.wallTypes[elemento.typeId];
     case 'floor': return project.floorTypes[elemento.typeId];
     case 'slab': return project.slabTypes[elemento.typeId];
@@ -81,13 +85,24 @@ export function recobrimentoEfetivoDoElemento(project: Project, elemento: Elemen
   return typeof v === 'number' && Number.isFinite(v) ? v : undefined;
 }
 
+/** Elementos estruturais do projeto com o mesmo tipo do primeiro (alvos de "Aplicar a todos"). */
+export function alvosAplicarMesmoTipo(project: Project, primeiro: ElementoArmadura): Id[] {
+  return Object.values(project.elements)
+    .filter(
+      (e): e is ElementoArmadura =>
+        isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e),
+    )
+    .filter((e) => e.kind === primeiro.kind && e.typeId === primeiro.typeId)
+    .map((e) => e.id);
+}
+
 /** Outros elementos estruturais com marca preenchida (para "Copiar de outro elemento (por marca)"). */
 export function opcoesOrigemArmadura(project: Project, idsSelecionados: readonly Id[]): OpcaoOrigemArmadura[] {
   const selecionados = new Set(idsSelecionados);
   const out: OpcaoOrigemArmadura[] = [];
   for (const e of Object.values(project.elements)) {
     if (!e || selecionados.has(e.id)) continue;
-    if (!(isColumn(e) || isBeam(e) || isFooting(e) || isWall(e) || isFloor(e) || isSlab(e))) continue;
+    if (!(isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isFloor(e) || isSlab(e))) continue;
     const marca = typeof e.marca === 'string' ? e.marca.trim() : '';
     if (!marca) continue;
     out.push({ valor: e.id, rotulo: marca, origem: e });
@@ -131,6 +146,15 @@ export function geometriaPreviaDoElemento(project: Project, elemento: ElementoAr
           armadura: pt.armadura ?? [],
         };
       }),
+    };
+  }
+  if (elemento.kind === 'pile') {
+    const t = pileTypeMap(project)[elemento.typeId] ?? findPileType(project, elemento.typeId);
+    return {
+      shape: 'round',
+      widthM: t.radiusM * 2,
+      depthM: t.radiusM * 2,
+      ...(t.secaoArmadura ? { secaoArmadura: t.secaoArmadura } : {}),
     };
   }
   if (elemento.kind === 'wall') {
@@ -270,38 +294,40 @@ export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArm
   const copiarDeOutro = (): void => {
     const escolha = opcoes.find((o) => o.valor === origemAtual);
     if (!escolha) return;
-    executar(() => {
-      const origem = escolha.origem;
-      const tpOrigem = tipoDoElementoArmadura(proj, origem);
-      const regras = clonarRegrasArmadura(armaduraEfetiva(origem, tpOrigem));
-      const rec = recobrimentoEfetivo(origem, tpOrigem);
-      editor.store.exec({
-        type: 'setElementArmadura',
-        ids,
-        armadura: regras,
-        recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+    const pergunta = t('arm_elem_confirm_copiar_outro', { origem: escolha.rotulo, n: ids.length });
+    void pedirConfirmacao(pergunta).then((ok) => {
+      if (!ok) return;
+      executar(() => {
+        const origem = escolha.origem;
+        const tpOrigem = tipoDoElementoArmadura(proj, origem);
+        const regras = clonarRegrasArmadura(armaduraEfetiva(origem, tpOrigem));
+        const rec = recobrimentoEfetivo(origem, tpOrigem);
+        editor.store.exec({
+          type: 'setElementArmadura',
+          ids,
+          armadura: regras,
+          recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+        });
       });
     });
   };
 
   const aplicarAMesmoTipo = (): void => {
-    executar(() => {
-      const tp = tipoDoElementoArmadura(proj, primeiro);
-      const regras = clonarRegrasArmadura(armaduraEfetiva(primeiro, tp));
-      const rec = recobrimentoEfetivo(primeiro, tp);
-      const alvos = Object.values(proj.elements)
-        .filter(
-          (e): e is ElementoArmadura =>
-            isColumn(e) || isBeam(e) || isFooting(e) || isWall(e) || isFloor(e) || isSlab(e),
-        )
-        .filter((e) => e.kind === primeiro.kind && e.typeId === primeiro.typeId)
-        .map((e) => e.id);
-      if (alvos.length === 0) return;
-      editor.store.exec({
-        type: 'setElementArmadura',
-        ids: alvos,
-        armadura: regras,
-        recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+    const alvos = alvosAplicarMesmoTipo(proj, primeiro);
+    if (alvos.length === 0) return;
+    const pergunta = t('arm_elem_confirm_aplicar_tipo', { n: alvos.length });
+    void pedirConfirmacao(pergunta).then((ok) => {
+      if (!ok) return;
+      executar(() => {
+        const tp = tipoDoElementoArmadura(proj, primeiro);
+        const regras = clonarRegrasArmadura(armaduraEfetiva(primeiro, tp));
+        const rec = recobrimentoEfetivo(primeiro, tp);
+        editor.store.exec({
+          type: 'setElementArmadura',
+          ids: alvos,
+          armadura: regras,
+          recobrimentoMm: typeof rec === 'number' && Number.isFinite(rec) ? rec : null,
+        });
       });
     });
   };
@@ -337,88 +363,92 @@ export function SecaoArmaduraElemento({ elementos, projeto, idPrefix }: SecaoArm
   };
 
   return (
-    <Secao titulo={t('arm_titulo')} recolhivel estadoId="armadura-elemento">
-      <div className="arm-el-cab">
-        <LinhaCampo rotulo={t('str_fld_marca')} id={`${baseId}-marca`}>
-          {(id) => (
-            <CampoTexto
-              id={id}
-              value={marcaComum}
-              mixed={marcaMixed}
-              onCommit={patchMarcas}
-            />
-          )}
-        </LinhaCampo>
-        <Botao variante="small" onClick={numerar} title={t('str_btn_numerar_marcas')}>
-          {t('str_btn_numerar_marcas')}
-        </Botao>
-      </div>
-      <LinhaCampo rotulo={t('arm_elem_toggle')}>
-        {() => (
-          <Segmentado<'tipo' | 'propria'>
-            value={modo}
-            ariaLabel={t('arm_elem_toggle')}
-            opcoes={[
-              { valor: 'tipo', rotulo: t('arm_elem_usar_tipo') },
-              { valor: 'propria', rotulo: t('arm_elem_propria') },
-            ]}
-            onChange={(v) => (v === 'tipo' ? usarTipo() : usarPropria())}
-          />
-        )}
-      </LinhaCampo>
-      <Dica>{modo === 'tipo' ? t('arm_elem_dica_tipo') : t('arm_elem_dica_propria')}</Dica>
-      <div className="arm-el-acoes">
-        <Botao variante="small" onClick={copiarDoTipo}>{t('arm_elem_copiar_tipo')}</Botao>
-        <Botao variante="small" onClick={aplicarAMesmoTipo}>{t('arm_elem_aplicar_tipo')}</Botao>
-      </div>
-      <div className="arm-el-origem">
-        <LinhaCampo rotulo={t('arm_elem_origem')} id={`${baseId}-origem`}>
-          {(id) =>
-            opcoes.length === 0 ? (
-              <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
-            ) : (
-              <Lista
+    <div className="arm-el">
+      <Secao titulo={t('arm_titulo')} recolhivel estadoId="armadura-elemento">
+        <div className="arm-el-cab">
+          <LinhaCampo rotulo={t('str_fld_marca')} id={`${baseId}-marca`}>
+            {(id) => (
+              <CampoTexto
                 id={id}
-                value={origemAtual}
-                opcoes={opcoes.map((o) => ({ valor: o.valor, rotulo: o.rotulo }))}
-                onChange={setOrigemSel}
+                value={marcaComum}
+                mixed={marcaMixed}
+                onCommit={patchMarcas}
               />
-            )
-          }
-        </LinhaCampo>
-        {opcoes.length > 0 && (
-          <Botao variante="small" onClick={copiarDeOutro}>{t('arm_elem_copiar_outro')}</Botao>
-        )}
-      </div>
-      {modo === 'propria' && (
-        <LinhaCampo rotulo={t('arm_elem_recobrimento')} id={`${baseId}-rec`}>
-          {(id) => (
-            <CampoNumero
-              id={id}
-              value={recProprio}
-              decimals={0}
-              unit="mm"
-              min={10}
-              max={100}
-              placeholder={String(recTipoNum ?? ARMADURA_PADROES.recobrimentoMm)}
-              onCommit={mudarRecobrimento}
-              onClear={limparRecobrimento}
-            />
+            )}
+          </LinhaCampo>
+          <Botao variante="small" onClick={numerar} title={t('str_btn_numerar_marcas')}>
+            {t('str_btn_numerar_marcas')}
+          </Botao>
+        </div>
+        <LinhaCampo rotulo={t('arm_elem_toggle')}>
+          {() => (
+            <div className="arm-el-modo">
+              <Segmentado<'tipo' | 'propria'>
+                value={modo}
+                ariaLabel={t('arm_elem_toggle')}
+                opcoes={[
+                  { valor: 'tipo', rotulo: t('arm_elem_usar_tipo_curto'), titulo: t('arm_elem_usar_tipo') },
+                  { valor: 'propria', rotulo: t('arm_elem_propria_curta'), titulo: t('arm_elem_propria') },
+                ]}
+                onChange={(v) => (v === 'tipo' ? usarTipo() : usarPropria())}
+              />
+            </div>
           )}
         </LinhaCampo>
-      )}
-      {erro && <Aviso nivel="erro">{erro}</Aviso>}
-      <SecaoArmadura
-        tipo={tipo}
-        regras={regrasExibidas}
-        onChange={mudarRegras}
-        disabled={modo === 'tipo'}
-        idPrefix={`${baseId}-arm`}
-        geometria={geometria}
-        formaSapata={formaSapata}
-        niveis={niveis}
-        semTitulo
-      />
-    </Secao>
+        <Dica>{modo === 'tipo' ? t('arm_elem_dica_tipo') : t('arm_elem_dica_propria')}</Dica>
+        <div className="arm-el-acoes">
+          <Botao variante="small" onClick={copiarDoTipo}>{t('arm_elem_copiar_tipo')}</Botao>
+          <Botao variante="small" onClick={aplicarAMesmoTipo}>{t('arm_elem_aplicar_tipo')}</Botao>
+        </div>
+        <div className="arm-el-origem">
+          <LinhaCampo rotulo={t('arm_elem_origem')} id={`${baseId}-origem`}>
+            {(id) =>
+              opcoes.length === 0 ? (
+                <span className="arm-el-vazio">{t('arm_elem_sem_outro')}</span>
+              ) : (
+                <Lista
+                  id={id}
+                  value={origemAtual}
+                  opcoes={opcoes.map((o) => ({ valor: o.valor, rotulo: o.rotulo }))}
+                  onChange={setOrigemSel}
+                />
+              )
+            }
+          </LinhaCampo>
+          {opcoes.length > 0 && (
+            <Botao variante="small" onClick={copiarDeOutro}>{t('arm_elem_copiar_outro')}</Botao>
+          )}
+        </div>
+        {modo === 'propria' && (
+          <LinhaCampo rotulo={t('arm_elem_recobrimento')} id={`${baseId}-rec`}>
+            {(id) => (
+              <CampoNumero
+                id={id}
+                value={recProprio}
+                decimals={0}
+                unit="mm"
+                min={10}
+                max={100}
+                placeholder={String(recTipoNum ?? ARMADURA_PADROES.recobrimentoMm)}
+                onCommit={mudarRecobrimento}
+                onClear={limparRecobrimento}
+              />
+            )}
+          </LinhaCampo>
+        )}
+        {erro && <Aviso nivel="erro">{erro}</Aviso>}
+        <SecaoArmadura
+          tipo={tipo}
+          regras={regrasExibidas}
+          onChange={mudarRegras}
+          disabled={modo === 'tipo'}
+          idPrefix={`${baseId}-arm`}
+          geometria={geometria}
+          formaSapata={formaSapata}
+          niveis={niveis}
+          semTitulo
+        />
+      </Secao>
+    </div>
   );
 }

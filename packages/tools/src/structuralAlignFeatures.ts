@@ -5,10 +5,13 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingPolygon,
+  pilePolygon,
   type Beam,
   type Column,
   type Footing,
+  type Pile,
   type Id,
   type Project,
 } from '@hestia/model';
@@ -179,6 +182,60 @@ export function buildBeamFeatures(
     }
   }
 
+  return out;
+}
+
+/** Feições alinháveis de uma estaca isolada: eixos ortogonais e as faces do fuste. */
+export function buildPileFeatures(
+  p: Project,
+  pl: Pile,
+  at: Vec2,
+  mpp: number,
+  hidden?: ReadonlySet<Id>,
+  lang: Lang = 'pt',
+): AlignFeature[] {
+  if (hidden?.has(pl.id)) return [];
+  const tol = TOL_PX * mpp;
+  const out: AlignFeature[] = [];
+  const type = findPileType(p, pl.typeId);
+  for (const [i, dir] of [{ x: 1, y: 0 }, { x: 0, y: 1 }].entries()) {
+    const span = type.radiusM + tol;
+    const dLine = segmentDistance(at, add(pl.at, mul(dir, -span)), add(pl.at, mul(dir, span)));
+    if (dLine <= tol) {
+      out.push(
+        makeFeature(
+          `${pl.id}:eixo:${i + 1}`,
+          'eixoSapata',
+          translate(lang, 'tl_af_pile_axis') || 'eixo da estaca',
+          pl.id,
+          line(pl.at, dir),
+          { policy: 'transladar', target: 'estaca', id: pl.id },
+          dLine,
+        ),
+      );
+    }
+  }
+  const poly = pilePolygon(pl, type, 16);
+  for (let i = 0; i < poly.length; i++) {
+    const v0 = poly[i]!;
+    const v1 = poly[(i + 1) % poly.length]!;
+    if (degenerate(v0, v1)) continue;
+    const dSeg = segmentDistance(at, v0, v1);
+    if (dSeg <= tol) {
+      out.push(
+        makeFeature(
+          `${pl.id}:face:${i}`,
+          'faceSapata',
+          translate(lang, 'tl_af_pile_face') || 'face da estaca',
+          pl.id,
+          line(v0, sub(v1, v0)),
+          { policy: 'transladar', target: 'estaca', id: pl.id },
+          dSeg,
+          { a: v0, b: v1 },
+        ),
+      );
+    }
+  }
   return out;
 }
 

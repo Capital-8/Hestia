@@ -1,3 +1,4 @@
+/* eslint-disable max-lines -- pontos de apoio/e captura de escada, rampa e estruturais no mesmo módulo. */
 /**
  * Pontos de apoio em planta de escada, rampa, guarda-corpo e lote: a UMA fonte dos pontos que a captura (snap) oferece e a que as
  * cotas associativas se prendem (`DimensionElementRef` com `feature: 'part'`). É a mesma geometria que a planta desenha.
@@ -31,12 +32,15 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingPolygon,
+  pilePolygon,
   type Beam,
   type Brise,
   type Column,
   type Element,
   type Footing,
+  type Pile,
   type GuardaCorpo,
   type Lot,
   type Mass,
@@ -470,6 +474,14 @@ export function apoioDaSapata(p: Project, el: Footing): ApoioDoElemento {
   return m.fim();
 }
 
+export function apoioDaEstaca(p: Project, el: Pile): ApoioDoElemento {
+  const m = new Montador();
+  const type = findPileType(p, el.typeId);
+  m.anel('pile', pilePolygon(el, type), true, true);
+  m.ponto('pile.c', el.at, 'center');
+  return m.fim();
+}
+
 /** Apoio da massa por elemento: o anel cortado muda só quando o kernel devolve outras linhas (o serviço memoriza por parâmetros). */
 const massas = new WeakMap<Mass, { linhas: readonly LinhaPlantaMassaProjeto[] | null; apoio: ApoioDoElemento }>();
 
@@ -509,7 +521,7 @@ const porProjeto = new WeakMap<Project, Map<string, ApoioDoElemento | null>>();
  * elemento não é um deles ou não tem geometria resolvida (escada com topo abaixo da base, croqui inválido); a captura então cai no croqui, como antes.
  */
 export function apoioDoElemento(p: Project, el: Element | undefined): ApoioDoElemento | null {
-  if (!el || (el.kind !== 'stair' && el.kind !== 'ramp' && el.kind !== 'railing' && el.kind !== 'brise' && el.kind !== 'column' && el.kind !== 'beam' && el.kind !== 'footing' && el.kind !== 'mass' && el.kind !== 'lot' && el.kind !== 'terrain' && el.kind !== 'terrainRegion')) return null;
+  if (!el || (el.kind !== 'stair' && el.kind !== 'ramp' && el.kind !== 'railing' && el.kind !== 'brise' && el.kind !== 'column' && el.kind !== 'beam' && el.kind !== 'footing' && el.kind !== 'pile' && el.kind !== 'mass' && el.kind !== 'lot' && el.kind !== 'terrain' && el.kind !== 'terrainRegion')) return null;
   if (el.kind === 'mass') return apoioDaMassa(p, el);
   if (el.kind === 'lot') return apoioDoLote(el);
   if (el.kind === 'terrain') return ServicoTerreno.temTerreno(p) ? apoioDoTerreno(p, el) : null;
@@ -529,6 +541,7 @@ export function apoioDoElemento(p: Project, el: Element | undefined): ApoioDoEle
   else if (el.kind === 'column') apoio = apoioDoPilar(p, el);
   else if (el.kind === 'beam') apoio = apoioDaViga(p, el);
   else if (el.kind === 'footing') apoio = apoioDaSapata(p, el);
+  else if (el.kind === 'pile') apoio = apoioDaEstaca(p, el);
   mapa.set(el.id, apoio);
   return apoio;
 }

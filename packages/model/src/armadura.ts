@@ -38,9 +38,11 @@ import {
   footingPolygon,
   footingSectionAtZ,
   footingShapeDims,
+  pileElevationSpan,
   type Footing,
   type FootingPilePlacement,
   type FootingType,
+  type Pile,
   type PileType,
 } from './footing.ts';
 import {
@@ -560,7 +562,7 @@ export interface ArmaduraGerada {
   avisos: string[];
 }
 
-export type ArmaduraTipo = ColumnType | BeamType | FootingType | WallType | SlabType | FloorType;
+export type ArmaduraTipo = ColumnType | BeamType | FootingType | PileType | WallType | SlabType | FloorType;
 
 /** Campos de ferragem aceitos na instância de um elemento estrutural (aditivos, opcionais). */
 export interface ArmaduraElemento {
@@ -4466,32 +4468,37 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
   }
 }
 
-/** Gera a armadura de uma estaca (fuste circular; gaiola de armadura circular ou quadrada) dentro de um bloco. */
-function generatePileArmor(
-  project: Project,
-  e: Footing,
-  type: FootingType,
-  pile: FootingPilePlacement,
-  pileIndex: number,
+interface PileArmorGeom {
+  zPileBot: number;
+  zBlockTop: number;
+  zBlockBottom: number;
+  thickness: number;
+  abaixo: number;
+  penetracao: number;
+}
+
+/** Núcleo comum da armadura de estaca (bloco sob estaca e estaca isolada): fuste circular e gaiola circular ou quadrada. */
+function generatePileArmorCore(
+  e: { id: string },
+  centroPilha: string,
+  center: Vec2,
+  pileType: PileType,
+  geom: PileArmorGeom,
   sink: Sink,
 ): void {
-  const pileType: PileType = findPileType(project, pile.pileTypeId);
   const radius = pileType.radiusM;
-  const penetracao = pile.penetracaoM;
-  const abaixo = pile.trechoAbaixoM;
-  const span = footingElevationSpan(project, e, type);
-  if (!(radius > 0) || !(abaixo > 0) || !(penetracao >= 0) || penetracao > span.thickness + 1e-9) {
-    sink.avisos.push(`Elemento ${e.id}: estaca ${pileIndex + 1} com geometria inválida (raio/penetração/trecho abaixo); armadura ignorada.`);
+  const penetracao = geom.penetracao;
+  const abaixo = geom.abaixo;
+  if (!(radius > 0) || !(abaixo > 0) || !(penetracao >= 0) || penetracao > geom.thickness + 1e-9) {
+    sink.avisos.push(`Elemento ${e.id} (${centroPilha}): geometria inválida (raio/penetração/trecho abaixo); armadura ignorada.`);
     return;
   }
   const regras = pileType.armadura ?? [];
   if (regras.length === 0) return;
   const indicesLongPilha = regras.map((r, i) => (r.papel === 'longitudinal' ? i : -1)).filter((i) => i >= 0);
   const planoLongPilha = planejarCamadasLongitudinais(regras, indicesLongPilha, () => ['estaca']);
-  const center = footingPileWorld(e, pile);
-  const zPileBot = span.z0 - abaixo;
-  const zBlockTop = span.z1;
-  const centroPilha = `estaca ${pileIndex + 1}`;
+  const zPileBot = geom.zPileBot;
+  const zBlockTop = geom.zBlockTop;
   const coverOf = (r: ArmaduraDef): number =>
     (r.recobrimentoMm ?? pileType.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm) / 1000;
   let estD = 0;
@@ -4537,7 +4544,7 @@ function generatePileArmor(
       const zTopMax = zBlockTop - cover - rad;
       let zTop = zTopMax;
       if (regra.estacaAlturaM !== undefined) {
-        const alvo = span.z0 + Math.max(0, regra.estacaAlturaM);
+        const alvo = geom.zBlockBottom + Math.max(0, regra.estacaAlturaM);
         if (alvo > zTopMax + 1e-9) {
           const av = `Elemento ${e.id} (${centroPilha}): altura personalizada da estaca (${regra.estacaAlturaM} m) limitada ao topo do bloco descontado o recobrimento.`;
           if (!sink.avisos.includes(av)) sink.avisos.push(av);
@@ -4671,7 +4678,7 @@ function generatePileArmor(
       }
     } else if (regra.papel === 'estribo') {
       const zLoEst = zPileBot + cover + rad;
-      const zHiEst = span.z0 - cover - rad;
+      const zHiEst = geom.zBlockBottom - cover - rad;
       if (!(zHiEst >= zLoEst - 1e-9)) {
         sink.avisos.push(`Elemento ${e.id} (${centroPilha}): trecho abaixo do bloco insuficiente para estribo Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
@@ -4714,6 +4721,54 @@ function generatePileArmor(
   }
 }
 
+/** Gera a armadura de uma estaca (fuste circular; gaiola de armadura circular ou quadrada) dentro de um bloco. */
+function generatePileArmor(
+  project: Project,
+  e: Footing,
+  type: FootingType,
+  pile: FootingPilePlacement,
+  pileIndex: number,
+  sink: Sink,
+): void {
+  const pileType = findPileType(project, pile.pileTypeId);
+  const span = footingElevationSpan(project, e, type);
+  generatePileArmorCore(
+    e,
+    `estaca ${pileIndex + 1}`,
+    footingPileWorld(e, pile),
+    pileType,
+    {
+      zPileBot: span.z0 - pile.trechoAbaixoM,
+      zBlockTop: span.z1,
+      zBlockBottom: span.z0,
+      thickness: span.thickness,
+      abaixo: pile.trechoAbaixoM,
+      penetracao: pile.penetracaoM,
+    },
+    sink,
+  );
+}
+
+/** Gera a armadura de uma estaca isolada (fuste circular, do topo à ponta). */
+function generateStandalonePileArmor(project: Project, e: Pile, pileType: PileType, sink: Sink): void {
+  const span = pileElevationSpan(project, e);
+  generatePileArmorCore(
+    e,
+    'estaca',
+    e.at,
+    pileType,
+    {
+      zPileBot: span.z0,
+      zBlockTop: span.z1,
+      zBlockBottom: span.z1,
+      thickness: span.length,
+      abaixo: span.length,
+      penetracao: 0,
+    },
+    sink,
+  );
+}
+
 // ---------------------------------------------------------------------------------------------------------------------
 // API principal
 // ---------------------------------------------------------------------------------------------------------------------
@@ -4726,6 +4781,8 @@ function resolveTipo(project: Project, element: Element): ArmaduraTipo | undefin
       return project.beamTypes?.[element.typeId];
     case 'footing':
       return project.footingTypes?.[element.typeId];
+    case 'pile':
+      return project.pileTypes?.[element.typeId] ?? findPileType(project, element.typeId);
     case 'wall':
       return project.wallTypes[element.typeId];
     case 'slab':
@@ -4826,6 +4883,9 @@ export function gerarArmaduraEstrutural(
       case 'footing':
         generateFooting(project, element, resolved as FootingType, regras, sink);
         break;
+      case 'pile':
+        generateStandalonePileArmor(project, element, resolved as PileType, sink);
+        break;
       default:
         sink.avisos.push(`Elemento ${id}: tipo "${String((element as { kind?: unknown }).kind)}" não suporta armadura.`);
     }
@@ -4849,6 +4909,7 @@ export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
     else if (isSlab(e)) tipo = project.slabTypes[e.typeId];
     else if (isFloor(e)) tipo = project.floorTypes[e.typeId];
     else if (e.kind === 'footing') tipo = project.footingTypes?.[e.typeId];
+    else if (e.kind === 'pile') tipo = project.pileTypes?.[e.typeId] ?? findPileType(project, e.typeId);
     else continue;
     if (!tipo) continue;
     const regrasEfetivas = armaduraEfetiva(e as ArmaduraElemento, tipo);

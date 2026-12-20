@@ -56,6 +56,7 @@ import { ColumnTool } from './columnTool.ts';
 import { PlantaTool, PincelTool, TrepadeiraTool } from './vegetacaoTool.ts';
 import { BeamTool } from './beamTool.ts';
 import { FootingTool } from './footingTool.ts';
+import { PileTool } from './pileTool.ts';
 import { MassTool } from './massTool.ts';
 import { ComponentTool } from './componentTool.ts';
 import { FurnitureTool } from './furnitureTool.ts';
@@ -68,10 +69,10 @@ import { InterruptorTool } from './interruptorTool.ts';
 import { GradeAmbienteTool } from './gradeAmbienteTool.ts';
 import { RotaFugaTool } from './rotaFugaTool.ts';
 
-export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'pool' | 'poolContour' | 'railing' | 'brise' | 'planta' | 'pincel' | 'trepadeira' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'openingFace' | 'openingShaft' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
+export type ToolId = 'select' | 'wall' | 'component' | 'tubo' | 'eletroduto' | 'furniture' | 'floor' | 'slab' | 'ceiling' | 'slope' | 'door' | 'window' | 'curtainDoor' | 'curtainWindow' | 'curtainGridLine' | 'move' | 'copy' | 'rotate' | 'mirror' | 'array' | 'offset' | 'parallel' | 'trim' | 'align' | 'joins' | 'split' | 'measure' | 'level' | 'section' | 'rehost' | 'roof' | 'roofarrow' | 'roofextrusion' | 'attachroof' | 'detachroof' | 'detachall' | 'stair' | 'stairrun' | 'ramp' | 'pool' | 'poolContour' | 'railing' | 'brise' | 'planta' | 'pincel' | 'trepadeira' | 'dimension' | 'angularDimension' | 'spotElevation' | 'spotCoordinate' | 'northArrow' | 'defineNorth' | 'revisionCloud' | 'grid' | 'text' | 'room' | 'roomsep' | 'openingFace' | 'openingShaft' | 'detailLine' | 'filledRegion' | 'tag' | 'perimeter' | 'paste' | 'column' | 'beam' | 'footing' | 'pile' | 'mass' | 'plugin' | 'terrain' | 'terrainEdit' | 'terrainLabel' | 'terrainSpot' | 'terrainRegion' | 'lot' | 'ligar' | 'pecaLinha' | 'bandeja' | 'interruptor' | 'gradeAmbiente' | 'rotaFuga';
 
 export const TOOL_GROUPS: Array<{ title: string; tools: ToolId[] }> = [
-  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'pool', 'poolContour', 'railing', 'brise', 'planta', 'pincel', 'trepadeira', 'room', 'openingFace', 'openingShaft'] },
+  { title: 'Construir', tools: ['wall', 'component', 'tubo', 'eletroduto', 'ligar', 'pecaLinha', 'bandeja', 'interruptor', 'gradeAmbiente', 'rotaFuga', 'column', 'beam', 'footing', 'pile', 'door', 'window', 'curtainDoor', 'curtainWindow', 'curtainGridLine', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'stairrun', 'ramp', 'pool', 'poolContour', 'railing', 'brise', 'planta', 'pincel', 'trepadeira', 'room', 'openingFace', 'openingShaft'] },
   { title: 'Modificar', tools: ['move', 'copy', 'rotate', 'mirror', 'array', 'offset', 'parallel', 'trim', 'align', 'joins', 'split', 'rehost', 'slope', 'attachroof', 'detachroof', 'detachall'] },
   { title: 'Anotar', tools: ['level', 'dimension', 'angularDimension', 'spotElevation', 'spotCoordinate', 'text', 'detailLine', 'filledRegion', 'revisionCloud', 'tag', 'northArrow'] },
   { title: 'Medir', tools: ['measure'] },
@@ -244,6 +245,8 @@ export function createTool(id: ToolId, env: ToolEnv, perimeterTarget: SketchTarg
       return new BeamTool(env);
     case 'footing':
       return new FootingTool(env);
+    case 'pile':
+      return new PileTool(env);
     case 'spotElevation':
       return new SpotElevationTool(env);
     case 'spotCoordinate':
@@ -340,6 +343,7 @@ export const TOOL_LABEL: Record<ToolId, string> = {
   column: 'Pilar',
   beam: 'Viga',
   footing: 'Sapata',
+  pile: 'Estaca',
   mass: 'Massa',
 };
 

@@ -27,6 +27,7 @@ export interface PasteIds {
   columns: Id[];
   beams: Id[];
   footings: Id[];
+  piles: Id[];
   /** Guarda-corpos colados (fora do vínculo de andar-tipo, decisão 0055 §11). */
   railings: Id[];
   /** Brises colados. */

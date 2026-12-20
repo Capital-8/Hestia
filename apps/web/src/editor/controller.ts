@@ -1147,6 +1147,7 @@ export class Editor {
         || this.tool.id === 'column'
         || this.tool.id === 'beam'
         || this.tool.id === 'footing'
+        || this.tool.id === 'pile'
         || this.tool.id === 'component'
         || this.tool.id === 'furniture'
         || this.tool.id === 'pecaLinha'

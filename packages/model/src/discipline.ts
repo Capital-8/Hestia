@@ -65,6 +65,7 @@ export const DISCIPLINE_OF_KIND: Record<Element['kind'], ElementDiscipline> = {
   column: 'estrutura',
   beam: 'estrutura',
   footing: 'estrutura',
+  pile: 'estrutura',
   slab: 'estrutura',
   // geral (ADR §1.2; anotações também são `geral`, mas não são elementos da união)
   cad: 'geral',

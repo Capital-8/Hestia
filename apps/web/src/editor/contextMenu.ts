@@ -122,7 +122,7 @@ const TEXTOS = {
 type Chave = keyof typeof TEXTOS;
 
 /** Tipos de elemento que têm ferramenta de criação (Criar semelhante e Selecionar todas as instâncias). */
-const TIPOS_COM_FERRAMENTA = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'column', 'beam', 'footing']);
+const TIPOS_COM_FERRAMENTA = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'column', 'beam', 'footing', 'pile']);
 /** Tipos que o menu mostra mas o Hestia ainda não cria por "semelhante" (Escada, Rampa e Ambiente). */
 const TIPOS_EM_BREVE = new Set(['stair', 'ramp', 'room']);
 

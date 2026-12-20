@@ -4,6 +4,8 @@ import {
   ehEsquadriaDeCortina,
   embutirNaCortina,
   footingTypeMap,
+  pileTypeMap,
+  type ColumnType,
   type DimensionStyle,
   type LineStyle,
   type OpeningType,
@@ -81,6 +83,25 @@ export function footingOptions(p: Project, lang: Lang = useI18n.getState().lang)
     family: familyName('footing', lang),
     subject: { kind: 'footing', type: t },
   }));
+}
+
+export function pileOptions(p: Project, lang: Lang = useI18n.getState().lang): TypeOption[] {
+  return Object.values(pileTypeMap(p)).map((t) => {
+    const asColumn: ColumnType = {
+      id: t.id,
+      name: t.name,
+      code: t.code,
+      description: t.description ?? '',
+      shape: 'round',
+      width: t.radiusM * 2,
+      depth: t.radiusM * 2,
+      materialId: t.materialId,
+      cost: t.cost ?? 0,
+      ...(t.armadura ? { armadura: t.armadura } : {}),
+      ...(t.recobrimentoMm !== undefined ? { recobrimentoMm: t.recobrimentoMm } : {}),
+    };
+    return { id: t.id, name: t.name, code: t.code, family: familyName('pile', lang), subject: { kind: 'column' as const, type: asColumn } };
+  });
 }
 
 /** Tipos de piscina: cada tipo é uma família de piscina com medidas e revestimentos próprios. */

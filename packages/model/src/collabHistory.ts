@@ -33,6 +33,7 @@ const TYPE_KEYS = new Set([
   'columnTypes',
   'beamTypes',
   'footingTypes',
+  'pileTypes',
   'gridTypes',
 ]);
 

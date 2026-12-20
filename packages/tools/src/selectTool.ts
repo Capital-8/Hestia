@@ -11,7 +11,7 @@ import { resolveAngularDimension } from '@hestia/engine';
 import { contornoDoVaoNaPlanta, cotaDeCorteCortina, esquadriaNoPontoDaPlanta, esquadriasDentroDaCaixa, proximoSubelemento, sNaParede, subelementoEmPonto, vaoDaEsquadria, type ParedeSubelementos } from '@hestia/engine';
 import { ToolBase, viewPlanId } from './base.ts';
 import { ghostBands, ghostViews, moveWalls, selectedMovables, selectedOpenings, selectedViews, slideOpenings, transformViews } from './edit.ts';
-import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, columnIdsInBox, beamIdsInBox, footingIdsInBox } from './pick.ts';
+import { componentAt, furnitureAt, componentIdsInBox, genericAt, idsInBox, pickAt, cadAt, cadIdsInBox, pickColumnAt, pickBeamAt, pickFootingAt, pickPileAt, columnIdsInBox, beamIdsInBox, footingIdsInBox, pileIdsInBox } from './pick.ts';
 import { pickRailingAt, railingPolylines } from './railingPick.ts';
 import { pickBriseAt, briseIdsInBox } from './brisePick.ts';
 import { pickVegetacaoAt, vegetacaoIdsInBox } from './vegetacaoPick.ts';
@@ -74,7 +74,7 @@ type Mode = 'idle' | 'pending' | 'window' | 'grip' | 'dragwait' | 'moving' | 'op
 /** Elemento sob o cursor: parede, abertura ou piso. */
 interface AnyHit {
   id: Id;
-  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'vegetacao' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing';
+  kind: 'wall' | 'door' | 'window' | 'floor' | 'slab' | 'ceiling' | 'roof' | 'stair' | 'ramp' | 'railing' | 'brise' | 'vegetacao' | 'mass' | 'terrain' | 'lot' | 'generic' | 'component' | 'roomSeparator' | 'room' | 'annotation' | 'view' | 'grid' | 'column' | 'beam' | 'footing' | 'pile';
 }
 
 const fmtLen = (u: ResolvedUnits, m: number): string => formatQuantity(u, 'length', m);
@@ -107,7 +107,7 @@ function expandirConjuntos(p: Project, ids: readonly Id[]): Id[] {
  * Categorias de modelo: na planta de área elas só se selecionam (clique e janela). Arrasto, alças e fantasmas de mover
  * são de edição, e a planta de área é vista de análise/anotação. Anotação, vista e separador de ambiente não são modelo.
  */
-const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'vegetacao', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing']);
+const MODELO = new Set<AnyHit['kind']>(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'ramp', 'railing', 'brise', 'vegetacao', 'mass', 'terrain', 'lot', 'generic', 'component', 'room', 'grid', 'column', 'beam', 'footing', 'pile']);
 const ehModelo = (kind: AnyHit['kind']): boolean => MODELO.has(kind);
 
 export class SelectTool extends ToolBase {
@@ -358,6 +358,8 @@ export class SelectTool extends ToolBase {
     if (rf) return { id: rf, kind: 'roof' };
     const ft = pickFootingAt(vp, lv, at, mpp);
     if (ft) return { id: ft, kind: 'footing' };
+    const pl = pickPileAt(vp, lv, at, mpp);
+    if (pl) return { id: pl, kind: 'pile' };
     // Objeto importado (viga, pilar, mobiliário...): contorno em planta; abaixo de piso/laje/telhado e acima de ambiente.
     const gn = genericAt(vp, lv, at, mpp, vista);
     if (gn) return { id: gn, kind: 'generic' };
@@ -975,6 +977,7 @@ export class SelectTool extends ToolBase {
           ...columnIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...beamIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...footingIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
+          ...pileIdsInBox(vp, this.env.levelId(), this.downPt, p.raw),
           ...briseIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
           ...vegetacaoIdsInBox(vp, this.env.levelId(), this.downPt, p.raw, hidden),
           ...componentIdsInBox(pr, this.env.levelId(), this.downPt, p.raw, vista),

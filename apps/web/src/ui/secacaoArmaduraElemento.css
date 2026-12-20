@@ -1,10 +1,32 @@
 /* Seção de armadura do elemento nas propriedades: marca, cópia entre elementos e editor reutilizado. Só tokens do tema. */
+.arm-el {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+  container-type: inline-size;
+}
+
+.arm-el .kit-linha {
+  min-width: 0;
+}
+
 .arm-el-cab,
 .arm-el-origem {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 6px;
   align-items: end;
+  min-width: 0;
+}
+
+.arm-el-cab .kit-linha,
+.arm-el-origem .kit-linha {
+  min-width: 0;
+}
+
+.arm-el-modo {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .arm-el-acoes {
@@ -14,6 +36,13 @@
   margin: 4px 0 6px;
 }
 
+.arm-el .btn {
+  white-space: normal;
+  line-height: 1.2;
+  height: auto;
+  min-height: 22px;
+}
+
 .arm-el-origem {
   margin-bottom: 6px;
 }
@@ -21,6 +50,7 @@
 .arm-el-vazio {
   color: var(--fg-soft);
   font-size: 11.5px;
+  overflow-wrap: anywhere;
 }
 
 .arm-sem-secao {
@@ -28,4 +58,72 @@
   flex-direction: column;
   gap: 5px;
   min-width: 0;
+  max-width: 100%;
+}
+
+/* A seção também aparece nos diálogos de tipo: o mesmo contêiner responde à largura real do painel, não à da janela. */
+.arm-sem-secao,
+.arm-el {
+  container-type: inline-size;
+}
+
+@container (max-width: 520px) {
+  .arm-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arm-previa-col {
+    position: static;
+  }
+  .arm-previa-quadro {
+    max-width: 220px;
+  }
+  .arm-el-cab,
+  .arm-el-origem {
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .arm-el .kit-linha {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 3px;
+  }
+  .arm-el .kit-linha-msg {
+    grid-column: 1;
+  }
+  .arm-el-modo .kit-seg {
+    display: flex;
+    flex-wrap: wrap;
+    width: 100%;
+  }
+  .arm-el-modo .kit-seg-op {
+    flex: 1 1 100%;
+    justify-content: center;
+    white-space: normal;
+    line-height: 1.2;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    text-align: center;
+  }
+  .arm-el-modo .kit-seg-op:last-child {
+    border-bottom: 0;
+  }
+  .arm-el-cab .btn,
+  .arm-el-origem .btn {
+    width: 100%;
+  }
+  .arm-el-acoes {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .arm-el-acoes .btn {
+    width: 100%;
+  }
+  .arm-campos {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .arm-largo {
+    grid-column: auto;
+  }
+  .arm-presets {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
 }

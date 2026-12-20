@@ -521,6 +521,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Excluir tipo de viga';
     case 'addFooting':
       return 'Criar sapata';
+    case 'addPile':
+      return 'Criar estaca';
     case 'upsertFootingType':
       return 'Editar tipo de sapata';
     case 'deleteFootingType':

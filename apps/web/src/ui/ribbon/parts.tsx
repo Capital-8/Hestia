@@ -7,11 +7,11 @@ import { useUi, type ViewKind } from '../../editor/state.ts';
 import { useArmadurasVisiveis } from '../../editor/armadurasVisiveis.ts';
 import { runPluginCommand } from '../../plugins/registry.ts';
 import { Icon } from '../Icon.tsx';
-import { ACTIONS, type RibbonCtx } from './actions.ts';
+import { ACTIONS, type ActionDef, type RibbonCtx } from './actions.ts';
 import { estadoNoEsboco } from './perimeterFace.ts';
 import { FERRAMENTAS_SO_CORTINA, temParedeCortina } from './paredeCortina.ts';
 import { toolDisabledOnSheet } from './sheetTools.ts';
-import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size } from './model.ts';
+import { t as t2, txt, type RibbonItem, type RibbonPanel, type Size, type Txt } from './model.ts';
 import { iconeDaDisciplina } from '../../editor/iconeDaDisciplina.ts';
 import { rotuloDaDisciplina } from '../../editor/planViewActions.ts';
 import { abrirPlantaDaDisciplina } from './plantaDaDisciplina.ts';
@@ -55,6 +55,11 @@ function useFace(entry: RibbonItem, ctx: RibbonCtx, lang: Lang): Face {
  * Rótulo, tooltip, estado e clique de um item fora do modo de perímetro (ou sem regra própria dele). Com a prancha aberta,
  * a ferramenta que não age sobre ela fica desabilitada e o tooltip diz o motivo (decisão 0039).
  */
+/** Rótulo efetivo de uma ação na faixa: alterna para `labelOn` quando o estado está ligado. */
+export function rotuloAcaoDaFaixa(itemLabel: Txt | undefined, def: Pick<ActionDef, 'label' | 'labelOn'>, on: boolean, lang: Lang): string {
+  return txt(on && def.labelOn ? def.labelOn : (itemLabel ?? def.label), lang);
+}
+
 function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, active: boolean, sc: string | undefined): Face {
   switch (item.kind) {
     case 'tool': {
@@ -95,7 +100,7 @@ function faceBase(item: RibbonItem, ctx: RibbonCtx, lang: Lang, view: ViewKind, 
     case 'action': {
       const def = ACTIONS[item.action];
       const on = def.pressed?.(ctx) ?? false;
-      const label = txt(item.label ?? (on && def.labelOn ? def.labelOn : def.label), lang);
+      const label = rotuloAcaoDaFaixa(item.label, def, on, lang);
       const why = def.disabled?.(ctx) || false;
       const hint = def.hint ? `\n${txt(def.hint, lang)}` : '';
       const atalho = def.shortcut ? sc : def.keys;

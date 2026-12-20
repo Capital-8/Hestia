@@ -183,7 +183,7 @@ describe('paridade da faixa: rótulos, atalhos e composição', () => {
     expect(pt(ACTIONS.editPerimeter.label)).toBe('Editar perímetro');
   });
 
-  it('a composição por área mantém exatamente as 193 ações (nenhuma some nem duplica)', () => {
+  it('a composição por área mantém exatamente as 195 ações (nenhuma some nem duplica)', () => {
     expect(Object.keys(ACTIONS).sort()).toEqual([...IDS_DA_FAIXA, ...IDS_MEP029_FRENTE_D].sort());
     for (const [id, def] of Object.entries(ACTIONS)) {
       expect(def.label, id).toBeTruthy();
@@ -243,7 +243,7 @@ const IDS_DA_FAIXA = [
   'terrenoPontos', 'terrenoCurvas', 'regiaoSubdivisao', 'regiaoPlataforma', 'regiaoPlataformaElemento',
   'regiaoNivelada', 'loteDesenhar', 'lotePorTabela', 'indicesLote', 'importTerreno', 'editTerreno',
   'localizacao', 'corteAterro', 'mapaCorteAterro',
-  'schedColumns', 'schedBeams', 'schedFootings', 'column', 'beam', 'footing',
+  'schedColumns', 'schedBeams', 'schedFootings', 'column', 'beam', 'footing', 'bloco', 'estaca',
   'structuralEditType', 'structuralRotate90', 'footingAtColumns', 'paintFace3d', 'openFaceStudio',
   'collabSession', 'collabShare', 'collabJoin', 'collabPeers', 'collabSync', 'collabActivity', 'collabWorksets',
 ] as const;

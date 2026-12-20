@@ -1,6 +1,7 @@
 import { useState, type ReactElement } from 'react';
 import {
   DEFAULT_PILE_TYPES,
+  ESTACA_PENETRACAO_PADRAO_M,
   findPileType,
   footingTypeMap,
   newId,
@@ -140,7 +141,7 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
               pileTypeId: firstTypeId,
               x: 0,
               y: 0,
-              penetracaoM: 0.08,
+              penetracaoM: ESTACA_PENETRACAO_PADRAO_M,
               trechoAbaixoM: 4,
             },
           ],

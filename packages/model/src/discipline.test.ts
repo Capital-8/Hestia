@@ -39,6 +39,7 @@ const ESPERADO_POR_KIND: Record<Element['kind'], 'arquitetura' | 'estrutura' | '
   column: 'estrutura',
   beam: 'estrutura',
   footing: 'estrutura',
+  pile: 'estrutura',
   slab: 'estrutura',
   terrain: 'arquitetura',
   terrainRegion: 'arquitetura',

@@ -9,7 +9,9 @@ import {
   findBeamType,
   findColumnType,
   findFootingType,
+  findPileType,
   footingPolygon,
+  pilePolygon,
   furnitureBounds,
   isOpening,
   isRamp,
@@ -123,6 +125,7 @@ const COLETORES: Coletores = {
   espalhamento: { entra: true, pontos: (e) => caixaDePontos(e.tracado, e.forma === 'regiao' ? 0 : e.raio) },
   trepadeira: { entra: true, pontos: (e, p) => { const w = p.elements[e.hostId]; return isWall(w) ? [w.a, w.b] : []; } },
   footing: { entra: true, pontos: (e, p) => footingPolygon(e, findFootingType(p, e.typeId)) },
+  pile: { entra: true, pontos: (e, p) => pilePolygon(e, findPileType(p, e.typeId)) },
   // O móvel entra pela pegada em planta (as peças dele aparecem no corte e na elevação).
   component: { entra: true, pontos: (e, p) => pontosDeMulti(pegadaDoComponente(p, e)) },
   // O móvel importado entra pela caixa da malha em planta (a planta desenha o contorno dela; corte e elevação ainda não projetam a malha).

@@ -249,6 +249,7 @@ function elementosDoBuffer(clip: ClipBuffer): Element[] {
     columns?: Element[];
     beams?: Element[];
     footings?: Element[];
+    piles?: Element[];
   };
   return [
     ...clip.walls,
@@ -265,6 +266,7 @@ function elementosDoBuffer(clip: ClipBuffer): Element[] {
     ...(extras.columns ?? []),
     ...(extras.beams ?? []),
     ...(extras.footings ?? []),
+    ...(clip.piles ?? []),
     ...(clip.brises ?? []),
   ];
 }

@@ -4,6 +4,7 @@ import {
   isColumn,
   isFloor,
   isFooting,
+  isPile,
   isSlab,
   isWall,
   type Element,
@@ -16,9 +17,9 @@ import {
 import { ARMADURA_LIMITS, validarArmadura, type ArmaduraDef } from './armadura.ts';
 import { type Column } from './column.ts';
 import { type Beam } from './beam.ts';
-import { footingTypeMap, type Footing } from './footing.ts';
+import { footingTypeMap, type Footing, type Pile } from './footing.ts';
 
-export type ElementoEstrutural = Column | Beam | Footing | Wall | Floor | Slab;
+export type ElementoEstrutural = Column | Beam | Footing | Pile | Wall | Floor | Slab;
 export type TipoElementoEstrutural = ElementoEstrutural['kind'];
 
 /** Prefixos das marcas estruturais por tipo de elemento (bloco sob estaca usa B; estaca usa E). */
@@ -36,7 +37,7 @@ export const PREFIXOS_MARCA_ESTRUTURAL = {
 export interface MarcaEstruturalAtribuicao { id: Id; marca: string }
 
 export function isElementoEstrutural(e: Element | null | undefined): e is ElementoEstrutural {
-  return !!e && (isColumn(e) || isBeam(e) || isFooting(e) || isWall(e) || isSlab(e) || isFloor(e));
+  return !!e && (isColumn(e) || isBeam(e) || isFooting(e) || isPile(e) || isWall(e) || isSlab(e) || isFloor(e));
 }
 
 /** Prefixo da marca estrutural do elemento (P pilar, V viga, S sapata, B bloco sob estaca, PA parede, PI piso, LJ laje). */
@@ -48,6 +49,7 @@ export function prefixoMarcaEstrutural(elemento: ElementoEstrutural, project?: P
       const ft = project ? footingTypeMap(project)[elemento.typeId] : undefined;
       return ft?.shape === 'blocoEstaca' ? PREFIXOS_MARCA_ESTRUTURAL.footingBloco : PREFIXOS_MARCA_ESTRUTURAL.footing;
     }
+    case 'pile': return PREFIXOS_MARCA_ESTRUTURAL.pile;
     case 'wall': return PREFIXOS_MARCA_ESTRUTURAL.wall;
     case 'floor': return PREFIXOS_MARCA_ESTRUTURAL.floor;
     case 'slab': return PREFIXOS_MARCA_ESTRUTURAL.slab;

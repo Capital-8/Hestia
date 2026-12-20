@@ -3,8 +3,8 @@ import { arcFromSagitta, arcLocal, arcPointAt, arcTangentAt, closestOnSegment, d
 import { ceilingOutline, frameOfWall, normalAt, pointAt, tangentAt, toLocal, type WallFrame } from '@hestia/engine';
 import { t as translate, type Lang } from './i18n.ts';
 import {
-  areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, isBeam, isBrise,
-  isCeiling, isColumn, isComponent, isEspalhamento, isFloor, isFooting, isGuardaCorpo, isPlanta, isRoof, isSlab, isTrepadeira, isWall, levelRoomSeparators, openingsOfWall, openingType,
+  areaPlanOf, beamsOnLevel, brisePontoLocal, briseResolvido, columnsOnLevel, coreSpan, footingsOnLevel, pilesOnLevel, isBeam, isBrise,
+  isCeiling, isColumn, isComponent, isEspalhamento, isFloor, isFooting, isPile, isGuardaCorpo, isPlanta, isRoof, isSlab, isTrepadeira, isWall, levelRoomSeparators, openingsOfWall, openingType,
   planAnnotationsOf, projectGrids, wallsOfPlan, type Id, type Project, type StairCurve,
 } from '@hestia/model';
 import type { EdgeRef } from './ringEdge.ts';
@@ -16,7 +16,7 @@ import { bordasDeTerreno } from './terrainHandles.ts';
 import { bordasDeRegiao } from './terrainRegionHandles.ts';
 import { bordasDoLote } from './lotHandles.ts';
 import { gridPath } from './gridGeom.ts';
-import { buildBeamFeatures, buildColumnFeatures, buildFootingFeatures } from './structuralAlignFeatures.ts';
+import { buildBeamFeatures, buildColumnFeatures, buildFootingFeatures, buildPileFeatures } from './structuralAlignFeatures.ts';
 import { massFeatures } from './massAlinhar.ts';
 import type { AlignPrefer } from './types.ts';
 import { topFaceFeatures } from './alignTopFeatures.ts';
@@ -67,7 +67,7 @@ export interface AlignLine {
  * vizinhos acompanham); `esboco` move a linha do esboço; `nenhum` serve só como referência.
  */
 export type AlignMove =
-  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'componente' | 'planta' | 'espalhamento' | 'trepadeira'; id: Id }
+  | { policy: 'transladar'; target: 'parede' | 'escada' | 'rampa' | 'grade' | 'guardaCorpo' | 'brise' | 'pilar' | 'viga' | 'sapata' | 'estaca' | 'massa' | 'terreno' | 'regiao' | 'lote' | 'componente' | 'planta' | 'espalhamento' | 'trepadeira'; id: Id }
   | { policy: 'ponto'; target: 'planta'; id: Id; point: Vec2 }
   | { policy: 'ponta'; wallId: Id; end: 'a' | 'b' }
   | { policy: 'pontaViga'; beamId: Id; end: 'a' | 'b' }
@@ -538,6 +538,11 @@ export function footingFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, 
   return footingsOnLevel(p, levelId).filter(isFooting).flatMap((f) => buildFootingFeatures(p, f, at, mpp, hidden, lang));
 }
 
+/** Feições de estacas isoladas visíveis no nível: eixos e faces. */
+export function pileFeatures(p: Project, levelId: Id, at: Vec2, mpp: number, hidden?: ReadonlySet<Id>, lang: Lang = 'pt'): AlignFeature[] {
+  return pilesOnLevel(p, levelId).filter(isPile).flatMap((pl) => buildPileFeatures(p, pl, at, mpp, hidden, lang));
+}
+
 /**
  * Feições de vegetação (0.3.0): a planta oferece o centro (política de ponto, encosta em qualquer reta de referência);
  * o espalhamento e a trepadeira oferecem os segmentos do traçado/parede (translada como o brise; a trepadeira leva a
@@ -597,6 +602,7 @@ export function alignFeaturesAt(q: AlignQuery): AlignFeature[] {
   out.push(...columnFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...beamFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...footingFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
+  out.push(...pileFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   out.push(...massFeatures(q.project, q.levelId, q.at, q.metersPerPixel, TOL_PX, q.hidden));
   out.push(...vegetacaoFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.hidden, q.lang));
   if (q.referenceOnly) out.push(...referenceLineFeatures(q.project, q.levelId, q.at, q.metersPerPixel, q.planId));

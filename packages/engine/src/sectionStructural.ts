@@ -1,5 +1,5 @@
 import { intersection, unionClipper, type MultiPolygon, type Polygon, type Vec2 } from '@hestia/geom';
-import { beamProfileParts, beamStripPolygon, columnProfileStrips, type Id, type Project } from '@hestia/model';
+import { beamProfileParts, beamStripPolygon, columnProfileStrips, findPileType, pileElevationSpan, pilePolygon, pilesOnLevel, type Id, type Project } from '@hestia/model';
 import { EPS_T, lineIntervals, rect, sectionFrame, type SectionLine } from './sectionGeom.ts';
 import type { SectionBeyond, SectionOrigin } from './section.ts';
 import { resolveBeamsOnLevel, resolveColumnsOnLevel, resolveFootingsOnLevel } from './structural.ts';
@@ -144,6 +144,12 @@ export function sectionOfStructural(p: Project, levelId: Id, line: SectionLine):
 
   for (const foot of resolveFootingsOnLevel(p, levelId)) {
     addPrism(foot.polygon, foot.z0, foot.z1, foot.type.materialId, { footingId: foot.id }, line, length, d, n, slab, along, dist, out);
+  }
+
+  for (const pile of pilesOnLevel(p, levelId)) {
+    const type = findPileType(p, pile.typeId);
+    const span = pileElevationSpan(p, pile);
+    addPrism(pilePolygon(pile, type), span.z0, span.z1, type.materialId, { pileId: pile.id }, line, length, d, n, slab, along, dist, out);
   }
 
   return out;

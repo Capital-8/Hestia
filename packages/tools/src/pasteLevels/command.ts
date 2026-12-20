@@ -1,7 +1,7 @@
 /* eslint-disable max-lines */
 import {
-  applyCommand, copiarTerreno, idCatalogoNeutro, isWall, newId, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
-  type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
+  applyCommand, copiarTerreno, idCatalogoNeutro, isWall, newId, pileTypeMap, tiposBriseOf, type Beam, type Brise, type Column, type Command, type Element, type Floor, type Footing,
+  type Pile, type Id, type Mass, type Opening, type Project, type Room, type Roof, type Slab, type Wall,
 } from '@hestia/model';
 import { rampTypeId } from '../rampCommands.ts';
 import { stairTypeId } from '../stairCommands.ts';
@@ -412,6 +412,26 @@ function buildLevel(
     };
     commands.push({ type: 'addFooting', footing });
     recordFresh(dest.levelId, { ...footing, order: 0 });
+  }
+
+  for (const pl of clip.piles ?? []) {
+    const dest = destOf(pl.levelId);
+    const id = mint('pe');
+    ids.piles.push(id);
+    sources.piles.push(pl.id);
+    hostMap.set(pl.id, id);
+    const { order: _order, ...rest } = pl;
+    const ptMap = pileTypeMap(p);
+    const typeId = ptMap[pl.typeId] ? pl.typeId : (Object.keys(ptMap)[0] ?? pl.typeId);
+    const pile: Omit<Pile, 'order'> = {
+      ...rest,
+      id,
+      levelId: dest.levelId,
+      typeId,
+      ...(dest.extraZ ? { topOffset: (pl.topOffset ?? 0) + dest.extraZ } : {}),
+    };
+    commands.push({ type: 'addPile', pile });
+    recordFresh(dest.levelId, { ...pile, order: 0 });
   }
 
   // Vegetação (0.3.0): plantas, espalhamentos e trepadeiras vão ao nível de destino; hospedeiros copiados são remapeados.
