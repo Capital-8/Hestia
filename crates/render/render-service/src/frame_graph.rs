@@ -91,6 +91,7 @@ use crate::ddgi_link::{DdgiLink, DdgiSceneLighting};
 use crate::gi_plan::{gi_run_plan, shadow_denoise_enabled};
 use crate::ground::{ground_plane, GROUND_ENTITY_ID};
 use crate::orcamento_quadro::Economia;
+use crate::perfil_etapas::RegistrarEtapas;
 use crate::post_plan::{bloom_plan_for_hdr, dof_params, grade_params, motion_blur_settings, passes_de_pos, sharpen_params};
 use crate::repouso::PlanoRepouso;
 use crate::rt_bvh_async::AsyncBvhBuilder;
@@ -1464,6 +1465,9 @@ pub struct FrameGraph {
     atmosphere_key: Option<SkyTablesKey>,
     /// Sol na tela do último quadro/captura (`sun_screen_fx`): alimenta os efeitos de lente dependentes do ângulo.
     lens_sun: Option<([f32; 2], f32)>,
+    /// Registrador de tempo por etapa das capturas que rodam neste grafo (sem custo na prévia:
+    /// só grava nas chamadas de captura/vídeo).
+    perfil: RegistrarEtapas,
     /// Instantâneo opcional de tempo/vento das nuvens da prévia fixado para captura still (W31 item 1).
     capture_cloud_snapshot: Option<CloudPreviewSnapshot>,
     /// W65: EV da exposição automática que a prévia estava aplicando no instante do clique. Vira o
@@ -2136,6 +2140,7 @@ impl FrameGraph {
             atmosphere_bytes: 0,
             atmosphere_key: None,
             lens_sun: None,
+            perfil: RegistrarEtapas::novo(),
             capture_cloud_snapshot: None,
             capture_exposure_ev: None,
             preview_exposure_ev: None,
@@ -2303,6 +2308,23 @@ impl FrameGraph {
     #[must_use]
     pub fn adapter(&self) -> &GpuInfo {
         &self.gpu.info
+    }
+
+    /// Zera o registrador de etapas deste grafo (início de uma captura/vídeo medido).
+    pub fn reiniciar_perfil(&mut self) {
+        self.perfil = RegistrarEtapas::novo();
+    }
+
+    /// Toma o registrador de etapas acumulado neste grafo, deixando-o vazio.
+    #[must_use]
+    pub fn tomar_perfil(&mut self) -> RegistrarEtapas {
+        std::mem::take(&mut self.perfil)
+    }
+
+    /// Referência ao registrador de etapas atual (diagnóstico).
+    #[must_use]
+    pub fn perfil(&self) -> &RegistrarEtapas {
+        &self.perfil
     }
 
     /// Estado exato das nuvens exibido pela prévia no último quadro (W31 item 1).
@@ -2889,14 +2911,22 @@ impl FrameGraph {
             self.preview_exposure_ev,
         );
         let guard = CapturePrepGuard { cancel, deadline_at };
-        self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |fraction| {
+        let clouds_t0 = Instant::now();
+        let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |fraction| {
             progress(CapturePrepStage::Clouds, fraction);
-        })?;
+        });
+        self.perfil
+            .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
+        clouds_result?;
         // W37: o volume DDGI converge antes das amostras; em modo path tracing não é necessário.
         if !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-            self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |fraction| {
+            let gi_t0 = Instant::now();
+            let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |fraction| {
                 progress(CapturePrepStage::IndirectLight, fraction);
-            })?;
+            });
+            self.perfil
+                .registrar("luz indireta", gi_t0.elapsed().as_secs_f64() * 1000.0);
+            gi_result?;
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
     }
@@ -2943,9 +2973,17 @@ impl FrameGraph {
         );
         if opts.warm_resources {
             let guard = CapturePrepGuard { cancel, deadline_at: None };
-            self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {})?;
+            let clouds_t0 = Instant::now();
+            let clouds_result = self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {});
+            self.perfil
+                .registrar("nuvens", clouds_t0.elapsed().as_secs_f64() * 1000.0);
+            clouds_result?;
             if !opts.fast_plan && !settings.quality.pathtrace_enabled() && !self.path_tracer_override.unwrap_or(false) {
-                self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {})?;
+                let gi_t0 = Instant::now();
+                let gi_result = self.prepare_capture_gi(scene, camera, settings, &plan, &guard, &mut |_| {});
+                self.perfil
+                    .registrar("luz indireta", gi_t0.elapsed().as_secs_f64() * 1000.0);
+                gi_result?;
             }
         }
         Ok(CaptureAccumulation { plan, frozen_ev, samples: 0 })
@@ -6893,6 +6931,7 @@ impl FrameGraph {
         };
         let initial_ev = state_prep.frozen_ev();
         self.capture_fog = None;
+        let coarse_t0 = Instant::now();
         let coarse_res = self.render_once_cancellable(
             scene,
             camera,
@@ -6909,6 +6948,8 @@ impl FrameGraph {
             },
             opts.cancel,
         );
+        self.perfil
+            .registrar("prévia granulada", coarse_t0.elapsed().as_secs_f64() * 1000.0);
         self.path_tracer_override = prev_pt_override;
         self.pt_spp_override = prev_spp_override;
         let coarse_frame = coarse_res?;
@@ -7023,6 +7064,7 @@ impl FrameGraph {
             extra_materials_buf = mats;
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
         };
+        let malhas_t0 = Instant::now();
         let lamp_emissive_scale = settings.lamp_brightness() * frame_sky.pre_exp_scale;
         let tex_cfg = settings.effective_textures();
         let upload_cfg = render_raster::MaterialUploadConfig {
@@ -7092,7 +7134,10 @@ impl FrameGraph {
             }
             self.lights.stamp_ies(&self.gpu.queue, &mut light_packs, &self.ies_pack);
         }
+        self.perfil
+            .registrar("texturas e malhas", malhas_t0.elapsed().as_secs_f64() * 1000.0);
 
+        let bvh_t0 = Instant::now();
         let (mut pt_world, mut pt_surfs, hg) = self.world_cache.pathtrace_triangles_and_surfaces_with_lamps(
             scene,
             &self.lamp_entities,
@@ -7138,6 +7183,8 @@ impl FrameGraph {
                 rt.portals = Some(extracted);
             }
         }
+        self.perfil
+            .registrar("bvh", bvh_t0.elapsed().as_secs_f64() * 1000.0);
         let Some(rt_scene) = self.rt_scene.as_ref().filter(|rt| rt.tri_surfaces.is_some()) else {
             // Cena sem triângulos (ex.: projeto vazio só com céu/chão): renderiza no tamanho alvo via raster limpo.
             let frame_res = if (coarse_w, coarse_h) == (target_w, target_h) {
@@ -7338,6 +7385,7 @@ impl FrameGraph {
 
                 let mut last_publish = Instant::now();
                 'tiles: for tile in tiles.iter().copied() {
+                    let tile_t0 = Instant::now();
                     if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
                         tile_loop_err = Some(err);
                         break;
@@ -8003,6 +8051,8 @@ impl FrameGraph {
                     if profile_on {
                         prof_extract_ms += ext_t0.elapsed().as_secs_f64() * 1000.0;
                     }
+                    self.perfil
+                        .registrar("traçado", tile_t0.elapsed().as_secs_f64() * 1000.0);
                 }
 
                 if tile_loop_err.is_some() {
@@ -8109,17 +8159,25 @@ impl FrameGraph {
             } else {
                 Vec::new()
             };
+            let denoise_t0 = Instant::now();
+            let mut denoise_ran = false;
             if use_ai_denoise {
                 let oidn_started = Instant::now();
                 let ok = OidnSession::open(Some(render_post::oidn::oidn_burst_threads_here()))
                     .ok()
                     .is_some_and(|mut session| session.denoise_hdr(&mut oidn_buffers).is_ok());
                 if ok {
+                    denoise_ran = true;
                     stats.oidn_ms = Some(oidn_started.elapsed().as_secs_f64() * 1000.0);
                 } else if render_post::denoise_simples::denoise_guided_hdr(&mut oidn_buffers) {
                     // Reserva: o OIDN não carregou ou falhou; a imagem não sai crua.
+                    denoise_ran = true;
                     stats.oidn_ms = None;
                 }
+            }
+            if denoise_ran {
+                self.perfil
+                    .registrar("reducao_ruido", denoise_t0.elapsed().as_secs_f64() * 1000.0);
             }
             for &(idx, rgb) in &sky_backup {
                 oidn_buffers.color_rgb[idx] = rgb[0];
@@ -8127,7 +8185,10 @@ impl FrameGraph {
                 oidn_buffers.color_rgb[idx + 2] = rgb[2];
             }
             let tm_t0 = Instant::now();
-            let pixels = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref())?;
+            let pixels_res = self.tonemap_hdr_rgb32_lightweight(target_w, target_h, &oidn_buffers.color_rgb, settings, frozen_ev, awb_bytes.as_ref());
+            self.perfil
+                .registrar("pos_processamento", tm_t0.elapsed().as_secs_f64() * 1000.0);
+            let pixels = pixels_res?;
             if profile_on {
                 let prof_oidn_ms = stats.oidn_ms.unwrap_or(0.0);
                 let prof_tonemap_ms = tm_t0.elapsed().as_secs_f64() * 1000.0;

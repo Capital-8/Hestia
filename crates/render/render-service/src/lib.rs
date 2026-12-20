@@ -37,6 +37,7 @@ pub mod nativo;
 pub mod orcamento;
 pub mod orcamento_quadro;
 pub mod overrides;
+pub mod perfil_etapas;
 pub mod params;
 pub mod pick;
 pub mod post_plan;

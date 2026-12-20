@@ -484,6 +484,147 @@ pub fn json_resultado(resumo: &ResumoExecucao<'_>) -> Value {
     })
 }
 
+/// Amostra de GPU de um passe num quadro da prévia (ms).
+#[derive(Debug, Clone, PartialEq)]
+pub struct PasseQuadro {
+    pub passe: String,
+    pub gpu_ms: f64,
+}
+
+/// Um quadro medido da prévia no nível de economia `0..=3`, com seus passes GPU.
+#[derive(Debug, Clone, PartialEq)]
+pub struct QuadroEconomia {
+    pub nivel: u8,
+    pub passes: Vec<PasseQuadro>,
+}
+
+/// Resumo de um passe dentro de um nível de economia.
+#[derive(Debug, Clone, PartialEq)]
+pub struct PasseResumo {
+    pub passe: String,
+    pub mediana_ms: f64,
+    pub p95_ms: f64,
+    pub percentual: f64,
+}
+
+/// Resumo de um nível de economia da prévia.
+#[derive(Debug, Clone, PartialEq)]
+pub struct NivelResumo {
+    pub nivel: u8,
+    pub quadros: usize,
+    pub total_mediana_ms: f64,
+    pub passes: Vec<PasseResumo>,
+}
+
+/// Monta o relatório de quadro da prévia a partir dos quadros medidos (nível + passes em ms).
+///
+/// Reaproveita [`mediana`], [`p95`] e o arredondamento do relatório; a ordem dos níveis é
+/// crescente (`0..=3`) e a dos passes é a de primeira aparição dentro de cada nível. Quadros com
+/// tempo negativo ou não finito são ignorados.
+#[must_use]
+pub fn montar_relatorio_quadro_previa(quadros: &[QuadroEconomia]) -> Vec<NivelResumo> {
+    let mut niveis: Vec<u8> = quadros.iter().map(|quadro| quadro.nivel.min(crate::orcamento_quadro::MAX_NIVEL)).collect();
+    niveis.sort_unstable();
+    niveis.dedup();
+    let mut relatorio = Vec::with_capacity(niveis.len());
+    for nivel in niveis {
+        let do_nivel: Vec<&QuadroEconomia> = quadros
+            .iter()
+            .filter(|quadro| quadro.nivel.min(crate::orcamento_quadro::MAX_NIVEL) == nivel)
+            .collect();
+        let mut nomes: Vec<String> = Vec::new();
+        for quadro in &do_nivel {
+            for passe in &quadro.passes {
+                if !nomes.iter().any(|nome| nome == &passe.passe) {
+                    nomes.push(passe.passe.clone());
+                }
+            }
+        }
+        let mut passes = Vec::with_capacity(nomes.len());
+        let mut soma_medianas = 0.0_f64;
+        for nome in nomes {
+            let mut amostras: Vec<f64> = Vec::new();
+            for quadro in &do_nivel {
+                for passe in &quadro.passes {
+                    if passe.passe == nome && passe.gpu_ms.is_finite() && passe.gpu_ms >= 0.0 {
+                        amostras.push(passe.gpu_ms);
+                    }
+                }
+            }
+            if amostras.is_empty() {
+                continue;
+            }
+            let mediana_ms = mediana(&amostras).unwrap_or(0.0);
+            let p95_ms = p95(&amostras).unwrap_or(0.0);
+            soma_medianas += mediana_ms;
+            passes.push(PasseResumo {
+                passe: nome,
+                mediana_ms,
+                p95_ms,
+                percentual: 0.0,
+            });
+        }
+        for passe in &mut passes {
+            passe.percentual = if soma_medianas > 0.0 {
+                passe.mediana_ms / soma_medianas * 100.0
+            } else {
+                0.0
+            };
+        }
+        relatorio.push(NivelResumo {
+            nivel,
+            quadros: do_nivel.len(),
+            total_mediana_ms: soma_medianas,
+            passes,
+        });
+    }
+    relatorio
+}
+
+/// Tabela Markdown do relatório de quadro da prévia (pt-BR), com os níveis em ordem crescente.
+#[must_use]
+pub fn formatar_relatorio_quadro_previa(relatorio: &[NivelResumo]) -> String {
+    let mut texto = String::from("| Nível | Passe | Mediana (ms) | p95 (ms) | % do total |\n|---|---|---:|---:|---:|");
+    for nivel in relatorio {
+        for passe in &nivel.passes {
+            texto.push_str(&format!(
+                "\n| {} | {} | {:.2} | {:.2} | {:.2} |",
+                nivel.nivel, passe.passe, passe.mediana_ms, passe.p95_ms, passe.percentual
+            ));
+        }
+        if nivel.passes.is_empty() {
+            texto.push_str(&format!("\n| {} | (sem passes) | 0.00 | 0.00 | 0.00 |", nivel.nivel));
+        }
+    }
+    texto
+}
+
+/// JSON do relatório de quadro da prévia (chaves camelCase, números a 3 casas, ordem fixa).
+#[must_use]
+pub fn json_relatorio_quadro_previa(relatorio: &[NivelResumo]) -> Value {
+    json!({
+        "escopo": "previa",
+        "niveis": relatorio
+            .iter()
+            .map(|nivel| json!({
+                "nivel": nivel.nivel,
+                "quadros": nivel.quadros,
+                "totalMedianaMs": arredondar(nivel.total_mediana_ms, 3),
+                "passes": nivel
+                    .passes
+                    .iter()
+                    .map(|passe| json!({
+                        "passe": passe.passe,
+                        "medianaMs": arredondar(passe.mediana_ms, 3),
+                        "p95Ms": arredondar(passe.p95_ms, 3),
+                        "percentual": arredondar(passe.percentual, 3),
+                    }))
+                    .collect::<Vec<_>>(),
+            }))
+            .collect::<Vec<_>>(),
+    })
+}
+
 fn lente_dof() -> LensSettings {
     LensSettings {
         dof_enabled: true,
@@ -770,5 +911,85 @@ mod tests {
         assert_eq!(arredondar(1.25, 2), 1.25);
         assert_eq!(arredondar(16.7049, 3), 16.705);
         assert_eq!(arredondar(-2.0, 3), -2.0);
+    }
+
+    #[test]
+    fn relatorio_de_quadro_da_previa_por_nivel_tem_valores_literais() {
+        let quadros = vec![
+            QuadroEconomia {
+                nivel: 1,
+                passes: vec![
+                    PasseQuadro {
+                        passe: "traçado".to_owned(),
+                        gpu_ms: 4.0,
+                    },
+                    PasseQuadro {
+                        passe: "pós".to_owned(),
+                        gpu_ms: 2.0,
+                    },
+                ],
+            },
+            QuadroEconomia {
+                nivel: 0,
+                passes: vec![
+                    PasseQuadro {
+                        passe: "traçado".to_owned(),
+                        gpu_ms: 10.0,
+                    },
+                    PasseQuadro {
+                        passe: "pós".to_owned(),
+                        gpu_ms: 6.0,
+                    },
+                ],
+            },
+            QuadroEconomia {
+                nivel: 1,
+                passes: vec![
+                    PasseQuadro {
+                        passe: "traçado".to_owned(),
+                        gpu_ms: 6.0,
+                    },
+                    PasseQuadro {
+                        passe: "pós".to_owned(),
+                        gpu_ms: 4.0,
+                    },
+                ],
+            },
+        ];
+        let relatorio = montar_relatorio_quadro_previa(&quadros);
+        assert_eq!(relatorio.len(), 2);
+        assert_eq!(relatorio[0].nivel, 0, "níveis em ordem crescente");
+        assert_eq!(relatorio[0].quadros, 1);
+        assert_eq!(relatorio[0].total_mediana_ms, 16.0);
+        assert_eq!(relatorio[0].passes[0].passe, "traçado");
+        assert_eq!(relatorio[0].passes[0].mediana_ms, 10.0);
+        assert_eq!(relatorio[0].passes[0].percentual, 62.5);
+        assert_eq!(relatorio[1].nivel, 1);
+        assert_eq!(relatorio[1].quadros, 2);
+        // Nível 1: traçado 4 e 6 → mediana 5, p95 6; pós 2 e 4 → mediana 3, p95 4.
+        assert_eq!(relatorio[1].passes[0].mediana_ms, 5.0);
+        assert_eq!(relatorio[1].passes[0].p95_ms, 6.0);
+        assert_eq!(relatorio[1].passes[1].mediana_ms, 3.0);
+        assert_eq!(relatorio[1].passes[1].p95_ms, 4.0);
+        assert_eq!(relatorio[1].total_mediana_ms, 8.0);
+        assert_eq!(relatorio[1].passes[0].percentual, 62.5);
+
+        let texto = formatar_relatorio_quadro_previa(&relatorio);
+        let esperado = "| Nível | Passe | Mediana (ms) | p95 (ms) | % do total |\n\
+                        |---|---|---:|---:|---:|\n\
+                        | 0 | traçado | 10.00 | 10.00 | 62.50 |\n\
+                        | 0 | pós | 6.00 | 6.00 | 37.50 |\n\
+                        | 1 | traçado | 5.00 | 6.00 | 62.50 |\n\
+                        | 1 | pós | 3.00 | 4.00 | 37.50 |";
+        assert_eq!(texto, esperado);
+
+        let valor = json_relatorio_quadro_previa(&relatorio);
+        assert_eq!(valor["escopo"], "previa");
+        assert_eq!(valor["niveis"][0]["nivel"], 0);
+        assert_eq!(valor["niveis"][0]["totalMedianaMs"], 16.0);
+        assert_eq!(valor["niveis"][0]["passes"][0]["passe"], "traçado");
+        assert_eq!(valor["niveis"][1]["nivel"], 1);
+        assert_eq!(valor["niveis"][1]["passes"][0]["p95Ms"], 6.0);
+        assert_eq!(valor["niveis"][1]["passes"][1]["percentual"], 37.5);
     }
 }
