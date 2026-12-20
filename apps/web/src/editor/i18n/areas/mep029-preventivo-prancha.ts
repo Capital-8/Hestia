@@ -19,11 +19,11 @@ export const PT_MEP029_PREVENTIVO_PRANCHA = {
 };
 
 export const EN_MEP029_PREVENTIVO_PRANCHA: Record<keyof typeof PT_MEP029_PREVENTIVO_PRANCHA, string> = {
-  prevp_stamp_name: 'Preventive',
-  prevp_sheet_name: 'A1 · preventive',
+  prevp_stamp_name: 'Fire protection',
+  prevp_sheet_name: 'A1 · fire protection',
   prevp_new_sheet_set: 'Create preventive sheet set (one per level, legend and details)',
   prevp_sheet_set_done: 'Preventive sheet set created: {n} sheet(s).',
-  prevp_floor_sheet_name: 'Preventive — {level}',
+  prevp_floor_sheet_name: 'Fire protection — {level}',
   prevp_legend_sheet_name: 'Preventive legend',
   prevp_details_sheet_name: 'Preventive details',
   prevp_details_placeholder: 'Preventive construction details. Use Insert views to add the details.',
@@ -38,11 +38,11 @@ export const EN_MEP029_PREVENTIVO_PRANCHA: Record<keyof typeof PT_MEP029_PREVENT
 };
 
 export const ES_MEP029_PREVENTIVO_PRANCHA: Record<keyof typeof PT_MEP029_PREVENTIVO_PRANCHA, string> = {
-  prevp_stamp_name: 'Preventivo',
-  prevp_sheet_name: 'A1 · preventivo',
+  prevp_stamp_name: 'Prevención',
+  prevp_sheet_name: 'A1 · prevención',
   prevp_new_sheet_set: 'Crear conjunto del preventivo (una por piso, leyenda y detalles)',
   prevp_sheet_set_done: 'Conjunto del preventivo creado: {n} plano(s).',
-  prevp_floor_sheet_name: 'Preventivo — {level}',
+  prevp_floor_sheet_name: 'Prevención — {level}',
   prevp_legend_sheet_name: 'Leyenda del preventivo',
   prevp_details_sheet_name: 'Detalles del preventivo',
   prevp_details_placeholder: 'Detalles constructivos del preventivo. Use Insertar vistas para añadir los detalles.',

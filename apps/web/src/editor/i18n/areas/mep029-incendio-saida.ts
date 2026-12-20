@@ -57,7 +57,7 @@ export const ES_MEP029_INCENDIO_SAIDA = {
   m98_cancelar: 'Cancelar (Esc)',
   m98_sem_rota: 'Dibuje una ruta de evacuación en este piso antes de sugerir placas.',
   m98_sugestao_status: 'Sugerencia de placas en el plano: Enter aplica, Esc cancela.',
-  m98_sugestao_aplicada: 'Placas colocadas.',
+  m98_sugestao_aplicada: 'Carteles colocados.',
   m99_legenda_inserida: 'Leyenda de placas colocada en la lámina {nome}.',
   m99_legenda_ja: 'La leyenda de placas ya está en la lámina {nome}.',
   m99_legenda_sem_placas: 'Coloque placas de señalización en este nivel antes de insertar la leyenda.',

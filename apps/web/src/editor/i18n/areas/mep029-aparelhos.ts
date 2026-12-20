@@ -76,7 +76,7 @@ export const ES_MEP029_APARELHOS: Record<keyof typeof PT_MEP029_APARELHOS, strin
   m44_sub: 'Elija el aparato y haga clic en el plano para colocarlo. Espacio/R gira 90°, Esc cancela.',
   m44_insercao_girar: 'Espacio/R gira 90°',
   m44_insercao_alt: 'Alt libera',
-  m44_insercao_esc: 'Esc cancela',
+  m44_insercao_esc: 'Esc para cancelar',
   m44_insercao_livre: 'libre (Alt)',
   m44_insercao_parede: 'encajado en la pared',
   m44_insercao_vizinho: 'pegado al mueble',

@@ -217,7 +217,7 @@ export const ES_QUADRO_TRILHOS: D = {
   qtr_recuo_dir: 'Retranqueo derecho (mm)',
   qtr_comprimento: 'Longitud útil (módulos)',
   qtr_tipo: 'Tipo de riel',
-  qtr_rotulo: 'Rótulo',
+  qtr_rotulo: 'Etiqueta',
   qtr_tipo_din35: 'DIN 35 mm estándar',
   qtr_tipo_din35alto: 'DIN 35 mm alto',
   qtr_tipo_barraLisa: 'Barra de montaje lisa',
@@ -504,7 +504,7 @@ export const FR_QUADRO_TRILHOS: D = {
   qtr_cor_branco: 'Blanc',
   qtr_cor_marrom: 'Marron',
   qtr_cor_cinza: 'Gris',
-  qtr_ok: 'Prêt.',
+  qtr_ok: 'Terminé.',
 };
 
 export const IT_QUADRO_TRILHOS: D = {
@@ -522,7 +522,7 @@ export const IT_QUADRO_TRILHOS: D = {
   qtr_tipo: 'Tipo di guida',
   qtr_rotulo: 'Etichetta',
   qtr_tipo_din35: 'DIN 35 mm standard',
-  qtr_tipo_din35alto: 'DIN 35 mm alto',
+  qtr_tipo_din35alto: 'DIN 35 mm alta',
   qtr_tipo_barraLisa: 'Barra di montaggio liscia',
   qtr_adicionar_trilho: 'Aggiungi guida',
   qtr_duplicar: 'Duplica',
@@ -605,7 +605,7 @@ export const IT_QUADRO_TRILHOS: D = {
   qtr_cor_branco: 'Bianco',
   qtr_cor_marrom: 'Marrone',
   qtr_cor_cinza: 'Grigio',
-  qtr_ok: 'Pronto.',
+  qtr_ok: 'Fatto.',
 };
 
 export const PL_QUADRO_TRILHOS: D = {
