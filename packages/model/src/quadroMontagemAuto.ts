@@ -78,28 +78,17 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
   // DPS de 2 polos (proteção de entrada) quando há circuitos.
   if (circuitos.length > 0) modulos.push({ id: novoId(), tipo: 'DPS', polos: 2, corrente: 20, curva: 'C', ligado: true, rotulo: 'DPS' });
 
-  // Disjuntores por circuito, com curva B para iluminação/alarme/emergência e C para tomadas.
-  const cargaFase: Record<FaseModulo, number> = { R: 0, S: 0, T: 0 };
+  // Disjuntores por circuito, com curva B para iluminação/alarme/emergência e C para tomadas. A fase é atribuída depois
+  // do encaixe nos trilhos, pelo método guloso da maior carga primeiro, só entre os módulos que realmente couberam.
   let disjuntores = 0;
   const circuitosElegiveisDr: CircuitoEletrico[] = [];
   for (const cir of circuitos) {
     const polos = polosPelaTensao(cir.tensao);
     const corrente = correnteDoCircuito(p, cir, tabela);
     const curva: CurvaDisjuntor = cir.tipo === 'iluminacao' || cir.tipo === 'alarme' || cir.tipo === 'emergencia' ? 'B' : 'C';
-    const va = Math.max(0, totalDoCircuito(cir));
-    let fase: FaseModulo;
-    if (polos >= 3) {
-      fase = 'R';
-      cargaFase.R += va / 3;
-      cargaFase.S += va / 3;
-      cargaFase.T += va / 3;
-    } else {
-      fase = (['R', 'S', 'T'] as const).reduce((menor, f) => (cargaFase[f] < cargaFase[menor] ? f : menor), 'R');
-      cargaFase[fase] += va;
-    }
     modulos.push({
       id: novoId(), tipo: `${polos}P` as TipoModuloQuadro, polos, corrente, curva,
-      ligado: true, fase, circuitoId: cir.id, rotulo: cir.nome,
+      ligado: true, circuitoId: cir.id, rotulo: cir.nome,
     });
     disjuntores += 1;
     if (circuitoEhTomadaOuMolhado(cir)) circuitosElegiveisDr.push(cir);
@@ -114,7 +103,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
     drs.push({
       id: novoId(), tipo: polosDr === 2 ? 'DR2P' : 'DR4P', polos: polosDr,
       corrente: [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= maxCorrente - 1e-9) ?? maxCorrente,
-      curva: 'C', ligado: true, fase: 'R', circuitoId: grupo[0]!.id, circuitosIds: grupo.map((c) => c.id),
+      curva: 'C', ligado: true, circuitoId: grupo[0]!.id, circuitosIds: grupo.map((c) => c.id),
       rotulo: grupo.map((c) => c.nome).join(' / '),
     });
   }
@@ -156,6 +145,37 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
     polosReserva -= polos;
   }
   if (reservaAlvo > polosReserva && polosReserva > 0) avisos.push('A reserva de 20% não coube inteira no quadro; complete com um quadro maior.');
+
+  // Fases: guloso pela maior carga primeiro (LPT), só com os disjuntores que couberam no quadro. O 3P reparte a
+  // potência igualmente entre as três fases; 1P/2P vão para a fase menos carregada. O DR herda a fase do primeiro
+  // circuito do grupo (não soma carga de novo no cálculo de equilíbrio).
+  const carga: Record<FaseModulo, number> = { R: 0, S: 0, T: 0 };
+  const fasePorCircuito = new Map<string, FaseModulo>();
+  const disjuntoresComCircuito = posicionados
+    .filter((m) => (m.tipo === '1P' || m.tipo === '2P' || m.tipo === '3P') && m.circuitoId !== undefined)
+    .map((m) => {
+      const cir = p.circuitosEletricos?.[m.circuitoId!];
+      return { modulo: m, va: cir ? Math.max(0, totalDoCircuito(cir)) : 0, nome: cir?.nome ?? m.rotulo ?? m.id };
+    })
+    .sort((a, b) => b.va - a.va || a.nome.localeCompare(b.nome) || (a.modulo.id < b.modulo.id ? -1 : 1));
+  for (const { modulo, va } of disjuntoresComCircuito) {
+    const fase = (['R', 'S', 'T'] as const).reduce((menor, f) => (carga[f] < carga[menor] ? f : menor), 'R');
+    modulo.fase = fase;
+    if (modulo.tipo === '3P') {
+      carga.R += va / 3;
+      carga.S += va / 3;
+      carga.T += va / 3;
+    } else {
+      carga[fase] += va;
+    }
+    if (modulo.circuitoId !== undefined) fasePorCircuito.set(modulo.circuitoId, fase);
+  }
+  for (const m of posicionados) {
+    if (m.tipo !== 'DR2P' && m.tipo !== 'DR4P') continue;
+    const ids = [m.circuitoId, ...(m.circuitosIds ?? [])].filter((x): x is Id => typeof x === 'string');
+    m.fase = ids.map((id) => fasePorCircuito.get(id)).find((x): x is FaseModulo => x !== undefined)
+      ?? (['R', 'S', 'T'] as const).reduce((menor, f) => (carga[f] < carga[menor] ? f : menor), 'R');
+  }
 
   const usadosTrilhos = new Set(posicionados.map((m) => m.trilho));
   const eq = calcularEquilibrioFases(p, posicionados);

@@ -74,7 +74,9 @@
 .qm-modulo.qm-fase-R .qm-fase-marca { fill: var(--danger); }
 .qm-modulo.qm-fase-S .qm-fase-marca { fill: var(--accent); }
 .qm-modulo.qm-fase-T .qm-fase-marca { fill: var(--ok); }
-.qp-catalogo { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; }
+/* O catálogo do painel do quadro fica acima do separador vertical sticky da paleta (`.lbl-split-wrap`, z-index 5):
+   sem isto, o botão que cai na coluna do separador recebe o `lbl-split` no clique em vez do próprio botão. */
+.qp-catalogo { display: flex; flex-wrap: wrap; gap: 5px; margin: 4px 0 8px; position: relative; z-index: 6; }
 .qp-cat-item { display: inline-flex; }
 .qp-cat-item .btn { cursor: grab; }
 .qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }

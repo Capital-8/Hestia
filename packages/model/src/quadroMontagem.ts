@@ -267,14 +267,26 @@ export interface EquilibrioFases {
   desequilibrioPct: number;
 }
 
-/** Carga por fase: usa a potência do circuito (VA) quando existe; senão conta 1 por módulo com fase. */
+/**
+ * Carga por fase (VA): cada circuito entra UMA vez, no módulo que o protege (o DR não soma de novo o circuito já
+ * contado no disjuntor dele). Circuito trifásico (3P) reparte a carga igualmente entre R, S e T; circuito monofásico
+ * ou bifásico vai para a fase marcada no módulo. Módulo com fase e sem circuito conta 1.
+ */
 export function calcularEquilibrioFases(p: Pick<Project, 'circuitosEletricos'>, modulos: readonly ModuloQuadro[]): EquilibrioFases {
   const porFase: Record<FaseModulo, number> = { R: 0, S: 0, T: 0 };
+  const circuitosContados = new Set<Id>();
   for (const m of modulos) {
     if (m.fase !== 'R' && m.fase !== 'S' && m.fase !== 'T') continue;
+    // DR é proteção agrupada e o geral é a entrada do quadro: não representam carga distribuída numa fase.
+    if (m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'GERAL') continue;
     const circ = m.circuitoId === undefined ? undefined : p.circuitosEletricos?.[m.circuitoId];
     const va = circ ? totalDoCircuito(circ) : 0;
-    porFase[m.fase] += va > 0 ? va : 1;
+    if (va <= 0) { porFase[m.fase] += 1; continue; }
+    if (m.circuitoId !== undefined) {
+      if (circuitosContados.has(m.circuitoId)) continue;
+      circuitosContados.add(m.circuitoId);
+    }
+    if (m.tipo === '3P') { porFase.R += va / 3; porFase.S += va / 3; porFase.T += va / 3; } else porFase[m.fase] += va;
   }
   const valores = [porFase.R, porFase.S, porFase.T];
   const max = Math.max(...valores);

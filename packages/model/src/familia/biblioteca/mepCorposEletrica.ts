@@ -183,34 +183,51 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const portaVidroFechada = { ...portaVidro('portaVidroFechada'), quando: `${FECHADA} && portaTransparente` };
   const portaVidroAberta = { ...portaVidro('portaVidroAberta'), quando: `${ABERTA} && portaTransparente` };
 
-  // Visor fumê e fecho embutido discreto presos à porta: mesmo eixo de dobradiça e mesma rotação; o fecho fica estrito
-  // na margem livre, sem sobrepor a borda do visor.
+  // Visor fumê e fecho embutido discretos presos à porta: mesmo eixo de dobradiça e mesma rotação. O visor acompanha
+  // cada tira horizontal (nunca atravessa a fenda entre as tiras) e o fecho fica numa tira só, na margem livre.
   const visorU0 = 'ladoDobradica == "direita" ? -L * 0.78 : L * 0.22';
   const visorU1 = 'ladoDobradica == "direita" ? -L * 0.22 : L * 0.78';
+  const centroFaixa = `(${baseFaixa} + ${altFaixa} / 2)`;
+  const altVisor = `min(120, ${altFaixa} * 0.46)`;
+  const visorV0 = `(${centroFaixa} - ${altVisor} / 2)`;
+  const visorV1 = `(${centroFaixa} + ${altVisor} / 2)`;
   const visorFume: Corpo = {
     ...corpo('visorFume', 'Visor frontal', 'visor', {
       tipo: 'extrusao',
-      perfil: perfilPorta(visorU0, visorU1, '-A * 0.20', 'A * 0.04', '4'),
+      perfil: perfilPorta(visorU0, visorU1, visorV0, visorV1, '4'),
       comprimento: '2',
     }, [hxPorta, y('-3'), z('A / 2')], VF, ['-90', '0', rotZPorta]),
+    repetir: 'trilhos',
     quando: '!portaTransparente',
   };
   const cabU0 = 'ladoDobradica == "direita" ? -L + 12 : L - 20';
   const cabU1 = 'ladoDobradica == "direita" ? -L + 20 : L - 12';
+  const centroFecho = `(-A / 2 + (max(1, ceil(trilhos / 2)) - 1) * (${altFaixa} + ${fendaPorta}) + ${altFaixa} / 2)`;
   const fecho: Corpo = corpo('fecho', 'Fecho embutido da porta', 'generico', {
     tipo: 'extrusao',
-    perfil: perfilPorta(cabU0, cabU1, '0.02 * A - 14', '0.02 * A + 14', '3'),
+    perfil: perfilPorta(cabU0, cabU1, `(${centroFecho}) - 10`, `(${centroFecho}) + 10`, '3'),
     comprimento: '2',
     arredondarArestas: '1',
   }, [hxPorta, y('-3'), z('A / 2')], BR, ['-90', '0', rotZPorta]);
 
-  // Dobradiças visíveis (2): cilindros verticais no eixo da dobradiça, um perto do topo e outro perto da base.
+  // Dobradiças visíveis: cilindros verticais no eixo da dobradiça, um perto do topo e outro perto da base; no quadro
+  // alto de 5 tiras entra uma terceira dobradiça central para a porta longa abrir sem torcer.
   const zDobradica = (f: string): string => `A * ${f} - 15`;
-  const dobradicas: Corpo[] = ['0.22', '0.78'].map((f, i) => corpo(`dobradica${i + 1}`, `Dobradiça ${i + 1}`, 'generico', {
-    tipo: 'extrusao',
-    perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
-    comprimento: '30',
-  }, [hxPorta, y('-2'), z(zDobradica(f))], CR));
+  const dobradicas: Corpo[] = [
+    ...['0.22', '0.78'].map((f, i) => corpo(`dobradica${i + 1}`, `Dobradiça ${i + 1}`, 'generico', {
+      tipo: 'extrusao',
+      perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
+      comprimento: '30',
+    }, [hxPorta, y('-2'), z(zDobradica(f))], CR)),
+    {
+      ...corpo('dobradica3', 'Dobradiça central', 'generico', {
+        tipo: 'extrusao',
+        perfil: { tipo: 'circulo', diametro: '9', segmentos: '10' },
+        comprimento: '30',
+      }, [hxPorta, y('-2'), z(zDobradica('0.50'))], CR),
+      quando: 'trilhos >= 4',
+    },
+  ];
 
   // Espelho interno articulado: uma peça só, com origem na dobradiça lateral (borda esquerda) ou superior (topo), perfil
   // condicional e rotação por expressão de `anguloEspelho`. A altura acompanha o número de trilhos (até 5).

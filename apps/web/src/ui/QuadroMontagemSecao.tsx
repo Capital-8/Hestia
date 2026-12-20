@@ -387,7 +387,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
           ) : (
             <ul className="qp-lista">
               {materiais.map((l) => (
-                <li className="qp-item" key={`${l.tipo}-${l.corrente}`}>
+                <li className="qp-item qp-item-material" key={`${l.tipo}-${l.corrente}`}>
                   <span className="qp-item-nome">{t('qx_material_linha', { quantidade: l.quantidade, tipo: rotuloTipo(l.tipo), corrente: l.corrente })}</span>
                 </li>
               ))}
