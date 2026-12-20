@@ -158,7 +158,7 @@ function submalhaPorIndice(m: Malha, indice: number): Malha {
 
 /** Recorta uma malha composta de peças (em coordenadas locais da família) pelos corpos vazios; preserva `pecaDoTriangulo`. */
 export function recortarMalhaPorVazios(solidas: Malha, corpos: readonly CorpoResolvido[]): Malha {
-  const vazios = corpos.filter((c) => c.vazio);
+  const vazios = corpos.filter((c) => c.vazio && c.vazioHospedeiro !== true);
   if (vazios.length === 0 || solidas.indices.length === 0) return solidas;
   const cortadores: Malha[] = [];
   for (const v of vazios) {
@@ -208,6 +208,10 @@ export function malhaDosCorpos(corpos: CorpoResolvido[], opcoes: OpcoesMalhaDosC
       r.malha.uvs = uvProjecaoCaixa(r.malha.positions, r.malha.normals);
     }
     const quadro = noQuadro(r.malha, corpo);
+    if (corpo.vazioHospedeiro === true) {
+      acrescentarNoQuadro(vazios, quadro, indice);
+      return;
+    }
     if (corpo.vazio) {
       acrescentarNoQuadro(vazios, quadro, indice);
       if (!semCortes && quadro.indices.length > 0) cortadores.push(quadro);

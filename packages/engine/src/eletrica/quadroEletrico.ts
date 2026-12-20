@@ -55,15 +55,14 @@ export function planejarQuadroNaParede(p: Project, o: OpcoesQuadroNaParede): Pla
   if (!familia) return recusa('A família do quadro não está na biblioteca.');
   const tipoId = o.tipoId ?? null;
   const L = valorDaFamilia(familia, tipoId, 'L', 400);
-  const A = valorDaFamilia(familia, tipoId, 'A', 500);
   const altura = notaDe(p, 'altura.quadroCentro');
   const centroMm = Number.isFinite(altura) ? altura : ALTURA_CENTRO_PADRAO;
   const id = (o.novoId ?? newId)('cm');
   const nome = proximoNomeDeQuadro(p);
-  const values: Component['values'] | undefined = o.posicoes !== undefined ? { posicoes: o.posicoes } : undefined;
+  const values: NonNullable<Component['values']> = { ...(o.posicoes !== undefined ? { posicoes: o.posicoes } : {}), hInst: centroMm };
   const quadro: Component = {
     id, kind: 'component', familyId: familia.id, typeId: tipoId, levelId: o.nivelId, order: 0,
-    ...poseNaFace(face, o.posicaoAoLongo, L), z: (centroMm - A / 2) / 1000, mirrored: false, mark: nome, ...(values ? { values } : {}),
+    ...poseNaFace(face, o.posicaoAoLongo, L), z: 0, mirrored: false, mark: nome, values,
   };
   return { ok: true, familias: doProjeto ? [] : [structuredClone(familia)], criar: [quadro], quadroId: id, nome, alturaCentroMm: centroMm };
 }

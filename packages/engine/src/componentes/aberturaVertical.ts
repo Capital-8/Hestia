@@ -154,21 +154,41 @@ export function secoesDoComponenteNoZ(p: Project, c: Component, zAbs: number, fo
  * Aneis em planta (mundo) das aberturas verticais de todos os componentes atravessando a cota absoluta `zAbs`.
  * Quando `host` é dado, só entram os aneis inteiramente contidos no hospedeiro (como o poço do `openingShaft`).
  */
+function unirAneis(expandidos: Vec2[][]): Vec2[][] {
+  if (expandidos.length === 0) return [];
+  if (expandidos.length === 1) return [expandidos[0]!];
+  const m = union(...expandidos.map((r): MultiPolygon => [[r]]));
+  return m.map((poly) => poly[0]).filter((r): r is Vec2[] => r !== undefined && r.length >= 3);
+}
+
+/** Aneis de abertura de um componente numa cota: seção no z pedido; se vazia e a peça cruza a faixa, seção no meio da faixa. */
+function aneisDoComponenteNaFaixa(p: Project, c: Component, zAbs: number, zBaixo: number | undefined, folga: number): Vec2[][] {
+  const emCota = secoesDoComponenteNoZ(p, c, zAbs, folga);
+  if (emCota.length > 0 || zBaixo === undefined) return emCota;
+  const ext = extensaoVerticalDoComponente(p, c);
+  if (!ext) return [];
+  const lo = Math.max(ext.z0, zBaixo);
+  const hi = Math.min(ext.z1, zAbs);
+  if (!(hi > lo + EPS)) return [];
+  return secoesDoComponenteNoZ(p, c, (lo + hi) / 2, folga);
+}
+
 export function aberturasVerticaisNoZ(p: Project, zAbs: number, host?: MultiPolygon): Vec2[][] {
+  return aberturasVerticaisNaFaixa(p, zAbs, undefined, host);
+}
+
+/**
+ * Aneis das aberturas verticais de todos os componentes que cruzam a faixa [zBaixo, zAbs].
+ * Embutidos no forro cujo corpo não chega ao topo do forro também abrem o vão (seção no meio da faixa).
+ */
+export function aberturasVerticaisNaFaixa(p: Project, zAbs: number, zBaixo: number | undefined, host?: MultiPolygon): Vec2[][] {
   const out: Vec2[][] = [];
   for (const c of Object.values(p.elements)) {
     if (c.kind !== 'component' || !componenteAbreVertical(p, c)) continue;
     const familia = p.componentFamilies?.[c.familyId];
     if (!familia) continue;
-    const expandidos = secoesDoComponenteNoZ(p, c, zAbs, folgaDaAbertura(familia, c));
-    if (expandidos.length === 0) continue;
-    let uniao: Vec2[][] = [];
-    if (expandidos.length === 1) {
-      uniao = [expandidos[0]!];
-    } else {
-      const m = union(...expandidos.map((r): MultiPolygon => [[r]]));
-      uniao = m.map((poly) => poly[0]).filter((r): r is Vec2[] => r !== undefined && r.length >= 3);
-    }
+    const expandidos = aneisDoComponenteNaFaixa(p, c, zAbs, zBaixo, folgaDaAbertura(familia, c));
+    const uniao = unirAneis(expandidos);
     for (const anel of uniao) {
       if (host && !anel.every((q) => pointInMulti(q, host))) continue;
       out.push(anel);

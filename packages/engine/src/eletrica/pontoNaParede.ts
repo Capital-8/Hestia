@@ -109,7 +109,9 @@ function caixaPerto(p: Project, face: FaceDaParede, aoLongo: number, alturaCliqu
     if (s === null) continue;
     // Distância do clique à caixa (0 dentro dela): medida até a borda, porque a caixa cresce ao receber mais dispositivos.
     const dAlong = Math.max(0, Math.abs(s - aoLongo) * 1000 - L / 2);
-    const dAlt = alturaClique === undefined ? 0 : Math.max(0, Math.abs(c.z * 1000 + A / 2 - alturaClique) - A / 2);
+    const hInstCaixa = typeof c.values?.hInst === 'number' ? c.values.hInst : valorDaFamilia(f, c.typeId, 'hInst', 300);
+    const centroCaixaMm = c.z * 1000 + hInstCaixa + A / 2;
+    const dAlt = alturaClique === undefined ? 0 : Math.max(0, Math.abs(centroCaixaMm - alturaClique) - A / 2);
     if (dAlong > raioMm || dAlt > raioMm) continue;
     const custo = Math.hypot(dAlong, dAlt);
     if (!melhor || custo < melhor.custo) melhor = { caixa: c, familia: f, aoLongo: s, custo };
@@ -176,7 +178,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
       // Mesma altura da caixa: o centro do primeiro dispositivo dela (ou o da própria caixa quando está vazia).
       const ref = ocupantes[0];
       const Acaixa = typeof aproveita.caixa.values?.A === 'number' ? aproveita.caixa.values.A : valorDaFamilia(aproveita.familia, aproveita.caixa.typeId, 'A', 50);
-      centroMm = ref ? ref.centroMm : aproveita.caixa.z * 1000 + Acaixa / 2;
+      const hInstCaixa = typeof aproveita.caixa.values?.hInst === 'number' ? aproveita.caixa.values.hInst : valorDaFamilia(aproveita.familia, aproveita.caixa.typeId, 'hInst', 300);
+      centroMm = ref ? ref.centroMm : aproveita.caixa.z * 1000 + hInstCaixa + Acaixa / 2;
       if (o.empilhar && ocupantes.length > 0) {
         aoLongo = ref?.aoLongo ?? aoLongo;
         centroMm = Math.max(...ocupantes.map((x) => x.centroMm)) + PASSO_EMPILHAR_MM;
@@ -201,8 +204,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           familyId: familiaVai.id,
           typeId: casa ? aproveita.caixa.typeId : null,
           ...poseNaFace(face, vai.aoLongo, vai.L),
-          z: (vai.centroMm - vai.A / 2) / 1000,
-          values: { ...(aproveita.caixa.values ?? {}), L: vai.L, A: vai.A },
+          z: 0,
+          values: { ...(aproveita.caixa.values ?? {}), L: vai.L, A: vai.A, hInst: hInstDoCentro(vai.centroMm, vai.A) },
         };
         const reconexao = planejarReconexaoDosEletrodutos(p, { atual: aproveita.caixa, nova: { ...aproveita.caixa, ...patch }, familia: familiaVai });
         if (reconexao.ok) {
@@ -232,7 +235,7 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
     caixaId = novoId('cm');
     const L2 = valorDaFamilia(fam2, null, 'L', 100);
     const A2 = valorDaFamilia(fam2, null, 'A', 50);
-    const caixa = base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), (centroMm - A2 / 2) / 1000);
+    const caixa = base(caixaId, fam2.id, null, poseNaFace(face, aoLongo, L2), 0, { hInst: hInstDoCentro(centroMm, A2) });
     caixa.hospedeiro = { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo, profundidadeMm: 0 };
     criar.push(caixa);
   } else {
@@ -245,8 +248,8 @@ export function planejarPontoNaParede(p: Project, o: OpcoesPontoNaParede): Plano
           familyId: caixaFamilia.id,
           typeId: casa ? aproveita!.caixa.typeId : null,
           ...poseNaFace(face, caixaVai.aoLongo, caixaVai.L),
-          z: (caixaVai.centroMm - caixaVai.A / 2) / 1000,
-          values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A },
+          z: 0,
+          values: { ...(aproveita!.caixa.values ?? {}), L: caixaVai.L, A: caixaVai.A, hInst: hInstDoCentro(caixaVai.centroMm, caixaVai.A) },
           // A caixa cresceu na parede: o vínculo acompanha a posição nova (0.2.9).
           hospedeiro: { tipo: 'parede', id: o.paredeId, lado: face.lado, aoLongo: caixaVai.aoLongo, profundidadeMm: 0 },
         },

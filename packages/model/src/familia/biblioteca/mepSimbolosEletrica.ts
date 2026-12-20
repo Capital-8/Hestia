@@ -216,11 +216,11 @@ export function simboloCaixaEsquematico(tipo: '4x2' | '4x4' | 'octogonal' | 'pas
     ]);
   }
   return simboloEletricoPlanta('Caixa de passagem (planta)', [
-    { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true },
-    { tipo: 'polilinha', pontos: [['10', '10'], ['L - 10', '10'], ['L - 10', 'P - 10'], ['10', 'P - 10']], fechada: true },
-    { tipo: 'linha', de: ['0', '0'], ate: ['L', 'P'] },
-    { tipo: 'linha', de: ['0', 'P'], ate: ['L', '0'] },
-    { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: '12' },
+    { tipo: 'mascara', pontos: [['0', '-P'], ['L', '-P'], ['L', '0'], ['0', '0']], borda: true },
+    { tipo: 'polilinha', pontos: [['10', '-P + 10'], ['L - 10', '-P + 10'], ['L - 10', '-10'], ['10', '-10']], fechada: true },
+    { tipo: 'linha', de: ['0', '-P'], ate: ['L', '0'] },
+    { tipo: 'linha', de: ['0', '0'], ate: ['L', '-P'] },
+    { tipo: 'circulo', centro: ['L / 2', '-P / 2'], raio: '12' },
   ]);
 }
 

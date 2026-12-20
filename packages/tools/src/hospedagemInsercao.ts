@@ -22,8 +22,9 @@ export function hospedeiroDaPecaNoPonto(p: Project, levelId: Id, familia: Famili
   const ponto = { x: c.x, y: c.y };
   if (familia.hospedagem === 'parede') {
     const achada = localizarParedeNoPonto(p, levelId, ponto);
-    if (!achada) return undefined;
-    return { tipo: 'parede', id: achada.paredeId, lado: achada.lado, aoLongo: achada.posicaoAoLongo, profundidadeMm: 0 };
+    if (achada) return { tipo: 'parede', id: achada.paredeId, lado: achada.lado, aoLongo: achada.posicaoAoLongo, profundidadeMm: 0 };
+    if (familia.montagemTeto === undefined) return undefined;
+    // Caixa de parede com montagem de teto (ex.: octogonal) sem parede sob o ponto: procura o forro/laje.
   }
   const deTeto = familia.montagemTeto !== undefined || familia.categoria === 'terminal_ar';
   if (!deTeto) return undefined;

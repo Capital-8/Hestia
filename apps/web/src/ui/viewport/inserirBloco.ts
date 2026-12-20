@@ -15,6 +15,7 @@ import {
 import {
   comandosPresetParaPeca,
   familiaDaBiblioteca,
+  inclinacaoNoTeto,
   levelElevation,
   newId,
   normalizarAngulo,
@@ -186,7 +187,9 @@ function criarRascunho(id: Id, familyId: Id, levelId: Id, extras?: ExtrasInserca
  * (`hInst`), por isso também fica em z = 0.
  */
 function criarRascunhoNoNivel(projeto: Project, familia: Familia, levelId: Id, id: Id, extras?: ExtrasInsercaoBloco): Component {
-  const rascunho = criarRascunho(id, familia.id, levelId, extras);
+  const rascunhoBase = criarRascunho(id, familia.id, levelId, extras);
+  const inclinacaoTeto = inclinacaoNoTeto(familia);
+  const rascunho: Component = inclinacaoTeto && !rascunhoBase.inclinacao ? { ...rascunhoBase, inclinacao: inclinacaoTeto } : rascunhoBase;
   const z = zInicialNoNivel(projeto, familia, levelId, resolverComponente(projeto, rascunho).env);
   return z === null ? rascunho : { ...rascunho, z };
 }

@@ -316,6 +316,7 @@ function corpoUnico(
     origem: [metros(ox), metros(oy), metros(oz)],
     rotacao: matrizRotacao([rx, ry, rz]),
     vazio: c.vazio === true,
+    ...(c.vazioHospedeiro === true ? { vazioHospedeiro: true } : {}),
     ...(c.furar !== undefined && c.furar.length > 0 ? { furar: [...c.furar] } : {}),
     material: materialDoCorpo(c, env),
     detalhe3d: c.detalhe3d !== undefined ? [...c.detalhe3d] : null,
@@ -408,7 +409,9 @@ function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly Mod
   const modulosDIN = num(env.modulosDIN, 12);
   const trilhos = num(env.trilhos, modulosDIN >= 36 ? 2 : 1);
   const posicoesPorTrilho = num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
-  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }));
+  const hInst = num(env.hInst, 1500);
+  const yMm = env.montagem === 'sobrepor' ? -P : 0;
+  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }), { yMm, zMm: hInst - A / 2 });
 }
 
 /** Resolve corpos e ligações da família. `env` é o ambiente final de `resolverFamilia` (parâmetros e derivados já avaliados). */

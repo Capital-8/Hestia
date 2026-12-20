@@ -267,11 +267,18 @@ function medirNivel(s: ProjectStore, f: Familia, levelId: string, situacao: 'pis
   if (Math.abs(anguloDiferente(c.rotation, 0)) > 1e-4) motivos.push(`rotação ${c.rotation.toFixed(3)} ≠ 0`);
   let medido = '';
   if (situacao === 'piso') {
-    const baseRel = elev + c.z + box.min[2];
-    const esperado = elev + baseMm / 1000;
-    if (Math.abs(baseRel - esperado) > 0.001) motivos.push(`base ${((baseRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
-    if (box.min[2] < -0.001) motivos.push('penetra o piso');
-    medido = `base ${((baseRel - elev) * 1000).toFixed(0)} mm, topo ${((elev + c.z + box.max[2] - elev) * 1000).toFixed(0)} mm`;
+    if (f.id === 'fam_caixa_passagem_piso') {
+      const topoRel = elev + c.z + box.max[2];
+      const esperado = elev + baseMm / 1000;
+      if (Math.abs(topoRel - esperado) > 0.001) motivos.push(`topo ${((topoRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
+      if (box.max[2] > 0.001) motivos.push('passa acima do piso');
+    } else {
+      const baseRel = elev + c.z + box.min[2];
+      const esperado = elev + baseMm / 1000;
+      if (Math.abs(baseRel - esperado) > 0.001) motivos.push(`base ${((baseRel - elev) * 1000).toFixed(1)} mm ≠ ${baseMm} mm`);
+      if (box.min[2] < -0.001) motivos.push('penetra o piso');
+    }
+    medido = `base ${((elev + c.z + box.min[2] - elev) * 1000).toFixed(0)} mm, topo ${((elev + c.z + box.max[2] - elev) * 1000).toFixed(0)} mm`;
   } else if (f.montagemTeto) {
     const forro = s.project.elements[`cf_${levelId}`];
     const cotaForro = forro?.kind === 'ceiling' ? elev + forro.heightOffset - ceilingTypeThickness(s.project.ceilingTypes[forro.typeId]!) : elev + 2.6;
@@ -443,21 +450,21 @@ const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A:
   {
     id: 'fam_caixa_4x2', tipo: 'dn20', ref: { L: 101.6, A: 50.8, P: 50 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 25], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [100, 25, 25], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [50, 25, 50], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [50, 25, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 25], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 325], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [100, 25, 325], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [50, 25, 350], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [50, 25, 300], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 325], direcao: [0, 1, 0] },
     ],
   },
   {
     id: 'fam_caixa_4x4', tipo: 'dn20', ref: { L: 102, A: 102, P: 50 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 50], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [100, 25, 50], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [50, 25, 100], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [50, 25, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 50], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, 25, 1150], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [100, 25, 1150], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [50, 25, 1200], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [50, 25, 1100], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [50, 50, 1150], direcao: [0, 1, 0] },
     ],
   },
   {
@@ -473,11 +480,11 @@ const SEMELHANCA: ReadonlyArray<{ id: string; tipo: string; ref: { L: number; A:
   {
     id: 'fam_caixa_passagem', tipo: 'dn25', ref: { L: 150, A: 150, P: 60 },
     entradas: [
-      { id: 'a', face: 'esquerda', posicaoMm: [0, 30, 75], direcao: [-1, 0, 0] },
-      { id: 'b', face: 'direita', posicaoMm: [150, 30, 75], direcao: [1, 0, 0] },
-      { id: 'c', face: 'topo', posicaoMm: [75, 30, 150], direcao: [0, 0, 1] },
-      { id: 'd', face: 'base', posicaoMm: [75, 30, 0], direcao: [0, 0, -1] },
-      { id: 'e', face: 'fundo', posicaoMm: [75, 60, 75], direcao: [0, 1, 0] },
+      { id: 'a', face: 'esquerda', posicaoMm: [0, -30, 2075], direcao: [-1, 0, 0] },
+      { id: 'b', face: 'direita', posicaoMm: [150, -30, 2075], direcao: [1, 0, 0] },
+      { id: 'c', face: 'topo', posicaoMm: [75, -30, 2150], direcao: [0, 0, 1] },
+      { id: 'd', face: 'base', posicaoMm: [75, -30, 2000], direcao: [0, 0, -1] },
+      { id: 'e', face: 'fundo', posicaoMm: [75, 0, 2075], direcao: [0, 1, 0] },
     ],
   },
   {

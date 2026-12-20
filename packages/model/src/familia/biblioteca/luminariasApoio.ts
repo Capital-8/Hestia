@@ -354,6 +354,8 @@ export interface DadosLuminaria {
   ligacoes: Ligacao[];
   tipos: Tipo[];
   simbolos: Simbolo2D[];
+  montagemTeto?: Familia['montagemTeto'];
+  aberturaVertical?: Familia['aberturaVertical'];
 }
 
 /** Família de luminária: categoria `luminaria`, disciplina elétrica, IFC explícito `IFCLIGHTFIXTURE`, sem peças de marcenaria. */
@@ -371,7 +373,15 @@ export function familiaLuminaria(d: DadosLuminaria): Familia {
     tipos: d.tipos,
     tipoPadrao: d.tipos[0]?.id ?? 'dn20',
   });
-  return { ...base, corpos: d.corpos, ligacoes: d.ligacoes, ifc: { classe: 'IFCLIGHTFIXTURE' }, simbolos: d.simbolos };
+  return {
+    ...base,
+    corpos: d.corpos,
+    ligacoes: d.ligacoes,
+    ifc: { classe: 'IFCLIGHTFIXTURE' },
+    simbolos: d.simbolos,
+    ...(d.montagemTeto ? { montagemTeto: d.montagemTeto } : {}),
+    ...(d.aberturaVertical ? { aberturaVertical: d.aberturaVertical } : {}),
+  };
 }
 
 /** Tipos por bitola (DN 20 e 25), com as mesmas dimensões nominais: a bitola muda só o eletroduto de alimentação. */

@@ -55,6 +55,8 @@ interface Spec {
   hospedagem?: 'nivel' | 'parede';
   /** Caixa de teto: nasce presa ao forro do nível (vistoria 11/12, A5). */
   montagemTeto?: Familia['montagemTeto'];
+  /** Abertura vertical automática no hospedeiro (forro/laje). */
+  aberturaVertical?: Familia['aberturaVertical'];
 }
 
 function itemEletrica(id: string): ItemCatalogo {
@@ -103,6 +105,7 @@ function montar(s: Spec): Familia {
     parametros: [...base.parametros.map((p) => (ELE_NOMES[p.id] ? { ...p, nome: ELE_NOMES[p.id] as string } : p)), PARAM_E],
     tipos: base.tipos.map((t) => ({ ...t, valores: { ...t.valores, e: ESPESSURA_ELETRICA } })),
     ...(s.montagemTeto ? { montagemTeto: s.montagemTeto } : {}),
+    ...(s.aberturaVertical ? { aberturaVertical: s.aberturaVertical } : {}),
   };
 }
 
@@ -147,7 +150,7 @@ const SPECS: Spec[] = [
   { id: 'fam_eletrica_caixa_4x2', nome: 'Caixa de luz 4×2 empilhável', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz 4×2 para eletroduto corrugado flexível: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_empilhavel_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca() },
   { id: 'fam_eletrica_caixa_4x4_flexivel', nome: 'Caixa de luz 4×4 para eletroduto flexível', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz 4×4 para eletroduto corrugado flexível: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca() },
   { id: 'fam_eletrica_caixa_4x4', nome: 'Caixa de luz 4×4 para eletroduto flexível, série 2', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz 4×4 para eletroduto corrugado flexível (código 1266): parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_para_eletroduto_corrugado_flexivel_2'], mapa: CAIXA_MAPA, receita: caixaOca() },
-  { id: 'fam_eletrica_caixa_octogonal', nome: 'Caixa de luz octogonal com fundo móvel', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz octogonal 4×4 com fundo móvel, geometria retangular simplificada: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_octogonal_com_fundo_movel_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca(), montagemTeto: { modo: 'sobreposta' } },
+  { id: 'fam_eletrica_caixa_octogonal', nome: 'Caixa de luz octogonal com fundo móvel', categoria: 'dispositivo_eletrico', descricao: 'Caixa de luz octogonal 4×4 com fundo móvel, geometria retangular simplificada: parede e fundo, face aberta em y = 0.', ifc: IFC_CAIXA, hospedagem: 'parede', itens: ['caixa_de_luz_octogonal_com_fundo_movel_para_eletroduto_corrugado_flexivel'], mapa: CAIXA_MAPA, receita: caixaOca(), montagemTeto: { modo: 'embutida', espessuraMm: 0 }, aberturaVertical: {} },
 ];
 
 /** Famílias elétricas do fabricante montadas do catálogo (eletroduto, conexões e caixas de luz). */

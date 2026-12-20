@@ -68,6 +68,7 @@ export const FAMILIA_LINEAR: Familia = familiaLuminaria({
   ligacoes: ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A / 2'], direcao: ['-1', '0', '0'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
   tipos: tiposLuminaria({ L: 1200, A: 40, P: 60, hInst: 2500, E: 3, lampada: 't8', potencia: 36, fluxoLuminoso: 3600, temperaturaCor: 4000 }),
   simbolos: [simboloLinear()],
+  montagemTeto: { modo: 'sobreposta' },
 });
 
 /** Luminárias da ficha F6 (teto, parede e linear), na ordem da ficha. Registradas em `BIBLIOTECA_MEP`, não em `BIBLIOTECA_BASE`. */

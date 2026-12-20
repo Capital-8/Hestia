@@ -4,7 +4,7 @@ import type { Ligacao } from '../tiposLigacao.ts';
 import { dimensao, ESPESSURA_CAIXA, familiaEletrica } from './eletricaApoio.ts';
 import { corposQuadroRealista } from './mepCorposEletrica.ts';
 import { simboloQuadroEsquematico } from './mepSimbolosEletrica.ts';
-import { derivado } from './novosApoio.ts';
+import { comprimento, derivado } from './novosApoio.ts';
 import { MODULOS_DIN } from '../../quadroModulos.ts';
 
 /*
@@ -22,6 +22,7 @@ export const POSICOES_PADRAO = 12;
 const DNS_QUADRO = [20, 25, 32] as const;
 
 const PARAM_POSICOES: Parametro = { id: 'posicoes', nome: 'Posições de disjuntor, CONFERIR', tipo: 'inteiro', escopo: 'instancia', padrao: POSICOES_PADRAO, min: 1, max: 96, passo: 1, grupo: 'Elétrica' };
+const PARAM_HINST: Parametro = { ...comprimento('hInst', 'Altura de instalação (piso → centro)', 1500, 0, 4000, 10), grupo: 'Montagem' };
 const PARAM_DN: Parametro = { id: 'DN', nome: 'Diâmetro nominal da entrada de eletroduto (DN)', tipo: 'enum', escopo: 'tipo', padrao: 20, grupo: 'Bitola', opcoes: DNS_QUADRO.map((dn) => ({ valor: dn, rotulo: `DN ${dn}` })) };
 const PARAM_MONTAGEM: Parametro = {
   id: 'montagem', nome: 'Montagem, CONFERIR', tipo: 'enum', escopo: 'instancia', padrao: 'embutir', grupo: 'Montagem',
@@ -34,7 +35,9 @@ const PARAM_MODULOS_DIN: Parametro = {
 const PARAM_MOSTRAR_INTERIOR: Parametro = { id: 'mostrarInterior', nome: 'Mostrar interior (porta aberta), CONFERIR', tipo: 'booleano', escopo: 'instancia', padrao: false, grupo: 'Montagem' };
 
 const entrada = (id: string, nome: string, posicao: Ponto3, direcao: Ponto3): Ligacao => ({
-  id, nome, dominio: 'eletroduto', sistema: 'Eletroduto', secao: 'redonda', posicao, direcao, diametro: 'DN', fluxo: 'ambos',
+  id, nome, dominio: 'eletroduto', sistema: 'Eletroduto', secao: 'redonda',
+  posicao: [posicao[0], posicao[1], `(hInst - A / 2) + (${posicao[2]})`] as Ponto3,
+  direcao, diametro: 'DN', fluxo: 'ambos',
 });
 
 /**
@@ -46,11 +49,11 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   id: ID_QUADRO_ELETRICO,
   nome: 'Quadro de distribuição (genérico)',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Quadro de distribuição genérico de chapa: porta em y = 0, caixa e fundo. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor, número de módulos DIN (4 a 54), disjuntores DIN por posição e o modo mostrar interior (porta aberta, fundo, trilhos, barramentos, espelho e knockouts).',
+  descricao: 'Quadro de distribuição genérico de chapa: embutir com fundo dentro da parede e moldura 1 mm à frente da face; sobrepor inteiro à frente da face, encostado nela. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Altura de instalação padrão de 1,50 m até o centro. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor, número de módulos DIN (4 a 54), disjuntores DIN por posição e o modo mostrar interior (porta aberta, fundo, trilhos, barramentos, espelho e knockouts).',
   hospedagem: 'parede',
   parametros: [
     PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR,
-    dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES,
+    dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES, PARAM_HINST,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),
     derivado('trilhos', 'Número de trilhos DIN', 'modulosDIN >= 36 ? 2 : 1'),
     derivado('posicoesPorTrilho', 'Posições DIN por trilho', 'ceil(modulosDIN / trilhos)'),
@@ -60,7 +63,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     derivado('xBarraNeutro', 'Centro do barramento de neutro', '32 + barraLargura / 2'),
     derivado('xBarraTerra', 'Centro do barramento de terra', 'L - 32 - barraLargura / 2'),
   ],
-  corpos: corposQuadroRealista('P', true),
+  corpos: corposQuadroRealista('P', true, { hInst: true, montagem: true }),
   simbolos: [simboloQuadroEsquematico()],
   ligacoes: [
     entrada('a', 'Entrada superior esquerda', ['L / 3', 'P / 2', 'A'], ['0', '0', '1']),
@@ -77,7 +80,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
     entrada('l', 'Entrada inferior 4', ['5 * L / 6', 'P / 2', '0'], ['0', '0', '-1']),
   ],
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
-  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO } })),
+  tipos: DNS_QUADRO.map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn} (${POSICOES_PADRAO} posições)`, valores: { DN: dn, L: 400, A: 500, P: 120, posicoes: POSICOES_PADRAO, hInst: 1500 } })),
   // DN 20: o mesmo da ferramenta Eletroduto e das entradas das caixas de luz do catálogo (ficha C8a); com o DN 25 o eletroduto padrão não ligava no quadro.
   tipoPadrao: 'dn20',
 });

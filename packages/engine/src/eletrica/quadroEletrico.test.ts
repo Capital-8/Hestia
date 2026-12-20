@@ -29,8 +29,9 @@ describe('M54: quadro na parede', () => {
     const id = colocar(s, 2);
     const q = s.project.elements[id] as Component;
     expect(q.familyId).toBe(ID_QUADRO_ELETRICO);
-    // altura 500 mm: base a 1500 - 250 = 1250 mm
-    expect(q.z).toBeCloseTo(1.25, 6);
+    // hInst é a altura do centro (1500 mm); z relativo ao nível fica 0.
+    expect(q.z).toBeCloseTo(0, 6);
+    expect(q.values?.hInst).toBe(1500);
     expect(q.mark).toBe('QD1');
     expect(s.project.quadrosEletricos![id]!.nome).toBe('QD1');
   });
@@ -41,13 +42,14 @@ describe('M54: quadro na parede', () => {
     s.exec({ type: 'setNotaProjeto', chave: 'altura.quadroCentro', valor: 1600 });
     const id = colocar(s, 3);
     expect(s.project.quadrosEletricos![id]!.nome).toBe('QD2');
-    expect((s.project.elements[id] as Component).z).toBeCloseTo(1.35, 6);
+    expect((s.project.elements[id] as Component).values?.hInst).toBe(1600);
+    expect((s.project.elements[id] as Component).z).toBeCloseTo(0, 6);
   });
 
   it('posicoes entra como valor da instância', () => {
     const s = cena();
     const id = colocar(s, 2, { posicoes: 24 });
-    expect((s.project.elements[id] as Component).values).toEqual({ posicoes: 24 });
+    expect((s.project.elements[id] as Component).values).toEqual({ posicoes: 24, hInst: 1500 });
   });
 
   it('o quadro entra rente à face, dentro da parede, e é uma peça só (sem caixa)', () => {

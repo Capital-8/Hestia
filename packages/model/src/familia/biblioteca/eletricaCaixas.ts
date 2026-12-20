@@ -3,7 +3,7 @@ import type { Corpo, FormaCorpo, PapelCorpo, Ponto3, Perfil } from '../tiposCorp
 import type { Ligacao } from '../tiposLigacao.ts';
 import { corpoEletrico, deEletrico, dimensao, ESPESSURA_CAIXA, familiaEletrica, ligacaoEletrica, parametroDnEletrico, tiposDn } from './eletricaApoio.ts';
 import { simboloCaixaEsquematico } from './mepSimbolosEletrica.ts';
-import { derivado } from './novosApoio.ts';
+import { comprimento, derivado } from './novosApoio.ts';
 
 /*
  * Caixas de embutir e de passagem (ficha elet-caixas). A convenção continua a das caixas antigas: X largura, Y profundidade,
@@ -32,12 +32,12 @@ function corpoCx(id: string, nome: string, papel: PapelCorpo, forma: FormaCorpo,
 /** Parede da caixa retangular: anel retangular de L × A, comprimento `comp`, a partir de `y0`. */
 function paredeRetangular(comp: string, y0: string, material = AMARELO): Corpo {
   const perfil: Perfil = { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' };
-  return corpoCx('parede', 'Parede', 'corpo', { tipo: 'extrusao', perfil, comprimento: comp }, ['L / 2', y0, 'A / 2'], material, FACE);
+  return corpoCx('parede', 'Parede', 'corpo', { tipo: 'extrusao', perfil, comprimento: comp }, ['L / 2', y0, 'hInst + A / 2'], material, FACE);
 }
 
 /** Fundo (ou tampa) retangular de L × A e espessura `comp`, a partir de `y0`. */
 function placaRetangular(id: string, nome: string, papel: 'corpo' | 'tampa', y0: string, comp: string, material: string, largura = 'L', altura = 'A'): Corpo {
-  return corpoCx(id, nome, papel, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura, altura, raioCanto: '3' }, comprimento: comp }, ['L / 2', y0, 'A / 2'], material, FACE);
+  return corpoCx(id, nome, papel, { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura, altura, raioCanto: '3' }, comprimento: comp }, ['L / 2', y0, 'hInst + A / 2'], material, FACE);
 }
 
 /** Cunhas internas que dão leve conicidade às paredes (iguais em 4×2 e 4×4, editáveis por `conicidade`). */
@@ -46,19 +46,19 @@ function paredesConicas(material: string): Corpo[] {
   const ladoDir: Perfil = { tipo: 'poligono', pontos: [['L - e', '0'], ['L - e - conicidade', 'P - e'], ['L - e', 'P - e']] };
   const transversal: Perfil = { tipo: 'poligono', pontos: [['0', '0'], ['0', 'P - e'], ['conicidade', 'P - e']] };
   return [
-    corpoCx('paredeConicaEsq', 'Parede cônica esquerda', 'corpo', { tipo: 'extrusao', perfil: lado, comprimento: 'A' }, ['0', '0', '0'], material),
-    corpoCx('paredeConicaDir', 'Parede cônica direita', 'corpo', { tipo: 'extrusao', perfil: ladoDir, comprimento: 'A' }, ['0', '0', '0'], material),
-    corpoCx('paredeConicaSup', 'Parede cônica superior', 'corpo', { tipo: 'extrusao', perfil: transversal, comprimento: 'L' }, ['0', '0', 'A - e'], material, RY_POS),
-    corpoCx('paredeConicaInf', 'Parede cônica inferior', 'corpo', { tipo: 'extrusao', perfil: transversal, comprimento: 'L' }, ['L', '0', 'e'], material, RY_NEG),
+    corpoCx('paredeConicaEsq', 'Parede cônica esquerda', 'corpo', { tipo: 'extrusao', perfil: lado, comprimento: 'A' }, ['0', '0', 'hInst'], material),
+    corpoCx('paredeConicaDir', 'Parede cônica direita', 'corpo', { tipo: 'extrusao', perfil: ladoDir, comprimento: 'A' }, ['0', '0', 'hInst'], material),
+    corpoCx('paredeConicaSup', 'Parede cônica superior', 'corpo', { tipo: 'extrusao', perfil: transversal, comprimento: 'L' }, ['0', '0', 'hInst + A - e'], material, RY_POS),
+    corpoCx('paredeConicaInf', 'Parede cônica inferior', 'corpo', { tipo: 'extrusao', perfil: transversal, comprimento: 'L' }, ['L', '0', 'hInst + e'], material, RY_NEG),
   ];
 }
 
 /** Orelhas de fixação com furo passante (anel), nas laterais da caixa, separadas por `dFix`. */
-function orelhasFixacao(material: string, yBase: string, rotacao: Ponto3): Corpo[] {
+function orelhasFixacao(material: string, yBase: string, rotacao: Ponto3, zBase = 'hInst'): Corpo[] {
   const perfil = (): Perfil => ({ tipo: 'anel', diametroExterno: '12', diametroInterno: 'dFuro', segmentos: '12' });
   return [
-    corpoCx('orelhaEsq', 'Orelha de fixação esquerda', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 - dFix / 2', yBase, 'A / 2'], material, rotacao),
-    corpoCx('orelhaDir', 'Orelha de fixação direita', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 + dFix / 2', yBase, 'A / 2'], material, rotacao),
+    corpoCx('orelhaEsq', 'Orelha de fixação esquerda', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 - dFix / 2', yBase, `${zBase} + A / 2`], material, rotacao),
+    corpoCx('orelhaDir', 'Orelha de fixação direita', 'generico', { tipo: 'extrusao', perfil: perfil(), comprimento: '4' }, ['L / 2 + dFix / 2', yBase, `${zBase} + A / 2`], material, rotacao),
   ];
 }
 
@@ -86,12 +86,13 @@ function ligacoesLaterais(y = 'P / 2'): Ligacao[] {
 }
 
 /** a..e atuais (mesmos ids, nomes, posições e direções dos projetos antigos); `y` desloca as laterais no eixo de profundidade. */
-function ligacoesDaCaixa(y = 'P / 2', yFundo = 'P'): Ligacao[] {
+function ligacoesDaCaixa(y = 'P / 2', yFundo = 'P', zBase = 'hInst'): Ligacao[] {
+  const z = (expr: string): string => (zBase === '0' ? expr : `${zBase} + ${expr}`);
   return [
-    ...ligacoesLaterais(y),
-    ligacaoEletrica('c', 'Entrada superior', 'eletroduto', ['L / 2', y, 'A'], ['0', '0', '1']),
-    ligacaoEletrica('d', 'Entrada inferior', 'eletroduto', ['L / 2', y, '0'], ['0', '0', '-1']),
-    ligacaoEletrica('e', 'Entrada de fundo', 'eletroduto', ['L / 2', yFundo, 'A / 2'], ['0', '1', '0']),
+    ...ligacoesLaterais(y).map((l) => ({ ...l, posicao: [l.posicao[0], l.posicao[1], z('A / 2')] as Ponto3 })),
+    ligacaoEletrica('c', 'Entrada superior', 'eletroduto', ['L / 2', y, z('A')], ['0', '0', '1']),
+    ligacaoEletrica('d', 'Entrada inferior', 'eletroduto', ['L / 2', y, zBase], ['0', '0', '-1']),
+    ligacaoEletrica('e', 'Entrada de fundo', 'eletroduto', ['L / 2', yFundo, z('A / 2')], ['0', '1', '0']),
   ];
 }
 
@@ -107,38 +108,45 @@ const EXTRAS: ReadonlyArray<{ id: string; nome: string; face: 'c' | 'd' | 'e'; x
 
 function ligacoesExtras(): Ligacao[] {
   return EXTRAS.map((k) => {
-    if (k.face === 'c') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', 'A'], ['0', '0', '1'], { diametro: k.diametro });
-    if (k.face === 'd') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', '0'], ['0', '0', '-1'], { diametro: k.diametro });
-    return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P', 'A / 2'], ['0', '1', '0'], { diametro: k.diametro });
+    if (k.face === 'c') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', 'hInst + A'], ['0', '0', '1'], { diametro: k.diametro });
+    if (k.face === 'd') return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P / 2', 'hInst'], ['0', '0', '-1'], { diametro: k.diametro });
+    return ligacaoEletrica(k.id, k.nome, 'eletroduto', [k.x, 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: k.diametro });
   });
 }
 
 function corposNocautes(material: string): Corpo[] {
   const c: Corpo[] = [
-    nocaute('nocaute_a', 'Nocaute esquerdo (3/4 polegada)', '25', ['0', 'P / 2', 'A / 2'], RY_NEG, material),
-    nocaute('nocaute_b', 'Nocaute direito (3/4 polegada)', '25', ['L', 'P / 2', 'A / 2'], RY_POS, material),
-    nocaute('nocaute_c', 'Nocaute superior central (3/4 polegada)', '25', ['L / 2', 'P / 2', 'A'], undefined, material),
-    nocaute('nocaute_d', 'Nocaute inferior central (3/4 polegada)', '25', ['L / 2', 'P / 2', '0'], RX180, material),
-    nocaute('nocaute_e', 'Nocaute de fundo central (3/4 polegada)', '25', ['L / 2', 'P', 'A / 2'], FACE, material),
+    nocaute('nocaute_a', 'Nocaute esquerdo (3/4 polegada)', '25', ['0', 'P / 2', 'hInst + A / 2'], RY_NEG, material),
+    nocaute('nocaute_b', 'Nocaute direito (3/4 polegada)', '25', ['L', 'P / 2', 'hInst + A / 2'], RY_POS, material),
+    nocaute('nocaute_c', 'Nocaute superior central (3/4 polegada)', '25', ['L / 2', 'P / 2', 'hInst + A'], undefined, material),
+    nocaute('nocaute_d', 'Nocaute inferior central (3/4 polegada)', '25', ['L / 2', 'P / 2', 'hInst'], undefined, material),
+    nocaute('nocaute_e', 'Nocaute de fundo central (3/4 polegada)', '25', ['L / 2', 'P', 'hInst + A / 2'], FACE, material),
   ];
   for (const k of EXTRAS) {
-    if (k.face === 'c') c.push(nocaute(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, [k.x, 'P / 2', 'A'], undefined, material));
-    else if (k.face === 'd') c.push(nocaute(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, [k.x, 'P / 2', '0'], RX180, material));
-    else c.push(nocaute(`nocaute_${k.id}`, `Nocaute de fundo ${k.diametro} mm`, k.diametro, [k.x, 'P', 'A / 2'], FACE, material));
+    if (k.face === 'c') c.push(nocaute(`nocaute_${k.id}`, `Nocaute superior ${k.diametro} mm`, k.diametro, [k.x, 'P / 2', 'hInst + A'], undefined, material));
+    else if (k.face === 'd') c.push(nocaute(`nocaute_${k.id}`, `Nocaute inferior ${k.diametro} mm`, k.diametro, [k.x, 'P / 2', 'hInst'], undefined, material));
+    else c.push(nocaute(`nocaute_${k.id}`, `Nocaute de fundo ${k.diametro} mm`, k.diametro, [k.x, 'P', 'hInst + A / 2'], FACE, material));
   }
   return c;
 }
 
-function corposCaixaRetangular(material: string): Corpo[] {
-  return [paredeRetangular('P - e', '0', material), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e', 'e', material), ...paredesConicas(material), ...orelhasFixacao(material, 'P - e', RX90), ...corposNocautes(material)];
+/** Vão declarativo na parede (embutir): abre o furo do hospedeiro sem recortar os sólidos da caixa. */
+function vazioParedeRetangular(material: string): Corpo {
+  const vazio = corpoCx('vazioInterno', 'Vão na parede (embutir)', 'generico', { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'L', altura: 'A' }, comprimento: 'P' }, ['L / 2', '0', 'hInst + A / 2'], material, FACE);
+  return { ...vazio, vazio: true, vazioHospedeiro: true };
 }
 
-const PARAMETROS_RETANGULARES = (L: number, A: number, P: number, dns: readonly number[]): Parametro[] => [
+function corposCaixaRetangular(material: string): Corpo[] {
+  return [paredeRetangular('P - e', '0', material), placaRetangular('fundo', 'Fundo', 'corpo', 'P - e', 'e', material), ...paredesConicas(material), ...orelhasFixacao(material, 'P - e', RX90), ...corposNocautes(material), vazioParedeRetangular(material)];
+}
+
+const PARAMETROS_RETANGULARES = (L: number, A: number, P: number, dns: readonly number[], hInstPadrao: number): Parametro[] => [
   parametroDnEletrico(dns, 20),
   deEletrico(),
   dimensao('L', 'Largura', L),
   dimensao('A', 'Altura', A),
   dimensao('P', 'Profundidade', P),
+  { ...comprimento('hInst', 'Altura de instalação (piso → fundo)', hInstPadrao, 0, 4000, 10), grupo: 'Fixação' },
   derivado('e', 'Espessura da parede', ESPESSURA_CAIXA),
   medidaInstancia('conicidade', 'Conicidade da parede (mm)', 1, 0.2, 5, 0.2, 'Geometria'),
   medidaInstancia('dFix', 'Distância entre furos de fixação (mm), CONFERIR', 60, 30, 120, 1),
@@ -149,14 +157,14 @@ const CAIXA_4X2 = familiaEletrica({
   id: 'fam_caixa_4x2',
   nome: 'Caixa de embutir 4×2',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo (100 × 50 × 50 mm típicos, conferir): parede com leve conicidade, fundo, orelhas de fixação com furo e knockouts de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; entradas de eletroduto exatamente nos furos.',
+  descricao: 'Caixa de embutir 4×2 polegadas em PVC amarelo (100 × 50 × 50 mm típicos, conferir): parede com leve conicidade, fundo, orelhas de fixação com furo e knockouts de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 0,30 m; entradas de eletroduto exatamente nos furos.',
   hospedagem: 'parede',
-  parametros: PARAMETROS_RETANGULARES(100, 50, 50, [20, 25]),
+  parametros: PARAMETROS_RETANGULARES(100, 50, 50, [20, 25], 300),
   corpos: corposCaixaRetangular(AMARELO),
   ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras()],
   simbolos: [simboloCaixaEsquematico('4x2')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
-  tipos: tiposDn([20, 25], () => ({ L: 100, A: 50, P: 50 })),
+  tipos: tiposDn([20, 25], () => ({ L: 100, A: 50, P: 50, hInst: 300 })),
   tipoPadrao: 'dn20',
   verificacoes: CABE,
 });
@@ -165,14 +173,14 @@ const CAIXA_4X4 = familiaEletrica({
   id: 'fam_caixa_4x4',
   nome: 'Caixa de embutir 4×4',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de embutir 4×4 polegadas em PVC laranja (100 × 100 × 50 mm típicos, conferir): parede com leve conicidade, fundo, orelhas de fixação com furo e knockouts de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; entradas de eletroduto exatamente nos furos.',
+  descricao: 'Caixa de embutir 4×4 polegadas em PVC laranja (100 × 100 × 50 mm típicos, conferir): parede com leve conicidade, fundo, orelhas de fixação com furo e knockouts de 1/2, 3/4 e 1 polegada no topo, na base, nas laterais e no fundo. Face aberta em y = 0; altura de instalação padrão de 1,10 m; entradas de eletroduto exatamente nos furos.',
   hospedagem: 'parede',
-  parametros: PARAMETROS_RETANGULARES(100, 100, 50, [20, 25, 32, 40]),
+  parametros: PARAMETROS_RETANGULARES(100, 100, 50, [20, 25, 32, 40], 1100),
   corpos: corposCaixaRetangular(LARANJA),
   ligacoes: [...ligacoesDaCaixa(), ...ligacoesExtras()],
   simbolos: [simboloCaixaEsquematico('4x4')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
-  tipos: tiposDn([20, 25, 32, 40], () => ({ L: 100, A: 100, P: 50 })),
+  tipos: tiposDn([20, 25, 32, 40], () => ({ L: 100, A: 100, P: 50, hInst: 1100 })),
   tipoPadrao: 'dn20',
   verificacoes: CABE,
 });
@@ -193,9 +201,10 @@ function corposOctogonal(): Corpo[] {
     corpoCx('parede', 'Corpo octogonal', 'corpo', { tipo: 'extrusao', perfil: anel8(), comprimento: 'P - 2 * e' }, ['L / 2', 'e', 'A / 2'], M, FACE),
     disco8('fundo', 'Fundo', 'corpo', 'P - e'),
     disco8('tampa', 'Tampa', 'tampa', '0'),
-    ...orelhasFixacao(M, 'P - e', RX90),
+    ...orelhasFixacao(M, 'P - e', RX90, '0'),
     corpoCx('furoFixacao', 'Furo central de fixação', 'generico', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: '12', diametroInterno: 'dFuro', segmentos: '12' }, comprimento: '1' }, ['L / 2', 'P', 'A / 2'], M, FACE),
     ...nocautes.map((k) => nocaute(`nocaute_${k.id}`, k.nome, '25', k.pos, k.rot, M)),
+    { ...corpoCx('vazioInterno', 'Vão na parede (embutir)', 'generico', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: 'L', segmentos: '8' }, comprimento: 'P' }, ['L / 2', '0', 'A / 2'], M, FACE), vazio: true, vazioHospedeiro: true },
   ];
 }
 
@@ -208,34 +217,35 @@ const CAIXA_OCTOGONAL: Familia = {
     hospedagem: 'parede',
     parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Diâmetro', 100), dimensao('A', 'Altura', 100), dimensao('P', 'Profundidade', 50), derivado('e', 'Espessura da parede', ESPESSURA_CAIXA), medidaInstancia('dFix', 'Distância entre furos de fixação (mm), CONFERIR', 60, 30, 120, 1), medidaInstancia('dFuro', 'Diâmetro do furo de fixação (mm)', 4.5, 2, 10, 0.5)],
     corpos: corposOctogonal(),
-    ligacoes: ligacoesDaCaixa(),
+    ligacoes: ligacoesDaCaixa('P / 2', 'P', '0'),
     simbolos: [simboloCaixaEsquematico('octogonal')],
     ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
     tipos: tiposDn([20, 25], () => ({ L: 100, A: 100, P: 50 })),
     tipoPadrao: 'dn20',
     verificacoes: CABE,
   }),
-  // Caixa de teto: nasce com o topo encostado no forro (o `A` desce a partir dele), sem editar a Elevação Z (vistoria 11/12, A5).
-  montagemTeto: { modo: 'sobreposta' },
+  // Caixa de teto: embutida no forro, com a boca para baixo e a face inferior rente à face do forro.
+  montagemTeto: { modo: 'embutida', espessuraMm: 0 },
+  aberturaVertical: {},
 };
 
 /** Caixa de passagem de sobrepor: fundo em y = 0 (face da parede) e corpo para −Y; tampa, parafusos e buchas. */
 function corposPassagemSobrepor(): Corpo[] {
   const saida: Corpo[] = [
     placaRetangular('tampa', 'Tampa', 'tampa', '-P', 'e', CINZA),
-    corpoCx('parede', 'Corpo da caixa', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P - 2 * e' }, ['L / 2', '-P + e', 'A / 2'], CINZA, FACE),
+    corpoCx('parede', 'Corpo da caixa', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P - 2 * e' }, ['L / 2', '-P + e', 'hInst + A / 2'], CINZA, FACE),
     placaRetangular('fundo', 'Fundo', 'corpo', '-e', 'e', CINZA),
   ];
   for (const [k, px, pz] of [['p1', '14', '14'], ['p2', 'L - 14', '14'], ['p3', '14', 'A - 14'], ['p4', 'L - 14', 'A - 14']] as const) {
-    saida.push(corpoCx(k, `Parafuso ${k}`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '8', segmentos: '10' }, comprimento: '2' }, [px, '-P', pz], CROMADO, FACE));
+    saida.push(corpoCx(k, `Parafuso ${k}`, 'generico', { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: '8', segmentos: '10' }, comprimento: '2' }, [px, '-P', `hInst + ${pz}`], CROMADO, FACE));
   }
   const furo = 'dEntrada > 0 ? dEntrada : De';
   saida.push(
-    bucha('bucha_esq', ['0', '-P / 2', 'A / 2'], RY_POS, furo, AMARELO),
-    bucha('bucha_dir', ['L', '-P / 2', 'A / 2'], RY_NEG, furo, AMARELO),
-    bucha('bucha_topo', ['L / 2', '-P / 2', 'A'], RX180, furo, AMARELO),
-    bucha('bucha_base', ['L / 2', '-P / 2', '0'], undefined, furo, AMARELO),
-    bucha('bucha_fundo', ['L / 2', '0', 'A / 2'], RX90, furo, AMARELO),
+    bucha('bucha_esq', ['0', '-P / 2', 'hInst + A / 2'], RY_POS, furo, AMARELO),
+    bucha('bucha_dir', ['L', '-P / 2', 'hInst + A / 2'], RY_NEG, furo, AMARELO),
+    bucha('bucha_topo', ['L / 2', '-P / 2', 'hInst + A'], RX180, furo, AMARELO),
+    bucha('bucha_base', ['L / 2', '-P / 2', 'hInst'], undefined, furo, AMARELO),
+    bucha('bucha_fundo', ['L / 2', '0', 'hInst + A / 2'], RX90, furo, AMARELO),
   );
   return saida;
 }
@@ -244,7 +254,7 @@ const CAIXA_PASSAGEM = familiaEletrica({
   id: 'fam_caixa_passagem',
   nome: 'Caixa de passagem',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Caixa de passagem quadrada de sobrepor (100, 150 ou 200 mm, profundidade 60 mm típica, conferir): fundo na face da parede em y = 0, corpo para −Y, tampa com quatro parafusos, buchas e entradas de eletroduto nas quatro faces laterais e no fundo.',
+  descricao: 'Caixa de passagem quadrada de sobrepor (100, 150 ou 200 mm, profundidade 60 mm típica, conferir): fundo na face da parede em y = 0, corpo para −Y, tampa com quatro parafusos, buchas e entradas de eletroduto nas quatro faces laterais e no fundo. Altura de instalação padrão de 2,00 m.',
   hospedagem: 'parede',
   parametros: [
     parametroDnEletrico([20, 25, 32, 40, 50], 25),
@@ -253,6 +263,7 @@ const CAIXA_PASSAGEM = familiaEletrica({
     dimensao('L', 'Largura', 150),
     dimensao('A', 'Altura', 150),
     dimensao('P', 'Profundidade', 60),
+    { ...comprimento('hInst', 'Altura de instalação (piso → fundo)', 2000, 0, 4000, 10), grupo: 'Fixação' },
     derivado('e', 'Espessura da parede', ESPESSURA_CAIXA),
   ],
   corpos: corposPassagemSobrepor(),
@@ -260,10 +271,10 @@ const CAIXA_PASSAGEM = familiaEletrica({
   simbolos: [simboloCaixaEsquematico('passagem')],
   ifc: { classe: 'IFCJUNCTIONBOX', tipoPredefinido: 'POWER' },
   tipos: [
-    ...tiposDn([20, 25, 32, 40, 50], () => ({ L: 150, A: 150, P: 60 })),
-    { id: 'cp100', nome: '100 × 100 × 60 (DN 25)', valores: { DN: 25, L: 100, A: 100, P: 60 } },
-    { id: 'cp150', nome: '150 × 150 × 60 (DN 25)', valores: { DN: 25, L: 150, A: 150, P: 60 } },
-    { id: 'cp200', nome: '200 × 200 × 60 (DN 25)', valores: { DN: 25, L: 200, A: 200, P: 60 } },
+    ...tiposDn([20, 25, 32, 40, 50], () => ({ L: 150, A: 150, P: 60, hInst: 2000 })),
+    { id: 'cp100', nome: '100 × 100 × 60 (DN 25)', valores: { DN: 25, L: 100, A: 100, P: 60, hInst: 2000 } },
+    { id: 'cp150', nome: '150 × 150 × 60 (DN 25)', valores: { DN: 25, L: 150, A: 150, P: 60, hInst: 2000 } },
+    { id: 'cp200', nome: '200 × 200 × 60 (DN 25)', valores: { DN: 25, L: 200, A: 200, P: 60, hInst: 2000 } },
   ],
   tipoPadrao: 'dn25',
   verificacoes: CABE,
@@ -279,8 +290,8 @@ const CAIXA_PASSAGEM_ANGULO: Familia = {
   descricao: 'Caixa de passagem (150 × 150 mm, conferir) para mudança de direção: o eletroduto chega reto pela entrada esquerda e sai reto pela saída, que forma o ângulo `ang` com a direção de chegada. É um elemento comum: edite o ângulo, mova ou remova.',
   parametros: [...CAIXA_PASSAGEM.parametros, { id: 'ang', nome: 'Ângulo da saída (graus, + à esquerda)', tipo: 'numero', escopo: 'instancia', padrao: 0, min: -150, max: 150, passo: 1, grupo: 'Geometria' }],
   ligacoes: [
-    { ...ligacaoEletrica('a', 'Entrada', 'eletroduto', ['0', '-P / 2', 'A / 2'], ['-1', '0', '0']), diametro: 'De' },
-    { ...ligacaoEletrica('b', 'Saída no ângulo', 'eletroduto', ['L / 2 + cos(ang) * L / 2', '-P / 2 + sin(ang) * L / 2', 'A / 2'], ['cos(ang)', 'sin(ang)', '0']), diametro: 'De' },
+    { ...ligacaoEletrica('a', 'Entrada', 'eletroduto', ['0', '-P / 2', 'hInst + A / 2'], ['-1', '0', '0']), diametro: 'De' },
+    { ...ligacaoEletrica('b', 'Saída no ângulo', 'eletroduto', ['L / 2 + cos(ang) * L / 2', '-P / 2 + sin(ang) * L / 2', 'hInst + A / 2'], ['cos(ang)', 'sin(ang)', '0']), diametro: 'De' },
   ],
 };
 
