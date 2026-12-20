@@ -11,6 +11,7 @@ import {
   type PontoProjetado,
 } from './plano.ts';
 import { montarResultado, resultadoVazio, type InfoBarraResumo } from './resumo.ts';
+import { chaveProjecao, guardarEntradaProjecao, lerEntradaProjecao, mesclarProjecoes } from './projecaoCache.ts';
 import {
   EPS_PROJECAO_ARMADURA,
   MAX_BARRAS_PROJECAO_ARMADURA,
@@ -72,6 +73,95 @@ export function projetarBarrasArmadura(
   let barrasProcessadas = 0;
   let truncado = false;
 
+  // Pré-análise por elemento para o corte de vigas/pilares:
+  //  - corte longitudinal (plano vertical que contém o eixo): projeta todas as barras do elemento sobre a vista;
+  //  - corte transversal: escolhe o estribo mais próximo cuja posição caia dentro de meio espaçamento do plano.
+  const elementosCorteLongitudinal = new Set<string>();
+  const estribosProximos = new Set<string>();
+  if (modo === 'corte') {
+    const gruposPorElemento = new Map<string, BarraComElemento[]>();
+    for (const item of barras) {
+      if (!item || (item.elementoKind !== 'beam' && item.elementoKind !== 'column')) continue;
+      if (!Array.isArray(item.barra?.pontos) || item.barra.pontos.length < 2) continue;
+      let lista = gruposPorElemento.get(item.elementoId);
+      if (!lista) {
+        lista = [];
+        gruposPorElemento.set(item.elementoId, lista);
+      }
+      lista.push(item);
+    }
+    const epsCorte = 1e-4;
+    for (const [elementoId, itens] of gruposPorElemento) {
+      let minD = Number.POSITIVE_INFINITY;
+      let maxD = Number.NEGATIVE_INFINITY;
+      for (const item of itens) {
+        for (const p of item.barra.pontos) {
+          if (!Array.isArray(p) || p.length < 3 || !p.slice(0, 3).every(finito)) continue;
+          const q = projetarComQuadro(quadro, [p[0] as number, p[1] as number, p[2] as number]);
+          if (q.profundidade < minD) minD = q.profundidade;
+          if (q.profundidade > maxD) maxD = q.profundidade;
+        }
+      }
+      let paraleloAoPlano = false;
+      if (Math.abs(quadro.n[2]) <= 0.2) {
+        for (const item of itens) {
+          if (item.barra.papel !== 'longitudinal') continue;
+          const pts = item.barra.pontos;
+          const p0 = pts[0];
+          const p1 = pts[pts.length - 1];
+          if (!p0 || !p1 || !p0.slice(0, 3).every(finito) || !p1.slice(0, 3).every(finito)) continue;
+          const dx = p1[0]! - p0[0]!;
+          const dy = p1[1]! - p0[1]!;
+          const dz = p1[2]! - p0[2]!;
+          const comp = Math.hypot(dx, dy, dz);
+          if (!(comp > 1e-9)) continue;
+          const cosseno = Math.abs((dx * quadro.n[0] + dy * quadro.n[1] + dz * quadro.n[2]) / comp);
+          if (cosseno <= 0.2) {
+            paraleloAoPlano = true;
+            break;
+          }
+        }
+      }
+      if (paraleloAoPlano && minD <= epsCorte && maxD >= -epsCorte) {
+        elementosCorteLongitudinal.add(elementoId);
+        continue;
+      }
+      const estribos = itens.filter((it) => it.barra.papel === 'estribo');
+      if (estribos.length === 0) continue;
+      const dados = estribos
+        .map((item, ordem) => {
+          let soma = 0;
+          let n = 0;
+          for (const p of item.barra.pontos) {
+            if (!Array.isArray(p) || p.length < 3 || !p.slice(0, 3).every(finito)) continue;
+            const q = projetarComQuadro(quadro, [p[0] as number, p[1] as number, p[2] as number]);
+            soma += q.profundidade;
+            n += 1;
+          }
+          return n > 0 ? { item, ordem, profundidade: soma / n } : null;
+        })
+        .filter((d): d is { item: BarraComElemento; ordem: number; profundidade: number } => d !== null);
+      if (dados.length === 0) continue;
+      const ordenadas = dados.map((d) => d.profundidade).sort((a, b) => a - b);
+      const diferencas: number[] = [];
+      for (let i = 1; i < ordenadas.length; i++) {
+        const dif = ordenadas[i]! - ordenadas[i - 1]!;
+        if (dif > 1e-6) diferencas.push(dif);
+      }
+      const mediana = diferencas.length > 0 ? diferencas.sort((a, b) => a - b)[Math.floor(diferencas.length / 2)]! : 0.2;
+      let escolhido: { item: BarraComElemento; abs: number } | null = null;
+      for (const d of dados) {
+        const esp = finito(d.item.barra.espacamentoM) && d.item.barra.espacamentoM! > 0 ? d.item.barra.espacamentoM! : mediana;
+        const meio = Math.max(1e-6, esp / 2);
+        const abs = Math.abs(d.profundidade);
+        if (abs <= meio + 1e-9 && (!escolhido || abs < escolhido.abs - 1e-12)) {
+          escolhido = { item: d.item, abs };
+        }
+      }
+      if (escolhido) estribosProximos.add(chaveBarra(elementoId, escolhido.item.barra.id));
+    }
+  }
+
   const registrar = (p: PrimitivaArmadura): void => {
     primitivas.push(p);
     const info = infoBarras.get(chaveBarra(p.elementoId, p.barraId));
@@ -80,8 +170,8 @@ export function projetarBarrasArmadura(
     else info.oculta = true;
   };
 
-  const estadoLinha = (lado: 'alem' | 'aquem'): EstadoPrimitiva | null => {
-    if (modo === 'elevacao') return lado === 'alem' ? 'visivel' : mostrarOcultas ? 'oculta' : null;
+  const estadoLinha = (lado: 'alem' | 'aquem', modoEfetivo: ModoVista = modo): EstadoPrimitiva | null => {
+    if (modoEfetivo === 'elevacao') return lado === 'alem' ? 'visivel' : mostrarOcultas ? 'oculta' : null;
     return lado === 'alem' ? (mostrarOcultas ? 'oculta' : null) : null;
   };
 
@@ -169,6 +259,26 @@ export function projetarBarrasArmadura(
       registrar(p);
     };
 
+    if (estribosProximos.has(chave)) {
+      for (let si = 0; si < pontos.length - 1; si++) {
+        const a = proj[si];
+        const b = proj[si + 1];
+        if (!a || !b) continue;
+        const p0 = pontos[si]!;
+        const p1 = pontos[si + 1]!;
+        const comprimento3D = Math.hypot(p1[0]! - p0[0]!, p1[1]! - p0[1]!, p1[2]! - p0[2]!);
+        if (!(comprimento3D > 1e-9)) continue;
+        const l2 = Math.hypot(b.u - a.u, b.v - a.v);
+        if (l2 <= tolProj) emitirDot(si, { u: a.u, v: a.v }, 'visivel', 'corte', 0);
+        else emitirLinha(si, { u: a.u, v: a.v }, { u: b.u, v: b.v }, 'visivel', 'corte', 0);
+      }
+      continue;
+    }
+
+    // Corte longitudinal de viga/pilar: a vista se comporta como uma projeção (o lado além do plano aparece
+    // visível como linha ao longo do vão; o lado aquém só com `mostrarOcultas`, tracejado), preservando o corte
+    // transversal e o comportamento existente de ocultas.
+    const modoBarra: ModoVista = elementosCorteLongitudinal.has(elementoId) ? 'elevacao' : modo;
     for (let si = 0; si < pontos.length - 1; si++) {
       const a = proj[si];
       const b = proj[si + 1];
@@ -206,7 +316,7 @@ export function projetarBarrasArmadura(
         emitirDot(si, { u: noPlano.u, v: noPlano.v }, 'visivel', 'corte', 0);
         if (l2 > tolProj) {
           const lado = dFora > 0 ? 'alem' : 'aquem';
-          const estado = estadoLinha(lado);
+          const estado = estadoLinha(lado, modoBarra);
           if (estado) {
             emitirLinha(
               si,
@@ -224,7 +334,7 @@ export function projetarBarrasArmadura(
       // 4. Segmento inteiramente de um lado do plano (além ou aquém).
       const lado = Math.min(d0, d1) > eps ? 'alem' : 'aquem';
       if (lado === 'alem' && Math.min(d0, d1) > quadro.profundidadeMax + eps) continue;
-      const estado = estadoLinha(lado);
+      const estado = estadoLinha(lado, modoBarra);
       if (!estado) continue;
       const profundidadeMedia = (d0 + d1) / 2;
       if (l2 <= tolProj) {
@@ -260,17 +370,52 @@ function comColeta(
     ...(elementos ? { elementos } : {}),
     ...(opts.maxBarras !== undefined ? { maxBarras: opts.maxBarras } : {}),
   });
-  const resultado = projetarBarrasArmadura(coleta.barras, plano, {
-    ...(opts.mostrarOcultas !== undefined ? { mostrarOcultas: opts.mostrarOcultas } : {}),
-    ...(opts.eps !== undefined ? { eps: opts.eps } : {}),
-    ...(opts.maxBarras !== undefined ? { maxBarras: opts.maxBarras } : {}),
-  });
-  if (coleta.avisos.length === 0 && !coleta.truncado) return resultado;
-  return {
-    ...resultado,
-    avisos: [...coleta.avisos, ...resultado.avisos],
-    truncado: resultado.truncado || coleta.truncado,
-  };
+  const usaCache = !coleta.truncado && opts.maxBarras === undefined && coleta.barras.length > 0;
+  if (!usaCache) {
+    const resultado = projetarBarrasArmadura(coleta.barras, plano, {
+      ...(opts.mostrarOcultas !== undefined ? { mostrarOcultas: opts.mostrarOcultas } : {}),
+      ...(opts.eps !== undefined ? { eps: opts.eps } : {}),
+      ...(opts.maxBarras !== undefined ? { maxBarras: opts.maxBarras } : {}),
+    });
+    if (coleta.avisos.length === 0 && !coleta.truncado) return resultado;
+    return {
+      ...resultado,
+      avisos: [...coleta.avisos, ...resultado.avisos],
+      truncado: resultado.truncado || coleta.truncado,
+    };
+  }
+  const chave = chaveProjecao(plano, opts);
+  const grupos = new Map<string, BarraComElemento[]>();
+  for (const item of coleta.barras) {
+    const lista = grupos.get(item.elementoId);
+    if (lista) lista.push(item);
+    else grupos.set(item.elementoId, [item]);
+  }
+  const resultados: ResultadoProjecaoArmaduras[] = [];
+  for (const [elementoId, lista] of grupos) {
+    const elemento = project.elements[elementoId];
+    const chaveElemento: object = elemento ?? lista;
+    const barraRef = lista[0]!.barra;
+    const entrada = lerEntradaProjecao(chaveElemento, chave);
+    if (entrada && entrada.barraRef === barraRef && entrada.quantidade === lista.length) {
+      resultados.push(entrada.resultado);
+      continue;
+    }
+    const resultado = projetarBarrasArmadura(lista, plano, {
+      ...(opts.mostrarOcultas !== undefined ? { mostrarOcultas: opts.mostrarOcultas } : {}),
+      ...(opts.eps !== undefined ? { eps: opts.eps } : {}),
+    });
+    guardarEntradaProjecao(chaveElemento, chave, { barraRef, quantidade: lista.length, resultado });
+    resultados.push(resultado);
+  }
+  const base = resultados[0];
+  return mesclarProjecoes(
+    resultados,
+    base?.caixa ?? caixaFallback(plano),
+    base?.modo ?? (plano?.modo === 'elevacao' ? 'elevacao' : 'corte'),
+    coleta.avisos,
+    coleta.truncado,
+  );
 }
 
 /** Projeta as armaduras de todos os elementos estruturais do projeto (filtros por nível/ocultação/ids em `opts`). */

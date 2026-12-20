@@ -531,6 +531,20 @@ function estacoesFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpa
   return Array.from({ length: n + 1 }, (_, i) => inicio + (span * i) / n);
 }
 
+function estacoesCentradasFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpacingCm: number, cap = 40): number[] {
+  const span = fim - inicio;
+  if (!(span > 1e-9)) return [(inicio + fim) / 2];
+  let k: number;
+  if (def.quantidade !== undefined) {
+    k = clamp(Math.round(def.quantidade), 1, cap);
+  } else {
+    const sp = Math.max(1e-4, (def.espacamentoCm ?? defaultSpacingCm) / 100);
+    k = clamp(Math.ceil(span / sp) + 1, 1, cap);
+  }
+  if (k === 1) return [(inicio + fim) / 2];
+  return Array.from({ length: k }, (_, i) => inicio + (span * (i + 1)) / (k + 1));
+}
+
 /** Posições lineares de `n` barras entre `a` e `b`: 1 barra no centro; 2+ incluem as duas extremidades. */
 function posicoesLinha(n: number, a: number, b: number): number[] {
   const q = Math.max(1, Math.round(n));
@@ -1249,25 +1263,30 @@ function FormaViga({
                 const lateralAbs = Lx0 - info.delta;
                 if (!(lateralAbs > 1e-6)) return null;
                 const zMaxBase = limiteOutroEixo(lateralAbs, Cx, Cy, rho, Lz0);
-                let zSpan = Math.max(0, zMaxBase - rad - 0.002);
+                const zSpan = Math.max(0, zMaxBase - rad - 0.002);
                 if (!(zSpan > 1e-6)) return null;
                 const xm = side === 'lateralA' ? -lateralAbs : lateralAbs;
-                let zs: number[] = [];
-                let encaixou = false;
-                for (let it = 0; it < 30; it++) {
-                  const cand = estacoesFaixa(-zSpan, zSpan, r, 20, 30);
-                  const colide = cand.some((z) =>
-                    ocupadosLongViga.some((o) => Math.hypot(xm - o.s, z - o.z) < o.r + rad + 0.002 - 1e-9),
-                  );
-                  if (!colide) {
-                    zs = cand;
-                    encaixou = true;
-                    break;
+                let zLo = -zSpan;
+                let zHi = zSpan;
+                const gap = 0.002;
+                let zFundo = -Infinity;
+                let rFundo = 0;
+                let zTopo = Infinity;
+                let rTopo = 0;
+                for (const o of ocupadosLongViga) {
+                  if (o.z <= 1e-9 && o.z > zFundo) {
+                    zFundo = o.z;
+                    rFundo = o.r;
                   }
-                  zSpan *= 0.88;
-                  if (zSpan <= 0.004) break;
+                  if (o.z >= -1e-9 && o.z < zTopo) {
+                    zTopo = o.z;
+                    rTopo = o.r;
+                  }
                 }
-                if (!encaixou) return null;
+                if (Number.isFinite(zFundo)) zLo = Math.max(zLo, zFundo + rFundo + rad + gap);
+                if (Number.isFinite(zTopo)) zHi = Math.min(zHi, zTopo - rTopo - rad - gap);
+                if (!(zHi > zLo + 1e-6)) return null;
+                const zs = estacoesCentradasFaixa(zLo, zHi, r, 20, 30);
                 return (
                   <g
                     key={side}

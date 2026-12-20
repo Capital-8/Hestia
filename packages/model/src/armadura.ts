@@ -185,6 +185,14 @@ export interface ArmaduraDef {
    * recobrimento (o gerador limita/avisa se exceder).
    */
   estacaAlturaM?: number;
+  /**
+   * Viga, longitudinal: trecho parcial ao longo do vão. `inicioParcial`/`fimParcial` são fração do vão (0..1) quando
+   * `unidadeParcial` é 'fracao' (padrão) ou distância em metros a partir do apoio inicial quando 'distancia'. Ausentes
+   * os dois = barra de ponta a ponta (vão inteiro).
+   */
+  inicioParcial?: number;
+  fimParcial?: number;
+  unidadeParcial?: 'fracao' | 'distancia';
 }
 
 export const ARMADURA_LIMITS = {
@@ -245,6 +253,7 @@ const PAPEIS: readonly ArmaduraPapel[] = [
 ];
 const DIRECOES: readonly ArmaduraDirecao[] = ['axial', 'transversal', 'vertical', 'horizontal', 'x', 'y', 'normal', 'diagonalA', 'diagonalB', 'diagonalAmbas'];
 const FACES: readonly ArmaduraFace[] = ['A', 'B', 'C', 'D', 'ambas', 'inferior', 'superior', 'faces', 'cantos', 'lateralA', 'lateralB', 'laterais'];
+const UNIDADES_PARCIAL: readonly ('fracao' | 'distancia')[] = ['fracao', 'distancia'];
 const FORMAS: readonly ArmaduraForma[] = ['reta', 'estribo', 'fechado', 'fechada', 'aberto', 'aberta', 'u', 'z', 'l', 'malha', 'dobra', 'gancho', 'retangular', 'circular', 'espiral'];
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -430,6 +439,27 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     if (r.estacaAlturaM !== undefined && (!isNum(r.estacaAlturaM) || r.estacaAlturaM < 0 || r.estacaAlturaM > 1000)) {
       issues.push(msg(contexto, `${p}: estacaAlturaM deve estar entre 0 e 1000 m.`));
     }
+    if (r.unidadeParcial !== undefined && !inSet(r.unidadeParcial, UNIDADES_PARCIAL)) {
+      issues.push(msg(contexto, `${p}: unidadeParcial inválida (use fracao ou distancia).`));
+    }
+    const unidadeParcial = r.unidadeParcial === 'distancia' ? 'distancia' : 'fracao';
+    for (const campo of ['inicioParcial', 'fimParcial'] as const) {
+      const valor = r[campo];
+      if (valor === undefined) continue;
+      if (!isNum(valor) || valor < 0 || valor > (unidadeParcial === 'fracao' ? 1 : 1000)) {
+        issues.push(
+          msg(
+            contexto,
+            unidadeParcial === 'fracao'
+              ? `${p}: ${campo} deve estar entre 0 e 1 (fração do vão).`
+              : `${p}: ${campo} deve estar entre 0 e 1000 m (distância do apoio).`,
+          ),
+        );
+      }
+    }
+    if (isNum(r.inicioParcial) && isNum(r.fimParcial) && r.fimParcial < r.inicioParcial) {
+      issues.push(msg(contexto, `${p}: fimParcial não pode ser menor que inicioParcial.`));
+    }
     if (r.arranqueIgualPilar !== undefined && typeof r.arranqueIgualPilar !== 'boolean') {
       issues.push(msg(contexto, `${p}: arranqueIgualPilar deve ser booleano.`));
     }
@@ -548,6 +578,8 @@ export interface ArmaduraBarra {
   recobrimentoMm?: number;
   /** Espaçamento da regra que gerou a barra (cm), quando houver; usado na chamada da tabela de ferros. Aditivo. */
   espacamentoCm?: number;
+  /** Espaçamento local entre estribos (m) na posição desta barra, aditivo (usado pelo corte por faixa). */
+  espacamentoM?: number;
 }
 
 export interface ArmaduraResumo {
@@ -724,6 +756,48 @@ function estacoesComZonas(inicio: number, fim: number, def: ArmaduraDef, default
     if (limpa.length === 0 || Math.abs(v - limpa[limpa.length - 1]!) > 1e-4) limpa.push(v);
   }
   return limpa;
+}
+
+/** Espaçamento local (m) entre estações consecutivas de um estribo, para a regra de meio espaçamento no corte. */
+function espacamentoLocalEstacoes(estacoes: readonly number[], i: number, def: ArmaduraDef, defaultSpacingCm: number): number {
+  const anterior = i > 0 ? estacoes[i]! - estacoes[i - 1]! : Number.POSITIVE_INFINITY;
+  const proximo = i < estacoes.length - 1 ? estacoes[i + 1]! - estacoes[i]! : Number.POSITIVE_INFINITY;
+  const local = Math.min(anterior, proximo);
+  if (Number.isFinite(local) && local > 1e-6) return local;
+  return Math.max(1e-4, (def.espacamentoCm ?? defaultSpacingCm) / 100);
+}
+
+/**
+ * Estações distribuídas no interior de `[inicio, fim]`, sem tocar as extremidades (evita coincidir com barras de
+ * cima/baixo na pele). Mantém a contagem de `estacoesNaFaixa` (quantidade explícita ou `ceil(span/esp)+1`).
+ */
+function estacoesCentradasNaFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpacingCm: number): number[] {
+  const span = fim - inicio;
+  if (!(span > 1e-9)) return [(inicio + fim) / 2];
+  let k: number;
+  if (def.quantidade !== undefined) {
+    k = Math.max(1, Math.round(def.quantidade));
+  } else {
+    const spCm = def.espacamentoCm ?? defaultSpacingCm;
+    const sp = Math.max(1e-4, spCm / 100);
+    k = Math.max(1, Math.ceil(span / sp) + 1);
+  }
+  if (k === 1) return [(inicio + fim) / 2];
+  return Array.from({ length: k }, (_, i) => inicio + (span * (i + 1)) / (k + 1));
+}
+
+/** Trecho longitudinal parcial da viga resolvido em distâncias (m) a partir do apoio inicial. */
+function resolverTrechoParcial(regra: ArmaduraDef, L: number): { inicio: number; fim: number; parcial: boolean } {
+  if (regra.inicioParcial === undefined && regra.fimParcial === undefined) return { inicio: 0, fim: L, parcial: false };
+  const unidade = regra.unidadeParcial === 'distancia' ? 'distancia' : 'fracao';
+  const converter = (v: number | undefined, padrao: number): number => {
+    if (v === undefined || !Number.isFinite(v)) return padrao;
+    return unidade === 'fracao' ? v * L : v;
+  };
+  const inicio = clamp(converter(regra.inicioParcial, 0), 0, L);
+  const fim = clamp(converter(regra.fimParcial, unidade === 'fracao' ? 1 * L : L), 0, L);
+  if (fim < inicio) return { inicio: fim, fim: inicio, parcial: true };
+  return { inicio, fim, parcial: true };
 }
 
 function faixaComMargem(min: number, max: number, margin: number): [number, number] {
@@ -1542,7 +1616,7 @@ function pushBar(
   papel: ArmaduraPapel,
   face: ArmaduraFace | undefined,
   pontos: P3[],
-  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string } = {},
+  opts: { ganchos?: ArmaduraGanchoAplicado[]; camada?: number; prefixo?: string; espacamentoM?: number } = {},
 ): boolean {
   if (sink.barras.length >= ARMADURA_LIMITS.maxBarrasPorRegra) {
     if (!sink.capAvisado) {
@@ -1577,6 +1651,9 @@ function pushBar(
     comprimentoCorteM: comprimentoM,
     ganchos: (opts.ganchos ?? []).map((g) => ({ ...g })),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
+    ...(opts.espacamentoM !== undefined && Number.isFinite(opts.espacamentoM) && opts.espacamentoM > 0
+      ? { espacamentoM: opts.espacamentoM }
+      : {}),
     recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
     ...(typeof regra.espacamentoCm === 'number' && Number.isFinite(regra.espacamentoCm) && regra.espacamentoCm > 0
       ? { espacamentoCm: regra.espacamentoCm }
@@ -2705,7 +2782,8 @@ function generateColumn(project: Project, col: Column, type: ColumnType, regras:
         const est = stay ? estriboCircular2D(W, R, ang, hookLen, R) : estriboRetangular2D(W, H, R, corner, ang, hookLen, R);
         const pts = est.pontos.map((p) => toWorld(p, z));
         const ganchos: ArmaduraGanchoAplicado[] = est.ganchos.map((g) => ({ ...g }));
-        if (!pushBar(sink, regra, regra.papel, face, pts, { ganchos })) return;
+        const espacamentoM = espacamentoLocalEstacoes(estacoes, i, regra, 20);
+        if (!pushBar(sink, regra, regra.papel, face, pts, { ganchos, espacamentoM })) return;
       }
     } else {
       sink.avisos.push(`Elemento ${col.id}: papel "${regra.papel}" não suportado para pilar.`);
@@ -2816,6 +2894,13 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
         sink.avisos.push(`Elemento ${beam.id}: regra longitudinal sem espacamentoCm/quantidade; usando 15 cm.`);
       }
       const qtyEfetiva = qty ?? Math.max(1, Math.ceil(width / Math.max(1e-3, (regra.espacamentoCm ?? 15) / 100)));
+      const trecho = resolverTrechoParcial(regra, L);
+      const baseInicio = Math.max(margemEixo, trecho.inicio);
+      const baseFim = Math.min(L - margemEixo, trecho.fim);
+      if (!(baseFim > baseInicio + 1e-9)) {
+        sink.avisos.push(`Elemento ${beam.id}: trecho parcial do longitudinal Ø${regra.bitolaMm}mm sem comprimento útil; regra ignorada.`);
+        continue;
+      }
       for (const face of faces) {
         const info = planoLongViga.get(`${ri}|${face}`) ?? { camada: regra.camada ?? 0, delta: 0 };
         let restantes = qtyEfetiva;
@@ -2865,8 +2950,8 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
               retoIni: number,
               retoFim: number,
             ): { pontos: P3[]; ganchos: ArmaduraGanchoAplicado[] } | null => {
-              const t0 = margemEixo + (ativaIni ? gIni.raio : 0);
-              const t1 = L - margemEixo - (ativaFim ? gFim.raio : 0);
+              const t0 = baseInicio + (ativaIni ? gIni.raio : 0);
+              const t1 = baseFim - (ativaFim ? gFim.raio : 0);
               if (!(t1 > t0 + 1e-9)) return null;
               let shaft: P3[];
               let travelInicio: P3;
@@ -3019,7 +3104,8 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
           zMid + p.y,
         ]);
         const ganchos: ArmaduraGanchoAplicado[] = est.ganchos.map((g) => ({ ...g }));
-        if (!pushBar(sink, regra, regra.papel, regra.face, pts, { ganchos })) return;
+        const espacamentoM = espacamentoLocalEstacoes(estacoes, i, regra, 20);
+        if (!pushBar(sink, regra, regra.papel, regra.face, pts, { ganchos, espacamentoM })) return;
       }
     } else {
       sink.avisos.push(`Elemento ${beam.id}: papel "${regra.papel}" não suportado para viga.`);
@@ -3027,6 +3113,7 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
   }
 
   // Armadura de pele: gerada depois dos longitudinais para respeitar a ocupação real das camadas.
+  const ocupadosLongViga = ocupadosViga.map((o) => ({ ...o }));
   for (let ri = 0; ri < regras.length; ri++) {
     const regra = regras[ri]!;
     if (regra.papel !== 'pele') continue;
@@ -3070,32 +3157,38 @@ function generateBeam(project: Project, beam: Beam, type: BeamType, regras: Arma
         continue;
       }
       const zMaxBase = limiteOutroEixo(lateralAbs, Cx, Cy, rhoCanto, Lz0);
-      let zSpan = Math.max(0, zMaxBase - rad - 0.002);
+      const zSpan = Math.max(0, zMaxBase - rad - 0.002);
       if (!(zSpan > 1e-6)) {
         sink.avisos.push(`Elemento ${beam.id}: altura insuficiente para armadura de pele na lateral ${side}; regra ignorada nessa face.`);
         continue;
       }
       const s = justify.sMid + sign * lateralAbs;
-      let estacoesZ: number[] = [];
-      let encaixou = false;
-      for (let it = 0; it < 30; it++) {
-        const cand = estacoesNaFaixa(-zSpan, zSpan, regra, 20);
-        const colide = cand.some((zLocal) => {
-          const z = zMid + zLocal;
-          return ocupadosViga.some((o) => Math.hypot(s - o.s, z - o.z) < o.r + rad + 0.002 - 1e-9);
-        });
-        if (!colide) {
-          estacoesZ = cand;
-          encaixou = true;
-          break;
+      // Faixa vertical livre ENTRE as camadas de cima e de baixo (não nas faces extremas): a pele é distribuída
+      // no interior da face lateral, centrada e conforme o espaçamento, sem coincidir com os longitudinais.
+      let zLocalLo = -zSpan;
+      let zLocalHi = zSpan;
+      const gap = 0.002;
+      let zFundoLong = -Infinity;
+      let rFundoLong = 0;
+      let zTopoLong = Infinity;
+      let rTopoLong = 0;
+      for (const o of ocupadosLongViga) {
+        if (o.z <= zMid + 1e-9 && o.z > zFundoLong) {
+          zFundoLong = o.z;
+          rFundoLong = o.r;
         }
-        zSpan *= 0.88;
-        if (zSpan <= 0.004) break;
+        if (o.z >= zMid - 1e-9 && o.z < zTopoLong) {
+          zTopoLong = o.z;
+          rTopoLong = o.r;
+        }
       }
-      if (!encaixou) {
+      if (Number.isFinite(zFundoLong)) zLocalLo = Math.max(zLocalLo, zFundoLong + rFundoLong + rad + gap - zMid);
+      if (Number.isFinite(zTopoLong)) zLocalHi = Math.min(zLocalHi, zTopoLong - rTopoLong - rad - gap - zMid);
+      if (!(zLocalHi > zLocalLo + 1e-6)) {
         sink.avisos.push(`Elemento ${beam.id}: sem espaço livre para armadura de pele na lateral ${side} entre os longitudinais; regra ignorada nessa face.`);
         continue;
       }
+      const estacoesZ = estacoesCentradasNaFaixa(zLocalLo, zLocalHi, regra, 20);
       for (const zLocal of estacoesZ) {
         const z = zMid + zLocal;
         let pontos: P3[];
@@ -4746,7 +4839,7 @@ function resolveTipo(project: Project, element: Element): ArmaduraTipo | undefin
  * Gera as barras parametrizadas de um elemento estrutural a partir do tipo (`tipo.armadura`). Pura, nunca lança:
  * ausência de tipo/regras/flag `estrutural` (paredes, lajes e pisos) devolve barras vazias + avisos.
  */
-export function gerarArmaduraEstrutural(
+function gerarArmaduraEstruturalDireto(
   project: Project,
   element: Element | null | undefined,
   tipo?: ArmaduraTipo | null,
@@ -4840,6 +4933,136 @@ export function gerarArmaduraEstrutural(
   }
 
   return { barras: sink.barras, resumo: acumularResumoArmadura(sink.barras), avisos: sink.avisos };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cache por elemento (fluidez em projetos grandes): mover/selecionar/inserir um elemento não regenera os demais.
+// Cada entrada é validada contra as dependências reais do elemento (tipo, regras efetivas, recobrimento, prefixo e
+// cotas/aberturas/estacas/coluna vinculada quando aplicável); qualquer mudança nela refaz só aquele elemento.
+// ---------------------------------------------------------------------------------------------------------------------
+
+interface EntradaCacheArmadura {
+  deps: unknown[];
+  resultado: ArmaduraGerada;
+}
+
+const CACHE_ARMADURA = new WeakMap<object, EntradaCacheArmadura>();
+let calculosArmadura = 0;
+let acertosArmadura = 0;
+
+/** Contadores do cache de geração de armaduras (para testes de fluidez). */
+export function estatisticasCacheArmadura(): { calculos: number; acertos: number } {
+  return { calculos: calculosArmadura, acertos: acertosArmadura };
+}
+
+/** Zera os contadores do cache (não apaga as entradas; usado por testes). */
+export function limparEstatisticasCacheArmadura(): void {
+  calculosArmadura = 0;
+  acertosArmadura = 0;
+}
+
+function mesmasDependencias(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i];
+    const y = b[i];
+    if (Object.is(x, y)) continue;
+    if (Array.isArray(x) && Array.isArray(y)) {
+      if (x.length !== y.length) return false;
+      for (let k = 0; k < x.length; k++) if (!Object.is(x[k], y[k])) return false;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function dependenciasArmadura(
+  project: Project,
+  element: Element,
+  resolved: ArmaduraTipo,
+  rawRules: unknown,
+  tipoRec: unknown,
+  prefixo: string,
+): unknown[] {
+  const deps: unknown[] = [resolved, rawRules, tipoRec, prefixo, project.levels];
+  if (element.kind === 'column') {
+    const span = columnElevationSpan(project, element);
+    deps.push(span.z0, span.z1);
+  } else if (element.kind === 'beam') {
+    deps.push(levelElevation(project, element.levelId));
+  } else if (element.kind === 'wall') {
+    deps.push(wallBaseElevation(project, element), wallHeight(project, element));
+    const aberturas = openingsOfWall(project, element.id);
+    deps.push(aberturas.length);
+    for (const o of aberturas) {
+      deps.push(o);
+      try {
+        deps.push(openingType(project, o));
+      } catch {
+        deps.push(null);
+      }
+    }
+  } else if (element.kind === 'slab' || element.kind === 'floor') {
+    deps.push(levelElevation(project, element.levelId));
+  } else if (element.kind === 'footing') {
+    const e = element as Footing;
+    deps.push(levelElevation(project, e.levelId));
+    const ft = resolved as FootingType;
+    for (const pl of ft.piles ?? []) deps.push(findPileType(project, pl.pileTypeId));
+    if (e.columnId) {
+      const col = project.elements[e.columnId];
+      deps.push(col);
+      if (col && isColumn(col)) {
+        deps.push(project.columnTypes?.[col.typeId]);
+        const cs = columnElevationSpan(project, col);
+        deps.push(cs.z0, cs.z1);
+      }
+    }
+    if (Array.isArray(rawRules)) {
+      for (const regra of rawRules as ArmaduraDef[]) {
+        if (regra && typeof regra === 'object' && typeof regra.arranqueNivelId === 'string') {
+          deps.push(levelElevation(project, regra.arranqueNivelId));
+        }
+      }
+    }
+  }
+  return deps;
+}
+
+/**
+ * Gera as barras parametrizadas de um elemento estrutural a partir do tipo (`tipo.armadura`), com cache por elemento.
+ * Pura, nunca lança: ausência de tipo/regras/flag `estrutural` (paredes, lajes e pisos) devolve barras vazias + avisos.
+ */
+export function gerarArmaduraEstrutural(
+  project: Project,
+  element: Element | null | undefined,
+  tipo?: ArmaduraTipo | null,
+  opts: ArmaduraGeracaoOpts = {},
+): ArmaduraGerada {
+  if (!element || typeof element !== 'object' || typeof (element as { id?: unknown }).id !== 'string') {
+    return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
+  }
+  const resolved = tipo ?? resolveTipo(project, element);
+  if (!resolved) return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
+  const rawRules = armaduraEfetiva(element as ArmaduraElemento, resolved);
+  const tipoRec = recobrimentoEfetivo(element as ArmaduraElemento, resolved);
+  const prefixo = opts.prefixoId ?? `${element.id}:arm`;
+  let deps: unknown[];
+  try {
+    deps = dependenciasArmadura(project, element, resolved, rawRules, tipoRec, prefixo);
+  } catch {
+    return gerarArmaduraEstruturalDireto(project, element, tipo, opts);
+  }
+  const existente = CACHE_ARMADURA.get(element);
+  if (existente && mesmasDependencias(existente.deps, deps)) {
+    acertosArmadura += 1;
+    return existente.resultado;
+  }
+  calculosArmadura += 1;
+  const resultado = gerarArmaduraEstruturalDireto(project, element, tipo, opts);
+  CACHE_ARMADURA.set(element, { deps, resultado });
+  return resultado;
 }
 
 /** Agrega o peso de aço de todos os elementos estruturais do projeto (ignora elementos sem regras de armadura). */
