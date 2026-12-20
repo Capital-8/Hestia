@@ -211,6 +211,8 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
 
   // Lâmpadas: vidros e materiais emissivos por temperatura de cor (na biblioteca única, sem cor solta).
   ...MATERIAIS_LAMPADA,
+  { id: 'comp_difusor_branco_aceso', apelidos: ['mat_difusor_branco_aceso'], nomes: { pt: 'Difusor branco aceso', en: 'Lit white diffuser', es: 'Difusor blanco encendido', de: 'Weißer beleuchteter Diffusor', fr: 'Diffuseur blanc allumé', it: 'Diffusore bianco acceso', pl: 'Biały podświetlany dyfuzor' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f7f5ef', gloss: 0.35, opacidade: 1, rugosidade: 0.55 },
+  { id: 'comp_difusor_prismatico', apelidos: ['mat_difusor_prismatico'], nomes: { pt: 'Difusor prismático branco', en: 'White prismatic diffuser', es: 'Difusor prismático blanco', de: 'Weißer Prismendiffusor', fr: 'Diffuseur prismatique blanc', it: 'Diffusore prismatico bianco', pl: 'Biały dyfuzor pryzmatyczny' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f4f6f5', gloss: 0.4, opacidade: 1, rugosidade: 0.48 },
 
   // Faces das placas de sinalização: as cores são as constantes únicas da face (verde, vermelho, branco, amarelo,
   // preto e os dois claros). Fonte própria `placa`: não entra na lista de instalações nem no mapa de componentes.
