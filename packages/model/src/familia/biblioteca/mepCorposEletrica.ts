@@ -1,6 +1,9 @@
 /* eslint-disable max-lines -- builders paramétricos de quadro, caixas e acessórios elétricos (muitos corpos declarativos). */
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
-export { corposDosModulosDoQuadro } from '../../quadroModulosCorpos.ts';
+import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
+import { corposDosModulosDin } from './moduloDinCorpos.ts';
+import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
+import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -245,12 +248,12 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 70'], CR, FACE)),
+    }, ['L / 2', yTrilho, 'A - 70'], MATERIAL_MODULO_DIN.trilho, FACE)),
     { ...mostrar(corpo('trilho2', 'Trilho DIN 2 (35 mm)', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 190'], CR, FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    }, ['L / 2', yTrilho, 'A - 190'], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
     trilhoExtra(3),
     trilhoExtra(4),
     trilhoExtra(5),
@@ -258,12 +261,12 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraNeutro', yBarra, 'zBarramento'], CZ, FACE)),
+    }, ['xBarraNeutro', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
     mostrar(corpo('barramentoTerra', 'Barramento de terra', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraTerra', yBarra, 'zBarramento'], CZ, FACE)),
+    }, ['xBarraTerra', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraTerra, FACE)),
     { ...mostrar(corpo('terminaisNeutro', 'Terminais do neutro', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
@@ -314,7 +317,17 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       perfil: { tipo: 'retangulo', largura: '8', altura: '6', raioCanto: '1' },
       comprimento: '4',
     }, ['18', `max(8, (${profExpr}) - 30)`, 'A - 72'], 'mat_placa_verde', FACE)),
+      ...corposExtrasInteriorDin(profExpr),
   ];
+}
+
+/**
+ * Geometria própria dos módulos DIN da instância (ficha elet-modulos-visual): disjuntores, DR, DPS, geral/seccionador,
+ * reserva e demais peças do catálogo, com alavanca, etiqueta, bornes, garra e cores do catálogo único. O corpo principal
+ * mantém `modulo_<id>` e a caixa envolvente de 18 mm por polo × altura × profundidade; as peças visuais usam `din_<id>_*`.
+ */
+export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes?: OpcoesModulosDin): Corpo[] {
+  return corposDosModulosDin(disposicao, opcoes);
 }
 
 /** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */
