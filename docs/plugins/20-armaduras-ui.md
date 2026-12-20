@@ -42,9 +42,9 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      cada camada é posicionada pelo Δ real do modelo (espessura da camada anterior = maior bitola da camada + folga
      `folgaCamadaMm`, padrão 10 mm), sem inset fixo exagerado. Pilar/estaca circular (`shape: 'round'`) desenha concreto
      circular; com `secaoArmadura: 'circular'` (padrão) mostra o **estribo circular** como um traçado contínuo com
-     anel + trecho final sobreposto por dentro e **dois ganchos em "U" para dentro** (dobra/raio/trecho próprios das
-     configurações do estribo) que se cruzam/amarram levemente junto ao fechamento, e longitudinais distribuídos no
-     círculo interno (faces, cantos ou perímetro); com `secaoArmadura: 'quadrada'` (estaca com armadura quadrada) mostra
+     anel + transições suaves até um **gancho em U igual ao do estribo retangular** (mesma geometria local de arcos e
+     pontas retas paralelas separadas por `2·R`, com as pontas afastadas, sem se tocar), de acordo com dobra/raio/trecho
+     e ângulo (90/135/180°) configurados, e longitudinais distribuídos no círculo interno (faces, cantos ou perímetro); com `secaoArmadura: 'quadrada'` (estaca com armadura quadrada) mostra
      o mesmo concreto circular com **estribo quadrado arredondado** de 4 cantos e 4 barras nos cantos. No pilar
      retangular, `ambas` distribui de forma simétrica/perimetral pelo contorno interno
      arredondado (cantos para quantidade múltipla de 4/4 cantos); na viga, `ambas` repete a quantidade em superior e

@@ -1290,13 +1290,15 @@ function estriboRetangular2D(
 }
 
 /**
- * Estribo circular (pilar redondo/estaca): anel de raio de eixo `Rc = largura/2 − cob − Øest/2`, com fechamento por
- * transposição/amarração das pontas: o anel dá uma volta completa e a ponta final avança um pequeno arco por dentro da
- * ponta inicial (sobreposição curta, deslocada radialmente) e cada ponta faz sua dobra/gancho para dentro com o ângulo
- * configurado (90/135/180°; `0` = anel fechado exato), com raio de dobra e trecho reto próprios. O ângulo da
- * sobreposição é proporcional ao raio da dobra (`≈ 0,4·R/Rc` por lado, limitado a 0,12 rad), de modo que os dois
- * ganchos fiquem próximos junto ao fechamento e suas pontas se cruzem/amarrem levemente perto das extremidades —
- * formando um "U" visível para dentro, sem ficar apenas sobrepostos ao próprio anel.
+ * Estribo circular (pilar redondo/estaca): anel circular de raio de eixo `Rc`, com o fechamento em **gancho em U**
+ * igual ao dos estribos retangulares. O gancho é construído no mesmo referencial local do canto retangular (girado
+ * para apontar para dentro): dois arcos de dobra de raio `R`, ângulo `A` (90/135/180°) e mesmo centro `C` em
+ * `(Rc - R - folga, 0)`, com arcos sobrepostos e duas pontas retas paralelas de comprimento `compReto` separadas por
+ * `2·R` — para 135° isso resulta no U clássico (semicírculo + duas pernas paralelas) com as pontas afastadas, sem se
+ * tocar. O anel circular termina nos pontos de tangência vizinhos ao fechamento e se liga aos dois ganchos por
+ * transições suaves (Hermite cúbico com as tangentes das duas curvas), sem cruzar o contorno; o ângulo removido do
+ * anel é proporcional a `R/Rc` para manter a curvatura das transições próxima à do raio de dobra. `A = 0` gera anel
+ * fechado exato sem ganchos.
  */
 function estriboCircular2D(
   Rc: number,
@@ -1315,81 +1317,111 @@ function estriboCircular2D(
     }
     return { pontos: loop, ganchos: [] };
   }
-  const delta = Math.min(0.12, Math.max(0.002, (0.4 * R) / Rc));
-  const offset = Math.min(Math.max(0.0008, R * 0.5), Math.max(0.0005, Rc * 0.08));
-  const N = 48;
-  const ring: Vec2[] = [];
-  // Anel principal (volta completa a partir de -delta) + trecho final sobreposto por dentro até +delta.
-  for (let i = 0; i <= N; i++) {
-    const a = -delta + (2 * Math.PI * i) / N;
-    ring.push({ x: Rc * Math.cos(a), y: Rc * Math.sin(a) });
-  }
-  const lapSteps = 6;
-  for (let i = 1; i <= lapSteps; i++) {
-    const a = -delta + 2 * Math.PI + (2 * delta * i) / lapSteps;
-    const r = Rc - offset * (i / lapSteps);
-    ring.push({ x: r * Math.cos(a), y: r * Math.sin(a) });
-  }
-  const arco2D = (
-    inicio: Vec2,
-    travel: [number, number],
-    turn: [number, number],
-  ): { pontos: Vec2[]; dirFim: [number, number] } => {
-    const segs = segmentosArco(A);
-    const aRad = (A * Math.PI) / 180;
-    const pontos: Vec2[] = [inicio];
-    for (let i = 1; i <= segs; i++) {
-      const th = (aRad * i) / segs;
-      pontos.push({
-        x: inicio.x + R * (1 - Math.cos(th)) * turn[0] + R * Math.sin(th) * travel[0],
-        y: inicio.y + R * (1 - Math.cos(th)) * turn[1] + R * Math.sin(th) * travel[1],
+  const rad = (graus: number): number => (graus * Math.PI) / 180;
+  const segs = segmentosArco(A);
+  const soma = (a: Vec2, b: Vec2): Vec2 => ({ x: a.x + b.x, y: a.y + b.y });
+  const escala = (a: Vec2, k: number): Vec2 => ({ x: a.x * k, y: a.y * k });
+  const tangenteHoraria = (graus: number): Vec2 => ({ x: Math.sin(rad(graus)), y: -Math.cos(rad(graus)) });
+  const pontoCirculo = (centro: Vec2, raio: number, graus: number): Vec2 => ({
+    x: centro.x + raio * Math.cos(rad(graus)),
+    y: centro.y + raio * Math.sin(rad(graus)),
+  });
+  // O centro do gancho fica logo à frente do anel (mesma construção do canto retangular, com os respectivos raios).
+  // Em seções muito apertadas a folga é reduzida para o centro não cruzar o eixo; em A=90° a folga maior evita que a
+  // transição tangente ao anel ultrapasse o contorno do concreto.
+  const folgaDesejada = (A <= 100 ? 0.55 : 0.14) * R;
+  const folga = Math.min(folgaDesejada, Math.max(0, (Rc - R) * 0.45));
+  const centro: Vec2 = { x: Math.max(0, Rc - R - folga), y: 0 };
+  const arco = (ini: number, fim: number): Vec2[] => {
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= segs; i++) pts.push(pontoCirculo(centro, R, ini + ((fim - ini) * i) / segs));
+    return pts;
+  };
+  // Geometria local do U (idêntica à do canto retangular girada 45° para apontar para dentro do anel):
+  // gancho 1: ponta reta E1 -> arco A−45°→−45° (termina em Aout, início do anel); gancho 2: arco 45°→45°−A
+  // (começa em Ain, fim do anel) -> ponta reta E2. Para 135°: arcos 90°→−45° e 45°→−90° (U clássico).
+  const arco1 = arco(A - 45, -45);
+  const Aout = arco1[arco1.length - 1]!;
+  const Ain = pontoCirculo(centro, R, 45);
+  const arco2 = arco(45, 45 - A);
+  const P1 = pontoCirculo(centro, R, A - 45);
+  const P2 = arco2[arco2.length - 1]!;
+  const E1 = soma(P1, escala(tangenteHoraria(A - 45), -compReto));
+  const E2 = soma(P2, escala(tangenteHoraria(45 - A), compReto));
+  // Pontos de saída/chegada no anel, deslocados do fechamento por um ângulo proporcional a R/Rc.
+  const anguloRemovido = Math.min(0.8, Math.max(1e-4, (3.5 * R) / Math.max(1e-6, Rc)));
+  const anguloRemovidoGraus = (anguloRemovido * 180) / Math.PI;
+  const angOut = (Math.atan2(Aout.y, Aout.x) * 180) / Math.PI;
+  const angIn = (Math.atan2(Ain.y, Ain.x) * 180) / Math.PI;
+  const qLowGraus = angOut - anguloRemovidoGraus;
+  const qHighGraus = angIn + anguloRemovidoGraus;
+  const origem: Vec2 = { x: 0, y: 0 };
+  const Qlow = pontoCirculo(origem, Rc, qLowGraus);
+  const Qhigh = pontoCirculo(origem, Rc, qHighGraus);
+  const hermite = (
+    P0: Vec2,
+    T0: Vec2,
+    P1h: Vec2,
+    T1: Vec2,
+    passos = 30,
+  ): Vec2[] => {
+    const pts: Vec2[] = [];
+    for (let i = 0; i <= passos; i++) {
+      const u = i / passos;
+      const h00 = 2 * u ** 3 - 3 * u ** 2 + 1;
+      const h10 = u ** 3 - 2 * u ** 2 + u;
+      const h01 = -2 * u ** 3 + 3 * u ** 2;
+      const h11 = u ** 3 - u ** 2;
+      pts.push({
+        x: h00 * P0.x + h10 * T0.x + h01 * P1h.x + h11 * T1.x,
+        y: h00 * P0.y + h10 * T0.y + h01 * P1h.y + h11 * T1.y,
       });
     }
-    const dirFim: [number, number] = [
-      Math.sin(aRad) * turn[0] + Math.cos(aRad) * travel[0],
-      Math.sin(aRad) * turn[1] + Math.cos(aRad) * travel[1],
-    ];
-    return { pontos, dirFim };
+    return pts;
   };
-  const pStart = ring[0]!;
-  const pEnd = ring[ring.length - 1]!;
-  // Início do anel em -delta: a tangente CCW é (-sin(-delta), cos(-delta)); o gancho inicial é calculado para trás
-  // (tangente horária) dobrando para dentro (-radial).
-  const a0 = -delta;
-  const startArc = arco2D(
-    pStart,
-    [-(-Math.sin(a0)), -Math.cos(a0)],
-    [-Math.cos(a0), -Math.sin(a0)],
+  const fatorTangente = 1.2;
+  const corda1 = Math.hypot(Qlow.x - Aout.x, Qlow.y - Aout.y);
+  const trans1 = hermite(
+    Aout,
+    escala(tangenteHoraria(-45), corda1 * fatorTangente),
+    Qlow,
+    escala(tangenteHoraria(qLowGraus), corda1 * fatorTangente),
   );
-  const startTip: Vec2 = {
-    x: startArc.pontos[startArc.pontos.length - 1]!.x + compReto * startArc.dirFim[0],
-    y: startArc.pontos[startArc.pontos.length - 1]!.y + compReto * startArc.dirFim[1],
-  };
-  // Fim do trecho sobreposto em +delta (raio interno): continua no sentido CCW e dobra para dentro.
-  const a1 = delta;
-  const endArc = arco2D(
-    pEnd,
-    [-Math.sin(a1), Math.cos(a1)],
-    [-Math.cos(a1), -Math.sin(a1)],
+  const corda2 = Math.hypot(Ain.x - Qhigh.x, Ain.y - Qhigh.y);
+  const trans2 = hermite(
+    Qhigh,
+    escala(tangenteHoraria(qHighGraus), corda2 * fatorTangente),
+    Ain,
+    escala(tangenteHoraria(45), corda2 * fatorTangente),
   );
-  const endTip: Vec2 = {
-    x: endArc.pontos[endArc.pontos.length - 1]!.x + compReto * endArc.dirFim[0],
-    y: endArc.pontos[endArc.pontos.length - 1]!.y + compReto * endArc.dirFim[1],
-  };
+  const ringSteps = 100;
+  const ring: Vec2[] = [];
+  const fimAnel = qHighGraus - 360;
+  for (let i = 0; i <= ringSteps; i++) {
+    const ang = qLowGraus + ((fimAnel - qLowGraus) * i) / ringSteps;
+    ring.push(pontoCirculo(origem, Rc, ang));
+  }
   const pts: Vec2[] = [];
   const add = (p: Vec2): void => {
     const last = pts[pts.length - 1];
     if (last && Math.hypot(last.x - p.x, last.y - p.y) < 1e-9) return;
     pts.push(p);
   };
-  // Caminho contínuo: ponta livre do gancho inicial -> arco/gancho inicial -> anel + sobreposição -> gancho final.
-  add(startTip);
-  for (let i = startArc.pontos.length - 1; i >= 0; i--) add(startArc.pontos[i]!);
-  for (let i = 1; i < ring.length; i++) add(ring[i]!);
-  for (let i = 1; i < endArc.pontos.length; i++) add(endArc.pontos[i]!);
-  add(endTip);
+  // Caminho contínuo: ponta 1 -> arco 1 -> transição -> anel -> transição -> arco 2 -> ponta 2.
+  add(E1);
+  for (const p of arco1) add(p);
+  for (const p of trans1) add(p);
+  for (const p of ring) add(p);
+  for (const p of trans2) add(p);
+  for (const p of arco2) add(p);
+  add(E2);
+  // Garantia geométrica em seções extremas: nenhum ponto ultrapassa o contorno do estribo.
+  const seguros = pts.map((p) => {
+    const rr = Math.hypot(p.x, p.y);
+    return rr > Rc + 1e-12 ? escala(p, (Rc - 1e-9) / rr) : p;
+  });
   return {
-    pontos: pts,
+    pontos: seguros,
     ganchos: [
       { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },
       { anguloGraus: A as ArmaduraGanchoAngulo, comprimentoRetoM: compReto, raioDobraM },

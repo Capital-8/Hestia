@@ -265,13 +265,16 @@ interface ArmaduraBarra {
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular/estaca redonda, o estribo é um anel
   circular de centro em `cob + Øest/2` e raio de eixo `Rc = largura/2 - cob - Øest/2`, com todas as barras/ganchos
   dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`).
-  O fechamento é uma **amarração por pequena sobreposição com dois ganchos em "U" para dentro**: o anel dá uma volta
-  completa e a ponta final avança um pequeno arco por dentro da ponta inicial, com leve deslocamento radial para dentro;
-  cada ponta faz sua dobra/gancho para dentro com o ângulo configurado (90/135/180°, padrão 135°), raio de dobra e trecho
-  reto próprios. O ângulo da sobreposição acompanha o raio da dobra (`≈ 0,4·R/Rc` por lado, limitado a 0,12 rad), de modo
-  que os dois ganchos ficam próximos ao fechamento e suas pontas se cruzam/amarram levemente perto das extremidades,
-  formando um "U" claramente visível para dentro — não apenas um arco concêntrico sobreposto ao anel. Com
-  `anguloGraus = 0` o resultado é um anel fechado exato sem sobreposição. Estações
+  O fechamento é um **gancho em U com a mesma geometria local do canto do estribo retangular** (girada 45° para
+  apontar para dentro): dois arcos de dobra de mesmo centro e raio `R` (ângulo configurado 90/135/180°, padrão 135°),
+  com sobreposição de arcos e duas pontas retas paralelas de comprimento próprio (`5Ø` no 135°) separadas por `2·R`
+  (`5Ø`) — no 135° forma o U clássico (semicírculo + duas pernas paralelas) com as **pontas afastadas**, sem se tocar
+  nem cruzar. O centro do gancho fica em `(Rc − R − folga, 0)` e o anel circular termina nos pontos de tangência
+  vizinhos ao fechamento, ligando-se aos dois ganchos por transições suaves (Hermite cúbico com as tangentes das duas
+  curvas); o ângulo removido do anel é proporcional a `R/Rc` (`≈ 3,5·R/Rc`, limitado a 0,8 rad) para manter a curvatura
+  das transições próxima à do raio de dobra. A validação de testes compara a assinatura de distâncias entre os pontos
+  locais dos dois ganchos do estribo circular e do estribo retangular para 90/135/180°, garantindo que o formato do U
+  seja exatamente o mesmo. Com `anguloGraus = 0` o resultado é um anel fechado exato sem ganchos. Estações
   seguem `zonas`/`espacamentoCm` ao longo da altura, com margem de superfície `cob + Øest/2`. O canto do gancho
   alterna entre estações (TR/TL) no estribo retangular.
 
@@ -445,7 +448,7 @@ bloco) e adiciona:
   `materialId`, `cost?`, `secaoArmadura?: 'circular'|'quadrada'` e `armadura?: ArmaduraDef[]`. A armadura da estaca usa
   o mesmo schema de pilar (papéis `longitudinal` e `estribo`); o fuste é sempre circular, mas a gaiola pode ser:
   - **circular**: longitudinais distribuídos no círculo interno (quantidade ou espaçamento; mínimo 6 se omitido) e
-    estribo circular (`estriboCircular2D`) com fechamento por sobreposição amarrada;
+    estribo circular (`estriboCircular2D`) com fechamento em gancho em U igual ao do estribo retangular;
   - **quadrada**: 4 barras nos cantos de um quadrado inscrito no fuste circular + estribo quadrado arredondado
     (`estriboRetangular2D`); dimensões calculadas com cobrimento/cobrimento do estribo para caber no círculo.
   Longitudinais da estaca sobem da ponta (`z0 − trechoAbaixoM + cob + r`) até o topo do bloco menos cobrimento/raio
@@ -695,7 +698,7 @@ barras vazias, resumo zerado e avisos legíveis.
   Faces `A/B/C/D` cobrem as quatro faces do retângulo; `cantos` é uma família própria de 4 barras; `ambas`/`faces`/
   ausente distribui pelo perímetro interno arredondado de forma simétrica e uniforme (igual espaçamento de arco a
   partir do meio da face D; `4` nos cantos, `2` nos meios de A/B, `1` no centro). Em pilar `round` a face é só
-  metadado; o estribo é circular com fechamento por pequena sobreposição amarrada (uma ponta avança por dentro da outra, sem ganchos em U).
+  metadado; o estribo é circular com fechamento em gancho em U igual ao do estribo retangular (pontas retas paralelas e afastadas, sem se tocar).
   `ρ = Rst - Øest/2 - Ølong/2` pode ser `≤ 0`: nesse caso o contorno útil é um retângulo de cantos retos (só os cantos
   perdem o arco; as faces retas continuam disponíveis). Camadas além da primeira reduzem `hx`/`hy` por Δ e o raio de
   canto para `max(0, ρ - Δ)`.

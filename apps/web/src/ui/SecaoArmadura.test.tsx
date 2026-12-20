@@ -1476,7 +1476,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(svgPrevia(circular)).not.toContain('data-estribo="retangular"');
   });
 
-  it('estribo circular usa anel com sobreposição curta e dois ganchos em U para dentro que se cruzam levemente', () => {
+  it('estribo circular usa gancho em U igual ao retangular: pontas paralelas e afastadas, sem se tocar', () => {
     const regras: ArmaduraDef[] = [
       regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', bitolaMm: 16, quantidade: 8 }),
       regraBase({ papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, quantidade: 5 }),
@@ -1505,32 +1505,34 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     const cx = 80;
     const cy = 72;
     const rPx = (0.2 - 0.025 - 0.0025) * 215;
+    const Rpx = Math.max(2.2, rPx * 0.16);
+    const tailPx = Math.max(3, rPx * 0.28);
     const hooks = caminhos.map(pontosDePath);
-    for (const pts of hooks) {
-      expect(pts.length).toBeGreaterThanOrEqual(7);
-      // Cada gancho nasce no anel e termina bem para dentro (dobra em U visível, não sobreposta ao anel).
-      const raioIni = Math.hypot(pts[0]![0] - cx, pts[0]![1] - cy);
-      const raioFim = Math.hypot(pts[pts.length - 1]![0] - cx, pts[pts.length - 1]![1] - cy);
-      expect(raioIni).toBeLessThanOrEqual(rPx + 0.5);
-      expect(raioFim).toBeLessThan(rPx * 0.7);
-    }
-    // Os trechos retos das duas dobras se cruzam perto das pontas.
+    for (const pts of hooks) expect(pts.length).toBeGreaterThanOrEqual(8);
+    // Cada gancho tem uma ponta reta (primeiro segmento do gancho 1 / último segmento do gancho 2) de tamanho
+    // 5Ø no mesmo sentido geométrico (paralelas), formando as duas pernas do U.
+    const h0 = hooks[0]!;
+    const h1 = hooks[1]!;
+    const tail0 = { a: h0[0]!, b: h0[1]! };
+    const tail1 = { a: h1[h1.length - 2]!, b: h1[h1.length - 1]! };
+    expect(Math.hypot(tail0.b[0] - tail0.a[0], tail0.b[1] - tail0.a[1])).toBeCloseTo(tailPx, 1);
+    expect(Math.hypot(tail1.b[0] - tail1.a[0], tail1.b[1] - tail1.a[1])).toBeCloseTo(tailPx, 1);
+    expect(Math.abs(tail0.a[1] - tail0.b[1])).toBeLessThan(1e-6);
+    expect(Math.abs(tail1.a[1] - tail1.b[1])).toBeLessThan(1e-6);
+    // Separação entre as duas pernas = 2·R; as pontas ficam afastadas (não se tocam).
+    const separacao = Math.abs(tail0.b[1] - tail1.a[1]);
+    expect(separacao).toBeCloseTo(2 * Rpx, 1);
+    expect(separacao).toBeGreaterThan(tailPx * 0.7);
+    const pontaIni = tail0.a;
+    const pontaFim = tail1.b;
+    expect(Math.hypot(pontaIni[0] - pontaFim[0], pontaIni[1] - pontaFim[1])).toBeCloseTo(2 * Rpx, 1);
     const cruzam = (a: [number, number], b: [number, number], c: [number, number], d: [number, number]): boolean => {
       const o = (p: [number, number], q: [number, number], r: [number, number]): number =>
         (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
       return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
     };
-    const h0 = hooks[0]!;
-    const h1 = hooks[1]!;
-    expect(
-      cruzam(
-        h0[h0.length - 2]!,
-        h0[h0.length - 1]!,
-        h1[h1.length - 2]!,
-        h1[h1.length - 1]!,
-      ),
-    ).toBe(true);
-    // O corpo do estribo é um traçado contínuo com anel + trecho final sobreposto por dentro.
+    expect(cruzam(tail0.a, tail0.b, tail1.a, tail1.b)).toBe(false);
+    // O corpo do estribo é um traçado contínuo (saída/transição + anel + transição/chegada) que se liga ao U.
     const anel = [...grupoEstribo.matchAll(/<path[^>]*class="[^"]*arm-svg-estribo[^"]*"[^>]*>/g)]
       .map((m) => m[0])
       .find((tag) => tag.includes('d="M'));
