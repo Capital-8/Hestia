@@ -66,12 +66,14 @@ struct Args {
     saida: PathBuf,
     repeticoes: u32,
     amostras: u32,
+    salvar_png: Option<PathBuf>,
 }
 
 fn ler_args() -> Result<Args, String> {
     let mut posicionais: Vec<String> = Vec::new();
     let mut repeticoes = 3_u32;
     let mut amostras = 0_u32;
+    let mut salvar_png: Option<PathBuf> = None;
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         match arg.as_str() {
@@ -83,11 +85,15 @@ fn ler_args() -> Result<Args, String> {
                 let valor = it.next().ok_or_else(|| "--amostras exige um número".to_owned())?;
                 amostras = valor.parse::<u32>().map_err(|_| format!("--amostras inválido: {valor}"))?;
             }
+            "--salvar-png" => {
+                let valor = it.next().ok_or_else(|| "--salvar-png exige um caminho".to_owned())?;
+                salvar_png = Some(PathBuf::from(valor));
+            }
             outro => posicionais.push(outro.to_owned()),
         }
     }
     if posicionais.len() != 4 {
-        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N]".to_owned());
+        return Err("uso: captura_perfil <scene.snapshot> <Rascunho|Boa|Alta|Máxima> <1080p|QHD> <saida.json> [--repeticoes N] [--amostras N] [--salvar-png caminho.png]".to_owned());
     }
     let (nivel, nivel_rotulo) = nivel_de_captura(&posicionais[1])?;
     let (largura, altura, resolucao_rotulo) = resolucao(&posicionais[2])?;
@@ -101,6 +107,7 @@ fn ler_args() -> Result<Args, String> {
         saida: PathBuf::from(&posicionais[3]),
         repeticoes,
         amostras,
+        salvar_png,
     })
 }
 
@@ -207,6 +214,17 @@ fn executar() -> Result<(), String> {
         drop(grafo);
         match outcome {
             StillOutcome::Done(done) => {
+                if execucao == 1 {
+                    if let Some(destino) = args.salvar_png.as_ref() {
+                        let origem = dir_canon.join("captura_perfil_1.png");
+                        if origem.exists() {
+                            if let Some(parent) = destino.parent().filter(|p| !p.as_os_str().is_empty()) {
+                                std::fs::create_dir_all(parent).map_err(|error| format!("{}: {error}", parent.display()))?;
+                            }
+                            std::fs::copy(&origem, destino).map_err(|error| format!("{}: {error}", destino.display()))?;
+                        }
+                    }
+                }
                 let relatorio = done
                     .stats
                     .perfil_etapas
