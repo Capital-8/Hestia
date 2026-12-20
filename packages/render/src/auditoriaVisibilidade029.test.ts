@@ -460,7 +460,9 @@ const CASOS_FAMILIA: Caso[] = FAMILIAS.map((f) => ({
   id: `familia:${f.id}`,
   grupo: `familia:${f.categoria ?? 'sem_categoria'}`,
   base: (s) => comDependencias(f).forEach((g) => s.exec({ type: 'upsertFamily', family: structuredClone(g) })),
-  elem: (s) => s.exec({ type: 'addComponent', component: comp(`c_${f.id}`, f.id, 2, 1) }),
+  // O ventilador de 3 pás tem a geometria em volta do centro (L/2, P/2): no canto x = 2 o corte em x = 2,05 cai no vão
+  // antes das pás; deslocado para x = 1,5 o plano atravessa o corpo central e as hélices.
+  elem: (s) => s.exec({ type: 'addComponent', component: comp(`c_${f.id}`, f.id, f.id === 'fam_luminaria_ventilador_teto' ? 1.5 : 2, 1) }),
 }));
 
 /** Aberturas: todos os tipos do catálogo (portas, janelas, correr 2/3/4 folhas, arcos, óculos...), numa parede. */

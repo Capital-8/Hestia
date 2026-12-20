@@ -61,7 +61,7 @@ describe('planejarPontoNaParede: criar caixa e dispositivo', () => {
     const caixa = el(s.project, plano.caixaId);
     expect(caixa.familyId).toBe('fam_caixa_4x2');
     expect(tomada.caixaId).toBe(caixa.id);
-    expect(hInst(s.project, plano.dispositivoId)).toBe(260);
+    expect(hInst(s.project, plano.dispositivoId)).toBe(237.5);
     // A face da esquerda de a→b fica em y = +meia espessura; a peça de 80 mm gira para a frente apontar para y positivo.
     const meia = wallThicknessOf(wallType(s.project, s.project.elements.w1 as never)) / 2;
     expect(tomada.rotation).toBeCloseTo(Math.atan2(0, -1), 9);
@@ -102,7 +102,9 @@ describe('agrupar na mesma caixa', () => {
     const caixa = el(s.project, t.caixaId);
     expect(caixa.familyId).toBe('fam_caixa_4x4');
     expect(el(s.project, i.dispositivoId).caixaId).toBe(caixa.id);
-    expect(hInst(s.project, i.dispositivoId)).toBe(hInst(s.project, t.dispositivoId));
+    // mesma cota de centro (300 mm): a placa da tomada tem A=125 e a do interruptor A=80, então a base hInst difere.
+    expect(hInst(s.project, i.dispositivoId)).toBe(260);
+    expect(hInst(s.project, t.dispositivoId)).toBe(237.5);
     // o segundo fica ao lado do primeiro, afastado em L (80 mm) ao longo da parede
     expect(Math.abs(el(s.project, i.dispositivoId).x - el(s.project, t.dispositivoId).x)).toBeCloseTo(0.08, 9);
     expect(s.project.componentFamilies?.fam_caixa_4x4).toBeDefined();

@@ -152,7 +152,7 @@ describe('altura padrão do ponto inserido pelo clique', () => {
     const s = sala(8, 6);
     const id = inserirPadrao(s);
     const componente = s.project.elements[id] as Component;
-    expect(componente.values?.hInst).toBe(260);
+    expect(componente.values?.hInst).toBe(237.5);
     expect(planta(s.project, SO('altura')).labels).toEqual([]);
     s.exec({ type: 'updateComponent', id, patch: { values: { ...(componente.values ?? {}), hInst: 400 } } });
     const ls = planta(s.project, SO('altura')).labels;
