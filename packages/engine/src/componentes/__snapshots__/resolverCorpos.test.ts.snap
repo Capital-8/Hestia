@@ -490,9 +490,9 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luminari
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luminaria_teto (tipo plafon60) 1`] = `"ada9f4e7b1956ee79cdaa2004de547b3e7f0bf756782603540e2446893d6ce8e"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrao) 1`] = `"7125064d11d2dbab5e66b15a6f2bafb0561f54a231e0c4984269974544617a99"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrao) 1`] = `"4b983b51dc2df9e35aef07bf1bec193f4b20bbb175398c17fc9c02e748191714"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrão) 1`] = `"7125064d11d2dbab5e66b15a6f2bafb0561f54a231e0c4984269974544617a99"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrão) 1`] = `"4b983b51dc2df9e35aef07bf1bec193f4b20bbb175398c17fc9c02e748191714"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_fita_led (tipo f1000) 1`] = `"6fd97b828ec92d44095136a3dc8af365a0deaeda19e1fac67df62764e5c9c352"`;
 

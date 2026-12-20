@@ -30,7 +30,7 @@ import { LUMINARIAS_TETO, LUMINARIAS_TETO_NOVAS } from './luminariasTeto.ts';
 /** Arandela de parede: caixa `L × A` de profundidade `P` em y = −P..0, difusor de espessura `E` na face da sala (y = −P). */
 export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
   id: 'fam_luminaria_arandela',
-  nome: 'Arandela de parede',
+  nome: 'Arandela de parede (por lâmpada)',
   descricao: 'Arandela de parede: caixa de largura L e altura A projetando para o ambiente (y = −P..0), com difusor na face da sala, a partir da altura de instalação hInst. Alimentação saindo do fundo, na face da parede. CONFERIR dimensões e fotometria.',
   hospedagem: 'parede',
   parametros: [...parametrosComuns(), dimensao('L', 'Largura', 120, 600), dimensao('A', 'Altura', 180, 600), dimensao('P', 'Profundidade', 100, 300), parametroHInst(1900, 2500), parametroEspessura(), parametroLampada('a60'), ...parametrosFotometria(6, 300, 3000)],
