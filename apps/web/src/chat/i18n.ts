@@ -143,9 +143,9 @@ export interface ChatStrings {
 }
 
 const PT: ChatStrings = {
-  title: 'Assistente',
-  openAssistant: 'Abrir o assistente',
-  closeAssistant: 'Fechar o assistente',
+  title: 'Arquiteto',
+  openAssistant: 'Abrir o Arquiteto',
+  closeAssistant: 'Fechar o Arquiteto',
   configureProvider: 'Configurar o provedor',
   configureProviderTitle: 'Configurar o provedor de IA (chave da IA)',
   configuredStatus: (model) => `Configurado: ${model}`,
@@ -160,10 +160,10 @@ const PT: ChatStrings = {
   notConfiguredBannerNative: 'Modelo não configurado. Use ⚙ para informar a chave da IA (salva no cofre do sistema) e escolher o modelo.',
   notConfiguredBannerBridge: 'Modelo não configurado. Use ⚙ para escolher o provedor e informar a chave (ela fica só no bridge).',
   emptyThread: 'Sessão vazia. Pergunte algo ou peça uma alteração no modelo em edição (ex.: “crie uma sala 4×5 com porta e janela”).',
-  assistantTyping: 'Assistente respondendo…',
-  undoNotice: 'O assistente pode alterar o projeto; cada pedido aplicado é um único passo de Desfazer.',
-  inputLabel: 'Mensagem para o assistente',
-  inputPlaceholder: 'Escreva para o assistente… (Enter envia, Shift+Enter quebra)',
+  assistantTyping: 'Arquiteto respondendo…',
+  undoNotice: 'O Arquiteto pode alterar o projeto; cada pedido aplicado é um único passo de Desfazer.',
+  inputLabel: 'Mensagem para o Arquiteto',
+  inputPlaceholder: 'Escreva para o Arquiteto… (Enter envia, Shift+Enter quebra)',
   send: 'Enviar',
   stop: 'Parar',
   deleteSession: 'Apagar sessão',
@@ -173,7 +173,7 @@ const PT: ChatStrings = {
   exportMd: 'Exportar .md',
   roleSystem: 'Sistema',
   roleUser: 'Você',
-  roleAssistant: 'Assistente',
+  roleAssistant: 'Arquiteto',
   messageAt: (role, when) => `${role} em ${when}`,
 
   sessionsLabel: 'Conversas deste projeto',
@@ -184,7 +184,7 @@ const PT: ChatStrings = {
 
   confirmBeforeApply: 'Confirmar antes de aplicar',
   proposalAria: 'Confirmar antes de aplicar',
-  proposalTitle: 'O assistente quer alterar o projeto',
+  proposalTitle: 'O Arquiteto quer alterar o projeto',
   proposalHint: 'Sua resposta vale para este pedido inteiro; tudo o que ele aplicar é um único passo de Desfazer.',
   apply: 'Aplicar',
   discard: 'Descartar',
@@ -257,7 +257,7 @@ const PT: ChatStrings = {
   badgePrincipal: 'Recomendado',
   badgeEquilibrado: 'Equilibrado',
   badgeRapido: 'Rápido',
-  resizePanelAria: 'Redimensionar painel do assistente',
+  resizePanelAria: 'Redimensionar painel do Arquiteto',
 
   criticTitle: 'Revisão arquitetônica',
   criticAria: 'Achados da revisão arquitetônica',

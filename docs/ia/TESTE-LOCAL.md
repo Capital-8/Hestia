@@ -46,7 +46,7 @@ erro aparece normalmente e os campos continuam para a conexão manual.
 ## Teste 1 — chat
 
 1. Abra `http://localhost:5173/?agent=1` (ou rode o launcher acima).
-2. Clique em **Assistente** (canto inferior direito).
+2. Clique em **Arquiteto** (barra de título).
 3. **Conecte**: com o launcher, a conexão já está pronta; senão porta `8791` e token `dev-local-hestia-token`.
 4. Se o wizard abrir (“modelo não configurado”), escolha o provedor (OpenAI/OpenRouter/Ollama/LM Studio/Custom),
    confira o modelo e cole a chave — em Ollama/LM Studio ela pode ficar vazia. **Salvar** deve mostrar

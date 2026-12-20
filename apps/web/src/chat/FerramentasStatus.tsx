@@ -14,7 +14,7 @@ const feito: CSSProperties = { ...linha, opacity: 0.65 };
 export function FerramentasStatus({ ferramentas }: { readonly ferramentas: readonly FerramentaChat[] }): ReactElement | null {
   if (ferramentas.length === 0) return null;
   return (
-    <div role="status" aria-live="polite" aria-label="Ferramentas do assistente" style={lista}>
+    <div role="status" aria-live="polite" aria-label="Ferramentas do Arquiteto" style={lista}>
       {ferramentas.slice(-VISIVEIS).map((f) => (
         <div key={f.callId} style={f.status === 'error' ? erro : f.status === 'done' ? feito : linha}>
           {rotuloFerramenta(f)}

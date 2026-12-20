@@ -1,9 +1,9 @@
 import type { ChatStrings } from './i18n.ts';
 
 export const EN: ChatStrings = {
-  title: 'Assistant',
-  openAssistant: 'Open assistant',
-  closeAssistant: 'Close assistant',
+  title: 'Architect',
+  openAssistant: 'Open Architect',
+  closeAssistant: 'Close Architect',
   configureProvider: 'Configure provider',
   configureProviderTitle: 'Configure AI provider (API key)',
   configuredStatus: (model) => `Configured: ${model}`,
@@ -18,10 +18,10 @@ export const EN: ChatStrings = {
   notConfiguredBannerNative: 'Model not configured. Use ⚙ to enter your AI key (stored in the system keyring) and pick a model.',
   notConfiguredBannerBridge: 'Model not configured. Use ⚙ to choose a provider and enter your key (kept only in the bridge).',
   emptyThread: 'Empty session. Ask a question or request a model edit (e.g. “create a 4×5 room with a door and window”).',
-  assistantTyping: 'Assistant replying…',
-  undoNotice: 'The assistant can modify the project; each applied request is a single Undo step.',
-  inputLabel: 'Message to the assistant',
-  inputPlaceholder: 'Write to the assistant… (Enter sends, Shift+Enter newline)',
+  assistantTyping: 'Architect replying…',
+  undoNotice: 'The Architect can modify the project; each applied request is a single Undo step.',
+  inputLabel: 'Message to the Architect',
+  inputPlaceholder: 'Write to the Architect… (Enter sends, Shift+Enter newline)',
   send: 'Send',
   stop: 'Stop',
   deleteSession: 'Delete session',
@@ -31,7 +31,7 @@ export const EN: ChatStrings = {
   exportMd: 'Export .md',
   roleSystem: 'System',
   roleUser: 'You',
-  roleAssistant: 'Assistant',
+  roleAssistant: 'Architect',
   messageAt: (role, when) => `${role} at ${when}`,
 
   sessionsLabel: 'Conversations for this project',
@@ -42,7 +42,7 @@ export const EN: ChatStrings = {
 
   confirmBeforeApply: 'Confirm before applying',
   proposalAria: 'Confirm before applying',
-  proposalTitle: 'The assistant wants to modify the project',
+  proposalTitle: 'The Architect wants to modify the project',
   proposalHint: 'Your choice applies to this entire request; everything it applies is a single Undo step.',
   apply: 'Apply',
   discard: 'Discard',
@@ -115,7 +115,7 @@ export const EN: ChatStrings = {
   badgePrincipal: 'Recommended',
   badgeEquilibrado: 'Balanced',
   badgeRapido: 'Fast',
-  resizePanelAria: 'Resize assistant panel',
+  resizePanelAria: 'Resize Architect panel',
 
   criticTitle: 'Architectural review',
   criticAria: 'Architectural review findings',
@@ -133,9 +133,9 @@ export const EN: ChatStrings = {
 };
 
 export const ES: ChatStrings = {
-  title: 'Asistente',
-  openAssistant: 'Abrir el asistente',
-  closeAssistant: 'Cerrar el asistente',
+  title: 'Arquitecto',
+  openAssistant: 'Abrir el Arquitecto',
+  closeAssistant: 'Cerrar el Arquitecto',
   configureProvider: 'Configurar el proveedor',
   configureProviderTitle: 'Configurar el proveedor de IA (clave de IA)',
   configuredStatus: (model) => `Configurado: ${model}`,
@@ -150,10 +150,10 @@ export const ES: ChatStrings = {
   notConfiguredBannerNative: 'Modelo no configurado. Usa ⚙ para ingresar tu clave de IA (guardada en el llavero del sistema) y elegir el modelo.',
   notConfiguredBannerBridge: 'Modelo no configurado. Usa ⚙ para elegir el proveedor e ingresar tu clave (queda solo en el bridge).',
   emptyThread: 'Sesión vacía. Pregunta algo o pide un cambio en el modelo actual (ej.: “crea una sala 4×5 con puerta y ventana”).',
-  assistantTyping: 'Asistente respondiendo…',
-  undoNotice: 'El asistente puede modificar el proyecto; cada solicitud aplicada es un único paso de Deshacer.',
-  inputLabel: 'Mensaje para el asistente',
-  inputPlaceholder: 'Escribe al asistente… (Enter envía, Shift+Enter salto de línea)',
+  assistantTyping: 'Arquitecto respondiendo…',
+  undoNotice: 'El Arquitecto puede modificar el proyecto; cada solicitud aplicada es un único paso de Deshacer.',
+  inputLabel: 'Mensaje para el Arquitecto',
+  inputPlaceholder: 'Escribe al Arquitecto… (Enter envía, Shift+Enter salto de línea)',
   send: 'Enviar',
   stop: 'Detener',
   deleteSession: 'Borrar sesión',
@@ -163,7 +163,7 @@ export const ES: ChatStrings = {
   exportMd: 'Exportar .md',
   roleSystem: 'Sistema',
   roleUser: 'Tú',
-  roleAssistant: 'Asistente',
+  roleAssistant: 'Arquitecto',
   messageAt: (role, when) => `${role} a las ${when}`,
 
   sessionsLabel: 'Conversaciones de este proyecto',
@@ -174,7 +174,7 @@ export const ES: ChatStrings = {
 
   confirmBeforeApply: 'Confirmar antes de aplicar',
   proposalAria: 'Confirmar antes de aplicar',
-  proposalTitle: 'El asistente quiere modificar el proyecto',
+  proposalTitle: 'El Arquitecto quiere modificar el proyecto',
   proposalHint: 'Tu respuesta vale para toda esta solicitud; todo lo que aplique es un único paso de Deshacer.',
   apply: 'Aplicar',
   discard: 'Descartar',
@@ -247,7 +247,7 @@ export const ES: ChatStrings = {
   badgePrincipal: 'Recomendado',
   badgeEquilibrado: 'Equilibrado',
   badgeRapido: 'Rápido',
-  resizePanelAria: 'Redimensionar panel del asistente',
+  resizePanelAria: 'Redimensionar panel del Arquitecto',
 
   criticTitle: 'Revisión arquitectónica',
   criticAria: 'Hallazgos de la revisión arquitectónica',
