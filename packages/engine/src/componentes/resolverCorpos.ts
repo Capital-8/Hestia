@@ -1,4 +1,4 @@
-import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, disporModulosQuadro, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type ModuloQuadro, type OpcoesModulosDin, type Perfil } from '@hestia/model';
+import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, corposDoInteriorQuadroConfiguravel, disporModulosQuadro, filtrarCorposInteriorLegado, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type InteriorInstanciaQuadro, type ModuloQuadro, type OpcoesModulosDin, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
@@ -399,7 +399,12 @@ function caixaDaMalha(posicoes: readonly number[]): CaixaCorpos | null {
 }
 
 /** Corpos dos módulos DIN da instância (um por módulo), só com o interior visível, o espelho aberto e a família do quadro. */
-function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly ModuloQuadro[] | undefined): Corpo[] {
+function corposDosModulosDaInstancia(
+  f: Familia,
+  env: Env,
+  modulos: readonly ModuloQuadro[] | undefined,
+  trilhosConfig?: InteriorInstanciaQuadro['trilhosQuadro'],
+): Corpo[] {
   if (!modulos || modulos.length === 0 || f.id !== ID_QUADRO_ELETRICO) return [];
   const num = (v: unknown, padrao: number): number => (typeof v === 'number' && Number.isFinite(v) ? v : padrao);
   const interior = env.mostrarInterior === true || num(env.anguloPorta, 0) > 0;
@@ -409,8 +414,10 @@ function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly Mod
   const A = num(env.A, 500);
   const P = num(env.P, 120);
   const modulosDIN = num(env.modulosDIN, 12);
-  const trilhos = num(env.trilhos, modulosDIN >= 36 ? 2 : 1);
-  const posicoesPorTrilho = num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
+  const trilhos = trilhosConfig ? Math.max(1, trilhosConfig.length) : num(env.trilhos, modulosDIN >= 36 ? 2 : 1);
+  const posicoesPorTrilho = trilhosConfig
+    ? Math.max(1, ...trilhosConfig.map((t) => Math.max(0, Math.round(t.comprimentoModulos))))
+    : num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
   const corBruta = env.alavancaCor;
   const alavancaCor = corBruta === 'preto' || corBruta === 'cinza' ? corBruta : 'vermelho';
   const alavancaPosicao = env.alavancaPosicao === 'ligada' ? 'ligada' : 'desligada';
@@ -418,19 +425,36 @@ function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly Mod
   const faseBruta = typeof env.fase === 'string' ? env.fase : 'R';
   const fase = faseBruta === 'S_branco' || faseBruta === 'S_preto' || faseBruta === 'T_marrom' || faseBruta === 'T_azul' ? faseBruta : 'R';
   const opcoes: OpcoesModulosDin = { alavancaCor, alavancaPosicao, dpsFalha, fase };
-  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }), opcoes);
+  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, {
+    L, A, P, trilhos, posicoesPorTrilho,
+    ...(trilhosConfig ? { trilhosConfig } : {}),
+  }), opcoes);
 }
 
 /** Resolve corpos e ligações da família. `env` é o ambiente final de `resolverFamilia` (parâmetros e derivados já avaliados). */
-export function resolverCorposDaFamilia(f: Familia, env: Env, opcoesPlaca: OpcoesPlacaCorpos = {}, modulosQuadro?: readonly ModuloQuadro[]): ResultadoCorposDaFamilia {
+export function resolverCorposDaFamilia(
+  f: Familia,
+  env: Env,
+  opcoesPlaca: OpcoesPlacaCorpos = {},
+  modulosQuadro?: readonly ModuloQuadro[],
+  interiorQuadro?: InteriorInstanciaQuadro,
+): ResultadoCorposDaFamilia {
   const erros: ErroResolucao[] = [];
   const declarados = f.corpos ?? [];
   if (declarados.length > LIMITES_CORPO.corpos) {
     erros.push({ onde: 'corpos', mensagem: `a família passa de ${LIMITES_CORPO.corpos} corpos` });
   }
-  const corpos: CorpoResolvido[] = [];
+  let corpos: CorpoResolvido[] = [];
   for (const c of declarados.slice(0, LIMITES_CORPO.corpos)) corpos.push(...corposDoItem(c, env, erros));
-  for (const c of corposDosModulosDaInstancia(f, env, modulosQuadro)) corpos.push(...corposDoItem(c, env, erros));
+  if (interiorQuadro) corpos = filtrarCorposInteriorLegado(corpos, interiorQuadro);
+  for (const c of corposDosModulosDaInstancia(f, env, modulosQuadro, interiorQuadro?.trilhosQuadro)) corpos.push(...corposDoItem(c, env, erros));
+  // Geometria própria do interior configurável (trilhos, barramentos, isoladores e fios): só com a porta aberta.
+  if (interiorQuadro && f.id === ID_QUADRO_ELETRICO) {
+    const interiorAberto = env.mostrarInterior === true || (typeof env.anguloPorta === 'number' && env.anguloPorta > 0) || (typeof env.anguloPorta === 'string' && Number(env.anguloPorta) > 0);
+    if (interiorAberto) {
+      for (const c of corposDoInteriorQuadroConfiguravel(f, env, modulosQuadro, interiorQuadro)) corpos.push(...corposDoItem(c, env, erros));
+    }
+  }
   const gerados = corposDaPlaca(f, env, opcoesPlaca);
   corpos.push(...gerados);
 

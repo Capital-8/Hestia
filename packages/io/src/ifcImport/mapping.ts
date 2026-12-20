@@ -5,6 +5,7 @@ import {
   makeRoom,
   makeSlab,
   makeWall,
+  normalizarInteriorDosQuadros,
   type Id,
   type Project,
 } from '@hestia/model';
@@ -436,5 +437,6 @@ export function importIfc(text: string, base?: Project, onProgress?: IfcProgress
   p.name = projectName(file, p);
   p.nextOrder = hestia.project?.nextOrder ?? ctx.order;
   aviso('finish', 1, 1);
-  return { project: p, report };
+  // Quadros antigos no IFC recebem a lista de trilhos padrão na leitura, sem perda.
+  return { project: normalizarInteriorDosQuadros(p), report };
 }

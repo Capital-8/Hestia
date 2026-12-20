@@ -1,5 +1,6 @@
 import type { Component, Id, Project } from './types.ts';
 import type { Familia, Valor } from './familia/tipos.ts';
+import type { TrilhoQuadro } from './quadroTipos.ts';
 
 /*
  * Módulos DIN do quadro de distribuição (0.3.1, ficha elet-quadro): dados da instância (`Component.modulos`), tabela de
@@ -9,7 +10,7 @@ import type { Familia, Valor } from './familia/tipos.ts';
 
 export const TIPOS_MODULO_QUADRO = ['1P', '2P', '3P', 'DR2P', 'DR4P', 'DPS', 'GERAL'] as const;
 /** Tipos acrescentados pela montagem profissional (ficha elet-quadro-montagem). A lista antiga fica intacta para quem a lê. */
-export const TIPOS_MODULO_QUADRO_MONTAGEM = ['SECCIONADOR', 'CONTATOR', 'RELE_IMPULSO', 'TOMADA_DIN', 'CEGO'] as const;
+export const TIPOS_MODULO_QUADRO_MONTAGEM = ['SECCIONADOR', 'CONTATOR', 'RELE_IMPULSO', 'TOMADA_DIN', 'CEGO', 'ESPACADOR', 'TAMPA'] as const;
 export const TIPOS_MODULO_QUADRO_TODOS = [...TIPOS_MODULO_QUADRO, ...TIPOS_MODULO_QUADRO_MONTAGEM] as const;
 export type TipoModuloQuadro = (typeof TIPOS_MODULO_QUADRO_TODOS)[number];
 /** Curva de disparo do disjuntor (B, C ou D; as curvas usuais de mercado). */
@@ -124,6 +125,8 @@ export function polosPadraoDoTipo(tipo: TipoModuloQuadro): number {
     case 'RELE_IMPULSO': return 1;
     case 'TOMADA_DIN': return 1;
     case 'CEGO': return 1;
+    case 'ESPACADOR': return 1;
+    case 'TAMPA': return 1;
   }
 }
 
@@ -142,7 +145,9 @@ export function polosValidosDoTipo(tipo: TipoModuloQuadro, polos: number): boole
     case 'CONTATOR':
     case 'RELE_IMPULSO':
     case 'TOMADA_DIN':
-    case 'CEGO': return polos >= 1 && polos <= 4;
+    case 'CEGO':
+    case 'ESPACADOR':
+    case 'TAMPA': return polos >= 1 && polos <= 4;
   }
 }
 
@@ -301,6 +306,8 @@ export interface OpcoesDisposicaoModulos {
   P: number;
   trilhos: number;
   posicoesPorTrilho: number;
+  /** Trilhos configuráveis da instância (ficha elet-quadro-trilhos); ausente = comportamento antigo. */
+  trilhosConfig?: readonly TrilhoQuadro[];
 }
 
 export interface PontoNomeadoQuadro {
@@ -355,15 +362,25 @@ export function centroDoTrilhoQuadro(A: number, trilho: number): number {
  * módulo (`borneSaida`), para a ligação ao circuito.
  */
 export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesDisposicaoModulos): DisposicaoModuloQuadro[] {
-  const trilhos = Math.max(1, Math.round(o.trilhos));
+  const config = o.trilhosConfig;
+  const trilhos = config ? Math.max(1, config.length) : Math.max(1, Math.round(o.trilhos));
   const porTrilho = Math.max(1, Math.round(o.posicoesPorTrilho));
-  const xBase = (o.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2;
+  const capDe = (t: number): number => (config ? Math.max(0, Math.round(config[t - 1]?.comprimentoModulos ?? 0)) : porTrilho);
+  const xBaseDe = (t: number): number => {
+    const track = config?.[t - 1];
+    if (track) return track.recuoEsquerdo;
+    return (o.L - (config ? Math.max(0, ...config.map((x) => Math.round(x.comprimentoModulos))) : porTrilho) * LARGURA_MODULO_DIN_MM) / 2;
+  };
+  const zCentroDe = (t: number): number => {
+    const track = config?.[t - 1];
+    return track && Number.isFinite(track.z) ? track.z : centroDoTrilhoQuadro(o.A, t);
+  };
   const yFrontal = Math.max(8, (o.P - PROFUNDIDADE_MODULO_MM) / 2);
   const saida: DisposicaoModuloQuadro[] = [];
   const ocupados = new Set<string>();
   const chave = (t: number, s: number): string => `${t}:${s}`;
   const livre = (t: number, s: number, polos: number): boolean => {
-    if (t < 1 || t > trilhos || s < 0 || s + polos > porTrilho) return false;
+    if (t < 1 || t > trilhos || s < 0 || s + polos > capDe(t)) return false;
     for (let k = 0; k < polos; k++) if (ocupados.has(chave(t, s + k))) return false;
     return true;
   };
@@ -382,17 +399,20 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
       t = Math.min(trilhos, Math.max(1, m.trilho));
       s = Math.max(0, m.slot);
     } else {
-      if (slot + larguraModulos > porTrilho && trilho < trilhos) {
+      let capAtual = capDe(trilho);
+      if (slot + larguraModulos > capAtual && trilho < trilhos) {
         trilho += 1;
         slot = 0;
+        capAtual = capDe(trilho);
       }
       let guarda = 0;
       while (!livre(trilho, slot, larguraModulos)) {
         slot += 1;
         guarda += 1;
-        if (guarda > trilhos * porTrilho) break;
-        if (slot + larguraModulos > porTrilho) {
-          if (trilho < trilhos) { trilho += 1; slot = 0; } else break;
+        const limiteTotal = config ? config.reduce((soma, x) => soma + Math.max(0, Math.round(x.comprimentoModulos)), 0) : trilhos * porTrilho;
+        if (guarda > Math.max(1, limiteTotal)) break;
+        if (slot + larguraModulos > capAtual) {
+          if (trilho < trilhos) { trilho += 1; slot = 0; capAtual = capDe(trilho); } else break;
         }
       }
       t = trilho;
@@ -401,9 +421,9 @@ export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesD
     marcar(t, s, larguraModulos);
     const indice = porTrilhoIndice.get(t) ?? 0;
     porTrilhoIndice.set(t, indice + 1);
-    const xInicioMm = xBase + s * LARGURA_MODULO_DIN_MM;
+    const xInicioMm = xBaseDe(t) + s * LARGURA_MODULO_DIN_MM;
     const xCentroMm = xInicioMm + dim.larguraMm / 2;
-    const zCentroMm = centroDoTrilhoQuadro(o.A, t);
+    const zCentroMm = zCentroDe(t);
     const zTopo = zCentroMm + dim.alturaMm / 2;
     const zBase = zCentroMm - dim.alturaMm / 2;
     const yCentro = yFrontal + dim.profundidadeMm / 2;

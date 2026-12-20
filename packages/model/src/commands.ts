@@ -1054,6 +1054,11 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
     case 'moveModuloQuadro':
     case 'updateModuloQuadro':
     case 'setModulosQuadro':
+    case 'setTrilhosQuadro':
+    case 'setBarramentosQuadro':
+    case 'setLigacoesQuadro':
+    case 'setPentesQuadro':
+    case 'setCoresLigacoesQuadro':
     case 'connectComponents':
     case 'disconnectComponents':
     case 'setSistemaDasConexoes':

@@ -58,6 +58,8 @@ export const CATALOGO_MODULOS_QUADRO: readonly ItemCatalogoModuloQuadro[] = [
   { id: 'rele-impulso', tipo: 'RELE_IMPULSO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2] },
   { id: 'tomada-din', tipo: 'TOMADA_DIN', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   { id: 'cego', tipo: 'CEGO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
+  { id: 'espacador', tipo: 'ESPACADOR', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
+  { id: 'tampa', tipo: 'TAMPA', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
 ];
 
 export function itemCatalogoModulo(id: string): ItemCatalogoModuloQuadro | undefined {
@@ -114,6 +116,15 @@ export interface DimensoesMontagemQuadro {
   trilhos: number;
   posicoesPorTrilho: number;
   posicoes: number;
+  /** Trilhos configuráveis gravados na instância (ficha elet-quadro-trilhos); ausente = padrão por módulos DIN. */
+  trilhosConfig?: import('./quadroTipos.ts').TrilhoQuadro[];
+}
+
+/** Capacidade do trilho (posições DIN) considerando a configuração da instância quando existe. */
+export function posicoesDoTrilhoEm(d: Pick<DimensoesMontagemQuadro, 'trilhosConfig' | 'posicoesPorTrilho'>, trilho: number): number {
+  const track = d.trilhosConfig?.[trilho - 1];
+  if (track) return Math.max(0, Math.round(track.comprimentoModulos));
+  return d.posicoesPorTrilho;
 }
 
 function valorDeParametro(p: Project, c: Component, id: string): unknown {
@@ -133,8 +144,11 @@ export function dimensoesMontagemDoQuadro(p: Project, c: Component): DimensoesMo
     const v = typeof bruto === 'number' ? bruto : Number(bruto);
     return Number.isFinite(v) ? v : padrao;
   };
-  const trilhos = trilhosPorModulosDin(modulosDIN);
-  const posicoesPorTrilho = posicoesPorTrilhoDe(modulosDIN);
+  const config = Array.isArray(c.trilhosQuadro) ? c.trilhosQuadro : undefined;
+  const trilhos = config ? Math.max(1, config.length) : trilhosPorModulosDin(modulosDIN);
+  const posicoesPorTrilho = config
+    ? Math.max(1, ...config.map((t) => Math.max(0, Math.round(t.comprimentoModulos))))
+    : posicoesPorTrilhoDe(modulosDIN);
   return {
     L: n('L', tip.L),
     A: n('A', tip.A),
@@ -144,6 +158,7 @@ export function dimensoesMontagemDoQuadro(p: Project, c: Component): DimensoesMo
     trilhos,
     posicoesPorTrilho,
     posicoes: (MODULOS_DIN as readonly number[]).includes(modulosDIN) ? modulosDIN : tip.posicoes,
+    ...(config ? { trilhosConfig: config } : {}),
   };
 }
 
@@ -166,7 +181,7 @@ export function polosPelaTensao(tensaoV: number): 1 | 2 | 3 {
 export type ResultadoPosicaoModulo = { ok: true } | { ok: false; codigo: string; mensagem: string };
 
 /** Ocupação efetiva (trilho e slot) de cada módulo, respeitando posições explícitas e o preenchimento sequencial. */
-export function ocupacaoDosModulos(modulos: readonly ModuloQuadro[], d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho'>): Map<Id, { trilho: number; slot: number; polos: number }> {
+export function ocupacaoDosModulos(modulos: readonly ModuloQuadro[], d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>): Map<Id, { trilho: number; slot: number; polos: number }> {
   const disp = disporModulosQuadro(modulos, d);
   const out = new Map<Id, { trilho: number; slot: number; polos: number }>();
   for (const x of disp) out.set(x.moduloId, { trilho: x.trilho, slot: x.slot, polos: polosOcupados(x) });
@@ -177,7 +192,7 @@ export function ocupacaoDosModulos(modulos: readonly ModuloQuadro[], d: Pick<Dim
 export function podeColocarModulo(
   modulos: readonly ModuloQuadro[],
   alvo: { tipo: TipoModuloQuadro; polos: number; trilho: number; slot: number },
-  d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho'>,
+  d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>,
   ignorarId?: Id,
 ): ResultadoPosicaoModulo {
   if (!Number.isInteger(alvo.trilho) || alvo.trilho < 1 || alvo.trilho > d.trilhos) {
@@ -185,8 +200,9 @@ export function podeColocarModulo(
   }
   if (!Number.isInteger(alvo.slot) || alvo.slot < 0) return { ok: false, codigo: 'quadro-slot-invalido', mensagem: 'Posição inválida no trilho: o slot precisa ser um inteiro maior ou igual a zero.' };
   const polos = polosOcupados({ tipo: alvo.tipo, polos: alvo.polos });
-  if (alvo.slot + polos > d.posicoesPorTrilho) {
-    return { ok: false, codigo: 'quadro-trilho-excede', mensagem: `O módulo ocupa ${polos} posição(ões) e estoura o trilho ${alvo.trilho} (${d.posicoesPorTrilho} posições).` };
+  const cap = posicoesDoTrilhoEm(d, alvo.trilho);
+  if (alvo.slot + polos > cap) {
+    return { ok: false, codigo: 'quadro-trilho-excede', mensagem: `O módulo ocupa ${polos} posição(ões) e estoura o trilho ${alvo.trilho} (${cap} posições).` };
   }
   const ocupacao = ocupacaoDosModulos(modulos.filter((m) => m.id !== ignorarId), d);
   for (const [id, o] of ocupacao) {
@@ -199,10 +215,11 @@ export function podeColocarModulo(
 }
 
 /** Primeiro lugar livre (trilho/slot) para um módulo da largura dada; `null` quando o quadro está cheio. */
-export function primeiroSlotLivre(modulos: readonly ModuloQuadro[], tipo: TipoModuloQuadro, polos: number, d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho'>): { trilho: number; slot: number } | null {
+export function primeiroSlotLivre(modulos: readonly ModuloQuadro[], tipo: TipoModuloQuadro, polos: number, d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>): { trilho: number; slot: number } | null {
   const largura = polosOcupados({ tipo, polos });
   for (let trilho = 1; trilho <= d.trilhos; trilho++) {
-    for (let slot = 0; slot + largura <= d.posicoesPorTrilho; slot++) {
+    const cap = posicoesDoTrilhoEm(d, trilho);
+    for (let slot = 0; slot + largura <= cap; slot++) {
       if (podeColocarModulo(modulos, { tipo, polos, trilho, slot }, d).ok) return { trilho, slot };
     }
   }
@@ -210,7 +227,7 @@ export function primeiroSlotLivre(modulos: readonly ModuloQuadro[], tipo: TipoMo
 }
 
 /** Converte todos os módulos para posições explícitas a partir da disposição atual (preserva a aparência). */
-export function normalizarPosicoesDosModulos(modulos: readonly ModuloQuadro[], d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho'>): ModuloQuadro[] {
+export function normalizarPosicoesDosModulos(modulos: readonly ModuloQuadro[], d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>): ModuloQuadro[] {
   const disp = disporModulosQuadro(modulos, d);
   const porId = new Map(disp.map((x) => [x.moduloId, x] as const));
   return modulos.map((m) => {
@@ -288,8 +305,9 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
       if (!m) continue;
       const largura = polosOcupados(m);
       if (m.trilho !== undefined || m.slot !== undefined) {
-        if (m.trilho === undefined || m.slot === undefined || !Number.isInteger(m.trilho) || !Number.isInteger(m.slot) || m.trilho < 1 || m.trilho > d.trilhos || m.slot < 0 || m.slot + largura > d.posicoesPorTrilho) {
-          out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `O módulo "${m.id}" estoura o trilho ${String(m.trilho ?? '?')} (${d.posicoesPorTrilho} posições por trilho).`, moduloId: m.id, trilho: x.trilho });
+        const capDoModulo = posicoesDoTrilhoEm(d, Number.isInteger(m.trilho) ? m.trilho! : 1);
+        if (m.trilho === undefined || m.slot === undefined || !Number.isInteger(m.trilho) || !Number.isInteger(m.slot) || m.trilho < 1 || m.trilho > d.trilhos || m.slot < 0 || m.slot + largura > capDoModulo) {
+          out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `O módulo "${m.id}" estoura o trilho ${String(m.trilho ?? '?')} (${capDoModulo} posições por trilho).`, moduloId: m.id, trilho: x.trilho });
           continue;
         }
         for (let k = 0; k < largura; k++) {
@@ -302,15 +320,22 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
       }
       somaPorTrilho.set(x.trilho, (somaPorTrilho.get(x.trilho) ?? 0) + largura);
     }
-    if (!modulosCabemNoQuadro(modulos, d.modulosDIN)) {
+    if (d.trilhosConfig) {
+      const capacidadeTotal = d.trilhosConfig.reduce((s, t) => s + Math.max(0, Math.round(t.comprimentoModulos)), 0);
+      const somaTotal = modulos.reduce((s, m) => s + polosOcupados(m), 0);
+      if (somaTotal > capacidadeTotal) {
+        out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `A soma dos polos dos módulos passa da capacidade dos trilhos (${capacidadeTotal} posições DIN).` });
+      }
+    } else if (!modulosCabemNoQuadro(modulos, d.modulosDIN)) {
       out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `A soma dos polos dos módulos passa da capacidade do quadro (${d.posicoes} posições DIN em ${d.trilhos} trilho(s)).` });
     }
     for (const [trilho, soma] of somaPorTrilho) {
-      if (soma > d.posicoesPorTrilho) {
-        out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `O trilho ${trilho} soma ${soma} polos e passa da capacidade de ${d.posicoesPorTrilho} posições.`, trilho });
+      const cap = posicoesDoTrilhoEm(d, trilho);
+      if (soma > cap) {
+        out.push({ codigo: 'quadro-trilho-excede', severidade: 'erro', mensagem: `O trilho ${trilho} soma ${soma} polos e passa da capacidade de ${cap} posições.`, trilho });
       }
     }
-    if (cfg.penteModulos > 0) {
+    if (cfg.penteModulos > 0 && !Array.isArray(c.pentesQuadro)) {
       for (const [trilho, soma] of somaPorTrilho) {
         // O comprimento ocupado é o maior slot final do trilho (pode haver vãos entre módulos).
         let maiorFim = 0;
@@ -354,9 +379,9 @@ export interface MaterialModuloQuadro {
   quantidade: number;
 }
 
-const ORDEM_TIPO: Readonly<Record<TipoModuloQuadro, number>> = {
+const ORDEM_TIPO: Readonly<Record<string, number>> = {
   GERAL: 0, DR2P: 1, DR4P: 2, DPS: 3, SECCIONADOR: 4, CONTATOR: 5, RELE_IMPULSO: 6,
-  '3P': 7, '2P': 8, '1P': 9, TOMADA_DIN: 10, CEGO: 11,
+  '3P': 7, '2P': 8, '1P': 9, TOMADA_DIN: 10, CEGO: 11, ESPACADOR: 12, TAMPA: 13,
 };
 
 /** Lista de materiais do quadro: módulos agrupados por tipo e corrente, em ordem estável. */

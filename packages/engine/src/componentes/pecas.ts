@@ -1,4 +1,4 @@
-import type { Eixo, FacePeca, Familia, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
+import type { Eixo, FacePeca, Familia, InteriorInstanciaQuadro, Lang, MapeamentoTexturaPeca, ModuloQuadro, NivelDetalhe, PapelPeca, Valor } from '@hestia/model';
 import type { CorpoResolvido, LigacaoResolvida, SimboloResolvido } from './corposTipos.ts';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
@@ -129,6 +129,8 @@ export interface EntradaResolucao {
   tetoMm?: number;
   /** Módulos DIN da instância do quadro de distribuição (corpos gerados um por módulo quando mostrarInterior). */
   modulosQuadro?: readonly ModuloQuadro[];
+  /** Trilhos, barramentos, pentes e ligações internas da instância do quadro (ficha elet-quadro-trilhos). */
+  interiorQuadro?: InteriorInstanciaQuadro;
 }
 
 export interface ResolucaoFamilia {

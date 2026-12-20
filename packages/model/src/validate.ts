@@ -28,6 +28,7 @@ import { planAnnotationsOf } from './areaPlan.ts';
 import { genericIssue, isComponent, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
 import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
 import { validarMontagemQuadro } from './quadroMontagem.ts';
+import { problemasDoInteriorQuadro } from './quadroInterior.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
 import { unitsOf } from './units.ts';
@@ -370,9 +371,13 @@ function planViewProblems(p: Project): ValidationIssue[] {
 function quadroModulosProblems(p: Project): ValidationIssue[] {
   const out: ValidationIssue[] = [];
   for (const e of Object.values(p.elements)) {
-    if (!isComponent(e) || e.modulos === undefined) continue;
-    const modulos = e.modulos;
+    if (!isComponent(e)) continue;
     const rotulo = label(e);
+    for (const prob of problemasDoInteriorQuadro(p, e)) {
+      out.push({ severity: prob.severidade === 'erro' ? 'error' : 'warning', code: prob.codigo, message: `Quadro ${rotulo}: ${prob.mensagem}`, elementId: e.id });
+    }
+    if (e.modulos === undefined) continue;
+    const modulos = e.modulos;
     for (const problema of problemasDosModulosQuadro(modulos)) {
       out.push({ severity: 'error', code: problema.codigo, message: `Quadro ${rotulo}: ${problema.mensagem}`, elementId: e.id });
     }

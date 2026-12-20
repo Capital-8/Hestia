@@ -93,6 +93,18 @@ function propriedadesDoComponente(p: Project, comp: Component, res: ResolucaoFam
   if (comp.modulos && comp.modulos.length > 0) {
     props.push(['ModulosQuantidade', comp.modulos.length], ['ModulosJSON', JSON.stringify(comp.modulos)]);
   }
+  if (comp.trilhosQuadro && comp.trilhosQuadro.length > 0) {
+    props.push(['TrilhosQuadroQuantidade', comp.trilhosQuadro.length], ['TrilhosQuadroJSON', JSON.stringify(comp.trilhosQuadro)]);
+  }
+  if (comp.barramentosQuadro && comp.barramentosQuadro.length > 0) {
+    props.push(['BarramentosQuadroJSON', JSON.stringify(comp.barramentosQuadro)]);
+  }
+  if (comp.ligacoesQuadro && comp.ligacoesQuadro.length > 0) {
+    props.push(['LigacoesQuadroJSON', JSON.stringify(comp.ligacoesQuadro)]);
+  }
+  if (comp.pentesQuadro && comp.pentesQuadro.length > 0) {
+    props.push(['PentesQuadroJSON', JSON.stringify(comp.pentesQuadro)]);
+  }
   const caixa = caixaDoComponente(p, comp, res);
   if (caixa) {
     // A caixa vem em metros; o pset publica as três medidas em milímetros, como o resto da família.

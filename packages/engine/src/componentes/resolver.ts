@@ -389,7 +389,7 @@ export function resolverFamilia(f: Familia, entrada: EntradaResolucao = {}): Res
     for (const p of f.pecas) {
       try { pecas.push(...resolverPeca(p, env, chapas, erros)); } catch (e) { erros.push({ onde: `peca:${String((p as { id?: unknown }).id)}`, mensagem: `peça malformada: ${(e as Error).message}` }); }
     }
-    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) }, entrada.modulosQuadro);
+    corposR = resolverCorposDaFamilia(f, env, { ...(entrada.lang !== undefined ? { lang: entrada.lang } : {}), ...(entrada.tetoMm !== undefined ? { tetoMm: entrada.tetoMm } : {}) }, entrada.modulosQuadro, entrada.interiorQuadro);
     erros.push(...corposR.erros);
     const simb = resolverSimbolos(f, env);
     for (const d of simb.diagnosticos) erros.push({ onde: ondeDoSimbolo(d.onde), mensagem: d.mensagem });

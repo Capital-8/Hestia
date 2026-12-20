@@ -1,0 +1,992 @@
+/* eslint-disable max-lines -- fiação interna do quadro: pontos, validação, ligação automática e rota ortogonal. */
+import type { Component, Id, Project } from './types.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
+import type { CircuitoEletrico } from './circuitosEletricos.ts';
+import {
+  LIMITE_CONDUTORES_TERMINAL,
+  MARGEM_CAIXA_QUADRO_MM,
+  PASSO_TERMINAL_BARRAMENTO_MM,
+  RAIO_MIN_CURVA_CONDUTOR_MM,
+  TIPOS_CONDUTOR_QUADRO,
+  CORES_CONDUTOR_QUADRO,
+  type BarramentoQuadro,
+  type CorCondutorQuadro,
+  type FuncaoBarramentoQuadro,
+  type LigacaoInternaQuadro,
+  type TipoCondutorQuadro,
+  type TrilhoQuadro,
+  type CoresLigacoesQuadro,
+} from './quadroTipos.ts';
+import { dimensoesBasicasDoQuadro, trilhosDoQuadro, type ProblemaInteriorQuadro } from './quadroTrilhos.ts';
+import {
+  barramentosDoQuadro,
+  comprimentoDoBarramentoMm,
+  idDoPontoEntradaBarramento,
+  idDoPontoTerminal,
+  infoDoBarramento,
+  modulosDoBarramentoNoTrilho,
+  nomeDaEntradaDoBarramento,
+  nomeDoTerminal,
+  novoBarramentoPadrao,
+  pontosDoBarramento,
+  proximoIdBarramentoQuadro,
+} from './quadroBarramentos.ts';
+import {
+  layoutDosModulosDoQuadro,
+  pontosDasEntradasDeEletroduto,
+  retanguloDoModuloDisposto,
+  type RetanguloQuadro,
+} from './quadroGeometria.ts';
+
+/*
+ * Ligações internas (fiação) do quadro de distribuição (ficha elet-quadro-trilhos): catálogo de pontos nomeados
+ * (bornes dos módulos, terminais e entradas dos barramentos, entrada geral, entradas de eletroduto e aterramento da
+ * carcaça), validações elétricas básicas, ligação automática e rota ortogonal que segue canaletas sem atravessar
+ * módulos. Valores típicos de mercado (conferir); sem marcas nem nomes de normas.
+ */
+
+export const TIPOS_LIGACAO_QUADRO = TIPOS_CONDUTOR_QUADRO;
+
+export interface PontoLigacaoQuadro {
+  id: string;
+  nome: string;
+  categoria:
+    | 'modulo_entrada'
+    | 'modulo_saida'
+    | 'modulo_neutro'
+    | 'modulo_terra'
+    | 'barramento'
+    | 'barramento_entrada'
+    | 'entrada_geral'
+    | 'eletroduto'
+    | 'terra_carcaca';
+  papel: TipoCondutorQuadro;
+  moduloId?: Id;
+  barramentoId?: string;
+  funcaoBarramento?: FuncaoBarramentoQuadro;
+  terminal?: number;
+  circuitoId?: Id;
+  posicao: [number, number, number];
+  direcao: [number, number, number];
+  /** Direção curta (mm) para sair do ponto e entrar na canaleta da rota (plano frontal). */
+  fuga: { dx: number; dz: number };
+}
+
+export interface PontoLigacaoComModulo extends PontoLigacaoQuadro {
+  modulo?: ModuloQuadro;
+}
+
+const PONTOS_PADRAO_MODULO = new Set(['CEGO', 'ESPACADOR', 'TAMPA']);
+
+function pontoModulo(
+  id: string,
+  nome: string,
+  categoria: PontoLigacaoQuadro['categoria'],
+  modulo: ModuloQuadro,
+  posicao: [number, number, number],
+  direcao: [number, number, number],
+  papel: TipoCondutorQuadro,
+  fuga: { dx: number; dz: number },
+): PontoLigacaoQuadro {
+  return {
+    id,
+    nome,
+    categoria,
+    papel,
+    moduloId: modulo.id,
+    ...(modulo.circuitoId !== undefined ? { circuitoId: modulo.circuitoId } : {}),
+    posicao,
+    direcao,
+    fuga,
+  };
+}
+
+/** Todos os pontos nomeados de ligação do interior do quadro, com posição no sistema local (mm). */
+export function pontosDeConexaoDoQuadro(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
+): PontoLigacaoQuadro[] {
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  const out: PontoLigacaoQuadro[] = [];
+  const layout = layoutDosModulosDoQuadro(c.modulos ?? [], dim, trilhos);
+  const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m] as const));
+  for (const d of layout) {
+    const m = modulos.get(d.moduloId);
+    if (!m) continue;
+    const xC = d.xCentroMm;
+    const yC = d.borneEntrada.posicao[1];
+    const zTop = d.borneEntrada.posicao[2];
+    const zBase = d.borneSaida.posicao[2];
+    out.push(pontoModulo(`borne_entrada_${m.id}`, `Borne de entrada (topo) do módulo ${m.id}`, 'modulo_entrada', m, [xC, yC, zTop], [0, 0, 1], 'fase', { dx: 0, dz: 12 }));
+    out.push(pontoModulo(`borne_saida_${m.id}`, `Borne de saída (base) do módulo ${m.id}`, 'modulo_saida', m, [xC, yC, zBase], [0, 0, -1], 'fase', { dx: 0, dz: -12 }));
+    const desvio = Math.min(4, Math.max(1, d.larguraMm / 4));
+    const xN = xC - desvio;
+    const xT = xC + desvio;
+    const ehDr = m.tipo === 'DR2P' || m.tipo === 'DR4P';
+    if (ehDr) {
+      out.push(pontoModulo(`borne_neutro_${m.id}`, `Neutro de entrada do DR ${m.id}`, 'modulo_neutro', m, [xN, yC, zTop], [0, 0, 1], 'neutro', { dx: 0, dz: 12 }));
+      out.push(pontoModulo(`borne_neutro_saida_${m.id}`, `Neutro de saída do DR ${m.id}`, 'modulo_neutro', m, [xN, yC, zBase], [0, 0, -1], 'neutro', { dx: 0, dz: -12 }));
+    } else {
+      out.push(pontoModulo(`borne_neutro_${m.id}`, `Neutro do módulo ${m.id}`, 'modulo_neutro', m, [xN, yC, zBase], [0, 0, -1], 'neutro', { dx: 0, dz: -12 }));
+    }
+    out.push(pontoModulo(`borne_terra_${m.id}`, `Terra do módulo ${m.id}`, 'modulo_terra', m, [xT, yC, zBase], [0, 0, -1], 'terra', { dx: 0, dz: -12 }));
+  }
+  // Barramentos configurados: terminais e ponto de entrada de cada barramento.
+  for (const bar of barramentosDoQuadro(c)) {
+    if (!bar || typeof bar !== 'object') continue;
+    const info = infoDoBarramento(p, c, bar, trilhos);
+    for (const pt of pontosDoBarramento(info)) {
+      const dx = info.eixo === 'x' ? 0 : (info.xCentroMm < dim.L / 2 ? 10 : -10);
+      const dz = info.eixo === 'x' ? (info.zCentroMm < dim.A / 2 ? 10 : -10) : 0;
+      out.push({
+        id: pt.id,
+        nome: pt.entrada ? nomeDaEntradaDoBarramento(bar.funcao) : nomeDoTerminal(bar.funcao, pt.terminal ?? 1),
+        categoria: pt.entrada ? 'barramento_entrada' : 'barramento',
+        papel: bar.funcao,
+        barramentoId: bar.id,
+        funcaoBarramento: bar.funcao,
+        ...(pt.terminal !== undefined ? { terminal: pt.terminal } : {}),
+        posicao: pt.posicao,
+        direcao: pt.direcao,
+        fuga: { dx, dz },
+      });
+    }
+  }
+  // Entradas de eletroduto da família.
+  for (const e of pontosDasEntradasDeEletroduto(p, c, dim)) {
+    const dz = e.direcao[2] > 0.2 ? -12 : e.direcao[2] < -0.2 ? 12 : 0;
+    const dx = e.direcao[0] > 0.2 ? -12 : e.direcao[0] < -0.2 ? 12 : 0;
+    out.push({
+      id: e.id,
+      nome: e.nome,
+      categoria: 'eletroduto',
+      papel: 'fase',
+      posicao: e.posicao,
+      direcao: e.direcao,
+      fuga: { dx, dz },
+    });
+  }
+  // Entrada geral do quadro (fase/neutro/terra do alimentador).
+  out.push({
+    id: 'entrada_geral', nome: 'Entrada geral do quadro', categoria: 'entrada_geral', papel: 'fase',
+    posicao: [dim.L / 2, dim.P / 2, dim.A], direcao: [0, 0, 1], fuga: { dx: 0, dz: -12 },
+  });
+  out.push({
+    id: 'entrada_geral_neutro', nome: 'Entrada geral (neutro)', categoria: 'entrada_geral', papel: 'neutro',
+    posicao: [dim.L / 2 + 14, dim.P / 2, dim.A], direcao: [0, 0, 1], fuga: { dx: 0, dz: -12 },
+  });
+  out.push({
+    id: 'entrada_geral_terra', nome: 'Entrada geral (terra)', categoria: 'entrada_geral', papel: 'terra',
+    posicao: [dim.L / 2 - 14, dim.P / 2, dim.A], direcao: [0, 0, 1], fuga: { dx: 0, dz: -12 },
+  });
+  // Ponto de aterramento da carcaça/fundo metálico da caixa (símbolo e terminal próprio).
+  out.push({
+    id: 'terra_carcaca', nome: 'Aterramento da carcaça', categoria: 'terra_carcaca', papel: 'terra',
+    posicao: [dim.L - 14, Math.max(4, dim.P - 10), 12], direcao: [0, 0, 1], fuga: { dx: 0, dz: 10 },
+  });
+  return out;
+}
+
+export function pontoPorId(pontos: readonly PontoLigacaoQuadro[], id: string): PontoLigacaoQuadro | undefined {
+  return pontos.find((x) => x.id === id);
+}
+
+export function moduloDoPonto(pontos: readonly PontoLigacaoQuadro[], id: string): Id | undefined {
+  return pontoPorId(pontos, id)?.moduloId;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cores e seções dos condutores
+// ---------------------------------------------------------------------------------------------------------------------
+
+export const CORES_PADRAO_CONDUTOR_QUADRO: Readonly<Record<TipoCondutorQuadro, CorCondutorQuadro>> = {
+  fase: 'vermelho',
+  neutro: 'azul',
+  terra: 'verdeAmarelo',
+};
+
+export function corDoCondutorConfigurada(c: Pick<Component, 'coresLigacoesQuadro'>, tipo: TipoCondutorQuadro): CorCondutorQuadro {
+  const escolhida = c.coresLigacoesQuadro?.[tipo];
+  return escolhida && (CORES_CONDUTOR_QUADRO as readonly string[]).includes(escolhida) ? escolhida : CORES_PADRAO_CONDUTOR_QUADRO[tipo];
+}
+
+/** Valida o mapa de cores por função (chaves e cores conhecidas); vazio é válido. */
+export function coresLigacoesQuadroValidas(cores: CoresLigacoesQuadro | undefined): boolean {
+  if (!cores) return true;
+  for (const tipo of TIPOS_CONDUTOR_QUADRO) {
+    const cor = cores[tipo];
+    if (cor !== undefined && !(CORES_CONDUTOR_QUADRO as readonly string[]).includes(cor)) return false;
+  }
+  return true;
+}
+
+/** Atualiza uma ligação interna pelo id (lista nova; histórico cuida do desfazer). */
+export function atualizarLigacaoInternaQuadro(
+  ligacoes: readonly LigacaoInternaQuadro[],
+  id: string,
+  patch: Partial<Pick<LigacaoInternaQuadro, 'tipo' | 'secaoMm2'>>,
+): LigacaoInternaQuadro[] {
+  return ligacoes.map((l) => (l.id === id ? { ...l, ...patch, id: l.id } : l));
+}
+
+export const MATERIAL_CONDUTOR_POR_COR: Readonly<Record<CorCondutorQuadro, string>> = {
+  vermelho: 'comp_terminal_fase_vermelho',
+  azul: 'comp_fio_neutro_azul_claro',
+  verde: 'comp_barramento_terra_verde',
+  amarelo: 'comp_barramento_terra_faixa_amarela',
+  verdeAmarelo: 'comp_fio_terra_verde_amarelo',
+  preto: 'comp_terminal_fase_preto',
+  branco: 'comp_terminal_fase_branco',
+  marrom: 'comp_terminal_fase_marrom',
+  cinza: 'comp_aco_zincado_trilho',
+};
+
+export function materialDoCondutor(c: Pick<Component, 'coresLigacoesQuadro'>, tipo: TipoCondutorQuadro): string {
+  return MATERIAL_CONDUTOR_POR_COR[corDoCondutorConfigurada(c, tipo)] ?? MATERIAL_CONDUTOR_POR_COR.vermelho;
+}
+
+/** Cores exibidas no 2D (classes CSS) por função/cor; o modelo só expõe a chave estável. */
+export function classeDaCorDoCondutor(c: Pick<Component, 'coresLigacoesQuadro'>, tipo: TipoCondutorQuadro): string {
+  return `qm-fio-cor-${corDoCondutorConfigurada(c, tipo)}`;
+}
+
+/** Seções comerciais típicas, em mm² (CONFERIR: valores típicos de mercado, editáveis). */
+export const SECOES_CONDUTOR_MM2 = [0.5, 1, 1.5, 2.5, 4, 6, 10, 16, 25, 35, 50] as const;
+
+/** Capacidade de condução típica por seção, em ampères (CONFERIR: valor típico de mercado). */
+export const CAPACIDADE_TIPICA_POR_SECAO_MM2: ReadonlyArray<{ secaoMm2: number; correnteA: number }> = [
+  { secaoMm2: 0.5, correnteA: 5 },
+  { secaoMm2: 1, correnteA: 10 },
+  { secaoMm2: 1.5, correnteA: 14 },
+  { secaoMm2: 2.5, correnteA: 19 },
+  { secaoMm2: 4, correnteA: 26 },
+  { secaoMm2: 6, correnteA: 34 },
+  { secaoMm2: 10, correnteA: 46 },
+  { secaoMm2: 16, correnteA: 62 },
+  { secaoMm2: 25, correnteA: 80 },
+  { secaoMm2: 35, correnteA: 99 },
+  { secaoMm2: 50, correnteA: 119 },
+];
+
+/** Seção sugerida automaticamente pela corrente do módulo (primeira seção comercial com capacidade suficiente). */
+export function secaoSugeridaPorCorrenteA(correnteA: number): number {
+  const c = Number.isFinite(correnteA) && correnteA > 0 ? correnteA : 0;
+  for (const linha of CAPACIDADE_TIPICA_POR_SECAO_MM2) if (linha.correnteA >= c - 1e-9) return linha.secaoMm2;
+  return CAPACIDADE_TIPICA_POR_SECAO_MM2[CAPACIDADE_TIPICA_POR_SECAO_MM2.length - 1]!.secaoMm2;
+}
+
+/** Capacidade da seção escolhida (seção inexistente usa a comercial imediatamente inferior). */
+export function capacidadeDaSecaoA(secaoMm2: number): number {
+  if (!Number.isFinite(secaoMm2) || secaoMm2 <= 0) return 0;
+  let cap = 0;
+  for (const linha of CAPACIDADE_TIPICA_POR_SECAO_MM2) {
+    if (linha.secaoMm2 <= secaoMm2 + 1e-9) cap = linha.correnteA;
+  }
+  return cap;
+}
+
+export function secaoSuportaCorrenteA(secaoMm2: number, correnteA: number): boolean {
+  return capacidadeDaSecaoA(secaoMm2) + 1e-9 >= correnteA;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Validação das ligações internas
+// ---------------------------------------------------------------------------------------------------------------------
+
+function circuitosDoModulo(m: ModuloQuadro): string[] {
+  const out: string[] = [];
+  if (m.circuitoId) out.push(m.circuitoId);
+  for (const c of m.circuitosIds ?? []) if (!out.includes(c)) out.push(c);
+  return out;
+}
+
+function correnteDoPonto(pt: PontoLigacaoQuadro | undefined, modulos: ReadonlyMap<Id, ModuloQuadro>): number {
+  if (!pt?.moduloId) return 0;
+  const m = modulos.get(pt.moduloId);
+  return m && Number.isFinite(m.corrente) ? m.corrente : 0;
+}
+
+/** Regras de validação da fiação interna, com mensagens claras. */
+export function validarLigacoesQuadro(
+  p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>,
+  c: Component,
+  trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
+): ProblemaInteriorQuadro[] {
+  const out: ProblemaInteriorQuadro[] = [];
+  const ligacoes = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
+  if (!Array.isArray(c.ligacoesQuadro)) return out;
+  const pontos = pontosDeConexaoDoQuadro(p, c, trilhos);
+  const porId = new Map(pontos.map((x) => [x.id, x] as const));
+  const modulos = new Map((c.modulos ?? []).map((m) => [m.id, m] as const));
+  const vistosIds = new Set<string>();
+  const pares = new Map<string, string>();
+  for (const l of ligacoes) {
+    if (!l || typeof l !== 'object') {
+      out.push({ codigo: 'quadro-ligacao-invalida', severidade: 'erro', mensagem: 'Ligação interna inválida.' });
+      continue;
+    }
+    const rotulo = l.id || 'ligação';
+    if (typeof l.id !== 'string' || l.id.trim() === '') {
+      out.push({ codigo: 'quadro-ligacao-id', severidade: 'erro', mensagem: 'A ligação interna precisa de um id.', ligacaoId: l.id });
+    } else if (vistosIds.has(l.id)) {
+      out.push({ codigo: 'quadro-ligacao-id-duplicado', severidade: 'erro', mensagem: `Id de ligação repetido: ${l.id}.`, ligacaoId: l.id });
+    } else vistosIds.add(l.id);
+    const o = porId.get(l.origem);
+    const d = porId.get(l.destino);
+    if (!o || !d) {
+      out.push({ codigo: 'quadro-ligacao-ponta', severidade: 'erro', mensagem: `A ligação "${rotulo}" aponta para um ponto que não existe.`, ligacaoId: l.id });
+      continue;
+    }
+    if (l.origem === l.destino) {
+      out.push({ codigo: 'quadro-ligacao-ponta', severidade: 'erro', mensagem: `A ligação "${rotulo}" liga um ponto nele mesmo.`, ligacaoId: l.id });
+      continue;
+    }
+    if (!TIPOS_CONDUTOR_QUADRO.includes(l.tipo)) {
+      out.push({ codigo: 'quadro-ligacao-tipo', severidade: 'erro', mensagem: `A ligação "${rotulo}" tem tipo de condutor inválido.`, ligacaoId: l.id });
+    }
+    if (typeof l.secaoMm2 !== 'number' || !Number.isFinite(l.secaoMm2) || l.secaoMm2 <= 0) {
+      out.push({ codigo: 'quadro-ligacao-secao', severidade: 'erro', mensagem: `A ligação "${rotulo}" precisa de uma seção de condutor maior que zero (mm²).`, ligacaoId: l.id });
+    }
+    const chavePar = [l.origem, l.destino].sort().join('|');
+    if (pares.has(chavePar)) {
+      out.push({ codigo: 'quadro-ligacao-duplicada', severidade: 'erro', mensagem: `Ligação duplicada entre "${o.nome}" e "${d.nome}" (já existe "${pares.get(chavePar)}").`, ligacaoId: l.id });
+    } else pares.set(chavePar, l.id);
+    // Saída ligada a outra saída: curto.
+    if (o.categoria === 'modulo_saida' && d.categoria === 'modulo_saida') {
+      out.push({ codigo: 'quadro-ligacao-curto', severidade: 'erro', mensagem: `Curto: a ligação "${rotulo}" une duas saídas (${o.nome} e ${d.nome}).`, ligacaoId: l.id });
+    }
+    // Fase ligada a neutro.
+    if ((o.papel === 'fase' && d.papel === 'neutro') || (o.papel === 'neutro' && d.papel === 'fase')) {
+      out.push({ codigo: 'quadro-ligacao-fase-neutro', severidade: 'erro', mensagem: `Ligação "${rotulo}" une fase a neutro (${o.nome} × ${d.nome}).`, ligacaoId: l.id });
+    }
+    // Neutro e terra nunca ligados entre si dentro do quadro.
+    if ((o.papel === 'neutro' && d.papel === 'terra') || (o.papel === 'terra' && d.papel === 'neutro')) {
+      out.push({ codigo: 'quadro-ponte-neutro-terra', severidade: 'aviso', mensagem: `Ponte indevida: neutro e terra não podem ser ligados entre si dentro do quadro (${o.nome} × ${d.nome}).`, ligacaoId: l.id });
+    }
+    // Seção abaixo da corrente do módulo.
+    const corrente = Math.max(correnteDoPonto(o, modulos), correnteDoPonto(d, modulos));
+    if (corrente > 0 && typeof l.secaoMm2 === 'number' && Number.isFinite(l.secaoMm2) && l.secaoMm2 > 0 && !secaoSuportaCorrenteA(l.secaoMm2, corrente)) {
+      out.push({
+        codigo: 'quadro-ligacao-secao-baixa',
+        severidade: 'erro',
+        mensagem: `A ligação "${rotulo}" usa seção ${l.secaoMm2} mm² abaixo da corrente do módulo (${corrente} A); use ao menos ${secaoSugeridaPorCorrenteA(corrente)} mm².`,
+        ligacaoId: l.id,
+      });
+    }
+  }
+  // Ponto de aterramento da carcaça: neutro e terra nunca se tocam (também por barramento).
+  for (const l of ligacoes) {
+    if (!l || typeof l !== 'object') continue;
+    const o = porId.get(l.origem);
+    const d = porId.get(l.destino);
+    if (!o || !d) continue;
+    if (o.id === 'terra_carcaca' && d.papel === 'neutro') {
+      out.push({ codigo: 'quadro-ponte-neutro-terra', severidade: 'aviso', mensagem: `Ponte indevida: ${d.nome} (neutro) ligado à carcaça.`, ligacaoId: l.id });
+    }
+    if (d.id === 'terra_carcaca' && o.papel === 'neutro') {
+      out.push({ codigo: 'quadro-ponte-neutro-terra', severidade: 'aviso', mensagem: `Ponte indevida: ${o.nome} (neutro) ligado à carcaça.`, ligacaoId: l.id });
+    }
+  }
+  // Módulo sem alimentação (entrada de fase sem nenhuma ligação) e DPS sem terra.
+  const ligados = new Set<string>();
+  for (const l of ligacoes) {
+    if (!l || typeof l !== 'object') continue;
+    ligados.add(l.origem);
+    ligados.add(l.destino);
+  }
+  for (const m of c.modulos ?? []) {
+    if (PONTOS_PADRAO_MODULO.has(m.tipo)) continue;
+    if (!ligados.has(`borne_entrada_${m.id}`)) {
+      out.push({ codigo: 'quadro-modulo-sem-alimentacao', severidade: 'aviso', mensagem: `O módulo "${m.rotulo?.trim() || m.id}" está sem alimentação no borne de entrada.`, moduloId: m.id });
+    }
+    if (m.tipo === 'DPS') {
+      const terraLigado = ligacoes.some((l) => {
+        if (!l || typeof l !== 'object') return false;
+        if (l.origem !== `borne_terra_${m.id}` && l.destino !== `borne_terra_${m.id}`) return false;
+        const outro = porId.get(l.origem === `borne_terra_${m.id}` ? l.destino : l.origem);
+        return outro?.papel === 'terra';
+      });
+      if (!terraLigado) {
+        out.push({ codigo: 'quadro-dps-sem-terra', severidade: 'aviso', mensagem: `O DPS "${m.rotulo?.trim() || m.id}" está sem ligação de terra.`, moduloId: m.id });
+      }
+    }
+  }
+  // DR com neutro de circuito ligado depois dele ao barramento errado.
+  for (const dr of c.modulos ?? []) {
+    if (dr.tipo !== 'DR2P' && dr.tipo !== 'DR4P') continue;
+    const protegidos = circuitosDoModulo(dr);
+    if (protegidos.length === 0) continue;
+    const saidaDrId = `borne_neutro_saida_${dr.id}`;
+    const paraBarra = ligacoes.find((l) => {
+      if (!l || typeof l !== 'object') return false;
+      if (l.origem !== saidaDrId && l.destino !== saidaDrId) return false;
+      const outro = porId.get(l.origem === saidaDrId ? l.destino : l.origem);
+      return outro?.categoria === 'barramento' || outro?.categoria === 'barramento_entrada';
+    });
+    const barraAjusanteId = paraBarra
+      ? porId.get(paraBarra.origem === saidaDrId ? paraBarra.destino : paraBarra.origem)?.barramentoId
+      : undefined;
+    if (!barraAjusanteId) {
+      out.push({
+        codigo: 'quadro-dr-neutro-sem-barramento',
+        severidade: 'aviso',
+        mensagem: `O DR "${dr.rotulo?.trim() || dr.id}" não tem o neutro de saída ligado ao barramento de neutro a jusante.`,
+        moduloId: dr.id,
+      });
+      continue;
+    }
+    for (const m of c.modulos ?? []) {
+      const cirs = circuitosDoModulo(m);
+      const protegido = cirs.some((x) => protegidos.includes(x));
+      if (!protegido) continue;
+      const pontoNeutro = `borne_neutro_${m.id}`;
+      for (const l of ligacoes) {
+        if (!l || typeof l !== 'object') continue;
+        if (l.origem !== pontoNeutro && l.destino !== pontoNeutro) continue;
+        const outro = porId.get(l.origem === pontoNeutro ? l.destino : l.origem);
+        if (!outro || (outro.categoria !== 'barramento' && outro.categoria !== 'barramento_entrada')) continue;
+        if (outro.barramentoId && outro.barramentoId !== barraAjusanteId) {
+          out.push({
+            codigo: 'quadro-dr-neutro-barramento-errado',
+            severidade: 'erro',
+            mensagem: `O neutro do circuito do módulo "${m.rotulo?.trim() || m.id}" protegido pelo DR "${dr.rotulo?.trim() || dr.id}" está num barramento diferente do barramento a jusante do DR.`,
+            ligacaoId: l.id,
+            moduloId: m.id,
+          });
+        }
+      }
+    }
+  }
+  return out;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Ligação automática (distribui circuitos em ordem, agrupa por DR)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface ResumoLigacaoAutomatica {
+  ligacoes: number;
+  circuitos: number;
+  barramentos: number;
+  terminaisUsados: number;
+  drs: number;
+  barramentosCriados: number;
+}
+
+export interface ResultadoLigacaoAutomatica {
+  barramentos: BarramentoQuadro[];
+  ligacoes: LigacaoInternaQuadro[];
+  resumo: ResumoLigacaoAutomatica;
+  avisos: string[];
+}
+
+function novaLigacaoId(usados: Set<string>): string {
+  let n = 1;
+  while (usados.has(`l${n}`)) n += 1;
+  usados.add(`l${n}`);
+  return `l${n}`;
+}
+
+/** Ligação automática sugerida: geral > barramento/DR > disjuntores, neutro agrupado por DR, terra no geral. */
+export function ligarAutomaticamenteQuadro(p: Pick<Project, 'componentFamilies' | 'circuitosEletricos'>, c: Component): ResultadoLigacaoAutomatica {
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  const modulos = [...(c.modulos ?? [])];
+  const circuitos: CircuitoEletrico[] = Object.values(p.circuitosEletricos ?? {}).filter((x) => x.quadroId === c.id);
+  const avisos: string[] = [];
+  const barramentos = [...barramentosDoQuadro(c)].map((b) => ({ ...b }));
+  let barramentosCriados = 0;
+  const usadosIdsBar = new Set(barramentos.map((b) => b.id));
+  const criarBar = (funcao: FuncaoBarramentoQuadro, terminais: number, origemDrId?: string): BarramentoQuadro => {
+    const id = proximoIdBarramentoQuadro([...usadosIdsBar]);
+    usadosIdsBar.add(id);
+    const base = novoBarramentoPadrao(p, c, funcao, id, barramentos);
+    const n = Math.max(4, Math.min(24, Math.round(terminais)));
+    const comp = comprimentoDoBarramentoMm(n);
+    const x = funcao === 'terra'
+      ? Math.max(MARGEM_CAIXA_QUADRO_MM + comp / 2, dim.L - 12 - comp / 2)
+      : Math.min(dim.L - MARGEM_CAIXA_QUADRO_MM - comp / 2, 12 + comp / 2);
+    const z = Math.max(MARGEM_CAIXA_QUADRO_MM + 8, 22 + barramentos.filter((b) => b.montagem === 'fundo').length * 26);
+    const novo: BarramentoQuadro = {
+      ...base,
+      terminais: n,
+      xMm: Number.isFinite(x) ? x : dim.L / 2,
+      zMm: Math.min(dim.A - MARGEM_CAIXA_QUADRO_MM - 8, z),
+      ...(origemDrId !== undefined ? { origemDrId } : {}),
+    };
+    barramentos.push(novo);
+    barramentosCriados += 1;
+    return novo;
+  };
+  const drs = modulos.filter((m) => m.tipo === 'DR2P' || m.tipo === 'DR4P');
+  const circuitosProtegidos = new Set<string>();
+  for (const dr of drs) for (const cir of circuitosDoModulo(dr)) circuitosProtegidos.add(cir);
+  let barraNeutroGeral = barramentos.find((b) => b.funcao === 'neutro' && b.origemDrId === undefined);
+  if (!barraNeutroGeral) barraNeutroGeral = criarBar('neutro', Math.max(8, circuitos.length + 1));
+  const barrasDr = new Map<Id, BarramentoQuadro>();
+  for (const dr of drs) {
+    const protegidos = circuitosDoModulo(dr);
+    if (protegidos.length === 0) continue;
+    let barra = barramentos.find((b) => b.funcao === 'neutro' && b.origemDrId === dr.id);
+    if (!barra) barra = criarBar('neutro', Math.max(4, protegidos.length), dr.id);
+    barrasDr.set(dr.id, barra);
+  }
+  let barraTerra = barramentos.find((b) => b.funcao === 'terra');
+  if (!barraTerra) barraTerra = criarBar('terra', Math.max(8, circuitos.length + drs.length + 2));
+  const barraFase = barramentos.find((b) => b.funcao === 'fase');
+
+  const usadosLig = new Set<string>();
+  const ligacoes: LigacaoInternaQuadro[] = [];
+  const pares = new Set<string>();
+  const modulosPorId = new Map(modulos.map((m) => [m.id, m] as const));
+  const moduloDePontoId = (id: string): ModuloQuadro | undefined => {
+    const prefixos = ['borne_entrada_', 'borne_saida_', 'borne_neutro_saida_', 'borne_neutro_entrada_', 'borne_neutro_', 'borne_terra_'];
+    for (const pref of prefixos) {
+      if (!id.startsWith(pref)) continue;
+      const m = modulosPorId.get(id.slice(pref.length));
+      if (m) return m;
+    }
+    return undefined;
+  };
+  const correntesDosPontos = (origem: string, destino: string): number => {
+    let maior = 0;
+    for (const id of [origem, destino]) {
+      const m = moduloDePontoId(id);
+      if (m && Number.isFinite(m.corrente)) maior = Math.max(maior, m.corrente);
+    }
+    return maior;
+  };
+  const correnteGeral = Math.max(16, ...modulos.filter((m) => ['GERAL', 'SECCIONADOR'].includes(m.tipo)).map((m) => m.corrente), ...modulos.map((m) => m.corrente));
+  const adicionar = (origem: string, destino: string, tipo: TipoCondutorQuadro, corrente = 0): LigacaoInternaQuadro | null => {
+    if (!origem || !destino || origem === destino) return null;
+    const chave = [origem, destino].sort().join('|');
+    if (pares.has(chave)) return null;
+    pares.add(chave);
+    const cMax = Math.max(corrente, correntesDosPontos(origem, destino));
+    const lig: LigacaoInternaQuadro = {
+      id: novaLigacaoId(usadosLig),
+      origem,
+      destino,
+      tipo,
+      secaoMm2: secaoSugeridaPorCorrenteA(cMax > 0 ? cMax : correnteGeral),
+    };
+    ligacoes.push(lig);
+    return lig;
+  };
+
+  // Entradas do alimentador nos barramentos.
+  adicionar('entrada_geral_neutro', idDoPontoEntradaBarramento(barraNeutroGeral.id), 'neutro', correnteGeral);
+  adicionar('entrada_geral_terra', 'terra_carcaca', 'terra', correnteGeral);
+  adicionar('terra_carcaca', idDoPontoEntradaBarramento(barraTerra.id), 'terra', correnteGeral);
+
+  // Fase: entrada geral > geral/seccionador > (barramento de fase ou saltos) > DPS/DR/disjuntores.
+  const geral = modulos.find((m) => m.tipo === 'GERAL') ?? modulos.find((m) => m.tipo === 'SECCIONADOR');
+  const potenciais = modulos.filter((m) => !PONTOS_PADRAO_MODULO.has(m.tipo) && m.tipo !== 'TOMADA_DIN' && m.tipo !== 'RELE_IMPULSO');
+  const fonteFase = geral ?? potenciais[0];
+  if (fonteFase) {
+    adicionar('entrada_geral', `borne_entrada_${fonteFase.id}`, 'fase', fonteFase.corrente);
+    if (barraFase) {
+      adicionar(`borne_saida_${fonteFase.id}`, idDoPontoEntradaBarramento(barraFase.id), 'fase', fonteFase.corrente);
+    }
+    const terminaisFase = new Map<number, number>();
+    const alocarFase = (): number => {
+      const total = Math.max(4, Math.min(24, Math.round(barraFase?.terminais ?? 4)));
+      for (let t = 1; t <= total; t++) if ((terminaisFase.get(t) ?? 0) < LIMITE_CONDUTORES_TERMINAL) return t;
+      return 1;
+    };
+    const alimentarEntrada = (m: ModuloQuadro, corrente: number): void => {
+      if (m.id === fonteFase.id) return;
+      if (barraFase) {
+        const t = alocarFase();
+        terminaisFase.set(t, (terminaisFase.get(t) ?? 0) + 1);
+        adicionar(idDoPontoTerminal(barraFase.id, t), `borne_entrada_${m.id}`, 'fase', corrente);
+      } else {
+        const pai = m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'DPS'
+          ? fonteFase
+          : (() => {
+              const drDoModulo = drs.find((dr) => circuitosDoModulo(m).some((x) => circuitosDoModulo(dr).includes(x)));
+              return drDoModulo ?? fonteFase;
+            })();
+        adicionar(`borne_saida_${pai.id}`, `borne_entrada_${m.id}`, 'fase', Math.max(corrente, pai.corrente));
+      }
+    };
+    for (const m of potenciais) alimentarEntrada(m, m.corrente);
+  }
+
+  // Neutro: DR (entrada do neutro do DR no barramento geral; saída para o barramento próprio) e circuitos.
+  const contagemNeutro = new Map<string, Map<number, number>>();
+  const alocarTerminal = (bar: BarramentoQuadro): number => {
+    let mapa = contagemNeutro.get(bar.id);
+    if (!mapa) { mapa = new Map(); contagemNeutro.set(bar.id, mapa); }
+    const total = Math.max(4, Math.min(24, Math.round(bar.terminais)));
+    for (let t = 1; t <= total; t++) if ((mapa.get(t) ?? 0) < LIMITE_CONDUTORES_TERMINAL) {
+      mapa.set(t, (mapa.get(t) ?? 0) + 1);
+      return t;
+    }
+    const t = 1;
+    mapa.set(t, (mapa.get(t) ?? 0) + 1);
+    avisos.push(`O barramento de neutro "${bar.rotulo?.trim() || bar.id}" passou de ${LIMITE_CONDUTORES_TERMINAL} condutores no terminal ${nomeDoTerminal(bar.funcao, t)}.`);
+    return t;
+  };
+  for (const dr of drs) {
+    adicionar(idDoPontoTerminal(barraNeutroGeral.id, alocarTerminal(barraNeutroGeral)), `borne_neutro_${dr.id}`, 'neutro', dr.corrente);
+    const barraDr = barrasDr.get(dr.id);
+    if (barraDr) adicionar(`borne_neutro_saida_${dr.id}`, idDoPontoEntradaBarramento(barraDr.id), 'neutro', dr.corrente);
+  }
+  for (const m of modulos) {
+    if (PONTOS_PADRAO_MODULO.has(m.tipo)) continue;
+    const circuitosDoMod = circuitosDoModulo(m);
+    if (circuitosDoMod.length === 0 && m.tipo !== 'DPS' && !['GERAL', 'SECCIONADOR', 'DR2P', 'DR4P'].includes(m.tipo)) continue;
+    if (m.tipo === 'DPS' || m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR') continue;
+    if (m.tipo === 'DR2P' || m.tipo === 'DR4P') continue;
+    const dr = drs.find((x) => circuitosDoMod.some((cir) => circuitosDoModulo(x).includes(cir)));
+    const bar = dr ? barrasDr.get(dr.id) ?? barraNeutroGeral : barraNeutroGeral;
+    const t = alocarTerminal(bar);
+    adicionar(idDoPontoTerminal(bar.id, t), `borne_neutro_${m.id}`, 'neutro', m.corrente);
+  }
+  // Terra: condutor de cada circuito e de cada DPS ao barramento geral de terra (verde-amarelo).
+  const contagemTerra = new Map<string, number>();
+  const alocarTerra = (): number => {
+    const total = Math.max(4, Math.min(24, Math.round(barraTerra.terminais)));
+    for (let t = 1; t <= total; t++) if ((contagemTerra.get(String(t)) ?? 0) < LIMITE_CONDUTORES_TERMINAL) {
+      contagemTerra.set(String(t), (contagemTerra.get(String(t)) ?? 0) + 1);
+      return t;
+    }
+    contagemTerra.set('1', (contagemTerra.get('1') ?? 0) + 1);
+    avisos.push(`O barramento de terra "${barraTerra.rotulo?.trim() || barraTerra.id}" passou de ${LIMITE_CONDUTORES_TERMINAL} condutores no terminal ${nomeDoTerminal('terra', 1)}.`);
+    return 1;
+  };
+  for (const m of modulos) {
+    if (PONTOS_PADRAO_MODULO.has(m.tipo)) continue;
+    const temCircuito = circuitosDoModulo(m).length > 0;
+    if (!temCircuito && m.tipo !== 'DPS') continue;
+    if (m.tipo === 'DR2P' || m.tipo === 'DR4P' || m.tipo === 'GERAL' || m.tipo === 'SECCIONADOR') continue;
+    const t = alocarTerra();
+    adicionar(idDoPontoTerminal(barraTerra.id, t), `borne_terra_${m.id}`, 'terra', m.corrente);
+  }
+  const terminaisUsados = new Set<string>();
+  for (const l of ligacoes) {
+    for (const id of [l.origem, l.destino]) if (id.startsWith('bar_') && id.includes('_t')) terminaisUsados.add(id);
+  }
+  const drsComNeutro = drs.filter((dr) => circuitosDoModulo(dr).length > 0 && barrasDr.has(dr.id)).length;
+  const resumo: ResumoLigacaoAutomatica = {
+    ligacoes: ligacoes.length,
+    circuitos: circuitos.length,
+    barramentos: barramentos.length,
+    terminaisUsados: terminaisUsados.size,
+    drs: drsComNeutro,
+    barramentosCriados,
+  };
+  return { barramentos, ligacoes, resumo, avisos };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Rota ortogonal das ligações (sem atravessar módulos)
+// ---------------------------------------------------------------------------------------------------------------------
+
+export interface RotaLigacaoQuadro {
+  /** Pontos em mm no sistema local da família, ortogonais, com curvas suavizáveis. */
+  pontos: Array<[number, number, number]>;
+  /** Raio da curva em cada vértice interior (mm); 0 = canto vivo. */
+  raios: number[];
+}
+
+interface NoGrade {
+  x: number;
+  z: number;
+}
+
+function pontosUnicos(valores: readonly number[], min: number, max: number): number[] {
+  const out = valores
+    .map((v) => Math.max(min, Math.min(max, Number.isFinite(v) ? v : min)))
+    .sort((a, b) => a - b);
+  const finais: number[] = [];
+  for (const v of out) if (finais.length === 0 || Math.abs(v - finais[finais.length - 1]!) > 0.25) finais.push(v);
+  return finais;
+}
+
+function dentroEstrito(x: number, z: number, r: RetanguloQuadro, eps = 1e-4): boolean {
+  return x > r.x + eps && x < r.x + r.largura - eps && z > r.z + eps && z < r.z + r.altura - eps;
+}
+
+function midDentro(a: NoGrade, b: NoGrade, obstaculos: readonly RetanguloQuadro[]): boolean {
+  const mx = (a.x + b.x) / 2;
+  const mz = (a.z + b.z) / 2;
+  for (const r of obstaculos) if (dentroEstrito(mx, mz, r)) return true;
+  return false;
+}
+
+function indexDe(arr: readonly number[], v: number): number {
+  let melhor = 0;
+  let dist = Infinity;
+  for (let i = 0; i < arr.length; i++) {
+    const d = Math.abs(arr[i]! - v);
+    if (d < dist) { dist = d; melhor = i; }
+  }
+  return melhor;
+}
+
+class FilaMinima {
+  private itens: Array<{ custo: number; valor: number }> = [];
+  get vazia(): boolean { return this.itens.length === 0; }
+  push(custo: number, valor: number): void {
+    const itens = this.itens;
+    itens.push({ custo, valor });
+    let i = itens.length - 1;
+    while (i > 0) {
+      const p = (i - 1) >> 1;
+      if (itens[p]!.custo <= itens[i]!.custo) break;
+      [itens[p], itens[i]] = [itens[i]!, itens[p]!];
+      i = p;
+    }
+  }
+  pop(): { custo: number; valor: number } | undefined {
+    const itens = this.itens;
+    if (itens.length === 0) return undefined;
+    const topo = itens[0]!;
+    const ultimo = itens.pop()!;
+    if (itens.length > 0) {
+      itens[0] = ultimo;
+      let i = 0;
+      for (;;) {
+        const l = i * 2 + 1;
+        const r = l + 1;
+        let menor = i;
+        if (l < itens.length && itens[l]!.custo < itens[menor]!.custo) menor = l;
+        if (r < itens.length && itens[r]!.custo < itens[menor]!.custo) menor = r;
+        if (menor === i) break;
+        [itens[i], itens[menor]] = [itens[menor]!, itens[i]!];
+        i = menor;
+      }
+    }
+    return topo;
+  }
+}
+
+function simplificar3d(pontos: ReadonlyArray<[number, number, number]>, tol = 1e-4): Array<[number, number, number]> {
+  const out: Array<[number, number, number]> = [];
+  for (const p of pontos) {
+    const u = out[out.length - 1];
+    if (u && Math.hypot(p[0] - u[0], p[1] - u[1], p[2] - u[2]) < tol) continue;
+    out.push(p);
+  }
+  // Remove vértices colineares intermediários.
+  for (let i = 1; i < out.length - 1;) {
+    const a = out[i - 1]!;
+    const b = out[i]!;
+    const c = out[i + 1]!;
+    const abx = b[0] - a[0], aby = b[1] - a[1], abz = b[2] - a[2];
+    const bcx = c[0] - b[0], bcy = c[1] - b[1], bcz = c[2] - b[2];
+    const cross = Math.hypot(aby * bcz - abz * bcy, abz * bcx - abx * bcz, abx * bcy - aby * bcx);
+    const dot = abx * bcx + aby * bcy + abz * bcz;
+    if (cross < 1e-6 && dot >= 0) out.splice(i, 1);
+    else i += 1;
+  }
+  return out;
+}
+
+function raiosDoCaminho(pontos: ReadonlyArray<[number, number, number]>): number[] {
+  const raios: number[] = [];
+  for (let i = 1; i < pontos.length - 1; i++) {
+    const a = pontos[i - 1]!;
+    const b = pontos[i]!;
+    const c = pontos[i + 1]!;
+    const l1 = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+    const l2 = Math.hypot(c[0] - b[0], c[1] - b[1], c[2] - b[2]);
+    const minLado = Math.min(l1, l2);
+    const dot = ((b[0] - a[0]) * (c[0] - b[0]) + (b[1] - a[1]) * (c[1] - b[1]) + (b[2] - a[2]) * (c[2] - b[2])) / Math.max(1e-9, l1 * l2);
+    const r = dot > -0.999 && dot < 0.999 && minLado > 1 ? Math.min(RAIO_MIN_CURVA_CONDUTOR_MM, minLado * 0.45) : 0;
+    raios.push(Math.round(r * 1000) / 1000);
+  }
+  return raios;
+}
+
+interface GradeRota {
+  xs: number[];
+  zs: number[];
+  obstaculos: RetanguloQuadro[];
+  L: number;
+  A: number;
+}
+
+function construirGradeRota(L: number, A: number, obstaculos: readonly RetanguloQuadro[], pontosExtras: ReadonlyArray<{ x: number; z: number }>): GradeRota {
+  const xs: number[] = [MARGEM_CAIXA_QUADRO_MM, L - MARGEM_CAIXA_QUADRO_MM, 12, L - 12];
+  const zs: number[] = [MARGEM_CAIXA_QUADRO_MM, A - MARGEM_CAIXA_QUADRO_MM];
+  for (const r of obstaculos) {
+    xs.push(r.x, r.x + r.largura);
+    zs.push(r.z, r.z + r.altura);
+  }
+  for (const p of pontosExtras) { xs.push(p.x); zs.push(p.z); }
+  return {
+    xs: pontosUnicos(xs, MARGEM_CAIXA_QUADRO_MM, L - MARGEM_CAIXA_QUADRO_MM),
+    zs: pontosUnicos(zs, MARGEM_CAIXA_QUADRO_MM, A - MARGEM_CAIXA_QUADRO_MM),
+    obstaculos: [...obstaculos],
+    L,
+    A,
+  };
+}
+
+function rotearNaGrade(
+  grade: GradeRota,
+  inicio: NoGrade,
+  fim: NoGrade,
+): NoGrade[] | null {
+  const { xs, zs, obstaculos } = grade;
+  const nx = xs.length;
+  const nz = zs.length;
+  const ix0 = indexDe(xs, inicio.x), iz0 = indexDe(zs, inicio.z);
+  const ix1 = indexDe(xs, fim.x), iz1 = indexDe(zs, fim.z);
+  const idNo = (ix: number, iz: number): number => iz * nx + ix;
+  const bloqueado = (ix: number, iz: number): boolean => {
+    const x = xs[ix]!, z = zs[iz]!;
+    for (const r of obstaculos) if (dentroEstrito(x, z, r)) return true;
+    return false;
+  };
+  if (bloqueado(ix0, iz0) || bloqueado(ix1, iz1)) return null;
+  // Estado: (nó, direção 0=horizontal,1=vertical,2=início).
+  const total = nx * nz * 2;
+  const dist = new Float64Array(total).fill(Infinity);
+  const ant = new Int32Array(total).fill(-1);
+  const estado = (no: number, dir: number): number => no * 2 + dir;
+  // Início flexível: estados 0 e 1 com custo 0 no mesmo nó.
+  const inicioNo = idNo(ix0, iz0);
+  const fila = new FilaMinima();
+  for (const dir of [0, 1] as const) {
+    const e = estado(inicioNo, dir);
+    dist[e] = 0;
+    fila.push(0, e);
+  }
+  const alvoNo = idNo(ix1, iz1);
+  let achado = -1;
+  const dirs: Array<[number, number, number]> = [[1, 0, 0], [-1, 0, 0], [0, 1, 1], [0, -1, 1]];
+  while (!fila.vazia) {
+    const atual = fila.pop()!;
+    if (atual.custo !== dist[atual.valor]) continue;
+    const no = Math.floor(atual.valor / 2);
+    const dirAtual = atual.valor % 2;
+    if (no === alvoNo) { achado = atual.valor; break; }
+    const ix = no % nx;
+    const iz = Math.floor(no / nx);
+    const a: NoGrade = { x: xs[ix]!, z: zs[iz]! };
+    for (const [dx, dz, dir] of dirs) {
+      const jx = ix + dx, jz = iz + dz;
+      if (jx < 0 || jx >= nx || jz < 0 || jz >= nz) continue;
+      const b: NoGrade = { x: xs[jx]!, z: zs[jz]! };
+      if (bloqueado(jx, jz)) continue;
+      if (midDentro(a, b, obstaculos)) continue;
+      const custo = Math.hypot(b.x - a.x, b.z - a.z) + (dir !== dirAtual ? 8 : 0);
+      const prox = estado(idNo(jx, jz), dir);
+      const nd = atual.custo + custo;
+      if (nd < dist[prox]!) {
+        dist[prox] = nd;
+        ant[prox] = atual.valor;
+        fila.push(nd, prox);
+      }
+    }
+  }
+  if (achado < 0) return null;
+  const caminho: NoGrade[] = [];
+  let e = achado;
+  while (e >= 0) {
+    const no = Math.floor(e / 2);
+    caminho.push({ x: xs[no % nx]!, z: zs[Math.floor(no / nx)]! });
+    e = ant[e]!;
+  }
+  caminho.reverse();
+  return caminho;
+}
+
+function pontoStub(pt: PontoLigacaoQuadro, L: number, A: number): NoGrade {
+  const x = Math.max(MARGEM_CAIXA_QUADRO_MM, Math.min(L - MARGEM_CAIXA_QUADRO_MM, pt.posicao[0] + pt.fuga.dx));
+  const z = Math.max(MARGEM_CAIXA_QUADRO_MM, Math.min(A - MARGEM_CAIXA_QUADRO_MM, pt.posicao[2] + pt.fuga.dz));
+  return { x, z };
+}
+
+export interface RotasDasLigacoesQuadro {
+  rotas: Map<string, RotaLigacaoQuadro>;
+  pontos: Map<string, PontoLigacaoQuadro>;
+}
+
+/** Calcula a rota ortogonal de todas as ligações internas, desviando dos módulos (canaletas nas bordas e vãos). */
+export function rotasDasLigacoesDoQuadro(
+  p: Pick<Project, 'componentFamilies'>,
+  c: Component,
+  trilhos: readonly TrilhoQuadro[] = trilhosDoQuadro(p, c),
+): RotasDasLigacoesQuadro {
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  const pontos = pontosDeConexaoDoQuadro(p, c, trilhos);
+  const porId = new Map(pontos.map((x) => [x.id, x] as const));
+  const layout = layoutDosModulosDoQuadro(c.modulos ?? [], dim, trilhos);
+  const obstaculos = layout.map((d) => {
+    const r = retanguloDoModuloDisposto(d);
+    const m = 3;
+    return { x: r.x - m, z: r.z - m, largura: r.largura + 2 * m, altura: r.altura + 2 * m };
+  });
+  const ligacoes = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
+  const stubs = new Map<string, NoGrade>();
+  for (const pt of pontos) stubs.set(pt.id, pontoStub(pt, dim.L, dim.A));
+  const grade = construirGradeRota(dim.L, dim.A, obstaculos, [...stubs.values()]);
+  const yCanal = Math.max(6, Math.min(dim.P - 8, Math.max(dim.P * 0.16, 10)));
+  const rotas = new Map<string, RotaLigacaoQuadro>();
+  for (const l of ligacoes) {
+    if (!l || typeof l !== 'object') continue;
+    const o = porId.get(l.origem);
+    const d = porId.get(l.destino);
+    if (!o || !d) continue;
+    const s1 = stubs.get(o.id)!;
+    const s2 = stubs.get(d.id)!;
+    const caminho = rotearNaGrade(grade, s1, s2);
+    const brutos: Array<[number, number, number]> = [];
+    if (caminho) {
+      brutos.push([o.posicao[0], o.posicao[1], o.posicao[2]]);
+      brutos.push([s1.x, o.posicao[1], s1.z]);
+      if (Math.abs(yCanal - o.posicao[1]) > 0.01) brutos.push([s1.x, yCanal, s1.z]);
+      for (const n of caminho) brutos.push([n.x, yCanal, n.z]);
+      if (Math.abs(yCanal - d.posicao[1]) > 0.01) brutos.push([s2.x, d.posicao[1], s2.z]);
+      else brutos.push([s2.x, d.posicao[1], s2.z]);
+      brutos.push([d.posicao[0], d.posicao[1], d.posicao[2]]);
+    } else {
+      // Sem caminho livre (quadro lotado): cai em uma canaleta simples atrás dos módulos.
+      const y = yCanal;
+      brutos.push([o.posicao[0], o.posicao[1], o.posicao[2]], [s1.x, o.posicao[1], s1.z], [s1.x, y, s1.z], [s1.x, y, s2.z], [s2.x, y, s2.z], [s2.x, d.posicao[1], s2.z], [d.posicao[0], d.posicao[1], d.posicao[2]]);
+    }
+    const limpos = simplificar3d(brutos);
+    if (limpos.length < 2) continue;
+    // Limite do corpo (64 pontos): rotas muito longas usam um L simples atrás dos módulos, ainda ortogonal.
+    const finais = limpos.length > 60
+      ? simplificar3d([
+          [o.posicao[0], o.posicao[1], o.posicao[2]],
+          [o.posicao[0], yCanal, o.posicao[2]],
+          [d.posicao[0], yCanal, d.posicao[2]],
+          [d.posicao[0], d.posicao[1], d.posicao[2]],
+        ])
+      : limpos;
+    rotas.set(l.id, { pontos: finais, raios: raiosDoCaminho(finais) });
+  }
+  return { rotas, pontos: porId };
+}
+
+/** Rota da ligação convertida em pontos 2D (x,z) sem duplicatas consecutivas, para a vista de montagem. */
+export function pontos2dDaRota(rota: RotaLigacaoQuadro): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  for (const p of rota.pontos) {
+    const u = out[out.length - 1];
+    if (u && Math.hypot(p[0] - u[0], p[2] - u[1]) < 1e-3) continue;
+    out.push([p[0], p[2]]);
+  }
+  return out;
+}
+
+/** Opções de seção e tipo para a UI (lista de seções comerciais típicas). */
+export const OPCOES_SECAO_CONDUTOR_MM2 = SECOES_CONDUTOR_MM2;
+
+/** Cores disponíveis por função, com material correspondente para o 3D. */
+export function coresDisponiveisDoCondutor(): ReadonlyArray<{ valor: CorCondutorQuadro; material: string }> {
+  return CORES_CONDUTOR_QUADRO.map((cor) => ({ valor: cor, material: MATERIAL_CONDUTOR_POR_COR[cor] }));
+}
+
+export type { CoresLigacoesQuadro, LigacaoInternaQuadro };
+
+/** Utilidades exportadas para testes e interface. */
+export const QUADRO_LIGACOES_PASSO_TERMINAL_MM = PASSO_TERMINAL_BARRAMENTO_MM;
+export const QUADRO_LIGACOES_MODULOS_BARRA = modulosDoBarramentoNoTrilho;
