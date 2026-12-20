@@ -31,6 +31,7 @@ function ligacoesDispositivo(): Ligacao[] {
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', '0', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
     ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', '0', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
     ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A', '-P / 2'),
+    ligacaoEletrica('laco', 'Borne de laço e sinal', 'incendio', ['L * 0.3', '-P / 2', 'hInst + A'], ['0', '0', '1']),
   ];
 }
 
@@ -62,6 +63,7 @@ function familiaDetector(id: string, nome: string, sigla: string, descricao: str
       ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1']),
       ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', 'P', 'hInst + A / 2'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
       ...entradasDeEletroduto(['esq', 'dir', 'frente'], 'hInst + A / 2', 'hInst', 'hInst + A'),
+      ligacaoEletrica('laco', 'Borne de laço e sinal', 'incendio', ['L * 0.25', 'P / 2', 'hInst + A'], ['0', '0', '1']),
     ],
     ifc: { classe: 'IFCSENSOR' },
     tipos: tiposDn([20, 25], () => ({ L: 100, A: 45, P: 100, hInst: 2600 })), // CONFERIR: valor típico de mercado (conferir)

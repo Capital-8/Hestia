@@ -298,7 +298,7 @@ export const FAMILIA_LUMINARIA_TETO: Familia = comMep(
   {
     // Ficha F3: ids novos e aditivos (a ligação `forca` não muda). Posições por modelagem, CONFERIR: o catálogo não diz onde entram os eletrodutos.
     ligacoes: [
-      ligacaoPonto('forca', 'Ponto de luz (alimentação pelo teto)', 'eletrica_forca', 'entrada', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], '20'),
+      ligacaoPonto('forca', 'Ponto de luz (alimentação pelo teto)', 'eletrica_forca', 'entrada', ['L * 0.25', 'P / 2', 'hInst + A'], ['0', '0', '1'], '20'),
       ligacaoPonto('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', 'ambos', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], '20'),
       ligacaoPonto('eletroduto_esq', 'Entrada de eletroduto: esquerda (CONFERIR)', 'eletroduto', 'ambos', ['0', 'P / 2', 'hInst + A / 2'], ['-1', '0', '0'], '20'),
       ligacaoPonto('eletroduto_dir', 'Entrada de eletroduto: direita (CONFERIR)', 'eletroduto', 'ambos', ['L', 'P / 2', 'hInst + A / 2'], ['1', '0', '0'], '20'),
@@ -334,7 +334,10 @@ export const FAMILIA_QUADRO_DISTRIBUICAO: Familia = comMep(
     tipoPadrao: 'quadro12',
   }),
   {
-    ligacoes: [ligacaoPonto('eletroduto', 'Entrada de eletrodutos (parede traseira)', 'eletroduto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '32')],
+    ligacoes: [
+      ligacaoPonto('eletroduto', 'Entrada de eletrodutos (parede traseira)', 'eletroduto', 'entrada', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], '32'),
+      ligacaoPonto('eletroduto_saida', 'Saída de eletrodutos: topo (CONFERIR)', 'eletroduto', 'saida', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], '32'),
+    ],
     simbolos: [simboloQuadroEsquematico()],
     corpos: corposQuadroRealista('P'),
     ifc: 'IFCELECTRICDISTRIBUTIONBOARD',

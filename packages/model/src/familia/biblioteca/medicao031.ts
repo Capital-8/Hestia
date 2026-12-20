@@ -147,8 +147,8 @@ export const FAMILIA_DISJUNTOR_ENTRADA: Familia = familiaEletrica({
   ligacoes: [
     ligacaoMedicao('eletroduto_topo', 'Entrada de eletroduto pelo topo', 'eletroduto', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], 'dEletroduto'),
     ligacaoMedicao('eletroduto_base', 'Saída de eletroduto pela base', 'eletroduto', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], 'dEletroduto'),
-    ligacaoMedicao('cabo_entrada', 'Cabo de entrada (topo)', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], 'dCabo'),
-    ligacaoMedicao('cabo_saida', 'Cabo de saída (base)', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], 'dCabo'),
+    ligacaoMedicao('cabo_entrada', 'Cabo de entrada (topo)', 'eletrica_forca', ['L / 2', '0', 'hInst + A * 0.88'], ['0', '-1', '0'], 'dCabo'),
+    ligacaoMedicao('cabo_saida', 'Cabo de saída (base)', 'eletrica_forca', ['L / 2', '0', 'hInst + A * 0.12'], ['0', '-1', '0'], 'dCabo'),
   ],
   ifc: { classe: 'IFCPROTECTIVEDEVICE' },
   tipos: TIPOS_DISJUNTOR_ENTRADA,
@@ -203,8 +203,8 @@ export const FAMILIA_HASTE_ATER: Familia = familiaEletrica({
   ],
   corpos: corposHasteAterramento031(),
   ligacoes: [
-    ligacaoMedicao('cabo', 'Cabo de aterramento (conector do topo)', 'eletrica_forca', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], 'dCabo'),
-    ligacaoMedicao('eletroduto', 'Eletroduto de proteção do topo', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], 'dEletroduto'),
+    ligacaoMedicao('cabo', 'Cabo de aterramento (conector do topo)', 'eletrica_forca', ['L / 2 - L * 0.3', 'P / 2', 'A'], ['0', '0', '1'], 'dCabo'),
+    ligacaoMedicao('eletroduto', 'Eletroduto de proteção do topo', 'eletroduto', ['L / 2 + L * 0.3', 'P / 2', 'A'], ['0', '0', '1'], 'dEletroduto'),
   ],
   ifc: { classe: 'IFCMEMBER' },
   tipos: tiposPadrao('2,4 m · 16 mm', { L: 16, A: 2400, P: 16, dCabo: 10, dEletroduto: 25 }),

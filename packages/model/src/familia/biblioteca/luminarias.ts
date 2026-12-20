@@ -65,7 +65,7 @@ export const FAMILIA_LINEAR: Familia = familiaLuminaria({
       gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
     }),
   ],
-  ligacoes: ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A / 2'], direcao: ['-1', '0', '0'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
+  ligacoes: ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),
   tipos: tiposLuminaria({ L: 1200, A: 40, P: 60, hInst: 2500, E: 3, lampada: 't8', potencia: 36, fluxoLuminoso: 3600, temperaturaCor: 4000 }),
   simbolos: [simboloLinear()],
   montagemTeto: { modo: 'sobreposta' },

@@ -72,7 +72,7 @@ describe('toda peça elétrica aparece como porta no snap', () => {
   it.each([
     ['fam_tomada_2p_t', 5], ['fam_interruptor_simples', 5], ['fam_luminaria_plafon_redondo', 4], ['fam_luminaria_arandela', 5], ['fam_luminaria_pendente', 3], ['fam_luminaria_linear', 3],
     [CAIXA, 4], ['fam_quadro_distribuicao_eletrico', 12], // premissa atualizada: liberado pelo dono 11/12 (entradas a–l)
-    ['fam_tomada', 1], ['fam_interruptor', 1], ['fam_luminaria_teto', 3], ['fam_quadro_distribuicao', 1],
+    ['fam_tomada', 1], ['fam_interruptor', 1], ['fam_luminaria_teto', 3], ['fam_quadro_distribuicao', 2],
   ] as const)('%s: as %i ligações de eletroduto saem em ligacoesAbertas', (fam, n) => {
     const { ctx } = ambiente();
     colocar(ctx, fam, 'p', 0, 0);

@@ -70,8 +70,8 @@ export const FAMILIA_CHUVEIRO_ELETRICO: Familia = comMep(
   {
     ligacoes: [
       ligacaoPonto('agua_fria', 'Entrada de água fria', 'agua_fria', 'Água fria', 'entrada', ['L / 2', 'P', 'hInst + 12'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
-      ligacaoPonto('forca', 'Ponto de força', 'eletrica_forca', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst - 100'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
-      ligacaoPonto('eletroduto', 'Eletroduto de alimentação', 'eletroduto', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst - 100'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
+      ligacaoPonto('forca', 'Ponto de força', 'eletrica_forca', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst + 44'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
+      ligacaoPonto('eletroduto', 'Eletroduto de alimentação', 'eletroduto', 'Elétrica', 'entrada', ['L / 2', 'P', 'hInst + 56'], ['0', '1', '0'], '20'), // CONFERIR: valor típico de mercado (conferir)
     ],
     simbolos: [
       simboloCircularComMascara('L / 2', 'L / 2', 'L / 2', 'L / 2', [
