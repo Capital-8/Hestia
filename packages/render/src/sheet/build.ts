@@ -111,18 +111,27 @@ export function buildSheetDrawList(p: Project, sheetId: Id, lang: Lang = 'pt'): 
   if (!s) return null;
   const d = sheetDimsMm(s);
   const sig = modelSig(p);
-  const groups: SheetDrawList['groups'] = s.viewports.map((v) => ({
-    // `clip: false` deixa o desenho transbordar a caixa (detalhes); ausente = recorta, como no Revit.
-    clip: clipOf(v),
-    ...cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig, true).parts,
-  }));
+  const groups: SheetDrawList['groups'] = s.viewports.map((v) => {
+    // A hachura de tela (cor média no zoom baixo) é só da SVG da prancha: PDF/DXF recebem sempre os traços vetoriais.
+    const { hachuras: _hachuras, ...parts } = cachedViewportParts(p, v, lang, () => partsOfViewport(p, v, lang), sig, true).parts;
+    void _hachuras;
+    return {
+      // `clip: false` deixa o desenho transbordar a caixa (detalhes); ausente = recorta, como no Revit.
+      clip: clipOf(v),
+      ...parts,
+    };
+  });
   groups.push({ clip: null, ...furnitureParts(p, s, lang) });
   return { widthMm: d.w, heightMm: d.h, groups };
 }
 
 /** Lista de desenho a partir das camadas (para quem precisa das coordenadas de papel: encaixe, Alinhar e Mover). */
 export function drawListOfLayers(l: SheetLayers): SheetDrawList {
-  const groups: SheetDrawList['groups'] = l.layers.map((ly) => ({ clip: ly.clip, ...shiftedParts(ly.parts, ly.shift) }));
+  const groups: SheetDrawList['groups'] = l.layers.map((ly) => {
+    const { hachuras: _hachuras, ...parts } = shiftedParts(ly.parts, ly.shift);
+    void _hachuras;
+    return { clip: ly.clip, ...parts };
+  });
   groups.push({ clip: null, ...l.furniture });
   return { widthMm: l.widthMm, heightMm: l.heightMm, groups };
 }
@@ -149,5 +158,6 @@ export function shiftedParts(parts: ViewportParts, shift: SheetPoint): ViewportP
     paths: parts.paths.map((s) => ({ ...s, pts: s.pts.map(mv) })),
     texts: parts.texts.map((t) => ({ ...t, at: mv(t.at) })),
     ...(parts.images ? { images: parts.images.map((im) => ({ ...im, at: mv(im.at) })) } : {}),
+    ...(parts.hachuras ? { hachuras: parts.hachuras.map((h) => ({ ...h, polygons: h.polygons.map((poly) => poly.map((ring) => ring.map(mv))) })) } : {}),
   };
 }

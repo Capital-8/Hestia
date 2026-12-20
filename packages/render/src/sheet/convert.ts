@@ -1,8 +1,8 @@
 import type { Vec2 } from '@hestia/geom';
 import { mix } from '../plan/color.ts';
 import type { LabelOp, PlanDrawList, PlanTheme } from '../plan/types.ts';
-import { hatchPartsOf } from './hatch.ts';
-import type { SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
+import { coberturaMediaHachura, HATCH_PITCH_MM, hatchPartsOf } from './hatch.ts';
+import type { HachuraDeTela, SheetFill, SheetPath, SheetPoint, SheetText, ViewportParts } from './types.ts';
 import type { SheetViewport } from '@hestia/model';
 import { viewportAnchor } from '@hestia/model';
 
@@ -105,16 +105,43 @@ function badgeOf(l: LabelOp, at: SheetPoint, sizeMm: number, color: string, rota
 /** Converte a lista de desenho (mundo + px) para as partes da folha (mm de papel). `theme` dá a cor do texto. */
 export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: PlanTheme): ViewportParts {
   // Cada preenchimento com hachura vira o próprio preenchimento mais as partes da hachura (B6), na mesma ordem.
-  const filled = list.fills.map((f) => {
+  const fills: SheetFill[] = [];
+  const paths: SheetPath[] = [];
+  const hachuras: HachuraDeTela[] = [];
+  for (const f of list.fills) {
     const polygons = f.polygons.map((poly) => poly.map((ring) => ring.map(to)));
     const base = { polygons, color: inkOf(f.color, f.alpha) };
-    if (!f.hatch) return { fills: [base], paths: [] };
-    const hatch = hatchPartsOf(polygons, f.hatch.kind, inkOf(f.hatch.color, f.hatch.alpha ?? 1), f.hatch.papel, f.hatch.angulo ?? 0);
+    if (!f.hatch) {
+      fills.push(base);
+      continue;
+    }
+    const cor = inkOf(f.hatch.color, f.hatch.alpha ?? 1);
+    const hatch = hatchPartsOf(polygons, f.hatch.kind, cor, f.hatch.papel, f.hatch.angulo ?? 0);
     // Hachura sobre fundo transparente (alfa 0): não há o que pintar de branco por baixo, o papel e o modelo aparecem.
-    return { fills: f.alpha <= 0 ? hatch.fills : [base, ...hatch.fills], paths: hatch.paths };
-  });
-  const fills = filled.flatMap((f) => f.fills);
-  const paths = [...filled.flatMap((f) => f.paths), ...list.strokes.map((s) => ({
+    const baseIndex = fills.length;
+    if (f.alpha <= 0) fills.push(...hatch.fills);
+    else {
+      fills.push(base);
+      fills.push(...hatch.fills);
+    }
+    const fillStart = baseIndex + (f.alpha <= 0 ? 0 : 1);
+    const pathStart = paths.length;
+    paths.push(...hatch.paths);
+    if (f.hatch.kind !== 'none' && f.hatch.kind !== 'solid' && (hatch.paths.length > 0 || hatch.fills.length > 0)) {
+      hachuras.push({
+        pitchMm: f.hatch.papel?.pitchMm ?? HATCH_PITCH_MM,
+        color: cor,
+        cobertura: coberturaMediaHachura(f.hatch.kind, f.hatch.papel),
+        polygons,
+        afterFill: f.alpha <= 0 ? baseIndex - 1 : baseIndex,
+        fillStart,
+        fillCount: hatch.fills.length,
+        pathStart,
+        pathCount: hatch.paths.length,
+      });
+    }
+  }
+  const strokePaths: SheetPath[] = list.strokes.map((s) => ({
     pts: s.pts.map(to),
     closed: s.closed,
     // Traço com espessura de papel (`papel`): o `widthPx` da vista da folha já é mm × 1000. Traço sem ela (e todo tracejado)
@@ -125,7 +152,7 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
     widthMm: s.papel ? Math.max(s.widthPx / SHEET_PX_PER_MM, s.papel.mm * (s.papel.fator ?? 1)) : s.widthPx * SCREEN_PX_MM,
     color: inkOf(s.color, s.alpha),
     ...(s.dash ? { dashMm: [s.dash[0] * SCREEN_PX_MM, s.dash[1] * SCREEN_PX_MM] as [number, number] } : {}),
-  }))];
+  }));
   const badgeFills: SheetFill[] = [];
   const badgePaths: SheetPath[] = [];
   const texts = list.labels.map((l): SheetText => {
@@ -156,6 +183,11 @@ export function partsOf(list: PlanDrawList, to: (q: Vec2) => SheetPoint, theme: 
       ...(l.limitarAoQuadro ? { limitarAoQuadro: true } : {}),
     };
   });
-  return { fills: [...fills, ...badgeFills], paths: [...paths, ...badgePaths], texts };
+  return {
+    fills: [...fills, ...badgeFills],
+    paths: [...paths, ...strokePaths, ...badgePaths],
+    texts,
+    ...(hachuras.length > 0 ? { hachuras } : {}),
+  };
 }
 

@@ -60,6 +60,33 @@ export interface SheetGroup {
   images?: SheetImage[];
 }
 
+/**
+ * Hachura vetorial de uma vista na tela: guarda o passo em mm de papel e a região para a SVG trocar as linhas densas
+ * (período em pixels abaixo de `HATCH_MIN_PX`) por uma cor média leve, sem cobrir o desenho de linhas. Os índices
+ * apontam para as listas de `ViewportParts`: os traços da hachura ficam no começo de `paths` e os pontos/trechos em
+ * `fills[fillStart .. fillStart+fillCount)`. Não entra na lista de papel/PDF/DXF.
+ */
+export interface HachuraDeTela {
+  /** Passo entre linhas paralelas, em mm de papel. */
+  pitchMm: number;
+  /** Cor da hachura já misturada ao papel. */
+  color: string;
+  /** Fração média pintada pelo padrão (0..1), usada como opacidade da cor média. */
+  cobertura: number;
+  /** Polígonos da região hachurada, em mm de papel (regra par-ímpar). */
+  polygons: MultiPolygon;
+  /** Preenchimento de base depois do qual a cor média entra na ordem dos `fills` (-1 = antes de todos). */
+  afterFill: number;
+  /** Primeiro preenchimento de pontos da hachura em `fills`. */
+  fillStart: number;
+  /** Quantidade de preenchimentos de pontos da hachura em `fills`. */
+  fillCount: number;
+  /** Primeiro traço da hachura em `paths`. */
+  pathStart: number;
+  /** Quantidade de traços da hachura em `paths`. */
+  pathCount: number;
+}
+
 export interface SheetDrawList {
   widthMm: number;
   heightMm: number;
@@ -67,7 +94,10 @@ export interface SheetDrawList {
 }
 
 /** Partes de uma vista já na coordenada da folha (mm), antes de entrarem num grupo com recorte. */
-export type ViewportParts = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>;
+export type ViewportParts = Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'> & {
+  /** Hachuras vetoriais da vista para a tela escolher entre linhas e cor média pelo zoom (não vai para PDF/DXF). */
+  hachuras?: HachuraDeTela[];
+};
 
 export const emptyParts = (): ViewportParts => ({ fills: [], paths: [], texts: [] });
 

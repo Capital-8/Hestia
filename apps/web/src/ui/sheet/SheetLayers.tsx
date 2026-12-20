@@ -1,17 +1,24 @@
 import { memo, useEffect, useState, type ReactElement } from 'react';
-import type { SheetGroup } from '@hestia/render';
+import { hachuraSimplificada, type ViewportParts } from '@hestia/render';
 import type { SheetCamera, SheetSize } from './sheetCamera.ts';
 import type { PaperBox } from './sheetSelection.ts';
 import { GroupContent, n } from './SheetGroupContent.tsx';
 
+/** A troca entre linhas de hachura e cor média só muda de estado ao cruzar o período mínimo em pixels. */
+function hachurasMudamDeEstado(g: Pick<ViewportParts, 'hachuras'>, z0: number, z1: number): boolean {
+  if (z0 === z1 || !g.hachuras || g.hachuras.length === 0) return false;
+  for (const x of g.hachuras) if (hachuraSimplificada(x.pitchMm, z0) !== hachuraSimplificada(x.pitchMm, z1)) return true;
+  return false;
+}
+
 /** Conteúdo vetorial de uma camada (na coordenada do cache). Só é refeito quando o desenho da vista muda. */
-const LayerBody = memo(function LayerBody({ vpId, g, h }: { vpId: string; g: Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>; h: number }): ReactElement {
+const LayerBody = memo(function LayerBody({ vpId, g, h, zoomPxPorMm }: { vpId: string; g: ViewportParts; h: number; zoomPxPorMm: number }): ReactElement {
   return (
     <g data-vp-layer={vpId}>
-      <GroupContent g={g} h={h} />
+      <GroupContent g={g} h={h} zoomPxPorMm={zoomPxPorMm} />
     </g>
   );
-});
+}, (prev, next) => prev.vpId === next.vpId && prev.g === next.g && prev.h === next.h && !hachurasMudamDeEstado(next.g, prev.zoomPxPorMm, next.zoomPxPorMm));
 
 /** Acima desta área (px²) a camada deixa de ser promovida (não vale guardar um bitmap tão grande). */
 const MAX_PROMOTED_PX2 = 6e6;
@@ -36,7 +43,7 @@ export function ViewportLayer({
   base,
 }: {
   vpId: string;
-  parts: Pick<SheetGroup, 'fills' | 'paths' | 'texts' | 'images'>;
+  parts: ViewportParts;
   box: PaperBox;
   shift: { x: number; y: number };
   offset: { x: number; y: number };
@@ -71,7 +78,7 @@ export function ViewportLayer({
       }}
     >
       <svg viewBox={vb} width="100%" height="100%" style={{ display: 'block', overflow: clip ? 'hidden' : 'visible' }} preserveAspectRatio="none" pointerEvents="none">
-        <LayerBody vpId={vpId} g={parts} h={H} />
+        <LayerBody vpId={vpId} g={parts} h={H} zoomPxPorMm={camera.zoom} />
       </svg>
     </div>
   );

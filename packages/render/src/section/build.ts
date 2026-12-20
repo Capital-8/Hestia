@@ -513,7 +513,7 @@ export function buildSectionDrawList(input: SectionInput): PlanDrawList {
       const cat = categoriaDoElemento(e, p) ?? 'component';
       if (!paint[cat].visible) continue;
       if (ehFamiliaPlacaParametrica(p.componentFamilies?.[e.familyId])) {
-        const pl = desenhoPlacaNoCorte(p, e, s.plano, theme, { widthPx: symbolWidth(cat).widthPx }, input.lang ?? 'pt');
+        const pl = desenhoPlacaNoCorte(p, e, s.plano, theme, symbolWidth(cat), input.lang ?? 'pt');
         fills.push(...pl.fills);
         strokes.push(...pl.strokes);
         continue;

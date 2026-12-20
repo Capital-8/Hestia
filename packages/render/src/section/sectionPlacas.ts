@@ -42,7 +42,7 @@ export function desenhoPlacaNoCorte(
   c: Component,
   linha: { a: Vec2; b: Vec2 },
   theme: PlanTheme,
-  largura: { widthPx: number },
+  largura: { widthPx: number; papel?: StrokeOp['papel'] },
   lang: Lang = 'pt',
 ): ResultadoPlacaCorte {
   const eixo = planoDaLinha(linha.a, linha.b);
@@ -110,7 +110,7 @@ export function desenhoPlacaNoCorte(
     for (const forma of face.formas) {
       fills.push({ polygons: [paraForma(forma.pontos, forma.furos, paraSecao)], color: forma.cor, alpha: 1 });
     }
-    const strokes: StrokeOp[] = [{ pts: [...cantos, cantos[0]!], closed: true, widthPx: largura.widthPx, color: theme.inkSoft, alpha: 1 }];
+    const strokes: StrokeOp[] = [{ pts: [...cantos, cantos[0]!], closed: true, widthPx: largura.widthPx, ...(largura.papel ? { papel: largura.papel } : {}), color: theme.inkSoft, alpha: 1 }];
     resultado = { fills, strokes };
   }
   porChave.set(chave, resultado);

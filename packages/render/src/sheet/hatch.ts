@@ -15,6 +15,53 @@ export const DOT_PITCH_MM = 2.1;
 const DOT_MM = 0.3;
 /** Espessura dos traços de hachura (mm de papel). */
 const LINE_MM = 0.15;
+/** Período mínimo legível da hachura na tela, em pixels: abaixo dele as linhas viram moiré/mancha e a vista usa a cor média. */
+export const HATCH_MIN_PX = 3;
+
+/** Período da hachura na tela, em pixels: passo em mm de papel × pixels de tela por mm de papel. */
+export function periodoHachuraPx(pitchMm: number, zoomPxPorMm: number): number {
+  return pitchMm * zoomPxPorMm;
+}
+
+/** A hachura deve cair para a cor média nesta tela? Sim quando o período em pixels fica abaixo de `HATCH_MIN_PX`. */
+export function hachuraSimplificada(pitchMm: number, zoomPxPorMm: number): boolean {
+  const p = periodoHachuraPx(pitchMm, zoomPxPorMm);
+  return !(Number.isFinite(p) && p >= HATCH_MIN_PX);
+}
+
+/**
+ * Fração média pintada pelo padrão de hachura (0..1), para a cor média da tela não cobrir o desenho de linhas. Aproxima
+ * a soma de largura/passo de cada família de traços e a área dos pontos, limitada a 18 %.
+ */
+export function coberturaMediaHachura(kind: HatchKind, papel?: { lineMm: number; dotMm: number; pitchMm?: number }): number {
+  if (kind === 'none' || kind === 'solid') return 0;
+  const H = papel?.pitchMm ?? HATCH_PITCH_MM;
+  const lw = papel?.lineMm ?? LINE_MM;
+  const dot = papel?.dotMm ?? DOT_MM;
+  if (!(H > 0)) return 0;
+  const linha = (passo: number, fracao = 1): number => (lw * fracao) / Math.max(1e-9, passo * H);
+  const pontos = (passo: number): number => (dot * dot) / Math.max(1e-9, (passo * H) ** 2);
+  let c = 0;
+  if (kind === 'diagonal') c = linha(1);
+  else if (kind === 'cross') c = 2 * linha(1);
+  else if (kind === 'gesso') c = linha(1, 10 / 16);
+  else if (kind === 'dots') c = (dot * dot) / (DOT_PITCH_MM * DOT_PITCH_MM);
+  else if (kind === 'brick') c = linha(1) + linha(3);
+  else if (kind === 'concrete') c = linha(3) + pontos(1.3);
+  else if (kind === 'timber') c = linha(0.8);
+  else if (kind === 'insulation') c = linha(1, 1.5 / 2.25);
+  else if (kind === 'earth') c = linha(2, 0.5);
+  else {
+    const prims = PRIM_HATCHES[kind];
+    if (prims) {
+      for (const pr of prims) {
+        if (pr.t === 'dots') c += pontos(pr.pitch);
+        else c += linha(pr.pitch, pr.on !== undefined && pr.off !== undefined ? pr.on / (pr.on + pr.off) : 1);
+      }
+    }
+  }
+  return Math.max(0, Math.min(0.18, c));
+}
 
 type Poly = SheetPoint[][];
 interface Edge { ka: number; kb: number; sa: number; sb: number }
