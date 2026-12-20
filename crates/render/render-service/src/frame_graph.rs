@@ -7906,6 +7906,9 @@ impl FrameGraph {
                 };
 
                 let mut last_publish = Instant::now();
+                let aux_len = (tile_cap as usize) * (tile_cap as usize) * 3;
+                let mut tile_albedo_rgb = vec![0.0_f32; aux_len];
+                let mut tile_normal_rgb = vec![0.0_f32; aux_len];
                 'tiles: for tile in tiles.iter().copied() {
                     let tile_t0 = Instant::now();
                     if let Err(err) = check_guard(opts.cancel, opts.deadline_at) {
@@ -7985,9 +7988,6 @@ impl FrameGraph {
                     // subpixel diferente (Halton 2,3); o acumulador faz a média dos lotes. Sem isso a visibilidade
                     // primária era um único ponto por pixel e as arestas finas (batentes, quinas) ficavam em
                     // degraus que nenhuma contagem de amostras melhorava.
-                    let aux_len = (tile_cap as usize) * (tile_cap as usize) * 3;
-                    let mut albedo_sum = vec![0.0_f32; aux_len];
-                    let mut normal_sum = vec![0.0_f32; aux_len];
                     let mut aux_batches = 0_u32;
                     let mut batch_idx = 0_u32;
                     let mut all_sky = !has_glass;
@@ -8230,16 +8230,10 @@ impl FrameGraph {
                                         break 'tiles;
                                     };
                                     let batch_albedo = unpack_rgba8_srgb_to_rgb32(&alb_bytes, tile_cap, tile_cap)
-                                        .unwrap_or_else(|_| vec![0.5; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                        .unwrap_or_else(|_| vec![0.5; aux_len]);
                                     let batch_normal = unpack_normal_rgba16f_to_rgb32(&nrm_bytes, tile_cap, tile_cap)
-                                        .unwrap_or_else(|_| vec![0.0; (tile_cap as usize) * (tile_cap as usize) * 3]);
+                                        .unwrap_or_else(|_| vec![0.0; aux_len]);
 
-                                    for (sum, value) in albedo_sum.iter_mut().zip(&batch_albedo) {
-                                        *sum += *value;
-                                    }
-                                    for (sum, value) in normal_sum.iter_mut().zip(&batch_normal) {
-                                        *sum += *value;
-                                    }
                                     let mut any_sky = false;
                                     let mut any_geom = false;
                                     for ly in 0..tile.height {
@@ -8266,6 +8260,17 @@ impl FrameGraph {
                                         all_sky = false;
                                     }
                                     needs_aa = tile_has_edges(tile, tile_cap, &batch_albedo, &batch_normal);
+                                    if aux_batches == 0 {
+                                        tile_albedo_rgb = batch_albedo;
+                                        tile_normal_rgb = batch_normal;
+                                    } else {
+                                        for (sum, value) in tile_albedo_rgb.iter_mut().zip(&batch_albedo) {
+                                            *sum += *value;
+                                        }
+                                        for (sum, value) in tile_normal_rgb.iter_mut().zip(&batch_normal) {
+                                            *sum += *value;
+                                        }
+                                    }
                                     aux_batches += 1;
                                     if profile_on {
                                         prof_aux_read_ms += aux_t0.elapsed().as_secs_f64() * 1000.0;
@@ -8562,24 +8567,34 @@ impl FrameGraph {
                     }
                     let ext_t0 = Instant::now();
 
-                    let inv_batches = 1.0 / (aux_batches.max(1) as f32);
-                    let mut tile_albedo_rgb: Vec<f32> = albedo_sum.iter().map(|v| v * inv_batches).collect();
-                    let mut tile_normal_rgb = normal_sum;
-                    for (px_i, n) in tile_normal_rgb.chunks_exact_mut(3).enumerate() {
-                        let len = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
-                        if len > 1e-6 {
-                            n[0] /= len;
-                            n[1] /= len;
-                            n[2] /= len;
-                        } else if has_glass && tile_accum.get(px_i).is_some_and(|a| a[3] >= 0.0) {
-                            // Vidro sobre céu (depth == 0 no GBuffer, mas com traço de vidro): dá guia válida ao OIDN.
-                            n[0] = 0.0;
-                            n[1] = 0.0;
-                            n[2] = 1.0;
+                    if aux_batches > 1 {
+                        let inv_batches = 1.0 / (aux_batches as f32);
+                        for v in &mut tile_albedo_rgb {
+                            *v *= inv_batches;
+                        }
+                    }
+                    for ly in 0..tile.height {
+                        let row_px = (ly * tile_cap) as usize;
+                        for lx in 0..tile.width {
+                            let px_i = row_px + lx as usize;
                             let a3 = px_i * 3;
-                            tile_albedo_rgb[a3] = ground_color[0].clamp(0.08, 0.45);
-                            tile_albedo_rgb[a3 + 1] = ground_color[1].clamp(0.08, 0.45);
-                            tile_albedo_rgb[a3 + 2] = ground_color[2].clamp(0.08, 0.45);
+                            let nx = tile_normal_rgb[a3];
+                            let ny = tile_normal_rgb[a3 + 1];
+                            let nz = tile_normal_rgb[a3 + 2];
+                            let len = (nx * nx + ny * ny + nz * nz).sqrt();
+                            if len > 1e-6 {
+                                tile_normal_rgb[a3] = nx / len;
+                                tile_normal_rgb[a3 + 1] = ny / len;
+                                tile_normal_rgb[a3 + 2] = nz / len;
+                            } else if has_glass && tile_accum.get(px_i).is_some_and(|a| a[3] >= 0.0) {
+                                // Vidro sobre céu (depth == 0 no GBuffer, mas com traço de vidro): dá guia válida ao OIDN.
+                                tile_normal_rgb[a3] = 0.0;
+                                tile_normal_rgb[a3 + 1] = 0.0;
+                                tile_normal_rgb[a3 + 2] = 1.0;
+                                tile_albedo_rgb[a3] = ground_color[0].clamp(0.08, 0.45);
+                                tile_albedo_rgb[a3 + 1] = ground_color[1].clamp(0.08, 0.45);
+                                tile_albedo_rgb[a3 + 2] = ground_color[2].clamp(0.08, 0.45);
+                            }
                         }
                     }
                     spp_sum += u64::from(samples_done);
