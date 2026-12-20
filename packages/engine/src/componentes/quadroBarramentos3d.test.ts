@@ -106,14 +106,14 @@ describe('quadro 3D: barramentos por lado, cores do catálogo único e trilhos d
     expect((t1.min[2] + t1.max[2]) / 2).toBeCloseTo(280, 2);
     expect((t2.min[2] + t2.max[2]) / 2).toBeCloseTo(130, 2);
     const m1 = bboxMm([corpos.find((q) => q.id === 'modulo_m1')!]);
-    expect((m1.min[2] + m1.max[2]) / 2).toBeCloseTo(280, 1);
+    expect((m1.min[2] + m1.max[2]) / 2).toBeCloseTo(1600, 1);
 
     // Mover o trilho para 250 desce o módulo junto (e não reaproveita a resolução antiga).
     const c2: Component = { ...c, trilhosQuadro: TRILHOS.map((t) => (t.id === 't1' ? { ...t, z: 250 } : t)) };
     const r2 = resolverComponente(p, c2);
     expect(r2).not.toBe(r1);
     const m2 = bboxMm([(r2.corpos ?? []).find((q) => q.id === 'modulo_m1')!]);
-    expect((m2.min[2] + m2.max[2]) / 2).toBeCloseTo(250, 1);
+    expect((m2.min[2] + m2.max[2]) / 2).toBeCloseTo(1570, 1);
   });
 
   it('a resolução é memorizada por conteúdo e a chave inclui a lista de barramentos e as alturas dos trilhos', () => {

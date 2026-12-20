@@ -92,7 +92,7 @@ describe('quadro: interior visível e knockouts', () => {
     expect((r.corpos ?? []).filter((c) => c.id === 'nocauteLateralDir')).toHaveLength(2);
   });
 
-  it('36 e 54 módulos DIN têm três e cinco trilhos, respectivamente', () => {
+  it('36 e 54 módulos DIN têm três trilhos (12 e 18 posições por fileira)', () => {
     const r36 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 36 } });
     const r54 = resolverFamilia(f()!, { tipoId: 'dn20', valores: { mostrarInterior: true, modulosDIN: 54 } });
     expect(r36.erros).toEqual([]);
@@ -100,9 +100,9 @@ describe('quadro: interior visível e knockouts', () => {
     expect(r36.env.trilhos).toBe(3);
     expect(r36.env.posicoesPorTrilho).toBe(12);
     expect((r36.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3']);
-    expect(r54.env.trilhos).toBe(5);
-    expect(r54.env.posicoesPorTrilho).toBe(11);
-    expect((r54.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3', 'trilho4', 'trilho5']);
+    expect(r54.env.trilhos).toBe(3);
+    expect(r54.env.posicoesPorTrilho).toBe(18);
+    expect((r54.corpos ?? []).filter((c) => c.id.startsWith('trilho')).map((c) => c.id)).toEqual(['trilho1', 'trilho2', 'trilho3']);
   });
 
   it('knockouts nas faces e posições descritas, com diâmetros 25 e 32 mm', () => {
@@ -153,10 +153,12 @@ describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', ()
     [4, 136, 221, 95],
     [8, 200, 250, 95],
     [12, 275, 210, 95],
-    [18, 275, 330, 95],
+    [18, 380, 210, 95],
     [24, 330, 360, 95],
     [36, 330, 460, 95],
-    [54, 330, 680, 95],
+    [54, 380, 460, 95],
+    [72, 380, 610, 95],
+    [96, 490, 610, 95],
   ];
 
   it('L, A e P resolvidos ficam dentro de ±5% da tabela para todos os módulos DIN, embutir e sobrepor', () => {
@@ -191,7 +193,7 @@ describe('quadro: medidas do modelo dentro de ±5% da referência escolhida', ()
       { id: 'dps', tipo: 'DPS', polos: 2, corrente: 20 },
       { id: 'g', tipo: 'GERAL', polos: 3, corrente: 63 },
     ];
-    const { p, c } = projetoCom(modulos, { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 341, A: 320, P: 95 });
+    const { p, c } = projetoCom(modulos, { mostrarInterior: true, modulosDIN: 18, montagem: 'embutir', L: 380, A: 320, P: 95 });
     const r = resolverComponente(p, c);
     expect(r.erros).toEqual([]);
     const refs: Record<string, [number, number, number]> = {

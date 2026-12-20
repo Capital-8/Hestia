@@ -2,7 +2,7 @@ import type { CircuitoEletrico } from './circuitosEletricos.ts';
 import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Id, Project } from './types.ts';
 import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
-import { dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
+import { capacidadesEfetivasDosTrilhos, dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
 import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
 import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
 import { posicaoLivreParaPotencia } from './moduloDinPotenciaMontagem.ts';
@@ -133,13 +133,23 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   const posDps = modulos.findIndex((m) => m.tipo === 'DPS');
   modulos.splice(posDps >= 0 ? posDps + 1 : 1, 0, ...drs);
 
-  // Posiciona em ordem nos trilhos, respeitando a capacidade.
+  // Posiciona em ordem nos trilhos, respeitando a capacidade física efetiva (largura útil, altura e trilhos configurados).
   const posicionados: ModuloQuadro[] = [];
+  const capacidades = capacidadesEfetivasDosTrilhos(d.modulosDIN, {
+    L: d.L, A: d.A, trilhos: d.trilhos, posicoesPorTrilho: d.posicoesPorTrilho,
+    ...(d.trilhosConfig ? { trilhosConfig: d.trilhosConfig } : {}),
+  });
+  const capacidadeTotal = capacidades.reduce((s, c) => s + c, 0);
   let trilho = 1;
   let slot = 0;
-  const cabe = (polos: number): boolean => {
-    if (slot + polos > d.posicoesPorTrilho) { trilho += 1; slot = 0; }
-    return trilho <= d.trilhos && slot + polos <= d.posicoesPorTrilho;
+  const avancarAteCaber = (polos: number): boolean => {
+    while (trilho <= capacidades.length) {
+      const cap = capacidades[trilho - 1] ?? 0;
+      if (slot + polos <= cap) return true;
+      trilho += 1;
+      slot = 0;
+    }
+    return false;
   };
   for (const m of modulos) {
     if (m.tipo === 'CAIXA_MOLDADA') {
@@ -147,23 +157,23 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
       continue;
     }
     const polos = polosOcupados(m);
-    if (!cabe(polos)) {
-      avisos.push(`O módulo "${m.rotulo ?? m.id}" ficou de fora: o quadro de ${d.posicoes} posições não tem mais espaço.`);
+    if (!avancarAteCaber(polos)) {
+      avisos.push(`O módulo "${m.rotulo ?? m.id}" ficou de fora: o quadro de ${capacidadeTotal} posições não tem mais espaço.`);
       continue;
     }
     posicionados.push({ ...m, trilho, slot });
     slot += polos;
   }
 
-  // Reserva de 20% em blocos cegos (módulos vazios), limitada ao espaço livre.
+  // Reserva de 20% em blocos cegos (módulos vazios), limitada ao espaço livre real dos trilhos.
   const polosUsados = posicionados.reduce((s, m) => s + polosOcupados(m), 0);
   const reservaAlvo = polosUsados > 0 ? Math.ceil(polosUsados * 0.2) : 0;
-  const livres = Math.max(0, d.posicoes - polosUsados);
+  const livres = Math.max(0, capacidadeTotal - polosUsados);
   let polosReserva = Math.min(reservaAlvo, livres);
   const reservas: ModuloQuadro[] = [];
   while (polosReserva > 0) {
     const polos = Math.min(4, polosReserva);
-    if (!cabe(polos)) break;
+    if (!avancarAteCaber(polos)) break;
     const bloco: ModuloQuadro = { id: novoId(), tipo: 'CEGO', polos, corrente: 16, curva: 'C', ligado: true, trilho, slot, rotulo: 'Reserva' };
     posicionados.push(bloco);
     reservas.push(bloco);
@@ -173,17 +183,26 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
   if (reservaAlvo > polosReserva && polosReserva > 0) avisos.push('A reserva de 20% não coube inteira no quadro; complete com um quadro maior.');
 
   // Posição de potência da caixa moldada: procura lugar livre no espelho (inferior/lateral), sem sobrepor trilhos/módulos.
-  for (let i = 0; i < posicionados.length; i += 1) {
-    const m = posicionados[i]!;
-    if (m.tipo !== 'CAIXA_MOLDADA') continue;
+  // Quando não há lugar livre, a caixa moldada fica de fora com aviso (nunca devolve posição inválida).
+  const comPotenciaSegura: ModuloQuadro[] = [];
+  for (const m of posicionados) {
+    if (m.tipo !== 'CAIXA_MOLDADA') {
+      comPotenciaSegura.push(m);
+      continue;
+    }
     const dim = dimensoesModuloQuadro(m.tipo, m.polos, m);
     const semPotencia = posicionados.filter((x) => x.tipo !== 'CAIXA_MOLDADA');
     const dispostos = disporModulosQuadro(semPotencia, d);
     const ocupados = dispostos.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
     const pos = posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
-    posicionados[i] = { ...m, posicaoPotenciaMm: { x: pos.x, z: pos.z } };
-    if (!pos.ok) avisos.push(`O disjuntor de caixa moldada como geral não coube no espelho (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
+    if (!pos.ok) {
+      avisos.push(`O disjuntor de caixa moldada como geral não coube no espelho (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
+      continue;
+    }
+    comPotenciaSegura.push({ ...m, posicaoPotenciaMm: { x: pos.x, z: pos.z } });
   }
+  posicionados.length = 0;
+  posicionados.push(...comPotenciaSegura);
   // Fases: guloso pela maior carga primeiro (LPT), só com os disjuntores que couberam no quadro. O 3P reparte a
   // potência igualmente entre as três fases; 1P/2P vão para a fase menos carregada. O DR herda a fase do primeiro
   // circuito do grupo (não soma carga de novo no cálculo de equilíbrio).
@@ -228,7 +247,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     reservas: reservas.length,
     polosUsados: polosEquipamentos,
     polosReserva: polosReservaFinal,
-    posicoesLivres: Math.max(0, d.posicoes - polosEquipamentos - polosReservaFinal),
+    posicoesLivres: Math.max(0, capacidadeTotal - polosEquipamentos - polosReservaFinal),
     faseR: eq.porFase.R, faseS: eq.porFase.S, faseT: eq.porFase.T,
     trilhosUsados: usadosTrilhos.size,
     caixaMoldada: posicionados.filter((m) => m.tipo === 'CAIXA_MOLDADA').length,

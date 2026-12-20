@@ -1,5 +1,6 @@
 import type { Component, Id } from './types.ts';
-import { ALTURA_MODULO_PADRAO_MM, LARGURA_MODULO_DIN_MM, type ModuloQuadro } from './quadroModulos.ts';
+import { ALTURA_MODULO_PADRAO_MM, LARGURA_MODULO_DIN_MM } from './quadroCapacidade.ts';
+import type { ModuloQuadro } from './quadroModulos.ts';
 import type { PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
 import { alturaDoTrilhoMm, polosOcupadosDoModulo, type ProblemaInteriorQuadro } from './quadroTrilhos.ts';
 

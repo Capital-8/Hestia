@@ -45,7 +45,7 @@ vi.mock('@hestia/engine', async (orig) => {
  */
 
 const MODULOS_54: ModuloQuadro[] = Array.from({ length: 54 }, (_, i) => ({
-  id: `m${i + 1}`, tipo: i === 0 ? 'GERAL' : '1P', polos: i === 0 ? 3 : 1, corrente: i === 0 ? 63 : 16,
+  id: `m${i + 1}`, tipo: '1P', polos: 1, corrente: 16,
 }));
 
 type Ctx = ReturnType<typeof makeEnv>;

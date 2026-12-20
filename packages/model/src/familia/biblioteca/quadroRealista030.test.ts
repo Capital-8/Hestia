@@ -33,10 +33,12 @@ const REFERENCIA: ReadonlyArray<readonly [number, number, number, number, number
   [4, 136, 221, 95, 1, 4],
   [8, 200, 250, 95, 1, 8],
   [12, 275, 210, 95, 1, 12],
-  [18, 275, 330, 95, 2, 9],
+  [18, 380, 210, 95, 1, 18],
   [24, 330, 360, 95, 2, 12],
   [36, 330, 460, 95, 3, 12],
-  [54, 330, 680, 95, 5, 11],
+  [54, 380, 460, 95, 3, 18],
+  [72, 380, 610, 95, 4, 18],
+  [96, 490, 610, 95, 4, 24],
 ];
 
 const comp = (id: string, extra: Partial<Component> = {}): Omit<Component, 'order'> => ({
@@ -62,7 +64,7 @@ describe('quadro: parâmetros de montagem e módulos DIN', () => {
     expect(f.parametros.find((p) => p.id === 'posicoes')!.padrao).toBe(12);
   });
 
-  it('expõe montagem (embutir|sobrepor), nº de módulos DIN (4..54) e mostrarInterior (padrão desligado)', () => {
+  it('expõe montagem (embutir|sobrepor), nº de módulos DIN (4..96) e mostrarInterior (padrão desligado)', () => {
     const f = familiaDaBiblioteca(QUADRO)!;
     const montagem = f.parametros.find((p) => p.id === 'montagem')!;
     expect(montagem.tipo).toBe('enum');
@@ -71,13 +73,13 @@ describe('quadro: parâmetros de montagem e módulos DIN', () => {
     const din = f.parametros.find((p) => p.id === 'modulosDIN')!;
     expect(din.tipo).toBe('enum');
     expect(din.padrao).toBe(12);
-    expect(din.opcoes!.map((o) => o.valor)).toEqual([4, 8, 12, 18, 24, 36, 54]);
+    expect(din.opcoes!.map((o) => o.valor)).toEqual([4, 8, 12, 18, 24, 36, 54, 72, 96]);
     const interior = f.parametros.find((p) => p.id === 'mostrarInterior')!;
     expect(interior.tipo).toBe('booleano');
     expect(interior.padrao).toBe(false);
   });
 
-  it('a tabela típica define L, A, P, trilhos e posições para os sete números de módulos DIN', () => {
+  it('a tabela típica define L, A, P, trilhos e posições para os nove números de módulos DIN', () => {
     for (const [n, L, A, P, trilhos, porTrilho] of REFERENCIA) {
       const tip = dimensoesTipicasQuadro(n, 'embutir');
       expect(tip.L, `${n} L`).toBe(L);

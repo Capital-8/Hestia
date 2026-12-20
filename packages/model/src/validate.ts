@@ -26,8 +26,8 @@ import { viewPlanRefIssue, viewSourceBaseIssue } from './sheetCommands.ts';
 import { planViewIssues, planViewsOf } from './planView.ts';
 import { planAnnotationsOf } from './areaPlan.ts';
 import { genericIssue, isComponent, isGeneric, isOpening, isWall, type Element, type Id, type Level, type Opening, type Project, type Wall } from './types.ts';
-import { modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
-import { validarMontagemQuadro } from './quadroMontagem.ts';
+import { DIMENSOES_TIPICAS_LEGADAS_QUADRO, modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro } from './quadroModulos.ts';
+import { dimensoesMontagemDoQuadro, validarMontagemQuadro } from './quadroMontagem.ts';
 import { problemasDoInteriorQuadro } from './quadroInterior.ts';
 import { openingTypeById } from './openingNominal.ts';
 import { formatQuantity } from './unitsFormat.ts';
@@ -389,8 +389,16 @@ function quadroModulosProblems(p: Project): ValidationIssue[] {
       }
     }
     const { modulosDIN } = parametrosDeMontagemDoQuadro(p, e);
+    const dQuadro = dimensoesMontagemDoQuadro(p, e);
+    const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+    const geometriaLegada = !!legado && Math.abs(dQuadro.L - legado.L) < 1e-6 && Math.abs(dQuadro.A - legado.A) < 1e-6 &&
+      dQuadro.trilhos === legado.trilhos && dQuadro.posicoesPorTrilho === legado.posicoesPorTrilho;
     const modulosValidos = modulos.filter((m): m is typeof m & { polos: number } => m !== null && typeof m === 'object' && typeof m.polos === 'number');
-    if (modulosValidos.length === modulos.length && !modulosCabemNoQuadro(modulosValidos, modulosDIN)) {
+    const opcoesCapacidade = { L: dQuadro.L, A: dQuadro.A, trilhos: dQuadro.trilhos, posicoesPorTrilho: dQuadro.posicoesPorTrilho, ...(dQuadro.trilhosConfig ? { trilhosConfig: dQuadro.trilhosConfig } : {}) };
+    const cabem = geometriaLegada
+      ? modulosCabemNoQuadro(modulosValidos, modulosDIN, { L: legado!.L, A: 1_000_000, trilhos: legado!.trilhos, posicoesPorTrilho: legado!.posicoesPorTrilho })
+      : modulosCabemNoQuadro(modulosValidos, modulosDIN, opcoesCapacidade);
+    if (modulosValidos.length === modulos.length && !cabem) {
       out.push({ severity: 'error', code: 'quadro-modulos-excedem', message: `Quadro ${rotulo}: os módulos não cabem em ${modulosDIN} posições DIN.`, elementId: e.id });
     }
     // Validações da montagem profissional (trilho, colisão, pente, circuitos e fases), sem duplicar os códigos básicos.
@@ -400,7 +408,7 @@ function quadroModulosProblems(p: Project): ValidationIssue[] {
       if (basicos.has(prob.codigo)) continue;
       // Projeto sem circuitos: a aceitação de módulos sem circuito não gera avisos novos (compatibilidade com a validação anterior).
       if (!temCircuitos && (prob.codigo === 'quadro-modulo-sem-circuito' || prob.codigo === 'quadro-circuito-sem-modulo')) continue;
-      if (prob.codigo === 'quadro-trilho-excede' && !modulosCabemNoQuadro(modulosValidos, modulosDIN) && modulosValidos.length === modulos.length) {
+      if (prob.codigo === 'quadro-trilho-excede' && !cabem && modulosValidos.length === modulos.length) {
         // O código legado `quadro-modulos-excedem` já avisa; mantém a mensagem adicional só quando há trilho explícito.
         if (!modulos.some((m) => m && typeof m === 'object' && ('trilho' in m || 'slot' in m))) continue;
       }

@@ -2,22 +2,36 @@ import type { Component, Id, Project } from './types.ts';
 import type { Familia, Valor } from './familia/tipos.ts';
 import type { TrilhoQuadro } from './quadroTipos.ts';
 import {
+  DIMENSOES_TIPICAS_GERADAS_QUADRO,
+  ESPECIFICACOES_TIPICAS_QUADRO,
+  LARGURA_MODULO_DIN_MM,
+  dimensoesTipicasPorFileiras,
+  fileirasQueCabemNaAltura,
+  posicoesQueCabemNoTrilho,
+} from './quadroCapacidade.ts';
+import {
   TIPOS_MODULO_POTENCIA,
   dimensoesModuloPotencia,
   polosPadraoDoTipoPotencia,
   polosValidosDoTipoPotencia,
-  diametroCaboDoModulo,
   type CamposPotenciaModulo,
-  type OpcoesDimensaoPotencia,
 } from './moduloDinPotenciaDados.ts';
 import {
-  dadosComunsDaDisposicao,
-  disposicaoDePotencia,
   ehModuloDePotencia,
-  ehTipoModuloPotencia,
   problemasDosCamposPotencia,
-  type RetanguloPotenciaMm,
 } from './moduloDinPotenciaMontagem.ts';
+export {
+  CENTRO_PRIMEIRO_TRILHO_MM,
+  ESPACAMENTO_TRILHOS_MM,
+  centroDoTrilhoQuadro,
+  dimensoesModuloQuadro,
+  disporModulosQuadro,
+  pontosDeSaidaDosModulos,
+  type DimensoesModuloQuadro,
+  type DisposicaoModuloQuadro,
+  type OpcoesDisposicaoModulos,
+  type PontoNomeadoQuadro,
+} from './quadroModulosDisposicao.ts';
 
 /*
  * Módulos DIN do quadro de distribuição (0.3.1, ficha elet-quadro): dados da instância (`Component.modulos`), tabela de
@@ -37,24 +51,16 @@ export type CurvaDisjuntor = (typeof CURVAS_DISJUNTOR)[number];
 export const FASES_MODULO = ['R', 'S', 'T'] as const;
 export type FaseModulo = (typeof FASES_MODULO)[number];
 
-export const MODULOS_DIN = [4, 8, 12, 18, 24, 36, 54] as const;
+export const MODULOS_DIN = [4, 8, 12, 18, 24, 36, 54, 72, 96] as const;
 export type ModulosDin = (typeof MODULOS_DIN)[number];
 export const MONTAGENS_QUADRO = ['embutir', 'sobrepor'] as const;
 export type MontagemQuadro = (typeof MONTAGENS_QUADRO)[number];
 
-/** Largura de um módulo DIN (1 polo), em mm. CONFERIR: valor típico de mercado. */
-export const LARGURA_MODULO_DIN_MM = 18;
-/** Altura instalada do disjuntor de 1 a 3 polos, em mm. CONFERIR: valor típico de mercado. */
-export const ALTURA_MODULO_PADRAO_MM = 83;
-/** Profundidade instalada do disjuntor, em mm. CONFERIR: valor típico de mercado. */
-export const PROFUNDIDADE_MODULO_MM = 70;
+
 /** Largura do trilho DIN, em mm. CONFERIR: valor típico de mercado. */
 export const LARGURA_TRILHO_DIN_MM = 35;
 /** Diâmetros das entradas de eletroduto (knockouts), em mm. CONFERIR: valor típico de mercado. */
 export const DIAMETROS_ENTRADA_QUADRO_MM = [25, 32] as const;
-/** Centro do primeiro trilho abaixo do topo do espelho e espaçamento entre trilhos, em mm. CONFERIR. */
-export const CENTRO_PRIMEIRO_TRILHO_MM = 70;
-export const ESPACAMENTO_TRILHOS_MM = 120;
 
 /** Disjuntor ou dispositivo DIN montado no quadro. */
 export interface ModuloQuadro extends CamposPotenciaModulo {
@@ -94,11 +100,27 @@ export interface DimensoesTipicasQuadro {
 }
 
 /*
- * CONFERIR: tabela de valores típicos de mercado por quantidade de módulos DIN. Cada fileira tem no máximo 12 módulos
- * (216 mm de disjuntores + margens): 12 módulos é deitado (1 trilho), 24 tem 2 trilhos de 12, 36 tem 3 trilhos de 12 e
- * 54 usa 5 trilhos de 11 posições; 18 cabe em 2 trilhos de 9. P é 95 mm (embutir) ou 100 mm (sobrepor).
+ * CONFERIR: tabela de valores típicos de mercado por quantidade de módulos DIN, GERADA pelas funções de capacidade
+ * (`quadroCapacidade.ts`) a partir de (fileiras, posições por fileira) + folgas de projeto. 18 é 1×18, 54 é 3×18,
+ * 72 é 4×18 e 96 é 4×24; P é 95 mm (embutir) ou 100 mm (sobrepor). A tabela antiga continua reconhecida para instâncias
+ * já salvas com L/A antigos (ver DIMENSOES_TIPICAS_LEGADAS_QUADRO).
  */
-export const DIMENSOES_TIPICAS_QUADRO: Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>> = {
+function gerarTabelaTipica(): Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>> {
+  const out: Record<number, Omit<DimensoesTipicasQuadro, 'posicoes'>> = {};
+  for (const n of MODULOS_DIN) {
+    const spec = ESPECIFICACOES_TIPICAS_QUADRO[n]!;
+    const gerado = DIMENSOES_TIPICAS_GERADAS_QUADRO[n] ?? dimensoesTipicasPorFileiras(spec.fileiras, spec.posicoesPorFileira, {
+      folgaLateralMm: spec.folgaLateralMm, folgaVerticalMm: spec.folgaVerticalMm,
+    });
+    out[n] = { L: gerado.L, A: gerado.A, P: gerado.P, trilhos: gerado.trilhos, posicoesPorTrilho: gerado.posicoesPorTrilho };
+  }
+  return out as Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>>;
+}
+
+export const DIMENSOES_TIPICAS_QUADRO: Readonly<Record<ModulosDin, Omit<DimensoesTipicasQuadro, 'posicoes'>>> = gerarTabelaTipica();
+
+/** Tabela anterior (18 em 2×9 e 54 em 5×11), mantida só para reconhecer instâncias antigas pelos valores de L/A gravados. */
+export const DIMENSOES_TIPICAS_LEGADAS_QUADRO: Readonly<Record<number, Omit<DimensoesTipicasQuadro, 'posicoes'>>> = {
   4: { L: 136, A: 221, P: 95, trilhos: 1, posicoesPorTrilho: 4 },
   8: { L: 200, A: 250, P: 95, trilhos: 1, posicoesPorTrilho: 8 },
   12: { L: 275, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 12 },
@@ -108,13 +130,17 @@ export const DIMENSOES_TIPICAS_QUADRO: Readonly<Record<ModulosDin, Omit<Dimensoe
   54: { L: 330, A: 680, P: 95, trilhos: 5, posicoesPorTrilho: 11 },
 };
 
-/** Quantos trilhos o quadro tem para a quantidade de módulos DIN (no máximo 12 posições por fileira). */
+/** Quantos trilhos o quadro tem para a quantidade de módulos DIN (tabela típica; tamanho desconhecido cai em 12/por fileira). */
 export function trilhosPorModulosDin(modulosDIN: number): number {
+  const tabela = DIMENSOES_TIPICAS_QUADRO[modulosDIN as ModulosDin];
+  if (tabela) return tabela.trilhos;
   return Math.max(1, Math.ceil(Math.max(0, modulosDIN) / 12));
 }
 
-/** Posições DIN por trilho para a quantidade de módulos DIN (o total cabe nos trilhos). */
+/** Posições DIN por trilho para a quantidade de módulos DIN (tabela típica; total cabe nos trilhos). */
 export function posicoesPorTrilhoDe(modulosDIN: number): number {
+  const tabela = DIMENSOES_TIPICAS_QUADRO[modulosDIN as ModulosDin];
+  if (tabela) return tabela.posicoesPorTrilho;
   const n = Math.max(1, Math.round(modulosDIN));
   return Math.ceil(n / trilhosPorModulosDin(n));
 }
@@ -125,6 +151,32 @@ export function dimensoesTipicasQuadro(modulosDIN: number, montagem: MontagemQua
   const base = DIMENSOES_TIPICAS_QUADRO[chave];
   const p = montagem === 'sobrepor' ? 100 : base.P;
   return { L: base.L, A: base.A, P: p, trilhos: base.trilhos, posicoesPorTrilho: base.posicoesPorTrilho, posicoes: chave };
+}
+
+/** A geometria informada corresponde à tabela legada de um tamanho cuja fileira/posições mudou (18/54)? */
+export function geometriaLegadaDoQuadro(modulosDIN: number, L: number, A: number, trilhos: number, posicoesPorTrilho: number): boolean {
+  const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+  if (!legado) return false;
+  return Math.abs(L - legado.L) < 1e-6 && Math.abs(A - legado.A) < 1e-6 && trilhos === legado.trilhos && posicoesPorTrilho === legado.posicoesPorTrilho;
+}
+
+/** Tabela efetiva da instância: a legada quando L/A gravados batem com a tabela antiga; senão a revisada. */
+export function dimensoesTipicasDaInstancia(
+  modulosDIN: number,
+  montagem: MontagemQuadro,
+  valores: Component['values'] | undefined,
+): DimensoesTipicasQuadro {
+  const revisada = dimensoesTipicasQuadro(modulosDIN, montagem);
+  const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+  if (!legado || !valores) return revisada;
+  const L = Number(valores.L);
+  const A = Number(valores.A);
+  if (!Number.isFinite(L) || !Number.isFinite(A)) return revisada;
+  const p = montagem === 'sobrepor' ? 100 : legado.P;
+  if (Math.abs(L - legado.L) < 1e-6 && Math.abs(A - legado.A) < 1e-6 && (legado.trilhos !== revisada.trilhos || legado.posicoesPorTrilho !== revisada.posicoesPorTrilho)) {
+    return { L: legado.L, A: legado.A, P: p, trilhos: legado.trilhos, posicoesPorTrilho: legado.posicoesPorTrilho, posicoes: modulosDIN };
+  }
+  return revisada;
 }
 
 /** Polos típicos de cada tipo de módulo DIN. */
@@ -172,25 +224,6 @@ export function polosValidosDoTipo(tipo: TipoModuloQuadro, polos: number): boole
     case 'TAMPA': return polos >= 1 && polos <= 4;
   }
   return false;
-}
-
-export interface DimensoesModuloQuadro {
-  /** Largura total = polos × 18 mm. */
-  larguraMm: number;
-  /** Altura instalada: 83 mm (1P/2P/3P), 90 mm (DR/DPS) ou 100 mm (geral). */
-  alturaMm: number;
-  /** Profundidade instalada: 70 mm. */
-  profundidadeMm: number;
-}
-
-/** Dimensões do módulo DIN a partir do tipo e dos polos. CONFERIR: valores típicos de mercado. */
-export function dimensoesModuloQuadro(tipo: TipoModuloQuadro, polos: number, opcoes: OpcoesDimensaoPotencia = {}): DimensoesModuloQuadro {
-  const potencia = dimensoesModuloPotencia(tipo, polos, opcoes);
-  if (potencia) return potencia;
-  const alturaMm = tipo === 'GERAL' ? 100
-    : tipo === 'DR2P' || tipo === 'DR4P' || tipo === 'DPS' || tipo === 'SECCIONADOR' || tipo === 'CONTATOR' ? 90
-      : ALTURA_MODULO_PADRAO_MM;
-  return { larguraMm: polos * LARGURA_MODULO_DIN_MM, alturaMm, profundidadeMm: PROFUNDIDADE_MODULO_MM };
 }
 
 /** Curva efetiva do módulo (ausente = C). */
@@ -241,18 +274,69 @@ export function problemasDosModulosQuadro(modulos: unknown): ProblemaModuloQuadr
   return out;
 }
 
-/** Os módulos cabem nas posições DIN do quadro (com quebra para o trilho seguinte)? */
-export function modulosCabemNoQuadro(modulos: readonly (Partial<Pick<ModuloQuadro, 'tipo' | 'polos' | 'corrente' | 'fusivel' | 'tamanhoCarcaca' | 'dimensoesPotenciaMm'>> & { polos: number; trilho?: number; slot?: number })[], modulosDIN: number): boolean {
-  const trilhos = trilhosPorModulosDin(modulosDIN);
-  const porTrilho = posicoesPorTrilhoDe(modulosDIN);
+export interface OpcoesCapacidadeModulosQuadro {
+  L?: number;
+  A?: number;
+  trilhos?: number;
+  posicoesPorTrilho?: number;
+  trilhosConfig?: readonly TrilhoQuadro[];
+}
+
+/**
+ * Capacidades efetivas por trilho (posições DIN) usando as MESMAS funções de capacidade da geometria: largura útil do
+ * espelho (`posicoesQueCabemNoTrilho(L)`), fileiras que cabem na altura A e comprimentos configurados.
+ */
+export function capacidadesEfetivasDosTrilhos(modulosDIN: number, opcoes: OpcoesCapacidadeModulosQuadro = {}): number[] {
+  const tip = dimensoesTipicasQuadro(modulosDIN, 'embutir');
+  const L = Number.isFinite(opcoes.L) ? (opcoes.L as number) : tip.L;
+  const A = Number.isFinite(opcoes.A) ? (opcoes.A as number) : tip.A;
+  const config = opcoes.trilhosConfig;
+  const trilhos = config
+    ? config.length
+    : Math.max(1, Math.round(opcoes.trilhos ?? tip.trilhos));
+  const porTrilho = config
+    ? Math.max(0, ...config.map((t) => Math.max(0, Math.round(t.comprimentoModulos))))
+    : Math.max(1, Math.round(opcoes.posicoesPorTrilho ?? tip.posicoesPorTrilho));
+  const larguraCap = posicoesQueCabemNoTrilho(L);
+  const maxFileiras = fileirasQueCabemNaAltura(A);
+  const comprimentos = config
+    ? config.map((t) => Math.max(0, Math.round(t.comprimentoModulos)))
+    : Array.from({ length: trilhos }, () => porTrilho);
+  return comprimentos.map((c, i) => (i < maxFileiras ? Math.min(c, larguraCap) : 0));
+}
+
+/** Os módulos cabem nas posições DIN do quadro (com quebra para o trilho seguinte)? Usa a capacidade física da geometria. */
+export function modulosCabemNoQuadro(
+  modulos: readonly (Partial<Pick<ModuloQuadro, 'tipo' | 'polos' | 'corrente' | 'fusivel' | 'tamanhoCarcaca' | 'dimensoesPotenciaMm'>> & { polos: number; trilho?: number; slot?: number })[],
+  modulosDIN: number,
+  opcoes: OpcoesCapacidadeModulosQuadro = {},
+): boolean {
+  const tipTabela = dimensoesTipicasQuadro(modulosDIN, 'embutir');
+  const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
+  const posicaoForaDaTabelaNova = !!legado && modulos.some((m) =>
+    (m.trilho !== undefined && Number.isInteger(m.trilho) && m.trilho > tipTabela.trilhos) ||
+    (m.slot !== undefined && Number.isInteger(m.slot) && m.slot >= tipTabela.posicoesPorTrilho));
+  const usarLegado = posicaoForaDaTabelaNova && opcoes.trilhosConfig === undefined && opcoes.trilhos === undefined && opcoes.posicoesPorTrilho === undefined;
+  const capacidades = usarLegado
+    ? Array.from({ length: legado!.trilhos }, () => legado!.posicoesPorTrilho)
+    : capacidadesEfetivasDosTrilhos(modulosDIN, opcoes);
+  const trilhos = capacidades.length;
+  if (trilhos === 0) return modulos.every((m) => m.tipo && ehModuloDePotencia(m.tipo));
+  const tip = dimensoesTipicasQuadro(modulosDIN, 'embutir');
+  const L = usarLegado ? legado!.L : (Number.isFinite(opcoes.L) ? (opcoes.L as number) : tip.L);
+  const A = usarLegado ? legado!.A : (Number.isFinite(opcoes.A) ? (opcoes.A as number) : tip.A);
+  const maxFileiras = usarLegado ? trilhos : fileirasQueCabemNaAltura(A);
+  if (maxFileiras < trilhos) return false;
+  const larguraCap = posicoesQueCabemNoTrilho(L);
   const totalMaximo = Math.max(0, Math.round(modulosDIN));
   let total = 0;
   const ocupados = new Set<string>();
   const chave = (trilho: number, slot: number): string => `${trilho}:${slot}`;
   const ocupa = (trilho: number, slot: number, polos: number): boolean => {
+    const cap = capacidades[trilho - 1] ?? 0;
+    if (slot < 0 || slot + polos > cap) return false;
     for (let k = 0; k < polos; k++) {
-      const c = chave(trilho, slot + k);
-      if (ocupados.has(c)) return false;
+      if (ocupados.has(chave(trilho, slot + k))) return false;
     }
     for (let k = 0; k < polos; k++) ocupados.add(chave(trilho, slot + k));
     return true;
@@ -263,28 +347,27 @@ export function modulosCabemNoQuadro(modulos: readonly (Partial<Pick<ModuloQuadr
     if (m.tipo && ehModuloDePotencia(m.tipo)) continue;
     const dim = m.tipo ? dimensoesModuloPotencia(m.tipo, m.polos, m) : undefined;
     const largura = dim ? Math.max(1, Math.ceil(dim.larguraMm / LARGURA_MODULO_DIN_MM)) : m.polos;
-    if (!Number.isInteger(largura) || largura < 1 || largura > porTrilho) return false;
+    if (!Number.isInteger(largura) || largura < 1) return false;
     total += largura;
     if (total > totalMaximo) return false;
     if (m.trilho !== undefined || m.slot !== undefined) {
       if (m.trilho === undefined || m.slot === undefined) return false;
       if (!Number.isInteger(m.trilho) || !Number.isInteger(m.slot) || m.trilho < 1 || m.slot < 0) return false;
-      if (m.trilho > trilhos || m.slot + largura > porTrilho) return false;
+      if (m.trilho > trilhos || m.slot + largura > (capacidades[m.trilho - 1] ?? 0)) return false;
       if (!ocupa(m.trilho, m.slot, largura)) return false;
       continue;
     }
-    if (slot + largura > porTrilho) {
+    if (slot + largura > (capacidades[trilho - 1] ?? 0)) {
       trilho += 1;
       slot = 0;
       if (trilho > trilhos) return false;
     }
-    // Procura o próximo lugar livre (para listas antigas sem posição explícita o cursor anda sempre).
     let guarda = 0;
     while (!ocupa(trilho, slot, largura)) {
       slot += 1;
       guarda += 1;
-      if (guarda > trilhos * porTrilho) return false;
-      if (slot + largura > porTrilho) {
+      if (guarda > Math.max(1, larguraCap * trilhos)) return false;
+      if (slot + largura > (capacidades[trilho - 1] ?? 0)) {
         trilho += 1;
         slot = 0;
         if (trilho > trilhos) return false;
@@ -327,183 +410,6 @@ export function valoresComTipicosDoQuadro(familia: Familia | undefined, c: Pick<
   if (values.P === undefined) out.P = tip.P;
   if (values.posicoes === undefined) out.posicoes = tip.posicoes;
   return out;
-}
-
-export interface OpcoesDisposicaoModulos {
-  L: number;
-  A: number;
-  P: number;
-  trilhos: number;
-  posicoesPorTrilho: number;
-  /** Trilhos configuráveis da instância (ficha elet-quadro-trilhos); ausente = comportamento antigo. */
-  trilhosConfig?: readonly TrilhoQuadro[];
-}
-
-export interface PontoNomeadoQuadro {
-  id: string;
-  nome: string;
-  /** Ponto no sistema local da família, em mm. */
-  posicao: [number, number, number];
-  /** Sentido para fora do borne, em coordenadas da família. */
-  direcao: [number, number, number];
-  /** Diâmetro típico do cabo (mm) aceito pelo borne; a caixa moldada tem bornes grandes. Aditivo. */
-  diametroCaboMm?: number;
-}
-
-export interface DisposicaoModuloQuadro extends CamposPotenciaModulo {
-  moduloId: Id;
-  tipo: TipoModuloQuadro;
-  polos: number;
-  corrente: number;
-  /** Campos aditivos da montagem profissional. */
-  circuitoId?: Id;
-  circuitosIds?: Id[];
-  curva: CurvaDisjuntor;
-  ligado: boolean;
-  /** `true` quando o estado veio gravado no próprio módulo; ausente = módulo antigo sem `ligado`, vale o parâmetro da instância. */
-  ligadoDefinido?: boolean;
-  fase?: FaseModulo;
-  rotulo?: string;
-  /** Posição na lista de módulos do quadro (0-based). */
-  ordem: number;
-  /** Trilho do módulo (1-based). */
-  trilho: number;
-  /** Índice do módulo dentro do trilho (0-based, contando módulos, não posições). */
-  indice: number;
-  /** Posição inicial em módulos DIN no trilho (0-based). */
-  slot: number;
-  larguraMm: number;
-  alturaMm: number;
-  profundidadeMm: number;
-  xInicioMm: number;
-  xCentroMm: number;
-  yFrontalMm: number;
-  zCentroMm: number;
-  /** Borne de entrada (topo) e borne de saída (base) nomeados, no sistema local da família. */
-  borneEntrada: PontoNomeadoQuadro;
-  borneSaida: PontoNomeadoQuadro;
-}
-
-/** Centro vertical (z) do trilho `trilho` (1-based) no quadro de altura A. */
-export function centroDoTrilhoQuadro(A: number, trilho: number): number {
-  return A - CENTRO_PRIMEIRO_TRILHO_MM - (Math.max(1, trilho) - 1) * ESPACAMENTO_TRILHOS_MM;
-}
-
-/**
- * Disposição exata dos módulos: preenche cada trilho da esquerda para a direita, com 18 mm por polo e quebra para o
- * trilho seguinte quando o módulo não cabe na posição restante. Devolve também o ponto nomeado do borne inferior de cada
- * módulo (`borneSaida`), para a ligação ao circuito.
- */
-export function disporModulosQuadro(modulos: readonly ModuloQuadro[], o: OpcoesDisposicaoModulos): DisposicaoModuloQuadro[] {
-  const config = o.trilhosConfig;
-  const trilhos = config ? Math.max(1, config.length) : Math.max(1, Math.round(o.trilhos));
-  const porTrilho = Math.max(1, Math.round(o.posicoesPorTrilho));
-  const capDe = (t: number): number => (config ? Math.max(0, Math.round(config[t - 1]?.comprimentoModulos ?? 0)) : porTrilho);
-  const xBaseDe = (t: number): number => {
-    const track = config?.[t - 1];
-    if (track) return track.recuoEsquerdo;
-    return (o.L - (config ? Math.max(0, ...config.map((x) => Math.round(x.comprimentoModulos))) : porTrilho) * LARGURA_MODULO_DIN_MM) / 2;
-  };
-  const zCentroDe = (t: number): number => {
-    const track = config?.[t - 1];
-    return track && Number.isFinite(track.z) ? track.z : centroDoTrilhoQuadro(o.A, t);
-  };
-  const yFrontalPadrao = Math.max(8, (o.P - PROFUNDIDADE_MODULO_MM) / 2);
-  const saida: DisposicaoModuloQuadro[] = [];
-  const ocupados = new Set<string>();
-  const potenciasOcupadas: RetanguloPotenciaMm[] = [];
-  const chave = (t: number, s: number): string => `${t}:${s}`;
-  const livre = (t: number, s: number, polos: number): boolean => {
-    if (t < 1 || t > trilhos || s < 0 || s + polos > capDe(t)) return false;
-    for (let k = 0; k < polos; k++) if (ocupados.has(chave(t, s + k))) return false;
-    return true;
-  };
-  const marcar = (t: number, s: number, polos: number): void => {
-    for (let k = 0; k < polos; k++) ocupados.add(chave(t, s + k));
-  };
-  let trilho = 1;
-  let slot = 0;
-  const porTrilhoIndice = new Map<number, number>();
-  modulos.forEach((m, ordem) => {
-    const dim = dimensoesModuloQuadro(m.tipo, m.polos, m);
-    if (ehModuloDePotencia(m.tipo)) {
-      saida.push(disposicaoDePotencia(m, dim, o, potenciasOcupadas, ordem));
-      return;
-    }
-    const larguraModulos = Math.max(1, Math.ceil(dim.larguraMm / LARGURA_MODULO_DIN_MM));
-    let t: number;
-    let s: number;
-    if (m.trilho !== undefined && m.slot !== undefined && Number.isInteger(m.trilho) && Number.isInteger(m.slot)) {
-      t = Math.min(trilhos, Math.max(1, m.trilho));
-      s = Math.max(0, m.slot);
-    } else {
-      let capAtual = capDe(trilho);
-      if (slot + larguraModulos > capAtual && trilho < trilhos) {
-        trilho += 1;
-        slot = 0;
-        capAtual = capDe(trilho);
-      }
-      let guarda = 0;
-      while (!livre(trilho, slot, larguraModulos)) {
-        slot += 1;
-        guarda += 1;
-        const limiteTotal = config ? config.reduce((soma, x) => soma + Math.max(0, Math.round(x.comprimentoModulos)), 0) : trilhos * porTrilho;
-        if (guarda > Math.max(1, limiteTotal)) break;
-        if (slot + larguraModulos > capAtual) {
-          if (trilho < trilhos) { trilho += 1; slot = 0; capAtual = capDe(trilho); } else break;
-        }
-      }
-      t = trilho;
-      s = slot;
-    }
-    marcar(t, s, larguraModulos);
-    const indice = porTrilhoIndice.get(t) ?? 0;
-    porTrilhoIndice.set(t, indice + 1);
-    const xInicioMm = xBaseDe(t) + s * LARGURA_MODULO_DIN_MM;
-    const xCentroMm = xInicioMm + dim.larguraMm / 2;
-    const zCentroMm = zCentroDe(t);
-    const zTopo = zCentroMm + dim.alturaMm / 2;
-    const zBase = zCentroMm - dim.alturaMm / 2;
-    const yFrontal = ehTipoModuloPotencia(m.tipo) ? Math.max(4, (o.P - dim.profundidadeMm) / 2) : yFrontalPadrao;
-    const yCentro = yFrontal + dim.profundidadeMm / 2;
-    const diametro = diametroCaboDoModulo(m.tipo, m);
-    saida.push({
-      ...dadosComunsDaDisposicao(m, ordem),
-      ...(m.ligado !== undefined ? { ligadoDefinido: true } : {}),
-      trilho: t,
-      indice,
-      slot: s,
-      larguraMm: dim.larguraMm,
-      alturaMm: dim.alturaMm,
-      profundidadeMm: dim.profundidadeMm,
-      xInicioMm,
-      xCentroMm,
-      yFrontalMm: yFrontal,
-      zCentroMm,
-      borneEntrada: {
-        id: `borne_entrada_${m.id}`,
-        nome: `Borne de entrada (topo) do módulo ${m.id}`,
-        posicao: [xCentroMm, yCentro, zTopo],
-        direcao: [0, 0, 1],
-        diametroCaboMm: diametro,
-      },
-      borneSaida: {
-        id: `borne_saida_${m.id}`,
-        nome: `Borne de saída (base) do módulo ${m.id}`,
-        posicao: [xCentroMm, yCentro, zBase],
-        direcao: [0, 0, -1],
-        diametroCaboMm: diametro,
-      },
-    });
-    if (m.trilho === undefined || m.slot === undefined) slot += larguraModulos;
-    else { trilho = t; slot = s + larguraModulos; }
-  });
-  return saida;
-}
-
-/** Pontos de saída (borne inferior) nomeados dos módulos, na ordem da disposição. */
-export function pontosDeSaidaDosModulos(disposicao: readonly DisposicaoModuloQuadro[]): PontoNomeadoQuadro[] {
-  return disposicao.map((d) => d.borneSaida);
 }
 
 /** Normaliza os módulos DIN de quadros antigos (ficha elet-quadro-montagem): curva C e alavanca ligada por leitura. */

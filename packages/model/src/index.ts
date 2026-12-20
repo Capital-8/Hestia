@@ -236,6 +236,7 @@ export * from './mepTagCategorias.ts';
 export * from './circuitosEletricosConsulta.ts';
 export * from './circuitosCommands.ts';
 export * from './mep029Tipos.ts';
+export * from './quadroCapacidade.ts';
 export * from './quadroModulos.ts';
 export * from './moduloDinPotenciaDados.ts';
 export * from './moduloDinPotenciaMontagem.ts';
