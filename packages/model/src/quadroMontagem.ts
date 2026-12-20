@@ -1,5 +1,13 @@
+/* eslint-disable max-lines -- catálogo, posição de potência, validações e vista frontal do quadro em coesão (ficha elet-disjuntores-potencia). */
 import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Component, Id, Project } from './types.ts';
+import { CATALOGO_MODULOS_QUADRO_POTENCIA } from './moduloDinPotenciaCatalogo.ts';
+import {
+  capacidadeInterrupcaoPadraoKa,
+  correntesPadraoDoTipo,
+} from './moduloDinPotenciaDados.ts';
+import { ehModuloDePotencia, posicaoLivreParaPotencia, problemasDePotenciaNoQuadro } from './moduloDinPotenciaMontagem.ts';
+import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 import {
   CENTRO_PRIMEIRO_TRILHO_MM,
   ESPACAMENTO_TRILHOS_MM,
@@ -39,6 +47,17 @@ export interface ItemCatalogoModuloQuadro {
   curvaPadrao: CurvaDisjuntor;
   /** Quantidade de polos opcionais (quando o tipo admite mais de um tamanho). */
   polosOpcoes?: readonly number[];
+  /** Correntes comerciais padrão do item (lista fechada). */
+  correntes?: readonly number[];
+  /** Capacidade de interrupção típica do item, em kA. */
+  capacidadeInterrupcaoPadraoKa?: number;
+  /** Formato de cartucho típico do fusível seccionador. */
+  fusivelPadrao?: '10x38' | '14x51';
+  /** Cores/funções selecionáveis (sinaleiro ou borne de passagem). */
+  cores?: readonly string[];
+  corPadrao?: string;
+  /** Nome do ícone da interface do catálogo. */
+  icone?: string;
 }
 
 /** Catálogo de módulos da montagem: disjuntores, DR, DPS de 1 a 4 polos, geral, seccionador, contator, relé, tomada DIN e reserva. */
@@ -60,6 +79,7 @@ export const CATALOGO_MODULOS_QUADRO: readonly ItemCatalogoModuloQuadro[] = [
   { id: 'cego', tipo: 'CEGO', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   { id: 'espacador', tipo: 'ESPACADOR', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
   { id: 'tampa', tipo: 'TAMPA', polos: 1, correntePadrao: 16, curvaPadrao: 'C', polosOpcoes: [1, 2, 3, 4] },
+  ...CATALOGO_MODULOS_QUADRO_POTENCIA,
 ];
 
 export function itemCatalogoModulo(id: string): ItemCatalogoModuloQuadro | undefined {
@@ -99,12 +119,37 @@ export function novoModuloDoCatalogo(catalogoId: string, id: string, opcoes: Par
   if (opcoes.rotulo !== undefined) base.rotulo = opcoes.rotulo;
   if (opcoes.trilho !== undefined) base.trilho = opcoes.trilho;
   if (opcoes.slot !== undefined) base.slot = opcoes.slot;
+  if (opcoes.capacidadeInterrupcaoKa !== undefined) base.capacidadeInterrupcaoKa = opcoes.capacidadeInterrupcaoKa;
+  else if (item.capacidadeInterrupcaoPadraoKa !== undefined) {
+    base.capacidadeInterrupcaoKa = item.tipo === 'CAIXA_MOLDADA'
+      ? capacidadeInterrupcaoPadraoKa(item.tipo, base.corrente)
+      : item.capacidadeInterrupcaoPadraoKa;
+  }
+  if (opcoes.cor !== undefined) base.cor = opcoes.cor;
+  else if (item.corPadrao !== undefined) base.cor = item.corPadrao;
+  if (opcoes.tamanhoCarcaca !== undefined) base.tamanhoCarcaca = opcoes.tamanhoCarcaca;
+  if (opcoes.dimensoesPotenciaMm !== undefined) base.dimensoesPotenciaMm = { ...opcoes.dimensoesPotenciaMm };
+  if (opcoes.posicaoPotenciaMm !== undefined) base.posicaoPotenciaMm = { ...opcoes.posicaoPotenciaMm };
+  if (opcoes.fusivel !== undefined) base.fusivel = opcoes.fusivel;
+  else if (item.fusivelPadrao !== undefined) base.fusivel = item.fusivelPadrao;
   return base;
 }
 
-/** Quantidade de polos ocupados no trilho (largura em módulos DIN de 18 mm). */
-export function polosOcupados(modulo: Pick<ModuloQuadro, 'tipo' | 'polos'>): number {
-  return Math.max(1, Math.ceil(dimensoesModuloQuadro(modulo.tipo, modulo.polos).larguraMm / LARGURA_MODULO_DIN_MM));
+/** Correntes comerciais padrão selecionáveis do item/tipo (lista fechada, com a corrente atual se não constar). */
+export function correntesDoTipoModulo(tipo: string, correnteAtual?: number): number[] {
+  const base = [...correntesPadraoDoTipo(tipo)];
+  if (typeof correnteAtual === 'number' && Number.isFinite(correnteAtual) && correnteAtual > 0 && !base.some((x) => Math.abs(x - correnteAtual) < 1e-9)) {
+    base.push(correnteAtual);
+    base.sort((a, b) => a - b);
+  }
+  if (base.length === 0) base.push(16);
+  return base;
+}
+
+/** Quantidade de polos ocupados no trilho (largura em módulos DIN de 18 mm). A caixa moldada ocupa posição de potência, não o trilho. */
+export function polosOcupados(modulo: Pick<ModuloQuadro, 'tipo' | 'polos'> & Partial<Pick<ModuloQuadro, 'corrente' | 'fusivel' | 'tamanhoCarcaca' | 'dimensoesPotenciaMm'>>): number {
+  if (ehModuloDePotencia(modulo.tipo)) return 0;
+  return Math.max(1, Math.ceil(dimensoesModuloQuadro(modulo.tipo, modulo.polos, modulo).larguraMm / LARGURA_MODULO_DIN_MM));
 }
 
 export interface DimensoesMontagemQuadro {
@@ -191,10 +236,30 @@ export function ocupacaoDosModulos(modulos: readonly ModuloQuadro[], d: Pick<Dim
 /** Pode colocar um módulo no trilho/slot? Bloqueia colisão, estouro do trilho e trilho inexistente. */
 export function podeColocarModulo(
   modulos: readonly ModuloQuadro[],
-  alvo: { tipo: TipoModuloQuadro; polos: number; trilho: number; slot: number },
+  alvo: { tipo: TipoModuloQuadro; polos: number; trilho: number; slot: number; corrente?: number; fusivel?: string; tamanhoCarcaca?: string; dimensoesPotenciaMm?: { larguraMm?: number; alturaMm?: number; profundidadeMm?: number }; posicaoPotenciaMm?: { x: number; z: number } },
   d: Pick<DimensoesMontagemQuadro, 'L' | 'A' | 'P' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>,
   ignorarId?: Id,
 ): ResultadoPosicaoModulo {
+  if (ehModuloDePotencia(alvo.tipo)) {
+    const dim = dimensoesModuloQuadro(alvo.tipo, alvo.polos, alvo);
+    const existentes = modulos.filter((m) => m.id !== ignorarId);
+    const dispEx = disporModulosQuadro(existentes, d);
+    const ocupados = dispEx.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+    const pos = alvo.posicaoPotenciaMm && Number.isFinite(alvo.posicaoPotenciaMm.x) && Number.isFinite(alvo.posicaoPotenciaMm.z)
+      ? alvo.posicaoPotenciaMm
+      : posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+    const pseudoDisp = {
+      moduloId: '__alvo__', tipo: alvo.tipo, larguraMm: dim.larguraMm, alturaMm: dim.alturaMm,
+      xInicioMm: pos.x, zCentroMm: pos.z + dim.alturaMm / 2,
+    };
+    const probs = problemasDePotenciaNoQuadro(
+      [{ id: '__alvo__', tipo: alvo.tipo, polos: alvo.polos, ...(alvo.corrente !== undefined ? { corrente: alvo.corrente } : {}), ...(alvo.tamanhoCarcaca !== undefined ? { tamanhoCarcaca: alvo.tamanhoCarcaca } : {}), ...(alvo.dimensoesPotenciaMm !== undefined ? { dimensoesPotenciaMm: alvo.dimensoesPotenciaMm } : {}) }],
+      d,
+      [...dispEx, pseudoDisp],
+    ).filter((p) => p.moduloId === '__alvo__');
+    if (probs.length > 0) return { ok: false, codigo: probs[0]!.codigo, mensagem: probs[0]!.mensagem };
+    return { ok: true };
+  }
   if (!Number.isInteger(alvo.trilho) || alvo.trilho < 1 || alvo.trilho > d.trilhos) {
     return { ok: false, codigo: 'quadro-trilho-inexistente', mensagem: `O trilho ${alvo.trilho} não existe neste quadro (1 a ${d.trilhos}).` };
   }
@@ -241,14 +306,18 @@ export interface ConfigMontagem {
   limiteDesbalanceamentoPct: number;
   /** Quantidade de módulos que o barramento pente cobre por trilho; 0 = capacidade inteira do trilho. */
   penteModulos: number;
+  /** Usa disjuntor de caixa moldada como geral quando a corrente total calculada passa de 125 A (padrão ligado, desativável). */
+  usarCaixaMoldadaAcima125A: boolean;
 }
 
 export function configuracaoDeMontagem(p: Project, c: Component): ConfigMontagem {
   const limite = Number(valorDeParametro(p, c, 'limiteDesbalanceamentoPct'));
   const pente = Number(valorDeParametro(p, c, 'penteModulos'));
+  const usarMoldada = valorDeParametro(p, c, 'usarCaixaMoldadaGeral');
   return {
     limiteDesbalanceamentoPct: Number.isFinite(limite) && limite >= 0 ? limite : 30,
     penteModulos: Number.isFinite(pente) && pente >= 0 ? Math.floor(pente) : 0,
+    usarCaixaMoldadaAcima125A: usarMoldada !== false,
   };
 }
 
@@ -284,7 +353,7 @@ export function calcularEquilibrioFases(p: Pick<Project, 'circuitosEletricos'>, 
   return { porFase, total, desequilibrioPct };
 }
 
-const TIPOS_COM_CIRCUITO = new Set<TipoModuloQuadro>(['1P', '2P', '3P', 'DR2P', 'DR4P']);
+const TIPOS_COM_CIRCUITO = new Set<TipoModuloQuadro>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'DR2P', 'DR4P', 'CAIXA_MOLDADA', 'GUARDA_MOTOR', 'FUSIVEL']);
 
 /** Validações de montagem com mensagem clara: trilho, pente, circuitos e equilíbrio de fases. */
 export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<ConfigMontagem> = {}): ProblemaMontagemQuadro[] {
@@ -303,6 +372,7 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
     for (const x of disp) {
       const m = porId.get(x.moduloId);
       if (!m) continue;
+      if (ehModuloDePotencia(m.tipo)) continue;
       const largura = polosOcupados(m);
       if (m.trilho !== undefined || m.slot !== undefined) {
         const capDoModulo = posicoesDoTrilhoEm(d, Number.isInteger(m.trilho) ? m.trilho! : 1);
@@ -369,6 +439,42 @@ export function validarMontagemQuadro(p: Project, c: Component, opcoes: Partial<
         mensagem: `Fases desbalanceadas: R ${pct(eq.porFase.R)}, S ${pct(eq.porFase.S)}, T ${pct(eq.porFase.T)} — desequilíbrio de ${pct(eq.desequilibrioPct)}% acima do limite de ${pct(cfg.limiteDesbalanceamentoPct)}%.`,
       });
     }
+    for (const prob of problemasDePotenciaNoQuadro(modulos, d, disp)) {
+      out.push({ codigo: prob.codigo, severidade: 'erro', mensagem: prob.mensagem, ...(prob.moduloId !== undefined ? { moduloId: prob.moduloId } : {}) });
+    }
+    const geral = modulos.find((m) => m.tipo === 'CAIXA_MOLDADA') ?? modulos.find((m) => m.tipo === 'GERAL');
+    if (geral) {
+      const tiposRamais = new Set<string>(['1P', '2P', '3P', '4P', '1P_N', 'DIN_ALTO', 'GUARDA_MOTOR']);
+      const somaRamais = modulos
+        .filter((m) => m.id !== geral.id && tiposRamais.has(m.tipo))
+        .reduce((s, m) => s + (Number.isFinite(m.corrente) ? m.corrente : 0), 0);
+      if (somaRamais > geral.corrente + 1e-9) {
+        out.push({
+          codigo: 'quadro-soma-correntes-geral',
+          severidade: 'aviso',
+          mensagem: `A soma das correntes dos disjuntores (${somaRamais} A) passa da corrente do geral "${geral.id}" (${geral.corrente} A).`,
+          moduloId: geral.id,
+        });
+      }
+    }
+    const escolhas = p.dimensionamentoEletrico?.escolhas ?? {};
+    const tabelaSecao = tabelasDoProjeto(p).correntePorSecao;
+    for (const m of modulos) {
+      if (m.circuitoId === undefined) continue;
+      const secao = escolhas[m.circuitoId]?.secaoMm2;
+      if (typeof secao !== 'number' || !Number.isFinite(secao) || secao <= 0) continue;
+      const linha = tabelaSecao.find((l) => Math.abs(l.secaoMm2 - secao) < 1e-9);
+      if (!linha) continue;
+      if (m.corrente > linha.correnteA + 1e-9) {
+        out.push({
+          codigo: 'quadro-disjuntor-acima-secao',
+          severidade: 'aviso',
+          mensagem: `O módulo "${m.id}" tem disjuntor de ${m.corrente} A acima da capacidade de ${linha.correnteA} A da seção ${secao} mm² informada para o circuito "${m.circuitoId}".`,
+          moduloId: m.id,
+          circuitoId: m.circuitoId,
+        });
+      }
+    }
   }
   return out;
 }
@@ -380,8 +486,10 @@ export interface MaterialModuloQuadro {
 }
 
 const ORDEM_TIPO: Readonly<Record<string, number>> = {
-  GERAL: 0, DR2P: 1, DR4P: 2, DPS: 3, SECCIONADOR: 4, CONTATOR: 5, RELE_IMPULSO: 6,
-  '3P': 7, '2P': 8, '1P': 9, TOMADA_DIN: 10, CEGO: 11, ESPACADOR: 12, TAMPA: 13,
+  GERAL: 0, CAIXA_MOLDADA: 1, DR2P: 2, DR4P: 3, DPS: 4, SECCIONADOR: 5, FUSIVEL: 6, CONTATOR: 7,
+  RELE_IMPULSO: 8, TEMPORIZADOR: 9, RELE_FALTA_FASE: 10, GUARDA_MOTOR: 11,
+  '4P': 12, DIN_ALTO: 13, '3P': 14, '2P': 15, '1P_N': 16, '1P': 17,
+  MEDIDOR: 18, VOLTIMETRO: 19, AMPERIMETRO: 20, SINALIZADOR: 21, TOMADA_DIN: 22, BORNE_PASSAGEM: 23, CEGO: 24, ESPACADOR: 25, TAMPA: 26,
 };
 
 /** Lista de materiais do quadro: módulos agrupados por tipo e corrente, em ordem estável. */

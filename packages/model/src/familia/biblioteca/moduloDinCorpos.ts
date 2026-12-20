@@ -6,6 +6,7 @@ import {
   type OpcoesModulosDin,
   type PosicaoAlavancaDin,
 } from './moduloDinMateriais.ts';
+import { corpoModuloPotencia } from './moduloDinPotenciaCorpos.ts';
 
 /*
  * Geometria própria dos módulos DIN do quadro de distribuição (ficha elet-modulos-visual): disjuntor 1P/2P/3P, DR 2P/4P,
@@ -369,6 +370,7 @@ function contexto(d: DisposicaoModuloQuadro, out: Corpo[], opcoes: OpcoesModulos
 export function corposDosModulosDin(disposicao: readonly DisposicaoModuloQuadro[], opcoes: OpcoesModulosDin = {}): Corpo[] {
   const saida: Corpo[] = [];
   for (const d of disposicao) {
+    if (corpoModuloPotencia(d, opcoes, saida)) continue;
     const c = contexto(d, saida, opcoes);
     const tipo = normTipo(String(d.tipo));
     switch (tipo) {
