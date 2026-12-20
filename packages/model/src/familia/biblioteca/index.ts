@@ -81,6 +81,7 @@ export { PERFIS_METALICOS };
 export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
 export { corposDosModulosDoQuadro } from './mepCorposEletrica.ts';
 export { MATERIAL_MODULO_DIN, MATERIAL_ALAVANCA_POR_COR, MATERIAL_FASE_POR_VALOR, materialDaAlavanca, materialDaFase, type CorAlavancaDin, type OpcoesModulosDin, type PosicaoAlavancaDin, type ValorFaseDin } from './moduloDinMateriais.ts';
+export { MATERIAL_MODULO_POTENCIA, materialDoSinalizador, materialDaFuncaoBorne } from './moduloDinPotenciaMateriais.ts';
 export { LUMINARIAS_EXTRAS_031, MATERIAIS_LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };

@@ -2,7 +2,10 @@ import type { CircuitoEletrico } from './circuitosEletricos.ts';
 import { totalDoCircuito } from './circuitosEletricos.ts';
 import type { Id, Project } from './types.ts';
 import type { CurvaDisjuntor, FaseModulo, ModuloQuadro, TipoModuloQuadro } from './quadroModulos.ts';
-import { calcularEquilibrioFases, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
+import { dimensoesModuloQuadro, disporModulosQuadro } from './quadroModulos.ts';
+import { calcularEquilibrioFases, configuracaoDeMontagem, dimensoesMontagemDoQuadro, polosOcupados, polosPelaTensao } from './quadroMontagem.ts';
+import { CORRENTES_CAIXA_MOLDADA, capacidadeInterrupcaoPadraoKa } from './moduloDinPotenciaDados.ts';
+import { posicaoLivreParaPotencia } from './moduloDinPotenciaMontagem.ts';
 import { tabelasDoProjeto } from './tabelasDimensionamentoPadrao.ts';
 
 /*
@@ -24,6 +27,8 @@ export interface ResumoAutoMontagem {
   faseS: number;
   faseT: number;
   trilhosUsados: number;
+  /** Quantidade de disjuntores de caixa moldada usados como geral (regra acima de 125 A). */
+  caixaMoldada: number;
 }
 
 export interface ResultadoAutoMontagem {
@@ -55,10 +60,12 @@ function circuitoEhTomadaOuMolhado(cir: CircuitoEletrico): boolean {
  * geral à esquerda, DPS, DR agrupando tomadas/áreas molhadas, reserva de 20% em blocos cegos, equilíbrio de fases
  * (R/S/T) e preenchimento dos trilhos em ordem. Devolve só a proposta; aplicar é papel do comando/interface.
  */
-export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontagem {
+export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaMoldadaAcima125A?: boolean } = {}): ResultadoAutoMontagem {
   const componente = p.elements[quadroId];
   if (componente?.kind !== 'component') throw new Error(`Quadro inexistente: ${quadroId}`);
   const d = dimensoesMontagemDoQuadro(p, componente);
+  const cfg = configuracaoDeMontagem(p, componente);
+  const usarMoldada = opcoes.usarCaixaMoldadaAcima125A ?? cfg.usarCaixaMoldadaAcima125A;
   const circuitos = Object.values(p.circuitosEletricos ?? {})
     .filter((c) => c.quadroId === quadroId)
     .sort((a, b) => a.nome.localeCompare(b.nome) || (a.id < b.id ? -1 : 1));
@@ -68,12 +75,27 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
   let seq = 0;
   const novoId = (): string => `m${++seq}`;
 
-  // Geral à esquerda: tripolar por padrão; corrente suficiente para a soma dos circuitos (mínimo 40 A, tabela comercial).
+  // Geral à esquerda: corrente total calculada = soma das correntes dos circuitos. Acima de 125 A usa disjuntor de
+  // caixa moldada (regra visível e desativável); geral trifásico com caixa moldada usa 4 polos (3 fases + neutro).
   const cargaTotal = circuitos.reduce((s, c) => s + totalDoCircuito(c), 0);
   const tensaoGeral = circuitos.find((c) => c.tensao > 0)?.tensao ?? 127;
   const ibGeral = tensaoGeral > 0 ? cargaTotal / tensaoGeral : 0;
-  const correnteGeral = [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= Math.max(ibGeral, 40) - 1e-9) ?? [...tabela].sort((a, b) => b - a)[0] ?? 63;
-  modulos.push({ id: novoId(), tipo: 'GERAL', polos: 3, corrente: correnteGeral, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' });
+  const correnteTotalCalculada = circuitos.reduce((s, c) => s + (c.tensao > 0 ? totalDoCircuito(c) / c.tensao : 0), 0);
+  const trifasico = tensaoGeral >= 300 || (circuitos.length > 0 && circuitos.every((c) => c.tensao >= 300));
+  const bifasico = circuitos.some((c) => polosPelaTensao(c.tensao) >= 2) || tensaoGeral >= 200;
+  if (usarMoldada && correnteTotalCalculada > 125) {
+    const correnteMoldada = [...CORRENTES_CAIXA_MOLDADA].find((x) => x >= Math.max(correnteTotalCalculada, 100) - 1e-9)
+      ?? CORRENTES_CAIXA_MOLDADA[CORRENTES_CAIXA_MOLDADA.length - 1] ?? 630;
+    const polosGeral = trifasico ? 4 : bifasico ? 3 : 2;
+    modulos.push({
+      id: novoId(), tipo: 'CAIXA_MOLDADA', polos: polosGeral, corrente: correnteMoldada, curva: 'C', ligado: true,
+      fase: 'R', rotulo: 'Geral', capacidadeInterrupcaoKa: capacidadeInterrupcaoPadraoKa('CAIXA_MOLDADA', correnteMoldada),
+    });
+  } else {
+    const correnteGeral = [...tabela].filter((x) => x > 0).sort((a, b) => a - b).find((x) => x >= Math.max(ibGeral, 40) - 1e-9) ?? [...tabela].sort((a, b) => b - a)[0] ?? 63;
+    const polosGeral = trifasico ? 4 : 3;
+    modulos.push({ id: novoId(), tipo: 'GERAL', polos: polosGeral, corrente: correnteGeral, curva: 'C', ligado: true, fase: 'R', rotulo: 'Geral' });
+  }
 
   // DPS de 2 polos (proteção de entrada) quando há circuitos.
   if (circuitos.length > 0) modulos.push({ id: novoId(), tipo: 'DPS', polos: 2, corrente: 20, curva: 'C', ligado: true, rotulo: 'DPS' });
@@ -131,6 +153,10 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
     return trilho <= d.trilhos && slot + polos <= d.posicoesPorTrilho;
   };
   for (const m of modulos) {
+    if (m.tipo === 'CAIXA_MOLDADA') {
+      posicionados.push({ ...m });
+      continue;
+    }
     const polos = polosOcupados(m);
     if (!cabe(polos)) {
       avisos.push(`O módulo "${m.rotulo ?? m.id}" ficou de fora: o quadro de ${d.posicoes} posições não tem mais espaço.`);
@@ -157,7 +183,19 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
   }
   if (reservaAlvo > polosReserva && polosReserva > 0) avisos.push('A reserva de 20% não coube inteira no quadro; complete com um quadro maior.');
 
-  const usadosTrilhos = new Set(posicionados.map((m) => m.trilho));
+  // Posição de potência da caixa moldada: procura lugar livre no espelho (inferior/lateral), sem sobrepor trilhos/módulos.
+  for (let i = 0; i < posicionados.length; i += 1) {
+    const m = posicionados[i]!;
+    if (m.tipo !== 'CAIXA_MOLDADA') continue;
+    const dim = dimensoesModuloQuadro(m.tipo, m.polos, m);
+    const semPotencia = posicionados.filter((x) => x.tipo !== 'CAIXA_MOLDADA');
+    const dispostos = disporModulosQuadro(semPotencia, d);
+    const ocupados = dispostos.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+    const pos = posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+    posicionados[i] = { ...m, posicaoPotenciaMm: { x: pos.x, z: pos.z } };
+    if (!pos.ok) avisos.push(`O disjuntor de caixa moldada como geral não coube no espelho (${dim.larguraMm} × ${dim.alturaMm} mm); escolha uma posição de potência ou aumente o quadro.`);
+  }
+  const usadosTrilhos = new Set(posicionados.map((m) => m.trilho).filter((t) => t !== undefined));
   const eq = calcularEquilibrioFases(p, posicionados);
   const polosReservaFinal = reservas.reduce((s, m) => s + polosOcupados(m), 0);
   const polosEquipamentos = posicionados.reduce((s, m) => s + polosOcupados(m), 0) - polosReservaFinal;
@@ -166,13 +204,14 @@ export function gerarAutoMontagem(p: Project, quadroId: Id): ResultadoAutoMontag
     disjuntores,
     drs: drs.length,
     dps: posicionados.filter((m) => m.tipo === 'DPS').length,
-    geral: posicionados.filter((m) => m.tipo === 'GERAL').length,
+    geral: posicionados.filter((m) => m.tipo === 'GERAL' || m.tipo === 'CAIXA_MOLDADA').length,
     reservas: reservas.length,
     polosUsados: polosEquipamentos,
     polosReserva: polosReservaFinal,
     posicoesLivres: Math.max(0, d.posicoes - polosEquipamentos - polosReservaFinal),
     faseR: eq.porFase.R, faseS: eq.porFase.S, faseT: eq.porFase.T,
     trilhosUsados: usadosTrilhos.size,
+    caixaMoldada: posicionados.filter((m) => m.tipo === 'CAIXA_MOLDADA').length,
   };
   return { quadroId, modulos: posicionados, resumo, avisos };
 }

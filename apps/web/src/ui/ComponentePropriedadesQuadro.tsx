@@ -6,6 +6,8 @@ import {
   MODULOS_DIN,
   TIPOS_MODULO_QUADRO_TODOS,
   colisaoDaPortaDoQuadro,
+  correntesDoTipoModulo,
+  correntePadraoDoTipo,
   parametrosDeMontagemDoQuadro,
   polosPadraoDoTipo,
   posicoesPorTrilhoDe,
@@ -63,6 +65,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
     return { ...q, trilhos: trilhosPorModulosDin(q.modulosDIN), porTrilho: posicoesPorTrilhoDe(q.modulosDIN) };
   }, [p, unica, components]);
   const modulos = unica?.modulos ?? [];
+  const correntes = correntesDoTipoModulo(tipo, corrente);
 
   if (familia.id !== ID_QUADRO_ELETRICO) return null;
   const porta = unica ? valoresDaPortaDoQuadro(p, unica) : null;
@@ -256,6 +259,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
                     const escolhido = TIPOS.find((x) => x === v) ?? '1P';
                     setTipo(escolhido);
                     setPolos(polosPadraoDoTipo(escolhido));
+                    setCorrente(correntePadraoDoTipo(escolhido));
                   }}
                 />
               )}
@@ -264,7 +268,14 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
               {(id) => <CampoNumero id={id} value={polos} decimals={0} min={1} max={4} onCommit={setPolos} />}
             </LinhaCampo>
             <LinhaCampo rotulo={t('qx_corrente')}>
-              {(id) => <CampoNumero id={id} value={corrente} decimals={1} min={0.5} max={2000} onCommit={setCorrente} />}
+              {(id) => (
+                <Lista
+                  id={id}
+                  value={String(corrente)}
+                  opcoes={correntes.map((a) => ({ valor: String(a), rotulo: `${a} A` }))}
+                  onChange={(v) => setCorrente(Number(v))}
+                />
+              )}
             </LinhaCampo>
             <LinhaCampo rotulo={t('qx_circuito')}>
               {(id) => <CampoTexto id={id} value={circuito} onCommit={setCircuito} placeholder={t('qx_circuito_nenhum')} />}

@@ -1,13 +1,18 @@
 import {
   CATALOGO_MODULOS_QUADRO,
+  dimensoesModuloQuadro,
   dimensoesMontagemDoQuadro,
+  disporModulosQuadro,
+  ehModuloDePotencia,
   gerarAutoMontagem,
   isComponent,
   normalizarPosicoesDosModulos,
   novoModuloDoCatalogo,
   ocupacaoDosModulos,
   podeColocarModulo,
+  polosDoCatalogo,
   polosOcupados,
+  posicaoLivreParaPotencia,
   primeiroSlotLivre,
   proximoIdModuloQuadro,
   type Component,
@@ -35,6 +40,40 @@ function falha(codigo: string | undefined, erro: string): ResultadoAcaoModulo<ne
   return { ok: false, erro, ...(codigo ? { codigo } : {}) };
 }
 
+type ExtraModulo = Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> & { polos?: number };
+
+function posicaoPotenciaLivreParaItem(
+  atuais: readonly ModuloQuadro[],
+  d: ReturnType<typeof dimensoesMontagemDoQuadro>,
+  item: (typeof CATALOGO_MODULOS_QUADRO)[number],
+  extra: ExtraModulo,
+): { x: number; z: number; ok: boolean } {
+  const polos = polosDoCatalogo(item, extra.polos);
+  const corrente = extra.corrente ?? item.correntePadrao;
+  const fusivel = extra.fusivel ?? item.fusivelPadrao;
+  const dim = dimensoesModuloQuadro(item.tipo, polos, {
+    corrente,
+    ...(fusivel !== undefined ? { fusivel } : {}),
+    ...(extra.tamanhoCarcaca !== undefined ? { tamanhoCarcaca: extra.tamanhoCarcaca } : {}),
+    ...(extra.dimensoesPotenciaMm !== undefined ? { dimensoesPotenciaMm: extra.dimensoesPotenciaMm } : {}),
+  });
+  const disp = disporModulosQuadro(atuais, d);
+  const ocupados = disp.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+  return posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+}
+
+function posicaoPotenciaLivreParaModulo(
+  atuais: readonly ModuloQuadro[],
+  d: ReturnType<typeof dimensoesMontagemDoQuadro>,
+  modulo: ModuloQuadro,
+  ignorarId?: Id,
+): { x: number; z: number; ok: boolean } {
+  const dim = dimensoesModuloQuadro(modulo.tipo, modulo.polos, modulo);
+  const disp = disporModulosQuadro(atuais.filter((m) => m.id !== ignorarId), d);
+  const ocupados = disp.map((x) => ({ x: x.xInicioMm, z: x.zCentroMm - x.alturaMm / 2, largura: x.larguraMm, altura: x.alturaMm }));
+  return posicaoLivreParaPotencia(d, dim.larguraMm, dim.alturaMm, ocupados);
+}
+
 /** Insere um item do catálogo no trilho/slot com encaixe por polo; recusa colisão ou estouro sem alterar nada. */
 export function inserirModuloDoCatalogo(
   store: ProjectStore,
@@ -42,7 +81,7 @@ export function inserirModuloDoCatalogo(
   catalogoId: string,
   trilho: number,
   slot: number,
-  extra: Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> = {},
+  extra: ExtraModulo = {},
 ): ResultadoAcaoModulo<ModuloQuadro> {
   try {
     const c = quadroDe(store, quadroId);
@@ -50,9 +89,38 @@ export function inserirModuloDoCatalogo(
     if (!item) return falha('catalogo', `Item de catálogo desconhecido: ${catalogoId}`);
     const atuais = c.modulos ?? [];
     const d = dimensoesMontagemDoQuadro(store.project, c);
-    const check = podeColocarModulo(atuais, { tipo: item.tipo, polos: item.polos, trilho, slot }, d);
-    if (!check.ok) return falha(check.codigo, check.mensagem);
-    const modulo = novoModuloDoCatalogo(catalogoId, proximoIdModuloQuadro(atuais), { ...extra, trilho, slot });
+    const ehPot = ehModuloDePotencia(item.tipo);
+    const polos = polosDoCatalogo(item, extra.polos);
+    const extraFinal: ExtraModulo = { ...extra };
+    let posAutoForaDoEspelho = false;
+    if (ehPot && !extraFinal.posicaoPotenciaMm) {
+      const pos = posicaoPotenciaLivreParaItem(atuais, d, item, extraFinal);
+      extraFinal.posicaoPotenciaMm = { x: pos.x, z: pos.z };
+      posAutoForaDoEspelho = !pos.ok;
+    }
+    const corrente = extraFinal.corrente ?? item.correntePadrao;
+    const fusivel = extraFinal.fusivel ?? item.fusivelPadrao;
+    const check = podeColocarModulo(
+      atuais,
+      {
+        tipo: item.tipo,
+        polos,
+        trilho: ehPot ? 1 : trilho,
+        slot: ehPot ? 0 : slot,
+        corrente,
+        ...(fusivel !== undefined ? { fusivel } : {}),
+        ...(extraFinal.tamanhoCarcaca !== undefined ? { tamanhoCarcaca: extraFinal.tamanhoCarcaca } : {}),
+        ...(extraFinal.dimensoesPotenciaMm !== undefined ? { dimensoesPotenciaMm: extraFinal.dimensoesPotenciaMm } : {}),
+        ...(extraFinal.posicaoPotenciaMm !== undefined ? { posicaoPotenciaMm: extraFinal.posicaoPotenciaMm } : {}),
+      },
+      d,
+    );
+    if (!check.ok && !(ehPot && posAutoForaDoEspelho)) return falha(check.codigo, check.mensagem);
+    const modulo = novoModuloDoCatalogo(
+      catalogoId,
+      proximoIdModuloQuadro(atuais),
+      ehPot ? extraFinal : { ...extraFinal, trilho, slot },
+    );
     store.exec({ type: 'addModuloQuadro', quadroId, modulo });
     return { ok: true, valor: modulo };
   } catch (e) {
@@ -65,7 +133,7 @@ export function inserirModuloNoPrimeiroLivre(
   store: ProjectStore,
   quadroId: Id,
   catalogoId: string,
-  extra: Partial<Omit<ModuloQuadro, 'id' | 'tipo' | 'polos' | 'trilho' | 'slot'>> = {},
+  extra: ExtraModulo = {},
 ): ResultadoAcaoModulo<ModuloQuadro> {
   try {
     const c = quadroDe(store, quadroId);
@@ -73,6 +141,11 @@ export function inserirModuloNoPrimeiroLivre(
     if (!item) return falha('catalogo', `Item de catálogo desconhecido: ${catalogoId}`);
     const atuais = c.modulos ?? [];
     const d = dimensoesMontagemDoQuadro(store.project, c);
+    if (ehModuloDePotencia(item.tipo)) {
+      if (extra.posicaoPotenciaMm) return inserirModuloDoCatalogo(store, quadroId, catalogoId, 1, 0, extra);
+      const pos = posicaoPotenciaLivreParaItem(atuais, d, item, extra);
+      return inserirModuloDoCatalogo(store, quadroId, catalogoId, 1, 0, pos.ok ? { ...extra, posicaoPotenciaMm: { x: pos.x, z: pos.z } } : extra);
+    }
     const livre = primeiroSlotLivre(atuais, item.tipo, item.polos, d);
     if (!livre) return falha('quadro-cheio', 'Não há posição livre no quadro para este módulo.');
     return inserirModuloDoCatalogo(store, quadroId, catalogoId, livre.trilho, livre.slot, extra);
@@ -88,8 +161,9 @@ export function moverModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId:
     const atuais = c.modulos ?? [];
     const alvo = atuais.find((m) => m.id === moduloId);
     if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
+    if (ehModuloDePotencia(alvo.tipo)) return { ok: false, codigo: 'quadro-potencia-posicao', mensagem: 'A caixa moldada ocupa posição de potência no espelho; edite a posição x/z do módulo.' };
     const d = dimensoesMontagemDoQuadro(store.project, c);
-    const check = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho, slot }, d, alvo.id);
+    const check = podeColocarModulo(atuais, { tipo: alvo.tipo, polos: alvo.polos, trilho, slot, ...(alvo.fusivel !== undefined ? { fusivel: alvo.fusivel } : {}) }, d, alvo.id);
     if (!check.ok) return check;
     const explicitos = normalizarPosicoesDosModulos(atuais, d);
     const novos = explicitos.map((m) => (m.id === moduloId ? { ...m, trilho, slot } : m));
@@ -109,6 +183,22 @@ export function atualizarModuloDoQuadro(store: ProjectStore, quadroId: Id, modul
     if (!alvo) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
     const novo: ModuloQuadro = { ...alvo, ...patch, id: alvo.id };
     const d = dimensoesMontagemDoQuadro(store.project, c);
+    if (ehModuloDePotencia(novo.tipo)) {
+      const mexePotencia = patch.tipo !== undefined || patch.polos !== undefined || patch.corrente !== undefined
+        || patch.fusivel !== undefined || patch.tamanhoCarcaca !== undefined || patch.dimensoesPotenciaMm !== undefined || patch.posicaoPotenciaMm !== undefined;
+      if (mexePotencia) {
+        const check = podeColocarModulo(atuais, {
+          tipo: novo.tipo, polos: novo.polos, trilho: 1, slot: 0, corrente: novo.corrente,
+          ...(novo.fusivel !== undefined ? { fusivel: novo.fusivel } : {}),
+          ...(novo.tamanhoCarcaca !== undefined ? { tamanhoCarcaca: novo.tamanhoCarcaca } : {}),
+          ...(novo.dimensoesPotenciaMm !== undefined ? { dimensoesPotenciaMm: novo.dimensoesPotenciaMm } : {}),
+          ...(novo.posicaoPotenciaMm !== undefined ? { posicaoPotenciaMm: novo.posicaoPotenciaMm } : {}),
+        }, d, alvo.id);
+        if (!check.ok) return check;
+      }
+      store.exec({ type: 'updateModuloQuadro', quadroId, moduloId, patch });
+      return { ok: true };
+    }
     const temPosicao = alvo.trilho !== undefined && alvo.slot !== undefined;
     if (temPosicao && (patch.tipo !== undefined || patch.polos !== undefined)) {
       const check = podeColocarModulo(atuais, { tipo: novo.tipo, polos: novo.polos, trilho: alvo.trilho!, slot: alvo.slot! }, d, alvo.id);
@@ -140,6 +230,16 @@ export function duplicarModuloDoQuadro(store: ProjectStore, quadroId: Id, modulo
     const origem = atuais.find((m) => m.id === moduloId);
     if (!origem) return falha('inexistente', `Módulo inexistente no quadro: ${moduloId}`);
     const d = dimensoesMontagemDoQuadro(store.project, c);
+    if (ehModuloDePotencia(origem.tipo)) {
+      const pos = posicaoPotenciaLivreParaModulo(atuais, d, origem);
+      const copiaPot: ModuloQuadro = {
+        ...structuredClone(origem),
+        id: proximoIdModuloQuadro(atuais),
+        ...(pos.ok ? { posicaoPotenciaMm: { x: pos.x, z: pos.z } } : {}),
+      };
+      store.exec({ type: 'addModuloQuadro', quadroId, modulo: copiaPot });
+      return { ok: true, valor: copiaPot };
+    }
     const largura = polosOcupados(origem);
     const ocupacao = ocupacaoDosModulos(atuais, d);
     const pos = ocupacao.get(origem.id);
@@ -174,6 +274,16 @@ export function apagarModuloDoQuadro(store: ProjectStore, quadroId: Id, moduloId
     if (!(c.modulos ?? []).some((m) => m.id === moduloId)) return { ok: false, codigo: 'inexistente', mensagem: `Módulo inexistente no quadro: ${moduloId}` };
     store.exec({ type: 'removeModuloQuadro', quadroId, moduloId });
     return { ok: true };
+  } catch (e) {
+    return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Move a caixa moldada para uma posição de potência (x, z em mm do espelho); valida caber e não sobrepor. */
+export function moverModuloPotencia(store: ProjectStore, quadroId: Id, moduloId: Id, x: number, z: number): ResultadoPosicaoModulo {
+  try {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return { ok: false, codigo: 'quadro-potencia-posicao', mensagem: 'A posição de potência precisa de x e z numéricos (mm).' };
+    return atualizarModuloDoQuadro(store, quadroId, moduloId, { posicaoPotenciaMm: { x, z } });
   } catch (e) {
     return { ok: false, codigo: 'erro', mensagem: e instanceof Error ? e.message : String(e) };
   }

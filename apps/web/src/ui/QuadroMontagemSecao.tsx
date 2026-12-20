@@ -1,11 +1,23 @@
+/* eslint-disable max-lines -- painel de montagem com catálogo, campos dos módulos novos e auto-montagem em coesão. */
 import { useMemo, useState, type DragEvent, type ReactElement } from 'react';
 import {
   CATALOGO_MODULOS_QUADRO,
+  CORES_SINALIZADOR,
+  DIMENSOES_CAIXA_MOLDADA_MM,
+  FORMATOS_FUSIVEL,
+  FUNCOES_BORNE,
+  TAMANHOS_CARCACA,
   TIPOS_MODULO_QUADRO_TODOS,
+  capacidadeInterrupcaoPadraoKa,
+  correntesDoTipoModulo,
+  correntePadraoDoTipo,
   dimensoesMontagemDoQuadro,
+  ehModuloDePotencia,
   materiaisDoQuadro,
   ocupacaoDosModulos,
   polosPadraoDoTipo,
+  tamanhoCarcacaPorCorrente,
+  tipoAceitaCapacidadeInterrupcao,
   validarMontagemQuadro,
   type Component,
   type ModuloQuadro,
@@ -28,6 +40,7 @@ import {
   preverAutoMontagem,
 } from './quadroMontagemAcoes.ts';
 import { QuadroMontagemVista, TIPO_DRAG_CATALOGO } from './QuadroMontagemVista.tsx';
+import { aplicarValorDeParametro } from './componentPropAcoes.ts';
 
 /*
  * Seção "Montagem" do quadro de distribuição: vista frontal 2D com catálogo de arrastar, edição do módulo com
@@ -54,6 +67,13 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
   const problemas = useMemo(() => (unica ? validarMontagemQuadro(p, unica) : []), [p, unica]);
   const materiais = useMemo(() => materiaisDoQuadro(modulos), [modulos]);
   const selecionado = (selecionadoId ? modulos.find((m) => m.id === selecionadoId) : undefined) ?? modulos[0];
+  const usarCaixaMoldada = useMemo(() => {
+    if (!unica) return true;
+    const familia = p.componentFamilies?.[unica.familyId];
+    const tipoFam = familia?.tipos.find((x) => x.id === (unica.typeId ?? familia.tipoPadrao));
+    const bruto = unica.values?.usarCaixaMoldadaGeral ?? tipoFam?.valores?.usarCaixaMoldadaGeral ?? familia?.parametros.find((x) => x.id === 'usarCaixaMoldadaGeral')?.padrao;
+    return bruto !== false;
+  }, [p, unica]);
 
   const rotuloTipo = (m: TipoModuloQuadro): string => t(`qx_tipo_${m}` as keyof Dict);
 
@@ -118,11 +138,23 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
 
   const moverSelecionado = (delta: number): void => {
     if (!unica || !selecionado) return;
+    if (ehModuloDePotencia(selecionado.tipo)) {
+      const atual = selecionado.posicaoPotenciaMm ?? { x: 0, z: 0 };
+      editarSelecionado({ posicaoPotenciaMm: { x: Math.max(0, atual.x + delta * 10), z: atual.z } });
+      return;
+    }
     const d = dimensoesMontagemDoQuadro(p, unica);
     const pos = ocupacaoDosModulos(modulos, d).get(selecionado.id);
     if (!pos) return;
     const r = moverModuloDoQuadro(editor.store, unica.id, selecionado.id, pos.trilho, Math.max(0, pos.slot + delta));
     if (!r.ok) mostrarErro(r.mensagem);
+    else setErro(null);
+  };
+
+  const alternarRegraCaixaMoldada = (v: boolean): void => {
+    if (!unica) return;
+    const r = aplicarValorDeParametro(editor.store, [unica.id], 'usarCaixaMoldadaGeral', v);
+    if (!r.ok) mostrarErro(r.erro);
     else setErro(null);
   };
 
@@ -182,7 +214,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
                   e.dataTransfer?.setData('text/plain', item.id);
                 }}
               >
-                <Botao variante="small" onClick={() => inserirCatalogoPorClique(item.id)}>{rotuloCatalogo(item.id)}</Botao>
+                <Botao variante="small" icone={item.icone} onClick={() => inserirCatalogoPorClique(item.id)}>{rotuloCatalogo(item.id)}</Botao>
               </span>
             ))}
           </div>
@@ -197,17 +229,114 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
                     opcoes={TIPOS.map((tipoOpcao) => ({ valor: tipoOpcao, rotulo: rotuloTipo(tipoOpcao) }))}
                     onChange={(v) => {
                       const escolhido = TIPOS.find((x) => x === v) ?? '1P';
-                      editarSelecionado({ tipo: escolhido, polos: polosPadraoDoTipo(escolhido) });
+                      const correnteNova = correntePadraoDoTipo(escolhido);
+                      editarSelecionado({
+                        tipo: escolhido,
+                        polos: polosPadraoDoTipo(escolhido),
+                        corrente: correnteNova,
+                        ...(tipoAceitaCapacidadeInterrupcao(escolhido) ? { capacidadeInterrupcaoKa: capacidadeInterrupcaoPadraoKa(escolhido, correnteNova) } : {}),
+                        ...(escolhido === 'SINALIZADOR' ? { cor: 'verde' } : {}),
+                        ...(escolhido === 'BORNE_PASSAGEM' ? { cor: 'fase' } : {}),
+                        ...(escolhido === 'FUSIVEL' ? { fusivel: '10x38' as const } : {}),
+                      });
                     }}
                   />
                 )}
               </LinhaCampo>
               <LinhaCampo rotulo={t('qx_polos')}>
-                {(idCampo) => <CampoNumero id={idCampo} value={selecionado.polos} decimals={0} min={1} max={4} onCommit={(v) => editarSelecionado({ polos: v })} />}
+                {(idCampo) => <CampoNumero id={idCampo} value={selecionado.polos} decimals={0} min={1} max={6} onCommit={(v) => editarSelecionado({ polos: v })} />}
               </LinhaCampo>
               <LinhaCampo rotulo={t('qx_corrente')}>
-                {(idCampo) => <CampoNumero id={idCampo} value={selecionado.corrente} decimals={1} min={0.5} max={2000} onCommit={(v) => editarSelecionado({ corrente: v })} />}
+                {(idCampo) => (
+                  <Lista
+                    id={idCampo}
+                    value={String(selecionado.corrente)}
+                    opcoes={correntesDoTipoModulo(selecionado.tipo, selecionado.corrente).map((a) => ({ valor: String(a), rotulo: `${a} A` }))}
+                    onChange={(v) => editarSelecionado({ corrente: Number(v) })}
+                  />
+                )}
               </LinhaCampo>
+              {tipoAceitaCapacidadeInterrupcao(selecionado.tipo) && (
+                <LinhaCampo rotulo={t('qx_capacidade_interrupcao')} unidade="kA">
+                  {(idCampo) => (
+                    <CampoNumero
+                      id={idCampo}
+                      value={selecionado.capacidadeInterrupcaoKa ?? capacidadeInterrupcaoPadraoKa(selecionado.tipo, selecionado.corrente)}
+                      decimals={1}
+                      min={0.5}
+                      max={500}
+                      onCommit={(v) => editarSelecionado({ capacidadeInterrupcaoKa: v })}
+                    />
+                  )}
+                </LinhaCampo>
+              )}
+              {selecionado.tipo === 'FUSIVEL' && (
+                <LinhaCampo rotulo={t('qx_fusivel')}>
+                  {(idCampo) => (
+                    <Lista
+                      id={idCampo}
+                      value={selecionado.fusivel ?? '10x38'}
+                      opcoes={FORMATOS_FUSIVEL.map((f) => ({ valor: f, rotulo: t(f === '10x38' ? 'qx_fusivel_10x38' : 'qx_fusivel_14x51') }))}
+                      onChange={(v) => editarSelecionado({ fusivel: v === '14x51' ? '14x51' : '10x38' })}
+                    />
+                  )}
+                </LinhaCampo>
+              )}
+              {(selecionado.tipo === 'SINALIZADOR' || selecionado.tipo === 'BORNE_PASSAGEM') && (
+                <LinhaCampo rotulo={selecionado.tipo === 'SINALIZADOR' ? t('qx_cor') : t('qx_funcao_borne')}>
+                  {(idCampo) => {
+                    const opcoes = selecionado.tipo === 'SINALIZADOR'
+                      ? CORES_SINALIZADOR.map((c) => ({ valor: c, rotulo: t(`qx_cor_${c}` as keyof Dict) }))
+                      : FUNCOES_BORNE.map((f) => ({ valor: f, rotulo: t(`qx_funcao_${f}` as keyof Dict) }));
+                    const atual = selecionado.cor ?? (selecionado.tipo === 'SINALIZADOR' ? 'verde' : 'fase');
+                    return <Lista id={idCampo} value={atual} opcoes={opcoes} onChange={(v) => editarSelecionado({ cor: v })} />;
+                  }}
+                </LinhaCampo>
+              )}
+              {selecionado.tipo === 'CAIXA_MOLDADA' && (() => {
+                const tamanho = selecionado.tamanhoCarcaca ?? tamanhoCarcacaPorCorrente(selecionado.corrente);
+                const base = DIMENSOES_CAIXA_MOLDADA_MM[tamanho];
+                const larg = selecionado.dimensoesPotenciaMm?.larguraMm ?? base.larguraMm;
+                const alt = selecionado.dimensoesPotenciaMm?.alturaMm ?? base.alturaMm;
+                const prof = selecionado.dimensoesPotenciaMm?.profundidadeMm ?? base.profundidadeMm;
+                const atualX = selecionado.posicaoPotenciaMm?.x ?? 0;
+                const atualZ = selecionado.posicaoPotenciaMm?.z ?? 0;
+                return (
+                  <>
+                    <LinhaCampo rotulo={t('qx_tamanho_carcaca')}>
+                      {(idCampo) => (
+                        <Lista
+                          id={idCampo}
+                          value={tamanho}
+                          opcoes={TAMANHOS_CARCACA.map((c) => ({ valor: c, rotulo: t(`qx_carcaca_${c}` as keyof Dict) }))}
+                          onChange={(v) => {
+                            const novo = v === 'pequena' || v === 'media' || v === 'grande' ? v : 'pequena';
+                            editarSelecionado({ tamanhoCarcaca: novo, dimensoesPotenciaMm: undefined });
+                          }}
+                        />
+                      )}
+                    </LinhaCampo>
+                    <div className="qp-resumo">{t('qx_dimensoes_potencia')}</div>
+                    <LinhaCampo rotulo={t('qx_largura_mm')} unidade="mm">
+                      {(idCampo) => <CampoNumero id={idCampo} value={larg} decimals={1} min={10} max={2000} onCommit={(v) => editarSelecionado({ dimensoesPotenciaMm: { ...selecionado.dimensoesPotenciaMm, larguraMm: v } })} />}
+                    </LinhaCampo>
+                    <LinhaCampo rotulo={t('qx_altura_mm')} unidade="mm">
+                      {(idCampo) => <CampoNumero id={idCampo} value={alt} decimals={1} min={10} max={2000} onCommit={(v) => editarSelecionado({ dimensoesPotenciaMm: { ...selecionado.dimensoesPotenciaMm, alturaMm: v } })} />}
+                    </LinhaCampo>
+                    <LinhaCampo rotulo={t('qx_profundidade_mm')} unidade="mm">
+                      {(idCampo) => <CampoNumero id={idCampo} value={prof} decimals={1} min={10} max={2000} onCommit={(v) => editarSelecionado({ dimensoesPotenciaMm: { ...selecionado.dimensoesPotenciaMm, profundidadeMm: v } })} />}
+                    </LinhaCampo>
+                    <div className="qp-resumo">{t('qx_posicao_potencia')}</div>
+                    <LinhaCampo rotulo={t('qx_pos_x')} unidade="mm">
+                      {(idCampo) => <CampoNumero id={idCampo} value={atualX} decimals={1} min={0} max={100000} onCommit={(v) => editarSelecionado({ posicaoPotenciaMm: { x: v, z: atualZ } })} />}
+                    </LinhaCampo>
+                    <LinhaCampo rotulo={t('qx_pos_z')} unidade="mm">
+                      {(idCampo) => <CampoNumero id={idCampo} value={atualZ} decimals={1} min={0} max={100000} onCommit={(v) => editarSelecionado({ posicaoPotenciaMm: { x: atualX, z: v } })} />}
+                    </LinhaCampo>
+                    <Dica>{t('qx_potencia_dica')}</Dica>
+                  </>
+                );
+              })()}
               <LinhaCampo rotulo={t('qx_curva')}>
                 {(idCampo) => (
                   <Lista
@@ -270,6 +399,11 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
             </div>
           )}
           <div className="qp-resumo">{t('qx_auto_montagem')}</div>
+          <LinhaCampo rotulo={t('qx_regra_caixa_moldada')}>
+            {(idCampo) => (
+              <Alternar id={idCampo} checked={usarCaixaMoldada} ariaLabel={t('qx_regra_caixa_moldada')} onChange={alternarRegraCaixaMoldada} />
+            )}
+          </LinhaCampo>
           <div className="qp-acoes">
             <Botao variante="secondary" onClick={preverAuto}>{t('qx_auto_prever')}</Botao>
             {previa && <Botao variante="primary" onClick={aplicarAuto}>{t('qx_auto_aplicar')}</Botao>}
@@ -281,6 +415,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
                 dps: previa.resumo.dps, geral: previa.resumo.geral, reservas: previa.resumo.reservas, livres: previa.resumo.posicoesLivres,
               })}</div>
               <div className="qp-resumo">{t('qx_auto_fases', { r: previa.resumo.faseR, s: previa.resumo.faseS, t: previa.resumo.faseT })}</div>
+              {previa.resumo.caixaMoldada > 0 && <div className="qp-resumo">{t('qx_auto_caixa_moldada', { n: previa.resumo.caixaMoldada })}</div>}
               {previa.modulos.length === 0 && <Dica>{t('qx_auto_sem_circuitos')}</Dica>}
               {previa.avisos.map((a, i) => <Aviso key={i} nivel="aviso">{a}</Aviso>)}
             </div>
@@ -297,7 +432,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
           ) : (
             <ul className="qp-lista">
               {materiais.map((l) => (
-                <li className="qp-item" key={`${l.tipo}-${l.corrente}`}>
+                <li className="qp-item qp-material" key={`${l.tipo}-${l.corrente}`}>
                   <span className="qp-item-nome">{t('qx_material_linha', { quantidade: l.quantidade, tipo: rotuloTipo(l.tipo), corrente: l.corrente })}</span>
                 </li>
               ))}

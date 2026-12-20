@@ -48,6 +48,8 @@ const PARAM_LADO_ESPELHO: Parametro = {
 const PARAM_LIMITE_DESBALANCEAMENTO: Parametro = { id: 'limiteDesbalanceamentoPct', nome: 'Limite de desequilíbrio entre fases (%), CONFERIR', tipo: 'numero', escopo: 'instancia', padrao: 30, min: 0, max: 100, passo: 1, grupo: 'Montagem' };
 /** Quantidade de módulos cobertos pelo barramento pente em cada trilho; 0 = acompanha a capacidade do trilho. */
 const PARAM_PENTE_MODULOS: Parametro = { id: 'penteModulos', nome: 'Módulos cobertos pelo barramento pente (0 = trilho inteiro), CONFERIR', tipo: 'inteiro', escopo: 'instancia', padrao: 0, min: 0, max: 54, passo: 1, grupo: 'Montagem' };
+/** Regra da auto-montagem: acima de 125 A usa disjuntor de caixa moldada como geral (ligado por padrão, desativável). */
+const PARAM_USAR_CAIXA_MOLDADA_GERAL: Parametro = { id: 'usarCaixaMoldadaGeral', nome: 'Usar disjuntor de caixa moldada como geral acima de 125 A', tipo: 'booleano', escopo: 'instancia', padrao: true, grupo: 'Montagem' };
 const PARAM_ALAVANCA_COR: Parametro = {
   id: 'alavancaCor', nome: 'Cor da alavanca dos disjuntores', tipo: 'enum', escopo: 'instancia', padrao: 'vermelho', grupo: 'Módulos',
   opcoes: [{ valor: 'vermelho', rotulo: 'Vermelho' }, { valor: 'preto', rotulo: 'Preto' }, { valor: 'cinza', rotulo: 'Cinza' }],
@@ -84,7 +86,7 @@ export const FAMILIA_QUADRO_ELETRICO: Familia = familiaEletrica({
   descricao: 'Quadro de distribuição genérico de chapa branca fosca: moldura inteira com a porta fechada e em aro com a porta aberta, porta articulada na dobradiça (ângulo 0 a 120°) em tiras horizontais por fileira de módulos (ou transparente de fumê), dobradiças visíveis e fecho embutido; knockouts em relevo no topo, fundo e laterais visíveis também com a porta fechada; espelho interno articulado (0 a 100°, dobradiça lateral ou superior) com recortes de módulo; interior com fundo, trilhos, barramentos, disjuntores DIN e fiação. Largura, altura, profundidade e número de posições de disjuntor são EDITÁVEIS e genéricos (CONFERIR), não de fabricante. Doze entradas de eletroduto (uma por posição de disjuntor, seis em cima e seis embaixo) no DN do tipo (20, 25 ou 32). Aceita montagem embutir ou sobrepor e número de módulos DIN (4 a 54). O interior só é construído com a porta aberta (anguloPorta > 0) ou com mostrarInterior.',
   hospedagem: 'parede',
   parametros: [
-    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS,
+    PARAM_DN, PARAM_MONTAGEM, PARAM_MODULOS_DIN, PARAM_MOSTRAR_INTERIOR, PARAM_ANGULO_PORTA, PARAM_LADO_DOBRADICA, PARAM_PORTA_TRANSPARENTE, PARAM_ANGULO_ESPELHO, PARAM_LADO_ESPELHO, PARAM_LIMITE_DESBALANCEAMENTO, PARAM_PENTE_MODULOS, PARAM_USAR_CAIXA_MOLDADA_GERAL,
     PARAM_ALAVANCA_COR, PARAM_ALAVANCA_POSICAO, PARAM_DPS_FALHA, PARAM_FASE,
     dimensao('L', 'Largura, CONFERIR', 400), dimensao('A', 'Altura, CONFERIR', 500), dimensao('P', 'Profundidade, CONFERIR', 120), PARAM_POSICOES,
     derivado('e', 'Espessura da chapa, CONFERIR', ESPESSURA_CAIXA),

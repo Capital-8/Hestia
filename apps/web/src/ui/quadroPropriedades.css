@@ -79,3 +79,31 @@
 .qp-cat-item .btn { cursor: grab; }
 .qp-edit { border: 1px solid var(--line); border-radius: var(--r, 3px); padding: 6px; margin: 4px 0 8px; background: var(--panel); }
 .qp-previa { border-left: 3px solid var(--accent); padding: 4px 6px; margin: 4px 0 8px; background: var(--sheet); }
+/* Módulos ampliados do catálogo (ficha elet-disjuntores-potencia): símbolos 2D por tipo, só tokens do tema. */
+.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-corpo { fill: color-mix(in srgb, var(--fg) 70%, var(--sheet)); }
+.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-ccb-alavanca { fill: var(--fg); }
+.qm-modulo.qm-tipo-CAIXA_MOLDADA .qm-etiqueta { fill: var(--sheet); }
+.qm-modulo.qm-tipo-GUARDA_MOTOR .qm-corpo,
+.qm-modulo.qm-tipo-MEDIDOR .qm-corpo,
+.qm-modulo.qm-tipo-TEMPORIZADOR .qm-corpo,
+.qm-modulo.qm-tipo-SINALIZADOR .qm-corpo,
+.qm-modulo.qm-tipo-RELE_FALTA_FASE .qm-corpo,
+.qm-modulo.qm-tipo-BORNE_PASSAGEM .qm-corpo { fill: color-mix(in srgb, var(--line) 30%, var(--sheet)); }
+.qm-modulo.qm-tipo-FUSIVEL .qm-corpo { fill: color-mix(in srgb, var(--line) 45%, var(--sheet)); }
+.qm-modulo.qm-tipo-VOLTIMETRO .qm-corpo,
+.qm-modulo.qm-tipo-AMPERIMETRO .qm-corpo { fill: color-mix(in srgb, var(--fg) 55%, var(--sheet)); }
+.qm-modulo.qm-tipo-4P .qm-corpo,
+.qm-modulo.qm-tipo-1P_N .qm-corpo,
+.qm-modulo.qm-tipo-DIN_ALTO .qm-corpo { fill: var(--sheet); }
+.qm-knob { fill: var(--fg); stroke: var(--sheet); stroke-width: 0.6; }
+.qm-fusivel { fill: var(--sheet); stroke: var(--fg-soft); stroke-width: 0.8; }
+.qm-lcd { fill: var(--fg); stroke: var(--accent); stroke-width: 0.6; }
+.qm-lente { stroke: var(--line-strong); stroke-width: 0.6; }
+.qm-lente.qm-cor-verde, .qm-led { fill: var(--ok); }
+.qm-lente.qm-cor-amarelo, .qm-led-3 { fill: var(--warn); }
+.qm-lente.qm-cor-vermelho, .qm-led-2 { fill: var(--danger); }
+.qm-borne-canal { stroke: var(--line-strong); stroke-width: 0.6; }
+.qm-borne-canal.qm-cor-fase { fill: var(--danger); }
+.qm-borne-canal.qm-cor-neutro { fill: var(--accent); }
+.qm-borne-canal.qm-cor-terra { fill: var(--ok); }
+.qm-borne-canal.qm-cor-comando { fill: var(--warn); }

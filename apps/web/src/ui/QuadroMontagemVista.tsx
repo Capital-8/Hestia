@@ -94,6 +94,7 @@ export function QuadroMontagemVista({ projeto, componente, selecionadoId = null,
         const largAlav = Math.max(4, d.larguraMm - 6);
         const top = r.y;
         const tall = r.height;
+        const custom = ['CAIXA_MOLDADA', 'GUARDA_MOTOR', 'FUSIVEL', 'MEDIDOR', 'TEMPORIZADOR', 'SINALIZADOR', 'VOLTIMETRO', 'AMPERIMETRO', 'RELE_FALTA_FASE', 'BORNE_PASSAGEM'].includes(m.tipo);
         return (
           <g
             key={m.id}
@@ -104,6 +105,7 @@ export function QuadroMontagemVista({ projeto, componente, selecionadoId = null,
             data-curva={d.curva}
             data-ligado={d.ligado ? 'true' : 'false'}
             data-fase={d.fase ?? ''}
+            data-cor={m.cor ?? ''}
             {...ARRASTO_SVG}
             onDragStart={(e) => {
               e.dataTransfer?.setData(TIPO_DRAG_MODULO, m.id);
@@ -113,10 +115,43 @@ export function QuadroMontagemVista({ projeto, componente, selecionadoId = null,
           >
             <title>{`${etiqueta || m.id} · ${m.tipo} · ${m.corrente} A · ${d.curva}`}</title>
             <rect className="qm-corpo" x={r.x + 0.5} y={r.y + 0.5} width={Math.max(1, r.width - 1)} height={Math.max(1, r.height - 1)} rx="2" />
-            <rect className="qm-alavanca" x={r.x + (r.width - largAlav) / 2} y={top + tall * 0.30} width={largAlav} height={tall * 0.14} rx="1.5" />
-            <rect className="qm-etiqueta" x={r.x + 2} y={top + tall * 0.54} width={Math.max(1, r.width - 4)} height={tall * 0.16} rx="1" />
+            {!custom && <rect className="qm-alavanca" x={r.x + (r.width - largAlav) / 2} y={top + tall * 0.30} width={largAlav} height={tall * 0.14} rx="1.5" />}
+            {m.tipo === 'CAIXA_MOLDADA' && (
+              <>
+                <rect className="qm-alavanca qm-ccb-alavanca" x={r.x + r.width * 0.33} y={top + tall * 0.39} width={Math.max(4, r.width * 0.34)} height={tall * 0.18} rx="1.5" />
+                <circle className="qm-teste" cx={r.x + r.width * 0.78} cy={top + tall * 0.68} r="2.5" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.2} cy={top + 4} r="1.8" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.5} cy={top + 4} r="1.8" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.8} cy={top + 4} r="1.8" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.2} cy={top + tall - 4} r="1.8" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.5} cy={top + tall - 4} r="1.8" />
+                <circle className="qm-borne" cx={r.x + r.width * 0.8} cy={top + tall - 4} r="1.8" />
+              </>
+            )}
+            {m.tipo === 'GUARDA_MOTOR' && (
+              <>
+                <circle className="qm-knob" cx={r.x + r.width / 2} cy={top + tall * 0.48} r={Math.max(3, Math.min(r.width * 0.22, tall * 0.14))} />
+                <circle className="qm-teste" cx={r.x + r.width * 0.3} cy={top + tall * 0.78} r="2" />
+                <circle className="qm-led" cx={r.x + r.width * 0.7} cy={top + tall * 0.78} r="2" />
+              </>
+            )}
+            {m.tipo === 'FUSIVEL' && <rect className="qm-fusivel" x={r.x + r.width * 0.3} y={top + tall * 0.24} width={Math.max(2, r.width * 0.4)} height={tall * 0.46} rx="1" />}
+            {(m.tipo === 'MEDIDOR' || m.tipo === 'VOLTIMETRO' || m.tipo === 'AMPERIMETRO') && (
+              <rect className="qm-lcd" x={r.x + r.width * 0.14} y={top + tall * 0.24} width={Math.max(3, r.width * 0.72)} height={tall * 0.26} rx="1" />
+            )}
+            {m.tipo === 'TEMPORIZADOR' && <circle className="qm-knob" cx={r.x + r.width / 2} cy={top + tall * 0.48} r={Math.max(3, r.width * 0.24)} />}
+            {m.tipo === 'SINALIZADOR' && <circle className={`qm-lente qm-cor-${m.cor ?? 'verde'}`} cx={r.x + r.width / 2} cy={top + tall * 0.48} r={Math.max(3, r.width * 0.3)} />}
+            {m.tipo === 'RELE_FALTA_FASE' && (
+              <>
+                <circle className="qm-led" cx={r.x + r.width * 0.22} cy={top + tall * 0.34} r="2" />
+                <circle className="qm-led qm-led-2" cx={r.x + r.width * 0.5} cy={top + tall * 0.34} r="2" />
+                <circle className="qm-led qm-led-3" cx={r.x + r.width * 0.78} cy={top + tall * 0.34} r="2" />
+              </>
+            )}
+            {m.tipo === 'BORNE_PASSAGEM' && <rect className={`qm-borne-canal qm-cor-${m.cor ?? 'fase'}`} x={r.x + r.width * 0.36} y={top + tall * 0.2} width={Math.max(2, r.width * 0.28)} height={tall * 0.6} rx="1" />}
+            <rect className="qm-etiqueta" x={r.x + 2} y={top + tall * (m.tipo === 'CAIXA_MOLDADA' ? 0.72 : 0.54)} width={Math.max(1, r.width - 4)} height={tall * 0.16} rx="1" />
             {etiqueta !== '' && (
-              <text className="qm-etiqueta-txt" x={r.x + r.width / 2} y={top + tall * 0.65} textAnchor="middle">{etiqueta.length > 8 ? `${etiqueta.slice(0, 7)}…` : etiqueta}</text>
+              <text className="qm-etiqueta-txt" x={r.x + r.width / 2} y={top + tall * (m.tipo === 'CAIXA_MOLDADA' ? 0.83 : 0.65)} textAnchor="middle">{etiqueta.length > 8 ? `${etiqueta.slice(0, 7)}…` : etiqueta}</text>
             )}
             {(m.tipo === 'DR2P' || m.tipo === 'DR4P') && <circle className="qm-teste" cx={r.x + r.width - 4.5} cy={top + tall * 0.18} r="2.5" />}
             {m.tipo === 'DPS' && <rect className="qm-janela" x={r.x + r.width / 2 - r.width * 0.25} y={top + tall * 0.20} width={Math.max(2, r.width * 0.5)} height={tall * 0.18} rx="1" />}
