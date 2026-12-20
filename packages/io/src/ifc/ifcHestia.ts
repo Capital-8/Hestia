@@ -194,6 +194,10 @@ function projectPset(sink: HestiaSink, p: Project, project: number): void {
     // Conjuntos de símbolos 2D do usuário (editor completo): só saem quando existem, sem mudar arquivos antigos.
     ...(Array.isArray(p.conjuntosSimbolos) && p.conjuntosSimbolos.length > 0
       ? [property(sink, 'ConjuntosSimbolosJSON', longText(JSON.stringify(p.conjuntosSimbolos)))] : []),
+    // Famílias de componentes, circuitos e nomes de quadros: necessários para reconstruir os componentes e a montagem do quadro.
+    ...(p.componentFamilies && Object.keys(p.componentFamilies).length > 0 ? [property(sink, 'ComponentFamiliesJSON', longText(JSON.stringify(p.componentFamilies)))] : []),
+    ...(p.circuitosEletricos && Object.keys(p.circuitosEletricos).length > 0 ? [property(sink, 'CircuitosEletricosJSON', longText(JSON.stringify(p.circuitosEletricos)))] : []),
+    ...(p.quadrosEletricos && Object.keys(p.quadrosEletricos).length > 0 ? [property(sink, 'QuadrosEletricosJSON', longText(JSON.stringify(p.quadrosEletricos)))] : []),
   ];
   // Plantas de disciplina: a `PlanView` inteira (id, nível, nome, disciplina, gráficos, ocultação, tons e anotações).
   if (p.planViews && p.planViews.length > 0) props.push(property(sink, 'PlanViewsJSON', longText(JSON.stringify(p.planViews))));

@@ -4,9 +4,10 @@ import {
   ANGULO_PORTA_QUADRO_MAX,
   ID_QUADRO_ELETRICO,
   MODULOS_DIN,
-  TIPOS_MODULO_QUADRO,
+  TIPOS_MODULO_QUADRO_TODOS,
   colisaoDaPortaDoQuadro,
   parametrosDeMontagemDoQuadro,
+  polosPadraoDoTipo,
   posicoesPorTrilhoDe,
   problemasDosModulosQuadro,
   trilhosPorModulosDin,
@@ -21,12 +22,13 @@ import { useT, type Dict } from '../editor/i18n.ts';
 import { useUi } from '../editor/state.ts';
 import { Alternar, Aviso, Botao, CampoNumero, CampoTexto, Deslizante, Dica, LinhaCampo, Lista, Secao, Vazio } from './kit/index.ts';
 import { aplicarValorDeParametro, alternarEspelhoDoQuadro, alternarPortaDoQuadro } from './componentPropAcoes.ts';
+import { QuadroMontagemSecao } from './QuadroMontagemSecao.tsx';
 import './quadroPropriedades.css';
 
 /*
- * Painel "Montagem interna" do quadro de distribuição (ficha elet-quadro): lista os módulos DIN da instância com botões
- * de adicionar, remover, subir e descer. Cada ação é um comando próprio (`addModuloQuadro`, `removeModuloQuadro`,
- * `moveModuloQuadro`) e entra no desfazer/refazer. Só usa os controles do kit e os textos dos sete idiomas.
+ * Painel "Montagem" do quadro de distribuição: vista frontal 2D com arrastar do catálogo, edição com desfazer,
+ * auto-montagem com resumo antes de aplicar, validações, lista de materiais e o painel interno anterior (lista de
+ * módulos e porta/espelho). Só controles do kit e textos dos sete idiomas.
  */
 
 interface Props {
@@ -34,7 +36,7 @@ interface Props {
   components: readonly Component[];
 }
 
-const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO;
+const TIPOS: readonly TipoModuloQuadro[] = TIPOS_MODULO_QUADRO_TODOS;
 const SESSAO_PORTA = { chave: 'quadro-porta-angulo' } as const;
 const SESSAO_ESPELHO = { chave: 'quadro-espelho-angulo' } as const;
 
@@ -45,9 +47,6 @@ function proximoId(modulos: readonly ModuloQuadro[]): string {
   return `m${n}`;
 }
 
-const polosPadrao = (tipo: TipoModuloQuadro): number =>
-  tipo === '1P' ? 1 : tipo === '2P' || tipo === 'DR2P' ? 2 : tipo === '3P' || tipo === 'GERAL' ? 3 : tipo === 'DR4P' ? 4 : 1;
-
 export function ComponentePropriedadesQuadro({ familia, components }: Props): ReactElement | null {
   const p = useProject();
   const { t } = useT();
@@ -56,15 +55,16 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
   const [corrente, setCorrente] = useState(16);
   const [circuito, setCircuito] = useState('');
   const [erro, setErro] = useState<string | null>(null);
+  const [selecionadoId, setSelecionadoId] = useState<string | null>(null);
   const unica = components.length === 1 ? components[0] : undefined;
   const montagem = useMemo(() => {
     const base = unica ?? components[0];
     const q = base ? parametrosDeMontagemDoQuadro(p, base) : { modulosDIN: 12, montagem: 'embutir' as const };
     return { ...q, trilhos: trilhosPorModulosDin(q.modulosDIN), porTrilho: posicoesPorTrilhoDe(q.modulosDIN) };
   }, [p, unica, components]);
+  const modulos = unica?.modulos ?? [];
 
   if (familia.id !== ID_QUADRO_ELETRICO) return null;
-  const modulos = unica?.modulos ?? [];
   const porta = unica ? valoresDaPortaDoQuadro(p, unica) : null;
   const colisao = unica ? colisaoDaPortaDoQuadro(p, unica) : null;
 
@@ -79,6 +79,11 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
     }
   };
 
+  const mostrarErro = (msg: string): void => {
+    setErro(msg);
+    useUi.setState({ status: msg });
+  };
+
   const adicionar = (): void => {
     if (!unica) return;
     const id = proximoId(modulos);
@@ -91,8 +96,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
     };
     const problema = problemasDosModulosQuadro([...modulos, novo])[0];
     if (problema) {
-      setErro(problema.mensagem);
-      useUi.setState({ status: problema.mensagem });
+      mostrarErro(problema.mensagem);
       return;
     }
     executar(() => editor.store.exec({ type: 'addModuloQuadro', quadroId: unica.id, modulo: novo }));
@@ -102,6 +106,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
   const remover = (moduloId: string): void => {
     if (!unica) return;
     executar(() => editor.store.exec({ type: 'removeModuloQuadro', quadroId: unica.id, moduloId }));
+    if (selecionadoId === moduloId) setSelecionadoId(null);
   };
 
   const mover = (moduloId: string, indice: number): void => {
@@ -114,10 +119,8 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
   const gravarParametro = (paramId: string, valor: string | number | boolean, sessao?: object): void => {
     if (!unica) return;
     const r = aplicarValorDeParametro(editor.store, [unica.id], paramId, valor, sessao);
-    if (!r.ok) {
-      setErro(r.erro);
-      useUi.setState({ status: r.erro });
-    } else setErro(null);
+    if (!r.ok) mostrarErro(r.erro);
+    else setErro(null);
   };
 
   const alternarPorta = (): void => {
@@ -132,6 +135,12 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
 
   return (
     <>
+    <QuadroMontagemSecao
+      projeto={p}
+      componente={unica}
+      mostrarInterior={!!porta?.mostrarInterior || (porta?.anguloPorta ?? 0) > 0}
+      onAlternarInterior={() => gravarParametro('mostrarInterior', !(porta?.mostrarInterior ?? false))}
+    />
     <Secao titulo={t('qx_grp_porta')} recolhivel aberta estadoId="quadro.porta-espelho">
       {!unica || !porta ? (
         <Dica>{t('qx_uma_instancia')}</Dica>
@@ -246,7 +255,7 @@ export function ComponentePropriedadesQuadro({ familia, components }: Props): Re
                   onChange={(v) => {
                     const escolhido = TIPOS.find((x) => x === v) ?? '1P';
                     setTipo(escolhido);
-                    setPolos(polosPadrao(escolhido));
+                    setPolos(polosPadraoDoTipo(escolhido));
                   }}
                 />
               )}

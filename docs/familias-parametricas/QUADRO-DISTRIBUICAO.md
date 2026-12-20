@@ -116,3 +116,35 @@ abaixo são parâmetros editáveis da família.
   transparente, espelho lateral/superior, disjuntores e fiação só com espelho aberto.
 - `packages/tools/src/quadroPortaModificarFluidez.test.ts` e `apps/web/src/ui/QuadroPorta.render.test.tsx`: 100 quadros
   (54 módulos) com contagem de recálculos nas ferramentas do Modificar e painel/ações com desfazer.
+
+
+## Montagem profissional do interior: item real × modelo (ficha elet-quadro-montagem)
+
+Referência visual: fotos locais de quadro de embutir e sobrepor, interior com trilho e barramento, disjuntores monopolar/bipolar/tripolar, DR, DPS e geral em caixa moldada. As fotos são frontais ou em perspectiva e não trazem cotas; as medidas continuam sendo **valores típicos de mercado (conferir)** e os ângulos/espessuras são parâmetros editáveis da família. A geometria é própria e paramétrica (perfil extrudado por módulo, detalhes por tipo em `mepCorposEletrica.ts`, layout 2D em `quadroMontagem.ts`).
+
+| Critério | Item real (fotos de referência locais) | Modelo | Observação |
+|---|---|---|---|
+| Módulo DIN — largura por polo | 17,5 a 18 mm (1 módulo) | 18 mm × polos | Encaixe na grade de 18 mm por polo; `LARGURA_MODULO_DIN_MM = 18` |
+| Catálogo de montagem | Disjuntor 1P/2P/3P, DR 2P/4P, DPS 1 a 4 polos, geral, interruptor seccionador, contator, relé de impulso, tomada DIN e bloco cego/reserva | `CATALOGO_MODULOS_QUADRO` com 15 itens | Arraste do catálogo para o trilho ou clique para a primeira posição livre; bloqueia colisão e estouro do trilho |
+| Corrente e curva | Disjuntores de 6 a 63 A, curvas B/C (e D opcional) | `ModuloQuadro.corrente` (A), `curva` (B/C/D; ausente = C) | A curva B aparece em iluminação/alarme/emergência na auto-montagem; demais em C |
+| Alavanca e identificação | Alavanca frontal colorida (ligada/desligada) e janela/etiqueta com o nome do circuito | `qmx_alavanca_<id>` (vermelha ligada, escura desligada), `qmx_etiqueta_<id>` e texto 2D `rotuloDoModulo` | O nome do circuito é a etiqueta legível; `ModuloQuadro.rotulo` permite etiqueta própria |
+| Cores por tipo | Corpo cinza/branco; DR com botão de teste; DPS com janela indicadora | Disjuntor `mat_eletro`; DR/DPS `mat_cinza_quadro`; geral/seccionador/contator `mat_preto`; DR `qmx_teste_<id>` azul; DPS `qmx_janela_<id>` escura | Bloco cego sem alavanca, com faixa de reserva |
+| Terminais de parafuso | Bornes no topo e na base | `qmx_borne_sup_<id>` e `qmx_borne_inf_<id>`, um por polo, `mat_cromado` | Visíveis com porta/espelho abertos |
+| Trilho DIN | 35 mm de altura; 1 trilho até 24 módulos; 2 trilhos em 36 e 54 | 35 mm × 7,5 mm; centros em `A − 70` e `A − 190` | `trilhosPorModulosDin` e `posicoesPorTrilhoDe` inalterados |
+| Barramento pente | Barra de cobre sobre os bornes superiores, com dentes por posição | `barramentoPente1`/`pente1` e `barramentoPente2`/`pente2`, material `mat_cobre`, 6 mm + base 3 mm | Validação `quadro-pente-curto` compara a ocupação do trilho com `penteModulos` (0 = trilho inteiro) |
+| Barramentos N e PE | Kits de 8/16/24 polos, 12 polos típico, sobre o fundo | `barramentoNeutro` (lado esquerdo) e `barramentoTerra` (lado direito), largura `max(32, (L − 64)/2 − 4)`, terminais Ø 6 mm | Mantidos no interior condicional |
+| Identificação de fases | Cores de fase nos barramentos/terminais (R, S, T) | `faseR` vermelho, `faseS` azul, `faseT` verde; marca por módulo no 2D | `ModuloQuadro.fase` (R/S/T) e equilíbrio por potência do circuito |
+| Auto-montagem | Um disjuntor por circuito, geral à esquerda, DR para tomadas/áreas molhadas, DPS, reserva de 20% | `gerarAutoMontagem`: geral 3P à esquerda, DPS 2P, disjuntores com corrente da tabela do projeto, DR em grupos de até 4 circuitos, reservas `CEGO` = `ceil(20% × polos usados)`, fases R/S/T equilibradas, trilhos em ordem | Resumo antes de aplicar; aplicação em um comando (`setModulosQuadro`) com desfazer |
+| Validações | Soma de polos > capacidade do trilho, barramento pente curto, módulo sem circuito, circuito sem módulo, fase desbalanceada acima do limite | `validarMontagemQuadro`: `quadro-trilho-excede`, `quadro-colisao-modulo`, `quadro-pente-curto`, `quadro-modulo-sem-circuito`, `quadro-circuito-sem-modulo`, `quadro-fase-desbalanceada` | Limite de desbalanceamento configurável por `limiteDesbalanceamentoPct` (padrão 30%); mensagens claras |
+| Lista de materiais | Módulos contados por tipo e corrente | `materiaisDoQuadro` e `materiaisDosQuadrosDoProjeto`; também em `QuantitativosEletricos.materiaisQuadros` e `QuantitativosMep.materiaisQuadros` | Integrada às tabelas/quantitativos do projeto e ao painel |
+| Vista frontal 2D e 3D | Interior frontal com trilhos, pente, N/PE e módulos | `vistaFrontalDoQuadro` + `QuadroMontagemVista` (SVG no painel, classes CSS do tema) e mesmos corpos no 3D | Interior 3D só construído com porta aberta ou `mostrarInterior`; espelho aberto mostra módulos |
+| Persistência | Dados no arquivo do projeto e no IFC | `Component.modulos` no `.hestia`; `ModulosJSON`/`ModulosQuantidade` no `Hestia_Componente` e `ComponentFamiliesJSON`/`CircuitosEletricosJSON`/`QuadrosEletricosJSON` no `Hestia_Project`; registro Hestia restaura a instância | Normalização na abertura de projetos antigos (curva C, alavanca ligada), sem bump de esquema |
+| Desempenho | Quadro cheio (54 módulos) e 100 quadros no projeto | 54 módulos abertos ~42 ms; 100 quadros fechados ~12 ms; 100 quadros de 54 módulos: seleção ~106 ms, mover ~58 ms, ferramentas do Modificar 4–39 ms | Interior condicional e cache por conteúdo; nenhum redesenho/recalculo dos outros quadros |
+
+### Testes desta ficha
+
+- `packages/model/src/quadroMontagem.test.ts`: catálogo, encaixe/colisão/estouro, comandos com desfazer, auto-montagem, validações, materiais, vista 2D e migração.
+- `packages/engine/src/componentes/quadroMontagem.test.ts`: peças por tipo, pente em cobre, fases, bornes, interior condicional e desempenho (54 módulos/100 quadros).
+- `packages/io/src/ifc/ifcQuadroMontagem.test.ts`: propriedades e ida/volta IFC dos módulos e da montagem.
+- `apps/web/src/ui/QuadroMontagem.render.test.tsx`: painel (vista 2D, catálogo, validações, materiais), ações com desfazer e sete idiomas.
+- `packages/tools/src/quadroMontagemModificarFluidez.test.ts`: 100 quadros de 54 módulos em todas as ferramentas do Modificar, contando recálculos.

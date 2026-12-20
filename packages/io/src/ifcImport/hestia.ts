@@ -8,8 +8,7 @@
  * Sem os psets, nada aqui muda o resultado: `readHestia` devolve vazio e a importação segue o caminho atual.
  */
 
-import type { Element, Generic, Id, IfcProperty, Level, PlanView, Project } from '@hestia/model';
-import { CONJUNTO_PADRAO_ID, normalizarConjunto } from '@hestia/model';
+import { CONJUNTO_PADRAO_ID, familiaDaBiblioteca, normalizarConjunto, type Element, type Familia, type Generic, type Id, type IfcProperty, type Level, type PlanView, type Project } from '@hestia/model';
 import { t as tr, type Lang } from '../i18n.ts';
 import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
 import { bodyOf } from './geometry.ts';
@@ -48,6 +47,10 @@ export interface HestiaProjectData {
   preventivoNotasGerais?: Project['preventivoNotasGerais'];
   /** Conjuntos de símbolos 2D do usuário (editor completo). */
   conjuntosSimbolos?: Project['conjuntosSimbolos'];
+  /** Famílias de componentes, circuitos e nomes dos quadros (montagem interna do quadro). */
+  componentFamilies?: Project['componentFamilies'];
+  circuitosEletricos?: Project['circuitosEletricos'];
+  quadrosEletricos?: Project['quadrosEletricos'];
 }
 
 /** Elemento com pset privado: id STEP do produto e registro nativo. */
@@ -89,7 +92,7 @@ const IMPORTED_LABEL: Record<string, string> = {
   generic: 'objetos',
 };
 
-const KINDS = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'room', 'generic']);
+const KINDS = new Set(['wall', 'door', 'window', 'floor', 'slab', 'ceiling', 'roof', 'stair', 'room', 'generic', 'component']);
 
 /** Valor de uma `IfcPropertySingleValue` como texto (JSON incluso), sem decodificação extra: o leitor já desfez escapes. */
 function plainText(v: StepValue | undefined): string | null {
@@ -203,6 +206,12 @@ function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
       .filter((c): c is NonNullable<typeof c> => !!c && c.origem === 'escritorio' && c.id !== CONJUNTO_PADRAO_ID);
     if (validos.length > 0) data.conjuntosSimbolos = validos;
   }
+  const componentFamilies = parseJson<Project['componentFamilies']>(values.get('ComponentFamiliesJSON'));
+  if (componentFamilies && typeof componentFamilies === 'object' && !Array.isArray(componentFamilies)) data.componentFamilies = componentFamilies;
+  const circuitosEletricos = parseJson<Project['circuitosEletricos']>(values.get('CircuitosEletricosJSON'));
+  if (circuitosEletricos && typeof circuitosEletricos === 'object' && !Array.isArray(circuitosEletricos)) data.circuitosEletricos = circuitosEletricos;
+  const quadrosEletricos = parseJson<Project['quadrosEletricos']>(values.get('QuadrosEletricosJSON'));
+  if (quadrosEletricos && typeof quadrosEletricos === 'object' && !Array.isArray(quadrosEletricos)) data.quadrosEletricos = quadrosEletricos;
   return data;
 }
 
@@ -247,6 +256,9 @@ export function applyHestiaProject(p: Project, data: HestiaProjectData | null): 
   if (data.preventivoEspecificacoes) p.preventivoEspecificacoes = data.preventivoEspecificacoes;
   if (data.preventivoNotasGerais !== undefined) p.preventivoNotasGerais = data.preventivoNotasGerais;
   if (data.conjuntosSimbolos && data.conjuntosSimbolos.length > 0) p.conjuntosSimbolos = data.conjuntosSimbolos;
+  if (data.componentFamilies) p.componentFamilies = { ...(p.componentFamilies ?? {}), ...data.componentFamilies };
+  if (data.circuitosEletricos) p.circuitosEletricos = { ...(p.circuitosEletricos ?? {}), ...data.circuitosEletricos };
+  if (data.quadrosEletricos) p.quadrosEletricos = { ...(p.quadrosEletricos ?? {}), ...data.quadrosEletricos };
 }
 
 /**
@@ -290,6 +302,8 @@ function plausible(record: HestiaElementRecord): boolean {
       return hasType && Array.isArray(record.components);
     case 'room':
       return typeof record.name === 'string' && vec2(record.point);
+    case 'component':
+      return typeof record.familyId === 'string' && record.familyId.trim() !== '' && finite(record.x) && finite(record.y) && finite(record.z) && finite(record.rotation) && typeof record.levelId === 'string';
     default:
       return true;
   }
@@ -368,6 +382,16 @@ export function applyHestiaElements(t: HestiaTarget, items: readonly HestiaEleme
       if (el.kind !== 'door' && el.kind !== 'window') (el as { order: number }).order = 1_000_000 + seq++;
     } else {
       maxOrder = Math.max(maxOrder, order);
+    }
+    if (el.kind === 'component') {
+      const fam = t.p.componentFamilies?.[el.familyId];
+      if (!fam) {
+        const daBiblioteca = familiaDaBiblioteca(el.familyId);
+        if (daBiblioteca) {
+          t.p.componentFamilies ??= {};
+          t.p.componentFamilies[el.familyId] = structuredClone(daBiblioteca) as Familia;
+        }
+      }
     }
     t.p.elements[el.id] = el;
     t.handled.add(item.entity);
