@@ -3104,6 +3104,25 @@ impl FrameGraph {
         self.still_hdr_accum = None;
     }
 
+    /// Aquece antecipadamente os recursos e pipelines da prévia ao vivo (sombra, atmosfera, volume
+    /// indireto e uploads iniciais da cena) enquanto a sessão carrega, evitando que o quadro 0 pague
+    /// a compilação dos shaders.
+    pub fn warm_preview_resources(&mut self, scene: &SceneSnapshot, camera: &Camera, settings: &RenderSettings) {
+        let plan = QualityPlan::for_preview(settings);
+        if plan.shadow.cascades > 0 {
+            self.shadow.ensure(&mut self.gpu, &self.pipelines, plan.shadow.resolution, plan.shadow.cascades);
+        }
+        let gi = self.effective_gi_plan(plan.tier);
+        self.ensure_ddgi(gi.enabled);
+        let (frame_sky, _) = self.resolve_frame_sky(settings, &[]);
+        let sky = frame_sky.atm_sky;
+        ensure_atmosphere_link!(self, &sky);
+        // Submete um quadro inicial de aquecimento descartado para compilar pipelines e subir a cena.
+        let _ = self.run_preview_frame(scene, camera, settings);
+        let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        while let Ok(Some(_)) = self.poll_preview_readback() {}
+    }
+
     /// W75: cria em segundo plano, sem renderizar nem convergir, os recursos que **só** a captura
     /// usa: mapa de sombra no plano `for_capture` e o volume DDGI. O grafo em que isto roda é
     /// entregue ao job, de modo que a abertura da captura não recompile pipelines nem realoque
