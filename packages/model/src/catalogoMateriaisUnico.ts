@@ -31,6 +31,10 @@ export interface NomesMaterialUnico {
   pt: string;
   en: string;
   es: string;
+  de?: string;
+  fr?: string;
+  it?: string;
+  pl?: string;
   classePt?: string;
   classeEn?: string;
   classeEs?: string;
@@ -132,6 +136,8 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_branco_eletrico', apelidos: ['mat_eletro'], nomes: { pt: 'Termoplástico branco', en: 'White thermoplastic', es: 'Termoplástico blanco' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f3f2ed', gloss: 0.45, opacidade: 1, rugosidade: 0.66 },
   { id: 'comp_cinza_quadro', apelidos: ['mat_cinza_quadro'], nomes: { pt: 'Chapa pintada cinza', en: 'Painted gray sheet', es: 'Chapa pintada gris' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'solid', categoria: 'metal', cor: '#c6cbd0', gloss: 0.45, opacidade: 1, rugosidade: 0.66, metal: 0.4, tipo: 'metal' },
   { id: 'comp_cinza_neutro', apelidos: [], nomes: { pt: 'Neutro (sem material)', en: 'Neutral (no material)', es: 'Neutro (sin material)' }, fonte: 'instalacao', grupoInstalacao: 'neutro', hachura: 'solid', categoria: 'other', cor: '#a9adb2', gloss: 0.3, opacidade: 1, rugosidade: 0.78 },
+  { id: 'comp_difusor_branco_aceso', apelidos: ['mat_difusor_branco_aceso'], nomes: { pt: 'Difusor branco aceso', en: 'Lit white diffuser', es: 'Difusor blanco encendido', de: 'Weißer beleuchteter Diffusor', fr: 'Diffuseur blanc allumé', it: 'Diffusore bianco acceso', pl: 'Biały podświetlany dyfuzor' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f7f5ef', gloss: 0.35, opacidade: 1, rugosidade: 0.55 },
+  { id: 'comp_difusor_prismatico', apelidos: ['mat_difusor_prismatico'], nomes: { pt: 'Difusor prismático branco', en: 'White prismatic diffuser', es: 'Difusor prismático blanco', de: 'Weißer Prismendiffusor', fr: 'Diffuseur prismatique blanc', it: 'Diffusore prismatico bianco', pl: 'Biały dyfuzor pryzmatyczny' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f4f6f5', gloss: 0.4, opacidade: 1, rugosidade: 0.48 },
 
   // Faces das placas de sinalização: as cores são as constantes únicas da face (verde, vermelho, branco, amarelo,
   // preto e os dois claros). Fonte própria `placa`: não entra na lista de instalações nem no mapa de componentes.
@@ -175,7 +181,13 @@ export const MAPA_MATERIAL_PECA: Readonly<Record<string, string>> = Object.freez
 export function nomeDoMaterialUnico(id: string, lang: Lang = 'pt'): string | undefined {
   const d = definicaoMaterialUnico(id);
   if (!d) return undefined;
-  return lang === 'pt' ? d.nomes.pt : lang === 'es' ? d.nomes.es : d.nomes.en;
+  if (lang === 'pt') return d.nomes.pt;
+  if (lang === 'es') return d.nomes.es;
+  if (lang === 'de') return d.nomes.de ?? d.nomes.en;
+  if (lang === 'fr') return d.nomes.fr ?? d.nomes.en;
+  if (lang === 'it') return d.nomes.it ?? d.nomes.en;
+  if (lang === 'pl') return d.nomes.pl ?? d.nomes.en;
+  return d.nomes.en;
 }
 
 function classeDoMaterial(d: DefinicaoMaterialUnico, lang: Lang): string | undefined {

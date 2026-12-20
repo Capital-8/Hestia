@@ -477,6 +477,10 @@ export function buildSceneContent(
       const ehDifusor =
         materialId === 'comp_vidro_incolor' ||
         materialId === 'mat_vidro_incolor' ||
+        materialId === 'comp_difusor_branco_aceso' ||
+        materialId === 'mat_difusor_branco_aceso' ||
+        materialId === 'comp_difusor_prismatico' ||
+        materialId === 'mat_difusor_prismatico' ||
         (fam?.id === 'fam_luz_fita_led' && (materialId === 'comp_branco' || materialId === 'mat_eletro'));
       if (brilhoDifusor > 0 && ehDifusor) {
         // units-ok: identificador interno de material emissivo

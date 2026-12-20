@@ -18,6 +18,7 @@ import { ELETRODUTOS_REDUCAO } from './eletricaEletrodutos.ts';
 import { FOSSAS_SEPTICAS } from './fossasSeptica.ts';
 import { LUMINARIAS, LUMINARIAS_NOVAS } from './luminarias.ts';
 import { CAIXAS_LUMINARIA } from './luminariasTeto.ts';
+import { LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
 import { HVAC } from './hvac.ts';
 import { KRONA_ESGOTO_FAMILIAS } from './kronaEsgoto.ts';
 import { KRONA_ESGOTO_ESPECIAIS } from './kronaEsgotoEspeciais.ts';
@@ -73,6 +74,7 @@ export { TUBULACAO_ESGOTO };
 export { PERFIS_METALICOS };
 export { FAMILIA_QUADRO_ELETRICO, ID_QUADRO_ELETRICO } from './quadroDistribuicao.ts';
 export { corposDosModulosDoQuadro } from './mepCorposEletrica.ts';
+export { LUMINARIAS_EXTRAS_031, MATERIAIS_LUMINARIAS_EXTRAS_031 } from './luminariasExtras031.ts';
 export { PECAS_ELETRICAS };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
 
@@ -91,6 +93,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...FOSSAS_SEPTICAS,
   ...LUMINARIAS,
   ...LUMINARIAS_NOVAS,
+  ...LUMINARIAS_EXTRAS_031,
   ...PONTOS_LUZ_TETO,
   ...CAIXAS_LUMINARIA,
   ...HVAC,

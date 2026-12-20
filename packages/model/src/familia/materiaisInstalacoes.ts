@@ -72,6 +72,8 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_placa_preto: 'comp_placa_preto',
   mat_placa_claro_foto: 'comp_placa_claro_foto',
   mat_placa_claro_ilum: 'comp_placa_claro_ilum',
+  mat_difusor_branco_aceso: 'comp_difusor_branco_aceso',
+  mat_difusor_prismatico: 'comp_difusor_prismatico',
   // Os corpos gerados das placas já trazem o id canônico `comp_placa_*`; ele também fica conhecido aqui.
   comp_placa_verde: 'comp_placa_verde',
   comp_placa_vermelho: 'comp_placa_vermelho',
