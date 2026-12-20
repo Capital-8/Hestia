@@ -457,22 +457,14 @@ fn detail_at(d: vec3<f32>) -> f32 {
     return CLOUD_DETAIL_WEIGHT_R * detail.r + CLOUD_DETAIL_WEIGHT_G * detail.g + CLOUD_DETAIL_WEIGHT_B * detail.b;
 }
 
-// Forma barata sem detalhe/curl para pular espaço vazio na marcha adaptativa.
-fn density_cheap(p: vec3<f32>) -> f32 {
-    let base = frame.cloud.x;
+// Forma barata sem detalhe/curl para pular espaço vazio na marcha adaptativa (com clima já calculado).
+fn density_cheap_w(p: vec3<f32>, h: f32, w: vec3<f32>) -> f32 {
     let thickness = frame.cloud.y;
     let density = frame.cloud.z;
     let variety = frame.cloud.w;
-    if (thickness <= 0.0) {
+    if (thickness <= 0.0 || h < 0.0 || h >= 1.0) {
         return 0.0;
     }
-    let h = (p.z - base) / thickness;
-    if (h < 0.0 || h >= 1.0) {
-        return 0.0;
-    }
-    let offset = weather_offset(p);
-    let macro_value = macro_value_at(p, offset);
-    let w = weather_core(p, offset, macro_value);
     let profile = vertical_profile(h, type_kind(variety, w.x));
     if (profile <= 0.0) {
         return 0.0;
@@ -494,11 +486,10 @@ fn density_cheap(p: vec3<f32>) -> f32 {
     return clamp((cov - CLOUD_COVERAGE_NOISE * n) / (1.0 - CLOUD_COVERAGE_NOISE * n), 0.0, 1.0);
 }
 
-fn density_at_filtered(p: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
+// Forma barata sem detalhe/curl para pular espaço vazio na marcha adaptativa.
+fn density_cheap(p: vec3<f32>) -> f32 {
     let base = frame.cloud.x;
     let thickness = frame.cloud.y;
-    let density = frame.cloud.z;
-    let variety = frame.cloud.w;
     if (thickness <= 0.0) {
         return 0.0;
     }
@@ -509,6 +500,16 @@ fn density_at_filtered(p: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
     let offset = weather_offset(p);
     let macro_value = macro_value_at(p, offset);
     let w = weather_core(p, offset, macro_value);
+    return density_cheap_w(p, h, w);
+}
+
+fn density_at_filtered_w(p: vec3<f32>, h: f32, w: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
+    let thickness = frame.cloud.y;
+    let density = frame.cloud.z;
+    let variety = frame.cloud.w;
+    if (thickness <= 0.0 || h < 0.0 || h >= 1.0) {
+        return 0.0;
+    }
     let profile = vertical_profile(h, type_kind(variety, w.x));
     if (profile <= 0.0) {
         return 0.0;
@@ -556,6 +557,22 @@ fn density_at_filtered(p: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
     // Base escura: a precipitação adensa a base (1−h) em até CLOUD_PRECIP_GAIN.
     let precip_gain = 1.0 + CLOUD_PRECIP_GAIN * clamp(w.z, 0.0, 1.0) * (1.0 - h);
     return CLOUD_DENSITY_BASE * precip_gain * CLOUD_COVERAGE_GAIN * pow(eroded, CLOUD_EDGE_POWER);
+}
+
+fn density_at_filtered(p: vec3<f32>, fw_m: f32, step_m: f32) -> f32 {
+    let base = frame.cloud.x;
+    let thickness = frame.cloud.y;
+    if (thickness <= 0.0) {
+        return 0.0;
+    }
+    let h = (p.z - base) / thickness;
+    if (h < 0.0 || h >= 1.0) {
+        return 0.0;
+    }
+    let offset = weather_offset(p);
+    let macro_value = macro_value_at(p, offset);
+    let w = weather_core(p, offset, macro_value);
+    return density_at_filtered_w(p, h, w, fw_m, step_m);
 }
 
 fn density_at(p: vec3<f32>) -> f32 {
@@ -701,11 +718,12 @@ fn light_tau(p: vec3<f32>, sun: vec3<f32>) -> f32 {
     // Passo adaptativo: os passos verticais cobrem o resto da laje a partir de `p`.
     let remaining = max(1.0 - h, 0.0) * frame.cloud.y;
     let vertical_step = min(remaining / f32(frame.march.y), CLOUD_LIGHT_STEP_M);
+    var prev_density = density_at(qz);
     for (var k = 0u; k < frame.march.y; k++) {
-        let low = density_at(qz);
         qz.z += vertical_step;
         let high = density_at(qz);
-        vertical += 0.5 * (low + high) * vertical_step;
+        vertical += 0.5 * (prev_density + high) * vertical_step;
+        prev_density = high;
     }
     let weight = smooth01(CLOUD_LOW_SUN_MAX_SIN, CLOUD_LOW_SUN_FULL_SIN, sun.z);
     return mix(tau, min(tau, vertical), weight);
@@ -805,24 +823,26 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                 let p = eye + dir * t;
                 if (!in_cloud) {
                     let h = (p.z - base) / thickness;
+                    var w = vec3<f32>(0.0);
                     if (h >= 0.0 && h < 1.0) {
-                        let w = weather(p);
+                        w = weather(p);
                         let prof = vertical_profile(h, type_kind(frame.cloud.w, w.x));
                         let wp = w.y * prof;
                         if (wp > best_w_prof) {
                             best_w_prof = wp;
                             best_p = p;
                         }
-                    }
-                    if (density_cheap(p) > 0.0) {
-                        in_cloud = true;
-                        empty_fine = 0u;
-                        t = max(interval.x, t - fine_step);
-                        continue;
+                        if (density_cheap_w(p, h, w) > 0.0) {
+                            in_cloud = true;
+                            empty_fine = 0u;
+                            t = max(interval.x, t - fine_step);
+                            continue;
+                        }
                     }
                     t += coarse_step;
                 } else {
                     let h = (p.z - base) / thickness;
+                    var rho = 0.0;
                     if (h >= 0.0 && h < 1.0) {
                         let w = weather(p);
                         let prof = vertical_profile(h, type_kind(frame.cloud.w, w.x));
@@ -831,8 +851,10 @@ fn march_clouds_jitter(eye: vec3<f32>, dir: vec3<f32>, jitter: f32) -> RayResult
                             best_w_prof = wp;
                             best_p = p;
                         }
+                        let fw = select(1.0e6, t * px_angle, cloud_capture_detail);
+                        let sm = select(1.0e6, fine_step, cloud_capture_detail);
+                        rho = density_at_filtered_w(p, h, w, fw, sm);
                     }
-                    let rho = select(density_at(p), density_at_filtered(p, t * px_angle, fine_step), cloud_capture_detail);
                     if (rho > 0.0) {
                         empty_fine = 0u;
                         let tau = light_tau(p, sun);
@@ -906,6 +928,9 @@ fn cloud_shadow_at(point: vec3<f32>, sun: vec3<f32>) -> f32 {
     for (var index = 0u; index < CLOUD_SHADOW_STEPS; index++) {
         let t = interval.x + (f32(index) + 0.5) * step;
         tau += density_at(point + sun * t) * step;
+        if (tau * CLOUD_SHADOW_STRENGTH > 7.5) {
+            break;
+        }
     }
     return clamp(exp(-tau * CLOUD_SHADOW_STRENGTH), 0.0, 1.0);
 }
