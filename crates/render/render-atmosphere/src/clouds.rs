@@ -1184,6 +1184,114 @@ impl CloudsGpu {
         self.has_completed_once
     }
 
+    /// Hash da máscara de blocos visíveis corrente (ou `0` quando todos usam marcha cheia).
+    #[must_use]
+    pub fn visible_mask_hash(&self) -> u64 {
+        crate::cloud_cache_disk::visible_mask_hash(self.cloud_block_visible.as_deref())
+    }
+
+    /// Carrega um cache de nuvens já assado do disco direto para o conjunto corrente.
+    pub fn load_disk_cache(
+        &mut self,
+        queue: &wgpu::Queue,
+        key: CloudCacheKey,
+        accum_samples: u32,
+        features: CloudCacheFeatures,
+        payload: &crate::cloud_cache_disk::CloudCacheDiskPayload,
+    ) {
+        let set = &self.sets[self.current];
+        let write_tex = |tex: &wgpu::Texture, w: u32, h: u32, data: &[u8]| {
+            queue.write_texture(
+                tex.as_image_copy(),
+                data,
+                wgpu::TexelCopyBufferLayout {
+                    offset: 0,
+                    bytes_per_row: Some(w * 16),
+                    rows_per_image: Some(h),
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+        };
+        write_tex(&set._radiance, self.cache_width, self.cache_height, &payload.radiance);
+        write_tex(&set._transmittance, self.cache_width, self.cache_height, &payload.transmittance);
+        write_tex(&set._shadow, self.shadow_size, self.shadow_size, &payload.shadow);
+        self.key = Some(key);
+        self.job_accum = accum_samples;
+        self.job_features = features;
+        self.job_active = false;
+        self.has_completed_once = true;
+        self.cloud_next = self.cloud_blocks.len();
+        self.shadow_next = self.shadow_blocks.len();
+        self.accum_pass = 0;
+    }
+
+    /// Lê as três texturas do cache corrente (`radiance`, `transmittance`, `shadow`) para gravação em disco.
+    pub fn readback_disk_cache(&self, queue: &wgpu::Queue) -> Result<crate::cloud_cache_disk::CloudCacheDiskPayload, String> {
+        let read_tex = |tex: &wgpu::Texture, w: u32, h: u32| -> Result<Vec<u8>, String> {
+            let unpadded = w.saturating_mul(16);
+            let align = wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
+            let padded = unpadded.div_ceil(align).saturating_mul(align);
+            let size = u64::from(padded).saturating_mul(u64::from(h));
+            let staging = self.device.create_buffer(&wgpu::BufferDescriptor {
+                label: Some("hestia.clouds.disk-readback"),
+                size,
+                usage: wgpu::BufferUsages::COPY_DST | wgpu::BufferUsages::MAP_READ,
+                mapped_at_creation: false,
+            });
+            let mut encoder = self.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("hestia.clouds.disk-readback.enc"),
+            });
+            encoder.copy_texture_to_buffer(
+                tex.as_image_copy(),
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &staging,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(padded),
+                        rows_per_image: Some(h),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: w,
+                    height: h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            queue.submit(Some(encoder.finish()));
+            let slice = staging.slice(..);
+            let (tx, rx) = std::sync::mpsc::channel();
+            slice.map_async(wgpu::MapMode::Read, move |res| {
+                let _ = tx.send(res);
+            });
+            let _ = self.device.poll(wgpu::PollType::wait_indefinitely());
+            rx.recv()
+                .map_err(|e| format!("canal de readback das nuvens: {e}"))?
+                .map_err(|e| format!("map_async das nuvens: {e}"))?;
+            let mapped = slice
+                .get_mapped_range()
+                .map_err(|e| format!("get_mapped_range das nuvens: {e}"))?;
+            let mut out = vec![0u8; (unpadded as usize).saturating_mul(h as usize)];
+            for row in 0..h as usize {
+                let src = &mapped[row * padded as usize..row * padded as usize + unpadded as usize];
+                let dst = &mut out[row * unpadded as usize..(row + 1) * unpadded as usize];
+                dst.copy_from_slice(src);
+            }
+            drop(mapped);
+            staging.unmap();
+            Ok(out)
+        };
+        let set = &self.sets[self.current];
+        Ok(crate::cloud_cache_disk::CloudCacheDiskPayload {
+            radiance: read_tex(&set._radiance, self.cache_width, self.cache_height)?,
+            transmittance: read_tex(&set._transmittance, self.cache_width, self.cache_height)?,
+            shadow: read_tex(&set._shadow, self.shadow_size, self.shadow_size)?,
+        })
+    }
+
     /// Aborta a geração em andamento mantendo intacto `sets[self.current]` enquanto controles mudam.
     pub fn cancel_pending(&mut self) {
         if self.job_active {

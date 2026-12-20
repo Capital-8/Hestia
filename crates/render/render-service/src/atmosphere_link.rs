@@ -2735,6 +2735,109 @@ impl AtmosphereLink {
         clouds.is_current_for_features(key, CLOUD_CACHE_ACCUM_SAMPLES, work.features())
     }
 
+    /// Tenta carregar o cache de nuvens da captura direto do disco (sem assar em GPU).
+    /// Devolve `true` quando acertou e o cache corrente já está pronto para uso.
+    #[allow(clippy::too_many_arguments)]
+    pub fn try_load_still_cloud_disk_cache(
+        &mut self,
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+        visible_blocks: Option<&dyn Fn([u32; 4]) -> bool>,
+    ) -> bool {
+        if !render_atmosphere::cloud_cache_disk::disk_cache_enabled() {
+            return false;
+        }
+        let Some(dir) = render_atmosphere::cloud_cache_disk::default_cache_dir() else {
+            return false;
+        };
+        self.ensure_clouds(device, queue, plan, true);
+        if !self.clouds_enabled_frame {
+            return false;
+        }
+        let work = self.still_cloud_work;
+        if !work.busy() {
+            return false;
+        }
+        if visible_blocks.is_some() {
+            self.set_capture_visible_cloud_blocks(visible_blocks);
+        }
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
+        let Some(clouds) = self.clouds.as_mut() else {
+            return false;
+        };
+        let (cw, ch) = clouds.cache_size();
+        let vis_hash = clouds.visible_mask_hash();
+        let id = render_atmosphere::cloud_cache_disk::CloudCacheDiskId::new(
+            key,
+            cw,
+            ch,
+            clouds.shadow_size(),
+            CLOUD_CACHE_ACCUM_SAMPLES,
+            work.features(),
+            vis_hash,
+        );
+        let Some(payload) = render_atmosphere::cloud_cache_disk::load_from_dir(&dir, &id) else {
+            return false;
+        };
+        clouds.load_disk_cache(queue, key, CLOUD_CACHE_ACCUM_SAMPLES, work.features(), &payload);
+        self.cloud_generation = self.cloud_generation.wrapping_add(1);
+        self.cloud_open_fade.start();
+        true
+    }
+
+    /// Grava o cache de nuvens da captura recém-assado em disco (melhor esforço; não falha a captura).
+    pub fn save_still_cloud_disk_cache(
+        &self,
+        queue: &wgpu::Queue,
+        camera_pos: [f32; 3],
+        settings: &RenderSettings,
+        plan: &AtmospherePlan,
+    ) {
+        if !render_atmosphere::cloud_cache_disk::disk_cache_enabled() {
+            return;
+        }
+        let Some(dir) = render_atmosphere::cloud_cache_disk::default_cache_dir() else {
+            return;
+        };
+        let work = self.still_cloud_work;
+        if !work.busy() {
+            return;
+        }
+        let Some(clouds) = self.clouds.as_ref() else {
+            return;
+        };
+        if !clouds.ready() {
+            return;
+        }
+        let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
+        let lighting = cloud_lighting_for_frame(settings);
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
+        let (cw, ch) = clouds.cache_size();
+        let vis_hash = clouds.visible_mask_hash();
+        let id = render_atmosphere::cloud_cache_disk::CloudCacheDiskId::new(
+            key,
+            cw,
+            ch,
+            clouds.shadow_size(),
+            CLOUD_CACHE_ACCUM_SAMPLES,
+            work.features(),
+            vis_hash,
+        );
+        if let Ok(payload) = clouds.readback_disk_cache(queue) {
+            let _ = render_atmosphere::cloud_cache_disk::save_to_dir(
+                &dir,
+                &id,
+                &payload,
+                render_atmosphere::cloud_cache_disk::MAX_CACHE_ENTRIES,
+            );
+        }
+    }
+
     /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em
     /// curso. `None` restaura a marcha completa (prévia). Sem nuvens montadas, não faz nada.
     pub fn set_capture_visible_cloud_blocks(&mut self, visible: Option<&dyn Fn([u32; 4]) -> bool>) {

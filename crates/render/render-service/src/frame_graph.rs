@@ -3284,6 +3284,39 @@ impl FrameGraph {
         }
         // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
         let visible_blocks = self.cloud_visible_blocks_fn(camera);
+        let profile_cloud = std::env::var_os("HESTIA_CAPTURE_PROFILE").is_some();
+        let cloud_prep_t0 = Instant::now();
+        let disk_hit = if let Some(link) = self.atmosphere.as_mut() {
+            link.set_still_cloud_snapshot(snapshot);
+            link.set_capture_cloud_work(work);
+            link.try_load_still_cloud_disk_cache(
+                &self.gpu.device,
+                &self.gpu.queue,
+                camera_pos,
+                settings,
+                &atmosphere_plan,
+                work.radiance.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+            )
+        } else {
+            false
+        };
+        if disk_hit {
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.set_capture_visible_cloud_blocks(None);
+            }
+            if profile_cloud {
+                eprintln!(
+                    "CLOUD_PREP disk_hit=true steps=0 ms={:.1}",
+                    cloud_prep_t0.elapsed().as_secs_f64() * 1000.0
+                );
+            }
+            progress(1.0);
+            return Ok(());
+        }
+        let mut cloud_steps = 0_u32;
+        let mut shadow_steps = 0_u32;
+        let mut submit_ms = 0.0_f64;
+        let mut poll_ms = 0.0_f64;
         for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
             guard.check()?;
             let Some(link) = self.atmosphere.as_mut() else {
@@ -3296,6 +3329,7 @@ impl FrameGraph {
                 label: Some("hestia.capture.cloud-prep"),
             });
             let visivel = work.radiance && step == 0;
+            let st0 = Instant::now();
             let ran = link.encode_still_cloud_cache_step(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -3306,19 +3340,39 @@ impl FrameGraph {
                 visivel.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
             );
             self.gpu.queue.submit(Some(encoder.finish()));
+            submit_ms += st0.elapsed().as_secs_f64() * 1000.0;
+            if let Some(r) = ran {
+                cloud_steps += r.cloud_blocks;
+                shadow_steps += r.shadow_blocks;
+            }
             if ran.is_none() || link.cloud_cache_ready() {
                 break;
             }
             if (step + 1).is_multiple_of(CAPTURE_PREP_CLOUD_REPORT_EVERY) {
                 // Limita a fila e o tempo de cada submissão (timeout do driver) sem esperar a cada passo.
+                let pt0 = Instant::now();
                 let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+                poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
                 progress((f64::from(step + 1) / f64::from(CAPTURE_CLOUD_PREP_MAX_FRAMES)).min(0.99));
             }
         }
+        let pt0 = Instant::now();
         let _ = self.gpu.device.poll(wgpu::PollType::wait_indefinitely());
+        poll_ms += pt0.elapsed().as_secs_f64() * 1000.0;
+        let save_t0 = Instant::now();
+        if let Some(link) = self.atmosphere.as_ref() {
+            link.save_still_cloud_disk_cache(&self.gpu.queue, camera_pos, settings, &atmosphere_plan);
+        }
+        let save_ms = save_t0.elapsed().as_secs_f64() * 1000.0;
         if let Some(link) = self.atmosphere.as_mut() {
             // A prévia volta a gerar o cache com marcha completa em todos os blocos.
             link.set_capture_visible_cloud_blocks(None);
+        }
+        if profile_cloud {
+            eprintln!(
+                "CLOUD_PREP disk_hit=false cloud_blocks={cloud_steps} shadow_blocks={shadow_steps} submit_ms={submit_ms:.1} poll_ms={poll_ms:.1} save_ms={save_ms:.1} total_ms={:.1}",
+                cloud_prep_t0.elapsed().as_secs_f64() * 1000.0
+            );
         }
         progress(1.0);
         Ok(())

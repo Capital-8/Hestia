@@ -243,6 +243,12 @@ pub const fn frames_to_complete(total: u32, per_frame: u32) -> u32 {
 pub struct CloudCacheKey(u64);
 
 impl CloudCacheKey {
+    /// Constrói a chave a partir de um inteiro de 64 bits (cache em disco/testes).
+    #[must_use]
+    pub const fn from_raw(value: u64) -> Self {
+        Self(value)
+    }
+
     /// Valor de 64 bits (depuração/testes).
     #[must_use]
     pub const fn value(self) -> u64 {
