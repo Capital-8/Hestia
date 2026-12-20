@@ -248,10 +248,7 @@ const MALHAS_NO_MUNDO = new WeakMap<Component, { res: ResolucaoFamilia; base: nu
  * `mirrored`, a transformação inverte a orientação: troque dois índices de cada triângulo para as normais continuarem saindo para FORA e o
  * volume continuar positivo. `res` opcional (padrão: `resolverComponente(p, c)`).
  */
-export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
-  const base = levelElevation(p, c.levelId) + c.z;
-  const guardada = MALHAS_NO_MUNDO.get(c);
-  if (guardada && guardada.res === res && guardada.base === base) return guardada.malhas;
+export function malhaLocalDoComponente(res: ResolucaoFamilia): MalhasDasPecas {
   let local = MALHAS_LOCAIS.get(res);
   if (!local) {
     const bruta = malhaDasPecas(res.pecas);
@@ -260,6 +257,14 @@ export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamili
     local = { solidas: solidasLocais, vazios: bruta.vazios };
     MALHAS_LOCAIS.set(res, local);
   }
+  return local;
+}
+
+export function malhaDoComponente(p: Project, c: Component, res: ResolucaoFamilia = resolverComponente(p, c)): MalhasDasPecas {
+  const base = levelElevation(p, c.levelId) + c.z;
+  const guardada = MALHAS_NO_MUNDO.get(c);
+  if (guardada && guardada.res === res && guardada.base === base) return guardada.malhas;
+  const local = malhaLocalDoComponente(res);
   const mat = matrizDoComponente({ ...c, z: base });
   const malhas: MalhasDasPecas = {
     solidas: transformarMalha(local.solidas, mat, c.mirrored),
