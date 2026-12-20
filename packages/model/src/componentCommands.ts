@@ -9,6 +9,7 @@ import type { Component, ComponentGroup, Id, Project } from './types.ts';
 import { dimensoesModuloQuadro, modulosCabemNoQuadro, parametrosDeMontagemDoQuadro, problemasDosModulosQuadro, type ModuloQuadro } from './quadroModulos.ts';
 import { dimensoesMontagemDoQuadro, podeColocarModulo, validarMontagemQuadro } from './quadroMontagem.ts';
 import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
+import { inicializarInteriorDoQuadroNovo } from './quadroInterior.ts';
 
 /*
  * Comandos de componentes, famílias e conjuntos do projeto (ADR 0049). Todo comando valida ANTES de alterar (lança `Error` em
@@ -163,7 +164,8 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       const issue = componentIssue(p, c.component);
       if (issue) throw new Error(issue);
       if (p.elements[c.component.id]) throw new Error('Já existe um elemento com este id.');
-      p.elements[c.component.id] = { ...c.component, order: p.nextOrder++ };
+      const inicial = inicializarInteriorDoQuadroNovo(p, c.component);
+      p.elements[c.component.id] = { ...inicial, order: p.nextOrder++ };
       break;
     }
     case 'updateComponent': {

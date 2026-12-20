@@ -14,6 +14,16 @@ import {
   validarTrilhosQuadro,
   type ProblemaInteriorQuadro,
 } from './quadroTrilhos.ts';
+import {
+  trilhosDistribuidosDoQuadro,
+  trilhosSaoLayoutLegado,
+} from './quadroTrilhosDistribuicao.ts';
+import {
+  barramentosPadraoLegado,
+  barramentosPadraoNovosDoQuadro,
+  idDePontoBarramentoAtualizado,
+  normalizarBarramentosParaLeitura,
+} from './quadroBarramentosPosicao.ts';
 import { pentesDoQuadro, validarPentesQuadro } from './quadroTrilhosPosicoes.ts';
 import {
   barramentosDoQuadro,
@@ -34,7 +44,8 @@ import {
   type RotaLigacaoQuadro,
 } from './quadroLigacoes.ts';
 import { layoutDosModulosDoQuadro } from './quadroGeometria.ts';
-import { rotuloDoModulo, type VistaFrontalModulo } from './quadroMontagem.ts';
+import { rotuloDoModulo } from './quadroMontagem.ts';
+import type { VistaFrontalModulo } from './quadroMontagemVista.ts';
 
 /*
  * Interior configurável do quadro (ficha elet-quadro-trilhos): agrega trilhos, barramentos, pente, ligações e rotas em
@@ -329,8 +340,10 @@ export function ligarQuadroAutomaticamente(
 }
 
 /**
- * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` recebem a lista de trilhos
- * padrão derivada de `modulosDIN`, sem perder módulos nem outros campos. Idempotente.
+ * Migração por leitura (0.3.1, sem bump de esquema): quadros antigos sem `trilhosQuadro` (ou ainda no layout antigo
+ * colado no alto) recebem os trilhos distribuídos na altura útil do espelho; sem `barramentosQuadro` recebem 1 neutro
+ * e 1 terra nas posições antigas, e os ids legados `bar_` das ligações passam para `bus_`. Sem perda de módulos,
+ * ligações ou personalizações; idempotente.
  */
 export function normalizarInteriorDosQuadros(p: Project): Project {
   const familias = p.componentFamilies;
@@ -338,14 +351,54 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
   let mudou = false;
   const elements = { ...p.elements };
   for (const [id, el] of Object.entries(elements)) {
-    if (el.kind !== 'component' || el.trilhosQuadro !== undefined) continue;
+    if (el.kind !== 'component') continue;
     const familia = familias[el.familyId];
     if (!familia?.parametros.some((x) => x.id === 'modulosDIN')) continue;
-    const trilhos = trilhosDoQuadro(p, el);
-    elements[id] = { ...el, trilhosQuadro: trilhos };
-    mudou = true;
+    let next = el;
+    const dim = dimensoesBasicasDoQuadro(p, el);
+    if (next.trilhosQuadro === undefined) {
+      next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
+    } else if (trilhosSaoLayoutLegado(next.trilhosQuadro, dim)) {
+      next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro(dim) };
+    }
+    if (next.barramentosQuadro === undefined) {
+      const trilhosCount = next.trilhosQuadro?.length ?? dim.trilhos;
+      next = { ...next, barramentosQuadro: barramentosPadraoLegado(dim, trilhosCount) };
+    } else if (Array.isArray(next.barramentosQuadro)) {
+      const normal = normalizarBarramentosParaLeitura(next.barramentosQuadro);
+      if (normal.mudou) next = { ...next, barramentosQuadro: normal.barramentos };
+    }
+    if (Array.isArray(next.ligacoesQuadro)) {
+      let mexeuLig = false;
+      const ligacoes = next.ligacoesQuadro.map((l) => {
+        if (!l || typeof l !== 'object') return l;
+        const origem = idDePontoBarramentoAtualizado(l.origem);
+        const destino = idDePontoBarramentoAtualizado(l.destino);
+        if (origem === l.origem && destino === l.destino) return l;
+        mexeuLig = true;
+        return { ...l, origem, destino };
+      });
+      if (mexeuLig) next = { ...next, ligacoesQuadro: ligacoes };
+    }
+    if (next !== el) {
+      elements[id] = next;
+      mudou = true;
+    }
   }
   return mudou ? { ...p, elements } : p;
 }
 
 export type { CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro, BarramentoQuadro };
+
+/** Quadro novo: nasce com os trilhos distribuídos e 1 neutro + 1 terra na lista de barramentos (sem sobrescrever dados dados pelo chamador). */
+export function inicializarInteriorDoQuadroNovo(p: Pick<Project, 'componentFamilies'>, c: Omit<Component, 'order'>): Omit<Component, 'order'> {
+  const familia = p.componentFamilies?.[c.familyId];
+  if (!familia?.parametros.some((x) => x.id === 'modulosDIN')) return c;
+  if (c.trilhosQuadro !== undefined && c.barramentosQuadro !== undefined) return c;
+  const dim = dimensoesBasicasDoQuadro(p, c);
+  return {
+    ...c,
+    ...(c.trilhosQuadro === undefined ? { trilhosQuadro: trilhosDistribuidosDoQuadro(dim) } : {}),
+    ...(c.barramentosQuadro === undefined ? { barramentosQuadro: barramentosPadraoNovosDoQuadro({ L: dim.L, A: dim.A }) } : {}),
+  };
+}

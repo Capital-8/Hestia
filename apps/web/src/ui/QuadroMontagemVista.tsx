@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type PointerEvent as ReactPointerEvent, type ReactElement, type SVGProps } from 'react';
 import {
+  limitesVerticaisDoTrilho,
   prefixoDoBarramento,
   pontos2dDaRota,
   rotuloDoModulo,
@@ -159,7 +160,11 @@ export function QuadroMontagemVista({
     const local = coordenadasDoEvento(svgRef.current, e.clientX, e.clientY, vista.L, vista.A);
     setArrasto((atual) => {
       if (!atual) return null;
-      if (atual.tipo === 'trilho') return { ...atual, z: Math.max(4, Math.min(vista.A - 4, vista.A - local.y)) };
+      if (atual.tipo === 'trilho') {
+        const z = vista.A - local.y;
+        const limites = limitesVerticaisDoTrilho(vista.trilhosNaVista.map((tr) => tr.trilho), atual.id, { A: vista.A });
+        return { ...atual, z: Math.max(limites.min, Math.min(limites.max, z)) };
+      }
       return { ...atual, xCentro: Math.max(0, Math.min(vista.L, local.x)), zCentro: Math.max(0, Math.min(vista.A, vista.A - local.y)) };
     });
   };
@@ -182,7 +187,7 @@ export function QuadroMontagemVista({
             onMoverBarramento?.(arrasto.id, { montagem: 'trilho', trilho: candidato.numero, slot: Math.min(Math.max(0, candidato.trilho.comprimentoModulos - modulosBar), slot) });
           }
         } else {
-          onMoverBarramento?.(arrasto.id, { xMm: Math.round(arrasto.xCentro * 10) / 10, zMm: Math.round(arrasto.zCentro * 10) / 10 });
+          onMoverBarramento?.(arrasto.id, { lado: 'livre', xMm: Math.round(arrasto.xCentro * 10) / 10, zMm: Math.round(arrasto.zCentro * 10) / 10 });
         }
       }
     }
@@ -241,8 +246,12 @@ export function QuadroMontagemVista({
               tabIndex={0}
               onPointerDown={(e) => iniciarArrastoTrilho(e, tr.id, tr.trilho.z)}
               onKeyDown={(e) => {
-                if (e.key === 'ArrowUp') { e.preventDefault(); onMoverTrilho?.(tr.id, Math.min(vista.A - 4, tr.trilho.z + 5)); }
-                if (e.key === 'ArrowDown') { e.preventDefault(); onMoverTrilho?.(tr.id, Math.max(4, tr.trilho.z - 5)); }
+                if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+                  e.preventDefault();
+                  const limites = limitesVerticaisDoTrilho(vista.trilhosNaVista.map((x) => x.trilho), tr.id, { A: vista.A });
+                  const alvo = tr.trilho.z + (e.key === 'ArrowUp' ? 5 : -5);
+                  onMoverTrilho?.(tr.id, Math.max(limites.min, Math.min(limites.max, alvo)));
+                }
               }}
             >
               <text className="qm-trilho-rotulo" x={r.x + 2} y={r.y - 3}>{tr.rotulo.trim() || t('qx_trilho', { n: tr.numero })}</text>
@@ -267,7 +276,7 @@ export function QuadroMontagemVista({
         const xCentro = arrastando ? arrasto.xCentro : b.rect.x + b.rect.largura / 2;
         const zCentro = arrastando ? arrasto.zCentro : b.rect.z + b.rect.altura / 2;
         const r = retangulo(xCentro - b.rect.largura / 2, zCentro - b.rect.altura / 2, b.rect.largura, b.rect.altura, vista.A);
-        const classe = b.funcao === 'neutro' ? 'qm-barra-neutro' : b.funcao === 'terra' ? 'qm-barra-terra' : 'qm-barra-fase';
+        const classe = `qm-barra-${b.funcao === 'equipotencial' ? 'ponte' : b.funcao === 'fase' ? 'faseR' : b.funcao}`;
         return (
           <g
             key={`barra-${b.id}`}

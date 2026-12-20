@@ -15,9 +15,14 @@ import {
   type MontagemQuadro,
 } from './quadroModulos.ts';
 import {
+  distribuirAlturasDosTrilhos,
+  FOLGA_BORDA_TRILHO_QUADRO_MM,
+  limitesDaCaixaParaTrilho,
+  trilhosDistribuidosDoQuadro,
+} from './quadroTrilhosDistribuicao.ts';
+import {
   ALTURA_TRILHO_POR_TIPO_MM,
   ESPACAMENTO_MIN_TRILHOS_QUADRO_MM,
-  MARGEM_CAIXA_QUADRO_MM,
   TIPOS_TRILHO_QUADRO,
   type BarramentoQuadro,
   type PenteQuadro,
@@ -52,13 +57,13 @@ export interface DimensoesBasicasQuadro {
   posicoes: number;
 }
 
-function valorDe(familia: Familia | undefined, c: Component, id: string): unknown {
+function valorDe(familia: Familia | undefined, c: Pick<Component, 'familyId' | 'typeId' | 'values'>, id: string): unknown {
   const tipo = familia?.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
   return c.values?.[id] ?? tipo?.valores[id] ?? familia?.parametros.find((x) => x.id === id)?.padrao;
 }
 
 /** Dimensões efetivas do quadro lidas da instância (mesma regra de `dimensoesMontagemDoQuadro`, sem depender dele). */
-export function dimensoesBasicasDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Component): DimensoesBasicasQuadro {
+export function dimensoesBasicasDoQuadro(p: Pick<Project, 'componentFamilies'>, c: Pick<Component, 'familyId' | 'typeId' | 'values'>): DimensoesBasicasQuadro {
   const { modulosDIN, montagem } = parametrosDeMontagemDoQuadro(p, c);
   const familia = p.componentFamilies?.[c.familyId];
   const tipicos = familia ? valoresComTipicosDoQuadro(familia, { typeId: c.typeId, values: c.values }) : c.values;
@@ -80,20 +85,12 @@ export function dimensoesBasicasDoQuadro(p: Pick<Project, 'componentFamilies'>, 
   };
 }
 
-/** Trilhos padrão para a quantidade de módulos DIN do quadro (mesma geometria da montagem anterior). */
+/**
+ * Trilhos padrão para a quantidade de módulos DIN do quadro: distribuídos por igual na altura útil do espelho
+ * (margem de topo, faixa de base para barramentos/bornes e altura dos módulos), nunca todos no alto.
+ */
 export function trilhosPadraoDoQuadro(dim: Pick<DimensoesBasicasQuadro, 'L' | 'A' | 'modulosDIN'>): TrilhoQuadro[] {
-  const n = Math.max(1, Math.round(trilhosPorModulosDin(dim.modulosDIN)));
-  const porTrilho = posicoesPorTrilhoDe(dim.modulosDIN);
-  const recuo = Math.max(0, (dim.L - porTrilho * LARGURA_MODULO_DIN_MM) / 2);
-  return Array.from({ length: n }, (_, i) => ({
-    id: `t${i + 1}`,
-    z: dim.A - CENTRO_PRIMEIRO_TRILHO_MM - i * ESPACAMENTO_TRILHOS_MM,
-    recuoEsquerdo: recuo,
-    recuoDireito: recuo,
-    comprimentoModulos: porTrilho,
-    tipo: 'din35' as const,
-    rotulo: '',
-  }));
+  return trilhosDistribuidosDoQuadro(dim);
 }
 
 /** Trilhos da instância: os gravados quando existem; senão a lista padrão derivada do quadro (leitura de quadro antigo). */
@@ -158,12 +155,13 @@ export function novoTrilhoPadrao(
   const existentes = trilhos.map((t) => t.z);
   const menor = existentes.length > 0 ? Math.min(...existentes) : dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
   const maior = existentes.length > 0 ? Math.max(...existentes) : dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
-  const minimo = MARGEM_CAIXA_QUADRO_MM + ALTURA_TRILHO_POR_TIPO_MM.din35 / 2;
-  const maximo = dim.A - MARGEM_CAIXA_QUADRO_MM - ALTURA_TRILHO_POR_TIPO_MM.din35 / 2;
+  const caixa = limitesDaCaixaParaTrilho(dim.A, 'din35');
+  const minimo = caixa.min;
+  const maximo = caixa.max;
   const abaixo = menor - ESPACAMENTO_TRILHOS_MM;
   const acima = maior + ESPACAMENTO_TRILHOS_MM;
   let z: number;
-  if (existentes.length === 0) z = dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
+  if (existentes.length === 0) z = distribuirAlturasDosTrilhos(dim.A, 1)[0] ?? dim.A - CENTRO_PRIMEIRO_TRILHO_MM;
   else if (abaixo >= minimo && abaixo <= maximo) z = abaixo;
   else if (acima >= minimo) z = Math.min(maximo, acima);
   else z = Math.max(minimo, abaixo);
@@ -232,6 +230,16 @@ export function validarTrilhosQuadro(p: Pick<Project, 'componentFamilies'>, c: C
         mensagem: `${nome} não cabe na caixa de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm: parece ultrapassar a caixa.`,
         trilho: i + 1,
       });
+    } else {
+      const caixa = limitesDaCaixaParaTrilho(dim.A, t.tipo);
+      if (t.z < caixa.min - 1e-6 || t.z > caixa.max + 1e-6) {
+        out.push({
+          codigo: 'quadro-trilho-fora-espelho',
+          severidade: 'erro',
+          mensagem: `${nome} fica a ${Math.round(t.z * 10) / 10} mm da base e não deixa a altura do módulo e a folga dos bornes dentro do espelho (${Math.round(caixa.min * 10) / 10} a ${Math.round(caixa.max * 10) / 10} mm).`,
+          trilho: i + 1,
+        });
+      }
     }
   });
   // Distância entre eixos: mínimo de 100 mm (altura dos módulos + bornes). Compara os trilhos ordenados por z.
@@ -349,9 +357,11 @@ export function duplicarTrilhoQuadro(
     comprimentoModulos: origem.comprimentoModulos,
     rotulo: origem.rotulo,
   });
-  const abaixo = origem.z - ESPACAMENTO_TRILHOS_MM;
-  const acima = origem.z + ESPACAMENTO_TRILHOS_MM;
-  const escolhido = abaixo >= MARGEM_CAIXA_QUADRO_MM + alturaDoTrilhoMm(origem.tipo) / 2 ? abaixo : acima;
+  const abaixo = origem.z - ESPACAMENTO_MIN_TRILHOS_QUADRO_MM;
+  const acima = origem.z + ESPACAMENTO_MIN_TRILHOS_QUADRO_MM;
+  const minimo = FOLGA_BORDA_TRILHO_QUADRO_MM + alturaDoTrilhoMm(origem.tipo) / 2;
+  const maximo = dim.A - FOLGA_BORDA_TRILHO_QUADRO_MM - alturaDoTrilhoMm(origem.tipo) / 2;
+  const escolhido = abaixo >= minimo ? abaixo : Math.min(maximo, acima);
   return {
     ...origem,
     ...base,
