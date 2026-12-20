@@ -57,7 +57,12 @@ describe('quadro: porta articulada e interior condicional', () => {
     const r = resolverFamilia(f(), { tipoId: 'dn20' });
     expect(r.erros).toEqual([]);
     const ids = (r.corpos ?? []).map((c) => c.id);
-    expect(ids).toEqual(['caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2']);
+    expect(ids).toEqual([
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
+      'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir',
+    ]);
     for (const id of ['caixaParede', 'fundoCaixa', 'trilho1', 'barramentoNeutro', 'espelhoRecortes', 'fiacao1', 'portaAberta']) {
       expect(ids, id).not.toContain(id);
     }
@@ -98,7 +103,7 @@ describe('quadro: porta articulada e interior condicional', () => {
     expect(ids).not.toContain('portaAberta');
     expect(ids).not.toContain('visorFume');
     const vidro = (r.corpos ?? []).find((c) => c.id === 'portaVidroAberta')!;
-    expect(vidro.material).toBe('mat_vidro');
+    expect(vidro.material).toBe('mat_vidro_fume');
   });
 });
 
@@ -141,7 +146,12 @@ describe('quadro: espelho interno articulado, disjuntores e fiação', () => {
     const soEspelho = projetoCom(MODULOS, { anguloPorta: 0, anguloEspelho: 45 });
     const rs = resolverComponente(soEspelho.p, soEspelho.c);
     expect(rs.erros).toEqual([]);
-    expect((rs.corpos ?? []).map((c) => c.id)).toEqual(['caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2']);
+    expect((rs.corpos ?? []).map((c) => c.id)).toEqual([
+      'caixa', 'moldura', 'portaRebaixo', 'visorFume', 'fecho', 'dobradica1', 'dobradica2',
+      'nocauteTopo', 'nocauteTopo', 'nocauteTopo', 'nocauteTopo',
+      'nocauteFundo', 'nocauteFundo', 'nocauteFundo', 'nocauteFundo',
+      'nocauteLateralEsq', 'nocauteLateralEsq', 'nocauteLateralDir', 'nocauteLateralDir',
+    ]);
 
     const legado = projetoCom(MODULOS, { mostrarInterior: true });
     const rl = resolverComponente(legado.p, legado.c);
