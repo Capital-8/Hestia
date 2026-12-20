@@ -1,21 +1,30 @@
 import type { Component, Id, Project } from './types.ts';
 import type { ModuloQuadro } from './quadroModulos.ts';
 import {
-  ALTURA_BARRAMENTO_PADRAO_MM,
-  FUNCOES_BARRAMENTO_QUADRO,
+  CORES_BARRAMENTO_QUADRO,
+  LADOS_BARRAMENTO_QUADRO,
   LIMITE_CONDUTORES_TERMINAL,
-  MARGEM_CAIXA_QUADRO_MM,
   MONTAGENS_BARRAMENTO_QUADRO,
-  PASSO_TERMINAL_BARRAMENTO_MM,
-  PROFUNDIDADE_BARRAMENTO_PADRAO_MM,
+  ORIENTACOES_BARRAMENTO_QUADRO,
   TERMINAIS_BARRAMENTO_MAX,
   TERMINAIS_BARRAMENTO_MIN,
   type BarramentoQuadro,
   type FuncaoBarramentoQuadro,
   type LigacaoInternaQuadro,
+  type LadoBarramentoQuadro,
   type TrilhoQuadro,
 } from './quadroTipos.ts';
+import { definicaoMaterialUnico } from './catalogoMateriaisUnico.ts';
 import { dimensoesBasicasDoQuadro, alturaDoTrilhoMm, trilhosDoQuadro, type ProblemaInteriorQuadro } from './quadroTrilhos.ts';
+import {
+  MATERIAL_BARRAMENTO_POR_COR,
+  barramentoPadraoNoLado,
+  ehTipoBarramentoValido,
+  infoDoBarramento,
+  modulosDoBarramentoNoTrilho,
+  terminaisValidosDoBarramento,
+  type InfoBarramentoQuadro,
+} from './quadroBarramentosPosicao.ts';
 import {
   layoutDosModulosDoQuadro,
   pontosDasEntradasDeEletroduto,
@@ -26,53 +35,48 @@ import {
 } from './quadroGeometria.ts';
 
 /*
- * Barramentos de neutro, terra e fase (ficha elet-quadro-trilhos): objeto próprio da instância do quadro, com terminais
- * nomeados (N-01, PE-01...), comprimento derivado dos terminais (~12 mm por terminal), posição livre no trilho, no fundo
- * sobre isoladores ou na lateral, colisão e lista de materiais. Valores típicos de mercado (conferir).
+ * Barramentos de neutro, terra, fases, ponte/equipotencial e tipo genérico (ficha elet-quadro-trilhos2, estendendo
+ * elet-quadro-trilhos): objeto próprio da instância do quadro, com terminais nomeados (N-01, PE-01...), comprimento
+ * derivado dos terminais (~12 mm por terminal), posição por lado ou livre, orientação automática, colisão e materiais
+ * do catálogo único. Valores típicos de mercado (conferir).
  */
+
+export * from './quadroBarramentosPosicao.ts';
 
 export const PREFIXO_BARRAMENTO: Readonly<Record<FuncaoBarramentoQuadro, string>> = {
   neutro: 'N',
   terra: 'PE',
   fase: 'F',
+  faseR: 'R',
+  faseS: 'S',
+  faseT: 'T',
+  ponte: 'P',
+  equipotencial: 'P',
+  outro: 'O',
 };
 
-/** Comprimento derivado da barra, em mm: número de terminais × passo típico. */
-export function comprimentoDoBarramentoMm(terminais: number): number {
-  const n = Math.max(0, Math.round(terminais));
-  return n * PASSO_TERMINAL_BARRAMENTO_MM;
+export function prefixoDoBarramento(funcao: FuncaoBarramentoQuadro | string): string {
+  return PREFIXO_BARRAMENTO[funcao as FuncaoBarramentoQuadro] ?? 'O';
 }
 
-/** Módulos DIN ocupados por um barramento clipado no trilho. */
-export function modulosDoBarramentoNoTrilho(terminais: number): number {
-  return Math.max(1, Math.ceil(comprimentoDoBarramentoMm(terminais) / 18));
-}
-
-export function terminaisValidosDoBarramento(n: unknown): n is number {
-  return typeof n === 'number' && Number.isInteger(n) && n >= TERMINAIS_BARRAMENTO_MIN && n <= TERMINAIS_BARRAMENTO_MAX;
-}
-
-export function prefixoDoBarramento(funcao: FuncaoBarramentoQuadro): string {
-  return PREFIXO_BARRAMENTO[funcao] ?? 'N';
-}
-
-/** Nome do terminal (1-based): N-01, PE-05, F-02... */
-export function nomeDoTerminal(funcao: FuncaoBarramentoQuadro, indice: number): string {
+/** Nome do terminal (1-based): N-01, PE-05, R-02... */
+export function nomeDoTerminal(funcao: FuncaoBarramentoQuadro | string, indice: number): string {
   const p = prefixoDoBarramento(funcao);
   return `${p}-${String(Math.max(1, Math.round(indice))).padStart(2, '0')}`;
 }
 
-export function nomeDaEntradaDoBarramento(funcao: FuncaoBarramentoQuadro): string {
+export function nomeDaEntradaDoBarramento(funcao: FuncaoBarramentoQuadro | string): string {
   const p = prefixoDoBarramento(funcao);
-  return p === 'N' ? 'entrada N' : p === 'PE' ? 'entrada PE' : 'entrada F';
+  return `entrada ${p}`;
 }
 
+/** Id estável do ponto de ligação de cada terminal do barramento. */
 export function idDoPontoTerminal(barramentoId: string, indice: number): string {
-  return `bar_${barramentoId}_t${indice}`;
+  return `bus_${barramentoId}_t${indice}`;
 }
 
 export function idDoPontoEntradaBarramento(barramentoId: string): string {
-  return `bar_${barramentoId}_entrada`;
+  return `bus_${barramentoId}_entrada`;
 }
 
 export function barramentosDoQuadro(c: Pick<Component, 'barramentosQuadro'>): BarramentoQuadro[] {
@@ -84,83 +88,6 @@ export function proximoIdBarramentoQuadro(ids: readonly string[]): string {
   let n = 1;
   while (usados.has(`b${n}`)) n += 1;
   return `b${n}`;
-}
-
-export interface InfoBarramentoQuadro {
-  barramento: BarramentoQuadro;
-  retangulo: RetanguloQuadro;
-  /** Comprimento da barra em mm (livre nos três tipos de montagem). */
-  comprimentoMm: number;
-  /** Eixo em que os terminais se distribuem no plano frontal. */
-  eixo: 'x' | 'z';
-  xCentroMm: number;
-  zCentroMm: number;
-  yCentroMm: number;
-  larguraMm: number;
-  alturaMm: number;
-  profundidadeMm: number;
-}
-
-/** Geometria do barramento no plano frontal (mm, sistema local da família). */
-export function infoDoBarramento(
-  p: Pick<Project, 'componentFamilies'>,
-  c: Component,
-  bar: BarramentoQuadro,
-  trilhos?: readonly TrilhoQuadro[],
-): InfoBarramentoQuadro {
-  const dim = dimensoesBasicasDoQuadro(p, c);
-  const ts = trilhos ?? trilhosDoQuadro(p, c);
-  const alturaMm = Math.max(1, bar.alturaMm ?? ALTURA_BARRAMENTO_PADRAO_MM);
-  const profundidadeMm = Math.max(1, bar.profundidadeMm ?? PROFUNDIDADE_BARRAMENTO_PADRAO_MM);
-  const comprimentoMm = comprimentoDoBarramentoMm(bar.terminais);
-  let xCentro = dim.L / 2;
-  let zCentro = dim.A / 2;
-  let largura = comprimentoMm;
-  let altura = alturaMm;
-  let eixo: 'x' | 'z' = 'x';
-  let yCentro = Math.max(6, dim.P / 2 - profundidadeMm / 2);
-  if (bar.montagem === 'trilho') {
-    const tr = ts[(bar.trilho ?? 1) - 1];
-    const slot = Math.max(0, bar.slot ?? 0);
-    const modulos = modulosDoBarramentoNoTrilho(bar.terminais);
-    const xInicio = (tr?.recuoEsquerdo ?? 0) + slot * 18;
-    xCentro = xInicio + (modulos * 18) / 2;
-    zCentro = tr?.z ?? dim.A / 2;
-    largura = modulos * 18;
-    altura = Math.min(alturaMm, alturaDoTrilhoMm(tr?.tipo));
-    eixo = 'x';
-    yCentro = Math.max(6, dim.P - 16);
-  } else if (bar.montagem === 'fundo') {
-    const rot = bar.rotacao === 90 ? 90 : 0;
-    xCentro = bar.xMm ?? dim.L / 2;
-    zCentro = bar.zMm ?? Math.max(MARGEM_CAIXA_QUADRO_MM + alturaMm / 2, 24);
-    if (rot === 90) {
-      largura = alturaMm;
-      altura = comprimentoMm;
-      eixo = 'z';
-    }
-    yCentro = Math.max(4, dim.P - profundidadeMm - 8);
-  } else {
-    const lado = bar.lado === 'direita' ? 'direita' : 'esquerda';
-    xCentro = bar.xMm ?? (lado === 'direita' ? dim.L - MARGEM_CAIXA_QUADRO_MM - alturaMm / 2 : MARGEM_CAIXA_QUADRO_MM + alturaMm / 2);
-    zCentro = bar.zMm ?? Math.min(dim.A - MARGEM_CAIXA_QUADRO_MM - comprimentoMm / 2, Math.max(MARGEM_CAIXA_QUADRO_MM + comprimentoMm / 2, dim.A / 2));
-    largura = alturaMm;
-    altura = comprimentoMm;
-    eixo = 'z';
-    yCentro = Math.max(6, dim.P / 2 - profundidadeMm / 2);
-  }
-  return {
-    barramento: bar,
-    retangulo: { x: xCentro - largura / 2, z: zCentro - altura / 2, largura, altura },
-    comprimentoMm,
-    eixo,
-    xCentroMm: xCentro,
-    zCentroMm: zCentro,
-    yCentroMm: yCentro,
-    larguraMm: largura,
-    alturaMm: altura,
-    profundidadeMm,
-  };
 }
 
 export interface PontoBarramentoQuadro {
@@ -217,34 +144,17 @@ export function pontosDoBarramento(info: InfoBarramentoQuadro): PontoBarramentoQ
   return out;
 }
 
-/** Barramento padrão sugerido ao adicionar: fixo no fundo, com terminais que cabem na largura da caixa. */
+/** Barramento padrão sugerido ao adicionar: no lado escolhido, com terminais que cabem na largura da caixa. */
 export function novoBarramentoPadrao(
   p: Pick<Project, 'componentFamilies'>,
   c: Component,
   funcao: FuncaoBarramentoQuadro,
   id: string,
-  existentes: readonly BarramentoQuadro[] = barramentosDoQuadro(c),
+  _existentes: readonly BarramentoQuadro[] = barramentosDoQuadro(c),
+  lado: LadoBarramentoQuadro = 'base',
 ): BarramentoQuadro {
   const dim = dimensoesBasicasDoQuadro(p, c);
-  const terminais = Math.max(TERMINAIS_BARRAMENTO_MIN, Math.min(12, Math.floor((dim.L - 2 * 12) / PASSO_TERMINAL_BARRAMENTO_MM)));
-  const comprimento = comprimentoDoBarramentoMm(terminais);
-  const mesmoTipo = existentes.filter((b) => b.funcao === funcao && b.montagem === 'fundo').length;
-  const margem = 12;
-  const xPadrao = funcao === 'terra'
-    ? dim.L - margem - comprimento / 2
-    : margem + comprimento / 2;
-  const x = Math.max(margem + comprimento / 2, Math.min(dim.L - margem - comprimento / 2, xPadrao));
-  const z = Math.max(MARGEM_CAIXA_QUADRO_MM + ALTURA_BARRAMENTO_PADRAO_MM / 2, 24 + mesmoTipo * 26);
-  return {
-    id,
-    funcao,
-    terminais,
-    montagem: 'fundo',
-    xMm: Number.isFinite(x) ? x : dim.L / 2,
-    zMm: z,
-    rotacao: 0,
-    rotulo: '',
-  };
+  return barramentoPadraoNoLado({ L: dim.L, A: dim.A }, funcao, id, lado ?? 'base');
 }
 
 export function atualizarBarramentoQuadro(
@@ -301,7 +211,7 @@ export function validarBarramentosQuadro(
   const infos = new Map<string, InfoBarramentoQuadro>();
   const ids = new Set<string>();
   barramentos.forEach((b, idx) => {
-    const nome = b.rotulo?.trim() || b.id || `barramento ${idx + 1}`;
+    const nome = b?.rotulo?.trim() || b?.id || `barramento ${idx + 1}`;
     if (!b || typeof b !== 'object') {
       out.push({ codigo: 'quadro-barramento-invalido', severidade: 'erro', mensagem: `Barramento ${idx + 1} inválido.` });
       return;
@@ -311,14 +221,35 @@ export function validarBarramentosQuadro(
     } else if (ids.has(b.id)) {
       out.push({ codigo: 'quadro-barramento-id-duplicado', severidade: 'erro', mensagem: `${nome}: id de barramento repetido "${b.id}".`, barramentoId: b.id });
     } else ids.add(b.id);
-    if (!FUNCOES_BARRAMENTO_QUADRO.includes(b.funcao)) {
-      out.push({ codigo: 'quadro-barramento-funcao', severidade: 'erro', mensagem: `${nome}: função inválida (use neutro, terra ou fase).`, barramentoId: b.id });
+    if (!ehTipoBarramentoValido(b.funcao)) {
+      out.push({ codigo: 'quadro-barramento-funcao', severidade: 'erro', mensagem: `${nome}: tipo inválido (use neutro, terra, fase R/S/T, ponte ou outro).`, barramentoId: b.id });
     }
     if (!terminaisValidosDoBarramento(b.terminais)) {
       out.push({ codigo: 'quadro-barramento-terminais', severidade: 'erro', mensagem: `${nome}: o número de terminais precisa ser um inteiro de ${TERMINAIS_BARRAMENTO_MIN} a ${TERMINAIS_BARRAMENTO_MAX}.`, barramentoId: b.id });
     }
     if (!MONTAGENS_BARRAMENTO_QUADRO.includes(b.montagem)) {
       out.push({ codigo: 'quadro-barramento-montagem', severidade: 'erro', mensagem: `${nome}: tipo de montagem inválido.`, barramentoId: b.id });
+    }
+    if (b.lado !== undefined && b.lado !== 'lateralEsquerda' && b.lado !== 'lateralDireita' && !(LADOS_BARRAMENTO_QUADRO as readonly string[]).includes(b.lado)) {
+      out.push({ codigo: 'quadro-barramento-lado', severidade: 'erro', mensagem: `${nome}: lado inválido (use topo, base, esquerda, direita ou livre).`, barramentoId: b.id });
+    }
+    if (b.orientacao !== undefined && !(ORIENTACOES_BARRAMENTO_QUADRO as readonly string[]).includes(b.orientacao)) {
+      out.push({ codigo: 'quadro-barramento-orientacao', severidade: 'erro', mensagem: `${nome}: orientação inválida (use horizontal ou vertical).`, barramentoId: b.id });
+    }
+    if (b.distanciaMm !== undefined && (!Number.isFinite(b.distanciaMm) || b.distanciaMm < 0)) {
+      out.push({ codigo: 'quadro-barramento-distancia', severidade: 'erro', mensagem: `${nome}: a distância à borda precisa ser um número não negativo (mm).`, barramentoId: b.id });
+    }
+    if (b.margemMm !== undefined && (!Number.isFinite(b.margemMm) || b.margemMm < 0)) {
+      out.push({ codigo: 'quadro-barramento-distancia', severidade: 'erro', mensagem: `${nome}: a margem à borda precisa ser um número não negativo (mm).`, barramentoId: b.id });
+    }
+    if (b.distanciaEspelhoMm !== undefined && (!Number.isFinite(b.distanciaEspelhoMm) || b.distanciaEspelhoMm < 0)) {
+      out.push({ codigo: 'quadro-barramento-distancia', severidade: 'erro', mensagem: `${nome}: a distância ao espelho precisa ser um número não negativo (mm).`, barramentoId: b.id });
+    }
+    if (b.corMaterial !== undefined && (typeof b.corMaterial !== 'string' || (!definicaoMaterialUnico(b.corMaterial) && !Object.values(MATERIAL_BARRAMENTO_POR_COR).includes(b.corMaterial)))) {
+      out.push({ codigo: 'quadro-barramento-cor', severidade: 'erro', mensagem: `${nome}: a cor precisa ser um material do catálogo único de materiais.`, barramentoId: b.id });
+    }
+    if (b.cor !== undefined && (typeof b.cor !== 'string' || (!definicaoMaterialUnico(b.cor) && !(CORES_BARRAMENTO_QUADRO as readonly string[]).includes(b.cor) && !Object.values(MATERIAL_BARRAMENTO_POR_COR).includes(b.cor)))) {
+      out.push({ codigo: 'quadro-barramento-cor', severidade: 'erro', mensagem: `${nome}: a cor precisa ser uma chave ou material do catálogo único.`, barramentoId: b.id });
     }
     if (b.alturaMm !== undefined && (!Number.isFinite(b.alturaMm) || b.alturaMm <= 0)) {
       out.push({ codigo: 'quadro-barramento-dimensoes', severidade: 'erro', mensagem: `${nome}: a altura da barra precisa ser maior que zero.`, barramentoId: b.id });
@@ -345,7 +276,7 @@ export function validarBarramentosQuadro(
     const r = info.retangulo;
     const foraCaixa = r.x < -1e-6 || r.z < -1e-6 || r.x + r.largura > dim.L + 1e-6 || r.z + r.altura > dim.A + 1e-6;
     if (foraCaixa) {
-      out.push({ codigo: 'quadro-barramento-fora-caixa', severidade: 'aviso', mensagem: `${nome} não cabe na caixa de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm.`, barramentoId: b.id });
+      out.push({ codigo: 'quadro-barramento-fora-caixa', severidade: 'erro', mensagem: `${nome} não cabe no espelho de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm.`, barramentoId: b.id });
     }
     if (b.montagem !== 'trilho') {
       for (const ob of obstaculosFixos) {
@@ -370,22 +301,23 @@ export function validarBarramentosQuadro(
     }
     // Colisão com outro barramento (retângulo no plano frontal).
     for (const outro of barramentos) {
-      if (outro.id === b.id) continue;
+      if (!outro || outro.id === b.id) continue;
       const infoOutro = infos.get(outro.id) ?? infoDoBarramento(p, c, outro, trilhos);
       if (retanguloSobrepoe(r, infoOutro.retangulo)) {
         out.push({ codigo: 'quadro-barramento-colisao', severidade: 'erro', mensagem: `${nome} colide com o barramento "${outro.rotulo?.trim() || outro.id}".`, barramentoId: b.id });
       }
     }
     // Condutores por terminal: aviso acima do limite, mostrando os circuitos que ocupam o terminal.
-    if (terminaisValidosDoBarramento(b.terminais) && b.funcao !== 'fase') {
+    if (terminaisValidosDoBarramento(b.terminais) && (b.funcao === 'neutro' || b.funcao === 'terra')) {
       const ligacoes = Array.isArray(c.ligacoesQuadro) ? (c.ligacoesQuadro as readonly LigacaoInternaQuadro[]) : [];
       for (let i = 1; i <= b.terminais; i++) {
         const pontoId = idDoPontoTerminal(b.id, i);
-        const ligadas = ligacoes.filter((l) => l.origem === pontoId || l.destino === pontoId);
+        const legadoId = `bar_${b.id}_t${i}`;
+        const ligadas = ligacoes.filter((l) => l.origem === pontoId || l.destino === pontoId || l.origem === legadoId || l.destino === legadoId);
         if (ligadas.length > LIMITE_CONDUTORES_TERMINAL) {
           const circuitos = new Set<string>();
           for (const l of ligadas) {
-            const outroId = l.origem === pontoId ? l.destino : l.origem;
+            const outroId = l.origem === pontoId || l.origem === legadoId ? l.destino : l.origem;
             const m = moduloDoPontoDoBarramento(outroId, modulos);
             for (const cir of (m ? circuitosDoModuloDoBarramento(m) : [])) {
               const nomeCir = p.circuitosEletricos?.[cir]?.nome?.trim();
@@ -400,32 +332,54 @@ export function validarBarramentosQuadro(
             mensagem: `${nome}: o terminal ${nomeDoTerminal(b.funcao, i)} tem ${ligadas.length} condutores (máximo recomendado ${LIMITE_CONDUTORES_TERMINAL}).${lista}`,
             barramentoId: b.id,
           });
+          void lista;
         }
       }
     }
   });
-  // Barramento de terra deve estar ligado à carcaça (ponto de aterramento da caixa).
   const ligacoes = c.ligacoesQuadro ?? [];
-  const terras = barramentos.filter((b) => b.funcao === 'terra');
+  const temLigacoesConfiguradas = c.ligacoesQuadro !== undefined;
+  const terras = barramentos.filter((b) => b && typeof b === 'object' && b.funcao === 'terra');
   for (const b of terras) {
     const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
-    const ligado = ligacoes.some((l) => (pontos.includes(l.origem) && l.destino === 'terra_carcaca') || (pontos.includes(l.destino) && l.origem === 'terra_carcaca'));
-    if (!ligado) {
+    const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
+    const ligado = ligacoes.some((l) => ((pontos.includes(l.origem) || alias.includes(l.origem)) && l.destino === 'terra_carcaca') || ((pontos.includes(l.destino) || alias.includes(l.destino)) && l.origem === 'terra_carcaca'));
+    if (!ligado && temLigacoesConfiguradas) {
       out.push({ codigo: 'quadro-terra-sem-carcaca', severidade: 'aviso', mensagem: `Barramento de terra "${b.rotulo?.trim() || b.id}" sem ligação à carcaça (ponto de aterramento da caixa).`, barramentoId: b.id });
     }
   }
-  // Barramento de neutro nunca ligado à carcaça (isolado da caixa).
-  for (const b of barramentos.filter((x) => x.funcao === 'neutro')) {
+  for (const b of barramentos.filter((x) => x && typeof x === 'object' && x.funcao === 'neutro')) {
     const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
-    const ligadoCarcaca = ligacoes.some((l) => (pontos.includes(l.origem) && l.destino === 'terra_carcaca') || (pontos.includes(l.destino) && l.origem === 'terra_carcaca'));
+    const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
+    const ligadoCarcaca = ligacoes.some((l) => ((pontos.includes(l.origem) || alias.includes(l.origem)) && l.destino === 'terra_carcaca') || ((pontos.includes(l.destino) || alias.includes(l.destino)) && l.origem === 'terra_carcaca'));
     if (ligadoCarcaca) {
       out.push({ codigo: 'quadro-neutro-na-carcaca', severidade: 'erro', mensagem: `Barramento de neutro "${b.rotulo?.trim() || b.id}" está ligado à carcaça: o neutro deve ficar isolado da caixa.`, barramentoId: b.id });
+    }
+  }
+  // Ponte/equipotencial deve ligar dois barramentos (aviso quando há fiação configurada e menos de dois destinos).
+  if (temLigacoesConfiguradas) {
+    for (const b of barramentos.filter((x) => x && typeof x === 'object' && (x.funcao === 'ponte' || x.funcao === 'equipotencial'))) {
+      const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
+      const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
+      const destinos = new Set<string>();
+      for (const l of ligacoes) {
+        if (!l || typeof l !== 'object') continue;
+        const ponta = (pontos.includes(l.origem) || alias.includes(l.origem)) ? l.destino : (pontos.includes(l.destino) || alias.includes(l.destino)) ? l.origem : null;
+        if (!ponta) continue;
+        for (const outro of barramentos) {
+          if (!outro || outro.id === b.id) continue;
+          if (ponta.startsWith(`bus_${outro.id}_`) || ponta.startsWith(`bar_${outro.id}_`)) destinos.add(outro.id);
+        }
+      }
+      if (destinos.size < 2) {
+        out.push({ codigo: 'quadro-ponte-sem-ligacao', severidade: 'aviso', mensagem: `Barramento de ponte "${b.rotulo?.trim() || b.id}" precisa ligar dois barramentos.`, barramentoId: b.id });
+      }
     }
   }
   return out;
 }
 
-/** Verifica se o barramento pode ocupar a posição (colisão bloqueia; fora da caixa vira aviso). */
+/** Verifica se o barramento pode ocupar a posição (colisão e espelho bloqueiam). */
 export function podePosicionarBarramento(
   p: Pick<Project, 'componentFamilies'>,
   c: Component,
@@ -435,7 +389,15 @@ export function podePosicionarBarramento(
   const base = { ...bar };
   const problemas = validarBarramentosQuadro(p, { ...c, barramentosQuadro: [...barramentosDoQuadro(c).filter((b) => b.id !== bar.id), base] }, trilhos);
   const bloqueio = problemas.find((x) =>
-    x.barramentoId === bar.id && (x.codigo === 'quadro-barramento-colisao' || x.codigo === 'quadro-barramento-colisao-modulo' || x.codigo === 'quadro-barramento-colisao-trilho' || x.codigo === 'quadro-barramento-colisao-entrada' || x.codigo === 'quadro-barramento-fora-trilho' || x.codigo === 'quadro-barramento-trilho'));
+    x.barramentoId === bar.id && (
+      x.codigo === 'quadro-barramento-colisao' ||
+      x.codigo === 'quadro-barramento-colisao-modulo' ||
+      x.codigo === 'quadro-barramento-colisao-trilho' ||
+      x.codigo === 'quadro-barramento-colisao-entrada' ||
+      x.codigo === 'quadro-barramento-fora-trilho' ||
+      x.codigo === 'quadro-barramento-trilho' ||
+      x.codigo === 'quadro-barramento-fora-caixa'
+    ));
   if (bloqueio) return { ok: false, codigo: bloqueio.codigo, mensagem: bloqueio.mensagem };
   return { ok: true };
 }

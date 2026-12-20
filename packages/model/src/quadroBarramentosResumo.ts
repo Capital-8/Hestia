@@ -37,7 +37,7 @@ export function materiaisDosBarramentosQuadro(c: Pick<Component, 'barramentosQua
     else mapa.set(chave, { funcao: b.funcao, terminais: b.terminais, quantidade: 1 });
     if (b.montagem !== 'trilho') isoladores += 2;
   }
-  const ordem: Record<string, number> = { neutro: 0, terra: 1, fase: 2 };
+  const ordem: Record<string, number> = { neutro: 0, terra: 1, faseR: 2, faseS: 3, faseT: 4, ponte: 5, outro: 6, fase: 2 };
   return {
     barramentos: [...mapa.values()].sort((a, b) => (ordem[a.funcao] ?? 9) - (ordem[b.funcao] ?? 9) || a.terminais - b.terminais),
     isoladores,
@@ -45,7 +45,7 @@ export function materiaisDosBarramentosQuadro(c: Pick<Component, 'barramentosQua
 }
 
 export const MONTAGEM_BARRAMENTO_LABEL: Readonly<Record<MontagemBarramentoQuadro, string>> = {
-  trilho: 'Clipado no trilho DIN',
+  trilho: 'Clipado no trilho',
   fundo: 'Fixo no fundo sobre isoladores',
   lateral: 'Fixo na lateral',
 };
@@ -71,10 +71,11 @@ export function resumoDosTerminaisDoBarramento(
   const ligacoes = c.ligacoesQuadro ?? [];
   const modulos = c.modulos ?? [];
   return pontos.map((pt) => {
-    const ligadas = ligacoes.filter((l) => l.origem === pt.id || l.destino === pt.id);
+    const legado = pt.id.replace(/^bus_/, 'bar_');
+    const ligadas = ligacoes.filter((l) => l.origem === pt.id || l.destino === pt.id || l.origem === legado || l.destino === legado);
     const circuitos = new Set<string>();
     for (const l of ligadas) {
-      const outro = l.origem === pt.id ? l.destino : l.origem;
+      const outro = l.origem === pt.id || l.origem === legado ? l.destino : l.origem;
       const m = moduloDoPontoDoBarramento(outro, modulos);
       if (!m) continue;
       for (const cir of circuitosDoModuloDoBarramento(m)) {

@@ -1,5 +1,4 @@
 import {
-  atualizarBarramentoQuadro,
   atualizarLigacaoInternaQuadro,
   atualizarTrilhoQuadro,
   barramentosDoQuadro,
@@ -8,21 +7,16 @@ import {
   dimensoesMontagemDoQuadro,
   dimensoesBasicasDoQuadro,
   duplicarTrilhoQuadro,
-  isComponent,
   ligarAutomaticamenteQuadro,
   limparPentesDoQuadro,
   materiaisDosBarramentosQuadro,
   moverModuloEmpurrando,
   normalizarPosicoesDosModulos,
-  novoBarramentoPadrao,
   novoTrilhoPadrao,
   pentesDoQuadro,
   podeColocarModulo,
-  podePosicionarBarramento,
   pontosDeConexaoDoQuadro,
   polosOcupadosDoModulo,
-  proximoIdBarramentoQuadro,
-  removerBarramentoQuadro,
   removerTrilhoQuadro,
   secaoSugeridaPorCorrenteA,
   temTrilhosConfigurados,
@@ -31,11 +25,9 @@ import {
   valoresDoProximoQuadroTamanho,
   aumentoSugeridoParaTrilhos,
   proximoQuadroQueComporta,
-  type BarramentoQuadro,
-  type Component,
+  validarPosicaoVerticalDoTrilho,
   type CorCondutorQuadro,
   type CoresLigacoesQuadro,
-  type FuncaoBarramentoQuadro,
   type Id,
   type LigacaoInternaQuadro,
   type ModuloQuadro,
@@ -45,34 +37,26 @@ import {
   type TipoCondutorQuadro,
   type TrilhoQuadro,
 } from '@hestia/model';
+import { executar, quadroDe, type ResultadoAcaoInterior } from './quadroInteriorComum.ts';
+
+function listasIguais(a: unknown, b: unknown): boolean {
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+export type { ResultadoAcaoInterior } from './quadroInteriorComum.ts';
+export {
+  adicionarBarramentoDoQuadro,
+  atualizarBarramentoDoQuadro,
+  duplicarBarramentoDoQuadro,
+  moverBarramentoDoQuadro,
+  removerBarramentoDoQuadro,
+} from './quadroInteriorBarramentosAcoes.ts';
 
 /*
  * Ações do interior configurável do quadro (ficha elet-quadro-trilhos): trilhos, módulos com empurrar/compactar,
  * barramentos com bloqueio de colisão, pente, fiação interna e ligação automática. Cada ação valida antes de gravar e
- * escreve por comando(s) do histórico dentro de UMA transação (um passo de desfazer).
+ * escreve por comando(s) do histórico dentro de UMA transação (um passo de desfazer). Barramentos em arquivo próprio.
  */
 
-export type ResultadoAcaoInterior<T = undefined> = { ok: true; valor: T } | { ok: false; erro: string; codigo?: string };
-
-function falha(codigo: string | undefined, erro: string): ResultadoAcaoInterior<never> {
-  return { ok: false, erro, ...(codigo ? { codigo } : {}) };
-}
-
-function quadroDe(store: ProjectStore, quadroId: Id): Component {
-  const e = store.project.elements[quadroId];
-  if (!isComponent(e)) throw new Error(`Quadro inexistente: ${quadroId}`);
-  return e;
-}
-
-function executar<T>(fn: () => T): ResultadoAcaoInterior<T> {
-  try {
-    return { ok: true, valor: fn() };
-  } catch (e) {
-    return falha(undefined, e instanceof Error ? e.message : String(e));
-  }
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
 // Trilhos
 // ---------------------------------------------------------------------------------------------------------------------
 
@@ -92,6 +76,11 @@ export function atualizarTrilhoDoQuadro(store: ProjectStore, quadroId: Id, trilh
     const c = quadroDe(store, quadroId);
     const atuais = trilhosDoQuadro(store.project, c);
     if (!atuais.some((t) => t.id === trilhoId)) throw new Error(`Trilho inexistente: ${trilhoId}`);
+    if (patch.z !== undefined) {
+      const dim = dimensoesBasicasDoQuadro(store.project, c);
+      const r = validarPosicaoVerticalDoTrilho(atuais, trilhoId, patch.z, dim);
+      if (!r.ok) throw new Error(r.mensagem);
+    }
     const novos = atualizarTrilhoQuadro(atuais, trilhoId, patch);
     store.exec({ type: 'setTrilhosQuadro', quadroId, trilhos: novos });
     return novos;
@@ -235,86 +224,6 @@ export function atualizarPenteDoQuadro(
     return pentes;
   });
 }
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Barramentos
-// ---------------------------------------------------------------------------------------------------------------------
-
-function listasIguais(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
-}
-
-export function adicionarBarramentoDoQuadro(store: ProjectStore, quadroId: Id, funcao: FuncaoBarramentoQuadro): ResultadoAcaoInterior<BarramentoQuadro> {
-  return executar(() => {
-    const c = quadroDe(store, quadroId);
-    const atuais = barramentosDoQuadro(c);
-    const id = proximoIdBarramentoQuadro([...atuais.map((b) => b.id)]);
-    const base = novoBarramentoPadrao(store.project, c, funcao, id, atuais);
-    // Procura posição livre no fundo (sobe em faixas) sem colidir com trilhos, módulos, entradas ou outros barramentos.
-    const dim = dimensoesBasicasDoQuadro(store.project, c);
-    let escolhido: BarramentoQuadro | null = null;
-    const xs = [base.xMm!, dim.L / 2, 24, dim.L - 24];
-    for (const z of [base.zMm!, 24, 50, 76, 102, 128, 154, 180]) {
-      for (const x of xs) {
-        const cand: BarramentoQuadro = { ...base, xMm: Math.max(0, Math.min(dim.L, x ?? dim.L / 2)), zMm: Math.max(0, Math.min(dim.A, z)) };
-        if (podePosicionarBarramento(store.project, { ...c, barramentosQuadro: [...atuais, cand] }, cand, trilhosDoQuadro(store.project, c)).ok) {
-          escolhido = cand;
-          break;
-        }
-      }
-      if (escolhido) break;
-    }
-    if (!escolhido) throw new Error('Não há espaço livre na caixa para o barramento; redimensione os trilhos ou aumente o quadro.');
-    store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: [...atuais, escolhido] });
-    return escolhido;
-  });
-}
-
-export function atualizarBarramentoDoQuadro(
-  store: ProjectStore,
-  quadroId: Id,
-  barramentoId: string,
-  patch: Partial<Omit<BarramentoQuadro, 'id'>>,
-): ResultadoAcaoInterior<BarramentoQuadro[]> {
-  return executar(() => {
-    const c = quadroDe(store, quadroId);
-    const atuais = barramentosDoQuadro(c);
-    if (!atuais.some((b) => b.id === barramentoId)) throw new Error(`Barramento inexistente: ${barramentoId}`);
-    const novos = atualizarBarramentoQuadro(atuais, barramentoId, patch);
-    const candidato = novos.find((b) => b.id === barramentoId)!;
-    const pos = podePosicionarBarramento(store.project, { ...c, barramentosQuadro: novos }, candidato, trilhosDoQuadro(store.project, c));
-    if (!pos.ok) throw new Error(pos.mensagem);
-    store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: novos });
-    return novos;
-  });
-}
-
-export function moverBarramentoDoQuadro(
-  store: ProjectStore,
-  quadroId: Id,
-  barramentoId: string,
-  patchPos: Partial<Omit<BarramentoQuadro, 'id' | 'funcao' | 'terminais'>>,
-): ResultadoAcaoInterior<BarramentoQuadro[]> {
-  return atualizarBarramentoDoQuadro(store, quadroId, barramentoId, patchPos);
-}
-
-export function removerBarramentoDoQuadro(store: ProjectStore, quadroId: Id, barramentoId: string): ResultadoAcaoInterior<{ ligacoesRemovidas: number }> {
-  return executar(() => {
-    const c = quadroDe(store, quadroId);
-    const atuais = barramentosDoQuadro(c);
-    if (!atuais.some((b) => b.id === barramentoId)) throw new Error(`Barramento inexistente: ${barramentoId}`);
-    const novos = removerBarramentoQuadro(atuais, barramentoId);
-    const ponta = `bar_${barramentoId}_`;
-    const ligacoes = (c.ligacoesQuadro ?? []).filter((l) => !l.origem.startsWith(ponta) && !l.destino.startsWith(ponta));
-    const removidas = (c.ligacoesQuadro ?? []).length - ligacoes.length;
-    store.transaction('Remover barramento do quadro', () => {
-      store.exec({ type: 'setBarramentosQuadro', quadroId, barramentos: novos });
-      if (removidas > 0) store.exec({ type: 'setLigacoesQuadro', quadroId, ligacoes });
-    });
-    return { ligacoesRemovidas: removidas };
-  });
-}
-
 // ---------------------------------------------------------------------------------------------------------------------
 // Ligações internas
 // ---------------------------------------------------------------------------------------------------------------------

@@ -31,6 +31,7 @@ import {
 } from './quadroMontagemAcoes.ts';
 import { QuadroMontagemVista, TIPO_DRAG_CATALOGO } from './QuadroMontagemVista.tsx';
 import { QuadroTrilhosSecao } from './QuadroTrilhosSecao.tsx';
+import { QuadroBarramentosSecao } from './QuadroBarramentosSecao.tsx';
 import { QuadroLigacoesSecao } from './QuadroLigacoesSecao.tsx';
 import {
   ligarPontosDoQuadro,
@@ -387,7 +388,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
           ) : (
             <ul className="qp-lista">
               {materiais.map((l) => (
-                <li className="qp-item" key={`${l.tipo}-${l.corrente}`}>
+                <li className="qp-item qp-material-item" key={`${l.tipo}-${l.corrente}`}>
                   <span className="qp-item-nome">{t('qx_material_linha', { quantidade: l.quantidade, tipo: rotuloTipo(l.tipo), corrente: l.corrente })}</span>
                 </li>
               ))}
@@ -400,6 +401,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
     {unica && (
       <>
         <QuadroTrilhosSecao projeto={p} componente={unica} selecionadoId={selecionado?.id ?? null} onSelecionarModulo={setSelecionadoId} />
+        <QuadroBarramentosSecao projeto={p} componente={unica} />
         <QuadroLigacoesSecao
           projeto={p}
           componente={unica}

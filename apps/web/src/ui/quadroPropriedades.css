@@ -90,6 +90,12 @@
 .qtr-trilho-arrasto { cursor: ns-resize; }
 .qtr-barra-grupo { cursor: move; }
 .qm-barra-fase { fill: var(--warn); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-faseR { fill: var(--danger); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-faseS { fill: var(--sheet); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-faseT { fill: var(--warn); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-ponte { fill: color-mix(in srgb, var(--warn) 70%, var(--fg)); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-outro { fill: color-mix(in srgb, var(--fg-soft) 55%, var(--sheet)); stroke: var(--line-strong); stroke-width: 0.8; }
+.qm-barra-faseS + .qm-barra-rotulo { fill: var(--fg); }
 .qm-fio { stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
 .qm-fio-cor-vermelho { stroke: var(--danger); }
 .qm-fio-cor-azul { stroke: var(--accent); }
