@@ -1,5 +1,8 @@
 import type { Corpo, FormaCorpo, Ponto3 } from '../tiposCorpo.ts';
 import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
+import { corposDosModulosDin } from './moduloDinCorpos.ts';
+import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
+import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -185,22 +188,22 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 70'], CR, FACE)),
+    }, ['L / 2', yTrilho, 'A - 70'], MATERIAL_MODULO_DIN.trilho, FACE)),
     { ...mostrar(corpo('trilho2', 'Trilho DIN 2 (35 mm)', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'max(40, L - 36)', altura: '35', raioCanto: '1.5' },
       comprimento: '7.5',
-    }, ['L / 2', yTrilho, 'A - 190'], CR, FACE)), quando: `${INTERIOR} && trilhos > 1` },
+    }, ['L / 2', yTrilho, 'A - 190'], MATERIAL_MODULO_DIN.trilho, FACE)), quando: `${INTERIOR} && trilhos > 1` },
     mostrar(corpo('barramentoNeutro', 'Barramento de neutro', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraNeutro', yBarra, 'zBarramento'], CZ, FACE)),
+    }, ['xBarraNeutro', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraNeutro, FACE)),
     mostrar(corpo('barramentoTerra', 'Barramento de terra', 'perfil', {
       tipo: 'extrusao',
       perfil: { tipo: 'retangulo', largura: 'barraLargura', altura: '10', raioCanto: '1.5' },
       comprimento: '8',
-    }, ['xBarraTerra', yBarra, 'zBarramento'], CZ, FACE)),
+    }, ['xBarraTerra', yBarra, 'zBarramento'], MATERIAL_MODULO_DIN.barraTerra, FACE)),
     { ...mostrar(corpo('terminaisNeutro', 'Terminais do neutro', 'generico', {
       tipo: 'extrusao',
       perfil: { tipo: 'circulo', diametro: '6', segmentos: '8' },
@@ -233,41 +236,17 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false): Corpo
       perfil: { tipo: 'circulo', diametro: 'i == 1 ? 25 : 32', segmentos: '12' },
       comprimento: '2',
     }, ['L - 2', `(${profExpr}) / 2`, 'i == 1 ? A * 0.70 : A * 0.35'], CZ, ['0', '90', '0'])), repetir: '2' },
+    ...corposExtrasInteriorDin(profExpr),
   ];
 }
 
-/** Arredonda para 0,01 mm e imprime sem sufixo; as fórmulas do corpo do módulo recebem literais já resolvidos. */
-const mmTexto = (v: number): string => String(Math.round(v * 100) / 100);
-/** Fator numérico positivo do formato de texto (para não perder precisão em arquivos). */
-const mmLitro = (v: number): string => String(Math.round(v * 1e6) / 1e6);
-
 /**
- * Um corpo por módulo DIN da instância (o motor expande e compartilha a malha pela resolução): perfil lateral extrudado
- * pela largura total (polos × 18 mm), com degrau da alavanca na frente e blocos dos bornes no topo e na base. Altura e
- * profundidade vêm da referência (83/90/100 × 70 mm). A porta aberta e o parâmetro `mostrarInterior` são do quadro.
+ * Geometria própria dos módulos DIN da instância (ficha elet-modulos-visual): disjuntores, DR, DPS, geral/seccionador,
+ * reserva e demais peças do catálogo, com alavanca, etiqueta, bornes, garra e cores do catálogo único. O corpo principal
+ * mantém `modulo_<id>` e a caixa envolvente de 18 mm por polo × altura × profundidade; as peças visuais usam `din_<id>_*`.
  */
-export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[]): Corpo[] {
-  return disposicao.map((d) => {
-    const { larguraMm: W, alturaMm: H, profundidadeMm: D, moduloId } = d;
-    const t = 5;
-    const termF = 20;
-    const termB = 55;
-    const casaF = 8;
-    const alavanca0 = H * 0.58;
-    const alavanca1 = H * 0.72;
-    const ponto = (zRel: number, v: number): [string, string] => [mmTexto(-zRel), mmTexto(v)];
-    const pontos: [string, string][] = [
-      ponto(0, termF), ponto(0, termB), ponto(t, termB), ponto(t, D), ponto(H - t, D),
-      ponto(H - t, termB), ponto(H, termB), ponto(H, termF), ponto(H - t, termF), ponto(H - t, casaF),
-      ponto(alavanca1, casaF), ponto(alavanca1, 0), ponto(alavanca0, 0), ponto(alavanca0, casaF),
-      ponto(t, casaF), ponto(t, termF),
-    ];
-    return corpo(`modulo_${moduloId}`, `Módulo DIN ${moduloId} (${d.tipo})`, 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'poligono', pontos },
-      comprimento: mmLitro(W),
-    }, [mmLitro(d.xInicioMm), mmLitro(d.yFrontalMm), mmLitro(d.zCentroMm - H / 2)], EL, ['0', '90', '0']);
-  });
+export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQuadro[], opcoes?: OpcoesModulosDin): Corpo[] {
+  return corposDosModulosDin(disposicao, opcoes);
 }
 
 /** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */

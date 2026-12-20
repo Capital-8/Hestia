@@ -1,4 +1,4 @@
-import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, disporModulosQuadro, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type ModuloQuadro, type Perfil } from '@hestia/model';
+import { LIMITES, LIMITES_CORPO, ID_QUADRO_ELETRICO, corposDosModulosDoQuadro, disporModulosQuadro, problemaDaMalha, subdividir, tentar, triangulosDaMalha, type Corpo, type Env, type Familia, type FormaCorpo, type ModuloQuadro, type OpcoesModulosDin, type Perfil } from '@hestia/model';
 import { resolverCaminho } from './corposCaminho.ts';
 import { resolverLigacoes } from './corposLigacoes.ts';
 import { corposDaPlaca, type OpcoesPlacaCorpos } from './placaCorpos.ts';
@@ -411,7 +411,14 @@ function corposDosModulosDaInstancia(f: Familia, env: Env, modulos: readonly Mod
   const modulosDIN = num(env.modulosDIN, 12);
   const trilhos = num(env.trilhos, modulosDIN >= 36 ? 2 : 1);
   const posicoesPorTrilho = num(env.posicoesPorTrilho, Math.ceil(modulosDIN / Math.max(1, trilhos)));
-  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }));
+  const corBruta = env.alavancaCor;
+  const alavancaCor = corBruta === 'preto' || corBruta === 'cinza' ? corBruta : 'vermelho';
+  const alavancaPosicao = env.alavancaPosicao === 'ligada' ? 'ligada' : 'desligada';
+  const dpsFalha = env.dpsFalha === true;
+  const faseBruta = typeof env.fase === 'string' ? env.fase : 'R';
+  const fase = faseBruta === 'S_branco' || faseBruta === 'S_preto' || faseBruta === 'T_marrom' || faseBruta === 'T_azul' ? faseBruta : 'R';
+  const opcoes: OpcoesModulosDin = { alavancaCor, alavancaPosicao, dpsFalha, fase };
+  return corposDosModulosDoQuadro(disporModulosQuadro(modulos, { L, A, P, trilhos, posicoesPorTrilho }), opcoes);
 }
 
 /** Resolve corpos e ligações da família. `env` é o ambiente final de `resolverFamilia` (parâmetros e derivados já avaliados). */
