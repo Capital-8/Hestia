@@ -42,6 +42,7 @@ pub mod pick;
 pub mod post_plan;
 pub mod present;
 pub mod repouso;
+pub mod recuperacao_gpu;
 pub mod rt_bvh_async;
 pub mod scene_channel;
 pub mod settings;
@@ -69,6 +70,7 @@ pub mod lifecycle;
 pub mod log;
 #[cfg(feature = "native")]
 pub mod material_preview;
+pub mod memoria_gpu;
 #[cfg(feature = "native")]
 pub mod preview;
 #[cfg(feature = "native")]

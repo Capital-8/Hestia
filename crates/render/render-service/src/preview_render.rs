@@ -43,6 +43,7 @@ use crate::capture_warmup::Aquecimento;
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
+use crate::memoria_gpu::{estimar_cena_gpu, limite_adaptador_bytes, planejar_memoria_gpu, PlanoMemoriaGpu};
 use crate::nativo::{mode_for, LoopInput, LoopMachine, NativeLink, RenderStateMsg, StateTracker, StatsMeter};
 use crate::orcamento_quadro::ControladorOrcamento;
 use crate::preview::header::Geometry;
@@ -415,6 +416,10 @@ pub struct PreviewRenderer {
     converged: bool,
     /// `true` quando a interface pediu pausa da prévia (aba fechada/inativa, app oculto ou minimizado).
     paused: bool,
+    /// Plano de memória da última cena (ficha render-estabilidade item 3).
+    memoria: Option<PlanoMemoriaGpu>,
+    /// Limite de memória estimado do adaptador (bytes).
+    memoria_limite_bytes: u64,
 }
 
 impl PreviewRenderer {
@@ -509,6 +514,7 @@ impl PreviewRenderer {
         // W38: a chave de A/B é lida uma vez, na abertura — trocar o ambiente não muda a sessão viva.
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
+        let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -544,6 +550,8 @@ impl PreviewRenderer {
             warmup_hit,
             converged: false,
             paused: false,
+            memoria: None,
+            memoria_limite_bytes,
         })
     }
 
@@ -567,6 +575,7 @@ impl PreviewRenderer {
         let sink = Sink::init(true, None, base);
         let adaptativa = adaptive_resolution_override(std::env::var(ADAPTIVE_ENV).ok().as_deref());
         let (nivel_detectado, orcamento_nivel) = nivel_e_orcamento_do_sistema(graph.adapter());
+        let memoria_limite_bytes = limite_adaptador_bytes(vram_dedicada_sistema_mb(graph.adapter()));
         Ok(Self {
             last_profile: None,
             graph: Some(graph),
@@ -617,6 +626,8 @@ impl PreviewRenderer {
             warmup_hit: false,
             converged: false,
             paused: false,
+            memoria: None,
+            memoria_limite_bytes,
         })
     }
 
@@ -656,6 +667,7 @@ impl PreviewRenderer {
         self.warmup_hit = true;
         self.converged = false;
         self.paused = false;
+        self.memoria = None;
     }
 
     /// Extrai o `FrameGraph` quente ao encerrar uma conexão temporária para reutilizá-lo na reconexão.
@@ -1089,6 +1101,10 @@ impl PreviewRenderer {
             quality.temporal_aa,
             quality.preview,
         );
+        let render_scale_pct = self
+            .memoria
+            .as_ref()
+            .map_or(render_scale_pct, |plano| render_scale_pct.min(plano.escala_interna_pct));
         let desired_render_dims = render_post::upscale_cpu::scaled_dimensions(alvo_dims.0, alvo_dims.1, render_scale_pct);
         if let Some(native) = self.native.as_mut() {
             native.render_scale = f64::from(render_scale_pct) / 100.0;
@@ -1127,6 +1143,9 @@ impl PreviewRenderer {
                 self.gate.rearm();
                 return Ok(self.sink.take_ws_frame());
             };
+            let orcamento = estimar_cena_gpu(&snapshot, desired_render_dims.0, desired_render_dims.1, 2, 384);
+            let plano = planejar_memoria_gpu(&orcamento, self.memoria_limite_bytes);
+            self.memoria = Some(plano);
             self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, snapshot));
         }
 
@@ -1142,6 +1161,9 @@ impl PreviewRenderer {
         let Some(graph) = graph.as_mut() else {
             return Ok(sink.take_ws_frame());
         };
+        if let Some(plano) = self.memoria.as_ref() {
+            graph.set_memoria_texture_max_side(Some(plano.texturas_lado_max));
+        }
         let Some((_, _, _, scene)) = scene_cache.as_ref() else {
             return Ok(sink.take_ws_frame());
         };
@@ -1266,6 +1288,12 @@ impl PreviewRenderer {
     /// Registra os bytes de prévia efetivamente escritos no WebSocket (`ws_preview_bytes`).
     pub fn note_ws_sent(&self, bytes: usize) {
         self.sink.note_ws_sent(bytes);
+    }
+
+    /// Plano de memória da cena corrente (diagnóstico e validação de qualidade).
+    #[must_use]
+    pub fn memoria_plano(&self) -> Option<&PlanoMemoriaGpu> {
+        self.memoria.as_ref()
     }
 
     /// Conta a falha sem apagar o pacing (o controle decide se loga; a próxima mudança tenta de

@@ -81,6 +81,8 @@ pub struct CaptureControl<'a> {
     pub on_sample: &'a mut dyn FnMut(CaptureTick),
     /// W75: etapas da preparação (pipelines, nuvens, luz indireta) antes da 1ª amostra.
     pub on_prepare: &'a mut dyn FnMut(CapturePrepTick),
+    /// Ficha render-estabilidade item 2: pasta temporária do job para checkpoint dos blocos.
+    pub checkpoint: Option<&'a std::path::Path>,
 }
 
 /// Faixa da fase `preparing` no still (W75): a preparação ocupa `0,08..0,20` e as amostras
@@ -351,6 +353,7 @@ impl StillRenderer for GpuStillRenderer {
             live: &LiveOutput::default(),
             on_sample: &mut on_sample,
             on_prepare: &mut on_prepare,
+            checkpoint: None,
         };
         let mut frame = self.render_capture(width, height, scene, camera, settings, &mut control)?;
         if self.will_denoise_capture(settings) {
@@ -467,6 +470,7 @@ impl StillRenderer for GpuStillRenderer {
             DenoiseReport::NotRequested
         };
         let run_final_oidn = !self.will_denoise_capture(settings);
+        graph.set_capture_checkpoint_dir(control.checkpoint.map(std::path::Path::to_path_buf));
         let tiled = {
             let mut progress_cb = |done: u32, total: u32| {
                 on_sample(CaptureTick {
@@ -488,6 +492,7 @@ impl StillRenderer for GpuStillRenderer {
             };
             graph.run_tiled_capture(scene, camera, settings, &mut opts)
         };
+        graph.set_capture_checkpoint_dir(None);
         self.graph = Some(graph);
         let result = tiled.map_err(map_frame_error)?;
         if cancel.is_cancelled() {
@@ -864,6 +869,7 @@ pub fn run_still_with(
     progress(&state);
     let deadline = Duration::from_millis(u64::from(request.deadline_ms));
     let mut target: Option<OutputTarget> = None;
+    let checkpoint = crate::job::checkpoint::JobCheckpoint::novo(&request.job_id, "still");
 
     let result = (|| -> Result<JobDoneMsg, StillError> {
         // 1. `preparing`: valida forma/paths antes de tocar em GPU.
@@ -904,6 +910,7 @@ pub fn run_still_with(
                 live,
                 on_sample: &mut nenhuma_amostra,
                 on_prepare: &mut on_prepare,
+                checkpoint: Some(checkpoint.dir()),
             };
             renderer.prepare_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control_prep)?;
         }
@@ -943,6 +950,7 @@ pub fn run_still_with(
             live,
             on_sample: &mut on_sample,
             on_prepare: &mut ignora_preparo,
+            checkpoint: Some(checkpoint.dir()),
         };
         let mut frame = renderer.render_capture(request.output.width, request.output.height, scene, &camera, &settings, &mut control)?;
         if frame.width != request.output.width || frame.height != request.output.height {
@@ -1049,10 +1057,17 @@ pub fn run_still_with(
     })();
 
     match result {
-        Ok(done) => StillOutcome::Done(Box::new(done)),
+        Ok(done) => {
+            checkpoint.limpar();
+            StillOutcome::Done(Box::new(done))
+        }
         Err(error) => {
             if let Some(target) = &target {
                 crate::job::output::remove_part(&target.part);
+            }
+            // Perda de GPU/OOM no meio mantém o checkpoint para a retomada; o terminal limpa.
+            if !matches!(&error, StillError::Gpu(_) | StillError::OutOfMemory(_)) {
+                checkpoint.limpar();
             }
             let code = error.code();
             let failed_phase = state.phase();

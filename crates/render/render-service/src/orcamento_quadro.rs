@@ -468,4 +468,100 @@ mod tests {
         assert_eq!(basico.observar(0, Some(12.0), true), 0);
         assert_eq!(basico.observar(300, Some(12.0), true), 1);
     }
+
+    fn passo_relogio(indice: u64) -> u64 {
+        // 60 Hz realista: 16, 17, 16, 17… ms por observação (média ~16,67 ms).
+        if indice % 2 == 0 { 16 } else { 17 }
+    }
+
+    #[test]
+    fn cena_pesada_desce_rapido_e_sobe_devagar_sem_oscilar() {
+        let mut controlador = ControladorOrcamento::novo();
+        let mut agora = 0_u64;
+        let mut indice = 0_u64;
+        let mut mudancas = 0_usize;
+        let mut nivel_anterior = controlador.nivel();
+        let conferir = |nivel: u8, mudancas: &mut usize, anterior: &mut u8| {
+            if nivel != *anterior {
+                *mudancas += 1;
+                *anterior = nivel;
+            }
+        };
+        // 1 s de cena pesada (300 luminárias/vegetação): 80 ms por quadro, câmera movendo.
+        while agora < 1_000 {
+            let nivel = controlador.observar(agora, Some(80.0), true);
+            conferir(nivel, &mut mudancas, &mut nivel_anterior);
+            agora += passo_relogio(indice);
+            indice += 1;
+        }
+        assert_eq!(controlador.nivel(), 3, "em 1 s o controlador desce até o nível 3");
+        assert_eq!(mudancas, 3, "um degrau a cada 300 ms, sem pular nem voltar");
+        // Próximo 1 s quase todo no alvo: ainda não subiu (a média limpa em ~200 ms e sobe em 1 s).
+        let fim_rapido = agora + 920;
+        while agora < fim_rapido {
+            conferir(controlador.observar(agora, Some(10.0), true), &mut mudancas, &mut nivel_anterior);
+            agora += passo_relogio(indice);
+            indice += 1;
+        }
+        assert_eq!(controlador.nivel(), 3, "subida é lenta: 920 ms de quadro rápido ainda não devolvem nível");
+        // Mais 55 s estáveis a 10 ms: sobe um nível por segundo e nunca oscila de volta.
+        let fim = agora + 55_000;
+        while agora < fim {
+            conferir(controlador.observar(agora, Some(10.0), true), &mut mudancas, &mut nivel_anterior);
+            agora += passo_relogio(indice);
+            indice += 1;
+        }
+        assert_eq!(controlador.nivel(), 0, "com folga sustentada volta ao nível 0");
+        assert_eq!(mudancas, 6, "3 descidas + 3 subidas no minuto inteiro");
+        assert!(mudancas <= 8, "não oscila mais do que 8 vezes por minuto");
+    }
+
+    #[test]
+    fn picos_isolados_de_quadro_nao_fazem_o_nivel_oscilar() {
+        let mut controlador = ControladorOrcamento::novo();
+        let mut agora = 0_u64;
+        let mut indice = 0_u64;
+        let mut anterior = controlador.nivel();
+        let mut mudancas = 0_usize;
+        let fim = 60_000_u64;
+        while agora < fim {
+            // Pico de 120 ms a cada 15 quadros (~250 ms), abaixo do teto de pausa de 250 ms.
+            let quadro = if indice % 15 == 0 { 120.0 } else { 16.0 };
+            let nivel = controlador.observar(agora, Some(quadro), true);
+            if nivel != anterior {
+                mudancas += 1;
+                anterior = nivel;
+            }
+            agora += passo_relogio(indice);
+            indice += 1;
+        }
+        assert!(mudancas <= 6, "picos periódicos não podem virar oscilação (mudou {mudancas} vezes/min)");
+    }
+
+    #[test]
+    fn queda_lenta_de_tempo_volta_ao_cheio_sem_oscilacao() {
+        let mut controlador = ControladorOrcamento::novo();
+        let mut agora = 0_u64;
+        let mut indice = 0_u64;
+        let mut anterior = controlador.nivel();
+        let mut mudancas = 0_usize;
+        // 10 s de quadro piorando de 60 ms até 12 ms (cena aliviando devagar) + 50 s estáveis.
+        let fim = 60_000_u64;
+        while agora < fim {
+            let quadro = if agora < 10_000 {
+                60.0 - 48.0 * (agora as f64 / 10_000.0)
+            } else {
+                12.0
+            };
+            let nivel = controlador.observar(agora, Some(quadro), true);
+            if nivel != anterior {
+                mudancas += 1;
+                anterior = nivel;
+            }
+            agora += passo_relogio(indice);
+            indice += 1;
+        }
+        assert_eq!(controlador.nivel(), 0);
+        assert!(mudancas <= 8, "queda lenta não oscila mais do que 8 vezes/min (mudou {mudancas})");
+    }
 }

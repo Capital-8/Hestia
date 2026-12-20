@@ -1533,6 +1533,12 @@ pub struct FrameGraph {
     repouso: PlanoRepouso,
     /// F6b (FP-30): orçamento efetivo da máquina na prévia (captura still nunca lê isto).
     preview_orcamento_nivel: Option<render_core::niveis::OrcamentoNivel>,
+    /// Ficha render-estabilidade item 3: teto automático do lado das texturas vindo do orçamento
+    /// de memória (mip) quando a cena não cabe na estimativa da GPU.
+    memoria_texture_max_side: Option<u32>,
+    /// Ficha render-estabilidade item 2: pasta temporária do job para checkpoint dos blocos já
+    /// traçados; `None` = sem checkpoint (execução avulsa/bench).
+    capture_checkpoint_dir: Option<std::path::PathBuf>,
     /// F6b (FP-31): nitidez RCAS do FSR 1 em stops quando aplicável na apresentação.
     last_fsr1_rcas_stops: Option<f32>,
     /// EV da exposição automática congelado durante a acumulação em repouso para não oscilar brilho.
@@ -2176,6 +2182,8 @@ impl FrameGraph {
             economia: Economia::CHEIO,
             repouso: PlanoRepouso::inativo(),
             preview_orcamento_nivel: None,
+            memoria_texture_max_side: None,
+            capture_checkpoint_dir: None,
             last_fsr1_rcas_stops: render_post::fsr1_rcas_stops_from_sharpness(true, render_core::settings::SHARPNESS_STRENGTH_DEFAULT as f32),
             idle_frozen_ev: None,
             shadow_cache_key: None,
@@ -2289,6 +2297,17 @@ impl FrameGraph {
     /// F6b (FP-30): fixa o orçamento do nível da máquina para a prévia (`None` = sem limite extra).
     pub fn set_preview_orcamento_nivel(&mut self, orc: Option<render_core::niveis::OrcamentoNivel>) {
         self.preview_orcamento_nivel = orc;
+    }
+
+    /// Ficha render-estabilidade: limita o lado máximo das texturas (mip) conforme o plano de
+    /// memória da cena; `None` devolve o teto do preset.
+    pub fn set_memoria_texture_max_side(&mut self, lado: Option<u32>) {
+        self.memoria_texture_max_side = lado;
+    }
+
+    /// Ficha render-estabilidade: pasta temporária do job para checkpoint dos blocos de captura.
+    pub fn set_capture_checkpoint_dir(&mut self, dir: Option<std::path::PathBuf>) {
+        self.capture_checkpoint_dir = dir;
     }
 
     /// Aplica os tetos de [`render_core::niveis::OrcamentoNivel`] em um [`QualityPlan`] de prévia.
@@ -3291,11 +3310,14 @@ impl FrameGraph {
         plan: &QualityPlan,
         readback: Readback,
     ) -> Result<Frame, FrameError> {
-        let (orc_taa, capped_plan) = if let Some(orc) = self.preview_orcamento_nivel {
+        let (orc_taa, mut capped_plan) = if let Some(orc) = self.preview_orcamento_nivel {
             (orc.taa, Self::aplicar_orcamento_no_plano_preview(*plan, orc))
         } else {
             (true, *plan)
         };
+        if let Some(lado) = self.memoria_texture_max_side {
+            capped_plan.texture_max_side = capped_plan.texture_max_side.min(lado);
+        }
         let progressive = self.repouso.acumulando && ((settings.quality.temporal_aa && orc_taa) || self.repouso.use_path_tracer);
         let taa_on = (taa_enabled(settings, &capped_plan) && orc_taa) || progressive;
         let upscaling_moving = taa_on && (self.width < self.display_width || self.height < self.display_height) && !self.repouso.em_repouso();
@@ -6864,6 +6886,27 @@ impl FrameGraph {
         let (coarse_w, coarse_h) = crate::captura_blocos::coarse_dimensions(target_w, target_h);
         let (preview_w, preview_h) = crate::captura_blocos::preview_canvas_dimensions(target_w, target_h);
         let orig_size = (self.width, self.height);
+        // Ficha render-estabilidade item 2: checkpoint em disco dos blocos já traçados. A
+        // assinatura amarra o checkpoint à cena/câmera/settings/resolução deste job.
+        let checkpoint = self.capture_checkpoint_dir.clone().map(|dir| {
+            let cp = crate::job::checkpoint::JobCheckpoint::em_dir(dir);
+            let assinatura = format!(
+                "{}|{}|{}x{}|{}|{:08x},{:08x},{:08x}|{:08x},{:08x},{:08x}",
+                scene.revision,
+                scene.scene_hash.value,
+                target_w,
+                target_h,
+                settings.settings_hash(),
+                camera.position.x.to_bits(),
+                camera.position.y.to_bits(),
+                camera.position.z.to_bits(),
+                camera.target.x.to_bits(),
+                camera.target.y.to_bits(),
+                camera.target.z.to_bits()
+            );
+            cp.sincronizar_assinatura(&assinatura);
+            cp
+        });
 
         let usable_base = opts.base.filter(|b| {
             b.width > 0
@@ -7344,6 +7387,31 @@ impl FrameGraph {
                     }
                     if tiles_completed > 0 && (opts.stop)() {
                         break;
+                    }
+                    if let Some(bloco) = checkpoint.as_ref().and_then(|cp| cp.carregar_bloco(tile)) {
+                        // Bloco já concluído em tentativa anterior: copia para os buffers finais
+                        // sem voltar a traçar; o `.part` nunca é checkpoint.
+                        let w = tile.width as usize;
+                        for ly in 0..tile.height {
+                            for lx in 0..tile.width {
+                                let s = (ly as usize) * w + lx as usize;
+                                let d = (((tile.y + ly) * target_w + (tile.x + lx)) * 3) as usize;
+                                let sa = s * 4;
+                                let hdr = [
+                                    if bloco.accum[sa].is_finite() { bloco.accum[sa].clamp(0.0, 65_504.0) } else { 0.0 },
+                                    if bloco.accum[sa + 1].is_finite() { bloco.accum[sa + 1].clamp(0.0, 65_504.0) } else { 0.0 },
+                                    if bloco.accum[sa + 2].is_finite() { bloco.accum[sa + 2].clamp(0.0, 65_504.0) } else { 0.0 },
+                                ];
+                                full_hdr_rgb[d..d + 3].copy_from_slice(&hdr);
+                                let s3 = s * 3;
+                                full_albedo_rgb[d..d + 3].copy_from_slice(&bloco.albedo[s3..s3 + 3]);
+                                full_normal_rgb[d..d + 3].copy_from_slice(&bloco.normal[s3..s3 + 3]);
+                            }
+                        }
+                        spp_sum += u64::from(bloco.samples);
+                        tiles_completed = tiles_completed.saturating_add(1);
+                        (opts.on_progress)(tiles_completed, total_tiles);
+                        continue 'tiles;
                     }
 
                     tile_pt.reset();
@@ -7944,6 +8012,9 @@ impl FrameGraph {
                     tiles_completed = tiles_completed.saturating_add(1);
                     if let Some(fog) = fog_layer.as_ref() {
                         fog.apply_to_tile(tile, tile_cap, (target_w, target_h), &mut tile_accum);
+                    }
+                    if let Some(cp) = checkpoint.as_ref() {
+                        let _ = cp.salvar_bloco(tile, samples_done, &tile_accum, tile_cap, &tile_albedo_rgb, &tile_normal_rgb);
                     }
                     let worker_copy = crate::captura_blocos::extract_tile_to_full_buffers(
                         tile,

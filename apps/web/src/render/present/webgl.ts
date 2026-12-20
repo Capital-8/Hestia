@@ -133,6 +133,9 @@ export interface CanvasGl {
   removeEventListener?(tipo: 'webglcontextlost' | 'webglcontextrestored', ouvinte: (evento: EventoContextoGl) => void): void;
 }
 
+/** Evento de contexto do apresentador (perda, restauro ou fallback para o modo simples). */
+export type EstadoContextoGl = 'perdido' | 'restaurado' | 'fallback';
+
 export interface OpcoesApresentadorGl {
   /** `true` = contexto WebGL2 (formato interno `RGBA8`); `false` = WebGL1 (`RGBA`). */
   gl2: boolean;
@@ -140,6 +143,8 @@ export interface OpcoesApresentadorGl {
   criarFallback?: () => ApresentadorPrevia | null;
   /** Quadros sem restauração antes de tentar o fallback (default 120, ~2 s a 60 Hz). */
   tentativasRestauro?: number;
+  /** Aviso de ciclo de vida do contexto para a interface mostrar a mensagem traduzida. */
+  aoPerdaContexto?: (estado: EstadoContextoGl) => void;
 }
 
 /** Atributos de criação: sem alpha/depth/stencil, sem antialias (o filtro linear é da textura). */
@@ -261,12 +266,25 @@ export class ApresentadorWebgl implements ApresentadorPrevia {
     this.programa = null;
     this.buffer = null;
     this.textura = null;
+    this.notificarContexto('perdido');
   };
   private readonly aoRestaurar = (): void => {
     this.perdido = false;
     this.tentativas = 0;
-    if (!this.reconstruir()) this.ativarFallback();
+    if (!this.reconstruir()) {
+      this.ativarFallback();
+      return;
+    }
+    this.notificarContexto('restaurado');
   };
+
+  private notificarContexto(estado: EstadoContextoGl): void {
+    try {
+      this.opcoes.aoPerdaContexto?.(estado);
+    } catch {
+      // o aviso é da interface; nunca impede a reconstrução do contexto
+    }
+  }
 
   private constructor(
     private readonly canvas: CanvasGl,
@@ -321,6 +339,7 @@ export class ApresentadorWebgl implements ApresentadorPrevia {
       this.programa = null;
       this.buffer = null;
       this.textura = null;
+      this.notificarContexto('perdido');
       return false;
     }
   }
@@ -385,6 +404,7 @@ export class ApresentadorWebgl implements ApresentadorPrevia {
     this.perdido = true;
     if (this.fallbackTentado) return this.fallback;
     this.fallbackTentado = true;
+    this.notificarContexto('fallback');
     try {
       this.fallback = this.opcoes.criarFallback?.() ?? null;
     } catch {
