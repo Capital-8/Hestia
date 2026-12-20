@@ -8,6 +8,7 @@ import type { QuantidadesRust } from './quantidadesTipos.ts';
 import { applyFacePaintAdjustments } from './facePaintQuantities.ts';
 import { cunhasDoNivel, juncaoInclinadaDaParede } from './junctionLevel.ts';
 import { areaPerimetroDoContorno, camadaFurada } from './furoContornoParede.ts';
+import { vaosRemovidoNaCamada } from './vaosComponenteParede.ts';
 import { openingIsTilted, tiltFactors, tiltJoinLayerVolume } from './wallTiltQuantities.ts';
 
 export interface LayerQuantity {
@@ -50,9 +51,11 @@ export interface Quantities {
  * (decisão 0023 §1, B): quem tem prioridade maior fica com a zona comum, inclusive laje ou piso de outro nível que alcance a parede.
  */
 export function quantifyLevel(p: Project, r: ResolvedLevel): Quantities {
-  // Nível com vão por contorno: o Rust (cena com vão retangular) não vale; o furo por contorno é medido aqui (docs/estudo-esquadrias/26).
+  // Nível com vão por contorno ou vão de componente hospedado: o Rust (cena com vão retangular) não vale; o desconto é
+  // medido aqui (camadaFurada / vaosComponente).
   const comContorno = Object.values(r.walls).some((w) => w.furosContorno?.length);
-  return quantifyLevelCom(p, r, comContorno ? null : (despachanteDeQuantidades()?.(p, r.levelId, 'paredes') ?? null));
+  const comVaoComponente = Object.values(r.walls).some((w) => w.vaosComponente?.length);
+  return quantifyLevelCom(p, r, comContorno || comVaoComponente ? null : (despachanteDeQuantidades()?.(p, r.levelId, 'paredes') ?? null));
 }
 
 /** Camada que recebe o volume da cunha de transição (a de maior área em planta): quantitativos e 3D usam a mesma. */
@@ -89,6 +92,9 @@ function quantifyLevelCom(p: Project, r: ResolvedLevel, rust: QuantidadesRust | 
       // Vão por contorno: volume = faixas inteiras - o que a malha furada removeu + retorno do acabamento (camada furada).
       const fc = q ? null : camadaFurada(rw, l, l.bands);
       let grossVol = q ? q.bruto : fc ? fc.volume : l.bands.reduce((s, b) => s + bandVolume(b), 0);
+      // Vão de componente hospedado: desconta a parte da camada dentro da profundidade do vão (ficha parede-vao-componente).
+      const removidoVao = rw.vaosComponente?.length ? vaosRemovidoNaCamada(rw, l.raw, rw.vaosComponente) : 0;
+      if (removidoVao > 0) grossVol = Math.max(0, grossVol - removidoVao);
       let ajusteVao = 0;
       // Junção exata de arco inclinado (J4): o volume é o da malha do 3D (anéis por nível); senão, o fator de sempre.
       const ex = juncao ? tiltJoinLayerVolume(rw, l, juncao) : undefined;

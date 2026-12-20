@@ -45,6 +45,7 @@ export * from './openingNormIssues.ts';
 export { openingNormProjectIssues, portasParaNorma } from './openingNormProject.ts';
 export * from './furoContornoDespacho.ts';
 export * from './furoContornoParede.ts';
+export * from './vaosComponenteParede.ts';
 export { clienteFuroContornoFalso, type ClienteFalso } from './furoContornoFalso.ts';
 export { clienteFuroContornoReal, diagnosticoFuroReal, instalarClienteFuroReal, type DiagnosticoFuroReal, type ResultadoInstalacao } from './furoClienteReal.ts';
 export type { NodeWarp } from './wallTiltNo.ts';

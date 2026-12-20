@@ -41,6 +41,7 @@ export * from './resolverTransformacoes.ts';
 export * from './corposPerfil.ts';
 export * from './corposCaminho.ts';
 export * from './corposMalha.ts';
+export { caixasSobrepoem, subtrairMalha, volumeDaMalha } from './corposCsg.ts';
 export * from './corposMalhaRevolucao.ts';
 export * from './corposMalhaVarreduraMesclada.ts';
 export * from './corposMalhaImportada.ts';

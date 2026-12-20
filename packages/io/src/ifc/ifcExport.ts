@@ -211,9 +211,10 @@ function addWalls(c: IfcCtx, walls: readonly IfcWallGeo[]): void {
  * de o sólido existir, para manter a mesma ordem de entidades (e o mesmo texto STEP) do caminho retangular.
  */
 function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number, roughHeight: number): number {
+  const folga = g.folgaVao ?? 0.02;
   const voidSolid = g.curva || g.inclinacao
-    ? caixaBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { t0: -g.roughWidth / 2, t1: g.roughWidth / 2, s0: -(g.thickness + 0.02) / 2, s1: (g.thickness + 0.02) / 2, z0: g.roughBottomZ - g.sillZ, z1: g.roughBottomZ - g.sillZ + roughHeight }, g.curva, g.roughBottomZ - g.sillZ)
-    : extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + 0.02), 0, roughHeight);
+    ? caixaBrep(c.w, mapaDoFuro(g.curva, g.inclinacao), { t0: -g.roughWidth / 2, t1: g.roughWidth / 2, s0: -(g.thickness + folga) / 2, s1: (g.thickness + folga) / 2, z0: g.roughBottomZ - g.sillZ, z1: g.roughBottomZ - g.sillZ + roughHeight }, g.curva, g.roughBottomZ - g.sillZ)
+    : extrudeSolid(c.w, rectOf(g.roughWidth, g.thickness + folga), 0, roughHeight);
   const voidShape = bodyShape(c.w, c.ctx, (g.curva || g.inclinacao) && g.parts !== undefined ? 'Brep' : 'SweptSolid', [voidSolid]);
   return c.w.add('IFCOPENINGELEMENT', [gid(`void:${g.openingId}`), OMIT, stepString(name), OMIT, OMIT, ref(place()), ref(voidShape), OMIT, en('OPENING')]);
 }
@@ -226,6 +227,17 @@ function rectVoid(c: IfcCtx, g: IfcOpeningGeo, name: string, place: () => number
  */
 function addOpenings(c: IfcCtx, openings: readonly IfcOpeningGeo[]): void {
   for (const g of openings) {
+    if (g.vazioDeComponente === true) {
+      const host = c.p.elements[g.hostId ?? ''];
+      const wallId = isWall(host) ? c.walls.get(host.id) : undefined;
+      const st = isWall(host) ? storeyOf(c, host.levelId) : undefined;
+      if (wallId === undefined || !st) continue;
+      const axis: IfcPoint = g.u;
+      const atZ = (z: number): ReturnType<typeof localPlacement> => localPlacement(c.w, st.place, [g.center.x, g.center.y, z], axis);
+      const voidId = rectVoid(c, g, g.nome ?? '', () => atZ(g.roughBottomZ - st.elev), g.roughHeight);
+      c.w.add('IFCRELVOIDSELEMENT', [gid(`rvoid:${g.openingId}`), OMIT, OMIT, OMIT, ref(wallId), ref(voidId)]);
+      continue;
+    }
     const o = c.p.elements[g.openingId];
     if (!isOpening(o)) continue;
     const host = c.p.elements[o.hostId];

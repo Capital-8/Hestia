@@ -112,7 +112,7 @@ export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | 
     const [extLayerIdx, intLayerIdx] = wallBoundaryLayerIndices(rw);
     const vazios = vaziosDaParede(rw, vaziosNivel);
     for (const l of rw.layers) {
-      if (hasPaint && vazios.length === 0 && p && wallLayerHasFacePaint(w, l.layerIndex, extLayerIdx, intLayerIdx, p)) {
+      if (hasPaint && vazios.length === 0 && !rw.vaosComponente?.length && p && wallLayerHasFacePaint(w, l.layerIndex, extLayerIdx, intLayerIdx, p)) {
         appendPaintedWallLayer(byMat, rw, l, p, jl, extLayerIdx, intLayerIdx);
         continue;
       }
@@ -120,7 +120,7 @@ export function buildLevelSolidsComCaixas(r: ResolvedLevel, jl: JunctionLevel | 
       // Parede com vão por contorno (docs/estudo-esquadrias/36): o vão não corta as faixas (o furo é a malha do cliente), então a camada parece uma
       // caixa cheia; como caixa ela sairia SEM o furo. Fica como geometria (`wallLayerSolid` → `camadaFurada`).
       // Parede com vão de componente hospedado também fica como geometria: as caixas sólidas não têm como abrir o nicho.
-      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || tiltJoinOf(rw, l, jl) || vazios.length > 0 ? null : caixasDaCamada(fuseBandsEmCache(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
+      const camada = rw.tilt || rw.tiltCuts || rw.furosContorno?.length || rw.vaosComponente?.length || tiltJoinOf(rw, l, jl) || vazios.length > 0 ? null : caixasDaCamada(fuseBandsEmCache(faixas3dDaCamada(jl, rw, l)), rw.baseZ, comArestas);
       const matId = wallLayerRenderMaterialId(p, rw, l);
       if (camada) {
         for (const matriz of camada.matrizes) caixas.push({ wallId: rw.wallId, materialId: matId, matriz });

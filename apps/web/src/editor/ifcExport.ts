@@ -167,6 +167,44 @@ function openingsOf(p: Project): IfcGeometry['openings'] {
       ...(g.forma ? { forma: g.forma } : {}),
     });
   }
+  // Vãos de corpos `vazioHospedeiro` de componentes hospedados: reutilizam o IfcOpeningElement + IFCRELVOIDSELEMENT.
+  for (const lv of p.levels) {
+    const resolvido = resolveLevel(p, lv.id);
+    for (const rw of Object.values(resolvido.walls)) {
+      const vaos = rw.vaosComponente;
+      if (!vaos?.length) continue;
+      const frame = frameOfWall(p, rw.wallId);
+      if (!frame) continue;
+      for (const v of vaos) {
+        if (v.naoRecortado) continue;
+        const s0 = Math.max(v.sMin, rw.sLo);
+        const s1 = Math.min(v.sMax, rw.sHi);
+        const depth = s1 - s0;
+        const width = v.t1 - v.t0;
+        const height = v.zMax - v.zMin;
+        if (!(depth > 1e-6 && width > 1e-6 && height > 1e-6)) continue;
+        const centro = pointAt(frame, (v.t0 + v.t1) / 2, (s0 + s1) / 2);
+        const comp = p.elements[v.componenteId];
+        const nome = comp && comp.kind === 'component' && comp.mark ? comp.mark : v.componenteId;
+        out.push({
+          openingId: `vao:${v.componenteId}:${v.corpoId}`,
+          hostId: rw.wallId,
+          nome,
+          center: centro,
+          u: { x: frame.u.x, y: frame.u.y },
+          width,
+          height,
+          roughWidth: width,
+          roughHeight: height,
+          roughBottomZ: v.zMin,
+          sillZ: v.zMin,
+          thickness: depth,
+          vazioDeComponente: true,
+          folgaVao: 0,
+        });
+      }
+    }
+  }
   return out;
 }
 

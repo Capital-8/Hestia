@@ -35,6 +35,7 @@ import { cutPieces, cutRegions, type CutPiece } from './sectionCut.ts';
 import { membraneCutsOf, type SectionMembrane } from './sectionMembrane.ts';
 import { contornoDoOpeningNaSecao, faceComFuros, faixasNaVista, faixasSemVazio, geometriaDoVaoNaSecao, intervaloS, mapaDoFuroInclinado, recortaFurosInclinados, vazioDoVaoNaVista, vaosDeContornoDaParede, vaziosDoCorte, type SecaoSegmento } from './vaoContornoVistas.ts';
 import { tiltBandBeyond, tiltBandCut, tiltSectionMap } from './wallTiltSection.ts';
+import { projecaoDoVaoNaVista, recortarPorVaos, secaoDoVaoNaVista, vaoAfetaCamada } from './vaosComponenteParede.ts';
 
 export { lineIntervals, limpaAneis, sectionFrame, semFrestas, type SectionLine } from './sectionGeom.ts';
 export { anexarParteDeslocada, comprimentoDaLinhaDeCorte, parteDeCorteVazia, pontosDaLinhaDeCorte, segmentosDoCorte, type SegmentoDoCorte } from './sectionSegmented.ts';
@@ -367,6 +368,23 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
     // Vãos com contorno da parede (troca atômica, doc 29): o corte perpendicular abre o perfil; a face além do plano perde o vão.
     const vaosCont = vaosDeContornoDaParede(rw);
     const vaziosCorte = vaziosDoCorte(vaosCont, { a: line.a, d });
+    // Vãos de componentes hospedados (ficha parede-vao-componente): o nicho aparece na seção e na face além do plano.
+    const vaosComp = (rw.vaosComponente ?? []).filter((v) => !v.naoRecortado);
+    const secoesVao = vaosComp.map((v) => secaoDoVaoNaVista(v, line)).filter((m) => m.length > 0);
+    const projecoesVao = vaosComp.flatMap((v) => {
+      const m = projecaoDoVaoNaVista(v, line);
+      return m.length > 0 ? [{ v, m }] : [];
+    });
+    const addWallCut = (materialId: Id, polygon: Polygon, origin: SectionOrigin): void => {
+      if (secoesVao.length > 0) {
+        for (const pl of recortarPorVaos([polygon], secoesVao)) addCut(materialId, pl, origin);
+      } else addCut(materialId, polygon, origin);
+    };
+    const subtrairProjecao = (polys: MultiPolygon, bandPoly: MultiPolygon): MultiPolygon => {
+      let out = polys;
+      for (const { v, m } of projecoesVao) if (vaoAfetaCamada(rw, bandPoly, v)) out = recortarPorVaos(out, [m]);
+      return out;
+    };
     for (const layer of rw.layers) {
       // Parede recortada pela junção (0023 §3, regra B): a faixa cortada entra só com as partes que sobram.
       // Faixas fundidas em prismas (bandFuse): sem contorno horizontal falso entre faixas da mesma região.
@@ -378,8 +396,9 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
         for (const poly of band.poly) {
           if (tm) {
             const cortes = recortaFurosInclinados(tiltBandCut(rw, tm, poly, { a: line.a, d, n, length }, band.z0, band.z1), vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), ...intervaloS([poly], rw));
-            for (const pl of cortes) addCut(layer.materialId, pl, { wallId: w.id });
-            if (cortes.length) grow(z0, z1);
+            const finais = secoesVao.length > 0 ? recortarPorVaos(cortes, secoesVao) : cortes;
+            for (const pl of finais) addCut(layer.materialId, pl, { wallId: w.id });
+            if (finais.length) grow(z0, z1);
             continue;
           }
           for (const [t0, t1] of lineIntervals(poly, line.a, d, n)) {
@@ -387,14 +406,15 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
             const hi = Math.min(length, t1);
             if (hi - lo < EPS_T) continue;
             const at = (t: number): number => (band.slope ? rw.baseZ + bandTopAt(band, { x: line.a.x + d.x * t, y: line.a.y + d.y * t }) : z1);
-            if (vaziosCorte.length > 0 && !band.slope) for (const [a, b] of faixasSemVazio(z0, z1, vaziosCorte)) addCut(layer.materialId, [rect(lo, hi, a, b)], { wallId: w.id });
-            else addCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id });
+            if (vaziosCorte.length > 0 && !band.slope) for (const [a, b] of faixasSemVazio(z0, z1, vaziosCorte)) addWallCut(layer.materialId, [rect(lo, hi, a, b)], { wallId: w.id });
+            else addWallCut(layer.materialId, [rect(lo, hi, z0, at(lo), at(hi))], { wallId: w.id });
             grow(z0, z1);
           }
         }
         if (tm) {
           for (const bp of tiltBandBeyond(rw, tm, band.poly, slab, { a: line.a, d, n, length }, band.z0, band.z1)) {
-            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: faceComFuros(bp.polygons, vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), intervaloS(band.poly, rw)) });
+            const polys = faceComFuros(bp.polygons, vaosCont, { a: line.a, d }, mapaDoFuroInclinado(rw, tm), intervaloS(band.poly, rw));
+            beyond.push({ wallId: w.id, materialId: layer.materialId, layerIndex: layer.layerIndex, depth: bp.depth, polygons: subtrairProjecao(polys, band.poly) });
             grow(z0, z1);
           }
           continue;
@@ -406,13 +426,14 @@ function sectionLevelPartReto(p: Project, levelId: Id, line: SectionLine): Secti
           const tMin = Math.max(0, Math.min(...ts));
           const tMax = Math.min(length, Math.max(...ts));
           if (tMax - tMin < EPS_T) continue;
+          const basePolys = band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : vaosCont.length > 0 ? difference([[rect(tMin, tMax, z0, z1)]], vazioDoVaoNaVista(vaosCont, { a: line.a, d }, tMin, tMax)) : [[rect(tMin, tMax, z0, z1)]];
           beyond.push({
             wallId: w.id,
             materialId: layer.materialId,
             layerIndex: layer.layerIndex,
             depth: Math.max(0, Math.min(...outer.map(dist))),
             // Topo plano: retângulo; topo inclinado: projeção exata do prisma (como as lajes inclinadas).
-            polygons: band.slope ? prismProjection(outer, along, () => z0, (v) => rw.baseZ + bandTopAt(band, v)) : vaosCont.length > 0 ? difference([[rect(tMin, tMax, z0, z1)]], vazioDoVaoNaVista(vaosCont, { a: line.a, d }, tMin, tMax)) : [[rect(tMin, tMax, z0, z1)]],
+            polygons: subtrairProjecao(basePolys, band.poly),
           });
           grow(z0, z1);
         }
