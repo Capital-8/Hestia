@@ -3,8 +3,9 @@ import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import { corpoEletrico, deEletrico, dimensao, ESPESSURA_CAIXA, familiaEletrica, ligacaoEletrica, parametroDnEletrico, tiposDn } from './eletricaApoio.ts';
 import { diametroEntradaEletroduto } from './eletricaEntradas.ts';
 import { simboloCaixaEsquematico } from './mepSimbolosEletrica.ts';
-import { comprimento, derivado } from './novosApoio.ts';
+import { comprimento, derivado, inteiro } from './novosApoio.ts';
 import {
+  MATERIAL_CORPO,
   MATERIAL_DRIVER,
   MATERIAL_LUMINARIA,
   anelPerfil,
@@ -58,12 +59,12 @@ export const FAMILIA_PLAFON_REDONDO: Familia = familiaLuminaria({
   corpos: [
     corpoLuminaria('corpo', 'Corpo do plafon', { tipo: 'revolucao', perfil: retanguloPerfil('L / 2', 'A - E'), angulo: '360' }, { origem: ['L / 2', 'P / 2', 'hInst + E / 2 + A / 2'] }),
     corpoDifusor('difusor', 'Difusor', { tipo: 'extrusao', perfil: circuloPerfil('L - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoCilindro('base', 'Base de fixação do plafon', 'corpo', 'L / 2', 'P / 2', 'hInst + A - 8', 'L * 0.7', '8', MATERIAL_LUMINARIA),
+    corpoCilindro('base', 'Base de fixação do plafon', 'corpo', 'L / 2', 'P / 2', 'hInst + A - 8', 'L * 0.7', '8', MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafon', {
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 4'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
@@ -82,12 +83,12 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
   corpos: [
     corpoLuminaria('corpo', 'Caixa do plafon quadrado', { tipo: 'extrusao', perfil: retanguloPerfil('L', 'P', '4'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
     corpoDifusor('difusor', 'Difusor do plafon quadrado', { tipo: 'extrusao', perfil: retanguloPerfil('L - 10', 'P - 10', '3'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('base', 'Base de fixação do plafon quadrado', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('max(40, L * 0.7)', 'max(40, P * 0.7)', '4'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_LUMINARIA),
+    corpoAux('base', 'Base de fixação do plafon quadrado', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('max(40, L * 0.7)', 'max(40, P * 0.7)', '4'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_CORPO),
     corpoCilindro('prensaFundo', 'Glândula de entrada no fundo', 'generico', 'L / 2', 'P - 6', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['-90', '0', '0']),
     corpoCilindro('prensaLateral', 'Glândula de entrada lateral', 'generico', 'L - 6', 'P / 2', 'hInst + A / 2', '16', '6', MATERIAL_DRIVER, ['0', '90', '0']),
     ...corposLampadas('plafonQ', {
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 4'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
@@ -98,10 +99,11 @@ export const FAMILIA_PLAFON_QUADRADO: Familia = familiaLuminaria({
 
 /** Corpo e difusor de um painel de embutir: caixa `L × P` de `A − E` acima do difusor `(L − 10) × (P − 10)` de espessura `E`. */
 function corposPainel(): Corpo[] {
+  const aro = 'max(2, min((L - recorte) / 2, (P - recorteP) / 2))';
   return [
     corpoLuminaria('corpo', 'Caixa do painel', { tipo: 'extrusao', perfil: retanguloPerfil('L', 'P'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
-    corpoDifusor('difusor', 'Difusor do painel', { tipo: 'extrusao', perfil: retanguloPerfil('L - 10', 'P - 10'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('aro', 'Aro do painel', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: 'min(8, min(L, P) / 4)' }, comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
+    corpoDifusor('difusor', 'Difusor do painel', { tipo: 'extrusao', perfil: retanguloPerfil('max(10, recorte - 2)', 'max(10, recorteP - 2)'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
+    corpoAux('aro', 'Aro fino do painel', 'corpo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'P', espessura: aro }, comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
     ...corposMolasPainel(),
     ...corposDriverExterno(),
   ];
@@ -147,8 +149,8 @@ export const FAMILIA_PAINEL_LED_REDONDO: Familia = familiaLuminaria({
   parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro', 200, 1000), dimensao('A', 'Altura', 40, 300), dimensao('P', 'Profundidade (igual ao diâmetro)', 200, 1000), parametroHInst(2500), parametroEspessura(), parametroRecorte(180), parametroRecorteP(), parametroDriverExterno(), ...parametrosFotometria(18, 1600, 4000)],
   corpos: [
     corpoLuminaria('corpo', 'Caixa do painel redondo', { tipo: 'extrusao', perfil: circuloPerfil('L', '24'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
-    corpoDifusor('difusor', 'Difusor do painel redondo', { tipo: 'extrusao', perfil: circuloPerfil('L - 10', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('aro', 'Aro do painel redondo', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 16', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
+    corpoDifusor('difusor', 'Difusor do painel redondo', { tipo: 'extrusao', perfil: circuloPerfil('max(10, recorte - 2)', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
+    corpoAux('aro', 'Aro fino do painel redondo', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'max(10, recorte)', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
     ...corposMolasPainel(),
     ...corposDriverExterno(),
   ],
@@ -163,21 +165,23 @@ export const FAMILIA_SPOT_EMBUTIDO: Familia = familiaLuminaria({
   nome: 'Spot embutido',
   descricao: 'Spot de embutir de diâmetro L (Ø 90 mm, altura 62 mm, recorte 75 mm): corpo cilíndrico com difusor na face inferior, aro flangeado, refletor, soquete e lâmpada do catálogo `lampada` (GU10/MR16, A60 ou T8). A partir de hInst; ponto de força no topo e eletroduto pela lateral/fundo. CONFERIR dimensões e fotometria.',
   hospedagem: 'nivel',
-  parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro', 90, 300), dimensao('A', 'Altura', 62, 300), dimensao('P', 'Profundidade (igual ao diâmetro)', 90, 300), parametroHInst(2500), parametroEspessura(), parametroRecorte(75), parametroLampada('gu10'), ...parametrosFotometria(7, 600, 3000)],
+  parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro', 90, 300), dimensao('A', 'Altura', 62, 300), dimensao('P', 'Profundidade (igual ao diâmetro)', 90, 300), comprimento('aba', 'Diâmetro da aba', 120, 60, 400, 1), parametroHInst(2500), parametroEspessura(), parametroRecorte(75), parametroLampada('gu10'), ...parametrosFotometria(7, 600, 3000)],
   corpos: [
     corpoLuminaria('corpo', 'Corpo do spot', { tipo: 'extrusao', perfil: circuloPerfil('L'), comprimento: 'A - E' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
-    corpoDifusor('difusor', 'Difusor do spot', { tipo: 'extrusao', perfil: circuloPerfil('L - 6'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('aro', 'Aro flangeado do spot', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 12', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
-    corpoAux('refletor', 'Refletor do spot', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '16'), perfilB: circuloPerfil('L * 0.32', '16'), comprimento: 'A - E - 12' }, { origem: ['L / 2', 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA),
-    corpoAux('soquete', 'Soquete do spot', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '16'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 2'] }, MATERIAL_DRIVER),
+    corpoAux('aba', 'Aba larga do spot', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('aba', 'L - 4', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_CORPO),
+    corpoDifusor('difusor', 'Lente do spot', { tipo: 'extrusao', perfil: circuloPerfil('max(12, L - 44)', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
+    corpoAux('aro', 'Aro do spot', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L - 4', 'L - 20', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
+    corpoAux('refletor', 'Refletor do spot', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L - 20', 'max(12, L - 44)', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
+    corpoAux('refletorCorpo', 'Corpo do refletor do spot', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '12'), perfilB: circuloPerfil('L * 0.32', '12'), comprimento: 'max(12, A - E - 12)' }, { origem: ['L / 2', 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA, { detalhe3d: ['medio', 'fino'] }),
+    corpoAux('soquete', 'Soquete do spot', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '12'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 2'] }, MATERIAL_DRIVER),
     ...corposLampadas('spot', {
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 4'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-  tipos: tiposLuminaria({ L: 90, A: 62, P: 90, hInst: 2500, E: 3, recorte: 75, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
+  tipos: tiposLuminaria({ L: 90, A: 62, P: 90, aba: 120, hInst: 2500, E: 3, recorte: 75, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
 });
 
@@ -191,12 +195,12 @@ export const FAMILIA_SPOT_SOBREPOR: Familia = familiaLuminaria({
   corpos: [
     corpoLuminaria('corpo', 'Corpo do spot de sobrepor', { tipo: 'extrusao', perfil: circuloPerfil('L'), comprimento: 'A - E - 8' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
     corpoDifusor('difusor', 'Difusor do spot de sobrepor', { tipo: 'extrusao', perfil: circuloPerfil('L - 6'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('base', 'Base do spot de sobrepor', 'corpo', { tipo: 'extrusao', perfil: circuloPerfil('L * 0.72', '24'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_LUMINARIA),
+    corpoAux('base', 'Base do spot de sobrepor', 'corpo', { tipo: 'extrusao', perfil: circuloPerfil('L * 0.72', '24'), comprimento: '8' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 8'] }, MATERIAL_CORPO),
     corpoAux('aro', 'Aro flangeado do spot de sobrepor', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 12', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
     corpoAux('refletor', 'Refletor do spot de sobrepor', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '16'), perfilB: circuloPerfil('L * 0.32', '16'), comprimento: 'max(12, A - E - 18)' }, { origem: ['L / 2', 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA),
     corpoAux('soquete', 'Soquete do spot de sobrepor', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(20, L * 0.4)', '16'), comprimento: 'min(30, A * 0.4)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(30, A * 0.4) - 10'] }, MATERIAL_DRIVER),
     ...corposLampadas('spotS', {
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 8'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
@@ -206,28 +210,41 @@ export const FAMILIA_SPOT_SOBREPOR: Familia = familiaLuminaria({
   simbolos: [simboloTeto()],
 });
 
-/** Spot de trilho: cabeça cilíndrica Ø 60 com adaptador no topo, aro, refletor, soquete e lâmpada do catálogo. */
+/** Cabeça do spot de trilho: cilindro Ø L, aro/refletor em alumínio, difusor branco aceso e lâmpada do catálogo. */
+function corposCabecaSpotTrilho(sufixo: string, x: string, quando?: string): Corpo[] {
+  const id = (base: string): string => `${base}${sufixo}`;
+  const extra = (outros: Partial<Corpo> = {}): Partial<Corpo> => ({ ...(quando === undefined ? {} : { quando }), ...outros });
+  return [
+    corpoLuminaria(id('corpo'), 'Cabeça do spot de trilho', { tipo: 'extrusao', perfil: circuloPerfil('L'), comprimento: 'max(20, A - E - 24)' }, { origem: [x, 'P / 2', 'hInst + E'] }, extra()),
+    corpoDifusor(id('difusor'), 'Difusor do spot de trilho', { tipo: 'extrusao', perfil: circuloPerfil('max(12, L - 6)'), comprimento: 'E' }, { origem: [x, 'P / 2', 'hInst'] }, extra()),
+    corpoAux(id('base'), 'Adaptador de trilho', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('min(L, 40)', 'min(P, 40)', '3'), comprimento: '24' }, { origem: [x, 'P / 2', 'hInst + A - 24'] }, MATERIAL_CORPO, extra()),
+    corpoAux(id('articulacao'), 'Articulação da cabeça do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('14', '12'), comprimento: '22' }, { origem: [x, 'P / 2', 'hInst + A - 30'], rotacao: ['0', '90', '0'] }, MATERIAL_CORPO, extra({ detalhe3d: ['medio', 'fino'] })),
+    corpoAux(id('aro'), 'Aro do spot de trilho', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'max(12, L - 12)', '24'), comprimento: 'E' }, { origem: [x, 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA, extra()),
+    corpoAux(id('refletor'), 'Refletor do spot de trilho', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '12'), perfilB: circuloPerfil('L * 0.32', '12'), comprimento: 'max(12, A - E - 36)' }, { origem: [x, 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA, extra()),
+    corpoAux(id('soquete'), 'Soquete do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(16, L * 0.4)', '12'), comprimento: 'min(26, A * 0.35)' }, { origem: [x, 'P / 2', 'hInst + A - min(26, A * 0.35) - 26'] }, MATERIAL_DRIVER, extra()),
+    ...corposLampadas(`spotT${sufixo}`, {
+      gu10: { origem: [x, 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'], ...(quando === undefined ? {} : { quando }) },
+      a60: { origem: [`(${x}) - 54`, 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'], ...(quando === undefined ? {} : { quando }) },
+      t8: { origem: [x, 'P / 2', 'hInst + A / 2'], ...(quando === undefined ? {} : { quando }) },
+    }),
+  ];
+}
+
+/** Spot de trilho: trilho horizontal editável (1 m padrão) com 1 a 3 cabeças articuladas de Ø L e adaptador. */
 export const FAMILIA_SPOT_TRILHO: Familia = familiaLuminaria({
   id: 'fam_luminaria_spot_trilho',
   nome: 'Spot de trilho',
-  descricao: 'Spot de trilho: cabeça cilíndrica de diâmetro L com adaptador de fixação no topo, difusor na face inferior, aro, refletor, soquete e lâmpada do catálogo `lampada` (GU10/MR16, A60 ou T8). A partir de hInst; ponto de força no topo e eletroduto pela lateral/fundo. CONFERIR dimensões e fotometria.',
+  descricao: 'Spot de trilho: trilho eletrificado horizontal de comprimento editável (1 m padrão), com cabeça cilíndrica articulada de diâmetro L e adaptador de fixação; parâmetro `cabecas` escolhe de 1 a 3 cabeças. Difusor branco aceso, aro/refletor em alumínio e lâmpada do catálogo `lampada` (GU10/MR16, A60 ou T8). A partir de hInst; ponto de força no topo e eletroduto pela lateral/fundo. CONFERIR dimensões e fotometria.',
   hospedagem: 'nivel',
-  parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro da cabeça', 60, 300), dimensao('A', 'Comprimento total da cabeça e adaptador', 90, 400), dimensao('P', 'Profundidade (igual ao diâmetro)', 60, 300), parametroHInst(2500), parametroEspessura(), parametroLampada('gu10'), ...parametrosFotometria(7, 600, 3000)],
+  parametros: [...parametrosComuns(), dimensao('L', 'Diâmetro da cabeça', 60, 300), dimensao('A', 'Comprimento total da cabeça e adaptador', 90, 400), dimensao('P', 'Profundidade (igual ao diâmetro)', 60, 300), comprimento('comprimentoTrilho', 'Comprimento do trilho', 1000, 200, 5000, 10), inteiro('cabecas', 'Número de cabeças (1 a 3)', 3, 1, 3), parametroHInst(2500), parametroEspessura(), parametroLampada('gu10'), ...parametrosFotometria(7, 600, 3000)],
   corpos: [
-    corpoLuminaria('corpo', 'Cabeça do spot de trilho', { tipo: 'extrusao', perfil: circuloPerfil('L'), comprimento: 'max(20, A - E - 24)' }, { origem: ['L / 2', 'P / 2', 'hInst + E'] }),
-    corpoDifusor('difusor', 'Difusor do spot de trilho', { tipo: 'extrusao', perfil: circuloPerfil('L - 6'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }),
-    corpoAux('base', 'Adaptador de trilho', 'corpo', { tipo: 'extrusao', perfil: retanguloPerfil('min(L, 40)', 'min(P, 40)', '3'), comprimento: '24' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 24'] }, MATERIAL_LUMINARIA),
-    corpoAux('aro', 'Aro do spot de trilho', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 12', '24'), comprimento: 'E' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_LUMINARIA),
-    corpoAux('refletor', 'Refletor do spot de trilho', 'corpo', { tipo: 'transicao', perfilA: circuloPerfil('L * 0.72', '16'), perfilB: circuloPerfil('L * 0.32', '16'), comprimento: 'max(12, A - E - 36)' }, { origem: ['L / 2', 'P / 2', 'hInst + E + 4'] }, MATERIAL_LUMINARIA),
-    corpoAux('soquete', 'Soquete do spot de trilho', 'generico', { tipo: 'extrusao', perfil: circuloPerfil('max(16, L * 0.4)', '16'), comprimento: 'min(26, A * 0.35)' }, { origem: ['L / 2', 'P / 2', 'hInst + A - min(26, A * 0.35) - 26'] }, MATERIAL_DRIVER),
-    ...corposLampadas('spotT', {
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 26'], rotacao: ['180', '0', '0'] },
-      a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
-      t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
-    }),
+    corpoLuminaria('trilho', 'Trilho eletrificado', { tipo: 'extrusao', perfil: retanguloPerfil('22', '16', '2'), comprimento: 'comprimentoTrilho' }, { origem: ['L / 2 - comprimentoTrilho / 2', 'P / 2', 'hInst + A - 8'], rotacao: ['0', '90', '0'] }),
+    ...corposCabecaSpotTrilho('', 'L / 2'),
+    ...corposCabecaSpotTrilho('2', 'L / 2 - comprimentoTrilho * 0.25', 'cabecas >= 2'),
+    ...corposCabecaSpotTrilho('3', 'L / 2 + comprimentoTrilho * 0.25', 'cabecas >= 3'),
   ],
   ligacoes: ligacoesLuminaria({ posicao: ['L / 2', 'P / 2', 'hInst + A'], direcao: ['0', '0', '1'] }, { posicao: ['L / 2', 'P', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, LADOS_TETO),
-  tipos: tiposLuminaria({ L: 60, A: 90, P: 60, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
+  tipos: tiposLuminaria({ L: 60, A: 90, P: 60, comprimentoTrilho: 1000, cabecas: 3, hInst: 2500, E: 3, lampada: 'gu10', potencia: 7, fluxoLuminoso: 600, temperaturaCor: 3000 }),
   simbolos: [simboloTeto()],
 });
 

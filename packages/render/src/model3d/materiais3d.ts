@@ -142,7 +142,8 @@ export class Materiais3D {
     const tx = style === 'realistic' && !proceduralLocal ? chaveDaTextura(m, this.texturas) : '';
     // Mapas procedurais do mobiliário (acabamentos de componentes): só quando o material não tem textura do catálogo.
     const usarMapa = Boolean(tex?.map && !tx && !ov.color && clareamento === 0 && (style === 'realistic' || style === 'shaded'));
-    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', m?.aparencia?.textura?.escalaMetros ?? '', m?.aparencia?.textura?.rotacao ?? '', usarMapa ? 'tex' : '', clareamento, opacidade].join('|');
+    const emissivo = m?.aparencia?.emissivo;
+    const key = [style, dark, cat, t, ov.color ?? '', ov.halftone, m?.id ?? '', m?.color ?? '', gloss, base, fallback, tx, m?.aparencia?.metal ?? '', m?.aparencia?.rugosidade ?? '', m?.aparencia?.textura?.escalaMetros ?? '', m?.aparencia?.textura?.rotacao ?? '', usarMapa ? 'tex' : '', clareamento, opacidade, emissivo?.cor ?? '', emissivo?.forca ?? ''].join('|');
     return this.cached(key, () => {
       const opacity = base * (1 - tEfetiva);
       const corFinal = usarMapa ? 0xffffff : color;
@@ -166,7 +167,10 @@ export class Materiais3D {
           }), m?.aparencia?.textura);
         }
         const metalPadrao = m && (m.category === 'metal' || m.id.startsWith('mat_aluminio') || m.id === 'mat_aco' || m.id === 'mat_inox') ? 0.5 : 0;
-        const mat = new THREE.MeshStandardMaterial({ ...props, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
+        const emissivoProps = emissivo && emissivo.forca > 0
+          ? { emissive: new THREE.Color(emissivo.cor), emissiveIntensity: Math.min(1000, emissivo.forca) }
+          : {};
+        const mat = new THREE.MeshStandardMaterial({ ...props, ...emissivoProps, roughness: m?.aparencia?.rugosidade ?? (1 - gloss * 0.75), metalness: m?.aparencia?.metal ?? metalPadrao });
         const textura = m?.aparencia?.textura;
         const mapas = tx && textura ? this.texturas?.obter(textura.imagemId) : undefined;
         const escNormal = m?.aparencia?.normalEscala ?? 1;

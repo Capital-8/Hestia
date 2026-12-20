@@ -37,7 +37,7 @@ export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
     corpoDifusor('difusor', 'Difusor da arandela', { tipo: 'extrusao', perfil: retanguloPerfil('L - 10', 'A - 10'), comprimento: 'E' }, { origem: ['L / 2', '0', 'hInst + A / 2'], rotacao: ['-90', '0', '0'] }),
     ...corposLampadas('arandela', {
       a60: { origem: ['L / 2', 'P / 2', 'hInst + 8'] },
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 10'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
     }),
   ],
@@ -62,7 +62,7 @@ export const FAMILIA_LINEAR: Familia = familiaLuminaria({
     ...corposLampadas('linear', {
       t8: { origem: ['0', 'P / 2', 'hInst + A / 2'] },
       a60: { origem: ['L / 2 - 54', 'P / 2', 'hInst + A / 2'], rotacao: ['0', '90', '0'] },
-      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 2'], rotacao: ['180', '0', '0'] },
+      gu10: { origem: ['L / 2', 'P / 2', 'hInst + A - 12'], rotacao: ['180', '0', '0'] },
     }),
   ],
   ligacoes: ligacoesLuminaria({ posicao: ['0', 'P / 2', 'hInst + A / 2'], direcao: ['-1', '0', '0'] }, { posicao: ['L', 'P / 2', 'hInst + A / 2'], direcao: ['1', '0', '0'] }, ['esq', 'frente']),

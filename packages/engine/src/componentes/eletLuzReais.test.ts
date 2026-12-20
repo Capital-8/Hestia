@@ -63,16 +63,28 @@ describe('luminárias e lâmpadas reais: malha e encaixe de teto/parede', () => 
         const h = Number(r.env['hInst']) / 1000;
         const HC = id === 'fam_luminaria_pendente' ? Number(r.env['HC']) / 1000 : 0;
         const tol = 6e-3;
-        expect(caixa!.min[0], `${id}: min x`).toBeGreaterThanOrEqual(-tol);
-        expect(caixa!.max[0], `${id}: max x`).toBeLessThanOrEqual(L + tol);
-        expect(caixa!.min[1], `${id}: min y`).toBeGreaterThanOrEqual(-tol);
-        expect(caixa!.max[1], `${id}: max y`).toBeLessThanOrEqual(P + tol);
         expect(caixa!.min[2], `${id}: min z`).toBeGreaterThanOrEqual(h - tol);
         expect(caixa!.max[2], `${id}: max z`).toBeLessThanOrEqual(h + A + HC + tol);
         // origem e face de fixação atuais: o corpo encosta nas cotas da família (teto em hInst e hInst+A; parede em y=0..P)
         expect(caixa!.min[2], `${id}: base da face de fixação`).toBeCloseTo(h, 2);
         expect(caixa!.max[2], `${id}: topo`).toBeCloseTo(h + A + HC, 2);
-        if (id !== 'fam_luminaria_arandela') {
+        if (id === 'fam_luminaria_spot_embutido') {
+          const aba = Number(r.env['aba']) / 1000;
+          expect(caixa!.min[0], `${id}: aba esquerda`).toBeCloseTo(L / 2 - aba / 2, 2);
+          expect(caixa!.max[0], `${id}: aba direita`).toBeCloseTo(L / 2 + aba / 2, 2);
+          expect(caixa!.min[1], `${id}: aba frente`).toBeCloseTo(P / 2 - aba / 2, 2);
+          expect(caixa!.max[1], `${id}: aba fundo`).toBeCloseTo(P / 2 + aba / 2, 2);
+        } else if (id === 'fam_luminaria_spot_trilho') {
+          const trilho = Number(r.env['comprimentoTrilho']) / 1000;
+          expect(caixa!.min[0], `${id}: trilho esquerda`).toBeCloseTo(L / 2 - trilho / 2, 2);
+          expect(caixa!.max[0], `${id}: trilho direita`).toBeCloseTo(L / 2 + trilho / 2, 2);
+          expect(caixa!.min[1], `${id}: y=0`).toBeCloseTo(0, 2);
+          expect(caixa!.max[1], `${id}: y=P`).toBeCloseTo(P, 2);
+        } else if (id !== 'fam_luminaria_arandela') {
+          expect(caixa!.min[0], `${id}: min x`).toBeGreaterThanOrEqual(-tol);
+          expect(caixa!.max[0], `${id}: max x`).toBeLessThanOrEqual(L + tol);
+          expect(caixa!.min[1], `${id}: min y`).toBeGreaterThanOrEqual(-tol);
+          expect(caixa!.max[1], `${id}: max y`).toBeLessThanOrEqual(P + tol);
           expect(caixa!.min[0], `${id}: x=0`).toBeCloseTo(0, 2);
           expect(caixa!.max[0], `${id}: x=L`).toBeCloseTo(L, 2);
           expect(caixa!.min[1], `${id}: y=0`).toBeCloseTo(0, 2);
