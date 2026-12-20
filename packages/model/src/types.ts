@@ -577,6 +577,12 @@ export interface Wall {
   comments: string;
   /** Ordem de criação: desempata junções (docs/05 §1, ordem de junção). */
   order: number;
+  /** Marca estrutural opcional da parede (ex.: PA1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria da parede (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras desta parede; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -653,6 +659,12 @@ export interface Floor {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do piso (ex.: PI1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria do piso (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste piso; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -702,6 +714,12 @@ export interface Slab {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional da laje (ex.: LJ1), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria da laje (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras desta laje; substitui o do tipo quando presente. Ausente = usa a do tipo. */
+  recobrimentoMm?: number;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */

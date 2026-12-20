@@ -8,6 +8,7 @@ import { Group, NumField, Row, TextField } from './fields.tsx';
 import { LevelField } from './LevelField.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
+import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
 import { beamOptions } from './typeOptions.ts';
 import { useFormat } from './useUnits.ts';
 
@@ -98,6 +99,7 @@ export function BeamProperties({ items }: { items: Beam[] }): ReactElement {
         )}
         <ArmaduraResumoLinha elementos={items} />
       </Group>
+      <SecaoArmaduraElemento elementos={items} />
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="bm-mark"><TextField id="bm-mark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="bm-comm"><TextField id="bm-comm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>

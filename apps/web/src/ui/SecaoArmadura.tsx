@@ -684,6 +684,8 @@ interface SecaoArmaduraProps {
   contextoEstaca?: boolean;
   /** Altura do bloco em edição (m), usada para limitar a altura personalizada do longitudinal da estaca. */
   alturaBlocoM?: number;
+  /** Embutido nas propriedades do elemento (sem cabeçalho próprio, já dentro de uma seção). */
+  semTitulo?: boolean;
 }
 
 const rotuloPapel = (t: (key: keyof Dict) => string, v: string): string =>
@@ -1398,6 +1400,7 @@ export function SecaoArmadura({
   niveis,
   contextoEstaca,
   alturaBlocoM,
+  semTitulo = false,
 }: SecaoArmaduraProps): ReactElement {
   const { t, lang } = useT();
   const autoId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1452,8 +1455,8 @@ export function SecaoArmadura({
     onChange(substituirRegra(lista, indice, { ...atual, camada }));
   };
 
-  return (
-    <FamilySection title={t('arm_titulo')} defaultOpen>
+  const corpo = (
+    <>
       <FamilyHint>{t('arm_dica')}</FamilyHint>
       <div className="arm-layout">
         <div className="arm-previa-col">
@@ -1557,6 +1560,11 @@ export function SecaoArmadura({
           )}
         </div>
       </div>
-    </FamilySection>
+    </>
+  );
+  return semTitulo ? (
+    <div className="arm-sem-secao" data-arm-sem-titulo="1">{corpo}</div>
+  ) : (
+    <FamilySection title={t('arm_titulo')} defaultOpen>{corpo}</FamilySection>
   );
 }

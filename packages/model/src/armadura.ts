@@ -562,6 +562,44 @@ export interface ArmaduraGerada {
 
 export type ArmaduraTipo = ColumnType | BeamType | FootingType | WallType | SlabType | FloorType;
 
+/** Campos de ferragem aceitos na instância de um elemento estrutural (aditivos, opcionais). */
+export interface ArmaduraElemento {
+  armadura?: ArmaduraDef[];
+  recobrimentoMm?: number;
+}
+
+/**
+ * Armadura efetiva de um elemento: a própria da instância quando o campo `armadura` está presente (inclusive `[]`, que
+ * significa elemento sem barras) ou, quando ausente, a do tipo. Função única usada por geração, coleta/overlay 3D/2D,
+ * resumo e quantitativo, para não existirem dois caminhos. Nunca lança.
+ */
+export function armaduraEfetiva(
+  elemento: ArmaduraElemento | null | undefined,
+  tipo: ArmaduraElemento | null | undefined,
+): ArmaduraDef[] {
+  const propria =
+    elemento && typeof elemento === 'object' ? (elemento as { armadura?: unknown }).armadura : undefined;
+  const doTipo =
+    tipo && typeof tipo === 'object' ? (tipo as { armadura?: unknown }).armadura : undefined;
+  const escolhida = propria !== undefined && propria !== null ? propria : doTipo;
+  if (Array.isArray(escolhida)) return escolhida as ArmaduraDef[];
+  return escolhida === undefined || escolhida === null ? [] : (escolhida as ArmaduraDef[]);
+}
+
+/**
+ * Recobrimento padrão efetivo (mm) do elemento: o da instância quando definido, senão o do tipo. Usado pelas regras
+ * que não informaram `recobrimentoMm` próprio. Nunca lança.
+ */
+export function recobrimentoEfetivo(
+  elemento: ArmaduraElemento | null | undefined,
+  tipo: ArmaduraElemento | null | undefined,
+): unknown {
+  const propria =
+    elemento && typeof elemento === 'object' ? (elemento as { recobrimentoMm?: unknown }).recobrimentoMm : undefined;
+  if (propria !== undefined) return propria;
+  return tipo && typeof tipo === 'object' ? (tipo as { recobrimentoMm?: unknown }).recobrimentoMm : undefined;
+}
+
 export interface ArmaduraGeracaoOpts {
   /** Prefixo dos ids das barras; padrão `${element.id}:arm` (as barras viram `:b1`, `:b2`…). */
   prefixoId?: string;
@@ -4716,7 +4754,8 @@ export function gerarArmaduraEstrutural(
   const id = element.id;
   const resolved = tipo ?? resolveTipo(project, element);
   if (!resolved) return vazio([`Tipo do elemento ${id} não encontrado.`]);
-  const rawRules = (resolved as { armadura?: unknown }).armadura;
+  // Caminho único: campos próprios da instância substituem os do tipo quando presentes.
+  const rawRules: unknown = armaduraEfetiva(element as ArmaduraElemento, resolved);
   const footingBloque = element.kind === 'footing' ? (resolved as FootingType) : null;
   const temArmaduraEstacas =
     footingBloque?.shape === 'blocoEstaca' &&
@@ -4745,8 +4784,8 @@ export function gerarArmaduraEstrutural(
     }
     if (issuesEstacas.length > 0) return vazio(issuesEstacas);
   }
-  // Recobrimento padrão do tipo (aditivo, opcional): vale apenas para regras que não definiram `recobrimentoMm`.
-  const tipoRec = (resolved as { recobrimentoMm?: unknown }).recobrimentoMm;
+  // Recobrimento padrão efetivo (instância quando presente, senão tipo): vale para regras sem `recobrimentoMm`.
+  const tipoRec = recobrimentoEfetivo(element as ArmaduraElemento, resolved);
   if (isNum(tipoRec) && tipoRec >= ARMADURA_LIMITS.recobrimentoMinMm && tipoRec <= ARMADURA_LIMITS.recobrimentoMaxMm && Array.isArray(rawRules)) {
     (rawRules as unknown[]).forEach((raw, i) => {
       if (raw && typeof raw === 'object' && !Array.isArray(raw) && (raw as { recobrimentoMm?: unknown }).recobrimentoMm === undefined && regras[i]) {
@@ -4812,7 +4851,8 @@ export function resumoArmaduraProjeto(project: Project): ArmaduraResumo {
     else if (e.kind === 'footing') tipo = project.footingTypes?.[e.typeId];
     else continue;
     if (!tipo) continue;
-    const temRegras = Array.isArray(tipo.armadura) && tipo.armadura.length > 0;
+    const regrasEfetivas = armaduraEfetiva(e as ArmaduraElemento, tipo);
+    const temRegras = Array.isArray(regrasEfetivas) && regrasEfetivas.length > 0;
     const temEstacas =
       e.kind === 'footing' &&
       (tipo as FootingType).shape === 'blocoEstaca' &&

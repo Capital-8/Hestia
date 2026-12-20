@@ -1,10 +1,14 @@
 /* eslint-disable max-lines -- camada nativa de armaduras: coleta no projeto, conversão barra→segmentos e desenho 3D sólido no mesmo módulo. */
 import * as THREE from 'three';
 import {
+  armaduraEfetiva,
   findPileType,
   gerarArmaduraEstrutural,
   type ArmaduraBarra,
+  type ArmaduraDef,
+  type ArmaduraElemento,
   type ArmaduraPapel,
+  type ArmaduraTipo,
   type FootingType,
   type Project,
 } from '@hestia/model';
@@ -136,7 +140,7 @@ const zeroDados = (): DadosArmadurasProjeto => ({
   truncado: false,
 });
 
-function tipoDoElemento(project: Project, element: { kind: string; typeId: string }): { estrutural?: boolean; armadura?: unknown; shape?: string; piles?: Array<{ pileTypeId: string }> } | undefined {
+function tipoDoElemento(project: Project, element: { kind: string; typeId: string }): { estrutural?: boolean; armadura?: ArmaduraDef[]; shape?: string; piles?: Array<{ pileTypeId: string }> } | undefined {
   switch (element.kind) {
     case 'column':
       return project.columnTypes?.[element.typeId];
@@ -155,8 +159,9 @@ function tipoDoElemento(project: Project, element: { kind: string; typeId: strin
   }
 }
 
-function tipoTemArmadura(project: Project, element: { kind: string }, tipo: { estrutural?: boolean; armadura?: unknown; shape?: string; piles?: Array<{ pileTypeId: string }> }): boolean {
-  if (Array.isArray(tipo.armadura) && tipo.armadura.length > 0) return true;
+function tipoTemArmadura(project: Project, element: { kind: string; armadura?: ArmaduraDef[]; recobrimentoMm?: number }, tipo: { estrutural?: boolean; armadura?: ArmaduraDef[]; shape?: string; piles?: Array<{ pileTypeId: string }> }): boolean {
+  const regras = armaduraEfetiva(element as unknown as ArmaduraElemento, tipo as ArmaduraTipo);
+  if (Array.isArray(regras) && regras.length > 0) return true;
   if (element.kind !== 'footing') return false;
   const ft = tipo as Partial<FootingType>;
   if (ft.shape !== 'blocoEstaca') return false;

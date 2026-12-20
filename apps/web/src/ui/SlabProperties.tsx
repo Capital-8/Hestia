@@ -11,6 +11,7 @@ import { LevelField } from './LevelField.tsx';
 import { OutlineGroup } from './OutlineGroup.tsx';
 import { TypeSelector } from './TypeSelector.tsx';
 import { ArmaduraResumoLinha } from './ArmaduraResumoLinha.tsx';
+import { SecaoArmaduraElemento } from './SecaoArmaduraElemento.tsx';
 import { slabOptions } from './typeOptions.ts';
 
 
@@ -141,6 +142,7 @@ export function SlabProperties({ slabs }: { slabs: Slab[] }): ReactElement {
         )}
         <ArmaduraResumoLinha elementos={slabs} />
       </Group>
+      <SecaoArmaduraElemento elementos={slabs} />
       <Group title={t('prd_pgrp_identity')} open={false}>
         <Row label={t('prd_fld_mark')} htmlFor="p-smark"><TextField id="p-smark" value={mark.value} mixed={mark.mixed} onCommit={(v) => patch(ids, { mark: v })} /></Row>
         <Row label={t('prd_fld_comments')} htmlFor="p-scomm"><TextField id="p-scomm" value={comments.value} mixed={comments.mixed} onCommit={(v) => patch(ids, { comments: v })} /></Row>

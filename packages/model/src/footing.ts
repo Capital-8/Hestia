@@ -82,6 +82,12 @@ export interface Footing {
   mark: string;
   comments: string;
   order: number;
+  /** Marca estrutural opcional do elemento (ex.: S1 ou B1 em bloco), única por tipo de elemento. Ausente = sem marca estrutural. */
+  marca?: string;
+  /** Armadura própria do elemento (substitui a do tipo quando presente; `[]` = sem barras). Ausente = usa a do tipo. */
+  armadura?: ArmaduraDef[];
+  /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
+  recobrimentoMm?: number;
   /** Marca a instância como estrutural. Ausente = false. */
   estrutural?: boolean;
 }

@@ -127,7 +127,7 @@ import { applySheetCommand, dropOrphanViewports, type SheetCommand } from './she
 import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand } from './pluginData.ts';
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
-import { applyStructuralCommand, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { applyStructuralCommand, aplicarMarcaEArmaduraDeCopia, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
 import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
 import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
@@ -575,6 +575,14 @@ function applyTransformCmd(p: Project, c: Extract<Command, { type: 'transform' }
       p.elements[nid] = { ...o, id: nid, hostId: nw, flipHand: o.flipHand, flipFacing: cmd.transform.kind === 'mirror' ? !o.flipFacing : o.flipFacing };
     }
   }
+  // Elementos estruturais copiados: a armadura própria é clonada e a marca recebe uma sugestão nova e única.
+  aplicarMarcaEArmaduraDeCopia(
+    p,
+    cmd.ids.flatMap((originalId) => {
+      const copiaId = idMap[originalId];
+      return copiaId ? [{ originalId, copiaId }] : [];
+    }),
+  );
 }
 
 /** Comandos que podem mudar o comprimento ou a altura de uma parede cortina (§4.9: aparar, estender, altura, nível). */
