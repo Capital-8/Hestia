@@ -415,6 +415,7 @@ fn executar() -> Result<(), String> {
     let mut use_oidn = true;
     let mut w = 1280_u32;
     let mut h = 720_u32;
+    let mut congelar_nuvens = false;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -446,6 +447,10 @@ fn executar() -> Result<(), String> {
                 h = args[i + 1].parse().unwrap_or(720);
                 i += 2;
             }
+            "--congelar-nuvens" => {
+                congelar_nuvens = true;
+                i += 1;
+            }
             _ => i += 1,
         }
     }
@@ -461,6 +466,9 @@ fn executar() -> Result<(), String> {
     let ang0 = (cam0.position.y - alvo.y).atan2(cam0.position.x - alvo.x);
 
     let mut graph = FrameGraph::new(w, h).map_err(|e| e.to_string())?;
+    if congelar_nuvens {
+        graph.set_freeze_preview_cloud_clock(true);
+    }
     let adaptador = graph.adapter().clone();
 
     // Aquecimento inicial

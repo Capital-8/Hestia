@@ -149,9 +149,12 @@ macro_rules! ensure_atmosphere_link {
         }
         if $self.atmosphere.is_none() && !$self.atmosphere_tried {
             $self.atmosphere_tried = true;
-            if let Ok(link) =
+            if let Ok(mut link) =
                 AtmosphereLink::new_with_pipeline_cache(&$self.gpu.device, &$self.gpu.queue, $self.width, $self.height, $self.gpu.pipeline_cache())
             {
+                if $self.freeze_preview_cloud_clock {
+                    link.set_freeze_preview_cloud_clock(true);
+                }
                 $self.gpu.texture_bytes += link.texture_bytes();
                 $self.atmosphere_bytes = link.texture_bytes();
                 $self.atmosphere = Some(link);
@@ -1601,6 +1604,8 @@ pub struct FrameGraph {
     wind_time_s: f32,
     prev_wind_time_s: f32,
     last_wind_instant: Option<Instant>,
+    /// Congela o relógio de nuvens na prévia (usado apenas por benchmarks determinísticos).
+    freeze_preview_cloud_clock: bool,
     /// Cache incremental de upload de cena e `MaterialSet` para evitar realocações por quadro.
     cached_upload_sig: Option<crate::dirty_scene::SceneUploadSignature>,
     cached_upload: Option<(
@@ -2241,6 +2246,7 @@ impl FrameGraph {
             wind_time_s: 0.0,
             prev_wind_time_s: 0.0,
             last_wind_instant: None,
+            freeze_preview_cloud_clock: false,
             cached_upload_sig: None,
             cached_upload: None,
         }
@@ -2373,6 +2379,19 @@ impl FrameGraph {
     /// Fixa o estado de nuvens da prévia a ser reproduzido nas capturas still (W31 item 1).
     pub fn set_capture_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
         self.capture_cloud_snapshot = snap;
+    }
+
+    /// Congela o relógio das nuvens e do vento na prévia para medições bit a bit (padrão `false`).
+    pub fn set_freeze_preview_cloud_clock(&mut self, freeze: bool) {
+        self.freeze_preview_cloud_clock = freeze;
+        if freeze {
+            self.wind_time_s = 0.0;
+            self.prev_wind_time_s = 0.0;
+            self.last_wind_instant = None;
+        }
+        if let Some(link) = self.atmosphere.as_mut() {
+            link.set_freeze_preview_cloud_clock(freeze);
+        }
     }
 
     /// EV da auto-exposição que a prévia aplicou no último quadro lido (W65). É o valor passado ao
@@ -3806,6 +3825,14 @@ impl FrameGraph {
                     InstancedWindUniform {
                         wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
                         prev_wind: [wind_dir[0], wind_dir[1], 0.0, frozen_t],
+                    },
+                    false,
+                )
+            } else if self.freeze_preview_cloud_clock {
+                (
+                    InstancedWindUniform {
+                        wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
+                        prev_wind: [wind_dir[0], wind_dir[1], 0.0, 0.0],
                     },
                     false,
                 )

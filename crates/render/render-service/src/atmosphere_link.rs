@@ -1426,6 +1426,8 @@ pub struct AtmosphereLink {
     pipeline_cache: Option<wgpu::PipelineCache>,
     /// W41: fade de entrada das nuvens quando a primeira geração do cache fecha.
     cloud_open_fade: CloudOpenFade,
+    /// Congela o relógio das nuvens e desativa o fade de abertura na prévia (medições determinísticas).
+    freeze_preview_cloud_clock: bool,
     /// F6: quando verdadeiro, câmera está parada refinando; congela tempo das nuvens vivas e para
     /// o traço após preencher todos os 16/16 blocos na resolução atual.
     idle_refining: bool,
@@ -1729,6 +1731,7 @@ impl AtmosphereLink {
             cloud_gpu_job: None,
             pipeline_cache: pipeline_cache.cloned(),
             cloud_open_fade: CloudOpenFade::default(),
+            freeze_preview_cloud_clock: false,
             idle_refining: false,
             live_idle_frames: 0,
             shadow_live_seeded: 0,
@@ -2132,9 +2135,22 @@ impl AtmosphereLink {
         }
     }
 
+    /// Congela (ou descongele) o relógio de nuvens e o fade de abertura na prévia para medições bit a bit.
+    pub fn set_freeze_preview_cloud_clock(&mut self, freeze: bool) {
+        self.freeze_preview_cloud_clock = freeze;
+        if freeze {
+            self.preview_wall_seconds = 0.0;
+            self.last_wall = None;
+            self.last_wall_delta = 0.0;
+        }
+    }
+
     /// Avança e devolve `(relógio_de_parede_acumulado_s, dt_do_quadro_s)`, limitados por
     /// [`CLOUD_LIVE_MAX_DELTA_S`]. Só é chamado fora do still.
     fn advance_preview_clock(&mut self) -> (f64, f32) {
+        if self.freeze_preview_cloud_clock {
+            return (0.0, 0.0);
+        }
         let now = std::time::Instant::now();
         let mut dt = self.last_wall_delta;
         if let Some(last) = self.last_wall {
@@ -2543,7 +2559,11 @@ impl AtmosphereLink {
                 perfil_log(&format!("encode_sky: até nuvens {ms:.1} ms"));
             }
         }
-        let cloud_fade = self.cloud_open_fade.value(still);
+        let cloud_fade = if self.freeze_preview_cloud_clock {
+            1.0
+        } else {
+            self.cloud_open_fade.value(still)
+        };
         // W54: uma geração recém-fechada invalida o pré-filtro do IBL composto com as nuvens.
         if self.cloud_run.completed {
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
