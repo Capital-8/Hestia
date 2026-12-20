@@ -20,6 +20,7 @@ pub mod buffer;
 pub mod captura_blocos;
 #[cfg(feature = "native")]
 pub mod capture_warmup;
+pub mod cloud_occlusion;
 pub mod ddgi_link;
 pub mod dirty_scene;
 pub mod dispatch;
