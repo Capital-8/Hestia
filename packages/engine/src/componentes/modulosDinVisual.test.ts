@@ -249,7 +249,7 @@ describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
 
   it('reserva é tampa cega cinza de 18 mm com ranhura; contator/relé têm bobina preta e botão azul; tomada DIN é branca com contato escuro', () => {
     const base = (tipo: string): Parameters<typeof corposDosModulosDoQuadro>[0][number] => ({
-      moduloId: `x_${tipo}`, tipo: tipo as never, polos: 1, corrente: 10, ordem: 0, trilho: 1, indice: 0, slot: 0,
+      moduloId: `x_${tipo}`, tipo: tipo as never, polos: 1, corrente: 10, curva: 'C', ligado: false, ordem: 0, trilho: 1, indice: 0, slot: 0,
       larguraMm: 18, alturaMm: 83, profundidadeMm: 70,
       xInicioMm: 10, xCentroMm: 19, yFrontalMm: 12.5, zCentroMm: 200,
       borneEntrada: { id: 'e', nome: 'e', posicao: [19, 47.5, 241.5], direcao: [0, 0, 1] },
