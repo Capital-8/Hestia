@@ -275,6 +275,8 @@ export function labelOf(c: Command, lang: Lang = 'pt'): string {
       return 'Numerar marcas';
     case 'setElementArmadura':
       return 'Editar armadura do elemento';
+    case 'setArmaduraPosicoes':
+      return 'Renumerar posições da tabela de ferros';
     case 'setDxfLayerStyle':
       return 'Editar camada do DXF';
     case 'resetDxfLayers':

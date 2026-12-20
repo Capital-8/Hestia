@@ -1,4 +1,4 @@
-import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
+import { DETALHES_PREVENTIVO, LEGENDA_INCENDIO, combinacoesPlaca, equipamentosUsadosNoProjeto, idsPisoAntiderrapante, isComponent, legendaDaVista, linhasQuantitativoPreventivo, planViewsOfLevel, projectSheets, projectView3DPoints, sectionTitleOf, temDisciplinaPreventivo, temTabelaFerros, tituloNotasGeraisPreventivo, tituloQuadroEspecificacao, type Project, type SheetViewSource } from '@hestia/model';
 import { listarOpcoesQuadroDeCargas } from '@hestia/engine';
 import { legendaSoDePlacas, nomeDoDetalhePreventivo } from '@hestia/render';
 import { t, type Lang } from './i18n.ts';
@@ -138,6 +138,7 @@ export function gruposDeVistas(p: Project, lang: Lang): GrupoVistas[] {
   addTabela('stairs', 'cvn_br_sched_stairs', kinds.has('stair'));
   addTabela('ramps', 'cvn_br_sched_ramps', kinds.has('ramp'));
   addTabela('railings', 'cvs_ins_table_railings', kinds.has('railing'));
+  addTabela('ferros', 'cvs_ins_table_rebar', temTabelaFerros(p));
   if (projectSheets(p).length > 0) doPrograma.push({ key: 'sched:sheetlist', label: t(lang, 'cvs_ins_table_sheetlist'), view: { kind: 'sheetList' } });
   const grupos: GrupoVistas[] = [
     { tipo: 'plan', titulo: t(lang, 'cvs_ins_group_plan'), fontes: plantas },

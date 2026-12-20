@@ -3126,5 +3126,21 @@
     "fr": "Affiche uniquement les barres d’armature en 3D en masquant le modèle (sans modifier le projet).",
     "it": "Mostra solo le barre di armatura in 3D nascondendo il modello (senza modificare il progetto).",
     "pl": "Pokazuje tylko pręty zbrojenia w 3D, ukrywając model (bez zmiany projektu)."
+  },
+  {
+    "pt": "Tabela de ferros",
+    "es": "Tabla de armaduras",
+    "de": "Bewehrungsliste",
+    "fr": "Tableau des aciers",
+    "it": "Tabella armature",
+    "pl": "Zestawienie zbrojenia"
+  },
+  {
+    "pt": "Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.",
+    "es": "Abre la lista de posiciones N por elemento, el resumen de acero, la exportación CSV y la colocación de la tabla en la lámina.",
+    "de": "Öffnet die Positionsliste N je Element, die Stahlübersicht, den CSV-Export und das Platzieren der Liste auf dem Blatt.",
+    "fr": "Ouvre la liste des positions N par élément, la synthèse de l’acier, l’export CSV et le placement du tableau sur la feuille.",
+    "it": "Apre l’elenco delle posizioni N per elemento, il riepilogo dell’acciaio, l’esportazione CSV e la collocazione della tabella sul foglio.",
+    "pl": "Otwiera listę pozycji N na element, podsumowanie stali, eksport CSV i umieszczenie zestawienia na arkuszu."
   }
 ]

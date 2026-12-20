@@ -174,6 +174,9 @@ export function aplicarMarcaEArmaduraDeCopia(p: Project, pares: ReadonlyArray<{ 
     const original = p.elements[originalId];
     const patch: Partial<Record<string, unknown>> = {};
     if (Array.isArray(copia.armadura)) patch.armadura = clonarRegrasArmadura(copia.armadura);
+    if (copia.armaduraPosicoes && typeof copia.armaduraPosicoes === 'object' && !Array.isArray(copia.armaduraPosicoes)) {
+      patch.armaduraPosicoes = { ...copia.armaduraPosicoes };
+    }
     const marcaOriginal = isElementoEstrutural(original) && typeof original.marca === 'string' ? original.marca.trim() : '';
     if (marcaOriginal !== '') {
       const cat = chaveCategoriaMarca(copia, p);
@@ -193,7 +196,11 @@ export function aplicarMarcaEArmaduraDeCopia(p: Project, pares: ReadonlyArray<{ 
 }
 
 /** Valida os campos aditivos de instância (marca, armadura própria, recobrimento próprio). */
-export function validarCamposInstancia(o: { marca?: unknown; armadura?: unknown; recobrimentoMm?: unknown }, what: string, lang: Lang = 'pt'): void {
+export function validarCamposInstancia(
+  o: { marca?: unknown; armadura?: unknown; recobrimentoMm?: unknown; armaduraPosicoes?: unknown },
+  what: string,
+  lang: Lang = 'pt',
+): void {
   if (o.marca !== undefined && typeof o.marca !== 'string') {
     throw new Error(lang === 'pt' ? `Marca de ${what} deve ser texto.` : `Mark of ${what} must be text.`);
   }
@@ -211,6 +218,48 @@ export function validarCamposInstancia(o: { marca?: unknown; armadura?: unknown;
       );
     }
   }
+  issueArmaduraPosicoes(o.armaduraPosicoes, what, lang);
+}
+
+/** Valida o mapa opcional de sobrescrita manual de posições (`chave → N` positivo e inteiro). Devolve a mensagem ou null. */
+export function issueArmaduraPosicoes(v: unknown, what = 'elemento', lang: Lang = 'pt'): string | null {
+  if (v === undefined) return null;
+  if (v === null || typeof v !== 'object' || Array.isArray(v)) {
+    return lang === 'pt'
+      ? `Numeração manual de posições de ${what} deve ser um objeto chave → número.`
+      : `Manual rebar numbering of ${what} must be a key → number object.`;
+  }
+  for (const [k, n] of Object.entries(v as Record<string, unknown>)) {
+    if (k.trim() === '') {
+      return lang === 'pt'
+        ? `Numeração manual de posições de ${what} tem chave vazia.`
+        : `Manual rebar numbering of ${what} has an empty key.`;
+    }
+    if (typeof n !== 'number' || !Number.isFinite(n) || !Number.isInteger(n) || n < 1 || n > 9999) {
+      return lang === 'pt'
+        ? `Posição manual "${k}" de ${what} deve ser um inteiro entre 1 e 9999.`
+        : `Manual position "${k}" of ${what} must be an integer between 1 and 9999.`;
+    }
+  }
+  return null;
+}
+
+/** Lança a mensagem de `issueArmaduraPosicoes` quando o mapa for inválido. */
+export function validarArmaduraPosicoes(v: unknown, what = 'elemento', lang: Lang = 'pt'): void {
+  const issue = issueArmaduraPosicoes(v, what, lang);
+  if (issue) throw new Error(issue);
+}
+
+/** Grava (ou remove, com `null`) as posições manuais de barra dos elementos estruturais `ids`; lança se o mapa for inválido. */
+export function aplicarArmaduraPosicoes(p: Project, ids: readonly Id[], posicoes: Record<string, number> | null): boolean {
+  if (posicoes !== null) validarArmaduraPosicoes(posicoes, 'elemento');
+  for (const id of ids) {
+    const e = p.elements[id];
+    if (!isElementoEstrutural(e)) continue;
+    if (posicoes === null) delete e.armaduraPosicoes;
+    else e.armaduraPosicoes = { ...posicoes };
+  }
+  return true;
 }
 
 /** Campos estruturais aditivos (`estrutural`, `armadura`, `recobrimentoMm`, `marca`) aceitos por plugins: JSON puro e válidos. */
@@ -238,5 +287,9 @@ export function checkStructuralFields(o: Record<string, unknown>, what: string):
   }
   if (o.marca !== undefined && typeof o.marca !== 'string') {
     throw new Error(`Campo "marca" de ${what} deve ser texto.`);
+  }
+  if (o.armaduraPosicoes !== undefined) {
+    const issue = issueArmaduraPosicoes(o.armaduraPosicoes, what, 'pt');
+    if (issue) throw new Error(issue);
   }
 }

@@ -71,7 +71,7 @@ export interface SheetView3DCamera {
 }
 
 /** Tabela/quadro do programa que pode ir para a prancha (quantitativos e materiais). */
-export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings';
+export type SheetScheduleTable = 'openings' | 'rooms' | 'walls' | 'materials' | 'floors' | 'slabs' | 'ceilings' | 'roofs' | 'stairs' | 'ramps' | 'railings' | 'ferros';
 
 /** O que a vista mostra: planta de um nível, planta de área, tabela de áreas, diagrama unifilar, corte/elevação ou o 3D vetorial. */
 export type SheetViewSource =

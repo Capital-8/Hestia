@@ -77,6 +77,7 @@ function sourceName(p: Project, view: SheetViewSource, lang: Lang): string {
       stairs: 'rn_sheet_schedule_stairs',
       ramps: 'rn_sheet_schedule_ramps',
       railings: 'rn_sheet_schedule_railings',
+      ferros: 'rn_sheet_schedule_rebar',
     } as const;
     return translate(lang, key[view.table]);
   }
