@@ -3,8 +3,8 @@
 Medidas em milímetros, valores típicos de mercado (conferir), editáveis nos parâmetros `L`, `A`, `P`, `hInst`, `tensao`,
 `led`, `modulos` e `nModulos`. Referências escolhidas a partir da ficha de referência e das fotos locais fornecidas:
 
-- Espelho 4×2: 80 × 125 mm, cantos arredondados e chanfro; uma fileira para 1 a 3 módulos.
-- Espelho 4×4: 125 × 125 mm, cantos arredondados e chanfro; duas fileiras de três para 4 a 6 módulos.
+- Espelho 4×2: 80 × 125 mm, cantos arredondados e chanfro; uma fileira para 1 módulo.
+- Espelho 4×4: 125 × 125 mm, cantos arredondados e chanfro; uma fileira para 2 e 3 módulos e duas fileiras de três para 4 a 6 módulos.
 - Módulo encaixado: passo de 25 mm de largura (face de 24 mm com 1 mm de folga), altura de face 40 mm.
 - Caixa traseira embutida: 4×2 (50 × 100 × até P) ou 4×4 (100 × 100 × até P), na mesma construção da ficha das caixas
   (parede/fundo em PVC e knockouts em relevo no fundo), sem criar família de caixa duplicada.
@@ -16,9 +16,15 @@ Medidas em milímetros, valores típicos de mercado (conferir), editáveis nos p
   `comp_led_laranja` (#ff8a00), ligado por `led` (aceso por padrão só no pulsador com luz). Furos, janelas e aros usam
   `comp_preto_fosco`, `comp_cromado` e `comp_latao`; a caixa traseira usa PVC amarelo (4×2) ou laranja (4×4).
 - A placa configurável `fam_placa_modular` recebe a lista `modulos` (itens separados por vírgula, até 6) e a contagem
-  `nModulos`; os tipos `m1` a `m3` usam o espelho 4×2 e `m4` a `m6` o espelho 4×4. Chaves aceitas: `tomada10`, `tomada20`,
-  `tomada_dupla`, `tecla`, `tecla2`, `tecla3`, `tomada_interruptor`, `bipolar`, `dimmer`, `sensor`, `campainha`, `tv`,
-  `dados`, `telefone`, `cabo`, `cego` e `pulsador`.
+  `nModulos`; o tipo `m1` usa o espelho 4×2 (80 × 125 mm) e os tipos `m2` a `m6` usam o espelho e a caixa 4×4
+  (125 × 125 mm). Para 2 e 3 módulos a fileira fica centrada; para 4 a 6 ficam duas fileiras de três. A opção 4×4 para
+  3 módulos foi escolhida por ser o padrão de caixa/espelho já existente na biblioteca (não há 4×6); o ponto de inserção
+  continua no centro e a altura segue o tipo (0,30 m para tomada, 1,10 m para interruptor). Chaves aceitas: `tomada10`,
+  `tomada20`, `tomada_dupla`, `tecla`, `tecla2`, `tecla3`, `tomada_interruptor`, `bipolar`, `dimmer`, `sensor`, `campainha`,
+  `tv`, `dados`, `telefone`, `cabo`, `cego` e `pulsador`.
+- Cartões prontos `fam_interruptor_duplo` (Interruptor duplo) e `fam_interruptor_triplo` (Interruptor triplo): interruptor
+  simples de 2 e 3 teclas em placa 4×2 (80 × 125 × 50 mm, hInst 1,10 m), teclas independentes e retornos elétricos
+  próprios por tecla (`retorno_tecla1` a `retorno_tecla3`). As famílias atuais não mudam.
 - As famílias atuais (`fam_tomada_2p_t`, `fam_tomada_dupla`, `fam_tomada_especifica`, `fam_interruptor_simples`,
   `fam_interruptor_paralelo`, `fam_ponto_tv`, `fam_ponto_dados`, `fam_ponto_telefone`, `fam_sensor_presenca` e
   `fam_interruptor_tomada`) mantêm ids, tipos e ligações; a geometria passou a usar o mesmo espelho, módulos, furos,
@@ -45,7 +51,7 @@ Medidas em milímetros, valores típicos de mercado (conferir), editáveis nos p
 | Saída de cabo | Passa-cabo circular com anel | Módulo 24 × 40 mm; anel 16/10 mm e furo de 10 mm | Anel metálico saliente com furo central escuro | Anel `comp_cromado`, furo `comp_preto_fosco` | Idem dispositivo de parede | 8 | 8 | 8 |
 | Módulo cego (tampa) | Tampa lisa sem mecanismo | Módulo 24 × 40 mm com friso de 14 × 26 mm | Retângulo arredondado liso com friso discreto | Face branca em 127 V ou vermelha em 220 V | Idem dispositivo de parede | 8 | 8 | 8 |
 | Pulsador com luz | Botão redondo e luz de sinalização | Módulo 24 × 40 mm; botão de 12 × 4 mm e LED de 2,4 mm | Botão cilíndrico saliente e ponto de luz laranja | Botão branco/vermelho por tensão; LED `comp_led_laranja` aceso por padrão | Idem dispositivo de parede | 8 | 9 | 8 |
-| Placa modular configurável | 4×2 para 1 a 3 módulos; 4×4 para 4 a 6 módulos | Tipos `m1`–`m3` 80 × 125 mm; `m4`–`m6` 125 × 125 mm; posições em passo de 25 mm | Espelho e caixa 4×2/4×4 com os módulos escolhidos por posição | Espelho branco fosco; módulo e LED pelas regras de `tensao` e `led` | Idem dispositivo de parede | 9 | 9 | 8 |
+| Placa modular configurável | 4×2 para 1 módulo; 4×4 para 2 a 6 módulos | Tipo `m1` 80 × 125 mm; `m2`–`m6` 125 × 125 mm; posições em passo de 25 mm | Espelho e caixa 4×2/4×4 com os módulos escolhidos por posição; 2–3 em uma fileira e 4–6 em duas fileiras | Espelho branco fosco; módulo e LED pelas regras de `tensao` e `led` | Idem dispositivo de parede | 9 | 9 | 8 |
 
 ## Posicionamento, desempenho e verificação
 

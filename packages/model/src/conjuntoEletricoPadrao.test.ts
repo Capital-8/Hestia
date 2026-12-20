@@ -34,6 +34,7 @@ const CHAVES = [
   'fam_inc_detector_fumaca', 'fam_inc_detector_temperatura', 'fam_inc_acionador_manual',
   'fam_inc_avisador_sonoro', 'fam_inc_central_alarme', 'fam_inc_bloco_emergencia',
   'fam_inc_suporte_extintor', 'fam_inc_suporte_extintor#parede', 'fam_inc_suporte_extintor#piso',
+  'fam_interruptor_duplo', 'fam_interruptor_triplo',
 ] as const;
 
 const escritorio = (): ConjuntoSimbolos => {
@@ -46,7 +47,7 @@ describe('desenhos elétricos do padrão', () => {
     const padrao = conjuntoPadraoDoPrograma();
     expect(padrao.escala).toBe('papel');
     expect(padrao.desenhos).toBe(DESENHOS_ELETRICOS_PADRAO);
-    expect(Object.keys(padrao.desenhos)).toHaveLength(75);
+    expect(Object.keys(padrao.desenhos)).toHaveLength(77);
     for (const chave of CHAVES) {
       const d = padrao.desenhos[chave];
       expect(d, chave).toBeDefined();

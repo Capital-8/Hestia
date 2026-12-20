@@ -46,6 +46,7 @@ import { PONTOS_ELETRICOS, PONTOS_LUZ_TETO } from './pontosEletricos.ts';
 import { PECAS_ELETRICAS } from './pecasEletricas.ts';
 import { MEDICAO_ELETRICA_031 } from './medicao031.ts';
 import { PECAS_ELETRICAS_MODULOS } from './pecasEletricasModulos.ts';
+import { INTERRUPTORES_SIMPLES_031 } from './pecasEletricasInterruptores.ts';
 import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
@@ -86,6 +87,7 @@ export { LUMINARIAS_EXTRAS_031, MATERIAIS_LUMINARIAS_EXTRAS_031 } from './lumina
 export { DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM, corposDoInteriorQuadroConfiguravel, filtrarCorposInteriorLegado, temInteriorQuadroExplicito, corpoInteriorLegadoSubstituido, type InteriorInstanciaQuadro } from './quadroInteriorCorpos.ts';
 export { PECAS_ELETRICAS };
 export { PECAS_ELETRICAS_MODULOS };
+export { INTERRUPTORES_SIMPLES_031 };
 export const BIBLIOTECA_BASE: readonly Familia[] = [FAMILIA_ARMARIO, FAMILIA_GAVETA, ...COZINHA, ...DORMITORIO, ...SALA_AREAS, ...GERAL, ...ALTO_PADRAO, ...NOVAS, ...ILUMINACAO, ...DISCIPLINAS_EXEMPLO];
 
 /*
@@ -132,6 +134,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...PECAS_ELETRICAS,
   ...MEDICAO_ELETRICA_031,
   ...PECAS_ELETRICAS_MODULOS,
+  ...INTERRUPTORES_SIMPLES_031,
   ...INCENDIO_EXTINTORES,
   ...INCENDIO_HIDRANTES,
   ...INCENDIO_DETECCAO,
