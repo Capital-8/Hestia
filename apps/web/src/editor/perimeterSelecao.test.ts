@@ -129,6 +129,8 @@ describe('Selecionar dentro do modo de perímetro', () => {
 
   it('Ctrl+A fora do modo não é consumido pelo perímetro', () => {
     expect(editor.perimetro.ativo).toBe(false);
-    expect(editor.key(tecla('a', true))).toBe(false);
+    // Fora do modo o controlador trata Ctrl+A pela seleção da vista (mudança deliberada); o perímetro continua inativo.
+    expect(editor.key(tecla('a', true))).toBe(true);
+    expect(editor.perimetro.ativo).toBe(false);
   });
 });

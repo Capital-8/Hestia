@@ -45,4 +45,4 @@ export function alturaDoCentro(p: Project, familia: Familia, tipoId: Id | null |
 }
 
 /** `hInst` (base, mm) que põe o centro do ponto na cota dada. Nunca negativo. */
-export const hInstDoCentro = (centroMm: number, A: number): number => Math.max(0, Math.round(centroMm - A / 2));
+export const hInstDoCentro = (centroMm: number, A: number): number => Math.max(0, centroMm - A / 2);

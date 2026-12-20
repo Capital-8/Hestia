@@ -364,7 +364,7 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
   for (const [id, el] of Object.entries(elements)) {
     if (el.kind !== 'component') continue;
     const familia = familias[el.familyId];
-    if (!familia?.parametros.some((x) => x.id === 'modulosDIN')) continue;
+    if (!familia?.parametros?.some((x) => x.id === 'modulosDIN')) continue;
     let next = el;
     const dim = dimensoesBasicasDoQuadro(p, el);
     if (next.trilhosQuadro === undefined) {
@@ -454,7 +454,7 @@ export function sincronizarInteriorComTamanhoDoQuadro(
 /** Quadro novo: nasce com os trilhos distribuídos e 1 neutro + 1 terra na lista de barramentos (sem sobrescrever dados dados pelo chamador). */
 export function inicializarInteriorDoQuadroNovo(p: Pick<Project, 'componentFamilies'>, c: Omit<Component, 'order'>): Omit<Component, 'order'> {
   const familia = p.componentFamilies?.[c.familyId];
-  if (!familia?.parametros.some((x) => x.id === 'modulosDIN')) return c;
+  if (!familia?.parametros?.some((x) => x.id === 'modulosDIN')) return c;
   if (c.trilhosQuadro !== undefined && c.barramentosQuadro !== undefined) return c;
   const dim = dimensoesBasicasDoQuadro(p, c);
   return {

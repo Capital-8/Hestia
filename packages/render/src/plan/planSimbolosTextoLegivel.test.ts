@@ -74,10 +74,11 @@ describe('texto dos símbolos do preventivo na planta', () => {
       const fechado = r.strokes.find((s) => s.closed && s.pts.length === 4)!;
       return arredondado(fechado.pts);
     };
-    // Suporte de parede 300 × 250 mm em (1, 2): cantos locais (0,0), (0.3,0), (0.3,0.25), (0,0.25).
-    expect(retangulo({ rotation: 0, mirrored: false })).toEqual([[1, 2], [1.3, 2], [1.3, 2.25], [1, 2.25]]);
-    expect(retangulo({ rotation: Math.PI / 2, mirrored: false })).toEqual([[1, 2], [1, 2.3], [0.75, 2.3], [0.75, 2]]);
-    expect(retangulo({ rotation: Math.PI / 2, mirrored: true })).toEqual([[1, 2], [1, 1.7], [0.75, 1.7], [0.75, 2]]);
-    expect(retangulo({ rotation: Math.PI, mirrored: false })).toEqual([[1, 2], [0.7, 2], [0.7, 1.75], [1, 1.75]]);
+    // Suporte de parede 300 × 250 mm em (1, 2): o tipo parede projeta o corpo para o ambiente, cantos locais
+    // (0,-0.25), (0.3,-0.25), (0.3,0), (0,0) (a face da parede fica em y = 0 e a peça ocupa y < 0).
+    expect(retangulo({ rotation: 0, mirrored: false })).toEqual([[1, 1.75], [1.3, 1.75], [1.3, 2], [1, 2]]);
+    expect(retangulo({ rotation: Math.PI / 2, mirrored: false })).toEqual([[1.25, 2], [1.25, 2.3], [1, 2.3], [1, 2]]);
+    expect(retangulo({ rotation: Math.PI / 2, mirrored: true })).toEqual([[1.25, 2], [1.25, 1.7], [1, 1.7], [1, 2]]);
+    expect(retangulo({ rotation: Math.PI, mirrored: false })).toEqual([[1, 2.25], [0.7, 2.25], [0.7, 2], [1, 2]]);
   });
 });
