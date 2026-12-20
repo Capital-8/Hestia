@@ -1,0 +1,151 @@
+/* Opções ▸ Inteligência artificial: cabe em ~600 px sem espremer textos nem quebrar uma letra por linha. */
+.fm-ia {
+  max-width: 600px;
+  min-width: 0;
+}
+
+.ia-opcoes {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+  max-width: 600px;
+  min-width: 0;
+  color: var(--fg);
+  font-size: 12px;
+}
+
+.ia-opcoes-titulo {
+  margin: 12px 0 0;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-strong);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ia-opcoes-cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  min-width: 0;
+}
+
+.ia-opcoes-badge {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: var(--r);
+  font-size: 10px;
+  color: var(--fg-soft);
+}
+
+.ia-opcoes-badge.on {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--fg);
+}
+
+.ia-opcoes-estado-texto {
+  flex: 1 1 90px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ia-opcoes-acoes {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+
+.ia-opcoes-estado {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+  gap: 4px 14px;
+  margin: 0;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: var(--r);
+  background: var(--sheet);
+}
+
+.ia-opcoes-estado > div {
+  min-width: 0;
+}
+
+.ia-opcoes-estado dt {
+  font-size: 10px;
+  color: var(--fg-soft);
+}
+
+.ia-opcoes-estado dd {
+  margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.ia-opcoes-confirmar {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding-top: 6px;
+  border-top: 1px solid var(--line);
+}
+
+.ia-opcoes .chat-secao {
+  max-height: none;
+  overflow: visible;
+  padding: 0;
+  border-bottom: 0;
+}
+
+.ia-opcoes .chat-connect {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.ia-opcoes .chat-input {
+  width: 100%;
+  min-width: 0;
+}
+
+.ia-opcoes .chat-input.chat-grow {
+  flex: 1 1 180px;
+}
+
+.ia-opcoes .chat-connect .chat-input-porta {
+  width: 76px;
+  flex: none;
+}
+
+.ia-opcoes .chat-row,
+.ia-opcoes .chat-row-nowrap {
+  flex-wrap: wrap;
+}
+
+.ia-opcoes .chat-row-nowrap .chat-input {
+  flex: 1 1 180px;
+}
+
+.ia-opcoes .chat-lista-ctl {
+  max-width: 100%;
+}
+
+.ia-opcoes .kit-dica {
+  margin: 0;
+}
+
+@media (max-width: 420px) {
+  .ia-opcoes-acoes {
+    margin-left: 0;
+  }
+
+  .ia-opcoes-estado {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

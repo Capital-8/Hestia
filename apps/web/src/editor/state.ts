@@ -164,7 +164,8 @@ export interface UiState {
   /** Faixa recolhida (só as abas). Em telas baixas/estreitas o corpo da faixa sai de cena; o botão na linha alterna. */
   ribbonMin: boolean;
   /** Menu Arquivo aberto (aba Arquivo da faixa). */
-  fileMenu: boolean;
+  /** `fileMenuIA` abre o menu Arquivo direto em Opções ▸ Inteligência artificial (atalho do painel do chat). */
+  fileMenu: boolean; fileMenuIA: boolean;
   /** Importação IFC em andamento (barra de progresso sobre a área de trabalho); null = nenhuma. */
   ifcImport: ProgressoImportacao | null;
   /**
@@ -485,7 +486,7 @@ export const useUi = create<UiState>(() => ({
   ribbon: 'arquitetura',
   ribbonBack: 'arquitetura',
   ribbonMin: loadRibbonMin(),
-  fileMenu: false,
+  fileMenu: false, fileMenuIA: false,
   ifcImport: null,
   openViews: DEFAULT_OPEN_VIEWS.map((v) => ({ ...v })),
   subElemento: null,
