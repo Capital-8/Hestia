@@ -34,8 +34,8 @@ pub use render::{
     AtmosphereSettings, Backend, Camera, CameraUpdateMsg, CapturePreset, EdgesSettings, EscolhaNivelMaquina, IdleRefinementLevel, IdleRefinementSettings,
     JobAcceptedMsg, JobDoneMsg, JobErrorMsg, JobKind, JobProgressMsg, LayerFormat, NivelQualidade, OutputFile, OutputSpec, Phase, PickOrigem, PrepareStage,
     RenderCancelMsg, RenderJobPauseMsg, RenderJobResumeMsg, RenderJobStopMsg, RenderMaterialPreviewMsg, RenderMaterialPreviewResultMsg, RenderHighlightSetMsg, HighlightMode, HIGHLIGHT_MAX_MATERIALS, RenderPerfSetMsg,
-    RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg, SettingsSetMsg,
+    RenderPickMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderWarmupMsg, RenderPreviewPauseMsg, RenderPreviewResumeMsg, RenderSettings, RenderStateMode, RenderStateMsg, RenderStatsMsg, SettingsSetMsg,
     SharpnessSettings, Stats, StillFormat, StillRequest, StudioPreset, TextureSettings, TipoGpu, VideoKeyframe, VideoOutputSpec, VideoPath, VideoQualityMode,
-    VideoRequest, VideoTransition, ViewportRectMsg,
+    VideoRequest, VideoTransition, ViewportRectMsg, WarmupState,
 };
 pub use scene::{ResyncReason, SceneDeltaMsg, SceneMaterialsUpdateMsg, SceneResyncMsg, SceneSnapshotMsg};

@@ -125,6 +125,48 @@ pub fn cache_path(dir: &Path, adapter: &str, driver: &str) -> PathBuf {
     dir.join(cache_file_name(adapter, driver))
 }
 
+/// Pasta de cache de pipelines no diretório de dados do aplicativo (pura, testável).
+///
+/// `data_home` só vale absoluto e não vazio; senão cai em `home/.local/share`. Sem nenhum dos
+/// dois, devolve `None` e nada é gravado (o comportamento segue o de hoje, sem cache).
+#[must_use]
+pub fn app_cache_dir_from(data_home: Option<&str>, home: Option<&str>) -> Option<PathBuf> {
+    let absolute = |value: Option<&str>| {
+        value
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(PathBuf::from)
+            .filter(|path| path.is_absolute())
+    };
+    let base = absolute(data_home).or_else(|| absolute(home).map(|path| path.join(".local").join("share")))?;
+    let mut dir = base;
+    for part in PIPELINE_CACHE_DIR_PARTS {
+        dir.push(part);
+    }
+    Some(dir)
+}
+
+/// Pasta de cache de pipelines do processo no diretório de dados do aplicativo.
+#[must_use]
+pub fn default_app_cache_dir() -> Option<PathBuf> {
+    app_cache_dir_from(
+        std::env::var("XDG_DATA_HOME").ok().as_deref(),
+        std::env::var("HOME").ok().as_deref(),
+    )
+}
+
+/// Nome do arquivo com a chave de versão do aplicativo + adaptador + driver.
+#[must_use]
+pub fn cache_file_name_versioned(adapter: &str, driver: &str, app_version: &str) -> String {
+    format!("{}-{}-{}.bin", slug(adapter), slug(driver), slug(app_version))
+}
+
+/// Caminho do arquivo de cache com versão do aplicativo e do adaptador na chave.
+#[must_use]
+pub fn cache_path_versioned(dir: &Path, adapter: &str, driver: &str, app_version: &str) -> PathBuf {
+    dir.join(cache_file_name_versioned(adapter, driver, app_version))
+}
+
 /// Motivo de recusa do arquivo de cache (o chamador simplesmente segue sem cache).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PipelineCacheError {
@@ -341,10 +383,27 @@ impl PipelineCacheStore {
     /// inválido ⇒ cache vazio (`fallback: true`). Devolve `None` sem a feature.
     #[must_use]
     pub fn create(device: &wgpu::Device, adapter: &str, driver: &str, dir: Option<&Path>) -> Option<Self> {
+        let path = dir.map(|dir| cache_path(dir, adapter, driver));
+        Self::create_em(device, adapter, driver, path)
+    }
+
+    /// Como [`Self::create`], com a versão do aplicativo no nome do arquivo (diretório de dados).
+    #[must_use]
+    pub fn create_versioned(
+        device: &wgpu::Device,
+        adapter: &str,
+        driver: &str,
+        app_version: &str,
+        dir: Option<&Path>,
+    ) -> Option<Self> {
+        let path = dir.map(|dir| cache_path_versioned(dir, adapter, driver, app_version));
+        Self::create_em(device, adapter, driver, path)
+    }
+
+    fn create_em(device: &wgpu::Device, adapter: &str, driver: &str, path: Option<PathBuf>) -> Option<Self> {
         if !device.features().contains(wgpu::Features::PIPELINE_CACHE) {
             return None;
         }
-        let path = dir.map(|dir| cache_path(dir, adapter, driver));
         let data = path.as_deref().and_then(|path| read_blob(path, adapter, driver).ok());
         // SAFETY: `data` veio de um arquivo gravado por `PipelineCache::get_data` deste mesmo
         // `(adaptador, driver)` (o hash do cabeçalho confere) e `fallback: true` cobre o caso de o
@@ -550,6 +609,36 @@ mod tests {
         assert_eq!(read_blob(&path, "AMD Radeon RX 580", "radv").expect("leitura"), vec![9_u8; 100]);
         assert!(read_blob(&path, "NVIDIA GeForce RTX 4070", "radv").is_err());
         remove(&dir);
+    }
+
+    /// Diretório de dados e chave com versão do app + adaptador (literais).
+    #[test]
+    fn cache_no_diretorio_de_dados_tem_versao_do_app_e_adaptador() {
+        assert_eq!(
+            app_cache_dir_from(Some("/dados/ana"), Some("/home/ana")),
+            Some(PathBuf::from("/dados/ana/hestia/render/pipelines"))
+        );
+        assert_eq!(
+            app_cache_dir_from(None, Some("/home/ana")),
+            Some(PathBuf::from("/home/ana/.local/share/hestia/render/pipelines"))
+        );
+        assert_eq!(
+            app_cache_dir_from(Some("relativo"), Some("/home/ana")),
+            Some(PathBuf::from("/home/ana/.local/share/hestia/render/pipelines"))
+        );
+        assert_eq!(app_cache_dir_from(None, None), None);
+        assert_eq!(
+            cache_file_name_versioned("AMD Radeon RX 580", "radv", "0.2.9"),
+            "amd-radeon-rx-580-radv-0-2-9.bin"
+        );
+        assert_eq!(
+            cache_path_versioned(Path::new("/home/ana/.local/share/hestia/render/pipelines"), "llvmpipe", "Mesa", "0.2.9"),
+            PathBuf::from("/home/ana/.local/share/hestia/render/pipelines/llvmpipe-mesa-0-2-9.bin")
+        );
+        assert_ne!(
+            cache_file_name_versioned("AMD Radeon RX 580", "radv", "0.2.9"),
+            cache_file_name_versioned("AMD Radeon RX 580", "radv", "0.3.0")
+        );
     }
 
     /// Falha de E/S devolve erro, nunca pânico (o chamador segue sem cache).

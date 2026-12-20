@@ -2024,7 +2024,7 @@ impl FrameGraph {
         let width = width.max(1);
         let height = height.max(1);
         let targets = FrameTargets::new(&mut gpu, width, height);
-        let pipelines = RasterPipelines::new(&gpu.device);
+        let pipelines = RasterPipelines::new_with_cache(&gpu.device, gpu.pipeline_cache());
         let sky_seen = SkySeenMap::new(&gpu.device, gpu.pipeline_cache());
         gpu.texture_bytes += SkySeenMap::texture_bytes();
         let mut ssr = SsrPass::new(&gpu.device, &pipelines);
@@ -3073,6 +3073,48 @@ impl FrameGraph {
         }
         let gi = self.effective_gi_plan(plan.tier);
         self.ensure_ddgi(gi.enabled);
+    }
+
+    /// Ponto de extensão do aquecimento para o cache de nuvens: dispara a mesma geração usada pela
+    /// captura (`prepare_capture_clouds`) com os settings/câmera correntes, sem duplicar a chave.
+    pub fn aquecer_nuvens_da_captura(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), FrameError> {
+        let plan = QualityPlan::for_capture(settings);
+        let guard = CapturePrepGuard { cancel, deadline_at: None };
+        self.prepare_capture_clouds(scene, camera, settings, &plan, &guard, &mut |_| {})
+    }
+
+    /// Compila todos os pipelines da captura executando um quadro mínimo descartado (64×36 px,
+    /// 1 amostra) pelo mesmo caminho em blocos: passe 0, traçado/ruído em blocos e finalização.
+    #[cfg(feature = "native")]
+    pub fn aquecer_pipelines_da_captura(
+        &mut self,
+        scene: &SceneSnapshot,
+        camera: &Camera,
+        settings: &RenderSettings,
+        cancel: &dyn Fn() -> bool,
+    ) -> Result<(), FrameError> {
+        let _ = (scene, camera, settings, cancel);
+        let mut progresso = |_done: u32, _total: u32| {};
+        let mut opts = crate::captura_blocos::TiledCaptureOptions {
+            target_w: 64,
+            target_h: 36,
+            explicit_samples: Some(1),
+            live: None,
+            cancel,
+            stop: &|| false,
+            deadline_at: None,
+            on_progress: &mut progresso,
+            run_final_oidn: true,
+            base: None,
+        };
+        let _ = self.run_tiled_capture(scene, camera, settings, &mut opts)?;
+        Ok(())
     }
 
     /// Uma amostra jitterada do still. A exposição automática mede o EV na primeira amostra e o

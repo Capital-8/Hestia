@@ -19,13 +19,13 @@ use base64::Engine as _;
 use render_core::scene::{SceneMaterial, SceneTexture};
 use render_protocol::{
     decode_str, find_image_payload, Envelope, ErrorCode, HelloRender, JobAcceptedMsg, JobErrorCode, JobKind, Message, PrepareStage, PreviewChannel,
-    ProtocolError, ProtocolLimits, RenderMaterialPreviewResultMsg, RenderPickResultMsg, RenderPrepareStageMsg, ResyncReason,
+    ProtocolError, ProtocolLimits, RenderMaterialPreviewResultMsg, RenderPickResultMsg, RenderPrepareStageMsg, RenderWarmupMsg, ResyncReason, WarmupState,
 };
 use serde_json::{json, Value};
 use tungstenite::{Error as WsError, Message as WsMessage, WebSocket};
 
 use crate::auth::{self, AuthMode, Lockout};
-use crate::capture_warmup::Aquecimento;
+use crate::capture_warmup::{Aquecimento, EstadoAquecimento};
 use crate::dispatch::{CameraDecision, Dispatch, Inbound, JobPins, LegacyKind, PinError, SessionPhase};
 use crate::frame_graph::FrameGraph;
 use crate::heartbeat::HeartbeatAction;
@@ -479,6 +479,22 @@ fn emit_prepare_stage(peer: &mut Peer, stage: PrepareStage, warmup_hit: Option<b
     }
 }
 
+fn emit_warmup(peer: &mut Peer, estado: EstadoAquecimento, elapsed_ms: Option<f64>) {
+    let state = match estado {
+        EstadoAquecimento::Pendente => WarmupState::Pendente,
+        EstadoAquecimento::Pronto => WarmupState::Pronto,
+        EstadoAquecimento::Falhou => WarmupState::Falhou,
+    };
+    let msg = Message::RenderWarmup(RenderWarmupMsg {
+        envelope: Envelope::default(),
+        state,
+        elapsed_ms,
+    });
+    if let Ok(value) = serde_json::to_value(msg) {
+        let _ = peer.send_value(value);
+    }
+}
+
 /// Um tique do loop de prévia: abre o renderer sob demanda, escolhe a câmera corrente e publica.
 #[allow(clippy::too_many_arguments)]
 fn render_preview(
@@ -600,6 +616,14 @@ fn render_preview(
     renderer.set_paused(dispatch.preview_paused());
     let tick_started = Instant::now();
     let result = renderer.tick(input);
+    let eventos_aquecimento = renderer.take_warmup_events();
+    for evento in &eventos_aquecimento {
+        logger.info(
+            "warmup",
+            &format!("aquecimento da captura: {} ({} ms)", evento.estado.como_str(), evento.decorrido_ms),
+        );
+        emit_warmup(peer, evento.estado, Some(evento.decorrido_ms as f64));
+    }
     let tick_ms = tick_started.elapsed().as_secs_f64() * 1_000.0;
     let perfil = std::env::var_os("HESTIA_PREVIEW_PERFIL").is_some();
     match result {
@@ -1405,16 +1429,16 @@ fn dispatch_message(
             let policy = OutputPolicy::new(peer.output_roots.clone());
             let preview_clouds = preview.as_ref().and_then(PreviewRenderer::cloud_snapshot);
             let preview_ev = preview.as_ref().and_then(PreviewRenderer::exposure_ev);
-            // G-repouso: empresta o grafo quente (e a semente acumulada, se câmera/cena/settings
-            // não mudaram) da prévia. W75: sem grafo emprestado, consome o grafo pré-aquecido em
-            // segundo plano (`None` se a thread ainda não terminou: o job cria o grafo na preparação).
-            let handoff = preview
-                .as_mut()
-                .and_then(|renderer| renderer.take_capture_handoff(request.output.width, request.output.height));
-            let warm_graph = if handoff.as_ref().is_some_and(|h| h.graph.is_some()) {
-                None
+            // Prefere o grafo já pré-aquecido (pipelines da captura, cache de nuvens, luz indireta e
+            // redutor de ruído). Sem ele, empresta o grafo quente da prévia (G-repouso) e a semente
+            // acumulada quando câmera/cena/settings não mudaram; sem nenhum, o job cria na preparação.
+            let warm_graph = preview.as_mut().and_then(PreviewRenderer::take_capture_warmup);
+            let handoff = if warm_graph.is_some() {
+                preview.as_mut().map(PreviewRenderer::take_capture_background)
             } else {
-                preview.as_mut().and_then(PreviewRenderer::take_capture_warmup)
+                preview
+                    .as_mut()
+                    .and_then(|renderer| renderer.take_capture_handoff(request.output.width, request.output.height))
             };
             match ActiveJob::start_with_handoff(request.clone(), scene_snapshot, policy, preview_clouds, preview_ev, handoff, warm_graph) {
                 Ok(job) => {
@@ -1786,6 +1810,7 @@ fn dispatch_message(
         | Message::RenderPickResult(_)
         | Message::RenderMaterialPreviewResult(_)
         | Message::RenderPrepareStage(_)
+        | Message::RenderWarmup(_)
         | Message::ViewportRect(_)
         | Message::RenderState(_)
         | Message::RenderStats(_) => {

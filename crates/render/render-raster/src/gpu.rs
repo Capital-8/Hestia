@@ -294,8 +294,16 @@ impl GpuContext {
             })
             .await
             .map_err(|error| GpuError::NoDevice(error.to_string()))?;
-        // Lê o arquivo do adaptador/driver (a falha vira cache vazio) e grava no fim da sessão.
-        let pipeline_cache = PipelineCacheStore::create(&device, &info.name, &info.driver, crate::pipeline_cache::default_cache_dir().as_deref());
+        // Lê o arquivo do diretório de dados (versão do app + adaptador + driver) e grava no fim da
+        // sessão; a falha vira cache vazio e o comportamento segue o de hoje.
+        let cache_dir = crate::pipeline_cache::default_app_cache_dir();
+        let pipeline_cache = PipelineCacheStore::create_versioned(
+            &device,
+            &info.name,
+            &info.driver,
+            env!("CARGO_PKG_VERSION"),
+            cache_dir.as_deref(),
+        );
         Ok(Self {
             pipeline_cache,
             surface,

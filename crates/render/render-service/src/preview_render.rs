@@ -39,7 +39,7 @@ use render_protocol::{PreviewChannel, RenderSettings as WireSettings};
 use render_raster::GpuInfo;
 
 use crate::captura_blocos::QuadroBase;
-use crate::capture_warmup::Aquecimento;
+use crate::capture_warmup::{Aquecimento, AquecimentoCaptura, ChaveAquecimento, EventoAquecimento, PedidoAquecimento};
 use crate::frame_graph::{Frame, FrameGraph, ReadbackFrame};
 use crate::host::PREVIEW_SHM_ENV;
 use crate::job::{CaptureHandoff, CaptureSeed};
@@ -397,17 +397,14 @@ pub struct PreviewRenderer {
     /// Pose da câmera do tique anterior `(posição, alvo)`; parada > 0,5 s volta ao nível 0.
     ultima_pose: Option<([f32; 3], [f32; 3])>,
     gate: PreviewGate,
-    scene_cache: Option<(u64, u64, u64, SceneSnapshot)>,
+    scene_cache: Option<(u64, u64, u64, Arc<SceneSnapshot>)>,
     settings_cache: Option<(u32, CoreSettings)>,
     /// W72: mudanças de settings classificadas como rebuild recebidas nesta sessão.
     rebuilds: u64,
     rendered: u64,
     failed: u64,
-    /// W75: grafo da captura criado em segundo plano após a 1ª prévia (não bloqueia o laço).
-    aquecimento: Aquecimento<FrameGraph>,
-    /// W75: o próximo quadro publicado pode armar um novo aquecimento (fica `false` depois de
-    /// armar e volta a `true` quando a captura termina).
-    aquecimento_armado: bool,
+    /// Grafo da captura criado em segundo plano após a 1ª prévia (não bloqueia o laço).
+    aquecimento: AquecimentoCaptura<FrameGraph>,
     /// `true` quando a abertura reutilizou um `FrameGraph` pré-compilado na subida do sidecar.
     warmup_hit: bool,
     /// Último quadro lido da prévia (pixels RGBA8 como publicados); a captura o usa como fundo.
@@ -545,8 +542,7 @@ impl PreviewRenderer {
             rebuilds: 0,
             rendered: 0,
             failed: 0,
-            aquecimento: Aquecimento::novo("captura"),
-            aquecimento_armado: true,
+            aquecimento: AquecimentoCaptura::novo(),
             warmup_hit,
             converged: false,
             paused: false,
@@ -621,8 +617,7 @@ impl PreviewRenderer {
             rebuilds: 0,
             rendered: 0,
             failed: 0,
-            aquecimento: Aquecimento::novo("captura"),
-            aquecimento_armado: true,
+            aquecimento: AquecimentoCaptura::novo(),
             warmup_hit: false,
             converged: false,
             paused: false,
@@ -664,6 +659,7 @@ impl PreviewRenderer {
         self.scene_cache = None;
         self.settings_cache = None;
         self.rendered = 0;
+        self.aquecimento.reiniciar();
         self.warmup_hit = true;
         self.converged = false;
         self.paused = false;
@@ -681,32 +677,64 @@ impl PreviewRenderer {
         self.graph.take()
     }
 
-    /// W75: grafo da captura já pré-aquecido (pipelines + mapa de sombra + DDGI), se a thread de
-    /// segundo plano terminou. `None` não é erro: o job cria o grafo no caminho antigo.
+    /// Grafo da captura já pré-aquecido (pipelines da captura, cache de nuvens, sombra e volume de
+    /// luz indireta), consumido uma única vez. `None` não é erro: o job cria o grafo no caminho
+    /// antigo.
     pub fn take_capture_warmup(&mut self) -> Option<FrameGraph> {
-        self.aquecimento.try_take()
+        self.aquecimento.take()
     }
 
-    /// W75: arma o aquecimento no fim do tique, depois de a 1ª prévia já ter sido publicada. O
-    /// trabalho roda numa thread própria; o laço da prévia nunca espera por ele.
-    fn agendar_aquecimento(&mut self) {
-        if !self.aquecimento_armado || self.rendered == 0 || self.aquecimento.pendente() {
+    /// Eventos de estado do aquecimento para o log e o evento de protocolo opcional.
+    pub fn take_warmup_events(&mut self) -> Vec<EventoAquecimento> {
+        self.aquecimento.drenar_eventos()
+    }
+
+    /// Fundo do canvas ao vivo para a captura quando o grafo aquecido é usado e o da prévia fica
+    /// guardado para o próximo quadro.
+    pub fn take_capture_background(&mut self) -> CaptureHandoff {
+        CaptureHandoff {
+            graph: None,
+            seed: None,
+            base: self.ultimo_quadro.take(),
+        }
+    }
+
+    /// Avança o aquecimento depois da 1ª prévia publicada: observa a configuração (atraso de
+    /// 1,5 s), sonda o resultado sem esperar e sobe a thread quando o prazo vence. O laço da prévia
+    /// nunca espera pelo trabalho.
+    fn passo_aquecimento(&mut self, input: &PreviewInput<'_>) {
+        if self.rendered == 0 {
             return;
         }
         let Some(settings) = self.settings_cache.as_ref().map(|(_, settings)| settings.clone()) else {
             return;
         };
-        let (width, height) = (self.base.width, self.base.height);
-        let subiu = self.aquecimento.iniciar(move || {
-            let mut graph = FrameGraph::new(width, height).ok()?;
-            // Só recursos: nenhuma amostra da prévia é lida nem o DDGI da prévia é reaproveitado
-            // (reaproveitamento do repouso é outra frente).
-            graph.warm_capture_resources(&settings);
-            Some(graph)
+        let cena_revisao = input.scene.revision();
+        let Some(cena) = self
+            .scene_cache
+            .as_ref()
+            .filter(|(revisao, _, _, _)| *revisao == cena_revisao)
+            .map(|(_, _, _, snapshot)| Arc::clone(snapshot))
+        else {
+            return;
+        };
+        let chave = ChaveAquecimento::nova(&settings, cena_revisao);
+        self.aquecimento.sondar(input.now_ms);
+        let _ = self.aquecimento.observar(&chave, input.now_ms);
+        let nuvens = self.graph.as_ref().and_then(FrameGraph::cloud_preview_snapshot);
+        let (largura, altura) = (self.base.width, self.base.height);
+        let camera = input.camera.clone();
+        self.aquecimento.iniciar_se_devido(input.now_ms, move |cancelar| {
+            let pedido = PedidoAquecimento {
+                largura,
+                altura,
+                cena,
+                camera,
+                settings,
+                nuvens,
+            };
+            crate::capture_warmup::executar_aquecimento(&pedido, &|| cancelar.load(std::sync::atomic::Ordering::Relaxed))
         });
-        if subiu {
-            self.aquecimento_armado = false;
-        }
     }
 
     /// Perfil do último quadro submetido, consumido pelo laço de controle.
@@ -937,10 +965,6 @@ impl PreviewRenderer {
         if self.paused {
             return Ok(self.sink.take_ws_frame());
         }
-        // W75: a 1ª prévia já saiu; o grafo da captura começa a ser preparado fora do laço.
-        if self.rendered > 0 {
-            self.agendar_aquecimento();
-        }
         let key = PreviewKey {
             scene_revision: input.scene.revision(),
             materials_revision: input.scene.material_revision(),
@@ -958,6 +982,9 @@ impl PreviewRenderer {
                 self.rebuilds = self.rebuilds.saturating_add(1);
             }
         }
+        // Depois da 1ª prévia publicada, o grafo da captura é preparado fora do laço. A observação
+        // roda em todo tique (mesmo convergido) para o atraso de 1,5 s andar.
+        self.passo_aquecimento(&input);
         let settings_choice = self
             .settings_cache
             .as_ref()
@@ -1146,7 +1173,7 @@ impl PreviewRenderer {
             let orcamento = estimar_cena_gpu(&snapshot, desired_render_dims.0, desired_render_dims.1, 2, 384);
             let plano = planejar_memoria_gpu(&orcamento, self.memoria_limite_bytes);
             self.memoria = Some(plano);
-            self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, snapshot));
+            self.scene_cache = Some((scene_key.0, scene_key.1, scene_key.2, Arc::new(snapshot)));
         }
 
         let highlight_frame = self.highlight_frame(input.now_ms);
@@ -1281,8 +1308,8 @@ impl PreviewRenderer {
         self.gate.settle(false);
         self.gate.rearm();
         self.converged = false;
-        // W75: o grafo pré-aquecido foi consumido pela captura; arma outro para a próxima.
-        self.aquecimento_armado = true;
+        // O grafo pré-aquecido foi consumido pela captura; um novo ciclo começa depois do atraso.
+        self.aquecimento.reiniciar();
     }
 
     /// Registra os bytes de prévia efetivamente escritos no WebSocket (`ws_preview_bytes`).
