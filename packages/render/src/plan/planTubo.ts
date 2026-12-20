@@ -54,6 +54,8 @@ export interface OpcoesTubo {
   placaCompleta?: boolean;
   /** Família é eletroduto elétrico (categoria `eletroduto` na disciplina elétrica); ausente = deduz pela categoria resolvida. */
   eletrodutoEletrico?: boolean;
+  /** Quadro da vista em metros do modelo (prancha/PDF): a anotação procura área livre já dentro dele. */
+  quadro?: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
 type Forma =

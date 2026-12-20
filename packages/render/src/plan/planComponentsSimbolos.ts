@@ -40,8 +40,14 @@ export interface GeometriaSimbolo {
   textos: Array<{ at: Vec2; texto: string; altura: number; alturaMaxima?: number }>;
 }
 
-/** Largura média de um caractere em relação à altura do texto: caixa conservadora para o ajuste ao contorno. */
-const LARGURA_CARACTERE_EM = 0.6;
+/**
+ * Largura conservadora de um caractere em relação à altura do texto, usada no ajuste ao contorno. A fonte sem serifa dos
+ * símbolos tem letras maiúsculas mais largas que 0,6 do corpo (o M chega a ~0,85), então a caixa precisa dessa folga para
+ * o texto desenhado nunca passar da borda do símbolo.
+ */
+const LARGURA_CARACTERE_EM = 0.85;
+/** Fator conservador da altura da caixa do texto (ascendente + descendente) em relação ao corpo. */
+const ALTURA_CAIXA_TEXTO_EM = 1.2;
 /** Iterações da busca binária da altura máxima de texto que cabe no contorno (determinística, precisão de sobra). */
 const PASSOS_AJUSTE_TEXTO = 32;
 
@@ -78,7 +84,7 @@ function aneisFechados(primitivos: readonly PrimitivoResolvido[]): Vec2[][] {
 /** Os quatro cantos da caixa do texto (largura estimada por caractere) em coordenadas locais (m). */
 function cantosDoTexto(texto: string, centro: [number, number], altura: number): Vec2[] {
   const meiaLargura = (texto.length * LARGURA_CARACTERE_EM * altura) / 2;
-  const meiaAltura = altura / 2;
+  const meiaAltura = (ALTURA_CAIXA_TEXTO_EM * altura) / 2;
   return [
     { x: centro[0] - meiaLargura, y: centro[1] - meiaAltura },
     { x: centro[0] + meiaLargura, y: centro[1] - meiaAltura },

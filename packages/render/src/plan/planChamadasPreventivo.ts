@@ -1,6 +1,6 @@
 import { RAIO_CHAMADA_MM, ehFamiliaPreventivoComChamada, ehFamiliaPlacaDePlanta, type DesenhoChamadaPreventivo, type DesenhoPlacaPlanta, type Id, type Project } from '@hestia/model';
 import type { FillOp, LabelOp, PlanTheme, StrokeOp } from './types.ts';
-import { caixasSobrepostas, type CaixaRotulo } from './roofsRotulos.ts';
+import { caixasSobrepostas, mmNoModelo, type CaixaRotulo } from './roofsRotulos.ts';
 import { PASSOS_ETIQUETA_MM } from './planEtiquetasMep.ts';
 
 /*
@@ -9,6 +9,68 @@ import { PASSOS_ETIQUETA_MM } from './planEtiquetasMep.ts';
  */
 
 const paraVec = (pt: [number, number]): { x: number; y: number } => ({ x: pt[0], y: pt[1] });
+
+/** Largura conservadora por caractere (mesma ordem de grandeza das etiquetas MEP) e altura da caixa do texto. */
+const LARGURA_TEXTO_POR_CARACTERE = 0.62;
+const ALTURA_CAIXA_TEXTO = 1.2;
+
+/** Caixa (m do modelo) do texto de um rótulo, respeitando centro/âncora à esquerda e rotação. */
+function caixaDoTexto(l: LabelOp): CaixaRotulo | null {
+  const pp = l.papel;
+  if (!pp || pp.fontMm === undefined || !(pp.escala > 0)) return null;
+  const w = mmNoModelo(l.text.length * pp.fontMm * LARGURA_TEXTO_POR_CARACTERE, pp.escala);
+  const h = mmNoModelo(pp.fontMm * ALTURA_CAIXA_TEXTO, pp.escala);
+  const t = ((l.rotation ?? 0) * Math.PI) / 180;
+  const cos = Math.cos(t);
+  const sin = Math.sin(t);
+  // Sem `center`, o ponto é a linha de base à esquerda: o texto cresce para a direita e para cima (+y do modelo).
+  const ocx = l.center ? 0 : w / 2;
+  const ocy = l.center ? 0 : h / 2;
+  const cx = l.at.x + ocx * cos - ocy * sin;
+  const cy = l.at.y + ocx * sin + ocy * cos;
+  const hx = (Math.abs(w * cos) + Math.abs(h * sin)) / 2;
+  const hy = (Math.abs(w * sin) + Math.abs(h * cos)) / 2;
+  return { minX: cx - hx, minY: cy - hy, maxX: cx + hx, maxY: cy + hy };
+}
+
+function caixaContem(box: CaixaRotulo, q: { x: number; y: number }): boolean {
+  const eps = 1e-9;
+  return q.x >= box.minX - eps && q.x <= box.maxX + eps && q.y >= box.minY - eps && q.y <= box.maxY + eps;
+}
+
+/** O segmento a→b entra (ou toca) a caixa? Recorte de Liang–Barsky, determinístico e sem alocação. */
+function segmentoCruzaCaixa(a: { x: number; y: number }, b: { x: number; y: number }, box: CaixaRotulo): boolean {
+  let t0 = 0;
+  let t1 = 1;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  const recorta = (p: number, q: number): boolean => {
+    if (Math.abs(p) < 1e-15) return q >= -1e-12;
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return false;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return false;
+      if (r < t1) t1 = r;
+    }
+    return true;
+  };
+  return recorta(-dx, a.x - box.minX) && recorta(dx, box.maxX - a.x)
+    && recorta(-dy, a.y - box.minY) && recorta(dy, box.maxY - a.y)
+    && t0 <= t1 + 1e-12;
+}
+
+/** Passos de busca: os mesmos das etiquetas MEP e anéis maiores em mm de papel para achar área livre de fato. */
+const PASSOS_BUSCA_MM: readonly (readonly [number, number])[] = (() => {
+  const out: Array<readonly [number, number]> = [...PASSOS_ETIQUETA_MM];
+  for (const raio of [9, 12, 15, 18, 24, 30]) {
+    for (const [ux, uy] of [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]] as const) {
+      out.push([ux * raio, uy * raio]);
+    }
+  }
+  return out;
+})();
 
 export function chamadaPreventivoEmPlanta(
   desenho: DesenhoChamadaPreventivo,
@@ -228,9 +290,19 @@ export function posicionarBaloesDasChamadas(
   pendentes: readonly { pecas: PecasChamada; fixa: boolean }[],
   caixasDosSimbolos: readonly CaixaRotulo[],
   escala: number,
+  quadro?: { minX: number; minY: number; maxX: number; maxY: number },
 ): void {
   if (pendentes.length === 0) return;
   const baloesAceitos: CaixaRotulo[] = [];
+  // Índices de todos os rótulos das chamadas (número e anotação); os demais rótulos são textos de símbolos.
+  const indicesDeChamada = new Set<number>();
+  for (const pend of pendentes) for (const idx of pend.pecas.labels) indicesDeChamada.add(idx);
+  const caixasDeTextosDosSimbolos: CaixaRotulo[] = [];
+  for (let i = 0; i < labels.length; i++) {
+    if (indicesDeChamada.has(i)) continue;
+    const caixa = caixaDoTexto(labels[i]!);
+    if (caixa) caixasDeTextosDosSimbolos.push(caixa);
+  }
   const livre = (caixa: CaixaRotulo): boolean =>
     !caixasDosSimbolos.some((o) => caixasSobrepostas(o, caixa)) && !baloesAceitos.some((o) => caixasSobrepostas(o, caixa));
   const deslocarCaixa = (caixa: CaixaRotulo, dxMm: number, dyMm: number): CaixaRotulo => {
@@ -238,19 +310,48 @@ export function posicionarBaloesDasChamadas(
     const ey = -(dyMm * escala) / 1000;
     return { minX: caixa.minX + ex, minY: caixa.minY + ey, maxX: caixa.maxX + ex, maxY: caixa.maxY + ey };
   };
+  const aindaDe = (pecas: PecasChamada): { x: number; y: number } | null => {
+    for (const idx of pecas.strokes) {
+      const s = strokes[idx];
+      if (s && !s.closed && s.pts.length === 2) return s.pts[1]!;
+    }
+    return null;
+  };
+  /** Linha de chamada candidata: da borda do balão no centro candidato até a âncora original. */
+  const segmentoDoBalao = (centro: { x: number; y: number }, ancora: { x: number; y: number } | null, raioMm: number): [{ x: number; y: number }, { x: number; y: number }] | null => {
+    if (!ancora) return null;
+    const r = (raioMm * escala) / 1000;
+    const dx = ancora.x - centro.x;
+    const dy = ancora.y - centro.y;
+    const dist = Math.hypot(dx, dy);
+    const inicio = dist > r ? { x: centro.x + (dx / dist) * r, y: centro.y + (dy / dist) * r } : centro;
+    return [inicio, ancora];
+  };
+  const linhaLivre = (centro: { x: number; y: number }, ancora: { x: number; y: number } | null, raioMm: number): boolean => {
+    const seg = segmentoDoBalao(centro, ancora, raioMm);
+    if (!seg) return true;
+    return !caixasDeTextosDosSimbolos.some((box) => {
+      // O texto do próprio símbolo da chamada não conta como cruzamento (a linha termina nele).
+      if (ancora && caixaContem(box, ancora)) return false;
+      return segmentoCruzaCaixa(seg[0], seg[1], box);
+    });
+  };
   for (const pend of pendentes) {
     const centro = labels[pend.pecas.centroLabel]?.at;
     if (!centro) continue;
+    const ancora = aindaDe(pend.pecas);
     const base = caixaDoBalao(centro, escala, pend.pecas.raioMm);
-    if (pend.fixa || livre(base)) {
+    const cabe = (caixa: CaixaRotulo, c: { x: number; y: number }): boolean => livre(caixa) && linhaLivre(c, ancora, pend.pecas.raioMm);
+    if (pend.fixa || cabe(base, centro)) {
       baloesAceitos.push(base);
       continue;
     }
     let passo: readonly [number, number] | null = null;
     let escolhida: CaixaRotulo | null = null;
-    for (const [dx, dy] of PASSOS_ETIQUETA_MM) {
+    for (const [dx, dy] of PASSOS_BUSCA_MM) {
       const tentativa = deslocarCaixa(base, dx, dy);
-      if (livre(tentativa)) {
+      const c = { x: centro.x + (dx * escala) / 1000, y: centro.y - (dy * escala) / 1000 };
+      if (cabe(tentativa, c)) {
         passo = [dx, dy];
         escolhida = tentativa;
         break;
@@ -262,5 +363,54 @@ export function posicionarBaloesDasChamadas(
     }
     deslocarPecasDaChamada(fills, strokes, labels, pend.pecas, passo[0], passo[1], escala);
     baloesAceitos.push(escolhida);
+  }
+  // Anotação (NI/P/H ou da placa iluminada): depois dos balões, procura área livre dentro do quadro, sem cruzar símbolo,
+  // outro texto/balão nem linha de chamada, com a mesma sequência de passos das etiquetas MEP.
+  const segmentosDeChamada: Array<[{ x: number; y: number }, { x: number; y: number }]> = [];
+  for (const pend of pendentes) {
+    for (const idx of pend.pecas.strokes) {
+      const s = strokes[idx];
+      if (s && !s.closed && s.pts.length === 2) segmentosDeChamada.push([s.pts[0]!, s.pts[1]!]);
+    }
+  }
+  const caixasDeAnotacoesAceitas: CaixaRotulo[] = [];
+  const obstaculosFixos: CaixaRotulo[] = [...caixasDosSimbolos, ...caixasDeTextosDosSimbolos, ...baloesAceitos];
+  const margemQuadro = (0.4 * escala) / 1000;
+  const dentroDoQuadro = (box: CaixaRotulo): boolean =>
+    quadro === undefined
+    || (box.minX >= quadro.minX + margemQuadro && box.maxX <= quadro.maxX - margemQuadro
+      && box.minY >= quadro.minY + margemQuadro && box.maxY <= quadro.maxY - margemQuadro);
+  const livreParaAnotacao = (box: CaixaRotulo): boolean =>
+    dentroDoQuadro(box)
+    && !obstaculosFixos.some((o) => caixasSobrepostas(o, box))
+    && !caixasDeAnotacoesAceitas.some((o) => caixasSobrepostas(o, box))
+    && !segmentosDeChamada.some(([a, b]) => segmentoCruzaCaixa(a, b, box));
+  for (const pend of pendentes) {
+    for (const idx of pend.pecas.labels) {
+      if (idx === pend.pecas.centroLabel) continue;
+      const original = labels[idx];
+      if (!original) continue;
+      const base = caixaDoTexto(original);
+      if (!base) continue;
+      let escolhida = base;
+      let escolhido = original;
+      if (!livreParaAnotacao(base)) {
+        for (const [dx, dy] of PASSOS_BUSCA_MM) {
+          const at = {
+            x: original.at.x + (dx * escala) / 1000,
+            y: original.at.y - (dy * escala) / 1000,
+          };
+          const candidato: LabelOp = { ...original, at };
+          const caixa = caixaDoTexto(candidato);
+          if (caixa && livreParaAnotacao(caixa)) {
+            escolhido = candidato;
+            escolhida = caixa;
+            break;
+          }
+        }
+      }
+      if (escolhido !== original) labels[idx] = escolhido;
+      caixasDeAnotacoesAceitas.push(escolhida);
+    }
   }
 }
