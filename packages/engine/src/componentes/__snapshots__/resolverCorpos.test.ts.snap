@@ -490,9 +490,9 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luminari
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luminaria_teto (tipo plafon60) 1`] = `"ada9f4e7b1956ee79cdaa2004de547b3e7f0bf756782603540e2446893d6ce8e"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrao) 1`] = `"4e3f33b82662c1f3b1bb84cb07d7ed87301ee7947d99f32e7f3fa2f8c122117a"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrao) 1`] = `"7125064d11d2dbab5e66b15a6f2bafb0561f54a231e0c4984269974544617a99"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrão) 1`] = `"4e3f33b82662c1f3b1bb84cb07d7ed87301ee7947d99f32e7f3fa2f8c122117a"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_arandela (tipo padrão) 1`] = `"7125064d11d2dbab5e66b15a6f2bafb0561f54a231e0c4984269974544617a99"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_fita_led (tipo f1000) 1`] = `"6fd97b828ec92d44095136a3dc8af365a0deaeda19e1fac67df62764e5c9c352"`;
 
@@ -524,9 +524,9 @@ exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_piso
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_piso (tipo padrão) 1`] = `"9114fbdbf3e496c0edf5d901081772f644827d6e1f95f347fb64061216385fa2"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plafon (tipo padrao) 1`] = `"fd59ebf6327ab13179deb37bc5e65e52c1e3394770242f2a10d327fdf7c7db54"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plafon (tipo padrao) 1`] = `"e371331d82becac06a26994ef2afc87ddc114e950ac715bd08d22c88668737d7"`;
 
-exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plafon (tipo padrão) 1`] = `"fd59ebf6327ab13179deb37bc5e65e52c1e3394770242f2a10d327fdf7c7db54"`;
+exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_plafon (tipo padrão) 1`] = `"e371331d82becac06a26994ef2afc87ddc114e950ac715bd08d22c88668737d7"`;
 
 exports[`regressão A7: biblioteca base resolve igual ao de antes > fam_luz_spot_embutir (tipo padrao) 1`] = `"2864d6234c882a6c0971ceff5d8114095216c2044a009079c94869305a6d608d"`;
 

@@ -9,7 +9,10 @@ import type { AncoraDesenhoSimbolo, DesenhoSimbolo, PrimitivoDesenhoSimbolo } fr
 type Pt = [number, number];
 type Pr = PrimitivoDesenhoSimbolo;
 
-const r = (n: number): number => Math.round(n * 1e6) / 1e6;
+const r = (n: number): number => {
+  const v = Math.round(n * 1e6) / 1e6;
+  return v === 0 ? 0 : v;
+};
 const pt = (u: number, v: number): Pt => [r(u), r(v)];
 const linha = (u0: number, v0: number, u1: number, v1: number): Pr => ({ tipo: 'linha', de: pt(u0, v0), ate: pt(u1, v1) });
 const arco = (cu: number, cv: number, raio: number, deGraus = 0, ateGraus = 360): Pr => ({ tipo: 'arco', centro: pt(cu, cv), raio: r(raio), deGraus, ateGraus });

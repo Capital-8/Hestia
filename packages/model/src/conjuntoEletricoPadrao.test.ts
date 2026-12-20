@@ -46,7 +46,7 @@ describe('desenhos elétricos do padrão', () => {
     const padrao = conjuntoPadraoDoPrograma();
     expect(padrao.escala).toBe('papel');
     expect(padrao.desenhos).toBe(DESENHOS_ELETRICOS_PADRAO);
-    expect(Object.keys(padrao.desenhos)).toHaveLength(64);
+    expect(Object.keys(padrao.desenhos)).toHaveLength(75);
     for (const chave of CHAVES) {
       const d = padrao.desenhos[chave];
       expect(d, chave).toBeDefined();
