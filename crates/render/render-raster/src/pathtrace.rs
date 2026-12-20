@@ -13,6 +13,7 @@ use crate::area_lights::{AreaLightsCount, GPU_AREA_LIGHT_BYTES};
 use crate::frame_lights::FrameLights;
 use crate::gbuffer::FrameTargets;
 use crate::gpu::GpuContext;
+use crate::light_tree::GPU_LIGHT_TREE_NODE_BYTES;
 use crate::lights::{LightsCount, GPU_LIGHT_BYTES};
 use crate::pathtrace_cpu::{
     PtPortal, PtPortalsUniform, PATHTRACE_FLAG_HAS_SKY_OCT, PATHTRACE_MAX_PORTALS, PATHTRACE_WORKGROUP_SIZE,
@@ -157,6 +158,7 @@ impl PathTraceBindings {
                 uniform_entry(2, std::mem::size_of::<AreaLightsCount>() as u64),
                 storage_entry_min(3, GPU_AREA_LIGHT_BYTES as u64),
                 tex_2d_array_entry(4),
+                storage_entry_min(5, GPU_LIGHT_TREE_NODE_BYTES as u64),
             ],
         });
         let gbuffer_layout = gpu.device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
@@ -362,6 +364,10 @@ impl PathTraceBindings {
                 wgpu::BindGroupEntry {
                     binding: 4,
                     resource: wgpu::BindingResource::TextureView(inputs.lights.ies_view()),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 5,
+                    resource: inputs.lights.light_tree_buffer().as_entire_binding(),
                 },
             ],
         });

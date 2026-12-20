@@ -38,6 +38,7 @@ pub mod ddgi_cpu;
 pub mod edges;
 pub mod edges_cpu;
 pub mod frame_lights;
+pub mod light_tree;
 pub mod gbuffer;
 pub mod gi_trace;
 pub mod gi_trace_cpu;
