@@ -164,6 +164,17 @@ macro_rules! ensure_atmosphere_link {
     }};
 }
 
+/// Orçamento de sondas/raios por quadro durante o aquecimento da prévia parada (evita picos p95 > 100 ms
+/// sem alterar a convergência final nem os tetos de captura).
+#[must_use]
+const fn preview_stationary_ddgi_budget(light_count: usize) -> (u32, u32) {
+    if light_count > 12 {
+        (64, 64)
+    } else {
+        (128, 64)
+    }
+}
+
 /// Quadros de preparo da captura (still) para o cache das nuvens fechar antes da foto (W32).
 /// Uma geração completa gasta 4 passadas de acumulação × 16 quadros (`2048×512` em blocos de 64²,
 /// 16 blocos/quadro) = 64 quadros; 96 dá margem à espera de assentamento e a um reinício.
@@ -5321,7 +5332,7 @@ impl FrameGraph {
                     };
                     let budget_override = repouso
                         .ddgi_budget
-                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some((DDGI_PROBES_CAPTURE, render_raster::params::DDGI_RAYS_STILL)));
+                        .or_else(|| (!camera_moving && ddgi.full_passes_done() < 6).then_some(preview_stationary_ddgi_budget(scene.lights.len())));
                     let desc = {
                         ddgi.set_pre_exp_scale(frame_sky.pre_exp_scale);
                         ddgi.set_max_radiance_override(if frame_sky.pre_exp_scale > 1.01 {
@@ -9661,5 +9672,12 @@ mod casa_vitrine_v4_tests {
         noon.atmosphere.time_of_day = 12.0;
         let fs_noon = compute_frame_sky(&noon, &lamps);
         assert_eq!(fs_noon.light_night_boost, 0.0, "meio-dia mantém reforço crepuscular desligado");
+    }
+
+    #[test]
+    fn orcamento_ddgi_da_previa_parada_limita_rajada_em_cenas_com_muitas_luzes() {
+        assert_eq!(preview_stationary_ddgi_budget(0), (128, 64));
+        assert_eq!(preview_stationary_ddgi_budget(12), (128, 64));
+        assert_eq!(preview_stationary_ddgi_budget(120), (64, 64));
     }
 }
