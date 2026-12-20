@@ -4,7 +4,7 @@ import type { FillOp, PlanDrawList, StrokeOp } from './types.ts';
 import { CamadaGpu } from './camadaGpu.ts';
 import { FINA_LINHA_PX, FINA_PONTO_PX, PISO_LINHA_PX, PISO_PONTO_PX } from './hatch.ts';
 import { MAX_PRIMS, primsOfCode } from './hatchDefs.ts';
-import { CODIGO_HACHURA, HACHURA_GPU, montarLotesCamada, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
+import { CODIGO_HACHURA, HACHURA_GPU, montarLotesAgrupados, SEM_TETO, type LoteGpu } from './lotesGpu.ts';
 
 export { PlanFrame, planFrameUpdateOf, sameView } from './planFrame.ts';
 
@@ -24,10 +24,20 @@ const SLOT_STRIDE = 1_000_000;
  * a largura é `kPapel` (mm × escala ÷ 1000) e vira pixels pelo zoom, com piso de 1 px (como `paperMmToPx`), depois o
  * fator (`aExt.w`) e o teto (`uTeto`) do peso de papel; senão, é a largura em pixels de `aExt.z`.
  */
+const CORES_VERTICE = /* glsl */ `
+attribute vec4 aCor;
+uniform float uCorPorVertice;
+uniform vec3 uCor;
+uniform float uAlfa;
+varying vec4 vCor;
+`;
+const COR_VERTICE = /* glsl */ `  vCor = uCorPorVertice > 0.5 ? aCor : vec4(uCor, uAlfa);`;
+
 const VERTEX_TRACO = /* glsl */ `
 attribute vec4 aExt;
 attribute vec3 aDir;
 attribute vec3 aPadrao;
+${CORES_VERTICE}
 uniform float uZoom;
 uniform float uPapel;
 uniform float uTeto;
@@ -35,6 +45,7 @@ varying float vDist;
 varying float vMeia;
 varying vec2 vPadrao;
 void main() {
+  ${COR_VERTICE}
   float larg = uPapel > 0.5 ? min(uTeto, aExt.w * max(1.0, aExt.z * uZoom)) : aExt.z;
   float meia = 0.5 * larg / uZoom;
   vec2 u = aDir.xy;
@@ -55,6 +66,7 @@ attribute vec4 aExt;
 attribute vec3 aDir;
 attribute vec3 aPadrao;
 attribute vec2 aDesl;
+${CORES_VERTICE}
 uniform float uZoom;
 uniform float uPapel;
 uniform float uTeto;
@@ -62,6 +74,7 @@ varying float vDist;
 varying float vMeia;
 varying vec2 vPadrao;
 void main() {
+  ${COR_VERTICE}
   float larg = uPapel > 0.5 ? min(uTeto, aExt.w * max(1.0, aExt.z * uZoom)) : aExt.z;
   float meia = 0.5 * larg / uZoom;
   vec2 u = aDir.xy;
@@ -81,6 +94,7 @@ attribute vec4 aExt;
 attribute vec3 aDir;
 attribute vec3 aPadrao;
 attribute float aBanda;
+${CORES_VERTICE}
 uniform float uZoom;
 uniform float uPapel;
 uniform float uTeto;
@@ -89,6 +103,7 @@ varying float vMeia;
 varying vec2 vPadrao;
 varying float vLado;
 void main() {
+  ${COR_VERTICE}
   float larg = uPapel > 0.5 ? min(uTeto, aExt.w * max(1.0, aExt.z * uZoom)) : aExt.z;
   float meia = 0.5 * larg / uZoom;
   vec2 u = aDir.xy;
@@ -104,8 +119,7 @@ void main() {
 
 /** Traço no fragment shader: o tracejado recorta o fragmento pela distância em pixels; cada trecho ganha a ponta de meia espessura. */
 const FRAGMENT_TRACO = /* glsl */ `
-uniform vec3 uCor;
-uniform float uAlfa;
+varying vec4 vCor;
 varying float vDist;
 varying float vMeia;
 varying vec2 vPadrao;
@@ -114,28 +128,38 @@ void main() {
     float r = mod(vDist, vPadrao.y);
     if (r > vPadrao.x + vMeia && r < vPadrao.y - vMeia) discard;
   }
-  gl_FragColor = vec4(uCor, uAlfa);
+  gl_FragColor = vCor;
   #include <colorspace_fragment>
 }
 `;
 
 /** Faixa: descarta a metade externa (o lado oposto ao da região) e pinta o resto como o traço. */
 const FRAGMENT_BANDA = /* glsl */ `
-uniform vec3 uCor;
-uniform float uAlfa;
+varying vec4 vCor;
 varying float vLado;
 void main() {
   if (vLado < 0.0) discard;
-  gl_FragColor = vec4(uCor, uAlfa);
+  gl_FragColor = vCor;
   #include <colorspace_fragment>
+}
+`;
+
+/** Preenchimento sólido: a cor/alfa vem por vértice (lote agrupado) ou dos uniformes (lote de cor única). */
+const VERTEX_PREENCHIMENTO = /* glsl */ `
+${CORES_VERTICE}
+void main() {
+  ${COR_VERTICE}
+  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
 }
 `;
 
 /** Preenchimento-marcador: a posição anda em pixels (`aDesl`) com o zoom corrente; a forma na tela fica fixa. */
 const VERTEX_MARCADOR = /* glsl */ `
 attribute vec2 aDesl;
+${CORES_VERTICE}
 uniform float uZoom;
 void main() {
+  ${COR_VERTICE}
   vec3 p = position;
   p.xy += aDesl / uZoom;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
@@ -143,10 +167,9 @@ void main() {
 `;
 
 const FRAGMENT_COR = /* glsl */ `
-uniform vec3 uCor;
-uniform float uAlfa;
+varying vec4 vCor;
 void main() {
-  gl_FragColor = vec4(uCor, uAlfa);
+  gl_FragColor = vCor;
   #include <colorspace_fragment>
 }
 `;
@@ -157,9 +180,11 @@ void main() {
  * por vértice em `position.z`; abaixo dele o fragmento some, sem refazer a geometria.
  */
 const VERTEX_HACHURA = /* glsl */ `
+${CORES_VERTICE}
 varying vec2 vMundoBruto;
 varying float vZoomMin;
 void main() {
+  ${COR_VERTICE}
   vMundoBruto = position.xy;
   vZoomMin = position.z;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position.xy, 0.0, 1.0);
@@ -167,8 +192,7 @@ void main() {
 `;
 
 const FRAGMENT_HACHURA = /* glsl */ `
-uniform vec3 uCor;
-uniform float uAlfa;
+varying vec4 vCor;
 uniform float uZoom;
 uniform int uKind;
 uniform float uEspaco;
@@ -276,10 +300,13 @@ void main() {
     }
   }
   if (c < 0.02) discard;
-  gl_FragColor = vec4(uCor, uAlfa * c);
+  gl_FragColor = vec4(vCor.rgb, vCor.a * c);
   #include <colorspace_fragment>
 }
 `;
+
+/** Configuração comum dos materiais: tudo transparente desenha na ordem da lista (`renderOrder`), como no CPU. */
+const MATERIAL_COMUM = { transparent: true, depthTest: false, depthWrite: false, side: THREE.DoubleSide };
 
 /** Cena ortográfica 2D: consome as camadas de desenho neutras e as transforma em malhas na GPU. */
 export class PlanScene {
@@ -305,7 +332,7 @@ export class PlanScene {
    * como no CPU (decisão 0015 §2.4).
    */
   private materialDo(lote: LoteGpu): THREE.Material {
-    const key = lote.material ?? lote.key;
+    const key = lote.material ?? (lote.corRgba ? `prog:${lote.key}` : `lote:${lote.key}|${lote.color}|${lote.alpha}`);
     let m = this.mats.get(key);
     if (!m) {
       if (lote.hatch) m = this.materialHachura(lote);
@@ -319,63 +346,54 @@ export class PlanScene {
     return m;
   }
 
-  private materialPreenchimento(lote: LoteGpu): THREE.MeshBasicMaterial {
-    return new THREE.MeshBasicMaterial({
-      color: new THREE.Color(lote.color),
-      transparent: true,
-      opacity: lote.alpha,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+  private materialPreenchimento(lote: LoteGpu): THREE.ShaderMaterial {
+    return new THREE.ShaderMaterial({
+      uniforms: {
+        uCorPorVertice: { value: lote.corRgba ? 1 : 0 },
+        uCor: { value: new THREE.Color(lote.color) },
+        uAlfa: { value: lote.alpha },
+        uTipo: { value: 0 },
+      },
+      vertexShader: VERTEX_PREENCHIMENTO,
+      fragmentShader: FRAGMENT_COR,
+      ...MATERIAL_COMUM,
     });
   }
 
   /** Material de traço: a espessura e o tracejado saem do shader, com o zoom compartilhado (`uZoom`). */
   private materialTraco(lote: LoteGpu): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 1 } },
+      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCorPorVertice: { value: lote.corRgba ? 1 : 0 }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 1 } },
       vertexShader: VERTEX_TRACO,
       fragmentShader: FRAGMENT_TRACO,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      ...MATERIAL_COMUM,
     });
   }
 
   private materialTracoMarcador(lote: LoteGpu): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 4 } },
+      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCorPorVertice: { value: lote.corRgba ? 1 : 0 }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 4 } },
       vertexShader: VERTEX_TRACO_MARCADOR,
       fragmentShader: FRAGMENT_TRACO,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      ...MATERIAL_COMUM,
     });
   }
 
   private materialBanda(lote: LoteGpu): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 5 } },
+      uniforms: { uZoom: this.uZoom, uPapel: { value: lote.papel ? 1 : 0 }, uTeto: { value: lote.papel?.teto ?? SEM_TETO }, uCorPorVertice: { value: lote.corRgba ? 1 : 0 }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 5 } },
       vertexShader: VERTEX_BANDA,
       fragmentShader: FRAGMENT_BANDA,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      ...MATERIAL_COMUM,
     });
   }
 
   private materialPreenchimentoMarcador(lote: LoteGpu): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
-      uniforms: { uZoom: this.uZoom, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 3 } },
+      uniforms: { uZoom: this.uZoom, uCorPorVertice: { value: lote.corRgba ? 1 : 0 }, uCor: { value: new THREE.Color(lote.color) }, uAlfa: { value: lote.alpha }, uTipo: { value: 3 } },
       vertexShader: VERTEX_MARCADOR,
       fragmentShader: FRAGMENT_COR,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      ...MATERIAL_COMUM,
     });
   }
 
@@ -394,6 +412,7 @@ export class PlanScene {
     return new THREE.ShaderMaterial({
       uniforms: {
         uZoom: this.uZoom,
+        uCorPorVertice: { value: lote.corRgba ? 1 : 0 },
         uCor: { value: new THREE.Color(lote.color) },
         uAlfa: { value: lote.alpha },
         uKind: { value: CODIGO_HACHURA[h.kind] },
@@ -413,10 +432,7 @@ export class PlanScene {
       },
       vertexShader: VERTEX_HACHURA,
       fragmentShader: FRAGMENT_HACHURA,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      side: THREE.DoubleSide,
+      ...MATERIAL_COMUM,
     });
   }
 
@@ -444,7 +460,7 @@ export class PlanScene {
    */
   setSlot(slot: PlanSlot, fills: FillOp[], strokes: StrokeOp[], v: Viewport): void {
     this.uZoom.value = v.zoom;
-    this.camadas.get(slot)!.aplicar(montarLotesCamada(fills, strokes));
+    this.camadas.get(slot)!.aplicar(montarLotesAgrupados(fills, strokes));
   }
 
   /** Lista de desenho inteira (fundo, preenchimentos e traços) numa só troca: as camadas de sobreposição e grade ficam vazias. */
