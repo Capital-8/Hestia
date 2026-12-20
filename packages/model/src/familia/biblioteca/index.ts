@@ -40,6 +40,7 @@ import { TUBULACAO_GAS } from './tuboGas.ts';
 import { TUBULACAO_INCENDIO } from './tuboIncendio.ts';
 import { PONTOS_ELETRICOS, PONTOS_LUZ_TETO } from './pontosEletricos.ts';
 import { PECAS_ELETRICAS } from './pecasEletricas.ts';
+import { MEDICAO_ELETRICA_031 } from './medicao031.ts';
 import { INCENDIO_EXTINTORES } from './incendioExtintores.ts';
 import { INCENDIO_HIDRANTES } from './incendioHidrantes.ts';
 import { INCENDIO_DETECCAO } from './incendioDeteccao.ts';
@@ -115,6 +116,7 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...TUBULACAO_INCENDIO,
   ...PONTOS_ELETRICOS,
   ...PECAS_ELETRICAS,
+  ...MEDICAO_ELETRICA_031,
   ...INCENDIO_EXTINTORES,
   ...INCENDIO_HIDRANTES,
   ...INCENDIO_DETECCAO,

@@ -25,6 +25,8 @@ import {
   tiposLuminariaNova,
   tiposPeca,
 } from './pecasEletricasApoio.ts';
+import { ligacoesMedidor031, PARAMETROS_QGBT_031 } from './medicao031.ts';
+import { corposMedidorEletronico031, corposQuadroGeralQGBT031 } from './medicaoEquipCorpos031.ts';
 
 /*
  * Peças elétricas novas (0.3.0): interruptor + tomada, tomada e caixa de piso, botões e campainha, cigarra, quadro geral,
@@ -189,22 +191,16 @@ export const FAMILIA_CIGARRA: Familia = criarPecaEletrica({
   simbolos: [simboloCircular('CG')],
 });
 
-/** Quadro geral de parede: caixa de chapa com moldura, porta, visor e fecho. */
+/** Quadro geral de baixa tensão (QGBT): caixa de chapa, porta com visor, barramentos e disjuntores gerais. */
 export const FAMILIA_QUADRO_GERAL: Familia = criarPecaEletrica({
   id: 'fam_quadro_geral',
   nome: 'Quadro geral',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Quadro geral de parede em caixa de chapa com moldura, porta recuada, visor e fecho, na altura de instalação hInst (1,20 m padrão). Entradas de eletroduto no fundo e nas laterais/topo/base. Símbolo de planta retangular com diagonal e meia-área cheia. CONFERIR dimensões.',
+    'Quadro geral de baixa tensão (QGBT) de parede em caixa de chapa cinza, com moldura, porta com visor, fecho e dobradiças, barramentos de fase, neutro e terra, disjuntores gerais (quantidade editável), knockouts em relevo no topo e na base e entradas de eletroduto no fundo, nas laterais, no topo e na base. Altura de instalação hInst editável (1,20 m padrão). Símbolo de planta retangular com diagonal e meia-área cheia. CONFERIR dimensões.',
   hospedagem: 'parede',
-  parametros: parametrosDispositivo(600, 800, 160, 1200, 0, 4000, [20, 25, 32]),
-  corpos: [
-    paredeRetangulo('caixa', 'Caixa do quadro geral', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L - 16', 'A - 16', 'P', CZ, '6'),
-    paredeRetangulo('moldura', 'Moldura frontal', 'tampa', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', '14', CZ, '10'),
-    paredeRetangulo('porta', 'Porta recuada', 'tampa', 'L / 2', '-4', 'hInst + A / 2', 'L * 0.78', 'A * 0.8', '8', CZ, '6'),
-    paredeRetangulo('visor', 'Visor frontal', 'visor', 'L / 2', '-5', 'hInst + A * 0.58', 'L * 0.56', 'A * 0.24', '6', VI, '4'),
-    paredeRetangulo('fecho', 'Fecho da porta', 'generico', 'L * 0.8', '-6', 'hInst + A / 2', '18', '46', '10', PR, '4'),
-  ],
+  parametros: [...parametrosDispositivo(600, 800, 160, 1200, 0, 4000, [20, 25, 32]), ...PARAMETROS_QGBT_031],
+  corpos: corposQuadroGeralQGBT031(),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCELECTRICDISTRIBUTIONBOARD', tipoPredefinido: 'DISTRIBUTIONBOARD' },
   tipos: tiposPeca([20, 25, 32], { L: 600, A: 800, P: 160, hInst: 1200 }),
@@ -233,24 +229,19 @@ export const FAMILIA_CAIXA_TELEFONE: Familia = criarPecaEletrica({
   simbolos: [simboloRetangular('CT')],
 });
 
-/** Medidor de parede: caixa com visor e mostrador. */
+/** Medidor eletrônico de parede: corpo cinza claro, mostrador LCD opaco, base com bornes e selo. */
 export const FAMILIA_MEDIDOR: Familia = criarPecaEletrica({
   id: 'fam_medidor',
   nome: 'Medidor',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Medidor de parede em caixa com visor, mostrador e tampa de borne, na altura de instalação hInst (1,40 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta retangular com o texto Med. CONFERIR dimensões.',
+    'Medidor eletrônico de parede com corpo cinza claro, moldura frontal, mostrador LCD opaco, base com bornes de latão e selo (165 × 230 × 80 mm típicos, editáveis, conferir), na altura de instalação hInst (1,40 m padrão). Ponto de força nos bornes e entradas de eletroduto na base, nas laterais e no topo. Símbolo de planta retangular com o texto Med.',
   hospedagem: 'parede',
-  parametros: parametrosDispositivo(200, 300, 120, 1400, 0),
-  corpos: [
-    paredeRetangulo('caixa', 'Caixa do medidor', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', CZ, '6'),
-    paredeRetangulo('visor', 'Visor do medidor', 'visor', 'L / 2', '-6', 'hInst + A * 0.6', 'L * 0.7', 'A * 0.35', '6', VI, '4'),
-    paredeRetangulo('mostrador', 'Mostrador', 'generico', 'L / 2', '-8', 'hInst + A * 0.6', 'L * 0.5', 'A * 0.2', '2', PR, '2'),
-    paredeRetangulo('bornes', 'Tampa de bornes', 'tampa', 'L / 2', '-6', 'hInst + A * 0.2', 'L * 0.6', 'A * 0.18', '4', PR, '2'),
-  ],
-  ligacoes: ligacoesParede(),
+  parametros: parametrosDispositivo(165, 230, 80, 1400, 0),
+  corpos: corposMedidorEletronico031(),
+  ligacoes: ligacoesMedidor031(),
   ifc: { classe: 'IFCELECTRICAPPLIANCE' },
-  tipos: tiposPeca([20, 25], { L: 200, A: 300, P: 120, hInst: 1400 }),
+  tipos: tiposPeca([20, 25], { L: 165, A: 230, P: 80, hInst: 1400 }),
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('Med')],
 });

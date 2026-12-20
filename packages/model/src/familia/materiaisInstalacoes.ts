@@ -65,6 +65,8 @@ export const APELIDOS_MATERIAL_CORPO: Readonly<Record<string, string>> = {
   mat_preto: 'comp_preto_fosco',
   mat_eletro: 'comp_branco_eletrico',
   mat_cinza_quadro: 'comp_cinza_quadro',
+  mat_cinza_medidor: 'comp_cinza_medidor',
+  mat_lcd: 'comp_lcd',
   mat_placa_verde: 'comp_placa_verde',
   mat_placa_vermelho: 'comp_placa_vermelho',
   mat_placa_branco: 'comp_placa_branco',
