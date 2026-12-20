@@ -1,4 +1,5 @@
 import type { Familia, Tipo } from '../tipos.ts';
+import type { Corpo, Ponto3 } from '../tiposCorpo.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import type { Simbolo2D } from '../tiposRepresentacao.ts';
 import { deEletrico, dimensao, familiaEletrica, ligacaoEletrica, parametroDnEletrico, parametroPotencia, parametroTensao, tiposDn } from './eletricaApoio.ts';
@@ -188,18 +189,27 @@ export const FAMILIA_SENSOR_PRESENCA: Familia = familiaEletrica({
 });
 
 
-const MATERIAL_CAIXA_TETO = 'mat_pvc_cinza';
+const MATERIAL_CAIXA_TETO = 'comp_pvc_amarelo_opaco';
+
+/** Knockout em relevo (disco rebaixado dentro de um aro saliente), na face indicada. */
+function nocauteRelevoTeto(id: string, nome: string, diametro: string, origem: Ponto3, rotacao?: Ponto3): Corpo[] {
+  const material = MATERIAL_CAIXA_TETO;
+  return [
+    corpoAux(id, nome, 'generico', { tipo: 'extrusao', perfil: circuloPerfil(diametro, '12'), comprimento: '0.5' }, { origem, ...(rotacao ? { rotacao } : {}) }, material, { detalhe3d: ['medio', 'fino'] }),
+    corpoAux(`${id}_aro`, `${nome} (aro em relevo)`, 'generico', { tipo: 'extrusao', perfil: anelPerfil(`(${diametro}) + 5`, `(${diametro}) + 1.2`, '12'), comprimento: '1' }, { origem, ...(rotacao ? { rotacao } : {}) }, material, { detalhe3d: ['medio', 'fino'] }),
+  ];
+}
 
 /**
  * Caixa/ponto de luz de teto octogonal (diâmetro L = P = 102 mm, altura A = 50 mm, típico de mercado, CONFERIR):
- * parede octogonal e fundo, face aberta embaixo (z = hInst). Todas as faces têm ligação de eletroduto: as quatro
- * laterais (esquerda, direita, frente e fundo +Y), o topo e a base; o ponto de força fica no topo, além das propriedades
- * de potência e tensão. Corpos próprios e paramétricos, com poucos segmentos (8) para o desenho 3D.
+ * parede octogonal com aba frontal reforçada, fundo, orelhas de fixação com furo, face aberta embaixo (z = hInst) e
+ * knockouts em relevo nas faces. Todas as faces têm ligação de eletroduto: as quatro laterais (esquerda, direita,
+ * frente e fundo +Y), o topo e a base; o ponto de força fica no topo, além das propriedades de potência e tensão.
  */
 export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
   id: 'fam_luminaria_ponto_luz_teto',
   nome: 'Ponto de luz de teto',
-  descricao: 'Caixa/ponto de luz de teto octogonal (Ø 102 × 50 mm, CONFERIR): parede octogonal e fundo, face aberta na base (z = hInst). Entradas de eletroduto em todas as faces: laterais (esquerda, direita, frente e fundo +Y), topo e base; ponto de força e potência/tensão no topo. Símbolo de planta circular com cruz e raios. CONFERIR dimensões.',
+  descricao: 'Caixa/ponto de luz de teto octogonal (Ø 102 × 50 mm, CONFERIR): parede octogonal com aba e fundo, orelhas de fixação com furo, face aberta na base (z = hInst) e knockouts em relevo. Entradas de eletroduto em todas as faces: laterais (esquerda, direita, frente e fundo +Y), topo e base; ponto de força e potência/tensão no topo. Símbolo de planta circular com cruz e raios. CONFERIR dimensões.',
   hospedagem: 'nivel',
   parametros: [
     parametroDnEletrico([20, 25], 20),
@@ -207,6 +217,7 @@ export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
     dimensao('L', 'Diâmetro', 102, 300),
     dimensao('A', 'Altura', 50, 200),
     dimensao('P', 'Profundidade (igual ao diâmetro)', 102, 300),
+    { id: 'dFuro', nome: 'Diâmetro do furo de fixação (mm)', tipo: 'numero', escopo: 'instancia', padrao: 4.5, min: 2, max: 10, passo: 0.5, grupo: 'Fixação' },
     parametroHInst(2500),
     parametroPotencia(0),
     parametroTensao(),
@@ -214,8 +225,22 @@ export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
     parametroTemperatura(3000),
   ],
   corpos: [
+    corpoAux('aba', 'Aba da caixa de teto', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 16', '8'), comprimento: '4' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_CAIXA_TETO),
     corpoAux('parede', 'Parede octogonal da caixa de teto', 'corpo', { tipo: 'extrusao', perfil: anelPerfil('L', 'L - 6', '8'), comprimento: 'A - 3' }, { origem: ['L / 2', 'P / 2', 'hInst'] }, MATERIAL_CAIXA_TETO),
     corpoAux('fundo', 'Fundo da caixa de teto', 'corpo', { tipo: 'extrusao', perfil: circuloPerfil('L', '8'), comprimento: '3' }, { origem: ['L / 2', 'P / 2', 'hInst + A - 3'] }, MATERIAL_CAIXA_TETO),
+    corpoAux('orelhaEsq', 'Orelha de fixação esquerda', 'generico', { tipo: 'extrusao', perfil: anelPerfil('12', 'dFuro', '12'), comprimento: '3' }, { origem: ['8', 'P / 2', 'hInst'] }, MATERIAL_CAIXA_TETO, { detalhe3d: ['medio', 'fino'] }),
+    corpoAux('orelhaDir', 'Orelha de fixação direita', 'generico', { tipo: 'extrusao', perfil: anelPerfil('12', 'dFuro', '12'), comprimento: '3' }, { origem: ['L - 8', 'P / 2', 'hInst'] }, MATERIAL_CAIXA_TETO, { detalhe3d: ['medio', 'fino'] }),
+    ...(() => {
+      const D = diametroEntradaEletroduto();
+      return [
+        ...nocauteRelevoTeto('eletroduto_esq_nocaute', 'Nocaute esquerdo em relevo', D, ['0', 'P / 2', 'hInst + A / 2'], ['0', '-90', '0']),
+        ...nocauteRelevoTeto('eletroduto_dir_nocaute', 'Nocaute direito em relevo', D, ['L', 'P / 2', 'hInst + A / 2'], ['0', '90', '0']),
+        ...nocauteRelevoTeto('eletroduto_frente_nocaute', 'Nocaute frontal em relevo', D, ['L / 2', '0', 'hInst + A / 2'], ['90', '0', '0']),
+        ...nocauteRelevoTeto('eletroduto_fundo_nocaute', 'Nocaute de fundo em relevo', D, ['L / 2', 'P', 'hInst + A / 2'], ['-90', '0', '0']),
+        ...nocauteRelevoTeto('eletroduto_topo_nocaute', 'Nocaute superior em relevo', D, ['L * 0.3', 'P / 2', 'hInst + A']),
+        ...nocauteRelevoTeto('eletroduto_base_nocaute', 'Nocaute da base em relevo', D, ['L / 2', 'P / 2', 'hInst']),
+      ];
+    })(),
   ],
   ligacoes: [
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', 'P / 2', 'hInst + A'], ['0', '0', '1'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
@@ -226,7 +251,7 @@ export const FAMILIA_PONTO_LUZ_TETO: Familia = familiaLuminaria({
     ligacaoEletrica('eletroduto_topo', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L * 0.3', 'P / 2', 'hInst + A'], ['0', '0', '1'], { diametro: diametroEntradaEletroduto() }),
     ligacaoEletrica('eletroduto_base', 'Entrada de eletroduto: base (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'hInst'], ['0', '0', '-1'], { diametro: diametroEntradaEletroduto() }),
   ],
-  tipos: tiposDn([20, 25], () => ({ L: 102, A: 50, P: 102, hInst: 2500, potencia: 0, tensao: 127, fluxoLuminoso: 0, temperaturaCor: 3000 })),
+  tipos: tiposDn([20, 25], () => ({ L: 102, A: 50, P: 102, dFuro: 4.5, hInst: 2500, potencia: 0, tensao: 127, fluxoLuminoso: 0, temperaturaCor: 3000 })),
   simbolos: [simboloTeto()],
 });
 

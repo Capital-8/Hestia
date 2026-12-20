@@ -62,6 +62,8 @@ export interface DefinicaoMaterialUnico {
   /** 0.2.9: folha fina desenhada dos dois lados (voil, blackout). */
   duplaFace?: boolean;
   tipo?: MaterialTipoRender;
+  /** Brilho próprio (emissivo): cor `#rrggbb` + força 0..1000 (difusor aceso). */
+  emissivo?: { cor: string; forca: number };
   /** Receita/imagem da textura de cor: id `comp_*` (gerador procedural do 3D) ou `basica:*`. */
   texturaId?: string;
   escalaMetros?: number;
@@ -122,6 +124,12 @@ const COMP: readonly DefinicaoMaterialUnico[] = [
   { id: 'comp_pvc_cinza', apelidos: ['mat_pvc_cinza'], nomes: { pt: 'PVC cinza (eletroduto, ventilação)', en: 'Gray PVC (conduit)', es: 'PVC gris (conducto)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#8d9399', gloss: 0.35, opacidade: 1, rugosidade: 0.46, texturaId: 'comp_pvc_cinza', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_amarelo', apelidos: ['mat_pvc_amarelo'], nomes: { pt: 'PVC amarelo (eletroduto corrugado, CONFERIR)', en: 'Yellow PVC (corrugated conduit, CHECK)', es: 'PVC amarillo (conducto corrugado, CONFERIR)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#e8c21c', gloss: 0.38, opacidade: 1, rugosidade: 0.44, texturaId: 'comp_pvc_amarelo', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_pvc_laranja', apelidos: ['mat_pvc_laranja'], nomes: { pt: 'PVC laranja (eletroduto corrugado reforçado, CONFERIR)', en: 'Orange PVC (reinforced conduit, CHECK)', es: 'PVC naranja (conducto reforzado, CONFERIR)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#e07a1f', gloss: 0.38, opacidade: 1, rugosidade: 0.44, texturaId: 'comp_pvc_laranja', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
+  // 0.3.1 (elet-luz-visual): acabamentos opacos das caixas e luminárias, na biblioteca única (sem cor solta).
+  { id: 'comp_pvc_branco_fosco', apelidos: ['mat_pvc_branco_fosco'], nomes: { pt: 'PVC branco fosco (luminária, caixa de passagem)', en: 'Matte white PVC (luminaire, junction box)', es: 'PVC blanco mate (luminaria, caja de paso)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#f5f5f1', gloss: 0.18, opacidade: 1, rugosidade: 0.72 },
+  { id: 'comp_pvc_amarelo_opaco', apelidos: ['mat_pvc_amarelo_opaco'], nomes: { pt: 'PVC amarelo opaco (caixa de embutir)', en: 'Opaque yellow PVC (recessed box)', es: 'PVC amarillo opaco (caja empotrada)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#efc51b', gloss: 0.25, opacidade: 1, rugosidade: 0.58 },
+  { id: 'comp_pvc_laranja_opaco', apelidos: ['mat_pvc_laranja_opaco'], nomes: { pt: 'PVC laranja opaco (caixa de embutir)', en: 'Opaque orange PVC (recessed box)', es: 'PVC naranja opaco (caja empotrada)' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#e87812', gloss: 0.25, opacidade: 1, rugosidade: 0.58 },
+  { id: 'comp_difusor_branco', apelidos: ['mat_difusor_branco'], nomes: { pt: 'Difusor branco leitoso aceso', en: 'Lit milky-white diffuser', es: 'Difusor blanco lechoso encendido' }, fonte: 'instalacao', grupoInstalacao: 'plastico', hachura: 'solid', categoria: 'plastic', cor: '#fafaf4', gloss: 0.35, opacidade: 1, rugosidade: 0.32, tipo: 'emissivo', emissivo: { cor: '#fffbe8', forca: 2 } },
+  { id: 'comp_leitoso_branco', apelidos: ['mat_leitoso_branco'], nomes: { pt: 'Vidro leitoso branco (lâmpada)', en: 'White milky glass (lamp)', es: 'Vidrio lechoso blanco (lámpara)' }, fonte: 'instalacao', grupoInstalacao: 'mineral', hachura: 'solid', categoria: 'glass', cor: '#f7f7f2', gloss: 0.55, opacidade: 1, rugosidade: 0.28 },
   { id: 'comp_aco_galv', apelidos: ['mat_aco_galvanizado'], nomes: { pt: 'Aço galvanizado', en: 'Galvanized steel', es: 'Acero galvanizado' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'diagonal', categoria: 'metal', cor: '#aeb5bc', gloss: 0.7, opacidade: 1, rugosidade: 0.34, metal: 0.7, tipo: 'metal', texturaId: 'comp_aco_galv', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_aco', apelidos: ['mat_aco', 'mat_metal'], nomes: { pt: 'Aço', en: 'Steel', es: 'Acero' }, fonte: 'instalacao', grupoInstalacao: 'metal', hachura: 'diagonal', categoria: 'metal', cor: '#8a9098', gloss: 0.65, opacidade: 1, rugosidade: 0.38, metal: 0.72, tipo: 'metal', texturaId: 'comp_aco', escalaMetros: ESCALA_MATERIAL_PROCEDURAL_M },
   { id: 'comp_concreto', apelidos: ['mat_concreto'], nomes: { pt: 'Concreto', en: 'Concrete', es: 'Hormigón' }, fonte: 'instalacao', grupoInstalacao: 'mineral', hachura: 'cross', categoria: 'concrete', cor: '#a8a59e', gloss: 0.12, opacidade: 1, rugosidade: 0.91 },
@@ -197,6 +205,7 @@ export function aparenciaDoCatalogoUnico(id: string): MaterialAparencia | undefi
   if (d.semSheen === true) ap.semSheen = true;
   if (d.transmissao !== undefined) ap.transmissao = d.transmissao;
   if (d.duplaFace === true) ap.duplaFace = true;
+  if (d.emissivo !== undefined) ap.emissivo = { ...d.emissivo };
   if (d.anisotropia !== undefined) ap.anisotropia = { ...d.anisotropia };
   if (d.relevoTipo !== undefined) ap.relevoTipo = d.relevoTipo;
   if (d.texturaId !== undefined) {
