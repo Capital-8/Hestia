@@ -1,6 +1,6 @@
 /* eslint-disable max-lines -- construtor único de sólidos da vista 3D; já vinha acima do limite antes do UV por face (0.2.9). */
 import { difference, ringArea, triangulate, union, type MultiPolygon, type Polygon, type Ring, type Vec2 } from '@hestia/geom';
-import { bandTopAt, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall } from '@hestia/engine';
+import { bandTopAt, caixasSobrepoem, fuseBands, layerPartsOf, slabRiseAt, camadaFurada, subtrairMalha, type JunctionLevel, type LayerBand, type ResolvedCeiling, type ResolvedFloor, type ResolvedLevel, type ResolvedSlab, type ResolvedWall, type VaoHospedeiroParede } from '@hestia/engine';
 import { chaveMaterialDaCamada, wallLayerTexturaOf, type GraphicsCategory, type Id, type Project } from '@hestia/model';
 import { cunhasDoNivel3d } from './cunhaSolid.ts';
 import { chaveFuroContorno, emitirCamadaFurada } from './wallContornoSolid.ts';
@@ -391,7 +391,27 @@ function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], faixa
   const matId = wallLayerRenderMaterialId(p, rw, l);
   const tj = tiltJoinOf(rw, l, jl);
   const tilt = (rw.tilt ? `|tilt=${rw.tilt}|${rw.sag ?? 0}` : '') + (tj ? `|tj=${tj.all.H}:${JSON.stringify(tj.layer)}:${tiltLevelsSignature(tj, !!rw.sag)}${tj.all.nodes ? `:n=${JSON.stringify(tj.all.nodes)}` : ''}${tj.all.vizinhas?.length ? `:v=${tj.all.vizinhas.map((nj) => nj.layers.map((nl) => `${nl.raw.length}/${tiltLevelsSignature({ all: nj, layer: nl }, true)}`).join(',')).join(';')}` : ''}` : '') + (rw.tiltCuts ? `|tc=${JSON.stringify(rw.tiltCuts)}` : '');
-  return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
+  const vaos = rw.vaosComponente?.length ? `|vc=${rw.vaosComponente.map((v) => v.assinatura).join(';')}` : '';
+  return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${vaos}${facePaintWallKey(p, rw.wallId)}`;
+}
+
+/** Subtrai do lote da camada os vãos dos componentes hospedados (malhas fechadas no mundo, já com tampa estendida). */
+function subtrairVaosDoLote(b: SolidBatch, vaos: readonly VaoHospedeiroParede[] | undefined): void {
+  if (!vaos?.length || b.indices.length === 0) return;
+  const ativos = vaos.filter((v) => !v.naoRecortado);
+  if (ativos.length === 0) return;
+  let atual = { positions: b.positions, normals: b.normals, indices: b.indices, pecaDoTriangulo: [] as number[] };
+  let mudou = false;
+  for (const v of ativos) {
+    if (!caixasSobrepoem(atual, v.malha)) continue;
+    atual = subtrairMalha(atual, v.malha);
+    mudou = true;
+  }
+  if (!mudou) return;
+  b.positions = atual.positions;
+  b.normals = atual.normals;
+  b.indices = atual.indices;
+  if (b.uvs !== undefined) delete b.uvs;
 }
 
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
@@ -417,14 +437,17 @@ export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][numbe
   const contornoInclinado = !!rw.tilt && !tj;
   const furada = tilted && !contornoInclinado ? null : camadaFurada(rw, l, fused);
   ofElement(local, rw.wallId, () => {
-    if (!furada) return tilted ? extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj) : extrudeLayer(local, fused, rw.baseZ);
-    if (!furada.malhas) {
+    if (!furada) {
+      if (tilted) extrudeLayerTilted(local, fused, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj);
+      else extrudeLayer(local, fused, rw.baseZ);
+    } else if (!furada.malhas) {
       // Recuo retangular: na inclinada a extrusão é a do sólido inclinado (não a vertical).
       if (tilted) extrudeLayerTilted(local, furada.bands, rw, rw.tilt ?? 0, { push, emitFace, oriented, unionAll, zEps: Z_EPS }, tj);
       else extrudeLayer(local, furada.bands, rw.baseZ);
-      return;
+    } else {
+      emitirCamadaFurada(local, rw, furada);
     }
-    emitirCamadaFurada(local, rw, furada);
+    subtrairVaosDoLote(local, rw.vaosComponente);
   });
   const bytes = estimatedCacheEntryBytes(key, local);
   if (bytes > WALL_CACHE_BYTES_MAX) return local;

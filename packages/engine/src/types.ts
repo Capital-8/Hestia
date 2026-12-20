@@ -1,5 +1,6 @@
 import type { Arc, MultiPolygon, Vec2 } from '@hestia/geom';
 import type { TiltCut } from './openingTilt.ts';
+import type { Malha } from './componentes/malha.ts';
 import type { Id, OpeningShape, PlanSymbol, ProfilePoint } from '@hestia/model';
 
 export interface ResolvedLayer {
@@ -84,6 +85,44 @@ export interface ResolvedWall {
    * de `layers` NÃO têm esses vãos (a camada vem inteira); 3D, quantitativo e planta aplicam o furo. Ausente = nenhum.
    */
   furosContorno?: FuroContornoDaParede[];
+  /**
+   * Vãos de corpos `vazioHospedeiro` de componentes hospedados nesta parede (ficha parede-vao-componente): a malha no mundo
+   * (com as tampas estendidas para o CSG), a faixa de profundidade na espessura e o volume removido. Ausente = nenhum.
+   */
+  vaosComponente?: VaoHospedeiroParede[];
+}
+
+/** Vão na parede aberto por um corpo `vazio: true, vazioHospedeiro: true` de um componente hospedado (ficha parede-vao-componente). */
+export interface VaoHospedeiroParede {
+  componenteId: Id;
+  corpoId: string;
+  wallId: Id;
+  /** Malha do vão no mundo, com a tampa da face estendida (e a do fundo quando atravessa) para o CSG. */
+  malha: Malha;
+  /** Assinatura estável do vão (resolução + corpo + pose): entra na chave de cache da camada de parede. */
+  assinatura: string;
+  /** Volume da malha original do vão (m³). */
+  volumeOriginal: number;
+  /** Volume efetivamente removido da parede (m³), limitado à espessura; 0 quando não recortado. */
+  volumeNaParede: number;
+  /** Volume por metro de profundidade na normal da parede (m²); distribui o desconto entre as camadas. */
+  areaPorComprimento: number;
+  /** Faixa de profundidade na normal da parede (m, no referencial `toLocal` da parede). */
+  sMin: number;
+  sMax: number;
+  /** Caixa em planta/eixo da parede e zona em cota absoluta (m). */
+  t0: number;
+  t1: number;
+  zMin: number;
+  zMax: number;
+  /** Profundidade do vão e espessura da parede (m). */
+  profundidade: number;
+  espessuraParede: number;
+  /** Profundidade maior que a espessura (ou vão passa do fundo): recortado até o fundo e avisado. */
+  atravessaParede: boolean;
+  /** Bloqueio de parede curva e inclinada (mesma restrição da esquadria por contorno): aviso claro, sem recorte. */
+  naoRecortado?: 'parede-curva-inclinada';
+  caixa: { minX: number; minY: number; minZ: number; maxX: number; maxY: number; maxZ: number };
 }
 
 /** Vão com forma que fura a parede por contorno, mais o retorno do acabamento que segue a forma (camadas envolventes). */

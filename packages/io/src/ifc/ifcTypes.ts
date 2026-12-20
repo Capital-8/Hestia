@@ -93,6 +93,14 @@ export interface IfcOpeningGeo {
    * `roughWidth` × `roughHeight`, como sempre. Com forma, o vazio segue o contorno no peitoril (`sillZ`).
    */
   forma?: OpeningShape;
+  /** Vão de componente hospedado (corpo `vazioHospedeiro`): só o IfcOpeningElement + IFCRELVOIDSELEMENT, sem porta/janela. */
+  vazioDeComponente?: boolean;
+  /** Parede hospedeira do vão de componente (o `openingId` sintético não é um elemento Opening do projeto). */
+  hostId?: Id;
+  /** Nome do vão de componente no IFC. */
+  nome?: string;
+  /** Folga lateral do cortador retangular (m); ausente = 0,02 do vão de esquadria. */
+  folgaVao?: number;
 }
 
 /** Lance de escada resolvido: peças do corpo (degraus, chegada, poste) e contagens. */
