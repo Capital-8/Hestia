@@ -18,3 +18,6 @@ if (env) {
   env.POLYGON_CLIPPING_MAX_SWEEPLINE_SEGMENTS ??= '10000';
   env.POLYGON_CLIPPING_MAX_QUEUE_SIZE ??= '100000';
 }
+
+// Módulo (não script global): evita colidir o nome `env` com outros arquivos sem import/export.
+export {};
