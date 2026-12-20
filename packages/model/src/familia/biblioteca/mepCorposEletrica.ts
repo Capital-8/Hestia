@@ -4,6 +4,7 @@ import type { DisposicaoModuloQuadro } from '../../quadroModulos.ts';
 import { corposDosModulosDin } from './moduloDinCorpos.ts';
 import { corposExtrasInteriorDin } from './moduloDinAcessorios.ts';
 import { MATERIAL_MODULO_DIN, type OpcoesModulosDin } from './moduloDinMateriais.ts';
+import { corposComunicacaoPlaca, corposInterruptorPlaca, corposTomadaPlaca } from './pecasEletricasModulosCorpos.ts';
 
 /*
  * Builders paramétricos realistas para quadros elétricos, tomadas, interruptores, placas e caixas (ficha F7).
@@ -330,98 +331,26 @@ export function corposDosModulosDoQuadro(disposicao: readonly DisposicaoModuloQu
   return corposDosModulosDin(disposicao, opcoes);
 }
 
-/** Espelho chanfrado + caixa traseira embutida comuns a tomadas, interruptores e placas de pontos. */
-function espelhoBase(hBase: string): Corpo[] {
-  // O espelho fica 6 mm à frente da face da parede (y = −6..4): o dispositivo colocado no ponto elétrico (frente em y = 0)
-  // não pode ficar coplanar com o reboco, senão a placa some no z-fighting e só sobra o contorno da caixa.
-  return [
-    corpo('caixaFundo', 'Caixa traseira', 'corpo', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'max(24, L - 22)', altura: 'max(24, A - 22)', raioCanto: '4' },
-      comprimento: 'max(10, P - 4)',
-    }, ['L / 2', '4', `(${hBase}) + A / 2`], PR, FACE),
-    corpo('espelho', 'Espelho chanfrado', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L', altura: 'A', raioCanto: '6' },
-      comprimento: '10',
-      arredondarArestas: '3',
-    }, ['L / 2', '-6', `(${hBase}) + A / 2`], EL, FACE),
-    corpo('mioloMoldura', 'Suporte central', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.56', altura: 'A * 0.60', raioCanto: '3' },
-      comprimento: '4',
-    }, ['L / 2', '-8', `(${hBase}) + A / 2`], EL, FACE),
-  ];
+/*
+ * Espelho + caixa traseira comuns a tomadas, interruptores e placas de pontos: a geometria real (placa branca fosca com
+ * cantos arredondados e chanfro, módulos encaixados e caixa 4×2/4×4) vive em `pecasEletricasPlacas.ts`. As funções
+ * abaixo mantêm a assinatura usada pelas famílias e pelos exemplos; `moderno` liga a cor por tensão e o LED opcional.
+ */
+
+/** Tomada 2P+T (10 A) ou dupla 2×(2P+T) realista; `moderno` usa os parâmetros `tensao` e `led`. */
+export function corposTomadaRealista(dupla: boolean, moderno = false, corrente: 10 | 20 = 10): Corpo[] {
+  return corposTomadaPlaca({ dupla, corrente, moderno });
 }
 
-/** Módulo sextavado de tomada 2P+T com os 3 pinos/orifícios característicos. */
-function moduloTomada(idPrefix: string, x: string, yFace: string, z: string, diametro: string): Corpo[] {
-  return [
-    corpo(`${idPrefix}_poco`, 'Poço da tomada', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro, segmentos: '8' },
-      comprimento: '5',
-    }, [x, yFace, z], EL, FACE),
-    corpo(`${idPrefix}_p1`, 'Polo esquerdo', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) - 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_p2`, 'Polo direito', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [`(${x}) + 9`, `(${yFace}) - 1`, z], PR, FACE),
-    corpo(`${idPrefix}_t`, 'Pino terra', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'circulo', diametro: '5', segmentos: '8' },
-      comprimento: '3',
-    }, [x, `(${yFace}) - 1`, `(${z}) - 7`], PR, FACE),
-  ];
+/** Interruptor realista com espelho branco fosco e teclas inclinadas com fenda; `moderno` usa `tensao` e `led`. */
+export function corposInterruptorRealista(moderno = false): Corpo[] {
+  return corposInterruptorPlaca(moderno);
 }
 
-/** Tomada simples (2P+T) ou dupla 2×(2P+T) realista. */
-export function corposTomadaRealista(dupla: boolean): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (!dupla) return [...base, ...moduloTomada('t1', 'L / 2', '-10', 'hInst + A / 2', 'min(L, A) * 0.42')];
-  return [
-    ...base,
-    ...moduloTomada('t1', 'L * 0.32', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-    ...moduloTomada('t2', 'L * 0.68', '-10', 'hInst + A / 2', 'min(L * 0.35, A * 0.42)'),
-  ];
-}
-
-/** Interruptor realista com espelho chanfrado e teclas largas salientes. */
-export function corposInterruptorRealista(): Corpo[] {
-  return [
-    ...espelhoBase('hInst'),
-    corpo('teclaMod', 'Tecla do interruptor', 'tampa', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: 'L * 0.42', altura: 'A * 0.48', raioCanto: '3' },
-      comprimento: '8',
-      arredondarArestas: '2',
-    }, ['L / 2', '-12', 'hInst + A / 2'], EL, FACE),
-  ];
-}
-
-/** Placas de comunicação / sensor de parede realistas. */
-export function corposPontoComunicacaoRealista(ehSensor = false): Corpo[] {
-  const base = espelhoBase('hInst');
-  if (ehSensor) {
-    base.push(corpo('lenteFresnel', 'Lente do sensor', 'visor', {
-      tipo: 'revolucao',
-      perfil: { tipo: 'poligono', pontos: [['0', '0'], ['L * 0.26', '0'], ['L * 0.22', '14'], ['0', '18']] },
-      angulo: '360',
-      segmentos: '16',
-    }, ['L / 2', '-8', 'hInst + A / 2'], EL, ['90', '0', '0']));
-  } else {
-    base.push(corpo('conectorModulo', 'Módulo RJ/Coaxial', 'generico', {
-      tipo: 'extrusao',
-      perfil: { tipo: 'retangulo', largura: '18', altura: '18', raioCanto: '2' },
-      comprimento: '6',
-    }, ['L / 2', '-10', 'hInst + A / 2'], PR, FACE));
-  }
-  return base;
+/** Placas de comunicação / sensor de parede realistas (TV, dados, telefone ou sensor). */
+export function corposPontoComunicacaoRealista(ehSensor: boolean | 'tv' | 'dados' | 'telefone' | 'sensor' = false, moderno = false): Corpo[] {
+  const tipo = typeof ehSensor === 'boolean' ? (ehSensor ? 'sensor' : 'tv') : ehSensor;
+  return corposComunicacaoPlaca(tipo, moderno);
 }
 
 /** Complementos realistas para caixas elétricas 4×2 / 4×4 (orelhas de fixação + nocautes), mantendo `parede` exato. */

@@ -1,4 +1,6 @@
 import type { Familia } from '../tipos.ts';
+import { parametroLed } from './pecasEletricasPlacas.ts';
+import { corposTomadaInterruptorPlaca } from './pecasEletricasModulosCorpos.ts';
 import {
   MATERIAL_CAIXA_PADRAO,
   MATERIAL_CROMADO_PADRAO,
@@ -47,18 +49,13 @@ export const FAMILIA_INTERRUPTOR_TOMADA: Familia = criarPecaEletrica({
   nome: 'Interruptor + tomada',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Interruptor + tomada em espelho duplo na face da parede, com altura de instalação hInst (1,30 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando. CONFERIR dimensões e potência.',
+    'Interruptor + tomada em placa 4×2 branca fosca (80 × 125 mm típicos, conferir) com dois módulos encaixados (tomada 2P+T 10 A e tecla), caixa traseira embutida e altura de instalação hInst (1,30 m padrão). Ponto de força e eletroduto saem do fundo. Símbolo de planta com tomada e comando; a face do módulo fica vermelha em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
-  parametros: parametrosDispositivo(160, 80, 50, 1300, 1000),
-  corpos: [
-    paredeRetangulo('caixa', 'Caixa do conjunto', 'corpo', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', 'P', EL, '4'),
-    paredeRetangulo('espelho', 'Espelho duplo', 'tampa', 'L / 2', '-4', 'hInst + A / 2', 'L - 8', 'A - 8', '4', EL, '3'),
-    paredeCirculo('tomada', 'Módulo de tomada', 'tampa', 'L * 0.3', '-7', 'hInst + A / 2', 'min(L, A) * 0.46', '4', EL),
-    paredeRetangulo('tecla', 'Tecla do interruptor', 'tampa', 'L * 0.7', '-7', 'hInst + A / 2', 'L * 0.26', 'A * 0.5', '4', EL, '2'),
-  ],
+  parametros: [...parametrosDispositivo(80, 125, 50, 1300, 1000), parametroLed()],
+  corpos: corposTomadaInterruptorPlaca(true),
   ligacoes: ligacoesParede(),
   ifc: { classe: 'IFCSWITCHINGDEVICE' },
-  tipos: tiposPeca([20, 25], { L: 160, A: 80, P: 50, hInst: 1300 }),
+  tipos: tiposPeca([20, 25], { L: 80, A: 125, P: 50, hInst: 1300 }),
   tipoPadrao: 'dn20',
   simbolos: [simboloRetangular('IT')],
 });
