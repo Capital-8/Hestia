@@ -3,6 +3,7 @@ import {
   corposDoNivel,
   facesDasParedes,
   planejarCaixaDeTeto,
+  origemDaPecaCentradaNoPonto,
   posarArrastado,
   resolverComponente,
   type CaixaLocal,
@@ -179,20 +180,23 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
     typeId: null,
     levelId,
     order: 0,
-    x: ponto.x,
-    y: ponto.y,
+    x: 0,
+    y: 0,
     z: 0,
     rotation: 0,
     mirrored: false,
     mark: '',
   };
   const caixa = d.caixaLocalDoComponente(projetoDaPose, rascunho) ?? CAIXA_VAZIA;
+  const origem = origemDaPecaCentradaNoPonto(projetoDaPose, familia, rascunho, ponto, caixa);
+  rascunho.x = origem.x;
+  rascunho.y = origem.y;
   const outros = d.corposDoNivel(projetoDaPose, levelId, new Set<Id>([id]));
   const faces = d.facesDasParedes(projetoDaPose, levelId);
   const resultado = d.posarArrastado({
     alvo: {
       id,
-      pose: { x: ponto.x, y: ponto.y, rotation: 0, mirrored: false, z: levelElevation(projeto, levelId) },
+      pose: { x: origem.x, y: origem.y, rotation: 0, mirrored: false, z: levelElevation(projeto, levelId) },
       caixa,
     },
     outros,
@@ -217,6 +221,8 @@ export function soltarFamilia({ store, familiaId, levelId, ponto, paredeAlvo, ca
   componente.x = comSoquete.x;
   componente.y = comSoquete.y;
   componente.z = comSoquete.z;
+  componente.rotation = comSoquete.rotation;
+  if (comSoquete.inclinacao !== undefined) componente.inclinacao = comSoquete.inclinacao;
 
   try {
     store.transaction('mov_undo_soltar', () => {

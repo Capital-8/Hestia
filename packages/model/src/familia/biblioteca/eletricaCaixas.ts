@@ -266,7 +266,8 @@ const CAIXA_OCTOGONAL: Familia = {
     tipoPadrao: 'dn20',
     verificacoes: CABE,
   }),
-  // Caixa de teto: embutida no forro, com a boca para baixo e a face inferior rente à face do forro.
+  // Caixa de teto: embutida no forro, com a boca para baixo e a face inferior rente à face do forro; origem no centro.
+  origem: 'centro',
   montagemTeto: { modo: 'embutida', espessuraMm: 0 },
   aberturaVertical: {},
 };

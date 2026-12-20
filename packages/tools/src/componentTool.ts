@@ -1,4 +1,4 @@
-import { comandosDoKit, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
+import { comandosDoKit, origemDaPecaCentradaNoPonto, planejarCaixaDeTeto, planejarKit, resolverComponente, retangulosDoKit, type PlanoKit } from '@hestia/engine';
 import type { Vec2 } from '@hestia/geom';
 import { KITS, inclinacaoNoTeto, levelElevation, newId, poseDaPecaHospedada, zInicialNoNivel, type Component, type Familia, type Id, type Kit } from '@hestia/model';
 import { ToolBase } from './base.ts';
@@ -140,9 +140,12 @@ export class ComponentTool extends ToolBase {
       mark: '',
       order: 0,
     };
-    if (zRelOverride !== undefined) return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, base));
-    const z = zInicialNoNivel(this.env.project(), familia, base.levelId, resolverComponente(this.env.project(), base).env);
-    return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? base : { ...base, z }));
+    // Peça com origem no centro nasce centrada no ponto clicado (a geometria e a pose gravada de projetos antigos não mudam).
+    const centrada = origemDaPecaCentradaNoPonto(this.env.project(), familia, base, at);
+    const baseCentrada = centrada.x === at.x && centrada.y === at.y ? base : { ...base, x: centrada.x, y: centrada.y };
+    if (zRelOverride !== undefined) return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, baseCentrada));
+    const z = zInicialNoNivel(this.env.project(), familia, baseCentrada.levelId, resolverComponente(this.env.project(), baseCentrada).env);
+    return this.encaixarNoSoquete(familia, this.comHospedeiro(familia, z === null ? baseCentrada : { ...baseCentrada, z }));
   }
 
   /** Lâmpada avulsa: encaixa no soquete de luminária próximo; as demais famílias passam direto. */

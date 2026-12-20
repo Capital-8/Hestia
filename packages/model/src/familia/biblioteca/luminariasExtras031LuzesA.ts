@@ -1,5 +1,5 @@
 import type { Familia } from '../tipos.ts';
-import { parametroHInst, parametrosComuns, parametrosFotometria, simboloLinear } from './luminariasApoio.ts';
+import { ligacaoSoquete, parametroHInst, parametrosComuns, parametrosFotometria, simboloLinear } from './luminariasApoio.ts';
 import { comprimento, derivado, enumerado, inteiro } from './novosApoio.ts';
 import {
   ALUMINIO,
@@ -59,6 +59,7 @@ const CALHA_T8: Familia = familiaExtra({
     ligacaoForca(['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: extremidade esquerda', ['0', 'P / 2', 'A / 2'], ['-1', '0', '0']),
     ligacaoEletroduto('eletroduto_dir', 'Entrada de eletroduto: extremidade direita', ['L', 'P / 2', 'A / 2'], ['1', '0', '0']),
+    ligacaoSoquete(['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '30'),
   ],
   tipos: [
     tipoLuminaria('t8_1x600', 'T8 1 × 600 (1 lâmpada)', { L: 600, A: 70, P: 120, nLampadas: 1, potencia: 18, fluxoLuminoso: 1800, temperaturaCor: 4000 }),
@@ -97,6 +98,7 @@ const FORRO_MODULAR: Familia = familiaExtra({
   descricao:
     'Luminária de embutir em forro modular de 600 × 600 mm, com aro branco, caixa metálica, difusor prismático branco, quatro tubos T8 e aletas longitudinais. Driver interno e entradas de eletroduto no topo. CONFERIR dimensões e fotometria.',
   hospedagem: 'nivel',
+  origem: 'centro',
   montagemTeto: { modo: 'embutida', espessuraMm: 18 },
   parametros: [
     ...parametrosComuns(),
@@ -127,6 +129,7 @@ const FORRO_MODULAR: Familia = familiaExtra({
   ligacoes: [
     ligacaoForca(['L / 2', 'P / 2', 'A'], ['0', '0', '1']),
     ligacaoEletroduto('eletroduto', 'Entrada de eletroduto: topo', ['L * 0.25', 'P * 0.25', 'A'], ['0', '0', '1']),
+    ligacaoSoquete(['L / 2', 'P / 2', '0'], ['0', '0', '-1'], '30'),
   ],
   tipos: [
     tipoLuminaria('mod600', 'Forro modular 600 × 600 (4 tubos)', { L: 600, A: 110, P: 600, E: 4, potencia: 72, fluxoLuminoso: 7200, temperaturaCor: 4000 }),

@@ -191,8 +191,8 @@ describe('cota temporária editada move o elemento (clicar e digitar)', () => {
     t.click(sint);
     const lum = comps(ctx).find((c) => c.familyId === 'fam_luz_plafon')!;
     expect(lum.levelId).toBe('lv_1');
-    // o elemento é posicionado pelo canto (origem da família); a distância até a parede vale o digitado no ponto apontado
-    expect(lum.y).toBeCloseTo(novo[1], 6);
+    // o elemento é centrado no ponto clicado (origem da família no centro): o canto fica meia profundidade (0,2 m) atrás
+    expect(lum.y).toBeCloseTo(novo[1] - 0.2, 6);
     const depois = cotasDoPlano(ctx.store.project, plano, [novo[0], novo[1], 3.0]).find((c) => c.direcao === 'v-')!;
     expect(depois.valor).toBeCloseTo(1.5, 6);
   });

@@ -1,4 +1,5 @@
 import { normalizarFamiliaDeLuminaria } from './luminaria.ts';
+import { normalizarOrigemCentroDoProjeto } from './origemCentro.ts';
 import { normalizarMaterial } from './materialBlocks.ts';
 import { DEFAULT_MATERIALS, createEmptyProject } from './defaults.ts';
 import { DEFAULT_FLOOR_TYPES } from './floor.ts';
@@ -523,7 +524,9 @@ export function migrateProject(raw: unknown): Project {
   } as Project;
   // N2: latitude/longitude/norte antigos do render passam para a Localização na abertura (uma única fonte).
   const unificado = unificarLocalizacaoComRender(out);
-  const final = migrarMesasSeparadas(normalizarInteriorDosQuadros(normalizarModulosDosQuadros(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado))))))));
+  const final = migrarMesasSeparadas(normalizarInteriorDosQuadros(normalizarModulosDosQuadros(
+    normalizarOrigemCentroDoProjeto(normalizarLuminariasDoProjeto(normalizarRegioesPreenchidas(
+      normalizarLuzesDaInstancia(normalizarSobreposicoes(normalizeProjectMeshes(unificado)))))))));
   comAliasesLegados(final.rampTypes);
   return final;
 }

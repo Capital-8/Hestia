@@ -135,6 +135,26 @@ export function ligacoesLuminaria(
   ];
 }
 
+/**
+ * Diâmetro (mm, expressão) do soquete da luminária conforme o catálogo `lampada` do tipo: combina com a base da lâmpada avulsa
+ * (E27/A60 = 27, GU10 = 28, G13/T8 = 30). Valores típicos de mercado (conferir).
+ */
+export function diametroSoqueteLampada(): string {
+  return 'lampada == "a60" ? 27 : (lampada == "gu10" ? 28 : 30)';
+}
+
+/**
+ * Ligação de soquete da luminária (entrada para a lâmpada avulsa): mesmo id `soquete` da lâmpada, seção redonda, fluxo de
+ * entrada e sistema `Soquete`. A direção aponta para fora do corpo, no sentido em que o corpo da lâmpada se estende.
+ */
+export function ligacaoSoquete(posicao: Ponto3, direcao: Ponto3, diametro = diametroSoqueteLampada()): Ligacao {
+  return ligacaoEletrica('soquete', 'Soquete', 'eletrica_forca', posicao, direcao, {
+    sistema: 'Soquete',
+    diametro,
+    fluxo: 'entrada',
+  });
+}
+
 /** Ligações do painel com driver externo opcional: entradas do corpo (topo, laterais, fundo) e do driver (cabo e eletroduto). */
 export function ligacoesPainel(): Ligacao[] {
   const base = ligacoesLuminaria(
@@ -400,6 +420,8 @@ export interface DadosLuminaria {
   nome: string;
   descricao: string;
   hospedagem: 'nivel' | 'parede';
+  /** Ponto de inserção: `centro` centraliza a peça no ponto clicado (o insertor compensa o centro local). */
+  origem?: Familia['origem'];
   parametros: Parametro[];
   corpos: Corpo[];
   ligacoes: Ligacao[];
@@ -426,6 +448,7 @@ export function familiaLuminaria(d: DadosLuminaria): Familia {
   });
   return {
     ...base,
+    origem: d.origem ?? base.origem,
     corpos: d.corpos,
     ligacoes: d.ligacoes,
     ifc: { classe: 'IFCLIGHTFIXTURE' },

@@ -1,4 +1,4 @@
-import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type Parametro, type Peca, type Tipo } from '../tipos.ts';
+import { FAMILIA_FORMATO, FAMILIA_VERSAO, type Familia, type Hospedagem, type MontagemTeto, type OrigemFamilia, type Parametro, type Peca, type Tipo } from '../tipos.ts';
 import type { FonteDeLuz } from '../../fonteDeLuz.ts';
 import type { Ligacao } from '../tiposLigacao.ts';
 import { ligacaoEletrica } from './eletricaApoio.ts';
@@ -31,6 +31,7 @@ interface DadosIluminacao {
   nome: string;
   descricao: string;
   hospedagem?: Hospedagem;
+  origem?: OrigemFamilia;
   parametros: Parametro[];
   pecas: Peca[];
   luz: FonteDeLuz;
@@ -65,7 +66,7 @@ function familia(d: DadosIluminacao): Familia {
     descricao: d.descricao,
     unidade: 'mm',
     hospedagem: d.hospedagem ?? 'nivel',
-    origem: 'canto',
+    origem: d.origem ?? 'canto',
     parametros: d.parametros,
     planos: [],
     pecas: d.pecas,
@@ -111,10 +112,16 @@ export const FAMILIA_LUZ_PLAFON: Familia = familia({
   id: 'fam_luz_plafon',
   nome: 'Plafon redondo',
   descricao: 'Plafon redondo de sobrepor no teto, Ø 400 mm por 80 mm de altura, com difusor opalino e base metálica.',
+  origem: 'centro',
   parametros: [fixo('L', 'Diâmetro', 400), fixo('A', 'Altura', 80), fixo('P', 'Profundidade', 400)],
   pecas: [
-    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', MATERIAL_DIFUSOR, { contorno: contornoElipse('L', 'P') }),
+    // O difusor opalino fecha toda a face inferior (material opaco aceso do catálogo), sem deixar ver a base por baixo.
+    chapaZ('difusor', 'Difusor opalino', 'generica', '0', '0', '0', 'L', 'P', 'A - 10', 'comp_difusor_branco', { contorno: contornoElipse('L', 'P') }),
     chapaZ('base', 'Base de fixação', 'base', '0', '0', 'A - 10', 'L', 'P', '10', MATERIAL_CORPO, { contorno: contornoElipse('L', 'P') }),
+  ],
+  ligacoes: [
+    ...ligacaoDeEletroduto(),
+    ligacaoEletrica('soquete', 'Soquete', 'eletrica_forca', ['L / 2', 'P / 2', '0'], ['0', '0', '-1'], { sistema: 'Soquete', diametro: '27', fluxo: 'entrada' }),
   ],
   luz: {
     tipo: 'area',
