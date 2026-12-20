@@ -111,6 +111,7 @@ pub(crate) struct PathTraceBindings {
 pub struct PathTracerPass {
     device: wgpu::Device,
     pipeline: wgpu::ComputePipeline,
+    pipeline_no_lights: wgpu::ComputePipeline,
     bindings: PathTraceBindings,
     uniform: wgpu::Buffer,
     /// Tamanho do quadro final a que a coleta se refere (0 = sem coleta).
@@ -494,7 +495,21 @@ impl PathTracerPass {
             layout: Some(&pipe_layout),
             module: &shader,
             entry_point: Some("cs_pathtrace"),
-            compilation_options: wgpu::PipelineCompilationOptions::default(),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("PT_HAS_LOCAL_LIGHTS", 1.0)],
+                ..Default::default()
+            },
+            cache: gpu.pipeline_cache(),
+        });
+        let pipeline_no_lights = gpu.device.create_compute_pipeline(&wgpu::ComputePipelineDescriptor {
+            label: Some("hestia.pathtrace.no_lights"),
+            layout: Some(&pipe_layout),
+            module: &shader,
+            entry_point: Some("cs_pathtrace"),
+            compilation_options: wgpu::PipelineCompilationOptions {
+                constants: &[("PT_HAS_LOCAL_LIGHTS", 0.0)],
+                ..Default::default()
+            },
             cache: gpu.pipeline_cache(),
         });
 
@@ -510,6 +525,7 @@ impl PathTracerPass {
         Ok(Self {
             device: gpu.device.clone(),
             pipeline,
+            pipeline_no_lights,
             bindings,
             uniform,
             gather_target: [0, 0],
@@ -634,7 +650,12 @@ impl PathTracerPass {
                 label: Some("hestia.pathtrace"),
                 timestamp_writes: None,
             });
-            pass.set_pipeline(&self.pipeline);
+            let chosen = if inputs.lights.has_local_lights() {
+                &self.pipeline
+            } else {
+                &self.pipeline_no_lights
+            };
+            pass.set_pipeline(chosen);
             pass.set_bind_group(0, &bvh_bind, &[]);
             pass.set_bind_group(1, &lights_bind, &[]);
             pass.set_bind_group(2, &gbuffer_bind, &[]);
