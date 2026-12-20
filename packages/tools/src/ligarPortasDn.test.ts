@@ -111,7 +111,7 @@ describe('Ligar aceita DN diferente encaixando a redução', () => {
     const res = aplicarPlanoTrecho(ctx.env, alts[0]!, 'Ligar DN diferente');
     expect(res.ok, JSON.stringify(res)).toBe(true);
 
-    expect(componentes(ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao').length).toBeGreaterThan(0);
+    expect(componentes(ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao_real').length).toBeGreaterThan(0);
     const restantes = ligacoesAbertas(ctx.store.project).filter(
       (l) => (l.componentId === 'c1' && l.lig.id === 'd') || (l.componentId === 'c2' && l.lig.id === 'a'),
     );
@@ -130,7 +130,7 @@ describe('Ligar aceita DN diferente encaixando a redução', () => {
     expect(alts[0]!.bloqueado, JSON.stringify(alts[0])).toBeUndefined();
     const res = aplicarPlanoTrecho(ctx.env, alts[0]!, 'Ligar interruptor na caixa');
     expect(res.ok, JSON.stringify(res)).toBe(true);
-    expect(componentes(ctx).map((c) => c.familyId), JSON.stringify(res)).toContain('fam_eletroduto_reducao');
+    expect(componentes(ctx).map((c) => c.familyId), JSON.stringify(res)).toContain('fam_eletroduto_reducao_real');
     expect(problemas(ctx)).toEqual([]);
   });
 
@@ -144,6 +144,6 @@ describe('Ligar aceita DN diferente encaixando a redução', () => {
     const alts = planejarLigacao(ctx.store.project, orig, { tipo: 'porta', alvo: dest });
     expect(alts[0]!.bloqueado).toBeUndefined();
     expect(aplicarPlanoTrecho(ctx.env, alts[0]!, 'Ligar mesmo DN').ok).toBe(true);
-    expect(componentes(ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao')).toHaveLength(0);
+    expect(componentes(ctx).filter((c) => c.familyId === 'fam_eletroduto_reducao_real' || c.familyId === 'fam_eletroduto_reducao')).toHaveLength(0);
   });
 });

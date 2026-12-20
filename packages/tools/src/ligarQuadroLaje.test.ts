@@ -19,11 +19,16 @@ function montarCenaM54(comAbertura = false, famCaixa = 'fam_eletrica_caixa_4x4')
   store.exec({ type: 'upsertLevel', level: makeLevel({ id: 'lv_1', name: 'Superior', elevation: 3.0 }) });
   store.exec({ type: 'setNotaProjeto', chave: 'eletroduto.descontoLaje', valor: 250 }); // cotaM = 2.75 m
 
-  store.exec({ type: 'addComponent', component: comp('qd', 'fam_quadro_distribuicao_eletrico', 0, 2, 1.5) });
-  store.exec({ type: 'addComponent', component: comp('cx1', famCaixa, 6, 2, 0.4) });
-  store.exec({ type: 'addComponent', component: comp('tom1', 'fam_tomada_2p_t', 6, 2, 0.4, { caixaId: 'cx1' }) });
-  store.exec({ type: 'addComponent', component: comp('cx2', famCaixa, 6, 6, 0.4) });
-  store.exec({ type: 'addComponent', component: comp('tom2', 'fam_tomada_2p_t', 6, 6, 0.4, { caixaId: 'cx2' }) });
+  // Junção elet-hosp (hInst): a altura de instalação vem do parâmetro da família (o quadro usa o centro em 1,50 m; as caixas e
+  // tomadas ficam com a base em 0,40 m). A caixa antiga do catálogo não tem `hInst` e mantém a cota no próprio z.
+  store.exec({ type: 'addComponent', component: comp('qd', 'fam_quadro_distribuicao_eletrico', 0, 2, 0, { values: { hInst: 1500 } }) });
+  const caixaEm = (id: Id, x: number, y: number) => (famCaixa === 'fam_caixa_4x4'
+    ? comp(id, famCaixa, x, y, 0, { values: { hInst: 400 } })
+    : comp(id, famCaixa, x, y, 0.4));
+  store.exec({ type: 'addComponent', component: caixaEm('cx1', 6, 2) });
+  store.exec({ type: 'addComponent', component: comp('tom1', 'fam_tomada_2p_t', 6, 2, 0, { caixaId: 'cx1', values: { hInst: 400 } }) });
+  store.exec({ type: 'addComponent', component: caixaEm('cx2', 6, 6) });
+  store.exec({ type: 'addComponent', component: comp('tom2', 'fam_tomada_2p_t', 6, 6, 0, { caixaId: 'cx2', values: { hInst: 400 } }) });
 
   if (comAbertura) {
     const parede = makeWall({ id: 'w_div', typeId: 'wt_alv14', levelId: 'lv_0', a: { x: 3, y: 0 }, b: { x: 3, y: 8 } });
