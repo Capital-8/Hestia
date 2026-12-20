@@ -7,6 +7,7 @@ import { despachanteDeJuncao } from './resolveDespacho.ts';
 import { analyzeLevelTilt, projetoTemParedeInclinada, type Cunha, type LevelTiltAnalysis, type WallTiltJoin } from './wallTiltJoinLevel.ts';
 import { proprioDoNivel, quadrosDaInclinada } from './juncaoInclinadaParceiras.ts';
 import { resolveLevel } from './resolve.ts';
+import { fontesDoCortador } from './junctionIndex.ts';
 
 /**
  * Junção resolvida de um nível (decisão 0023 §3 e §10, P7b e P7c). Uma função única para planta, corte, 3D e
@@ -99,9 +100,38 @@ const levelCache = new Map<Id, { sig: string; value: JunctionLevel; tj: Readonly
 /** Esvazia o cache de junção por nível e conteúdo; ver `cachesDeConteudo.ts`. */
 export function esvaziarCacheDeJuncao(): void {
   levelCache.clear();
+  cacheConteudoJuncao.clear();
 }
 /** Atalho por snapshot imutável: evita reconstruir assinatura e cortadores quando o mesmo nível é consultado de novo. */
 const projectLevelCache = new WeakMap<Project, Map<Id, JunctionLevel>>();
+/** Atalho por nível por cima do despacho: um passo que não tocou paredes/pisos/lajes do nível reaproveita a junção. */
+const projectJunctionCache = new WeakMap<Project, Map<Id, JunctionLevel>>();
+const cacheConteudoJuncao = new Map<Id, { fontes: readonly unknown[]; valor: JunctionLevel }>();
+const estatisticasJuncaoCache = { calculos: 0, acertos: 0 };
+
+/** Contadores do cache de conteúdo da junção: cálculos efetivos e reaproveitamentos por fontes iguais. */
+export function estatisticasCacheJuncaoNivel(): { calculos: number; acertos: number } {
+  return { ...estatisticasJuncaoCache };
+}
+
+export function zerarEstatisticasCacheJuncaoNivel(): void {
+  estatisticasJuncaoCache.calculos = 0;
+  estatisticasJuncaoCache.acertos = 0;
+}
+
+function igualFonteJuncao(x: unknown, y: unknown): boolean {
+  if (Object.is(x, y)) return true;
+  if (Array.isArray(x) && Array.isArray(y)) {
+    if (x.length !== y.length) return false;
+    for (let i = 0; i < x.length; i++) if (!igualFonteJuncao(x[i], y[i])) return false;
+    return true;
+  }
+  return false;
+}
+
+function mesmasFontesJuncao(a: readonly unknown[], b: readonly unknown[]): boolean {
+  return igualFonteJuncao(a, b);
+}
 /** Conteúdo de cortadores compartilhado entre snapshots também compartilha a junção e sua assinatura. */
 const cutterSetResultCache = new WeakMap<LevelCutters, { value: JunctionLevel; tj: ReadonlyMap<Id, WallTiltJoin> | undefined }>();
 
@@ -148,9 +178,32 @@ export const projetoInteiroDaJuncao = new WeakMap<Project, Project>();
  * porque a faixa inclinada não se recorta por aproximação plana (quantitativos já integram).
  */
 export function junctionLevel(p: Project, levelId: Id): JunctionLevel {
+  let porNivel = projectJunctionCache.get(p);
+  if (porNivel) {
+    const guardada = porNivel.get(levelId);
+    if (guardada !== undefined) {
+      estatisticasJuncaoCache.acertos += 1;
+      return guardada;
+    }
+  } else {
+    porNivel = new Map();
+    projectJunctionCache.set(p, porNivel);
+  }
+  // Inclui os níveis: a cota de um nível vizinho muda o corte de pisos/lajes que alcançam este nível.
+  const fontes = [...fontesDoCortador(p, levelId), p.levels];
+  const hit = cacheConteudoJuncao.get(levelId);
+  if (hit && mesmasFontesJuncao(hit.fontes, fontes)) {
+    estatisticasJuncaoCache.acertos += 1;
+    porNivel.set(levelId, hit.valor);
+    return hit.valor;
+  }
+  estatisticasJuncaoCache.calculos += 1;
   // Fatia B do kernel Rust (0050, B5): o despachante devolve a junção do Rust, no mesmo tipo, ou cai neste TypeScript.
   const d = despachanteDeJuncao();
-  return d ? d(p, levelId, () => junctionLevelTs(p, levelId)) : junctionLevelTs(p, levelId);
+  const valor = d ? d(p, levelId, () => junctionLevelTs(p, levelId)) : junctionLevelTs(p, levelId);
+  cacheConteudoJuncao.set(levelId, { fontes, valor });
+  porNivel.set(levelId, valor);
+  return valor;
 }
 
 /** O motor TypeScript da junção, sem despacho (a referência do Rust e o retorno de qualquer falha do kernel). */

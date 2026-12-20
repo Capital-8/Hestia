@@ -16,16 +16,36 @@ export interface ResultadoLegendaPlacas {
   jaExistia: boolean;
 }
 
+const CACHE_NIVEIS_COM_PLACAS = new Map<string, { fontes: readonly unknown[]; valor: Array<{ levelId: Id; nome: string; quantidade: number }> }>();
+
+function mesmasFontesPlacas(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
 /** Níveis do projeto que têm placas de sinalização (uma legenda possível por nível), numa só passada pelos elementos. */
 export function niveisComPlacas(p: Project): Array<{ levelId: Id; nome: string; quantidade: number }> {
   const familias = p.componentFamilies;
   if (!familias || !Object.values(familias).some((f) => ehFamiliaPlacaDePlanta(f))) return [];
-  const porNivel = new Map<Id, number>();
-  for (const e of Object.values(p.elements)) {
-    if (e.kind !== 'component' || !ehFamiliaPlacaDePlanta(familias[e.familyId])) continue;
-    porNivel.set(e.levelId, (porNivel.get(e.levelId) ?? 0) + 1);
+  const fontes: unknown[] = [];
+  for (const k of Object.keys(p).sort()) {
+    if (k === 'elements' || k === 'name' || k === 'thumbnail' || k === 'nextOrder') continue;
+    fontes.push((p as unknown as Record<string, unknown>)[k]);
   }
-  return p.levels.filter((l) => porNivel.has(l.id)).map((l) => ({ levelId: l.id, nome: l.name, quantidade: porNivel.get(l.id)! }));
+  const placas: Array<{ id: Id; levelId: Id }> = [];
+  for (const id of Object.keys(p.elements)) {
+    const e = p.elements[id];
+    if (e?.kind === 'component' && ehFamiliaPlacaDePlanta(familias[e.familyId])) placas.push(e);
+  }
+  fontes.push(...placas);
+  const guardado = CACHE_NIVEIS_COM_PLACAS.get('*');
+  if (guardado && mesmasFontesPlacas(guardado.fontes, fontes)) return guardado.valor;
+  const porNivel = new Map<Id, number>();
+  for (const e of placas) porNivel.set(e.levelId, (porNivel.get(e.levelId) ?? 0) + 1);
+  const valor = p.levels.filter((l) => porNivel.has(l.id)).map((l) => ({ levelId: l.id, nome: l.name, quantidade: porNivel.get(l.id)! }));
+  CACHE_NIVEIS_COM_PLACAS.set('*', { fontes, valor });
+  return valor;
 }
 
 export const nomeDaPranchaNaLegenda = (s: Pick<Sheet, 'number' | 'name'>): string => [s.number, s.name].filter((x) => x !== '').join(' · ');

@@ -357,7 +357,13 @@ function useGradeVirtual(aberta: boolean, total: number, chave: string): {
   return { gradeRef, medida, aoRolar };
 }
 
+/** Paleta fechada: não assina o projeto nem monta a lista de itens. */
 export function PaletaMoveis(): ReactElement | null {
+  const aberta = usePaletaMoveis((s) => s.aberta);
+  return aberta ? <PaletaMoveisAberta /> : null;
+}
+
+function PaletaMoveisAberta(): ReactElement | null {
   const aberta = usePaletaMoveis((s) => s.aberta);
   const fechar = usePaletaMoveis((s) => s.fechar);
   const ativoId = useInsercaoBloco((s) => s.ativo?.familiaId ?? null);

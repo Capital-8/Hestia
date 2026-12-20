@@ -14,13 +14,17 @@ import './preventivo.css';
  * colocação na prancha como tabela MEP (`mepTable: incendio`). O número de cada linha é o mesmo da chamada na planta
  * e das placas. Todos os controles são os do kit.
  */
+/** Janela fechada: não assina o projeto nem calcula o quantitativo. */
 export function QuantitativoPreventivo(): ReactElement | null {
   const aberto = usePreventivoUi((s) => s.quantitativoAberto);
+  return aberto ? <QuantitativoPreventivoAberto /> : null;
+}
+
+function QuantitativoPreventivoAberto(): ReactElement {
   const project = useProject();
   const { t, lang } = useT();
   const [mensagem, setMensagem] = useState<string | null>(null);
   const linhas = useMemo(() => linhasDoPreventivo(project, lang), [project, lang]);
-  if (!aberto) return null;
   const fechar = (): void => { fecharQuantitativoPreventivo(); };
   const exportar = (): void => {
     const nome = `${(project.name || 'projeto').replace(/[^\w-]+/g, '_')}-preventivo.csv`;

@@ -1,4 +1,4 @@
-import { listaPecasCsv, orcamentoDoProjeto } from '@hestia/engine';
+import { listaPecasCsv } from '@hestia/engine';
 import { CATALOGO_PADRAO, type Id } from '@hestia/model';
 import { create } from 'zustand';
 import { useMemo, useState, type ReactElement } from 'react';
@@ -18,7 +18,7 @@ import {
   quantidadeDoEscopo,
   type AjustesPorChapa,
 } from './familia/familiaPlanoChapa.ts';
-import { ferragensParaTabela, mostraSemComponentes, nivelOptions, nomeArquivoOrcamento, rotuloNivel } from './orcamentoProjeto.ts';
+import { ferragensParaTabela, mostraSemComponentes, nivelOptions, nomeArquivoOrcamento, orcamentoDoProjetoMemo, rotuloNivel } from './orcamentoProjeto.ts';
 import { csvInstalacoes, linhasInstalacoes, textoMedidaInstalacao, type LinhaInstalacao, type RotulosInstalacao } from './orcamentoMep.ts';
 import './familia/familia.css';
 import './familia/familiaLista.css';
@@ -64,7 +64,7 @@ function baixarArquivo(nome: string, conteudo: string, tipo: string): void {
   setTimeout(() => URL.revokeObjectURL(url), 0);
 }
 
-function AbaResumo({ orcamento }: { orcamento: ReturnType<typeof orcamentoDoProjeto> }): ReactElement {
+function AbaResumo({ orcamento }: { orcamento: ReturnType<typeof orcamentoDoProjetoMemo> }): ReactElement {
   const { t } = useT();
   const totalUnidades = orcamento.moveis.reduce((s, m) => s + m.quantidade, 0);
   const linhasCusto: ReadonlyArray<{ rotulo: keyof Dict; valor: number; total?: boolean }> = [
@@ -130,7 +130,7 @@ function AbaResumo({ orcamento }: { orcamento: ReturnType<typeof orcamentoDoProj
   );
 }
 
-function AbaFerragens({ orcamento }: { orcamento: ReturnType<typeof orcamentoDoProjeto> }): ReactElement {
+function AbaFerragens({ orcamento }: { orcamento: ReturnType<typeof orcamentoDoProjetoMemo> }): ReactElement {
   const { t } = useT();
   if (orcamento.ferragens.length === 0) return <p className="fam-hint">{t('mov_orc_sem_ferragens')}</p>;
   return (
@@ -179,9 +179,14 @@ function AbaInstalacoes({ linhas, rotulos }: { linhas: readonly LinhaInstalacao[
   );
 }
 
+/** Janela fechada: não assina o projeto nem calcula o orçamento. */
 export function OrcamentoProjeto(): ReactElement | null {
-  const { t } = useT();
   const aberta = useOrcamento((s) => s.aberta);
+  return aberta ? <OrcamentoProjetoAberto /> : null;
+}
+
+function OrcamentoProjetoAberto(): ReactElement {
+  const { t } = useT();
   const fechar = useOrcamento((s) => s.fechar);
   const p = useProject();
   const materiais = useMateriaisFamilia().lista;
@@ -192,7 +197,7 @@ export function OrcamentoProjeto(): ReactElement | null {
   const [todasUnidades, setTodasUnidades] = useState(false);
   const [ajustesChapa, setAjustesChapa] = useState<AjustesPorChapa>({});
   const nivelAtual = nivelOptions(p).some((o) => o.id === nivelId) ? nivelId : null;
-  const orcamento = useMemo(() => orcamentoDoProjeto(p, { nivel: nivelAtual ?? undefined }), [p, nivelAtual]);
+  const orcamento = useMemo(() => orcamentoDoProjetoMemo(p, nivelAtual), [p, nivelAtual]);
   const catalogo = p.catalog ?? CATALOGO_PADRAO;
   const escopo = escopoValido(orcamento, escopoEscolhido);
   const unidadesDoEscopo = quantidadeDoEscopo(orcamento, escopo);
@@ -221,8 +226,6 @@ export function OrcamentoProjeto(): ReactElement | null {
   };
   /* Projeto só com instalações (sem móveis) também mostra as abas: a seção MEP não depende de marcenaria. */
   const semComponentes = mostraSemComponentes(orcamento) && linhasMep.length === 0;
-
-  if (!aberta) return null;
 
   const copiarCsv = async (): Promise<void> => {
     try {

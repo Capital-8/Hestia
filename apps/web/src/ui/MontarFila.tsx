@@ -258,13 +258,17 @@ function Conteudo({ p, parede, levelId }: { p: Project; parede: Wall; levelId: I
   );
 }
 
+/** Diálogo fechado: não assina o projeto nem procura a parede da seleção. */
 export function MontarFila(): ReactElement | null {
   const aberta = useMontarFila((s) => s.aberta);
+  return aberta ? <MontarFilaAberta /> : null;
+}
+
+function MontarFilaAberta(): ReactElement {
   const fechar = useMontarFila((s) => s.fechar);
   const p = useProject();
   const selection = useUi((s) => s.selection);
   const levelId = useUi((s) => s.levelId);
-  if (!aberta) return null;
   const parede = paredeSelecionada(p, selection, levelId);
   if (!parede) return <SemParede fechar={fechar} />;
   return <Conteudo key={parede.id} p={p} parede={parede} levelId={levelId} />;
