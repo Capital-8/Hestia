@@ -169,7 +169,7 @@ macro_rules! ensure_atmosphere_link {
 #[must_use]
 const fn preview_stationary_ddgi_budget(light_count: usize) -> (u32, u32) {
     if light_count > 12 {
-        (64, 64)
+        (32, 64)
     } else {
         (128, 64)
     }
@@ -9678,6 +9678,6 @@ mod casa_vitrine_v4_tests {
     fn orcamento_ddgi_da_previa_parada_limita_rajada_em_cenas_com_muitas_luzes() {
         assert_eq!(preview_stationary_ddgi_budget(0), (128, 64));
         assert_eq!(preview_stationary_ddgi_budget(12), (128, 64));
-        assert_eq!(preview_stationary_ddgi_budget(120), (64, 64));
+        assert_eq!(preview_stationary_ddgi_budget(120), (32, 64));
     }
 }
