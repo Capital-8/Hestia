@@ -1503,68 +1503,94 @@ export class ModelScene {
    */
   exportarVetores(): VetoresDaCena {
     this.model.updateMatrixWorld(true);
-    const tri: number[] = [];
-    const arestas: number[] = [];
     const box = new THREE.Box3();
     const v = new THREE.Vector3();
-    const ponto = (m: THREE.Matrix4, x: number, y: number, z: number): void => {
-      v.set(x, y, z).applyMatrix4(m);
-      box.expandByPoint(v);
+    const m = new THREE.Matrix4();
+    const combinada = new THREE.Matrix4();
+    const objetos: Array<THREE.LineSegments | THREE.Mesh> = [];
+    let nTri = 0;
+    let nPontosAresta = 0;
+    const arestasDesenhadas = (o: THREE.LineSegments, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute): { inicio: number; fim: number } => {
+      // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
+      const dr = o.geometry.drawRange;
+      const fim = Number.isFinite(dr.count) ? Math.min(pos.count, dr.start + dr.count) : pos.count;
+      const inicio = Math.max(0, dr.start);
+      return { inicio: Number.isFinite(inicio) ? inicio : 0, fim: Number.isFinite(fim) ? fim : 0 };
     };
     this.model.traverse((o) => {
       if (!this.visivelNaCena(o)) return;
       if (o instanceof THREE.LineSegments) {
-        // Arestas: pares de pontos (cada dois formam um segmento), já no mundo pela matriz do objeto.
         const pos = o.geometry.getAttribute('position');
         if (!pos) return;
-        // O lote de linhas da GPU guarda capacidade sobrando depois de uma troca: só vale o `drawRange`.
-        const desenhados = Number.isFinite(o.geometry.drawRange.count) ? Math.min(pos.count, o.geometry.drawRange.start + o.geometry.drawRange.count) : pos.count;
-        for (let i = Math.max(0, o.geometry.drawRange.start); i < desenhados; i++) {
-          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-          arestas.push(v.x, v.y, v.z);
-          box.expandByPoint(v);
-        }
+        const { inicio, fim } = arestasDesenhadas(o, pos);
+        if (fim > inicio) nPontosAresta += fim - inicio;
+        objetos.push(o);
         return;
       }
       if (!(o instanceof THREE.Mesh)) return;
       const pos = o.geometry.getAttribute('position');
       if (!pos || pos.count === 0) return;
       const indice = o.geometry.index;
-      const matrizes: THREE.Matrix4[] = [];
-      if (o instanceof THREE.InstancedMesh) {
-        // Instanciada: a matriz do objeto compõe com a de cada instância (paredes e esquadrias em caixas).
-        const m = new THREE.Matrix4();
-        for (let i = 0; i < o.count; i++) {
-          o.getMatrixAt(i, m);
-          matrizes.push(new THREE.Matrix4().multiplyMatrices(o.matrixWorld, m));
-        }
-      } else {
-        matrizes.push(o.matrixWorld);
-      }
-      // Só vale o `drawRange`: o lote da GPU guarda índices de reserva (degenerados) depois de uma troca.
       const dr = o.geometry.drawRange;
       const total = indice ? indice.count : pos.count;
       const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
       const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
-      for (const m of matrizes) {
-        for (let i = inicio; i + 2 < contar; i += 3) {
-          for (let k = 0; k < 3; k++) {
-            const n = indice ? indice.getX(i + k) : i + k;
-            ponto(m, pos.getX(n), pos.getY(n), pos.getZ(n));
-            v.fromBufferAttribute(pos, n).applyMatrix4(m);
-            tri.push(v.x, v.y, v.z);
-          }
+      const tris = contar - inicio >= 3 ? Math.floor((contar - inicio) / 3) : 0;
+      if (tris > 0) nTri += tris * (o instanceof THREE.InstancedMesh ? o.count : 1);
+      objetos.push(o);
+    });
+    const trianglePositions = new Float32Array(nTri * 9);
+    const triangleIndices = new Uint32Array(nTri * 3);
+    for (let i = 0; i < triangleIndices.length; i++) triangleIndices[i] = i;
+    const edges = new Float32Array(nPontosAresta * 3);
+    let pTri = 0;
+    let pEdge = 0;
+    const emitirMalha = (o: THREE.Mesh, pos: THREE.BufferAttribute | THREE.InterleavedBufferAttribute, indice: THREE.BufferAttribute | THREE.InterleavedBufferAttribute | null, matriz: THREE.Matrix4): void => {
+      const dr = o.geometry.drawRange;
+      const total = indice ? indice.count : pos.count;
+      const inicio = Number.isFinite(dr.start) ? Math.max(0, dr.start) : 0;
+      const contar = Number.isFinite(dr.count) ? Math.min(total, inicio + dr.count) : total;
+      for (let i = inicio; i + 2 < contar; i += 3) {
+        for (let k = 0; k < 3; k++) {
+          const n = indice ? indice.getX(i + k) : i + k;
+          v.fromBufferAttribute(pos, n).applyMatrix4(matriz);
+          trianglePositions[pTri++] = v.x;
+          trianglePositions[pTri++] = v.y;
+          trianglePositions[pTri++] = v.z;
+          box.expandByPoint(v);
         }
       }
-    });
-    const triangleIndices = new Uint32Array(tri.length / 3);
-    for (let i = 0; i < triangleIndices.length; i++) triangleIndices[i] = i;
-    return {
-      trianglePositions: Float32Array.from(tri),
-      triangleIndices,
-      edges: Float32Array.from(arestas),
-      box,
     };
+    for (const o of objetos) {
+      if (!this.visivelNaCena(o)) continue;
+      if (o instanceof THREE.LineSegments) {
+        const pos = o.geometry.getAttribute('position');
+        if (!pos) continue;
+        const { inicio, fim } = arestasDesenhadas(o, pos);
+        for (let i = inicio; i < fim; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          edges[pEdge++] = v.x;
+          edges[pEdge++] = v.y;
+          edges[pEdge++] = v.z;
+          box.expandByPoint(v);
+        }
+        continue;
+      }
+      const pos = o.geometry.getAttribute('position');
+      if (!pos || pos.count === 0) continue;
+      const indice = o.geometry.index;
+      if (o instanceof THREE.InstancedMesh) {
+        // Instanciada: a matriz do objeto compõe com a de cada instância (paredes e esquadrias em caixas).
+        for (let i = 0; i < o.count; i++) {
+          o.getMatrixAt(i, m);
+          combinada.multiplyMatrices(o.matrixWorld, m);
+          emitirMalha(o, pos, indice, combinada);
+        }
+      } else {
+        emitirMalha(o, pos, indice, o.matrixWorld);
+      }
+    }
+    return { trianglePositions, triangleIndices, edges, box };
   }
 
   /** O objeto e todos os seus ancestrais até o modelo estão visíveis? (o que a GPU desenharia) */

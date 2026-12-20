@@ -1,4 +1,12 @@
-import { malhaDoComponente, malhaDosCorpos, resolverComponente, type Malha, type ResolucaoFamilia } from '@hestia/engine';
+import {
+  malhaDoComponente,
+  malhaDosCorpos,
+  malhaDasPecas,
+  recortarMalhaPorVazios,
+  resolverComponente,
+  type Malha,
+  type ResolucaoFamilia,
+} from '@hestia/engine';
 import {
   ACABAMENTOS_MOVEIS,
   categoriaDoElemento,
@@ -18,24 +26,21 @@ import {
   resolverMaterialVisualCorpo,
   resolverMaterialVisualPeca,
   type FacePeca,
+  type GraphicsCategory,
   type Id,
   type Material,
   type Project,
 } from '@hestia/model';
-import { corpoVisivel3d, malhaDoCorpoNoMundo } from '../familia/corposVisual.ts';
+import { corpoVisivel3d } from '../familia/corposVisual.ts';
 import { pecaVisivel } from '../familia/logica.ts';
-import { batchOf, ofElement, type SolidBatch } from './solids.ts';
+import type { ElementRange, LoteSolido } from './solids.ts';
 
+/* eslint-disable max-lines -- geometria compacta, malha base compartilhada e cache LRU de componentes num módulo só. */
 /*
- * Componentes (móveis) na vista 3D do projeto (ADR 0049). FICHA E8-render: implementar as funções abaixo e integrá-las à cena e à planta.
- * Testes em `componentSolids.test.ts`. Modelo a seguir: `genericSolids.ts` (mesmo formato de `SolidBatch`, mesmo picking por elemento).
+ * Componentes (móveis) na vista 3D do projeto (ADR 0049): geometria compacta (Float32Array/Uint32Array), malha base
+ * compartilhada entre instâncias da mesma família/tipo/valores e cache por componente limitado por bytes (LRU).
  */
 
-/**
- * Ids dos materiais de tela dos componentes (5 bases por papel + catálogo de acabamentos de marcenaria/pedra/metal/vidro/
- * tecido + instalações). 0.2.9: todos vêm do catálogo ÚNICO, com a mesma textura/escala/veio/rugosidade do editor e do
- * render.
- */
 export const MATERIAIS_DE_COMPONENTE: Readonly<Record<Id, Material>> = {
   ...Object.fromEntries(ACABAMENTOS_MOVEIS.map((a) => [a.id, materialDoAcabamento(a)])),
   ...Object.fromEntries(MATERIAIS_INSTALACOES.map((m) => [m.id, materialDaInstalacao(m)])),
@@ -44,190 +49,471 @@ export const MATERIAIS_DE_COMPONENTE: Readonly<Record<Id, Material>> = {
   ),
 };
 
-/** Material do corpo no projeto (fichas K1 e K2): material do projeto, id do catálogo, apelido `mat_*` ou cinza neutro; nunca mais a madeira fixa. */
+/** Lote de componentes: mesmos campos de `LoteSolido`, com buffers compactos e normais sempre presentes. */
+export interface LoteDeComponente extends LoteSolido {
+  positions: Float32Array;
+  normals: Float32Array;
+  indices: Uint32Array;
+  uvs?: Float32Array;
+  ids: ElementRange[];
+}
+
+/** Material do corpo no projeto (fichas K1 e K2): material do projeto, id do catálogo, apelido `mat_*` ou cinza neutro. */
 const materialDoCorpo = (p: Project, material: string | null): Id => resolverMaterialVisualCorpo(material, p.materials, (id) => MAPA_ACABAMENTOS[id] !== undefined);
 
-/** Malha local dos corpos sólidos por resolução (família, tipo e valores): `res` muda quando algum deles muda, então o cache se invalida sozinho. */
-const MALHA_LOCAL_CORPOS = new WeakMap<ResolucaoFamilia, Malha>();
+/** Teto padrão do cache de componentes, em bytes (registros e malhas base/layouts). */
+export const TETO_CACHE_COMPONENTES_BYTES = 16 * 2 ** 20;
+/** Custo estimado de um registro por componente (matriz Float64Array(16) + metadados). */
+export const CUSTO_REGISTRO_COMPONENTE_BYTES = 256;
 
-/** Malha dos corpos da instância no mundo (`matrizDoComponente` + elevação do nível), ou `null` sem corpos sólidos. */
-function malhaDeCorposNoMundo(p: Project, c: Component, res: ResolucaoFamilia): Malha | null {
-  const corpos = res.corpos ?? [];
-  if (corpos.length === 0) return null;
-  let local = MALHA_LOCAL_CORPOS.get(res);
-  if (!local) {
-    local = malhaDosCorpos(corpos).solidas;
-    MALHA_LOCAL_CORPOS.set(res, local);
+const FACES: readonly FacePeca[] = ['frente', 'fundo', 'topo', 'base', 'esq', 'dir'];
+
+type VetorPreciso = Float32Array | Float64Array;
+
+interface MalhasBase {
+  pecaPos: VetorPreciso;
+  pecaNor: VetorPreciso;
+  pecaUv?: VetorPreciso;
+  pecaIdx: Uint32Array;
+  pecaPeca: Uint32Array;
+  pecaFace: Uint8Array;
+  pecaTemUv: boolean;
+  corpoPos?: VetorPreciso;
+  corpoNor?: VetorPreciso;
+  corpoIdx?: Uint32Array;
+  corpoPeca?: Uint32Array;
+  layouts: WeakMap<Project['materials'], Map<string, Layout>>;
+  bytesBase: number;
+  bytesLayouts: number;
+  ordem: number;
+}
+
+interface GrupoLayout {
+  materialId: Id;
+  pieceTris: Uint32Array;
+  bodyTris: Uint32Array;
+}
+
+interface Layout {
+  grupos: GrupoLayout[];
+  bytes: number;
+}
+
+interface RegistroComponente {
+  componente: Component;
+  res: ResolucaoFamilia;
+  cota: number;
+  materiais: Project['materials'];
+  familias: unknown;
+  disciplinas: unknown;
+  cat: string;
+  base: MalhasBase;
+  layout: Layout;
+  matriz: Float64Array;
+  inverte: boolean;
+  ordem: number;
+}
+
+const CACHE_BASES = new Map<ResolucaoFamilia, MalhasBase>();
+const CACHE_REGISTROS = new Map<Id, RegistroComponente>();
+let totalBytes = 0;
+let tetoBytes = TETO_CACHE_COMPONENTES_BYTES;
+let relogio = 0;
+/** Bases em uso pela montagem corrente: não são descartadas no meio do mesmo nível. */
+let basesFixadas: Set<MalhasBase> | null = null;
+
+function removerRegistro(id: Id): void {
+  if (!CACHE_REGISTROS.delete(id)) return;
+  totalBytes -= CUSTO_REGISTRO_COMPONENTE_BYTES;
+}
+
+function removerBase(base: MalhasBase): void {
+  for (const [res, b] of CACHE_BASES) {
+    if (b !== base) continue;
+    CACHE_BASES.delete(res);
+    totalBytes -= base.bytesBase + base.bytesLayouts;
+    for (const [id, r] of [...CACHE_REGISTROS]) if (r.base === base) removerRegistro(id);
+    return;
   }
-  return malhaDoCorpoNoMundo(local, matrizDoComponente(c), levelElevation(p, c.levelId));
+}
+
+/** Descarta o menos usado (base ou registro) até caber no teto. Bases fixadas pela montagem atual ficam. */
+function enforcarTeto(): void {
+  while (totalBytes > tetoBytes) {
+    let menor = Infinity;
+    let alvoBase: MalhasBase | null = null;
+    let alvoRegistro: Id | null = null;
+    for (const b of CACHE_BASES.values()) {
+      if (basesFixadas?.has(b)) continue;
+      if (b.ordem < menor) { menor = b.ordem; alvoBase = b; alvoRegistro = null; }
+    }
+    for (const [id, r] of CACHE_REGISTROS) {
+      if (r.ordem < menor) { menor = r.ordem; alvoBase = null; alvoRegistro = id; }
+    }
+    if (alvoBase) removerBase(alvoBase);
+    else if (alvoRegistro !== null) removerRegistro(alvoRegistro);
+    else break;
+  }
+}
+
+function converterMalha(m: Malha): { pos: VetorPreciso; nor: VetorPreciso; idx: Uint32Array; peca: Uint32Array; uv?: VetorPreciso; bytes: number } {
+  const compacto = m.indices.length / 3 > LIMITE_TRIANGULOS_PRECISAO_DUPLA;
+  const pos = compacto ? Float32Array.from(m.positions) : Float64Array.from(m.positions);
+  const nor = compacto ? Float32Array.from(m.normals) : Float64Array.from(m.normals);
+  const idx = Uint32Array.from(m.indices);
+  const peca = Uint32Array.from(m.pecaDoTriangulo);
+  const uvValido = m.uvs !== undefined && m.uvs.length === (m.positions.length / 3) * 2;
+  const uv = uvValido ? (compacto ? Float32Array.from(m.uvs!) : Float64Array.from(m.uvs!)) : undefined;
+  return { pos, nor, idx, peca, ...(uv ? { uv } : {}), bytes: pos.byteLength + nor.byteLength + idx.byteLength + peca.byteLength + (uv?.byteLength ?? 0) };
+}
+
+function criarBase(res: ResolucaoFamilia): MalhasBase {
+  const bruta = malhaDasPecas(res.pecas);
+  const temVazio = res.corpos !== undefined && res.corpos.some((x) => x.vazio);
+  const local = temVazio ? recortarMalhaPorVazios(bruta.solidas, res.corpos!) : bruta.solidas;
+  const p = converterMalha(local);
+  const pecaFace = new Uint8Array(p.peca.length);
+  if (local.faceDoTriangulo) {
+    for (let t = 0; t < pecaFace.length; t++) {
+      const f = local.faceDoTriangulo[t];
+      const i = f === undefined ? -1 : FACES.indexOf(f);
+      pecaFace[t] = i < 0 ? 0 : i + 1;
+    }
+  }
+  let bytesBase = p.bytes + pecaFace.byteLength;
+  let corpoPos: VetorPreciso | undefined;
+  let corpoNor: VetorPreciso | undefined;
+  let corpoIdx: Uint32Array | undefined;
+  let corpoPeca: Uint32Array | undefined;
+  const corpos = res.corpos ?? [];
+  if (corpos.length > 0) {
+    const c = converterMalha(malhaDosCorpos(corpos).solidas);
+    corpoPos = c.pos;
+    corpoNor = c.nor;
+    corpoIdx = c.idx;
+    corpoPeca = c.peca;
+    bytesBase += c.bytes;
+  }
+  const base: MalhasBase = {
+    pecaPos: p.pos,
+    pecaNor: p.nor,
+    ...(p.uv ? { pecaUv: p.uv } : {}),
+    pecaIdx: p.idx,
+    pecaPeca: p.peca,
+    pecaFace,
+    pecaTemUv: p.uv !== undefined,
+    ...(corpoPos ? { corpoPos, corpoNor, corpoIdx, corpoPeca } : {}),
+    layouts: new WeakMap(),
+    bytesBase,
+    bytesLayouts: 0,
+    ordem: ++relogio,
+  };
+  CACHE_BASES.set(res, base);
+  return base;
+}
+
+function obterBase(res: ResolucaoFamilia): MalhasBase {
+  let base = CACHE_BASES.get(res);
+  if (base) {
+    CACHE_BASES.delete(res);
+    CACHE_BASES.set(res, base);
+    base.ordem = ++relogio;
+    return base;
+  }
+  base = criarBase(res);
+  totalBytes += base.bytesBase;
+  basesFixadas?.add(base);
+  enforcarTeto();
+  return base;
+}
+
+function montarLayout(base: MalhasBase, res: ResolucaoFamilia, p: Project, c: Component, ocultarPecas: boolean): Layout {
+  const porMaterial = new Map<Id, { piece: number[]; body: number[] }>();
+  const grupoDe = (id: Id): { piece: number[]; body: number[] } => {
+    let g = porMaterial.get(id);
+    if (!g) { g = { piece: [], body: [] }; porMaterial.set(id, g); }
+    return g;
+  };
+  const faceMemo = new Map<string, Id>();
+  const materialDaFace = (indicePeca: number, peca: ResolucaoFamilia['pecas'][number], face: FacePeca | undefined): Id => {
+    const chave = `${indicePeca}|${face ?? ''}`;
+    const guardado = faceMemo.get(chave);
+    if (guardado !== undefined) return guardado;
+    const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
+    const baseId = explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)
+      ? explicito
+      : resolverMaterialVisualPeca(c, peca.papel, explicito);
+    const mapa = normalizarMapeamentoPeca(peca.mapeamento);
+    const resolvido = mapa === undefined ? baseId : idComMapeamento(baseId, mapa);
+    faceMemo.set(chave, resolvido);
+    return resolvido;
+  };
+  if (!ocultarPecas) {
+    for (let t = 0; t < base.pecaPeca.length; t++) {
+      const indicePeca = base.pecaPeca[t]!;
+      const peca = res.pecas[indicePeca];
+      if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
+      const code = base.pecaFace[t]!;
+      const face = code === 0 ? undefined : FACES[code - 1];
+      grupoDe(materialDaFace(indicePeca, peca, face)).piece.push(t);
+    }
+  }
+  if (base.corpoPeca) {
+    const materialDoCorpoMemo = new Map<number, Id | null>();
+    for (let t = 0; t < base.corpoPeca.length; t++) {
+      const indiceDoCorpo = base.corpoPeca[t]!;
+      let materialId = materialDoCorpoMemo.get(indiceDoCorpo);
+      if (materialId === undefined) {
+        const corpo = res.corpos?.[indiceDoCorpo];
+        materialId =
+          !corpo || !corpoVisivel3d(corpo, 'fino')
+            ? null
+            : corpo.variarVeio !== undefined
+              ? idComVeio(materialDoCorpo(p, corpo.material), corpo.variarVeio, corpo.indice)
+              : materialDoCorpo(p, corpo.material);
+        materialDoCorpoMemo.set(indiceDoCorpo, materialId);
+      }
+      if (materialId !== null) grupoDe(materialId).body.push(t);
+    }
+  }
+  const grupos: GrupoLayout[] = [];
+  let bytes = 0;
+  for (const [materialId, t] of porMaterial) {
+    const pieceTris = Uint32Array.from(t.piece);
+    const bodyTris = Uint32Array.from(t.body);
+    bytes += pieceTris.byteLength + bodyTris.byteLength + 48;
+    grupos.push({ materialId, pieceTris, bodyTris });
+  }
+  return { grupos, bytes };
+}
+
+function obterLayout(base: MalhasBase, res: ResolucaoFamilia, p: Project, c: Component): Layout {
+  const fam = familiaDoComponente(p, c);
+  const ocultarPecas =
+    fam?.corposSubstituemPecas3d === true &&
+    (res.corpos ?? []).some((x) => !x.vazio && corpoVisivel3d(x, 'fino'));
+  const valores = c.values;
+  const chave = JSON.stringify([valores?.acabCorpo ?? null, valores?.acabPorta ?? null, valores?.acabTampo ?? null, ocultarPecas]);
+  let porMateriais = base.layouts.get(p.materials);
+  if (!porMateriais) { porMateriais = new Map(); base.layouts.set(p.materials, porMateriais); }
+  const guardado = porMateriais.get(chave);
+  if (guardado) return guardado;
+  const layout = montarLayout(base, res, p, c, ocultarPecas);
+  porMateriais.set(chave, layout);
+  base.bytesLayouts += layout.bytes;
+  totalBytes += layout.bytes;
+  enforcarTeto();
+  return layout;
+}
+
+function obterRegistro(p: Project, c: Component, res: ResolucaoFamilia, cat: string): RegistroComponente {
+  const cota = levelElevation(p, c.levelId);
+  const guardado = CACHE_REGISTROS.get(c.id);
+  if (
+    guardado &&
+    guardado.componente === c &&
+    guardado.res === res &&
+    guardado.cota === cota &&
+    guardado.materiais === p.materials &&
+    guardado.familias === p.componentFamilies &&
+    guardado.disciplinas === p.disciplines &&
+    guardado.cat === cat
+  ) {
+    CACHE_REGISTROS.delete(c.id);
+    CACHE_REGISTROS.set(c.id, guardado);
+    guardado.ordem = ++relogio;
+    basesFixadas?.add(guardado.base);
+    return guardado;
+  }
+  // Mesma chamada da cena de antes: a malha da instância só é refeita quando o componente (ou o nível/materiais) muda.
+  malhaDoComponente(p, c, res);
+  const base = obterBase(res);
+  basesFixadas?.add(base);
+  const layout = obterLayout(base, res, p, c);
+  if (guardado) removerRegistro(c.id);
+  const matriz = Float64Array.from(matrizDoComponente({ ...c, z: cota + c.z }));
+  const registro: RegistroComponente = {
+    componente: c,
+    res,
+    cota,
+    materiais: p.materials,
+    familias: p.componentFamilies,
+    disciplinas: p.disciplines,
+    cat,
+    base,
+    layout,
+    matriz,
+    inverte: c.mirrored,
+    ordem: ++relogio,
+  };
+  CACHE_REGISTROS.set(c.id, registro);
+  totalBytes += CUSTO_REGISTRO_COMPONENTE_BYTES;
+  enforcarTeto();
+  return registro;
+}
+
+interface LoteAcumulado {
+  materialId: Id;
+  category: GraphicsCategory;
+  ids: ElementRange[];
+  nV: number;
+  comUv: boolean | null;
 }
 
 /**
- * Sólidos dos componentes do nível `levelId`, em lotes por categoria e material (`SolidBatch`). A categoria vem de
- * `categoriaDoElemento` (adendos 1 e 2 do ADR 0060): arquitetura/estrutura = `component`, hidrossanitário =
- * `plumbingFixture`, elétrico = `electricalFixture`, HVAC = `mechanicalEquipment`; assim "Ocultar categoria" atinge só os
- * componentes daquela disciplina. Para cada elemento `component` do nível: `malhaDoComponente(p, c)` de `@hestia/engine`
- * (só `solidas`; peças vazias não aparecem no projeto) e, para cada peça, `resolverMaterialVisualPeca(c, peca.papel,
- * peca.material ?? undefined)` resolve o acabamento visual (overrides da instância `acabCorpo`/`acabPorta`/`acabTampo`,
- * material especial ou padrão por papel). Os triângulos de cada elemento ficam numa faixa de `indices` registrada com o id
- * do elemento (como `ofElement` faz em `genericSolids.ts`), para o picking e o realce funcionarem. Lotes ordenados por
- * categoria e material; sem componente, `[]`. Componentes de família ausente ou sem peça não geram nada. Elementos ocultos
- * NÃO são tratados aqui (a cena já filtra).
+ * Acima deste total de triângulos o lote usa Float32Array (compacto, a precisão que a GPU consome); lotes minúsculos
+ * mantêm Float64Array para não perder precisão em conferências numéricas de peça isolada.
  */
-export function buildComponentSolids(p: Project, levelId: Id): SolidBatch[] {
-  const batches = new Map<string, SolidBatch>();
-  for (const c of Object.values(p.elements)) {
-    if (!isComponent(c) || c.levelId !== levelId) continue;
-    const cat = categoriaDoElemento(c, p);
-    if (!cat) continue;
-    const res = resolverComponente(p, c);
-    const contribuicao = contribuicaoDoComponente(p, c, res, cat);
-    for (const grupo of contribuicao.grupos) {
-      const batch = batchOf(batches, grupo.materialId, cat);
-      ofElement(batch, c.id, () => {
-        for (const trecho of grupo.trechos) acrescentarTrecho(batch, trecho);
+const LIMITE_TRIANGULOS_PRECISAO_DUPLA = 200;
+
+interface LotePronto {
+  materialId: Id;
+  category: GraphicsCategory;
+  ids: ElementRange[];
+  positions: VetorPreciso;
+  normals: VetorPreciso;
+  indices: Uint32Array;
+  uvs?: VetorPreciso;
+  cursor: number;
+}
+
+function primeiroTemUv(base: MalhasBase, grupo: GrupoLayout): boolean {
+  return grupo.pieceTris.length > 0 ? base.pecaTemUv : false;
+}
+
+function escreverFonte(
+  lote: LotePronto,
+  base: MalhasBase,
+  tris: Uint32Array,
+  corpo: boolean,
+  m: Float64Array,
+  inverte: boolean,
+): void {
+  const pos = corpo ? base.corpoPos! : base.pecaPos;
+  const nor = corpo ? base.corpoNor! : base.pecaNor;
+  const idx = corpo ? base.corpoIdx! : base.pecaIdx;
+  const uv = !corpo && lote.uvs !== undefined ? base.pecaUv : undefined;
+  const m0 = m[0]!, m1 = m[1]!, m2 = m[2]!, m4 = m[4]!, m5 = m[5]!, m6 = m[6]!, m8 = m[8]!, m9 = m[9]!, m10 = m[10]!, m12 = m[12]!, m13 = m[13]!, m14 = m[14]!;
+  let v = lote.cursor;
+  const destPos = lote.positions, destNor = lote.normals, destUv = lote.uvs;
+  for (let q = 0; q < tris.length; q++) {
+    const tri = tris[q]!;
+    for (let k = 0; k < 3; k++) {
+      const kk = inverte ? (k === 0 ? 1 : k === 1 ? 0 : 2) : k;
+      const i = idx[tri * 3 + kk]!;
+      const x = pos[i * 3]!, y = pos[i * 3 + 1]!, z = pos[i * 3 + 2]!;
+      destPos[v * 3] = m0 * x + m4 * y + m8 * z + m12;
+      destPos[v * 3 + 1] = m1 * x + m5 * y + m9 * z + m13;
+      destPos[v * 3 + 2] = m2 * x + m6 * y + m10 * z + m14;
+      const nx = nor[i * 3]!, ny = nor[i * 3 + 1]!, nz = nor[i * 3 + 2]!;
+      destNor[v * 3] = m0 * nx + m4 * ny + m8 * nz;
+      destNor[v * 3 + 1] = m1 * nx + m5 * ny + m9 * nz;
+      destNor[v * 3 + 2] = m2 * nx + m6 * ny + m10 * nz;
+      if (uv && destUv) {
+        destUv[v * 2] = uv[i * 2] ?? 0;
+        destUv[v * 2 + 1] = uv[i * 2 + 1] ?? 0;
+      }
+      v++;
+    }
+  }
+  lote.cursor = v;
+}
+
+export function buildComponentSolids(p: Project, levelId: Id): LoteDeComponente[] {
+  const anterior = basesFixadas;
+  basesFixadas = new Set();
+  try {
+    const registros: Array<{ id: Id; registro: RegistroComponente }> = [];
+    const acumulados = new Map<string, LoteAcumulado>();
+    for (const c of Object.values(p.elements)) {
+      if (!isComponent(c) || c.levelId !== levelId) continue;
+      const cat = categoriaDoElemento(c, p);
+      if (!cat) continue;
+      const res = resolverComponente(p, c);
+      const registro = obterRegistro(p, c, res, cat);
+      registros.push({ id: c.id, registro });
+      for (const grupo of registro.layout.grupos) {
+        const chave = `${grupo.materialId}\u0000${cat}`;
+        let acc = acumulados.get(chave);
+        if (!acc) {
+          acc = { materialId: grupo.materialId, category: cat, ids: [], nV: 0, comUv: null };
+          acumulados.set(chave, acc);
+        }
+        if (acc.comUv === null) acc.comUv = primeiroTemUv(registro.base, grupo);
+        acc.nV += 3 * (grupo.pieceTris.length + grupo.bodyTris.length);
+      }
+    }
+    let totalTriangulos = 0;
+    for (const acc of acumulados.values()) totalTriangulos += acc.nV / 3;
+    const compacto = totalTriangulos > LIMITE_TRIANGULOS_PRECISAO_DUPLA;
+    const prontos = new Map<string, LotePronto>();
+    for (const [chave, acc] of acumulados) {
+      if (acc.nV === 0) continue;
+      const positions = compacto ? new Float32Array(acc.nV * 3) : new Float64Array(acc.nV * 3);
+      const normals = compacto ? new Float32Array(acc.nV * 3) : new Float64Array(acc.nV * 3);
+      const indices = new Uint32Array(acc.nV);
+      for (let i = 0; i < indices.length; i++) indices[i] = i;
+      const uvs = acc.comUv === true ? (compacto ? new Float32Array(acc.nV * 2) : new Float64Array(acc.nV * 2)) : undefined;
+      prontos.set(chave, {
+        materialId: acc.materialId,
+        category: acc.category,
+        ids: acc.ids,
+        positions,
+        normals,
+        indices,
+        ...(uvs ? { uvs } : {}),
+        cursor: 0,
       });
     }
-  }
-  return [...batches.entries()]
-    .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
-    .map(([, b]) => b)
-    .filter((b) => b.indices.length > 0);
-}
-
-/** Trechos consecutivos de triângulos de um material com a mesma situação de UV, já expandidos (vértices próprios por triângulo). */
-interface TrechoDeTriangulos {
-  temUv: boolean;
-  positions: number[];
-  normals: number[];
-  /** Só quando `temUv`. */
-  uvs: number[];
-}
-
-interface ContribuicaoDoComponente {
-  grupos: Array<{ materialId: Id; trechos: TrechoDeTriangulos[] }>;
-}
-
-/**
- * O que o componente `c` põe nos lotes, por material, já expandido em triângulos. Depende só do elemento (identidade), da
- * resolução da família, da cota do nível, dos materiais e das famílias do projeto: com tudo igual (editar uma parede, mover
- * outro móvel) o resultado é o de antes e não se refaz a malha de milhares de triângulos do móvel inteiro.
- */
-const CONTRIBUICAO_POR_COMPONENTE = new WeakMap<
-  Component,
-  { res: ResolucaoFamilia; cota: number; materiais: Project['materials']; familias: unknown; disciplinas: unknown; cat: string; contribuicao: ContribuicaoDoComponente }
->();
-
-function contribuicaoDoComponente(p: Project, c: Component, res: ResolucaoFamilia, cat: string): ContribuicaoDoComponente {
-  const cota = levelElevation(p, c.levelId);
-  const guardada = CONTRIBUICAO_POR_COMPONENTE.get(c);
-  if (guardada && guardada.res === res && guardada.cota === cota && guardada.materiais === p.materials && guardada.familias === p.componentFamilies && guardada.disciplinas === p.disciplines && guardada.cat === cat) {
-    return guardada.contribuicao;
-  }
-  const contribuicao = montarContribuicao(p, c, res);
-  CONTRIBUICAO_POR_COMPONENTE.set(c, { res, cota, materiais: p.materials, familias: p.componentFamilies, disciplinas: p.disciplines, cat, contribuicao });
-  return contribuicao;
-}
-
-function montarContribuicao(p: Project, c: Component, res: ResolucaoFamilia): ContribuicaoDoComponente {
-    const malha = malhaDoComponente(p, c, res).solidas;
-    const porMaterial = new Map<Id, Array<{ malha: Malha; t: number }>>();
-    const adicionar = (materialId: Id, malhaDoTriangulo: Malha, t: number): void => {
-      let triangulos = porMaterial.get(materialId);
-      if (!triangulos) {
-        triangulos = [];
-        porMaterial.set(materialId, triangulos);
-      }
-      triangulos.push({ malha: malhaDoTriangulo, t });
-    };
-    const fam = familiaDoComponente(p, c);
-    const mundo = malhaDeCorposNoMundo(p, c, res);
-    const ocultarPecas = fam?.corposSubstituemPecas3d === true && mundo !== null && (res.corpos ?? []).some((x) => !x.vazio && corpoVisivel3d(x, 'fino'));
-    /** Material visual de uma face: aparência explícita (face, depois peça) ou o padrão do papel, como antes. */
-    const materialDaFaceMemo = new Map<string, Id>();
-    const materialDaFace = (indicePeca: number, peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
-      // Um valor por (peça, face): a malha tem milhares de triângulos e só algumas faces; o resultado é o mesmo.
-      const chave = `${indicePeca}|${face ?? ''}`;
-      const guardado = materialDaFaceMemo.get(chave);
-      if (guardado !== undefined) return guardado;
-      const resolvido = materialDaFaceSemMemo(peca, face);
-      materialDaFaceMemo.set(chave, resolvido);
-      return resolvido;
-    };
-    const materialDaFaceSemMemo = (peca: (typeof res.pecas)[number], face: FacePeca | undefined): Id => {
-      const explicito = (face === undefined ? undefined : peca.faces?.[face]?.material) ?? peca.material ?? undefined;
-      const base = explicito !== undefined && (MATERIAIS_DE_COMPONENTE[explicito] !== undefined || p.materials[explicito] !== undefined)
-        ? explicito
-        : resolverMaterialVisualPeca(c, peca.papel, explicito);
-      const mapa = normalizarMapeamentoPeca(peca.mapeamento);
-      return mapa === undefined ? base : idComMapeamento(base, mapa);
-    };
-    if (!ocultarPecas) {
-      for (let t = 0; t < malha.pecaDoTriangulo.length; t++) {
-        const indicePeca = malha.pecaDoTriangulo[t]!;
-        const peca = res.pecas[indicePeca];
-        if (!peca || peca.vazio || !pecaVisivel(peca, 'fino', true)) continue;
-        adicionar(materialDaFace(indicePeca, peca, malha.faceDoTriangulo?.[t]), malha, t);
+    for (const { id, registro } of registros) {
+      for (const grupo of registro.layout.grupos) {
+        const lote = prontos.get(`${grupo.materialId}\u0000${registro.cat}`);
+        if (!lote) continue;
+        const inicio = lote.cursor;
+        if (grupo.pieceTris.length > 0) escreverFonte(lote, registro.base, grupo.pieceTris, false, registro.matriz, registro.inverte);
+        if (grupo.bodyTris.length > 0) escreverFonte(lote, registro.base, grupo.bodyTris, true, registro.matriz, registro.inverte);
+        if (lote.cursor > inicio) lote.ids.push({ id, start: inicio, count: lote.cursor - inicio });
       }
     }
-    // Corpos (ficha B2): sólidos no mundo pela matriz da instância e a elevação do nível; vazios ficam de fora, como as peças vazias.
-    if (mundo !== null) {
-      const materialDoCorpoMemo = new Map<number, Id | null>();
-      for (let t = 0; t < mundo.pecaDoTriangulo.length; t++) {
-        const indiceDoCorpo = mundo.pecaDoTriangulo[t]!;
-        let materialId = materialDoCorpoMemo.get(indiceDoCorpo);
-        if (materialId === undefined) {
-          const corpo = res.corpos?.[indiceDoCorpo];
-          materialId =
-            !corpo || !corpoVisivel3d(corpo, 'fino')
-              ? null
-              : corpo.variarVeio !== undefined
-                ? idComVeio(materialDoCorpo(p, corpo.material), corpo.variarVeio, corpo.indice)
-                : materialDoCorpo(p, corpo.material);
-          materialDoCorpoMemo.set(indiceDoCorpo, materialId);
-        }
-        if (materialId !== null) adicionar(materialId, mundo, t);
-      }
-    }
-    const grupos: ContribuicaoDoComponente['grupos'] = [];
-    for (const [materialId, triangulos] of porMaterial) grupos.push({ materialId, trechos: expandirTriangulos(triangulos) });
-    return { grupos };
+    return [...prontos.entries()]
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([, b]) => ({ ...b, positions: b.positions as Float32Array, normals: b.normals as Float32Array, ...(b.uvs ? { uvs: b.uvs as Float32Array } : {}) }) as LoteDeComponente)
+      .filter((b) => b.indices.length > 0);
+  } finally {
+    basesFixadas = anterior;
+  }
 }
 
-/** Expande os triângulos em trechos consecutivos de mesma situação de UV (o que `pushTriangulo` decide por triângulo). */
-function expandirTriangulos(triangulos: ReadonlyArray<{ malha: Malha; t: number }>): TrechoDeTriangulos[] {
-  const trechos: TrechoDeTriangulos[] = [];
-  let atual: TrechoDeTriangulos | null = null;
-  for (const { malha, t } of triangulos) {
-    const temUv = malha.uvs !== undefined && malha.uvs.length === (malha.positions.length / 3) * 2;
-    if (!atual || atual.temUv !== temUv) {
-      atual = { temUv, positions: [], normals: [], uvs: [] };
-      trechos.push(atual);
-    }
-    for (let k = 0; k < 3; k++) {
-      const i = malha.indices[t * 3 + k]!;
-      atual.positions.push(malha.positions[i * 3]!, malha.positions[i * 3 + 1]!, malha.positions[i * 3 + 2]!);
-      atual.normals.push(malha.normals[i * 3]!, malha.normals[i * 3 + 1]!, malha.normals[i * 3 + 2]!);
-      if (temUv) atual.uvs.push(malha.uvs![i * 2] ?? 0, malha.uvs![i * 2 + 1] ?? 0);
-    }
-  }
-  return trechos;
+/** Diagnóstico do cache (testes e medição). Bytes incluem geometria base, layouts e registros. */
+export function estatisticasCacheComponentes(): { bytes: number; tetoBytes: number; bases: number; registros: number; bytesBases: number; bytesRegistros: number; layouts: number } {
+  let bytesBases = 0;
+  for (const b of CACHE_BASES.values()) bytesBases += b.bytesBase + b.bytesLayouts;
+  // Conta layouts por base sem iterar WeakMap: a contagem exata vem dos registros únicos.
+  const vistos = new Set<Layout>();
+  for (const r of CACHE_REGISTROS.values()) vistos.add(r.layout);
+  const layouts = vistos.size;
+  return {
+    bytes: totalBytes,
+    tetoBytes,
+    bases: CACHE_BASES.size,
+    registros: CACHE_REGISTROS.size,
+    bytesBases,
+    bytesRegistros: CACHE_REGISTROS.size * CUSTO_REGISTRO_COMPONENTE_BYTES,
+    layouts,
+  };
 }
 
-/**
- * Acrescenta um trecho ao lote com a mesma regra de UV de antes: o lote só ganha o atributo quando o primeiro trecho (lote
- * ainda vazio) o tem; depois, trecho sem UV recebe 0,0 e trecho com UV em lote sem o atributo perde o UV.
- */
-function acrescentarTrecho(batch: SolidBatch, trecho: TrechoDeTriangulos): void {
-  const usarUv = trecho.temUv && (batch.uvs !== undefined || batch.positions.length === 0);
-  if (usarUv && batch.uvs === undefined) batch.uvs = [];
-  const base = batch.positions.length / 3;
-  const n = trecho.positions.length / 3;
-  for (let i = 0; i < trecho.positions.length; i++) batch.positions.push(trecho.positions[i]!);
-  for (let i = 0; i < trecho.normals.length; i++) batch.normals.push(trecho.normals[i]!);
-  if (batch.uvs !== undefined) {
-    if (usarUv) for (let i = 0; i < trecho.uvs.length; i++) batch.uvs.push(trecho.uvs[i]!);
-    else for (let i = 0; i < n * 2; i++) batch.uvs.push(0);
-  }
-  for (let i = 0; i < n; i++) batch.indices.push(base + i);
+/** Limpa todo o cache de componentes (útil em testes; a cena o refaz sob demanda). */
+export function limparCacheComponentes(): void {
+  CACHE_BASES.clear();
+  CACHE_REGISTROS.clear();
+  totalBytes = 0;
+  relogio = 0;
+  basesFixadas = null;
+}
+
+/** Ajusta o teto em bytes do cache (diagnóstico/testes); descarta o menos usado na hora. */
+export function definirTetoCacheComponentes(bytes: number): void {
+  tetoBytes = Math.max(1, Math.floor(bytes));
+  enforcarTeto();
 }
