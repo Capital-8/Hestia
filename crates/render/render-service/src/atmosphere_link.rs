@@ -32,13 +32,14 @@ use render_atmosphere::cloud_noise_cache::{self, CloudNoiseJob, CloudNoisePoll};
 use render_atmosphere::cloud_noise_cpu::CloudNoiseFields;
 use render_atmosphere::clouds::{CloudCacheRun, CloudsGpu, CloudsUniform, LiveCloudsUniform, CLOUD_SHADOW_EXTENT_M};
 use render_atmosphere::clouds_cache::{
-    cache_key, shadow_center, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
+    cache_key, cache_key_with_features, shadow_center, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE,
 };
 use render_atmosphere::clouds_cpu::{params_with_wind_and_time, wind_displacement_m, CloudLighting};
 use render_atmosphere::fog::{FogGpu, FogInputs, FogUniform};
 use render_atmosphere::fog_cpu::{normalize3, FogParams};
 use render_atmosphere::gpu_params::{AstroUniform, SCATTER_MU, SCATTER_MU_S, SCATTER_NU};
-use render_atmosphere::ibl::IblCloudInputs;
+use render_atmosphere::ibl::{IblCloudInputs, IblPlan};
 use render_atmosphere::params::{
     CLOUD_STEPS_DRAFT, CLOUD_STEPS_HIGH, CLOUD_STEPS_MAX, CLOUD_STEPS_MEDIUM, FOG_STEPS_DRAFT, FOG_STEPS_HIGH, FOG_STEPS_MAX, FOG_STEPS_MEDIUM,
     LIGHT_STEPS_DRAFT, LIGHT_STEPS_HIGH, LIGHT_STEPS_MAX, LIGHT_STEPS_MEDIUM,
@@ -526,9 +527,63 @@ impl AtmospherePlan {
         Self {
             clouds,
             fog,
-            cloud_shadow: clouds,
+            // `shadows.cloudShadow = false` desliga só o mapa 2D da sombra (céu/IBL seguem iguais).
+            cloud_shadow: clouds && settings.shadows.cloud_shadow,
             steps: if capture { steps_for_tier(Tier::Capture) } else { steps_for_tier(tier) },
         }
+    }
+}
+
+/// Mapas do cache de nuvens que a captura realmente usa. Pular um mapa cujo resultado não entra
+/// na imagem evita gerá-lo sem alterar pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CaptureCloudWork {
+    /// Mapa direcional (radiância/transmitância): IBL, ambiente e reflexos.
+    pub radiance: bool,
+    /// Mapa 2D da sombra (luz solar direta).
+    pub shadow: bool,
+}
+
+impl CaptureCloudWork {
+    /// Todos os mapas (comportamento anterior).
+    pub const ALL: Self = Self { radiance: true, shadow: true };
+    /// Nenhum mapa necessário.
+    pub const NONE: Self = Self { radiance: false, shadow: false };
+
+    /// `true` quando há ao menos um mapa a assar.
+    #[must_use]
+    pub const fn busy(self) -> bool {
+        self.radiance || self.shadow
+    }
+
+    /// Projeção nos mapas da chave/cache em `render-atmosphere`.
+    #[must_use]
+    pub const fn features(self) -> CloudCacheFeatures {
+        CloudCacheFeatures {
+            radiance: self.radiance,
+            shadow: self.shadow,
+        }
+    }
+}
+
+/// Decide, sem GPU, quais mapas do cache de nuvens a captura precisa.
+///
+/// - O mapa direcional só é usado por IBL/ambiente/reflexos (`IblPlan::from_tier(tier).specular`)
+///   ou pelo traçado de caminhos; no preset `Draft` sem path tracing ele é pulado (o céu visível
+///   da captura usa as nuvens por pixel).
+/// - O mapa de sombra segue `shadows.cloudShadow` (e some quando as nuvens estão desligadas).
+/// - A prévia/edição interativa não passa por aqui (continua com os dois mapas).
+#[must_use]
+pub fn capture_cloud_work(settings: &RenderSettings, tier: Tier, pathtrace_override: Option<bool>) -> CaptureCloudWork {
+    let plan = AtmospherePlan::from_settings(settings, tier, true).for_production();
+    if !plan.clouds {
+        return CaptureCloudWork::NONE;
+    }
+    let pathtrace = pathtrace_override.unwrap_or_else(|| settings.quality.pathtrace_enabled());
+    let radiance = IblPlan::from_tier(tier).specular || pathtrace;
+    CaptureCloudWork {
+        radiance,
+        shadow: plan.cloud_shadow,
     }
 }
 
@@ -758,14 +813,40 @@ fn still_cloud_job(
     current: [f32; 2],
     seconds: f64,
     center: [f32; 2],
+    work: CaptureCloudWork,
 ) -> (CloudsUniform, CloudCacheKey, f32) {
     let params = params_with_wind_and_time(settings, current, seconds as f32);
-    let key = cache_key(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center);
+    let key = cache_key_with_features(&params, lighting, plan.steps.cloud, plan.steps.cloud_light, center, work.features());
     let frame = CloudsUniform::new(&params, lighting)
         .with_march(plan.steps.cloud, plan.steps.cloud_light)
         .with_cache(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT)
         .with_shadow(center, CLOUD_SHADOW_EXTENT_M, CLOUD_SHADOW_SIZE);
     (frame, key, params.base_height + 0.5 * params.thickness)
+}
+
+/// Chave pura do cache de nuvens de uma captura: relógio/vento resolvidos como no still, sol e
+/// nuvens efetivos, passos de qualidade, centro do mapa de sombra (célula de 256 m da câmera) e os
+/// mapas usados. Não inclui resolução, formatos, semente da amostragem nem tipo de saída.
+#[must_use]
+pub fn still_cloud_cache_key(
+    settings: &RenderSettings,
+    plan: &AtmospherePlan,
+    lighting: &CloudLighting,
+    camera_pos: [f32; 3],
+    still_snapshot: Option<CloudPreviewSnapshot>,
+    last_preview: Option<CloudPreviewSnapshot>,
+    work: CaptureCloudWork,
+) -> CloudCacheKey {
+    let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, still_snapshot, last_preview);
+    let params = params_with_wind_and_time(settings, current, seconds as f32);
+    cache_key_with_features(
+        &params,
+        lighting,
+        plan.steps.cloud,
+        plan.steps.cloud_light,
+        shadow_center(camera_pos),
+        work.features(),
+    )
 }
 
 fn cloud_target_signature(settings: &RenderSettings, steps: AtmosphereSteps, shadow_center: [f32; 2]) -> u64 {
@@ -1315,6 +1396,10 @@ pub struct AtmosphereLink {
     cloud_bake_lighting: Option<(f64, CloudLighting)>,
     /// Nuvens ativas neste frame (`plan.clouds`). Permite manter o cache aquecido quando a densidade vai a 0.
     clouds_enabled_frame: bool,
+    /// Mapa 2D da sombra de nuvem ligado neste frame (`plan.cloud_shadow`).
+    cloud_shadow_enabled_frame: bool,
+    /// Mapas que a captura corrente precisa (padrão: todos, como a prévia).
+    still_cloud_work: CaptureCloudWork,
     /// Instantâneo do último quadro de prévia com nuvens (W31 item 1).
     last_preview_cloud: Option<CloudPreviewSnapshot>,
     /// Instantâneo opcional fixado para o still (W31 item 1).
@@ -1628,6 +1713,8 @@ impl AtmosphereLink {
             live_clouds: None,
             cloud_bake_lighting: None,
             clouds_enabled_frame: false,
+            cloud_shadow_enabled_frame: false,
+            still_cloud_work: CaptureCloudWork::ALL,
             last_preview_cloud: None,
             still_cloud_snapshot: None,
             capture_cloud_batch: None,
@@ -1749,7 +1836,7 @@ impl AtmosphereLink {
     /// View do mapa 2D da sombra de nuvem (256², só com o passe de nuvens ativo neste frame).
     #[must_use]
     pub fn cloud_shadow_view(&self) -> Option<&wgpu::TextureView> {
-        if self.clouds_enabled_frame {
+        if self.clouds_enabled_frame && self.cloud_shadow_enabled_frame {
             self.clouds.as_ref().map(CloudsGpu::shadow_view)
         } else {
             None
@@ -1771,6 +1858,11 @@ impl AtmosphereLink {
     /// Define o instantâneo de nuvens da prévia para a próxima renderização still (W31 item 1).
     pub fn set_still_cloud_snapshot(&mut self, snap: Option<CloudPreviewSnapshot>) {
         self.still_cloud_snapshot = snap;
+    }
+
+    /// Define os mapas do cache de nuvens que a captura corrente precisa (pula os não usados).
+    pub fn set_capture_cloud_work(&mut self, work: CaptureCloudWork) {
+        self.still_cloud_work = work;
     }
 
     /// W21: captura octaédrica do céu para o IBL (mesmo uniforme de sol do frame).
@@ -1901,6 +1993,7 @@ impl AtmosphereLink {
 
     fn ensure_clouds(&mut self, device: &wgpu::Device, queue: &wgpu::Queue, plan: &AtmospherePlan, still: bool) {
         self.clouds_enabled_frame = plan.clouds;
+        self.cloud_shadow_enabled_frame = plan.clouds && plan.cloud_shadow;
         let clouds_bytes = CloudsGpu::texture_bytes(CLOUD_CACHE_WIDTH, CLOUD_CACHE_HEIGHT, CLOUD_SHADOW_SIZE);
         if !plan.clouds {
             // W43: uma montagem em andamento é descartada junto com o passe (o receptor cai e a
@@ -2164,8 +2257,9 @@ impl AtmosphereLink {
                 let center = shadow_center(camera_pos);
                 let target_effective = effective_clouds_for(settings);
                 if still {
-                    let (frame, key, layer_m) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
-                    self.cloud_run = clouds.encode(queue, encoder, &frame, key);
+                    let work = self.still_cloud_work;
+                    let (frame, key, layer_m) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
+                    self.cloud_run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
                     cloud_layer_m = layer_m;
                     // 0.2.9: na captura final traça TODAS as nuvens (em camadas ou padrão) POR PIXEL do bloco
                     // (≥ 1 texel por pixel final; o cache octaédrico fica só para sombra, IBL e prévia).
@@ -2310,8 +2404,12 @@ impl AtmosphereLink {
                     // Em repouso (vento congelado, alvo de tela pronto) grava o cache direcional aos poucos: é ele
                     // que põe as nuvens no reflexo dos vidros e no IBL, como na captura.
                     if skip_idle_live && !camera_moving {
-                        let (cache_frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
-                        self.cloud_run = clouds.encode_with_budget_accum(
+                        let work = CaptureCloudWork {
+                            radiance: true,
+                            shadow: plan.cloud_shadow,
+                        };
+                        let (cache_frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
+                        self.cloud_run = clouds.encode_with_budget_features_accum(
                             queue,
                             encoder,
                             &cache_frame,
@@ -2319,6 +2417,7 @@ impl AtmosphereLink {
                             CLOUD_CACHE_BLOCKS_PER_FRAME,
                             CLOUD_SHADOW_BLOCKS_PER_FRAME,
                             CLOUD_IDLE_CACHE_ACCUM,
+                            work.features(),
                         );
                     }
                     cloud_layer_m = layer;
@@ -2601,9 +2700,10 @@ impl AtmosphereLink {
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = cloud_lighting_for_frame(settings);
         let center = shadow_center(camera_pos);
-        let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center);
+        let work = self.still_cloud_work;
+        let (frame, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, center, work);
         let clouds = self.clouds.as_mut()?;
-        let run = clouds.encode(queue, encoder, &frame, key);
+        let run = clouds.encode_with_features(queue, encoder, &frame, key, work.features());
         if run.completed {
             // Igual ao quadro de captura: uma geração fechada invalida o pré-filtro do IBL e arma o fade de entrada.
             self.cloud_generation = self.cloud_generation.wrapping_add(1);
@@ -2622,13 +2722,17 @@ impl AtmosphereLink {
         if !self.clouds_active() {
             return true;
         }
+        let work = self.still_cloud_work;
+        if !work.busy() {
+            return true;
+        }
         let Some(clouds) = self.clouds.as_ref() else {
             return true;
         };
         let (seconds, current) = resolve_cloud_clock(settings, true, 0.0, self.still_cloud_snapshot, self.last_preview_cloud);
         let lighting = cloud_lighting_for_frame(settings);
-        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos));
-        clouds.is_current_for(key, CLOUD_CACHE_ACCUM_SAMPLES)
+        let (_, key, _) = still_cloud_job(settings, plan, &lighting, current, seconds, shadow_center(camera_pos), work);
+        clouds.is_current_for_features(key, CLOUD_CACHE_ACCUM_SAMPLES, work.features())
     }
 
     /// Captura: marca os blocos do cache que a câmera vê (marcha completa); os demais usam marcha reduzida na geração em
@@ -3167,5 +3271,145 @@ mod tests {
         // Salto solar (~17h15 -> ~14h) força reset das nuvens vivas mesmo com mesma assinatura.
         assert!(!sun_direction_jumped([0.0, 0.0, 1.0], [0.02, 0.0, 0.9998]));
         assert!(sun_direction_jumped([0.9, -0.3, 0.31], [0.1, 0.2, 0.97]));
+    }
+
+    fn chave_de_captura(s: &RenderSettings, cam: [f32; 3]) -> CloudCacheKey {
+        let tier = Tier::from_capture(s.quality.capture);
+        let plan = AtmospherePlan::from_settings(s, tier, true).for_production();
+        let lighting = cloud_lighting_for_frame(s);
+        let work = capture_cloud_work(s, tier, None);
+        still_cloud_cache_key(s, &plan, &lighting, cam, None, None, work)
+    }
+
+    #[test]
+    fn chave_de_captura_e_estavel_e_sensivel_a_cada_campo_relevante() {
+        let base = settings();
+        let cam = [0.0, 0.0, 1.7];
+        let k = chave_de_captura(&base, cam);
+        assert_ne!(k.value(), 0);
+        assert_eq!(k, chave_de_captura(&base, cam));
+
+        let casos: Vec<(&str, RenderSettings)> = {
+            let mut out = Vec::new();
+            let mut push = |nome: &'static str, f: fn(&mut RenderSettings)| {
+                let mut s = base.clone();
+                f(&mut s);
+                out.push((nome, s));
+            };
+            push("hora", |s| s.atmosphere.time_of_day = 15.0);
+            push("data", |s| s.atmosphere.date = "2026-06-21".to_owned());
+            push("fuso", |s| s.atmosphere.time_zone = -2);
+            push("latitude", |s| s.atmosphere.latitude = -20.0);
+            push("longitude", |s| s.atmosphere.longitude = -45.0);
+            push("norte", |s| s.atmosphere.true_north_offset = 15.0);
+            push("intensidade do sol", |s| s.atmosphere.sun.intensity = 0.8);
+            push("densidade", |s| s.atmosphere.clouds.density = 0.55);
+            push("variedade", |s| s.atmosphere.clouds.variety = 0.7);
+            push("cirros", |s| s.atmosphere.clouds.cirrus = 0.4);
+            push("base", |s| s.atmosphere.clouds.base_height = 1300.0);
+            push("espessura", |s| s.atmosphere.clouds.thickness = 900.0);
+            push("offset x", |s| s.atmosphere.clouds.offset_x = 120.0);
+            push("offset z", |s| s.atmosphere.clouds.offset_z = -80.0);
+            push("clima auto", |s| s.atmosphere.clouds.auto = true);
+            push("vento força", |s| s.atmosphere.wind.strength = 0.6);
+            push("vento direção", |s| s.atmosphere.wind.direction = 35.0);
+            push("camadas", |s| s.atmosphere.clouds.style = Some("layered".to_owned()));
+            push("altocúmulos", |s| {
+                s.atmosphere.clouds.style = Some("layered".to_owned());
+                s.atmosphere.clouds.altocumulus = Some(0.4);
+            });
+            push("captura rascunho", |s| s.quality.capture = render_core::settings::CaptureQuality::Draft);
+            push("sombra de nuvem", |s| s.shadows.cloud_shadow = false);
+            out
+        };
+        for (nome, mutado) in casos {
+            assert_ne!(k, chave_de_captura(&mutado, cam), "campo {nome} não mudou a chave");
+        }
+        // A Lua só ilumina as nuvens quando está acima do horizonte à noite; de dia a chave não muda.
+        let mut noite_com_lua = None;
+        for hora in 0..48_u32 {
+            let mut s = base.clone();
+            s.atmosphere.time_of_day = f64::from(hora) * 0.5;
+            let mut meia = s.clone();
+            meia.atmosphere.sun.moon_intensity = 0.5;
+            if cloud_lighting_for_frame(&s) != cloud_lighting_for_frame(&meia) {
+                noite_com_lua = Some((s, meia));
+                break;
+            }
+        }
+        let (noite, noite_lua_meia) = noite_com_lua.expect("há ao menos uma hora noturna com a Lua acima do horizonte");
+        assert_ne!(chave_de_captura(&noite, cam), chave_de_captura(&noite_lua_meia, cam));
+        let mut dia_lua_meia = base;
+        dia_lua_meia.atmosphere.sun.moon_intensity = 0.5;
+        assert_eq!(k, chave_de_captura(&dia_lua_meia, cam));
+    }
+
+    #[test]
+    fn chave_de_captura_ignora_o_que_nao_muda_as_nuvens() {
+        let base = settings();
+        let cam = [0.0, 0.0, 1.7];
+        let k = chave_de_captura(&base, cam);
+        let mut s = base.clone();
+        s.atmosphere.clouds.contrails = 3;
+        s.atmosphere.clouds.preset = Some("overcast".to_owned());
+        s.atmosphere.clouds.haze = Some(0.9);
+        s.atmosphere.clouds.sky_boost = Some(0.8);
+        s.atmosphere.sun.sun_size = Some(4.0);
+        s.atmosphere.sun.star_brightness = 2.0;
+        s.atmosphere.sun.moon_size = 3.0;
+        s.atmosphere.exposure.ev = 1.2;
+        s.atmosphere.grade.bloom = 0.9;
+        s.quality.ai_denoise = Some(false);
+        s.quality.temporal_aa = false;
+        assert_eq!(k, chave_de_captura(&s, cam), "campo fora das nuvens mudou a chave");
+    }
+
+    #[test]
+    fn chave_de_captura_mantem_a_camera_na_mesma_celula_de_sombra() {
+        let s = settings();
+        let base = chave_de_captura(&s, [0.0, 0.0, 1.7]);
+        assert_eq!(base, chave_de_captura(&s, [5.0, -8.0, 1.7]), "mexer a câmera na mesma célula não muda a chave");
+        assert_ne!(base, chave_de_captura(&s, [300.0, 0.0, 1.7]), "cruzar a célula de 256 m muda o centro do mapa de sombra");
+    }
+
+    #[test]
+    fn instantaneo_da_previa_entra_so_quando_e_do_mesmo_projeto() {
+        let mut s = settings();
+        s.atmosphere.time_of_day = 14.0;
+        let plan = AtmospherePlan::from_settings(&s, Tier::Capture, true).for_production();
+        let lighting = cloud_lighting_for_frame(&s);
+        let work = capture_cloud_work(&s, Tier::Capture, None);
+        let sem = still_cloud_cache_key(&s, &plan, &lighting, [0.0; 3], None, None, work);
+        let mesmo_projeto = CloudPreviewSnapshot {
+            project_seconds: project_seconds(&s),
+            time_seconds: project_seconds(&s) as f64 + 12.0,
+            wind_m: [10.0, 20.0],
+        };
+        let com = still_cloud_cache_key(&s, &plan, &lighting, [0.0; 3], Some(mesmo_projeto), None, work);
+        assert_ne!(sem, com, "o instantâneo do vento exibido muda o relógio/chave");
+        let outro_dia = CloudPreviewSnapshot {
+            project_seconds: 100.0,
+            ..mesmo_projeto
+        };
+        assert_eq!(sem, still_cloud_cache_key(&s, &plan, &lighting, [0.0; 3], Some(outro_dia), None, work));
+    }
+
+    #[test]
+    fn planos_da_captura_pulam_mapa_nao_usado_e_sombra_desligada() {
+        let base = settings();
+        let all = capture_cloud_work(&base, Tier::Capture, None);
+        assert_eq!(all, CaptureCloudWork { radiance: true, shadow: true });
+        let draft = capture_cloud_work(&base, Tier::Draft, None);
+        assert_eq!(draft, CaptureCloudWork { radiance: false, shadow: true }, "Draft sem path tracing não usa o mapa direcional");
+        let draft_pt = capture_cloud_work(&base, Tier::Draft, Some(true));
+        assert_eq!(draft_pt, CaptureCloudWork { radiance: true, shadow: true }, "path tracing precisa do mapa direcional");
+        let mut sem_sombra = base.clone();
+        sem_sombra.shadows.cloud_shadow = false;
+        assert_eq!(capture_cloud_work(&sem_sombra, Tier::Capture, None), CaptureCloudWork { radiance: true, shadow: false });
+        let mut sem_nuvens = base;
+        sem_nuvens.atmosphere.clouds.density = 0.0;
+        assert_eq!(capture_cloud_work(&sem_nuvens, Tier::Capture, None), CaptureCloudWork::NONE);
+        let plan = AtmospherePlan::from_settings(&sem_sombra, Tier::Capture, true).for_production();
+        assert!(plan.clouds && !plan.cloud_shadow, "cloudShadow=false desliga só o mapa de sombra");
     }
 }
