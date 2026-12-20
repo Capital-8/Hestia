@@ -2729,10 +2729,12 @@ impl FrameGraph {
     pub fn capture_cloud_cache_current(&mut self, camera: &Camera, settings: &RenderSettings) -> bool {
         let plan = QualityPlan::for_capture(settings);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
+        let work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
         let snapshot = self.capture_cloud_snapshot;
         self.atmosphere.as_mut().is_none_or(|link| {
             link.set_still_cloud_snapshot(snapshot);
+            link.set_capture_cloud_work(work);
             link.still_cloud_cache_current(camera_pos, settings, &atmosphere_plan)
         })
     }
@@ -3177,6 +3179,9 @@ impl FrameGraph {
         guard: &CapturePrepGuard<'_>,
         progress: &mut dyn FnMut(f64),
     ) -> Result<(), FrameError> {
+        // Mapas que a imagem da captura usa: pular radiação (Draft sem path tracing) ou sombra
+        // (`shadows.cloudShadow = false`) não altera pixels e poupa trabalho na geração fria.
+        let work = crate::atmosphere_link::capture_cloud_work(settings, plan.tier, self.path_tracer_override);
         if self.is_cloud_cache_warm(settings, plan) {
             // "Pronto" não basta: com a hora/as nuvens mudadas depois da última geração, o cache pronto é do estado antigo.
             let snapshot = self.capture_cloud_snapshot;
@@ -3184,6 +3189,7 @@ impl FrameGraph {
             let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
             let atual = self.atmosphere.as_mut().is_none_or(|link| {
                 link.set_still_cloud_snapshot(snapshot);
+                link.set_capture_cloud_work(work);
                 link.still_cloud_cache_current(camera_pos, settings, &atmosphere_plan)
             });
             if atual {
@@ -3192,12 +3198,24 @@ impl FrameGraph {
         }
         camera.validate().map_err(FrameError::InvalidCamera)?;
         progress(0.0);
-        let (frame_sky, _hdri_state) = self.resolve_frame_sky(settings, &[]);
+        let (frame_sky, hdri_state) = self.resolve_frame_sky(settings, &[]);
+        if hdri_state.as_ref().is_some_and(|hdri| hdri.use_as_lighting) {
+            // Com o mapa 360 iluminando, a captura não compõe céu/nuvens físicos: o cache não entra.
+            progress(1.0);
+            return Ok(());
+        }
         let sky = frame_sky.atm_sky;
         ensure_atmosphere_link!(self, &sky);
         let atmosphere_plan = AtmospherePlan::from_settings(settings, plan.tier, true).for_production();
         let camera_pos = [camera.position.x, camera.position.y, camera.position.z];
         let snapshot = self.capture_cloud_snapshot;
+        if !work.busy() {
+            if let Some(link) = self.atmosphere.as_mut() {
+                link.set_capture_cloud_work(work);
+            }
+            progress(1.0);
+            return Ok(());
+        }
         // Blocos do cache que a câmera vê (com margem): marcha completa; o resto só alimenta ambiente e reflexos.
         let visible_blocks = self.cloud_visible_blocks_fn(camera);
         for step in 0..CAPTURE_CLOUD_PREP_MAX_FRAMES {
@@ -3207,9 +3225,11 @@ impl FrameGraph {
                 break;
             };
             link.set_still_cloud_snapshot(snapshot);
+            link.set_capture_cloud_work(work);
             let mut encoder = self.gpu.device.create_command_encoder(&wgpu::CommandEncoderDescriptor {
                 label: Some("hestia.capture.cloud-prep"),
             });
+            let visivel = work.radiance && step == 0;
             let ran = link.encode_still_cloud_cache_step(
                 &self.gpu.device,
                 &self.gpu.queue,
@@ -3217,7 +3237,7 @@ impl FrameGraph {
                 camera_pos,
                 settings,
                 &atmosphere_plan,
-                (step == 0).then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
+                visivel.then_some(&visible_blocks as &dyn Fn([u32; 4]) -> bool),
             );
             self.gpu.queue.submit(Some(encoder.finish()));
             if ran.is_none() || link.cloud_cache_ready() {

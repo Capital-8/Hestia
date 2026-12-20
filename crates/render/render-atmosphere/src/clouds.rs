@@ -44,8 +44,8 @@ use bytemuck::{Pod, Zeroable};
 use crate::cloud_noise::CloudNoise;
 use crate::cloud_noise_cpu::CloudNoiseFields;
 use crate::clouds_cache::{
-    blocks, cache_key, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH,
-    CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
+    blocks, cache_is_current, cache_key, CloudCacheFeatures, CloudCacheKey, CLOUD_CACHE_ACCUM_SAMPLES, CLOUD_CACHE_BLOCK, CLOUD_CACHE_BLOCKS_PER_FRAME,
+    CLOUD_CACHE_HEIGHT, CLOUD_CACHE_WIDTH, CLOUD_MAX_UNIFORMS_PER_FRAME, CLOUD_SHADOW_BLOCK, CLOUD_SHADOW_BLOCKS_PER_FRAME, CLOUD_SHADOW_SIZE, CLOUD_UNIFORM_STRIDE,
 };
 use crate::clouds_cpu::{CloudLighting, CloudsParams};
 
@@ -602,6 +602,8 @@ pub struct CloudsGpu {
     accum_pass: u32,
     /// Passadas de acumulação da geração em andamento (W42: 1 no time-lapse, `CLOUD_CACHE_ACCUM_SAMPLES` no resto).
     job_accum: u32,
+    /// Mapas que a geração em andamento está assando (captura pode pular sombra ou radiação).
+    job_features: CloudCacheFeatures,
     has_completed_once: bool,
     job_active: bool,
     /// W49: nuvens vivas da prévia (pipeline, uniforme, layouts e alvos de tela).
@@ -917,6 +919,7 @@ impl CloudsGpu {
             shadow_next: 0,
             accum_pass: 0,
             job_accum: CLOUD_CACHE_ACCUM_SAMPLES,
+            job_features: CloudCacheFeatures::ALL,
             has_completed_once: false,
             job_active: false,
             outputs_layout,
@@ -1165,7 +1168,13 @@ impl CloudsGpu {
     /// geração em curso: com a hora do dia (ou as nuvens) mudada depois, o cache pronto é do estado ANTIGO.
     #[must_use]
     pub fn is_current_for(&self, key: CloudCacheKey, accum_samples: u32) -> bool {
-        self.key == Some(key) && self.job_accum == accum_samples.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1)) && !self.job_active
+        self.is_current_for_features(key, accum_samples, CloudCacheFeatures::ALL)
+    }
+
+    /// Como [`Self::is_current_for`], exigindo também que os mapas assados sejam os pedidos.
+    #[must_use]
+    pub fn is_current_for_features(&self, key: CloudCacheKey, accum_samples: u32, features: CloudCacheFeatures) -> bool {
+        cache_is_current(self.key, self.job_accum, self.job_features, self.job_active, key, accum_samples, features)
     }
 
     /// `true` depois que o cache fechou ao menos uma geração convergida inteira (evita mostrar bloco
@@ -1243,7 +1252,38 @@ impl CloudsGpu {
     /// Renderiza a próxima leva de blocos (nuvens em múltiplas passadas de acumulação + sombra) e,
     /// quando todas as passadas convergem, troca o cache corrente. Devolve o que rodou neste quadro.
     pub fn encode(&mut self, queue: &wgpu::Queue, encoder: &mut wgpu::CommandEncoder, frame: &CloudsUniform, key: CloudCacheKey) -> CloudCacheRun {
-        self.encode_with_budget(queue, encoder, frame, key, CLOUD_CACHE_BLOCKS_PER_FRAME, CLOUD_SHADOW_BLOCKS_PER_FRAME)
+        self.encode_with_budget_features_accum(
+            queue,
+            encoder,
+            frame,
+            key,
+            CLOUD_CACHE_BLOCKS_PER_FRAME,
+            CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            CLOUD_CACHE_ACCUM_SAMPLES,
+            CloudCacheFeatures::ALL,
+        )
+    }
+
+    /// Igual a [`Self::encode`], assando só os mapas pedidos por `features`. Os mapas pulados não
+    /// executam nenhum dispatch; o quadro fecha quando os pedidos convergem.
+    pub fn encode_with_features(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &CloudsUniform,
+        key: CloudCacheKey,
+        features: CloudCacheFeatures,
+    ) -> CloudCacheRun {
+        self.encode_with_budget_features_accum(
+            queue,
+            encoder,
+            frame,
+            key,
+            CLOUD_CACHE_BLOCKS_PER_FRAME,
+            CLOUD_SHADOW_BLOCKS_PER_FRAME,
+            CLOUD_CACHE_ACCUM_SAMPLES,
+            features,
+        )
     }
 
     /// Igual a [`Self::encode`], mas permite limitar quantos blocos de nuvem e sombra são
@@ -1271,7 +1311,7 @@ impl CloudsGpu {
     /// Igual a [`Self::encode_with_budget`], escolhendo quantas passadas de acumulação a geração usa
     /// (W42: `1` enquanto a hora é arrastada, para o cache acompanhar o time-lapse; o valor faz parte
     /// da identidade da geração — trocar reinicia).
-    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    #[allow(clippy::too_many_arguments)]
     pub fn encode_with_budget_accum(
         &mut self,
         queue: &wgpu::Queue,
@@ -1282,30 +1322,73 @@ impl CloudsGpu {
         shadow_blocks_per_frame: u32,
         accum_samples: u32,
     ) -> CloudCacheRun {
+        self.encode_with_budget_features_accum(
+            queue,
+            encoder,
+            frame,
+            key,
+            cloud_blocks_per_frame,
+            shadow_blocks_per_frame,
+            accum_samples,
+            CloudCacheFeatures::ALL,
+        )
+    }
+
+    /// Como [`Self::encode_with_budget_accum`], com os mapas de [`CloudCacheFeatures`]. Pular a
+    /// radiação ou a sombra não altera os texels do outro mapa (bit a bit iguais).
+    #[allow(clippy::too_many_lines, clippy::too_many_arguments)]
+    pub fn encode_with_budget_features_accum(
+        &mut self,
+        queue: &wgpu::Queue,
+        encoder: &mut wgpu::CommandEncoder,
+        frame: &CloudsUniform,
+        key: CloudCacheKey,
+        cloud_blocks_per_frame: u32,
+        shadow_blocks_per_frame: u32,
+        accum_samples: u32,
+        features: CloudCacheFeatures,
+    ) -> CloudCacheRun {
         let accum_samples = accum_samples.clamp(1, CLOUD_CACHE_ACCUM_SAMPLES.max(1));
-        let cloud_budget = (cloud_blocks_per_frame as usize).min(CLOUD_CACHE_BLOCKS_PER_FRAME as usize);
-        let shadow_budget = (shadow_blocks_per_frame as usize).min(CLOUD_SHADOW_BLOCKS_PER_FRAME as usize);
+        if !features.busy() {
+            return CloudCacheRun::idle();
+        }
+        let cloud_budget = if features.radiance {
+            (cloud_blocks_per_frame as usize).min(CLOUD_CACHE_BLOCKS_PER_FRAME as usize)
+        } else {
+            0
+        };
+        let shadow_budget = if features.shadow {
+            (shadow_blocks_per_frame as usize).min(CLOUD_SHADOW_BLOCKS_PER_FRAME as usize)
+        } else {
+            0
+        };
         if cloud_budget == 0 && shadow_budget == 0 {
             return CloudCacheRun::idle();
         }
         let mut restarted = false;
-        if self.key != Some(key) || self.job_accum != accum_samples {
+        if self.key != Some(key) || self.job_accum != accum_samples || self.job_features != features {
             restarted = self.key.is_some() || self.has_completed_once;
             self.key = Some(key);
             self.job_accum = accum_samples;
+            self.job_features = features;
             self.next = 1 - self.current;
-            self.cloud_next = 0;
-            self.shadow_next = 0;
+            self.cloud_next = if features.radiance { 0 } else { self.cloud_blocks.len() };
+            self.shadow_next = if features.shadow { 0 } else { self.shadow_blocks.len() };
             self.accum_pass = 0;
             self.job_active = true;
         }
         if !self.job_active {
             return CloudCacheRun::idle();
         }
-        let accum_total = self.job_accum.max(1);
+        // Só o mapa direcional tem várias passadas de acumulação; a sombra é uma passada só.
+        let accum_total = if features.radiance { self.job_accum.max(1) } else { 1 };
         let accum_pass = self.accum_pass;
-        let cloud_end = (self.cloud_next + cloud_budget).min(self.cloud_blocks.len());
-        let shadow_end = if accum_pass == 0 {
+        let cloud_end = if features.radiance {
+            (self.cloud_next + cloud_budget).min(self.cloud_blocks.len())
+        } else {
+            self.cloud_next
+        };
+        let shadow_end = if features.shadow && accum_pass == 0 {
             (self.shadow_next + shadow_budget).min(self.shadow_blocks.len())
         } else {
             self.shadow_next
@@ -1386,7 +1469,7 @@ impl CloudsGpu {
         if self.cloud_next >= self.cloud_blocks.len() {
             if self.accum_pass + 1 < accum_total {
                 self.accum_pass += 1;
-                self.cloud_next = 0;
+                self.cloud_next = if features.radiance { 0 } else { self.cloud_blocks.len() };
             } else if self.shadow_next >= self.shadow_blocks.len() {
                 self.current = self.next;
                 self.job_active = false;
