@@ -17,6 +17,8 @@ import { resolverFamilia } from './resolver.ts';
 /*
  * Visual dos módulos DIN e do interior do quadro (ficha elet-modulos-visual): largura de 18 mm por polo, altura e
  * profundidade típicas, alavanca, bornes em cima e embaixo e a cor de cada peça pelo id do material no catálogo único.
+ * Reconciliação 0.3.1: ids normalizados para não colidir com os trilhos/barramentos da montagem
+ * (barramentoPente → barramentoPente1; trilho1Rasgos → rasgosTrilho1).
  */
 
 function projetoCom(modulos: ModuloQuadro[], values: Component['values']): { p: Project; c: Component } {
@@ -281,9 +283,9 @@ describe('módulos DIN: dimensões, alavanca, bornes e cores', () => {
     expect(r.erros).toEqual([]);
     const corpos = r.corpos ?? [];
     expect(corDoMaterial(corpos.find((q) => q.id === 'trilho1')?.material)).toBe(CORES.trilho);
-    expect(corpos.filter((q) => q.id === 'trilho1Rasgos')).toHaveLength(2);
-    for (const q of corpos.filter((x) => x.id === 'trilho1Rasgos')) expect(corDoMaterial(q.material)).toBe(CORES.trilhoRasgo);
-    expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoPente')?.material)).toBe(CORES.pente);
+    expect(corpos.filter((q) => q.id === 'rasgosTrilho1')).toHaveLength(2);
+    for (const q of corpos.filter((x) => x.id === 'rasgosTrilho1')) expect(corDoMaterial(q.material)).toBe(CORES.trilhoRasgo);
+    expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoPente1')?.material)).toBe(CORES.pente);
     expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoNeutro')?.material)).toBe(CORES.barraNeutro);
     expect(corDoMaterial(corpos.find((q) => q.id === 'barramentoTerra')?.material)).toBe(CORES.barraTerra);
     const listras = corpos.filter((q) => q.id === 'barramentoTerraFaixas');

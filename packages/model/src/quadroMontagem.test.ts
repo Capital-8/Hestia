@@ -28,6 +28,9 @@ import {
 /*
  * Montagem profissional do quadro (ficha elet-quadro-montagem): catálogo, encaixe/colisão/estouro, comandos com
  * desfazer, auto-montagem, validações, materiais, vista 2D e migração. Valores literais conferidos à mão.
+ * Reconciliação 0.3.1: proporção da ficha elet-quadro-visual (12 DIN deitado 275×210; 54 DIN em 5 trilhos de 11),
+ * confirmada no relatório visual (12 DIN 27,5×21 cm; 24 DIN em 2 filas), atualizando L/A do 12 e os trilhos usados
+ * pela auto-montagem de 54 DIN (antes 260×280 e 1 trilho).
  */
 
 const QUADRO = ID_QUADRO_ELETRICO;
@@ -68,7 +71,7 @@ describe('quadro: catálogo e módulos da montagem', () => {
     const dps = novoModuloDoCatalogo('dps-3p', 'm2');
     expect(dps).toMatchObject({ tipo: 'DPS', polos: 3, corrente: 20 });
     const p = projetoCom([], { modulosDIN: 12 });
-    expect(dimensoesMontagemDoQuadro(p, p.elements.qd as Component)).toMatchObject({ L: 260, A: 280, P: 95, trilhos: 1, posicoesPorTrilho: 12, posicoes: 12 });
+    expect(dimensoesMontagemDoQuadro(p, p.elements.qd as Component)).toMatchObject({ L: 275, A: 210, P: 95, trilhos: 1, posicoesPorTrilho: 12, posicoes: 12 });
   });
 
   it('encaixa por slot e bloqueia colisão, estouro do trilho e trilho inexistente', () => {
@@ -143,7 +146,7 @@ describe('quadro: auto-montagem pelos circuitos', () => {
     expect(reservas.reduce((s, m) => s + m.polos, 0)).toBe(Math.min(Math.ceil(equip * 0.2), 54 - equip));
     expect(r.resumo.polosUsados).toBe(equip);
     expect(r.resumo.polosReserva).toBe(reservas.reduce((s, m) => s + m.polos, 0));
-    expect(new Set(r.modulos.map((m) => m.trilho))).toEqual(new Set([1]));
+    expect(new Set(r.modulos.map((m) => m.trilho))).toEqual(new Set([1, 2]));
     // Trilhos em ordem: nenhum slot repete e a soma cabe.
     const usado = new Set<string>();
     for (const m of r.modulos) {

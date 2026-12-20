@@ -42,7 +42,7 @@ export function corposExtrasInteriorDin(profExpr: string): Corpo[] {
   for (const trilho of [1, 2] as const) {
     const zTrilho = trilho === 1 ? 'A - 70' : 'A - 190';
     saida.push(corpo(
-      `trilho${trilho}Rasgos`,
+      `rasgosTrilho${trilho}`,
       `Rasgos longos do trilho DIN ${trilho}`,
       'perfil',
       { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'max(16, L - 64)', altura: '3.6' }, comprimento: '0.8' },
@@ -54,7 +54,7 @@ export function corposExtrasInteriorDin(profExpr: string): Corpo[] {
   }
 
   saida.push(corpo(
-    'barramentoPente', 'Barramento pente de cobre atrás dos módulos', 'perfil',
+    'barramentoPente1', 'Barramento pente de cobre do primeiro trilho', 'perfil',
     { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: 'max(40, L - 56)', altura: '7', raioCanto: '1' }, comprimento: '4.5' },
     ['L / 2', `max(10, (${profExpr}) - 14)`, 'A - 36'], MATERIAL_MODULO_DIN.pente, FACE,
     { quando: INTERIOR },

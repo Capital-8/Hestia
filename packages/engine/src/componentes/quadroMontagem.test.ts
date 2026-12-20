@@ -7,6 +7,8 @@ import { resolverComponente } from './instancia.ts';
  * Interior profissional do quadro (ficha elet-quadro-montagem): peças por tipo (alavanca ligada/desligada, janela de
  * identificação, botão de teste do DR, janela do DPS, bornes em cima/embaixo), barramento pente em cobre, fases
  * coloridas, interior condicional e desempenho com quadro cheio de 54 módulos e 100 quadros fechados.
+ * Reconciliação 0.3.1: ids e materiais esperados atualizados para a geometria/catálogo de elet-modulos-visual
+ * (peças antigas qmx_*, pente e fase substituídas por din_*, barramentoPente1/2 e terminalFase_*; cores do catálogo único).
  */
 
 const QUADRO = 'fam_quadro_distribuicao_eletrico';
@@ -48,29 +50,31 @@ describe('quadro montagem: interior 3D profissional', () => {
     const corpos = r.corpos ?? [];
     const porId = (id: string) => corpos.find((q) => q.id === id)!;
     expect(corpos.filter((q) => q.id.startsWith('modulo_'))).toHaveLength(MODULOS.length);
-    expect(porId('barramentoPente1').material).toBe('mat_cobre');
-    expect(porId('pente1').material).toBe('mat_cobre');
-    expect(porId('faseR').material).toBe('mat_vermelho_incendio');
-    expect(porId('faseS').material).toBe('mat_pvc_azul');
-    expect(porId('faseT').material).toBe('mat_placa_verde');
-    expect(porId('barramentoNeutro').material).toBe('mat_cinza_quadro');
-    expect(porId('barramentoTerra').material).toBe('mat_cinza_quadro');
+    expect(porId('barramentoPente1').material).toBe('comp_cobre_barramento_pente');
+    expect(porId('barramentoPente1').forma.tipo).toBe('extrusao');
+    expect(porId('terminalFase_R').material).toBe('comp_terminal_fase_vermelho');
+    const sb = projetoCom(MODULOS, { modulosDIN: 12, anguloPorta: 45, anguloEspelho: 90, fase: 'S_branco' });
+    expect((resolverComponente(sb.p, sb.c).corpos ?? []).find((q) => q.id === 'terminalFase_S_branco')?.material).toBe('comp_terminal_fase_branco');
+    const tm = projetoCom(MODULOS, { modulosDIN: 12, anguloPorta: 45, anguloEspelho: 90, fase: 'T_marrom' });
+    expect((resolverComponente(tm.p, tm.c).corpos ?? []).find((q) => q.id === 'terminalFase_T_marrom')?.material).toBe('comp_terminal_fase_marrom');
+    expect(porId('barramentoNeutro').material).toBe('comp_barramento_neutro_azul_claro');
+    expect(porId('barramentoTerra').material).toBe('comp_barramento_terra_verde');
     // Cores por tipo.
-    expect(porId('modulo_m1').material).toBe('mat_eletro');
-    expect(porId('modulo_dr').material).toBe('mat_cinza_quadro');
-    expect(porId('modulo_dps').material).toBe('mat_cinza_quadro');
-    expect(porId('modulo_g').material).toBe('mat_preto');
+    expect(porId('modulo_m1').material).toBe('comp_disjuntor_branco_acizentado');
+    expect(porId('modulo_dr').material).toBe('comp_dr_cinza_claro');
+    expect(porId('modulo_dps').material).toBe('comp_dps_cinza_claro');
+    expect(porId('modulo_g').material).toBe('comp_geral_grafite_fosco');
     // Detalhes: alavanca ligada vermelha / desligada escura, etiqueta, botão do DR, janela do DPS, bornes.
-    expect(porId('qmx_alavanca_m1').material).toBe('mat_vermelho_incendio');
-    expect(porId('qmx_alavanca_m2').material).toBe('mat_preto');
-    expect(porId('qmx_etiqueta_m1').nome).toContain('C1 Luz');
-    expect(porId('qmx_teste_dr').material).toBe('mat_pvc_azul');
-    expect(porId('qmx_janela_dps').material).toBe('mat_preto');
-    expect(corpos.filter((q) => q.id === 'qmx_borne_sup_m1')).toHaveLength(1);
-    expect(corpos.filter((q) => q.id === 'qmx_borne_inf_m1')).toHaveLength(1);
-    expect(corpos.some((q) => q.id === 'qmx_reserva_cego')).toBe(true);
+    expect(porId('din_m1_alavanca1').material).toBe('comp_alavanca_vermelha');
+    expect(porId('din_m2_alavanca1').material).toBe('comp_alavanca_preta');
+    expect(porId('din_m1_etiqueta').nome).toContain('C1 Luz');
+    expect(porId('din_dr_pingoTeste').material).toBe('comp_botao_teste_vermelho');
+    expect(porId('din_dps_janelaIndicacao').material).toBe('comp_indicador_dps_ok_verde');
+    expect(corpos.filter((q) => q.id.startsWith('din_m1_borneSup'))).toHaveLength(3);
+    expect(corpos.filter((q) => q.id.startsWith('din_m1_borneInf'))).toHaveLength(3);
+    expect(corpos.some((q) => q.id === 'din_cego_ranhura')).toBe(true);
     // Bloco cego não tem alavanca.
-    expect(corpos.some((q) => q.id === 'qmx_alavanca_cego')).toBe(false);
+    expect(corpos.some((q) => q.id.startsWith('din_cego_alavanca'))).toBe(false);
   });
 
   it('quadro de 36/54 módulos tem barramento pente no segundo trilho', () => {
@@ -79,7 +83,7 @@ describe('quadro montagem: interior 3D profissional', () => {
     const r = resolverComponente(p, c);
     expect(r.erros).toEqual([]);
     expect((r.corpos ?? []).some((q) => q.id === 'barramentoPente2')).toBe(true);
-    expect((r.corpos ?? []).some((q) => q.id === 'pente2')).toBe(true);
+    expect((r.corpos ?? []).some((q) => q.id === 'barramentoPente1')).toBe(true);
   });
 
   it('horário: quadro cheio de 54 módulos aberto e 100 quadros fechados resolvem com folga', () => {
