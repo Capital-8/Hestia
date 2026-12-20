@@ -23,7 +23,7 @@ use render_protocol::{Envelope, JobErrorCode, JobErrorMsg, JobKind, Phase, Video
 
 use crate::frame_graph::{Frame, FrameGraph, OidnRawBuffers};
 use crate::job::checkpoint::JobCheckpoint;
-use crate::job::output::{remove_part, video_frame_filename, write_png_cancellable, OutputPolicy, OutputTarget};
+use crate::job::output::{remove_part, video_frame_filename, write_video_frame_atomic, OutputPolicy, OutputTarget};
 use crate::job::state::{JobPhase, JobState};
 use crate::job::still::{check_deadline, enter, map_backend, map_preset, to_core_camera, to_core_settings};
 use crate::job::video::{
@@ -200,7 +200,7 @@ fn encode_and_write_frame(
         part,
     };
     let write_t0 = Instant::now();
-    let bytes = write_png_cancellable(&target, &png, cancel)?;
+    let bytes = write_video_frame_atomic(&target, &png, cancel)?;
     let write_ms = ms_desde(write_t0);
     *active_part = None;
     Ok((bytes, blake3_tagged(&png), encode_ms, write_ms))

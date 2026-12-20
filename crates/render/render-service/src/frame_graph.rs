@@ -1601,6 +1601,16 @@ pub struct FrameGraph {
     wind_time_s: f32,
     prev_wind_time_s: f32,
     last_wind_instant: Option<Instant>,
+    /// Cache incremental de upload de cena e `MaterialSet` para evitar realocações por quadro.
+    cached_upload_sig: Option<crate::dirty_scene::SceneUploadSignature>,
+    cached_upload: Option<(
+        std::sync::Arc<render_raster::SceneUpload>,
+        std::sync::Arc<render_raster::pipeline::MaterialSet>,
+        u64,
+        Option<[f32; 6]>,
+        Vec<SceneWarning>,
+        u64,
+    )>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -2231,6 +2241,8 @@ impl FrameGraph {
             wind_time_s: 0.0,
             prev_wind_time_s: 0.0,
             last_wind_instant: None,
+            cached_upload_sig: None,
+            cached_upload: None,
         }
     }
 
@@ -2239,6 +2251,8 @@ impl FrameGraph {
     pub fn set_texture_roots(&mut self, roots: Vec<std::path::PathBuf>) {
         self.textures.set_roots(roots);
         self.hdri.invalidate_failed();
+        self.cached_upload_sig = None;
+        self.cached_upload = None;
     }
 
     fn resolve_frame_sky(
@@ -3566,7 +3580,6 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut scaled_lights, artificial_scale);
             scaled_lights.as_slice()
         };
-        let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(scene_lights);
         let base_lamp_scale = settings.artificial_light_scale();
         let mut base_lamp_lights = Vec::new();
         let lamp_source_lights = if (base_lamp_scale - artificial_scale).abs() < 1e-6 {
@@ -3578,7 +3591,6 @@ impl FrameGraph {
             render_core::scene::scale_artificial_lights(&mut base_lamp_lights, base_lamp_scale);
             base_lamp_lights.as_slice()
         };
-        let _ = lamp_key;
         let lamp_key = crate::lamp_mesh::visible_lamps_cache_key(lamp_source_lights);
         if lamp_key != self.lamp_cache_key {
             if lamp_key == 0 {
@@ -3605,7 +3617,6 @@ impl FrameGraph {
             extra_materials_buf = mats;
             (extra_entities_buf.as_slice(), extra_materials_buf.as_slice())
         };
-        let texture_warnings = self.sync_textures(scene);
         let lamp_emissive_scale = settings.lamp_brightness() * frame_sky.pre_exp_scale;
         let tex_cfg = settings.effective_textures();
         let upload_cfg = render_raster::MaterialUploadConfig {
@@ -3614,15 +3625,97 @@ impl FrameGraph {
             global_anti_tiling: tex_cfg.anti_tiling,
             emissive_scale: lamp_emissive_scale,
         };
-        let upload = self
-            .uploader
-            .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
-        let materials_fold = materials_table_fold(&upload.materials);
-        let materials_changed = self.last_materials_fold.is_some_and(|prev| prev != materials_fold);
+        let textures_sig = {
+            let mut h = 0xcbf2_9ce4_8422_2325_u64;
+            for t in &scene.textures {
+                for b in t.id.as_bytes() {
+                    h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+                for b in t.hash.as_bytes() {
+                    h = (h ^ u64::from(*b)).wrapping_mul(0x0000_0100_0000_01b3);
+                }
+            }
+            h ^ (scene.textures.len() as u64).rotate_left(17)
+        };
+        let upload_sig = crate::dirty_scene::compute_upload_signature(scene, extra_entities, extra_materials, scene_lights, upload_cfg);
+        let mut upload_change = upload_sig.diff_from(self.cached_upload_sig);
+        if self.cached_upload.as_ref().is_none_or(|(_, _, _, _, _, ts)| *ts != textures_sig) {
+            upload_change = crate::dirty_scene::UploadChange::Full;
+        }
+        let mut materials_changed = false;
+        let mut shadow_mask_changed = false;
+        match upload_change {
+            crate::dirty_scene::UploadChange::None => {}
+            crate::dirty_scene::UploadChange::MaterialFactorsOnly => {
+                let texture_warnings = self.sync_textures(scene);
+                let new_upload = self
+                    .uploader
+                    .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+                let new_fold = materials_table_fold(&new_upload.materials);
+                let reused_set = self.cached_upload.as_ref().and_then(|(_, mat_set, prev_fold, prev_bounds, _, _)| {
+                    if self.pipelines.update_material_buffer(&self.gpu.queue, mat_set, &new_upload.materials) {
+                        Some((std::sync::Arc::clone(mat_set), *prev_fold, *prev_bounds))
+                    } else {
+                        None
+                    }
+                });
+                if let Some((mat_set, prev_fold, prev_bounds)) = reused_set {
+                    materials_changed = prev_fold != new_fold;
+                    self.cached_upload = Some((std::sync::Arc::new(new_upload), mat_set, new_fold, prev_bounds, texture_warnings, textures_sig));
+                } else {
+                    let new_set = std::sync::Arc::new(self.pipelines.material_set(&self.gpu, &new_upload.materials));
+                    let new_bounds = new_upload
+                        .entities
+                        .iter()
+                        .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                        .map(|entity| entity.bounds_world)
+                        .reduce(union_bounds);
+                    shadow_mask_changed = match self.cached_upload.as_ref() {
+                        Some((_, prev_set, _, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
+                        None => true,
+                    };
+                    materials_changed = self.last_materials_fold.is_some_and(|prev| prev != new_fold);
+                    self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, texture_warnings, textures_sig));
+                }
+                self.cached_upload_sig = Some(upload_sig);
+            }
+            crate::dirty_scene::UploadChange::Full => {
+                let texture_warnings = self.sync_textures(scene);
+                let new_upload = self
+                    .uploader
+                    .upload_scene_with_config(&mut self.gpu, scene, extra_entities, extra_materials, upload_cfg);
+                let new_fold = materials_table_fold(&new_upload.materials);
+                let new_set = std::sync::Arc::new(self.pipelines.material_set(&self.gpu, &new_upload.materials));
+                let new_bounds = new_upload
+                    .entities
+                    .iter()
+                    .filter(|entity| crate::ground::casts_shadow(&entity.id))
+                    .map(|entity| entity.bounds_world)
+                    .reduce(union_bounds);
+                materials_changed = self.last_materials_fold.is_some_and(|prev| prev != new_fold);
+                shadow_mask_changed = match self.cached_upload.as_ref() {
+                    Some((_, prev_set, _, _, _, _)) => prev_set.transparent != new_set.transparent || prev_set.alpha_mask != new_set.alpha_mask,
+                    None => true,
+                };
+                self.cached_upload = Some((std::sync::Arc::new(new_upload), new_set, new_fold, new_bounds, texture_warnings, textures_sig));
+                self.cached_upload_sig = Some(upload_sig);
+            }
+        }
+        let (upload_arc, material_set_arc, materials_fold, static_bounds, texture_warnings_ref, _) =
+            self.cached_upload.as_ref().expect("cached_upload preenchido acima");
+        let upload_arc = std::sync::Arc::clone(upload_arc);
+        let material_set_arc = std::sync::Arc::clone(material_set_arc);
+        let upload = upload_arc.as_ref();
+        let material_set = material_set_arc.as_ref();
+        let materials_fold = *materials_fold;
+        let static_bounds = *static_bounds;
+        let texture_warnings = texture_warnings_ref.clone();
         self.last_materials_fold = Some(materials_fold);
-        if materials_changed {
+        if shadow_mask_changed {
             self.shadow_cache_key = None;
             self.last_shadow_frame = None;
+        }
+        if materials_changed {
             if let Some(pt) = self.path_tracer.as_mut() {
                 pt.reset();
             }
@@ -3707,7 +3800,8 @@ impl FrameGraph {
         } else {
             (Vec::new(), culling.visible.clone())
         };
-        let material_set = self.pipelines.material_set(&self.gpu, &upload.materials);
+        let material_set_ref = material_set;
+        let _ = material_set_ref;
         // G-sombras: seleção das camadas de sombra pelas luzes que tocam o frustum.
         let mut light_packs = self.lights.upload_in_frustum(
             &self.gpu.queue,
@@ -3761,13 +3855,7 @@ impl FrameGraph {
         // Ele continua receptor (está no GBuffer), então a sombra de contato do projeto nele fica.
         let shadows_enabled = settings.shadows.enabled && plan.shadow.cascades > 0;
         let scene_bounds = if shadows_enabled {
-            let static_b = upload
-                .entities
-                .iter()
-                .filter(|entity| crate::ground::casts_shadow(&entity.id))
-                .map(|entity| entity.bounds_world)
-                .reduce(union_bounds);
-            match (static_b, self.instanced.visible_world_bounds(scene)) {
+            match (static_bounds, self.instanced.visible_world_bounds(scene)) {
                 (Some(a), Some(b)) => Some(union_bounds(a, b)),
                 (a, b) => a.or(b),
             }
@@ -4877,8 +4965,8 @@ impl FrameGraph {
                 self.sky_seen.encode(&self.gpu.device, &self.gpu.queue, &mut encoder, None);
             }
         }
-        if ddgi_ready {
-            // Desliga SH9 difuso plano e sky_fill não ocluído: o volume DDGI substitui o ambiente difuso indireto.
+        if ddgi_ready && self.ddgi.as_ref().is_some_and(|ddgi| ddgi.full_passes_done() >= 1) {
+            // Desliga SH9 difuso plano e sky_fill não ocluído só depois da 1ª passada completa do volume DDGI.
             uniforms.lighting[0] = 0.0;
         }
         uniforms.lighting[2] = if ibl_on { 1.0 } else { 0.0 };
@@ -6739,7 +6827,10 @@ impl FrameGraph {
         depth_ab: (f32, f32),
     ) -> Option<[wgpu::TextureView; 2]> {
         self.ddgi.as_ref()?.cache_for_pt(&scene.scene_hash)?;
-        let (w, h) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
+        // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
+        let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
         let vp = camera.sub_frustum_view_projection(w, h, 0, 0, w, h, [0.0, 0.0], true)?;
         let inv_vp = vp.inverse()?;
         let mut pass = IdleRtPass::new(&mut self.gpu, w, h).ok()?;
@@ -6790,7 +6881,10 @@ impl FrameGraph {
         let Some(fog) = self.capture_fog.take() else {
             return Ok(None);
         };
-        let (w, h) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        let (gw, gh) = crate::captura_blocos::gather_dimensions(target.0, target.1);
+        // Névoa volumétrica é de baixa frequência: meia resolução reduz readback/fillrate em 4× e o
+        // `FogLayer::sample` recompõe em resolução cheia com interpolação bilinear.
+        let (w, h) = ((gw / 2).max(2), (gh / 2).max(2));
         let saved_tex_bytes = self.gpu.texture_bytes;
         let targets = FrameTargets::new(&mut self.gpu, w, h);
         self.shadow
@@ -7439,8 +7533,12 @@ impl FrameGraph {
             &capture_instanced,
             ([camera.position.x, camera.position.y, camera.position.z], capture_wind.wind),
         )?;
+        let fog_ms = fog_t0.elapsed().as_secs_f64() * 1000.0;
+        if fog_layer.is_some() {
+            self.perfil.registrar("nevoa", fog_ms);
+        }
         if profile_on {
-            eprintln!("CAPTURE_FOG on={} ms={:.0}", fog_layer.is_some(), fog_t0.elapsed().as_secs_f64() * 1000.0);
+            eprintln!("CAPTURE_FOG on={} ms={:.0}", fog_layer.is_some(), fog_ms);
         }
         tile_pt.set_portals_and_rse(&self.gpu.queue, &portals_owned, adaptive_rse);
         let total_px = (target_w as usize).saturating_mul(target_h as usize);
@@ -7457,11 +7555,7 @@ impl FrameGraph {
         let mut live_hdr = interactive_stream.then(|| crate::captura_blocos::LiveHdr::new(target_w, target_h));
         let mut chain_tiles_seen = 0_usize;
         let band_denoise_enabled = use_ai_denoise && total_tiles > 1 && target_h > tile_cap;
-        let band_oidn_threads = if interactive_stream {
-            (render_post::oidn::oidn_burst_threads_here() / 2).clamp(2, 8)
-        } else {
-            render_post::oidn::oidn_burst_threads_here()
-        };
+        let band_oidn_threads = render_post::oidn::oidn_capture_band_threads_here(interactive_stream);
         let mut band_scheduler = band_denoise_enabled.then(|| crate::captura_blocos::BandScheduler::new(&tiles, target_h, tile_cap));
         let mut band_denoised_hdr = if band_denoise_enabled {
             vec![0.0_f32; total_px * 3]
