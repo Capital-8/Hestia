@@ -1,0 +1,4 @@
+/* Painel do componente selecionado: mensagens de validação e avisos, só tokens do tema. */
+.hint.erro { color: var(--danger); }
+.prow.topo { align-items: start; }
+.prow > .lbl.erro { color: var(--danger); }

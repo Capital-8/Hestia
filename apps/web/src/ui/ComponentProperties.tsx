@@ -4,6 +4,7 @@ import { caixaDoComponente, emendaPossivel, resolverComponente, tipoDaFamiliaDeT
 import { ehFamiliaBlocoEmergencia, ID_QUADRO_ELETRICO, PARAMETROS_ANOTACAO_EMERGENCIA, type ChaveAcabamentoInstancia, type Familia, type Id, type Parametro, type Valor } from '@hestia/model';
 import { editor, useProject } from '../editor/controller.ts';
 import { Botao } from './kit/index.ts';
+import './componentProperties.css';
 import { abrirFamiliaNoEditor } from './familia/FamiliaNovoMeus.tsx';
 import { CATEGORIAS_DE_MOVEIS, inferirTipo } from './familia/criadorMoveis.ts';
 import { useT, type Dict } from '../editor/i18n.ts';
@@ -251,7 +252,7 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
           {entrada}
           {limites !== null && <span className="hint" title={tm('mov_faixa_aceita', { faixa: limites.faixa })}> {limites.rotulo}</span>}
         </Row>
-        {erro && <div className="hint" role="alert" style={{ color: 'var(--danger, #b42318)' }}>{erro}</div>}
+        {erro && <div className="hint erro" role="alert">{erro}</div>}
         {temSobreposicao(param.id) && (
           <div className="prow">
             <span />
@@ -461,8 +462,8 @@ export function ComponentProperties({ ids }: { ids: Id[] }): ReactElement | null
       {avisos.length > 0 && (
         <Group title={tm('mov_avisos_n', { n: avisos.length })}>
           {avisos.map((e) => (
-            <div className="prow" key={`${e.onde}|${e.mensagem}`} style={{ alignItems: 'start' }}>
-              <span className="lbl" style={{ color: 'var(--danger, #b42318)' }}>{e.mensagem}</span>
+            <div className="prow topo" key={`${e.onde}|${e.mensagem}`}>
+              <span className="lbl erro">{e.mensagem}</span>
             </div>
           ))}
         </Group>

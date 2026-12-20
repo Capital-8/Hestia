@@ -204,23 +204,26 @@ function projetar(fontes: readonly Fonte[], largura: number, altura: number): Si
   const dx = (largura - spanX * escala) / 2 - minX * escala;
   const dy = (altura - spanY * escala) / 2 - minY * escala;
   const f = (v: number): string => String(Math.round(v * 100) / 100);
-  // Triângulos menores que um pixel não mudam a miniatura; ficam de fora do desenho e do contorno.
-  const visiveis: Array<TrianguloComProfundidade & { area: number }> = [];
+  // Triângulos menores que um pixel não mudam a miniatura; ficam de fora do desenho e do contorno. Num sólido muito
+  // esguio e subdividido (eletroduto corrugado longo), todos podem cair abaixo do limiar: aí entram todos os visíveis
+  // para a silhueta não sair vazia.
+  const projetados: Array<TrianguloComProfundidade & { area: number }> = [];
   for (const t of tris) {
     const pontos = t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]);
     const a = pontos[0]!;
     const b = pontos[1]!;
     const c = pontos[2]!;
     const area = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
-    if (area < AREA_MINIMA_PX) continue;
-    visiveis.push({
+    if (!(area > 0)) continue;
+    projetados.push({
       d: `M${f(a[0])} ${f(a[1])} L${f(b[0])} ${f(b[1])} L${f(c[0])} ${f(c[1])} Z`,
       cor: t.cor,
       prof: t.prof,
       area,
     });
   }
-  const triangulos = agruparTriangulos(visiveis);
+  const visiveis = projetados.filter((t) => t.area >= AREA_MINIMA_PX);
+  const triangulos = agruparTriangulos(visiveis.length > 0 ? visiveis : projetados);
   const arestas = contornoDasFaces(tris.map((t) => ({ cor: t.cor, pontos: t.pontos.map(([x, y]): [number, number] => [x * escala + dx, y * escala + dy]) })), f);
   return { largura, altura, triangulos, arestas };
 }

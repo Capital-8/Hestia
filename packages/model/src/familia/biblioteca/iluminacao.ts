@@ -46,10 +46,10 @@ interface DadosIluminacao {
  * nasceu só com a luz; ao entrar na categoria elétrica ele passa a ter o ponto de snap/saída de tubulação que toda
  * família elétrica da biblioteca tem (a posição é modelagem, CONFERIR).
  */
-function ligacaoDeEletroduto(): Ligacao[] {
+function ligacaoDeEletroduto(yCentro = 'P / 2'): Ligacao[] {
   return [
-    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20' }),
-    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', 'P / 2', 'A'], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
+    ligacaoEletrica('eletroduto', 'Entrada de eletroduto: topo (CONFERIR)', 'eletroduto', ['L / 2', yCentro, 'A'], ['0', '0', '1'], { diametro: '20' }),
+    ligacaoEletrica('forca', 'Ponto de força (bornes no topo)', 'eletrica_forca', ['L / 2 + 10', yCentro, 'A'], ['0', '0', '1'], { diametro: '20', fluxo: 'entrada' }),
   ];
 }
 
@@ -193,6 +193,7 @@ export const FAMILIA_LUZ_ARANDELA: Familia = familia({
     bloco('corpo', 'Corpo da arandela', '0', '0 - P', '0', 'L', 'P', 'A - 5', MATERIAL_CORPO),
     chapaZ('difusor', 'Difusor superior', 'generica', '0', '0 - P', 'A - 5', 'L', 'P', '5', MATERIAL_DIFUSOR),
   ],
+  ligacoes: ligacaoDeEletroduto('0 - P / 2'),
   luz: {
     tipo: 'spot',
     cor: { modo: 'kelvin', kelvin: 2700 },

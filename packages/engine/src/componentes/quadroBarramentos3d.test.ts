@@ -20,6 +20,8 @@ import { malhaDosCorpos } from './corposMalha.ts';
  */
 
 const QUADRO = ID_QUADRO_ELETRICO;
+/** Junção elet-hosp (hInst): com 24 módulos (A = 360) e hInst = 1500, baseZ = 1500 − 360 / 2 = 1320 mm. */
+const BASE_Z = 1320;
 
 function bboxMm(corpos: NonNullable<ReturnType<typeof resolverComponente>['corpos']>): { min: [number, number, number]; max: [number, number, number] } {
   const m = malhaDosCorpos(corpos).solidas;
@@ -89,9 +91,9 @@ describe('quadro 3D: barramentos por lado, cores do catálogo único e trilhos d
       expect(corpos.filter((q) => q.id.startsWith(`qint_barra_${id}_isolador_`))).toHaveLength(2);
     }
     // Posição por lado: b1/b2 na base, b3 no topo, b4 na lateral esquerda (vertical).
-    expect(bboxMm([porId('qint_barra_b1')!]).max[2]).toBeLessThan(50);
-    expect(bboxMm([porId('qint_barra_b2')!]).max[2]).toBeLessThan(50);
-    expect(bboxMm([porId('qint_barra_b3')!]).min[2]).toBeGreaterThan(300);
+    expect(bboxMm([porId('qint_barra_b1')!]).max[2] - BASE_Z).toBeLessThan(50);
+    expect(bboxMm([porId('qint_barra_b2')!]).max[2] - BASE_Z).toBeLessThan(50);
+    expect(bboxMm([porId('qint_barra_b3')!]).min[2] - BASE_Z).toBeGreaterThan(300);
     const b4 = bboxMm([porId('qint_barra_b4')!]);
     expect(b4.min[0]).toBeLessThan(30);
     expect(b4.max[2] - b4.min[2]).toBeGreaterThan(b4.max[0] - b4.min[0]);
@@ -103,17 +105,18 @@ describe('quadro 3D: barramentos por lado, cores do catálogo único e trilhos d
     const corpos = r1.corpos ?? [];
     const t1 = bboxMm([corpos.find((q) => q.id === 'qint_trilho_t1')!]);
     const t2 = bboxMm([corpos.find((q) => q.id === 'qint_trilho_t2')!]);
-    expect((t1.min[2] + t1.max[2]) / 2).toBeCloseTo(280, 2);
-    expect((t2.min[2] + t2.max[2]) / 2).toBeCloseTo(130, 2);
+    expect((t1.min[2] + t1.max[2]) / 2 - BASE_Z).toBeCloseTo(280, 2);
+    expect((t2.min[2] + t2.max[2]) / 2 - BASE_Z).toBeCloseTo(130, 2);
     const m1 = bboxMm([corpos.find((q) => q.id === 'modulo_m1')!]);
-    expect((m1.min[2] + m1.max[2]) / 2).toBeCloseTo(1600, 1);
+    expect((m1.min[2] + m1.max[2]) / 2 - BASE_Z).toBeCloseTo(280, 1);
+    expect((m1.min[2] + m1.max[2]) / 2).toBeCloseTo((t1.min[2] + t1.max[2]) / 2, 1);
 
     // Mover o trilho para 250 desce o módulo junto (e não reaproveita a resolução antiga).
     const c2: Component = { ...c, trilhosQuadro: TRILHOS.map((t) => (t.id === 't1' ? { ...t, z: 250 } : t)) };
     const r2 = resolverComponente(p, c2);
     expect(r2).not.toBe(r1);
     const m2 = bboxMm([(r2.corpos ?? []).find((q) => q.id === 'modulo_m1')!]);
-    expect((m2.min[2] + m2.max[2]) / 2).toBeCloseTo(1570, 1);
+    expect((m2.min[2] + m2.max[2]) / 2 - BASE_Z).toBeCloseTo(250, 1);
   });
 
   it('a resolução é memorizada por conteúdo e a chave inclui a lista de barramentos e as alturas dos trilhos', () => {

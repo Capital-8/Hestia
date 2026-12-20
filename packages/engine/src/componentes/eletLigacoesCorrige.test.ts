@@ -48,14 +48,14 @@ describe('ligações corrigidas no motor', () => {
     const base = ligacao('fam_disjuntor_entrada', 'eletroduto_base', extra);
     const entrada = ligacao('fam_disjuntor_entrada', 'cabo_entrada', extra);
     const saida = ligacao('fam_disjuntor_entrada', 'cabo_saida', extra);
-    expect(topo.posicao).toEqual([0.018, 0.035, 1.183]);
-    expect(base.posicao).toEqual([0.018, 0.035, 1.1]);
+    expect(topo.posicao).toEqual([0.018, -0.035, 1.183]);
+    expect(base.posicao).toEqual([0.018, -0.035, 1.1]);
     expect(entrada.posicao[0]).toBeCloseTo(0.018, 6);
     expect(entrada.posicao[1]).toBe(0);
     expect(entrada.posicao[2]).toBeCloseTo(1.17304, 6);
-    expect(entrada.direcao).toEqual([0, -1, 0]);
+    expect(entrada.direcao).toEqual([0, 1, 0]);
     expect(saida.posicao[2]).toBeCloseTo(1.10996, 6);
-    expect(saida.direcao).toEqual([0, -1, 0]);
+    expect(saida.direcao).toEqual([0, 1, 0]);
   });
 
   it('haste de aterramento: cabo e eletroduto separados no conector do topo', () => {

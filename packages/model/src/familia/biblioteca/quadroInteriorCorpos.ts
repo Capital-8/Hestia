@@ -20,8 +20,9 @@ import { ehComponenteQuadroPorta } from '../../quadroPorta.ts';
  * Geometria 3D própria do interior configurável do quadro (ficha elet-quadro-trilhos): trilhos livres, barramentos pente,
  * barramentos de neutro/terra/fase com terminais e parafusos de cabeça fenda, isoladores de apoio, etiqueta N/PE,
  * símbolo/terminal de aterramento da carcaça e condutores em tubo fino com curva suave. TODA a geometria nova mora
- * aqui; `mepCorposEletrica.ts` e `quadroDistribuicao.ts` não são reescritos. As origens somam um deslocamento base único
- * (`DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM`) que outra frente pode ajustar depois.
+ * aqui; `mepCorposEletrica.ts` e `quadroDistribuicao.ts` não são reescritos. As origens somam o deslocamento base único
+ * (`DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM`) e o deslocamento da instância em hInst (piso → centro) e montagem, o mesmo do
+ * resto da geometria do quadro.
  * Medidas típicas de mercado em mm (conferir); sem marcas nem nomes de normas.
  */
 
@@ -60,9 +61,9 @@ function corpo(
   };
 }
 
-function origemComBase(x: number, y: number, z: number): Ponto3 {
+function origemComBase(x: number, y: number, z: number, base: readonly [number, number, number]): Ponto3 {
   const b = DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM;
-  return [mm(x + b[0]), mm(y + b[1]), mm(z + b[2])];
+  return [mm(x + b[0] + base[0]), mm(y + b[1] + base[1]), mm(z + b[2] + base[2])];
 }
 
 function caixa(
@@ -76,6 +77,7 @@ function caixa(
   z0: number,
   z1: number,
   papel: Corpo['papel'] = 'generico',
+  base: readonly [number, number, number] = [0, 0, 0],
 ): Corpo {
   const dx = pos(x1 - x0);
   const dy = pos(y1 - y0);
@@ -85,7 +87,7 @@ function caixa(
     nome,
     papel,
     { tipo: 'extrusao', perfil: { tipo: 'retangulo', largura: mm(dx), altura: mm(dz), raioCanto: '0.6' }, comprimento: mm(dy) },
-    origemComBase((x0 + x1) / 2, y0, (z0 + z1) / 2),
+    origemComBase((x0 + x1) / 2, y0, (z0 + z1) / 2, base),
     material,
     FACE,
   );
@@ -100,13 +102,14 @@ function cilindro(
   y1: number,
   cz: number,
   diametro: number,
+  base: readonly [number, number, number] = [0, 0, 0],
 ): Corpo {
   return corpo(
     id,
     nome,
     'generico',
     { tipo: 'extrusao', perfil: { tipo: 'circulo', diametro: mm(pos(diametro)), segmentos: '10' }, comprimento: mm(pos(y1 - y0)) },
-    origemComBase(cx, y0, cz),
+    origemComBase(cx, y0, cz, base),
     material,
     FACE,
   );
@@ -166,6 +169,13 @@ function numeroDoEnv(env: Env, id: string, padrao: number): number {
   return typeof v === 'number' && Number.isFinite(v) ? v : typeof v === 'string' && Number.isFinite(Number(v)) ? Number(v) : padrao;
 }
 
+/** Deslocamento local da instância (mm): altura de instalação até o centro e montagem embutir/sobrepor. */
+function baseDoInterior(env: Env, A: number, P: number): readonly [number, number, number] {
+  const hInst = numeroDoEnv(env, 'hInst', 0);
+  const y = env.montagem === 'sobrepor' ? -P : 0;
+  return [0, y, hInst - A / 2];
+}
+
 /** Geometria 3D do interior configurável da instância (só chamar com o interior aberto). */
 export function corposDoInteriorQuadroConfiguravel(
   familia: Familia,
@@ -177,6 +187,7 @@ export function corposDoInteriorQuadroConfiguravel(
   const L = numeroDoEnv(env, 'L', 400);
   const A = numeroDoEnv(env, 'A', 500);
   const P = numeroDoEnv(env, 'P', 120);
+  const base = baseDoInterior(env, A, P);
   const fakeValues = { ...valoresDoAmbiente(env), L, A, P };
   const fakeComponent: Component = {
     id: '__quadro_interior__',
@@ -218,13 +229,13 @@ export function corposDoInteriorQuadroConfiguravel(
         `qint_trilho_${t.id}`,
         `Trilho configurável ${t.rotulo.trim() || n} (${t.tipo}, ${Math.round(largura)} mm)`,
         'comp_aco_zincado_trilho',
-        x0, x1, yTrilho, yTrilho + 7.5, t.z - altura / 2, t.z + altura / 2, 'perfil',
+        x0, x1, yTrilho, yTrilho + 7.5, t.z - altura / 2, t.z + altura / 2, 'perfil', base,
       ));
       saida.push(caixa(
         `qint_trilho_${t.id}_rasgo`,
         `Rasgo do trilho ${n}`,
         'comp_rasgo_trilho_escuro',
-        x0 + 2, x1 - 2, yTrilho - 0.8, yTrilho, t.z - 1.5, t.z + 1.5, 'generico',
+        x0 + 2, x1 - 2, yTrilho - 0.8, yTrilho, t.z - 1.5, t.z + 1.5, 'generico', base,
       ));
       void xC;
     });
@@ -238,14 +249,18 @@ export function corposDoInteriorQuadroConfiguravel(
         `qint_pente_${pe.trilho}`,
         `Barramento pente configurável do trilho ${pe.trilho} (${pe.comprimento} posições)`,
         'comp_cobre_barramento_pente',
-        x0, x0 + largura, Math.max(10, P - 14), Math.max(14, P - 9.5), zC - 3, zC + 3, 'perfil',
+        x0, x0 + largura, Math.max(10, P - 14), Math.max(14, P - 9.5), zC - 3, zC + 3, 'perfil', base,
       ));
     }
   }
 
   // Barramentos configurados: geometria própria em quadroBarramentosCorpos.ts (materiais do catálogo único por tipo).
   if (interior.barramentosQuadro !== undefined) {
-    saida.push(...corposDosBarramentosDoInterior(dados, DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM));
+    saida.push(...corposDosBarramentosDoInterior(dados, [
+      DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM[0] + base[0],
+      DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM[1] + base[1],
+      DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM[2] + base[2],
+    ]));
   }
 
   // Símbolo e terminal de aterramento da carcaça/fundo metálico (sempre que houver condutores/barramentos configurados).
@@ -253,12 +268,12 @@ export function corposDoInteriorQuadroConfiguravel(
     const x = L - 14;
     const y = Math.max(4, P - 10) - 2;
     const z = 12;
-    saida.push(caixa('qint_terra_carcaca_simbolo', 'Símbolo de aterramento da carcaça', 'comp_barramento_terra_verde', x - 0.8, x + 0.8, y, y + 1.2, z - 10, z + 2, 'generico'));
+    saida.push(caixa('qint_terra_carcaca_simbolo', 'Símbolo de aterramento da carcaça', 'comp_barramento_terra_verde', x - 0.8, x + 0.8, y, y + 1.2, z - 10, z + 2, 'generico', base));
     for (let k = 0; k < 3; k++) {
       const meia = 6 - k * 1.8;
-      saida.push(caixa(`qint_terra_carcaca_barra_${k + 1}`, `Barra ${k + 1} do símbolo de terra`, 'comp_barramento_terra_verde', x - meia, x + meia, y, y + 1.2, z - 10 - k * 3, z - 9.2 - k * 3, 'generico'));
+      saida.push(caixa(`qint_terra_carcaca_barra_${k + 1}`, `Barra ${k + 1} do símbolo de terra`, 'comp_barramento_terra_verde', x - meia, x + meia, y, y + 1.2, z - 10 - k * 3, z - 9.2 - k * 3, 'generico', base));
     }
-    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', x, y - 1.5, y, z + 1, 4));
+    saida.push(cilindro('qint_terra_carcaca_terminal', 'Terminal de aterramento da carcaça', 'comp_latao', x, y - 1.5, y, z + 1, 4, base));
   }
 
   // Fiação interna configurada: tubo fino com curva suave seguindo a rota ortogonal sem atravessar módulos.
@@ -271,6 +286,7 @@ export function corposDoInteriorQuadroConfiguravel(
       const pontos = rota.pontos.slice(0, 64);
       const raios = rota.raios.slice(0, Math.max(0, pontos.length - 2));
       const b = DESLOCAMENTO_BASE_INTERIOR_QUADRO_MM;
+      const desloc: readonly [number, number, number] = [b[0] + base[0], b[1] + base[1], b[2] + base[2]];
       saida.push(corpo(
         `qint_fio_${l.id}`,
         `Condutor ${l.tipo} (${l.secaoMm2} mm²) da ligação ${l.id}`,
@@ -279,12 +295,12 @@ export function corposDoInteriorQuadroConfiguravel(
           tipo: 'varredura',
           perfil: { tipo: 'circulo', diametro: mm(diametro), segmentos: '6' },
           caminho: {
-            pontos: pontos.map((p) => [mm(p[0] + b[0]), mm(p[1] + b[1]), mm(p[2] + b[2])] as Ponto3),
+            pontos: pontos.map((p) => [mm(p[0] + desloc[0]), mm(p[1] + desloc[1]), mm(p[2] + desloc[2])] as Ponto3),
             ...(raios.length > 0 ? { raios: raios.map((r) => mm(r)) } : {}),
             segmentosPorCurva: '4',
           },
         },
-        origemComBase(0, 0, 0),
+        origemComBase(0, 0, 0, base),
         material,
       ));
     }

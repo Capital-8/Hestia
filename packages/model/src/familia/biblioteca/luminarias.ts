@@ -45,7 +45,7 @@ export const FAMILIA_ARANDELA: Familia = familiaLuminaria({
   ],
   ligacoes: [
     ...ligacoesLuminaria({ posicao: ['L / 2', '0', 'hInst + A / 2'], direcao: ['0', '1', '0'] }, { posicao: ['L / 2', '0', 'hInst'], direcao: ['0', '1', '0'] }, ['esq', 'dir', 'topo', 'base'], '0 - P / 2'),
-    ligacaoSoquete(['L / 2', '0', 'hInst + A / 2'], ['0', '-1', '0']),
+    ligacaoSoquete(['L / 2', '0 - P', 'hInst + A / 2'], ['0', '-1', '0']),
   ],
   tipos: tiposLuminaria({ L: 120, A: 180, P: 100, hInst: 1900, E: 3, lampada: 'a60', potencia: 6, fluxoLuminoso: 300, temperaturaCor: 3000 }),
   simbolos: [simboloParede()],
