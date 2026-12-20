@@ -431,7 +431,47 @@ export function normalizarRegraParaPapel(
     delete out.dobraInicioDiametros;
     delete out.dobraFimDiametros;
   }
+  if (tipo !== 'beam' || novoPapel !== 'longitudinal') {
+    delete out.inicioParcial;
+    delete out.fimParcial;
+    delete out.unidadeParcial;
+  }
   return out;
+}
+
+export type ModoParcialUI = 'inteiro' | 'fracao' | 'distancia';
+
+/** Modo do trecho parcial da barra longitudinal de viga (vão inteiro, fração do vão ou distância do apoio). */
+export function modoParcialUI(
+  regraAtual: Pick<ArmaduraDef, 'inicioParcial' | 'fimParcial' | 'unidadeParcial'>,
+): ModoParcialUI {
+  if (regraAtual.inicioParcial === undefined && regraAtual.fimParcial === undefined) return 'inteiro';
+  return regraAtual.unidadeParcial === 'distancia' ? 'distancia' : 'fracao';
+}
+
+/** Alterna o modo do trecho parcial preservando/limpando os campos de início e fim conforme o modo. */
+export function definirModoParcial(regraAtual: ArmaduraDef, modo: ModoParcialUI): ArmaduraDef {
+  const out: ArmaduraDef = { ...regraAtual };
+  if (modo === 'inteiro') {
+    delete out.inicioParcial;
+    delete out.fimParcial;
+    delete out.unidadeParcial;
+    return out;
+  }
+  out.unidadeParcial = modo;
+  if (out.inicioParcial === undefined) out.inicioParcial = 0;
+  if (out.fimParcial === undefined) out.fimParcial = modo === 'fracao' ? 0.25 : 1;
+  return out;
+}
+
+/** Grava o início ou o fim do trecho parcial (fração 0..1 ou distância em m, conforme `unidadeParcial`). */
+export function definirLimiteParcial(
+  regraAtual: ArmaduraDef,
+  campo: 'inicioParcial' | 'fimParcial',
+  valor: number,
+): ArmaduraDef {
+  const v = Number.isFinite(valor) ? Math.max(0, valor) : 0;
+  return { ...regraAtual, [campo]: v };
 }
 
 /**
@@ -865,6 +905,12 @@ function CartaoRegra({
     { valor: 'ateFaceOposta', rotulo: t('arm_dobra_face_oposta') },
     { valor: 'fixo', rotulo: t('arm_dobra_fixo') },
   ];
+  const parcialAplicavel = tipo === 'beam' && regraAtual.papel === 'longitudinal';
+  const modoParcial = modoParcialUI(regraAtual);
+  const valorInicioParcial = regraAtual.inicioParcial ?? 0;
+  const valorFimParcial = regraAtual.fimParcial ?? 1;
+  const limiteParcialMax = modoParcial === 'fracao' ? 1 : 1000;
+  const unidadeParcial = modoParcial === 'distancia' ? 'm' : undefined;
   const mostraDobra = spec.dobra;
   const dobraExtremos = mostraDobra && spec.ganchosExtremos;
   const dobraUnica = mostraDobra && !spec.ganchosExtremos;
@@ -1081,6 +1127,65 @@ function CartaoRegra({
                     )}
                   </div>
                 </div>
+              </div>
+            )}
+            {parcialAplicavel && (
+              <div className="arm-campo arm-largo" data-trecho-parcial="1">
+                <label htmlFor={`${id}-trecho-modo`}>{t('arm_trecho_parcial')}</label>
+                <div className="arm-modo-linha">
+                  <Segmentado<ModoParcialUI>
+                    value={modoParcial}
+                    ariaLabel={`${t('arm_trecho_parcial')} ${n}`}
+                    disabled={disabled}
+                    opcoes={[
+                      { valor: 'inteiro', rotulo: t('arm_trecho_inteiro') },
+                      { valor: 'fracao', rotulo: t('arm_trecho_fracao') },
+                      { valor: 'distancia', rotulo: t('arm_trecho_distancia') },
+                    ]}
+                    onChange={(v) => onUpdate(definirModoParcial(regraAtual, v))}
+                  />
+                  {modoParcial !== 'inteiro' && (
+                    <div className="arm-trecho-campos">
+                      <div className="arm-campo">
+                        <label htmlFor={`${id}-trecho-inicio`}>{t('arm_trecho_inicio')}</label>
+                        <NumField
+                          id={`${id}-trecho-inicio`}
+                          value={valorInicioParcial}
+                          decimals={modoParcial === 'fracao' ? 3 : 2}
+                          {...(unidadeParcial ? { unit: unidadeParcial } : {})}
+                          min={0}
+                          max={limiteParcialMax}
+                          disabled={disabled}
+                          strictRange
+                          invalid={invalido}
+                          describedBy={desc}
+                          onInvalid={(_, motivo) => aoInvalidar(t('arm_trecho_inicio'), motivo)}
+                          onValid={aoValidar}
+                          onCommit={(v) => onUpdate(definirLimiteParcial(regraAtual, 'inicioParcial', Math.round(v * 1000) / 1000))}
+                        />
+                      </div>
+                      <div className="arm-campo">
+                        <label htmlFor={`${id}-trecho-fim`}>{t('arm_trecho_fim')}</label>
+                        <NumField
+                          id={`${id}-trecho-fim`}
+                          value={valorFimParcial}
+                          decimals={modoParcial === 'fracao' ? 3 : 2}
+                          {...(unidadeParcial ? { unit: unidadeParcial } : {})}
+                          min={0}
+                          max={limiteParcialMax}
+                          disabled={disabled}
+                          strictRange
+                          invalid={invalido}
+                          describedBy={desc}
+                          onInvalid={(_, motivo) => aoInvalidar(t('arm_trecho_fim'), motivo)}
+                          onValid={aoValidar}
+                          onCommit={(v) => onUpdate(definirLimiteParcial(regraAtual, 'fimParcial', Math.round(v * 1000) / 1000))}
+                        />
+                      </div>
+                    </div>
+                  )}
+                </div>
+                {modoParcial === 'fracao' && <span className="arm-dica">{t('arm_trecho_fracao_dica')}</span>}
               </div>
             )}
             {!arranqueIgualPilar && (

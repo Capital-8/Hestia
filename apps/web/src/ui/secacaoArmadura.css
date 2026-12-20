@@ -21,7 +21,7 @@
 }
 .arm-previa-svg { width: 100%; height: auto; }
 
-.arm-svg-concreto { fill: var(--ro); stroke: var(--line-strong); stroke-width: 1; }
+.arm-svg-concreto { fill: var(--ro); stroke: var(--line-strong); stroke-width: 1.8; }
 .arm-svg-face-label {
   fill: var(--fg-soft);
   font-family: var(--font-mono);
@@ -69,6 +69,7 @@
 
 .arm-mini { width: 34px; height: 26px; }
 
+.arm-trecho-campos { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
 .arm-previa-faces, .arm-previa-camadas { display: flex; flex-direction: column; gap: 2px; }
 .arm-previa-faces-rotulo { color: var(--fg-faint); font-size: 9.5px; line-height: 1.2; }
 .arm-previa-faces-botoes { display: flex; flex-wrap: wrap; gap: 3px; }
