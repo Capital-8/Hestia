@@ -546,6 +546,8 @@ export interface ArmaduraBarra {
   camada?: number;
   /** Recobrimento da regra que gerou a barra (mm), aditivo. */
   recobrimentoMm?: number;
+  /** Espaçamento da regra que gerou a barra (cm), quando houver; usado na chamada da tabela de ferros. Aditivo. */
+  espacamentoCm?: number;
 }
 
 export interface ArmaduraResumo {
@@ -1576,6 +1578,9 @@ function pushBar(
     ganchos: (opts.ganchos ?? []).map((g) => ({ ...g })),
     ...(opts.camada !== undefined ? { camada: opts.camada } : {}),
     recobrimentoMm: regra.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm,
+    ...(typeof regra.espacamentoCm === 'number' && Number.isFinite(regra.espacamentoCm) && regra.espacamentoCm > 0
+      ? { espacamentoCm: regra.espacamentoCm }
+      : {}),
   });
   return true;
 }

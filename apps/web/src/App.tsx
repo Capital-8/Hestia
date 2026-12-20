@@ -34,6 +34,7 @@ import { ProximoPassoBarra } from './ui/guia/ProximoPassoBarra.tsx';
 import { TitleBar } from './ui/TitleBar.tsx';
 import { FamilyEditor } from './ui/familia/FamilyEditor.tsx';
 import { OrcamentoProjeto } from './ui/OrcamentoProjeto.tsx';
+import { TabelaFerrosPainel } from './ui/tabelaFerros/TabelaFerrosPainel.tsx';
 import { PaletaMoveis } from './ui/PaletaMoveis.tsx';
 import { MontarFila } from './ui/MontarFila.tsx';
 import { useFamilia } from './ui/familia/familiaStore.ts';
@@ -653,6 +654,7 @@ export function App(): ReactElement {
       <IfcImportOverlay />
       <FamilyEditor />
       <OrcamentoProjeto />
+      <TabelaFerrosPainel />
       <PaletaMoveis />
       <MontarFila />
       {/* Visualizador de mídia em tela cheia (W35c): portal acima do app inteiro. */}

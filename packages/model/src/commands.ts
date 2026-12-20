@@ -128,6 +128,7 @@ import { applyPluginDataCommand, prunePluginElementData, type PluginDataCommand 
 import { applyView3DPointCommand, type View3DPointCommand } from './view3dPoints.ts';
 import { applyGridCommand, type GridCommand } from './grid.ts';
 import { applyStructuralCommand, aplicarMarcaEArmaduraDeCopia, syncLinkedFootingsOnColumnPatch, syncLinkedFootingsOnTransform, transformBeam, transformColumn, transformFooting, unlinkFootingsOfDeletedColumns, type StructuralCommand } from './structuralCommands.ts';
+import { validarArmaduraPosicoes } from './camposEstruturais.ts';
 import { applyCircuitoCommand, type CircuitoCommand } from './circuitosCommands.ts';
 import { applyMep029Command, limparRotasDoNivel, type Mep029Command } from './mep029Commands.ts';
 import { ajustarLinhasDeGrupos, applyComponentCommand, removerMembrosExcluidos, type ComponentCommand } from './componentCommands.ts';
@@ -893,6 +894,7 @@ function applyCommandBase(p: Project, c: Command, lang: Lang): void {
       break;
     }
     case 'updateElements': {
+      if ('armaduraPosicoes' in c.patch) validarArmaduraPosicoes((c.patch as { armaduraPosicoes?: unknown }).armaduraPosicoes, 'elemento');
       const patchW = c.patch as Partial<Wall>;
       if ('tilt' in patchW || 'topProfile' in patchW || 'sag' in patchW) {
         for (const id of c.ids) {

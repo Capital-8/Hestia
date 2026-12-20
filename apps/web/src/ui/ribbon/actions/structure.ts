@@ -7,6 +7,7 @@ import { editor } from '../../../editor/controller.ts';
 import { t as translate, useI18n } from '../../../editor/i18n.ts';
 import { useUi } from '../../../editor/state.ts';
 import { alternarArmaduras, alternarIsolamentoArmaduras, getModoArmaduras } from '../../../editor/armadurasVisiveis.ts';
+import { abrirTabelaFerros } from '../../../ui/tabelaFerros/tabelaFerrosStore.ts';
 import { acompanharInclinacao, definirTransicaoDaCadeia } from '../../../editor/wallTiltActions.ts';
 import { t } from '../model.ts';
 import { ctxNow, type ActionDef } from './ctx.ts';
@@ -171,6 +172,12 @@ export const structureActions = {
     run: () => { alternarIsolamentoArmaduras(); },
     pressed: () => getModoArmaduras() === 'isolar',
   },
+  tabelaFerros: {
+    label: t('Tabela de ferros', 'Rebar schedule'),
+    icon: 'rebar',
+    hint: t('Abre a lista de posições N por elemento, o resumo de aço, a exportação CSV e a colocação da tabela na prancha.', 'Opens the N position list per element, the steel summary, CSV export and placing the schedule on a sheet.'),
+    run: () => { abrirTabelaFerros(); },
+  },
   footingAtColumns: {
     label: t('Nos pilares', 'At Columns'),
     icon: 'footing',
@@ -192,6 +199,6 @@ export const structureActions = {
   },
 } satisfies Record<
   'stairSketch' | 'stairTypes' | 'rampTypes' | 'wallTilt' | 'tiltFollow' | 'tiltWedge' | 'railingForHost' | 'column'
-  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras',
+  | 'beam' | 'footing' | 'structuralEditType' | 'structuralRotate90' | 'footingAtColumns' | 'armaduras' | 'isolarArmaduras' | 'tabelaFerros',
   ActionDef
 >;

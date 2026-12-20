@@ -1,0 +1,1088 @@
+/* eslint-disable max-lines -- posições, formas, tabela, resumo de aço e CSV da armadura no mesmo módulo puro. */
+/**
+ * Tabela de ferros (detalhamento sem cálculo): funções puras, sem DOM, que agrupam as barras paramétricas por posição,
+ * medem o comprimento desenvolvido e a forma desdobrada (cotas em mm), montam a tabela por elemento/geral, o resumo de
+ * aço por bitola e por aço e exportam CSV. Nada aqui dimensiona nem verifica norma: só organiza o que o usuário montou.
+ */
+import type { Lang } from './i18n.ts';
+import {
+  isBeam,
+  isColumn,
+  isFloor,
+  isFooting,
+  isSlab,
+  isWall,
+  type BeamType,
+  type ColumnType,
+  type FloorType,
+  type Id,
+  type Project,
+  type SlabType,
+  type WallType,
+} from './types.ts';
+import { beamLength, beamSectionArea } from './beam.ts';
+import { columnElevationSpan, columnSectionArea, columnSectionPerimeter } from './column.ts';
+import { findPileType, footingShapeDims, type FootingType } from './footing.ts';
+import { footingProperties } from './structuralProps.ts';
+import { floorArea, floorTypeThickness } from './floor.ts';
+import { slabArea, slabTypeThickness } from './slab.ts';
+import { wallHeight, wallLength } from './queries.ts';
+import { wallThicknessOf } from './wallType.ts';
+import { armaduraEfetiva, comprimentoPolilinha3D, gerarArmaduraEstrutural, pesoAcoKgPorMetro, type ArmaduraBarra, type ArmaduraTipo } from './armadura.ts';
+import { isElementoEstrutural, type ElementoEstrutural } from './camposEstruturais.ts';
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Tipos públicos
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Código simples da forma da barra desdobrada. */
+export type FormaBarraCodigo =
+  | 'reta'
+  | 'L'
+  | 'U'
+  | 'estriboRetangular'
+  | 'estriboCircular'
+  | 'gancho90'
+  | 'gancho135'
+  | 'gancho180'
+  | 'espiral'
+  | 'poligonal';
+
+/** Cota de um trecho reto da forma, em milímetros (A, B, C…). */
+export interface CotaFormaBarra {
+  rotulo: string;
+  mm: number;
+}
+
+/** Forma da dobra com as cotas dos trechos (mm), pelo eixo da barra. */
+export interface FormaBarra {
+  codigo: FormaBarraCodigo;
+  cotas: CotaFormaBarra[];
+  /** Os mesmos valores de `cotas`, na ordem A, B, C… (mm). */
+  cotasMm: number[];
+}
+
+/** Uma posição (N) da tabela de ferros, já agrupada por barras idênticas. */
+export interface PosicaoBarra {
+  numero: number;
+  posicao: string;
+  /** Chave estável da barra idêntica (usada em `armaduraPosicoes`). */
+  chave: string;
+  papel: ArmaduraBarra['papel'];
+  bitolaMm: number;
+  material: string;
+  /** Quantidade por elemento (peça). */
+  quantidade: number;
+  /** Quantidade total somando todas as peças do grupo/elemento. */
+  quantidadeTotal: number;
+  comprimentoUnitarioM: number;
+  /** Comprimento unitário em centímetros inteiros (convenção da chamada/tabela). */
+  comprimentoUnitarioCm: number;
+  /** Espaçamento da regra (cm), quando houver; entra na chamada como `c/…`. */
+  espacamentoCm?: number;
+  /** Comprimento total (m) de todas as peças do grupo. */
+  comprimentoTotalM: number;
+  pesoUnitarioKg: number;
+  pesoTotalKg: number;
+  forma: FormaBarra;
+  chamada: string;
+  /** Sobrescrita manual aplicada (`armaduraPosicoes`). */
+  manual: boolean;
+}
+
+/** Total de uma bitola dentro de um grupo/elemento (linha TOTAL por bitola). */
+export interface TotalBitolaGrupo {
+  bitolaMm: number;
+  quantidadeTotal: number;
+  comprimentoTotalM: number;
+  pesoKg: number;
+}
+
+/** Grupo da tabela de ferros: um elemento com marca (peças repetidas com a mesma marca contam uma vez). */
+export interface GrupoTabelaFerros {
+  marca: string;
+  kind: ElementoEstrutural['kind'];
+  /** Número de peças (elementos) com essa marca. */
+  pecas: number;
+  elementoIds: Id[];
+  posicoes: PosicaoBarra[];
+  totaisPorBitola: TotalBitolaGrupo[];
+  volumeConcretoM3: number;
+  areaFormaM2: number;
+}
+
+/** Linha achatada (por elemento/marca e posição) da tabela de ferros. */
+export interface LinhaTabelaFerros {
+  marca: string;
+  kind: ElementoEstrutural['kind'];
+  pecas: number;
+  numero: number;
+  posicao: string;
+  chave: string;
+  bitolaMm: number;
+  material: string;
+  quantidade: number;
+  quantidadeTotal: number;
+  comprimentoUnitarioM: number;
+  comprimentoUnitarioCm: number;
+  espacamentoCm?: number;
+  comprimentoTotalM: number;
+  pesoUnitarioKg: number;
+  pesoTotalKg: number;
+  forma: FormaBarra;
+  chamada: string;
+  manual: boolean;
+}
+
+export interface ResumoAcoBitola {
+  bitolaMm: number;
+  comprimentoTotalM: number;
+  pesoBaseKg: number;
+  perdaPct: number;
+  pesoKg: number;
+}
+
+export interface ResumoAcoMaterial {
+  material: string;
+  comprimentoTotalM: number;
+  pesoBaseKg: number;
+  perdaPct: number;
+  pesoKg: number;
+}
+
+export interface ResumoAcoTabelaFerros {
+  perdaPct: number;
+  porBitola: ResumoAcoBitola[];
+  porAco: ResumoAcoMaterial[];
+  total: { comprimentoTotalM: number; pesoBaseKg: number; pesoKg: number };
+  volumeConcretoM3: number;
+  areaFormaM2: number;
+}
+
+export interface TabelaFerros {
+  grupos: GrupoTabelaFerros[];
+  linhas: LinhaTabelaFerros[];
+  resumo: ResumoAcoTabelaFerros;
+  perdaPct: number;
+  volumeConcretoM3: number;
+  areaFormaM2: number;
+}
+
+export interface OpcoesTabelaFerros {
+  /** Acréscimo/perda percentual informado pelo usuário (padrão 0). */
+  perdaPct?: number;
+  /** Inclui a forma/cotas no CSV (desligado por padrão; a tabela não tem coluna de forma). */
+  incluirForma?: boolean;
+}
+
+export interface OpcoesCsvTabelaFerros extends OpcoesTabelaFerros {
+  lang?: Lang;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Comprimento desenvolvido e forma
+// ---------------------------------------------------------------------------------------------------------------------
+
+type Ponto3 = [number, number, number];
+
+const sub = (a: Ponto3, b: Ponto3): Ponto3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: Ponto3, k: number): Ponto3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: Ponto3, b: Ponto3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: Ponto3, b: Ponto3): Ponto3 => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const len3 = (a: Ponto3): number => Math.hypot(a[0], a[1], a[2]);
+const dist3 = (a: Ponto3, b: Ponto3): number => len3(sub(a, b));
+const norm3 = (a: Ponto3): Ponto3 => {
+  const l = len3(a);
+  return l > 1e-12 ? [a[0] / l, a[1] / l, a[2] / l] : [0, 0, 0];
+};
+const clampNum = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
+
+/** Pontos válidos e sem duplicatas consecutivas. */
+function pontosLimpos(pontos: readonly (readonly number[])[] | undefined): Ponto3[] {
+  const out: Ponto3[] = [];
+  if (!Array.isArray(pontos)) return out;
+  for (const p of pontos) {
+    if (!p || p.length < 3) continue;
+    const x = Number(p[0]);
+    const y = Number(p[1]);
+    const z = Number(p[2]);
+    if (![x, y, z].every(Number.isFinite)) continue;
+    const q: Ponto3 = [x, y, z];
+    if (out.length === 0 || dist3(out[out.length - 1]!, q) > 1e-9) out.push(q);
+  }
+  return out;
+}
+
+/** Comprimento desenvolvido de uma barra (m): trechos retos + arcos de dobra/gancho pelo eixo já presentes na geometria. */
+export function comprimentoDesenvolvidoM(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM'>): number {
+  const corte = barra.comprimentoCorteM;
+  if (typeof corte === 'number' && Number.isFinite(corte) && corte > 0) return corte;
+  const comp = barra.comprimentoM;
+  if (typeof comp === 'number' && Number.isFinite(comp) && comp > 0) return comp;
+  const pts = pontosLimpos(barra.pontos);
+  return pts.length >= 2 ? comprimentoPolilinha3D(pts) : 0;
+}
+
+const mmInt = (metros: number): number => Math.max(0, Math.round(metros * 1000));
+
+function nomeCota(indice: number): string {
+  return String.fromCharCode(65 + (indice % 26)) + (indice >= 26 ? String(Math.floor(indice / 26)) : '');
+}
+
+function montarForma(codigo: FormaBarraCodigo, cotasMm: number[]): FormaBarra {
+  const cotas = cotasMm.map((mm, i) => ({ rotulo: nomeCota(i), mm: Math.max(0, Math.round(mm)) }));
+  return { codigo, cotas, cotasMm: cotas.map((c) => c.mm) };
+}
+
+interface Proj2D {
+  x: number;
+  y: number;
+}
+
+function basePlana(pts: readonly Ponto3[]): { u: Ponto3; v: Ponto3; n: Ponto3 } | null {
+  let n: Ponto3 = [0, 0, 0];
+  for (let i = 2; i < pts.length; i++) {
+    const c = cross(sub(pts[i - 1]!, pts[0]!), sub(pts[i]!, pts[0]!));
+    if (len3(c) > 1e-9) {
+      n = c;
+      break;
+    }
+  }
+  if (len3(n) < 1e-9) {
+    // Newell (polígono fechado pode ter primeiros pontos colineares).
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[i]!;
+      const b = pts[(i + 1) % pts.length]!;
+      n = [n[0] + (a[1] - b[1]) * (a[2] + b[2]), n[1] + (a[2] - b[2]) * (a[0] + b[0]), n[2] + (a[0] - b[0]) * (a[1] + b[1])];
+    }
+  }
+  n = norm3(n);
+  if (len3(n) < 1e-9) return null;
+  let u: Ponto3 = [0, 0, 0];
+  for (let i = 1; i < pts.length; i++) {
+    const d = sub(pts[i]!, pts[0]!);
+    const proj = sub(d, mul(n, dot(d, n)));
+    if (len3(proj) > 1e-9) {
+      u = norm3(proj);
+      break;
+    }
+  }
+  if (len3(u) < 1e-9) return null;
+  const v = norm3(cross(n, u));
+  return { u, v, n };
+}
+
+function projetar(pts: readonly Ponto3[], base: { u: Ponto3; v: Ponto3 }): Proj2D[] {
+  const o = pts[0]!;
+  return pts.map((p) => {
+    const d = sub(p, o);
+    return { x: dot(d, base.u), y: dot(d, base.v) };
+  });
+}
+
+/** Comprimento coberto pelos segmentos da polilinha junto a uma aresta do retângulo orientado. */
+function coberturaLado(pts2: readonly Proj2D[], eixo: 'x' | 'y', valor: number, outroMin: number, outroMax: number, tol: number): number {
+  const intervals: Array<[number, number]> = [];
+  for (let i = 1; i < pts2.length; i++) {
+    const a = pts2[i - 1]!;
+    const b = pts2[i]!;
+    const va = eixo === 'x' ? a.x - valor : a.y - valor;
+    const vb = eixo === 'x' ? b.x - valor : b.y - valor;
+    if (Math.abs(va) > tol || Math.abs(vb) > tol) continue;
+    const pa = eixo === 'x' ? a.y : a.x;
+    const pb = eixo === 'x' ? b.y : b.x;
+    const lo = clampNum(Math.min(pa, pb), outroMin, outroMax);
+    const hi = clampNum(Math.max(pa, pb), outroMin, outroMax);
+    if (hi - lo > 1e-6) intervals.push([lo, hi]);
+  }
+  if (intervals.length === 0) return 0;
+  intervals.sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let curLo = intervals[0]![0];
+  let curHi = intervals[0]![1];
+  for (let i = 1; i < intervals.length; i++) {
+    const [lo, hi] = intervals[i]!;
+    if (lo <= curHi + 1e-6) curHi = Math.max(curHi, hi);
+    else {
+      total += curHi - curLo;
+      curLo = lo;
+      curHi = hi;
+    }
+  }
+  total += curHi - curLo;
+  return total;
+}
+
+interface Corrida {
+  len: number;
+  dir: Ponto3;
+}
+
+const COS_10 = Math.cos((10 * Math.PI) / 180);
+
+function corridasRetas(pts: readonly Ponto3[]): Corrida[] {
+  const out: Corrida[] = [];
+  if (pts.length < 2) return out;
+  let start = pts[0]!;
+  let prev = pts[1]!;
+  let dir = norm3(sub(prev, start));
+  let accLen = dist3(prev, start);
+  const fechar = (end: Ponto3): void => {
+    if (accLen > 1e-9) out.push({ len: accLen, dir: norm3(sub(end, start)) });
+  };
+  for (let i = 2; i < pts.length; i++) {
+    const cur = pts[i]!;
+    const seg = sub(cur, prev);
+    const sl = len3(seg);
+    if (sl < 1e-9) continue;
+    const sd = norm3(seg);
+    if (dot(sd, dir) >= COS_10 && dot(sd, dir) > 0) {
+      accLen += sl;
+      prev = cur;
+      // Direção média acumulada para não curvar demais em arcos suaves.
+      const accDir = norm3(sub(cur, start));
+      if (len3(accDir) > 0) dir = accDir;
+    } else {
+      fechar(prev);
+      start = prev;
+      dir = sd;
+      accLen = sl;
+      prev = cur;
+    }
+  }
+  fechar(prev);
+  return out;
+}
+
+function anguloGraus(a: Ponto3, b: Ponto3): number {
+  return (Math.acos(clampNum(dot(a, b), -1, 1)) * 180) / Math.PI;
+}
+
+/** Forma da dobra da barra com as cotas dos trechos retos em milímetros e código simples. */
+export function formaDaBarra(barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos' | 'diametroM'>): FormaBarra {
+  const pts = pontosLimpos(barra.pontos);
+  const desenvolvido = comprimentoDesenvolvidoM(barra);
+  const fallbackReta = (): FormaBarra => montarForma('reta', [mmInt(desenvolvido)]);
+  if (pts.length < 2) return fallbackReta();
+
+  const primeiro = pts[0]!;
+  const ultimo = pts[pts.length - 1]!;
+  const total = pts.reduce((s, p, i) => (i === 0 ? 0 : s + dist3(pts[i - 1]!, p)), 0);
+  if (!(total > 1e-9)) return fallbackReta();
+
+  const diag = (() => {
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, minZ = Infinity, maxZ = -Infinity;
+    for (const p of pts) {
+      minX = Math.min(minX, p[0]); maxX = Math.max(maxX, p[0]);
+      minY = Math.min(minY, p[1]); maxY = Math.max(maxY, p[1]);
+      minZ = Math.min(minZ, p[2]); maxZ = Math.max(maxZ, p[2]);
+    }
+    return Math.hypot(maxX - minX, maxY - minY, maxZ - minZ);
+  })();
+
+  // Barra reta: todos os pontos sobre a corda primeiro→último e caminho aproximadamente igual à corda.
+  const comp = sub(ultimo, primeiro);
+  const compLen = len3(comp);
+  if (compLen > 1e-9) {
+    const u = norm3(comp);
+    let maxDesvio = 0;
+    for (const p of pts) maxDesvio = Math.max(maxDesvio, len3(sub(sub(p, primeiro), mul(u, dot(sub(p, primeiro), u)))));
+    const tolReta = Math.max(1e-4, Math.min(0.002, diag * 0.003));
+    if (maxDesvio <= tolReta && total <= compLen * 1.02 + 1e-6) return fallbackReta();
+  }
+
+  const base = basePlana(pts);
+  if (!base) return montarForma('poligonal', [mmInt(desenvolvido)]);
+  const p2 = projetar(pts, base);
+  const xs = p2.map((p) => p.x);
+  const ys = p2.map((p) => p.y);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+  const zs = pts.map((p) => p[2]);
+  const minZ = Math.min(...zs), maxZ = Math.max(...zs);
+  const zRange = maxZ - minZ;
+
+  // Espiral: volta mais de uma vez em torno do eixo e sobe/desce ao longo dele.
+  if (zRange > Math.max(0.02, total * 0.01)) {
+    let somaAng = 0;
+    let angAnt = Math.atan2(p2[0]!.y - cy, p2[0]!.x - cx);
+    let voltasMinX = Infinity, voltasMaxX = -Infinity, voltasMinY = Infinity, voltasMaxY = -Infinity;
+    for (const p of p2) { voltasMinX = Math.min(voltasMinX, p.x); voltasMaxX = Math.max(voltasMaxX, p.x); voltasMinY = Math.min(voltasMinY, p.y); voltasMaxY = Math.max(voltasMaxY, p.y); }
+    let rMin = Infinity, rMax = 0;
+    const cx2 = (voltasMinX + voltasMaxX) / 2, cy2 = (voltasMinY + voltasMaxY) / 2;
+    for (const p of p2) {
+      const a = Math.atan2(p.y - cy2, p.x - cx2);
+      let d = a - angAnt;
+      while (d > Math.PI) d -= 2 * Math.PI;
+      while (d < -Math.PI) d += 2 * Math.PI;
+      somaAng += d;
+      angAnt = a;
+      const r = Math.hypot(p.x - cx2, p.y - cy2);
+      rMin = Math.min(rMin, r); rMax = Math.max(rMax, r);
+    }
+    if (Math.abs(somaAng) > 2 * Math.PI * 1.5 && rMax > 0.005 && rMin / rMax > 0.35) {
+      return montarForma('espiral', [mmInt(rMax * 2), mmInt(zRange)]);
+    }
+  }
+
+  // Anel circular (estribo circular completo, com ou sem gancho em U): maioria dos pontos a raio quase constante
+  // em torno do centro da caixa, cobrindo os 360°.
+  const radii = p2.map((p) => Math.hypot(p.x - cx, p.y - cy));
+  const raioMedio = [...radii].sort((a, b) => a - b)[Math.floor(radii.length / 2)] ?? 0;
+  if (raioMedio > 0.005) {
+    const tolR = Math.max(0.0005, raioMedio * 0.05);
+    const near = radii.filter((r) => Math.abs(r - raioMedio) <= tolR).length;
+    const setores = new Set<number>();
+    for (let i = 0; i < p2.length; i++) {
+      const p = p2[i]!;
+      const r = radii[i]!;
+      if (Math.abs(r - raioMedio) > tolR) continue;
+      const ang = Math.atan2(p.y - cy, p.x - cx);
+      setores.add(Math.floor(((ang + Math.PI) / (2 * Math.PI)) * 12) % 12);
+    }
+    if (near / p2.length >= 0.55 && setores.size >= 9 && total > raioMedio * 2.5) {
+      return montarForma('estriboCircular', [mmInt(raioMedio * 2)]);
+    }
+  }
+
+  // Estribo retangular/laço fechado: quatro lados com trechos retos paralelos às bordas da caixa orientada.
+  {
+    let longest = 0;
+    let dirLong: Ponto3 = [1, 0, 0];
+    for (let i = 1; i < pts.length; i++) {
+      const l = dist3(pts[i - 1]!, pts[i]!);
+      if (l > longest) {
+        longest = l;
+        dirLong = norm3(sub(pts[i]!, pts[i - 1]!));
+      }
+    }
+    if (longest > 1e-6) {
+      const u = dirLong;
+      let v = cross(base.n, u);
+      if (len3(v) < 1e-9) v = base.v;
+      v = norm3(v);
+      const o = pts[0]!;
+      const q = pts.map((p) => {
+        const d = sub(p, o);
+        return { x: dot(d, u), y: dot(d, v) };
+      });
+      const qx = q.map((p) => p.x), qy = q.map((p) => p.y);
+      const x0 = Math.min(...qx), x1 = Math.max(...qx), y0 = Math.min(...qy), y1 = Math.max(...qy);
+      const wx = x1 - x0, wy = y1 - y0;
+      if (wx > 0.005 && wy > 0.005) {
+        const tolLado = Math.max(0.0015, Math.min(wx, wy) * 0.03);
+        const cob = (eixo: 'x' | 'y', valor: number, a: number, b: number): number => coberturaLado(q, eixo, valor, a, b, tolLado);
+        const c0 = cob('x', x0, y0, y1), c1 = cob('x', x1, y0, y1), c2 = cob('y', y0, x0, x1), c3 = cob('y', y1, x0, x1);
+        const ok0 = c0 >= wy * 0.4, ok1 = c1 >= wy * 0.4, ok2 = c2 >= wx * 0.4, ok3 = c3 >= wx * 0.4;
+        if (ok0 && ok1 && ok2 && ok3) {
+          const a = mmInt(wx), b = mmInt(wy);
+          return montarForma('estriboRetangular', a <= b ? [a, b] : [b, a]);
+        }
+      }
+    }
+  }
+
+  // Barras abertas (retas com gancho, L, U, Z, poligonais): corridas retas com comprimento acima do ruído dos arcos.
+  const diametroM = typeof barra.diametroM === 'number' && Number.isFinite(barra.diametroM) && barra.diametroM > 0
+    ? barra.diametroM
+    : barra.bitolaMm / 1000;
+  const minCorrida = Math.max(0.002, 2.2 * diametroM);
+  let corridas = corridasRetas(pts).filter((c) => c.len >= minCorrida);
+  if (corridas.length === 0) corridas = corridasRetas(pts);
+  if (corridas.length === 0) return fallbackReta();
+
+  const ganchos = Array.isArray(barra.ganchos) ? barra.ganchos : [];
+  const angulosGancho = new Set(ganchos.map((g) => g.anguloGraus));
+  const temGancho = (a: number): boolean => angulosGancho.has(a as 90 | 135 | 180);
+  const cotasDasCorridas = corridas.map((c) => mmInt(c.len));
+
+  if (corridas.length === 1) return montarForma('reta', [mmInt(desenvolvido)]);
+  if (corridas.length === 2) {
+    const ang = anguloGraus(corridas[0]!.dir, corridas[1]!.dir);
+    if (ang > 160 || temGancho(180)) return montarForma('gancho180', cotasDasCorridas);
+    if (ang > 115 && ang < 150) return montarForma('gancho135', cotasDasCorridas);
+    if (ang > 75 && ang < 105) {
+      if (temGancho(90)) return montarForma('gancho90', cotasDasCorridas);
+      return montarForma('L', cotasDasCorridas);
+    }
+    if (temGancho(135)) return montarForma('gancho135', cotasDasCorridas);
+    if (temGancho(90)) return montarForma('gancho90', cotasDasCorridas);
+    return montarForma('poligonal', cotasDasCorridas);
+  }
+  if (corridas.length === 3) {
+    const d13 = dot(corridas[0]!.dir, corridas[2]!.dir);
+    if (d13 < -0.6) return montarForma('U', cotasDasCorridas);
+    if (temGancho(90)) return montarForma('gancho90', cotasDasCorridas);
+    if (temGancho(135)) return montarForma('gancho135', cotasDasCorridas);
+    if (temGancho(180)) return montarForma('gancho180', cotasDasCorridas);
+    return montarForma('poligonal', cotasDasCorridas);
+  }
+  if (temGancho(135) && corridas.length <= 5) return montarForma('gancho135', cotasDasCorridas);
+  if (temGancho(90) && corridas.length <= 4) return montarForma('gancho90', cotasDasCorridas);
+  if (temGancho(180) && corridas.length <= 4) return montarForma('gancho180', cotasDasCorridas);
+  return montarForma('poligonal', cotasDasCorridas);
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Chamada de barra e chave de identidade
+// ---------------------------------------------------------------------------------------------------------------------
+
+const fmtBitola = (bitolaMm: number): string => (Number.isFinite(bitolaMm) ? bitolaMm.toFixed(1) : '0.0');
+
+/** Quantidade no formato curto (inteiro ou vírgula decimal). */
+const fmtNum = (v: number, casas = 2): string => {
+  const f = Number.isFinite(v) ? String(Math.round(v * 10 ** casas) / 10 ** casas) : '0';
+  return f.replace('.', ',');
+};
+
+export interface DadosChamadaBarra {
+  quantidade: number;
+  posicao: number;
+  bitolaMm: number;
+  /** Espaçamento em cm (`c/20`), quando houver. */
+  espacamentoCm?: number;
+  comprimentoM: number;
+  /** Comprimento variável (`VAR`) em vez de `C=...`. */
+  variavel?: boolean;
+  /** Grupos simétricos (ex.: `2x10 N22 …`). */
+  gruposSimetricos?: number;
+}
+
+/** Chamada de barra: `[qtd] N[pos] ø[bitola] [c/esp] C=[cm]` (comprimento em cm inteiro, sem unidade). */
+export function formatarChamadaBarra(d: DadosChamadaBarra): string {
+  const prefixo = d.gruposSimetricos && d.gruposSimetricos > 1 ? `${d.gruposSimetricos}x` : '';
+  const partes: string[] = [`${prefixo}${d.quantidade}`, `N${d.posicao}`, `ø${fmtBitola(d.bitolaMm)}`];
+  if (d.espacamentoCm !== undefined && Number.isFinite(d.espacamentoCm) && d.espacamentoCm > 0) partes.push(`c/${fmtNum(d.espacamentoCm, 2)}`);
+  if (d.variavel) partes.push('VAR');
+  else partes.push(`C=${Math.round(Math.max(0, d.comprimentoM) * 100)}`);
+  return partes.join(' ');
+}
+
+const arredondarComprimentoChave = (m: number): number => Math.round(m * 10000);
+
+/** Chave estável de identidade da barra (bitola, aço, forma/dobras, comprimento desenvolvido). */
+export function chavePosicaoBarra(
+  barra: Pick<ArmaduraBarra, 'pontos' | 'comprimentoM' | 'comprimentoCorteM' | 'bitolaMm' | 'material' | 'papel' | 'ganchos'>,
+  forma?: FormaBarra,
+): string {
+  const f = forma ?? formaDaBarra(barra);
+  const c = arredondarComprimentoChave(comprimentoDesenvolvidoM(barra));
+  const material = typeof barra.material === 'string' ? barra.material.trim() : '';
+  return `${fmtBitola(barra.bitolaMm)}|${material}|${f.codigo}|${f.cotasMm.join('/')}|${c}`;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Cache por elemento (fluidez) e geração
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Ordem natural das posições N1..: longitudinais primeiro, depois estribos, malhas, arranques e demais papéis. */
+export const ORDEM_PAPEIS_POSICAO: readonly ArmaduraBarra['papel'][] = [
+  'longitudinal',
+  'estribo',
+  'estriboVertical',
+  'diagonalX',
+  'malha',
+  'arranque',
+  'borda',
+  'abertura',
+  'conector',
+  'pele',
+];
+
+const rankPapel = (papel: ArmaduraBarra['papel']): number => {
+  const i = ORDEM_PAPEIS_POSICAO.indexOf(papel);
+  return i >= 0 ? i : ORDEM_PAPEIS_POSICAO.length;
+};
+
+interface ItemElemento {
+  chave: string;
+  papel: ArmaduraBarra['papel'];
+  bitolaMm: number;
+  material: string;
+  forma: FormaBarra;
+  comprimentoM: number;
+  quantidade: number;
+  espacamentoCm?: number;
+}
+
+interface ResultadoElemento {
+  itens: ItemElemento[];
+  totalBarras: number;
+  volumeConcretoM3: number;
+  areaFormaM2: number;
+}
+
+interface EntradaCache {
+  deps: readonly unknown[];
+  valor: ResultadoElemento;
+}
+
+const cacheElementos = new WeakMap<object, EntradaCache>();
+const estatisticas = { geracoes: 0, reusos: 0 };
+
+/** Contadores do cálculo da tabela de ferros: gerações efetivas por elemento e reaproveitamentos por cache. */
+export function estatisticasTabelaFerros(): { geracoes: number; reusos: number } {
+  return { ...estatisticas };
+}
+
+export function zerarEstatisticasTabelaFerros(): void {
+  estatisticas.geracoes = 0;
+  estatisticas.reusos = 0;
+}
+
+function tipoDoElemento(project: Project, element: ElementoEstrutural): ArmaduraTipo | undefined {
+  switch (element.kind) {
+    case 'column': return project.columnTypes?.[element.typeId];
+    case 'beam': return project.beamTypes?.[element.typeId];
+    case 'footing': return project.footingTypes?.[element.typeId];
+    case 'wall': return project.wallTypes[element.typeId] as WallType | undefined;
+    case 'slab': return project.slabTypes[element.typeId] as SlabType | undefined;
+    case 'floor': return project.floorTypes[element.typeId] as FloorType | undefined;
+  }
+}
+
+function areaFormaFooting(t: FootingType): number {
+  const d = footingShapeDims(t);
+  const perimBase = 2 * (d.width + d.length);
+  if (d.shape !== 'piramidal') return perimBase * d.thickness;
+  const lateralPrisma = perimBase * d.baseHeight;
+  if (!(d.slopedHeight > 1e-9)) return lateralPrisma;
+  const dx = Math.max(0, (d.width - d.topWidth) / 2);
+  const dy = Math.max(0, (d.length - d.topLength) / 2);
+  const hx = Math.hypot(d.slopedHeight, dx);
+  const hy = Math.hypot(d.slopedHeight, dy);
+  const facesX = 2 * ((d.length + d.topLength) / 2) * hx;
+  const facesY = 2 * ((d.width + d.topWidth) / 2) * hy;
+  return lateralPrisma + facesX + facesY;
+}
+
+function geometriaDoElemento(project: Project, element: ElementoEstrutural, tipo: ArmaduraTipo | undefined): { volume: number; forma: number } {
+  if (!tipo) return { volume: 0, forma: 0 };
+  if (isColumn(element)) {
+    const t = tipo as ColumnType;
+    const span = columnElevationSpan(project, element);
+    return { volume: columnSectionArea(t) * span.height, forma: columnSectionPerimeter(t) * span.height };
+  }
+  if (isBeam(element)) {
+    const t = tipo as BeamType;
+    const len = beamLength(element);
+    return { volume: beamSectionArea(t) * len, forma: (t.width + 2 * t.depth) * len };
+  }
+  if (isFooting(element)) {
+    const t = tipo as FootingType;
+    const props = footingProperties(t);
+    return { volume: props.volume, forma: areaFormaFooting(t) };
+  }
+  if (isWall(element)) {
+    const t = tipo as WallType;
+    const len = wallLength(element);
+    const h = wallHeight(project, element);
+    const th = wallThicknessOf(t);
+    return { volume: len * h * th, forma: 2 * len * h };
+  }
+  if (isFloor(element)) {
+    const t = tipo as FloorType;
+    const area = floorArea(element);
+    const th = floorTypeThickness(t);
+    return { volume: area * th, forma: area };
+  }
+  if (isSlab(element)) {
+    const t = tipo as SlabType;
+    const area = slabArea(element);
+    const th = slabTypeThickness(t);
+    return { volume: area * th, forma: area };
+  }
+  return { volume: 0, forma: 0 };
+}
+
+function elemComArmadura(element: ElementoEstrutural, project: Project, tipo: ArmaduraTipo | undefined): boolean {
+  if (!tipo) return false;
+  if ((element.kind === 'wall' || element.kind === 'slab' || element.kind === 'floor') && (tipo as { estrutural?: boolean }).estrutural !== true) return false;
+  const regras = armaduraEfetiva(element, tipo);
+  if (Array.isArray(regras) && regras.length > 0) return true;
+  if (element.kind !== 'footing') return false;
+  const ft = tipo as FootingType;
+  if (ft.shape !== 'blocoEstaca') return false;
+  return (ft.piles ?? []).some((pl) => (findPileType(project, pl.pileTypeId).armadura?.length ?? 0) > 0);
+}
+
+function depsDoElemento(project: Project, element: ElementoEstrutural, tipo: ArmaduraTipo | undefined): readonly unknown[] {
+  const deps: unknown[] = [element, tipo, project.levels, project.columnTypes, project.beamTypes, project.footingTypes, project.pileTypes];
+  if (element.kind === 'footing' && element.columnId) deps.push(project.elements[element.columnId]);
+  return deps;
+}
+
+function mesmasDeps(a: readonly unknown[], b: readonly unknown[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (!Object.is(a[i], b[i])) return false;
+  return true;
+}
+
+function calcularElemento(project: Project, element: ElementoEstrutural): ResultadoElemento {
+  const tipo = tipoDoElemento(project, element);
+  const deps = depsDoElemento(project, element, tipo);
+  const cache = cacheElementos.get(element);
+  if (cache && mesmasDeps(cache.deps, deps)) {
+    estatisticas.reusos += 1;
+    return cache.valor;
+  }
+  let barras: ArmaduraBarra[] = [];
+  if (elemComArmadura(element, project, tipo)) {
+    estatisticas.geracoes += 1;
+    const gerado = gerarArmaduraEstrutural(project, element, tipo);
+    barras = gerado.barras;
+  }
+  const porChave = new Map<string, ItemElemento>();
+  for (const barra of barras) {
+    const forma = formaDaBarra(barra);
+    const chave = chavePosicaoBarra(barra, forma);
+    const comprimentoM = comprimentoDesenvolvidoM(barra);
+    const existente = porChave.get(chave);
+    if (existente) existente.quantidade += 1;
+    else {
+      porChave.set(chave, {
+        chave,
+        papel: barra.papel,
+        bitolaMm: barra.bitolaMm,
+        material: typeof barra.material === 'string' ? barra.material.trim() : '',
+        forma,
+        comprimentoM,
+        quantidade: 1,
+        ...(typeof (barra as { espacamentoCm?: number }).espacamentoCm === 'number'
+          ? { espacamentoCm: (barra as { espacamentoCm: number }).espacamentoCm }
+          : {}),
+      });
+    }
+  }
+  const geo = geometriaDoElemento(project, element, tipo);
+  const valor: ResultadoElemento = {
+    itens: [...porChave.values()],
+    totalBarras: barras.length,
+    volumeConcretoM3: geo.volume,
+    areaFormaM2: geo.forma,
+  };
+  cacheElementos.set(element, { deps, valor });
+  return valor;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Numeração das posições
+// ---------------------------------------------------------------------------------------------------------------------
+
+interface ItemAgregado extends ItemElemento {
+  quantidadeTotal: number;
+}
+
+function compararNaturais(a: ItemAgregado, b: ItemAgregado): number {
+  const ra = rankPapel(a.papel) - rankPapel(b.papel);
+  if (ra !== 0) return ra;
+  const rb = a.bitolaMm - b.bitolaMm;
+  if (Math.abs(rb) > 1e-9) return rb;
+  const rm = a.material < b.material ? -1 : a.material > b.material ? 1 : 0;
+  if (rm !== 0) return rm;
+  const rc = a.comprimentoM - b.comprimentoM;
+  if (Math.abs(rc) > 1e-12) return rc;
+  return a.chave < b.chave ? -1 : a.chave > b.chave ? 1 : 0;
+}
+
+const overrideValido = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && Number.isInteger(v) && v >= 1 && v <= 9999;
+
+function construirPosicoes(itens: readonly ItemAgregado[], overrides?: Record<string, number>): PosicaoBarra[] {
+  const ordenados = [...itens].sort(compararNaturais);
+  const mapaOver = new Map<string, number>();
+  if (overrides && typeof overrides === 'object' && !Array.isArray(overrides)) {
+    for (const item of ordenados) {
+      const n = (overrides as Record<string, unknown>)[item.chave];
+      if (overrideValido(n)) mapaOver.set(item.chave, n);
+    }
+  }
+  const numeros = new Map<string, number>();
+  const manual = new Set<string>();
+  const usados = new Set<number>();
+  for (const item of ordenados) {
+    const n = mapaOver.get(item.chave);
+    if (n === undefined || usados.has(n)) continue;
+    numeros.set(item.chave, n);
+    manual.add(item.chave);
+    usados.add(n);
+  }
+  let proximo = 1;
+  for (const item of ordenados) {
+    if (numeros.has(item.chave)) continue;
+    while (usados.has(proximo)) proximo += 1;
+    numeros.set(item.chave, proximo);
+    usados.add(proximo);
+  }
+  const out: PosicaoBarra[] = ordenados.map((item) => {
+    const numero = numeros.get(item.chave)!;
+    const quantidade = item.quantidade;
+    const quantidadeTotal = item.quantidadeTotal;
+    const comprimentoUnitarioM = item.comprimentoM;
+    const comprimentoUnitarioCm = Math.round(comprimentoUnitarioM * 100);
+    const espacamentoCm = item.espacamentoCm;
+    const pesoLinear = pesoAcoKgPorMetro(item.bitolaMm);
+    const pesoUnitarioKg = comprimentoUnitarioM * pesoLinear;
+    return {
+      numero,
+      posicao: `N${numero}`,
+      chave: item.chave,
+      papel: item.papel,
+      bitolaMm: item.bitolaMm,
+      material: item.material,
+      quantidade,
+      quantidadeTotal,
+      comprimentoUnitarioM,
+      comprimentoUnitarioCm,
+      ...(espacamentoCm !== undefined ? { espacamentoCm } : {}),
+      comprimentoTotalM: comprimentoUnitarioM * quantidadeTotal,
+      pesoUnitarioKg,
+      pesoTotalKg: pesoUnitarioKg * quantidadeTotal,
+      forma: item.forma,
+      chamada: formatarChamadaBarra({
+        quantidade,
+        posicao: numero,
+        bitolaMm: item.bitolaMm,
+        ...(espacamentoCm !== undefined ? { espacamentoCm } : {}),
+        comprimentoM: comprimentoUnitarioM,
+      }),
+      manual: manual.has(item.chave),
+    };
+  });
+  out.sort((a, b) => a.numero - b.numero);
+  return out;
+}
+
+/** Posições (N1..) de um elemento com marca, na ordem natural, respeitando `armaduraPosicoes`. */
+export function posicoesDoElemento(project: Project, elemento: ElementoEstrutural | Id, overrides?: Record<string, number>): PosicaoBarra[] {
+  const element = typeof elemento === 'string' ? project.elements[elemento] : elemento;
+  if (!element || !isElementoEstrutural(element)) return [];
+  const calc = calcularElemento(project, element);
+  if (calc.itens.length === 0) return [];
+  const itens: ItemAgregado[] = calc.itens.map((i) => ({ ...i, quantidadeTotal: i.quantidade }));
+  const over = overrides ?? element.armaduraPosicoes;
+  return construirPosicoes(itens, over);
+}
+
+function ordenarElementos(a: ElementoEstrutural, b: ElementoEstrutural): number {
+  const oa = (a as { order?: number }).order ?? 0;
+  const ob = (b as { order?: number }).order ?? 0;
+  if (oa !== ob) return oa - ob;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+/** Indica se o projeto tem algum elemento estrutural com marca e regras (para oferecer a tabela de ferros na prancha). */
+export function temTabelaFerros(project: Project): boolean {
+  for (const e of Object.values(project.elements)) {
+    if (!isElementoEstrutural(e)) continue;
+    if (typeof e.marca !== 'string' || e.marca.trim() === '') continue;
+    const tipo = tipoDoElemento(project, e);
+    if (elemComArmadura(e, project, tipo)) return true;
+  }
+  return false;
+}
+
+/** Tabela de ferros do projeto: grupos por elemento/marca, linhas gerais, resumo de aço e volume/fôrma. */
+export function tabelaFerrosDoProjeto(project: Project, opts: OpcoesTabelaFerros = {}): TabelaFerros {
+  const perdaPct = typeof opts.perdaPct === 'number' && Number.isFinite(opts.perdaPct) && opts.perdaPct > 0 ? opts.perdaPct : 0;
+  const elementos = Object.values(project.elements)
+    .filter(isElementoEstrutural)
+    .filter((e) => typeof e.marca === 'string' && e.marca.trim() !== '')
+    .sort(ordenarElementos);
+
+  interface AcumuladorGrupo {
+    marca: string;
+    kind: ElementoEstrutural['kind'];
+    pecas: number;
+    elementoIds: Id[];
+    itens: Map<string, ItemAgregado>;
+    overrides: Record<string, number>;
+    temOverrides: boolean;
+    volumeConcretoM3: number;
+    areaFormaM2: number;
+  }
+  const gruposMap = new Map<string, AcumuladorGrupo>();
+  for (const e of elementos) {
+    const calc = calcularElemento(project, e);
+    if (calc.itens.length === 0) continue;
+    const marca = (e.marca as string).trim();
+    const chaveGrupo = `${e.kind}|${marca}`;
+    let g = gruposMap.get(chaveGrupo);
+    if (!g) {
+      g = {
+        marca,
+        kind: e.kind,
+        pecas: 0,
+        elementoIds: [],
+        itens: new Map(),
+        overrides: {},
+        temOverrides: false,
+        volumeConcretoM3: 0,
+        areaFormaM2: 0,
+      };
+      gruposMap.set(chaveGrupo, g);
+    }
+    g.pecas += 1;
+    g.elementoIds.push(e.id);
+    g.volumeConcretoM3 += calc.volumeConcretoM3;
+    g.areaFormaM2 += calc.areaFormaM2;
+    if (e.armaduraPosicoes && typeof e.armaduraPosicoes === 'object' && !Array.isArray(e.armaduraPosicoes)) {
+      g.temOverrides = true;
+      for (const [k, v] of Object.entries(e.armaduraPosicoes)) {
+        if (!(k in g.overrides) && overrideValido(v)) g.overrides[k] = v;
+      }
+    }
+    for (const item of calc.itens) {
+      const atual = g.itens.get(item.chave);
+      if (!atual) {
+        g.itens.set(item.chave, { ...item, quantidade: item.quantidade, quantidadeTotal: item.quantidade });
+      } else {
+        atual.quantidade = Math.max(atual.quantidade, item.quantidade);
+        atual.quantidadeTotal += item.quantidade;
+      }
+    }
+  }
+
+  const grupos: GrupoTabelaFerros[] = [];
+  const linhas: LinhaTabelaFerros[] = [];
+  const porBitola = new Map<number, { comprimentoTotalM: number; pesoBaseKg: number }>();
+  const porAco = new Map<string, { comprimentoTotalM: number; pesoBaseKg: number }>();
+  let comprimentoTotal = 0;
+  let pesoBaseTotal = 0;
+  let volumeConcretoM3 = 0;
+  let areaFormaM2 = 0;
+
+  for (const g of gruposMap.values()) {
+    const posicoes = construirPosicoes([...g.itens.values()], g.temOverrides ? g.overrides : undefined);
+    const totaisMap = new Map<number, TotalBitolaGrupo>();
+    for (const p of posicoes) {
+      const t = totaisMap.get(p.bitolaMm) ?? { bitolaMm: p.bitolaMm, quantidadeTotal: 0, comprimentoTotalM: 0, pesoKg: 0 };
+      t.quantidadeTotal += p.quantidadeTotal;
+      t.comprimentoTotalM += p.comprimentoTotalM;
+      t.pesoKg += p.pesoTotalKg;
+      totaisMap.set(p.bitolaMm, t);
+
+      linhas.push({
+        marca: g.marca,
+        kind: g.kind,
+        pecas: g.pecas,
+        numero: p.numero,
+        posicao: p.posicao,
+        chave: p.chave,
+        bitolaMm: p.bitolaMm,
+        material: p.material,
+        quantidade: p.quantidade,
+        quantidadeTotal: p.quantidadeTotal,
+        comprimentoUnitarioM: p.comprimentoUnitarioM,
+        comprimentoUnitarioCm: p.comprimentoUnitarioCm,
+        ...(p.espacamentoCm !== undefined ? { espacamentoCm: p.espacamentoCm } : {}),
+        comprimentoTotalM: p.comprimentoTotalM,
+        pesoUnitarioKg: p.pesoUnitarioKg,
+        pesoTotalKg: p.pesoTotalKg,
+        forma: p.forma,
+        chamada: p.chamada,
+        manual: p.manual,
+      });
+      comprimentoTotal += p.comprimentoTotalM;
+      pesoBaseTotal += p.pesoTotalKg;
+      const b = porBitola.get(p.bitolaMm) ?? { comprimentoTotalM: 0, pesoBaseKg: 0 };
+      b.comprimentoTotalM += p.comprimentoTotalM;
+      b.pesoBaseKg += p.pesoTotalKg;
+      porBitola.set(p.bitolaMm, b);
+      const a = porAco.get(p.material) ?? { comprimentoTotalM: 0, pesoBaseKg: 0 };
+      a.comprimentoTotalM += p.comprimentoTotalM;
+      a.pesoBaseKg += p.pesoTotalKg;
+      porAco.set(p.material, a);
+    }
+    volumeConcretoM3 += g.volumeConcretoM3;
+    areaFormaM2 += g.areaFormaM2;
+    grupos.push({
+      marca: g.marca,
+      kind: g.kind,
+      pecas: g.pecas,
+      elementoIds: g.elementoIds,
+      posicoes,
+      totaisPorBitola: [...totaisMap.values()].sort((a, b) => a.bitolaMm - b.bitolaMm),
+      volumeConcretoM3: g.volumeConcretoM3,
+      areaFormaM2: g.areaFormaM2,
+    });
+  }
+
+  const fator = 1 + perdaPct / 100;
+  const resumo: ResumoAcoTabelaFerros = {
+    perdaPct,
+    porBitola: [...porBitola.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(([bitolaMm, v]) => ({
+        bitolaMm,
+        comprimentoTotalM: v.comprimentoTotalM,
+        pesoBaseKg: v.pesoBaseKg,
+        perdaPct,
+        pesoKg: v.pesoBaseKg * fator,
+      })),
+    porAco: [...porAco.entries()]
+      .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0))
+      .map(([material, v]) => ({
+        material,
+        comprimentoTotalM: v.comprimentoTotalM,
+        pesoBaseKg: v.pesoBaseKg,
+        perdaPct,
+        pesoKg: v.pesoBaseKg * fator,
+      })),
+    total: { comprimentoTotalM: comprimentoTotal, pesoBaseKg: pesoBaseTotal, pesoKg: pesoBaseTotal * fator },
+    volumeConcretoM3,
+    areaFormaM2,
+  };
+
+  return { grupos, linhas, resumo, perdaPct, volumeConcretoM3, areaFormaM2 };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// CSV
+// ---------------------------------------------------------------------------------------------------------------------
+
+const CSV_TEXTOS: Record<Lang, {
+  mark: string; pieces: string; position: string; diameter: string; steel: string; quantity: string;
+  unitCm: string; totalM: string; weight: string; form: string; dims: string; total: string;
+}> = {
+  pt: { mark: 'Marca', pieces: 'Peças', position: 'Posição', diameter: 'Ø (mm)', steel: 'Aço', quantity: 'Quantidade', unitCm: 'Comp. unitário (cm)', totalM: 'Comp. total (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
+  en: { mark: 'Mark', pieces: 'Pieces', position: 'Position', diameter: 'Ø (mm)', steel: 'Steel', quantity: 'Quantity', unitCm: 'Unit length (cm)', totalM: 'Total length (m)', weight: 'Weight (kg)', form: 'Shape', dims: 'Dims (mm)', total: 'TOTAL' },
+  es: { mark: 'Marca', pieces: 'Piezas', position: 'Posición', diameter: 'Ø (mm)', steel: 'Acero', quantity: 'Cantidad', unitCm: 'Long. unitaria (cm)', totalM: 'Long. total (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Cotas (mm)', total: 'TOTAL' },
+  de: { mark: 'Bezeichnung', pieces: 'Stücke', position: 'Position', diameter: 'Ø (mm)', steel: 'Stahl', quantity: 'Menge', unitCm: 'Einzellänge (cm)', totalM: 'Gesamtlänge (m)', weight: 'Gewicht (kg)', form: 'Form', dims: 'Maße (mm)', total: 'GESAMT' },
+  fr: { mark: 'Repère', pieces: 'Pièces', position: 'Position', diameter: 'Ø (mm)', steel: 'Acier', quantity: 'Quantité', unitCm: 'Long. unitaire (cm)', totalM: 'Long. totale (m)', weight: 'Poids (kg)', form: 'Forme', dims: 'Cotes (mm)', total: 'TOTAL' },
+  it: { mark: 'Marca', pieces: 'Pezzi', position: 'Posizione', diameter: 'Ø (mm)', steel: 'Acciaio', quantity: 'Quantità', unitCm: 'Lung. unitaria (cm)', totalM: 'Lung. totale (m)', weight: 'Peso (kg)', form: 'Forma', dims: 'Quote (mm)', total: 'TOTALE' },
+  pl: { mark: 'Oznaczenie', pieces: 'Sztuki', position: 'Pozycja', diameter: 'Ø (mm)', steel: 'Stal', quantity: 'Ilość', unitCm: 'Dług. jednostkowa (cm)', totalM: 'Dług. całkowita (m)', weight: 'Masa (kg)', form: 'Kształt', dims: 'Wymiary (mm)', total: 'RAZEM' },
+};
+
+const campoCsv = (valor: string): string => (/[;"\n\r]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor);
+const numeroCsv = (n: number, casas = 3): string => String(Math.round(n * 10 ** casas) / 10 ** casas).replace('.', ',');
+
+/** CSV da tabela de ferros: separador `;`, decimal com vírgula, cabeçalho no idioma pedido e TOTAL por bitola. */
+export function csvTabelaFerros(project: Project, opts: OpcoesCsvTabelaFerros = {}): string {
+  const lang: Lang = opts.lang ?? 'pt';
+  const txt = CSV_TEXTOS[lang] ?? CSV_TEXTOS.pt;
+  const tabela = tabelaFerrosDoProjeto(project, opts);
+  const cab = [txt.mark, txt.pieces, txt.position, txt.diameter, txt.quantity, txt.unitCm, txt.totalM, txt.steel, txt.weight];
+  if (opts.incluirForma) cab.push(txt.form, txt.dims);
+  const linhas: string[] = [cab.map(campoCsv).join(';')];
+  for (const l of tabela.linhas) {
+    const cols = [
+      l.marca,
+      String(l.pecas),
+      l.posicao,
+      fmtBitola(l.bitolaMm),
+      String(l.quantidade),
+      String(l.comprimentoUnitarioCm),
+      numeroCsv(l.comprimentoTotalM, 3),
+      l.material,
+      numeroCsv(l.pesoTotalKg, 3),
+    ];
+    if (opts.incluirForma) cols.push(l.forma.codigo, l.forma.cotasMm.join('/'));
+    linhas.push(cols.map(campoCsv).join(';'));
+  }
+  for (const b of tabela.resumo.porBitola) {
+    const cols = [txt.total, '', '', fmtBitola(b.bitolaMm), '', '', numeroCsv(b.comprimentoTotalM, 3), '', numeroCsv(b.pesoKg, 3)];
+    if (opts.incluirForma) cols.push('', '');
+    linhas.push(cols.map(campoCsv).join(';'));
+  }
+  return linhas.join('\n');
+}

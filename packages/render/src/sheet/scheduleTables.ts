@@ -10,7 +10,7 @@ import {
   buildStairSchedule,
   buildWallSchedule,
 } from '@hestia/engine';
-import { formatQuantity, unitsOf, type Project, type Quantity, type SheetScheduleTable, type SheetViewport, type SheetViewSource } from '@hestia/model';
+import { formatQuantity, tabelaFerrosDoProjeto, unitsOf, type Project, type Quantity, type SheetScheduleTable, type SheetViewport, type SheetViewSource } from '@hestia/model';
 import { t, type Lang } from '../i18n.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableContent, type PaperTableRow } from './paperTable.ts';
 import type { ViewportParts } from './types.ts';
@@ -260,6 +260,42 @@ function conteudoDaTabela(p: Project, table: SheetScheduleTable, lang: Lang): Pa
           { label: t(lang, 'rn_col_balusters'), weight: 0.14, right: true },
           { label: t(lang, 'rn_col_posts'), weight: 0.12, right: true },
           { label: t(lang, 'rn_col_volume'), weight: 0.14, right: true },
+        ],
+        rows,
+      };
+    }
+    case 'ferros': {
+      const tf = tabelaFerrosDoProjeto(p);
+      const rows: PaperTableRow[] = [];
+      for (const g of tf.grupos) {
+        rows.push({ strong: true, cells: [g.pecas > 1 ? `${g.marca} x ${g.pecas} ${t(lang, 'rn_rebar_pieces')}` : g.marca, '', '', '', ''] });
+        for (const pos of g.posicoes) {
+          rows.push({
+            cells: [
+              pos.posicao,
+              pos.bitolaMm.toFixed(1),
+              String(pos.quantidade),
+              String(pos.comprimentoUnitarioCm),
+              num(p, 'length', pos.comprimentoTotalM, 3),
+            ],
+          });
+        }
+        for (const tb of g.totaisPorBitola) {
+          rows.push({
+            strong: true,
+            cells: [title('rn_rebar_total'), `Ø${tb.bitolaMm.toFixed(1)}`, '', '', num(p, 'length', tb.comprimentoTotalM, 3)],
+          });
+        }
+      }
+      return {
+        title: title('rn_sheet_schedule_rebar'),
+        widthMm: 190,
+        columns: [
+          { label: t(lang, 'rn_rebar_col_pos'), weight: 0.16 },
+          { label: t(lang, 'rn_rebar_col_diameter'), weight: 0.14, right: true },
+          { label: t(lang, 'rn_rebar_col_qty'), weight: 0.12, right: true },
+          { label: t(lang, 'rn_rebar_col_unit_cm'), weight: 0.28, right: true },
+          { label: t(lang, 'rn_rebar_col_total_m'), weight: 0.30, right: true },
         ],
         rows,
       };

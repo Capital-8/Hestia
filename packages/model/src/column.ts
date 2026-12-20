@@ -50,6 +50,8 @@ export interface Column {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras deste elemento; substitui o do tipo quando presente. Ausente = usa o do tipo. */
   recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Base anexada ao piso ou laje do nível (face superior no ponto do pilar). Ausente = false. */
   attachBottomToFloor?: boolean;
   /** Topo anexado ao piso/laje do nível de topo (face inferior no ponto do pilar). Ausente = false. */

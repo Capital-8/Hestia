@@ -583,6 +583,8 @@ export interface Wall {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras desta parede; substitui o do tipo quando presente. Ausente = usa o do tipo. */
   recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -665,6 +667,8 @@ export interface Floor {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras deste piso; substitui o do tipo quando presente. Ausente = usa o do tipo. */
   recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */
@@ -720,6 +724,8 @@ export interface Slab {
   armadura?: ArmaduraDef[];
   /** Recobrimento padrão próprio (mm) para as regras desta laje; substitui o do tipo quando presente. Ausente = usa a do tipo. */
   recobrimentoMm?: number;
+  /** Sobrescrita manual da numeração das posições da tabela de ferros: chave da barra idêntica → número da posição (N). Aditivo. */
+  armaduraPosicoes?: Record<string, number>;
   /** Propriedades (psets/quantities) lidas do IFC de origem; ausente em elemento nativo ou sem pset. */
   ifcProperties?: IfcProperty[];
   /** Pintura e arte por face do elemento. Ausente = materiais padrão das camadas. */

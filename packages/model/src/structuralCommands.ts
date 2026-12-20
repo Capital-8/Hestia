@@ -10,6 +10,7 @@ import { footingOutlineIssue, footingTypeMap, pileTypeMap, type Footing, type Fo
 import {
   clonarRegrasArmadura,
   isElementoEstrutural,
+  aplicarArmaduraPosicoes,
   validarCamposInstancia,
   type MarcaEstruturalAtribuicao,
 } from './camposEstruturais.ts';
@@ -30,7 +31,8 @@ export type StructuralCommand =
   | { type: 'upsertPileType'; pileType: PileType }
   | { type: 'deletePileType'; id: Id }
   | { type: 'setMarcasEstruturais'; assignments: MarcaEstruturalAtribuicao[] }
-  | { type: 'setElementArmadura'; ids: Id[]; armadura: ArmaduraDef[] | null; recobrimentoMm?: number | null };
+  | { type: 'setElementArmadura'; ids: Id[]; armadura: ArmaduraDef[] | null; recobrimentoMm?: number | null }
+  | { type: 'setArmaduraPosicoes'; ids: Id[]; posicoes: Record<string, number> | null };
 
 export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'): boolean {
   switch (c.type) {
@@ -167,6 +169,8 @@ export function applyStructuralCommand(p: Project, c: Command, lang: Lang = 'pt'
       }
       return true;
     }
+    case 'setArmaduraPosicoes':
+      return aplicarArmaduraPosicoes(p, c.ids, c.posicoes);
     default:
       return false;
   }
@@ -225,7 +229,6 @@ export function transformFooting(f: Footing, t: Transform): Footing {
     ...(outline !== undefined ? { outline } : {}),
   };
 }
-
 /** Move/gira/espelha sapatas vinculadas a pilares transformados sem cópia e ausentes de `c.ids`. */
 export function syncLinkedFootingsOnTransform(p: Project, c: Extract<Command, { type: 'transform' }>): void {
   if (c.copy?.idMap) return;

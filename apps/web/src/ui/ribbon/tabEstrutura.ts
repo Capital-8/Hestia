@@ -39,6 +39,11 @@ export const TAB_ESTRUTURA: RibbonTab = {
       ),
     ),
     panel(
+      'est-detalhamento',
+      t('Detalhamento', 'Detailing'),
+      act('tabelaFerros', 'large', t('Tabela de ferros', 'Rebar schedule')),
+    ),
+    panel(
       'est-modelo',
       t('Modelo', 'Model'),
       act('familiasEstrutura', 'large', t('Perfis e chapas', 'Profiles & plates')),
