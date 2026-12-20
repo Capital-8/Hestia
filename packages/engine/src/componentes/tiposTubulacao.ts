@@ -11,6 +11,8 @@ import { TIPOS_AGUA_QUENTE } from './tiposTubulacaoAguaQuente.ts';
 import { TIPOS_GAS } from './tiposTubulacaoGas.ts';
 import { TIPOS_INCENDIO } from './tiposTubulacaoIncendio.ts';
 import { TIPOS_ELETROCALHA } from './tiposTubulacaoEletrocalha.ts';
+import { TIPOS_AGUA_FRIA } from './tiposTubulacaoAguaFria.ts';
+import { TIPOS_DUTO } from './tiposTubulacaoDuto.ts';
 
 export type { AlinhamentoExcentrica };
 export type { ComprimentoBarra, EmendaDeBarra };
@@ -55,6 +57,11 @@ export interface TipoTubulacao {
   semConexoes?: boolean;
   /** Raio mínimo de curvatura, só para tipo `semConexoes`. CONFERIR. */
   raioMinimoCurvatura?: RaioMinimoCurvatura;
+  /**
+   * Regras de conexão usadas quando o tipo `semConexoes` é traçado na ferramenta Tubo (ficha 031: eletroduto corrugado com
+   * curvas, luva, tê e redução da biblioteca). A ferramenta Eletroduto segue flexível, sem peças, como antes.
+   */
+  regrasRigidas?: RegrasConexao;
   /**
    * Redução EXCÊNTRICA (ficha B6b): de que lado fica a geratriz comum das duas bocas, 'fundo' (padrão no esgoto, decisão do dono em
    * 2026-11-26) ou 'topo'. DADO EDITÁVEL, CONFERIR: o painel do tubo troca este valor (`definirAlinhamentoExcentrica`). O deslocamento em si
@@ -152,10 +159,10 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
       tubo: 'fam_eletrica_tubo_corte',
       curva90: 'fam_eletrica_curva90',
       curva45: 'fam_eletroduto_curva45',
-      te: '',
+      te: 'fam_eletroduto_te_real',
       juncao45: '',
       luva: 'fam_eletrica_luva',
-      reducao: '',
+      reducao: 'fam_eletroduto_reducao_real',
       tampao: '',
     },
   },
@@ -172,6 +179,16 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
     regras: { tubo: 'fam_eletroduto_corrugado_amarelo', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regrasRigidas: {
+      tubo: 'fam_eletroduto_corrugado_amarelo',
+      curva90: 'fam_eletroduto_corrugado_curva90',
+      curva45: 'fam_eletroduto_corrugado_curva45',
+      te: 'fam_eletroduto_te_real',
+      juncao45: '',
+      luva: 'fam_eletroduto_corrugado_luva',
+      reducao: 'fam_eletroduto_reducao_real',
+      tampao: '',
+    },
   },
   {
     // Eletroduto CORRUGADO (ficha F2): sem curva, luva nem tê (regras vazias); a ferramenta Eletroduto muda de direção e de
@@ -186,7 +203,19 @@ export const TIPOS_TUBULACAO: readonly TipoTubulacao[] = [
     semConexoes: true,
     raioMinimoCurvatura: { fatorDiametroExterno: FATOR_RAIO_MINIMO_PROVISORIO },
     regras: { tubo: 'fam_eletroduto_corrugado_reforcado', curva90: '', curva45: '', te: '', juncao45: '', luva: '', reducao: '', tampao: '' },
+    regrasRigidas: {
+      tubo: 'fam_eletroduto_corrugado_reforcado',
+      curva90: 'fam_eletroduto_corrugado_curva90',
+      curva45: 'fam_eletroduto_corrugado_curva45',
+      te: 'fam_eletroduto_te_real',
+      juncao45: '',
+      luva: 'fam_eletroduto_corrugado_luva',
+      reducao: 'fam_eletroduto_reducao_real',
+      tampao: '',
+    },
   },
+  ...TIPOS_AGUA_FRIA,
+  ...TIPOS_DUTO,
   ...TIPOS_VENTILACAO,
   ...TIPOS_PLUVIAL,
   ...TIPOS_AGUA_QUENTE,

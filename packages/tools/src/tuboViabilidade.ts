@@ -1,4 +1,4 @@
-import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
+import { avaliarDerivacao, categoriaDaFamilia, avaliarEncontro, chaveComprimentoDaFamilia, listarProblemasDeViabilidade, posicionarConexao, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe, type DeclividadeViabilidade, type PrumadaViabilidade, type RegrasConexao, type TrechoEncontro, type TrechoViabilidade } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, type Component, type Familia, type Project } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type ExtremosTubo, type PontoTubo } from './tuboGeometria.ts';
 
@@ -70,8 +70,8 @@ function paraEntradas(partes: ParteDoTubo[], de: number, trechos: TrechoViabilid
  * Motivo do bloqueio se o trecho `a`→`b` passa do máximo do parâmetro `L` da família (F3: o resolvedor recusa o valor e usa o limite,
  * então o trecho gravado ficava mais curto que o clicado e a ponta, afastada do alvo; sem aviso). null se cabe.
  */
-export function motivoTrechoLongo(familia: Pick<Familia, 'parametros'>, a: readonly number[], b: readonly number[], recuos = 0): string | null {
-  const max = familia.parametros.find((q) => q.id === 'L')?.max;
+export function motivoTrechoLongo(familia: Pick<Familia, 'id' | 'parametros'>, a: readonly number[], b: readonly number[], recuos = 0): string | null {
+  const max = familia.parametros.find((q) => q.id === chaveComprimentoDaFamilia(familia.id))?.max;
   // F6b: vale o tubo CORTADO (eixo menos os recuos de bolsa das pontas); o trecho emendado em barras tem o eixo maior que a barra.
   const mm = (comprimento(a, b) - recuos) * 1000;
   if (max === undefined || mm <= max + 1e-6) return null;
@@ -122,7 +122,7 @@ export function viabilidadeDoTrecho(projeto: Project, familia: Familia, dominio:
   noNo(b, 'b');
   partes.push({ de: [...a.xyz], para: [...b.xyz], recuoDe: recuoNovo.a, recuoPara: recuoNovo.b });
   // Recuo NEGATIVO (ficha B6b, luva de redução soldável: a ponta do tubo entra na bolsa grande e o tubo ALONGA): o corte não pode passar do `L` máximo da família.
-  const max = familia.parametros.find((q) => q.id === 'L')?.max;
+  const max = familia.parametros.find((q) => q.id === chaveComprimentoDaFamilia(familia.id))?.max;
   const alongado = max === undefined ? undefined : partes.find((t) => (t.recuoDe < -1e-9 || t.recuoPara < -1e-9) && (comprimento(t.de, t.para) - t.recuoDe - t.recuoPara) * 1000 > max + 1e-6);
   if (alongado && max !== undefined) {
     // units-ok: mensagem em mm por contrato do motor (parâmetros da família em mm)

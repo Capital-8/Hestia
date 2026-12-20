@@ -28,6 +28,9 @@ import { ELETRICA_CATALOGO_FAMILIAS } from './eletricaCatalogo.ts';
 import { ELETRICA_CORRUGADO_FAMILIAS } from './eletricaCorrugado.ts';
 import { ELETRODUTOS_CONEXOES_REAIS } from './eletricaEletrodutosReais.ts';
 import { CALHAS_REAIS } from './eletricaCalhasReais.ts';
+import { CALHAS_PECAS_031 } from './eletricaCalhas.ts';
+import { CALHA_LIGACAO_031 } from './eletricaCalhaLigacao031.ts';
+import { DUTOS_CONEXOES_031 } from './hvacDutos031.ts';
 import { QUADROS_ELETRICOS } from './quadroDistribuicao.ts';
 import { APARELHOS_COZINHA_SERVICO } from './aparelhosCozinhaServico.ts';
 import { APARELHOS_BANHO } from './aparelhosBanho.ts';
@@ -116,6 +119,9 @@ export const BIBLIOTECA_MEP: readonly Familia[] = [
   ...ELETRICA_CORRUGADO_FAMILIAS,
   ...ELETRODUTOS_CONEXOES_REAIS,
   ...CALHAS_REAIS,
+  ...CALHAS_PECAS_031,
+  ...CALHA_LIGACAO_031,
+  ...DUTOS_CONEXOES_031,
   ...QUADROS_ELETRICOS,
   ...APARELHOS_COZINHA_SERVICO,
   ...APARELHOS_BANHO,

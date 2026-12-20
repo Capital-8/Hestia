@@ -1,6 +1,7 @@
 import type { Familia, Tipo } from '../tipos.ts';
 import { derivado } from './novosApoio.ts';
 import { corpoEletrico, dimensao, ESPESSURA_CALHA, familiaEletrica, ligacaoCalha } from './eletricaApoio.ts';
+import { simboloCaixa } from './eletricaReais031Apoio.ts';
 
 /*
  * Eletrocalhas (ficha F5): reta, curva de 90° e tê. A seção é retangular: largura P (horizontal, em X ou no plano da curva),
@@ -86,5 +87,34 @@ export const FAMILIA_ELETROCALHA_TE: Familia = familiaEletrica({
   tipoPadrao: 'l100',
 });
 
+/** Curva 45° da eletrocalha (ficha 031): 45° na planta, mesma seção e raio da curva de 90°. */
+export const FAMILIA_ELETROCALHA_CURVA45: Familia = familiaEletrica({
+  id: 'fam_eletrocalha_curva45',
+  nome: 'Curva 45° de eletrocalha',
+  categoria: 'eletroduto',
+  descricao: 'Curva de 45° de eletrocalha: varredura do perfil retangular de largura P e altura A sobre um arco de raio Rc = 2 P. Ponta A na origem (sai para −Z) e ponta B desviada 45° (sai na direção de 45°). CONFERIR raio.',
+  parametros: [dimensao('L', 'Largura', 250), dimensao('A', 'Altura', 50), dimensao('P', 'Largura da calha', 100), ESPESSURA, RAIO_CALHA, derivado('T45', 'Tangente da curva de 45°', 'Rc * tan(22.5)')],
+  corpos: [
+    corpoEletrico(
+      'curva',
+      'Curva 45°',
+      'conexao',
+      { tipo: 'varredura', perfil: { tipo: 'retanguloOco', largura: 'P', altura: 'A', espessura: 'e' }, caminho: { pontos: [['0', '0', '0'], ['0', '0', 'T45'], ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)']], raios: ['Rc'] } },
+      { origem: ['0', '0', '0'] },
+    ),
+  ],
+  ligacoes: [
+    ligacaoCalha('a', 'Ponta A', ['0', '0', '0'], ['0', '0', '-1']),
+    ligacaoCalha('b', 'Ponta B', ['T45 * sin(45)', '0', 'T45 + T45 * cos(45)'], ['sin(45)', '0', 'cos(45)']),
+  ],
+  ifc: { classe: 'IFCCABLECARRIERFITTING', tipoPredefinido: 'BEND' },
+  tipos: tiposCalha((w) => 2.5 * w),
+  tipoPadrao: 'l100',
+  simbolos: [simboloCaixa('0', '-P / 2', 'L', 'P / 2')],
+});
+
 /** Eletrocalhas do ramo elétrico (ficha F5): reta, curva e tê. */
 export const CALHAS: Familia[] = [FAMILIA_ELETROCALHA_RETA, FAMILIA_ELETROCALHA_CURVA, FAMILIA_ELETROCALHA_TE];
+
+/** Peças novas de eletrocalha (ficha 031), fora de ELETRICA para manter a lista de 13 famílias do cadastro. */
+export const CALHAS_PECAS_031: Familia[] = [FAMILIA_ELETROCALHA_CURVA45];

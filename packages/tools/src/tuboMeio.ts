@@ -79,7 +79,7 @@ const SUGESTAO_CAIXA = 'Sugestão: derive de uma caixa (ela tem as entradas).';
  * bloqueado com o motivo e a sugestão. `regras` null = sem regras de conexão do domínio (nada a afirmar).
  */
 export function semDerivacao(familiaId: string, regras: RegrasConexao | null, dominio: string): SemDerivacao | null {
-  if (tipoSemConexoes(familiaId)) return { motivo: 'o eletroduto corrugado não tem tê nem junção: ele não deriva do meio de outro trecho, só sai de uma caixa.', sugestao: SUGESTAO_CAIXA };
+  if (tipoSemConexoes(familiaId) && !(regras && (regras.te !== '' || regras.juncao45 !== ''))) return { motivo: 'o eletroduto corrugado não tem tê nem junção: ele não deriva do meio de outro trecho, só sai de uma caixa.', sugestao: SUGESTAO_CAIXA };
   if (!regras || regras.te !== '' || regras.juncao45 !== '') return null;
   const motivo = 'este tipo de tubulação não tem tê nem junção de 45°: não dá para derivar do meio do tubo.';
   return { motivo, sugestao: dominio === 'eletroduto' ? SUGESTAO_CAIXA : 'Sugestão: escolha um tipo de tubulação que tenha tê ou derive de uma conexão que já exista.' };

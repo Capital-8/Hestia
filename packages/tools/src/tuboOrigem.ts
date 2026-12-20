@@ -10,8 +10,8 @@ import { extremosDoTubo, type PontoTubo } from './tuboGeometria.ts';
  * num tubo, o PONTO DO MEIO sob o cursor (derivação). Função pura; a interface ativa a ferramenta e chama `TuboTool.iniciarEm`.
  */
 
-/** Domínios que a ferramenta Tubo ou Eletroduto traça: as demais ligações (força, dados, ar, estrutura) não oferecem origem. */
-export const DOMINIOS_DE_TUBO: ReadonlySet<string> = new Set(['agua_fria', 'agua_quente', 'esgoto', 'ventilacao', 'pluvial', 'gas', 'incendio', 'eletroduto']);
+/** Domínios que a ferramenta Tubo ou Eletroduto traça: as demais ligações (força, dados, estrutura) não oferecem origem. */
+export const DOMINIOS_DE_TUBO: ReadonlySet<string> = new Set(['agua_fria', 'agua_quente', 'esgoto', 'ventilacao', 'pluvial', 'gas', 'incendio', 'eletroduto', 'eletrocalha', 'ar_insuflamento', 'ar_retorno']);
 
 /** Raio (m) em planta em que uma ponta aberta do tubo vale mais que o meio dele. */
 const PERTO_DA_PONTA = 0.15;

@@ -2,6 +2,7 @@ import type { Vec2 } from '@hestia/geom';
 import {
   CONEXOES_POR_DOMINIO,
   declividadePadraoDoTubo,
+  familiasDeReducaoEspeciais,
   podeEncaixarDnDiferente,
   regrasDoTubo,
   tipoDaFamiliaDeTubo,
@@ -108,7 +109,7 @@ function familiaExiste(p: Project, id: string): Familia | null {
 function projetoComFamilias(p: Project, regras: RegrasConexao | null): Project {
   if (!regras) return p;
   let extra: Record<string, Familia> | null = null;
-  for (const id of Object.values(regras)) {
+  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo)]) {
     if (!id || p.componentFamilies?.[id] !== undefined) continue;
     const f = familiaDaBiblioteca(id);
     if (f) (extra ??= {})[id] = structuredClone(f);
@@ -214,14 +215,14 @@ function candidatosDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, meio: M
   // Com declividade diferente de zero a rota em eixos (que respeita a direção das entradas) é a que permite chegar de frente ao tê; a
   // reta fica só como último recurso quando não existe caminho em eixos.
   if (e.declividade === 0) {
-    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras);
     if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
   }
   for (const modo of ['subir_primeiro', 'andar_primeiro'] as const) {
     planos.push(...rotasEmEixos({ ...e, modo }, a, b, naOrigem ? meio : null, naOrigem ? null : meio));
   }
   if (planos.length === 0) {
-    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+    const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras);
     if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ pts: [a, b], dns: [e.dn] });
   }
   const vistos = new Set<string>();

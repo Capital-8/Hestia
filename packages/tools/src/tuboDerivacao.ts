@@ -1,4 +1,4 @@
-import { avaliarDerivacao, comprimentoDoSegmento, posicionarConexao, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
+import { avaliarDerivacao, chaveComprimentoDaFamilia, comprimentoDoSegmento, familiasDeReducaoEspeciais, posicionarConexao, trechoDeTubo, type ConexaoEncontro, type PontoSegmento, type PosicaoConexao, type RegrasConexao, type TrechoEncontro } from '@hestia/engine';
 import { familiaDaBiblioteca, isComponent, newId, type Id } from '@hestia/model';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
 import type { ContextoTraco } from './tuboApoio.ts';
@@ -55,11 +55,12 @@ export function derivarNoMeio(env: ToolEnv, ctx: ContextoTraco, id: Id, minha: s
   const idT2 = newId('cm');
   const segundo = trechoDeTubo(pt.xyz, ext.b, ctx.familia, ext.dn, { id: idT2, levelId: t.levelId });
   if (!segundo) return;
+  const chaveComp = chaveComprimentoDaFamilia(ctx.familia.id);
   const primeiroL = comprimentoDoSegmento(ext.a, pt.xyz) * 1000;
   const antigoFim = t.ligacoes?.[ext.idB];
-  env.exec({ type: 'addComponent', component: { ...segundo, values: { ...t.values, L: comprimentoDoSegmento(pt.xyz, ext.b) * 1000 } } });
+  env.exec({ type: 'addComponent', component: { ...segundo, values: { ...t.values, [chaveComp]: comprimentoDoSegmento(pt.xyz, ext.b) * 1000 } } });
   if (antigoFim) env.exec({ type: 'disconnectComponents', a: t.id, ligacaoA: ext.idB });
-  env.exec({ type: 'updateComponent', id: t.id, patch: { values: { ...t.values, L: primeiroL } } });
+  env.exec({ type: 'updateComponent', id: t.id, patch: { values: { ...t.values, [chaveComp]: primeiroL } } });
   if (antigoFim) env.exec({ type: 'connectComponents', a: idT2, ligacaoA: ext.idB, b: antigoFim.componenteId, ligacaoB: antigoFim.ligacaoId });
   const pos = inserirConexao(env, r.conexao, pt.xyz, [{ componentId: t.id, ligacaoId: ext.idB }, { componentId: idT2, ligacaoId: ext.idA }, { componentId: id, ligacaoId: minha }], avisos);
   if (pos) aparos.push({ id: t.id, ponta: 'b', recuo: pos.recuos[0] ?? 0 }, { id: idT2, ponta: 'a', recuo: pos.recuos[1] ?? 0 }, { id, ponta, recuo: pos.recuos[2] ?? 0 });
@@ -86,7 +87,8 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
     avisos.push('Trecho curto demais para a bolsa da conexão: ele não foi encurtado.');
     return;
   }
-  const max = projeto.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === 'L')?.max;
+  const chaveComp = chaveComprimentoDaFamilia(c.familyId);
+  const max = projeto.componentFamilies?.[c.familyId]?.parametros.find((q) => q.id === chaveComp)?.max;
   if (recuo < 0 && max !== undefined && (total - recuo) * 1000 > max + 1e-6) {
     avisos.push('Trecho no comprimento máximo da família: ele não foi alongado até o fundo da bolsa da conexão.');
     return;
@@ -99,7 +101,7 @@ export function aparar(env: ToolEnv, id: Id, ponta: 'a' | 'b', recuo: number, av
   const b = ponta === 'a' ? ext.b : novo;
   const t = trechoDeTubo(a, b, { id: c.familyId }, ext.dn, { id, levelId: c.levelId });
   if (!t) return;
-  env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, L: (total - recuo) * 1000 } } });
+  env.exec({ type: 'updateComponent', id, patch: { x: t.x, y: t.y, z: t.z, rotation: t.rotation, inclinacao: t.inclinacao, values: { ...c.values, [chaveComp]: (total - recuo) * 1000 } } });
 }
 
 /**
@@ -117,7 +119,7 @@ export function garantirFamilias(env: ToolEnv, ctx: ContextoTraco, regras: Regra
   if (!eletrico && !derivando && env.project().componentFamilies?.[ctx.familia.id] !== undefined) return;
   // A família do TUBO do tipo (`regras.tubo`) não entra por aqui: quem desenha já traz a dele (`ctx.familia.id`) e acrescentar
   // outro tubo ao projeto mudaria a família padrão de quem desenha sem escolher uma (o teste com tubo de fixture, por exemplo).
-  const pecas = regras ? Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id) : [];
+  const pecas = regras ? [...Object.entries(regras).filter(([chave]) => chave !== 'tubo').map(([, id]) => id), ...familiasDeReducaoEspeciais(regras.tubo)] : [];
   const ids = new Set<string>([ctx.familia.id, ...pecas]);
   for (const id of ids) {
     if (env.project().componentFamilies?.[id] !== undefined) continue;

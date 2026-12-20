@@ -1,4 +1,4 @@
-import { comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
+import { chaveComprimentoDaFamilia, comprimentoBarraDoTipo, cortesDoTrecho, escolherEmenda, recuosDaEmenda, resolverFamiliaEmCache, tipoDaFamiliaDeTubo, trechoMinimoDe } from '@hestia/engine';
 import { familiaDaBiblioteca, type Familia, type Project } from '@hestia/model';
 import type { PontoTubo } from './tuboGeometria.ts';
 import type { BloqueioRota, EntradaRota, PlanoCadeia } from './tuboRota.ts';
@@ -51,7 +51,7 @@ export function emendarCadeia(e: EntradaRota, plano: PlanoCadeia): Emendado | Bl
   const tipo = tipoDaFamiliaDeTubo(e.ctx.familia.id, e.projeto);
   const regras = e.regras;
   if (!tipo || tipo.semConexoes || !regras) return { plano, avisos: [] };
-  const max = e.ctx.familia.parametros.find((q) => q.id === 'L')?.max;
+  const max = e.ctx.familia.parametros.find((q) => q.id === chaveComprimentoDaFamilia(e.ctx.familia.id))?.max;
   const { pts, dns } = plano;
   const novosPts: PontoTubo[] = [pts[0] as PontoTubo];
   const novosDns: number[] = [];

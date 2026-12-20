@@ -1,4 +1,4 @@
-import { planejarEncaixeDoTuboNaPorta, type PortaConector } from '@hestia/engine';
+import { planejarEncaixeDoTuboNaPorta, resolverComponente, type PortaConector } from '@hestia/engine';
 import { isComponent, type Id } from '@hestia/model';
 import { ehFamiliaDeTrechoDeTubo } from './tuboApoio.ts';
 import type { ToolEnv } from './types.ts';
@@ -24,8 +24,12 @@ export interface ResultadoEncaixeDn {
 export function encaixarDnNaPorta(env: Pick<ToolEnv, 'project' | 'exec'>, tuboId: Id, tuboLigacaoId: string, alvo: PortaConector): ResultadoEncaixeDn {
   const p = env.project();
   const dono = p.elements[alvo.componenteId];
-  const fam = isComponent(dono) ? p.componentFamilies?.[dono.familyId] : undefined;
+  if (!isComponent(dono)) return { tratado: false };
+  const fam = p.componentFamilies?.[dono.familyId];
   if (!fam || ehFamiliaDeTrechoDeTubo(fam)) return { tratado: false };
+  // Porta retangular (eletrocalha/leito/duto) casa pela seção, não por DN nominal: liga direto quando a seção confere.
+  const porta = resolverComponente(p, dono).ligacoes?.find((l) => l.id === alvo.ligacaoId);
+  if (porta !== undefined && porta.secao !== 'redonda') return { tratado: false };
   const plano = planejarEncaixeDoTuboNaPorta(p, alvo, tuboId, tuboLigacaoId);
   if (!plano.ok) return { tratado: true, ...(plano.motivo ? { aviso: plano.motivo } : {}) };
   if (plano.reducoes === 0) return { tratado: false };
