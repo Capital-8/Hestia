@@ -148,6 +148,13 @@ pub struct RasterPipelines {
 impl RasterPipelines {
     #[must_use]
     pub fn new(device: &wgpu::Device) -> Self {
+        Self::new_with_cache(device, None)
+    }
+
+    /// Como [`Self::new`], alimentando os pipelines que aceitam o cache do dispositivo.
+    #[must_use]
+    pub fn new_with_cache(device: &wgpu::Device, cache: Option<&wgpu::PipelineCache>) -> Self {
+        let cache = cache;
         let gbuffer_module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
             label: Some("hestia.gbuffer"),
             source: wgpu::ShaderSource::Wgsl(GBUFFER_SHADER.into()),
@@ -468,7 +475,7 @@ impl RasterPipelines {
                     targets: &GBUFFER_COLOR_FORMATS.map(|format| Some(wgpu::ColorTargetState::from(format))),
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache,
             })
         };
         let gbuffer = gbuffer_pipeline("hestia.gbuffer.pipeline", Some(wgpu::Face::Back), &gbuffer_layout, "fs_gbuffer");
@@ -517,7 +524,7 @@ impl RasterPipelines {
                 targets: &[],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
 
         let shadow_masked = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -553,7 +560,7 @@ impl RasterPipelines {
                 targets: &[],
             }),
             multiview_mask: None,
-            cache: None,
+            cache,
         });
 
         let screen_pipeline = |label: &'static str, entry: &'static str, blend: Option<wgpu::BlendState>, layout: &wgpu::PipelineLayout| {
@@ -580,7 +587,7 @@ impl RasterPipelines {
                     })],
                 }),
                 multiview_mask: None,
-                cache: None,
+                cache,
             })
         };
         let additive = wgpu::BlendState {

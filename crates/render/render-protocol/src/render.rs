@@ -1918,6 +1918,37 @@ pub struct RenderPrepareStageMsg {
     pub elapsed_ms: Option<f64>,
 }
 
+/// Estado do pré-aquecimento da captura (`render.warmup`): pendente, pronto ou falhou.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WarmupState {
+    Pendente,
+    Pronto,
+    Falhou,
+}
+
+/// Notificação aditiva e opcional do pré-aquecimento da captura (`t = "render.warmup"`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderWarmupMsg {
+    #[serde(flatten)]
+    pub envelope: Envelope,
+    pub state: WarmupState,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub elapsed_ms: Option<f64>,
+}
+
+impl RenderWarmupMsg {
+    pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
+        if let Some(ms) = self.elapsed_ms {
+            if !ms.is_finite() || ms < 0.0 {
+                return Err(ProtocolError::bad_request("render.warmup.elapsedMs invalid"));
+            }
+        }
+        Ok(())
+    }
+}
+
 impl RenderPrepareStageMsg {
     pub(crate) fn validate(&self) -> Result<(), ProtocolError> {
         if let Some(ms) = self.elapsed_ms {
@@ -2223,6 +2254,35 @@ mod samples_tests {
         assert!(raw.contains("\"materiais-shaders\""));
         let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
         assert_eq!(decoded.kind(), crate::envelope::MessageKind::RenderPrepareStage);
+    }
+
+    #[test]
+    fn render_warmup_round_trips_com_estados_opcionais() {
+        for (state, texto) in [
+            (WarmupState::Pendente, "pendente"),
+            (WarmupState::Pronto, "pronto"),
+            (WarmupState::Falhou, "falhou"),
+        ] {
+            let msg = crate::envelope::Message::RenderWarmup(RenderWarmupMsg {
+                envelope: Envelope::default(),
+                state,
+                elapsed_ms: Some(25.0),
+            });
+            let raw = serde_json::to_string(&msg).unwrap();
+            assert!(raw.contains("\"render.warmup\""));
+            assert!(raw.contains(&format!("\"{texto}\"")));
+            let decoded = crate::envelope::decode_str(&raw, &crate::ProtocolLimits::desktop()).unwrap();
+            assert_eq!(decoded.kind(), crate::envelope::MessageKind::RenderWarmup);
+            assert!(!decoded.kind().requires_ack());
+            assert!(decoded.kind().is_transient());
+        }
+        let sem_tempo: RenderWarmupMsg = serde_json::from_value(serde_json::json!({
+            "t": "render.warmup",
+            "state": "falhou"
+        }))
+        .unwrap();
+        assert_eq!(sem_tempo.elapsed_ms, None);
+        assert!(serde_json::to_value(&sem_tempo).unwrap().get("elapsedMs").is_none());
     }
 
     #[test]

@@ -399,7 +399,12 @@ impl StillRenderer for GpuStillRenderer {
         let (coarse_w, coarse_h) = coarse_dimensions(width, height);
         // Nunca redimensiona o grafo para 4K: Pass 0 usa resolução `<= 960×540` e Pass 1 roda em blocos 64×64.
         let pipelines_t0 = Instant::now();
-        let mut graph = match self.handoff_graph.take().or_else(|| self.warm_graph.take()) {
+        let mut graph = match self
+            .graph
+            .take()
+            .or_else(|| self.handoff_graph.take())
+            .or_else(|| self.warm_graph.take())
+        {
             Some(mut graph) => {
                 if graph.dimensions() != (coarse_w, coarse_h) {
                     graph.resize(coarse_w, coarse_h);
