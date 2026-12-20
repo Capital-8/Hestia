@@ -14,7 +14,7 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 | `ColumnType`, `BeamType`, `FootingType` | `armadura?: ArmaduraDef[]`, `recobrimentoMm?: number` |
 | `Column`, `Beam`, `Footing` | `estrutural?: boolean` (instância) |
 | `Footing` | `outline?: Vec2[]` — contorno livre em planta, relativo a `at` (+ excentricidade) **antes** de `rotation` |
-| `FootingType` | `shape?: 'retangular'|'piramidal'|'blocoEstaca'`, `topWidth?`, `topLength?`, `baseHeight?`, `piles?: FootingPilePlacement[]` |
+| `FootingType` | `shape?: 'retangular'|'piramidal'|'blocoEstaca'`, `topWidth?`, `topLength?`, `baseHeight?`, `piles?: FootingPilePlacement[]`; catálogo padrão com 4 tipos pré-configurados (`ft_iso_100x100`, `ft_iso_150x150`, `ft_pir_150x150` piramidal topo 75×75 baseHeight 0 e `ft_bloco_80x80` bloco sob estaca com 1 estaca + gaiola) |
 | `Project` | `pileTypes?: Record<Id, PileType>` — catálogo opcional de estacas reutilizáveis (padrões em memória via `pileTypeMap/findPileType`; `DEFAULT_PILE_TYPES` = `pt_conc_30`) |
 
 - `recobrimentoMm` do TIPO (opcional, mm) é o recobrimento padrão usado quando a regra não define o seu. Ausente = 25 mm.
@@ -36,7 +36,7 @@ Exportação/desenho de armadura (IFC, PDF, DXF, pranchas) está **fora de escop
 ```ts
 type ArmaduraPapel =
   | 'longitudinal' | 'estribo' | 'malha' | 'borda' | 'abertura' | 'conector' | 'arranque' | 'pele'
-  | 'estriboVertical' | 'diagonalX'; // bloco sob estaca (gaiola vertical XZ/YZ e diagonais em X nas faces)
+  | 'estriboVertical' | 'diagonalX'; // bloco sob estaca (gaiola vertical XZ/YZ e duas diagonais em X pelo centro)
 type ArmaduraDobraModo = 'auto' | 'ateFaceOposta' | 'fixo';
 type ArmaduraDirecao = 'axial' | 'transversal' | 'vertical' | 'horizontal' | 'x' | 'y' | 'normal';
 type ArmaduraFace =
@@ -75,6 +75,7 @@ interface ArmaduraDef {
   arranqueNivelId?: string;       // nível de destino do topo do arranque (elevação do nível + deslocamento)
   arranqueDeslocamentoM?: number; // -1000..1000 m, padrão 0: somado à elevação de arranqueNivelId
   arranqueAlturaM?: number;       // 0..1000 m: altura fixa acima do topo da sapata (alternativa)
+  estacaAlturaM?: number;         // longitudinal de estaca: altura do topo acima da base do bloco (0..1000 m)
 }
 ```
 
@@ -110,6 +111,12 @@ Dobras configuráveis por ponta (`dobraInicioModo`/`dobraFimModo`, aditivas):
 Validação: modo inválido, valores negativos/fora de faixa, `fixo` sem valor ou com mm e ×Ø simultâneos, valores de
 comprimento sem modo `fixo`, ou modo `fixo`/`ateFaceOposta` com gancho efetivo 0 são erros de `validarArmadura`.
 Regras sem campos novos continuam idênticas; os campos são preservados por `normalizarArmadura`.
+
+Término do longitudinal da estaca (`papel:'longitudinal'` em `PileType.armadura`): ausente `estacaAlturaM` = a barra
+sobe da ponta da estaca até o **topo do bloco descontado o recobrimento/raio**; com `estacaAlturaM` (m), o topo da barra
+fica em `z_base_do_bloco + estacaAlturaM` (altura acima da face inferior do bloco), limitado ao máximo do topo do bloco
+menos recobrimento/raio — valor excedente é limitado com aviso. O campo é validado (0..1000 m) e editável no contexto de
+estaca (diálogo do bloco), com campo máximo derivado da altura do bloco.
 
 Defaults de gancho por papel (`gancho`/`ganchoInicio`/`ganchoFim` ausentes):
 
@@ -388,15 +395,25 @@ inferior antes do tronco; default 0, deve ser `< thickness`). `footingShapeDims`
 `footingProperties` é `base×base×baseHeight + slantedHeight/3 × (A_base + A_topo + √(A_base×A_topo))`; a área em planta
 continua a da base. Geometria 3D: prisma inferior (se `baseHeight > 0`) + tronco de pirâmide (4 faces inclinadas).
 Armaduras:
-- **Malha inferior** recortada na base (`width×length`); **malha superior** recortada no retângulo do topo
-  (`topWidth×topLength`), com o mesmo cobrimento/camadas e camadas validadas pela espessura total.
-- **Ganchos de malha** usam a espessura local: `limitesZ(pt) = [z0 + cob + r, topoLocal(pt) − cob − r]`, onde
-  `topoLocal` é a superfície inclinada do tronco no ponto; `ateFaceOposta` para junto da malha superior apenas onde ela
-  existe (dentro do retângulo do topo), senão na face inclinada local. Se a espessura local no canto/perímetro não
-  comportar o gancho, ele é encurtado/ignorado com aviso.
+- **Cobrimento perpendicular real nas faces inclinadas**: para um centro de barra a uma altura `z`, a seção útil é
+  `|x| ≤ largura(z)/2 − margem·√(1+kx²)` e `|y| ≤ comprimento(z)/2 − margem·√(1+ky²)`, com
+  `kx = (largura−topWidth)/(2·slopedHeight)`, `ky = (comprimento−topLength)/(2·slopedHeight)` (fator 1 no prisma reto);
+  assim a distância perpendicular da superfície da barra à face inclinada é ≥ cobrimento. As distribuições de malha
+  (`quantidade`/`espacamentoCm`) incluem sempre as duas extremidades (a primeira e a última barra ficam sobre as bordas
+  da faixa útil).
+- **Malha inferior** recortada na seção útil da base na altura da camada; **malha superior** recortada na interseção do
+  retângulo do topo (`topWidth×topLength`, menos cobrimento/camadas) com a seção útil na altura da camada superior,
+  com todas as camadas validadas pela espessura total.
+- **Ganchos de malha** usam a espessura local e o limite lateral: `limitesZ(pt) = [z0 + cob + r, min(zMaxLateral(pt),
+  z1 − cob − r)]`, onde `zMaxLateral` decorre da interseção do ponto com as faces laterais/inclinadas (inclinadas com
+  fator de cobrimento perpendicular) e `z1` é o topo horizontal; `ateFaceOposta` para junto da malha superior apenas
+  onde ela existe (dentro do retângulo do topo), senão na face inclinada local. Se a espessura local no canto/perímetro
+  não comportar o gancho (caso típico com `baseHeight = 0` junto à borda), ele é encurtado/ignorado com aviso, sem
+  nunca violar o cobrimento.
 - **Estribo perimetral** (horizontal, `papel:'estribo'`/`borda`): em cada estação Z o contorno é o retângulo
-  interpolado da seção horizontal em Z (e limitado ao prisma, se `baseHeight > 0`), com o mesmo offset/cantos/ganchos
-  no canto convexo do retangular; a largura/comprimento do laço acompanham o tronco (menores em cima).
+  interpolado da seção horizontal em Z (e limitado ao prisma, se `baseHeight > 0`), deslocado para dentro pelo
+  cobrimento perpendicular de cada eixo (`(cob+Ø/2)·√(1+kx²)` em X e `(cob+Ø/2)·√(1+ky²)` em Y), com o mesmo
+  cantos/ganchos no canto convexo do retangular; a largura/comprimento do laço acompanham o tronco (menores em cima).
 - **Arranque** continua ancorado no topo (`z1`), com os modos de término por nível+deslocamento/altura fixa/legado.
 - Em `outline` livre o modelo continua tratando o contorno da base; sapata piramidal é pensada para base retangular.
 
@@ -417,7 +434,9 @@ bloco) e adiciona:
   - **quadrada**: 4 barras nos cantos de um quadrado inscrito no fuste circular + estribo quadrado arredondado
     (`estriboRetangular2D`); dimensões calculadas com cobrimento/cobrimento do estribo para caber no círculo.
   Longitudinais da estaca sobem da ponta (`z0 − trechoAbaixoM + cob + r`) até o topo do bloco menos cobrimento/raio
-  (ancoragem no bloco), com ganchos `ganchoInicio`/`ganchoFim` opcionais (dobras fixa/até face oposta suportadas);
+  (padrão) ou até a altura personalizada `estacaAlturaM` acima da face inferior do bloco, limitada ao topo do bloco
+  menos recobrimento/raio (aviso se exceder), com ganchos `ganchoInicio`/`ganchoFim` opcionais (dobras fixa/até face
+  oposta suportadas);
   os estribos da estaca são distribuídos no trecho abaixo do bloco (`z0 − trechoAbaixoM + cob + r` até
   `z0 − cob − r`) por `quantidade`/`espacamentoCm` (padrão 20 cm). `zonas` não são aplicadas na estaca.
   Um bloco sem regras próprias ainda gera a armadura das estacas se os tipos de estaca tiverem regras (o wrapper
@@ -432,12 +451,13 @@ bloco) e adiciona:
     cantos arredondados e ganchos 135° (ou 0/90/135/180) num canto, usando `estacoesNaFaixa` no eixo perpendicular
     (default 20 cm). Regras de `estriboVertical` são empilhadas por camada explícita/automática (`camada`/`folgaCamadaMm`),
     recuando o laço interno para não coincidir no cruzamento dos laços XZ/YZ.
-  - `papel:'diagonalX'` (estribo vertical em X): em cada face selecionada (`face: 'A'|'B'|'C'|'D'|'laterais'`; `laterais`
-    ou ausente = 4 faces) gera pares de barras diagonais unindo os vértices opostos do retângulo interno da face
-    (A/B = planos YZ em x=∓W/2; C/D = planos XZ em y=∓L/2), recuadas por `cob + Ø/2`. `quantidade` (ou `espacamentoCm`)
-    divide a face em baias ao longo da horizontal, cada baia com um X (2 barras); `quantidade: 1` = X de canto a canto do
-    bloco. `gancho`/`ganchoInicio`/`ganchoFim` opcionais dobram as pontas para dentro do bloco (normal à face) com
-    raio/trecho próprio, encurtando/ignorando com aviso se não couber; `ateFaceOposta` não se aplica (usa automático).
+  - `papel:'diagonalX'` (estribo diagonal em X): gera **sempre duas barras retas** cruzando o bloco de canto a canto
+    pelo eixo/centro: uma de `(-hx,-hy,z0+c)` a `(+hx,+hy,z1-c)` e outra de `(-hx,+hy,z1-c)` a `(+hx,-hy,z0+c)`
+    (`hx = largura/2 − cob − raio`, `hy = comprimento/2 − cob − raio`, `c = cob + raio`), formando um X tridimensional
+    que passa pelo centro do bloco e se projeta em X tanto em planta quanto em elevação. Não é distribuído por faces,
+    não usa `face`/`quantidade`/`espacamentoCm`/ganchos (campos legados são aceitos/ignorados; gancho não nulo gera
+    aviso e as barras permanecem retas). As duas barras têm comprimento real
+    `√((largura−2c)² + (comprimento−2c)² + (altura−2c)²)` e metadados `face` ausente, sem ganchos.
   - As margens de malhas/arranques no bloco seguem a regra do estribo perimetral quando `papel:'estribo'` existir.
 - **Validação**: `footingTypeError` (UI) e comandos/plugin recusam geometria piramidal inválida e estacas com raio ≤ 0,
   penetração fora de `[0, thickness]`, trecho abaixo ≤ 0, centro fora do bloco (`|x|+raio > width/2` ou
@@ -445,7 +465,9 @@ bloco) e adiciona:
   em uso por qualquer bloco; os padrões não podem ser excluídos (duplique para personalizar).
 - **Preview/UI**: o diálogo do tipo de sapata permite escolher o Modelo, editar a geometria piramidal, escolher/criar/
   duplicar/excluir tipos de estaca (raio, material, seção da armadura circular/quadrada, armadura pelo próprio editor
-  interativo) e posicionar as estacas com presets de 1–6 unidades ou coordenadas/penetração/trecho abaixo manuais.
+  interativo) e posicionar as estacas com presets de 1–6 unidades ou coordenadas/penetração/trecho abaixo manuais. Na
+  prévia e no 3D o fuste da estaca **entra no bloco** pela penetração (`z0 + penetracaoM`) e as barras longitudinais
+  da estaca aparecem dentro do bloco até o término configurado (topo do bloco menos cobrimento ou altura personalizada).
 
 ## 4. Exemplos de regras por elemento
 
@@ -565,7 +587,7 @@ armadura quadrada:
       { "papel": "estribo", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
       { "papel": "estriboVertical", "direcao": "x", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
       { "papel": "estriboVertical", "direcao": "y", "bitolaMm": 8, "quantidade": 2, "gancho": 135 },
-      { "papel": "diagonalX", "face": "laterais", "bitolaMm": 8, "quantidade": 1, "gancho": 0 }
+      { "papel": "diagonalX", "bitolaMm": 8 }
     ]
   },
   "PileType": {
@@ -690,4 +712,9 @@ barras vazias, resumo zerado e avisos legíveis.
   aplicadas nas estacas; o bloco considera apenas penetração geométrica e a ancoragem padrão do longitudinal até o topo
   do bloco.
 - Sapata piramidal: `outline` livre continua sendo a base retangular da sapata piramidal (não há tronco poligonal
-  arbitrário); ganchos de malha em pontos de espessura local insuficiente são encurtados/ignorados com aviso.
+  arbitrário); ganchos de malha em pontos de espessura local insuficiente são encurtados/ignorados com aviso. O
+  cobrimento perpendicular é aplicado às faces inclinadas e aos ganchos; malhas muito próximas das bordas inclinadas
+  podem encurtar/ignorar o gancho em vez de sair do concreto.
+- Estaca/bloco: `diagonalX` tem sempre duas barras retas de canto a canto pelo centro do bloco (sem distribuição por
+  faces nem ganchos); o longitudinal da estaca pode terminar no topo do bloco menos recobrimento ou em `estacaAlturaM`
+  (altura acima da base do bloco, limitada ao topo menos recobrimento/raio).

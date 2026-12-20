@@ -11,7 +11,7 @@ import { DEFAULT_RAMP_TYPES } from './ramp.ts';
 import { tiposGuardaCorpo } from './guardaCorpo.ts';
 import { DEFAULT_COLUMN_TYPES } from './column.ts';
 import { DEFAULT_BEAM_TYPES } from './beam.ts';
-import { DEFAULT_FOOTING_TYPES } from './footing.ts';
+import { DEFAULT_FOOTING_TYPES, footingTypeMap } from './footing.ts';
 import { DEFAULT_STAIR_CALC_RULE } from './stairTypes.ts';
 import { migrarIdsEletrica } from './migrarIdsEletrica.ts';
 import { migrarMesasSeparadas } from './migrarMesasMoveis.ts';
@@ -493,6 +493,10 @@ export function migrateProject(raw: unknown): Project {
       stairTypes[id] = { ...t, minRiser: max > 0.16 ? 0.16 : max / 2 };
     }
     obj = { ...obj, stairTypes };
+  }
+  // Tipos de sapata padrão: completa tipos novos ausentes e atualiza apenas padrões legados intocados (idempotente).
+  if (obj.footingTypes && typeof obj.footingTypes === 'object') {
+    obj = { ...obj, footingTypes: footingTypeMap({ footingTypes: obj.footingTypes as Project['footingTypes'] }) };
   }
   // Ids da linha elétrica sem nome de empresa (famílias e tipo de tubulação): projeto salvo com os ids antigos é reescrito aqui.
   obj = migrarIdsEletrica(obj);

@@ -24,6 +24,8 @@ export interface EstacaPreviaArmadura {
   trechoAbaixoM: number;
   secaoArmadura?: SecaoArmaduraPrev;
   pileTypeId?: string;
+  /** Regras de armadura do tipo da estaca (para mostrar o término/gancho do longitudinal dentro do bloco). */
+  armadura?: readonly ArmaduraDef[];
 }
 
 /** Geometria real do tipo em edição (m). Sem ela, a prévia usa proporções didáticas de fallback. */
@@ -147,9 +149,7 @@ const ESPEC_POR_TIPO: Record<TipoArmaduraUI, Partial<Record<ArmaduraPapel, Espec
       distribuicao: true,
     }),
     diagonalX: spec({
-      faces: ['A', 'B', 'C', 'D', 'laterais'],
-      ganchos: GANCHOS_COMPLETOS,
-      distribuicao: true,
+      distribuicao: false,
     }),
   },
   wall: {
@@ -527,6 +527,13 @@ function estacoesFaixa(inicio: number, fim: number, def: ArmaduraDef, defaultSpa
   const sp = Math.max(1e-4, (def.espacamentoCm ?? defaultSpacingCm) / 100);
   const n = clamp(Math.ceil(span / sp), 1, cap);
   return Array.from({ length: n + 1 }, (_, i) => inicio + (span * i) / n);
+}
+
+/** Posições lineares de `n` barras entre `a` e `b`: 1 barra no centro; 2+ incluem as duas extremidades. */
+function posicoesLinha(n: number, a: number, b: number): number[] {
+  const q = Math.max(1, Math.round(n));
+  if (q === 1) return [(a + b) / 2];
+  return Array.from({ length: q }, (_, k) => a + ((b - a) * k) / (q - 1));
 }
 
 function regrasEmOrdem(
@@ -1288,12 +1295,12 @@ function FormaParede({
                     data-dobra-inicio={modoDobraPreview(r, 'dobraInicioModo')}
                     data-dobra-fim={modoDobraPreview(r, 'dobraFimModo')}
                   >
-                    {Array.from({ length: n }, (_, k) => {
+                    {posicoesLinha(n, 0, 1).map((t, k) => {
                       if (vertical) {
-                        const pos = x + pad + ((w - 2 * pad) * k) / Math.max(1, n - 1) + off;
+                        const pos = x + pad + (w - 2 * pad) * t + off;
                         return <line key={k} x1={pos} y1={y + pad} x2={pos} y2={y + h - pad} className={classeLinha('malha', sel, classe)} />;
                       }
-                      const pos = y + pad + ((h - 2 * pad) * k) / Math.max(1, n - 1) + off;
+                      const pos = y + pad + (h - 2 * pad) * t + off;
                       return <line key={k} x1={x + pad} y1={pos} x2={x + w - pad} y2={pos} className={classeLinha('malha', sel, classe)} />;
                     })}
                   </g>
@@ -1415,8 +1422,8 @@ function FormaSuperficie({
           const faces = surfaceFacesPreview(r.face);
           const sp = Math.max(0.05, (r.espacamentoCm ?? 15) / 100);
           const nEst = r.quantidade !== undefined
-            ? clamp(Math.round(r.quantidade), 2, 10)
-            : clamp(Math.round(1.4 / sp), 2, 10);
+            ? clamp(Math.round(r.quantidade), 1, 30)
+            : clamp(Math.ceil(1.4 / sp) + 1, 2, 30);
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
               {faces.map((face) => {
@@ -1439,10 +1446,9 @@ function FormaSuperficie({
                     {dirX ? (
                       <line x1={x + margin} y1={py} x2={x + w - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
                     ) : (
-                      Array.from({ length: nEst }, (_, k) => {
-                        const px = x + margin + ((w - 2 * margin) * k) / Math.max(1, nEst - 1);
-                        return <circle key={k} cx={px} cy={py} r={sel ? 2.3 : 1.8} className={classeDot('malha', sel)} />;
-                      })
+                      posicoesLinha(nEst, x + margin, x + w - margin).map((px, k) => (
+                        <circle key={k} cx={px} cy={py} r={sel ? 2.3 : 1.8} className={classeDot('malha', sel)} />
+                      ))
                     )}
                     {marcasGanchoMalha(x + margin, x + w - margin, py, dirY, ang, 'arm-svg-c-malha')}
                   </g>
@@ -1581,6 +1587,10 @@ function FormaSapata({
     return larguraM + (topWidthM - larguraM) * f;
   };
   const meiaLarguraPxEmZ = (zRelM: number): number => (larguraMEmZ(zRelM) / larguraM) * (footW / 2);
+  const kxPrev = isPiramidal && thickM - baseHeightM > 1e-9 ? (larguraM - topWidthM) / (2 * (thickM - baseHeightM)) : 0;
+  const fxPrev = Math.hypot(1, kxPrev);
+  const fatorInsetXEmZ = (zRelM: number): number =>
+    isPiramidal && thickM - baseHeightM > 1e-9 && zRelM > baseHeightM + 1e-9 ? fxPrev : 1;
   const hPrismaPx = footH * (baseHeightM / thickM);
   const yTroncoIni = footBottom - hPrismaPx;
   let baseMalhaInferior = 0;
@@ -1620,6 +1630,22 @@ function FormaSapata({
           const penPx = penM * pxPorMetroZ;
           const secao = p.secaoArmadura === 'quadrada' ? 'quadrada' : 'circular';
           const nHoop = clamp(Math.floor(hBelow / 14), 1, 4);
+          // Armadura longitudinal da estaca: termina no topo do bloco menos recobrimento (ou na altura personalizada
+          // `estacaAlturaM`, limitada ao máximo); o trecho dentro do bloco fica visível junto com o fuste que penetra.
+          const regraLong = (p.armadura ?? []).find((r) => r.papel === 'longitudinal');
+          const capaEstacaPx = (regraLong?.recobrimentoMm ?? 25) / 1000;
+          const radEstacaM = (regraLong?.bitolaMm ?? 12.5) / 2000;
+          const maxTopoM = Math.max(0, thickM - capaEstacaPx - radEstacaM);
+          const topoArmM =
+            regraLong?.estacaAlturaM !== undefined && Number.isFinite(regraLong.estacaAlturaM)
+              ? clamp(regraLong.estacaAlturaM, 0, maxTopoM)
+              : maxTopoM;
+          const yPileTop = footBottom - penPx;
+          const hPileTotal = hBelow + penPx;
+          const armTopY = footBottom - (topoArmM / Math.max(0.01, thickM)) * footH;
+          const temGanchoTopo = anguloGanchoPreview(regraLong?.ganchoFim ?? regraLong?.gancho, 0) > 0;
+          const armX1 = xL + wPx * 0.26;
+          const armX2 = xR - wPx * 0.26;
           return (
             <g
               key={k}
@@ -1628,32 +1654,39 @@ function FormaSapata({
               data-pile-index={k}
               data-pile-type={p.pileTypeId ?? undefined}
               data-secao-armadura={secao}
+              data-pile-penetracao={penPx > 0 ? 1 : undefined}
+              data-pile-armadura-topo={topoArmM.toFixed(4)}
             >
-              {penPx > 1.5 && (
-                <line
-                  x1={pxC}
-                  y1={footBottom - penPx}
-                  x2={pxC}
-                  y2={footBottom}
-                  className="arm-svg-nivel"
-                  data-pile-penetracao="1"
-                />
+              <rect
+                x={xL}
+                y={yPileTop}
+                width={wPx}
+                height={hPileTotal}
+                className="arm-svg-concreto"
+                data-forma="estaca"
+              />
+              <line
+                x1={armX1}
+                y1={footBottom + hBelow - 2}
+                x2={armX1}
+                y2={armTopY}
+                className="arm-svg-line arm-svg-c-arranque"
+                data-pile-armadura="1"
+              />
+              <line
+                x1={armX2}
+                y1={footBottom + hBelow - 2}
+                x2={armX2}
+                y2={armTopY}
+                className="arm-svg-line arm-svg-c-arranque"
+                data-pile-armadura="1"
+              />
+              {temGanchoTopo && (
+                <>
+                  <line x1={armX1} y1={armTopY} x2={armX1 + Math.min(6, wPx * 0.18)} y2={armTopY} className="arm-svg-line arm-svg-c-arranque" />
+                  <line x1={armX2} y1={armTopY} x2={armX2 - Math.min(6, wPx * 0.18)} y2={armTopY} className="arm-svg-line arm-svg-c-arranque" />
+                </>
               )}
-              <rect x={xL} y={footBottom} width={wPx} height={hBelow} className="arm-svg-concreto" data-forma="estaca" />
-              <line
-                x1={xL + wPx * 0.26}
-                y1={footBottom + 2}
-                x2={xL + wPx * 0.26}
-                y2={footBottom + hBelow - 2}
-                className="arm-svg-line arm-svg-c-arranque"
-              />
-              <line
-                x1={xR - wPx * 0.26}
-                y1={footBottom + 2}
-                x2={xR - wPx * 0.26}
-                y2={footBottom + hBelow - 2}
-                className="arm-svg-line arm-svg-c-arranque"
-              />
               {Array.from({ length: nHoop }, (_, hi) => {
                 const yy = footBottom + ((hi + 0.5) * hBelow) / nHoop;
                 return secao === 'quadrada'
@@ -1714,13 +1747,22 @@ function FormaSapata({
                 const info = camadas.get(`${i}:${face}`) ?? { camada: r.camada ?? 0, centerDepth: cover + rad };
                 const py = pyFace(face, info.centerDepth);
                 const isTopPiramidal = isPiramidal && face === 'superior';
-                const xa = isTopPiramidal ? 80 - topWpx / 2 : footX;
-                const xb = isTopPiramidal ? 80 + topWpx / 2 : footX + footW;
-                const larguraFaceM = isTopPiramidal ? topWidthM : larguraM;
+                const larguraFaceM = isPiramidal
+                  ? (isTopPiramidal ? topWidthM : larguraMEmZ(info.centerDepth))
+                  : larguraM;
+                const meiaLarguraPxFace = isPiramidal
+                  ? (isTopPiramidal ? topWpx / 2 : (larguraMEmZ(info.centerDepth) / larguraM) * (footW / 2))
+                  : footW / 2;
+                const xa = 80 - meiaLarguraPxFace;
+                const xb = 80 + meiaLarguraPxFace;
                 const nEst = r.quantidade !== undefined
-                  ? clamp(Math.round(r.quantidade), 2, 9)
-                  : clamp(Math.round(larguraFaceM / sp) + 1, 2, 9);
-                const margin = Math.min(Math.max(4, (cover + rad) * scale), Math.max(1, (xb - xa) / 2 - 1));
+                  ? clamp(Math.round(r.quantidade), 1, 30)
+                  : clamp(Math.ceil(Math.max(0, larguraFaceM - 2 * (cover + rad)) / sp) + 1, 2, 30);
+                const marginFator = isPiramidal && !isTopPiramidal ? fatorInsetXEmZ(info.centerDepth) : 1;
+                const margin = Math.min(
+                  Math.max(4, (cover + rad) * scale * marginFator),
+                  Math.max(1, (xb - xa) / 2 - 1),
+                );
                 const ang = anguloGanchoPreview(r.gancho, 0);
                 const dirY = face === 'inferior' ? -1 : 1;
                 return (
@@ -1736,10 +1778,9 @@ function FormaSapata({
                     {dirX ? (
                       <line x1={xa + margin} y1={py} x2={xb - margin} y2={py} className={classeLinha('malha', sel, 'arm-svg-malha-fio')} />
                     ) : (
-                      Array.from({ length: nEst }, (_, k) => {
-                        const px = xa + margin + ((xb - xa - 2 * margin) * k) / Math.max(1, nEst - 1);
-                        return <circle key={k} cx={px} cy={py} r={sel ? 2.1 : 1.7} className={classeDot('malha', sel)} />;
-                      })
+                      posicoesLinha(nEst, xa + margin, xb - margin).map((px, k) => (
+                        <circle key={k} cx={px} cy={py} r={sel ? 2.1 : 1.7} className={classeDot('malha', sel)} />
+                      ))
                     )}
                     {marcasGanchoMalha(xa + margin, xb - margin, py, dirY, ang, 'arm-svg-c-malha')}
                   </g>
@@ -1836,16 +1877,17 @@ function FormaSapata({
             if (rm.papel !== 'malha') continue;
             minMargemMalha = Math.min(minMargemMalha, Math.max(4, (coverM(rm) + bitolaM(rm) / 2) * scale));
           }
-          const insetNatural = Math.max(1.5, (cover + rad) * scale - 1.5);
-          const insetBase = Number.isFinite(minMargemMalha)
-            ? Math.min(insetNatural, Math.max(1.2, minMargemMalha - 1.5))
-            : insetNatural;
           if (estacoes.length === 0) return null;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
               {estacoes.map((zRel, k) => {
                 const py = footBottom - (clamp(zRel, 0.001, thickM) / Math.max(1e-6, thickM)) * footH;
                 const halfPx = isPiramidal ? meiaLarguraPxEmZ(zRel) : footW / 2;
+                const fZ = isPiramidal ? fatorInsetXEmZ(zRel) : 1;
+                const insetNatural = Math.max(1.5, (cover + rad) * scale * fZ - 1.5);
+                const insetBase = Number.isFinite(minMargemMalha)
+                  ? Math.min(insetNatural, Math.max(1.2, minMargemMalha * fZ - 1.5))
+                  : insetNatural;
                 const ix = Math.min(Math.max(0, halfPx - 4), insetBase);
                 const x0 = 80 - halfPx + ix;
                 const x1 = 80 + halfPx - ix;
@@ -1961,73 +2003,28 @@ function FormaSapata({
           );
         }
         if (r.papel === 'diagonalX') {
-          const ang = anguloGanchoPreview(r.gancho, 0);
-          const face: 'A' | 'B' | 'C' | 'D' | 'laterais' =
-            r.face === 'A' || r.face === 'B' || r.face === 'C' || r.face === 'D' || r.face === 'laterais'
-              ? r.face
-              : 'laterais';
+          // Duas barras em X cruzando o bloco de canto a canto pelo centro (diagonais espaciais). Na elevação da
+          // frente aparecem como as duas diagonais do retângulo interno do bloco.
           const insetX = Math.max(2, (cover + rad) * pxPorMetroX);
           const insetV = clamp((cover + rad) * pxPorMetroZ, 2, Math.max(2, footH / 2 - 1));
           const yT = footY + insetV;
           const yB = footBottom - insetV;
-          let xa = footX + insetX;
-          let xb = footX + footW - insetX;
-          if (face === 'A' || face === 'B') {
-            const strip = Math.max(14, (xb - xa) * 0.24);
-            if (face === 'A') xb = xa + strip;
-            else xa = xb - strip;
-          }
+          const xa = footX + insetX;
+          const xb = footX + footW - insetX;
           if (!(xb > xa) || !(yB > yT)) return null;
-          const baiasNum = r.quantidade !== undefined
-            ? clamp(Math.round(r.quantidade), 1, 20)
-            : r.espacamentoCm !== undefined
-              ? clamp(Math.ceil(larguraM / Math.max(0.05, r.espacamentoCm / 100)), 1, 20)
-              : 1;
-          const dx = (xb - xa) / baiasNum;
           return (
             <g key={i} {...ev} data-indice={i} className={`arm-svg-grupo${sel ? ' arm-svg-sel' : ''}`}>
-              <g
-                data-papel="diagonalX"
-                data-indice={i}
-                data-face={face}
-                data-baias={baiasNum}
-                data-quantidade={baiasNum}
-                data-gancho={ang}
-              >
-                {Array.from({ length: baiasNum }, (_, k) => {
-                  const x0 = xa + k * dx;
-                  const x1 = x0 + dx;
-                  return (
-                    <g key={k} data-baia={k}>
-                      <path
-                        d={`M${x0.toFixed(2)} ${yT.toFixed(2)} L${x1.toFixed(2)} ${yB.toFixed(2)}`}
-                        fill="none"
-                        className={classeLinha('diagonalX', sel)}
-                      />
-                      <path
-                        d={`M${x0.toFixed(2)} ${yB.toFixed(2)} L${x1.toFixed(2)} ${yT.toFixed(2)}`}
-                        fill="none"
-                        className={classeLinha('diagonalX', sel)}
-                      />
-                      {ang > 0 && (
-                        <>
-                          <path
-                            d={`M${(x0 + 2).toFixed(2)} ${yT.toFixed(2)} v5`}
-                            fill="none"
-                            className="arm-svg-gancho arm-svg-c-diagonalX"
-                            data-gancho={ang}
-                          />
-                          <path
-                            d={`M${(x1 - 2).toFixed(2)} ${yB.toFixed(2)} v-5`}
-                            fill="none"
-                            className="arm-svg-gancho arm-svg-c-diagonalX"
-                            data-gancho={ang}
-                          />
-                        </>
-                      )}
-                    </g>
-                  );
-                })}
+              <g data-papel="diagonalX" data-indice={i} data-barras="2">
+                <path
+                  d={`M${xa.toFixed(2)} ${yT.toFixed(2)} L${xb.toFixed(2)} ${yB.toFixed(2)}`}
+                  fill="none"
+                  className={classeLinha('diagonalX', sel)}
+                />
+                <path
+                  d={`M${xa.toFixed(2)} ${yB.toFixed(2)} L${xb.toFixed(2)} ${yT.toFixed(2)}`}
+                  fill="none"
+                  className={classeLinha('diagonalX', sel)}
+                />
               </g>
             </g>
           );

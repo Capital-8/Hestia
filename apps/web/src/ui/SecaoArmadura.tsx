@@ -218,7 +218,7 @@ export const ARMADURA_PRESETS_BLOCO_ESTACA: readonly PresetArmadura[] = [
     id: 'footing-diagonal-x',
     tipo: 'footing',
     labelKey: 'arm_preset_footing_diagonal_x',
-    regra: regra({ papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 1, gancho: 0 }),
+    regra: regra({ papel: 'diagonalX', bitolaMm: 8 }),
   },
 ];
 
@@ -411,6 +411,7 @@ export function normalizarRegraParaPapel(
       delete out.ganchoFim;
     }
   }
+  if (novoPapel !== 'longitudinal') delete out.estacaAlturaM;
   if (!s.camada) delete out.camada;
   if (!s.folga) delete out.folgaCamadaMm;
   if (!s.terminoArranque) {
@@ -669,6 +670,10 @@ interface SecaoArmaduraProps {
   formaSapata?: FormaSapataPrev;
   /** Níveis do projeto para representar o término do arranque (nível + deslocamento). */
   niveis?: readonly NivelPreviaArmadura[];
+  /** Contexto de estaca (bloco sob estaca): libera o término do longitudinal da estaca. */
+  contextoEstaca?: boolean;
+  /** Altura do bloco em edição (m), usada para limitar a altura personalizada do longitudinal da estaca. */
+  alturaBlocoM?: number;
 }
 
 const rotuloPapel = (t: (key: keyof Dict) => string, v: string): string =>
@@ -709,6 +714,8 @@ interface CartaoRegraProps {
   ativa: boolean;
   formaSapata?: FormaSapataPrev;
   niveis?: readonly NivelPreviaArmadura[];
+  contextoEstaca?: boolean;
+  alturaBlocoM?: number;
   onSelecionar: () => void;
   onUpdate: (regra: ArmaduraDef) => void;
   onRemove: () => void;
@@ -726,6 +733,8 @@ function CartaoRegra({
   ativa,
   formaSapata,
   niveis,
+  contextoEstaca,
+  alturaBlocoM,
   onSelecionar,
   onUpdate,
   onRemove,
@@ -829,6 +838,13 @@ function CartaoRegra({
   ) as Record<'ganchoInicio' | 'ganchoFim', ReturnType<typeof valorGanchoExtremoUI>>;
   const materialAtual = (regraAtual.material ?? ARMADURA_PADROES.material).trim() || ARMADURA_PADROES.material;
   const materiaisOpcoes = ['CA-50', 'CA-60'];
+  const capaEstaca = (regraAtual.recobrimentoMm ?? ARMADURA_PADROES.recobrimentoMm) / 1000;
+  const radEstaca = regraAtual.bitolaMm / 2000;
+  const alturaMaxEstaca =
+    typeof alturaBlocoM === 'number' && Number.isFinite(alturaBlocoM) && alturaBlocoM > 0
+      ? Math.max(0, alturaBlocoM - capaEstaca - radEstaca)
+      : 1000;
+  const terminoEstacaAltura = regraAtual.estacaAlturaM !== undefined;
   if (!materiaisOpcoes.includes(materialAtual)) materiaisOpcoes.push(materialAtual);
   const dobraOpcoes: Array<{ valor: string; rotulo: string }> = [
     { valor: '', rotulo: t('arm_dobra_auto') },
@@ -1043,6 +1059,54 @@ function CartaoRegra({
               />
             </div>
           </div>
+          {contextoEstaca && tipo === 'column' && regraAtual.papel === 'longitudinal' && (
+            <div className="arm-termino" data-termino="estaca">
+              <span className="arm-campo-label">{t('arm_estaca_termino_titulo')}</span>
+              <Segmentado<'topo' | 'altura'>
+                value={terminoEstacaAltura ? 'altura' : 'topo'}
+                ariaLabel={`${t('arm_estaca_termino_titulo')} ${n}`}
+                disabled={disabled}
+                opcoes={[
+                  { valor: 'topo', rotulo: t('arm_estaca_termino_topo') },
+                  { valor: 'altura', rotulo: t('arm_estaca_termino_altura') },
+                ]}
+                onChange={(v) => {
+                  if (v === 'topo') {
+                    const { estacaAlturaM: _alt, ...resto } = regraAtual;
+                    onUpdate(resto);
+                  } else {
+                    onUpdate({
+                      ...regraAtual,
+                      estacaAlturaM: regraAtual.estacaAlturaM ?? Math.round(Math.max(0.01, alturaMaxEstaca) * 100) / 100,
+                    });
+                  }
+                }}
+              />
+              {terminoEstacaAltura && (
+                <div className="arm-termino-campos">
+                  <div className="arm-campo">
+                    <label htmlFor={`${id}-estaca-altura`}>{t('arm_estaca_altura')}</label>
+                    <NumField
+                      id={`${id}-estaca-altura`}
+                      value={regraAtual.estacaAlturaM ?? 0}
+                      decimals={2}
+                      unit="m"
+                      min={0}
+                      max={alturaMaxEstaca}
+                      disabled={disabled}
+                      strictRange
+                      invalid={invalido}
+                      describedBy={desc}
+                      onInvalid={(_, motivo) => aoInvalidar(t('arm_estaca_altura'), motivo)}
+                      onValid={aoValidar}
+                      onCommit={(v) => onUpdate({ ...regraAtual, estacaAlturaM: Math.round(v * 1000) / 1000 })}
+                    />
+                    <span className="arm-dica">{t('arm_estaca_altura_max', { v: fmtNum(alturaMaxEstaca, 2, lang) })}</span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           {spec.terminoArranque && (
             <div className="arm-termino" data-termino="arranque">
               <span className="arm-campo-label">{t('arm_termo_titulo')}</span>
@@ -1287,6 +1351,8 @@ export function SecaoArmadura({
   geometria,
   formaSapata,
   niveis,
+  contextoEstaca,
+  alturaBlocoM,
 }: SecaoArmaduraProps): ReactElement {
   const { t, lang } = useT();
   const autoId = useId().replace(/[^a-zA-Z0-9_-]/g, '');
@@ -1428,6 +1494,8 @@ export function SecaoArmadura({
                         ativa={i === selecionadaEf}
                         formaSapata={formaEf}
                         niveis={niveis}
+                        contextoEstaca={contextoEstaca}
+                        alturaBlocoM={alturaBlocoM}
                         onSelecionar={() => setSelecionada(i)}
                         onUpdate={(nova) => onChange(substituirRegra(lista, i, nova))}
                         onRemove={() => {

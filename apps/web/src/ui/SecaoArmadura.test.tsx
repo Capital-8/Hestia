@@ -1055,7 +1055,7 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     ]);
     expect(extras[0]!.regra).toMatchObject({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 });
     expect(extras[1]!.regra).toMatchObject({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135 });
-    expect(extras[2]!.regra).toMatchObject({ papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 1, gancho: 0 });
+    expect(extras[2]!.regra).toMatchObject({ papel: 'diagonalX', bitolaMm: 8 });
     for (const p of extras) {
       expect(validarArmadura([p.regra], p.id), p.id).toEqual([]);
       expect(p.regra.material).toBe(ARMADURA_PADROES.material);
@@ -1077,9 +1077,9 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
     const diag = especificacaoPapel('footing', 'diagonalX');
     expect(diag).toMatchObject({
       direcoes: [],
-      faces: ['A', 'B', 'C', 'D', 'laterais'],
-      ganchos: ['', '0', '90', '135', '180'],
-      distribuicao: true,
+      faces: [],
+      ganchos: [],
+      distribuicao: false,
       camada: false,
       folga: false,
       dobra: false,
@@ -1121,16 +1121,16 @@ describe('SecaoArmadura: bloco sob estaca (papéis, presets) e forma da sapata',
 
     const diag = renderArm(
       'footing',
-      [regraBase({ papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 2, gancho: 0 })],
+      [regraBase({ papel: 'diagonalX', bitolaMm: 8 })],
       { formaSapata: 'blocoEstaca' },
     );
     expect(contem(diag, 'id="ctx-0-direcao"')).toBe(false);
     expect(contem(diag, 'data-direcao-fixa')).toBe(false);
-    expect(opcoesDeSelect(diag, 'ctx-0-face')).toEqual(['A', 'B', 'C', 'D', 'laterais']);
+    expect(contem(diag, 'id="ctx-0-face"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-camada"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-folga"')).toBe(false);
-    expect(contem(diag, 'id="ctx-0-gancho"')).toBe(true);
-    expect(contem(diag, 'id="ctx-0-modo"')).toBe(true);
+    expect(contem(diag, 'id="ctx-0-gancho"')).toBe(false);
+    expect(contem(diag, 'id="ctx-0-modo"')).toBe(false);
     expect(contem(diag, 'id="ctx-0-dobra"')).toBe(false);
     expect(diag).toContain(t('pt', 'arm_papel_diagonal_x'));
   });
@@ -1404,7 +1404,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
       regraBase({ papel: 'estribo', bitolaMm: 10, quantidade: 2 }),
       regraBase({ papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 }),
       regraBase({ papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 3, gancho: 135 }),
-      regraBase({ papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 2, gancho: 0 }),
+      regraBase({ papel: 'diagonalX', bitolaMm: 8 }),
     ];
     const html = renderArm('footing', regras, {
       formaSapata: 'blocoEstaca',
@@ -1430,8 +1430,9 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(preview).toContain('data-secao-armadura="quadrada"');
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="x"[^>]*data-estacoes="2"[^>]*data-quantidade="2"[^>]*data-gancho="135"/);
     expect(preview).toMatch(/data-papel="estriboVertical"[^>]*data-direcao="y"[^>]*data-estacoes="3"[^>]*data-quantidade="3"[^>]*data-gancho="135"/);
-    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-face="laterais"[^>]*data-baias="2"/);
-    expect((preview.match(/data-baia="/g) ?? []).length).toBe(2);
+    expect(preview).toMatch(/data-papel="diagonalX"[^>]*data-barras="2"/);
+    const blocoDiagPaths = /data-papel="diagonalX"[^>]*>([\s\S]*?)<\/g>/.exec(preview)?.[1] ?? '';
+    expect((blocoDiagPaths.match(/<path/g) ?? []).length).toBe(2);
     expect((preview.match(/data-estribo="perimetral"/g) ?? []).length).toBe(2);
     // Grupos dos novos papéis são selecionáveis (role=button no grupo externo).
     const blocoVertical = /<g role="button"[^>]*>[\s\S]*?data-papel="estriboVertical"/.exec(preview);
@@ -1485,5 +1486,120 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     // Um único traçado contínuo (um único M) — não há dois arcos em U ou "M...L...M...".
     expect((d.match(/M/g) ?? []).length).toBe(1);
     expect((d.match(/L/g) ?? []).length).toBeGreaterThan(20);
+  });
+});
+
+describe('SecaoArmadura: término do longitudinal da estaca, penetração da estaca e distribuição de malha', () => {
+  it('controles de término do longitudinal da estaca só aparecem no contexto de estaca e gravam estacaAlturaM', () => {
+    const long = regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', bitolaMm: 12.5, quantidade: 4 });
+    const coluna = renderArm('column', [long]);
+    expect(contem(coluna, 'data-termino="estaca"')).toBe(false);
+    expect(contem(coluna, 'id="ctx-0-estaca-altura"')).toBe(false);
+
+    const topo = renderArm('column', [long], { contextoEstaca: true, alturaBlocoM: 0.6 });
+    expect(contem(topo, 'data-termino="estaca"')).toBe(true);
+    expect(contem(topo, 'id="ctx-0-estaca-altura"')).toBe(false);
+    expect(contem(topo, t('pt', 'arm_estaca_termino_titulo'))).toBe(true);
+    expect(contem(topo, `data-termino="estaca"`)).toBe(true);
+
+    const custom = renderArm('column', [{ ...long, estacaAlturaM: 0.25 }], { contextoEstaca: true, alturaBlocoM: 0.6 });
+    expect(contem(custom, 'id="ctx-0-estaca-altura"')).toBe(true);
+    expect(/id="ctx-0-estaca-altura"[^>]*value="0.25"|value="0.25"[^>]*id="ctx-0-estaca-altura"/.test(custom)).toBe(true);
+    // Máximo exibido/limitado = altura do bloco − recobrimento − raio.
+    expect(custom).toContain(t('pt', 'arm_estaca_altura_max', { v: '0,57' }));
+    // Em papel que não é longitudinal o término da estaca não aparece.
+    const estribo = renderArm('column', [regraBase({ papel: 'estribo', bitolaMm: 5, quantidade: 2 })], { contextoEstaca: true, alturaBlocoM: 0.6 });
+    expect(contem(estribo, 'data-termino="estaca"')).toBe(false);
+    // Troca para papel sem término de estaca limpa o campo.
+    expect(normalizarRegraParaPapel('column', { ...long, estacaAlturaM: 0.2 }, 'estribo')).not.toHaveProperty('estacaAlturaM');
+  });
+
+  it('prévia do bloco sob estaca: fuste penetra no bloco e armadura longitudinal avança até o topo (ou altura personalizada)', () => {
+    const regras: ArmaduraDef[] = [
+      regraBase({ papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135 }),
+      regraBase({ papel: 'diagonalX', bitolaMm: 8 }),
+    ];
+    const geom = (estacaAlturaM?: number) => ({
+      formaSapata: 'blocoEstaca' as const,
+      geometria: {
+        shapeSapata: 'blocoEstaca' as const,
+        widthM: 0.8,
+        lengthM: 0.8,
+        thicknessM: 0.6,
+        piles: [{
+          radiusM: 0.15, x: 0, y: 0, penetracaoM: 0.1, trechoAbaixoM: 4,
+          pileTypeId: 'pt_x', secaoArmadura: 'circular' as const,
+          armadura: [{ papel: 'longitudinal' as const, bitolaMm: 12.5, quantidade: 4, ...(estacaAlturaM !== undefined ? { estacaAlturaM } : {}) }],
+        }],
+      },
+    });
+    const preview = svgPrevia(renderArm('footing', regras, geom()));
+    // Bloco tem y de topo < 100 e base em 100 (bloco elevado na prévia); estaca deve começar acima da base (penetrando).
+    const grupoPile = /<g[^>]*data-pile="1"[\s\S]*?<\/g>/.exec(preview)?.[0] ?? '';
+    expect(grupoPile).toContain('data-pile-penetracao="1"');
+    expect(grupoPile).toContain('data-forma="estaca"');
+    const rectPile = /<rect[^>]*data-forma="estaca"[^>]*>/.exec(grupoPile)?.[0] ?? '';
+    const yPile = Number(/y="([\d.]+)"/.exec(rectPile)?.[1] ?? '999');
+    expect(yPile).toBeLessThan(100); // topo da estaca dentro do bloco
+    expect(grupoPile).toContain('data-pile-armadura="1"');
+    const linhasArm = [...grupoPile.matchAll(/<line[^>]*data-pile-armadura="1"[^>]*>/g)].map((m) => m[0]);
+    expect(linhasArm).toHaveLength(2);
+    // Barras longitudinais sobem acima da base do bloco (y2 < 100) e param antes do topo (y2 > topo do bloco ~47.7).
+    for (const l of linhasArm) {
+      const y2 = Number(/y2="([\d.]+)"/.exec(l)?.[1] ?? '999');
+      expect(y2).toBeLessThan(100);
+      expect(y2).toBeGreaterThan(48);
+    }
+    const topoPadrao = Number(/data-pile-armadura-topo="([\d.]+)"/.exec(grupoPile)?.[1] ?? '0');
+    expect(topoPadrao).toBeCloseTo(0.56875, 4);
+
+    const custom = svgPrevia(renderArm('footing', regras, geom(0.2)));
+    const grupoCustom = /<g[^>]*data-pile="1"[\s\S]*?<\/g>/.exec(custom)?.[0] ?? '';
+    const topoCustom = Number(/data-pile-armadura-topo="([\d.]+)"/.exec(grupoCustom)?.[1] ?? '0');
+    expect(topoCustom).toBeCloseTo(0.2, 4);
+    expect(topoCustom).toBeLessThan(topoPadrao);
+  });
+
+  it('malha na prévia: quantidade 1 fica no centro; 2 ou mais incluem as duas extremidades, e espaçamento também cobre as pontas', () => {
+    const cxDeCirculosMalha = (svg: string): number[] =>
+      [...svg.matchAll(/<circle[^>]*>/g)]
+        .map((m) => m[0])
+        .filter((tag) => tag.includes('arm-svg-c-malha'))
+        .map((tag) => Number(/cx="([\d.]+)"/.exec(tag)?.[1] ?? 'NaN'));
+    // Sapata retangular: malha Y (direção Y) aparece como pontos distribuídos em X.
+    const uma = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, quantidade: 1 })], {
+      geometria: { widthM: 2, lengthM: 2, thicknessM: 0.4 },
+    });
+    const dots1 = cxDeCirculosMalha(svgPrevia(uma));
+    expect(dots1).toHaveLength(1);
+    expect(dots1[0]).toBeCloseTo(80, 4);
+
+    const duas = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, quantidade: 2 })], {
+      geometria: { widthM: 2, lengthM: 2, thicknessM: 0.4 },
+    });
+    const dots2 = cxDeCirculosMalha(svgPrevia(duas));
+    expect(dots2).toHaveLength(2);
+    expect(dots2[0]).toBeLessThan(80);
+    expect(dots2[1]).toBeGreaterThan(80);
+
+    const espacada = renderArm('footing', [regraBase({ papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 30 })], {
+      geometria: { widthM: 2, lengthM: 2, thicknessM: 0.4 },
+    });
+    const dotsEsp = cxDeCirculosMalha(svgPrevia(espacada));
+    expect(dotsEsp.length).toBeGreaterThan(2);
+    expect(dotsEsp[0]).toBeLessThan(80);
+    expect(dotsEsp[dotsEsp.length - 1]).toBeGreaterThan(80);
+
+    // Parede: malha horizontal com quantidade 1 deve ficar centrada (não colada no topo).
+    const parede = renderArm('wall', [regraBase({ papel: 'malha', direcao: 'horizontal', face: 'A', bitolaMm: 8, quantidade: 1 })], {
+      geometria: { thicknessM: 0.15 },
+    });
+    const prevParede = svgPrevia(parede);
+    const linhas = [...prevParede.matchAll(/<line[^>]*>/g)]
+      .map((m) => m[0])
+      .filter((tag) => tag.includes('arm-svg-c-malha'))
+      .map((tag) => Number(/y1="([\d.]+)"/.exec(tag)?.[1] ?? 'NaN'));
+    expect(linhas).toHaveLength(1);
+    expect(linhas[0]).toBeGreaterThan(24);
   });
 });

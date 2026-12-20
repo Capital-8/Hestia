@@ -202,12 +202,20 @@ describe('domínio de vigas (Beam)', () => {
 });
 
 describe('domínio de fundações/sapatas (Footing)', () => {
-  it('retorna os 3 tipos padrão', () => {
+  it('retorna os 4 tipos padrão já pré-configurados (retangular, piramidal e bloco sob estaca)', () => {
     const pt = footingTypes('pt');
-    expect(pt).toHaveLength(3);
+    expect(pt).toHaveLength(4);
     expect(pt[0]!.id).toBe('ft_iso_100x100');
-    expect(pt[2]!.id).toBe('ft_bloco_80x80');
-    expect(DEFAULT_FOOTING_TYPES).toHaveLength(3);
+    expect(pt[2]!.id).toBe('ft_pir_150x150');
+    expect(pt[3]!.id).toBe('ft_bloco_80x80');
+    expect(DEFAULT_FOOTING_TYPES).toHaveLength(4);
+    expect(pt[0]!.shape).toBe('retangular');
+    expect(pt[2]).toMatchObject({ shape: 'piramidal', topWidth: 0.75, topLength: 0.75, baseHeight: 0 });
+    expect(pt[2]!.armadura?.length).toBeGreaterThan(0);
+    expect(pt[3]).toMatchObject({ shape: 'blocoEstaca', thickness: 0.6 });
+    expect(pt[3]!.piles?.length).toBeGreaterThan(0);
+    expect(pt[3]!.armadura?.some((r) => r.papel === 'diagonalX')).toBe(true);
+    expect(pt[0]!.armadura?.length).toBeGreaterThan(0);
 
     const p = createEmptyProject();
     expect(footingTypeMap(p)['ft_iso_100x100']).toBeDefined();

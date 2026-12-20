@@ -248,7 +248,8 @@ export function buildStructuralSolids(
         const batchPile = batchOf(byMat, pileType.materialId, cat);
         const center = footingPileWorld(f, pile);
         ofElement(batchPile, f.id, () => {
-          emitCylinder(batchPile, center.x, center.y, pileType.radiusM, span.z0 - pile.trechoAbaixoM, span.z0);
+          const topoEstaca = span.z0 + Math.min(span.thickness, Math.max(0, pile.penetracaoM));
+          emitCylinder(batchPile, center.x, center.y, pileType.radiusM, span.z0 - pile.trechoAbaixoM, topoEstaca);
         });
       }
     }

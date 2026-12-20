@@ -233,6 +233,8 @@ export function SecaoEstacas({
               idPrefix={`pt-arm-${pile.id}`}
               geometria={geometriaEstaca}
               niveis={niveis}
+              contextoEstaca
+              alturaBlocoM={footing.thickness}
             />
           </>
         )}

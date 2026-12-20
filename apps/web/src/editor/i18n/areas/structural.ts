@@ -266,6 +266,11 @@ export const PT_STRUCTURAL = {
   str_msg_pile_invalid: 'Verifique as estacas: raio e trecho abaixo positivos, penetração entre 0 e a espessura do bloco, estacas dentro do bloco e sem sobreposição.',
   str_msg_pile_type_used: 'Tipo de estaca em uso por um bloco sob estaca.',
   str_msg_pile_default_delete: 'Tipo de estaca padrão não pode ser excluído; duplique-o para personalizar.',
+  arm_estaca_termino_titulo: 'Término do longitudinal da estaca',
+  arm_estaca_termino_topo: 'Topo do bloco (menos recobrimento)',
+  arm_estaca_termino_altura: 'Altura personalizada',
+  arm_estaca_altura: 'Altura acima da base do bloco',
+  arm_estaca_altura_max: 'Máximo: topo do bloco menos recobrimento ({v} m)',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -523,6 +528,11 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Check the piles: positive radius and length below, penetration between 0 and block thickness, piles inside the block and not overlapping.',
   str_msg_pile_type_used: 'Pile type is in use by a pile cap.',
   str_msg_pile_default_delete: 'Default pile type cannot be deleted; duplicate it to customize.',
+  arm_estaca_termino_titulo: 'Pile longitudinal termination',
+  arm_estaca_termino_topo: 'Block top (less cover)',
+  arm_estaca_termino_altura: 'Custom height',
+  arm_estaca_altura: 'Height above block bottom',
+  arm_estaca_altura_max: 'Maximum: block top less cover ({v} m)',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -780,6 +790,11 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Verifique los pilotes: radio y tramo inferior positivos, penetración entre 0 y el espesor del bloque, pilotes dentro del bloque y sin solaparse.',
   str_msg_pile_type_used: 'Tipo de pilote en uso por un cabezal.',
   str_msg_pile_default_delete: 'El tipo de pilote predeterminado no se puede eliminar; duplíquelo para personalizar.',
+  arm_estaca_termino_titulo: 'Término del longitudinal del pilote',
+  arm_estaca_termino_topo: 'Tope del bloque (menos recubrimiento)',
+  arm_estaca_termino_altura: 'Altura personalizada',
+  arm_estaca_altura: 'Altura sobre la base del bloque',
+  arm_estaca_altura_max: 'Máximo: tope del bloque menos recubrimiento ({v} m)',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1037,6 +1052,11 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Pfähle prüfen: positiver Radius und unterer Bereich, Eindringung zwischen 0 und Blockdicke, Pfähle im Block und ohne Überlappung.',
   str_msg_pile_type_used: 'Pfahltyp wird von einem Pfahlkopf verwendet.',
   str_msg_pile_default_delete: 'Standard-Pfahltyp kann nicht gelöscht werden; zum Anpassen duplizieren.',
+  arm_estaca_termino_titulo: 'Abschluss der Pfahl-Längsbewehrung',
+  arm_estaca_termino_topo: 'Blockoberseite (abzüglich Betondeckung)',
+  arm_estaca_termino_altura: 'Benutzerdefinierte Höhe',
+  arm_estaca_altura: 'Höhe über Blockunterseite',
+  arm_estaca_altura_max: 'Maximum: Blockoberseite abzüglich Betondeckung ({v} m)',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1294,6 +1314,11 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Vérifiez les pieux : rayon et longueur inférieure positifs, pénétration entre 0 et l’épaisseur du massif, pieux dans le massif et sans chevauchement.',
   str_msg_pile_type_used: 'Type de pieu utilisé par un massif.',
   str_msg_pile_default_delete: 'Le type de pieu par défaut ne peut pas être supprimé ; dupliquez-le pour le personnaliser.',
+  arm_estaca_termino_titulo: 'Fin des barres longitudinales du pieu',
+  arm_estaca_termino_topo: 'Haut du massif (moins enrobage)',
+  arm_estaca_termino_altura: 'Hauteur personnalisée',
+  arm_estaca_altura: 'Hauteur au-dessus de la base du massif',
+  arm_estaca_altura_max: 'Maximum : haut du massif moins enrobage ({v} m)',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1551,6 +1576,11 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Controlla i pali: raggio e tratto sotto positivi, penetrazione tra 0 e spessore del blocco, pali dentro il blocco e senza sovrapposizione.',
   str_msg_pile_type_used: 'Tipo di palo in uso da un blocco.',
   str_msg_pile_default_delete: 'Il tipo di palo predefinito non può essere eliminato; duplicalo per personalizzarlo.',
+  arm_estaca_termino_titulo: 'Termine del longitudinale del palo',
+  arm_estaca_termino_topo: 'Sommità del blocco (meno copriferro)',
+  arm_estaca_termino_altura: 'Altezza personalizzata',
+  arm_estaca_altura: 'Altezza sopra la base del blocco',
+  arm_estaca_altura_max: 'Massimo: sommità del blocco meno copriferro ({v} m)',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1808,4 +1838,9 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_msg_pile_invalid: 'Sprawdź pale: dodatni promień i odcinek pod blokiem, zagłębienie od 0 do grubości bloku, pale wewnątrz bloku i bez nakładania.',
   str_msg_pile_type_used: 'Typ pala jest używany przez blok.',
   str_msg_pile_default_delete: 'Domyślnego typu pala nie można usunąć; zduplikuj go, aby dostosować.',
+  arm_estaca_termino_titulo: 'Zakończenie pręta podłużnego pala',
+  arm_estaca_termino_topo: 'Wierzch bloku (bez otuliny)',
+  arm_estaca_termino_altura: 'Niestandardowa wysokość',
+  arm_estaca_altura: 'Wysokość nad spodem bloku',
+  arm_estaca_altura_max: 'Maksimum: wierzch bloku bez otuliny ({v} m)',
 };

@@ -93,34 +93,76 @@ export function footingTypes(lang: Lang = 'pt'): FootingType[] {
       id: 'ft_iso_100x100',
       name: pt ? 'Sapata Isolada 100×100×40 cm' : 'Isolated Footing 100×100×40 cm',
       code: 'SP-01',
-      description: pt ? 'Sapata isolada de concreto armado 100×100×40 cm' : 'Reinforced concrete isolated footing 100×100×40 cm',
+      description: pt ? 'Sapata isolada retangular de concreto armado 100×100×40 cm' : 'Reinforced concrete rectangular isolated footing 100×100×40 cm',
+      shape: 'retangular',
       width: 1.0,
       length: 1.0,
       thickness: 0.4,
       materialId: 'mat_concreto',
       cost: 650,
+      armadura: [
+        { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+      ],
     },
     {
       id: 'ft_iso_150x150',
       name: pt ? 'Sapata Isolada 150×150×50 cm' : 'Isolated Footing 150×150×50 cm',
       code: 'SP-02',
-      description: pt ? 'Sapata isolada de concreto armado 150×150×50 cm' : 'Reinforced concrete isolated footing 150×150×50 cm',
+      description: pt ? 'Sapata isolada retangular de concreto armado 150×150×50 cm' : 'Reinforced concrete rectangular isolated footing 150×150×50 cm',
+      shape: 'retangular',
       width: 1.5,
       length: 1.5,
       thickness: 0.5,
       materialId: 'mat_concreto',
       cost: 1150,
+      armadura: [
+        { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+      ],
+    },
+    {
+      id: 'ft_pir_150x150',
+      name: pt ? 'Sapata Piramidal 150×150×60 cm' : 'Pyramidal Footing 150×150×60 cm',
+      code: 'SP-03',
+      description: pt ? 'Sapata piramidal (tronco de pirâmide) de concreto armado 150×150×60 cm, topo 75×75 cm' : 'Reinforced concrete pyramidal footing (frustum) 150×150×60 cm, top 75×75 cm',
+      shape: 'piramidal',
+      width: 1.5,
+      length: 1.5,
+      thickness: 0.6,
+      topWidth: 0.75,
+      topLength: 0.75,
+      baseHeight: 0,
+      materialId: 'mat_concreto',
+      cost: 900,
+      armadura: [
+        { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 8, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 8, espacamentoCm: 15, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
+      ],
     },
     {
       id: 'ft_bloco_80x80',
       name: pt ? 'Bloco de Coroamento 80×80×60 cm' : 'Pile Cap 80×80×60 cm',
       code: 'BL-01',
-      description: pt ? 'Bloco de coroamento para estacas 80×80×60 cm' : 'Pile cap 80×80×60 cm',
+      description: pt ? 'Bloco de coroamento sobre estaca (gaiola de estribos) 80×80×60 cm' : 'Pile cap on pile (stirrup cage) 80×80×60 cm',
+      shape: 'blocoEstaca',
       width: 0.8,
       length: 0.8,
       thickness: 0.6,
       materialId: 'mat_concreto',
       cost: 590,
+      piles: [
+        { pileTypeId: 'pt_conc_30', x: 0, y: 0, penetracaoM: 0.1, trechoAbaixoM: 4 },
+      ],
+      armadura: [
+        { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 2, gancho: 135, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'diagonalX', bitolaMm: 8, recobrimentoMm: 25, material: 'CA-50' },
+      ],
     },
   ];
 }
@@ -140,6 +182,11 @@ export function pileTypes(lang: Lang = 'pt'): PileType[] {
       materialId: 'mat_concreto',
       cost: 180,
       secaoArmadura: 'circular',
+      recobrimentoMm: 25,
+      armadura: [
+        { papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4, recobrimentoMm: 25, material: 'CA-50' },
+        { papel: 'estribo', bitolaMm: 5, espacamentoCm: 20, recobrimentoMm: 25, material: 'CA-50' },
+      ],
     },
   ];
 }
@@ -159,8 +206,45 @@ export function findPileType(p: Project, typeId: Id): PileType {
   return map[typeId] ?? DEFAULT_PILE_TYPES[0]!;
 }
 
-export function footingTypeMap(p: Project): Record<Id, FootingType> {
-  return p.footingTypes ?? Object.fromEntries(DEFAULT_FOOTING_TYPES.map((t) => [t.id, t]));
+/**
+ * Completa o catálogo com os tipos padrão ausentes e atualiza apenas tipos padrão legados intocados (mesma geometria e
+ * sem armadura/estacas configuradas) para o modelo/armadura pré-configurados atuais. Tipos editados pelo usuário são
+ * preservados como estão. Idempotente.
+ */
+export function footingTypeMap(p: Pick<Project, 'footingTypes'>): Record<Id, FootingType> {
+  const out: Record<Id, FootingType> = Object.fromEntries(
+    DEFAULT_FOOTING_TYPES.map((t) => [t.id, { ...t, ...(t.piles ? { piles: t.piles.map((pl) => ({ ...pl })) } : {}), ...(t.armadura ? { armadura: t.armadura.map((r) => ({ ...r })) } : {}) }]),
+  );
+  const atuais = p.footingTypes ?? {};
+  for (const [id, t] of Object.entries(atuais)) out[id] = t;
+  const sameDims = (a: { width: number; length: number; thickness: number }, b: { width: number; length: number; thickness: number }): boolean =>
+    Math.abs(a.width - b.width) < 1e-9 && Math.abs(a.length - b.length) < 1e-9 && Math.abs(a.thickness - b.thickness) < 1e-9;
+  for (const def of DEFAULT_FOOTING_TYPES) {
+    const cur = atuais[def.id];
+    if (!cur) continue;
+    const legadoSemArmadura = !Array.isArray(cur.armadura) && !(cur.piles && cur.piles.length > 0);
+    if (!sameDims(cur, def)) continue;
+    if (def.shape === 'retangular' && legadoSemArmadura && (cur.shape === undefined || cur.shape === 'retangular')) {
+      out[def.id] = { ...cur, shape: 'retangular', ...(def.armadura ? { armadura: def.armadura.map((r) => ({ ...r })) } : {}) };
+    } else if (def.shape === 'piramidal' && legadoSemArmadura && (cur.shape === undefined || cur.shape === 'piramidal')) {
+      out[def.id] = {
+        ...cur,
+        shape: 'piramidal',
+        topWidth: cur.topWidth ?? def.topWidth,
+        topLength: cur.topLength ?? def.topLength,
+        baseHeight: cur.baseHeight ?? def.baseHeight,
+        ...(def.armadura ? { armadura: def.armadura.map((r) => ({ ...r })) } : {}),
+      };
+    } else if (def.shape === 'blocoEstaca' && legadoSemArmadura && (cur.shape === undefined || cur.shape === 'blocoEstaca')) {
+      out[def.id] = {
+        ...cur,
+        shape: 'blocoEstaca',
+        piles: cur.piles && cur.piles.length > 0 ? cur.piles : (def.piles ?? []).map((pl) => ({ ...pl })),
+        ...(def.armadura ? { armadura: def.armadura.map((r) => ({ ...r })) } : {}),
+      };
+    }
+  }
+  return out;
 }
 
 export function findFootingType(p: Project, typeId: Id): FootingType {

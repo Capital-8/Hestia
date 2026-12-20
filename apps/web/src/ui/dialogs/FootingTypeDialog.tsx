@@ -103,6 +103,7 @@ export function FootingTypeDialog({ typeId: propTypeId }: { typeId?: string } = 
         penetracaoM: pl.penetracaoM,
         trechoAbaixoM: pl.trechoAbaixoM,
         secaoArmadura: tp.secaoArmadura,
+        armadura: tp.armadura ?? [],
       };
     }),
   };

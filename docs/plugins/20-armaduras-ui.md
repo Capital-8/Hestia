@@ -58,9 +58,11 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
      para posicionar as camadas das faces e também mostram os ganchos de malha quando configurados. Na **sapata
      piramidal**, a prévia desenha a elevação trapezoidal real (prisma base + tronco): malha superior limitada ao
      retângulo do topo, malha inferior na base e estribo perimetral com largura interpolada em cada estação de altura.
-     No **bloco sob estaca**, a prévia mostra as estacas abaixo do bloco (fustes cilíndricos nas posições configuradas)
+     No **bloco sob estaca**, a prévia mostra as estacas penetrando no bloco (fustes cilíndricos nas posições configuradas,
+     entrando pela penetração)
      e desenha a gaiola: `estribo` horizontal em linhas/laços por estação, `estriboVertical` `x` como laço vertical XZ
-     e `y` como estações verticais YZ, e `diagonalX` como X nas faces selecionadas (clicáveis como as demais barras);
+     e `y` como estações verticais YZ, e `diagonalX` como um único X de canto a canto pelo centro (duas barras, clicável
+     como as demais);
    - **clicar numa barra/desenho** seleciona a regra correspondente e abre os campos dela (as demais regras ficam em
      cartões compactos). O desenho também respeita cores e ordem por papel;
    - **rótulos de face** no desenho e botões de face abaixo da prévia trocam a face da regra selecionada;
@@ -83,7 +85,7 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Sapata | Estribo perimetral / horizontal | — | — (ignorada com distribuição; fallback legado inferior/superior/ambas sem distribuição) | auto (135°)/reta/90/135/180° (`0` = laço fechado) | — | — | sim (ao longo da altura/espessura: quantidade ou espaçamento) |
 | Sapata | Borda (legado) | — | — | equivalente ao estribo perimetral | — | — | sim (igual ao estribo perimetral) |
 | Bloco sob estaca | Estribo vertical (gaiola) | `x` (plano XZ) / `y` (plano YZ) | — | auto/reta/90/135/180° | — | — | sim (quantidade ou espaçamento no eixo perpendicular) |
-| Bloco sob estaca | Diagonal em X | — | `A`, `B`, `C`, `D`, `laterais` (ou ausente) | auto/reta/90/135/180° (ganchos para dentro do bloco) | — | — | sim (quantidade = nº de baias/X ao longo da face; ou espaçamento) |
+| Bloco sob estaca | Diagonal em X | — | — | — (duas barras retas em X, de canto a canto pelo centro do bloco; sem distribuição/face) | — | — | — |
 | Parede | Malha | `vertical`, `horizontal` | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | sim | — | sim |
 | Parede | Conector | `normal` (fixa) | — | auto/reta/90° | — | — | sim |
 | Parede | Borda | `vertical` (fixa) | `A`, `B`, `ambas`, `faces` | auto/reta/90/135/180° | — | — | — |
@@ -134,12 +136,31 @@ persistido é o mesmo contrato de `@hestia/model` (`ArmaduraDef` em `packages/mo
 | Viga | Longitudinal superior (Ø10 · 2 barras), Longitudinal inferior (Ø10 · 2 barras), Estribos (Ø5 · c/15 cm), Armadura de pele (Ø6,3 · c/20 cm nas laterais) |
 | Parede | Malha vertical/horizontal faces A e B (Ø8 · c/15 cm), Conector entre faces (Ø6 · c/30 cm), Barra de borda (Ø10 · 2 barras) |
 | Piso / Laje | Malha inferior/superior X e Y (Ø8 · c/15 cm) |
-| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø10 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · 2 laços ao longo da altura, papel `estribo`, laços fechados com gancho de 135° por padrão) |
+| Sapata | Malha inferior X e Y (Ø10 · c/15 cm), Malha superior X e Y (Ø8 · c/15 cm), Arranque do pilar (Ø12,5 · 4 barras), Estribo perimetral (Ø10 · 2 laços ao longo da altura, papel `estribo`, laços fechados com gancho de 135° por padrão) |
 | Bloco sob estaca | Modelos de sapata + Gaiola vertical XZ (Ø8 · 2 laços), Gaiola vertical YZ (Ø8 · 2 laços), Diagonais em X (Ø8 · 1 X nas faces, reto) — os três novos aparecem só no modelo Bloco sob estaca |
 
 Os limites são os de `ARMADURA_LIMITS` (até 32 regras por tipo, bitola 4–40 mm, espaçamento 5–50 cm, recobrimento
 10–100 mm, quantidade 1–1000). Tipos já existentes sem `armadura` continuam abrindo e salvando sem criar a chave; ao
 remover todas as regras de um tipo, a chave `armadura` também é omitida.
+
+### Tipos padrão e prévia do bloco (estaca entrando)
+
+- O catálogo padrão já traz 4 modelos: **Sapata Isolada 100×100×40**, **Sapata Isolada 150×150×50**,
+  **Sapata Piramidal 150×150×60** (topo 75×75 cm, altura reta 0) e **Bloco de Coroamento 80×80×60** (bloco sob estaca
+  com 1 estaca central Ø30 cm, penetração 10 cm e gaiola completa). Projetos antigos recebem o tipo piramidal ausente e
+  têm apenas os padrões legados intocados atualizados para o modelo/armadura atuais; tipos editados pelo usuário são
+  preservados. Cada tipo já vem com armaduras válidas (malhas inferiores, malhas superiores na piramidal, gaiola do
+  bloco e longitudinal/estribos da estaca) e sem avisos de geração.
+- No **bloco sob estaca** a prévia desenha o fuste da estaca **entrando no bloco** até a penetração configurada e as
+  barras longitudinais da estaca dentro do bloco até o término configurado (topo do bloco menos recobrimento ou altura
+  personalizada); o mesmo vale para o sólido 3D da estaca (cilindro de `z0 − trechoAbaixo` a `z0 + penetração`).
+- Na seção **Armadura** da estaca (`contextoEstaca`), o longitudinal oferece o bloco **Término do longitudinal da
+  estaca**: `Topo do bloco (menos recobrimento)` (default) ou `Altura personalizada`, com campo em m e máximo exibido
+  igual à altura do bloco menos recobrimento/raio (`estacaAlturaM`; valores acima do máximo são limitados com aviso no
+  gerador). Esse controle só aparece no contexto de estaca, nunca em pilar comum, e é limpo ao trocar para outro papel.
+- A malha de sapata/piramidal respeita o cobrimento perpendicular nas faces inclinadas; na prévia, quantidade 1 aparece
+  no centro e quantidade/espaçamento 2+ sempre incluem as duas extremidades (a distribuição usa as bordas úteis também
+  quando há inclinação/rotação).
 
 ### Bloco sob estaca e estacas (diálogo de tipo)
 
@@ -160,7 +181,8 @@ remover todas as regras de um tipo, a chave `armadura` também é omitida.
   salvar com raio/trecho ≤ 0, penetração fora de `[0, espessura]`, estaca fora do bloco (`|x|+raio > largura/2` ou
   `|y|+raio > comprimento/2`) ou estacas sobrepostas (`distância < r1+r2`); a geometria piramidal também é validada.
 - **Prévia do tipo** (`TypePreview`): no modelo piramidal o topo é desenhado com a proporção real `topWidth × topLength`;
-  no bloco sob estaca aparecem as estacas como círculos nas posições configuradas; o retangular permanece igual.
+  no bloco sob estaca aparecem as estacas como círculos nas posições configuradas; o retangular permanece igual. A
+  prévia detalhada de armadura mostra a estaca penetrando no bloco com o fuste e a armadura longitudinal visíveis.
 
 ## Limitações atuais
 

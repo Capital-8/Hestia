@@ -36,7 +36,6 @@ import {
   footingLocalToWorld,
   footingPileWorld,
   footingPolygon,
-  footingPyramidLocalTopZ,
   footingSectionAtZ,
   footingShapeDims,
   type Footing,
@@ -175,6 +174,12 @@ export interface ArmaduraDef {
   arranqueDeslocamentoM?: number;
   /** Arranque de sapata: altura fixa acima do topo da sapata (alternativa a `arranqueNivelId`). */
   arranqueAlturaM?: number;
+  /**
+   * Estaca (longitudinal em bloco sob estaca): altura personalizada do topo da barra acima da face inferior do bloco
+   * (m). Ausente = até o topo do bloco descontado o recobrimento/raio. Máximo prático = topo do bloco menos
+   * recobrimento (o gerador limita/avisa se exceder).
+   */
+  estacaAlturaM?: number;
 }
 
 export const ARMADURA_LIMITS = {
@@ -416,6 +421,9 @@ export function validarArmadura(lista: unknown, contexto = 'armadura'): string[]
     }
     if (r.arranqueAlturaM !== undefined && (!isNum(r.arranqueAlturaM) || r.arranqueAlturaM < 0 || r.arranqueAlturaM > 1000)) {
       issues.push(msg(contexto, `${p}: arranqueAlturaM deve estar entre 0 e 1000 m.`));
+    }
+    if (r.estacaAlturaM !== undefined && (!isNum(r.estacaAlturaM) || r.estacaAlturaM < 0 || r.estacaAlturaM > 1000)) {
+      issues.push(msg(contexto, `${p}: estacaAlturaM deve estar entre 0 e 1000 m.`));
     }
     if (r.zonas !== undefined) {
       if (!Array.isArray(r.zonas)) {
@@ -745,6 +753,63 @@ function clipLineMesh(
     if (b - a > 1e-6) out.push([a, b]);
   }
   return out;
+}
+
+/**
+ * Ajusta a faixa de distribuição `[lo, hi]` (na direção transversal à barra) para que as extremidades também gerem
+ * barra recortada válida. Em contornos regulares alinhados aos eixos `lo`/`hi` já são válidos e nada muda; em
+ * contornos girados/irregulares, as estações extremas do retângulo envolvente podem cair em quinas sem trecho útil
+ * (a última barra sumia). Aqui encolhemos a faixa até a região onde existe trecho recortado com a margem pedida,
+ * mantendo barras nas duas extremidades.
+ */
+function faixaValidaMalha(
+  boundary: readonly Vec2[],
+  holes: readonly Vec2[][],
+  axis: 'x' | 'y',
+  lo: number,
+  hi: number,
+  margin: number,
+): [number, number] {
+  if (!(hi >= lo - 1e-9)) return [lo, hi];
+  const valido = (coord: number): boolean =>
+    clipLineMesh(boundary, holes, axis, coord, margin).some(([a, b]) => b - a > 1e-6);
+  if (valido(lo) && valido(hi)) return [lo, hi];
+  if (Math.abs(hi - lo) < 1e-9) return [lo, hi];
+  const N = 64;
+  const pts: number[] = [];
+  for (let i = 0; i <= N; i++) pts.push(lo + ((hi - lo) * i) / N);
+  let first = -1;
+  let last = -1;
+  for (let i = 0; i <= N; i++) {
+    if (valido(pts[i]!)) {
+      if (first < 0) first = i;
+      last = i;
+    }
+  }
+  if (first < 0) return [lo, lo];
+  let lower = pts[first]!;
+  let upper = pts[last]!;
+  if (first > 0) {
+    let a = pts[first - 1]!;
+    let b = pts[first]!;
+    for (let it = 0; it < 24; it++) {
+      const mid = (a + b) / 2;
+      if (valido(mid)) b = mid;
+      else a = mid;
+    }
+    lower = b;
+  }
+  if (last < N) {
+    let a = pts[last]!;
+    let b = pts[last + 1]!;
+    for (let it = 0; it < 24; it++) {
+      const mid = (a + b) / 2;
+      if (valido(mid)) a = mid;
+      else b = mid;
+    }
+    upper = a;
+  }
+  return [lower, upper];
 }
 
 // --- Vetores 3D, arcos e ganchos -------------------------------------------------------------------------------------
@@ -3650,9 +3715,10 @@ function generateSurface(
           sink.avisos.push(`Elemento ${el.id}: contorno pequeno demais para malha Ø${regra.bitolaMm}mm com cobrimento; regra ignorada.`);
           continue;
         }
-        const [crossLo, crossHi] = dirX
+        const [crossLo0, crossHi0] = dirX
           ? faixaComMargem(box.minY, box.maxY, margin)
           : faixaComMargem(box.minX, box.maxX, margin);
+        const [crossLo, crossHi] = faixaValidaMalha(boundary, holes, dirX ? 'x' : 'y', crossLo0, crossHi0, margin);
         if (!(crossHi >= crossLo - 1e-9)) continue;
         const stations = estacoesNaFaixa(crossLo, crossHi, regra, 20);
         const axis: 'x' | 'y' = dirX ? 'x' : 'y';
@@ -3778,10 +3844,58 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
     return { x: dx * cosR + dy * sinR, y: -dx * sinR + dy * cosR };
   };
   const topPolygon = isPiramidal ? cleanRing(footingCenteredRectWorld(e, dims.topWidth, dims.topLength)) : polygon;
-  const concreteTopAt = (pt: Vec2): number => {
-    if (!isPiramidal) return span.z1;
-    const loc = worldToLocal(pt);
-    return footingPyramidLocalTopZ(dims, span.z0, span.z1, loc.x, loc.y);
+  const kxPy = isPiramidal && dims.slopedHeight > 1e-9 ? (dims.width - dims.topWidth) / (2 * dims.slopedHeight) : 0;
+  const kyPy = isPiramidal && dims.slopedHeight > 1e-9 ? (dims.length - dims.topLength) / (2 * dims.slopedHeight) : 0;
+  const fxPy = Math.hypot(1, kxPy);
+  const fyPy = Math.hypot(1, kyPy);
+  const zIniTroncoPy = span.z0 + dims.baseHeight;
+  /** Fatores de inset horizontal para cobrimento perpendicular nas faces inclinadas da sapata piramidal. */
+  const fatoresFacePy = (zAbs: number): { fx: number; fy: number } => {
+    if (!isPiramidal || !(dims.slopedHeight > 1e-9)) return { fx: 1, fy: 1 };
+    const emTronco = zAbs > zIniTroncoPy + 1e-9;
+    return { fx: emTronco ? fxPy : 1, fy: emTronco ? fyPy : 1 };
+  };
+  /** Meias dimensões úteis (centro da barra) na seção a `zAbs`, descontando `margem` perpendicular às faces. */
+  const meiasFacePy = (zAbs: number, margem: number): { hx: number; hy: number } => {
+    const sec = footingSectionAtZ(dims, span.z0, span.z1, zAbs);
+    const { fx, fy } = fatoresFacePy(zAbs);
+    return { hx: sec.width / 2 - margem * fx, hy: sec.length / 2 - margem * fy };
+  };
+  /**
+   * Altura máxima (Z) admissível num ponto local (lx,ly) para um centro de barra manter `margem` perpendicular às
+   * faces laterais (inclinadas ou verticais) da sapata piramidal. Retorna -Infinity se o ponto não cabe nem no prisma.
+   */
+  const zMaxLateralPy = (lx: number, ly: number, margem: number): number => {
+    if (!isPiramidal || !(dims.slopedHeight > 1e-9)) return span.z1;
+    const ax = Math.abs(lx);
+    const ay = Math.abs(ly);
+    if (dims.baseHeight > 1e-9) {
+      if (ax > dims.width / 2 - margem + 1e-7 || ay > dims.length / 2 - margem + 1e-7) return -Infinity;
+      let zAcima = span.z1;
+      if (kxPy > 1e-12) {
+        zAcima = Math.min(zAcima, zIniTroncoPy + (dims.width / 2 - ax - margem * fxPy) / kxPy);
+      } else if (ax > dims.width / 2 - margem + 1e-7) {
+        return -Infinity;
+      }
+      if (kyPy > 1e-12) {
+        zAcima = Math.min(zAcima, zIniTroncoPy + (dims.length / 2 - ay - margem * fyPy) / kyPy);
+      } else if (ay > dims.length / 2 - margem + 1e-7) {
+        return -Infinity;
+      }
+      return Math.min(span.z1, Math.max(zIniTroncoPy, zAcima));
+    }
+    let zMax = span.z1;
+    if (kxPy > 1e-12) {
+      zMax = Math.min(zMax, zIniTroncoPy + (dims.width / 2 - ax - margem * fxPy) / kxPy);
+    } else if (ax > dims.width / 2 - margem + 1e-7) {
+      return -Infinity;
+    }
+    if (kyPy > 1e-12) {
+      zMax = Math.min(zMax, zIniTroncoPy + (dims.length / 2 - ay - margem * fyPy) / kyPy);
+    } else if (ay > dims.length / 2 - margem + 1e-7) {
+      return -Infinity;
+    }
+    return zMax;
   };
   const polygonAtZ = (zAbs: number): Vec2[] => {
     if (!isPiramidal) return polygon;
@@ -3818,43 +3932,72 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
           sink.avisos.push(`Elemento ${e.id}: espessura insuficiente para malha Ø${regra.bitolaMm}mm na face ${face} (cobrimento/camadas); regra ignorada nessa face.`);
           continue;
         }
-        const polyFace = face === 'superior' && isPiramidal ? topPolygon : polygon;
+        const zBar = face === 'superior' ? span.z1 - info.centerDepth : span.z0 + info.centerDepth;
+        let polyFace: Vec2[];
+        let marginClip = margin;
+        if (isPiramidal) {
+          const meias = meiasFacePy(zBar, margin);
+          let hx = meias.hx;
+          let hy = meias.hy;
+          if (face === 'superior') {
+            hx = Math.min(hx, dims.topWidth / 2 - margin);
+            hy = Math.min(hy, dims.topLength / 2 - margin);
+          }
+          if (!(hx > 1e-6 && hy > 1e-6)) {
+            sink.avisos.push(`Elemento ${e.id}: seção da sapata piramidal insuficiente para malha Ø${regra.bitolaMm}mm na face ${face} (cobrimento/inclinação); regra ignorada nessa face.`);
+            continue;
+          }
+          // Expande a face útil pelo próprio `marginClip` (`u`) para que as estações nas duas extremidades fiquem
+          // dentro do contorno de recorte (não sobre a aresta) e o primeiro/último barra de malha não desapareçam.
+          const u = 1e-4;
+          polyFace = cleanRing(footingCenteredRectWorld(e, 2 * (hx + u), 2 * (hy + u)));
+          marginClip = u;
+        } else {
+          polyFace = polygon;
+        }
         if (polyFace.length < 3) {
           sink.avisos.push(`Elemento ${e.id}: topo da sapata piramidal inválido para malha Ø${regra.bitolaMm}mm; regra ignorada nessa face.`);
           continue;
         }
         const boxFace = boxOf(polyFace);
-        if (boxFace.maxX - boxFace.minX <= 2 * margin + 1e-9 || boxFace.maxY - boxFace.minY <= 2 * margin + 1e-9) {
+        if (boxFace.maxX - boxFace.minX <= 2 * marginClip + 1e-9 || boxFace.maxY - boxFace.minY <= 2 * marginClip + 1e-9) {
           sink.avisos.push(`Elemento ${e.id}: contorno pequeno demais para malha Ø${regra.bitolaMm}mm com cobrimento; regra ignorada.`);
           continue;
         }
-        const [crossLo, crossHi] = dirX
-          ? faixaComMargem(boxFace.minY, boxFace.maxY, margin)
-          : faixaComMargem(boxFace.minX, boxFace.maxX, margin);
+        const [crossLo0, crossHi0] = dirX
+          ? faixaComMargem(boxFace.minY, boxFace.maxY, marginClip)
+          : faixaComMargem(boxFace.minX, boxFace.maxX, marginClip);
+        const [crossLo, crossHi] = faixaValidaMalha(polyFace, [], dirX ? 'x' : 'y', crossLo0, crossHi0, marginClip);
         if (!(crossHi >= crossLo - 1e-9)) continue;
         const stations = estacoesNaFaixa(crossLo, crossHi, regra, 20);
         const axis: 'x' | 'y' = dirX ? 'x' : 'y';
         for (const station of stations) {
-          const segments = clipLineMesh(polyFace, [], axis, station, margin);
+          const segments = clipLineMesh(polyFace, [], axis, station, marginClip);
           for (const [a0, b0] of segments) {
             const pA: Vec2 = dirX ? { x: a0, y: station } : { x: station, y: a0 };
             const pB: Vec2 = dirX ? { x: b0, y: station } : { x: station, y: b0 };
-            const z = face === 'superior' ? span.z1 - info.centerDepth : span.z0 + info.centerDepth;
-            const limitesZ = (pt: Vec2): [number, number] => [
-              span.z0 + cover + rad,
-              concreteTopAt(pt) - cover - rad,
-            ];
+            const z = zBar;
+            const limitesZ = (pt: Vec2): [number, number] => {
+              const lo = span.z0 + cover + rad;
+              if (!isPiramidal) return [lo, span.z1 - cover - rad];
+              const loc = worldToLocal(pt);
+              const zLat = zMaxLateralPy(loc.x, loc.y, margin);
+              const hi = Math.min(Number.isFinite(zLat) ? zLat : span.z0, span.z1 - cover - rad);
+              return [lo, Math.max(lo, hi)];
+            };
             const opostaInfo = malhaOpostaMaisProxima(regras, camadas, face === 'inferior' ? 'superior' : 'inferior');
             const topMeshCoverAt = (pt: Vec2): boolean => !isPiramidal || pointInRing(pt, topPolygon as Vec2[]);
             const alvoOpostoZ = (_ponta: 'inicio' | 'fim', pt: Vec2): number => {
+              const lim = limitesZ(pt);
               if (face === 'inferior') {
                 if (opostaInfo && topMeshCoverAt(pt)) {
-                  return span.z1 - opostaInfo.centerDepth - (opostaInfo.raio + rad);
+                  const alvo = span.z1 - opostaInfo.centerDepth - (opostaInfo.raio + rad);
+                  return Math.min(alvo, lim[1]);
                 }
-                return concreteTopAt(pt) - cover - rad;
+                return lim[1];
               }
               if (opostaInfo) return span.z0 + opostaInfo.centerDepth + (opostaInfo.raio + rad);
-              return span.z0 + cover + rad;
+              return lim[0];
             };
             const res = barraMalhaHorizontalComGanchos(pA, pB, z, z, face, regra, limitesZ, avisarMalha, e.id, alvoOpostoZ);
             if (!pushBar(sink, regra, regra.papel, face, res.pontos, { camada: info.camada, ganchos: res.ganchos })) return;
@@ -4027,8 +4170,22 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
       }
       let avisouEst = false;
       for (const estacao of estacoes) {
-        const polyEst = polygonAtZ(estacao.z);
-        const est = estriboPerimetral2D(polyEst, inset, R, angIni, angFim, retoIni, retoFim);
+        let est: { pontos: Vec2[]; ganchos: ArmaduraGanchoAplicado[] } | null;
+        if (isPiramidal) {
+          const meias = meiasFacePy(estacao.z, inset);
+          if (!(meias.hx > 1e-6 && meias.hy > 1e-6)) {
+            est = null;
+          } else {
+            // `estriboPerimetral2D` desloca um polígono uniformemente por `u`; expandimos o retângulo útil por `u`
+            // para obter o retângulo com inset próprio de cada eixo inclinado (cobrimento perpendicular real).
+            const u = 1e-3;
+            const outer = cleanRing(footingCenteredRectWorld(e, 2 * (meias.hx + u), 2 * (meias.hy + u)));
+            est = estriboPerimetral2D(outer, u, R, angIni, angFim, retoIni, retoFim);
+          }
+        } else {
+          const polyEst = polygonAtZ(estacao.z);
+          est = estriboPerimetral2D(polyEst, inset, R, angIni, angFim, retoIni, retoFim);
+        }
         if (!est) {
           if (!avisouEst) {
             avisouEst = true;
@@ -4084,6 +4241,8 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         sink.avisos.push(`Elemento ${e.id}: estribo diagonal em X só é suportado em bloco sob estaca; regra ignorada.`);
         continue;
       }
+      // Duas barras em X cruzando o bloco de canto a canto, passando pelo eixo/centro do bloco: uma sai de um canto
+      // inferior para o canto superior oposto e a outra cruza no sentido inverso (diagonal do plano diagonal vertical).
       const hxIn = dims.width / 2 - cover - rad;
       const hyIn = dims.length / 2 - cover - rad;
       const zLoIn = span.z0 + cover + rad;
@@ -4092,102 +4251,29 @@ function generateFooting(project: Project, e: Footing, type: FootingType, regras
         sink.avisos.push(`Elemento ${e.id}: dimensões insuficientes para estribo diagonal Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;
       }
-      const J = 0.0;
-      const lxMin = -dims.width / 2 + cover + rad + J;
-      const lxMax = dims.width / 2 - cover - rad - J;
-      const lyMin = -dims.length / 2 + cover + rad + J;
-      const lyMax = dims.length / 2 - cover - rad - J;
-      const dentroLocal = (p: P3): boolean =>
-        p[0] >= lxMin - 1e-7 && p[0] <= lxMax + 1e-7 &&
-        p[1] >= lyMin - 1e-7 && p[1] <= lyMax + 1e-7 &&
-        p[2] >= zLoIn - 1e-7 && p[2] <= zHiIn + 1e-7;
-      const facesDiag: Array<'A' | 'B' | 'C' | 'D'> =
-        regra.face === 'A' || regra.face === 'B' || regra.face === 'C' || regra.face === 'D'
-          ? [regra.face]
-          : ['A', 'B', 'C', 'D'];
-      const gIni = parametrosGancho(regra, ganchoEfetivo(regra, 'inicio', 0), 'inicio');
-      const gFim = parametrosGancho(regra, ganchoEfetivo(regra, 'fim', 0), 'fim');
-      if ((gIni.angulo > 0 && gIni.modo === 'ateFaceOposta') || (gFim.angulo > 0 && gFim.modo === 'ateFaceOposta')) {
-        avisarMalha(`Elemento ${e.id}: dobra até a face oposta não se aplica ao estribo diagonal; usando comprimento automático.`);
+      if (ganchoEfetivo(regra, 'inicio', 0) > 0 || ganchoEfetivo(regra, 'fim', 0) > 0) {
+        avisarMalha(`Elemento ${e.id}: estribo diagonal Ø${regra.bitolaMm}mm é reto de canto a canto; ganchos ignorados.`);
       }
-      const Rdiag = (gIni.angulo > 0 ? gIni.raio : gFim.raio) || 0;
-      for (const faceName of facesDiag) {
-        const faceAB = faceName === 'A' || faceName === 'B';
-        const halfU = faceAB ? hyIn : hxIn;
-        const coordFace = faceAB
-          ? (faceName === 'A' ? -hxIn : hxIn)
-          : (faceName === 'C' ? -hyIn : hyIn);
-        const inward: P3 = faceAB ? [faceName === 'A' ? 1 : -1, 0, 0] : [0, faceName === 'C' ? 1 : -1, 0];
-        const nBays = regra.quantidade !== undefined
-          ? Math.max(1, Math.min(50, Math.round(regra.quantidade)))
-          : regra.espacamentoCm !== undefined
-            ? Math.max(1, Math.min(50, Math.ceil((2 * halfU) / Math.max(1e-3, regra.espacamentoCm / 100))))
-            : 1;
-        const toLocal = (u: number, z: number): P3 => (faceAB ? [coordFace, u, z] : [u, coordFace, z]);
-        const pushDiag = (P0: P3, P1: P3): void => {
-          const len = Math.hypot(P1[0] - P0[0], P1[1] - P0[1], P1[2] - P0[2]);
-          if (!(len > 1e-6)) return;
-          const travel: P3 = norm3(sub3(P1, P0));
-          const ativaIni = gIni.angulo > 0;
-          const ativaFim = gFim.angulo > 0;
-          const retIni = ativaIni ? Rdiag : 0;
-          const retFim = ativaFim ? Rdiag : 0;
-          let ok = false;
-          let ptsLocal: P3[] = [];
-          let ganchos: ArmaduraGanchoAplicado[] = [];
-          if ((ativaIni || ativaFim) && len > retIni + retFim + 1e-6) {
-            const shaft: P3[] = [
-              add3(P0, mul3(travel, retIni)),
-              sub3(P1, mul3(travel, retFim)),
-            ];
-            const alvoI = ativaIni ? gIni.reto : 0;
-            const alvoF = ativaFim ? gFim.reto : 0;
-            for (let it = 0; it < 8 && !ok; it++) {
-              const fi = ativaIni ? 0.5 ** it : 0;
-              const ff = ativaFim ? 0.5 ** it : 0;
-              const cand = construirBarraComGanchos(shaft, {
-                anguloGraus: 0,
-                raioDobraM: 0,
-                compRetoM: 0,
-                travelInicio: travel,
-                turnInicio: inward,
-                travelFim: travel,
-                turnFim: inward,
-                anguloInicio: ativaIni ? gIni.angulo : 0,
-                anguloFim: ativaFim ? gFim.angulo : 0,
-                raioInicio: gIni.raio,
-                raioFim: gFim.raio,
-                compRetoInicio: alvoI * fi,
-                compRetoFim: alvoF * ff,
-                ganchoInicio: ativaIni,
-                ganchoFim: ativaFim,
-              });
-              if (cand.pontos.length >= 2 && cand.pontos.every(dentroLocal)) {
-                ptsLocal = cand.pontos;
-                ganchos = cand.ganchos;
-                ok = true;
-              }
-            }
-          }
-          if (!ok) {
-            if (ativaIni || ativaFim) {
-              avisarMalha(`Elemento ${e.id}: gancho do estribo diagonal Ø${regra.bitolaMm}mm não cabe no bloco; usando diagonal reta.`);
-            }
-            ptsLocal = [P0, P1];
-            ganchos = [];
-          }
-          const worldPts: P3[] = ptsLocal.map((p) => {
-            const w = footingLocalToWorld(e, p[0], p[1]);
-            return [w.x, w.y, p[2]];
-          });
-          pushBar(sink, regra, regra.papel, faceName, worldPts, { ganchos });
-        };
-        for (let k = 0; k < nBays; k++) {
-          const u0 = -halfU + (2 * halfU * k) / nBays;
-          const u1 = -halfU + (2 * halfU * (k + 1)) / nBays;
-          pushDiag(toLocal(u0, zLoIn), toLocal(u1, zHiIn));
-          pushDiag(toLocal(u0, zHiIn), toLocal(u1, zLoIn));
-        }
+      const toWorldPts = (P0: P3, P1: P3): [number, number, number][] => {
+        const w0 = footingLocalToWorld(e, P0[0], P0[1]);
+        const w1 = footingLocalToWorld(e, P1[0], P1[1]);
+        return [
+          [w0.x, w0.y, P0[2]],
+          [w1.x, w1.y, P1[2]],
+        ];
+      };
+      const pares: Array<[P3, P3]> = [
+        [
+          [-hxIn, -hyIn, zLoIn],
+          [hxIn, hyIn, zHiIn],
+        ],
+        [
+          [-hxIn, hyIn, zHiIn],
+          [hxIn, -hyIn, zLoIn],
+        ],
+      ];
+      for (const [P0, P1] of pares) {
+        if (!pushBar(sink, regra, regra.papel, undefined, toWorldPts(P0, P1), {})) return;
       }
     } else {
       sink.avisos.push(`Elemento ${e.id}: papel "${regra.papel}" não suportado para sapata.`);
@@ -4270,7 +4356,18 @@ function generatePileArmor(
       const info = planoLongPilha.get(`${ri}|estaca`) ?? { camada: regra.camada ?? 0, delta: 0 };
       const deltaCamada = info.delta;
       const zBot = zPileBot + cover + rad;
-      const zTop = zBlockTop - cover - rad;
+      const zTopMax = zBlockTop - cover - rad;
+      let zTop = zTopMax;
+      if (regra.estacaAlturaM !== undefined) {
+        const alvo = span.z0 + Math.max(0, regra.estacaAlturaM);
+        if (alvo > zTopMax + 1e-9) {
+          const av = `Elemento ${e.id} (${centroPilha}): altura personalizada da estaca (${regra.estacaAlturaM} m) limitada ao topo do bloco descontado o recobrimento.`;
+          if (!sink.avisos.includes(av)) sink.avisos.push(av);
+          zTop = zTopMax;
+        } else {
+          zTop = alvo;
+        }
+      }
       if (!(zTop > zBot + 1e-6)) {
         sink.avisos.push(`Elemento ${e.id} (${centroPilha}): altura insuficiente para longitudinal Ø${regra.bitolaMm}mm; regra ignorada.`);
         continue;

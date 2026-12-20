@@ -9,8 +9,10 @@ import {
   applyCommand,
   comprimentoPolilinha3D,
   createEmptyProject,
+  DEFAULT_PILE_TYPES,
   footingOutlineIssue,
   footingPolygon,
+  footingShapeDims,
   gerarArmaduraEstrutural,
   makeBeam,
   makeColumn,
@@ -31,6 +33,7 @@ import {
   type ArmaduraBarra,
   type ArmaduraDef,
   type ArmaduraGerada,
+  type FootingType,
   type Project,
 } from './index.ts';
 
@@ -3124,7 +3127,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     expect(larguras[0]).toBeLessThan(1.2);
   });
 
-  it('bloco sob estaca: gaiola de estribos horizontais/verticais XZ+YZ, diagonais em X por face e estacas reutilizáveis', () => {
+  it('bloco sob estaca: gaiola de estribos horizontais/verticais XZ+YZ, duas diagonais em X pelo centro e estacas reutilizáveis', () => {
     const p = createEmptyProject();
     const base = p.footingTypes!['ft_bloco_80x80']!;
     p.pileTypes = {
@@ -3157,8 +3160,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
         { papel: 'estribo', bitolaMm: 8, quantidade: 2, gancho: 135 },
         { papel: 'estriboVertical', direcao: 'x', bitolaMm: 8, quantidade: 2, gancho: 135 },
         { papel: 'estriboVertical', direcao: 'y', bitolaMm: 8, quantidade: 3, gancho: 135 },
-        { papel: 'diagonalX', face: 'laterais', bitolaMm: 8, quantidade: 1, gancho: 0 },
-        { papel: 'diagonalX', face: 'A', bitolaMm: 8, quantidade: 2, gancho: 90, dobraFimModo: 'fixo', dobraFimMm: 30 },
+        { papel: 'diagonalX', bitolaMm: 8 },
       ],
     };
     p.footingTypes!['ft_bloco_80x80'] = tipo;
@@ -3188,11 +3190,23 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     }
 
     const diag = r.barras.filter((b) => b.papel === 'diagonalX');
-    // laterais: 4 faces × 2 diagonais × 1 baia = 8; face A com 2 baias × 2 = 4.
-    expect(diag).toHaveLength(12);
-    expect(new Set(diag.map((b) => b.face))).toEqual(new Set(['A', 'B', 'C', 'D']));
-    const diagA2 = diag.filter((b) => b.face === 'A' && b.ganchos!.length === 2);
-    expect(diagA2).toHaveLength(4);
+    // Sempre duas barras formando um X tridimensional de canto a canto, passando pelo centro/eixo do bloco.
+    expect(diag).toHaveLength(2);
+    for (const b of diag) {
+      expect(b.pontos).toHaveLength(2);
+      expect(b.ganchos).toEqual([]);
+      const [p0, p1] = b.pontos;
+      expect((p0![0] + p1![0]) / 2).toBeCloseTo(0, 9);
+      expect((p0![1] + p1![1]) / 2).toBeCloseTo(0, 9);
+      expect((p0![2] + p1![2]) / 2).toBeCloseTo(-0.3, 9);
+      expect(Math.abs(Math.abs(p0![0]) - (1.2 / 2 - 0.025 - 0.004))).toBeCloseTo(0, 6);
+      expect(Math.abs(Math.abs(p0![1]) - (1.2 / 2 - 0.025 - 0.004))).toBeCloseTo(0, 6);
+      expect(Math.min(p0![2]!, p1![2]!)).toBeCloseTo(-0.6 + 0.025 + 0.004, 6);
+      expect(Math.max(p0![2]!, p1![2]!)).toBeCloseTo(0 - 0.025 - 0.004, 6);
+    }
+    // As duas diagonais se cruzam no centro: partem de lados opostos em Y e sobem/descem em sentidos opostos.
+    expect(Math.sign(diag[0]!.pontos[0]![1])).toBe(-Math.sign(diag[1]!.pontos[0]![1]));
+    expect(Math.sign(diag[0]!.pontos[1]![2]! - diag[0]!.pontos[0]![2]!)).toBe(-Math.sign(diag[1]!.pontos[1]![2]! - diag[1]!.pontos[0]![2]!));
 
     // Estacas: redonda tem 6 long + estribos circulares; quadrada tem 4 long + estribos quadrados.
     const long = r.barras.filter((b) => b.papel === 'longitudinal');
@@ -3235,6 +3249,7 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     const tipo: typeof base = {
       ...base, shape: 'blocoEstaca', width: 1, length: 1, thickness: 0.5,
       piles: [{ pileTypeId: 'pt_x', x: 0, y: 0, penetracaoM: 0.08, trechoAbaixoM: 3 }],
+      armadura: [],
     };
     p.footingTypes!['ft_bloco_80x80'] = tipo;
     const ft = { ...makeFooting({ id: 'f_so_est', typeId: 'ft_bloco_80x80', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1 };
@@ -3244,4 +3259,179 @@ describe('armadura: dobras configuráveis, sapata piramidal, bloco/gaiola e esta
     expect(r.barras).toHaveLength(7);
     expect(resumoArmaduraProjeto(p).pesoTotalKg).toBeGreaterThan(0);
   });
+
+  it('tipos padrão de sapata já vêm pré-configurados e geram armadura sem avisos', () => {
+    const p = createEmptyProject();
+    const casos: Array<[string, string]> = [
+      ['ft_iso_100x100', 'retangular'],
+      ['ft_iso_150x150', 'retangular'],
+      ['ft_pir_150x150', 'piramidal'],
+      ['ft_bloco_80x80', 'blocoEstaca'],
+    ];
+    for (const [typeId, shape] of casos) {
+      const tipo = p.footingTypes![typeId]!;
+      expect(tipo.shape, typeId).toBe(shape);
+      expect(tipo.armadura?.length ?? 0, typeId).toBeGreaterThan(0);
+      const ft = { ...makeFooting({ id: `f_${typeId}`, typeId, levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1 };
+      p.elements[ft.id] = ft;
+      const r = gerarArmaduraEstrutural(p, ft, tipo);
+      expect(r.avisos, typeId).toEqual([]);
+      expect(r.barras.length, typeId).toBeGreaterThan(0);
+      for (const b of r.barras) conferirBarra(b);
+    }
+    const bloco = p.footingTypes!['ft_bloco_80x80']!;
+    expect(bloco.piles).toHaveLength(1);
+    expect(bloco.piles![0]).toMatchObject({ pileTypeId: 'pt_conc_30', x: 0, y: 0 });
+    expect(bloco.piles![0]!.penetracaoM).toBeGreaterThan(0);
+    expect(p.footingTypes!['ft_pir_150x150']!.baseHeight).toBe(0);
+    expect(DEFAULT_PILE_TYPES.find((x) => x.id === 'pt_conc_30')!.armadura?.length ?? 0).toBeGreaterThan(0);
+  });
+
+  it('sapata piramidal com altura reta zero: todas as armaduras respeitam o cobrimento mínimo (inclusive em faces inclinadas)', () => {
+    const p = createEmptyProject();
+    const base = p.footingTypes!['ft_pir_150x150']!;
+    const col = { ...makeColumn({ id: 'c_pir', typeId: 'ct_conc_20x40', levelId: 'lv_0', at: { x: 0, y: 0 }, height: 3 }), order: 1 };
+    p.elements.c_pir = col;
+    const regras: ArmaduraDef[] = [
+      { papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 },
+      { papel: 'malha', direcao: 'y', face: 'inferior', bitolaMm: 10, espacamentoCm: 15 },
+      { papel: 'malha', direcao: 'x', face: 'superior', bitolaMm: 8, espacamentoCm: 15 },
+      { papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 8, espacamentoCm: 15 },
+      { papel: 'estribo', bitolaMm: 8, quantidade: 3, gancho: 135 },
+      { papel: 'arranque', bitolaMm: 12.5, quantidade: 4 },
+    ];
+    const tipo: typeof base = { ...base, baseHeight: 0, armadura: regras };
+    p.footingTypes!['ft_pir_150x150'] = tipo;
+    const ft = { ...makeFooting({ id: 'f_pir_all', typeId: 'ft_pir_150x150', levelId: 'lv_0', at: { x: 0, y: 0 }, columnId: 'c_pir' }), order: 2 };
+    p.elements.f_pir_all = ft;
+    const r = gerarArmaduraEstrutural(p, ft, tipo);
+    expect(r.barras.length).toBeGreaterThan(0);
+    const dims = footingShapeDims(tipo);
+    const z0 = -dims.thickness;
+    const z1 = 0;
+    const kx = (dims.width - dims.topWidth) / (2 * dims.slopedHeight);
+    const ky = (dims.length - dims.topLength) / (2 * dims.slopedHeight);
+    const Fx = Math.hypot(1, kx);
+    const Fy = Math.hypot(1, ky);
+    const cover = 0.025;
+    let pior: { papel: string; dist: number; pt: number[] } | null = null;
+    for (const b of r.barras) {
+      if (b.papel === 'arranque') continue; // o arranque entra no pilar acima do topo
+      const rad = b.bitolaMm / 2000;
+      for (const pt of b.pontos) {
+        const [x, y, z] = pt;
+        const distTop = z1 - z - rad;
+        const distBottom = z - z0 - rad;
+        const sl = (dims.width / 2 - kx * (z - z0) - x) / Fx - rad;
+        const sr = (dims.width / 2 - kx * (z - z0) + x) / Fx - rad;
+        const sf = (dims.length / 2 - ky * (z - z0) - y) / Fy - rad;
+        const sb = (dims.length / 2 - ky * (z - z0) + y) / Fy - rad;
+        const d = Math.min(distTop, distBottom, sl, sr, sf, sb);
+        if (!pior || d < pior.dist) pior = { papel: b.papel, dist: d, pt: [x, y, z] };
+        expect(d, `${b.papel} ponto ${pt.map((v) => v.toFixed(4)).join(',')}`).toBeGreaterThanOrEqual(cover - 1e-5);
+      }
+    }
+    expect(pior).not.toBeNull();
+    // Malha superior fica dentro do retângulo do topo (75×75 cm) menos cobrimento.
+    const sup = r.barras.filter((b) => b.face === 'superior');
+    expect(sup.length).toBeGreaterThan(0);
+    for (const b of sup) {
+      for (const q of b.pontos) {
+        expect(Math.abs(q[0]!)).toBeLessThanOrEqual(dims.topWidth / 2 - cover + 1e-5);
+        expect(Math.abs(q[1]!)).toBeLessThanOrEqual(dims.topLength / 2 - cover + 1e-5);
+      }
+    }
+  });
+
+  it('longitudinal da estaca: termina no topo do bloco menos recobrimento ou em altura personalizada limitada ao máximo', () => {
+    const p = createEmptyProject();
+    const base = p.footingTypes!['ft_bloco_80x80']!;
+    const regrasEstaca = (extra: Partial<ArmaduraDef> = {}): ArmaduraDef[] => [
+      { papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4, ...extra },
+      { papel: 'estribo', bitolaMm: 5, quantidade: 2 },
+    ];
+    const tipo: typeof base = {
+      ...base,
+      shape: 'blocoEstaca', width: 0.8, length: 0.8, thickness: 0.6,
+      piles: [{ pileTypeId: 'pt_altura', x: 0, y: 0, penetracaoM: 0.1, trechoAbaixoM: 4 }],
+      armadura: [],
+    };
+    p.footingTypes!['ft_bloco_80x80'] = tipo;
+    const ft = { ...makeFooting({ id: 'f_alt', typeId: 'ft_bloco_80x80', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1 };
+    p.elements.f_alt = ft;
+    const gerar = (extra: Partial<ArmaduraDef>) => {
+      p.pileTypes = {
+        pt_altura: {
+          id: 'pt_altura', name: 'Estaca', code: 'E', description: '', radiusM: 0.15, materialId: 'mat_concreto',
+          armadura: regrasEstaca(extra),
+        },
+      };
+      return gerarArmaduraEstrutural(p, ft, tipo);
+    };
+    const zTopoPadrao = 0 - 0.025 - 0.0125 / 2; // topo do bloco (0) − cobrimento − raio
+    const padrao = gerar({});
+    expect(padrao.avisos).toEqual([]);
+    for (const b of padrao.barras.filter((x) => x.papel === 'longitudinal')) {
+      expect(Math.max(...b.pontos.map((q) => q[2]))).toBeCloseTo(zTopoPadrao, 9);
+    }
+    // Altura personalizada = 0,25 m acima da base do bloco (z0=-0,6 → topo em z=-0,35).
+    const custom = gerar({ estacaAlturaM: 0.25 });
+    expect(custom.avisos).toEqual([]);
+    for (const b of custom.barras.filter((x) => x.papel === 'longitudinal')) {
+      expect(Math.max(...b.pontos.map((q) => q[2]))).toBeCloseTo(-0.6 + 0.25, 9);
+    }
+    // Valor acima do máximo (topo do bloco menos recobrimento) é limitado com aviso.
+    const excedido = gerar({ estacaAlturaM: 2 });
+    expect(excedido.avisos.join(' ')).toMatch(/limitada ao topo do bloco descontado o recobrimento/);
+    for (const b of excedido.barras.filter((x) => x.papel === 'longitudinal')) {
+      expect(Math.max(...b.pontos.map((q) => q[2]))).toBeCloseTo(zTopoPadrao, 9);
+    }
+    // Validação aceita o campo opcional e rejeita valor inválido.
+    expect(validarArmadura([{ papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4, estacaAlturaM: 0.2 }])).toEqual([]);
+    expect(validarArmadura([{ papel: 'longitudinal', bitolaMm: 12.5, quantidade: 4, estacaAlturaM: -1 }]).join(' ')).toContain('estacaAlturaM');
+  });
+
+
+  it('malha de sapata piramidal: quantidade e espaçamento sempre incluem barras nas duas extremidades', () => {
+    const p = createEmptyProject();
+    const base = p.footingTypes!['ft_pir_150x150']!;
+    const ft = { ...makeFooting({ id: 'f_dist', typeId: 'ft_pir_150x150', levelId: 'lv_0', at: { x: 0, y: 0 } }), order: 1 };
+    p.elements.f_dist = ft;
+    const gerar = (regra: ArmaduraDef) => {
+      const tipo: FootingType = { ...base, baseHeight: 0, armadura: [regra] };
+      p.footingTypes!['ft_pir_150x150'] = tipo;
+      return gerarArmaduraEstrutural(p, ft, tipo);
+    };
+    const linhasX = (r: ArmaduraGerada): Array<{ y: number; span: number }> =>
+      r.barras.map((b) => {
+        const ys = b.pontos.map((q) => q[1]!);
+        const xs = b.pontos.map((q) => q[0]!);
+        return { y: ys[0]!, span: Math.max(...xs) - Math.min(...xs) };
+      });
+
+    const q4 = gerar({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, quantidade: 4 });
+    expect(q4.avisos).toEqual([]);
+    const l4 = linhasX(q4).sort((a, b) => a.y - b.y);
+    expect(l4).toHaveLength(4);
+    expect(l4[0]!.y).toBeLessThan(0);
+    expect(l4[3]!.y).toBeGreaterThan(0);
+    expect(l4[0]!.y).toBeCloseTo(-l4[3]!.y, 6);
+    expect(l4.every((l) => l.span > 1.0)).toBe(true);
+
+    const esp = gerar({ papel: 'malha', direcao: 'x', face: 'inferior', bitolaMm: 10, espacamentoCm: 30 });
+    expect(esp.avisos).toEqual([]);
+    const lEsp = linhasX(esp).sort((a, b) => a.y - b.y);
+    expect(lEsp.length).toBeGreaterThanOrEqual(5);
+    expect(lEsp[0]!.y).toBeCloseTo(l4[0]!.y, 6);
+    expect(lEsp[lEsp.length - 1]!.y).toBeCloseTo(l4[3]!.y, 6);
+
+    const topY3 = gerar({ papel: 'malha', direcao: 'y', face: 'superior', bitolaMm: 8, quantidade: 3 });
+    expect(topY3.avisos).toEqual([]);
+    const xs = topY3.barras.map((b) => b.pontos[0]![0]!).sort((a, b) => a - b);
+    expect(xs).toHaveLength(3);
+    expect(xs[0]).toBeLessThan(0);
+    expect(xs[2]).toBeGreaterThan(0);
+    expect(xs[0]).toBeCloseTo(-xs[2]!, 6);
+  });
+
 });
