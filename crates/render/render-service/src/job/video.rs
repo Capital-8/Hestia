@@ -462,6 +462,7 @@ pub struct GpuVideoRenderer {
     exposure_ev: Option<f32>,
     graph: Option<FrameGraph>,
     last_live: Option<Instant>,
+    prev_signature: Option<crate::video_reuse::VideoFrameSignature>,
 }
 
 impl GpuVideoRenderer {
@@ -472,6 +473,7 @@ impl GpuVideoRenderer {
             exposure_ev,
             graph,
             last_live: None,
+            prev_signature: None,
         }
     }
 
@@ -519,6 +521,18 @@ impl GpuVideoRenderer {
             graph.set_capture_exposure_ev(*locked_ev);
         }
 
+        let sun = render_atmosphere::astronomy::CelestialState::from_settings(settings).sun.dir_world;
+        let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
+            width,
+            height,
+            scene.scene_hash.clone(),
+            camera,
+            sun,
+            fast_plan,
+        );
+        let reuse = crate::video_reuse::decide_video_frame_reuse(if is_first { None } else { self.prev_signature.as_ref() }, &cur_sig);
+        self.prev_signature = Some(cur_sig);
+
         let begun = graph.begin_video_frame(
             scene,
             camera,
@@ -527,6 +541,8 @@ impl GpuVideoRenderer {
                 fast_plan,
                 warm_resources: is_first,
                 locked_ev: *locked_ev,
+                reuse_clouds: reuse.reuse_clouds,
+                reuse_ddgi_cache: reuse.reuse_ddgi_cache,
             },
             &|| cancel.is_cancelled(),
         );

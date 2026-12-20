@@ -11,6 +11,7 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use render_core::hash::blake3_tagged;
@@ -35,6 +36,8 @@ use crate::perfil_etapas::{PerfilVideo, QuadroVideoPerfil};
 /// Capacidade máxima de quadros em voo por fila entre estágios da linha de montagem.
 // spec: G-profissional — filas limitadas a 2 quadros/estágio para conter memória em hosts de 7,7 GB.
 pub const VIDEO_PIPELINE_QUEUE_CAPACITY: usize = 2;
+/// Número de threads paralelas para codificação PNG + gravação em disco de quadros prontos.
+pub const VIDEO_ENCODE_WORKERS: usize = 2;
 
 const CANCEL_POLL_INTERVAL_MS: u64 = 15;
 
@@ -52,6 +55,10 @@ pub enum VideoExecutionMode {
 pub trait VideoFrameDenoiser: Send + Sync {
     fn is_enabled(&self) -> bool;
     fn denoise_raw(&self, raw: &OidnRawBuffers) -> Option<Vec<u8>>;
+    /// Habilita acumulação temporal HDR após o filtro espacial (desligada nos mocks de teste).
+    fn temporal_enabled(&self) -> bool {
+        false
+    }
 }
 
 /// Denoiser padrão em produção: Intel OIDN carregado dinamicamente em tempo de execução.
@@ -66,6 +73,10 @@ impl VideoFrameDenoiser for OidnCpuDenoiser {
     fn denoise_raw(&self, raw: &OidnRawBuffers) -> Option<Vec<u8>> {
         FrameGraph::run_oidn_on_raw_buffers(raw)
     }
+
+    fn temporal_enabled(&self) -> bool {
+        true
+    }
 }
 
 struct OidnJob {
@@ -74,6 +85,7 @@ struct OidnJob {
     fallback_frame: Frame,
     settings: CoreSettings,
     locked_ev: Option<f32>,
+    is_scene_cut: bool,
 }
 
 struct OidnResult {
@@ -223,6 +235,10 @@ fn run_sequential_loop(
     let mut last_frame: Option<Frame> = None;
     let mut perfil = PerfilVideo::novo();
     let use_split_oidn = !fast_plan && denoiser.is_enabled() && renderer.supports_async_oidn(fast_plan, base_settings);
+    let mut temporal_acc = denoiser
+        .temporal_enabled()
+        .then(|| crate::video_temporal::VideoTemporalAccumulator::new(crate::video_temporal::VideoTemporalParams::default()));
+    let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
 
     for frame_idx in 0..total {
         if !pause.wait_while_paused(cancel) {
@@ -249,6 +265,17 @@ fn run_sequential_loop(
         };
         let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
         let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
+        let sun = render_atmosphere::astronomy::CelestialState::from_settings(&frame_settings).sun.dir_world;
+        let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
+            request.output.width,
+            request.output.height,
+            scene.scene_hash.clone(),
+            &sample_state.camera,
+            sun,
+            fast_plan,
+        );
+        let is_scene_cut = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig).is_scene_cut;
+        prev_sig = Some(cur_sig);
 
         let trace_t0 = Instant::now();
         let trace_ms;
@@ -274,7 +301,17 @@ fn run_sequential_loop(
             trace_ms = ms_desde(trace_t0);
             if let Some(raw) = raw_opt {
                 let denoise_t0 = Instant::now();
-                let packed_opt = denoiser.denoise_raw(&raw);
+                let mut packed_opt = denoiser.denoise_raw(&raw);
+                if let (Some(acc), Some(packed)) = (temporal_acc.as_mut(), packed_opt.as_mut()) {
+                    acc.accumulate_packed_rgba16f(
+                        raw.width,
+                        raw.height,
+                        packed,
+                        &raw.albedo_bytes,
+                        &raw.normal_bytes,
+                        is_scene_cut,
+                    );
+                }
                 denoise_ms = ms_desde(denoise_t0);
                 denoise_ran = true;
                 if let Some(packed) = packed_opt {
@@ -517,58 +554,72 @@ fn run_parallel_pipeline_loop(
 
     std::thread::scope(|scope| {
         let (encode_tx, encode_rx) = mpsc::sync_channel::<EncodeJob>(VIDEO_PIPELINE_QUEUE_CAPACITY);
+        let encode_rx = Arc::new(Mutex::new(encode_rx));
         let (report_tx, report_rx) = mpsc::channel::<Result<EncodeReport, StillError>>();
 
-        let frames_dir_owned = frames_dir.to_path_buf();
-        let cancel_enc = cancel.clone();
-        let report_tx_enc = report_tx.clone();
-        let checkpoint_enc = checkpoint.clone();
-        let encode_handle = scope.spawn(move || {
-            let mut local_part: Option<PathBuf> = None;
-            while let Ok(job) = encode_rx.recv() {
-                if cancel_enc.is_cancelled() {
-                    let _ = report_tx_enc.send(Err(StillError::Cancelled));
-                    break;
-                }
-                match encode_and_write_frame(
-                    &frames_dir_owned,
-                    job.frame_index,
-                    job.width,
-                    job.height,
-                    &job.pixels,
-                    &cancel_enc,
-                    &mut local_part,
-                ) {
-                    Ok((bytes, png_hash, encode_ms, write_ms)) => {
-                        let _ = checkpoint_enc.marcar_quadro(job.frame_index);
-                        if report_tx_enc
-                            .send(Ok(EncodeReport {
-                                frame_index: job.frame_index,
-                                bytes,
-                                png_hash,
-                                active_part: None,
-                                encode_ms,
-                                write_ms,
-                            }))
-                            .is_err()
-                        {
+        let mut encode_handles = Vec::with_capacity(VIDEO_ENCODE_WORKERS);
+        for _ in 0..VIDEO_ENCODE_WORKERS {
+            let frames_dir_owned = frames_dir.to_path_buf();
+            let cancel_enc = cancel.clone();
+            let report_tx_enc = report_tx.clone();
+            let checkpoint_enc = checkpoint.clone();
+            let rx_shared = Arc::clone(&encode_rx);
+            encode_handles.push(scope.spawn(move || {
+                let mut local_part: Option<PathBuf> = None;
+                loop {
+                    let next_job = {
+                        let Ok(guard) = rx_shared.lock() else {
+                            break;
+                        };
+                        guard.recv()
+                    };
+                    let Ok(job) = next_job else {
+                        break;
+                    };
+                    if cancel_enc.is_cancelled() {
+                        let _ = report_tx_enc.send(Err(StillError::Cancelled));
+                        break;
+                    }
+                    match encode_and_write_frame(
+                        &frames_dir_owned,
+                        job.frame_index,
+                        job.width,
+                        job.height,
+                        &job.pixels,
+                        &cancel_enc,
+                        &mut local_part,
+                    ) {
+                        Ok((bytes, png_hash, encode_ms, write_ms)) => {
+                            let _ = checkpoint_enc.marcar_quadro(job.frame_index);
+                            if report_tx_enc
+                                .send(Ok(EncodeReport {
+                                    frame_index: job.frame_index,
+                                    bytes,
+                                    png_hash,
+                                    active_part: None,
+                                    encode_ms,
+                                    write_ms,
+                                }))
+                                .is_err()
+                            {
+                                break;
+                            }
+                        }
+                        Err(err) => {
+                            if let Some(p) = local_part.take() {
+                                remove_part(&p);
+                            }
+                            cancel_enc.cancel();
+                            let _ = report_tx_enc.send(Err(err));
                             break;
                         }
                     }
-                    Err(err) => {
-                        if let Some(p) = local_part.take() {
-                            remove_part(&p);
-                        }
-                        cancel_enc.cancel();
-                        let _ = report_tx_enc.send(Err(err));
-                        break;
-                    }
                 }
-            }
-            if let Some(p) = local_part.take() {
-                remove_part(&p);
-            }
-        });
+                if let Some(p) = local_part.take() {
+                    remove_part(&p);
+                }
+            }));
+        }
         drop(report_tx);
 
         let oidn_handles = if use_split_oidn {
@@ -576,12 +627,25 @@ fn run_parallel_pipeline_loop(
             let (oidn_to_gpu_tx, oidn_to_gpu_rx) = mpsc::sync_channel::<OidnResult>(VIDEO_PIPELINE_QUEUE_CAPACITY);
             let cancel_oidn = cancel.clone();
             let handle = scope.spawn(move || {
+                let mut temporal_acc = denoiser
+                    .temporal_enabled()
+                    .then(|| crate::video_temporal::VideoTemporalAccumulator::new(crate::video_temporal::VideoTemporalParams::default()));
                 while let Ok(job) = gpu_to_oidn_rx.recv() {
                     if cancel_oidn.is_cancelled() {
                         break;
                     }
                     let denoise_t0 = Instant::now();
-                    let packed_hdr = denoiser.denoise_raw(&job.raw);
+                    let mut packed_hdr = denoiser.denoise_raw(&job.raw);
+                    if let (Some(acc), Some(packed)) = (temporal_acc.as_mut(), packed_hdr.as_mut()) {
+                        acc.accumulate_packed_rgba16f(
+                            job.raw.width,
+                            job.raw.height,
+                            packed,
+                            &job.raw.albedo_bytes,
+                            &job.raw.normal_bytes,
+                            job.is_scene_cut,
+                        );
+                    }
                     let denoise_ms = ms_desde(denoise_t0);
                     let awb_bytes = job.raw.awb_bytes;
                     let res = OidnResult {
@@ -604,6 +668,7 @@ fn run_parallel_pipeline_loop(
         };
 
         let mut in_flight_oidn = 0_usize;
+        let mut prev_sig: Option<crate::video_reuse::VideoFrameSignature> = None;
 
         let loop_res: Result<(), StillError> = (|| {
             for frame_idx in 0..total {
@@ -661,6 +726,17 @@ fn run_parallel_pipeline_loop(
                 };
                 let sample_state = interpolate_video_frame(&request.path, base_camera, time_s);
                 let frame_settings = prepare_frame_settings(base_settings, sample_state.hour, sample_state.focus_distance_m, sample_state.aperture_f_stop);
+                let sun = render_atmosphere::astronomy::CelestialState::from_settings(&frame_settings).sun.dir_world;
+                let cur_sig = crate::video_reuse::VideoFrameSignature::from_camera(
+                    request.output.width,
+                    request.output.height,
+                    scene.scene_hash.clone(),
+                    &sample_state.camera,
+                    sun,
+                    fast_plan,
+                );
+                let is_scene_cut = crate::video_reuse::decide_video_frame_reuse(prev_sig.as_ref(), &cur_sig).is_scene_cut;
+                prev_sig = Some(cur_sig);
 
                 if let Some((ref oidn_tx, _, _)) = oidn_handles {
                     let trace_t0 = Instant::now();
@@ -695,6 +771,7 @@ fn run_parallel_pipeline_loop(
                             fallback_frame: rendered,
                             settings: frame_settings,
                             locked_ev,
+                            is_scene_cut,
                         };
                         let mut espera_ms = 0.0;
                         send_cancel_aware_contando(oidn_tx, job, cancel, &mut espera_ms)?;
@@ -772,7 +849,9 @@ fn run_parallel_pipeline_loop(
                         cancel.cancel();
                         drop(encode_tx);
                         let _ = oidn_handle.join();
-                        let _ = encode_handle.join();
+                        for eh in encode_handles {
+                            let _ = eh.join();
+                        }
                         return Err(err);
                     }
                     drain_encode_reports(
@@ -798,7 +877,9 @@ fn run_parallel_pipeline_loop(
         drop(encode_tx);
         if let Err(err) = loop_res {
             cancel.cancel();
-            let _ = encode_handle.join();
+            for eh in encode_handles {
+                let _ = eh.join();
+            }
             return Err(err);
         }
 
@@ -824,13 +905,17 @@ fn run_parallel_pipeline_loop(
                 }
                 Ok(Err(err)) => {
                     cancel.cancel();
-                    let _ = encode_handle.join();
+                    for eh in encode_handles {
+                        let _ = eh.join();
+                    }
                     return Err(err);
                 }
                 Err(_) => break,
             }
         }
-        let _ = encode_handle.join();
+        for eh in encode_handles {
+            let _ = eh.join();
+        }
         for quadro in quadros {
             perfil.adicionar_quadro(quadro);
         }
