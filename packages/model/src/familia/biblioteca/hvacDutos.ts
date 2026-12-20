@@ -4,10 +4,10 @@ import { comprimento } from './novosApoio.ts';
 import { corpoHvac, familiaHvac, ligacaoAr, ligacaoArRedonda, parametroEspessura } from './hvacApoio.ts';
 
 /*
- * Dutos de ar (ficha F8, ADR 0061). Os dutos correm pelo eixo +Y (P é o comprimento do trecho); a seção fica em X (L) e Z (A).
- * Duto retangular: chapa oca 'retanguloOco' de L × A com espessura e. Duto redondo: anel de diâmetro L (A repete L).
- * Curvas de 90°: revolução em torno do eixo Z com raio do eixo P (afastamento P − L/2); a curva de 90° sai da ponta A
- * (x = P, y = 0) e chega à ponta B (x = 0, y = P). Redução redonda: transição SÓLIDA (v1, sem furos, por exigência do motor).
+ * Dutos de ar (ficha F8, ADR 0061). Os trechos retos correm pelo eixo +Z local (P é o comprimento, como nos tubos); a seção
+ * fica em X (L) e Y (A). Duto retangular: chapa oca 'retanguloOco' de L × A com espessura e. Duto redondo: anel de diâmetro L
+ * (A repete L). Curvas de 90°: revolução em torno do eixo Z com raio do eixo P (afastamento P − L/2); a curva de 90° sai da
+ * ponta A (x = P, y = 0) e chega à ponta B (x = 0, y = P). Redução redonda: transição SÓLIDA (v1, sem furos, por exigência do motor).
  */
 
 const CLASSE_DUTO = 'IFCDUCTFITTING' as const;
@@ -26,10 +26,10 @@ export const FAMILIA_DUTO_RETANGULAR: Familia = familiaHvac({
   categoria: 'duto',
   descricao: 'Trecho de duto de ar retangular de chapa galvanizada: seção L × A (mm) e comprimento P, com espessura de chapa e. Pontas A e B nas extremidades, fluxo nos dois sentidos. CONFERIR: espessura por bitola.',
   parametros: [comprimento('L', 'Largura', 300, 100, 2000, 10), comprimento('A', 'Altura', 200, 50, 1500, 10), comprimento('P', 'Comprimento do trecho', 1000, 10, 6000, 10), parametroEspessura(1)],
-  corpos: [corpoHvac('duto', 'Duto', 'tubo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'A / 2'], rotacao: ['-90', '0', '0'] })],
+  corpos: [corpoHvac('duto', 'Duto', 'tubo', { tipo: 'extrusao', perfil: { tipo: 'retanguloOco', largura: 'L', altura: 'A', espessura: 'e' }, comprimento: 'P' }, { origem: ['0', '0', '0'] })],
   ligacoes: [
-    ligacaoAr('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'A / 2'], ['0', '-1', '0'], 'L', 'A'),
-    ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'A / 2'], ['0', '1', '0'], 'L', 'A'),
+    ligacaoAr('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '0', '0'], ['0', '0', '-1'], 'L', 'A'),
+    ligacaoAr('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', '0', 'P'], ['0', '0', '1'], 'L', 'A'),
   ],
   tipos: TIPOS_RETANGULAR,
   tipoPadrao: 'r300x200',
@@ -48,10 +48,10 @@ export const FAMILIA_DUTO_REDONDO: Familia = familiaHvac({
   categoria: 'duto',
   descricao: 'Trecho de duto de ar redondo (espiral): diâmetro externo L, comprimento P e espessura e. A repete L (a validação exige A; uma verificação de erro impede valores diferentes). CONFERIR: espessura por bitola.',
   parametros: [comprimento('L', 'Diâmetro externo', 200, 80, 1000, 10), comprimento('A', 'Altura (= diâmetro externo)', 200, 80, 1000, 10), comprimento('P', 'Comprimento do trecho', 1000, 10, 6000, 10), parametroEspessura(0.8)],
-  corpos: [corpoHvac('duto', 'Duto', 'tubo', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P' }, { origem: ['L / 2', '0', 'L / 2'], rotacao: ['-90', '0', '0'] })],
+  corpos: [corpoHvac('duto', 'Duto', 'tubo', { tipo: 'extrusao', perfil: { tipo: 'anel', diametroExterno: 'L', diametroInterno: 'L - 2 * e' }, comprimento: 'P' }, { origem: ['0', '0', '0'] })],
   ligacoes: [
-    ligacaoArRedonda('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['L / 2', '0', 'L / 2'], ['0', '-1', '0'], 'L - 2 * e'),
-    ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['L / 2', 'P', 'L / 2'], ['0', '1', '0'], 'L - 2 * e'),
+    ligacaoArRedonda('a', 'Ponta A', 'ar_insuflamento', 'ambos', ['0', '0', '0'], ['0', '0', '-1'], 'L - 2 * e'),
+    ligacaoArRedonda('b', 'Ponta B', 'ar_insuflamento', 'ambos', ['0', '0', 'P'], ['0', '0', '1'], 'L - 2 * e'),
   ],
   verificacoes: VERIFICA_REDONDO,
   tipos: TIPOS_REDONDO,

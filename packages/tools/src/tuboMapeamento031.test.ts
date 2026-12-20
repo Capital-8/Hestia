@@ -214,7 +214,7 @@ function simboloEmPlanta(ctx: Ctx, novos: Component[]): string {
   return nomes.size > 0 ? [...nomes].sort().join(', ') : 'nenhum (projeção do corpo)';
 }
 
-const sucesso = (m: string): boolean => m.startsWith('Tubo criado.') || m.startsWith('Tubo ligado à rede.') || m.startsWith('Tubo: clique') || m.startsWith('Tubo: Polilinha:');
+const sucesso = (m: string): boolean => m.startsWith('Tubo criado.') || m.startsWith('Tubo ligado à rede.') || m.startsWith('Tubo: clique') || m.startsWith('Tubo: Polilinha:') || m.startsWith('Tubo no 3D:') || m.startsWith('Tubo: Tubo no 3D:');
 
 function mensagensRelevantes(msgs: string[], extra?: string): string[] {
   const out: string[] = [];
@@ -279,8 +279,12 @@ function eixoDoTubo(c: Component): 'z' | 'x' | 'y' | 'inclinado' {
   return dx >= dy ? 'x' : 'y';
 }
 
+function comprimentoDoTubo(c: Component): number {
+  return Number(c.values?.L ?? c.values?.P ?? 0);
+}
+
 function resumirEixos(tubos: Component[]): string {
-  return tubos.map((c) => `${eixoDoTubo(c)}(${(Number(c.values?.L ?? 0) / 1000).toFixed(2)}m)`).sort().join(' + ');
+  return tubos.map((c) => `${eixoDoTubo(c)}(${(comprimentoDoTubo(c) / 1000).toFixed(2)}m)`).sort().join(' + ');
 }
 
 function dispositivoCompativel(
@@ -449,6 +453,7 @@ function rodarCenario(familia: Familia, cenarioId: CenarioId): CenarioBruto {
 
   if (cenarioId === 'S7') {
     const dn2 = dnAlternativo(familia, base);
+    const temDn = familia.parametros.some((q) => q.id === 'DN') || (tipoDaFamiliaDeTubo(familia.id)?.bitolas?.length ?? 0) > 0;
     const t1 = tool('tubo', ctx.env);
     clickAt(t1, 0, 0);
     clickAt(t1, 2, 0);
@@ -461,12 +466,17 @@ function rodarCenario(familia: Familia, cenarioId: CenarioId): CenarioBruto {
     clickAt(t, 4, 0);
     const novos = novosComponentes(ctx, antes);
     const pecas = contarPecas(novos, familia.id);
-    const status: Status = novos.length === 0 ? statusSemGravacao(msgs) : (pecas.reducao ?? 0) >= 1 ? 'OK' : 'sem peça';
     const ligado = novos.some((c) => Object.values(c.ligacoes ?? {}).some((l) => {
       const outro = ctx.store.project.elements[l.componenteId];
       return isComponent(outro) && outro.familyId === familia.id;
     }));
-    return montarBruto(familia, ctx, antes, msgs, status, `DN ${base}→${dn2}; tubos novos: ${novos.filter((c) => c.familyId === familia.id).length}; ligado ao anterior: ${ligado}`);
+    if (!temDn || dn2 === base) {
+      const motivo = 'família sem parâmetro DN (seção definida pelo tipo): não há mudança de bitola nem redução a inserir.';
+      const status: Status = novos.length === 0 ? statusSemGravacao(msgs) : 'não suportado';
+      return montarBruto(familia, ctx, antes, msgs, status, `DN ${base}→${dn2}; tubos novos: ${novos.filter((c) => c.familyId === familia.id).length}; ligado ao anterior: ${ligado}; ${motivo}`, motivo);
+    }
+    const status: Status = novos.length === 0 ? statusSemGravacao(msgs) : (pecas.reducao ?? 0) >= 1 ? 'OK' : 'sem peça';
+    return montarBruto(familia, ctx, antes, msgs, status, `DN ${base}→${dn2}; tubos novos: ${novos.filter((c) => c.familyId === familia.id).length}; ligado ao anterior: ${ligado}`, ligado === false && status === 'sem peça' ? 'o trecho novo não ligou ao anterior nem inseriu redução.' : undefined);
   }
 
   if (cenarioId === 'S8') {
@@ -623,7 +633,7 @@ function inventarioDePecas(): Map<string, PecaInventario[]> {
 
 function pecasDoTipo(familia: Familia, projeto: Project): { existentes: string[]; ligadas: string[]; faltam: string[]; vazias: string[] } {
   const tipo = tipoDaFamiliaDeTubo(familia.id, projeto);
-  const regras = tipo?.regras ?? CONEXOES_POR_DOMINIO[dominioDaFamilia(familia)];
+  const regras = (tipo?.semConexoes ? tipo.regrasRigidas : tipo?.regras) ?? CONEXOES_POR_DOMINIO[dominioDaFamilia(familia)];
   const ligadas: string[] = [];
   const existentes: string[] = [];
   const faltam: string[] = [];
@@ -668,7 +678,8 @@ function analisarFalta(familia: Familia, registros: Resultado[], inventario: Map
   const teReducaoTxt = teReducao.length ? `sim (${teReducao.map((p) => p.familiaId).join(', ')})` : 'não';
   if (tipo) {
     if (tipo.semConexoes) {
-      itens.push({ prioridade: 1, tema: 'Tipo com regras', texto: `Tipo próprio **${tipo.id}** (${tipo.rotulo}) é sem conexões por projeto (semConexoes=true): não usa curva, luva nem tê; ${existentes.length ? `regras citadas: ${existentes.join(', ')}` : 'nenhuma peça ligada'}. Peças do domínio na biblioteca: ${inv.length ? inv.map((p) => `${p.funcao}:${p.familiaId}`).join(', ') : 'nenhuma'}; tê de redução na biblioteca: ${teReducaoTxt}.`, custo: 'ligar existente (barato)' });
+      const rig = tipo.regrasRigidas ? `; traçado na ferramenta Tubo usa regras rígidas: ${ligadas.join(', ') || 'nenhuma'}` : '';
+      itens.push({ prioridade: 1, tema: 'Tipo com regras', texto: `Tipo próprio **${tipo.id}** (${tipo.rotulo}) é sem conexões por projeto (semConexoes=true): na ferramenta Eletroduto não usa curva, luva nem tê${rig}. Peças do domínio na biblioteca: ${inv.length ? inv.map((p) => `${p.funcao}:${p.familiaId}`).join(', ') : 'nenhuma'}; tê de redução na biblioteca: ${teReducaoTxt}.`, custo: 'ligar existente (barato)' });
     } else {
       const texto = `Tipo próprio **${tipo.id}** (${tipo.rotulo}); regras ligadas: ${ligadas.length ? ligadas.join(', ') : 'nenhuma'}; peças do tipo não oferecidas: ${vazias.length ? vazias.join(', ') : 'nenhuma'}; peças citadas ausentes na biblioteca: ${faltam.length ? faltam.join(', ') : 'nenhuma'}. Peças do domínio na biblioteca: ${inv.length ? inv.map((p) => `${p.funcao}:${p.familiaId}`).join(', ') : 'nenhuma'}; tê de redução na biblioteca: ${teReducaoTxt}.`;
       itens.push({ prioridade: 1, tema: 'Tipo com regras', texto, custo: faltam.length === 0 ? 'ligar existente (barato)' : 'criar peça/família (caro)' });
@@ -802,6 +813,26 @@ function gerarDocumento(familias: Familia[], registros: Resultado[], inventario:
   linhas.push(`- Cenários: **${CENARIOS.length}**; pares família × cenário: **${familias.length * CENARIOS.length}**.`);
   linhas.push('- Legenda da matriz: **OK** = gravou o esperado do cenário; **só tubo inclinado** = um tubo reto entre cotas diferentes; **sem peça** = gravou a geometria sem a conexão do cenário; **bloqueado** = recusou com motivo; **não suportado** = a família não atendeu (contexto/porta).');
   linhas.push('- Contagem na célula: `Nt` = trechos de tubo gerados; `+peça×N` = peças inseridas. O quantitativo é o hidráulico (`engine/src/componentes/quantitativosHidraulicos.ts`).');
+  const contagem = new Map<string, number>();
+  for (const r of registros) contagem.set(r.status, (contagem.get(r.status) ?? 0) + 1);
+  linhas.push(`- Resultado: ${[...contagem.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([st, n]) => `**${st}** ${n}`).join('; ')}.`);
+  linhas.push('');
+
+  linhas.push('## O que ainda não suporta (com motivo)');
+  linhas.push('');
+  const naoOk = registros.filter((r) => r.status !== 'OK');
+  if (naoOk.length === 0) linhas.push('Nenhum par família × cenário fora de OK.');
+  else {
+    const porFamilia = new Map<string, Resultado[]>();
+    for (const r of naoOk) porFamilia.set(r.familiaId, [...(porFamilia.get(r.familiaId) ?? []), r]);
+    for (const [fid, lista] of porFamilia) {
+      const cenarios = lista.map((r) => {
+        const motivo = r.bloqueios[0] ?? r.avisos[0] ?? r.detalhe;
+        return `${r.cenarioId} (${r.status}): ${encurtar(motivo, 180)}`;
+      }).join('; ');
+      linhas.push(`- \`${fid}\` — ${esc(cenarios)}`);
+    }
+  }
   linhas.push('');
 
   linhas.push('## Matriz família × cenário');
@@ -907,22 +938,65 @@ describe('mapeamento dos tipos de tubulação na ferramenta Tubo (ficha 031)', (
     }
   });
 
-  it('mantém as referências literais dos casos que motivaram a ficha', () => {
+  it('mantém as referências literais dos casos que motivaram a ficha (novo estado após a ficha 031)', () => {
     const rec = (id: string, c: CenarioId): Resultado => registros.find((r) => r.familiaId === id && r.cenarioId === c)!;
     expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').status).toBe('OK');
     expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').pecas.curva90).toBe(1);
     expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').tubos).toBe(2);
-    expect(rec('fam_tubo_agua_fria', 'S2').status).toBe('sem peça');
-    expect(rec('fam_tubo_agua_fria', 'S2').pecas.curva90 ?? 0).toBe(0);
+    expect(rec('fam_tubo_agua_fria', 'S2').status).toBe('OK');
+    expect(rec('fam_tubo_agua_fria', 'S2').pecas.curva90).toBe(1);
+    expect(rec('fam_pvc_soldavel_tubo', 'S2').status).toBe('OK');
+    expect(rec('fam_pvc_soldavel_tubo', 'S2').pecas.curva90).toBe(1);
     expect(rec('fam_tubo_esgoto', 'S2').status).toBe('OK');
     expect(rec('fam_tubo_esgoto', 'S2').pecas.curva90).toBe(1);
+    expect(rec('fam_eletrica_tubo_corte', 'S7').status).toBe('OK');
+    expect(rec('fam_eletrica_tubo_corte', 'S7').pecas.reducao).toBe(1);
+    expect(rec('fam_pvc_esgoto_tubo_corte', 'S7').status).toBe('OK');
+    expect(rec('fam_pvc_esgoto_tubo_corte', 'S7').pecas.reducao).toBe(1);
+    for (const id of ['fam_eletroduto_corrugado_amarelo', 'fam_eletroduto_corrugado_reforcado', 'fam_eletrocalha_perfurada_reta', 'fam_eletrocalha_reta', 'fam_leito_cabos_reta']) {
+      expect(rec(id, 'S2').status, `${id} S2`).toBe('OK');
+      expect(rec(id, 'S2').pecas.curva90, `${id} S2`).toBe(1);
+      expect(rec(id, 'S5').status, `${id} S5`).toBe('OK');
+      expect(rec(id, 'S5').pecas.curva90, `${id} S5`).toBe(1);
+      expect(rec(id, 'S5').pecas.curva45, `${id} S5`).toBe(1);
+      expect(rec(id, 'S9').status, `${id} S9`).toBe('OK');
+      expect(rec(id, 'S9').pecas.curva90, `${id} S9`).toBe(1);
+    }
+    expect(rec('fam_eletrocalha_perfurada_reta', 'S6').status).toBe('OK');
+    expect(rec('fam_eletrocalha_perfurada_reta', 'S6').pecas.te).toBe(1);
+    expect(rec('fam_eletrocalha_reta', 'S6').status).toBe('OK');
+    expect(rec('fam_leito_cabos_reta', 'S6').status).toBe('OK');
+    expect(rec('fam_leito_cabos_reta', 'S6').pecas.te).toBe(1);
   });
 
-  it('gera o documento com a matriz completa em docs/mep', () => {
+  it('regressão: pvc_soldavel de 25 mm continua traçando como antes (curva, tê, redução e quantitativo hidráulico)', () => {
+    const rec = (id: string, c: CenarioId): Resultado => registros.find((r) => r.familiaId === id && r.cenarioId === c)!;
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').status).toBe('OK');
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').pecas).toEqual({ curva90: 1 });
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').tubos).toBe(2);
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S2').quantHidraulico).toBe(true);
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S5').status).toBe('OK');
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S5').pecas).toEqual({ curva90: 1, curva45: 1 });
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S6').status).toBe('OK');
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S6').pecas).toEqual({ te: 1 });
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S7').status).toBe('OK');
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S7').pecas).toEqual({ reducao: 1 });
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S7').quantTubos).toBe(2);
+    expect(rec('fam_pvc_soldavel_tubo_corte', 'S7').quantConexoes).toBe(1);
+  });
+
+  it('meta: nenhuma família com peças na biblioteca fica em "sem peça"', () => {
+    const semPeca = registros.filter((r) => r.status === 'sem peça');
+    expect(semPeca.map((r) => `${r.familiaId}.${r.cenarioId}`)).toEqual([]);
+  });
+
+  it('gera o documento com a matriz completa em docs/mep e a lista do que ainda não suporta no topo', () => {
     expect(documento).toContain('# Mapeamento dos tubos e dutos');
+    expect(documento).toContain('## O que ainda não suporta (com motivo)');
     expect(documento).toContain('## Matriz família × cenário');
     expect(documento).toContain('## O QUE FALTA');
     for (const c of CENARIOS) expect(documento).toContain(`| ${c.id} |`);
     expect(documento).toContain('`fam_tubo_agua_fria`');
+    expect(documento.indexOf('## O que ainda não suporta')).toBeLessThan(documento.indexOf('## Matriz família × cenário'));
   });
 });

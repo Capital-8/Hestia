@@ -1,3 +1,4 @@
+import { CATALOGO_DAS_SERIES } from './catalogoConexoes.ts';
 import { CONEXOES_POR_DOMINIO } from './conexoesAutomaticas.ts';
 import type { CategoriaPeca } from './conformidadeConexoes.ts';
 import { TIPOS_TUBULACAO, type TipoTubulacao } from './tiposTubulacao.ts';
@@ -12,8 +13,11 @@ const CHAVES: readonly CategoriaPeca[] = ['curva90', 'curva45', 'te', 'juncao45'
 /** Categoria da família `familyId` e o tipo de tubulação a que pertence (`undefined` nas regras fixas do domínio); `null` se não é conexão. */
 export function categoriaDaFamilia(familyId: string): { categoria: CategoriaPeca; tipo?: TipoTubulacao } | null {
   for (const tipo of TIPOS_TUBULACAO) {
-    const c = CHAVES.find((k) => tipo.regras[k] === familyId);
+    const c = CHAVES.find((k) => tipo.regras[k] === familyId) ?? (tipo.regrasRigidas ? CHAVES.find((k) => tipo.regrasRigidas?.[k] === familyId) : undefined);
     if (c) return { categoria: c, tipo };
+  }
+  for (const [tubo, catalogo] of Object.entries(CATALOGO_DAS_SERIES)) {
+    if (Object.values(catalogo.reducaoPorPar ?? {}).includes(familyId)) return { categoria: 'reducao', tipo: TIPOS_TUBULACAO.find((t) => t.regras.tubo === tubo) };
   }
   for (const regras of Object.values(CONEXOES_POR_DOMINIO)) {
     const c = CHAVES.find((k) => regras[k] === familyId);

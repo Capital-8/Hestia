@@ -236,7 +236,7 @@ export class TuboTool extends ToolBase {
     // A ponta do trecho em curso nasce com o DN do painel. Sem ele a captura de porta compararia o diâmetro do tubo (DN, 20 mm)
     // com o `De` da caixa/dispositivo (25 mm para o DN 20) e recusaria a entrada mesmo com bitola nominal igual.
     const comDn = (l: typeof pontas.inicio): typeof pontas.inicio => ({ ...l, dnNominal: this.opc.dn });
-    const valor: ContextoTraco = { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) } };
+    const valor: ContextoTraco = { familia, pontas: { inicio: comDn(pontas.inicio), fim: comDn(pontas.fim) }, conexoesCorrugado: this.cfg.id !== 'eletroduto' };
     this.contextoCache = { projeto, chave, valor };
     return valor;
   }
@@ -362,7 +362,7 @@ export class TuboTool extends ToolBase {
   /** Tubo da mesma família sob `at`: qualquer cota se o tipo deriva; só na cota da ferramenta se não deriva (o bloqueio avisa o motivo). */
   private meioSob(at: Vec2, ctx: ContextoTraco, regras: RegrasConexao | null, tol: number): MeioDeTubo | null {
     const projeto = this.env.project();
-    const sem = tipoSemConexoes(ctx.familia.id) !== undefined;
+    const sem = tipoSemConexoes(ctx.familia.id) !== undefined && ctx.conexoesCorrugado !== true;
     if (!sem && !(regras && temConexoes(projeto, regras))) return null;
     const deriva = !sem && regras !== null && (regras.te !== '' || regras.juncao45 !== '');
     return meioDeTubo(projeto, ctx.familia.id, at, this.opc.z, tol, tol, deriva ? Infinity : tol, this.inicio?.alvo?.componentId);
@@ -498,7 +498,7 @@ export class TuboTool extends ToolBase {
       return direto();
     }
     const r = avaliarEncontro({ a: ext.a, b: ext.b, dn: ext.dn }, pt.alvo.ligacaoId === ext.idA ? 'a' : 'b', novo, ponta, regras, projeto.componentFamilies);
-    if (r.aviso) {
+    if (r.aviso && !r.direto) {
       avisos.push(r.codigo === 'angulo_sem_peca' && ponta === 'a' ? avisoComSugestao(r.aviso, regras, { xyz: [...novo.a], alvo: null }, { xyz: [...novo.b], alvo: null }) : r.aviso);
       // Catálogo sem a luva da bitola (o tipo existe no projeto, mas sem essa ligação): mantém o aviso histórico de que
       // os trechos ficam ligados direto, além do motivo do catálogo (que nomeia a peça e as bitolas vendidas).
@@ -508,7 +508,7 @@ export class TuboTool extends ToolBase {
     // Luva que o catálogo não tem na bitola: a fala já diz que os trechos ficam ligados direto, então a união é feita sem peça
     // (antes a união ficava sem NENHUMA ligação, com as duas pontas abertas).
     if (!r.conexao) {
-      if (r.motivoPeca?.peca === 'luva') return direto();
+      if (r.direto || r.motivoPeca?.peca === 'luva') return direto();
       return temConexoes(projeto, regras) ? undefined : direto();
     }
     // Luva: trechos em linha reta e do mesmo DN se ligam direto (o tubo é contínuo, não precisa de peça).
@@ -585,7 +585,7 @@ export class TuboTool extends ToolBase {
   /** Conta comum do traçado (Tubo rígido): a rota do trecho entre `a` e `b`, sem gravar. */
   private calcularTraco(ctx: ContextoTraco, a: PontoTubo, b: PontoTubo, avisos: string[]): Verificacao {
     const ent = this.entrada(ctx);
-    if (!tipoSemConexoes(ctx.familia.id) && ent.regras) {
+    if ((ctx.conexoesCorrugado === true || !tipoSemConexoes(ctx.familia.id)) && ent.regras) {
       const ptsCurva = pontosParedeCurva(
         ent.projeto,
         ent.levelId,
@@ -637,7 +637,7 @@ export class TuboTool extends ToolBase {
     const vertical = Math.abs(b.xyz[2] - a.xyz[2]) > 1e-3 && Math.hypot(b.xyz[0] - a.xyz[0], b.xyz[1] - a.xyz[1]) < 1e-3;
     if (vertical) {
       const regras = regrasDoDominio(ctx, this.env.project(), this.opc.dn);
-      if (!regras || tipoSemConexoes(ctx.familia.id) !== undefined) avisos.push(this.t('tl_3d_vertical_no_piece'));
+      if (!regras || (tipoSemConexoes(ctx.familia.id) !== undefined && ctx.conexoesCorrugado !== true)) avisos.push(this.t('tl_3d_vertical_no_piece'));
     }
     const { pts } = v;
     const dns = v.dns ?? pts.slice(1).map(() => this.opc.dn);

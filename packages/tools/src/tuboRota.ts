@@ -1,4 +1,4 @@
-import { avaliarDerivacao, avaliarEncontro, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { avaliarDerivacao, avaliarEncontro, familiasDeReducaoEspeciais, planejarCaminhoEmbutido, posicionarConexao, tipoDaFamiliaDeTubo, trechoDeTubo, trechoMinimoDe, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { familiaDaBiblioteca, newId, type Component, type Familia, type Project } from '@hestia/model';
 import type { ContextoTraco } from './tuboApoio.ts';
 import { extremosDoTubo, tuboSob, type PontoTubo } from './tuboGeometria.ts';
@@ -122,13 +122,13 @@ export function planoSemDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, av
   if ((saida || dirB || obliquo) && (e.respeitaEntradas || obliquo) && e.declividade === 0 && e.modo !== 'diagonal') {
     avisos.push('Sem caminho em 90° que respeite a direção das entradas: o trecho foi ligado direto e a rede pode acusar ligação incompatível.');
   }
-  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id);
+  return planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, e.ctx.familia.id, e.regras);
 }
 
 /** Famílias do projeto mais as da biblioteca que as regras citam (a conta de recuo vale antes de a conexão estar gravada). */
 export function familiasDasRegras(p: Project, regras: RegrasConexao): Record<string, Familia> {
   const fams: Record<string, Familia> = {};
-  for (const id of Object.values(regras)) {
+  for (const id of [...Object.values(regras), ...familiasDeReducaoEspeciais(regras.tubo)]) {
     const f = id !== '' ? (p.componentFamilies?.[id] ?? familiaDaBiblioteca(id)) : undefined;
     if (f) fams[id] = f;
   }
@@ -329,7 +329,7 @@ function verificarComDerivacao(e: EntradaRota, a: PontoTubo, b: PontoTubo, aviso
   const sobB = b.derivacao ? tuboSob(e.projeto, fam, b.xyz, 1e-6, 1e-6) : null;
   const fams = familiasDasRegras(e.projeto, regras);
   const planos: Array<{ plano: PlanoCadeia; reta: boolean }> = [];
-  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam);
+  const reta = planejarPrumada(a.xyz, b.xyz, e.modo, e.declividade, fam, e.regras);
   if (reta.bloqueio === null && reta.intermediarios.length === 0) planos.push({ plano: { pts: [a, b], dns: [e.dn] }, reta: true });
   if (e.declividade === 0) planos.push(...rotasEmEixos(e, a, b, sobA, sobB).map((plano) => ({ plano, reta: false })));
   let erroReta: Verificacao | null = null;

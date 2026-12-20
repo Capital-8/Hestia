@@ -158,11 +158,14 @@ function bitolaInvalida(tipo: TipoParaNo, dns: readonly number[]): string | unde
 /** Fecha a decisão: id de família vazio = peça que o tipo não tem; senão `ok` com os recuos (zerados sem `familias`). */
 function fecha(entrada: EntradaNo, tipo: TipoConexao, familiaId: string, direcoes: [number, number, number][], diametros: number[], angulo = anguloDaPeca(tipo)): SolucaoNo {
   if (familiaId === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
-  const conexao: ConexaoEncontro = { tipo, familiaId, direcoes, diametros };
-  const familia = entrada.familias?.[familiaId];
+  const catalogo = catalogoDaEntrada(entrada);
+  const par = `${Math.max(...diametros)}x${Math.min(...diametros)}`;
+  const idEfetivo = tipo === 'reducao' && catalogo?.reducaoPorPar?.[par] !== undefined ? (catalogo.reducaoPorPar[par] as string) : familiaId;
+  if (idEfetivo === '') return semSolucao('tipo_sem_peca', `Este tipo de tubulação não tem ${NOME_DO_TIPO[tipo]}: o trecho fica sem essa conexão.`);
+  const conexao: ConexaoEncontro = { tipo, familiaId: idEfetivo, direcoes, diametros };
+  const familia = entrada.familias?.[idEfetivo];
   const ponto = [0, 0, 0] as [number, number, number];
   const posicao = familia ? posicionarConexao(familia, ponto, conexao) : null;
-  const catalogo = catalogoDaEntrada(entrada);
   const catalogoResultado = catalogo ? avaliarPecaNoCatalogo(catalogo, tipo, diametros, angulo) : ({ status: 'ok' } as const);
   // Família de bitola composta (COD, sem DN) sem tipo para o par: não há peça dessa bitola no catálogo, então não se inventa nada.
   // O motivo do catálogo (quando ele também recusa o par) acompanha a solução para o painel e a conferência, sem trocar o texto histórico.

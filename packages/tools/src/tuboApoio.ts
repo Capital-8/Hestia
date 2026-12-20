@@ -1,5 +1,5 @@
 import type { Vec2 } from '@hestia/geom';
-import { comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
+import { comprimentoDoSegmento, dnNominalDaPorta, encaixarLigacoes, ligacoesDoComponenteNoMundo, regrasDeTracadoDoTuboParaDn, regrasDoTuboParaDn, resolverComponente, resolverFamiliaEmCache, type LigacaoNoMundo, type LigacaoResolvida, type PontoSegmento, type RegrasConexao } from '@hestia/engine';
 import { formatQuantity, isComponent, unitsOf, type Familia, type Id, type Project } from '@hestia/model';
 import type { PreviewItem } from './types.ts';
 
@@ -23,6 +23,11 @@ export interface PontasDoTubo {
 export interface ContextoTraco {
   familia: Familia;
   pontas: PontasDoTubo;
+  /**
+   * Traçado de Tubo (não Eletroduto): num tipo `semConexoes` com peças rígidas na biblioteca (corrugado, ficha 031), usa essas
+   * peças. A ferramenta Eletroduto continua no modo flexível, sem peças.
+   */
+  conexoesCorrugado?: boolean;
 }
 
 /** Família que é TUBO/eletroduto (mesmo quando o projeto de amostra não declara a categoria): tem corpo com papel `tubo`. */
@@ -50,14 +55,14 @@ export function podeEncaixeDnNaPorta(p: Project, componentId: Id): boolean {
 const REGRAS_DO_DOMINIO = new WeakMap<Project, Map<string, RegrasConexao | null>>();
 
 export function regrasDoDominio(ctx: ContextoTraco, p: Project, dn: number): RegrasConexao | null {
-  const chave = `${ctx.familia.id}|${ctx.pontas.inicio.dominio}|${dn}`;
+  const chave = `${ctx.familia.id}|${ctx.pontas.inicio.dominio}|${dn}|${ctx.conexoesCorrugado === true ? 'r' : 'f'}`;
   let porChave = REGRAS_DO_DOMINIO.get(p);
   if (!porChave) {
     porChave = new Map();
     REGRAS_DO_DOMINIO.set(p, porChave);
   }
   if (porChave.has(chave)) return porChave.get(chave) ?? null;
-  const regras = regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
+  const regras = ctx.conexoesCorrugado === true ? regrasDeTracadoDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p) : regrasDoTuboParaDn(ctx.familia.id, ctx.pontas.inicio.dominio, dn, p);
   porChave.set(chave, regras);
   return regras;
 }
@@ -93,7 +98,8 @@ export function dnNominalDaPonta(p: Project, l: LigacaoAberta): number {
 
 /** Pontas da família para o DN pedido (resolve com `L` de 1 m só para achar as posições); null se não tem duas ligações. */
 export function pontasDoTubo(familia: Familia, dn: number): PontasDoTubo | null {
-  const ligs = [...resolverFamiliaEmCache(familia, { valores: { DN: dn, L: 1000 } }).ligacoes ?? []].sort((a, b) => a.posicao[2] - b.posicao[2]);
+  const comp = resolverFamiliaEmCache(familia, { valores: familia.categoria === 'duto' ? { DN: dn, P: 1000 } : { DN: dn, L: 1000 } });
+  const ligs = [...comp.ligacoes ?? []].sort((a, b) => a.posicao[2] - b.posicao[2]);
   const inicio = ligs[0];
   const fim = ligs[ligs.length - 1];
   return ligs.length >= 2 && inicio && fim ? { inicio, fim } : null;

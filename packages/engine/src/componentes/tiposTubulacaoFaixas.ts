@@ -29,6 +29,19 @@ export function regrasDoTuboParaDn(tuboId: string, dominio: string, dn: number, 
 }
 
 /**
+ * Regras para o traçado com conexões na ferramenta Tubo (ficha 031): num tipo `semConexoes` (corrugado flexível), usa as regras
+ * rígidas da biblioteca quando existem; nos demais é o próprio `regrasDoTuboParaDn`.
+ */
+export function regrasDeTracadoDoTuboParaDn(tuboId: string, dominio: string, dn: number, p?: ProjetoLeve): RegrasConexao | null {
+  const tipo = tipoDaFamiliaDeTubo(tuboId, p);
+  if (!tipo?.semConexoes) return regrasDoTuboParaDn(tuboId, dominio, dn, p);
+  const base = tipo.regrasRigidas;
+  if (!base) return null;
+  const faixa = faixaDoDn(tipo.faixas, dn);
+  return faixa ? sobreporRegras(base, faixa.regras) : base;
+}
+
+/**
  * Declividade padrão (%, com sinal do traçado: negativa desce) do tipo para o DN `dn`, ou `null` se o tipo não declara.
  * Ordem: edição do projeto, nota de projeto do tipo (`declividadeNota`), valor fixo da tabela.
  */

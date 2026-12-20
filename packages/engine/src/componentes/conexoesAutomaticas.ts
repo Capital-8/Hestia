@@ -56,6 +56,8 @@ export interface TrechoEncontro {
 export interface ResultadoConexao {
   conexao: ConexaoEncontro | null;
   aviso: string | null;
+  /** Trechos colineares no mesmo DN num tipo sem luva: emendam direto (sem peça e sem bloquear a ligação). */
+  direto?: boolean;
   /** Só `angulo_sem_peca` (ângulo sem conexão no tipo): a interface acrescenta a sugestão de cota (ficha B9). */
   codigo?: 'angulo_sem_peca' | 'peca_fora_do_catalogo';
   /** Catálogo (ficha catálogo): motivo estruturado com a peça que faltou, quando a série não vende a conexão. */
@@ -81,7 +83,7 @@ function emResultado(s: SolucaoNo): ResultadoConexao {
       ...(s.motivoComposicao === undefined ? {} : { motivoComposicao: s.motivoComposicao }),
     };
   }
-  if (s.status === 'direto') return { conexao: null, aviso: `Este tipo de tubulação não tem ${NOME_DO_TIPO.luva}: o trecho fica sem essa conexão.` };
+  if (s.status === 'direto') return { conexao: null, aviso: `Este tipo de tubulação não tem ${NOME_DO_TIPO.luva}: o trecho fica sem essa conexão.`, direto: true };
   // `ajustada` (curva entre DN diferentes, com redução no tipo) é da troca de bitola; o desenho de trecho novo não insere a redução e mantém o aviso de sempre.
   if (s.status === 'ajustada') return { conexao: null, aviso: 'Curva entre bitolas diferentes: coloque uma redução num trecho reto antes da curva.' };
   return {

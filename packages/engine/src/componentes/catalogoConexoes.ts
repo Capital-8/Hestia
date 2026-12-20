@@ -30,6 +30,11 @@ export interface CatalogoDaSerie {
   /** Nome curto da série para os motivos. */
   serie: string;
   pecas: Partial<Record<PecaDoCatalogo, DefinicaoDaPeca>>;
+  /**
+   * Redução especial por par de bitolas (`maiorxmenor`, mm): família que substitui `regras.reducao` naquele par (ficha 031:
+   * a bucha longa 50x40 da linha de esgoto). Ausente = vale `regras.reducao`.
+   */
+  reducaoPorPar?: Readonly<Record<string, string>>;
 }
 
 /** Código estável do motivo de peça ausente. Nunca renomear: a interface e os testes dependem dele. */
@@ -75,6 +80,18 @@ const mesmo = (a: number, b: number): boolean => Math.abs(a - b) <= TOLERANCIA_D
 const dn = (...v: number[]): readonly number[] => v;
 const par = (...p: [number, number][]): readonly (readonly [number, number])[] => p;
 
+const CATALOGO_AGUA_FRIA_SOLDAVEL: CatalogoDaSerie = {
+  serie: 'água fria soldável',
+  pecas: {
+    luva: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+    curva90: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
+    curva45: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [45] },
+    te: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
+    reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 25], [60, 50], [75, 60], [110, 75]) },
+    tampao: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+  },
+};
+
 /** Chave: família do tubo (`regras.tubo`) → catálogo da série. */
 export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
   fam_pvc_esgoto_tubo_corte: {
@@ -85,26 +102,31 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
       curva45: { bitolas: dn(40, 50, 75, 100, 150, 200), angulos: [45] },
       te: { bitolas: dn(50, 75, 100, 150, 200), angulos: [90] },
       juncao45: { bitolas: dn(50, 75, 100, 150, 200), angulos: [45] },
-      reducao: { bitolas: null, pares: par([75, 50], [100, 50], [100, 75], [200, 150]) },
+      reducao: { bitolas: null, pares: par([50, 40], [75, 50], [100, 50], [100, 75], [200, 150]) },
       tampao: { bitolas: dn(40, 50, 75, 100, 150, 200) },
     },
+    // Redução 50 x 40 é a bucha longa da linha normal (bitola composta própria).
+    reducaoPorPar: { '50x40': 'fam_pvc_esgoto_bucha' },
   },
-  fam_pvc_soldavel_tubo_corte: {
-    serie: 'água fria soldável',
+  fam_pvc_soldavel_tubo_corte: CATALOGO_AGUA_FRIA_SOLDAVEL,
+  fam_pvc_soldavel_tubo: CATALOGO_AGUA_FRIA_SOLDAVEL,
+  fam_tubo_agua_fria: {
+    serie: 'água fria PVC soldável',
     pecas: {
       luva: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
       curva90: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
       curva45: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [45] },
       te: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110), angulos: [90] },
-      reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 25], [60, 50], [75, 60], [110, 75]) },
-      tampao: { bitolas: dn(20, 25, 32, 40, 50, 60, 75, 85, 110) },
+      reducao: { bitolas: null, pares: par([25, 20], [32, 25], [40, 32], [50, 40], [75, 50], [110, 75]) },
     },
   },
   fam_eletrica_tubo_corte: {
     serie: 'eletroduto rígido',
     pecas: {
       curva90: { bitolas: dn(20, 25, 32), angulos: [90] },
+      te: { bitolas: dn(20, 25, 32), angulos: [90] },
       luva: { bitolas: dn(20, 25) },
+      reducao: { bitolas: null, pares: par([25, 20], [32, 20], [32, 25]) },
     },
   },
   fam_tubo_vent: {
@@ -173,6 +195,11 @@ export const CATALOGO_DAS_SERIES: Readonly<Record<string, CatalogoDaSerie>> = {
 /** Catálogo da série do tubo `tuboId` (família do trecho); `undefined` = não restringe. */
 export function catalogoDaSerie(tuboId: string | undefined): CatalogoDaSerie | undefined {
   return tuboId === undefined ? undefined : CATALOGO_DAS_SERIES[tuboId];
+}
+
+/** Famílias de redução especiais da série do tubo (por par de bitolas); vazio se não há. */
+export function familiasDeReducaoEspeciais(tuboId: string | undefined): readonly string[] {
+  return Object.values(catalogoDaSerie(tuboId)?.reducaoPorPar ?? {});
 }
 
 /** Nome da peça com o DN (e o ramal, no tê/junção; e o par, na redução), para os avisos do motor. */
