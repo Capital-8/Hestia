@@ -122,11 +122,16 @@ export function parametroDriverExterno(): Parametro {
  * do catálogo do DN (catálogo, ficha C8a); `lados` acrescenta entradas de eletroduto laterais na altura `hInst + A / 2` (planta: o eletroduto
  * chega de lado, não só pelo fundo).
  */
-export function ligacoesLuminaria(forca: { posicao: Ponto3; direcao: Ponto3 }, eletroduto: { posicao: Ponto3; direcao: Ponto3 }, lados: readonly LadoEntrada[] = []): Ligacao[] {
+export function ligacoesLuminaria(
+  forca: { posicao: Ponto3; direcao: Ponto3 },
+  eletroduto: { posicao: Ponto3; direcao: Ponto3 },
+  lados: readonly LadoEntrada[] = [],
+  yCentro = 'P / 2',
+): Ligacao[] {
   return [
     ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', forca.posicao, forca.direcao, { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
     ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', eletroduto.posicao, eletroduto.direcao, { diametro: diametroEntradaEletroduto() }),
-    ...entradasDeEletroduto(lados, 'hInst + A / 2', 'hInst', 'hInst + A'),
+    ...entradasDeEletroduto(lados, 'hInst + A / 2', 'hInst', 'hInst + A', yCentro),
   ];
 }
 
@@ -333,15 +338,24 @@ export function simboloTeto(): Simbolo2D {
   return simboloLuminariaTetoEsquematico();
 }
 
-/** Símbolo de planta de parede (arandela): barra na parede, haste e luminária com raios para o ambiente. */
+/**
+ * Símbolo de planta de parede (arandela): face da parede em y = 0, barra de encosto, haste e luminária com raios para o
+ * ambiente (y < 0, lado da sala), na mesma convenção da hospedagem de parede e do corpo 3D.
+ */
 export function simboloParede(): Simbolo2D {
-  const cy = 'P - 90';
+  const cx = 'L / 2';
+  const cy = '0 - P * 0.55';
+  const r = 'min(L, P) * 0.22';
+  const r0 = 'min(L, P) * 0.30';
+  const r1 = 'min(L, P) * 0.44';
+  const meiaBarra = 'min(40, L * 0.35)';
+  const xBarra = 'min(L, P) * 0.12';
   const primitivos: Primitivo2D[] = [
-    { tipo: 'linha', de: ['L / 2 - 40', 'P'], ate: ['L / 2 + 40', 'P'] },
-    { tipo: 'linha', de: ['L / 2', 'P'], ate: ['L / 2', 'P - 40'] },
-    { tipo: 'circulo', centro: ['L / 2', cy], raio: '50' },
-    { tipo: 'linha', de: ['L / 2 - 35', `${cy} - 35`], ate: ['L / 2 + 35', `${cy} + 35`] },
-    { tipo: 'linha', de: ['L / 2 - 35', `${cy} + 35`], ate: ['L / 2 + 35', `${cy} - 35`] },
+    { tipo: 'linha', de: [`${cx} - ${meiaBarra}`, '0'], ate: [`${cx} + ${meiaBarra}`, '0'] },
+    { tipo: 'linha', de: [cx, '0'], ate: [cx, '0 - P * 0.30'] },
+    { tipo: 'circulo', centro: [cx, cy], raio: r },
+    { tipo: 'linha', de: [`${cx} - ${xBarra}`, `${cy} - ${xBarra}`], ate: [`${cx} + ${xBarra}`, `${cy} + ${xBarra}`] },
+    { tipo: 'linha', de: [`${cx} - ${xBarra}`, `${cy} + ${xBarra}`], ate: [`${cx} + ${xBarra}`, `${cy} - ${xBarra}`] },
   ];
   for (let k = -2; k <= 2; k++) {
     const a = -Math.PI / 2 + (k * Math.PI) / 5;
@@ -349,8 +363,8 @@ export function simboloParede(): Simbolo2D {
     const s = Math.sin(a).toFixed(4); // units-ok: expressão geométrica paramétrica
     primitivos.push({
       tipo: 'linha',
-      de: [`L / 2 + 60 * ${c}`, `${cy} + 60 * ${s}`],
-      ate: [`L / 2 + 88 * ${c}`, `${cy} + 88 * ${s}`],
+      de: [`${cx} + (${r0}) * ${c}`, `(${cy}) + (${r0}) * ${s}`],
+      ate: [`${cx} + (${r1}) * ${c}`, `(${cy}) + (${r1}) * ${s}`],
     });
   }
   return {

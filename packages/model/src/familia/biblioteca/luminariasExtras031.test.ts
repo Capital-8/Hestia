@@ -279,8 +279,8 @@ describe('luminárias extras: ligações nas posições reais', () => {
     expect(pos('fam_luminaria_calha_t8', 't8_1x1200', 'forca')).toEqual([600, 60, 70]);
     expect(pos('fam_luminaria_calha_t8', 't8_1x1200', 'eletroduto')).toEqual([0, 60, 35]);
     expect(pos('fam_luminaria_calha_t8', 't8_1x1200', 'eletroduto_dir')).toEqual([1200, 60, 35]);
-    expect(pos('fam_luminaria_refletor_led_externo', 'ref100', 'forca')).toEqual([140, 150, 2130]);
-    expect(pos('fam_luminaria_arandela_externa', 'padrao', 'forca')).toEqual([130, 110, 2100]);
+    expect(pos('fam_luminaria_refletor_led_externo', 'ref100', 'forca')).toEqual([140, 0, 2130]);
+    expect(pos('fam_luminaria_arandela_externa', 'padrao', 'forca')).toEqual([130, 0, 2100]);
     expect(pos('fam_luminaria_poste_jardim', 'poste2000', 'forca')).toEqual([77, 110, 0]);
     expect(pos('fam_luminaria_balizador_piso', 'redondo', 'eletroduto')).toEqual([104, 80, 0]);
     expect(pos('fam_luminaria_trilho_eletrificado', 'trilho1000', 'forca')).toEqual([0, 18, 10]);

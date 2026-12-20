@@ -34,12 +34,12 @@ export function simboloCaixaPassagemEntrada031(): Simbolo2D {
   ]);
 }
 
-/** Disjuntor de entrada: bloco retangular com alavanca diagonal. */
+/** Disjuntor de entrada (sobrepor): face da parede em y = 0 e bloco na sala (y = −P..0), com alavanca diagonal. */
 export function simboloDisjuntorEntrada031(): Simbolo2D {
   return simboloPlanta('Disjuntor de entrada (planta)', [
-    { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', 'P'], ['0', 'P']], borda: true },
-    { tipo: 'linha', de: ['L * 0.25', 'P * 0.78'], ate: ['L * 0.75', 'P * 0.22'] },
-    { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: '"D"', altura: 'min(L, P) * 0.35' },
+    { tipo: 'mascara', pontos: [['0', '0'], ['L', '0'], ['L', '0 - P'], ['0', '0 - P']], borda: true },
+    { tipo: 'linha', de: ['L * 0.25', '0 - P * 0.78'], ate: ['L * 0.75', '0 - P * 0.22'] },
+    { tipo: 'texto', posicao: ['L / 2', '0 - P / 2'], texto: '"D"', altura: 'min(L, P) * 0.35' },
   ]);
 }
 

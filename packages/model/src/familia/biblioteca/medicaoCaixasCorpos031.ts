@@ -3,8 +3,8 @@ import type { Corpo, FormaCorpo, PapelCorpo, Ponto3 } from '../tiposCorpo.ts';
 /*
  * Corpos paramétricos das caixas e do disjuntor de entrada de energia (ficha elet-medicao). Eixos locais: X largura (L),
  * Y profundidade (P), Z altura (A). Na caixa de medição a face frontal fica em `yFront` (0 no embutir e −P no sobrepor),
- * derivado de `montagem`; o corpo cresce para +Y a partir dela. Nas demais peças de parede a frente fica em y = 0 e o
- * corpo cresce para +Y. Materiais vêm dos apelidos da biblioteca única do projeto. Medidas típicas (conferir).
+ * derivado de `montagem`; o corpo cresce para +Y a partir dela. Nas demais peças de parede de sobrepor a face da parede fica em
+ * y = 0 e o corpo ocupa a sala (y = −P..0). Materiais vêm dos apelidos da biblioteca única do projeto. Medidas típicas (conferir).
  */
 
 const GALV = 'mat_aco_galvanizado';
@@ -87,10 +87,10 @@ export function corposCaixaPassagemEntrada031(): Corpo[] {
 /** Disjuntor de entrada: corpo branco, moldura frontal, alavanca, bornes de latão e contatos no topo e na base. */
 export function corposDisjuntorEntrada031(): Corpo[] {
   return [
-    anelFace('frente', 'Moldura frontal do disjuntor', 'tampa', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', '5', '6', ELE, FACE),
-    placa('corpo', 'Corpo do disjuntor', 'corpo', 'L / 2', '6', 'hInst + A / 2', 'L', 'A', 'P - 6', ELE, '3'),
-    placa('alavanca', 'Alavanca do disjuntor', 'generico', 'L / 2', '0', 'hInst + A * 0.58', 'L * 0.35', 'A * 0.22', '8', PRETO, '3'),
-    placa('bornes', 'Borne de ligação', 'generico', 'L / 2', '0', 'hInst + (i == 1 ? A * 0.88 : A * 0.12)', 'L * 0.28', 'A * 0.08', '3', LAT, '2', FACE, { repetir: '2' }),
+    anelFace('frente', 'Moldura frontal do disjuntor', 'tampa', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', '5', '6', ELE, FACE),
+    placa('corpo', 'Corpo do disjuntor', 'corpo', 'L / 2', '6 - P', 'hInst + A / 2', 'L', 'A', 'P - 6', ELE, '3'),
+    placa('alavanca', 'Alavanca do disjuntor', 'generico', 'L / 2', '0 - P', 'hInst + A * 0.58', 'L * 0.35', 'A * 0.22', '8', PRETO, '3'),
+    placa('bornes', 'Borne de ligação', 'generico', 'L / 2', '0 - P', 'hInst + (i == 1 ? A * 0.88 : A * 0.12)', 'L * 0.28', 'A * 0.08', '3', LAT, '2', FACE, { repetir: '2' }),
   ];
 }
 

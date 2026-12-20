@@ -9,8 +9,9 @@ import { comprimento } from './novosApoio.ts';
 
 /*
  * Apoio das peças elétricas que nasceram dos desenhos legados do conjunto padrão: dispositivos de parede, piso e teto,
- * luminárias de parede/teto e caixas. Eixos locais: X = largura (L), Y = profundidade (P) com a frente em y = 0 e o
- * fundo na parede em y = P, Z = altura (A). Medidas em mm; valores típicos de mercado (conferir).
+ * luminárias de parede/teto e caixas. Eixos locais: X = largura (L), Y = profundidade (P), Z = altura (A). Nas peças de
+ * parede que ocupam o ambiente a face da parede fica em y = 0 e o corpo em y = −P..0; nas placas com caixa traseira
+ * embutida a frente fica em y < 0 e a caixa entra na parede até y = P. Medidas em mm; valores típicos de mercado (conferir).
  */
 
 export const MATERIAL_ELETRICO_PADRAO = 'mat_eletro';
@@ -169,6 +170,18 @@ export function ligacoesParede(): Ligacao[] {
   ];
 }
 
+/**
+ * Ligações de peça de parede que ocupa o ambiente (corpo em y = −P..0, face da parede em y = 0): força e eletroduto saem do
+ * fundo em y = 0 para +Y (para dentro da parede) e as entradas laterais, de topo e de base ficam no meio da profundidade.
+ */
+export function ligacoesParedeSala(): Ligacao[] {
+  return [
+    ligacaoEletrica('forca', 'Ponto de força', 'eletrica_forca', ['L / 2', '0', 'hInst + A / 2'], ['0', '1', '0'], { propriedades: { potencia: 'potencia', tensao: 'tensao' } }),
+    ligacaoEletrica('eletroduto', 'Eletroduto de alimentação', 'eletroduto', ['L / 2', '0', 'hInst'], ['0', '1', '0'], { diametro: diametroEntradaEletroduto() }),
+    ...entradasDeEletroduto(['esq', 'dir', 'topo', 'base'], 'hInst + A / 2', 'hInst', 'hInst + A', '-P / 2'),
+  ];
+}
+
 /** Ligações de dispositivo de piso: força no topo, eletroduto pela base e entradas laterais/frente. */
 export function ligacoesPiso(): Ligacao[] {
   return [
@@ -224,6 +237,22 @@ export function simboloCircular(texto: string): Simbolo2D {
   return simboloPlanta([
     { tipo: 'circulo', centro: ['L / 2', 'P / 2'], raio: 'min(L, P) * 0.35' },
     { tipo: 'texto', posicao: ['L / 2', 'P / 2'], texto: `"${texto}"`, altura: 'min(L, P) * 0.3' },
+  ]);
+}
+
+/** Símbolo de planta retangular para peça de parede do lado da sala (retângulo L × P em y = −P..0). */
+export function simboloRetangularParede(texto: string): Simbolo2D {
+  return simboloPlanta([
+    { tipo: 'polilinha', pontos: [['0', '0'], ['L', '0'], ['L', '0 - P'], ['0', '0 - P']], fechada: true },
+    { tipo: 'texto', posicao: ['L / 2', '0 - P / 2'], texto: `"${texto}"`, altura: 'min(L, P) * 0.3' },
+  ]);
+}
+
+/** Símbolo de planta circular para peça de parede do lado da sala (centro em y = −P / 2). */
+export function simboloCircularParede(texto: string): Simbolo2D {
+  return simboloPlanta([
+    { tipo: 'circulo', centro: ['L / 2', '0 - P / 2'], raio: 'min(L, P) * 0.35' },
+    { tipo: 'texto', posicao: ['L / 2', '0 - P / 2'], texto: `"${texto}"`, altura: 'min(L, P) * 0.3' },
   ]);
 }
 
@@ -326,8 +355,8 @@ export function tiposLuminariaNova(valores: Record<string, number>): Tipo[] {
   return [20, 25].map((dn) => ({ id: `dn${dn}`, nome: `DN ${dn}`, valores: { DN: dn, ...valores } }));
 }
 
-/** Ligações de luminária de parede: força e eletroduto pelo fundo e entradas laterais, topo e base. */
-export const ligacoesLuminariaParede = ligacoesParede;
+/** Ligações de luminária de parede do lado da sala: força e eletroduto pelo fundo e entradas laterais, topo e base. */
+export const ligacoesLuminariaParede = ligacoesParedeSala;
 
 export { tiposDn };
 

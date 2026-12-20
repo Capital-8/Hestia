@@ -6,6 +6,7 @@ import { diametroEntradaEletroduto, entradasDeEletroduto } from './eletricaEntra
 import { corposInterruptorRealista, corposTomadaRealista } from './mepCorposEletrica.ts';
 import { parametroLed } from './pecasEletricasPlacas.ts';
 import { simboloInterruptorEsquematico, simboloTomadaEsquematico } from './mepSimbolosEletrica.ts';
+import { ALTURAS_PADRAO_ELETRICA } from './alturasPadraoEletrica.ts';
 import { comprimento } from './novosApoio.ts';
 
 /*
@@ -14,8 +15,8 @@ import { comprimento } from './novosApoio.ts';
  * fundo (y = P). O símbolo 2D de planta substitui a projeção automática (`substituiGeometria`). CONFERIR: símbolo e potência.
  */
 
-const HINST_TOMADA = comprimento('hInst', 'Altura de instalação (piso → fundo)', 300, 0, 2000, 10);
-const HINST_INTERRUPTOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', 1300, 0, 2000, 10);
+const HINST_TOMADA = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.baixa, 0, 2000, 10);
+const HINST_INTERRUPTOR = comprimento('hInst', 'Altura de instalação (piso → fundo)', ALTURAS_PADRAO_ELETRICA.interruptor, 0, 2000, 10);
 
 /** Ligações do dispositivo: ponto de força (a meia altura) e eletroduto do fundo (na base), ambos saindo para +Y, mais as entradas
  * laterais, de topo e de base (ficha C8a). O diâmetro das entradas de eletroduto é o do eletroduto do DN (catálogo).
@@ -42,22 +43,22 @@ export const FAMILIA_TOMADA_2P_T: Familia = familiaEletrica({
   corpos: corposTomadaRealista(false, true),
   ligacoes: ligacoesDispositivo(),
   ifc: { classe: 'IFCOUTLET' },
-  tipos: tiposDn([20, 25], () => ({ L: 80, A: 125, P: 50, hInst: 300 })),
+  tipos: tiposDn([20, 25], () => ({ L: 80, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa })),
   tipoPadrao: 'dn20',
   simbolos: [SIMBOLO_TOMADA],
 });
 
 const TIPOS_INTERRUPTOR: Tipo[] = [
-  { id: 'simples', nome: 'Interruptor 1 tecla 80 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: 1300 } },
-  { id: 'duplo', nome: 'Interruptor 2 teclas 100 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 100, A: 80, P: 50, hInst: 1300 } },
-  { id: 'triplo', nome: 'Interruptor 3 teclas 120 × 50 × 80 (1,30 m)', valores: { DN: 20, L: 120, A: 80, P: 50, hInst: 1300 } },
+  { id: 'simples', nome: 'Interruptor 1 tecla 80 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 80, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } },
+  { id: 'duplo', nome: 'Interruptor 2 teclas 100 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 100, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } },
+  { id: 'triplo', nome: 'Interruptor 3 teclas 120 × 50 × 80 (1,10 m)', valores: { DN: 20, L: 120, A: 80, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.interruptor } },
 ];
 
 export const FAMILIA_INTERRUPTOR_SIMPLES: Familia = familiaEletrica({
   id: 'fam_interruptor_simples',
   nome: 'Interruptor simples',
   categoria: 'dispositivo_eletrico',
-  descricao: 'Interruptor de parede (1, 2 ou 3 teclas nos tipos simples, duplo e triplo) em placa branca fosca com cantos arredondados e chanfro, teclas separadas por fenda e levemente inclinadas, caixa traseira embutida e altura de instalação hInst (1,30 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. O módulo fica vermelho em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
+  descricao: 'Interruptor de parede (1, 2 ou 3 teclas nos tipos simples, duplo e triplo) em placa branca fosca com cantos arredondados e chanfro, teclas separadas por fenda e levemente inclinadas, caixa traseira embutida e altura de instalação hInst (1,10 m padrão). Símbolo de planta com S. Ponto de força e eletroduto saem do fundo. O módulo fica vermelho em 220 V e aceita LED laranja opcional. CONFERIR dimensões e potência.',
   hospedagem: 'parede',
   parametros: [parametroDnEletrico([20, 25], 20), deEletrico(), dimensao('L', 'Largura', 80), dimensao('A', 'Altura', 80), dimensao('P', 'Profundidade', 50), HINST_INTERRUPTOR, parametroPotencia(0), parametroTensao(), parametroLed()],
   corpos: corposInterruptorRealista(true),

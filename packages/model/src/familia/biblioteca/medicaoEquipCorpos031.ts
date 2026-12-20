@@ -3,7 +3,7 @@ import type { Corpo, FormaCorpo, PapelCorpo, Ponto3 } from '../tiposCorpo.ts';
 /*
  * Corpos paramétricos do medidor eletrônico, do quadro geral de baixa tensão, da haste de aterramento e do eletroduto de
  * entrada (pontalete, curva e ponteira), ficha elet-medicao. Eixos locais: X largura (L), Y profundidade (P), Z altura (A).
- * Peças de parede: frente em y = 0 e corpo para +Y; peças verticais: eixo Z. Materiais da biblioteca única do projeto.
+ * Peças de parede de sobrepor: face da parede em y = 0 e corpo na sala (y = −P..0); peças verticais: eixo Z. Materiais da biblioteca única do projeto.
  */
 
 const MED = 'mat_cinza_medidor';
@@ -40,12 +40,12 @@ function cilindro(id: string, nome: string, papel: PapelCorpo, x: string, y: str
 /** Medidor eletrônico de parede: corpo cinza claro, moldura frontal, mostrador LCD opaco, base de bornes e selo. */
 export function corposMedidorEletronico031(): Corpo[] {
   return [
-    anelFace('moldura', 'Moldura frontal do medidor', 'tampa', 'L / 2', '0', 'hInst + A / 2', 'L', 'A', '12', '4', MED),
-    placa('corpo', 'Corpo do medidor eletrônico', 'corpo', 'L / 2', '4', 'hInst + A / 2', 'L', 'A', 'P - 4', MED, '10'),
-    placa('lcd', 'Mostrador LCD', 'visor', 'L / 2', '1', 'hInst + A * 0.68', 'L * 0.62', 'A * 0.30', '2', LCD, '4'),
-    placa('baseBornes', 'Base de bornes do medidor', 'generico', 'L / 2', '1', 'hInst + A * 0.16', 'L - 34', 'A * 0.20', '4', PRETO, '3'),
-    placa('bornes', 'Borne do medidor', 'generico', 'L / 2 + (i - 2.5) * L * 0.17', '0', 'hInst + A * 0.16', 'L * 0.09', 'A * 0.07', '3', LAT, '2', { repetir: '4' }),
-    cilindro('selo', 'Selo do medidor', 'generico', 'L - 8', '0', 'hInst + A * 0.16', '10', '3', CROM, FACE, '10'),
+    anelFace('moldura', 'Moldura frontal do medidor', 'tampa', 'L / 2', '0 - P', 'hInst + A / 2', 'L', 'A', '12', '4', MED),
+    placa('corpo', 'Corpo do medidor eletrônico', 'corpo', 'L / 2', '4 - P', 'hInst + A / 2', 'L', 'A', 'P - 4', MED, '10'),
+    placa('lcd', 'Mostrador LCD', 'visor', 'L / 2', '1 - P', 'hInst + A * 0.68', 'L * 0.62', 'A * 0.30', '2', LCD, '4'),
+    placa('baseBornes', 'Base de bornes do medidor', 'generico', 'L / 2', '1 - P', 'hInst + A * 0.16', 'L - 34', 'A * 0.20', '4', PRETO, '3'),
+    placa('bornes', 'Borne do medidor', 'generico', 'L / 2 + (i - 2.5) * L * 0.17', '0 - P', 'hInst + A * 0.16', 'L * 0.09', 'A * 0.07', '3', LAT, '2', { repetir: '4' }),
+    cilindro('selo', 'Selo do medidor', 'generico', 'L - 8', '0 - P', 'hInst + A * 0.16', '10', '3', CROM, FACE, '10'),
   ];
 }
 
@@ -53,18 +53,18 @@ export function corposMedidorEletronico031(): Corpo[] {
 export function corposQuadroGeralQGBT031(): Corpo[] {
   const zc = 'hInst + A / 2';
   return [
-    anelFace('caixaParede', 'Parede da caixa do quadro geral', 'corpo', 'L / 2', 'e', zc, 'L', 'A', 'e', 'P - 2 * e', CINZA),
-    placa('fundo', 'Fundo do quadro geral', 'corpo', 'L / 2', 'P - e', zc, 'L', 'A', 'e', CINZA, '8'),
-    anelFace('moldura', 'Moldura frontal do quadro geral', 'tampa', 'L / 2', '0', zc, 'L', 'A', '16', 'e', CINZA),
-    placa('visor', 'Visor da porta do quadro geral', 'visor', 'L / 2', '1', zc, 'L - 40', 'A - 40', '2', VIDRO, '8'),
-    placa('fecho', 'Fecho da porta do quadro geral', 'generico', 'L - 28', '0', zc, '16', '70', '10', PRETO, '4'),
-    cilindro('dobradica', 'Dobradiça do quadro geral', 'generico', '6', '0', 'hInst + (i == 1 ? A * 0.22 : A * 0.78)', '10', '12', CROM, FACE, '10', { repetir: '2' }),
-    placa('barramentoFase', 'Barramento de fase', 'perfil', 'L / 2', 'P * 0.42', 'hInst + A * (0.68 - (i - 1) * 0.14)', 'L * 0.62', '12', '8', COBRE, '2', { repetir: '3' }),
-    placa('barramentoNeutro', 'Barramento de neutro e terra', 'perfil', 'L / 2', 'P * 0.58', 'hInst + A * (0.16 + (i - 1) * 0.07)', 'L * 0.5', '10', '8', LAT, '2', { repetir: '2' }),
-    placa('disjuntorGeral', 'Disjuntor geral', 'corpo', '80 + (i - 0.5) * passoDisj', 'P * 0.18', 'hInst + A * 0.34', 'larguraDisj', 'A * 0.16', 'P * 0.18', CINZA, '4', { repetir: 'qtdDisjuntores' }),
-    placa('alavancaDisjuntor', 'Alavanca do disjuntor geral', 'generico', '80 + (i - 0.5) * passoDisj', 'P * 0.18 - 4', 'hInst + A * 0.34', 'larguraDisj * 0.5', 'A * 0.04', '4', PRETO, '2', { repetir: 'qtdDisjuntores' }),
-    cilindro('nocauteTopo', 'Knockout superior do quadro geral em relevo', 'generico', 'i == 1 ? L * 0.3 : L * 0.7', 'P / 2', 'hInst + A - 1', '32', '3', CINZA, undefined, '12', { repetir: '2' }),
-    cilindro('nocauteBase', 'Knockout inferior do quadro geral em relevo', 'generico', 'i == 1 ? L * 0.3 : L * 0.7', 'P / 2', 'hInst', '32', '3', CINZA, undefined, '12', { repetir: '2' }),
+    anelFace('caixaParede', 'Parede da caixa do quadro geral', 'corpo', 'L / 2', 'e - P', zc, 'L', 'A', 'e', 'P - 2 * e', CINZA),
+    placa('fundo', 'Fundo do quadro geral', 'corpo', 'L / 2', '0 - e', zc, 'L', 'A', 'e', CINZA, '8'),
+    anelFace('moldura', 'Moldura frontal do quadro geral', 'tampa', 'L / 2', '0 - P', zc, 'L', 'A', '16', 'e', CINZA),
+    placa('visor', 'Visor da porta do quadro geral', 'visor', 'L / 2', '1 - P', zc, 'L - 40', 'A - 40', '2', VIDRO, '8'),
+    placa('fecho', 'Fecho da porta do quadro geral', 'generico', 'L - 28', '0 - P', zc, '16', '70', '10', PRETO, '4'),
+    cilindro('dobradica', 'Dobradiça do quadro geral', 'generico', '6', '0 - P', 'hInst + (i == 1 ? A * 0.22 : A * 0.78)', '10', '12', CROM, FACE, '10', { repetir: '2' }),
+    placa('barramentoFase', 'Barramento de fase', 'perfil', 'L / 2', 'P * 0.42 - P', 'hInst + A * (0.68 - (i - 1) * 0.14)', 'L * 0.62', '12', '8', COBRE, '2', { repetir: '3' }),
+    placa('barramentoNeutro', 'Barramento de neutro e terra', 'perfil', 'L / 2', 'P * 0.58 - P', 'hInst + A * (0.16 + (i - 1) * 0.07)', 'L * 0.5', '10', '8', LAT, '2', { repetir: '2' }),
+    placa('disjuntorGeral', 'Disjuntor geral', 'corpo', '80 + (i - 0.5) * passoDisj', 'P * 0.18 - P', 'hInst + A * 0.34', 'larguraDisj', 'A * 0.16', 'P * 0.18', CINZA, '4', { repetir: 'qtdDisjuntores' }),
+    placa('alavancaDisjuntor', 'Alavanca do disjuntor geral', 'generico', '80 + (i - 0.5) * passoDisj', 'P * 0.18 - 4 - P', 'hInst + A * 0.34', 'larguraDisj * 0.5', 'A * 0.04', '4', PRETO, '2', { repetir: 'qtdDisjuntores' }),
+    cilindro('nocauteTopo', 'Knockout superior do quadro geral em relevo', 'generico', 'i == 1 ? L * 0.3 : L * 0.7', '0 - P / 2', 'hInst + A - 1', '32', '3', CINZA, undefined, '12', { repetir: '2' }),
+    cilindro('nocauteBase', 'Knockout inferior do quadro geral em relevo', 'generico', 'i == 1 ? L * 0.3 : L * 0.7', '0 - P / 2', 'hInst', '32', '3', CINZA, undefined, '12', { repetir: '2' }),
   ];
 }
 

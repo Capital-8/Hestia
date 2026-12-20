@@ -210,10 +210,10 @@ describe('entrada de energia e medição: ligações nos pontos reais (valores l
   it('disjuntor de entrada: topo e base para eletroduto e cabo', () => {
     const f = familia('fam_disjuntor_entrada');
     const env = ambiente(f, 'bi');
-    expect(ligacaoEm(f, env, 'eletroduto_topo')).toMatchObject({ pos: [18, 35, 1183], dir: [0, 0, 1] });
-    expect(ligacaoEm(f, env, 'eletroduto_base')).toMatchObject({ pos: [18, 35, 1100], dir: [0, 0, -1] });
-    expect(ligacaoEm(f, env, 'cabo_entrada')).toMatchObject({ pos: [18, 35, 1183], dir: [0, 0, 1], dominio: 'eletrica_forca' });
-    expect(ligacaoEm(f, env, 'cabo_saida')).toMatchObject({ pos: [18, 35, 1100], dir: [0, 0, -1], dominio: 'eletrica_forca' });
+    expect(ligacaoEm(f, env, 'eletroduto_topo')).toMatchObject({ pos: [18, -35, 1183], dir: [0, 0, 1] });
+    expect(ligacaoEm(f, env, 'eletroduto_base')).toMatchObject({ pos: [18, -35, 1100], dir: [0, 0, -1] });
+    expect(ligacaoEm(f, env, 'cabo_entrada')).toMatchObject({ pos: [18, -35, 1183], dir: [0, 0, 1], dominio: 'eletrica_forca' });
+    expect(ligacaoEm(f, env, 'cabo_saida')).toMatchObject({ pos: [18, -35, 1100], dir: [0, 0, -1], dominio: 'eletrica_forca' });
   });
 
   it('haste de aterramento: cabo e eletroduto no conector do topo; haste vertical de 2,4 m', () => {
@@ -248,25 +248,25 @@ describe('entrada de energia e medição: ligações nos pontos reais (valores l
   it('medidor eletrônico e QGBT: ligações antigas mantidas e posicionadas nas faces reais', () => {
     const med = familia('fam_medidor');
     const em = ambiente(med, 'dn20');
-    expect(ligacaoEm(med, em, 'forca')).toMatchObject({ pos: [82.5, 60, 1400], dir: [0, 0, -1], dominio: 'eletrica_forca' });
-    expect(ligacaoEm(med, em, 'eletroduto').pos).toEqual([49.5, 40, 1400]);
-    expect(ligacaoEm(med, em, 'eletroduto_esq')).toMatchObject({ pos: [0, 40, 1515], dir: [-1, 0, 0] });
-    expect(ligacaoEm(med, em, 'eletroduto_dir')).toMatchObject({ pos: [165, 40, 1515], dir: [1, 0, 0] });
-    expect(ligacaoEm(med, em, 'eletroduto_topo')).toMatchObject({ pos: [82.5, 40, 1630], dir: [0, 0, 1] });
+    expect(ligacaoEm(med, em, 'forca')).toMatchObject({ pos: [82.5, -20, 1400], dir: [0, 0, -1], dominio: 'eletrica_forca' });
+    expect(ligacaoEm(med, em, 'eletroduto').pos).toEqual([49.5, -40, 1400]);
+    expect(ligacaoEm(med, em, 'eletroduto_esq')).toMatchObject({ pos: [0, -40, 1515], dir: [-1, 0, 0] });
+    expect(ligacaoEm(med, em, 'eletroduto_dir')).toMatchObject({ pos: [165, -40, 1515], dir: [1, 0, 0] });
+    expect(ligacaoEm(med, em, 'eletroduto_topo')).toMatchObject({ pos: [82.5, -40, 1630], dir: [0, 0, 1] });
     const baseMed = ligacaoEm(med, em, 'eletroduto_base');
     expect(baseMed.pos[0]).toBeCloseTo(115.5, 6);
-    expect(baseMed.pos[1]).toBe(40);
+    expect(baseMed.pos[1]).toBe(-40);
     expect(baseMed.pos[2]).toBe(1400);
     expect(baseMed.dir).toEqual([0, 0, -1]);
 
     const qg = familia('fam_quadro_geral');
     const eq = ambiente(qg, 'dn20');
-    expect(ligacaoEm(qg, eq, 'forca')).toMatchObject({ pos: [300, 160, 1600], dir: [0, 1, 0], dominio: 'eletrica_forca' });
-    expect(ligacaoEm(qg, eq, 'eletroduto')).toMatchObject({ pos: [300, 160, 1200], dir: [0, 1, 0] });
-    expect(ligacaoEm(qg, eq, 'eletroduto_esq')).toMatchObject({ pos: [0, 80, 1600], dir: [-1, 0, 0] });
-    expect(ligacaoEm(qg, eq, 'eletroduto_dir')).toMatchObject({ pos: [600, 80, 1600], dir: [1, 0, 0] });
-    expect(ligacaoEm(qg, eq, 'eletroduto_topo')).toMatchObject({ pos: [300, 80, 2000], dir: [0, 0, 1] });
-    expect(ligacaoEm(qg, eq, 'eletroduto_base')).toMatchObject({ pos: [300, 80, 1200], dir: [0, 0, -1] });
+    expect(ligacaoEm(qg, eq, 'forca')).toMatchObject({ pos: [300, 0, 1600], dir: [0, 1, 0], dominio: 'eletrica_forca' });
+    expect(ligacaoEm(qg, eq, 'eletroduto')).toMatchObject({ pos: [300, 0, 1200], dir: [0, 1, 0] });
+    expect(ligacaoEm(qg, eq, 'eletroduto_esq')).toMatchObject({ pos: [0, -80, 1600], dir: [-1, 0, 0] });
+    expect(ligacaoEm(qg, eq, 'eletroduto_dir')).toMatchObject({ pos: [600, -80, 1600], dir: [1, 0, 0] });
+    expect(ligacaoEm(qg, eq, 'eletroduto_topo')).toMatchObject({ pos: [300, -80, 2000], dir: [0, 0, 1] });
+    expect(ligacaoEm(qg, eq, 'eletroduto_base')).toMatchObject({ pos: [300, -80, 1200], dir: [0, 0, -1] });
   });
 });
 
