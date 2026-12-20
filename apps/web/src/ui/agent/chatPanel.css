@@ -57,6 +57,22 @@
   white-space: nowrap;
 }
 
+.chat-ia-aviso {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-bottom: 1px solid var(--line);
+  flex: none;
+}
+
+.chat-ia-aviso > span {
+  flex: 1 1 150px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .chat-sub {
   display: flex;
   align-items: center;

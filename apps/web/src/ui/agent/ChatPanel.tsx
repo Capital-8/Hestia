@@ -1,20 +1,18 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement } from 'react';
 import { FerramentasStatus } from '../../chat/FerramentasStatus.tsx';
-import { lerParametrosConexaoDaUrl } from '../../chat/autoConnect.ts';
 import { formatarData } from '../../chat/exportar.ts';
 import { useChatI18n, type ChatStrings } from '../../chat/i18n.ts';
 import { emAppDesktop } from '../../chat/nativo/portaTauri.ts';
 import { bindChatAgent, useChat } from '../../chat/store.ts';
 import type { ChatMessage, ChatRole } from '../../chat/types.ts';
-import { agentClient, connectAgent, disconnectAgent, useAgentUi } from '../../session/store.ts';
-import { AGENT_DEFAULT_PORT, AGENT_MIN_TOKEN } from '../../session/wsClient.ts';
+import { useT } from '../../editor/i18n.ts';
+import { disconnectAgent, useAgentUi } from '../../session/store.ts';
 import { Botao } from '../kit/index.ts';
-import { ChatConfigForm } from './ChatConfigForm.tsx';
-import { ChatConnect } from './ChatConnect.tsx';
 import { ChatCritico } from './ChatCritico.tsx';
 import { CartaoProposta, ControlesDeGravacao } from './ChatGravacao.tsx';
 import { fixarIdentidade } from './ChatRuntime.tsx';
 import { ChatSessoes } from './ChatSessoes.tsx';
+import { abrirOpcoesIA } from './OpcoesIA.tsx';
 import './chatPanel.css';
 
 function rotuloRole(role: ChatRole, s: ChatStrings): string {
@@ -47,18 +45,10 @@ function Mensagem({
   );
 }
 
-function conexoesIniciaisDaUrl(): { readonly port: string; readonly token: string } {
-  if (typeof window === 'undefined') return { port: String(AGENT_DEFAULT_PORT), token: '' };
-  const p = lerParametrosConexaoDaUrl(window.location.search, window.location.hostname);
-  return {
-    port: String(p.port ?? AGENT_DEFAULT_PORT),
-    token: p.token ?? '',
-  };
-}
-
 /** Painel único do assistente, docado na lateral direita da área de trabalho. */
 export function ChatPanel(): ReactElement {
   const s = useChatI18n();
+  const { t } = useT();
   const thread = useChat((st) => st.thread);
   const streaming = useChat((st) => st.streaming);
   const ferramentas = useChat((st) => st.tools);
@@ -66,50 +56,25 @@ export function ChatPanel(): ReactElement {
   const info = useChat((st) => st.info);
   const infoError = useChat((st) => st.infoError);
   const infoLoading = useChat((st) => st.infoLoading);
-  const configOpen = useChat((st) => st.configOpen);
   const modoNativo = useChat((st) => st.modoNativo);
   const largura = useChat((st) => st.larguraPainel);
   const client = useAgentUi((st) => st.client);
-  const [iniciais] = useState(conexoesIniciaisDaUrl);
-  const [porta, setPorta] = useState(iniciais.port);
-  const [token, setToken] = useState(iniciais.token);
-  const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [texto, setTexto] = useState('');
   const [confirmando, setConfirmando] = useState(false);
   const listaRef = useRef<HTMLDivElement | null>(null);
   const entradaRef = useRef<HTMLTextAreaElement | null>(null);
-  const portaRef = useRef<HTMLInputElement | null>(null);
 
   const desktop = emAppDesktop();
   const conectado = desktop ? modoNativo : client.status === 'ready';
-  const ocupado = client.status === 'connecting' || client.status === 'pairing';
-  const erroDe = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
   useEffect(() => {
     if (conectado) entradaRef.current?.focus();
-    else portaRef.current?.focus();
   }, [conectado]);
 
   useEffect(() => {
     const lista = listaRef.current;
     if (lista) lista.scrollTop = lista.scrollHeight;
   }, [thread, streaming]);
-
-  const conectar = (): void => {
-    setErroConexao(null);
-    const numero = Number(porta);
-    if (!Number.isInteger(numero) || numero < 1024 || numero > 65535) {
-      setErroConexao(s.invalidPort);
-      return;
-    }
-    if (token.trim().length < AGENT_MIN_TOKEN) {
-      setErroConexao(s.shortToken(AGENT_MIN_TOKEN));
-      return;
-    }
-    void connectAgent(numero, token)
-      .then(() => bindChatAgent(agentClient()))
-      .catch((e: unknown) => setErroConexao(erroDe(e)));
-  };
 
   const enviar = (): void => {
     if (!thread || streaming || !conectado || !texto.trim()) return;
@@ -147,8 +112,7 @@ export function ChatPanel(): ReactElement {
       className="chat-panel"
       onKeyDown={(e) => {
         if (e.key !== 'Escape') return;
-        if (configOpen) useChat.getState().closeConfig();
-        else if (confirmando) setConfirmando(false);
+        if (confirmando) setConfirmando(false);
         else useChat.getState().fecharPainel();
       }}
     >
@@ -176,40 +140,28 @@ export function ChatPanel(): ReactElement {
               : s.notConfiguredStatus
             : s.bridgeDisconnected}
         </span>
-        <Botao
-          variante="small"
-          aria-label={s.configureProvider}
-          ligado={configOpen}
-          title={s.configureProviderTitle}
-          onClick={() => {
-            if (!conectado) {
-              setErroConexao(s.connectBridgeFirst);
-              return;
-            }
-            if (configOpen) useChat.getState().closeConfig();
-            else useChat.getState().openConfig();
-          }}
-        >
-          ⚙
-        </Botao>
+        {conectado ? (
+          <Botao
+            variante="small"
+            aria-label={s.configureProvider}
+            title={s.configureProviderTitle}
+            onClick={() => abrirOpcoesIA()}
+          >
+            ⚙
+          </Botao>
+        ) : null}
         <Botao variante="small" onClick={() => useChat.getState().fecharPainel()} aria-label={s.closeAssistant}>
           ×
         </Botao>
       </header>
 
-      {!desktop && !conectado && (
-        <ChatConnect
-          porta={porta}
-          token={token}
-          ocupado={ocupado}
-          mensagem={client.message}
-          erro={erroConexao}
-          portaRef={portaRef}
-          onPorta={setPorta}
-          onToken={setToken}
-          onConectar={conectar}
-          onLimparErro={() => setErroConexao(null)}
-        />
+      {!conectado && (
+        <div className="chat-ia-aviso" role="status">
+          <span className="chat-legenda">{t('ia_opcoes_chat_desconectado')}</span>
+          <Botao variante="small" onClick={() => abrirOpcoesIA()}>
+            {t('ia_opcoes_abrir')}
+          </Botao>
+        </div>
       )}
 
       {conectado && (
@@ -239,9 +191,7 @@ export function ChatPanel(): ReactElement {
         </div>
       )}
 
-      {conectado && configOpen && <ChatConfigForm />}
-
-      {conectado && !configOpen && info && !info.configured && (
+      {conectado && info && !info.configured && (
         <div role="status" className="chat-aviso">
           {desktop ? s.notConfiguredBannerNative : s.notConfiguredBannerBridge}
         </div>

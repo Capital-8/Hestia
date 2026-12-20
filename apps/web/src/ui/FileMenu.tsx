@@ -9,6 +9,7 @@ import { abrirBlenderRender } from './dialogs/blenderRenderAberto.ts';
 import { openPublish } from './dialogs/PublishDialog.tsx';
 import { PluginExportCards, PluginImportPreview, PluginImportSection, useHasPluginImporters } from './PluginIoMenu.tsx';
 import { carregarBiblioteca, useBiblioteca } from '../editor/biblioteca/aoVivo.ts';
+import { OpcoesIA } from './agent/OpcoesIA.tsx';
 
 type Section = 'export' | 'info' | 'options' | 'abrir' | 'import';
 
@@ -55,6 +56,7 @@ export function CardRenderBlender({ go }: { go: (fn: () => void) => void }): Rea
  */
 export function FileMenu(): ReactElement | null {
   const open = useUi((s) => s.fileMenu);
+  const alvoIA = useUi((s) => s.fileMenuIA);
   const theme = useUi((s) => s.theme);
   const gpu = useUi((s) => s.gpu);
   const { t, lang } = useT();
@@ -65,7 +67,12 @@ export function FileMenu(): ReactElement | null {
   const hasPluginImporters = useHasPluginImporters();
   const [resumo, setResumo] = useState<(ResumoImportacao & { nome: string }) | null>(null);
   const [erroIfc, setErroIfc] = useState<string | null>(null);
-  const close = (): void => useUi.setState({ fileMenu: false });
+  const secao: Section = alvoIA ? 'options' : section;
+  const abrirSecao = (s: Section): void => {
+    if (alvoIA) useUi.setState({ fileMenuIA: false });
+    setSection(s);
+  };
+  const close = (): void => useUi.setState({ fileMenu: false, fileMenuIA: false });
   // Recentes = os projetos da pasta, do mais novo para o mais antigo; os 5 primeiros cabem na faixa.
   const biblioteca = useBiblioteca();
   const recentes = (biblioteca?.projetos ?? []).slice(0, 5);
@@ -80,16 +87,24 @@ export function FileMenu(): ReactElement | null {
   }, [open]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      if (alvoIA) useUi.setState({ fileMenuIA: false });
+      return;
+    }
     const key = (e: KeyboardEvent): void => {
       if (e.key === 'Escape') {
         e.stopPropagation();
-        useUi.setState({ fileMenu: false });
+        useUi.setState({ fileMenu: false, fileMenuIA: false });
       }
     };
     document.addEventListener('keydown', key, true);
     return () => document.removeEventListener('keydown', key, true);
-  }, [open]);
+  }, [open, alvoIA]);
+
+  useEffect(() => {
+    if (open && alvoIA) document.getElementById('opcoes-ia')?.scrollIntoView?.({ block: 'start' });
+  }, [open, alvoIA]);
+
   if (!open) return null;
 
   const go = (fn: () => void): void => {
@@ -146,18 +161,18 @@ export function FileMenu(): ReactElement | null {
         <input ref={ifcRef} id="file-ifc" type="file" accept=".ifc" hidden onChange={(e) => { void importarIfc(e.target.files?.[0]); e.target.value = ''; }} />
         <nav className="fm-list">
           {item(t('btn_new'), () => go(() => useUi.setState({ dialog: 'start' })))}
-          {item(t('btn_open'), () => setSection('abrir'), { on: section === 'abrir', arrow: true })}
+          {item(t('btn_open'), () => abrirSecao('abrir'), { on: secao === 'abrir', arrow: true })}
           {item(t('shc_file_import_ifc'), () => ifcRef.current?.click(), { title: t('shc_file_import_ifc_tip') })}
           {item(t('shc_file_import_cad'), () => go(() => useUi.setState({ dialog: 'importCad' })), { title: t('shc_file_import_cad_tip') })}
-          {hasPluginImporters && item(t('supio_menu_import'), () => setSection('import'), { on: section === 'import', arrow: true })}
+          {hasPluginImporters && item(t('supio_menu_import'), () => abrirSecao('import'), { on: secao === 'import', arrow: true })}
           {item(t('btn_save'), () => go(() => void editor.save()), { title: 'Ctrl+S' })}
           {item(t('bib_save_as'), () => go(() => void editor.salvarComo()))}
           {item(t('bib_back_home'), () => go(() => useUi.setState({ tela: 'home' })))}
           <hr />
-          {item(t('shc_file_export'), () => setSection('export'), { on: section === 'export', arrow: true })}
-          {item(t('shc_file_project_info'), () => setSection('info'), { on: section === 'info', arrow: true })}
+          {item(t('shc_file_export'), () => abrirSecao('export'), { on: secao === 'export', arrow: true })}
+          {item(t('shc_file_project_info'), () => abrirSecao('info'), { on: secao === 'info', arrow: true })}
           <hr />
-          {item(t('shc_file_options'), () => setSection('options'), { on: section === 'options', arrow: true })}
+          {item(t('shc_file_options'), () => abrirSecao('options'), { on: secao === 'options', arrow: true })}
           {item(t('shc_file_close_menu'), close)}
         </nav>
         <div className="fm-pane">
@@ -171,7 +186,7 @@ export function FileMenu(): ReactElement | null {
             </div>
           )}
           {erroIfc && <p className="fm-hint" role="status">{t('shc_file_import_failed', { msg: erroIfc })}</p>}
-          {section === 'abrir' && (
+          {secao === 'abrir' && (
             <>
               <h3>{t('bib_open_title')}</h3>
               {recentes.length === 0 ? (
@@ -196,8 +211,8 @@ export function FileMenu(): ReactElement | null {
               </div>
             </>
           )}
-          {section === 'import' && <PluginImportSection />}
-          {section === 'export' && (
+          {secao === 'import' && <PluginImportSection />}
+          {secao === 'export' && (
             <>
               <h3>{t('shc_file_export')}</h3>
               <div className="fm-cards">
@@ -210,7 +225,7 @@ export function FileMenu(): ReactElement | null {
               </div>
             </>
           )}
-          {section === 'info' && (
+          {secao === 'info' && (
             <>
               <h3>{t('shc_file_project_info')}</h3>
               <label className="fm-field">
@@ -226,7 +241,7 @@ export function FileMenu(): ReactElement | null {
               <p className="fm-hint">{t('shc_file_summary_levels', { n: project.levels.length })} · {t('shc_file_summary_elements', { n: Object.keys(project.elements).length })}</p>
             </>
           )}
-          {section === 'options' && (
+          {secao === 'options' && (
             <>
               <h3>{t('shc_file_options')}</h3>
               <div className="fm-row">
@@ -257,6 +272,9 @@ export function FileMenu(): ReactElement | null {
                 </button>
               </div>
               <LinhaComponentesOpcionais go={go} />
+              <div className="fm-ia" id="opcoes-ia">
+                <OpcoesIA />
+              </div>
               <div className="fm-row">
                 <span>{t('shc_file_about')}</span>
                 <button className="btn" onClick={() => go(() => useUi.setState({ dialog: 'about', dialogArg: null }))}>
