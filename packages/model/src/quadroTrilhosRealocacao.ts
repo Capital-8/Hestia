@@ -1,4 +1,5 @@
-import { LARGURA_MODULO_DIN_MM, dimensoesModuloQuadro, type ModuloQuadro } from './quadroModulos.ts';
+import { LARGURA_MODULO_DIN_MM } from './quadroCapacidade.ts';
+import { dimensoesModuloQuadro, type ModuloQuadro } from './quadroModulos.ts';
 import { PASSO_TERMINAL_BARRAMENTO_MM, type BarramentoQuadro } from './quadroTipos.ts';
 
 /*
