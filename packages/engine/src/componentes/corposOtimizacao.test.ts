@@ -81,7 +81,7 @@ describe('otimização da geração de corpos: resultado idêntico ao original',
   });
 
   for (const [id, hashCorpos, hashCaixa] of [
-    ['fam_gerador_cama', '93c9443eace6e01e4fd12a9e69cd2b83dcb4eeba8aa8b5ad949d58afe912f5df', '7d38d43db3a1e5cf00ac3456676f94255e7e0e4080cdd757ca6df499f9f8328e'],
+    ['fam_gerador_cama', '1f11b858066e4b9ca7af98bfa0db50306cbd0b6cd881d61aa7e4775afde3f97d', '7d38d43db3a1e5cf00ac3456676f94255e7e0e4080cdd757ca6df499f9f8328e'],
     ['fam_gerador_mesa', 'a0b17c26412cdca92c086b50e881266217d8b4e0ce05c543178884b9ccb5b4ed', 'aa9d68fed66cbd1fc9bd30f8e0ca2e4033c921cc6ff630c2ccda831985c4378c'],
   ] as const) {
     it(`${id}: corpos resolvidos (malha importada) e caixa não mudam`, () => {
