@@ -128,20 +128,18 @@ describe('placas e módulos elétricos reais: cadastro e medidas', () => {
     });
   }
 
-  it('placa 4×4 para 4 a 6 módulos: 125 × 125 mm típicos nos tipos m4, m5 e m6', () => {
+  it('placa cresce com os módulos: 1 módulo em 4×2 (80 × 125 mm) e 2 a 6 módulos em 4×4 (125 × 125 mm)', () => {
     const f = familia('fam_placa_modular');
-    for (const n of [4, 5, 6]) {
+    for (const n of [2, 3, 4, 5, 6]) {
       const env = ambiente(f, `m${n}`);
       dentroDe5PorCento(numero('L', env), 125);
       dentroDe5PorCento(numero('A', env), 125);
       dentroDe5PorCento(numero('P', env), 50);
       expect(env['nModulos']).toBe(n);
     }
-    for (const n of [1, 2, 3]) {
-      const env = ambiente(f, `m${n}`);
-      dentroDe5PorCento(numero('L', env), 80);
-      dentroDe5PorCento(numero('A', env), 125);
-    }
+    const um = ambiente(f, 'm1');
+    dentroDe5PorCento(numero('L', um), 80);
+    dentroDe5PorCento(numero('A', um), 125);
   });
 
   it('módulos encaixados: parâmetro/lista modulos com até 6 escolhas e passo de 25 mm de largura', () => {

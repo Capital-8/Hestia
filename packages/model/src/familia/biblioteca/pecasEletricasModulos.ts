@@ -249,7 +249,7 @@ const PARAM_N_MODULOS: Parametro = {
   grupo: 'Módulos',
 };
 
-/** Posições dos módulos: 1 a 3 em uma fileira no espelho 4×2; 4 a 6 em duas fileiras de três no espelho 4×4. */
+/** Posições dos módulos: 1 em uma fileira no espelho 4×2; 2 e 3 em uma fileira no espelho 4×4; 4 a 6 em duas fileiras de três no espelho 4×4. */
 function posicaoModulo(): { x: string; z: string } {
   return {
     x: 'nModulos > 3 ? L / 2 + (((i - 1) - 3 * floor((i - 1) / 3)) - 1) * 25 : L / 2 + (i - (nModulos + 1) / 2) * 25',
@@ -280,7 +280,7 @@ export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
   nome: 'Placa modular configurável (4×2/4×4)',
   categoria: 'dispositivo_eletrico',
   descricao:
-    'Placa modular configurável: espelho branco fosco 4×2 (80 × 125 mm típicos) para 1 a 3 módulos ou 4×4 (125 × 125 mm típicos) para 4 a 6 módulos, com cantos arredondados e chanfro, módulos encaixados de 25 mm e caixa traseira 4×2/4×4 embutida. A lista `modulos` escolhe o que vai em cada posição (tomada 10 A/20 A/dupla, tecla 1/2/3, tomada com interruptor, bipolar, dimerizador, sensor, campainha, TV, dados RJ45, telefone, saída de cabo, cego e pulsador com luz); `nModulos` define quantas posições valem. Face branca em 127 V e vermelha em 220 V; LED laranja opcional em `led`. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
+    'Placa modular configurável: espelho branco fosco 4×2 (80 × 125 mm típicos) para 1 módulo e 4×4 (125 × 125 mm típicos) para 2 a 6 módulos, com cantos arredondados e chanfro, módulos encaixados de 25 mm e caixa traseira 4×2/4×4 embutida. Para 2 e 3 módulos o espelho e a caixa crescem para 4×4 (mesma família de caixas da biblioteca) em uma fileira; para 4 a 6 os módulos ficam em duas fileiras de três. A lista `modulos` escolhe o que vai em cada posição (tomada 10 A/20 A/dupla, tecla 1/2/3, tomada com interruptor, bipolar, dimerizador, sensor, campainha, TV, dados RJ45, telefone, saída de cabo, cego e pulsador com luz); `nModulos` define quantas posições valem. Face branca em 127 V e vermelha em 220 V; LED laranja opcional em `led`. Ponto de força e eletroduto saem do fundo; entradas laterais, topo e base. CONFERIR dimensões.',
   hospedagem: 'parede',
   parametros: [
     parametroDnEletrico([20, 25], 20),
@@ -302,8 +302,8 @@ export const FAMILIA_PLACA_MODULAR: Familia = criarPecaEletrica({
     const exemplos = ['tomada10', 'tomada10,tecla', 'tomada10,tecla,tomada10', 'tomada10,tecla,tomada10,tecla2', 'tomada10,tecla,tomada10,tecla2,tomada10', 'tomada10,tecla,tomada10,tecla2,tomada10,tomada20'];
     return {
       id: `m${n}`,
-      nome: `${n} módulo${n > 1 ? 's' : ''} (${n <= 3 ? '4×2' : '4×4'})`,
-      valores: { DN: 20, L: n <= 3 ? 80 : 125, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, nModulos: n, modulos: exemplos[n - 1]! },
+      nome: `${n} módulo${n > 1 ? 's' : ''} (${n === 1 ? '4×2' : '4×4'})`,
+      valores: { DN: 20, L: n === 1 ? 80 : 125, A: 125, P: 50, hInst: ALTURAS_PADRAO_ELETRICA.baixa, nModulos: n, modulos: exemplos[n - 1]! },
     };
   }),
   tipoPadrao: 'm1',

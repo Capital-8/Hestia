@@ -93,6 +93,8 @@ const DESENHOS: Array<[string, DesenhoSimbolo]> = [
   ], 'fundo-centro'),
   interruptorComum('fam_interruptor_dimmer', 'Interruptor dimerizador', 2),
   interruptorComum('fam_interruptor_bipolar', 'Interruptor bipolar', 2),
+  interruptorComum('fam_interruptor_duplo', 'Interruptor duplo', 2),
+  interruptorComum('fam_interruptor_triplo', 'Interruptor triplo', 3),
   desenho('fam_interruptor_pulsador', 'Pulsador com luz', [
     ...ENCOSTO,
     ...circulo(0, 1.7, 0.95),

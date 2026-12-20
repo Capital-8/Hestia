@@ -97,16 +97,26 @@ describe('placas e módulos novos no motor: resolução, malha e materiais', () 
     expect(matsVermelho.has('comp_led_laranja')).toBe(true);
   });
 
-  it('placa modular: 1 a 3 módulos em 4×2 e 4 a 6 em 4×4, com os módulos escolhidos pela lista', () => {
+  it('placa modular: 1 módulo em 4×2 e 2 a 6 em 4×4, com os módulos escolhidos pela lista', () => {
     const f = familia('fam_placa_modular');
     const tres = resolverFamilia(f, { tipoId: 'm3', valores: { modulos: 'tomada10,tecla,dados', nModulos: 3 } });
     expect(tres.erros).toEqual([]);
     const b3 = tres.caixaCorpos!;
-    expect((b3.max[0] - b3.min[0]) * 1000).toBeLessThanOrEqual(80 + 1e-3);
-    expect((b3.max[2] - b3.min[2]) * 1000).toBeLessThanOrEqual(125 + 1e-3);
+    const L3 = (b3.max[0] - b3.min[0]) * 1000;
+    expect(Math.abs(L3 - 125) / 125).toBeLessThanOrEqual(0.05);
+    const A3 = (b3.max[2] - b3.min[2]) * 1000;
+    expect(Math.abs(A3 - 125) / 125).toBeLessThanOrEqual(0.05);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_tomada10'))).toBe(true);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_dados'))).toBe(true);
     expect((tres.corpos ?? []).some((c) => c.id.includes('cfg_tv'))).toBe(false);
+
+    const dois = resolverFamilia(f, { tipoId: 'm2', valores: { modulos: 'tecla,tecla2', nModulos: 2 } });
+    expect(dois.erros).toEqual([]);
+    const b2 = dois.caixaCorpos!;
+    const L2 = (b2.max[0] - b2.min[0]) * 1000;
+    expect(Math.abs(L2 - 125) / 125).toBeLessThanOrEqual(0.05);
+    const A2 = (b2.max[2] - b2.min[2]) * 1000;
+    expect(Math.abs(A2 - 125) / 125).toBeLessThanOrEqual(0.05);
 
     const seis = resolverFamilia(f, { tipoId: 'm6', valores: { modulos: 'tomada10,tomada20,tecla2,tecla3,tv,telefone', nModulos: 6, tensao: 220, led: true } });
     expect(seis.erros).toEqual([]);
