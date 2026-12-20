@@ -3,9 +3,10 @@ import { BIBLIOTECA_MEP, familiaDaBiblioteca, type Familia } from '@hestia/model
 import { resolverFamilia } from './resolver.ts';
 
 /*
- * Ficha elet-fix-placa-modular no motor: a placa modular com 2 e 3 módulos resolve em 4×4 (125 × 125 mm), mantendo o
- * centro e a altura z 0,30–0,425 m; os cartões Interruptor duplo e Interruptor triplo resolvem em placa 4×2 com 2/3
- * teclas independentes e retornos próprios por tecla, na altura de interruptor (1,10–1,225 m).
+ * Ficha elet-fix-placa-modular no motor (dimensões atualizadas pela ficha elet-fix-placa-aparencia): a placa modular com
+ * 2 e 3 módulos resolve em 4×4 (114 × 114 mm), com janela única 70% × 70% em grade 3 × 2 e posições vagas com tampa cega
+ * lisa; os cartões Interruptor duplo e Interruptor triplo resolvem em placa 4×2 retrato (76 × 114 mm) com 2/3 teclas
+ * independentes e retornos próprios por tecla, na altura de interruptor (1,10–1,214 m).
  */
 
 const familia = (id: string): Familia => {
@@ -19,28 +20,30 @@ describe('placa modular 2 e 3 módulos no motor (ficha elet-fix-placa-modular)',
     ['m2', 'tecla,tecla2', 2],
     ['m3', 'tecla,tecla2,tecla3', 3],
   ] as const) {
-    it(`${tipoId}: caixa 125 × 125 mm, altura 0,30–0,425 m e módulos em uma fileira centrada`, () => {
+    it(`${tipoId}: caixa 114 × 114 mm, altura 0,30–0,414 m e módulos na fileira superior da janela 3 × 2`, () => {
       const f = familia('fam_placa_modular');
       const r = resolverFamilia(f, { tipoId, valores: { modulos, nModulos: n } });
       expect(r.erros).toEqual([]);
       const b = r.caixaCorpos!;
       const L = (b.max[0] - b.min[0]) * 1000;
       const A = (b.max[2] - b.min[2]) * 1000;
-      expect(Math.abs(L - 125) / 125).toBeLessThanOrEqual(0.05);
-      expect(Math.abs(A - 125) / 125).toBeLessThanOrEqual(0.05);
+      // Ficha elet-fix-placa-aparencia: placa 4×4 = 114 × 114 mm; janela 70% × 70% (79,8 mm) em grade 3 × 2.
+      expect(Math.abs(L - 114) / 114).toBeLessThanOrEqual(0.05);
+      expect(Math.abs(A - 114) / 114).toBeLessThanOrEqual(0.05);
       expect(b.min[2] * 1000).toBeCloseTo(300, 3);
-      expect(b.max[2] * 1000).toBeCloseTo(425, 3);
+      expect(b.max[2] * 1000).toBeCloseTo(414, 3);
       expect(b.max[1] * 1000).toBeLessThanOrEqual(50 + 1e-3);
       const faces = (r.corpos ?? []).filter((c) => /^cfg_[a-z0-9]+_face_clara$/.test(c.id));
       expect(faces).toHaveLength(n);
       const xs = faces.map((c) => c.origem[0] * 1000);
       for (const x of xs) {
-        expect(x).toBeGreaterThanOrEqual(12);
-        expect(x).toBeLessThanOrEqual(125 - 12);
+        expect(x).toBeGreaterThanOrEqual(17.1);
+        expect(x).toBeLessThanOrEqual(114 - 17.1);
       }
-      expect(xs.reduce((s, x) => s + x, 0) / xs.length).toBeCloseTo(125 / 2, 3);
       expect(new Set(xs.map((x) => Math.round(x * 10) / 10)).size).toBe(n);
-      for (const c of faces) expect(c.origem[2] * 1000).toBeCloseTo(300 + 125 / 2, 3);
+      if (n === 2) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([30.4, 57]);
+      if (n === 3) expect(xs.map((x) => Math.round(x * 10) / 10)).toEqual([30.4, 57, 83.6]);
+      for (const c of faces) expect(c.origem[2] * 1000).toBeCloseTo(376.95, 3);
     });
   }
 
@@ -59,21 +62,22 @@ describe('placa modular 2 e 3 módulos no motor (ficha elet-fix-placa-modular)',
 
 describe('Interruptor duplo e Interruptor triplo no motor (ficha elet-fix-placa-modular)', () => {
   for (const [id, quantidade] of [['fam_interruptor_duplo', 2], ['fam_interruptor_triplo', 3]] as const) {
-    it(`${id}: placa 4×2 80 × 125 × 50, z 1,10–1,225 m, ${quantidade} teclas visíveis e um retorno próprio por tecla`, () => {
+    it(`${id}: placa 4×2 76 × 114 × 50, z 1,10–1,214 m, ${quantidade} teclas visíveis e um retorno próprio por tecla`, () => {
       const f = familia(id);
       const r = resolverFamilia(f, { tipoId: f.tipoPadrao, valores: { tensao: 127, led: false } });
       expect(r.erros).toEqual([]);
       const b = r.caixaCorpos!;
-      expect((b.max[0] - b.min[0]) * 1000).toBeCloseTo(80, 0);
-      expect((b.max[2] - b.min[2]) * 1000).toBeCloseTo(125, 0);
+      // Ficha elet-fix-placa-aparencia: placa 4×2 retrato 76 × 114 mm.
+      expect((b.max[0] - b.min[0]) * 1000).toBeCloseTo(76, 0);
+      expect((b.max[2] - b.min[2]) * 1000).toBeCloseTo(114, 0);
       expect(b.min[2] * 1000).toBeCloseTo(1100, 3);
-      expect(b.max[2] * 1000).toBeCloseTo(1225, 3);
+      expect(b.max[2] * 1000).toBeCloseTo(1214, 3);
       expect(b.max[1] * 1000).toBeLessThanOrEqual(50 + 1e-3);
       const teclas = (r.corpos ?? []).filter((c) => /^interruptor_tecla\d+_clara$/.test(c.id));
       expect(teclas).toHaveLength(quantidade);
       const zs = teclas.map((c) => c.origem[2] * 1000);
       expect(new Set(zs.map((z) => Math.round(z * 10) / 10)).size).toBe(quantidade);
-      for (const c of teclas) expect(c.origem[0] * 1000).toBeCloseTo(40, 3);
+      for (const c of teclas) expect(c.origem[0] * 1000).toBeCloseTo(38, 3);
       const retornos = (r.ligacoes ?? []).filter((l) => l.id.startsWith('retorno_tecla'));
       expect(retornos.map((l) => l.id)).toEqual(Array.from({ length: quantidade }, (_, i) => `retorno_tecla${i + 1}`));
       const posicoes = retornos.map((l) => l.posicao);

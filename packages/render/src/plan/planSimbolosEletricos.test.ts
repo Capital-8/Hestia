@@ -75,7 +75,8 @@ describe('símbolos elétricos do padrão na planta', () => {
       expect(r.strokes, `escala ${escala}`).toHaveLength(1);
       const ancora = r.strokes[0]!.pts[0]!;
       expect(ancora.x, `x 1:${escala}`).toBeCloseTo(0.95, 9);
-      expect(ancora.y, `y 1:${escala}`).toBeCloseTo(1.96, 9);
+      // Ficha elet-fix-placa-aparencia: placa 4×2 retrato com L = 76 mm → âncora a 38 mm da origem (2 − 0,038).
+      expect(ancora.y, `y 1:${escala}`).toBeCloseTo(1.962, 9);
     }
   });
 
