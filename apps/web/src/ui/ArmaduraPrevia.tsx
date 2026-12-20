@@ -649,18 +649,17 @@ function ganchoRetangular(x0: number, y0: number, x1: number, y1: number, ang: n
 }
 
 /**
- * Estribo circular (espelha `estriboCircular2D`): anel circular com fechamento em **gancho em U** igual ao do canto
- * retangular (girado para dentro): dois arcos de dobra de mesmo centro/raio e duas pontas retas paralelas separadas
- * por `2·R`, com as pontas afastadas (sem se tocar). O anel termina em pontos vizinhos ao fechamento e se liga aos
- * ganchos por transições suaves (Hermite cúbico), com o ângulo removido proporcional a `R/Rc`. `ang = 0` = anel
- * fechado exato sem ganchos.
+ * Estribo circular (espelha `estriboCircular2D`): anel circular completo (raio `r` constante, sem curva de transição
+ * para dentro) fechado tangencialmente por um **gancho em U com a mesma silhueta local do estribo retangular**
+ * (arcos de dobra em torno de `C = (r − R, 0)` e pontas retas paralelas/afastadas no 135°). `ang = 0` = anel fechado
+ * exato sem ganchos.
  */
 function estriboCirculoPreview(
   r: number,
   ang: number,
 ): { corpo: Array<[number, number]>; ganchos: Array<Array<[number, number]>> } {
+  const N = 64;
   if (!(ang > 0)) {
-    const N = 64;
     const loop: Array<[number, number]> = [];
     for (let i = 0; i <= N; i++) {
       const a = (2 * Math.PI * i) / N;
@@ -668,96 +667,39 @@ function estriboCirculoPreview(
     }
     return { corpo: loop, ganchos: [] };
   }
-  const A = Math.min(180, Math.max(30, ang));
+  const A = Math.min(180, Math.max(90, ang));
   const rad = (graus: number): number => (graus * Math.PI) / 180;
   const R = Math.max(2.2, r * 0.16);
   const tail = Math.max(3, r * 0.28);
-  const segs = A === 90 ? 4 : A === 180 ? 8 : 6;
-  const folga = Math.min((A <= 100 ? 0.55 : 0.14) * R, Math.max(0, (r - R) * 0.45));
-  const cxH = Math.max(0, r - R - folga);
+  const cxH = r - R;
+  const anguloTopo = A - 45;
+  const anguloBase = 45 - A;
+  const varredura = Math.abs(anguloTopo - anguloBase);
+  const passosTotais = Math.max(4, Math.round(varredura / 22.5));
+  const passosPre = Math.max(1, Math.round(passosTotais * 0.5));
+  const passosPos = Math.max(1, passosTotais - passosPre);
   const cw = (graus: number): [number, number] => [Math.sin(rad(graus)), -Math.cos(rad(graus))];
   const pt = (cx: number, cy: number, diam: number, graus: number): [number, number] => [
     cx + diam * Math.cos(rad(graus)),
     cy + diam * Math.sin(rad(graus)),
   ];
-  const arco = (ini: number, fim: number): Array<[number, number]> => {
+  const arco = (ini: number, fim: number, passos: number): Array<[number, number]> => {
     const out: Array<[number, number]> = [];
-    for (let i = 0; i <= segs; i++) out.push(pt(cxH, 0, R, ini + ((fim - ini) * i) / segs));
+    for (let i = 0; i <= passos; i++) out.push(pt(cxH, 0, R, ini + ((fim - ini) * i) / passos));
     return out;
   };
-  const arco1 = arco(A - 45, -45);
-  const Aout = arco1[arco1.length - 1]!;
-  const Ain = pt(cxH, 0, R, 45);
-  const arco2 = arco(45, 45 - A);
-  const P1 = pt(cxH, 0, R, A - 45);
-  const P2 = arco2[arco2.length - 1]!;
-  const t1 = cw(A - 45);
-  const t2 = cw(45 - A);
+  const arcoPre = arco(anguloTopo, 0, passosPre);
+  const arcoPos = arco(0, anguloBase, passosPos);
+  const P1 = arcoPre[0]!;
+  const P2 = arcoPos[arcoPos.length - 1]!;
+  const t1 = cw(anguloTopo);
+  const t2 = cw(anguloBase);
   const E1: [number, number] = [P1[0] - tail * t1[0], P1[1] - tail * t1[1]];
   const E2: [number, number] = [P2[0] + tail * t2[0], P2[1] + tail * t2[1]];
-  const thetaCut = Math.min(0.8, Math.max(1e-4, (3.5 * R) / Math.max(1e-6, r)));
-  const cutDeg = (thetaCut * 180) / Math.PI;
-  const angOut = (Math.atan2(Aout[1], Aout[0]) * 180) / Math.PI;
-  const angIn = (Math.atan2(Ain[1], Ain[0]) * 180) / Math.PI;
-  const qLowDeg = angOut - cutDeg;
-  const qHighDeg = angIn + cutDeg;
-  const Qlow = pt(0, 0, r, qLowDeg);
-  const Qhigh = pt(0, 0, r, qHighDeg);
-  const hermite = (
-    P0: [number, number],
-    T0: [number, number],
-    P1h: [number, number],
-    T1: [number, number],
-    passos = 24,
-  ): Array<[number, number]> => {
-    const out: Array<[number, number]> = [];
-    for (let i = 0; i <= passos; i++) {
-      const u = i / passos;
-      const h00 = 2 * u ** 3 - 3 * u ** 2 + 1;
-      const h10 = u ** 3 - 2 * u ** 2 + u;
-      const h01 = -2 * u ** 3 + 3 * u ** 2;
-      const h11 = u ** 3 - u ** 2;
-      out.push([
-        h00 * P0[0] + h10 * T0[0] + h01 * P1h[0] + h11 * T1[0],
-        h00 * P0[1] + h10 * T0[1] + h01 * P1h[1] + h11 * T1[1],
-      ]);
-    }
-    return out;
-  };
-  const fator = 1.2;
-  const corda1 = Math.hypot(Qlow[0] - Aout[0], Qlow[1] - Aout[1]);
-  const trans1 = hermite(
-    Aout,
-    [cw(-45)[0] * corda1 * fator, cw(-45)[1] * corda1 * fator],
-    Qlow,
-    [cw(qLowDeg)[0] * corda1 * fator, cw(qLowDeg)[1] * corda1 * fator],
-  );
-  const corda2 = Math.hypot(Ain[0] - Qhigh[0], Ain[1] - Qhigh[1]);
-  const trans2 = hermite(
-    Qhigh,
-    [cw(qHighDeg)[0] * corda2 * fator, cw(qHighDeg)[1] * corda2 * fator],
-    Ain,
-    [cw(45)[0] * corda2 * fator, cw(45)[1] * corda2 * fator],
-  );
-  const N = 64;
-  const fimAnel = qHighDeg - 360;
-  const ring: Array<[number, number]> = [];
-  for (let i = 0; i <= N; i++) {
-    const ang = qLowDeg + ((fimAnel - qLowDeg) * i) / N;
-    ring.push(pt(0, 0, r, ang));
-  }
+  // Anel circular completo (raio constante r), começando e terminando no ponto de tangência T = (r, 0).
   const corpo: Array<[number, number]> = [];
-  const add = (p: [number, number]): void => {
-    const last = corpo[corpo.length - 1];
-    if (last && Math.hypot(last[0] - p[0], last[1] - p[1]) < 1e-9) return;
-    corpo.push(p);
-  };
-  add(Aout);
-  for (const p of trans1) add(p);
-  for (const p of ring) add(p);
-  for (const p of trans2) add(p);
-  add(Ain);
-  return { corpo, ganchos: [[E1, ...arco1], [...arco2, E2]] };
+  for (let i = 0; i <= N; i++) corpo.push(pt(0, 0, r, (-360 * i) / N));
+  return { corpo, ganchos: [[E1, ...arcoPre], [...arcoPos, E2]] };
 }
 
 function caminhoCircular(cx: number, cy: number, pts: Array<[number, number]>): string {

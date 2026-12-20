@@ -1608,7 +1608,7 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
     }
   });
 
-  it('estribo circular em U tem exatamente a mesma geometria local de gancho do estribo retangular (90/135/180°)', () => {
+  it('estribo circular mantém a mesma silhueta local de gancho em U do estribo retangular (90/135/180°)', () => {
     const gerar = (shape: 'rect' | 'round', gancho: 90 | 135 | 180): ArmaduraGerada => {
       const p = createEmptyProject();
       const typeId = shape === 'round' ? 'ct_round_30' : 'ct_conc_30x30';
@@ -1632,6 +1632,13 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
         expect(b, `${gancho}`).toBeTruthy();
         return [...b!.pontos.slice(0, nHook), ...b!.pontos.slice(-nHook)].map((q) => [q[0], q[1]]);
       };
+      const unicos = (pts: Array<[number, number]>): Array<[number, number]> => {
+        const out: Array<[number, number]> = [];
+        for (const p of pts) {
+          if (!out.some((q) => Math.hypot(q[0] - p[0], q[1] - p[1]) < 1e-6)) out.push(p);
+        }
+        return out;
+      };
       const assinatura = (pts: Array<[number, number]>): number[] => {
         const d: number[] = [];
         for (let i = 0; i < pts.length; i++) {
@@ -1643,11 +1650,24 @@ describe('armadura: validação, distribuição simétrica, pilar circular, matr
       };
       const rect = gerar('rect', gancho).barras.find((b) => b.papel === 'estribo');
       const round = gerar('round', gancho).barras.find((b) => b.papel === 'estribo');
-      const sr = assinatura(pontosGancho(rect));
-      const sc = assinatura(pontosGancho(round));
+      const Rc = 0.15 - 0.025 - 0.004;
+      // Silhueta do estribo retangular: união dos dois arcos + pontas (remove pontos repetidos da sobreposição).
+      const silhuetaRect = unicos(pontosGancho(rect));
+      // Silhueta do circular: pontos dos ganchos/pontas (fora do anel de raio Rc) + ponto de tangência T=(Rc,0),
+      // remove a repetição de T em cada metade do U.
+      const interior = round!.pontos
+        .map((q) => [q[0], q[1]] as [number, number])
+        .filter((q) => Math.hypot(q[0], q[1]) < Rc - 1e-7);
+      const silhuetaCircular = unicos([...interior, [Rc, 0]]);
+      expect(silhuetaCircular).toHaveLength(silhuetaRect.length);
+      const sr = assinatura(silhuetaRect);
+      const sc = assinatura(silhuetaCircular);
       expect(sc).toHaveLength(sr.length);
       const maiorDiferenca = Math.max(...sc.map((v, i) => Math.abs(v - sr[i]!)));
-      expect(maiorDiferenca, `geometria local do gancho ${gancho}°`).toBeLessThan(1e-6);
+      expect(maiorDiferenca, `silhueta local do gancho ${gancho}°`).toBeLessThan(1e-6);
+      // O anel circular em si é uma circunferência exata em todos os pontos de raio Rc (sem curva para dentro).
+      const anel = round!.pontos.filter((q) => Math.abs(Math.hypot(q[0], q[1]) - Rc) <= 1e-9);
+      expect(anel.length).toBeGreaterThan(50);
     }
   });
 

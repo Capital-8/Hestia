@@ -265,16 +265,18 @@ interface ArmaduraBarra {
   canto), sem sobrepor os ramos principais; cantos arredondados densificados. Em pilar circular/estaca redonda, o estribo é um anel
   circular de centro em `cob + Øest/2` e raio de eixo `Rc = largura/2 - cob - Øest/2`, com todas as barras/ganchos
   dentro do concreto (`raio ≤ Rc`) e os longitudinais envolvidos (seu eixo fica em `largura/2 - cob - Øest - Ølong/2`).
-  O fechamento é um **gancho em U com a mesma geometria local do canto do estribo retangular** (girada 45° para
-  apontar para dentro): dois arcos de dobra de mesmo centro e raio `R` (ângulo configurado 90/135/180°, padrão 135°),
-  com sobreposição de arcos e duas pontas retas paralelas de comprimento próprio (`5Ø` no 135°) separadas por `2·R`
-  (`5Ø`) — no 135° forma o U clássico (semicírculo + duas pernas paralelas) com as **pontas afastadas**, sem se tocar
-  nem cruzar. O centro do gancho fica em `(Rc − R − folga, 0)` e o anel circular termina nos pontos de tangência
-  vizinhos ao fechamento, ligando-se aos dois ganchos por transições suaves (Hermite cúbico com as tangentes das duas
-  curvas); o ângulo removido do anel é proporcional a `R/Rc` (`≈ 3,5·R/Rc`, limitado a 0,8 rad) para manter a curvatura
-  das transições próxima à do raio de dobra. A validação de testes compara a assinatura de distâncias entre os pontos
-  locais dos dois ganchos do estribo circular e do estribo retangular para 90/135/180°, garantindo que o formato do U
-  seja exatamente o mesmo. Com `anguloGraus = 0` o resultado é um anel fechado exato sem ganchos. Estações
+  O fechamento mantém o **anel circular completo** (circunferência exata de raio `Rc`, sem curva de transição para
+  dentro antes do gancho) e usa um **gancho em U com a mesma silhueta local do gancho do canto retangular** (girada
+  para apontar para dentro): dois arcos de dobra de mesmo centro `C = (Rc − R, 0)` e raio `R` (ângulo configurado
+  90/135/180°, padrão 135°), cuja silhueta contínua vai de `A−45°` a `45°−A` e duas pontas retas de comprimento próprio
+  (`5Ø` no 135°). No 135° isso é o U clássico (semicírculo 90°→−90° + duas pernas paralelas separadas por `2·R = 5Ø`)
+  com as **pontas afastadas**, sem se tocar nem cruzar. O ponto médio do arco do gancho é `T = (Rc, 0)`, interno-
+  tangente ao anel; o caminho percorre a metade superior do U até `T`, dá a volta circular completa tocando `T` e
+  continua pela metade inferior do U até a outra ponta — o anel permanece circular em todos os pontos (raio `Rc`) e o U
+  só se curva a partir do cruzamento tangencial em `T`. A validação de testes compara a assinatura de distâncias da
+  silhueta local única dos ganchos (arcos + pontas, sem contar pontos repetidos da sobreposição) do estribo circular e
+  do estribo retangular para 90/135/180°, garantindo que o formato do U seja exatamente o mesmo, e verifica que o anel
+  circular tem raio `Rc` constante. Com `anguloGraus = 0` o resultado é um anel fechado exato sem ganchos. Estações
   seguem `zonas`/`espacamentoCm` ao longo da altura, com margem de superfície `cob + Øest/2`. O canto do gancho
   alterna entre estações (TR/TL) no estribo retangular.
 

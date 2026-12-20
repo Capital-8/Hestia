@@ -1476,7 +1476,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     expect(svgPrevia(circular)).not.toContain('data-estribo="retangular"');
   });
 
-  it('estribo circular usa gancho em U igual ao retangular: pontas paralelas e afastadas, sem se tocar', () => {
+  it('estribo circular usa anel circular completo e gancho em U igual ao retangular, sem curva para dentro antes do gancho', () => {
     const regras: ArmaduraDef[] = [
       regraBase({ papel: 'longitudinal', direcao: 'vertical', face: 'ambas', bitolaMm: 16, quantidade: 8 }),
       regraBase({ papel: 'estribo', direcao: 'horizontal', bitolaMm: 5, quantidade: 5 }),
@@ -1508,7 +1508,7 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     const Rpx = Math.max(2.2, rPx * 0.16);
     const tailPx = Math.max(3, rPx * 0.28);
     const hooks = caminhos.map(pontosDePath);
-    for (const pts of hooks) expect(pts.length).toBeGreaterThanOrEqual(8);
+    for (const pts of hooks) expect(pts.length).toBeGreaterThanOrEqual(6);
     // Cada gancho tem uma ponta reta (primeiro segmento do gancho 1 / último segmento do gancho 2) de tamanho
     // 5Ø no mesmo sentido geométrico (paralelas), formando as duas pernas do U.
     const h0 = hooks[0]!;
@@ -1532,7 +1532,8 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
       return o(a, b, c) * o(a, b, d) < 0 && o(c, d, a) * o(c, d, b) < 0;
     };
     expect(cruzam(tail0.a, tail0.b, tail1.a, tail1.b)).toBe(false);
-    // O corpo do estribo é um traçado contínuo (saída/transição + anel + transição/chegada) que se liga ao U.
+    // O corpo do estribo é um anel circular completo (raio rPx constante em todos os pontos, sem curva para dentro
+    // antes do gancho) e os dois ganchos encontram o anel tangencialmente no mesmo ponto T.
     const anel = [...grupoEstribo.matchAll(/<path[^>]*class="[^"]*arm-svg-estribo[^"]*"[^>]*>/g)]
       .map((m) => m[0])
       .find((tag) => tag.includes('d="M'));
@@ -1540,8 +1541,12 @@ describe('ArmaduraPrevia: piramidal, bloco sob estaca, armadura quadrada e ganch
     const ptsAnel = pontosDePath(anel!);
     expect(ptsAnel.length).toBeGreaterThan(50);
     const raiosAnel = ptsAnel.map(([x, y]) => Math.hypot(x - cx, y - cy));
-    expect(Math.max(...raiosAnel)).toBeGreaterThan(rPx - 0.7);
-    expect(Math.min(...raiosAnel)).toBeLessThan(rPx - 1);
+    expect(Math.max(...raiosAnel)).toBeLessThan(rPx + 0.1);
+    expect(Math.min(...raiosAnel)).toBeGreaterThan(rPx - 0.1);
+    expect(Math.hypot(ptsAnel[0]![0] - ptsAnel[ptsAnel.length - 1]![0], ptsAnel[0]![1] - ptsAnel[ptsAnel.length - 1]![1])).toBeLessThan(0.2);
+    const tangencia = ptsAnel[0]!;
+    expect(Math.hypot(tangencia[0] - h0[h0.length - 1]![0], tangencia[1] - h0[h0.length - 1]![1])).toBeLessThan(0.2);
+    expect(Math.hypot(tangencia[0] - h1[0]![0], tangencia[1] - h1[0]![1])).toBeLessThan(0.2);
   });
 });
 
