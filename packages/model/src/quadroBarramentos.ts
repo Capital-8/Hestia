@@ -210,6 +210,28 @@ export function validarBarramentosQuadro(
   }));
   const infos = new Map<string, InfoBarramentoQuadro>();
   const ids = new Set<string>();
+  const ligacoes: readonly LigacaoInternaQuadro[] = Array.isArray(c.ligacoesQuadro) ? c.ligacoesQuadro : [];
+  interface LigacaoNoPonto {
+    lig: LigacaoInternaQuadro;
+    outro: string;
+  }
+  const ligacoesPorPonto = new Map<string, LigacaoNoPonto[]>();
+  const indexarLigacao = (ponto: string, outro: string, lig: LigacaoInternaQuadro): void => {
+    let lista = ligacoesPorPonto.get(ponto);
+    if (!lista) {
+      lista = [];
+      ligacoesPorPonto.set(ponto, lista);
+    }
+    lista.push({ lig, outro });
+  };
+  for (const l of ligacoes) {
+    if (!l || typeof l !== 'object') continue;
+    const origem = l.origem;
+    const destino = l.destino;
+    indexarLigacao(origem, destino, l);
+    if (destino !== origem) indexarLigacao(destino, origem, l);
+  }
+  const paraColisao: Array<{ b: BarramentoQuadro; info: InfoBarramentoQuadro; nome: string }> = [];
   barramentos.forEach((b, idx) => {
     const nome = b?.rotulo?.trim() || b?.id || `barramento ${idx + 1}`;
     if (!b || typeof b !== 'object') {
@@ -273,6 +295,7 @@ export function validarBarramentosQuadro(
     }
     const info = infoDoBarramento(p, c, b, trilhos);
     infos.set(b.id, info);
+    paraColisao.push({ b, info, nome });
     const r = info.retangulo;
     const foraCaixa = r.x < -1e-6 || r.z < -1e-6 || r.x + r.largura > dim.L + 1e-6 || r.z + r.altura > dim.A + 1e-6;
     if (foraCaixa) {
@@ -299,22 +322,15 @@ export function validarBarramentosQuadro(
         }
       }
     }
-    // Colisão com outro barramento (retângulo no plano frontal).
-    for (const outro of barramentos) {
-      if (!outro || outro.id === b.id) continue;
-      const infoOutro = infos.get(outro.id) ?? infoDoBarramento(p, c, outro, trilhos);
-      if (retanguloSobrepoe(r, infoOutro.retangulo)) {
-        out.push({ codigo: 'quadro-barramento-colisao', severidade: 'erro', mensagem: `${nome} colide com o barramento "${outro.rotulo?.trim() || outro.id}".`, barramentoId: b.id });
-      }
-    }
     // Condutores por terminal: aviso acima do limite, mostrando os circuitos que ocupam o terminal.
     if (terminaisValidosDoBarramento(b.terminais) && (b.funcao === 'neutro' || b.funcao === 'terra')) {
-      const ligacoes = Array.isArray(c.ligacoesQuadro) ? (c.ligacoesQuadro as readonly LigacaoInternaQuadro[]) : [];
       for (let i = 1; i <= b.terminais; i++) {
         const pontoId = idDoPontoTerminal(b.id, i);
         const legadoId = `bar_${b.id}_t${i}`;
-        const ligadas = ligacoes.filter((l) => l.origem === pontoId || l.destino === pontoId || l.origem === legadoId || l.destino === legadoId);
-        if (ligadas.length > LIMITE_CONDUTORES_TERMINAL) {
+        const ligadas = new Set<LigacaoInternaQuadro>();
+        for (const e of ligacoesPorPonto.get(pontoId) ?? []) ligadas.add(e.lig);
+        for (const e of ligacoesPorPonto.get(legadoId) ?? []) ligadas.add(e.lig);
+        if (ligadas.size > LIMITE_CONDUTORES_TERMINAL) {
           const circuitos = new Set<string>();
           for (const l of ligadas) {
             const outroId = l.origem === pontoId || l.origem === legadoId ? l.destino : l.origem;
@@ -329,7 +345,7 @@ export function validarBarramentosQuadro(
           out.push({
             codigo: 'quadro-terminal-sobrecarregado',
             severidade: 'aviso',
-            mensagem: `${nome}: o terminal ${nomeDoTerminal(b.funcao, i)} tem ${ligadas.length} condutores (máximo recomendado ${LIMITE_CONDUTORES_TERMINAL}).${lista}`,
+            mensagem: `${nome}: o terminal ${nomeDoTerminal(b.funcao, i)} tem ${ligadas.size} condutores (máximo recomendado ${LIMITE_CONDUTORES_TERMINAL}).${lista}`,
             barramentoId: b.id,
           });
           void lista;
@@ -337,38 +353,64 @@ export function validarBarramentosQuadro(
       }
     }
   });
-  const ligacoes = c.ligacoesQuadro ?? [];
+  // Colisão entre barramentos (retângulo no plano frontal), uma vez por par.
+  for (let i = 0; i < paraColisao.length; i++) {
+    const a = paraColisao[i]!;
+    for (let j = i + 1; j < paraColisao.length; j++) {
+      const b = paraColisao[j]!;
+      if (a.b.id === b.b.id) continue;
+      if (retanguloSobrepoe(a.info.retangulo, b.info.retangulo)) {
+        out.push({
+          codigo: 'quadro-barramento-colisao',
+          severidade: 'erro',
+          mensagem: `${b.nome} colide com o barramento "${a.nome}".`,
+          barramentoId: b.b.id,
+        });
+      }
+    }
+  }
   const temLigacoesConfiguradas = c.ligacoesQuadro !== undefined;
+  const pontosComAlias = (b: BarramentoQuadro): Set<string> => {
+    const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos));
+    const conjunto = new Set<string>();
+    for (const pt of pontos) {
+      conjunto.add(pt.id);
+      conjunto.add(pt.id.replace(/^bus_/, 'bar_'));
+    }
+    return conjunto;
+  };
+  const ligadoATerraCarcaca = (pontos: ReadonlySet<string>): boolean => {
+    for (const id of pontos) {
+      for (const e of ligacoesPorPonto.get(id) ?? []) {
+        if (e.outro === 'terra_carcaca') return true;
+      }
+    }
+    return false;
+  };
   const terras = barramentos.filter((b) => b && typeof b === 'object' && b.funcao === 'terra');
   for (const b of terras) {
-    const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
-    const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
-    const ligado = ligacoes.some((l) => ((pontos.includes(l.origem) || alias.includes(l.origem)) && l.destino === 'terra_carcaca') || ((pontos.includes(l.destino) || alias.includes(l.destino)) && l.origem === 'terra_carcaca'));
+    const ligado = ligadoATerraCarcaca(pontosComAlias(b));
     if (!ligado && temLigacoesConfiguradas) {
       out.push({ codigo: 'quadro-terra-sem-carcaca', severidade: 'aviso', mensagem: `Barramento de terra "${b.rotulo?.trim() || b.id}" sem ligação à carcaça (ponto de aterramento da caixa).`, barramentoId: b.id });
     }
   }
   for (const b of barramentos.filter((x) => x && typeof x === 'object' && x.funcao === 'neutro')) {
-    const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
-    const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
-    const ligadoCarcaca = ligacoes.some((l) => ((pontos.includes(l.origem) || alias.includes(l.origem)) && l.destino === 'terra_carcaca') || ((pontos.includes(l.destino) || alias.includes(l.destino)) && l.origem === 'terra_carcaca'));
-    if (ligadoCarcaca) {
+    if (ligadoATerraCarcaca(pontosComAlias(b))) {
       out.push({ codigo: 'quadro-neutro-na-carcaca', severidade: 'erro', mensagem: `Barramento de neutro "${b.rotulo?.trim() || b.id}" está ligado à carcaça: o neutro deve ficar isolado da caixa.`, barramentoId: b.id });
     }
   }
   // Ponte/equipotencial deve ligar dois barramentos (aviso quando há fiação configurada e menos de dois destinos).
   if (temLigacoesConfiguradas) {
     for (const b of barramentos.filter((x) => x && typeof x === 'object' && (x.funcao === 'ponte' || x.funcao === 'equipotencial'))) {
-      const pontos = pontosDoBarramento(infos.get(b.id) ?? infoDoBarramento(p, c, b, trilhos)).map((x) => x.id);
-      const alias = pontos.map((id) => id.replace(/^bus_/, 'bar_'));
+      const pontos = pontosComAlias(b);
       const destinos = new Set<string>();
-      for (const l of ligacoes) {
-        if (!l || typeof l !== 'object') continue;
-        const ponta = (pontos.includes(l.origem) || alias.includes(l.origem)) ? l.destino : (pontos.includes(l.destino) || alias.includes(l.destino)) ? l.origem : null;
-        if (!ponta) continue;
-        for (const outro of barramentos) {
-          if (!outro || outro.id === b.id) continue;
-          if (ponta.startsWith(`bus_${outro.id}_`) || ponta.startsWith(`bar_${outro.id}_`)) destinos.add(outro.id);
+      for (const id of pontos) {
+        for (const e of ligacoesPorPonto.get(id) ?? []) {
+          const ponta = e.outro;
+          for (const outro of barramentos) {
+            if (!outro || outro.id === b.id) continue;
+            if (ponta.startsWith(`bus_${outro.id}_`) || ponta.startsWith(`bar_${outro.id}_`)) destinos.add(outro.id);
+          }
         }
       }
       if (destinos.size < 2) {

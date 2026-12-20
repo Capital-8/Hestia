@@ -3,7 +3,7 @@ import { familiaDaBiblioteca, isComponent, newId, type Id, type Project } from '
 import { planejarLigacao } from './ligarRota.ts';
 import { planejarCadeiaFlexivel, planejarFlexivel } from './eletrodutoFlexivel.ts';
 import { pontosParedeCurva } from './tuboEixoHospedeiro.ts';
-import { ligacoesAbertas, regrasDoDominio, type ContextoTraco } from './tuboApoio.ts';
+import { ligacoesAbertas, regrasDoDominio, type ContextoTraco, type LigacaoAberta } from './tuboApoio.ts';
 import { detectarAnguloForaDoCatalogo, inserirCaixaNoVertice, type EncontroForaDoCatalogo } from './eletrodutoCaixaVertice.ts';
 import type { PontoTubo } from './tuboGeometria.ts';
 import { TuboTool, type ConfigTraco, type OpcoesTraco } from './tuboTool.ts';
@@ -38,16 +38,73 @@ export function ehCondutorReal(id: string): boolean {
 
 /** Distância (m) até a qual uma ponta aberta de eletroduto perto de uma entrada aberta de caixa é apontada como "quase ligada". */
 const PERTO_DA_CAIXA = 0.02;
+interface PontaIndexada {
+  indice: number;
+  ponta: LigacaoAberta;
+}
+interface IndiceDePontas {
+  porCelula: Map<string, PontaIndexada[]>;
+}
+const INDICES_DE_PONTAS = new WeakMap<readonly LigacaoAberta[], IndiceDePontas>();
+
+function celulaDaPonta(v: number): number {
+  return Math.floor(v / PERTO_DA_CAIXA);
+}
+
+function indiceDasPontas(abertas: readonly LigacaoAberta[]): IndiceDePontas {
+  const guardado = INDICES_DE_PONTAS.get(abertas);
+  if (guardado) return guardado;
+  const porCelula = new Map<string, PontaIndexada[]>();
+  for (let i = 0; i < abertas.length; i++) {
+    const ponta = abertas[i]!;
+    const [x, y, z] = ponta.lig.posicaoMundo;
+    const chave = `${ponta.lig.dominio}|${celulaDaPonta(x)}|${celulaDaPonta(y)}|${celulaDaPonta(z)}`;
+    let lista = porCelula.get(chave);
+    if (!lista) {
+      lista = [];
+      porCelula.set(chave, lista);
+    }
+    lista.push({ indice: i, ponta });
+  }
+  const indice: IndiceDePontas = { porCelula };
+  INDICES_DE_PONTAS.set(abertas, indice);
+  return indice;
+}
 
 /** Avisos do projeto já gravado: curvas demais entre caixas e ponta que ficou ao lado de uma entrada de caixa sem ligar (DN que não casa). */
 function avisosDoEletroduto(p: Project, ids: Id[]): string[] {
+  const idsSet = new Set(ids);
   const avisos = trechosAcimaDoLimite(p)
-    .filter((t) => t.componentes.some((c) => ids.includes(c)))
+    .filter((t) => t.componentes.some((c) => idsSet.has(c)))
     .map((t) => `Alerta: ${t.curvas} curvas entre caixas, acima do limite de ${LIMITE_CURVAS_ENTRE_CAIXAS} (valor provisório, CONFERIR contra a norma vigente). Nada foi bloqueado.`);
   const abertas = ligacoesAbertas(p);
+  const { porCelula } = indiceDasPontas(abertas);
   for (const a of abertas) {
-    if (!ids.includes(a.componentId) || !isComponent(p.elements[a.componentId])) continue;
-    const caixa = abertas.find((b) => !ids.includes(b.componentId) && b.lig.dominio === a.lig.dominio && Math.hypot(b.lig.posicaoMundo[0] - a.lig.posicaoMundo[0], b.lig.posicaoMundo[1] - a.lig.posicaoMundo[1], b.lig.posicaoMundo[2] - a.lig.posicaoMundo[2]) <= PERTO_DA_CAIXA);
+    if (!idsSet.has(a.componentId) || !isComponent(p.elements[a.componentId])) continue;
+    const [ax, ay, az] = a.lig.posicaoMundo;
+    const cx = celulaDaPonta(ax);
+    const cy = celulaDaPonta(ay);
+    const cz = celulaDaPonta(az);
+    let caixa: LigacaoAberta | null = null;
+    let melhorIndice = Infinity;
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        for (let dz = -1; dz <= 1; dz++) {
+          const lista = porCelula.get(`${a.lig.dominio}|${cx + dx}|${cy + dy}|${cz + dz}`);
+          if (!lista) continue;
+          for (const item of lista) {
+            if (item.indice >= melhorIndice) continue;
+            const b = item.ponta;
+            if (idsSet.has(b.componentId)) continue;
+            const d = Math.hypot(b.lig.posicaoMundo[0] - ax, b.lig.posicaoMundo[1] - ay, b.lig.posicaoMundo[2] - az);
+            if (d <= PERTO_DA_CAIXA) {
+              caixa = b;
+              melhorIndice = item.indice;
+            }
+          }
+        }
+      }
+    }
     if (caixa) avisos.push(`A ponta ficou ao lado da entrada da caixa, mas não ligou (bitola ${Math.round(a.lig.diametro * 1000)} mm contra ${Math.round(caixa.lig.diametro * 1000)} mm, ou a entrada não está de frente): ponta aberta.`);
   }
   return avisos;
