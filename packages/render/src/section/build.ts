@@ -29,6 +29,8 @@ import { silhuetasPlantaNoCorte } from './vegetacao.ts';
 import { LEVEL_HEAD_RADIUS_MM, LEVEL_TEXT_GAP_MM, sectionLevelHeadLayout, sectionLevelHeadShape, sectionLevelLine } from './levelSelection.ts';
 import type { SectionArmadurasOptions } from './armaduras.ts';
 import { aplicarArmadurasNaSecao } from './armadurasAplicar.ts';
+import { buildColumnSectionDrawList } from './columnSection.ts';
+export { buildColumnSectionDrawList } from './columnSection.ts';
 
 export interface SectionInput {
   project: Project;
@@ -108,6 +110,7 @@ const materialComponente = (id: Id): Material | undefined => MATERIAIS_DE_COMPON
  * opacos. A ordem de pintura é do mais longe ao mais perto, com o corte por último.
  */
 export function buildSectionDrawList(input: SectionInput): PlanDrawList {
+  if (input.view?.kind === 'columnSection') return buildColumnSectionDrawList({ ...input, view: input.view });
   const { project: p, theme, viewport: v } = input;
   const fills: FillOp[] = [];
   const strokes: StrokeOp[] = [];

@@ -5,8 +5,9 @@ import { buildPlanDrawListPapel, levelBox } from '../plan/build.ts';
 import { apresentacoesDaDisciplinaNoDesenho, tonsDaDisciplinaNoDesenho } from '../plan/disciplinaNoDesenho.ts';
 import { annotationsOfLevel } from '../plan/notes.ts';
 import { LIGHT } from '../plan/types.ts';
-import { buildSectionDrawList, sectionBox } from '../section/build.ts';
+import { buildColumnSectionDrawList, buildSectionDrawList, sectionBox } from '../section/build.ts';
 import type { SectionArmadurasOptions } from '../section/armaduras.ts';
+import { projetarSecaoHorizontalPilar } from '../armaduras/secaoPilar.ts';
 import { partsOf, toPaper, viewMappingOf } from './convert.ts';
 import { computeSectionCached } from './partsCache.ts';
 import { paperTableHeightMm, paperTablePartsOf, type PaperTableRow } from './paperTable.ts';
@@ -323,6 +324,25 @@ export function sectionPartsOf(p: Project, sectionId: Id, vp: SheetViewport, lan
   const trabalho = view.discipline ?? DEFAULT_DISCIPLINE;
   const apresentacoes = apresentacoesDaDisciplinaNoDesenho(p, trabalho);
   const pp = withSheetScale(p, { kind: 'section', sectionId }, vp.scale);
+  if (view.kind === 'columnSection') {
+    const secao = projetarSecaoHorizontalPilar(pp, view.columnId ?? '', {
+      ...(view.cutOffsetM !== undefined ? { cutOffsetM: view.cutOffsetM } : {}),
+      escala: 20,
+    });
+    const cx = (secao.caixa.minX + secao.caixa.maxX) / 2;
+    const cy = (secao.caixa.minY + secao.caixa.maxY) / 2;
+    const m = viewMappingOf(vp, { x: cx, y: cy });
+    const list = buildColumnSectionDrawList({
+      project: pp,
+      viewport: { cx, cy, zoom: m.zoom, width: m.width, height: m.height },
+      theme: LIGHT,
+      dark: false,
+      showGrid: false,
+      lang,
+      view,
+    });
+    return partsOf(list, toPaper(vp, m), LIGHT);
+  }
   // O motor do corte não depende da escala: o resultado é reaproveitado entre escalas e entre chamadas.
   const section = computeSectionCached(pp, sectionLineOf(p, view));
   const m = viewMappingOf(vp, centreOf(sectionBox(section)));

@@ -3198,5 +3198,21 @@
     "fr": "Place un pieu isolé avec le type de pieu et ouvre l’éditeur du type.",
     "it": "Posiziona un palo isolato con il tipo di palo e apre l’editor del tipo.",
     "pl": "Umieszcza samodzielny pal z jego typem i otwiera edytor typu."
+  },
+  {
+    "pt": "Seção horizontal de pilar",
+    "es": "Sección horizontal de pilar",
+    "de": "Horizontalschnitt Stütze",
+    "fr": "Coupe horizontale du poteau",
+    "it": "Sezione orizzontale del pilastro",
+    "pl": "Przekrój poziomy słupa"
+  },
+  {
+    "pt": "Cria uma vista opcional de seção horizontal do pilar selecionado (detalhe 1:20 com cotas de cobrimento).",
+    "es": "Crea una vista opcional de sección horizontal del pilar seleccionado (detalle 1:20 con cotas de recubrimiento).",
+    "de": "Erstellt eine optionale Horizontalschnittansicht der ausgewählten Stütze (Detail 1:20 mit Betondeckungsmaßen).",
+    "fr": "Crée une vue optionnelle de coupe horizontale du poteau sélectionné (détail 1:20 avec cotations d'enrobage).",
+    "it": "Crea una vista opzionale di sezione orizzontale del pilastro selezionato (dettaglio 1:20 con quote di copriferro).",
+    "pl": "Tworzy opcjonalny widok przekroju poziomego wybranego słupa (detal 1:20 z wymiarami otuliny)."
   }
 ]

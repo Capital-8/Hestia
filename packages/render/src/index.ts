@@ -72,6 +72,30 @@ export {
   type PontoProjetado,
   type OpcoesPlanoDaVista,
   type OpcoesProjecaoDaVista,
+  projetarArmadurasPlanta,
+  estatisticasProjecaoPlantaArmadura,
+  zerarEstatisticasProjecaoPlantaArmadura,
+  estatisticasGeracaoArmadura,
+  zerarEstatisticasGeracaoArmadura,
+  armaduraDoElementoCache,
+  projetarSecaoHorizontalPilar,
+  caixaDaSecaoHorizontalPilar,
+  ESCALA_SECAO_PILAR,
+  estatisticasSecaoPilar,
+  zerarEstatisticasSecaoPilar,
+  type PontoPlantaArmadura,
+  type PrimitivaPlantaBase,
+  type PrimitivaPlantaLinha,
+  type PrimitivaPlantaDot,
+  type PrimitivaPlantaArmadura,
+  type ChamadaPlantaArmadura,
+  type OpcoesProjecaoArmadurasPlanta,
+  type ResultadoProjecaoArmadurasPlanta,
+  type EstatisticasProjecaoPlantaArmadura,
+  type EstatisticasGeracaoArmadura,
+  type OpcoesSecaoHorizontalPilar,
+  type ResultadoSecaoHorizontalPilar,
+  type CotaSecaoPilar,
 } from './armaduras/index.ts';
 export {
   FONTE_CHAMADA_ARMADURA_MM,
@@ -84,6 +108,7 @@ export {
   type ContextoAncoraChamada,
   type FormaDesenhadaOps,
 } from './armaduras/chamadas.ts';
+export * from './plan/armadurasPlanta.ts';
 export * from './section/armaduras.ts';
 export * from './model3d/texturas3d.ts';
 // PNG determinístico (B3.4): texturas procedurais viram bytes sem depender do motor.

@@ -1348,14 +1348,24 @@ export interface SectionRef {
   end: 'a' | 'b';
 }
 
+/** Tipo de vista de corte/elevação ou detalhe horizontal de pilar (aditivo, sem bump de esquema). */
+export type SectionViewKind = 'section' | 'elevation' | 'columnSection';
+
 /** Vista de corte ou elevação: linha em planta + profundidade visível; o observador olha para a esquerda de a→b. */
 export interface SectionView {
   id: Id;
   name: string;
-  kind: 'section' | 'elevation';
+  kind: SectionViewKind;
   a: Vec2;
   b: Vec2;
   depth: number;
+  /**
+   * Seção horizontal de pilar (`kind === 'columnSection'`): pilar detalhado. Campos opcionais e aditivos; ausentes nos
+   * arquivos antigos e nas vistas de corte/elevação.
+   */
+  columnId?: Id;
+  /** Seção horizontal de pilar: cota de corte relativa à base do pilar (m); ausente = meio da altura. */
+  cutOffsetM?: number;
   /**
    * Vértices intermediários da linha segmentada em planta, do primeiro salto até o último (sem repetir `a`/`b`).
    * Ausente ou vazio = linha reta a→b, como nos projetos antigos. Cada trecho corta no seu próprio plano e a vista

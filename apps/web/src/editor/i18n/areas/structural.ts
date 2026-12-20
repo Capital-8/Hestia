@@ -351,6 +351,9 @@ export const PT_STRUCTURAL = {
   str_sel_pile_one: 'estaca',
   str_sel_pile_many: 'estacas',
   str_msg_pile_length_invalid: 'O comprimento da estaca deve ser maior que zero.',
+  str_column_section_none: 'Selecione um pilar para criar a seção horizontal.',
+  str_column_section_created: 'Seção horizontal de pilar criada.',
+  str_column_section_undo: 'Criar seção horizontal de pilar',
 } as const;
 
 export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -693,6 +696,9 @@ export const EN_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'pile',
   str_sel_pile_many: 'piles',
   str_msg_pile_length_invalid: 'Pile length must be greater than zero.',
+  str_column_section_none: 'Select a column to create the horizontal section.',
+  str_column_section_created: 'Horizontal column section created.',
+  str_column_section_undo: 'Create horizontal column section',
 };
 
 export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1035,6 +1041,9 @@ export const ES_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'pilote',
   str_sel_pile_many: 'pilotes',
   str_msg_pile_length_invalid: 'La longitud del pilote debe ser mayor que cero.',
+  str_column_section_none: 'Seleccione un pilar para crear la sección horizontal.',
+  str_column_section_created: 'Sección horizontal de pilar creada.',
+  str_column_section_undo: 'Crear sección horizontal de pilar',
 };
 
 export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1377,6 +1386,9 @@ export const DE_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'Pfahl',
   str_sel_pile_many: 'Pfähle',
   str_msg_pile_length_invalid: 'Die Pfahllänge muss größer als null sein.',
+  str_column_section_none: 'Wählen Sie eine Stütze für den Horizontalschnitt.',
+  str_column_section_created: 'Horizontalschnitt der Stütze erstellt.',
+  str_column_section_undo: 'Horizontalschnitt der Stütze erstellen',
 };
 
 export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -1719,6 +1731,9 @@ export const FR_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'pieu',
   str_sel_pile_many: 'pieux',
   str_msg_pile_length_invalid: 'La longueur du pieu doit être supérieure à zéro.',
+  str_column_section_none: 'Sélectionnez un poteau pour créer la coupe horizontale.',
+  str_column_section_created: 'Coupe horizontale du poteau créée.',
+  str_column_section_undo: 'Créer la coupe horizontale du poteau',
 };
 
 export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -2061,6 +2076,9 @@ export const IT_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'palo',
   str_sel_pile_many: 'pali',
   str_msg_pile_length_invalid: 'La lunghezza del palo deve essere maggiore di zero.',
+  str_column_section_none: 'Seleziona un pilastro per creare la sezione orizzontale.',
+  str_column_section_created: 'Sezione orizzontale del pilastro creata.',
+  str_column_section_undo: 'Crea sezione orizzontale del pilastro',
 };
 
 export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
@@ -2403,4 +2421,7 @@ export const PL_STRUCTURAL: Record<keyof typeof PT_STRUCTURAL, string> = {
   str_sel_pile_one: 'pal',
   str_sel_pile_many: 'pale',
   str_msg_pile_length_invalid: 'Długość pala musi być większa od zera.',
+  str_column_section_none: 'Wybierz słup, aby utworzyć przekrój poziomy.',
+  str_column_section_created: 'Utworzono przekrój poziomy słupa.',
+  str_column_section_undo: 'Utwórz przekrój poziomy słupa',
 };

@@ -34,6 +34,7 @@ export const TAB_ESTRUTURA: RibbonTab = {
       t('Armadura', 'Reinforcement'),
       act('armaduras', 'large'),
       act('isolarArmaduras', 'large', t('Isolar armaduras', 'Isolate reinforcement')),
+      act('columnSection', 'large', t('Seção horizontal de pilar', 'Horizontal column section')),
       stack(
         soonS(t('Área', 'Area'), 'soon'),
         soonS(t('Caminho', 'Path'), 'soon'),

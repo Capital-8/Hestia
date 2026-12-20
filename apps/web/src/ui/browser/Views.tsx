@@ -149,7 +149,7 @@ function SectionNode({ view }: { view: SectionView }): ReactElement {
     { label: t('cvn_br_delete'), run: () => editor.deleteView(view.id), danger: true, sep: true },
   ];
   const dragLabel = view.kind === 'elevation' ? t('cvn_br_drag_elevation', { name: view.name }) : t('cvn_br_drag_section', { name: view.name });
-  return <Node id={`view:${view.id}`} label={label} icon={view.kind === 'section' ? 'section' : 'elevation'} bold={active} mark={marcaDaDisciplina(editor.project, DEFAULT_DISCIPLINE)} title={t('cvn_br_view_title')} onOpen={open} menu={menu} drag={dragView({ kind: 'section', sectionId: view.id }, dragLabel)} />;
+  return <Node id={`view:${view.id}`} label={label} icon={view.kind === 'columnSection' ? 'column' : view.kind === 'section' ? 'section' : 'elevation'} bold={active} mark={marcaDaDisciplina(editor.project, DEFAULT_DISCIPLINE)} title={t('cvn_br_view_title')} onOpen={open} menu={menu} drag={dragView({ kind: 'section', sectionId: view.id }, dragLabel)} />;
 }
 
 /** Mostra na barra de status o resultado (ou a recusa) de uma ação de ponto de vista 3D. */

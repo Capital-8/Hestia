@@ -1,5 +1,5 @@
 import { newSheetId, newViewportId, areaPlanOf, planViewFor, projectSheets, sectionLineOf, sheetDimsMm, sheetInnerBox, sheetIssue, sheetOf, stampBoxOf, viewportAnchor, viewportIssue, type Command, type Id, type Project, type ProjectStore, type Sheet, type SheetViewport, type SheetViewSource } from '@hestia/model';
-import { areaTableLevelsSizeMm, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
+import { areaTableLevelsSizeMm, caixaDaSecaoHorizontalPilar, computeSectionCached, buildSheetDrawList, detalhePreventivoContentMm, extensaoDaObra, familyDetailContentMm, levelBox, mepSheetSizeMm, planoEmergenciaContentMm, scheduleTableSizeMm, sectionBox, sheetListSizeMm, STAMP_W, stampHeightOf, type SheetDrawList } from '@hestia/render';
 import { exportSheetsPdf } from '@hestia/io';
 import { pdfSheetOf } from './sheetImages.ts';
 import { fmtDate, t, useI18n, type Lang } from './i18n.ts';
@@ -228,6 +228,10 @@ export function viewContentBoxM(p: Project, view: SheetViewSource): { w: number;
   if (view.kind === 'section') {
     const section = p.views.find((v) => v.id === view.sectionId);
     if (!section) return null;
+    if (section.kind === 'columnSection' && section.columnId) {
+      const box = caixaDaSecaoHorizontalPilar(p, section.columnId, { ...(section.cutOffsetM !== undefined ? { cutOffsetM: section.cutOffsetM } : {}) });
+      return { w: box.maxX - box.minX, h: box.maxY - box.minY };
+    }
     const result = computeSectionCached(p, sectionLineOf(p, section));
     // Corte sem nada que apareça (projeto só com sítio, vista vazia): cai no tamanho padrão do tipo, não na caixa de
     // um resultado vazio com a altura provisória do motor (3 m).
