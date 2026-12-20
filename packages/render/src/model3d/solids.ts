@@ -9,6 +9,7 @@ import { buildPaintedLevelSolids, facePaintWallKey, hasFacePaintIn } from './fac
 import { extrudeLayerTilted, tiltJoinOf, tiltLevelsSignature } from './wallTiltSolid.ts';
 import { splitTJunctions, weldBands } from './layerTopology.ts';
 import { faixas3dDaCamada } from './seloTelhado3d.ts';
+import { vaziosDaParede, vaziosDeComponentesNoNivel, type VazioComponenteParede } from './vaziosComponentes3d.ts';
 
 /**
  * Faixa de `indices` de um lote que pertence a um elemento: `indices[start .. start + count)`, sempre múltiplo de 3
@@ -412,9 +413,61 @@ function wallLayerKey(rw: ResolvedWall, l: ResolvedWall['layers'][number], faixa
   return `${rw.wallId}|${matId}|${rw.baseZ}|${JSON.stringify(faixas)}${tilt}${chaveFuroContorno(rw)}${facePaintWallKey(p, rw.wallId)}`;
 }
 
+/** Recorta nas faixas os vãos de componentes hospedados (prisma retangular em planta x cota), preservando topo/base do recorte. */
+function faixasComVazios(faixas: readonly LayerBand[], rw: ResolvedWall, vazios: readonly VazioComponenteParede[]): LayerBand[] {
+  if (vazios.length === 0) return [...faixas];
+  const EPS = 1e-7;
+  const preparados = vazios.map((v) => {
+    const rz0 = v.z0 - rw.baseZ;
+    const rz1 = v.z1 - rw.baseZ;
+    const ring = v.plano.map((q) => ({ x: q.x, y: q.y }));
+    return { rz0, rz1, poly: [[ring]] as MultiPolygon };
+  });
+  const out: LayerBand[] = [];
+  for (const b of faixas) {
+    if (b.slope || b.z1 <= b.z0 + EPS) {
+      out.push(b);
+      continue;
+    }
+    const ativos = preparados.filter((v) => v.rz1 > b.z0 + EPS && v.rz0 < b.z1 - EPS);
+    if (ativos.length === 0) {
+      out.push(b);
+      continue;
+    }
+    const cortes = [b.z0, b.z1];
+    for (const v of ativos) {
+      if (v.rz0 > b.z0 + EPS && v.rz0 < b.z1 - EPS) cortes.push(v.rz0);
+      if (v.rz1 > b.z0 + EPS && v.rz1 < b.z1 - EPS) cortes.push(v.rz1);
+    }
+    cortes.sort((x, y) => x - y);
+    const unicos = cortes.filter((z, i) => i === 0 || Math.abs(z - cortes[i - 1]!) > EPS);
+    for (let i = 0; i + 1 < unicos.length; i++) {
+      const za = unicos[i]!;
+      const zb = unicos[i + 1]!;
+      if (zb - za <= EPS) continue;
+      const mid = (za + zb) / 2;
+      const cortadores = ativos.filter((v) => mid > v.rz0 - EPS && mid < v.rz1 + EPS);
+      if (cortadores.length === 0) {
+        out.push({ ...b, z0: za, z1: zb });
+        continue;
+      }
+      const poly = difference(b.poly, ...cortadores.map((v) => v.poly));
+      if (poly.length > 0) out.push({ ...b, z0: za, z1: zb, poly });
+    }
+  }
+  return out;
+}
+
 /** Sólido da camada (do cache, ou extrudado agora e guardado). Quem chama copia os dados; o cache não é alterado. */
-export function wallLayerSolid(rw: ResolvedWall, l: ResolvedWall['layers'][number], jl?: JunctionLevel, p?: Project): SolidBatch {
-  const faixas = faixas3dDaCamada(jl, rw, l);
+export function wallLayerSolid(
+  rw: ResolvedWall,
+  l: ResolvedWall['layers'][number],
+  jl?: JunctionLevel,
+  p?: Project,
+  vazios: readonly VazioComponenteParede[] = [],
+): SolidBatch {
+  const faixasBrutas = faixas3dDaCamada(jl, rw, l);
+  const faixas = vazios.length > 0 ? faixasComVazios(faixasBrutas, rw, vazios) : faixasBrutas;
   const matId = wallLayerRenderMaterialId(p, rw, l);
   const key = wallLayerKey(rw, l, faixas, jl, p);
   const hit = wallLayerCache.get(key);
@@ -490,10 +543,12 @@ export function filtrarParedesDoNivel(lv: ResolvedLevel, manter: (id: Id) => boo
  * conteúdo): ao anexar uma parede ao telhado, só as camadas dela são extrudadas de novo (decisão 0016, desempenho).
  */
 export function buildLevelSolids(r: ResolvedLevel, jl?: JunctionLevel, p?: Project): LevelSolids {
-  if (p && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
+  const vaziosNivel = p ? vaziosDeComponentesNoNivel(p, r.levelId) : [];
+  if (p && vaziosNivel.length === 0 && hasFacePaintIn(p, Object.keys(r.walls))) return buildPaintedLevelSolids(r, jl, p);
   const byMat = new Map<Id, SolidBatch>();
   for (const rw of Object.values(r.walls)) {
-    for (const l of rw.layers) appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p));
+    const vazios = vaziosDaParede(rw, vaziosNivel);
+    for (const l of rw.layers) appendSolid(batchOf(byMat, wallLayerRenderMaterialId(p, rw, l), 'wall'), wallLayerSolid(rw, l, jl, p, vazios));
   }
   appendCunhas(byMat, r, jl);
   return { batches: [...byMat.values()] };

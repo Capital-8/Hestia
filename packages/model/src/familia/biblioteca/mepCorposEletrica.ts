@@ -129,7 +129,7 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const INTERIOR = '(mostrarInterior || anguloPorta > 0)';
   const FECHADA = '!mostrarInterior && anguloPorta == 0';
   const ABERTA = '(mostrarInterior || anguloPorta > 0)';
-  const VAO_ESPELHO = 'anguloEspelho > 0';
+  const VAO_ESPELHO = '(anguloEspelho > 0 || mostrarInterior)';
   const esconder = (c: Corpo): Corpo => ({ ...c, quando: `!${INTERIOR}` });
   const mostrar = (c: Corpo): Corpo => ({ ...c, quando: INTERIOR });
   const yTrilho = `max(12, (${profExpr}) - 16)`;
@@ -239,8 +239,10 @@ export function corposQuadroRealista(profExpr = 'P', comInterior = false, opcoes
   const mv1 = `ladoEspelho == "lateral" ? ${altEspelho} / 2 : ${altEspelho}`;
   const xEspelho = 'ladoEspelho == "lateral" ? (L - max(40, L - 28)) / 2 : L / 2';
   const zEspelho = `ladoEspelho == "lateral" ? ${centroZEspelho} : (${centroZEspelho} + ${altEspelho} / 2)`;
-  const rxEspelho = 'ladoEspelho == "superior" ? -90 - anguloEspelho : -90';
-  const rzEspelho = 'ladoEspelho == "lateral" ? -anguloEspelho : 0';
+  // No modo legado `mostrarInterior`, o espelho também abre 90° (como a porta), deixando trilhos, módulos e fiação à vista.
+  const angEspelhoEfetivo = '(mostrarInterior && anguloEspelho == 0 ? 90 : anguloEspelho)';
+  const rxEspelho = `ladoEspelho == "superior" ? -90 - ${angEspelhoEfetivo} : -90`;
+  const rzEspelho = `ladoEspelho == "lateral" ? -${angEspelhoEfetivo} : 0`;
   const espelhoRecortes = mostrar(corpo('espelhoRecortes', 'Espelho interno com recortes de módulo', 'tampa', {
     tipo: 'extrusao',
     perfil: { tipo: 'poligono', pontos: [[mu0, mv0], [mu1, mv0], [mu1, mv1], [mu0, mv1]], raioCanto: '4' },
