@@ -148,6 +148,24 @@ describe('Opções ▸ Inteligência artificial', () => {
     );
     expect((I18N.en as unknown as Record<string, string>).ia_opcoes_testar).toBe('Test connection');
   });
+
+  it('a dica de confirmar chama o assistente de Arquiteto nos sete idiomas', () => {
+    const nomes: Record<(typeof IDIOMAS)[number], string> = {
+      pt: 'Arquiteto',
+      en: 'Architect',
+      es: 'Arquitecto',
+      de: 'Architekt',
+      fr: 'Architecte',
+      it: 'Architetto',
+      pl: 'Architekt',
+    };
+    const nomeAntigo = /\b(assistente|assistant|asistente|assistent|assistante|asystent)\b/i;
+    for (const lang of IDIOMAS) {
+      const dica = (I18N[lang] as unknown as Record<string, string>).ia_opcoes_confirmar_dica ?? '';
+      expect(dica, lang).toContain(nomes[lang]);
+      expect(dica, lang).not.toMatch(nomeAntigo);
+    }
+  });
 });
 
 describe('painel do chat sem o formulário', () => {

@@ -10,7 +10,7 @@ export function formatarData(at: number): string {
   return `${dois(d.getDate())}/${dois(d.getMonth() + 1)}/${d.getFullYear()} ${dois(d.getHours())}:${dois(d.getMinutes())}`;
 }
 
-const ROTULO: Record<ChatRole, string> = { system: 'Sistema', user: 'Você', assistant: 'Assistente' };
+const ROTULO: Record<ChatRole, string> = { system: 'Sistema', user: 'Você', assistant: 'Arquiteto' };
 
 function rotulo(m: ChatMessage): string {
   return `${ROTULO[m.role]} — ${formatarData(m.at)}`;

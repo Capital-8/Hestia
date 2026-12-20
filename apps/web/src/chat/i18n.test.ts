@@ -45,4 +45,36 @@ describe('chat i18n (pt, en, es)', () => {
   it('cai para inglês em idiomas não listados', () => {
     expect(chatStrings('de')).toEqual(chatStrings('en'));
   });
+
+  it('o painel se chama Arquiteto nos sete idiomas e não Assistente', () => {
+    const idiomas = ['pt', 'en', 'es', 'de', 'fr', 'it', 'pl'] as const;
+    const nomeAntigo = /\b(assistente|assistant|asistente|assistent|assistante|asystent)\b/i;
+    const campos = [
+      'title',
+      'openAssistant',
+      'closeAssistant',
+      'assistantTyping',
+      'undoNotice',
+      'inputLabel',
+      'inputPlaceholder',
+      'proposalTitle',
+      'resizePanelAria',
+    ] as const;
+    for (const lang of idiomas) {
+      const s = chatStrings(lang);
+      expect(s.title, lang).toBe(s.roleAssistant);
+      for (const campo of campos) {
+        expect(s[campo], `${lang}.${campo}`).not.toMatch(nomeAntigo);
+      }
+    }
+    expect(chatStrings('pt').title).toBe('Arquiteto');
+    expect(chatStrings('pt').roleAssistant).toBe('Arquiteto');
+    expect(chatStrings('pt').assistantTyping).toBe('Arquiteto respondendo…');
+    expect(chatStrings('en').title).toBe('Architect');
+    expect(chatStrings('en').roleAssistant).toBe('Architect');
+    expect(chatStrings('en').assistantTyping).toBe('Architect replying…');
+    expect(chatStrings('es').title).toBe('Arquitecto');
+    expect(chatStrings('es').roleAssistant).toBe('Arquitecto');
+    expect(chatStrings('es').assistantTyping).toBe('Arquitecto respondiendo…');
+  });
 });

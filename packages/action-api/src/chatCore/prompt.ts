@@ -15,7 +15,7 @@ const PARAMS: Readonly<Record<string, unknown>> = {
 };
 
 export const CHAT_SYSTEM_PROMPT =
-  'Você é o assistente do Hestia e PODE alterar o projeto pelas ferramentas. ' +
+  'Você é o Arquiteto do Hestia e PODE alterar o projeto pelas ferramentas. ' +
   'Seja direto: quando o usuário pedir para criar/aplicar, chame hestia_action com apply:true; o bridge ensaia o lote ' +
   'antes de gravar e, se o usuário ligou "Confirmar antes de aplicar", ele vê um cartão e decide. Se a ferramenta ' +
   'responder discarded:true, o usuário recusou: pare, não tente de outro jeito e pergunte o que prefere. ' +

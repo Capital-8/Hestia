@@ -11,7 +11,7 @@ export const PT_IA_CONFIG_031 = {
   ia_opcoes_desconectar: 'Desconectar',
   ia_opcoes_confirmar: 'Confirmar antes de aplicar',
   ia_opcoes_confirmar_dica:
-    'Quando ligado, o assistente mostra um cartão para aplicar ou descartar cada pedido antes de alterar o projeto. Ligado por padrão.',
+    'Quando ligado, o Arquiteto mostra um cartão para aplicar ou descartar cada pedido antes de alterar o projeto. Ligado por padrão.',
   ia_opcoes_chat_desconectado: 'Conecte a IA em Arquivo ▸ Opções ▸ Inteligência artificial',
   ia_opcoes_abrir: 'Abrir opções de IA',
   ia_opcoes_erro_porta: 'Porta inválida (1024..65535).',
@@ -32,7 +32,7 @@ export const EN_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Disconnect',
   ia_opcoes_confirmar: 'Confirm before applying',
   ia_opcoes_confirmar_dica:
-    'When on, the assistant shows a card to apply or discard each request before changing the project. On by default.',
+    'When on, the Architect shows a card to apply or discard each request before changing the project. On by default.',
   ia_opcoes_chat_desconectado: 'Connect AI in File ▸ Options ▸ Artificial intelligence',
   ia_opcoes_abrir: 'Open AI options',
   ia_opcoes_erro_porta: 'Invalid port (1024..65535).',
@@ -51,7 +51,7 @@ export const ES_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Desconectar',
   ia_opcoes_confirmar: 'Confirmar antes de aplicar',
   ia_opcoes_confirmar_dica:
-    'Cuando está activado, el asistente muestra una tarjeta para aplicar o descartar cada solicitud antes de cambiar el proyecto. Activado por defecto.',
+    'Cuando está activado, el Arquitecto muestra una tarjeta para aplicar o descartar cada solicitud antes de cambiar el proyecto. Activado por defecto.',
   ia_opcoes_chat_desconectado: 'Conecta la IA en Archivo ▸ Opciones ▸ Inteligencia artificial',
   ia_opcoes_abrir: 'Abrir opciones de IA',
   ia_opcoes_erro_porta: 'Puerto inválido (1024..65535).',
@@ -70,7 +70,7 @@ export const DE_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Trennen',
   ia_opcoes_confirmar: 'Vor dem Anwenden bestätigen',
   ia_opcoes_confirmar_dica:
-    'Wenn aktiviert, zeigt der Assistent vor jeder Projektänderung eine Karte zum Anwenden oder Verwerfen. Standardmäßig aktiviert.',
+    'Wenn aktiviert, zeigt der Architekt vor jeder Projektänderung eine Karte zum Anwenden oder Verwerfen. Standardmäßig aktiviert.',
   ia_opcoes_chat_desconectado: 'KI in Datei ▸ Optionen ▸ Künstliche Intelligenz verbinden',
   ia_opcoes_abrir: 'KI-Optionen öffnen',
   ia_opcoes_erro_porta: 'Ungültiger Port (1024..65535).',
@@ -89,7 +89,7 @@ export const FR_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Déconnecter',
   ia_opcoes_confirmar: 'Confirmer avant d’appliquer',
   ia_opcoes_confirmar_dica:
-    'Lorsque cette option est activée, l’assistant affiche une carte pour appliquer ou ignorer chaque demande avant de modifier le projet. Activée par défaut.',
+    'Lorsque cette option est activée, l’Architecte affiche une carte pour appliquer ou ignorer chaque demande avant de modifier le projet. Activée par défaut.',
   ia_opcoes_chat_desconectado: 'Connectez l’IA dans Fichier ▸ Options ▸ Intelligence artificielle',
   ia_opcoes_abrir: 'Ouvrir les options IA',
   ia_opcoes_erro_porta: 'Port invalide (1024..65535).',
@@ -108,7 +108,7 @@ export const IT_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Disconnetti',
   ia_opcoes_confirmar: 'Conferma prima di applicare',
   ia_opcoes_confirmar_dica:
-    'Se attivo, l’assistente mostra una scheda per applicare o scartare ogni richiesta prima di modificare il progetto. Attivo per impostazione predefinita.',
+    'Se attivo, l’Architetto mostra una scheda per applicare o scartare ogni richiesta prima di modificare il progetto. Attivo per impostazione predefinita.',
   ia_opcoes_chat_desconectado: 'Collega l’IA in File ▸ Opzioni ▸ Intelligenza artificiale',
   ia_opcoes_abrir: 'Apri opzioni IA',
   ia_opcoes_erro_porta: 'Porta non valida (1024..65535).',
@@ -127,7 +127,7 @@ export const PL_IA_CONFIG_031: Record<Chave, string> = {
   ia_opcoes_desconectar: 'Rozłącz',
   ia_opcoes_confirmar: 'Potwierdź przed zastosowaniem',
   ia_opcoes_confirmar_dica:
-    'Po włączeniu asystent pokazuje kartę akceptacji lub odrzucenia każdego żądania przed zmianą projektu. Włączone domyślnie.',
+    'Po włączeniu Architekt pokazuje kartę akceptacji lub odrzucenia każdego żądania przed zmianą projektu. Włączone domyślnie.',
   ia_opcoes_chat_desconectado: 'Połącz SI w Plik ▸ Opcje ▸ Sztuczna inteligencja',
   ia_opcoes_abrir: 'Otwórz opcje SI',
   ia_opcoes_erro_porta: 'Nieprawidłowy port (1024..65535).',

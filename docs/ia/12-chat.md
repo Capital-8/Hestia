@@ -29,7 +29,7 @@ HESTIA_AGENT_TOKEN='token-de-16-a-256-caracteres' \
 npx vite-node tools/hestia-mcp/src/main.ts
 ```
 
-2. **No app**: abra o editor, clique em **Assistente** (botão flutuante), informe porta (`8791`) e token e conecte.
+2. **No app**: abra o editor, clique em **Arquiteto** (barra de título), informe porta (`8791`) e token e conecte.
    No painel, escolha o provedor/modelo e cole a chave uma vez; isso envia `chat.configure` ao bridge e passa a valer
    **sem reiniciar** o processo. Se preferir, defina `HESTIA_CHAT_BASE_URL`, `HESTIA_CHAT_MODEL` e
    `HESTIA_CHAT_API_KEY` no boot: elas são o **padrão** até o painel configurar algo.
