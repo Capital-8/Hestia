@@ -604,14 +604,16 @@ export function confirmarInsercaoBloco(manterAtivo = true, store: ProjectStore =
     return null;
   }
 
-  const aviso = cur.naoCoube ? `${traduzir(useI18n.getState().lang, 'm44_insercao_nao_cabe')} · ` : '';
+  const lang = useI18n.getState().lang;
+  const aviso = cur.naoCoube ? `${traduzir(lang, 'm44_insercao_nao_cabe')} · ` : '';
   const avisoSoquete = cur.avisoSoquete ? `${cur.avisoSoquete} · ` : '';
+  const mensagem = manterAtivo
+    ? traduzir(lang, 'm44_insercao_feita_continuar', { nome: cur.familia.nome })
+    : traduzir(lang, 'm44_insercao_feita', { nome: cur.familia.nome });
   useUi.setState((s) => ({
     selection: [componente.id],
     selectedLevel: null,
-    status: manterAtivo
-      ? `${aviso}${avisoSoquete}${cur.familia.nome} inserido · clique para colocar outro ou Esc para concluir`
-      : `${aviso}${avisoSoquete}${cur.familia.nome} inserido.`,
+    status: `${aviso}${avisoSoquete}${mensagem}`,
     previewTick: s.previewTick + 1,
   }));
 

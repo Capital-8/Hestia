@@ -151,6 +151,7 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     }
     return false;
   };
+  const faltantes: Array<{ rotulo: string; polos: number }> = [];
   for (const m of modulos) {
     if (m.tipo === 'CAIXA_MOLDADA') {
       posicionados.push({ ...m });
@@ -158,11 +159,21 @@ export function gerarAutoMontagem(p: Project, quadroId: Id, opcoes: { usarCaixaM
     }
     const polos = polosOcupados(m);
     if (!avancarAteCaber(polos)) {
-      avisos.push(`O módulo "${m.rotulo ?? m.id}" ficou de fora: o quadro de ${capacidadeTotal} posições não tem mais espaço.`);
+      faltantes.push({ rotulo: m.rotulo ?? m.id, polos });
       continue;
     }
     posicionados.push({ ...m, trilho, slot });
     slot += polos;
+  }
+  if (faltantes.length > 0) {
+    const polosFaltando = faltantes.reduce((soma, f) => soma + f.polos, 0);
+    const posicoes = `${polosFaltando} ${polosFaltando === 1 ? 'posição' : 'posições'} DIN`;
+    avisos.push(faltantes.length === 1
+      ? `Falta 1 módulo (${posicoes}) para caber tudo no quadro de ${capacidadeTotal} posições.`
+      : `Faltam ${faltantes.length} módulos (${posicoes}) para caber tudo no quadro de ${capacidadeTotal} posições.`);
+    for (const f of faltantes) {
+      avisos.push(`O módulo "${f.rotulo}" ficou de fora: o quadro de ${capacidadeTotal} posições não tem mais espaço.`);
+    }
   }
 
   // Reserva de 20% em blocos cegos (módulos vazios), limitada ao espaço livre real dos trilhos.

@@ -292,7 +292,7 @@ export class ComponentTool extends ToolBase {
       return;
     }
     const aviso = this.avisoSoquete !== null ? ` ${this.avisoSoquete}` : '';
-    this.env.say(`${familia.nome} inserido.${aviso} Clique para inserir outro; Esc sai.`);
+    this.env.say(`${this.t('tl_msg_component_inserted', { nome: familia.nome })}${aviso}`);
   }
 
   /**
