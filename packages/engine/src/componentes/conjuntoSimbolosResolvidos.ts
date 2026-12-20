@@ -1,6 +1,6 @@
 import type { Component, DesenhoSimbolo, Familia, PrimitivoDesenhoSimbolo, Project, Valor } from '@hestia/model';
-import { desenhoDaFamilia, varianteDeTipo, type ConjuntoSimbolos } from '@hestia/model';
-import type { PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
+import { desenhoDaFamilia, linhasDeHachura, varianteDeTipo, varianteDoConjunto, type ConjuntoSimbolos } from '@hestia/model';
+import type { EstiloPrimitivoResolvido, PrimitivoResolvido, SimboloResolvido } from './corposTipos.ts';
 import { resolverComponente } from './instancia.ts';
 import { resolverFamilia } from './resolver.ts';
 
@@ -134,23 +134,59 @@ export function desenhoParaSimboloResolvido(
     metros((oy + sinalV * q[1] * f) / 1000),
   ];
   const ang = (graus: number): number => ((sinalV < 0 ? -graus : graus) * Math.PI) / 180;
-  const primitivos: PrimitivoResolvido[] = d.primitivos.map((p): PrimitivoResolvido => {
+  const estilo = (p: PrimitivoDesenhoSimbolo): EstiloPrimitivoResolvido => {
+    const e: EstiloPrimitivoResolvido = {};
+    if (p.traco !== undefined) e.tracoMm = p.traco;
+    if (p.cor !== undefined) e.corPaleta = p.cor;
+    if (p.camada !== undefined) e.camada = p.camada;
+    if (p.tracejado === true) e.tracejado = true;
+    return e;
+  };
+  const ordenados = d.primitivos.some((p) => p.camada !== undefined)
+    ? d.primitivos.map((p, i) => ({ p, i, c: p.camada ?? i })).sort((a, b) => a.c - b.c || a.i - b.i).map((x) => x.p)
+    : d.primitivos;
+  const primitivos: PrimitivoResolvido[] = ordenados.flatMap((p): PrimitivoResolvido[] => {
+    const est = estilo(p);
     switch (p.tipo) {
-      case 'linha': return { tipo: 'linha', de: pt(p.de), ate: pt(p.ate) };
-      case 'arco': return {
+      case 'linha': return [{ tipo: 'linha', de: pt(p.de), ate: pt(p.ate), ...est }];
+      case 'polilinha': return [{ tipo: 'polilinha', pontos: p.pontos.map(pt), fechada: p.fechada === true, ...est }];
+      case 'retangulo': {
+        const pts: [number, number][] = [p.de, [p.ate[0], p.de[1]], p.ate, [p.de[0], p.ate[1]]];
+        return [{ tipo: 'polilinha', pontos: pts.map(pt), fechada: true, ...est }];
+      }
+      case 'circulo': return [{ tipo: 'circulo', centro: pt(p.centro), raio: metros((p.raio * f) / 1000), ...est }];
+      case 'arco': return [{
         tipo: 'arco',
         centro: pt(p.centro),
         raio: metros((p.raio * f) / 1000),
         inicioRad: ang(p.deGraus),
         fimRad: ang(p.ateGraus),
-      };
-      case 'texto': return { tipo: 'texto', posicao: pt(p.posicao), texto: p.texto, altura: metros((p.altura * f) / 1000) };
-      case 'preenchimento': return {
+        ...est,
+      }];
+      case 'elipse': {
+        const rot = ((p.rotacaoGraus ?? 0) * Math.PI) / 180;
+        const cos = Math.cos(rot); const sen = Math.sin(rot);
+        const pts: [number, number][] = [];
+        for (let i = 0; i < 36; i++) {
+          const a = (2 * Math.PI * i) / 36;
+          const x = p.raioX * Math.cos(a); const y = p.raioY * Math.sin(a);
+          pts.push([p.centro[0] + x * cos - y * sen, p.centro[1] + x * sen + y * cos]);
+        }
+        return [{ tipo: 'polilinha', pontos: pts.map(pt), fechada: true, ...est }];
+      }
+      case 'poligono': return [{ tipo: 'mascara', pontos: p.pontos.map(pt), borda: p.borda !== false, preenchimento: true, ...est }];
+      case 'texto': return [{ tipo: 'texto', posicao: pt(p.posicao), texto: p.texto, altura: metros((p.altura * f) / 1000), ...est }];
+      case 'preenchimento': return [{
         tipo: 'mascara',
         pontos: p.pontos.map(pt),
         borda: p.borda === true,
         preenchimento: p.preenchimento !== false,
-      };
+        ...est,
+      }];
+      case 'hachura': {
+        const linhas = linhasDeHachura(p.pontos, p.espacamento ?? 1.5, p.anguloGraus ?? 45);
+        return linhas.map(([a, b]) => ({ tipo: 'linha' as const, de: pt(a), ate: pt(b), ...est }));
+      }
     }
   });
   return {
@@ -258,7 +294,14 @@ export function simbolosDoComponenteNoConjunto(p: Project, c: Component, conjunt
   const varianteAltura = /^fam_tomada_(2p_t|dupla|especifica)$/.test(c.familyId)
     ? varianteDaAltura(c.familyId, valorNumerico(pegarEnv(), 'hInst'))
     : undefined;
-  const variante = varianteAltura
+  const tipoId = c.typeId ?? p.componentFamilies?.[c.familyId]?.tipoPadrao ?? null;
+  const pedeAltura = varianteAltura !== undefined || conjunto.regrasVariantes !== undefined;
+  const varianteRegra = varianteDoConjunto(p, conjunto, c.familyId, {
+    tipoId,
+    ...(pedeAltura ? { alturaMm: valorNumerico(pegarEnv(), 'hInst') } : {}),
+  });
+  const variante = varianteRegra
+    ?? varianteAltura
     ?? varianteDeTipo(c.familyId, c.typeId ?? p.componentFamilies?.[c.familyId]?.tipoPadrao);
   const d = desenhoDaFamilia(p, conjunto.id, c.familyId, variante);
   if (!d) return null;

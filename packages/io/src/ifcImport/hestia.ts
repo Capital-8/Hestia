@@ -9,6 +9,7 @@
  */
 
 import type { Element, Generic, Id, IfcProperty, Level, PlanView, Project } from '@hestia/model';
+import { CONJUNTO_PADRAO_ID, normalizarConjunto } from '@hestia/model';
 import { t as tr, type Lang } from '../i18n.ts';
 import { HESTIA_ELEMENT_PSET, HESTIA_ELEMENT_PSET_LEGACY, HESTIA_PROJECT_PSET, HESTIA_PROJECT_PSET_LEGACY, HESTIA_VERSION, isHestiaPset, portableRenderOf, type HestiaElementRecord } from '../ifc/ifcHestia.ts';
 import { bodyOf } from './geometry.ts';
@@ -45,6 +46,8 @@ export interface HestiaProjectData {
   /** Especificações e notas gerais do preventivo (0.3.0): voltam do pset sem entidade IFC. */
   preventivoEspecificacoes?: Project['preventivoEspecificacoes'];
   preventivoNotasGerais?: Project['preventivoNotasGerais'];
+  /** Conjuntos de símbolos 2D do usuário (editor completo). */
+  conjuntosSimbolos?: Project['conjuntosSimbolos'];
 }
 
 /** Elemento com pset privado: id STEP do produto e registro nativo. */
@@ -193,6 +196,13 @@ function projectDataOf(f: IfcFile, pset: StepEntity): HestiaProjectData {
   if (preventivoEspecificacoes && typeof preventivoEspecificacoes === 'object' && !Array.isArray(preventivoEspecificacoes)) data.preventivoEspecificacoes = preventivoEspecificacoes;
   const preventivoNotasGerais = parseJson<Project['preventivoNotasGerais']>(values.get('PreventivoNotasGeraisJSON'));
   if (Array.isArray(preventivoNotasGerais) && preventivoNotasGerais.every((x) => typeof x === 'string')) data.preventivoNotasGerais = preventivoNotasGerais;
+  const conjuntosSimbolos = parseJson<unknown>(values.get('ConjuntosSimbolosJSON'));
+  if (Array.isArray(conjuntosSimbolos)) {
+    const validos = conjuntosSimbolos
+      .map((item) => normalizarConjunto(item))
+      .filter((c): c is NonNullable<typeof c> => !!c && c.origem === 'escritorio' && c.id !== CONJUNTO_PADRAO_ID);
+    if (validos.length > 0) data.conjuntosSimbolos = validos;
+  }
   return data;
 }
 
@@ -236,6 +246,7 @@ export function applyHestiaProject(p: Project, data: HestiaProjectData | null): 
   if (data.render) p.render = portableRenderOf(data.render);
   if (data.preventivoEspecificacoes) p.preventivoEspecificacoes = data.preventivoEspecificacoes;
   if (data.preventivoNotasGerais !== undefined) p.preventivoNotasGerais = data.preventivoNotasGerais;
+  if (data.conjuntosSimbolos && data.conjuntosSimbolos.length > 0) p.conjuntosSimbolos = data.conjuntosSimbolos;
 }
 
 /**

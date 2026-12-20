@@ -191,6 +191,9 @@ function projectPset(sink: HestiaSink, p: Project, project: number): void {
     // Especificações e notas gerais do preventivo (0.3.0): dados de projeto sem entidade IFC própria.
     ...(p.preventivoEspecificacoes && Object.keys(p.preventivoEspecificacoes).length > 0 ? [property(sink, 'PreventivoEspecificacoesJSON', longText(JSON.stringify(p.preventivoEspecificacoes)))] : []),
     ...(Array.isArray(p.preventivoNotasGerais) ? [property(sink, 'PreventivoNotasGeraisJSON', longText(JSON.stringify(p.preventivoNotasGerais)))] : []),
+    // Conjuntos de símbolos 2D do usuário (editor completo): só saem quando existem, sem mudar arquivos antigos.
+    ...(Array.isArray(p.conjuntosSimbolos) && p.conjuntosSimbolos.length > 0
+      ? [property(sink, 'ConjuntosSimbolosJSON', longText(JSON.stringify(p.conjuntosSimbolos)))] : []),
   ];
   // Plantas de disciplina: a `PlanView` inteira (id, nível, nome, disciplina, gráficos, ocultação, tons e anotações).
   if (p.planViews && p.planViews.length > 0) props.push(property(sink, 'PlanViewsJSON', longText(JSON.stringify(p.planViews))));

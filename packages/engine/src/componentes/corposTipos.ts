@@ -1,4 +1,4 @@
-import type { AncoraMalha, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
+import type { AncoraMalha, CorSimbolo, DominioLigacao, FluxoLigacao, NivelDetalhe, PapelCorpo, PlanoSimbolo, SecaoLigacao, VistaFamilia, VistaSimbolo } from '@hestia/model';
 import type { DeformadorResolvido, TransformacaoResolvida } from './transformacoesTipos.ts';
 
 /*
@@ -98,14 +98,22 @@ export interface LigacaoResolvida {
   flexivel?: boolean;
 }
 
+/** Estilo resolvido de um primitivo do desenho do símbolo (espessura em mm de PAPEL e token da paleta). */
+export interface EstiloPrimitivoResolvido {
+  tracoMm?: number;
+  corPaleta?: CorSimbolo;
+  camada?: number;
+  tracejado?: boolean;
+}
+
 /** Primitivo 2D resolvido (CONTRATO §4): coordenadas em METROS no plano do símbolo; ângulos em RADIANOS. */
 export type PrimitivoResolvido =
-  | { tipo: 'linha'; de: [number, number]; ate: [number, number]; tracejado?: boolean }
-  | { tipo: 'circulo'; centro: [number, number]; raio: number; tracejado?: boolean }
-  | { tipo: 'arco'; centro: [number, number]; raio: number; inicioRad: number; fimRad: number; tracejado?: boolean }
-  | { tipo: 'polilinha'; pontos: [number, number][]; fechada: boolean; tracejado?: boolean }
-  | { tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean; preenchimento?: boolean }
-  | { tipo: 'texto'; posicao: [number, number]; texto: string; altura: number };
+  | ({ tipo: 'linha'; de: [number, number]; ate: [number, number]; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'circulo'; centro: [number, number]; raio: number; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'arco'; centro: [number, number]; raio: number; inicioRad: number; fimRad: number; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'polilinha'; pontos: [number, number][]; fechada: boolean; tracejado?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'mascara'; pontos: [number, number][]; cor?: string; borda: boolean; tracejado?: boolean; preenchimento?: boolean } & EstiloPrimitivoResolvido)
+  | ({ tipo: 'texto'; posicao: [number, number]; texto: string; altura: number } & EstiloPrimitivoResolvido);
 
 /** Símbolo 2D resolvido: só existe quando `quando` é verdadeiro e nenhum primitivo teve erro. */
 export interface SimboloResolvido {
