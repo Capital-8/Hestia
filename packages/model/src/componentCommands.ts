@@ -10,7 +10,7 @@ import { dimensoesModuloQuadro, modulosCabemNoQuadro, parametrosDeMontagemDoQuad
 import { dimensoesMontagemDoQuadro, podeColocarModulo, validarMontagemQuadro } from './quadroMontagem.ts';
 import type { BarramentoQuadro, CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro } from './quadroTipos.ts';
 import type { ConfigFiacaoQuadro, FioQuadro } from './quadroFiacao.ts';
-import { inicializarInteriorDoQuadroNovo } from './quadroInterior.ts';
+import { inicializarInteriorDoQuadroNovo, sincronizarInteriorComTamanhoDoQuadro } from './quadroInterior.ts';
 
 /*
  * Comandos de componentes, famílias e conjuntos do projeto (ADR 0049). Todo comando valida ANTES de alterar (lança `Error` em
@@ -176,7 +176,7 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
     case 'updateComponent': {
       const e = p.elements[c.id];
       if (e?.kind !== 'component') throw new Error('Componente inexistente: ' + c.id);
-      const next: Component = { ...e, ...c.patch };
+      let next: Component = { ...e, ...c.patch };
       // Mover/posicionar a própria peça pelo comando a solta do hospedeiro: a peça passou a ser livre. Trocar de face
       // (ou qualquer mudança de vínculo) vai pelo campo `hospedeiro`, que é preservado.
       if (next.hospedeiro && c.patch.hospedeiro === undefined && (c.patch.x !== undefined || c.patch.y !== undefined || c.patch.rotation !== undefined || c.patch.z !== undefined)) {
@@ -187,6 +187,9 @@ export function applyComponentCommand(p: Project, c: ComponentCommand): void {
       // Trocar `ligacoes` por aqui só vale se continuar recíproco (a conexão normal é `connectComponents`).
       const conexoes = c.patch.ligacoes !== undefined ? conexoesIssue(p, next) : null;
       if (conexoes) throw new Error(conexoes);
+      if (c.patch.values !== undefined && c.patch.trilhosQuadro === undefined) {
+        next = sincronizarInteriorComTamanhoDoQuadro(p, e, next);
+      }
       p.elements[c.id] = next;
       break;
     }

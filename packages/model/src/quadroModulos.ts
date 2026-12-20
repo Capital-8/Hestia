@@ -157,6 +157,8 @@ export function dimensoesTipicasQuadro(modulosDIN: number, montagem: MontagemQua
 export function geometriaLegadaDoQuadro(modulosDIN: number, L: number, A: number, trilhos: number, posicoesPorTrilho: number): boolean {
   const legado = DIMENSOES_TIPICAS_LEGADAS_QUADRO[modulosDIN];
   if (!legado) return false;
+  const revisada = DIMENSOES_TIPICAS_QUADRO[modulosDIN as ModulosDin];
+  if (revisada && legado.L === revisada.L && legado.A === revisada.A && legado.trilhos === revisada.trilhos && legado.posicoesPorTrilho === revisada.posicoesPorTrilho) return false;
   return Math.abs(L - legado.L) < 1e-6 && Math.abs(A - legado.A) < 1e-6 && trilhos === legado.trilhos && posicoesPorTrilho === legado.posicoesPorTrilho;
 }
 

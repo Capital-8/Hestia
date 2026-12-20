@@ -8,8 +8,8 @@ import {
   FUNCOES_BORNE,
   TAMANHOS_CARCACA,
   TIPOS_MODULO_QUADRO_TODOS,
+  capacidadeFisicaDoQuadro,
   capacidadeInterrupcaoPadraoKa,
-  capacidadeTotal,
   conferirCapacidadeGeometricaQuadro,
   correntesDoTipoModulo,
   correntePadraoDoTipo,
@@ -105,9 +105,7 @@ export function QuadroMontagemSecao({ projeto: p, componente, mostrarInterior, o
       posicoesPorTrilho: dimensoesCapacidade.posicoesPorTrilho,
     })
     : null), [dimensoesCapacidade]);
-  const capacidadeFisica = useMemo(() => (dimensoesCapacidade
-    ? capacidadeTotal(dimensoesCapacidade.L, dimensoesCapacidade.A, dimensoesCapacidade.trilhos)
-    : 0), [dimensoesCapacidade]);
+  const capacidadeFisica = useMemo(() => (dimensoesCapacidade ? capacidadeFisicaDoQuadro(dimensoesCapacidade) : 0), [dimensoesCapacidade]);
   const modulos = useMemo(() => unica?.modulos ?? [], [unica]);
   const circuitos = useMemo(() => Object.values(p.circuitosEletricos ?? {}).sort((a, b) => a.nome.localeCompare(b.nome)), [p]);
   const problemas = useMemo(() => {

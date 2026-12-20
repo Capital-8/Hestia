@@ -7,6 +7,7 @@ import {
   isComponent,
   normalizarAngulo,
   parametrosDeMontagemDoQuadro,
+  sincronizarInteriorComTamanhoDoQuadro,
   type ChaveAcabamentoInstancia,
   type Component,
   type Familia,
@@ -119,7 +120,8 @@ function comValorDeParametroDoQuadro(p: Project, c: Component, paramId: string, 
   }
   const posExplicita = c.values?.posicoes;
   if (posExplicita === undefined || (typeof posExplicita === 'number' && posExplicita === antigoTip.posicoes)) values.posicoes = novoTip.posicoes;
-  return { ...base, values: Object.keys(values).length > 0 ? values : undefined };
+  const comTipicos: Component = { ...base, values: Object.keys(values).length > 0 ? values : undefined };
+  return sincronizarInteriorComTamanhoDoQuadro(p, c, comTipicos);
 }
 
 export type ResultadoDoValor = { ok: true } | { ok: false; erro: string };
@@ -130,20 +132,25 @@ export type ResultadoDoValor = { ok: true } | { ok: false; erro: string };
  */
 export function aplicarValorDeParametro(store: ProjectStore, ids: readonly Id[], paramId: string, valor: Valor | null, session?: object): ResultadoDoValor {
   const p = store.project;
-  const candidatos: Component[] = [];
+  const candidatos: Array<{ original: Component; candidato: Component }> = [];
   const erros: ErroResolucao[] = [];
   for (const id of ids) {
     const atual = p.elements[id];
     if (atual?.kind !== 'component') continue;
     const candidato = comValorDeParametroDoQuadro(p, atual, paramId, valor);
     erros.push(...errosNovos(resolverComponente(p, atual).erros, resolverComponente(p, candidato).erros));
-    candidatos.push(candidato);
+    candidatos.push({ original: atual, candidato });
   }
   const primeiro = erros[0];
   if (primeiro) return { ok: false, erro: primeiro.mensagem };
   if (candidatos.length > 0) {
     store.transaction('mov_undo_parametro', () => {
-      for (const c of candidatos) store.exec({ type: 'updateComponent', id: c.id, patch: { values: c.values } });
+      for (const { original, candidato } of candidatos) {
+        const patch: PatchComponente = { values: candidato.values };
+        if (candidato.trilhosQuadro !== original.trilhosQuadro) patch.trilhosQuadro = candidato.trilhosQuadro;
+        if (candidato.barramentosQuadro !== original.barramentosQuadro) patch.barramentosQuadro = candidato.barramentosQuadro;
+        store.exec({ type: 'updateComponent', id: candidato.id, patch });
+      }
     }, session);
   }
   return { ok: true };

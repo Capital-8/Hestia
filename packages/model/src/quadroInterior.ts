@@ -420,6 +420,37 @@ export function normalizarInteriorDosQuadros(p: Project): Project {
 
 export type { CoresLigacoesQuadro, LigacaoInternaQuadro, PenteQuadro, TrilhoQuadro, BarramentoQuadro };
 
+/**
+ * Quando o tamanho do quadro muda (módulos DIN ou L/A típicos), os trilhos distribuídos e os barramentos padrão
+ * acompanham a nova geometria: mesma fonte (largura útil e posições por trilho da tabela), sem recuos órfãos da caixa
+ * antiga. Trilhos e barramentos personalizados pelo usuário são preservados; barramentos só são regerados quando ainda
+ * são exatamente os padrões da caixa anterior.
+ */
+export function sincronizarInteriorComTamanhoDoQuadro(
+  p: Pick<Project, 'componentFamilies'>,
+  anterior: Component,
+  proximo: Component,
+): Component {
+  const familia = p.componentFamilies?.[proximo.familyId];
+  if (!familia?.parametros.some((x) => x.id === 'modulosDIN')) return proximo;
+  const antes = dimensoesBasicasDoQuadro(p, anterior);
+  const depois = dimensoesBasicasDoQuadro(p, proximo);
+  const mudou = antes.L !== depois.L || antes.A !== depois.A || antes.modulosDIN !== depois.modulosDIN || antes.trilhos !== depois.trilhos || antes.posicoesPorTrilho !== depois.posicoesPorTrilho;
+  if (!mudou) return proximo;
+  let next = proximo;
+  if ((anterior.trilhosQuadro !== undefined || proximo.trilhosQuadro !== undefined) && next.trilhosQuadro === anterior.trilhosQuadro) {
+    const { L, A, modulosDIN, trilhos, posicoesPorTrilho } = depois;
+    next = { ...next, trilhosQuadro: trilhosDistribuidosDoQuadro({ L, A, modulosDIN, trilhos, posicoesPorTrilho }) };
+  }
+  if (Array.isArray(anterior.barramentosQuadro) && next.barramentosQuadro === anterior.barramentosQuadro) {
+    const padraoAntes = barramentosPadraoNovosDoQuadro({ L: antes.L, A: antes.A });
+    if (JSON.stringify(anterior.barramentosQuadro) === JSON.stringify(padraoAntes)) {
+      next = { ...next, barramentosQuadro: barramentosPadraoNovosDoQuadro({ L: depois.L, A: depois.A }) };
+    }
+  }
+  return next;
+}
+
 /** Quadro novo: nasce com os trilhos distribuídos e 1 neutro + 1 terra na lista de barramentos (sem sobrescrever dados dados pelo chamador). */
 export function inicializarInteriorDoQuadroNovo(p: Pick<Project, 'componentFamilies'>, c: Omit<Component, 'order'>): Omit<Component, 'order'> {
   const familia = p.componentFamilies?.[c.familyId];

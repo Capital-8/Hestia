@@ -14,7 +14,7 @@ import {
   valoresComTipicosDoQuadro,
   type MontagemQuadro,
 } from './quadroModulos.ts';
-import { LARGURA_MODULO_DIN_MM, passoMinimoEntreFileiras, posicoesQueCabemNoTrilho } from './quadroCapacidade.ts';
+import { LARGURA_MODULO_DIN_MM, larguraUtilDoTrilho, margemLateralTotalQuadroMm, passoMinimoEntreFileiras, posicoesQueCabemNoTrilho } from './quadroCapacidade.ts';
 import {
   distribuirAlturasDosTrilhos,
   limitesDaCaixaParaTrilho,
@@ -172,7 +172,9 @@ export function trilhoCabeNaCaixa(t: TrilhoQuadro, dim: Pick<DimensoesBasicasQua
   if (!Number.isFinite(t.z) || !Number.isFinite(t.recuoEsquerdo) || !Number.isFinite(t.recuoDireito)) return false;
   if (!Number.isInteger(t.comprimentoModulos) || t.comprimentoModulos < 1 || t.comprimentoModulos > 54) return false;
   const largura = t.comprimentoModulos * LARGURA_MODULO_DIN_MM;
-  if (t.recuoEsquerdo < 0 || t.recuoDireito < 0) return false;
+  const margem = margemLateralTotalQuadroMm() / 2;
+  if (t.recuoEsquerdo < margem - 1e-6 || t.recuoDireito < margem - 1e-6) return false;
+  if (largura > larguraUtilDoTrilho(dim.L) + 1e-6) return false;
   if (t.recuoEsquerdo + largura + t.recuoDireito > dim.L + 1e-6) return false;
   const h = alturaDoTrilhoMm(t.tipo);
   return t.z - h / 2 >= -1e-6 && t.z + h / 2 <= dim.A + 1e-6;
@@ -218,7 +220,7 @@ export function validarTrilhosQuadro(p: Pick<Project, 'componentFamilies'>, c: C
       out.push({
         codigo: 'quadro-trilho-fora-caixa',
         severidade: 'erro',
-        mensagem: `${nome} não cabe na caixa de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm: parece ultrapassar a caixa.`,
+        mensagem: `${nome} não cabe na largura útil da caixa de ${Math.round(dim.L)} × ${Math.round(dim.A)} mm (${Math.round(larguraUtilDoTrilho(dim.L))} mm, até ${posicoesQueCabemNoTrilho(dim.L)} posições por trilho).`,
         trilho: i + 1,
       });
     } else {

@@ -276,7 +276,7 @@ export class ComponentTool extends ToolBase {
       this.env.say(e instanceof Error ? e.message : String(e));
       return;
     }
-    this.env.say(`${familia.nome} inserido. Clique para inserir outro; Esc sai.`);
+    this.env.say(this.t('tl_msg_component_inserted', { nome: familia.nome }));
   }
 
   /**

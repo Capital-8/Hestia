@@ -177,6 +177,14 @@ export function posicoesDoTrilhoEm(d: Pick<DimensoesMontagemQuadro, 'trilhosConf
   return d.posicoesPorTrilho;
 }
 
+/** Capacidade física efetiva (posições DIN) da geometria do quadro: mesma fonte do painel, da auto-montagem e da validação. */
+export function capacidadeFisicaDoQuadro(d: Pick<DimensoesMontagemQuadro, 'modulosDIN' | 'L' | 'A' | 'trilhos' | 'posicoesPorTrilho' | 'trilhosConfig'>): number {
+  return capacidadesEfetivasDosTrilhos(d.modulosDIN, {
+    L: d.L, A: d.A, trilhos: d.trilhos, posicoesPorTrilho: d.posicoesPorTrilho,
+    ...(d.trilhosConfig ? { trilhosConfig: d.trilhosConfig } : {}),
+  }).reduce((soma, cap) => soma + cap, 0);
+}
+
 function valorDeParametro(p: Project, c: Component, id: string): unknown {
   const familia = p.componentFamilies?.[c.familyId];
   const tipo = familia?.tipos.find((t) => t.id === (c.typeId ?? familia.tipoPadrao));
@@ -668,10 +676,7 @@ export function materiaisDosQuadrosDoProjeto(p: Project): MateriaisQuadroProjeto
     indice += 1;
     const nome = p.quadrosEletricos?.[e.id]?.nome?.trim() || `QD ${indice}`;
     const d = dimensoesMontagemDoQuadro(p, e);
-    const capacidade = capacidadesEfetivasDosTrilhos(d.modulosDIN, {
-      L: d.L, A: d.A, trilhos: d.trilhos, posicoesPorTrilho: d.posicoesPorTrilho,
-      ...(d.trilhosConfig ? { trilhosConfig: d.trilhosConfig } : {}),
-    }).reduce((s, c) => s + c, 0);
+    const capacidade = capacidadeFisicaDoQuadro(d);
     out.push({
       quadroId: e.id,
       quadroNome: nome,
